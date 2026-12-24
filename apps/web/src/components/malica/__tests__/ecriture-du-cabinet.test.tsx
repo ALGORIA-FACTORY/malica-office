@@ -26,6 +26,7 @@ const api = vi.hoisted(() => ({
   classerSansEcriture: vi.fn(),
   peutSuperviser: vi.fn().mockResolvedValue(true),
   reglerUnDouteDeLecture: vi.fn(),
+  naturesDeLAchat: vi.fn(),
 }));
 vi.mock("@/i18n", () => ({
   useI18n: () => ({
@@ -65,6 +66,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
         },
       ],
     },
+    charges: { naturesDeLAchat: api.naturesDeLAchat, classer: vi.fn() },
     journal: { consigner: api.journal },
     supervision: { classerSansEcriture: api.classerSansEcriture },
     acces: { peutSuperviser: api.peutSuperviser },
@@ -716,5 +718,45 @@ describe("une vente et un avoir, côté comptable (1er novembre 2026)", () => {
       expect(screen.queryByText(/Aucune écriture ne se propose/)).toBeNull();
       cleanup();
     }
+  });
+
+  /** 24 décembre 2026 : une domiciliation partait au 601, sans endroit pour dire sa nature. */
+  it("la nature inconnue : le compte à choisir se voit, valider attend, le compte se tape encore", async () => {
+    api.naturesDeLAchat.mockResolvedValue({
+      lignes: [
+        {
+          ordinal: 1,
+          designation: "Prestation convenue",
+          famille: "NON_CLASSE",
+          source: "repli",
+          origine: null,
+          libre: null,
+          pourLeFournisseur: false,
+          proposees: [{ famille: "HONORAIRES", raison: "dossier" }],
+        },
+      ],
+      natures: [{ code: "HONORAIRES", libelle: "Honoraires", compte: "622" }],
+    });
+    const lignes = (PROPOSITION as { proposition: { lignes: Array<Record<string, unknown>> } })
+      .proposition.lignes;
+    monter({
+      ...PROPOSITION,
+      reserves: [
+        { code: "nature_de_charge", raison: "inconnue", articles: ["Prestation convenue"] },
+      ],
+      proposition: {
+        ...(PROPOSITION as { proposition: object }).proposition,
+        lignes: [{ ...lignes[0], account_code: "" }, lignes[1]],
+      },
+    } as unknown as PropositionDePiece);
+    expect(await screen.findByRole("button", { name: "Honoraires 622" })).toBeTruthy();
+    expect(screen.queryByText("cab.ecriture.reserve.nature_de_charge")).toBeNull();
+    expect(screen.getByText("cab.nature.compteAChoisir")).toBeTruthy();
+    expect(screen.getByText("refus.ecriture.nature_a_choisir")).toBeTruthy();
+    const bouton = screen.getByRole("button", { name: "cab.ecriture.valider" });
+    expect((bouton as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getAllByRole("combobox")[0]!, { target: { value: "622" } });
+    const forcer = screen.getByRole("button", { name: "cab.ecriture.forcer" });
+    expect((forcer as HTMLButtonElement).disabled).toBe(false);
   });
 });

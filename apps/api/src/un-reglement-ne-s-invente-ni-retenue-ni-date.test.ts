@@ -33,7 +33,7 @@ import { fermerLePool, sousIdentite, sousIdentiteDuServeur } from "./db.ts";
 import { identite } from "./depots/identite.ts";
 import { matriculeDEssai } from "./matricule-d-essai.ts";
 import { executerRpc } from "./rpc.ts";
-import { lecture as lectureDEssai } from "./scan/lecture-d-essai.ts";
+import { ARTICLES_D_ESSAI, lecture as lectureDEssai } from "./scan/lecture-d-essai.ts";
 import { propositionDeReglement } from "./scan/reglement.ts";
 
 const BASE_CONFIGUREE = Boolean(
@@ -89,7 +89,7 @@ describe("un règlement ne s'invente ni retenue ni date", { skip: !BASE_CONFIGUR
               extract: l.extract,
               citations: l.citations,
               flags: [],
-              articles: [],
+              articles: ARTICLES_D_ESSAI,
               documentKind: "facture_achat",
               documentDate: l.extract.document_date,
               mode: "pdf-text",

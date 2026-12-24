@@ -4798,6 +4798,8 @@ export interface PieceArticle {
   totalHt: string | null;
   familleCode: string;
   familleSource: string;
+  /** Les mots de la personne, quand aucune famille du pack ne convenait. */
+  natureLibre?: string | null;
   period: string;
   documentDate: string | null;
   citationField: string | null;
@@ -4861,16 +4863,52 @@ export interface ChargesEnAttenteDeDate {
   piecesSansCours: number;
 }
 
+/** La nature d'une ligne d'achat, et d'où elle vient (`public.natures_de_l_achat`). */
+export interface NatureDUneLigne {
+  /** L'ordinal de l'article ; 0 : la pièce entière, lue sans articles. */
+  ordinal: number;
+  designation: string | null;
+  /** La famille retenue ; celle de repli quand personne ne sait. */
+  famille: string;
+  /** Une personne, une règle du pack, l'habitude de ce fournisseur, ou rien (`repli`). */
+  source: "personne" | "regle" | "habitude" | "repli";
+  /** Qui l'a choisie, quand c'est une personne. */
+  origine: "societe" | "cabinet" | null;
+  /** Les mots de la personne, quand aucune famille ne convenait : le compte reste à choisir. */
+  libre: string | null;
+  /** La comptabilité la retient pour les prochaines factures de ce fournisseur. */
+  pourLeFournisseur: boolean;
+  /** Trois familles au plus, la plus probable d'abord ; vide quand la nature est connue. */
+  proposees: Array<{ famille: string; raison: "fournisseur" | "mots" | "dossier" }>;
+}
+
+export interface NaturesDeLAchat {
+  /** Le nom de qui a émis la pièce, corrigé s'il l'a été. */
+  fournisseur: string | null;
+  lignes: NatureDUneLigne[];
+  /** Les natures du pack en vigueur à la date de la pièce, avec leur compte. */
+  natures: Array<{ code: string; libelle: string; compte: string | null }>;
+}
+
 export interface ChargesRepository {
   /** Les familles de charges du pack, libelle traduit. */
   familles(packId: string, locale?: string): Promise<ChargeFamille[]>;
   anomalyThreshold(packId: string, code: string): Promise<AnomalyThresholdRow | null>;
   articles(tenantId: string, fromPeriod: string, toPeriod: string): Promise<PieceArticle[]>;
   /**
-   * « Les classer » : la famille du pack choisie pour une ligne de charge (l'ordinal de
-   * l'article, 0 pour une pièce sans articles). Refusé quand le cabinet tient les livres.
+   * La nature choisie pour une ligne d'achat : une famille du pack, ou les mots de la personne
+   * (`libre`) quand aucune ne convient. L'ordinal est celui de l'article ; 0 vaut pour toute la
+   * pièce. La comptabilité du dossier peut la retenir pour les prochaines factures du même
+   * fournisseur. La société l'indique tant que sa comptabilité ne l'a pas choisie.
    */
-  classer(pieceId: string, ordinal: number, famille: string): Promise<{ id: string }>;
+  classer(
+    pieceId: string,
+    ordinal: number,
+    famille: string | null,
+    options?: { libre?: string; pourLeFournisseur?: boolean },
+  ): Promise<{ id: string }>;
+  /** Ce qui est retenu pour chaque ligne d'un achat, et ce que Malica propose quand rien ne l'est. */
+  naturesDeLAchat(pieceId: string, locale?: string): Promise<NaturesDeLAchat>;
   enAttenteDeDate(tenantId: string): Promise<ChargesEnAttenteDeDate>;
   /**
    * Les articles d'une pièce en devise sans cours de change (31 octobre

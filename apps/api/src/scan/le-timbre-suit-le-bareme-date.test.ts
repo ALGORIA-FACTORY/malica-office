@@ -29,7 +29,7 @@ import { tiers } from "../depots/tiers.ts";
 import { matriculeDEssai } from "../matricule-d-essai.ts";
 import { executerRpc } from "../rpc.ts";
 
-import { lecture } from "./lecture-d-essai.ts";
+import { ARTICLES_D_ESSAI, lecture } from "./lecture-d-essai.ts";
 
 const BASE_CONFIGUREE = Boolean(
   process.env["DATABASE_URL"] && process.env["JWT_SECRET"] && process.env["DATABASE_URL_ADMIN"],
@@ -89,7 +89,7 @@ describe("le timbre suit le barème daté", { skip: !BASE_CONFIGUREE }, () => {
       extract: l.extract,
       citations: l.citations,
       flags: [],
-      articles: [],
+      articles: ARTICLES_D_ESSAI,
       documentKind: "facture_achat",
       documentDate: JOUR,
       mode: "pdf-text",

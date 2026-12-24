@@ -23,7 +23,7 @@ import { creerCompte, type Utilisateur } from "../auth.ts";
 import { fermerLePool, sousIdentite, sousIdentiteDuServeur } from "../db.ts";
 import { executerRpc } from "../rpc.ts";
 
-import { lecture as lectureDEssai } from "./lecture-d-essai.ts";
+import { ARTICLES_D_ESSAI, lecture as lectureDEssai } from "./lecture-d-essai.ts";
 
 import { matriculeDEssai } from "../matricule-d-essai.ts";
 
@@ -71,7 +71,7 @@ describe("un rappel en attente suspend l'inscription", { skip: !BASE_CONFIGUREE 
       extract: l.extract,
       citations: l.citations,
       flags: [],
-      articles: [],
+      articles: ARTICLES_D_ESSAI,
       documentKind: "facture_achat",
       documentDate: l.extract.document_date,
       mode: "pdf-text",

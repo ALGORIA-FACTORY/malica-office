@@ -52,9 +52,9 @@ export function ventilerParCompte(p: {
   repli: string;
   /**
    * Une pièce sans article lu porte-t-elle la réserve ? Oui pour une vente
-   * (1er novembre 2026). Non pour un achat : sans article, il garde le
-   * compte du paramétrage comme avant, et le cabinet le voit à la revue —
-   * une réserve sur chaque ticket lu sans détail serait du bruit.
+   * (1er novembre 2026), et pour un achat depuis le 24 décembre 2026 : sans article, sa nature
+   * n'est pas connue, et le compte du paramétrage partait en silence. Non pour la mesure de la
+   * fabrique, qui ne juge pas les natures.
    */
   reserverSansArticle: boolean;
 }): { ventilation: Ventilation; reserve: NatureAPreciser | null } {

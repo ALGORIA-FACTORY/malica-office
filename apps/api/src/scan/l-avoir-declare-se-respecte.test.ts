@@ -24,7 +24,7 @@ import { identite } from "../depots/identite.ts";
 import { matriculeDEssai } from "../matricule-d-essai.ts";
 import { executerRpc } from "../rpc.ts";
 import { organisationDEssai } from "../organisation-d-essai.ts";
-import { lecture as lectureDEssai } from "./lecture-d-essai.ts";
+import { ARTICLES_D_ESSAI, lecture as lectureDEssai } from "./lecture-d-essai.ts";
 
 const BASE_CONFIGUREE = Boolean(
   process.env["DATABASE_URL"] && process.env["JWT_SECRET"] && process.env["DATABASE_URL_ADMIN"],
@@ -77,7 +77,7 @@ describe("l'avoir déclaré se respecte", { skip: !BASE_CONFIGUREE }, () => {
               extract: { ...l.extract, document_kind: lu },
               citations: l.citations,
               flags: [],
-              articles: [],
+              articles: ARTICLES_D_ESSAI,
               documentKind: lu,
               documentDate: l.extract.document_date,
               mode: "pdf-text",

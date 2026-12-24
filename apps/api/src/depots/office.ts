@@ -23,6 +23,7 @@ import type {
 } from "@malica/socle/ports/repositories";
 
 import {
+  COMPTE_A_CHOISIR,
   controlerLaSaisie,
   ligneNormalisee,
   type LigneSaisie,
@@ -269,6 +270,10 @@ function versEcriture(r: Record<string, unknown>, lignes: Map<string, Ligne[]>) 
 
 type Proposee = Awaited<ReturnType<typeof propositionDePiece>>;
 
+/** Une ligne de l'écriture attend son compte : la nature de l'achat n'est pas choisie. */
+const natureAChoisir = (r: Extract<PropositionDePiece, { ok: true }>): boolean =>
+  r.proposition.lignes.some((l) => l.account_code === COMPTE_A_CHOISIR);
+
 /**
  * L'empreinte d'une proposition : ce que l'écran montre au comptable (journal,
  * date, libellé, devise, pack, lignes), en une chaîne stable. VALIDER inscrit
@@ -495,6 +500,7 @@ export const office = {
     await rejugerALOuverture(db, pieceId);
     const r = await propositionDePiece(db, pieceId, dateSaisie);
     if (!r.ok) throw Object.assign(new Error(r.raison), { code: "22023" });
+    if (natureAChoisir(r)) throw refusMetier("refus.ecriture.nature_a_choisir");
     return office.propose(db, {
       pieceId,
       journal: r.proposition.journal,
@@ -537,6 +543,9 @@ export const office = {
     await rejugerALOuverture(db, pieceId);
     const r = await propositionDePiece(db, pieceId, null);
     if (!r.ok) throw refusMetier(r.raison);
+    // La nature d'un achat se choisit : la comptabilité ne valide pas un compte que personne
+    // n'a dit (24 décembre 2026).
+    if (natureAChoisir(r)) throw refusMetier("refus.ecriture.nature_a_choisir");
     if (empreinte === null || empreinteDe(r) !== empreinte)
       throw refusMetier("refus.proposition.changee");
     /*

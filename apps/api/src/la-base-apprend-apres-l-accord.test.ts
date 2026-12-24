@@ -15,7 +15,7 @@ import { after, before, describe, it } from "node:test";
 import { BASE_CONFIGUREE, monterUneSociete, type SocieteDEssai } from "./circuit-d-essai.ts";
 import { fermerLePool, sousIdentiteDuServeur } from "./db.ts";
 import { executerRpc } from "./rpc.ts";
-import { lecture as lectureDEssai } from "./scan/lecture-d-essai.ts";
+import { ARTICLES_D_ESSAI, lecture as lectureDEssai } from "./scan/lecture-d-essai.ts";
 
 interface Exemple {
   signature_cle: string;
@@ -76,7 +76,7 @@ describe("la base apprend après l'accord du comptable", { skip: !BASE_CONFIGURE
               extract: l.extract,
               citations: l.citations,
               flags: [],
-              articles: [],
+              articles: ARTICLES_D_ESSAI,
               documentKind: "facture_achat",
               documentDate: l.extract.document_date,
               mode: "pdf-text",

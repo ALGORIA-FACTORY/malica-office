@@ -54,6 +54,7 @@ import {
 import { useLimiteDuMotif } from "@/hooks/use-limite-du-motif";
 import { jourDeLEcriture } from "@/lib/jour-de-l-ecriture";
 import { useI18n, type MessageKey } from "@/i18n";
+import { sensDUneLigneDeReglement } from "@/lib/sens-d-un-reglement";
 import { dateEnChiffres, momentDeLEnvoi, montant, montantEtDevise, quantite } from "@/lib/lisible";
 import { reponsesAuDernierRetour } from "@/lib/retour-du-cabinet";
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
@@ -1218,7 +1219,6 @@ function CabinetReviewDeLaPiece() {
               ) : null}
               {(paiements.data ?? []).length > 0 ? (
                 <>
-                  <SectionTitle>{t("cab.review.paiements")}</SectionTitle>
                   {/*
                    * Relevé sur staging le 29 octobre 2026 : six règlements
                    * annulés passaient AVANT le vivant. Le vivant d'abord (et
@@ -1227,89 +1227,81 @@ function CabinetReviewDeLaPiece() {
                    */}
                   {[vivants, annulesOuverts ? annules : []].map((lot, i) =>
                     lot.length === 0 ? null : (
-                      <ul key={i} className="grid gap-px border border-border bg-border">
+                      <ul key={i} className="grid gap-3">
                         {lot.map((p) => (
-                          <li key={p.id} className="bg-card px-3 py-2.5">
-                            <div className="flex items-baseline justify-between gap-3">
-                              <span className="text-[13px] font-medium">
-                                {libelleDuMoyen(p.moyenCode)}
-                              </span>
-                              <span className="num shrink-0 text-[13px]">
-                                {p.montantMineur === null || decimales === null
-                                  ? "—"
-                                  : `${montant(depuisUniteMineure(p.montantMineur, decimales), locale)} ${p.devise}`}
-                              </span>
-                            </div>
-                            <div className="mt-0.5 flex items-center justify-between gap-3">
-                              <span className="text-[11.5px] text-muted-foreground">
-                                {p.payeLe
-                                  ? dateEnChiffres(p.payeLe, locale)
-                                  : t("cab.review.paiement.sansDate")}
-                              </span>
+                          <li key={p.id} className="grid gap-3">
+                            <div className="cb-rv-carte">
+                              <div className="cb-rv-tete">
+                                <span className="cb-nature-nom">{libelleDuMoyen(p.moyenCode)}</span>
+                                <strong className="num">
+                                  {p.montantMineur === null || decimales === null
+                                    ? "—"
+                                    : `${montant(depuisUniteMineure(p.montantMineur, decimales), locale)} ${p.devise}`}
+                                </strong>
+                              </div>
+                              <p className="cb-ecr-sens-note num">
+                                {[
+                                  p.payeLe
+                                    ? dateEnChiffres(p.payeLe, locale)
+                                    : t("cab.review.paiement.sansDate"),
+                                  p.reference
+                                    ? `${t("cab.review.paiement.reference")} ${p.reference}`
+                                    : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </p>
                               {/*
-                               * La photo du talon — « le moyen de paiement, photo
-                               * ou information, transmis par la PME au cabinet ».
-                               * Elle se télécharge, parce qu'une preuve qu'on ne
-                               * peut pas joindre à un dossier n'est pas une
-                               * preuve.
+                               * Le justificatif, « photo ou information, transmis par la PME au
+                               * cabinet » : il se voit ici avant de se télécharger. Pour lire un
+                               * numéro de chèque, l'expert enregistrait un fichier, l'ouvrait hors
+                               * de l'application, puis revenait, pour trois chiffres.
                                */}
-                              {p.justificatifPieceId ? (
-                                <span className="flex shrink-0 items-center gap-1.5">
-                                  {/*
-                                   * ============================= VOIR, AVANT DE TÉLÉCHARGER
-                                   *
-                                   * La preuve ne se téléchargeait que. Pour lire un
-                                   * numéro de chèque, l'expert enregistrait un
-                                   * fichier, l'ouvrait hors de l'application, puis
-                                   * revenait — pour trois chiffres.
-                                   *
-                                   * `DocumentView` est déjà là, deux cents lignes
-                                   * plus haut, et sert à la facture. Un composant
-                                   * disponible, éprouvé, et non appelé : c'est le
-                                   * motif récurrent de ce dépôt.
-                                   */}
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setPreuveOuverte(
-                                        preuveOuverte === p.justificatifPieceId
-                                          ? null
-                                          : p.justificatifPieceId,
-                                      )
-                                    }
-                                    className="inline-flex h-7 items-center gap-1.5 border border-border px-2 text-[11.5px] font-medium hover:bg-accent"
-                                  >
-                                    <Eye className="h-[12px] w-[12px]" aria-hidden />
-                                    {preuveOuverte === p.justificatifPieceId
-                                      ? t("cab.review.paiement.fermer")
-                                      : t("cab.review.paiement.voir")}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      telechargerUnJoint.mutate(p.justificatifPieceId!)
-                                    }
-                                    disabled={telechargerUnJoint.isPending}
-                                    className="inline-flex h-7 items-center gap-1.5 border border-border px-2 text-[11.5px] font-medium hover:bg-accent disabled:opacity-40"
-                                  >
-                                    <Download className="h-[12px] w-[12px]" aria-hidden />
-                                    {t("cab.review.paiement.preuve")}
-                                  </button>
-                                </span>
-                              ) : (
-                                <span className="text-[11.5px] text-signal-warn">
-                                  {t("cab.review.paiement.sansPreuve")}
-                                </span>
-                              )}
+                              <div className="cb-rv-preuve">
+                                {p.justificatifPieceId ? (
+                                  <>
+                                    <span className="cb-etiq" data-ton="ok">
+                                      {t("cab.review.paiement.avecPreuve")}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      aria-expanded={preuveOuverte === p.justificatifPieceId}
+                                      onClick={() =>
+                                        setPreuveOuverte(
+                                          preuveOuverte === p.justificatifPieceId
+                                            ? null
+                                            : p.justificatifPieceId,
+                                        )
+                                      }
+                                      className="cb-btn-fin"
+                                    >
+                                      <Eye className="h-4 w-4" aria-hidden />
+                                      {preuveOuverte === p.justificatifPieceId
+                                        ? t("cab.review.paiement.fermer")
+                                        : t("cab.review.paiement.voir")}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        telechargerUnJoint.mutate(p.justificatifPieceId!)
+                                      }
+                                      disabled={telechargerUnJoint.isPending}
+                                      className="cb-btn-fin"
+                                    >
+                                      <Download className="h-4 w-4" aria-hidden />
+                                      {t("cab.review.telecharger")}
+                                    </button>
+                                  </>
+                                ) : (
+                                  <span className="cb-etiq" data-ton="am">
+                                    {t("cab.review.paiement.sansPreuve")}
+                                  </span>
+                                )}
+                              </div>
+                              {preuveOuverte === p.justificatifPieceId && p.justificatifPieceId ? (
+                                <ApercuDeLaPreuve jointId={p.justificatifPieceId} />
+                              ) : null}
                             </div>
-                            {p.reference ? (
-                              <span className="num mt-0.5 block text-[11.5px] text-muted-foreground">
-                                {t("cab.review.paiement.reference")} {p.reference}
-                              </span>
-                            ) : null}
-                            {preuveOuverte === p.justificatifPieceId && p.justificatifPieceId ? (
-                              <ApercuDeLaPreuve jointId={p.justificatifPieceId} />
-                            ) : null}
                             {p.eteint && p.annulationAInscrire ? (
                               <AnnulationAInscrire
                                 ecritureId={p.annulationAInscrire}
@@ -1577,6 +1569,11 @@ function EcritureDuReglement({
     setAssietteIR(lue.assiette);
     setDeclarer(true);
   }, [lue, prerempli]);
+  const journaux = useQuery({
+    queryKey: ["journaux", locale],
+    queryFn: () => office().referential.journaux(locale),
+    staleTime: 60 * 60 * 1000,
+  });
   const inscrire = useMutation({
     // Proposer ET comptabiliser, une fois : l'écriture du règlement entre au
     // journal et au FEC, et redemander rend la même (ANO-006).
@@ -1617,25 +1614,20 @@ function EcritureDuReglement({
   });
 
   return (
-    <div className="mt-2 border-s-2 border-border ps-2.5">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-        {t("cab.review.reglement")} · {r.ecriture.journal} ·{" "}
-        {dateEnChiffres(r.ecriture.dateEcriture, locale)}
+    <div className="cb-rv-carte">
+      <div className="cb-rv-tete">
+        <span className="cb-surtitre-maj">
+          {t("cab.review.reglement")} ·{" "}
+          {(journaux.data ?? []).find((j) => j.code === r.ecriture.journal)?.libelle ??
+            r.ecriture.journal}
+        </span>
+        <span className="cb-etiq" data-ton={r.inscrite ? "ok" : "am"}>
+          {t(r.inscrite ? "cab.review.reglement.inscrit" : "cab.review.reglement.aInscrire")}
+        </span>
+      </div>
+      <p className="cb-ecr-sens-note">
+        {dateEnChiffres(r.ecriture.dateEcriture, locale)} · {r.ecriture.libelle}
       </p>
-      <p className="mt-0.5 text-[11.5px] text-muted-foreground">{r.ecriture.libelle}</p>
-      {!r.inscrite &&
-      !qualification &&
-      r.retenue.cas === "sans_objet" &&
-      !declarer &&
-      r.tauxDisponibles.length > 0 ? (
-        <button
-          type="button"
-          onClick={() => setDeclarer(true)}
-          className="mt-1 text-[11.5px] font-medium underline underline-offset-2"
-        >
-          {t("cab.retenue.declarer")}
-        </button>
-      ) : null}
       {!r.inscrite && (r.retenue.cas === "a_confirmer" || (declarer && !qualification)) ? (
         <fieldset className="my-3 min-w-0 space-y-2 rounded-lg border border-border p-3">
           <legend className="px-1 text-[12px] font-medium">{t("cab.retenue.qualify")}</legend>
@@ -1786,35 +1778,57 @@ function EcritureDuReglement({
       {r.retenue.cas === "sans_objet" ? (
         <p className="mt-0.5 text-[11.5px] text-muted-foreground">{t("cab.retenue.sansObjet")}</p>
       ) : null}
-      <ul className="mt-1">
-        {r.ecriture.lignes.map((l, i) => (
-          <li key={i} className="flex items-baseline justify-between gap-3 text-[12px]">
-            <LigneDuCompte
-              code={l.account_code}
-              intitule={libelleDuCompte(plan, l.account_code)}
-              libelle={l.libelle}
-            />
-            <span className="num shrink-0">
-              {Number(l.debit) > 0
-                ? `${montant(l.debit, locale)} D`
-                : `${montant(l.credit, locale)} C`}
-            </span>
-          </li>
-        ))}
-      </ul>
-      {r.inscrite ? (
-        <p className="mt-1.5 text-[11.5px] font-medium text-signal-ok">
-          {t("cab.review.reglement.inscrit")}
-        </p>
-      ) : (
-        <button
-          type="button"
-          onClick={() => inscrire.mutate()}
-          disabled={inscrire.isPending || inscrire.isSuccess || r.retenue.cas === "a_confirmer"}
-          className="mt-1.5 h-7 border border-border px-2 text-[11.5px] font-medium hover:bg-accent disabled:opacity-40"
-        >
-          {inscrire.isPending ? t("common.loading") : t("cab.review.reglement.inscrire")}
-        </button>
+      <table className="cb-rv-table">
+        <thead>
+          <tr>
+            <th scope="col">{t("pme.journal.account")}</th>
+            <th scope="col">{t("pme.journal.debit")}</th>
+            <th scope="col">{t("pme.journal.credit")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {r.ecriture.lignes.map((l, i) => {
+            const sens = sensDUneLigneDeReglement(l);
+            return (
+              <tr key={i}>
+                <td>
+                  <LigneDuCompte
+                    code={l.account_code}
+                    intitule={libelleDuCompte(plan, l.account_code)}
+                    libelle={l.libelle}
+                  />
+                  {sens ? <span className="cb-ecr-sens-note">{t(sens)}</span> : null}
+                </td>
+                {[l.debit, l.credit].map((m, k) => (
+                  <td key={k} className="num" dir="ltr">
+                    {Number(m) > 0 ? montant(m, locale) : ""}
+                  </td>
+                ))}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {r.inscrite ? null : (
+        <div className="cb-rv-pied">
+          {!qualification &&
+          r.retenue.cas === "sans_objet" &&
+          !declarer &&
+          r.tauxDisponibles.length > 0 ? (
+            <button type="button" onClick={() => setDeclarer(true)} className="cb-btn-fin">
+              {t("cab.retenue.declarer")}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => inscrire.mutate()}
+            disabled={inscrire.isPending || inscrire.isSuccess || r.retenue.cas === "a_confirmer"}
+            className="cb-geste ms-auto"
+            data-plein=""
+          >
+            {inscrire.isPending ? t("common.loading") : t("cab.review.reglement.inscrire")}
+          </button>
+        </div>
       )}
       {inscrire.isError ? (
         <p className="mt-1 text-[11.5px] text-signal-warn">

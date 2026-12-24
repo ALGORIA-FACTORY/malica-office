@@ -34,7 +34,7 @@ import { parametrage } from "./depots/parametrage.ts";
 import { supervision } from "./depots/supervision.ts";
 import { matriculeDEssai } from "./matricule-d-essai.ts";
 import { contratRpc, executerRpc } from "./rpc.ts";
-import { lecture as lectureDEssai } from "./scan/lecture-d-essai.ts";
+import { ARTICLES_D_ESSAI, lecture as lectureDEssai } from "./scan/lecture-d-essai.ts";
 import { organisationDEssai } from "./organisation-d-essai.ts";
 
 const BASE_CONFIGUREE = Boolean(
@@ -109,7 +109,7 @@ describe("le cabinet prend en charge sans le client", { skip: !BASE_CONFIGUREE }
               extract: lisible ? l.extract : { document_kind: "facture_achat" },
               citations: lisible ? l.citations : [],
               flags: [],
-              articles: [],
+              articles: ARTICLES_D_ESSAI,
               documentKind: "facture_achat",
               documentDate: lisible ? l.extract.document_date : null,
               mode: "pdf-text",
@@ -635,7 +635,7 @@ describe("le cabinet prend en charge sans le client", { skip: !BASE_CONFIGUREE }
                 extract: l.extract,
                 citations: l.citations,
                 flags: [],
-                articles: [],
+                articles: ARTICLES_D_ESSAI,
                 documentKind: "facture_achat",
                 documentDate: l.extract.document_date,
                 mode: "pdf-text",
