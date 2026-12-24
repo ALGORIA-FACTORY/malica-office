@@ -3018,6 +3018,8 @@ export interface QueueItem {
   alerte?: AlerteDeLecture | null;
   /** Le sens de la pièce est connu : sans lui, aucune écriture ne se propose. */
   sensEtabli?: boolean;
+  /** Un achat dont la nature reste à choisir : son écriture ne se valide pas encore. */
+  natureAChoisir?: boolean;
   /**
    * Ce que la PME demande sur cette pièce, et qui attend le cabinet.
    *

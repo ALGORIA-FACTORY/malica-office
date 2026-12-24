@@ -128,20 +128,21 @@ export type { PropositionDePiece };
  * partait encore en entier au 601, en silence : la ventilation est désormais
  * celle de la vente (`ventilerParCompte`), avec sa réserve.
  */
-async function comptesDesArticlesDAchat(db: Requete, pieceId: string): Promise<ArticleDAchat[]> {
-  const { rows } = await db.query<{
-    ordinal: number;
-    designation: string | null;
-    total_ht: string | null;
-    compte: string | null;
-  }>(
-    `select n.ordinal::int as ordinal, n.designation, n.total_ht::text as total_ht,
+async function comptesDesArticlesDAchat(
+  db: Requete,
+  pieces: readonly string[],
+): Promise<Map<string, ArticleDAchat[]>> {
+  const parPiece = new Map<string, ArticleDAchat[]>(pieces.map((id) => [id, []]));
+  if (pieces.length === 0) return parPiece;
+  const { rows } = await db.query<ArticleDAchat & { piece_id: string }>(
+    `select p.id as piece_id, n.ordinal::int as ordinal, n.designation, n.total_ht::text as total_ht,
             case
               when not coalesce(f.is_fallback, true) and f.main_account is not null
                and left(f.main_account, 1) = left(m.main_account, 1)
               then f.main_account
             end as compte
-       from public.natures_de_l_achat($1) n
+       from unnest($1::uuid[]) as p (id)
+       cross join lateral public.natures_de_l_achat(p.id) n
        left join ref_charge_familles_v f
               on f.pack_version_id = n.pack_version_id and f.code = n.famille_code
              and f.valid_to is null
@@ -149,10 +150,38 @@ async function comptesDesArticlesDAchat(db: Requete, pieceId: string): Promise<A
               select mm.main_account from ref_account_mappings_v mm
                where mm.pack_version_id = n.pack_version_id and mm.document_kind = 'facture_achat'
                order by mm.main_account limit 1) m on true
-      order by n.ordinal`,
-    [pieceId],
+      order by p.id, n.ordinal`,
+    [pieces],
   );
-  return rows;
+  for (const { piece_id, ...article } of rows) parPiece.get(piece_id)!.push(article);
+  return parPiece;
+}
+
+/** Les articles d'un achat qui portent une désignation, et le compte qui vaut pour toute la pièce. */
+function naturesInscrites(articles: ReadonlyArray<ArticleDAchat>) {
+  const inscrits = articles.filter((a) => a.designation?.trim());
+  return {
+    inscrits,
+    // Une pièce sans article lu, dont la nature est connue : elle vaut pour toutes ses lignes.
+    compteDeLaPiece:
+      inscrits.length === 0 ? (articles.find((a) => a.compte)?.compte ?? null) : null,
+  };
+}
+
+/**
+ * Parmi ces achats, ceux dont la nature reste à choisir : `valider` les refuse, la file ne les
+ * range donc pas « prêts ».
+ */
+export async function achatsANatureInconnue(
+  db: Requete,
+  pieces: readonly string[],
+): Promise<Set<string>> {
+  const inconnus = new Set<string>();
+  for (const [id, articles] of await comptesDesArticlesDAchat(db, pieces)) {
+    const { inscrits, compteDeLaPiece } = naturesInscrites(articles);
+    if (inscrits.length > 0 ? inscrits.some((a) => !a.compte) : !compteDeLaPiece) inconnus.add(id);
+  }
+  return inconnus;
 }
 
 /**
@@ -915,7 +944,7 @@ export function composerLaProposition(
   const articlesLus = (
     (j.payload as { articles?: Parameters<typeof ventilerLesVentes>[0]["articles"] }).articles ?? []
   ).filter((a) => a.designation?.trim());
-  const inscrits = (r.comptesDesAchats ?? []).filter((a) => a.designation?.trim());
+  const { inscrits, compteDeLaPiece } = naturesInscrites(r.comptesDesAchats ?? []);
   const memesArticles =
     articlesLus.length === inscrits.length &&
     articlesLus.every((a, i) => a.designation!.trim() === inscrits[i]!.designation!.trim());
@@ -923,9 +952,6 @@ export function composerLaProposition(
     .filter((x) => x.documentKind === "facture_achat")
     .map((x) => x.mainAccount)
     .sort()[0];
-  // Une pièce sans article lu, dont la nature est connue : elle vaut pour toutes ses lignes.
-  const compteDeLaPiece =
-    inscrits.length === 0 ? (r.comptesDesAchats?.find((a) => a.compte)?.compte ?? null) : null;
   const achats =
     sens !== "facture_achat" || !repliDesAchats
       ? null
@@ -1561,7 +1587,7 @@ async function proposerDepuisLeJugement(
     fiscalCharges: tousLesDroits.filter((c): c is typeof c & SensConnu =>
       sensConnu(c.documentKind),
     ),
-    comptesDesAchats: await comptesDesArticlesDAchat(db, pieceId),
+    comptesDesAchats: (await comptesDesArticlesDAchat(db, [pieceId])).get(pieceId)!,
     // Le régime de TVA du dossier, tel que sa fiche fiscale en vigueur le dit :
     // un non-assujetti ne déduit pas la TVA qu'il paie (ANO-LIVE-001).
     tvaNonDeductible: await nonAssujetti(db, ligne.tenant_id),

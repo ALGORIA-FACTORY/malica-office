@@ -23,6 +23,7 @@ import {
   tiersDeLaPiece,
 } from "../bibliotheque.ts";
 
+import { achatsANatureInconnue } from "../scan/proposition.ts";
 import { dec } from "./decimal.ts";
 import { retenirPourLaFile } from "./fenetre-de-la-file.ts";
 import { COLONNES_DU_SUIVI, EST_JOINTE, statutAuCabinet, versSuivi } from "./suivi.ts";
@@ -326,6 +327,9 @@ export const supervision = {
                 or exists (select 1 from ref.document_types dt
                             where dt.code = cf.payload->>'document_kind' and dt.porte_ecriture)
               ) as sens_etabli,
+              -- Le sens que la proposition retiendra : dit par une personne, sinon lu.
+              coalesce(case when p.document_kind_statut = 'confirme' then p.document_kind end,
+                       cf.payload->>'document_kind') = 'facture_achat' as est_un_achat,
               dem.objet as demande_objet,
               -- Le motif que le client a donné à sa demande (LEC-15) : le fait « demandee » le porte.
               dem.note as demande_motif,
@@ -441,6 +445,20 @@ export const supervision = {
       : { rows: [] };
     const doublonDe = new Map(doublons.map((d) => [d.piece_id, d.doublon_de]));
 
+    // Un achat dont personne ne connaît la nature ne s'inscrit pas d'un geste : son compte est à
+    // choisir. Une instruction pour toute la file, sur les seules pièces à traiter sans écriture.
+    const natureInconnue = await achatsANatureInconnue(
+      db,
+      (rows as Record<string, unknown>[])
+        .filter(
+          (p) =>
+            p["est_un_achat"] === true &&
+            p["ecriture_id"] == null &&
+            A_TRAITER.has(statutAuCabinet(p["status"] as string, p)),
+        )
+        .map((p) => p["piece_id"] as string),
+    );
+
     return (rows as Record<string, unknown>[])
       .map((p) => {
         const suivi = versSuivi(p);
@@ -482,6 +500,7 @@ export const supervision = {
                       : { etat: p["jugement_etat"] as string, avoir: p["jugement_avoir"] === true },
                 }),
           sensEtabli: p["sens_etabli"] === true,
+          natureAChoisir: natureInconnue.has(p["piece_id"] as string),
           demandeEnAttente: (p["demande_objet"] as "rappel" | "suppression" | null) ?? null,
           demandeMotif: (p["demande_motif"] as string | null) ?? null,
           doublonDe: doublonDe.get(p["piece_id"] as string) ?? null,

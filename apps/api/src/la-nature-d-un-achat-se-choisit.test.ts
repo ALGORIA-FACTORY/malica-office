@@ -12,7 +12,11 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
-import type { NaturesDeLAchat, PropositionDePiece } from "@malica/socle/ports/repositories";
+import type {
+  NaturesDeLAchat,
+  PropositionDePiece,
+  QueueItem,
+} from "@malica/socle/ports/repositories";
 
 import { BASE_CONFIGUREE, monterUneSociete, type SocieteDEssai } from "./circuit-d-essai.ts";
 import { fermerLePool, sousIdentiteDuServeur } from "./db.ts";
@@ -62,6 +66,11 @@ describe("la nature d'un achat se choisit", { skip: !BASE_CONFIGUREE }, () => {
     await s.fait("expert", "office.trancherLeSens", p.id, "facture_achat");
     return p.id;
   };
+  /** Ce que la file du cabinet dit de la pièce : sa nature est-elle à choisir ? */
+  const aChoisirDansLaFile = async (piece: string) => {
+    const file = (await s.fait("expert", "supervision.queue", s.cabinet, s.pme)) as QueueItem[];
+    return file.find((q) => q.pieceId === piece)?.natureAChoisir;
+  };
   const INCONNUE = [{ designation: "Prestation convenue", total_ht: "1234.560" }];
   const proposition = async (piece: string) => {
     const r = (await s.fait("expert", "office.propositionDePiece", piece)) as PropositionDePiece;
@@ -95,6 +104,9 @@ describe("la nature d'un achat se choisit", { skip: !BASE_CONFIGUREE }, () => {
       /refus\.ecriture\.nature_a_choisir/,
     );
 
+    // La file ne la dit pas prête : le lot ne promet que ce qui s'inscrit d'un geste.
+    assert.equal(await aChoisirDansLaFile(piece), true);
+
     const avant = await natures("expert", piece);
     assert.equal(avant.lignes[0]!.source, "repli");
     assert.ok(avant.lignes[0]!.proposees.length <= 3);
@@ -103,6 +115,7 @@ describe("la nature d'un achat se choisit", { skip: !BASE_CONFIGUREE }, () => {
     await s.fait("expert", "charges.classer", piece, 1, "HONORAIRES");
     const apres = await proposition(piece);
     assert.equal(compte(apres), "622");
+    assert.equal(await aChoisirDansLaFile(piece), false);
     assert.ok(!(apres.reserves ?? []).some((x) => x.code === "nature_de_charge"));
     const l = (await natures("expert", piece)).lignes[0]!;
     assert.deepEqual([l.source, l.origine], ["personne", "cabinet"]);
@@ -117,6 +130,7 @@ describe("la nature d'un achat se choisit", { skip: !BASE_CONFIGUREE }, () => {
     const piece = await facture([]);
     const r = await proposition(piece);
     assert.equal(compte(r), "");
+    assert.equal(await aChoisirDansLaFile(piece), true);
     assert.deepEqual(r.reserves?.[0], {
       code: "nature_de_charge",
       raison: "sans_article",
@@ -128,6 +142,7 @@ describe("la nature d'un achat se choisit", { skip: !BASE_CONFIGUREE }, () => {
     );
     await s.fait("expert", "charges.classer", piece, 0, "LOYER");
     assert.equal(compte(await proposition(piece)), "613");
+    assert.equal(await aChoisirDansLaFile(piece), false);
   });
 
   it("la société indique, le cabinet a le dernier mot, et un choix se défait", async () => {

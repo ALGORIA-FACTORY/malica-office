@@ -139,6 +139,7 @@ export function pileDe(p: {
   alerte?: AlerteDeLecture | null;
   demandeEnAttente?: "rappel" | "suppression" | null;
   sensEtabli?: boolean;
+  natureAChoisir?: boolean;
 }): PileDeLaFile {
   // Une société qui attend une réponse passe avant tout, quel que soit le statut.
   if (p.demandeEnAttente) return "demandes";
@@ -156,9 +157,12 @@ export function pileDe(p: {
   /*
    * « Prête » est une promesse : une écriture s'inscrit d'un geste. Une pièce
    * dont ni le dirigeant ni la lecture n'ont dit le sens attend Achat / Vente ;
+   * un achat dont la nature est inconnue attend son compte ;
    * une écriture ancienne que le dernier jugement met en anomalie se revoit.
    */
-  const pret = p.ecritureId ? code === null || jugeeBonne : jugeeBonne && p.sensEtabli !== false;
+  const pret = p.ecritureId
+    ? code === null || jugeeBonne
+    : jugeeBonne && p.sensEtabli !== false && !p.natureAChoisir;
   return pret ? "pretes" : "a_completer";
 }
 
