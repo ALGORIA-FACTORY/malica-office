@@ -90,7 +90,13 @@ import {
 import { dateDeLaPiece } from "./dates.ts";
 import { auNomDeLaSocieteParPiece } from "./titulaire-des-pieces.ts";
 import { idsDeSocietes } from "./societes.ts";
-import { correctionsDeLaPiece, lectureCorrigee, structureDuReleve } from "./lecture-corrigee.ts";
+import {
+  correctionsDeLaPiece,
+  grilleChoisie,
+  grilleDuTypeSansLecture,
+  lectureCorrigee,
+  structureDuReleve,
+} from "./lecture-corrigee.ts";
 import { lotDuReleveLu, lotEnUuid, refusMetier } from "./banque.ts";
 import {
   COLONNES_DU_CIRCUIT,
@@ -809,6 +815,52 @@ async function piecesLuesDe(
   }));
 }
 
+/** Un rôle de la vue tel que la base le rend. */
+interface RoleEnBase {
+  section: RoleDeVue["section"];
+  groupe: string | null;
+  role: string;
+  champ_code: string;
+  sens_champ_code: string | null;
+  ordre: number;
+  type: string | null;
+  masque: number | null;
+  domaine: string | null;
+  devise: string;
+  pack: string;
+  montre_si_lu: boolean;
+  /** Le libellé du champ, quand aucun rôle de la vue ne le nomme. */
+  libelle?: string | null;
+}
+
+/** Les champs d'une grille, tels que le référentiel les nomme, pour la revue de la comptabilité. */
+async function rolesDeLaGrille(
+  db: Requete,
+  pieceId: string,
+  grille: string,
+): Promise<RoleEnBase[]> {
+  const { rows } = await db.query<RoleEnBase>(
+    `select case when gc.repetee then 'rangee' else 'resume' end as section, 'piece' as groupe,
+            gc.code as role, gc.code as champ_code, null as sens_champ_code,
+            (1000 + row_number() over (order by gc.type = 'montant', gc.parcelle, gc.code))::int as ordre,
+            gc.type, c.masque, c.domaine, o.currency as devise, jp.id as pack,
+            gc.obligatoire <> 'oui' as montre_si_lu, gc.libelle
+       from pieces_v pv
+       join organizations_v o on o.id = pv.tenant_id
+       join ref.jurisdiction_packs jp on jp.jurisdiction = o.jurisdiction
+       join ref.grilles g on g.pack_version_id = jp.id and g.code = $2
+                         and g.valid_from <= current_date
+                         and (g.valid_to is null or g.valid_to >= current_date)
+       join ref.grille_champs gc on gc.grille_id = g.id
+       left join ref.concepts c on c.id = gc.concept_id
+      -- Une signature, une case cochée se voient sur la pièce : rien à recopier.
+      where pv.id = $1 and gc.type <> 'booleen'
+      order by ordre`,
+    [pieceId, grille],
+  );
+  return rows;
+}
+
 /** L'écran de famille d'une grille (`ref.grille_ecran`), en vigueur, pour un pack. */
 const ECRAN_DE_LA_GRILLE = `select e.famille, e.groupe_cle, e.controle, e.onglets, e.echeance_posee
    from ref.grille_ecran e
@@ -863,12 +915,6 @@ async function vueSansChampLu(db: Requete, pieceId: string): Promise<VueDeLaLect
   return derniere.grille ? vueDeLEcranSeul(db, pieceId, derniere.grille) : null;
 }
 
-/**
- * Le type PRÉCIS que la personne a choisi au crayon (`capture.precisions`, champ `grille`,
- * 9 décembre 2026), ou `null`. Il ne vaut que s'il n'a pas été suivi d'un autre type : choisir
- * ensuite « Relevé bancaire » défait « Chèque ». Le choix d'une grille inscrit son type dans la même
- * transaction, à la même heure : les deux tiennent ensemble.
- */
 /** Un jeton du plan (`token_plan_v`), ses coordonnées en nombres. */
 function jetonDuPlan(t: Record<string, unknown>) {
   return {
@@ -880,44 +926,6 @@ function jetonDuPlan(t: Record<string, unknown>) {
     x1: Number(t["x1"]),
     y1: Number(t["y1"]),
   };
-}
-
-/**
- * La grille du type de la pièce quand rien n'a été lu (une pièce rangée dans « Banque » à l'import,
- * le moteur muet) : la seule grille du pack du dossier, pourvue d'une vue, dont le type est le type
- * courant de la pièce. Plusieurs grilles pour un type (un justificatif de paiement : chèque,
- * virement…) ne se départagent pas ici : `null`, la personne choisit le type précis.
- */
-async function grilleDuTypeSansLecture(db: Requete, pieceId: string): Promise<string | null> {
-  const { rows } = await db.query<{ code: string }>(
-    `select distinct g.code
-       from pieces_v pv
-       join organizations_v o on o.id = pv.tenant_id
-       join ref.jurisdiction_packs jp on jp.jurisdiction = o.jurisdiction
-       join ref.grilles g on g.pack_version_id = jp.id and g.document_type = pv.document_kind
-      where pv.id = $1
-        and g.valid_from <= current_date and (g.valid_to is null or g.valid_to >= current_date)
-        and exists (select 1 from ref.grille_vue v
-                     where v.pack_version_id = jp.id and v.grille_code = g.code)
-      limit 2`,
-    [pieceId],
-  );
-  return rows.length === 1 ? rows[0]!.code : null;
-}
-
-async function grilleChoisie(db: Requete, pieceId: string): Promise<string | null> {
-  const { rows } = await db.query<{ grille: string }>(
-    `select g.valeur as grille
-       from precisions_v g
-      where g.piece_id = $1 and g.champ = 'grille'
-        and g.decided_at >= coalesce((select max(t.decided_at) from precisions_v t
-                                       where t.piece_id = $1 and t.champ = 'document_kind'),
-                                     g.decided_at)
-      order by g.decided_at desc, g.id
-      limit 1`,
-    [pieceId],
-  );
-  return rows[0]?.grille ?? null;
 }
 
 /**
@@ -2204,20 +2212,7 @@ export const capture = {
     }
     if (await typeChoisiSansEcran(db, pieceId)) return null;
     if (!grille) return vueSansChampLu(db, pieceId);
-    const { rows: roles } = await db.query<{
-      section: RoleDeVue["section"];
-      groupe: string | null;
-      role: string;
-      champ_code: string;
-      sens_champ_code: string | null;
-      ordre: number;
-      type: string | null;
-      masque: number | null;
-      domaine: string | null;
-      devise: string;
-      pack: string;
-      montre_si_lu: boolean;
-    }>(
+    const { rows: roles } = await db.query<RoleEnBase>(
       `select v.section, v.groupe, v.role, v.champ_code, v.sens_champ_code, v.ordre, gc.type,
               v.masque, c.domaine, o.currency as devise, jp.id as pack, v.montre_si_lu
          from pieces_v pv
@@ -2235,6 +2230,17 @@ export const capture = {
         order by v.ordre`,
       [pieceId, grille, options.revue === true],
     );
+    /*
+     * Une vue qui ne nomme pas la pièce (un virement n'y a que son montant), ou aucune vue (un bail,
+     * des statuts) : la revue de la comptabilité lit aussi les champs que le référentiel rend
+     * obligatoires, et ceux que le lecteur a trouvés. La société garde son écran.
+     */
+    if (options.revue === true && !roles.some((r) => r.groupe === "titre")) {
+      const vus = new Set(roles.map((r) => r.champ_code));
+      roles.push(
+        ...(await rolesDeLaGrille(db, pieceId, grille)).filter((r) => !vus.has(r.champ_code)),
+      );
+    }
     // Aucune ligne de vue : l'écran de la grille, s'il en a un, sans aucune valeur affichée.
     if (roles.length === 0) return vueDeLEcranSeul(db, pieceId, grille);
     const { rows: devises } = await db.query<{ exposant: number }>(
@@ -2305,6 +2311,7 @@ export const capture = {
           type: r.type ?? "texte",
           masque: r.masque === null ? null : Number(r.masque),
           domaine: r.domaine,
+          libelle: r.libelle ?? null,
         })),
       corriges.map((l) => ({
         ...l,

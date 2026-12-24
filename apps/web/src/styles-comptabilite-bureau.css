@@ -6187,3 +6187,208 @@
   text-align: end;
   white-space: nowrap;
 }
+
+/* La revue par chemise (maquette approuvée le 24 décembre 2026) : champs, soldes, opérations. */
+[data-surface="comptabilite"] .cb-rv-champs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr));
+  gap: 4px 20px;
+  margin: 0;
+}
+[data-surface="comptabilite"] .cb-rv-champ {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 36px;
+  align-items: center;
+  min-height: 52px;
+  border-block-end: 1px solid var(--cb-ln);
+}
+[data-surface="comptabilite"] .cb-rv-champ > dt {
+  grid-column: 1;
+  color: var(--cb-t2);
+  font-size: 12px;
+}
+[data-surface="comptabilite"] .cb-rv-champ > dd {
+  grid-column: 1;
+  margin: 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+[data-surface="comptabilite"] .cb-rv-champ[data-manque] > dd {
+  color: var(--cb-am);
+}
+[data-surface="comptabilite"] .cb-rv-crayon {
+  display: inline-flex;
+  grid-column: 2;
+  grid-row: 1 / 3;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--cb-t2);
+}
+[data-surface="comptabilite"] .cb-rv-crayon:hover {
+  background: var(--cb-bg);
+  color: var(--cb-tx);
+}
+[data-surface="comptabilite"] .cb-rv-crayon:focus-visible {
+  outline: 2px solid var(--cb-tx);
+  outline-offset: 2px;
+}
+[data-surface="comptabilite"] :is(.cb-rv-champ input, .cb-rv-choix select) {
+  width: 100%;
+  height: 36px;
+  padding-inline: 8px;
+  border: 1px solid var(--cb-t2);
+  border-radius: 8px;
+  background: var(--cb-bg);
+  color: var(--cb-tx);
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-rv-choix {
+  display: grid;
+  gap: 6px;
+  color: var(--cb-t2);
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-rv-fin {
+  justify-content: flex-end;
+}
+[data-surface="comptabilite"] .cb-rv-note {
+  color: var(--cb-t2);
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-rv-somme {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-rv-somme > div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+[data-surface="comptabilite"] .cb-rv-somme dt {
+  color: var(--cb-t2);
+  font-size: 12px;
+}
+[data-surface="comptabilite"] .cb-rv-somme dd {
+  margin: 0;
+}
+[data-surface="comptabilite"] .cb-rv-defile {
+  overflow-x: auto;
+  margin-inline: -20px;
+  padding-inline: 20px;
+}
+[data-surface="comptabilite"] .cb-rv-operations td {
+  height: 44px;
+  padding: 6px;
+  vertical-align: middle;
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-rv-operations :is(th, td):is(:nth-child(2)) {
+  text-align: start;
+  white-space: normal;
+}
+[data-surface="comptabilite"] .cb-rv-operations td.t {
+  min-width: 120px;
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-rv-operations tr[data-signale] > td:not(:last-child) {
+  color: var(--cb-am);
+}
+[data-surface="comptabilite"] .cb-rv-chiffres {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+}
+[data-surface="comptabilite"] .cb-rv-chiffres > div {
+  display: flex;
+  flex-direction: column;
+}
+[data-surface="comptabilite"] .cb-rv-chiffres dd {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-rv-chiffres dt {
+  color: var(--cb-t2);
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-rv-lignes {
+  gap: 0;
+  margin: 0;
+  list-style: none;
+}
+[data-surface="comptabilite"] .cb-rv-lignes > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding-block: 12px;
+  border-block-end: 1px solid var(--cb-ln);
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-rv-lignes > li:last-child {
+  border-block-end: 0;
+}
+[data-surface="comptabilite"] .cb-rv-lignes > li > span:first-child {
+  display: grid;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+  [data-surface="comptabilite"] .cb-rv-operations {
+    display: block;
+  }
+  [data-surface="comptabilite"] .cb-rv-operations > thead {
+    display: none;
+  }
+  [data-surface="comptabilite"] .cb-rv-operations > tbody {
+    display: block;
+  }
+  [data-surface="comptabilite"] .cb-rv-operations tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) 36px;
+    padding-block: 8px;
+    border-block-start: 1px solid var(--cb-ln);
+  }
+  [data-surface="comptabilite"] .cb-rv-operations tr > td {
+    height: auto;
+    padding: 2px 4px;
+    border: 0;
+    text-align: start;
+  }
+  [data-surface="comptabilite"] .cb-rv-operations tr > td.t {
+    grid-column: 1 / 3;
+    min-width: 0;
+    font-weight: 500;
+  }
+  [data-surface="comptabilite"] .cb-rv-operations tr > td:last-child {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  [data-surface="comptabilite"] .cb-rv-operations tr > td[data-l] {
+    grid-column: 1;
+    grid-row: 3;
+    justify-self: start;
+  }
+  [data-surface="comptabilite"] .cb-rv-operations tr > td[data-l]:nth-child(5) {
+    grid-column: 2 / 4;
+    justify-self: end;
+  }
+  [data-surface="comptabilite"] .cb-rv-operations tr > td[data-vide] {
+    display: none;
+  }
+  [data-surface="comptabilite"] .cb-rv-operations tr > td[data-l]::before {
+    content: attr(data-l) " ";
+    color: var(--cb-t2);
+    font-family: Inter, sans-serif;
+    font-size: 12px;
+  }
+  [data-surface="comptabilite"] .cb-rv-chiffres dd {
+    font-size: 20px;
+  }
+}

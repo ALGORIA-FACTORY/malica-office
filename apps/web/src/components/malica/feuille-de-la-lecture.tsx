@@ -39,6 +39,7 @@ export function FeuilleDeLaLecture({
   titre,
   cases,
   sens = null,
+  motsDuSens = null,
   devise,
   decimales,
   enCours,
@@ -52,6 +53,8 @@ export function FeuilleDeLaLecture({
   cases: readonly CaseACorriger[];
   /** Le sens d'une ligne (débit ou crédit) : la feuille propose de le changer ; absent sinon. */
   sens?: { readonly lu: SensDeLaLigne | null } | null;
+  /** Les mots du sens quand ce n'est pas celui d'une ligne (un solde créditeur ou débiteur). */
+  motsDuSens?: Readonly<Record<"titre" | SensDeLaLigne, string>> | null;
   devise: string;
   decimales: number;
   enCours: boolean;
@@ -67,6 +70,11 @@ export function FeuilleDeLaLecture({
   onTermine: () => void;
 }) {
   const { t } = useI18n();
+  const mots = motsDuSens ?? {
+    titre: t("pme.crayon.sens"),
+    debit: t("pme.crayon.sens.debit"),
+    credit: t("pme.crayon.sens.credit"),
+  };
   const feuille = useRef<HTMLDivElement | null>(null);
   useSuperposition(true, onFermer, feuille);
   const [saisies, setSaisies] = useState<Record<string, string>>(() =>
@@ -129,8 +137,8 @@ export function FeuilleDeLaLecture({
           </div>
         ))}
         {sens ? (
-          <div role="radiogroup" aria-label={t("pme.crayon.sens")} className="grid gap-1.5">
-            <p className="text-[12px] font-semibold text-text-2">{t("pme.crayon.sens")}</p>
+          <div role="radiogroup" aria-label={mots.titre} className="grid gap-1.5">
+            <p className="text-[12px] font-semibold text-text-2">{mots.titre}</p>
             <div className="grid grid-cols-2 gap-2">
               {(["debit", "credit"] as const).map((s) => (
                 <button
@@ -144,7 +152,7 @@ export function FeuilleDeLaLecture({
                     sensChoisi === s ? "border-2 border-foreground font-semibold" : "border-border"
                   }`}
                 >
-                  {t(s === "debit" ? "pme.crayon.sens.debit" : "pme.crayon.sens.credit")}
+                  {mots[s]}
                 </button>
               ))}
             </div>

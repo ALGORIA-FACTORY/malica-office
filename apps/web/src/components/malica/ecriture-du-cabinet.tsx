@@ -65,6 +65,7 @@ import { usePeutSuperviser } from "@/hooks/use-mon-acces";
 import { libelleDuControle } from "@/lib/champ-lisible";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { dateEnChiffres, montant } from "@/lib/lisible";
+import { motifsParGeste } from "@/lib/motifs-du-retour";
 import { MOT_CABINET } from "@/lib/statut";
 import { tauxOfferts } from "@/lib/taux-a-choisir";
 import { office } from "@/verticals/malica-office/composition";
@@ -106,6 +107,7 @@ export function EcritureDuCabinet({
   recueLe = null,
   doutes = null,
   articlesLus = 0,
+  onSaisieLibre,
 }: {
   pieceId: string;
   /** Le dossier du client : le journal du jour s'ouvre sur lui. */
@@ -157,6 +159,8 @@ export function EcritureDuCabinet({
   doutes?: React.ReactNode;
   /** Le nombre d'articles de la lecture : le taux choisi s'y pose (`TauxAChoisir`). */
   articlesLus?: number;
+  /** « Écriture libre », de la barre : la revue montre l'onglet où la saisie vient de s'ouvrir. */
+  onSaisieLibre?: () => void;
 }) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
@@ -419,14 +423,7 @@ export function EcritureDuCabinet({
   const changerLigne = (index: number, patch: Partial<LigneSaisie>) =>
     setSaisie((s) => ({ ...s, lignes: changerUneLigne(s.lignes, index, patch, plan) }));
 
-  /*
-   * Deux gestes vers le client, comme la maquette : retourner la pièce (un motif bloquant) ou
-   * demander un complément (un motif d'avertissement : un justificatif, une imputation à revoir).
-   * Le référentiel des motifs dit la gravité ; sans motif d'un côté, le retour les garde tous.
-   */
-  const motifsDuComplement = motifs.filter((m) => m.severity === "avertissement");
-  const motifsBloquants = motifs.filter((m) => m.severity !== "avertissement");
-  const motifsDuRetour = motifsBloquants.length > 0 ? motifsBloquants : motifs;
+  const { retour: motifsDuRetour, complement: motifsDuComplement } = motifsParGeste(motifs);
   const enDate = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00`);
   const jourMois = (iso: string) =>
     new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit" }).format(enDate(iso));
@@ -799,35 +796,21 @@ export function EcritureDuCabinet({
       {vivante === null ? doutes : null}
 
       {libre !== null && vivante === null ? (
-        <div className="cb-carte space-y-3 px-4 py-3.5">
-          <div
-            className={`space-y-1 rounded-xl border border-border bg-muted/40 px-3.5 py-3 ${libreOuverte ? "opacity-50" : "opacity-70"}`}
-          >
-            <p className="text-[14px] font-semibold">{t("cab.libre.titre")}</p>
-            <p className="text-[13px] text-muted-foreground">{t("cab.libre.pourquoi")}</p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={libreOuverte}
-            onClick={() => setLibreOuverte((o) => !o)}
-            className="flex min-h-[44px] w-full items-center gap-3 rounded-xl bg-muted/40 px-3.5 text-start"
-          >
-            <span
-              aria-hidden
-              className={`relative h-[22px] w-9 flex-none rounded-full ${libreOuverte ? "bg-signal-ok" : "bg-border"}`}
+        <div className="cb-rv-carte">
+          <div className="cb-rv-tete">
+            <span className="cb-surtitre-maj">
+              {t("cab.libre.carte", { journal: libre.journal })}
+            </span>
+            <button
+              type="button"
+              aria-expanded={libreOuverte}
+              onClick={() => setLibreOuverte((o) => !o)}
+              className="cb-btn-fin"
             >
-              <span
-                className={`absolute top-[2px] h-[18px] w-[18px] rounded-full bg-white ${libreOuverte ? "start-4" : "start-[2px]"}`}
-              />
-            </span>
-            <span className="flex flex-col">
-              <span className="text-[14px]">{t("cab.libre.ouvrir")}</span>
-              <span className="text-[12px] text-muted-foreground">
-                {t("cab.libre.journal", { journal: libre.journal })}
-              </span>
-            </span>
-          </button>
+              {t(libreOuverte ? "cab.libre.saisie.fermer" : "cab.libre.saisie.ouvrir")}
+            </button>
+          </div>
+          {libreOuverte ? null : <p className="cb-rv-note">{t("cab.libre.note")}</p>}
         </div>
       ) : null}
 
@@ -1159,7 +1142,13 @@ export function EcritureDuCabinet({
               type="button"
               aria-expanded={sansEcriture}
               disabled={classer.isPending || statut === "retournee"}
-              onClick={() => setSansEcriture((o) => !o)}
+              onClick={() => {
+                setSansEcriture((o) => !o);
+                // Le type de la pièce n'attend aucune écriture : c'est lui qu'on propose d'abord.
+                if (!typeSansEcriture && typesSansEcriture.some((d) => d.code === typeActuel))
+                  setTypeSansEcriture(typeActuel!);
+                if (!sansEcriture) onSaisieLibre?.();
+              }}
               className="cb-geste"
             >
               {t("cab.ecriture.sans")}
@@ -1179,6 +1168,19 @@ export function EcritureDuCabinet({
           {resume ? (
             <button type="button" onClick={() => setModifier(true)} className="cb-geste">
               {t("cab.ecriture.modifier")}
+            </button>
+          ) : null}
+          {libreFermee && statut !== "classee" ? (
+            <button
+              type="button"
+              disabled={statut === "retournee"}
+              onClick={() => {
+                setLibreOuverte(true);
+                onSaisieLibre?.();
+              }}
+              className="cb-geste"
+            >
+              {t("cab.libre.geste")}
             </button>
           ) : null}
           {libreFermee ? (

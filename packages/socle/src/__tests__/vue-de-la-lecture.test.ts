@@ -126,6 +126,19 @@ describe("la vue d'un relevé : soldes, lignes, fermeture", () => {
     ]);
   });
 
+  it("un solde dit le champ de son sens, et une ligne à ajouter porte chaque colonne, vide", () => {
+    const v = vue([]);
+    const soldes = v.groupes.find((g) => g.code === "soldes")!;
+    expect(soldes.valeurs.map((x) => x.sensChamp)).toEqual([
+      "solde_initial_sens",
+      null,
+      null,
+      "solde_final_sens",
+    ]);
+    expect(v.rangeeVide?.map((x) => x.role)).toEqual(v.colonnes);
+    expect(v.rangeeVide?.every((x) => x.valeur === null && !x.masquee)).toBe(true);
+  });
+
   it("dit la fermeture PROUVÉE quand tout se recoupe", () => {
     expect(vue(releveQuiSeFerme()).fermeture).toEqual({
       statut: "prouvee",

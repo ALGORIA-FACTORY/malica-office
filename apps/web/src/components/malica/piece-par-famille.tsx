@@ -46,11 +46,7 @@ import { useCallback, useState, type CSSProperties, type ReactNode } from "react
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
 import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
 import { CoteACote } from "@/components/malica/cote-a-cote";
-import {
-  FeuilleDeLaLecture,
-  type CaseACorriger,
-  type SensDeLaLigne,
-} from "@/components/malica/feuille-de-la-lecture";
+import { useCrayonDeLaLecture } from "@/components/malica/crayon-de-la-lecture";
 import { DocumentView } from "@/components/malica/document-view";
 import {
   CarteDeDecision,
@@ -105,7 +101,7 @@ import { poserLeType } from "@/lib/type-au-crayon";
 import type { Citation } from "@malica/socle/ports/repositories";
 import { STATUTS_PRECISABLES } from "@malica/socle/statut-de-la-piece";
 import { statutDuCircuit, TON_PME } from "@malica/socle/statut-d-envoi";
-import type { RangeeDeLaVue, ValeurDeLaVue, VueDeLaLecture } from "@malica/socle/vue-de-la-lecture";
+import type { ValeurDeLaVue, VueDeLaLecture } from "@malica/socle/vue-de-la-lecture";
 
 import "@/styles-pme-famille.css";
 
@@ -171,94 +167,13 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
    */
   const decimales = useDecimales();
   const corrigible = piece !== null && STATUTS_PRECISABLES.has(piece.status) && decimales !== null;
-  const [crayon, setCrayon] = useState<{
-    titre: string;
-    cases: CaseACorriger[];
-    sens: { lu: SensDeLaLigne | null } | null;
-    corrections: (
-      valeurs: Readonly<Record<string, string | null>>,
-      sens: SensDeLaLigne | null,
-    ) => { champ: string; rang: number | null; valeur: string | null }[];
-  } | null>(null);
-  const [crayonFaitLe, setCrayonFaitLe] = useState(0);
-  const [crayonErreur, setCrayonErreur] = useState<string | null>(null);
-  const corrigerLaLecture = useMutation({
-    mutationFn: (corrections: { champ: string; rang: number | null; valeur: string | null }[]) =>
-      office().capture.corrigerLaLecture(pieceId, corrections),
-    onSuccess: async () => {
-      setCrayonErreur(null);
-      setCrayonFaitLe(Date.now());
-      await qc.invalidateQueries({ queryKey: ["vue-de-la-lecture", pieceId] });
-    },
-    onError: (e: unknown) => setCrayonErreur(texteDeLErreur(e, OU, t("common.error"))),
+  const crayon = useCrayonDeLaLecture({
+    pieceId,
+    corrigible,
+    devise: pme.currency,
+    decimales,
+    ou: OU,
   });
-  const genreDuChamp = (type: string): CaseACorriger["genre"] | null =>
-    type === "montant" ? "montant" : type === "date" ? "date" : type === "texte" ? "texte" : null;
-  const ouvrirLeCrayon = (c: NonNullable<typeof crayon>) => {
-    setCrayonErreur(null);
-    setCrayonFaitLe(0);
-    setCrayon(c);
-  };
-  /** Le crayon d'un champ de l'en-tête ; `null` quand il ne se corrige pas d'ici. */
-  const crayonDuChamp = (x: ValeurDeLaVue, libelle: string) => {
-    const genre = genreDuChamp(x.type);
-    if (!corrigible || !x.champ || x.masquee || genre === null) return null;
-    const champ = x.champ;
-    return () =>
-      ouvrirLeCrayon({
-        titre: t("pme.crayon.titre", { champ: libelle }),
-        cases: [{ cle: champ, libelle, genre, lu: x.valeur, initiale: x.valeur ?? "" }],
-        sens: null,
-        corrections: (v) => [{ champ, rang: null, valeur: v[champ] ?? null }],
-      });
-  };
-  /** Le crayon d'une ligne : libellé, date, montant et sens, envoyés ensemble. */
-  const crayonDeLaRangee = (r: RangeeDeLaVue, titre: string) => {
-    if (!corrigible) return null;
-    const de = (role: string) => r.valeurs.find((x) => x.role === role);
-    const debit = de("debit");
-    const credit = de("credit");
-    if (!debit?.champ || !credit?.champ) return null;
-    const cases: CaseACorriger[] = [];
-    for (const role of ["libelle", "date"]) {
-      const x = de(role);
-      const genre = x ? genreDuChamp(x.type) : null;
-      if (x?.champ && genre)
-        cases.push({
-          cle: x.champ,
-          libelle: t(cle(`pme.vue.role.${role}`)),
-          genre,
-          lu: x.valeur,
-          initiale: x.valeur ?? "",
-        });
-    }
-    const montantLu = debit.valeur ?? credit.valeur;
-    cases.push({
-      cle: "montant",
-      libelle: t("pme.crayon.montant"),
-      genre: "montant",
-      lu: montantLu,
-      initiale: montantLu ?? "",
-    });
-    const [cDebit, cCredit] = [debit.champ, credit.champ];
-    return () =>
-      ouvrirLeCrayon({
-        titre: t("pme.crayon.titre", { champ: titre }),
-        cases,
-        sens: { lu: debit.valeur !== null ? "debit" : credit.valeur !== null ? "credit" : null },
-        corrections: (v, sens) => [
-          ...cases
-            .filter((c) => c.cle !== "montant")
-            .map((c) => ({ champ: c.cle, rang: r.rang, valeur: v[c.cle] ?? null })),
-          { champ: cDebit, rang: r.rang, valeur: sens === "debit" ? (v["montant"] ?? null) : null },
-          {
-            champ: cCredit,
-            rang: r.rang,
-            valeur: sens === "credit" ? (v["montant"] ?? null) : null,
-          },
-        ],
-      });
-  };
 
   const jour = useCallback(
     (iso: string | null) =>
@@ -471,7 +386,7 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
         </span>
       </>
     );
-    const ouvrir = crayonDuChamp(x, libelle);
+    const ouvrir = crayon.duChamp(x, libelle);
     const leCrayon = ouvrir ? (
       <button
         type="button"
@@ -695,7 +610,7 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
               {vue.rangees.map((r) => {
                 const l = ligneDeRangee(vue, r, mise);
                 const titre = l.titre ?? t(cle(`pme.vue.rangee.${vue.grille}`), { n: r.rang });
-                const ouvrir = crayonDeLaRangee(r, titre);
+                const ouvrir = crayon.deLaLigne(r, titre);
                 /*
                  * Le solde après la ligne, que Malica calcule depuis l'ancien solde (maquette du
                  * 24 décembre 2026) ; « corrigée » quand une personne l'a relue.
@@ -936,23 +851,7 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
         <RefusDuRappel g={g} />
         {!sobre && piece ? <NoteDeLaPiece g={g} /> : null}
         {decision}
-        {crayon && decimales !== null ? (
-          <FeuilleDeLaLecture
-            titre={crayon.titre}
-            cases={crayon.cases}
-            sens={crayon.sens}
-            devise={pme.currency}
-            decimales={decimales}
-            enCours={corrigerLaLecture.isPending}
-            faitLe={crayonFaitLe}
-            erreur={crayonErreur}
-            onEnregistrer={(valeurs, sens) =>
-              corrigerLaLecture.mutate(crayon.corrections(valeurs, sens))
-            }
-            onFermer={() => setCrayon(null)}
-            onTermine={() => setCrayon(null)}
-          />
-        ) : null}
+        {crayon.feuille}
         {choisirLeType && piece ? (
           <QuestionDuType
             documents={[motDuType]}

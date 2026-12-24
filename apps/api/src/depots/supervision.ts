@@ -13,6 +13,7 @@
 import type { Requete } from "../db.ts";
 import type { GesteDeRetour, SortieDeBibliotheque } from "@malica/socle/ports/repositories";
 import { alerteDeLecture } from "@malica/socle/alerte-de-lecture";
+import { etatDeLaRevue } from "@malica/socle/etat-de-la-revue";
 import { CLE_CONFIANCE_GLOBALE } from "@malica/socle/contracts/extract.v1";
 import { A_TRAITER, type StatutCabinet } from "@malica/socle/statut-d-envoi";
 import {
@@ -23,6 +24,7 @@ import {
   tiersDeLaPiece,
 } from "../bibliotheque.ts";
 
+import { lignesDesReleves, relevesDesPieces } from "./banque.ts";
 import { achatsANatureInconnue } from "../scan/proposition.ts";
 import { dec } from "./decimal.ts";
 import { retenirPourLaFile } from "./fenetre-de-la-file.ts";
@@ -314,6 +316,11 @@ export const supervision = {
     );
     if (retenues.length === 0) return [];
 
+    const { rows: deReleve } = await db.query<{ code: string }>(
+      `select distinct g.document_type as code
+         from ref.grilles g join ref.grille_preuves q on q.grille_id = g.id
+        where g.document_type is not null and q.expression ->> 'op' = 'releve'`,
+    );
     const { rows } = await db.query(
       `select p.id as piece_id, p.tenant_id, p.status, p.source, p.created_at,
               -- La date d'envoi : une photo reprise hérite de celle de l'ancienne
@@ -327,6 +334,9 @@ export const supervision = {
                 or exists (select 1 from ref.document_types dt
                             where dt.code = cf.payload->>'document_kind' and dt.porte_ecriture)
               ) as sens_etabli,
+              ty.issue, ty.dossier_si_vente is not null as suit_un_sens,
+              -- Un relevé : son type a une grille dont une preuve ferme les soldes.
+              coalesce(ty.code = any($5::text[]), false) as est_un_releve,
               -- Le sens que la proposition retiendra : dit par une personne, sinon lu.
               coalesce(case when p.document_kind_statut = 'confirme' then p.document_kind end,
                        cf.payload->>'document_kind') = 'facture_achat' as est_un_achat,
@@ -343,6 +353,7 @@ export const supervision = {
               ${tiersDeLaPiece("p", "cf.payload")} as tiers, ${COLONNES_DU_SUIVI}
          from ${PIECES_DU_CABINET}
          left join organizations_v o on o.id = p.tenant_id
+         left join ref.document_types ty on ty.code = p.document_kind
          -- L'écriture VIVANTE de la pièce — celle de la facture d'abord, sinon
          -- un règlement —, sur toutes ses versions : un règlement saisi sur une
          -- photo reprise a son écriture sur l'ancienne.
@@ -422,7 +433,26 @@ export const supervision = {
         where ${TRANSMISE}
           and ($2::uuid is null or p.tenant_id = $2)
           and p.id = any($4::uuid[])`,
-      [cabinetTenantId, tenantId ?? null, CLE_CONFIANCE_GLOBALE, retenues],
+      [
+        cabinetTenantId,
+        tenantId ?? null,
+        CLE_CONFIANCE_GLOBALE,
+        retenues,
+        deReleve.map((d) => d.code),
+      ],
+    );
+
+    // Les relevés de la file : leurs lignes à la banque, et, pour les autres, s'ils se ferment.
+    const releves = (rows as Record<string, unknown>[]).filter((p) => p["est_un_releve"] === true);
+    const aLaBanque = await lignesDesReleves(
+      db,
+      releves.map((p) => p["piece_id"] as string),
+    );
+    const lus = await relevesDesPieces(
+      db,
+      releves
+        .map((p) => ({ id: p["piece_id"] as string, tenantId: p["tenant_id"] as string }))
+        .filter((p) => !aLaBanque.has(p.id)),
     );
 
     /*
@@ -444,6 +474,14 @@ export const supervision = {
         )
       : { rows: [] };
     const doublonDe = new Map(doublons.map((d) => [d.piece_id, d.doublon_de]));
+    const faitsDuReleve = (id: string) => {
+      const lignes = aLaBanque.get(id) ?? [];
+      return {
+        ferme: lus.get(id)?.importable ?? false,
+        lignes: lignes.length,
+        ouvertes: lignes.filter((l) => l.status === "ouverte").length,
+      };
+    };
 
     // Un achat dont personne ne connaît la nature ne s'inscrit pas d'un geste : son compte est à
     // choisir. Une instruction pour toute la file, sur les seules pièces à traiter sans écriture.
@@ -499,6 +537,11 @@ export const supervision = {
                       ? null
                       : { etat: p["jugement_etat"] as string, avoir: p["jugement_avoir"] === true },
                 }),
+          revue: etatDeLaRevue({
+            issue: (p["issue"] as string | null) ?? null,
+            suitUnSens: p["suit_un_sens"] === true,
+            releve: p["est_un_releve"] === true ? faitsDuReleve(p["piece_id"] as string) : null,
+          }),
           sensEtabli: p["sens_etabli"] === true,
           natureAChoisir: natureInconnue.has(p["piece_id"] as string),
           demandeEnAttente: (p["demande_objet"] as "rappel" | "suppression" | null) ?? null,
