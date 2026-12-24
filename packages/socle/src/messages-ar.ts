@@ -489,9 +489,8 @@ export const ar: Dict = {
   "cab.file.alerte.total_non_verifie": "المجموع غير متحقَّق منه",
   "cab.file.alerte.avoir": "إشعار دائن",
   "cab.file.alerte.autre_societe": "شركة أخرى",
-  "pme.verif.alerte.type_non_reconnu":
-    "نوع الوثيقة غير معروف: قُرئت دون نموذج، ولم يُثبَت منها أي شيء. حدّدوا نوع الوثيقة قبل المتابعة.",
-  "cab.file.alerte.type_non_reconnu": "نوع غير معروف",
+  "pme.verif.alerte.type_non_reconnu": "حدّدوا نوع الوثيقة: تعيد ماليكا قراءتها بالنموذج المناسب.",
+  "cab.file.alerte.type_non_reconnu": "نوع يجب تحديده",
   "pme.capture.verif.bon": "صحيح",
   "pme.capture.pay.titre#one": "مدفوعة بالفعل؟",
   "pme.capture.pay.titre": "مدفوعة بالفعل؟",
@@ -5311,7 +5310,8 @@ export const ar: Dict = {
 
   /* ──────────────────── التصوير : المراحل التسع، وكلماتها */
   "pme.capture.revenir": "رجوع",
-  "pme.capture.pieceNonLue": "وثيقة غير مقروءة",
+  "pme.capture.pieceNonLue": "المُصدِر غير مقروء",
+  "pme.lecture.aPreciser": "للتحديد",
   "pme.capture.lot.nonLues": "{count} وثيقة · لم تُقرأ أيّ واحدة بعد",
   "pme.capture.lot.nonLues#one": "وثيقة واحدة · لم تُقرأ بعد",
   "pme.capture.lot.nonLues#other": "{count} وثيقة · لم تُقرأ أيّ واحدة بعد",

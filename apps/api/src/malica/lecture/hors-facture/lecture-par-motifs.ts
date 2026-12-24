@@ -142,6 +142,49 @@ function memeLigne(a: JetonDuSudoku, b: JetonDuSudoku): boolean {
 }
 
 /**
+ * Une suite de jetons d'une même ligne écrite « valeur, puis libellé : » alors que le libellé est
+ * imprimé à GAUCHE de la valeur : le libellé repasse devant. Rien d'autre ne bouge : la suite
+ * doit se couper en deux morceaux chacun de gauche à droite, le second entièrement à gauche du
+ * premier et fini par un deux-points. Une ligne où les mots se mêlent (une attestation dont les
+ * cases recouvrent le texte), ou où la valeur est imprimée avant son libellé (la carte de la DGI),
+ * garde l'ordre de ses jetons.
+ */
+function libelleAvantSaValeur(suite: JetonDuSudoku[]): JetonDuSudoku[] {
+  const croissant = (m: readonly JetonDuSudoku[]) =>
+    m.every((j, n) => n === 0 || m[n - 1]!.x1 <= j.x0 + (j.y1 - j.y0) * 0.1);
+  for (let k = 1; k < suite.length; k++) {
+    const valeur = suite.slice(0, k);
+    const libelle = suite.slice(k);
+    if (
+      /:\s*$/u.test(libelle[libelle.length - 1]!.texte) &&
+      croissant(valeur) &&
+      croissant(libelle) &&
+      Math.max(...libelle.map((j) => j.x1)) <= Math.min(...valeur.map((j) => j.x0))
+    )
+      return [...libelle, ...valeur];
+  }
+  return suite;
+}
+
+/**
+ * Les jetons dans l'ordre des jetons, ligne par ligne. La couche de texte d'un PDF écrit parfois
+ * une ligne dans le désordre (24 décembre 2026, un relevé réel : le nom du titulaire écrit AVANT
+ * son libellé « TITULAIRE : » ; la phrase du titulaire lisait alors la ligne suivante, le RIB) :
+ * voir `libelleAvantSaValeur`. L'ordre des LIGNES reste celui des jetons : une carte de la DGI
+ * écrit la valeur d'un libellé sur plusieurs lignes à la suite, que l'ordre de la page mêlerait à
+ * la colonne voisine.
+ */
+function ordreDeLecture(jetons: readonly JetonDuSudoku[]): JetonDuSudoku[] {
+  const suites: JetonDuSudoku[][] = [];
+  for (const j of [...jetons].sort((a, b) => a.page - b.page || a.ordinal - b.ordinal)) {
+    const suite = suites[suites.length - 1];
+    if (suite && memeLigne(suite[suite.length - 1]!, j)) suite.push(j);
+    else suites.push([j]);
+  }
+  return suites.flatMap(libelleAvantSaValeur);
+}
+
+/**
  * Les jetons dans l'ordre de la page, et l'intervalle de caractères de chacun dans le texte.
  *
  * Un blanc entre deux jetons d'une même ligne, un SAUT DE LIGNE entre deux lignes (11 décembre
@@ -152,7 +195,7 @@ function memeLigne(a: JetonDuSudoku, b: JetonDuSudoku): boolean {
  * distingue la ligne qu'en l'écrivant (`\n`) : `^` et `$` restent le début et la fin du texte.
  */
 function texteDuPlan(jetons: readonly JetonDuSudoku[]) {
-  const ordre = [...jetons].sort((a, b) => a.page - b.page || a.ordinal - b.ordinal);
+  const ordre = ordreDeLecture(jetons);
   let texte = "";
   const spans: { start: number; end: number; ref: RefDeJeton }[] = [];
   let precedent: JetonDuSudoku | null = null;

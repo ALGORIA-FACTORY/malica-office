@@ -545,9 +545,8 @@ export const fr = {
   "cab.file.alerte.total_non_verifie": "Total non vérifié",
   "cab.file.alerte.avoir": "Avoir",
   "cab.file.alerte.autre_societe": "Autre société",
-  "pme.verif.alerte.type_non_reconnu":
-    "Type de pièce non reconnu : elle a été lue sans grille, et rien n’en a été affirmé. Indiquez de quel document il s’agit avant de continuer.",
-  "cab.file.alerte.type_non_reconnu": "Type non reconnu",
+  "pme.verif.alerte.type_non_reconnu": "Dites ce que c’est : Malica la relit avec la bonne grille.",
+  "cab.file.alerte.type_non_reconnu": "Type à préciser",
   "pme.capture.verif.bon": "C’est bon",
   "pme.capture.pay.titre#one": "Déjà payée ?",
   "pme.capture.pay.titre": "Déjà payées ?",
@@ -5707,7 +5706,8 @@ export const fr = {
 
   /* ────────────────────────────────── capturer : les neuf pas, et leurs mots */
   "pme.capture.revenir": "Revenir",
-  "pme.capture.pieceNonLue": "Pièce non lue",
+  "pme.capture.pieceNonLue": "Émetteur non lu",
+  "pme.lecture.aPreciser": "À préciser",
   "pme.capture.lot.nonLues": "{count} pièces · aucune n’est encore lue",
   "pme.capture.lot.nonLues#one": "{count} pièce · elle n’est pas encore lue",
   "pme.capture.lot.nonLues#other": "{count} pièces · aucune n’est encore lue",

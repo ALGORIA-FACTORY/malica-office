@@ -176,6 +176,20 @@ describe("le type déclaré à l'import entre dans la proposition", { skip: !BAS
     assert.equal(contexte.piece.sensDeclare, "vente");
   });
 
+  /*
+   * 24 décembre 2026, le dirigeant : un relevé importé depuis la chemise Banque garde son type
+   * même si le moteur ne reconnaît pas le titre. Le type déclaré à l'import, non confirmé, est
+   * passé au moteur : sans titre reconnu, il désigne la grille (`grilleDeLaPiece`).
+   */
+  it("le type choisi à l'import est passé au moteur, même non confirmé", async () => {
+    const id = await lueSansType("releve_bancaire");
+    assert.equal((await typeDeLaPiece(id)).document_kind_statut, "a_confirmer");
+    const contexte = (await sousIdentiteDuServeur(dirigeant.id, (db) =>
+      executerRpc(db, { depot: "capture", methode: "contexteLecture", args: [id] }, "serveur"),
+    )) as { piece: { typeDeclare?: string } };
+    assert.equal(contexte.piece.typeDeclare, "releve_bancaire");
+  });
+
   it("un avoir rangé sous Ventes reste un avoir : la lecture précise, jamais ne le retourne en facture", async () => {
     const id = await lueSansType("facture_vente", "avoir");
     assert.deepEqual(await typeDeLaPiece(id), {

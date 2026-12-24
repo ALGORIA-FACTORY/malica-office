@@ -1849,11 +1849,18 @@ export const capture = {
         // Le sens du type déclaré à l'import : il ne sert que si le moteur, seul, ne prouve
         // pas le sens (23 décembre 2026).
         sensDeclare: sensDeclareALImport(piece["type_declare"] as string | null),
-        // Le type que la personne a CONFIRMÉ : sans titre reconnu, il désigne la grille de la
-        // pièce (`grilleDeLaPiece`). Un type seulement lu ou proposé n'est pas une déclaration.
-        ...(piece["document_kind_statut"] === "confirme" && piece["document_kind"]
-          ? { typeDeclare: piece["document_kind"] as string }
-          : {}),
+        // Le type que la personne a déclaré : sans titre reconnu, il désigne la grille de la pièce
+        // (`grilleDeLaPiece`). Le type CONFIRMÉ d'abord, sinon celui choisi à l'import (la chemise
+        // Banque, Achats…), qui vaut même si le moteur échoue (24 décembre 2026, le dirigeant :
+        // « upload à partir de la chemise banque, le type de doc est reconnu même si le moteur
+        // échoue »). Un type seulement lu ou proposé n'est pas une déclaration.
+        ...(() => {
+          const declare =
+            piece["document_kind_statut"] === "confirme" && piece["document_kind"]
+              ? (piece["document_kind"] as string)
+              : ((piece["type_declare"] as string | null) ?? null);
+          return declare ? { typeDeclare: declare } : {};
+        })(),
         // La grille que la personne a choisie AU CRAYON, parmi celles d'un même type
         // (`grilleChoisie`) : elle l'emporte sur le titre imprimé et sur le type déclaré.
         ...(choisie ? { grilleChoisie: choisie } : {}),

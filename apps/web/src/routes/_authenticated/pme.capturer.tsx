@@ -17,6 +17,7 @@ import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
 import { HorsDeLArchive } from "@/components/malica/bandeau-societe-archivee";
 import { usePme, type PieceARemplacer } from "@/components/malica/pme-context";
 import { useDossiers } from "@/hooks/use-dossiers";
+import { useNomDeLaPiece } from "@/hooks/use-nom-de-la-piece";
 import { SocietesALaLigne } from "@/components/malica/societes-a-la-ligne";
 import { BandeauDEtapes } from "@/components/malica/etapes-du-depart";
 import { SourcesDeCapture } from "@/components/malica/sources-de-capture";
@@ -27,7 +28,7 @@ import { estAbandonne, estRefuse, repriseRefusee } from "@/lib/hors-ligne/file";
 import { EffacementReporte } from "@/lib/hors-ligne/vidage";
 import { nombre } from "@/lib/forfait";
 import { jourDeLaPiece, jourEtMois, momentDeLEnvoi, montant } from "@/lib/lisible";
-import { lectureEnSuspens, presentation, SUIVI_DE_LECTURE_MS } from "@/lib/lecture";
+import { lectureEnSuspens, presentation, seDitLue, SUIVI_DE_LECTURE_MS } from "@/lib/lecture";
 import {
   ecarterLesRefusees,
   identifiantsDuLot,
@@ -319,6 +320,7 @@ function PmeCapturer() {
   const navigate = useNavigate();
   const lotDemande = Route.useSearch();
   const { parCode: dossierParCode, types: typesDeDocument } = useDossiers();
+  const nomDeLaPiece = useNomDeLaPiece();
   /** La ligne « d'où l'on vient » (planche 9) ; `null` depuis la barre du bas. */
   const contexte = (() => {
     const d = dossierParCode(lotDemande.dossier);
@@ -1270,7 +1272,7 @@ function PmeCapturer() {
                           ]
                             .filter(Boolean)
                             .join(" ")}
-                          aria-label={p.emetteur ?? t("pme.capture.pieceNonLue")}
+                          aria-label={nomDeLaPiece(p)}
                           onClick={() => setChoisie(choisie === p.id ? null : p.id)}
                         >
                           <ApercuDePiece pieceId={p.id} className="mini" />
@@ -1531,7 +1533,7 @@ function PmeCapturer() {
                     key={p.id}
                     className={gardee ? "c-vg off" : "c-vg"}
                     aria-pressed={!gardee}
-                    aria-label={p.emetteur ?? t("pme.capture.pieceNonLue")}
+                    aria-label={nomDeLaPiece(p)}
                     onClick={() =>
                       setExclues((e) => (gardee ? e.filter((x) => x !== p.id) : [...e, p.id]))
                     }
@@ -1597,7 +1599,10 @@ function PmeCapturer() {
               <h1>
                 {retenues.some(lectureEnSuspens)
                   ? t("pme.capture.lire.q", { count: retenues.length })
-                  : t("pme.lecture.bilan", { lues: lues.length, total: retenues.length })}
+                  : t("pme.lecture.bilan", {
+                      lues: retenues.filter((p) => seDitLue(issueDeLecture(p), p.alerte)).length,
+                      total: retenues.length,
+                    })}
               </h1>
             </div>
             <div className="c-liste">
@@ -1633,7 +1638,7 @@ function PmeCapturer() {
                           />
                         ) : (
                           <>
-                            <b>{p.emetteur ?? t("pme.capture.pieceNonLue")}</b>
+                            <b>{nomDeLaPiece(p)}</b>
                             {raison ? <small>{raison}</small> : null}
                           </>
                         )}
@@ -1728,7 +1733,7 @@ function PmeCapturer() {
                 ) : enVerification.kind ? (
                   <span className="k">{t(CLE_DU_TYPE[enVerification.kind])}</span>
                 ) : null}
-                <h1>{enVerification.emetteur ?? t("pme.capture.pieceNonLue")}</h1>
+                <h1>{nomDeLaPiece(enVerification)}</h1>
                 {enVerification.total !== null ? (
                   <span className="mt">
                     {montant(enVerification.total, locale)}{" "}
@@ -1912,7 +1917,7 @@ function PmeCapturer() {
                         }
                       >
                         <span className="k">{t("pme.capture.dates.sansDate")}</span>
-                        <span className="v am">{p.emetteur ?? t("pme.capture.pieceNonLue")}</span>
+                        <span className="v am">{nomDeLaPiece(p)}</span>
                         <span className="ed">{t("pme.capture.dates.dater")}</span>
                       </button>
                     ))}

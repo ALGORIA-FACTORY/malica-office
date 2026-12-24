@@ -14,6 +14,7 @@ import { useState } from "react";
 
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
 import { usePme } from "@/components/malica/pme-context";
+import { useNomDeLaPiece } from "@/hooks/use-nom-de-la-piece";
 import { useI18n } from "@/i18n";
 import { piecesALire } from "@/lib/lecture";
 import { aLireHorsDeLaFile } from "@/lib/lot-de-capture";
@@ -46,6 +47,7 @@ export const Route = createFileRoute("/_authenticated/pme/a-lire")({
  */
 function ALire() {
   const { t, locale } = useI18n();
+  const nomDeLaPiece = useNomDeLaPiece();
   const pme = usePme();
   const navigate = useNavigate();
   const revenir = useRevenir();
@@ -139,7 +141,7 @@ function ALire() {
                   </span>
                   <ApercuDePiece pieceId={p.id} className="vignette" />
                   <span className="bd">
-                    <b>{p.emetteur ?? t("pme.capture.pieceNonLue")}</b>
+                    <b>{nomDeLaPiece(p)}</b>
                     <span>{t("pme.aLire.prise", { jour: jour(p.createdAt) })}</span>
                   </span>
                 </button>

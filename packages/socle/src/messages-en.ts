@@ -509,8 +509,8 @@ export const en: Dict = {
   "cab.file.alerte.avoir": "Credit note",
   "cab.file.alerte.autre_societe": "Other company",
   "pme.verif.alerte.type_non_reconnu":
-    "Document type not recognised: it was read without a template, and nothing was asserted from it. Say what kind of document it is before you continue.",
-  "cab.file.alerte.type_non_reconnu": "Type not recognised",
+    "Say what it is: Malica reads it again with the right template.",
+  "cab.file.alerte.type_non_reconnu": "Type to confirm",
   "pme.capture.verif.bon": "Looks right",
   "pme.capture.pay.titre#one": "Already paid?",
   "pme.capture.pay.titre": "Already paid?",
@@ -5565,7 +5565,8 @@ export const en: Dict = {
 
   /* ────────────────────────────── capture: the nine steps, and their wording */
   "pme.capture.revenir": "Back",
-  "pme.capture.pieceNonLue": "Unread document",
+  "pme.capture.pieceNonLue": "Issuer not read",
+  "pme.lecture.aPreciser": "To confirm",
   "pme.capture.lot.nonLues": "{count} documents · none is read yet",
   "pme.capture.lot.nonLues#one": "{count} document · it is not read yet",
   "pme.capture.lot.nonLues#other": "{count} documents · none is read yet",

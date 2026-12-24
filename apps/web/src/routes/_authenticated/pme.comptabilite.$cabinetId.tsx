@@ -22,6 +22,7 @@ import { usePme } from "@/components/malica/pme-context";
 import { useFichesDesSocietes } from "@/hooks/use-fiches-des-societes";
 import { usePiecesLuesDesSocietes } from "@/hooks/use-pieces-lues";
 import { useRevenir } from "@/hooks/use-revenir";
+import { useNomDeLaPiece } from "@/hooks/use-nom-de-la-piece";
 import { useI18n } from "@/i18n";
 import { compteCommeTransmise } from "@/lib/envoi";
 import { jourEtMois } from "@/lib/lisible";
@@ -37,6 +38,7 @@ const TRANCHE = 200;
 function DossierDeLaComptabilite() {
   const { cabinetId } = Route.useParams();
   const { t, locale } = useI18n();
+  const nomDeLaPiece = useNomDeLaPiece();
   const pme = usePme();
   const navigate = useNavigate();
   const revenir = useRevenir();
@@ -81,7 +83,7 @@ function DossierDeLaComptabilite() {
       <button type="button" className="pc" onClick={() => ouvrir(p.id, tenantId)}>
         <ApercuDePiece pieceId={p.id} className="vignette" />
         <span className="bd">
-          <b>{p.emetteur ?? t("pme.capture.pieceNonLue")}</b>
+          <b>{nomDeLaPiece(p)}</b>
           <span>
             {[
               ids.length > 1 ? nomDe.get(tenantId) : null,

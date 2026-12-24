@@ -194,6 +194,16 @@ export function presentation(
           raison: CLE_DE_L_ALERTE[alerte.code],
           geste: "relire",
         };
+      // Le type reste à dire (aucun choisi à l'import, aucun titre reconnu) : jamais « Lue » à
+      // côté de « rien n'a été lu », jamais « non reconnue » (24 décembre 2026, le dirigeant :
+      // « jamais une pièce non reconnue »). La personne dit ce que c'est, la pièce se relit.
+      if (alerte?.code === "type_non_reconnu")
+        return {
+          ton: "att",
+          mot: "pme.lecture.aPreciser",
+          raison: CLE_DE_L_ALERTE[alerte.code],
+          geste: null,
+        };
       if (alerte)
         return {
           ton: "att",
@@ -303,4 +313,13 @@ export function etatDeLAccueil(a: {
   // Local, 24 novembre 2026 : « novembre est bouclé » au-dessus d'échéances encore « — ».
   if (a.enRetard === null) return "echeances_a_lire";
   return "en_ordre";
+}
+
+/**
+ * La pièce est-elle LUE, au sens où l'écran le dit ? Le même état que `presentation` : le bilan
+ * « J'ai lu n sur m » compte exactement les pièces dont l'étiquette dit « Lue » (24 décembre
+ * 2026 : « J'ai lu 1 sur 1 » au-dessus d'une pièce où rien n'avait été lu).
+ */
+export function seDitLue(i: IssueDeLecture, alerte?: AlerteDeLecture | null): boolean {
+  return presentation(i, alerte).mot === "pme.capture.lire.lue";
 }
