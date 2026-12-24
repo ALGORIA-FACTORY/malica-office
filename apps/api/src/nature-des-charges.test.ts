@@ -163,7 +163,14 @@ describe("la famille d'une charge, d'après son libellé", { skip: !BASE_CONFIGU
   });
 
   it("un leasing se juge sur son contrat : sa nature est à choisir ; une location simple est un loyer", async () => {
-    for (const ligne of ["Leasing véhicule utilitaire", "Redevance leasing n° 14"])
+    for (const ligne of [
+      "Leasing véhicule utilitaire",
+      "Redevance leasing n° 14",
+      // L'objet loué a sa propre règle : il ne décide pas du contrat.
+      "Leasing ordinateur",
+      "Imprimante en leasing",
+      "Crédit-bail matériel de bureau",
+    ])
       assert.equal((await famille(ligne)).famille_code, "NON_CLASSE", ligne);
     for (const ligne of ["Location de véhicule", "Location matériel de chantier", "Loyer du mois"])
       assert.equal((await famille(ligne)).famille_code, "LOYER", ligne);

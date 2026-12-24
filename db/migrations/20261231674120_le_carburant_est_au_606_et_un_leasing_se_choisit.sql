@@ -59,8 +59,12 @@ select f.pack_version_id, f.code, 'designation_pattern', r.pattern, r.priority, 
     ('FOURNITURES', '606',
      '(carburant|gasoil|gazoil|gazole|essence|station +(service|shell|total|agil|ola))', 5),
     -- Le transporter reste un transport.
-    ('TRANSPORT', '624', '(transport +(de +|du +|d.)?(carburant|gasoil|gazoil|gazole|essence))', 4)
-  ) as r(famille, compte, pattern, priority) on r.famille = f.code and r.compte = f.main_account
+    ('TRANSPORT', '624', '(transport +(de +|du +|d.)?(carburant|gasoil|gazoil|gazole|essence))', 4),
+    -- Un leasing NOMME presque toujours le bien loué : « Leasing ordinateur » suivrait la règle de
+    -- l'ordinateur, et passerait pour un achat de matériel. Le contrat passe donc avant l'objet.
+    ('NON_CLASSE', null, '(leasing|cr[eé]dit[- ]?bail|location[- ]financement)', 1)
+  ) as r(famille, compte, pattern, priority)
+    on r.famille = f.code and r.compte is not distinct from f.main_account
  where f.valid_to is null;
 
 commit;
