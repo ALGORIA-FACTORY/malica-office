@@ -135,7 +135,13 @@ export function TableauDuLivre({
 }: {
   legende: string;
   colonnes: readonly ColonneDuLivre[];
-  lignes: ReadonlyArray<{ cle: string; cellules: readonly ReactNode[]; onOuvrir?: () => void }>;
+  lignes: ReadonlyArray<{
+    cle: string;
+    cellules: readonly ReactNode[];
+    onOuvrir?: () => void;
+    /** Vient de changer : la ligne s'éclaire un instant, pour que l'œil la retrouve. */
+    neuve?: boolean;
+  }>;
 }) {
   const grille = { gridTemplateColumns: colonnes.map((c) => c.largeur).join(" ") };
   return (
@@ -151,7 +157,13 @@ export function TableauDuLivre({
       </div>
       <div role="rowgroup">
         {lignes.map((l) => (
-          <div key={l.cle} role="row" className="cb-livre-ligne" style={grille}>
+          <div
+            key={l.cle}
+            role="row"
+            className="cb-livre-ligne"
+            data-neuve={l.neuve ? "" : undefined}
+            style={grille}
+          >
             {l.cellules.map((contenu, i) => (
               <span
                 key={i}

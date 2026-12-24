@@ -4377,6 +4377,57 @@
   display: none;
 }
 
+/* L'écriture d'une ligne du relevé, dans sa fenêtre : la grille est posée sur le fond de la fenêtre,
+   sans carte ; la taxe se voit toujours, puisqu'elle se choisit ; la ligne de la banque se lit. */
+[data-surface="comptabilite"] .cb-voile .cb-ecr-carte {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+[data-surface="comptabilite"] .cb-voile .cb-ecr-ligne:not(:focus-within) > .cb-ecr-taxe {
+  display: flex;
+}
+/* Les gestes ferment la fenêtre : l'historique et un refus se lisent au-dessus d'eux. */
+[data-surface="comptabilite"] .cb-voile .cb-fen-geste .cb-saisie-pied {
+  order: 1;
+}
+[data-surface="comptabilite"] .cb-ecr-ligne input[readonly] {
+  opacity: 0.6;
+}
+[data-surface="comptabilite"] .cb-rubrique-nature {
+  margin-block-end: 10px;
+}
+@media (max-width: 640px) {
+  [data-surface="comptabilite"] .cb-voile .cb-ecr-ligne {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 32px;
+  }
+  [data-surface="comptabilite"] .cb-voile li.cb-ecr-ligne {
+    row-gap: 6px;
+    padding-block: 8px;
+  }
+  [data-surface="comptabilite"] .cb-voile .cb-ecr-ligne > :nth-child(1) {
+    grid-area: 1 / 1;
+  }
+  [data-surface="comptabilite"] .cb-voile .cb-ecr-ligne > :nth-child(2) {
+    grid-area: 1 / 2 / 2 / 4;
+  }
+  [data-surface="comptabilite"] .cb-voile .cb-ecr-ligne > :nth-child(3) {
+    grid-area: 2 / 1;
+  }
+  [data-surface="comptabilite"] .cb-voile .cb-ecr-ligne > :nth-child(4) {
+    grid-area: 2 / 2;
+  }
+  [data-surface="comptabilite"] .cb-voile .cb-ecr-ligne > :nth-child(5) {
+    grid-area: 2 / 3;
+  }
+  [data-surface="comptabilite"] .cb-voile .cb-ecr-ligne > .cb-ecr-taxe {
+    grid-area: 3 / 1 / 4 / 4;
+  }
+  [data-surface="comptabilite"] .cb-voile .cb-ecr-total > :nth-child(2) {
+    justify-self: end;
+  }
+}
+
 /* ───────────────────────────────── les pages « livre » : Échéances et les livres du dossier */
 [data-surface="comptabilite"] .cb-livre-entete {
   display: flex;
@@ -4530,6 +4581,20 @@
   color: var(--cb-t2);
   font-size: 14px;
 }
+/* Ce que le dernier geste a changé s'éclaire un instant. */
+[data-surface="comptabilite"] .cb-livre-ligne[data-neuve] {
+  animation: cb-ligne-neuve 1.6s ease-out;
+}
+@keyframes cb-ligne-neuve {
+  from {
+    background: var(--cb-accs);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-surface="comptabilite"] .cb-livre-ligne[data-neuve] {
+    animation: none;
+  }
+}
 [data-surface="comptabilite"] .cb-livre-ligne:last-child {
   border-bottom: 0;
 }
@@ -4617,6 +4682,13 @@
   [data-surface="comptabilite"] .cb-livre-ligne > [data-fin] {
     grid-column: 2;
     grid-row: 1;
+  }
+  /* Un montant ne se cache pas sous l'état : il va dessous. */
+  [data-surface="comptabilite"] .cb-livre-ligne:has(.cb-livre-etat) > [data-chiffres] {
+    grid-row: 2;
+  }
+  [data-surface="comptabilite"] .cb-livre-tuile > strong {
+    font-size: 20px;
   }
 }
 [data-surface="comptabilite"] .cb-livre-lien {
