@@ -53,6 +53,51 @@ select r.pack_version_id, r.famille_code, r.match_kind, '(mati[eè]res +premi[e�
    and r.pattern like '(mati[eè]re +premi[eè]re%' and r.valid_to is null
 on conflict do nothing;
 
+-- PostgreSQL ne garde que trente-deux expressions compilées par session. Une règle de plus, et chaque
+-- libellé recompilait tout le référentiel : 3 ms par article au lieu de 0,1. Les motifs d'une même
+-- famille, à même priorité, se lisent donc ensemble ; le résultat est le même, mot pour mot.
+create or replace function public.charge_famille_resolve(
+  p_pack uuid,
+  p_account text,
+  p_designation text,
+  p_at date default current_date
+)
+returns table(famille_code text, famille_source text)
+language sql
+stable
+set search_path = ''
+as $$
+  with rules as (
+    select r.famille_code, r.match_kind, r.priority,
+           array_agg(r.pattern || '%') as prefixes,
+           -- `\y` : chaque motif commence à un début de mot. Rien à la fin.
+           string_agg('\y' || r.pattern, '|' order by r.pattern) as motifs
+      from ref.charge_famille_rules r
+     where r.pack_version_id = p_pack
+       and r.valid_from <= p_at
+       and (r.valid_to is null or r.valid_to >= p_at)
+     group by r.famille_code, r.match_kind, r.priority
+  ),
+  hit as (
+    select r.famille_code, r.match_kind as famille_source
+      from rules r
+     where case r.match_kind
+             when 'account_prefix' then p_account like any (r.prefixes)
+             when 'designation_pattern' then p_designation ~* r.motifs
+           end
+     order by r.priority, r.match_kind, r.famille_code
+     limit 1
+  )
+  select coalesce((select h.famille_code from hit h),
+                  (select f.code from ref.charge_familles f
+                    where f.pack_version_id = p_pack and f.is_fallback
+                      and f.valid_from <= p_at
+                      and (f.valid_to is null or f.valid_to >= p_at)
+                    order by f.code limit 1),
+                  'NON_CLASSE'),
+         coalesce((select h.famille_source from hit h), 'fallback');
+$$;
+
 -- --- 2. Ce que le choix dit de plus ------------------------------------------
 
 alter table capture.familles_choisies
