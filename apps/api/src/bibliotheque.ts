@@ -90,7 +90,8 @@ const DOCUMENTS = `select p.id, p.tenant_id as "tenantId", p.document_kind as ty
   ${EST_ACCOMPAGNANTE} as accompagne,
   ${EST_JOINTE} as jointe,
   p.document_kind_statut as "statutDuType", x.payload ->> 'document_kind' as "sensLu",
-  c.dit as "coteDit", c.propose as "cotePropose", dt.dossier_si_vente is not null as "selonLeSens"
+  c.dit as "coteDit", c.propose as "cotePropose",
+  p.cote_declare as "coteDeclare", dt.dossier_si_vente is not null as "selonLeSens"
   from pieces_v p
   left join ref.document_types dt on dt.code = p.document_kind
   join organizations_v o on o.id = p.tenant_id
@@ -108,6 +109,8 @@ interface CoteLu {
   sensLu: string | null;
   coteDit: string | null;
   cotePropose: string | null;
+  /** Le côté déclaré à l'import (`capture.pieces.cote_declare`). */
+  coteDeclare: string | null;
   /** Son type change de dossier selon le sens (`ref.document_types.dossier_si_vente`). */
   selonLeSens: boolean;
 }
@@ -128,6 +131,7 @@ const coteDeLaPiece = (l: CoteLu): DocumentComptable["kind"] =>
         coteDit: l.coteDit,
         cotePropose: l.cotePropose,
         lu: l.sensLu,
+        coteDeclare: l.coteDeclare,
       })?.sens ?? null)
     : null;
 
@@ -153,8 +157,17 @@ export async function fuseauDeLaPersonne(db: Requete): Promise<string> {
  */
 function avecMontants(lignes: LigneDocument[]): DocumentComptable[] {
   return lignes.map((ligne) => {
-    const { ttcMineur, exposant, statutDuType, sensLu, coteDit, cotePropose, selonLeSens, ...doc } =
-      ligne;
+    const {
+      ttcMineur,
+      exposant,
+      statutDuType,
+      sensLu,
+      coteDit,
+      cotePropose,
+      coteDeclare,
+      selonLeSens,
+      ...doc
+    } = ligne;
     if (ttcMineur !== null && exposant === null)
       throw new Error(`devise inconnue du référentiel : ${doc.devise}`);
     return {
@@ -165,6 +178,7 @@ function avecMontants(lignes: LigneDocument[]): DocumentComptable[] {
         sensLu,
         coteDit,
         cotePropose,
+        coteDeclare,
         selonLeSens,
       }),
       montant: ttcMineur === null ? null : depuisUniteMineure(Number(ttcMineur), exposant!),
@@ -375,6 +389,7 @@ export async function moisDuDossier(
             case when dt.dossier_si_vente is not null then p.document_kind_statut end as "statutDuType",
             case when dt.dossier_si_vente is not null then x.payload ->> 'document_kind' end as "sensLu",
             c.dit as "coteDit", c.propose as "cotePropose",
+            p.cote_declare as "coteDeclare",
             count(*) filter (where not ${EST_ACCOMPAGNANTE} and not ${EST_JOINTE})::int as n,
             -- Tout ce que « documents » rend, joints compris : la borne se compare à lui.
             count(*)::int as documents
@@ -384,7 +399,7 @@ export async function moisDuDossier(
                            where x.piece_id = p.id order by created_at desc, id desc limit 1) x on true
        ${COTE_DE_LA_PIECE}
       where p.tenant_id = $1 and p.vis = 'partage' and p.remplacee_par is null
-      group by 1, 2, 3, 4, 5, 6, 7
+      group by 1, 2, 3, 4, 5, 6, 7, 8
       order by 1 desc, 2`,
     [clientId, fuseau],
   );

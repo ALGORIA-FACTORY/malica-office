@@ -44,7 +44,11 @@ describe("le type déclaré à l'import entre dans la proposition", { skip: !BAS
    * Une facture enregistrée avec son type déclaré (ou sans), puis lue SANS type : la lecture
    * n'a pas su dire le sens, c'est le cas qui bloquait.
    */
-  const lueSansType = async (declare: string | null, lu: string | null = null) => {
+  const lueSansType = async (
+    declare: string | null,
+    lu: string | null = null,
+    cote: string | null = null,
+  ) => {
     n += 1;
     const l = lectureDEssai({ clientMf: mf, numero: `TYPE-${n}` });
     const { document_kind: _lu, ...reste } = l.extract as Record<string, unknown>;
@@ -57,6 +61,7 @@ describe("le type déclaré à l'import entre dans la proposition", { skip: !BAS
       contentType: "application/pdf",
       pageCount: 1,
       documentKind: declare,
+      coteDeclare: cote,
     })) as { id: string };
     await sousIdentiteDuServeur(dirigeant.id, (db) =>
       executerRpc(
@@ -192,5 +197,64 @@ describe("le type déclaré à l'import entre dans la proposition", { skip: !BAS
       document_kind_statut: "a_confirmer",
       type_declare: null,
     });
+  });
+
+  /*
+   * 24 décembre 2026 : l'import propose les types précis sous « Achats » et « Ventes ». Un avoir
+   * ou un bon est rangé des deux côtés ; le dossier choisi dit lequel, quand la lecture ne le
+   * prouve pas.
+   */
+  const coteDeclare = async (id: string) =>
+    (
+      await admin.query<{ cote_declare: string | null }>(
+        `select cote_declare from capture.pieces where id = $1`,
+        [id],
+      )
+    ).rows[0]!.cote_declare;
+
+  /** Le côté où la société range la pièce, dans sa liste. */
+  const rangee = async (id: string) => {
+    const liste = (await pmeFait("capture.listAvecLecture", pme)) as {
+      id: string;
+      kind: string | null;
+    }[];
+    return liste.find((l) => l.id === id)?.kind ?? null;
+  };
+
+  it("« Ventes → Avoir » non prouvé par la lecture se range aux ventes, et le moteur le sait", async () => {
+    const id = await lueSansType("avoir", null, "facture_vente");
+    assert.equal(await coteDeclare(id), "facture_vente");
+    assert.equal(await rangee(id), "facture_vente");
+    const contexte = (await sousIdentiteDuServeur(dirigeant.id, (db) =>
+      executerRpc(db, { depot: "capture", methode: "contexteLecture", args: [id] }, "serveur"),
+    )) as { piece: { sens?: string; sensDeclare?: string } };
+    assert.equal(contexte.piece.sens, undefined, "une déclaration n'est pas une décision");
+    assert.equal(contexte.piece.sensDeclare, "vente");
+    const p = (await pmeFait("office.propositionDePiece", id)) as { aCompleter?: string[] };
+    assert.ok(!(p.aCompleter ?? []).includes("type"), JSON.stringify(p));
+  });
+
+  it("la lecture l'emporte sur le côté déclaré, et la déclaration reste écrite", async () => {
+    const id = await lueSansType("avoir", "facture_achat", "facture_vente");
+    assert.equal(await rangee(id), "facture_achat");
+    assert.equal(await coteDeclare(id), "facture_vente");
+  });
+
+  it("le côté ne s'écrit que pour un type rangé des deux côtés, et une seule fois", async () => {
+    assert.equal(
+      await coteDeclare(await lueSansType("facture_achat", null, "facture_vente")),
+      null,
+    );
+    const id = await lueSansType("bon_livraison", null, "facture_vente");
+    await sousIdentite(dirigeant.id, (db) =>
+      db.query(`select public.capture_piece_declarer_le_cote($1, 'facture_achat')`, [id]),
+    );
+    assert.equal(await coteDeclare(id), "facture_vente");
+    await assert.rejects(
+      sousIdentite(dirigeant.id, (db) =>
+        db.query(`select public.capture_piece_declarer_le_cote($1, 'autre')`, [id]),
+      ),
+      /refus\.precision\.sens_inconnu/,
+    );
   });
 });

@@ -417,6 +417,7 @@ function versPiece(r: Record<string, unknown>) {
     documentKindStatut:
       (r["document_kind_statut"] as "a_determiner" | "a_confirmer" | "confirme" | undefined) ??
       "a_determiner",
+    coteDeclare: (r["cote_declare"] as "facture_achat" | "facture_vente" | null) ?? null,
     // `null` = la question est encore ouverte, et l'écran doit la poser.
     gardeeLe: (r["gardee_le"] as string | null) ?? null,
     transmiseLe: r["transmise_le"] ? new Date(r["transmise_le"] as string).toISOString() : null,
@@ -479,6 +480,7 @@ function colonnesDeLaPiece(alias?: string): string {
     "created_at",
     "document_kind",
     "document_kind_statut",
+    "cote_declare",
     "gardee_le",
     "transmise_le",
     "source_piece_id",
@@ -570,7 +572,7 @@ async function piecesLuesDe(
         where p.tenant_id = any($1::uuid[]) and p.remplacee_par is null and p.archivee_le is null
      )
      select p.tenant_id, p.id, p.status, p.created_at, p.created_by, p.vis, p.gardee_le, p.transmise_le,
-              p.document_kind, p.document_kind_statut,
+              p.document_kind, p.document_kind_statut, p.cote_declare,
               h.payload,
               -- Un reçu ou un justificatif qui accompagne sa pièce (la règle de suivi.ts).
               ${EST_ACCOMPAGNANTE} as accompagne,
@@ -1040,6 +1042,7 @@ function versPieceLue(
     coteDit: (r["precision_sens"] as string | null) ?? null,
     cotePropose: (r["sens_propose"] as string | null) ?? null,
     lu: lu?.document_kind ?? null,
+    coteDeclare: (r["cote_declare"] as string | null) ?? null,
   });
   return {
     id: r["id"] as string,
@@ -1176,6 +1179,8 @@ export const capture = {
        * preuve.
        */
       documentKind?: string | null;
+      /** Le côté déclaré avec un type rangé des deux côtés (« Ventes → Avoir »). */
+      coteDeclare?: string | null;
       /**
        * La pièce dont celle-ci est issue : la facture, pour un reçu de
        * paiement ou un justificatif. Sans elle, le cabinet voit un reçu
@@ -1234,6 +1239,14 @@ export const capture = {
       [id, input.contentType ?? null],
     );
     const chemin = pose[0]!.chemin;
+
+    // Rejouable : la base n'inscrit le côté déclaré qu'une fois.
+    if (input.coteDeclare) {
+      await db.query(`select public.capture_piece_declarer_le_cote($1, $2)`, [
+        id,
+        input.coteDeclare,
+      ]);
+    }
 
     // Rejouable : la même clé rend le même reçu, et la base n'inscrit la
     // même liste qu'une fois.
@@ -1764,7 +1777,7 @@ export const capture = {
     const { rows: pieces } = await db.query(
       `select id, tenant_id, storage_path, source, content_type,
               to_char(recue_le, 'YYYY-MM-DD') as recue_le,
-              document_kind, document_kind_statut, type_declare,
+              document_kind, document_kind_statut, type_declare, cote_declare,
               (select q.valeur from precisions_v q
                 where q.piece_id = pieces_v.id and q.champ = 'sens'
                 order by q.decided_at desc limit 1) as cote_dit
@@ -1848,7 +1861,10 @@ export const capture = {
         ),
         // Le sens du type déclaré à l'import : il ne sert que si le moteur, seul, ne prouve
         // pas le sens (23 décembre 2026).
-        sensDeclare: sensDeclareALImport(piece["type_declare"] as string | null),
+        sensDeclare: sensDeclareALImport(
+          piece["type_declare"] as string | null,
+          piece["cote_declare"] as string | null,
+        ),
         // Le type que la personne a CONFIRMÉ : sans titre reconnu, il désigne la grille de la
         // pièce (`grilleDeLaPiece`). Un type seulement lu ou proposé n'est pas une déclaration.
         ...(piece["document_kind_statut"] === "confirme" && piece["document_kind"]

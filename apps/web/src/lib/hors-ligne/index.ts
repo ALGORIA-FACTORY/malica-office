@@ -39,6 +39,7 @@ export function vidage(): Vidage {
               idempotencyKey: e.cle,
               contentType: e.contentType,
               documentKind: e.documentKind ?? null,
+              coteDeclare: e.coteDeclare ?? null,
               sourcePieceId: e.sourcePieceId ?? null,
               paiementsAttestes: e.paiementsAttestes ?? null,
               remplace: e.remplace ?? null,

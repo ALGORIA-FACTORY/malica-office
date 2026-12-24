@@ -702,7 +702,7 @@ function CabinetReviewDeLaPiece() {
        * l'établir.
        */
       (proposition.data.aCompleter ?? []).includes("type") ||
-      leSensResteADemander({ sensLu, typeDeclare: piece.documentKind }));
+      leSensResteADemander({ sensLu, typeDeclare: piece.coteDeclare ?? piece.documentKind }));
   /*
    * Forcer ne dépend jamais du sens : un type qui ne porte pas d'écriture (un
    * ticket, un relevé, aucun) se choisit dans la saisie, comme un type que la

@@ -55,6 +55,8 @@ export interface ElementDeFile {
    * au retour du réseau — ou pire, ne se reposerait pas.
    */
   documentKind?: string | null;
+  /** Le côté déclaré avec un type rangé des deux côtés (« Ventes → Avoir ») : il voyage avec lui. */
+  coteDeclare?: "facture_achat" | "facture_vente" | null;
   /**
    * La facture dont cette pièce est issue — un reçu, un justificatif.
    *
@@ -120,6 +122,7 @@ export type NouvelElement = Pick<
   | "vis"
   | "contentType"
   | "documentKind"
+  | "coteDeclare"
   | "sourcePieceId"
   | "paiementsAttestes"
   | "remplace"
