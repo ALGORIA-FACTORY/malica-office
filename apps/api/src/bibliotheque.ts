@@ -10,7 +10,12 @@ import type {
 import { sensRetenuDeLaPiece } from "@malica/socle/sens-de-la-piece";
 import { depuisUniteMineure } from "@malica/socle/somme-decimale";
 import type { Requete } from "./db.ts";
-import { COLONNES_DU_SUIVI, statutAuCabinet } from "./depots/suivi.ts";
+import {
+  COLONNES_DU_SUIVI,
+  EST_ACCOMPAGNANTE,
+  EST_JOINTE,
+  statutAuCabinet,
+} from "./depots/suivi.ts";
 
 const Id = z.string().uuid();
 const Periode = z
@@ -81,6 +86,9 @@ const DOCUMENTS = `select p.id, p.tenant_id as "tenantId", p.document_kind as ty
            nullif(x.payload -> 'references' ->> 'reference', '')) as reference,
   case when a.normalisation ->> 'etat' in ('tranche', 'non_verifie') and a.extraction_id = x.id
        then a.normalisation -> 'montants' ->> 'ttc' end as "ttcMineur",
+  -- Un reçu, un justificatif ou un document joint : visible, mais pas une pièce de plus.
+  ${EST_ACCOMPAGNANTE} as accompagne,
+  ${EST_JOINTE} as jointe,
   p.document_kind_statut as "statutDuType", x.payload ->> 'document_kind' as "sensLu",
   c.dit as "coteDit", c.propose as "cotePropose", dt.dossier_si_vente is not null as "selonLeSens"
   from pieces_v p
@@ -358,13 +366,18 @@ export async function moisDuDossier(
 ): Promise<{ plafond: number; mois: MoisDuDossier[] }> {
   await exigerMandat(db, cabinetId, clientId);
   const fuseau = await fuseauDeLaPersonne(db);
-  const { rows } = await db.query<CoteLu & { mois: string; n: number }>(
+  const { rows } = await db.query<CoteLu & { mois: string; n: number; documents: number }>(
     // Le côté ne se lit que pour un type rangé selon le sens : ailleurs, une ligne par type.
+    // Le compte est celui des PIÈCES : un reçu, un justificatif ou un document joint ne fait
+    // pas une pièce de plus (même règle que la société, décision du CEO du 23 décembre 2026).
     `select left(${DATE_DE_CLASSEMENT.replace("$3", "$2")}, 7) as mois, p.document_kind as type,
             dt.dossier_si_vente is not null as "selonLeSens",
             case when dt.dossier_si_vente is not null then p.document_kind_statut end as "statutDuType",
             case when dt.dossier_si_vente is not null then x.payload ->> 'document_kind' end as "sensLu",
-            c.dit as "coteDit", c.propose as "cotePropose", count(*)::int as n
+            c.dit as "coteDit", c.propose as "cotePropose",
+            count(*) filter (where not ${EST_ACCOMPAGNANTE} and not ${EST_JOINTE})::int as n,
+            -- Tout ce que « documents » rend, joints compris : la borne se compare à lui.
+            count(*)::int as documents
        from pieces_v p
        left join ref.document_types dt on dt.code = p.document_kind
        left join lateral (select payload from extractions_v x
@@ -376,12 +389,14 @@ export async function moisDuDossier(
     [clientId, fuseau],
   );
   const parCote = new Map<string, MoisDuDossier>();
-  for (const { mois, n, ...lu } of rows) {
+  for (const { mois, n, documents, ...lu } of rows) {
     const kind = coteDeLaPiece(lu);
     const cle = `${mois}|${lu.type ?? ""}|${kind ?? ""}`;
     const deja = parCote.get(cle);
-    if (deja) deja.n += n;
-    else parCote.set(cle, { mois, type: lu.type, kind, n });
+    if (deja) {
+      deja.n += n;
+      deja.documents += documents;
+    } else parCote.set(cle, { mois, type: lu.type, kind, n, documents });
   }
   return { plafond: MAX_DOCUMENTS, mois: [...parCote.values()] };
 }

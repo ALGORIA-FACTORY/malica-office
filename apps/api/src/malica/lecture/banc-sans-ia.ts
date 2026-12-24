@@ -782,7 +782,7 @@ export async function mesurerLaPiece(
     parVision = false,
   ) =>
     resoudreLaPiece(
-      jetonsDuSudoku(tokens, d, c, parVision),
+      jetonsDuSudoku(tokens, d, c, parVision, texteExact),
       c,
       moteur,
       {
@@ -972,7 +972,13 @@ export async function mesurerLaPiece(
     contexte.grille.code !== GRILLE_DE_LA_LECTURE_CITEE
       ? lireLaPieceTypee(
           sortie,
-          jetonsDuSudoku(tokens, devise, contexte, releve.lecteur === "vision"),
+          jetonsDuSudoku(
+            tokens,
+            devise,
+            contexte,
+            releve.lecteur === "vision",
+            releve.lecteur === "pdf-text",
+          ),
           contexte,
           devise.decimales,
         )

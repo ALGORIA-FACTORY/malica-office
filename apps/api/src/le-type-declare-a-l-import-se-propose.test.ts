@@ -44,10 +44,11 @@ describe("le type déclaré à l'import entre dans la proposition", { skip: !BAS
    * Une facture enregistrée avec son type déclaré (ou sans), puis lue SANS type : la lecture
    * n'a pas su dire le sens, c'est le cas qui bloquait.
    */
-  const lueSansType = async (declare: string | null) => {
+  const lueSansType = async (declare: string | null, lu: string | null = null) => {
     n += 1;
     const l = lectureDEssai({ clientMf: mf, numero: `TYPE-${n}` });
-    const { document_kind: _lu, ...sansType } = l.extract as Record<string, unknown>;
+    const { document_kind: _lu, ...reste } = l.extract as Record<string, unknown>;
+    const sansType = lu ? { ...reste, document_kind: lu } : reste;
     const p = (await pmeFait("capture.enregistrer", {
       tenantId: pme,
       source: "pdf",
@@ -73,7 +74,7 @@ describe("le type déclaré à l'import entre dans la proposition", { skip: !BAS
               citations: l.citations,
               flags: [],
               articles: [],
-              documentKind: null,
+              documentKind: lu,
               documentDate: l.extract.document_date,
               mode: "pdf-text",
               confianceParChamp: { "totals.ttc": 0.95 },
@@ -141,5 +142,55 @@ describe("le type déclaré à l'import entre dans la proposition", { skip: !BAS
     assert.equal(p.ok, false);
     assert.deepEqual(p.aCompleter, ["type"]);
     assert.match(p.raison ?? "", /type/);
+  });
+
+  /** Le type de la pièce, tel que la base le garde. */
+  const typeDeLaPiece = async (id: string) =>
+    (
+      await admin.query<{
+        document_kind: string | null;
+        document_kind_statut: string;
+        type_declare: string | null;
+      }>(
+        `select document_kind, document_kind_statut, type_declare from capture.pieces where id = $1`,
+        [id],
+      )
+    ).rows[0]!;
+
+  /*
+   * Décision du CEO (23 décembre 2026) : le choix de l'import reste « à confirmer », mais la
+   * lecture ne l'écrase plus ; le moteur lit d'abord seul, et le sens déclaré ne lui sert que
+   * s'il échoue. La comptabilité garde le dernier mot.
+   */
+  it("la lecture n'écrase plus le type déclaré à l'import", async () => {
+    const id = await lueSansType("facture_vente", "facture_achat");
+    assert.deepEqual(await typeDeLaPiece(id), {
+      document_kind: "facture_vente",
+      document_kind_statut: "a_confirmer",
+      type_declare: "facture_vente",
+    });
+    const contexte = (await sousIdentiteDuServeur(dirigeant.id, (db) =>
+      executerRpc(db, { depot: "capture", methode: "contexteLecture", args: [id] }, "serveur"),
+    )) as { piece: { sens?: string; sensDeclare?: string } };
+    assert.equal(contexte.piece.sens, undefined, "une déclaration n'est pas une décision");
+    assert.equal(contexte.piece.sensDeclare, "vente");
+  });
+
+  it("un avoir rangé sous Ventes reste un avoir : la lecture précise, jamais ne le retourne en facture", async () => {
+    const id = await lueSansType("facture_vente", "avoir");
+    assert.deepEqual(await typeDeLaPiece(id), {
+      document_kind: "avoir",
+      document_kind_statut: "a_confirmer",
+      type_declare: "facture_vente",
+    });
+  });
+
+  it("sans déclaration, le type lu monte sur la pièce comme avant", async () => {
+    const id = await lueSansType(null, "facture_achat");
+    assert.deepEqual(await typeDeLaPiece(id), {
+      document_kind: "facture_achat",
+      document_kind_statut: "a_confirmer",
+      type_declare: null,
+    });
   });
 });

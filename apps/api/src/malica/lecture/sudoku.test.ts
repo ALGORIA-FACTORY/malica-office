@@ -24,6 +24,7 @@ import {
   jetonsDuSudoku,
   jourDeLaLecture,
   lexiqueDesLignes,
+  lireAvantLeSensDeclare,
   lireLeContexteDuSudoku,
   segmentsDe,
   modeDuSudoku,
@@ -168,6 +169,17 @@ describe("sudoku — les jetons du plan", () => {
     // banc Qwen du 8 novembre 2026 : « Cartouche d'encore » affirmé, faute de confiance
     assert.ok(jetonsDuSudoku(plan, devise, LECTURE, true).every((j) => j.douteux === true));
     assert.ok(jetonsDuSudoku(plan, devise, LECTURE).every((j) => j.douteux !== true));
+  });
+
+  it("la couche de texte d'un PDF est exacte : une confusion d'OCR ne la rend pas douteuse", () => {
+    // pilote, 23 décembre 2026 : « …-I15-… », un numéro de facture électronique
+    const plan = [
+      { page: 1, ordinal: 0, text: "ACME-TN-I15-2026-000042", x0: 0, y0: 0, x1: 0.2, y1: 0.02 },
+    ];
+    assert.equal(jetonsDuSudoku(plan, devise, LECTURE)[0]!.douteux, true, "lu par un OCR");
+    assert.equal(jetonsDuSudoku(plan, devise, LECTURE, false, true)[0]!.douteux, undefined);
+    // un lecteur génératif reste douteux, même sur un texte exact
+    assert.equal(jetonsDuSudoku(plan, devise, LECTURE, true, true)[0]!.douteux, true);
   });
 
   it("deux cases collées par l'OCR offrent leurs coupes, lues par le lecteur de production", () => {
@@ -1772,5 +1784,50 @@ describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () =
     }
     assert.equal(Object.keys(mutations).length, 3000);
     assert.deepEqual(fausses, []);
+  });
+});
+
+/*
+ * Décision du CEO (23 décembre 2026) : le moteur lit d'abord seul. S'il prouve le sens, il fait
+ * foi, même contre le choix de l'import ; sinon, le sens déclaré à l'import lui sert. Un sens
+ * confirmé passe avant tout.
+ */
+describe("le sens déclaré à l'import ne sert qu'à défaut", () => {
+  const sortie = (sens: "achat" | "vente" | null): SortieDuSudoku =>
+    ({ parties: sens ? { statut: "prouve", sens } : { statut: "partiel", sens: null } }) as never;
+  const connus = { dossier: null, tiers: [], formes_juridiques: [], devise: "TND" } as never;
+  const lecteur = (seul: "achat" | "vente" | null) => {
+    const appels: (string | undefined)[] = [];
+    const lire = (c: { sens?: "achat" | "vente" }) => {
+      appels.push(c.sens);
+      return sortie(c.sens ?? seul);
+    };
+    return { appels, lire: lire as never };
+  };
+
+  it("le sens prouvé par le moteur fait foi, même contre le choix de l'import", () => {
+    const l = lecteur("achat");
+    const s = lireAvantLeSensDeclare(l.lire, connus, "vente");
+    assert.equal(s.parties?.sens, "achat");
+    assert.deepEqual(l.appels, [undefined], "une seule lecture, sans le déclaré");
+  });
+
+  it("sans sens prouvé, le choix de l'import le donne", () => {
+    const l = lecteur(null);
+    const s = lireAvantLeSensDeclare(l.lire, connus, "vente");
+    assert.equal(s.parties?.sens, "vente");
+    assert.deepEqual(l.appels, [undefined, "vente"], "seul d'abord, puis avec le déclaré");
+  });
+
+  it("un sens confirmé passe avant le choix de l'import", () => {
+    const l = lecteur(null);
+    lireAvantLeSensDeclare(l.lire, { ...(connus as object), sens: "achat" } as never, "vente");
+    assert.deepEqual(l.appels, ["achat"]);
+  });
+
+  it("sans choix à l'import, rien ne change", () => {
+    const l = lecteur(null);
+    assert.equal(lireAvantLeSensDeclare(l.lire, connus, undefined).parties?.sens, null);
+    assert.deepEqual(l.appels, [undefined]);
   });
 });

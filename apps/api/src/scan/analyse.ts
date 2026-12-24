@@ -59,6 +59,13 @@ import {
 } from "./controles.ts";
 import { confianceParChamp, NEUTRE_DU_MINIMUM } from "./confiance.ts";
 import { lireLeChange, type ChangeDuJugement } from "./cours-de-change.ts";
+import {
+  codeNommeParLaMention,
+  codeQualifiantLeTitre,
+  lireLesMentionsDuTauxNul,
+  lireLesTitresDePiece,
+  type MentionDuTauxNul,
+} from "./mention-du-taux-nul.ts";
 import { partiesSelonLeSens } from "./parties-selon-le-sens.ts";
 import {
   candidatsMontant,
@@ -343,6 +350,14 @@ export interface ReferentielDuJugement {
   change: ChangeDuJugement | null;
   /** La forme de lecture du matricule fiscal du pack (`lireLesReglesDeLecture`). */
   formatDuMatricule: ContexteControle["formatDuMatricule"];
+  /**
+   * Les mentions d'exonération imprimables et le code du taux nul que chacune nomme
+   * (`lireLesMentionsDuTauxNul`) : EXO et EXPORT tiennent tous deux une facture à TVA nulle,
+   * la mention imprimée les sépare.
+   */
+  mentionsDuTauxNul: readonly MentionDuTauxNul[];
+  /** Les intitulés imprimés d'un document (`lireLesTitresDePiece`) : « FACTURE »… */
+  titresDePiece: readonly string[];
 }
 
 /** La part de l'extraction que le jugement relit. */
@@ -572,25 +587,82 @@ function normaliserLaLecture(l: LectureAJuger, r: ReferentielDuJugement): Result
     const valeurs = [...r.taux.values()].map(Number);
     const extreme = (taux: string) =>
       Number(taux) === Math.max(...valeurs) || Number(taux) === Math.min(...valeurs);
-    if (tiennent.length !== 1 || !extreme(tiennent[0]!.taux))
-      return rien(
-        tiennent.length === 0
+    /*
+     * DEUX TAUX DE MÊME VALEUR (23 décembre 2026, pilote, « FACTURE EXPORT ») : EXO et EXPORT
+     * valent zéro, et la facture tient sous les deux. L'arithmétique ne les sépare jamais ; la
+     * mention imprimée, si (décision du dirigeant du 5 novembre 2026,
+     * `mention-du-taux-nul.ts`). Sans mention, ou avec deux mentions de codes différents, rien
+     * n'est nommé : le taux reste à préciser.
+     */
+    const memeValeur =
+      tiennent.length > 1 && new Set(tiennent.map((t) => Number(t.taux))).size === 1;
+    const candidates = r.mentionsDuTauxNul.filter((m) => tiennent.some((t) => t.code === m.code));
+    // Le titre d'abord : « FACTURE EXPORT » nomme EXPORT même quand la remarque du pied dit
+    // aussi « exonération ». Seule la mention qui qualifie l'intitulé compte : une raison
+    // sociale « IMPORT EXPORT » du haut de la page se lit avec la page, où deux mentions de
+    // codes différents ne nomment rien.
+    const mention = memeValeur
+      ? (codeQualifiantLeTitre(l.titre, r.titresDePiece, candidates) ??
+        codeNommeParLaMention(l.textePage, candidates))
+      : null;
+    /*
+     * Sans mention, le code que la PERSONNE a donné aux articles (le crayon, `articles[i].tax_code`,
+     * déjà admis par `app.precision_de_lecture`) départage, s'il est un et l'un de ceux qui tiennent.
+     * Un code seulement lu ne départage jamais : c'est la lecture qu'on juge.
+     */
+    const donnes = new Set(l.donnes ?? []);
+    const codesDits = new Set(
+      (l.payload.articles ?? []).flatMap((a, i) =>
+        donnes.has(`articles[${i}].tax_code`) && a.tax_code ? [a.tax_code] : [],
+      ),
+    );
+    const ditParLaPersonne =
+      memeValeur && !mention && codesDits.size === 1
+        ? tiennent.find((t) => codesDits.has(t.code))
+        : undefined;
+    const retenus = mention
+      ? tiennent.filter((t) => t.code === mention.code)
+      : ditParLaPersonne
+        ? [ditParLaPersonne]
+        : tiennent;
+    if (retenus.length !== 1 || !extreme(retenus[0]!.taux)) {
+      const refus = rien(
+        retenus.length === 0
           ? `taux de TVA à préciser : aucun taux du paramétrage au ${dateRef} ne fait tenir la facture`
-          : `taux de TVA à préciser : ${tiennent.map((t) => t.code).join(", ")} ou un mélange de taux`,
+          : `taux de TVA à préciser : ${retenus.map((t) => t.code).join(", ")} ou un mélange de taux`,
         devise,
       );
-    const [{ code, n }] = tiennent as [(typeof tiennent)[number]];
+      // Des taux de même valeur : le choix de la personne les sépare (le crayon de l'article).
+      return memeValeur && retenus.length > 1
+        ? { ...refus, tauxAChoisir: retenus.map((t) => t.code) }
+        : refus;
+    }
+    const [{ code, n }] = retenus as [(typeof retenus)[number]];
     return {
       ...n,
       deduits: [
         {
           champ: "lines[0].tax_code",
           valeur: code,
-          formule: `taux = TVA ÷ HT : seul taux du paramétrage au ${dateRef} qui fait tenir la facture, et qu'aucun mélange des autres ne donne`,
-          operandes: { ht, tva, ttc, imprime: lu ?? "" },
+          formule: ditParLaPersonne
+            ? `taux = TVA ÷ HT : ${tiennent.map((t) => t.code).join(", ")} font tenir la facture au ${dateRef} ; la personne a donné ${code} aux articles`
+            : mention
+              ? `taux = TVA ÷ HT : ${tiennent.map((t) => t.code).join(", ")} font tenir la facture au ${dateRef} ; la mention imprimée « ${mention.forme} » nomme ${code}`
+              : `taux = TVA ÷ HT : seul taux du paramétrage au ${dateRef} qui fait tenir la facture, et qu'aucun mélange des autres ne donne`,
+          operandes: {
+            ht,
+            tva,
+            ttc,
+            imprime: lu ?? "",
+            ...(mention ? { mention: mention.forme } : {}),
+          },
         },
       ],
-      raison: `${n.raison} ; le taux ${code} est déduit de la TVA et de la base imprimées`,
+      raison: ditParLaPersonne
+        ? `${n.raison} ; le taux ${code} est celui que la personne a donné aux articles`
+        : mention
+          ? `${n.raison} ; le taux ${code} est nommé par la mention imprimée « ${mention.forme} »`
+          : `${n.raison} ; le taux ${code} est déduit de la TVA et de la base imprimées`,
     };
   }
   /*
@@ -723,6 +795,44 @@ function normaliserLaLecture(l: LectureAJuger, r: ReferentielDuJugement): Result
  * Juger une lecture : ses montants normalisés, ses contrôles motivés, son
  * verdict. Pure — c'est la chaîne même qu'`analyserPiece` pose en base.
  */
+/** Le champ du pied que la base, la TVA ou le TTC d'une ligne unique non gardée désignent. */
+const DU_PIED: Readonly<Record<string, string>> = {
+  base_ht: "totals.base_ht",
+  vat_amount: "totals.vat",
+  ttc: "totals.ttc",
+};
+
+/**
+ * La confiance des seuls champs que la lecture porte (23 décembre 2026).
+ *
+ * Pilote, « FACTURE EXPORT » : la lecture cite la base de sa ligne de TVA, puis l'écarte (sa TVA
+ * ou son TTC ne se lit pas, `read-piece.ts`). La citation restait, et avec elle un doute « Ligne
+ * TVA 1 · Base HT » que la personne ne pouvait pas régler : la précision d'une ligne absente est
+ * refusée (`refus.precision.ligne_inconnue`). Le champ d'une ligne non gardée ne se juge donc pas
+ * comme une ligne. Sans aucune ligne gardée, la première est la facture à un seul taux : sa
+ * base, sa TVA et son TTC sont ceux du pied, que la personne règle au crayon du pied (le
+ * jugement lit déjà la base de la ligne au pied, `appliquerLesPrecisions`). Un champ du pied
+ * déjà cité garde sa propre confiance.
+ */
+export function surLesLignesLues(
+  confiance: Readonly<Record<string, number>>,
+  lignes: number,
+): Record<string, number> {
+  const rendu: Record<string, number> = {};
+  const renvois: Array<[string, number]> = [];
+  for (const [champ, c] of Object.entries(confiance)) {
+    const m = /^lines\[(\d+)\]\.(\w+)$/.exec(champ);
+    if (!m || Number(m[1]) < lignes) {
+      rendu[champ] = c;
+      continue;
+    }
+    const pied = lignes === 0 && m[1] === "0" ? DU_PIED[m[2]!] : undefined;
+    if (pied) renvois.push([pied, c]);
+  }
+  for (const [pied, c] of renvois) if (!(pied in rendu)) rendu[pied] = c;
+  return rendu;
+}
+
 export function jugerLaLecture(
   l: LectureAJuger,
   r: ReferentielDuJugement,
@@ -751,8 +861,12 @@ export function jugerLaLecture(
     date: l.date,
     montants: normalisation,
     tvaImprimeeParTaux: (l.payload.lines ?? []).map((_, i) => l.imprime(`lines[${i}].vat_amount`)),
-    confianceParChamp: l.confianceParChamp,
-    ...(l.confianceDesJetons ? { confianceDesJetons: l.confianceDesJetons } : {}),
+    confianceParChamp: surLesLignesLues(l.confianceParChamp, l.payload.lines?.length ?? 0),
+    ...(l.confianceDesJetons
+      ? {
+          confianceDesJetons: surLesLignesLues(l.confianceDesJetons, l.payload.lines?.length ?? 0),
+        }
+      : {}),
     ...(l.donnes?.length ? { donnesParLaPersonne: l.donnes } : {}),
     ...(l.luParIa?.length ? { luParIa: l.luParIa } : {}),
     reception: { doublonDe: l.doublonDe, recueLe: l.recueLe },
@@ -824,7 +938,7 @@ export function jugerLaLecture(
  * valeur à écrire. Une analyse posée avant ce marqueur le porte NUL : elle
  * est périmée par définition.
  */
-export const REGLES_DU_JUGEMENT = "2026-12-08.0d9983125fdd";
+export const REGLES_DU_JUGEMENT = "2026-12-23.85ab227669c5";
 
 /*
  * Les référentiels de MOTS que le jugement compare au texte imprimé, et que la
@@ -1309,6 +1423,8 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
     // La devise de la PIÈCE se décide au jugement (`deviseDeLaPiece`).
     devises: await lireLesDevises(db),
     titres: await lireLesTitres(db),
+    mentionsDuTauxNul: await lireLesMentionsDuTauxNul(db),
+    titresDePiece: await lireLesTitresDePiece(db),
     biensImmobilisables: await lireLesBiensImmobilisables(db, pack, dateRef),
     exclusionsDeDeduction: await lireLesExclusionsDeDeduction(db, pack, dateRef),
     // Le seuil du cabinet, au jour de la pièce : le dossier, son cabinet, le

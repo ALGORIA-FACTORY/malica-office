@@ -25,6 +25,7 @@ const api = vi.hoisted(() => ({
   journal: vi.fn(),
   classerSansEcriture: vi.fn(),
   peutSuperviser: vi.fn().mockResolvedValue(true),
+  reglerUnDouteDeLecture: vi.fn(),
 }));
 vi.mock("@/i18n", () => ({
   useI18n: () => ({
@@ -45,6 +46,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
       saisirLeCoursDeLaPiece: api.saisirLeCoursDeLaPiece,
       rattacherLaFacture: api.rattacherLaFacture,
       facturesARattacher: api.facturesARattacher,
+      reglerUnDouteDeLecture: api.reglerUnDouteDeLecture,
     },
     referential: {
       journaux: async () => [
@@ -186,6 +188,7 @@ function monter(
   proposition: PropositionDePiece,
   sens: { lu: string | null } | null = null,
   illisible = false,
+  articlesLus = 0,
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const ecran = (p: PropositionDePiece) => (
@@ -206,6 +209,7 @@ function monter(
         motifs={[]}
         codesDeTaxe={TAUX}
         illisible={illisible}
+        articlesLus={articlesLus}
         onRetournee={vi.fn()}
       />
     </QueryClientProvider>
@@ -355,8 +359,7 @@ describe("la pièce côté comptable", () => {
     await waitFor(() => expect(api.trancherLeSens).toHaveBeenCalledWith("p1", "facture_vente"));
   });
 
-  it("rien de proposé faute de type : la raison du serveur se lit à l'écran, sans ouvrir le i (recette du 14 novembre)", () => {
-    // Recette G1 : le formulaire s'affichait vide, la raison n'était que dans le i.
+  it("rien de proposé faute de type : une ligne à l'écran, la raison du serveur dans le i (maquette du 23 décembre 2026)", () => {
     const raison = "Aucune écriture ne se propose : à compléter — type.";
     monter({
       ok: false,
@@ -367,7 +370,44 @@ describe("la pièce côté comptable", () => {
       aCompleter: ["type"],
     } as unknown as PropositionDePiece);
     expect(screen.getByText("cab.ecriture.rien")).toBeTruthy();
+    expect(screen.queryByText(raison)).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "common.aide — cab.ecriture.rien.pourquoi" }),
+    );
     expect(screen.getByText(raison)).toBeTruthy();
+  });
+
+  it("deux taux de même valeur : le bandeau offre le choix, et le choix se pose sur chaque article", async () => {
+    api.reglerUnDouteDeLecture.mockResolvedValue(undefined);
+    monter(
+      {
+        ok: false,
+        verdict: "anomalie à signaler",
+        verdictCode: "anomalie",
+        raison: "Aucune écriture ne se propose : taux de TVA à préciser : EXO, EXPORT.",
+        raisonCode: "montants",
+        tauxAChoisir: ["EXO", "EXPORT"],
+      } as unknown as PropositionDePiece,
+      null,
+      false,
+      2,
+    );
+    expect(screen.getByText("cab.ecriture.taux_a_choisir")).toBeTruthy();
+    // le bandeau rouge ne double pas le choix
+    expect(screen.queryByText("cab.ecriture.rien")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /EXPORT/ }));
+    await waitFor(() => {
+      expect(api.reglerUnDouteDeLecture).toHaveBeenCalledWith(
+        "p1",
+        "articles[0].tax_code",
+        "EXPORT",
+      );
+      expect(api.reglerUnDouteDeLecture).toHaveBeenCalledWith(
+        "p1",
+        "articles[1].tax_code",
+        "EXPORT",
+      );
+    });
   });
 
   it("rien de proposé : le comptable SAISIT l'écriture, elle part forcée", async () => {

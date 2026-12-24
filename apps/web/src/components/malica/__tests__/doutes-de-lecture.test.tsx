@@ -44,11 +44,15 @@ describe("les doutes de lecture", () => {
     vi.clearAllMocks();
   });
 
-  it("une carte par champ réglable, avec sa raison", () => {
+  it("une carte par champ réglable ; sa raison est dans le i (maquette du 23 décembre 2026)", () => {
     monter();
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    // la raison ne s'imprime plus sous le champ : elle s'ouvre du i
+    expect(screen.queryByText("pme.lecture.raison.lecture_peu_sure")).toBeNull();
+    const aides = screen.getAllByRole("button", { name: /^common\.aide/ });
+    expect(aides).toHaveLength(2);
+    fireEvent.click(aides[0]!);
     expect(screen.getByText("pme.lecture.raison.lecture_peu_sure")).toBeTruthy();
-    expect(screen.getByText("pme.lecture.raison.ne_ferme_pas")).toBeTruthy();
   });
 
   it("« Confirmer » redit la valeur lue", async () => {

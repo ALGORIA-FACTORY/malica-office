@@ -907,7 +907,7 @@ impl<'a> Page<'a> {
         while e > 0 && self.ponct(rang[e - 1]) {
             e -= 1;
         }
-        if e == 0 || self.ecart(rang[e - 1], i) > ECART_VALEUR * h {
+        if e == 0 || (self.ecart(rang[e - 1], i) > ECART_VALEUR * h && !self.en_tableau(i)) {
             return None;
         }
         // Un libellé qui désigne vers sa gauche est celui d'une AUTRE valeur, plus à gauche.
@@ -915,6 +915,28 @@ impl<'a> Page<'a> {
             .libelle_entier_ou(rang, e, 0, h)
             .or_else(|| self.libelle_bilingue(rang, e, h))?;
         (!self.vers_la_gauche(&rang[s..e])).then_some(et)
+    }
+
+    /// La valeur `i` est-elle dans la colonne des valeurs d'un tableau « libellé : valeur » ?
+    /// Elle suit un deux-points, et une autre rangée de sa page aligne une valeur, derrière son
+    /// propre deux-points, au même bord gauche (pilote, 23 décembre 2026, facture El Fatoora :
+    /// « N° : », « Date : », « Emetteur : » à gauche, leurs valeurs alignées loin à droite). Le
+    /// blanc entre le libellé et sa valeur n'y dit plus rien : c'est l'alignement qui les lie.
+    fn en_tableau(&self, i: usize) -> bool {
+        let deux_points = |t: usize| self.j[t].texte.trim().ends_with(':');
+        let apres_deux_points = |rang: &[usize], k: usize| k > 0 && deux_points(rang[k - 1]);
+        let (r, k) = self.ou[i];
+        if !apres_deux_points(&self.rangs[r], k) {
+            return false;
+        }
+        self.rangs.iter().enumerate().any(|(r2, rang)| {
+            r2 != r
+                && rang.iter().enumerate().any(|(q, &t)| {
+                    self.j[t].page == self.j[i].page
+                        && apres_deux_points(rang, q)
+                        && (self.j[t].x0 - self.j[i].x0).abs() <= MARGE
+                })
+        })
     }
 
     /// Le libellé bilingue « N° / عدد : » : sa part latine, devant la barre, est un repère
@@ -3661,20 +3683,23 @@ fn apres_le_titre(
                 lus.insert(page.j[k].texte.trim().to_string(), k);
             }
         }
-        // juste dessous, dans la colonne du titre
+        // juste dessous, dans la colonne du titre : la première rangée qui a un jeton sous le
+        // titre. Une autre colonne de l'en-tête (le montant d'un avoir imprimé en grand à
+        // droite) peut faire une rangée entre les deux (pilote, 23 décembre 2026).
         let (x0, x1) = (page.j[rang[s]].x0, page.j[rang[e - 1]].x1);
         let h = page.h(rang[s]);
         let y = page.j[rang[s]].y1;
-        if let Some(dessous) = page.rangs.get(r + 1) {
+        let sous_le_titre = |k: usize| {
+            let t = &page.j[k];
+            t.page == page.j[rang[s]].page && t.x1 >= x0 - MARGE && t.x0 <= x1 + MARGE
+        };
+        let dessous = page.rangs[r + 1..]
+            .iter()
+            .find(|rg| rg.iter().any(|&k| sous_le_titre(k)));
+        if let Some(dessous) = dessous {
             for &k in dessous {
-                let t = &page.j[k];
-                if t.page == page.j[rang[s]].page
-                    && t.y0 - y <= 2.0 * h
-                    && t.x1 >= x0 - MARGE
-                    && t.x0 <= x1 + MARGE
-                    && forme(k)
-                {
-                    lus.insert(t.texte.trim().to_string(), k);
+                if sous_le_titre(k) && page.j[k].y0 - y <= 2.0 * h && forme(k) {
+                    lus.insert(page.j[k].texte.trim().to_string(), k);
                 }
             }
         }
@@ -4229,6 +4254,9 @@ pub fn nommes(entree: &Entree, champs: &mut BTreeMap<String, ChampSortie>) {
     };
     let mut cellules: BTreeSet<&str> = BTreeSet::new();
     let mut lettres: BTreeSet<usize> = BTreeSet::new();
+    // Les mentions d'exonération de la preuve `groupe_taux` (`exoneration`,
+    // `autres_exonerations`) : leurs repères SONT la mention imprimée.
+    let mut mentions: BTreeSet<usize> = BTreeSet::new();
     for p in grille
         .preuves
         .iter()
@@ -4253,6 +4281,20 @@ pub fn nommes(entree: &Entree, champs: &mut BTreeMap<String, ChampSortie>) {
                 if let Some(c) = e.get("champ").and_then(|v| v.as_str()).and_then(index) {
                     lettres.insert(c);
                 }
+            }
+            Some("groupe_taux") => {
+                let autres = e.get("autres_exonerations").and_then(|v| v.as_object());
+                mentions.extend(
+                    e.get("exoneration")
+                        .and_then(|v| v.as_str())
+                        .into_iter()
+                        .chain(
+                            autres
+                                .into_iter()
+                                .flat_map(|m| m.keys().map(String::as_str)),
+                        )
+                        .filter_map(index),
+                );
             }
             _ => {}
         }
@@ -4291,6 +4333,30 @@ pub fn nommes(entree: &Entree, champs: &mut BTreeMap<String, ChampSortie>) {
             continue;
         };
         let sortie = match ch.genre.as_str() {
+            /*
+             * UNE MENTION SE LIT ELLE-MÊME (pilote, 23 décembre 2026, « FACTURE EXPORT »). Les
+             * repères d'une mention d'exonération sont la mention imprimée, pas l'étiquette d'une
+             * valeur : lue « après son repère », la mention d'export prenait le numéro de facture
+             * imprimé sous le titre, et le numéro, déjà cité, ne se lisait plus. Elle vaut le
+             * texte imprimé qui l'annonce, cité tel quel.
+             */
+            _ if mentions.contains(&n) => {
+                let (vus, partage) = repere_imprime(page(), n);
+                match vus.first() {
+                    Some(jetons) => ChampSortie {
+                        valeur: Some(page().texte(jetons)),
+                        refs: page().cite(jetons),
+                        statut: "conforme".into(),
+                        instances: None,
+                    },
+                    None => ChampSortie {
+                        valeur: None,
+                        refs: Vec::new(),
+                        statut: if partage { "signale" } else { "absent" }.into(),
+                        instances: None,
+                    },
+                }
+            }
             // Le champ qui attend une MARQUE (un cachet) la lit, vue sans modèle, quand il est
             // le seul de la grille à l'attendre : un cachet ne dit pas de qui il est quand deux
             // champs l'attendent. La marque n'est pas un jeton : rien n'est cité.

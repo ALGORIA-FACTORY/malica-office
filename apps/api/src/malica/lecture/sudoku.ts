@@ -242,6 +242,13 @@ export function jetonsDuSudoku(
    * donc DOUTEUX : un texte qu'aucun calcul ne prouve se montre, signalé, jamais affirmé.
    */
   lecteurGeneratif = false,
+  /**
+   * Les jetons viennent de la couche de texte d'un PDF : chaque mot est le texte exact de la
+   * pièce, et les confusions d'un OCR (`jetonDouteux` : « I15 » pour « 115 ») ne s'y
+   * appliquent pas. Pilote, 23 décembre 2026 : le numéro « …-I15-… » d'une facture
+   * électronique restait « à vérifier » pour une confusion qu'aucun OCR n'avait pu faire.
+   */
+  texteExact = false,
 ): JetonDuSudoku[] {
   const lues = datesDuPlan(plan, contexte.regles);
   // Une date de naissance n'est la date d'aucun champ qui ne la demande pas : le moteur ne la
@@ -264,7 +271,9 @@ export function jetonsDuSudoku(
     // Un jeton qu'un modèle de vision a lu dans une zone découpée (`zones-par-ia.ts`) est douteux
     // comme tout mot d'un lecteur génératif : seul le calcul le prouve.
     // Un jeton qu'une relecture a contredit (`avecLesDuelsRelus`) l'est aussi.
-    ...(lecteurGeneratif || t.luPar || t.douteux || jetonDouteux(t.text) ? { douteux: true } : {}),
+    ...(lecteurGeneratif || t.luPar || t.douteux || (!texteExact && jetonDouteux(t.text))
+      ? { douteux: true }
+      : {}),
     ...(typeof t.faible === "number" ? { faible: t.faible } : {}),
     ...(typeof t.manque === "number" ? { manque: t.manque } : {}),
     ...(t.relu ? { relu: true } : {}),
@@ -1038,6 +1047,27 @@ export function exigencesAConfirmer(
     .map(([e]) => e);
 }
 
+/** Le moteur a-t-il prouvé le sens de la pièce (ses parties prouvées le disent) ? */
+function sensProuve(sortie: SortieDuSudoku): boolean {
+  return sortie.parties?.statut === "prouve" && sortie.parties.sens !== null;
+}
+
+/**
+ * Le moteur lit d'abord seul ; le sens déclaré à l'import ne lui sert que s'il ne prouve pas
+ * le sens (décision du CEO, 23 décembre 2026). Un sens CONFIRMÉ (`connus.sens`) passe avant
+ * tout : la lecture le reçoit déjà, et le déclaré n'a rien à ajouter.
+ */
+export function lireAvantLeSensDeclare(
+  lire: (connus: Connus) => SortieDuSudoku,
+  connus: Connus,
+  sensDeclare: "achat" | "vente" | undefined,
+): SortieDuSudoku {
+  const seul = lire(connus);
+  return connus.sens || !sensDeclare || sensProuve(seul)
+    ? seul
+    : lire({ ...connus, sens: sensDeclare });
+}
+
 /**
  * Chaque exigence, une fois, avec le meilleur rang qu'un de ses champs atteint et le rang que
  * l'écriture exige (le plus bas de ses lignes : la date d'émission OU d'opération).
@@ -1052,7 +1082,7 @@ function exigencesAuMieux(
       case "montants":
         return sortie.issue === "prouvee" ? "prouve" : "absent";
       case "sens":
-        return parties && parties.sens !== null ? "prouve" : "absent";
+        return sensProuve(sortie) ? "prouve" : "absent";
       case "emetteur_matricule":
         // Un matricule INVALIDE (la forme du pack sans son motif) tient l'exigence : aucun
         // modèle ne le rendrait valide, il se montre à vérifier et rien ne bloque (décision du
@@ -2279,6 +2309,12 @@ export function creerLeSudoku(
      */
     readonly sens?: "achat" | "vente";
     /**
+     * Le sens du type déclaré à l'import (`capture.pieces.type_declare`), resté à confirmer.
+     * Il ne sert que si le moteur, seul, ne prouve pas le sens : quand il le prouve, il fait
+     * foi (décision du CEO, 23 décembre 2026). La comptabilité garde le dernier mot.
+     */
+    readonly sensDeclare?: "achat" | "vente";
+    /**
      * Le type de document que la personne a DÉCLARÉ (`document_kind`, statut « confirme ») :
      * sans titre reconnu, il désigne la grille de la pièce (`grilleDeLaPiece`).
      */
@@ -2359,15 +2395,12 @@ export function creerLeSudoku(
       devise: devise.code,
     };
     const generatif = lecture?.lecteur === "vision";
-    const jetons = jetonsDuSudoku(tokens, devise, ctx, generatif);
-    const sortie = resoudreLaPiece(
-      jetons,
-      ctx,
-      resoudre,
+    const exact = lecture?.lecteur === "pdf-text";
+    const jetons = jetonsDuSudoku(tokens, devise, ctx, generatif, exact);
+    const sortie = lireAvantLeSensDeclare(
+      (c) => resoudreLaPiece(jetons, ctx, resoudre, c, lecture?.marques, exact, generatif),
       connus,
-      lecture?.marques,
-      lecture?.lecteur === "pdf-text",
-      generatif,
+      piece.sensDeclare,
     );
     return { ctx, jetons, sortie };
   };

@@ -57,6 +57,8 @@ interface ContexteLecture {
     recueLe: string;
     /** Le sens confirmé par la personne (`sensConfirme`), s'il l'est. */
     sens?: "achat" | "vente";
+    /** Le sens du type déclaré à l'import (`sensDeclareALImport`) : il ne sert qu'à défaut. */
+    sensDeclare?: "achat" | "vente";
     /** Le type de document confirmé par la personne, s'il l'est. */
     typeDeclare?: string;
     /** La grille choisie au crayon parmi celles d'un même type, s'il y en a une. */
@@ -208,6 +210,7 @@ function sudokuDeLaPiece(api: AppelApi, pieceId: string, contexte: ContexteLectu
       },
       tiers: contexte.tiers,
       ...(contexte.piece.sens ? { sens: contexte.piece.sens } : {}),
+      ...(contexte.piece.sensDeclare ? { sensDeclare: contexte.piece.sensDeclare } : {}),
       ...(contexte.piece.typeDeclare ? { typeDeclare: contexte.piece.typeDeclare } : {}),
       ...(contexte.piece.grilleChoisie ? { grilleChoisie: contexte.piece.grilleChoisie } : {}),
     },

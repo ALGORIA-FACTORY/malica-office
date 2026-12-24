@@ -67,6 +67,7 @@ import { faitsDuLibelle } from "@malica/socle/use-cases/libelle-de-piece";
 import { leSensResteADemander } from "@malica/socle/sens-de-la-piece";
 
 import {
+  articlesDeLaLecture,
   libelleDeLAction,
   libelleDuChamp,
   libelleDuCode,
@@ -1076,6 +1077,7 @@ function CabinetReviewDeLaPiece() {
                     corriges={corriges}
                   />
                 }
+                articlesLus={articlesDeLaLecture(extraction?.payload)}
                 sens={sensATrancher ? { lu: sensLu } : null}
                 dateLue={dateLue ?? null}
                 libellePropose={libellePropose}
