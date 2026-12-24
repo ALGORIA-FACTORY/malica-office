@@ -726,6 +726,13 @@ export const fr = {
   "pme.detail.montantsNonLus":
     "Je n’ai pas su lire tous les montants de cette pièce : {champs}. Ils restent à vérifier sur la pièce.",
   "pme.crayon.modifier": "Corriger : {champ}",
+  "pme.crayon.sens": "Sens",
+  "pme.crayon.sens.debit": "Débit (l’argent sort)",
+  "pme.crayon.sens.credit": "Crédit (l’argent entre)",
+  "pme.crayon.montant": "Montant",
+  "pme.crayon.lecture.faite": "Correction enregistrée",
+  "pme.famille.soldeCalcule": "solde {solde}",
+  "pme.famille.corrigee": "corrigée",
   "pme.crayon.titre": "Corriger : {champ}",
   "pme.crayon.zone": "Zone de la photo",
   "pme.crayon.sansZone": "Ce champ n’a pas de zone sur la photo.",

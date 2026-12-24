@@ -666,6 +666,13 @@ export const ar: Dict = {
   "pme.detail.montantsNonLus":
     "لم أتمكّن من قراءة كل مبالغ هذا المستند: {champs}. يبقى التحقق منها على المستند.",
   "pme.crayon.modifier": "تصحيح: {champ}",
+  "pme.crayon.sens": "الاتجاه",
+  "pme.crayon.sens.debit": "مدين (يخرج المال)",
+  "pme.crayon.sens.credit": "دائن (يدخل المال)",
+  "pme.crayon.montant": "المبلغ",
+  "pme.crayon.lecture.faite": "تم حفظ التصحيح",
+  "pme.famille.soldeCalcule": "الرصيد {solde}",
+  "pme.famille.corrigee": "مُصحَّح",
   "pme.crayon.titre": "تصحيح: {champ}",
   "pme.crayon.zone": "منطقة الصورة",
   "pme.crayon.sansZone": "لا توجد منطقة لهذا الحقل على الصورة.",

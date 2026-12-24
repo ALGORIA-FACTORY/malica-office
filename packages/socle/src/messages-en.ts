@@ -689,6 +689,13 @@ export const en: Dict = {
   "pme.detail.montantsNonLus":
     "I could not read every amount on this document: {champs}. They remain to be checked on the document.",
   "pme.crayon.modifier": "Correct: {champ}",
+  "pme.crayon.sens": "Direction",
+  "pme.crayon.sens.debit": "Debit (money out)",
+  "pme.crayon.sens.credit": "Credit (money in)",
+  "pme.crayon.montant": "Amount",
+  "pme.crayon.lecture.faite": "Correction saved",
+  "pme.famille.soldeCalcule": "balance {solde}",
+  "pme.famille.corrigee": "corrected",
   "pme.crayon.titre": "Correct: {champ}",
   "pme.crayon.zone": "Area of the photo",
   "pme.crayon.sansZone": "This field has no area on the photo.",
