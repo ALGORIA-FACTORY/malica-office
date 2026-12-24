@@ -3,6 +3,7 @@ import type {
   LigneDEcritureBancaire,
 } from "../engines/banque/ecriture-de-ligne.ts";
 import type { FactureOuverte } from "../engines/banque/reglement-de-ligne.ts";
+import type { ReleveAImporter } from "../engines/banque/releve-a-importer.ts";
 import type { QualificationDeRetenue, TauxDeRetenue } from "../use-cases/retenue-au-reglement.ts";
 /**
  * Ports du domaine. Les écrans ne connaissent que ce vocabulaire :
@@ -3732,6 +3733,20 @@ export interface BanqueRepository {
     nature: string;
     lignes: LigneDEcritureBancaire[];
   }): Promise<string[]>;
+  /**
+   * Ce qu'un relevé LU propose à l'import (relevé fermé et prouvé seulement), et le compte que
+   * son RIB désigne ; rien n'est écrit. `null` : la pièce n'est pas un relevé lu.
+   */
+  releveLu(
+    tenantId: string,
+    pieceId: string,
+  ): Promise<(ReleveAImporter & { compteId: string | null }) | null>;
+  /** Importer les lignes d'un relevé lu sur le compte choisi, relues par le serveur. */
+  importerLeReleveLu(input: {
+    tenantId: string;
+    pieceId: string;
+    compteId: string;
+  }): Promise<{ added: number; skipped: number }>;
 }
 
 /** L'écriture qu'une sortie du relevé peut recevoir (24 décembre 2026). */

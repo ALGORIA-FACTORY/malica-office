@@ -2901,6 +2901,9 @@ export const ar: Dict = {
   "refus.banque.ecriture_nature": "نوع القيد هذا غير موجود في المرجع.",
   "refus.banque.ecriture_lignes": "يجب أن يسوّي القيد الخروج على حساب البنك.",
   "refus.banque.ecriture_reservee": "تُسجَّل قيود الملف المُسنَد من قِبل محاسبه.",
+  "refus.banque.releve_non_ferme":
+    "هذا الكشف لا يتوازن كليًا عند القراءة، فلا تُستورد أسطره. صحّح القراءة أو استورد ملف البنك.",
+  "refus.banque.releve_autre_compte": "رقم الحساب البنكي المقروء في هذا الكشف ليس رقم هذا الحساب.",
   "refus.piece.transmise_au_cabinet": "أُرسلت هذه الوثيقة إلى محاسبك: لا تعود إلا بموافقته.",
   "refus.piece.comptabilisee_dans_la_societe": "الوثيقة المُرحَّلة تبقى في الشركة.",
   "refus.piece.comptabilisee_partagee": "الوثيقة المُرحَّلة تبقى مشتركة.",

@@ -3135,6 +3135,9 @@ export const fr = {
   "refus.banque.ecriture_lignes": "L'écriture doit solder la sortie sur le compte de la banque.",
   "refus.banque.ecriture_reservee":
     "Les écritures d'un dossier confié s'inscrivent par sa comptabilité.",
+  "refus.banque.releve_non_ferme":
+    "Ce relevé ne se ferme pas entièrement à la lecture : ses lignes ne s'importent pas. Corrigez la lecture ou importez le fichier de la banque.",
+  "refus.banque.releve_autre_compte": "Le RIB lu sur ce relevé n'est pas celui de ce compte.",
   "refus.piece.transmise_au_cabinet":
     "Cette pièce a été transmise à votre comptabilité : elle ne revient que par son accord.",
   "refus.piece.comptabilisee_dans_la_societe": "Une pièce comptabilisée reste dans la société.",

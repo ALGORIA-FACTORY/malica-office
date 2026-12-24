@@ -3039,6 +3039,9 @@ export const en: Dict = {
   "refus.banque.ecriture_nature": "This entry type is not in the reference data.",
   "refus.banque.ecriture_lignes": "The entry must settle the outflow on the bank account.",
   "refus.banque.ecriture_reservee": "Entries on an entrusted file are recorded by its accountant.",
+  "refus.banque.releve_non_ferme":
+    "This statement does not fully balance as read, so its lines cannot be imported. Correct the reading or import the bank's file.",
+  "refus.banque.releve_autre_compte": "The RIB read on this statement is not this account's.",
   "refus.piece.transmise_au_cabinet":
     "This document was sent to your accountant: it only comes back with their agreement.",
   "refus.piece.comptabilisee_dans_la_societe": "A posted document stays in the company.",

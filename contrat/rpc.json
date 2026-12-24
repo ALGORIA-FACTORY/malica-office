@@ -14,12 +14,14 @@
     "ecritureDeLigne",
     "etat",
     "facturesOuvertes",
+    "importerLeReleveLu",
     "importLines",
     "inscrireLaLigne",
     "lettrages",
     "lettrer",
     "lines",
     "listAccounts",
+    "releveLu",
     "setLineStatus"
   ],
   "capture": [
