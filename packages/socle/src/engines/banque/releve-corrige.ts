@@ -8,7 +8,11 @@
  *   - tout se ferme (solde de départ + crédits − débits = solde final, totaux imprimés = sommes des
  *     lignes, un seul montant par ligne, soldes de ligne imprimés retrouvés) : les soldes et les
  *     montants deviennent « prouve », et le relevé peut partir au rapprochement ;
- *   - sinon, ce qui est en cause est « signale », le reste « conforme ». Rien n'est corrigé ni
+ *   - sinon, ce qui est en cause est « signale », le reste « conforme » ;
+ *   - une date d'opération hors de la période du relevé (P07, bornes corrigées comprises) reste
+ *     « signale », que les sommes ferment ou non : elle n'est pas un écart de ligne. Sans période
+ *     lue, le solveur n'a pas pu juger la date (P07) : son signal venait de l'écart de la ligne. Une
+ *     date illisible garde le statut du solveur. Rien n'est corrigé ni
  *     deviné ici : l'écran montre l'écart, la personne tranche.
  *
  * Les codes des champs viennent de la preuve « un seul sens » de la grille (P12,
@@ -20,6 +24,7 @@
 import type { ChampLuDuReleve, StructureDuReleve } from "./releve-a-importer.ts";
 
 const ENTIER = /^-?\d+$/u;
+const DATE_ISO = /^\d{4}-\d{2}-\d{2}$/u;
 
 const entier = (v: string | null | undefined): bigint | null =>
   v !== null && v !== undefined && ENTIER.test(v.trim()) ? BigInt(v.trim()) : null;
@@ -61,6 +66,20 @@ export function rejugerLeReleve<
     parRang.set(x.rang, m);
   }
   const rangs = [...parRang.keys()].sort((a, b) => a - b);
+  const cDate = s.lignes["date_operation"];
+  const jour = (c: string | undefined) => {
+    const v = tete(c)?.valeur?.trim();
+    return v && DATE_ISO.test(v) ? v : null;
+  };
+  const debut = jour(s.periode?.["debut"]);
+  const fin = jour(s.periode?.["fin"]);
+  /** Une date d'opération dans la période (vrai sans période lue) ; `null` : la date ne se lit pas. */
+  const dansLaPeriode = (v: string | null): boolean | null => {
+    if (debut === null || fin === null) return true;
+    const d = v?.trim();
+    if (!d || !DATE_ISO.test(d)) return null;
+    return d >= debut && d <= fin;
+  };
 
   const depart = soldeSigne(tete(cInitial)?.valeur, tete(s.soldes["sens_initial"])?.valeur);
   const final = soldeSigne(tete(cFinal)?.valeur, tete(s.soldes["sens_final"])?.valeur);
@@ -107,10 +126,16 @@ export function rejugerLeReleve<
   return champs.map((x) => {
     if (x.valeur === null) return x;
     if (enCause.has(cle(x.champ, x.rang))) return { ...x, statut: "signale" };
+    if (x.rang !== null && x.champ === cDate) {
+      const dedans = dansLaPeriode(x.valeur);
+      if (dedans === false) return { ...x, statut: "signale" };
+      if (dedans === null) return x;
+      return x.statut === "signale" ? { ...x, statut: "conforme" } : x;
+    }
     if (deSomme.has(x.champ)) return { ...x, statut: ferme ? "prouve" : "conforme" };
     /*
-     * Une case d'une ligne que le solveur avait signalée l'était pour l'écart de sa ligne (P03),
-     * plus pour ce qu'elle dit : rejugée hors de cause, elle redevient « conforme ».
+     * Une autre case d'une ligne que le solveur avait signalée l'était pour l'écart de sa ligne
+     * (P03), plus pour ce qu'elle dit : rejugée hors de cause, elle redevient « conforme ».
      */
     if (x.rang !== null && x.statut === "signale" && !derives.has(x.champ))
       return { ...x, statut: "conforme" };

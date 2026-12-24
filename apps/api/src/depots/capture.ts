@@ -91,7 +91,7 @@ import { dateDeLaPiece } from "./dates.ts";
 import { auNomDeLaSocieteParPiece } from "./titulaire-des-pieces.ts";
 import { idsDeSocietes } from "./societes.ts";
 import { correctionsDeLaPiece, lectureCorrigee, structureDuReleve } from "./lecture-corrigee.ts";
-import { lotDuReleveLu, lotEnUuid, refusMetier } from "./banque.ts";
+import { refusMetier } from "./banque.ts";
 import {
   COLONNES_DU_CIRCUIT,
   COLONNES_DU_SUIVI,
@@ -2353,8 +2353,8 @@ export const capture = {
    * valeur nulle vide la case. Un montant s'écrit en décimal et part en unités mineures de la
    * devise du dossier, sans rien arrondir. Redire la valeur lue vaut « C'est juste ». La porte
    * (`capture_lecture_corriger`) inscrit des précisions et borne la saisie ; elle passe sous
-   * l'identité de l'appelant, membre de la société ou du cabinet. Un relevé dont les lignes sont
-   * déjà importées ne se corrige plus : la banque tient ses lignes.
+   * l'identité de l'appelant, membre de la société ou du cabinet ; elle refuse un relevé dont les
+   * lignes sont déjà importées, sous le verrou de l'import.
    */
   async corrigerLaLecture(
     db: Requete,
@@ -2378,11 +2378,6 @@ export const capture = {
       lues[0]?.grille_code ??
       (await grilleDuTypeSansLecture(db, pieceId));
     if (!grille) throw refusMetier("refus.precision.grille_non_proposee");
-    const { rows: importees } = await db.query<{ oui: boolean }>(
-      `select exists (select 1 from banque_lignes_v where import_batch = $1) as oui`,
-      [lotEnUuid(lotDuReleveLu(pieceId))],
-    );
-    if (importees[0]?.oui) throw refusMetier("refus.precision.releve_importe");
     const { rows: champs } = await db.query<{ code: string; type: string; devise: string }>(
       `select f.code, f.type, o.currency as devise
          from pieces_v pv

@@ -35,6 +35,8 @@ export interface StructureDuReleve {
   soldes: Readonly<Record<string, string>>;
   en_tete: Readonly<Record<string, string>>;
   totaux?: Readonly<Record<string, string>>;
+  /** Les bornes de la période du relevé (`debut`, `fin`) : toute date d'opération y tombe (P07). */
+  periode?: Readonly<Record<string, string>>;
 }
 
 export interface LigneAImporter {
@@ -103,7 +105,10 @@ export function releveAImporter(
       // Le nombre d'opérations imprimé ne tient aucune somme.
       .filter((c) => c !== null && c !== s.totaux?.["nombre"]),
   );
-  const signale = champs.find((c) => c.statut === "signale" && (!corrige || deSomme.has(c.champ)));
+  // Corrigé, le relevé est rejugé : seuls tiennent les sommes et la date d'opération hors période.
+  const signale = champs.find(
+    (c) => c.statut === "signale" && (!corrige || deSomme.has(c.champ) || c.champ === cDate),
+  );
   if (signale) return refus("ligne_signalee", signale.rang);
   if (rangs.length === 0) return refus("aucune_ligne");
 

@@ -62,6 +62,60 @@ $function$;
 revoke all on function app.valeur_de_champ_corrigee(text, text, text) from public, anon;
 grant execute on function app.valeur_de_champ_corrigee(text, text, text) to authenticated;
 
+-- Le lot d'import des lignes d'un relevé lu : celui que l'API calcule (`lotEnUuid(lotDuReleveLu)`,
+-- apps/api/src/depots/banque.ts), un UUID de forme 5 tiré du SHA-256 de « malica.banque.lot:releve_lu:<pièce> ».
+create or replace function app.lot_du_releve_lu(p_piece uuid)
+returns uuid
+language sql
+immutable
+set search_path to ''
+as $function$
+  select (substr(h, 1, 8) || '-' || substr(h, 9, 4) || '-5' || substr(h, 14, 3) || '-a'
+          || substr(h, 18, 3) || '-' || substr(h, 21, 12))::uuid
+    from (select encode(sha256(convert_to('malica.banque.lot:releve_lu:' || p_piece::text, 'UTF8')),
+                        'hex') as h) x
+$function$;
+
+revoke all on function app.lot_du_releve_lu(uuid) from public, anon;
+grant execute on function app.lot_du_releve_lu(uuid) to authenticated, portier;
+
+-- Le verrou qu'une correction de la lecture et l'import des lignes d'un même relevé prennent tous
+-- deux : l'un attend que l'autre ait fini. Sous les politiques de l'appelant : qui ne voit pas la
+-- pièce ne la verrouille pas.
+create or replace function app.verrouiller_le_releve_lu(p_piece uuid)
+returns void
+language plpgsql
+set search_path to ''
+as $function$
+begin
+  if not exists (select 1 from capture.pieces p where p.id = p_piece) then
+    raise exception 'refus.introuvable.piece' using errcode = '42501';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('malica.releve_lu:' || p_piece::text, 0));
+end
+$function$;
+
+revoke all on function app.verrouiller_le_releve_lu(uuid) from public, anon;
+grant execute on function app.verrouiller_le_releve_lu(uuid) to authenticated, portier;
+
+-- Les lignes d'un relevé lu sont-elles déjà à la banque ? Lu hors des politiques de l'appelant : un
+-- membre du cabinet qui ne voit pas les lignes de banque ne corrige pas pour autant un relevé
+-- importé. La réponse ne sert qu'à la porte de correction (portier).
+create or replace function app.releve_lu_importe(p_piece uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path to ''
+as $function$
+  select exists (select 1 from banque.releve_lignes l
+                   join capture.pieces p on p.id = p_piece and p.tenant_id = l.tenant_id
+                  where l.import_batch = app.lot_du_releve_lu(p_piece))
+$function$;
+
+revoke all on function app.releve_lu_importe(uuid) from public, anon, authenticated;
+grant execute on function app.releve_lu_importe(uuid) to portier;
+
 create or replace function public.capture_lecture_corriger(p_piece uuid, p_grille text, p_corrections jsonb)
 returns integer
 language plpgsql
@@ -90,6 +144,13 @@ begin
   end if;
   if v_status not in ('capturee', 'lue', 'retournee') then
     raise exception 'refus.precision.engagee' using errcode = 'check_violation';
+  end if;
+  -- Un relevé dont les lignes sont à la banque ne se corrige plus : la banque tient ses lignes, et
+  -- une ligne corrigée puis réimportée changerait de clé et s'ajouterait. Le verrou est celui de
+  -- l'import (R6).
+  perform app.verrouiller_le_releve_lu(p_piece);
+  if app.releve_lu_importe(p_piece) then
+    raise exception 'refus.precision.releve_importe' using errcode = 'check_violation';
   end if;
   if jsonb_typeof(p_corrections) is distinct from 'array'
      or jsonb_array_length(p_corrections) not between 1 and 500 then

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { StructureDuReleve } from "../engines/banque/releve-a-importer.ts";
+import { releveAImporter, type StructureDuReleve } from "../engines/banque/releve-a-importer.ts";
 import { rejugerLeReleve } from "../engines/banque/releve-corrige.ts";
 import { appliquerLesCorrections, correctionDeLaPrecision } from "../lecture-corrigee.ts";
 
@@ -52,6 +52,59 @@ const lu = (): Champ[] => [
 ];
 const statut = (champs: readonly Champ[], champ: string, rang: number | null = null) =>
   champs.find((x) => x.champ === champ && x.rang === rang)?.statut;
+
+describe("une date d'opération hors de la période (P07)", () => {
+  const SP: StructureDuReleve = {
+    ...S,
+    lignes: { ...S.lignes, date_operation: "ligne_date" },
+    en_tete: { ...S.en_tete, banque: "banque_nom" },
+    periode: { debut: "periode_debut", fin: "periode_fin" },
+  };
+  const avecDates = (date2: string, statut2 = "signale"): Champ[] => [
+    ...lu().map((x) => (x.rang === 2 ? { ...x, statut: "conforme", corrige: false } : x)),
+    c("periode_debut", "2026-01-01"),
+    c("periode_fin", "2026-01-31"),
+    c("banque_nom", "BANQUE", "conforme", null, true),
+    c("ligne_date", "2026-01-05", "prouve", 1),
+    c("ligne_date", date2, statut2, 2),
+  ];
+
+  it("corriger le seul nom de la banque n'efface pas l'alerte, et l'import est refusé", () => {
+    const r = rejugerLeReleve(avecDates("2025-01-20"), SP);
+    expect(statut(r, "ligne_date", 2)).toBe("signale");
+    expect(statut(r, "solde_final")).toBe("prouve");
+    const i = releveAImporter(r, SP, 3, true);
+    expect(i).toMatchObject({ importable: false, motif: "ligne_signalee", rang: 2 });
+  });
+
+  it("une date corrigée dans la période redevient conforme", () => {
+    const r = rejugerLeReleve(avecDates("2026-01-20"), SP);
+    expect(statut(r, "ligne_date", 2)).toBe("conforme");
+  });
+
+  it("une fin de période corrigée qui exclut une date la signale", () => {
+    const r = rejugerLeReleve(
+      avecDates("2026-01-20", "conforme").map((x) =>
+        x.champ === "periode_fin" ? { ...x, valeur: "2026-01-15", corrige: true } : x,
+      ),
+      SP,
+    );
+    expect(statut(r, "ligne_date", 2)).toBe("signale");
+  });
+
+  it("sans période lue, le signal de la date venait de l'écart de sa ligne : elle redevient conforme", () => {
+    const r = rejugerLeReleve(
+      avecDates("2025-01-20").filter((x) => x.champ !== "periode_debut"),
+      SP,
+    );
+    expect(statut(r, "ligne_date", 2)).toBe("conforme");
+  });
+
+  it("une date illisible garde le statut du solveur", () => {
+    const r = rejugerLeReleve(avecDates("20/01/2026"), SP);
+    expect(statut(r, "ligne_date", 2)).toBe("signale");
+  });
+});
 
 describe("un relevé corrigé se rejuge", () => {
   it("tout se ferme : soldes et montants prouvés, la ligne redevient conforme", () => {
