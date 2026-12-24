@@ -35,7 +35,13 @@
  */
 
 import { grilleDeLaPiece, type ReglesDuTitre } from "./hors-facture/le-titre-designe-la-grille.ts";
-import { lireLaPieceTypee, OP_DU_RELEVE, type PieceTypee } from "./hors-facture/lecture-typee.ts";
+import {
+  jetonsDuReleveARelire,
+  lireLaPieceTypee,
+  OP_DU_RELEVE,
+  relireLesJetonsDuReleve,
+  type PieceTypee,
+} from "./hors-facture/lecture-typee.ts";
 import type { MotifDeLecture } from "./hors-facture/lecture-par-motifs.ts";
 import { cleDeControle } from "@malica/socle/cle-de-controle";
 import { lettreDeControle, normaliserMatricule } from "@malica/socle/matricule";
@@ -2505,6 +2511,89 @@ export function creerLeSudoku(
       : null;
   };
   /**
+   * LA RELECTURE DE L'EN-TÊTE D'UN RELEVÉ (R2, 23 et 24 décembre 2026). Un relevé dont le tableau
+   * n'a pas d'en-tête reconnu ne se lit pas du tout (photo du 21 décembre : « Debr », « Crédt »).
+   * Le solveur nomme les jetons de l'en-tête probable qui ne nomment aucune colonne (`a_relire`) ;
+   * ils sont relus seuls, au plus `lecture.relecture_cases_max` : par le second lecteur en grand
+   * d'abord, puis, s'il n'a rien sauvé, par le modèle de vision (`lireParIa`, au plus
+   * `lecture.zones_ia_max` zones ; 24 décembre, le dirigeant : « Oui, vision sur l'en-tête »).
+   * Le modèle ne reçoit que les découpes et ne fait que proposer un mot : un plan n'est gardé que
+   * si le relevé s'en trouve MIEUX fermé sans qu'un champ prouvé change (`releveMieuxLu`), et ses
+   * jetons restent douteux. `null` : rien gardé, ou la pièce n'est pas un relevé.
+   */
+  const relireLEnTeteDuReleve = async (
+    tokens: readonly PageToken[],
+    jour: string,
+    devise: DeviseLue,
+    releve: Pick<Releve, "pages" | "marques" | "lecteur">,
+  ): Promise<{
+    tokens: readonly PageToken[];
+    cellules: number;
+    changees: number;
+    parIa?: number;
+  } | null> => {
+    const grille = await grilleDuType(tokens, jour, devise);
+    if (grille === null) return null;
+    const lirePiece = async (plan: readonly PageToken[]) => {
+      const t = await resoudreAuJour(plan, jour, devise, releve, grille);
+      return { ctx: t.ctx, lue: lireLaPieceTypee(t.sortie, t.jetons, t.ctx, devise.decimales) };
+    };
+    const avant = await lirePiece(tokens);
+    const aRelire = jetonsDuReleveARelire(tokens, avant.lue, avant.ctx.regles.relectureCasesMax);
+    if (!aRelire) return null;
+    const { page, indices } = aRelire;
+    const image = releve.pages?.find((p) => p.page === page);
+    if (!image) return null;
+    const octets = octetsDuDataUrl(image.dataUrl);
+    const parLeSecondLecteur = async (
+      aLire: readonly number[],
+    ): Promise<readonly PageToken[] | null> => {
+      const lues = await relire(
+        octets,
+        aLire.map((i) => [tokens[i]!.x0, tokens[i]!.y0, tokens[i]!.x1, tokens[i]!.y1] as const),
+        {
+          coteLue: image.cote,
+          cote: avant.ctx.regles.cotes.relecture,
+          ...(aLire.some((i) => arabeSurLaRangee(tokens, tokens[i]!)) ? { arabe: true } : {}),
+          ...(image.cadrer ? { cadrer: true } : {}),
+        },
+      ).catch((e: unknown) => {
+        console.error(`relecture de l'en-tête du relevé : second lecteur en panne — ${message(e)}`);
+        return null;
+      });
+      return lues ? avecLesRelectures(tokens, aLire, lues) : null;
+    };
+    // Coupé, ou plus de jetons que le plafond réglé : le modèle ne lit rien.
+    const parLeModele = async (aLire: readonly number[]): Promise<readonly PageToken[] | null> => {
+      if (!lireParIa || aLire.length > avant.ctx.zonesParIa) return null;
+      const lu = await lireParIa(
+        octets,
+        aLire.map((i) => boiteDansLaPhoto(tokens[i]!)),
+      ).catch((e: unknown) => {
+        console.error(
+          `relecture de l'en-tête du relevé : modèle de vision en panne — ${message(e)}`,
+        );
+        return null;
+      });
+      return lu ? avecLesLecturesDeLIa(tokens, aLire, lu.lectures, lu.modele) : null;
+    };
+    const lecteurs = [parLeSecondLecteur, parLeModele];
+    const garde = await relireLesJetonsDuReleve(
+      tokens,
+      indices,
+      avant.lue,
+      async (plan) => (await lirePiece(plan)).lue,
+      lecteurs,
+    );
+    if (!garde) return null;
+    return {
+      tokens: garde.tokens,
+      cellules: indices.length,
+      changees: garde.changees,
+      ...(lecteurs[garde.lecteur] === parLeModele ? { parIa: garde.changees } : {}),
+    };
+  };
+  /**
    * LA RELECTURE HD DES CASES DÉDUITES ET DES DUELS (lot 2.3, 12 décembre 2026). Les cellules
    * que le calcul a déduites sont relues dans la case où elles devraient être imprimées, puis les
    * jetons en duel d'une pièce ambiguë : au plus `lecture.relecture_cases_max` boîtes par pièce.
@@ -2608,6 +2697,14 @@ export function creerLeSudoku(
         // Le réglage d'abord : coupée, la relecture ne coûte pas même un passage du moteur.
         if (!(await contexteDuJour(jour, piece.devise)).relectureDesCellules)
           return rendre("sans_objet");
+        // Un relevé dont l'en-tête ne se lit pas : ses seuls jetons d'en-tête, relus en grand (R2).
+        const enTete = await relireLEnTeteDuReleve(tokens, jour, devise, releve);
+        if (enTete)
+          return rendre("retenue", enTete.tokens, {
+            cellules: enTete.cellules,
+            changees: enTete.changees,
+            ...(enTete.parIa ? { parIa: enTete.parIa } : {}),
+          });
         const premier = await resoudreAuJour(tokens, jour, piece.devise, releve);
         // La relecture zoomée d'abord : un numéro, une date, un matricule restés signalés,
         // relus seuls ; confirmés, ils sont `relu` (`relecture.ts`, `jetonsDEnTeteARelire`).

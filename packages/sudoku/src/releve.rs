@@ -136,6 +136,12 @@ pub struct SortieReleve {
     pub ecarts: Vec<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raison: Option<String>,
+    /// Les jetons à relire en grand (R2) d'un relevé qui ne se ferme pas : ceux de son en-tête
+    /// qui ne nomment aucune colonne (« Date | Libellé | Debr | Crédt | Solde »), celui de
+    /// l'en-tête reconnu ou, sans en-tête, de l'en-tête probable. L'appelant les relit seuls, et
+    /// ne garde la relecture que si le relevé s'en trouve mieux fermé.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub a_relire: Vec<RefJeton>,
 }
 
 impl std::fmt::Debug for RefJeton {
@@ -616,6 +622,65 @@ fn est_un_en_tete(roles: &[Colonne]) -> bool {
     let a = |r: &str| roles.iter().any(|c| c.role == r);
     let montants = ["debit", "credit", "solde"].iter().filter(|r| a(r)).count();
     montants >= 2 || (a("montant") && (a("date_operation") || a("libelle")))
+}
+
+/// L'en-tête PROBABLE d'un tableau que rien n'a reconnu : la rangée pure (ni montant ni date)
+/// qui nomme le plus de colonnes parmi celles dont certains jetons ne nomment rien, au-dessus
+/// d'une rangée qui porte un montant. Ce sont ces jetons-là qu'une relecture en grand peut rendre lisibles
+/// (photo du 21 décembre 2026 : « Debr », « Crédt » sous un « Solde » bien lu). Une rangée qui
+/// ne nomme aucune colonne n'est pas un en-tête probable : rien à relire.
+fn en_tete_a_relire(rs: &[Rangee], lx: &Lexique) -> Vec<RefJeton> {
+    let corps_dessous = |i: usize| {
+        rs[i + 1..]
+            .iter()
+            .take_while(|r| r.page == rs[i].page)
+            .any(|r| r.jetons.iter().any(|j| montant(j).is_some()))
+    };
+    (0..rs.len())
+        .filter(|&i| est_pure(&rs[i]) && corps_dessous(i))
+        .map(|i| {
+            let roles = roles_de_la_rangee(&rs[i], lx);
+            (i, jetons_muets(&rs[i], &roles), roles)
+        })
+        .filter(|(_, m, roles)| !m.is_empty() && !roles.is_empty() && !est_un_en_tete(roles))
+        .max_by(|(a, _, ra), (b, _, rb)| ra.len().cmp(&rb.len()).then(b.cmp(a)))
+        .map(|(_, m, _)| m)
+        .unwrap_or_default()
+}
+
+/// Les jetons qui ne nomment rien sur les rangées de l'en-tête reconnu (la rangée d'en-tête et
+/// ses voisines d'en-tête, comme `colonnes_de_la_page`) : un relevé qui ne se ferme pas a pu
+/// perdre une colonne mal lue (« Crédt » sous « Mouvements », sur une ligne à part).
+fn muets_de_l_en_tete(rs: &[Rangee], lx: &Lexique) -> Vec<RefJeton> {
+    let Some(tete) = (0..rs.len()).find(|&i| est_une_rangee_d_en_tete(&rs[i], lx)) else {
+        return Vec::new();
+    };
+    (0..rs.len())
+        .filter(|&i| {
+            rs[i].page == rs[tete].page
+                && est_pure(&rs[i])
+                && (rs[i].y - rs[tete].y).abs() <= HAUTEURS_D_UN_EN_TETE * rs[tete].h
+        })
+        .flat_map(|i| {
+            let roles = roles_de_la_rangee(&rs[i], lx);
+            if i != tete && roles.is_empty() {
+                return Vec::new();
+            }
+            jetons_muets(&rs[i], &roles)
+        })
+        .collect()
+}
+
+/// Les jetons d'une rangée qu'aucune colonne nommée ne couvre.
+fn jetons_muets(r: &Rangee, roles: &[Colonne]) -> Vec<RefJeton> {
+    r.jetons
+        .iter()
+        .filter(|j| {
+            let x = (j.x0 + j.x1) / 2.0;
+            !roles.iter().any(|c| x >= c.x0 && x <= c.x1)
+        })
+        .map(|j| rf(j))
+        .collect()
 }
 
 /// Les colonnes d'une page : la rangée d'en-tête et ses voisines d'en-tête (deux niveaux),
@@ -1678,7 +1743,10 @@ pub fn lire_le_releve(entree: &EntreeReleve) -> SortieReleve {
     let lx = lexique(entree, &s);
     let rs = rangees(&entree.jetons);
     let Some(lu) = lire(&rs, &lx) else {
-        return absent("en-tête du tableau introuvable");
+        return SortieReleve {
+            a_relire: en_tete_a_relire(&rs, &lx),
+            ..absent("en-tête du tableau introuvable")
+        };
     };
     let par_ref: HashMap<(u32, u32), &Jeton> = entree
         .jetons
@@ -2066,6 +2134,35 @@ pub fn lire_le_releve(entree: &EntreeReleve) -> SortieReleve {
         };
     }
 
+    // ---- R2 : les cases d'une ligne qui casse la chaîne des soldes, à relire en grand : son
+    // mouvement, son solde et le solde d'avant (l'ancien solde pour la première). Une seule case
+    // mal lue casse sa ligne (un mouvement) ou deux lignes de suite (un solde) : elle est parmi
+    // celles-ci. La relecture n'est gardée que si toute la chaîne se referme.
+    let cases_des_ecarts: Vec<RefJeton> = out
+        .ecarts
+        .iter()
+        .flat_map(|&i| {
+            let m = &lu.mouvements[i];
+            let avant = match i {
+                0 => initial.as_ref().map(|(x, _)| x),
+                _ => lu.mouvements[i - 1].solde.as_ref(),
+            };
+            [m.mouvement.as_ref(), m.solde.as_ref(), avant]
+                .into_iter()
+                .flatten()
+                .flat_map(|x| x.refs.clone())
+                .collect::<Vec<_>>()
+        })
+        .fold(Vec::new(), |mut v, r| {
+            if !v
+                .iter()
+                .any(|x: &RefJeton| x.page == r.page && x.ordinal == r.ordinal)
+            {
+                v.push(r);
+            }
+            v
+        });
+
     // ---- P14 : la TVA d'une commission ou de frais, sur la ligne voisine. Jouée AVANT les
     // statuts : une TVA qu'aucune base ne justifie ne laisse rien « prouvé » (règle 0FP).
     let p14 = tva_des_frais(entree, &s, &lu.mouvements, &lignes, &sens_retenus);
@@ -2245,6 +2342,10 @@ pub fn lire_le_releve(entree: &EntreeReleve) -> SortieReleve {
     } else {
         None
     };
+    if out.statut != "prouve" && !entree.tronque {
+        out.a_relire = muets_de_l_en_tete(&rs, &lx);
+        out.a_relire.extend(cases_des_ecarts);
+    }
     out
 }
 

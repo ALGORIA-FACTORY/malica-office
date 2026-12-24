@@ -13,7 +13,12 @@ import pg from "pg";
 import { deviseDEssai } from "../../../scan/devise-d-essai.ts";
 import { jetonsDuSudoku, type ContexteDuSudoku } from "../sudoku.ts";
 import { chargerLePlan, contexteDeLaGrille, lireAvecLaGrille, type NomDePlan } from "./jeu.ts";
-import { lireLaPieceTypee } from "./lecture-typee.ts";
+import {
+  jetonsDuReleveARelire,
+  lireLaPieceTypee,
+  relireLesJetonsDuReleve,
+  releveMieuxLu,
+} from "./lecture-typee.ts";
 
 const BASE = process.env["DATABASE_URL_ADMIN"];
 
@@ -88,5 +93,86 @@ describe("la pièce typée", { skip: !BASE }, () => {
     assert.equal(t.rangees.length, 7);
     assert.equal(t.rangees[3]!["ligne_lien_piece"]?.valeur, "0711");
     assert.equal(t.releve?.statut, "prouve");
+  });
+
+  it("relevé (R2) : l'en-tête mal lu se nomme à relire, et sa relecture juste se garde", () => {
+    const credit = chargerLePlan("releve-credits").findIndex((t) => t.text === "Crédit");
+    const malLu = lire("releve_bancaire", "releve-credits", (p) =>
+      p.map((t, i) => (i === credit ? { ...t, text: "Crédt" } : t)),
+    );
+    assert.notEqual(malLu.releve?.statut, "prouve");
+    const plan = chargerLePlan("releve-credits");
+    // L'en-tête d'abord, puis les cases des lignes que la colonne perdue a cassées.
+    assert.equal(jetonsDuReleveARelire(plan, malLu, 12)?.indices[0], credit);
+    assert.deepEqual(jetonsDuReleveARelire(plan, malLu, 1), { page: 1, indices: [credit] });
+    assert.equal(jetonsDuReleveARelire(plan, malLu, 0), null);
+    const relu = lire("releve_bancaire", "releve-credits");
+    assert.equal(relu.aRelire, undefined);
+    assert.equal(releveMieuxLu(malLu, relu), true);
+    assert.equal(releveMieuxLu(relu, relu), false);
+    assert.equal(releveMieuxLu(relu, malLu), false);
+  });
+
+  it("relevé (R2) : une relecture qui change un champ prouvé n'est pas gardée", () => {
+    const juste = lire("releve_bancaire", "releve-credits");
+    const autre = { ...juste, champs: { ...juste.champs } };
+    const [code, c] = Object.entries(juste.champs).find(([, v]) => v.statut === "prouve")!;
+    autre.champs[code] = { ...c, valeur: `${c.valeur}1` };
+    const { releve: _releve, ...sansReleve } = juste;
+    assert.equal(releveMieuxLu(sansReleve, juste), true);
+    assert.equal(releveMieuxLu({ ...sansReleve, champs: autre.champs }, juste), false);
+  });
+
+  it("relevé (R2) : le second lecteur échoue sur l'en-tête, le modèle de vision le relit, la fermeture décide", async () => {
+    const credit = chargerLePlan("releve-credits").findIndex((t) => t.text === "Crédit");
+    const malLuPlan = chargerLePlan("releve-credits").map((t, i) =>
+      i === credit ? { ...t, text: "Crédt" } : t,
+    );
+    const avant = lire("releve_bancaire", "releve-credits", () => malLuPlan);
+    const indices = jetonsDuReleveARelire(malLuPlan, avant, 12)!.indices;
+    const lirePlan = async (plan: readonly (typeof malLuPlan)[number][]) =>
+      lire("releve_bancaire", "releve-credits", () => [...plan]);
+    const lecteur = (mot: string | null) => async (aLire: readonly number[]) =>
+      mot === null
+        ? null
+        : malLuPlan.map((t, i) => (i === aLire[0] ? { ...t, text: mot, luPar: "modele" } : t));
+    // Le second lecteur relit « Credt » (photo du 21 décembre) : le relevé ne ferme pas mieux,
+    // le modèle de vision passe ensuite, et sa lecture « Crédit » est gardée.
+    const garde = await relireLesJetonsDuReleve(malLuPlan, indices, avant, lirePlan, [
+      lecteur("Credt"),
+      lecteur("Crédit"),
+    ]);
+    assert.equal(garde?.lecteur, 1);
+    assert.equal(garde?.changees, 1);
+    assert.equal(garde?.tokens[credit]?.text, "Crédit");
+    // Le second lecteur en panne : le modèle passe quand même.
+    assert.equal(
+      (
+        await relireLesJetonsDuReleve(malLuPlan, indices, avant, lirePlan, [
+          lecteur(null),
+          lecteur("Crédit"),
+        ])
+      )?.lecteur,
+      1,
+    );
+    // Un mot proposé qui ne ferme pas le relevé n'est jamais gardé, quel que soit le lecteur.
+    assert.equal(
+      await relireLesJetonsDuReleve(malLuPlan, indices, avant, lirePlan, [
+        lecteur("Credt"),
+        lecteur("Débit"),
+      ]),
+      null,
+    );
+    // Le premier lecteur qui ferme le relevé est gardé : le modèle n'est pas appelé.
+    let appele = false;
+    const premier = await relireLesJetonsDuReleve(malLuPlan, indices, avant, lirePlan, [
+      lecteur("Crédit"),
+      async () => {
+        appele = true;
+        return null;
+      },
+    ]);
+    assert.equal(premier?.lecteur, 0);
+    assert.equal(appele, false);
   });
 });

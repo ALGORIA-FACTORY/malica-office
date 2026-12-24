@@ -49,6 +49,8 @@ export interface PieceTypee {
   readonly releve?: Pick<SortieDuReleve, "statut" | "preuves" | "ecarts" | "raison">;
   /** Des pages n'ont pas été lues : rien n'est prouvé (`lecture_tronquee`). */
   readonly tronque?: boolean;
+  /** Les jetons que le solveur du relevé demande de relire en grand (`a_relire`). */
+  readonly aRelire?: readonly RefDeJeton[];
   readonly refuses: readonly ValeurRefusee[];
 }
 
@@ -211,6 +213,72 @@ export function lireLaPieceTypee(
         }
       : {}),
     ...(options.tronque ? { tronque: true } : {}),
+    ...(releve?.a_relire?.length ? { aRelire: releve.a_relire } : {}),
     refuses: motifs.refuses,
   };
+}
+
+const RANG_DU_RELEVE: Readonly<Record<string, number>> = { prouve: 2, signale: 1 };
+
+/**
+ * La relecture d'un relevé est-elle meilleure ? Le relevé doit se fermer MIEUX (absent, puis
+ * signalé, puis prouvé), et aucun champ que la lecture d'avant prouvait ne change de valeur.
+ */
+export function releveMieuxLu(avant: PieceTypee, apres: PieceTypee): boolean {
+  const rang = (p: PieceTypee) => RANG_DU_RELEVE[p.releve?.statut ?? "absent"] ?? 0;
+  if (rang(apres) <= rang(avant)) return false;
+  return Object.entries(avant.champs).every(
+    ([code, c]) => c.statut !== "prouve" || apres.champs[code]?.valeur === c.valeur,
+  );
+}
+
+/**
+ * Les jetons du plan que le solveur du relevé demande de relire (`aRelire`), sur une seule page
+ * (la première nommée) et au plus `plafond` : leurs indices dans le plan. `null` : rien à relire.
+ */
+export function jetonsDuReleveARelire(
+  tokens: readonly { readonly page: number; readonly ordinal: number }[],
+  lue: PieceTypee,
+  plafond: number,
+): { readonly page: number; readonly indices: readonly number[] } | null {
+  const refs = lue.aRelire ?? [];
+  const page = refs[0]?.page;
+  if (page === undefined) return null;
+  const indices = refs
+    .filter((r) => r.page === page)
+    .map((r) => tokens.findIndex((t) => t.page === r.page && t.ordinal === r.ordinal))
+    .filter((i) => i >= 0)
+    .slice(0, plafond);
+  return indices.length > 0 ? { page, indices } : null;
+}
+
+/** Un lecteur de relecture : le plan, les jetons nommés relus par lui ; `null` s'il n'a rien lu. */
+export type LecteurDeJetons<T> = (indices: readonly number[]) => Promise<readonly T[] | null>;
+
+/**
+ * LA RELECTURE DES JETONS D'UN RELEVÉ, lecteur après lecteur (R2, 24 décembre 2026). Les lecteurs
+ * passent dans l'ordre (le second lecteur en grand, puis le modèle de vision) sur les MÊMES
+ * jetons du plan d'avant ; le premier dont le plan fait un relevé mieux lu (`releveMieuxLu`) est
+ * gardé. Un lecteur qui ne change rien, ou ne ferme pas mieux le relevé, passe la main au
+ * suivant : aucun ne décide seul, la fermeture décide. `null` : aucun plan gardé.
+ */
+export async function relireLesJetonsDuReleve<T extends { readonly text: string }>(
+  tokens: readonly T[],
+  indices: readonly number[],
+  avant: PieceTypee,
+  lire: (plan: readonly T[]) => Promise<PieceTypee>,
+  lecteurs: readonly LecteurDeJetons<T>[],
+): Promise<{
+  readonly tokens: readonly T[];
+  readonly changees: number;
+  readonly lecteur: number;
+} | null> {
+  for (const [lecteur, relire] of lecteurs.entries()) {
+    const relus = await relire(indices);
+    if (!relus) continue;
+    const changees = relus.filter((t, i) => t !== tokens[i]).length;
+    if (changees === 0) continue;
+    if (releveMieuxLu(avant, await lire(relus))) return { tokens: relus, changees, lecteur };
+  }
+  return null;
 }
