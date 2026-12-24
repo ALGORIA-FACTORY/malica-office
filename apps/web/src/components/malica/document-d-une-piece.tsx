@@ -8,14 +8,18 @@ import { useQuery } from "@tanstack/react-query";
 import { DocumentView } from "@/components/malica/document-view";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { passagere, REPRISES } from "@/lib/rafraichir-l-apercu";
 import { office } from "@/verticals/malica-office/composition";
 
 export function DocumentDUnePiece({ pieceId, label }: { pieceId: string; label: string }) {
   const { t } = useI18n();
   const contenu = useQuery({
-    queryKey: ["document-d-une-piece", pieceId],
+    // La clé de tout aperçu : la file qui vient de déposer les octets la relance.
+    queryKey: ["apercu", "document", pieceId],
     queryFn: async () => (await office().capture.apercu(pieceId))?.arrayBuffer() ?? null,
-    staleTime: Infinity,
+    // Un contenu absent n'est pas une réponse à garder : l'envoi peut être en cours.
+    staleTime: (q) => (q.state.data ? Infinity : 0),
+    retry: (n, erreur) => passagere(erreur) && n < REPRISES,
   });
   if (contenu.isPending)
     return (
