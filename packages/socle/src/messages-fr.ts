@@ -3435,6 +3435,7 @@ export const fr = {
   "cab.confrere.lettre.copier": "Copier le modèle",
   "cab.confrere.lettre.copie": "Modèle copié.",
   "cab.ecriture.rien": "Le Socle ne propose rien : saisissez l’écriture, elle sera « forcée ».",
+  "cab.ecriture.taux_a_choisir": "Taux de TVA à choisir",
   "cab.ecriture.rien.pourquoi": "Pourquoi rien n’est proposé",
   "cab.ecriture.date_hors_referentiel": "Date du document hors du référentiel : à vérifier.",
   "cab.ecriture.date_hors_referentiel.aide":

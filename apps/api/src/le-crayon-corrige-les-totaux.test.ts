@@ -344,6 +344,49 @@ describe("le crayon corrige le pied de la facture", { skip: !BASE_CONFIGUREE }, 
     );
   });
 
+  /*
+   * Pilote, 23 décembre 2026 : la carte de TVA d'une société dont un comptable tient les livres
+   * restait « Aucune facture comptée » tant que rien n'était envoyé. Décision du dirigeant : elle
+   * n'attend pas la comptabilité, qui la corrige ensuite (pièce retournée, ignorée, supprimée, ou
+   * sens changé).
+   */
+  it("avec un comptable, la pièce qui tient entre à la TVA du mois sans attendre, et en sort retournée", async () => {
+    const id = await lue();
+    await corrige(id, "totals.vat", "2850.000");
+    await corrige(id, "totals.ttc", "17851.000");
+    const m = (
+      (await pmeFait("capture.dossier", id)) as {
+        extraction: { payload: { document_date: string } };
+      }
+    ).extraction.payload.document_date.slice(0, 7);
+    const dansLaTva = async () =>
+      (
+        (await pmeFait("office.extraitsTransmis", societe, `${m}-01`, `${m}-28`)) as Array<{
+          pieceId: string;
+        }>
+      ).some((x) => x.pieceId === id);
+    await admin.query(
+      `insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'comptable')`,
+      [societe, etranger.id],
+    );
+    try {
+      const tenus = await admin.query<{ t: boolean }>(
+        `select app.livres_tenus_par_le_cabinet($1) as t`,
+        [societe],
+      );
+      assert.equal(tenus.rows[0]?.t, true, "un comptable tient les livres");
+      assert.ok(await dansLaTva(), "rien n'est envoyé, et la pièce compte déjà à la TVA du mois");
+      // Le retour du comptable la sort du mois (le geste lui-même : une-piece-retournee-ne-bloque-jamais).
+      await admin.query(`update capture.pieces set status = 'retournee' where id = $1`, [id]);
+      assert.equal(await dansLaTva(), false, "retournée, elle n'y est plus");
+    } finally {
+      await admin.query(
+        `delete from identity.memberships where tenant_id = $1 and user_id = $2 and role = 'comptable'`,
+        [societe, etranger.id],
+      );
+    }
+  });
+
   // Pilote, 22 novembre 2026 (MAP) : la retenue à la source se dit au crayon, et le net à payer suit.
   it("la retenue se corrige au crayon : le TTC imprimé devient le net à payer", async () => {
     const id = await lue();

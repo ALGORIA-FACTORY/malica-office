@@ -162,6 +162,11 @@ export interface ResultatNormalisation {
     /** Absente des jugements posés avant le 21 novembre 2026. */
     retenue?: string | null;
   };
+  /**
+   * Les codes de taux qui font tous tenir la facture et qu'aucune mention ne sépare
+   * (EXO et EXPORT, 23 décembre 2026) : la personne en choisit un. Absent sinon.
+   */
+  tauxAChoisir?: string[];
   /** Indice de confiance, de 0 à 1 — 0 quand aucun chiffre n'est rendu. */
   confiance: number;
   /** Les conventions retenues, montant par montant. */

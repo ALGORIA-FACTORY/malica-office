@@ -88,6 +88,13 @@ export function valeurDuChamp(payload: unknown, chemin: string): string | null {
   return null;
 }
 
+/** Le nombre d'articles que la lecture porte (`payload.articles`), zéro sans lecture. */
+export function articlesDeLaLecture(payload: unknown): number {
+  if (payload === null || typeof payload !== "object") return 0;
+  const articles = (payload as Record<string, unknown>)["articles"];
+  return Array.isArray(articles) ? articles.length : 0;
+}
+
 /** Les feuilles qui portent un montant : elles se lisent avec les séparateurs de la langue. */
 const MONTANTS = new Set([
   "base_ht",

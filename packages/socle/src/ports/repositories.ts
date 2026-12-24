@@ -2652,6 +2652,8 @@ export type PropositionDePiece = (
       verdictCode?: CodeVerdict | null;
       /** Les codes des contrôles en défaut (`sens_de_la_piece`…), quand le verdict bloque. */
       controlesEnDefaut?: string[];
+      /** Les codes de taux entre lesquels la personne choisit : ils font tous tenir la pièce. */
+      tauxAChoisir?: string[];
       /** Pourquoi l'écriture ne se compose pas, en un code stable, quand le verdict ne bloque pas. */
       raisonCode?: RaisonSansEcriture;
       /** Le cours qui manque, quand `raisonCode` vaut `taux_de_change`. */
@@ -3128,7 +3130,10 @@ export interface MoisDuDossier {
   mois: string;
   type: string | null;
   kind: DocumentComptable["kind"];
+  /** Les PIÈCES : sans reçus, justificatifs ni documents joints (la règle de la société). */
   n: number;
+  /** Tout ce que `documents` rend, joints compris : c'est lui qui se compare au plafond. */
+  documents: number;
 }
 
 export interface SupervisionRepository {
@@ -3230,6 +3235,12 @@ export interface DocumentComptable {
   papier?: StatutPapier;
   /** Quand le dernier fait papier s'est inscrit (ISO). */
   papierLe?: string | null;
+  /**
+   * Un reçu ou un justificatif qui accompagne sa pièce, ou un document joint : visible sous
+   * sa pièce, il ne compte pas comme une pièce (même règle que la société, 23 décembre 2026).
+   */
+  accompagne?: boolean;
+  jointe?: boolean;
   reference: string | null;
   tiers: string | null;
   dateDocument: string | null;

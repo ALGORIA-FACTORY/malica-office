@@ -109,9 +109,16 @@ describe("bibliothèque comptable sous les rôles réels", { skip: !CONFIGUREE }
     const sommaire = await sousIdentite(expert.id, (db) => moisDuDossier(db, cabinet, client));
     assert.ok(sommaire.plafond > 0);
     assert.equal(
-      sommaire.mois.reduce((n, m) => n + m.n, 0),
+      sommaire.mois.reduce((n, m) => n + m.documents, 0),
       3,
-      "les seules pièces transmises",
+      "les seuls documents transmis",
+    );
+    // Le justificatif d'un paiement accompagne sa pièce : il ne fait pas une pièce de plus
+    // (même compte que la société, 23 décembre 2026).
+    assert.equal(
+      sommaire.mois.reduce((n, m) => n + m.n, 0),
+      2,
+      "les pièces, sans le justificatif",
     );
     assert.deepEqual(
       new Set(sommaire.mois.map((m) => m.type)),

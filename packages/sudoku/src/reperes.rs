@@ -224,19 +224,33 @@ impl<'a> Plan<'a> {
     /// même sans mention d'exonération (banc sans IA du 5 novembre 2026 : 31 factures
     /// muettes). L'arithmétique décide ensuite : HT, TVA nulle et TTC doivent fermer.
     pub fn taux_nul_imprime(&self) -> bool {
+        self.rangees_a_zero_pour_cent().iter().any(|r| {
+            r.iter()
+                .any(|&i| self.jetons[i].montants.iter().any(|m| m.forte && m.v != 0))
+        })
+    }
+
+    /// Un taux NUL (« 0 % ») est-il imprimé quelque part sur la pièce, même sur une rangée sans
+    /// montant non nul : « TVA 0 % — prestation exportée 0,00 » d'un avoir à l'export (pilote,
+    /// 23 décembre 2026). Seule la preuve `taux` s'en sert, pour admettre une TVA nulle.
+    pub fn taux_nul_ecrit(&self) -> bool {
+        !self.rangees_a_zero_pour_cent().is_empty()
+    }
+
+    /// Les rangées de la pièce qui impriment un taux de « 0 % ».
+    fn rangees_a_zero_pour_cent(&self) -> Vec<Vec<usize>> {
         let zero = regex::Regex::new(r"(?:^|[^\d.,])0(?:[.,]0{1,3})?\s*%").expect("motif");
         crate::lignes::rangees_selon(self.jetons, f64::min)
-            .iter()
-            .any(|r| {
+            .into_iter()
+            .filter(|r| {
                 let texte: String = r
                     .iter()
                     .map(|&i| self.jetons[i].texte.as_str())
                     .collect::<Vec<_>>()
                     .join(" ");
                 zero.is_match(&texte)
-                    && r.iter()
-                        .any(|&i| self.jetons[i].montants.iter().any(|m| m.forte && m.v != 0))
             })
+            .collect()
     }
 
     /// La valeur `i` est-elle, dans l'ordre d'une colonne de libellés, celle d'un repère ?
@@ -667,7 +681,10 @@ fn recoller_les_lettres_espacees(
     let serre = |a: usize, b: usize| ecart(a, b) < ECART_DES_LETTRES * h(a);
     let bout = |k: usize| {
         let t = jetons[k].texte.trim();
-        !rtl[k] && !t.is_empty() && t.chars().count() <= BOUT_DE_MOT && t.chars().all(char::is_alphabetic)
+        !rtl[k]
+            && !t.is_empty()
+            && t.chars().count() <= BOUT_DE_MOT
+            && t.chars().all(char::is_alphabetic)
     };
     for debut in 0..jetons.len() {
         // une suite commence à une lettre isolée que nulle lettre isolée serrée ne précède

@@ -83,6 +83,9 @@ pub struct Solveur<'a> {
     exo_autorisee: Vec<bool>,
     zero_fort: bool,
     exo_sans_zero: bool,
+    /// Les barèmes dont la preuve `taux` admet une TVA nulle : un taux nul du pack, écrit sur la
+    /// pièce, et un zéro imprimé (`admettre_le_taux_nul`).
+    taux_nul_admis: BTreeSet<String>,
     plafond: u64,
     pub combinaisons: u64,
     pub depasse: bool,
@@ -180,6 +183,7 @@ impl<'a> Solveur<'a> {
             exo_autorisee: exo_annoncee,
             zero_fort: dom.forte(0),
             exo_sans_zero: false,
+            taux_nul_admis: BTreeSet::new(),
             plafond,
             combinaisons: 0,
             depasse: false,
@@ -293,6 +297,7 @@ impl<'a> Solveur<'a> {
                     if self.baremes[bareme]
                         .iter()
                         .any(|(_, _, k)| (k.applique(vb.v) - vm.v).abs() <= tol)
+                        || (self.taux_nul_admis.contains(bareme) && vm.v.abs() <= tol)
                     {
                         Eval::Ok
                     } else {
@@ -570,7 +575,9 @@ impl<'a> Solveur<'a> {
                                 c.extend(self.dom.entre(x - tol, x + tol));
                             }
                             // un taux nul du barème : montant nul
-                            if self.baremes[bareme].iter().any(|(_, p, _)| *p == 0) {
+                            if self.baremes[bareme].iter().any(|(_, p, _)| *p == 0)
+                                || self.taux_nul_admis.contains(bareme)
+                            {
                                 c.extend(self.dom.entre(-tol, tol));
                             }
                             c.sort();
@@ -715,6 +722,13 @@ impl<'a> Solveur<'a> {
     /// Voir `une_suffit`.
     pub fn arreter_a_la_premiere(&mut self) {
         self.une_suffit = true;
+    }
+
+    /// La preuve `taux` de ces barèmes admet une TVA nulle (`lib.rs` en garde les conditions).
+    pub fn admettre_le_taux_nul(&mut self, baremes: BTreeSet<String>) {
+        if self.zero_fort {
+            self.taux_nul_admis = baremes;
+        }
     }
 
     pub fn permettre_l_exoneration_sans_zero(&mut self) {

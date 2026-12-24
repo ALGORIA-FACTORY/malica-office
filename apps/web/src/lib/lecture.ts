@@ -45,13 +45,18 @@ type LigneDeLaListe = Pick<
  * accompagne, ni un document joint à sa pièce (G8, 13 novembre 2026). La
  * comptabilité les écarte par la même règle (`EST_JOINTE`) : un seul critère.
  */
-export const estUnePiece = (p: Pick<PieceLue, "accompagne" | "jointe">): boolean =>
-  !p.accompagne && !p.jointe;
+export const estUnePiece = (p: {
+  readonly accompagne?: boolean | undefined;
+  readonly jointe?: boolean | undefined;
+}): boolean => !p.accompagne && !p.jointe;
 
-/** Ce qui se compte d'une liste : les pièces, pas leurs documents. */
-export function piecesCompteesDe<T extends Pick<PieceLue, "accompagne" | "jointe">>(
-  liste: readonly T[],
-): T[] {
+/**
+ * Ce qui se compte d'une liste : les pièces, pas leurs documents. La même règle pour la société
+ * et pour la bibliothèque du cabinet (23 décembre 2026).
+ */
+export function piecesCompteesDe<
+  T extends { readonly accompagne?: boolean | undefined; readonly jointe?: boolean | undefined },
+>(liste: readonly T[]): T[] {
   return liste.filter(estUnePiece);
 }
 

@@ -25,3 +25,15 @@ export function sensConfirme(
   const decide = sensDecide(sensRetenuDeLaPiece({ type: kind, statut, coteDit }));
   return decide ? SENS_DECLARABLES[decide] : undefined;
 }
+
+/**
+ * Le sens du type que la personne a déclaré à l'import (`capture.pieces.type_declare`),
+ * resté à confirmer. Ce n'est pas une décision : la lecture le reçoit seulement si le moteur,
+ * seul, ne prouve pas le sens (décision du CEO, 23 décembre 2026). Un type qui ne fixe pas
+ * le côté (un avoir, un ticket) ne dit rien.
+ */
+export function sensDeclareALImport(typeDeclare: string | null): "achat" | "vente" | undefined {
+  return typeDeclare && typeDeclare in SENS_DECLARABLES
+    ? SENS_DECLARABLES[typeDeclare as keyof typeof SENS_DECLARABLES]
+    : undefined;
+}
