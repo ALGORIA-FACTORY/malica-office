@@ -442,7 +442,9 @@ export const banque = {
     if (ribDuCompte(releve.rib, compte.iban) === false) {
       throw refusMetier("refus.banque.releve_autre_compte");
     }
-    const titulaire = releve.rib ?? compte.id;
+    // Le RIB lu, sinon la pièce elle-même : un même relevé ne s'importe qu'une fois, quel que soit
+    // le compte choisi ensuite.
+    const titulaire = releve.rib ?? `piece:${input.pieceId}`;
     const added = await banque.importLines(db, {
       tenantId: input.tenantId,
       compteId: compte.id,

@@ -625,6 +625,20 @@ describe(
         assert.deepEqual(r, { added: 0, skipped: 2 });
       });
 
+      it("sans RIB lu, la pièce s'importe une seule fois, quel que soit le compte choisi", async () => {
+        const id = await pieceVideDeFacture();
+        await inscrire(id, "releve_bancaire", releve(false));
+        const r = (await rpc(dirigeant, "banque.releveLu", societe, id)) as {
+          importable: boolean;
+          compteId: string | null;
+        };
+        assert.deepEqual([r.importable, r.compteId], [true, null]);
+        const importer = (compteId: string) =>
+          rpc(dirigeant, "banque.importerLeReleveLu", { tenantId: societe, pieceId: id, compteId });
+        assert.deepEqual(await importer(autre), { added: 2, skipped: 0 });
+        assert.deepEqual(await importer(compte), { added: 0, skipped: 2 });
+      });
+
       it("une facture n'est pas un relevé, et qui ne lit pas la pièce n'en voit rien", async () => {
         const facture = await pieceVideDeFacture();
         assert.equal(await rpc(dirigeant, "banque.releveLu", societe, facture), null);
