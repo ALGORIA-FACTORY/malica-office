@@ -30,13 +30,17 @@
  * suivante — avec des libellés justes et des comptes faux, donc invisible.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Camera, FileText, Plus } from "lucide-react";
+import { FileText, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 
+import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
 import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
+import { BoutonsPourJoindre } from "@/components/malica/boutons-pour-joindre";
 import { ChampDeDate } from "@/components/malica/champ-de-date";
+import { DocumentDUnePiece } from "@/components/malica/document-d-une-piece";
 import { FeuilleDuBas } from "@/components/malica/feuille-du-bas";
-import { usePme } from "@/components/malica/pme-context";
+import { usePme, type CaptureKind } from "@/components/malica/pme-context";
+import { effacerUnDepotAvorte } from "@/hooks/use-gestes-du-circuit";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n } from "@/i18n";
 import { jourEtMois, montant } from "@/lib/lisible";
@@ -45,12 +49,22 @@ import { etatDuReglement, historiqueDuReglement } from "@/lib/etat-du-reglement"
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { vidage } from "@/lib/hors-ligne";
 import { cleDuRecu } from "@/lib/piece-qui-accompagne";
-import { photographierUnePreuve } from "@/lib/preuve-de-paiement";
+import { deposerUnePreuve } from "@/lib/preuve-de-paiement";
+import { texteDuRefusDeFichier } from "@/lib/refus-de-fichier";
 import { office } from "@/verticals/malica-office/composition";
 import { refusDeSaisie, saisieDecimale } from "@malica/socle/saisie-decimale";
 import { phraseDuRefus } from "@/lib/refus-de-saisie";
 import { depuisUniteMineure, enUnitesExactes } from "@malica/socle/somme-decimale";
 import { construireRecu } from "@malica/socle/use-cases/recu-de-paiement";
+
+const OU = "components/malica/comment-c-est-paye";
+
+interface ChoixDePreuve {
+  moyen: CaptureKind;
+  paiementId: string;
+  /** Le justificatif que le nouveau remplace, s'il y en a un. */
+  ancien: string | null;
+}
 
 export function CommentCEstPaye({
   pieceId,
@@ -218,34 +232,47 @@ export function CommentCEstPaye({
   const aujourdHui = new Date().toISOString().slice(0, 10);
   const [dateDuPaiement, setDateDuPaiement] = useState(aujourdHui);
 
-  /** La photo du justificatif : le chemin commun (`lib/preuve-de-paiement`). */
-  const photographierLaPreuve = () =>
-    photographierUnePreuve({
-      tenantId: pme.tenantId,
-      entityId: pme.entityId,
-      vis: visDeLaPiece,
-      sourcePieceId: pieceId,
-    });
+  /**
+   * Le règlement dont on joint le justificatif, et celui qu'il porte déjà (« Remplacer »).
+   * `null` : la feuille est fermée.
+   */
+  const [aProuver, setAProuver] = useState<{ paiementId: string; ancien: string | null } | null>(
+    null,
+  );
+  /** Pris sans réseau : le document attend dans l'appareil, il n'est pas encore joint. */
+  const [preuveEnAttente, setPreuveEnAttente] = useState(false);
+  const [erreurDePreuve, setErreurDePreuve] = useState<string | null>(null);
+  /** Le justificatif qu'on relit, dans sa feuille. */
+  const [preuveVue, setPreuveVue] = useState<string | null>(null);
+  const feuilleDePreuve = useRef<HTMLDivElement | null>(null);
+  const feuilleDeVue = useRef<HTMLDivElement | null>(null);
+  const joindreA = (paiementId: string, ancien: string | null) => {
+    setErreurDePreuve(null);
+    setPreuveEnAttente(false);
+    setAProuver({ paiementId, ancien });
+  };
+  const fermerLaPreuve = () => setAProuver(null);
+  useSuperposition(aProuver !== null, fermerLaPreuve, feuilleDePreuve);
+  useSuperposition(preuveVue !== null, () => setPreuveVue(null), feuilleDeVue);
 
   const inscrire = useMutation({
     /*
-     * ============================ LA PHOTO D'ABORD, QUAND LE MOYEN L'EXIGE
+     * ============================ LE RÈGLEMENT D'ABORD, SA PREUVE JUSTE APRÈS
      *
      * Demandé le 10 octobre : « à l'exception d'espèces les autres on doit
-     * prendre une photo et la rattacher à la facture ». L'appareil s'ouvre
-     * donc au tap, avant l'inscription, et le paiement naît déjà prouvé —
-     * une seule écriture, et la table des paiements reste en ajout seul.
+     * prendre une photo et la rattacher à la facture ». L'appareil s'ouvrait
+     * avant l'inscription ; or la preuve d'un virement est un PDF ou une
+     * capture d'écran (24 décembre 2026). Le règlement s'inscrit donc, puis la
+     * feuille « Joindre le justificatif » offre photo, image ou PDF.
      *
-     * Un abandon de l'appareil n'annule RIEN : le paiement s'inscrit sans
-     * preuve, la ligne dit « justificatif à photographier », et le bouton
-     * reste là. Un écran qui refuse d'avancer se contourne en cochant
-     * « espèces », et l'information est perdue au lieu d'être gagnée.
+     * « Plus tard » n'annule RIEN : le règlement est inscrit, sa ligne garde
+     * « Joindre le justificatif ». Un écran qui refuse d'avancer se contourne
+     * en cochant « espèces », et l'information est perdue au lieu d'être gagnée.
      */
     mutationFn: async (moyenCode: string) => {
       const paye = moyenCode !== "non_paye";
       if (!historiquePret || (paye && montantAInscrire === null))
         throw new Error(t("pme.paiement.incomplet"));
-      const justificatifPieceId = exigeUnePreuve(moyenCode) ? await photographierLaPreuve() : null;
       return office().capture.enregistrerPaiement({
         pieceId,
         packId: pme.packId!,
@@ -255,7 +282,6 @@ export function CommentCEstPaye({
         montantMineur: paye ? montantAInscrire : null,
         devise,
         payeLe: paye && montantAInscrire !== null ? dateDuPaiement : null,
-        justificatifPieceId,
         reference: referenceSaisie.trim() === "" ? null : referenceSaisie.trim(),
       });
     },
@@ -273,18 +299,46 @@ export function CommentCEstPaye({
    * Le paiement est en ajout seul : il ne se réécrit pas. Le rattachement est
    * donc une écriture nouvelle, et la dernière vaut — reprendre une photo
    * floue n'est pas l'exception.
+   *
+   * Remplacer SUPPRIME l'ancien document tant qu'il n'est pas parti. Transmis
+   * au cabinet, il ne se détruit plus (`refus.accompagne.transmise`) : le
+   * nouveau s'ajoute, et c'est lui qui prouve le règlement.
    */
-  const rattacher = useMutation({
-    mutationFn: async (paiementId: string) => {
-      const preuve = await photographierLaPreuve();
-      if (!preuve) return;
-      await office().capture.rattacherJustificatif(paiementId, preuve);
+  const joindre = useMutation({
+    mutationFn: async ({ moyen, paiementId, ancien }: ChoixDePreuve) => {
+      const ancienASupprimer = visDeLaPiece === "personnel" ? ancien : null;
+      const preuve = await deposerUnePreuve({
+        moyen,
+        tenantId: pme.tenantId,
+        entityId: pme.entityId,
+        vis: visDeLaPiece,
+        sourcePieceId: pieceId,
+        depotExige: ancien !== null,
+      });
+      if (preuve.etat !== "deposee") return preuve.etat;
+      try {
+        if (ancienASupprimer !== null)
+          await office().capture.remplacerJustificatif(ancienASupprimer, preuve.pieceId);
+        else await office().capture.rattacherJustificatif(paiementId, preuve.pieceId);
+      } catch (e) {
+        // Un document refusé ne reste pas orphelin derrière lui.
+        await effacerUnDepotAvorte(preuve.pieceId).catch(() => undefined);
+        throw e;
+      }
+      return preuve.etat;
     },
-    onSuccess: async () => {
-      effacerErreur();
-      await qc.invalidateQueries({ queryKey: ["paiements", pieceId] });
+    onSuccess: async (etat) => {
+      setErreurDePreuve(null);
+      // Le sélecteur refermé sans rien choisir : la feuille reste, le choix aussi.
+      if (etat === "annulee") return;
+      setPreuveEnAttente(etat === "en_attente");
+      fermerLaPreuve();
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["paiements", pieceId] }),
+        qc.invalidateQueries({ queryKey: ["joints", pieceId] }),
+      ]);
     },
-    onError: (e: unknown) => poserErreur("autre", e),
+    onError: (e: unknown) => setErreurDePreuve(texteDuRefusDeFichier(e, OU, t)),
   });
 
   const deja = paiements.data ?? [];
@@ -605,6 +659,9 @@ export function CommentCEstPaye({
       ? corriger.submittedAt
       : 0;
   const apresLaCoche = () => {
+    const inscrit = inscrire.data;
+    if (inscrit && inscrire.variables && exigeUnePreuve(inscrire.variables))
+      joindreA(inscrit, null);
     inscrire.reset();
     corriger.reset();
     setPartiel(null);
@@ -759,6 +816,11 @@ export function CommentCEstPaye({
 
       {vivants.length > 0 || historique.length > 0 ? (
         <>
+          {preuveEnAttente ? (
+            <p role="status" className="text-[12.5px] leading-[1.45] text-text-2">
+              {t("pme.joindre.horsLigne")}
+            </p>
+          ) : null}
           {/* 3 · ce qui compte aujourd'hui : les règlements vivants, seuls. */}
           <ul className="grid gap-2">
             {vivants.map((p) => (
@@ -790,16 +852,32 @@ export function CommentCEstPaye({
                 {p.justificatifPieceId === null && exigeUnePreuve(p.moyenCode) ? (
                   <button
                     type="button"
-                    onClick={() => rattacher.mutate(p.id)}
-                    disabled={rattacher.isPending}
-                    className="mt-1.5 flex min-h-[36px] items-center gap-1.5 text-[12.5px] font-medium text-signal-warn disabled:opacity-40"
+                    onClick={() => joindreA(p.id, null)}
+                    className="mt-1.5 flex min-h-[44px] items-center gap-1.5 text-[13px] font-medium text-signal-warn"
                   >
-                    <Camera className="h-[14px] w-[14px]" aria-hidden />
-                    {rattacher.isPending ? t("common.loading") : t("pme.paiement.preuve.prendre")}
+                    <FileText className="h-[18px] w-[18px]" aria-hidden />
+                    {t("pme.paiement.preuve.joindre")}
                   </button>
                 ) : p.justificatifPieceId !== null ? (
-                  <span className="mt-0.5 block text-[12px] text-signal-ok">
-                    {t("pme.paiement.preuve.jointe")}
+                  <span className="mt-2 flex items-center gap-3">
+                    <ApercuDePiece pieceId={p.justificatifPieceId} className="vignette" />
+                    <span className="min-w-0 flex-1 text-[12.5px] text-signal-ok">
+                      {t("pme.paiement.preuve.jointe")}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setPreuveVue(p.justificatifPieceId)}
+                      className="min-h-[44px] text-[13px] font-semibold underline underline-offset-4"
+                    >
+                      {t("pme.paiement.preuve.voir")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => joindreA(p.id, p.justificatifPieceId)}
+                      className="min-h-[44px] text-[13px] font-semibold underline underline-offset-4"
+                    >
+                      {t("pme.paiement.preuve.remplacer")}
+                    </button>
                   </span>
                 ) : null}
 
@@ -955,8 +1033,8 @@ export function CommentCEstPaye({
        * CHOISIT (totalité ou partie — jamais pré-coché, c'est en reproposant
        * le total qu'on a fabriqué le doublon du 13 octobre), rien ne part
        * avant que l'historique ait répondu, et la référence est exigée quand
-       * le pack le dit. La photo du justificatif s'ouvre à l'enregistrement,
-       * quand le moyen l'exige — un abandon de l'appareil n'annule rien.
+       * le pack le dit. Quand le moyen l'exige, « Joindre le justificatif » s'ouvre
+       * une fois le règlement enregistré — « Plus tard » n'annule rien.
        */}
       {ajoutOuvert && (!solde || enCorrection !== null) ? (
         <FeuilleDuBas
@@ -1081,10 +1159,7 @@ export function CommentCEstPaye({
               ))}
             </div>
             {moyenChoisi !== null && exigeUnePreuve(moyenChoisi) ? (
-              <p className="flex items-center gap-1.5 text-[12.5px] text-text-2">
-                <Camera className="h-[14px] w-[14px]" aria-hidden />
-                {t("pme.paiement.preuve.appareil")}
-              </p>
+              <p className="text-[12.5px] text-text-2">{t("pme.paiement.preuve.apres")}</p>
             ) : null}
           </div>
 
@@ -1181,6 +1256,55 @@ export function CommentCEstPaye({
             }
             auRepos={apresLaCoche}
           />
+        </FeuilleDuBas>
+      ) : null}
+
+      {/* « Joindre le justificatif » : photo, image ou PDF (maquette du 24 décembre 2026). */}
+      {aProuver ? (
+        <FeuilleDuBas
+          titre={t(
+            aProuver.ancien ? "pme.paiement.preuve.remplacerTitre" : "pme.paiement.preuve.joindre",
+          )}
+          onFermer={fermerLaPreuve}
+          feuilleRef={feuilleDePreuve}
+          disposition="flex flex-col gap-4 overflow-y-auto"
+          croix={false}
+        >
+          <BoutonsPourJoindre
+            unSeul
+            occupe={joindre.isPending}
+            onChoisir={(moyen) => {
+              setErreurDePreuve(null);
+              joindre.mutate({ moyen, ...aProuver });
+            }}
+          />
+          {joindre.isPending ? (
+            <p role="status" className="text-center text-[13px] text-text-2">
+              {t("common.loading")}
+            </p>
+          ) : null}
+          {erreurDePreuve ? (
+            <p role="alert" className="text-[13px] text-signal-warn">
+              {erreurDePreuve}
+            </p>
+          ) : null}
+          <button
+            type="button"
+            onClick={fermerLaPreuve}
+            className="mb-3 min-h-[44px] shrink-0 text-[14px] font-medium text-text-2"
+          >
+            {t(aProuver.ancien ? "common.cancel" : "pme.paiement.preuve.plusTard")}
+          </button>
+        </FeuilleDuBas>
+      ) : null}
+      {preuveVue ? (
+        <FeuilleDuBas
+          titre={t("pme.paiement.preuve.titre")}
+          onFermer={() => setPreuveVue(null)}
+          feuilleRef={feuilleDeVue}
+          disposition="flex flex-col gap-4 overflow-y-auto"
+        >
+          <DocumentDUnePiece pieceId={preuveVue} label={t("pme.paiement.preuve.titre")} />
         </FeuilleDuBas>
       ) : null}
     </section>

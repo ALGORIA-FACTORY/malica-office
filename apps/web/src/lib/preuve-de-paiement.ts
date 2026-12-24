@@ -1,5 +1,9 @@
 /**
- * Photographier la preuve d'un règlement — un seul chemin, deux écrans.
+ * Joindre la preuve d'un règlement — un seul chemin, deux écrans.
+ *
+ * Une photo, une image ou un PDF (24 décembre 2026) : la preuve d'un virement est
+ * presque toujours un PDF de la banque ou une capture d'écran, et l'appareil photo
+ * était le seul moyen offert. Quel que soit le moyen, elle est rangée en PDF.
  *
  * La feuille des règlements (`CommentCEstPaye`) la prend au paiement ou après ;
  * la fiche d'un justificatif la REPREND. Les deux passent par ici, pour que
@@ -17,10 +21,15 @@
 import { files } from "@/capabilities/files";
 import { vidage } from "@/lib/hors-ligne";
 import { ErreurReseau } from "@/lib/transport/erreurs";
+import type { CaptureKind } from "@/components/malica/pme-context";
 import type { Visibility } from "@malica/socle/ports/repositories";
 
-/** L'identifiant de la nouvelle pièce, ou `null` si l'appareil a été refermé ou si elle attend le réseau. */
-export async function photographierUnePreuve(p: {
+/** Ce qu'est devenu le document : renoncé, gardé dans l'appareil jusqu'au réseau, ou déposé. */
+export type PreuveDeposee =
+  { etat: "annulee" } | { etat: "en_attente" } | { etat: "deposee"; pieceId: string };
+
+export async function deposerUnePreuve(p: {
+  moyen: CaptureKind;
   tenantId: string;
   entityId: string | null;
   /**
@@ -40,12 +49,12 @@ export async function photographierUnePreuve(p: {
   /**
    * Remplacer une photo DÉTRUIT l'ancienne : on n'y va qu'avec la nouvelle
    * arrivée, octets compris. Sans dépôt confirmé dans le délai, la nouvelle
-   * est abandonnée (file et pièce) et l'ancienne reste — `null`.
+   * est abandonnée (file et pièce), l'ancienne reste, et l'absence de réseau se dit.
    */
   depotExige?: boolean;
-}): Promise<string | null> {
-  const [pris] = await files.takePhoto();
-  if (!pris) return null;
+}): Promise<PreuveDeposee> {
+  const [pris] = await files.choisir(p.moyen, false);
+  if (!pris) return { etat: "annulee" };
   const cle = await vidage().deposer(
     {
       cle: files.newIdempotencyKey(),
@@ -62,11 +71,16 @@ export async function photographierUnePreuve(p: {
   );
   if (!p.depotExige) {
     const element = await vidage().attendre(cle, 8_000);
-    return element?.pieceId ?? null;
+    // Un refus du serveur est un échec : il se dit, il ne passe pas pour une attente.
+    if (element?.etat === "echec_definitif")
+      throw new Error(element.derniereErreur ?? element.etat);
+    return element?.pieceId
+      ? { etat: "deposee", pieceId: element.pieceId }
+      : { etat: "en_attente" };
   }
   const element = await vidage().attendre(cle, 30_000, "deposee");
-  if (element && (element.etat === "deposee" || element.etat === "lecture_demandee"))
-    return element.pieceId;
+  if (element?.pieceId && (element.etat === "deposee" || element.etat === "lecture_demandee"))
+    return { etat: "deposee", pieceId: element.pieceId };
   // L'abandon efface aussi la pièce née sans ses octets — même celle d'un
   // enregistrement encore en vol, à son retour (`vidage.abandonner`, H-20) :
   // rien ne reste vide sur le serveur.

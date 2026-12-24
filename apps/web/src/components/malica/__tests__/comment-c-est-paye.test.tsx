@@ -21,6 +21,11 @@ const api = vi.hoisted(() => ({
   motifs: vi.fn(),
   annuler: vi.fn(),
   corriger: vi.fn(),
+  rattacher: vi.fn(),
+  remplacer: vi.fn(),
+  choisir: vi.fn(),
+  deposer: vi.fn(),
+  attendre: vi.fn(),
 }));
 vi.mock("@/components/malica/pme-context", () => ({
   usePme: () => ({ tenantId: "dossier", entityId: "societe", packId: "pack" }),
@@ -28,14 +33,22 @@ vi.mock("@/components/malica/pme-context", () => ({
 vi.mock("@/i18n", () => ({
   useI18n: () => ({ t: (cle: string) => cle, locale: "fr", dir: "ltr" }),
 }));
-vi.mock("@/capabilities/files", () => ({ files: {} }));
-vi.mock("@/lib/hors-ligne", () => ({ vidage: vi.fn() }));
+vi.mock("@/capabilities/files", () => ({
+  files: { choisir: api.choisir, newIdempotencyKey: () => "cle" },
+  FichierNonPdf: class extends Error {
+    noms: string[] = [];
+  },
+}));
+vi.mock("@/lib/hors-ligne", () => ({
+  vidage: () => ({ deposer: api.deposer, attendre: api.attendre, abandonner: vi.fn() }),
+}));
 vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({
     referential: {
       moyensDePaiement: async () => [
         { code: "especes", libelle: "Espèces", exigeJustificatif: false, exigeReference: false },
         { code: "cheque", libelle: "Chèque", exigeJustificatif: false, exigeReference: true },
+        { code: "virement", libelle: "Virement", exigeJustificatif: true, exigeReference: false },
         { code: "non_paye", libelle: "Non payé", exigeJustificatif: false, exigeReference: false },
       ],
       typesDeDocument: async () => [],
@@ -47,6 +60,10 @@ vi.mock("@/verticals/malica-office/composition", () => ({
       motifsDAnnulation: api.motifs,
       annulerPaiement: api.annuler,
       corrigerPaiement: api.corriger,
+      rattacherJustificatif: api.rattacher,
+      remplacerJustificatif: api.remplacer,
+      miniature: async () => null,
+      apercu: async () => null,
     },
   }),
 }));
@@ -54,12 +71,18 @@ vi.mock("@/verticals/malica-office/composition", () => ({
 import { CommentCEstPaye } from "../comment-c-est-paye";
 
 /** L'écran de la pièce tient la feuille ; ce banc fait de même. */
-function Banc({ ttcMineur }: { ttcMineur: number | null }) {
+function Banc({
+  ttcMineur,
+  vis = "personnel",
+}: {
+  ttcMineur: number | null;
+  vis?: "personnel" | "partage";
+}) {
   const [ouvert, setOuvert] = useState(false);
   return (
     <CommentCEstPaye
       pieceId="piece"
-      visDeLaPiece="personnel"
+      visDeLaPiece={vis}
       dateDeLaPiece="2026-10-21"
       ttcMineur={ttcMineur}
       devise="TND"
@@ -89,11 +112,11 @@ function finDeLaCoche(bouton: HTMLElement) {
   }
 }
 
-function monter(ttcMineur: number | null = 119000) {
+function monter(ttcMineur: number | null = 119000, vis: "personnel" | "partage" = "personnel") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <Banc ttcMineur={ttcMineur} />
+      <Banc ttcMineur={ttcMineur} vis={vis} />
     </QueryClientProvider>,
   );
   return client;
@@ -413,5 +436,108 @@ describe("corriger un règlement", () => {
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(true);
+  });
+});
+
+/**
+ * 24 décembre 2026 : la preuve d'un virement est un PDF ou une capture d'écran, et seul
+ * l'appareil photo s'ouvrait. Le règlement s'inscrit, puis la feuille offre les trois moyens.
+ */
+describe("joindre le justificatif d'un règlement", () => {
+  const prouve = {
+    id: "regle",
+    moyenCode: "virement",
+    montantMineur: 119000,
+    payeLe: "2026-10-22",
+    eteint: false,
+    justificatifPieceId: "ancien",
+    annulePaiementId: null,
+    reference: null,
+  } as PaiementDUnePiece;
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    api.paiements.mockResolvedValue([]);
+    api.inscrire.mockResolvedValue("nouveau-reglement");
+    api.motifs.mockResolvedValue([]);
+    api.choisir.mockResolvedValue([
+      { blob: new Blob(["%PDF-"], { type: "application/pdf" }), name: "ordre.pdf", source: "pdf" },
+    ]);
+    api.deposer.mockResolvedValue("cle");
+    api.attendre.mockResolvedValue({ etat: "deposee", pieceId: "preuve" });
+  });
+  afterEach(cleanup);
+
+  async function reglerParVirement() {
+    const { enregistrer } = await ouvrirLaFeuille();
+    fireEvent.click(screen.getByRole("button", { name: "pme.paiement.tout" }));
+    fireEvent.click(screen.getByRole("button", { name: "Virement" }));
+    await waitFor(() => expect(enregistrer().disabled).toBe(false));
+    fireEvent.click(enregistrer());
+    await waitFor(() => expect(enregistrer().getAttribute("data-etat")).toBe("fait"));
+    finDeLaCoche(enregistrer());
+    return screen.findByRole("dialog", { name: "pme.paiement.preuve.joindre" });
+  }
+
+  it("inscrit le règlement d'abord, puis joint le PDF choisi", async () => {
+    monter();
+    await reglerParVirement();
+    expect(api.inscrire).toHaveBeenCalledTimes(1);
+    expect(api.choisir).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "pme.joindre.pdf" }));
+    await waitFor(() => expect(api.rattacher).toHaveBeenCalledWith("nouveau-reglement", "preuve"));
+    expect(api.choisir).toHaveBeenCalledWith("pdf", false);
+    expect(api.deposer).toHaveBeenCalledWith(
+      expect.objectContaining({ documentKind: "justificatif_paiement", sourcePieceId: "piece" }),
+      expect.anything(),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("« Plus tard » garde le règlement et ne joint rien", async () => {
+    monter();
+    await reglerParVirement();
+    fireEvent.click(screen.getByRole("button", { name: "pme.paiement.preuve.plusTard" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(api.rattacher).not.toHaveBeenCalled();
+    expect(api.annuler).not.toHaveBeenCalled();
+  });
+
+  it("un sélecteur refermé sans rien choisir laisse la feuille ouverte", async () => {
+    api.choisir.mockResolvedValue([]);
+    monter();
+    await reglerParVirement();
+    fireEvent.click(screen.getByRole("button", { name: "pme.joindre.image" }));
+    await waitFor(() => expect(api.choisir).toHaveBeenCalledWith("images", false));
+    expect(screen.queryByRole("dialog")).not.toBeNull();
+    expect(api.deposer).not.toHaveBeenCalled();
+  });
+
+  it("dit que le document attend le réseau au lieu de se taire", async () => {
+    api.paiements.mockResolvedValue([{ ...prouve, justificatifPieceId: null }]);
+    api.attendre.mockResolvedValue({ etat: "en_attente", pieceId: null });
+    monter();
+    fireEvent.click(await screen.findByRole("button", { name: "pme.paiement.preuve.joindre" }));
+    fireEvent.click(screen.getByRole("button", { name: "pme.capture.photo" }));
+    expect((await screen.findByText("pme.joindre.horsLigne")).getAttribute("role")).toBe("status");
+    expect(api.rattacher).not.toHaveBeenCalled();
+  });
+
+  it("remplace un justificatif encore chez la société", async () => {
+    api.paiements.mockResolvedValue([prouve]);
+    monter();
+    fireEvent.click(await screen.findByRole("button", { name: "pme.paiement.preuve.remplacer" }));
+    fireEvent.click(screen.getByRole("button", { name: "pme.joindre.pdf" }));
+    await waitFor(() => expect(api.remplacer).toHaveBeenCalledWith("ancien", "preuve"));
+    expect(api.rattacher).not.toHaveBeenCalled();
+  });
+
+  it("n'efface jamais un justificatif déjà transmis : le nouveau s'ajoute", async () => {
+    api.paiements.mockResolvedValue([prouve]);
+    monter(119000, "partage");
+    fireEvent.click(await screen.findByRole("button", { name: "pme.paiement.preuve.remplacer" }));
+    fireEvent.click(screen.getByRole("button", { name: "pme.joindre.pdf" }));
+    await waitFor(() => expect(api.rattacher).toHaveBeenCalledWith("regle", "preuve"));
+    expect(api.remplacer).not.toHaveBeenCalled();
   });
 });
