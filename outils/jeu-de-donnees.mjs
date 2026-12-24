@@ -650,6 +650,7 @@ function facture({
   taxCode,
   avecTimbre,
   articles,
+  nature = null,
   lue = true,
   enAttente = false,
 }) {
@@ -658,13 +659,13 @@ function facture({
   const tva = tvaDe(ht, taux.rate);
   const droit = avecTimbre ? timbre(kind) : null;
   const ttc = somme(ht, tva, droit?.fixedAmount ?? "0.000");
-  const nature = kind === "facture_vente" ? "Vente" : "Achat";
+  const sens = kind === "facture_vente" ? "Vente" : "Achat";
   const titre = `FACTURE No ${reference}`;
   const lignes = [
     `${issuer}`,
     `Date : ${enJour(date)}`,
     "",
-    `${nature === "Vente" ? "Prestations et marchandises" : "Marchandises et services"}   ${ht} ${ref.pack.currency} HT`,
+    `${sens === "Vente" ? "Prestations et marchandises" : "Marchandises et services"}   ${ht} ${ref.pack.currency} HT`,
     `${taux.label}   ${tva} ${ref.pack.currency}`,
     ...(droit ? [`${droit.label}   ${droit.fixedAmount} ${ref.pack.currency}`] : []),
     `TOTAL TTC   ${ttc} ${ref.pack.currency}`,
@@ -678,7 +679,7 @@ function facture({
         document_kind: kind,
         lines: [
           {
-            label: nature === "Vente" ? "Ventes" : "Achats",
+            label: sens === "Vente" ? "Ventes" : "Achats",
             tax_code: taxCode,
             base_ht: ht,
             vat_amount: tva,
@@ -695,7 +696,20 @@ function facture({
         field_confidence: { issuer: 0.98, document_date: 0.97, overall: 0.96, "totals.ttc": 0.99 },
       }
     : null;
-  return { kind, issuer, reference, date, titre, lignes, extrait, taxCode, droit, lue, enAttente };
+  return {
+    kind,
+    issuer,
+    reference,
+    date,
+    titre,
+    lignes,
+    extrait,
+    taxCode,
+    droit,
+    nature,
+    lue,
+    enAttente,
+  };
 }
 
 /** Les lignes de l'écriture, telles que le pivot du Socle les compose. */
@@ -897,6 +911,8 @@ async function comptabiliser(pieceId, piece) {
   const existantes = await rpc("office", "ecrituresForPiece", [pieceId]);
   const gravee = existantes.find((x) => x.status === "booked");
   if (gravee) return { id: gravee.id, detail: "déjà prise en charge" };
+  // La nature qu'aucune règle ne reconnaît se choisit, comme l'experte le ferait à l'écran.
+  if (piece.nature) await rpc("charges", "classer", [pieceId, 0, piece.nature]);
   const proposition = await rpc("office", "propositionDePiece", [pieceId]);
   if (proposition.ok) {
     const id = await rpc("office", "valider", [pieceId, proposition.empreinte]);
@@ -964,6 +980,7 @@ const PIECES = {
         kind: "facture_achat",
         issuer: "ELECTRO IMPORT TUNISIE",
         ref: "EI-2026-0417",
+        nature: "MARCHANDISES",
         date: jourDuMois(3),
         ht: "4200.000",
         taxCode: tauxNormal.code,
@@ -1061,6 +1078,7 @@ const PIECES = {
         kind: "facture_achat",
         issuer: "FILATURE DU SAHEL",
         ref: "FS-2026-1205",
+        nature: "MATIERES_PREMIERES",
         date: jourDuMois(4),
         ht: "8500.000",
         taxCode: tauxNormal.code,

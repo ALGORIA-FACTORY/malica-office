@@ -117,8 +117,9 @@ describe("le cabinet tient seul les livres qu'il tient", { skip: !BASE_CONFIGURE
     await pmeFait("collab.setPieceVis", p.id, "partage");
     return p.id;
   };
-  /** Valider comme l'écran : la proposition affichée et son empreinte. */
+  /** Valider comme l'écran : la nature choisie, la proposition affichée et son empreinte. */
   const valider = async (u: Utilisateur, id: string) => {
+    await rpc(expert, "charges", "classer", id, 0, "MARCHANDISES");
     const p = (await rpc(u, "office", "propositionDePiece", id)) as { empreinte?: string };
     return rpc(u, "office", "valider", id, p.empreinte ?? null) as Promise<string>;
   };

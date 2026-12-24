@@ -5211,6 +5211,11 @@ export interface LigneDeReglementLue {
   libelle: string;
   debit: string;
   credit: string;
+  /**
+   * Ce que la ligne fait bouger : l'argent, la dette au fournisseur ou la créance sur le
+   * client. Null pour une retenue, un effet, ou un compte que le Socle ne reconnaît pas.
+   */
+  role: "tresorerie" | "fournisseur" | "client" | null;
 }
 
 /**

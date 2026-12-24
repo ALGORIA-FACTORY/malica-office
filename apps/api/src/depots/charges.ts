@@ -317,9 +317,7 @@ export const charges = {
          select a.piece_id, a.ordinal, a.designation, a.quantity, a.unit_price_ht::text,
                 a.unit_price_ttc::text, a.total_ht::text, a.devise, a.famille_code,
                 a.famille_source,
-                (select c.nature_libre from capture.familles_choisies c
-                  where c.piece_id = a.piece_id and c.ordinal = a.ordinal
-                  order by c.decided_at desc limit 1) as nature_libre, a.period,
+                a.nature_libre, a.period,
                 a.document_date, a.citation_field, a.citation_quantity,
                 a.citation_unit_price_ht, a.citation_unit_price_ttc, a.citation_total_ht,
                 'lecture' as source

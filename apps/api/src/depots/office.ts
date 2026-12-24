@@ -543,11 +543,11 @@ export const office = {
     await rejugerALOuverture(db, pieceId);
     const r = await propositionDePiece(db, pieceId, null);
     if (!r.ok) throw refusMetier(r.raison);
+    if (empreinte === null || empreinteDe(r) !== empreinte)
+      throw refusMetier("refus.proposition.changee");
     // La nature d'un achat se choisit : la comptabilité ne valide pas un compte que personne
     // n'a dit (24 décembre 2026).
     if (natureAChoisir(r)) throw refusMetier("refus.ecriture.nature_a_choisir");
-    if (empreinte === null || empreinteDe(r) !== empreinte)
-      throw refusMetier("refus.proposition.changee");
     /*
      * Un avoir que le numéro imprimé a lié à sa facture : le lien devient un
      * FAIT au moment où l'écriture le prend pour acquis (`avoirs_rattaches`).
@@ -1068,6 +1068,11 @@ export const office = {
   ) {
     const r = await propositionDeReglement(db, paiementId, qualificationLue(qualification));
     if (!r.ok) return r;
+    const { roles, ...proposition } = r;
+    const avecRole = <L extends { account_code: string }>(l: L) => ({
+      ...l,
+      role: roles.get(l.account_code) ?? null,
+    });
     // Déjà inscrit ? L'écran le dit et retire le bouton (ANO-006) : la base,
     // elle, rend la même écriture si on redemande.
     const { rows } = await db.query<{
@@ -1088,10 +1093,15 @@ export const office = {
       [paiementId],
     );
     const inscrite = rows[0];
-    if (!inscrite) return { ...r, inscrite: null };
+    if (!inscrite)
+      return {
+        ...proposition,
+        inscrite: null,
+        ecriture: { ...r.ecriture, lignes: r.ecriture.lignes.map(avecRole) },
+      };
     const lignes = (await lignesDe(db, [inscrite.id])).get(inscrite.id) ?? [];
     return {
-      ...r,
+      ...proposition,
       inscrite: { ecritureId: inscrite.id },
       retenue: inscrite.retenue ?? { cas: "a_confirmer" as const },
       ecriture: {
@@ -1099,12 +1109,14 @@ export const office = {
         dateEcriture: inscrite.date_ecriture,
         libelle: inscrite.libelle,
         devise: inscrite.devise,
-        lignes: lignes.map((l) => ({
-          account_code: l.accountCode,
-          libelle: l.libelle,
-          debit: l.debit,
-          credit: l.credit,
-        })),
+        lignes: lignes.map((l) =>
+          avecRole({
+            account_code: l.accountCode,
+            libelle: l.libelle,
+            debit: l.debit,
+            credit: l.credit,
+          }),
+        ),
       },
     };
   },

@@ -70,6 +70,60 @@ comment on column capture.familles_choisies.nature_libre is
 comment on column capture.familles_choisies.pour_le_fournisseur is
   'La comptabilité veut cette nature pour les prochaines factures du même fournisseur.';
 
+-- Choisir la famille de repli sans un mot, c'est défaire son choix.
+create function app.choix_defait(p_pack uuid, p_famille text, p_libre text) returns boolean
+language sql stable set search_path = ''
+as $$
+  select p_libre is null
+     and exists (select 1 from ref.charge_familles f
+                  where f.pack_version_id = p_pack and f.code = p_famille and f.is_fallback)
+$$;
+
+-- « Vos charges » et l'écriture lisent le même choix : celui de l'article ou de toute la pièce.
+create or replace view public.piece_articles_v with (security_invoker = true) as
+ SELECT a.id,
+    a.tenant_id,
+    a.piece_id,
+    a.ordinal,
+    a.designation,
+    a.quantity,
+    a.unit_price_ht,
+    a.unit_price_ttc,
+    a.total_ht,
+    COALESCE(c.famille_code, r.famille_code, a.famille_code) AS famille_code,
+    CASE WHEN c.famille_code IS NOT NULL THEN 'personne'
+         ELSE COALESCE(r.famille_source, a.famille_source) END AS famille_source,
+    a.famille_code AS famille_code_projete,
+    a.famille_source AS famille_source_projete,
+    a.period,
+    a.document_date,
+    a.citation_field,
+    a.citation_quantity,
+    a.citation_unit_price_ht,
+    a.citation_unit_price_ttc,
+    a.citation_total_ht,
+    a.pack_version_id,
+    a.vis,
+    a.created_at,
+    c.nature_libre
+   FROM capture.piece_articles a
+     LEFT JOIN capture.pieces p ON p.id = a.piece_id
+     LEFT JOIN LATERAL ( SELECT mm.main_account
+           FROM ref_account_mappings_v mm
+          WHERE mm.pack_version_id = a.pack_version_id AND mm.document_kind = p.document_kind
+          ORDER BY mm.main_account
+         LIMIT 1) m ON true
+     LEFT JOIN LATERAL charge_famille_resolve(a.pack_version_id, m.main_account, a.designation,
+                         COALESCE(a.document_date, p.created_at::date)) r(famille_code, famille_source) ON true
+     -- Le dernier choix, pour cet article ou pour toute la pièce ; défait, il ne retient plus rien.
+     LEFT JOIN LATERAL ( SELECT d.famille_code, d.nature_libre
+           FROM ( SELECT fc.famille_code, fc.nature_libre
+                   FROM capture.familles_choisies fc
+                  WHERE fc.piece_id = a.piece_id AND fc.ordinal IN (0, a.ordinal)
+                  ORDER BY fc.decided_at DESC
+                 LIMIT 1) d
+          WHERE NOT app.choix_defait(a.pack_version_id, d.famille_code, d.nature_libre)) c ON true;
+
 -- --- 3. La porte ------------------------------------------------------------
 
 -- Les trois premiers arguments gardent leur place : un appel d'avant la migration passe encore.
@@ -102,11 +156,22 @@ begin
   if app.ecriture_prise_en_charge_lue(p_piece) is not null then
     raise exception 'refus.charge.deja_comptabilisee' using errcode = 'check_violation';
   end if;
-  -- La société indique ; ce que la comptabilité a choisi ne se défait que par elle.
+  -- La société indique ; ce que la comptabilité a choisi ne se défait que par elle. Un choix
+  -- pour toute la pièce (ordinal 0) toucherait chaque article : aucun ne doit être choisi.
   if not v_cabinet and app.livres_tenus_par_le_cabinet(v_tenant)
-     and exists (select 1 from capture.familles_choisies c
-                  where c.piece_id = p_piece and c.origine = 'cabinet'
-                    and c.ordinal in (0, p_ordinal)) then
+     and exists (
+       select 1
+         from (select p_ordinal as ordinal
+               union
+               select c.ordinal from capture.familles_choisies c
+                where c.piece_id = p_piece and p_ordinal = 0) o
+         cross join lateral (
+           select c.origine, c.famille_code, c.nature_libre from capture.familles_choisies c
+            where c.piece_id = p_piece and c.ordinal in (0, o.ordinal)
+            order by c.decided_at desc limit 1) d
+        where d.origine = 'cabinet'
+          and not app.choix_defait(app.pack_de_la_piece(p_piece), d.famille_code, d.nature_libre)
+     ) then
     raise exception 'refus.charge.classee_par_le_cabinet' using errcode = 'insufficient_privilege';
   end if;
   if p_ordinal is null or p_ordinal < 0
@@ -313,6 +378,7 @@ $$;
 -- --- Les droits ---------------------------------------------------------------
 
 revoke all on function public.charge_classer(uuid, integer, text, text, boolean) from public, anon;
+revoke all on function app.choix_defait(uuid, text, text) from public, anon;
 revoke all on function app.jour_de_la_nature(uuid) from public, anon;
 revoke all on function app.famille_de_repli(uuid, date) from public, anon;
 revoke all on function app.fournisseur_de_la_piece(uuid) from public, anon;
@@ -320,6 +386,7 @@ revoke all on function app.nature_du_fournisseur(uuid, text, boolean) from publi
 revoke all on function public.natures_de_l_achat(uuid) from public, anon;
 revoke all on function public.natures_proposees(uuid, text) from public, anon;
 grant execute on function public.charge_classer(uuid, integer, text, text, boolean),
+  app.choix_defait(uuid, text, text),
   app.jour_de_la_nature(uuid), app.famille_de_repli(uuid, date),
   app.fournisseur_de_la_piece(uuid), app.nature_du_fournisseur(uuid, text, boolean),
   public.natures_de_l_achat(uuid), public.natures_proposees(uuid, text) to authenticated;

@@ -149,6 +149,37 @@ describe("la nature d'un achat se choisit", { skip: !BASE_CONFIGUREE }, () => {
     assert.equal(compte(await proposition(piece)), "615");
   });
 
+  it("un choix pour toute la pièce vaut partout, et ne passe pas par-dessus le cabinet", async () => {
+    const piece = await facture(INCONNUE);
+    const surLesCharges = async () => {
+      const { rows } = await s.admin.query<{ famille: string; source: string }>(
+        `select famille_code as famille, famille_source as source
+           from public.piece_articles_v where piece_id = $1`,
+        [piece],
+      );
+      return rows[0]!;
+    };
+    await s.fait("amel", "charges.classer", piece, 0, "PUBLICITE");
+    assert.equal(compte(await proposition(piece)), "623");
+    assert.deepEqual(await surLesCharges(), { famille: "PUBLICITE", source: "personne" });
+
+    // Défait pour toute la pièce : l'article redevient à classer, des deux côtés.
+    await s.fait("amel", "charges.classer", piece, 0, "NON_CLASSE");
+    assert.equal(compte(await proposition(piece)), "");
+    assert.equal((await surLesCharges()).famille, "NON_CLASSE");
+
+    // Le cabinet a choisi un article : la société ne le contourne pas par toute la pièce.
+    await s.fait("expert", "charges.classer", piece, 1, "ENTRETIEN");
+    await assert.rejects(
+      s.fait("amel", "charges.classer", piece, 0, "PUBLICITE"),
+      /refus\.charge\.classee_par_le_cabinet/,
+    );
+    // Le cabinet défait son choix : la société peut de nouveau indiquer.
+    await s.fait("expert", "charges.classer", piece, 1, "NON_CLASSE");
+    await s.fait("amel", "charges.classer", piece, 0, "PUBLICITE");
+    assert.equal(compte(await proposition(piece)), "623");
+  });
+
   it("la société écrit ses mots : ils se gardent, le compte reste à choisir", async () => {
     const piece = await facture(INCONNUE);
     await s.fait("amel", "charges.classer", piece, 1, null, { libre: "  Loyer du   dépôt " });
