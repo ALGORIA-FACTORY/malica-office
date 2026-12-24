@@ -57,6 +57,8 @@ export function SaisieDeCompte({
   fermeLabel,
   listeId,
   disabled,
+  readOnly,
+  placeholder,
   className,
 }: {
   valeur: string;
@@ -73,6 +75,9 @@ export function SaisieDeCompte({
   /** L'id d'une `ListeDesComptes` rendue une fois pour l'écran. */
   listeId: string;
   disabled?: boolean;
+  /** Le compte est posé par l'écran : il se lit, il ne se change pas. */
+  readOnly?: boolean | undefined;
+  placeholder?: string | undefined;
   className?: string;
 }) {
   const decrit = useId();
@@ -86,6 +91,8 @@ export function SaisieDeCompte({
         inputMode="numeric"
         value={valeur}
         disabled={disabled}
+        readOnly={readOnly}
+        placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
         list={listeId}
         aria-label={label}

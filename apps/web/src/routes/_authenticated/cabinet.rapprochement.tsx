@@ -18,6 +18,7 @@ import { Plus } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 
 import { useMalicaPanel } from "@/components/malica/cabinet-context";
+import { EcritureDUneLigne, tvaInscriteAvec } from "@/components/malica/ecriture-d-une-ligne";
 import { EnteteDesLivres } from "@/components/malica/entete-des-livres";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { MalicaNote } from "@/components/malica/office-ui";
@@ -36,6 +37,7 @@ import { dateEnChiffres, jourEtMois, montant } from "@/lib/lisible";
 import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
 import { office } from "@/verticals/malica-office/composition";
 import type { BankBookLine, BankStatementLine } from "@malica/socle/ports/repositories";
+import type { LigneDEcritureBancaire } from "@malica/socle/engines/banque/ecriture-de-ligne";
 import { computeRapprochement } from "@malica/socle/engines/banque/rapprochement";
 import {
   lignesDuReglement,
@@ -232,33 +234,28 @@ function Paire({
   );
 }
 
-/** Les lignes d'une écriture proposée : compte, sens, montant. */
-function LignesProposees({
+/** Les lignes d'une écriture : compte, libellé, sens, montant. */
+function LignesDeLEcriture({
   lignes,
   t,
   locale,
 }: {
-  lignes: ReadonlyArray<{
-    account_code: string;
-    debit: string;
-    credit: string;
-    tax_code?: string | null;
-  }>;
+  lignes: ReadonlyArray<{ account_code: string; libelle?: string; debit: string; credit: string }>;
   t: T;
   locale: string;
 }) {
   return (
     <ul className="cb-fen-liste">
-      {lignes.map((x) => (
-        <li key={x.account_code}>
-          <span className="num">
-            {x.account_code}
-            {x.tax_code ? ` · ${x.tax_code}` : ""}
+      {lignes.map((x, i) => (
+        <li key={i}>
+          <span>
+            <span className="num">{x.account_code}</span>
+            {x.libelle ? ` · ${x.libelle}` : ""}
           </span>
           <span className="num">
-            {x.debit !== "0"
-              ? `${t("cab.jdj.col.debit")} ${montant(x.debit, locale)}`
-              : `${t("cab.jdj.col.credit")} ${montant(x.credit, locale)}`}
+            {estNul(x.debit)
+              ? `${t("cab.jdj.col.credit")} ${montant(x.credit, locale)}`
+              : `${t("cab.jdj.col.debit")} ${montant(x.debit, locale)}`}
           </span>
         </li>
       ))}
@@ -278,6 +275,10 @@ function CabinetRapprochement() {
   const [volet, setVolet] = useState<"import" | "rapprocher" | { ligneId: string } | null>(null);
   const [importInfo, setImportInfo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** La nature que le comptable a choisie pour la ligne ouverte ; sinon, celle reconnue. */
+  const [natureChoisie, setNatureChoisie] = useState<string | null>(null);
+  /** Les lignes que le dernier geste a changées : elles s'éclairent un instant. */
+  const [neuves, setNeuves] = useState<readonly string[]>([]);
   const [unmatch, setUnmatch] = useState<{ ligneId: string; motifId: string; note: string } | null>(
     null,
   );
@@ -397,12 +398,6 @@ function CabinetRapprochement() {
     enabled: !!client,
   });
 
-  /** Les frais bancaires des lignes ouvertes du compte, composés par le serveur. */
-  const fraisProposes = useQuery({
-    queryKey: ["banque-frais", client?.tenantId, compte?.id],
-    queryFn: () => office().banque.fraisProposes(client!.tenantId, compte!.id),
-    enabled: !!client && !!compte,
-  });
   const etat = useQuery({
     queryKey: ["banque-etat", client?.tenantId],
     queryFn: () => office().banque.etat(client!.tenantId),
@@ -453,8 +448,18 @@ function CabinetRapprochement() {
     void qc.invalidateQueries({ queryKey: ["banque-book", client?.tenantId] });
     void qc.invalidateQueries({ queryKey: ["banque-etat", client?.tenantId] });
     void qc.invalidateQueries({ queryKey: ["banque-journal", client?.tenantId] });
-    // Les frais se recomposent sur les lignes ouvertes : un import, un lettrage les change.
-    void qc.invalidateQueries({ queryKey: ["banque-frais", client?.tenantId] });
+    // Une TVA se marie parmi les lignes ouvertes : un import, un lettrage changent l'écriture.
+    void qc.invalidateQueries({ queryKey: ["banque-ecriture"] });
+  };
+
+  /** Un geste fait : la fiche de la ligne se ferme, et le relevé montre ce qui a changé. */
+  const apresLeGeste = (ligneIds: readonly string[]) => {
+    setError(null);
+    setUnmatch(null);
+    setNeuves(ligneIds);
+    // La fenêtre « Rapprocher » reste ouverte : elle porte toutes les propositions.
+    setVolet((v) => (v === "rapprocher" ? v : null));
+    refresh();
   };
 
   const importer = useMutation({
@@ -507,10 +512,7 @@ function CabinetRapprochement() {
         packVersionId: pack.data.id,
       });
     },
-    onSuccess: () => {
-      setError(null);
-      refresh();
-    },
+    onSuccess: (_r, paire) => apresLeGeste([paire.bank_id]),
     onError: (e: unknown) =>
       setError(texteDeLErreur(e, "routes/_authenticated/cabinet.rapprochement", t("common.error"))),
   });
@@ -523,31 +525,23 @@ function CabinetRapprochement() {
         note: input.note.trim() ? input.note.trim() : null,
       });
     },
-    onSuccess: () => {
-      setError(null);
-      setUnmatch(null);
-      refresh();
-    },
+    onSuccess: (_r, input) => apresLeGeste([input.ligneId]),
     onError: (e: unknown) =>
       setError(texteDeLErreur(e, "routes/_authenticated/cabinet.rapprochement", t("common.error"))),
   });
 
   const ignorer = useMutation({
     mutationFn: (ligneId: string) => office().banque.setLineStatus(ligneId, "ignoree"),
-    onSuccess: () => {
-      setError(null);
-      refresh();
-    },
+    onSuccess: (_r, ligneId) => apresLeGeste([ligneId]),
     onError: (e: unknown) =>
       setError(texteDeLErreur(e, "routes/_authenticated/cabinet.rapprochement", t("common.error"))),
   });
 
-  const inscrireLesFrais = useMutation({
-    mutationFn: (ligneId: string) => office().banque.inscrireLesFrais(ligneId),
-    onSuccess: () => {
-      setError(null);
-      refresh();
-    },
+  const inscrire = useMutation({
+    mutationFn: (input: { ligneId: string; nature: string; lignes: LigneDEcritureBancaire[] }) =>
+      office().banque.inscrireLaLigne(input),
+    onSuccess: (_r, input) =>
+      apresLeGeste([...new Set([input.ligneId, ...input.lignes.map((l) => l.ligneId)])]),
     onError: (e: unknown) =>
       setError(texteDeLErreur(e, "routes/_authenticated/cabinet.rapprochement", t("common.error"))),
   });
@@ -619,8 +613,6 @@ function CabinetRapprochement() {
   const reglements = new Map(
     reglementsDesLignes(orphelinesBanque, facturesOuvertes.data ?? []).map((r) => [r.ligneId, r]),
   );
-  /** Les frais : une TVA mariée s'inscrit avec ses frais, par le bouton des frais. */
-  const frais = new Map((fraisProposes.data ?? []).map((f) => [f.ligneId, f]));
 
   /* ---- le relevé de la période, du plus récent au plus ancien, comme la maquette */
   const releve = lignesRows
@@ -633,8 +625,46 @@ function CabinetRapprochement() {
   const pairParLigne = new Map((result?.paires ?? []).map((p) => [p.bank_id, p]));
   const rapprocheesDuMois = releve.filter((l) => l.status === "rapprochee").length;
   const aClasserDuMois = releve.filter((l) => l.status === "ouverte").length;
-  const ligneOuverte =
+  const ligneChoisie =
     volet && typeof volet === "object" ? (bankById.get(volet.ligneId) ?? null) : null;
+  /** Une sortie sans vis-à-vis ni facture à régler : elle s'écrit d'ici. */
+  const sEcrit =
+    ligneChoisie?.status === "ouverte" &&
+    ligneChoisie.montant.trim().startsWith("-") &&
+    !pairParLigne.has(ligneChoisie.id) &&
+    !reglements.has(ligneChoisie.id);
+  const ecriture = useQuery({
+    queryKey: ["banque-ecriture", ligneChoisie?.id, locale],
+    queryFn: () => office().banque.ecritureDeLigne(ligneChoisie!.id, locale),
+    enabled: sEcrit,
+    staleTime: 0,
+  });
+  const aEcrire = sEcrit ? (ecriture.data ?? null) : null;
+  const nature =
+    aEcrire?.natures.find((n) => n.code === (natureChoisie ?? aEcrire.reconnue)) ?? null;
+  // La TVA d'une commission s'ouvre sur la commission : les deux s'inscrivent ensemble.
+  const ligneOuverte = (aEcrire && bankById.get(aEcrire.ligneId)) || ligneChoisie;
+  const tvaAvec = aEcrire && tvaInscriteAvec(aEcrire, nature);
+  const plan = useQuery({
+    queryKey: ["plan-du-dossier", client?.tenantId],
+    queryFn: () => office().parametrage.plan(client!.tenantId, null),
+    enabled: sEcrit && !!client,
+    staleTime: 5 * 60 * 1000,
+  });
+  const codesDeTaxe = useQuery({
+    queryKey: ["tax-rates", aEcrire?.packVersionId, locale],
+    queryFn: () =>
+      office().referential.taxRates(aEcrire!.packVersionId, client!.jurisdiction, locale),
+    enabled: !!aEcrire && !!client,
+    select: (taux) => [...new Map(taux.map((r) => [r.code, r])).values()],
+  });
+  /** L'écriture d'une ligne lettrée : sans pièce, ce sont ses lignes qui la disent. */
+  const ecritureLettree = ligneChoisie ? actifParLigne.get(ligneChoisie.id)?.ecritureId : undefined;
+  const inscrite = useQuery({
+    queryKey: ["banque-ecriture-inscrite", ecritureLettree],
+    queryFn: async () => (await office().office.ecrituresByIds([ecritureLettree!]))[0] ?? null,
+    enabled: !!ecritureLettree,
+  });
 
   const horodatage = (iso: string) =>
     new Intl.DateTimeFormat(locale, {
@@ -666,11 +696,11 @@ function CabinetRapprochement() {
       {error}
     </p>
   ) : null;
-  const ignorerLa = (ligneId: string) => (
+  const ignorerLa = (ligneId: string, enPied = false) => (
     <button
       type="button"
       className="cb-bouton"
-      data-petit=""
+      data-petit={enPied ? undefined : ""}
       disabled={ignorer.isPending}
       onClick={() => ignorer.mutate(ligneId)}
     >
@@ -813,8 +843,10 @@ function CabinetRapprochement() {
               onOuvrir: () => {
                 setUnmatch(null);
                 setError(null);
+                setNatureChoisie(null);
                 setVolet({ ligneId: l.id });
               },
+              neuve: neuves.includes(l.id),
               cellules: [
                 <span key="d" className="num">
                   {jourEtMois(l.at, locale)}
@@ -1010,7 +1042,7 @@ function CabinetRapprochement() {
         <FenetreDuGeste
           large
           titre={ligneOuverte.label}
-          lede={
+          sousTitre={
             <span className="num">
               {[
                 dateEnChiffres(ligneOuverte.at, locale),
@@ -1018,6 +1050,9 @@ function CabinetRapprochement() {
                   ? t("cab.banque.pair.ref", { ref: ligneOuverte.reference })
                   : null,
                 `${montant(ligneOuverte.montant, locale)} ${devise}`,
+                tvaAvec
+                  ? t("cab.banque.avec_tva", { montant: montant(tvaAvec.montant, locale) })
+                  : null,
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -1026,9 +1061,13 @@ function CabinetRapprochement() {
           onFermer={fermer}
         >
           <div className="flex flex-col gap-4">
-            <div>
-              <EtatDuLivre ton={etatDe(ligneOuverte).ton}>{etatDe(ligneOuverte).texte}</EtatDuLivre>
-            </div>
+            {ligneOuverte.status === "ignoree" ? (
+              <div>
+                <EtatDuLivre ton={etatDe(ligneOuverte).ton}>
+                  {etatDe(ligneOuverte).texte}
+                </EtatDuLivre>
+              </div>
+            ) : null}
             {ligneOuverte.status === "ouverte" ? (
               pairParLigne.has(ligneOuverte.id) ? (
                 <ul className="cb-paires">
@@ -1064,7 +1103,7 @@ function CabinetRapprochement() {
                     })}
                   </p>
                   <span className="sr-only">{t("cab.banque.reglement.ecriture")}</span>
-                  <LignesProposees
+                  <LignesDeLEcriture
                     lignes={lignesDuReglement(
                       ligneOuverte,
                       reglements.get(ligneOuverte.id)!.facture,
@@ -1086,40 +1125,24 @@ function CabinetRapprochement() {
                     </Link>
                   </div>
                 </>
-              ) : frais.has(ligneOuverte.id) ? (
-                <>
-                  <p className="cb-fen-rubrique">
-                    {t(
-                      frais.get(ligneOuverte.id)!.porteLeGeste
-                        ? "cab.banque.frais.propose"
-                        : "cab.banque.frais.tva_mariee",
-                    )}
-                  </p>
-                  <LignesProposees
-                    lignes={frais.get(ligneOuverte.id)!.lignes}
-                    t={t}
-                    locale={locale}
-                  />
-                  <div className="flex flex-wrap justify-end gap-2">
-                    {ignorerLa(ligneOuverte.id)}
-                    {frais.get(ligneOuverte.id)!.porteLeGeste ? (
-                      <button
-                        type="button"
-                        className="cb-bouton"
-                        data-plein=""
-                        data-petit=""
-                        disabled={inscrireLesFrais.isPending}
-                        onClick={() => inscrireLesFrais.mutate(ligneOuverte.id)}
-                      >
-                        {t(
-                          frais.get(ligneOuverte.id)!.mariee
-                            ? "cab.banque.frais.inscrire_avec_tva"
-                            : "cab.banque.frais.inscrire",
-                        )}
-                      </button>
-                    ) : null}
-                  </div>
-                </>
+              ) : aEcrire ? (
+                <EcritureDUneLigne
+                  ecriture={aEcrire}
+                  montantDeLaLigne={sansSigne(ligneOuverte.montant)}
+                  nature={nature}
+                  onNature={setNatureChoisie}
+                  plan={plan.data ?? []}
+                  codesDeTaxe={codesDeTaxe.data ?? []}
+                  enCours={inscrire.isPending}
+                  onInscrire={(code, l) =>
+                    inscrire.mutate({ ligneId: aEcrire.ligneId, nature: code, lignes: l })
+                  }
+                  ignorer={ignorerLa(ligneOuverte.id, true)}
+                />
+              ) : sEcrit && ecriture.isPending ? (
+                <p role="status" className="cb-fen-note">
+                  {t("common.loading")}
+                </p>
               ) : (
                 <>
                   <p className="cb-fen-note">{t("cab.banque.nopair")}</p>
@@ -1131,7 +1154,91 @@ function CabinetRapprochement() {
                 const e = actifParLigne.get(ligneOuverte.id)!;
                 const open = unmatch?.ligneId === e.ligneId;
                 const motif = open ? motifById.get(unmatch!.motifId) : undefined;
-                return (
+                const gestes = open ? (
+                  <div className="flex w-full flex-col gap-2.5">
+                    <label className={champ}>
+                      {t("cab.banque.motif")}
+                      <select
+                        value={unmatch!.motifId}
+                        onChange={(ev) => setUnmatch({ ...unmatch!, motifId: ev.target.value })}
+                      >
+                        <option value="">—</option>
+                        {motifRows.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {motif?.requiresNote ? (
+                      <label className={champ}>
+                        {t("cab.banque.note")}
+                        <input
+                          aria-required="true"
+                          aria-describedby={`note-requise-${e.ligneId}`}
+                          value={unmatch!.note}
+                          onChange={(ev) => setUnmatch({ ...unmatch!, note: ev.target.value })}
+                        />
+                      </label>
+                    ) : null}
+                    {/* Le bouton reste inactif sans note : on dit pourquoi. */}
+                    {motif?.requiresNote && unmatch!.note.trim().length === 0 ? (
+                      <p id={`note-requise-${e.ligneId}`} className="cb-fen-note">
+                        {t("cab.banque.note.requise")}
+                      </p>
+                    ) : null}
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <button
+                        type="button"
+                        className="cb-bouton"
+                        data-petit=""
+                        onClick={() => setUnmatch(null)}
+                      >
+                        {t("common.cancel")}
+                      </button>
+                      <button
+                        type="button"
+                        className="cb-bouton"
+                        data-plein=""
+                        data-petit=""
+                        disabled={
+                          delettrer.isPending ||
+                          !unmatch!.motifId ||
+                          (!!motif?.requiresNote && unmatch!.note.trim().length === 0)
+                        }
+                        onClick={() => delettrer.mutate(unmatch!)}
+                      >
+                        {t("cab.banque.unmatch")}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="cb-bouton"
+                    data-petit=""
+                    onClick={() => setUnmatch({ ligneId: e.ligneId, motifId: "", note: "" })}
+                  >
+                    {t("cab.banque.unmatch")}
+                  </button>
+                );
+                // Une écriture sans pièce se lit à ses lignes : elle vient de ce relevé.
+                return inscrite.data && !inscrite.data.pieceId ? (
+                  <>
+                    <p className="cb-fen-rubrique">{t("cab.banque.ecriture")}</p>
+                    <LignesDeLEcriture
+                      lignes={inscrite.data.lines.map((l) => ({
+                        account_code: l.accountCode,
+                        libelle: l.libelle,
+                        debit: l.debit,
+                        credit: l.credit,
+                      }))}
+                      t={t}
+                      locale={locale}
+                    />
+                    <div className="cb-saisie-pied">{gestes}</div>
+                  </>
+                ) : (
                   <ul className="cb-paires">
                     <Paire
                       bank={ligneOuverte}
@@ -1142,82 +1249,7 @@ function CabinetRapprochement() {
                       decimals={decimals}
                       t={t}
                       locale={locale}
-                      actions={
-                        open ? (
-                          <div className="flex w-full flex-col gap-2.5">
-                            <label className={champ}>
-                              {t("cab.banque.motif")}
-                              <select
-                                value={unmatch!.motifId}
-                                onChange={(ev) =>
-                                  setUnmatch({ ...unmatch!, motifId: ev.target.value })
-                                }
-                              >
-                                <option value="">—</option>
-                                {motifRows.map((m) => (
-                                  <option key={m.id} value={m.id}>
-                                    {m.label}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                            {motif?.requiresNote ? (
-                              <label className={champ}>
-                                {t("cab.banque.note")}
-                                <input
-                                  aria-required="true"
-                                  aria-describedby={`note-requise-${e.ligneId}`}
-                                  value={unmatch!.note}
-                                  onChange={(ev) =>
-                                    setUnmatch({ ...unmatch!, note: ev.target.value })
-                                  }
-                                />
-                              </label>
-                            ) : null}
-                            {/* Le bouton reste inactif sans note : on dit pourquoi. */}
-                            {motif?.requiresNote && unmatch!.note.trim().length === 0 ? (
-                              <p id={`note-requise-${e.ligneId}`} className="cb-fen-note">
-                                {t("cab.banque.note.requise")}
-                              </p>
-                            ) : null}
-                            <div className="flex flex-wrap justify-end gap-2">
-                              <button
-                                type="button"
-                                className="cb-bouton"
-                                data-petit=""
-                                onClick={() => setUnmatch(null)}
-                              >
-                                {t("common.cancel")}
-                              </button>
-                              <button
-                                type="button"
-                                className="cb-bouton"
-                                data-plein=""
-                                data-petit=""
-                                disabled={
-                                  delettrer.isPending ||
-                                  !unmatch!.motifId ||
-                                  (!!motif?.requiresNote && unmatch!.note.trim().length === 0)
-                                }
-                                onClick={() => delettrer.mutate(unmatch!)}
-                              >
-                                {t("cab.banque.unmatch")}
-                              </button>
-                            </div>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            className="cb-bouton"
-                            data-petit=""
-                            onClick={() =>
-                              setUnmatch({ ligneId: e.ligneId, motifId: "", note: "" })
-                            }
-                          >
-                            {t("cab.banque.unmatch")}
-                          </button>
-                        )
-                      }
+                      actions={gestes}
                     />
                   </ul>
                 );

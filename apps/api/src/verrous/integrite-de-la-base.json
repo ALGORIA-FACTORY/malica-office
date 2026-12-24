@@ -53,6 +53,7 @@
     "moyen_en_ligne": "select code from facturation.moyens_paiement",
     "moyen_paiement": "select code from ref.payment_means",
     "moyen_paiement_par": "select code from ref.payment_means where role_achat is not null",
+    "nature_d_ecriture_bancaire": "select code from ref.natures_d_ecriture_bancaire",
     "nature_de_journal": "select code from ref.natures_de_journal",
     "nature_de_vente": "select code from ref.natures_de_vente",
     "nature_operation_bancaire": "select code from ref.natures_operations_bancaires",

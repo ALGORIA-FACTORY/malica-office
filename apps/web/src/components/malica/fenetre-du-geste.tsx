@@ -25,7 +25,7 @@ export function FenetreDuGeste({
 }: {
   titre: string;
   /** Sous le titre, dans l'en-tête : sur quoi porte le geste (« client · chemise »). */
-  sousTitre?: string;
+  sousTitre?: ReactNode;
   lede?: ReactNode;
   /** 720 px au lieu de 600 : deux colonnes à comparer (une paire, une fiche). */
   large?: boolean;

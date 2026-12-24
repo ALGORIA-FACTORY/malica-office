@@ -1,6 +1,6 @@
 /**
  * Les frais bancaires d'un relevé (décision du dirigeant, 14 décembre 2026) : la TVA se prouve
- * par les montants imprimés, sinon rien n'est proposé.
+ * par les montants imprimés ; sinon le frais reste reconnu, sa taxe à choisir.
  */
 import { describe, expect, it } from "vitest";
 
@@ -74,17 +74,18 @@ describe("les frais bancaires d'un relevé", () => {
     ]);
   });
 
-  it("une TVA qu'aucun taux ne prouve : rien n'est proposé, ni les frais ni la TVA", () => {
+  it("une TVA qu'aucun taux ne prouve : les deux lignes restent seules, sans code de taxe", () => {
     const r = fraisDesLignes(
       [ligne("f", "-22.000", "FRAIS TENUE DE COMPTE"), ligne("t", "-4.000", "TVA SUR COMMISSIONS")],
       libelles,
       taux,
       3,
     );
-    expect(r).toEqual([]);
+    expect(r.length).toBeGreaterThan(1);
+    expect(r.every((x) => x.mariee === null && x.taxCode === null)).toBe(true);
   });
 
-  it("deux frais du jour que la même TVA prouverait : le doute ne propose rien", () => {
+  it("deux frais du jour que la même TVA prouverait : le doute ne marie rien", () => {
     const r = fraisDesLignes(
       [
         ligne("f1", "-22.000", "FRAIS TENUE DE COMPTE"),
@@ -95,7 +96,8 @@ describe("les frais bancaires d'un relevé", () => {
       taux,
       3,
     );
-    expect(r).toEqual([]);
+    expect(r.length).toBeGreaterThan(1);
+    expect(r.every((x) => x.mariee === null && x.taxCode === null)).toBe(true);
   });
 
   it("la TVA d'un autre jour ne se marie pas", () => {
@@ -108,12 +110,13 @@ describe("les frais bancaires d'un relevé", () => {
       taux,
       3,
     );
-    expect(r).toEqual([]);
+    expect(r.length).toBeGreaterThan(1);
+    expect(r.every((x) => x.mariee === null && x.taxCode === null)).toBe(true);
   });
 
-  it("un frais sans TVA se propose au régime que le cabinet a dit pour ce libellé, sinon non", () => {
+  it("un frais sans TVA prend le régime que la comptabilité a dit pour ce libellé, sinon aucun", () => {
     const lignes = [ligne("a", "-35.250", "AGIOS DEBITEURS 4T")];
-    expect(fraisDesLignes(lignes, libelles, taux, 3)).toEqual([]);
+    expect(fraisDesLignes(lignes, libelles, taux, 3)[0]!.taxCode).toBeNull();
     const ditParLeCabinet = libelles.map((l) => (l.code === "agios" ? { ...l, regime: "EXO" } : l));
     expect(fraisDesLignes(lignes, ditParLeCabinet, taux, 3)).toEqual([
       {
