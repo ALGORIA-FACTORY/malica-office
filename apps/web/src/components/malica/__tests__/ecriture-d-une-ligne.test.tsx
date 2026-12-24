@@ -44,7 +44,7 @@ const FRAIS = nature({
       code: "TVA19",
       lignes: [
         ligne({ account_code: "627", debit: "12.605", tax_code: "TVA19" }),
-        ligne({ account_code: "4366", debit: "2.395" }),
+        ligne({ account_code: "4366", debit: "2.395", tax_code: "TVA19" }),
       ],
     },
     { code: "EXO", lignes: [ligne({ account_code: "627", debit: "15.000", tax_code: "EXO" })] },
@@ -127,7 +127,7 @@ describe("l'écriture d'une ligne du relevé", () => {
       lignes.map((l: LigneDEcritureBancaire) => [l.account_code, l.debit, l.tax_code]),
     ).toEqual([
       ["627", "12.605", "TVA19"],
-      ["4366", "2.395", ""],
+      ["4366", "2.395", "TVA19"],
     ]);
   });
 
@@ -184,8 +184,13 @@ describe("l'écriture d'une ligne du relevé", () => {
           nature({
             code: "frais",
             lignes: [
-              ligne({ account_code: "627", debit: "15.000" }),
-              ligne({ account_code: "4366", debit: "2.850", ligneId: "l2" }),
+              ligne({ account_code: "627", debit: "15.000", tax_code: "TVA19" }),
+              ligne({
+                account_code: "4366",
+                debit: "2.850",
+                tax_code: "TVA19",
+                ligneId: "l2",
+              }),
             ],
           }),
         ]}
@@ -197,5 +202,39 @@ describe("l'écriture d'une ligne du relevé", () => {
     fireEvent.change(debits[0]!, { target: { value: "14,000" } });
     fireEvent.change(debits[1]!, { target: { value: "3,850" } });
     expect(bouton().disabled).toBe(true);
+  });
+
+  it("garde le compte et les lignes du comptable quand la taxe se choisit après", () => {
+    render(<Banc />);
+    const comptes = () => screen.getAllByLabelText(/pme\.journal\.account/);
+    fireEvent.change(comptes()[0]!, { target: { value: "651" } });
+    fireEvent.click(screen.getAllByRole("button", { name: /debit/ }).at(-1)!);
+    fireEvent.change(comptes()[1]!, { target: { value: "16" } });
+    fireEvent.change(screen.getByRole("combobox", { name: /taxe/ }), {
+      target: { value: "TVA19" },
+    });
+    expect(comptes().map((c) => (c as HTMLInputElement).value)).toEqual([
+      "651",
+      "4366",
+      "16",
+      "532",
+    ]);
+  });
+
+  it("demande son code à une ligne du modèle portée au compte de TVA", () => {
+    render(<Banc reconnue="autre" />);
+    const compte = () => screen.getAllByLabelText(/pme\.journal\.account/)[0]!;
+    fireEvent.change(compte(), { target: { value: "4366" } });
+    expect(bouton().disabled).toBe(true);
+    fireEvent.change(screen.getByRole("combobox", { name: /taxe/ }), { target: { value: "TVA7" } });
+    // Le choix reste visible, et modifiable.
+    expect(screen.getByRole<HTMLSelectElement>("combobox", { name: /taxe/ }).value).toBe("TVA7");
+    fireEvent.click(bouton());
+    expect(inscrire.mock.calls[0]![1]).toEqual([
+      ligne({ account_code: "4366", libelle: "Compte 4366", debit: "15.000", tax_code: "TVA7" }),
+    ]);
+    fireEvent.change(compte(), { target: { value: "627" } });
+    fireEvent.click(bouton());
+    expect(inscrire.mock.calls[1]![1][0].tax_code).toBeNull();
   });
 });

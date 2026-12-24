@@ -10,7 +10,10 @@
  * refait chaque contrôle à l'inscription.
  */
 import { controlerLaSaisie, ecartDeLaSaisie } from "@malica/socle/ecriture-saisie";
-import type { LigneDEcritureBancaire } from "@malica/socle/engines/banque/ecriture-de-ligne";
+import {
+  comptesATaxer,
+  type LigneDEcritureBancaire,
+} from "@malica/socle/engines/banque/ecriture-de-ligne";
 import type {
   CompteDuPlan,
   EcritureDeLigne,
@@ -28,8 +31,8 @@ import { useI18n } from "@/i18n";
 import { changerUneLigne, compteHorsPlan, LIGNE_VIDE, relue } from "@/lib/ecriture-du-cabinet";
 import { montant } from "@/lib/lisible";
 
-/** Une ligne en saisie : `ajoutee` par le comptable, ou venue du modèle. */
-type LigneEnSaisie = LigneDEcritureBancaire & { ajoutee?: true };
+/** Une ligne en saisie : `ajoutee` par le comptable, sa taxe `taxeDite` par lui, ou venue du modèle. */
+type LigneEnSaisie = LigneDEcritureBancaire & { ajoutee?: true; taxeDite?: true };
 
 /** Les lignes de départ d'une nature : celles de la taxe déjà dite, sinon celles à compléter. */
 const lignesDeDepart = (n: NatureDEcriture): LigneEnSaisie[] =>
@@ -173,9 +176,13 @@ function Saisie({
   /** La première ligne du modèle porte le choix de la taxe, quand il est attendu. */
   const choisitLaTaxe = (i: number) =>
     i === 0 && nature.variantes.length > 0 && !lignes[i]?.ajoutee;
-  /** Une ligne ajoutée au compte de TVA dit son code, comme partout. */
-  const ditSaTaxe = (i: number) =>
-    !!lignes[i]?.ajoutee && !!compteDeTva && lignes[i]!.account_code.trim() === compteDeTva;
+  /** Une ligne que le comptable porte à un compte taxé dit son code ; le modèle dit déjà le sien. */
+  const taxables = comptesATaxer(compteDeTva, nature);
+  const seTaxe = (l: LigneEnSaisie) => taxables.has(l.account_code.trim());
+  const ditSaTaxe = (i: number) => {
+    const l = lignes[i];
+    return !!l && !choisitLaTaxe(i) && seTaxe(l) && (!l.tax_code || !!l.taxeDite);
+  };
   const sansMontant = (l: LigneEnSaisie) =>
     estNul(l.debit || "0", decimales) === estNul(l.credit || "0", decimales);
   const horsPlan = compteHorsPlan(plan, lignes);
@@ -195,11 +202,30 @@ function Saisie({
 
   const changer = (i: number, change: Partial<LigneDEcritureBancaire>) => {
     if (change.tax_code !== undefined && choisitLaTaxe(i)) {
-      setSaisies(nature.variantes.find((v) => v.code === change.tax_code)?.lignes ?? nature.lignes);
+      const modele =
+        nature.variantes.find((v) => v.code === change.tax_code)?.lignes ?? nature.lignes;
+      // La taxe répartit les montants : les comptes, les libellés et les lignes du comptable restent.
+      setSaisies((avant) => {
+        const venues = avant.filter((l) => !l.ajoutee);
+        return [
+          ...modele.map((l, j) => {
+            const deja = venues[j];
+            return deja ? { ...l, account_code: deja.account_code, libelle: deja.libelle } : l;
+          }),
+          ...avant.filter((l) => l.ajoutee),
+        ];
+      });
       return;
     }
     setSaisies((avant) => {
-      const apres = changerUneLigne(avant, i, change, plan);
+      const apres: LigneEnSaisie[] = changerUneLigne(avant, i, change, plan).map((l, j) => {
+        if (j !== i) return l;
+        if (change.tax_code !== undefined) return { ...l, taxeDite: true };
+        // Le code dit pour un compte taxé ne suit pas la ligne vers un autre compte.
+        if (!l.taxeDite || seTaxe(l)) return l;
+        const { taxeDite: _taxeDite, ...sansTaxe } = l;
+        return { ...sansTaxe, tax_code: null };
+      });
       // Une échéance : l'un des deux montants saisi, l'autre est le reste.
       const aRepartir = nature.lignes.length === 2 && nature.lignes.every((l) => !l.debit);
       if (!aRepartir || change.debit === undefined || apres.length !== 2) return apres;
@@ -266,7 +292,7 @@ function Saisie({
           onClick={() =>
             onInscrire(
               nature.code,
-              lignes.map(({ ajoutee: _ajoutee, ...l }) => l),
+              lignes.map(({ ajoutee: _ajoutee, taxeDite: _taxeDite, ...l }) => l),
             )
           }
         >

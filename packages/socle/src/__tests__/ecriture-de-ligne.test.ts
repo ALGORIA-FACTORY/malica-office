@@ -4,7 +4,11 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { composerLEcriture, type LigneDeModele } from "../engines/banque/ecriture-de-ligne.ts";
+import {
+  comptesATaxer,
+  composerLEcriture,
+  type LigneDeModele,
+} from "../engines/banque/ecriture-de-ligne.ts";
 import { reconnaitre } from "../engines/banque/frais-de-ligne.ts";
 
 const FRAIS: LigneDeModele[] = [
@@ -107,5 +111,14 @@ describe("l'écriture d'une sortie du relevé", () => {
     ];
     expect(reconnaitre(ligne, motifs)?.code).toBe("pret");
     expect(reconnaitre(ligne, motifs.slice(0, 1))).toBeUndefined();
+  });
+
+  it("exige un code sur la TVA toujours, et sur les comptes du modèle quand il porte une taxe", () => {
+    expect([...comptesATaxer("4366", composer({}))]).toEqual(["4366", "627"]);
+    const interets = composer({
+      modele: [{ compte: "651", libelle: "Intérêts", grandeur: "agios" }],
+    });
+    expect([...comptesATaxer("4366", interets)]).toEqual(["4366"]);
+    expect([...comptesATaxer(null, interets)]).toEqual([]);
   });
 });

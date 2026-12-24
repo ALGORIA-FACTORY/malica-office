@@ -18,6 +18,7 @@ import {
   type LigneSaisie,
 } from "@malica/socle/ecriture-saisie";
 import {
+  comptesATaxer,
   composerLEcriture,
   type LigneDEcritureBancaire,
 } from "@malica/socle/engines/banque/ecriture-de-ligne";
@@ -544,10 +545,7 @@ export const banque = {
       throw refusMetier("refus.ecriture.saisie");
 
     // Une TVA dit toujours son code ; une commission aussi, dès que son modèle porte une TVA.
-    const taxables = new Set([e.compteDeTva]);
-    if (mariee || choisie.variantes.length > 0)
-      for (const l of [choisie, ...choisie.variantes].flatMap((v) => v.lignes))
-        if (l.account_code) taxables.add(l.account_code);
+    const taxables = comptesATaxer(e.compteDeTva, choisie);
     if (lignes.some((l) => !l.tax_code && taxables.has(l.account_code.trim())))
       throw refusMetier("refus.ecriture.taxe_tva");
     const codes = [...new Set(lignes.flatMap((l) => l.tax_code ?? []))];

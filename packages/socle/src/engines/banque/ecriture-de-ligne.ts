@@ -103,3 +103,20 @@ export function composerLEcriture(entree: {
     }),
   };
 }
+
+/**
+ * Les comptes dont chaque ligne dit son code de taxe : celui de la TVA toujours, et ceux du modèle
+ * quand la nature porte une taxe, choisie ou mariée. L'écran le demande, le serveur l'exige.
+ */
+export function comptesATaxer(
+  compteDeTva: string | null,
+  { lignes, variantes }: EcritureComposee,
+): ReadonlySet<string> {
+  const duModele = [...lignes, ...variantes.flatMap((v) => v.lignes)];
+  const porteUneTaxe = variantes.length > 0 || duModele.some((l) => !!l.tax_code);
+  return new Set(
+    [compteDeTva, ...(porteUneTaxe ? duModele.map((l) => l.account_code) : [])].flatMap(
+      (c) => c || [],
+    ),
+  );
+}
