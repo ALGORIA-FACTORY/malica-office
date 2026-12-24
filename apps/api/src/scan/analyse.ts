@@ -671,6 +671,8 @@ function normaliserLaLecture(l: LectureAJuger, r: ReferentielDuJugement): Result
     const [{ code, n }] = retenus as [(typeof retenus)[number]];
     return {
       ...n,
+      // Une TVA prouvée nulle est retenue comme telle : ce qui se calcule dessus en dépend.
+      ...(tvaNonImprimee ? { montants: { ...n.montants, tva: 0 } } : {}),
       deduits: [
         {
           champ: "lines[0].tax_code",

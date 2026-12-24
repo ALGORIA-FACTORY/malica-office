@@ -177,6 +177,8 @@ describe("la TVA que la facture n'imprime pas", () => {
     const j = sansTva("FACTURE EXPORT", true);
     assert.equal(codeDeduit(j), "EXPORT", j.normalisation.raison);
     assert.ok(j.normalisation.deduits.some((d) => d.champ === "totals.vat"));
+    // Établie, elle est retenue : la base d'une retenue à la source se calcule dessus.
+    assert.equal(j.normalisation.montants.tva, 0);
   });
 
   it("sans mention, la personne choisit", () => {
