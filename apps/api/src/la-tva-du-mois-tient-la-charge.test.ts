@@ -279,16 +279,18 @@ describe("la TVA du mois tient la charge", { skip: !BASE_CONFIGUREE }, () => {
     const transmis = () => pmeFait("office.extraitsTransmis", pme, "2000-01-01", "2100-12-31");
     const inscrits = () => cabinetFait("office.bookedExtracts", pme, "2000-01-01", "2100-12-31");
     const charges = () => pmeFait("charges.articles", pme, "2000-01", "2100-12");
-    // « Vos charges » sans la règle des immobilisations : la requête d'avant.
+    // « Vos charges » sans la règle des immobilisations : la requête d'avant, dont
+    // chaque pièce lit ses seuls articles — une référence ne dépend pas du plan choisi.
     const chargesNues = () =>
       sousIdentite(
         dirigeant.id,
         async (db) =>
           (
             await db.query(
-              `select a.id from piece_articles_v a
-               join pieces_qui_comptent_v q on q.id = a.piece_id
-              where a.tenant_id = $1 and q.source = 'lecture' and q.document_kind <> 'facture_vente'
+              `select a.id from pieces_qui_comptent_v q
+              cross join lateral (select x.id from piece_articles_v x
+                                   where x.piece_id = q.id offset 0) a
+              where q.tenant_id = $1 and q.source = 'lecture' and q.document_kind <> 'facture_vente'
              union all
              select q.id from pieces_qui_comptent_v q
               cross join lateral app.charges_prises_en_charge(q.id) l
@@ -334,6 +336,32 @@ describe("la TVA du mois tient la charge", { skip: !BASE_CONFIGUREE }, () => {
     assert.ok(
       temps.charges.ms <= borneDesCharges,
       `charges : ${temps.charges.ms.toFixed(0)} ms > ${borneDesCharges.toFixed(0)} ms`,
+    );
+
+    /*
+     * « Vos charges » ne dépend pas de l'humeur du planificateur (24 décembre
+     * 2026). Sur une base où d'autres dossiers ont travaillé, ses statistiques
+     * lui annonçaient une poignée d'articles : il choisissait la boucle, et
+     * relisait tous les articles du dossier pour chaque pièce (21 s au lieu
+     * de 1). Une base neuve choisit bien, et ne le voit pas ; on lui impose
+     * donc le mauvais choix, et la lecture doit rester dans la même borne.
+     */
+    const chargesEnBoucle = () =>
+      sousIdentite(dirigeant.id, async (db) => {
+        await db.query("set local enable_hashjoin = off");
+        await db.query("set local enable_mergejoin = off");
+        return executerRpc(db, {
+          depot: "charges",
+          methode: "articles",
+          args: [pme, "2000-01", "2100-12"],
+        });
+      });
+    const boucle = await enAlternance({ chargesEnBoucle });
+    console.log(`# temps en boucle : ${JSON.stringify(boucle)}`);
+    assert.equal(boucle.chargesEnBoucle.n, temps.charges.n);
+    assert.ok(
+      boucle.chargesEnBoucle.ms <= 2 * borneDesCharges,
+      `charges relit le dossier pour chaque pièce : ${boucle.chargesEnBoucle.ms.toFixed(0)} ms > ${(2 * borneDesCharges).toFixed(0)} ms`,
     );
 
     // Des articles que le mois ne lit pas : 3 200, sur 80 pièces lues, ni
