@@ -425,3 +425,37 @@ describe("la note d'honoraires à retenue imprimée — le total des lignes auss
     );
   });
 });
+
+describe("la citation suit sa ligne quand une ligne choisie est écartée", () => {
+  /*
+   * Revue de la PR 627 (23 décembre 2026). La ligne à 7 % n'a pas de TVA lisible : elle est
+   * écartée, et la ligne à 19 % devient `lines[0]` du payload. Ses citations doivent le dire,
+   * sinon le jugement attache la confiance de la ligne écartée au montant gardé.
+   */
+  const lu = lire({
+    lines: [
+      { label: "TVA 7%", tax_code: "TVA_7", base_ht: ref(4), vat_amount: ref(7, 8), ttc: null },
+      { label: "TVA 19%", tax_code: "TVA_19", base_ht: ref(5), vat_amount: ref(8), ttc: null },
+    ] as VisionSelection["lines"],
+  });
+  const cite = (champ: string) =>
+    lu.citations.filter((c) => c.field === champ).map((c) => c.ordinal);
+
+  it("la ligne gardée est lines[0], et ses montants citent ses propres jetons", () => {
+    const lignes = lu.extract["lines"] as Array<Record<string, string>>;
+    assert.deepEqual(
+      lignes.map((l) => l["base_ht"]),
+      ["1585.000"],
+    );
+    assert.deepEqual(cite("lines[0].base_ht"), [5]);
+    assert.deepEqual(cite("lines[0].vat_amount"), [8]);
+  });
+
+  it("la ligne écartée se numérote après les lignes gardées", () => {
+    assert.deepEqual(cite("lines[1].base_ht"), [4]);
+    assert.equal(
+      lu.flags.find((f) => f.field === "lines[1].vat_amount")?.code,
+      "VALUE_NOT_A_NUMBER",
+    );
+  });
+});

@@ -49,6 +49,8 @@ import {
   REGLE_DE_CHANGE_D_ESSAI,
   IMPUTATIONS_D_ESSAI,
   MENTIONS_D_ESSAI,
+  MENTIONS_DU_TAUX_NUL_D_ESSAI,
+  TITRES_DE_PIECE_D_ESSAI,
   JOUR_DU_RELEVE_D_ESSAI,
   NATURES_DE_VENTE_D_ESSAI,
   PARAMETRES_D_ESSAI,
@@ -1460,6 +1462,8 @@ export function juger(cas: CasDeMesure) {
     tenant: cas.dossier ?? DOSSIER,
     typesDocument: TYPES_D_ESSAI,
     titres: TITRES_D_ESSAI,
+    mentionsDuTauxNul: MENTIONS_DU_TAUX_NUL_D_ESSAI,
+    titresDePiece: TITRES_DE_PIECE_D_ESSAI,
     biensImmobilisables: BIENS_IMMOBILISABLES_D_ESSAI,
     exclusionsDeDeduction: EXCLUSIONS_DE_DEDUCTION_D_ESSAI,
     // Les réglages du pack d'essai (`ref.socle_params`, relevés) : le seuil et

@@ -3338,6 +3338,7 @@ export const en: Dict = {
   "cab.confrere.lettre.copier": "Copy the template",
   "cab.confrere.lettre.copie": "Template copied.",
   "cab.ecriture.rien": "The Socle proposes nothing: enter the entry, it will be “forced”.",
+  "cab.ecriture.taux_a_choisir": "VAT rate to choose",
   "cab.ecriture.rien.pourquoi": "Why nothing is proposed",
   "cab.ecriture.date_hors_referentiel": "Document date outside the reference data: to check.",
   "cab.ecriture.date_hors_referentiel.aide":

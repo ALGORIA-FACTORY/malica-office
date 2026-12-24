@@ -78,6 +78,23 @@ export function statutAuCabinet(
 }
 
 /**
+ * La pièce `p` ACCOMPAGNE-t-elle une autre : un reçu tiré d'une pièce (`source_piece_id`), ou le
+ * justificatif d'un paiement. Elle n'attend rien et ne compte pas comme une pièce (G8).
+ *
+ * Une lecture PAR PIÈCE, par l'index du justificatif (8 novembre 2026) : écrit « or exists (…) »,
+ * le planificateur en faisait une sous-requête hachée qui parcourait TOUS les paiements visibles
+ * en évaluant leur droit de lecture (app.piece_lisible, ~1 ms chacun) — 374 ms sur 400 pour une
+ * société de dix pièces. Une sous-requête scalaire ne se hache pas : elle suit l'index et ne lit
+ * le droit que des paiements qui citent la pièce (341 pièces comparées, 400 → 17 ms). Une seule
+ * écriture, pour la liste de la PME et la bibliothèque du cabinet (23 décembre 2026).
+ */
+export const EST_ACCOMPAGNANTE = `(p.source_piece_id is not null
+                or (select true from capture.paiements a
+                     where a.justificatif_piece_id = p.id limit 1) is not null
+                or (select true from capture.paiement_justificatifs j
+                     where j.piece_id = p.id limit 1) is not null)`;
+
+/**
  * La pièce `p` est-elle un document JOINT à une autre (planche 3) : il part
  * avec sa pièce, sans lecture, et ne compte nulle part comme une pièce.
  *

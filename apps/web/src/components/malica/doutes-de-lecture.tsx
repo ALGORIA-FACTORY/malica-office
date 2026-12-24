@@ -9,6 +9,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { Aide } from "@/components/malica/aide";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { libelleDuChamp, valeurDuChamp, valeurLisible } from "@/lib/champ-lisible";
@@ -74,7 +75,7 @@ export function DoutesDeLecture({
           <li key={champ} className="cb-doute">
             <span className="cb-doute-point" aria-hidden />
             <div className="min-w-0 flex-1">
-              <p className="cb-doute-titre">
+              <p className="cb-doute-titre flex items-center">
                 {libelleDuChamp(champ, t)}
                 {lu ? (
                   <>
@@ -82,8 +83,11 @@ export function DoutesDeLecture({
                     <span className="num">{valeurLisible(champ, lu, locale)}</span>
                   </>
                 ) : null}
+                {/* Pourquoi ce champ est à vérifier : dans le i (maquette du 23 décembre 2026). */}
+                {raison ? (
+                  <Aide titre={libelleDuChamp(champ, t)} paragraphes={[{ texte: t(raison) }]} />
+                ) : null}
               </p>
-              {raison ? <p className="cb-doute-raison">{t(raison)}</p> : null}
               {ouvert === champ ? (
                 <form
                   className="cb-doute-saisie"

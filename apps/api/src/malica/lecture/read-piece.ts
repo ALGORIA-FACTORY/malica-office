@@ -384,7 +384,10 @@ export function buildExtractFromTokenPlan(params: {
   );
 
   const lines: Array<Record<string, string>> = [];
+  // Les citations de chaque ligne choisie, et si la ligne est gardée (voir après la boucle).
+  const citationsDesLignes: Array<{ debut: number; fin: number; gardee: boolean }> = [];
   selection.lines.forEach((line, i) => {
+    const debut = citations.length;
     const base = montant(`lines[${i}].base_ht`, line.base_ht, "totaux", "ligne.base.ht");
     const vat = montant(`lines[${i}].vat_amount`, line.vat_amount, "totaux", "ligne.tva");
     let ttc = montant(`lines[${i}].ttc`, line.ttc, "totaux", "ligne.ttc");
@@ -396,6 +399,11 @@ export function buildExtractFromTokenPlan(params: {
         detail: "TTC = base HT + TVA (primitives du Socle)",
       });
     }
+    citationsDesLignes.push({
+      debut,
+      fin: citations.length,
+      gardee: base !== null && vat !== null && ttc !== null,
+    });
     if (base === null || vat === null || ttc === null) return;
     lines.push({
       label: line.label,
@@ -405,6 +413,23 @@ export function buildExtractFromTokenPlan(params: {
       ttc,
     });
   });
+  /*
+   * LA CITATION SUIT SA LIGNE (revue de la PR 627, 23 décembre 2026). Les lignes gardées se
+   * compactent (`lines.push`) : une ligne choisie au rang 1, derrière une ligne 0 écartée, est la
+   * ligne 0 du payload. Ses citations prennent ce rang ; celles des lignes écartées se numérotent
+   * APRÈS les lignes gardées, où aucun champ du payload ne les lit (le jugement les écarte,
+   * `surLesLignesLues`). Sans ligne gardée, la première écartée reste au rang 0 : le jugement y
+   * lit la base de la facture à un seul taux.
+   */
+  let garde = 0;
+  let ecartee = lines.length;
+  const rangs = citationsDesLignes.map((l) => (l.gardee ? garde++ : ecartee++));
+  const auRang = (champ: string) =>
+    champ.replace(/^lines\[(\d+)\]/, (_, i: string) => `lines[${rangs[Number(i)] ?? i}]`);
+  for (const { debut, fin } of citationsDesLignes)
+    for (let k = debut; k < fin; k++)
+      citations[k] = { ...citations[k]!, field: auRang(citations[k]!.field) };
+  for (const f of flags) if (f.field) f.field = auRang(f.field);
 
   const totalBase = montant("totals.base_ht", selection.totals.base_ht, "totaux", "piece.total.ht");
   let totalVat = montant("totals.vat", selection.totals.vat, "totaux", "piece.total.tva");

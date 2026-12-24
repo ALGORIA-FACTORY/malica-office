@@ -190,7 +190,7 @@
     },
     {
       "motif": "bon\\s+de\\s+commande",
-      "documentType": null,
+      "documentType": "bon_commande",
       "statut": "rejet",
       "refus": "Le document est un bon de commande (titre « {titre} ») : ce n'est pas une pièce comptable, il ne se comptabilise pas.",
       "portee": "titre"
@@ -238,6 +238,69 @@
       "portee": "page"
     }
   ],
+  "mentionsDuTauxNul": [
+    {
+      "forme": "Article 11",
+      "code": "EXPORT"
+    },
+    {
+      "forme": "En suspension",
+      "code": "EXPORT"
+    },
+    {
+      "forme": "Exonération",
+      "code": "EXO"
+    },
+    {
+      "forme": "Exonéré",
+      "code": "EXO"
+    },
+    {
+      "forme": "Exonéré de TVA",
+      "code": "EXO"
+    },
+    {
+      "forme": "Exonéré export",
+      "code": "EXPORT"
+    },
+    {
+      "forme": "Exonérée",
+      "code": "EXO"
+    },
+    {
+      "forme": "Exonérées",
+      "code": "EXO"
+    },
+    {
+      "forme": "Exonérés",
+      "code": "EXO"
+    },
+    {
+      "forme": "Export",
+      "code": "EXPORT"
+    },
+    {
+      "forme": "Suspension",
+      "code": "EXPORT"
+    },
+    {
+      "forme": "Suspension TVA - export",
+      "code": "EXPORT"
+    },
+    {
+      "forme": "Vente en suspension de TVA",
+      "code": "EXPORT"
+    },
+    {
+      "forme": "معفاة من الأداء",
+      "code": "EXO"
+    },
+    {
+      "forme": "معفى من الأداء",
+      "code": "EXO"
+    }
+  ],
+  "titresDePiece": ["FACTURE", "FACTURE GLOBALE", "NOTE D'HONORAIRES", "فاتورة"],
   "biensImmobilisables": [
     {
       "motif": "(?<!\\p{L})(ordinateurs?|serveurs?|photocopieu(r|rs|se|ses))(?!\\p{L})",

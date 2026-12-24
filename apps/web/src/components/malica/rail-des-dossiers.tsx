@@ -11,6 +11,12 @@
  *
  * 1er novembre 2026 : la bibliothèque montre la même rangée (maquette validée
  * par Wissem). Elle vit donc ici, une fois, et les deux écrans l'appellent.
+ *
+ * ELLE COMPTE CE QUE LE DOSSIER MONTRE (pilote, 23 décembre 2026) : l'accueil disait
+ * « Ventes · 3 pièces » quand le dossier ouvert en montrait une. Il lui passait ses lectures
+ * brutes, documents joints et reçus compris, quand le dossier ne compte que les pièces de la
+ * bibliothèque. La tuile applique désormais la même règle (`piecesDeLaBibliotheque`), quel que
+ * soit l'écran qui l'appelle.
  */
 import { Link } from "@tanstack/react-router";
 
@@ -21,6 +27,7 @@ import { currentPeriod } from "@/hooks/use-tva";
 import { useI18n } from "@/i18n";
 import { dossierDeLaPiece, moisDeLaPiece, tuileDuDossier } from "@/lib/dossiers";
 import { statutDeLaPieceLue } from "@/lib/lecture";
+import { piecesDeLaBibliotheque } from "@/lib/ordre-de-la-bibliotheque";
 import type { PieceLue } from "@malica/socle/ports/repositories";
 
 export function RailDesDossiers({ pieces }: { pieces: readonly PieceLue[] }) {
@@ -29,13 +36,14 @@ export function RailDesDossiers({ pieces }: { pieces: readonly PieceLue[] }) {
   const sept = useDossiers();
   const periode = currentPeriod();
 
+  const comptees = piecesDeLaBibliotheque(pieces);
   const dossiers = sept.dossiers.map((d) => {
-    const duDossier = pieces.filter(
+    const duDossier = comptees.filter(
       (p) => dossierDeLaPiece(p, sept.types, sept.inconnu?.code ?? null) === d.code,
     );
-    // Un reçu ou un justificatif n'attend rien : il compte pour fait. Une
-    // pièce est faite quand le cabinet l'a prise en charge — la règle de la
-    // liste (`statutDeLaPieceLue`), sur les faits du suivi.
+    // Une pièce est faite quand le cabinet l'a prise en charge — la règle de la liste
+    // (`statutDeLaPieceLue`), sur les faits du suivi. Un reçu ou un justificatif n'est pas
+    // compté (`piecesDeLaBibliotheque`) ; s'il passait, il compterait pour fait.
     const tuile = tuileDuDossier(
       d.periode,
       duDossier.map((p) => ({
