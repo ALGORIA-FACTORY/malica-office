@@ -101,10 +101,16 @@ import type { MarqueDeLaPage } from "@malica/socle/ports/malica";
 
 import { resolveFromTokenPlan } from "./token-plan.ts";
 import { grilleDuTitre } from "./hors-facture/le-titre-designe-la-grille.ts";
-import { lireLaPieceTypee, type PieceTypee } from "./hors-facture/lecture-typee.ts";
+import {
+  jetonsDuReleveARelire,
+  lireLaPieceTypee,
+  releveMieuxLu,
+  type PieceTypee,
+} from "./hors-facture/lecture-typee.ts";
 import { relireDesCellules } from "./paddle.ts";
 import { extrairePagesScannees } from "./pdf-image.ts";
 import {
+  arabeSurLaRangee,
   avecLesConfirmations,
   avecLesRelectures,
   cellulesContredites,
@@ -203,6 +209,8 @@ export interface PieceDuBanc {
     boites: readonly (readonly [number, number, number, number])[],
     /** La page des boîtes ; la première à défaut. */
     page?: number,
+    /** Relire aussi avec le modèle arabe, comme la production pour une rangée arabe. */
+    arabe?: boolean,
   ) => Promise<LectureDeCellule[] | null>;
 }
 
@@ -959,6 +967,60 @@ export async function mesurerLaPiece(
       );
     }
   }
+  // Un relevé dont l'en-tête ne se lit pas : ses seuls jetons d'en-tête, relus en grand, comme
+  // la production (`sudoku.ts`, `relireLEnTeteDuReleve`).
+  if (piece.relire && contexte.grille.code !== GRILLE_DE_LA_LECTURE_CITEE) {
+    const lireTypee = (plan: PageToken[], s: SortieDuSudoku) =>
+      lireLaPieceTypee(
+        s,
+        jetonsDuSudoku(plan, devise, contexte, releve.lecteur === "vision"),
+        contexte,
+        devise.decimales,
+      );
+    const avant = lireTypee(tokens, sortie);
+    const aRelire = jetonsDuReleveARelire(tokens, avant, contexte.regles.relectureCasesMax);
+    // Le second lecteur en panne ne coupe pas le banc : la pièce reste telle que lue, comme en
+    // production.
+    const lues = aRelire
+      ? await piece
+          .relire(
+            aRelire.indices.map((i) => {
+              const t = tokens[i]!;
+              return [t.x0, t.y0, t.x1, t.y1] as const;
+            }),
+            aRelire.page,
+            aRelire.indices.some((i) => arabeSurLaRangee(tokens, tokens[i]!)),
+          )
+          .catch((e: unknown) => {
+            console.error(
+              `relecture de l'en-tête du relevé : second lecteur en panne — ${piece.id} : ${String(e)}`,
+            );
+            return null;
+          })
+      : null;
+    if (aRelire && lues) {
+      const relus = avecLesRelectures(tokens, aRelire.indices, lues);
+      const apres = resoudreSur(
+        relus,
+        contexte,
+        devise,
+        releve.marques,
+        exact,
+        releve.lecteur === "vision",
+      );
+      const garde = releveMieuxLu(avant, lireTypee(relus, apres));
+      // Le journal du banc dit ce qui a été relu, et si la relecture est gardée.
+      console.error(
+        `relecture du relevé ${piece.id} : ${aRelire.indices
+          .map((i) => `${JSON.stringify(tokens[i]!.text)} → ${JSON.stringify(relus[i]!.text)}`)
+          .join(", ")} — ${garde ? "gardée" : "écartée"}`,
+      );
+      if (garde) {
+        tokens = relus;
+        sortie = apres;
+      }
+    }
+  }
   const sudokuMs = Math.round(performance.now() - t0);
   if (brut)
     writeFileSync(
@@ -1297,11 +1359,13 @@ const jourDe = (v: unknown) =>
 
 /** Les relectures de cellules d'une image, gardées en cache par leurs boîtes. */
 function relireDuFichier(chemin: string, garde: string): NonNullable<PieceDuBanc["relire"]> {
-  return async (boites, page = 1) => {
-    const bornes = bornesDuBanc();
+  return async (boites, page = 1, arabe = false) => {
+    const bornes = { ...bornesDuBanc(), ...(arabe ? { arabe } : {}) };
     // la borne de relecture entre dans la clé : une relecture à 1600 px n'en vaut pas une à 3200
     const cle = JSON.stringify(
-      page === 1 && bornes.cote === bornes.coteLue ? boites : { page, boites, cote: bornes.cote },
+      page === 1 && bornes.cote === bornes.coteLue && !arabe
+        ? boites
+        : { page, boites, cote: bornes.cote, ...(arabe ? { arabe } : {}) },
     );
     const deja = existsSync(garde)
       ? (JSON.parse(readFileSync(garde, "utf8")) as Record<string, LectureDeCellule[]>)

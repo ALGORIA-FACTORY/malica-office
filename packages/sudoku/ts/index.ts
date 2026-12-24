@@ -565,6 +565,11 @@ export interface SortieDuReleve {
   /** Les rangs des lignes dont le solde ne se déduit pas du précédent (P03). */
   readonly ecarts: readonly number[];
   readonly raison?: string;
+  /**
+   * Les jetons à relire en grand (R2) : ceux de l'en-tête probable du tableau qui ne nomment
+   * aucune colonne. Absent : rien à relire.
+   */
+  readonly a_relire?: readonly RefDeJeton[];
 }
 
 /* ============================================================ LE MOTEUR ==== */
