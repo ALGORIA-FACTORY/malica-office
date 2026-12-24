@@ -39,7 +39,7 @@ declare
   v_jointe record;
 begin
   for v_jointe in
-    select j.id, j.tenant_id, j.vis
+    select j.id, j.tenant_id, j.vis, j.created_by
       from capture.pieces j
      where j.id in (select app.ce_qui_accompagne_la_piece(p_piece))
        and j.vis <> 'partage'::app.vis_t
@@ -49,10 +49,13 @@ begin
     update capture.pieces
        set vis = 'partage'::app.vis_t, transmise_le = now(), gardee_le = null, updated_at = now()
      where id = v_jointe.id;
+    -- Au rattrapage, personne n'agit : l'auteur de la preuve, et le fait le dit.
     insert into audit.event_log (tenant_id, actor, action, object_schema, object_table,
                                  object_id, payload)
-    values (v_jointe.tenant_id, auth.uid(), 'piece.vis_changed', 'capture', 'pieces', v_jointe.id,
-            jsonb_build_object('from', v_jointe.vis, 'to', 'partage', 'suit_la_source', p_piece));
+    values (v_jointe.tenant_id, coalesce(auth.uid(), v_jointe.created_by), 'piece.vis_changed',
+            'capture', 'pieces', v_jointe.id,
+            jsonb_build_object('from', v_jointe.vis, 'to', 'partage', 'suit_la_source', p_piece,
+                               'rattrapage', auth.uid() is null));
   end loop;
 end
 $function$;
