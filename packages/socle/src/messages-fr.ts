@@ -545,6 +545,7 @@ export const fr = {
   "cab.file.alerte.total_non_verifie": "Total non vérifié",
   "cab.file.alerte.avoir": "Avoir",
   "cab.file.alerte.autre_societe": "Autre société",
+  "pme.verif.direLeType": "Choisir le type",
   "pme.verif.alerte.type_non_reconnu": "Dites ce que c’est : Malica la relit avec la bonne grille.",
   "cab.file.alerte.type_non_reconnu": "Type à préciser",
   "pme.capture.verif.bon": "C’est bon",

@@ -5,6 +5,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import portraitMalica from "@/assets/malica.webp";
 import { DetailDeLaPiece } from "@/components/malica/detail-de-la-piece";
 import { GardeDuBon } from "@/components/malica/garde-du-bon";
+import { QuestionDuType } from "@/components/malica/question-du-type";
+import { useMonCabinet } from "@/hooks/use-mon-cabinet";
+import { poserLeType } from "@/lib/type-au-crayon";
 import { LectureEnCours, ValeursTrouvees } from "@/components/malica/pendant-la-lecture";
 import { CLE_DU_TYPE } from "@/lib/cle-du-type";
 import { seRegleAuCrayon } from "@/lib/garde-de-verification";
@@ -1115,6 +1118,41 @@ function PmeCapturer() {
       ),
     );
   }, [jugementEnVerification.data]);
+  /*
+   * LE TYPE NON RECONNU se dit ici, sans quitter la vérification (24 décembre 2026, maquette
+   * validée, « jamais une pièce non reconnue ») : la même feuille que la fiche (`QuestionDuType`),
+   * puis la pièce se relit sous ce type par le moteur seul (`poserLeType`) et le jugement suit.
+   * Pas de base HT ni de TVA à vérifier sur une pièce dont on ne sait pas encore ce qu'elle est.
+   */
+  const typeAPreciser = enVerification?.alerte?.code === "type_non_reconnu";
+  const [choisirLeType, setChoisirLeType] = useState(false);
+  const monCabinet = useMonCabinet(pme.tenantId);
+  const retyper = useMutation({
+    mutationFn: async (choix: {
+      code: string;
+      grille?: string;
+      sens?: "facture_achat" | "facture_vente";
+    }) => {
+      const piece = enVerification!;
+      await poserLeType(piece.id, choix, {
+        type: piece.typeDeDocument,
+        sens: piece.kind,
+        confirme: false,
+        rangeSelonLeCote: Boolean(
+          typesDeDocument.find((x) => x.code === choix.code)?.dossierSiVente,
+        ),
+      });
+      await office().capture.analyser(piece.id);
+    },
+    onSuccess: async () => {
+      setErreur(null);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: clePiecesLues(pme.tenantId) }),
+        qc.invalidateQueries({ queryKey: ["proposition", enVerification?.id ?? null] }),
+      ]);
+    },
+    onError: echoue,
+  });
   const moyensPayes = (moyens.data ?? []).filter((m) => m.code !== "non_paye");
   /** « Plus tard » se propose tant que rien n'a été lu ni décidé. */
   const plusTardPossible =
@@ -1762,20 +1800,53 @@ function PmeCapturer() {
                 ) : null}
               </div>
             </div>
-            <DetailDeLaPiece
-              pieceId={enVerification.id}
-              piece={enVerification}
-              devise={pme.currency}
-              jour={jour}
-              libelleDuType={libelleDuTypeLu(enVerification.typeLuDocument)}
-              aVerifier={casesAVerifier}
-              onCorriger={() =>
-                void navigate({
-                  to: "/pme/piece/$pieceId",
-                  params: { pieceId: enVerification.id },
-                })
-              }
-            />
+            {typeAPreciser ? (
+              <div className="go">
+                <button
+                  type="button"
+                  className="pr"
+                  disabled={retyper.isPending}
+                  onClick={() => setChoisirLeType(true)}
+                >
+                  {retyper.isPending ? t("common.loading") : t("pme.verif.direLeType")}
+                </button>
+              </div>
+            ) : (
+              <DetailDeLaPiece
+                pieceId={enVerification.id}
+                piece={enVerification}
+                devise={pme.currency}
+                jour={jour}
+                libelleDuType={libelleDuTypeLu(enVerification.typeLuDocument)}
+                aVerifier={casesAVerifier}
+                onCorriger={() =>
+                  void navigate({
+                    to: "/pme/piece/$pieceId",
+                    params: { pieceId: enVerification.id },
+                  })
+                }
+              />
+            )}
+            {choisirLeType ? (
+              <QuestionDuType
+                documents={[nomDeLaPiece(enVerification)]}
+                actuel={{
+                  typeDeDocument: enVerification.typeDeDocument,
+                  kind: enVerification.kind,
+                }}
+                sensAuCabinet={monCabinet.data?.tientLesLivres ?? false}
+                mode="correction"
+                onRepondre={(code, sens, grille) => {
+                  setChoisirLeType(false);
+                  retyper.mutate({
+                    code,
+                    ...(grille ? { grille } : {}),
+                    ...(sens ? { sens } : {}),
+                  });
+                }}
+                onAnnuler={() => setChoisirLeType(false)}
+              />
+            ) : null}
             <div className="go">
               {/*
                * « C'est bon » ne s'offre pas sur un total absent ni sur une pièce où rien n'a

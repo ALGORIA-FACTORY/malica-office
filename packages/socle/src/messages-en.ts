@@ -508,6 +508,7 @@ export const en: Dict = {
   "cab.file.alerte.total_non_verifie": "Total unchecked",
   "cab.file.alerte.avoir": "Credit note",
   "cab.file.alerte.autre_societe": "Other company",
+  "pme.verif.direLeType": "Choose the type",
   "pme.verif.alerte.type_non_reconnu":
     "Say what it is: Malica reads it again with the right template.",
   "cab.file.alerte.type_non_reconnu": "Type to confirm",

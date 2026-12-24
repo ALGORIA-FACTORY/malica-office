@@ -489,6 +489,7 @@ export const ar: Dict = {
   "cab.file.alerte.total_non_verifie": "المجموع غير متحقَّق منه",
   "cab.file.alerte.avoir": "إشعار دائن",
   "cab.file.alerte.autre_societe": "شركة أخرى",
+  "pme.verif.direLeType": "اختيار النوع",
   "pme.verif.alerte.type_non_reconnu": "حدّدوا نوع الوثيقة: تعيد ماليكا قراءتها بالنموذج المناسب.",
   "cab.file.alerte.type_non_reconnu": "نوع يجب تحديده",
   "pme.capture.verif.bon": "صحيح",
