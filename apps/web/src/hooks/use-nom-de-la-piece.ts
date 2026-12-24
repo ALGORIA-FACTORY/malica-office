@@ -8,17 +8,19 @@ import { useCallback } from "react";
 
 import { useDossiers } from "@/hooks/use-dossiers";
 import { useI18n } from "@/i18n";
+import { typeDeLaPiece } from "@/lib/lecture";
 
 export function useNomDeLaPiece(): (p: {
   readonly emetteur: string | null;
   readonly typeDeDocument?: string | null;
+  readonly typeLuDocument?: string | null;
 }) => string {
   const { t } = useI18n();
   const { types } = useDossiers();
   return useCallback(
     (p) =>
       p.emetteur ??
-      types.find((x) => x.code === p.typeDeDocument)?.libelle ??
+      types.find((x) => x.code === typeDeLaPiece(p))?.libelle ??
       t("pme.capture.pieceNonLue"),
     [t, types],
   );

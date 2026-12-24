@@ -763,6 +763,11 @@ export interface ReferentialRepository {
        * elle s'établit (`ref.document_types.etabli_par_malica`).
        */
       etabliParMalica: boolean;
+      /**
+       * La fin de la lecture demande « Déjà payée ? » pour ce type
+       * (`ref.document_types.se_regle_a_la_capture`).
+       */
+      seRegleALaCapture: boolean;
     }>
   >;
   /**

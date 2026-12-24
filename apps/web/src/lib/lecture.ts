@@ -323,3 +323,15 @@ export function etatDeLAccueil(a: {
 export function seDitLue(i: IssueDeLecture, alerte?: AlerteDeLecture | null): boolean {
   return presentation(i, alerte).mot === "pme.capture.lire.lue";
 }
+
+/**
+ * Le type d'une pièce : celui que la lecture a lu sur son titre, sinon celui qui la range
+ * (déclaré à l'import ou confirmé). Une seule règle pour le nom, la question du règlement et
+ * l'étiquette de type.
+ */
+export function typeDeLaPiece(p: {
+  readonly typeDeDocument?: string | null;
+  readonly typeLuDocument?: string | null;
+}): string | null {
+  return p.typeLuDocument ?? p.typeDeDocument ?? null;
+}

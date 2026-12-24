@@ -28,7 +28,13 @@ import { estAbandonne, estRefuse, repriseRefusee } from "@/lib/hors-ligne/file";
 import { EffacementReporte } from "@/lib/hors-ligne/vidage";
 import { nombre } from "@/lib/forfait";
 import { jourDeLaPiece, jourEtMois, momentDeLEnvoi, montant } from "@/lib/lisible";
-import { lectureEnSuspens, presentation, seDitLue, SUIVI_DE_LECTURE_MS } from "@/lib/lecture";
+import {
+  lectureEnSuspens,
+  presentation,
+  seDitLue,
+  SUIVI_DE_LECTURE_MS,
+  typeDeLaPiece,
+} from "@/lib/lecture";
 import {
   ecarterLesRefusees,
   identifiantsDuLot,
@@ -555,6 +561,18 @@ function PmeCapturer() {
       lues.filter((p) => !p.alerte || (p.alerte.niveau === "confirmer" && confirmees.has(p.id))),
     [lues, confirmees],
   );
+  /*
+   * « Déjà payée ? » ne se pose qu'aux pièces dont le type se règle
+   * (`ref.document_types.se_regle_a_la_capture`) : un relevé, un reçu, une déclaration
+   * n'ont pas de règlement à inscrire ici (24 décembre 2026, maquette validée par le
+   * dirigeant). Un lot sans aucune pièce à régler passe l'étape.
+   */
+  const aRegler = useMemo(() => {
+    const seReglent = new Set(
+      typesDeDocument.filter((x) => x.seRegleALaCapture).map((x) => x.code),
+    );
+    return aEnvoyer.filter((p) => seReglent.has(typeDeLaPiece(p) ?? ""));
+  }, [aEnvoyer, typesDeDocument]);
 
   /*
    * ======================================= L'ÉTAT DE LA LECTURE VIENT DE LA LISTE
@@ -768,7 +786,7 @@ function PmeCapturer() {
        * combien restent à régler sur leur fiche.
        */
       let surLaFiche = 0;
-      for (const p of aEnvoyer.filter((x) => x.total !== null)) {
+      for (const p of aRegler.filter((x) => x.total !== null)) {
         try {
           await office().capture.enregistrerPaiement({
             pieceId: p.id,
@@ -786,7 +804,7 @@ function PmeCapturer() {
           throw e;
         }
       }
-      return surLaFiche + aEnvoyer.filter((x) => x.total === null).length;
+      return surLaFiche + aRegler.filter((x) => x.total === null).length;
     },
     onSuccess: async (surLaFiche) => {
       setErreur(null);
@@ -958,10 +976,12 @@ function PmeCapturer() {
     sansDate.isSuccess &&
     (sansDate.data?.pieces ?? 0) === 0 &&
     aEnvoyer.every((p) => p.dateDocument !== null);
+  const vide7 = typesDeDocument.length > 0 && aRegler.length === 0;
   useEffect(() => {
     if (etape === 5 && vide5) setEtape(6);
     else if (etape === 6 && vide6) setEtape(7);
-  }, [etape, vide5, vide6]);
+    else if (etape === 7 && vide7) setEtape(8);
+  }, [etape, vide5, vide6, vide7]);
 
   /*
    * « À lire » (accueil, bibliothèque) rouvre un lot déjà pris : on part de
@@ -1033,7 +1053,7 @@ function PmeCapturer() {
       return;
     }
     let e = etape - 1;
-    while ((e === 6 && vide6) || (e === 5 && vide5)) e -= 1;
+    while ((e === 7 && vide7) || (e === 6 && vide6) || (e === 5 && vide5)) e -= 1;
     setEtape(Math.max(0, e));
   }
 
@@ -1939,8 +1959,26 @@ function PmeCapturer() {
             chaque pièce garde son règlement ouvert, sur sa fiche. */}
         {!plusTard && etape === 7 ? (
           <>
-            <h1 className="c-titre">{t("pme.capture.pay.titre", { count: aEnvoyer.length })}</h1>
-            <p className="c-sous">{t("pme.capture.fin.lues", { count: aEnvoyer.length })}</p>
+            <h1 className="c-titre">{t("pme.capture.pay.titre", { count: aRegler.length })}</h1>
+            <p className="c-sous">
+              {t("pme.capture.pay.seReglent", { count: aRegler.length, total: aEnvoyer.length })}
+            </p>
+            {aRegler.length < aEnvoyer.length ? (
+              <div className="lu">
+                {aEnvoyer.map((p) => (
+                  <div key={p.id}>
+                    <span className="k">
+                      {typesDeDocument.find((x) => x.code === typeDeLaPiece(p))?.libelle ?? null}
+                    </span>
+                    <span className="v">
+                      {aRegler.includes(p)
+                        ? nomDeLaPiece(p)
+                        : `${nomDeLaPiece(p)} · ${t("pme.capture.pay.rienARegler")}`}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : null}
             <div className="c-seg">
               <button
                 type="button"
