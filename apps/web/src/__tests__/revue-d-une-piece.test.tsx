@@ -407,13 +407,15 @@ describe("revue d'une pièce", () => {
     const facture = { taux: "3.3", date: "2026-10-05" };
     api.reglement.mockResolvedValue({
       ok: false,
-      raison: "Saisissez le cours",
+      raison: "refus.ecriture.reglement_cours_a_saisir",
       coursASaisir: { devise: "EUR", versDevise: "TND", jour: "2026-10-12", source: "BCT" },
       coursDeLaFacture: facture,
     });
     monter();
     await ouvrirLesReglements();
     expect(await screen.findByText("cab.cours.facture")).toBeTruthy();
+    // La clé du refus ne s'affiche jamais telle quelle.
+    expect(screen.queryByText("refus.ecriture.reglement_cours_a_saisir")).toBeNull();
     expect(screen.queryByRole("button", { name: "cab.review.reglement.inscrire" })).toBeNull();
 
     api.reglement.mockResolvedValue({

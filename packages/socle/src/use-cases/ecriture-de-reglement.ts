@@ -43,6 +43,7 @@
  * des valeurs et rend des valeurs.
  */
 import { D } from "../domain/decimal.ts";
+import { refusAvecValeurs } from "../refus-a-dire.ts";
 import { enUnitesExactes, sommeDecimale } from "../somme-decimale.ts";
 
 /** Le sens que le moteur sait traiter. Le reste n'y entre pas. */
@@ -123,23 +124,11 @@ export interface EcritureDeReglement {
   lignes: LigneDeReglement[];
 }
 
-/** Ce qui manque pour qu'un règlement s'écrive. Jamais un message seul. */
-export class ReglementIncomplet extends Error {
-  /**
-   * Ce qui manque, nommé.
-   *
-   * Déclaré ici et non en propriété de paramètre : `--experimental-strip-types`
-   * retire les types sans les compiler, et ne sait pas construire le champ
-   * qu'une propriété de paramètre sous-entend.
-   */
-  readonly manque: string;
-
-  constructor(manque: string) {
-    super(`Le règlement ne peut pas s'écrire : ${manque}.`);
-    this.name = "ReglementIncomplet";
-    this.manque = manque;
-  }
-}
+/**
+ * Ce qui manque pour qu'un règlement s'écrive : le message est une clé du dictionnaire, que l'écran
+ * dit dans la langue de la personne.
+ */
+export class ReglementIncomplet extends Error {}
 
 function montantPositif(montant: string): boolean {
   return /^\d+(\.\d+)?$/.test(montant) && D(montant).isFinite() && D(montant).gt(0);
@@ -174,25 +163,25 @@ function composerLibelle(e: EntreeReglement): string {
  */
 export function construireReglement(e: EntreeReglement): EcritureDeReglement {
   if (!Number.isInteger(e.decimales) || e.decimales < 0)
-    throw new ReglementIncomplet("la précision de la devise manque au paramétrage");
+    throw new ReglementIncomplet("refus.ecriture.reglement_decimales");
   const exact = (valeur: string): string => {
     try {
       enUnitesExactes(valeur, e.decimales);
     } catch {
-      throw new ReglementIncomplet("un montant dépasse la précision de la devise");
+      throw new ReglementIncomplet("refus.ecriture.reglement_precision");
     }
     return sommeDecimale([valeur], e.decimales);
   };
   const zero = D(0).toFixed(e.decimales);
-  if (!montantPositif(e.montant)) throw new ReglementIncomplet("aucun montant n'a été réglé");
-  if (e.payeLe.trim() === "")
-    throw new ReglementIncomplet("la date du règlement n'est pas renseignée");
+  if (!montantPositif(e.montant))
+    throw new ReglementIncomplet("refus.ecriture.reglement_rien_a_ecrire");
+  if (e.payeLe.trim() === "") throw new ReglementIncomplet("refus.ecriture.reglement_sans_date");
   if (e.tresorerieAccount.trim() === "")
-    throw new ReglementIncomplet("ce moyen de paiement n'ouvre aucun compte de trésorerie");
+    throw new ReglementIncomplet("refus.ecriture.reglement_moyen_sans_compte");
   if (e.journalCode.trim() === "")
-    throw new ReglementIncomplet("ce moyen de paiement n'a pas de journal au paramétrage");
+    throw new ReglementIncomplet("refus.ecriture.reglement_moyen_sans_journal");
   if (e.counterpartyAccount.trim() === "")
-    throw new ReglementIncomplet("le compte du tiers n'est pas au paramétrage");
+    throw new ReglementIncomplet("refus.ecriture.reglement_tiers_sans_compte");
 
   // Le montant tel qu'il est rendu, normalisé une seule fois — et jamais
   // recalculé : il vient du Socle, qui l'a déjà tranché.
@@ -204,10 +193,10 @@ export function construireReglement(e: EntreeReglement): EcritureDeReglement {
   const rs = e.retenues ?? (e.retenue ? [e.retenue] : []);
   for (const r of rs) {
     if (!montantPositif(r.montant))
-      throw new ReglementIncomplet("le montant de retenue est invalide");
+      throw new ReglementIncomplet("refus.ecriture.reglement_retenue_invalide");
     if (r.compte.trim() === "")
       throw new ReglementIncomplet(
-        `le compte de la retenue « ${r.libelle} » n'est pas au paramétrage`,
+        refusAvecValeurs("refus.ecriture.reglement_retenue_sans_compte", { libelle: r.libelle }),
       );
   }
   // La dette éteinte : le net réglé, plus les retenues.
@@ -274,9 +263,9 @@ function ecritureEnDevise(
   p: { exact: (v: string) => string; zero: string; montant: string; libelle: string },
 ): EcritureDeReglement {
   if ((e.retenues?.length ?? 0) > 0 || e.retenue)
-    throw new ReglementIncomplet("une retenue ne se compose pas avec un écart de change");
+    throw new ReglementIncomplet("refus.ecriture.reglement_retenue_en_devise");
   if (!montantPositif(c.dette))
-    throw new ReglementIncomplet("la dette de la facture est déjà soldée dans les livres");
+    throw new ReglementIncomplet("refus.ecriture.reglement_dette_soldee");
   const achat = e.sens === "facture_achat";
   const dette = p.exact(c.dette);
   // Positif : une perte (payé plus, ou encaissé moins, que la dette inscrite).
@@ -285,7 +274,9 @@ function ecritureEnDevise(
   const compte = perte ? c.comptePerte : c.compteGain;
   if (!ecart.isZero() && compte.trim() === "")
     throw new ReglementIncomplet(
-      `le compte de ${perte ? "perte" : "gain"} de change n'est pas au paramétrage`,
+      perte
+        ? "refus.ecriture.reglement_sans_compte_de_perte"
+        : "refus.ecriture.reglement_sans_compte_de_gain",
     );
   const au = (debit: boolean, montant: string) => ({
     debit: debit ? montant : p.zero,

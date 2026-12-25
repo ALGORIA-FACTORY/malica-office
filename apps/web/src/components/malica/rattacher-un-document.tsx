@@ -75,6 +75,8 @@ export function RattacherUnDocument({
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["rattachees", pieceId] }),
         qc.invalidateQueries({ queryKey: ["piece", pieceId] }),
+        // Un avoir rattaché se déduit de ce qui reste dû, vu d'un côté comme de l'autre du lien.
+        qc.invalidateQueries({ queryKey: ["paiements"] }),
       ]);
     },
     onError: (e: unknown) =>

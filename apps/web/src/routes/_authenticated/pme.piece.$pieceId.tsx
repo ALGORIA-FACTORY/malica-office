@@ -547,7 +547,11 @@ function PieceScreen() {
       setADetacher(null);
       setMotifDetache("");
       setError(null);
-      await qc.invalidateQueries({ queryKey: ["rattachees", pieceId] });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["rattachees", pieceId] }),
+        // Un avoir détaché ne se déduit plus de ce qui reste dû.
+        qc.invalidateQueries({ queryKey: ["paiements"] }),
+      ]);
     },
     onError: (e: unknown) =>
       setError(texteDeLErreur(e, "routes/_authenticated/pme.piece.$pieceId", t("common.error"))),

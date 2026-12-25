@@ -187,7 +187,7 @@ describe("le moyen de paiement produit son écriture", { skip: !BASE_CONFIGUREE 
     })) as string;
     const r = (await rpc("office", "propositionDeReglement", p)) as Proposition;
     assert.equal(r.ok, false);
-    assert.match(r.ok ? "" : r.raison, /rien à écrire/);
+    assert.match(r.ok ? "" : r.raison, /^refus\.ecriture\.reglement_rien_a_ecrire$/);
   });
 
   it("un règlement annulé ne produit plus aucune écriture", async () => {
@@ -201,7 +201,7 @@ describe("le moyen de paiement produit son écriture", { skip: !BASE_CONFIGUREE 
     await rpc("capture", "annulerPaiement", p, motif);
     const r = (await rpc("office", "propositionDeReglement", p)) as Proposition;
     assert.equal(r.ok, false);
-    assert.match(r.ok ? "" : r.raison, /annulé/);
+    assert.match(r.ok ? "" : r.raison, /^refus\.ecriture\.reglement_sans_effet$/);
   });
 
   /**
@@ -389,7 +389,7 @@ describe("le moyen de paiement produit son écriture", { skip: !BASE_CONFIGUREE 
     assert.ok(avant.ok);
     assert.equal(avant.ecriture.lignes.length, 2);
     assert.equal(avant.ecriture.lignes[0]!.debit, "1970.000");
-    await assert.rejects(rpc("office", "inscrireLeReglement", p), /Confirmez/);
+    await assert.rejects(rpc("office", "inscrireLeReglement", p), /refus\.retenue\.a_confirmer/);
     const id = await rpc("office", "inscrireLeReglement", p, {
       codes: [],
       baseReglee: "1970.000",
@@ -435,7 +435,10 @@ describe("le moyen de paiement produit son écriture", { skip: !BASE_CONFIGUREE 
     assert.equal(rows[0]!.paiement_id, p);
     assert.equal(Number(rows[0]!.debit), 100);
     assert.equal(rows[0]!.credit, rows[0]!.debit);
-    await assert.rejects(rpc("office", "inscrireLeReglement", p), /annulé/);
+    await assert.rejects(
+      rpc("office", "inscrireLeReglement", p),
+      /refus\.ecriture\.reglement_sans_effet/,
+    );
     await assert.rejects(
       rpc("capture", "annulerPaiement", p, motif),
       /refus\.paiement\.deja_annule$/,
@@ -447,7 +450,7 @@ describe("le moyen de paiement produit son écriture", { skip: !BASE_CONFIGUREE 
     const p = await payer(f, "virement", 100_000, "VIR-PROPOSITION");
     const id = await rpc("office", "proposerLeReglement", p, sansRetenue());
     await rpc("capture", "annulerPaiement", p, motif);
-    await assert.rejects(rpc("office", "book", id), /annulé/);
+    await assert.rejects(rpc("office", "book", id), /refus\.ecriture\.reglement_sans_effet/);
   });
   it("sous le seuil légal, un règlement s'inscrit sans aucune qualification", async () => {
     // Décision du 24 octobre 2026 : 100 DT est sous le seuil de 1 000 DT TTC,
@@ -602,7 +605,7 @@ describe("le moyen de paiement produit son écriture", { skip: !BASE_CONFIGUREE 
     );
     const r = (await rpc("office", "propositionDeReglement", p)) as Proposition;
     assert.equal(r.ok, false);
-    assert.match(r.ok ? "" : r.raison, /lecture courante/);
+    assert.match(r.ok ? "" : r.raison, /^refus\.ecriture\.reglement_lecture$/);
   });
   it("respecte le compte bancaire choisi pour le dossier", async () => {
     const f = await piece("banque-du-dossier", "facture_achat");

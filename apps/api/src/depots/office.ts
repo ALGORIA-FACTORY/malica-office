@@ -1231,12 +1231,11 @@ export const office = {
     );
     if (deja[0]) return deja[0].id;
     if (r.ttc === null)
-      throw Object.assign(
-        new Error("Le montant de la facture doit être confirmé avant inscription du règlement."),
-        { code: "22023" },
-      );
+      throw Object.assign(new Error("refus.ecriture.reglement_total_a_confirmer"), {
+        code: "22023",
+      });
     if (r.retenue.cas === "a_confirmer")
-      throw Object.assign(new Error("Confirmez le traitement de la retenue avant inscription."), {
+      throw Object.assign(new Error("refus.retenue.a_confirmer"), {
         code: "22023",
       });
     // Redemander rend la même proposition (ANO-006) : une proposition encore
@@ -1379,11 +1378,10 @@ export const office = {
     );
     const e = rows[0];
     if (e && e.nature === "reglement" && e.reverses_id === null && e.status === "proposee") {
-      if (!e.paiement_id) throw refusMetier("Un règlement sans paiement ne s'inscrit pas.");
+      if (!e.paiement_id) throw refusMetier("refus.ecriture.reglement_introuvable");
       const r = await propositionDeReglement(db, e.paiement_id, qualificationLue(e.qualification));
       if (!r.ok) throw refusMetier(r.raison);
-      if (r.retenue.cas === "a_confirmer")
-        throw refusMetier("Confirmez le traitement de la retenue avant inscription.");
+      if (r.retenue.cas === "a_confirmer") throw refusMetier("refus.retenue.a_confirmer");
       const proposees = (await lignesDe(db, [ecritureId])).get(ecritureId) ?? [];
       const attendues = r.ecriture.lignes;
       if (

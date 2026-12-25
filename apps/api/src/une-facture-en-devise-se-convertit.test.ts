@@ -1113,7 +1113,7 @@ describe("une facture en devise se convertit", { skip: !BASE_CONFIGUREE }, () =>
     const tropTot = await regler(avant, null, "2026-10-02");
     const sansFacture = (await propositionDuReglement(tropTot)) as ReglementRefus;
     assert.equal(sansFacture.ok, false);
-    assert.match(sansFacture.raison, /facture au journal/);
+    assert.equal(sansFacture.raison, "refus.ecriture.reglement_facture_d_abord");
     assert.equal(sansFacture.coursASaisir, undefined);
 
     const id = await auJournal("2026-10-05", "3.3000");
@@ -1169,6 +1169,17 @@ describe("une facture en devise se convertit", { skip: !BASE_CONFIGUREE }, () =>
       cabinetFait("office.saisirLeCoursDuReglement", paiement, "3.5000", 1),
       /refus\.cours\.ecriture_vivante/,
     );
+
+    // Un autre règlement du même jour déroge au cours : celui qui est inscrit garde le sien.
+    const autre = await auJournal("2026-10-07", "3.3000");
+    const voisin = await regler(autre, null, "2026-10-12");
+    const deroge = (await cabinetFait("office.saisirLeCoursDuReglement", voisin, "3.6000", 1, {
+      motif: "Cours de la banque",
+      portee: "dossier",
+    })) as ReglementOk;
+    assert.equal(deroge.change?.cours.taux, "3.6");
+    const garde = (await propositionDuReglement(paiement)) as ReglementOk;
+    assert.deepEqual(garde.change, juge.change);
   });
 
   it("deux acomptes à deux cours : le dernier solde la dette au millime, avec un gain", async () => {

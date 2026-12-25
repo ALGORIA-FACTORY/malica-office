@@ -60,7 +60,7 @@ export type QualificationDeRetenue = z.infer<typeof schemaDeQualification>;
 /** Lit une qualification reçue ; rien d'autre que ses champs n'est gardé. */
 export function lireLaQualification(entree: unknown): QualificationDeRetenue {
   const r = schemaDeQualification.safeParse(entree);
-  if (!r.success) throw new RetenueNonQualifiee("Qualification fiscale illisible.");
+  if (!r.success) throw new RetenueNonQualifiee("refus.retenue.illisible");
   return r.data;
 }
 
@@ -125,54 +125,48 @@ export function constaterLaRetenue(e: EntreeRetenue): ConstatDeRetenue {
   };
   const decimal = (v: string) => {
     if (typeof v !== "string" || !/^\d+(\.\d+)?$/.test(v))
-      return refuse("Montant fiscal invalide.");
+      return refuse("refus.retenue.montant_invalide");
     const d = D(v);
     if (!d.isFinite() || !d.eq(D(toFixedStr(d, e.decimales))))
-      return refuse("La précision du montant dépasse celle de la devise.");
+      return refuse("refus.retenue.precision");
     return d;
   };
   if (!Array.isArray(q.codes) || typeof q.justification !== "string")
-    return refuse("Qualification fiscale illisible.");
-  if (q.codes.length > 0 && !q.justification.trim())
-    return refuse("Une retenue déclarée exige la référence du certificat ou une justification.");
+    return refuse("refus.retenue.illisible");
+  if (q.codes.length > 0 && !q.justification.trim()) return refuse("refus.retenue.justification");
   // Au-dessus d'un seuil, ne rien retenir est une décision : elle se motive
   // (exonération, attestation, nature de l'opération). Sous le seuil, rien.
   if (q.codes.length === 0 && !q.justification.trim() && unSeuilEstAtteint(e, e.ttc))
-    return refuse("Au-dessus du seuil, dites pourquoi aucune retenue n'est opérée.");
+    return refuse("refus.retenue.motif_sans_retenue");
   const ttc = decimal(e.ttc);
   const paye = decimal(e.paye);
   const brut = decimal(q.baseReglee);
-  if (brut.lte(0) || brut.gt(ttc) || paye.lte(0))
-    return refuse("La part brute réglée doit être positive et ne pas dépasser la facture.");
-  if (new Set(q.codes).size !== q.codes.length)
-    return refuse("Une retenue ne peut pas être comptée deux fois.");
+  if (brut.lte(0) || brut.gt(ttc) || paye.lte(0)) return refuse("refus.retenue.part_brute");
+  if (new Set(q.codes).size !== q.codes.length) return refuse("refus.retenue.en_double");
   const familles = new Set<string>();
   const retenues: RetenueConstatee[] = q.codes.map((code) => {
     const t = e.taux.find((t) => t.code === code);
-    if (!t) return refuse("Retenue absente du référentiel applicable à la date du paiement.");
+    if (!t) return refuse("refus.retenue.hors_referentiel");
     const famille = t.famille ?? "ir";
-    if (familles.has(famille))
-      return refuse("Deux retenues de même famille ne se cumulent pas ici.");
+    if (familles.has(famille)) return refuse("refus.retenue.meme_famille");
     familles.add(famille);
     const seuil = t.seuil !== undefined ? t.seuil : e.seuil;
-    if (seuil !== null && ttc.lt(D(seuil)))
-      return refuse("Le seuil de cette retenue n'est pas atteint.");
+    if (seuil !== null && ttc.lt(D(seuil))) return refuse("refus.retenue.seuil_non_atteint");
     let base = q.assietteIR ? decimal(q.assietteIR) : brut;
-    if (base.lte(0) || base.gt(brut)) return refuse("L'assiette IR dépasse la part brute réglée.");
+    if (base.lte(0) || base.gt(brut)) return refuse("refus.retenue.assiette");
     if (t.base === "tva") {
-      if (!q.tvaReglee || !e.tva) return refuse("La TVA de la part réglée est nécessaire.");
+      if (!q.tvaReglee || !e.tva) return refuse("refus.retenue.tva_requise");
       base = decimal(q.tvaReglee);
       if (base.lte(0) || base.gt(decimal(e.tva)) || base.gt(brut))
-        return refuse("La TVA réglée dépasse la TVA de la facture ou la part brute.");
+        return refuse("refus.retenue.tva_trop_grande");
     }
     const montant = retenueSurAssiette(base, t.taux, e.decimales);
-    if (D(montant).lte(0)) return refuse("Le montant de retenue doit être positif.");
+    if (D(montant).lte(0)) return refuse("refus.retenue.montant_positif");
     return { code, taux: t.taux, libelle: t.libelle, famille, montant };
   });
   const total = retenues.reduce((a, r) => a.plus(r.montant), D(0));
   // Aucun ajustement de taxe pour absorber un écart : cash + taxes = brut strictement.
-  if (!paye.plus(total).eq(brut))
-    return refuse("Le net payé et les retenues ne correspondent pas à la part brute réglée.");
+  if (!paye.plus(total).eq(brut)) return refuse("refus.retenue.net_et_retenues");
   const premiere = retenues[0];
   if (!premiere) return { cas: "sans_objet" };
   return {

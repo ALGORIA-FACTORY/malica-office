@@ -47,7 +47,8 @@ end $function$;
 
 -- --- 2. Un règlement en devise s'inscrit dans la devise du dossier ---------------------------------
 
--- Le cours d'un règlement : celui que la règle de change du dossier désigne au jour payé.
+-- Le cours d'un règlement : celui que son écriture vivante porte ; tant qu'il n'est pas inscrit,
+-- celui que la règle de change du dossier désigne au jour payé.
 create or replace function app.cours_du_reglement(p_paiement uuid)
 returns table (
   devise text, vers_devise text, jour date, source text,
@@ -58,7 +59,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select p.devise, o.currency, p.paye_le, g.source,
+  select p.devise, o.currency, p.paye_le, coalesce(inscrit.source, g.source),
          c.id, c.date_du_cours, c.taux, c.unite, c.taux / c.unite
     from capture.paiements p
     join identity.organizations o on o.id = p.tenant_id
@@ -66,15 +67,28 @@ as $$
      select max(r.valeur) filter (where r.code = 'change.source') as source,
             max(r.valeur) filter (where r.code = 'change.recul_jours')::integer as recul
        from app.regle_de_change(p.tenant_id, p.pack_version_id, p.paye_le) r) g
-    left join lateral app.cours_applicable(p.tenant_id, p.devise, o.currency, p.paye_le, g.source,
-                                           g.recul) c on true
+    -- Un cours saisi ensuite pour le même jour ne change pas un règlement déjà inscrit.
+    left join lateral (
+      select x.id, x.date_du_cours, x.taux, x.unite, x.source
+        from socle.ecritures e
+        join socle.ecriture_lignes l on l.ecriture_id = e.id and l.cours_id is not null
+        join parametrage.cours_de_change x on x.id = l.cours_id
+       where e.paiement_id = p.id and e.nature = 'reglement' and app.ecriture_vivante(e.id)
+       limit 1) inscrit on true
+    left join lateral (
+      select inscrit.id, inscrit.date_du_cours, inscrit.taux, inscrit.unite
+       where inscrit.id is not null
+      union all
+      select a.id, a.date_du_cours, a.taux, a.unite
+        from app.cours_applicable(p.tenant_id, p.devise, o.currency, p.paye_le, g.source, g.recul) a
+       where inscrit.id is null) c on true
    where p.id = p_paiement and p.paye_le is not null and p.devise <> o.currency
      and app.piece_lisible(p.piece_id)
 $$;
 
 comment on function app.cours_du_reglement(uuid) is
   'Le cours qui convertit un règlement en devise : la source et le recul de la règle de change du '
-  'dossier, au jour payé. Aucune ligne si le règlement est dans la devise du dossier.';
+  'dossier, au jour payé ; une fois inscrit, le cours de son écriture. Aucune ligne si le règlement est dans la devise du dossier.';
 
 revoke all on function app.cours_du_reglement(uuid) from public, anon;
 grant execute on function app.cours_du_reglement(uuid) to authenticated;

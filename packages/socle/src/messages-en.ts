@@ -2725,6 +2725,64 @@ export const en: Dict = {
     "Record the cancellation of the previous payment first: otherwise the invoice would be paid twice in the journal.",
   "refus.ecriture.reglement_annule": "The payment is cancelled, or does not match the document.",
   "refus.ecriture.reglement_d_une_autre_piece": "This payment does not belong to this document.",
+  "refus.ecriture.reglement_introuvable": "This payment does not exist, or cannot be read here.",
+  "refus.ecriture.reglement_facture_d_abord":
+    "Post the invoice to the journal first: its rate sets the debt to settle.",
+  "refus.ecriture.reglement_sans_regle_de_change": "This file has no exchange-rate rule set up.",
+  "refus.ecriture.reglement_cours_a_saisir": "Enter the rate for the payment date.",
+  "refus.ecriture.reglement_comptes_de_change":
+    "Several exchange accounts are set up: specify the one for this file.",
+  "refus.ecriture.reglement_sans_effet": "This payment was cancelled: it produces no entry.",
+  "refus.ecriture.reglement_rien_a_ecrire": "No amount was paid: there is nothing to post.",
+  "refus.ecriture.reglement_sens":
+    "Purchase or sale: the document’s direction still has to be confirmed.",
+  "refus.ecriture.reglement_comptes_de_tresorerie":
+    "Several cash accounts are set up: specify the one for this file.",
+  "refus.ecriture.reglement_autre_devise":
+    "This payment is in {devise} and the invoice in {facture}: the company must correct it first.",
+  "refus.ecriture.reglement_lecture":
+    "The invoice must be fully read before the payment entry is proposed.",
+  "refus.ecriture.reglement_precision": "An amount has more decimals than its currency allows.",
+  "refus.ecriture.reglement_compte_du_tiers": "The posted third-party account has to be checked.",
+  "refus.ecriture.reglement_retenue_en_devise":
+    "Withholding on a foreign-currency payment is posted as a free entry: accounting sets its rate.",
+  "refus.ecriture.reglement_comptes_de_retenue":
+    "Several withholding tax accounts are set up: specify the one for this file.",
+  "refus.ecriture.reglement_devises_melees":
+    "This invoice’s payments are in different currencies: an exchange reconciliation is needed.",
+  "refus.ecriture.reglement_trop_regle":
+    "Payments and withholding exceed the invoice debt: check the overpayment.",
+  "refus.ecriture.reglement_total_a_confirmer":
+    "Confirm the invoice amount before posting its payment.",
+  "refus.ecriture.reglement_decimales": "The currency’s decimals are missing from the settings.",
+  "refus.ecriture.reglement_sans_date": "The payment date is missing.",
+  "refus.ecriture.reglement_moyen_sans_compte": "This payment method has no cash account.",
+  "refus.ecriture.reglement_moyen_sans_journal": "This payment method has no journal set up.",
+  "refus.ecriture.reglement_tiers_sans_compte": "The third-party account is not set up.",
+  "refus.ecriture.reglement_retenue_invalide": "The withholding amount cannot be read.",
+  "refus.ecriture.reglement_retenue_sans_compte":
+    "The account for the “{libelle}” withholding is not set up.",
+  "refus.ecriture.reglement_dette_soldee": "The invoice debt is already settled in the books.",
+  "refus.ecriture.reglement_sans_compte_de_perte": "The exchange loss account is not set up.",
+  "refus.ecriture.reglement_sans_compte_de_gain": "The exchange gain account is not set up.",
+  "refus.retenue.a_confirmer": "Confirm how withholding is handled before posting.",
+  "refus.retenue.illisible": "The withholding answer cannot be read: start again.",
+  "refus.retenue.montant_invalide": "A withholding amount cannot be read.",
+  "refus.retenue.precision": "A withholding amount has more decimals than the currency allows.",
+  "refus.retenue.justification": "Give the withholding certificate reference, or a justification.",
+  "refus.retenue.motif_sans_retenue": "Above the threshold, say why nothing is withheld.",
+  "refus.retenue.part_brute":
+    "The gross amount settled must be positive and not exceed the invoice.",
+  "refus.retenue.en_double": "A withholding is not counted twice.",
+  "refus.retenue.hors_referentiel": "This withholding is not set up at the payment date.",
+  "refus.retenue.meme_famille": "Two withholdings of the same kind cannot be combined here.",
+  "refus.retenue.seuil_non_atteint": "The threshold for this withholding is not reached.",
+  "refus.retenue.assiette": "The withholding base exceeds the gross amount settled.",
+  "refus.retenue.tva_requise": "The VAT on the amount settled is needed.",
+  "refus.retenue.tva_trop_grande": "The VAT settled exceeds the invoice VAT or the gross amount.",
+  "refus.retenue.montant_positif": "The withholding amount must be positive.",
+  "refus.retenue.net_et_retenues":
+    "Net paid plus withholding does not equal the gross amount settled.",
   "refus.ecriture.reglement_hors_paiement":
     "This payment entry does not match its payment: journal, cash account, third party or amount.",
   "refus.ecriture.deja_inscrite":

@@ -6,6 +6,7 @@ import {
   type EcritureDeReglement,
 } from "@malica/socle/use-cases/ecriture-de-reglement";
 import { D } from "@malica/socle/domain/decimal";
+import { refusAvecValeurs } from "@malica/socle/refus-a-dire";
 import { contrepartieDuDocument } from "@malica/socle/domain/contrepartie";
 import { referenceDuDocument } from "@malica/socle/use-cases/libelle-de-piece";
 import {
@@ -150,19 +151,18 @@ async function convertirLeReglement(
     [paiementId],
   );
   const r = rows[0];
-  if (!r) return { ok: false, raison: "Ce règlement n'existe pas, ou n'est pas lisible ici." };
+  if (!r) return { ok: false, raison: "refus.ecriture.reglement_introuvable" };
   if (!r.compte_tiers || !r.dette || !r.dette_totale || !r.cours_facture)
     return {
       ok: false,
-      raison: "Inscrivez d'abord la facture au journal : son cours fixe la dette à solder.",
+      raison: "refus.ecriture.reglement_facture_d_abord",
     };
-  if (!r.source)
-    return { ok: false, raison: "Aucune règle de change n'est au paramétrage de ce dossier." };
+  if (!r.source) return { ok: false, raison: "refus.ecriture.reglement_sans_regle_de_change" };
   const coursDeLaFacture = { taux: r.cours_facture, date: r.cours_facture_date };
   if (!r.cours_id || !r.tresorerie || !r.taux || !r.taux_unitaire || !r.date_du_cours)
     return {
       ok: false,
-      raison: "Saisissez le cours du jour du règlement : rien ne se propose sans lui.",
+      raison: "refus.ecriture.reglement_cours_a_saisir",
       coursASaisir: {
         devise: r.devise,
         versDevise: r.vers_devise,
@@ -178,7 +178,7 @@ async function convertirLeReglement(
   if (perte === AMBIGU || gain === AMBIGU)
     return {
       ok: false,
-      raison: "Plusieurs comptes de change sont configurés : précisez le compte du dossier.",
+      raison: "refus.ecriture.reglement_comptes_de_change",
     };
   const { rows: noms } = await db.query<{ code: string; libelle: string }>(
     `select code, libelle from ref.account_roles where code in ('PERTE_CHANGE', 'GAIN_CHANGE')`,
@@ -264,18 +264,17 @@ export async function propositionDeReglement(
     [paiementId],
   );
   const l = rows[0];
-  if (!l) return { ok: false, raison: "Ce règlement n'existe pas, ou n'est pas lisible ici." };
+  if (!l) return { ok: false, raison: "refus.ecriture.reglement_introuvable" };
 
   // Un paiement éteint n'engage plus rien : lui faire produire une écriture
   // ferait entrer en comptabilité un fait que la personne a annulé.
-  if (l.eteint)
-    return { ok: false, raison: "Ce règlement a été annulé : il ne produit aucune écriture." };
+  if (l.eteint) return { ok: false, raison: "refus.ecriture.reglement_sans_effet" };
   if (l.montant_mineur === null || l.paye_le === null)
-    return { ok: false, raison: "Aucun montant n'a été réglé : il n'y a rien à écrire." };
+    return { ok: false, raison: "refus.ecriture.reglement_rien_a_ecrire" };
   if (!SENS_CONNU.has(l.document_kind ?? ""))
     return {
       ok: false,
-      raison: "Le sens de la pièce n'est pas tranché : achat ou vente reste à confirmer.",
+      raison: "refus.ecriture.reglement_sens",
     };
   const sens = l.document_kind as "facture_achat" | "facture_vente";
 
@@ -291,7 +290,7 @@ export async function propositionDeReglement(
     if (compte === AMBIGU)
       return {
         ok: false,
-        raison: "Plusieurs comptes de trésorerie sont configurés : précisez le compte du dossier.",
+        raison: "refus.ecriture.reglement_comptes_de_tresorerie",
       };
     compteTresorerie = compte;
   }
@@ -339,12 +338,15 @@ export async function propositionDeReglement(
   if (piece && piece.devise_de_la_piece !== l.devise)
     return {
       ok: false,
-      raison: `Ce règlement est inscrit en ${l.devise} et la facture est en ${piece.devise_de_la_piece} : la société le corrige d'abord.`,
+      raison: refusAvecValeurs("refus.ecriture.reglement_autre_devise", {
+        devise: l.devise,
+        facture: piece.devise_de_la_piece ?? "",
+      }),
     };
   if (piece?.payload && piece.ttc_mineur === null)
     return {
       ok: false,
-      raison: "La lecture courante doit être analysée avant de proposer le règlement.",
+      raison: "refus.ecriture.reglement_lecture",
     };
   const tiers = piece?.payload
     ? contrepartieDuDocument({ ...piece.payload, document_kind: sens })
@@ -357,7 +359,7 @@ export async function propositionDeReglement(
   // Une unité mineure hors entier sûr n'est jamais arrondie silencieusement.
   const mineurs = [l.montant_mineur, piece?.ttc_mineur, piece?.tva_mineur].filter((v) => v != null);
   if (mineurs.some((v) => !Number.isSafeInteger(Number(v))))
-    return { ok: false, raison: "Le montant dépasse la précision prise en charge." };
+    return { ok: false, raison: "refus.ecriture.reglement_precision" };
   const paye = depuisUniteMineure(Number(l.montant_mineur), decimales);
   let ttc =
     piece?.ttc_mineur != null ? depuisUniteMineure(Number(piece.ttc_mineur), decimales) : null;
@@ -392,7 +394,7 @@ export async function propositionDeReglement(
   );
   let counterparty = change?.compteTiers ?? comptes[0]?.compte ?? "";
   if (!change && comptes[0]?.compte === "")
-    return { ok: false, raison: "Le compte du tiers inscrit doit être vérifié." };
+    return { ok: false, raison: "refus.ecriture.reglement_compte_du_tiers" };
   if (!change && comptes[0]?.compte == null) {
     const { rows: mapping } = await db.query<{ counterparty_account: string }>(
       `select distinct counterparty_account from ref_account_mappings_v
@@ -449,8 +451,7 @@ export async function propositionDeReglement(
     if (change && (qualification?.codes.length ?? 0) > 0)
       return {
         ok: false,
-        raison:
-          "Une retenue à la source sur un règlement en devise se passe en écriture libre : son cours est à fixer par la comptabilité.",
+        raison: "refus.ecriture.reglement_retenue_en_devise",
       };
     try {
       retenue = constaterLaRetenue({
@@ -479,8 +480,7 @@ export async function propositionDeReglement(
         if (compte === AMBIGU)
           return {
             ok: false,
-            raison:
-              "Plusieurs comptes de retenue à la source sont configurés : précisez le compte du dossier.",
+            raison: "refus.ecriture.reglement_comptes_de_retenue",
           };
         lignesDeRetenue.push({
           montant: r.montant,
@@ -508,7 +508,7 @@ export async function propositionDeReglement(
     if (autres.some((p) => p.devise !== l.devise))
       return {
         ok: false,
-        raison: "Les règlements en devises différentes nécessitent un rapprochement de change.",
+        raison: "refus.ecriture.reglement_devises_melees",
       };
     const total = autres.reduce(
       (a, p) =>
@@ -519,8 +519,7 @@ export async function propositionDeReglement(
     if (total > enUnitesExactes(ttc, decimales))
       return {
         ok: false,
-        raison:
-          "Le cumul des paiements et retenues dépasse la dette de la facture : vérifiez le trop-perçu.",
+        raison: "refus.ecriture.reglement_trop_regle",
       };
   }
 

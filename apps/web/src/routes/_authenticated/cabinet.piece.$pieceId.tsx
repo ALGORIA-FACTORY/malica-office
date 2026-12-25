@@ -93,7 +93,7 @@ import {
 import { montantDuTitre } from "@/lib/file-cabinet";
 import { apresLaReponse } from "@/lib/demande-sur-piece";
 import { doutesOuverts, LISTE_DES_DOUTES } from "@/lib/doutes-de-lecture";
-import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { direUnRefus, texteDeLErreur } from "@/lib/erreur-lisible";
 import { estUnIdentifiant } from "@/lib/identifiant";
 
 export const Route = createFileRoute("/_authenticated/cabinet/piece/$pieceId")({
@@ -1901,7 +1901,7 @@ function EcritureDuReglement({
     return (
       <div className="grid gap-3">
         <CoursDuReglement paiementId={paiementId} proposition={r} onRelu={relire} />
-        <p className="text-[12px] text-muted-foreground">{r.raison}</p>
+        <p className="text-[12px] text-muted-foreground">{direUnRefus(r.raison)}</p>
         {qualification ? (
           <button type="button" onClick={() => setQualification(undefined)}>
             {t("cab.retenue.edit")}

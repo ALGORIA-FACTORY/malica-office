@@ -5389,6 +5389,7 @@ export type PropositionDeReglement =
   /** `coursASaisir` : il ne manque que le cours du jour du règlement ; celui de la facture se lit à côté. */
   | {
       ok: false;
+      /** La clé du refus, et ses valeurs : l'écran la dit dans la langue de la personne. */
       raison: string;
       coursASaisir?: CoursASaisir;
       coursDeLaFacture?: ChangeDUnReglement["coursDeLaFacture"];
