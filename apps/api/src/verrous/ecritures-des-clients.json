@@ -65,6 +65,7 @@
         "public.cabinet_obligation_definir",
         "public.cabinet_obligation_propre_creer",
         "public.cabinet_reglages_definir",
+        "public.capture_lecture_corriger",
         "public.capture_piece_register",
         "public.capture_precision_persist",
         "public.capture_sceller_empreinte",
@@ -280,7 +281,7 @@
     {
       "objet": "capture.precisions",
       "privilege": "INSERT",
-      "chemins": ["public.capture_precision_persist"]
+      "chemins": ["public.capture_lecture_corriger", "public.capture_precision_persist"]
     },
     {
       "objet": "capture.rangements_prives",

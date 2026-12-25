@@ -46,6 +46,8 @@ const HAUTEURS_D_UN_EN_TETE: f64 = 2.5;
 /// Une rangée de texte sous une ligne datée en est le complément si elle la suit à moins de
 /// tant de hauteurs de rangée.
 const HAUTEURS_D_UN_COMPLEMENT: f64 = 2.0;
+/// Le plus long code d'opération imprimé en tête de ligne, en signes.
+const CODE_D_OPERATION_MAX: usize = 6;
 
 /// Une gouttière entre deux sous-colonnes du libellé vaut au moins tant de hauteurs de jeton.
 const HAUTEURS_D_UNE_GOUTTIERE: f64 = 1.5;
@@ -881,6 +883,9 @@ struct Mouvement {
     libelle_texte: Vec<String>,
     complement: Vec<RefJeton>,
     complement_texte: Vec<String>,
+    /// Le code d'opération imprimé AVANT la date d'opération, hors de toute colonne nommée
+    /// (« 71 11/09/2026 CION/VIRT INTERNET ») : ni le libellé, ni son complément.
+    code: Option<(String, RefJeton)>,
     mouvement: Option<Montant>,
     /// Deux montants de mouvement sur la ligne : débit ET crédit (P12).
     double: bool,
@@ -1385,10 +1390,17 @@ fn lire_une_rangee(
             (None, Some(_)) => date_op.is_some(),
             _ => date_op.is_some() && c_val.is_some(),
         };
-        if est_valeur {
-            date_val.get_or_insert(j);
+        // Deux dates pour une colonne : la plus proche de son centre (« FRAIS TENUE COMPTE AU
+        // 30/09/2026 » avant la date de valeur, relevé réel du 24 décembre 2026 : la date du
+        // libellé prenait la place de la date de valeur, imprimée sous sa colonne).
+        let (place, colonne) = if est_valeur {
+            (&mut date_val, c_val)
         } else {
-            date_op.get_or_insert(j);
+            (&mut date_op, c_op)
+        };
+        let ecart = |d: &Jeton| colonne.map(|c| (c.centre() - (d.x0 + d.x1) / 2.0).abs());
+        if place.is_none_or(|d| ecart(j).zip(ecart(d)).is_some_and(|(n, a)| n < a)) {
+            *place = Some(j);
         }
     }
     let mots: Vec<&Jeton> = autres
@@ -1516,6 +1528,7 @@ fn lire_une_rangee(
             libelle_texte: Vec::new(),
             complement: Vec::new(),
             complement_texte: Vec::new(),
+            code: None,
             mouvement: None,
             double: dans_les_mouvements.len() > 1,
             solde: None,
@@ -1530,11 +1543,33 @@ fn lire_une_rangee(
         if let Some(v) = par_colonne.get("solde") {
             m.solde = montant_de_cellule(v, "solde", None);
         }
+        // Le code d'opération : UN mot court, imprimé avant la date d'opération et hors de la
+        // colonne du libellé (relevé réel du 24 décembre 2026 : « 71 », « 53 », « 12 » en tête
+        // de chaque ligne, sous aucun en-tête ; il passait pour le libellé, et le vrai libellé
+        // pour son complément).
+        let c_lib = cols.de("libelle");
+        let avant_la_date: Vec<&Jeton> = date_op
+            .map(|d| {
+                mots.iter()
+                    .copied()
+                    .filter(|j| j.x1 <= d.x0 && c_lib.is_none_or(|c| j.x1 <= c.x0))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if let [j] = avant_la_date.as_slice() {
+            let t = j.texte.trim();
+            if (1..=CODE_D_OPERATION_MAX).contains(&t.chars().count())
+                && t.chars().all(|c| c.is_alphanumeric())
+            {
+                m.code = Some((t.to_string(), rf(j)));
+            }
+        }
         // Le libellé : les mots avant la première colonne de montants.
         let libelle: Vec<&Jeton> = mots
             .iter()
             .copied()
             .filter(|j| cols.hors_des_montants(j))
+            .filter(|j| !m.code.as_ref().is_some_and(|(_, r)| *r == rf(j)))
             .filter(|j| sens_ecrit(&[*j], lx).is_none() || j.texte.chars().count() > 3)
             .collect();
         for j in &libelle {
@@ -1545,8 +1580,12 @@ fn lire_une_rangee(
         return;
     }
 
-    // Une rangée de mots sous une ligne datée, proche : son complément.
-    if par_colonne.is_empty() && date_op.is_none() && !mots.is_empty() {
+    // Une rangée de mots sous une ligne datée, proche : son complément. Pas après une ancre
+    // (les totaux, un solde) venue sous la ligne : ce qui suit est le pied de la page (relevé
+    // réel du 24 décembre 2026 : le RIB, le titulaire et l'avis à la clientèle, sous « TOTAUX »,
+    // finissaient dans le complément de la dernière ligne).
+    let ancre_apres = ancres.last().is_some_and(|a| a.rang == mouvements.len());
+    if par_colonne.is_empty() && date_op.is_none() && !mots.is_empty() && !ancre_apres {
         if let Some(m) = mouvements.last_mut() {
             let haut = r.y - r.h / 2.0;
             if m.page == r.page && haut - m.bas <= HAUTEURS_D_UN_COMPLEMENT * m.h {
@@ -1891,6 +1930,9 @@ pub fn lire_le_releve(entree: &EntreeReleve) -> SortieReleve {
         }
         if let (Some(c), Some((d, r))) = (champ(&s.lignes, "date_valeur"), m.date_valeur.clone()) {
             l.insert(c, valeur(d, vec![r], "conforme"));
+        }
+        if let (Some(c), Some((code, r))) = (champ(&s.lignes, "code"), m.code.clone()) {
+            l.insert(c, valeur(code, vec![r], "conforme"));
         }
         // Les mots de la ligne, en deux sous-colonnes si une gouttière les coupe.
         let mots: Vec<(&RefJeton, &String)> =

@@ -763,6 +763,11 @@ export interface ReferentialRepository {
        * elle s'établit (`ref.document_types.etabli_par_malica`).
        */
       etabliParMalica: boolean;
+      /**
+       * La fin de la lecture demande « Déjà payée ? » pour ce type
+       * (`ref.document_types.se_regle_a_la_capture`).
+       */
+      seRegleALaCapture: boolean;
     }>
   >;
   /**
@@ -2295,7 +2300,27 @@ export interface CaptureRepository {
    * être relu : soldes, lignes, résolutions, voix, et ce qui se ferme. `null` : une facture, ou une
    * pièce que rien n'a lue sous une grille typée.
    */
-  vueDeLaLecture(pieceId: string, locale?: string): Promise<VueDeLaLecture | null>;
+  vueDeLaLecture(
+    pieceId: string,
+    locale?: string,
+    /** `revue` : aussi les rubriques que seule la revue de la comptabilité montre. */
+    options?: { readonly revue?: boolean },
+  ): Promise<VueDeLaLecture | null>;
+  /**
+   * Corriger la lecture d'une pièce typée au crayon (l'en-tête et les lignes d'un relevé) : des
+   * précisions datées et signées, jamais une modification de la lecture. Un montant s'écrit en
+   * décimal ; une valeur nulle vide la case ; redire la valeur lue la confirme. Le débit et le
+   * crédit d'une ligne s'envoient ensemble, l'un des deux nul. Pour la société comme pour le
+   * cabinet ; refusé une fois les lignes du relevé importées.
+   */
+  corrigerLaLecture(
+    pieceId: string,
+    corrections: readonly {
+      readonly champ: string;
+      readonly rang: number | null;
+      readonly valeur: string | null;
+    }[],
+  ): Promise<{ corrigees: number }>;
   /**
    * Les octets d'une pièce seuls, pour son aperçu dans une liste — sans sa
    * lecture, ses citations ni ses jetons. `null` quand la ligne existe mais
