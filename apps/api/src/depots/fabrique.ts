@@ -303,6 +303,7 @@ export const fabrique = {
       decide_le: string | null;
       exemples: number;
       champs: number | null;
+      peut_decider: boolean;
     }>(
       `select v.id as version_id, v.recette_id, v.rang,
               r.libelle, r.signature_cle, r.portee::text as portee,
@@ -312,7 +313,10 @@ export const fabrique = {
                 where rve.recette_version_id = v.id)::int as exemples,
               case when jsonb_typeof(v.definition -> 'champs') = 'object'
                    then (select count(*) from jsonb_object_keys(v.definition -> 'champs'))::int
-              end as champs
+              end as champs,
+              -- Le droit de décider, tel que la politique d'écriture des promotions le tient.
+              (v.tenant_id in (select app.member_orgs())
+                and app.has_org_role(v.tenant_id, array['dirigeant', 'expert'])) as peut_decider
          from fabrique.recette_versions v
          join fabrique.recettes r on r.id = v.recette_id
          left join fabrique.etat_des_recettes_v e on e.recette_version_id = v.id
@@ -333,6 +337,7 @@ export const fabrique = {
       decideLe: r.decide_le,
       exemples: Number(r.exemples),
       champs: r.champs === null ? null : Number(r.champs),
+      peutDecider: r.peut_decider,
     }));
   },
 

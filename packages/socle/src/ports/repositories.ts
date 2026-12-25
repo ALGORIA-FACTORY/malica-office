@@ -7507,6 +7507,8 @@ export interface RecetteDeLaFabrique {
   exemples: number;
   /** Combien de champs elle désigne. `null` si la définition n'en déclare pas. */
   champs: number | null;
+  /** L'appelant peut-il activer, reprendre, suspendre, retirer ? La base le dit, pas l'écran. */
+  peutDecider: boolean;
 }
 
 /** Une décision inscrite sur une version. Elles se lisent toutes, jamais la seule dernière. */

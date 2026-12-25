@@ -838,35 +838,38 @@ function CarteDeRecette({ tenantId, version }: { tenantId: string; version: Rece
           <p className="text-[11.5px] leading-[1.45] text-muted-foreground">
             {t("cab.lecteurs.motif.pourquoi")}
           </p>
-          <div className="flex flex-wrap gap-2">
-            {version.etat === "observation" ? (
-              <ActionButton
-                variant="ink"
-                disabled={!pret}
-                onClick={() => promouvoir.mutate("active")}
-              >
-                {t("cab.lecteurs.activer")}
-              </ActionButton>
-            ) : null}
-            {/* La reprise d'une recette suspendue. Elle n'existait pas tant que
+          {/* Qui ne décide pas ne voit pas ces boutons : la base les refuserait. */}
+          {version.peutDecider ? (
+            <div className="flex flex-wrap gap-2">
+              {version.etat === "observation" ? (
+                <ActionButton
+                  variant="ink"
+                  disabled={!pret}
+                  onClick={() => promouvoir.mutate("active")}
+                >
+                  {t("cab.lecteurs.activer")}
+                </ActionButton>
+              ) : null}
+              {/* La reprise d'une recette suspendue. Elle n'existait pas tant que
                 l'écran ne voyait pas les suspendues — la base, elle, la permet,
                 et elle exige son évaluation comme pour toute mise à l'épreuve. */}
-            {version.etat === "suspendue" ? (
-              <ActionButton
-                variant="ink"
-                disabled={!pret}
-                onClick={() => promouvoir.mutate("observation")}
-              >
-                {t("cab.lecteurs.reprendre")}
+              {version.etat === "suspendue" ? (
+                <ActionButton
+                  variant="ink"
+                  disabled={!pret}
+                  onClick={() => promouvoir.mutate("observation")}
+                >
+                  {t("cab.lecteurs.reprendre")}
+                </ActionButton>
+              ) : null}
+              <ActionButton disabled={!pret} onClick={() => promouvoir.mutate("suspendue")}>
+                {t("cab.lecteurs.suspendre")}
               </ActionButton>
-            ) : null}
-            <ActionButton disabled={!pret} onClick={() => promouvoir.mutate("suspendue")}>
-              {t("cab.lecteurs.suspendre")}
-            </ActionButton>
-            <ActionButton disabled={!pret} onClick={() => promouvoir.mutate("retiree")}>
-              {t("cab.lecteurs.retirer")}
-            </ActionButton>
-          </div>
+              <ActionButton disabled={!pret} onClick={() => promouvoir.mutate("retiree")}>
+                {t("cab.lecteurs.retirer")}
+              </ActionButton>
+            </div>
+          ) : null}
           <p className="text-[11.5px] leading-[1.45] text-muted-foreground">
             {t("cab.lecteurs.droit")}
           </p>

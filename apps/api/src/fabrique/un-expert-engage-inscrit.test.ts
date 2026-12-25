@@ -39,9 +39,10 @@ import { after, before, describe, it } from "node:test";
 import pg from "pg";
 
 import { creerCompte, type Utilisateur } from "../auth.ts";
-import { fermerLePool, sousIdentiteDuServeur, type Requete } from "../db.ts";
+import { fermerLePool, sousIdentite, sousIdentiteDuServeur, type Requete } from "../db.ts";
 import { fabrique } from "../depots/fabrique.ts";
 import { identite } from "../depots/identite.ts";
+import { executerRpc } from "../rpc.ts";
 
 import { VERSION_DU_LANGAGE } from "./recette.ts";
 
@@ -65,8 +66,13 @@ async function refusDe<T>(
   }
 }
 
-/** Une recette minimale : la base exige « version » et « champs », rien d'autre. */
-const DEFINITION = { version: VERSION_DU_LANGAGE, champs: {} };
+/** Une recette minimale que le validateur accepte : elle ne désigne rien. */
+const DEFINITION = {
+  version: VERSION_DU_LANGAGE,
+  sens_de_lecture: "ltr",
+  chiffres: "latins",
+  champs: {},
+};
 
 describe("un expert engagé inscrit une recette pour son mandat", { skip: !BASE_CONFIGUREE }, () => {
   const marque = `exp-${Date.now()}`;
@@ -85,6 +91,7 @@ describe("un expert engagé inscrit une recette pour son mandat", { skip: !BASE_
   let cabinet = "";
   let cabinetSansMandat = "";
   let piece = "";
+  let autrePme = "";
   let admin: pg.Pool;
 
   before(async () => {
@@ -176,7 +183,7 @@ describe("un expert engagé inscrit une recette pour son mandat", { skip: !BASE_
         `update identity.organizations
             set archived_at = now(), archived_reason = 'fixture de test automatisé'
           where id = any($1) and archived_at is null`,
-        [[pme, cabinet, cabinetSansMandat]],
+        [[pme, cabinet, cabinetSansMandat, autrePme].filter(Boolean)],
       );
       await admin.end();
     }
@@ -299,6 +306,173 @@ describe("un expert engagé inscrit une recette pour son mandat", { skip: !BASE_
       ),
     );
     assert.equal(refus, "42501", "le rôle ne compte pas : tout le cabinet inscrit");
+  });
+
+  /* --------------------- 2 BIS. ÉVALUER : LUI AUSSI, SUR CE DOSSIER SEULEMENT */
+
+  const versionDuClient = () =>
+    sousIdentiteDuServeur(
+      patron.id,
+      async (db) => (await fabrique.recettes(db, pme))[0]!.versionId,
+    );
+  const evaluations = async () =>
+    (
+      await admin.query<{ n: number }>(
+        `select count(*)::int as n from fabrique.evaluations where tenant_id = $1`,
+        [pme],
+      )
+    ).rows[0]!.n;
+  const inscrireUneEvaluation = (qui: string, tenant: string, versionId: string) =>
+    refusDe(qui, (db) =>
+      db.query(`select fabrique.evaluation_inscrire($1, $2, '{}'::jsonb, 0, '{}'::uuid[])`, [
+        tenant,
+        versionId,
+      ]),
+    );
+
+  it("l'expert engagé évalue la recette de son client, par le geste de l'écran", async () => {
+    const versionId = await versionDuClient();
+    const r = await sousIdentiteDuServeur(expert.id, (db) =>
+      fabrique.evaluerUneVersion(db, pme, versionId),
+    );
+    assert.ok(r.evaluationId);
+    assert.equal(await evaluations(), 1);
+  });
+
+  it("la mesure se calcule : ni l'expert ni le dirigeant n'en écrivent une de leur choix", async () => {
+    const versionId = await versionDuClient();
+    const avant = await evaluations();
+    const choisie = JSON.stringify({ exactitude_champs_critiques: 1, pieces_validees: 999 });
+    for (const [qui, id] of [
+      ["expert engagé", expert.id],
+      ["dirigeant", patron.id],
+    ] as const) {
+      const refus = async (sql: string, args: unknown[]) => {
+        try {
+          await sousIdentite(id, (db) => db.query(sql, args));
+          return "accepté";
+        } catch (e) {
+          return (e as Error).message;
+        }
+      };
+      assert.match(
+        await refus(
+          `insert into fabrique.evaluations (tenant_id, recette_version_id, mesures, exemples_comptes)
+           values ($1, $2, $3::jsonb, 999)`,
+          [pme, versionId, choisie],
+        ),
+        /permission denied/,
+        `${qui} : la table`,
+      );
+      assert.match(
+        await refus(`select fabrique.evaluation_inscrire($1, $2, $3::jsonb, 999, '{}'::uuid[])`, [
+          pme,
+          versionId,
+          choisie,
+        ]),
+        /refus\.reserve\.serveur$/,
+        `${qui} : la porte`,
+      );
+    }
+    assert.equal(await evaluations(), avant);
+
+    // Le geste de l'écran, avec des mesures glissées en trop : elles ne comptent pas, et l'appel
+    // garde ensuite l'origine du client.
+    const origine = await sousIdentite(expert.id, async (db) => {
+      await executerRpc(db, {
+        depot: "fabrique",
+        methode: "evaluerUneVersion",
+        args: [pme, versionId, { exactitude_champs_critiques: 1, pieces_validees: 999 }, 999],
+      });
+      const { rows } = await db.query<{ o: string }>(
+        "select current_setting('malica.origine', true) as o",
+      );
+      return rows[0]!.o;
+    });
+    assert.notEqual(origine, "serveur");
+    const { rows } = await admin.query<{ mesures: Record<string, number>; n: number }>(
+      `select mesures, exemples_comptes as n from fabrique.evaluations
+        where tenant_id = $1 order by menee_le desc limit 1`,
+      [pme],
+    );
+    assert.equal(rows[0]!.n, 0);
+    assert.notEqual(rows[0]!.mesures["pieces_validees"], 999);
+    assert.equal(rows[0]!.mesures["exactitude_champs_critiques"], undefined);
+  });
+
+  it("l'écran sait de la base qui décide : le dirigeant, pas l'expert engagé", async () => {
+    for (const [id, attendu] of [
+      [patron.id, true],
+      [expert.id, false],
+    ] as const)
+      assert.deepEqual(
+        (await sousIdentite(id, (db) => fabrique.recettes(db, pme))).map((r) => r.peutDecider),
+        [attendu],
+      );
+  });
+
+  it("ni un expert non engagé, ni un collaborateur, ni un intrus, ni la plateforme n'évaluent", async () => {
+    const versionId = await versionDuClient();
+    const avant = await evaluations();
+    const collaborateur = await creerCompte(`cev-${marque}@essai.local`, "MotDePasseTresLong2026!");
+    assert.ok(collaborateur);
+    await admin.query(
+      `insert into identity.memberships (tenant_id, user_id, role)
+       values ($1, $2, 'collaborateur')`,
+      [cabinet, collaborateur.id],
+    );
+    for (const [qui, id] of [
+      ["expert sans mandat en vigueur", autreExpert.id],
+      ["collaborateur du cabinet engagé", collaborateur.id],
+      ["intrus", intrus.id],
+      ["opérateur de la plateforme", operateur.id],
+    ] as const)
+      assert.equal(await inscrireUneEvaluation(id, pme, versionId), "42501", qui);
+    assert.equal(await evaluations(), avant);
+  });
+
+  it("l'expert engagé sur un AUTRE dossier n'évalue pas celui-ci, même sous le nom du sien", async () => {
+    const versionId = await versionDuClient();
+    const avant = await evaluations();
+    const autrePatron = await creerCompte(`pm2-${marque}@essai.local`, "MotDePasseTresLong2026!");
+    assert.ok(autrePatron);
+    const mfAutre = `${String(Date.now()).slice(-7)}F/A/M/000`;
+    autrePme = await sousIdentiteDuServeur(autrePatron.id, async (db) => {
+      const { rows } = await db.query<{ org: string }>(
+        `select public.create_organization($1, $2, $3, $4, $5, $6) as org`,
+        ["pme", `ESSAI ${marque} PME2`, "mandate", mfAutre, "TN", "TND"],
+      );
+      return rows[0]!.org;
+    });
+    await sousIdentiteDuServeur(autreExpert.id, async (db) => {
+      await identite.proposerMandat(db, cabinetSansMandat, mfAutre);
+    });
+    await sousIdentiteDuServeur(autrePatron.id, async (db) => {
+      const [propose] = await identite.mandatsProposes(db, autrePme);
+      assert.ok(propose);
+      await identite.repondreAuMandat(db, propose.id, true);
+    });
+    assert.equal(await inscrireUneEvaluation(autreExpert.id, pme, versionId), "42501");
+    assert.equal(await inscrireUneEvaluation(autreExpert.id, autrePme, versionId), "42501");
+    assert.equal(await evaluations(), avant);
+  });
+
+  it("la relation finie, l'expert n'évalue plus", async () => {
+    const versionId = await versionDuClient();
+    const avant = await evaluations();
+    const finir = (fin: string) =>
+      admin.query(
+        `update identity.engagements set ends_on = ${fin}
+          where cabinet_org_id = $1 and pme_org_id = $2`,
+        [cabinet, pme],
+      );
+    await finir("current_date - 1");
+    try {
+      assert.equal(await inscrireUneEvaluation(expert.id, pme, versionId), "42501");
+    } finally {
+      await finir("null");
+    }
+    assert.equal(await evaluations(), avant);
   });
 
   /* -------------------------------- 3. INSCRIRE N'EST PAS PROMOUVOIR */

@@ -392,6 +392,12 @@ export async function evaluerUneVersion(
       ? null
       : "données d'évaluation insuffisantes — " + mesure.absentes.join(" ; ");
 
+  /* La porte n'accepte que l'origine serveur : les mesures viennent d'être calculées ici, aucune
+     n'est reçue. La marque ne couvre que cette écriture, puis l'appel reprend la sienne. */
+  const { rows: origine } = await db.query<{ avant: string | null }>(
+    "select current_setting('malica.origine', true) as avant",
+  );
+  await db.query("select set_config('malica.origine', 'serveur', true)");
   const { rows } = await db.query<{ id: string }>(
     `select fabrique.evaluation_inscrire($1, $2, $3::jsonb, $4, $5::uuid[]) as id`,
     [
@@ -404,6 +410,7 @@ export async function evaluerUneVersion(
       [...parExemple].filter(([, e]) => e.usage === "evaluation").map(([id]) => id),
     ],
   );
+  await db.query("select set_config('malica.origine', $1, true)", [origine[0]?.avant ?? ""]);
   const evaluationId = rows[0]!.id;
 
   return {
