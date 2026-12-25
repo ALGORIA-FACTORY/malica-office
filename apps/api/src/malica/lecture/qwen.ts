@@ -41,8 +41,8 @@ export class QwenError extends Error {
   // une propriété de paramètre est la seule syntaxe qu'il ne sait pas effacer.
   readonly status: number;
   readonly retryable: boolean;
-  /** Ce que l'appelant peut faire : « tronque » se relit en bandes. */
-  readonly code: "tronque" | null;
+  /** Ce que l'appelant peut faire : « tronque » se relit en bandes, « muet » n'a vu aucun mot. */
+  readonly code: "tronque" | "muet" | null;
   /**
    * ============================ CE QUE LA FILE DURABLE LIT SUR CETTE ERREUR
    *
@@ -62,7 +62,7 @@ export class QwenError extends Error {
    * les reproduirait à l'identique, en payant.
    */
   readonly natureEchec: "panne_fournisseur" | "erreur_technique";
-  constructor(message: string, status: number, retryable: boolean, code: "tronque" | null = null) {
+  constructor(message: string, status: number, retryable: boolean, code: QwenError["code"] = null) {
     super(message);
     this.name = "QwenError";
     this.status = status;
@@ -206,6 +206,15 @@ export async function lireAvecQwen(input: {
       },
     }),
     ...(input.signal ? { signal: input.signal } : {}),
+  }).catch((e: unknown) => {
+    // Le délai dépassé garde son nom (`delaiDepasse`) ; toute autre coupure du réseau est passagère.
+    if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) throw e;
+    const cause = e instanceof Error ? (e.cause ?? e) : e;
+    throw new QwenError(
+      `Qwen injoignable : ${cause instanceof Error ? cause.message : String(cause)}`,
+      503,
+      true,
+    );
   });
 
   if (!res.ok) {
@@ -247,10 +256,10 @@ export async function lireAvecQwen(input: {
 
   const bloc = choix?.message?.content?.[0];
   const contenu = bloc?.ocr_result?.processed_text ?? bloc?.text ?? "";
-  if (contenu.trim().length === 0) throw new QwenError("relevé Qwen vide", 502, true);
+  if (contenu.trim().length === 0) throw new QwenError("relevé Qwen vide", 502, true, "muet");
 
   const tokens = versPlan(input.parseJson(contenu), input.page ?? 1);
-  if (tokens.length === 0) throw new QwenError("aucun mot situé sur la pièce", 502, true);
+  if (tokens.length === 0) throw new QwenError("aucun mot situé sur la pièce", 502, true, "muet");
 
   return {
     tokens,
