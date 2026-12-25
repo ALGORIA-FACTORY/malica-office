@@ -100,13 +100,21 @@ WORKDIR /app
 # service démarre (empreintes revérifiées), lit une page fictive et rend la
 # forme attendue sous le nom tarifé ; la géométrie de la relecture en grand
 # tombe où la lecture a vu. Une image qui ne tient pas son contrat ne se publie
-# pas. Le fichier du contrat ne reste pas dans l'image.
-COPY contrat.py /tmp/contrat/
-RUN for moteur in onnx paddle; do \
+# pas. Le fichier du contrat est monté le temps de l'épreuve : il ne reste pas
+# dans l'image.
+#
+# Le service décode des fichiers non fiables : il ne tourne pas en root. Le
+# contrat se joue sous ce même compte : des poids qu'il ne pourrait pas lire,
+# ou un dossier qu'il ne pourrait pas écrire, arrêtent la construction. Il lit
+# `/app` et n'écrit que chez lui (`HOME`, le cache de PaddleX).
+RUN useradd --system --create-home --home-dir /home/ocr --shell /usr/sbin/nologin ocr
+ENV HOME=/home/ocr
+USER ocr
+RUN --mount=type=bind,source=contrat.py,target=/tmp/contrat/contrat.py \
+    for moteur in onnx paddle; do \
       OCR_MOTEUR=$moteur OCR_MODELE_RECONNAISSANCE_ARABE=arabic_PP-OCRv5_mobile_rec \
         PYTHONPATH=/app python /tmp/contrat/contrat.py || exit 1; \
-    done \
- && rm -rf /tmp/contrat
+    done
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
   CMD curl -fsS http://127.0.0.1:8000/sante || exit 1
