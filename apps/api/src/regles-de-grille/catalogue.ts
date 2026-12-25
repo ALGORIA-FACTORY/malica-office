@@ -10,6 +10,7 @@ import {
   motsDeLaPage,
   parcourir,
   RegleIllisible,
+  type DefinitionDeChamp,
   type Definitions,
   type FormatDIdentifiant,
   type Jointure,
@@ -136,12 +137,16 @@ export async function lireLeCatalogue(
     type: TypeDeChamp;
     repetee: boolean;
     reperes: string[];
+    noyau: number | null;
     obligatoire: "oui" | "non" | "selon_cas";
     presence: string | null;
     sans_presence: string | null;
     incertain: boolean;
   }>(
     `select g.code as grille, c.code, c.type, c.repetee, c.reperes_fr || c.reperes_ar as reperes,
+            (select f.noyau_chiffres from ref.identifiant_formats f
+              where f.pack_version_id = $1 and f.kind = c.format_code and ${enVigueur("f")}
+              order by f.valid_from desc limit 1) as noyau,
             c.obligatoire, c.presence, c.sans_presence, c.source_fondement = 'incertain' as incertain
        from ref.grilles g join ref.grille_champs c on c.grille_id = g.id
       where g.pack_version_id = $1 and ${enVigueur("g")}
@@ -205,10 +210,15 @@ export async function lireLeCatalogue(
     return Number(v);
   };
 
-  const definitions = new Map<string, Map<string, Definition>>();
+  const definitions = new Map<string, Map<string, DefinitionDeChamp>>();
   for (const c of champs) {
-    const grille = definitions.get(c.grille) ?? new Map<string, Definition>();
-    grille.set(c.code, { type: c.type, repetee: c.repetee, annonce: c.reperes.length > 0 });
+    const grille = definitions.get(c.grille) ?? new Map<string, DefinitionDeChamp>();
+    grille.set(c.code, {
+      type: c.type,
+      repetee: c.repetee,
+      annonce: c.reperes.length > 0,
+      noyau: c.noyau,
+    });
     definitions.set(c.grille, grille);
   }
   return {
@@ -258,5 +268,3 @@ export async function lireLeCatalogue(
     reprisesMax: reglage(REPRISES_MAX),
   };
 }
-
-type Definition = { type: TypeDeChamp; repetee: boolean; annonce: boolean };

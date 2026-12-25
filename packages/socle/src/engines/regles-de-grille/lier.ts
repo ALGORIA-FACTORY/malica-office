@@ -24,6 +24,8 @@ export interface DefinitionDeChamp {
   readonly repetee: boolean;
   /** The grid knows words that announce it: their absence from the page means something. */
   readonly annonce: boolean;
+  /** Digits that name the holder of a tax number, printed short or whole; null for any other field. */
+  readonly noyau: number | null;
 }
 
 export type Definitions = ReadonlyMap<string, ReadonlyMap<string, DefinitionDeChamp>>;
@@ -138,10 +140,11 @@ const memeCle = (
   b: string | Decimal,
   mode: EgaliteDeJointure["mode"],
   nature: "code" | "nom",
+  noyau: number | null,
 ): boolean => {
   if (typeof a !== "string" || typeof b !== "string")
     return typeof a !== "string" && typeof b !== "string" && a.eq(b);
-  if (mode === "egal") return memeTexte(a, b, nature);
+  if (mode === "egal") return memeTexte(a, b, nature, noyau);
   const [long, court] = mode === "contient" ? [serre(a), serre(b)] : [serre(b), serre(a)];
   // Three signs at least: « 12 » is held by every long number.
   return court.length >= 3 && long.includes(court);
@@ -192,12 +195,15 @@ export function lier(
       if (!e) return false;
       const d = def!.get(e.cible.champ)!;
       const miennes = cles(e);
+      const noyau = d.noyau ?? definitions.get(source.grille)?.get(e.source.champ)?.noyau ?? null;
       const trouvees = piece.valeurs.filter((v) => {
         if (v.champ !== e.cible.champ) return false;
         const k = cle(v, e.cible, d, piece, lexique);
         return (
           k !== null &&
-          miennes.some((m) => memeCle(m, k, e.mode, d.type === "identifiant" ? "code" : "nom"))
+          miennes.some((m) =>
+            memeCle(m, k, e.mode, d.type === "identifiant" ? "code" : "nom", noyau),
+          )
         );
       });
       if (trouvees.length === 0) return false;

@@ -41,7 +41,13 @@ export interface Nombre {
 
 export type Valeur =
   | Nombre
-  | { readonly k: "texte"; readonly v: string; readonly nature: "code" | "nom" }
+  | {
+      readonly k: "texte";
+      readonly v: string;
+      readonly nature: "code" | "nom";
+      /** See `DefinitionDeChamp.noyau`. */
+      readonly noyau?: number | null;
+    }
   | { readonly k: "date"; readonly v: string }
   | { readonly k: "periode"; readonly de: string; readonly a: string }
   /** An optional field the document does not print: it constrains nothing. */
@@ -76,17 +82,27 @@ export const mots = (texte: string): string =>
 
 export const serre = (texte: string): string => mots(texte).replace(/ /gu, "");
 
-/** Two printed names of the same party rarely match letter for letter: one may hold the other. */
-export function memeTexte(a: string, b: string, nature: "code" | "nom"): boolean {
+/** The core of a tax number, its digits then its key letter; null when `v` does not start with one. */
+export const noyauDe = (v: string, chiffres: number): string | null =>
+  new RegExp(`^\\d{${chiffres}}[a-z]`, "u").exec(serre(v))?.[0] ?? null;
+
+/**
+ * Two printed names of the same party rarely match letter for letter: one may hold the other. A code
+ * is compared whole, except a tax number, printed short or whole: its core (`noyau` digits) decides.
+ */
+export function memeTexte(
+  a: string,
+  b: string,
+  nature: "code" | "nom",
+  noyau: number | null = null,
+): boolean {
   const [x, y] = [serre(a), serre(b)];
   if (x === y) return true;
   if (x === "" || y === "") return false;
   if (nature === "code") {
-    // A tax number printed short, or whole: its core decides.
-    const [nx, ny] = [/^\d{7}[a-z]?/u.exec(x)?.[0], /^\d{7}[a-z]?/u.exec(y)?.[0]];
-    if (!nx || !ny || (x.length > 13 && y.length > 13)) return false;
-    if (!/[a-z]/u.test(x) || !/[a-z]/u.test(y)) return false;
-    return nx === ny;
+    if (noyau === null) return false;
+    const n = noyauDe(a, noyau);
+    return n !== null && n === noyauDe(b, noyau);
   }
   const [court, long] = x.length <= y.length ? [a, b] : [b, a];
   const dansLeLong = new Set(mots(long).split(" "));

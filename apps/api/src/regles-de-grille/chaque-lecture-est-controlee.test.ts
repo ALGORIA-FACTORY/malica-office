@@ -133,6 +133,28 @@ describe(
       assert.equal(constat(await dernier(avoir), "P01")?.issue, "respectee");
     });
 
+    it("un numéro en chiffres arabes trouve sa pièce ; un numéro voisin n'en est pas une", async () => {
+      const facture = (numero_facture: string, total_ttc: string) =>
+        lire(s, "facture", { ...EMETTEUR, numero_facture, total_ttc });
+      await facture("٧٦٥٤٣٢١A001", "300000");
+      const avoir = await lire(s, "avoir", {
+        ...EMETTEUR,
+        ref_facture_origine: "7654321A001",
+        total_ttc: "500000",
+      });
+      assert.equal(constat(await controler(avoir), "P01")?.issue, "contredite");
+
+      await facture("7654322A002", "300000");
+      const voisin = await lire(s, "avoir", {
+        ...EMETTEUR,
+        ref_facture_origine: "7654322A001",
+        total_ttc: "500000",
+      });
+      assert.deepEqual(constat(await controler(voisin), "P01")?.raisons, [
+        "piece_liee_absente:facture",
+      ]);
+    });
+
     it("une valeur incertaine ne contredit jamais", async () => {
       await lire(s, "facture", { ...EMETTEUR, numero_facture: "FA-202", total_ttc: "100000" });
       const avoir = await lire(s, "avoir", {

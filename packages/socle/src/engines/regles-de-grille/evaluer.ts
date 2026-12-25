@@ -135,7 +135,7 @@ class Juge {
         return p ? { k: "periode", ...p } : { k: "texte", v, nature: "nom" };
       }
       default:
-        return { k: "texte", v, nature: d.type === "identifiant" ? "code" : "nom" };
+        return { k: "texte", v, nature: d.type === "identifiant" ? "code" : "nom", noyau: d.noyau };
     }
   }
 
@@ -319,7 +319,7 @@ class Juge {
     if (a.k === "nombre" && b.k === "nombre") return this.comparerNombres(op, a, b);
     if (a.k === "texte" && b.k === "texte") {
       const nature = a.nature === "code" || b.nature === "code" ? "code" : "nom";
-      const meme = memeTexte(a.v, b.v, nature);
+      const meme = memeTexte(a.v, b.v, nature, a.noyau ?? b.noyau ?? null);
       return op === "=" ? selon(meme) : op === "<>" ? selon(!meme) : inconnu(["calcul_impossible"]);
     }
     const [x, y] = [this.enPeriode(a), this.enPeriode(b)];

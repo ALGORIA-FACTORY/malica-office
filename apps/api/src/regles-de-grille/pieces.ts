@@ -3,6 +3,7 @@
  * sous les politiques de l'appelant : une pièce qu'il ne voit pas n'est liée à rien.
  */
 import {
+  noyauDe,
   serre,
   type Definitions,
   type Jointure,
@@ -13,10 +14,8 @@ import {
 import type { Requete } from "../db.ts";
 
 /** Une valeur réduite à ses lettres et ses chiffres, comme `serre` au Socle pour un numéro imprimé. */
-const SERREE = `lower(regexp_replace(c.valeur, '[^[:alnum:]]', '', 'g'))`;
-/** Le noyau d'un matricule fiscal : imprimé court ou entier, il désigne la même société. */
-const NOYAU = 8;
-const estUnMatricule = (v: string) => /^\d{7}[a-z]/u.test(v);
+const SERREE = `lower(regexp_replace(normalize(translate(c.valeur,
+  '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789'), NFD), '[^[:alnum:]]', '', 'g'))`;
 
 const SURES: ReadonlySet<string> = new Set(["prouve", "conforme"]);
 
@@ -87,6 +86,8 @@ export async function lireLaPage(db: Requete, pieceId: string): Promise<string |
 interface CleExacte {
   readonly champs: readonly string[];
   readonly valeurs: readonly string[];
+  /** Le noyau des matricules fiscaux : imprimés courts ou entiers, ils désignent la même société. */
+  readonly noyaux: readonly string[];
 }
 
 /** Les clauses exactes d'une jointure, avec ce que la pièce de départ y porte. */
@@ -111,14 +112,22 @@ function clesExactes(
     if (!exacte) return [];
     const champs = new Set<string>();
     const valeurs = new Set<string>();
-    for (const e of clause)
+    const noyaux = new Set<string>();
+    for (const e of clause) {
+      const chiffres =
+        definitions.get(source.grille)?.get(e[ici].champ)?.noyau ??
+        definitions.get(cible)?.get(e[la].champ)?.noyau ??
+        null;
       for (const v of source.valeurs)
         if (v.champ === e[ici].champ && v.valeur !== null && SURES.has(v.statut)) {
           champs.add(e[la].champ);
           valeurs.add(serre(v.valeur));
+          const noyau = chiffres === null ? null : noyauDe(v.valeur, chiffres);
+          if (noyau !== null) noyaux.add(noyau);
         }
+    }
     valeurs.delete("");
-    return [{ champs: [...champs], valeurs: [...valeurs] }];
+    return [{ champs: [...champs], valeurs: [...valeurs], noyaux: [...noyaux] }];
   });
 }
 
@@ -151,13 +160,13 @@ export async function chercherLesPieces(
   // Sans numéro, une pièce dont aucune clé n'est lue ne se lie à rien : on ne la charge pas.
   const cote = sens === "vers" ? "cible" : "source";
   const clauses = exacte
-    ? exactes.map((c) => {
-        const noyaux = c.valeurs.filter(estUnMatricule).map((v) => v.slice(0, NOYAU));
-        return porte(
+    ? exactes.map((c) =>
+        porte(
           c.champs,
-          `and (${SERREE} = any(${param(c.valeurs)}) or left(${SERREE}, ${NOYAU}) = any(${param(noyaux)}))`,
-        );
-      })
+          `and (${SERREE} = any(${param(c.valeurs)}) or exists (
+                 select 1 from unnest(${param(c.noyaux)}::text[]) n where starts_with(${SERREE}, n)))`,
+        ),
+      )
     : [porte([...new Set(jointure.flatMap((c) => c.map((e) => e[cote].champ)))], "")];
   const { rows } = await db.query<{ id: string }>(
     `select p.id from capture.pieces p

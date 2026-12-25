@@ -18,6 +18,7 @@ import {
   type PieceLue,
   type TypeDeChamp,
 } from "../engines/regles-de-grille/index.ts";
+import { memeTexte } from "../engines/regles-de-grille/valeurs.ts";
 import { lireLaPeriode } from "../engines/regles-de-grille/periode.ts";
 
 const TYPES: Record<string, TypeDeChamp> = {
@@ -35,7 +36,7 @@ const definitions = new Map([
     new Map(
       Object.entries(TYPES).map(([code, type]): [string, DefinitionDeChamp] => [
         code,
-        { type, repetee: false, annonce: code !== "mention" },
+        { type, repetee: false, annonce: code !== "mention", noyau: null },
       ]),
     ),
   ],
@@ -140,5 +141,14 @@ describe("une période imprimée", () => {
     expect(lireLaPeriode("mars", mois)).toBeNull();
     expect(lireLaPeriode("mars", mois, 2026)).toEqual({ de: "2026-03-01", a: "2026-03-31" });
     expect(lireLaPeriode("3 ans", mois)).toBeNull();
+  });
+});
+
+describe("deux codes imprimés", () => {
+  it("un matricule fiscal court ou entier est le même ; une référence se compare entière", () => {
+    expect(memeTexte("1234567A", "1234567/A/A/M/000", "code", 7)).toBe(true);
+    expect(memeTexte("1234567A", "1234567B/A/M/000", "code", 7)).toBe(false);
+    expect(memeTexte("1234567A001", "1234567A002", "code")).toBe(false);
+    expect(memeTexte("٢٠٢٦٠٠١", "2026-001", "code")).toBe(true);
   });
 });
