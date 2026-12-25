@@ -16,6 +16,7 @@ import { avecOrientation, quartiers } from "../../photo-d-essai.ts";
 import { champsLusParIa } from "../../scan/analyse.ts";
 import type { AppelApi } from "../appel-local.ts";
 
+import { porteDEnvoi } from "./envoi-externe.ts";
 import { drapeauxLusParIa } from "./read-piece.ts";
 import { avecLesLecturesDeLIa } from "./relecture.ts";
 import {
@@ -298,11 +299,25 @@ describe("le lecteur branché sur la chaîne des zones", () => {
     const l = lecteurDeZonesDeLaChaine(
       api([maillon("anthropic", true), maillon("deepseek", true, 2)], journal),
       { pieceId: "p", tenantId: "t" },
+      porteDEnvoi("texte_et_image"),
       (() => assert.fail("aucun appel attendu")) as never,
       secret,
     );
     assert.equal(await l(new Uint8Array(), [[0, 0, 1, 1]]), null);
     assert.equal(journal.length, 0);
+  });
+
+  it("l'organisation ne laisse pas partir d'image : aucun maillon n'est appelé, même lu", async () => {
+    for (const niveau of ["aucun", "texte"]) {
+      const l = lecteurDeZonesDeLaChaine(
+        api([maillon("anthropic")], []),
+        { pieceId: "p", tenantId: "t" },
+        porteDEnvoi(niveau),
+        () => assert.fail("aucun envoi attendu"),
+        secret,
+      );
+      assert.equal(await l(new Uint8Array(), [[0, 0, 1, 1]]), null, niveau);
+    }
   });
 
   it("Claude épuisé : Gemini, branché par la tour, lit sur Vertex avec le jeton de la machine", async () => {
@@ -311,6 +326,7 @@ describe("le lecteur branché sur la chaîne des zones", () => {
     const l = lecteurDeZonesDeLaChaine(
       api([maillon("anthropic", true), maillon("vertex-eu", false, 2)], journal as unknown[]),
       { pieceId: "p", tenantId: "t" },
+      porteDEnvoi("texte_et_image"),
       (input) => {
         appels.push(`${input.protocole}:${input.acces}:${input.modele}:${input.secret ?? ""}`);
         return lu(input);
@@ -330,6 +346,7 @@ describe("le lecteur branché sur la chaîne des zones", () => {
     const l = lecteurDeZonesDeLaChaine(
       api([maillon("anthropic"), maillon("deepseek", false, 2)], journal as unknown[]),
       { pieceId: "p", tenantId: "t" },
+      porteDEnvoi("texte_et_image"),
       (input) =>
         input.protocole === "anthropic" ? Promise.reject(new Error("surcharge")) : lu(input),
       secret,
@@ -346,6 +363,7 @@ describe("le lecteur branché sur la chaîne des zones", () => {
     const l = lecteurDeZonesDeLaChaine(
       api([maillon("anthropic")], journal as unknown[]),
       { pieceId: "p", tenantId: "t" },
+      porteDEnvoi("texte_et_image"),
       lu,
       secret,
     );
@@ -361,6 +379,7 @@ describe("le lecteur branché sur la chaîne des zones", () => {
     const l = lecteurDeZonesDeLaChaine(
       api([maillon("anthropic")], journal as unknown[]),
       { pieceId: "p", tenantId: "t" },
+      porteDEnvoi("texte_et_image"),
       () => Promise.reject(new Error("surcharge")),
       secret,
     );

@@ -28,6 +28,7 @@ import pg from "pg";
 
 import { moteurDisponible } from "@malica/sudoku";
 
+import { porteDEnvoi } from "./envoi-externe.ts";
 import { deviseDEssai, devisesDEssai } from "../../scan/devise-d-essai.ts";
 import { REGLES_DE_LECTURE_D_ESSAI } from "../../scan/referentiel-d-essai.ts";
 import { buildExtractFromTokenPlan } from "./read-piece.ts";
@@ -177,6 +178,7 @@ describe("les libellés des totaux se lisent", { skip: !MOTEUR || !BASE }, () =>
       },
     );
     const releve = await runVisionRead({
+      envoi: porteDEnvoi("texte_et_image"),
       dataUrl: "data:,",
       tokens,
       releveur: "paddle",

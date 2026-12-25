@@ -11,6 +11,7 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 
+import { porteDEnvoi } from "../../src/malica/lecture/envoi-externe.ts";
 import { buildExtractFromTokenPlan } from "../../src/malica/lecture/read-piece.ts";
 import { chaineDeBanc } from "../../src/malica/lecture/designation.ts";
 import { runVisionRead } from "../../src/malica/lecture/vision.ts";
@@ -50,6 +51,7 @@ async function main() {
       const bytes = readFileSync(raster);
       const dataUrl = `data:image/jpeg;base64,${bytes.toString("base64")}`;
       const read = await runVisionRead({
+        envoi: porteDEnvoi("texte_et_image"),
         dataUrl,
         taxCodes,
         designation: { chaine: async () => chaineDeBanc("deepseek", "deepseek-chat") },

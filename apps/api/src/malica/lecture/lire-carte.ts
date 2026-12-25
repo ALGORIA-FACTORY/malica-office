@@ -56,6 +56,7 @@ import {
   type CasesDuMatricule,
   type Relire,
 } from "./cases-de-la-carte.ts";
+import { RIEN_NE_PART, type PorteDEnvoi } from "./envoi-externe.ts";
 import { lireLaPieceTypee } from "./hors-facture/lecture-typee.ts";
 import { relireDesCellules } from "./paddle.ts";
 import { jetonsDuSudoku, resoudreLaPiece, type ContexteDuSudoku } from "./sudoku.ts";
@@ -512,6 +513,7 @@ async function departager(
   contexte: ContexteDuSudoku,
   cle: string,
   noter: ((resultat: DeepSeekResult | null, erreur?: unknown) => Promise<void>) | undefined,
+  envoi: PorteDEnvoi,
 ): Promise<{ lue: CarteSurLePlan; passe: DeepSeekResult | null }> {
   const demandes: ChampDesigne[] = [...lue.vides, "etablissement"];
   const plan = tokens
@@ -523,22 +525,24 @@ async function departager(
     .slice(0, 60_000);
   let passe: DeepSeekResult;
   try {
-    passe = await callDeepSeek({
-      apiKey: cle,
-      role: "reasoner",
-      messages: [
-        { role: "system", content: SYSTEM_CARTE },
-        {
-          role: "user",
-          content:
-            `Champs à désigner : ${demandes.join(", ")}\n\n` +
-            `Plan de tokens — une ligne par mot, colonnes séparées par une tabulation :\n` +
-            `page.ordinal\tx0,y0,x1,y1\ttexte\n` +
-            `Les coordonnées sont normalisées entre 0 et 1, l'origine en haut à gauche : deux mots ` +
-            `de même y appartiennent à la même ligne imprimée, et x croît de gauche à droite.\n\n${plan}`,
-        },
-      ],
-    });
+    passe = await envoi.envoyer("texte", () =>
+      callDeepSeek({
+        apiKey: cle,
+        role: "reasoner",
+        messages: [
+          { role: "system", content: SYSTEM_CARTE },
+          {
+            role: "user",
+            content:
+              `Champs à désigner : ${demandes.join(", ")}\n\n` +
+              `Plan de tokens — une ligne par mot, colonnes séparées par une tabulation :\n` +
+              `page.ordinal\tx0,y0,x1,y1\ttexte\n` +
+              `Les coordonnées sont normalisées entre 0 et 1, l'origine en haut à gauche : deux mots ` +
+              `de même y appartiennent à la même ligne imprimée, et x croît de gauche à droite.\n\n${plan}`,
+          },
+        ],
+      }),
+    );
   } catch (erreur) {
     await noter?.(null, erreur).catch(() => undefined);
     console.error("[carte] départage indisponible : la lecture du moteur est rendue", erreur);
@@ -593,10 +597,13 @@ export async function lireCarteFiscale(params: {
    * n'est journalisé (la carte d'une personne sans dossier).
    */
   noter?: (resultat: DeepSeekResult | null, erreur?: unknown) => Promise<void>;
+  /** Ce qui peut partir chez un fournisseur extérieur (`envoi-externe.ts`). Absent : rien. */
+  envoi?: PorteDEnvoi;
   /** Le port de la relecture des cases (`relireDesCellules`) ; les épreuves le simulent. */
   relire?: Relire;
 }): Promise<LectureDeCarte> {
   const debut = Date.now();
+  const envoi = params.envoi ?? RIEN_NE_PART;
 
   let releve: Releve;
   try {
@@ -611,6 +618,7 @@ export async function lireCarteFiscale(params: {
       cote: params.contexte.contexte.coteDeLecture,
       // Une carte photographiée sur un fond sombre garde ses pixels (`ref.grilles.cadrer_la_feuille`).
       ...(params.contexte.contexte.cadrerLaFeuille ? { cadrer: true } : {}),
+      envoi,
     });
   } catch (erreur) {
     /*
@@ -638,8 +646,15 @@ export async function lireCarteFiscale(params: {
 
   const cle = process.env["DEEPSEEK_API_KEY"]?.trim();
   let passe: DeepSeekResult | null = null;
-  if (cle && lue.vides.length > 0) {
-    ({ lue, passe } = await departager(tokens, lue, params.contexte.contexte, cle, params.noter));
+  if (cle && lue.vides.length > 0 && envoi.permet("texte")) {
+    ({ lue, passe } = await departager(
+      tokens,
+      lue,
+      params.contexte.contexte,
+      cle,
+      params.noter,
+      envoi,
+    ));
   }
 
   const { carte, flags } = lue;

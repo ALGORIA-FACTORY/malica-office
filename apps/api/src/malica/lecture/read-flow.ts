@@ -36,6 +36,7 @@ import {
   type Passe,
   type RaisonDuRattrapage,
 } from "./etapes-de-lecture.ts";
+import { porteDEnvoi, RIEN_NE_PART, type PorteDEnvoi } from "./envoi-externe.ts";
 import { erreurAuJournal, lireLaChaine } from "./designation.ts";
 import { creerRecettesDeLaPiece } from "./par-recette.ts";
 import { buildExtractFromTokenPlan } from "./read-piece.ts";
@@ -64,6 +65,10 @@ interface ContexteLecture {
     /** La grille choisie au crayon parmi celles d'un même type, s'il y en a une. */
     grilleChoisie?: string;
   };
+  /** Les mots des formes juridiques du pack (`depots/formes-juridiques.ts`). */
+  formesJuridiques: string[];
+  /** Ce que la lecture peut envoyer à un fournisseur extérieur (`envoi-externe.ts`). */
+  envoi: string;
   packId: string;
   /** La devise du dossier. */
   currency: string;
@@ -194,7 +199,12 @@ export function autreLecteur(
  * l'instruction près.
  */
 /** Le sudoku d'une pièce, sur le contexte que la base rend (`contexteLecture`). */
-function sudokuDeLaPiece(api: AppelApi, pieceId: string, contexte: ContexteLecture) {
+function sudokuDeLaPiece(
+  api: AppelApi,
+  pieceId: string,
+  contexte: ContexteLecture,
+  envoi: PorteDEnvoi,
+) {
   return creerLeSudoku(
     api,
     {
@@ -215,7 +225,7 @@ function sudokuDeLaPiece(api: AppelApi, pieceId: string, contexte: ContexteLectu
       ...(contexte.piece.grilleChoisie ? { grilleChoisie: contexte.piece.grilleChoisie } : {}),
     },
     relireDesCellules,
-    lecteurDeZonesDeLaChaine(api, { pieceId, tenantId: contexte.piece.tenantId }),
+    lecteurDeZonesDeLaChaine(api, { pieceId, tenantId: contexte.piece.tenantId }, envoi),
   );
 }
 
@@ -248,7 +258,7 @@ export async function relireSousLeTypeChoisi(
   ]);
   noterLObjet({ tenant: contexte.piece.tenantId, piece: pieceId });
   if (plan.length === 0) return { issue: "jamais_lue" };
-  const issue = await sudokuDeLaPiece(api, pieceId, contexte).relireSousLeType(
+  const issue = await sudokuDeLaPiece(api, pieceId, contexte, RIEN_NE_PART).relireSousLeType(
     plan,
     RELEVE_DE_LA_BASE,
   );
@@ -260,6 +270,8 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
   // un appel là où il en fallait cinq, mêmes requêtes côté base.
   const contexte = await api.rpc<ContexteLecture>("capture", "contexteLecture", [pieceId]);
   noterLObjet({ tenant: contexte.piece.tenantId, piece: pieceId });
+  // Ce que l'organisation laisse partir, lu une fois : toute la lecture passe par cette porte.
+  const envoi = porteDEnvoi(contexte.envoi);
 
   const fichier = await api.contenu(pieceId);
   const bytes = fichier.octets;
@@ -331,6 +343,7 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
       chaine: async () =>
         lireLaChaine(await api.rpc<unknown>("capture", "chaineDeDesignation", [])),
     },
+    envoi,
     dataUrl,
     mime,
     // Les octets bruts servent au PDF : sa couche de texte se lit sans modèle.
@@ -345,6 +358,7 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
     // Les tiers du dossier : l'œil doit reconnaître un fournisseur déjà
     // enregistré au lieu de le relire comme un inconnu à chaque facture.
     tiers: contexte.tiers,
+    formesJuridiques: new Set(contexte.formesJuridiques),
     dossier: contexte.dossier,
     taxCodes: contexte.taxCodes.map((r) => ({
       code: r.code,
@@ -385,7 +399,7 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
    * les droits. Il rend un `VisionRead` : tout l'aval — relecture dans le
    * plan, contrôles, persistance — est celui d'avant. Voir `sudoku.ts`.
    */
-  const sudoku = sudokuDeLaPiece(api, pieceId, contexte);
+  const sudoku = sudokuDeLaPiece(api, pieceId, contexte, envoi);
   const decimalesDe = (lu: Construite) =>
     (
       contexte.devises.find((d) => d.code === lu.extract["currency"]) ??
@@ -409,7 +423,9 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
     tracerLeSudoku(pieceId, passe, sudoku.verdict(lecture), proposee, decimales);
     return { lecture, construite: lecture === brute ? proposee : construire(lecture, reperes) };
   };
-  return { contexte, parametres, sudoku, recettes, lire, decimalesDe };
+  /** Le modèle de vision peut-il relire : là, et l'organisation laisse partir une image. */
+  const visionLa = () => (lecteurs.visionDisponible?.() ?? true) && envoi.permet("image");
+  return { contexte, parametres, sudoku, recettes, lire, decimalesDe, visionLa };
 }
 
 export async function readPieceFlow(
@@ -460,7 +476,7 @@ export async function readPieceFlow(
     throw new LectureRefusee(verdict.motif);
   }
 
-  const { contexte, parametres, sudoku, recettes, lire, decimalesDe } = await preparer(
+  const { contexte, parametres, sudoku, recettes, lire, decimalesDe, visionLa } = await preparer(
     api,
     pieceId,
     lecteurs,
@@ -500,11 +516,7 @@ export async function readPieceFlow(
    * preuve : un second lecteur ne peut pas faire mieux sur eux. En
    * observation, rien ne change.
    */
-  const autre = autreLecteur(
-    premiereLecture,
-    lecteurs.secondLecteurDisponible(),
-    lecteurs.visionDisponible?.() ?? true,
-  );
+  const autre = autreLecteur(premiereLecture, lecteurs.secondLecteurDisponible(), visionLa());
   const qualiteAvant = qualiteDeLecture(built);
   const raison = raisonDuRattrapage(
     built,
@@ -988,19 +1000,16 @@ async function relire(
   if (aFaire.abstention) return abstention(aFaire.abstention, { trace: aFaire.trace });
 
   if (avant >= QUALITE_PARFAITE) return abstention("deja_parfaite");
-  const autre = autreLecteur(
-    aFaire.consigne,
-    lecteurs.secondLecteurDisponible(),
-    lecteurs.visionDisponible?.() ?? true,
-  );
-  if (!autre) return abstention("sans_autre_lecteur");
-
-  const declenchee = rattrapage(raisonDuRattrapage(aFaire, false, true, false), true);
-  const { contexte, parametres, sudoku, lire, decimalesDe } = await preparer(
+  const { contexte, parametres, sudoku, lire, decimalesDe, visionLa } = await preparer(
     api,
     pieceId,
     lecteurs,
   );
+  // L'autre lecteur se choisit une fois la porte d'envoi lue : une image qui ne doit pas partir
+  // n'a que les lecteurs de nos machines.
+  const autre = autreLecteur(aFaire.consigne, lecteurs.secondLecteurDisponible(), visionLa());
+  if (!autre) return abstention("sans_autre_lecteur");
+  const declenchee = rattrapage(raisonDuRattrapage(aFaire, false, true, false), true);
   const { lecture: seconde, construite } = await lire({ ...parametres, ...autre }, "relecture");
   await journaliser(api, contexte.piece.tenantId, pieceId, seconde);
 

@@ -11,6 +11,7 @@ import { afterEach, describe, it } from "node:test";
 
 import { codeDeLecture } from "@malica/socle/issue-de-lecture";
 
+import { porteDEnvoi } from "./envoi-externe.ts";
 import { qualifierEchec } from "../../fabrique/travaux-execution.ts";
 import { modeleOcr } from "../modeles.ts";
 
@@ -175,7 +176,13 @@ describe("PaddleOCR OCCUPÉ n'est pas PaddleOCR tombé", () => {
       throw new Error("arret du test");
     }) as typeof fetch;
     await assert.rejects(
-      () => relever({ dataUrl: "data:image/png;base64,AA==", mime: "image/png", cote: 1600 }),
+      () =>
+        relever({
+          envoi: porteDEnvoi("texte_et_image"),
+          dataUrl: "data:image/png;base64,AA==",
+          mime: "image/png",
+          cote: 1600,
+        }),
       attendue ?? (() => true),
     );
     return appels;

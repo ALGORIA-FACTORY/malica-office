@@ -25,6 +25,7 @@ import {
   type ReponseDeDesignation,
 } from "./designation.ts";
 import { repairArticles } from "./article-repair.ts";
+import { RIEN_NE_PART, type PorteDEnvoi } from "./envoi-externe.ts";
 import { extrairePagesScannees, pagesDessineesDuPdf } from "./pdf-image.ts";
 import {
   SecondLecteurOccupe,
@@ -47,6 +48,7 @@ import { recollerLesMilliers } from "./recoller-les-milliers.ts";
 import type { MarqueDeLaPage } from "@malica/socle/ports/malica";
 import { texteSansUnicode } from "@malica/socle/texte-sans-unicode";
 
+import { tiersPresents } from "./tiers-presents.ts";
 import type { PageToken, TokenRef } from "./token-plan.ts";
 
 /**
@@ -567,19 +569,24 @@ function estTronque(e: unknown): boolean {
  * Chaque bande est un appel de modèle : on ne coupe que quand il le faut.
  * Le recollage (`fusionnerBandes`) est pur et éprouvé.
  */
-async function lireUnePage(image: { dataUrl: string; page: number }): Promise<{
+async function lireUnePage(
+  image: { dataUrl: string; page: number },
+  envoi: PorteDEnvoi,
+): Promise<{
   tokens: PageToken[];
   tokensIn: number;
   tokensOut: number;
 }> {
   const uneBande = (dataUrl: string) =>
     withRetry(`relevé page ${image.page}`, () =>
-      lireAvecQwen({
-        dataUrl,
-        parseJson: parseJsonLoose,
-        page: image.page,
-        signal: AbortSignal.timeout(DELAI_RELEVE_MS),
-      }),
+      envoi.envoyer("image", () =>
+        lireAvecQwen({
+          dataUrl,
+          parseJson: parseJsonLoose,
+          page: image.page,
+          signal: AbortSignal.timeout(DELAI_RELEVE_MS),
+        }),
+      ),
     ).catch((e: unknown) => {
       // La clé refusée : le modèle est suspendu, et la pièce le dit par un code.
       if (e instanceof QwenError && (e.status === 401 || e.status === 403)) {
@@ -660,6 +667,7 @@ async function releverDesPages(
   pages: ReadonlyArray<{ dataUrl: string; page: number }>,
   sansPaddle: boolean,
   cote: number,
+  visionLa: boolean,
   surLeTableau?: (tokens: PageToken[]) => void,
   cadrer = false,
 ): Promise<{ releve: Releve | null; tente: boolean }> {
@@ -713,7 +721,7 @@ async function releverDesPages(
      * vision, la panne remonte telle quelle : la file durable la rejouera,
      * et c'est le seul recours qui reste.
      */
-    if (!(e instanceof PanneFournisseur) || !visionDisponible()) throw e;
+    if (!(e instanceof PanneFournisseur) || !visionLa) throw e;
     // Occupé n'est pas tombé : la panne remonte et la file rejoue la lecture. Une saturation de
     // notre machine n'envoie jamais une page chez un fournisseur extérieur (25 décembre 2026).
     if (e instanceof SecondLecteurOccupe) throw e;
@@ -904,6 +912,8 @@ export interface ParamsDeReleve {
    * que le reste de la page se lit. Le relevé rendu reste la lecture complète.
    */
   surLeTableau?: (tokens: PageToken[]) => void;
+  /** Ce qui peut partir chez un fournisseur extérieur (`envoi-externe.ts`). Absent : rien. */
+  envoi?: PorteDEnvoi;
 }
 
 /**
@@ -936,6 +946,10 @@ export async function relever(params: ParamsDeReleve): Promise<Releve> {
 
 async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
   const estPdf = params.mime.toLowerCase().includes("pdf");
+  // Le modèle de vision est chez un fournisseur extérieur : il faut qu'il réponde ET que
+  // l'organisation laisse partir une image.
+  const envoi = params.envoi ?? RIEN_NE_PART;
+  const visionLa = visionDisponible() && envoi.permet("image");
 
   // Un PDF émis par un logiciel porte déjà son texte et sa géométrie : aucun
   // modèle n'a à le relire, donc aucun modèle ne peut s'y tromper.
@@ -978,6 +992,7 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
       pages,
       params.sansPaddle ?? false,
       params.cote,
+      visionLa,
       params.surLeTableau,
       params.cadrer ?? false,
     );
@@ -995,7 +1010,7 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
      * voyage donc à côté, et non dans le nom.
      */
     if (parPaddle.releve) return { ...parPaddle.releve, ...tronque };
-    if (!visionDisponible()) throw sansLecteur(parPaddle.tente);
+    if (!visionLa) throw sansLecteur(parPaddle.tente);
 
     const tokens: PageToken[] = [];
     let entree = 0;
@@ -1004,7 +1019,7 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
       // Le modèle ne voit qu'une image à la fois : la page réelle du PDF lui
       // est imposée, sinon deux pages porteraient les mêmes `page.ordinal` et
       // une citation désignerait deux tokens différents.
-      const lu = await lireUnePage(image);
+      const lu = await lireUnePage(image, envoi);
       tokens.push(...lu.tokens);
       entree += lu.tokensIn;
       sortie += lu.tokensOut;
@@ -1025,13 +1040,14 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
     [{ dataUrl: params.dataUrl, page: 1 }],
     params.sansPaddle ?? false,
     params.cote,
+    visionLa,
     params.surLeTableau,
     params.cadrer ?? false,
   );
   if (parPaddle.releve) return parPaddle.releve;
-  if (!visionDisponible()) throw sansLecteur(parPaddle.tente);
+  if (!visionLa) throw sansLecteur(parPaddle.tente);
 
-  const lecture = await lireUnePage({ dataUrl: params.dataUrl, page: 1 });
+  const lecture = await lireUnePage({ dataUrl: params.dataUrl, page: 1 }, envoi);
   return {
     tokens: lecture.tokens,
     marques: [],
@@ -1078,6 +1094,7 @@ async function releverSousLesBornes(
     pagesMax: Math.max(params.pagesMax ?? 0, bornes.pagesMax),
     ...(params.bytes ? { bytes: params.bytes } : {}),
     ...(params.pertesAdmises ? { pertesAdmises: params.pertesAdmises } : {}),
+    ...(params.envoi ? { envoi: params.envoi } : {}),
   });
   return relu.tokens.length > 0 ? relu : null;
 }
@@ -1189,7 +1206,14 @@ export async function runVisionRead(params: {
    * le lettrage et la balance auxiliaire. C'est une fonctionnalité à part, pas
    * un effet de bord d'une invite.
    */
-  tiers?: ReadonlyArray<{ code: string; raisonSociale: string; nature: string }>;
+  tiers?: ReadonlyArray<{
+    code: string;
+    raisonSociale: string;
+    nature: string;
+    identifiantFiscal?: string | null;
+  }>;
+  /** Les mots des formes juridiques du pack : ils ne disent pas qu'un tiers est sur la pièce. */
+  formesJuridiques?: ReadonlySet<string>;
   /** Le dossier lui-même : ce qui décide du sens de la pièce. */
   dossier?: { raisonSociale: string; identifiantFiscal: string | null };
   /**
@@ -1207,6 +1231,8 @@ export async function runVisionRead(params: {
   sansPaddle?: boolean;
   /** Relire un PDF par ses images : le rattrapage d'un PDF hybride. */
   sansCoucheTexte?: boolean;
+  /** Ce qui peut partir chez un fournisseur extérieur (`envoi-externe.ts`). Absent : rien. */
+  envoi?: PorteDEnvoi;
   /** Ce que la couche de texte peut avoir perdu et se croire (règles de lecture du pack). */
   pertesAdmises?: PertesAdmises;
   /** Les premières pages d'un PDF relues en image (`lecture.pages_max`). */
@@ -1286,6 +1312,7 @@ export async function runVisionRead(params: {
   };
 }): Promise<VisionRead> {
   const started = Date.now();
+  const envoi = params.envoi ?? RIEN_NE_PART;
 
   // ---- Passe 1 : le relevé. Ce qui est écrit, rien de plus.
   //
@@ -1310,6 +1337,7 @@ export async function runVisionRead(params: {
         sansCoucheTexte: params.sansCoucheTexte ?? false,
         ...(params.pertesAdmises ? { pertesAdmises: params.pertesAdmises } : {}),
         ...(params.pagesMax === undefined ? {} : { pagesMax: params.pagesMax }),
+        envoi,
       });
   const finReleve = Date.now();
   // L'œil a regardé, et n'a rien lu d'exploitable. Même contrat : un code.
@@ -1438,6 +1466,38 @@ export async function runVisionRead(params: {
   if (!params.designation)
     throw new Error("designation.chaine_absente : la pièce ne peut pas être désignée");
 
+  /*
+   * ============================================== AUCUN MODÈLE NE DÉSIGNE
+   *
+   * On s'arrête : la chaîne n'a plus de maillon, ou le texte de la pièce ne doit pas partir. La
+   * sélection est VIDE — aucune valeur n'est affirmée sans preuve —, et le Sudoku, en aval,
+   * désigne ce que l'arithmétique de la pièce prouve (`sudoku.ts`, `sansModele`). Le motif
+   * voyage avec la lecture : le journal l'inscrit, la trace le montre.
+   */
+  const arretee = (motif: MotifDArret, bascules: readonly Bascule[]): VisionRead => ({
+    tokens,
+    marques: pass1.marques,
+    selection: selectionDepuisReponse({}, tokens),
+    model: `${pass1.source}+${motif}`,
+    readModel: pass1.source,
+    lecteur: pass1.lecteur,
+    paddleTente: pass1.paddleTente,
+    selectModel: motif,
+    selectRole: motif,
+    latencyMs: Date.now() - started,
+    tokensIn: pass1.tokensIn,
+    tokensOut: pass1.tokensOut,
+    releve: {
+      latencyMs: finReleve - started,
+      tokensIn: pass1.tokensIn ?? null,
+      tokensOut: pass1.tokensOut ?? null,
+    },
+    designation: { latencyMs: 0, tokensIn: null, tokensOut: null },
+    bascules,
+    sansModele: motif,
+  });
+  if (!envoi.permet("texte")) return arretee("arret.envoi_non_autorise", []);
+
   // ---- Passe 2 : désignation, sans aucune valeur.
   // Le désignateur ne voit pas la pièce : la géométrie voyage donc dans le plan.
   // Sans elle, « la même bande horizontale » ne veut plus rien dire et les
@@ -1451,11 +1511,11 @@ export async function runVisionRead(params: {
   const ratesText = params.taxCodes.map((r) => `${r.code} — ${r.label} (${r.rate})`).join("\n");
   const chargesText =
     (params.chargeCodes ?? []).map((c) => `${c.code} — ${c.label}`).join("\n") || "(aucun)";
-  // Plafonné : une liste de tiers peut être longue, et l'invite a une fin. On
-  // coupe explicitement plutôt que de laisser le modèle recevoir un texte
-  // tronqué au hasard.
+  // Seuls partent les tiers dont un mot est sur la pièce (`tiers-presents.ts`). Et plafonné :
+  // l'invite a une fin. On coupe explicitement plutôt que de laisser le modèle recevoir un
+  // texte tronqué au hasard.
   const tiersText =
-    (params.tiers ?? [])
+    tiersPresents(params.tiers ?? [], tokens, params.formesJuridiques ?? new Set())
       .slice(0, 300)
       .map((x) => `${x.code} — ${x.raisonSociale} (${x.nature})`)
       .join("\n") || "(aucun)";
@@ -1468,40 +1528,10 @@ Tiers déjà enregistrés pour ce dossier. Ils servent à RECONNAÎTRE une raiso
   const appeler = params.designation.appeler ?? appelerUnMaillon;
   const issue = await designerEnChaine({
     chaine: await params.designation.chaine(),
-    appeler: (m) => appeler(m, invite),
+    appeler: (m) => envoi.envoyer("texte", () => appeler(m, invite)),
   });
 
-  /*
-   * ============================================== LES DEUX BUDGETS SONT ÉPUISÉS
-   *
-   * On s'arrête : aucun modèle n'est appelé. La sélection est VIDE — aucune
-   * valeur n'est affirmée sans preuve —, et le Sudoku, en aval, désigne ce
-   * que l'arithmétique de la pièce prouve (`sudoku.ts`, `sansModele`). Le
-   * motif voyage avec la lecture : le journal l'inscrit, la trace le montre.
-   */
-  if (issue.issue === "arretee") {
-    return {
-      tokens,
-      selection: selectionDepuisReponse({}, tokens),
-      model: `${pass1.source}+${issue.motif}`,
-      readModel: pass1.source,
-      lecteur: pass1.lecteur,
-      paddleTente: pass1.paddleTente,
-      selectModel: issue.motif,
-      selectRole: issue.motif,
-      latencyMs: Date.now() - started,
-      tokensIn: pass1.tokensIn,
-      tokensOut: pass1.tokensOut,
-      releve: {
-        latencyMs: finReleve - started,
-        tokensIn: pass1.tokensIn ?? null,
-        tokensOut: pass1.tokensOut ?? null,
-      },
-      designation: { latencyMs: 0, tokensIn: null, tokensOut: null },
-      bascules: issue.bascules,
-      sansModele: issue.motif,
-    };
-  }
+  if (issue.issue === "arretee") return arretee(issue.motif, issue.bascules);
 
   const pass2 = issue.reponse;
   const selection = selectionDepuisReponse(parseJsonLoose(pass2.answer), tokens);

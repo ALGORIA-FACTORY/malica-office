@@ -50,6 +50,7 @@ import {
   type Acces,
 } from "./acces-fournisseur.ts";
 import { envoyerAClaude } from "./claude.ts";
+import type { PorteDEnvoi } from "./envoi-externe.ts";
 import type { LecteurDeZonesParIa } from "./sudoku.ts";
 import { parseJsonLoose } from "./vision.ts";
 
@@ -449,6 +450,7 @@ export function lireLaChaineDesZones(brute: unknown): MaillonDesZones[] {
 export function lecteurDeZonesDeLaChaine(
   api: AppelApi,
   piece: { readonly pieceId: string; readonly tenantId: string },
+  envoi: PorteDEnvoi,
   lire: typeof lireDesZones = lireDesZones,
   secret: typeof secretDuFournisseur = secretDuFournisseur,
 ): LecteurDeZonesParIa {
@@ -482,6 +484,8 @@ export function lecteurDeZonesDeLaChaine(
         );
       });
   return async (image, boites) => {
+    // Des pixels de la pièce : l'organisation doit les laisser partir (`envoi-externe.ts`).
+    if (!envoi.permet("image")) return null;
     let chaine: MaillonDesZones[];
     try {
       chaine = lireLaChaineDesZones(await api.rpc<unknown>("capture", "chaineDesZones", []));
@@ -493,16 +497,19 @@ export function lecteurDeZonesDeLaChaine(
       if (m.epuise) continue;
       const debut = Date.now();
       try {
-        const { lectures, usage } = await lire({
-          image,
-          boites,
-          protocole: m.protocole,
-          url: m.url,
-          acces: m.acces.acces,
-          modele: m.modele,
-          secret: await secret(m.acces, m.url),
-          signal: AbortSignal.timeout(m.delaiMs),
-        });
+        const cle = await secret(m.acces, m.url);
+        const { lectures, usage } = await envoi.envoyer("image", () =>
+          lire({
+            image,
+            boites,
+            protocole: m.protocole,
+            url: m.url,
+            acces: m.acces.acces,
+            modele: m.modele,
+            secret: cle,
+            signal: AbortSignal.timeout(m.delaiMs),
+          }),
+        );
         await journaliser(m.modele, "ok", usage, null);
         return { lectures, modele: m.modele };
       } catch (e: unknown) {

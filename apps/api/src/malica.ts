@@ -46,6 +46,7 @@ import { clientClaudeHttp } from "./malica/conseil/client-claude.ts";
 import { conseilCite } from "./malica/conseil/conseil-cite.ts";
 import { empreinteDeLaQuestion } from "./malica/conseil/corpus.ts";
 import { coureurDeLectures } from "./malica/lecture/coureur.ts";
+import { porteDEnvoi } from "./malica/lecture/envoi-externe.ts";
 import { registre } from "./malica/lecture/lectures-en-cours.ts";
 import { PDF_QUI_NE_S_OUVRE_PAS } from "./malica/lecture/pdf-text.ts";
 import { entierDeLEnvironnement, limiteParAppelant } from "./limite-par-appelant.ts";
@@ -328,12 +329,14 @@ malica.post("/carte", raw({ type: () => true, limit: TAILLE_MAX_CARTE }), (req, 
 
     // Les régimes et la grille de la carte viennent de la base AVANT la lecture : le moteur
     // lit dans le domaine du pack, il n'invente pas un intitulé (R4).
-    const [regimes, contexte] = await Promise.all([
+    // Et ce que l'organisation laisse partir chez un fournisseur extérieur (`envoi-externe.ts`).
+    const [regimes, contexte, niveau] = await Promise.all([
       api(req).rpc<RegimeDisponible[]>("identite", "regimesDisponibles", [jurisdiction]),
       api(req).rpc<ContexteDeLaCarte>("capture", "contexteHorsDossier", [
         jurisdiction,
         GRILLE_DE_LA_CARTE,
       ]),
+      api(req).rpc<string>("capture", "envoiDeLaLecture", [dossier ?? null]),
     ]);
 
     return lireCarteFiscale({
@@ -342,6 +345,7 @@ malica.post("/carte", raw({ type: () => true, limit: TAILLE_MAX_CARTE }), (req, 
       bytes: new Uint8Array(octets),
       regimes,
       contexte,
+      envoi: porteDEnvoi(niveau),
       ...(dossier
         ? {
             noter: (resultat, erreur) =>

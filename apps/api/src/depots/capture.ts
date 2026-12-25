@@ -88,6 +88,7 @@ import {
   type ContexteDuSudokuBranche,
 } from "../malica/lecture/sudoku.ts";
 import { dateDeLaPiece } from "./dates.ts";
+import { motsDesFormesJuridiques } from "./formes-juridiques.ts";
 import { auNomDeLaSocieteParPiece } from "./titulaire-des-pieces.ts";
 import { idsDeSocietes } from "./societes.ts";
 import {
@@ -1878,8 +1879,13 @@ export const capture = {
     ]);
     // Comment le pack écrit une date et un matricule, au jour de réception.
     const regles = await lireLesReglesDeLecture(db, packId, piece["recue_le"] as string);
+    // Les mots des formes juridiques : ils ne disent pas qu'un tiers est sur la pièce.
+    const formesJuridiques = [...(await motsDesFormesJuridiques(db, packId))];
 
     return {
+      formesJuridiques,
+      // Ce que cette lecture peut envoyer à un fournisseur extérieur (`envoi-externe.ts`).
+      envoi: await capture.envoiDeLaLecture(db, piece["tenant_id"] as string),
       piece: {
         id: piece["id"] as string,
         tenantId: piece["tenant_id"] as string,
@@ -3144,6 +3150,19 @@ export const capture = {
   async chaineDeDesignation(db: Requete): Promise<unknown> {
     const { rows } = await db.query<{ c: unknown }>("select public.designation_chaine() as c");
     return rows[0]?.c ?? [];
+  },
+
+  /**
+   * Ce que la lecture peut envoyer à un fournisseur extérieur, pour cette organisation (sans
+   * elle, le plus strict des réglages de l'appelant). Réservée au serveur ; relue et appliquée
+   * par `malica/lecture/envoi-externe.ts`, le seul point de passage.
+   */
+  async envoiDeLaLecture(db: Requete, tenantId: string | null): Promise<string | null> {
+    const { rows } = await db.query<{ n: string | null }>(
+      "select public.lecture_envoi_externe($1) as n",
+      [tenantId],
+    );
+    return rows[0]?.n ?? null;
   },
 
   /**

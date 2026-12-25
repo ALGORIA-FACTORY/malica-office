@@ -89,8 +89,11 @@ export type IssueDeLaChaine =
  * Pourquoi la désignation par modèle ne s'est pas faite. `arret.hors_facture` ne vient pas de la
  * chaîne : la pièce désigne une grille hors facture (relevé, procès-verbal…), que le moteur lit
  * seul, et l'invite de désignation de FACTURE n'a pas lieu d'être (`vision.ts`).
+ * `arret.envoi_non_autorise` non plus : le réglage de l'organisation interdit que le texte de la
+ * pièce parte chez un fournisseur extérieur (`envoi-externe.ts`), et le moteur la lit seul.
  */
-export type MotifDArret = "arret.budgets_epuises" | "arret.chaine_vide" | "arret.hors_facture";
+export type MotifDArret =
+  "arret.budgets_epuises" | "arret.chaine_vide" | "arret.hors_facture" | "arret.envoi_non_autorise";
 
 const FOURNISSEURS: readonly Fournisseur[] = ["anthropic", "deepseek"];
 

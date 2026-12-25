@@ -23,6 +23,7 @@ import pg from "pg";
 
 import { moteurDisponible, type SortieDuSudoku } from "@malica/sudoku";
 
+import { porteDEnvoi } from "./envoi-externe.ts";
 import { deviseDEssai } from "../../scan/devise-d-essai.ts";
 import { REGLES_DE_LECTURE_D_ESSAI } from "../../scan/referentiel-d-essai.ts";
 import type { MaillonDeDesignation } from "./designation.ts";
@@ -214,6 +215,7 @@ describe("la porte dans la lecture", () => {
     let appels = 0;
     let chaineLue = false;
     const lu = await runVisionRead({
+      envoi: porteDEnvoi("texte_et_image"),
       dataUrl: "data:,",
       tokens: PLAN_MINIMAL,
       releveur: "pdf-text",
@@ -251,6 +253,7 @@ describe("la porte dans la lecture", () => {
   it("non prouvée : la chaîne est appelée, comme avant", async () => {
     let appels = 0;
     const lu = await runVisionRead({
+      envoi: porteDEnvoi("texte_et_image"),
       dataUrl: "data:,",
       tokens: PLAN_MINIMAL,
       releveur: "pdf-text",
@@ -405,6 +408,7 @@ describe("le Sudoku d'abord, sur le vrai moteur", { skip: !(MOTEUR && BASE) }, (
     ]);
     let appels = 0;
     const lu = await runVisionRead({
+      envoi: porteDEnvoi("texte_et_image"),
       dataUrl: "data:,",
       tokens: FACTURE,
       releveur: "pdf-text",
@@ -432,6 +436,7 @@ describe("le Sudoku d'abord, sur le vrai moteur", { skip: !(MOTEUR && BASE) }, (
     const sudoku = sudokuDe([]);
     let appels = 0;
     await runVisionRead({
+      envoi: porteDEnvoi("texte_et_image"),
       dataUrl: "data:,",
       tokens: recollerLesMilliers(cas.tokens),
       releveur: "pdf-text",

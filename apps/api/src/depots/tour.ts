@@ -1173,6 +1173,24 @@ export const tour = {
   },
 
   /**
+   * Ce que la lecture peut envoyer à un fournisseur extérieur : `aucun`, `texte`,
+   * `texte_et_image`. `tenantId` nul règle le défaut de la plateforme ; `niveau` nul rend une
+   * organisation à ce défaut. Daté, motivé, en ajout seul. Rend le niveau désormais en vigueur.
+   */
+  async reglerEnvoiDeLaLecture(
+    db: Requete,
+    tenantId: string | null,
+    niveau: string | null,
+    motif: string,
+  ): Promise<string | null> {
+    const { rows } = await db.query<{ r: string | null }>(
+      `select plateforme.envoi_lecture_regler($1, $2, $3) as r`,
+      [tenantId, niveau, motif],
+    );
+    return rows[0]?.r ?? null;
+  },
+
+  /**
    * La passe de nuit : le réglage en vigueur, et l'état du relecteur de nuit
    * avec son libellé dans la langue demandée (le français à défaut).
    */
