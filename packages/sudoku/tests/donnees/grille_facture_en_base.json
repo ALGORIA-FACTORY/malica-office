@@ -893,7 +893,8 @@
     "format_code": null,
     "parcelle": "En-tête émetteur",
     "expert": "identifiant",
-    "role": "fournisseur"
+    "role": "fournisseur",
+    "forme_attendue": "[A-Za-z]"
    },
    {
     "code": "remise_globale",
