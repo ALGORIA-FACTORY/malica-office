@@ -16,6 +16,7 @@ const ligne = (id: string, autre: Partial<PaiementDUnePiece> = {}): PaiementDUne
   moyenCode: "especes",
   montantMineur: 1000,
   devise: "TND",
+  decimales: 3,
   payeLe: "2026-10-13",
   justificatifPieceId: null,
   createdAt: "2026-10-13T10:00:00Z",
@@ -28,34 +29,41 @@ const ligne = (id: string, autre: Partial<PaiementDUnePiece> = {}): PaiementDUne
 
 describe("l'état du règlement, en une phrase", () => {
   it("rien d'inscrit", () => {
-    expect(etatDuReglement(1000, []).kind).toBe("rien");
+    expect(etatDuReglement(1000, [], "TND").kind).toBe("rien");
   });
 
   it("payée, en partie, ou pas encore", () => {
-    expect(etatDuReglement(1000, [ligne("a")])).toEqual({ kind: "paye", paye: 1000 });
-    expect(etatDuReglement(3000, [ligne("a")])).toEqual({
+    expect(etatDuReglement(1000, [ligne("a")], "TND")).toEqual({ kind: "paye", paye: 1000 });
+    expect(etatDuReglement(3000, [ligne("a")], "TND")).toEqual({
       kind: "partiel",
       paye: 1000,
       reste: 2000,
     });
     expect(
-      etatDuReglement(3000, [
-        ligne("n", { moyenCode: "non_paye", montantMineur: null, payeLe: null }),
-      ]).kind,
+      etatDuReglement(
+        3000,
+        [ligne("n", { moyenCode: "non_paye", montantMineur: null, payeLe: null })],
+        "TND",
+      ).kind,
     ).toBe("non_paye");
   });
 
   it("une annulation ne compte pas", () => {
     expect(
-      etatDuReglement(3000, [
-        ligne("a", { eteint: true }),
-        ligne("x", { eteint: true, annulePaiementId: "a" }),
-      ]).kind,
+      etatDuReglement(
+        3000,
+        [ligne("a", { eteint: true }), ligne("x", { eteint: true, annulePaiementId: "a" })],
+        "TND",
+      ).kind,
     ).toBe("rien");
   });
 
   it("sans TTC lu, le total est à confirmer, jamais « — »", () => {
-    expect(etatDuReglement(null, [ligne("a")])).toEqual({ kind: "a_confirmer", paye: 1000 });
+    expect(etatDuReglement(null, [ligne("a")], "TND")).toEqual({ kind: "a_confirmer", paye: 1000 });
+  });
+
+  it("un règlement dans une autre devise que la facture : rien ne s'additionne", () => {
+    expect(etatDuReglement(3000, [ligne("a")], "EUR")).toEqual({ kind: "illisible" });
   });
 });
 

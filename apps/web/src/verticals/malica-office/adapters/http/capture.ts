@@ -304,6 +304,7 @@ export function creerCaptureHttp(): CaptureRepository {
         confirmations?: ConfirmationDeLecture[];
         prouves?: string[];
         decimalesDeLaPiece?: number | null;
+        deviseDuReglement?: { code: string; decimales: number } | null;
         client?: string | null;
         baseProposee?: string | null;
         retenue?: { montant: string; totalTtc: string } | null;
@@ -337,6 +338,7 @@ export function creerCaptureHttp(): CaptureRepository {
         confirmations: brut.confirmations ?? [],
         prouves: brut.prouves ?? [],
         decimalesDeLaPiece: brut.decimalesDeLaPiece ?? null,
+        deviseDuReglement: brut.deviseDuReglement ?? null,
         client: brut.client ?? null,
         baseProposee: brut.baseProposee ?? null,
         // La retenue à la source tranchée et le TTC avant elle : sans elle, le pied de la

@@ -5569,6 +5569,10 @@ export const fr = {
   "pme.reglages.factures.etat.en_retard": "En retard",
   "refus.paiement.facture_rien_a_regler": "Cette facture n'a plus rien à régler.",
   "refus.paiement.depasse_le_total": "Ce règlement dépasse ce qui reste à payer sur la facture.",
+  "refus.paiement.autre_devise":
+    "Cette facture est en {devise} : le règlement s’inscrit dans la même devise.",
+  "refus.paiement.reglement_en_autre_devise":
+    "Un règlement de cette facture est inscrit en {devise}, une autre devise que la facture. Corrigez-le ou retirez-le d’abord.",
   "refus.paiement.montant_positif": "Le montant d'un règlement doit être supérieur à zéro.",
   "refus.paiement.montant_requis": "Le total de la facture n'est pas lu : dites le montant réglé.",
   "refus.paiement.deja_solde": "Cette facture est déjà entièrement réglée.",

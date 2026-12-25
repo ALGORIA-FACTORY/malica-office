@@ -1537,6 +1537,8 @@ export interface PaiementDUnePiece {
   /** En unités mineures. Nul quand rien n'a encore été payé. */
   montantMineur: number | null;
   devise: string;
+  /** Les décimales de SA devise (`ref.devises`) : celles qui rendent son montant lisible. */
+  decimales: number;
   payeLe: string | null;
   /** La photo du talon, du ticket ou de l'avis — une pièce à part entière. */
   justificatifPieceId: string | null;
@@ -1709,6 +1711,12 @@ export interface PieceDossier {
   prouves: string[];
   /** Les décimales de la devise de la pièce au référentiel (R4) ; `null` si elle n'y est pas. */
   decimalesDeLaPiece: number | null;
+  /**
+   * La devise dans laquelle la pièce se règle, celle que la base exige d'un règlement
+   * (`app.devise_de_la_piece`), et ses décimales. Elle peut différer de celle des montants
+   * affichés quand la comptabilité a écrit une facture étrangère en dinars.
+   */
+  deviseDuReglement: { code: string; decimales: number } | null;
   /**
    * Le client que la dernière lecture a nommé (`ref.grille_parties`, rôle `client`), ou `null`.
    * Sur une vente, c'est lui que l'écran nomme : l'émetteur est la société elle-même.
@@ -2099,6 +2107,8 @@ export interface ReglementAccompagne {
   nomDeLaPreuve: string;
   montantMineur: number | null;
   devise: string;
+  /** Les décimales de sa devise (`ref.devises`). */
+  decimales: number;
   payeLe: string | null;
   eteint: boolean;
 }
@@ -2109,6 +2119,8 @@ export interface CandidatAuJustificatif {
   moyen: string;
   montantMineur: number | null;
   devise: string;
+  /** Les décimales de sa devise (`ref.devises`). */
+  decimales: number;
   payeLe: string | null;
   pieceId: string;
   /** L'émetteur lu sur la pièce du règlement. */
@@ -2267,6 +2279,8 @@ export interface CaptureRepository {
     moyenCode: string;
     montantMineur: number;
     payeLe: string;
+    /** La devise du montant ; absente, celle du règlement corrigé. */
+    devise?: string;
     reference?: string | null;
   }): Promise<string>;
   /** Les motifs d'annulation du referentiel, traduits. */

@@ -1487,6 +1487,7 @@ export const capture = {
       { rows: client },
       { rows: remise },
       { rows: ttcImprime },
+      { rows: deviseDuReglement },
     ] = await Promise.all([
       db.query(
         `select id, contract, payload, flags, created_at
@@ -1630,6 +1631,12 @@ export const capture = {
           limit 1`,
         [pieceId],
       ),
+      // La devise dans laquelle elle se règle : celle que `capture.un_reglement_dit_vrai` exige.
+      db.query<{ code: string; decimales: number }>(
+        `select d.code, d.exposant as decimales
+           from ref.devises d where d.code = app.devise_de_la_piece(app.version_courante($1))`,
+        [pieceId],
+      ),
     ]);
 
     const extraction = (ex as Record<string, unknown>[])[0];
@@ -1764,6 +1771,7 @@ export const capture = {
         ((juge as Record<string, unknown>[])[0]?.["base_proposee"] as string | null | undefined) ??
         null,
       decimalesDeLaPiece: exposantDeLaPiece,
+      deviseDuReglement: deviseDuReglement[0] ?? null,
       archive: archive[0]?.a ?? null,
       client: client[0]?.valeur ?? null,
       remiseLue: remise[0] ?? null,
@@ -3358,6 +3366,10 @@ export const capture = {
       : { rows: [] };
 
     const montantMineur = (v: number | string | null) => (v === null ? null : Number(v));
+    // Chaque montant se lit aux décimales de SA devise, au référentiel (R4).
+    const devises = [...new Set([...f.reglements, ...f.candidats].map((r) => r.devise))];
+    const exposants = new Map<string, number>();
+    for (const devise of devises) exposants.set(devise, await exposantDeLaDevise(db, devise));
     return {
       genre: f.genre,
       vis: f.vis,
@@ -3369,6 +3381,7 @@ export const capture = {
         moyenPar: nom.get(r.moyenCode)?.par ?? r.moyenCode,
         nomDeLaPreuve: nom.get(r.moyenCode)?.preuve ?? r.moyenCode,
         montantMineur: montantMineur(r.montantMineur),
+        decimales: exposants.get(r.devise)!,
       })),
       vaut: f.vaut,
       annulation: f.annulation
@@ -3382,6 +3395,7 @@ export const capture = {
         ...c,
         moyen: nom.get(c.moyenCode)?.moyen ?? c.moyenCode,
         montantMineur: montantMineur(c.montantMineur),
+        decimales: exposants.get(c.devise)!,
       })),
     };
   },
@@ -3587,12 +3601,14 @@ export const capture = {
         return Number(enUnitesExactes(brut, d));
       }),
     );
+    const exposants = await Promise.all(lignes.map((r) => decimales(r["devise"] as string)));
     return lignes.map((r, i) => ({
       id: r["id"] as string,
       moyenCode: r["moyen_code"] as string,
       montantMineur: r["montant_mineur"] === null ? null : Number(r["montant_mineur"]),
       detteEteinteMineur: dettes[i] ?? null,
       devise: r["devise"] as string,
+      decimales: exposants[i]!,
       payeLe: (r["paye_le"] as string | null) ?? null,
       justificatifPieceId: (r["justificatif_piece_id"] as string | null) ?? null,
       createdAt: (r["created_at"] as Date).toISOString(),
@@ -3670,6 +3686,7 @@ export const capture = {
       montantMineur: number;
       payeLe: string;
       reference?: string | null;
+      devise?: string;
     },
   ): Promise<string> {
     const { rows: moyen } = await db.query<{ code: string }>(
@@ -3686,7 +3703,7 @@ export const capture = {
       );
     }
     const { rows } = await db.query<{ id: string }>(
-      `select public.paiement_corriger($1, $2, $3, $4::bigint, $5::date, $6) as id`,
+      `select public.paiement_corriger($1, $2, $3, $4::bigint, $5::date, $6, $7) as id`,
       [
         input.paiementId,
         input.motifId,
@@ -3694,6 +3711,7 @@ export const capture = {
         input.montantMineur,
         input.payeLe,
         input.reference ?? null,
+        input.devise ?? null,
       ],
     );
     return rows[0]!.id;

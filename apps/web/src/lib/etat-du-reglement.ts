@@ -23,12 +23,14 @@ export type EtatDuReglement =
 export function etatDuReglement(
   ttc: number | null,
   lignes: readonly PaiementDUnePiece[],
+  /** La devise du TTC : un règlement dans une autre rend l'état illisible. */
+  devise: string,
 ): EtatDuReglement {
   const vivants = lignes.filter((l) => !l.eteint);
   if (vivants.length === 0) return { kind: "rien" };
   const nonPaye = vivants.find((l) => l.moyenCode === "non_paye");
   if (nonPaye && vivants.length === 1) return { kind: "non_paye", depuis: nonPaye.createdAt };
-  const paye = totalDesPaiements(vivants);
+  const paye = totalDesPaiements(vivants, devise);
   if (paye === null) return { kind: "illisible" };
   if (ttc === null) return { kind: "a_confirmer", paye };
   if (paye >= ttc) return { kind: "paye", paye };

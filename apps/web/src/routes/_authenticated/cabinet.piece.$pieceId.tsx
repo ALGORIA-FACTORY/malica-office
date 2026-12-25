@@ -1417,9 +1417,9 @@ function CabinetReviewDeLaPiece() {
                               <div className="cb-rv-tete">
                                 <span className="cb-nature-nom">{libelleDuMoyen(p.moyenCode)}</span>
                                 <strong className="num">
-                                  {p.montantMineur === null || decimales === null
+                                  {p.montantMineur === null
                                     ? "—"
-                                    : `${montant(depuisUniteMineure(p.montantMineur, decimales), locale)} ${p.devise}`}
+                                    : `${montant(depuisUniteMineure(p.montantMineur, p.decimales), locale)} ${p.devise}`}
                                 </strong>
                               </div>
                               <p className="cb-ecr-sens-note num">

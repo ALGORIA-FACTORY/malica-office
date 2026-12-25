@@ -74,9 +74,13 @@ import { CommentCEstPaye } from "../comment-c-est-paye";
 function Banc({
   ttcMineur,
   vis = "personnel",
+  devise = "TND",
+  decimales = 3,
 }: {
   ttcMineur: number | null;
   vis?: "personnel" | "partage";
+  devise?: string;
+  decimales?: number;
 }) {
   const [ouvert, setOuvert] = useState(false);
   return (
@@ -85,11 +89,11 @@ function Banc({
       visDeLaPiece={vis}
       dateDeLaPiece="2026-10-21"
       ttcMineur={ttcMineur}
-      devise="TND"
+      devise={devise}
       sens="depense"
       tiers="Fournisseur"
       reference="F1"
-      decimales={3}
+      decimales={decimales}
       ajoutOuvert={ouvert}
       onAjout={setOuvert}
       onInscrit={inscrit}
@@ -112,11 +116,15 @@ function finDeLaCoche(bouton: HTMLElement) {
   }
 }
 
-function monter(ttcMineur: number | null = 119000, vis: "personnel" | "partage" = "personnel") {
+function monter(
+  ttcMineur: number | null = 119000,
+  vis: "personnel" | "partage" = "personnel",
+  monnaie: { devise: string; decimales: number } = { devise: "TND", decimales: 3 },
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <Banc ttcMineur={ttcMineur} vis={vis} />
+      <Banc ttcMineur={ttcMineur} vis={vis} {...monnaie} />
     </QueryClientProvider>,
   );
   return client;
@@ -212,6 +220,8 @@ describe("la déclaration d'un règlement", () => {
         id: "ancien",
         moyenCode: "especes",
         montantMineur: null,
+        devise: "TND",
+        decimales: 3,
         eteint: false,
         justificatifPieceId: null,
         annulePaiementId: null,
@@ -267,6 +277,8 @@ describe("la déclaration d'un règlement", () => {
         id: "acompte",
         moyenCode: "especes",
         montantMineur: 50000,
+        devise: "TND",
+        decimales: 3,
         eteint: false,
         justificatifPieceId: null,
         annulePaiementId: null,
@@ -363,6 +375,8 @@ describe("corriger un règlement", () => {
     id: "regle",
     moyenCode: "especes",
     montantMineur: 119000,
+    devise: "TND",
+    decimales: 3,
     payeLe: "2026-10-22",
     eteint: false,
     justificatifPieceId: null,
@@ -421,6 +435,65 @@ describe("corriger un règlement", () => {
     );
   });
 
+  /** 25 décembre 2026 : la feuille lisait des centimes comme des millimes. */
+  const EUROS = { devise: "EUR", decimales: 2 };
+  const enregistrerLaCorrection = async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "montant_errone" }));
+    const bouton = (await screen.findByRole("button", {
+      name: "pme.paiement.correction.enregistrer",
+    })) as HTMLButtonElement;
+    return bouton;
+  };
+
+  it("un règlement en euros se reprend et part au centime", async () => {
+    api.paiements.mockResolvedValue([{ ...regle, ...EUROS, montantMineur: 25_000 }]);
+    monter(25_000, "personnel", EUROS);
+    fireEvent.click(await screen.findByText("pme.paiement.corrigerCe"));
+    const montant = screen.getByLabelText("pme.paiement.combien") as HTMLInputElement;
+    expect(Number(montant.value.replace(",", "."))).toBe(250);
+    fireEvent.change(montant, { target: { value: "125,50" } });
+    const bouton = await enregistrerLaCorrection();
+    await waitFor(() => expect(bouton.disabled).toBe(false));
+    fireEvent.click(bouton);
+    await waitFor(() =>
+      expect(api.corriger).toHaveBeenCalledWith(
+        expect.objectContaining({ montantMineur: 12_550, devise: "EUR" }),
+      ),
+    );
+  });
+
+  it("un règlement inscrit dans une autre devise ne reprend pas son montant", async () => {
+    api.paiements.mockResolvedValue([{ ...regle, montantMineur: 100_000 }]);
+    monter(25_000, "personnel", EUROS);
+    expect(await screen.findByText(/^100,000 TND$/)).toBeTruthy();
+    fireEvent.click(await screen.findByText("pme.paiement.corrigerCe"));
+    const montant = screen.getByLabelText("pme.paiement.combien") as HTMLInputElement;
+    expect(montant.value).toBe("");
+    fireEvent.change(montant, { target: { value: "100" } });
+    const bouton = await enregistrerLaCorrection();
+    await waitFor(() => expect(bouton.disabled).toBe(false));
+    fireEvent.click(bouton);
+    await waitFor(() =>
+      expect(api.corriger).toHaveBeenCalledWith(
+        expect.objectContaining({ montantMineur: 10_000, devise: "EUR" }),
+      ),
+    );
+  });
+
+  it("le total relu plus bas : le montant inscrit reste corrigeable, il ne monte pas", async () => {
+    api.paiements.mockResolvedValue([{ ...regle, montantMineur: 1_000_000 }]);
+    monter(800_000);
+    fireEvent.click(await screen.findByText("pme.paiement.corrigerCe"));
+    const bouton = await enregistrerLaCorrection();
+    await waitFor(() => expect(bouton.disabled).toBe(false));
+    expect(screen.queryByText("pme.paiement.borne")).toBeNull();
+    fireEvent.change(screen.getByLabelText("pme.paiement.combien"), {
+      target: { value: "1000,001" },
+    });
+    expect((await screen.findByRole("alert")).textContent).toBe("refus.paiement.depasse_le_total");
+    expect(bouton.disabled).toBe(true);
+  });
+
   it("une correction abandonnée ne préremplit pas l'ajout suivant", async () => {
     api.paiements.mockResolvedValue([{ ...regle, montantMineur: 50000 }]);
     monter();
@@ -448,6 +521,8 @@ describe("joindre le justificatif d'un règlement", () => {
     id: "regle",
     moyenCode: "virement",
     montantMineur: 119000,
+    devise: "TND",
+    decimales: 3,
     payeLe: "2026-10-22",
     eteint: false,
     justificatifPieceId: "ancien",

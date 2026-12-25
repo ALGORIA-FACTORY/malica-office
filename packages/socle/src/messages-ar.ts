@@ -5197,6 +5197,9 @@ export const ar: Dict = {
   "pme.reglages.factures.etat.en_retard": "متأخرة",
   "refus.paiement.facture_rien_a_regler": "لم يعد على هذه الفاتورة شيء للدفع.",
   "refus.paiement.depasse_le_total": "هذا الخلاص يتجاوز ما تبقّى للدفع من الفاتورة.",
+  "refus.paiement.autre_devise": "هذه الفاتورة بعملة {devise}: يُسجَّل الخلاص بالعملة نفسها.",
+  "refus.paiement.reglement_en_autre_devise":
+    "يوجد خلاص لهذه الفاتورة مسجّل بعملة {devise}، وهي غير عملة الفاتورة. صحّحوه أو اسحبوه أوّلًا.",
   "refus.paiement.montant_positif": "يجب أن يكون مبلغ الخلاص أكبر من الصفر.",
   "refus.paiement.montant_requis": "لم يُقرأ مجموع الفاتورة: أدخلوا المبلغ المدفوع.",
   "refus.paiement.deja_solde": "هذه الفاتورة مدفوعة بالكامل.",

@@ -101,12 +101,12 @@ export function ficheQuiAccompagne(f: PieceQuiAccompagne): FicheQuiAccompagne {
 
 /**
  * Le total de ce que la pièce atteste, en unités mineures — `null` si un
- * montant manque : on ne somme pas un inconnu.
+ * montant manque, ou si les devises diffèrent : on ne somme pas un inconnu.
  */
 export function totalAtteste(reglements: readonly ReglementAccompagne[]): number | null {
   let total = 0;
   for (const r of reglements) {
-    if (r.montantMineur === null) return null;
+    if (r.montantMineur === null || r.devise !== reglements[0]!.devise) return null;
     total += r.montantMineur;
   }
   return total;

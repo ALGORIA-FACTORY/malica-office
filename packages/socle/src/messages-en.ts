@@ -5436,6 +5436,10 @@ export const en: Dict = {
   "refus.paiement.facture_rien_a_regler": "Nothing is left to pay on this invoice.",
   "refus.paiement.depasse_le_total":
     "This payment is more than what remains to be paid on the invoice.",
+  "refus.paiement.autre_devise":
+    "This invoice is in {devise}: the payment is recorded in the same currency.",
+  "refus.paiement.reglement_en_autre_devise":
+    "A payment on this invoice is recorded in {devise}, a different currency from the invoice. Correct or remove it first.",
   "refus.paiement.montant_positif": "A payment amount must be greater than zero.",
   "refus.paiement.montant_requis": "The invoice total has not been read: enter the amount paid.",
   "refus.paiement.deja_solde": "This invoice is already fully paid.",

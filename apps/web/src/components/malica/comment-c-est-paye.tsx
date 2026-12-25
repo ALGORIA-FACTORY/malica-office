@@ -33,6 +33,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileText, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 
+import type { PaiementDUnePiece } from "@malica/socle/ports/repositories";
+
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
 import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
 import { BoutonsPourJoindre } from "@/components/malica/boutons-pour-joindre";
@@ -107,7 +109,10 @@ export function CommentCEstPaye({
   /** Le tiers et la référence, tels que la lecture les a cités. */
   tiers: string | null;
   reference: string | null;
-  /** Les décimales de la devise, lues au pack. `null` tant qu'on ne les a pas. */
+  /**
+   * Les décimales de `devise` au référentiel, jamais celles du paramétrage : une facture en euros
+   * d'une société en dinars en a deux. `null` si on ne les a pas.
+   */
   decimales: number | null;
   /**
    * La feuille « Ajouter un règlement » est-elle ouverte ?
@@ -352,26 +357,32 @@ export function CommentCEstPaye({
    */
   const vivants = deja.filter((p) => !p.eteint);
   const historiquePret = paiements.isSuccess && !paiements.isFetching;
-  const payeMineur = paiements.isSuccess ? totalDesPaiements(deja) : null;
+  const payeMineur = paiements.isSuccess ? totalDesPaiements(deja, devise) : null;
   const restantMineur =
     ttcMineur === null || payeMineur === null ? null : Math.max(0, ttcMineur - payeMineur);
   const solde = restantMineur !== null && restantMineur === 0 && vivants.length > 0;
   /*
    * En correction, la ligne corrigée ne compte pas : elle va s'éteindre. Un
    * ancien règlement sans montant connu ne doit donc pas empêcher d'inscrire
-   * le bon (relevé par la revue de #102).
+   * le bon (relevé par la revue de #102). Un autre règlement inscrit dans une
+   * autre devise non plus : la base ne compte que ceux de la pièce, et chacun
+   * se corrige à son tour.
    */
   const payeHorsCorrection = !paiements.isSuccess
     ? null
     : enCorrection
-      ? totalDesPaiements(deja.filter((p) => p.id !== enCorrection))
+      ? totalDesPaiements(
+          deja.filter((p) => p.id !== enCorrection && p.devise === devise),
+          devise,
+        )
       : payeMineur;
 
-  /** Le montant lisible, aux décimales du pack — jamais divisé par 1000 en dur. */
-  const lisible = (mineur: number | null) =>
-    mineur === null || decimales === null
-      ? "—"
-      : montant(depuisUniteMineure(mineur, decimales), locale);
+  /** Le montant lisible, aux décimales de sa devise — jamais divisé par 1000 en dur. */
+  const lisible = (mineur: number | null, aux = decimales) =>
+    mineur === null || aux === null ? "—" : montant(depuisUniteMineure(mineur, aux), locale);
+  /** Le montant d'une ligne ; sa devise se dit quand ce n'est pas celle de la pièce. */
+  const montantDeLaLigne = (p: PaiementDUnePiece) =>
+    `${lisible(p.montantMineur, p.decimales)}${p.devise === devise ? "" : ` ${p.devise}`}`;
 
   /**
    * Le montant qu'on va inscrire.
@@ -560,11 +571,23 @@ export function CommentCEstPaye({
   const motifQuiRetire =
     enCorrection !== null &&
     (motifs.data ?? []).find((m) => m.id === motifChoisi)?.remplace === false;
-  /** Le plafond d'un montant : ce qui reste, la ligne corrigée mise à part. */
-  const plafond =
+  /** Ce qui reste, la ligne corrigée mise à part. */
+  const resteHorsCorrection =
     ttcMineur === null || payeHorsCorrection === null
       ? null
       : Math.max(0, ttcMineur - payeHorsCorrection);
+  /*
+   * Le plafond d'un montant. En correction, le règlement corrigé en est un aussi : si le total a
+   * été relu plus bas depuis, sa date ou son moyen se corrigent sans que son montant monte (la
+   * règle de la base, `capture.un_reglement_dit_vrai`).
+   */
+  const corrige = deja.find((p) => p.id === enCorrection && p.devise === devise);
+  const plafond =
+    resteHorsCorrection === null
+      ? null
+      : Math.max(resteHorsCorrection, corrige?.montantMineur ?? 0);
+  /** « C'est ce qui reste à payer » n'est vrai que si le plafond est le reste. */
+  const plafondEstLeReste = plafond === resteHorsCorrection;
   /*
    * 10 novembre 2026 : sur une pièce dont le total lu est nul ou négatif, le
    * reste vaut zéro sans qu'aucun règlement n'existe. « J'ai tout payé »
@@ -587,7 +610,7 @@ export function CommentCEstPaye({
       !(referenceExigee && referenceSaisie.trim() === "") &&
       (enCorrection === null || motifChoisi !== null));
 
-  const etat = paiements.isSuccess ? etatDuReglement(ttcMineur, deja) : null;
+  const etat = paiements.isSuccess ? etatDuReglement(ttcMineur, deja, devise) : null;
   const historique = historiqueDuReglement(deja);
   const vente = sens === "revenu";
   const libelleDuMotif = (id: string | null) =>
@@ -596,16 +619,18 @@ export function CommentCEstPaye({
 
   const ouvrirLaCorrection = (id: string) => {
     const p = deja.find((x) => x.id === id);
-    if (!p || decimales === null) return;
+    if (!p) return;
     effacerErreur();
     setEnCorrection(id);
     setMotifChoisi(null);
     setPartiel(true);
     setMontantSaisi(
       // Saisi comme on l'écrit : la virgule décimale, sans séparateur de milliers.
-      p.montantMineur === null
+      // Inscrit dans une autre devise que la pièce, son montant ne se reprend pas : 100 dinars ne
+      // font pas 100 euros, et la personne dit le bon.
+      p.montantMineur === null || p.devise !== devise
         ? ""
-        : String(depuisUniteMineure(p.montantMineur, decimales)).replace(".", ","),
+        : String(depuisUniteMineure(p.montantMineur, p.decimales)).replace(".", ","),
     );
     setMoyenChoisi(p.moyenCode);
     setDateDuPaiement(p.payeLe ?? aujourdHui);
@@ -638,6 +663,7 @@ export function CommentCEstPaye({
         motifId: motifChoisi,
         moyenCode: moyenChoisi,
         montantMineur: montantAInscrire,
+        devise,
         payeLe: dateDuPaiement,
         reference: referenceSaisie.trim() === "" ? null : referenceSaisie.trim(),
       });
@@ -837,12 +863,11 @@ export function CommentCEstPaye({
                     ) : null}
                   </span>
                   {/*
-                   * Le montant aux décimales du PACK, jamais divisé par 1000 en
-                   * dur : juste en Tunisie, faux dans la première monnaie à deux
-                   * décimales — et invisible (R4).
+                   * Le montant aux décimales de SA devise, jamais divisé par 1000
+                   * en dur : juste en dinars, faux en euros — et invisible (R4).
                    */}
                   {p.montantMineur !== null ? (
-                    <span className="num shrink-0 text-[14px]">{lisible(p.montantMineur)}</span>
+                    <span className="num shrink-0 text-[14px]">{montantDeLaLigne(p)}</span>
                   ) : null}
                 </span>
                 <span className="mt-0.5 block text-[12px] text-text-2">
@@ -971,7 +996,7 @@ export function CommentCEstPaye({
                         </span>
                         {h.ligne.montantMineur !== null ? (
                           <span className="num text-[13px] line-through">
-                            {lisible(h.ligne.montantMineur)}
+                            {montantDeLaLigne(h.ligne)}
                           </span>
                         ) : null}
                       </span>
@@ -1125,13 +1150,18 @@ export function CommentCEstPaye({
               </p>
             ) : null}
             {/* La borne se dit AVANT d'être refusée par la base. */}
-            {partiel && plafond !== null && !rienARegler ? (
+            {partiel &&
+            plafond !== null &&
+            !rienARegler &&
+            (plafondEstLeReste || depasseLePlafond) ? (
               // Une indication tant que le montant tient ; une alerte quand il dépasse.
               <p
                 role={depasseLePlafond ? "alert" : undefined}
                 className={`text-[12.5px] ${depasseLePlafond ? "text-signal-warn" : "text-text-2"}`}
               >
-                {t("pme.paiement.borne", { montant: `${lisible(plafond)} ${devise}` })}
+                {plafondEstLeReste
+                  ? t("pme.paiement.borne", { montant: `${lisible(plafond)} ${devise}` })
+                  : t("refus.paiement.depasse_le_total")}
               </p>
             ) : null}
           </div>
