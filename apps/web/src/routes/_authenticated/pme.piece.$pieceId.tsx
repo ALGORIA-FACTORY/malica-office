@@ -92,9 +92,9 @@ import {
 import { montantDeLaPiece } from "@/lib/totaux-des-pieces";
 import { pieceSuivanteATransmettre } from "@/lib/envoi";
 import { office } from "@/verticals/malica-office/composition";
+import { montantsRetenus } from "@/lib/montants-retenus";
 import { poserLeType } from "@/lib/type-au-crayon";
 import type { Citation, EnvoiDUnePiece, GesteDeRetour } from "@malica/socle/ports/repositories";
-import type { JugementDUneCorrection } from "@malica/socle/ports/repositories";
 import { sensRetenuDeLaPiece } from "@malica/socle/sens-de-la-piece";
 import { STATUTS_PRECISABLES } from "@malica/socle/statut-de-la-piece";
 import { estIntrouvable, texteDeLErreur } from "@/lib/erreur-lisible";
@@ -1196,28 +1196,6 @@ function PieceScreen() {
         ? t("pme.extract.vat")
         : t("pme.verifie.total");
   };
-  /** Les montants que le moteur retient après la correction, libellés. */
-  const montantsRetenus = (j: JugementDUneCorrection | null, corrige: string | null) =>
-    j?.montants
-      ? [
-          {
-            champ: "totals.base_ht",
-            libelle: t("pme.extract.base"),
-            valeur: lisible(j.montants.baseHt),
-          },
-          { champ: "totals.vat", libelle: t("pme.extract.vat"), valeur: lisible(j.montants.tva) },
-          ...j.montants.droits.map((v, i) => ({
-            champ: `other_charges[${i}].amount`,
-            libelle: droits[i]?.libelle ?? t("pme.extract.droitInconnu"),
-            valeur: lisible(v),
-          })),
-          { champ: "totals.ttc", libelle: t("pme.verifie.total"), valeur: lisible(j.montants.ttc) },
-        ].flatMap((m) =>
-          m.valeur === null
-            ? []
-            : [{ libelle: m.libelle, valeur: m.valeur, corrige: m.champ === corrige }],
-        )
-      : [];
   // Le sens, la date et la devise aussi : ceux de l'écriture, quand elle fait foi.
   // Le sens suit la règle du Socle que la liste, le jugement et la proposition suivent
   // (`sensRetenuDeLaPiece`, 12 décembre 2026) : une vente déclarée que la lecture n'a pas
@@ -1563,7 +1541,11 @@ function PieceScreen() {
             : null
         }
         jugement={crayonDeDate ? null : (corrigerUnChamp.data?.jugement ?? null)}
-        montantsRetenus={montantsRetenus(corrigerUnChamp.data?.jugement ?? null, crayon.champ)}
+        montantsRetenus={montantsRetenus(corrigerUnChamp.data?.jugement ?? null, crayon.champ, {
+          t,
+          lisible,
+          libelleDuDroit: (i) => droits[i]?.libelle,
+        })}
         champsAVerifier={(corrigerUnChamp.data?.jugement.aVerifier ?? []).map(libelleDuChampDuPied)}
         onEnregistrer={(valeur) =>
           crayonDeDate

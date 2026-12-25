@@ -20,6 +20,7 @@ const monde = vi.hoisted(() => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
+  useRouteContext: () => ({ user: { id: "personne" } }),
   createFileRoute: () => (options: unknown) => ({ options, useSearch: () => monde.search }),
   useNavigate: () => vi.fn(),
 }));
@@ -47,8 +48,13 @@ vi.mock("@/hooks/use-destination-de-l-envoi", () => ({
   }),
 }));
 vi.mock("@/hooks/use-gestes-du-circuit", () => {
-  const geste = () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false });
-  return { useEnvoyerUneAUne: geste, useMettreDeCote: geste, useSupprimer: geste };
+  const geste = () => ({
+    mutate: vi.fn(),
+    mutateAsync: vi.fn(),
+    isPending: false,
+    peut: () => true,
+  });
+  return { useEnvoyerUneAUne: geste, useMettreDeCote: geste, useSupprimerEnLot: geste };
 });
 vi.mock("@/components/malica/pme-context", () => ({
   usePme: () => ({
@@ -124,7 +130,7 @@ const rendre = (lot: unknown[]) => {
 const place = (html: string, motif: string) => html.indexOf(motif);
 
 describe("le dépôt en lot montre son avancement (LEC-03)", () => {
-  it("cinq fichiers, trois lus, deux en cours : le titre compte le lot, chaque fichier a sa ligne, dans l'ordre", () => {
+  it("cinq fichiers, trois lus, deux en cours : le titre compte ce qui se lit, chaque fichier a sa ligne, dans l'ordre", () => {
     const html = rendre([
       lue(IDS[0]!, "ORVANE"),
       lue(IDS[1]!, "TAZRANE"),
@@ -132,7 +138,7 @@ describe("le dépôt en lot montre son avancement (LEC-03)", () => {
       lue(IDS[3]!, "ZENNARA"),
       enCours(IDS[4]!),
     ]);
-    expect(html).toContain(fr["pme.capture.lire.q"].replace("{count}", "5"));
+    expect(html).toContain(fr["pme.capture.lire.q"].replace("{count}", "2"));
     expect(html).not.toContain(
       fr["pme.lecture.bilan"].replace("{lues}", "3").replace("{total}", "5"),
     );
@@ -149,7 +155,7 @@ describe("le dépôt en lot montre son avancement (LEC-03)", () => {
     expect(html.split(fr["pme.lecture.hf.titre"]).length - 1).toBe(2);
     expect(html).not.toContain(fr["pme.lecture.pas.fournisseur"]);
     // on peut vérifier ce qui est lu sans attendre le reste
-    expect(html).toContain(fr["pme.capture.lire.verifier"]);
+    expect(html).toContain(fr["pme.capture.lire.verifier"].replace("{count}", "3"));
   });
 
   it("tout est lu : « J'ai lu 5 sur 5 », plus aucune pièce en cours", () => {
@@ -157,6 +163,19 @@ describe("le dépôt en lot montre son avancement (LEC-03)", () => {
     expect(html).toContain(fr["pme.lecture.bilan"].replace("{lues}", "5").replace("{total}", "5"));
     expect(html).not.toContain(fr["pme.lecture.pas.fournisseur"]);
     expect(html).not.toContain(fr["pme.capture.lire.q"].replace("{count}", "5"));
+  });
+
+  it("une pièce non lue passe devant quand tout est fini, avec « Retirer »", () => {
+    const html = rendre([
+      lue(IDS[0]!, "ORVANE"),
+      {
+        ...enCours(IDS[1]!),
+        emetteur: "ILLISIBLE",
+        lecture: { etat: "epuise", demandeLe: il, code: "lecture.illisible", reessaieLe: null },
+      },
+    ]);
+    expect(place(html, "ILLISIBLE")).toBeLessThan(place(html, "ORVANE"));
+    expect(html.split(`>${fr["pme.capture.retirer"]}<`).length - 1).toBe(1);
   });
 
   it("une pièce en cours dit les étapes de son type : lu par le serveur d'abord, déclaré sinon", () => {

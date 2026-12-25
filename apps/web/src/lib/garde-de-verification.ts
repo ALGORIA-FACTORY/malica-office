@@ -41,7 +41,6 @@ export const CLES_DE_LA_GARDE: readonly MessageKey[] = [
   ...Object.values(CLE_DE_LA_PASTILLE),
   "pme.verif.confirme",
   "pme.verif.passer",
-  "pme.capture.fin.aRevoir",
   "pme.verif.casesAVerifier",
   "pme.verif.jugementEnCours",
   "pme.verif.jugementEchec",
@@ -55,6 +54,19 @@ export const CLES_DE_LA_GARDE: readonly MessageKey[] = [
  */
 const REGLABLE_AU_CRAYON =
   /^(issuer|document_date|totals\.(base_ht|vat|ttc|withholding)|other_charges\[\d+\]\.amount|lines\[\d+\]\.(base_ht|vat_amount)|articles\[\d+\]\.(designation|quantity|unit_price_ht|total_ht|tax_code))$/;
+
+/** Le geste qui règle une case, nommé : « Vérifier la date ». Une autre case se règle sur la fiche. */
+const VERIFIER_LE_CHAMP: Readonly<Record<string, MessageKey>> = {
+  issuer: "pme.verif.champ.emetteur",
+  document_date: "pme.verif.champ.date",
+  "totals.base_ht": "pme.verif.champ.base",
+  "totals.vat": "pme.verif.champ.tva",
+  "totals.ttc": "pme.verif.champ.total",
+  "totals.withholding": "pme.verif.champ.retenue",
+};
+
+export const cleDuChampAVerifier = (champ: string): MessageKey =>
+  VERIFIER_LE_CHAMP[champ] ?? "pme.verif.champ.autre";
 
 export function seRegleAuCrayon(champ: string): boolean {
   return REGLABLE_AU_CRAYON.test(champ);
