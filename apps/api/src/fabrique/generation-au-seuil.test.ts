@@ -521,6 +521,60 @@ describe(
       assert.equal(mis.length, 1, "le seuil arrêté par le cabinet n'est pas celui qui décide");
     });
 
+    /* ------------------------------------- 7. UNE GÉNÉRATION RATÉE NE CONDAMNE PAS LE FORMAT */
+
+    it("après une panne, le format se repropose ; après un refus, il attend de nouveaux exemples", async () => {
+      const cle = `ratee-${marque}`;
+      const proposer = () =>
+        sousIdentiteDuServeur(a.id, (db) => proposerUneGeneration(db, orgA, cle));
+      const apprendre = (nom: string) =>
+        sousIdentiteDuServeur(a.id, async (db) => {
+          const pieceId = pieces.get(nom) ?? (await deposer(db, orgA, nom, FACTURE_A()));
+          const fait = await fabrique.qualifierUnExemple(db, {
+            tenantId: orgA,
+            pieceId,
+            signatureCle: cle,
+            provenance: "validation_humaine",
+            qualification: "designation_champ",
+            usage: "apprentissage",
+            attendu: { "totals.base_ht": ou(FACTURE_A(), "1180,000") },
+          });
+          return fait.generationProposee;
+        });
+      // Les tentatives posées par l'opérateur : la file espace ses reprises, l'épreuve n'attend pas.
+      const finir = async (travailId: string, nature: string, tentatives: number) => {
+        for (let n = 1; n <= tentatives; n += 1)
+          for (const fait of ["pris", nature])
+            await admin.query(
+              `insert into fabrique.travail_faits
+                 (tenant_id, travail_id, tentative, nature, motif, inscrit_par, inscrit_le)
+               values ($1, $2, $3, $4::fabrique.fait_t, $5, $6, now() - interval '1 day')`,
+              [orgA, travailId, n, fait, fait === "pris" ? null : "épreuve", a.id],
+            );
+      };
+      const { rows } = await admin.query<{ n: string }>(
+        `select valeur::text as n from fabrique.bornes_de_travail($1) where borne = 'tentatives_max'`,
+        [orgA],
+      );
+      const tentativesMax = Number(rows[0]!.n);
+
+      // Le seuil de ce cabinet est deux (épreuve 6).
+      assert.equal(await apprendre("a"), null);
+      const premiere = await apprendre("autre_client");
+      assert.ok(premiere);
+      assert.equal(await proposer(), null, "une génération vivante se double");
+
+      await finir(premiere, "panne_fournisseur", tentativesMax);
+      const deuxieme = await proposer();
+      assert.ok(deuxieme, "une panne condamne le format");
+      assert.notEqual(deuxieme, premiere);
+
+      await finir(deuxieme, "refus_metier", 1);
+      assert.equal(await proposer(), null, "le même refus se repaierait sur les mêmes exemples");
+      assert.equal(await apprendre("autres_valeurs"), null);
+      assert.ok(await apprendre("quatrieme"), "deux exemples nouveaux, et rien ne se propose");
+    });
+
     /** Les lignes de journal du générateur, pour cette organisation. */
     async function compterLesLignes(org: string): Promise<number> {
       return sousIdentiteDuServeur(a.id, async (db) => {
