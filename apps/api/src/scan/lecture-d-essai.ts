@@ -62,6 +62,22 @@ type Jeton = {
   confidence: number;
 };
 
+/**
+ * L'article d'une facture d'achat d'essai : une nature que le pack reconnaît, au 601. Un achat sans
+ * nature connue laisse son compte à choisir et ne s'inscrit pas (24 décembre 2026) ; les épreuves
+ * qui n'éprouvent pas la nature lisent donc cet article-ci.
+ */
+export const ARTICLES_D_ESSAI = [
+  {
+    designation: "Matière première",
+    quantity: null,
+    unit_price_ht: null,
+    unit_price_ttc: null,
+    total_ht: "1234.560",
+    tax_code: null,
+  },
+];
+
 /** Une facture d'achat adressée au tenant, lue jeton par jeton. */
 export function lecture(
   opts: {

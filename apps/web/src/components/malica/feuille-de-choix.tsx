@@ -54,6 +54,7 @@ export function FeuilleDeChoix({
   chercher,
   choisir,
   secondaire,
+  libre,
 }: {
   ouverte: boolean;
   fermer: () => void;
@@ -63,8 +64,8 @@ export function FeuilleDeChoix({
   placeholder: string;
   /** Quand la recherche ne trouve rien. */
   aucun: string;
-  /** La ligne « Tous », en tête. */
-  tout: { libelle: string; sous: string };
+  /** La ligne « Tous », en tête ; absente quand « tous » n'a pas de sens. */
+  tout?: { libelle: string; sous: string };
   /** L'élément courant ; `null` : « Tous ». */
   courant: string | null;
   /** Les groupes montrés sans recherche. */
@@ -75,6 +76,13 @@ export function FeuilleDeChoix({
   choisir: (id: string | null) => void;
   /** Un geste de plus par ligne (épingler…), ou rien. */
   secondaire?: (e: ElementDeChoix) => ReactNode;
+  /** Garder les mots tapés quand aucune ligne ne les dit : la feuille rend alors le texte. */
+  libre?: {
+    admis: (texte: string) => boolean;
+    libelle: (texte: string) => string;
+    sous: string;
+    garder: (texte: string) => void;
+  };
 }) {
   const [cherche, setCherche] = useState("");
   const champ = useRef<HTMLInputElement>(null);
@@ -160,27 +168,49 @@ export function FeuilleDeChoix({
         </label>
         <div className="defile">
           {q ? (
-            trouves.length > 0 ? (
-              <ul>{trouves.slice(0, 50).map(ligne)}</ul>
-            ) : (
-              <p className="rien">{aucun}</p>
-            )
+            <>
+              {trouves.length > 0 ? (
+                <ul>{trouves.slice(0, 50).map(ligne)}</ul>
+              ) : libre?.admis(q) ? null : (
+                <p className="rien">{aucun}</p>
+              )}
+              {libre?.admis(q) ? (
+                <button
+                  type="button"
+                  className="so"
+                  onClick={() => {
+                    libre.garder(q);
+                    fermer();
+                  }}
+                >
+                  <span className="ini" aria-hidden>
+                    +
+                  </span>
+                  <span className="bd">
+                    <b>{libre.libelle(q)}</b>
+                    <span>{libre.sous}</span>
+                  </span>
+                </button>
+              ) : null}
+            </>
           ) : (
             <>
-              <button
-                type="button"
-                className="so toutes"
-                aria-current={courant === null || undefined}
-                onClick={() => prendre(null)}
-              >
-                <span className="ini" aria-hidden>
-                  ∑
-                </span>
-                <span className="bd">
-                  <b>{tout.libelle}</b>
-                  <span>{tout.sous}</span>
-                </span>
-              </button>
+              {tout ? (
+                <button
+                  type="button"
+                  className="so toutes"
+                  aria-current={courant === null || undefined}
+                  onClick={() => prendre(null)}
+                >
+                  <span className="ini" aria-hidden>
+                    ∑
+                  </span>
+                  <span className="bd">
+                    <b>{tout.libelle}</b>
+                    <span>{tout.sous}</span>
+                  </span>
+                </button>
+              ) : null}
               {groupes
                 .filter((g) => g.elements.length > 0)
                 .map((g, i) => (

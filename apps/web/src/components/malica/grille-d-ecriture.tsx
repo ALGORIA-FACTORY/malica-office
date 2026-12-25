@@ -30,6 +30,7 @@ export function GrilleDEcriture({
   codesDeTaxe,
   sousLaLigne,
   indices = false,
+  compteAChoisir = false,
   totalDebit,
   totalCredit,
   etat,
@@ -45,10 +46,12 @@ export function GrilleDEcriture({
   sousLaLigne?: (i: number) => ReactNode;
   /** Le nom du champ dans un champ vide : au téléphone, les entêtes ne se voient pas. */
   indices?: boolean;
+  /** Un compte vide est attendu (la nature de l'achat n'est pas connue) : son champ se voit. */
+  compteAChoisir?: boolean;
   /** Vide quand un montant ne se lit pas. */
   totalDebit: string;
   totalCredit: string;
-  etat: { id?: string; ton: "ok" | "ko" | "nu"; texte: string };
+  etat: { id?: string; ton: "ok" | "am" | "ko" | "nu"; texte: string };
   grille?: Ref<HTMLDivElement>;
 }) {
   const { t, locale } = useI18n();
@@ -74,7 +77,11 @@ export function GrilleDEcriture({
           {lignes.map((l, i) => {
             const codes = codesDeTaxe(i);
             return (
-              <li key={i} className="cb-ecr-ligne">
+              <li
+                key={i}
+                className="cb-ecr-ligne"
+                data-manque={compteAChoisir && !l.account_code.trim() ? "" : undefined}
+              >
                 <SaisieDeCompte
                   valeur={l.account_code}
                   onChange={(code) => onChange(i, { account_code: code })}
@@ -90,7 +97,7 @@ export function GrilleDEcriture({
                     cabinet: t("plan.origin.cabinet"),
                   }}
                   readOnly={l.lectureSeule}
-                  placeholder={indices ? compte : undefined}
+                  placeholder={indices || compteAChoisir ? compte : undefined}
                 />
                 <input
                   type="text"

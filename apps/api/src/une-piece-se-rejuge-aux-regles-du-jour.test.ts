@@ -32,7 +32,7 @@ import { identite } from "./depots/identite.ts";
 import { matriculeDEssai } from "./matricule-d-essai.ts";
 import { contratRpc, executerRpc } from "./rpc.ts";
 import { REGLES_DU_JUGEMENT, versionDuJugement } from "./scan/analyse.ts";
-import { lecture as lectureDEssai } from "./scan/lecture-d-essai.ts";
+import { ARTICLES_D_ESSAI, lecture as lectureDEssai } from "./scan/lecture-d-essai.ts";
 import { rejugerALOuverture, type BilanDuRejeu } from "./scan/rejeu.ts";
 import { organisationDEssai } from "./organisation-d-essai.ts";
 
@@ -93,7 +93,7 @@ describe("une pièce se rejuge aux règles du jour", { skip: !BASE_CONFIGUREE },
               extract,
               citations: l.citations,
               flags: [],
-              articles: [],
+              articles: ARTICLES_D_ESSAI,
               documentKind: "facture_achat",
               documentDate: extract.document_date,
               mode: "pdf-text",

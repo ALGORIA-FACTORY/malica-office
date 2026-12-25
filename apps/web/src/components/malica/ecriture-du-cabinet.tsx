@@ -16,6 +16,7 @@
  * i, jamais dans l'écran.
  */
 import {
+  COMPTE_A_CHOISIR,
   controlerLaSaisie,
   ecartDeLaSaisie,
   type LigneSaisie,
@@ -43,6 +44,7 @@ import { AvoirARattacher } from "@/components/malica/avoir-a-rattacher";
 import { CoursDeLaPiece } from "@/components/malica/cours-de-change";
 import { AjouterUneLigne, GrilleDEcriture } from "@/components/malica/grille-d-ecriture";
 import type { RetourEnvoye } from "@/components/malica/envoye";
+import { NatureDeLAchat } from "@/components/malica/nature-de-l-achat";
 import { RetournerAuClient } from "@/components/malica/retourner-au-client";
 import { useI18n, type MessageKey } from "@/i18n";
 import {
@@ -291,6 +293,17 @@ export function EcritureDuCabinet({
    * pourquoi. Le plan pas encore chargé ne juge rien.
    */
   const horsPlan = compteHorsPlan(plan, saisie.lignes);
+  /*
+   * L'achat dont personne ne connaît la nature : la proposition laisse son compte à choisir. La
+   * carte de la nature le pose ; le taper à la main reste possible (l'écriture part « forcée »).
+   */
+  const reserveDeNature =
+    vivante === null && proposition?.ok
+      ? (proposition.reserves ?? []).find((r) => r.code === "nature_de_charge")
+      : undefined;
+  const compteAChoisir =
+    reserveDeNature !== undefined &&
+    saisie.lignes.some((l) => l.account_code.trim() === COMPTE_A_CHOISIR);
   /** Ce qui manque avant d'inscrire, dit par la même phrase que le refus du serveur. */
   const manque: string | null =
     controle === null
@@ -307,9 +320,11 @@ export function EcritureDuCabinet({
                 ? t("cab.ecriture.libelle.manque")
                 : typeAEtablir && !type
                   ? t("refus.inscription.type_inconnu")
-                  : controle.defaut
-                    ? t(`refus.ecriture.${controle.defaut}`)
-                    : null;
+                  : compteAChoisir
+                    ? t("refus.ecriture.nature_a_choisir")
+                    : controle.defaut
+                      ? t(`refus.ecriture.${controle.defaut}`)
+                      : null;
 
   /*
    * Une saisie encore vierge (une écriture libre qui s'ouvre) : ce qui manque se lit comme un
@@ -635,46 +650,63 @@ export function EcritureDuCabinet({
        * catégorie d'émetteur que rien ne confirme, ou le mois de TVA à vérifier. Un mot ; le détail dans le i.
        */}
       {vivante === null && proposition?.ok
-        ? (proposition.reserves ?? []).map((r) => (
-            <p
-              key={r.code}
-              role="status"
-              className="flex items-center border border-signal-warn bg-card px-3.5 py-2.5 text-[13px] text-signal-warn"
-            >
-              {t(`cab.ecriture.reserve.${r.code}`)}
-              <Aide
-                titre={t(`cab.ecriture.reserve.${r.code}`)}
-                paragraphes={[
-                  r.code === "categorie_d_emetteur"
-                    ? {
-                        texte: t(`cab.ecriture.reserve.${r.code}.aide`, {
-                          montant: montant(r.montant, locale),
-                        }),
-                      }
-                    : { texte: t(`cab.ecriture.reserve.${r.code}.aide`) },
-                  // Le mois de TVA dit pourquoi il est à vérifier.
-                  ...(r.code === "mois_de_tva"
-                    ? [{ texte: t(`cab.ecriture.reserve.mois_de_tva.${r.raison}`) }]
-                    : []),
-                  ...("articles" in r && r.articles.length > 0
-                    ? [
-                        {
-                          texte: t("cab.ecriture.reserve.articles", {
-                            articles: r.articles.join(" · "),
+        ? (proposition.reserves ?? [])
+            // La nature d'un achat se choisit dans sa carte, plus bas : la dire deux fois n'aide pas.
+            .filter((r) => r.code !== "nature_de_charge")
+            .map((r) => (
+              <p
+                key={r.code}
+                role="status"
+                className="flex items-center border border-signal-warn bg-card px-3.5 py-2.5 text-[13px] text-signal-warn"
+              >
+                {t(`cab.ecriture.reserve.${r.code}`)}
+                <Aide
+                  titre={t(`cab.ecriture.reserve.${r.code}`)}
+                  paragraphes={[
+                    r.code === "categorie_d_emetteur"
+                      ? {
+                          texte: t(`cab.ecriture.reserve.${r.code}.aide`, {
+                            montant: montant(r.montant, locale),
                           }),
-                        },
-                      ]
-                    : []),
-                ]}
-              />
-            </p>
-          ))
+                        }
+                      : { texte: t(`cab.ecriture.reserve.${r.code}.aide`) },
+                    // Le mois de TVA dit pourquoi il est à vérifier.
+                    ...(r.code === "mois_de_tva"
+                      ? [{ texte: t(`cab.ecriture.reserve.mois_de_tva.${r.raison}`) }]
+                      : []),
+                    ...("articles" in r && r.articles.length > 0
+                      ? [
+                          {
+                            texte: t("cab.ecriture.reserve.articles", {
+                              articles: r.articles.join(" · "),
+                            }),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+              </p>
+            ))
         : null}
       {vivante === null && proposition?.ok && proposition.avoir?.traitement ? (
         <p role="status" className="flex items-center text-[12.5px] font-medium">
           {t(`cab.avoir.${proposition.avoir.traitement}`)}
           <Aide titre={t("cab.avoir.titre")} paragraphes={[{ texte: t("cab.avoir.aide") }]} />
         </p>
+      ) : null}
+
+      {vivante === null &&
+      proposition?.ok &&
+      (reserveDeNature !== undefined || typeActuel === "facture_achat") ? (
+        <NatureDeLAchat
+          pieceId={pieceId}
+          pieceEntiere={
+            reserveDeNature !== undefined &&
+            "raison" in reserveDeNature &&
+            reserveDeNature.raison === "non_ventilable"
+          }
+          onChoisie={relire}
+        />
       ) : null}
 
       {suivi?.prise && suivi.priseLe ? (
@@ -954,6 +986,13 @@ export function EcritureDuCabinet({
                 </li>
               ))}
             </ul>
+          ) : compteAChoisir ? (
+            <p className="cb-ecr-preuves">
+              <span className="cb-etiq" data-ton="am">
+                <span className="cb-point" aria-hidden />
+                {t("cab.nature.compteAChoisir")}
+              </span>
+            </p>
           ) : null}
           {/* Le journal, la date et le libellé se posent à la main quand rien n'est proposé. */}
           {depart.depart === "rien" ? (
@@ -1048,11 +1087,12 @@ export function EcritureDuCabinet({
                 </p>
               ) : null
             }
+            compteAChoisir={compteAChoisir}
             totalDebit={controle?.totalDebit ?? ""}
             totalCredit={controle?.totalCredit ?? ""}
             etat={{
               id: RAISON_DU_BOUTON,
-              ton: manque === null ? "ok" : vierge ? "nu" : "ko",
+              ton: manque === null ? "ok" : compteAChoisir ? "am" : vierge ? "nu" : "ko",
               texte: manque ?? t("cab.ecriture.debit_egal_credit"),
             }}
           />

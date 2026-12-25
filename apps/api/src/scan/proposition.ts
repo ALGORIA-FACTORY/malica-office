@@ -34,6 +34,7 @@ import type {
   TaxRate,
 } from "@malica/socle/ports/repositories";
 import { ConversionRefusee } from "@malica/socle/engines/fx/convertir-l-extrait";
+import { COMPTE_A_CHOISIR } from "@malica/socle/ecriture-saisie";
 import { PackUnavailable } from "@malica/socle/juridictions/tn";
 import { estUneRaisonDeLecture, type RaisonDeLecture } from "@malica/socle/lecture-par-champ";
 import { depuisUniteMineure } from "@malica/socle/somme-decimale";
@@ -48,7 +49,11 @@ import {
   type LigneDeLaFacture,
 } from "@malica/socle/use-cases/ecriture-d-avoir";
 import { referenceDuDocument } from "@malica/socle/use-cases/libelle-de-piece";
-import { buildProposal, LectureIncomplete } from "@malica/socle/use-cases/propose-ecriture";
+import {
+  buildProposal,
+  LectureIncomplete,
+  type ProposalResult,
+} from "@malica/socle/use-cases/propose-ecriture";
 import { autoriseUneEcriture, codeDuVerdict } from "@malica/socle/verdicts";
 
 import type { Requete } from "../db.ts";
@@ -117,45 +122,92 @@ export type { PropositionDePiece };
  *
  * Recette du 20 octobre 2026 : honoraires, loyer, électricité partaient tous
  * au 601, parce que l'imputation venait du seul SENS de la pièce. La nature se
- * lit sur le libellé de chaque article (`piece_articles_v`), et
+ * lit sur le libellé de chaque article, ou se choisit (`natures_de_l_achat`), et
  * `ref.charge_familles` porte son compte depuis le 7 octobre. Le 5 novembre
  * 2026, une facture mêlée (licence, paramétrage, formation, maintenance)
  * partait encore en entier au 601, en silence : la ventilation est désormais
  * celle de la vente (`ventilerParCompte`), avec sa réserve.
  */
-async function comptesDesArticlesDAchat(db: Requete, pieceId: string): Promise<ArticleDAchat[]> {
-  const { rows } = await db.query<{
-    designation: string;
-    total_ht: string | null;
-    compte: string | null;
-  }>(
-    `select a.designation, a.total_ht::text as total_ht,
+async function comptesDesArticlesDAchat(
+  db: Requete,
+  pieces: readonly string[],
+): Promise<Map<string, ArticleDAchat[]>> {
+  const parPiece = new Map<string, ArticleDAchat[]>(pieces.map((id) => [id, []]));
+  if (pieces.length === 0) return parPiece;
+  const { rows } = await db.query<ArticleDAchat & { piece_id: string }>(
+    `select p.id as piece_id, n.ordinal::int as ordinal, n.designation, n.total_ht::text as total_ht,
             case
               when not coalesce(f.is_fallback, true) and f.main_account is not null
                and left(f.main_account, 1) = left(m.main_account, 1)
               then f.main_account
             end as compte
-       from piece_articles_v a
-       join pieces_v p on p.id = a.piece_id
+       from unnest($1::uuid[]) as p (id)
+       cross join lateral public.natures_de_l_achat(p.id) n
        left join ref_charge_familles_v f
-              on f.pack_version_id = a.pack_version_id and f.code = a.famille_code
+              on f.pack_version_id = n.pack_version_id and f.code = n.famille_code
              and f.valid_to is null
        left join lateral (
               select mm.main_account from ref_account_mappings_v mm
-               where mm.pack_version_id = a.pack_version_id and mm.document_kind = p.document_kind
+               where mm.pack_version_id = n.pack_version_id and mm.document_kind = 'facture_achat'
                order by mm.main_account limit 1) m on true
-      where a.piece_id = $1
-      order by a.ordinal`,
-    [pieceId],
+      order by p.id, n.ordinal`,
+    [pieces],
   );
-  return rows;
+  for (const { piece_id, ...article } of rows) parPiece.get(piece_id)!.push(article);
+  return parPiece;
 }
 
-/** Un article d'achat inscrit, et le compte de sa nature (nul : non reconnue). */
+/** Les articles d'un achat qui portent une désignation, et le compte qui vaut pour toute la pièce. */
+function naturesInscrites(articles: ReadonlyArray<ArticleDAchat>) {
+  const inscrits = articles.filter((a) => a.designation?.trim());
+  return {
+    inscrits,
+    // Une pièce sans article lu, dont la nature est connue : elle vaut pour toutes ses lignes.
+    compteDeLaPiece:
+      inscrits.length === 0 ? (articles.find((a) => a.compte)?.compte ?? null) : null,
+  };
+}
+
+/**
+ * Parmi ces achats, ceux dont la nature reste à choisir : `valider` les refuse, la file ne les
+ * range donc pas « prêts ».
+ */
+export async function achatsANatureInconnue(
+  db: Requete,
+  pieces: readonly string[],
+): Promise<Set<string>> {
+  const inconnus = new Set<string>();
+  for (const [id, articles] of await comptesDesArticlesDAchat(db, pieces)) {
+    const { inscrits, compteDeLaPiece } = naturesInscrites(articles);
+    if (inscrits.length > 0 ? inscrits.some((a) => !a.compte) : !compteDeLaPiece) inconnus.add(id);
+  }
+  return inconnus;
+}
+
+/**
+ * Un article d'achat inscrit, et le compte de sa nature (nul : personne ne la connaît). Une pièce
+ * lue sans articles en porte un seul, d'ordinal 0 et sans désignation : la pièce entière.
+ */
 interface ArticleDAchat {
-  designation: string;
+  ordinal: number;
+  designation: string | null;
   total_ht: string | null;
   compte: string | null;
+}
+
+/**
+ * L'écriture d'un achat dont la nature n'est pas connue : ses lignes de charge gardent leur
+ * montant et perdent leur compte (`COMPTE_A_CHOISIR`). Le compte du paramétrage n'était pas une
+ * proposition, c'était un repli ; `valider` refuse tant que la nature n'est pas choisie.
+ */
+function sansLeCompteDuParametrage(p: ProposalResult, repli: string): ProposalResult {
+  const vider = <L extends { account_code: string }>(l: L): L =>
+    l.account_code === repli ? { ...l, account_code: COMPTE_A_CHOISIR } : l;
+  return {
+    ...p,
+    pivot: { ...p.pivot, lines: p.pivot.lines.map(vider) },
+    lignes: p.lignes.map(vider),
+  };
 }
 
 /** Ce que le dernier jugement de la dernière lecture dit de la confiance, champ par champ. */
@@ -449,9 +501,11 @@ export interface ReferentielDeLaProposition {
   fiscalCharges: Array<FiscalCharge & SensConnu>;
   /**
    * Le compte de la nature de chaque article d'un achat (`comptesDesArticlesDAchat`),
-   * dans l'ordre des articles lus ; nul quand la nature ne se reconnaît pas.
+   * dans l'ordre des articles lus ; nul quand la nature ne se reconnaît pas. La liste
+   * elle-même est nulle quand l'appelant ne juge pas les natures (la mesure de la fabrique,
+   * sans base) : le compte du paramétrage reste alors, sans réserve.
    */
-  comptesDesAchats: ReadonlyArray<ArticleDAchat>;
+  comptesDesAchats: ReadonlyArray<ArticleDAchat> | null;
   tvaNonDeductible: boolean;
   /**
    * Les droits hors TVA qu'un achat incorpore au coût, selon le réglage du
@@ -882,38 +936,46 @@ export function composerLaProposition(
 
   /*
    * Un achat : le compte de chaque ligne, par la nature de ce qu'il achète
-   * (familles de charges). Ce qui ne se prouve pas va au compte du
-   * paramétrage, avec sa réserve — il partait au 601 sans un mot.
+   * (familles de charges). Ce qui ne se prouve pas laisse le compte à choisir, avec sa
+   * réserve : il partait au 601, achats de matières premières, pour une domiciliation.
    */
-  // Les articles inscrits (`piece_articles_v`) portent leur nature ; le code de
+  // Les articles inscrits (`natures_de_l_achat`) portent leur nature ; le code de
   // taxe de chacun vient de la lecture, quand les deux listes se répondent.
   const articlesLus = (
     (j.payload as { articles?: Parameters<typeof ventilerLesVentes>[0]["articles"] }).articles ?? []
   ).filter((a) => a.designation?.trim());
+  const { inscrits, compteDeLaPiece } = naturesInscrites(r.comptesDesAchats ?? []);
   const memesArticles =
-    articlesLus.length === r.comptesDesAchats.length &&
-    articlesLus.every(
-      (a, i) => a.designation!.trim() === r.comptesDesAchats[i]!.designation.trim(),
-    );
+    articlesLus.length === inscrits.length &&
+    articlesLus.every((a, i) => a.designation!.trim() === inscrits[i]!.designation!.trim());
   const repliDesAchats = r.mappings
     .filter((x) => x.documentKind === "facture_achat")
     .map((x) => x.mainAccount)
     .sort()[0];
   const achats =
-    sens === "facture_achat" && repliDesAchats
-      ? ventilerParCompte({
-          code: "nature_de_charge",
-          lignes: lignesLues.map((l, i) => ({ code: String(l["tax_code"]), ht: m.bases[i]!.ht! })),
-          articles: r.comptesDesAchats.map((a, i) => ({
-            ...a,
-            tax_code: memesArticles ? (articlesLus[i]!.tax_code ?? null) : null,
-          })),
-          exposant: dec,
-          enDevise: change !== null,
-          repli: repliDesAchats,
-          reserverSansArticle: false,
-        })
-      : null;
+    sens !== "facture_achat" || !repliDesAchats
+      ? null
+      : compteDeLaPiece
+        ? {
+            ventilation: lignesLues.map(() => [{ account_code: compteDeLaPiece, montant: null }]),
+            reserve: null,
+          }
+        : ventilerParCompte({
+            code: "nature_de_charge",
+            lignes: lignesLues.map((l, i) => ({
+              code: String(l["tax_code"]),
+              ht: m.bases[i]!.ht!,
+            })),
+            articles: inscrits.map((a, i) => ({
+              ...a,
+              tax_code: memesArticles ? (articlesLus[i]!.tax_code ?? null) : null,
+            })),
+            exposant: dec,
+            enDevise: change !== null,
+            repli: repliDesAchats,
+            // Jamais le compte du paramétrage en silence (24 décembre 2026).
+            reserverSansArticle: r.comptesDesAchats !== null,
+          });
   const compteUnique = (v: Ventilation | undefined) =>
     v &&
     v.every((parts) => parts.length === 1 && parts[0]!.account_code === v[0]?.[0]?.account_code)
@@ -981,13 +1043,16 @@ export function composerLaProposition(
             ? "droit_fixe_en_devise"
             : "desequilibre",
       };
+    const aProposer = achats?.reserve
+      ? sansLeCompteDuParametrage(proposition, repliDesAchats!)
+      : proposition;
     if (avoirSansFacture)
       return avecLesReservesDuTimbre({
         ok: true,
         verdict,
         verdictCode: codeDuVerdict(verdict),
         packVersionId: r.packVersionId,
-        proposition: contrePasser(proposition),
+        proposition: contrePasser(aProposer),
         reserves: [...reserves, { code: "facture_d_origine_non_rattachee" }],
         avoir: { ...avoirSansFacture, traitement: "extourne" },
       });
@@ -996,7 +1061,7 @@ export function composerLaProposition(
       verdict,
       verdictCode: codeDuVerdict(verdict),
       packVersionId: r.packVersionId,
-      proposition,
+      proposition: aProposer,
       ...(reserves.length > 0 ? { reserves } : {}),
     };
   } catch (e) {
@@ -1522,7 +1587,7 @@ async function proposerDepuisLeJugement(
     fiscalCharges: tousLesDroits.filter((c): c is typeof c & SensConnu =>
       sensConnu(c.documentKind),
     ),
-    comptesDesAchats: await comptesDesArticlesDAchat(db, pieceId),
+    comptesDesAchats: (await comptesDesArticlesDAchat(db, [pieceId])).get(pieceId)!,
     // Le régime de TVA du dossier, tel que sa fiche fiscale en vigueur le dit :
     // un non-assujetti ne déduit pas la TVA qu'il paie (ANO-LIVE-001).
     tvaNonDeductible: await nonAssujetti(db, ligne.tenant_id),

@@ -23,6 +23,7 @@ import type {
 } from "@malica/socle/ports/repositories";
 
 import {
+  COMPTE_A_CHOISIR,
   controlerLaSaisie,
   ligneNormalisee,
   type LigneSaisie,
@@ -269,6 +270,10 @@ function versEcriture(r: Record<string, unknown>, lignes: Map<string, Ligne[]>) 
 
 type Proposee = Awaited<ReturnType<typeof propositionDePiece>>;
 
+/** Une ligne de l'écriture attend son compte : la nature de l'achat n'est pas choisie. */
+const natureAChoisir = (r: Extract<PropositionDePiece, { ok: true }>): boolean =>
+  r.proposition.lignes.some((l) => l.account_code === COMPTE_A_CHOISIR);
+
 /**
  * L'empreinte d'une proposition : ce que l'écran montre au comptable (journal,
  * date, libellé, devise, pack, lignes), en une chaîne stable. VALIDER inscrit
@@ -495,6 +500,7 @@ export const office = {
     await rejugerALOuverture(db, pieceId);
     const r = await propositionDePiece(db, pieceId, dateSaisie);
     if (!r.ok) throw Object.assign(new Error(r.raison), { code: "22023" });
+    if (natureAChoisir(r)) throw refusMetier("refus.ecriture.nature_a_choisir");
     return office.propose(db, {
       pieceId,
       journal: r.proposition.journal,
@@ -539,6 +545,9 @@ export const office = {
     if (!r.ok) throw refusMetier(r.raison);
     if (empreinte === null || empreinteDe(r) !== empreinte)
       throw refusMetier("refus.proposition.changee");
+    // La nature d'un achat se choisit : la comptabilité ne valide pas un compte que personne
+    // n'a dit (24 décembre 2026).
+    if (natureAChoisir(r)) throw refusMetier("refus.ecriture.nature_a_choisir");
     /*
      * Un avoir que le numéro imprimé a lié à sa facture : le lien devient un
      * FAIT au moment où l'écriture le prend pour acquis (`avoirs_rattaches`).
@@ -1059,6 +1068,11 @@ export const office = {
   ) {
     const r = await propositionDeReglement(db, paiementId, qualificationLue(qualification));
     if (!r.ok) return r;
+    const { roles, ...proposition } = r;
+    const avecRole = <L extends { account_code: string }>(l: L) => ({
+      ...l,
+      role: roles.get(l.account_code) ?? null,
+    });
     // Déjà inscrit ? L'écran le dit et retire le bouton (ANO-006) : la base,
     // elle, rend la même écriture si on redemande.
     const { rows } = await db.query<{
@@ -1079,10 +1093,15 @@ export const office = {
       [paiementId],
     );
     const inscrite = rows[0];
-    if (!inscrite) return { ...r, inscrite: null };
+    if (!inscrite)
+      return {
+        ...proposition,
+        inscrite: null,
+        ecriture: { ...r.ecriture, lignes: r.ecriture.lignes.map(avecRole) },
+      };
     const lignes = (await lignesDe(db, [inscrite.id])).get(inscrite.id) ?? [];
     return {
-      ...r,
+      ...proposition,
       inscrite: { ecritureId: inscrite.id },
       retenue: inscrite.retenue ?? { cas: "a_confirmer" as const },
       ecriture: {
@@ -1090,12 +1109,14 @@ export const office = {
         dateEcriture: inscrite.date_ecriture,
         libelle: inscrite.libelle,
         devise: inscrite.devise,
-        lignes: lignes.map((l) => ({
-          account_code: l.accountCode,
-          libelle: l.libelle,
-          debit: l.debit,
-          credit: l.credit,
-        })),
+        lignes: lignes.map((l) =>
+          avecRole({
+            account_code: l.accountCode,
+            libelle: l.libelle,
+            debit: l.debit,
+            credit: l.credit,
+          }),
+        ),
       },
     };
   },

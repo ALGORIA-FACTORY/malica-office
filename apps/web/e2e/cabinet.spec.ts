@@ -497,9 +497,9 @@ for (const largeur of [390, 1440]) {
     await ouvrirLesPremieresPieces(page);
     await ouvrirLaRevueDeLaPremiere(page);
     await page.getByRole("tab", { name: /^Règlements et justificatifs/ }).click();
+    // Le règlement tient dans sa carte : la date et le libellé en tête, le geste au pied.
     const inscription = page
-      .getByText("Règlement fournisseur · ESSAI-PARTIEL", { exact: true })
-      .locator("..")
+      .locator(".cb-rv-carte", { hasText: "Règlement fournisseur · ESSAI-PARTIEL" })
       .getByRole("button", { name: "Inscrire", exact: true });
     await expect(inscription).toBeDisabled();
     await page

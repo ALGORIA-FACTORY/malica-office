@@ -62,6 +62,7 @@ import {
   type Lot,
 } from "@/lib/propositions";
 import { ecritureDeDepart, type EcritureEnSaisie } from "@/lib/ecriture-du-cabinet";
+import { COMPTE_A_CHOISIR } from "@malica/socle/ecriture-saisie";
 import { sommeDecimale } from "@malica/socle/somme-decimale";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
@@ -273,7 +274,8 @@ function CabinetPropositions() {
           date: base.date,
           libelle: base.libelle,
           lignes: base.lignes.map((l) =>
-            estChargeOuProduit(l.account_code)
+            // Un achat sans nature connue laisse son compte de charge vide : le lot le pose.
+            l.account_code === COMPTE_A_CHOISIR || estChargeOuProduit(l.account_code)
               ? { ...l, account_code: input.compte.code, libelle: input.compte.libelle }
               : l,
           ),
@@ -762,7 +764,11 @@ function GroupeClient({
                       <tr key={m.compte} className="border-b border-border">
                         <td className="px-3 py-2">
                           <span className="num">{m.compte}</span>{" "}
-                          <span className="text-muted-foreground">{m.libelle}</span>
+                          <span className="text-muted-foreground">
+                            {m.compte === COMPTE_A_CHOISIR
+                              ? t("cab.nature.compteAChoisir")
+                              : m.libelle}
+                          </span>
                         </td>
                         <td data-label={colMasse.pieces} className="num px-3 py-2 text-end">
                           {m.pieces}

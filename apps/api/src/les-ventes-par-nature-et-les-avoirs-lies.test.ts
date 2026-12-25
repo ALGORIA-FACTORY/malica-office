@@ -30,7 +30,11 @@ import { fermerLePool, sousIdentite, sousIdentiteDuServeur } from "./db.ts";
 import { identite } from "./depots/identite.ts";
 import { matriculeDEssai } from "./matricule-d-essai.ts";
 import { executerRpc } from "./rpc.ts";
-import { JOUR_D_ESSAI, lecture as lectureDEssai } from "./scan/lecture-d-essai.ts";
+import {
+  ARTICLES_D_ESSAI,
+  JOUR_D_ESSAI,
+  lecture as lectureDEssai,
+} from "./scan/lecture-d-essai.ts";
 
 const BASE_CONFIGUREE = Boolean(
   process.env["DATABASE_URL"] && process.env["JWT_SECRET"] && process.env["DATABASE_URL_ADMIN"],
@@ -131,14 +135,16 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
             : {}),
           ...(opts.factureDOrigine ? { facture_d_origine: opts.factureDOrigine } : {}),
         },
-        articles: (opts.articles ?? []).map((a) => ({
-          designation: a.designation,
-          quantity: null,
-          unit_price_ht: null,
-          unit_price_ttc: null,
-          total_ht: a.total_ht ?? null,
-          tax_code: a.tax_code ?? null,
-        })),
+        articles: (opts.articles ?? (sens === "facture_achat" ? ARTICLES_D_ESSAI : [])).map(
+          (a) => ({
+            designation: a.designation,
+            quantity: null,
+            unit_price_ht: null,
+            unit_price_ttc: null,
+            total_ht: a.total_ht ?? null,
+            tax_code: a.tax_code ?? null,
+          }),
+        ),
       };
       const { id } = (await rpc(dirigeant, "capture.enregistrer", {
         tenantId: pme,

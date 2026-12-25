@@ -233,7 +233,8 @@ describe("le cabinet tranche le sens d'une pièce", { skip: !BASE_CONFIGUREE }, 
     );
     assert.deepEqual(trace, [{ actor: expert.id, par: true }]);
 
-    // Le jugement suit la décision : une écriture se propose, et se valide.
+    // Le jugement suit la décision : une écriture se propose, sa nature se choisit, elle se valide.
+    await cabinetFait("charges.classer", id, 0, "MARCHANDISES");
     const p = await proposition(expert, id);
     assert.equal(p.ok, true, JSON.stringify(p));
     const ecriture = await cabinetFait("office.valider", id, p.empreinte ?? null);

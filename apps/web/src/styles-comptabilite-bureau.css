@@ -6074,3 +6074,116 @@
 [data-surface="comptabilite"] .cb-onglets::-webkit-scrollbar {
   display: none;
 }
+
+/* ----------------- La nature de l'achat (maquette approuvée le 24 décembre 2026) */
+[data-surface="comptabilite"] .cb-rv-carte {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px 20px;
+  border: 1px solid var(--cb-ln);
+  border-radius: 20px;
+  background: var(--cb-sf);
+}
+[data-surface="comptabilite"] .cb-nature-nom {
+  font-size: 18px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+[data-surface="comptabilite"] .cb-nature-choix {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 8px;
+}
+[data-surface="comptabilite"] .cb-nature-choix > button {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-inline: 16px;
+  border: 1px solid var(--cb-ln);
+  border-radius: 14px;
+  background: var(--cb-bg);
+  color: var(--cb-tx);
+  font-size: 14px;
+  text-align: start;
+}
+[data-surface="comptabilite"] .cb-nature-choix > button:hover {
+  border-color: var(--cb-t2);
+}
+[data-surface="comptabilite"] .cb-nature-choix > button:disabled {
+  opacity: 0.5;
+}
+[data-surface="comptabilite"] .cb-nature-choix .num {
+  color: var(--cb-t2);
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-nature-retenue + .cb-nature-retenue {
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--cb-ln);
+}
+[data-surface="comptabilite"] .cb-nature-ligne {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+[data-surface="comptabilite"] .cb-nature-ligne > .cb-nature-nom {
+  flex: 1 1 160px;
+}
+[data-surface="comptabilite"] .cb-nature-garder {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-nature-garder > input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  accent-color: var(--cb-tx);
+}
+[data-surface="comptabilite"] .cb-ecr-ligne[data-manque] > :first-child input {
+  outline: 2px solid var(--cb-am);
+}
+
+/* ----------------- Le règlement et son écriture (même maquette) */
+[data-surface="comptabilite"] :is(.cb-rv-tete, .cb-rv-pied) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+[data-surface="comptabilite"] .cb-rv-preuve {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+[data-surface="comptabilite"] .cb-rv-preuve > .cb-etiq {
+  margin-inline-end: auto;
+}
+[data-surface="comptabilite"] .cb-rv-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-rv-table th {
+  padding: 8px 6px;
+  color: var(--cb-t2);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: start;
+}
+[data-surface="comptabilite"] .cb-rv-table td {
+  padding: 10px 6px;
+  border-block-start: 1px solid var(--cb-ln);
+  vertical-align: top;
+}
+[data-surface="comptabilite"] .cb-rv-table :is(th, td):not(:first-child) {
+  text-align: end;
+  white-space: nowrap;
+}
