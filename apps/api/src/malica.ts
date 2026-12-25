@@ -477,7 +477,9 @@ malica.post("/conseil-cite", (req, res, next) => {
     const appel = api(req);
     return conseilCite(appel, q, {
       client: clientClaudeHttp({ apiKey: process.env["ANTHROPIC_API_KEY"] }),
-      empreinte: (question) => empreinteDeLaQuestion(appel, question),
+      // Sous le corpus, pas sous le conseil cité : la tour y compte une réponse par latence.
+      empreinte: (question) =>
+        empreinteDeLaQuestion(appel, { tenantId: q.tenantId, agent: "malica.corpus" }, question),
     });
   });
 });
@@ -524,6 +526,7 @@ malica.post("/assistant", (req, res, next) => {
 
     const cleClaude = process.env["ANTHROPIC_API_KEY"]?.trim();
     const clientConseil = clientClaudeHttp({ apiKey: cleClaude });
+    const outilConseil = { tenantId: q.tenantId, agent: "malica.assistant.conseil" };
     try {
       await converserAvecRepli(
         appel,
@@ -547,9 +550,9 @@ malica.post("/assistant", (req, res, next) => {
               { tenantId: q.tenantId, question, locale: q.locale, jour },
               {
                 client: clientConseil,
-                empreinte: (texte) => empreinteDeLaQuestion(appel, texte),
                 // L'outil `conseil_fiscal` compte dans le plafond propre de l'assistant.
-                agent: "malica.assistant.conseil",
+                empreinte: (texte) => empreinteDeLaQuestion(appel, outilConseil, texte),
+                agent: outilConseil.agent,
               },
             ),
           repli: repliParDeepSeek(appel, { tenantId: q.tenantId, locale: q.locale }),

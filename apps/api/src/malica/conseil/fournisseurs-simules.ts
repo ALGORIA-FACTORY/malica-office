@@ -76,7 +76,10 @@ export function simulerLesFournisseurs(options: OptionsDeSimulation = {}): Simul
       if (options.encodeurEnPanne) return new Response("encodeur indisponible", { status: 503 });
       const dimensions = Number(corps["dimensions"] ?? 1024);
       const vecteur = Array.from({ length: dimensions }, (_, i) => (i === 0 ? 1 : 0));
-      return new Response(JSON.stringify({ data: [{ embedding: vecteur }] }), { status: 200 });
+      return new Response(
+        JSON.stringify({ data: [{ embedding: vecteur }], usage: { prompt_tokens: 40 } }),
+        { status: 200 },
+      );
     }
 
     const structure = Boolean(corps["response_format"]);

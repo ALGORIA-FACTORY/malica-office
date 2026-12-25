@@ -426,7 +426,11 @@ export async function askMalica(
    */
   let corpusMuet: string | null = null;
   try {
-    fragments = await chercherDansLeDroit(api, input.question);
+    fragments = await chercherDansLeDroit(
+      api,
+      { tenantId: input.tenantId, agent: "malica.conseil" },
+      input.question,
+    );
     droit = enTexte(fragments);
     if (fragments.length === 0) corpusMuet = "aucun texte ne répond à cette question";
   } catch (erreur) {
@@ -757,7 +761,12 @@ export async function repondreAuCabinet(
   // Ici, l'échec de la recherche REMONTE : sans dossier, une réponse sans
   // droit n'aurait rien à dire, et « je n'ai pas pu chercher » vaut mieux
   // qu'un refus déguisé en silence du corpus.
-  const fragments = await chercherDansLeDroit(api, input.question, { nb: 8 });
+  const fragments = await chercherDansLeDroit(
+    api,
+    { tenantId: input.tenantId, agent: "malica.corpus" },
+    input.question,
+    { nb: 8 },
+  );
   let parametres: ParametreFiscal[] = [];
   try {
     parametres = await parametresPour(api, {

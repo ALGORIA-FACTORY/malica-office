@@ -384,6 +384,8 @@ describe("le chat de Malica — section 11", { skip: !BASE_CONFIGUREE }, () => {
     modele.reponse = { reponse: "Réponse au coût mesuré.", conseil: false };
     modele.usage = { prompt_tokens: 12_345, completion_tokens: 678 };
     const avant = sim.auModele().length;
+    const { rows: heure } = await admin.query<{ t: string }>("select now()::text as t");
+    const debut = heure[0]!.t;
     let corps: Record<string, unknown>;
     try {
       ({ corps } = await demander("Combien coûte cette question ?"));
@@ -424,7 +426,7 @@ describe("le chat de Malica — section 11", { skip: !BASE_CONFIGUREE }, () => {
     assert.equal(Number(run["cout"]), Number(run["attendu"]));
     assert.ok(Number(run["cout"]) > 0);
 
-    // Deux appels au modèle (la réponse, puis le titre du fil neuf), deux lignes au journal.
+    // Deux appels au modèle (la réponse, puis le titre du fil neuf), chacun sa ligne au journal.
     const appels = sim.auModele().slice(avant);
     assert.deepEqual(
       appels.map(
@@ -432,16 +434,21 @@ describe("le chat de Malica — section 11", { skip: !BASE_CONFIGUREE }, () => {
       ),
       ["deepseek-reasoner:json", "deepseek-chat:texte"],
     );
-    const { rows: duFil } = await admin.query<{ agent: string; model: string; paye: boolean }>(
-      `select agent, model, cost > 0 as paye from agents.agent_runs
-        where tenant_id = $1 and created_at >= (select created_at from agents.agent_runs where id = $2)
-        order by created_at`,
-      [pme, runId],
+    const { rows: duFil } = await admin.query<{ encodeur: boolean; model: string; paye: boolean }>(
+      `select exists (select 1 from agents.model_pricing p
+                       where p.model = r.model and p.role = 'embedding') as encodeur,
+              r.model, r.cost > 0 as paye
+         from agents.agent_runs r
+        where r.tenant_id = $1 and r.agent = 'malica.conseil' and r.created_at >= $2
+        order by r.created_at`,
+      [pme, debut],
     );
-    assert.deepEqual(duFil, [
-      { agent: "malica.conseil", model: "deepseek-reasoner", paye: true },
-      { agent: "malica.conseil", model: "deepseek-chat", paye: true },
-    ]);
+    assert.deepEqual(
+      duFil.map((l) => (l.encodeur ? "encodeur" : l.model)),
+      // La question encodée pour chercher dans le droit, la réponse, le titre.
+      ["encodeur", "deepseek-reasoner", "deepseek-chat"],
+    );
+    assert.ok(duFil.every((l) => l.paye));
   });
 
   /** Le plafond du mois d'une organisation ; `null` le retire. */
