@@ -48,7 +48,6 @@ begin
 end $$;
 
 create schema if not exists auth;
-create schema if not exists storage;
 create schema if not exists extensions;
 
 -- Extensions imposées par le Guide de Stack (§06) : pgcrypto pour le
@@ -57,7 +56,7 @@ create schema if not exists extensions;
 -- l'est pas sous Windows.
 create extension if not exists pgcrypto with schema extensions;
 
-grant usage on schema auth, storage, extensions to anon, authenticated, service_role;
+grant usage on schema auth, extensions to anon, authenticated, service_role;
 
 -- --------------------------------------------------------------------------
 -- L'identité. `auth.uid()` lit le claim `sub` du jeton, exactement comme chez
@@ -121,29 +120,48 @@ as $$
 $$;
 
 -- --------------------------------------------------------------------------
--- Le stockage. Seule la table `storage.objects` est référencée par les
--- migrations (les pièces vivent dans le bucket `pieces`).
+-- Le stockage d'origine. Les premières migrations posent des politiques sur
+-- `storage.objects`, et `20261231674400` retire le schéma : ce fichier se joue
+-- avant chaque passage de migrations, il ne le recrée donc que sur une base
+-- qui n'a pas encore joué ce retrait.
 -- --------------------------------------------------------------------------
-create table if not exists storage.buckets (
-  id text primary key,
-  name text not null,
-  public boolean not null default false,
-  created_at timestamptz not null default now()
-);
+do $$
+declare
+  v_retire boolean := false;
+begin
+  if to_regclass('app.migrations') is not null then
+    select exists (select 1 from app.migrations
+                    where nom = '20261231674400_ce_que_rien_ne_lit_s_en_va.sql')
+      into v_retire;
+  end if;
+  if v_retire then
+    return;
+  end if;
 
-create table if not exists storage.objects (
-  id uuid primary key default gen_random_uuid(),
-  bucket_id text not null references storage.buckets (id),
-  name text not null,
-  owner uuid references auth.users (id),
-  metadata jsonb not null default '{}'::jsonb,
-  created_at timestamptz not null default now(),
-  unique (bucket_id, name)
-);
+  create schema if not exists storage;
+  grant usage on schema storage to anon, authenticated, service_role;
 
-insert into storage.buckets (id, name, public)
-values ('pieces', 'pieces', false)
-on conflict (id) do nothing;
+  create table if not exists storage.buckets (
+    id text primary key,
+    name text not null,
+    public boolean not null default false,
+    created_at timestamptz not null default now()
+  );
+
+  create table if not exists storage.objects (
+    id uuid primary key default gen_random_uuid(),
+    bucket_id text not null references storage.buckets (id),
+    name text not null,
+    owner uuid references auth.users (id),
+    metadata jsonb not null default '{}'::jsonb,
+    created_at timestamptz not null default now(),
+    unique (bucket_id, name)
+  );
+
+  insert into storage.buckets (id, name, public)
+  values ('pieces', 'pieces', false)
+  on conflict (id) do nothing;
+end $$;
 
 -- --------------------------------------------------------------------------
 -- pgvector. Présent chez Supabase, absent d'une installation Windows standard.

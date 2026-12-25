@@ -8,7 +8,7 @@ import type {
 import { describe, expect, it } from "vitest";
 
 import { motifsParGeste } from "../motifs-du-retour";
-import { pairesProposees } from "../paires-proposees";
+import { joursAvecTolerance, pairesProposees } from "../paires-proposees";
 
 const motif = (code: string, severity: string) => ({ code, severity }) as RejetMotif;
 
@@ -62,5 +62,15 @@ describe("les paires proposées", () => {
     expect(
       pairesProposees([ligne("b1", "ouverte")], [ecriture("e1", true)], "TND", params),
     ).toBeNull();
+  });
+  it("cherche les écritures au-delà des bornes du relevé, de la tolérance du pack", () => {
+    expect(joursAvecTolerance("2026-12-01", "2026-12-31", 3)).toEqual({
+      from: "2026-11-28",
+      to: "2027-01-03",
+    });
+    expect(joursAvecTolerance("2026-04-02", "2026-04-02", 0)).toEqual({
+      from: "2026-04-02",
+      to: "2026-04-02",
+    });
   });
 });

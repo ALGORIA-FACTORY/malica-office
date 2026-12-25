@@ -356,6 +356,8 @@ export const en: Dict = {
     "This company has no active subscription: I file the documents, I do not read them yet.",
   "pme.refus.piece_deja_lue":
     "This document has already been read: reading it again costs nothing.",
+  "pme.refus.relectures_du_jour":
+    "Read several times today without result: take the photo again, or try again tomorrow.",
   "pme.refus.piece_remplacee": "A new photo replaced this one: that is the one that gets read.",
   "pme.refus.autre": "I did not read this document, and the reason is unknown to me.",
   "pme.refus.le": "Refused on {date}",
@@ -382,6 +384,8 @@ export const en: Dict = {
     "The reader didn’t respond: it’s not your photo. Run the reading again in a few minutes.",
   "pme.lire.pageMuette":
     "My text reader found no words on this page, and the image reader isn’t available to read it again. Run the reading later; if the page is blurry, retake the photo.",
+  "pme.lire.pdfTropLourd":
+    "This PDF is too heavy to read. Send a photo of the document, or a simpler PDF.",
   "pme.lire.pdfIllisible":
     "This PDF won’t open: it is damaged or password-protected. Upload a copy without a password, or the original PDF.",
   "pme.lire.inattendue":
@@ -464,6 +468,7 @@ export const en: Dict = {
   "pme.lecture.court.formatIllisible": "File format not read",
   "pme.lecture.court.lecteurIndisponible": "Reader unavailable",
   "pme.lecture.court.pageMuette": "No words found on the page",
+  "pme.lecture.court.pdfTropLourd": "PDF too heavy",
   "pme.lecture.court.pdfIllisible": "Damaged or protected PDF",
   "pme.lecture.court.inattendue": "Error on our side",
   "pme.lecture.court.echec": "The reading did not complete",
@@ -717,10 +722,10 @@ export const en: Dict = {
   "pme.crayon.enregistrer": "Save the correction",
   "pme.crayon.cestJuste": "That’s right",
   "pme.crayon.fermeConfirme": "The invoice adds up.",
-  "pme.crayon.neFermePasConfirme": "The total does not add up yet.",
+  "pme.crayon.valeurRetenue.confirmee": "Your value is confirmed and kept.",
   "pme.crayon.ferme": "With your correction, the invoice adds up.",
   "pme.crayon.retenus": "Amounts kept",
-  "pme.crayon.neFermePas": "With your correction, the total does not add up yet.",
+  "pme.crayon.valeurRetenue": "Your correction is saved and kept.",
   "pme.crayon.aVerifier": "To review: {champs}.",
   "pme.crayon.sansBloquer": "Nothing is blocked; Malica suggests the next step on the document.",
   "pme.crayon.etat.saisi": "Entered by {nom}",
@@ -1299,12 +1304,8 @@ export const en: Dict = {
   "malica.chat.error": "Malica could not answer.",
   "malica.panneau.ouvrir": "Talk to Malica",
   "malica.panneau.fermer": "Close Malica’s thread",
-  "cab.queue.title": "Prioritised queue",
   "cab.queue.empty": "Nothing to supervise. The queue is empty.",
   "cab.queue.client": "Client",
-  "cab.queue.libelle": "Description",
-  "cab.queue.status": "Status",
-  "cab.queue.open": "Open",
   "cab.nav.notifications": "Notifications",
   "cab.nav.pilotage": "Indicators",
   "cab.conseil.title": "Advice",
@@ -1772,14 +1773,8 @@ export const en: Dict = {
   "cab.today.queue": "Your queue — prioritised",
   "cab.today.allcabinet": "Whole accounting team",
   "cab.today.unassigned": "Unassigned",
-  "cab.queue.rank": "#",
-  "cab.queue.amount": "Amount",
-  "cab.queue.age": "Waiting",
-  "cab.queue.age.days": "{n} d",
-  "cab.queue.age.today": "today",
   "cab.queue.unread": "Not read yet",
   "cab.queue.sansEcriture": "Read — no entry",
-  "cab.queue.sansEcriture.tiers": "Read — {tiers} — no entry",
   "cab.today.echeances.none": "No deadline within thirty days.",
   "cab.notif.malica":
     "I gather what your files have told you. A gold dot awaits an action from you.",
@@ -1821,6 +1816,7 @@ export const en: Dict = {
   "cab.champ.article": "Item {n}",
   "cab.champ.ligne": "VAT line {n}",
   "cab.champ.droit": "Duty {n}",
+  "cab.champ.pages": "Unread pages",
   "cab.champ.sens": "Document direction",
   "cab.champ.devise": "Currency",
   "cab.champ.total_ht": "Net total",
@@ -1841,6 +1837,7 @@ export const en: Dict = {
     "The document does not balance: what its arithmetic gives and what it prints differ.",
   "cab.code.designationAmbigue":
     "Two places on the document matched the same rule: I did not pick one at random.",
+  "cab.code.pagesNonLues": "Some pages of the document were not read: nothing in it is proven.",
   "cab.code.autre": "Reading flag.",
   "cab.notif.kind.piece.demande": "Your client is asking for a document back",
   "cab.notif.kind.piece.demande.suppression": "Your client is asking to delete a document",
@@ -2774,6 +2771,10 @@ export const en: Dict = {
     "Account {compte} must extend its parent {parent}: “{parent}1”, “{parent}2”, and so on.",
   "refus.plan.compte_officiel":
     "Account {compte} is official (NC 01): its code, label and parent cannot be changed. Open an extension sub-account.",
+  "refus.plan.controle_du_modele":
+    "Template “{modele}” uses role {role}, which control “{controle}” forbids.",
+  "refus.plan.controle_du_role":
+    "Role {role} accepts an account class that control “{controle}” forbids.",
   "refus.plan.classe_du_role":
     "Role “{role}” ({code}) only accepts the classes {classes}: account {compte} is in class {classe}.",
   "refus.tiers.compte_non_collectif":
@@ -2949,6 +2950,8 @@ export const en: Dict = {
   "refus.avoir.validation_par_un_autre":
     "Double validation needs a second person: you cannot validate your own request.",
   "refus.annonce.introuvable": "This price change notice cannot be found.",
+  "refus.lecture.relectures_du_jour":
+    "Read several times today without result: take the photo again, or try again tomorrow.",
   "refus.lecture.refusee": "Reading this document is refused for this file.",
   "refus.lecture.champ_inconnu":
     "This field or grid does not exist in the reference data on the document date.",
@@ -3398,6 +3401,8 @@ export const en: Dict = {
   "cab.confrere.lettre.copie": "Template copied.",
   "cab.ecriture.rien": "The Socle proposes nothing: enter the entry, it will be “forced”.",
   "cab.ecriture.taux_a_choisir": "VAT rate to choose",
+  "cab.ecriture.rien.valeurDonnee":
+    "A person gave the value in question: it is kept. The entry you write has the final word.",
   "cab.ecriture.rien.pourquoi": "Why nothing is proposed",
   "cab.ecriture.date_hors_referentiel": "Document date outside the reference data: to check.",
   "cab.ecriture.date_hors_referentiel.aide":
@@ -4458,21 +4463,17 @@ export const en: Dict = {
   "pme.champ.type.vous": "Type chosen by you",
   "pme.champ.type.par": "Type chosen by {nom}",
   "pme.champ.type.tiers": "Type chosen by hand",
-  "pme.champ.totalARevoir": "total to review",
-  "pme.champ.aRevoir": "to review",
   "pme.champ.lue": "Read: {valeur}",
   "pme.date.motif": "mm/dd/yyyy",
   "pme.decision.montants.titre": "The amounts read don’t add up.",
   "pme.decision.montants.sous":
     "Check them against the photo and correct the misread one, or retake the photo.",
-  "pme.decision.montants.aRevoir": "With your corrections, the total still doesn’t add up.",
   "pme.decision.verifierMontants": "Check the amounts",
   "pme.decision.aVerifier.titre": "{count} boxes to check.",
   "pme.decision.aVerifier.titre#one": "{count} box to check.",
   "pme.decision.aVerifier.titre#other": "{count} boxes to check.",
   "pme.decision.aVerifier.geste": "Check",
   "pme.extract.retenue.rienDeLu": "Nothing read",
-  "pme.decision.revoirPhoto": "Check on the photo",
   "pme.decision.tombeJuste": "The invoice adds up.",
   "pme.decision.gardee": "Kept in the company: your accountant doesn’t see it.",
   "pme.enregistrement.enCours": "Saving…",

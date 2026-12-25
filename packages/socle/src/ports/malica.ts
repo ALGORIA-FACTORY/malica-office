@@ -216,7 +216,13 @@ export interface ReadFlag {
      * n'ayant pas su la lire (`PageToken.luPar`, 9 décembre 2026). `detail` nomme le modèle.
      * Le drapeau ne refuse rien : il dit d'où vient le texte, et l'état du champ en tient compte.
      */
-    | "LU_PAR_IA";
+    | "LU_PAR_IA"
+    /**
+     * Des pages de la pièce n'ont pas été lues (`VisionRead.pagesNonLues` ; `detail` en dit le
+     * nombre). Gardé avec la lecture : tant qu'elle fait foi, rien de ce qu'elle a lu n'est
+     * prouvé, sauf ce qu'une personne a donné. Même code que l'avertissement des champs lus.
+     */
+    | "lecture_tronquee";
   detail?: string;
 }
 

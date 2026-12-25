@@ -371,6 +371,8 @@ export const fr = {
   "pme.refus.organisation_sans_licence":
     "Ce dossier n'a pas d'abonnement actif : je range les pièces, je ne les lis pas encore.",
   "pme.refus.piece_deja_lue": "Cette pièce a déjà été lue : sa relecture ne coûte rien.",
+  "pme.refus.relectures_du_jour":
+    "Lue plusieurs fois aujourd'hui sans résultat : reprenez la photo, ou réessayez demain.",
   "pme.refus.piece_remplacee": "Une nouvelle photo a remplacé celle-ci : c'est elle qui se lit.",
   "pme.refus.autre": "Je n'ai pas lu cette pièce, et la raison ne m'est pas connue.",
   "pme.refus.le": "Refusée le {date}",
@@ -405,6 +407,8 @@ export const fr = {
     "Le lecteur n’a pas répondu : ce n’est pas votre photo. Relancez la lecture dans quelques minutes.",
   "pme.lire.pageMuette":
     "Mon lecteur de texte n’a trouvé aucun mot sur cette page, et le lecteur d’images n’est pas disponible pour la relire. Relancez la lecture plus tard ; si la page est floue, reprenez la photo.",
+  "pme.lire.pdfTropLourd":
+    "Ce PDF est trop lourd pour être lu. Envoyez une photo de la pièce, ou un PDF plus simple.",
   "pme.lire.pdfIllisible":
     "Ce PDF ne s’ouvre pas : il est endommagé ou protégé par un mot de passe. Déposez une copie sans mot de passe, ou le PDF d’origine.",
   "pme.lire.inattendue":
@@ -501,6 +505,7 @@ export const fr = {
   "pme.lecture.court.formatIllisible": "Format de fichier non lu",
   "pme.lecture.court.lecteurIndisponible": "Lecteur indisponible",
   "pme.lecture.court.pageMuette": "Aucun mot trouvé sur la page",
+  "pme.lecture.court.pdfTropLourd": "PDF trop lourd",
   "pme.lecture.court.pdfIllisible": "PDF endommagé ou protégé",
   "pme.lecture.court.inattendue": "Erreur de notre côté",
   "pme.lecture.court.echec": "La lecture n’a pas abouti",
@@ -754,10 +759,10 @@ export const fr = {
   "pme.crayon.enregistrer": "Enregistrer la correction",
   "pme.crayon.cestJuste": "C’est juste",
   "pme.crayon.fermeConfirme": "La facture tombe juste.",
-  "pme.crayon.neFermePasConfirme": "Le total ne tombe pas encore juste.",
+  "pme.crayon.valeurRetenue.confirmee": "Votre valeur est confirmée et retenue.",
   "pme.crayon.ferme": "Avec votre correction, la facture tombe juste.",
   "pme.crayon.retenus": "Montants retenus",
-  "pme.crayon.neFermePas": "Avec votre correction, le total ne tombe pas encore juste.",
+  "pme.crayon.valeurRetenue": "Votre correction est enregistrée et retenue.",
   "pme.crayon.aVerifier": "À revoir : {champs}.",
   "pme.crayon.sansBloquer": "Rien ne vous est bloqué ; Malica vous propose la suite sur la pièce.",
   "pme.crayon.etat.saisi": "Saisi par {nom}",
@@ -1355,12 +1360,8 @@ export const fr = {
   "malica.chat.error": "Malica n'a pas pu répondre.",
   "malica.panneau.ouvrir": "Parler à Malica",
   "malica.panneau.fermer": "Fermer le fil de Malica",
-  "cab.queue.title": "File priorisée",
   "cab.queue.empty": "Rien à superviser. La file est vide.",
   "cab.queue.client": "Client",
-  "cab.queue.libelle": "Libellé",
-  "cab.queue.status": "Statut",
-  "cab.queue.open": "Ouvrir",
   "cab.nav.notifications": "Notifications",
   "cab.nav.pilotage": "Indicateurs",
   "cab.conseil.title": "Conseil",
@@ -1838,14 +1839,8 @@ export const fr = {
   "cab.today.queue": "Votre file — priorisée",
   "cab.today.allcabinet": "Toute la comptabilité",
   "cab.today.unassigned": "Sans collaborateur",
-  "cab.queue.rank": "#",
-  "cab.queue.amount": "Montant",
-  "cab.queue.age": "Attente",
-  "cab.queue.age.days": "{n} j",
-  "cab.queue.age.today": "auj.",
   "cab.queue.unread": "Pas encore lue",
   "cab.queue.sansEcriture": "Lue — aucune écriture",
-  "cab.queue.sansEcriture.tiers": "Lue — {tiers} — aucune écriture",
   "cab.today.echeances.none": "Aucune échéance dans les trente jours.",
   "cab.notif.malica":
     "Je regroupe ce que vos dossiers vous ont fait savoir. Une pastille or attend un geste de votre part.",
@@ -1887,6 +1882,7 @@ export const fr = {
   "cab.champ.article": "Article {n}",
   "cab.champ.ligne": "Ligne TVA {n}",
   "cab.champ.droit": "Droit {n}",
+  "cab.champ.pages": "Pages non lues",
   "cab.champ.sens": "Sens de la pièce",
   "cab.champ.devise": "Devise",
   "cab.champ.total_ht": "Total HT",
@@ -1908,6 +1904,7 @@ export const fr = {
     "La pièce ne boucle pas : ce que son arithmétique donne et ce qu’elle imprime diffèrent.",
   "cab.code.designationAmbigue":
     "Deux endroits de la pièce répondaient à la même règle : je n’ai pas choisi au hasard.",
+  "cab.code.pagesNonLues": "Des pages de la pièce n'ont pas été lues : rien n'y est prouvé.",
   "cab.code.autre": "Signalement de lecture.",
   "cab.notif.kind.piece.demande": "Votre client demande le retour d'une pièce",
   "cab.notif.kind.piece.demande.suppression": "Votre client demande la suppression d'une pièce",
@@ -2854,6 +2851,10 @@ export const fr = {
     "Le compte {compte} doit prolonger son rattachement {parent} : « {parent}1 », « {parent}2 », et ainsi de suite.",
   "refus.plan.compte_officiel":
     "Le compte {compte} est officiel (NC 01) : son code, son libellé et son rattachement ne se modifient pas. Ouvrez une subdivision d’extension.",
+  "refus.plan.controle_du_modele":
+    "Le modèle « {modele} » touche le rôle {role}, que le contrôle « {controle} » interdit.",
+  "refus.plan.controle_du_role":
+    "Le rôle {role} admet une classe de comptes que le contrôle « {controle} » interdit.",
   "refus.plan.classe_du_role":
     "Le rôle « {role} » ({code}) n’admet que la ou les classes {classes} : le compte {compte} est en classe {classe}.",
   "refus.tiers.compte_non_collectif":
@@ -3037,6 +3038,8 @@ export const fr = {
   "refus.avoir.validation_par_un_autre":
     "La double validation demande une seconde personne : vous ne pouvez pas valider votre propre demande.",
   "refus.annonce.introuvable": "Cette annonce de changement de prix est introuvable.",
+  "refus.lecture.relectures_du_jour":
+    "Lue plusieurs fois aujourd'hui sans résultat : reprenez la photo, ou réessayez demain.",
   "refus.lecture.refusee": "La lecture de cette pièce est refusée pour ce dossier.",
   "refus.lecture.champ_inconnu":
     "Ce champ ou cette grille n’existe pas au référentiel à la date de la pièce.",
@@ -3495,6 +3498,8 @@ export const fr = {
   "cab.confrere.lettre.copie": "Modèle copié.",
   "cab.ecriture.rien": "Le Socle ne propose rien : saisissez l’écriture, elle sera « forcée ».",
   "cab.ecriture.taux_a_choisir": "Taux de TVA à choisir",
+  "cab.ecriture.rien.valeurDonnee":
+    "Une personne a donné la valeur en cause : elle est retenue. L’écriture que vous saisissez a le mot final.",
   "cab.ecriture.rien.pourquoi": "Pourquoi rien n’est proposé",
   "cab.ecriture.date_hors_referentiel": "Date du document hors du référentiel : à vérifier.",
   "cab.ecriture.date_hors_referentiel.aide":
@@ -4575,21 +4580,17 @@ export const fr = {
   "pme.champ.type.vous": "Type choisi par vous",
   "pme.champ.type.par": "Type choisi par {nom}",
   "pme.champ.type.tiers": "Type choisi à la main",
-  "pme.champ.totalARevoir": "total à revoir",
-  "pme.champ.aRevoir": "à revoir",
   "pme.champ.lue": "Lu : {valeur}",
   "pme.date.motif": "jj/mm/aaaa",
   "pme.decision.montants.titre": "Les montants lus ne tombent pas juste.",
   "pme.decision.montants.sous":
     "Vérifiez-les sur la photo et corrigez celui qui est mal lu, ou reprenez la photo.",
-  "pme.decision.montants.aRevoir": "Avec vos corrections, le total ne tombe pas encore juste.",
   "pme.decision.verifierMontants": "Vérifier les montants",
   "pme.decision.aVerifier.titre": "{count} cases à vérifier.",
   "pme.decision.aVerifier.titre#one": "{count} case à vérifier.",
   "pme.decision.aVerifier.titre#other": "{count} cases à vérifier.",
   "pme.decision.aVerifier.geste": "Vérifier",
   "pme.extract.retenue.rienDeLu": "Rien de lu",
-  "pme.decision.revoirPhoto": "Revoir sur la photo",
   "pme.decision.tombeJuste": "La facture tombe juste.",
   "pme.decision.gardee": "Gardée dans la société : votre comptabilité ne la voit pas.",
   "pme.enregistrement.enCours": "Enregistrement…",

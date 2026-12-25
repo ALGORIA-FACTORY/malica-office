@@ -67,14 +67,14 @@ describe("le crayon corrige les lignes de la facture", { skip: !BASE_CONFIGUREE 
   const pmeFait = (methode: string, ...args: unknown[]) => fait(() => dirigeant, methode, ...args);
 
   let n = 0;
-  /** La pièce type dont le pied tombe juste, avec ses deux lignes. */
-  const lue = async () => {
+  /** La pièce type et ses deux lignes. Son pied tombe juste, sauf TVA imprimée de travers. */
+  const lue = async (tva: "2850" | "2350" = "2850") => {
     n += 1;
     const l = lectureDEssai({
       clientMf: mf,
       numero: `CRAYON-${n}`,
       ht: ["15", "000,000"],
-      tva: "2850,000",
+      tva: `${tva},000`,
       ttc: ["17", "851,000"],
     });
     const p = (await pmeFait("capture.enregistrer", {
@@ -104,11 +104,11 @@ describe("le crayon corrige les lignes de la facture", { skip: !BASE_CONFIGUREE 
                     label: "Achats",
                     tax_code: "TVA19",
                     base_ht: "15000.000",
-                    vat_amount: "2850.000",
+                    vat_amount: `${tva}.000`,
                     ttc: "17850.000",
                   },
                 ],
-                totals: { base_ht: "15000.000", vat: "2850.000", ttc: "17851.000" },
+                totals: { base_ht: "15000.000", vat: `${tva}.000`, ttc: "17851.000" },
                 articles: [
                   {
                     designation: "Ramettes papier A4",
@@ -236,7 +236,7 @@ describe("le crayon corrige les lignes de la facture", { skip: !BASE_CONFIGUREE 
     const id = await lue();
     const r = await corrige(id, "articles[0].unit_price_ht", "26.000");
     assert.equal(r.jugement.ferme, false, JSON.stringify(r.jugement));
-    assert.deepEqual(r.jugement.aVerifier, ["articles[0].unit_price_ht", "articles[0].total_ht"]);
+    assert.deepEqual(r.jugement.aVerifier, ["articles[0].total_ht"]);
     // Revenir au prix imprimé : le jugement ferme de nouveau.
     const apres = await corrige(id, "articles[0].unit_price_ht", "25.000");
     assert.equal(apres.jugement.ferme, true, JSON.stringify(apres.jugement));
@@ -286,12 +286,26 @@ describe("le crayon corrige les lignes de la facture", { skip: !BASE_CONFIGUREE 
     await corrige(id, "totals.vat", "2350.000");
     const r = await corrige(id, "articles[0].tax_code", "TVA19");
     assert.equal(r.jugement.ferme, false, JSON.stringify(r.jugement));
-    assert.deepEqual(r.jugement.aVerifier, [
-      "articles[0].tax_code",
-      "totals.base_ht",
-      "totals.vat",
-      "totals.ttc",
-    ]);
+    // La ligne et la TVA viennent d'une personne : seul ce que la machine a lu reste à revoir.
+    assert.deepEqual(r.jugement.aVerifier, ["totals.base_ht", "totals.ttc"]);
+  });
+
+  it("seul le total donné par une personne éteint l'écart de la liste, un chiffre d'article non", async () => {
+    const id = await lue("2350");
+    const alerte = async () => {
+      const liste = (await pmeFait("capture.listAvecLecture", societe)) as Array<{
+        id: string;
+        alerte: { code: string } | null;
+      }>;
+      return liste.find((p) => p.id === id)!.alerte;
+    };
+    assert.ok(await alerte(), "un pied qui ne ferme pas se signale");
+    await corrige(id, "articles[0].designation", "Ramettes A4 80g");
+    assert.ok(await alerte(), "une désignation n'entre pas dans le calcul");
+    await corrige(id, "articles[0].total_ht", "4000.000");
+    assert.ok(await alerte(), "un chiffre d'article ne dit rien du total, qui reste contredit");
+    await corrige(id, "totals.ttc", "2350.000");
+    assert.equal(await alerte(), null);
   });
 
   it("une saisie illisible, trop précise, vide ou sur une ligne inconnue est refusée", async () => {

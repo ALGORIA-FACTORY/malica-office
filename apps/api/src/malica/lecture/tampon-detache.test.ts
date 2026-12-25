@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { extrairePagesScannees } from "./pdf-image.ts";
+import { lireLePdf } from "./pdf-pages.ts";
 import { readPdfTextLayer } from "./pdf-text.ts";
 import { REGLES_DE_LECTURE_D_ESSAI } from "../../scan/referentiel-d-essai.ts";
 
@@ -24,7 +24,7 @@ import { REGLES_DE_LECTURE_D_ESSAI } from "../../scan/referentiel-d-essai.ts";
  * lecture d'une pièce appelait pdf.js DEUX fois sur le même tableau :
  *
  *   readPdfTextLayer(bytes)        →  détache
- *   extrairePagesScannees(bytes)   →  explose
+ *   lireLePdf(bytes)               →  explose
  *
  * Le même défaut avait déjà été trouvé et corrigé dans la visionneuse du
  * navigateur, et son commentaire d'en-tête l'explique depuis des semaines.
@@ -74,8 +74,11 @@ describe("lire une pièce, comme le fait la lecture réelle", () => {
 
     // Avant la correction, cette ligne levait :
     //   DataCloneError: Cannot transfer object of unsupported type.
-    const pages = await extrairePagesScannees(octets, REGLES_DE_LECTURE_D_ESSAI.pagesMax);
-    assert.equal(Array.isArray(pages), true);
+    const lu = await lireLePdf(octets, {
+      reglages: REGLES_DE_LECTURE_D_ESSAI.pdf,
+      pagesMax: REGLES_DE_LECTURE_D_ESSAI.pagesMax,
+    });
+    assert.equal(lu.pagesNonLues, 0);
   });
 
   it("laisse les octets d'origine intacts", async () => {

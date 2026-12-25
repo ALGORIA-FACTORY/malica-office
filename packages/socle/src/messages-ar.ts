@@ -340,6 +340,8 @@ export const ar: Dict = {
   "pme.refus.organisation_sans_licence":
     "هذا الملف ليس له اشتراك نشط: أحفظ الوثائق ولا أقرؤها بعد.",
   "pme.refus.piece_deja_lue": "هذه الوثيقة قُرئت من قبل: إعادة قراءتها لا تكلّف شيئًا.",
+  "pme.refus.relectures_du_jour":
+    "قُرئت عدّة مرّات اليوم دون نتيجة: أعيدوا التقاط الصورة، أو أعيدوا المحاولة غدًا.",
   "pme.refus.piece_remplacee": "حلّت صورة جديدة محلّ هذه: هي التي تُقرأ.",
   "pme.refus.autre": "لم أقرأ هذه الوثيقة، والسبب غير معروف لديّ.",
   "pme.refus.le": "رُفضت في {date}",
@@ -366,6 +368,7 @@ export const ar: Dict = {
     "لم يستجب القارئ: المشكلة ليست في صورتك. أعد تشغيل القراءة بعد بضع دقائق.",
   "pme.lire.pageMuette":
     "لم يجد قارئ النصوص أي كلمة في هذه الصفحة، وقارئ الصور غير متاح لإعادة قراءتها. أعد تشغيل القراءة لاحقًا؛ وإن كانت الصفحة ضبابية فأعد التقاط الصورة.",
+  "pme.lire.pdfTropLourd": "ملف PDF هذا أثقل من أن يُقرأ. أرسل صورة للوثيقة، أو ملف PDF أبسط.",
   "pme.lire.pdfIllisible":
     "لا يُفتح ملف PDF هذا: إنه تالف أو محمي بكلمة مرور. أودِع نسخة بلا كلمة مرور، أو ملف PDF الأصلي.",
   "pme.lire.inattendue":
@@ -447,6 +450,7 @@ export const ar: Dict = {
   "pme.lecture.court.formatIllisible": "صيغة الملف غير مقروءة",
   "pme.lecture.court.lecteurIndisponible": "القارئ غير متاح",
   "pme.lecture.court.pageMuette": "لا كلمة في الصفحة",
+  "pme.lecture.court.pdfTropLourd": "PDF ثقيل جدًا",
   "pme.lecture.court.pdfIllisible": "PDF تالف أو محمي",
   "pme.lecture.court.inattendue": "خطأ من جهتنا",
   "pme.lecture.court.echec": "لم تكتمل القراءة",
@@ -693,10 +697,10 @@ export const ar: Dict = {
   "pme.crayon.enregistrer": "حفظ التصحيح",
   "pme.crayon.cestJuste": "هذا صحيح",
   "pme.crayon.fermeConfirme": "الفاتورة متوازنة.",
-  "pme.crayon.neFermePasConfirme": "المجموع غير متوازن بعد.",
+  "pme.crayon.valeurRetenue.confirmee": "تم تأكيد قيمتك واعتمادها.",
   "pme.crayon.ferme": "مع تصحيحك، تستقيم الفاتورة.",
   "pme.crayon.retenus": "المبالغ المعتمدة",
-  "pme.crayon.neFermePas": "مع تصحيحك، لا يستقيم المجموع بعد.",
+  "pme.crayon.valeurRetenue": "تم حفظ تصحيحك واعتماده.",
   "pme.crayon.aVerifier": "للمراجعة: {champs}.",
   "pme.crayon.sansBloquer": "لا شيء متوقف؛ تقترح عليك Malica الخطوة التالية على الوثيقة.",
   "pme.crayon.etat.saisi": "أدخله {nom}",
@@ -1272,12 +1276,8 @@ export const ar: Dict = {
   "malica.chat.error": "لم تستطع ماليكا الإجابة.",
   "malica.panneau.ouvrir": "تحدّث إلى ماليكا",
   "malica.panneau.fermer": "إغلاق محادثة ماليكا",
-  "cab.queue.title": "قائمة مرتَّبة بالأولوية",
   "cab.queue.empty": "لا شيء للإشراف. القائمة فارغة.",
   "cab.queue.client": "الحريف",
-  "cab.queue.libelle": "البيان",
-  "cab.queue.status": "الحالة",
-  "cab.queue.open": "فتح",
   "cab.nav.notifications": "التنبيهات",
   "cab.nav.pilotage": "المؤشرات",
   "cab.conseil.title": "الاستشارة",
@@ -1724,14 +1724,8 @@ export const ar: Dict = {
   "cab.today.queue": "قائمتك — حسب الأولوية",
   "cab.today.allcabinet": "كل المحاسبة",
   "cab.today.unassigned": "بدون متعاون",
-  "cab.queue.rank": "#",
-  "cab.queue.amount": "المبلغ",
-  "cab.queue.age": "الانتظار",
-  "cab.queue.age.days": "{n} ي",
-  "cab.queue.age.today": "اليوم",
   "cab.queue.unread": "لم تُقرأ بعد",
   "cab.queue.sansEcriture": "قُرئت — لا يوجد قيد",
-  "cab.queue.sansEcriture.tiers": "قُرئت — {tiers} — لا يوجد قيد",
   "cab.today.echeances.none": "لا أجل خلال ثلاثين يومًا.",
   "cab.notif.malica": "أجمع ما أبلغتك به ملفاتك. النقطة الذهبية تنتظر إجراءً منك.",
   "cab.notif.kicker.attente": "{n} في الانتظار",
@@ -1772,6 +1766,7 @@ export const ar: Dict = {
   "cab.champ.article": "المادة {n}",
   "cab.champ.ligne": "سطر الأداء {n}",
   "cab.champ.droit": "المعلوم {n}",
+  "cab.champ.pages": "صفحات غير مقروءة",
   "cab.champ.sens": "اتجاه الوثيقة",
   "cab.champ.devise": "العملة",
   "cab.champ.total_ht": "المجموع دون اعتبار الأداءات",
@@ -1788,6 +1783,7 @@ export const ar: Dict = {
     "مبلغ لم يُرجَع: الأداء على القيمة المضافة المقروء يفوق أساس سطره، فأحدهما مقروء خطأً. راجِعهما على الوثيقة.",
   "cab.code.incoherent": "الوثيقة لا تتوازن: ما تعطيه حساباتها يخالف ما تطبعه.",
   "cab.code.designationAmbigue": "موضعان في الوثيقة استجابا لنفس القاعدة: لم أختر عشوائيًا.",
+  "cab.code.pagesNonLues": "لم تُقرأ بعض صفحات الوثيقة: لا شيء فيها مُثبَت.",
   "cab.code.autre": "تنبيه قراءة.",
   "cab.notif.kind.piece.demande": "حريفك يطلب استرجاع وثيقة",
   "cab.notif.kind.piece.demande.suppression": "حريفك يطلب حذف وثيقة",
@@ -2671,6 +2667,9 @@ export const ar: Dict = {
     "يجب أن يمدّد الحساب {compte} حسابه الأصل {parent}: «{parent}1»، «{parent}2»، وهكذا.",
   "refus.plan.compte_officiel":
     "الحساب {compte} رسمي (NC 01): لا يُغيَّر رمزه ولا تسميته ولا حسابه الأصل. افتح حسابًا فرعيًا للتوسعة.",
+  "refus.plan.controle_du_modele":
+    "النموذج «{modele}» يستعمل الدور {role}، وهو ما تمنعه المراقبة «{controle}».",
+  "refus.plan.controle_du_role": "الدور {role} يقبل صنف حسابات تمنعه المراقبة «{controle}».",
   "refus.plan.classe_du_role":
     "الدور «{role}» ({code}) لا يقبل إلا الصنف أو الأصناف {classes}: الحساب {compte} من الصنف {classe}.",
   "refus.tiers.compte_non_collectif":
@@ -2822,6 +2821,8 @@ export const ar: Dict = {
   "refus.avoir.validation_par_un_autre":
     "المصادقة المزدوجة تتطلّب شخصًا ثانيًا: لا يمكنك المصادقة على طلبك.",
   "refus.annonce.introuvable": "إعلان تغيير الأسعار هذا غير موجود.",
+  "refus.lecture.relectures_du_jour":
+    "قُرئت عدّة مرّات اليوم دون نتيجة: أعيدوا التقاط الصورة، أو أعيدوا المحاولة غدًا.",
   "refus.lecture.refusee": "قراءة هذه الوثيقة مرفوضة لهذا الملف.",
   "refus.lecture.champ_inconnu": "هذا الحقل أو هذه الشبكة غير موجودين في المرجع بتاريخ الوثيقة.",
   "refus.lecture.supplement_positif": "الإضافة تُحتسب بعدد موجب من القراءات.",
@@ -3216,6 +3217,8 @@ export const ar: Dict = {
   "cab.confrere.lettre.copie": "تم نسخ النموذج.",
   "cab.ecriture.rien": "لا يقترح السوكل شيئًا: أدخل القيد، وسيُسجَّل «مفروضًا».",
   "cab.ecriture.taux_a_choisir": "نسبة الأداء على القيمة المضافة للاختيار",
+  "cab.ecriture.rien.valeurDonnee":
+    "أعطى شخص القيمة المعنية: تم اعتمادها. القيد الذي تُدخله هو الكلمة الأخيرة.",
   "cab.ecriture.rien.pourquoi": "لماذا لا يُقترح شيء",
   "cab.ecriture.date_hors_referentiel": "تاريخ الوثيقة خارج المرجع: يجب التحقق منه.",
   "cab.ecriture.date_hors_referentiel.aide":
@@ -4249,21 +4252,17 @@ export const ar: Dict = {
   "pme.champ.type.vous": "النوع اخترتَه أنت",
   "pme.champ.type.par": "النوع اختاره {nom}",
   "pme.champ.type.tiers": "النوع مُختار يدويًا",
-  "pme.champ.totalARevoir": "المجموع للمراجعة",
-  "pme.champ.aRevoir": "للمراجعة",
   "pme.champ.lue": "المقروء: {valeur}",
   "pme.date.motif": "يوم/شهر/سنة",
   "pme.decision.montants.titre": "المبالغ المقروءة لا تتطابق.",
   "pme.decision.montants.sous":
     "راجعها على الصورة وصحّح المبلغ المقروء خطأً، أو أعد التقاط الصورة.",
-  "pme.decision.montants.aRevoir": "مع تصحيحاتك، لا يتطابق المجموع بعد.",
   "pme.decision.verifierMontants": "تحقّق من المبالغ",
   "pme.decision.aVerifier.titre": "عدد الخانات للتحقّق: {count}.",
   "pme.decision.aVerifier.titre#one": "خانة واحدة للتحقّق.",
   "pme.decision.aVerifier.titre#other": "عدد الخانات للتحقّق: {count}.",
   "pme.decision.aVerifier.geste": "تحقّق",
   "pme.extract.retenue.rienDeLu": "لم يُقرأ شيء",
-  "pme.decision.revoirPhoto": "راجع على الصورة",
   "pme.decision.tombeJuste": "الفاتورة متطابقة.",
   "pme.decision.gardee": "محفوظة في الشركة: محاسبك لا يراها.",
   "pme.enregistrement.enCours": "جارٍ الحفظ…",

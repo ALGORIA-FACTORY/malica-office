@@ -67,6 +67,7 @@ describe("une couche de texte qui a perdu ses mots", () => {
       bytes: pdf,
       pagesMax: REGLES_DE_LECTURE_D_ESSAI.pagesMax,
       cote: REGLES_DE_LECTURE_D_ESSAI.cotes.lecture,
+      reglagesDuPdf: REGLES_DE_LECTURE_D_ESSAI.pdf,
     });
 
     assert.equal(r.lecteur, "paddle");

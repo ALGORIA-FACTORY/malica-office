@@ -25,7 +25,6 @@ import {
   type ReponseDeDesignation,
 } from "./designation.ts";
 import { repairArticles } from "./article-repair.ts";
-import { extrairePagesScannees, pagesDessineesDuPdf } from "./pdf-image.ts";
 import {
   SecondLecteurOccupe,
   delaiDepasse,
@@ -34,18 +33,13 @@ import {
   ouvrirLeCoupeCircuit,
   secondLecteurDisponible,
 } from "./paddle.ts";
-import {
-  PDF_QUI_NE_S_OUVRE_PAS,
-  readPdfTextLayer,
-  type PdfTextLayer,
-  type PertesAdmises,
-} from "./pdf-text.ts";
+import { lireLePdf, type ReglagesDuPdf } from "./pdf-pages.ts";
+import { laPageSeCroit, type PdfTextLayer, type PertesAdmises } from "./pdf-text.ts";
 import { BANDES_MAX, decouperEnBandes, fusionnerBandes } from "./bandes.ts";
 import { PanneFournisseur } from "../../fabrique/travaux-execution.ts";
 import { lireAvecQwen, QwenError } from "./qwen.ts";
 import { recollerLesMilliers } from "./recoller-les-milliers.ts";
 import type { MarqueDeLaPage } from "@malica/socle/ports/malica";
-import { texteSansUnicode } from "@malica/socle/texte-sans-unicode";
 
 import type { PageToken, TokenRef } from "./token-plan.ts";
 
@@ -296,8 +290,9 @@ export interface VisionRead {
    */
   prouveeSansIa?: boolean;
   /**
-   * Les pages d'un PDF scanné que la lecture n'a pas lues (au-delà de `lecture.pages_max`) :
-   * rien de la pièce ne se prouve (`lecture_tronquee`). Absent ou zéro : tout a été lu.
+   * Les pages que la lecture n'a pas lues (au-delà de `lecture.pages_max`, impossibles à dessiner,
+   * ou où aucun lecteur n'a vu de texte) : rien de la pièce ne se prouve (`lecture_tronquee`).
+   * Absent ou zéro : tout a été lu. Posé par le seul constructeur du résultat (`rendre`).
    */
   pagesNonLues?: number;
 }
@@ -628,6 +623,9 @@ export function octetsDuDataUrl(dataUrl: string): Uint8Array {
   return new Uint8Array(Buffer.from(dataUrl.slice(virgule + 1), "base64"));
 }
 
+/** Le compte des pages non lues, porté seulement quand il y en a. */
+const nonLues = (n: number): { pagesNonLues?: number } => (n > 0 ? { pagesNonLues: n } : {});
+
 /**
  * Relever des pages : PaddleOCR D'ABORD, le modèle de vision ensuite.
  *
@@ -667,7 +665,7 @@ async function releverDesPages(
 
   // Les pages d'une pièce, autant à la fois que le service a de lecteurs ; chacune
   // garde sa place dans le plan.
-  const lues: Array<Awaited<ReturnType<typeof lireAvecPaddle>>> = [];
+  const parPage: Array<Awaited<ReturnType<typeof lireAvecPaddle>>> = [];
   const enParallele = pages.length > 1 ? await lecteursDuSecondLecteur() : 1;
   let suivante = 0;
   const arret: { echec: { erreur: unknown } | null; muette: boolean } = {
@@ -682,7 +680,7 @@ async function releverDesPages(
         try {
           // Le tableau d'abord, quand la pièce tient sur une page : une page d'une
           // pièce plus longue n'en porte qu'une partie.
-          lues[k] = await lireAvecPaddle(
+          parPage[k] = await lireAvecPaddle(
             octetsDuDataUrl(image.dataUrl),
             image.page,
             cote,
@@ -696,10 +694,12 @@ async function releverDesPages(
           arret.echec ??= { erreur };
           return;
         }
-        // Une seule page muette et on renonce : un plan de jetons incomplet
-        // ferait désigner sur une pièce amputée, ce qui est pire que de la
-        // relire entièrement avec l'autre lecteur.
-        if (!lues[k] || lues[k].tokens.length === 0) arret.muette = true;
+        // Une seule page muette et on renonce, quand l'autre lecteur peut relire
+        // la pièce entière. Seul, ce lecteur garde les pages qu'il a lues : la
+        // muette (le verso blanc d'un scan, ou une page illisible) est COMPTÉE
+        // non lue, et rien de la pièce ne se prouve (`pagesNonLues`).
+        if (parPage[k]?.tokens.length) continue;
+        if (visionDisponible()) arret.muette = true;
       }
     }),
   );
@@ -721,17 +721,21 @@ async function releverDesPages(
     );
     return { releve: null, tente: true };
   }
-  if (arret.muette) return { releve: null, tente: true };
-  const tokens: PageToken[] = lues.flatMap((lu) => lu!.tokens);
-  const modele = lues.at(-1)?.modele ?? "paddleocr";
+  const lues = pages.flatMap((page, k) => {
+    const lu = parPage[k];
+    return lu && lu.tokens.length > 0 ? [{ page, lu }] : [];
+  });
+  if (arret.muette || lues.length === 0) return { releve: null, tente: true };
+  const tokens: PageToken[] = lues.flatMap(({ lu }) => lu.tokens);
+  const modele = lues.at(-1)?.lu.modele ?? "paddleocr";
   return {
     releve: {
       tokens,
-      marques: lues.flatMap((lu) => lu!.marques),
+      marques: lues.flatMap(({ lu }) => lu.marques),
       // la borne que le service a appliquée (plafonnée), sinon celle demandée (un ancien service)
-      pages: pages.map((p, k) => ({
-        ...p,
-        cote: lues[k]!.cote ?? cote,
+      pages: lues.map(({ page, lu }) => ({
+        ...page,
+        cote: lu.cote ?? cote,
         ...(cadrer ? { cadrer: true } : {}),
       })),
       source: modele,
@@ -739,6 +743,7 @@ async function releverDesPages(
       paddleTente: true,
       tokensIn: null,
       tokensOut: null,
+      ...nonLues(pages.length - lues.length),
     },
     tente: true,
   };
@@ -757,23 +762,21 @@ async function releverDesPages(
  * d'ALGORIA partaient à l'OCR, dont quatre déclarations françaises à en-tête
  * arabe (CNSS 144 : 27 mots perdus sur 187, tout le reste exact). Les mots
  * perdus restent au plan, tels quels : ils ne portent ni montant ni date, et le
- * contrôle de nature (`controles.ts`) les voit encore. Le plan vient toujours
- * d'un seul lecteur : ses ordinaux et ses échelles se répondent (R2).
+ * contrôle de nature (`controles.ts`) les voit encore.
+ *
+ * Le jugement sur un document entier que les bancs connaissent. Une pièce reçue se juge page par
+ * page, par la même règle (`laPageSeCroit`, dans `pdf-fil.ts`).
  */
 export function laCoucheSeCroit(couche: PdfTextLayer, admis?: PertesAdmises): boolean {
-  if (!couche.exploitable) return false;
-  if (couche.pagesSansUnicode.length === 0) return true;
-  if (!admis) return false;
-  return couche.pagesSansUnicode.every((page) => {
-    const mots = couche.tokens.filter((t) => t.page === page);
-    const perdus = mots.filter((t) => texteSansUnicode(t.text));
-    const hauteurs = mots.map((t) => t.y1 - t.y0).sort((a, b) => a - b);
-    const mediane = hauteurs[Math.floor(hauteurs.length / 2)] ?? 0;
-    return (
-      perdus.length <= admis.part * mots.length &&
-      perdus.every((t) => t.y1 - t.y0 <= admis.hauteur * mediane)
-    );
-  });
+  return (
+    couche.exploitable &&
+    couche.pagesSansUnicode.every((page) =>
+      laPageSeCroit(
+        couche.tokens.filter((t) => t.page === page),
+        admis,
+      ),
+    )
+  );
 }
 
 /*
@@ -807,25 +810,6 @@ function sansLecteur(muette: boolean): Error {
     : new PanneFournisseur("lecture.lecteur_indisponible");
 }
 
-/**
- * Ouvrir un PDF, et nommer le fichier qui ne s'ouvre pas.
- *
- * La file inscrivait le message brut de pdf.js (« Invalid PDF structure », « No password
- * given ») : une erreur technique sans code, et l'écran ne savait que dire « la lecture n'a pas
- * abouti » (pilote du 8 décembre 2026) ; la route synchrone rendait une phrase française brute
- * (422). Les deux rendent désormais le code.
- * C'est le fichier qui est en cause : un code, que l'écran traduit — un autre envoi y fait.
- */
-async function ouvrirLePdf<T>(lire: () => Promise<T>): Promise<T> {
-  try {
-    return await lire();
-  } catch (e) {
-    if (e instanceof Error && PDF_QUI_NE_S_OUVRE_PAS.has(e.name))
-      throw new Error(`lecture.pdf_illisible : ${e.name}`);
-    throw e;
-  }
-}
-
 export interface Releve {
   tokens: PageToken[];
   /** Les marques vues sans modèle (les cachets) ; seul le second lecteur en relève. */
@@ -842,7 +826,7 @@ export interface Releve {
   paddleTente: boolean;
   tokensIn: number | null;
   tokensOut: number | null;
-  /** Les pages d'un PDF scanné laissées sans lecture (au-delà de `pagesMax`). */
+  /** Les pages laissées sans lecture (voir `VisionRead.pagesNonLues`). */
   pagesNonLues?: number;
 }
 
@@ -889,6 +873,8 @@ export interface ParamsDeReleve {
    * pack). Sans elle, un PDF à relire en image lève : aucune borne n'est supposée (R4).
    */
   pagesMax?: number;
+  /** Les bornes de la lecture d'un PDF (`lecture.pdf_delai_ms`…). Sans elles, un PDF lève (R4). */
+  reglagesDuPdf?: ReglagesDuPdf;
   /**
    * Relire un PDF par ses IMAGES, en ignorant sa couche de texte : c'est le
    * rattrapage d'un PDF hybride, dont l'en-tête est du texte et le corps une
@@ -936,47 +922,58 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
   const estPdf = params.mime.toLowerCase().includes("pdf");
 
   // Un PDF émis par un logiciel porte déjà son texte et sa géométrie : aucun
-  // modèle n'a à le relire, donc aucun modèle ne peut s'y tromper.
+  // modèle n'a à le relire. Chaque page se juge seule (`pdf-fil.ts`) : son
+  // texte se croit, ou son image va à l'œil — un scan, un texte perdu, un
+  // texte invisible posé là par l'OCR d'un copieur.
   if (estPdf && params.bytes) {
-    const couche = await ouvrirLePdf(() => readPdfTextLayer(params.bytes!));
-    if (laCoucheSeCroit(couche, params.pertesAdmises) && !params.sansCoucheTexte) {
-      return {
-        tokens: couche.tokens,
-        marques: [],
-        source: "pdf-text",
-        lecteur: "pdf-text",
-        paddleTente: false,
-        tokensIn: null,
-        tokensOut: null,
-      };
-    }
-    // Sinon la pièce est un scan déguisé en PDF : pas de texte, des pixels.
-    // On extrait l'image de chaque page — sans canvas — et l'œil la lit. Un
-    // PDF dont le texte est PERDU n'a pas d'image à extraire : ses pages se
-    // dessinent, et l'œil les lit de même.
-    if (params.pagesMax === undefined)
-      throw new Error("lecture : réglage absent du pack : lecture.pages_max");
-    const pagesMax = params.pagesMax;
-    // Les pages au-delà de la borne ne sont pas lues : la pièce le dit (`lecture_tronquee`).
-    const pagesNonLues = Math.max(0, couche.pages - pagesMax);
-    const tronque = pagesNonLues > 0 ? { pagesNonLues } : {};
-    const pages =
-      couche.pagesSansUnicode.length > 0
-        ? await pagesDessineesDuPdf(params.bytes, pagesMax)
-        : await ouvrirLePdf(() => extrairePagesScannees(params.bytes!, pagesMax));
+    if (!params.reglagesDuPdf)
+      throw new Error("lecture : réglage absent du pack : lecture.pdf_delai_ms");
+    const pdf = await lireLePdf(params.bytes, {
+      reglages: params.reglagesDuPdf,
+      pagesMax: params.pagesMax,
+      ...(params.pertesAdmises ? { pertesAdmises: params.pertesAdmises } : {}),
+      parImages: params.sansCoucheTexte ?? false,
+    });
+    const pages = pdf.images;
+    // Le texte des pages crues, avec les pages non lues : ce qui reste quand aucune image n'est lue.
+    const leTexteSeul = (muettes = 0): Releve => ({
+      tokens: pdf.tokens,
+      marques: [],
+      source: "pdf-text",
+      lecteur: "pdf-text",
+      paddleTente: false,
+      tokensIn: null,
+      tokensOut: null,
+      ...nonLues(pdf.pagesNonLues + muettes),
+    });
     if (pages.length === 0) {
-      // Ni couche de texte, ni image extractible : un code, que l'écran
-      // traduit dans la langue du dirigeant. La prose ne franchit pas la
-      // frontière serveur → client autrement qu'en message nu.
-      throw new Error("lecture.illisible");
+      // Ni texte cru, ni page à regarder — ou une relecture par les images d'un
+      // PDF qui n'en a pas : un code, que l'écran traduit dans la langue du
+      // dirigeant.
+      if (pdf.tokens.length === 0 || params.sansCoucheTexte) throw new Error("lecture.illisible");
+      return leTexteSeul();
     }
+    /*
+     * Un plan de deux lecteurs. Les ordinaux sont propres à la page et les boîtes en fractions
+     * de page : les deux se répondent. Le relevé porte le nom du lecteur d'IMAGE, le moins sûr
+     * des deux : aucun jeton n'y gagne le statut de texte exact (`jetonsDuSudoku`).
+     */
+    const avecLeTexte = (releve: Releve): Releve => {
+      const { pagesNonLues = 0, ...reste } = releve;
+      return {
+        ...reste,
+        tokens: [...pdf.tokens, ...releve.tokens].sort((a, b) => a.page - b.page),
+        ...nonLues(pdf.pagesNonLues + pagesNonLues),
+      };
+    };
 
     // Le second lecteur passe DEVANT, quand il est là.
     const parPaddle = await releverDesPages(
       pages,
       params.sansPaddle ?? false,
       params.cote,
-      params.surLeTableau,
+      // Un tableau lu seul ne vaut que pour une pièce d'une page.
+      pdf.tokens.length > 0 ? undefined : params.surLeTableau,
       params.cadrer ?? false,
     );
     /*
@@ -992,22 +989,28 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
      * une valeur composée là où le tarif attend une valeur simple. Le chemin
      * voyage donc à côté, et non dans le nom.
      */
-    if (parPaddle.releve) return { ...parPaddle.releve, ...tronque };
-    if (!visionDisponible()) throw sansLecteur(parPaddle.tente);
+    if (parPaddle.releve) return avecLeTexte(parPaddle.releve);
+    if (!visionDisponible()) {
+      // Les pages regardées sont muettes, mais le texte des autres est là.
+      if (parPaddle.tente && pdf.tokens.length > 0) return leTexteSeul(pages.length);
+      throw sansLecteur(parPaddle.tente);
+    }
 
     const tokens: PageToken[] = [];
     let entree = 0;
     let sortie = 0;
+    let muettes = 0;
     for (const image of pages) {
       // Le modèle ne voit qu'une image à la fois : la page réelle du PDF lui
       // est imposée, sinon deux pages porteraient les mêmes `page.ordinal` et
       // une citation désignerait deux tokens différents.
       const lu = await lireUnePage(image);
       tokens.push(...lu.tokens);
+      if (lu.tokens.length === 0) muettes += 1;
       entree += lu.tokensIn;
       sortie += lu.tokensOut;
     }
-    return {
+    return avecLeTexte({
       tokens,
       marques: [],
       source: modeleOcr(),
@@ -1015,8 +1018,8 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
       paddleTente: parPaddle.tente,
       tokensIn: entree || null,
       tokensOut: sortie || null,
-      ...tronque,
-    };
+      ...nonLues(muettes),
+    });
   }
 
   const parPaddle = await releverDesPages(
@@ -1052,7 +1055,8 @@ function coteDuReleve(cote: number | undefined): number {
  * Relire la pièce sous les bornes de sa grille hors facture, quand elles sont plus larges que
  * celles de sa première lecture : une seule fois, par le même second lecteur. Rend `null` quand
  * rien n'est à relire (plan fourni, couche de texte, bornes égales, ou relecture vide) : la
- * première lecture reste alors celle de la pièce.
+ * première lecture reste alors celle de la pièce. De même quand la relecture échoue : une
+ * première lecture valide ne se perd pas pour une panne survenue après elle.
  */
 async function releverSousLesBornes(
   params: Parameters<typeof runVisionRead>[0],
@@ -1076,8 +1080,18 @@ async function releverSousLesBornes(
     pagesMax: Math.max(params.pagesMax ?? 0, bornes.pagesMax),
     ...(params.bytes ? { bytes: params.bytes } : {}),
     ...(params.pertesAdmises ? { pertesAdmises: params.pertesAdmises } : {}),
+    ...(params.reglagesDuPdf ? { reglagesDuPdf: params.reglagesDuPdf } : {}),
+  }).catch((e: unknown) => {
+    console.error(
+      `[lecture] relecture sous les bornes de ${grille} impossible : ${
+        e instanceof Error ? e.message : String(e)
+      } ; la première lecture est conservée`,
+    );
+    return null;
   });
-  return relu.tokens.length > 0 ? relu : null;
+  // Une relecture qui perd des pages que la première a lues ne la remplace pas.
+  const perd = (relu?.pagesNonLues ?? 0) > (pass1.pagesNonLues ?? 0);
+  return relu && relu.tokens.length > 0 && !perd ? relu : null;
 }
 
 /**
@@ -1209,6 +1223,8 @@ export async function runVisionRead(params: {
   pertesAdmises?: PertesAdmises;
   /** Les premières pages d'un PDF relues en image (`lecture.pages_max`). */
   pagesMax?: number;
+  /** Les bornes de la lecture d'un PDF (`lecture.pdf_delai_ms`…). */
+  reglagesDuPdf?: ReglagesDuPdf;
   /**
    * La borne de l'image que le second lecteur lit (`lecture.cote_de_lecture`). Obligatoire dès
    * qu'un relevé se fait (sans `tokens`) : aucune borne n'est supposée (R4).
@@ -1308,8 +1324,45 @@ export async function runVisionRead(params: {
         sansCoucheTexte: params.sansCoucheTexte ?? false,
         ...(params.pertesAdmises ? { pertesAdmises: params.pertesAdmises } : {}),
         ...(params.pagesMax === undefined ? {} : { pagesMax: params.pagesMax }),
+        ...(params.reglagesDuPdf ? { reglagesDuPdf: params.reglagesDuPdf } : {}),
       });
   const finReleve = Date.now();
+  /*
+   * LE SEUL CONSTRUCTEUR DU RÉSULTAT. Cinq retours recopiaient l'identité du relevé, chacun à sa
+   * façon : quatre sur cinq oubliaient `pagesNonLues`, et une facture lue à moitié sortait
+   * « prouvée ». Tout ce qui vient du relevé — ses jetons, son lecteur, ses compteurs, ses pages
+   * non lues — se prend donc ici, sur le relevé qui a RÉELLEMENT produit les jetons.
+   */
+  const rendre = (
+    releve: Releve,
+    parQui: { modele: string; role: string },
+    lecture: Pick<VisionRead, "selection" | "designation"> &
+      Partial<Pick<VisionRead, "bascules" | "sansModele" | "prouveeSansIa">>,
+    finDuReleve: number = finReleve,
+  ): VisionRead => ({
+    ...lecture,
+    tokens: releve.tokens,
+    marques: releve.marques,
+    ...nonLues(releve.pagesNonLues ?? 0),
+    // La lecture a deux auteurs : le journal doit nommer les deux, sinon un
+    // coût ou une régression de qualité devient impossible à imputer.
+    model: `${releve.source}+${parQui.modele}`,
+    readModel: releve.source,
+    lecteur: releve.lecteur,
+    paddleTente: releve.paddleTente,
+    // Le couple (modèle, rôle) de ce qui a RÉELLEMENT désigné : c'est celui
+    // que le journal tarife.
+    selectModel: parQui.modele,
+    selectRole: parQui.role,
+    latencyMs: Date.now() - started,
+    tokensIn: (releve.tokensIn ?? 0) + (lecture.designation.tokensIn ?? 0) || null,
+    tokensOut: (releve.tokensOut ?? 0) + (lecture.designation.tokensOut ?? 0) || null,
+    releve: {
+      latencyMs: finDuReleve - started,
+      tokensIn: releve.tokensIn,
+      tokensOut: releve.tokensOut,
+    },
+  });
   // L'œil a regardé, et n'a rien lu d'exploitable. Même contrat : un code.
   if (pass1.tokens.length === 0) throw new Error("lecture.vide");
   // Un plan fourni (le rattrapage) a déjà été relevé, et relu s'il y avait lieu : on ne le
@@ -1318,6 +1371,7 @@ export async function runVisionRead(params: {
     !params.tokens && params.relireLesCellules && pass1.lecteur === "paddle"
       ? [...(await params.relireLesCellules(pass1.tokens, pass1))]
       : pass1.tokens;
+  const lu: Releve = { ...pass1, tokens };
 
   /*
    * ====================================== LE SEUL POINT D'INSERTION (tâche 5)
@@ -1339,61 +1393,37 @@ export async function runVisionRead(params: {
     const debut = Date.now();
     const prouvee = await params.sudokuDAbord(tokens, pass1);
     if (prouvee) {
-      return {
-        tokens,
-        selection: prouvee,
-        model: `${pass1.source}+${MODELE_SUDOKU}`,
-        readModel: pass1.source,
-        lecteur: pass1.lecteur,
-        paddleTente: pass1.paddleTente,
-        // Son couple tarifé, à zéro et souverain : la pièce lue sans IA se
-        // compte au journal, et la tour la compte.
-        selectModel: MODELE_SUDOKU,
-        selectRole: ROLE_SUDOKU,
-        latencyMs: Date.now() - started,
-        tokensIn: pass1.tokensIn,
-        tokensOut: pass1.tokensOut,
-        releve: {
-          latencyMs: finReleve - started,
-          tokensIn: pass1.tokensIn ?? null,
-          tokensOut: pass1.tokensOut ?? null,
+      // Son couple tarifé, à zéro et souverain : la pièce lue sans IA se
+      // compte au journal, et la tour la compte.
+      return rendre(
+        lu,
+        { modele: MODELE_SUDOKU, role: ROLE_SUDOKU },
+        {
+          selection: prouvee,
+          designation: { latencyMs: Date.now() - debut, tokensIn: null, tokensOut: null },
+          prouveeSansIa: true,
         },
-        designation: { latencyMs: Date.now() - debut, tokensIn: null, tokensOut: null },
-        prouveeSansIa: true,
-      };
+      );
     }
   }
 
   if (params.parRecette) {
     const parRecette = await params.parRecette(tokens);
     if (parRecette) {
-      return {
-        tokens,
-        marques: pass1.marques,
-        selection: parRecette.selection,
-        model: `${pass1.source}+${MODELE_RECETTE}`,
-        readModel: pass1.source,
-        lecteur: pass1.lecteur,
-        paddleTente: pass1.paddleTente,
-        // Le couple (modèle, rôle) de l'organe qui a RÉELLEMENT désigné. Il a
-        // sa ligne de tarif, à zéro et souveraine : sans elle,
-        // `agents_run_log` refuserait d'écrire, en silence, et le recours au
-        // modèle — ce que le plan demande de mesurer — resterait invisible.
-        selectModel: MODELE_RECETTE,
-        selectRole: ROLE_RECETTE,
-        latencyMs: Date.now() - started,
-        tokensIn: pass1.tokensIn,
-        tokensOut: pass1.tokensOut,
-        releve: {
-          latencyMs: finReleve - started,
-          tokensIn: pass1.tokensIn ?? null,
-          tokensOut: pass1.tokensOut ?? null,
+      // Le couple de la recette a sa ligne de tarif, à zéro et souveraine : sans
+      // elle, `agents_run_log` refuserait d'écrire, en silence, et le recours au
+      // modèle — ce que le plan demande de mesurer — resterait invisible.
+      return rendre(
+        lu,
+        { modele: MODELE_RECETTE, role: ROLE_RECETTE },
+        {
+          selection: parRecette.selection,
+          // Une interprétation déterministe ne consomme aucun jeton : `null`,
+          // et non zéro. Zéro dirait « mesuré à zéro » là où il n'y a rien à
+          // mesurer, et la moyenne du journal s'en trouverait fausse.
+          designation: { latencyMs: parRecette.dureeMs, tokensIn: null, tokensOut: null },
         },
-        // Une interprétation déterministe ne consomme aucun jeton : `null`,
-        // et non zéro. Zéro dirait « mesuré à zéro » là où il n'y a rien à
-        // mesurer, et la moyenne du journal s'en trouverait fausse.
-        designation: { latencyMs: parRecette.dureeMs, tokensIn: null, tokensOut: null },
-      };
+      );
     }
   }
 
@@ -1407,30 +1437,19 @@ export async function runVisionRead(params: {
   const grilleTypee = params.grilleHorsFacture ? await params.grilleHorsFacture(tokens) : null;
   if (grilleTypee !== null) {
     const relu = await releverSousLesBornes(params, pass1, grilleTypee);
-    const lu = relu ?? { ...pass1, tokens };
-    return {
-      tokens: lu.tokens,
-      marques: lu.marques,
-      ...(lu.pagesNonLues ? { pagesNonLues: lu.pagesNonLues } : {}),
-      selection: selectionDepuisReponse({}, tokens),
-      model: `${pass1.source}+arret.hors_facture`,
-      readModel: pass1.source,
-      lecteur: pass1.lecteur,
-      paddleTente: pass1.paddleTente,
-      selectModel: "arret.hors_facture",
-      selectRole: "arret.hors_facture",
-      latencyMs: Date.now() - started,
-      tokensIn: pass1.tokensIn,
-      tokensOut: pass1.tokensOut,
-      releve: {
-        latencyMs: finReleve - started,
-        tokensIn: pass1.tokensIn ?? null,
-        tokensOut: pass1.tokensOut ?? null,
+    // Relue, la pièce porte l'identité de la RELECTURE : elle a pu passer à un autre lecteur,
+    // dont les mots ne se croient pas pareil (`jetonsDuSudoku`) et dont le coût se journalise.
+    return rendre(
+      relu ?? lu,
+      { modele: "arret.hors_facture", role: "arret.hors_facture" },
+      {
+        selection: selectionDepuisReponse({}, tokens),
+        designation: { latencyMs: 0, tokensIn: null, tokensOut: null },
+        bascules: [],
+        sansModele: "arret.hors_facture",
       },
-      designation: { latencyMs: 0, tokensIn: null, tokensOut: null },
-      bascules: [],
-      sansModele: "arret.hors_facture",
-    };
+      relu ? Date.now() : finReleve,
+    );
   }
 
   if (!params.designation)
@@ -1478,54 +1497,23 @@ Tiers déjà enregistrés pour ce dossier. Ils servent à RECONNAÎTRE une raiso
    * motif voyage avec la lecture : le journal l'inscrit, la trace le montre.
    */
   if (issue.issue === "arretee") {
-    return {
-      tokens,
-      selection: selectionDepuisReponse({}, tokens),
-      model: `${pass1.source}+${issue.motif}`,
-      readModel: pass1.source,
-      lecteur: pass1.lecteur,
-      paddleTente: pass1.paddleTente,
-      selectModel: issue.motif,
-      selectRole: issue.motif,
-      latencyMs: Date.now() - started,
-      tokensIn: pass1.tokensIn,
-      tokensOut: pass1.tokensOut,
-      releve: {
-        latencyMs: finReleve - started,
-        tokensIn: pass1.tokensIn ?? null,
-        tokensOut: pass1.tokensOut ?? null,
+    return rendre(
+      lu,
+      { modele: issue.motif, role: issue.motif },
+      {
+        selection: selectionDepuisReponse({}, tokens),
+        designation: { latencyMs: 0, tokensIn: null, tokensOut: null },
+        bascules: issue.bascules,
+        sansModele: issue.motif,
       },
-      designation: { latencyMs: 0, tokensIn: null, tokensOut: null },
-      bascules: issue.bascules,
-      sansModele: issue.motif,
-    };
+    );
   }
 
   const pass2 = issue.reponse;
   const selection = selectionDepuisReponse(parseJsonLoose(pass2.answer), tokens);
 
-  return {
-    tokens,
-    marques: pass1.marques,
+  return rendre(lu, issue.maillon, {
     selection,
-    // La lecture a deux auteurs : le journal doit nommer les deux, sinon un
-    // coût ou une régression de qualité devient impossible à imputer.
-    model: `${pass1.source}+${issue.maillon.modele}`,
-    readModel: pass1.source,
-    lecteur: pass1.lecteur,
-    paddleTente: pass1.paddleTente,
-    // Le couple (modèle, rôle) du maillon qui a RÉELLEMENT désigné : c'est
-    // celui que le journal tarife.
-    selectModel: issue.maillon.modele,
-    selectRole: issue.maillon.role,
-    latencyMs: Date.now() - started,
-    tokensIn: (pass1.tokensIn ?? 0) + (pass2.tokensIn ?? 0) || null,
-    tokensOut: (pass1.tokensOut ?? 0) + (pass2.tokensOut ?? 0) || null,
-    releve: {
-      latencyMs: finReleve - started,
-      tokensIn: pass1.tokensIn ?? null,
-      tokensOut: pass1.tokensOut ?? null,
-    },
     designation: {
       latencyMs: Date.now() - finReleve,
       tokensIn: pass2.tokensIn ?? null,
@@ -1533,7 +1521,7 @@ Tiers déjà enregistrés pour ce dossier. Ils servent à RECONNAÎTRE une raiso
       ...(pass2.cache ? { cache: pass2.cache } : {}),
     },
     bascules: issue.bascules,
-  };
+  });
 }
 
 /** Ce que reçoit le désignateur, quel qu'il soit : le même système, le même plan. */

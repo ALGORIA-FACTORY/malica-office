@@ -23,7 +23,9 @@
  *   nommer. On propose de relire. Rouge.
  */
 
+import type { AlerteDeLecture } from "./alerte-de-lecture.ts";
 import type { EtatDUnTravail, LectureRefusee } from "./ports/repositories.ts";
+import type { SuiviDEnvoi } from "./statut-d-envoi.ts";
 
 /**
  * Les codes de lecture que la chaîne lève elle-même (`read-flow.ts`,
@@ -38,6 +40,8 @@ const CODES_PHOTO = [
   "lecture.format_illisible",
   // Le PDF ne s'ouvre pas (endommagé, protégé par un mot de passe) : seul un autre fichier y fait.
   "lecture.pdf_illisible",
+  // Le PDF dépasse les bornes de temps ou de mémoire de la lecture (`pdf-pages.ts`).
+  "lecture.pdf_trop_lourd",
 ] as const;
 /**
  * Aucun lecteur n'a pu relever la page (`vision.ts`, `sansLecteur`) : ce n'est pas la photo.
@@ -107,13 +111,23 @@ export type IssueDeLecture =
 export function issueDeLecture(
   p: {
     status: string;
+    /** La comptabilité a pris la pièce en charge : sa saisie l'emporte sur une lecture en échec. */
+    suivi?: Pick<SuiviDEnvoi, "prise"> | null;
     lectureRefusee?: LectureRefusee | null;
     lecture?: DerniereLecture | null;
+    /** Ce que la dernière lecture n'a pas trouvé : une pièce « non lue » peut se relire. */
+    alerte?: AlerteDeLecture | null;
   },
   maintenant: number = Date.now(),
 ): IssueDeLecture {
-  if (p.status !== "capturee") return { kind: "lue" };
   const l = p.lecture;
+  /*
+   * UNE LECTURE VIDE SE RELIT (25 décembre 2026). La pièce a quitté « capturée », mais rien n'y a
+   * été lu : tant que sa relecture tourne, ou si elle échoue, c'est cette relecture qui se dit.
+   * Terminée, elle retombe sur « lue », et l'alerte dit ce qu'il en est.
+   */
+  const relecture = p.alerte?.code === "non_lue" && l != null && l.etat !== "termine";
+  if (p.suivi?.prise || (p.status !== "capturee" && !relecture)) return { kind: "lue" };
   /*
    * Le refus l'emporte — sauf sur une lecture demandée APRÈS lui : un forfait
    * relevé, puis « Relire », ne doit pas rester affiché « refusée » pendant

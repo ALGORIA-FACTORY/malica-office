@@ -15,7 +15,6 @@
  *                          à voir avec un tenant.
  *   agents.model_pricing   le tarif daté des modèles. R8 : le modèle vient de
  *                          la table qui le tarife, jamais d'une constante.
- *   storage.buckets        la déclaration des seaux, pas leur contenu.
  *   app.migrations         l'état du schéma. L'effacer rejouerait tout.
  *
  * Les déclencheurs d'inaltérabilité (R7) refusent la suppression d'une pièce
@@ -62,12 +61,11 @@ const SCHEMAS_METIER = [
   "schedule",
   "socle",
   "stocks",
-  "storage",
   "tiers",
 ];
 
 /** Les tables de référence qui vivent dans un schéma métier. */
-const EPARGNEES = new Set(["agents.model_pricing", "storage.buckets"]);
+const EPARGNEES = new Set(["agents.model_pricing"]);
 
 const faire = process.argv.includes("--vider");
 const client = new pg.Client({ connectionString: URL_BASE });

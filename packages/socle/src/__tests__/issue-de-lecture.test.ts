@@ -48,8 +48,45 @@ describe("le code d'un échec de lecture", () => {
 });
 
 describe("l'issue d'une lecture, une règle pour tous les écrans", () => {
+  it("la comptabilité a le mot final : une pièce prise en charge n'est plus en échec", () => {
+    const lecture = {
+      etat: "epuise" as const,
+      demandeLe: "2026-12-25T09:00:00Z",
+      code: "lecture.illisible" as const,
+      reessaieLe: null,
+    };
+    expect(demandeUnGeste(issueDeLecture({ ...capturee, lecture }))).toBe(true);
+    expect(issueDeLecture({ ...capturee, lecture, suivi: { prise: "forcee" } }).kind).toBe("lue");
+    expect(issueDeLecture({ ...capturee, lecture, suivi: { prise: null } }).kind).toBe(
+      "a_reprendre",
+    );
+  });
+
   it("lue dès que la pièce a quitté « capturée »", () => {
     expect(issueDeLecture({ status: "lue" }).kind).toBe("lue");
+  });
+
+  it("une lecture vide que l'on relit se dit en cours, puis dit son échec", () => {
+    const vide = { status: "lue", alerte: { code: "non_lue", niveau: "bloque" } } as const;
+    const travail = { demandeLe: "2026-12-25T10:00:00Z", code: null, reessaieLe: null } as const;
+    const issue = (etat: "a_faire" | "en_cours" | "termine" | "epuise") =>
+      issueDeLecture({ ...vide, lecture: { ...travail, etat } }).kind;
+    expect(issue("a_faire")).toBe("en_cours");
+    expect(issue("en_cours")).toBe("en_cours");
+    expect(issue("epuise")).toBe("echec");
+    // La relecture finie, la pièce est « lue » : son alerte dit si elle est restée vide.
+    expect(issue("termine")).toBe("lue");
+    expect(issueDeLecture(vide).kind).toBe("lue");
+  });
+
+  it("une pièce qui porte des valeurs reste lue, quel que soit un travail plus récent", () => {
+    const lecture = {
+      etat: "en_cours",
+      demandeLe: "2026-12-25T10:00:00Z",
+      code: null,
+      reessaieLe: null,
+    } as const;
+    expect(issueDeLecture({ status: "lue", alerte: null, lecture }).kind).toBe("lue");
   });
 
   it("un refus l'emporte, avec son motif", () => {

@@ -178,7 +178,7 @@ export interface MiseEnFormeDeLaVue {
   readonly montant: (mineure: string) => string;
 }
 
-const ENTIER = /^\d+$/u;
+const ENTIER = /^-?\d+$/u;
 
 /** Le caractère qui remplace ce qui est masqué. */
 const MASQUE = "•••";
@@ -296,8 +296,15 @@ export function construireLaVue(
   };
 }
 
-const entier = (v: string | null | undefined): bigint | null =>
-  v !== null && v !== undefined && ENTIER.test(v) ? BigInt(v) : null;
+/**
+ * La grandeur d'un montant : c'est sa colonne, ou son sens, qui dit s'il entre ou s'il sort. Un
+ * signe saisi au crayon n'y change rien, comme pour le moteur (`rejugerLeReleve`).
+ */
+const entier = (v: string | null | undefined): bigint | null => {
+  if (v === null || v === undefined || !ENTIER.test(v)) return null;
+  const n = BigInt(v);
+  return n < 0n ? -n : n;
+};
 
 /** Un solde de l'en-tête, signé par son sens ; zéro n'en a pas besoin. Nul : illisible. */
 function soldeDEnTete(

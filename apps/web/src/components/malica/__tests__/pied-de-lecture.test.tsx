@@ -119,8 +119,6 @@ describe("le pied de « Ce que j'ai lu, ligne par ligne »", () => {
         ...lu("totals.vat", "TVA", "2 850,000"),
         etat: {
           genre: "corrige",
-          aRevoir: false,
-          raison: null,
           par: "Amel Ben Salah",
           parVous: false,
           confirme: false,
@@ -138,15 +136,13 @@ describe("le pied de « Ce que j'ai lu, ligne par ligne »", () => {
     expect(document.querySelector('[data-retour-cle="totals.vat"]')).not.toBeNull();
   });
 
-  it("corrigé par vous mais le total ne ferme pas : « total à revoir », en ambre", () => {
+  it("corrigé par vous : le mot est vert, quoi que dise le calcul", () => {
     monter({
       totalNeFermePas: true,
       tva: {
         ...lu("totals.vat", "TVA", "2 850,000"),
         etat: {
           genre: "corrige",
-          aRevoir: true,
-          raison: "pme.lecture.raison.ne_ferme_pas",
           par: null,
           parVous: true,
           confirme: false,
@@ -154,8 +150,7 @@ describe("le pied de « Ce que j'ai lu, ligne par ligne »", () => {
       },
     });
     const mot = screen.getByText(/pme\.champ\.corrige\.vous/);
-    expect(mot.textContent).toContain("pme.champ.totalARevoir");
-    expect(mot.closest(".mot-champ")?.getAttribute("data-ton")).toBe("am");
+    expect(mot.closest(".mot-champ")?.getAttribute("data-ton")).toBe("ok");
   });
 
   it("ne dit pas « non lu » d'un montant que le cabinet a tranché", () => {

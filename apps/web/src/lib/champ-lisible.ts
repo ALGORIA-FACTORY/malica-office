@@ -23,6 +23,7 @@ const FEUILLES: Record<string, MessageKey> = {
   issuer: "pme.extract.issuer",
   document_date: "pme.extract.date",
   document_kind: "cab.champ.sens",
+  pages: "cab.champ.pages",
   currency: "cab.champ.devise",
   base_ht: "pme.extract.base",
   vat_amount: "pme.extract.vat",
@@ -157,6 +158,7 @@ const MOTIFS_DE_REFUS: Record<string, MessageKey> = {
   organisation_sans_licence: "pme.refus.organisation_sans_licence",
   piece_deja_lue: "pme.refus.piece_deja_lue",
   piece_remplacee: "pme.refus.piece_remplacee",
+  relectures_du_jour: "pme.refus.relectures_du_jour",
 };
 
 export function libelleDuRefus(motif: string, t: T): string {
@@ -282,6 +284,7 @@ export function libelleDuCode(code: string, t: T): string {
   const CODES: Record<string, MessageKey> = {
     "direction.incertaine": "cab.code.direction",
     tronque: "cab.code.tronque",
+    lecture_tronquee: "cab.code.pagesNonLues",
     SEPARATEUR_AMBIGU: "cab.code.separateur",
     DECIDE_PAR_ARITHMETIQUE: "cab.code.arithmetique",
     DERIVED_BY_SOCLE: "cab.code.derive",

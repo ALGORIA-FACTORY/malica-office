@@ -126,15 +126,13 @@ describe("l'état d'un champ lu, le même dans la Lecture et dans le détail", (
       etatDuChamp(faits({ corriges: parVous, prouves: new Set(["totals.vat"]) }), "totals.vat"),
     ).toEqual({
       genre: "corrige",
-      aRevoir: false,
-      raison: null,
       par: null,
       parVous: true,
       confirme: false,
     });
   });
 
-  it("corrigée mais le moteur ne ferme pas : à revoir, avec la raison du jugement", () => {
+  it("corrigée mais le moteur ne ferme pas : la valeur de la personne l'emporte", () => {
     expect(
       etatDuChamp(
         faits({
@@ -146,8 +144,6 @@ describe("l'état d'un champ lu, le même dans la Lecture et dans le détail", (
       ),
     ).toEqual({
       genre: "corrige",
-      aRevoir: true,
-      raison: "pme.lecture.raison.ne_ferme_pas",
       par: null,
       parVous: true,
       confirme: false,

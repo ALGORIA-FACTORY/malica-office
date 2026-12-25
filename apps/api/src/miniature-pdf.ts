@@ -16,18 +16,17 @@
  * de page à montrer, par nature (chiffré, cassé, sans page). Toute autre erreur LÈVE,
  * et l'appelant la tient pour passagère.
  */
-import { createRequire } from "node:module";
-import path from "node:path";
 import { parentPort, workerData } from "node:worker_threads";
 
 import { createCanvas } from "@napi-rs/canvas";
 import {
-  getDocument,
   ImageKind,
   InvalidPDFException,
   PasswordException,
   type PDFPageProxy,
 } from "pdfjs-dist/legacy/build/pdf.mjs";
+
+import { ouvrirLeDocument } from "./pdf-ouvrir.ts";
 
 export interface DemandeDeRendu {
   octets: Uint8Array;
@@ -35,25 +34,14 @@ export interface DemandeDeRendu {
   /** Au-delà, pdf.js ne décode pas une image (`maxImageSize`). */
   plafondPixels: number;
   qualite: number;
-  /** Le nombre de premières pages à rendre : une pour la miniature. */
-  pages: number;
+  /** Le nombre de premières pages à rendre (une pour la miniature), ou leurs numéros. */
+  pages: number | readonly number[];
 }
 
 export interface RenduDePage {
   /** Une image par page rendue, dans l'ordre ; vide quand le PDF n'en a pas, par nature. */
   jpegs: Uint8Array[];
 }
-
-/**
- * Les données que pdf.js charge pour dessiner — polices standard (un PDF qui
- * nomme Helvetica sans l'embarquer), CMaps, profils ICC, décodeurs wasm (JPX,
- * JBIG2) — se lisent dans le paquet installé, sur le disque. Jamais depuis
- * une adresse que le PDF ou le réseau fournirait.
- */
-const paquet = path.dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json"));
-// pdf.js demands a trailing "/" (not path.sep: on Windows it is "\" and every page fails);
-// it then reads with fs.readFile, which takes a Windows path ending in "/".
-const dossier = (nom: string) => `${path.join(paquet, nom)}/`;
 
 interface ImageDecodee {
   data?: Uint8Array | Uint8ClampedArray;
@@ -128,23 +116,7 @@ async function rendre({
   qualite,
   pages,
 }: DemandeDeRendu): Promise<Uint8Array[]> {
-  const tache = getDocument({
-    data: octets,
-    maxImageSize: plafondPixels,
-    // Aucune police système, aucune police chargée par le navigateur : les
-    // glyphes se dessinent en tracés, depuis le PDF ou les polices standard.
-    disableFontFace: true,
-    useSystemFonts: false,
-    useWorkerFetch: false,
-    isOffscreenCanvasSupported: false,
-    isImageDecoderSupported: false,
-    enableXfa: false,
-    standardFontDataUrl: dossier("standard_fonts"),
-    cMapUrl: dossier("cmaps"),
-    iccUrl: dossier("iccs"),
-    wasmUrl: dossier("wasm"),
-    verbosity: 0,
-  });
+  const tache = ouvrirLeDocument(octets, plafondPixels);
   try {
     const doc = await tache.promise.catch((erreur: unknown) => {
       // Chiffré, ou pas un PDF qu'on sache relire : un constat, pas une panne.
@@ -155,7 +127,11 @@ async function rendre({
     });
     if (!doc) return [];
     const jpegs: Uint8Array[] = [];
-    for (let numero = 1; numero <= Math.min(doc.numPages, pages); numero += 1) {
+    const numeros =
+      typeof pages === "number"
+        ? Array.from({ length: Math.min(doc.numPages, pages) }, (_, i) => i + 1)
+        : pages.filter((n) => n <= doc.numPages);
+    for (const numero of numeros) {
       const jpeg = await rendreUnePage(await doc.getPage(numero), boite, qualite);
       // Une page sans dimensions n'a rien à montrer : le rendu s'arrête là,
       // une suite de pages trouée ferait lire la page 3 pour la page 2.

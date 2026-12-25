@@ -1134,6 +1134,35 @@ describe("confiance de lecture — seuils du paramétrage", () => {
     );
     assert.equal(c.statut, "anomalie");
   });
+  it("des pages non lues : rien n'est prouvé, en réserve — ni anomalie, ni blocage", () => {
+    const confianceParChamp = { "totals.ttc": 0.95, issuer: 0.95 };
+    const entiere = statut(facture({ montants: citee, confianceParChamp }), "confiance_lecture");
+    assert.equal(entiere.statut, "conforme");
+    const c = statut(
+      facture({ montants: citee, confianceParChamp, pagesNonLues: 3 }),
+      "confiance_lecture",
+    );
+    assert.equal(c.statut, "reserve");
+    assert.match(c.motif, /non lues : 3/);
+    assert.deepEqual(
+      Object.values(c.preuves["etats"] as Record<string, { etat: string }>).map((e) => e.etat),
+      ["a_verifier", "a_verifier"],
+    );
+  });
+  it("des pages non lues : ce que la personne a donné reste prouvé, et rien ne se redit", () => {
+    const p = facture({
+      montants: citee,
+      confianceParChamp: { "totals.ttc": 0.95, issuer: 0.95 },
+      pagesNonLues: 3,
+      donnesParLaPersonne: ["totals.ttc", "issuer"],
+    });
+    const c = statut(p, "confiance_lecture");
+    assert.equal(c.statut, "conforme");
+    assert.deepEqual(c.preuves["etats"], {
+      "totals.ttc": { etat: "prouve", preuve: "personne" },
+      issuer: { etat: "prouve", preuve: "personne" },
+    });
+  });
   it("les seuils viennent du contexte, pas du contrôle", () => {
     const p = facture({ confianceParChamp: { total_ttc: 0.6 } });
     assert.equal(

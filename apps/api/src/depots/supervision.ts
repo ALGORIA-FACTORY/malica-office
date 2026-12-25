@@ -535,6 +535,7 @@ export const supervision = {
                   emetteur: (p["tiers"] as string | null) ?? null,
                   dateDocument: (p["date_lue"] as string | null) ?? null,
                   totalDitParLaPersonne: p["ttc_dit"] === true,
+                  priseEnCharge: suivi?.prise != null,
                   jugement:
                     p["jugement_etat"] == null
                       ? null
