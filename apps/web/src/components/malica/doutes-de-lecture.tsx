@@ -10,12 +10,14 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { Aide } from "@/components/malica/aide";
+import { ValeurSituee, type Reperage } from "@/components/malica/valeur-situee";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { libelleDuChamp, valeurDuChamp, valeurLisible } from "@/lib/champ-lisible";
 import { raisonDeLecture } from "@/lib/fiche-de-la-piece";
 import { doutesOuverts, LISTE_DES_DOUTES } from "@/lib/doutes-de-lecture";
 import { office } from "@/verticals/malica-office/composition";
+import type { Citation } from "@malica/socle/ports/repositories";
 import type { RaisonDeLecture } from "@malica/socle/lecture-par-champ";
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
 
@@ -27,6 +29,9 @@ export function DoutesDeLecture({
   champsAVerifier,
   raisons,
   corriges,
+  citations,
+  reperage,
+  onRegle,
 }: {
   pieceId: string;
   /** Ce que la lecture a produit : la valeur derrière chaque champ. */
@@ -35,6 +40,11 @@ export function DoutesDeLecture({
   raisons: Readonly<Record<string, RaisonDeLecture>> | undefined;
   /** Les champs qu'une personne a déjà réglés : ils ne se redemandent pas. */
   corriges: ReadonlySet<string>;
+  /** Où chaque champ a été lu sur la pièce, et la zone éclairée. */
+  citations: ReadonlyMap<string, Citation>;
+  reperage: Reperage;
+  /** Un doute vient d'être réglé : la pièce éclaire le suivant. */
+  onRegle: () => void;
 }) {
   const { t, locale } = useI18n();
   const client = useQueryClient();
@@ -45,6 +55,7 @@ export function DoutesDeLecture({
       office().office.reglerUnDouteDeLecture(pieceId, v.champ, v.valeur),
     onSuccess: async () => {
       setOuvert(null);
+      onRegle();
       await Promise.all([
         client.invalidateQueries({ queryKey: ["proposition", pieceId] }),
         client.invalidateQueries({ queryKey: ["piece", pieceId] }),
@@ -72,7 +83,11 @@ export function DoutesDeLecture({
             : saisie.replace(/\s+/g, " ").trim() || null;
         const enCours = regler.isPending && regler.variables?.champ === champ;
         return (
-          <li key={champ} className="cb-doute">
+          <li
+            key={champ}
+            className="cb-doute"
+            data-eclaire={reperage.zone?.field === champ ? "" : undefined}
+          >
             <span className="cb-doute-point" aria-hidden />
             <div className="min-w-0 flex-1">
               <p className="cb-doute-titre flex items-center">
@@ -80,7 +95,13 @@ export function DoutesDeLecture({
                 {lu ? (
                   <>
                     {" : "}
-                    <span className="num">{valeurLisible(champ, lu, locale)}</span>
+                    <ValeurSituee
+                      nom={libelleDuChamp(champ, t)}
+                      zone={citations.get(champ) ?? null}
+                      reperage={reperage}
+                    >
+                      <span className="num">{valeurLisible(champ, lu, locale)}</span>
+                    </ValeurSituee>
                   </>
                 ) : null}
                 {/* Pourquoi ce champ est à vérifier : dans le i (maquette du 23 décembre 2026). */}
@@ -137,6 +158,7 @@ export function DoutesDeLecture({
                   onClick={() => {
                     setSaisie(lu ?? "");
                     setOuvert(champ);
+                    reperage.voir(citations.get(champ) ?? null);
                   }}
                 >
                   {t("cab.doute.corriger")}

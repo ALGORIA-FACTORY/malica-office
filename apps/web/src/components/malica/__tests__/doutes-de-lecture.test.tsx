@@ -20,6 +20,20 @@ vi.mock("@/verticals/malica-office/composition", () => ({
 
 import { DoutesDeLecture } from "../doutes-de-lecture";
 
+const ZONE_TVA = {
+  field: "totals.vat",
+  page: 1,
+  bbox: { x0: 0.6, y0: 0.7, x1: 0.8, y1: 0.72 },
+  zone: null,
+};
+const voir = vi.fn();
+const onRegle = vi.fn();
+const SITUES = {
+  citations: new Map([[ZONE_TVA.field, ZONE_TVA]]),
+  reperage: { zone: null, voir },
+  onRegle,
+};
+
 const PAYLOAD = { document_date: "2026-11-27", totals: { vat: "193.945" } };
 
 function monter(corriges: string[] = []) {
@@ -32,6 +46,7 @@ function monter(corriges: string[] = []) {
         champsAVerifier={["document_date", "totals.vat", "references.numero"]}
         raisons={{ document_date: "lecture_peu_sure", "totals.vat": "ne_ferme_pas" }}
         corriges={new Set(corriges)}
+        {...SITUES}
       />
     </QueryClientProvider>,
   );
@@ -61,6 +76,8 @@ describe("les doutes de lecture", () => {
     await waitFor(() =>
       expect(api.reglerUnDouteDeLecture).toHaveBeenCalledWith("p1", "totals.vat", "193.945"),
     );
+    // la pièce éclaire alors le doute suivant
+    await waitFor(() => expect(onRegle).toHaveBeenCalledOnce());
   });
 
   it("« Corriger » envoie la valeur saisie, au point décimal", async () => {
@@ -82,6 +99,7 @@ describe("les doutes de lecture", () => {
           champsAVerifier={["articles[0].tax_code"]}
           raisons={undefined}
           corriges={new Set()}
+          {...SITUES}
         />
       </QueryClientProvider>,
     );
@@ -100,5 +118,17 @@ describe("les doutes de lecture", () => {
   it("un champ déjà réglé ne se redemande pas", () => {
     monter(["document_date", "totals.vat"]);
     expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  it("toucher la valeur, ou « Corriger », éclaire l'endroit où elle a été lue", () => {
+    monter();
+    // la date n'est pas située : sa valeur reste un texte
+    const situees = screen.getAllByRole("button", { pressed: false });
+    expect(situees).toHaveLength(1);
+    fireEvent.click(situees[0]!);
+    expect(voir).toHaveBeenLastCalledWith(ZONE_TVA);
+    voir.mockClear();
+    fireEvent.click(screen.getAllByRole("button", { name: "cab.doute.corriger" })[1]!);
+    expect(voir).toHaveBeenLastCalledWith(ZONE_TVA);
   });
 });

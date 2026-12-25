@@ -54,6 +54,8 @@ interface Props {
   attente?: ReactNode;
   /** La barre de zoom, de rotation et de pages ; la revue du cabinet l'ouvre par « Ajuster ». */
   barre?: boolean;
+  /** Faux : la zone s'éclaire sans déplacer l'écran (personne ne l'a encore demandée). */
+  suivre?: boolean;
 }
 
 /** Les paliers de zoom. Au-delà de 4×, un scan à 200 ppp ne montre plus rien. */
@@ -91,7 +93,14 @@ function tourner(bbox: Citation["bbox"], rotation: Rotation) {
   };
 }
 
-export function DocumentView({ contenu, highlight, label, attente, barre = true }: Props) {
+export function DocumentView({
+  contenu,
+  highlight,
+  label,
+  attente,
+  barre = true,
+  suivre = true,
+}: Props) {
   const { t } = useI18n();
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -341,14 +350,14 @@ export function DocumentView({ contenu, highlight, label, attente, barre = true 
 
   // ------------------------------------------- amener la zone citée à l'écran
   useEffect(() => {
-    if (!highlight) return;
+    if (!highlight || !suivre) return;
     const marque = marqueRef.current;
     if (!marque) return;
     const minuteur = window.setTimeout(() => {
       marque.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
     }, 120);
     return () => window.clearTimeout(minuteur);
-  }, [highlight, etat, page, rendus]);
+  }, [highlight, suivre, etat, page, rendus]);
 
   // ------------------------------------------------------------------- loupe
   useEffect(() => {

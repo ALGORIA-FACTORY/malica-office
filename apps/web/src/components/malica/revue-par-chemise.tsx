@@ -32,6 +32,7 @@ import { ecrireDossierCourant } from "@/components/malica/dossier-courant";
 import { CIBLE_DES_GESTES } from "@/components/malica/ecriture-du-cabinet";
 import type { RetourEnvoye } from "@/components/malica/envoye";
 import { RetournerAuClient } from "@/components/malica/retourner-au-client";
+import { ValeurSituee, type Reperage } from "@/components/malica/valeur-situee";
 import { useI18n, type MessageKey } from "@/i18n";
 import { montantAVerifier, rendreLaValeur, type MiseEnForme } from "@/lib/ecran-de-la-famille";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
@@ -45,6 +46,7 @@ import {
   toutEstRenseigne,
   valeurDuRole,
 } from "@/lib/revue-par-chemise";
+import { zoneDeLaLigne, zoneDeLaValeur } from "@/lib/zone-de-la-valeur";
 import { office } from "@/verticals/malica-office/composition";
 
 const OU = "components/malica/revue-par-chemise";
@@ -94,10 +96,12 @@ function Champs({
   valeurs,
   mise,
   crayon,
+  reperage,
 }: {
   valeurs: readonly ValeurDeLaVue[];
   mise: MiseEnForme;
   crayon: Crayon;
+  reperage: Reperage;
 }) {
   const nom = useNomDuChamp();
   const rendu = useRendu(mise);
@@ -114,7 +118,9 @@ function Champs({
           >
             <dt>{nom(x)}</dt>
             <dd className={/\d/u.test(texte) ? "num" : undefined} dir="auto">
-              {texte}
+              <ValeurSituee nom={nom(x)} zone={zoneDeLaValeur(x)} reperage={reperage}>
+                {texte}
+              </ValeurSituee>
             </dd>
             {ouvrir ? <BoutonDuCrayon libelle={nom(x)} ouvrir={ouvrir} /> : null}
           </div>
@@ -129,6 +135,7 @@ function CarteDeChamps({
   valeurs,
   mise,
   crayon,
+  reperage,
   etat,
   children,
 }: {
@@ -136,6 +143,7 @@ function CarteDeChamps({
   valeurs: readonly ValeurDeLaVue[];
   mise: MiseEnForme;
   crayon: Crayon;
+  reperage: Reperage;
   /** L'état de la carte quand il ne se compte pas en champs (la fermeture des soldes). */
   etat?: ReactNode;
   children?: ReactNode;
@@ -153,7 +161,7 @@ function CarteDeChamps({
             <Etiquette ton="ok">{t("cab.revue.complet")}</Etiquette>
           ))}
       </div>
-      <Champs valeurs={valeurs} mise={mise} crayon={crayon} />
+      <Champs valeurs={valeurs} mise={mise} crayon={crayon} reperage={reperage} />
       {children}
     </div>
   );
@@ -165,12 +173,15 @@ export function ContenuDeLaChemise({
   releve,
   mise,
   crayon,
+  reperage,
 }: {
   vue: VueDeLaLecture;
   /** Le relevé face à la banque ; `null` : la pièce n'en est pas un, ou il n'est pas encore lu. */
   releve: ReleveDUnePiece | null;
   mise: MiseEnForme;
   crayon: Crayon;
+  /** La zone de la pièce qu'une valeur touchée éclaire. */
+  reperage: Reperage;
 }) {
   const { t, locale } = useI18n();
   const { tete, soldes, autres } = cartesDeChamps(vue);
@@ -184,6 +195,7 @@ export function ContenuDeLaChemise({
         valeurs={tete}
         mise={mise}
         crayon={crayon}
+        reperage={reperage}
       />
       {calcul ? (
         <CarteDeChamps
@@ -191,6 +203,7 @@ export function ContenuDeLaChemise({
           valeurs={soldes}
           mise={mise}
           crayon={crayon}
+          reperage={reperage}
           etat={
             releve?.importable ? (
               <Etiquette ton="ok">{t("cab.revue.ferme")}</Etiquette>
@@ -228,9 +241,9 @@ export function ContenuDeLaChemise({
         </CarteDeChamps>
       ) : null}
       {calcul ? (
-        <Operations vue={vue} mise={mise} crayon={crayon} />
+        <Operations vue={vue} mise={mise} crayon={crayon} reperage={reperage} />
       ) : (
-        <Rangees vue={vue} mise={mise} />
+        <Rangees vue={vue} mise={mise} reperage={reperage} />
       )}
       {autres.map((g) => (
         <CarteDeChamps
@@ -239,6 +252,7 @@ export function ContenuDeLaChemise({
           valeurs={g.valeurs}
           mise={mise}
           crayon={crayon}
+          reperage={reperage}
         />
       ))}
     </div>
@@ -250,10 +264,12 @@ function Operations({
   vue,
   mise,
   crayon,
+  reperage,
 }: {
   vue: VueDeLaLecture;
   mise: MiseEnForme;
   crayon: Crayon;
+  reperage: Reperage;
 }) {
   const { t, locale } = useI18n();
   const rendu = useRendu(mise);
@@ -300,11 +316,18 @@ function Operations({
                 };
                 const titre = t("pme.vue.rangee.releve_bancaire" as MessageKey, { n: r.rang });
                 const ouvrir = crayon.deLaLigne(r, titre);
+                const zone = zoneDeLaLigne(r.rang, r.valeurs);
                 return (
-                  <tr key={r.rang} data-signale={r.statut === "signale" ? "" : undefined}>
+                  <tr
+                    key={r.rang}
+                    data-signale={r.statut === "signale" ? "" : undefined}
+                    data-eclaire={zone && reperage.zone?.field === zone.field ? "" : undefined}
+                  >
                     <td className="num">{date ? rendu(date) : "—"}</td>
                     <td className="t" dir="auto">
-                      {libelle ? rendu(libelle) : "—"}
+                      <ValeurSituee nom={titre} zone={zone} reperage={reperage}>
+                        {libelle ? rendu(libelle) : "—"}
+                      </ValeurSituee>
                     </td>
                     {(["debit", "credit"] as const).map((role) => (
                       <td
@@ -333,7 +356,15 @@ function Operations({
 }
 
 /** Les rangées d'une autre pièce (résolutions, salariés), telles que la pièce les donne. */
-function Rangees({ vue, mise }: { vue: VueDeLaLecture; mise: MiseEnForme }) {
+function Rangees({
+  vue,
+  mise,
+  reperage,
+}: {
+  vue: VueDeLaLecture;
+  mise: MiseEnForme;
+  reperage: Reperage;
+}) {
   const { t } = useI18n();
   const rendu = useRendu(mise);
   if (vue.rangees.length === 0) return null;
@@ -373,7 +404,17 @@ function Rangees({ vue, mise }: { vue: VueDeLaLecture; mise: MiseEnForme }) {
                       data-l={t(`pme.vue.role.${role}` as MessageKey)}
                       dir="auto"
                     >
-                      {texte}
+                      {x ? (
+                        <ValeurSituee
+                          nom={t(`pme.vue.role.${role}` as MessageKey)}
+                          zone={zoneDeLaValeur(x, r.rang)}
+                          reperage={reperage}
+                        >
+                          {texte}
+                        </ValeurSituee>
+                      ) : (
+                        texte
+                      )}
                     </td>
                   );
                 })}

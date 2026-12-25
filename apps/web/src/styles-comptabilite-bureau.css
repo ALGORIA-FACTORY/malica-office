@@ -4321,6 +4321,27 @@
   border-radius: 16px;
   background: var(--cb-ams);
 }
+/* La valeur montre où elle a été lue (maquette approuvée le 25 décembre 2026). */
+[data-surface="comptabilite"] .cb-situee {
+  min-height: 32px;
+  color: inherit;
+  text-align: start;
+  text-decoration: underline dotted var(--cb-t2);
+  text-underline-offset: 4px;
+}
+[data-surface="comptabilite"] .cb-situee:is(:hover, [aria-pressed="true"]) {
+  text-decoration: underline solid var(--cb-am);
+}
+[data-surface="comptabilite"] .cb-situee:focus-visible {
+  outline: 2px solid var(--cb-tx);
+  outline-offset: 2px;
+}
+[data-surface="comptabilite"] .cb-doute[data-eclaire] {
+  outline: 1.5px solid var(--cb-am);
+}
+[data-surface="comptabilite"] .cb-rv-table tr[data-eclaire] {
+  background: var(--cb-ams);
+}
 [data-surface="comptabilite"] .cb-doute-point {
   width: 7px;
   height: 7px;
