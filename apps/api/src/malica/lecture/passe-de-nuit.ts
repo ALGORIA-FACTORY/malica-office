@@ -57,16 +57,23 @@ import { relirePiece } from "./read-flow.ts";
  * la relecture. Ni `persisterLecture`, ni `consommerLecture` — une relecture
  * n'est pas une première lecture, et elle ne se décompte pas. La base le
  * refuserait de toute façon ; l'API ne le tente pas.
+ *
+ * Les deux chaînes (`chaineDeDesignation`, `chaineDesZones`) en font partie : sans elles, une
+ * relecture payait son relevé puis tombait en « erreur technique » dès qu'un modèle devait
+ * désigner les champs. Les épreuves ne le voyaient pas, leurs lecteurs étant simulés.
  */
-const METHODES_DU_RELECTEUR: MethodesPermises = {
+export const METHODES_DU_RELECTEUR: MethodesPermises = {
   capture: new Set([
     "relectureAFaire",
     "contexteLecture",
     "contexteSudoku",
+    "chaineDeDesignation",
+    "chaineDesZones",
     "inscrireChampsLus",
     "journaliserAgent",
     "persisterRelecture",
     "analyser",
+    "controlerLesRegles",
   ]),
   fabrique: new Set(["contexteDeDesignation", "inscrireExecution"]),
 };

@@ -221,6 +221,15 @@ export async function lireDesZones(input: {
   };
 }
 
+/**
+ * Une réponse arrêtée par la borne de sortie n'est pas une réponse : son JSON se referme tout seul
+ * (`parseJsonLoose`), et la dernière zone garde un montant tronqué. C'est une panne nommée, que la
+ * chaîne journalise avant de passer au maillon suivant.
+ */
+function refuserUneReponseCoupee(coupee: boolean, modele: string): void {
+  if (coupee) throw new Error(`réponse coupée à la borne de sortie (${modele})`);
+}
+
 type Lu = {
   texte: string;
   usage: Pick<UsageDesZones, "tokensIn" | "tokensOut" | "latencyMs">;
@@ -241,6 +250,7 @@ async function parClaude(
     ...(input.signal ? { signal: input.signal } : {}),
     ...(input.fetch ? { fetch: input.fetch } : {}),
   });
+  refuserUneReponseCoupee(reponse.stop_reason === "max_tokens", input.modele);
   return {
     texte: (reponse.content ?? [])
       .filter((b) => b.type === "text" && typeof b.text === "string")
@@ -348,13 +358,17 @@ async function parGemini(
   const brut = await res.text();
   if (!res.ok) throw new Error(`Gemini ${String(res.status)} : ${brut.slice(0, 300)}`);
   const r = JSON.parse(brut) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
+    candidates?: Array<{
+      finishReason?: string;
+      content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+    }>;
     usageMetadata?: {
       promptTokenCount?: number;
       candidatesTokenCount?: number;
       thoughtsTokenCount?: number;
     };
   };
+  refuserUneReponseCoupee(r.candidates?.[0]?.finishReason === "MAX_TOKENS", input.modele);
   const u = r.usageMetadata;
   return {
     texte: (r.candidates?.[0]?.content?.parts ?? [])

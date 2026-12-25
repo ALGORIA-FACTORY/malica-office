@@ -3693,6 +3693,10 @@ export const en: Dict = {
   "cab.ecriture.reserve.categorie_d_emetteur": "Issuer category to be specified",
   "cab.ecriture.reserve.categorie_d_emetteur.aide":
     "The printed stamp duty ({montant}) is the rate of an issuer category of the scale (large retailers), and nothing confirms the issuer is one: it is not classified among the parties of the file. Check it, then classify the supplier in Chart of accounts, Parties of the file.",
+  "cab.ecriture.reserve.revenu_non_annulable":
+    "Credit note for non-payment: revenue is not reversed",
+  "cab.ecriture.reserve.revenu_non_annulable.aide":
+    "NC 03, § 25: when a customer does not pay, the sale already recorded stays revenue. The receivable moves to doubtful accounts, then to a provision. Check the reason for this credit note before validating it.",
   "cab.ecriture.reserve.timbre_a_qualifier": "Stamp duty to qualify",
   "cab.ecriture.reserve.timbre_a_qualifier.aide":
     "Stamp duty is due when the invoice is issued (CDET art. 117 and 119): the credit note does not reverse it by default. Say whether it is refunded.",
@@ -4780,6 +4784,13 @@ export const en: Dict = {
   "tour.suivi.etape.validation": "Validation",
   "tour.suivi.etape.retour": "Return",
   "tour.suivi.etape.comptabilisation": "Posting",
+  "tour.suivi.regles.controle": "Document rules",
+  "tour.suivi.regles.respectees": "Rules met",
+  "tour.suivi.regles.contredites": "Rules contradicted",
+  "tour.suivi.regles.nonVerifiables": "Rules not checkable",
+  "tour.suivi.regles.manquants": "Fields not found",
+  "tour.suivi.regles.illisibles": "Fields misread",
+  "tour.suivi.regles.corrigee": "Someone has corrected this document since. Their value prevails.",
   "tour.suivi.seuils": "Before a recipe reads on its own",
   "tour.suivi.seuils.aide":
     "An organization’s threshold can be stricter than the general one, never looser.",

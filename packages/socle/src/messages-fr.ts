@@ -3802,6 +3802,9 @@ export const fr = {
   "cab.ecriture.reserve.categorie_d_emetteur": "Catégorie de l’émetteur à préciser",
   "cab.ecriture.reserve.categorie_d_emetteur.aide":
     "Le droit de timbre imprimé ({montant}) est le tarif d’une catégorie d’émetteur du barème (les grandes surfaces), et rien ne confirme que l’émetteur en est une : il n’est pas classé dans les tiers du dossier. Vérifiez-le, puis classez le fournisseur dans Plan comptable, Tiers du dossier.",
+  "cab.ecriture.reserve.revenu_non_annulable": "Avoir pour impayé : le revenu ne s’annule pas",
+  "cab.ecriture.reserve.revenu_non_annulable.aide":
+    "NC 03, § 25 : quand un client ne paie pas, la vente déjà comptabilisée reste un revenu. La créance passe en client douteux, puis en provision. Vérifiez le motif de cet avoir avant de le valider.",
   "cab.ecriture.reserve.timbre_a_qualifier": "Timbre à qualifier",
   "cab.ecriture.reserve.timbre_a_qualifier.aide":
     "Le droit de timbre est exigible à l’émission de la facture (CDET art. 117 et 119) : l’avoir ne l’extourne pas par défaut. Dites s’il est remboursé.",
@@ -4910,6 +4913,13 @@ export const fr = {
   "tour.suivi.etape.validation": "Validation",
   "tour.suivi.etape.retour": "Retour",
   "tour.suivi.etape.comptabilisation": "Comptabilisation",
+  "tour.suivi.regles.controle": "Règles de la pièce",
+  "tour.suivi.regles.respectees": "Règles tenues",
+  "tour.suivi.regles.contredites": "Règles contredites",
+  "tour.suivi.regles.nonVerifiables": "Règles non vérifiables",
+  "tour.suivi.regles.manquants": "Champs non trouvés",
+  "tour.suivi.regles.illisibles": "Champs mal lus",
+  "tour.suivi.regles.corrigee": "Une personne a corrigé cette pièce depuis. Sa valeur l’emporte.",
   "tour.suivi.seuils": "Avant qu’une recette lise seule",
   "tour.suivi.seuils.aide":
     "Le seuil d’une organisation peut être plus exigeant que le seuil général, jamais moins.",

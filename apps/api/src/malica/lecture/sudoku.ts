@@ -80,6 +80,11 @@ import {
   lettresDuPlan,
 } from "./experts.ts";
 import { treillisMontant } from "./montants.ts";
+import {
+  jetonsDeLaZone,
+  type DemandeHauteDefinition,
+  type SuiteDeLaDemande,
+} from "./relecture-haute-definition.ts";
 import { PASSES_PROMOUVABLES, promouvoirLOmbre, type PasseDOmbre } from "./ombre-promue.ts";
 import { relireDesCellules } from "./paddle.ts";
 import {
@@ -465,6 +470,11 @@ export interface ContexteDuSudoku {
    * grille de la facture en reçoit. Absent ou vide : la décision reste celle du moteur actif.
    */
   readonly passesPromues?: readonly PasseDOmbre[];
+  /**
+   * Relire en grand la zone que le moteur signale (`lecture.relecture_haute_definition` à 1,
+   * `relecture-haute-definition.ts`). Éteinte, la demande s'inscrit au parcours et rien ne se relit.
+   */
+  readonly relectureHauteDefinition?: boolean;
   readonly grille: Grille;
   readonly pack: PackDuSudoku;
   /** Les formes juridiques du pack : le nom d'un tiers se compare sans elles. */
@@ -635,7 +645,8 @@ export async function lireLeContexteDuSudoku(
                        'lecture.ombre_reconciliation_globale', 'lecture.ombre_sudoku_complexe',
                        'lecture.plafond_recherche_relachee',
                        'lecture.promue_rangees_candidates', 'lecture.promue_taux_implicites',
-                       'lecture.promue_reconciliation_globale', 'lecture.promue_sudoku_complexe')
+                       'lecture.promue_reconciliation_globale', 'lecture.promue_sudoku_complexe',
+                       'lecture.relecture_haute_definition')
           and valid_from <= $2::date and (valid_to is null or valid_to >= $2::date)
         order by code, valid_from desc`,
       [packId, jour],
@@ -931,6 +942,7 @@ export async function lireLeContexteDuSudoku(
       grilleCode === GRILLE_DE_LA_LECTURE_CITEE
         ? PASSES_PROMOUVABLES.filter((p) => param(`lecture.promue_${p}`) === 1)
         : [],
+    relectureHauteDefinition: param("lecture.relecture_haute_definition") === 1,
     ombre: {
       decoupe_multiple: param("lecture.ombre_decoupe_multiple") === 1,
       // Les rangées candidates (Lot 4) : seulement allumées, le moteur ne les rejoue que
@@ -2083,6 +2095,8 @@ export interface RelectureDesCellules {
   /** Les cellules que le modèle de vision a lues et que la relecture a retenues (`lireParIa`). */
   readonly parIa?: number;
   readonly erreur?: string;
+  /** La zone que le moteur a demandé de relire en grand, et ce qui en a été fait. */
+  readonly hauteDefinition?: SuiteDeLaDemande;
   readonly dureeMs: number;
 }
 
@@ -2451,12 +2465,21 @@ export function creerLeSudoku(
     const generatif = lecture?.lecteur === "vision";
     const exact = lecture?.lecteur === "pdf-text";
     const jetons = jetonsDuSudoku(tokens, devise, ctx, generatif, exact);
+    // Une passe promue rend sa sortie sans la demande du moteur : elle se relève à la source.
+    const demandes: DemandeHauteDefinition[] = [];
+    const moteur = (entree: Parameters<typeof resoudre>[0]) => {
+      const s = resoudre(entree);
+      if (s.ombre?.demande_relecture_fhd) demandes.push(s.ombre.demande_relecture_fhd);
+      return s;
+    };
     const sortie = lireAvantLeSensDeclare(
-      (c) => resoudreLaPiece(jetons, ctx, resoudre, c, lecture?.marques, exact, generatif),
+      (c) => resoudreLaPiece(jetons, ctx, moteur, c, lecture?.marques, exact, generatif),
       connus,
       piece.sensDeclare,
     );
-    return { ctx, jetons, sortie };
+    // Ses lignes prouvées par une autre passe, la pièce n'a plus rien à relire.
+    const demande = sortie.lignes?.statut === "prouve" ? undefined : demandes[0];
+    return { ctx, jetons, sortie, ...(demande ? { demande } : {}) };
   };
   /**
    * La grille que la personne a choisie au crayon ; sinon celle que le titre imprimé, sinon le
@@ -2656,6 +2679,7 @@ export function creerLeSudoku(
   ): Promise<{
     tokens: readonly PageToken[];
     resolu: Awaited<ReturnType<typeof resoudreAuJour>>;
+    hauteDefinition?: SuiteDeLaDemande;
   } | null> => {
     const seuil = resolu.ctx.pack.confiance_du_texte;
     const devise = piece.devise;
@@ -2725,18 +2749,52 @@ export function creerLeSudoku(
         }
       }
     }
-    return garde ? { tokens: plan, resolu: courant } : null;
+    // La zone que le moteur demande de relire : inscrite au parcours, et relue si c'est allumé.
+    const { demande } = courant;
+    if (!demande) return garde ? { tokens: plan, resolu: courant } : null;
+    const zone = jetonsDeLaZone(plan, demande, budget);
+    const luesZone =
+      courant.ctx.relectureHauteDefinition && zone.length > 0
+        ? await relireSurLaPage(
+            plan[zone[0]!]!.page,
+            zone.map((i) => plan[i]!),
+          )
+        : null;
+    let suite: SuiteDeLaDemande["suite"] = luesZone ? "sans_gain" : "non_relue";
+    if (luesZone) {
+      const relus = avecLesRelectures(plan, zone, luesZone);
+      if (relus.some((t, i) => t !== plan[i])) {
+        const apres = await resoudreAuJour(relus, piece.recueLe, devise, releve);
+        if (relectureRetenue(courant.sortie, apres.sortie)) {
+          plan = relus;
+          courant = apres;
+          suite = "retenue";
+        }
+      }
+    }
+    return {
+      tokens: plan,
+      resolu: courant,
+      hauteDefinition: { motif: demande.motif, jetons: zone.length, suite },
+    };
   };
   return {
     async relireLesCellules(tokens, releve) {
       const debut = Date.now();
+      let hauteDefinition: SuiteDeLaDemande | undefined;
       const rendre = (
         issue: RelectureDesCellules["issue"],
         plan: readonly PageToken[] = tokens,
         detail: Partial<
           Pick<RelectureDesCellules, "cellules" | "changees" | "parIa" | "erreur">
         > = {},
-      ): RelectureDesCellules => ({ tokens: plan, issue, ...detail, dureeMs: Date.now() - debut });
+      ): RelectureDesCellules => ({
+        tokens: plan,
+        issue,
+        ...detail,
+        ...(hauteDefinition ? { hauteDefinition } : {}),
+        dureeMs: Date.now() - debut,
+      });
       if (releve.lecteur !== "paddle" || !releve.pages?.length || !piece.devise)
         return rendre("sans_objet");
       const jour = piece.recueLe;
@@ -2773,15 +2831,17 @@ export function creerLeSudoku(
         }
         const parIaALEnTete = champs?.changees ?? 0;
         // Les cases déduites et les duels, relus en grand (lot 2.3).
+        const planAvantHd = tokens;
         const hd = await relireLesCasesEtLesDuels(tokens, avant, releve);
         if (hd) {
+          hauteDefinition = hd.hauteDefinition;
           tokens = hd.tokens;
           avant = hd.resolu;
         }
         const ht = champsDeLaGrille(avant.ctx.grille).ht;
         const indices = ht ? cellulesContredites(tokens, avant.sortie, ht) : [];
         const relusOuLus = () =>
-          relusALEnTete || parIaALEnTete > 0 || hd !== null
+          relusALEnTete || parIaALEnTete > 0 || tokens !== planAvantHd
             ? rendre("retenue", tokens, {
                 changees: tokens.filter((t) => t.relu || t.luPar).length,
                 ...(parIaALEnTete > 0 ? { parIa: parIaALEnTete } : {}),

@@ -59,6 +59,43 @@ const reponseDeClaude = (texte: string) =>
     { status: 200, headers: { "content-type": "application/json" } },
   );
 
+/* Une réponse arrêtée à la borne de sortie : le JSON se referme, et il manque la fin. */
+describe("une réponse coupée est une panne, jamais une réponse", () => {
+  const coupee = '{"zones":[{"n":1,"texte":"451';
+  const reponses = {
+    anthropic: { content: [{ type: "text", text: coupee }], stop_reason: "max_tokens" },
+    gemini: {
+      candidates: [{ finishReason: "MAX_TOKENS", content: { parts: [{ text: coupee }] } }],
+    },
+  } as const;
+  const rendre = (corps: unknown) =>
+    (() => Promise.resolve(new Response(JSON.stringify(corps), { status: 200 }))) as typeof fetch;
+
+  for (const [protocole, corps] of Object.entries(reponses)) {
+    it(`zones, protocole ${protocole}`, async () => {
+      const avant = globalThis.fetch;
+      globalThis.fetch = rendre(corps);
+      try {
+        await assert.rejects(
+          lireDesZones({
+            image: unePage(),
+            boites: [[0.1, 0.2, 0.4, 0.32]],
+            protocole: protocole as keyof typeof reponses,
+            url: "https://exemple.test/v1",
+            acces: "cle",
+            modele: "modele-d-essai",
+            secret: "cle-d-essai",
+            fetch: rendre(corps),
+          }),
+          /réponse coupée/u,
+        );
+      } finally {
+        globalThis.fetch = avant;
+      }
+    });
+  }
+});
+
 describe("ce qui part chez le modèle", () => {
   it("la consigne ne nomme aucun champ et ne donne aucune valeur", () => {
     assert.doesNotMatch(CONSIGNE_DES_ZONES, /total|tva|ht\b|ttc|montant|matricule|date/i);

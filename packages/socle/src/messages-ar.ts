@@ -3499,6 +3499,9 @@ export const ar: Dict = {
   "cab.ecriture.reserve.categorie_d_emetteur": "صنف المُصدِر يجب تحديده",
   "cab.ecriture.reserve.categorie_d_emetteur.aide":
     "معلوم الطابع المطبوع ({montant}) هو تعريفة صنف من أصناف الجدول (المساحات الكبرى)، ولا شيء يؤكد أن المُصدِر منها: هو غير مصنّف ضمن أطراف الملف. تحقق من ذلك، ثم صنّف المزود في دليل الحسابات، أطراف الملف.",
+  "cab.ecriture.reserve.revenu_non_annulable": "إشعار دائن بسبب عدم الدفع: لا يُلغى الإيراد",
+  "cab.ecriture.reserve.revenu_non_annulable.aide":
+    "معيار المحاسبة 03، الفقرة 25: إذا لم يدفع الحريف يبقى البيع المسجّل إيرادًا. يُحوَّل الدين إلى حرفاء مشكوك فيهم ثم يُكوَّن له مخصّص. تحقّق من سبب هذا الإشعار قبل المصادقة عليه.",
   "cab.ecriture.reserve.timbre_a_qualifier": "معلوم طابع يجب تصنيفه",
   "cab.ecriture.reserve.timbre_a_qualifier.aide":
     "معلوم الطابع مستحق عند إصدار الفاتورة (مجلة معاليم التسجيل والطابع، الفصلان 117 و119): لا يعكسه الإشعار الدائن افتراضيا. حدّد هل يُسترجع.",
@@ -4558,6 +4561,13 @@ export const ar: Dict = {
   "tour.suivi.etape.validation": "المصادقة",
   "tour.suivi.etape.retour": "الإرجاع",
   "tour.suivi.etape.comptabilisation": "التسجيل المحاسبي",
+  "tour.suivi.regles.controle": "قواعد الوثيقة",
+  "tour.suivi.regles.respectees": "قواعد محترمة",
+  "tour.suivi.regles.contredites": "قواعد مخالفة",
+  "tour.suivi.regles.nonVerifiables": "قواعد تعذّر التحقق منها",
+  "tour.suivi.regles.manquants": "خانات لم يُعثر عليها",
+  "tour.suivi.regles.illisibles": "خانات لم تُقرأ جيدًا",
+  "tour.suivi.regles.corrigee": "صحّح شخص هذه الوثيقة بعد ذلك. قيمته هي المعتمدة.",
   "tour.suivi.seuils": "قبل أن تقرأ الوصفة وحدها",
   "tour.suivi.seuils.aide": "يمكن أن تكون عتبة المؤسسة أشد من العتبة العامة، لا أقل منها.",
   "tour.suivi.seuils.general": "عام",

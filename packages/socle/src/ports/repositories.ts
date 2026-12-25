@@ -2706,6 +2706,8 @@ export type ReserveDeProposition =
    * le qualifie avant de valider (décision du dirigeant, 13 décembre 2026).
    */
   | { code: "timbre_a_qualifier" }
+  /** Un avoir de vente motivé par un impayé : NC 03 § 25, le revenu ne s'annule pas. */
+  | { code: "revenu_non_annulable" }
   /** La qualification du timbre ne concorde pas avec le net que l'avoir imprime (14 h 37). */
   | { code: "timbre_discordant" };
 
@@ -6878,6 +6880,27 @@ export interface ParcoursDUnePiece {
     pages: number | null;
   };
   etapes: EtapeDuParcours[];
+  controle: ControleDansLeParcours | null;
+}
+
+/** Ce que les règles de sa grille disent de la dernière lecture d'une pièce. Signale sans bloquer. */
+export interface ControleDansLeParcours {
+  le: string;
+  grille: string;
+  /** Une personne a corrigé la pièce depuis : sa valeur l'emporte. */
+  corrigee: boolean;
+  comptes: {
+    regles: Partial<Record<"respectee" | "contredite" | "sans_objet" | "non_evaluable", number>>;
+    champs: Partial<
+      Record<
+        "lu" | "illisible" | "manquant" | "non_cherche" | "sans_objet" | "non_evaluable",
+        number
+      >
+    >;
+  };
+  /** Les règles contredites, dans les mots de la grille. */
+  regles: { code: string; texte: string }[];
+  champs: { code: string; libelle: string; issue: "manquant" | "illisible" }[];
 }
 
 /** Ce qu'une recette doit atteindre avant de lire seule : le seuil général, et celui de l'organisation. */
