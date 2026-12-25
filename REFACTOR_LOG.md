@@ -6,7 +6,8 @@ La passe suivante part de ce fichier : elle ne relit pas tout, elle reprend la l
 
 - **Branche unique :** `claude/refactor-nocturne`. Toutes les nuits y ajoutent leurs commits ;
   aucune autre branche n'est créée sur GitHub.
-- **Une seule pull request**, en brouillon, complétée nuit après nuit. Rien n'entre dans `main`
+- **Une seule pull request**, en brouillon, complétée nuit après nuit : la n° 645
+  (https://github.com/ALGORIA-FACTORY/malica-office/pull/645). Rien n'entre dans `main`
   sans l'accord du dirigeant ; la branche disparaît avec la fusion.
 - **La règle de la passe :** mesurer avant, changer par petits lots, rejouer après chaque lot.
   Rien qui passait avant ne doit échouer. Aucune migration appliquée n'est réécrite, aucune
