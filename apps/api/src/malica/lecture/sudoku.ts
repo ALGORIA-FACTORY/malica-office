@@ -614,10 +614,11 @@ export async function lireLeContexteDuSudoku(
       domaine: string | null;
       repetee: boolean;
       marque: string | null;
+      forme_attendue: string | null;
       defaut_du_dossier: "devise" | null;
     }>(
       `select c.code, c.type, c.reperes_fr, c.reperes_ar, c.format_code, c.parcelle, k.expert, c.role,
-                k.domaine, c.repetee, c.marque, k.defaut_du_dossier
+                k.domaine, c.repetee, c.marque, c.forme_attendue, k.defaut_du_dossier
            from ref_grille_champs_v c join ref_concepts_v k on k.id = c.concept_id
           where c.grille_id = $1 order by c.code`,
       [grilleId],
@@ -848,6 +849,7 @@ export async function lireLeContexteDuSudoku(
         role: c.role,
         ...(c.repetee ? { repetee: true } : {}),
         ...(c.marque === "cachet" ? { marque: c.marque } : {}),
+        ...(c.forme_attendue ? { forme_attendue: c.forme_attendue } : {}),
         ...(c.domaine ? { valeurs: valeursDe(c.domaine) } : {}),
         ...(c.defaut_du_dossier ? { defaut_du_dossier: c.defaut_du_dossier } : {}),
       })),

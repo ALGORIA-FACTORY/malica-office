@@ -348,6 +348,10 @@ pub struct Champ {
     /// La marque qu'un champ de présence attend (« cachet », `ref.grille_champs.marque`).
     #[serde(default)]
     pub marque: Option<String>,
+    /// Ce que la valeur lue doit contenir pour être affirmée (`ref.grille_champs.forme_attendue`) ;
+    /// sinon le champ garde sa lecture, à vérifier.
+    #[serde(default)]
+    pub forme_attendue: Option<String>,
     /// Le domaine d'un champ « liste » : chaque code et ses formes imprimables (le libellé du
     /// code dans les trois langues, ses marques). Présent, le champ ne se lit qu'en un code.
     #[serde(default)]

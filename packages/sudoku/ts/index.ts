@@ -119,6 +119,8 @@ export interface ChampDeGrille {
   readonly repetee?: boolean;
   /** La marque qu'un champ de présence attend (`ref.grille_champs.marque` : « cachet »). */
   readonly marque?: "cachet";
+  /** Ce que la valeur doit contenir pour être affirmée (`ref.grille_champs.forme_attendue`). */
+  readonly forme_attendue?: string;
   /**
    * Le domaine d'un champ « liste » (`ref_valeurs_des_domaines_v`) : chaque code et ses
    * formes imprimables. Présent, le champ ne se lit qu'en un code de ce domaine.

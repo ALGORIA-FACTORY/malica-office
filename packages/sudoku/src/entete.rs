@@ -4387,7 +4387,7 @@ pub fn nommes(entree: &Entree, champs: &mut BTreeMap<String, ChampSortie>) {
         let Ok(motif) = motif.map(|m| Regex::new(&format!("^(?:{m})$"))).transpose() else {
             continue;
         };
-        let sortie = match ch.genre.as_str() {
+        let mut sortie = match ch.genre.as_str() {
             /*
              * UNE MENTION SE LIT ELLE-MÊME (pilote, 23 décembre 2026, « FACTURE EXPORT »). Les
              * repères d'une mention d'exonération sont la mention imprimée, pas l'étiquette d'une
@@ -4485,6 +4485,17 @@ pub fn nommes(entree: &Entree, champs: &mut BTreeMap<String, ChampSortie>) {
                 )
             }
         };
+        // Une valeur qui n'a pas ce que son champ exige (« 8503… » : la lettre du registre lue
+        // comme un chiffre) reste lue, à vérifier : rien n'est corrigé.
+        let sans_sa_forme = |v: &str| {
+            ch.forme_attendue
+                .as_deref()
+                .and_then(|m| Regex::new(m).ok())
+                .is_some_and(|re| !re.is_match(v))
+        };
+        if sortie.statut == "conforme" && sortie.valeur.as_deref().is_some_and(sans_sa_forme) {
+            sortie.statut = "signale".into();
+        }
         if let Some(k) = cle {
             NOMMES_LUS.with(|m| {
                 if let Some(m) = m.borrow_mut().as_mut() {
