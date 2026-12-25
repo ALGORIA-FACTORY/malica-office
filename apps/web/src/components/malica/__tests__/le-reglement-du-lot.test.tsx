@@ -92,7 +92,7 @@ describe("le règlement du lot", () => {
   it("déjà soldée : sautée ; non tranchée : laissée à sa fiche ; les autres passent", async () => {
     api.inscrire
       .mockRejectedValueOnce(new Error("refus.paiement.deja_solde"))
-      .mockRejectedValueOnce(new Error("refus.paiement.reglement_en_autre_devise"));
+      .mockRejectedValueOnce(new Error("refus.paiement.en_double"));
     const onInscrit = poser([piece("a"), piece("b"), piece("c"), piece("d", { total: null })]);
     fireEvent.click(await screen.findByRole("button", { name: "Espèces" }));
     fireEvent.click(enregistrer());

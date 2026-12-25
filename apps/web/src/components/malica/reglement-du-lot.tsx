@@ -10,6 +10,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import type { PieceLue } from "@malica/socle/ports/repositories";
+import { lireUnRefus } from "@malica/socle/refus-a-dire";
 
 import { usePme } from "@/components/malica/pme-context";
 import { useNomDeLaPiece } from "@/hooks/use-nom-de-la-piece";
@@ -28,7 +29,6 @@ const DEJA_SOLDE = "refus.paiement.deja_solde";
 /** Ce que la base ne tranche pas sans la personne : la pièce se règle sur sa fiche. */
 const SUR_LA_FICHE: readonly string[] = [
   "refus.paiement.montant_requis",
-  "refus.paiement.reglement_en_autre_devise",
   "refus.paiement.en_double",
 ];
 
@@ -83,7 +83,7 @@ export function ReglementDuLot({
       /*
        * Chaque règlement est sa propre transaction : rejouer le lot après une panne finit le
        * travail, une pièce déjà soldée est sautée. « Rien ne bloque » : ce que la base ne tranche
-       * pas (aucun total prouvé, une autre devise) est mis de côté, et les autres passent.
+       * pas (aucun total prouvé, un règlement en double) est mis de côté, et les autres passent.
        */
       let surLaFiche = 0;
       for (const p of payees) {
@@ -101,8 +101,9 @@ export function ReglementDuLot({
           });
         } catch (e) {
           if (!vientDeNous(e)) throw e;
-          if (e.message === DEJA_SOLDE) continue;
-          if (!SUR_LA_FICHE.some((refus) => e.message === refus)) throw e;
+          const { cle } = lireUnRefus(e.message);
+          if (cle === DEJA_SOLDE) continue;
+          if (!SUR_LA_FICHE.includes(cle)) throw e;
           surLaFiche += 1;
         }
       }
