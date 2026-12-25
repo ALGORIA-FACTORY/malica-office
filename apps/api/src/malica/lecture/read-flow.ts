@@ -747,7 +747,7 @@ function lectureAPersister(pieceId: string, packId: string, read: VisionRead, bu
       // posées avec la lecture, qui est immuable (R7).
       mode: read.readModel,
       confianceParChamp: confianceParChamp(
-        built.citations as Array<{ field: string; page: number; ordinal: number }>,
+        built.citations,
         read.tokens,
         confianceDeLaDesignation(read),
       ),

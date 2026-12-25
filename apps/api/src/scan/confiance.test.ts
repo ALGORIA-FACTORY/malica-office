@@ -25,6 +25,16 @@ describe("la confiance par champ", () => {
     assert.deepEqual(c, { "totals.ttc": 0.62, "references.numero": 0.9 });
   });
 
+  it("une PLAGE citée vaut son jeton le moins sûr, pas son premier", () => {
+    // « 3 » bien lu, « 020,000 » mal lu : le montant est mal lu. Le jeton 4 est hors de la plage.
+    const c = confianceParChamp(
+      [{ field: "totals.ttc", page: 1, ordinal: 1, ordinalEnd: 3 }],
+      [jeton(1, 0.98), jeton(2, 0.35), jeton(3, null), jeton(4, 0.1)],
+      1,
+    );
+    assert.deepEqual(c, { "totals.ttc": 0.35 });
+  });
+
   it("un jeton sans confiance propre (couche de texte d'un PDF) n'abaisse rien", () => {
     const c = confianceParChamp([{ field: "issuer", page: 1, ordinal: 1 }], [jeton(1, null)], 0.8);
     assert.deepEqual(c, { issuer: 0.8 });

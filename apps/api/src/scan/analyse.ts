@@ -1390,7 +1390,11 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
     recueLe: piece.recue_le,
     confianceParChamp: extraction.confiance_par_champ ?? {},
     // Les jetons seuls, sans la désignation : la confiance de chaque champ, telle que le relevé la donne.
-    confianceDesJetons: confianceParChamp(cites, plan, NEUTRE_DU_MINIMUM),
+    confianceDesJetons: confianceParChamp(
+      cites.map((c) => ({ ...c, ordinalEnd: c.fin })),
+      plan,
+      NEUTRE_DU_MINIMUM,
+    ),
     luParIa: champsLusParIa(extraction.flags),
     doublonDe: piece.doublon_de,
     ...(corrige ? { saisis: new Set(saisies.map((s) => s.champ)) } : {}),
