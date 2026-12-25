@@ -26,6 +26,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useRef, useState } from "react";
 
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
+import { BoutonsPourJoindre } from "@/components/malica/boutons-pour-joindre";
 import { FeuilleDuBas } from "@/components/malica/feuille-du-bas";
 import { usePme } from "@/components/malica/pme-context";
 import { useDecimales } from "@/hooks/use-decimales";
@@ -38,7 +39,9 @@ import { dossierDeLaPiece } from "@/lib/dossiers";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { jourEtMois, montant } from "@/lib/lisible";
 import { ficheQuiAccompagne, repriseRefusee, totalAtteste } from "@/lib/piece-qui-accompagne";
-import { photographierUnePreuve } from "@/lib/preuve-de-paiement";
+import type { CaptureKind } from "@/components/malica/pme-context";
+import { deposerUnePreuve } from "@/lib/preuve-de-paiement";
+import { texteDuRefusDeFichier } from "@/lib/refus-de-fichier";
 import { ErreurReseau } from "@/lib/transport/erreurs";
 import { office } from "@/verticals/malica-office/composition";
 import type { PieceQuiAccompagne } from "@malica/socle/ports/repositories";
@@ -211,22 +214,24 @@ export function PieceQuiAccompagneFiche({
   });
 
   const reprendre = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (moyen: CaptureKind) => {
       /*
-       * Hors ligne, la photo partirait plus tard comme une preuve seule, et
+       * Hors ligne, le document partirait plus tard comme une preuve seule, et
        * l'ancienne resterait : chaque essai ferait un doublon. On le dit
-       * AVANT d'ouvrir l'appareil.
+       * AVANT d'ouvrir l'appareil ou le sélecteur.
        */
       if (typeof navigator !== "undefined" && navigator.onLine === false)
         throw new ErreurReseau("hors_ligne");
-      const nouveau = await photographierUnePreuve({
+      const preuve = await deposerUnePreuve({
+        moyen,
         tenantId: pme.tenantId,
         entityId: pme.entityId,
         vis: donnees.vis,
         sourcePieceId: mere?.id ?? pieceId,
         depotExige: true,
       });
-      if (!nouveau) return null;
+      if (preuve.etat !== "deposee") return null;
+      const nouveau = preuve.pieceId;
       try {
         await office().capture.remplacerJustificatif(pieceId, nouveau);
       } catch (e) {
@@ -243,7 +248,7 @@ export function PieceQuiAccompagneFiche({
       // L'ancienne n'existe plus : la fiche est celle de la nouvelle photo.
       await navigate({ to: "/pme/piece/$pieceId", params: { pieceId: nouveau }, replace: true });
     },
-    onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
+    onError: (e: unknown) => setErreur(texteDuRefusDeFichier(e, OU, t)),
   });
 
   const supprimer = useMutation({
@@ -266,17 +271,8 @@ export function PieceQuiAccompagneFiche({
           eteint: choix === null,
         };
       case "reprendre":
-        return {
-          libelle: t("pme.accompagne.feuille.reprendre.bouton"),
-          action: () => {
-            // Une pièce transmise ne se remplace pas : on le dit AVANT
-            // d'ouvrir l'appareil, sinon la nouvelle photo resterait orpheline.
-            const refus = repriseRefusee(donnees);
-            if (refus) setErreur(t(refus));
-            else reprendre.mutate();
-          },
-          eteint: false,
-        };
+        // Trois moyens, donc trois boutons : `BoutonsPourJoindre` prend la place du bouton unique.
+        return null;
       case "supprimer":
         return {
           libelle: t("pme.accompagne.feuille.supprimer.bouton"),
@@ -406,7 +402,7 @@ export function PieceQuiAccompagneFiche({
       </div>
 
       {/* la feuille : rattacher, reprendre, supprimer */}
-      {feuille !== null && principal ? (
+      {feuille !== null ? (
         <FeuilleDuBas
           titre={
             feuille === "rattacher"
@@ -478,7 +474,7 @@ export function PieceQuiAccompagneFiche({
             </div>
           ) : (
             <p className="text-[14px] leading-[1.5]">
-              {t(fiche.expliqueSuppression, { action: t("pme.paiement.preuve.prendre") })}
+              {t(fiche.expliqueSuppression, { action: t("pme.paiement.preuve.joindre") })}
             </p>
           )}
 
@@ -487,18 +483,40 @@ export function PieceQuiAccompagneFiche({
               {erreur}
             </p>
           ) : null}
-          <button
-            type="button"
-            disabled={principal.eteint || enCours}
-            onClick={principal.action}
-            className={`h-[52px] w-full shrink-0 rounded-full text-[15px] font-bold disabled:opacity-40 ${
-              feuille === "supprimer"
-                ? "bg-signal-stop text-background"
-                : "bg-foreground text-background"
-            }`}
-          >
-            {enCours ? t("common.loading") : principal.libelle}
-          </button>
+          {feuille === "reprendre" ? (
+            <BoutonsPourJoindre
+              unSeul
+              occupe={enCours}
+              onChoisir={(moyen) => {
+                // Une pièce transmise ne se remplace pas : on le dit AVANT
+                // d'ouvrir l'appareil, sinon le nouveau document resterait orphelin.
+                const refus = repriseRefusee(donnees);
+                if (refus) setErreur(t(refus));
+                else {
+                  setErreur(null);
+                  reprendre.mutate(moyen);
+                }
+              }}
+            />
+          ) : null}
+          {principal ? (
+            <button
+              type="button"
+              disabled={principal.eteint || enCours}
+              onClick={principal.action}
+              className={`h-[52px] w-full shrink-0 rounded-full text-[15px] font-bold disabled:opacity-40 ${
+                feuille === "supprimer"
+                  ? "bg-signal-stop text-background"
+                  : "bg-foreground text-background"
+              }`}
+            >
+              {enCours ? t("common.loading") : principal.libelle}
+            </button>
+          ) : enCours ? (
+            <p role="status" className="text-center text-[13px] text-text-2">
+              {t("common.loading")}
+            </p>
+          ) : null}
           <button
             type="button"
             onClick={fermer}

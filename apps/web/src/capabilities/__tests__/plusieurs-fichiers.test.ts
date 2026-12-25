@@ -102,7 +102,7 @@ describe("choisir des fichiers", () => {
     // On ne prend pas deux photos à la fois, et les pages d'UNE pièce ont
     // déjà leur chemin : les confondre ferait d'un document de cinq pages
     // cinq pièces à rapprocher à la main.
-    const promesse = files.takePhoto();
+    const promesse = files.choisir("photo");
     expect(derniere!.multiple).toBe(false);
     expect(derniere!.getAttribute("capture")).toBe("environment");
     derniere!.oncancel?.(new Event("cancel"));
