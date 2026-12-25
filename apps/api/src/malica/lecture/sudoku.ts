@@ -79,7 +79,12 @@ import {
   lettresDuPlan,
 } from "./experts.ts";
 import { treillisMontant } from "./montants.ts";
-import { PASSES_PROMOUVABLES, promouvoirLOmbre, type PasseDOmbre } from "./ombre-promue.ts";
+import {
+  PASSES_PROMOUVABLES,
+  promouvoirLOmbre,
+  sansChampProuve,
+  type PasseDOmbre,
+} from "./ombre-promue.ts";
 import { relireDesCellules } from "./paddle.ts";
 import {
   arabeSurLaRangee,
@@ -1455,12 +1460,7 @@ export function jetonPartage(sorties: readonly SortieDuSudoku[], grille: Grille)
 
 /** Une lecture écartée par une garde de la pièce : plus rien n'y est prouvé. */
 function sansPreuve(s: SortieDuSudoku, garde: string, jeton: string): SortieDuSudoku {
-  const champs = Object.fromEntries(
-    Object.entries(s.champs).map(([k, c]) => [
-      k,
-      c.statut === "prouve" ? { ...c, statut: "signale" as const } : c,
-    ]),
-  );
+  const champs = sansChampProuve(s.champs);
   const lignes =
     s.lignes?.statut === "prouve" ? { ...s.lignes, statut: "signale" as const } : s.lignes;
   return {
