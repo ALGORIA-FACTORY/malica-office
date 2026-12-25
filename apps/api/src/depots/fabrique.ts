@@ -595,12 +595,18 @@ export const fabrique = {
      * la même clé le retrouve (le rejeu de la file hors ligne ne double rien) ;
      * après un échec, la demande suivante en ouvre un nouveau. Une relecture
      * ne coûte rien de plus : seule une lecture rendue se décompte.
+     *
+     * Une lecture TERMINÉE mais vide (ni émetteur, ni date, ni total) compte de même
+     * (25 décembre 2026) : l'écran la dit « Pas lue » et propose « Relire », et la demande
+     * retombait sur le travail terminé. La base dit si elle est vide et encore relisible
+     * (`app.lecture_sans_valeur`), la même règle que son autorisation.
      */
     const { rows: echecs } = await db.query<{ n: string }>(
       `select count(*) as n
          from fabrique.etat_des_travaux_v
         where tenant_id = $1 and piece_id = $2 and nature = 'lecture_piece'
-          and etat in ('epuise', 'en_erreur', 'refuse')`,
+          and (etat in ('epuise', 'en_erreur', 'refuse')
+               or (etat = 'termine' and app.lecture_sans_valeur($2)))`,
       [tenantId, pieceId],
     );
     const n = Number(echecs[0]?.n ?? 0);

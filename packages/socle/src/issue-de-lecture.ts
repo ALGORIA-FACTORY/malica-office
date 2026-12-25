@@ -23,6 +23,7 @@
  *   nommer. On propose de relire. Rouge.
  */
 
+import type { AlerteDeLecture } from "./alerte-de-lecture.ts";
 import type { EtatDUnTravail, LectureRefusee } from "./ports/repositories.ts";
 import type { SuiviDEnvoi } from "./statut-d-envoi.ts";
 
@@ -114,11 +115,19 @@ export function issueDeLecture(
     suivi?: Pick<SuiviDEnvoi, "prise"> | null;
     lectureRefusee?: LectureRefusee | null;
     lecture?: DerniereLecture | null;
+    /** Ce que la dernière lecture n'a pas trouvé : une pièce « non lue » peut se relire. */
+    alerte?: AlerteDeLecture | null;
   },
   maintenant: number = Date.now(),
 ): IssueDeLecture {
-  if (p.status !== "capturee" || p.suivi?.prise) return { kind: "lue" };
   const l = p.lecture;
+  /*
+   * UNE LECTURE VIDE SE RELIT (25 décembre 2026). La pièce a quitté « capturée », mais rien n'y a
+   * été lu : tant que sa relecture tourne, ou si elle échoue, c'est cette relecture qui se dit.
+   * Terminée, elle retombe sur « lue », et l'alerte dit ce qu'il en est.
+   */
+  const relecture = p.alerte?.code === "non_lue" && l != null && l.etat !== "termine";
+  if (p.suivi?.prise || (p.status !== "capturee" && !relecture)) return { kind: "lue" };
   /*
    * Le refus l'emporte — sauf sur une lecture demandée APRÈS lui : un forfait
    * relevé, puis « Relire », ne doit pas rester affiché « refusée » pendant
