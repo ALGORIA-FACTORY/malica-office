@@ -169,6 +169,44 @@ function qualificationLue(entree: unknown): QualificationDeRetenue | undefined {
   }
 }
 
+/**
+ * Un cours saisi depuis une pièce ou un règlement vaut pour qui supervise le dossier : le cabinet
+ * dont l'appelant est membre, sinon le dossier lui-même (il tient ses livres).
+ */
+async function saisirAuNomDuDossier(
+  db: Requete,
+  c: {
+    dossier: string;
+    devise: string;
+    versDevise: string;
+    jour: string;
+    source: string;
+    taux: string;
+    unite: number;
+    derogation: DerogationDeCours | null;
+  },
+): Promise<void> {
+  await db.query(
+    `select public.cours_de_change_saisir(
+              coalesce((select g.cabinet_org_id from identity.engagements g
+                         where g.pme_org_id = $1 and g.status = 'actif'
+                           and g.cabinet_org_id in (select app.member_orgs())
+                         order by g.cabinet_org_id limit 1), $1),
+              $2, $3, $4::date, $5, $6, $7, $8, $9)`,
+    [
+      c.dossier,
+      c.devise,
+      c.versDevise,
+      c.jour,
+      c.taux,
+      c.unite,
+      c.source,
+      c.derogation?.motif ?? null,
+      c.derogation?.portee === "dossier" ? c.dossier : null,
+    ],
+  );
+}
+
 /** Deux jeux de lignes portent-ils exactement les mêmes comptes et montants ? */
 function memesLignes(
   a: ReadonlyArray<{ account_code: string; debit: string; credit: string }>,
@@ -746,7 +784,6 @@ export const office = {
     if (await ecritureVivante(db, pieceId)) throw refusMetier("refus.cours.ecriture_vivante");
     const { rows } = await db.query<{
       preuves: { devise: string; versDevise: string; jour: string | null; source?: string } | null;
-      org: string | null;
       dossier: string;
     }>(
       `select p.tenant_id as dossier, (select c -> 'preuves'
@@ -757,36 +794,24 @@ export const office = {
                 where a.piece_id = p.id and c ->> 'code' = 'cours_de_change'
                   and a.created_at = (select max(y.created_at) from capture.analyses y
                                        where y.piece_id = p.id)
-                limit 1) as preuves,
-              -- Qui supervise : le cabinet du dossier dont l'appelant est
-              -- membre, sinon le dossier lui-même (il tient ses livres).
-              coalesce((select g.cabinet_org_id from identity.engagements g
-                         where g.pme_org_id = p.tenant_id and g.status = 'actif'
-                           and g.cabinet_org_id in (select app.member_orgs())
-                         order by g.cabinet_org_id limit 1),
-                       p.tenant_id) as org
+                limit 1) as preuves
          from pieces_v p where p.id = app.version_courante($1)`,
       [pieceId],
     );
     const p = rows[0]?.preuves;
     if (!p?.jour || !p.source) throw refusMetier("refus.cours.sans_objet");
-    const derogeant = d.data ?? null;
-    await db.query(
-      `select public.cours_de_change_saisir($1, $2, $3, $4::date, $5, $6, $7, $8, $9)`,
-      [
-        rows[0]!.org,
-        p.devise,
-        p.versDevise,
-        // Le jour que la règle désigne : un cours trouvé plus tôt (recul) se
-        // remplace par celui du jour, qui l'emporte (`app.cours_applicable`).
-        p.jour,
-        taux,
-        unite,
-        p.source,
-        derogeant?.motif ?? null,
-        derogeant?.portee === "dossier" ? rows[0]!.dossier : null,
-      ],
-    );
+    await saisirAuNomDuDossier(db, {
+      dossier: rows[0]!.dossier,
+      devise: p.devise,
+      versDevise: p.versDevise,
+      // Le jour que la règle désigne : un cours trouvé plus tôt (recul) se
+      // remplace par celui du jour, qui l'emporte (`app.cours_applicable`).
+      jour: p.jour,
+      source: p.source,
+      taux,
+      unite,
+      derogation: d.data ?? null,
+    });
     await rejugerLaPiece(db, pieceId);
     return office.propositionDePiece(db, pieceId);
   },
@@ -1119,6 +1144,56 @@ export const office = {
         ),
       },
     };
+  },
+
+  /**
+   * SAISIR LE COURS du jour où un règlement en devise a été payé (maquette « Règlements », 25
+   * décembre 2026) : le geste de `saisirLeCoursDeLaPiece`, au jour, à la source et dans la devise que
+   * la règle de change désigne pour CE règlement (`app.cours_du_reglement`). Un règlement inscrit
+   * porte le sien : il ne change plus ici.
+   */
+  async saisirLeCoursDuReglement(
+    db: Requete,
+    paiementId: string,
+    taux: string,
+    unite: number,
+    derogation?: DerogationDeCours | null,
+  ) {
+    if (!ID.safeParse(paiementId).success || !COURS.safeParse({ taux, unite }).success)
+      throw refusMetier("refus.cours.invalide");
+    const d = DEROGATION.safeParse(derogation);
+    if (!d.success) throw refusMetier("refus.cours.invalide");
+    const { rows } = await db.query<{
+      dossier: string;
+      devise: string;
+      vers_devise: string;
+      jour: string;
+      source: string | null;
+      inscrit: boolean;
+    }>(
+      `select p.tenant_id as dossier, c.devise, c.vers_devise, c.jour::text, c.source,
+              exists (select 1 from ecritures_v e
+                       where e.paiement_id = p.id and e.nature = 'reglement'
+                         and app.ecriture_vivante(e.id)) as inscrit
+         from paiements_v p
+         join app.cours_du_reglement(p.id) c on true
+        where p.id = $1`,
+      [paiementId],
+    );
+    const r = rows[0];
+    if (!r?.source) throw refusMetier("refus.cours.sans_objet");
+    if (r.inscrit) throw refusMetier("refus.cours.ecriture_vivante");
+    await saisirAuNomDuDossier(db, {
+      dossier: r.dossier,
+      devise: r.devise,
+      versDevise: r.vers_devise,
+      jour: r.jour,
+      source: r.source,
+      taux,
+      unite,
+      derogation: d.data ?? null,
+    });
+    return office.propositionDeReglement(db, paiementId);
   },
 
   /**

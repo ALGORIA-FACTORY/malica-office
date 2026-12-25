@@ -1564,6 +1564,25 @@ export interface PaiementDUnePiece {
   annulationAInscrire?: string | null;
 }
 
+/**
+ * Ce qui reste dû d'une pièce, tel que la base le compte (`app.solde_de_la_piece`) : la règle qui
+ * accepte un règlement et l'écran qui le propose lisent la même chose. En unités mineures.
+ */
+export interface SoldeDUnePiece {
+  devise: string;
+  /** Le total, retenue comprise ; nul s'il n'est pas prouvé. */
+  totalMineur: number | null;
+  eteintMineur: number;
+  /** Les avoirs rattachés, déjà déduits du reste. Un avoir ne réduit qu'une facture. */
+  avoirs: Array<{ pieceId: string; reference: string | null; montantMineur: number }>;
+  /** La retenue imprimée qu'aucune écriture n'a encore constatée ; 0 sans retenue. */
+  retenueMineur: number;
+  /** Payé au-delà du net alors que la facture imprime une retenue. */
+  retenueAVerifier: boolean;
+  /** Une comptabilité tient le dossier et voit la pièce : elle est avertie. */
+  suivieParLaComptabilite: boolean;
+}
+
 /** Un code du référentiel et son libellé dans la langue de l'écran. */
 export interface CodeLibelle {
   code: string;
@@ -2264,6 +2283,8 @@ export interface CaptureRepository {
   rattacherJustificatif(paiementId: string, pieceId: string): Promise<void>;
   /** Les paiements d'une pièce, du plus ancien au plus récent. */
   paiementsDUnePiece(pieceId: string): Promise<PaiementDUnePiece[]>;
+  /** Ce qui reste dû, avoirs rattachés et retenue imprimée comptés ; `null` si la pièce ne se lit pas. */
+  soldeDUnePiece(pieceId: string): Promise<SoldeDUnePiece | null>;
   /**
    * Annuler un paiement — par une ecriture nouvelle, motivee.
    *
@@ -2916,6 +2937,16 @@ export interface OfficeRepository {
   propositionDeReglement(
     paiementId: string,
     qualification?: QualificationDeRetenue,
+  ): Promise<PropositionDeReglement>;
+  /**
+   * Saisir le cours du jour où un règlement en devise a été payé, pour l'organisation qui supervise
+   * le dossier ; rend la proposition relue. Un cours déjà appliqué ne change que par une dérogation.
+   */
+  saisirLeCoursDuReglement(
+    paiementId: string,
+    taux: string,
+    unite: number,
+    derogation?: DerogationDeCours | null,
   ): Promise<PropositionDeReglement>;
   /** Inscrire le reglement propose. Rend l'identifiant de l'ecriture. */
   proposerLeReglement(paiementId: string, qualification?: QualificationDeRetenue): Promise<string>;
@@ -5350,8 +5381,27 @@ export type PropositionDeReglement =
             }>;
           }
         | { cas: "sans_objet" };
+      /** La retenue que la facture imprime et que ce règlement n'a pas gardée ; null sinon. */
+      retenueNonGardee: string | null;
+      /** Un règlement en devise : les deux cours. Null dans la devise du dossier. */
+      change: ChangeDUnReglement | null;
     }
-  | { ok: false; raison: string };
+  /** `coursASaisir` : il ne manque que le cours du jour du règlement. */
+  | { ok: false; raison: string; coursASaisir?: CoursASaisir };
+
+/** Les deux cours d'un règlement en devise : celui de la facture inscrite, celui du jour payé. */
+export interface ChangeDUnReglement {
+  devise: string;
+  versDevise: string;
+  /** Le cours de l'écriture de la facture, pour une unité ; sa date si l'écriture la porte. */
+  coursDeLaFacture: { taux: string; date: string | null };
+  cours: { taux: string; unite: number; date: string; source: string };
+  /**
+   * Un exercice s'est clos entre la facture et le règlement : la dette a pu être réévaluée à la
+   * clôture (NC 15), ce que le Socle ne sait pas. L'écran le dit, la comptabilité tranche.
+   */
+  exerciceClosDepuis: boolean;
+}
 
 // ------------------------------------------------------------------ abonnement
 /**

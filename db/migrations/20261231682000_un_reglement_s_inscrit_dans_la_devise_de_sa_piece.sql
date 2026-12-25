@@ -15,6 +15,9 @@
 --     sont pas un double. Corps repris de 20261230090000.
 --  4. `public.paiement_corriger` reçoit la devise. Corps repris de 20261231674101 ; le paramètre
 --     est facultatif : l'application d'avant continue de corriger.
+--  5. `app.avoirs_deduits` et `app.solde_de_la_piece` : ce qui reste dû se lit à UN endroit, l'avoir
+--     rattaché et la retenue imprimée comptés. Un avoir se déduit d'une seule facture. Un
+--     règlement au-dessus du reste demeure refusé (décision de Wissem Barouni, 25 décembre 2026).
 --
 --  Aucun règlement déjà inscrit n'est modifié (R7). R4 : devises et décimales viennent de
 --  `ref.devises`.
@@ -64,7 +67,7 @@ grant execute on function app.devise_de_la_piece(uuid) to authenticated;
 -- la nomme par ses colonnes, et ne change pas.
 drop function if exists app.reglements_vivants(uuid[]);
 
-create function app.reglements_vivants(p_versions uuid[])
+create or replace function app.reglements_vivants(p_versions uuid[])
 returns table (paye_le date, eteint_mineur bigint, devise text)
 language sql
 stable
@@ -83,6 +86,184 @@ $$;
 revoke all on function app.reglements_vivants(uuid[]) from public, anon;
 grant execute on function app.reglements_vivants(uuid[]) to authenticated;
 
+-- La dette éteinte est dans la devise du RÈGLEMENT. Un règlement en devise s'inscrit dans celle du
+-- dossier : ses lignes, change compris, ne disent pas ce qu'il éteint ; son montant le dit.
+create or replace function app.dette_eteinte(p_paiement uuid)
+returns numeric
+language sql
+stable
+set search_path = ''
+as $$
+  select case when x.devise = p.devise then x.total
+              else round(p.montant_mineur / power(10::numeric, d.exposant), d.exposant) end
+    from public.paiements_v p
+    join ref.devises d on d.code = p.devise
+   cross join lateral (
+     select e.devise, sum(l.debit) as total
+       from public.ecritures_v e
+       join public.ecriture_lignes_v l on l.ecriture_id = e.id
+      where e.paiement_id = p.id and e.nature = 'reglement' and app.ecriture_vivante(e.id)
+      group by e.devise) x
+   where p.id = p_paiement
+$$;
+
+-- --- 2 bis. Ce qui reste dû : les avoirs rattachés, puis le solde ---------------------------------
+
+create or replace function app.avoirs_deduits(p_piece uuid)
+returns table (avoir_id uuid, montant_mineur bigint)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with facture as (
+    select f.id, f.document_kind, app.devise_de_la_piece(f.id) as devise
+      from capture.pieces f
+     where f.id = app.version_courante(p_piece) and app.piece_lisible(f.id)
+       and not app.est_un_avoir(f.id)
+  ),
+  versions as (select v as id from app.versions_de_la_piece(p_piece) v),
+  -- Les deux façons de lier : la comptabilité désigne la facture d'un avoir, ou une personne
+  -- rattache les deux documents.
+  candidats as (
+    select app.version_courante(r.piece_id) as id
+      from capture.avoirs_rattaches r where r.facture_piece_id in (select id from versions)
+    union
+    select app.version_courante(r.piece_liee_id)
+      from capture.rattachements r where r.piece_id in (select id from versions)
+    union
+    select app.version_courante(r.piece_id)
+      from capture.rattachements r where r.piece_liee_id in (select id from versions)
+  ),
+  avoirs as (
+    select a.id, f.id as facture_id, f.devise
+      from candidats c
+      join capture.pieces a on a.id = c.id and a.archivee_le is null
+      join facture f on f.id <> a.id
+     where app.est_un_avoir(a.id)
+       and app.devise_de_la_piece(a.id) = f.devise
+       -- Un avoir de vente ne se déduit pas d'un achat ; un côté encore inconnu ne l'empêche pas.
+       and coalesce(app.cote_dit(a.id), a.cote_declare, nullif(a.document_kind, 'avoir'), f.document_kind)
+           = f.document_kind
+  )
+  select v.id, v.montant
+    from (
+      select a.id,
+             -- Ce que l'avoir vaut encore : ce qui en a été remboursé ne se déduit plus.
+             abs(capture.ttc_mineur(a.id))
+               - coalesce((select sum(r.eteint_mineur)
+                             from app.reglements_vivants(array(select app.versions_de_la_piece(a.id))) r
+                            where r.devise = a.devise), 0)::bigint as montant
+        from avoirs a
+       -- Un avoir ne se déduit que d'UNE facture : celle que la comptabilité a désignée en
+       -- dernier, à défaut la première à laquelle il est resté rattaché.
+       where a.facture_id = coalesce(
+         (select app.version_courante(r.facture_piece_id) from capture.avoirs_rattaches r
+           where r.piece_id in (select app.versions_de_la_piece(a.id))
+           order by r.decide_le desc, r.id desc limit 1),
+         (select x.autre
+            from (select app.version_courante(case when r.piece_id = b.id then r.piece_liee_id
+                                                   else r.piece_id end) as autre,
+                         r.created_at, r.rang
+                    from capture.rattachements r
+                    join lateral (select v as id from app.versions_de_la_piece(a.id) v) b
+                      on b.id in (r.piece_id, r.piece_liee_id)
+                   where r.fait = 'rattache') x
+            join capture.pieces o on o.id = x.autre and o.archivee_le is null
+             and o.document_kind in ('facture_achat', 'facture_vente')
+           where not app.est_un_avoir(x.autre)
+             and (select d.fait from capture.dernier_fait_de_la_paire(a.id, x.autre) d) = 'rattache'
+           order by x.created_at, x.rang limit 1))
+    ) v
+   where v.montant > 0
+$$;
+
+comment on function app.avoirs_deduits(uuid) is
+  'Les avoirs rattachés qui réduisent ce qui reste à payer d''une facture, dans sa devise.';
+
+revoke all on function app.avoirs_deduits(uuid) from public, anon;
+grant execute on function app.avoirs_deduits(uuid) to authenticated;
+
+-- Le calcul, pour la règle d'un règlement : il ne dépend pas de qui règle.
+create or replace function capture.solde_de_la_piece(p_piece uuid)
+returns table (
+  devise text,
+  -- Le total de la facture, retenue comprise ; nul s'il n'est pas prouvé.
+  total_mineur bigint,
+  avoirs_mineur bigint,
+  eteint_mineur bigint,
+  -- La retenue imprimée qu'aucune écriture n'a encore constatée.
+  retenue_mineur bigint,
+  -- Payé au-delà du net alors que la facture imprime une retenue, et rien d'inscrit ne l'explique.
+  retenue_a_verifier boolean
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with piece as (
+    select p.id, app.devise_de_la_piece(p.id) as devise,
+           array(select app.versions_de_la_piece(p.id)) as versions
+      from capture.pieces p
+     where p.id = app.version_courante(p_piece)
+  ),
+  vivants as (
+    select coalesce(x.dette_mineur, r.montant_mineur) as eteint,
+           greatest(x.dette_mineur - r.montant_mineur, 0) as retenue,
+           x.dette_mineur is null as a_inscrire
+      from piece
+      join capture.paiements r on r.piece_id = any (piece.versions) and r.devise = piece.devise
+      join ref.devises d on d.code = r.devise
+     cross join lateral (
+       select round(app.dette_eteinte(r.id) * power(10::numeric, d.exposant))::bigint as dette_mineur) x
+     where r.annule_paiement_id is null and r.moyen_code <> 'non_paye'
+       and not exists (select 1 from capture.paiements a where a.annule_paiement_id = r.id)
+  ),
+  montants as (
+    select piece.devise, capture.ttc_mineur(piece.id) as total,
+           coalesce((select sum(a.montant_mineur) from app.avoirs_deduits(piece.id) a), 0)::bigint as avoirs,
+           coalesce((select sum(v.eteint) from vivants v), 0)::bigint as eteint,
+           greatest(coalesce(capture.retenue_lue_mineur(piece.id), 0)
+                    - coalesce((select sum(v.retenue) from vivants v), 0), 0)::bigint as retenue,
+           coalesce((select bool_or(v.a_inscrire) from vivants v), false) as a_inscrire
+      from piece
+  )
+  select m.devise, m.total, m.avoirs, m.eteint, m.retenue,
+         coalesce(m.retenue > 0 and m.a_inscrire and m.eteint > m.total - m.avoirs - m.retenue, false)
+    from montants m
+$$;
+
+revoke all on function capture.solde_de_la_piece(uuid) from public, anon, authenticated;
+
+-- Le même, pour les écrans : seulement d'une pièce que l'appelant lit.
+create or replace function app.solde_de_la_piece(p_piece uuid)
+returns table (
+  devise text,
+  -- Le total de la facture, retenue comprise ; nul s'il n'est pas prouvé.
+  total_mineur bigint,
+  avoirs_mineur bigint,
+  eteint_mineur bigint,
+  -- La retenue imprimée qu'aucune écriture n'a encore constatée.
+  retenue_mineur bigint,
+  -- Payé au-delà du net alors que la facture imprime une retenue, et rien d'inscrit ne l'explique.
+  retenue_a_verifier boolean
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select s.* from capture.solde_de_la_piece(p_piece) s where app.piece_lisible(p_piece)
+$$;
+
+comment on function app.solde_de_la_piece(uuid) is
+  'Ce qui reste dû d''une pièce, dans sa devise : total, avoirs déduits, déjà réglé, retenue '
+  'imprimée restant à constater. La règle d''un règlement et les écrans lisent celle-ci.';
+
+revoke all on function app.solde_de_la_piece(uuid) from public, anon;
+grant execute on function app.solde_de_la_piece(uuid) to authenticated;
+
 -- --- 3. Un règlement dit vrai, dans la devise de la pièce ------------------------------------------
 
 create or replace function capture.un_reglement_dit_vrai()
@@ -94,7 +275,8 @@ as $function$
 declare
   v_ttc  bigint;
   v_paye bigint;
-  v_retenue_eteinte bigint;
+  v_avoirs bigint;
+  v_retenue bigint;
   v_courante uuid;
   v_versions uuid[];
   v_devise text;
@@ -187,10 +369,11 @@ begin
     end if;
   end if;
 
-  v_ttc := capture.ttc_mineur(v_courante);
-  -- Ce qui est DÉJÀ éteint, dans la devise de la pièce (`app.reglements_vivants`).
-  select coalesce(sum(r.eteint_mineur), 0) into v_paye
-    from app.reglements_vivants(v_versions) r where r.devise = v_devise;
+  -- Ce qui est dû, ce qui est DÉJÀ éteint et ce que les avoirs rattachés retranchent
+  -- (`capture.solde_de_la_piece`, la source des écrans).
+  select b.total_mineur, b.eteint_mineur, b.avoirs_mineur, b.retenue_mineur
+    into v_ttc, v_paye, v_avoirs, v_retenue
+    from capture.solde_de_la_piece(v_courante) b;
 
   if new.montant_mineur is null then
     if v_ttc is null then
@@ -202,17 +385,7 @@ begin
     -- se retranche plus ; un acompte non qualifié laisse la retenue entière
     -- (revue Codex de #416 : 100,000 puis le solde rendait 377,000 au lieu de
     -- 362,720).
-    select coalesce(sum(greatest(
-             round(app.dette_eteinte(p.id) * power(10, d.exposant))::bigint - p.montant_mineur, 0)), 0)
-      into v_retenue_eteinte
-      from capture.paiements p
-      join ref.devises d on d.code = p.devise
-     where p.piece_id = any (v_versions) and p.annule_paiement_id is null
-       and p.moyen_code <> 'non_paye' and p.montant_mineur is not null
-       and app.dette_eteinte(p.id) is not null
-       and not exists (select 1 from capture.paiements a where a.annule_paiement_id = p.id);
-    new.montant_mineur := v_ttc - v_paye
-      - greatest(coalesce(capture.retenue_lue_mineur(v_courante), 0) - v_retenue_eteinte, 0);
+    new.montant_mineur := v_ttc - v_avoirs - v_paye - v_retenue;
     if new.montant_mineur <= 0 then
       raise exception 'refus.paiement.deja_solde' using errcode = 'check_violation';
     end if;
@@ -224,7 +397,7 @@ begin
 
   -- Une correction qui n'augmente pas le règlement ne crée pas de dépassement : si le total a été
   -- relu plus bas depuis, la date ou le moyen se corrigent quand même.
-  if v_ttc is not null and v_paye + new.montant_mineur > v_ttc
+  if v_ttc is not null and v_paye + new.montant_mineur > v_ttc - v_avoirs
      and not coalesce(v_corrige.devise = v_devise
                       and new.montant_mineur <= v_corrige.montant_mineur, false) then
     raise exception 'refus.paiement.depasse_le_total' using errcode = 'check_violation';

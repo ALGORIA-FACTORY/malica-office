@@ -16,6 +16,8 @@ import {
   type ConstatDeRetenue,
 } from "@malica/socle/use-cases/retenue-au-reglement";
 
+import type { ChangeDUnReglement, CoursASaisir } from "@malica/socle/ports/repositories";
+
 import type { Requete } from "../db.ts";
 
 import { exposantDeLaDevise } from "./analyse.ts";
@@ -39,8 +41,12 @@ export type PropositionDeReglement =
        * comptable pré-remplit, jamais une qualification.
        */
       retenueLue: { code: string; assiette: string; montant: string } | null;
+      /** La retenue que la facture imprime et que ce règlement n'a pas gardée ; null sinon. */
+      retenueNonGardee: string | null;
+      /** Un règlement en devise : les deux cours et l'écart. Null dans la devise du dossier. */
+      change: ChangeDUnReglement | null;
     }
-  | { ok: false; raison: string };
+  | { ok: false; raison: string; coursASaisir?: CoursASaisir };
 
 const SENS_CONNU = new Set(["facture_achat", "facture_vente"]);
 
@@ -74,6 +80,128 @@ export async function compteDuRole(
     [tenantId, role, packVersionId, defaut],
   );
   return rows.length === 1 ? rows[0]!.compte : AMBIGU;
+}
+
+/** Un règlement en devise, dans les livres : ce que la base a calculé, et ce que l'écran montre. */
+interface ReglementConverti {
+  ok: true;
+  compteTiers: string;
+  detteTotale: string;
+  dette: string;
+  tresorerie: string;
+  decimales: number;
+  tauxUnitaire: string;
+  coursId: string;
+  comptes: {
+    comptePerte: string;
+    compteGain: string;
+    libellePerte: string;
+    libelleGain: string;
+  };
+  vue: ChangeDUnReglement;
+}
+
+/**
+ * La conversion d'un règlement en devise : `app.reglement_converti`, la même que relit le contrôle
+ * de l'écriture inscrite. Un refus dit ce qui manque, la facture au journal ou le cours du jour.
+ */
+async function convertirLeReglement(
+  db: Requete,
+  tenantId: string,
+  paiementId: string,
+  packVersionId: string,
+): Promise<ReglementConverti | { ok: false; raison: string; coursASaisir?: CoursASaisir }> {
+  const { rows } = await db.query<{
+    devise: string;
+    vers_devise: string;
+    jour: string;
+    source: string | null;
+    cours_id: string | null;
+    date_du_cours: string | null;
+    taux: string | null;
+    unite: number | null;
+    taux_unitaire: string | null;
+    decimales: number;
+    compte_tiers: string | null;
+    dette_totale: string | null;
+    dette: string | null;
+    tresorerie: string | null;
+    cours_facture: string | null;
+    cours_facture_date: string | null;
+    exercice_clos_depuis: boolean | null;
+  }>(
+    `select c.devise, c.vers_devise, c.jour::text, c.source, c.cours_id, c.date_du_cours::text,
+            trim_scale(c.taux)::text as taux, c.unite,
+            trim_scale(c.taux_unitaire)::text as taux_unitaire, d.exposant as decimales,
+            v.compte_tiers, v.dette_totale::text, v.dette::text, v.tresorerie::text,
+            trim_scale(round(v.cours_facture, 6))::text as cours_facture,
+            v.cours_facture_date::text, v.exercice_clos_depuis
+       from app.cours_du_reglement($1) c
+       join ref.devises d on d.code = c.vers_devise
+       left join app.reglement_converti($1) v on true`,
+    [paiementId],
+  );
+  const r = rows[0];
+  if (!r) return { ok: false, raison: "Ce règlement n'existe pas, ou n'est pas lisible ici." };
+  if (!r.compte_tiers || !r.dette || !r.dette_totale || !r.cours_facture)
+    return {
+      ok: false,
+      raison: "Inscrivez d'abord la facture au journal : son cours fixe la dette à solder.",
+    };
+  if (!r.source)
+    return { ok: false, raison: "Aucune règle de change n'est au paramétrage de ce dossier." };
+  if (!r.cours_id || !r.tresorerie || !r.taux || !r.taux_unitaire || !r.date_du_cours)
+    return {
+      ok: false,
+      raison: "Saisissez le cours du jour du règlement : rien ne se propose sans lui.",
+      coursASaisir: {
+        devise: r.devise,
+        versDevise: r.vers_devise,
+        jour: r.jour,
+        source: r.source,
+      },
+    };
+  const [perte, gain] = await Promise.all([
+    compteDuRole(db, tenantId, "PERTE_CHANGE", packVersionId, null),
+    compteDuRole(db, tenantId, "GAIN_CHANGE", packVersionId, null),
+  ]);
+  if (perte === AMBIGU || gain === AMBIGU)
+    return {
+      ok: false,
+      raison: "Plusieurs comptes de change sont configurés : précisez le compte du dossier.",
+    };
+  const { rows: noms } = await db.query<{ code: string; libelle: string }>(
+    `select code, libelle from ref.account_roles where code in ('PERTE_CHANGE', 'GAIN_CHANGE')`,
+  );
+  const nom = (role: string) => noms.find((x) => x.code === role)?.libelle ?? role;
+  return {
+    ok: true,
+    compteTiers: r.compte_tiers,
+    detteTotale: r.dette_totale,
+    dette: r.dette,
+    tresorerie: r.tresorerie,
+    decimales: Number(r.decimales),
+    tauxUnitaire: r.taux_unitaire,
+    coursId: r.cours_id,
+    comptes: {
+      comptePerte: perte ?? "",
+      compteGain: gain ?? "",
+      libellePerte: nom("PERTE_CHANGE"),
+      libelleGain: nom("GAIN_CHANGE"),
+    },
+    vue: {
+      devise: r.devise,
+      versDevise: r.vers_devise,
+      coursDeLaFacture: { taux: r.cours_facture, date: r.cours_facture_date },
+      cours: {
+        taux: r.taux,
+        unite: Number(r.unite),
+        date: r.date_du_cours,
+        source: r.source,
+      },
+      exerciceClosDepuis: r.exercice_clos_depuis === true,
+    },
+  };
 }
 
 export async function propositionDeReglement(
@@ -170,6 +298,7 @@ export async function propositionDeReglement(
     bases_mineur: number | null;
     jurisdiction: string;
     devise_comptable: string;
+    devise_de_la_piece: string;
   }>(
     `select e.payload
               || case when app.emetteur_dit(p.id) is null then '{}'::jsonb
@@ -184,7 +313,8 @@ export async function propositionDeReglement(
             (select sum((b ->> 'ht')::bigint)
                from jsonb_array_elements(a.normalisation -> 'montants' -> 'bases') b)::bigint
               as bases_mineur,
-            o.jurisdiction, o.currency as devise_comptable
+            o.jurisdiction, o.currency as devise_comptable,
+            app.devise_de_la_piece(p.id) as devise_de_la_piece
        from capture.pieces p
        join identity.organizations o on o.id = p.tenant_id
        left join lateral (select id, payload from capture.extractions x
@@ -195,14 +325,11 @@ export async function propositionDeReglement(
     [l.piece_courante],
   );
   const piece = lue[0];
-  if (
-    piece &&
-    (piece.devise_comptable !== l.devise ||
-      (piece.payload?.currency && piece.payload.currency !== l.devise))
-  )
+  // Les montants d'un règlement se comparent au total : même devise, ou rien ne se compose.
+  if (piece && piece.devise_de_la_piece !== l.devise)
     return {
       ok: false,
-      raison: "Ce règlement nécessite une conversion de devise avant inscription.",
+      raison: `Ce règlement est inscrit en ${l.devise} et la facture est en ${piece.devise_de_la_piece} : la société le corrige d'abord.`,
     };
   if (piece?.payload && piece.ttc_mineur === null)
     return {
@@ -214,7 +341,7 @@ export async function propositionDeReglement(
     : null;
   const referencePiece = referenceDuDocument(piece?.payload?.references);
 
-  // Les décimales de la devise du règlement — celle des livres, vérifiée
+  // Les décimales de la devise du règlement — celle de la pièce, vérifiée
   // ci-dessus —, à la seule source d'exposant (`ref.devises`, revue de #148).
   const decimales = await exposantDeLaDevise(db, l.devise);
   // Une unité mineure hors entier sûr n'est jamais arrondie silencieusement.
@@ -236,6 +363,15 @@ export async function propositionDeReglement(
     if (totaux.length === 1) ttc = totaux[0]!.total;
   }
 
+  // Une facture en devise se règle dans la devise des livres : la dette à son cours, l'argent au
+  // cours du jour payé. Sans l'un ou l'autre, rien ne se propose.
+  let change: ReglementConverti | null = null;
+  if (piece && piece.devise_comptable !== l.devise) {
+    const converti = await convertirLeReglement(db, l.tenant_id, paiementId, l.pack_version_id);
+    if (!converti.ok) return converti;
+    change = converti;
+  }
+
   // Retrouver le tiers réellement comptabilisé, y compris un compte personnalisé.
   // Un résultat ambigu bloque : aucun « premier compte » arbitraire.
   // La PME ne lit pas l'écriture du cabinet (lot S2) : la base lui en rend ce
@@ -244,10 +380,10 @@ export async function propositionDeReglement(
     `select app.compte_du_tiers_inscrit($1, $2, $3::numeric) as compte`,
     [l.piece_courante, sens, ttc],
   );
-  let counterparty = comptes[0]?.compte ?? "";
-  if (comptes[0]?.compte === "")
+  let counterparty = change?.compteTiers ?? comptes[0]?.compte ?? "";
+  if (!change && comptes[0]?.compte === "")
     return { ok: false, raison: "Le compte du tiers inscrit doit être vérifié." };
-  if (comptes[0]?.compte == null) {
+  if (!change && comptes[0]?.compte == null) {
     const { rows: mapping } = await db.query<{ counterparty_account: string }>(
       `select distinct counterparty_account from ref_account_mappings_v
         where pack_version_id = $1 and document_kind = $2`,
@@ -280,7 +416,12 @@ export async function propositionDeReglement(
     tauxDisponibles = taux.filter((t) => t.sens === "tous" || t.sens === sensCourt);
     // La retenue imprimée sur la facture : son assiette « ttc » est HT + TVA,
     // hors droits (le timbre n'est pas un revenu du prestataire).
-    if (piece.retenue_mineur != null && piece.bases_mineur != null && piece.tva_mineur != null) {
+    if (
+      !change &&
+      piece.retenue_mineur != null &&
+      piece.bases_mineur != null &&
+      piece.tva_mineur != null
+    ) {
       const montant = depuisUniteMineure(Number(piece.retenue_mineur), decimales);
       const reconnue = reconnaitreLaRetenueImprimee(
         {
@@ -293,17 +434,26 @@ export async function propositionDeReglement(
       );
       retenueLue = reconnue ? { ...reconnue, montant } : null;
     }
+    // L'assiette et le jour du cours d'une retenue sur un règlement en devise ne sont pas tranchés
+    // au référentiel : elle ne se compose pas ici, et l'écran le dit.
+    if (change && (qualification?.codes.length ?? 0) > 0)
+      return {
+        ok: false,
+        raison:
+          "Une retenue à la source sur un règlement en devise se passe en écriture libre : son cours est à fixer par la comptabilité.",
+      };
     try {
       retenue = constaterLaRetenue({
-        ttc,
+        // Les seuils du référentiel sont dans la devise des livres.
+        ttc: change?.detteTotale ?? ttc,
         tva:
-          piece.tva_mineur === null
+          change || piece.tva_mineur === null
             ? null
             : depuisUniteMineure(Number(piece.tva_mineur), decimales),
-        paye,
+        paye: change?.dette ?? paye,
         seuil: null,
         taux: tauxDisponibles,
-        decimales,
+        decimales: change?.decimales ?? decimales,
         ...(qualification ? { qualification } : {}),
       });
     } catch (e) {
@@ -364,12 +514,21 @@ export async function propositionDeReglement(
       };
   }
 
+  // Payé au-delà du net alors que la facture imprime une retenue : le proposer pré-remplirait une
+  // retenue que le règlement n'a pas gardée, et que le cumul refuserait.
+  const { rows: soldes } = await db.query<{ retenue: string; a_verifier: boolean }>(
+    `select s.retenue_mineur::text as retenue, s.retenue_a_verifier as a_verifier
+       from app.solde_de_la_piece($1) s`,
+    [l.piece_courante],
+  );
+  const nonGardee = soldes[0]?.a_verifier ? Number(soldes[0].retenue) : 0;
+
   try {
     const ecriture = construireReglement({
       sens,
-      montant: paye,
-      devise: l.devise,
-      decimales,
+      montant: change?.tresorerie ?? paye,
+      devise: change?.vue.versDevise ?? l.devise,
+      decimales: change?.decimales ?? decimales,
       payeLe: l.paye_le,
       moyenLibelle: l.moyen_libelle ?? l.moyen_code,
       tresorerieAccount: compteTresorerie ?? "",
@@ -379,6 +538,16 @@ export async function propositionDeReglement(
       reference: l.reference,
       referencePiece,
       retenues: lignesDeRetenue,
+      change: change && {
+        ...change.comptes,
+        dette: change.dette,
+        origine: {
+          devise_origine: l.devise,
+          montant_origine: paye,
+          taux_de_change: change.tauxUnitaire,
+          cours_id: change.coursId,
+        },
+      },
     });
     const roles = new Map<string, "tresorerie" | "fournisseur" | "client">();
     if (l.est_tresorerie && compteTresorerie) roles.set(compteTresorerie, "tresorerie");
@@ -390,10 +559,13 @@ export async function propositionDeReglement(
       packVersionId: l.pack_version_id,
       pieceId: l.piece_id,
       retenue,
-      tauxDisponibles,
-      ttc,
-      paye,
-      retenueLue,
+      // En devise, aucun taux ne se propose : seul « sans retenue » se qualifie.
+      tauxDisponibles: change ? [] : tauxDisponibles,
+      ttc: change?.detteTotale ?? ttc,
+      paye: change?.dette ?? paye,
+      retenueLue: nonGardee ? null : retenueLue,
+      retenueNonGardee: nonGardee ? depuisUniteMineure(nonGardee, decimales) : null,
+      change: change?.vue ?? null,
     };
   } catch (e) {
     if (e instanceof ReglementIncomplet) return { ok: false, raison: e.message };

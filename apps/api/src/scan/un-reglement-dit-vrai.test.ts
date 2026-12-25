@@ -539,4 +539,95 @@ describe("un règlement dit vrai", { skip: !BASE_CONFIGUREE }, () => {
     await regler(id, "virement", 50_000, "2026-10-20", "TND", "VIR-2");
     assert.equal((await vivants(id)).length, 2);
   });
+
+  type Solde = {
+    totalMineur: number | null;
+    eteintMineur: number;
+    avoirs: Array<{ pieceId: string; montantMineur: number }>;
+    retenueMineur: number;
+    retenueAVerifier: boolean;
+    suivieParLaComptabilite: boolean;
+  };
+  const solde = async (id: string) => (await rpc("capture", "soldeDUnePiece", id)) as Solde;
+  const typer = (id: string, kind: string) =>
+    admin((a) =>
+      a.query(
+        `update capture.pieces
+            set document_kind = $2, document_kind_statut = 'confirme', vis = 'entite'
+          where id = $1`,
+        [id, kind],
+      ),
+    );
+  /** Une facture d'achat et ses avoirs rattachés. */
+  async function factureEtAvoirs(cle: string, ttc: string, ...avoirs: string[]) {
+    const facture = await piece(cle, ttc);
+    await typer(facture, "facture_achat");
+    const ids: string[] = [];
+    for (const [i, montant] of avoirs.entries()) {
+      const id = await piece(`${cle}-avoir-${i}`, montant);
+      await typer(id, "avoir");
+      await rpc("capture", "rattacher", facture, id);
+      ids.push(id);
+    }
+    return { facture, avoirs: ids };
+  }
+
+  it("un avoir rattaché réduit ce qui reste à payer", async () => {
+    const { facture, avoirs } = await factureEtAvoirs("avec-avoir", "1000.000", "150.000");
+    assert.deepEqual((await solde(facture)).avoirs, [
+      { pieceId: avoirs[0], reference: null, montantMineur: 150_000 },
+    ]);
+    // Payer la facture entière dépasserait ce qui est dû : le trop-payé reste refusé.
+    await assert.rejects(
+      () => regler(facture, "virement", 1_000_000),
+      /paiement\.depasse_le_total/,
+    );
+    await regler(facture, "virement", null);
+    assert.deepEqual(
+      (await vivants(facture)).map((l) => l.montantMineur),
+      [850_000],
+    );
+    await assert.rejects(() => regler(facture, "especes", 1), /paiement\.depasse_le_total/);
+  });
+
+  it("deux avoirs se cumulent, et un avoir ne réduit qu'une seule facture", async () => {
+    const { facture, avoirs } = await factureEtAvoirs(
+      "deux-avoirs",
+      "500.000",
+      "100.000",
+      "50.000",
+    );
+    const autre = await piece("autre-facture", "500.000");
+    await typer(autre, "facture_achat");
+    await rpc("capture", "rattacher", autre, avoirs[0]);
+    assert.deepEqual((await solde(autre)).avoirs, []);
+    await regler(facture, "virement", null);
+    assert.deepEqual(
+      (await vivants(facture)).map((l) => l.montantMineur),
+      [350_000],
+    );
+  });
+
+  it("un avoir qui couvre toute la facture ne laisse rien à régler", async () => {
+    const { facture } = await factureEtAvoirs("avoir-total", "200.000", "200.000");
+    await assert.rejects(() => regler(facture, "virement", 1), /paiement\.depasse_le_total/);
+    await assert.rejects(() => regler(facture, "virement", null));
+    assert.deepEqual(await vivants(facture), []);
+  });
+
+  it("le total payé malgré une retenue imprimée se voit ; le net, non", async () => {
+    const net = await piece("retenue-nette", "477.000", "462.720", "14.280");
+    await regler(net, "virement", null);
+    const apresLeNet = await solde(net);
+    assert.equal(apresLeNet.totalMineur, 477_000);
+    assert.equal(apresLeNet.retenueMineur, 14_280);
+    assert.equal(apresLeNet.retenueAVerifier, false);
+
+    const total = await piece("retenue-non-gardee", "477.000", "462.720", "14.280");
+    await regler(total, "virement", 477_000);
+    const apresLeTotal = await solde(total);
+    assert.equal(apresLeTotal.retenueAVerifier, true);
+    // Une société sans comptabilité : l'écran ne dit pas qu'elle est prévenue.
+    assert.equal(apresLeTotal.suivieParLaComptabilite, false);
+  });
 });

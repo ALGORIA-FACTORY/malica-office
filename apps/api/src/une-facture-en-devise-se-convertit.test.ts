@@ -53,6 +53,7 @@ import type {
   DeclarationTva,
   JournalDuJour,
   PropositionDePiece,
+  PropositionDeReglement,
   RegleDeChangeDuDossier,
   TaxRate,
 } from "@malica/socle/ports/repositories";
@@ -1072,6 +1073,122 @@ describe("une facture en devise se convertit", { skip: !BASE_CONFIGUREE }, () =>
         valeurs: [{ code: "change.recul_jours", valeur: "9" }],
       }),
       /refus\.reglage_comptable\.droits/,
+    );
+  });
+
+  // --- Le règlement d'une facture en devise (25 décembre 2026) -----------------------------------
+  type ReglementOk = Extract<PropositionDeReglement, { ok: true }>;
+  type ReglementRefus = Extract<PropositionDeReglement, { ok: false }>;
+  /** Une facture de 1 190,00 € au journal, au cours donné. */
+  const auJournal = async (date: string, cours: string) => {
+    const id = await transmise({ date });
+    await cabinetFait("office.saisirLeCoursDeLaPiece", id, cours, 1);
+    const r = await proposee(id);
+    await cabinetFait("office.valider", id, r.empreinte);
+    return id;
+  };
+  const regler = (id: string, montantMineur: number | null, payeLe: string) =>
+    pmeFait("capture.enregistrerPaiement", {
+      pieceId: id,
+      packId,
+      moyenCode: "virement",
+      montantMineur,
+      devise: "EUR",
+      payeLe,
+    }) as Promise<string>;
+  const propositionDuReglement = (paiement: string) =>
+    cabinetFait("office.propositionDeReglement", paiement) as Promise<PropositionDeReglement>;
+  /** Au-delà du seuil de retenue, la comptabilité dit d'abord qu'il n'y en a pas. */
+  const inscrire = async (paiement: string) =>
+    (await cabinetFait("office.inscrireLeReglement", paiement, {
+      codes: [],
+      baseReglee: ((await propositionDuReglement(paiement)) as ReglementOk).paye,
+      justification: "Fournisseur étranger, sans retenue",
+    })) as string;
+  const enBref = (r: PropositionDeReglement) =>
+    (r as ReglementOk).ecriture.lignes.map((l) => [l.account_code, l.debit, l.credit]);
+
+  it("un règlement en devise demande son cours, puis solde la dette et dit la perte de change", async () => {
+    const avant = await transmise({ date: "2026-10-01" });
+    const tropTot = await regler(avant, null, "2026-10-02");
+    const sansFacture = (await propositionDuReglement(tropTot)) as ReglementRefus;
+    assert.equal(sansFacture.ok, false);
+    assert.match(sansFacture.raison, /facture au journal/);
+    assert.equal(sansFacture.coursASaisir, undefined);
+
+    const id = await auJournal("2026-10-05", "3.3000");
+    const paiement = await regler(id, null, "2026-10-12");
+    const r = (await propositionDuReglement(paiement)) as ReglementRefus;
+    assert.equal(r.ok, false);
+    assert.deepEqual(r.coursASaisir, {
+      devise: "EUR",
+      versDevise: "TND",
+      jour: "2026-10-12",
+      source,
+    });
+    // Ni un autre cabinet ni la société, qui a confié ses livres, ne fixent ce cours.
+    await assert.rejects(
+      rpc(autreExpert, "office.saisirLeCoursDuReglement", paiement, "3.4000", 1),
+      /refus\./,
+    );
+    const juge = (await cabinetFait(
+      "office.saisirLeCoursDuReglement",
+      paiement,
+      "3.4000",
+      1,
+    )) as ReglementOk;
+    assert.equal(juge.ok, true, JSON.stringify(juge));
+    // 1 190,00 € : une dette de 3 927,000 au cours de la facture, 4 046,000 sortis de la banque.
+    const montants = enBref(juge).map(([, d, c]) => [d, c]);
+    assert.deepEqual(montants, [
+      ["3927.000", "0.000"],
+      ["119.000", "0.000"],
+      ["0.000", "4046.000"],
+    ]);
+    assert.match(enBref(juge)[1]![0]!, /^6/, "une perte de change est une charge");
+    assert.equal(juge.ecriture.devise, "TND");
+    assert.deepEqual(juge.change, {
+      devise: "EUR",
+      versDevise: "TND",
+      coursDeLaFacture: { taux: "3.3", date: "2026-10-05" },
+      cours: { taux: "3.4", unite: 1, date: "2026-10-12", source },
+      exerciceClosDepuis: false,
+    });
+
+    const ecriture = await inscrire(paiement);
+    const lignes = await lignesInscrites(ecriture);
+    // Seule la trésorerie garde sa conversion : la dette est au cours de la facture.
+    const converties = lignes.filter((l) => l.devise_origine !== null);
+    assert.equal(converties.length, 1);
+    assert.equal(converties[0]!.credit, "4046.000");
+    assert.equal(Number(converties[0]!.montant_origine), 1190);
+    // Inscrit : son cours est le sien.
+    await assert.rejects(
+      cabinetFait("office.saisirLeCoursDuReglement", paiement, "3.5000", 1),
+      /refus\.cours\.ecriture_vivante/,
+    );
+  });
+
+  it("deux acomptes à deux cours : le dernier solde la dette au millime, avec un gain", async () => {
+    const id = await auJournal("2026-10-06", "3.3333");
+    const dette = 1190 * 3.3333;
+    const premier = await regler(id, 33_333, "2026-10-13");
+    await cabinetFait("office.saisirLeCoursDuReglement", premier, "3.2000", 1);
+    const e1 = await inscrire(premier);
+    const second = await regler(id, null, "2026-10-14");
+    await cabinetFait("office.saisirLeCoursDuReglement", second, "3.1000", 1);
+    const e2 = await inscrire(second);
+    let eteinte = 0;
+    for (const e of [e1, e2]) {
+      const l = await lignesInscrites(e);
+      const somme = (k: "debit" | "credit") => l.reduce((t, x) => t + Number(x[k]), 0);
+      assert.equal(somme("debit").toFixed(3), somme("credit").toFixed(3));
+      eteinte += Number(l[0]!.debit);
+    }
+    assert.equal(
+      eteinte.toFixed(3),
+      dette.toFixed(3),
+      "le fournisseur est soldé au dernier chiffre",
     );
   });
 });

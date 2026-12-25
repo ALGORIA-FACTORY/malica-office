@@ -34,6 +34,7 @@ import type {
   PieceLue,
   Token,
   PaiementDUnePiece,
+  SoldeDUnePiece,
   PieceQuiAccompagne,
   RetourDuCabinet,
 } from "@malica/socle/ports/repositories";
@@ -182,6 +183,10 @@ export function creerCaptureHttp(): CaptureRepository {
     async motifsDAnnulation(locale: string) {
       return rpc<MotifDAnnulation[]>("capture", "motifsDAnnulation", [locale]);
     },
+    async soldeDUnePiece(pieceId: string) {
+      return rpc<SoldeDUnePiece | null>("capture", "soldeDUnePiece", [pieceId]);
+    },
+
     async paiementsDUnePiece(pieceId: string) {
       return rpc<PaiementDUnePiece[]>("capture", "paiementsDUnePiece", [pieceId]);
     },

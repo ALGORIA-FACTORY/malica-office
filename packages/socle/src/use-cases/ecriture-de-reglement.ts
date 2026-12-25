@@ -84,9 +84,31 @@ export interface EntreeReglement {
    * `retenue` quand les deux sont donnés.
    */
   retenues?: Array<{ montant: string; compte: string; libelle: string }>;
+  /**
+   * Un règlement en devise, dans les livres du dossier (25 décembre 2026) : `montant` est l'argent
+   * au cours du règlement, `dette` ce qu'il éteint au cours de la facture. L'écart est une perte
+   * ou un gain de change, au compte que le référentiel lie à chacun. Aucune retenue ne s'y mêle.
+   */
+  change?: {
+    dette: string;
+    comptePerte: string;
+    compteGain: string;
+    libellePerte: string;
+    libelleGain: string;
+    /** Ce que la ligne de trésorerie garde de sa conversion. */
+    origine: OrigineEnDevise;
+  } | null;
 }
 
-export interface LigneDeReglement {
+/** D'où vient un montant converti : la devise, le montant, et le cours appliqué. */
+export interface OrigineEnDevise {
+  devise_origine: string;
+  montant_origine: string;
+  taux_de_change: string;
+  cours_id: string;
+}
+
+export interface LigneDeReglement extends Partial<OrigineEnDevise> {
   account_code: string;
   libelle: string;
   debit: string;
@@ -191,6 +213,8 @@ export function construireReglement(e: EntreeReglement): EcritureDeReglement {
   // La dette éteinte : le net réglé, plus les retenues.
   const eteint = sommeDecimale([e.montant, ...rs.map((r) => exact(r.montant))], e.decimales);
 
+  if (e.change) return ecritureEnDevise(e, e.change, { exact, zero, montant, libelle });
+
   const tresorerie: LigneDeReglement = {
     account_code: e.tresorerieAccount,
     libelle: e.moyenLibelle,
@@ -236,5 +260,64 @@ export function construireReglement(e: EntreeReglement): EcritureDeReglement {
     // À l'achat, la dette s'éteint d'abord ; à la vente, la trésorerie entre
     // d'abord. L'ordre suit la lecture, et le débit précède toujours.
     lignes: e.sens === "facture_achat" ? [tiers, tresorerie] : [tresorerie, tiers],
+  };
+}
+
+/**
+ * Le règlement d'une facture en devise : la dette s'éteint au cours où elle a été inscrite, l'argent
+ * bouge au cours du jour payé, et la différence est une perte ou un gain de change. Le tiers se
+ * solde ainsi au dernier chiffre, et la trésorerie dit ce que la banque a compté.
+ */
+function ecritureEnDevise(
+  e: EntreeReglement,
+  c: NonNullable<EntreeReglement["change"]>,
+  p: { exact: (v: string) => string; zero: string; montant: string; libelle: string },
+): EcritureDeReglement {
+  if ((e.retenues?.length ?? 0) > 0 || e.retenue)
+    throw new ReglementIncomplet("une retenue ne se compose pas avec un écart de change");
+  if (!montantPositif(c.dette))
+    throw new ReglementIncomplet("la dette de la facture est déjà soldée dans les livres");
+  const achat = e.sens === "facture_achat";
+  const dette = p.exact(c.dette);
+  // Positif : une perte (payé plus, ou encaissé moins, que la dette inscrite).
+  const ecart = achat ? D(p.montant).minus(dette) : D(dette).minus(p.montant);
+  const perte = ecart.gt(0);
+  const compte = perte ? c.comptePerte : c.compteGain;
+  if (!ecart.isZero() && compte.trim() === "")
+    throw new ReglementIncomplet(
+      `le compte de ${perte ? "perte" : "gain"} de change n'est pas au paramétrage`,
+    );
+  const au = (debit: boolean, montant: string) => ({
+    debit: debit ? montant : p.zero,
+    credit: debit ? p.zero : montant,
+  });
+  const tiers: LigneDeReglement = {
+    account_code: e.counterpartyAccount,
+    libelle: e.tiers ?? e.moyenLibelle,
+    ...au(achat, dette),
+  };
+  const tresorerie: LigneDeReglement = {
+    account_code: e.tresorerieAccount,
+    libelle: e.moyenLibelle,
+    ...au(!achat, p.montant),
+    ...c.origine,
+  };
+  const change: LigneDeReglement[] = ecart.isZero()
+    ? []
+    : [
+        {
+          account_code: compte,
+          libelle: perte ? c.libellePerte : c.libelleGain,
+          ...au(perte, ecart.abs().toFixed(e.decimales)),
+        },
+      ];
+  const lignes = [...(achat ? [tiers, tresorerie] : [tresorerie, tiers]), ...change];
+  return {
+    journal: e.journalCode,
+    dateEcriture: e.payeLe,
+    devise: e.devise,
+    libelle: p.libelle,
+    // Les débits d'abord, comme toute écriture proposée.
+    lignes: [...lignes.filter((l) => D(l.debit).gt(0)), ...lignes.filter((l) => !D(l.debit).gt(0))],
   };
 }

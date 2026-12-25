@@ -48,6 +48,7 @@ import type {
   LectureObservee,
   MontantsDuCabinet,
   PieceDeMonEspace,
+  SoldeDUnePiece,
 } from "@malica/socle/ports/repositories";
 
 import type { DeviseLue } from "@malica/socle/montant-imprime";
@@ -3557,6 +3558,55 @@ export const capture = {
    */
   async rattacherJustificatif(db: Requete, paiementId: string, pieceId: string): Promise<void> {
     await db.query(`select public.paiement_rattacher_justificatif($1, $2)`, [paiementId, pieceId]);
+  },
+
+  /** Ce qui reste dû d'une pièce : le compte de la base, que la règle d'un règlement applique. */
+  async soldeDUnePiece(db: Requete, pieceId: string): Promise<SoldeDUnePiece | null> {
+    const [{ rows }, { rows: avoirs }] = await Promise.all([
+      db.query<{
+        devise: string;
+        total: string | null;
+        eteint: string;
+        retenue: string;
+        a_verifier: boolean;
+        suivie: boolean;
+      }>(
+        `select s.devise, s.total_mineur::text as total, s.eteint_mineur::text as eteint,
+                s.retenue_mineur::text as retenue, s.retenue_a_verifier as a_verifier,
+                p.vis = 'partage' and exists (
+                  select 1 from identity.engagements g
+                   where g.pme_org_id = p.tenant_id
+                     and app.engagement_en_vigueur(g.status, g.starts_on, g.ends_on)) as suivie
+           from app.solde_de_la_piece($1) s
+           join pieces_v p on p.id = app.version_courante($1)`,
+        [pieceId],
+      ),
+      db.query<{ id: string; reference: string | null; montant: string }>(
+        `select a.avoir_id as id, x.references as reference, a.montant_mineur::text as montant
+           from app.avoirs_deduits($1) a
+           left join lateral (
+             select nullif(btrim(e.payload -> 'references' ->> 'numero'), '') as references
+               from extractions_v e where e.piece_id = a.avoir_id
+              order by e.created_at desc limit 1) x on true
+          order by a.avoir_id`,
+        [pieceId],
+      ),
+    ]);
+    const s = rows[0];
+    if (!s) return null;
+    return {
+      devise: s.devise,
+      totalMineur: s.total === null ? null : Number(s.total),
+      eteintMineur: Number(s.eteint),
+      avoirs: avoirs.map((a) => ({
+        pieceId: a.id,
+        reference: a.reference,
+        montantMineur: Number(a.montant),
+      })),
+      retenueMineur: Number(s.retenue),
+      retenueAVerifier: s.a_verifier,
+      suivieParLaComptabilite: s.suivie,
+    };
   },
 
   /** Les paiements d'une pièce, du plus ancien au plus récent. */
