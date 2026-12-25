@@ -11,6 +11,7 @@
  *     --test src/le-type-declare-a-l-import-se-propose.test.ts
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
 
 import pg from "pg";
@@ -291,5 +292,43 @@ describe("le type déclaré à l'import entre dans la proposition", { skip: !BAS
       ),
       /refus\.precision\.sens_inconnu/,
     );
+  });
+
+  /*
+   * 25 décembre 2026 : le rattrapage des pièces déjà importées touchait aussi les versions
+   * remplacées, que la base gèle, et arrêtait le déploiement. L'instruction est lue dans la
+   * migration et rejouée sur une société qui a une photo remplacée.
+   */
+  it("le rattrapage du type déclaré passe à côté d'une version remplacée", async () => {
+    const migration = readFileSync(
+      new URL(
+        "../../../db/migrations/20261231673300_le_type_declare_a_l_import_n_est_plus_ecrase.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    const rattrapage = /^update capture\.pieces p$[\s\S]*?;$/m.exec(migration)?.[0];
+    assert.ok(rattrapage, "l'instruction de rattrapage est dans la migration");
+
+    const ancienne = await lueSansType("facture_achat");
+    // Comme avant la migration : le type déclaré n'est que dans la trace de la capture.
+    const oublierLeType = (id: string) =>
+      admin.query(`update capture.pieces set type_declare = null where id = $1`, [id]);
+    await oublierLeType(ancienne);
+    const { id: courante } = (await pmeFait("capture.enregistrer", {
+      tenantId: pme,
+      source: "pdf",
+      vis: "entite",
+      idempotencyKey: `${marque}-nouvelle-photo`,
+      contentType: "application/pdf",
+      pageCount: 1,
+      documentKind: "facture_achat",
+      remplace: ancienne,
+    })) as { id: string };
+    await oublierLeType(courante);
+
+    await admin.query(rattrapage);
+    assert.equal((await typeDeLaPiece(courante)).type_declare, "facture_achat");
+    assert.equal((await typeDeLaPiece(ancienne)).type_declare, null);
   });
 });
