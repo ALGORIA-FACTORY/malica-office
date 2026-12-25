@@ -571,7 +571,12 @@ export interface EntreeDuReleve {
   /** La période imprimée, quand l'en-tête l'a lue (ISO). */
   readonly periode?: { readonly debut?: string | null; readonly fin?: string | null };
   /** `ref.natures_operations_bancaires` au jour dit. */
-  readonly natures?: readonly { readonly code: string; readonly soumise_a_tva: boolean }[];
+  readonly natures?: readonly {
+    readonly code: string;
+    readonly soumise_a_tva: boolean;
+    /** Un nombre court derrière cette nature est la fin du numéro de la carte. */
+    readonly chiffres_de_carte: boolean;
+  }[];
   /** `ref.banques` au jour dit : le code à deux chiffres d'un RIB, le nom, les enseignes. */
   readonly banques?: readonly {
     readonly code: string;

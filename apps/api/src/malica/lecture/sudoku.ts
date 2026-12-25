@@ -963,8 +963,9 @@ async function lireLeLexiqueDuReleve(
   const enVigueur = `pack_version_id = $1
           and valid_from <= $2::date and (valid_to is null or valid_to >= $2::date)`;
   const [natures, banques, mots] = await Promise.all([
-    db.query<{ code: string; soumise_a_tva: boolean }>(
-      `select distinct on (code) code, soumise_a_tva from ref.natures_operations_bancaires
+    db.query<{ code: string; soumise_a_tva: boolean; chiffres_de_carte: boolean }>(
+      `select distinct on (code) code, soumise_a_tva, chiffres_de_carte
+         from ref.natures_operations_bancaires
         where ${enVigueur} order by code, valid_from desc`,
       [packId, jour],
     ),

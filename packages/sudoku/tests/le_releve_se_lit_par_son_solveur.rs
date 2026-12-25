@@ -42,7 +42,7 @@ fn natures() -> Value {
     json!([
         {"code": "virement", "soumise_a_tva": false},
         {"code": "prelevement", "soumise_a_tva": false},
-        {"code": "paiement_carte", "soumise_a_tva": false},
+        {"code": "paiement_carte", "soumise_a_tva": false, "chiffres_de_carte": true},
         {"code": "retrait_especes", "soumise_a_tva": false},
         {"code": "versement_especes", "soumise_a_tva": false},
         {"code": "cheque", "soumise_a_tva": false},
@@ -901,7 +901,7 @@ fn une_colonne_signee_se_lit_par_ses_signes() {
     // Les valeurs telles que le lecteur les rend (`lireUnMontantImprime`) : « -450,000 » vaut
     // -450000, le moins compris ; le solveur n'en garde que la grandeur et le sens.
     let rangs: [(&str, &str, &str, i64); 3] = [
-        ("2026-10-02", "PRLV LEASING", "-450,000", -450_000),
+        ("2026-10-02", "CARTE 0417 PAPETERIE", "-450,000", -450_000),
         ("2026-10-05", "VIR RECU", "+1 200,000", 1_200_000),
         ("2026-10-08", "FRAIS", "-7,500", -7_500),
     ];
@@ -918,6 +918,9 @@ fn une_colonne_signee_se_lit_par_ses_signes() {
     assert_eq!(o["statut"], "prouve", "{o:#}");
     let lignes = o["lignes"].as_array().unwrap();
     assert_eq!(lignes[0]["ligne_debit"]["valeur"], "450000");
+    // Les derniers chiffres de la carte ne sont pas la référence de l'opération.
+    assert_eq!(lignes[0]["ligne_nature"]["valeur"], "paiement_carte");
+    assert!(lignes[0]["ligne_reference"].is_null(), "{}", lignes[0]);
     assert_eq!(lignes[1]["ligne_credit"]["valeur"], "1200000");
     assert_eq!(lignes[2]["ligne_debit"]["valeur"], "7500");
 }
