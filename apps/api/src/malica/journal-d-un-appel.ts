@@ -11,6 +11,7 @@
 
 import type { AppelApi } from "./appel-local.ts";
 import type { DeepSeekResult } from "./conseil/deepseek.ts";
+import type { AppelPaye, Usage } from "./lecture/depense.ts";
 import { DEEPSEEK_MODELS } from "./modeles.ts";
 
 /** Ce que le journal retient d'un appel : le résultat s'il a abouti, sinon l'erreur. */
@@ -21,6 +22,8 @@ export interface AppelAJournaliser {
   role: "chat" | "reasoner";
   resultat: Pick<DeepSeekResult, "model" | "tokensIn" | "tokensOut" | "latencyMs"> | null;
   erreur?: unknown;
+  /** Ce qu'une réponse inutilisable a consommé : elle est payée, sans résultat. */
+  usage?: Usage | undefined;
 }
 
 export async function journaliserUnAppel(api: AppelApi, a: AppelAJournaliser): Promise<void> {
@@ -34,11 +37,40 @@ export async function journaliserUnAppel(api: AppelApi, a: AppelAJournaliser): P
         role: a.role,
         status: a.resultat ? "ok" : "error",
         latencyMs: a.resultat?.latencyMs ?? 0,
-        tokensIn: a.resultat?.tokensIn ?? null,
-        tokensOut: a.resultat?.tokensOut ?? null,
+        tokensIn: a.resultat?.tokensIn ?? a.usage?.tokensIn ?? null,
+        tokensOut: a.resultat?.tokensOut ?? a.usage?.tokensOut ?? null,
         pieceId: null,
         erreur: motif,
       },
     ])
     .catch(() => null);
+}
+
+/** Les relevés d'une carte payés chez le modèle de vision, utiles ou perdus : une ligne chacun. */
+export async function journaliserDesReleves(
+  api: AppelApi,
+  tenantId: string,
+  agent: string,
+  releves: readonly AppelPaye[],
+): Promise<void> {
+  for (const r of releves)
+    await api
+      .rpc<string | null>("capture", "journaliserAgent", [
+        {
+          tenantId,
+          agent,
+          model: r.modele,
+          role: r.role,
+          status: r.perdu === null ? "ok" : "error",
+          latencyMs: r.latencyMs,
+          tokensIn: r.tokensIn,
+          tokensOut: r.tokensOut,
+          pieceId: null,
+          erreur: r.perdu,
+        },
+      ])
+      .catch((e: unknown) => {
+        // Fort : une dépense non mesurée est une dépense sans plafond.
+        console.error(`coût NON journalisé — agent ${agent}, modèle ${r.modele} :`, e);
+      });
 }

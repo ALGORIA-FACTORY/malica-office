@@ -15,6 +15,7 @@ import {
   erreurAuJournal,
   ReponseInutilisable,
 } from "./designation.ts";
+import { Depense } from "./depense.ts";
 import { porteDEnvoi } from "./envoi-externe.ts";
 import type { PageToken } from "./token-plan.ts";
 import { runVisionRead, SYSTEM_SELECT } from "./vision.ts";
@@ -88,14 +89,17 @@ describe("une réponse inutilisable passe au suivant", () => {
         ),
       );
     }) as typeof fetch;
+    const depense = new Depense();
     const lu = await runVisionRead({
+      depense,
       dataUrl: "data:,",
       tokens: PLAN,
       taxCodes: [],
       envoi: porteDEnvoi("texte"),
       designation: { chaine: async () => CHAINE },
     });
-    return { lu, appels };
+    const perdus = depense.perdus.map((a) => [a.modele, a.tokensIn, a.tokensOut]);
+    return { lu, appels, perdus };
   }
 
   // Coupée au milieu des articles : le JSON se referme, et les totaux manquent sans que rien le dise.
@@ -103,16 +107,28 @@ describe("une réponse inutilisable passe au suivant", () => {
     '{"issuer":{"page":1,"ordinal":0},"articles":[{"designation":{"page":1,"ordinal":1}},{"desi';
 
   it("Claude coupé : DeepSeek désigne, et Claude n'est pas rappelé", async () => {
-    const { lu, appels } = await lire({ corps: COUPEE, arret: "max_tokens" });
+    const { lu, appels, perdus } = await lire({ corps: COUPEE, arret: "max_tokens" });
     assert.deepEqual(appels, ["claude", "deepseek"]);
     assert.equal(lu.selectModel, "deepseek-chat");
     assert.equal(lu.selection.totals.ttc?.ordinal, 4);
     assert.match(lu.bascules?.[0]?.detail ?? "", /coupée/);
+    // Payé quand même : noté à part, et la lecture rendue ne compte que DeepSeek.
+    assert.deepEqual(perdus, [["claude-sonnet-5-5", 10, 5]]);
+    assert.equal(lu.designation.tokensIn, 20);
   });
 
   it("Claude coupé avant son premier mot : coupé aussi", async () => {
     const { lu } = await lire({ corps: "", arret: "max_tokens" });
     assert.match(lu.bascules?.[0]?.detail ?? "", /coupée/);
+  });
+
+  it("deux réponses vides ou refusées : payées, notées, et le moteur reste seul", async () => {
+    const { lu, perdus } = await lire({ corps: "", arret: "refusal" }, { corps: "" });
+    assert.equal(lu.sansModele, "arret.reponse_inutilisable");
+    assert.deepEqual(perdus, [
+      ["claude-sonnet-5-5", 10, 5],
+      ["deepseek-chat", 20, 6],
+    ]);
   });
 
   it("les deux coupés : le moteur reste seul, rien n'est affirmé, la lecture ne se perd pas", async () => {

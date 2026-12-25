@@ -46,11 +46,12 @@ import { clientClaudeHttp } from "./malica/conseil/client-claude.ts";
 import { conseilCite } from "./malica/conseil/conseil-cite.ts";
 import { empreinteDeLaQuestion } from "./malica/conseil/corpus.ts";
 import { coureurDeLectures } from "./malica/lecture/coureur.ts";
+import { Depense } from "./malica/lecture/depense.ts";
 import { porteDEnvoi } from "./malica/lecture/envoi-externe.ts";
 import { registre } from "./malica/lecture/lectures-en-cours.ts";
 import { PDF_QUI_NE_S_OUVRE_PAS } from "./malica/lecture/pdf-text.ts";
 import { entierDeLEnvironnement, limiteParAppelant } from "./limite-par-appelant.ts";
-import { journaliserUnAppel } from "./malica/journal-d-un-appel.ts";
+import { journaliserDesReleves, journaliserUnAppel } from "./malica/journal-d-un-appel.ts";
 import {
   GRILLE_DE_LA_CARTE,
   LecteurIndisponible,
@@ -339,7 +340,8 @@ malica.post("/carte", raw({ type: () => true, limit: TAILLE_MAX_CARTE }), (req, 
       api(req).rpc<string>("capture", "envoiDeLaLecture", [dossier ?? null]),
     ]);
 
-    return lireCarteFiscale({
+    const depense = new Depense();
+    const lecture = lireCarteFiscale({
       dataUrl: `data:${mime};base64,${octets.toString("base64")}`,
       mime,
       bytes: new Uint8Array(octets),
@@ -348,17 +350,23 @@ malica.post("/carte", raw({ type: () => true, limit: TAILLE_MAX_CARTE }), (req, 
       envoi: porteDEnvoi(niveau),
       ...(dossier
         ? {
-            noter: (resultat, erreur) =>
+            depense,
+            noter: (resultat, erreur, usage) =>
               journaliserUnAppel(api(req), {
                 tenantId: dossier,
                 agent: "malica.carte",
                 role: "reasoner",
                 resultat,
                 erreur,
+                usage,
               }),
           }
         : {}),
     });
+    // Lue ou non, la carte a payé ses relevés : ils s'inscrivent avant la réponse.
+    return lecture.finally(() =>
+      dossier ? journaliserDesReleves(api(req), dossier, "malica.carte", depense.tous) : undefined,
+    );
   });
 });
 

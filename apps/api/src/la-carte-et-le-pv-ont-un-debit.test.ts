@@ -310,6 +310,30 @@ describe("la carte et le PV ont un débit", { skip: !BASE_CONFIGUREE }, () => {
       assert.equal(lignes[0]!.model, "deepseek-reasoner");
       assert.equal(lignes[0]!.tokens_in, 1000);
 
+      // Une réponse vide est payée : le journal garde sa consommation avec l'erreur.
+      modele.texte = "";
+      modele.usage = { prompt_tokens: 700, completion_tokens: 5 };
+      await poserCarte(u, pdfAvecTexte(CARTE_A_DEPARTAGER), `jurisdiction=TN&tenantId=${orgC}`);
+      const vide = (await journalDe(orgC, "malica.carte")).find((l) => l.status === "error");
+      assert.equal(vide?.tokens_in, 700);
+
+      // L'organisation ne laisse rien partir : la carte se lit, et aucun modèle n'est appelé.
+      const avantLeReglage = sim.sortants.length;
+      await admin.query(
+        `insert into plateforme.reglages_envoi_lecture (tenant_id, niveau, motif, decide_par)
+         values ($1, 'aucun', 'épreuve', $2)`,
+        [orgC, u.id],
+      );
+      for (const dossier of [`&tenantId=${orgC}`, ""]) {
+        const seule = await poserCarte(
+          u,
+          pdfAvecTexte(CARTE_A_DEPARTAGER),
+          `jurisdiction=TN${dossier}`,
+        );
+        assert.equal(seule.statut, 200, JSON.stringify(seule.corps));
+      }
+      assert.equal(sim.sortants.length, avantLeReglage, "rien n'est sorti");
+
       // Un dossier qui n'est pas celui de l'appelant : refus de la base, aucun appel.
       const appelsAvant = sim.sortants.length;
       const etranger = await poserCarte(

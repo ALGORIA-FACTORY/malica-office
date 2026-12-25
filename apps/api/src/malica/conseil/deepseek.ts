@@ -12,6 +12,7 @@ const DEEPSEEK_URL = "https://api.deepseek.com/chat/completions";
 // Les noms des modèles vivent dans `../modeles.ts`, avec la raison pour
 // laquelle ils sont figés et le test qui les confronte à la table des tarifs.
 import { DEEPSEEK_MODELS, type DeepSeekRole } from "../modeles.ts";
+import type { SurUsage } from "../lecture/depense.ts";
 
 export type { DeepSeekRole };
 
@@ -81,6 +82,8 @@ export async function callDeepSeek(input: {
    * le demander aussi — le mode ne fait que l'imposer, il ne le décrit pas.
    */
   format?: "json";
+  /** Reçoit la consommation de la réponse, qu'elle serve ou non (`lecture/depense.ts`). */
+  surUsage?: SurUsage;
 }): Promise<DeepSeekResult> {
   const model = input.model ?? DEEPSEEK_MODELS[input.role];
   const body: Record<string, unknown> = {
@@ -142,6 +145,12 @@ export async function callDeepSeek(input: {
     throw new DeepSeekError("réponse DeepSeek illisible", 502, true);
   }
 
+  const usage = {
+    tokensIn: parsed.usage?.prompt_tokens ?? null,
+    tokensOut: parsed.usage?.completion_tokens ?? null,
+  };
+  input.surUsage?.(usage);
+
   const choice = parsed.choices?.[0]?.message;
   const answer = (choice?.content ?? "").trim();
   if (!answer) throw new DeepSeekError("réponse DeepSeek vide", 502, true);
@@ -151,8 +160,7 @@ export async function callDeepSeek(input: {
     role: input.role,
     answer,
     reasoning: choice?.reasoning_content?.trim() || null,
-    tokensIn: parsed.usage?.prompt_tokens ?? null,
-    tokensOut: parsed.usage?.completion_tokens ?? null,
+    ...usage,
     latencyMs,
     ...(ARRETS_QUI_COUPENT.has(parsed.choices?.[0]?.finish_reason ?? "") ? { coupee: true } : {}),
   };

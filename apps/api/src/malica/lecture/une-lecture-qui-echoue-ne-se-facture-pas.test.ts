@@ -478,6 +478,118 @@ describe("une lecture qui échoue ne se facture pas", { skip: !BASE_CONFIGUREE }
     assert.equal(rendu.contract, "extract.v1.partiel");
   });
 
+  /*
+   * ============================ CE QUI NE SE FACTURE PAS SE COMPTE QUAND MÊME (25 décembre 2026)
+   *
+   * Le client ne paie que ce qui lui est rendu ; le fournisseur, lui, facture chaque appel. Les
+   * plafonds lisent `agents.agent_runs` : une lecture écartée ou échouée y manquait.
+   */
+  const VISION = "qwen-vl-ocr-2025-11-20";
+  const paye = (l: VisionRead, jetons: number): VisionRead => ({
+    ...l,
+    readModel: VISION,
+    selectModel: "deepseek-chat",
+    releve: { latencyMs: 1, tokensIn: jetons, tokensOut: 1 },
+    designation: { latencyMs: 1, tokensIn: jetons + 1, tokensOut: 1 },
+  });
+  /** Les lignes payées du journal d'une pièce : agent, état, jetons d'entrée. */
+  async function payees(pieceId: string): Promise<string[]> {
+    const { rows } = await admin.query<{ l: string }>(
+      `select agent || ' ' || status || ' ' || tokens_in as l from agents.agent_runs
+        where piece_id = $1 and tokens_in is not null order by tokens_in`,
+      [pieceId],
+    );
+    return rows.map((r) => r.l);
+  }
+  /** Un lecteur qui paie un appel perdu (`jetons`) avant de rendre, ou de tomber. */
+  const avecUnPerdu = (l: Lecteurs, jetons: number): Lecteurs => ({
+    ...l,
+    lire: async (p) => {
+      await p.depense
+        ?.payer({ organe: "designation", modele: "claude-sonnet-5-5", role: "chat" }, async (u) => {
+          u({ tokensIn: jetons, tokensOut: 1 });
+          throw new Error("coupée");
+        })
+        .catch(() => undefined);
+      return l.lire(p);
+    },
+  });
+
+  it("un rattrapage écarté se journalise à part, sans doubler la lecture retenue", async () => {
+    const piece = await deposer(orgLibre, "cout-ecarte", "partage");
+    const modele = lecteurs([
+      () => paye(lecturePartielle("qwen-vl-ocr"), 100),
+      () => paye(lecturePartielle("PP-OCR"), 200),
+    ]);
+    const rendu = await readPieceFlow(apiEnObservation(), piece, modele);
+    assert.equal(modele.appels, 2);
+    assert.deepEqual(await payees(piece), [
+      "malica.lecture.releve ok 100",
+      "malica.lecture.designation ok 101",
+      "malica.lecture.releve.ecartee ok 200",
+      "malica.lecture.designation.ecartee ok 201",
+    ]);
+    assert.deepEqual(
+      rendu.journal?.map((j) => j.agent),
+      ["malica.lecture.releve", "malica.lecture.designation"],
+      "la lecture rendue ne dit que les siennes",
+    );
+    assert.equal(await compter(piece), 1, "le client ne paie qu'une lecture");
+  });
+
+  it("une lecture qui tombe après des appels payés les journalise, et ne se facture pas", async () => {
+    const perdue = await deposer(orgLibre, "cout-lecteur-tombe", "partage");
+    await assert.rejects(
+      readPieceFlow(
+        apiDEssai(),
+        perdue,
+        avecUnPerdu(
+          lecteurs([
+            () => {
+              throw new Error("modèle indisponible");
+            },
+          ]),
+          300,
+        ),
+      ),
+      /modèle indisponible/,
+    );
+    assert.deepEqual(await payees(perdue), ["malica.lecture.designation.perdu error 300"]);
+    assert.equal(await compter(perdue), 0);
+
+    const refusee = await deposer(orgLibre, "cout-persistance-refusee", "partage");
+    await assert.rejects(
+      readPieceFlow(
+        apiQuiLeveSur("persisterLecture"),
+        refusee,
+        lecteurs([() => paye(lectureComplete("PP-OCR"), 400)]),
+      ),
+      /persisterLecture refusée/,
+    );
+    assert.deepEqual(await payees(refusee), [
+      "malica.lecture.releve.ecartee ok 400",
+      "malica.lecture.designation.ecartee ok 401",
+    ]);
+    assert.equal(await compter(refusee), 0);
+  });
+
+  it("un échec APRÈS le journal n'inscrit pas la dépense deux fois", async () => {
+    const piece = await deposer(orgLibre, "cout-une-fois", "partage");
+    await assert.rejects(
+      readPieceFlow(
+        apiQuiLeveSur("analyser"),
+        piece,
+        avecUnPerdu(lecteurs([() => paye(lectureComplete("PP-OCR"), 500)]), 499),
+      ),
+      /analyser refusée/,
+    );
+    assert.deepEqual(await payees(piece), [
+      "malica.lecture.designation.perdu error 499",
+      "malica.lecture.releve ok 500",
+      "malica.lecture.designation ok 501",
+    ]);
+  });
+
   it("une pièce déjà lue est refusée AVANT tout modèle, et reste comptée une fois", async () => {
     const piece = await deposer(orgLibre, "relue", "partage");
     await readPieceFlow(apiDEssai(), piece, lecteurs([() => lectureComplete("pdf-text")]));

@@ -56,6 +56,7 @@ import {
   type CasesDuMatricule,
   type Relire,
 } from "./cases-de-la-carte.ts";
+import type { Depense, Usage } from "./depense.ts";
 import { RIEN_NE_PART, type PorteDEnvoi } from "./envoi-externe.ts";
 import { lireLaPieceTypee } from "./hors-facture/lecture-typee.ts";
 import { relireDesCellules } from "./paddle.ts";
@@ -507,12 +508,18 @@ N'invente aucun champ. Une carte illisible se rend entièrement à null : c'est 
  * Le départage : le désignateur désigne les champs vides, la valeur se relit au plan. Toute
  * panne (réseau, réponse illisible) rend la carte telle que le moteur l'a lue.
  */
+type NoterLeDepartage = (
+  resultat: DeepSeekResult | null,
+  erreur?: unknown,
+  usage?: Usage,
+) => Promise<void>;
+
 async function departager(
   tokens: readonly PageToken[],
   lue: CarteSurLePlan,
   contexte: ContexteDuSudoku,
   cle: string,
-  noter: ((resultat: DeepSeekResult | null, erreur?: unknown) => Promise<void>) | undefined,
+  noter: NoterLeDepartage | undefined,
   envoi: PorteDEnvoi,
 ): Promise<{ lue: CarteSurLePlan; passe: DeepSeekResult | null }> {
   const demandes: ChampDesigne[] = [...lue.vides, "etablissement"];
@@ -524,11 +531,14 @@ async function departager(
     .join("\n")
     .slice(0, 60_000);
   let passe: DeepSeekResult;
+  // Une réponse vide ou illisible se paie aussi : sa consommation part au journal avec l'erreur.
+  let usage: Usage | undefined;
   try {
     passe = await envoi.envoyer("texte", () =>
       callDeepSeek({
         apiKey: cle,
         role: "reasoner",
+        surUsage: (u) => (usage = u),
         messages: [
           { role: "system", content: SYSTEM_CARTE },
           {
@@ -544,7 +554,7 @@ async function departager(
       }),
     );
   } catch (erreur) {
-    await noter?.(null, erreur).catch(() => undefined);
+    await noter?.(null, erreur, usage).catch(() => undefined);
     console.error("[carte] départage indisponible : la lecture du moteur est rendue", erreur);
     return { lue, passe: null };
   }
@@ -598,7 +608,9 @@ export async function lireCarteFiscale(params: {
    * Reçoit l'appel au désignateur, réussi ou non, pour le journal des agents. Absent, rien
    * n'est journalisé (la carte d'une personne sans dossier).
    */
-  noter?: (resultat: DeepSeekResult | null, erreur?: unknown) => Promise<void>;
+  noter?: NoterLeDepartage;
+  /** Où se notent les relevés payés chez le modèle de vision ; l'appelant les journalise. */
+  depense?: Depense;
   /** Ce qui peut partir chez un fournisseur extérieur (`envoi-externe.ts`). Absent : rien. */
   envoi?: PorteDEnvoi;
   /** Le port de la relecture des cases (`relireDesCellules`) ; les épreuves le simulent. */
@@ -621,6 +633,7 @@ export async function lireCarteFiscale(params: {
       // Une carte photographiée sur un fond sombre garde ses pixels (`ref.grilles.cadrer_la_feuille`).
       ...(params.contexte.contexte.cadrerLaFeuille ? { cadrer: true } : {}),
       envoi,
+      ...(params.depense ? { depense: params.depense } : {}),
     });
   } catch (erreur) {
     /*

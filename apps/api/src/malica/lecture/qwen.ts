@@ -19,6 +19,7 @@
 import { origineQwen } from "@malica/socle/origine-qwen";
 import { modeleOcr } from "../modeles.ts";
 
+import type { SurUsage } from "./depense.ts";
 import type { PageToken } from "./token-plan.ts";
 import { decouperEnMots, type Boite } from "./mots.ts";
 
@@ -161,6 +162,8 @@ export async function lireAvecQwen(input: {
   parseJson: (texte: string) => unknown;
   page?: number;
   signal?: AbortSignal;
+  /** Reçoit la consommation de la réponse, qu'elle serve ou non (`depense.ts`). */
+  surUsage?: SurUsage;
 }): Promise<QwenLecture> {
   const { url, apiKey, model } = config();
 
@@ -223,6 +226,12 @@ export async function lireAvecQwen(input: {
     };
     usage?: { input_tokens?: number; output_tokens?: number };
   };
+
+  // Payée, qu'elle soit tronquée, vide ou sans mot situé.
+  input.surUsage?.({
+    tokensIn: json.usage?.input_tokens ?? null,
+    tokensOut: json.usage?.output_tokens ?? null,
+  });
 
   const choix = json.output?.choices?.[0];
   if (choix?.finish_reason === "length") {

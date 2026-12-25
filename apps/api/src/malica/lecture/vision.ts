@@ -26,6 +26,7 @@ import {
   ReponseInutilisable,
 } from "./designation.ts";
 import { repairArticles } from "./article-repair.ts";
+import { Depense, type SurUsage } from "./depense.ts";
 import { RIEN_NE_PART, type PorteDEnvoi } from "./envoi-externe.ts";
 import { extrairePagesScannees, pagesDessineesDuPdf } from "./pdf-image.ts";
 import {
@@ -43,7 +44,7 @@ import {
   type PertesAdmises,
 } from "./pdf-text.ts";
 import { BANDES_MAX, decouperEnBandes, fusionnerBandes } from "./bandes.ts";
-import { PanneFournisseur } from "../../fabrique/travaux-execution.ts";
+import { PanneFournisseur, qualifierEchec } from "../../fabrique/travaux-execution.ts";
 import { lireAvecQwen, QwenError } from "./qwen.ts";
 import { recollerLesMilliers } from "./recoller-les-milliers.ts";
 import type { MarqueDeLaPage } from "@malica/socle/ports/malica";
@@ -607,6 +608,7 @@ function estTronque(e: unknown): boolean {
 async function lireUnePage(
   image: { dataUrl: string; page: number },
   envoi: PorteDEnvoi,
+  depense: Depense,
 ): Promise<{
   tokens: PageToken[];
   tokensIn: number;
@@ -615,12 +617,15 @@ async function lireUnePage(
   const uneBande = (dataUrl: string) =>
     withRetry(`relevé page ${image.page}`, () =>
       envoi.envoyer("image", () =>
-        lireAvecQwen({
-          dataUrl,
-          parseJson: parseJsonLoose,
-          page: image.page,
-          signal: AbortSignal.timeout(DELAI_RELEVE_MS),
-        }),
+        depense.payer({ organe: "releve", modele: modeleOcr(), role: "vision" }, (surUsage) =>
+          lireAvecQwen({
+            dataUrl,
+            parseJson: parseJsonLoose,
+            page: image.page,
+            signal: AbortSignal.timeout(DELAI_RELEVE_MS),
+            surUsage,
+          }),
+        ),
       ),
     ).catch((e: unknown) => {
       // La clé refusée : le modèle est suspendu, et la pièce le dit par un code.
@@ -645,6 +650,7 @@ async function lireUnePage(
     let entree = 0;
     let sortie = 0;
     let tropDense = false;
+    const depuis = depense.nombre;
     for (const bande of bandes) {
       try {
         const lu = await uneBande(bande.dataUrl);
@@ -654,6 +660,8 @@ async function lireUnePage(
       } catch (e) {
         if (!estTronque(e)) throw e;
         tropDense = true;
+        // Les bandes déjà lues de ce découpage ne servent pas : le suivant relit toute la page.
+        depense.perdre(depuis, "bandes_abandonnees");
         break;
       }
     }
@@ -949,6 +957,8 @@ export interface ParamsDeReleve {
   surLeTableau?: (tokens: PageToken[]) => void;
   /** Ce qui peut partir chez un fournisseur extérieur (`envoi-externe.ts`). Absent : rien. */
   envoi?: PorteDEnvoi;
+  /** Où se notent les appels payés (`depense.ts`) ; l'appelant les journalise. */
+  depense?: Depense;
 }
 
 /**
@@ -984,6 +994,7 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
   // Le modèle de vision est chez un fournisseur extérieur : il faut qu'il réponde ET que
   // l'organisation laisse partir une image.
   const envoi = params.envoi ?? RIEN_NE_PART;
+  const depense = params.depense ?? new Depense();
   const visionLa = visionDisponible() && envoi.permet("image");
 
   // Un PDF émis par un logiciel porte déjà son texte et sa géométrie : aucun
@@ -1054,7 +1065,7 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
       // Le modèle ne voit qu'une image à la fois : la page réelle du PDF lui
       // est imposée, sinon deux pages porteraient les mêmes `page.ordinal` et
       // une citation désignerait deux tokens différents.
-      const lu = await lireUnePage(image, envoi);
+      const lu = await lireUnePage(image, envoi, depense);
       tokens.push(...lu.tokens);
       entree += lu.tokensIn;
       sortie += lu.tokensOut;
@@ -1082,7 +1093,7 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
   if (parPaddle.releve) return parPaddle.releve;
   if (!visionLa) throw sansLecteur(parPaddle.tente);
 
-  const lecture = await lireUnePage({ dataUrl: params.dataUrl, page: 1 }, envoi);
+  const lecture = await lireUnePage({ dataUrl: params.dataUrl, page: 1 }, envoi, depense);
   return {
     tokens: lecture.tokens,
     marques: [],
@@ -1130,6 +1141,7 @@ async function releverSousLesBornes(
     ...(params.bytes ? { bytes: params.bytes } : {}),
     ...(params.pertesAdmises ? { pertesAdmises: params.pertesAdmises } : {}),
     ...(params.envoi ? { envoi: params.envoi } : {}),
+    ...(params.depense ? { depense: params.depense } : {}),
   });
   return relu.tokens.length > 0 ? relu : null;
 }
@@ -1268,6 +1280,11 @@ export async function runVisionRead(params: {
   sansCoucheTexte?: boolean;
   /** Ce qui peut partir chez un fournisseur extérieur (`envoi-externe.ts`). Absent : rien. */
   envoi?: PorteDEnvoi;
+  /**
+   * Où se notent les appels payés. La lecture rendue compte les siens (`releve`, `designation`) ;
+   * l'appelant journalise en plus `depense.perdus`, ou `depense.tous` si la lecture a levé.
+   */
+  depense?: Depense;
   /** Ce que la couche de texte peut avoir perdu et se croire (règles de lecture du pack). */
   pertesAdmises?: PertesAdmises;
   /** Les premières pages d'un PDF relues en image (`lecture.pages_max`). */
@@ -1348,6 +1365,7 @@ export async function runVisionRead(params: {
 }): Promise<VisionRead> {
   const started = Date.now();
   const envoi = params.envoi ?? RIEN_NE_PART;
+  const depense = params.depense ?? new Depense();
 
   // ---- Passe 1 : le relevé. Ce qui est écrit, rien de plus.
   //
@@ -1373,6 +1391,7 @@ export async function runVisionRead(params: {
         ...(params.pertesAdmises ? { pertesAdmises: params.pertesAdmises } : {}),
         ...(params.pagesMax === undefined ? {} : { pagesMax: params.pagesMax }),
         envoi,
+        depense,
       });
   const finReleve = Date.now();
   // L'œil a regardé, et n'a rien lu d'exploitable. Même contrat : un code.
@@ -1471,7 +1490,10 @@ export async function runVisionRead(params: {
    */
   const grilleTypee = params.grilleHorsFacture ? await params.grilleHorsFacture(tokens) : null;
   if (grilleTypee !== null) {
-    const relu = await releverSousLesBornes(params, pass1, grilleTypee);
+    const depuis = depense.nombre;
+    const relu = await releverSousLesBornes({ ...params, depense }, pass1, grilleTypee);
+    // La lecture compte son premier relevé (`releve`) : ce que le second a payé se note à part.
+    depense.perdre(depuis, "second_releve");
     const lu = relu ?? { ...pass1, tokens };
     return {
       tokens: lu.tokens,
@@ -1560,11 +1582,25 @@ export async function runVisionRead(params: {
 
 Tiers déjà enregistrés pour ce dossier. Ils servent à RECONNAÎTRE une raison sociale que le relevé a pu abîmer — « REAM OPTI » pour « DREAM OPTIC ». Tu désignes toujours un token du plan, jamais une entrée de cette liste : elle aide à lire, elle ne remplace pas ce qui est imprimé.\n${tiersText}\n\nCodes de taux autorisés :\n${ratesText}\n\nCodes de droits hors TVA autorisés :\n${chargesText}\n\nPlan de tokens — une ligne par mot, colonnes séparées par une tabulation :\npage.ordinal\tx0,y0,x1,y1\ttexte\nLes coordonnées sont normalisées entre 0 et 1, l'origine en haut à gauche : deux mots de même y appartiennent à la même ligne imprimée, et x croît de gauche à droite.\n\n${planText}`,
   };
-  const appeler = params.designation.appeler ?? appelerUnMaillon;
+  const appeler =
+    params.designation.appeler ??
+    ((m: MaillonDeDesignation, i: InviteDeDesignation) => appelerUnMaillon(m, i, depense));
   const issue = await designerEnChaine({
     chaine: await params.designation.chaine(),
     appeler: (m) =>
-      envoi.envoyer("texte", async () => lireLaReponse(await appeler(m, invite), tokens)),
+      envoi.envoyer("texte", () => {
+        const depuis = depense.nombre;
+        return depense
+          .tenter(async () => lireLaReponse(await appeler(m, invite), tokens))
+          .catch((e: unknown) => {
+            // Payé, et rien d'utilisable : vide ou refusé. Le fournisseur a répondu, ce n'est
+            // pas une panne (`designerEnChaine`).
+            const aRepondu = depense.nombre > depuis && qualifierEchec(e) !== "panne_fournisseur";
+            throw aRepondu && !(e instanceof ReponseInutilisable)
+              ? new ReponseInutilisable(e instanceof Error ? e.message : String(e))
+              : e;
+          });
+      }),
   });
 
   if (issue.issue === "arretee") return arretee(issue.motif, issue.bascules);
@@ -1642,9 +1678,11 @@ function lireLaReponse(
 async function appelerUnMaillon(
   m: MaillonDeDesignation,
   invite: InviteDeDesignation,
+  depense: Depense,
 ): Promise<ReponseDeDesignation> {
   const delai = DELAI_DESIGNATION_MS[m.fournisseur];
-  return withRetry(`désignation ${m.modele}`, async () => {
+  const qui = { organe: "designation", modele: m.modele, role: m.role } as const;
+  const uneFois = async (surUsage: SurUsage) => {
     let res: ReponseDeDesignation;
     if (m.fournisseur === "anthropic") {
       res = await callClaude({
@@ -1653,6 +1691,7 @@ async function appelerUnMaillon(
         system: invite.system,
         user: invite.user,
         signal: AbortSignal.timeout(delai),
+        surUsage,
       });
     } else {
       const cle = process.env["DEEPSEEK_API_KEY"]?.trim();
@@ -1664,6 +1703,7 @@ async function appelerUnMaillon(
         role: m.role,
         model: m.modele,
         signal: AbortSignal.timeout(delai),
+        surUsage,
         messages: [
           { role: "system", content: invite.system },
           { role: "user", content: invite.user },
@@ -1673,5 +1713,6 @@ async function appelerUnMaillon(
     // Coupée, elle se refuse telle quelle (`lireLaReponse`) : la reposer la couperait de même.
     if (!res.coupee) parseJsonLoose(res.answer);
     return res;
-  });
+  };
+  return withRetry(`désignation ${m.modele}`, () => depense.payer(qui, uneFois));
 }
