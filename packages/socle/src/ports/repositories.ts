@@ -3,7 +3,7 @@ import type {
   LigneDEcritureBancaire,
 } from "../engines/banque/ecriture-de-ligne.ts";
 import type { FactureOuverte } from "../engines/banque/reglement-de-ligne.ts";
-import type { ReleveAImporter } from "../engines/banque/releve-a-importer.ts";
+import type { ReleveLu } from "../engines/banque/releve-a-importer.ts";
 import type { QualificationDeRetenue, TauxDeRetenue } from "../use-cases/retenue-au-reglement.ts";
 /**
  * Ports du domaine. Les écrans ne connaissent que ce vocabulaire :
@@ -657,6 +657,12 @@ export interface TelephoneExamine {
   exemple: string | null;
 }
 
+/** Un pays proposé pour l'identifiant fiscal d'un client étranger. */
+export interface PaysDIdentifiantFiscal {
+  pays: string;
+  formeConnue: boolean;
+}
+
 /** Une juridiction que le produit sait traiter, telle que le référentiel la déclare. */
 export interface Juridiction {
   jurisdiction: string;
@@ -670,6 +676,12 @@ export interface ReferentialRepository {
   indicatifsTelephoniques(): Promise<IndicatifTelephonique[]>;
   /** Ce que la base dit d'un téléphone saisi pour ce pays (la règle de la porte). */
   examinerTelephone(pays: string, saisie: string): Promise<TelephoneExamine>;
+  /**
+   * Les pays qu'on peut donner à l'identifiant fiscal d'un client étranger : ceux dont la forme
+   * est connue (`formeConnue`), et ceux du référentiel des indicatifs. Un autre pays se dit par
+   * son code ; une forme connue n'est pas un identifiant vérifié.
+   */
+  paysDesIdentifiantsFiscaux(): Promise<PaysDIdentifiantFiscal[]>;
   activePack(jurisdiction: string): Promise<JurisdictionPack | null>;
   /** Les taux du pack. Le libelle est traduit : il descend a l ecran. */
   taxRates(packId: string, jurisdiction: string, locale?: string): Promise<TaxRate[]>;
@@ -1657,6 +1669,18 @@ export interface MatriculesLus {
   client: MatriculeLu | null;
 }
 
+/**
+ * L'identifiant fiscal ÉTRANGER du client (`PieceDossier.identifiantEtranger`) : dit au crayon
+ * (`dit`), il l'emporte sur la lecture. `pays` est nul quand la forme ne le dit pas. Une forme
+ * reconnue n'est pas un identifiant vérifié.
+ */
+export interface IdentifiantEtranger {
+  pays: string | null;
+  valeur: string;
+  champ: string;
+  dit: boolean;
+}
+
 /** La TVA de chaque taux et leur total, prouvés par le jugement (`PieceDossier.tvaDuJugement`). */
 export interface TvaDuJugement {
   total: string;
@@ -1751,6 +1775,7 @@ export interface PieceDossier {
   ttcImprime?: { valeur: string; prouvee: boolean } | null;
   /** Les matricules fiscaux lus, émetteur et client, avec le champ qui les cite. */
   matricules?: MatriculesLus;
+  identifiantEtranger?: IdentifiantEtranger | null;
   /**
    * Où elle en est chez le cabinet — envoyée, vue, corrigée, prise en charge —
    * ou `null` si elle n'y est jamais partie. Le mot se dérive au Socle
@@ -3800,6 +3825,12 @@ export interface BanqueRepository {
    */
   releveLu(tenantId: string, pieceId: string): Promise<ReleveDUnePiece | null>;
   /** Importer les lignes d'un relevé lu sur le compte choisi, relues par le serveur. */
+  /**
+   * Les relevés que Malica a lus dans un dossier, les plus récents d'abord, chacun jugé comme à
+   * l'import : il se ferme et s'importe, il ne se ferme pas (et où), ou ses lignes sont déjà à la
+   * banque. Rien n'est écrit (maquette « Importer un relevé lu » du 23 décembre 2026).
+   */
+  relevesLus(tenantId: string): Promise<ReleveDuDossier[]>;
   importerLeReleveLu(input: {
     tenantId: string;
     pieceId: string;
@@ -3808,13 +3839,23 @@ export interface BanqueRepository {
 }
 
 /** Un relevé lu, face à la banque du dossier. */
-export type ReleveDUnePiece = ReleveAImporter & {
+export type ReleveDUnePiece = ReleveLu & {
   /** Le seul compte ouvert que le RIB lu désigne ; `null` : la personne choisit, ou en ouvre un. */
   compteId: string | null;
   /** Ses lignes déjà déposées à la banque. */
   importees: BankStatementLine[];
   /** Le compte comptable qu'un compte bancaire à ouvrir propose, au paramétrage du dossier. */
   compteAOuvrir: { code: string; libelle: string } | null;
+};
+
+/** Un relevé lu d'un dossier, avec la pièce qui le porte. */
+export type ReleveDuDossier = ReleveDUnePiece & {
+  pieceId: string;
+  /** Le jour où la pièce est arrivée, au fuseau du dossier (ISO). */
+  recueLe: string;
+  /** La forme de la pièce : `pdf`, `photo`… (`capture.pieces.source`). */
+  source: string;
+  pages: number | null;
 };
 
 /** L'écriture qu'une sortie du relevé peut recevoir (24 décembre 2026). */

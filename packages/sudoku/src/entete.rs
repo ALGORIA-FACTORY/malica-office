@@ -84,6 +84,11 @@ pub struct Valeur {
 pub struct Cote {
     pub matricule: Option<Valeur>,
     pub nom: Option<Valeur>,
+    /// L'identifiant fiscal ÉTRANGER de la partie (`client_etranger` de l'op), quand aucun
+    /// matricule de la juridiction n'est lu pour elle : sa forme est reconnue, jamais prouvée —
+    /// rien ici ne le vérifie. Il n'est jamais rendu comme un matricule.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub identifiant_etranger: Option<Valeur>,
 }
 
 #[derive(Serialize, Clone)]
@@ -126,6 +131,9 @@ pub struct OpParties {
     /// Le contact de l'émetteur (`telephone_email_emetteur`) : les lignes de son bloc qui
     /// s'ouvrent sur un repère de ce champ (« Tél : », « Fax : », « E-mail : »).
     contact_emetteur: Option<usize>,
+    /// L'identifiant fiscal étranger du client (`client_etranger`) : son format est la réunion
+    /// des formes étrangères que le pack reçoit, ses repères ceux du champ.
+    client_etranger: Option<usize>,
 }
 
 fn cle_op(e: &Value, k: &str) -> Option<String> {
@@ -175,6 +183,7 @@ pub fn lire_op(grille: &Grille, e: &Value) -> Result<OpParties, String> {
         adresse_emetteur: facultatif("adresse_emetteur")?,
         adresse_client: facultatif("adresse_client")?,
         contact_emetteur: facultatif("contact_emetteur")?,
+        client_etranger: facultatif("client_etranger")?,
     })
 }
 
@@ -2563,6 +2572,39 @@ fn prouver_l_en_tete(
                 .collect()
         })
         .unwrap_or_default();
+    // L'identifiant fiscal ÉTRANGER du client (`client_etranger`, migration 20261231685000) :
+    // ses écritures au format (la réunion des formes étrangères du pack), hors de tout matricule
+    // lu, dont l'une au moins est désignée par un repère de son champ. Une seule valeur, sinon
+    // rien : il ne départage jamais deux lectures.
+    let etranger: Option<(String, Vec<Occ>)> = op.client_etranger.and_then(|c| {
+        let code = grille.champs[c].format_code.as_ref()?;
+        let motif = entree.pack.formats.get(code)?;
+        let re_e = Regex::new(&format!("(?:{motif})")).ok()?;
+        let pris: BTreeSet<usize> = occs
+            .iter()
+            .chain(invalides.iter())
+            .flat_map(|o| o.jetons.iter().copied())
+            .collect();
+        let lues: Vec<Occ> = page
+            .matricules(&re_e, None)
+            .into_iter()
+            .filter(|o| o.jetons.iter().all(|t| !pris.contains(t)))
+            .collect();
+        let ancrees: BTreeSet<String> = lues
+            .iter()
+            .filter(|o| {
+                page.etiquette(o.jetons[0], &o.prefixe)
+                    .is_some_and(|et| et.champs.contains(&c))
+            })
+            .map(|o| o.valeur.clone())
+            .collect();
+        if ancrees.len() != 1 {
+            return None;
+        }
+        let v = ancrees.into_iter().next()?;
+        let siennes: Vec<Occ> = lues.into_iter().filter(|o| o.valeur == v).collect();
+        Some((v, siennes))
+    });
     let mut par_valeur: BTreeMap<String, Vec<&Occ>> = BTreeMap::new();
     for o in &occs {
         par_valeur.entry(o.valeur.clone()).or_default().push(o);
@@ -2759,7 +2801,7 @@ fn prouver_l_en_tete(
                 lus,
             };
         }
-        if autres.is_empty() {
+        if autres.is_empty() && etranger.is_none() {
             return Resultat {
                 parties: Some(vide("signale", "seul le matricule du dossier est lu")),
                 statut: "indeterminee",
@@ -2839,6 +2881,23 @@ fn prouver_l_en_tete(
             }
         }
         Some(o)
+    } else if autres.is_empty() && !d_lu {
+        // Le dossier n'est pas lu et aucun autre matricule (sens déclaré) : pas de contrepartie.
+        None
+    } else if autres.is_empty() {
+        // Seul le matricule du dossier est lu, et l'identifiant ÉTRANGER d'une autre partie : le
+        // bloc qui le porte vote, comme celui d'un matricule. Il n'est pas une contrepartie
+        // prouvée : rien ne le rapproche d'un tiers connu.
+        if let Some((_, siennes)) = &etranger {
+            for o in siennes {
+                match page.bloc(o.jetons[0], &libelles).map(|l| l.camp) {
+                    Some(Camp::Client) => votes.push(Sens::Vente),
+                    Some(Camp::Emetteur) => votes.push(Sens::Achat),
+                    None => {}
+                }
+            }
+        }
+        None
     } else {
         // Plus de deux matricules : le dossier se place par ses seuls repères, et la
         // contrepartie est l'unique autre ancré au camp opposé.
@@ -2889,6 +2948,18 @@ fn prouver_l_en_tete(
             };
         }
         (Some(d), _, _, _) => (d, true),
+        // L'identifiant étranger ne sert qu'à la VENTE (le client d'une vente à l'export) : un
+        // achat à un fournisseur étranger n'est pas ce champ, et reste muet comme avant.
+        (None, Some(Sens::Vente), _, None) if autres.is_empty() && etranger.is_some() => {
+            (Sens::Vente, false)
+        }
+        (None, _, _, None) if autres.is_empty() && etranger.is_some() => {
+            return Resultat {
+                parties: Some(vide("signale", "seul le matricule du dossier est lu")),
+                statut: "indeterminee",
+                lus,
+            };
+        }
         (None, _, _, None) => {
             let raison = if votes.is_empty() {
                 "aucun indice de sens"
@@ -2959,7 +3030,7 @@ fn prouver_l_en_tete(
     };
     let mut cote_dossier = Cote {
         matricule: od.map(|o| valeur(&page, &o.jetons, d.clone(), "prouve")),
-        nom: None,
+        ..Cote::default()
     };
     let mut cote_autre = Cote {
         matricule: autre.zip(oa).map(|(a, o)| {
@@ -2971,7 +3042,7 @@ fn prouver_l_en_tete(
                 if corrobore { "prouve" } else { "signale" },
             )
         }),
-        nom: None,
+        ..Cote::default()
     };
 
     if let Some(rs) = dossier.raison_sociale.as_deref() {
@@ -3105,10 +3176,34 @@ fn prouver_l_en_tete(
             // E-15 : affirmé comme émetteur par la lecture sans IA).
             .filter(|v| !rejete(v));
     }
+    // L'identifiant ÉTRANGER du client d'une vente, quand aucun matricule de la juridiction
+    // n'est lu pour lui : rendu `conforme` (sa forme est reconnue, rien ne le vérifie), jamais
+    // comme son matricule. Il désigne le bloc où chercher le nom du client.
+    let etranger_retenu = autre.is_none() && camp_autre == Camp::Client && etranger.is_some();
+    if let (true, Some((v, siennes))) = (etranger_retenu, &etranger) {
+        let occs_e = par_hauteur(&page, siennes.iter().collect());
+        cote_autre.identifiant_etranger =
+            Some(valeur(&page, &occs_e[0].jetons, v.clone(), "conforme"));
+        if cote_autre.nom.is_none() {
+            let libelle = occs_e.iter().find_map(|o| {
+                camp_de(o)
+                    .filter(|(c, _)| *c == camp_autre)
+                    .and_then(|(_, l)| l)
+            });
+            cote_autre.nom = page
+                .nom_inconnu(&occs_e, libelle, &formes)
+                .map(|j| {
+                    let statut = if assure(&j) { "conforme" } else { "signale" };
+                    valeur(&page, &j, page.texte(&j), statut)
+                })
+                .filter(|v| !rejete(v))
+                .or_else(|| tete_du_bloc(&occs_e));
+        }
+    }
     // Aucun matricule VALIDE de l'autre partie, mais un seul matricule INVALIDE hors du
     // dossier : il se rend « à vérifier » (jamais prouvé, rien ne bloque : l'utilisateur le
     // corrige au crayon), et il désigne le bloc où chercher le nom de la partie.
-    if autre.is_none() {
+    if autre.is_none() && !etranger_retenu {
         let noyau_du_dossier = sans_lettre(&d);
         let siens: Vec<&Occ> = invalides
             .iter()
@@ -3161,6 +3256,10 @@ fn prouver_l_en_tete(
             champs.insert(grille.champs[c].code.clone(), champ_de(v));
             lus.push((c, v.valeur.clone()));
         }
+    }
+    if let (Some(c), Some(v)) = (op.client_etranger, &client.identifiant_etranger) {
+        champs.insert(grille.champs[c].code.clone(), champ_de(v));
+        lus.push((c, v.valeur.clone()));
     }
     // Les groupes du matricule de l'émetteur (« 2815004Q/A/M/000 » → « A/M/000 ») : le
     // noyau (la longueur de la règle de la lettre), la lettre s'il y en a une, un séparateur.
