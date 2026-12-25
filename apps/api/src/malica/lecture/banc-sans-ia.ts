@@ -856,6 +856,27 @@ export async function mesurerLaPiece(
       texteExact,
       parVision,
     );
+  // Comme la production (`sudoku.ts`, `relireLesCasesEtLesDuels`) : la première demande du
+  // moteur, tant que les lignes ne sont pas prouvées.
+  const relireEnGrand = (
+    tokens: PageToken[],
+    avant: SortieDuSudoku,
+    c: ContexteDuSudoku,
+    d: DeviseLue,
+    marques: readonly MarqueDeLaPage[] | undefined,
+  ) => {
+    const demandes: DemandeHauteDefinition[] = [];
+    const noter = (entree: EntreeDuSudoku) => {
+      const s = moteur(entree);
+      if (s.ombre?.demande_relecture_fhd) demandes.push(s.ombre.demande_relecture_fhd);
+      return s;
+    };
+    if (c.relectureHauteDefinition && avant.lignes?.statut !== "prouve")
+      resoudreSur(tokens, c, d, marques, false, false, noter);
+    return relireLaZoneSignalee(piece, tokens, avant, c, demandes[0], (plan) =>
+      resoudreSur(plan, c, d, marques),
+    );
+  };
   let releve: ReleveGarde;
   try {
     releve = await piece.releve(
@@ -904,6 +925,14 @@ export async function mesurerLaPiece(
             s = s2;
             relue = true;
           }
+        }
+      }
+      if (releve.lecteur === "paddle") {
+        const enGrand = await relireEnGrand(t, s, cf, devise, releve.marques);
+        if (enGrand) {
+          t = enGrand.tokens;
+          s = enGrand.sortie;
+          relue = true;
         }
       }
       // Comme la production (`sudoku.ts`) : un titre qui désigne une AUTRE grille que la facture
@@ -1016,19 +1045,9 @@ export async function mesurerLaPiece(
       );
     }
   }
-  // La zone signalée, relue en grand : comme la production (`sudoku.ts`, `relireLesCasesEtLesDuels`).
+  // La zone signalée, relue en grand, dans la grille de la pièce.
   if (releve.lecteur === "paddle") {
-    const demandes: DemandeHauteDefinition[] = [];
-    const noter = (entree: EntreeDuSudoku) => {
-      const s = moteur(entree);
-      if (s.ombre?.demande_relecture_fhd) demandes.push(s.ombre.demande_relecture_fhd);
-      return s;
-    };
-    resoudreSur(tokens, contexte, devise, releve.marques, exact, false, noter);
-    const demande = sortie.lignes?.statut === "prouve" ? undefined : demandes[0];
-    const relue = await relireLaZoneSignalee(piece, tokens, sortie, contexte, demande, (plan) =>
-      resoudreSur(plan, contexte, devise, releve.marques, exact),
-    );
+    const relue = await relireEnGrand(tokens, sortie, contexte, devise, releve.marques);
     if (relue) ({ tokens, sortie } = relue);
   }
   // Un relevé dont l'en-tête ne se lit pas : ses seuls jetons d'en-tête, relus en grand, comme
