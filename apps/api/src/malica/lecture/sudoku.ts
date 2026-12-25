@@ -112,6 +112,7 @@ import { reperesQuiNommentLeClient } from "./repere-du-client.ts";
 import {
   octetsDuDataUrl,
   type BornesDeLecture,
+  type Lecteur,
   type PageLue,
   type Releve,
   type VisionRead,
@@ -231,7 +232,8 @@ export function champsDeLaGrille(grille: Grille): ChampsDeLaGrille {
  * n'existe. C'est la distinction mesurée sur le banc : sans elle, une quantité
  * ou une année devient un montant qui ferme une somme par hasard.
  */
-const SEPARATEUR = /[.,]/u;
+// « ٫ » est le séparateur décimal arabe (U+066B).
+const SEPARATEUR = /[.,\u066B]/u;
 
 export function jetonsDuSudoku(
   plan: readonly PageToken[],
@@ -268,6 +270,9 @@ export function jetonsDuSudoku(
   const dates = lues.map((d, i) => (horsPiece.has(i) ? { date: null } : d));
   const identifiants = identifiantsDuPlan(plan, contexte.regles, contexte.pack?.formats ?? {});
   const lettres = lettresDuPlan(plan, contexte.regles, contexte.grille, devise);
+  // La couche de texte d'un PDF porte les chiffres arabes eux-mêmes ; aucun autre lecteur n'est
+  // cru sur eux (`treillisMontant`).
+  const lecteur = texteExact ? "pdf-text" : undefined;
   // La découpe multiple ne se lit que pour sa passe d'ombre (Lot 3) : éteinte, rien ne change.
   const lexique = contexte.ombre?.decoupe_multiple ? contexte.pack?.lexique_des_lignes : undefined;
   return plan.map((t, i) => ({
@@ -288,7 +293,7 @@ export function jetonsDuSudoku(
     ...(typeof t.faible === "number" ? { faible: t.faible } : {}),
     ...(typeof t.manque === "number" ? { manque: t.manque } : {}),
     ...(t.relu ? { relu: true } : {}),
-    montants: montantsDuJeton(t.text, devise),
+    montants: montantsDuJeton(t.text, devise, t.luPar ? undefined : lecteur),
     ...dates[i]!,
     ...(identifiants[i]!.length > 0 ? { identifiants: identifiants[i]! } : {}),
     ...(lettres.has(cleDeJeton(t)) ? { lettres: lettres.get(cleDeJeton(t))! } : {}),
@@ -310,13 +315,13 @@ export function jetonsDuSudoku(
  * algoria-018 : « 19 % 2 812,858 534,443. », la TVA d'un taux perdue, la pièce non
  * prouvée.
  */
-function montantsDuJeton(texte: string, devise: DeviseLue): LectureDeMontant[] {
-  const lues = lecturesDuTexte(texte, devise);
+function montantsDuJeton(texte: string, devise: DeviseLue, lecteur?: Lecteur): LectureDeMontant[] {
+  const lues = lecturesDuTexte(texte, devise, lecteur);
   return [...lues, ...substitutionsUnSept(texte, devise, lues)];
 }
 
-function lecturesDuTexte(texte: string, devise: DeviseLue): LectureDeMontant[] {
-  const lues = treillisMontant(texte, devise).map((h) => ({
+function lecturesDuTexte(texte: string, devise: DeviseLue, lecteur?: Lecteur): LectureDeMontant[] {
+  const lues = treillisMontant(texte, devise, lecteur).map((h) => ({
     v: h.millimes,
     forte: h.lecture === "decimale" && SEPARATEUR.test(texte),
   }));
@@ -1839,13 +1844,6 @@ export function champsLusAInscrire(
     ...avecSonAvertissement(champ, citations.length > 0 ? valeur : null, statut, contexte),
   });
 
-  const champs: ChampLuAInscrire[] = Object.entries(sortie.champs).flatMap(([champ, lu]) => {
-    if (lu.statut === "absent") return [];
-    const inst = lu.instances ?? [];
-    if (inst.length > 0) {
-      return inst.map((i) =>
-        ligne(champ, statutDe(champ, lu.statut, i.taux), i.valeur, i.refs, { instance: i.taux }),
-      );
   // Une valeur prouvée au prix d'un chiffre SUBSTITUÉ (« 7,000 » retenu 1,000) n'est pas ce que
   // le jeton cité porte : elle s'inscrit signalée, à vérifier, jamais comme pleinement sûre.
   const substituee = (champ: string, taux?: string): boolean =>
@@ -1854,6 +1852,13 @@ export function champsLusAInscrire(
     );
   const statutDe = (champ: string, statut: string, taux?: string): string =>
     statut === "prouve" && substituee(champ, taux) ? "signale" : statut;
+  const champs: ChampLuAInscrire[] = Object.entries(sortie.champs).flatMap(([champ, lu]) => {
+    if (lu.statut === "absent") return [];
+    const inst = lu.instances ?? [];
+    if (inst.length > 0) {
+      return inst.map((i) =>
+        ligne(champ, statutDe(champ, lu.statut, i.taux), i.valeur, i.refs, { instance: i.taux }),
+      );
     }
     return [ligne(champ, statutDe(champ, lu.statut), lu.valeur, lu.refs)];
   });

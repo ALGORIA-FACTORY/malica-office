@@ -147,4 +147,17 @@ describe("un total imprimé sous son libellé tranche", { skip: !(MOTEUR && BASE
     assert.equal(statut("droit_timbre"), "signale");
     assert.equal(statut("total_ttc"), "prouve");
   });
+
+  it("les montants en chiffres arabes se lisent dans la couche de texte d'un PDF, là seulement", () => {
+    const plan = pied([
+      ["Total HT", "٣٠٠٫٠٠٠"],
+      ["TVA 19 %", "٥٧٫٠٠٠"],
+      ["Total TTC", "٣٥٧٫٠٠٠"],
+    ]);
+    const o = jouer(plan, true);
+    assert.equal(o.issue, "prouvee", JSON.stringify(o));
+    assert.equal(o.champs["total_ht"]?.valeur, "300000");
+    // Un lecteur optique peut rendre ces chiffres inversés : rien n'est lu.
+    assert.notEqual(jouer(plan).issue, "prouvee");
+  });
 });
