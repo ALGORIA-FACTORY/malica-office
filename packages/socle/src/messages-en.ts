@@ -1973,6 +1973,8 @@ export const en: Dict = {
   "cab.reglement.change.aucun": "No exchange difference.",
   "cab.reglement.change.exerciceClos":
     "A financial year has closed since the invoice: if the debt was revalued at closing, record this payment as a free entry.",
+  "cab.retenue.manqueJustification": "To post: write the justification, then check the entry.",
+  "cab.retenue.manqueVerification": "To post: check the entry first.",
   "cab.retenue.nonGardee":
     "The invoice prints a withholding of {montant}, and the full total was paid: no withholding is suggested. Check with the client.",
   "cab.cours.facture": "Invoice rate, {date}: 1 {devise} = {taux} {vers}",

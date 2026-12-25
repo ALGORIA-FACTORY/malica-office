@@ -2163,6 +2163,15 @@ function EcritureDuReglement({
       )}
       {enAttente && !r.inscrite ? (
         <p className="cb-ecr-sens-note">{t("refus.ecriture.annulation_d_abord")}</p>
+      ) : !r.inscrite && r.retenue.cas === "a_confirmer" ? (
+        // Le bouton grisé dit ce qui manque ; un montant illisible se dit sous son champ.
+        <p className="cb-ecr-sens-note">
+          {t(
+            justification.trim()
+              ? "cab.retenue.manqueVerification"
+              : "cab.retenue.manqueJustification",
+          )}
+        </p>
       ) : null}
       {seul && r.inscrite ? (
         <p role="status" className="mt-2 text-[12px] text-signal-ok">

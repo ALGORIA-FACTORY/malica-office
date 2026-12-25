@@ -234,9 +234,12 @@ describe("revue d'une pièce", () => {
       await ouvrirLesReglements();
       const verifier = await screen.findByRole("button", { name: "cab.retenue.preview" });
       expect((verifier as HTMLButtonElement).disabled).toBe(true);
+      // Le bouton grisé dit ce qui manque.
+      expect(screen.getByText("cab.retenue.manqueJustification")).toBeTruthy();
       fireEvent.change(screen.getByLabelText("cab.retenue.taxEvidence"), {
         target: { value: "Attestation d'exonération 118" },
       });
+      expect(screen.getByText("cab.retenue.manqueVerification")).toBeTruthy();
       expect((verifier as HTMLButtonElement).disabled).toBe(false);
       fireEvent.click(verifier);
       await waitFor(() =>

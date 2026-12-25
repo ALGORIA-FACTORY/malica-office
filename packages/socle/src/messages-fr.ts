@@ -2041,6 +2041,9 @@ export const fr = {
   "cab.reglement.change.aucun": "Aucun écart de change.",
   "cab.reglement.change.exerciceClos":
     "Un exercice s’est clos depuis la facture : si la dette a été réévaluée à la clôture, passez ce règlement en écriture libre.",
+  "cab.retenue.manqueJustification":
+    "Pour inscrire : écrivez la justification, puis vérifiez l’écriture.",
+  "cab.retenue.manqueVerification": "Pour inscrire : vérifiez d’abord l’écriture.",
   "cab.retenue.nonGardee":
     "La facture imprime une retenue de {montant}, et le total a été payé : aucune retenue n’est proposée. À vérifier avec le client.",
   "cab.cours.facture": "Cours de la facture, {date} : 1 {devise} = {taux} {vers}",

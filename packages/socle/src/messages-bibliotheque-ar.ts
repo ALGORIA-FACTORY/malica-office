@@ -11,7 +11,7 @@ export const arBibliotheque: MessagesDeLaBibliotheque = {
   "cab.retenue.irBase": "أساس الخصم على الدخل",
   "cab.retenue.qualify": "معالجة الدفع",
   "cab.retenue.withholding": "الخصم من المورد",
-  "cab.retenue.noWithholding": "دون خصم — دفع كلي أو جزئي",
+  "cab.retenue.noWithholding": "دون خصم",
   "cab.retenue.grossSettled": "المبلغ الإجمالي المسدد",
   "cab.retenue.vatSettled": "الأداء ضمن هذا المبلغ",
   "cab.retenue.taxEvidence": "شهادة الخصم أو التبرير الجبائي",

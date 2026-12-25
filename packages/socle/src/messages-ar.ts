@@ -1914,6 +1914,8 @@ export const ar: Dict = {
   "cab.reglement.change.aucun": "لا فارق صرف.",
   "cab.reglement.change.exerciceClos":
     "أُقفلت سنة مالية منذ الفاتورة: إذا أُعيد تقييم الدين عند الإقفال، سجّلوا هذه الدفعة بقيد حر.",
+  "cab.retenue.manqueJustification": "للتسجيل: اكتبوا التبرير ثم تحققوا من القيد.",
+  "cab.retenue.manqueVerification": "للتسجيل: تحققوا من القيد أولاً.",
   "cab.retenue.nonGardee":
     "تطبع الفاتورة خصماً من المورد بقيمة {montant} وقد دُفع المبلغ الجملي: لا يُقترح أي خصم. للتحقق مع الحريف.",
   "cab.cours.facture": "سعر الفاتورة، {date}: \u20661 {devise} = {taux} {vers}\u2069",
