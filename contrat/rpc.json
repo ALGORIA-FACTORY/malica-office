@@ -324,21 +324,9 @@
     "sortir",
     "updateAsset"
   ],
-  "integrations": [
-    "cles",
-    "creerCle",
-    "etat",
-    "revoquerCle"
-  ],
-  "journal": [
-    "consigner",
-    "consignerHorsDossier",
-    "etapes"
-  ],
-  "journalDuJour": [
-    "exporter",
-    "lire"
-  ],
+  "integrations": ["cles", "creerCle", "etat", "revoquerCle"],
+  "journal": ["consigner", "consignerHorsDossier", "etapes"],
+  "journalDuJour": ["exporter", "lire"],
   "office": [
     "book",
     "bookedExtracts",
@@ -410,14 +398,13 @@
     "juridictions",
     "mentionsDuPack",
     "moyensDePaiement",
+    "paysDesIdentifiantsFiscaux",
     "regleDeChange",
     "socleParams",
     "taxRates",
     "typesDeDocument"
   ],
-  "signalements": [
-    "deposer"
-  ],
+  "signalements": ["deposer"],
   "stocks": [
     "addMouvement",
     "categories",

@@ -394,7 +394,12 @@ export interface SortieDuSudoku {
     readonly sens: "achat" | "vente" | null;
     readonly statut: "prouve" | "signale" | "absent";
     readonly emetteur: { readonly matricule: ValeurLue | null; readonly nom: ValeurLue | null };
-    readonly client: { readonly matricule: ValeurLue | null; readonly nom: ValeurLue | null };
+    readonly client: {
+      readonly matricule: ValeurLue | null;
+      readonly nom: ValeurLue | null;
+      /** L'identifiant fiscal ÉTRANGER du client d'une vente : forme reconnue, jamais prouvé. */
+      readonly identifiant_etranger?: ValeurLue;
+    };
     readonly tiers: { readonly code: string; readonly statut: string } | null;
     /** Le sens vient de la déclaration de la personne, que la pièce ne contredit pas. */
     readonly declare?: boolean;

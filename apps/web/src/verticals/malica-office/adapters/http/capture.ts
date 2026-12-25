@@ -41,6 +41,7 @@ import type {
   ConfirmationDeLecture,
   CorrectionDeLecture,
   SuiviDeTrace,
+  IdentifiantEtranger,
   MatriculesLus,
   TvaDuJugement,
 } from "@malica/socle/ports/repositories";
@@ -315,6 +316,7 @@ export function creerCaptureHttp(): CaptureRepository {
         remiseLue?: { valeur: string; prouvee: boolean } | null;
         ttcImprime?: { valeur: string; prouvee: boolean } | null;
         matricules?: MatriculesLus;
+        identifiantEtranger?: IdentifiantEtranger | null;
         montantsDuCabinet?: MontantsDuCabinet | null;
         ecritureIllisible?: boolean;
         citations: Citation[];
@@ -348,6 +350,7 @@ export function creerCaptureHttp(): CaptureRepository {
         remiseLue: brut.remiseLue ?? null,
         ttcImprime: brut.ttcImprime ?? null,
         matricules: brut.matricules ?? { emetteur: null, client: null },
+        identifiantEtranger: brut.identifiantEtranger ?? null,
         lectureRefusee: brut.lectureRefusee ?? null,
         suivi: brut.suivi ?? null,
         circuit: brut.circuit ?? null,

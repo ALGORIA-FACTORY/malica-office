@@ -68,6 +68,7 @@ import {
 import type { AppelApi } from "../appel-local.ts";
 import type { Requete } from "../../db.ts";
 import { dateDeLaPiece } from "../../depots/dates.ts";
+import { REFERENCE_DE_L_IDENTIFIANT_ETRANGER } from "../../fabrique/recette.ts";
 import type { ReglagesResolus } from "../../scan/reglages-comptables.ts";
 
 import type { VerdictDuSudoku } from "./etapes-de-lecture.ts";
@@ -680,12 +681,28 @@ export async function lireLeContexteDuSudoku(
       // Le motif de LECTURE quand il diffère de celui de saisie (`pattern_lu`) : un
       // matricule imprimé sans sa lettre de contrôle se lit. La FORME (`pattern_apparent`)
       // reconnaît l'identifiant invalide, qui désigne sa partie sans se prouver.
-      `select distinct on (kind) kind, coalesce(pattern_lu, pattern) as pattern,
-              pattern_apparent as apparent
-           from ref.identifiant_formats
-        where pack_version_id = $1
-          and valid_from <= $2::date and (valid_to is null or valid_to >= $2::date)
-        order by kind, valid_from desc`,
+      // Et l'identifiant fiscal ÉTRANGER (migration 20261231685000) : sous le format du champ
+      // qui porte ce concept, la réunion des formes de chaque pays en vigueur au jour dit. Une
+      // forme reconnue n'est pas vérifiée : le moteur ne le rend jamais prouvé.
+      `select * from (
+         select distinct on (kind) kind, coalesce(pattern_lu, pattern) as pattern,
+                pattern_apparent as apparent
+            from ref.identifiant_formats
+          where pack_version_id = $1
+            and valid_from <= $2::date and (valid_to is null or valid_to >= $2::date)
+          order by kind, valid_from desc) f
+       union all
+       select c.format_code as kind,
+              (select string_agg('(?:' || e.pattern || ')', '|' order by e.pays, e.pattern)
+                 from ref.identifiants_fiscaux_etrangers e
+                where e.valid_from <= $2::date and (e.valid_to is null or e.valid_to >= $2::date))
+                as pattern,
+              null as apparent
+         from ref.grille_champs c
+         join ref.concepts k on k.id = c.concept_id and k.code = 'identifiant_fiscal_etranger'
+         join ref.grilles g on g.id = c.grille_id and g.pack_version_id = $1
+        where c.format_code is not null
+        group by c.format_code`,
       [packId, jour],
     ),
     db.query<{ code: string }>(
@@ -1576,10 +1593,16 @@ export function selectionParLeSudoku(
   const mfEmetteur = parties ? ref(prouve(parties.emetteur.matricule)) : null;
   const mfClient = parties ? ref(prouve(parties.client.matricule)) : null;
   const nomEmetteur = parties ? plage(prouve(parties.emetteur.nom)) : null;
+  // L'identifiant fiscal ÉTRANGER du client d'une vente (migration 20261231685000) : rendu sous
+  // sa clé à lui, jamais sous celle du matricule. Sa forme est reconnue, rien ne le vérifie ; il
+  // ne vient que de parties prouvées par le matricule du dossier, et seulement sans matricule
+  // du client.
+  const etranger = parties && !mfClient ? plage(parties.client.identifiant_etranger?.refs) : null;
   const references = {
     ...selection.references,
     ...(mfEmetteur ? { matricule_fiscal: mfEmetteur } : {}),
     ...(mfClient ? { matricule_fiscal_client: mfClient } : {}),
+    ...(etranger ? { [REFERENCE_DE_L_IDENTIFIANT_ETRANGER]: etranger } : {}),
   };
 
   // Le TTC que la chaîne reçoit : la preuve au rôle `ttc` de la variante qui a

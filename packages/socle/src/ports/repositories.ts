@@ -657,6 +657,12 @@ export interface TelephoneExamine {
   exemple: string | null;
 }
 
+/** Un pays proposé pour l'identifiant fiscal d'un client étranger. */
+export interface PaysDIdentifiantFiscal {
+  pays: string;
+  formeConnue: boolean;
+}
+
 /** Une juridiction que le produit sait traiter, telle que le référentiel la déclare. */
 export interface Juridiction {
   jurisdiction: string;
@@ -670,6 +676,12 @@ export interface ReferentialRepository {
   indicatifsTelephoniques(): Promise<IndicatifTelephonique[]>;
   /** Ce que la base dit d'un téléphone saisi pour ce pays (la règle de la porte). */
   examinerTelephone(pays: string, saisie: string): Promise<TelephoneExamine>;
+  /**
+   * Les pays qu'on peut donner à l'identifiant fiscal d'un client étranger : ceux dont la forme
+   * est connue (`formeConnue`), et ceux du référentiel des indicatifs. Un autre pays se dit par
+   * son code ; une forme connue n'est pas un identifiant vérifié.
+   */
+  paysDesIdentifiantsFiscaux(): Promise<PaysDIdentifiantFiscal[]>;
   activePack(jurisdiction: string): Promise<JurisdictionPack | null>;
   /** Les taux du pack. Le libelle est traduit : il descend a l ecran. */
   taxRates(packId: string, jurisdiction: string, locale?: string): Promise<TaxRate[]>;
@@ -1657,6 +1669,18 @@ export interface MatriculesLus {
   client: MatriculeLu | null;
 }
 
+/**
+ * L'identifiant fiscal ÉTRANGER du client (`PieceDossier.identifiantEtranger`) : dit au crayon
+ * (`dit`), il l'emporte sur la lecture. `pays` est nul quand la forme ne le dit pas. Une forme
+ * reconnue n'est pas un identifiant vérifié.
+ */
+export interface IdentifiantEtranger {
+  pays: string | null;
+  valeur: string;
+  champ: string;
+  dit: boolean;
+}
+
 /** La TVA de chaque taux et leur total, prouvés par le jugement (`PieceDossier.tvaDuJugement`). */
 export interface TvaDuJugement {
   total: string;
@@ -1751,6 +1775,7 @@ export interface PieceDossier {
   ttcImprime?: { valeur: string; prouvee: boolean } | null;
   /** Les matricules fiscaux lus, émetteur et client, avec le champ qui les cite. */
   matricules?: MatriculesLus;
+  identifiantEtranger?: IdentifiantEtranger | null;
   /**
    * Où elle en est chez le cabinet — envoyée, vue, corrigée, prise en charge —
    * ou `null` si elle n'y est jamais partie. Le mot se dérive au Socle

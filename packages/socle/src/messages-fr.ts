@@ -824,6 +824,26 @@ export const fr = {
   "pme.extract.tva.imprimee": "Imprimée : {montant}",
   "pme.extract.matricule.emetteur": "Matricule fiscal de l’émetteur",
   "pme.extract.matricule.client": "Matricule fiscal du client",
+  "pme.extract.identifiantEtranger": "Identifiant fiscal · client",
+  "pme.extract.identifiantEtranger.pasLu": "Pas lu",
+  "pme.extract.identifiantEtranger.saisi": "Saisi à la main",
+  "pme.extract.identifiantEtranger.corriger": "Corriger l'identifiant fiscal du client",
+  "pme.identifiantEtranger.titre": "Identifiant fiscal du client",
+  "pme.identifiantEtranger.pays": "Pays",
+  "pme.identifiantEtranger.selon": "Selon l'identifiant",
+  "pme.identifiantEtranger.autre": "Autre pays (code à deux lettres)",
+  "pme.identifiantEtranger.code": "Code du pays",
+  "pme.identifiantEtranger.valeur": "Identifiant, tel qu'il est imprimé",
+  "pme.identifiantEtranger.note":
+    "Malica reconnaît la forme des numéros de TVA des pays de l'Union européenne. Une forme reconnue ne veut pas dire que le numéro existe : vérifiez-le auprès de l'administration du pays si besoin. Pour un autre pays, l'identifiant est gardé tel que vous l'écrivez.",
+  "pme.retour.identifiantEtranger": "Identifiant enregistré",
+  "refus.precision.identifiant_vide": "L'identifiant ne peut pas être vide.",
+  "refus.precision.identifiant_trop_long":
+    "L'identifiant est trop long : {max} caractères au plus.",
+  "refus.precision.identifiant_du_dossier":
+    "C'est un matricule fiscal tunisien : il se corrige au matricule, pas ici.",
+  "refus.precision.identifiant_pays_requis":
+    "Choisissez le pays : la forme de cet identifiant ne le dit pas.",
   "pme.extract.matricules": "Matricules fiscaux lus",
   "pme.extract.retenue": "Retenue à la source",
   "pme.extract.netAPayer": "Net à payer",

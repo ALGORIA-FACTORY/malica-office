@@ -42,6 +42,10 @@ import { annoncerLaSuppression } from "@/lib/avis-de-suppression";
 import { ZoneDeLaPhoto } from "@/components/malica/zone-de-la-photo";
 import { QuestionDuType } from "@/components/malica/question-du-type";
 import { NomDeLEmetteur } from "@/components/malica/nom-de-l-emetteur";
+import {
+  FeuilleDeLIdentifiantEtranger,
+  LigneDeLIdentifiantEtranger,
+} from "@/components/malica/identifiant-etranger";
 import { usePme } from "@/components/malica/pme-context";
 import { DocumentView } from "@/components/malica/document-view";
 import { pagesJpegDuPdf } from "@/capabilities/pages-du-pdf";
@@ -95,6 +99,7 @@ import { office } from "@/verticals/malica-office/composition";
 import { poserLeType } from "@/lib/type-au-crayon";
 import type { Citation, EnvoiDUnePiece, GesteDeRetour } from "@malica/socle/ports/repositories";
 import type { JugementDUneCorrection } from "@malica/socle/ports/repositories";
+import { CHAMP_DE_L_IDENTIFIANT_ETRANGER } from "@malica/socle/identifiant-etranger";
 import { sensRetenuDeLaPiece } from "@malica/socle/sens-de-la-piece";
 import { STATUTS_PRECISABLES } from "@malica/socle/statut-de-la-piece";
 import { estIntrouvable, texteDeLErreur } from "@/lib/erreur-lisible";
@@ -753,6 +758,8 @@ function PieceScreen() {
   const [crayon, setCrayon] = useState<{ champ: string; libelle: string; retour: string } | null>(
     null,
   );
+  /** Le crayon de l'identifiant fiscal d'un client étranger (25 décembre 2026). */
+  const [crayonEtranger, setCrayonEtranger] = useState(false);
   /** Les codes de TVA du référentiel à la date de la pièce — lus seulement quand on en choisit un. */
   const codesDeTva = useQuery({
     queryKey: ["codes-tva", pieceId, locale],
@@ -1241,6 +1248,31 @@ function PieceScreen() {
    * rien. Le nom de l'émetteur, et son crayon, restent ceux d'un achat.
    */
   const pieceDeVente = sensDeLaPiece === "facture_vente";
+  /**
+   * L'identifiant fiscal d'un client étranger (25 décembre 2026) : lu ou dit, il se montre ; sur
+   * une vente sans matricule tunisien du client, la ligne dit « Pas lu » et garde son crayon, sans
+   * alerte ni blocage. Jamais mêlé aux matricules.
+   */
+  const identifiantEtranger = dossier.data.identifiantEtranger ?? null;
+  const ligneDeLIdentifiant =
+    identifiantEtranger || (pieceDeVente && !dossier.data.matricules?.client) ? (
+      <LigneDeLIdentifiantEtranger
+        identifiant={identifiantEtranger}
+        onSource={
+          identifiantEtranger && byField.has(identifiantEtranger.champ)
+            ? () => voirLaSource(identifiantEtranger.champ)
+            : undefined
+        }
+        onCorriger={
+          STATUTS_PRECISABLES.has(piece.status)
+            ? () => {
+                corrigerUnChamp.reset();
+                setCrayonEtranger(true);
+              }
+            : undefined
+        }
+      />
+    ) : null;
   const nomDeLaTete = pieceDeVente ? (dossier.data?.client ?? null) : (payload?.issuer ?? null);
   const deviseDeLaPiece = duCabinet?.devise ?? payload?.currency ?? pme.currency;
 
@@ -1636,6 +1668,36 @@ function PieceScreen() {
     />
   ) : null;
 
+  /** La feuille de l'identifiant fiscal d'un client étranger : la précision, puis le jugement. */
+  const feuilleDeLIdentifiant = crayonEtranger ? (
+    <FeuilleDeLIdentifiantEtranger
+      actuel={dossier.data?.identifiantEtranger ?? null}
+      juridictionDuDossier={pme.jurisdiction}
+      enCours={corrigerUnChamp.isPending}
+      faitLe={corrigerUnChamp.isSuccess ? corrigerUnChamp.submittedAt : 0}
+      erreur={
+        corrigerUnChamp.isError
+          ? texteDeLErreur(
+              corrigerUnChamp.error,
+              "routes/_authenticated/pme.piece.$pieceId",
+              t("common.error"),
+            )
+          : null
+      }
+      onEnregistrer={(valeur) =>
+        corrigerUnChamp.mutate({ champ: CHAMP_DE_L_IDENTIFIANT_ETRANGER, valeur })
+      }
+      onFermer={() => {
+        corrigerUnChamp.reset();
+        setCrayonEtranger(false);
+      }}
+      onTermine={() => {
+        corrigerUnChamp.reset();
+        setCrayonEtranger(false);
+      }}
+    />
+  ) : null;
+
   /* ====================================================== LE DÉTAIL DES LIGNES
    *
    * Ce que le dirigeant reconnaît. Il se souvient d'avoir acheté trois cents
@@ -1671,7 +1733,7 @@ function PieceScreen() {
             {t("pme.detail.titre")}
           </p>
           <LignesAVerifier pieceId={pieceId} />
-          {matriculesLus.length > 0 ? (
+          {matriculesLus.length > 0 || ligneDeLIdentifiant ? (
             <section aria-label={t("pme.extract.matricules")} className="mt-4">
               {matriculesLus.map((m) => (
                 <div
@@ -1692,6 +1754,7 @@ function PieceScreen() {
                   )}
                 </div>
               ))}
+              {ligneDeLIdentifiant}
             </section>
           ) : null}
           {articles.length === 0 ? (
@@ -1867,6 +1930,7 @@ function PieceScreen() {
           </p>
         </div>
         {feuilleDuCrayon}
+        {feuilleDeLIdentifiant}
         {regionDuRetour}
       </div>
     );
@@ -3390,6 +3454,7 @@ function PieceScreen() {
       </CoteACote>
       {feuilleDuCrayon}
       {feuilleDuNom}
+      {feuilleDeLIdentifiant}
       {regionDuRetour}
     </div>
   );
