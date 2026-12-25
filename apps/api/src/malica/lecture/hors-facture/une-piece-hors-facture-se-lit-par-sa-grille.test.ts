@@ -160,6 +160,18 @@ describe(
       }
     });
 
+    it("la recherche interrompue a son avertissement en base, dit dans les trois langues", async () => {
+      const { rows } = await pool.query<{ locale: string }>(
+        `select l.locale from ref.avertissements_de_lecture a
+           join ref.labels l on l.ns = 'avertissement_lecture' and l.key = a.code
+          where a.code = 'recherche_interrompue' order by l.locale`,
+      );
+      assert.deepEqual(
+        rows.map((r) => r.locale),
+        ["ar", "en", "fr"],
+      );
+    });
+
     it("un relevé dont la grille tombe en panne : la lecture échoue, elle ne se rend pas vide", async () => {
       await assert.rejects(
         lire("releve-credits", undefined, undefined, "releve_bancaire"),

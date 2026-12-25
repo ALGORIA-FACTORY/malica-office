@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
 import pg from "pg";
 
-import { moteurDisponible, type Grille, type SortieDuSudoku } from "@malica/sudoku";
+import { moteurDisponible, resoudre, type Grille, type SortieDuSudoku } from "@malica/sudoku";
 
 import { deviseDEssai, devisesDEssai } from "../../scan/devise-d-essai.ts";
 import { REGLES_DE_LECTURE_D_ESSAI } from "../../scan/referentiel-d-essai.ts";
@@ -1656,6 +1656,22 @@ describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () =
     const lue = await relireAvecLIa(juste, fausse, (t) => t, 60, { decalage: 0.01 });
     assert.equal(lue.r.issue, "retenue", "chaque boîte reçue couvre le bon jeton de la photo");
     assert.ok(lue.r.tokens.filter((t) => t.luPar).every((t) => t.text === "220,000"));
+  });
+
+  it("une recherche arrêtée à son plafond le dit sur chaque champ qu'elle laisse sans preuve", () => {
+    const plan = recollerLesMilliers(JEU_D_OR[0]!.tokens);
+    const jetons = jetonsDuSudoku(plan, devise, contexte);
+    const inscrire = (sortie: SortieDuSudoku) =>
+      champsLusAInscrire({ pieceId: "p", packId: "k" }, contexte, sortie).champs;
+    const arretee = resoudreLaPiece(jetons, contexte, (e) => resoudre({ ...e, plafond: 1 }));
+    assert.equal(arretee.abstention?.genre, "hors_budget");
+    const signales = inscrire(arretee).filter((c) => c.statut === "signale");
+    assert.ok(signales.length > 0);
+    for (const c of signales)
+      assert.equal(c.avertissement, "recherche_interrompue", String(c.champ));
+    // Menée au bout, la même pièce ne le dit nulle part.
+    for (const c of inscrire(resoudreLaPiece(jetons, contexte)))
+      assert.notEqual(c.avertissement, "recherche_interrompue", String(c.champ));
   });
 
   it("un total mal lu laisse la pièce non prouvée : l'IA le lit, et la pièce se prouve par le calcul", async () => {

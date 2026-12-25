@@ -1791,6 +1791,9 @@ const CLE_DISCORDANTE = "cle_de_controle_discordante";
 /** L'avertissement d'une pièce dont des pages ne sont pas lues (`ref.avertissements_de_lecture`). */
 const LECTURE_TRONQUEE = "lecture_tronquee";
 
+/** L'avertissement d'un calcul arrêté avant la fin (`ref.avertissements_de_lecture`). */
+const RECHERCHE_INTERROMPUE = "recherche_interrompue";
+
 function avertissementDe(
   champ: string,
   valeur: string | null,
@@ -1921,7 +1924,7 @@ export function champsLusAInscrire(
       champs.push(ligne(champRemise, lignes.statut, remise.valeur, remise.refs));
     }
   }
-  return {
+  const inscrits: ChampsLusAInscrire = {
     pieceId: piece.pieceId,
     packId: piece.packId,
     jour: contexte.jour,
@@ -1932,6 +1935,7 @@ export function champsLusAInscrire(
         ? champs
         : [{ champ: null, rang: null, instance: null, valeur: null, statut: null, citations: [] }],
   };
+  return avecLaRechercheInterrompue(inscrits, sortie);
 }
 
 /** L'issue d'une lecture dont des pages manquent : ce qui se ferme ne se ferme que sur le reste. */
@@ -1955,6 +1959,26 @@ function sansPreuveCarTronquee(lus: ChampsLusAInscrire): ChampsLusAInscrire {
             statut: c.statut === "prouve" ? "signale" : c.statut,
             avertissement: LECTURE_TRONQUEE,
           },
+    ),
+  };
+}
+
+/**
+ * Une recherche arrêtée à son plafond n'a rien prouvé ni rien contredit : chaque champ resté
+ * signalé le dit. Un avertissement déjà posé (lettre de contrôle, pages non lues) reste.
+ */
+function avecLaRechercheInterrompue(
+  lus: ChampsLusAInscrire,
+  sortie: SortieDuSudoku,
+): ChampsLusAInscrire {
+  if (sortie.abstention?.genre !== "hors_budget" || sortie.abstention.budget !== "recherche")
+    return lus;
+  return {
+    ...lus,
+    champs: lus.champs.map((c) =>
+      c.statut === "signale" && !c.avertissement
+        ? { ...c, avertissement: RECHERCHE_INTERROMPUE }
+        : c,
     ),
   };
 }
@@ -3029,7 +3053,13 @@ export function creerLeSudoku(
           );
           lus.set(
             lecture,
-            sansPreuveParUnModele(champsLusDeLaPieceTypee(piece, typee.ctx, lue), lecture.tokens),
+            sansPreuveParUnModele(
+              avecLaRechercheInterrompue(
+                champsLusDeLaPieceTypee(piece, typee.ctx, lue),
+                typee.sortie,
+              ),
+              lecture.tokens,
+            ),
           );
           return lecture;
         }
@@ -3117,7 +3147,10 @@ export function creerLeSudoku(
         tronque: (releve.pagesNonLues ?? 0) > 0,
       });
       await api.rpc<void>("capture", "inscrireChampsLus", [
-        sansPreuveParUnModele(champsLusDeLaPieceTypee(piece, typee.ctx, lue), tokens),
+        sansPreuveParUnModele(
+          avecLaRechercheInterrompue(champsLusDeLaPieceTypee(piece, typee.ctx, lue), typee.sortie),
+          tokens,
+        ),
       ]);
       return "relue";
     },
