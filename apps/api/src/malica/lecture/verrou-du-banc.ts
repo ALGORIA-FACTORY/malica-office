@@ -21,7 +21,7 @@ export interface VerrouDuBanc {
   readonly fautes: Readonly<Record<string, number>>;
 }
 
-export const REGLE_DU_VERROU =
+const REGLE_DU_VERROU =
   "État exact du banc de lecture (outils/jeu-algoria, pièces fictives, relevés OCR gardés). Une faute de plus, une pièce qui ne se prouve plus ou une panne font échouer la CI. Une faute de moins ou une preuve de plus se verrouille : relancer le banc avec --ecrire-verrou. Ajouter une faute à cette liste demande de dire pourquoi dans la PR.";
 
 const compter = (cles: readonly string[]): Record<string, number> => {
