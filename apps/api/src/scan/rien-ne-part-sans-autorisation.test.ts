@@ -179,4 +179,43 @@ describe("ce que le cabinet lit d'une pièce gardée", { skip: !BASE_CONFIGUREE 
       /refus\.piece\.transmise_au_cabinet$/,
     );
   });
+
+  it("la preuve prise avant l'envoi part avec sa facture, et le cabinet la lit", async () => {
+    const facture = await pieceAvecPaiement("avec-preuve");
+    const preuveDe = async (source: string, cle: string) =>
+      (
+        (await parMoi(dirigeant, "capture", "enregistrer", {
+          tenantId: pme,
+          source: "photo",
+          vis: "personnel",
+          idempotencyKey: `${marque}-${cle}`,
+          contentType: "application/pdf",
+          documentKind: "justificatif_paiement",
+          sourcePieceId: source,
+        })) as { id: string }
+      ).id;
+    const preuve = await preuveDe(facture, "preuve");
+    const autrePreuve = await preuveDe(gardee, "preuve-gardee");
+    const [paiement] = (await parMoi(
+      dirigeant,
+      "capture",
+      "paiementsDUnePiece",
+      facture,
+    )) as Array<{
+      id: string;
+    }>;
+    await parMoi(dirigeant, "capture", "rattacherJustificatif", paiement!.id, preuve);
+
+    await assert.rejects(() => parMoi(expert, "capture", "dossier", preuve), /not_found|autoris/);
+    await sousIdentiteDuServeur(dirigeant.id, (db) => lireLaPieceDEssai(db, facture));
+    await parMoi(dirigeant, "collab", "envoyer", facture);
+
+    const vu = (await parMoi(expert, "capture", "dossier", preuve)) as { piece: { vis: string } };
+    assert.equal(vu.piece.vis, "partage");
+    await assert.rejects(
+      () => parMoi(expert, "capture", "dossier", autrePreuve),
+      /not_found|autoris/,
+      "la preuve d'une facture gardée reste chez son propriétaire",
+    );
+  });
 });

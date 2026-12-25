@@ -29,6 +29,7 @@ interface Ligne {
   montantMineur: number | null;
   payeLe: string | null;
   eteint: boolean;
+  justificatifPieceId: string | null;
 }
 
 describe("un règlement dit vrai", { skip: !BASE_CONFIGUREE }, () => {
@@ -305,6 +306,33 @@ describe("un règlement dit vrai", { skip: !BASE_CONFIGUREE }, () => {
     assert.deepEqual(
       v.map((l) => [l.moyenCode, l.montantMineur]),
       [["cheque", 1_969_610]],
+    );
+  });
+
+  it("corriger garde le justificatif : il suit le nouveau règlement, correction après correction", async () => {
+    const id = await piece("corriger-preuve", "179.500");
+    await regler(id, "virement", 179_500);
+    const preuve = await piece("la-preuve", null);
+    const [premier] = await vivants(id);
+    await rpc("capture", "rattacherJustificatif", premier!.id, preuve);
+    for (const payeLe of ["2026-10-13", "2026-10-14"]) {
+      const [ancien] = await vivants(id);
+      await rpc("capture", "corrigerPaiement", {
+        paiementId: ancien!.id,
+        motifId: motifs["date_erronee"],
+        moyenCode: "virement",
+        montantMineur: 179_500,
+        payeLe,
+      });
+    }
+    const toutes = await lignes(id);
+    assert.deepEqual(
+      toutes.filter((l) => !l.eteint).map((l) => l.justificatifPieceId),
+      [preuve],
+    );
+    assert.ok(
+      toutes.filter((l) => l.eteint).every((l) => l.justificatifPieceId === null),
+      "une preuve ne prouve qu'un règlement : les annulés ne la portent plus",
     );
   });
 
