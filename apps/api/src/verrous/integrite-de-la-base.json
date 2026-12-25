@@ -148,6 +148,7 @@
       "app.cours_applicable",
       "app.cours_de_change_une_fois",
       "app.cours_de_la_ligne_conforme",
+      "app.reglement_converti",
       "apps/api/src/depots/office.ts",
       "public.cours_de_change_saisir",
       "public.journal_du_jour_lire"
