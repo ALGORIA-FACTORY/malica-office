@@ -15,13 +15,13 @@ import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 
 import { BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
-import { ChampMotif } from "./ui";
+import { ChampMotif, RetourDuGeste } from "./ui";
 import { dateCourte } from "./donnees";
 
 export function ReglerLePaiement() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const reglage = useQuery({
     queryKey: ["tour-paiement"],
     queryFn: () => office().tour.reglagePaiement(),
@@ -115,11 +115,7 @@ export function ReglerLePaiement() {
           {t("tour.enregistrer")}
         </button>
       </div>
-      {retour ? (
-        <p className={TEXTE} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      <RetourDuGeste texte={retour} classe={classe} role={role} />
     </div>
   );
 }
@@ -133,7 +129,7 @@ export function ReglerLePaiement() {
 export function ReglerLesCgv() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const cgv = useQuery({ queryKey: ["tour-cgv"], queryFn: () => office().tour.cgvEnVigueur() });
   const [version, setVersion] = useState("");
   const [url, setUrl] = useState("");
@@ -201,11 +197,7 @@ export function ReglerLesCgv() {
           {t("tour.cgv.publier")}
         </button>
       </div>
-      {retour ? (
-        <p className={TEXTE} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      <RetourDuGeste texte={retour} classe={classe} role={role} />
     </div>
   );
 }

@@ -31,7 +31,7 @@ import type {
 } from "@malica/socle/ports/repositories";
 
 import { ALERTE, BOUTON, CARTE, CHAMP, SECONDAIRE, TEXTE, TITRE, useRetour } from "./commun";
-import { ChampMotif } from "./ui";
+import { ChampMotif, RetourDuGeste } from "./ui";
 
 const VIDE: SaisieDesFactures = {
   serie: "",
@@ -259,11 +259,7 @@ export function ReglerLesFactures() {
           <p className={TEXTE}>{t("tour.factures.apercu.aucune")}</p>
         ) : null}
       </div>
-      {retour ? (
-        <p className={classe} role={role} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      <RetourDuGeste texte={retour} classe={classe} role={role} />
       {erreur ? (
         <p className={ALERTE} role="alert">
           {erreur}
@@ -288,7 +284,7 @@ interface DemandeAvoir {
 
 export function LesFacturesEmises() {
   const { t, locale } = useI18n();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const emises = useQuery({
     queryKey: ["tour-factures-emises"],
     queryFn: () => office().tour.facturesEmises(),
@@ -462,11 +458,7 @@ export function LesFacturesEmises() {
           </div>
         </div>
       ) : null}
-      {retour ? (
-        <p className={TEXTE} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      <RetourDuGeste texte={retour} classe={classe} role={role} />
       {erreur ? (
         <p className={ALERTE} role="alert">
           {erreur}
@@ -484,7 +476,7 @@ export function LesFacturesEmises() {
 export function LesSoldesCrediteurs() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const soldes = useQuery({
     queryKey: ["tour-soldes-crediteurs"],
     queryFn: () => office().tour.soldesCrediteurs(),
@@ -580,11 +572,7 @@ export function LesSoldesCrediteurs() {
           );
         })}
       </ul>
-      {retour ? (
-        <p className={TEXTE} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      <RetourDuGeste texte={retour} classe={classe} role={role} />
     </div>
   );
 }
@@ -597,7 +585,7 @@ export function LesSoldesCrediteurs() {
 export function LesRelevesAEncaisser() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const releves = useQuery({
     queryKey: ["tour-releves"],
     queryFn: () => office().tour.relevesAEncaisser(),
@@ -717,11 +705,7 @@ export function LesRelevesAEncaisser() {
           );
         })}
       </ul>
-      {retour ? (
-        <p className={TEXTE} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      <RetourDuGeste texte={retour} classe={classe} role={role} />
     </div>
   );
 }

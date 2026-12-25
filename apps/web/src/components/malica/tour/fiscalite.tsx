@@ -33,6 +33,7 @@ import {
   ltr,
   useRetour,
 } from "./commun";
+import { RetourDuGeste } from "./ui";
 import {
   fractionVersPourcent,
   genreDeDefaut,
@@ -233,7 +234,7 @@ export function LaFiscaliteEnVigueur() {
 export function PublierLaFiscalite() {
   const { t } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const releve = useReleve();
   const [date, setDate] = useState("");
   const [taux, setTaux] = useState("");
@@ -313,11 +314,7 @@ export function PublierLaFiscalite() {
       >
         {t("tour.fiscalite.publier.valider")}
       </button>
-      {retour ? (
-        <p className={TEXTE} aria-live="polite" data-fiscalite-retour>
-          {retour}
-        </p>
-      ) : null}
+      <RetourDuGeste texte={retour} classe={classe} role={role} data-fiscalite-retour />
     </div>
   );
 }
@@ -328,7 +325,7 @@ export function PublierLaFiscalite() {
 
 function CombleUnTrou(props: { plage: PlageFiscaleEnDefaut; onFait: () => void }) {
   const { t } = useI18n();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const [taux, setTaux] = useState("");
   const [timbre, setTimbre] = useState("");
   const [code, setCode] = useState("");
@@ -389,11 +386,7 @@ function CombleUnTrou(props: { plage: PlageFiscaleEnDefaut; onFait: () => void }
       >
         {t("tour.fiscalite.combler.valider")}
       </button>
-      {retour ? (
-        <p className={TEXTE} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      <RetourDuGeste texte={retour} classe={classe} role={role} />
     </div>
   );
 }

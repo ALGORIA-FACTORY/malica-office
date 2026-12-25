@@ -24,7 +24,7 @@ import type { CleDeSection } from "./cles-des-sections";
 import { CLE_DU_COMPTEUR } from "./compteur-a-traiter";
 import { CLE_LICENCES } from "./donnees";
 import { ALERTE, BOUTON, CARTE, CHAMP, SECONDAIRE, TEXTE, TITRE, useRetour } from "./commun";
-import { ChampMotif } from "./ui";
+import { ChampMotif, RetourDuGeste } from "./ui";
 
 export const CLE_DE_LA_LISTE = ["tour-a-traiter"] as const;
 
@@ -220,7 +220,7 @@ const VIDES: Valeurs = {
 export function LesChosesATraiter() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const liste = useQuery({
     queryKey: CLE_DE_LA_LISTE,
     queryFn: () => office().tour.aTraiter(),
@@ -440,11 +440,7 @@ export function LesChosesATraiter() {
           );
         })}
       </ul>
-      {retour ? (
-        <p className={TEXTE} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      <RetourDuGeste texte={retour} classe={classe} role={role} />
     </div>
   );
 }

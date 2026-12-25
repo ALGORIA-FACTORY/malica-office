@@ -8,7 +8,7 @@
  * thèmes). Aucune de ces pièces ne décide : elles montrent ce que la base rend.
  */
 import { Search } from "lucide-react";
-import type { ReactNode } from "react";
+import type { HTMLAttributes, ReactNode } from "react";
 
 import { useI18n, type MessageKey } from "@/i18n";
 import type { EtatDuClient } from "@/lib/clients-de-la-tour";
@@ -269,5 +269,32 @@ export function ChampMotif({
       aria-label={t("common.motif")}
       className={className ? `${CHAMP} ${className}` : CHAMP}
     />
+  );
+}
+
+/**
+ * Le retour d'un geste de la tour : la phrase de la base après un réglage, ou son refus.
+ *
+ * `classe` et `role` viennent de `useRetour()` (`commun.ts`) : un refus s'écrit à l'encre d'erreur
+ * et s'annonce comme une alerte, une réussite comme un état. Avant le refactor du 25 décembre 2026,
+ * vingt-six sections recopiaient ce paragraphe, et vingt-deux d'entre elles affichaient un refus
+ * de la base dans le gris d'une réussite — la faute que le retest G-03 (3 décembre 2026) avait
+ * corrigée dans trois sections seulement. Les attributs en plus (`data-*`) passent au paragraphe.
+ */
+export function RetourDuGeste({
+  texte,
+  classe,
+  role,
+  ...attributs
+}: {
+  texte: string | null;
+  classe: string;
+  role: "alert" | "status";
+} & Omit<HTMLAttributes<HTMLParagraphElement>, "className" | "role">) {
+  if (!texte) return null;
+  return (
+    <p className={classe} role={role} aria-live="polite" {...attributs}>
+      {texte}
+    </p>
   );
 }

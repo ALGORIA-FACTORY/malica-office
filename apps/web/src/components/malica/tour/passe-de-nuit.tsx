@@ -6,7 +6,7 @@ import { office } from "@/verticals/malica-office/composition";
 import type { PassageDeNuit } from "@malica/socle/ports/repositories";
 
 import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
-import { ChampMotif } from "./ui";
+import { ChampMotif, RetourDuGeste } from "./ui";
 
 /** Une décimale positive : les plafonds en dollars et la part du mensuel. */
 const DECIMALE = /^\d+(\.\d{1,4})?$/;
@@ -37,7 +37,7 @@ const hhmm = (heure: string | undefined) => (heure ?? "").slice(0, 5);
 export function LaPasseDeNuit() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const reglage = useQuery({
     queryKey: ["tour-nuit", locale],
     queryFn: () => office().tour.reglageRelectureNuit(locale),
@@ -203,11 +203,7 @@ export function LaPasseDeNuit() {
           </button>
         </div>
       </div>
-      {retour ? (
-        <p className={TEXTE} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      <RetourDuGeste texte={retour} classe={classe} role={role} />
 
       <h3 className={`${TITRE} mt-4`}>{t("tour.nuit.passages")}</h3>
       {(bilan.data?.passages ?? []).length === 0 ? (
@@ -309,7 +305,7 @@ export function LaPasseDeNuit() {
 export function LeCompteDeService() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const reglage = useQuery({
     queryKey: ["tour-nuit", locale],
     queryFn: () => office().tour.reglageRelectureNuit(locale),
@@ -354,11 +350,7 @@ export function LeCompteDeService() {
       ) : (
         <p className={TEXTE}>{t("tour.compte.aucun")}</p>
       )}
-      {retour ? (
-        <p className={TEXTE} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      <RetourDuGeste texte={retour} classe={classe} role={role} />
     </div>
   );
 }

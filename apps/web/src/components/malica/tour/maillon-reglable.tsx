@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useI18n, type MessageKey } from "@/i18n";
 
 import { ALERTE, BOUTON, CHAMP, TEXTE, useRetour } from "./commun";
-import { ChampMotif } from "./ui";
+import { ChampMotif, RetourDuGeste } from "./ui";
 
 /** Ce que la tour voit d'un maillon d'une chaîne de modèles, quelle que soit la chaîne. */
 export interface MaillonVu {
@@ -46,7 +46,7 @@ export function MaillonReglable({
 }) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const [valeur, setValeur] = useState(choixInitial);
   const [periode, setPeriode] = useState<"jour" | "mois">(maillon.periode);
   const [plafond, setPlafond] = useState(String(maillon.plafond));
@@ -144,11 +144,7 @@ export function MaillonReglable({
           {t("tour.enregistrer")}
         </button>
       </div>
-      {retour ? (
-        <p className={TEXTE} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      <RetourDuGeste texte={retour} classe={classe} role={role} />
     </div>
   );
 }

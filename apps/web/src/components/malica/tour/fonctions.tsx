@@ -17,7 +17,7 @@ import { CLE_DES_NOTES_D_HONORAIRES } from "@/lib/notes-d-honoraires";
 import { office } from "@/verticals/malica-office/composition";
 
 import { BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
-import { ChampMotif } from "./ui";
+import { ChampMotif, RetourDuGeste } from "./ui";
 
 /** Ce que chaque fonction dit d'elle-même, et la lecture de l'écran qu'elle commande. */
 const FONCTIONS: ReadonlyArray<{
@@ -69,7 +69,7 @@ function UneFonction({
 }) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const [motif, setMotif] = useState("");
 
   const allumee = etat?.actif === true;
@@ -124,11 +124,7 @@ function UneFonction({
           </button>
         </div>
       </div>
-      {retour ? (
-        <p className={TEXTE} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      <RetourDuGeste texte={retour} classe={classe} role={role} />
     </section>
   );
 }

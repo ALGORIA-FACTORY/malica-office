@@ -5,7 +5,7 @@ import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 
 import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
-import { ChampMotif } from "./ui";
+import { ChampMotif, RetourDuGeste } from "./ui";
 
 /**
  * L'abonnement, réglé par la tour (19 octobre 2026) : le report d'un mois, et
@@ -23,7 +23,7 @@ import { ChampMotif } from "./ui";
 export function ReglerLAbonnement() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const reglage = useQuery({
     queryKey: ["tour-abonnement"],
     queryFn: () => office().tour.reglageAbonnement(),
@@ -202,11 +202,7 @@ export function ReglerLAbonnement() {
           {t("tour.enregistrer")}
         </button>
       </div>
-      {retour ? (
-        <p className={TEXTE} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      <RetourDuGeste texte={retour} classe={classe} role={role} />
     </div>
   );
 }

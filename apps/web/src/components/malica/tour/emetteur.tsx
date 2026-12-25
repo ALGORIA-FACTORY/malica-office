@@ -16,7 +16,7 @@ import { office } from "@/verticals/malica-office/composition";
 import type { OrganisationEmettrice } from "@malica/socle/ports/repositories";
 
 import { BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
-import { ChampMotif } from "./ui";
+import { ChampMotif, RetourDuGeste } from "./ui";
 
 export function DesignerLEmetteur() {
   const { t, locale } = useI18n();
@@ -132,11 +132,7 @@ export function DesignerLEmetteur() {
           </>
         ) : null}
       </div>
-      {retour ? (
-        <p className={classe} role={role} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      <RetourDuGeste texte={retour} classe={classe} role={role} />
     </div>
   );
 }

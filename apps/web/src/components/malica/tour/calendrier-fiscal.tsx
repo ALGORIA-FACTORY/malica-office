@@ -8,7 +8,7 @@ import { dateEnChiffres } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 
 import { ALERTE, BOUTON, CARTE, CHAMP, OU, TEXTE, TITRE, useRetour } from "./commun";
-import { ChampMotif } from "./ui";
+import { ChampMotif, RetourDuGeste } from "./ui";
 
 /** Le nom d'un jour ISO (1 = lundi), dans la langue du lecteur. Le 1er janvier 2024 est un lundi. */
 function nomDuJour(isodow: number, locale: string): string {
@@ -27,7 +27,7 @@ function nomDuJour(isodow: number, locale: string): string {
 export function LeCalendrierFiscal() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const juridictions = useQuery({
     queryKey: ["ref-juridictions"],
     queryFn: () => office().referential.juridictions(),
@@ -299,11 +299,7 @@ export function LeCalendrierFiscal() {
           </button>
         </>
       ) : null}
-      {retour ? (
-        <p className={TEXTE} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      <RetourDuGeste texte={retour} classe={classe} role={role} />
     </div>
   );
 }

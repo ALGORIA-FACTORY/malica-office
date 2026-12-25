@@ -20,7 +20,7 @@ import type { LicenceVueDeLaTour } from "@malica/socle/ports/repositories";
 import { CLE_DE_LA_LISTE } from "./a-traiter";
 import { CLE_DU_COMPTEUR } from "./compteur-a-traiter";
 import { BOUTON, CARTE, CHAMP, SECONDAIRE, TEXTE, TITRE, ltr, useRetour } from "./commun";
-import { ChampMotif } from "./ui";
+import { ChampMotif, RetourDuGeste } from "./ui";
 import { CLE_ARCHIVEES, CLE_CLIENTS, CLE_LICENCES } from "./donnees";
 
 const DRAPEAU = "border border-signal-warn px-2 text-[11.5px] font-medium text-signal-warn";
@@ -312,11 +312,7 @@ export function LesLicences() {
           );
         })}
       </ul>
-      {retour ? (
-        <p className={classe} role={role} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      <RetourDuGeste texte={retour} classe={classe} role={role} />
     </div>
   );
 }

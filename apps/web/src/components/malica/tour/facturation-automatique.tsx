@@ -20,7 +20,7 @@ import { useI18n, type MessageKey } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 
 import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
-import { ChampMotif } from "./ui";
+import { ChampMotif, RetourDuGeste } from "./ui";
 
 const ENTIER = /^\d+$/;
 
@@ -92,7 +92,7 @@ function UnPerimetre({
 }) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const [rattrapage, setRattrapage] = useState("");
   const [motif, setMotif] = useState("");
 
@@ -205,11 +205,7 @@ function UnPerimetre({
           ) : null}
         </div>
       </div>
-      {retour ? (
-        <p className={TEXTE} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      <RetourDuGeste texte={retour} classe={classe} role={role} />
 
       <h4 className={`${TITRE} mt-4`}>
         {dernier
