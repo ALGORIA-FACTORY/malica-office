@@ -751,7 +751,7 @@ async function releverDesPages(
         // muette (le verso blanc d'un scan, ou une page illisible) est COMPTÉE
         // non lue, et rien de la pièce ne se prouve (`pagesNonLues`).
         if (parPage[k]?.tokens.length) continue;
-        if (visionDisponible()) arret.muette = true;
+        if (visionLa) arret.muette = true;
       }
     }),
   );

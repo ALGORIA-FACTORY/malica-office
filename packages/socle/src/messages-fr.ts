@@ -5018,7 +5018,9 @@ export const fr = {
   "tour.abonnement": "L'abonnement",
   "tour.ia": "Plafond des modèles",
   "tour.ia.aide":
-    "Ce qu'une organisation peut dépenser en appels aux modèles chaque mois. Au-delà, le conseil de Malica attend le mois suivant ; le plafond propre d'une organisation peut l'abaisser, jamais le relever.",
+    "Ce qu'une organisation peut dépenser en appels aux modèles chaque mois. Au-delà, le conseil de Malica attend le mois suivant et les photos se lisent sans modèle extérieur ; le plafond propre d'une organisation peut l'abaisser, jamais le relever.",
+  "tour.ia.atteint":
+    "Plafond du mois atteint : {noms}. Les photos se lisent sans modèle extérieur jusqu'au mois suivant.",
   "tour.ia.enVigueur": "En vigueur : {plafond} $ par organisation et par mois, depuis le {date}.",
   "tour.ia.plafond": "Plafond mensuel (dollars)",
   "tour.ia.plafond.borne": "Un nombre positif, quatre décimales au plus.",

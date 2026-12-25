@@ -4893,7 +4893,9 @@ export const en: Dict = {
   "tour.abonnement": "Subscription",
   "tour.ia": "Model spending cap",
   "tour.ia.aide":
-    "What an organisation may spend on model calls each month. Beyond it, Malica's advice waits for the next month; an organisation's own cap can lower it, never raise it.",
+    "What an organisation may spend on model calls each month. Beyond it, Malica's advice waits for the next month and photos are read without any outside model; an organisation's own cap can lower it, never raise it.",
+  "tour.ia.atteint":
+    "Monthly cap reached: {noms}. Photos are read without any outside model until next month.",
   "tour.ia.enVigueur": "In force: ${plafond} per organisation per month, since {date}.",
   "tour.ia.plafond": "Monthly cap (dollars)",
   "tour.ia.plafond.borne": "A positive number, at most four decimals.",

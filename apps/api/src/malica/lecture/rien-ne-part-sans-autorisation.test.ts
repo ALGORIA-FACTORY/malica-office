@@ -9,9 +9,12 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 
+import { REGLES_DE_LECTURE_D_ESSAI } from "../../scan/referentiel-d-essai.ts";
+
 import { chaineDeBanc } from "./designation.ts";
 import { EnvoiNonAutorise, porteDEnvoi } from "./envoi-externe.ts";
 import { refermerLeCoupeCircuit } from "./paddle.ts";
+import { imageGrise, pdfDEssai, pleinePage } from "./pdf-d-essai.ts";
 import type { PageToken } from "./token-plan.ts";
 import { relever, runVisionRead } from "./vision.ts";
 
@@ -70,6 +73,59 @@ describe("rien ne part sans autorisation", () => {
     assert.deepEqual(hotes, []);
     await assert.rejects(relever({ ...IMAGE, envoi: porteDEnvoi("texte_et_image") }));
     assert.deepEqual(hotes, ["vision.invalid"]);
+  });
+
+  it("l'envoi coupé, le lecteur local lit la photo ; s'il manque, un code le dit", async () => {
+    const lignes = (textes: string[]) =>
+      textes.map((texte, i) => ({ texte, boite: [0.1, i / 10, 0.3, i / 10 + 0.02], confiance: 1 }));
+    let page: string[] = [];
+    let service = true;
+    globalThis.fetch = (async (url: string | URL | Request) => {
+      const u = new URL(String(url instanceof Request ? url.url : url));
+      if (u.host !== "ocr.invalid") hotes.push(u.host);
+      if (!service || u.pathname !== "/lire") return new Response("", { status: 500 });
+      return new Response(`${JSON.stringify({ vague: 2, lignes: lignes(page) })}\n`);
+    }) as typeof fetch;
+
+    for (const niveau of ["aucun", "texte"]) {
+      const envoi = porteDEnvoi(niveau);
+      page = ["ATLAS"];
+      service = true;
+      const lu = await relever({ ...IMAGE, envoi });
+      assert.deepEqual([lu.lecteur, lu.tokens.map((t) => t.text)], ["paddle", ["ATLAS"]], niveau);
+      page = [];
+      await assert.rejects(relever({ ...IMAGE, envoi }), /^Error: lecture\.page_muette$/u);
+      service = false;
+      await assert.rejects(relever({ ...IMAGE, envoi }), /lecture\.lecteur_indisponible/u);
+      delete process.env["OCR_URL"];
+      await assert.rejects(relever({ ...IMAGE, envoi }), /lecture\.lecteur_indisponible/u);
+      process.env["OCR_URL"] = CLES.OCR_URL;
+    }
+    assert.deepEqual(hotes, []);
+  });
+
+  it("l'envoi coupé, une page muette ne fait pas perdre les pages que le lecteur local a lues", async () => {
+    const scan = { contenu: pleinePage("Im0"), images: { Im0: imageGrise() } };
+    let appels = 0;
+    globalThis.fetch = (async (url: string | URL | Request) => {
+      const u = new URL(String(url instanceof Request ? url.url : url));
+      if (u.host !== "ocr.invalid") hotes.push(u.host);
+      if (u.pathname !== "/lire") return new Response("", { status: 500 });
+      appels += 1;
+      const lue = [{ texte: "ATLAS", boite: [0.1, 0.1, 0.3, 0.12], confiance: 1 }];
+      return new Response(`${JSON.stringify({ vague: 2, lignes: appels === 1 ? lue : [] })}\n`);
+    }) as typeof fetch;
+    const lu = await relever({
+      dataUrl: "data:,",
+      mime: "application/pdf",
+      bytes: pdfDEssai([scan, scan]),
+      cote: 1600,
+      pagesMax: REGLES_DE_LECTURE_D_ESSAI.pagesMax,
+      reglagesDuPdf: REGLES_DE_LECTURE_D_ESSAI.pdf,
+      envoi: porteDEnvoi("texte"),
+    });
+    assert.deepEqual([lu.tokens.map((t) => t.text), lu.pagesNonLues], [["ATLAS"], 1]);
+    assert.deepEqual(hotes, []);
   });
 
   it("le texte : au niveau aucun, le moteur reste seul et la lecture aboutit sans rien affirmer", async () => {
