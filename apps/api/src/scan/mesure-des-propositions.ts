@@ -34,6 +34,7 @@
 import { createHash } from "node:crypto";
 
 import { confianceParChamp, NEUTRE_DU_MINIMUM } from "./confiance.ts";
+import { texteDuHaut } from "./le-haut-de-la-piece.ts";
 import { HAUT_DE_PAGE, jugerLaLecture, type LectureAJuger } from "./analyse.ts";
 import { composerLaProposition } from "./proposition.ts";
 import { jourDuCours, type CoursLu } from "./cours-de-change.ts";
@@ -232,15 +233,12 @@ export function lectureCitee(
     if (texte !== null) textes.set(c.field, [...(textes.get(c.field) ?? []), texte]);
   }
   const premiere = Math.min(...tokens.map((t) => t.page));
-  const haut = tokens
-    .filter((t) => t.page === premiere && t.y0 <= HAUT_DE_PAGE)
-    .sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0)
-    .map((t) => t.text);
+  const haut = tokens.filter((t) => t.page === premiere && t.y0 <= HAUT_DE_PAGE);
   const extrait = lu.extract as LectureAJuger["payload"];
   return {
     payload: extrait,
     imprime: (champ) => textes.get(champ)?.join(" ") ?? null,
-    titre: haut.join(" ") || null,
+    titre: texteDuHaut(haut),
     sensDit: null,
     date: extrait.document_date ?? null,
     recueLe,

@@ -16,6 +16,8 @@ import { jetonDouteux } from "./lexique.ts";
 test("un signe étranger au français sur un mot connu sans ses accents est douteux", () => {
   // OCR PP-OCRv6 du 8 novembre 2026, algoria-044 : « Zennara Hötels SA »
   assert.equal(jetonDouteux("Hötels"), true);
+  assert.equal(jetonDouteux("Opérstion"), true);
+  assert.equal(jetonDouteux("Opération"), false);
   assert.equal(jetonDouteux("Hôtels"), false);
   // l'accent omis ou d'usage français n'est pas une mauvaise lecture
   assert.equal(jetonDouteux("telephone"), false);

@@ -614,10 +614,11 @@ export async function lireLeContexteDuSudoku(
       domaine: string | null;
       repetee: boolean;
       marque: string | null;
+      forme_attendue: string | null;
       defaut_du_dossier: "devise" | null;
     }>(
       `select c.code, c.type, c.reperes_fr, c.reperes_ar, c.format_code, c.parcelle, k.expert, c.role,
-                k.domaine, c.repetee, c.marque, k.defaut_du_dossier
+                k.domaine, c.repetee, c.marque, c.forme_attendue, k.defaut_du_dossier
            from ref_grille_champs_v c join ref_concepts_v k on k.id = c.concept_id
           where c.grille_id = $1 order by c.code`,
       [grilleId],
@@ -848,6 +849,7 @@ export async function lireLeContexteDuSudoku(
         role: c.role,
         ...(c.repetee ? { repetee: true } : {}),
         ...(c.marque === "cachet" ? { marque: c.marque } : {}),
+        ...(c.forme_attendue ? { forme_attendue: c.forme_attendue } : {}),
         ...(c.domaine ? { valeurs: valeursDe(c.domaine) } : {}),
         ...(c.defaut_du_dossier ? { defaut_du_dossier: c.defaut_du_dossier } : {}),
       })),
@@ -963,8 +965,9 @@ async function lireLeLexiqueDuReleve(
   const enVigueur = `pack_version_id = $1
           and valid_from <= $2::date and (valid_to is null or valid_to >= $2::date)`;
   const [natures, banques, mots] = await Promise.all([
-    db.query<{ code: string; soumise_a_tva: boolean }>(
-      `select distinct on (code) code, soumise_a_tva from ref.natures_operations_bancaires
+    db.query<{ code: string; soumise_a_tva: boolean; chiffres_de_carte: boolean }>(
+      `select distinct on (code) code, soumise_a_tva, chiffres_de_carte
+         from ref.natures_operations_bancaires
         where ${enVigueur} order by code, valid_from desc`,
       [packId, jour],
     ),
@@ -1147,6 +1150,26 @@ function selectionVide(): VisionSelection {
 }
 
 /**
+ * Le numéro et la date que la pièce porte au niveau que le pack exige pour s'écrire sans IA
+ * (`ref.lecture_sans_ia`), cités ; rien quand ils ne le tiennent pas.
+ */
+function numeroEtDateTenus(
+  sortie: SortieDuSudoku,
+  exigences: readonly ExigenceSansIa[],
+): { readonly numero: TokenRef | null; readonly date: TokenRef | null } {
+  const tenu = (exigence: "numero" | "date") => {
+    const deCelle = exigences.filter((e) => e.exigence === exigence);
+    const minimum = Math.min(...deCelle.map((e) => RANG_DU_STATUT[e.minimum] ?? 99));
+    const lu = deCelle
+      .filter((e) => e.champ)
+      .map((e) => sortie.champs[e.champ!])
+      .find((c) => c && c.refs.length > 0 && (RANG_DU_STATUT[c.statut] ?? 0) >= minimum);
+    return plage(lu?.refs);
+  };
+  return { numero: tenu("numero"), date: tenu("date") };
+}
+
+/**
  * La sélection d'une pièce lue SANS MODÈLE : rien que ce que le moteur a lu au
  * niveau que le pack exige. Les montants par la preuve (`selectionParLeSudoku`),
  * le sens et l'émetteur par l'anneau 2, le numéro et la date par leurs champs.
@@ -1166,23 +1189,7 @@ export function selectionSansIa(
         (RANG_DU_STATUT[statut ?? "absent"] ?? 0) >= (RANG_DU_STATUT[e.minimum] ?? 99),
     );
   const nom = parties?.emetteur.nom;
-  const champTenu = (exigence: "numero" | "date") =>
-    exigences
-      .filter((e) => e.exigence === exigence && e.champ)
-      .map((e) => sortie.champs[e.champ!])
-      .find(
-        (lu) =>
-          lu &&
-          lu.refs.length > 0 &&
-          (RANG_DU_STATUT[lu.statut] ?? 0) >=
-            Math.min(
-              ...exigences
-                .filter((x) => x.exigence === exigence)
-                .map((x) => RANG_DU_STATUT[x.minimum] ?? 99),
-            ),
-      );
-  const numero = champTenu("numero");
-  const date = champTenu("date");
+  const { numero, date } = numeroEtDateTenus(sortie, exigences);
   return {
     ...s,
     document_kind:
@@ -1192,8 +1199,8 @@ export function selectionSansIa(
           ? "facture_vente"
           : null,
     issuer: s.issuer ?? (nom && suffit(nom.statut, "emetteur_nom") ? plage(nom.refs) : null),
-    document_date: date ? plage(date.refs) : null,
-    references: { ...s.references, ...(numero ? { numero: plage(numero.refs) } : {}) },
+    document_date: date,
+    references: { ...s.references, ...(numero ? { numero } : {}) },
   };
 }
 
@@ -2534,6 +2541,30 @@ export function creerLeSudoku(
     return { ctx, jetons, sortie };
   };
   /**
+   * Le moteur au jour que la pièce imprime, quand aucun modèle n'a désigné sa date. Sans
+   * désignation, le jour des règles est celui de la réception ; une date lue autre se rejoue à
+   * son propre jour — une facture de 2025 se prouve aux taux de 2025, jamais à ceux du jour où
+   * elle arrive.
+   */
+  const resoudreASaDate = async (
+    tokens: readonly PageToken[],
+    devise: DeviseLue,
+    lecture?: Pick<VisionRead, "marques" | "lecteur">,
+  ) => {
+    const r = await resoudreAuJour(tokens, piece.recueLe, devise, lecture);
+    const lue = (r.ctx.exigencesSansIa ?? [])
+      .filter((e) => e.exigence === "date" && e.champ)
+      .map((e) => dateDeLaPiece(r.sortie.champs[e.champ!]?.valeur ?? null, null))
+      .find((d): d is string => d !== null);
+    if (!lue || lue === piece.recueLe) return r;
+    try {
+      return await resoudreAuJour(tokens, lue, devise, lecture);
+    } catch (e: unknown) {
+      oublier(lue);
+      throw e;
+    }
+  };
+  /**
    * La grille que la personne a choisie au crayon ; sinon celle que le titre imprimé, sinon le
    * type déclaré, désigne (`grilleDeLaPiece`).
    */
@@ -2974,10 +3005,6 @@ export function creerLeSudoku(
       let jour: string | null = null;
       try {
         if (!piece.devise) return null;
-        // Sans désignation, le jour des règles est celui de la réception ; une
-        // date lue autre se rejoue à son propre jour — une facture de 2025 se
-        // prouve aux taux de 2025, jamais à ceux du jour où elle arrive.
-        //
         // Le lecteur et les marques du relevé passent au moteur, comme à `lire` et au banc
         // (24 novembre 2026) : la couche de texte d'un PDF est le texte exact, et les mots
         // d'un lecteur génératif sont douteux — sans le dire, le Sudoku d'abord affirmait
@@ -2986,17 +3013,7 @@ export function creerLeSudoku(
         // Un relevé, un procès-verbal, une quittance ne sont pas des factures : aucune preuve de
         // facture ne les « prouve » (la grille de leur type les lit, `lire`).
         if ((await grilleDuType(tokens, jour, piece.devise)) !== null) return null;
-        let r = await resoudreAuJour(tokens, jour, piece.devise, releve);
-        const exigences = r.ctx.exigencesSansIa ?? [];
-        const champsDeDate = exigences.filter((e) => e.exigence === "date" && e.champ);
-        const lue = champsDeDate
-          .map((e) => r.sortie.champs[e.champ!]?.valeur ?? null)
-          .map((v) => dateDeLaPiece(v, null))
-          .find((d): d is string => d !== null);
-        if (lue && lue !== jour) {
-          jour = lue;
-          r = await resoudreAuJour(tokens, jour, piece.devise, releve);
-        }
+        const r = await resoudreASaDate(tokens, piece.devise, releve);
         const ex = r.ctx.exigencesSansIa ?? [];
         if (!prouveePourLEcriture(r.sortie, ex)) return null;
         return selectionSansIa(
@@ -3022,19 +3039,14 @@ export function creerLeSudoku(
       try {
         if (!piece.devise) throw new Error("la devise du dossier est absente du référentiel");
         jour = jourDeLaLecture(lecture, piece.recueLe, piece.dates);
-        const { ctx, jetons, sortie } = await resoudreAuJour(
-          lecture.tokens,
-          jour,
-          piece.devise,
-          lecture,
-        );
+        let resolue = await resoudreAuJour(lecture.tokens, jour, piece.devise, lecture);
         /*
          * UN TYPE HORS FACTURE (OCR-26, OCR-27, OCR-38). Le titre imprimé désigne la grille de sa
          * famille : la pièce se lit par elle (le moteur, les phrases, les lignes), s'inscrit sous
          * elle, et la désignation de montants de FACTURE n'a pas lieu d'être — ni proposée, ni
          * affirmée. La lecture rendue est celle du lecteur, telle quelle.
          */
-        const grilleTypee = grilleDesignee(lecture.tokens, ctx);
+        const grilleTypee = grilleDesignee(lecture.tokens, resolue.ctx);
         if (grilleTypee !== null && grilleTypee !== GRILLE_DE_LA_LECTURE_CITEE) {
           lueParLeMoteurSeul = true;
           const typee = await resoudreAuJour(
@@ -3063,6 +3075,10 @@ export function creerLeSudoku(
           );
           return lecture;
         }
+        // Aucun modèle n'a désigné la date : celle que le moteur a lue donne le jour des règles.
+        if (lecture.sansModele !== undefined && laFactureSeReconnait(resolue.sortie))
+          resolue = await resoudreASaDate(lecture.tokens, piece.devise, lecture);
+        const { ctx, jetons, sortie } = resolue;
         /*
          * AUCUNE GRILLE DÉSIGNÉE (pilote du 8 décembre 2026). Ni titre reconnu, ni type déclaré :
          * la grille facture n'est retenue que si l'arithmétique d'une facture y trouve prise (une
@@ -3085,24 +3101,34 @@ export function creerLeSudoku(
          * Les deux budgets épuisés (`designation.ts`), la chaîne n'a rien
          * désigné : il n'y a rien à observer à côté, et la seule valeur qu'on
          * puisse affirmer est celle que l'arithmétique prouve. Non prouvée,
-         * la pièce reste vide et drapée — jamais devinée.
+         * la pièce reste vide et drapée — jamais devinée. Son numéro et sa date
+         * suivent, au niveau que le pack exige sans IA (25 décembre 2026 : ils
+         * se perdaient avec le matricule qui avait fermé la porte) ; ni le sens
+         * ni l'émetteur, que ce matricule seul désigne.
          */
         const designe =
           ctx.mode === "designe" ||
           lecture.sansModele !== undefined ||
           lecture.prouveeSansIa === true;
+        const parLaPreuve = () => {
+          const s = selectionParLeSudoku(
+            lecture.selection,
+            sortie,
+            ctx.grille,
+            ctx.pack.charges.map((ch) => ch.code),
+          );
+          if (lecture.sansModele === undefined) return s;
+          const { numero, date } = numeroEtDateTenus(sortie, ctx.exigencesSansIa ?? []);
+          return {
+            ...s,
+            document_date: s.document_date ?? date,
+            references: { ...(numero ? { numero } : {}), ...s.references },
+          };
+        };
         const rendue: VisionRead =
           !designe || sortie.issue !== "prouvee"
             ? lecture
-            : {
-                ...lecture,
-                selection: selectionParLeSudoku(
-                  lecture.selection,
-                  sortie,
-                  ctx.grille,
-                  ctx.pack.charges.map((ch) => ch.code),
-                ),
-              };
+            : { ...lecture, selection: parLaPreuve() };
         lus.set(rendue, aInscrire);
         lignes.set(rendue, etatDesLignes(sortie));
         if (rendue !== lecture) designees.add(rendue);

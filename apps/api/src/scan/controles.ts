@@ -38,6 +38,7 @@ import { D } from "@malica/socle/domain/decimal";
 import { etatsDeLecture } from "@malica/socle/lecture-par-champ";
 
 import type { ChangeDuJugement } from "./cours-de-change.ts";
+import { lignesCitees } from "./le-haut-de-la-piece.ts";
 import type { ResultatNormalisation } from "./normaliser-montants.ts";
 import type { ReglageDesAvoirs, ReglageDImmobilisation } from "./reglages-comptables.ts";
 
@@ -69,7 +70,7 @@ export interface ResultatControle {
 
 export interface PieceAControler {
   documentKind: string | null;
-  /** Le titre imprimé (« FACTURE », « FACTURE PROFORMA », « DEVIS »…), tel que lu. */
+  /** Le haut de la page, où s'imprime le titre (« FACTURE PROFORMA »…), une ligne par ligne. */
   titre: string | null;
   /**
    * Tout le texte de la première page, où se cherchent les marques de nature à portée `page`
@@ -570,14 +571,19 @@ function nature(p: PieceAControler, ctx: ContexteControle): ResultatControle {
   /*
    * Le motif se cherche dans le titre (bande du haut) ou, pour une marque sans équivoque, sur
    * toute la première page : un avoir dont la marque est imprimée plus bas ne se lit pas en
-   * achat (OCR-23, 1er décembre 2026). `cite` est le texte qui l'a fait reconnaître — le titre,
-   * ou la marque trouvée —, celui que le refus nomme.
+   * achat (OCR-23, 1er décembre 2026). `cite` est le texte qui l'a fait reconnaître — la ligne
+   * imprimée qui le porte, jamais tout le haut de la page, ou la marque trouvée —, celui que le
+   * refus nomme.
    */
   const trouve = ctx.titres
     .map((t) => {
       const texte = t.portee === "page" ? (p.textePage ?? titre) : titre;
       const m = texte ? new RegExp(t.motif, "iu").exec(texte) : null;
-      return m ? { t, cite: t.portee === "page" ? m[0] : (titre ?? m[0]) } : null;
+      if (!texte || !m) return null;
+      return {
+        t,
+        cite: t.portee === "page" ? m[0] : lignesCitees(texte, m.index, m[0].length),
+      };
     })
     .find((x) => x !== null);
   /*
@@ -638,7 +644,9 @@ function nature(p: PieceAControler, ctx: ContexteControle): ResultatControle {
     return {
       code: "nature_piece",
       statut: reconnu.statut,
-      motif: reconnu.refus.replaceAll("{titre}", cite ?? TYPE_AVOIR),
+      motif: trouve
+        ? reconnu.refus.replaceAll("{titre}", trouve.cite)
+        : "Avoir déclaré : le titre imprimé ne le confirme pas. À saisir par la comptabilité.",
       preuves: {
         titre: cite,
         documentKind: p.documentKind,
