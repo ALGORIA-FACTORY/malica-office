@@ -366,6 +366,7 @@ export const ar: Dict = {
     "لم يستجب القارئ: المشكلة ليست في صورتك. أعد تشغيل القراءة بعد بضع دقائق.",
   "pme.lire.pageMuette":
     "لم يجد قارئ النصوص أي كلمة في هذه الصفحة، وقارئ الصور غير متاح لإعادة قراءتها. أعد تشغيل القراءة لاحقًا؛ وإن كانت الصفحة ضبابية فأعد التقاط الصورة.",
+  "pme.lire.pdfTropLourd": "ملف PDF هذا أثقل من أن يُقرأ. أرسل صورة للوثيقة، أو ملف PDF أبسط.",
   "pme.lire.pdfIllisible":
     "لا يُفتح ملف PDF هذا: إنه تالف أو محمي بكلمة مرور. أودِع نسخة بلا كلمة مرور، أو ملف PDF الأصلي.",
   "pme.lire.inattendue":
@@ -447,6 +448,7 @@ export const ar: Dict = {
   "pme.lecture.court.formatIllisible": "صيغة الملف غير مقروءة",
   "pme.lecture.court.lecteurIndisponible": "القارئ غير متاح",
   "pme.lecture.court.pageMuette": "لا كلمة في الصفحة",
+  "pme.lecture.court.pdfTropLourd": "PDF ثقيل جدًا",
   "pme.lecture.court.pdfIllisible": "PDF تالف أو محمي",
   "pme.lecture.court.inattendue": "خطأ من جهتنا",
   "pme.lecture.court.echec": "لم تكتمل القراءة",
@@ -1772,6 +1774,7 @@ export const ar: Dict = {
   "cab.champ.article": "المادة {n}",
   "cab.champ.ligne": "سطر الأداء {n}",
   "cab.champ.droit": "المعلوم {n}",
+  "cab.champ.pages": "صفحات غير مقروءة",
   "cab.champ.sens": "اتجاه الوثيقة",
   "cab.champ.devise": "العملة",
   "cab.champ.total_ht": "المجموع دون اعتبار الأداءات",
@@ -1788,6 +1791,7 @@ export const ar: Dict = {
     "مبلغ لم يُرجَع: الأداء على القيمة المضافة المقروء يفوق أساس سطره، فأحدهما مقروء خطأً. راجِعهما على الوثيقة.",
   "cab.code.incoherent": "الوثيقة لا تتوازن: ما تعطيه حساباتها يخالف ما تطبعه.",
   "cab.code.designationAmbigue": "موضعان في الوثيقة استجابا لنفس القاعدة: لم أختر عشوائيًا.",
+  "cab.code.pagesNonLues": "لم تُقرأ بعض صفحات الوثيقة: لا شيء فيها مُثبَت.",
   "cab.code.autre": "تنبيه قراءة.",
   "cab.notif.kind.piece.demande": "حريفك يطلب استرجاع وثيقة",
   "cab.notif.kind.piece.demande.suppression": "حريفك يطلب حذف وثيقة",

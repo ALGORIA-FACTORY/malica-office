@@ -278,7 +278,7 @@ describe("le second lecteur", () => {
      * distraction.
      */
     const source = readFileSync(resolve(process.cwd(), "src/malica/lecture/vision.ts"), "utf8");
-    const coucheTexte = source.indexOf("readPdfTextLayer(params.bytes");
+    const coucheTexte = source.indexOf("lireLePdf(params.bytes");
     const premierPaddle = source.search(/await releverDesPages\(\s*pages,/u);
     assert.ok(coucheTexte > 0 && premierPaddle > 0);
     assert.ok(

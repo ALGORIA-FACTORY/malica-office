@@ -24,6 +24,7 @@ import type {
 
 import type { Requete } from "../../db.ts";
 
+import type { ReglagesDuPdf } from "./pdf-pages.ts";
 import type { PertesAdmises } from "./pdf-text.ts";
 
 import type { ControleDeCle } from "@malica/socle/cle-de-controle";
@@ -41,6 +42,8 @@ export interface ReglesDeLecture {
   readonly couche: PertesAdmises;
   /** Le nombre de premières pages d'un PDF relues en image (`lecture.pages_max`). */
   readonly pagesMax: number;
+  /** Les bornes de la lecture d'un PDF, et ce qui fait regarder une page (`pdf-pages.ts`). */
+  readonly pdf: ReglagesDuPdf;
   /**
    * Les bornes, en pixels sur le grand côté, d'une image que le second lecteur lit (`lecture` :
    * `/lire`, `lecture.cote_de_lecture`) et relit (`relecture` : `/relire`,
@@ -65,6 +68,15 @@ const PART_PERDUE = "lecture.part_perdue_admise";
 const HAUTEUR_PERDUE = "lecture.hauteur_perdue_admise";
 /** Les premières pages d'un PDF relues en image (`ref.socle_params`). */
 const PAGES_MAX = "lecture.pages_max";
+/** Les réglages de la lecture d'un PDF (`ref.socle_params`). */
+const PDF: Readonly<Record<keyof ReglagesDuPdf, string>> = {
+  delaiMs: "lecture.pdf_delai_ms",
+  delaiParPageMs: "lecture.pdf_delai_par_page_ms",
+  memoireMo: "lecture.pdf_memoire_mo",
+  motsMax: "lecture.pdf_mots_max",
+  partImagePleine: "lecture.part_image_pleine_page",
+  partImageCourte: "lecture.part_image_page_courte",
+};
 /** Les bornes de lecture et de relecture d'une image (`ref.socle_params`). */
 const COTE_DE_LECTURE = "lecture.cote_de_lecture";
 const COTE_DE_RELECTURE = "lecture.cote_de_relecture";
@@ -158,6 +170,7 @@ export async function lireLesReglesDeLecture(
           PART_PERDUE,
           HAUTEUR_PERDUE,
           PAGES_MAX,
+          ...Object.values(PDF),
           COTE_DE_LECTURE,
           COTE_DE_RELECTURE,
           RELECTURE_CASES_MAX,
@@ -236,6 +249,14 @@ export async function lireLesReglesDeLecture(
     lettres,
     couche: { part: reglage(PART_PERDUE), hauteur: reglage(HAUTEUR_PERDUE) },
     pagesMax: reglage(PAGES_MAX),
+    pdf: {
+      delaiMs: reglage(PDF.delaiMs),
+      delaiParPageMs: reglage(PDF.delaiParPageMs),
+      memoireMo: reglage(PDF.memoireMo),
+      motsMax: reglage(PDF.motsMax),
+      partImagePleine: reglage(PDF.partImagePleine),
+      partImageCourte: reglage(PDF.partImageCourte),
+    },
     clesDeControle: cles.rows.map((c) => ({ ...c, modulo: Number(c.modulo) })),
     cotes: { lecture: reglage(COTE_DE_LECTURE), relecture: reglage(COTE_DE_RELECTURE) },
     relectureCasesMax: reglage(RELECTURE_CASES_MAX),
