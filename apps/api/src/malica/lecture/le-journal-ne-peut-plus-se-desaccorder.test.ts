@@ -54,12 +54,13 @@ describe("le journal ne peut plus se désaccorder du modèle appelé", () => {
      * Le tarif se cherche par le couple. S'ils divergent, l'appel s'exécute et
      * son coût n'est pas inscrit — ce qui ne casse rien, et c'est le pire.
      * Depuis le 8 novembre 2026, le couple vient de la chaîne réglée par la
-     * tour (`designation.ts`) : vision.ts le reprend du maillon, sans le
-     * réécrire.
+     * tour (`designation.ts`) : vision.ts le reprend du maillon entier, par
+     * le seul constructeur du résultat (`rendre`), sans le réécrire.
      */
     const code = sansCommentaires("src/malica/lecture/vision.ts");
-    assert.match(code, /selectModel: issue\.maillon\.modele/);
-    assert.match(code, /selectRole: issue\.maillon\.role/);
+    assert.match(code, /return rendre\(lu, issue\.maillon,/);
+    assert.match(code, /selectModel: parQui\.modele/);
+    assert.match(code, /selectRole: parQui\.role/);
     assert.ok(!/["']deepseek-chat["']/.test(code), "aucun modèle de désignation écrit en dur");
   });
 
