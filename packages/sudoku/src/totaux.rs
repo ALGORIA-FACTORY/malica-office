@@ -187,8 +187,9 @@ fn reperes_de_la_rangee(jetons: &[Jeton], i: usize, reperes: &[String]) -> Vec<S
 }
 
 /// Le montant fort de `i`, avec les milliers que le lecteur a rendus dans un jeton à part
-/// (« 2 | 310,000 »).
-fn montant_entier(jetons: &[Jeton], plan: &Plan, i: usize) -> Option<i64> {
+/// (« 2 | 310,000 »). Le millier se compte dans la précision de la devise (`decimales`).
+fn montant_entier(jetons: &[Jeton], plan: &Plan, i: usize, decimales: u32) -> Option<i64> {
+    let millier = MILLE * 10i64.pow(decimales);
     let j = &jetons[i];
     let v = j
         .montants
@@ -199,11 +200,11 @@ fn montant_entier(jetons: &[Jeton], plan: &Plan, i: usize) -> Option<i64> {
     let milliers = plan
         .voisin_gauche(i)
         .map(|k| &jetons[k])
-        .filter(|g| j.x0 - g.x1 <= j.y1 - j.y0 && v < MILLE * MILLE)
+        .filter(|g| j.x0 - g.x1 <= j.y1 - j.y0 && v < millier)
         .map(|g| g.texte.trim())
         .filter(|t| (1..=3).contains(&t.len()) && t.chars().all(|c| c.is_ascii_digit()))
         .and_then(|t| t.parse::<i64>().ok());
-    Some(milliers.map_or(v, |m| m.saturating_mul(MILLE * MILLE).saturating_add(v)))
+    Some(milliers.map_or(v, |m| m.saturating_mul(millier).saturating_add(v)))
 }
 
 /// Les montants libellés imprimés sous le dernier total retenu, dans sa colonne et sans
@@ -246,7 +247,7 @@ fn orphelins(
             break;
         }
         avant = j;
-        let Some(v) = montant_entier(jetons, plan, i) else {
+        let Some(v) = montant_entier(jetons, plan, i, entree.pack.decimales) else {
             continue;
         };
         let libelle = libelle_de_la_rangee(jetons, i);

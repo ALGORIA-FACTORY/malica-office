@@ -590,6 +590,7 @@ def _appeler(s, chemin: str, corps: bytes) -> tuple:
             m = morceaux.pop(0)
             return {"type": "http.request", "body": m, "more_body": bool(morceaux)}
         await asyncio.sleep(3600)
+        return {"type": "http.disconnect"}
 
     async def rendre(message):
         recus.append(message)
