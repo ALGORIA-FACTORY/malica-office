@@ -2877,6 +2877,8 @@ export const en: Dict = {
   "refus.fabrique.autre_version": "Evaluation {evaluation} is about another version.",
   "refus.fabrique.mesure_absente":
     "Measure “{mesure}” is missing from the evaluation: a missing measure stays missing.",
+  "refus.fabrique.seuil_hors_bornes":
+    "Threshold {code}: {valeur} makes no sense. A threshold is never negative, a rate never exceeds 1, a count is a whole number.",
   "refus.fabrique.seuil_minimum":
     "Threshold {mesure}: {valeur} is below the required minimum, {exigence}.",
   "refus.fabrique.seuil_maximum":

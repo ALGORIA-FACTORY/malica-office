@@ -2762,6 +2762,8 @@ export const ar: Dict = {
   "refus.fabrique.autre_version": "التقييم {evaluation} يخصّ نسخة أخرى.",
   "refus.fabrique.mesure_absente":
     "المقياس «{mesure}» ناقص في التقييم: المقياس الغائب يبقى غائبًا.",
+  "refus.fabrique.seuil_hors_bornes":
+    "الحدّ {code}: القيمة {valeur} لا معنى لها. لا يكون الحدّ سالبًا، ولا تتجاوز النسبة 1، ويكون العدد صحيحًا.",
   "refus.fabrique.seuil_minimum": "الحدّ {mesure}: {valeur} أقلّ من الأدنى المطلوب {exigence}.",
   "refus.fabrique.seuil_maximum": "الحدّ {mesure}: {valeur} يتجاوز الأقصى المسموح {exigence}.",
   "refus.acces.fige": "ما يحمله النفاذ عند فتحه لا يُعاد تحريره.",

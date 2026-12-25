@@ -2959,6 +2959,8 @@ export const fr = {
   "refus.fabrique.autre_version": "L’évaluation {evaluation} porte sur une autre version.",
   "refus.fabrique.mesure_absente":
     "La mesure « {mesure} » manque à l’évaluation : une mesure absente reste absente.",
+  "refus.fabrique.seuil_hors_bornes":
+    "Seuil {code} : {valeur} n’a pas de sens. Un seuil n’est jamais négatif, un taux ne dépasse pas 1, un compte est entier.",
   "refus.fabrique.seuil_minimum":
     "Seuil {mesure} : {valeur} est sous le minimum exigé, {exigence}.",
   "refus.fabrique.seuil_maximum":
