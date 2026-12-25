@@ -22,17 +22,17 @@ export const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 /** La version de l'API Messages : un en-tête stable, documenté par le fournisseur. */
 export const ANTHROPIC_VERSION = "2023-06-01";
 /*
- * La désignation rend une vingtaine de `page/ordinal` : une sortie courte. La
- * borne couvre la réflexion du modèle, qui compte dans `max_tokens`.
+ * La désignation rend une vingtaine de `page/ordinal`, les zones un texte court chacune : une
+ * sortie courte. La borne couvre la réflexion du modèle, qui compte dans `max_tokens`.
  */
-const SORTIE_MAX_JETONS = 8192;
+export const SORTIE_MAX_JETONS = 8192;
 /*
  * L'effort de réflexion. Quelqu'un attend sa lecture, téléphone en main : la
  * documentation conseille `low` ou `medium` pour le travail sensible à la
  * latence. Le moteur Sudoku vérifie derrière, et la relecture dans le plan
  * (R2) n'accepte de toute façon aucune valeur du modèle.
  */
-const EFFORT = "low";
+export const EFFORT = "low";
 
 export class ClaudeError extends Error {
   readonly status: number;
