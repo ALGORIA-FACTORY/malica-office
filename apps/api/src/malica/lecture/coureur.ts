@@ -95,6 +95,27 @@ export function naturesDuCoureur(
   return natures;
 }
 
+/**
+ * Les natures que le coureur prend pour cette société, à cet instant. Au plafond du mois, une
+ * génération ne se prend pas : prise puis refusée, elle compterait comme un refus du format. Elle
+ * reste « à faire » et part au premier passage qui trouve de la place sous le plafond.
+ */
+async function naturesSousLePlafond(api: AppelApi, tenantId: string): Promise<NatureDeTravail[]> {
+  const natures = naturesDuCoureur();
+  if (!natures.includes("generation_recette")) return natures;
+  try {
+    await api.rpc("conseil", "exigerBudget", [tenantId]);
+    return natures;
+  } catch (e: unknown) {
+    console.info(
+      `[coureur] aucune génération prise — société ${tenantId} : ${
+        e instanceof Error ? e.message : String(e)
+      }`,
+    );
+    return natures.filter((n) => n !== "generation_recette");
+  }
+}
+
 /** Le motif d'un travail rendu à l'arrêt : le code que l'écran sait déjà dire, puis la raison. */
 const RENDU_A_L_ARRET = "lecture.lecteur_indisponible : arrêt du serveur, travail rendu à la file";
 
@@ -194,7 +215,8 @@ export function creerLesCoureurs(lire: LirePiece = readPieceFlow) {
       try {
         if (arrete) return;
         const pris: { travail?: TravailPris } = {};
-        const fait = await executerUnTravail(avecBase, tenantId, naturesDuCoureur(), (t) => {
+        const natures = await naturesSousLePlafond(api, tenantId);
+        const fait = await executerUnTravail(avecBase, tenantId, natures, (t) => {
           pris.travail = t;
           enMain.set(t.travailId, { tenantId, avecBase, travail: t });
           return executer(t, { tenantId, api, avecBase, demande });

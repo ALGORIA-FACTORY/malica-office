@@ -39,6 +39,7 @@ import type { PageToken, TokenRef } from "@malica/socle/ports/malica";
 import { creerCompte, type Utilisateur } from "../auth.ts";
 import { fermerLePool, sousIdentiteDuServeur, type Requete } from "../db.ts";
 import { fabrique } from "../depots/fabrique.ts";
+import { creerLesCoureurs } from "../malica/lecture/coureur.ts";
 import { simulerLesFournisseurs } from "../malica/conseil/fournisseurs-simules.ts";
 import { MODELE_GENERATION, ROLE_GENERATION } from "../malica/modeles.ts";
 
@@ -484,6 +485,62 @@ describe(
         [orgA],
       );
       assert.deepEqual(rows, [{ model: MODELE_GENERATION, status: "error", paye: true }]);
+    });
+
+    it("au plafond du mois, la génération attend dans la file ; les lectures, elles, passent", async () => {
+      const travail = await poserUneGeneration("plafond");
+      const poserUneLecture = (cle: string) =>
+        sousIdentiteDuServeur(a.id, (db) =>
+          enregistrerTravail(db, {
+            tenantId: orgA,
+            pieceId: pieces.get("a")!,
+            nature: "lecture_piece",
+            cleIdempotence: `${marque}-${cle}`,
+          }),
+        );
+      const etat = async (id: string) =>
+        (
+          await admin.query<{ etat: string; tentatives: number }>(
+            "select etat, tentatives from fabrique.etat_des_travaux_v where travail_id = $1",
+            [id],
+          )
+        ).rows[0]!;
+      /** Fait tourner le vrai coureur jusqu'à ce que ce travail soit fini. */
+      const tournerJusqua = async (id: string) => {
+        const c = creerLesCoureurs(async () => undefined);
+        c.reveiller(orgA, a.id, null);
+        const limite = Date.now() + 20_000;
+        while (["a_faire", "en_cours"].includes((await etat(id)).etat)) {
+          assert.ok(Date.now() < limite, "le coureur n'a pas fini ce travail");
+          await new Promise((r) => setTimeout(r, 50));
+        }
+        await c.arreter(10_000);
+      };
+
+      const sim = simulerLesFournisseurs({ reponse: RECETTE_HT as Record<string, unknown> });
+      try {
+        await admin.query(
+          `insert into agents.agent_runs (tenant_id, agent, model, sovereign, cost, status, created_by)
+           values ($1, 'essai', 'essai', false, 1, 'ok', $2)`,
+          [orgA, a.id],
+        );
+        await admin.query(
+          `insert into agents.budgets (tenant_id, monthly_cost_cap) values ($1, 0.001)`,
+          [orgA],
+        );
+        const { travailId: lecture } = await poserUneLecture("lecture-au-plafond");
+        await tournerJusqua(lecture);
+        assert.equal(sim.auModele().length, 0, "un appel payant est parti au plafond");
+        // Elle attend sans brûler de tentative : ni refus du format, ni panne.
+        assert.deepEqual(await etat(travail), { etat: "a_faire", tentatives: 0 });
+
+        await admin.query("delete from agents.budgets where tenant_id = $1", [orgA]);
+        await tournerJusqua(travail);
+        assert.ok(sim.auModele().length > 0, "le plafond levé, la génération ne part pas");
+      } finally {
+        sim.restaurer();
+        await admin.query("delete from agents.budgets where tenant_id = $1", [orgA]);
+      }
     });
 
     it("un travail de lecture reste pris par un exécuteur de lectures", async () => {
