@@ -3,7 +3,7 @@ La page que l'OCR lit : l'image bornee, la page trouvee dans la photo, redressee
 d'aplomb et eclaircie, et la meme geometrie portee a une autre resolution pour la relecture.
 
 Sorti de `service.py` le 11 decembre 2026 (lot 1 de la lecture, « plomberie HD ») : ce module
-ne charge aucun modele. Il ne depend que d'OpenCV, de numpy et de Pillow, et son contrat
+ne charge aucun modele. Il ne depend que d'OpenCV, de numpy, de Pillow et de pi_heif, et son contrat
 (`contrat.py`) s'eprouve sans les poids. Les noms et les calculs de `/lire` sont ceux d'avant,
 a l'octet pres (contrat n° 2).
 
@@ -20,7 +20,13 @@ import threading
 
 import cv2
 import numpy
+import pi_heif
 from PIL import Image, ImageOps
+
+# Les photos HEIC des iPhone, que le depot admet : Pillow ne les ouvre pas seul. `pi_heif` est la
+# version sans encodeur de pillow-heif (LGPL, jamais x265) ; elle lit la taille dans l'en-tete et ne
+# decode qu'a la demande, comme les autres formats.
+pi_heif.register_heif_opener()
 
 # ============================= ON BORNE CE QU'ON REGARDE, ET ON MESURE POURQUOI
 #

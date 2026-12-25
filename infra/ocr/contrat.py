@@ -26,7 +26,7 @@ Et ceux du 19 decembre 2026 (carte DGI, releve photographie sur fond sombre) :
 Et ceux du 25 decembre 2026 (une image ne fait pas tomber le service, une page tournee se lit) :
 
  11. une image de trop de pixels, tronquee ou illisible est refusee, sans etre decodee pour la
-     premiere ;
+     premiere ; un HEIC s'ouvre, dans le bon sens ;
  12. un quart de tour refait la meme page, et `vers_la_photo` ramene dans l'image recue ;
  13. une page tournee de 90, 180 ou 270 degres se lit et se relit comme la page droite, qui ne
      paie ni sonde ni seconde detection ;
@@ -377,6 +377,35 @@ def contrat_9_les_traits_effaces() -> None:
 
 # ------------------------------------------- 11. une image ne fait pas tomber le service
 
+# « TOTAL 234,500 », 360 x 120 px, enregistree couchee par le telephone (orientation 6) : droite,
+# elle fait 120 x 360. Fabriquee par pillow-heif ; l'image, elle, n'embarque aucun encodeur.
+HEIC = base64.b64decode(
+    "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"
+)
+
 
 def _bombe(cote: int = 13_300) -> bytes:
     """Un PNG uni de `cote` pixels de cote : quelques centaines de kilo-octets, plus d'un demi
@@ -419,7 +448,9 @@ def contrat_11_une_image_malade_est_refusee() -> None:
             pass
     finally:
         r.PIXELS_MAX = garde
-    print(f"contrat 11 : {len(bombe) // 1024} Ko et 13300 px de cote refuses sans decoder ({pris} Mio)")
+    tableau, largeur, hauteur = r._image(HEIC, 1600)
+    assert (largeur, hauteur) == (120, 360) and int(tableau.min()) < 80, "un HEIC se lit, droit"
+    print(f"contrat 11 : {len(bombe) // 1024} Ko et 13300 px de cote refuses sans decoder ({pris} Mio), HEIC lu")
 
 
 # --------------------------------------------------- 12. les quarts de tour

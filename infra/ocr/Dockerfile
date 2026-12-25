@@ -53,7 +53,8 @@ RUN pip install --no-cache-dir \
       onnxruntime==1.31.1 \
       fastapi==0.115.6 \
       "uvicorn[standard]==0.34.0" \
-      pillow==11.1.0
+      pillow==11.1.0 \
+      pi-heif==1.4.0
 
 # Les licences voyagent avec ce qu'elles couvrent (Apache-2.0 § 4, MIT) : le
 # texte de chaque paquet installé, pris dans ses métadonnées, et l'avis des
@@ -61,7 +62,7 @@ RUN pip install --no-cache-dir \
 COPY THIRD_PARTY_NOTICES.md /licenses/
 RUN python - <<'PY'
 import importlib.metadata as m, pathlib, shutil
-paquets = ["paddlepaddle", "paddleocr", "paddlex", "onnxruntime", "fastapi", "uvicorn", "pillow"]
+paquets = ["paddlepaddle", "paddleocr", "paddlex", "onnxruntime", "fastapi", "uvicorn", "pillow", "pi-heif"]
 for p in paquets:
     d = m.distribution(p)
     cibles = [f for f in (d.files or []) if any(k in f.name.upper() for k in ("LICEN", "NOTICE", "COPYING"))]
