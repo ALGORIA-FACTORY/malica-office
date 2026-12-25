@@ -41,7 +41,8 @@ import type { ChangeDuJugement } from "./cours-de-change.ts";
 import type { ResultatNormalisation } from "./normaliser-montants.ts";
 import type { ReglageDesAvoirs, ReglageDImmobilisation } from "./reglages-comptables.ts";
 
-type Statut = "conforme" | "non_evaluable" | "reserve" | "rapprocher" | "anomalie" | "rejet";
+type Statut =
+  "conforme" | "non_applicable" | "non_evaluable" | "reserve" | "rapprocher" | "anomalie" | "rejet";
 
 export interface ResultatControle {
   code:
@@ -126,6 +127,18 @@ export interface PieceAControler {
   sensConfirme?: boolean;
   /** Les articles lus : la désignation telle qu'imprimée, et ses montants. Absents : aucun. */
   articles?: readonly ArticleAControler[];
+  /**
+   * La pièce est lue par la grille d'un autre type que la facture, et la lecture de facture n'y a
+   * rien lu : les contrôles propres à une facture n'ont pas de sens pour elle. Absent : jugée
+   * comme une facture.
+   */
+  horsFacture?: GrilleDeLaPiece;
+}
+
+/** La grille sous laquelle la pièce a été lue : son nom, et le type de pièce qu'elle désigne. */
+export interface GrilleDeLaPiece {
+  nom: string;
+  type: string | null;
 }
 
 /** Un article lu : sa désignation et ses montants, en écriture décimale, ou nuls. */
@@ -216,6 +229,7 @@ export type Verdict =
 
 const GRAVITE: Record<Statut, number> = {
   conforme: 0,
+  non_applicable: 0,
   non_evaluable: 0,
   reserve: 1,
   rapprocher: 2,
@@ -339,7 +353,30 @@ export function cleDeDoublon(
   };
 }
 
+/** Le type d'un avoir dans `ref.document_types` : celui que ses titres désignent. */
+const TYPE_AVOIR = "avoir";
+
+/** Un contrôle de facture sur une pièce qui n'en est pas une : sans objet, et on le dit. */
+const sansObjet = (
+  code: "coherence_arithmetique" | "mentions_obligatoires",
+  g: GrilleDeLaPiece,
+): ResultatControle => ({
+  code,
+  statut: "non_applicable",
+  motif: `Sans objet : la pièce est lue comme « ${g.nom} », pas comme une facture.`,
+  preuves: { grille: g },
+});
+
 function arithmetique(p: PieceAControler): ResultatControle {
+  // Un avoir a des montants à saisir : sa grille les lit, la lecture de facture non.
+  if (p.horsFacture?.type === TYPE_AVOIR)
+    return {
+      code: "coherence_arithmetique",
+      statut: "anomalie",
+      motif: "Avoir : à saisir par la comptabilité (ses montants ne sont pas ventilés par taux).",
+      preuves: { grille: p.horsFacture },
+    };
+  if (p.horsFacture) return sansObjet("coherence_arithmetique", p.horsFacture);
   const m = p.montants;
   const preuves = { etat: m.etat, conventions: m.conventions, confiance: m.confiance };
   switch (m.etat) {
@@ -468,6 +505,7 @@ function arithmetique(p: PieceAControler): ResultatControle {
 }
 
 function mentions(p: PieceAControler, ctx: ContexteControle): ResultatControle {
+  if (p.horsFacture) return sansObjet("mentions_obligatoires", p.horsFacture);
   // Ce que la lecture sait observer ; les autres mentions ne comptent pas contre la pièce.
   const presente: Record<string, () => boolean> = {
     IDENT_FISCAL_EMETTEUR: () => Boolean(p.emetteur.identifiantFiscal),
@@ -517,9 +555,6 @@ function mentions(p: PieceAControler, ctx: ContexteControle): ResultatControle {
         preuves: { manquantes, non_observables: nonObservables },
       };
 }
-
-/** Le type d'un avoir dans `ref.document_types` : celui que ses titres désignent. */
-const TYPE_AVOIR = "avoir";
 
 /*
  * ============================================================ LE TITRE DIT LA NATURE
@@ -615,6 +650,13 @@ function nature(p: PieceAControler, ctx: ContexteControle): ResultatControle {
           ? { avoirHorsDuTitre: true }
           : {}),
       },
+    };
+  if (p.horsFacture && p.horsFacture.type !== TYPE_AVOIR)
+    return {
+      code: "nature_piece",
+      statut: "anomalie",
+      motif: `Pièce lue comme « ${p.horsFacture.nom} », pas comme une facture : aucune écriture de facture ne se propose.`,
+      preuves: { titre, documentKind: p.documentKind, grille: p.horsFacture },
     };
   /*
    * ======================================= CE QU'ON N'A PAS LU NE DIT PAS « FACTURE »

@@ -55,6 +55,7 @@ import {
   rendreVerdict,
   cleDeDoublon,
   type ContexteControle,
+  type GrilleDeLaPiece,
   type PieceAControler,
   type ResultatControle,
 } from "./controles.ts";
@@ -340,6 +341,8 @@ export interface LectureAJuger {
   luParIa?: readonly string[];
   /** Les pages de la pièce que la lecture n'a pas lues (`pagesNonLuesDe`). */
   pagesNonLues?: number;
+  /** La grille d'un autre type que la facture, sous laquelle la pièce a été lue (`grilleHorsFacture`). */
+  horsFacture?: GrilleDeLaPiece | null;
 }
 
 /** Ce que le référentiel daté dit, pour juger cette lecture-là. */
@@ -1018,14 +1021,30 @@ export function jugerLaLecture(
     origineDeLaDevise: jugerLaDevise(l, r, textesDesMontants(l)).origine,
   };
   const refs = l.payload.references ?? {};
+  const typeDit =
+    l.typeDeLaPiece?.statut === "a_confirmer" || l.typeDeLaPiece?.statut === "confirme"
+      ? l.typeDeLaPiece.type
+      : null;
+  // Un montant de facture lu, ou un autre type à écriture dit par la personne : la pièce se juge
+  // comme avant.
+  const autreTypeDit =
+    typeDit !== null &&
+    typeDit !== l.horsFacture?.type &&
+    r.typesDocument.some((t) => t.code === typeDit && t.porteEcriture);
+  const { bases, tva, ttc } = normalisation.imprime;
+  const horsFacture =
+    l.horsFacture &&
+    !autreTypeDit &&
+    tva === null &&
+    ttc === null &&
+    bases.every((ht) => ht === null)
+      ? l.horsFacture
+      : null;
   const aControler: PieceAControler = {
     documentKind: sensRetenu(l),
     titre: l.titre,
     textePage: l.textePage ?? null,
-    typeDit:
-      l.typeDeLaPiece?.statut === "a_confirmer" || l.typeDeLaPiece?.statut === "confirme"
-        ? l.typeDeLaPiece.type
-        : null,
+    typeDit,
     emetteur: {
       nom: l.payload.issuer || null,
       identifiantFiscal: refs[NOM_MATRICULE_EMETTEUR] ?? null,
@@ -1044,6 +1063,7 @@ export function jugerLaLecture(
     ...(l.donnes?.length ? { donnesParLaPersonne: l.donnes } : {}),
     ...(l.luParIa?.length ? { luParIa: l.luParIa } : {}),
     ...(l.pagesNonLues ? { pagesNonLues: l.pagesNonLues } : {}),
+    ...(horsFacture ? { horsFacture } : {}),
     reception: { doublonDe: l.doublonDe, recueLe: l.recueLe },
     // Le sens CONFIRMÉ par la personne (20 octobre 2026), qu'il redise la
     // lecture ou la corrige : c'est lui qui est retenu (voir plus haut).
@@ -1113,7 +1133,7 @@ export function jugerLaLecture(
  * valeur à écrire. Une analyse posée avant ce marqueur le porte NUL : elle
  * est périmée par définition.
  */
-export const REGLES_DU_JUGEMENT = "2026-12-25.2e79ff2204c6";
+export const REGLES_DU_JUGEMENT = "2026-12-25.db8979e126a4";
 
 /*
  * Les référentiels de MOTS que le jugement compare au texte imprimé, et que la
@@ -1245,6 +1265,29 @@ export async function rejugerLaPiece(
     [derniere.id, j.regles],
   );
   return { change: false, verifie: verifiee[0]!.inscrite };
+}
+
+/**
+ * La grille sous laquelle la pièce a été lue en dernier, quand ce n'est pas celle d'une facture :
+ * ni un type dont l'écriture se propose, ni une grille qui lit un taux de TVA (la facture
+ * d'immobilisation). L'avoir en est : ses contrôles lui sont propres.
+ */
+async function grilleHorsFacture(db: Requete, pieceId: string): Promise<GrilleDeLaPiece | null> {
+  const { rows } = await db.query<GrilleDeLaPiece>(
+    `select g.nom, g.document_type as type
+       from ref.grilles g
+       left join ref.document_types t on t.code = g.document_type
+      where g.id = (select l.grille_id from capture.champs_lus l
+                     where l.piece_id = $1
+                     order by l.created_at desc, l.lecture_id limit 1)
+        and (g.document_type = 'avoir'
+          or (t.issue is distinct from 'proposee'
+              and not exists (select 1 from ref.grille_champs c
+                                join ref.concepts k on k.id = c.concept_id
+                               where c.grille_id = g.id and k.code = 'taux_tva')))`,
+    [pieceId],
+  );
+  return rows[0] ?? null;
 }
 
 export async function jugerLaPiece(db: Requete, pieceId: string): Promise<JugementDeLaPiece> {
@@ -1534,6 +1577,7 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
     ),
     luParIa: champsLusParIa(extraction.flags),
     pagesNonLues: pagesNonLuesDe(extraction.flags),
+    horsFacture: await grilleHorsFacture(db, pieceId),
     doublonDe: piece.doublon_de,
     ...(corrige ? { saisis: new Set(saisies.map((s) => s.champ)) } : {}),
     // Ce que la personne a donné au crayon à la place de la lecture (3 décembre 2026) : le nom
