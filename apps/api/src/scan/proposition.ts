@@ -413,6 +413,7 @@ async function origineDuSens(db: Requete, pieceId: string): Promise<OrigineDuSen
     porte_ecriture: boolean;
     cote_dit: string | null;
     cote_propose: string | null;
+    cote_declare: string | null;
   }>(
     `select p.document_kind, p.document_kind_statut as statut, x.payload ->> 'document_kind' as lu,
             coalesce(t.dossier_si_vente is not null, false) as selon_le_cote,
@@ -421,7 +422,8 @@ async function origineDuSens(db: Requete, pieceId: string): Promise<OrigineDuSen
               order by q.decided_at desc limit 1) as cote_dit,
             (select q.valeur from capture.precisions q
               where q.piece_id = p.id and q.champ = 'sens_propose'
-              order by q.decided_at desc limit 1) as cote_propose
+              order by q.decided_at desc limit 1) as cote_propose,
+            p.cote_declare
        from capture.pieces p
        left join ref.document_types t on t.code = p.document_kind
        left join lateral (select payload from capture.extractions e
@@ -438,7 +440,8 @@ async function origineDuSens(db: Requete, pieceId: string): Promise<OrigineDuSen
   if (r.selon_le_cote) {
     if (r.cote_dit) return "confirme";
     if (r.cote_propose) return "declare";
-    return r.lu === "facture_achat" || r.lu === "facture_vente" ? "lu" : null;
+    if (r.lu === "facture_achat" || r.lu === "facture_vente") return "lu";
+    return r.cote_declare ? "declare" : null;
   }
   if (!r.porte_ecriture) return null;
   if (r.statut === "confirme") return "confirme";
@@ -1400,8 +1403,13 @@ async function proposerDepuisLeJugement(
             -- (« confirme ») : c'est le sens de la pièce. Un type seulement lu n'a pas de
             -- statut sur la table, et la lecture le porte déjà dans le payload.
             -- Un type qui ne dit pas son côté (un avoir, 13 décembre 2026) n'est pas un sens :
-            -- le côté dit, sinon proposé par la personne, l'est ; sans lui, le côté lu.
-            case when t.dossier_si_vente is not null then app.cote_dit(p.id)
+            -- le côté dit, sinon proposé par la personne, l'est ; sans lui, le côté lu, sinon le
+            -- côté déclaré à l'import (24 décembre 2026).
+            case when t.dossier_si_vente is not null
+                 then coalesce(app.cote_dit(p.id),
+                               case when e.payload ->> 'document_kind'
+                                         in ('facture_achat', 'facture_vente')
+                                    then null else p.cote_declare end)
                  when p.document_kind_statut in ('a_confirmer', 'confirme') then p.document_kind
             end as sens_dit,
             -- Ce que le cabinet a dit du timbre d'un avoir (13 décembre 2026) ; nul : rien.

@@ -411,6 +411,8 @@ function PmeLayout() {
     mutationFn: async (input: {
       lot: readonly PickedFile[];
       documentKind: string | null;
+      /** Le côté d'un type rangé des deux côtés, choisi à l'import (« Ventes → Avoir »). */
+      coteDeclare?: "facture_achat" | "facture_vente" | undefined;
       remplace?: PieceARemplacer;
       joindre?: { id: string; vis: string };
     }) => {
@@ -422,6 +424,7 @@ function PmeLayout() {
           picked,
           input.documentKind,
           i === 0 ? (input.remplace ?? null) : null,
+          input.coteDeclare ?? null,
         );
         if (id) identifiants.push(id);
       }
@@ -526,6 +529,7 @@ function PmeLayout() {
     picked: PickedFile,
     documentKind: string | null,
     remplace: PieceARemplacer | null,
+    coteDeclare: "facture_achat" | "facture_vente" | null,
   ) {
     if (!org) return null;
     // Une photo de remplacement est là où était l'ancienne ; la base le
@@ -562,6 +566,7 @@ function PmeLayout() {
        */
       vis,
       documentKind,
+      coteDeclare,
       remplace: remplace?.id ?? null,
     });
     // Hors ligne, rien ne viendra dans les 4 s : la pièce attend dans la file,
@@ -931,10 +936,10 @@ function PmeLayout() {
             documents={aTyper.map((p) => p.name)}
             avis={avisSurLesPhotos(aTyper, t)}
             mode="capture"
-            onRepondre={(code) => {
+            onRepondre={(code, sens) => {
               const lot = aTyper;
               setATyper([]);
-              capture.mutate({ lot, documentKind: code });
+              capture.mutate({ lot, documentKind: code, coteDeclare: sens });
             }}
             onPasser={() => {
               // Les fichiers sont deja choisis : passer les envoie sans type

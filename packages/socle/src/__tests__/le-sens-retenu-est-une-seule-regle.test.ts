@@ -52,6 +52,15 @@ describe("le sens retenu est une seule règle", () => {
     expect(sensRetenuDeLaPiece(avoir)).toBeNull();
   });
 
+  it("le côté déclaré à l'import sert quand rien d'autre ne le dit", () => {
+    const avoir = { type: "avoir", statut: "a_confirmer", coteDeclare: "facture_vente" } as const;
+    expect(sensRetenuDeLaPiece(avoir)).toEqual({ sens: "facture_vente", source: "declare" });
+    expect(sensRetenuDeLaPiece({ ...avoir, lu: "facture_achat" })).toEqual({
+      sens: "facture_achat",
+      source: "lu",
+    });
+  });
+
   it("un type déclaré qui n'est pas une facture ne dit aucun sens", () => {
     expect(sensRetenuDeLaPiece({ type: "releve_bancaire", statut: "a_confirmer" })).toBeNull();
     expect(sensRetenuDeLaPiece({})).toBeNull();

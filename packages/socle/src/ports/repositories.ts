@@ -1453,6 +1453,8 @@ export interface Piece {
    */
   documentKind: string | null;
   documentKindStatut: "a_determiner" | "a_confirmer" | "confirme";
+  /** Le côté déclaré à l'import d'un type rangé des deux côtés (un avoir, un bon). */
+  coteDeclare?: "facture_achat" | "facture_vente" | null;
   /** La facture dont cette pièce est issue — un reçu, un justificatif. */
   sourcePieceId: string | null;
   /** La photo que celle-ci remplace (« Reprendre la photo ») : sa version précédente. */
@@ -1894,6 +1896,11 @@ export interface NouvellePiece {
    * Nul quand la question n'a pas été posée : un import, une reprise.
    */
   documentKind?: string | null;
+  /**
+   * Le côté déclaré avec un type rangé des deux côtés : « Ventes → Avoir » est un avoir sur vente.
+   * Une déclaration, comme le type : la lecture l'emporte quand elle prouve le côté.
+   */
+  coteDeclare?: "facture_achat" | "facture_vente" | null;
   /**
    * La facture dont cette pièce est issue : un reçu de paiement, un
    * justificatif. Sans ce lien, le cabinet voit un document flottant et

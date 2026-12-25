@@ -260,6 +260,7 @@
       "objet": "capture.pieces",
       "privilege": "UPDATE",
       "colonnes": [
+        "cote_declare",
         "document_kind",
         "document_kind_statut",
         "doublon_de",
@@ -269,6 +270,7 @@
       ],
       "chemins": [
         "capture.lecture_inscrire",
+        "public.capture_piece_declarer_le_cote",
         "public.capture_piece_register",
         "public.capture_precision_persist",
         "public.capture_sceller_empreinte",

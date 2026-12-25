@@ -30,7 +30,8 @@
  * Si le matricule du dossier dit le contraire, c'est la comparaison qui
  * gagne — une déclaration est une intention.
  */
-import { useRef, useState } from "react";
+import { ChevronLeft } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 import { usePiegeDeFocus } from "@/hooks/use-superposition";
 
@@ -81,8 +82,8 @@ export function QuestionDuType({
 }: {
   documents: readonly string[];
   /**
-   * Le TYPE à écrire : le dossier choisi le donne (`lib/dossiers.ts`). En correction,
-   * un sous-type choisi derrière une porte vient avec son CÔTÉ : « Ventes → Avoir »
+   * Le TYPE à écrire : le dossier choisi le donne (`lib/dossiers.ts`). Un sous-type
+   * choisi derrière une porte vient avec son CÔTÉ : « Ventes → Avoir »
    * est un avoir sur vente, « Achats → Avoir » un avoir sur achat (22 novembre 2026).
    */
   onRepondre: (
@@ -122,8 +123,25 @@ export function QuestionDuType({
    */
   const feuille = useRef<HTMLDivElement | null>(null);
   usePiegeDeFocus(true, feuille);
-  /** La porte ouverte en correction (planche 3) : « achats » ou « ventes ». */
+  /** Le dossier ouvert sur ses types précis (planche 3), à la capture comme en correction. */
   const [porte, setPorte] = useState<string | null>(null);
+  const enCorrection = sortie.mode === "correction";
+  // À la capture, les types précis prennent la place des dossiers : le focus suit, à l'aller
+  // (le retour) comme au retour (le dossier quitté).
+  const retour = useRef<HTMLButtonElement | null>(null);
+  const quitte = useRef<string | null>(null);
+  useEffect(() => {
+    if (enCorrection) return;
+    if (porte) {
+      quitte.current = porte;
+      retour.current?.focus();
+    } else if (quitte.current) {
+      feuille.current
+        ?.querySelector<HTMLButtonElement>(`[data-dossier="${quitte.current}"]`)
+        ?.focus();
+      quitte.current = null;
+    }
+  }, [porte, enCorrection]);
   /*
    * SEPT DOSSIERS, PAS DES TYPES (25 octobre 2026, maquette validée) : les
    * mêmes noms et les mêmes teintes que l'accueil. Le dossier choisi écrit
@@ -133,18 +151,22 @@ export function QuestionDuType({
   const { dossiers, types, grilles, inconnu } = useDossiers();
   const dossierActuel = actuel ? dossierDeLaPiece(actuel, types, inconnu?.code ?? null) : null;
   /*
-   * LE SECOND NIVEAU vient du référentiel (9 décembre 2026) : en correction,
+   * LE SECOND NIVEAU vient du référentiel (9 décembre 2026) :
    * un dossier qui range plus d'un type précis s'ouvre sur eux — facture, avoir,
    * bon de livraison sous Achats ; PV d'AGE, statuts, contrat sous Gouvernance… Un type que
    * plusieurs grilles lisent s'ouvre sur elles : chèque, virement, déclaration en douane…, nommées
    * comme leur écran et rangées dans l'ordre de la langue.
+   *
+   * Il se propose aussi À LA CAPTURE (24 décembre 2026) : « Achats » et « Ventes » disent
+   * facture, avoir, bon de livraison ou bon de commande avant la lecture. Là, les types seuls :
+   * la grille se trouve à la lecture, et la choisir ici l'imposerait à un titre imprimé.
    */
   const nomDuChoix = (x: { type: { libelle: string }; grille: string | null }) =>
     x.grille ? t(titreDeLaGrille(x.grille)) : x.type.libelle;
   const precis = (code: string) => {
     const d = dossiers.find((x) => x.code === code);
     const liste = d
-      ? choixPrecisDuDossier(d, types, grilles).sort((a, b) =>
+      ? choixPrecisDuDossier(d, types, enCorrection ? grilles : []).sort((a, b) =>
           a.grille && b.grille && a.type.code === b.type.code
             ? nomDuChoix(a).localeCompare(nomDuChoix(b), locale)
             : 0,
@@ -160,6 +182,12 @@ export function QuestionDuType({
       !types.find((x) => x.code === typePourLeDossier(d, actuel, types))?.porteEcriture,
   );
 
+  const dossierOuvert = dossiers.find((d) => d.code === porte) ?? null;
+  const typesOuverts = porte ? precis(porte) : null;
+  const aLaCapture = !enCorrection && dossierOuvert && typesOuverts;
+  const pourQuoi =
+    documents.length === 1 ? documents[0] : t("pme.type.lot", { count: documents.length });
+
   return (
     <div className="fixed inset-0 z-50 flex flex-col justify-end bg-foreground/40">
       <div
@@ -170,17 +198,32 @@ export function QuestionDuType({
         className="mx-auto max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-[28px] border-t border-border bg-background px-[18px] pb-safe pt-3"
       >
         <span aria-hidden className="mx-auto mb-3 block h-1 w-10 rounded-full bg-border" />
-        <p className="text-[26px] font-extrabold leading-[1.15] tracking-[-0.03em]">
-          {t("pme.type.titre")}
-        </p>
+        {aLaCapture ? (
+          <div className="flex items-center gap-3">
+            <button
+              ref={retour}
+              type="button"
+              aria-label={t("common.retour")}
+              onClick={() => setPorte(null)}
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-card hover:bg-accent"
+            >
+              <ChevronLeft aria-hidden className="h-5 w-5 rtl:rotate-180" />
+            </button>
+            <p className="text-[26px] font-extrabold leading-[1.15] tracking-[-0.03em]">
+              {dossierOuvert.libelle}
+            </p>
+          </div>
+        ) : (
+          <p className="text-[26px] font-extrabold leading-[1.15] tracking-[-0.03em]">
+            {t("pme.type.titre")}
+          </p>
+        )}
         {/*
          * Un seul document : son nom. Plusieurs : leur nombre — dix noms de
          * fichiers empilés ne renseignent sur rien et poussent les tuiles sous
          * l'écran.
          */}
-        <p className="mt-1 truncate text-[14px] text-text-2">
-          {documents.length === 1 ? documents[0] : t("pme.type.lot", { count: documents.length })}
-        </p>
+        <p className="mt-1 truncate text-[14px] text-text-2">{pourQuoi}</p>
         {avis ? (
           <p
             role="status"
@@ -190,71 +233,93 @@ export function QuestionDuType({
           </p>
         ) : null}
 
-        <div className="mt-4 grid grid-cols-2 gap-2.5">
-          {proposes.map((d) => (
-            <button
-              key={d.code}
-              type="button"
-              data-teinte={d.teinte}
-              // La porte touchée s'encadre aussitôt ; fermée, le dossier de la pièce.
-              aria-pressed={
-                sortie.mode === "correction" ? d.code === (porte ?? dossierActuel) : undefined
-              }
-              aria-expanded={
-                precis(d.code) && sortie.mode === "correction" ? porte === d.code : undefined
-              }
-              onClick={() =>
-                // Planche 3 (7 novembre 2026) : en correction, un dossier ouvre ses
-                // types précis ; à la capture, un toucher suffit.
-                sortie.mode === "correction" && precis(d.code)
-                  ? setPorte((p) => (p === d.code ? null : d.code))
-                  : onRepondre(typePourLeDossier(d, actuel, types))
-              }
-              className={`tuile-dossier relative flex flex-col items-start justify-between gap-3 overflow-hidden rounded-[18px] p-3.5 text-start font-extrabold leading-tight ${
-                precis(d.code) ? "porte min-h-[116px] text-[19px]" : "min-h-[96px] text-[16px]"
-              }`}
-            >
-              <span aria-hidden className="ini">
-                {d.libelle.slice(0, 1)}
-              </span>
-              {/* Un exemple de ce qu'il range : le nom de son type par défaut. */}
-              <span className="ex" aria-hidden="true">
-                {types.find((x) => x.code === d.typeParDefaut)?.libelle}
-              </span>
-              <span className="nom">{d.libelle}</span>
-            </button>
-          ))}
-          {/*
-           * Passer n'est pas un échec, et ce choix ne se cache pas : le fichier
-           * est déjà pris, et une question qui bloque ferait perdre une photo à
-           * chaque hésitation. La pièce part sans type et se lit comme avant.
-           */}
-          {sortie.mode === "capture" ? (
-            <button
-              type="button"
-              onClick={sortie.onPasser}
-              className="flex min-h-[104px] flex-col items-start justify-between gap-3 rounded-[18px] border border-dashed border-line-strong p-3.5 text-start text-[15px] font-bold leading-tight hover:bg-accent"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                className="h-7 w-7 text-muted-foreground"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.8}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden
+        {aLaCapture ? (
+          <div className="mb-4 mt-5 flex flex-wrap gap-2.5">
+            {typesOuverts.map(({ type }) => (
+              <button
+                key={type.code}
+                type="button"
+                onClick={() => onRepondre(type.code, sensSousLaPorte(dossierOuvert.code, type))}
+                className="min-h-12 rounded-full border border-border bg-card px-[18px] text-start text-[15px] font-semibold hover:bg-accent"
               >
-                <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M9.5 9.5a2.5 2.5 0 1 1 3.3 2.4c-.6.2-.8.7-.8 1.3v.3M12 17v.2" />
-              </svg>
+                {type.libelle}
+              </button>
+            ))}
+            {/* Le dossier est su, pas le type : son type par défaut, comme en un toucher. */}
+            <button
+              type="button"
+              onClick={() => onRepondre(typePourLeDossier(dossierOuvert, actuel, types))}
+              className="min-h-12 rounded-full border border-dashed border-line-strong px-[18px] text-start text-[15px] font-semibold text-text-2 hover:bg-accent"
+            >
               {t("pme.type.passer")}
             </button>
-          ) : null}
-        </div>
+          </div>
+        ) : (
+          <div className="mt-4 grid grid-cols-2 gap-2.5">
+            {proposes.map((d) => (
+              <button
+                key={d.code}
+                type="button"
+                data-teinte={d.teinte}
+                data-dossier={d.code}
+                // La porte touchée s'encadre aussitôt ; fermée, le dossier de la pièce.
+                aria-pressed={
+                  sortie.mode === "correction" ? d.code === (porte ?? dossierActuel) : undefined
+                }
+                aria-expanded={precis(d.code) && enCorrection ? porte === d.code : undefined}
+                onClick={() =>
+                  // Planche 3 : un dossier qui range plusieurs types s'ouvre sur eux ; un
+                  // dossier d'un seul type répond d'un toucher.
+                  precis(d.code)
+                    ? setPorte((p) => (p === d.code ? null : d.code))
+                    : onRepondre(typePourLeDossier(d, actuel, types))
+                }
+                className={`tuile-dossier relative flex flex-col items-start justify-between gap-3 overflow-hidden rounded-[18px] p-3.5 text-start font-extrabold leading-tight ${
+                  precis(d.code) ? "porte min-h-[116px] text-[19px]" : "min-h-[96px] text-[16px]"
+                }`}
+              >
+                <span aria-hidden className="ini">
+                  {d.libelle.slice(0, 1)}
+                </span>
+                {/* Un exemple de ce qu'il range : le nom de son type par défaut. */}
+                <span className="ex" aria-hidden="true">
+                  {types.find((x) => x.code === d.typeParDefaut)?.libelle}
+                </span>
+                <span className="nom">{d.libelle}</span>
+              </button>
+            ))}
+            {/*
+             * Passer n'est pas un échec, et ce choix ne se cache pas : le fichier
+             * est déjà pris, et une question qui bloque ferait perdre une photo à
+             * chaque hésitation. La pièce part sans type et se lit comme avant.
+             */}
+            {sortie.mode === "capture" ? (
+              <button
+                type="button"
+                onClick={sortie.onPasser}
+                className="flex min-h-[104px] flex-col items-start justify-between gap-3 rounded-[18px] border border-dashed border-line-strong p-3.5 text-start text-[15px] font-bold leading-tight hover:bg-accent"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  className="h-7 w-7 text-muted-foreground"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.8}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden
+                >
+                  <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M9.5 9.5a2.5 2.5 0 1 1 3.3 2.4c-.6.2-.8.7-.8 1.3v.3M12 17v.2" />
+                </svg>
+                {t("pme.type.passer")}
+              </button>
+            ) : null}
+          </div>
+        )}
 
         {/*
-         * LE SECOND NIVEAU (planche 3) : n'apparaît qu'en correction, sous le
-         * dossier touché. Ses choix viennent du référentiel (`choixPrecisDuDossier`).
+         * LE SECOND NIVEAU en correction (planche 3) : sous le dossier touché, qui
+         * reste à l'écran. Ses choix viennent du référentiel (`choixPrecisDuDossier`).
          */}
         {sortie.mode === "correction" && porte && precis(porte) ? (
           <div className="mt-3 rounded-[18px] border border-border bg-card p-3.5">

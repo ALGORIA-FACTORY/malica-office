@@ -110,7 +110,13 @@ export function EnvoyerALaLecture({ facture }: { facture: FactureDuTitulaire }) 
     // La pièce est rangée sur l'appareil avant tout appel réseau : hors ligne, le geste
     // tourne jusque-là et la file l'enverra (H-26), comme une pièce importée.
     ...SUR_L_APPAREIL,
-    mutationFn: async (documentKind: string | null) => {
+    mutationFn: async ({
+      documentKind,
+      coteDeclare,
+    }: {
+      documentKind: string | null;
+      coteDeclare?: "facture_achat" | "facture_vente" | undefined;
+    }) => {
       const rendu = await pdf(facture.facture_id);
       const cle = await vidage().deposer(
         {
@@ -123,6 +129,7 @@ export function EnvoyerALaLecture({ facture }: { facture: FactureDuTitulaire }) 
           // Le dossier répondu à la question de l'import, ou rien (« Je ne sais pas ») : la
           // lecture a le dernier mot, comme pour toute pièce importée.
           documentKind,
+          coteDeclare: coteDeclare ?? null,
           remplace: null,
           nomFichier: rendu.name,
         },
@@ -199,13 +206,13 @@ export function EnvoyerALaLecture({ facture }: { facture: FactureDuTitulaire }) 
         <QuestionDuType
           documents={[facture.numero]}
           mode="capture"
-          onRepondre={(code) => {
+          onRepondre={(code, sens) => {
             setATyper(false);
-            envoyer.mutate(code);
+            envoyer.mutate({ documentKind: code, coteDeclare: sens });
           }}
           onPasser={() => {
             setATyper(false);
-            envoyer.mutate(null);
+            envoyer.mutate({ documentKind: null });
           }}
         />
       ) : null}

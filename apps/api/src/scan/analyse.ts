@@ -289,7 +289,7 @@ export interface LectureAJuger {
    * Le type porté par la pièce et son statut : déclaré à l'import, il dit le sens quand ni une
    * personne ni la lecture ne l'ont dit (`sensRetenuDeLaPiece`). Absent : rien de déclaré.
    */
-  typeDeLaPiece?: { type: string | null; statut: string | null };
+  typeDeLaPiece?: { type: string | null; statut: string | null; coteDeclare?: string | null };
   /** La date de la pièce : lue, à défaut donnée par une personne. */
   date: string | null;
   recueLe: string;
@@ -1120,9 +1120,10 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
     recue_le: string;
     document_kind: string | null;
     document_kind_statut: string;
+    cote_declare: string | null;
   }>(
     `select p.tenant_id, p.doublon_de, to_char(v.recue_le, 'YYYY-MM-DD') as recue_le,
-            p.document_kind, p.document_kind_statut
+            p.document_kind, p.document_kind_statut, p.cote_declare
        from capture.pieces p join pieces_v v on v.id = p.id
       where p.id = $1`,
     [pieceId],
@@ -1380,7 +1381,11 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
     titre: haut.length > 0 ? haut.map((t) => t.text).join(" ") : null,
     textePage: pageUne.length > 0 ? pageUne.map((t) => t.text).join(" ") : null,
     sensDit,
-    typeDeLaPiece: { type: piece.document_kind, statut: piece.document_kind_statut },
+    typeDeLaPiece: {
+      type: piece.document_kind,
+      statut: piece.document_kind_statut,
+      coteDeclare: piece.cote_declare,
+    },
     date: datePiece,
     recueLe: piece.recue_le,
     confianceParChamp: extraction.confiance_par_champ ?? {},
