@@ -1,3 +1,8 @@
+/**
+ * Le calendrier des échéances exporté en iCalendar (`calendrier-ics.ts`) : une échéance devient un
+ * événement d'une journée, le texte est échappé selon la RFC 5545 et chaque ligne finit en CRLF.
+ * Un fichier mal formé est refusé en silence par l'agenda du téléphone : ce test le garde lisible.
+ */
 import { describe, expect, it } from "vitest";
 
 import { calendrierIcs } from "../calendrier-ics";

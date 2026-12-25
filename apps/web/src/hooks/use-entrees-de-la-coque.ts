@@ -1,3 +1,7 @@
+/**
+ * Le crochet qui reçoit ce que la coque Android fait entrer dans l'application hors de ses écrans
+ * (partage depuis une autre application, raccourcis de l'icône). Le détail est sur la fonction.
+ */
 import { useEffect, useRef } from "react";
 
 import { coque, type Raccourci } from "@/capabilities/coque";

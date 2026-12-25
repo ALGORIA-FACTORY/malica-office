@@ -1,4 +1,9 @@
 // @vitest-environment jsdom
+/**
+ * Les raccourcis à une touche de la comptabilité du cabinet (`raccourcis-du-cabinet.ts`) : chaque
+ * touche presse le bouton qui porte son nom, et rien ne part depuis un champ, un bouton qui a le
+ * focus ou une fenêtre ouverte — une touche qui validerait une écriture par erreur coûte cher.
+ */
 import { afterEach, describe, expect, it } from "vitest";
 
 import { boutonDuRaccourci } from "./raccourcis-du-cabinet";
