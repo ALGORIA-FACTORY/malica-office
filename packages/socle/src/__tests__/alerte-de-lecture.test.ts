@@ -99,13 +99,17 @@ describe("l'alerte de lecture d'une pièce", () => {
       { typeNonReconnu: true },
       { total: null, emetteur: null, dateDocument: null },
       { total: null },
-      { jugement: { etat: "avoir", avoir: true } },
       { jugement: { etat: "incoherent", avoir: false } },
     ];
     for (const m of muettes) {
       expect(alerteDeLecture(lue(m))).not.toBeNull();
       expect(alerteDeLecture(lue({ ...m, priseEnCharge: true }))).toBeNull();
     }
+  });
+
+  it("un avoir le reste, même pris en charge : aucune valeur ne change sa nature", () => {
+    const jugement = { etat: "avoir", avoir: true };
+    expect(alerteDeLecture(lue({ jugement, priseEnCharge: true }))?.code).toBe("avoir");
   });
 
   it("une pièce d'une autre société le reste, même prise en charge", () => {
