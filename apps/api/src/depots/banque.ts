@@ -126,9 +126,18 @@ async function ecritureDUneLigne(
   if (!demandee?.pack) return null;
   const { tenant_id: tenantId, pack, at } = demandee;
 
-  const { rows: libelles } = await db.query<LibelleDeFrais & { template_code: string }>(
-    `select code, motif, grandeur, regime, template_code
-       from ref.libelles_de_frais_bancaires order by rang`,
+  const { rows: libelles } = await db.query<
+    LibelleDeFrais & {
+      template_code: string;
+      role_code: string | null;
+      role_libelle: string | null;
+    }
+  >(
+    `select l.code, l.motif, l.grandeur, l.regime, l.template_code, l.role_code,
+            r.libelle as role_libelle
+       from ref.libelles_de_frais_bancaires l
+       left join ref.account_roles r on r.code = l.role_code
+      order by l.rang`,
   );
   const { rows: natures } = await db.query<{
     code: string;
@@ -195,10 +204,23 @@ async function ecritureDUneLigne(
     taxCode: tva.taxCode!,
   };
 
+  // Le libellé du frais peut dire son compte mieux que le modèle : effets, coffres, titres…
+  const libelleLu = libelles.find((l) => l.code === porteuse?.libelle);
+  const precis = libelleLu?.role_code
+    ? {
+        role: libelleLu.role_code,
+        libelle: libelleLu.role_libelle ?? libelleLu.role_code,
+        grandeur: libelleLu.grandeur,
+      }
+    : null;
+  const lignesDuModele = (n: (typeof natures)[number]) =>
+    n.lignes.map((m) => (precis && n === reconnue && m.grandeur === precis.grandeur ? precis : m));
+
   const comptes = new Map<string, string>();
   for (const role of new Set([
     ROLE_DE_LA_TVA,
     ...natures.flatMap((n) => n.lignes.map((m) => m.role)),
+    ...(precis ? [precis.role] : []),
   ])) {
     const compte = await compteDuRole(db, tenantId, role, pack, null);
     comptes.set(role, compte === AMBIGU || !compte ? "" : compte);
@@ -224,7 +246,7 @@ async function ecritureDUneLigne(
         // Une nature sans modèle : une ligne, dont le comptable choisit le compte.
         modele:
           n.lignes.length > 0
-            ? n.lignes.map((m) => ({
+            ? lignesDuModele(n).map((m) => ({
                 compte: comptes.get(m.role)!,
                 libelle: m.libelle,
                 grandeur: m.grandeur,
