@@ -101,6 +101,32 @@ describe("ce que dit la facture", () => {
     expect(screen.queryByRole("button", { pressed: false })).toBeNull();
   });
 
+  it("chaque référence porte son nom : un matricule n'est pas un numéro de pièce", () => {
+    const { container } = render(
+      <CeQueDitLaFacture
+        payload={{
+          references: {
+            numero: "A-1",
+            matricule_fiscal: "M-1",
+            matricule_fiscal_client: "M-2",
+            identifiant_fiscal_client: "E-1",
+            commande: "C-1",
+          },
+        }}
+        corrections={[]}
+        citations={new Map()}
+        reperage={{ zone: null, voir: vi.fn() }}
+      />,
+    );
+    expect([...container.querySelectorAll("dt")].map((x) => x.textContent)).toEqual([
+      "cab.champ.numero",
+      "cab.champ.matricule",
+      "pme.extract.matricule.client",
+      "pme.extract.identifiantEtranger",
+      "cab.champ.numero",
+    ]);
+  });
+
   it("sans lecture, rien ne s'affiche", () => {
     const { container } = render(
       <CeQueDitLaFacture
