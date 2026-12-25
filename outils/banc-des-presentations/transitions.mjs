@@ -25,7 +25,9 @@ const [actifF, ombreF, promueF, corpusF, mdF, titre = "Transitions de l'ombre"] 
   .slice(2)
   .filter((a) => !a.startsWith("--"));
 if (!mdF || !passe)
-  throw new Error("usage : transitions.mjs --passe=<nom> <actif> <ombre> <promue> <corpus> <rapport.md>");
+  throw new Error(
+    "usage : transitions.mjs --passe=<nom> <actif> <ombre> <promue> <corpus> <rapport.md>",
+  );
 const lire = (f) => JSON.parse(readFileSync(f, "utf8"));
 const parId = (f) => new Map(lire(f).map((r) => [r.id, r]));
 const A = parId(actifF);

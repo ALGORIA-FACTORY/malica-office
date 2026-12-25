@@ -16,6 +16,7 @@ import { avecOrientation, quartiers } from "../../photo-d-essai.ts";
 import { champsLusParIa } from "../../scan/analyse.ts";
 import type { AppelApi } from "../appel-local.ts";
 
+import type { Usage } from "./depense.ts";
 import { porteDEnvoi } from "./envoi-externe.ts";
 import { drapeauxLusParIa } from "./read-piece.ts";
 import { avecLesLecturesDeLIa } from "./relecture.ts";
@@ -64,9 +65,18 @@ const reponseDeClaude = (texte: string) =>
 describe("une réponse coupée est une panne, jamais une réponse", () => {
   const coupee = '{"zones":[{"n":1,"texte":"451';
   const reponses = {
-    anthropic: { content: [{ type: "text", text: coupee }], stop_reason: "max_tokens" },
+    anthropic: {
+      content: [{ type: "text", text: coupee }],
+      stop_reason: "max_tokens",
+      usage: { input_tokens: 10, output_tokens: 5 },
+    },
     gemini: {
       candidates: [{ finishReason: "MAX_TOKENS", content: { parts: [{ text: coupee }] } }],
+      usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 },
+    },
+    openai: {
+      choices: [{ message: { content: coupee }, finish_reason: "length" }],
+      usage: { prompt_tokens: 10, completion_tokens: 5 },
     },
   } as const;
   const rendre = (corps: unknown) =>
@@ -76,6 +86,7 @@ describe("une réponse coupée est une panne, jamais une réponse", () => {
     it(`zones, protocole ${protocole}`, async () => {
       const avant = globalThis.fetch;
       globalThis.fetch = rendre(corps);
+      const payes: Usage[] = [];
       try {
         await assert.rejects(
           lireDesZones({
@@ -87,8 +98,14 @@ describe("une réponse coupée est une panne, jamais une réponse", () => {
             modele: "modele-d-essai",
             secret: "cle-d-essai",
             fetch: rendre(corps),
+            surUsage: (u) => payes.push(u),
           }),
           /réponse coupée/u,
+        );
+        // Refusée, elle a coûté : sa dépense entre au journal.
+        assert.deepEqual(
+          payes.map((u) => [u.tokensIn, u.tokensOut]),
+          [[10, 5]],
         );
       } finally {
         globalThis.fetch = avant;
