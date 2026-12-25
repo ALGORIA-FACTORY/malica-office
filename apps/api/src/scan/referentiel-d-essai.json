@@ -473,7 +473,7 @@
     "immobilisation.traitement": "actif_amorti",
     "lecture.relecture_cellules": "active",
     "lecture.relecture_delai_heures": "4",
-    "lecture.relecture_nuit": "coupee",
+    "lecture.relecture_nuit": "active",
     "lecture.sudoku": "designe",
     "lecture.zones_ia": "active",
     "lecture.zones_ia_max": "60",

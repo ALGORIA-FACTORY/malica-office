@@ -12,7 +12,7 @@
  *   priorité    une lecture fraîche attend : la passe cède, sans rien prendre ;
  *   un passage  deux tics, un passage ; un processus tué, une reprise ; les
  *               tentatives épuisées se voient à la tour ;
- *   coupée      livrée coupée : rien ne s'ouvre.
+ *   coupée      coupée à la tour : rien ne s'ouvre.
  *
  * Les dossiers de l'épreuve sont à DAKAR (UTC+0), et la passe tourne à 05:30
  * UTC : dans leur nuit, hors de celle de Tunis (06:30). Les dossiers tunisiens
@@ -326,7 +326,7 @@ describe("la passe de nuit", { skip: !BASE_CONFIGUREE }, () => {
     }
   });
 
-  it("livrée coupée : la ligne initiale est inactive, et rien ne s'ouvre tant qu'elle vaut", async () => {
+  it("coupée à la tour : rien ne s'ouvre tant que ce réglage vaut, comme à sa première livraison", async () => {
     const { rows } = await admin.query<{ actif: boolean; decide_le: Date }>(
       `select actif, decide_le from plateforme.reglages_relecture_nuit
         order by decide_le, id limit 1`,
