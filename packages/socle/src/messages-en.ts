@@ -625,6 +625,40 @@ export const en: Dict = {
     "{paye} paid. The invoice total has not been read: check it on the document.",
   "pme.paiement.phrase.rien": "Say how the invoice was paid, or that it is not paid yet.",
   "pme.paiement.grand.reste": "{montant} left",
+  "pme.paiement.etat.aPayer": "To pay",
+  "pme.paiement.etat.aEncaisser": "To collect",
+  "pme.paiement.etat.couverte": "Nothing to pay",
+  "pme.paiement.etat.retenueAVerifier": "Paid, withholding to check",
+  "pme.paiement.etat.retenueAVerifierVente": "Collected, withholding to check",
+  "pme.paiement.phrase.avoirDeduit": "The linked credit notes are already deducted.",
+  "pme.paiement.phrase.avoirDeduit#one": "The linked credit note is already deducted.",
+  "pme.paiement.phrase.avoirDeduit#other": "The linked credit notes are already deducted.",
+  "pme.paiement.phrase.retenueADeclarer": "Withholding of {retenue} to declare.",
+  "pme.paiement.phrase.retenueSuivie":
+    "The invoice prints a withholding of {retenue} and the full total was paid. Your accountants have been told.",
+  "pme.paiement.phrase.retenueSeule":
+    "The invoice prints a withholding of {retenue} and the full total was paid. Check it with your accountant.",
+  "pme.paiement.compte.total": "Invoice total",
+  "pme.paiement.compte.avoir": "Linked credit note {reference}",
+  "pme.paiement.compte.avoirSansNumero": "Linked credit note",
+  "pme.paiement.compte.retenue": "Printed withholding tax",
+  "pme.paiement.compte.paye": "Already paid",
+  "pme.paiement.compte.encaisse": "Already collected",
+  "pme.paiement.compte.ttc": "Total incl. tax",
+  "pme.paiement.compte.resteTtc": "Remaining incl. tax",
+  "pme.paiement.compte.net": "Net to pay",
+  "pme.paiement.choix.net": "The net amount",
+  "pme.paiement.choix.total": "The total incl. tax",
+  "pme.paiement.choix.gardee": "I kept the withholding",
+  "pme.paiement.choix.pasGardee": "I did not keep the withholding",
+  "pme.paiement.choix.gardeeVente": "The customer kept the withholding",
+  "pme.paiement.choix.pasGardeeVente": "The customer did not keep the withholding",
+  "pme.paiement.retenue.alerte": "The withholding was not kept",
+  "pme.paiement.retenue.alerteVente": "The customer did not keep the withholding",
+  "pme.paiement.retenue.expliqueSuivie":
+    "This invoice asks to withhold {retenue}. The payment is still recorded, and your accountants are told.",
+  "pme.paiement.retenue.expliqueSeule":
+    "This invoice asks to withhold {retenue}. The payment is still recorded; check it with your accountant.",
   "pme.paiement.corrigerCe": "Correct this payment",
   "pme.paiement.pasExact": "That was not right",
   "pme.paiement.pasExact.retirer": 'Remove "Not paid yet"',
@@ -1928,6 +1962,23 @@ export const en: Dict = {
   "cab.review.paiement.voir": "View",
   "cab.review.paiement.fermer": "Close",
   "cab.review.paiement.preuveIllisible": "This proof cannot be displayed here.",
+  "cab.reglement.etape.annuler": "1. Cancel the old one",
+  "cab.reglement.etape.inscrire": "2. Record the new one",
+  "cab.reglement.enAttente": "Waiting",
+  "cab.reglement.unSeul": "The old one is cancelled: the journal holds a single payment.",
+  "cab.reglement.change.perte": "Exchange loss: {montant}.",
+  "cab.reglement.change.gain": "Exchange gain: {montant}.",
+  "cab.reglement.change.aucun": "No exchange difference.",
+  "cab.reglement.change.exerciceClos":
+    "A financial year has closed since the invoice: if the debt was revalued at closing, record this payment as a free entry.",
+  "cab.retenue.manqueJustification": "To post: write the justification, then check the entry.",
+  "cab.retenue.manqueVerification": "To post: check the entry first.",
+  "cab.retenue.nonGardee":
+    "The invoice prints a withholding of {montant}, and the full total was paid: no withholding is suggested. Check with the client.",
+  "cab.cours.facture": "Invoice rate, {date}: 1 {devise} = {taux} {vers}",
+  "cab.cours.factureSansDate": "Invoice rate: 1 {devise} = {taux} {vers}",
+  "cab.notif.kind.paiement.retenue_a_verifier":
+    "An invoice was paid in full although it prints a withholding tax: to be checked.",
   "cab.review.reglement": "Settlement entry",
   "cab.review.dossier": "File: invoice and settlement",
   "cab.review.reglement.retenue": "Withholding tax: {libelle}, {montant} on a gross of {ttc}.",
@@ -2668,8 +2719,68 @@ export const en: Dict = {
     "This account is not in the file’s chart of accounts: {compte}.",
   "refus.ecriture.annulation_du_reglement":
     "A cancellation must copy the payment of the same document.",
+  "refus.ecriture.annulation_d_abord":
+    "Record the cancellation of the previous payment first: otherwise the invoice would be paid twice in the journal.",
   "refus.ecriture.reglement_annule": "The payment is cancelled, or does not match the document.",
   "refus.ecriture.reglement_d_une_autre_piece": "This payment does not belong to this document.",
+  "refus.ecriture.reglement_introuvable": "This payment does not exist, or cannot be read here.",
+  "refus.ecriture.reglement_facture_d_abord":
+    "Post the invoice to the journal first: its rate sets the debt to settle.",
+  "refus.ecriture.reglement_sans_regle_de_change": "This file has no exchange-rate rule set up.",
+  "refus.ecriture.reglement_cours_a_saisir": "Enter the rate for the payment date.",
+  "refus.ecriture.reglement_comptes_de_change":
+    "Several exchange accounts are set up: specify the one for this file.",
+  "refus.ecriture.reglement_sans_effet": "This payment was cancelled: it produces no entry.",
+  "refus.ecriture.reglement_rien_a_ecrire": "No amount was paid: there is nothing to post.",
+  "refus.ecriture.reglement_sens":
+    "Purchase or sale: the document’s direction still has to be confirmed.",
+  "refus.ecriture.reglement_comptes_de_tresorerie":
+    "Several cash accounts are set up: specify the one for this file.",
+  "refus.ecriture.reglement_autre_devise":
+    "This payment is in {devise} and the invoice in {facture}: the company must correct it first.",
+  "refus.ecriture.reglement_lecture":
+    "The invoice must be fully read before the payment entry is proposed.",
+  "refus.ecriture.reglement_precision": "An amount has more decimals than its currency allows.",
+  "refus.ecriture.reglement_compte_du_tiers": "The posted third-party account has to be checked.",
+  "refus.ecriture.reglement_retenue_en_devise":
+    "Withholding on a foreign-currency payment is posted as a free entry: accounting sets its rate.",
+  "refus.ecriture.reglement_comptes_de_retenue":
+    "Several withholding tax accounts are set up: specify the one for this file.",
+  "refus.ecriture.reglement_devises_melees":
+    "This invoice’s payments are in different currencies: an exchange reconciliation is needed.",
+  "refus.ecriture.reglement_trop_regle":
+    "Payments and withholding exceed the invoice debt: check the overpayment.",
+  "refus.ecriture.reglement_total_a_confirmer":
+    "Confirm the invoice amount before posting its payment.",
+  "refus.ecriture.reglement_decimales": "The currency’s decimals are missing from the settings.",
+  "refus.ecriture.reglement_sans_date": "The payment date is missing.",
+  "refus.ecriture.reglement_moyen_sans_compte": "This payment method has no cash account.",
+  "refus.ecriture.reglement_moyen_sans_journal": "This payment method has no journal set up.",
+  "refus.ecriture.reglement_tiers_sans_compte": "The third-party account is not set up.",
+  "refus.ecriture.reglement_retenue_invalide": "The withholding amount cannot be read.",
+  "refus.ecriture.reglement_retenue_sans_compte":
+    "The account for the “{libelle}” withholding is not set up.",
+  "refus.ecriture.reglement_dette_soldee": "The invoice debt is already settled in the books.",
+  "refus.ecriture.reglement_sans_compte_de_perte": "The exchange loss account is not set up.",
+  "refus.ecriture.reglement_sans_compte_de_gain": "The exchange gain account is not set up.",
+  "refus.retenue.a_confirmer": "Confirm how withholding is handled before posting.",
+  "refus.retenue.illisible": "The withholding answer cannot be read: start again.",
+  "refus.retenue.montant_invalide": "A withholding amount cannot be read.",
+  "refus.retenue.precision": "A withholding amount has more decimals than the currency allows.",
+  "refus.retenue.justification": "Give the withholding certificate reference, or a justification.",
+  "refus.retenue.motif_sans_retenue": "Above the threshold, say why nothing is withheld.",
+  "refus.retenue.part_brute":
+    "The gross amount settled must be positive and not exceed the invoice.",
+  "refus.retenue.en_double": "A withholding is not counted twice.",
+  "refus.retenue.hors_referentiel": "This withholding is not set up at the payment date.",
+  "refus.retenue.meme_famille": "Two withholdings of the same kind cannot be combined here.",
+  "refus.retenue.seuil_non_atteint": "The threshold for this withholding is not reached.",
+  "refus.retenue.assiette": "The withholding base exceeds the gross amount settled.",
+  "refus.retenue.tva_requise": "The VAT on the amount settled is needed.",
+  "refus.retenue.tva_trop_grande": "The VAT settled exceeds the invoice VAT or the gross amount.",
+  "refus.retenue.montant_positif": "The withholding amount must be positive.",
+  "refus.retenue.net_et_retenues":
+    "Net paid plus withholding does not equal the gross amount settled.",
   "refus.ecriture.reglement_hors_paiement":
     "This payment entry does not match its payment: journal, cash account, third party or amount.",
   "refus.ecriture.deja_inscrite":
@@ -5434,6 +5545,10 @@ export const en: Dict = {
   "refus.paiement.facture_rien_a_regler": "Nothing is left to pay on this invoice.",
   "refus.paiement.depasse_le_total":
     "This payment is more than what remains to be paid on the invoice.",
+  "refus.paiement.autre_devise":
+    "This invoice is in {devise}: the payment is recorded in the same currency.",
+  "refus.paiement.reglement_en_autre_devise":
+    "A payment on this invoice is recorded in {devise}, a different currency from the invoice. Correct or remove it first.",
   "refus.paiement.montant_positif": "A payment amount must be greater than zero.",
   "refus.paiement.montant_requis": "The invoice total has not been read: enter the amount paid.",
   "refus.paiement.deja_solde": "This invoice is already fully paid.",

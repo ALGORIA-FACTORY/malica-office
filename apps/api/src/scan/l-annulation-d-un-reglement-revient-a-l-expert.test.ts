@@ -178,4 +178,46 @@ describe("l'annulation d'un règlement revient à l'expert", { skip: !BASE_CONFI
     assert.equal(apres[0]!.booked_by, expert.id, "c'est l'expert qui a inscrit");
     assert.equal(await vivante(), false, "l'original est éteint par la contre-passation");
   });
+
+  it("le nouveau règlement n'entre au journal qu'une fois l'ancien annulé", async () => {
+    const piece = await factureLue("ordre");
+    const payer = (montantMineur: number, reference: string) =>
+      rpc(dirigeant, "capture", "enregistrerPaiement", {
+        pieceId: piece,
+        packId: pack,
+        moyenCode: "virement",
+        montantMineur,
+        devise: "TND",
+        payeLe: "2026-10-13",
+        justificatifPieceId: null,
+        reference,
+      }) as Promise<string>;
+    const ancien = await payer(100_000, "VIR-ANCIEN");
+    const original = (await rpc(expert, "office", "inscrireLeReglement", ancien)) as string;
+    await rpc(dirigeant, "capture", "annulerPaiement", ancien, motif);
+    const nouveau = await payer(90_000, "VIR-NOUVEAU");
+
+    // Deux règlements vivants pour une seule facture : la base refuse, quel que soit l'écran.
+    await assert.rejects(
+      rpc(expert, "office", "inscrireLeReglement", nouveau),
+      /refus\.ecriture\.annulation_d_abord/,
+    );
+    const auJournal = async () =>
+      (
+        await admin.query<{ n: number }>(
+          `select count(*)::int as n from socle.ecritures e
+            where e.piece_id = $1 and e.nature = 'reglement' and app.ecriture_vivante(e.id)`,
+          [piece],
+        )
+      ).rows[0]!.n;
+    assert.equal(await auJournal(), 1);
+
+    const { rows: contre } = await admin.query<{ id: string }>(
+      `select id from socle.ecritures where reverses_id = $1`,
+      [original],
+    );
+    await rpc(expert, "office", "book", contre[0]!.id);
+    await rpc(expert, "office", "inscrireLeReglement", nouveau);
+    assert.equal(await auJournal(), 1, "le journal porte un seul règlement");
+  });
 });

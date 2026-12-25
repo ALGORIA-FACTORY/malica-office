@@ -16,9 +16,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
+import { duDeLaPiece } from "@/lib/etat-du-reglement";
 import { totalDesPaiements } from "@/lib/total-des-paiements";
+import { useSoldeDeLaPiece } from "@/lib/use-solde-de-la-piece";
 
-import { useDecimales } from "@/hooks/use-decimales";
 import { useSuperposition } from "@/hooks/use-superposition";
 
 import { BandeauSocieteDeLaPiece } from "@/components/malica/societes-a-la-ligne";
@@ -335,9 +336,6 @@ function PieceScreen() {
   const { t, locale } = useI18n();
   const pme = usePme();
   const qc = useQueryClient();
-  // Les décimales de la devise viennent du pack. `null` tant qu'on ne les a
-  // pas : on n'en suppose aucune (R4).
-  const decimales = useDecimales();
   const [zoom, setZoom] = useState<Citation | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** Au bureau, la pièce se lit à côté de sa lecture : la source s'y montre, sans plein écran. */
@@ -549,7 +547,11 @@ function PieceScreen() {
       setADetacher(null);
       setMotifDetache("");
       setError(null);
-      await qc.invalidateQueries({ queryKey: ["rattachees", pieceId] });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["rattachees", pieceId] }),
+        // Un avoir détaché ne se déduit plus de ce qui reste dû.
+        qc.invalidateQueries({ queryKey: ["paiements"] }),
+      ]);
     },
     onError: (e: unknown) =>
       setError(texteDeLErreur(e, "routes/_authenticated/pme.piece.$pieceId", t("common.error"))),
@@ -567,6 +569,7 @@ function PieceScreen() {
     queryKey: ["paiements", pieceId],
     queryFn: () => office().capture.paiementsDUnePiece(pieceId),
   });
+  const soldeDeLaPiece = useSoldeDeLaPiece(pieceId);
 
   /** Le nom d'un type de document vient du référentiel traduit, jamais du code. */
   const sept = useDossiers();
@@ -2168,24 +2171,38 @@ function PieceScreen() {
    * paiement annulé (`eteint`), et « ce qui est payé aujourd'hui » a donc une
    * seule définition, au Socle. L'écran ne choisit rien.
    *
-   * Sans les décimales du pack, on ne convertit pas : trois décimales sont
-   * tunisiennes, et la première juridiction à deux aurait affiché mille fois
-   * le montant payé (R4).
+   * Les montants se comparent dans la devise du règlement, aux décimales du référentiel : deux pour
+   * l'euro, trois pour le dinar. Celles du paramétrage faisaient dépasser la
+   * correction d'un règlement en euros (25 décembre 2026). Sans elles, on ne convertit pas (R4).
+   *
+   * Une facture étrangère que la comptabilité a écrite en dinars se règle dans SA devise : son
+   * total est alors celui de la lecture, pas celui de l'écriture.
    */
-  const payeMineur = paiements.isSuccess ? totalDesPaiements(paiements.data) : null;
+  const deviseDuReglement = dossier.data.deviseDuReglement?.code ?? devise;
+  const decimalesDuReglement = dossier.data.deviseDuReglement?.decimales ?? null;
+  const ttcDuReglement =
+    duCabinet && duCabinet.devise !== deviseDuReglement ? payload?.totals?.ttc : totaux?.ttc;
+  const payeMineur = paiements.isSuccess
+    ? totalDesPaiements(paiements.data, deviseDuReglement)
+    : null;
   // En unités exactes de la devise, jamais par un flottant.
   const ttcMineur = (() => {
-    if (!totaux?.ttc || decimales === null) return null;
+    if (!ttcDuReglement || decimalesDuReglement === null) return null;
     try {
-      return Number(enUnitesExactes(totaux.ttc, decimales));
+      return Number(enUnitesExactes(ttcDuReglement, decimalesDuReglement));
     } catch {
       return null;
     }
   })();
-  const resteMineur = ttcMineur !== null && payeMineur !== null ? ttcMineur - payeMineur : null;
+  // Avoirs rattachés et retenue imprimée déduits, comme la feuille des règlements.
+  const { net: netMineur } = duDeLaPiece(ttcMineur, soldeDeLaPiece.data, deviseDuReglement);
+  const resteMineur =
+    netMineur !== null && payeMineur !== null && !soldeDeLaPiece.isPending
+      ? netMineur - payeMineur
+      : null;
   const resteLisible =
-    resteMineur !== null && decimales !== null
-      ? lisible(depuisUniteMineure(Math.max(resteMineur, 0), decimales))
+    resteMineur !== null && decimalesDuReglement !== null
+      ? lisible(depuisUniteMineure(Math.max(resteMineur, 0), decimalesDuReglement))
       : null;
 
   /*
@@ -2443,7 +2460,7 @@ function PieceScreen() {
                     ton: "az",
                     titre: t(vente ? "pme.piece.decision.resteVente" : "pme.piece.decision.reste", {
                       montant: resteLisible ?? "",
-                      devise,
+                      devise: deviseDuReglement,
                     }),
                     gestes: [
                       {
@@ -3077,9 +3094,8 @@ function PieceScreen() {
               pieceId={pieceId}
               visDeLaPiece={piece.vis === "partage" ? "partage" : "personnel"}
               dateDeLaPiece={payload?.document_date ?? null}
-              /* Le facteur vient du PACK, jamais d'un « × 1000 » (R4). */
               ttcMineur={ttcMineur}
-              devise={devise}
+              devise={deviseDuReglement}
               /*
                * Le sens vient du TYPE TRANCHÉ : `null` sinon, et le reçu ne se
                * propose pas — un reçu de dépense posé sur une vente est faux.
@@ -3087,7 +3103,7 @@ function PieceScreen() {
               sens={achat ? "depense" : vente ? "revenu" : null}
               tiers={nomDeLaTete}
               reference={reference}
-              decimales={decimales}
+              decimales={decimalesDuReglement}
               ajoutOuvert={ajoutOuvert}
               onAjout={setAjoutOuvert}
               onInscrit={() => signaler("reglement", t("pme.retour.reglement"), "ok")}

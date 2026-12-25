@@ -49,6 +49,7 @@ export const PHRASE_DU_GENRE_DU_CABINET: Record<string, MessageKey> = {
   "acces.monte": "cab.notif.kind.acces.monte",
   "acces.arrete": "cab.notif.kind.acces.arrete",
   "acces.descente_demandee": "cab.notif.kind.acces.descente_demandee",
+  "paiement.retenue_a_verifier": "cab.notif.kind.paiement.retenue_a_verifier",
   "facture.emise": "cab.notif.kind.facture.emise",
   // Le circuit siège → propriétaire : le cabinet est l'auteur ou le siège.
   "piece.recue_du_siege": "cab.notif.kind.piece.recue_du_siege",

@@ -683,8 +683,13 @@ export const banque = {
            select sum(l.debit) as total from ecriture_lignes_v l where l.ecriture_id = e.id
          ) t
          left join lateral (
-           select sum(v.eteint_mineur / power(10, d.exposant)) as eteint
-             from app.reglements_vivants(array(select app.versions_de_la_piece(p.id))) v
+           -- Les règlements et les avoirs rattachés, dans la devise de la pièce ; une facture en
+           -- devise les ramène à ses livres au cours où elle a été inscrite.
+           select app.arrondi_au_pair(
+                    (s.eteint_mineur + s.avoirs_mineur)
+                    * case when s.devise = e.devise then 1 / power(10::numeric, d.exposant)
+                           else t.total / nullif(s.total_mineur, 0) end, d.exposant) as eteint
+             from app.solde_de_la_piece(p.id) s
              join ref.devises d on d.code = e.devise
          ) r on true
          left join lateral (

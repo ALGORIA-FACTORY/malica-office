@@ -105,12 +105,12 @@ describe("retenue explicitement qualifiée", () => {
   });
   it("ne modifie pas une taxe d'un millime pour expliquer le net", () => {
     expect(() => constaterLaRetenue({ ...BASE, paye: "1970.001", qualification: q })).toThrow(
-      /ne correspondent/,
+      /net_et_retenues/,
     );
   });
   it("refuse la TVA retenue sans TVA connue", () => {
     expect(() => constaterLaRetenue({ ...BASE, qualification: { ...q, codes: ["TVA"] } })).toThrow(
-      /TVA/,
+      /tva_requise/,
     );
   });
 });
@@ -225,7 +225,7 @@ describe("sous le seuil, aucune question", () => {
         paye: BASE.ttc,
         qualification: { codes: [], baseReglee: BASE.ttc, justification: "" },
       }),
-    ).toThrow(/pourquoi aucune retenue/);
+    ).toThrow(/refus\.retenue\.motif_sans_retenue/);
     expect(
       constaterLaRetenue({
         ...BASE,

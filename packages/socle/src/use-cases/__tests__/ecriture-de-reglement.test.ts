@@ -119,7 +119,7 @@ describe("l'écriture d'un règlement", () => {
       construireReglement({ ...ACHAT, payeLe: "" });
       expect.unreachable("le règlement aurait dû être refusé");
     } catch (e) {
-      expect((e as ReglementIncomplet).manque).toMatch(/date/);
+      expect((e as ReglementIncomplet).message).toBe("refus.ecriture.reglement_sans_date");
     }
   });
   it.each(["-1", "NaN", "Infinity", "1e3", "0", "1,25"])(

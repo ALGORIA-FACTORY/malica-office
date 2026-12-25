@@ -1537,6 +1537,8 @@ export interface PaiementDUnePiece {
   /** En unités mineures. Nul quand rien n'a encore été payé. */
   montantMineur: number | null;
   devise: string;
+  /** Les décimales de SA devise (`ref.devises`) : celles qui rendent son montant lisible. */
+  decimales: number;
   payeLe: string | null;
   /** La photo du talon, du ticket ou de l'avis — une pièce à part entière. */
   justificatifPieceId: string | null;
@@ -1560,6 +1562,25 @@ export interface PaiementDUnePiece {
    * dans un dossier confié, la PME annule, l'expert inscrit (24 octobre 2026).
    */
   annulationAInscrire?: string | null;
+}
+
+/**
+ * Ce qui reste dû d'une pièce, tel que la base le compte (`app.solde_de_la_piece`) : la règle qui
+ * accepte un règlement et l'écran qui le propose lisent la même chose. En unités mineures.
+ */
+export interface SoldeDUnePiece {
+  devise: string;
+  /** Le total, retenue comprise ; nul s'il n'est pas prouvé. */
+  totalMineur: number | null;
+  eteintMineur: number;
+  /** Les avoirs rattachés, déjà déduits du reste. Un avoir ne réduit qu'une facture. */
+  avoirs: Array<{ pieceId: string; reference: string | null; montantMineur: number }>;
+  /** La retenue imprimée qu'aucune écriture n'a encore constatée ; 0 sans retenue. */
+  retenueMineur: number;
+  /** Payé au-delà du net alors que la facture imprime une retenue. */
+  retenueAVerifier: boolean;
+  /** Une comptabilité tient le dossier et voit la pièce : elle est avertie. */
+  suivieParLaComptabilite: boolean;
 }
 
 /** Un code du référentiel et son libellé dans la langue de l'écran. */
@@ -1709,6 +1730,12 @@ export interface PieceDossier {
   prouves: string[];
   /** Les décimales de la devise de la pièce au référentiel (R4) ; `null` si elle n'y est pas. */
   decimalesDeLaPiece: number | null;
+  /**
+   * La devise dans laquelle la pièce se règle, celle que la base exige d'un règlement
+   * (`app.devise_de_la_piece`), et ses décimales. Elle peut différer de celle des montants
+   * affichés quand la comptabilité a écrit une facture étrangère en dinars.
+   */
+  deviseDuReglement: { code: string; decimales: number } | null;
   /**
    * Le client que la dernière lecture a nommé (`ref.grille_parties`, rôle `client`), ou `null`.
    * Sur une vente, c'est lui que l'écran nomme : l'émetteur est la société elle-même.
@@ -2099,6 +2126,8 @@ export interface ReglementAccompagne {
   nomDeLaPreuve: string;
   montantMineur: number | null;
   devise: string;
+  /** Les décimales de sa devise (`ref.devises`). */
+  decimales: number;
   payeLe: string | null;
   eteint: boolean;
 }
@@ -2109,6 +2138,8 @@ export interface CandidatAuJustificatif {
   moyen: string;
   montantMineur: number | null;
   devise: string;
+  /** Les décimales de sa devise (`ref.devises`). */
+  decimales: number;
   payeLe: string | null;
   pieceId: string;
   /** L'émetteur lu sur la pièce du règlement. */
@@ -2252,6 +2283,8 @@ export interface CaptureRepository {
   rattacherJustificatif(paiementId: string, pieceId: string): Promise<void>;
   /** Les paiements d'une pièce, du plus ancien au plus récent. */
   paiementsDUnePiece(pieceId: string): Promise<PaiementDUnePiece[]>;
+  /** Ce qui reste dû, avoirs rattachés et retenue imprimée comptés ; `null` si la pièce ne se lit pas. */
+  soldeDUnePiece(pieceId: string): Promise<SoldeDUnePiece | null>;
   /**
    * Annuler un paiement — par une ecriture nouvelle, motivee.
    *
@@ -2267,6 +2300,8 @@ export interface CaptureRepository {
     moyenCode: string;
     montantMineur: number;
     payeLe: string;
+    /** La devise du montant ; absente, celle du règlement corrigé. */
+    devise?: string;
     reference?: string | null;
   }): Promise<string>;
   /** Les motifs d'annulation du referentiel, traduits. */
@@ -2902,6 +2937,16 @@ export interface OfficeRepository {
   propositionDeReglement(
     paiementId: string,
     qualification?: QualificationDeRetenue,
+  ): Promise<PropositionDeReglement>;
+  /**
+   * Saisir le cours du jour où un règlement en devise a été payé, pour l'organisation qui supervise
+   * le dossier ; rend la proposition relue. Un cours déjà appliqué ne change que par une dérogation.
+   */
+  saisirLeCoursDuReglement(
+    paiementId: string,
+    taux: string,
+    unite: number,
+    derogation?: DerogationDeCours | null,
   ): Promise<PropositionDeReglement>;
   /** Inscrire le reglement propose. Rend l'identifiant de l'ecriture. */
   proposerLeReglement(paiementId: string, qualification?: QualificationDeRetenue): Promise<string>;
@@ -5336,8 +5381,35 @@ export type PropositionDeReglement =
             }>;
           }
         | { cas: "sans_objet" };
+      /** La retenue que la facture imprime et que ce règlement n'a pas gardée ; null sinon. */
+      retenueNonGardee: string | null;
+      /** Un règlement en devise : les deux cours. Null dans la devise du dossier. */
+      change: ChangeDUnReglement | null;
     }
-  | { ok: false; raison: string };
+  /** `coursASaisir` : il ne manque que le cours du jour du règlement ; celui de la facture se lit à côté. */
+  | {
+      ok: false;
+      /** La clé du refus, et ses valeurs : l'écran la dit dans la langue de la personne. */
+      raison: string;
+      coursASaisir?: CoursASaisir;
+      coursDeLaFacture?: ChangeDUnReglement["coursDeLaFacture"];
+    };
+
+/** Les deux cours d'un règlement en devise : celui de la facture inscrite, celui du jour payé. */
+export interface ChangeDUnReglement {
+  devise: string;
+  versDevise: string;
+  /** Le cours de l'écriture de la facture, pour une unité ; sa date si l'écriture la porte. */
+  coursDeLaFacture: { taux: string; date: string | null };
+  cours: { taux: string; unite: number; date: string; source: string };
+  /** Dans la devise des livres : positif, une perte ; négatif, un gain. */
+  ecart: string;
+  /**
+   * Un exercice s'est clos entre la facture et le règlement : la dette a pu être réévaluée à la
+   * clôture (NC 15), ce que le Socle ne sait pas. L'écran le dit, la comptabilité tranche.
+   */
+  exerciceClosDepuis: boolean;
+}
 
 // ------------------------------------------------------------------ abonnement
 /**

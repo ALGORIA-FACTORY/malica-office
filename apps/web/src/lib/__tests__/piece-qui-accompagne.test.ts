@@ -26,6 +26,7 @@ const reglement = (id: string, autre: Partial<ReglementAccompagne> = {}): Reglem
   nomDeLaPreuve: "Talon de chèque",
   montantMineur: 1_969_610,
   devise: "TND",
+  decimales: 3,
   payeLe: "2026-10-13",
   eteint: false,
   ...autre,

@@ -662,6 +662,40 @@ export const fr = {
   "pme.paiement.phrase.rien":
     "Dites comment la facture a été réglée, ou qu'elle ne l'est pas encore.",
   "pme.paiement.grand.reste": "Reste {montant}",
+  "pme.paiement.etat.aPayer": "À payer",
+  "pme.paiement.etat.aEncaisser": "À encaisser",
+  "pme.paiement.etat.couverte": "Rien à payer",
+  "pme.paiement.etat.retenueAVerifier": "Payée, retenue à vérifier",
+  "pme.paiement.etat.retenueAVerifierVente": "Encaissée, retenue à vérifier",
+  "pme.paiement.phrase.avoirDeduit": "Les avoirs rattachés sont déjà déduits.",
+  "pme.paiement.phrase.avoirDeduit#one": "L’avoir rattaché est déjà déduit.",
+  "pme.paiement.phrase.avoirDeduit#other": "Les avoirs rattachés sont déjà déduits.",
+  "pme.paiement.phrase.retenueADeclarer": "Retenue de {retenue} à déclarer.",
+  "pme.paiement.phrase.retenueSuivie":
+    "La facture imprime une retenue de {retenue} et le total a été payé. Votre comptabilité est prévenue.",
+  "pme.paiement.phrase.retenueSeule":
+    "La facture imprime une retenue de {retenue} et le total a été payé. À vérifier avec votre comptable.",
+  "pme.paiement.compte.total": "Total de la facture",
+  "pme.paiement.compte.avoir": "Avoir {reference} rattaché",
+  "pme.paiement.compte.avoirSansNumero": "Avoir rattaché",
+  "pme.paiement.compte.retenue": "Retenue à la source imprimée",
+  "pme.paiement.compte.paye": "Déjà payé",
+  "pme.paiement.compte.encaisse": "Déjà encaissé",
+  "pme.paiement.compte.ttc": "Total TTC",
+  "pme.paiement.compte.resteTtc": "Reste TTC",
+  "pme.paiement.compte.net": "Net à payer",
+  "pme.paiement.choix.net": "Le net à payer",
+  "pme.paiement.choix.total": "Le total TTC",
+  "pme.paiement.choix.gardee": "J’ai gardé la retenue",
+  "pme.paiement.choix.pasGardee": "Je n’ai pas gardé la retenue",
+  "pme.paiement.choix.gardeeVente": "Le client a gardé la retenue",
+  "pme.paiement.choix.pasGardeeVente": "Le client n’a pas gardé la retenue",
+  "pme.paiement.retenue.alerte": "La retenue n’a pas été gardée",
+  "pme.paiement.retenue.alerteVente": "Le client n’a pas gardé la retenue",
+  "pme.paiement.retenue.expliqueSuivie":
+    "Cette facture demande de retenir {retenue}. Le règlement s’enregistre quand même, et votre comptabilité est prévenue.",
+  "pme.paiement.retenue.expliqueSeule":
+    "Cette facture demande de retenir {retenue}. Le règlement s’enregistre quand même ; vérifiez-le avec votre comptable.",
   "pme.paiement.corrigerCe": "Corriger ce règlement",
   "pme.paiement.pasExact": "Ce n'était pas exact",
   "pme.paiement.pasExact.retirer": "Retirer « Pas encore payé »",
@@ -1996,6 +2030,24 @@ export const fr = {
   "cab.review.paiement.voir": "Voir",
   "cab.review.paiement.fermer": "Fermer",
   "cab.review.paiement.preuveIllisible": "Cette preuve ne peut pas s’afficher ici.",
+  "cab.reglement.etape.annuler": "1. Annuler l’ancien",
+  "cab.reglement.etape.inscrire": "2. Inscrire le nouveau",
+  "cab.reglement.enAttente": "En attente",
+  "cab.reglement.unSeul": "L’ancien est annulé : le journal porte un seul règlement.",
+  "cab.reglement.change.perte": "Perte de change : {montant}.",
+  "cab.reglement.change.gain": "Gain de change : {montant}.",
+  "cab.reglement.change.aucun": "Aucun écart de change.",
+  "cab.reglement.change.exerciceClos":
+    "Un exercice s’est clos depuis la facture : si la dette a été réévaluée à la clôture, passez ce règlement en écriture libre.",
+  "cab.retenue.manqueJustification":
+    "Pour inscrire : écrivez la justification, puis vérifiez l’écriture.",
+  "cab.retenue.manqueVerification": "Pour inscrire : vérifiez d’abord l’écriture.",
+  "cab.retenue.nonGardee":
+    "La facture imprime une retenue de {montant}, et le total a été payé : aucune retenue n’est proposée. À vérifier avec le client.",
+  "cab.cours.facture": "Cours de la facture, {date} : 1 {devise} = {taux} {vers}",
+  "cab.cours.factureSansDate": "Cours de la facture : 1 {devise} = {taux} {vers}",
+  "cab.notif.kind.paiement.retenue_a_verifier":
+    "Le total d’une facture a été payé alors qu’elle imprime une retenue à la source : à vérifier.",
   "cab.review.reglement": "Écriture du règlement",
   "cab.review.dossier": "Dossier : facture et règlement",
   "cab.review.reglement.retenue": "Retenue à la source : {libelle}, {montant} sur {ttc} TTC.",
@@ -2747,8 +2799,75 @@ export const fr = {
   "refus.ecriture.compte_hors_plan": "Ce compte n’est pas dans le plan du dossier : {compte}.",
   "refus.ecriture.annulation_du_reglement":
     "Une annulation doit recopier le paiement de la même pièce.",
+  "refus.ecriture.annulation_d_abord":
+    "Inscrivez d’abord l’annulation de l’ancien règlement : sinon la facture serait réglée deux fois au journal.",
   "refus.ecriture.reglement_annule": "Le règlement est annulé, ou ne correspond pas à la pièce.",
   "refus.ecriture.reglement_d_une_autre_piece": "Ce règlement n’appartient pas à cette pièce.",
+  "refus.ecriture.reglement_introuvable": "Ce règlement n’existe pas, ou ne se lit pas ici.",
+  "refus.ecriture.reglement_facture_d_abord":
+    "Inscrivez d’abord la facture au journal : son cours fixe la dette à solder.",
+  "refus.ecriture.reglement_sans_regle_de_change":
+    "Aucune règle de change n’est au paramétrage de ce dossier.",
+  "refus.ecriture.reglement_cours_a_saisir": "Saisissez le cours du jour du règlement.",
+  "refus.ecriture.reglement_comptes_de_change":
+    "Plusieurs comptes de change sont paramétrés : précisez celui du dossier.",
+  "refus.ecriture.reglement_sans_effet":
+    "Ce règlement a été annulé : il ne produit aucune écriture.",
+  "refus.ecriture.reglement_rien_a_ecrire": "Aucun montant n’a été réglé : il n’y a rien à écrire.",
+  "refus.ecriture.reglement_sens": "Achat ou vente : le sens de la pièce reste à confirmer.",
+  "refus.ecriture.reglement_comptes_de_tresorerie":
+    "Plusieurs comptes de trésorerie sont paramétrés : précisez celui du dossier.",
+  "refus.ecriture.reglement_autre_devise":
+    "Ce règlement est en {devise} et la facture en {facture} : la société le corrige d’abord.",
+  "refus.ecriture.reglement_lecture":
+    "La lecture de la facture doit être terminée avant de proposer le règlement.",
+  "refus.ecriture.reglement_precision": "Un montant porte plus de décimales que sa devise.",
+  "refus.ecriture.reglement_compte_du_tiers": "Le compte du tiers inscrit est à vérifier.",
+  "refus.ecriture.reglement_retenue_en_devise":
+    "La retenue d’un règlement en devise se passe en écriture libre : la comptabilité fixe son cours.",
+  "refus.ecriture.reglement_comptes_de_retenue":
+    "Plusieurs comptes de retenue à la source sont paramétrés : précisez celui du dossier.",
+  "refus.ecriture.reglement_devises_melees":
+    "Les règlements de cette facture sont en devises différentes : un rapprochement de change est nécessaire.",
+  "refus.ecriture.reglement_trop_regle":
+    "Les paiements et les retenues dépassent la dette de la facture : vérifiez le trop-perçu.",
+  "refus.ecriture.reglement_total_a_confirmer":
+    "Confirmez le montant de la facture avant d’inscrire son règlement.",
+  "refus.ecriture.reglement_decimales": "Les décimales de la devise manquent au paramétrage.",
+  "refus.ecriture.reglement_sans_date": "La date du règlement manque.",
+  "refus.ecriture.reglement_moyen_sans_compte":
+    "Ce moyen de paiement n’ouvre aucun compte de trésorerie.",
+  "refus.ecriture.reglement_moyen_sans_journal":
+    "Ce moyen de paiement n’a pas de journal au paramétrage.",
+  "refus.ecriture.reglement_tiers_sans_compte": "Le compte du tiers n’est pas au paramétrage.",
+  "refus.ecriture.reglement_retenue_invalide": "Le montant de la retenue ne se lit pas.",
+  "refus.ecriture.reglement_retenue_sans_compte":
+    "Le compte de la retenue « {libelle} » n’est pas au paramétrage.",
+  "refus.ecriture.reglement_dette_soldee":
+    "La dette de la facture est déjà soldée dans les livres.",
+  "refus.ecriture.reglement_sans_compte_de_perte":
+    "Le compte de perte de change n’est pas au paramétrage.",
+  "refus.ecriture.reglement_sans_compte_de_gain":
+    "Le compte de gain de change n’est pas au paramétrage.",
+  "refus.retenue.a_confirmer": "Confirmez le traitement de la retenue avant l’inscription.",
+  "refus.retenue.illisible": "La réponse sur la retenue ne se lit pas : recommencez.",
+  "refus.retenue.montant_invalide": "Un montant de la retenue ne se lit pas.",
+  "refus.retenue.precision": "Un montant de la retenue porte plus de décimales que la devise.",
+  "refus.retenue.justification":
+    "Donnez la référence du certificat de retenue, ou une justification.",
+  "refus.retenue.motif_sans_retenue":
+    "Au-dessus du seuil, dites pourquoi aucune retenue n’est faite.",
+  "refus.retenue.part_brute":
+    "La part brute réglée doit être positive et ne pas dépasser la facture.",
+  "refus.retenue.en_double": "Une retenue ne se compte pas deux fois.",
+  "refus.retenue.hors_referentiel": "Cette retenue n’est pas au paramétrage à la date du paiement.",
+  "refus.retenue.meme_famille": "Deux retenues de même nature ne se cumulent pas ici.",
+  "refus.retenue.seuil_non_atteint": "Le seuil de cette retenue n’est pas atteint.",
+  "refus.retenue.assiette": "La base de la retenue dépasse la part brute réglée.",
+  "refus.retenue.tva_requise": "La TVA de la part réglée est nécessaire.",
+  "refus.retenue.tva_trop_grande": "La TVA réglée dépasse la TVA de la facture ou la part brute.",
+  "refus.retenue.montant_positif": "Le montant de la retenue doit être positif.",
+  "refus.retenue.net_et_retenues": "Le net payé et les retenues ne font pas la part brute réglée.",
   "refus.ecriture.reglement_hors_paiement":
     "Cette écriture de règlement ne correspond pas à son paiement : journal, trésorerie, tiers ou montant.",
   "refus.ecriture.deja_inscrite":
@@ -5567,6 +5686,10 @@ export const fr = {
   "pme.reglages.factures.etat.en_retard": "En retard",
   "refus.paiement.facture_rien_a_regler": "Cette facture n'a plus rien à régler.",
   "refus.paiement.depasse_le_total": "Ce règlement dépasse ce qui reste à payer sur la facture.",
+  "refus.paiement.autre_devise":
+    "Cette facture est en {devise} : le règlement s’inscrit dans la même devise.",
+  "refus.paiement.reglement_en_autre_devise":
+    "Un règlement de cette facture est inscrit en {devise}, une autre devise que la facture. Corrigez-le ou retirez-le d’abord.",
   "refus.paiement.montant_positif": "Le montant d'un règlement doit être supérieur à zéro.",
   "refus.paiement.montant_requis": "Le total de la facture n'est pas lu : dites le montant réglé.",
   "refus.paiement.deja_solde": "Cette facture est déjà entièrement réglée.",

@@ -43,6 +43,7 @@
  * des valeurs et rend des valeurs.
  */
 import { D } from "../domain/decimal.ts";
+import { refusAvecValeurs } from "../refus-a-dire.ts";
 import { enUnitesExactes, sommeDecimale } from "../somme-decimale.ts";
 
 /** Le sens que le moteur sait traiter. Le reste n'y entre pas. */
@@ -84,9 +85,31 @@ export interface EntreeReglement {
    * `retenue` quand les deux sont donnés.
    */
   retenues?: Array<{ montant: string; compte: string; libelle: string }>;
+  /**
+   * Un règlement en devise, dans les livres du dossier (25 décembre 2026) : `montant` est l'argent
+   * au cours du règlement, `dette` ce qu'il éteint au cours de la facture. L'écart est une perte
+   * ou un gain de change, au compte que le référentiel lie à chacun. Aucune retenue ne s'y mêle.
+   */
+  change?: {
+    dette: string;
+    comptePerte: string;
+    compteGain: string;
+    libellePerte: string;
+    libelleGain: string;
+    /** Ce que la ligne de trésorerie garde de sa conversion. */
+    origine: OrigineEnDevise;
+  } | null;
 }
 
-export interface LigneDeReglement {
+/** D'où vient un montant converti : la devise, le montant, et le cours appliqué. */
+export interface OrigineEnDevise {
+  devise_origine: string;
+  montant_origine: string;
+  taux_de_change: string;
+  cours_id: string;
+}
+
+export interface LigneDeReglement extends Partial<OrigineEnDevise> {
   account_code: string;
   libelle: string;
   debit: string;
@@ -101,23 +124,11 @@ export interface EcritureDeReglement {
   lignes: LigneDeReglement[];
 }
 
-/** Ce qui manque pour qu'un règlement s'écrive. Jamais un message seul. */
-export class ReglementIncomplet extends Error {
-  /**
-   * Ce qui manque, nommé.
-   *
-   * Déclaré ici et non en propriété de paramètre : `--experimental-strip-types`
-   * retire les types sans les compiler, et ne sait pas construire le champ
-   * qu'une propriété de paramètre sous-entend.
-   */
-  readonly manque: string;
-
-  constructor(manque: string) {
-    super(`Le règlement ne peut pas s'écrire : ${manque}.`);
-    this.name = "ReglementIncomplet";
-    this.manque = manque;
-  }
-}
+/**
+ * Ce qui manque pour qu'un règlement s'écrive : le message est une clé du dictionnaire, que l'écran
+ * dit dans la langue de la personne.
+ */
+export class ReglementIncomplet extends Error {}
 
 function montantPositif(montant: string): boolean {
   return /^\d+(\.\d+)?$/.test(montant) && D(montant).isFinite() && D(montant).gt(0);
@@ -152,25 +163,25 @@ function composerLibelle(e: EntreeReglement): string {
  */
 export function construireReglement(e: EntreeReglement): EcritureDeReglement {
   if (!Number.isInteger(e.decimales) || e.decimales < 0)
-    throw new ReglementIncomplet("la précision de la devise manque au paramétrage");
+    throw new ReglementIncomplet("refus.ecriture.reglement_decimales");
   const exact = (valeur: string): string => {
     try {
       enUnitesExactes(valeur, e.decimales);
     } catch {
-      throw new ReglementIncomplet("un montant dépasse la précision de la devise");
+      throw new ReglementIncomplet("refus.ecriture.reglement_precision");
     }
     return sommeDecimale([valeur], e.decimales);
   };
   const zero = D(0).toFixed(e.decimales);
-  if (!montantPositif(e.montant)) throw new ReglementIncomplet("aucun montant n'a été réglé");
-  if (e.payeLe.trim() === "")
-    throw new ReglementIncomplet("la date du règlement n'est pas renseignée");
+  if (!montantPositif(e.montant))
+    throw new ReglementIncomplet("refus.ecriture.reglement_rien_a_ecrire");
+  if (e.payeLe.trim() === "") throw new ReglementIncomplet("refus.ecriture.reglement_sans_date");
   if (e.tresorerieAccount.trim() === "")
-    throw new ReglementIncomplet("ce moyen de paiement n'ouvre aucun compte de trésorerie");
+    throw new ReglementIncomplet("refus.ecriture.reglement_moyen_sans_compte");
   if (e.journalCode.trim() === "")
-    throw new ReglementIncomplet("ce moyen de paiement n'a pas de journal au paramétrage");
+    throw new ReglementIncomplet("refus.ecriture.reglement_moyen_sans_journal");
   if (e.counterpartyAccount.trim() === "")
-    throw new ReglementIncomplet("le compte du tiers n'est pas au paramétrage");
+    throw new ReglementIncomplet("refus.ecriture.reglement_tiers_sans_compte");
 
   // Le montant tel qu'il est rendu, normalisé une seule fois — et jamais
   // recalculé : il vient du Socle, qui l'a déjà tranché.
@@ -182,14 +193,16 @@ export function construireReglement(e: EntreeReglement): EcritureDeReglement {
   const rs = e.retenues ?? (e.retenue ? [e.retenue] : []);
   for (const r of rs) {
     if (!montantPositif(r.montant))
-      throw new ReglementIncomplet("le montant de retenue est invalide");
+      throw new ReglementIncomplet("refus.ecriture.reglement_retenue_invalide");
     if (r.compte.trim() === "")
       throw new ReglementIncomplet(
-        `le compte de la retenue « ${r.libelle} » n'est pas au paramétrage`,
+        refusAvecValeurs("refus.ecriture.reglement_retenue_sans_compte", { libelle: r.libelle }),
       );
   }
   // La dette éteinte : le net réglé, plus les retenues.
   const eteint = sommeDecimale([e.montant, ...rs.map((r) => exact(r.montant))], e.decimales);
+
+  if (e.change) return ecritureEnDevise(e, e.change, { exact, zero, montant, libelle });
 
   const tresorerie: LigneDeReglement = {
     account_code: e.tresorerieAccount,
@@ -236,5 +249,66 @@ export function construireReglement(e: EntreeReglement): EcritureDeReglement {
     // À l'achat, la dette s'éteint d'abord ; à la vente, la trésorerie entre
     // d'abord. L'ordre suit la lecture, et le débit précède toujours.
     lignes: e.sens === "facture_achat" ? [tiers, tresorerie] : [tresorerie, tiers],
+  };
+}
+
+/**
+ * Le règlement d'une facture en devise : la dette s'éteint au cours où elle a été inscrite, l'argent
+ * bouge au cours du jour payé, et la différence est une perte ou un gain de change. Le tiers se
+ * solde ainsi au dernier chiffre, et la trésorerie dit ce que la banque a compté.
+ */
+function ecritureEnDevise(
+  e: EntreeReglement,
+  c: NonNullable<EntreeReglement["change"]>,
+  p: { exact: (v: string) => string; zero: string; montant: string; libelle: string },
+): EcritureDeReglement {
+  if ((e.retenues?.length ?? 0) > 0 || e.retenue)
+    throw new ReglementIncomplet("refus.ecriture.reglement_retenue_en_devise");
+  if (!montantPositif(c.dette))
+    throw new ReglementIncomplet("refus.ecriture.reglement_dette_soldee");
+  const achat = e.sens === "facture_achat";
+  const dette = p.exact(c.dette);
+  // Positif : une perte (payé plus, ou encaissé moins, que la dette inscrite).
+  const ecart = achat ? D(p.montant).minus(dette) : D(dette).minus(p.montant);
+  const perte = ecart.gt(0);
+  const compte = perte ? c.comptePerte : c.compteGain;
+  if (!ecart.isZero() && compte.trim() === "")
+    throw new ReglementIncomplet(
+      perte
+        ? "refus.ecriture.reglement_sans_compte_de_perte"
+        : "refus.ecriture.reglement_sans_compte_de_gain",
+    );
+  const au = (debit: boolean, montant: string) => ({
+    debit: debit ? montant : p.zero,
+    credit: debit ? p.zero : montant,
+  });
+  const tiers: LigneDeReglement = {
+    account_code: e.counterpartyAccount,
+    libelle: e.tiers ?? e.moyenLibelle,
+    ...au(achat, dette),
+  };
+  const tresorerie: LigneDeReglement = {
+    account_code: e.tresorerieAccount,
+    libelle: e.moyenLibelle,
+    ...au(!achat, p.montant),
+    ...c.origine,
+  };
+  const change: LigneDeReglement[] = ecart.isZero()
+    ? []
+    : [
+        {
+          account_code: compte,
+          libelle: perte ? c.libellePerte : c.libelleGain,
+          ...au(perte, ecart.abs().toFixed(e.decimales)),
+        },
+      ];
+  const lignes = [...(achat ? [tiers, tresorerie] : [tresorerie, tiers]), ...change];
+  return {
+    journal: e.journalCode,
+    dateEcriture: e.payeLe,
+    devise: e.devise,
+    libelle: p.libelle,
+    // Les débits d'abord, comme toute écriture proposée.
+    lignes: [...lignes.filter((l) => D(l.debit).gt(0)), ...lignes.filter((l) => !D(l.debit).gt(0))],
   };
 }
