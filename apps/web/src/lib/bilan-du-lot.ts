@@ -8,6 +8,7 @@
 import { issueDeLecture } from "@malica/socle/issue-de-lecture";
 import type { MessageKey } from "@malica/socle/messages";
 import type { PieceLue } from "@malica/socle/ports/repositories";
+import { statutPme } from "@malica/socle/statut-d-envoi";
 
 import { partieVers, type DestinationDEnvoi } from "@/lib/envoi";
 
@@ -19,6 +20,7 @@ export type EtatAuBilan =
   | "sans_date"
   | "prete"
   | "restee"
+  | "retour"
   | "envoyee"
   | "envoyee_sans_date"
   | "gardee";
@@ -33,6 +35,7 @@ export const MOT_AU_BILAN: Record<EtatAuBilan, { mot: MessageKey; ton: "ok" | "a
     sans_date: { mot: "pme.bilan.sansDate", ton: "am" },
     prete: { mot: "pme.bilan.prete", ton: "ok" },
     restee: { mot: "pme.bilan.restee", ton: "am" },
+    retour: { mot: "statut.pme.retour", ton: "am" },
     envoyee: { mot: "pme.bilan.envoyee", ton: "ok" },
     envoyee_sans_date: { mot: "pme.bilan.envoyeeSansDate", ton: "am" },
     gardee: { mot: "pme.bilan.gardee", ton: "" },
@@ -71,6 +74,8 @@ export function etatAuBilan(
     restees: ReadonlySet<string>;
   },
 ): EtatAuBilan {
+  // Rendue avec un motif : elle se règle sur sa fiche, où le motif est écrit, pas dans ce parcours.
+  if (statutPme(p) === "retour") return "retour";
   if (estPartie(p, dit.destination)) return p.dateDocument ? "envoyee" : "envoyee_sans_date";
   if (p.gardeeLe) return "gardee";
   if (dit.restees.has(p.id)) return "restee";

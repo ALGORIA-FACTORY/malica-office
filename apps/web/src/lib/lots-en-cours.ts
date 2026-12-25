@@ -105,7 +105,13 @@ export interface Reprise {
   nonLues: number;
 }
 
-const TERMINES: ReadonlySet<EtatAuBilan> = new Set(["envoyee", "envoyee_sans_date", "gardee"]);
+/** Plus rien à faire dans le parcours ; une pièce rendue a sa carte sur l'accueil et son geste sur sa fiche. */
+const TERMINES: ReadonlySet<EtatAuBilan> = new Set([
+  "envoyee",
+  "envoyee_sans_date",
+  "gardee",
+  "retour",
+]);
 
 /** Un lot retenu, confronté à la base : ce qui reste à faire, et l'étape où cela se fait. */
 export function reprisesDesLots(

@@ -1115,6 +1115,7 @@ function PmeCapturer() {
       case "non_lue":
         setEtape(3);
         return;
+      case "retour":
       case "envoyee":
       case "envoyee_sans_date":
       case "gardee":

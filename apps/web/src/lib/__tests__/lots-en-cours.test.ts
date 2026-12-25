@@ -73,6 +73,17 @@ describe("l'état d'une pièce au bilan", () => {
     );
   });
 
+  it("rendue par la comptabilité ou le propriétaire : « Retour », jamais « Envoyée », et pas à reprendre ici", () => {
+    const rendue = piece(A, { vis: "partage", status: "retournee" });
+    const parLeProprietaire = piece(B, {
+      circuit: { recoit: false, dernier: "retournee", retourPar: "Amel" },
+    });
+    expect(etatAuBilan(rendue, { ...dit, destination: "cabinet" })).toBe("retour");
+    expect(etatAuBilan(parLeProprietaire, { ...dit, destination: "proprietaire" })).toBe("retour");
+    expect(reprisesDesLots([lot([A])], [rendue], "cabinet")).toEqual([]);
+    expect(reprisesDesLots([lot([A, C])], [rendue, piece(C)], "cabinet")[0]?.pieces).toEqual([C]);
+  });
+
   it("une confirmation vaut pour l'alerte dite, pas pour la suivante", () => {
     const ecart = piece(A, { alerte: { code: "total_en_ecart", niveau: "confirmer" } });
     const confirmees = new Set([cleDeConfirmation(ecart)]);
