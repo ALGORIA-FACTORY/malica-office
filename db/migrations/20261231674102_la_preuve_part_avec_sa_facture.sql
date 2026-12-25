@@ -90,12 +90,13 @@ declare
   v_piece uuid;
 begin
   for v_piece in
-    select p.id from capture.pieces p
+    -- La fonction une fois par facture : dans un `in`, elle se rejouait pour chaque pièce de la base.
+    select distinct p.id
+      from capture.pieces p
+     cross join lateral app.ce_qui_accompagne_la_piece(p.id) as a(id)
+      join capture.pieces j on j.id = a.id and j.vis <> 'partage'::app.vis_t
      where p.vis = 'partage'::app.vis_t and p.archivee_le is null
        and not exists (select 1 from capture.remplacements r where r.piece_id = p.id)
-       and exists (select 1 from capture.pieces j
-                    where j.id in (select app.ce_qui_accompagne_la_piece(p.id))
-                      and j.vis <> 'partage'::app.vis_t)
      order by p.id
   loop
     begin
