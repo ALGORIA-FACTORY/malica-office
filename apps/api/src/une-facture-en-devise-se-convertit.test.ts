@@ -1126,6 +1126,7 @@ describe("une facture en devise se convertit", { skip: !BASE_CONFIGUREE }, () =>
       jour: "2026-10-12",
       source,
     });
+    assert.deepEqual(r.coursDeLaFacture, { taux: "3.3", date: "2026-10-05" });
     // Ni un autre cabinet ni la société, qui a confié ses livres, ne fixent ce cours.
     await assert.rejects(
       rpc(autreExpert, "office.saisirLeCoursDuReglement", paiement, "3.4000", 1),
@@ -1152,6 +1153,7 @@ describe("une facture en devise se convertit", { skip: !BASE_CONFIGUREE }, () =>
       versDevise: "TND",
       coursDeLaFacture: { taux: "3.3", date: "2026-10-05" },
       cours: { taux: "3.4", unite: 1, date: "2026-10-12", source },
+      ecart: "119.000",
       exerciceClosDepuis: false,
     });
 

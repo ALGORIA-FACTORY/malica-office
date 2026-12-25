@@ -35,6 +35,7 @@ import { CeQueLeLecteurALu } from "@/components/malica/ce-que-le-lecteur-a-lu";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { DocumentView } from "@/components/malica/document-view";
 import { ControlesComptables } from "@/components/malica/controles-comptables";
+import { CoursDuReglement } from "@/components/malica/cours-de-change";
 import { DoutesDeLecture } from "@/components/malica/doutes-de-lecture";
 import { deviseAConfirmer } from "@/lib/devise-de-la-piece";
 import { CIBLE_DES_GESTES, EcritureDuCabinet } from "@/components/malica/ecriture-du-cabinet";
@@ -64,14 +65,14 @@ import {
 } from "@/components/malica/office-ui";
 import { useLimiteDuMotif } from "@/hooks/use-limite-du-motif";
 import { jourDeLEcriture } from "@/lib/jour-de-l-ecriture";
-import { useI18n, type MessageKey } from "@/i18n";
+import { useI18n, type Locale, type MessageKey } from "@/i18n";
 import { sensDUneLigneDeReglement } from "@/lib/sens-d-un-reglement";
 import { dateEnChiffres, momentDeLEnvoi, montant, montantEtDevise, quantite } from "@/lib/lisible";
 import { reponsesAuDernierRetour } from "@/lib/retour-du-cabinet";
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
 import { office } from "@/verticals/malica-office/composition";
 import { depuisUniteMineure } from "@malica/socle/somme-decimale";
-import type { CompteDuPlan } from "@malica/socle/ports/repositories";
+import type { CompteDuPlan, Ecriture } from "@malica/socle/ports/repositories";
 import { seRevoitParSaChemise } from "@malica/socle/etat-de-la-revue";
 import { GRILLE_DE_LA_PIECE_NON_RECONNUE } from "@malica/socle/vue-de-la-lecture";
 import { STATUTS_PRECISABLES } from "@malica/socle/statut-de-la-piece";
@@ -404,7 +405,12 @@ function CabinetReviewDeLaPiece() {
     queryFn: () => office().capture.paiementsDUnePiece(pieceId),
   });
   // Vivant : tout règlement qui porte encore un effet, ou un geste (l'annulation à inscrire).
-  const vivants = (paiements.data ?? []).filter((p) => !p.eteint || p.annulationAInscrire);
+  const vivants = (paiements.data ?? [])
+    .filter((p) => !p.eteint || p.annulationAInscrire)
+    // L'annulation qui attend passe d'abord : le nouveau règlement s'inscrit après elle.
+    .sort((a, b) => Number(!a.annulationAInscrire) - Number(!b.annulationAInscrire));
+  const annulationEnAttente = vivants.some((p) => p.annulationAInscrire);
+  const enOrdre = annulationEnAttente && vivants.some((p) => !p.annulationAInscrire);
   const annules = (paiements.data ?? []).filter((p) => p.eteint && !p.annulationAInscrire);
   const [annulesOuverts, setAnnulesOuverts] = useState(false);
   const [signalementsOuverts, setSignalementsOuverts] = useState(true);
@@ -1489,6 +1495,11 @@ function CabinetReviewDeLaPiece() {
                               <AnnulationAInscrire
                                 ecritureId={p.annulationAInscrire}
                                 pieceId={pieceId}
+                                contre={(ecritures.data ?? []).find(
+                                  (e) => e.id === p.annulationAInscrire,
+                                )}
+                                plan={plan.data ?? []}
+                                enOrdre={enOrdre}
                               />
                             ) : p.eteint ? (
                               <span className="mt-0.5 block text-[11.5px] text-muted-foreground">
@@ -1499,6 +1510,8 @@ function CabinetReviewDeLaPiece() {
                                 paiementId={p.id}
                                 pieceId={pieceId}
                                 plan={plan.data ?? []}
+                                enAttente={annulationEnAttente}
+                                seul={annules.length > 0 && vivants.length === 1}
                               />
                             )}
                           </li>
@@ -1693,8 +1706,22 @@ function grouperLesSignalements(
  * Tant qu'elle ne l'est pas, le règlement d'origine compte encore : l'écran
  * ne dit donc pas « sans effet comptable ».
  */
-function AnnulationAInscrire({ ecritureId, pieceId }: { ecritureId: string; pieceId: string }) {
-  const { t } = useI18n();
+function AnnulationAInscrire({
+  ecritureId,
+  pieceId,
+  contre,
+  plan,
+  enOrdre,
+}: {
+  ecritureId: string;
+  pieceId: string;
+  /** La contre-passation proposée, quand la pièce l'a lue. */
+  contre: Ecriture | undefined;
+  plan: readonly CompteDuPlan[];
+  /** Un nouveau règlement attend derrière : les deux gestes se numérotent. */
+  enOrdre: boolean;
+}) {
+  const { t, locale } = useI18n();
   const qc = useQueryClient();
   const inscrire = useMutation({
     mutationFn: () => office().office.book(ecritureId),
@@ -1706,18 +1733,40 @@ function AnnulationAInscrire({ ecritureId, pieceId }: { ecritureId: string; piec
     },
   });
   return (
-    <div className="mt-1.5">
-      <p className="text-[11.5px] text-signal-warn">
-        {t("cab.review.paiement.annulationAInscrire")}
-      </p>
-      <button
-        type="button"
-        onClick={() => inscrire.mutate()}
-        disabled={inscrire.isPending || inscrire.isSuccess}
-        className="mt-1 h-7 border border-border px-2 text-[11.5px] font-medium hover:bg-accent disabled:opacity-40"
-      >
-        {inscrire.isPending ? t("common.loading") : t("cab.review.paiement.inscrireAnnulation")}
-      </button>
+    <div className="cb-rv-carte">
+      <div className="cb-rv-tete">
+        <span className="cb-surtitre-maj">
+          {t(enOrdre ? "cab.reglement.etape.annuler" : "cab.review.reglement")}
+        </span>
+        <span className="cb-etiq" data-ton="am">
+          {t("cab.review.reglement.aInscrire")}
+        </span>
+      </div>
+      <p className="cb-ecr-sens-note">{t("cab.review.paiement.annulationAInscrire")}</p>
+      {contre ? (
+        <LignesDEcriture
+          plan={plan}
+          lignes={contre.lines.map((l) => ({
+            compte: l.accountCode,
+            libelle: l.libelle,
+            debit: l.debit,
+            credit: l.credit,
+            sens: null,
+          }))}
+          locale={locale}
+        />
+      ) : null}
+      <div className="cb-rv-pied">
+        <button
+          type="button"
+          onClick={() => inscrire.mutate()}
+          disabled={inscrire.isPending || inscrire.isSuccess}
+          className="cb-geste ms-auto"
+          data-plein=""
+        >
+          {inscrire.isPending ? t("common.loading") : t("cab.review.paiement.inscrireAnnulation")}
+        </button>
+      </div>
       {inscrire.error ? (
         <p role="alert" className="mt-1 text-[11.5px] text-signal-stop">
           {texteDeLErreur(
@@ -1731,14 +1780,69 @@ function AnnulationAInscrire({ ecritureId, pieceId }: { ecritureId: string; piec
   );
 }
 
+/** Les lignes d'une écriture de règlement, ou de sa contre-passation. */
+function LignesDEcriture({
+  lignes,
+  plan,
+  locale,
+}: {
+  lignes: ReadonlyArray<{
+    compte: string;
+    libelle: string;
+    debit: string;
+    credit: string;
+    sens: MessageKey | null;
+  }>;
+  plan: readonly CompteDuPlan[];
+  locale: Locale;
+}) {
+  const { t } = useI18n();
+  return (
+    <table className="cb-rv-table">
+      <thead>
+        <tr>
+          <th scope="col">{t("pme.journal.account")}</th>
+          <th scope="col">{t("pme.journal.debit")}</th>
+          <th scope="col">{t("pme.journal.credit")}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {lignes.map((l, i) => (
+          <tr key={i}>
+            <td>
+              <LigneDuCompte
+                code={l.compte}
+                intitule={libelleDuCompte(plan, l.compte)}
+                libelle={l.libelle}
+              />
+              {l.sens ? <span className="cb-ecr-sens-note">{t(l.sens)}</span> : null}
+            </td>
+            {[l.debit, l.credit].map((m, k) => (
+              <td key={k} className="num" dir="ltr">
+                {Number(m) > 0 ? montant(m, locale) : ""}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 function EcritureDuReglement({
   paiementId,
   pieceId,
   plan,
+  enAttente,
+  seul,
 }: {
   paiementId: string;
   pieceId: string;
   plan: readonly CompteDuPlan[];
+  /** L'annulation de l'ancien règlement n'est pas au journal : celui-ci attend. */
+  enAttente: boolean;
+  /** L'ancien est annulé, et il n'en reste qu'un : la fin de la correction se dit. */
+  seul: boolean;
 }) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
@@ -1792,10 +1896,12 @@ function EcritureDuReglement({
   const r = proposition.data;
   if (!r) return null;
 
+  const relire = () => qc.invalidateQueries({ queryKey: ["reglement", paiementId] });
   if (!r.ok)
     return (
-      <div>
-        <p className="mt-1.5 text-[11.5px] text-muted-foreground">{r.raison}</p>
+      <div className="grid gap-3">
+        <CoursDuReglement paiementId={paiementId} proposition={r} onRelu={relire} />
+        <p className="text-[12px] text-muted-foreground">{r.raison}</p>
         {qualification ? (
           <button type="button" onClick={() => setQualification(undefined)}>
             {t("cab.retenue.edit")}
@@ -1814,21 +1920,38 @@ function EcritureDuReglement({
     motifExige: r.retenue.cas === "a_confirmer",
   });
 
-  return (
+  const ecriture = (
     <div className="cb-rv-carte">
       <div className="cb-rv-tete">
         <span className="cb-surtitre-maj">
-          {t("cab.review.reglement")} ·{" "}
+          {t(enAttente && !r.inscrite ? "cab.reglement.etape.inscrire" : "cab.review.reglement")} ·{" "}
           {(journaux.data ?? []).find((j) => j.code === r.ecriture.journal)?.libelle ??
             r.ecriture.journal}
         </span>
-        <span className="cb-etiq" data-ton={r.inscrite ? "ok" : "am"}>
-          {t(r.inscrite ? "cab.review.reglement.inscrit" : "cab.review.reglement.aInscrire")}
+        <span className="cb-etiq" data-ton={r.inscrite ? "ok" : enAttente ? undefined : "am"}>
+          {t(
+            r.inscrite
+              ? "cab.review.reglement.inscrit"
+              : enAttente
+                ? "cab.reglement.enAttente"
+                : "cab.review.reglement.aInscrire",
+          )}
         </span>
       </div>
       <p className="cb-ecr-sens-note">
         {dateEnChiffres(r.ecriture.dateEcriture, locale)} · {r.ecriture.libelle}
       </p>
+      {/* Payé au total : pré-remplir la retenue la ferait déclarer alors que rien n'a été retenu. */}
+      {r.retenueNonGardee && !r.inscrite ? (
+        <p role="note" className="my-2 text-[12px] text-signal-warn">
+          {t("cab.retenue.nonGardee", {
+            montant: montantEtDevise(
+              montant(r.retenueNonGardee, locale),
+              r.change?.devise ?? r.ecriture.devise,
+            ),
+          })}
+        </p>
+      ) : null}
       {!r.inscrite && (r.retenue.cas === "a_confirmer" || (declarer && !qualification)) ? (
         <fieldset className="my-3 min-w-0 space-y-2 rounded-lg border border-border p-3">
           <legend className="px-1 text-[12px] font-medium">{t("cab.retenue.qualify")}</legend>
@@ -1979,37 +2102,39 @@ function EcritureDuReglement({
       {r.retenue.cas === "sans_objet" ? (
         <p className="mt-0.5 text-[11.5px] text-muted-foreground">{t("cab.retenue.sansObjet")}</p>
       ) : null}
-      <table className="cb-rv-table">
-        <thead>
-          <tr>
-            <th scope="col">{t("pme.journal.account")}</th>
-            <th scope="col">{t("pme.journal.debit")}</th>
-            <th scope="col">{t("pme.journal.credit")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {r.ecriture.lignes.map((l, i) => {
-            const sens = sensDUneLigneDeReglement(l);
-            return (
-              <tr key={i}>
-                <td>
-                  <LigneDuCompte
-                    code={l.account_code}
-                    intitule={libelleDuCompte(plan, l.account_code)}
-                    libelle={l.libelle}
-                  />
-                  {sens ? <span className="cb-ecr-sens-note">{t(sens)}</span> : null}
-                </td>
-                {[l.debit, l.credit].map((m, k) => (
-                  <td key={k} className="num" dir="ltr">
-                    {Number(m) > 0 ? montant(m, locale) : ""}
-                  </td>
-                ))}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <LignesDEcriture
+        plan={plan}
+        lignes={r.ecriture.lignes.map((l) => ({
+          compte: l.account_code,
+          libelle: l.libelle,
+          debit: l.debit,
+          credit: l.credit,
+          sens: sensDUneLigneDeReglement(l),
+        }))}
+        locale={locale}
+      />
+      {r.change ? (
+        <p className="cb-ecr-sens-note">
+          {Number(r.change.ecart) === 0
+            ? t("cab.reglement.change.aucun")
+            : t(
+                Number(r.change.ecart) > 0
+                  ? "cab.reglement.change.perte"
+                  : "cab.reglement.change.gain",
+                {
+                  montant: montantEtDevise(
+                    montant(r.change.ecart.replace("-", ""), locale),
+                    r.ecriture.devise,
+                  ),
+                },
+              )}
+        </p>
+      ) : null}
+      {r.change?.exerciceClosDepuis ? (
+        <p className="my-2 text-[12px] text-signal-warn">
+          {t("cab.reglement.change.exerciceClos")}
+        </p>
+      ) : null}
       {r.inscrite ? null : (
         <div className="cb-rv-pied">
           {!qualification &&
@@ -2023,7 +2148,12 @@ function EcritureDuReglement({
           <button
             type="button"
             onClick={() => inscrire.mutate()}
-            disabled={inscrire.isPending || inscrire.isSuccess || r.retenue.cas === "a_confirmer"}
+            disabled={
+              enAttente ||
+              inscrire.isPending ||
+              inscrire.isSuccess ||
+              r.retenue.cas === "a_confirmer"
+            }
             className="cb-geste ms-auto"
             data-plein=""
           >
@@ -2031,11 +2161,26 @@ function EcritureDuReglement({
           </button>
         </div>
       )}
+      {enAttente && !r.inscrite ? (
+        <p className="cb-ecr-sens-note">{t("refus.ecriture.annulation_d_abord")}</p>
+      ) : null}
+      {seul && r.inscrite ? (
+        <p role="status" className="mt-2 text-[12px] text-signal-ok">
+          {t("cab.reglement.unSeul")}
+        </p>
+      ) : null}
       {inscrire.isError ? (
         <p className="mt-1 text-[11.5px] text-signal-warn">
           {texteDeLErreur(inscrire.error, "routes/_authenticated/cabinet.piece", t("common.error"))}
         </p>
       ) : null}
+    </div>
+  );
+  if (!r.change) return ecriture;
+  return (
+    <div className="grid gap-3">
+      <CoursDuReglement paiementId={paiementId} proposition={r} onRelu={relire} />
+      {ecriture}
     </div>
   );
 }

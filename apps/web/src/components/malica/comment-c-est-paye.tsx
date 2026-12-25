@@ -47,7 +47,8 @@ import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n } from "@/i18n";
 import { jourEtMois, montant } from "@/lib/lisible";
 import { totalDesPaiements } from "@/lib/total-des-paiements";
-import { etatDuReglement, historiqueDuReglement } from "@/lib/etat-du-reglement";
+import { useSoldeDeLaPiece } from "@/lib/use-solde-de-la-piece";
+import { duDeLaPiece, etatDuReglement, historiqueDuReglement } from "@/lib/etat-du-reglement";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { vidage } from "@/lib/hors-ligne";
 import { cleDuRecu } from "@/lib/piece-qui-accompagne";
@@ -66,6 +67,33 @@ interface ChoixDePreuve {
   paiementId: string;
   /** Le justificatif que le nouveau remplace, s'il y en a un. */
   ancien: string | null;
+}
+
+/** Un petit compte : des lignes, puis ce qui reste. */
+function LignesDuCompte({
+  lignes,
+  reste,
+}: {
+  lignes: ReadonlyArray<{ cle: string; mot: string; valeur: string }>;
+  reste: { mot: string; valeur: string };
+}) {
+  return (
+    <dl className="grid gap-2 rounded-[18px] bg-card p-4 text-[13px]">
+      {lignes.map((l) => (
+        <div key={l.cle} className="flex items-baseline justify-between gap-3">
+          <dt className="text-text-2">{l.mot}</dt>
+          {/* Le signe reste devant le nombre, en arabe aussi. */}
+          <dd className="num shrink-0" dir="ltr">
+            {l.valeur}
+          </dd>
+        </div>
+      ))}
+      <div className="flex items-baseline justify-between gap-3 border-t border-border pt-2 font-semibold">
+        <dt>{reste.mot}</dt>
+        <dd className="num shrink-0">{reste.valeur}</dd>
+      </div>
+    </dl>
+  );
 }
 
 export function CommentCEstPaye({
@@ -173,6 +201,9 @@ export function CommentCEstPaye({
     queryFn: () => office().capture.paiementsDUnePiece(pieceId),
   });
 
+  /** Les avoirs rattachés et la retenue imprimée : ce qui se déduit du total. */
+  const soldeDeLaPiece = useSoldeDeLaPiece(pieceId);
+
   /** Les motifs d'annulation, du référentiel et traduits — jamais du code. */
   const motifs = useQuery({
     queryKey: ["motifs-annulation", locale],
@@ -191,7 +222,9 @@ export function CommentCEstPaye({
    * On demande donc, et la question est celle que pose n'importe quel
    * commerçant : la totalité, ou une partie ?
    */
-  const [partiel, setPartiel] = useState<boolean | null>(null);
+  /** « Le reste » verse le net ; « le total » ne garde pas la retenue que la facture imprime. */
+  const [choix, setChoix] = useState<"reste" | "total" | "partie" | null>(null);
+  const partiel = choix === "partie";
   const [montantSaisi, setMontantSaisi] = useState("");
   const [referenceSaisie, setReferenceSaisie] = useState("");
   /**
@@ -356,11 +389,20 @@ export function CommentCEstPaye({
    * cache pas, elle se barre (R7).
    */
   const vivants = deja.filter((p) => !p.eteint);
-  const historiquePret = paiements.isSuccess && !paiements.isFetching;
+  const historiquePret =
+    paiements.isSuccess &&
+    !paiements.isFetching &&
+    soldeDeLaPiece.isSuccess &&
+    !soldeDeLaPiece.isFetching;
+  const du = duDeLaPiece(ttcMineur, soldeDeLaPiece.data, devise);
+  const avoirs = soldeDeLaPiece.data?.devise === devise ? soldeDeLaPiece.data.avoirs : [];
+  const retenueAVerifier = soldeDeLaPiece.data?.retenueAVerifier === true;
+  const suivie = soldeDeLaPiece.data?.suivieParLaComptabilite === true;
   const payeMineur = paiements.isSuccess ? totalDesPaiements(deja, devise) : null;
   const restantMineur =
-    ttcMineur === null || payeMineur === null ? null : Math.max(0, ttcMineur - payeMineur);
-  const solde = restantMineur !== null && restantMineur === 0 && vivants.length > 0;
+    du.net === null || payeMineur === null ? null : Math.max(0, du.net - payeMineur);
+  const solde =
+    restantMineur !== null && restantMineur === 0 && (vivants.length > 0 || du.avoirs > 0);
   /*
    * En correction, la ligne corrigée ne compte pas : elle va s'éteindre. Un
    * ancien règlement sans montant connu ne doit donc pas empêcher d'inscrire
@@ -376,6 +418,12 @@ export function CommentCEstPaye({
           devise,
         )
       : payeMineur;
+
+  /** Ce qu'on peut encore verser, la ligne corrigée mise à part : la retenue peut ne pas être gardée. */
+  const resteSansRetenue =
+    du.total === null || payeHorsCorrection === null
+      ? null
+      : Math.max(0, du.total - du.avoirs - payeHorsCorrection);
 
   /** Le montant lisible, aux décimales de sa devise — jamais divisé par 1000 en dur. */
   const lisible = (mineur: number | null, aux = decimales) =>
@@ -393,11 +441,11 @@ export function CommentCEstPaye({
    */
   const refusDuMontant = decimales === null ? null : phraseDuRefus(montantSaisi, decimales);
   const montantAInscrire = (() => {
-    if (!historiquePret || payeHorsCorrection === null || partiel === null) return null;
-    if (!partiel)
-      return restantMineur !== null && Number.isSafeInteger(restantMineur) && restantMineur > 0
-        ? restantMineur
-        : null;
+    if (!historiquePret || payeHorsCorrection === null || choix === null) return null;
+    if (!partiel) {
+      const entier = choix === "total" ? resteSansRetenue : restantMineur;
+      return entier !== null && Number.isSafeInteger(entier) && entier > 0 ? entier : null;
+    }
     if (decimales === null) return null;
     // Sur ses chiffres, jamais par un flottant : « 0,1 » + « 0,2 » n'a pas à
     // valoir 0,30000000000000004, et un montant plus précis que la devise ne
@@ -571,11 +619,6 @@ export function CommentCEstPaye({
   const motifQuiRetire =
     enCorrection !== null &&
     (motifs.data ?? []).find((m) => m.id === motifChoisi)?.remplace === false;
-  /** Ce qui reste, la ligne corrigée mise à part. */
-  const resteHorsCorrection =
-    ttcMineur === null || payeHorsCorrection === null
-      ? null
-      : Math.max(0, ttcMineur - payeHorsCorrection);
   /*
    * Le plafond d'un montant. En correction, le règlement corrigé en est un aussi : si le total a
    * été relu plus bas depuis, sa date ou son moyen se corrigent sans que son montant monte (la
@@ -583,11 +626,9 @@ export function CommentCEstPaye({
    */
   const corrige = deja.find((p) => p.id === enCorrection && p.devise === devise);
   const plafond =
-    resteHorsCorrection === null
-      ? null
-      : Math.max(resteHorsCorrection, corrige?.montantMineur ?? 0);
+    resteSansRetenue === null ? null : Math.max(resteSansRetenue, corrige?.montantMineur ?? 0);
   /** « C'est ce qui reste à payer » n'est vrai que si le plafond est le reste. */
-  const plafondEstLeReste = plafond === resteHorsCorrection;
+  const plafondEstLeReste = plafond === resteSansRetenue && du.retenue === 0;
   /*
    * 10 novembre 2026 : sur une pièce dont le total lu est nul ou négatif, le
    * reste vaut zéro sans qu'aucun règlement n'existe. « J'ai tout payé »
@@ -599,7 +640,7 @@ export function CommentCEstPaye({
    */
   const rienARegler = enCorrection === null && plafond !== null && plafond === 0;
   const depasseLePlafond =
-    partiel === true && plafond !== null && montantAInscrire !== null && montantAInscrire > plafond;
+    partiel && plafond !== null && montantAInscrire !== null && montantAInscrire > plafond;
   const enregistrable =
     motifQuiRetire ||
     (moyenChoisi !== null &&
@@ -610,7 +651,8 @@ export function CommentCEstPaye({
       !(referenceExigee && referenceSaisie.trim() === "") &&
       (enCorrection === null || motifChoisi !== null));
 
-  const etat = paiements.isSuccess ? etatDuReglement(ttcMineur, deja, devise) : null;
+  const etat =
+    paiements.isSuccess && !soldeDeLaPiece.isPending ? etatDuReglement(du, deja, devise) : null;
   const historique = historiqueDuReglement(deja);
   const vente = sens === "revenu";
   const libelleDuMotif = (id: string | null) =>
@@ -623,7 +665,7 @@ export function CommentCEstPaye({
     effacerErreur();
     setEnCorrection(id);
     setMotifChoisi(null);
-    setPartiel(true);
+    setChoix("partie");
     setMontantSaisi(
       // Saisi comme on l'écrit : la virgule décimale, sans séparateur de milliers.
       // Inscrit dans une autre devise que la pièce, son montant ne se reprend pas : 100 dinars ne
@@ -641,7 +683,7 @@ export function CommentCEstPaye({
     // Une correction abandonnée ne laisse rien derrière elle : « Ajouter »
     // s'ouvre ensuite vide, pas sur l'ancien règlement prêt à être réinscrit.
     if (enCorrection !== null) {
-      setPartiel(null);
+      setChoix(null);
       setMontantSaisi("");
       setMoyenChoisi(null);
       setReferenceSaisie("");
@@ -690,7 +732,7 @@ export function CommentCEstPaye({
       joindreA(inscrit, null);
     inscrire.reset();
     corriger.reset();
-    setPartiel(null);
+    setChoix(null);
     setMontantSaisi("");
     setReferenceSaisie("");
     setMoyenChoisi(null);
@@ -703,12 +745,14 @@ export function CommentCEstPaye({
 
   return (
     <section className="grid gap-3">
-      {paiements.isPending ? <p role="status">{t("common.loading")}</p> : null}
-      {paiements.error || moyens.error ? (
+      {paiements.isPending || soldeDeLaPiece.isPending ? (
+        <p role="status">{t("common.loading")}</p>
+      ) : null}
+      {paiements.error || soldeDeLaPiece.error || moyens.error ? (
         <div role="alert" className="text-[13px] text-signal-warn">
           <p>
             {texteDeLErreur(
-              paiements.error ?? moyens.error,
+              paiements.error ?? soldeDeLaPiece.error ?? moyens.error,
               "components/malica/comment-c-est-paye",
               t("common.error"),
             )}
@@ -718,6 +762,7 @@ export function CommentCEstPaye({
             className="min-h-[44px] underline"
             onClick={() => {
               void paiements.refetch();
+              void soldeDeLaPiece.refetch();
               void moyens.refetch();
             }}
           >
@@ -737,9 +782,11 @@ export function CommentCEstPaye({
         <div className="grid gap-2 rounded-[18px] bg-card p-4" data-retour-cle="reglement">
           <span
             className={`flex items-center gap-2 text-[13px] font-semibold ${
-              etat.kind === "paye"
+              (etat.kind === "paye" && !retenueAVerifier) || etat.kind === "couverte"
                 ? "text-signal-ok"
-                : etat.kind === "partiel" ||
+                : etat.kind === "paye" ||
+                    etat.kind === "a_payer" ||
+                    etat.kind === "partiel" ||
                     etat.kind === "a_confirmer" ||
                     etat.kind === "illisible"
                   ? "text-signal-warn"
@@ -748,27 +795,40 @@ export function CommentCEstPaye({
           >
             <i aria-hidden className="h-2 w-2 rounded-full bg-current" />
             {etat.kind === "paye"
-              ? t(vente ? "pme.paiement.etat.payeVente" : "pme.paiement.etat.paye")
-              : etat.kind === "partiel"
-                ? t(vente ? "pme.paiement.etat.partielVente" : "pme.paiement.etat.partiel")
-                : etat.kind === "non_paye"
-                  ? t(vente ? "pme.paiement.etat.nonPayeVente" : "pme.paiement.etat.nonPaye")
-                  : etat.kind === "a_confirmer"
-                    ? t("pme.paiement.etat.aConfirmer")
-                    : etat.kind === "illisible"
-                      ? t("pme.paiement.incomplet")
-                      : t("pme.paiement.etat.rien")}
+              ? retenueAVerifier
+                ? t(
+                    vente
+                      ? "pme.paiement.etat.retenueAVerifierVente"
+                      : "pme.paiement.etat.retenueAVerifier",
+                  )
+                : t(vente ? "pme.paiement.etat.payeVente" : "pme.paiement.etat.paye")
+              : etat.kind === "a_payer"
+                ? t(vente ? "pme.paiement.etat.aEncaisser" : "pme.paiement.etat.aPayer")
+                : etat.kind === "couverte"
+                  ? t("pme.paiement.etat.couverte")
+                  : etat.kind === "partiel"
+                    ? t(vente ? "pme.paiement.etat.partielVente" : "pme.paiement.etat.partiel")
+                    : etat.kind === "non_paye"
+                      ? t(vente ? "pme.paiement.etat.nonPayeVente" : "pme.paiement.etat.nonPaye")
+                      : etat.kind === "a_confirmer"
+                        ? t("pme.paiement.etat.aConfirmer")
+                        : etat.kind === "illisible"
+                          ? t("pme.paiement.incomplet")
+                          : t("pme.paiement.etat.rien")}
           </span>
           {/* L'avancement : payé sur le TTC, quand les deux sont connus. */}
-          {etat.kind === "paye" || etat.kind === "partiel" ? (
+          {etat.kind === "paye" || etat.kind === "partiel" || etat.kind === "a_payer" ? (
             <span
               aria-hidden
               className="order-last flex h-1.5 overflow-hidden rounded-full bg-muted"
             >
               <i
-                className={etat.kind === "paye" ? "bg-signal-ok" : "bg-signal-warn"}
+                className={
+                  etat.kind === "paye" && !retenueAVerifier ? "bg-signal-ok" : "bg-signal-warn"
+                }
                 style={{
-                  width: `${ttcMineur ? Math.min(100, Math.round((etat.paye / ttcMineur) * 100)) : 100}%`,
+                  // Les avoirs éteignent leur part de la facture, comme un règlement.
+                  width: `${du.net ? Math.min(100, Math.round(((etat.paye + du.avoirs) / (du.net + du.avoirs)) * 100)) : 100}%`,
                 }}
               />
             </span>
@@ -777,28 +837,79 @@ export function CommentCEstPaye({
             <b className="num text-[24px] font-semibold tracking-[-0.03em]">
               {lisible(etat.paye)} {devise}
             </b>
-          ) : etat.kind === "partiel" ? (
+          ) : etat.kind === "partiel" || etat.kind === "a_payer" ? (
             <b className="num text-[24px] font-semibold tracking-[-0.03em]">
               {t("pme.paiement.grand.reste", { montant: `${lisible(etat.reste)} ${devise}` })}
             </b>
           ) : null}
           <span className="text-[13px] leading-[1.45] text-text-2">
             {etat.kind === "paye"
-              ? t("pme.paiement.phrase.paye")
-              : etat.kind === "partiel"
-                ? t("pme.paiement.phrase.partiel", {
-                    paye: lisible(etat.paye),
-                    total: lisible(ttcMineur),
-                  })
-                : etat.kind === "non_paye"
-                  ? t("pme.paiement.phrase.nonPaye", { date: jourCourt(etat.depuis) })
-                  : etat.kind === "a_confirmer"
-                    ? t("pme.paiement.phrase.aConfirmer", { paye: lisible(etat.paye) })
-                    : etat.kind === "rien"
-                      ? t("pme.paiement.phrase.rien")
-                      : null}
+              ? retenueAVerifier
+                ? t(
+                    suivie
+                      ? "pme.paiement.phrase.retenueSuivie"
+                      : "pme.paiement.phrase.retenueSeule",
+                    { retenue: `${lisible(du.retenue)} ${devise}` },
+                  )
+                : du.retenue > 0
+                  ? t("pme.paiement.phrase.retenueADeclarer", {
+                      retenue: `${lisible(du.retenue)} ${devise}`,
+                    })
+                  : t("pme.paiement.phrase.paye")
+              : etat.kind === "a_payer" || etat.kind === "couverte"
+                ? t("pme.paiement.phrase.avoirDeduit", { count: avoirs.length })
+                : etat.kind === "partiel"
+                  ? t("pme.paiement.phrase.partiel", {
+                      paye: lisible(etat.paye),
+                      total: lisible(du.net),
+                    })
+                  : etat.kind === "non_paye"
+                    ? t("pme.paiement.phrase.nonPaye", { date: jourCourt(etat.depuis) })
+                    : etat.kind === "a_confirmer"
+                      ? t("pme.paiement.phrase.aConfirmer", { paye: lisible(etat.paye) })
+                      : etat.kind === "rien"
+                        ? t("pme.paiement.phrase.rien")
+                        : null}
           </span>
         </div>
+      ) : null}
+
+      {/* D'où vient le reste, quand un avoir l'a réduit : la facture, l'avoir, le versé. */}
+      {avoirs.length > 0 && du.total !== null && payeMineur !== null ? (
+        <LignesDuCompte
+          lignes={[
+            { cle: "total", mot: t("pme.paiement.compte.total"), valeur: lisible(du.total) },
+            ...avoirs.map((a) => ({
+              cle: a.pieceId,
+              mot: a.reference
+                ? t("pme.paiement.compte.avoir", { reference: a.reference })
+                : t("pme.paiement.compte.avoirSansNumero"),
+              valeur: `− ${lisible(a.montantMineur)}`,
+            })),
+            ...(du.retenue > 0 && !retenueAVerifier
+              ? [
+                  {
+                    cle: "retenue",
+                    mot: t("pme.paiement.compte.retenue"),
+                    valeur: `− ${lisible(du.retenue)}`,
+                  },
+                ]
+              : []),
+            ...(payeMineur > 0
+              ? [
+                  {
+                    cle: "paye",
+                    mot: t(vente ? "pme.paiement.compte.encaisse" : "pme.paiement.compte.paye"),
+                    valeur: `− ${lisible(payeMineur)}`,
+                  },
+                ]
+              : []),
+          ]}
+          reste={{
+            mot: t(vente ? "pme.paiement.resteVente" : "pme.paiement.reste"),
+            valeur: `${lisible(restantMineur)} ${devise}`,
+          }}
+        />
       ) : null}
 
       {/*
@@ -1080,7 +1191,11 @@ export function CommentCEstPaye({
               {t("pme.paiement.temps.combien")}
             </p>
             {/* En correction, la borne dit le vrai plafond ; « reste 0 » trompait. */}
-            {!enCorrection && restantMineur !== null && payeMineur !== null && payeMineur > 0 ? (
+            {!enCorrection &&
+            du.retenue === 0 &&
+            restantMineur !== null &&
+            payeMineur !== null &&
+            payeMineur + du.avoirs > 0 ? (
               <p className="flex items-baseline justify-between gap-3 text-[13px]">
                 <span className="text-text-2">
                   {t(vente ? "pme.paiement.resteVente" : "pme.paiement.reste")}
@@ -1088,7 +1203,94 @@ export function CommentCEstPaye({
                 <span className="num font-medium">{lisible(restantMineur)}</span>
               </p>
             ) : null}
-            {enCorrection ? null : (
+            {enCorrection ? null : du.retenue > 0 && resteSansRetenue !== null && !rienARegler ? (
+              /* La facture imprime une retenue : ce qui a été versé se choisit, il ne se devine pas. */
+              <>
+                <LignesDuCompte
+                  lignes={[
+                    {
+                      cle: "ttc",
+                      mot: t(
+                        resteSansRetenue === du.total
+                          ? "pme.paiement.compte.ttc"
+                          : "pme.paiement.compte.resteTtc",
+                      ),
+                      valeur: lisible(resteSansRetenue),
+                    },
+                    {
+                      cle: "retenue",
+                      mot: t("pme.paiement.compte.retenue"),
+                      valeur: `− ${lisible(du.retenue)}`,
+                    },
+                  ]}
+                  reste={{
+                    mot: t("pme.paiement.compte.net"),
+                    valeur: `${lisible(restantMineur)} ${devise}`,
+                  }}
+                />
+                <div className="grid gap-2">
+                  {(
+                    [
+                      ["reste", "net", vente ? "gardeeVente" : "gardee", restantMineur],
+                      ["total", "total", vente ? "pasGardeeVente" : "pasGardee", resteSansRetenue],
+                      ["partie", "partie", null, null],
+                    ] as const
+                  ).map(([valeur, mot, sous, somme]) => (
+                    <button
+                      key={valeur}
+                      type="button"
+                      onClick={() => setChoix(valeur)}
+                      aria-pressed={choix === valeur}
+                      className={`flex min-h-[52px] items-center justify-between gap-3 rounded-[14px] border px-4 py-2 text-start ${
+                        choix === valeur
+                          ? "border-foreground bg-foreground text-background"
+                          : "border-border hover:bg-accent"
+                      }`}
+                    >
+                      <span className="grid gap-0.5">
+                        <b className="text-[14px] font-semibold">
+                          {mot === "partie"
+                            ? t("pme.paiement.partie")
+                            : t(`pme.paiement.choix.${mot}`)}
+                        </b>
+                        {sous ? (
+                          <span
+                            className={`text-[12.5px] ${choix === valeur ? "" : "text-text-2"}`}
+                          >
+                            {t(`pme.paiement.choix.${sous}`)}
+                          </span>
+                        ) : null}
+                      </span>
+                      {somme === null ? null : (
+                        <span className="num shrink-0 text-[14px] font-medium">
+                          {lisible(somme)}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+                {choix === "total" ? (
+                  <div
+                    role="alert"
+                    className="grid gap-0.5 rounded-[14px] border border-signal-warn px-4 py-3 text-[12.5px] leading-[1.45]"
+                  >
+                    <b className="text-[13px] font-semibold text-signal-warn">
+                      {t(
+                        vente ? "pme.paiement.retenue.alerteVente" : "pme.paiement.retenue.alerte",
+                      )}
+                    </b>
+                    <span className="text-text-2">
+                      {t(
+                        suivie
+                          ? "pme.paiement.retenue.expliqueSuivie"
+                          : "pme.paiement.retenue.expliqueSeule",
+                        { retenue: `${lisible(du.retenue)} ${devise}` },
+                      )}
+                    </span>
+                  </div>
+                ) : null}
+              </>
+            ) : (
               <div className="grid grid-cols-2 gap-1 rounded-[18px] bg-muted p-1">
                 {/*
                  * 27 octobre 2026 : sur une facture dont le total n'a pas été
@@ -1098,20 +1300,20 @@ export function CommentCEstPaye({
                  */}
                 <button
                   type="button"
-                  onClick={() => setPartiel(false)}
-                  disabled={ttcMineur === null || rienARegler}
-                  aria-pressed={partiel === false}
+                  onClick={() => setChoix("reste")}
+                  disabled={du.net === null || rienARegler}
+                  aria-pressed={choix === "reste"}
                   className={`min-h-[44px] rounded-[12px] px-2 text-[13.5px] font-medium disabled:opacity-40 ${
-                    partiel === false ? "bg-foreground text-background shadow-sm" : "text-text-2"
+                    choix === "reste" ? "bg-foreground text-background shadow-sm" : "text-text-2"
                   }`}
                 >
                   {t("pme.paiement.tout")}
                 </button>
                 <button
                   type="button"
-                  onClick={() => setPartiel(true)}
+                  onClick={() => setChoix("partie")}
                   disabled={rienARegler}
-                  aria-pressed={partiel === true}
+                  aria-pressed={partiel}
                   className={`min-h-[44px] rounded-[12px] px-2 text-[13.5px] font-medium disabled:opacity-40 ${
                     partiel ? "bg-foreground text-background shadow-sm" : "text-text-2"
                   }`}
@@ -1120,7 +1322,7 @@ export function CommentCEstPaye({
                 </button>
               </div>
             )}
-            {!enCorrection && ttcMineur === null ? (
+            {!enCorrection && du.net === null ? (
               <p className="text-[12.5px] leading-[1.45] text-text-2">
                 {t("pme.paiement.totalInconnu")}
               </p>

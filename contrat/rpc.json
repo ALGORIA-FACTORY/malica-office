@@ -61,6 +61,7 @@
     "repondreAuCabinet",
     "retenuesAChoisir",
     "retourDeLaPiece",
+    "soldeDUnePiece",
     "supprimer",
     "supprimerPieceQuiAccompagne",
     "vueDeLaLecture"
@@ -363,6 +364,7 @@
     "rejugerLesPieces",
     "retenuesDuMois",
     "saisirLeCoursDeLaPiece",
+    "saisirLeCoursDuReglement",
     "saisirUnCours",
     "totauxParClasse",
     "trancherLeSens",

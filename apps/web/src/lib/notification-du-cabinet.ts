@@ -21,6 +21,8 @@ export const ATTEND_LE_CABINET = new Set([
   // Renvoyée, ou rephotographiée : la pièce attend de nouveau le cabinet.
   "piece.renvoyee",
   "piece.remplacee",
+  // Une retenue imprimée que le règlement n'a pas gardée : à la comptabilité d'en juger.
+  "paiement.retenue_a_verifier",
 ]);
 
 /** Les genres qui mènent ailleurs qu'à une pièce : la file d'arbitrage, les mandats, les PV. */

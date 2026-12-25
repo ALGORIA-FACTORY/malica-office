@@ -7,9 +7,9 @@
  * l'annulation.
  */
 import { describe, expect, it } from "vitest";
-import type { PaiementDUnePiece } from "@malica/socle/ports/repositories";
+import type { PaiementDUnePiece, SoldeDUnePiece } from "@malica/socle/ports/repositories";
 
-import { etatDuReglement, historiqueDuReglement } from "@/lib/etat-du-reglement";
+import { duDeLaPiece, etatDuReglement, historiqueDuReglement } from "@/lib/etat-du-reglement";
 
 const ligne = (id: string, autre: Partial<PaiementDUnePiece> = {}): PaiementDUnePiece => ({
   id,
@@ -27,21 +27,65 @@ const ligne = (id: string, autre: Partial<PaiementDUnePiece> = {}): PaiementDUne
   ...autre,
 });
 
+/** Ce qui se verse, sans avoir ni retenue. */
+const du = (net: number | null, avoirs = 0) => ({ net, avoirs });
+
+const solde = (autre: Partial<SoldeDUnePiece> = {}): SoldeDUnePiece => ({
+  devise: "TND",
+  totalMineur: 1000,
+  eteintMineur: 0,
+  avoirs: [],
+  retenueMineur: 0,
+  retenueAVerifier: false,
+  suivieParLaComptabilite: false,
+  ...autre,
+});
+
+describe("ce qu'un règlement doit solder", () => {
+  it("retranche les avoirs rattachés et la retenue imprimée", () => {
+    const avoirs = [{ pieceId: "a", reference: "A-1", montantMineur: 200 }];
+    expect(duDeLaPiece(1000, solde({ avoirs }), "TND").net).toBe(800);
+    // La lecture affiche le net d'une note à retenue ; la base en connaît le total.
+    expect(duDeLaPiece(970, solde({ totalMineur: 1000, retenueMineur: 30 }), "TND")).toEqual({
+      total: 1000,
+      avoirs: 0,
+      retenue: 30,
+      net: 970,
+    });
+  });
+
+  it("sans solde, sans total ou dans une autre devise, ne retranche rien", () => {
+    expect(duDeLaPiece(1000, null, "TND").net).toBe(1000);
+    expect(duDeLaPiece(null, solde(), "TND").net).toBeNull();
+    const avoirs = [{ pieceId: "a", reference: null, montantMineur: 200 }];
+    expect(duDeLaPiece(1000, solde({ avoirs }), "EUR").net).toBe(1000);
+  });
+});
+
 describe("l'état du règlement, en une phrase", () => {
+  it("un avoir rattaché, rien de versé : le reste se dit, ou la facture est couverte", () => {
+    expect(etatDuReglement(du(800, 200), [], "TND")).toEqual({
+      kind: "a_payer",
+      paye: 0,
+      reste: 800,
+    });
+    expect(etatDuReglement(du(0, 1000), [], "TND")).toEqual({ kind: "couverte" });
+  });
+
   it("rien d'inscrit", () => {
-    expect(etatDuReglement(1000, [], "TND").kind).toBe("rien");
+    expect(etatDuReglement(du(1000), [], "TND").kind).toBe("rien");
   });
 
   it("payée, en partie, ou pas encore", () => {
-    expect(etatDuReglement(1000, [ligne("a")], "TND")).toEqual({ kind: "paye", paye: 1000 });
-    expect(etatDuReglement(3000, [ligne("a")], "TND")).toEqual({
+    expect(etatDuReglement(du(1000), [ligne("a")], "TND")).toEqual({ kind: "paye", paye: 1000 });
+    expect(etatDuReglement(du(3000), [ligne("a")], "TND")).toEqual({
       kind: "partiel",
       paye: 1000,
       reste: 2000,
     });
     expect(
       etatDuReglement(
-        3000,
+        du(3000),
         [ligne("n", { moyenCode: "non_paye", montantMineur: null, payeLe: null })],
         "TND",
       ).kind,
@@ -51,7 +95,7 @@ describe("l'état du règlement, en une phrase", () => {
   it("une annulation ne compte pas", () => {
     expect(
       etatDuReglement(
-        3000,
+        du(3000),
         [ligne("a", { eteint: true }), ligne("x", { eteint: true, annulePaiementId: "a" })],
         "TND",
       ).kind,
@@ -59,11 +103,14 @@ describe("l'état du règlement, en une phrase", () => {
   });
 
   it("sans TTC lu, le total est à confirmer, jamais « — »", () => {
-    expect(etatDuReglement(null, [ligne("a")], "TND")).toEqual({ kind: "a_confirmer", paye: 1000 });
+    expect(etatDuReglement(du(null), [ligne("a")], "TND")).toEqual({
+      kind: "a_confirmer",
+      paye: 1000,
+    });
   });
 
   it("un règlement dans une autre devise que la facture : rien ne s'additionne", () => {
-    expect(etatDuReglement(3000, [ligne("a")], "EUR")).toEqual({ kind: "illisible" });
+    expect(etatDuReglement(du(3000), [ligne("a")], "EUR")).toEqual({ kind: "illisible" });
   });
 });
 

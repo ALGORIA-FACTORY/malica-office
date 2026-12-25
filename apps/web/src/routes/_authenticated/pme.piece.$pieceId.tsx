@@ -16,7 +16,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
+import { duDeLaPiece } from "@/lib/etat-du-reglement";
 import { totalDesPaiements } from "@/lib/total-des-paiements";
+import { useSoldeDeLaPiece } from "@/lib/use-solde-de-la-piece";
 
 import { useSuperposition } from "@/hooks/use-superposition";
 
@@ -563,6 +565,7 @@ function PieceScreen() {
     queryKey: ["paiements", pieceId],
     queryFn: () => office().capture.paiementsDUnePiece(pieceId),
   });
+  const soldeDeLaPiece = useSoldeDeLaPiece(pieceId);
 
   /** Le nom d'un type de document vient du référentiel traduit, jamais du code. */
   const sept = useDossiers();
@@ -2205,7 +2208,12 @@ function PieceScreen() {
       return null;
     }
   })();
-  const resteMineur = ttcMineur !== null && payeMineur !== null ? ttcMineur - payeMineur : null;
+  // Avoirs rattachés et retenue imprimée déduits, comme la feuille des règlements.
+  const { net: netMineur } = duDeLaPiece(ttcMineur, soldeDeLaPiece.data, deviseDuReglement);
+  const resteMineur =
+    netMineur !== null && payeMineur !== null && !soldeDeLaPiece.isPending
+      ? netMineur - payeMineur
+      : null;
   const resteLisible =
     resteMineur !== null && decimalesDuReglement !== null
       ? lisible(depuisUniteMineure(Math.max(resteMineur, 0), decimalesDuReglement))

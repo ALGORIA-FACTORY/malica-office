@@ -5,6 +5,7 @@ import {
   ReglementIncomplet,
   type EcritureDeReglement,
 } from "@malica/socle/use-cases/ecriture-de-reglement";
+import { D } from "@malica/socle/domain/decimal";
 import { contrepartieDuDocument } from "@malica/socle/domain/contrepartie";
 import { referenceDuDocument } from "@malica/socle/use-cases/libelle-de-piece";
 import {
@@ -46,7 +47,14 @@ export type PropositionDeReglement =
       /** Un règlement en devise : les deux cours et l'écart. Null dans la devise du dossier. */
       change: ChangeDUnReglement | null;
     }
-  | { ok: false; raison: string; coursASaisir?: CoursASaisir };
+  | Refus;
+
+interface Refus {
+  ok: false;
+  raison: string;
+  coursASaisir?: CoursASaisir;
+  coursDeLaFacture?: ChangeDUnReglement["coursDeLaFacture"];
+}
 
 const SENS_CONNU = new Set(["facture_achat", "facture_vente"]);
 
@@ -98,7 +106,7 @@ interface ReglementConverti {
     libellePerte: string;
     libelleGain: string;
   };
-  vue: ChangeDUnReglement;
+  vue: Omit<ChangeDUnReglement, "ecart">;
 }
 
 /**
@@ -110,7 +118,7 @@ async function convertirLeReglement(
   tenantId: string,
   paiementId: string,
   packVersionId: string,
-): Promise<ReglementConverti | { ok: false; raison: string; coursASaisir?: CoursASaisir }> {
+): Promise<ReglementConverti | Refus> {
   const { rows } = await db.query<{
     devise: string;
     vers_devise: string;
@@ -150,6 +158,7 @@ async function convertirLeReglement(
     };
   if (!r.source)
     return { ok: false, raison: "Aucune règle de change n'est au paramétrage de ce dossier." };
+  const coursDeLaFacture = { taux: r.cours_facture, date: r.cours_facture_date };
   if (!r.cours_id || !r.tresorerie || !r.taux || !r.taux_unitaire || !r.date_du_cours)
     return {
       ok: false,
@@ -160,6 +169,7 @@ async function convertirLeReglement(
         jour: r.jour,
         source: r.source,
       },
+      coursDeLaFacture,
     };
   const [perte, gain] = await Promise.all([
     compteDuRole(db, tenantId, "PERTE_CHANGE", packVersionId, null),
@@ -192,7 +202,7 @@ async function convertirLeReglement(
     vue: {
       devise: r.devise,
       versDevise: r.vers_devise,
-      coursDeLaFacture: { taux: r.cours_facture, date: r.cours_facture_date },
+      coursDeLaFacture,
       cours: {
         taux: r.taux,
         unite: Number(r.unite),
@@ -565,7 +575,14 @@ export async function propositionDeReglement(
       paye: change?.dette ?? paye,
       retenueLue: nonGardee ? null : retenueLue,
       retenueNonGardee: nonGardee ? depuisUniteMineure(nonGardee, decimales) : null,
-      change: change?.vue ?? null,
+      change: change && {
+        ...change.vue,
+        // Payé plus, ou encaissé moins, que la dette inscrite : une perte.
+        ecart: D(change.tresorerie)
+          .minus(change.dette)
+          .times(sens === "facture_achat" ? 1 : -1)
+          .toFixed(change.decimales),
+      },
     };
   } catch (e) {
     if (e instanceof ReglementIncomplet) return { ok: false, raison: e.message };

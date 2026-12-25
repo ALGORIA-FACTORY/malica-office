@@ -19,6 +19,7 @@ const api = vi.hoisted(() => ({
   reglement: vi.fn(),
   paiements: vi.fn(),
   book: vi.fn(),
+  cours: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -90,6 +91,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
       propositionDeReglement: api.reglement,
       inscrireLeReglement: vi.fn(),
       book: api.book,
+      saisirLeCoursDuReglement: api.cours,
     },
     supervision: {
       listClients: async () => [],
@@ -355,6 +357,92 @@ describe("revue d'une pièce", () => {
     expect(screen.queryByText("cab.review.paiement.eteint")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "cab.review.paiement.inscrireAnnulation" }));
     await waitFor(() => expect(api.book).toHaveBeenCalledWith("contre-passation"));
+  });
+
+  const paiement = (id: string, autre: object = {}) => ({
+    id,
+    moyenCode: "virement",
+    montantMineur: 100000,
+    devise: "TND",
+    decimales: 3,
+    payeLe: "2026-10-20",
+    reference: null,
+    justificatifPieceId: null,
+    eteint: false,
+    annulationAInscrire: null,
+    ...autre,
+  });
+  const bouton = (nom: string) => screen.findByRole("button", { name: nom });
+
+  it("un règlement corrigé s'inscrit dans l'ordre : l'annulation d'abord", async () => {
+    const ancien = { eteint: true, annulationAInscrire: "contre-passation" };
+    api.paiements.mockResolvedValue([paiement("nouveau"), paiement("ancien", ancien)]);
+    api.reglement.mockResolvedValue(reglement({ cas: "sans_objet" }));
+    api.book.mockResolvedValue(undefined);
+    monter();
+    await ouvrirLesReglements();
+    const etape = await screen.findByText("cab.reglement.etape.annuler");
+    const suivante = await screen.findByText(/cab\.reglement\.etape\.inscrire/);
+    expect(etape.compareDocumentPosition(suivante) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(((await bouton("cab.review.reglement.inscrire")) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    expect(screen.getByText("refus.ecriture.annulation_d_abord")).toBeTruthy();
+
+    api.paiements.mockResolvedValue([paiement("nouveau"), paiement("ancien", { eteint: true })]);
+    fireEvent.click(await bouton("cab.review.paiement.inscrireAnnulation"));
+    await waitFor(async () =>
+      expect(((await bouton("cab.review.reglement.inscrire")) as HTMLButtonElement).disabled).toBe(
+        false,
+      ),
+    );
+    expect(screen.queryByText("refus.ecriture.annulation_d_abord")).toBeNull();
+  });
+
+  it("un règlement en devise demande son cours, puis montre l'écart de change", async () => {
+    api.paiements.mockResolvedValue([paiement("paiement", { devise: "EUR", decimales: 2 })]);
+    const facture = { taux: "3.3", date: "2026-10-05" };
+    api.reglement.mockResolvedValue({
+      ok: false,
+      raison: "Saisissez le cours",
+      coursASaisir: { devise: "EUR", versDevise: "TND", jour: "2026-10-12", source: "BCT" },
+      coursDeLaFacture: facture,
+    });
+    monter();
+    await ouvrirLesReglements();
+    expect(await screen.findByText("cab.cours.facture")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "cab.review.reglement.inscrire" })).toBeNull();
+
+    api.reglement.mockResolvedValue({
+      ...reglement({ cas: "sans_objet" }),
+      tauxDisponibles: [],
+      change: {
+        devise: "EUR",
+        versDevise: "TND",
+        coursDeLaFacture: facture,
+        cours: { taux: "3.4", unite: 1, date: "2026-10-12", source: "BCT" },
+        ecart: "119.000",
+        exerciceClosDepuis: false,
+      },
+    });
+    api.cours.mockResolvedValue({});
+    fireEvent.change(screen.getByLabelText("cab.cours.taux"), { target: { value: "3,4" } });
+    fireEvent.click(await bouton("cab.cours.enregistrer"));
+    await waitFor(() => expect(api.cours).toHaveBeenCalledWith("paiement", "3.4", 1, null));
+    expect(await screen.findByText("cab.reglement.change.perte")).toBeTruthy();
+    expect(await bouton("cab.review.reglement.inscrire")).toBeTruthy();
+  });
+
+  it("une retenue imprimée et non gardée se signale, sans se pré-remplir", async () => {
+    api.paiements.mockResolvedValue([paiement("paiement")]);
+    api.reglement.mockResolvedValue({
+      ...reglement({ cas: "sans_objet" }),
+      retenueNonGardee: "18.512",
+    });
+    monter();
+    await ouvrirLesReglements();
+    expect(await screen.findByText("cab.retenue.nonGardee")).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "cab.retenue.withholding" })).toBeNull();
   });
 
   it("le règlement vivant d'abord ; les annulés se replient sous une ligne", async () => {

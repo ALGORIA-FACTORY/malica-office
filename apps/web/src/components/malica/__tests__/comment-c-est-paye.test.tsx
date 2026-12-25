@@ -17,6 +17,7 @@ import type { PaiementDUnePiece } from "@malica/socle/ports/repositories";
 
 const api = vi.hoisted(() => ({
   paiements: vi.fn(),
+  solde: vi.fn(),
   inscrire: vi.fn(),
   motifs: vi.fn(),
   annuler: vi.fn(),
@@ -55,6 +56,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
     },
     capture: {
       paiementsDUnePiece: api.paiements,
+      soldeDUnePiece: api.solde,
       enregistrerPaiement: api.inscrire,
       piecesIssuesDe: async () => [],
       motifsDAnnulation: api.motifs,
@@ -154,6 +156,7 @@ async function ouvrirLaFeuille() {
 describe("la déclaration d'un règlement", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    api.solde.mockResolvedValue(null);
     api.paiements.mockResolvedValue([]);
     api.inscrire.mockResolvedValue({});
     api.motifs.mockResolvedValue([]);
@@ -370,6 +373,100 @@ describe("la déclaration d'un règlement", () => {
   });
 });
 
+/** 25 décembre 2026 : ce qui se déduit du total se voit avant de payer, et la base le compte. */
+describe("un avoir rattaché, une retenue imprimée", () => {
+  const solde = (autre: object) => ({
+    devise: "TND",
+    totalMineur: 119000,
+    eteintMineur: 0,
+    avoirs: [],
+    retenueMineur: 0,
+    retenueAVerifier: false,
+    suivieParLaComptabilite: true,
+    ...autre,
+  });
+  const avoir = (montantMineur: number) => ({ pieceId: "a", reference: "A-031", montantMineur });
+  beforeEach(() => {
+    vi.resetAllMocks();
+    api.paiements.mockResolvedValue([]);
+    api.inscrire.mockResolvedValue({});
+    api.motifs.mockResolvedValue([]);
+  });
+  afterEach(cleanup);
+  const part = (montantMineur: number) =>
+    waitFor(() =>
+      expect(api.inscrire).toHaveBeenCalledWith(expect.objectContaining({ montantMineur })),
+    );
+
+  it("l'avoir est déduit : « J'ai tout payé » inscrit le reste", async () => {
+    api.solde.mockResolvedValue(solde({ avoirs: [avoir(19000)] }));
+    monter();
+    expect(await screen.findByText("pme.paiement.etat.aPayer")).toBeTruthy();
+    expect(screen.getByText("pme.paiement.compte.avoir")).toBeTruthy();
+    const { especes, enregistrer } = await ouvrirLaFeuille();
+    fireEvent.click(screen.getByRole("button", { name: "pme.paiement.tout" }));
+    fireEvent.click(especes);
+    await waitFor(() => expect(enregistrer().disabled).toBe(false));
+    fireEvent.click(enregistrer());
+    await part(100000);
+  });
+
+  it("un avoir qui couvre la facture : rien à payer, aucun bouton pour payer", async () => {
+    api.solde.mockResolvedValue(solde({ avoirs: [avoir(119000)] }));
+    monter();
+    expect(await screen.findByText("pme.paiement.etat.couverte")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "pme.paiement.ajouterUn" })).toBeNull();
+  });
+
+  it("la retenue imprimée se choisit : le net, ou le total en le disant", async () => {
+    api.solde.mockResolvedValue(solde({ retenueMineur: 9000 }));
+    monter(110000);
+    const { especes, enregistrer } = await ouvrirLaFeuille();
+    fireEvent.click(especes);
+    expect(enregistrer().disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /pme\.paiement\.choix\.total/ }));
+    expect(screen.getByRole("alert").textContent).toContain("pme.paiement.retenue.expliqueSuivie");
+    fireEvent.click(screen.getByRole("button", { name: /pme\.paiement\.choix\.net/ }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    await waitFor(() => expect(enregistrer().disabled).toBe(false));
+    fireEvent.click(enregistrer());
+    await part(110000);
+  });
+
+  it("le total payé s'inscrit, et ne promet pas une comptabilité qui n'existe pas", async () => {
+    api.solde.mockResolvedValue(solde({ retenueMineur: 9000, suivieParLaComptabilite: false }));
+    monter(110000);
+    const { especes, enregistrer } = await ouvrirLaFeuille();
+    fireEvent.click(especes);
+    fireEvent.click(screen.getByRole("button", { name: /pme\.paiement\.choix\.total/ }));
+    expect(screen.getByRole("alert").textContent).toContain("pme.paiement.retenue.expliqueSeule");
+    await waitFor(() => expect(enregistrer().disabled).toBe(false));
+    fireEvent.click(enregistrer());
+    await part(119000);
+  });
+
+  it("payée au total malgré la retenue : l'état demande une vérification", async () => {
+    api.solde.mockResolvedValue(solde({ retenueMineur: 9000, retenueAVerifier: true }));
+    api.paiements.mockResolvedValue([
+      {
+        id: "r",
+        moyenCode: "especes",
+        montantMineur: 119000,
+        devise: "TND",
+        decimales: 3,
+        payeLe: "2026-10-22",
+        eteint: false,
+        justificatifPieceId: null,
+        annulePaiementId: null,
+        reference: null,
+      } as PaiementDUnePiece,
+    ]);
+    monter(110000);
+    expect(await screen.findByText("pme.paiement.etat.retenueAVerifier")).toBeTruthy();
+    expect(screen.getByText("pme.paiement.phrase.retenueSuivie")).toBeTruthy();
+  });
+});
+
 describe("corriger un règlement", () => {
   const regle = {
     id: "regle",
@@ -395,6 +492,7 @@ describe("corriger un règlement", () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+    api.solde.mockResolvedValue(null);
     api.paiements.mockResolvedValue([regle]);
     api.motifs.mockResolvedValue([
       motif("montant_errone", true),
@@ -532,6 +630,7 @@ describe("joindre le justificatif d'un règlement", () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+    api.solde.mockResolvedValue(null);
     api.paiements.mockResolvedValue([]);
     api.inscrire.mockResolvedValue("nouveau-reglement");
     api.motifs.mockResolvedValue([]);

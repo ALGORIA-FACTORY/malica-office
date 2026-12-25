@@ -5386,8 +5386,13 @@ export type PropositionDeReglement =
       /** Un règlement en devise : les deux cours. Null dans la devise du dossier. */
       change: ChangeDUnReglement | null;
     }
-  /** `coursASaisir` : il ne manque que le cours du jour du règlement. */
-  | { ok: false; raison: string; coursASaisir?: CoursASaisir };
+  /** `coursASaisir` : il ne manque que le cours du jour du règlement ; celui de la facture se lit à côté. */
+  | {
+      ok: false;
+      raison: string;
+      coursASaisir?: CoursASaisir;
+      coursDeLaFacture?: ChangeDUnReglement["coursDeLaFacture"];
+    };
 
 /** Les deux cours d'un règlement en devise : celui de la facture inscrite, celui du jour payé. */
 export interface ChangeDUnReglement {
@@ -5396,6 +5401,8 @@ export interface ChangeDUnReglement {
   /** Le cours de l'écriture de la facture, pour une unité ; sa date si l'écriture la porte. */
   coursDeLaFacture: { taux: string; date: string | null };
   cours: { taux: string; unite: number; date: string; source: string };
+  /** Dans la devise des livres : positif, une perte ; négatif, un gain. */
+  ecart: string;
   /**
    * Un exercice s'est clos entre la facture et le règlement : la dette a pu être réévaluée à la
    * clôture (NC 15), ce que le Socle ne sait pas. L'écran le dit, la comptabilité tranche.

@@ -664,6 +664,40 @@ export const fr = {
   "pme.paiement.phrase.rien":
     "Dites comment la facture a été réglée, ou qu'elle ne l'est pas encore.",
   "pme.paiement.grand.reste": "Reste {montant}",
+  "pme.paiement.etat.aPayer": "À payer",
+  "pme.paiement.etat.aEncaisser": "À encaisser",
+  "pme.paiement.etat.couverte": "Rien à payer",
+  "pme.paiement.etat.retenueAVerifier": "Payée, retenue à vérifier",
+  "pme.paiement.etat.retenueAVerifierVente": "Encaissée, retenue à vérifier",
+  "pme.paiement.phrase.avoirDeduit": "Les avoirs rattachés sont déjà déduits.",
+  "pme.paiement.phrase.avoirDeduit#one": "L’avoir rattaché est déjà déduit.",
+  "pme.paiement.phrase.avoirDeduit#other": "Les avoirs rattachés sont déjà déduits.",
+  "pme.paiement.phrase.retenueADeclarer": "Retenue de {retenue} à déclarer.",
+  "pme.paiement.phrase.retenueSuivie":
+    "La facture imprime une retenue de {retenue} et le total a été payé. Votre comptabilité est prévenue.",
+  "pme.paiement.phrase.retenueSeule":
+    "La facture imprime une retenue de {retenue} et le total a été payé. À vérifier avec votre comptable.",
+  "pme.paiement.compte.total": "Total de la facture",
+  "pme.paiement.compte.avoir": "Avoir {reference} rattaché",
+  "pme.paiement.compte.avoirSansNumero": "Avoir rattaché",
+  "pme.paiement.compte.retenue": "Retenue à la source imprimée",
+  "pme.paiement.compte.paye": "Déjà payé",
+  "pme.paiement.compte.encaisse": "Déjà encaissé",
+  "pme.paiement.compte.ttc": "Total TTC",
+  "pme.paiement.compte.resteTtc": "Reste TTC",
+  "pme.paiement.compte.net": "Net à payer",
+  "pme.paiement.choix.net": "Le net à payer",
+  "pme.paiement.choix.total": "Le total TTC",
+  "pme.paiement.choix.gardee": "J’ai gardé la retenue",
+  "pme.paiement.choix.pasGardee": "Je n’ai pas gardé la retenue",
+  "pme.paiement.choix.gardeeVente": "Le client a gardé la retenue",
+  "pme.paiement.choix.pasGardeeVente": "Le client n’a pas gardé la retenue",
+  "pme.paiement.retenue.alerte": "La retenue n’a pas été gardée",
+  "pme.paiement.retenue.alerteVente": "Le client n’a pas gardé la retenue",
+  "pme.paiement.retenue.expliqueSuivie":
+    "Cette facture demande de retenir {retenue}. Le règlement s’enregistre quand même, et votre comptabilité est prévenue.",
+  "pme.paiement.retenue.expliqueSeule":
+    "Cette facture demande de retenir {retenue}. Le règlement s’enregistre quand même ; vérifiez-le avec votre comptable.",
   "pme.paiement.corrigerCe": "Corriger ce règlement",
   "pme.paiement.pasExact": "Ce n'était pas exact",
   "pme.paiement.pasExact.retirer": "Retirer « Pas encore payé »",
@@ -1998,6 +2032,21 @@ export const fr = {
   "cab.review.paiement.voir": "Voir",
   "cab.review.paiement.fermer": "Fermer",
   "cab.review.paiement.preuveIllisible": "Cette preuve ne peut pas s’afficher ici.",
+  "cab.reglement.etape.annuler": "1. Annuler l’ancien",
+  "cab.reglement.etape.inscrire": "2. Inscrire le nouveau",
+  "cab.reglement.enAttente": "En attente",
+  "cab.reglement.unSeul": "L’ancien est annulé : le journal porte un seul règlement.",
+  "cab.reglement.change.perte": "Perte de change : {montant}.",
+  "cab.reglement.change.gain": "Gain de change : {montant}.",
+  "cab.reglement.change.aucun": "Aucun écart de change.",
+  "cab.reglement.change.exerciceClos":
+    "Un exercice s’est clos depuis la facture : si la dette a été réévaluée à la clôture, passez ce règlement en écriture libre.",
+  "cab.retenue.nonGardee":
+    "La facture imprime une retenue de {montant}, et le total a été payé : aucune retenue n’est proposée. À vérifier avec le client.",
+  "cab.cours.facture": "Cours de la facture, {date} : 1 {devise} = {taux} {vers}",
+  "cab.cours.factureSansDate": "Cours de la facture : 1 {devise} = {taux} {vers}",
+  "cab.notif.kind.paiement.retenue_a_verifier":
+    "Le total d’une facture a été payé alors qu’elle imprime une retenue à la source : à vérifier.",
   "cab.review.reglement": "Écriture du règlement",
   "cab.review.dossier": "Dossier : facture et règlement",
   "cab.review.reglement.retenue": "Retenue à la source : {libelle}, {montant} sur {ttc} TTC.",
@@ -2749,6 +2798,8 @@ export const fr = {
   "refus.ecriture.compte_hors_plan": "Ce compte n’est pas dans le plan du dossier : {compte}.",
   "refus.ecriture.annulation_du_reglement":
     "Une annulation doit recopier le paiement de la même pièce.",
+  "refus.ecriture.annulation_d_abord":
+    "Inscrivez d’abord l’annulation de l’ancien règlement : sinon la facture serait réglée deux fois au journal.",
   "refus.ecriture.reglement_annule": "Le règlement est annulé, ou ne correspond pas à la pièce.",
   "refus.ecriture.reglement_d_une_autre_piece": "Ce règlement n’appartient pas à cette pièce.",
   "refus.ecriture.reglement_hors_paiement":
