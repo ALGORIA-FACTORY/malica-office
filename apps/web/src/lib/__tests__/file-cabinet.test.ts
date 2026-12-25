@@ -153,6 +153,10 @@ describe("les piles de la file", () => {
   });
   it("une pièce non lue attend ; une pièce prise en charge sort du travail", () => {
     expect(pileDe({ ...base, statut: "recue", status: "capturee" })).toBe("lecture");
+    // Un relevé non lu que la comptabilité a rempli au crayon n'est plus « en lecture ».
+    const releve = { ...base, statut: "recue" as const, status: "capturee" };
+    expect(pileDe({ ...releve, revue: "a_completer" })).toBe("lecture");
+    expect(pileDe({ ...releve, revue: "a_rapprocher" })).toBe("a_completer");
     expect(pileDe({ ...base, statut: "validee" })).toBe("prises");
     expect(pileDe({ ...base, statut: "retournee" })).toBe("retournees");
   });

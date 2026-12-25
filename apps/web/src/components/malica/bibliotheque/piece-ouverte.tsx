@@ -12,6 +12,7 @@ import { useState } from "react";
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
 import { ImprimerLesPieces } from "@/components/malica/imprimer-les-pieces";
 import { ImprimerPourClasser } from "@/components/malica/imprimer-pour-classer";
+import { ResumeDuReleve, useReleveDeLaPiece } from "@/components/malica/resume-du-releve";
 import { useI18n, type MessageKey } from "@/i18n";
 import { libelleDeLAction } from "@/lib/champ-lisible";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
@@ -54,6 +55,8 @@ export function PieceOuverte({
   const { t } = useI18n();
   const [onglet, setOnglet] = useState<Onglet>("original");
   const titre = piece.tiers ?? piece.reference ?? nomType;
+  // Un relevé dit ses soldes et son rapprochement ; toute autre pièce garde son aperçu.
+  const releve = useReleveDeLaPiece(piece.tenantId, piece.id);
   const sortie = piece.papier === "imprimee" || piece.papier === "classee";
   return (
     <aside className="cb-piece-ouverte" aria-label={titre}>
@@ -92,6 +95,7 @@ export function PieceOuverte({
           <span className="cb-etiq" data-ton="ok">
             {t("cab.biblio.piece.intact")}
           </span>
+          {releve ? <ResumeDuReleve {...releve} devise={client.currency} /> : null}
         </div>
       ) : onglet === "ecriture" ? (
         <EcritureDeLaPiece piece={piece} />
@@ -137,6 +141,17 @@ export function PieceOuverte({
         >
           {t("cab.biblio.piece.revue")}
         </Link>
+        {releve && (releve.releve.importable || releve.releve.importees.length > 0) ? (
+          <Link
+            to="/cabinet/piece/$pieceId"
+            params={{ pieceId: piece.id }}
+            search={{ onglet: "rapprochement" }}
+            className="cb-panneau-bouton"
+            data-plein
+          >
+            {t("cab.revue.apercu.rapprocher")}
+          </Link>
+        ) : null}
       </div>
     </aside>
   );

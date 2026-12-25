@@ -14,13 +14,14 @@ import { useState } from "react";
 
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
 import { MotifDeLaDemande } from "@/components/malica/motif-de-la-demande";
-import { PastilleDAlerte } from "@/components/malica/pastille-d-alerte";
+import { PastilleDAlerte, PastilleDeRevue } from "@/components/malica/pastille-d-alerte";
 import { useLimiteDuMotif } from "@/hooks/use-limite-du-motif";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import {
   montantDeLaPiece,
   prioriteDe,
+  revueEnFile,
   TON_DE_LA_PRIORITE,
   MOT_DE_LA_PRIORITE,
 } from "@/lib/file-cabinet";
@@ -48,6 +49,8 @@ function arrivee(
 function LigneDuJour({ piece, duJour }: { piece: QueueItem; duJour: boolean }) {
   const { t, locale } = useI18n();
   const priorite = prioriteDe(piece);
+  // Une pièce de chemise n'a pas de « doute » de facture : elle dit où en est sa revue.
+  const revue = revueEnFile(piece);
   const m = montantDeLaPiece(piece);
   const detail = [piece.tiers ? piece.libelle : null, arrivee(piece, duJour, locale, t)]
     .filter(Boolean)
@@ -62,13 +65,13 @@ function LigneDuJour({ piece, duJour }: { piece: QueueItem; duJour: boolean }) {
         <span className="block truncate text-[12px] text-muted-foreground">{detail}</span>
       </span>
       <span className="cb-ligne-etats">
-        {priorite ? (
+        {priorite && !(revue && priorite === "doute") ? (
           <span className="cb-etiq" data-ton={TON_DE_LA_PRIORITE[priorite]}>
             <span className="cb-point" aria-hidden />
             {t(MOT_DE_LA_PRIORITE[priorite])}
           </span>
         ) : null}
-        {piece.status === "capturee" ? (
+        {piece.status === "capturee" && !revue ? (
           <span className="cb-etiq">{t("cab.jour.lecture")}</span>
         ) : priorite === "complement" ? (
           <span className="cb-etiq">{t("cab.jour.chezClient")}</span>
@@ -80,6 +83,8 @@ function LigneDuJour({ piece, duJour }: { piece: QueueItem; duJour: boolean }) {
                 : "cab.file.demande.suppression",
             )}
           </span>
+        ) : revue ? (
+          <PastilleDeRevue etat={revue} />
         ) : piece.alerte ? (
           <PastilleDAlerte alerte={piece.alerte} />
         ) : null}

@@ -111,6 +111,8 @@ export interface ValeurDeLaVue {
   readonly valeur: string | null;
   /** Le sens du montant tel que la pièce le dit (« C », « D », « credit »), ou nul. */
   readonly sens: string | null;
+  /** Le champ qui dit ce sens : un solde corrigé s'envoie avec lui, sinon il ne se ferme pas. */
+  readonly sensChamp?: string | null;
   /** Le libellé du sens, quand il est un code de son domaine, dans la langue de l'écran. */
   readonly sensLibelle: string | null;
   /** Le libellé de la valeur, quand elle est un code de son domaine (la nature d'une ligne). */
@@ -161,6 +163,8 @@ export interface VueDeLaLecture {
   }[];
   readonly colonnes: readonly string[];
   readonly rangees: readonly RangeeDeLaVue[];
+  /** Une rangée sans aucune valeur, dans l'ordre de `colonnes` : ce qu'une ligne ajoutée porte. */
+  readonly rangeeVide?: readonly ValeurDeLaVue[];
   /** Nulle : aucune rangée lue, rien à fermer. */
   readonly fermeture: FermetureDeLaVue | null;
   /** Nul : la grille n'a pas de soldes (un procès-verbal). */
@@ -240,6 +244,7 @@ export function construireLaVue(
       type: role.type,
       valeur,
       sens: valeur === null ? null : sens,
+      sensChamp: role.sensChamp,
       sensLibelle: valeur === null || sens === null ? null : (sensLu?.libelle ?? null),
       libelle: valeur === null || masque !== null ? null : (lu?.libelle ?? null),
       statut: lu ? lu.statut : null,
@@ -283,6 +288,7 @@ export function construireLaVue(
     grille,
     groupes,
     colonnes: rolesDeRangee.map((x) => x.role),
+    rangeeVide: rolesDeRangee.map((role) => valeurDe(role, undefined, undefined)),
     rangees: rangees.map((r) => ({ ...r, soldeCalcule: soldes.get(r.rang) ?? null })),
     calcul,
     fermeture: fermer(parOrdre, enTete, parRang, rangees, mise),

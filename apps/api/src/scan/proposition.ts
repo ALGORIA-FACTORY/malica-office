@@ -400,7 +400,9 @@ export async function propositionDePiece(
  *   - `declare` : la PME l'a déclaré à l'import, rien ne l'a confirmé ni lu ;
  *   - `lu`      : la lecture a trouvé ce sens sur la pièce, rien ne l'a confirmé ;
  *   - `confirme`: une personne l'a tranché (PME, ou comptabilité), par une précision.
- * `null` : aucun sens n'est retenu. Une seule lecture, qui ne rend que l'origine.
+ * `null` : aucun sens n'est retenu, ou le type n'en a pas (un relevé, un procès-verbal : la revue
+ * leur demandait « Achat ou Vente ? », 24 décembre 2026). Une seule lecture, qui ne rend que
+ * l'origine.
  */
 async function origineDuSens(db: Requete, pieceId: string): Promise<OrigineDuSens | null> {
   const { rows } = await db.query<{
@@ -408,11 +410,13 @@ async function origineDuSens(db: Requete, pieceId: string): Promise<OrigineDuSen
     statut: string | null;
     lu: string | null;
     selon_le_cote: boolean;
+    porte_ecriture: boolean;
     cote_dit: string | null;
     cote_propose: string | null;
   }>(
     `select p.document_kind, p.document_kind_statut as statut, x.payload ->> 'document_kind' as lu,
             coalesce(t.dossier_si_vente is not null, false) as selon_le_cote,
+            coalesce(t.porte_ecriture, false) as porte_ecriture,
             (select q.valeur from capture.precisions q where q.piece_id = p.id and q.champ = 'sens'
               order by q.decided_at desc limit 1) as cote_dit,
             (select q.valeur from capture.precisions q
@@ -436,6 +440,7 @@ async function origineDuSens(db: Requete, pieceId: string): Promise<OrigineDuSen
     if (r.cote_propose) return "declare";
     return r.lu === "facture_achat" || r.lu === "facture_vente" ? "lu" : null;
   }
+  if (!r.porte_ecriture) return null;
   if (r.statut === "confirme") return "confirme";
   if (r.statut === "a_confirmer") return r.lu === r.document_kind ? "lu" : "declare";
   return null;

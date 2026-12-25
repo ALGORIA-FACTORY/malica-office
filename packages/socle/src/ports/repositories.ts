@@ -10,6 +10,7 @@ import type { QualificationDeRetenue, TauxDeRetenue } from "../use-cases/retenue
  * aucune requête, aucun nom de table, aucun SQL au-delà de cette frontière.
  */
 
+import type { EtatDeLaRevue } from "../etat-de-la-revue.ts";
 import type { AlerteDeLecture } from "../alerte-de-lecture.ts";
 import type { RaisonDeLecture } from "../lecture-par-champ.ts";
 import type { DerniereLecture } from "../issue-de-lecture.ts";
@@ -3041,6 +3042,8 @@ export interface QueueItem {
    * écart, un avoir (`alerteDeLecture`). Une pièce en alerte n'est jamais « prête » (CAB-42).
    */
   alerte?: AlerteDeLecture | null;
+  /** Où en est une pièce qui n'est pas une facture ; `null` : elle suit les règles d'une facture. */
+  revue?: EtatDeLaRevue | null;
   /** Le sens de la pièce est connu : sans lui, aucune écriture ne se propose. */
   sensEtabli?: boolean;
   /** Un achat dont la nature reste à choisir : son écriture ne se valide pas encore. */
@@ -3761,13 +3764,11 @@ export interface BanqueRepository {
     lignes: LigneDEcritureBancaire[];
   }): Promise<string[]>;
   /**
-   * Ce qu'un relevé LU propose à l'import (relevé fermé et prouvé seulement), et le compte que
-   * son RIB désigne ; rien n'est écrit. `null` : la pièce n'est pas un relevé lu.
+   * Ce qu'un relevé LU propose à l'import (relevé fermé et prouvé seulement), le compte que son
+   * RIB désigne, et ce qui en est déjà à la banque ; rien n'est écrit. `null` : la pièce n'est pas
+   * un relevé lu.
    */
-  releveLu(
-    tenantId: string,
-    pieceId: string,
-  ): Promise<(ReleveAImporter & { compteId: string | null }) | null>;
+  releveLu(tenantId: string, pieceId: string): Promise<ReleveDUnePiece | null>;
   /** Importer les lignes d'un relevé lu sur le compte choisi, relues par le serveur. */
   importerLeReleveLu(input: {
     tenantId: string;
@@ -3775,6 +3776,16 @@ export interface BanqueRepository {
     compteId: string;
   }): Promise<{ added: number; skipped: number }>;
 }
+
+/** Un relevé lu, face à la banque du dossier. */
+export type ReleveDUnePiece = ReleveAImporter & {
+  /** Le seul compte ouvert que le RIB lu désigne ; `null` : la personne choisit, ou en ouvre un. */
+  compteId: string | null;
+  /** Ses lignes déjà déposées à la banque. */
+  importees: BankStatementLine[];
+  /** Le compte comptable qu'un compte bancaire à ouvrir propose, au paramétrage du dossier. */
+  compteAOuvrir: { code: string; libelle: string } | null;
+};
 
 /** L'écriture qu'une sortie du relevé peut recevoir (24 décembre 2026). */
 export interface EcritureDeLigne {
