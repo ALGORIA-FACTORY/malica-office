@@ -6505,7 +6505,8 @@ export const fr = {
     "Les dérives de ce dossier, de la plus récente à la plus ancienne. Une dérive ne s’efface pas quand la recette reprend du service.",
   "cab.lecteurs.derive.abstention_en_hausse":
     "Les abstentions dépassent ce que le référentiel tolère",
-  "cab.lecteurs.derive.montant_faux_accepte": "Un montant faux a été accepté",
+  "cab.lecteurs.derive.desaccord_avec_le_modele":
+    "La recette contredit la lecture normale plus que le référentiel ne le tolère",
   "cab.lecteurs.derive.correction_humaine": "Une correction humaine a contredit la désignation",
   "cab.lecteurs.derive.signature_changee":
     "Plusieurs candidats là où la recette en attendait un — le format a changé",

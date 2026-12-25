@@ -39,7 +39,7 @@ const DE_LA_BASE: Record<string, readonly string[]> = {
   "cab.lecteurs.usage": ["apprentissage", "evaluation"],
   "cab.lecteurs.derive": [
     "abstention_en_hausse",
-    "montant_faux_accepte",
+    "desaccord_avec_le_modele",
     "correction_humaine",
     "signature_changee",
   ],

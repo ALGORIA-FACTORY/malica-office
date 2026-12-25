@@ -6351,7 +6351,8 @@ export const en: Dict = {
   "cab.lecteurs.derive.caption":
     "The drifts on this file, newest first. A drift is not erased when the recipe goes back into service.",
   "cab.lecteurs.derive.abstention_en_hausse": "Abstentions exceed what the reference tolerates",
-  "cab.lecteurs.derive.montant_faux_accepte": "A wrong amount was accepted",
+  "cab.lecteurs.derive.desaccord_avec_le_modele":
+    "The recipe disagreed with the normal reading more than the reference allows",
   "cab.lecteurs.derive.correction_humaine": "A human correction contradicted the pointing",
   "cab.lecteurs.derive.signature_changee":
     "Several candidates where the recipe expected one — the layout has changed",

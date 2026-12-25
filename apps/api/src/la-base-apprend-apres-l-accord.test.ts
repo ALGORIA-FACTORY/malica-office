@@ -13,6 +13,8 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
 import { BASE_CONFIGUREE, monterUneSociete, type SocieteDEssai } from "./circuit-d-essai.ts";
+import { fabrique } from "./depots/fabrique.ts";
+import { RECETTE_FACTURE_A } from "./fabrique/interprete-recettes-synthetiques.ts";
 import { fermerLePool, sousIdentiteDuServeur } from "./db.ts";
 import { executerRpc } from "./rpc.ts";
 import { ARTICLES_D_ESSAI, lecture as lectureDEssai } from "./scan/lecture-d-essai.ts";
@@ -261,5 +263,51 @@ describe("la base apprend après l'accord du comptable", { skip: !BASE_CONFIGURE
     await valider(id);
     const [e] = await exemples(id);
     assert.deepEqual(e?.attendu.codes_de_taux, ["EXO"]);
+  });
+
+  it("une pièce observée puis validée mesure la recette ; ses propres exemples, jamais", async () => {
+    const [apprise, observee] = [await lue(), await lue()];
+    for (const id of [apprise, observee]) {
+      await transmettre(id);
+      await valider(id);
+    }
+    const dEntrainement = (
+      await s.admin.query<{ id: string }>(`select id from fabrique.exemples where piece_id = $1`, [
+        apprise,
+      ])
+    ).rows[0]!.id;
+    const evaluation = await sousIdentiteDuServeur(s.gens.amel.id, async (db) => {
+      const v = await fabrique.inscrireUneCandidate(db, {
+        tenantId: s.pme,
+        libelle: marque,
+        signatureCle: `observee-${marque}`,
+        portee: "organisation",
+        definition: RECETTE_FACTURE_A,
+        empreinte: "d".repeat(64),
+        provenance: {},
+        exemples: [dEntrainement],
+        motif: "épreuve",
+      });
+      const ombre = (pieceId: string, comparaison?: Record<string, string>) =>
+        fabrique.inscrireExecution(db, {
+          tenantId: s.pme,
+          recetteVersionId: v.versionId,
+          pieceId,
+          issue: "designation",
+          comparaison,
+        });
+      // Une exécution pour de bon ne nourrit pas l'évaluation ; une ombre sur un exemple
+      // d'apprentissage non plus.
+      await ombre(observee);
+      await ombre(apprise, { "totals.ttc": "accord" });
+      const avant = await fabrique.evaluerUneVersion(db, s.pme, v.versionId);
+      assert.equal(avant.exemplesComptes, 0);
+      await ombre(observee, { "totals.ttc": "accord" });
+      return fabrique.evaluerUneVersion(db, s.pme, v.versionId);
+    });
+    assert.equal(evaluation.exemplesComptes, 1);
+    assert.deepEqual(evaluation.absentes, []);
+    // Le timbre appris de l'écriture compte parmi les montants attendus.
+    assert.ok(evaluation.ecarts.some((x) => x.champ === "other_charges[DROIT_TIMBRE].amount"));
   });
 });

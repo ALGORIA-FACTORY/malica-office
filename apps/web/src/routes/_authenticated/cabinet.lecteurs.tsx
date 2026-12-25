@@ -187,7 +187,7 @@ const MOT_DE_LA_QUALIFICATION: Record<ExempleQualifieLu["qualification"], Messag
 /** La phrase de chaque dérive. Les quatre natures de `fabrique.derive_t`. */
 const MOT_DE_LA_DERIVE: Record<DeriveConstatee["nature"], MessageKey> = {
   abstention_en_hausse: "cab.lecteurs.derive.abstention_en_hausse",
-  montant_faux_accepte: "cab.lecteurs.derive.montant_faux_accepte",
+  desaccord_avec_le_modele: "cab.lecteurs.derive.desaccord_avec_le_modele",
   correction_humaine: "cab.lecteurs.derive.correction_humaine",
   signature_changee: "cab.lecteurs.derive.signature_changee",
 };
@@ -808,7 +808,9 @@ function CarteDeRecette({ tenantId, version }: { tenantId: string; version: Rece
                   ? t("cab.lecteurs.surv.rien")
                   : surveillance.derive === "signature_changee"
                     ? t("cab.lecteurs.surv.derive.signature")
-                    : t("cab.lecteurs.surv.derive.abstention")}
+                    : surveillance.derive === "desaccord_avec_le_modele"
+                      ? t("cab.lecteurs.derive.desaccord_avec_le_modele")
+                      : t("cab.lecteurs.surv.derive.abstention")}
                 {surveillance.suspendue ? ` — ${t("cab.lecteurs.surv.suspendue")}` : ""}
               </p>
               <p className="text-[11.5px] leading-[1.45] text-muted-foreground">

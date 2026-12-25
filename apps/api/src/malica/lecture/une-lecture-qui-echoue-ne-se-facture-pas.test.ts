@@ -369,6 +369,39 @@ describe("une lecture qui échoue ne se facture pas", { skip: !BASE_CONFIGUREE }
     assert.equal(await compter(piece), 1);
   });
 
+  it("une recette en observation s'exécute après la lecture, et n'y change rien", async () => {
+    const piece = await deposer(orgLibre, "observee", "partage");
+    const reelle = apiDEssai();
+    const inscrites: Array<Record<string, unknown>> = [];
+    const api: AppelApi = {
+      ...reelle,
+      rpc: async <T>(depot: string, m: string, args?: unknown[]): Promise<T> => {
+        if (m === "inscrireExecution") {
+          inscrites.push(args![0] as Record<string, unknown>);
+          return undefined as T;
+        }
+        const r = await reelle.rpc<T>(depot, m, args);
+        if (m !== "contexteDeDesignation") return r;
+        // Le format est reconnu (ses exemples sont la pièce même), mais sa recette ne vaut rien.
+        const version = {
+          versionId: "observee",
+          recetteId: "recette",
+          rang: 1,
+          libelle: "épreuve",
+          etat: "observation",
+          definition: {},
+          plansDApprentissage: [TOKENS, TOKENS],
+        };
+        return { ...(r as object), versions: [version] } as T;
+      },
+    };
+    const lu = await readPieceFlow(api, piece, lecteurs([() => lectureComplete("pdf-text")]));
+    assert.equal(lu.valid, true);
+    assert.equal(inscrites.length, 1);
+    assert.equal(inscrites[0]!["issue"], "echec");
+    assert.deepEqual(inscrites[0]!["comparaison"], {});
+  });
+
   it("le rattrapage lit deux fois mais ne compte qu'une lecture", async () => {
     const piece = await deposer(orgLibre, "rattrapee", "partage");
     const modele = lecteurs([

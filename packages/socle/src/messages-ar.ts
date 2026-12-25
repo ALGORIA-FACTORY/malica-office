@@ -6083,7 +6083,8 @@ export const ar: Dict = {
   "cab.lecteurs.derive.caption":
     "انحرافات هذا الملف، من الأحدث إلى الأقدم. الانحراف لا يُمحى عند عودة الوصفة إلى الخدمة.",
   "cab.lecteurs.derive.abstention_en_hausse": "الامتناعات تتجاوز ما يتسامح به المرجع",
-  "cab.lecteurs.derive.montant_faux_accepte": "قُبِل مبلغ خاطئ",
+  "cab.lecteurs.derive.desaccord_avec_le_modele":
+    "اختلفت الوصفة مع القراءة العادية أكثر مما يسمح به المرجع",
   "cab.lecteurs.derive.correction_humaine": "تصحيح بشري خالف الإشارة",
   "cab.lecteurs.derive.signature_changee": "مرشّحون عدّة حيث انتظرت الوصفة واحدًا — تغيّر النموذج",
 

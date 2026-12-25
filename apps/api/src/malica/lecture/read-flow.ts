@@ -37,7 +37,7 @@ import {
   type RaisonDuRattrapage,
 } from "./etapes-de-lecture.ts";
 import { erreurAuJournal, lireLaChaine } from "./designation.ts";
-import { creerDesignateurDeRecette } from "./par-recette.ts";
+import { creerRecettesDeLaPiece } from "./par-recette.ts";
 import { buildExtractFromTokenPlan } from "./read-piece.ts";
 import type { ReglesDeLecture } from "./regles-de-lecture.ts";
 import { relireDesCellules, secondLecteurDisponible } from "./paddle.ts";
@@ -285,7 +285,7 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
    * comme avant. La non-régression est structurelle : il n'y a rien à
    * désactiver.
    */
-  const parRecette = creerDesignateurDeRecette(api, {
+  const recettes = creerRecettesDeLaPiece(api, {
     pieceId,
     tenantId: contexte.piece.tenantId,
   });
@@ -311,7 +311,7 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
       tracerLaRelectureDesCellules(pieceId, r);
       return r.tokens;
     },
-    parRecette,
+    parRecette: recettes.designer,
     /*
      * La grille hors facture (16 décembre 2026) : un relevé, un procès-verbal ne partent pas
      * à l'invite de désignation de FACTURE. Le moteur les lit sous leur grille (`sudoku.lire`).
@@ -409,7 +409,7 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
     tracerLeSudoku(pieceId, passe, sudoku.verdict(lecture), proposee, decimales);
     return { lecture, construite: lecture === brute ? proposee : construire(lecture, reperes) };
   };
-  return { contexte, parametres, sudoku, lire, decimalesDe };
+  return { contexte, parametres, sudoku, recettes, lire, decimalesDe };
 }
 
 export async function readPieceFlow(
@@ -460,7 +460,7 @@ export async function readPieceFlow(
     throw new LectureRefusee(verdict.motif);
   }
 
-  const { contexte, parametres, sudoku, lire, decimalesDe } = await preparer(
+  const { contexte, parametres, sudoku, recettes, lire, decimalesDe } = await preparer(
     api,
     pieceId,
     lecteurs,
@@ -597,6 +597,9 @@ export async function readPieceFlow(
       { ...aPersister, champsLus: sudoku.champsAInscrire(read) },
     ]),
   );
+
+  // Les recettes en observation se comparent à la lecture retenue. Elles n'y changent rien.
+  await recettes.observer(read.tokens, read.selection);
 
   /*
    * La relecture s'inscrit APRÈS la lecture qu'elle relit : la base en tire

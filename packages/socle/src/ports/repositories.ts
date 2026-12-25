@@ -7499,7 +7499,10 @@ export interface DeriveConstatee {
   rang: number;
   pieceId: string | null;
   nature:
-    "abstention_en_hausse" | "montant_faux_accepte" | "correction_humaine" | "signature_changee";
+    | "abstention_en_hausse"
+    | "desaccord_avec_le_modele"
+    | "correction_humaine"
+    | "signature_changee";
   mesure: unknown;
   constateeLe: string;
 }
@@ -7578,7 +7581,7 @@ export interface SurveillanceDUneVersion {
   /** `null` quand rien ne s'est exécuté : un taux sur zéro n'est pas un taux. */
   tauxAbstention: number | null;
   tolere: number | null;
-  derive: "abstention_en_hausse" | "signature_changee" | null;
+  derive: "abstention_en_hausse" | "signature_changee" | "desaccord_avec_le_modele" | null;
   suspendue: boolean;
 }
 
