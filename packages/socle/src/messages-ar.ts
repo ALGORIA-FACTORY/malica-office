@@ -2014,6 +2014,7 @@ export const ar: Dict = {
   "cab.cloture.annulerNote": "يسجل قيد عكسي ولا يمحى شيء.",
   "cab.cloture.suite": "الدفع القادم يسوي الدين بهذه القيمة.",
   "cab.dos.cloture.titre": "لإعادة التقييم في {date}",
+  "cab.dos.cloture.sansDate": "لإعادة التقييم عند الإقفال",
   "refus.retenue.taux_de_convention": "يجب أن تكون نسبة الاتفاقية أقل من النسبة العامة لهذا الخصم.",
   "refus.reevaluation.reglements_d_abord": "دفع تم قبل الختم غير مسجل في الدفتر: سجله أولا.",
   "refus.reevaluation.avoir_d_abord":

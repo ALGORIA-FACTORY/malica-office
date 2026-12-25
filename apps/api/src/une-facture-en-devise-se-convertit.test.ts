@@ -1335,6 +1335,11 @@ describe("une facture en devise se convertit", { skip: !BASE_CONFIGUREE }, () =>
   });
 
   it("une dette ouverte à la clôture se réévalue ; le règlement part de sa nouvelle valeur", async () => {
+    // Sans date de clôture sur la fiche fiscale, la dette ouverte est nommée quand même.
+    const ouverte = await auJournal("2026-08-19", "3.3000");
+    const sansDate = (await cabinetFait("office.piecesAReevaluer", pme)) as PieceAReevaluer[];
+    assert.ok(sansDate.length > 0 && sansDate.every((p) => p.cloture === null));
+    assert.equal(sansDate.find((p) => p.pieceId === ouverte)?.montant, "1190.00");
     await admin.query(
       `insert into identity.fiches_fiscales (tenant_id, cloture_exercice, source, valid_from, created_by)
        values ($1, '09-30', 'saisie', '2026-01-01', $2)`,

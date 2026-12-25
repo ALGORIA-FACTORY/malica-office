@@ -488,7 +488,7 @@ describe("revue d'une pièce", () => {
     fireEvent.change(retenue, { target: { value: "NR" } });
     const base = () =>
       (screen.getByLabelText(/cab\.retenue\.baseEnDevise/) as HTMLInputElement).value;
-    expect(base()).toBe("1000.00");
+    expect(base()).toBe("1000,00");
     fireEvent.click(tva);
     fireEvent.change(screen.getByLabelText("cab.retenue.taxEvidence"), {
       target: { value: "Contrat" },
@@ -499,7 +499,7 @@ describe("revue d'une pièce", () => {
     fireEvent.change(screen.getByLabelText("cab.retenue.tauxDeTva"), {
       target: { value: "TVA19" },
     });
-    expect(base()).toBe("1190.00");
+    expect(base()).toBe("1190,00");
     expect(screen.getByText("cab.retenue.baseAvecTva")).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/cab\.retenue\.convention/), {
       target: { value: "10" },

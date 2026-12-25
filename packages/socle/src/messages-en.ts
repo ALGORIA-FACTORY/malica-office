@@ -2080,6 +2080,7 @@ export const en: Dict = {
   "cab.cloture.annulerNote": "A reverse entry is booked; nothing is erased.",
   "cab.cloture.suite": "The next payment settles the debt at this value.",
   "cab.dos.cloture.titre": "To revalue at {date}",
+  "cab.dos.cloture.sansDate": "To revalue at year end",
   "refus.retenue.taux_de_convention":
     "The treaty rate must be lower than the general rate of this withholding.",
   "refus.reevaluation.reglements_d_abord":

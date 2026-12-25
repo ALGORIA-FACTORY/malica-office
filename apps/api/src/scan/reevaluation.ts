@@ -109,11 +109,11 @@ export async function annulerLaReevaluation(
   return rows[0]!.id;
 }
 
-/** Les factures d'un dossier que la dernière clôture laisse à réévaluer. */
+/** Les factures à réévaluer : à la dernière clôture, ou `cloture` nulle si la fiche n'en dit pas la date. */
 export async function piecesAReevaluer(db: Requete, tenantId: string): Promise<PieceAReevaluer[]> {
   const { rows } = await db.query<{
     piece_id: string;
-    cloture: string;
+    cloture: string | null;
     devise: string;
     montant: string;
     tiers: string | null;

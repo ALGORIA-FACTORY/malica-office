@@ -782,6 +782,8 @@ revoke all on function app.reevaluation_a_la_cloture(uuid) from public, anon;
 grant execute on function app.reevaluation_a_la_cloture(uuid) to authenticated;
 
 -- Les factures d'un dossier qui attendent leur réévaluation.
+-- Sans date de clôture sur la fiche fiscale, `cloture` est nulle : la dette ouverte est nommée, et
+-- l'écran demande la date. Se taire laisserait croire que rien n'est à réévaluer.
 create or replace function app.reevaluations_a_faire(p_dossier uuid)
 returns table (piece_id uuid, cloture date, devise text, montant_origine numeric)
 language sql
@@ -799,7 +801,7 @@ as $$
       from cloture c
       join socle.ecritures e on e.tenant_id = p_dossier and e.nature = 'piece'
        and e.status = 'booked' and e.reverses_id is null and e.piece_id is not null
-       and e.date_ecriture <= c.jour
+       and (c.jour is null or e.date_ecriture <= c.jour)
      where exists (select 1 from socle.ecriture_lignes l
                     where l.tenant_id = p_dossier and l.ecriture_id = e.id
                       and l.devise_origine is not null)
@@ -807,7 +809,13 @@ as $$
   select r.piece_id, r.cloture, r.devise, r.montant_origine
     from factures f cross join lateral app.reevaluation_a_la_cloture(f.id) r
    where r.ecriture_id is null
-   order by r.montant_origine desc, r.piece_id
+  union all
+  select d.piece_id, null, d.devise, d.origine_ouverte - d.avoirs
+    from cloture c
+   cross join factures f
+   cross join lateral app.dette_en_devise(f.id) d
+   where c.jour is null and d.origine_ouverte > d.avoirs
+   order by montant_origine desc, piece_id
 $$;
 
 revoke all on function app.reevaluations_a_faire(uuid) from public, anon;

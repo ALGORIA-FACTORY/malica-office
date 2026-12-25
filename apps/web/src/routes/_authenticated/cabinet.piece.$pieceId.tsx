@@ -74,7 +74,14 @@ import { useReevaluation } from "@/hooks/use-reevaluation";
 import { jourDeLEcriture } from "@/lib/jour-de-l-ecriture";
 import { useI18n, type Locale, type MessageKey } from "@/i18n";
 import { sensDUneLigneDeReglement } from "@/lib/sens-d-un-reglement";
-import { dateEnChiffres, momentDeLEnvoi, montant, montantEtDevise, quantite } from "@/lib/lisible";
+import {
+  dateEnChiffres,
+  momentDeLEnvoi,
+  montant,
+  montantASaisir,
+  montantEtDevise,
+  quantite,
+} from "@/lib/lisible";
 import { reponsesAuDernierRetour } from "@/lib/retour-du-cabinet";
 import { D } from "@malica/socle/domain/decimal";
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
@@ -2079,7 +2086,7 @@ function EcritureDuReglement({
                 <input
                   inputMode="decimal"
                   className="mt-1 w-full border border-border bg-background p-2"
-                  value={base || r.ttc || ""}
+                  value={base || montantASaisir(r.ttc ?? "", locale)}
                   onChange={(e) => setBase(e.target.value)}
                 />
               </label>
@@ -2091,7 +2098,7 @@ function EcritureDuReglement({
                   <input
                     inputMode="decimal"
                     className="mt-1 w-full border border-border bg-background p-2"
-                    value={assietteIR || baseProposee}
+                    value={assietteIR || montantASaisir(baseProposee, locale)}
                     onChange={(e) => setAssietteIR(e.target.value)}
                   />
                   {tvaDue && !tauxDeTvaManque ? (

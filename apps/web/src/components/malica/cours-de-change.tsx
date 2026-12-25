@@ -330,7 +330,10 @@ function CarteDuCours({
         </p>
       ) : (
         <div className={corrigeable ? "grid grid-cols-2 items-center gap-2.5" : undefined}>
-          <p className="num flex items-center text-[13px]" dir="auto">
+          <p
+            className="num flex min-w-0 items-center text-[13px] [overflow-wrap:anywhere]"
+            dir="auto"
+          >
             {t("cab.cours.applique", {
               unite: String(applique!.cours.unite),
               devise,

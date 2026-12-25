@@ -2154,6 +2154,7 @@ export const fr = {
   "cab.cloture.annulerNote": "Une écriture inverse s’inscrit ; rien n’est effacé.",
   "cab.cloture.suite": "Le prochain règlement solde la dette à cette valeur.",
   "cab.dos.cloture.titre": "À réévaluer au {date}",
+  "cab.dos.cloture.sansDate": "À réévaluer à la clôture",
   "refus.retenue.taux_de_convention":
     "Le taux de la convention doit être plus bas que le taux général de cette retenue.",
   "refus.reevaluation.reglements_d_abord":

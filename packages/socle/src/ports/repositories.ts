@@ -5542,7 +5542,8 @@ export interface ReevaluationDeCloture {
 /** Une facture en devise encore ouverte à la dernière clôture. */
 export interface PieceAReevaluer {
   pieceId: string;
-  cloture: string;
+  /** Nulle quand la fiche fiscale ne dit pas la date de clôture : rien ne se réévalue sans elle. */
+  cloture: string | null;
   devise: string;
   montant: string;
   tiers: string | null;

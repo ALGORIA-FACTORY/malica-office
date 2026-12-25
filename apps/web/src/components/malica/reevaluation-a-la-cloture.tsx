@@ -138,7 +138,7 @@ export function ReevaluationALaCloture({
   );
 }
 
-/** Sur la fiche du client : les factures en devise que la dernière clôture laisse à réévaluer. */
+/** Sur la fiche du client : les factures en devise que la dernière clôture laisse à réévaluer, ou la date qui manque. */
 export function PiecesAReevaluer({ dossierId }: { dossierId: string }) {
   const { t, locale } = useI18n();
   const pieces = useQuery({
@@ -150,11 +150,18 @@ export function PiecesAReevaluer({ dossierId }: { dossierId: string }) {
   return (
     <section className="cb-dos-carte">
       <header className="cb-dos-carte-tete">
-        <h2>{t("cab.dos.cloture.titre", { date: dateEnChiffres(premiere.cloture, locale) })}</h2>
+        <h2>
+          {premiere.cloture
+            ? t("cab.dos.cloture.titre", { date: dateEnChiffres(premiere.cloture, locale) })
+            : t("cab.dos.cloture.sansDate")}
+        </h2>
         <span className="cb-etiq num" data-ton="am">
           {pieces.data?.length}
         </span>
       </header>
+      {premiere.cloture ? null : (
+        <p className="cb-note">{direUnRefus("refus.exercice.cloture_inconnue")}</p>
+      )}
       <ul className="grid gap-2">
         {pieces.data?.map((p) => (
           <li key={p.pieceId}>

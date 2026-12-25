@@ -22,6 +22,14 @@ import { noterAuJournal } from "./journal-atelier";
 export { montant };
 
 /**
+ * Un montant proposé DANS un champ : la virgule du lecteur, sans séparateur de milliers. Un « 1,190.00 »
+ * anglais ne se relirait pas (`saisieDecimale` refuse de deviner entre virgule et point).
+ */
+export function montantASaisir(valeur: string, locale: string): string {
+  return valeur.replace(".", montant("0.0", locale).replaceAll("0", ""));
+}
+
+/**
  * Un montant suivi de sa devise, séparés par une espace insécable : « 3 000,000 TND » ne se
  * coupe jamais entre le chiffre et le code, et se lit pareil sur tous les écrans.
  */
