@@ -39,6 +39,7 @@ import type { PageToken, TokenRef } from "@malica/socle/ports/malica";
 import { creerCompte, type Utilisateur } from "../auth.ts";
 import { fermerLePool, sousIdentiteDuServeur, type Requete } from "../db.ts";
 import { fabrique } from "../depots/fabrique.ts";
+import { simulerLesFournisseurs } from "../malica/conseil/fournisseurs-simules.ts";
 import { MODELE_GENERATION, ROLE_GENERATION } from "../malica/modeles.ts";
 
 import { arreterUneBorne } from "./borne-arretee.ts";
@@ -49,6 +50,7 @@ import {
   FACTURE_A_AUTRE_CLIENT,
   FACTURE_A_AUTRES_VALEURS,
 } from "./signature-plans-synthetiques.ts";
+import { generateurDeepSeek } from "./generateur-modele.ts";
 import { executerUneGeneration } from "./travail-de-generation.ts";
 import { executerUnTravail } from "./travaux-execution.ts";
 import {
@@ -442,6 +444,46 @@ describe(
         fabrique.etatDeLaLecture(db, travail),
       );
       assert.equal(etat?.etat, "refuse");
+    });
+
+    /** Un travail de génération de plus sur ce format, posé par l'opérateur. */
+    const poserUneGeneration = (cle: string) =>
+      admin
+        .query<{ id: string }>(
+          `insert into fabrique.travaux
+             (tenant_id, piece_id, nature, cle_idempotence, signature_cle, demande_par)
+           values ($1, $2, 'generation_recette', $3, $4, $5) returning id`,
+          [orgA, pieces.get("a")!, `${marque}-${cle}`, signatureCle, a.id],
+        )
+        .then((r) => r.rows[0]!.id);
+
+    it("une réponse vide du modèle se journalise avec ses jetons, puis se rejoue", async () => {
+      const travail = await poserUneGeneration("vide");
+      const avecBase = <T>(t: (db: Requete) => Promise<T>): Promise<T> =>
+        sousIdentiteDuServeur(a.id, t);
+      const sim = simulerLesFournisseurs({
+        reponse: "",
+        usage: { prompt_tokens: 3210, completion_tokens: 1 },
+      });
+      try {
+        const fait = await executerUnTravail(avecBase, orgA, ["generation_recette"], async (t) => {
+          await executerUneGeneration(
+            avecBase,
+            { tenantId: orgA, signatureCle: t.signatureCle! },
+            generateurDeepSeek("cle-d-essai"),
+          );
+        });
+        assert.equal(fait?.travailId, travail);
+        assert.equal(fait?.issue, "panne_fournisseur");
+      } finally {
+        sim.restaurer();
+      }
+      const { rows } = await admin.query(
+        `select model, status, cost > 0 as paye from agents.agent_runs
+          where tenant_id = $1 and agent = 'fabrique.generateur' and tokens_in = 3210`,
+        [orgA],
+      );
+      assert.deepEqual(rows, [{ model: MODELE_GENERATION, status: "error", paye: true }]);
     });
 
     it("un travail de lecture reste pris par un exécuteur de lectures", async () => {

@@ -670,6 +670,29 @@ describe("le chat de Malica — section 11", { skip: !BASE_CONFIGUREE }, () => {
     }
   });
 
+  it("10 — une réponse vide se paie : ses jetons sont au journal, au dossier comme au corpus", async () => {
+    modele.reponse = "";
+    modele.usage = { prompt_tokens: 54_321, completion_tokens: 1 };
+    try {
+      for (const [u, chemin, tenantId, agent] of [
+        [dirigeant, "/demander", pme, "malica.conseil"],
+        [expert, "/conseil", cabinet, "malica.corpus"],
+      ] as const) {
+        const r = await route(u, chemin, { tenantId, question: "Une question ?", locale: "fr" });
+        assert.notEqual(r.statut, 200, chemin);
+        const { rows } = await admin.query(
+          `select status, tokens_out, cost > 0 as paye from agents.agent_runs
+            where tenant_id = $1 and agent = $2 and tokens_in = 54321`,
+          [tenantId, agent],
+        );
+        assert.deepEqual(rows, [{ status: "error", tokens_out: 1, paye: true }], chemin);
+      }
+    } finally {
+      delete modele.reponse;
+      delete modele.usage;
+    }
+  });
+
   it("12 — la carte fiscale répond par sa route : un envoi vide est refusé avant toute lecture", async () => {
     const avant = sim.sortants.length;
     const r = await fetch(`${base}/malica/carte?jurisdiction=TN`, {

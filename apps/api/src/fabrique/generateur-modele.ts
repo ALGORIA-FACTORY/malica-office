@@ -22,7 +22,13 @@
 import { callDeepSeek } from "../malica/conseil/deepseek.ts";
 import { ROLE_GENERATION, ROLE_DEEPSEEK_DE_GENERATION } from "../malica/modeles.ts";
 
-import type { AppelDeGenerateur, ReponseDeGenerateur } from "./generateur.ts";
+import type { Usage } from "../malica/lecture/depense.ts";
+import { DEEPSEEK_MODELS } from "../malica/modeles.ts";
+import {
+  ReponsePayeeSansContenu,
+  type AppelDeGenerateur,
+  type ReponseDeGenerateur,
+} from "./generateur.ts";
 
 /**
  * Branche le générateur sur DeepSeek.
@@ -35,14 +41,26 @@ import type { AppelDeGenerateur, ReponseDeGenerateur } from "./generateur.ts";
  */
 export function generateurDeepSeek(apiKey: string): AppelDeGenerateur {
   return async (invite): Promise<ReponseDeGenerateur> => {
+    const debut = Date.now();
+    let usage: Usage | undefined;
     const resultat = await callDeepSeek({
       apiKey,
+      surUsage: (u) => (usage = u),
       role: ROLE_DEEPSEEK_DE_GENERATION,
       format: "json",
       messages: [
         { role: "system", content: invite.consigne },
         { role: "user", content: invite.observation },
       ],
+    }).catch((erreur: unknown) => {
+      if (!usage) throw erreur;
+      throw new ReponsePayeeSansContenu(erreur instanceof Error ? erreur.message : String(erreur), {
+        modele: DEEPSEEK_MODELS[ROLE_DEEPSEEK_DE_GENERATION],
+        role: ROLE_GENERATION,
+        tokensIn: usage.tokensIn,
+        tokensOut: usage.tokensOut,
+        latenceMs: Date.now() - debut,
+      });
     });
 
     let propose: unknown = null;
