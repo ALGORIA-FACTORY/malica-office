@@ -1055,7 +1055,8 @@ function coteDuReleve(cote: number | undefined): number {
  * Relire la pièce sous les bornes de sa grille hors facture, quand elles sont plus larges que
  * celles de sa première lecture : une seule fois, par le même second lecteur. Rend `null` quand
  * rien n'est à relire (plan fourni, couche de texte, bornes égales, ou relecture vide) : la
- * première lecture reste alors celle de la pièce.
+ * première lecture reste alors celle de la pièce. De même quand la relecture échoue : une
+ * première lecture valide ne se perd pas pour une panne survenue après elle.
  */
 async function releverSousLesBornes(
   params: Parameters<typeof runVisionRead>[0],
@@ -1080,8 +1081,17 @@ async function releverSousLesBornes(
     ...(params.bytes ? { bytes: params.bytes } : {}),
     ...(params.pertesAdmises ? { pertesAdmises: params.pertesAdmises } : {}),
     ...(params.reglagesDuPdf ? { reglagesDuPdf: params.reglagesDuPdf } : {}),
+  }).catch((e: unknown) => {
+    console.error(
+      `[lecture] relecture sous les bornes de ${grille} impossible : ${
+        e instanceof Error ? e.message : String(e)
+      } ; la première lecture est conservée`,
+    );
+    return null;
   });
-  return relu.tokens.length > 0 ? relu : null;
+  // Une relecture qui perd des pages que la première a lues ne la remplace pas.
+  const perd = (relu?.pagesNonLues ?? 0) > (pass1.pagesNonLues ?? 0);
+  return relu && relu.tokens.length > 0 && !perd ? relu : null;
 }
 
 /**
@@ -1427,15 +1437,10 @@ export async function runVisionRead(params: {
   const grilleTypee = params.grilleHorsFacture ? await params.grilleHorsFacture(tokens) : null;
   if (grilleTypee !== null) {
     const relu = await releverSousLesBornes(params, pass1, grilleTypee);
+    // Relue, la pièce porte l'identité de la RELECTURE : elle a pu passer à un autre lecteur,
+    // dont les mots ne se croient pas pareil (`jetonsDuSudoku`) et dont le coût se journalise.
     return rendre(
-      relu
-        ? {
-            ...lu,
-            tokens: relu.tokens,
-            marques: relu.marques,
-            pagesNonLues: relu.pagesNonLues ?? 0,
-          }
-        : lu,
+      relu ?? lu,
       { modele: "arret.hors_facture", role: "arret.hors_facture" },
       {
         selection: selectionDepuisReponse({}, tokens),
@@ -1443,6 +1448,7 @@ export async function runVisionRead(params: {
         bascules: [],
         sansModele: "arret.hors_facture",
       },
+      relu ? Date.now() : finReleve,
     );
   }
 
