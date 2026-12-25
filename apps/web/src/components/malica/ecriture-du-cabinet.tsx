@@ -22,6 +22,7 @@ import {
   type LigneSaisie,
 } from "@malica/socle/ecriture-saisie";
 import { critiquerLibelle } from "@malica/socle/engines/libelle";
+import { controlesNonTranches } from "@malica/socle/lecture-par-champ";
 import type {
   CompteDuPlan,
   Ecriture,
@@ -65,6 +66,7 @@ import { usePeutSuperviser } from "@/hooks/use-mon-acces";
 import { libelleDuControle } from "@/lib/champ-lisible";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { dateEnChiffres, montant } from "@/lib/lisible";
+import { cn } from "@/lib/utils";
 import { motifsParGeste } from "@/lib/motifs-du-retour";
 import { MOT_CABINET } from "@/lib/statut";
 import { tauxOfferts } from "@/lib/taux-a-choisir";
@@ -165,6 +167,16 @@ export function EcritureDuCabinet({
   const { t, locale } = useI18n();
   const qc = useQueryClient();
   const peutSuperviser = usePeutSuperviser(clientId);
+  /*
+   * Ce qu'une personne a tranché en donnant la valeur ne se montre plus en échec : la valeur est
+   * retenue, et l'écriture de la comptabilité a le mot final (25 décembre 2026).
+   */
+  const enDefaut = proposition?.ok === false ? (proposition.controlesEnDefaut ?? []) : [];
+  const nonTranches = controlesNonTranches(
+    enDefaut,
+    (proposition?.champsCorriges ?? []).map((c) => c.champ),
+  );
+  const trancheParUnePersonne = enDefaut.length > 0 && nonTranches.length === 0;
   const depart = ecritureDeDepart(vivante, proposition);
   // Une pièce en devise : l'origine de chaque ligne de départ, rang pour rang.
   const origines = originesDeDepart(vivante, proposition);
@@ -587,7 +599,12 @@ export function EcritureDuCabinet({
             />
           </p>
         ) : (
-          <p className="flex items-center border border-signal-stop bg-card px-3.5 py-2.5 text-[13.5px] text-signal-stop">
+          <p
+            className={cn(
+              "flex items-center border bg-card px-3.5 py-2.5 text-[13.5px]",
+              trancheParUnePersonne ? "border-border" : "border-signal-stop text-signal-stop",
+            )}
+          >
             {t("cab.ecriture.rien")}
             <Aide
               titre={t("cab.ecriture.rien.pourquoi")}
@@ -596,7 +613,13 @@ export function EcritureDuCabinet({
                * une seule phrase, construite là où le jugement est posé. Elle va dans le i
                * seulement (maquette validée du 23 décembre 2026 : moins de texte à l'écran).
                */
-              paragraphes={[{ texte: proposition.raison }]}
+              paragraphes={[
+                {
+                  texte: trancheParUnePersonne
+                    ? t("cab.ecriture.rien.valeurDonnee")
+                    : proposition.raison,
+                },
+              ]}
             />
           </p>
         )
@@ -610,6 +633,7 @@ export function EcritureDuCabinet({
       {vivante !== null &&
       !prise &&
       proposition?.ok === false &&
+      !trancheParUnePersonne &&
       (proposition.verdictCode === "anomalie" || proposition.verdictCode === "rejet") ? (
         <p
           role="status"
@@ -617,10 +641,10 @@ export function EcritureDuCabinet({
         >
           {t("cab.ecriture.aRevoir")}
           {/* Les codes des contrôles, traduits : `raison` est une phrase française (R12). */}
-          {(proposition.controlesEnDefaut ?? []).length > 0 ? (
+          {nonTranches.length > 0 ? (
             <Aide
               titre={t("cab.ecriture.aRevoir")}
-              paragraphes={(proposition.controlesEnDefaut ?? []).map((code) => ({
+              paragraphes={nonTranches.map((code) => ({
                 texte: libelleDuControle(code, t),
               }))}
             />

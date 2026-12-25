@@ -48,6 +48,20 @@ describe("le code d'un échec de lecture", () => {
 });
 
 describe("l'issue d'une lecture, une règle pour tous les écrans", () => {
+  it("la comptabilité a le mot final : une pièce prise en charge n'est plus en échec", () => {
+    const lecture = {
+      etat: "epuise" as const,
+      demandeLe: "2026-12-25T09:00:00Z",
+      code: "lecture.illisible" as const,
+      reessaieLe: null,
+    };
+    expect(demandeUnGeste(issueDeLecture({ ...capturee, lecture }))).toBe(true);
+    expect(issueDeLecture({ ...capturee, lecture, suivi: { prise: "forcee" } }).kind).toBe("lue");
+    expect(issueDeLecture({ ...capturee, lecture, suivi: { prise: null } }).kind).toBe(
+      "a_reprendre",
+    );
+  });
+
   it("lue dès que la pièce a quitté « capturée »", () => {
     expect(issueDeLecture({ status: "lue" }).kind).toBe("lue");
   });

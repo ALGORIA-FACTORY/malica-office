@@ -361,6 +361,37 @@ describe("la pièce côté comptable", () => {
     await waitFor(() => expect(api.trancherLeSens).toHaveBeenCalledWith("p1", "facture_vente"));
   });
 
+  it("des montants donnés par une personne ne se montrent pas en échec, et le i dit qui tranche", () => {
+    const refus = (codes: string[]) =>
+      ({
+        ok: false,
+        verdict: "anomalie",
+        verdictCode: "anomalie",
+        raison: "La facture ne tient pas.",
+        controlesEnDefaut: codes,
+        champsCorriges: [{ champ: "totals.ttc", par: null, parVous: true, confirme: false }],
+      }) as unknown as PropositionDePiece;
+    monter(refus(["coherence_arithmetique"]));
+    expect(screen.getByText("cab.ecriture.rien").className).not.toContain("signal-stop");
+    fireEvent.click(
+      screen.getByRole("button", { name: "common.aide — cab.ecriture.rien.pourquoi" }),
+    );
+    expect(screen.getByText("cab.ecriture.rien.valeurDonnee")).toBeTruthy();
+    expect(screen.queryByText("La facture ne tient pas.")).toBeNull();
+  });
+
+  it("un doublon, que nulle valeur ne tranche, reste un refus", () => {
+    monter({
+      ok: false,
+      verdict: "anomalie",
+      verdictCode: "anomalie",
+      raison: "Doublon.",
+      controlesEnDefaut: ["coherence_arithmetique", "doublon"],
+      champsCorriges: [{ champ: "totals.ttc", par: null, parVous: true, confirme: false }],
+    } as unknown as PropositionDePiece);
+    expect(screen.getByText("cab.ecriture.rien").className).toContain("signal-stop");
+  });
+
   it("rien de proposé faute de type : une ligne à l'écran, la raison du serveur dans le i (maquette du 23 décembre 2026)", () => {
     const raison = "Aucune écriture ne se propose : à compléter — type.";
     monter({

@@ -96,8 +96,6 @@ describe("une ligne de la facture, avec son crayon sur chaque composante", () =>
         champ === "articles[1].unit_price_ht"
           ? {
               genre: "corrige",
-              aRevoir: false,
-              raison: null,
               par: "Amel Ben Salah",
               parVous: false,
               confirme: false,

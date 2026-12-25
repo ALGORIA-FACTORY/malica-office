@@ -236,7 +236,7 @@ describe("le crayon corrige les lignes de la facture", { skip: !BASE_CONFIGUREE 
     const id = await lue();
     const r = await corrige(id, "articles[0].unit_price_ht", "26.000");
     assert.equal(r.jugement.ferme, false, JSON.stringify(r.jugement));
-    assert.deepEqual(r.jugement.aVerifier, ["articles[0].unit_price_ht", "articles[0].total_ht"]);
+    assert.deepEqual(r.jugement.aVerifier, ["articles[0].total_ht"]);
     // Revenir au prix imprimé : le jugement ferme de nouveau.
     const apres = await corrige(id, "articles[0].unit_price_ht", "25.000");
     assert.equal(apres.jugement.ferme, true, JSON.stringify(apres.jugement));
@@ -286,12 +286,8 @@ describe("le crayon corrige les lignes de la facture", { skip: !BASE_CONFIGUREE 
     await corrige(id, "totals.vat", "2350.000");
     const r = await corrige(id, "articles[0].tax_code", "TVA19");
     assert.equal(r.jugement.ferme, false, JSON.stringify(r.jugement));
-    assert.deepEqual(r.jugement.aVerifier, [
-      "articles[0].tax_code",
-      "totals.base_ht",
-      "totals.vat",
-      "totals.ttc",
-    ]);
+    // La ligne et la TVA viennent d'une personne : seul ce que la machine a lu reste à revoir.
+    assert.deepEqual(r.jugement.aVerifier, ["totals.base_ht", "totals.ttc"]);
   });
 
   it("une saisie illisible, trop précise, vide ou sur une ligne inconnue est refusée", async () => {

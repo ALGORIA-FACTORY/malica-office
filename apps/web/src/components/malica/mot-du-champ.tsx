@@ -6,10 +6,10 @@
  * seul état (`etatDuChamp`, `lib/fiche-de-la-piece.ts`), un seul rendu, ici :
  *
  *   « Lu sur la pièce » · « ✓ Prouvé par le calcul » · « ! À vérifier » (et pourquoi) ·
- *   « ✎ Corrigé par vous » en vert · « ✎ Corrigé par vous · total à revoir » en ambre ·
+ *   « ✎ Corrigé par vous », en vert : la valeur d'une personne l'emporte sur le calcul ·
  *   « ✓ Confirmé par vous » quand la personne a redit la valeur lue (« C'est juste »).
  *
- * La couleur double le mot, jamais ne le remplace. Le verdict (« à revoir ») vient du jugement.
+ * La couleur double le mot, jamais ne le remplace.
  */
 import { useI18n } from "@/i18n";
 import type { EtatDuChamp } from "@/lib/fiche-de-la-piece";
@@ -66,24 +66,18 @@ export function MotDuChamp({
       : t(`pme.champ.${acte}.tiers`);
   if (acte === "confirme")
     return (
-      <span className="mot-champ" data-ton={etat.aRevoir ? "am" : "ok"}>
+      <span className="mot-champ" data-ton="ok">
         <span className="mot">
           <span aria-hidden>✓ </span>
           {qui}
-          {etat.aRevoir
-            ? ` · ${etat.raison === "pme.lecture.raison.ne_ferme_pas" ? t("pme.champ.totalARevoir") : t("pme.champ.aRevoir")}`
-            : null}
         </span>
       </span>
     );
   return (
-    <span className="mot-champ" data-ton={etat.aRevoir ? "am" : "ok"}>
+    <span className="mot-champ" data-ton="ok">
       <span className="mot">
         <span aria-hidden>✎ </span>
         {qui}
-        {etat.aRevoir
-          ? ` · ${etat.raison === "pme.lecture.raison.ne_ferme_pas" ? t("pme.champ.totalARevoir") : t("pme.champ.aRevoir")}`
-          : null}
       </span>
       {lue ? <span className="lue num">{t("pme.champ.lue", { valeur: lue })}</span> : null}
     </span>

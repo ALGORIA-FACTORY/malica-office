@@ -72,8 +72,8 @@ type CleDeRaison = `pme.lecture.raison.${RaisonDeLecture}`;
  * « source » ici, « saisi » là. Les deux vues lisent désormais ce seul état :
  *
  *   - `corrige` : une personne a corrigé le champ (une précision, R7) — « Corrigé par vous », ou
- *     par qui. `aRevoir` vient du JUGEMENT : le champ corrigé reste à vérifier (le total ne
- *     ferme pas). L'écran ne tranche rien ;
+ *     par qui. Sa valeur l'emporte sur le calcul : elle ne se dit jamais « à revoir » (décision
+ *     du dirigeant, 25 décembre 2026) ;
  *   - `aVerifier` : le jugement le dit douteux, avec sa raison ;
  *   - `prouve` : l'arithmétique de la pièce le ferme ;
  *   - `lu` : lu sur la pièce, rien ne le met en cause ;
@@ -86,8 +86,6 @@ export type EtatDuChamp =
   | { genre: "aVerifier"; raison: CleDeRaison | null }
   | {
       genre: "corrige";
-      aRevoir: boolean;
-      raison: CleDeRaison | null;
       /** Le nom lisible de la personne, ou `null` (c'est vous, ou il ne se dit pas). */
       par: string | null;
       parVous: boolean;
@@ -115,8 +113,7 @@ export function nomLisible(nom: string | null | undefined): string | null {
 
 /**
  * L'état d'un champ (`champs[0]`), et de ses équivalents pour la preuve du calcul (la base HT
- * prouvée par sa ligne). Corrigé l'emporte : c'est ce que la personne a fait, et le jugement dit
- * encore s'il est à revoir.
+ * prouvée par sa ligne). Corrigé l'emporte : c'est ce que la personne a fait.
  */
 export function etatDuChamp(f: FaitsDeLecture, champs: string | readonly string[]): EtatDuChamp {
   const liste = typeof champs === "string" ? [champs] : champs;
@@ -126,8 +123,6 @@ export function etatDuChamp(f: FaitsDeLecture, champs: string | readonly string[
   if (correction)
     return {
       genre: "corrige",
-      aRevoir: f.confianceConnue && f.aVerifier.has(champ),
-      raison,
       par: correction.parVous ? null : nomLisible(correction.par),
       parVous: correction.parVous,
       confirme: correction.confirme,

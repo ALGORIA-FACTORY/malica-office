@@ -55,8 +55,14 @@ export interface FaitsDeLecture {
   total: string | null;
   emetteur: string | null;
   dateDocument: string | null;
-  /** La personne a dit le TTC elle-même (R7) : elle l'a vérifié sur la pièce. */
-  totalDitParLaPersonne: boolean;
+  /**
+   * Une personne a donné un montant de la pièce, n'importe lequel (R7) : sa valeur l'emporte sur le
+   * calcul, et l'écran ne lui redit pas que le moteur n'est pas d'accord (décision du dirigeant,
+   * 25 décembre 2026 ; avant elle, seul le TTC comptait).
+   */
+  montantDitParLaPersonne: boolean;
+  /** La comptabilité a pris la pièce en charge : elle a le mot final, plus rien ne se signale. */
+  priseEnCharge: boolean;
   /** `null` : aucune analyse n'existe pour cette pièce. */
   jugement: JugementDeLecture | null;
   /**
@@ -92,6 +98,7 @@ const ETAT_INCOMPLET = "illisible";
 
 /** L'alerte la plus grave d'une pièce, ou `null` si rien ne doit se dire. */
 export function alerteDeLecture(f: FaitsDeLecture): AlerteDeLecture | null {
+  if (f.priseEnCharge) return null;
   // Avant « non lue » et « total absent » : la cause est connue, et ce n'est pas un total perdu.
   if (f.typeNonReconnu) return { code: "type_non_reconnu", niveau: "bloque" };
   if (f.total === null && f.emetteur === null && f.dateDocument === null)
@@ -107,7 +114,7 @@ export function alerteDeLecture(f: FaitsDeLecture): AlerteDeLecture | null {
   // Le titulaire aussi : la personne a pu confirmer le total d'une pièce qui n'est pas à la société.
   if (f.autreSociete) return autre;
   if (!j) return null;
-  if (f.totalDitParLaPersonne) return null;
+  if (f.montantDitParLaPersonne) return null;
   if (j.etat !== null && ETATS_EN_ECART.has(j.etat))
     return { code: "total_en_ecart", niveau: "confirmer" };
   if (j.etat === ETAT_INCOMPLET) return { code: "calcul_incomplet", niveau: "confirmer" };
