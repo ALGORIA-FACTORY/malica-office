@@ -103,10 +103,24 @@ ont absorbés. La liste des autres est plus bas.
 
 ### À traiter les nuits suivantes
 
-1. **Mettre à jour les dépendances vulnérables** : contourner l'erreur de npm (régénérer le
-   lockfile proprement, ou passer par `overrides` pour `ip-address`, `vite`, `source-map-js`),
-   faire monter `express-rate-limit` pour qu'il n'embarque plus sa propre copie d'express,
-   puis rejouer toutes les suites. zod 4 : à décider, c'est un changement de version majeure.
+1. **Corriger les failles des dépendances, une par une, dans les règles de l'art** (décision
+   du dirigeant, 25 décembre 2026, au matin) : on corrige à la source, en montant la
+   bibliothèque fautive, sans retirer la fonction qui s'en sert ni contourner le contrôle. Chaque
+   correction a son commit, les suites rejouées avant et après. Dans cet ordre :
+   1. **zod** (haute, en production : il valide toutes les données entrantes du Socle). Passage
+      de la version 3 à la version 4, majeure : relever d'abord chaque schéma touché, figer son
+      comportement par des tests, migrer, puis rejouer toutes les suites.
+   2. **ip-address** (moyenne, en production : la limite des tentatives de connexion le lit).
+      Faire monter `express-rate-limit`, ou poser la version corrigée par `overrides`.
+   3. **express, body-parser, qs et path-to-regexp** (hautes et moyennes) : prouver si la copie
+      d'express qu'embarque `express-rate-limit` est réellement chargée à l'exécution. Si elle
+      l'est, la corriger ; sinon, la retirer de l'arbre en faisant monter `express-rate-limit`.
+   4. Ensuite, hors production : `vite`, `source-map-js`, `semver`.
+
+   Préalable : contourner l'erreur interne de npm (`Cannot read properties of null (reading
+'edgesOut')`) qui fait échouer `npm audit fix` et `npm update` sur ce dépôt, en régénérant le
+   lockfile proprement, sans perdre aucune version figée.
+
 2. **Monter la suite de l'API sur le poste de la passe** (PostgreSQL 17 + pgvector) pour
    éprouver localement un lot qui toucherait l'API ou la base.
 3. **Doublons restants (jscpd)**, du plus gros au plus petit :
