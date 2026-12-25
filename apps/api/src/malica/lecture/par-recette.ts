@@ -385,9 +385,7 @@ const ETAT_OBSERVE = "observation";
  * Il rend `null` quand aucune recette ne s'applique — et la passe 2 part,
  * comme avant, sur le même plan de jetons. Rien d'autre ne change.
  */
-type DesignateurDeRecette = (
-  plan: readonly PageToken[],
-) => Promise<DesignationParRecette | null>;
+type DesignateurDeRecette = (plan: readonly PageToken[]) => Promise<DesignationParRecette | null>;
 
 /** La fabrique branchée sur une pièce : ce qui désigne, et ce qui ne fait que se comparer. */
 interface RecettesDeLaPiece {
