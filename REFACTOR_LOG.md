@@ -19,6 +19,19 @@ Le tableau de bord du matin. Une colonne par nuit, et le cumul depuis le début 
 remplit avant de rendre. Une case « non mesuré » dit qu'aucune mesure n'a été faite, pas que le
 résultat est nul.
 
+### L'avancement global
+
+**Définition.** Un module compte comme _traité_ quand il est lu ligne à ligne en entier,
+nettoyé (doublons, valeurs en dur, code mort) et couvert par des tests qui passent. L'avancement
+global est la part des lignes des modules traités dans les 318 388 lignes à refactorer (les
+quinze modules de la table de couverture ; les migrations figées n'en font pas partie).
+
+| Au matin du | Avancement global (modules traités) | Lu de près (même partiellement) | Allègement du code                                           |
+| ----------- | ----------------------------------- | ------------------------------- | ------------------------------------------------------------ |
+| 25 déc.     | **0 %** (0 module sur 15)           | ≈ 0,9 % (≈ 3 000 lignes)        | −169 lignes, 0,05 % du total ; −186 lignes, 2,4 % de la tour |
+
+### La nuit et le cumul
+
 | Indicateur                                 | Nuit du 25 déc.                                  | Cumul      |
 | ------------------------------------------ | ------------------------------------------------ | ---------- |
 | Lignes lues de près                        | ≈ 3 000                                          | ≈ 3 000    |
