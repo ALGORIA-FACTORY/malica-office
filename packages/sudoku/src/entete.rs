@@ -1537,6 +1537,22 @@ impl<'a> Page<'a> {
         None
     }
 
+    /// Le nom sans la civilité d'un formulaire (« Doit M. / Sté : Société … ») : un mot suivi d'un
+    /// deux-points en tête annonce le nom, il n'en fait pas partie. Le libellé d'un AUTRE champ
+    /// (« MF : ») n'est pas une civilité : rien ne bouge.
+    fn sans_civilite(&self, nom: Vec<usize>) -> Vec<usize> {
+        match nom
+            .iter()
+            .take(2)
+            .position(|&t| self.j[t].texte.trim_end().ends_with(':'))
+        {
+            Some(k) if k + 1 < nom.len() && self.libelle_de(&nom[..=k]).is_none() => {
+                nom[k + 1..].to_vec()
+            }
+            _ => nom,
+        }
+    }
+
     /// Le nom d'une partie inconnue : le texte ancré par le libellé de son bloc, sinon
     /// la rangée la plus proche au-dessus de son matricule qui porte une forme juridique.
     fn nom_inconnu(
@@ -2316,7 +2332,7 @@ impl<'a> Page<'a> {
         }
         let mut pris: Vec<usize> = rang[debut..g].to_vec();
         pris.push(rang[k]);
-        Some(pris)
+        Some(self.sans_civilite(pris))
     }
 
     /// Le SEUL nom à forme juridique de la page qui n'est pas celui du dossier : quand le
