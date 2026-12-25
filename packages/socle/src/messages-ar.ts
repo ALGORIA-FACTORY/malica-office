@@ -2661,6 +2661,9 @@ export const ar: Dict = {
     "يجب أن يمدّد الحساب {compte} حسابه الأصل {parent}: «{parent}1»، «{parent}2»، وهكذا.",
   "refus.plan.compte_officiel":
     "الحساب {compte} رسمي (NC 01): لا يُغيَّر رمزه ولا تسميته ولا حسابه الأصل. افتح حسابًا فرعيًا للتوسعة.",
+  "refus.plan.controle_du_modele":
+    "النموذج «{modele}» يستعمل الدور {role}، وهو ما تمنعه المراقبة «{controle}».",
+  "refus.plan.controle_du_role": "الدور {role} يقبل صنف حسابات تمنعه المراقبة «{controle}».",
   "refus.plan.classe_du_role":
     "الدور «{role}» ({code}) لا يقبل إلا الصنف أو الأصناف {classes}: الحساب {compte} من الصنف {classe}.",
   "refus.tiers.compte_non_collectif":

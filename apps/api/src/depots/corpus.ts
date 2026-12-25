@@ -37,6 +37,39 @@ import { enDate } from "./dates.ts";
 /** Le rôle qui désigne le modèle d'empreinte, dans la table des tarifs. */
 const ROLE_EMPREINTE = "embedding";
 
+/** Une tranche de `ref.fiscal_scale_brackets` ; `max` nul : la tranche ouverte. */
+interface TrancheDeBareme {
+  min: number;
+  max: number | null;
+  taux: number;
+}
+
+/**
+ * La valeur d'un paramètre, telle que Malica la lit. Un barème se dit par ses tranches, la borne
+ * basse de chacune étant la borne haute de la précédente (la base la garde au millime suivant).
+ */
+function valeurDuParametre(
+  brute: string,
+  tranches: readonly TrancheDeBareme[] | null,
+): { valeur: string; nombres?: string[] } {
+  if (!tranches?.length) return { valeur: brute };
+  const pourCent = (t: TrancheDeBareme) => String(Math.round(t.taux * 100_000) / 1000);
+  const depuis = (i: number) => tranches[i - 1]?.max ?? tranches[i]!.min;
+  return {
+    valeur: tranches
+      .map((t, i) => {
+        const bornes = t.max === null ? `au-delà de ${depuis(i)}` : `de ${depuis(i)} à ${t.max}`;
+        return `${bornes} : ${pourCent(t)} %`;
+      })
+      .join(" ; "),
+    nombres: [
+      ...new Set(
+        tranches.flatMap((t, i) => [String(depuis(i)), String(t.max ?? depuis(i)), pourCent(t)]),
+      ),
+    ],
+  };
+}
+
 export interface FragmentTrouve {
   corpus: string;
   numero: string;
@@ -231,7 +264,13 @@ export const corpus = {
           group by t.code
        )
        select vise.code, libelle, forme, echelle, valeur_brute, corpus, article, citation,
-              autorite, confiance, valid_from, valid_to, note
+              autorite, confiance, valid_from, valid_to, note,
+              -- Un barème se lit dans ses tranches, jamais dans sa graphie brute.
+              (select jsonb_agg(jsonb_build_object('min', b.borne_min, 'max', b.borne_max,
+                                                   'taux', b.taux) order by b.ordre)
+                 from ref.fiscal_scale_brackets b
+                where b.jurisdiction = vise.jurisdiction and b.parameter_code = vise.code
+                  and b.valid_from = vise.valid_from) as tranches
          from vise
          left join poids on poids.code = vise.code
         where place is not null or poids.poids is not null
@@ -252,7 +291,7 @@ export const corpus = {
       libelle: r["libelle"] as string,
       forme: r["forme"] as string,
       echelle: r["echelle"] as string,
-      valeur: r["valeur_brute"] as string,
+      ...valeurDuParametre(r["valeur_brute"] as string, r["tranches"] as TrancheDeBareme[] | null),
       corpus: r["corpus"] as string,
       article: (r["article"] as string | null) ?? null,
       citation: (r["citation"] as string | null) ?? null,

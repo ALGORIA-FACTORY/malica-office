@@ -2710,13 +2710,17 @@ export const capture = {
    */
   async planDeLaPiece(db: Requete, pieceId: string) {
     const { rows } = await db.query(
-      `select page, ordinal, text, x0, y0, x1, y1, confidence
+      `select page, ordinal, text, x0, y0, x1, y1, confidence, faible, manque
          from token_plan_v where piece_id = $1 order by page, ordinal`,
       [pieceId],
     );
+    // Les doutes du mot suivent le plan : sans eux, un mot mal lu à la première lecture se
+    // rejouerait comme sûr. Absents quand le lecteur ne les a pas rendus.
     return (rows as Record<string, unknown>[]).map((t) => ({
       ...jetonDuPlan(t),
       confidence: t["confidence"] === null ? null : Number(t["confidence"]),
+      ...(t["faible"] === null ? {} : { faible: Number(t["faible"]) }),
+      ...(t["manque"] === null ? {} : { manque: Number(t["manque"]) }),
     }));
   },
 

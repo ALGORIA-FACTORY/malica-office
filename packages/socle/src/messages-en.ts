@@ -2764,6 +2764,10 @@ export const en: Dict = {
     "Account {compte} must extend its parent {parent}: “{parent}1”, “{parent}2”, and so on.",
   "refus.plan.compte_officiel":
     "Account {compte} is official (NC 01): its code, label and parent cannot be changed. Open an extension sub-account.",
+  "refus.plan.controle_du_modele":
+    "Template “{modele}” uses role {role}, which control “{controle}” forbids.",
+  "refus.plan.controle_du_role":
+    "Role {role} accepts an account class that control “{controle}” forbids.",
   "refus.plan.classe_du_role":
     "Role “{role}” ({code}) only accepts the classes {classes}: account {compte} is in class {classe}.",
   "refus.tiers.compte_non_collectif":

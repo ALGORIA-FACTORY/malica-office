@@ -2844,6 +2844,10 @@ export const fr = {
     "Le compte {compte} doit prolonger son rattachement {parent} : « {parent}1 », « {parent}2 », et ainsi de suite.",
   "refus.plan.compte_officiel":
     "Le compte {compte} est officiel (NC 01) : son code, son libellé et son rattachement ne se modifient pas. Ouvrez une subdivision d’extension.",
+  "refus.plan.controle_du_modele":
+    "Le modèle « {modele} » touche le rôle {role}, que le contrôle « {controle} » interdit.",
+  "refus.plan.controle_du_role":
+    "Le rôle {role} admet une classe de comptes que le contrôle « {controle} » interdit.",
   "refus.plan.classe_du_role":
     "Le rôle « {role} » ({code}) n’admet que la ou les classes {classes} : le compte {compte} est en classe {classe}.",
   "refus.tiers.compte_non_collectif":
