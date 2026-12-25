@@ -131,11 +131,11 @@ export function refermerLeCoupeCircuit(): void {
  */
 /**
  * Le service dit `{"occupe": true}` quand il lit déjà une pièce et que l'attente
- * dépasse `OCR_ATTENTE_MAX_S` (`infra/ocr/service.py`). Il est VIVANT : seule CETTE
- * pièce bascule sur l'autre lecteur ; le coupe-circuit, lui, reste fermé —
- * sinon une rafale de captures enverrait toutes les suivantes, pendant une
- * minute, sur le modèle payant. Sans autre lecteur, c'est une panne comme une
- * autre : la file durable la rejoue.
+ * dépasse `OCR_ATTENTE_MAX_S` (`infra/ocr/service.py`). Il est VIVANT : le
+ * coupe-circuit reste fermé, et la pièce ne change PAS de lecteur — une rafale
+ * de captures enverrait sinon des pages entières chez le fournisseur du modèle
+ * de vision, sans que personne ne l'ait décidé (25 décembre 2026). C'est une
+ * panne passagère comme une autre : la file durable la rejoue.
  */
 export class SecondLecteurOccupe extends PanneFournisseur {
   constructor() {

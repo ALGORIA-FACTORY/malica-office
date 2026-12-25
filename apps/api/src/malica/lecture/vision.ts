@@ -714,8 +714,10 @@ async function releverDesPages(
      * et c'est le seul recours qui reste.
      */
     if (!(e instanceof PanneFournisseur) || !visionDisponible()) throw e;
-    // Occupé n'est pas tombé : cette pièce seule change de lecteur.
-    if (!(e instanceof SecondLecteurOccupe)) ouvrirLeCoupeCircuit();
+    // Occupé n'est pas tombé : la panne remonte et la file rejoue la lecture. Une saturation de
+    // notre machine n'envoie jamais une page chez un fournisseur extérieur (25 décembre 2026).
+    if (e instanceof SecondLecteurOccupe) throw e;
+    ouvrirLeCoupeCircuit();
     console.error(
       `[lecture] PaddleOCR indisponible (${e.message}) : bascule sur le modèle de vision`,
     );
