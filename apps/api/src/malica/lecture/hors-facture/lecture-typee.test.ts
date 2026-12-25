@@ -13,6 +13,7 @@ import pg from "pg";
 import { deviseDEssai } from "../../../scan/devise-d-essai.ts";
 import { jetonsDuSudoku, type ContexteDuSudoku } from "../sudoku.ts";
 import { chargerLePlan, contexteDeLaGrille, lireAvecLaGrille, type NomDePlan } from "./jeu.ts";
+import { planDesLignes } from "./pieces-juridiques.ts";
 import {
   jetonsDuReleveARelire,
   lireLaPieceTypee,
@@ -27,7 +28,7 @@ describe("la pièce typée", { skip: !BASE }, () => {
   const contextes = new Map<string, ContexteDuSudoku>();
   before(async () => {
     pool = new pg.Pool({ connectionString: BASE });
-    for (const g of ["pv_ago", "releve_bancaire"])
+    for (const g of ["pv_ago", "releve_bancaire", "statuts"])
       contextes.set(g, (await contexteDeLaGrille(pool, g)).contexte);
   });
   after(async () => {
@@ -72,6 +73,23 @@ describe("la pièce typée", { skip: !BASE }, () => {
     assert.equal(t.champs["resultat_a_affecter"]?.statut, "prouve");
     assert.equal(t.champs["report_a_nouveau_nouveau"]?.valeur, "89178743");
     assert.equal(t.champs["report_a_nouveau_nouveau"]?.statut, "prouve");
+  });
+
+  it("statuts : un objet dont un mot a pu être mal lu reste à vérifier, bien lu il est conforme", () => {
+    const contexte = contextes.get("statuts")!;
+    const objet = (texte: string) => {
+      const plan = planDesLignes([
+        { texte: "STATUTS", taille: 1.5 },
+        { texte: `La société a pour objet ${texte}.` },
+      ]);
+      const jetons = jetonsDuSudoku(plan, deviseDEssai(3), contexte, false);
+      return lireLaPieceTypee(lireAvecLaGrille(plan, contexte), jetons, contexte, 3).champs[
+        "objet_social"
+      ];
+    };
+    assert.equal(objet("la formation et le conseil")?.statut, "conforme");
+    assert.equal(objet("la fornstion et le conseil")?.valeur, "la fornstion et le conseil");
+    assert.equal(objet("la fornstion et le conseil")?.statut, "signale");
   });
 
   it("PV : une phrase sans preuve est « conforme », jamais « prouvée »", () => {

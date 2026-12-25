@@ -144,10 +144,20 @@ export function lireLaPieceTypee(
   //    prouvée) : aucune des deux ne s'affirme, le champ est signalé (audit OCR du 8 décembre
   //    2026, E-13 : la date de clôture lue comme date d'assemblée, la phrase de l'assemblée
   //    ignorée). Une valeur PROUVÉE par le moteur n'est jamais remplacée.
+  //    Un texte libre dont un mot a pu être mal lu (`JetonDuSudoku.douteux`) n'a rien pour le
+  //    prouver : il reste à vérifier, comme le moteur le fait de ses propres textes (`assurance`).
   const motifs = lireParLesMotifs(jetons, contexte, decimales);
+  const textes = new Set(
+    contexte.grille.champs.filter((c) => c.type === "texte").map((c) => c.code),
+  );
+  const douteux = new Set(jetons.filter((j) => j.douteux).map((j) => `${j.page}:${j.ordinal}`));
+  const statutLu = (code: string, refs: readonly RefDeJeton[]): "conforme" | "signale" =>
+    textes.has(code) && refs.some((r) => douteux.has(`${r.page}:${r.ordinal}`))
+      ? "signale"
+      : "conforme";
   for (const [code, v] of Object.entries(motifs.champs)) {
     const lu = champs[code];
-    if (!lu) champs[code] = { ...v, statut: "conforme" };
+    if (!lu) champs[code] = { ...v, statut: statutLu(code, v.refs) };
     else if (lu.statut === "conforme" && lu.valeur !== v.valeur)
       champs[code] = { ...lu, statut: "signale" };
   }
@@ -185,7 +195,7 @@ export function lireLaPieceTypee(
       ? releve.lignes.map((l) => ({ ...l }))
       : motifs.rangees.map((r) =>
           Object.fromEntries(
-            Object.entries(r).map(([code, v]) => [code, { ...v, statut: "conforme" as const }]),
+            Object.entries(r).map(([code, v]) => [code, { ...v, statut: statutLu(code, v.refs) }]),
           ),
         );
 
