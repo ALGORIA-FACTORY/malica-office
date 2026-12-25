@@ -538,14 +538,19 @@ async function lireLesMentionsHorsDevise(db: Requete): Promise<string[]> {
 function normaliserLaLecture(l: LectureAJuger, r: ReferentielDuJugement): ResultatNormalisation {
   const { payload } = l;
   /*
-   * La personne a dit la devise : un montant imprimé dans une AUTRE ne se lit pas à sa valeur
-   * faciale (« 4 080,000 TND » n'est pas 4 080 euros). Il manque, et se saisit.
+   * La personne a dit la devise, et c'est elle qui décide. Sur une pièce à deux devises, un montant
+   * imprimé dans l'AUTRE ne se lit pas à sa valeur faciale (« 4 080,000 TND » n'est pas 4 080
+   * euros) : il manque, et se saisit. Quand aucun montant ne porte la devise dite, la personne
+   * contredit la marque imprimée ou lue de travers : les montants se lisent dans la sienne.
    */
+  const devisesDe = (texte: string | null) =>
+    devisesDesLignes([texte ?? ""], r.devises[0]?.marques ?? [], []);
+  const dite = l.deviseDite;
+  const ecarterLesAutres =
+    !!dite && textesDesMontants(l).some((texte) => devisesDe(texte).includes(dite));
   const brut = (champ: string): string | null => {
     const texte = l.imprime(champ);
-    if (!l.deviseDite || texte === null) return texte;
-    const autre = devisesDesLignes([texte], r.devises[0]?.marques ?? [], []);
-    return autre.some((d) => d !== l.deviseDite) ? null : texte;
+    return ecarterLesAutres && devisesDe(texte).some((d) => d !== dite) ? null : texte;
   };
   const p = r.parametres;
   const lignes = payload.lines ?? [];

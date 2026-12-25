@@ -307,6 +307,32 @@ describe("la devise d'une pièce se dit", { skip: !BASE_CONFIGUREE }, () => {
     assert.notEqual(rows[0]!.n.montants.ttc, 404600);
   });
 
+  it("la devise dite l'emporte sur celle que tous les montants portent, même rejugée", async () => {
+    const id = await transmise({
+      ht: ["1", "000,00 €"],
+      tva: "190,00 €",
+      ttc: ["1", "190,00 €"],
+      lue: "EUR",
+    });
+    await dire(id, "TND");
+    const attendu = async () => {
+      const r = (await proposition(id)) as Ok;
+      assert.equal(r.ok, true, JSON.stringify(r));
+      assert.deepEqual([r.devise?.code, r.devise?.origine], ["TND", "dite"]);
+      assert.deepEqual(
+        r.proposition.lignes.map((l) => [l.debit, l.credit]),
+        [
+          ["1000.000", "0"],
+          ["190.000", "0"],
+          ["0", "1190.000"],
+        ],
+      );
+    };
+    await attendu();
+    await cabinetFait("capture.analyser", id);
+    await attendu();
+  });
+
   it("une devise que le référentiel ne connaît pas est refusée", async () => {
     const id = await transmise();
     await assert.rejects(dire(id, "ZZZ"), /refus\.precision\.devise_inconnue/);
