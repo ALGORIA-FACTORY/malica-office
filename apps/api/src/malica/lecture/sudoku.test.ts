@@ -1612,7 +1612,7 @@ describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () =
         };
       },
     );
-    return { r: await sudoku.relireLesCellules([...plan], releve), envoyees };
+    return { r: await sudoku.relireLesCellules([...plan], releve), envoyees, sudoku };
   };
 
   it("la facture réelle du jeu d'or : une désignation incertaine n'empêche plus de garder des montants prouvés", async () => {
@@ -1696,6 +1696,23 @@ describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () =
     assert.equal(lue.r.tokens[total]!.text, juste[total]!.text);
     assert.equal(lue.r.tokens[total]!.luPar, "claude-haiku-5-5");
     assert.equal(jouer(lue.r.tokens).issue, "prouvee", "le calcul prouve la pièce relue");
+
+    // Prouvée par le calcul, mais sur un chiffre que le modèle a ÉCRIT : ce champ s'inscrit
+    // signalé, la pièce avec lui, et le journal le dit.
+    const rendue = await lue.sudoku.lire({
+      tokens: lue.r.tokens,
+      lecteur: "paddle",
+      selection: { ...(JEU_D_OR[0]!.designation as object), document_date: null },
+    } as unknown as VisionRead);
+    const inscrits = lue.sudoku.champsAInscrire(rendue)!;
+    const ecrit = juste[total]!;
+    const duModele = inscrits.champs.filter((c) =>
+      c.citations.some((r) => "page" in r && r.page === ecrit.page && r.ordinal === ecrit.ordinal),
+    );
+    assert.ok(duModele.length > 0);
+    for (const c of duModele) assert.equal(c.statut, "signale", String(c.champ));
+    assert.equal(inscrits.issue, "signalee");
+    assert.equal(lue.sudoku.verdict(rendue)?.issue, "signalee");
 
     // Coupée : rien ne part, et la pièce reste non prouvée.
     const coupe = await relireAvecLIa(juste, fausse, (t) => t, 0);

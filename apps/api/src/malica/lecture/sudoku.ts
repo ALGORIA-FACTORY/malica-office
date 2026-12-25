@@ -1960,6 +1960,31 @@ function sansPreuveCarTronquee(lus: ChampsLusAInscrire): ChampsLusAInscrire {
 }
 
 /**
+ * Un champ qui cite un mot ÉCRIT par un modèle de vision (`PageToken.luPar`) n'est jamais affirmé :
+ * le modèle a pu écrire justement le chiffre qui ferme les sommes. La même règle que le moteur
+ * applique à un lecteur génératif, mot par mot. Il s'inscrit signalé, et la pièce avec lui. Le
+ * plan gardé en base ne nomme pas l'auteur du mot : il y porte une confiance nulle, qu'aucun
+ * lecteur local ne donne à un mot qu'il a lu (`avecLesLecturesDeLIa`).
+ */
+function sansPreuveParUnModele(
+  lus: ChampsLusAInscrire,
+  tokens: readonly PageToken[],
+): ChampsLusAInscrire {
+  const ecrits = new Set(
+    tokens.filter((t) => t.luPar || t.confidence === 0).map((t) => `${t.page}:${t.ordinal}`),
+  );
+  const affirme = (c: ChampLuAInscrire): boolean =>
+    (c.statut === "prouve" || c.statut === "conforme") &&
+    c.citations.some((r) => "page" in r && ecrits.has(`${r.page}:${r.ordinal}`));
+  if (!lus.champs.some(affirme)) return lus;
+  return {
+    ...lus,
+    issue: issueSansPreuve(lus.issue),
+    champs: lus.champs.map((c) => (affirme(c) ? { ...c, statut: "signale" } : c)),
+  };
+}
+
+/**
  * La grille facture a-t-elle prise sur la pièce ? Son arithmétique y trouve une issue (prouvée,
  * signalée ou ambiguë), ou des lignes d'articles. Une pièce où elle ne trouve rien, et qu'aucun
  * titre ni aucune déclaration ne désigne, n'est pas lue comme une facture.
@@ -3002,7 +3027,10 @@ export function creerLeSudoku(
             piece.devise.decimales,
             { tronque: (lecture.pagesNonLues ?? 0) > 0 },
           );
-          lus.set(lecture, champsLusDeLaPieceTypee(piece, typee.ctx, lue));
+          lus.set(
+            lecture,
+            sansPreuveParUnModele(champsLusDeLaPieceTypee(piece, typee.ctx, lue), lecture.tokens),
+          );
           return lecture;
         }
         /*
@@ -3014,12 +3042,13 @@ export function creerLeSudoku(
          * date d'opération, un identifiant unique un registre de commerce.
          */
         const tronque = (lecture.pagesNonLues ?? 0) > 0;
-        const aInscrire =
+        const inscrits =
           grilleTypee === null && !laFactureSeReconnait(sortie)
             ? lueSansGrille(piece, ctx)
             : tronque
               ? sansPreuveCarTronquee(champsLusAInscrire(piece, ctx, sortie))
               : champsLusAInscrire(piece, ctx, sortie);
+        const aInscrire = sansPreuveParUnModele(inscrits, lecture.tokens);
 
         /*
          * SANS MODÈLE, LA PREUVE DÉSIGNE, quel que soit le mode du dossier.
@@ -3050,7 +3079,9 @@ export function creerLeSudoku(
         verdicts.set(
           rendue,
           verdictDuSudoku(
-            tronque ? { ...sortie, issue: issueSansPreuve(sortie.issue) } : sortie,
+            tronque || aInscrire !== inscrits
+              ? { ...sortie, issue: issueSansPreuve(sortie.issue) }
+              : sortie,
             ctx,
             jetons,
             rendue !== lecture,
@@ -3086,7 +3117,7 @@ export function creerLeSudoku(
         tronque: (releve.pagesNonLues ?? 0) > 0,
       });
       await api.rpc<void>("capture", "inscrireChampsLus", [
-        champsLusDeLaPieceTypee(piece, typee.ctx, lue),
+        sansPreuveParUnModele(champsLusDeLaPieceTypee(piece, typee.ctx, lue), tokens),
       ]);
       return "relue";
     },
