@@ -37,7 +37,7 @@ import { montantAVerifier, rendreLaValeur, type MiseEnForme } from "@/lib/ecran-
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { dateEnChiffres, montant } from "@/lib/lisible";
 import { motifsParGeste } from "@/lib/motifs-du-retour";
-import { pairesProposees } from "@/lib/paires-proposees";
+import { joursAvecTolerance, pairesProposees } from "@/lib/paires-proposees";
 import {
   cartesDeChamps,
   estUnReleve,
@@ -632,7 +632,6 @@ function LignesALaBanque({
 }) {
   const { t } = useI18n();
   const jours = lignes.map((l) => l.at.slice(0, 10)).sort();
-  const [from, to] = [jours[0]!, jours.at(-1)!];
   const pack = useQuery({
     queryKey: ["ref-pack", jurisdiction],
     queryFn: () => office().referential.activePack(jurisdiction),
@@ -642,6 +641,12 @@ function LignesALaBanque({
     queryFn: () => office().referential.socleParams(pack.data!.id),
     enabled: Boolean(pack.data),
   });
+  // Une écriture du lendemain peut répondre à la dernière ligne du relevé.
+  const { from, to } = joursAvecTolerance(
+    jours[0]!,
+    jours.at(-1)!,
+    params.data?.rapprochementToleranceJours ?? 0,
+  );
   const ecritures = useQuery<BankBookLine[]>({
     queryKey: ["banque-book", client.tenantId, compte?.accountCode, from, to],
     queryFn: () =>
@@ -651,7 +656,7 @@ function LignesALaBanque({
         from,
         to,
       }),
-    enabled: compte !== null,
+    enabled: compte !== null && params.data !== undefined,
   });
   const paires =
     params.data && ecritures.data && compte
