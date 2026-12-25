@@ -2965,6 +2965,11 @@ export function creerLeSudoku(
 
     async lire(lecture) {
       let jour: string | null = null;
+      /*
+       * Personne n'a rien désigné (`sansModele`), ou la grille d'un autre type l'est : seuls les
+       * champs du moteur portent alors la lecture. S'il tombe, il n'y a rien à rendre.
+       */
+      let lueParLeMoteurSeul = lecture.sansModele !== undefined;
       try {
         if (!piece.devise) throw new Error("la devise du dossier est absente du référentiel");
         jour = jourDeLaLecture(lecture, piece.recueLe, piece.dates);
@@ -2982,6 +2987,7 @@ export function creerLeSudoku(
          */
         const grilleTypee = grilleDesignee(lecture.tokens, ctx);
         if (grilleTypee !== null && grilleTypee !== GRILLE_DE_LA_LECTURE_CITEE) {
+          lueParLeMoteurSeul = true;
           const typee = await resoudreAuJour(
             lecture.tokens,
             jour,
@@ -3055,6 +3061,8 @@ export function creerLeSudoku(
       } catch (e: unknown) {
         if (jour !== null) oublier(jour);
         console.error(`sudoku : lecture non prouvée — pièce ${piece.pieceId} : ${message(e)}`);
+        // Rendue, cette lecture s'inscrirait vide et réussie : l'échec se dit, et la file le garde.
+        if (lueParLeMoteurSeul) throw e;
         verdicts.set(lecture, { ...SANS_VERDICT, erreur: e instanceof Error ? e.name : typeof e });
         return lecture;
       }

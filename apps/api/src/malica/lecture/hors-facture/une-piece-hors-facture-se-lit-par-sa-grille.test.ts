@@ -53,6 +53,8 @@ describe(
       plan: NomDePlan,
       modifier?: (p: ReturnType<typeof chargerLePlan>) => ReturnType<typeof chargerLePlan>,
       typeDeclare?: string,
+      /** La grille que la base ne rend pas : la lecture tombe après avoir reconnu le type. */
+      grilleEnPanne?: string,
     ) {
       const inscrits: ChampsLusAInscrire[] = [];
       const grillesLues: string[] = [];
@@ -60,6 +62,7 @@ describe(
         {
           async rpc<T>(_d: string, methode: string, args: unknown[] = []): Promise<T> {
             if (methode === "contexteSudoku") {
+              if (args[2] === grilleEnPanne) throw new Error("la grille ne se lit pas");
               const c = await pool.connect();
               try {
                 grillesLues.push(String(args[2]));
@@ -129,6 +132,13 @@ describe(
       assert.equal(v("votes_pour", 3)?.valeur, "2000");
       assert.equal(v("votes_pour", 3)?.statut, "prouve");
       assert.equal(i.champs.filter((c) => c.champ === "resolution_numero").length, 4);
+    });
+
+    it("un relevé dont la grille tombe en panne : la lecture échoue, elle ne se rend pas vide", async () => {
+      await assert.rejects(
+        lire("releve-credits", undefined, undefined, "releve_bancaire"),
+        /la grille ne se lit pas/,
+      );
     });
 
     it("un relevé : inscrit sous releve_bancaire, ses lignes, sa fermeture", async () => {
