@@ -26,7 +26,10 @@ comment on column capture.pieces.type_declare is
 grant select (type_declare) on capture.pieces to authenticated;
 grant insert (type_declare) on capture.pieces to portier;
 
--- Les pièces déjà importées : le type déclaré est dans la trace de leur capture.
+-- Les pièces déjà importées : le type déclaré est dans la trace de leur capture. Une version
+-- remplacée ne se touche pas (`app.une_version_precedente_ne_bouge_plus`) : elle ne se relit plus,
+-- et sa version courante porte son propre type. Sans cette condition, une seule version remplacée
+-- arrêtait le déploiement (25 décembre 2026).
 update capture.pieces p
    set type_declare = e.payload->>'document_kind'
   from audit.event_log e
@@ -35,6 +38,7 @@ update capture.pieces p
    and e.object_id = p.id
    and p.source_piece_id is null
    and p.type_declare is null
+   and not exists (select 1 from capture.remplacements r where r.piece_id = p.id)
    and e.payload->>'document_kind' in (select d.code from ref.document_types d);
 
 create or replace function public.capture_piece_register(
