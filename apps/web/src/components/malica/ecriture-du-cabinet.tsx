@@ -567,7 +567,7 @@ export function EcritureDuCabinet({
         !proposition.ok &&
         proposition.raisonCode !== "taux_de_change" &&
         proposition.raisonCode !== "facture_d_origine" &&
-        tauxOfferts(proposition, articlesLus).length === 0 ? (
+        tauxOfferts(proposition).length === 0 ? (
         proposition.raisonCode === "date_hors_referentiel" ? (
           /*
            * Une date hors de tout pack — le plus souvent mal lue : une alerte
