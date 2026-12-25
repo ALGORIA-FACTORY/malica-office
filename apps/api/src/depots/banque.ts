@@ -34,14 +34,16 @@ import {
   cleDeLaLigneLue,
   releveAImporter,
   ribDuCompte,
+  enTeteDuReleve,
   type ChampLuDuReleve,
-  type ReleveAImporter,
+  type ReleveLu,
 } from "@malica/socle/engines/banque/releve-a-importer";
 import { D, toFixedStr } from "@malica/socle/domain/decimal";
 import type {
   BankStatementLine,
   EcritureDeLigne,
   ReleveDUnePiece,
+  ReleveDuDossier,
 } from "@malica/socle/ports/repositories";
 import { estUnSensDeFacture } from "@malica/socle/sens-de-la-piece";
 
@@ -278,6 +280,9 @@ export function lotDuReleveLu(pieceId: string): string {
   return `releve_lu:${pieceId}`;
 }
 
+/** Les relevés lus que l'écran d'import propose, au plus : les plus récents d'un dossier. */
+const RELEVES_LUS_MAX = 50;
+
 /**
  * Le relevé que la dernière lecture d'une pièce a lu, et s'il se propose à l'import
  * (arbitrage du 19 décembre 2026 : relevé fermé et prouvé seulement). La lecture passe
@@ -290,7 +295,7 @@ async function releveDeLaPiece(
   db: Requete,
   tenantId: string,
   pieceId: string,
-): Promise<ReleveAImporter | null> {
+): Promise<ReleveLu | null> {
   if (!FORME_UUID.test(pieceId)) return null;
   return (await relevesDesPieces(db, [{ id: pieceId, tenantId }])).get(pieceId) ?? null;
 }
@@ -299,8 +304,8 @@ async function releveDeLaPiece(
 export async function relevesDesPieces(
   db: Requete,
   pieces: ReadonlyArray<{ id: string; tenantId: string }>,
-): Promise<Map<string, ReleveAImporter>> {
-  const releves = new Map<string, ReleveAImporter>();
+): Promise<Map<string, ReleveLu>> {
+  const releves = new Map<string, ReleveLu>();
   if (pieces.length === 0) return releves;
   const ids = pieces.map((p) => p.id);
   const { rows: lus } = await db.query<{
@@ -358,7 +363,10 @@ export async function relevesDesPieces(
       structure,
       (c) => ({ champ: c.champ, rang: c.rang, valeur: c.valeur, statut: "conforme" }),
     );
-    releves.set(id, releveAImporter(champs, structure, exposant, corrige));
+    releves.set(id, {
+      ...releveAImporter(champs, structure, exposant, corrige),
+      entete: enTeteDuReleve(champs, structure, exposant),
+    });
   }
   return releves;
 }
@@ -503,6 +511,65 @@ export const banque = {
    * l'empêche, et le compte que son RIB désigne (un seul compte du dossier, sinon aucun : la
    * personne choisit). Rien n'est écrit.
    */
+  /**
+   * Les relevés lus d'un dossier (maquette « Importer un relevé lu », 23 décembre 2026) : les
+   * pièces dont la dernière lecture tient sous une grille de relevé, ou dont le type est celui d'une
+   * telle grille — la preuve « releve » de `ref.grille_preuves` les désigne, aucun type n'est écrit
+   * ici (R4). Chacune est jugée par le Socle comme à l'import ; ses lignes déjà à la banque, et le
+   * compte que son RIB désigne, viennent avec. Les pièces archivées ou remplacées n'y sont pas.
+   * Sous l'identité de l'appelant : qui ne lit pas le dossier n'en voit rien.
+   */
+  async relevesLus(db: Requete, tenantId: string): Promise<ReleveDuDossier[]> {
+    const { rows } = await db.query<{
+      id: string;
+      recue_le: string;
+      source: string;
+      page_count: number | null;
+    }>(
+      `with grilles_de_releve as (
+         select p.grille_id from ref.grille_preuves p where p.expression->>'op' = 'releve')
+       select pv.id, pv.recue_le::text as recue_le, pv.source, pv.page_count
+         from pieces_v pv
+        where pv.tenant_id = $1
+          and pv.archivee_le is null and pv.remplacee_par is null
+          and (exists (select 1 from capture.champs_lus l
+                        where l.piece_id = pv.id
+                          and l.grille_id in (select grille_id from grilles_de_releve))
+               or exists (select 1 from ref.grilles g
+                           where g.document_type = pv.document_kind
+                             and g.id in (select grille_id from grilles_de_releve)))
+        order by pv.created_at desc, pv.id
+        limit $2`,
+      [tenantId, RELEVES_LUS_MAX],
+    );
+    if (rows.length === 0) return [];
+    const ids = rows.map((r) => r.id);
+    const lus = await relevesDesPieces(
+      db,
+      ids.map((id) => ({ id, tenantId })),
+    );
+    const aLaBanque = await lignesDesReleves(db, ids);
+    const comptes = (await banque.listAccounts(db, tenantId)).filter((c) => c.active);
+    const compteAOuvrir = await compteDeLaBanque(db, tenantId);
+    return rows.flatMap((r) => {
+      const releve = lus.get(r.id);
+      if (!releve) return [];
+      const designes = comptes.filter((c) => ribDuCompte(releve.rib, c.iban) === true);
+      return [
+        {
+          ...releve,
+          pieceId: r.id,
+          recueLe: r.recue_le,
+          source: r.source,
+          pages: r.page_count === null ? null : Number(r.page_count),
+          compteId: designes.length === 1 ? designes[0]!.id : null,
+          importees: aLaBanque.get(r.id) ?? [],
+          compteAOuvrir,
+        },
+      ];
+    });
+  },
+
   async releveLu(db: Requete, tenantId: string, pieceId: string): Promise<ReleveDUnePiece | null> {
     const releve = await releveDeLaPiece(db, tenantId, pieceId);
     if (!releve) return null;

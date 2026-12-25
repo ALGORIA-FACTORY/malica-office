@@ -21,7 +21,7 @@
  *
  * Module pur : aucune base, aucun réseau.
  */
-import type { ChampLuDuReleve, StructureDuReleve } from "./releve-a-importer.ts";
+import { soldeSigne, type ChampLuDuReleve, type StructureDuReleve } from "./releve-a-importer.ts";
 
 const ENTIER = /^-?\d+$/u;
 const DATE_ISO = /^\d{4}-\d{2}-\d{2}$/u;
@@ -29,16 +29,6 @@ const DATE_ISO = /^\d{4}-\d{2}-\d{2}$/u;
 const entier = (v: string | null | undefined): bigint | null =>
   v !== null && v !== undefined && ENTIER.test(v.trim()) ? BigInt(v.trim()) : null;
 const absolu = (v: bigint) => (v < 0n ? -v : v);
-
-/** Le montant signé d'un solde : son sens dit (« C », « credit », « D »…), ou zéro qui n'en a pas. */
-function soldeSigne(valeur: string | null | undefined, sens: string | null | undefined) {
-  const v = entier(valeur);
-  if (v === null) return null;
-  if (v === 0n) return 0n;
-  if (sens && /^\s*d/iu.test(sens)) return -absolu(v);
-  if (sens && /^\s*c/iu.test(sens)) return absolu(v);
-  return null;
-}
 
 export function rejugerLeReleve<
   T extends ChampLuDuReleve & {

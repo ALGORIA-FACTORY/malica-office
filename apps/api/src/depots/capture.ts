@@ -61,7 +61,10 @@ import {
   lireLesDevises,
   lireParametres,
 } from "../scan/analyse.ts";
-import { REFERENCES_QUI_TRANCHENT_LE_SENS } from "../fabrique/recette.ts";
+import {
+  REFERENCE_DE_L_IDENTIFIANT_ETRANGER,
+  REFERENCES_QUI_TRANCHENT_LE_SENS,
+} from "../fabrique/recette.ts";
 import { baseDeLaRetenue } from "../scan/base-de-la-retenue.ts";
 import { lignesQuiNeTiennentPas } from "../scan/coherence-des-lignes.ts";
 import type { ResultatNormalisation } from "../scan/normaliser-montants.ts";
@@ -363,6 +366,37 @@ function matriculesLus(payload: unknown) {
   };
   const [emetteur, client] = REFERENCES_QUI_TRANCHENT_LE_SENS;
   return { emetteur: lu(emetteur), client: lu(client) };
+}
+
+/**
+ * L'identifiant fiscal ÉTRANGER du client (migration 20261231685000) : celui que la personne a dit
+ * au crayon (« PAYS:IDENTIFIANT ») l'emporte sur celui que le moteur a lu, dont le pays se déduit
+ * de la forme (`app.identifiant_fiscal_dans_le_texte`, qui ôte le libellé cité avec lui). Une forme reconnue n'est pas un identifiant
+ * vérifié : rien ici ne le dit vérifié. Jamais mêlé aux matricules.
+ */
+async function identifiantEtranger(
+  db: Requete,
+  payload: unknown,
+  dit: string | undefined,
+): Promise<{ pays: string | null; valeur: string; champ: string; dit: boolean } | null> {
+  const champ = `references.${REFERENCE_DE_L_IDENTIFIANT_ETRANGER}`;
+  const deux = dit?.indexOf(":") ?? -1;
+  if (dit && deux > 0)
+    return { pays: dit.slice(0, deux), valeur: dit.slice(deux + 1), champ, dit: true };
+  const references = ((payload as Record<string, unknown> | null | undefined)?.["references"] ??
+    {}) as Record<string, unknown>;
+  const lu = references[REFERENCE_DE_L_IDENTIFIANT_ETRANGER];
+  if (typeof lu !== "string" || lu.trim() === "") return null;
+  // La lecture cite le jeton entier (« VAT:FR… ») : seul l'identifiant d'une forme connue se
+  // rend, avec son pays ; sinon le texte lu tel quel, sans pays.
+  const { rows } = await db.query<{ pays: string; valeur: string }>(
+    `select pays, valeur from app.identifiant_fiscal_dans_le_texte($1, current_date)`,
+    [lu],
+  );
+  const trouve = rows[0];
+  return trouve
+    ? { pays: trouve.pays, valeur: trouve.valeur, champ, dit: false }
+    : { pays: null, valeur: lu.trim(), champ, dit: false };
 }
 
 /**
@@ -1792,6 +1826,11 @@ export const capture = {
        * les cite : les clés sont celles du contrat de lecture, une seule fois définies.
        */
       matricules: matriculesLus(payloadRendu),
+      identifiantEtranger: await identifiantEtranger(
+        db,
+        payloadRendu,
+        precisions[`references.${REFERENCE_DE_L_IDENTIFIANT_ETRANGER}`],
+      ),
       suivi: suivi[0] ? versSuivi(suivi[0] as Record<string, unknown>) : null,
       circuit: circuit[0] ? versCircuit(circuit[0] as Record<string, unknown>) : null,
       montantsDuCabinet: duCabinet,

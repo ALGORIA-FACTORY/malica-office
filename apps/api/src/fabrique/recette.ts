@@ -230,6 +230,9 @@ export const REFERENCES_QUI_TRANCHENT_LE_SENS = [
   "matricule_fiscal_client",
 ] as const;
 
+/** L'identifiant fiscal ÉTRANGER du client d'une vente : défini une fois, dans le Socle. */
+export { REFERENCE_DE_L_IDENTIFIANT_ETRANGER } from "@malica/socle/identifiant-etranger";
+
 /**
  * Le numéro de la facture qu'un AVOIR corrige, quand il l'imprime (1er novembre
  * 2026, réglage `avoirs.traitement` = `lie_facture`). L'invite le demande au

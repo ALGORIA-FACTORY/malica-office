@@ -134,6 +134,23 @@ export const referentiel = {
   },
 
   /**
+   * Les pays de l'identifiant fiscal d'un client étranger (migration 20261231685000) : ceux dont
+   * la forme est en base, et ceux des indicatifs téléphoniques. Aucun pays écrit ici.
+   */
+  async paysDesIdentifiantsFiscaux(db: Requete) {
+    const { rows } = await db.query<{ pays: string; forme_connue: boolean }>(
+      `select pays, bool_or(forme) as forme_connue
+         from (select pays, true as forme from ref.identifiants_fiscaux_etrangers
+                where valid_from <= current_date and (valid_to is null or valid_to >= current_date)
+               union all
+               select pays, false from ref.indicatifs_telephoniques) p
+        group by pays
+        order by pays`,
+    );
+    return rows.map((r) => ({ pays: r.pays, formeConnue: r.forme_connue }));
+  },
+
+  /**
    * Ce que la base dit d'un téléphone saisi, pour ce pays : le numéro au format
    * international, ou la raison du refus. La même règle que la porte qui l'écrit.
    */

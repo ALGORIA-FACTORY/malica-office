@@ -141,6 +141,64 @@ export function releveAImporter(
   return { importable: true, rib: ribLu, lignes };
 }
 
+/** Le montant signé d'un solde, en unités mineures : son sens dit (« C », « credit », « D »…), ou zéro qui n'en a pas. */
+export function soldeSigne(
+  valeur: string | null | undefined,
+  sens: string | null | undefined,
+): bigint | null {
+  const v = valeur?.trim();
+  if (!v || !ENTIER.test(v)) return null;
+  const n = BigInt(v);
+  const a = n < 0n ? -n : n;
+  if (a === 0n) return 0n;
+  if (sens && /^\s*d/iu.test(sens)) return -a;
+  if (sens && /^\s*c/iu.test(sens)) return a;
+  return null;
+}
+
+/** Ce que l'en-tête d'un relevé lu dit de lui, pour le nommer et le récapituler avant l'import. */
+export interface EnTeteDuReleve {
+  banque: string | null;
+  /** Les bornes de la période, en date ISO. */
+  debut: string | null;
+  fin: string | null;
+  /** Les soldes signés, en décimal de la devise ; `null` : non lu ou sans sens. */
+  soldeInitial: string | null;
+  soldeFinal: string | null;
+}
+
+/** Un relevé lu : s'il s'importe, et ce que son en-tête dit de lui. */
+export type ReleveLu = ReleveAImporter & { entete: EnTeteDuReleve };
+
+/** L'en-tête d'un relevé lu, par les codes de sa preuve P12 (aucun écrit ici, R4). */
+export function enTeteDuReleve(
+  champs: readonly ChampLuDuReleve[],
+  s: StructureDuReleve,
+  decimales: number,
+): EnTeteDuReleve {
+  const tete = (c: string | undefined) =>
+    c === undefined
+      ? null
+      : champs.find((x) => x.rang === null && x.champ === c)?.valeur?.trim() || null;
+  const jour = (c: string | undefined) => {
+    const v = tete(c);
+    return v && DATE_ISO.test(v) ? v : null;
+  };
+  const solde = (role: string, sens: string) => {
+    const v = soldeSigne(tete(s.soldes[role]), tete(s.soldes[sens]));
+    if (v === null) return null;
+    const d = depuisUniteMineure(Number(v < 0n ? -v : v), decimales);
+    return v < 0n ? `-${d}` : d;
+  };
+  return {
+    banque: tete(s.en_tete["banque"]),
+    debut: jour(s.periode?.["debut"]),
+    fin: jour(s.periode?.["fin"]),
+    soldeInitial: solde("initial", "sens_initial"),
+    soldeFinal: solde("final", "sens_final"),
+  };
+}
+
 /**
  * La clé d'idempotence d'une ligne de relevé lu : le compte (RIB lu, sinon le compte choisi),
  * la date, le montant signé et le rang. Réimporter le même relevé n'ajoute rien ; la base
