@@ -194,6 +194,67 @@ export function Vide({ titre, texte }: { titre: string; texte: string }) {
   );
 }
 
+/** Un état dit d'un carré de couleur et d'un mot : la couleur ne porte jamais seule le sens. */
+export function Marque({
+  ton,
+  children,
+}: {
+  ton: "ok" | "warn" | "stop" | "info" | "neutre";
+  children: ReactNode;
+}) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 text-[12.5px] font-medium",
+        ton === "neutre" ? "text-muted-foreground" : TON_DE_MARQUE[ton],
+      )}
+    >
+      <span aria-hidden className="h-2 w-2 shrink-0 bg-current" />
+      {children}
+    </span>
+  );
+}
+
+const TON_DE_MARQUE = {
+  ok: "text-etat-ok",
+  warn: "text-etat-warn",
+  stop: "text-etat-stop",
+  info: "text-etat-info",
+} as const;
+
+/** Un tableau de la tour : il défile dans sa carte, jamais la page. `fin` aligne une colonne de nombres. */
+export function Tableau({
+  legende,
+  colonnes,
+  children,
+}: {
+  legende: string;
+  colonnes: ReadonlyArray<{ libelle: string; fin?: boolean }>;
+  children: ReactNode;
+}) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-start text-[12.5px] [&_td]:border-t [&_td]:border-border [&_td]:py-2.5 [&_td]:pe-4 [&_td]:align-top">
+        <caption className="sr-only">{legende}</caption>
+        <thead className="text-muted-foreground">
+          <tr>
+            {colonnes.map((c) => (
+              <th
+                key={c.libelle}
+                scope="col"
+                className={cn("py-2 pe-4 font-medium", c.fin ? "text-end" : "text-start")}
+              >
+                {c.libelle}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>{children}</tbody>
+      </table>
+    </div>
+  );
+}
+
 /** L'en-tête d'un écran de la tour : un surtitre, un titre, et au plus une action. */
 export function EnTeteDeLaTour({
   surtitre,

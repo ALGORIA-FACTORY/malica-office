@@ -21,6 +21,7 @@ import {
   KeyRound,
   LayoutGrid,
   LifeBuoy,
+  ListChecks,
   Mail,
   MoonStar,
   Percent,
@@ -81,6 +82,14 @@ import { ReglerLePaiement, ReglerLesCgv } from "./paiement";
 import { LaPasseDeNuit, LeCompteDeService } from "./passe-de-nuit";
 import { ReglerLePlafondIa } from "./plafond-des-modeles";
 import { LeSupport } from "./support";
+import { LesRequisitions } from "./requisitions";
+import { LeSuiviDesLectures } from "./suivi-des-lectures";
+import { LaDepenseDuMois, LesPlafondsPropres } from "./depense-des-modeles";
+import {
+  JugerUneReponse,
+  LaQualiteDesReponses,
+  LesControlesAutomatiques,
+} from "./juger-les-reponses";
 
 /** Une section de réglage : son libellé de menu, son icône, ses cartes. */
 interface Section {
@@ -131,12 +140,19 @@ export const SECTIONS = {
   },
   licences: { libelle: "tour.menu.licences", icone: BadgeCheck, cartes: [LesLicences] },
   acces: { libelle: "tour.menu.acces", icone: ShieldCheck, cartes: [LAccesTotal] },
+  suivi: { libelle: "tour.menu.suivi", icone: ListChecks, cartes: [LeSuiviDesLectures] },
   pannes: { libelle: "tour.menu.pannes", icone: TriangleAlert, cartes: [LeJournalDesPannes] },
   nuit: { libelle: "tour.menu.nuit", icone: MoonStar, cartes: [LaPasseDeNuit] },
   modeles: {
     libelle: "tour.menu.modeles",
     icone: Gauge,
-    cartes: [LaChaineDeDesignation, LaLectureDesZones, ReglerLePlafondIa],
+    cartes: [
+      LaDepenseDuMois,
+      LesPlafondsPropres,
+      ReglerLePlafondIa,
+      LaChaineDeDesignation,
+      LaLectureDesZones,
+    ],
   },
   conseil: {
     libelle: "tour.menu.conseil",
@@ -147,6 +163,9 @@ export const SECTIONS = {
     libelle: "tour.menu.assistant",
     icone: MessagesSquare,
     cartes: [
+      JugerUneReponse,
+      LaQualiteDesReponses,
+      LesControlesAutomatiques,
       LePlafondDeLAssistant,
       LaRelectureDeLAssistant,
       LaConsigneDeLAssistant,
@@ -157,7 +176,7 @@ export const SECTIONS = {
   journal: { libelle: "tour.menu.journal", icone: ScrollText, cartes: [LeJournalDAudit] },
   gabarits: { libelle: "tour.menu.gabarits", icone: Mail, cartes: [LesGabaritsDeCourriel] },
   operateurs: { libelle: "tour.menu.operateurs", icone: UsersRound, cartes: [LesOperateurs] },
-  support: { libelle: "tour.menu.support", icone: LifeBuoy, cartes: [LeSupport] },
+  support: { libelle: "tour.menu.support", icone: LifeBuoy, cartes: [LeSupport, LesRequisitions] },
   catalogue: {
     libelle: "tour.menu.catalogue",
     icone: BookMarked,
@@ -222,9 +241,9 @@ export const MENU: ReadonlyArray<{ cle: string; libelle: MessageKey; entrees: En
   {
     cle: "lecture",
     libelle: "tour.menu.lecture",
-    entrees: (["pannes", "nuit", "modeles", "conseil", "assistant", "compte"] as const).map(
-      deSection,
-    ),
+    entrees: (
+      ["suivi", "pannes", "nuit", "modeles", "conseil", "assistant", "compte"] as const
+    ).map(deSection),
   },
 ];
 

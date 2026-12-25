@@ -6844,6 +6844,124 @@ export interface ClientVuParLeSupport {
   } | null;
 }
 
+/** Un groupe de lectures en attente : un dossier, un état, une cause, au-delà du seuil d'alerte. */
+export interface LectureEnAttente {
+  tenant_id: string;
+  dossier: string;
+  /** L'état du travail (`fabrique.etat_des_travaux_v`). */
+  etat: string;
+  motif: string | null;
+  pieces: number;
+  plus_ancienne_min: number;
+  seuil_min: number;
+  alerte: boolean;
+}
+
+/** Une étape de la lecture d'une pièce : jamais un montant, au plus un code. */
+export interface EtapeDuParcours {
+  le: string;
+  etape: string;
+  issue: "ok" | "refus" | "erreur" | "ignore";
+  duree_ms: number | null;
+  repetitions: number;
+  code: string | null;
+}
+
+/** Le chemin d'une pièce dans la lecture, vu de la tour. */
+export interface ParcoursDUnePiece {
+  piece: {
+    id: string;
+    societe: string;
+    type: string | null;
+    deposee_le: string;
+    etat: string;
+    pages: number | null;
+  };
+  etapes: EtapeDuParcours[];
+}
+
+/** Ce qu'une recette doit atteindre avant de lire seule : le seuil général, et celui de l'organisation. */
+export interface SeuilDeLecture {
+  code: string;
+  mesure: string;
+  sens: "min" | "max";
+  general: number;
+  propre: number | null;
+  modifiable: boolean;
+  motif: string | null;
+  arrete_le: string | null;
+}
+
+/** La dépense des modèles sur le mois civil, toutes organisations, en USD. */
+export interface DepenseIaDuMois {
+  total: number;
+  /** La somme des plafonds mensuels des fournisseurs ; `null` quand l'un d'eux se compte par jour. */
+  plafond: number | null;
+  modeles: Array<{
+    modele: string;
+    appels: number;
+    echecs: number;
+    latence_ms: number | null;
+    cout: number;
+  }>;
+}
+
+/** Une organisation dont le plafond de dépense est plus bas que le général. */
+export interface PlafondPropre {
+  organisation_id: string;
+  nom: string;
+  plafond: number;
+  depuis: string;
+}
+
+/** Trente jours de réponses de l'assistant, en nombres seulement. */
+export interface QualiteDeLAssistant {
+  justes: number;
+  fausses: number;
+  controles: Partial<Record<"retirer" | "completer" | "signaler", number>>;
+}
+
+export type AutoriteRequerante =
+  "recette_des_finances" | "controle_fiscal" | "justice" | "cnil_inpdp" | "client_lui_meme";
+export type PorteeDeRequisition = "metadonnees" | "archive" | "pieces";
+
+/** Une réquisition : deux signatures de deux opérateurs avant toute remise. */
+export interface RequisitionDeLaTour {
+  id: string;
+  societe: string;
+  autorite: AutoriteRequerante;
+  reference: string;
+  portee: PorteeDeRequisition;
+  motif: string;
+  ouverte_le: string;
+  close_le: string;
+  depose_par: string;
+  /** L'opérateur qui regarde est celui qui l'a déposée : il ne peut pas la signer aussi. */
+  depose_par_moi: boolean;
+  approuve_par: string | null;
+  approuve_le: string | null;
+  expiree: boolean;
+  servie_le: string | null;
+}
+
+/** Ce que rend la remise d'une réquisition : l'inventaire, vérifiable par empreinte. */
+export interface RequisitionServie {
+  requisition: string;
+  servie_le: string;
+  pieces: number;
+  inventaire: Array<Record<string, unknown>>;
+}
+
+/** Un établissement d'une société, vu de la tour. */
+export interface EtablissementDeLaTour {
+  id: string;
+  nom: string;
+  principal: boolean;
+  ferme_le: string | null;
+  motif: string | null;
+  pieces_en_cours: number;
+}
+
 export type EtatFacturationAuto = Record<PerimetreDeFacturation, EtatDuPerimetreDeFacturation> & {
   /**
    * Les licences que la grille ne sait pas chiffrer (offre datée d'avant la grille du 17 octobre
@@ -7224,6 +7342,45 @@ export interface TourRepository {
   catalogue(filtre: FiltreDuCatalogue): Promise<CatalogueDeLaTour>;
   /** Voir un client sans le devenir : en nombres, motif obligatoire, consultation journalisée. */
   consulterUnClient(organisationId: string, motif: string): Promise<ClientVuParLeSupport>;
+  /** Les lectures qui attendent au-delà du seuil d'alerte, par dossier, état et cause. */
+  lecturesEnAttente(): Promise<LectureEnAttente[]>;
+  /** Le chemin d'une pièce, sans montant : motif obligatoire, consultation journalisée. */
+  parcoursDUnePiece(reference: string, motif: string): Promise<ParcoursDUnePiece>;
+  seuilsDeLecture(organisationId: string): Promise<SeuilDeLecture[]>;
+  /** Poser le seuil propre d'une organisation, plus exigeant que le général ; `null` le retire. */
+  reglerSeuilDeLecture(
+    organisationId: string,
+    code: string,
+    valeur: string | null,
+    motif: string,
+  ): Promise<SeuilDeLecture[]>;
+  depenseIaDuMois(): Promise<DepenseIaDuMois>;
+  plafondsPropres(): Promise<PlafondPropre[]>;
+  /** Baisser le plafond de dépense d'une organisation, jamais au-dessus du général. */
+  reglerPlafondPropre(
+    organisationId: string,
+    plafondUsd: string,
+    motif: string,
+  ): Promise<PlafondPropre[]>;
+  retirerPlafondPropre(organisationId: string, motif: string): Promise<PlafondPropre[]>;
+  qualiteDeLAssistant(): Promise<QualiteDeLAssistant>;
+  requisitions(): Promise<RequisitionDeLaTour[]>;
+  /** Déposer une réquisition : la première signature. */
+  deposerRequisition(demande: {
+    organisationId: string;
+    autorite: AutoriteRequerante;
+    reference: string;
+    portee: PorteeDeRequisition;
+    motif: string;
+    closeLe: string;
+  }): Promise<RequisitionDeLaTour[]>;
+  /** La seconde signature, par un autre opérateur. */
+  signerRequisition(id: string): Promise<RequisitionDeLaTour[]>;
+  /** Remettre l'inventaire : la remise s'inscrit au journal du client. */
+  servirRequisition(id: string): Promise<RequisitionServie>;
+  etablissements(organisationId: string): Promise<EtablissementDeLaTour[]>;
+  /** Fermer un établissement : `archive` est faux tant que des pièces y sont en cours. */
+  fermerEtablissement(id: string, motif: string): Promise<{ archive: boolean; pieces: number }>;
   /** Accorder l'accès total à un opérateur, soi compris, motif à l'appui. */
   accorderAccesTotal(
     email: string,

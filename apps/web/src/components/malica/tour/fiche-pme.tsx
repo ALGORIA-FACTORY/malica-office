@@ -30,6 +30,7 @@ import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 
 import { CLE_ARCHIVEES, CLE_CLIENTS, dateCourte } from "./donnees";
+import { LesEtablissements } from "./etablissements";
 import { Consommation, FOCUS, PastilleDEtat } from "./ui";
 
 const OU = "components/malica/tour/fiche-pme";
@@ -172,6 +173,8 @@ export function FicheDeLaPme({ pme, fermer }: { pme: PmeDeLaTour; fermer: () => 
           ) : (
             <p className="text-[12.5px] text-muted-foreground">{t("tour.fiche.sansLicence")}</p>
           )}
+
+          <LesEtablissements organisation={pme.id} />
         </div>
       </aside>
     </div>

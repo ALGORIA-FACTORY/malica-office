@@ -101,14 +101,10 @@
     "facturation.a_facturer": "DETTE : la lecture gardée (plateforme, titulaire, cabinet payeur) de ce qu'un mois facturerait n'a pas d'écran ; depuis 20261127090000 l'émission lit son corps, facturation.lignes_a_facturer, sans garde.",
     "facturation.a_facturer_cabinet": "DETTE : la lecture gardée (plateforme, membres du cabinet) de la facture mensuelle à venir n'a pas d'écran ; depuis 20261127090000 l'émission lit son corps, facturation.lignes_a_facturer_cabinet, sans garde.",
     "plateforme.export_regler": "DETTE : la tour règle les limites d'un export de bibliothèque (taille, conservation, simultanés ; 20261227090000) en ajout seul, daté et motivé, sans migration — mais sans écran de la tour à ce jour, comme impression_regler.",
-    "plateforme.impression_regler": "DETTE : la tour règle le volume d'impression (seuil, plafond ; 20261217090000) en ajout seul, daté et motivé, sans migration — mais sans écran de la tour à ce jour.",
-    "plateforme.servir_requisition": "DETTE : porte d'opérateur de la tour (réquisition d'une autorité), sans écran à ce jour.",
-    "public.etablissement_archiver": "DETTE : l'archivage d'un établissement (20261018130000) n'a pas d'écran."
+    "plateforme.impression_regler": "DETTE : la tour règle le volume d'impression (seuil, plafond ; 20261217090000) en ajout seul, daté et motivé, sans migration — mais sans écran de la tour à ce jour."
   },
   "fonctions_publiques_sans_appel": {},
   "relations_sans_lecteur": {
-    "agents.reponse_controles": "Les contrôles d'une réponse de l'assistant s'écrivent, aucun écran ne les relit. Lecteur prévu au lot 3 du plan « 100 % câblé » (revue du moteur, 25 décembre 2026).",
-    "agents.reponse_verdicts": "L'avis d'une personne sur une réponse s'écrit, aucun écran ne le relit. Lecteur prévu au lot 3 du plan « 100 % câblé » (revue du moteur, 25 décembre 2026).",
     "app.migrations": "Le registre de `db/migrer.mjs`, lu à chaque déploiement : son lecteur vit hors du produit.",
     "app.operateurs_attendus": "Seuls des tests la nomment. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
     "banque.rapprochements": "Ni fonction, ni vue, ni code ne la lit. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
@@ -120,13 +116,10 @@
     "legal.corpus_vigueur": "Les dates d'effet des corpus : seul le corpus d'essai les lit. Chargement au déploiement prévu au lot 6 du plan « 100 % câblé » (revue du moteur, 25 décembre 2026).",
     "legal.sondages": "Lue par la mesure `db/corpus/sonder.mjs`, un outil. Étape de déploiement prévue au lot 6 du plan « 100 % câblé » (revue du moteur, 25 décembre 2026).",
     "notif.abandons_par_motif_v": "Seul un test compte les abandons par cette vue. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
-    "observabilite.chronologie_v": "Seule `observabilite.diagnostic_piece` la lit, sans appelant. Porte à la Tour prévue au lot 3 du plan « 100 % câblé » (revue du moteur, 25 décembre 2026).",
     "plateforme.annonces_de_prix_reprises": "La reprise d'une annonce s'inscrit, rien ne la relit. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
     "plateforme.clients_v": "Seules une vérification et une épreuve d'isolation la lisent. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
-    "plateforme.lectures_en_souffrance_v": "Le tableau des lectures bloquées, sans écran. Porte à la Tour prévue au lot 3 du plan « 100 % câblé » (revue du moteur, 25 décembre 2026).",
     "plateforme.reclamation_messages": "Ni fonction, ni vue, ni code ne la lit. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
     "plateforme.reclamations_v": "Seule une épreuve d'isolation la lit. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
-    "public.agent_runs_v": "Le journal des passages d'agents, sans écran. Porte à la Tour prévue au lot 3 du plan « 100 % câblé » (revue du moteur, 25 décembre 2026).",
     "public.memberships_v": "Seul un test la lit. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
     "public.reglages_cabinet_v": "Seul le test du registre la nomme. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
     "ref.grille_relations": "Les relations entre pièces, attendues par le vérificateur de recoupement. Lot 4 du plan « 100 % câblé » (revue du moteur, 25 décembre 2026)."
@@ -160,7 +153,9 @@
       "fabrique.bornes_de_recette",
       "fabrique.bornes_de_travail",
       "fabrique.reglages_de_signature",
-      "fabrique.seuils_exiges"
+      "fabrique.seuils_exiges",
+      "plateforme.seuil_regler",
+      "plateforme.seuils_lire"
     ],
     "parametrage.formats_d_import": [
       "public.format_d_import_archiver",

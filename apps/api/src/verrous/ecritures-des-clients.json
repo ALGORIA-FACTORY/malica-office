@@ -78,7 +78,6 @@
         "public.compte_cabinet_rouvrir",
         "public.correspondance_choisir",
         "public.droit_regler",
-        "public.etablissement_archiver",
         "public.export_bibliotheque_inscrire",
         "public.export_journaliser",
         "public.fait_consigner",
@@ -523,11 +522,6 @@
       "objet": "identity.entities",
       "privilege": "INSERT",
       "chemins": ["public.etablissement_principal_ouvrir"]
-    },
-    {
-      "objet": "identity.entities",
-      "privilege": "UPDATE",
-      "chemins": ["public.etablissement_archiver"]
     },
     {
       "objet": "identity.fiches_fiscales",
