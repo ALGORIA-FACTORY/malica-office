@@ -121,7 +121,7 @@ describe("la famille d'une charge, d'après son libellé", { skip: !BASE_CONFIGU
     // Le reste des natures, une chacune.
     ["Honoraires expert-comptable", "HONORAIRES"],
     ["Prime d'assurance multirisque COMAR", "ASSURANCE"],
-    ["Gasoil station AGIL", "TRANSPORT"],
+    ["Frais de transport Tunis - Sfax", "TRANSPORT"],
     ["Nuitée hôtel Tunis mission", "DEPLACEMENT"],
     ["Écran Dell 24 pouces", "PETIT_EQUIPEMENT"],
     ["Licence Microsoft 365", "LOGICIELS"],
@@ -147,6 +147,33 @@ describe("la famille d'une charge, d'après son libellé", { skip: !BASE_CONFIGU
         rates.push(`${ligne} : reconnu par le COMPTE et non par le libellé`);
     }
     assert.deepEqual(rates, [], `\n  ${rates.join("\n  ")}`);
+  });
+
+  it("le carburant est une fourniture (606), le transporter reste un transport", async () => {
+    const attendus: ReadonlyArray<readonly [string, string]> = [
+      ["Gasoil station AGIL", "FOURNITURES"],
+      ["Bons de carburant", "FOURNITURES"],
+      ["Essence sans plomb", "FOURNITURES"],
+      ["Gazole 50", "FOURNITURES"],
+      ["Transport de carburant", "TRANSPORT"],
+      ["Péage autoroute A1", "TRANSPORT"],
+      ["Taxi aéroport", "DEPLACEMENT"],
+    ];
+    for (const [ligne, code] of attendus) assert.equal((await famille(ligne)).famille_code, code);
+  });
+
+  it("un leasing se juge sur son contrat : sa nature est à choisir ; une location simple est un loyer", async () => {
+    for (const ligne of [
+      "Leasing véhicule utilitaire",
+      "Redevance leasing n° 14",
+      // L'objet loué a sa propre règle : il ne décide pas du contrat.
+      "Leasing ordinateur",
+      "Imprimante en leasing",
+      "Crédit-bail matériel de bureau",
+    ])
+      assert.equal((await famille(ligne)).famille_code, "NON_CLASSE", ligne);
+    for (const ligne of ["Location de véhicule", "Location matériel de chantier", "Loyer du mois"])
+      assert.equal((await famille(ligne)).famille_code, "LOYER", ligne);
   });
 
   it("tient dans les trente-deux expressions que PostgreSQL garde compilées", async () => {
