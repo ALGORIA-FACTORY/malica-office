@@ -13,6 +13,36 @@ La passe suivante part de ce fichier : elle ne relit pas tout, elle reprend la l
   Rien qui passait avant ne doit échouer. Aucune migration appliquée n'est réécrite, aucune
   donnée n'est touchée, aucune règle métier n'est changée sans décision du dirigeant.
 
+## Couverture de la lecture, module par module
+
+Mise à jour à chaque nuit. « Lu de près » : chaque ligne relue par la passe. « Outils
+seulement » : couvert par la recherche de doublons, le lint, le typage, knip et les tests, mais
+pas relu ligne à ligne. Les lignes comptent le code, tests et fichiers générés exclus.
+
+| Module                                         |  Lignes | Lu de près                      | Nuit   |
+| ---------------------------------------------- | ------: | ------------------------------- | ------ |
+| Tour d'ALGORIA (écrans)                        |   7 659 | en partie (environ un quart)    | 25 déc |
+| Écrans (routes)                                |  42 292 | l'en-tête des 75 écrans         | 25 déc |
+| Composants PME et cabinet                      |  38 826 | non, outils seulement           |        |
+| Outils de l'écran (lib, hooks, coque, langues) |  43 254 | non, outils seulement           |        |
+| API · Malica, la couche agentique              |  30 836 | non, outils seulement           |        |
+| API · dépôts (accès aux données)               |  20 730 | non, outils seulement           |        |
+| API · lecture des pièces                       |  10 495 | non, outils seulement           |        |
+| API · facturation, paiement, relances          |   8 616 | non, outils seulement           |        |
+| API · fabrique de recettes                     |   7 322 | non, outils seulement           |        |
+| API · serveur, courriel, observabilité         |  11 865 | non, outils seulement           |        |
+| Socle (moteurs, contrats, ports)               |  42 304 | non, outils seulement           |        |
+| Sudoku (moteur de contrôle)                    |  20 057 | non, outils seulement           |        |
+| Base · corpus, vérifications, jeux d'essai     |   8 569 | non, outils seulement           |        |
+| Outils et épreuves                             |  21 551 | non, outils seulement           |        |
+| Infrastructure et Android                      |   4 012 | non, outils seulement           |        |
+| Base · migrations (figées, jamais réécrites)   | 179 420 | hors du refactor, lecture seule |        |
+
+Au 25 décembre au matin : aucun module lu en entier, environ 3 000 lignes lues de près sur les
+318 388 lignes des quinze modules à refactorer (un peu plus de 1 %). À partir de la nuit
+suivante, la passe lit au moins un module en entier par nuit, après les corrections de
+sécurité, et met cette table à jour.
+
 ---
 
 ## Nuit du 24 au 25 décembre 2026 — première passe
