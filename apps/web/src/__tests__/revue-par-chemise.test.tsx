@@ -60,6 +60,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
         },
         contenu: { type: "pdf" },
         extraction: null,
+        citations: [],
       }),
       vueDeLaLecture: api.vue,
       corrigerLaLecture: api.corriger,
