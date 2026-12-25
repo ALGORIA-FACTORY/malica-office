@@ -79,7 +79,12 @@ import {
   lettresDuPlan,
 } from "./experts.ts";
 import { treillisMontant } from "./montants.ts";
-import { PASSES_PROMOUVABLES, promouvoirLOmbre, type PasseDOmbre } from "./ombre-promue.ts";
+import {
+  PASSES_PROMOUVABLES,
+  promouvoirLOmbre,
+  sansChampProuve,
+  type PasseDOmbre,
+} from "./ombre-promue.ts";
 import { geometrieDeLaPage, relireDesCellules } from "./paddle.ts";
 import {
   arabeSurLaRangee,
@@ -107,6 +112,7 @@ import { reperesQuiNommentLeClient } from "./repere-du-client.ts";
 import {
   octetsDuDataUrl,
   type BornesDeLecture,
+  type Lecteur,
   type PageLue,
   type Releve,
   type VisionRead,
@@ -226,7 +232,8 @@ export function champsDeLaGrille(grille: Grille): ChampsDeLaGrille {
  * n'existe. C'est la distinction mesurée sur le banc : sans elle, une quantité
  * ou une année devient un montant qui ferme une somme par hasard.
  */
-const SEPARATEUR = /[.,]/u;
+// « ٫ » est le séparateur décimal arabe (U+066B).
+const SEPARATEUR = /[.,\u066B]/u;
 
 export function jetonsDuSudoku(
   plan: readonly PageToken[],
@@ -263,6 +270,9 @@ export function jetonsDuSudoku(
   const dates = lues.map((d, i) => (horsPiece.has(i) ? { date: null } : d));
   const identifiants = identifiantsDuPlan(plan, contexte.regles, contexte.pack?.formats ?? {});
   const lettres = lettresDuPlan(plan, contexte.regles, contexte.grille, devise);
+  // La couche de texte d'un PDF porte les chiffres arabes eux-mêmes ; aucun autre lecteur n'est
+  // cru sur eux (`treillisMontant`).
+  const lecteur = texteExact ? "pdf-text" : undefined;
   // La découpe multiple ne se lit que pour sa passe d'ombre (Lot 3) : éteinte, rien ne change.
   const lexique = contexte.ombre?.decoupe_multiple ? contexte.pack?.lexique_des_lignes : undefined;
   return plan.map((t, i) => ({
@@ -283,7 +293,7 @@ export function jetonsDuSudoku(
     ...(typeof t.faible === "number" ? { faible: t.faible } : {}),
     ...(typeof t.manque === "number" ? { manque: t.manque } : {}),
     ...(t.relu ? { relu: true } : {}),
-    montants: montantsDuJeton(t.text, devise),
+    montants: montantsDuJeton(t.text, devise, t.luPar ? undefined : lecteur),
     ...dates[i]!,
     ...(identifiants[i]!.length > 0 ? { identifiants: identifiants[i]! } : {}),
     ...(lettres.has(cleDeJeton(t)) ? { lettres: lettres.get(cleDeJeton(t))! } : {}),
@@ -305,13 +315,13 @@ export function jetonsDuSudoku(
  * algoria-018 : « 19 % 2 812,858 534,443. », la TVA d'un taux perdue, la pièce non
  * prouvée.
  */
-function montantsDuJeton(texte: string, devise: DeviseLue): LectureDeMontant[] {
-  const lues = lecturesDuTexte(texte, devise);
+function montantsDuJeton(texte: string, devise: DeviseLue, lecteur?: Lecteur): LectureDeMontant[] {
+  const lues = lecturesDuTexte(texte, devise, lecteur);
   return [...lues, ...substitutionsUnSept(texte, devise, lues)];
 }
 
-function lecturesDuTexte(texte: string, devise: DeviseLue): LectureDeMontant[] {
-  const lues = treillisMontant(texte, devise).map((h) => ({
+function lecturesDuTexte(texte: string, devise: DeviseLue, lecteur?: Lecteur): LectureDeMontant[] {
+  const lues = treillisMontant(texte, devise, lecteur).map((h) => ({
     v: h.millimes,
     forte: h.lecture === "decimale" && SEPARATEUR.test(texte),
   }));
@@ -1363,8 +1373,41 @@ export function resoudreLaPiece(
         (j.sortie.champs[t.champ]?.refs.length ?? 0) > 0 &&
         j.sortie.champs[t.champ]?.valeur !== "0",
     );
-  const premiere = prouvees.find(litLaRetenue) ?? prouvees[0]!;
-  if (prouvees.some((j) => empreinte(j.sortie) !== empreinte(premiere.sortie))) {
+  /*
+   * Avant elle, la variante qui respecte les LIBELLÉS imprimés : « Total TTC 357,000 », timbre
+   * 1,000, « Net à payer 358,000 » se prouve aussi avec 358,000 pour TTC, qui n'est pas le montant
+   * imprimé sous ce libellé (`ecarts_de_libelle`).
+   */
+  const ecarts = (j: (typeof prouvees)[number]) => j.sortie.ecarts_de_libelle?.length ?? 0;
+  const lesMoinsEcartees = Math.min(...prouvees.map(ecarts));
+  const fideles = prouvees.filter((j) => ecarts(j) === lesMoinsEcartees);
+  const premiere = fideles.find(litLaRetenue) ?? fideles[0]!;
+  /*
+   * Les montants que deux variantes disent TOUTES DEUX : les droits (timbre, FODEC) et la retenue.
+   * Le TTC et le net en découlent — chaque variante les somme exactement —, leur nom change avec
+   * la mise en page, et le libellé vient de trancher. Un droit absent vaut zéro ; un champ que la
+   * variante ne lit pas ne la contredit pas, ni une retenue qu'elle n'a pas trouvée.
+   */
+  const dit = (o: SortieDuSudoku, champ: string): string | null => {
+    const c = o.champs[champ];
+    if (c?.statut === "absent") return "0";
+    return c?.statut === "prouve" ? c.valeur : null;
+  };
+  const droits = Object.values(champsDesCharges(grille));
+  const retenues = roles.retenue.map((t) => t.champ);
+  const seContredisent = (a: SortieDuSudoku, b: SortieDuSudoku) =>
+    droits.some((ch) => {
+      const [va, vb] = [dit(a, ch), dit(b, ch)];
+      return va !== null && vb !== null && va !== vb;
+    }) ||
+    retenues.some((ch) => {
+      const [va, vb] = [dit(a, ch), dit(b, ch)];
+      return va !== null && vb !== null && va !== "0" && vb !== "0" && va !== vb;
+    });
+  if (
+    prouvees.some((j) => empreinte(j.sortie) !== empreinte(premiere.sortie)) ||
+    fideles.some((j) => seContredisent(j.sortie, premiere.sortie))
+  ) {
     return { ...premiere.sortie, issue: "ambigue", solutions: prouvees.length };
   }
   return { ...premiere.sortie, variante: premiere.variante };
@@ -1455,12 +1498,7 @@ export function jetonPartage(sorties: readonly SortieDuSudoku[], grille: Grille)
 
 /** Une lecture écartée par une garde de la pièce : plus rien n'y est prouvé. */
 function sansPreuve(s: SortieDuSudoku, garde: string, jeton: string): SortieDuSudoku {
-  const champs = Object.fromEntries(
-    Object.entries(s.champs).map(([k, c]) => [
-      k,
-      c.statut === "prouve" ? { ...c, statut: "signale" as const } : c,
-    ]),
-  );
+  const champs = sansChampProuve(s.champs);
   const lignes =
     s.lignes?.statut === "prouve" ? { ...s.lignes, statut: "signale" as const } : s.lignes;
   return {
@@ -1806,13 +1844,23 @@ export function champsLusAInscrire(
     ...avecSonAvertissement(champ, citations.length > 0 ? valeur : null, statut, contexte),
   });
 
+  // Une valeur prouvée au prix d'un chiffre SUBSTITUÉ (« 7,000 » retenu 1,000) n'est pas ce que
+  // le jeton cité porte : elle s'inscrit signalée, à vérifier, jamais comme pleinement sûre.
+  const substituee = (champ: string, taux?: string): boolean =>
+    (sortie.lectures_faibles ?? []).some(
+      (f) => f.substituee && f.champ === champ && f.taux === taux,
+    );
+  const statutDe = (champ: string, statut: string, taux?: string): string =>
+    statut === "prouve" && substituee(champ, taux) ? "signale" : statut;
   const champs: ChampLuAInscrire[] = Object.entries(sortie.champs).flatMap(([champ, lu]) => {
     if (lu.statut === "absent") return [];
     const inst = lu.instances ?? [];
     if (inst.length > 0) {
-      return inst.map((i) => ligne(champ, lu.statut, i.valeur, i.refs, { instance: i.taux }));
+      return inst.map((i) =>
+        ligne(champ, statutDe(champ, lu.statut, i.taux), i.valeur, i.refs, { instance: i.taux }),
+      );
     }
-    return [ligne(champ, lu.statut, lu.valeur, lu.refs)];
+    return [ligne(champ, statutDe(champ, lu.statut), lu.valeur, lu.refs)];
   });
 
   // Les lignes d'articles : une ligne inscrite par cellule citée.

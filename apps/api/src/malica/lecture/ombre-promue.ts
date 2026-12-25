@@ -7,11 +7,14 @@
  * promotes the passes switched on by `lecture.promue_<pass>` (`sudoku.ts`). Both call
  * `promouvoirLOmbre`, so what the bench measured is exactly what production runs.
  *
- * The rule, unchanged since Lot 8:
+ * The rule:
  *  - the promoted passes that prove the piece must all say the same thing (same fields, same
  *    values, same statuses): that output stands for the active one; two proved outputs that
  *    differ are a doubt, and the active output stays;
- *  - none proves: the first promoted pass that replayed, in the given order, stands for it;
+ *  - the active output is proved too, with another value for a field both prove: two proofs of
+ *    one piece contradict each other, and it comes out ambiguous, nothing asserted;
+ *  - none proves: a proved or flagged (`signalee`) active output stays; otherwise the first
+ *    promoted pass that replayed, in the given order, stands for it;
  *  - none replayed: the active output stays.
  *
  * Pure module: no database, no network.
@@ -71,8 +74,44 @@ export function promouvoirLOmbre(
     const premiere = prouvees[0];
     if (premiere) {
       const dit = (x: SortieDuSudoku) => JSON.stringify(x.champs);
-      return prouvees.every((x) => dit(x) === dit(premiere)) ? premiere : s;
+      if (!prouvees.every((x) => dit(x) === dit(premiere))) return s;
+      return s.issue === "prouvee" && seContredisent(s, premiere) ? ambigue(s) : premiere;
     }
-    return rejouees[0] ?? s;
+    return s.issue === "prouvee" || s.issue === "signalee" ? s : (rejouees[0] ?? s);
   };
+}
+
+/** Do two proved outputs give a different value to a field both prove? */
+function seContredisent(a: SortieDuSudoku, b: SortieDuSudoku): boolean {
+  const valeurs = (s: SortieDuSudoku, champ: string): string | null => {
+    const c = s.champs[champ];
+    if (c?.statut !== "prouve") return null;
+    return JSON.stringify([c.valeur, (c.instances ?? []).map((i) => [i.taux, i.valeur])]);
+  };
+  return Object.keys(a.champs).some((champ) => {
+    const [va, vb] = [valeurs(a, champ), valeurs(b, champ)];
+    return va !== null && vb !== null && va !== vb;
+  });
+}
+
+/** Two contradictory proofs: the piece is ambiguous, its values stay cited, none is asserted. */
+function ambigue(s: SortieDuSudoku): SortieDuSudoku {
+  return {
+    ...s,
+    issue: "ambigue",
+    solutions: 2,
+    champs: sansChampProuve(s.champs),
+    raison: "deux passes prouvent la pièce avec des valeurs différentes",
+    abstention: { genre: "ambigu" },
+  };
+}
+
+/** The fields of a piece that is not proved after all: cited, `signale`. */
+export function sansChampProuve(champs: SortieDuSudoku["champs"]): SortieDuSudoku["champs"] {
+  return Object.fromEntries(
+    Object.entries(champs).map(([k, c]) => [
+      k,
+      c.statut === "prouve" ? { ...c, statut: "signale" as const } : c,
+    ]),
+  );
 }

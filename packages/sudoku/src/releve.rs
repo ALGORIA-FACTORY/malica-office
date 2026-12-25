@@ -64,6 +64,9 @@ const RANGEES_D_UNE_ETIQUETTE: usize = 3;
 
 /// Une référence imprimée (n° de chèque, de terminal, d'ordre) : au moins tant de caractères.
 const LONGUEUR_D_UNE_REFERENCE: usize = 6;
+/// Au-delà de tant de fois le plus grand pas entre deux mouvements, une rangée sans rien
+/// dessous est du pied de la page, plus du tableau.
+const PAS_D_UN_PIED_DE_PAGE: f64 = 2.0;
 
 /// L'opération des preuves de la grille que ce solveur joue, et lui seul.
 pub(crate) const OP: &str = "releve";
@@ -1231,9 +1234,22 @@ fn dater(jour_mois: &str, valeur: Option<&str>, periode: Option<(&str, &str)>) -
 
 /* ============================================================ LA LECTURE ======= */
 
+/// Une rangée du tableau qui porte un montant, lisible ou non, dans une colonne de mouvement, et
+/// qui n'est ni un mouvement (aucune date lue) ni une ancre : une opération peut-être perdue.
+#[derive(Clone, Debug)]
+struct Orphelin {
+    page: u32,
+    /// Le nombre de mouvements et d'ancres lus avant elle.
+    rang: usize,
+    ancres: usize,
+    refs: Vec<RefJeton>,
+    y: f64,
+}
+
 struct Lu {
     mouvements: Vec<Mouvement>,
     ancres: Vec<Ancre>,
+    orphelins: Vec<Orphelin>,
     /// Les rangées au-dessus du premier en-tête (l'en-tête de la pièce).
     cartouche: Vec<usize>,
 }
@@ -1243,6 +1259,7 @@ fn lire<'a>(rs: &[Rangee<'a>], lx: &Lexique) -> Option<Lu> {
     let mut courantes: Option<Colonnes> = None;
     let mut mouvements: Vec<Mouvement> = Vec::new();
     let mut ancres: Vec<Ancre> = Vec::new();
+    let mut orphelins: Vec<Orphelin> = Vec::new();
     let mut cartouche = Vec::new();
     let mut premiere_tete = None;
     for page in pages {
@@ -1289,14 +1306,97 @@ fn lire<'a>(rs: &[Rangee<'a>], lx: &Lexique) -> Option<Lu> {
                 }
                 continue;
             }
+            let avant = (mouvements.len(), ancres.len());
             lire_une_rangee(r, &cols, lx, &mut mouvements, &mut ancres);
+            let refs = montants_de_mouvement(r, &cols);
+            if avant == (mouvements.len(), ancres.len())
+                && !refs.is_empty()
+                && !ancres.iter().any(|a| {
+                    // le montant imprimé sous l'étiquette de son solde
+                    a.solde
+                        .as_ref()
+                        .is_some_and(|m| m.refs.iter().any(|x| refs.contains(x)))
+                })
+            {
+                orphelins.push(Orphelin {
+                    page: r.page,
+                    rang: avant.0,
+                    ancres: avant.1,
+                    refs,
+                    y: r.y,
+                });
+            }
         }
     }
     courantes.map(|_| Lu {
         mouvements,
         ancres,
+        orphelins,
         cartouche,
     })
+}
+
+/// Les jetons d'une rangée qui portent un montant sous une colonne de mouvement : lus, ou d'une
+/// écriture de montant que le lecteur n'a pas su lire (« 7S0,000 »).
+fn montants_de_mouvement(r: &Rangee, cols: &Colonnes) -> Vec<RefJeton> {
+    r.jetons
+        .iter()
+        .filter(|j| {
+            montant(j).is_some()
+                || (!est_une_date(j)
+                    && !j.texte.contains('%')
+                    && j.texte.contains([',', '.'])
+                    && j.texte.chars().filter(char::is_ascii_digit).count() >= 2)
+        })
+        .filter(|j| matches!(cols.montant_de(j), Some("debit" | "credit" | "montant")))
+        .map(|j| rf(j))
+        .collect()
+}
+
+/// Les rangées orphelines du corps du relevé, entre l'ancien et le nouveau solde : chacune peut
+/// être une opération perdue. Deux opérations de somme nulle (un chèque et son impayé) ferment
+/// le relevé sans elles (revue du 25 décembre 2026) : une seule suffit à refuser la preuve.
+///
+/// Hors du corps : ce qui suit les totaux ou le nouveau solde, et ce qui suit le dernier
+/// mouvement d'une page de bien plus loin que deux mouvements ne se suivent (son pied).
+fn operations_perdues(lu: &Lu) -> Vec<RefJeton> {
+    let pas = lu
+        .mouvements
+        .windows(2)
+        .filter(|w| w[0].page == w[1].page)
+        .map(|w| w[1].bas - w[0].bas)
+        .fold(None, |m: Option<f64>, d| Some(m.map_or(d, |x| x.max(d))));
+    let dernier = lu.mouvements.len();
+    let mut refs = Vec::new();
+    // le bas de la dernière rangée retenue, par page : une perte en suit une autre
+    let mut precedente: Option<(u32, f64)> = None;
+    for o in &lu.orphelins {
+        let apres = &lu.ancres[o.ancres..];
+        let pied = o.rang == dernier
+            && lu.ancres[..o.ancres].iter().rev().any(|a| {
+                a.rang == dernier && (apres.is_empty() || matches!(a.genre, GenreDAncre::Totaux))
+            });
+        // la suite de la page : un mouvement ou une ancre y vient encore
+        let suivie = lu.mouvements.get(o.rang).is_some_and(|m| m.page == o.page)
+            || apres.first().is_some_and(|a| a.page == o.page);
+        let au_dessus = lu.mouvements[..o.rang]
+            .last()
+            .filter(|m| m.page == o.page)
+            .map(|m| m.bas)
+            .into_iter()
+            .chain(precedente.filter(|(p, _)| *p == o.page).map(|(_, y)| y))
+            .fold(None, |m: Option<f64>, y| Some(m.map_or(y, |x| x.max(y))));
+        let loin = !suivie
+            && pas
+                .zip(au_dessus)
+                .is_some_and(|(pas, y)| o.y - y > PAS_D_UN_PIED_DE_PAGE * pas);
+        if pied || loin {
+            continue;
+        }
+        precedente = Some((o.page, o.y));
+        refs.extend(o.refs.iter().cloned());
+    }
+    refs
 }
 
 /// Une ancre d'un cartouche au-dessus du tableau (« Ancien solde : 1 000,000 ») : seulement
@@ -2125,7 +2225,15 @@ pub fn lire_le_releve(entree: &EntreeReleve) -> SortieReleve {
     let nombre_casse = nombre
         .as_ref()
         .is_some_and(|(n, _)| *n != lu.mouvements.len() as u64);
-    let ferme = unique.is_some() && !p07_casse && !p12_casse && !contradiction && !nombre_casse;
+    // Une rangée qui porte un montant de mouvement sans être comptée : une opération a pu se
+    // perdre, le relevé ne se prouve pas sans elle.
+    let perdues = operations_perdues(&lu);
+    let ferme = unique.is_some()
+        && !p07_casse
+        && !p12_casse
+        && !contradiction
+        && !nombre_casse
+        && perdues.is_empty();
 
     // Les sens retenus : ceux que la pièce imprime, et ceux que la fermeture seule fixe.
     let sens_retenus: Vec<Option<i8>> = match &unique {
@@ -2372,7 +2480,10 @@ pub fn lire_le_releve(entree: &EntreeReleve) -> SortieReleve {
     } else if solutions.is_none() {
         Some("trop de sens inconnus".into())
     } else if !ferme {
-        Some(if nombre_casse {
+        Some(if !perdues.is_empty() {
+            "un montant imprimé dans une colonne de mouvement n'est compté dans aucune opération"
+                .into()
+        } else if nombre_casse {
             "le nombre d'opérations imprimé ne compte pas les lignes lues".into()
         } else if !out.ecarts.is_empty() {
             "un solde ne se déduit pas du précédent".into()
@@ -2387,6 +2498,11 @@ pub fn lire_le_releve(entree: &EntreeReleve) -> SortieReleve {
     if out.statut != "prouve" && !entree.tronque {
         out.a_relire = muets_de_l_en_tete(&rs, &lx);
         out.a_relire.extend(cases_des_ecarts);
+        for r in perdues {
+            if !out.a_relire.contains(&r) {
+                out.a_relire.push(r);
+            }
+        }
     }
     out
 }

@@ -1159,3 +1159,134 @@ fn un_en_tete_mal_lu_nomme_ses_jetons_a_relire() {
     let lu = lire(&photo_latine(None), json!({}));
     assert!(lu.get("a_relire").is_none(), "{lu:#}");
 }
+
+/* =================================== UNE OPÉRATION PERDUE N'EST JAMAIS PROUVÉE ===== */
+
+/// Un relevé sans solde progressif, sans totaux ni nombre d'opérations : un chèque remis et le
+/// même impayé s'y annulent.
+fn releve_a_somme_nulle() -> Vec<Value> {
+    let lignes = vec![
+        l(
+            "02",
+            "VERSEMENT ESPECES",
+            "",
+            None,
+            Some(("500,000", 500_000)),
+        ),
+        l(
+            "05",
+            "REMISE CHQ 0004517",
+            "",
+            None,
+            Some(("750,000", 750_000)),
+        ),
+        l(
+            "09",
+            "CHQ IMPAYE 0004517",
+            "",
+            Some(("750,000", 750_000)),
+            None,
+        ),
+        l(
+            "12",
+            "PRLV ELECTRICITE",
+            "",
+            Some(("120,000", 120_000)),
+            None,
+        ),
+    ];
+    jasmin(&lignes, 1_000_000, ("1 380,000", 1_380_000))
+}
+
+/// Le jeton illisible : sa date, ses montants perdus, son texte abîmé.
+fn illisible(j: &mut Value, texte: &str) {
+    j["texte"] = json!(texte);
+    j["montants"] = json!([]);
+    for k in ["date", "jour_mois"] {
+        j.as_object_mut().unwrap().remove(k);
+    }
+}
+
+fn sur_la_rangee_de(jetons: &[Value], mot: &str) -> Vec<usize> {
+    let y = jetons.iter().find(|j| j["texte"] == mot).unwrap()["y0"].clone();
+    (0..jetons.len())
+        .filter(|&i| jetons[i]["y0"] == y)
+        .collect()
+}
+
+#[test]
+fn deux_operations_qui_s_annulent_et_se_perdent_interdisent_la_preuve() {
+    let jetons = releve_a_somme_nulle();
+    let o = lire(&jetons, json!({}));
+    assert_eq!(o["statut"], "prouve", "{o}");
+    assert_eq!(o["lignes"].as_array().unwrap().len(), 4);
+
+    // les dates des deux chèques illisibles : leurs montants restent sous leur colonne
+    let mut sans_dates = jetons.clone();
+    let mut montants = Vec::new();
+    for mot in ["REMISE", "IMPAYE"] {
+        for i in sur_la_rangee_de(&jetons, mot) {
+            if jetons[i]["date"].is_string() || jetons[i]["jour_mois"].is_string() {
+                illisible(&mut sans_dates[i], "0B-1Z");
+            } else if jetons[i]["montants"] != json!([]) {
+                montants.push(json!({"page": 1, "ordinal": jetons[i]["ordinal"]}));
+            }
+        }
+    }
+    let o = lire(&sans_dates, json!({}));
+    assert_eq!(o["statut"], "signale", "{o}");
+    assert!(aucun_prouve(&o), "{o}");
+    for r in &montants {
+        assert!(o["a_relire"].as_array().unwrap().contains(r), "{r} : {o}");
+    }
+
+    // leurs montants illisibles, leurs dates bien lues
+    let mut sans_montants = jetons.clone();
+    for mot in ["REMISE", "IMPAYE"] {
+        for i in sur_la_rangee_de(&jetons, mot) {
+            if jetons[i]["montants"] != json!([]) {
+                illisible(&mut sans_montants[i], "7S0,000");
+            }
+        }
+    }
+    let o = lire(&sans_montants, json!({}));
+    assert_eq!(o["statut"], "signale", "{o}");
+    assert!(aucun_prouve(&o), "{o}");
+}
+
+/// Un à trois jetons des opérations rendus illisibles, toutes les combinaisons : le relevé ne se
+/// prouve que complet.
+#[test]
+fn un_a_trois_jetons_illisibles_ne_prouvent_jamais_un_releve_incomplet() {
+    let jetons = releve_a_somme_nulle();
+    let cibles: Vec<usize> = ["VERSEMENT", "REMISE", "IMPAYE", "ELECTRICITE"]
+        .iter()
+        .flat_map(|m| sur_la_rangee_de(&jetons, m))
+        .filter(|&i| {
+            jetons[i]["date"].is_string()
+                || jetons[i]["jour_mois"].is_string()
+                || jetons[i]["montants"] != json!([])
+        })
+        .collect();
+    assert_eq!(cibles.len(), 12);
+    let mut joues = 0;
+    for masque in 1u32..1 << cibles.len() {
+        if masque.count_ones() > 3 {
+            continue;
+        }
+        let mut p = jetons.clone();
+        for (b, &i) in cibles.iter().enumerate() {
+            if masque >> b & 1 == 1 {
+                let montant = jetons[i]["montants"] != json!([]);
+                illisible(&mut p[i], if montant { "7S0,000" } else { "0B-1Z" });
+            }
+        }
+        let o = lire(&p, json!({}));
+        joues += 1;
+        assert!(
+            o["statut"] != "prouve" || o["lignes"].as_array().unwrap().len() == 4,
+            "relevé incomplet prouvé : {o}"
+        );
+    }
+    assert_eq!(joues, 12 + 66 + 220);
+}
