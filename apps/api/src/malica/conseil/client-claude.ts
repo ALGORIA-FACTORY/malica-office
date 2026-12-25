@@ -16,7 +16,7 @@ import type { ReponseClaudeBrute, RequeteClaude } from "./cite.ts";
 export interface ClientClaude {
   envoyer(
     requete: RequeteClaude,
-    options?: { signal?: AbortSignal },
+    options?: { signal?: AbortSignal; surReponse?: (reponse: ReponseClaudeBrute) => void },
   ): Promise<{
     reponse: ReponseClaudeBrute;
     latencyMs: number;
@@ -33,6 +33,7 @@ export function clientClaudeHttp(input: {
         apiKey: input.apiKey,
         corps: requete,
         ...(options?.signal ? { signal: options.signal } : {}),
+        ...(options?.surReponse ? { surReponse: options.surReponse } : {}),
         ...(input.fetch ? { fetch: input.fetch } : {}),
       }),
   };

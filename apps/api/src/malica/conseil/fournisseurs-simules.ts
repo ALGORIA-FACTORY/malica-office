@@ -38,9 +38,9 @@ export interface Simulation {
 export interface OptionsDeSimulation {
   /**
    * Ce que le modèle rend quand on lui demande un objet JSON (la réponse du
-   * chat) : un objet, sérialisé tel quel.
+   * chat) : un objet, sérialisé tel quel ; "" pour une réponse vide, payée quand même.
    */
-  reponse?: Record<string, unknown>;
+  reponse?: Record<string, unknown> | "";
   /** Le texte rendu à un appel sans sortie structurée (titre du fil, briefing). */
   texte?: string;
   /** Le raisonnement que le modèle rend à côté de sa réponse. */
@@ -76,12 +76,17 @@ export function simulerLesFournisseurs(options: OptionsDeSimulation = {}): Simul
       if (options.encodeurEnPanne) return new Response("encodeur indisponible", { status: 503 });
       const dimensions = Number(corps["dimensions"] ?? 1024);
       const vecteur = Array.from({ length: dimensions }, (_, i) => (i === 0 ? 1 : 0));
-      return new Response(JSON.stringify({ data: [{ embedding: vecteur }] }), { status: 200 });
+      return new Response(
+        JSON.stringify({ data: [{ embedding: vecteur }], usage: { prompt_tokens: 40 } }),
+        { status: 200 },
+      );
     }
 
     const structure = Boolean(corps["response_format"]);
     const contenu = structure
-      ? JSON.stringify(options.reponse ?? { reponse: "Réponse simulée.", conseil: false })
+      ? options.reponse === ""
+        ? ""
+        : JSON.stringify(options.reponse ?? { reponse: "Réponse simulée.", conseil: false })
       : (options.texte ?? "Titre simulé");
     return new Response(
       JSON.stringify({

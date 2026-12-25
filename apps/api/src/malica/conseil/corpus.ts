@@ -28,6 +28,7 @@
 
 import { origineQwen } from "@malica/socle/origine-qwen";
 import type { AppelApi } from "../appel-local.ts";
+import { journaliserLEmpreinte } from "../journal-d-un-appel.ts";
 
 /**
  * L'encodeur a échoué. `message` garde le détail pour le journal ; `diagnostic`
@@ -121,6 +122,12 @@ export interface FragmentDeDroit {
  */
 const DISTANCE_MAX = 0.37;
 
+/** Chez qui, et sous quel organe, se compte l'empreinte d'une question. */
+export interface PayeurDeLaQuestion {
+  readonly tenantId: string;
+  readonly agent: string;
+}
+
 interface ModeleEmpreinte {
   model: string;
   dimensions: number;
@@ -132,7 +139,11 @@ interface ModeleEmpreinte {
  * On passe par le mode compatible du fournisseur — le même point d'entrée que
  * `db/corpus/vectoriser.mjs` a employé pour encoder les 22 762 fragments.
  */
-async function encoder(question: string, modele: ModeleEmpreinte): Promise<number[]> {
+async function encoder(
+  question: string,
+  modele: ModeleEmpreinte,
+  surUsage: (jetons: number | null, latencyMs: number) => Promise<void>,
+): Promise<number[]> {
   const base = process.env["QWEN_BASE_URL"];
   const cle = process.env["QWEN_API_KEY"];
   if (!base || !cle) {
@@ -144,6 +155,7 @@ async function encoder(question: string, modele: ModeleEmpreinte): Promise<numbe
     );
   }
 
+  const debut = Date.now();
   let reponse: Response;
   try {
     reponse = await fetch(`${origineQwen(base)}/compatible-mode/v1/embeddings`, {
@@ -179,7 +191,15 @@ async function encoder(question: string, modele: ModeleEmpreinte): Promise<numbe
     );
   }
 
-  const rendu = (await reponse.json()) as { data?: Array<{ embedding?: unknown }> };
+  const rendu = (await reponse.json()) as {
+    data?: Array<{ embedding?: unknown }>;
+    usage?: { prompt_tokens?: number; total_tokens?: number };
+  };
+  // Payée dès qu'elle est rendue, qu'elle serve ou non.
+  await surUsage(
+    rendu.usage?.prompt_tokens ?? rendu.usage?.total_tokens ?? null,
+    Date.now() - debut,
+  );
   const vecteur = rendu.data?.[0]?.embedding;
   if (!Array.isArray(vecteur) || vecteur.length !== modele.dimensions) {
     throw new EncodeurEnEchec(
@@ -195,11 +215,19 @@ async function encoder(question: string, modele: ModeleEmpreinte): Promise<numbe
 /**
  * L'empreinte d'une question, par le modèle que la base désigne pour le
  * corpus. Partagée par la recherche vectorielle et la recherche hybride du
- * conseil cité : une seule façon d'encoder une question.
+ * conseil cité : une seule façon d'encoder une question. La dépense s'inscrit chez
+ * qui pose la question, sous l'organe qui la pose ; un journal qui refuse se crie et
+ * ne prive jamais la personne de sa réponse.
  */
-export async function empreinteDeLaQuestion(api: AppelApi, question: string): Promise<number[]> {
+export async function empreinteDeLaQuestion(
+  api: AppelApi,
+  payeur: PayeurDeLaQuestion,
+  question: string,
+): Promise<number[]> {
   const modele = await api.rpc<ModeleEmpreinte>("corpus", "modeleEmpreinte", []);
-  return encoder(question, modele);
+  return encoder(question, modele, (jetons, latencyMs) =>
+    journaliserLEmpreinte(api, { ...payeur, modele: modele.model, jetons, latencyMs }),
+  );
 }
 
 /**
@@ -211,13 +239,14 @@ export async function empreinteDeLaQuestion(api: AppelApi, question: string): Pr
  */
 export async function chercherDansLeDroit(
   api: AppelApi,
+  payeur: PayeurDeLaQuestion,
   question: string,
   options: { nb?: number; jour?: string | null; doctrine?: boolean; historique?: boolean } = {},
 ): Promise<FragmentDeDroit[]> {
   const propre = question.trim();
   if (propre.length < 3) return [];
 
-  const vecteur = await empreinteDeLaQuestion(api, propre);
+  const vecteur = await empreinteDeLaQuestion(api, payeur, propre);
 
   const fragments = await api.rpc<FragmentDeDroit[]>("corpus", "rechercher", [
     {

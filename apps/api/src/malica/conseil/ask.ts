@@ -19,7 +19,7 @@
 
 import type { AppelApi } from "../appel-local.ts";
 import { journaliserUnAppel } from "../journal-d-un-appel.ts";
-import type { Usage } from "../lecture/depense.ts";
+import type { SurUsage, Usage } from "../lecture/depense.ts";
 import { texte } from "@malica/socle/conseil";
 import type { ContexteConseil } from "@malica/socle/ports/repositories";
 
@@ -206,6 +206,7 @@ async function appelerEnJson(input: {
   apiKey: string;
   role: DeepSeekRole;
   messages: DeepSeekMessage[];
+  surUsage: SurUsage;
 }): Promise<Awaited<ReturnType<typeof callDeepSeek>>> {
   try {
     return await callDeepSeek({ ...input, format: "json" });
@@ -426,7 +427,11 @@ export async function askMalica(
    */
   let corpusMuet: string | null = null;
   try {
-    fragments = await chercherDansLeDroit(api, input.question);
+    fragments = await chercherDansLeDroit(
+      api,
+      { tenantId: input.tenantId, agent: "malica.conseil" },
+      input.question,
+    );
     droit = enTexte(fragments);
     if (fragments.length === 0) corpusMuet = "aucun texte ne répond à cette question";
   } catch (erreur) {
@@ -509,8 +514,10 @@ export async function askMalica(
 
   let result: Awaited<ReturnType<typeof callDeepSeek>> | null = null;
   let failure: DeepSeekError | Error | null = null;
+  // Une réponse vide se paie aussi : ses jetons partent au journal avec l'erreur.
+  let usage: Usage | undefined;
   try {
-    result = await appelerEnJson({ apiKey, role, messages });
+    result = await appelerEnJson({ apiKey, role, messages, surUsage: (u) => (usage = u) });
   } catch (err) {
     failure = err instanceof Error ? err : new Error(String(err));
   }
@@ -532,8 +539,8 @@ export async function askMalica(
         role,
         status: result ? "ok" : "error",
         latencyMs: result?.latencyMs ?? 0,
-        tokensIn: result?.tokensIn ?? null,
-        tokensOut: result?.tokensOut ?? null,
+        tokensIn: result?.tokensIn ?? usage?.tokensIn ?? null,
+        tokensOut: result?.tokensOut ?? usage?.tokensOut ?? null,
         pieceId: input.pieceId ?? null,
         erreur: failure ? failure.message.slice(0, 500) : null,
       },
@@ -757,7 +764,12 @@ export async function repondreAuCabinet(
   // Ici, l'échec de la recherche REMONTE : sans dossier, une réponse sans
   // droit n'aurait rien à dire, et « je n'ai pas pu chercher » vaut mieux
   // qu'un refus déguisé en silence du corpus.
-  const fragments = await chercherDansLeDroit(api, input.question, { nb: 8 });
+  const fragments = await chercherDansLeDroit(
+    api,
+    { tenantId: input.tenantId, agent: "malica.corpus" },
+    input.question,
+    { nb: 8 },
+  );
   let parametres: ParametreFiscal[] = [];
   try {
     parametres = await parametresPour(api, {
@@ -806,8 +818,14 @@ export async function repondreAuCabinet(
 
   let result: Awaited<ReturnType<typeof callDeepSeek>> | null = null;
   let failure: Error | null = null;
+  let usage: Usage | undefined;
   try {
-    result = await appelerEnJson({ apiKey, role: "reasoner", messages });
+    result = await appelerEnJson({
+      apiKey,
+      role: "reasoner",
+      messages,
+      surUsage: (u) => (usage = u),
+    });
   } catch (err) {
     failure = err instanceof Error ? err : new Error(String(err));
   }
@@ -821,8 +839,8 @@ export async function repondreAuCabinet(
         role: "reasoner",
         status: result ? "ok" : "error",
         latencyMs: result?.latencyMs ?? 0,
-        tokensIn: result?.tokensIn ?? null,
-        tokensOut: result?.tokensOut ?? null,
+        tokensIn: result?.tokensIn ?? usage?.tokensIn ?? null,
+        tokensOut: result?.tokensOut ?? usage?.tokensOut ?? null,
         pieceId: null,
         erreur: failure ? failure.message.slice(0, 500) : null,
       },

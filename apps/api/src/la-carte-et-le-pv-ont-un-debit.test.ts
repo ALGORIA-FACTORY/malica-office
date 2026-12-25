@@ -519,6 +519,16 @@ describe("la carte et le PV ont un débit", { skip: !BASE_CONFIGUREE }, () => {
     assert.equal(lignes[0]!.tokens_in, 20_000_000);
     assert.ok(Number(lignes[0]!.cost) > 0, "le coût est écrit au tarif de la base");
 
+    // Une réponse vide se paie aussi, à chaque essai : ses jetons sont au journal.
+    const redige = modele.texte;
+    modele.texte = "";
+    const vide = await poserPv({ pvId, locale: "fr" });
+    assert.equal(vide.corps["ok"], false);
+    modele.texte = redige;
+    const vides = (await journalDe(cabinet, "malica.pv")).slice(1);
+    assert.ok(vides.length > 0);
+    assert.ok(vides.every((l) => l.status === "error" && l.tokens_in === 20_000_000));
+
     // Le cabinet abaisse son propre plafond sous ce qu'il a dépensé ce mois-ci.
     await admin.query(
       `insert into agents.budgets (tenant_id, monthly_cost_cap) values ($1, 0.001)
@@ -529,7 +539,7 @@ describe("la carte et le PV ont un débit", { skip: !BASE_CONFIGUREE }, () => {
     const refuse = await poserPv({ pvId, locale: "fr" });
     assert.equal(refuse.statut, 400, JSON.stringify(refuse.corps));
     assert.equal(sim.sortants.length, appelsAvant, "aucun appel payant au plafond");
-    assert.equal((await journalDe(cabinet, "malica.pv")).length, 1);
+    assert.equal((await journalDe(cabinet, "malica.pv")).length, 1 + vides.length);
 
     // Le refus de la base garde son hint à travers le pool : le journal du conseil
     // peut donc le nommer (AST-01, classe « plafond du mois »).

@@ -39,6 +39,7 @@ import {
   type DeepSeekResult,
 } from "../conseil/deepseek.ts";
 import { journaliserUnAppel } from "../journal-d-un-appel.ts";
+import type { Usage } from "../lecture/depense.ts";
 import { nombresEtrangers } from "../conseil/redaction.ts";
 import type {
   ClientSummary,
@@ -364,13 +365,15 @@ export function consigne(input: {
 async function demander(
   apiKey: string,
   messages: DeepSeekMessage[],
-  noter: (resultat: DeepSeekResult | null, erreur?: unknown) => Promise<void>,
+  noter: (resultat: DeepSeekResult | null, erreur?: unknown, usage?: Usage) => Promise<void>,
 ): Promise<string> {
   let derniere: unknown = null;
   for (let essai = 0; essai < 2; essai += 1) {
+    let usage: Usage | undefined;
     try {
       const r = await callDeepSeek({
         apiKey,
+        surUsage: (u) => (usage = u),
         role: "chat",
         temperature: 0.4,
         messages,
@@ -379,7 +382,7 @@ async function demander(
       await noter(r);
       return r.answer;
     } catch (e) {
-      await noter(null, e);
+      await noter(null, e, usage);
       derniere = e;
       const reessayable = e instanceof DeepSeekError ? e.retryable : true;
       if (!reessayable || essai === 1) break;
@@ -444,13 +447,14 @@ export async function redigerLePv(
   for (let tentative = 0; tentative < TENTATIVES; tentative += 1) {
     let reponse: string;
     try {
-      reponse = await demander(apiKey, messages, (resultat, erreur) =>
+      reponse = await demander(apiKey, messages, (resultat, erreur, usage) =>
         journaliserUnAppel(api, {
           tenantId: pv.cabinetTenantId,
           agent: "malica.pv",
           role: "chat",
           resultat,
           erreur,
+          usage,
         }),
       );
     } catch {
