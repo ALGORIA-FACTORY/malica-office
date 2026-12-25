@@ -1,9 +1,7 @@
 /**
  * La file du cabinet — classer les pièces reçues en piles de travail.
  *
- * Garantit le nombre de jours d'attente (jamais négatif), la couleur de chaque statut
- * (à traiter, chez le client, pris en charge), le décompte des prises en charge dans
- * une fenêtre et le filtre par statut ou par doublon. Il garantit surtout les piles :
+ * Garantit le décompte des prises en charge dans une fenêtre et le filtre par statut ou par doublon. Il garantit surtout les piles :
  * « prête » est une promesse, donc une pièce sans sens connu, en doublon ou en anomalie
  * est à compléter ; une demande de la société passe avant tout ; une pièce non lue
  * attend ; une pièce prise en charge sort du travail.
@@ -14,8 +12,6 @@ import type { SuiviDEnvoi } from "@malica/socle/statut-d-envoi";
 
 import {
   dansLeFiltre,
-  feuDuStatut,
-  joursDAttente,
   montantDeLaPiece,
   montantDuTitre,
   prisesEnChargeDepuis,
@@ -25,31 +21,6 @@ import {
   prioriteDe,
   arriveeLeJour,
 } from "../file-cabinet";
-
-describe("joursDAttente", () => {
-  const maintenant = Date.parse("2026-09-04T10:00:00Z");
-
-  it("compte des jours entiers depuis le dépôt", () => {
-    expect(joursDAttente("2026-09-04T08:00:00Z", maintenant)).toBe(0);
-    expect(joursDAttente("2026-09-03T09:59:00Z", maintenant)).toBe(1);
-    expect(joursDAttente("2026-08-25T10:00:00Z", maintenant)).toBe(10);
-  });
-
-  it("n'est jamais négative, ni absurde sur une date illisible", () => {
-    expect(joursDAttente("2026-09-05T10:00:00Z", maintenant)).toBe(0);
-    expect(joursDAttente("pas une date", maintenant)).toBe(0);
-  });
-});
-
-describe("feuDuStatut", () => {
-  it("ambre à vous, bleu chez le client, vert pris en charge", () => {
-    expect(feuDuStatut("recue")).toBe("warn");
-    expect(feuDuStatut("corrigee")).toBe("warn");
-    expect(feuDuStatut("retournee")).toBe("info");
-    expect(feuDuStatut("validee")).toBe("ok");
-    expect(feuDuStatut("forcee")).toBe("ok");
-  });
-});
 
 describe("prisesEnChargeDepuis", () => {
   const depuis = Date.parse("2026-09-03T10:00:00Z");

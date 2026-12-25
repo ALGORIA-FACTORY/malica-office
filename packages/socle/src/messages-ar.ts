@@ -1272,12 +1272,8 @@ export const ar: Dict = {
   "malica.chat.error": "لم تستطع ماليكا الإجابة.",
   "malica.panneau.ouvrir": "تحدّث إلى ماليكا",
   "malica.panneau.fermer": "إغلاق محادثة ماليكا",
-  "cab.queue.title": "قائمة مرتَّبة بالأولوية",
   "cab.queue.empty": "لا شيء للإشراف. القائمة فارغة.",
   "cab.queue.client": "الحريف",
-  "cab.queue.libelle": "البيان",
-  "cab.queue.status": "الحالة",
-  "cab.queue.open": "فتح",
   "cab.nav.notifications": "التنبيهات",
   "cab.nav.pilotage": "المؤشرات",
   "cab.conseil.title": "الاستشارة",
@@ -1724,14 +1720,8 @@ export const ar: Dict = {
   "cab.today.queue": "قائمتك — حسب الأولوية",
   "cab.today.allcabinet": "كل المحاسبة",
   "cab.today.unassigned": "بدون متعاون",
-  "cab.queue.rank": "#",
-  "cab.queue.amount": "المبلغ",
-  "cab.queue.age": "الانتظار",
-  "cab.queue.age.days": "{n} ي",
-  "cab.queue.age.today": "اليوم",
   "cab.queue.unread": "لم تُقرأ بعد",
   "cab.queue.sansEcriture": "قُرئت — لا يوجد قيد",
-  "cab.queue.sansEcriture.tiers": "قُرئت — {tiers} — لا يوجد قيد",
   "cab.today.echeances.none": "لا أجل خلال ثلاثين يومًا.",
   "cab.notif.malica": "أجمع ما أبلغتك به ملفاتك. النقطة الذهبية تنتظر إجراءً منك.",
   "cab.notif.kicker.attente": "{n} في الانتظار",
@@ -2671,6 +2661,9 @@ export const ar: Dict = {
     "يجب أن يمدّد الحساب {compte} حسابه الأصل {parent}: «{parent}1»، «{parent}2»، وهكذا.",
   "refus.plan.compte_officiel":
     "الحساب {compte} رسمي (NC 01): لا يُغيَّر رمزه ولا تسميته ولا حسابه الأصل. افتح حسابًا فرعيًا للتوسعة.",
+  "refus.plan.controle_du_modele":
+    "النموذج «{modele}» يستعمل الدور {role}، وهو ما تمنعه المراقبة «{controle}».",
+  "refus.plan.controle_du_role": "الدور {role} يقبل صنف حسابات تمنعه المراقبة «{controle}».",
   "refus.plan.classe_du_role":
     "الدور «{role}» ({code}) لا يقبل إلا الصنف أو الأصناف {classes}: الحساب {compte} من الصنف {classe}.",
   "refus.tiers.compte_non_collectif":

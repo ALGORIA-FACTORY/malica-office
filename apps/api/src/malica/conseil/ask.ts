@@ -72,6 +72,8 @@ function chiffresDuDossier(dossier: MalicaContext): string[] {
 /** Un taux du paramétrage s'écrit aussi bien « 0.19 » que « 19 % ». */
 function chiffresDuParametrage(parametres: readonly ParametreFiscal[]): string[] {
   return parametres.flatMap((p) => {
+    // Un barème : chacune de ses bornes et chacun de ses taux (`ref.fiscal_scale_brackets`).
+    if (p.nombres) return p.nombres;
     const brut = p.valeur.replace(",", ".");
     if (!/^-?\d+(\.\d+)?$/.test(brut)) return [brut];
     const n = Number(brut);

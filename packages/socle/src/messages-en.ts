@@ -1299,12 +1299,8 @@ export const en: Dict = {
   "malica.chat.error": "Malica could not answer.",
   "malica.panneau.ouvrir": "Talk to Malica",
   "malica.panneau.fermer": "Close Malica’s thread",
-  "cab.queue.title": "Prioritised queue",
   "cab.queue.empty": "Nothing to supervise. The queue is empty.",
   "cab.queue.client": "Client",
-  "cab.queue.libelle": "Description",
-  "cab.queue.status": "Status",
-  "cab.queue.open": "Open",
   "cab.nav.notifications": "Notifications",
   "cab.nav.pilotage": "Indicators",
   "cab.conseil.title": "Advice",
@@ -1772,14 +1768,8 @@ export const en: Dict = {
   "cab.today.queue": "Your queue — prioritised",
   "cab.today.allcabinet": "Whole accounting team",
   "cab.today.unassigned": "Unassigned",
-  "cab.queue.rank": "#",
-  "cab.queue.amount": "Amount",
-  "cab.queue.age": "Waiting",
-  "cab.queue.age.days": "{n} d",
-  "cab.queue.age.today": "today",
   "cab.queue.unread": "Not read yet",
   "cab.queue.sansEcriture": "Read — no entry",
-  "cab.queue.sansEcriture.tiers": "Read — {tiers} — no entry",
   "cab.today.echeances.none": "No deadline within thirty days.",
   "cab.notif.malica":
     "I gather what your files have told you. A gold dot awaits an action from you.",
@@ -2774,6 +2764,10 @@ export const en: Dict = {
     "Account {compte} must extend its parent {parent}: “{parent}1”, “{parent}2”, and so on.",
   "refus.plan.compte_officiel":
     "Account {compte} is official (NC 01): its code, label and parent cannot be changed. Open an extension sub-account.",
+  "refus.plan.controle_du_modele":
+    "Template “{modele}” uses role {role}, which control “{controle}” forbids.",
+  "refus.plan.controle_du_role":
+    "Role {role} accepts an account class that control “{controle}” forbids.",
   "refus.plan.classe_du_role":
     "Role “{role}” ({code}) only accepts the classes {classes}: account {compte} is in class {classe}.",
   "refus.tiers.compte_non_collectif":

@@ -6,21 +6,9 @@ import type { EtatDeLaRevue } from "@malica/socle/etat-de-la-revue";
 import type { AlerteDeLecture } from "@malica/socle/alerte-de-lecture";
 import { sommeDecimale } from "@malica/socle/somme-decimale";
 import { codeDuVerdict, VERDICTS_COMPTABILISABLES } from "@malica/socle/verdicts";
-import {
-  A_TRAITER,
-  TON_CABINET,
-  type StatutCabinet,
-  type SuiviDEnvoi,
-} from "@malica/socle/statut-d-envoi";
+import { A_TRAITER, type StatutCabinet, type SuiviDEnvoi } from "@malica/socle/statut-d-envoi";
 
-import type { Tone } from "@/components/malica/office-ui";
 import type { MessageKey } from "@/i18n";
-import { FEU_DU_TON } from "@/lib/statut";
-
-/** Le feu d'un statut du cabinet : ambre à vous, bleu chez le client, vert pris en charge. */
-export function feuDuStatut(statut: StatutCabinet): Tone {
-  return FEU_DU_TON[TON_CABINET[statut]];
-}
 
 /**
  * Le montant que la file montre d'une pièce : la somme des débits de son
@@ -67,15 +55,6 @@ export function totalDesPieces<P extends { montant: string | null; montantLu: st
     .map((p) => montantDeLaPiece(p, repli(p)))
     .filter((m): m is string => m !== null);
   return montants.length > 0 ? sommeDecimale(montants) : null;
-}
-
-const JOUR_MS = 86_400_000;
-
-/** L'attente d'une pièce, en jours entiers depuis son dépôt. Jamais négative. */
-export function joursDAttente(createdAt: string, maintenant = Date.now()): number {
-  const depuis = new Date(createdAt).getTime();
-  if (!Number.isFinite(depuis)) return 0;
-  return Math.max(0, Math.floor((maintenant - depuis) / JOUR_MS));
 }
 
 /**
