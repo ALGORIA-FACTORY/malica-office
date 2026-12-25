@@ -579,6 +579,8 @@ describe("le socle de la fabrique de lecteurs", { skip: !BASE_CONFIGUREE }, () =
             exactitude_champs_critiques: 0.5,
             montants_faux_acceptes: 3,
             taux_abstention: 0.9,
+            champs_faux: 0,
+            pieces_validees: 50,
           }),
         ],
       );
@@ -607,6 +609,40 @@ describe("le socle de la fabrique de lecteurs", { skip: !BASE_CONFIGUREE }, () =
       `le refus ne nomme pas le seuil franchi — donc il ne vient peut-être pas de lui : « ${sousLeSeuil} »`,
     );
 
+    // Quarante-neuf pièces justes, ou cinquante dont un champ faux : on attend encore.
+    for (const [mesure, sens, valeurs] of [
+      ["pieces_validees", "minimum", { champs_faux: 0, pieces_validees: 49 }],
+      ["champs_faux", "maximum", { champs_faux: 1, pieces_validees: 50 }],
+    ] as const) {
+      const presque = await sousLaPorte(a.id, async (db) => {
+        const { rows } = await db.query<{ id: string }>(
+          `insert into fabrique.evaluations (tenant_id, recette_version_id, mesures, exemples_comptes)
+           values ($1, $2, $3, 50) returning id`,
+          [
+            orgA,
+            version,
+            JSON.stringify({
+              exactitude_champs_critiques: 0.995,
+              montants_faux_acceptes: 0,
+              taux_abstention: 0,
+              ...valeurs,
+            }),
+          ],
+        );
+        return rows[0]!.id;
+      });
+      const motif = await motifDuRefus(
+        a.id,
+        `insert into fabrique.promotions (tenant_id, recette_version_id, etat, evaluation_id, motif)
+         values ($1, $2, 'active', $3, 'presque')`,
+        [orgA, version, presque],
+      );
+      assert.ok(
+        motif.startsWith(`refus.fabrique.seuil_${sens}?mesure=${mesure}&`),
+        `une recette sert avant cinquante pièces sans erreur : « ${motif} »`,
+      );
+    }
+
     const bonne = await sousLaPorte(a.id, async (db) => {
       const { rows } = await db.query<{ id: string }>(
         `insert into fabrique.evaluations (tenant_id, recette_version_id, mesures, exemples_comptes)
@@ -618,6 +654,8 @@ describe("le socle de la fabrique de lecteurs", { skip: !BASE_CONFIGUREE }, () =
             exactitude_champs_critiques: 0.995,
             montants_faux_acceptes: 0,
             taux_abstention: 0.1,
+            champs_faux: 0,
+            pieces_validees: 50,
           }),
         ],
       );
@@ -795,7 +833,13 @@ describe("le socle de la fabrique de lecteurs", { skip: !BASE_CONFIGUREE }, () =
     });
     assert.deepEqual(
       mesures,
-      ["exactitude_champs_critiques", "montants_faux_acceptes", "taux_abstention"],
+      [
+        "champs_faux",
+        "exactitude_champs_critiques",
+        "montants_faux_acceptes",
+        "pieces_validees",
+        "taux_abstention",
+      ],
       "une borne de validateur est comptée comme un seuil de promotion",
     );
   });

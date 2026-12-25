@@ -400,7 +400,7 @@ export const fr = {
   "pme.lire.tropDense":
     "Cette page est trop chargée pour être lue d’un bloc, même en plusieurs morceaux. Photographiez-la en deux fois, moitié haute puis moitié basse.",
   "pme.lire.formatIllisible":
-    "Ce fichier ne s’ouvre pas comme une image : le format n’est pas lu (une photo HEIC, par exemple). Envoyez-la en JPEG ou en PDF.",
+    "Ce fichier ne s’ouvre pas comme une image : il est abîmé, ou son format n’est pas lu. Envoyez-la en JPEG ou en PDF.",
   "pme.lire.lecteurIndisponible":
     "Le lecteur n’a pas répondu : ce n’est pas votre photo. Relancez la lecture dans quelques minutes.",
   "pme.lire.pageMuette":
@@ -6413,6 +6413,8 @@ export const fr = {
   "cab.lecteurs.mesure.exactitude": "Exactitude des champs critiques",
   "cab.lecteurs.mesure.fauxMontants": "Montants faux acceptés",
   "cab.lecteurs.mesure.abstention": "Taux d’abstention",
+  "cab.lecteurs.mesure.pieces": "Pièces validées relues",
+  "cab.lecteurs.mesure.champsFaux": "Champs faux",
 
   "cab.lecteurs.surv.titre": "Depuis la dernière décision",
   "cab.lecteurs.surv.executions": "Exécutions",

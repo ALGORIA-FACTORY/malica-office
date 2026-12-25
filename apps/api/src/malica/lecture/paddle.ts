@@ -256,7 +256,7 @@ export async function lireAvecPaddle(
   } catch (e) {
     throw injoignable(e);
   }
-  // Une image que le service ne sait pas ouvrir (un HEIC brut) : c'est la PIÈCE, pas le
+  // Une image que le service ne sait pas ouvrir (abîmée, format inconnu) : c'est la PIÈCE, pas le
   // service. Un code, et surtout pas une panne : le coupe-circuit écarterait PaddleOCR de
   // toutes les pièces pendant une minute (audit OCR du 8 décembre 2026, E-03).
   if (IMAGE_INDECODABLE.has(reponse.status)) throw new Error("lecture.format_illisible");

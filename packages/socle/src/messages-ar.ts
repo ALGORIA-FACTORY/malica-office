@@ -361,7 +361,7 @@ export const ar: Dict = {
   "pme.lire.tropDense":
     "هذه الصفحة مكتظة جدًا لتُقرأ حتى على عدة أجزاء. صوّرها على مرتين: النصف العلوي ثم النصف السفلي.",
   "pme.lire.formatIllisible":
-    "هذا الملف لا يُفتح كصورة: صيغته غير مقروءة (صورة HEIC مثلًا). أرسلها بصيغة JPEG أو PDF.",
+    "هذا الملف لا يُفتح كصورة: الملف تالف أو صيغته غير مقروءة. أرسلها بصيغة JPEG أو PDF.",
   "pme.lire.lecteurIndisponible":
     "لم يستجب القارئ: المشكلة ليست في صورتك. أعد تشغيل القراءة بعد بضع دقائق.",
   "pme.lire.pageMuette":
@@ -5999,6 +5999,8 @@ export const ar: Dict = {
   "cab.lecteurs.mesure.exactitude": "دقّة الحقول الحسّاسة",
   "cab.lecteurs.mesure.fauxMontants": "مبالغ خاطئة مقبولة",
   "cab.lecteurs.mesure.abstention": "نسبة الامتناع",
+  "cab.lecteurs.mesure.pieces": "مستندات مصادق عليها تمّت قراءتها",
+  "cab.lecteurs.mesure.champsFaux": "حقول خاطئة",
 
   "cab.lecteurs.surv.titre": "منذ آخر قرار",
   "cab.lecteurs.surv.executions": "عمليات التنفيذ",

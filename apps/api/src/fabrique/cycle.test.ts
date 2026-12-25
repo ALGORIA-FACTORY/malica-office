@@ -382,17 +382,28 @@ describe("le cycle de vie d'une recette", { skip: !BASE_CONFIGUREE }, () => {
     assert.equal(mesure.reserve, null);
 
     /* --- ⑦ Observation, puis activation contre les seuils du référentiel. */
-    await sousIdentiteDuServeur(a.id, async (db) => {
-      for (const etat of ["evaluee", "observation", "active"] as const) {
-        await fabrique.promouvoir(db, {
+    const avancer = (etat: "evaluee" | "observation" | "active") =>
+      sousIdentiteDuServeur(a.id, (db) =>
+        fabrique.promouvoir(db, {
           tenantId: orgA,
           recetteVersionId: version.versionId,
           etat,
           evaluationId: mesure.evaluationId,
           motif: `avance vers ${etat}`,
-        });
-      }
-    });
+        }),
+      );
+    await avancer("evaluee");
+    await avancer("observation");
+    // Deux pièces toutes justes ne suffisent pas : le référentiel en exige cinquante.
+    await assert.rejects(avancer("active"), /seuil_minimum\?mesure=pieces_validees&valeur=2&/);
+    await arreterUneBorne(
+      orgA,
+      "fabrique.seuil.promotion.min.pieces_validees",
+      2,
+      "banc du cycle : le jeu d'essai n'a que deux pièces",
+      a.id,
+    );
+    await avancer("active");
     const active = await sousIdentiteDuServeur(a.id, async (db) =>
       fabrique.etatDUneVersion(db, version.versionId),
     );
@@ -666,8 +677,8 @@ describe("le cycle de vie d'une recette", { skip: !BASE_CONFIGUREE }, () => {
     );
     assert.equal(
       sortie.mesure.absentes.length,
-      3,
-      "les trois mesures devraient être absentes, et nommées une par une",
+      MESURES_CONNUES.length,
+      "toutes les mesures devraient être absentes, et nommées une par une",
     );
 
     /* L'observation, elle, reste possible : c'est le sens même du mot. */

@@ -205,6 +205,8 @@ function nomDeLaMesure(nom: string, t: (k: MessageKey) => string): string {
     exactitude_champs_critiques: "cab.lecteurs.mesure.exactitude",
     montants_faux_acceptes: "cab.lecteurs.mesure.fauxMontants",
     taux_abstention: "cab.lecteurs.mesure.abstention",
+    pieces_validees: "cab.lecteurs.mesure.pieces",
+    champs_faux: "cab.lecteurs.mesure.champsFaux",
   };
   const cle = CLES[nom];
   return cle ? t(cle) : nom;

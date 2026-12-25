@@ -377,7 +377,7 @@ export const en: Dict = {
   "pme.lire.tropDense":
     "This page is too dense to read, even in several parts. Photograph it in two shots, top half then bottom half.",
   "pme.lire.formatIllisible":
-    "This file doesn’t open as an image: its format isn’t read (a HEIC photo, for example). Send it as JPEG or PDF.",
+    "This file doesn’t open as an image: it is damaged, or its format isn’t read. Send it as JPEG or PDF.",
   "pme.lire.lecteurIndisponible":
     "The reader didn’t respond: it’s not your photo. Run the reading again in a few minutes.",
   "pme.lire.pageMuette":
@@ -6262,6 +6262,8 @@ export const en: Dict = {
   "cab.lecteurs.mesure.exactitude": "Accuracy on critical fields",
   "cab.lecteurs.mesure.fauxMontants": "Wrong amounts accepted",
   "cab.lecteurs.mesure.abstention": "Abstention rate",
+  "cab.lecteurs.mesure.pieces": "Validated documents read",
+  "cab.lecteurs.mesure.champsFaux": "Wrong fields",
 
   "cab.lecteurs.surv.titre": "Since the last decision",
   "cab.lecteurs.surv.executions": "Runs",

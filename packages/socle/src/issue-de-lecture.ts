@@ -34,7 +34,7 @@ const CODES_PHOTO = [
   "lecture.illisible",
   "lecture.vide",
   "lecture.trop_dense",
-  // Le fichier ne s'ouvre pas comme une image (un HEIC brut) : seul un autre envoi y fait.
+  // Le fichier ne s'ouvre pas comme une image (abîmé, format inconnu) : seul un autre envoi y fait.
   "lecture.format_illisible",
   // Le PDF ne s'ouvre pas (endommagé, protégé par un mot de passe) : seul un autre fichier y fait.
   "lecture.pdf_illisible",
