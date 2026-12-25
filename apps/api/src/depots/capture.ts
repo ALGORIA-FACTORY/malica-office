@@ -24,6 +24,7 @@ import { depuisUniteMineure, enUnitesExactes } from "@malica/socle/somme-decimal
  */
 
 import { alerteDeLecture } from "@malica/socle/alerte-de-lecture";
+import { MOTIF_DU_CALCUL } from "@malica/socle/lecture-par-champ";
 import {
   construireLaVue,
   GRILLE_DE_LA_PIECE_NON_RECONNUE,
@@ -714,7 +715,7 @@ async function piecesLuesDe(
   const ids = (rows as Record<string, unknown>[]).map((r) => r["id"] as string);
   const { rows: juges } = ids.length
     ? await db.query(
-        `select j.piece_id, j.etat, j.montants ->> 'retenue' as retenue_mineure,
+        `select j.piece_id, j.montant_dit, j.etat, j.montants ->> 'retenue' as retenue_mineure,
                 j.montants ->> 'ttc' as du_mineur, j.montants, j.avoir, j.cases_a_verifier, j.devise
            from unnest($1::uuid[]) t(id)
            cross join lateral (
@@ -740,7 +741,10 @@ async function piecesLuesDe(
                       where c ->> 'code' = 'confiance_lecture' and v ->> 'etat' = 'a_verifier'
                         and not exists (select 1 from precisions_v q
                                          where q.piece_id = a.piece_id and q.champ = e.champ)
-                    ) as cases_a_verifier
+                    ) as cases_a_verifier,
+                    -- Une personne a donné un montant : sa valeur l'emporte sur le calcul.
+                    exists (select 1 from precisions_v q
+                             where q.piece_id = a.piece_id and q.champ ~ $2) as montant_dit
                from capture.analyses a
                join lateral (select id from capture.extractions x
                               where x.piece_id = a.piece_id order by x.created_at desc limit 1) e
@@ -748,7 +752,7 @@ async function piecesLuesDe(
               where a.piece_id = t.id
               order by a.created_at desc limit 1
            ) j`,
-        [ids],
+        [ids, MOTIF_DU_CALCUL],
       )
     : { rows: [] };
   const jugesParPiece = new Map(
@@ -1056,8 +1060,10 @@ function versPieceLue(
           total,
           emetteur,
           dateDocument,
-          // Le TTC dit à la main ou tranché par le cabinet : une personne l'a vu sur la pièce.
-          totalDitParLaPersonne: dit.ttc !== null || cab?.ttc != null,
+          // Un montant dit à la main, ou tranché par le cabinet : une personne l'a vu sur la pièce.
+          montantDitParLaPersonne:
+            juge?.["montant_dit"] === true || dit.ttc !== null || cab?.ttc != null,
+          priseEnCharge: versSuivi(r)?.prise != null,
           // Lue sans grille : ni titre ni déclaration n'a reconnu son type.
           ...(r["sans_grille"] === true ? { typeNonReconnu: true } : {}),
           // Un type dont la grille ne porte aucun total (relevé, procès-verbal) n'en réclame pas.
@@ -2515,6 +2521,11 @@ export const capture = {
       );
     }
     const ferme = n.etat === "tranche" && lignesEnDefaut.length === 0;
+    const { rows: champsDonnes } = await db.query<{ champ: string }>(
+      `select distinct champ from capture.precisions where piece_id = $1`,
+      [pieceId],
+    );
+    const donnes = new Set(champsDonnes.map((d) => d.champ));
     return {
       id: p.id,
       champ: p.champ,
@@ -2525,13 +2536,12 @@ export const capture = {
         devise: n.devise,
         montants,
         // Le moteur dit que ça ne ferme pas ; il ne dit pas lequel des
-        // montants est faux. On désigne celui qu'on vient de toucher, et le
-        // total quand le moteur l'a écarté.
+        // montants est faux. On désigne ce qui reste lu par la machine : une
+        // valeur qu'une personne a donnée l'emporte, on ne la lui redemande pas.
         aVerifier: ferme
           ? []
           : [
               ...new Set([
-                p.champ,
                 // Le pied lui-même ne ferme pas : une ligne corrigée n'en est pas la
                 // cause, et le moteur ne dit pas lequel des montants du pied est faux.
                 ...(n.etat !== "tranche" && /^articles\[/.test(p.champ)
@@ -2540,7 +2550,7 @@ export const capture = {
                 ...(n.totalNonLu ? ["totals.ttc"] : []),
                 ...lignesEnDefaut,
               ]),
-            ],
+            ].filter((c) => !donnes.has(c)),
       },
     };
   },
@@ -2717,13 +2727,17 @@ export const capture = {
    */
   async planDeLaPiece(db: Requete, pieceId: string) {
     const { rows } = await db.query(
-      `select page, ordinal, text, x0, y0, x1, y1, confidence
+      `select page, ordinal, text, x0, y0, x1, y1, confidence, faible, manque
          from token_plan_v where piece_id = $1 order by page, ordinal`,
       [pieceId],
     );
+    // Les doutes du mot suivent le plan : sans eux, un mot mal lu à la première lecture se
+    // rejouerait comme sûr. Absents quand le lecteur ne les a pas rendus.
     return (rows as Record<string, unknown>[]).map((t) => ({
       ...jetonDuPlan(t),
       confidence: t["confidence"] === null ? null : Number(t["confidence"]),
+      ...(t["faible"] === null ? {} : { faible: Number(t["faible"]) }),
+      ...(t["manque"] === null ? {} : { manque: Number(t["manque"]) }),
     }));
   },
 

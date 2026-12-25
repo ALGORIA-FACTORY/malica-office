@@ -100,6 +100,13 @@ function sansMetaCommandes(nom, sql) {
 }
 
 const client = new pg.Client({ connectionString: urlDeLaBase() });
+// Un avertissement de migration (« cette table reste en place ») se lit dans le journal du
+// déploiement ; sans écoute, `pg` le jette. Seul `raise warning` (01000) passe : ni les `notice`,
+// ni les « there is already a transaction in progress » des fichiers qui portent leur `begin`.
+client.on("notice", (n) => {
+  if (n.severity === "WARNING" && n.code === "01000")
+    console.warn(`  avertissement : ${n.message}`);
+});
 await client.connect();
 await client.query("set client_encoding to 'UTF8'");
 

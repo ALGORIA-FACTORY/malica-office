@@ -12,7 +12,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { etatsDeLecture, type FaitsParChamp } from "../lecture-par-champ.ts";
+import { controlesNonTranches, etatsDeLecture, type FaitsParChamp } from "../lecture-par-champ.ts";
 
 const RESERVE = 0.7;
 
@@ -273,5 +273,29 @@ describe("l'état de lecture de chaque champ", () => {
       const r = etatsDeLecture(globalementPeuSure({ luParIa: ["issuer"], donnes: ["issuer"] }));
       expect(r.champs["issuer"]).toEqual({ etat: "prouve", preuve: "personne" });
     });
+  });
+});
+
+describe("ce que le jugement met encore en défaut après la main d'une personne", () => {
+  it("un montant donné tranche l'arithmétique, une date donnée tranche la période", () => {
+    expect(controlesNonTranches(["coherence_arithmetique"], ["lines[0].vat_amount"])).toEqual([]);
+    expect(controlesNonTranches(["coherence_dates"], ["document_date"])).toEqual([]);
+  });
+
+  it("un chiffre d'article tranche l'arithmétique, sa désignation non", () => {
+    for (const cle of ["quantity", "unit_price_ht", "total_ht", "tax_code"])
+      expect(controlesNonTranches(["coherence_arithmetique"], [`articles[0].${cle}`])).toEqual([]);
+    expect(controlesNonTranches(["coherence_arithmetique"], ["articles[0].designation"])).toEqual([
+      "coherence_arithmetique",
+    ]);
+  });
+
+  it("une valeur ne tranche que ce qu'elle met en cause", () => {
+    expect(controlesNonTranches(["coherence_arithmetique"], ["issuer", "document_date"])).toEqual([
+      "coherence_arithmetique",
+    ]);
+    expect(
+      controlesNonTranches(["coherence_arithmetique", "sens_de_la_piece"], ["totals.ttc"]),
+    ).toEqual(["sens_de_la_piece"]);
   });
 });

@@ -14,7 +14,8 @@ const lue = (sur: Partial<FaitsDeLecture> = {}): FaitsDeLecture => ({
   total: "119.000",
   emetteur: "Sismara Plasturgie SA",
   dateDocument: "2026-11-10",
-  totalDitParLaPersonne: false,
+  montantDitParLaPersonne: false,
+  priseEnCharge: false,
   jugement: { etat: "tranche", avoir: false },
   ...sur,
 });
@@ -74,15 +75,38 @@ describe("l'alerte de lecture d'une pièce", () => {
   it("laisse passer un total que la personne a dit elle-même : elle l'a vérifié sur la pièce", () => {
     expect(
       alerteDeLecture(
-        lue({ totalDitParLaPersonne: true, jugement: { etat: "incoherent", avoir: false } }),
+        lue({ montantDitParLaPersonne: true, jugement: { etat: "incoherent", avoir: false } }),
       ),
     ).toBeNull();
   });
 
   it("ne rend pas muette une pièce dont le total manque, même dit par la personne", () => {
-    expect(alerteDeLecture(lue({ total: null, totalDitParLaPersonne: true }))?.code).toBe(
+    expect(alerteDeLecture(lue({ total: null, montantDitParLaPersonne: true }))?.code).toBe(
       "total_absent",
     );
+  });
+
+  it("se tait sur chaque désaccord du calcul quand une personne a donné un montant", () => {
+    for (const etat of ["incoherent", "ambigu", "illisible", "non_verifie"]) {
+      const jugement = { etat, avoir: false };
+      expect(alerteDeLecture(lue({ jugement }))).not.toBeNull();
+      expect(alerteDeLecture(lue({ montantDitParLaPersonne: true, jugement }))).toBeNull();
+    }
+  });
+
+  it("la comptabilité a le mot final : une pièce prise en charge ne signale plus rien", () => {
+    const muettes: Array<Partial<FaitsDeLecture>> = [
+      { typeNonReconnu: true },
+      { total: null, emetteur: null, dateDocument: null },
+      { total: null },
+      { jugement: { etat: "avoir", avoir: true } },
+      { autreSociete: true },
+      { jugement: { etat: "incoherent", avoir: false } },
+    ];
+    for (const m of muettes) {
+      expect(alerteDeLecture(lue(m))).not.toBeNull();
+      expect(alerteDeLecture(lue({ ...m, priseEnCharge: true }))).toBeNull();
+    }
   });
 
   it("n'invente aucune alerte sur une pièce sans jugement mais au total lu", () => {
@@ -153,9 +177,9 @@ describe("l'alerte de lecture d'une pièce", () => {
     });
 
     it("le dit même quand la personne a dit le total : c'est le titulaire qui est en cause", () => {
-      expect(alerteDeLecture(lue({ totalDitParLaPersonne: true, autreSociete: true }))?.code).toBe(
-        "autre_societe",
-      );
+      expect(
+        alerteDeLecture(lue({ montantDitParLaPersonne: true, autreSociete: true }))?.code,
+      ).toBe("autre_societe");
     });
 
     it("ne cache pas qu'un total manque : « bloque » passe avant", () => {

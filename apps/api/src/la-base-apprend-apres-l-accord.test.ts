@@ -222,4 +222,16 @@ describe("la base apprend après l'accord du comptable", { skip: !BASE_CONFIGURE
     assert.equal(await appris(), seuil);
     assert.equal(await generations(), 1);
   });
+
+  it("un nom que l'OCR a mal lu d'une lettre apprend l'endroit que la lecture avait cité", async () => {
+    const id = await lue();
+    await s.fait("amel", "capture.corrigerLeChamp", id, "issuer", "FOURNISSEURS SA");
+    await transmettre(id);
+    await valider(id);
+    const [e] = await exemples(id);
+    assert.ok(e);
+    assert.equal(e.provenance, "correction_humaine");
+    assert.deepEqual(e.attendu.champs["issuer"], { page: 1, ordinal: 1, ordinalEnd: 2 });
+    assert.ok(!JSON.stringify(e.attendu).includes("FOURNISSEUR"), "aucune valeur");
+  });
 });

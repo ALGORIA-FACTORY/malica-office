@@ -23,7 +23,7 @@
  *   - le corps d'une fonction : il s'exécute plus tard, pas pendant la migration ;
  *   - une donnée métier ou du corpus datée du jour.
  *
- * Le référentiel : le schéma `ref`, `agents.model_pricing`, `storage.buckets`.
+ * Le référentiel : le schéma `ref` et `agents.model_pricing`.
  */
 import { decouperSql } from "./decouper-sql.mjs";
 
@@ -31,8 +31,7 @@ const JETON =
   /\b(current_date|current_timestamp|localtimestamp|now\s*\(\s*\)|clock_timestamp\s*\(\s*\)|random\s*\(\s*\)|gen_random_uuid\s*\(\s*\))/i;
 const DEFAUT_DATE = new RegExp(`\\bdefault\\s+${JETON.source}`, "i");
 
-const estReference = (table) =>
-  table.startsWith("ref.") || table === "agents.model_pricing" || table === "storage.buckets";
+const estReference = (table) => table.startsWith("ref.") || table === "agents.model_pricing";
 
 /** Une colonne qui ne porte pas de contenu : un identifiant ou un horodatage. */
 const sansContenu = (definition) =>
