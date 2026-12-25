@@ -194,6 +194,14 @@ describe("les devises d'une ligne de texte", () => {
     expect(de(["XXXL, opportunités"])).toEqual([]);
   });
 
+  it("des lettres prises dans une référence ne sont pas une devise", () => {
+    for (const reference of ["FA24XX125", "MNT-2026-4xx", "9f3c-4xx7-b1", "N°12-XX-9"])
+      expect(de([`Facture ${reference}`]), reference).toEqual([]);
+    for (const montant of ["120,000XX", "Total:120,000XX", "1XX500", "5XX/kg", "-120,000XX"])
+      expect(de([montant]), montant).toEqual(["XXX"]);
+    expect(de(["Facture FA24XX125, total 100 ¤"])).toEqual(["YYY"]);
+  });
+
   it("la ligne d'un repère écarté ne dit rien, les autres si", () => {
     expect(de(["au Capital de 10 000 XXX"], ["CAPITAL"])).toEqual([]);
     expect(de(["au capital de 10 000 XXX", "Total 5 ¤"], ["CAPITAL"])).toEqual(["YYY"]);
