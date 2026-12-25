@@ -96,11 +96,70 @@ pub struct Sortie {
     /// preuve tient), `contredit` ou `illisible` (la pièce est signalée).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ecarts_de_libelle: Vec<totaux::EcartDeLibelle>,
+    /// Les champs prouvés sur une lecture FAIBLE : le texte lu, la valeur que le calcul retient,
+    /// et si un chiffre y a été substitué (« 7,000 » retenu 1,000).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub lectures_faibles: Vec<LectureFaible>,
     /// Les passes d'ombre demandées par l'entrée (`entree.ombre`), chacune avec sa propre
     /// sortie. Absent sans ombre demandée. La décision active est celle des champs ci-dessus :
     /// une passe d'ombre ne la change jamais (Lot 2b du 14 décembre 2026).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ombre: Option<OmbreSortie>,
+}
+
+/// Une valeur prouvée que son jeton n'imprime pas telle quelle en lecture forte.
+#[derive(Serialize, Clone)]
+pub struct LectureFaible {
+    pub champ: String,
+    /// Le taux, pour l'instance d'un groupe.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub taux: Option<String>,
+    /// Le texte du jeton, tel que lu.
+    pub lu: String,
+    /// La valeur retenue, en unités mineures.
+    pub retenu: String,
+    pub refs: Vec<RefJeton>,
+    /// Un chiffre a été remplacé par celui qu'il imite (« 1 » ↔ « 7 »).
+    pub substituee: bool,
+}
+
+/// Les lectures faibles sur lesquelles reposent les champs prouvés.
+fn lectures_faibles(entree: &Entree, champs: &BTreeMap<String, ChampSortie>) -> Vec<LectureFaible> {
+    let juger = |champ: &str, taux: Option<&String>, valeur: Option<&String>, refs: &[RefJeton]| {
+        let v: i64 = valeur?.parse().ok()?;
+        let [r] = refs else { return None };
+        let j = entree
+            .jetons
+            .iter()
+            .find(|j| j.page == r.page && j.ordinal == r.ordinal)?;
+        let siennes = || j.montants.iter().filter(|m| m.v == v);
+        if siennes().next().is_none() || siennes().any(|m| m.forte) {
+            return None;
+        }
+        Some(LectureFaible {
+            champ: champ.to_string(),
+            taux: taux.cloned(),
+            lu: j.texte.clone(),
+            retenu: v.to_string(),
+            refs: refs.to_vec(),
+            substituee: siennes().all(|m| m.substituee),
+        })
+    };
+    champs
+        .iter()
+        .filter(|(_, c)| c.statut == "prouve")
+        .flat_map(|(code, c)| {
+            juger(code, None, c.valeur.as_ref(), &c.refs)
+                .into_iter()
+                .chain(
+                    c.instances
+                        .iter()
+                        .flatten()
+                        .filter_map(|i| juger(code, Some(&i.taux), i.valeur.as_ref(), &i.refs)),
+                )
+                .collect::<Vec<_>>()
+        })
+        .collect()
 }
 
 /// Les sorties des passes d'ombre.
@@ -201,6 +260,7 @@ fn erreur(m: String) -> String {
         par_lettres: None,
         duels: Vec::new(),
         ecarts_de_libelle: Vec::new(),
+        lectures_faibles: Vec::new(),
         abstention: None,
         ombre: None,
     };
@@ -2473,6 +2533,7 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
             },
         }),
     };
+    let lectures_faibles = lectures_faibles(entree, &champs);
     Ok(Sortie {
         issue,
         solutions: retenues.len(),
@@ -2485,6 +2546,7 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
         par_lettres: None,
         duels,
         ecarts_de_libelle,
+        lectures_faibles,
         abstention,
         ombre: None,
     })

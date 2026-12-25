@@ -1810,9 +1810,11 @@ export function champsLusAInscrire(
     if (lu.statut === "absent") return [];
     const inst = lu.instances ?? [];
     if (inst.length > 0) {
-      return inst.map((i) => ligne(champ, lu.statut, i.valeur, i.refs, { instance: i.taux }));
+      return inst.map((i) =>
+        ligne(champ, statutDe(champ, lu.statut, i.taux), i.valeur, i.refs, { instance: i.taux }),
+      );
     }
-    return [ligne(champ, lu.statut, lu.valeur, lu.refs)];
+    return [ligne(champ, statutDe(champ, lu.statut), lu.valeur, lu.refs)];
   });
 
   // Les lignes d'articles : une ligne inscrite par cellule citée.
@@ -1844,6 +1846,14 @@ export function champsLusAInscrire(
         const coupee = c.statut === "coupe";
         // Une désignation INCERTAINE, ou une ligne lue sans preuve : signalée, « lu, non
         // vérifié » (décision du 5 novembre 2026) — jamais inscrite comme prouvée.
+  // Une valeur prouvée au prix d'un chiffre SUBSTITUÉ (« 7,000 » retenu 1,000) n'est pas ce que
+  // le jeton cité porte : elle s'inscrit signalée, à vérifier, jamais comme pleinement sûre.
+  const substituee = (champ: string, taux?: string): boolean =>
+    (sortie.lectures_faibles ?? []).some(
+      (f) => f.substituee && f.champ === champ && f.taux === taux,
+    );
+  const statutDe = (champ: string, statut: string, taux?: string): string =>
+    statut === "prouve" && substituee(champ, taux) ? "signale" : statut;
         const nonVerifiee = c.statut === "incertain" || lignes.statut === "signale";
         // Une désignation n'est jamais PROUVÉE : aucun calcul ne vérifie un texte, et l'OCR en
         // lit de travers avec assurance (« Ø12 » lu « 012 » à 0,98 ; jeu des factures

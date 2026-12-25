@@ -13,6 +13,7 @@ import { moteurDisponible } from "@malica/sudoku";
 
 import { deviseDEssai } from "../../scan/devise-d-essai.ts";
 import {
+  champsLusAInscrire,
   GRILLE_DE_LA_LECTURE_CITEE,
   jetonsDuSudoku,
   lireLeContexteDuSudoku,
@@ -105,5 +106,27 @@ describe("un total imprimé sous son libellé tranche", { skip: !(MOTEUR && BASE
       JSON.stringify(o.ecarts_de_libelle),
     );
     assert.ok(Object.values(o.champs).every((c) => c.statut !== "prouve"));
+  });
+
+  it("un timbre lu 7,000 et retenu 1,000 dit la substitution, et ne s'inscrit pas prouvé", () => {
+    const o = jouer(
+      pied([
+        ["Total HT", "1 000,000"],
+        ["TVA 19 %", "190,000"],
+        ["Timbre fiscal", "7,000", 0.55],
+        ["Total TTC", "1 191,000"],
+      ]),
+    );
+    assert.equal(o.issue, "prouvee", JSON.stringify(o));
+    const faible = o.lectures_faibles?.find((f) => f.champ === "droit_timbre");
+    assert.deepEqual(
+      [faible?.lu, faible?.retenu, faible?.substituee],
+      ["7,000", "1000", true],
+      JSON.stringify(o.lectures_faibles),
+    );
+    const { champs } = champsLusAInscrire({ pieceId: "p", packId: "k" }, contexte, o);
+    const statut = (champ: string) => champs.find((c) => c.champ === champ)?.statut;
+    assert.equal(statut("droit_timbre"), "signale");
+    assert.equal(statut("total_ttc"), "prouve");
   });
 });
