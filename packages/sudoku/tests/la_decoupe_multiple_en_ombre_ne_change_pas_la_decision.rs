@@ -24,7 +24,8 @@ struct Jeu {
 }
 
 fn jeu() -> Jeu {
-    serde_json::from_str(&commun::donnees("la_decoupe_multiple_en_ombre.json")).expect("jeu lisible")
+    serde_json::from_str(&commun::donnees("la_decoupe_multiple_en_ombre.json"))
+        .expect("jeu lisible")
 }
 
 fn cas(id: &str) -> Value {
@@ -102,7 +103,12 @@ fn en_ombre_le_recu_colle_se_lit_et_chaque_morceau_est_trace() {
         .as_array()
         .unwrap()
         .iter()
-        .map(|s| (s["ordinal"].as_u64().unwrap(), s["segment"].as_u64().unwrap()))
+        .map(|s| {
+            (
+                s["ordinal"].as_u64().unwrap(),
+                s["segment"].as_u64().unwrap(),
+            )
+        })
         .collect();
     let lues = lignes(ombre);
     let valeurs: Vec<[&str; 3]> = lues
@@ -130,7 +136,10 @@ fn en_ombre_le_recu_colle_se_lit_et_chaque_morceau_est_trace() {
         // la quantité et le prix sont des morceaux tracés d'un même jeton collé
         for (ordinal, segment) in q.iter().chain(&p) {
             let s = segment.expect("un morceau");
-            assert!(traces.contains(&(*ordinal, s)), "morceau {ordinal}:{s} non tracé");
+            assert!(
+                traces.contains(&(*ordinal, s)),
+                "morceau {ordinal}:{s} non tracé"
+            );
         }
         assert_eq!(q[0].0, p[0].0);
         // le montant est un autre jeton, lu entier : l'appui indépendant de la ligne
@@ -192,7 +201,10 @@ fn une_designation_collee_garde_son_ecriture() {
         .iter()
         .filter_map(|l| l["designation"]["valeur"].as_str().map(String::from))
         .collect();
-    assert!(designations.iter().any(|d| d.contains("6x40")), "{designations:?}");
+    assert!(
+        designations.iter().any(|d| d.contains("6x40")),
+        "{designations:?}"
+    );
     assert!(designations.iter().all(|d| !d.contains("6 x 40")));
 }
 
@@ -252,7 +264,10 @@ fn en_ombre_la_seconde_ecriture_se_mesure_sur_le_plan() {
         { "debut": 1, "fin": n, "texte": texte.chars().skip(1).collect::<String>(), "montants": [] },
     ]);
     let actif: Value = serde_json::from_str(&solve(&e)).unwrap();
-    assert_eq!(actif["champs"]["raison_sociale_emetteur"]["statut"], "signale");
+    assert_eq!(
+        actif["champs"]["raison_sociale_emetteur"]["statut"],
+        "signale"
+    );
     let o: Value = serde_json::from_str(&solve(&en_ombre(&e))).unwrap();
     let s = &o["ombre"]["decoupe_multiple"]["sortie"];
     assert!(!s.is_null(), "la passe de découpe a joué");

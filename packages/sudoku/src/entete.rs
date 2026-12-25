@@ -4093,6 +4093,45 @@ fn repere_imprime(page: &Page, n: usize) -> (Vec<Vec<usize>>, bool) {
     (out, partage)
 }
 
+/// La phrase imprimée autour d'un repère : les mots adjacents de sa rangée (« Opération
+/// exonérée de TVA » autour de « exonérée »). Un titre de la pièce qui l'ouvre n'en est pas
+/// (« FACTURE EXPORT » : la mention est « EXPORT »). Un nombre entier n'en est que s'il est au
+/// milieu (« article 11 du code ») : en fin de phrase, il peut ouvrir le montant voisin.
+fn phrase_de(page: &Page, repere: &[usize], titres: &[String]) -> Vec<usize> {
+    let (Some(&premier), Some(&dernier)) = (repere.first(), repere.last()) else {
+        return repere.to_vec();
+    };
+    let (r, debut) = page.ou[premier];
+    let rang = &page.rangs[r];
+    let fin = page.ou[dernier].1;
+    let texte = |k: usize| page.j[rang[k]].texte.as_str();
+    let mot = |k: usize| !page.ponct(rang[k]) && !texte(k).chars().any(|c| c.is_ascii_digit());
+    let entier = |k: usize| texte(k).chars().all(|c| c.is_ascii_digit());
+    let lie = |a: usize, b: usize| page.ecart(rang[a], rang[b]) <= ECART_MOT * page.h(rang[a]);
+
+    let mut s = debut;
+    while s > 0 && mot(s - 1) && lie(s - 1, s) {
+        s -= 1;
+    }
+    let titres: BTreeSet<String> = titres.iter().map(|t| cle(&normaliser(t))).collect();
+    let mut ouverture = String::new();
+    for k in s..debut {
+        ouverture.push_str(texte(k));
+        if titres.contains(&cle(&normaliser(&ouverture))) {
+            s = k + 1;
+        }
+    }
+    let mut e = fin;
+    let mut k = fin + 1;
+    while k < rang.len() && (mot(k) || entier(k)) && lie(k - 1, k) {
+        if mot(k) {
+            e = k;
+        }
+        k += 1;
+    }
+    rang[s..=e].to_vec()
+}
+
 /// Un champ « liste » qui a un domaine : il ne rend qu'un CODE du domaine, lu sous l'une de
 /// ses formes imprimables (le libellé du code dans une des trois langues, une marque :
 /// « DT », « Espèces », « نقدًا »), jamais le texte d'une étiquette. Les formes ancrées par
@@ -4343,12 +4382,15 @@ pub fn nommes(entree: &Entree, champs: &mut BTreeMap<String, ChampSortie>) {
             _ if mentions.contains(&n) => {
                 let (vus, partage) = repere_imprime(page(), n);
                 match vus.first() {
-                    Some(jetons) => ChampSortie {
-                        valeur: Some(page().texte(jetons)),
-                        refs: page().cite(jetons),
-                        statut: "conforme".into(),
-                        instances: None,
-                    },
+                    Some(repere) => {
+                        let jetons = phrase_de(page(), repere, &grille.titres);
+                        ChampSortie {
+                            valeur: Some(page().texte(&jetons)),
+                            refs: page().cite(&jetons),
+                            statut: "conforme".into(),
+                            instances: None,
+                        }
+                    }
                     None => ChampSortie {
                         valeur: None,
                         refs: Vec::new(),

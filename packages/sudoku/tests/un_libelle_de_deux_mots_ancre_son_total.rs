@@ -68,9 +68,17 @@ fn le_total_ht_cite_son_libelle_et_non_le_ttc() {
     let o = la_piece(&outs);
     assert_eq!(o["champs"]["total_ht"]["valeur"], "1250000", "{o}");
     // « 1250,00 » derrière « Total HT », en page 1 (ordinal 12)
-    assert_eq!(cite(&o, "total_ht"), json!({"page": 1, "ordinal": 12}), "{o}");
+    assert_eq!(
+        cite(&o, "total_ht"),
+        json!({"page": 1, "ordinal": 12}),
+        "{o}"
+    );
     // « 1250,000 » derrière « Total TTC », en page 2 (ordinal 21)
-    assert_eq!(cite(&o, "total_ttc"), json!({"page": 2, "ordinal": 21}), "{o}");
+    assert_eq!(
+        cite(&o, "total_ttc"),
+        json!({"page": 2, "ordinal": 21}),
+        "{o}"
+    );
 }
 
 #[test]
