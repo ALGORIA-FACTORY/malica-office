@@ -1,3 +1,8 @@
+/**
+ * Les chiffres d'une carte de la bibliothèque du cabinet (`chiffres-des-cartes.ts`) : douze mois
+ * glissants, le compte des pièces par statut, et l'état qu'en déduit la carte. Ces chiffres
+ * décident de la couleur et du tri des clients à l'écran : une erreur ici trompe le comptable.
+ */
 import { describe, expect, it } from "vitest";
 
 import type { ClientSummary } from "@malica/socle/ports/repositories";

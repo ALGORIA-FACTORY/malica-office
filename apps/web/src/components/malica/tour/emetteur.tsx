@@ -16,6 +16,7 @@ import { office } from "@/verticals/malica-office/composition";
 import type { OrganisationEmettrice } from "@malica/socle/ports/repositories";
 
 import { BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
+import { ChampMotif, RetourDuGeste } from "./ui";
 
 export function DesignerLEmetteur() {
   const { t, locale } = useI18n();
@@ -108,13 +109,7 @@ export function DesignerLEmetteur() {
                 nom: `${choisie.nom} · ${choisie.matricule ?? "—"}`,
               })}
             </p>
-            <input
-              value={motif}
-              onChange={(ev) => setMotif(ev.target.value)}
-              placeholder={t("common.motif")}
-              aria-label={t("common.motif")}
-              className={CHAMP}
-            />
+            <ChampMotif valeur={motif} onChange={setMotif} />
             <button
               type="button"
               className={BOUTON}
@@ -137,11 +132,7 @@ export function DesignerLEmetteur() {
           </>
         ) : null}
       </div>
-      {retour ? (
-        <p className={classe} role={role} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      <RetourDuGeste texte={retour} classe={classe} role={role} />
     </div>
   );
 }

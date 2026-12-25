@@ -16,6 +16,7 @@ import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 
 import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
+import { ChampMotif, RetourDuGeste } from "./ui";
 import { ENTIER, LaConsigne, LeReglageDesModeles, type Messages } from "./consigne-et-modeles";
 
 const MESSAGES: Messages<"tour.assistant"> = {
@@ -124,7 +125,7 @@ export function LeReglageDeLAssistant() {
 export function LePlafondDeLAssistant() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const etat = useQuery({ queryKey: ECRAN.cle, queryFn: ECRAN.lire });
   const enVigueur = etat.data?.plafond ?? null;
   const [plafond, setPlafond] = useState("");
@@ -193,13 +194,7 @@ export function LePlafondDeLAssistant() {
           </select>
         </label>
         {!valide ? <p className={ALERTE}>{t("tour.assistant.plafond.borne")}</p> : null}
-        <input
-          value={motif}
-          onChange={(e) => setMotif(e.target.value)}
-          placeholder={t("common.motif")}
-          aria-label={t("common.motif")}
-          className={CHAMP}
-        />
+        <ChampMotif valeur={motif} onChange={setMotif} />
         <button
           type="button"
           className={BOUTON}
@@ -209,11 +204,7 @@ export function LePlafondDeLAssistant() {
           {t("tour.enregistrer")}
         </button>
       </div>
-      {retour ? (
-        <p className={TEXTE} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      <RetourDuGeste texte={retour} classe={classe} role={role} />
     </div>
   );
 }
@@ -227,7 +218,7 @@ const CLE_RELECTURE = ["tour-assistant-relecture"];
 export function LaRelectureDeLAssistant() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const etat = useQuery({
     queryKey: CLE_RELECTURE,
     queryFn: () => office().tour.relectureDeLAssistant(),
@@ -308,13 +299,7 @@ export function LaRelectureDeLAssistant() {
             <option value="coupee">{t("tour.assistant.relecture.web.coupee")}</option>
           </select>
         </label>
-        <input
-          value={motif}
-          onChange={(e) => setMotif(e.target.value)}
-          placeholder={t("common.motif")}
-          aria-label={t("common.motif")}
-          className={CHAMP}
-        />
+        <ChampMotif valeur={motif} onChange={setMotif} />
         <button
           type="button"
           className={BOUTON}
@@ -324,11 +309,7 @@ export function LaRelectureDeLAssistant() {
           {t("tour.enregistrer")}
         </button>
       </div>
-      {retour ? (
-        <p className={TEXTE} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      <RetourDuGeste texte={retour} classe={classe} role={role} />
     </div>
   );
 }

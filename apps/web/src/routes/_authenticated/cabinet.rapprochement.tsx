@@ -18,7 +18,7 @@ import { Plus } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 
 import { useMalicaPanel } from "@/components/malica/cabinet-context";
-import { EcritureDUneLigne, tvaInscriteAvec } from "@/components/malica/ecriture-d-une-ligne";
+import { EcritureDUneLigne } from "@/components/malica/ecriture-d-une-ligne";
 import { EnteteDesLivres } from "@/components/malica/entete-des-livres";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { MalicaNote } from "@/components/malica/office-ui";
@@ -34,6 +34,7 @@ import { monthBounds } from "@/hooks/use-tva";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { dateEnChiffres, jourEtMois, montant } from "@/lib/lisible";
+import { tvaInscriteAvec } from "@/lib/tva-inscrite-avec";
 import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
 import { office } from "@/verticals/malica-office/composition";
 import type { BankBookLine, BankStatementLine } from "@malica/socle/ports/repositories";

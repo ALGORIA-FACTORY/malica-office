@@ -7,6 +7,7 @@ import { useI18n, type MessageKey } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 
 import { BOUTON, CARTE, CHAMP, TEXTE, TITRE, ltr, useRetour } from "./commun";
+import { ChampMotif, RetourDuGeste } from "./ui";
 import { MaillonReglable } from "./maillon-reglable";
 
 /**
@@ -121,7 +122,7 @@ function UnMaillon({
 function BrancherUnFournisseur({ fournisseurs }: { fournisseurs: readonly FournisseurIa[] }) {
   const { t } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const [code, setCode] = useState("");
   const [protocole, setProtocole] = useState<FournisseurIa["protocole"]>("openai");
   const [url, setUrl] = useState("");
@@ -243,13 +244,7 @@ function BrancherUnFournisseur({ fournisseurs }: { fournisseurs: readonly Fourni
             className={`${CHAMP} mt-1 w-full`}
           />
         </label>
-        <input
-          value={motif}
-          onChange={(e) => setMotif(e.target.value)}
-          placeholder={t("common.motif")}
-          aria-label={t("common.motif")}
-          className={CHAMP}
-        />
+        <ChampMotif valeur={motif} onChange={setMotif} />
         <button
           type="button"
           className={BOUTON}
@@ -265,11 +260,7 @@ function BrancherUnFournisseur({ fournisseurs }: { fournisseurs: readonly Fourni
           {t("tour.enregistrer")}
         </button>
       </div>
-      {retour ? (
-        <p className={TEXTE} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      <RetourDuGeste texte={retour} classe={classe} role={role} />
     </div>
   );
 }

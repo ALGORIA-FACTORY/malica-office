@@ -1,3 +1,8 @@
+/**
+ * Le classeur Excel écrit sans bibliothèque de tableur (`classeur-xlsx.ts`) : les fichiers du
+ * paquet, les montants en nombres, et surtout aucune formule venue d'une pièce — un texte qui
+ * commence par « = » reste un texte, sans quoi une facture piégée exécuterait du calcul chez le client.
+ */
 import { unzipSync, strFromU8 } from "fflate";
 import { describe, expect, it } from "vitest";
 

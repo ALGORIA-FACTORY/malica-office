@@ -1,3 +1,8 @@
+/**
+ * Le type d'un fichier lu dans ses octets, jamais dans son nom (`type-des-octets.ts`) : PDF, images
+ * admises, et refus de tout le reste. Le serveur s'en sert pour refuser un dépôt menteur et l'écran
+ * pour ouvrir l'original avec son vrai type.
+ */
 import { describe, expect, it } from "vitest";
 
 import { typeDesOctets } from "../type-des-octets.ts";

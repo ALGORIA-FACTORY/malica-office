@@ -15,6 +15,7 @@ import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 
 import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
+import { ChampMotif, RetourDuGeste } from "./ui";
 
 const CLE = ["tour-acces-total"] as const;
 
@@ -28,7 +29,7 @@ const CLE = ["tour-acces-total"] as const;
 export function LAccesTotal() {
   const { t } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const liste = useQuery({ queryKey: CLE, queryFn: () => office().tour.accesTotal() });
   const [email, setEmail] = useState("");
   const [motif, setMotif] = useState("");
@@ -72,13 +73,7 @@ export function LAccesTotal() {
           aria-label={t("tour.acces.email")}
           className={`${CHAMP} w-full flex-none`}
         />
-        <input
-          value={motif}
-          onChange={(e) => setMotif(e.target.value)}
-          placeholder={t("common.motif")}
-          aria-label={t("common.motif")}
-          className={`${CHAMP} w-full flex-none`}
-        />
+        <ChampMotif valeur={motif} onChange={setMotif} className="w-full flex-none" />
         <div>
           <button
             type="button"
@@ -91,11 +86,7 @@ export function LAccesTotal() {
           </button>
         </div>
       </div>
-      {retour ? (
-        <p className={TEXTE} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      <RetourDuGeste texte={retour} classe={classe} role={role} />
     </div>
   );
 }
@@ -103,7 +94,7 @@ export function LAccesTotal() {
 function UnAcces({ acces }: { acces: AccesTotalEnVigueur }) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const [motif, setMotif] = useState("");
   const retirer = useMutation({
     mutationFn: () => office().tour.retirerAccesTotal(acces.user_id, motif),
@@ -131,13 +122,7 @@ function UnAcces({ acces }: { acces: AccesTotalEnVigueur }) {
       </p>
       {acces.operateur ? null : <p className={ALERTE}>{t("tour.acces.inactif")}</p>}
       <div className="flex flex-wrap gap-2">
-        <input
-          value={motif}
-          onChange={(e) => setMotif(e.target.value)}
-          placeholder={t("common.motif")}
-          aria-label={t("common.motif")}
-          className={CHAMP}
-        />
+        <ChampMotif valeur={motif} onChange={setMotif} />
         <button
           type="button"
           data-retirer
@@ -148,11 +133,7 @@ function UnAcces({ acces }: { acces: AccesTotalEnVigueur }) {
           {t("tour.acces.retirer")}
         </button>
       </div>
-      {retour ? (
-        <p className={TEXTE} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      <RetourDuGeste texte={retour} classe={classe} role={role} />
     </li>
   );
 }

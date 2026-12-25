@@ -11,6 +11,7 @@ import type {
 } from "@malica/socle/ports/repositories";
 
 import { ALERTE, BOUTON, CARTE, CHAMP, SECONDAIRE, TEXTE, TITRE, useRetour } from "./commun";
+import { ChampMotif, RetourDuGeste } from "./ui";
 
 /** Les colonnes d'une offre qu'on règle, dans l'ordre de lecture, et leur libellé. */
 const CHAMPS_OFFRE: Array<[string, MessageKey, "nombre" | "nombre_vide" | "case"]> = [
@@ -65,7 +66,7 @@ function demain(): string {
 function LaGrilleProposee() {
   const { t } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const enVigueur = useQuery({
     queryKey: ["tour-grille"],
     queryFn: () => office().tour.grilleEnVigueur(),
@@ -215,13 +216,7 @@ function LaGrilleProposee() {
             {TROUS[x.code] ? t(TROUS[x.code]!, { detail: x.detail }) : `${x.code} ${x.detail}`}
           </p>
         ))}
-        <input
-          value={motif}
-          onChange={(e) => setMotif(e.target.value)}
-          placeholder={t("common.motif")}
-          aria-label={t("common.motif")}
-          className={CHAMP}
-        />
+        <ChampMotif valeur={motif} onChange={setMotif} />
         <button
           type="button"
           className={BOUTON}
@@ -231,11 +226,7 @@ function LaGrilleProposee() {
           {t("tour.grille.publier")}
         </button>
       </div>
-      {retour ? (
-        <p className={TEXTE} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      <RetourDuGeste texte={retour} classe={classe} role={role} />
     </div>
   );
 }
@@ -247,7 +238,7 @@ function LaGrilleProposee() {
 function LesAnnoncesDePrix() {
   const { t } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const annonces = useQuery({
     queryKey: ["tour-annonces-de-prix"],
     queryFn: () => office().tour.annoncesDePrix(),
@@ -293,11 +284,7 @@ function LesAnnoncesDePrix() {
           </li>
         ))}
       </ul>
-      {retour ? (
-        <p className={TEXTE} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      <RetourDuGeste texte={retour} classe={classe} role={role} />
     </div>
   );
 }

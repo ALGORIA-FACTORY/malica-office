@@ -5,6 +5,7 @@ import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 
 import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
+import { ChampMotif, RetourDuGeste } from "./ui";
 
 /**
  * Le plafond de dépense des modèles, par organisation et par mois (ANO-029).
@@ -14,7 +15,7 @@ import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun"
 export function ReglerLePlafondIa() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const reglage = useQuery({ queryKey: ["tour-ia"], queryFn: () => office().tour.reglageIa() });
   const [plafond, setPlafond] = useState("");
   const [motif, setMotif] = useState("");
@@ -60,13 +61,7 @@ export function ReglerLePlafondIa() {
           />
         </label>
         {!valide ? <p className={ALERTE}>{t("tour.ia.plafond.borne")}</p> : null}
-        <input
-          value={motif}
-          onChange={(e) => setMotif(e.target.value)}
-          placeholder={t("common.motif")}
-          aria-label={t("common.motif")}
-          className={CHAMP}
-        />
+        <ChampMotif valeur={motif} onChange={setMotif} />
         <button
           type="button"
           className={BOUTON}
@@ -76,11 +71,7 @@ export function ReglerLePlafondIa() {
           {t("tour.enregistrer")}
         </button>
       </div>
-      {retour ? (
-        <p className={TEXTE} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      <RetourDuGeste texte={retour} classe={classe} role={role} />
     </div>
   );
 }

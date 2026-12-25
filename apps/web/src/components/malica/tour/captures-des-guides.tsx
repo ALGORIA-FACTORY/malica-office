@@ -13,6 +13,7 @@ import { deposerUneCapture, lireUneCapture } from "@/lib/capture-du-guide";
 import { ETAPES_EN_IMAGES, type EtapeEnImage } from "@/lib/etapes-du-guide";
 
 import { CARTE, SECONDAIRE, TEXTE, TITRE, useRetour } from "./commun";
+import { RetourDuGeste } from "./ui";
 
 const TYPES_ACCEPTES = "image/jpeg,image/png,image/webp";
 
@@ -70,11 +71,7 @@ function UneEtape({
         <p className={SECONDAIRE} dir="ltr">
           {etape.image}
         </p>
-        {retour ? (
-          <p role={role} className={classe}>
-            {retour}
-          </p>
-        ) : null}
+        <RetourDuGeste texte={retour} classe={classe} role={role} />
       </div>
       <label className="cb-puce cursor-pointer">
         {envoi

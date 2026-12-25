@@ -8,12 +8,14 @@
  * thèmes). Aucune de ces pièces ne décide : elles montrent ce que la base rend.
  */
 import { Search } from "lucide-react";
-import type { ReactNode } from "react";
+import type { HTMLAttributes, ReactNode } from "react";
 
 import { useI18n, type MessageKey } from "@/i18n";
 import type { EtatDuClient } from "@/lib/clients-de-la-tour";
 import { quantite } from "@/lib/lisible";
 import { cn } from "@/lib/utils";
+
+import { CHAMP } from "./commun";
 
 /** Le focus du clavier, visible partout dans la tour. */
 export const FOCUS =
@@ -236,5 +238,63 @@ export function Consommation({ lues, droit }: { lues: number | null; droit: numb
         />
       </span>
     </span>
+  );
+}
+
+/**
+ * Le motif d'un geste de la tour : le champ où l'opérateur dit POURQUOI il change un réglage.
+ *
+ * Chaque fonction de la base qui règle la plateforme exige un motif, et le journal le garde à
+ * côté de l'acteur et de la date : sans lui, « qui a changé ce plafond, et pourquoi ? » n'a pas
+ * de réponse. Le même champ était recopié dans une vingtaine de sections (refactor du
+ * 25 décembre 2026) ; il vit ici, une fois. `className` s'AJOUTE au dessin commun (`CHAMP`)
+ * sans le remplacer, comme le faisaient les copies : `w-full flex-none` dans une colonne,
+ * `min-h-11` pour une cible tactile.
+ */
+export function ChampMotif({
+  valeur,
+  onChange,
+  className,
+}: {
+  valeur: string;
+  onChange: (motif: string) => void;
+  className?: string;
+}) {
+  const { t } = useI18n();
+  return (
+    <input
+      value={valeur}
+      onChange={(e) => onChange(e.target.value)}
+      placeholder={t("common.motif")}
+      aria-label={t("common.motif")}
+      className={className ? `${CHAMP} ${className}` : CHAMP}
+    />
+  );
+}
+
+/**
+ * Le retour d'un geste de la tour : la phrase de la base après un réglage, ou son refus.
+ *
+ * `classe` et `role` viennent de `useRetour()` (`commun.ts`) : un refus s'écrit à l'encre d'erreur
+ * et s'annonce comme une alerte, une réussite comme un état. Avant le refactor du 25 décembre 2026,
+ * vingt-six sections recopiaient ce paragraphe, et vingt-deux d'entre elles affichaient un refus
+ * de la base dans le gris d'une réussite — la faute que le retest G-03 (3 décembre 2026) avait
+ * corrigée dans trois sections seulement. Les attributs en plus (`data-*`) passent au paragraphe.
+ */
+export function RetourDuGeste({
+  texte,
+  classe,
+  role,
+  ...attributs
+}: {
+  texte: string | null;
+  classe: string;
+  role: "alert" | "status";
+} & Omit<HTMLAttributes<HTMLParagraphElement>, "className" | "role">) {
+  if (!texte) return null;
+  return (
+    <p className={classe} role={role} aria-live="polite" {...attributs}>
+      {texte}
+    </p>
   );
 }

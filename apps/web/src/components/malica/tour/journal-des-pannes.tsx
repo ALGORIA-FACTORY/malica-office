@@ -15,13 +15,14 @@ import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 
 import { BOUTON, CARTE, TEXTE, TITRE, useRetour } from "./commun";
+import { RetourDuGeste } from "./ui";
 
 const CLE = ["tour-pannes"] as const;
 
 export function LeJournalDesPannes() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const pannes = useQuery({ queryKey: CLE, queryFn: () => office().tour.pannes() });
   const regler = useMutation({
     mutationFn: (tenantId: string) => office().tour.reglerLesPannes(tenantId),
@@ -74,11 +75,7 @@ export function LeJournalDesPannes() {
           ) : null}
         </div>
       ))}
-      {retour ? (
-        <p className={TEXTE} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      <RetourDuGeste texte={retour} classe={classe} role={role} />
     </div>
   );
 }

@@ -15,6 +15,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useI18n } from "@/i18n";
 
 import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
+import { ChampMotif, RetourDuGeste } from "./ui";
 
 /** Le préfixe des clés de messages d'un écran. */
 type Prefixe = "tour.assistant" | "tour.conseilCite";
@@ -88,7 +89,7 @@ export function LaConsigne<R>({
 }) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const etat = useQuery({ queryKey: cle, queryFn: lire });
   const enVigueur = etat.data?.consignes[0] ?? null;
   const [texte, setTexte] = useState("");
@@ -135,13 +136,7 @@ export function LaConsigne<R>({
       />
       {!assezLongue ? <p className={ALERTE}>{t(messages["consigne.borne"])}</p> : null}
       <div className="flex flex-col gap-2">
-        <input
-          value={motif}
-          onChange={(e) => setMotif(e.target.value)}
-          placeholder={t("common.motif")}
-          aria-label={t("common.motif")}
-          className={CHAMP}
-        />
+        <ChampMotif valeur={motif} onChange={setMotif} />
         <button
           type="button"
           className={BOUTON}
@@ -156,11 +151,7 @@ export function LaConsigne<R>({
           {t(messages["publier"])}
         </button>
       </div>
-      {retour ? (
-        <p className={TEXTE} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      <RetourDuGeste texte={retour} classe={classe} role={role} />
     </div>
   );
 }
@@ -194,7 +185,7 @@ export function LeReglageDesModeles<R extends ReglageLu, K extends string>({
 }) {
   const { t } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const etat = useQuery({ queryKey: cle, queryFn: lire });
   const [s, setS] = useState<Saisie<K> | null>(null);
   const [motif, setMotif] = useState("");
@@ -293,13 +284,7 @@ export function LeReglageDesModeles<R extends ReglageLu, K extends string>({
         {champ("motsDifficiles", t(messages["motsDifficiles"]), "text")}
         {propres({ champ, choix })}
         {!valide ? <p className={ALERTE}>{t(messages["borne"])}</p> : null}
-        <input
-          value={motif}
-          onChange={(e) => setMotif(e.target.value)}
-          placeholder={t("common.motif")}
-          aria-label={t("common.motif")}
-          className={CHAMP}
-        />
+        <ChampMotif valeur={motif} onChange={setMotif} />
         <button
           type="button"
           className={BOUTON}
@@ -309,11 +294,7 @@ export function LeReglageDesModeles<R extends ReglageLu, K extends string>({
           {t("tour.enregistrer")}
         </button>
       </div>
-      {retour ? (
-        <p className={TEXTE} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      <RetourDuGeste texte={retour} classe={classe} role={role} />
     </div>
   );
 }
