@@ -715,10 +715,11 @@ async function piecesLuesDe(
   const { rows: juges } = ids.length
     ? await db.query(
         `select j.piece_id, j.etat, j.montants ->> 'retenue' as retenue_mineure,
-                j.montants ->> 'ttc' as du_mineur, j.montants, j.avoir, j.cases_a_verifier
+                j.montants ->> 'ttc' as du_mineur, j.montants, j.avoir, j.cases_a_verifier, j.devise
            from unnest($1::uuid[]) t(id)
            cross join lateral (
              select a.piece_id, a.normalisation ->> 'etat' as etat,
+                    a.normalisation ->> 'devise' as devise,
                     -- Les montants retenus, lus une fois : la retenue, le dû, et les bases et la
                     -- TVA dont se compose celle d'une pièce à plusieurs taux (tvaJugee).
                     a.normalisation -> 'montants' as montants,
@@ -1036,7 +1037,9 @@ function versPieceLue(
     enTete.total !== undefined && /^\d+$/u.test(enTete.total) && decimalesDossier !== undefined
       ? depuisUniteMineure(Number(enTete.total), decimalesDossier)
       : null;
-  const retenue = netDeLaRetenue(juge, exposants.get(lu?.currency ?? ""));
+  // La devise que le jugement a retenue (dite par une personne, sinon lue), à défaut la lecture.
+  const deviseRetenue = (juge?.["devise"] as string | null | undefined) ?? lu?.currency ?? null;
+  const retenue = netDeLaRetenue(juge, exposants.get(deviseRetenue ?? ""));
   const total = cab?.ttc ?? retenue?.netAPayer ?? dit.ttc ?? lu?.totals?.ttc ?? totalTypee ?? null;
   const emetteur = (r["emetteur_dit"] as string | null) ?? lu?.issuer ?? enTete.emetteur ?? null;
   const dateDocument =
@@ -1114,10 +1117,10 @@ function versPieceLue(
     ht: lu?.totals?.base_ht ?? null,
     tva:
       lu?.totals?.vat ??
-      tvaJugee(juge, exposants.get(lu?.currency ?? ""), lu?.lines ?? [])?.total ??
+      tvaJugee(juge, exposants.get(deviseRetenue ?? ""), lu?.lines ?? [])?.total ??
       null,
-    devise: cab?.devise ?? lu?.currency ?? null,
-    decimales: exposants.get(cab?.devise ?? lu?.currency ?? "") ?? null,
+    devise: cab?.devise ?? deviseRetenue,
+    decimales: exposants.get(cab?.devise ?? deviseRetenue ?? "") ?? null,
     typeDeDocument: (r["document_kind"] as string | null) ?? null,
     // La grille du type que le sudoku a lu hors facture (`pv_ago`, `releve_bancaire`…) ; nul : une facture.
     typeLu: typee ? grilleLue : null,
@@ -1544,7 +1547,11 @@ export const capture = {
            join identity.organizations o on o.id = p.tenant_id
            left join lateral (select x.payload ->> 'currency' as devise from capture.extractions x
                                where x.piece_id = p.id order by x.created_at desc limit 1) x on true
-           join ref.devises d on d.code = coalesce(nullif(upper(x.devise), ''), o.currency)
+           join ref.devises d
+             on d.code = coalesce((select q.valeur from precisions_v q
+                                    where q.piece_id = p.id and q.champ = 'currency'
+                                    order by q.decided_at desc limit 1),
+                                  nullif(upper(x.devise), ''), o.currency)
           where p.id = $1`,
         [pieceId],
       ),

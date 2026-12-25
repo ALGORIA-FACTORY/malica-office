@@ -59,9 +59,11 @@ import {
   type EcritureEnSaisie,
 } from "@/lib/ecriture-du-cabinet";
 import { AffichageSignale } from "@/components/malica/affichage-signale";
+import { DeviseDeLaPiece } from "@/components/malica/devise-de-la-piece";
 import { TimbreAQualifier } from "@/components/malica/timbre-a-qualifier";
 import { CLE_DE_LA_BIBLIOTHEQUE } from "@/hooks/use-impression";
 import { usePeutSuperviser } from "@/hooks/use-mon-acces";
+import { deviseAConfirmer } from "@/lib/devise-de-la-piece";
 import { libelleDuControle } from "@/lib/champ-lisible";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { dateEnChiffres, montant } from "@/lib/lisible";
@@ -308,27 +310,40 @@ export function EcritureDuCabinet({
   const compteAChoisir =
     reserveDeNature !== undefined &&
     saisie.lignes.some((l) => l.account_code.trim() === COMPTE_A_CHOISIR);
+  /** Le total de la pièce dans sa devise : l'origine de la ligne qui porte tout le total. */
+  const conversion =
+    vivante === null && telleQuelle && proposition?.ok
+      ? proposition.proposition.conversion
+      : undefined;
+  const totalDOrigine = conversion
+    ? (origines.find((_, i) =>
+        [lignes[i]?.debit, lignes[i]?.credit].some((m) => m && m === controle?.totalDebit),
+      ) ?? null)
+    : null;
+  const attendLaDevise = vivante === null && deviseAConfirmer(proposition);
   /** Ce qui manque avant d'inscrire, dit par la même phrase que le refus du serveur. */
   const manque: string | null =
     controle === null
       ? t("common.loading")
       : doublon
         ? t("refus.ecriture.doublon")
-        : horsPlan
-          ? t("refus.ecriture.compte_hors_plan", { compte: horsPlan })
-          : !saisie.journal
-            ? t("refus.ecriture.journal")
-            : !saisie.date
-              ? t("cab.ecriture.date.manque")
-              : !saisie.libelle.trim()
-                ? t("cab.ecriture.libelle.manque")
-                : typeAEtablir && !type
-                  ? t("refus.inscription.type_inconnu")
-                  : compteAChoisir
-                    ? t("refus.ecriture.nature_a_choisir")
-                    : controle.defaut
-                      ? t(`refus.ecriture.${controle.defaut}`)
-                      : null;
+        : attendLaDevise
+          ? t("cab.devise.manque")
+          : horsPlan
+            ? t("refus.ecriture.compte_hors_plan", { compte: horsPlan })
+            : !saisie.journal
+              ? t("refus.ecriture.journal")
+              : !saisie.date
+                ? t("cab.ecriture.date.manque")
+                : !saisie.libelle.trim()
+                  ? t("cab.ecriture.libelle.manque")
+                  : typeAEtablir && !type
+                    ? t("refus.inscription.type_inconnu")
+                    : compteAChoisir
+                      ? t("refus.ecriture.nature_a_choisir")
+                      : controle.defaut
+                        ? t(`refus.ecriture.${controle.defaut}`)
+                        : null;
 
   /*
    * Une saisie encore vierge (une écriture libre qui s'ouvre) : ce qui manque se lit comme un
@@ -536,6 +551,15 @@ export function EcritureDuCabinet({
         </div>
       ) : null}
 
+      {vivante === null ? (
+        <DeviseDeLaPiece
+          pieceId={pieceId}
+          proposition={proposition}
+          occupe={trancher.isPending || inscrire.isPending}
+          onChoisie={relire}
+        />
+      ) : null}
+
       {/*
        * Une pièce en devise : le cours qui manque, à saisir en un geste, ou
        * celui que l'écriture proposée applique, à corriger. Une écriture
@@ -559,7 +583,9 @@ export function EcritureDuCabinet({
         </>
       ) : null}
 
-      {sens && proposition && !proposition.ok ? null : depart.depart === "rien" &&
+      {/* Le sens ou la devise à dire : la carte dit déjà pourquoi rien n'est proposé. */}
+      {(sens && proposition && !proposition.ok) || attendLaDevise ? null : depart.depart ===
+          "rien" &&
         proposition &&
         !proposition.ok &&
         proposition.raisonCode !== "taux_de_change" &&
@@ -960,6 +986,18 @@ export function EcritureDuCabinet({
               <span className="num">{saisie.date ? dateEnChiffres(saisie.date, locale) : ""}</span>
             )}
           </div>
+          {/* Une pièce en devise : le total converti, et ce dont il vient. */}
+          {controle?.totalDebit && conversion && totalDOrigine ? (
+            <div className="cb-devise-total">
+              <strong className="num" dir="ltr">
+                {montant(controle.totalDebit, locale)} {conversion.devise}
+              </strong>
+              <span className="num" dir="ltr">
+                {montant(totalDOrigine.montant, locale)} {totalDOrigine.devise} ×{" "}
+                {montant(totalDOrigine.taux, locale)}
+              </span>
+            </div>
+          ) : null}
           {controle && !controle.defaut ? (
             <ul className="cb-ecr-preuves" aria-label={t("cab.ecriture.preuves")}>
               {preuves.map((preuve) => (

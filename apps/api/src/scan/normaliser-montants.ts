@@ -235,7 +235,27 @@ export interface ResultatNormalisation {
    * proposition la relit ici, et nulle part ailleurs.
    */
   devise: string | null;
+  /**
+   * D'où vient cette devise, et si elle attend une personne (25 décembre 2026). Posée par
+   * l'appelant (`analyse.ts`) ; absente des jugements posés avant cette date.
+   */
+  origineDeLaDevise?: OrigineDeLaDevise;
   raison: string;
+}
+
+/** Une devise que la pièce imprime ; `total` : le total tel qu'imprimé dans cette devise. */
+interface DeviseImprimee {
+  code: string;
+  total: string | null;
+}
+
+export interface OrigineDeLaDevise {
+  /** Dite par une personne, lue, imprimée ; `dossier` : prise faute de mieux ; nulle, indécise. */
+  source: "dite" | "lue" | "imprimee" | "dossier" | null;
+  /** Rien ne la prouve, ou plusieurs s'impriment : aucune écriture avant qu'une personne la dise. */
+  aConfirmer: boolean;
+  /** Les devises en présence, quand la personne doit les départager. */
+  imprimees: DeviseImprimee[];
 }
 
 /**

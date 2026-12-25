@@ -347,6 +347,7 @@ export const supervision = {
               -- lecture : l'état des montants, et la nature (un avoir se dit). La file ne
               -- range plus « prête » une pièce dont le jugement n'a rien pu prouver.
               jg.etat as jugement_etat, coalesce(jg.avoir, false) as jugement_avoir,
+              coalesce(jg.devise_a_confirmer, false) as devise_a_confirmer,
               cf.payload ->> 'document_date' as date_lue, cf.payload -> 'totals' ->> 'ttc' as ttc_lu,
               exists (select 1 from capture.precisions q
                        where q.piece_id = p.id and q.champ = 'totals.ttc') as ttc_dit,
@@ -413,6 +414,8 @@ export const supervision = {
          ) lu on true
          left join lateral (
            select a.normalisation ->> 'etat' as etat,
+                  a.normalisation -> 'origineDeLaDevise' ->> 'aConfirmer' = 'true'
+                    as devise_a_confirmer,
                   exists (select 1 from jsonb_array_elements(a.controles) c
                            where c ->> 'code' = 'nature_piece'
                              and (c -> 'preuves' ->> 'avoir' = 'true'
@@ -544,6 +547,7 @@ export const supervision = {
           }),
           sensEtabli: p["sens_etabli"] === true,
           natureAChoisir: natureInconnue.has(p["piece_id"] as string),
+          deviseAConfirmer: p["devise_a_confirmer"] === true,
           demandeEnAttente: (p["demande_objet"] as "rappel" | "suppression" | null) ?? null,
           demandeMotif: (p["demande_motif"] as string | null) ?? null,
           doublonDe: doublonDe.get(p["piece_id"] as string) ?? null,
