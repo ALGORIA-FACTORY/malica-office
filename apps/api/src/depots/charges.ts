@@ -25,8 +25,22 @@ import { conversionsDesPieces, montantConverti } from "./en-devise-du-dossier.ts
  * UNE fois et passés à la fonction : la vue des pièces n'est pas relue (revue
  * de #145). Une immobilisation est HT, jamais une charge du mois. `$1` est le
  * dossier.
+ *
+ * Les pièces qui comptent se lisent UNE fois (`comptent`), puis chacune va
+ * chercher SES articles par l'index de la pièce (24 décembre 2026). Jointes
+ * directement, les deux vues laissaient le planificateur choisir : ses
+ * statistiques lui annonçaient sept articles pour le dossier quand il y en
+ * avait quatre cents, et il relisait tous les articles du dossier, règles de
+ * libellé comprises, pour chaque pièce (21 s pour 200 pièces). `offset 0`
+ * retient la lecture à la pièce : le filtre du dossier reste dehors, sinon
+ * l'index du dossier redevient un choix possible.
  */
-const CHARGES_LUES = `with lus as (
+const CHARGES_LUES = `with comptent as materialized (
+         select q.id, q.document_kind, q.source
+           from pieces_qui_comptent_v q
+          where q.tenant_id = $1 and q.document_kind <> 'facture_vente'
+       ),
+       lus as (
          select a.*, q.document_kind as kind,
                 coalesce(a.document_date,
                          (select v.recue_le from pieces_v v where v.id = q.id)) as jour,
@@ -37,10 +51,10 @@ const CHARGES_LUES = `with lus as (
                          (select z.payload ->> 'currency' from extractions_v z
                            where z.piece_id = a.piece_id order by z.created_at desc limit 1))
                   as devise
-           from piece_articles_v a
-           join pieces_qui_comptent_v q on q.id = a.piece_id
+           from comptent q
+           cross join lateral (select x.* from piece_articles_v x
+                                where x.piece_id = q.id offset 0) a
           where a.tenant_id = $1 and q.source = 'lecture'
-            and q.document_kind <> 'facture_vente'
        ),
        immobilises as materialized (
          select x as id
@@ -331,12 +345,11 @@ export const charges = {
                 null::numeric, null::text, null::text, l.montant::text, null::text, l.famille_code,
                 l.famille_source, null::text, to_char(l.date_ecriture, 'YYYY-MM'), l.date_ecriture,
                 null, null, null, null, null, 'cabinet'
-           from pieces_qui_comptent_v q
+           from comptent q
            cross join lateral app.charges_prises_en_charge(q.id) l
            left join lateral (select z.payload from extractions_v z where z.piece_id = q.id
                                order by z.created_at desc limit 1) x on true
-          where q.tenant_id = $1 and q.source = 'cabinet'
-            and q.document_kind <> 'facture_vente'
+          where q.source = 'cabinet'
          union all
          /*
           * UNE PIÈCE LUE SANS ARTICLES COMPTE QUAND MÊME (pilote, 22 novembre 2026) :
@@ -359,7 +372,7 @@ export const charges = {
                 to_char(coalesce((x.payload ->> 'document_date')::date, v.recue_le), 'YYYY-MM'),
                 coalesce((x.payload ->> 'document_date')::date, v.recue_le),
                 'totals.base_ht', null, null, null, 'totals.base_ht', 'lecture'
-           from pieces_qui_comptent_v q
+           from comptent q
            join pieces_v v on v.id = q.id
            join ref.document_types t on t.code = q.document_kind
            join lateral (select z.payload from extractions_v z where z.piece_id = q.id
@@ -378,8 +391,7 @@ export const charges = {
            left join lateral (select c.famille_code, c.nature_libre from capture.familles_choisies c
                                where c.piece_id = q.id and c.ordinal = 0
                                order by c.decided_at desc limit 1) fc on true
-          where q.tenant_id = $1 and q.source = 'lecture'
-            and q.document_kind <> 'facture_vente'
+          where q.source = 'lecture'
             and coalesce(ht.valeur, x.payload #>> '{totals,base_ht}') ~ '^-?[0-9]+([.][0-9]+)?$'
             and not exists (select 1 from piece_articles_v pa where pa.piece_id = q.id)
        ) a
