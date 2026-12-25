@@ -25,6 +25,7 @@
  */
 import type { Requete } from "../db.ts";
 
+import { LiaisonObligatoire } from "./controles-d-ecriture.ts";
 import { AMBIGU, compteDuRole } from "./reglement.ts";
 import type { ReglagesResolus } from "./reglages-comptables.ts";
 import { ventilerParCompte, type NatureAPreciser, type Ventilation } from "./ventilation.ts";
@@ -106,7 +107,7 @@ export async function lireLesNaturesDeVente(
       ? await compteDuRole(db, dossier, n.role_code, pack, null)
       : n.compte_du_pack;
     if (compte === AMBIGU) throw new Error("reglage.ventes.compte_ambigu");
-    if (!compte) throw new Error("reglage.ventes.compte_absent");
+    if (!compte) throw new LiaisonObligatoire(n.role_code);
     natures.push({
       code: n.code,
       compte,

@@ -66,6 +66,11 @@ import {
 } from "../fabrique/recette.ts";
 
 import { lireLesReglesDeLecture } from "../malica/lecture/regles-de-lecture.ts";
+import {
+  avoirPourDefautDeRecouvrement,
+  LiaisonObligatoire,
+  refusSansLiaison,
+} from "./controles-d-ecriture.ts";
 import { analyserPiece, lireLesDevises, lireParametres, nonAssujetti } from "./analyse.ts";
 import {
   categorieDeLEmetteur,
@@ -390,6 +395,7 @@ export async function propositionDePiece(
     };
   } catch (e) {
     if (e instanceof PackUnavailable) resultat = await propositionHorsDuReferentiel(db, pieceId, e);
+    else if (e instanceof LiaisonObligatoire) resultat = await refusSansLiaison(db, e.role);
     else throw e;
   }
   const sensOrigine = await origineDuSens(db, pieceId);
@@ -1405,7 +1411,7 @@ async function lireLAvoirAProposer(
   for (const x of rabais) {
     const compte = await compteDuRole(db, p.dossier, x.role_code, p.pack, null);
     if (compte === AMBIGU) throw new Error("reglage.avoirs.compte_ambigu");
-    if (!compte) throw new Error("reglage.avoirs.compte_absent");
+    if (!compte) throw new LiaisonObligatoire(x.role_code);
     comptesDeRabais.push({ prefixe: x.prefixe, compte });
   }
   return {
@@ -1687,5 +1693,22 @@ async function proposerDepuisLeJugement(
     reglages,
     articles: ligne.payload["articles"],
   });
-  return mois ? { ...proposee, reserves: [...(proposee.reserves ?? []), mois] } : proposee;
+  const nonAnnulable =
+    estUnAvoir &&
+    sens === "facture_vente" &&
+    (await avoirPourDefautDeRecouvrement(db, {
+      pieceId,
+      pack,
+      jour,
+      articles: (
+        (ligne.payload["articles"] as Array<{ designation?: string | null }> | undefined) ?? []
+      ).map((a) => a.designation ?? null),
+    }));
+  const enPlus = [
+    ...(mois ? [mois] : []),
+    ...(nonAnnulable ? [{ code: "revenu_non_annulable" as const }] : []),
+  ];
+  return enPlus.length > 0
+    ? { ...proposee, reserves: [...(proposee.reserves ?? []), ...enPlus] }
+    : proposee;
 }

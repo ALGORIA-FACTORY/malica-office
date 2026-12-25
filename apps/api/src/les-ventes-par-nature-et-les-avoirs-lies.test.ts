@@ -25,6 +25,7 @@ import { tvaDesExtraits } from "@malica/socle/engines/tva/des-extraits";
 import type { DeclarationTva, PropositionDePiece, TaxRate } from "@malica/socle/ports/repositories";
 import pg from "pg";
 
+import { propositionDePiece } from "./scan/proposition.ts";
 import { creerCompte, type Utilisateur } from "./auth.ts";
 import { fermerLePool, sousIdentite, sousIdentiteDuServeur } from "./db.ts";
 import { identite } from "./depots/identite.ts";
@@ -563,6 +564,63 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
     assert.equal(p.ok && p.avoir?.traitement, "extourne");
     // Le FODEC suit la base ; seul le droit par pièce attend le cabinet.
     assert.deepEqual(p.ok && p.reserves?.map((r) => r.code), ["timbre_a_qualifier"]);
+  });
+
+  /* `ref.entry_controls` REVENU_NON_ANNULABLE (NC 03 § 25) : le contrôle signale, il ne bloque pas. */
+  it("un avoir de vente pour impayé se signale ; un avoir pour retour ne dit rien", async () => {
+    const s = await monter();
+    const reserves = async (rang: number, designation: string) => {
+      const facture = `F-${s.m}-R${rang}`;
+      await s.valider(await s.piece("facture_vente", { numero: facture }));
+      const p = await s.proposition(
+        await s.piece("facture_vente", {
+          titre: `AVOIR N° AV-${s.m}-R${rang}`,
+          numero: `AV-${s.m}-R${rang}`,
+          factureDOrigine: facture,
+          articles: [{ designation }],
+        }),
+      );
+      assert.ok(p.ok, "raison" in p ? p.raison : "");
+      return (p.reserves ?? []).map((r) => r.code);
+    };
+    assert.ok(
+      (await reserves(1, "Annulation pour créance irrécouvrable")).includes("revenu_non_annulable"),
+    );
+    assert.ok(
+      !(await reserves(2, "Retour de marchandise défectueuse")).includes("revenu_non_annulable"),
+    );
+  });
+
+  /* `ref.entry_controls` LIAISON_OBLIGATOIRE : la proposition nomme le rôle, elle ne tombe plus. */
+  it("un rôle de vente sans compte se nomme, avec le texte de la base", async () => {
+    const s = await monter();
+    const id = await s.piece("facture_vente", {
+      numero: `F-${s.m}-L`,
+      articles: [{ designation: "Prestation de conseil" }],
+    });
+    const db = await admin.connect();
+    try {
+      await db.query("begin");
+      const { rows } = await db.query<{ libelle: string }>(
+        `with retire as (
+           delete from ref.role_bindings b using ref.natures_de_vente n
+            where b.pack_version_id = $1 and n.pack_version_id = $1 and b.role_code = n.role_code
+           returning b.role_code)
+         select r.libelle from ref.account_roles r join retire on retire.role_code = r.code`,
+        [packId],
+      );
+      await db.query("select set_config('request.jwt.claim.sub', $1, true)", [s.expert.id]);
+      const p = await propositionDePiece(db, id);
+      assert.equal(!p.ok && p.raisonCode, "compte_manquant");
+      const raison = "raison" in p ? p.raison : "";
+      assert.ok(
+        rows.some((r) => raison.includes(`« ${r.libelle} »`)),
+        raison,
+      );
+    } finally {
+      await db.query("rollback");
+      db.release();
+    }
   });
 
   it("un avoir qui excède sa facture ne se propose jamais", async () => {
