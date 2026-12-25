@@ -22,52 +22,60 @@
  * aussi sous l'identité d'un membre qui ne lit pas forcément la pièce
  * (constat B.0, `le-coureur-ne-prend-que-ce-qu-il-lit.test.ts`).
  *
- * ========================================================= CE QU'IL N'EST PAS
+ * ================================================== IL VIDE LA FILE, PUIS IL ÉCOUTE
  *
- * Ce n'est pas un démon. Il ne balaie pas les organisations, et il ne tourne
- * pas tout seul au démarrage — parce qu'il tourne SOUS L'IDENTITÉ de
- * l'appelant (R6). Le seul balayage planifié est la passe de nuit, et elle
- * ne fait que des relectures, sous son propre compte de service.
+ * Un coureur par société et par serveur. Il prend tant qu'il reste une lecture
+ * que son demandeur peut prendre : 30 pièces déposées d'un coup se lisent toutes
+ * sans nouveau dépôt. Une demande reçue pendant qu'il tourne n'est pas perdue :
+ * elle s'ajoute à sa liste, avec SON identité — la file que voit Sami n'est pas
+ * celle que voit Sonia —, et il la sert avant de s'arrêter. Entre « la liste est
+ * vide » et « il est arrêté », aucune attente : rien ne peut s'y glisser.
  *
- * La conséquence est donc nommée, et elle n'est pas cachée : un travail
- * laissé en plan par un redémarrage redevient prenable tout seul passé son
- * âge d'abandon — la base le fait —, mais il attend le prochain appel d'un
- * membre de cette organisation pour être REPRIS. C'est strictement mieux
- * qu'aujourd'hui, où il n'existait pas du tout, et c'est moins qu'un démon.
+ * ========================================================= UNE SOCIÉTÉ, UN TOUR
  *
- * ========================================================== POURQUOI IL DRAINE
+ * Chaque lecture attend une place, et les places se servent dans l'ordre des
+ * demandes (`lecture.file.lectures_simultanees`, en base). Une société mène une
+ * lecture à la fois et se remet au bout après chacune : trois cents pièces chez
+ * l'une n'empêchent pas la pièce unique de l'autre de passer.
  *
- * La boucle rappelle `executerUnTravail` tant qu'il rend quelque chose. Un
- * appel qui ne prendrait QUE son propre travail laisserait derrière lui ceux
- * qu'un redémarrage a abandonnés : la reprise n'arriverait jamais. Le
- * drainage est borné par un plafond de tours, pour qu'une file qui se
- * remplit plus vite qu'elle ne se vide ne retienne pas ce processus pour
- * toujours.
+ * ============================================================ QUI LE RÉVEILLE
+ *
+ * La demande d'un membre (`malica.ts`), et le balayage (`balayage-des-lectures.ts`)
+ * pour ce qui redevient prenable tout seul : une panne passagère dont le repli est
+ * passé, un travail abandonné par un serveur mort. Dans les deux cas il tourne
+ * SOUS L'IDENTITÉ de la personne qui a demandé la lecture (R6) : la base décide de
+ * ce qu'elle voit, et la prise en base empêche deux serveurs de lire la même pièce.
+ *
+ * À l'arrêt du serveur (`arreter`), il ne prend plus rien, laisse un court délai
+ * aux lectures en cours, puis REND les autres à la file : elles repartent après
+ * leur repli, au lieu de rester « en cours » jusqu'à leur âge d'abandon.
  */
 
-import { creerAppelLocal } from "../appel-local.ts";
-import { sousIdentite, sousIdentiteDuServeur, traceDOrigineDeLaPiece } from "../../db.ts";
+import { creerAppelLocal, type AppelApi } from "../appel-local.ts";
+import {
+  horsRlsAuthentificationSeule,
+  sousIdentite,
+  sousIdentiteDuServeur,
+  traceDOrigineDeLaPiece,
+} from "../../db.ts";
 import { generateurDeepSeek } from "../../fabrique/generateur-modele.ts";
 import { executerUneGeneration } from "../../fabrique/travail-de-generation.ts";
-import { executerUnTravail } from "../../fabrique/travaux-execution.ts";
-import type { NatureDeTravail } from "../../fabrique/travaux.ts";
+import {
+  executerUnTravail,
+  type AvecBase,
+  type CompteRendu,
+} from "../../fabrique/travaux-execution.ts";
+import {
+  inscrireIssue,
+  reglagesDeLaFile,
+  type NatureDeTravail,
+  type TravailPris,
+} from "../../fabrique/travaux.ts";
 import { tracerUnTravail } from "../../observabilite/journal.ts";
 import { traceCourante } from "../../observabilite/trace.ts";
 
 import { registre } from "./lectures-en-cours.ts";
 import { nommerLEchec, readPieceFlow } from "./read-flow.ts";
-
-/**
- * Combien de travaux un seul appel accepte d'enchaîner.
- *
- * Ce n'est pas un seuil métier — rien n'en dépend qu'une personne puisse
- * avoir à régler, et R4 vise les constantes réglementaires. C'est une borne
- * de boucle : elle garantit que cette fonction se termine.
- */
-const TOURS_MAX = 20;
-
-/** Un coureur par organisation à la fois, dans ce processus. */
-const enCours = new Set<string>();
 
 /**
  * Ce que ce coureur SAIT exécuter, ici et maintenant.
@@ -87,115 +95,276 @@ export function naturesDuCoureur(
   return natures;
 }
 
+/** Le motif d'un travail rendu à l'arrêt : le code que l'écran sait déjà dire, puis la raison. */
+const RENDU_A_L_ARRET = "lecture.lecteur_indisponible : arrêt du serveur, travail rendu à la file";
+
+/** Une lecture de la file : la chaîne entière, ou un faux lecteur dans une épreuve. */
+type LirePiece = (api: AppelApi, pieceId: string) => Promise<unknown>;
+
+/** La pièce déposée et la trace de sa requête — rien quand c'est le balayage qui réveille. */
+type Demande = { pieceId: string; trace: string | null } | null;
+
+/** Les demandes qu'un coureur doit encore servir, une par personne. */
+type Demandes = Map<string, Demande>;
+
+/** Les places de lecture, servies dans l'ordre des demandes. */
+class Places {
+  private prises = 0;
+  private readonly attente: Array<() => void> = [];
+
+  async prendre(combien: number): Promise<void> {
+    if (this.prises < combien) {
+      this.prises += 1;
+      return;
+    }
+    // Celui qui rend sa place la passe directement au premier de la file.
+    await new Promise<void>((suivant) => this.attente.push(suivant));
+  }
+
+  rendre(): void {
+    const suivant = this.attente.shift();
+    if (suivant) suivant();
+    else this.prises -= 1;
+  }
+}
+
+/** Les coureurs d'un serveur : un par société, des places communes. */
+export function creerLesCoureurs(lire: LirePiece = readPieceFlow) {
+  /** Par société : les demandes que le coureur en marche doit encore servir. */
+  const files = new Map<string, Demandes>();
+  const enMarche = new Set<Promise<void>>();
+  /** Les travaux pris et pas encore rendus, pour les rendre à l'arrêt. */
+  const enMain = new Map<string, { tenantId: string; avecBase: AvecBase; travail: TravailPris }>();
+  const places = new Places();
+  let arrete = false;
+
+  /**
+   * Fait tourner la file d'une société pour cette personne. Ne lève jamais :
+   * personne n'attend la réponse, chaque issue s'inscrit en base, et ce qui
+   * tombe se crie au journal du serveur.
+   */
+  function reveiller(tenantId: string, utilisateurId: string, pieceId: string | null): void {
+    if (arrete) return;
+    // La trace se lit ICI, dans la requête : le coureur en marche est né d'une autre.
+    const demande = pieceId === null ? null : { pieceId, trace: traceCourante()?.id ?? null };
+    const demandes = files.get(tenantId);
+    if (demandes) {
+      demandes.set(utilisateurId, demande ?? demandes.get(utilisateurId) ?? null);
+      return;
+    }
+    const neuves: Demandes = new Map([[utilisateurId, demande]]);
+    files.set(tenantId, neuves);
+    const course = servir(tenantId, neuves).finally(() => enMarche.delete(course));
+    enMarche.add(course);
+  }
+
+  async function servir(tenantId: string, demandes: Demandes): Promise<void> {
+    for (;;) {
+      const [prochaine] = demandes;
+      if (!prochaine || arrete) {
+        // Aucune attente entre ce constat et cette ligne : une demande arrive
+        // avant (elle est servie) ou après (elle ouvre un nouveau coureur).
+        files.delete(tenantId);
+        return;
+      }
+      const [utilisateurId, demande] = prochaine;
+      demandes.delete(utilisateurId);
+      try {
+        await vider(tenantId, utilisateurId, demande);
+      } catch (e: unknown) {
+        // La demande suivante est servie quand même ; le balayage reprendra celle-ci.
+        console.error(
+          `[coureur] la file n'a pas tourné — société ${tenantId} : ${
+            e instanceof Error ? e.message : String(e)
+          }`,
+        );
+      }
+    }
+  }
+
+  /** Prend et exécute tant que la base rend un travail à cette personne. */
+  async function vider(tenantId: string, utilisateurId: string, demande: Demande): Promise<void> {
+    const api = creerAppelLocal((travail) => sousIdentite(utilisateurId, travail));
+    // La file écrit lectures, exécutions et journaux : elle le fait en tant
+    // que serveur, sous la RLS de l'utilisateur (`sousIdentiteDuServeur`).
+    const avecBase: AvecBase = (travail) => sousIdentiteDuServeur(utilisateurId, travail);
+    const { lecturesSimultanees } = await horsRlsAuthentificationSeule(reglagesDeLaFile);
+    for (;;) {
+      await places.prendre(lecturesSimultanees);
+      try {
+        if (arrete) return;
+        const pris: { travail?: TravailPris } = {};
+        const fait = await executerUnTravail(avecBase, tenantId, naturesDuCoureur(), (t) => {
+          pris.travail = t;
+          enMain.set(t.travailId, { tenantId, avecBase, travail: t });
+          return executer(t, { tenantId, api, avecBase, demande });
+        }).finally(() => {
+          if (pris.travail) enMain.delete(pris.travail.travailId);
+        });
+        if (!fait) return;
+        if (fait.issue !== "termine") {
+          console.error(
+            `[coureur] ${fait.issue} — pièce ${fait.pieceId}, tentative ${String(fait.tentative)} : ${
+              fait.motif ?? "(sans motif)"
+            }`,
+          );
+        }
+      } finally {
+        places.rendre();
+      }
+    }
+  }
+
+  /**
+   * LA NATURE DÉCIDE, et elle décide ici seulement : un travail de génération
+   * pris par la file ne s'exécute pas comme une lecture.
+   */
+  async function executer(
+    t: TravailPris,
+    c: {
+      tenantId: string;
+      api: AppelApi;
+      avecBase: AvecBase;
+      demande: Demande;
+    },
+  ): Promise<CompteRendu | void> {
+    if (t.nature === "generation_recette") {
+      if (t.signatureCle === null) {
+        // La base l'interdit par un `check` : si on arrive ici, c'est un
+        // défaut de notre code, et on ne le rejoue pas.
+        throw new Error(`travail de génération sans format — travail ${t.travailId}`);
+      }
+      const cle = process.env["DEEPSEEK_API_KEY"];
+      if (!cle) throw new Error("DEEPSEEK_API_KEY absente : aucune recette ne se fabrique");
+      const inscrite = await executerUneGeneration(
+        c.avecBase,
+        { tenantId: c.tenantId, signatureCle: t.signatureCle },
+        generateurDeepSeek(cle),
+      );
+      console.info(
+        `[coureur] recette candidate ${inscrite.versionId} (rang ${String(inscrite.rang)}) ` +
+          `pour « ${t.signatureCle} »`,
+      );
+      return;
+    }
+
+    /*
+     * UNE REPRISE NE RELIT PAS UNE PIÈCE DÉJÀ LUE. La tentative précédente a pu
+     * mourir juste après avoir persisté sa lecture : la base refuserait la
+     * nouvelle (`piece_deja_lue`) et le travail se fermerait « refusé », sans
+     * jugement. La lecture et ses champs sont là, ensemble : il reste à juger.
+     * Elle ne se décompte pas — l'arbitrage écrit dans `readPieceFlow`.
+     */
+    if (t.tentative > 1) {
+      const verdict = await c.api.rpc<{ motif: string }>("capture", "lectureAutorisee", [
+        t.pieceId,
+      ]);
+      if (verdict.motif === "piece_deja_lue") {
+        await c.api.rpc("capture", "analyser", [t.pieceId]);
+        return { motif: "reprise.lecture_deja_persistee" };
+      }
+    }
+
+    /*
+     * Une trace ENFANT par travail : celle de la requête qui l'a demandé
+     * pour sa pièce, celle de la capture pour un travail repris d'un autre.
+     * La file draine aussi ces derniers : sans cela, leurs étapes
+     * s'inscriraient sous une requête qui ne les a pas faits naître.
+     */
+    const parente =
+      t.pieceId === c.demande?.pieceId
+        ? c.demande.trace
+        : await traceDOrigineDeLaPiece(t.pieceId).catch(() => null);
+    /*
+     * Le registre en mémoire reste le garde-fou du MÊME processus : si
+     * quelqu'un lit la même pièce en attendant la réponse, les deux rejoignent
+     * la même lecture au lieu de payer deux fois l'œil. La file, elle, tient le
+     * cas que le registre ne peut pas tenir : la mort du processus.
+     */
+    // Une erreur que la chaîne ne nomme pas s'inscrit avec un code (`nommerLEchec`) :
+    // l'écran ne lit que lui, et un motif sans code ne lui disait rien.
+    await tracerUnTravail(
+      "lecture_piece",
+      parente,
+      () => registre<unknown>().lireOuRejoindre(t.pieceId, () => lire(c.api, t.pieceId)),
+      { tenant: c.tenantId, tentative: t.tentative, travailId: t.travailId },
+    ).catch((e: unknown) => {
+      throw nommerLEchec(e);
+    });
+  }
+
+  /**
+   * L'arrêt : plus aucune prise, un délai pour finir, puis les travaux encore en
+   * main sont rendus à la file (`panne_fournisseur`, la seule issue rejouée).
+   * Rend le nombre de travaux rendus. L'appelant arrête le processus ensuite.
+   */
+  async function arreter(delaiMs: number): Promise<number> {
+    arrete = true;
+    let minuteur: NodeJS.Timeout | undefined;
+    await Promise.race([
+      Promise.all(enMarche),
+      new Promise<void>((fin) => {
+        minuteur = setTimeout(fin, delaiMs);
+      }),
+    ]);
+    clearTimeout(minuteur);
+    const rendus = await Promise.all(
+      [...enMain.values()].map(({ tenantId, avecBase, travail }) =>
+        avecBase((db) =>
+          inscrireIssue(db, {
+            tenantId,
+            travailId: travail.travailId,
+            tentative: travail.tentative,
+            nature: "panne_fournisseur",
+            motif: RENDU_A_L_ARRET,
+          }),
+        ).then(
+          () => true,
+          (e: unknown) => {
+            // Finie entre-temps, ou base injoignable : l'âge d'abandon la rendra.
+            console.error(
+              `[coureur] travail non rendu — pièce ${travail.pieceId} : ${
+                e instanceof Error ? e.message : String(e)
+              }`,
+            );
+            return false;
+          },
+        ),
+      ),
+    );
+    return rendus.filter(Boolean).length;
+  }
+
+  return { reveiller, arreter };
+}
+
+export type Coureurs = Pick<ReturnType<typeof creerLesCoureurs>, "reveiller">;
+
+/** Les coureurs de ce serveur. */
+export const coureurs = creerLesCoureurs();
+
 /**
- * Fait tourner la file de l'organisation à laquelle appartient cette pièce.
- *
- * Ne lève jamais : l'appelant a déjà répondu « en cours » et il n'y a plus
- * personne à qui rendre une erreur. Tout ce qui tombe se crie dans le
- * journal du serveur — et chaque issue, elle, est inscrite en base par
- * `executerUnTravail`, qui est le seul endroit où l'on apprend qu'un travail
- * a échoué.
+ * Fait tourner la file de la société à laquelle appartient cette pièce, pour
+ * la personne qui vient de demander sa lecture. Ne lève jamais : l'appelant a
+ * déjà répondu « en cours ».
  */
 export function coureurDeLectures(utilisateurId: string, pieceId: string): void {
-  void courir(utilisateurId, pieceId).catch((e: unknown) => {
+  void (async () => {
+    const tenantId = await sousIdentite(utilisateurId, async (db) => {
+      const { rows } = await db.query<{ tenant_id: string }>(
+        `select tenant_id from pieces_v where id = $1`,
+        [pieceId],
+      );
+      return rows[0]?.tenant_id ?? null;
+    });
+    // La RLS a répondu non, ou la pièce a disparu : il n'y a pas de file à
+    // faire tourner, et surtout pas de message à inventer.
+    if (tenantId) coureurs.reveiller(tenantId, utilisateurId, pieceId);
+  })().catch((e: unknown) => {
     console.error(
       `[coureur] la file n'a pas tourné — pièce ${pieceId} : ${
         e instanceof Error ? e.message : String(e)
       }`,
     );
   });
-}
-
-async function courir(utilisateurId: string, pieceId: string): Promise<void> {
-  const tenantId = await sousIdentite(utilisateurId, async (db) => {
-    const { rows } = await db.query<{ tenant_id: string }>(
-      `select tenant_id from pieces_v where id = $1`,
-      [pieceId],
-    );
-    return rows[0]?.tenant_id ?? null;
-  });
-  // La RLS a répondu non, ou la pièce a disparu : il n'y a pas de file à
-  // faire tourner, et surtout pas de message à inventer.
-  if (!tenantId || enCours.has(tenantId)) return;
-
-  enCours.add(tenantId);
-  try {
-    const api = creerAppelLocal((travail) => sousIdentite(utilisateurId, travail));
-    // La file écrit lectures, exécutions et journaux : elle le fait en tant
-    // que serveur, sous la RLS de l'utilisateur (`sousIdentiteDuServeur`).
-    const avecBase = <T>(travail: Parameters<typeof sousIdentite<T>>[1]): Promise<T> =>
-      sousIdentiteDuServeur(utilisateurId, travail);
-    for (let tour = 0; tour < TOURS_MAX; tour += 1) {
-      const fait = await executerUnTravail(avecBase, tenantId, naturesDuCoureur(), async (t) => {
-        /*
-         * LA NATURE DÉCIDE, et elle décide ici seulement. Sans ce
-         * branchement, un travail de génération pris par la file serait
-         * exécuté comme une lecture — la file portait une seule nature
-         * jusqu'au 20 octobre, et `executerUnTravail` n'avait rien à
-         * départager.
-         */
-        if (t.nature === "generation_recette") {
-          if (t.signatureCle === null) {
-            // La base l'interdit par un `check` : si on arrive ici, c'est un
-            // défaut de notre code, et on ne le rejoue pas.
-            throw new Error(`travail de génération sans format — travail ${t.travailId}`);
-          }
-          const cle = process.env["DEEPSEEK_API_KEY"];
-          if (!cle) throw new Error("DEEPSEEK_API_KEY absente : aucune recette ne se fabrique");
-          const inscrite = await executerUneGeneration(
-            avecBase,
-            { tenantId, signatureCle: t.signatureCle },
-            generateurDeepSeek(cle),
-          );
-          console.info(
-            `[coureur] recette candidate ${inscrite.versionId} (rang ${String(inscrite.rang)}) ` +
-              `pour « ${t.signatureCle} »`,
-          );
-          return undefined;
-        }
-
-        /*
-         * Le registre en mémoire reste le garde-fou du MÊME processus :
-         * si quelqu'un lit la même pièce en attendant la réponse, les deux
-         * rejoignent la même lecture au lieu de payer deux fois l'œil. La
-         * file, elle, tient le cas que le registre ne peut pas tenir : la
-         * mort du processus.
-         */
-        /*
-         * Une trace ENFANT par travail : celle de la requête qui l'a demandé
-         * pour sa pièce, celle de la capture pour un travail repris d'un autre.
-         * La file draine aussi ces derniers : sans cela, leurs étapes
-         * s'inscriraient sous une requête qui ne les a pas faits naître.
-         */
-        const parente =
-          t.pieceId === pieceId
-            ? (traceCourante()?.id ?? null)
-            : await traceDOrigineDeLaPiece(t.pieceId).catch(() => null);
-        // Une erreur que la chaîne ne nomme pas s'inscrit avec un code (`nommerLEchec`) :
-        // l'écran ne lit que lui, et un motif sans code ne lui disait rien.
-        await tracerUnTravail(
-          "lecture_piece",
-          parente,
-          () =>
-            registre<Awaited<ReturnType<typeof readPieceFlow>>>().lireOuRejoindre(t.pieceId, () =>
-              readPieceFlow(api, t.pieceId),
-            ),
-          { tenant: tenantId, tentative: t.tentative, travailId: t.travailId },
-        ).catch((e: unknown) => {
-          throw nommerLEchec(e);
-        });
-        return undefined;
-      });
-      if (!fait) return;
-      if (fait.issue !== "termine") {
-        console.error(
-          `[coureur] ${fait.issue} — pièce ${fait.pieceId}, tentative ${String(fait.tentative)} : ${
-            fait.motif ?? "(sans motif)"
-          }`,
-        );
-      }
-    }
-  } finally {
-    enCours.delete(tenantId);
-  }
 }

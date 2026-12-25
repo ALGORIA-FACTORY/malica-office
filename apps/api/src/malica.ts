@@ -232,15 +232,11 @@ malica.post("/lectures/:pieceId", (req, res, next) => {
        *
        * La prise est un fait inscrit : si ce processus meurt pendant la
        * lecture, le travail redevient prenable tout seul passé son âge
-       * d'abandon — sans balayeur, et sans que personne ait à redemander.
+       * d'abandon, et le balayage le reprend (`balayage-des-lectures.ts`).
        *
        * Il tourne sous l'identité de l'appelant, parce que `travail_prendre`
        * et `lecture_consommer` répondent à la RLS et qu'aucun chemin
-       * utilisateur n'emprunte un rôle privilégié (R6). La conséquence est
-       * nommée : une reprise après redémarrage attend le prochain appel d'un
-       * membre de cette organisation. Un démon qui balaierait toutes les
-       * organisations exige une identité de service, qui n'existe pas — c'est
-       * dit au rapport, ce n'est pas supposé.
+       * utilisateur n'emprunte un rôle privilégié (R6).
        */
       coureurDeLectures(req.utilisateur!.id, pieceId);
       return { enCours: true, travailId: travail.travailId, deja: travail.deja };

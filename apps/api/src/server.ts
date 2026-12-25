@@ -10,9 +10,12 @@ import { setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
 
 import { app } from "./app.ts";
 import { faireLesPreparatifs } from "./avant-la-premiere-transaction.ts";
-import { fermerLePool, fermerLePoolDuJournal } from "./db.ts";
+import { fermerLePool, fermerLePoolDuJournal, horsRlsAuthentificationSeule } from "./db.ts";
 import { demarrerLaFacturation } from "./facturation/demarrer-la-facturation.ts";
 import { demarrerLaReconciliation } from "./facturation/demarrer-la-reconciliation.ts";
+import { reglagesDeLaFile } from "./fabrique/travaux.ts";
+import { demarrerLeBalayage } from "./malica/lecture/balayage-des-lectures.ts";
+import { coureurs } from "./malica/lecture/coureur.ts";
 import { demarrerLaNuit } from "./malica/lecture/demarrer-la-nuit.ts";
 import { demarrerLesEcheancesQuiApprochent } from "./notifications/demarrer-les-echeances-qui-approchent.ts";
 import {
@@ -62,6 +65,9 @@ demarrerLesRelances();
 // La passe de nuit : rien ne se relit tant que la tour ne l'a pas ouverte.
 demarrerLaNuit();
 
+// Les lectures qu'une panne ou un redémarrage a laissées en file repartent seules.
+const arreterLeBalayage = demarrerLeBalayage(coureurs);
+
 // Les factures mensuelles : rien ne s'émet tant que la tour n'a pas ouvert l'émission.
 demarrerLaFacturation();
 
@@ -76,14 +82,32 @@ const serveur = app.listen(port, () => {
   console.log(`[api] à l'écoute sur http://localhost:${port}`);
 });
 
+/**
+ * L'arrêt des lectures de fond : elles finissent dans le délai réglé, ou repartent à la
+ * file. Sans base pour dire le délai, rien ne pourrait non plus s'inscrire : on n'attend pas.
+ */
+async function arreterLesLectures(): Promise<void> {
+  arreterLeBalayage();
+  const delaiMs = await horsRlsAuthentificationSeule(reglagesDeLaFile).then(
+    (r) => r.arretS * 1000,
+    () => 0,
+  );
+  const rendues = await coureurs.arreter(delaiMs);
+  if (rendues > 0) console.log(`[api] arrêt : ${rendues} lecture(s) rendue(s) à la file`);
+}
+
+let enArret = false;
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {
-    // Les requêtes en cours finissent ; leurs étapes rejoignent le journal,
-    // qui se vide en base ou sur disque avant que les connexions ne tombent.
-    serveur.close(() => {
-      void arreterLeJournal()
-        .then(() => Promise.all([fermerLePool(), fermerLePoolDuJournal()]))
-        .then(() => process.exit(0));
-    });
+    if (enArret) return;
+    enArret = true;
+    // Les requêtes en cours finissent, les lectures de fond aussi ou se rendent ; leurs
+    // étapes rejoignent le journal, qui se vide en base ou sur disque avant que les
+    // connexions ne tombent.
+    const requetes = new Promise<void>((fin) => serveur.close(() => fin()));
+    void Promise.all([requetes, arreterLesLectures()])
+      .then(() => arreterLeJournal())
+      .then(() => Promise.all([fermerLePool(), fermerLePoolDuJournal()]))
+      .then(() => process.exit(0));
   });
 }
