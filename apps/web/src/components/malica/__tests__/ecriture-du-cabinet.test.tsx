@@ -238,6 +238,18 @@ const nomDuChamp = (champ: string, rang: number) =>
   `cab.ecriture.ligne.champ ${JSON.stringify({ champ, n: rang + 1 })}`;
 
 describe("une pièce en devise, côté comptable", () => {
+  it("devise à confirmer : la carte la demande, et rien ne s'inscrit avant", () => {
+    monter({
+      ok: false,
+      raison: "La devise est à confirmer.",
+      raisonCode: "devise_a_confirmer",
+      devise: { code: null, origine: null, dossier: "TND", imprimees: [], choix: ["TND", "EUR"] },
+    } as PropositionDePiece);
+    expect(screen.getByText("cab.devise.aucune")).toBeTruthy();
+    expect(screen.queryByText("cab.ecriture.rien")).toBeNull();
+    expect(screen.getAllByText("cab.devise.manque").length).toBeGreaterThan(0);
+  });
+
   beforeEach(() => vi.resetAllMocks());
   afterEach(cleanup);
 
@@ -264,7 +276,9 @@ describe("une pièce en devise, côté comptable", () => {
   it("convertie : le cours appliqué se lit, et chaque ligne dit son montant d'origine", () => {
     monter(CONVERTIE);
     expect(screen.getByText(/^cab\.cours\.applique/).textContent).toContain('"source":"BCT"');
-    expect(screen.getAllByText(/EUR ×/)).toHaveLength(2);
+    // Chaque ligne, et le total converti en tête de l'écriture (25 décembre 2026).
+    expect(screen.getAllByText(/EUR ×/)).toHaveLength(3);
+    expect(screen.getByText(/TND$/, { selector: "strong" })).toBeTruthy();
     // Corriger le taux ouvre le même formulaire.
     fireEvent.click(screen.getByRole("button", { name: "cab.cours.corriger" }));
     expect(screen.getByRole("button", { name: "cab.cours.enregistrer" })).toBeTruthy();
@@ -359,6 +373,37 @@ describe("la pièce côté comptable", () => {
     expect(screen.getByText("cab.sens.origine.declare")).toBeTruthy();
     fireEvent.click(await screen.findByRole("button", { name: "Facture de vente" }));
     await waitFor(() => expect(api.trancherLeSens).toHaveBeenCalledWith("p1", "facture_vente"));
+  });
+
+  it("des montants donnés par une personne ne se montrent pas en échec, et le i dit qui tranche", () => {
+    const refus = (codes: string[]) =>
+      ({
+        ok: false,
+        verdict: "anomalie",
+        verdictCode: "anomalie",
+        raison: "La facture ne tient pas.",
+        controlesEnDefaut: codes,
+        champsCorriges: [{ champ: "totals.ttc", par: null, parVous: true, confirme: false }],
+      }) as unknown as PropositionDePiece;
+    monter(refus(["coherence_arithmetique"]));
+    expect(screen.getByText("cab.ecriture.rien").className).not.toContain("signal-stop");
+    fireEvent.click(
+      screen.getByRole("button", { name: "common.aide — cab.ecriture.rien.pourquoi" }),
+    );
+    expect(screen.getByText("cab.ecriture.rien.valeurDonnee")).toBeTruthy();
+    expect(screen.queryByText("La facture ne tient pas.")).toBeNull();
+  });
+
+  it("un doublon, que nulle valeur ne tranche, reste un refus", () => {
+    monter({
+      ok: false,
+      verdict: "anomalie",
+      verdictCode: "anomalie",
+      raison: "Doublon.",
+      controlesEnDefaut: ["coherence_arithmetique", "doublon"],
+      champsCorriges: [{ champ: "totals.ttc", par: null, parVous: true, confirme: false }],
+    } as unknown as PropositionDePiece);
+    expect(screen.getByText("cab.ecriture.rien").className).toContain("signal-stop");
   });
 
   it("rien de proposé faute de type : une ligne à l'écran, la raison du serveur dans le i (maquette du 23 décembre 2026)", () => {

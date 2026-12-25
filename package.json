@@ -1,6 +1,6 @@
 {
   "name": "malica-office",
-  "version": "0.2.168",
+  "version": "0.2.169",
   "private": true,
   "type": "module",
   "description": "Malica Office — racine d'espace de travail",

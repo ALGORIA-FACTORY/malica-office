@@ -120,6 +120,7 @@ import {
 import { motDuStatut as motDeStatut } from "@/lib/statut";
 import { statutDuCircuit, TON_PME, type StatutDuCircuit } from "@malica/socle/statut-d-envoi";
 import { codeDeLecture, demandeUnGeste, issueDeLecture } from "@malica/socle/issue-de-lecture";
+import { controlesNonTranches } from "@malica/socle/lecture-par-champ";
 import { useRevenir } from "@/hooks/use-revenir";
 import { useBureau } from "@/hooks/use-bureau";
 import {
@@ -912,11 +913,18 @@ function PieceScreen() {
         }
     : null;
   const proposal = proposalAttempt?.ok ? proposalAttempt.value : null;
-  /** Le jugement dit que les montants lus ne ferment pas le total (`coherence_arithmetique`). */
-  const totalNeFermePas =
-    proposalAttempt != null &&
-    !proposalAttempt.ok &&
-    proposalAttempt.controlesEnDefaut.includes("coherence_arithmetique");
+  /*
+   * CE QUE LA PERSONNE A DONNÉ L'EMPORTE (décision du dirigeant, 25 décembre 2026). Un contrôle
+   * qu'elle a tranché n'est plus un échec à l'écran : sa valeur est retenue, la comptabilité décide.
+   */
+  const enDefaut = proposalAttempt && !proposalAttempt.ok ? proposalAttempt.controlesEnDefaut : [];
+  const nonTranches = controlesNonTranches(
+    enDefaut,
+    (propositionServeur.data?.champsCorriges ?? []).map((c) => c.champ),
+  );
+  const trancheParUnePersonne = enDefaut.length > 0 && nonTranches.length === 0;
+  /** Le jugement dit que les montants LUS ne ferment pas le total (`coherence_arithmetique`). */
+  const totalNeFermePas = nonTranches.includes("coherence_arithmetique");
   /*
    * ANO-025 : un champ lu sous le seuil de réserve n'affiche pas la coche
    * « source », qui dirait une certitude. Le jugement déterministe le nomme ;
@@ -2235,9 +2243,15 @@ function PieceScreen() {
   const sensAuCabinet =
     proposalAttempt != null &&
     !proposalAttempt.ok &&
-    proposalAttempt.controlesEnDefaut.length > 0 &&
-    proposalAttempt.controlesEnDefaut.every((c) => c === "sens_de_la_piece");
-  if (!proposable && !sensAuCabinet && proposalAttempt && !proposalAttempt.ok) {
+    nonTranches.length > 0 &&
+    nonTranches.every((c) => c === "sens_de_la_piece");
+  const bloquee =
+    !proposable &&
+    !sensAuCabinet &&
+    !trancheParUnePersonne &&
+    proposalAttempt != null &&
+    !proposalAttempt.ok;
+  if (bloquee) {
     /*
      * LA RAISON PASSE DEVANT LE BOUTON MORT.
      *
@@ -2284,7 +2298,6 @@ function PieceScreen() {
   /** La décision d'envoyer, et « Garder » à côté : ceux du circuit (`useGestesDeLaPiece`). */
   const { envoyerIci, auProprietaire, garderIci } = g;
   const resteAPayer = resteMineur !== null && resteMineur > 0;
-  const bloquee = !proposable && !sensAuCabinet && proposalAttempt != null && !proposalAttempt.ok;
 
   const constats = controles.filter((c) => c.k === "ok" || c.cle === "refus");
   /** La lecture a été corrigée à la main (une précision, R7) : la carte dit ce que le moteur en pense. */
@@ -2344,7 +2357,9 @@ function PieceScreen() {
     g,
     t,
     // Les montants corrigés tombent juste : le moteur l'a dit, la carte le redit.
-    montantsCorriges && !totalNeFermePas ? t("pme.decision.tombeJuste") : undefined,
+    montantsCorriges && !enDefaut.includes("coherence_arithmetique")
+      ? t("pme.decision.tombeJuste")
+      : undefined,
   );
   const transmissionSeule = !auProprietaire && !(g.recu && g.statut);
   const decision: DecisionDeLaPiece =
@@ -2372,47 +2387,20 @@ function PieceScreen() {
             gestes: [],
           }
         : !priseEnCharge && bloquee && totalNeFermePas
-          ? montantsCorriges
-            ? {
-                /*
-                 * Corrigés à la main, les montants ne tombent toujours pas juste : rien n'est
-                 * bloqué (« Malica sans blocage ») — la personne revoit la photo, ou envoie, et le
-                 * cabinet tranchera.
-                 */
-                ton: "am",
-                titre: t("pme.decision.montants.aRevoir"),
-                sous: t("pme.crayon.sansBloquer"),
-                gestes: [
-                  ...(envoyerIci
-                    ? [
-                        {
-                          libelle: auProprietaire
-                            ? t("circuit.envoyer")
-                            : t("pme.transmettre.action"),
-                          action: () => envoyerIci.mutate(),
-                          eteint: Boolean(garderIci?.isPending),
-                          principal: true,
-                          envoi: { enCours: envoyerIci.isPending, libelle: t("pme.envoi.enCours") },
-                        },
-                      ]
-                    : []),
-                  { libelle: t("pme.decision.revoirPhoto"), action: () => setPiece(true) },
-                ],
-              }
-            : {
-                // Le calcul ne ferme pas : une alerte (ambre), pas une erreur — la personne vérifie.
-                ton: "am",
-                titre: t("pme.decision.montants.titre"),
-                sous: t("pme.decision.montants.sous"),
-                gestes: [
-                  {
-                    libelle: t("pme.decision.verifierMontants"),
-                    action: () => setDetail(true),
-                    principal: true,
-                  },
-                  { libelle: t("pme.verifie.corriger"), action: reprendreLaPhoto },
-                ],
-              }
+          ? {
+              // Le calcul ne ferme pas : une alerte (ambre), pas une erreur — la personne vérifie.
+              ton: "am",
+              titre: t("pme.decision.montants.titre"),
+              sous: t("pme.decision.montants.sous"),
+              gestes: [
+                {
+                  libelle: t("pme.decision.verifierMontants"),
+                  action: () => setDetail(true),
+                  principal: true,
+                },
+                { libelle: t("pme.verifie.corriger"), action: reprendreLaPhoto },
+              ],
+            }
           : !priseEnCharge && bloquee
             ? {
                 // La raison passe devant le bouton mort (10 octobre 2026).
@@ -2963,8 +2951,6 @@ function PieceScreen() {
                           <MotDuChamp
                             etat={{
                               genre: "corrige",
-                              aRevoir: false,
-                              raison: null,
                               par: cabinet.data?.name ?? nomDuCabinet,
                               parVous: false,
                               confirme: false,

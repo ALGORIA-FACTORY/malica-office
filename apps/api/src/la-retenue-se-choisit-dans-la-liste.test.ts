@@ -287,7 +287,7 @@ describe("la retenue se choisit dans la liste du référentiel", { skip: !BASE_C
     const r = await choisit(id, "RAS_HONORAIRES_REEL");
     assert.equal(r.valeur, "535.500");
     assert.equal(r.jugement.ferme, false);
-    assert.ok(r.jugement.aVerifier.includes("totals.withholding"));
+    assert.ok(!r.jugement.aVerifier.includes("totals.withholding"), "la personne l'a choisie");
   });
 
   it("« aucune retenue » s'inscrit comme une décision (montant nul) et la facture sans retenue ferme", async () => {

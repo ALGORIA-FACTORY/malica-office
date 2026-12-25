@@ -24,10 +24,12 @@
  * LA CORRECTION AU CRAYON VALIDE (décision du dirigeant, 3 décembre 2026). Un champ que la
  * personne a donné elle-même (le nom de l'émetteur corrigé, une date saisie, un montant corrigé)
  * est prouvé PAR LA PERSONNE : la mauvaise lecture du jeton qu'il remplace ne le dit plus « à
- * vérifier ». Le calcul garde le dernier mot : une date donnée hors de la période reste à vérifier,
- * et un montant corrigé que l'arithmétique de la pièce ne ferme pas reste « à vérifier »
- * (`ne_ferme_pas`) — l'écran le dit « corrigé par vous · total à revoir ». Fermé, il est prouvé par
- * la personne et non « par le calcul » : c'est elle qui l'a donné (8 décembre 2026).
+ * vérifier ». Il est prouvé par la personne et non « par le calcul » : c'est elle qui l'a donné
+ * (8 décembre 2026).
+ *
+ * LA PERSONNE L'EMPORTE, LA COMPTABILITÉ A LE MOT FINAL (décision du dirigeant, 25 décembre 2026).
+ * Un contrôle que la personne a tranché en donnant une valeur (`controlesNonTranches`) reste au
+ * jugement, pour la trace et pour l'écriture qu'il protège ; aucun écran ne le montre en échec.
  *
  * ================================================================ CE QUE C'EST
  *
@@ -59,6 +61,33 @@ export type EtatDeChamp =
 const CHAMP_DATE = "document_date";
 const CHAMP_EMETTEUR = "issuer";
 const MONTANT = /^(totals\.|lines\[\d+\]\.|other_charges\[\d+\]\.)/;
+
+/**
+ * Le champ dont la valeur tranche chaque contrôle, une fois donnée par une personne.
+ *
+ * L'arithmétique met en cause le TOTAL : seul le total donné la tranche. Une quantité ou une TVA
+ * corrigée est retenue elle aussi, mais un total que personne n'a donné et que le calcul contredit
+ * toujours reste à vérifier.
+ */
+const TRANCHE_PAR: Readonly<Record<string, string>> = {
+  coherence_arithmetique: "totals.ttc",
+  coherence_dates: CHAMP_DATE,
+};
+
+/**
+ * Ce que le jugement met encore en défaut, une fois retiré ce qu'une personne a tranché en donnant
+ * la valeur en cause. Vide : l'écran ne dit aucun échec, la valeur donnée est retenue et la
+ * comptabilité décide de l'écriture. Le sens ou un doublon, que nulle valeur ne tranche, restent.
+ */
+export function controlesNonTranches(
+  controlesEnDefaut: readonly string[],
+  donnes: readonly string[],
+): string[] {
+  return controlesEnDefaut.filter((code) => {
+    const champ = TRANCHE_PAR[code];
+    return champ === undefined || !donnes.includes(champ);
+  });
+}
 
 /** Les états de normalisation où les montants lus ne ferment pas le total. */
 const NE_FERMENT_PAS: ReadonlySet<string> = new Set(["incoherent", "ambigu", "illisible"]);

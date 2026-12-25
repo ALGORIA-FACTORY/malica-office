@@ -345,8 +345,10 @@ export function FeuilleDeCorrection({
             </div>
           ) : (
             <div className="grid gap-2" role="status" data-testid="correction-ne-ferme-pas">
-              <p className="border-s-4 border-signal-warn ps-3 text-[16px] font-semibold leading-[1.35]">
-                {envoiConfirme ? t("pme.crayon.neFermePasConfirme") : t("pme.crayon.neFermePas")}
+              <p className="border-s-4 border-signal-ok ps-3 text-[16px] font-semibold leading-[1.35]">
+                {envoiConfirme
+                  ? t("pme.crayon.valeurRetenue.confirmee")
+                  : t("pme.crayon.valeurRetenue")}
               </p>
               <p className="text-[13px] leading-[1.45] text-text-2">
                 {champsAVerifier.length > 0
@@ -369,7 +371,11 @@ export function FeuilleDeCorrection({
             genre === "date"
               ? t(envoiConfirme ? "pme.crayon.date.confirmee" : "pme.crayon.date.corrigee")
               : jugement?.ferme === false
-                ? t(envoiConfirme ? "pme.crayon.neFermePasConfirme" : "pme.crayon.neFermePas")
+                ? t(
+                    envoiConfirme
+                      ? "pme.crayon.valeurRetenue.confirmee"
+                      : "pme.crayon.valeurRetenue",
+                  )
                 : t(envoiConfirme ? "pme.crayon.fermeConfirme" : "pme.crayon.ferme")
           }
           enCours={enCours}

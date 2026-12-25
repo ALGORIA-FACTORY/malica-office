@@ -75,14 +75,12 @@ const EXCLUES = {
   "ref.jurisdiction_packs.created_at": HORODATAGE,
   "ref.labels.id": CLE_TECHNIQUE,
   "ref.mentions.id": CLE_TECHNIQUE,
-  "ref.pack_rules.id": CLE_TECHNIQUE,
   "ref.regimes_fiscaux.id": CLE_TECHNIQUE,
   "ref.rejet_motifs.id": CLE_TECHNIQUE,
   "ref.socle_params.id": CLE_TECHNIQUE,
   "ref.stock_categories.id": CLE_TECHNIQUE,
   "ref.stock_categories.created_at": HORODATAGE,
   "ref.tva_rates.id": CLE_TECHNIQUE,
-  "storage.buckets.created_at": HORODATAGE,
 };
 
 /** Colonnes qui désignent le pack par son UUID : comparées par `juridiction/version`. */
@@ -96,7 +94,6 @@ const TRADUITES = Object.fromEntries(
     "ref.fiscal_charges",
     "ref.immo_categories",
     "ref.mentions",
-    "ref.pack_rules",
     "ref.role_bindings",
     "ref.socle_params",
     "ref.stock_categories",
@@ -130,10 +127,9 @@ if (nomDe(urlVierge) !== "malica_test" || nomDe(urlTravail) === nomDe(urlVierge)
   process.exit(2);
 }
 
-/** Les tables du référentiel : tout `ref`, plus les trois tables préservées hors de `ref`. */
+/** Les tables du référentiel : tout `ref`, plus les deux tables préservées hors de `ref`. */
 const HORS_REF = [
   ["agents", "model_pricing"],
-  ["storage", "buckets"],
   ["app", "migrations"],
 ];
 
