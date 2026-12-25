@@ -509,6 +509,104 @@ describe("un expert engagé inscrit une recette pour son mandat", { skip: !BASE_
     assert.equal(passe, null, "le dirigeant ne peut plus décider du cycle de ses propres recettes");
   });
 
+  it("l'expert engagé surveille : la dérive s'inscrit, la suspension reste au dirigeant", async () => {
+    // Une recette du client, mise en observation par son dirigeant, et qui s'abstient.
+    const versionId = await sousIdentiteDuServeur(patron.id, async (db) => {
+      const { exempleId } = await fabrique.qualifierUnExemple(db, {
+        tenantId: pme,
+        pieceId: piece,
+        signatureCle: `derive-${marque}`,
+        provenance: "import_expert",
+        qualification: "designation_champ",
+        usage: "apprentissage",
+        attendu: { "totals.base_ht": { page: 1, ordinal: 4 } },
+      });
+      const { versionId: v } = await fabrique.inscrireUneCandidate(db, {
+        tenantId: pme,
+        libelle: `derive-${marque}`,
+        signatureCle: `derive-${marque}`,
+        portee: "organisation",
+        definition: DEFINITION,
+        empreinte: "b".repeat(64),
+        provenance: { generateur: "main" },
+        exemples: [exempleId],
+        motif: "pour éprouver la surveillance",
+      });
+      const { evaluationId } = await fabrique.evaluerUneVersion(db, pme, v);
+      for (const etat of ["evaluee", "observation"])
+        await fabrique.promouvoir(db, {
+          tenantId: pme,
+          recetteVersionId: v,
+          etat,
+          evaluationId,
+          motif: "essai",
+        });
+      return v;
+    });
+    await sousIdentiteDuServeur(patron.id, (db) =>
+      fabrique.inscrireExecution(db, {
+        tenantId: pme,
+        recetteVersionId: versionId,
+        pieceId: piece,
+        issue: "abstention",
+        motif: "abstention — totals.base_ht:TOKEN_NOT_FOUND",
+      }),
+    );
+    const derives = async () =>
+      (
+        await admin.query<{ n: number }>(
+          "select count(*)::int as n from fabrique.derives where recette_version_id = $1",
+          [versionId],
+        )
+      ).rows[0]!.n;
+    const etat = () =>
+      sousIdentite(patron.id, async (db) => (await fabrique.etatDUneVersion(db, versionId))?.etat);
+    // Le chemin de l'écran : l'appel part sous l'origine du client.
+    const surveiller = (id: string) =>
+      sousIdentite(id, async (db) => {
+        const r = await fabrique.surveillerUneVersion(db, pme, versionId);
+        const { rows } = await db.query<{ o: string | null }>(
+          "select current_setting('malica.origine', true) as o",
+        );
+        assert.notEqual(rows[0]!.o, "serveur", "la marque du serveur survit à l'écriture");
+        return r;
+      });
+
+    const vue = await surveiller(expert.id);
+    assert.equal(vue.derive, "abstention_en_hausse");
+    assert.equal(vue.suspendue, false);
+    assert.equal(await derives(), 1);
+    assert.equal(await etat(), "observation", "l'expert engagé a suspendu : c'est une décision");
+
+    // La mesure se calcule : personne n'en inscrit une de son choix, membre compris.
+    for (const id of [expert.id, patron.id])
+      await assert.rejects(
+        sousIdentite(id, (db) =>
+          db.query(`select fabrique.derive_inscrire($1, $2, 'signature_changee', '{}'::jsonb)`, [
+            pme,
+            versionId,
+          ]),
+        ),
+        /refus\.reserve\.serveur$/,
+      );
+    // Ni par la porte sous l'origine serveur, pour qui n'est pas engagé comme expert.
+    for (const id of [autreExpert.id, intrus.id, operateur.id])
+      assert.equal(
+        await refusDe(id, (db) =>
+          db.query(`select fabrique.derive_inscrire($1, $2, 'signature_changee', '{}'::jsonb)`, [
+            pme,
+            versionId,
+          ]),
+        ),
+        "42501",
+      );
+    assert.equal(await derives(), 1);
+
+    // Le dirigeant, lui, surveille et suspend comme avant.
+    assert.equal((await surveiller(patron.id)).suspendue, true);
+    assert.equal(await etat(), "suspendue");
+  });
+
   /* ------------------------------------------- 4. L'INTRUS, À ZÉRO LIGNE */
 
   it("un intrus ne lit rien et n'écrit rien, même en nommant les identifiants", async () => {

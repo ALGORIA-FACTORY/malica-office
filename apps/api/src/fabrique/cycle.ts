@@ -392,25 +392,21 @@ export async function evaluerUneVersion(
       ? null
       : "données d'évaluation insuffisantes — " + mesure.absentes.join(" ; ");
 
-  /* La porte n'accepte que l'origine serveur : les mesures viennent d'être calculées ici, aucune
-     n'est reçue. La marque ne couvre que cette écriture, puis l'appel reprend la sienne. */
-  const { rows: origine } = await db.query<{ avant: string | null }>(
-    "select current_setting('malica.origine', true) as avant",
+  // Les mesures viennent d'être calculées ici, aucune n'est reçue.
+  const { rows } = await sousLOrigineDuServeur(db, () =>
+    db.query<{ id: string }>(
+      `select fabrique.evaluation_inscrire($1, $2, $3::jsonb, $4, $5::uuid[]) as id`,
+      [
+        tenantId,
+        recetteVersionId,
+        JSON.stringify(mesure.mesures),
+        mesure.exemplesComptes,
+        // Les exemples d'accord observés comptent dans la mesure ; la base ne rattache à une
+        // évaluation que ceux d'usage « evaluation », et `fabrique.executions` garde les autres.
+        [...parExemple].filter(([, e]) => e.usage === "evaluation").map(([id]) => id),
+      ],
+    ),
   );
-  await db.query("select set_config('malica.origine', 'serveur', true)");
-  const { rows } = await db.query<{ id: string }>(
-    `select fabrique.evaluation_inscrire($1, $2, $3::jsonb, $4, $5::uuid[]) as id`,
-    [
-      tenantId,
-      recetteVersionId,
-      JSON.stringify(mesure.mesures),
-      mesure.exemplesComptes,
-      // Les exemples d'accord observés comptent dans la mesure ; la base ne rattache à une
-      // évaluation que ceux d'usage « evaluation », et `fabrique.executions` garde les autres.
-      [...parExemple].filter(([, e]) => e.usage === "evaluation").map(([id]) => id),
-    ],
-  );
-  await db.query("select set_config('malica.origine', $1, true)", [origine[0]?.avant ?? ""]);
   const evaluationId = rows[0]!.id;
 
   return {
@@ -421,6 +417,20 @@ export async function evaluerUneVersion(
     ecarts: mesure.ecarts,
     reserve,
   };
+}
+
+/**
+ * Joue une écriture que la base réserve à l'origine serveur, pour un fait que ce module vient de
+ * calculer. La marque ne couvre que cette écriture, puis l'appel reprend la sienne.
+ */
+async function sousLOrigineDuServeur<T>(db: Requete, ecrire: () => Promise<T>): Promise<T> {
+  const { rows } = await db.query<{ avant: string | null }>(
+    "select current_setting('malica.origine', true) as avant",
+  );
+  await db.query("select set_config('malica.origine', 'serveur', true)");
+  const ecrit = await ecrire();
+  await db.query("select set_config('malica.origine', $1, true)", [rows[0]?.avant ?? ""]);
+  return ecrit;
 }
 
 /* ================================================== ④ LA PROMOTION ====== */
@@ -482,6 +492,21 @@ export interface Surveillance {
   readonly tolere: number | null;
   readonly derive: "abstention_en_hausse" | "signature_changee" | "desaccord_avec_le_modele" | null;
   readonly suspendue: boolean;
+}
+
+/**
+ * Qui décide du cycle d'un dossier, tel que la politique d'écriture des promotions le tient.
+ * `tenant` est une expression SQL de ce dépôt, jamais une saisie.
+ */
+export const droitDeDecider = (tenant: string): string =>
+  `(${tenant} in (select app.member_orgs())
+    and app.has_org_role(${tenant}, array['dirigeant', 'expert']))`;
+
+async function peutDecider(db: Requete, tenantId: string): Promise<boolean> {
+  const { rows } = await db.query<{ oui: boolean }>(`select ${droitDeDecider("$1::uuid")} as oui`, [
+    tenantId,
+  ]);
+  return rows[0]!.oui;
 }
 
 /**
@@ -571,29 +596,35 @@ export async function surveiller(
     };
   }
 
-  await db.query(`select fabrique.derive_inscrire($1, $2, $3, $4::jsonb)`, [
-    tenantId,
-    recetteVersionId,
-    derive,
-    JSON.stringify({
-      executions,
-      abstentions,
-      taux_abstention: taux,
-      tolere,
-      ...(compares > 0
-        ? { champs_compares: compares, champs_en_accord: accords, accord_exige: accordExige }
-        : {}),
-    }),
-  ]);
+  // La mesure vient d'être calculée ici, aucune n'est reçue.
+  await sousLOrigineDuServeur(db, () =>
+    db.query(`select fabrique.derive_inscrire($1, $2, $3, $4::jsonb)`, [
+      tenantId,
+      recetteVersionId,
+      derive,
+      JSON.stringify({
+        executions,
+        abstentions,
+        taux_abstention: taux,
+        tolere,
+        ...(compares > 0
+          ? { champs_compares: compares, champs_en_accord: accords, accord_exige: accordExige }
+          : {}),
+      }),
+    ]),
+  );
 
   /* On ne suspend que ce qui tourne. Une version déjà suspendue ou retirée
      n'a pas à recevoir une transition que la base refuserait de toute façon —
      et la dérive, elle, reste inscrite : le constat n'est pas perdu.
      Un désaccord avec la lecture normale ne suspend pas : la recette observée ne désigne rien, et
-     c'est peut-être la lecture qui se trompe. L'accord du comptable tranche, à l'évaluation. */
+     c'est peut-être la lecture qui se trompe. L'accord du comptable tranche, à l'évaluation.
+     Suspendre est une décision, réservée à qui décide du dossier : l'expert engagé laisse la
+     dérive inscrite et rend `suspendue: false`, au lieu de tout perdre sur un refus. */
   const suspendable =
     derive !== "desaccord_avec_le_modele" &&
-    (etatAvant === "observation" || etatAvant === "active");
+    (etatAvant === "observation" || etatAvant === "active") &&
+    (await peutDecider(db, tenantId));
   if (suspendable) {
     await promouvoir(db, {
       tenantId,
