@@ -21,6 +21,7 @@ import { sommeDecimale } from "@malica/socle/somme-decimale";
 
 import type { AppelApi } from "./appel-local.ts";
 import { redigerDepuisLesFaits } from "./conseil/redaction.ts";
+import { journaliserUnAppel } from "./journal-d-un-appel.ts";
 
 export async function redigerLeBriefing(
   api: AppelApi,
@@ -115,11 +116,23 @@ export async function redigerLeBriefing(
   ];
 
   const consigne = `Rédige le briefing de transfert du dossier « ${client.name} » pour ${input.collaborateur}, qui le reçoit aujourd'hui : ce qu'il doit savoir pour reprendre le dossier sans rien manquer, en un ou deux paragraphes courts. Commence par l'état de la file, puis les échéances, puis la situation fiscale.`;
+  // Avant tout appel payant : le plafond du mois du cabinet, qui rédige et paie, comme pour le
+  // procès-verbal. Un refus sort en 400 avec sa phrase ; le texte du briefing reste à la main.
+  await api.rpc("conseil", "exigerBudget", [input.cabinetId]);
   const redaction = await redigerDepuisLesFaits({
     consigne,
     faits,
     ton: reglages.ton,
     langue: input.langue,
+    noter: (resultat, erreur, usage) =>
+      journaliserUnAppel(api, {
+        tenantId: input.cabinetId,
+        agent: "malica.briefing",
+        role: "chat",
+        resultat,
+        erreur,
+        usage,
+      }),
   });
   return { texte: redaction.texte, faits: redaction.faits };
 }

@@ -18,6 +18,8 @@
  */
 
 import type { AppelApi } from "../appel-local.ts";
+import { journaliserUnAppel } from "../journal-d-un-appel.ts";
+import type { Usage } from "../lecture/depense.ts";
 import { texte } from "@malica/socle/conseil";
 import type { ContexteConseil } from "@malica/socle/ports/repositories";
 
@@ -247,7 +249,9 @@ const TOURS_TRANSMIS = 16;
  *
  * Un appel séparé, en mode conversation — le moins cher — et court : on ne
  * demande qu'une ligne. S'il échoue, le fil reste sans titre plutôt que d'en
- * porter un faux ; la liste montre alors le début de la question.
+ * porter un faux ; la liste montre alors le début de la question. De même au
+ * plafond du mois, relu ici : la réponse vient de coûter. Payé, il se journalise
+ * comme elle, au rôle « chat ».
  *
  * ============================================================ CE QUI EST RÉGLÉ
  *
@@ -265,16 +269,26 @@ const TOURS_TRANSMIS = 16;
  *                                      dite deux fois.
  */
 async function nommerLeFil(
+  api: AppelApi,
+  tenantId: string,
   apiKey: string,
   question: string,
   reponse: string,
   locale: string,
 ): Promise<string | null> {
   const langue = LANGUES[locale] ?? LANGUES["fr"];
+  const payeur = { tenantId, agent: "malica.conseil", role: "chat" } as const;
+  let usage: Usage | undefined;
+  try {
+    await api.rpc("conseil", "exigerBudget", [tenantId]);
+  } catch {
+    return null;
+  }
   try {
     const r = await callDeepSeek({
       apiKey,
       role: "chat",
+      surUsage: (u) => (usage = u),
       messages: [
         {
           role: "system",
@@ -290,9 +304,11 @@ async function nommerLeFil(
         { role: "user", content: `Question : ${question}\n\nRéponse : ${reponse.slice(0, 600)}` },
       ],
     });
+    await journaliserUnAppel(api, { ...payeur, resultat: r });
     const titre = r.answer.trim().replace(/^["'«»\s]+|["'«»\s.]+$/g, "");
     return titre.length > 0 ? titre.slice(0, 120) : null;
-  } catch {
+  } catch (erreur) {
+    await journaliserUnAppel(api, { ...payeur, resultat: null, erreur, usage });
     return null;
   }
 }
@@ -668,7 +684,14 @@ export async function askMalica(
   // alors le début de la question.
   let titre: string | null = null;
   if (passe.length === 0) {
-    titre = await nommerLeFil(apiKey, input.question, lu.reponse, input.locale);
+    titre = await nommerLeFil(
+      api,
+      input.tenantId,
+      apiKey,
+      input.question,
+      lu.reponse,
+      input.locale,
+    );
     if (titre) {
       await api.rpc<void>("conversations", "renommer", [{ conversationId, titre }]).catch(() => {
         titre = null;
