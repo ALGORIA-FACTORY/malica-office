@@ -20,7 +20,7 @@ export function DetailDeLaPiece({
   devise: string;
   jour: (iso: string | null) => string | null;
   libelleDuType?: string | null | undefined;
-  onCorriger: () => void;
+  onCorriger: (champ: string) => void;
   aVerifier?: ReadonlySet<string> | undefined;
 }) {
   return (

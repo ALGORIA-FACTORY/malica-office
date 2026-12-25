@@ -3,14 +3,28 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import portraitMalica from "@/assets/malica.webp";
+import { CorrectionSurPlace } from "@/components/malica/correction-sur-place";
+import { seCorrigeSurPlace } from "@/lib/champs-corrigibles";
 import { DetailDeLaPiece } from "@/components/malica/detail-de-la-piece";
 import { GardeDuBon } from "@/components/malica/garde-du-bon";
+import { ListeDuBilan } from "@/components/malica/liste-du-bilan";
+import { CHAMP_DU_TYPE } from "@/components/malica/lu-de-la-piece";
 import { QuestionDuType } from "@/components/malica/question-du-type";
 import { useMonCabinet } from "@/hooks/use-mon-cabinet";
-import { poserLeType } from "@/lib/type-au-crayon";
+import { poserLeType, preciserLeType } from "@/lib/type-au-crayon";
 import { LectureEnCours, ValeursTrouvees } from "@/components/malica/pendant-la-lecture";
 import { CLE_DU_TYPE } from "@/lib/cle-du-type";
-import { seRegleAuCrayon } from "@/lib/garde-de-verification";
+import { cleDuChampAVerifier, seRegleAuCrayon } from "@/lib/garde-de-verification";
+import {
+  cleDeConfirmation,
+  estLue,
+  estPartie,
+  etatAuBilan,
+  peutPartir,
+  type EtatAuBilan,
+} from "@/lib/bilan-du-lot";
+import { dossierDeLaPiece } from "@/lib/dossiers";
+import { ReglementDuLot, type ReglementInscrit } from "@/components/malica/reglement-du-lot";
 import { PourQuiSociete } from "@/components/malica/pour-qui";
 import { RayonsPrives } from "@/components/malica/rayons-prives";
 import { useRangementsPrives } from "@/hooks/use-rangements-prives";
@@ -26,10 +40,11 @@ import { BandeauDEtapes } from "@/components/malica/etapes-du-depart";
 import { SourcesDeCapture } from "@/components/malica/sources-de-capture";
 import { useI18n, type MessageKey } from "@/i18n";
 import { libelleDuRefus } from "@/lib/champ-lisible";
-import { direUnRefus, texteDeLErreur, vientDeNous } from "@/lib/erreur-lisible";
+import { direUnRefus, texteDeLErreur } from "@/lib/erreur-lisible";
 import { estAbandonne, estRefuse, repriseRefusee } from "@/lib/hors-ligne/file";
 import { EffacementReporte } from "@/lib/hors-ligne/vidage";
 import { nombre } from "@/lib/forfait";
+import { useLotsEnCours } from "@/hooks/use-lots-en-cours";
 import { jourDeLaPiece, jourEtMois, momentDeLEnvoi, montant } from "@/lib/lisible";
 import {
   lectureEnSuspens,
@@ -50,10 +65,16 @@ import {
 } from "@/lib/lot-de-capture";
 import { etapesVisibles, rangDeLEtape } from "@/lib/etapes-de-capture";
 import { office } from "@/verticals/malica-office/composition";
+import { MOTIF_DU_PLAFOND } from "@malica/socle/circuit";
 import { issueDeLecture } from "@malica/socle/issue-de-lecture";
+import type { PieceLue } from "@malica/socle/ports/repositories";
 import { clePiecesLues, usePiecesLues } from "@/hooks/use-pieces-lues";
 import { useDestinationDeLEnvoi } from "@/hooks/use-destination-de-l-envoi";
-import { useEnvoyerUneAUne, useMettreDeCote, useSupprimer } from "@/hooks/use-gestes-du-circuit";
+import {
+  useEnvoyerUneAUne,
+  useMettreDeCote,
+  useSupprimerEnLot,
+} from "@/hooks/use-gestes-du-circuit";
 import { EcranEnvoye, PasEncoreParti } from "@/components/malica/envoye";
 import { fusionnerLEnvoi, partieLeVers, type EtatDeLEnvoi } from "@/lib/envoi";
 
@@ -85,7 +106,7 @@ import { fusionnerLEnvoi, partieLeVers, type EtatDeLEnvoi } from "@/lib/envoi";
  *   3 · la lecture          `malica.demanderLaLecture` sur clic explicite
  *   4 · ce que j'ai lu      `capture.listAvecLecture`
  *   5 · les questions       `charges.questions` / `charges.answer`
- *   6 · les dates           `charges.enAttenteDeDate`
+ *   6 · les dates           `capture.daterLaPiece`, sur place
  *   7 · le règlement        `referentiel.moyensDePaiement` / `capture.enregistrerPaiement`
  *   8 · la fin              `collab.setPieceVis(id,'partage')`
  *   8bis · la fin, chez vous   rien : non lue, quota intact, invisible
@@ -172,7 +193,7 @@ const G = {
   prive: "M5 10.5h14v10H5zM8 10.5V7.5a4 4 0 0 1 8 0v3",
   ok: "M4.5 12.5l4.5 4.5 10-10",
   horl: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17M12 7v5.2l3.2 2",
-  pay: "M2.5 6.5h19v11h-19zM12 9.4a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 0 0 0-5.2",
+  crayon: "M4 20h4L19 9l-4-4L4 16z",
 } as const;
 
 function Icone({ d }: { d: string }) {
@@ -328,7 +349,7 @@ function PmeCapturer() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const lotDemande = Route.useSearch();
-  const { parCode: dossierParCode, types: typesDeDocument } = useDossiers();
+  const { parCode: dossierParCode, types: typesDeDocument, inconnu } = useDossiers();
   const nomDeLaPiece = useNomDeLaPiece();
   /** La ligne « d'où l'on vient » (planche 9) ; `null` depuis la barre du bas. */
   const contexte = (() => {
@@ -374,28 +395,36 @@ function PmeCapturer() {
   /** La vignette ouverte dans la bande, et son petit menu. */
   const [choisie, setChoisie] = useState<string | null>(null);
   /*
-   * ================================ LAQUELLE EST PARTIE, AU FAIT ?
-   *
-   * Supprimer une vignette la faisait disparaître à l'instant où la requête
-   * revenait : trois vignettes devenaient deux, sans que rien ne dise
-   * laquelle des trois. Ici elle garde sa place pendant 220 ms, rétrécit
-   * sur elle-même en s'effaçant, et la bande se referme sur le trou — on
-   * VOIT laquelle s'en va.
-   *
-   * Un état local et non une liste : une seule pièce part à la fois, le
-   * menu de la vignette n'en ouvre qu'une.
-   *
-   * Le mouvement ne RETIENT rien : la mutation part dans le même geste, et
-   * la suppression n'attend pas la fin de l'animation. Si le serveur répond
-   * en moins de 220 ms, le mouvement est coupé court — c'est le bon sens de
-   * la priorité, pas un défaut. Et `prefers-reduced-motion` l'éteint
-   * (`styles-pme.css`) : la vignette reste alors visible jusqu'au retour de
-   * la requête, ce qui est l'ancien comportement, exactement.
+   * Supprimer une vignette la faisait disparaître sans dire laquelle : elle garde sa place 220 ms,
+   * rétrécit en s'effaçant, et la bande se referme sur le trou. La mutation part dans le même
+   * geste, et `prefers-reduced-motion` éteint le mouvement (`styles-pme.css`).
    */
   const [partante, setPartante] = useState<string | null>(null);
-  const [question, setQuestion] = useState(0);
-  /** La pièce montrée à « Vérifier » : on les passe une à une. */
-  const [verifiee, setVerifiee] = useState(0);
+  /** Les questions répondues pendant ce passage : « Question 2 sur 3 » avance. */
+  const [repondues, setRepondues] = useState(0);
+  /*
+   * ======================================= OÙ L'ON EN ÉTAIT, RETENU SUR L'APPAREIL
+   *
+   * 25 décembre 2026 : un lot quitté (« Plus tard », la croix, la fiche) se reprend depuis
+   * l'accueil. L'étape et la pièce regardée sont aussi dans l'URL ; ce que la personne a confirmé
+   * et déjà passé se relit ici, une fois.
+   */
+  const lotsEnCours = useLotsEnCours(pme.tenantId);
+  const [retenu] = useState(() => lotsEnCours.retenu(identifiantsDuLot(lotDemande.pieces)));
+  /** La pièce montrée à « Vérifier », par son identifiant : la liste peut changer sous elle. */
+  const [vue, setVue] = useState<string | null>(lotDemande.vue ?? retenu?.vue ?? null);
+  /** Les pièces déjà passées à « Vérifier » : on ne les remontre pas dans la suite. */
+  const [passees, setPassees] = useState<ReadonlySet<string>>(() => new Set(retenu?.passees));
+  /** Venu du bilan pour une pièce : « C'est bon » y ramène. */
+  const [versLeBilan, setVersLeBilan] = useState(false);
+  /** Le champ dont la feuille de correction est ouverte, et sa pièce. */
+  const [corrige, setCorrige] = useState<{ pieceId: string; champ: string } | null>(null);
+  /** La pièce de l'étape 3 dont « Retirer » attend sa seconde touche. */
+  const [aRetirer, setARetirer] = useState<string | null>(null);
+  /** Les lectures demandées ici : la ligne se montre avant que la liste ne l'ait relu. */
+  const [demandees, setDemandees] = useState<ReadonlySet<string>>(() => new Set());
+  /** « Changer la nature » du lot, à l'étape 0. */
+  const [changerLaNature, setChangerLaNature] = useState(false);
   /**
    * « Reprendre la photo » à la vérification : la pièce que la nouvelle photo
    * remplace. Revue Codex de #85 : le scanner déposait une pièce NEUVE, hors
@@ -406,15 +435,8 @@ function PmeCapturer() {
    * précédente, jamais effacée, hors des listes.
    */
   const [aRemplacer, setARemplacer] = useState<string | null>(null);
-  /** « Oui, déjà payées » : ouvre le choix du moyen. */
-  const [payeOui, setPayeOui] = useState(false);
-  /** « Plus tard » : un écran de fin, les pièces restent non lues. */
-  const [plusTard, setPlusTard] = useState(false);
-  const [moyen, setMoyen] = useState<string | null>(null);
-  const [reference, setReference] = useState("");
-  const [paye, setPaye] = useState(false);
-  /** Les pièces du lot dont le total n'est pas prouvé : elles se règlent sur leur fiche. */
-  const [aReglerSurLaFiche, setAReglerSurLaFiche] = useState(0);
+  /** Le règlement que cette étape vient d'inscrire ; `null` : rien n'a été réglé ici. */
+  const [reglement, setReglement] = useState<ReglementInscrit | null>(null);
   const [transmis, setTransmis] = useState<boolean | null>(null);
   /**
    * Ce qui est parti, et ce qui est resté — l'écran « Envoyé » les dit
@@ -532,6 +554,31 @@ function PmeCapturer() {
   }, [fige, candidats, pieces.data]);
 
   const retenues = useMemo(() => lot.filter((p) => !exclues.includes(p.id)), [lot, exclues]);
+  /** Celles dont la lecture a été demandée : l'étape 3 ne montre qu'elles. */
+  const lancees = useMemo(
+    () => retenues.filter((p) => demandees.has(p.id) || issueDeLecture(p).kind !== "a_lire"),
+    [retenues, demandees],
+  );
+  /*
+   * Celles qui restent à lire, à l'étape 2. Une fois une lecture lancée, les décochées gardées
+   * pour soi n'en sont plus : elles ont répondu.
+   */
+  const aLire = useMemo(
+    () =>
+      lot.filter(
+        (p) =>
+          issueDeLecture(p).kind === "a_lire" &&
+          !demandees.has(p.id) &&
+          !(p.gardeeLe && lancees.length > 0),
+      ),
+    [lot, demandees, lancees.length],
+  );
+  const cochees = aLire.filter((p) => !exclues.includes(p.id));
+  /*
+   * Le forfait court : les premières partent, les autres attendent ici. Un compteur illisible
+   * (`null`) ne retient rien, la base tranche.
+   */
+  const partent = restantes === null ? cochees : cochees.slice(0, Math.max(0, restantes));
   /*
    * Reprise après rechargement (G6b) : les pièces décochées à l'étape 2 sont
    * gardées en base, mais l'état local est perdu. Une fois, quand le lot est
@@ -545,25 +592,26 @@ function PmeCapturer() {
     const gardees = lot.filter((p) => p.gardeeLe).map((p) => p.id);
     if (gardees.length > 0) setExclues(gardees);
   }, [fige, pieces.data, lot]);
-  const ids = useMemo(() => retenues.map((p) => p.id), [retenues]);
   /**
    * Les pièces du lot que la base a LUES. Vérifier, régler et envoyer ne
-   * portent que sur elles : une pièce dont la lecture a échoué reste à
-   * l'étape 3, avec sa raison et son geste, et ne se règle pas à l'aveugle.
+   * portent que sur elles : une pièce dont la lecture a échoué, ou n'a rien
+   * rendu, reste à l'étape 3 avec sa raison et son geste. Une pièce déjà
+   * partie ou gardée n'a plus rien à décider ici : le bilan la montre.
    */
-  const lues = useMemo(() => retenues.filter((p) => issueDeLecture(p).kind === "lue"), [retenues]);
+  const lues = useMemo(
+    () => retenues.filter((p) => estLue(p) && !p.gardeeLe && !estPartie(p, destination)),
+    [retenues, destination],
+  );
   /*
    * Ce qui peut partir : une pièce lue SANS alerte, ou dont l'alerte a été confirmée d'un geste
    * explicite à « Vérifier » (`GardeDuBon`). Un total absent, une pièce où rien n'a été lu ne
    * partent jamais d'ici : ils restent chez la société, à corriger (audit du 1er décembre 2026,
-   * OCR-34). La confirmation est locale : un rechargement la perd, et la pièce attend sa fiche.
+   * OCR-34). La confirmation vaut pour l'alerte dite, et suit le lot sur l'appareil.
    */
-  const [confirmees, setConfirmees] = useState<ReadonlySet<string>>(() => new Set());
-  const aEnvoyer = useMemo(
-    () =>
-      lues.filter((p) => !p.alerte || (p.alerte.niveau === "confirmer" && confirmees.has(p.id))),
-    [lues, confirmees],
+  const [confirmees, setConfirmees] = useState<ReadonlySet<string>>(
+    () => new Set(retenu?.confirmees),
   );
+  const aEnvoyer = useMemo(() => lues.filter((p) => peutPartir(p, confirmees)), [lues, confirmees]);
   /*
    * « Déjà payée ? » ne se pose qu'aux pièces dont le type se règle
    * (`ref.document_types.se_regle_a_la_capture`) : un relevé, un reçu, une déclaration
@@ -587,11 +635,11 @@ function PmeCapturer() {
    * pièce : une seule source, la même que l'accueil et la fiche, et un échec
    * qui se voit (`issueDeLecture`).
    *
-   * Tant qu'une pièce du lot se lit ou attend sa reprise, l'étape 3 redemande
-   * la liste ; à l'entrée de l'étape 4, elle la redemande une fois — ce que
+   * Tant qu'une pièce du lot se lit ou attend sa reprise, la lecture, la
+   * vérification et le bilan redemandent la liste ; à l'entrée de l'étape 4, elle la redemande une fois — ce que
    * l'écran dit avoir lu est ce que la base a enregistré (ANO-LIVE-008).
    */
-  const suivre = etape === 3 && retenues.some(lectureEnSuspens);
+  const suivre = (etape === 3 || etape === 4 || etape === 8) && retenues.some(lectureEnSuspens);
   const relirePieces = pieces.refetch;
   /*
    * L'heure fait partie de l'état : une attente dont l'heure de reprise est
@@ -631,46 +679,10 @@ function PmeCapturer() {
     queryFn: () => office().charges.familles(pme.packId!, locale),
   });
 
-  const sansDate = useQuery({
-    queryKey: ["charges-sans-date", pme.tenantId],
-    enabled: etape >= 4,
-    queryFn: () => office().charges.enAttenteDeDate(pme.tenantId),
-  });
-
-  /*
-   * Les moyens de paiement du pack, AU JOUR. Le référentiel est versionné :
-   * un moyen retiré hier ne doit pas être proposé aujourd'hui, et un moyen
-   * ajouté demain ne doit pas l'être non plus.
-   *
-   * `exigeJustificatif` est ce qui décide de l'étape « preuve » : les espèces
-   * et « pas encore payé » ne laissent rien à rapprocher, donc ne demandent
-   * rien. C'est le référentiel qui le dit, pas une liste écrite ici.
-   */
-  const moyens = useQuery({
-    queryKey: ["moyens-de-paiement", pme.packId, locale],
-    enabled: etape >= 7 && !!pme.packId,
-    queryFn: () =>
-      office().referential.moyensDePaiement(
-        pme.packId!,
-        locale,
-        new Date().toISOString().slice(0, 10),
-      ),
-  });
-
   const aRepondre = (questions.data ?? []).filter((q) => q.answer === null);
-  /*
-   * L'index suit la liste, qui RÉTRÉCIT après chaque réponse (revue Codex de
-   * #85) : « Continuer » sur la première, réponse à la seconde — la liste n'a
-   * plus qu'une question, l'index vaut 1, et l'écran restait sans question ni
-   * bouton. On le ramène dans la liste.
-   */
-  const rang = Math.min(question, Math.max(aRepondre.length - 1, 0));
-  const courante = aRepondre[rang] ?? null;
+  const courante = aRepondre[0] ?? null;
   const libelleFamille = (code: string) =>
     (familles.data ?? []).find((f) => f.code === code)?.label ?? code;
-
-  const moyenChoisi = (moyens.data ?? []).find((m) => m.code === moyen) ?? null;
-  const exigeTalon = moyenChoisi?.exigeJustificatif === true;
 
   /* ── les gestes ──────────────────────────────────────────────────────── */
 
@@ -719,19 +731,20 @@ function PmeCapturer() {
    * à la visibilité.
    */
   const lire = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (partent: readonly PieceLue[]) => {
       // Les décochées sont gardées d'abord : elles ne doivent pas rester en
       // suspens pendant que les autres se lisent.
-      await garder.mutateAsync(lot.filter((p) => exclues.includes(p.id)));
-      for (const id of ids) {
+      await garder.mutateAsync(aLire.filter((p) => exclues.includes(p.id)));
+      for (const { id } of partent) {
         await office().collab.setPieceVis(id, "entite");
         await office().malica.demanderLaLecture(id);
       }
     },
-    onSuccess: async () => {
+    onSuccess: async (_, partent) => {
       setErreur(null);
-      setEtape(3);
+      setDemandees((avant) => new Set([...avant, ...partent.map((p) => p.id)]));
       await qc.invalidateQueries({ queryKey: clePiecesLues(pme.tenantId) });
+      setEtape(3);
     },
     onError: echoue,
   });
@@ -753,68 +766,8 @@ function PmeCapturer() {
     },
     onSuccess: async () => {
       setErreur(null);
+      setRepondues((n) => n + 1);
       await qc.invalidateQueries({ queryKey: ["charge-questions", pme.tenantId] });
-    },
-    onError: echoue,
-  });
-
-  /**
-   * Le règlement groupé : une réponse pour tout le lot.
-   *
-   * C'est le seul gain que la lecture en masse rend possible — un mois
-   * d'achats au comptoir est presque toujours d'un seul moyen. Le montant
-   * n'est pas passé : le Socle prend celui de la pièce, et un montant retapé
-   * est un montant qui se trompe.
-   */
-  const payer = useMutation({
-    mutationFn: async () => {
-      if (!pme.packId || !moyen) throw new Error(t("common.error"));
-      /*
-       * Sans total lu, la base refuse un règlement sans montant
-       * (`refus.paiement.montant_requis`) : on ne devine pas. Ces pièces se règlent
-       * sur leur fiche, où le montant se dit.
-       */
-      /*
-       * Chaque règlement est sa propre transaction : si le lot échoue en
-       * route, les premiers restent inscrits. Rejouer le lot doit finir le
-       * travail — une pièce déjà soldée (`refus.paiement.deja_solde`) est sautée,
-       * pas une raison de s'arrêter avant les suivantes.
-       */
-      /*
-       * 21 novembre 2026, au pilote : l'écran voyait un total, la base n'en
-       * retient que de PROUVÉS (`capture.ttc_mineur`) — la note d'honoraires
-       * dont la retenue à la source ne tombait pas juste n'en avait pas. Son
-       * refus (`refus.paiement.montant_requis`) arrêtait tout le lot. « Rien ne
-       * bloque » : elle est mise de côté, les autres passent, et l'écran dit
-       * combien restent à régler sur leur fiche.
-       */
-      let surLaFiche = 0;
-      for (const p of aRegler.filter((x) => x.total !== null)) {
-        try {
-          await office().capture.enregistrerPaiement({
-            pieceId: p.id,
-            packId: pme.packId,
-            moyenCode: moyen,
-            devise: p.devise ?? pme.currency,
-            reference: reference.trim() === "" ? null : reference.trim(),
-          });
-        } catch (e) {
-          if (vientDeNous(e) && e.message === "refus.paiement.deja_solde") continue;
-          if (vientDeNous(e) && e.message === "refus.paiement.montant_requis") {
-            surLaFiche += 1;
-            continue;
-          }
-          throw e;
-        }
-      }
-      return surLaFiche + aRegler.filter((x) => x.total === null).length;
-    },
-    onSuccess: async (surLaFiche) => {
-      setErreur(null);
-      setAReglerSurLaFiche(surLaFiche);
-      setPaye(true);
-      await qc.invalidateQueries({ queryKey: clePiecesLues(pme.tenantId) });
-      setEtape(8);
     },
     onError: echoue,
   });
@@ -831,6 +784,8 @@ function PmeCapturer() {
     onSuccess: async (partager) => {
       setErreur(null);
       setTransmis(partager);
+      // Terminé pour elles : l'accueil ne les propose plus. Les non lues du lot, si.
+      lotsEnCours.oublier(aEnvoyer.map((p) => p.id));
       await qc.invalidateQueries({ queryKey: clePiecesLues(pme.tenantId) });
       await qc.invalidateQueries({ queryKey: ["pieces", pme.tenantId] });
     },
@@ -862,19 +817,35 @@ function PmeCapturer() {
   /** Une pièce du lot, par son identifiant : ses faits, pour les gestes. */
   const duLot = (ids: readonly string[]) => lot.filter((p) => ids.includes(p.id));
 
-  // Supprimer la pièce choisie : offert seulement si le Socle le permet.
-  const supprimer = useSupprimer(pme.tenantId, choisie ? (duLot([choisie])[0] ?? null) : null, {
-    onSuccess: async () => {
+  /*
+   * RETIRER UNE PIÈCE DU LOT (25 décembre 2026) : la vignette de l'étape 0, et la pièce non lue de
+   * l'étape 3, qui n'avait aucune sortie. Supprimée si le Socle le permet ; sinon mise de côté
+   * chez soi ; sinon elle quitte seulement ce lot. Dans les trois cas, elle ne revient pas ici.
+   */
+  const supprimer = useSupprimerEnLot(pme.tenantId);
+  const retirer = useMutation({
+    mutationFn: async (p: PieceLue) => {
+      if (supprimer.peut(p)) await supprimer.mutateAsync([p]);
+      else if (garder.peut(p)) await garder.mutateAsync([p]);
+      return p;
+    },
+    onSuccess: async (p) => {
       setErreur(null);
-      setChoisie(null);
       setPartante(null);
+      setARetirer(null);
+      setChoisie((c) => (c === p.id ? null : c));
+      lotsEnCours.oublier([p.id]);
+      const dernier = fige !== null && fige.every((id) => id === p.id);
+      if (!dernier) sortirDuLot(p.id);
       await qc.invalidateQueries({ queryKey: clePiecesLues(pme.tenantId) });
+      if (dernier) void navigate({ to: "/pme" });
+      // Plus rien n'a été lancé : ce qui reste se choisit à « Faire lire ».
+      else if (etape === 3 && lancees.every((x) => x.id === p.id)) setEtape(2);
     },
     onError: (raison: unknown) => {
-      // La pièce reste : elle n'est pas partie. Sans ce retour, elle serait
-      // figée à zéro largeur par le `both` de l'animation — invisible, et
-      // pourtant toujours là.
+      // La pièce reste : sans ce retour, la vignette serait figée à zéro largeur.
       setPartante(null);
+      setARetirer(null);
       echoue(raison);
     },
   });
@@ -918,11 +889,12 @@ function PmeCapturer() {
         await office().malica.demanderLaLecture(id);
       }
     },
-    onSuccess: async () => {
+    onSuccess: async (_, neuves) => {
       setARelire([]);
       setErreur(null);
-      setEtape(3);
+      setDemandees((avant) => new Set([...avant, ...neuves]));
       await qc.invalidateQueries({ queryKey: clePiecesLues(pme.tenantId) });
+      setEtape(3);
     },
     onError: (raison: unknown, neuves) => {
       setARelire(neuves);
@@ -956,9 +928,11 @@ function PmeCapturer() {
     if (neuves.length === 0) return;
     setARemplacer(null);
     setFige((f) => (f ?? []).flatMap((id) => (id === aRemplacer ? neuves : [id])));
+    setDemandees((avant) => new Set([...avant, ...neuves]));
+    lotsEnCours.oublier([aRemplacer]);
     setEtape(3);
     void qc.invalidateQueries({ queryKey: clePiecesLues(pme.tenantId) });
-  }, [aRemplacer, fige, duPassage, qc, pme.tenantId]);
+  }, [aRemplacer, fige, duPassage, qc, pme.tenantId, lotsEnCours]);
 
   /* ── la navigation ───────────────────────────────────────────────────── */
 
@@ -975,16 +949,19 @@ function PmeCapturer() {
    * repartirait aussitôt en avant.
    */
   const vide5 = questions.isSuccess && aRepondre.length === 0;
-  const vide6 =
-    sansDate.isSuccess &&
-    (sansDate.data?.pieces ?? 0) === 0 &&
-    aEnvoyer.every((p) => p.dateDocument !== null);
+  /** Les pièces de CE lot sans date : l'étape passe seule dès que la dernière est datée. */
+  const sansDate = aEnvoyer.filter((p) => p.dateDocument === null);
+  const vide6 = sansDate.length === 0;
   const vide7 = typesDeDocument.length > 0 && aRegler.length === 0;
+  const pretes = pieces.data !== undefined;
   useEffect(() => {
-    if (etape === 5 && vide5) setEtape(6);
+    // Une adresse rouverte n'a pas encore ses pièces : rien ne se saute sur une liste vide.
+    if (!pretes) return;
+    if (etape === 4 && lues.length === 0) setEtape(lancees.length > 0 ? 3 : 2);
+    else if (etape === 5 && vide5) setEtape(6);
     else if (etape === 6 && vide6) setEtape(7);
     else if (etape === 7 && vide7) setEtape(8);
-  }, [etape, vide5, vide6, vide7]);
+  }, [pretes, etape, lues.length, lancees.length, vide5, vide6, vide7]);
 
   /*
    * « À lire » (accueil, bibliothèque) rouvre un lot déjà pris : on part de
@@ -1014,7 +991,7 @@ function PmeCapturer() {
    */
   const rangeeParDefaut = useRef<string>("");
   useEffect(() => {
-    if (!(etape === 1 && rayonner) || plusTard || lot.length === 0) return;
+    if (!(etape === 1 && rayonner) || lot.length === 0) return;
     const cle = lot.map((p) => p.id).join(",");
     if (rangeeParDefaut.current === cle) return;
     rangeeParDefaut.current = cle;
@@ -1030,15 +1007,14 @@ function PmeCapturer() {
     );
     // `echoue` change à chaque rendu : le verrou (`rangeeParDefaut`) suffit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [etape, rayonner, plusTard, lot, rangements.ranger, garder]);
+  }, [etape, rayonner, lot, rangements.ranger, garder]);
 
   function reculer() {
     setARemplacer(null);
-    if (plusTard) {
-      setPlusTard(false);
-      return;
-    }
-    if (etape === 0) {
+    setARetirer(null);
+    // L'étape 0 et la lecture se ferment ; « Faire lire » aussi, une fois qu'une lecture est
+    // lancée : revenir en arrière n'annulerait rien, et le lot se reprend de l'accueil.
+    if (etape === 0 || etape === 3 || (etape === 2 && lancees.length > 0)) {
       void navigate({ to: "/pme" });
       return;
     }
@@ -1051,8 +1027,13 @@ function PmeCapturer() {
       setEtape(1);
       return;
     }
-    if (etape === 4 && verifiee > 0) {
-      setVerifiee(verifiee - 1);
+    if (etape === 4 && versLeBilan) {
+      setVersLeBilan(false);
+      setEtape(8);
+      return;
+    }
+    if (etape === 4 && rangVerifie > 0) {
+      setVue(lues[rangVerifie - 1]!.id);
       return;
     }
     let e = etape - 1;
@@ -1074,18 +1055,19 @@ function PmeCapturer() {
     setDest(null);
     setExclues([]);
     setChoisie(null);
-    setQuestion(0);
-    setVerifiee(0);
+    setRepondues(0);
+    setVue(null);
+    setPassees(new Set());
+    setConfirmees(new Set());
+    setVersLeBilan(false);
+    setCorrige(null);
+    setARetirer(null);
+    setDemandees(new Set());
     setARemplacer(null);
     setARelire([]);
-    setMoyen(null);
-    setReference("");
-    setPaye(false);
-    setAReglerSurLaFiche(0);
-    setPayeOui(false);
+    setReglement(null);
     setTransmis(null);
     setEnvoiDuLot(null);
-    setPlusTard(false);
     // Le passage suivant repart de « Pour qui ? » : l'URL n'a plus « pour moi »
     // (revue de #281).
     setRayonner(false);
@@ -1097,8 +1079,60 @@ function PmeCapturer() {
   const libelleDuTypeLu = (code: string | null | undefined) =>
     code ? (typesDeDocument.find((x) => x.code === code)?.libelle ?? null) : null;
 
-  /** La pièce montrée à « Vérifier » : une à la fois. */
-  const enVerification = lues[Math.min(verifiee, Math.max(0, lues.length - 1))] ?? null;
+  /*
+   * La pièce montrée à « Vérifier », une à la fois : celle qu'on a ouverte, sinon la première pas
+   * encore passée. Après la dernière, on revient à celles qu'on aurait sautées.
+   */
+  const enVerification =
+    lues.find((p) => p.id === vue) ?? lues.find((p) => !passees.has(p.id)) ?? lues[0] ?? null;
+  const rangVerifie = enVerification ? lues.indexOf(enVerification) : 0;
+  const suivante =
+    lues.find((p, i) => i > rangVerifie && !passees.has(p.id)) ??
+    lues.find((p) => p !== enVerification && !passees.has(p.id)) ??
+    null;
+  // La liste s'allonge pendant qu'on vérifie (une lecture finit) : la pièce regardée ne change pas.
+  useEffect(() => {
+    if (etape === 4 && enVerification && enVerification.id !== vue) setVue(enVerification.id);
+  }, [etape, enVerification, vue]);
+  const passerALaSuite = () => {
+    if (!enVerification) return;
+    setPassees((avant) => new Set(avant).add(enVerification.id));
+    if (versLeBilan) {
+      setVersLeBilan(false);
+      setEtape(8);
+    } else if (suivante) setVue(suivante.id);
+    else setEtape(5);
+  };
+  const ouvrirLaFiche = (pieceId: string) =>
+    void navigate({ to: "/pme/piece/$pieceId", params: { pieceId } });
+  /** Du bilan à une pièce : là où son état se règle. */
+  const reglerDuBilan = (p: PieceLue, etat: EtatAuBilan) => {
+    switch (etat) {
+      case "a_lire":
+        setEtape(2);
+        return;
+      case "en_lecture":
+      case "non_lue":
+        setEtape(3);
+        return;
+      case "retour":
+      case "envoyee":
+      case "envoyee_sans_date":
+      case "gardee":
+        ouvrirLaFiche(p.id);
+        return;
+      default:
+        setVue(p.id);
+        setVersLeBilan(true);
+        setEtape(4);
+    }
+  };
+  /** Corriger une ligne : ici quand la feuille sait le faire, sinon sur la fiche. */
+  const corriger = (p: PieceLue, champ: string) => {
+    if (champ === CHAMP_DU_TYPE) setChoisirLeType(true);
+    else if (seCorrigeSurPlace(p, champ)) setCorrige({ pieceId: p.id, champ });
+    else ouvrirLaFiche(p.id);
+  };
   /*
    * Les cases que le jugement dit « à vérifier » sur la pièce regardée (9 décembre 2026, « un
    * geste ») : la même lecture que la fiche (`propositionDePiece`). Une case corrigée ou confirmée
@@ -1153,10 +1187,81 @@ function PmeCapturer() {
     },
     onError: echoue,
   });
-  const moyensPayes = (moyens.data ?? []).filter((m) => m.code !== "non_paye");
+  /** Ce qui manque à la pièce regardée : le bouton principal est ce geste-là. */
+  const manque = (() => {
+    const p = enVerification;
+    if (!p) return null;
+    if (typeAPreciser)
+      return {
+        libelle: t("pme.verif.direLeType"),
+        onIndiquer: () => setChoisirLeType(true),
+        occupe: retyper.isPending,
+      };
+    if (p.alerte?.code === "total_absent")
+      return {
+        libelle: t("pme.verif.indiquerLeTotal"),
+        onIndiquer: () => corriger(p, "totals.ttc"),
+      };
+    const [champ] = casesAVerifier;
+    if (champ)
+      return { libelle: t(cleDuChampAVerifier(champ)), onIndiquer: () => corriger(p, champ) };
+    if (p.dateDocument === null)
+      return {
+        libelle: t("pme.verif.indiquerLaDate"),
+        onIndiquer: () => corriger(p, "document_date"),
+        sansLui: t("pme.verif.sansDate"),
+      };
+    return null;
+  })();
+  /*
+   * CHANGER LA NATURE DU LOT, à l'étape 0 : la nature a été dite une fois pour tout le lot, elle se
+   * corrige de même, avant la lecture. Rien n'est relu : la pièce se lira sous ce type.
+   */
+  const nature = (() => {
+    const natures = new Set(
+      lot.map((p) => {
+        const type = typesDeDocument.find((x) => x.code === p.typeDeDocument);
+        if (!type) return t("pme.type.passer");
+        const dossier = dossierParCode(dossierDeLaPiece(p, typesDeDocument, inconnu?.code ?? null));
+        // Un type des deux côtés (un avoir) se nomme avec son dossier ; « Facture d'achat » suffit.
+        return type.dossierSiVente && dossier
+          ? `${dossier.libelle} · ${type.libelle}`
+          : type.libelle;
+      }),
+    );
+    return natures.size > 1 ? t("pme.capture.nature.plusieurs") : ([...natures][0] ?? "");
+  })();
+  const renommerLeLot = useMutation({
+    mutationFn: async (choix: Parameters<typeof preciserLeType>[1]) => {
+      for (const p of lot)
+        await preciserLeType(p.id, choix, {
+          type: p.typeDeDocument,
+          sens: p.kind,
+          confirme: false,
+          rangeSelonLeCote: Boolean(
+            typesDeDocument.find((x) => x.code === choix.code)?.dossierSiVente,
+          ),
+        });
+    },
+    onSuccess: () => setErreur(null),
+    onError: echoue,
+    onSettled: () => qc.invalidateQueries({ queryKey: clePiecesLues(pme.tenantId) }),
+  });
   /** « Plus tard » se propose tant que rien n'a été lu ni décidé. */
-  const plusTardPossible =
-    !plusTard && (etape === 1 || etape === 2 || (etape === 0 && lot.length > 0));
+  const plusTardPossible = etape === 1 || etape === 2 || (etape === 0 && lot.length > 0);
+
+  /** Le lot est retenu à chaque étape ; à l'étape 0, « Plus tard » le retient avant de partir. */
+  const remettreAPlusTard = () => {
+    if (fige === null)
+      lotsEnCours.retenir({
+        pieces: lot.map((p) => p.id),
+        etape: 1,
+        vue: null,
+        confirmees: [],
+        passees: [],
+      });
+    void navigate({ to: "/pme" });
+  };
 
   const visibles = etapesVisibles(finPrivee);
   const rangVisible = rangDeLEtape(etape, finPrivee);
@@ -1167,19 +1272,33 @@ function PmeCapturer() {
    * Choix de l'URL plutôt que d'un stockage : elle se rejoue au rechargement
    * et au retour, déjà portée par `pieces`, et ne dépend d'aucun stockage qui
    * peut manquer (navigation privée, données effacées). À l'étape 0 ou à la fin
-   * (8), rien n'est à reprendre : l'étape sort de l'URL.
+   * privée, rien n'est à reprendre : l'étape sort de l'URL. Le même instant se retient
+   * sur l'appareil, pour la reprise depuis l'accueil.
    */
+  const vueCourante = etape === 4 ? (enVerification?.id ?? null) : null;
+  useEffect(() => {
+    if (fige === null || etape === 0) return;
+    if (finPrivee) lotsEnCours.oublier(fige);
+    else if (transmis === null)
+      lotsEnCours.retenir({
+        pieces: fige,
+        etape,
+        vue: vueCourante,
+        confirmees: [...confirmees],
+        passees: [...passees],
+      });
+  }, [fige, etape, finPrivee, transmis, vueCourante, confirmees, passees, lotsEnCours]);
   // Ce que l'URL porte déjà : une reprise ne la réécrit pas (sinon un nouvel
   // ajout, qui remonte l'écran sur l'ancienne URL, la retrouverait en place).
   const urlCourante = useRef(
     lotDemande.etape !== undefined && fige !== null
-      ? JSON.stringify(urlDeLaReprise(lotDemande.etape, fige, lotDemande))
+      ? JSON.stringify(urlDeLaReprise(lotDemande.etape, fige, lotDemande, lotDemande.vue ?? null))
       : "",
   );
   const urlEcrite = useRef(lotDemande.etape !== undefined);
   useEffect(() => {
-    if (fige === null || plusTard) return;
-    const search = urlDeLaReprise(etape, fige, lotDemande);
+    if (fige === null || fige.length === 0) return;
+    const search = urlDeLaReprise(finPrivee ? 0 : etape, fige, lotDemande, vueCourante);
     const cle = JSON.stringify(search);
     if (cle === urlCourante.current) return;
     urlCourante.current = cle;
@@ -1187,7 +1306,7 @@ function PmeCapturer() {
     void navigate({ to: "/pme/capturer", search, replace: true });
     // `lotDemande` n'est lu que pour le contexte (dossier, « pour moi »).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [etape, fige, plusTard, navigate]);
+  }, [etape, fige, finPrivee, vueCourante, navigate]);
   // L'URL perd son lot (un nouvel ajout, un lien vers l'écran nu) : le passage
   // est fini, l'écran repart de l'étape 0 — comme avant la reprise par l'URL.
   useEffect(() => {
@@ -1197,224 +1316,218 @@ function PmeCapturer() {
 
   /* ── l'écran ─────────────────────────────────────────────────────────── */
 
+  /** L'étape 0 et la lecture se ferment, elles ne se remontent pas. */
+  const ferme = etape === 0 || etape === 3;
+  const enSuspens = lancees.filter(lectureEnSuspens).length;
+  // Une fois tout fini, ce qui demande un geste passe devant.
+  const lignesDeLecture =
+    enSuspens > 0 ? lancees : [...lancees].sort((a, b) => Number(estLue(a)) - Number(estLue(b)));
+  const restees = new Set((envoiDuLot?.restees ?? []).map((r) => r.id));
+
   return (
-    <div data-ecran="capture" className="rg-rise">
-      {/* Sous « Toutes les sociétés » : la pièce va à UNE société, la personne la choisit. */}
-      {pme.societeAffichee === null && etape === 0 && !plusTard ? (
-        <SocietesALaLigne note="pme.toutes.pourQuelleSociete" mode="choisir" />
-      ) : null}
-      {/*
-       * Le haut de l'écran (planche 9) : à l'ouverture, une croix et le titre ;
-       * ensuite, le retour, le nom de l'étape, « n sur m » et un trait qui
-       * avance. Le retour est TOUJOURS là, à gauche.
-       */}
-      <div className="prog">
-        <button type="button" className="x" onClick={reculer} aria-label={t("pme.capture.revenir")}>
-          <Icone d={etape === 0 && !plusTard ? G.x : G.back} />
-        </button>
-        <span className="ttl">
-          {plusTard
-            ? t("pme.capture.plusTardCourt")
-            : etape === 0
+    <>
+      <div data-ecran="capture" className="rg-rise">
+        {/* Sous « Toutes les sociétés » : la pièce va à UNE société, la personne la choisit. */}
+        {pme.societeAffichee === null && etape === 0 ? (
+          <SocietesALaLigne note="pme.toutes.pourQuelleSociete" mode="choisir" />
+        ) : null}
+        {/*
+         * Le haut de l'écran (planche 9) : à l'ouverture, une croix et le titre ;
+         * ensuite, le retour, le nom de l'étape, « n sur m » et un trait qui
+         * avance. Le retour est TOUJOURS là, à gauche.
+         */}
+        <div className="prog">
+          <button
+            type="button"
+            className="x"
+            onClick={reculer}
+            aria-label={t(
+              etape === 3
+                ? "pme.capture.fermer.lecture"
+                : ferme
+                  ? "pme.capture.fermer"
+                  : "pme.capture.revenir",
+            )}
+          >
+            <Icone d={ferme ? G.x : G.back} />
+          </button>
+          <span className="ttl">
+            {etape === 0
               ? lotDemande.dossier || lotDemande.depuis
                 ? t("pme.capture.contexte.titre")
                 : t("pme.capture.ajouter.titre")
               : t(PAS[etape] ?? "pme.capture.pas.fait")}
-        </span>
-        {!plusTard && etape > 0 ? (
-          <BandeauDEtapes
-            nom="pme.capture.etapes"
-            etapes={visibles.map((e) => PAS[e] ?? "pme.capture.pas.fait")}
-            rang={rangVisible - 1}
-          />
-        ) : null}
-        {!plusTard && etape > 0 ? (
-          <span className="rang">
-            {t("pme.capture.rang", { n: rangVisible, m: visibles.length })}
           </span>
-        ) : null}
-        {plusTardPossible ? (
-          <button type="button" className="tard" onClick={() => setPlusTard(true)}>
-            {t("pme.capture.plusTardCourt")}
-          </button>
-        ) : null}
-      </div>
-      {!plusTard && etape > 0 ? (
-        <div className="avance" aria-hidden>
-          <i style={{ width: `${Math.round((rangVisible / visibles.length) * 100)}%` }} />
+          {etape > 0 ? (
+            <BandeauDEtapes
+              nom="pme.capture.etapes"
+              etapes={visibles.map((e) => PAS[e] ?? "pme.capture.pas.fait")}
+              rang={rangVisible - 1}
+            />
+          ) : null}
+          {etape > 0 ? (
+            <span className="rang">
+              {t("pme.capture.rang", { n: rangVisible, m: visibles.length })}
+            </span>
+          ) : null}
+          {plusTardPossible ? (
+            <button type="button" className="tard" onClick={remettreAPlusTard}>
+              {t("pme.capture.plusTardCourt")}
+            </button>
+          ) : null}
         </div>
-      ) : null}
-
-      <div className="pad">
-        {(erreur ?? pme.captureError) ? (
-          <div className="flag" role="alert">
-            <i />
-            <span>{erreur ?? pme.captureError}</span>
+        {etape > 0 ? (
+          <div className="avance" aria-hidden>
+            <i style={{ width: `${Math.round((rangVisible / visibles.length) * 100)}%` }} />
           </div>
         ) : null}
 
-        {/* ═══════════════════════════════════════════ PLUS TARD : une vraie fin
-            Les pièces restent telles quelles, non lues, et « À lire » les
-            retrouve — sur l'accueil et dans la bibliothèque. On ne revient
-            plus au début pour reposer la question. */}
-        {plusTard ? (
-          <>
-            <div className="c-ok am">
-              <span className="rond">
-                <Icone d={G.horl} />
-              </span>
-              <h1>{t("pme.capture.plusTard.titre")}</h1>
-              <p>{t("pme.capture.plusTard.sous")}</p>
+        <div className="pad">
+          {(erreur ?? pme.captureError) ? (
+            <div className="flag" role="alert">
+              <i />
+              <span>{erreur ?? pme.captureError}</span>
             </div>
-            <div className="go">
-              <button type="button" className="pr" onClick={() => void navigate({ to: "/pme" })}>
-                {t("pme.capture.plusTard.accueil")}
-              </button>
-              <button type="button" className="sc" onClick={recommencer}>
-                {t("pme.capture.fin.suivante")}
-              </button>
-            </div>
-          </>
-        ) : null}
+          ) : null}
 
-        {/* ══════════════════════════════════ 0 · AJOUTER : on photographie,
+          {/* ══════════════════════════════════ 0 · AJOUTER : on photographie,
             on ne lit pas. Le geste appartient au layout ; cet écran l'appelle. */}
-        {!plusTard && etape === 0 ? (
-          <>
-            {/*
-             * D'où l'on vient (planche 9) : une ligne, puis le même écran. Sans
-             * contexte, la tête porte déjà « Ajouter des pièces ».
-             */}
-            {contexte ? (
-              <>
-                <div className="c-ctx">
-                  <span className="ini" aria-hidden>
-                    {contexte.initiale}
-                  </span>
-                  <span className="bd">
-                    <b>{contexte.titre}</b>
-                    <span>{contexte.sous}</span>
-                  </span>
+          {etape === 0 ? (
+            <>
+              {/*
+               * D'où l'on vient (planche 9) : une ligne, puis le même écran. Sans
+               * contexte, la tête porte déjà « Ajouter des pièces ».
+               */}
+              {contexte ? (
+                <>
+                  <div className="c-ctx">
+                    <span className="ini" aria-hidden>
+                      {contexte.initiale}
+                    </span>
+                    <span className="bd">
+                      <b>{contexte.titre}</b>
+                      <span>{contexte.sous}</span>
+                    </span>
+                  </div>
+                  <h1 className="c-titre">{t("pme.capture.ajouter.titre")}</h1>
+                </>
+              ) : null}
+              {/* Sur poste de bureau : les sources à gauche, le lot à droite. */}
+              <div className="bp-deux bp-ajouter">
+                <div className="bp-colonne">
+                  {/* Les trois sources : le même dessin que la carte fiscale (`pme.fiche`). */}
+                  <SourcesDeCapture
+                    occupe={pme.capturing}
+                    onPhotographier={pme.ouvrirScanner}
+                    onImporter={pme.capture}
+                  />
+                  {pme.capturing ? <p className="c-sous">{t("pme.capture.preparation")}</p> : null}
                 </div>
-                <h1 className="c-titre">{t("pme.capture.ajouter.titre")}</h1>
-              </>
-            ) : null}
-            {/* Sur poste de bureau : les sources à gauche, le lot à droite. */}
-            <div className="bp-deux bp-ajouter">
-              <div className="bp-colonne">
-                {/* Les trois sources : le même dessin que la carte fiscale (`pme.fiche`). */}
-                <SourcesDeCapture
-                  occupe={pme.capturing}
-                  onPhotographier={pme.ouvrirScanner}
-                  onImporter={pme.capture}
-                />
-                {pme.capturing ? <p className="c-sous">{t("pme.capture.preparation")}</p> : null}
-              </div>
 
-              <div className="bp-colonne">
-                {/* La bande : ce qui est entré, avec sa vraie page, et le petit menu
+                <div className="bp-colonne">
+                  {/* La bande : ce qui est entré, avec sa vraie page, et le petit menu
                 de la vignette ouverte. */}
-                {lot.length > 0 ? (
-                  <>
-                    <p className="c-sous">{t("pme.capture.lot.nonLues", { count: lot.length })}</p>
-                    <div className="bande">
-                      {lot.map((p) => (
+                  {lot.length > 0 ? (
+                    <>
+                      {/* Le compte et la nature du lot ; la nature se change d'un toucher. */}
+                      <p className="c-nature">
+                        <span>{t("pme.capture.lot.pieces", { count: lot.length })}</span>
                         <button
                           type="button"
-                          key={p.id}
-                          className={[
-                            "vg",
-                            exclues.includes(p.id) ? "pv" : "",
-                            choisie === p.id ? "sel" : "",
-                            partante === p.id ? "part" : "",
-                          ]
-                            .filter(Boolean)
-                            .join(" ")}
-                          aria-label={nomDeLaPiece(p)}
-                          onClick={() => setChoisie(choisie === p.id ? null : p.id)}
+                          disabled={renommerLeLot.isPending}
+                          aria-label={t("pme.capture.nature.changer", { nature })}
+                          onClick={() => setChangerLaNature(true)}
                         >
-                          <ApercuDePiece pieceId={p.id} className="mini" />
-                          {exclues.includes(p.id) ? (
-                            <span className="bg">
-                              <Icone d={G.prive} />
-                            </span>
-                          ) : null}
+                          <span>{renommerLeLot.isPending ? t("common.loading") : nature}</span>
+                          <Icone d={G.crayon} />
                         </button>
-                      ))}
-                    </div>
-                    {choisie ? (
-                      <div className="menu">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setExclues((e) =>
-                              e.includes(choisie)
-                                ? e.filter((x) => x !== choisie)
-                                : [...e, choisie],
-                            )
-                          }
-                        >
-                          {exclues.includes(choisie)
-                            ? t("pme.capture.menu.societe")
-                            : t("pme.capture.menu.vous")}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void navigate({
-                              to: "/pme/piece/$pieceId",
-                              params: { pieceId: choisie },
-                            })
-                          }
-                        >
-                          {t("pme.capture.menu.ouvrir")}
-                        </button>
-                        {supprimer ? (
+                      </p>
+                      <div className="bande">
+                        {lot.map((p) => (
+                          <div key={p.id} className={partante === p.id ? "vg-lot part" : "vg-lot"}>
+                            <button
+                              type="button"
+                              className={[
+                                "vg",
+                                exclues.includes(p.id) ? "pv" : "",
+                                choisie === p.id ? "sel" : "",
+                              ]
+                                .filter(Boolean)
+                                .join(" ")}
+                              aria-label={nomDeLaPiece(p)}
+                              aria-expanded={choisie === p.id}
+                              onClick={() => setChoisie(choisie === p.id ? null : p.id)}
+                            >
+                              <ApercuDePiece pieceId={p.id} className="mini" />
+                              {exclues.includes(p.id) ? (
+                                <span className="bg">
+                                  <Icone d={G.prive} />
+                                </span>
+                              ) : null}
+                            </button>
+                            {supprimer.peut(p) ? (
+                              <button
+                                type="button"
+                                className="ot"
+                                aria-label={t("pme.capture.retirer.piece", {
+                                  piece: nomDeLaPiece(p),
+                                })}
+                                disabled={retirer.isPending}
+                                onClick={() => {
+                                  setPartante(p.id);
+                                  retirer.mutate(p);
+                                }}
+                              >
+                                <span>
+                                  <Icone d={G.x} />
+                                </span>
+                              </button>
+                            ) : null}
+                          </div>
+                        ))}
+                      </div>
+                      {choisie ? (
+                        <div className="menu">
                           <button
                             type="button"
-                            className="sup"
-                            disabled={supprimer.isPending}
-                            onClick={() => {
-                              setPartante(choisie);
-                              supprimer.mutate();
-                            }}
+                            onClick={() =>
+                              setExclues((e) =>
+                                e.includes(choisie)
+                                  ? e.filter((x) => x !== choisie)
+                                  : [...e, choisie],
+                              )
+                            }
                           >
-                            {t("pme.capture.menu.supprimer")}
+                            {exclues.includes(choisie)
+                              ? t("pme.capture.menu.societe")
+                              : t("pme.capture.menu.vous")}
                           </button>
-                        ) : null}
-                      </div>
-                    ) : null}
-                  </>
-                ) : null}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void navigate({
+                                to: "/pme/piece/$pieceId",
+                                params: { pieceId: choisie },
+                              })
+                            }
+                          >
+                            {t("pme.capture.menu.ouvrir")}
+                          </button>
+                        </div>
+                      ) : null}
+                    </>
+                  ) : null}
 
-                {enAttente.length > 0 ? (
-                  <div className="flag">
-                    <i />
-                    <span>{t("pme.capture.file.attente", { count: enAttente.length })}</span>
-                  </div>
-                ) : null}
-                {abandons.map((e) => (
-                  <div key={e.cle} className="flag" role="status" data-abandon-en-attente>
-                    <i />
-                    <span>{t("pme.file.etat.abandon")}</span>
-                    <button
-                      type="button"
-                      onClick={() => abandonner(e.cle)}
-                      className="min-h-[44px] shrink-0 px-2 text-[11px] font-medium uppercase tracking-wider"
-                    >
-                      {t("pme.file.abandonner")}
-                    </button>
-                  </div>
-                ))}
-                {refusees.map((e) => (
-                  <div key={e.cle} className="flag" role="alert" data-refusee>
-                    <i />
-                    <span>
-                      {t("pme.file.etat.echec_definitif", {
-                        raison: direUnRefus(e.derniereErreur ?? ""),
-                      })}
-                    </span>
-                    {repriseRefusee(e) ? null : (
+                  {enAttente.length > 0 ? (
+                    <div className="flag">
+                      <i />
+                      <span>{t("pme.capture.file.attente", { count: enAttente.length })}</span>
+                    </div>
+                  ) : null}
+                  {abandons.map((e) => (
+                    <div key={e.cle} className="flag" role="status" data-abandon-en-attente>
+                      <i />
+                      <span>{t("pme.file.etat.abandon")}</span>
                       <button
                         type="button"
                         onClick={() => abandonner(e.cle)}
@@ -1422,876 +1535,730 @@ function PmeCapturer() {
                       >
                         {t("pme.file.abandonner")}
                       </button>
-                    )}
-                  </div>
-                ))}
+                    </div>
+                  ))}
+                  {refusees.map((e) => (
+                    <div key={e.cle} className="flag" role="alert" data-refusee>
+                      <i />
+                      <span>
+                        {t("pme.file.etat.echec_definitif", {
+                          raison: direUnRefus(e.derniereErreur ?? ""),
+                        })}
+                      </span>
+                      {repriseRefusee(e) ? null : (
+                        <button
+                          type="button"
+                          onClick={() => abandonner(e.cle)}
+                          className="min-h-[44px] shrink-0 px-2 text-[11px] font-medium uppercase tracking-wider"
+                        >
+                          {t("pme.file.abandonner")}
+                        </button>
+                      )}
+                    </div>
+                  ))}
 
-                {lot.length > 0 ? (
+                  {lot.length > 0 ? (
+                    <div className="go">
+                      <button
+                        type="button"
+                        className="pr"
+                        onClick={() => {
+                          setFige(lot.map((p) => p.id));
+                          setEtape(1);
+                        }}
+                      >
+                        {t("pme.capture.repondre", { count: lot.length })}
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            </>
+          ) : null}
+
+          {/* ═════════════════════════════════ 1 · POUR QUI ? — avant la lecture
+            B6 : une pièce personnelle n'est jamais lue. La question se pose donc
+            avant : la poser après, c'était débiter le quota de la société pour
+            un papier qui ne la regarde pas. Un toucher répond et avance. */}
+          {etape === 1 && rayonner ? (
+            <RayonsPrives
+              aSoi={rayonsASoi(
+                (rangements.lecture.data ?? []).map((r) => r.rayon),
+                locale,
+              )}
+              occupe={garder.isPending || rangements.ranger.isPending}
+              onChoisir={(rayon, nom) => {
+                setDest("prive");
+                rangements.ranger.mutate(
+                  { ids: lot.map((p) => p.id), rayon, nom },
+                  {
+                    onSuccess: () => garder.mutate(lot, { onSuccess: () => setEtape(8) }),
+                    onError: (e) =>
+                      setErreur(
+                        texteDeLErreur(e, "routes/_authenticated/pme.capturer", t("common.error")),
+                      ),
+                  },
+                );
+              }}
+              onSociete={() => {
+                setRayonner(false);
+                setOu("societe");
+              }}
+            />
+          ) : null}
+
+          {etape === 1 && !rayonner ? (
+            <>
+              <div className="c-tete">
+                <h1 className="c-titre">{t("pme.capture.dest.titre")}</h1>
+                <Aide
+                  titre={t("pme.capture.dest.titre")}
+                  paragraphes={[
+                    { texte: t("pme.capture.dest.s") },
+                    { texte: t("pme.capture.dest.prive.flag") },
+                  ]}
+                />
+              </div>
+              <p className="c-sous">{t("pme.capture.lot.nonLues", { count: lot.length })}</p>
+
+              {/*
+               * Planche 5 (7 novembre 2026) : avec plusieurs sociétés, la société
+               * ouverte est déjà choisie, les autres se cherchent (nom ou
+               * matricule) ou se reprennent dans les récentes ; puis « Où la
+               * ranger » et « Continuer ». Avec une seule société, rien ne
+               * change : les deux grandes cartes, un toucher.
+               */}
+              {pme.dossiers.length > 1 ? (
+                <>
+                  <PourQuiSociete
+                    societes={pme.dossiers}
+                    ouverte={pme.tenantId}
+                    onChoisir={(id) => pme.choisirDossier(id)}
+                  />
+                  <p className="pq-grp">{t("pme.capture.dest.ou")}</p>
+                  <div className="pq-ou" role="radiogroup" aria-label={t("pme.capture.dest.ou")}>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={ou === "societe"}
+                      onClick={() => setOu("societe")}
+                    >
+                      <b>{t("pme.capture.dest.societe")}</b>
+                      <span>{t("pme.capture.dest.societe.court")}</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={ou === "prive"}
+                      onClick={() => setOu("prive")}
+                    >
+                      <b>{t("pme.capture.dest.prive")}</b>
+                      <span>{t("pme.capture.dest.prive.court")}</span>
+                    </button>
+                  </div>
                   <div className="go">
                     <button
                       type="button"
                       className="pr"
+                      disabled={garder.isPending}
                       onClick={() => {
-                        setFige(lot.map((p) => p.id));
-                        setEtape(1);
+                        if (ou === "societe") {
+                          setDest("societe");
+                          setEtape(2);
+                        } else {
+                          setRayonner(true);
+                        }
                       }}
                     >
-                      {t("pme.capture.repondre", { count: lot.length })}
+                      {t("pme.capture.continuer")}
                     </button>
                   </div>
-                ) : null}
-              </div>
-            </div>
-          </>
-        ) : null}
-
-        {/* ═════════════════════════════════ 1 · POUR QUI ? — avant la lecture
-            B6 : une pièce personnelle n'est jamais lue. La question se pose donc
-            avant : la poser après, c'était débiter le quota de la société pour
-            un papier qui ne la regarde pas. Un toucher répond et avance. */}
-        {!plusTard && etape === 1 && rayonner ? (
-          <RayonsPrives
-            aSoi={rayonsASoi(
-              (rangements.lecture.data ?? []).map((r) => r.rayon),
-              locale,
-            )}
-            occupe={garder.isPending || rangements.ranger.isPending}
-            onChoisir={(rayon, nom) => {
-              setDest("prive");
-              rangements.ranger.mutate(
-                { ids: lot.map((p) => p.id), rayon, nom },
-                {
-                  onSuccess: () => garder.mutate(lot, { onSuccess: () => setEtape(8) }),
-                  onError: (e) =>
-                    setErreur(
-                      texteDeLErreur(e, "routes/_authenticated/pme.capturer", t("common.error")),
-                    ),
-                },
-              );
-            }}
-            onSociete={() => {
-              setRayonner(false);
-              setOu("societe");
-            }}
-          />
-        ) : null}
-
-        {!plusTard && etape === 1 && !rayonner ? (
-          <>
-            <div className="c-tete">
-              <h1 className="c-titre">{t("pme.capture.dest.titre")}</h1>
-              <Aide
-                titre={t("pme.capture.dest.titre")}
-                paragraphes={[
-                  { texte: t("pme.capture.dest.s") },
-                  { texte: t("pme.capture.dest.prive.flag") },
-                ]}
-              />
-            </div>
-            <p className="c-sous">{t("pme.capture.lot.nonLues", { count: lot.length })}</p>
-
-            {/*
-             * Planche 5 (7 novembre 2026) : avec plusieurs sociétés, la société
-             * ouverte est déjà choisie, les autres se cherchent (nom ou
-             * matricule) ou se reprennent dans les récentes ; puis « Où la
-             * ranger » et « Continuer ». Avec une seule société, rien ne
-             * change : les deux grandes cartes, un toucher.
-             */}
-            {pme.dossiers.length > 1 ? (
-              <>
-                <PourQuiSociete
-                  societes={pme.dossiers}
-                  ouverte={pme.tenantId}
-                  onChoisir={(id) => pme.choisirDossier(id)}
-                />
-                <p className="pq-grp">{t("pme.capture.dest.ou")}</p>
-                <div className="pq-ou" role="radiogroup" aria-label={t("pme.capture.dest.ou")}>
+                </>
+              ) : (
+                <>
                   <button
                     type="button"
-                    role="radio"
-                    aria-checked={ou === "societe"}
-                    onClick={() => setOu("societe")}
+                    className={lotDemande.pour === "moi" ? "c-carte" : "c-carte acc"}
+                    onClick={() => {
+                      setDest("societe");
+                      setEtape(2);
+                    }}
                   >
+                    <svg viewBox="0 0 24 24" className="g" aria-hidden>
+                      <path d="M4 21V7l8-4 8 4v14M9 21v-5h6v5M8 10h1M15 10h1M8 13.5h1M15 13.5h1" />
+                    </svg>
                     <b>{t("pme.capture.dest.societe")}</b>
                     <span>{t("pme.capture.dest.societe.court")}</span>
                   </button>
                   <button
                     type="button"
-                    role="radio"
-                    aria-checked={ou === "prive"}
-                    onClick={() => setOu("prive")}
+                    className={lotDemande.pour === "moi" ? "c-carte acc" : "c-carte"}
+                    disabled={garder.isPending}
+                    onClick={() => setRayonner(true)}
                   >
+                    <Icone d={G.prive} />
                     <b>{t("pme.capture.dest.prive")}</b>
                     <span>{t("pme.capture.dest.prive.court")}</span>
                   </button>
-                </div>
-                <div className="go">
-                  <button
-                    type="button"
-                    className="pr"
-                    disabled={garder.isPending}
-                    onClick={() => {
-                      if (ou === "societe") {
-                        setDest("societe");
-                        setEtape(2);
-                      } else {
-                        setRayonner(true);
-                      }
-                    }}
-                  >
-                    {t("pme.capture.continuer")}
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className={lotDemande.pour === "moi" ? "c-carte" : "c-carte acc"}
-                  onClick={() => {
-                    setDest("societe");
-                    setEtape(2);
-                  }}
-                >
-                  <svg viewBox="0 0 24 24" className="g" aria-hidden>
-                    <path d="M4 21V7l8-4 8 4v14M9 21v-5h6v5M8 10h1M15 10h1M8 13.5h1M15 13.5h1" />
-                  </svg>
-                  <b>{t("pme.capture.dest.societe")}</b>
-                  <span>{t("pme.capture.dest.societe.court")}</span>
-                </button>
-                <button
-                  type="button"
-                  className={lotDemande.pour === "moi" ? "c-carte acc" : "c-carte"}
-                  disabled={garder.isPending}
-                  onClick={() => setRayonner(true)}
-                >
-                  <Icone d={G.prive} />
-                  <b>{t("pme.capture.dest.prive")}</b>
-                  <span>{t("pme.capture.dest.prive.court")}</span>
-                </button>
-              </>
-            )}
-          </>
-        ) : null}
+                </>
+              )}
+            </>
+          ) : null}
 
-        {/* ══════════════════════════════════════ 2 · LIRE MAINTENANT ?
+          {/* ══════════════════════════════════════ 2 · LIRE MAINTENANT ?
             Tout est coché : décocher est plus court que cocher, et ce qu'on
             décoche reste chez soi, non lu, sans rien coûter. Le compte dit ce
             que le geste coûte, avant de le faire. */}
-        {!plusTard && etape === 2 ? (
-          <>
-            <h1 className="c-titre">{t("pme.capture.choix.titre")}</h1>
-            <p className="c-sous">{t("pme.capture.choix.retirer")}</p>
-            <div className="c-grille">
-              {lot.map((p) => {
-                const gardee = exclues.includes(p.id);
-                return (
-                  <button
-                    type="button"
-                    key={p.id}
-                    className={gardee ? "c-vg off" : "c-vg"}
-                    aria-pressed={!gardee}
-                    aria-label={nomDeLaPiece(p)}
-                    onClick={() =>
-                      setExclues((e) => (gardee ? e.filter((x) => x !== p.id) : [...e, p.id]))
-                    }
-                  >
-                    <ApercuDePiece pieceId={p.id} />
-                    <span className="coche" aria-hidden>
-                      <Icone d={G.ok} />
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/*
-             * Le bouton n'est jamais barré par le plafond : c'est la base qui
-             * refuse la lecture de trop, et une pièce refusée reste là,
-             * intacte, non lue.
-             */}
-            {restantes !== null && restantes < retenues.length ? (
-              <div className="flag">
-                <i />
-                <span>
-                  {t("pme.capture.choix.plafond", {
-                    count: restantes,
-                    cochees: retenues.length,
-                  })}
-                </span>
-              </div>
-            ) : null}
-
-            <p className="c-compte">
-              {t("pme.capture.choix.compte", { count: retenues.length, reste: resteDit })}
-            </p>
-            <div className="go">
-              <button
-                type="button"
-                className="pr"
-                disabled={retenues.length === 0 || lire.isPending}
-                onClick={() => lire.mutate()}
-              >
-                {lire.isPending
-                  ? t("common.loading")
-                  : t("pme.capture.choix.lireCourt", { count: retenues.length })}
-              </button>
-              <button type="button" className="sc" onClick={() => setPlusTard(true)}>
-                {t("pme.capture.plusTardCourt")}
-              </button>
-            </div>
-          </>
-        ) : null}
-
-        {/* ══════════════════════════════════════════════════ 3 · JE LIS
-            Ce qui s'affiche est l'état réel de chaque pièce, redemandé tant
-            qu'une tourne. On peut vérifier la première sans attendre les
-            autres, ou revenir à l'accueil : la lecture continue. */}
-        {!plusTard && etape === 3 ? (
-          <>
-            {/* Planche 11 : l'anneau tourne tant qu'elle lit, se pose quand c'est lu. */}
-            <div className="c-malica" data-lit={retenues.some(lectureEnSuspens) || undefined}>
-              <span className="anneau">
-                <img src={portraitMalica} alt="Malica" width={620} height={620} />
-              </span>
-              <h1>
-                {retenues.some(lectureEnSuspens)
-                  ? t("pme.capture.lire.q", { count: retenues.length })
-                  : t("pme.lecture.bilan", {
-                      lues: retenues.filter((p) => seDitLue(issueDeLecture(p), p.alerte)).length,
-                      total: retenues.length,
-                    })}
-              </h1>
-            </div>
-            <div className="c-liste">
-              {retenues.map((p) => {
-                /*
-                 * L'issue de chaque pièce vient de la base, par la règle du
-                 * Socle : lue, en cours, en attente de reprise (ambre, rien à
-                 * faire), ou en échec (rouge, avec la raison et le geste).
-                 * Aucune information ne se dit par la seule couleur : le mot
-                 * est toujours écrit.
-                 */
-                const issue = issueDeLecture(p);
-                const vue = presentation(issue, p.alerte);
-                const raison =
-                  issue.kind === "refusee"
-                    ? libelleDuRefus(issue.motif, t)
-                    : vue.raison
-                      ? t(vue.raison)
-                      : null;
-                return (
-                  <div key={p.id} className={vue.ton}>
-                    <div className="ligne">
-                      <span className="vg-lit" data-lit={issue.kind === "en_cours" || undefined}>
-                        <ApercuDePiece pieceId={p.id} className="vignette" />
-                      </span>
-                      <span className="nom">
-                        {issue.kind === "en_cours" ? (
-                          // Planche 11 : ce qu'elle fait, au lieu de « non lue · en cours ».
-                          <LectureEnCours
-                            demandeLe={p.lecture?.demandeLe ?? p.createdAt}
-                            // Le type LU par le serveur (une relecture) d'abord, sinon le déclaré.
-                            typeDeDocument={p.typeLuDocument ?? p.typeDeDocument}
-                          />
-                        ) : (
-                          <>
-                            <b>{nomDeLaPiece(p)}</b>
-                            {raison ? <small>{raison}</small> : null}
-                          </>
-                        )}
-                      </span>
-                      {issue.kind === "en_cours" ? null : <span className="et">{t(vue.mot)}</span>}
-                    </div>
-                    {issue.kind === "lue" ? (
-                      <ValeursTrouvees
-                        valeurs={[
-                          ...(p.dateDocument
-                            ? [
-                                {
-                                  cle: t("pme.lecture.trouve.date"),
-                                  // L'année se dit : « 01/02 » ne dit pas laquelle (OCR-38).
-                                  v: jourDeLaPiece(p.dateDocument, locale),
-                                },
-                              ]
-                            : []),
-                          ...(p.total !== null
-                            ? [
-                                {
-                                  cle: t("pme.lecture.trouve.total"),
-                                  v: `${montant(p.total, locale)} ${p.devise ?? pme.currency}`,
-                                },
-                              ]
-                            : []),
-                        ]}
-                      />
-                    ) : null}
-                    {vue.geste ? (
-                      /*
-                       * Le geste principal suit la cause, et vient en premier : la photo en
-                       * cause, la reprendre ; le lecteur en cause (ou une cause inconnue),
-                       * relire. L'autre geste reste offert, en second.
-                       */
-                      <div className="gestes">
-                        {vue.geste === "reprendre" ? reprendre(p, "pr") : null}
-                        <button
-                          type="button"
-                          className={vue.geste === "reprendre" ? "sc" : "pr"}
-                          disabled={lireNeuves.isPending}
-                          onClick={() => lireNeuves.mutate([p.id])}
-                        >
-                          {t(vue.geste === "lire" ? "pme.read.run" : "pme.lecture.relire")}
-                        </button>
-                        {vue.geste === "relire" ? reprendre(p, "sc") : null}
-                      </div>
-                    ) : null}
-                  </div>
-                );
-              })}
-            </div>
-            <div className="go">
-              {lues.length > 0 ? (
-                <button type="button" className="pr" onClick={() => setEtape(4)}>
-                  {t("pme.capture.lire.verifier")}
-                </button>
-              ) : null}
-              <button type="button" className="sc" onClick={() => void navigate({ to: "/pme" })}>
-                {t("pme.capture.lire.accueil")}
-              </button>
-            </div>
-          </>
-        ) : null}
-
-        {/* ═══════════════════════════════════════════ 4 · VÉRIFIER, UNE À UNE
-            La vraie page, le montant, quatre lignes. Chaque ligne se corrige sur
-            le dossier de la pièce, où `capture.preciser` vit (R7 : une précision
-            s'ajoute, elle n'écrase jamais). */}
-        {!plusTard && etape === 4 && enVerification ? (
-          <div className="bp-verifier">
-            <div className="c-piece">
-              <button
-                type="button"
-                className="c-grande"
-                aria-label={t("pme.piece.voir")}
-                onClick={() =>
-                  void navigate({
-                    to: "/pme/piece/$pieceId",
-                    params: { pieceId: enVerification.id },
-                  })
-                }
-              >
-                <ApercuDePiece pieceId={enVerification.id} />
-              </button>
-              <div className="qui">
-                {enVerification.typeLu ? (
-                  // Un type lu hors facture se nomme (procès-verbal, relevé…) : jamais achat ni vente.
-                  <span className="k">
-                    {libelleDuTypeLu(enVerification.typeLuDocument) ?? enVerification.typeLu}
-                  </span>
-                ) : enVerification.kind ? (
-                  <span className="k">{t(CLE_DU_TYPE[enVerification.kind])}</span>
-                ) : null}
-                <h1>{nomDeLaPiece(enVerification)}</h1>
-                {enVerification.total !== null ? (
-                  <span className="mt">
-                    {montant(enVerification.total, locale)}{" "}
-                    <u>{enVerification.devise ?? pme.currency}</u>
-                  </span>
-                ) : null}
-              </div>
-            </div>
-            {typeAPreciser ? (
-              <div className="go">
-                <button
-                  type="button"
-                  className="pr"
-                  disabled={retyper.isPending}
-                  onClick={() => setChoisirLeType(true)}
-                >
-                  {retyper.isPending ? t("common.loading") : t("pme.verif.direLeType")}
-                </button>
-              </div>
-            ) : (
-              <DetailDeLaPiece
-                pieceId={enVerification.id}
-                piece={enVerification}
-                devise={pme.currency}
-                jour={jour}
-                libelleDuType={libelleDuTypeLu(enVerification.typeLuDocument)}
-                aVerifier={casesAVerifier}
-                onCorriger={() =>
-                  void navigate({
-                    to: "/pme/piece/$pieceId",
-                    params: { pieceId: enVerification.id },
-                  })
-                }
-              />
-            )}
-            {choisirLeType ? (
-              <QuestionDuType
-                documents={[nomDeLaPiece(enVerification)]}
-                actuel={{
-                  typeDeDocument: enVerification.typeDeDocument,
-                  kind: enVerification.kind,
-                }}
-                sensAuCabinet={monCabinet.data?.tientLesLivres ?? false}
-                mode="correction"
-                onRepondre={(code, sens, grille) => {
-                  setChoisirLeType(false);
-                  retyper.mutate({
-                    code,
-                    ...(grille ? { grille } : {}),
-                    ...(sens ? { sens } : {}),
-                  });
-                }}
-                onAnnuler={() => setChoisirLeType(false)}
-              />
-            ) : null}
-            <div className="go">
-              {/*
-               * « C'est bon » ne s'offre pas sur un total absent ni sur une pièce où rien n'a
-               * été lu ; sur une valeur que rien ne prouve, seulement après confirmation.
-               */}
-              <GardeDuBon
-                pieceId={enVerification.id}
-                alerte={enVerification.alerte}
-                derniere={verifiee + 1 >= lues.length}
-                casesAVerifier={casesAVerifier.size}
-                jugement={
-                  jugementEnVerification.isSuccess
-                    ? "connu"
-                    : jugementEnVerification.isError
-                      ? "echec"
-                      : "en_cours"
-                }
-                onReessayer={() => void jugementEnVerification.refetch()}
-                onBon={() => {
-                  setConfirmees((avant) => new Set(avant).add(enVerification.id));
-                  if (verifiee + 1 < lues.length) setVerifiee(verifiee + 1);
-                  else setEtape(5);
-                }}
-                onPasser={() =>
-                  verifiee + 1 < lues.length ? setVerifiee(verifiee + 1) : setEtape(5)
-                }
-              />
-              {aRelire.length > 0 ? (
-                <button
-                  type="button"
-                  className="sc"
-                  disabled={lireNeuves.isPending}
-                  onClick={() => lireNeuves.mutate(aRelire)}
-                >
-                  {t("common.reessayer")}
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className="sc"
-                disabled={pme.capturing || lireNeuves.isPending}
-                onClick={() => {
-                  setARemplacer(enVerification.id);
-                  pme.reprendreLaPhoto({
-                    id: enVerification.id,
-                    vis: enVerification.vis,
-                    ensuite: "lot",
-                  });
-                }}
-              >
-                {t("pme.verifie.corriger")}
-              </button>
-            </div>
-          </div>
-        ) : null}
-
-        {/* ═══════════════════════════════ 5 · LES QUESTIONS, UNE PAR ÉCRAN
-            Seulement s'il y en a : sinon l'étape passe seule. Le seuil est une
-            politique de l'entreprise : la question se pose, elle ne se tranche
-            pas toute seule. */}
-        {!plusTard && etape === 5 ? (
-          courante ? (
+          {etape === 2 ? (
             <>
-              <Dit
-                q={t("pme.capture.q.q", {
-                  famille: libelleFamille(courante.familleCode),
-                  montant: montant(courante.observed, locale),
-                  devise: pme.currency,
+              <h1 className="c-titre">{t("pme.capture.choix.titre")}</h1>
+              <p className="c-sous">{t("pme.capture.choix.retirer")}</p>
+              <div className="c-grille">
+                {aLire.map((p) => {
+                  const gardee = exclues.includes(p.id);
+                  return (
+                    <button
+                      type="button"
+                      key={p.id}
+                      className={gardee ? "c-vg off" : "c-vg"}
+                      aria-pressed={!gardee}
+                      aria-label={nomDeLaPiece(p)}
+                      onClick={() =>
+                        setExclues((e) => (gardee ? e.filter((x) => x !== p.id) : [...e, p.id]))
+                      }
+                    >
+                      <ApercuDePiece pieceId={p.id} />
+                      <span className="coche" aria-hidden>
+                        <Icone d={G.ok} />
+                      </span>
+                    </button>
+                  );
                 })}
-                s={t("pme.capture.q.s", {
-                  base: montant(courante.baseline, locale),
-                  devise: pme.currency,
-                })}
-              />
-              <div className="opt">
-                <Opt
-                  ic={G.ok}
-                  titre={t("pme.capture.q.exceptionnel")}
-                  sous={t("pme.capture.q.exceptionnel.sous")}
-                  onClick={() => repondre.mutate("exceptionnel")}
-                  off={repondre.isPending}
-                />
-                <Opt
-                  ic={G.horl}
-                  titre={t("pme.capture.q.aVerifier")}
-                  sous={t("pme.capture.q.aVerifier.sous")}
-                  onClick={() => repondre.mutate("a_verifier")}
-                  off={repondre.isPending}
-                />
               </div>
-              <p className="foot">
-                {t("pme.capture.q.position", { n: rang + 1, total: aRepondre.length })}
+
+              {/*
+               * Le bouton n'est jamais barré par le plafond : c'est la base qui
+               * refuse la lecture de trop, et une pièce refusée reste là,
+               * intacte, non lue.
+               */}
+              {partent.length < cochees.length ? (
+                <div className="flag" role="status">
+                  <i />
+                  <span>
+                    {partent.length === 0
+                      ? t("pme.capture.choix.plafond.zero")
+                      : t("pme.capture.choix.plafond", { count: partent.length })}
+                  </span>
+                </div>
+              ) : null}
+
+              <p className="c-compte">
+                {t("pme.capture.choix.compte", { count: cochees.length, reste: resteDit })}
               </p>
               <div className="go">
                 <button
                   type="button"
                   className="pr"
+                  disabled={lire.isPending}
                   onClick={() =>
-                    rang + 1 < aRepondre.length ? setQuestion(rang + 1) : setEtape(6)
+                    partent.length === 0 ? remettreAPlusTard() : lire.mutate(partent)
                   }
                 >
-                  {t("pme.capture.continuer")}
-                </button>
-                <button type="button" className="sc" onClick={() => setEtape(6)}>
-                  {t("pme.capture.plusTardCourt")}
+                  {lire.isPending
+                    ? t("common.loading")
+                    : partent.length === 0
+                      ? t("pme.capture.choix.garder")
+                      : partent.length === aLire.length
+                        ? t("pme.capture.choix.lireCourt", { count: partent.length })
+                        : t("pme.capture.choix.lireN", { count: partent.length })}
                 </button>
               </div>
             </>
-          ) : (
-            <Attente
-              echec={questions.isError}
-              reessayer={() => void questions.refetch()}
-              continuer={() => setEtape(6)}
-            />
-          )
-        ) : null}
+          ) : null}
 
-        {/* ══════════════════════════════════════════ 6 · CE QUI ATTEND SA DATE
-            Seulement s'il y en a. C'est la date qui décide de la TVA, et elle
-            ne se choisit pas à la place de quelqu'un : le geste est sur le
-            dossier de la pièce. */}
-        {!plusTard && etape === 6 ? (
-          vide6 || !sansDate.isSuccess ? (
-            <Attente
-              echec={sansDate.isError}
-              reessayer={() => void sansDate.refetch()}
-              continuer={() => setEtape(7)}
-            />
-          ) : (
+          {/* ══════════════════════════════════════════════════ 3 · JE LIS
+            Ce qui s'affiche est l'état réel de chaque pièce, redemandé tant
+            qu'une tourne. On peut vérifier la première sans attendre les
+            autres, ou revenir à l'accueil : la lecture continue. */}
+          {etape === 3 ? (
             <>
-              <Dit
-                q={t("pme.capture.dates.q", { count: sansDate.data?.pieces ?? 0 })}
-                s={t("pme.capture.dates.s")}
-              />
-              {(sansDate.data?.totalHt ?? null) !== null ? (
-                <div className="flag">
-                  <i />
-                  <span>
-                    {t("pme.capture.dates.flag", {
-                      montant: montant(sansDate.data!.totalHt, locale),
-                      devise: pme.currency,
-                    })}
-                    {sansDate.data!.piecesSansCours > 0
-                      ? ` ${t("pme.charges.sansDate.horsDuTotal", { count: sansDate.data!.piecesSansCours })}`
-                      : null}
-                  </span>
-                </div>
-              ) : null}
-              {aEnvoyer.filter((p) => p.dateDocument === null).length > 0 ? (
-                <div className="lu">
-                  {aEnvoyer
-                    .filter((p) => p.dateDocument === null)
-                    .map((p) => (
-                      <button
-                        type="button"
-                        key={p.id}
-                        onClick={() =>
-                          void navigate({ to: "/pme/piece/$pieceId", params: { pieceId: p.id } })
-                        }
-                      >
-                        <span className="k">{t("pme.capture.dates.sansDate")}</span>
-                        <span className="v am">{nomDeLaPiece(p)}</span>
-                        <span className="ed">{t("pme.capture.dates.dater")}</span>
-                      </button>
-                    ))}
-                </div>
-              ) : null}
+              {/* Planche 11 : l'anneau tourne tant qu'elle lit, se pose quand c'est lu. */}
+              <div className="c-malica" data-lit={enSuspens > 0 || undefined}>
+                <span className="anneau">
+                  <img src={portraitMalica} alt="Malica" width={620} height={620} />
+                </span>
+                <h1>
+                  {enSuspens > 0
+                    ? t("pme.capture.lire.q", { count: enSuspens })
+                    : t("pme.lecture.bilan", {
+                        lues: lancees.filter((p) => seDitLue(issueDeLecture(p), p.alerte)).length,
+                        total: lancees.length,
+                      })}
+                </h1>
+              </div>
+              <div className="c-liste">
+                {lignesDeLecture.map((p) => {
+                  /*
+                   * L'issue de chaque pièce vient de la base, par la règle du
+                   * Socle : lue, en cours, en attente de reprise (ambre, rien à
+                   * faire), ou en échec (rouge, avec la raison et le geste).
+                   * Aucune information ne se dit par la seule couleur : le mot
+                   * est toujours écrit.
+                   */
+                  const issue = issueDeLecture(p);
+                  const vue = presentation(issue, p.alerte);
+                  // Refusée faute de lectures : le compteur est revenu, elle peut se relire.
+                  const relisible =
+                    issue.kind === "refusee" &&
+                    issue.motif === MOTIF_DU_PLAFOND &&
+                    restantes !== null &&
+                    restantes > 0;
+                  const raison =
+                    issue.kind === "refusee"
+                      ? libelleDuRefus(issue.motif, t)
+                      : vue.raison
+                        ? t(vue.raison)
+                        : null;
+                  return (
+                    <div key={p.id} className={vue.ton}>
+                      <div className="ligne">
+                        {/* La fiche : la photo en grand, et la correction à la main. */}
+                        <button
+                          type="button"
+                          className="vg-lit"
+                          data-lit={issue.kind === "en_cours" || undefined}
+                          aria-label={t("pme.capture.voirLaPiece", { piece: nomDeLaPiece(p) })}
+                          onClick={() => ouvrirLaFiche(p.id)}
+                        >
+                          <ApercuDePiece pieceId={p.id} className="vignette" />
+                        </button>
+                        <span className="nom">
+                          {issue.kind === "en_cours" ? (
+                            // Planche 11 : ce qu'elle fait, au lieu de « non lue · en cours ».
+                            <LectureEnCours
+                              demandeLe={p.lecture?.demandeLe ?? p.createdAt}
+                              // Le type LU par le serveur (une relecture) d'abord, sinon le déclaré.
+                              typeDeDocument={p.typeLuDocument ?? p.typeDeDocument}
+                            />
+                          ) : (
+                            <>
+                              <b>{nomDeLaPiece(p)}</b>
+                              {raison ? <small>{raison}</small> : null}
+                            </>
+                          )}
+                        </span>
+                        {issue.kind === "en_cours" ? null : (
+                          <span className="et">{t(vue.mot)}</span>
+                        )}
+                      </div>
+                      {issue.kind === "lue" ? (
+                        <ValeursTrouvees
+                          valeurs={[
+                            ...(p.dateDocument
+                              ? [
+                                  {
+                                    cle: t("pme.lecture.trouve.date"),
+                                    // L'année se dit : « 01/02 » ne dit pas laquelle (OCR-38).
+                                    v: jourDeLaPiece(p.dateDocument, locale),
+                                  },
+                                ]
+                              : []),
+                            ...(p.total !== null
+                              ? [
+                                  {
+                                    cle: t("pme.lecture.trouve.total"),
+                                    v: `${montant(p.total, locale)} ${p.devise ?? pme.currency}`,
+                                  },
+                                ]
+                              : []),
+                          ]}
+                        />
+                      ) : null}
+                      {vue.geste || vue.ton === "ko" ? (
+                        /*
+                         * Le geste principal suit la cause, et vient en premier : la photo en
+                         * cause, la reprendre ; le lecteur en cause (ou une cause inconnue),
+                         * relire. L'autre geste reste offert, en second.
+                         */
+                        <div className="gestes">
+                          {vue.geste === "reprendre" ? reprendre(p, "pr") : null}
+                          {vue.geste || relisible ? (
+                            <button
+                              type="button"
+                              className={vue.geste === "reprendre" ? "sc" : "pr"}
+                              disabled={lireNeuves.isPending}
+                              onClick={() => lireNeuves.mutate([p.id])}
+                            >
+                              {t(vue.geste === "lire" ? "pme.read.run" : "pme.lecture.relire")}
+                            </button>
+                          ) : null}
+                          {vue.geste === "relire" ? reprendre(p, "sc") : null}
+                          {/* En deux touches : retirer peut effacer la pièce. */}
+                          <button
+                            type="button"
+                            className={aRetirer === p.id ? "sc sup" : "sc"}
+                            disabled={retirer.isPending}
+                            onClick={() =>
+                              aRetirer === p.id ? retirer.mutate(p) : setARetirer(p.id)
+                            }
+                          >
+                            {t(
+                              aRetirer === p.id
+                                ? "pme.capture.retirer.confirmer"
+                                : "pme.capture.retirer",
+                            )}
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
               <div className="go">
-                <button type="button" className="pr" onClick={() => setEtape(7)}>
-                  {t("pme.capture.continuer")}
-                </button>
-              </div>
-            </>
-          )
-        ) : null}
-
-        {/* ═══════════════════════════════════════════ 7 · DÉJÀ PAYÉES ?
-            Une réponse pour tout le lot : un mois d'achats au comptoir est
-            presque toujours d'un seul moyen. Le montant n'est pas retapé — le
-            Socle prend celui de chaque pièce. « Pas encore » passe à la fin :
-            chaque pièce garde son règlement ouvert, sur sa fiche. */}
-        {!plusTard && etape === 7 ? (
-          <>
-            <h1 className="c-titre">{t("pme.capture.pay.titre", { count: aRegler.length })}</h1>
-            <p className="c-sous">
-              {t("pme.capture.pay.seReglent", { count: aRegler.length, total: aEnvoyer.length })}
-            </p>
-            {aRegler.length < aEnvoyer.length ? (
-              <div className="lu">
-                {aEnvoyer.map((p) => (
-                  <div key={p.id}>
-                    <span className="k">
-                      {typesDeDocument.find((x) => x.code === typeDeLaPiece(p))?.libelle ?? null}
-                    </span>
-                    <span className="v">
-                      {aRegler.includes(p)
-                        ? nomDeLaPiece(p)
-                        : `${nomDeLaPiece(p)} · ${t("pme.capture.pay.rienARegler")}`}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-            <div className="c-seg">
-              <button
-                type="button"
-                aria-pressed={payeOui}
-                className={payeOui ? "on" : undefined}
-                onClick={() => setPayeOui(true)}
-              >
-                {t("pme.capture.pay.oui")}
-              </button>
-              <button type="button" onClick={() => setEtape(8)}>
-                {t("pme.capture.pay.pasEncore")}
-              </button>
-            </div>
-
-            {payeOui ? (
-              <>
-                <div className="c-puces" role="group" aria-label={t("pme.paiement.moyen")}>
-                  {moyensPayes.map((m) => (
-                    <button
-                      type="button"
-                      key={m.code}
-                      aria-pressed={moyen === m.code}
-                      className={moyen === m.code ? "on" : undefined}
-                      onClick={() => {
-                        setMoyen(m.code);
-                        setReference("");
-                      }}
-                    >
-                      {m.libelle}
-                    </button>
-                  ))}
-                </div>
-                {/* La référence n'est demandée que si le référentiel l'exige. */}
-                {moyenChoisi?.exigeReference === true ? (
-                  <div className="ch">
-                    <span className="t">{t("pme.capture.pay.referenceLabel")}</span>
-                    <input
-                      value={reference}
-                      onChange={(e) => setReference(e.target.value)}
-                      aria-label={t("pme.capture.pay.reference.aria")}
-                    />
-                  </div>
-                ) : null}
-                {exigeTalon ? <p className="c-sous">{t("pme.capture.pay.talon")}</p> : null}
-                <div className="go">
+                {lues.length > 0 ? (
                   <button
                     type="button"
                     className="pr"
-                    disabled={moyen === null || payer.isPending}
-                    onClick={() => payer.mutate()}
+                    onClick={() => {
+                      setVue(null);
+                      setEtape(4);
+                    }}
                   >
-                    {payer.isPending ? t("common.loading") : t("pme.capture.pay.enregistrer")}
+                    {t("pme.capture.lire.verifier", { count: lues.length })}
+                  </button>
+                ) : null}
+                <button type="button" className="sc" onClick={() => void navigate({ to: "/pme" })}>
+                  {t("pme.capture.lire.accueil")}
+                </button>
+              </div>
+            </>
+          ) : null}
+
+          {/* ═══════════════════════════════════════════ 4 · VÉRIFIER, UNE À UNE
+            La vraie page, le montant, quatre lignes. Chaque ligne se corrige sur
+            le dossier de la pièce, où `capture.preciser` vit (R7 : une précision
+            s'ajoute, elle n'écrase jamais). */}
+          {etape === 4 && enVerification ? (
+            <div className="bp-verifier">
+              <div className="c-piece">
+                <button
+                  type="button"
+                  className="c-grande"
+                  aria-label={t("pme.piece.voir")}
+                  onClick={() => ouvrirLaFiche(enVerification.id)}
+                >
+                  <ApercuDePiece pieceId={enVerification.id} />
+                </button>
+                <div className="qui">
+                  {enVerification.typeLu ? (
+                    // Un type lu hors facture se nomme (procès-verbal, relevé…) : jamais achat ni vente.
+                    <span className="k">
+                      {libelleDuTypeLu(enVerification.typeLuDocument) ?? enVerification.typeLu}
+                    </span>
+                  ) : enVerification.kind ? (
+                    <span className="k">{t(CLE_DU_TYPE[enVerification.kind])}</span>
+                  ) : null}
+                  <h1>{nomDeLaPiece(enVerification)}</h1>
+                  {enVerification.total !== null ? (
+                    <span className="mt">
+                      {montant(enVerification.total, locale)}{" "}
+                      <u>{enVerification.devise ?? pme.currency}</u>
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+              {typeAPreciser ? null : (
+                <DetailDeLaPiece
+                  pieceId={enVerification.id}
+                  piece={enVerification}
+                  devise={pme.currency}
+                  jour={jour}
+                  libelleDuType={libelleDuTypeLu(enVerification.typeLuDocument)}
+                  aVerifier={casesAVerifier}
+                  onCorriger={(champ) => corriger(enVerification, champ)}
+                />
+              )}
+              <div className="go">
+                {/*
+                 * « C'est bon » ne s'offre pas sur un total absent ni sur une pièce où rien n'a
+                 * été lu ; sur une valeur que rien ne prouve, seulement après confirmation.
+                 */}
+                <GardeDuBon
+                  pieceId={enVerification.id}
+                  alerte={enVerification.alerte}
+                  derniere={versLeBilan || suivante === null}
+                  manque={manque}
+                  casesAVerifier={casesAVerifier.size}
+                  jugement={
+                    jugementEnVerification.isSuccess
+                      ? "connu"
+                      : jugementEnVerification.isError
+                        ? "echec"
+                        : "en_cours"
+                  }
+                  onReessayer={() => void jugementEnVerification.refetch()}
+                  onBon={() => {
+                    setConfirmees((avant) => new Set(avant).add(cleDeConfirmation(enVerification)));
+                    passerALaSuite();
+                  }}
+                  onPasser={passerALaSuite}
+                />
+                {aRelire.length > 0 ? (
+                  <button
+                    type="button"
+                    className="sc"
+                    disabled={lireNeuves.isPending}
+                    onClick={() => lireNeuves.mutate(aRelire)}
+                  >
+                    {t("common.reessayer")}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="sc"
+                  disabled={pme.capturing || lireNeuves.isPending}
+                  onClick={() => {
+                    setARemplacer(enVerification.id);
+                    pme.reprendreLaPhoto({
+                      id: enVerification.id,
+                      vis: enVerification.vis,
+                      ensuite: "lot",
+                    });
+                  }}
+                >
+                  {t("pme.verifie.corriger")}
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {/* ═══════════════════════════════ 5 · LES QUESTIONS, UNE PAR ÉCRAN
+            Seulement s'il y en a : sinon l'étape passe seule. Le seuil est une
+            politique de l'entreprise : la question se pose, elle ne se tranche
+            pas toute seule. */}
+          {etape === 5 ? (
+            courante ? (
+              <>
+                <Dit
+                  q={t("pme.capture.q.q", {
+                    famille: libelleFamille(courante.familleCode),
+                    montant: montant(courante.observed, locale),
+                    devise: pme.currency,
+                  })}
+                  s={t("pme.capture.q.s", {
+                    base: montant(courante.baseline, locale),
+                    devise: pme.currency,
+                  })}
+                />
+                <div className="opt">
+                  <Opt
+                    ic={G.ok}
+                    titre={t("pme.capture.q.exceptionnel")}
+                    sous={t("pme.capture.q.exceptionnel.sous")}
+                    onClick={() => repondre.mutate("exceptionnel")}
+                    off={repondre.isPending}
+                  />
+                  <Opt
+                    ic={G.horl}
+                    titre={t("pme.capture.q.aVerifier")}
+                    sous={t("pme.capture.q.aVerifier.sous")}
+                    onClick={() => repondre.mutate("a_verifier")}
+                    off={repondre.isPending}
+                  />
+                </div>
+                <p className="foot">
+                  {t("pme.capture.q.position", {
+                    n: repondues + 1,
+                    total: repondues + aRepondre.length,
+                  })}
+                </p>
+                <div className="go">
+                  <button type="button" className="sc" onClick={() => setEtape(6)}>
+                    {t("pme.capture.plusTardCourt")}
                   </button>
                 </div>
               </>
-            ) : null}
-          </>
-        ) : null}
+            ) : (
+              <Attente
+                echec={questions.isError}
+                reessayer={() => void questions.refetch()}
+                continuer={() => setEtape(6)}
+              />
+            )
+          ) : null}
 
-        {/* ══════════════════════════════════════════════════════ 8 · LA FIN
+          {/* ══════════════════════════════════════════ 6 · CE QUI ATTEND SA DATE
+            Seulement s'il y en a. C'est la date qui décide de la TVA, et elle
+            ne se choisit pas à la place de quelqu'un : « Dater » ouvre la feuille
+            ici, et l'étape passe seule quand tout est daté. */}
+          {etape === 6 && !vide6 ? (
+            <>
+              <Dit
+                q={t("pme.capture.dates.q", { count: sansDate.length })}
+                s={t("pme.capture.dates.s", { count: sansDate.length })}
+              />
+              <div className="lu">
+                {sansDate.map((p) => (
+                  <button type="button" key={p.id} onClick={() => corriger(p, "document_date")}>
+                    <span className="k">{t("pme.capture.dates.sansDate")}</span>
+                    <span className="v am">{nomDeLaPiece(p)}</span>
+                    <span className="ed">{t("pme.capture.dates.dater")}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="go">
+                <button type="button" className="sc" onClick={() => setEtape(7)}>
+                  {t("pme.verif.sansDate")}
+                </button>
+              </div>
+            </>
+          ) : null}
+
+          {/* ═══════════════════════════════════════════ 7 · DÉJÀ PAYÉES ?
+            Un moyen pour le lot, l'exception pièce par pièce. Le montant n'est
+            pas retapé : la base prend ce qui reste dû de chaque pièce. « Pas
+            encore » passe au bilan : chaque pièce garde son règlement ouvert,
+            sur sa fiche. */}
+          {etape === 7 ? (
+            <ReglementDuLot
+              pieces={aRegler}
+              total={aEnvoyer.length}
+              onPasEncore={() => setEtape(8)}
+              onInscrit={(r) => {
+                setErreur(null);
+                setReglement(r);
+                setEtape(8);
+              }}
+            />
+          ) : null}
+
+          {/* ══════════════════════════════════════════════════════ 8 · LA FIN
             Deux boutons de même poids. La transmission est une DÉCISION, prise
             ici, quand le verdict de la lecture existe — et pas à la photo. */}
-        {/* ════════════════════════════════════════════ 8 · ENVOYÉ
-            Plein écran, comme sur la fiche : qui les a reçues, depuis quand,
-            et ce qui est resté — nommé (maquette du 27 octobre 2026). */}
-        {!plusTard &&
-        etape === 8 &&
-        !finPrivee &&
-        destination &&
-        envoiDuLot &&
-        envoiDuLot.parties.length > 0
-          ? (() => {
-              const qui = envoiVers.quiPour(destination);
-              const parties = retenues.filter((p) => envoiDuLot.parties.includes(p.id));
-              const restees = envoiDuLot.restees.flatMap((r) => {
-                const p = retenues.find((x) => x.id === r.id);
-                return p ? [{ ...p, refus: r.refus }] : [];
-              });
-              const derniere = parties
-                .map((p) => partieLeVers(p, destination))
-                .filter((d): d is string => Boolean(d))
-                .sort()
-                .at(-1);
-              const quand = derniere ? momentDeLEnvoi(derniere, locale).quand : null;
-              const seule = parties.length === 1 && restees.length === 0 ? parties[0]! : null;
-              return (
-                <EcranEnvoye
-                  titre={
-                    seule
-                      ? t("envoi.titre")
-                      : restees.length > 0
-                        ? t("envoi.lot.titre", {
-                            count: parties.length,
-                            total: parties.length + restees.length,
-                          })
-                        : t("envoi.lot.tout", { count: parties.length })
-                  }
-                  quoi={
-                    !quand
-                      ? t("pme.capture.fin.transmises", { count: parties.length })
-                      : seule
-                        ? t("envoi.piece.chez", {
-                            piece: seule.emetteur ?? t("envoi.piece.sansNom"),
-                            qui,
-                            quand,
-                          })
-                        : envoiVers.quoiDuLot(destination, parties.length, quand)
-                  }
-                  suite={
-                    aRepondre.length > 0
-                      ? t("pme.capture.fin.questions", { count: aRepondre.length })
-                      : seule
-                        ? envoiVers.suite(destination)
-                        : null
-                  }
-                  trace={
-                    derniere ? envoiVers.trace(destination, jourEtMois(derniere, locale)) : null
-                  }
-                  restees={{
-                    titre: t("envoi.lot.restee", { count: restees.length }),
-                    ouvrir: t("envoi.reessayer"),
-                    liste: restees.map((p) => ({
-                      id: p.id,
-                      nom: p.emetteur ?? t("envoi.piece.sansNom"),
-                      raison: p.refus ?? t("envoi.lot.restee.raison"),
-                      ouvrir: () => envoyer.mutate(duLot([p.id])),
-                    })),
-                  }}
-                  principale={{ libelle: t("envoi.suivante"), action: recommencer }}
-                  secondaire={
-                    seule
-                      ? {
-                          libelle: t("envoi.voir"),
-                          action: () =>
-                            void navigate({
-                              to: "/pme/piece/$pieceId",
-                              params: { pieceId: seule.id },
-                              search: { onglet: "suivi" },
-                            }),
-                        }
-                      : {
-                          libelle: t("envoi.lot.voir", { count: parties.length }),
-                          action: () => void navigate({ to: "/pme/list" }),
-                        }
-                  }
-                />
-              );
-            })()
-          : null}
-
-        {!plusTard && etape === 8 && !finPrivee ? (
-          <>
-            <div className="c-ok">
-              <span className="rond">
-                <Icone d={G.ok} />
-              </span>
-              <h1>{t("pme.capture.fin.lues", { count: aEnvoyer.length })}</h1>
-              {restantes !== null ? (
-                <p>{t("pme.capture.fin.reste", { count: restantes })}</p>
-              ) : null}
-            </div>
-            <div className="fin">
-              {exclues.length > 0 ? (
-                <Fin>{t("pme.capture.fin.gardees", { count: exclues.length })}</Fin>
-              ) : null}
-              {lues.length > aEnvoyer.length ? (
-                <Fin am>
-                  {t("pme.capture.fin.aRevoir", { count: lues.length - aEnvoyer.length })}
-                </Fin>
-              ) : null}
-              {paye && moyenChoisi ? (
-                <Fin>
-                  {exigeTalon
-                    ? t("pme.capture.fin.reglePar.talon", { moyen: moyenChoisi.libelle })
-                    : t("pme.capture.fin.reglePar", { moyen: moyenChoisi.libelle })}
-                </Fin>
-              ) : (
-                <Fin am>{t("pme.capture.fin.moyenADire")}</Fin>
-              )}
-              {paye && aReglerSurLaFiche > 0 ? (
-                <Fin am>{t("pme.capture.fin.surSaFiche", { count: aReglerSurLaFiche })}</Fin>
-              ) : null}
-              {aRepondre.length > 0 ? (
-                <Fin am>{t("pme.capture.fin.questions", { count: aRepondre.length })}</Fin>
-              ) : null}
-              {transmis === true ? (
-                <Fin>{t("pme.capture.fin.transmises", { count: aEnvoyer.length })}</Fin>
-              ) : transmis === false ? (
-                <Fin>{t("pme.capture.fin.conservees", { count: aEnvoyer.length })}</Fin>
-              ) : null}
-            </div>
-
-            {transmis === null ? (
-              destination && aEnvoyer.some(envoyer.reste) ? (
-                <div className="c-envoi">
-                  <b>
-                    {destination === "proprietaire"
-                      ? t("pme.capture.fin.envoyer.q.proprietaire", { count: aEnvoyer.length })
-                      : t("pme.capture.fin.envoyer.q", { count: aEnvoyer.length })}
-                  </b>
-                  {envoiDuLot && envoiDuLot.parties.length === 0 ? (
-                    /* Rien n'est parti : une phrase, et réessayer. */
-                    <PasEncoreParti
-                      qui={envoiVers.quiPour(destination)}
-                      reessayer={() => envoyer.mutate(duLot(envoiDuLot.restees.map((r) => r.id)))}
-                      enCours={envoyer.isPending}
-                    />
-                  ) : (
-                    <div className="deux">
-                      <button
-                        type="button"
-                        disabled={terminer.isPending || envoyer.isPending}
-                        onClick={() => terminer.mutate(false)}
-                      >
-                        {aEnvoyer.some(garder.peut)
-                          ? t("pme.capture.fin.garder")
-                          : t("pme.capture.fin.terminer")}
-                      </button>
-                      <button
-                        type="button"
-                        className="pr"
-                        disabled={terminer.isPending || envoyer.isPending}
-                        onClick={() => envoyer.mutate(aEnvoyer)}
-                      >
-                        {envoyer.isPending ? t("common.loading") : t("pme.capture.fin.envoyer")}
-                      </button>
-                    </div>
-                  )}
+          {etape === 8 && !finPrivee ? (
+            <>
+              <div className="c-ok">
+                <span className="rond">
+                  <Icone d={G.ok} />
+                </span>
+                <h1>{t("pme.capture.fin.lues", { count: lot.filter(estLue).length })}</h1>
+                {restantes !== null ? (
+                  <p>{t("pme.capture.fin.reste", { count: restantes })}</p>
+                ) : null}
+              </div>
+              <ListeDuBilan
+                lignes={lot.map((piece) => ({
+                  piece,
+                  etat: etatAuBilan(piece, { destination, confirmees, restees }),
+                }))}
+                devise={pme.currency}
+                onOuvrir={reglerDuBilan}
+              />
+              {reglement || aRepondre.length > 0 ? (
+                <div className="fin">
+                  {reglement ? (
+                    <Fin>
+                      {t(
+                        reglement.talon
+                          ? "pme.capture.fin.reglePar.talon"
+                          : "pme.capture.fin.reglePar",
+                        { moyen: reglement.moyen },
+                      )}
+                    </Fin>
+                  ) : null}
+                  {reglement && reglement.surLaFiche > 0 ? (
+                    <Fin am>{t("pme.capture.fin.surSaFiche", { count: reglement.surLaFiche })}</Fin>
+                  ) : null}
+                  {aRepondre.length > 0 ? (
+                    <Fin am>{t("pme.capture.fin.questions", { count: aRepondre.length })}</Fin>
+                  ) : null}
                 </div>
+              ) : null}
+
+              {transmis === null && aEnvoyer.length > 0 ? (
+                destination && aEnvoyer.some(envoyer.reste) ? (
+                  <div className="c-envoi">
+                    <b>
+                      {destination === "proprietaire"
+                        ? t("pme.capture.fin.envoyer.q.proprietaire", { count: aEnvoyer.length })
+                        : t("pme.capture.fin.envoyer.q", { count: aEnvoyer.length })}
+                    </b>
+                    {envoiDuLot && envoiDuLot.parties.length === 0 ? (
+                      /* Rien n'est parti : une phrase, et réessayer. */
+                      <PasEncoreParti
+                        qui={envoiVers.quiPour(destination)}
+                        reessayer={() => envoyer.mutate(duLot(envoiDuLot.restees.map((r) => r.id)))}
+                        enCours={envoyer.isPending}
+                      />
+                    ) : (
+                      <div className="deux">
+                        <button
+                          type="button"
+                          disabled={terminer.isPending || envoyer.isPending}
+                          onClick={() => terminer.mutate(false)}
+                        >
+                          {aEnvoyer.some(garder.peut)
+                            ? t("pme.capture.fin.garder")
+                            : t("pme.capture.fin.terminer")}
+                        </button>
+                        <button
+                          type="button"
+                          className="pr"
+                          disabled={terminer.isPending || envoyer.isPending}
+                          onClick={() => envoyer.mutate(aEnvoyer)}
+                        >
+                          {envoyer.isPending ? t("common.loading") : t("pme.capture.fin.envoyer")}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="go">
+                    <button
+                      type="button"
+                      className="pr"
+                      disabled={terminer.isPending}
+                      onClick={() => terminer.mutate(false)}
+                    >
+                      {t("pme.capture.fin.terminer")}
+                    </button>
+                  </div>
+                )
               ) : (
                 <div className="go">
+                  <button type="button" className="pr" onClick={recommencer}>
+                    {t("pme.capture.fin.suivante")}
+                  </button>
                   <button
                     type="button"
-                    className="pr"
-                    disabled={terminer.isPending}
-                    onClick={() => terminer.mutate(false)}
+                    className="sc"
+                    onClick={() => void navigate({ to: "/pme/list" })}
                   >
-                    {t("pme.capture.fin.terminer")}
+                    {t("pme.capture.fin.voirPieces")}
                   </button>
                 </div>
-              )
-            ) : (
+              )}
+            </>
+          ) : null}
+
+          {/* ═══════════════════════════════════════ 8bis · LA FIN, CHEZ VOUS
+            Rien n'a été lu, et c'est le propos : quota intact, invisible. */}
+          {etape === 8 && finPrivee ? (
+            <>
+              <div className="c-ok">
+                <span className="rond">
+                  <Icone d={G.prive} />
+                </span>
+                <h1>{t("pme.capture.prive.q")}</h1>
+                <p>
+                  {restantes === null
+                    ? t("pme.capture.prive.intactes", { count: lot.length })
+                    : t("pme.capture.prive.intactes.reste", {
+                        count: lot.length,
+                        reste: restantes,
+                      })}
+                </p>
+              </div>
               <div className="go">
                 <button type="button" className="pr" onClick={recommencer}>
                   {t("pme.capture.fin.suivante")}
@@ -2299,48 +2266,157 @@ function PmeCapturer() {
                 <button
                   type="button"
                   className="sc"
-                  onClick={() => void navigate({ to: "/pme/list" })}
+                  onClick={() => void navigate({ to: "/pme/coffre" })}
                 >
-                  {t("pme.capture.fin.voirPieces")}
+                  {t("pme.capture.prive.voirPapiers")}
                 </button>
               </div>
-            )}
-          </>
-        ) : null}
-
-        {/* ═══════════════════════════════════════ 8bis · LA FIN, CHEZ VOUS
-            Rien n'a été lu, et c'est le propos : quota intact, invisible. */}
-        {!plusTard && etape === 8 && finPrivee ? (
-          <>
-            <div className="c-ok">
-              <span className="rond">
-                <Icone d={G.prive} />
-              </span>
-              <h1>{t("pme.capture.prive.q")}</h1>
-              <p>
-                {restantes === null
-                  ? t("pme.capture.prive.intactes", { count: lot.length })
-                  : t("pme.capture.prive.intactes.reste", {
-                      count: lot.length,
-                      reste: restantes,
-                    })}
-              </p>
-            </div>
-            <div className="go">
-              <button type="button" className="pr" onClick={recommencer}>
-                {t("pme.capture.fin.suivante")}
-              </button>
-              <button
-                type="button"
-                className="sc"
-                onClick={() => void navigate({ to: "/pme/coffre" })}
-              >
-                {t("pme.capture.prive.voirPapiers")}
-              </button>
-            </div>
-          </>
-        ) : null}
+            </>
+          ) : null}
+        </div>
       </div>
-    </div>
+      {/* ════════════════════════════════════════════ 8 · ENVOYÉ
+            Plein écran, comme sur la fiche : qui les a reçues, depuis quand,
+            et ce qui est resté — nommé (maquette du 27 octobre 2026). */}
+      {etape === 8 && !finPrivee && destination && envoiDuLot && envoiDuLot.parties.length > 0
+        ? (() => {
+            const qui = envoiVers.quiPour(destination);
+            const parties = lot.filter((p) => envoiDuLot.parties.includes(p.id));
+            const restees = envoiDuLot.restees.flatMap((r) => {
+              const p = lot.find((x) => x.id === r.id);
+              return p ? [{ ...p, refus: r.refus }] : [];
+            });
+            const derniere = parties
+              .map((p) => partieLeVers(p, destination))
+              .filter((d): d is string => Boolean(d))
+              .sort()
+              .at(-1);
+            const quand = derniere ? momentDeLEnvoi(derniere, locale).quand : null;
+            const seule = parties.length === 1 && restees.length === 0 ? parties[0]! : null;
+            return (
+              <EcranEnvoye
+                titre={
+                  seule
+                    ? t("envoi.titre")
+                    : restees.length > 0
+                      ? t("envoi.lot.titre", {
+                          count: parties.length,
+                          total: parties.length + restees.length,
+                        })
+                      : t("envoi.lot.tout", { count: parties.length })
+                }
+                quoi={
+                  !quand
+                    ? t("pme.capture.fin.transmises", { count: parties.length })
+                    : seule
+                      ? t("envoi.piece.chez", {
+                          piece: seule.emetteur ?? t("envoi.piece.sansNom"),
+                          qui,
+                          quand,
+                        })
+                      : envoiVers.quoiDuLot(destination, parties.length, quand)
+                }
+                suite={
+                  aRepondre.length > 0
+                    ? t("pme.capture.fin.questions", { count: aRepondre.length })
+                    : seule
+                      ? envoiVers.suite(destination)
+                      : null
+                }
+                trace={derniere ? envoiVers.trace(destination, jourEtMois(derniere, locale)) : null}
+                parties={
+                  seule
+                    ? null
+                    : parties.map((p) => ({
+                        id: p.id,
+                        nom: nomDeLaPiece(p),
+                        ouvrir: () => ouvrirLaFiche(p.id),
+                      }))
+                }
+                restees={{
+                  titre: t("envoi.lot.restee", { count: restees.length }),
+                  ouvrir: t("envoi.reessayer"),
+                  liste: restees.map((p) => ({
+                    id: p.id,
+                    nom: p.emetteur ?? t("envoi.piece.sansNom"),
+                    raison: p.refus ?? t("envoi.lot.restee.raison"),
+                    ouvrir: () => envoyer.mutate(duLot([p.id])),
+                  })),
+                }}
+                principale={{ libelle: t("envoi.suivante"), action: recommencer }}
+                secondaire={
+                  seule
+                    ? {
+                        libelle: t("envoi.voir"),
+                        action: () =>
+                          void navigate({
+                            to: "/pme/piece/$pieceId",
+                            params: { pieceId: seule.id },
+                            search: { onglet: "suivi" },
+                          }),
+                      }
+                    : {
+                        libelle: t("envoi.lot.voir", { count: parties.length }),
+                        action: () => void navigate({ to: "/pme/list" }),
+                      }
+                }
+              />
+            );
+          })()
+        : null}
+      {/* Les feuilles, hors de l'écran animé : elles couvrent toute la page. */}
+      {changerLaNature && lot.length > 0 ? (
+        <QuestionDuType
+          documents={lot.map((p) => nomDeLaPiece(p))}
+          actuel={
+            lot.every((p) => p.typeDeDocument === lot[0]?.typeDeDocument && p.kind === lot[0]?.kind)
+              ? { typeDeDocument: lot[0]!.typeDeDocument, kind: lot[0]!.kind }
+              : null
+          }
+          sensAuCabinet={monCabinet.data?.tientLesLivres ?? false}
+          mode="correction"
+          onRepondre={(code, sens, grille) => {
+            setChangerLaNature(false);
+            renommerLeLot.mutate({
+              code,
+              ...(grille ? { grille } : {}),
+              ...(sens ? { sens } : {}),
+            });
+          }}
+          onAnnuler={() => setChangerLaNature(false)}
+        />
+      ) : null}
+      {choisirLeType && enVerification ? (
+        <QuestionDuType
+          documents={[nomDeLaPiece(enVerification)]}
+          actuel={{
+            typeDeDocument: enVerification.typeDeDocument,
+            kind: enVerification.kind,
+          }}
+          sensAuCabinet={monCabinet.data?.tientLesLivres ?? false}
+          mode="correction"
+          onRepondre={(code, sens, grille) => {
+            setChoisirLeType(false);
+            retyper.mutate({
+              code,
+              ...(grille ? { grille } : {}),
+              ...(sens ? { sens } : {}),
+            });
+          }}
+          onAnnuler={() => setChoisirLeType(false)}
+        />
+      ) : null}
+      {corrige ? (
+        <CorrectionSurPlace
+          key={`${corrige.pieceId}:${corrige.champ}`}
+          pieceId={corrige.pieceId}
+          champ={corrige.champ}
+          tenantId={pme.tenantId}
+          devise={pme.currency}
+          onVoirLaFiche={() => ouvrirLaFiche(corrige.pieceId)}
+          onFermer={() => setCorrige(null)}
+        />
+      ) : null}
+    </>
   );
 }

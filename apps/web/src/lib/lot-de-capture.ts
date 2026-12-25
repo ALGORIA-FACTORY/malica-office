@@ -63,11 +63,17 @@ export interface LotDeCapture {
    * L'étape où l'on en est (G6b, 13 novembre 2026) : la progression survit au
    * rechargement. Dans l'URL, avec le lot (`pieces`), et non dans un stockage :
    * l'URL se rejoue au rechargement, au retour et à la reprise, et ne peut pas
-   * manquer (navigation privée, stockage vidé). Seul un lot l'accompagne, et
-   * seules les étapes 1 à 7 se reprennent : la fin (8) est un aboutissement.
+   * manquer (navigation privée, stockage vidé). Seul un lot l'accompagne. Le
+   * bilan (8) se reprend aussi (25 décembre 2026) : on y revient de la fiche
+   * d'une pièce, et ce qu'il montre se relit dans la base.
    */
   etape?: number;
+  /** La pièce regardée à « Vérifier » (étape 4) : le retour de sa fiche retombe sur elle. */
+  vue?: string;
 }
+
+/** Le bilan : la dernière étape du parcours. */
+export const DERNIERE_ETAPE = 8;
 
 /** Un code de dossier du référentiel : des minuscules et des soulignés. */
 const CODE_DE_DOSSIER = /^[a-z][a-z_]{0,39}$/;
@@ -89,10 +95,13 @@ export function lireLotDeCapture(search: Record<string, unknown>): LotDeCapture 
     const n =
       typeof brut === "number"
         ? brut
-        : typeof brut === "string" && /^[1-7]$/.test(brut)
+        : typeof brut === "string" && /^[1-8]$/.test(brut)
           ? Number(brut)
           : NaN;
-    if (Number.isInteger(n) && n >= 1 && n <= 7) lot.etape = n;
+    if (Number.isInteger(n) && n >= 1 && n <= DERNIERE_ETAPE) lot.etape = n;
+    const vue = search["vue"];
+    if (lot.etape === 4 && typeof vue === "string" && identifiantsDuLot(lot.pieces).includes(vue))
+      lot.vue = vue;
   }
   if (search["pour"] === "moi") lot.pour = "moi";
   if (search["depuis"] === "echeance") lot.depuis = "echeance";
@@ -150,10 +159,12 @@ export function urlDeLaReprise(
   etape: number,
   identifiants: readonly string[],
   contexte: LotDeCapture | null,
+  vue: string | null = null,
 ): LotDeCapture {
   return {
     ...suiteDuPassage(identifiants, contexte),
-    ...(identifiants.length > 0 && etape >= 1 && etape <= 7 ? { etape } : {}),
+    ...(identifiants.length > 0 && etape >= 1 && etape <= DERNIERE_ETAPE ? { etape } : {}),
+    ...(etape === 4 && vue !== null && identifiants.includes(vue) ? { vue } : {}),
   };
 }
 
@@ -211,6 +222,6 @@ export function retirerDuLot(lot: LotDeCapture, pieceId: string): LotDeCapture {
   if (!avant.includes(pieceId)) return lot;
   const reste = avant.filter((id) => id !== pieceId);
   if (reste.length > 0) return { ...lot, pieces: reste.join(",") };
-  const { pieces: _p, depart: _d, etape: _e, ...contexte } = lot;
+  const { pieces: _p, depart: _d, etape: _e, vue: _v, ...contexte } = lot;
   return contexte;
 }

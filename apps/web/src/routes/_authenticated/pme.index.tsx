@@ -28,7 +28,16 @@ import {
   piecesEnEchec,
   raisonCourte,
 } from "@/lib/lecture";
-import { aLireHorsDeLaFile } from "@/lib/lot-de-capture";
+import {
+  aLireHorsDeLaFile,
+  ecarterLesRefusees,
+  identifiantsDuLot,
+  piecesTenuesParLaFile,
+} from "@/lib/lot-de-capture";
+import { useDestinationDeLEnvoi } from "@/hooks/use-destination-de-l-envoi";
+import type { MessageKey } from "@malica/socle/messages";
+import { reprisesDesLots, type AttenteDuLot } from "@/lib/lots-en-cours";
+import { useLotsEnCours } from "@/hooks/use-lots-en-cours";
 import { motDuStatut } from "@/lib/statut";
 import { statutDuCircuit } from "@malica/socle/statut-d-envoi";
 import { issueDeLecture } from "@malica/socle/issue-de-lecture";
@@ -126,6 +135,15 @@ function compte(valeur: number | string | null | undefined): string {
   const n = nombre(valeur);
   return n === null ? "—" : String(n);
 }
+
+/** Ce qu'un lot laissé en route attend, en une phrase. */
+const REPRISE: Record<AttenteDuLot, MessageKey> = {
+  en_lecture: "pme.reprise.enLecture",
+  a_envoyer: "pme.reprise.aEnvoyer",
+  a_verifier: "pme.reprise.aVerifier",
+  non_lues: "pme.reprise.nonLues",
+  a_lire: "pme.reprise.aLire",
+};
 
 /** Combien de cartes une rangée montre : au-delà, « Tout voir ». */
 const RANGEE = 8;
@@ -472,7 +490,26 @@ function PmeHome() {
    * dont la lecture a échoué se voit ici, en rouge, avec sa raison ; la carte
    * mène à la plus récente, dont la fiche porte les gestes.
    */
-  const enEchec = piecesEnEchec(lues.data ?? []);
+  /*
+   * LES LOTS LAISSÉS EN ROUTE (maquette du 25 décembre 2026) : « Plus tard », la croix ou la
+   * fiche quittaient le parcours sans que rien n'y ramène. Chaque lot se reprend à son étape ; ses
+   * pièces ne se redisent ni dans la carte des échecs ni dans « À lire ».
+   */
+  const lots = useLotsEnCours(pme.tenantId);
+  const { destination } = useDestinationDeLEnvoi(pme.tenantId);
+  const reprises = pme.archivee
+    ? []
+    : reprisesDesLots(
+        lots.lire(),
+        ecarterLesRefusees(
+          lues.data ?? [],
+          identifiantsDuLot(piecesTenuesParLaFile(pme.file.elements)),
+        ),
+        destination,
+      );
+  const enReprise = new Set(reprises.flatMap((r) => r.pieces));
+  const resteALire = aLire.some((p) => !enReprise.has(p.id));
+  const enEchec = piecesEnEchec(lues.data ?? []).filter((p) => !enReprise.has(p.id));
   const premierEchec = enEchec.at(0) ?? null;
   const raisonDuPremier = premierEchec ? raisonCourte(issueDeLecture(premierEchec)) : null;
   const aTraiter = lesLues
@@ -548,6 +585,27 @@ function PmeHome() {
 
       <div className="pad">
         <Salut />
+
+        {/* Un lot laissé en route : où l'on en était, à un toucher. */}
+        {reprises.map((r) => (
+          <Link
+            key={r.pieces[0]}
+            to="/pme/capturer"
+            search={{
+              pieces: r.pieces.join(","),
+              etape: r.etape,
+              ...(r.vue ? { vue: r.vue } : {}),
+            }}
+            className="reprise"
+          >
+            <img src={portraitMalica} alt="" width={620} height={620} />
+            <span className="bd">
+              <b>{t(REPRISE[r.attente], { count: r.nombre })}</b>
+              {r.nonLues > 0 ? <span>{t("pme.reprise.nonLues", { count: r.nonLues })}</span> : null}
+            </span>
+            <span className="voir">{t("pme.reprise.reprendre")}</span>
+          </Link>
+        ))}
 
         {/* Juste sous le salut : un échec de lecture se voit avant tout le reste. */}
         {premierEchec ? (
@@ -764,7 +822,7 @@ function PmeHome() {
                     <FlecheDroite />
                   </button>
                 )}
-                {aLire.length > 0 ? (
+                {resteALire ? (
                   <Link to="/pme/a-lire" className="cta sec2 a-lire">
                     {t("pme.home.aLire.titre")} · {aLire.length}
                   </Link>

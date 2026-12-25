@@ -69,6 +69,7 @@ export function EcranEnvoye({
   quoi,
   suite,
   trace,
+  parties,
   restees,
   principale,
   secondaire,
@@ -81,6 +82,8 @@ export function EcranEnvoye({
   suite: string | null;
   /** Ce que la pièce garde : « Transmise à AUDICORP · 27/10 ». */
   trace: string | null;
+  /** Un lot : chaque pièce partie s'ouvre d'un toucher. */
+  parties?: ReadonlyArray<{ id: string; nom: string; ouvrir: () => void }> | null;
   restees?: { titre: string; liste: readonly Restee[]; ouvrir: string } | null;
   principale: Sortie;
   secondaire: Sortie | null;
@@ -90,8 +93,10 @@ export function EcranEnvoye({
   return (
     <div
       role="status"
-      className="pt-safe rg-rise fixed inset-0 z-40 flex w-full flex-col items-center justify-center overflow-y-auto bg-background px-10 py-10 text-center"
+      className="pt-safe rg-rise fixed inset-0 z-40 flex w-full flex-col items-center overflow-y-auto bg-background px-10 pb-10 text-center"
     >
+      {/* Centré quand il y a la place ; une longue liste défile sans perdre le haut. */}
+      <span aria-hidden className="mt-auto h-16 shrink-0" />
       <Coche className="shrink-0 text-signal-ok" />
       <p className="mt-5 text-[27px] font-semibold tracking-[-0.03em]">{titre}</p>
       <p className="mt-2.5 max-w-[290px] text-[15px] leading-[1.55] text-foreground">{quoi}</p>
@@ -105,8 +110,36 @@ export function EcranEnvoye({
         </span>
       ) : null}
 
+      {parties && parties.length > 0 ? (
+        <ul className="mt-8 flex w-full max-w-[440px] flex-col gap-2 text-start">
+          {parties.map((p) => (
+            <li key={p.id}>
+              <button
+                type="button"
+                onClick={p.ouvrir}
+                className="flex min-h-[52px] w-full items-center gap-3 rounded-[18px] bg-card px-4 text-start"
+              >
+                <b className="min-w-0 flex-1 truncate text-[15px]">{p.nom}</b>
+                <svg
+                  viewBox="0 0 24 24"
+                  width="16"
+                  height="16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  aria-hidden
+                  className="shrink-0 text-text-2 rtl:-scale-x-100"
+                >
+                  <path d="M9.5 5.5L16 12l-6.5 6.5" />
+                </svg>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
       {restees && restees.liste.length > 0 ? (
-        <div className="mt-8 w-full text-start">
+        <div className="mt-8 w-full max-w-[440px] text-start">
           <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
             {restees.titre}
           </p>
@@ -130,7 +163,7 @@ export function EcranEnvoye({
         </div>
       ) : null}
 
-      <div className="mt-10 flex w-full flex-col gap-2.5">
+      <div className="mt-10 flex w-full max-w-[440px] flex-col gap-2.5">
         <button
           type="button"
           onClick={principale.action}
@@ -157,6 +190,7 @@ export function EcranEnvoye({
           {lien.libelle}
         </button>
       ) : null}
+      <span aria-hidden className="mb-auto h-px shrink-0" />
     </div>
   );
 }

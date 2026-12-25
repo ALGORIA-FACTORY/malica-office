@@ -108,7 +108,7 @@ test("ajouter une pièce donne accès aux trois sources sans ouvrir la caméra",
   expect(await pdf.element().getAttribute("accept")).toBe("application/pdf");
   await pdf.setFiles([]);
   await expect(page.getByRole("button", { name: "Photographier", exact: true })).toBeEnabled();
-  await page.getByRole("button", { name: "Revenir", exact: true }).click();
+  await page.getByRole("button", { name: "Fermer", exact: true }).click();
   await expect(page).toHaveURL(/\/pme$/);
 });
 

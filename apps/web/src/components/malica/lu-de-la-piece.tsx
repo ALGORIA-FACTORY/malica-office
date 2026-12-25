@@ -8,7 +8,8 @@
  * montant que la lecture n'a pas rendu se dit « non lu » (jamais le silence).
  *
  * Aucun calcul ici : chaque montant est la chaîne décimale que le Socle a rendue,
- * mise en forme pour la langue (`montant`). Chaque ligne se corrige sur la fiche.
+ * mise en forme pour la langue (`montant`). Chaque ligne dit SON champ à qui la touche : la
+ * vérification ouvre la bonne feuille, sans quitter le parcours (25 décembre 2026).
  */
 import { createContext, useContext } from "react";
 
@@ -22,6 +23,9 @@ export type PieceAVerifier = Pick<
   PieceLue,
   "emetteur" | "dateDocument" | "kind" | "total" | "devise" | "retenue" | "typeLu" | "typeSansTotal"
 > & { ht?: string | null; tva?: string | null };
+
+/** La ligne du type : elle ouvre la feuille « Qu'est-ce que c'est ? », pas un crayon. */
+export const CHAMP_DU_TYPE = "type";
 
 /** Les cases que le jugement dit « à vérifier », encore à régler (vide : rien à dire). */
 const AUCUNE: ReadonlySet<string> = new Set();
@@ -96,7 +100,8 @@ export function LuDeLaPiece({
    * (`referentiel.typesDeDocument`). Nul : le référentiel ne le nomme pas, le code se dit.
    */
   libelleDuType?: string | null | undefined;
-  onCorriger: () => void;
+  /** La ligne touchée, par le chemin de la lecture qu'elle montre (`document_date`…), ou `type`. */
+  onCorriger: (champ: string) => void;
   /** Les chemins que le jugement dit « à vérifier » et que personne n'a réglés. */
   aVerifier?: ReadonlySet<string> | undefined;
 }) {
@@ -121,15 +126,19 @@ export function LuDeLaPiece({
           k={t("pme.extract.issuer")}
           v={p.emetteur}
           champs={["issuer"]}
-          onCorriger={onCorriger}
+          onCorriger={() => onCorriger("issuer")}
         />
         <LigneLue
           k={t("pme.extract.date")}
           v={jour(p.dateDocument)}
           champs={["document_date"]}
-          onCorriger={onCorriger}
+          onCorriger={() => onCorriger("document_date")}
         />
-        <LigneLue k={t("pme.capture.lu.type")} v={typeDit} onCorriger={onCorriger} />
+        <LigneLue
+          k={t("pme.capture.lu.type")}
+          v={typeDit}
+          onCorriger={() => onCorriger(CHAMP_DU_TYPE)}
+        />
         {typee ? null : (
           <>
             <LigneLue
@@ -137,14 +146,14 @@ export function LuDeLaPiece({
               v={avecDevise(p.ht)}
               mono
               champs={["totals.base_ht"]}
-              onCorriger={onCorriger}
+              onCorriger={() => onCorriger("totals.base_ht")}
             />
             <LigneLue
               k={t("pme.extract.vat")}
               v={avecDevise(p.tva)}
               mono
               champs={["totals.vat"]}
-              onCorriger={onCorriger}
+              onCorriger={() => onCorriger("totals.vat")}
             />
           </>
         )}
@@ -154,21 +163,21 @@ export function LuDeLaPiece({
               k={t("pme.extract.totalAvantRetenue")}
               v={avecDevise(p.retenue.totalTtc)}
               mono
-              onCorriger={onCorriger}
+              onCorriger={() => onCorriger("totals.ttc")}
             />
             <LigneLue
               k={t("pme.extract.retenue")}
               v={avecDevise(p.retenue.montant)}
               mono
               champs={["totals.withholding"]}
-              onCorriger={onCorriger}
+              onCorriger={() => onCorriger("totals.withholding")}
             />
             <LigneLue
               k={t("pme.extract.netAPayer")}
               v={avecDevise(p.total)}
               mono
               champs={["totals.ttc"]}
-              onCorriger={onCorriger}
+              onCorriger={() => onCorriger("totals.ttc")}
             />
           </>
         ) : (
@@ -177,7 +186,7 @@ export function LuDeLaPiece({
             v={avecDevise(p.total)}
             mono
             champs={["totals.ttc"]}
-            onCorriger={onCorriger}
+            onCorriger={() => onCorriger("totals.ttc")}
           />
         )}
       </div>
