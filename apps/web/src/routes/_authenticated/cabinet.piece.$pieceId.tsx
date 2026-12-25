@@ -36,6 +36,7 @@ import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context"
 import { DocumentView } from "@/components/malica/document-view";
 import { ControlesComptables } from "@/components/malica/controles-comptables";
 import { DoutesDeLecture } from "@/components/malica/doutes-de-lecture";
+import { deviseAConfirmer } from "@/lib/devise-de-la-piece";
 import { CIBLE_DES_GESTES, EcritureDuCabinet } from "@/components/malica/ecriture-du-cabinet";
 import { EcritureDuConfrere } from "@/components/malica/ecriture-du-confrere";
 import { PanneauRetourne, type RetourEnvoye } from "@/components/malica/envoye";
@@ -827,6 +828,13 @@ function CabinetReviewDeLaPiece() {
   const enTete = vueDeLaChemise
     ? titreDeLaChemise(vueDeLaChemise, mise, typeDeLaPiece?.libelle ?? null)
     : null;
+  // Un montant sans devise ne se dit pas : le titre dit ce qui manque.
+  const suiteDuTitre =
+    vivante === null && deviseAConfirmer(proposition.data)
+      ? t("cab.devise.enTitre")
+      : enTete
+        ? enTete.suite
+        : dansLaFile?.libelle;
   const chemiseLue = releveEnRevue
     ? (releve?.importable ?? false)
     : vueDeLaChemise !== null && toutEstRenseigne(vueDeLaChemise);
@@ -940,12 +948,7 @@ function CabinetReviewDeLaPiece() {
               luPourDecision?.issuer ??
               dansLaFile?.clientName ??
               t("cab.review.title")}
-            {(enTete ? enTete.suite : dansLaFile?.libelle) ? (
-              <span className="cb-revue-titre-suite">
-                {" "}
-                · {enTete ? enTete.suite : dansLaFile?.libelle}
-              </span>
-            ) : null}
+            {suiteDuTitre ? <span className="cb-revue-titre-suite"> · {suiteDuTitre}</span> : null}
           </h1>
           {/*
            * Une pièce qui en répète une autre arrivée avant (staging, 30

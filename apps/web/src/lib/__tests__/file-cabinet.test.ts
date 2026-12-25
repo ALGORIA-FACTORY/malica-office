@@ -116,6 +116,7 @@ describe("les piles de la file", () => {
     expect(pileDe({ ...jugee, sensEtabli: true })).toBe("pretes");
     // Un achat à la nature inconnue : `valider` le refuse, il n'est donc pas prêt.
     expect(pileDe({ ...jugee, sensEtabli: true, natureAChoisir: true })).toBe("a_completer");
+    expect(pileDe({ ...jugee, sensEtabli: true, deviseAConfirmer: true })).toBe("a_completer");
     for (const code of [
       "total_absent",
       "total_en_ecart",

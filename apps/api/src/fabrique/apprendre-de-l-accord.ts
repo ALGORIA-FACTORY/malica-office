@@ -46,6 +46,7 @@ import type { PageToken } from "@malica/socle/ports/malica";
 import type { Requete } from "../db.ts";
 import { TOLERANCE_DE_LIGNE } from "../malica/lecture/recoller-les-milliers.ts";
 import { lireLesDevises } from "../scan/analyse.ts";
+import { CHAMP_DE_LA_DEVISE } from "../scan/precisions-de-lecture.ts";
 import { etatsDuDernierJugement } from "../scan/proposition.ts";
 
 import { CHAMPS_DE_PIECE, REFERENCES_QUI_TRANCHENT_LE_SENS } from "./recette.ts";
@@ -363,12 +364,20 @@ export async function apprendreDeLAccord(db: Requete, pieceId: string): Promise<
     ),
   );
   const devises = await lireLesDevises(db);
-  const decidee = deviseDeLaPiece(
-    typeof payload["currency"] === "string" ? payload["currency"] : null,
-    montantsCites.map((t) => t.text),
-    devises[0]?.marques ?? [],
-    piece.currency,
+  // La devise qu'une personne a dite l'emporte.
+  const { rows: dites } = await db.query<{ valeur: string }>(
+    `select valeur from precisions_v where piece_id = $1 and champ = $2
+      order by decided_at desc limit 1`,
+    [pieceId, CHAMP_DE_LA_DEVISE],
   );
+  const code =
+    dites[0]?.valeur ??
+    deviseDeLaPiece(
+      typeof payload["currency"] === "string" ? payload["currency"] : null,
+      montantsCites.map((t) => t.text),
+      devises[0]?.marques ?? [],
+      piece.currency,
+    ).code;
   const bilan = ceQueLaPieceApprend({
     documentKind: piece.document_kind,
     tokens: plan,
@@ -376,7 +385,7 @@ export async function apprendreDeLAccord(db: Requete, pieceId: string): Promise<
     etats: await etatsDuDernierJugement(db, pieceId),
     tranches,
     matricule: typeof matricule === "string" ? matricule : null,
-    devise: decidee.code === null ? null : (devises.find((d) => d.code === decidee.code) ?? null),
+    devise: devises.find((d) => d.code === code) ?? null,
   });
   if (!bilan.apprend) return { inscrit: false, raison: bilan.raison };
   const { rows } = await db.query<{ id: string | null }>(

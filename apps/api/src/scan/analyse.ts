@@ -27,6 +27,7 @@
 import { PackUnavailable } from "@malica/socle/juridictions/tn";
 import {
   deviseDeLaPiece,
+  devisesDesLignes,
   type DeviseLue,
   type MarqueDeDevise,
 } from "@malica/socle/montant-imprime";
@@ -72,9 +73,10 @@ import {
   normaliserMontants,
   tauxNul,
   type EntreeMontants,
+  type OrigineDeLaDevise,
   type ResultatNormalisation,
 } from "./normaliser-montants.ts";
-import { appliquerLesPrecisions } from "./precisions-de-lecture.ts";
+import { appliquerLesPrecisions, CHAMP_DE_LA_DEVISE } from "./precisions-de-lecture.ts";
 import { retrouverLesTauxDesLignes } from "./taux-par-ligne.ts";
 import {
   lireLesReglagesComptables,
@@ -314,6 +316,15 @@ export interface LectureAJuger {
    * 2026) : une facture dont aucun article n'a été lu n'a pas de ligne où le poser.
    */
   codeDeTvaDit?: string | null;
+  /** La devise que la personne a dite (`currency`, R7) : elle l'emporte sur toute lecture. */
+  deviseDite?: string | null;
+  /**
+   * La devise du payload n'a pas été lue : le contrat en veut une, la lecture y a mis celle du
+   * dossier (drapeau `DEVISE_PAR_DEFAUT`). Absent : la lecture ne le dit pas.
+   */
+  deviseParDefaut?: boolean;
+  /** Les devises que la page imprime, hors des mentions du capital (`devisesDeLaPage`). */
+  devisesDeLaPage?: readonly string[];
   /**
    * Deux champs sont-ils cités à des endroits DIFFÉRENTS de la pièce ? Une base et un total égaux
    * ne prouvent une TVA nulle que s'ils sont deux montants imprimés, pas un seul cité deux fois.
@@ -408,12 +419,134 @@ const sensRetenu = (
 ): string | null =>
   l.sensDit ?? l.payload.document_kind ?? sensRetenuDeLaPiece({ ...l.typeDeLaPiece })?.sens ?? null;
 
+/** Le texte imprimé des montants cités, à côté desquels une devise s'imprime. */
+const textesDesMontants = (l: LectureAJuger): Array<string | null> =>
+  [
+    ...(l.payload.lines ?? []).map((_, i) => `lines[${i}].base_ht`),
+    "totals.base_ht",
+    "totals.vat",
+    "totals.ttc",
+    "totals.withholding",
+    ...(l.payload.other_charges ?? []).map((_, i) => `other_charges[${i}].amount`),
+  ].map((champ) => l.imprime(champ));
+
+/** La devise d'une lecture : son code, son origine ; sans code, la raison. */
+type DeviseJugee = { origine: OrigineDeLaDevise } & (
+  { code: string } | { code: null; raison: string }
+);
+
+/**
+ * La devise de la pièce, et ce qui la prouve (25 décembre 2026). Pure.
+ *
+ * Celle qu'une personne a dite l'emporte. Sinon la règle est `deviseDeLaPiece`, sur les montants
+ * cités. Quand elle ne trouve rien et retombe sur le dossier, la PAGE est relue : si elle
+ * n'imprime que la devise du dossier (« arrêtée à la somme de cent dinars »), c'est elle ; sinon
+ * la devise est à confirmer. Les montants se lisent alors dans celle du dossier, et aucune
+ * écriture ne se propose : une devise étrangère vue ailleurs sur la page ne se prend pas seule.
+ */
+function jugerLaDevise(
+  l: LectureAJuger,
+  r: ReferentielDuJugement,
+  textes: readonly (string | null)[],
+): DeviseJugee {
+  if (l.deviseDite)
+    return {
+      code: l.deviseDite,
+      origine: { source: "dite", aConfirmer: false, imprimees: [] },
+    };
+  const marques = r.devises[0]?.marques ?? [];
+  const lue = l.deviseParDefaut ? null : l.payload.currency;
+  const d = deviseDeLaPiece(lue, textes, marques, r.deviseDuDossier);
+  if (d.code === null) {
+    const total = l.imprime("totals.ttc");
+    const duTotal = devisesDesLignes([total ?? ""], marques, []);
+    return {
+      code: null,
+      raison: d.raison,
+      origine: {
+        source: null,
+        aConfirmer: true,
+        imprimees: d.imprimees.map((code) => ({
+          code,
+          total: duTotal.length === 1 && duTotal[0] === code ? total : null,
+        })),
+      },
+    };
+  }
+  const page = l.devisesDeLaPage ?? [];
+  const pageDuDossier = page.length === 1 && page[0] === r.deviseDuDossier;
+  const certaine = (source: OrigineDeLaDevise["source"]): DeviseJugee => ({
+    code: d.code,
+    origine: { source, aConfirmer: false, imprimees: [] },
+  });
+  if (d.source === "lue") {
+    const citee = devisesDesLignes(
+      textes.map((t) => t ?? ""),
+      marques,
+      [],
+    ).includes(d.code);
+    if (d.code !== r.deviseDuDossier || citee || page.includes(d.code)) return certaine("lue");
+    // Lue, mais imprimée nulle part. Une page sans aucune devise garde son écriture, au nom du
+    // dossier ; une page qui n'imprime qu'une AUTRE devise contredit la lecture : à confirmer.
+    if (page.length === 0) return certaine("dossier");
+  }
+  if (d.source === "imprimee") return certaine("imprimee");
+  if (pageDuDossier) return certaine("imprimee");
+  return {
+    code: d.code,
+    origine: {
+      source: "dossier",
+      aConfirmer: true,
+      imprimees: page.map((code) => ({ code, total: null })),
+    },
+  };
+}
+
+/** Deux jetons sur la même ligne imprimée : leurs hauteurs se recouvrent de moitié au moins. */
+const surLaMemeLigne = (a: PageToken, b: PageToken) =>
+  a.page === b.page &&
+  Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) >= 0.5 * Math.min(a.y1 - a.y0, b.y1 - b.y0);
+
+/** Le texte de la pièce, ligne imprimée par ligne imprimée, toutes pages. */
+function lignesImprimees(plan: readonly PageToken[]): string[] {
+  const lignes: PageToken[][] = [];
+  for (const t of [...plan].sort((a, b) => a.page - b.page || a.y0 - b.y0)) {
+    const ligne = lignes.findLast((x) => surLaMemeLigne(x[0]!, t));
+    if (ligne) ligne.push(t);
+    else lignes.push([t]);
+  }
+  return lignes.map((x) =>
+    x
+      .sort((a, b) => a.ordinal - b.ordinal)
+      .map((t) => t.text)
+      .join(" "),
+  );
+}
+
+/** Les repères d'une ligne qui ne parle pas des montants de la pièce (`ref.mentions_hors_devise`). */
+async function lireLesMentionsHorsDevise(db: Requete): Promise<string[]> {
+  const { rows } = await db.query<{ forme: string }>(
+    `select forme from ref.mentions_hors_devise order by forme collate "C"`,
+  );
+  return rows.map((r) => r.forme);
+}
+
 /**
  * Normaliser les montants d'une lecture, depuis le texte IMPRIMÉ de ses
  * champs cités et le référentiel daté. Pure.
  */
 function normaliserLaLecture(l: LectureAJuger, r: ReferentielDuJugement): ResultatNormalisation {
-  const { payload, imprime: brut } = l;
+  const { payload } = l;
+  /*
+   * La personne a dit la devise : un montant imprimé dans une AUTRE ne se lit pas à sa valeur
+   * faciale (« 4 080,000 TND » n'est pas 4 080 euros). Il manque, et se saisit.
+   */
+  const brut = (champ: string): string | null => {
+    const texte = l.imprime(champ);
+    if (!l.deviseDite || texte === null) return texte;
+    const autre = devisesDesLignes([texte], r.devises[0]?.marques ?? [], []);
+    return autre.some((d) => d !== l.deviseDite) ? null : texte;
+  };
   const p = r.parametres;
   const lignes = payload.lines ?? [];
   const droits = payload.other_charges ?? [];
@@ -485,20 +618,7 @@ function normaliserLaLecture(l: LectureAJuger, r: ReferentielDuJugement): Result
    * décide d'une devise non lue, contredit une devise lue, et seule une pièce
    * qui n'imprime AUCUNE marque prend celle du dossier.
    */
-  const textes = [
-    ...lignes.map((_, i) => brut(`lines[${i}].base_ht`)),
-    brut("totals.base_ht"),
-    brut("totals.vat"),
-    brut("totals.ttc"),
-    brut("totals.withholding"),
-    ...droits.map((_, i) => brut(`other_charges[${i}].amount`)),
-  ];
-  const decidee = deviseDeLaPiece(
-    payload.currency,
-    textes,
-    r.devises[0]?.marques ?? [],
-    r.deviseDuDossier,
-  );
+  const decidee = jugerLaDevise(l, r, textesDesMontants(l));
   if (decidee.code === null) return rien(decidee.raison, null);
   const devise = decidee.code;
   const deLaPiece = r.devises.find((d) => d.code === devise);
@@ -885,7 +1005,10 @@ export function jugerLaLecture(
   verdict: string;
   motifs: Analyse["motifs"];
 } {
-  const normalisation = normaliserLaLecture(l, r);
+  const normalisation: ResultatNormalisation = {
+    ...normaliserLaLecture(l, r),
+    origineDeLaDevise: jugerLaDevise(l, r, textesDesMontants(l)).origine,
+  };
   const refs = l.payload.references ?? {};
   const aControler: PieceAControler = {
     documentKind: sensRetenu(l),
@@ -981,7 +1104,7 @@ export function jugerLaLecture(
  * valeur à écrire. Une analyse posée avant ce marqueur le porte NUL : elle
  * est périmée par définition.
  */
-export const REGLES_DU_JUGEMENT = "2026-12-24.85ab227669c5";
+export const REGLES_DU_JUGEMENT = "2026-12-25.2e79ff2204c6";
 
 /*
  * Les référentiels de MOTS que le jugement compare au texte imprimé, et que la
@@ -1000,7 +1123,9 @@ export const REGLES_DU_JUGEMENT = "2026-12-24.85ab227669c5";
  */
 const REFERENTIELS_DU_JUGEMENT = [
   "ref.biens_immobilisables",
+  "ref.devises_marques",
   "ref.exclusions_de_deduction",
+  "ref.mentions_hors_devise",
   "ref.titres_de_piece",
 ] as const;
 
@@ -1312,6 +1437,7 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
    * jetons, avec le sens confirmé, et le matricule du dossier place les parties
    * (`parties-selon-le-sens.ts`). Sans sens confirmé, la lecture fait foi.
    */
+  const devises = await lireLesDevises(db);
   const lues = payload.references ?? {};
   const places = await partiesSelonLeSens(db, {
     tenantId: piece.tenant_id,
@@ -1331,7 +1457,7 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
       matricule: identiteDuDossier(org.legal_id, org.identifiant_unique, formatDuMatricule),
       raisonSociale: org.name,
     },
-    devise: (await lireLesDevises(db)).find((d) => d.code === org.currency),
+    devise: devises.find((d) => d.code === org.currency),
     formatDuMatricule,
   });
   const payloadJuge: PayloadLu = places
@@ -1361,9 +1487,11 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
       order by champ, decided_at desc`,
     [pieceId],
   );
+  const deviseDite = saisies.find((s) => s.champ === CHAMP_DE_LA_DEVISE)?.valeur ?? null;
+  // La devise dite d'abord : c'est la sienne que les montants saisis suivent.
   const deLaDevise = saisies.length
-    ? (await lireLesDevises(db)).find(
-        (d) => d.code === (payloadJuge.currency?.toUpperCase() || org.currency),
+    ? devises.find(
+        (d) => d.code === (deviseDite ?? (payloadJuge.currency?.toUpperCase() || org.currency)),
       )
     : undefined;
   const corrige = deLaDevise
@@ -1398,6 +1526,13 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
     // corrigé, la date dite au crayon, et les montants corrigés
     // (8 décembre 2026), que le calcul juge encore (`lecture-par-champ.ts`).
     codeDeTvaDit: saisies.find((s) => s.champ === "totals.tax_code")?.valeur ?? null,
+    deviseDite,
+    deviseParDefaut: (extraction.flags ?? []).some((f) => f.code === "DEVISE_PAR_DEFAUT"),
+    devisesDeLaPage: devisesDesLignes(
+      lignesImprimees(plan),
+      devises[0]?.marques ?? [],
+      await lireLesMentionsHorsDevise(db),
+    ),
     citesSeparement: (a, b) => {
       // Un montant que la personne a saisi est le sien, pas une citation.
       const dit = saisies.some((s) => s.champ === a || s.champ === b);
@@ -1479,7 +1614,7 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
   const referentielDuJugement: ReferentielDuJugement = {
     parametres: p,
     // La devise de la PIÈCE se décide au jugement (`deviseDeLaPiece`).
-    devises: await lireLesDevises(db),
+    devises,
     titres: await lireLesTitres(db),
     mentionsDuTauxNul: await lireLesMentionsDuTauxNul(db),
     titresDePiece: await lireLesTitresDePiece(db),

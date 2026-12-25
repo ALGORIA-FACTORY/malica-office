@@ -50,12 +50,15 @@ export interface ArticleLu {
 
 /** La part du payload que les précisions touchent. */
 interface PayloadPrecisable {
+  currency?: string | null;
   lines?: Array<{ base_ht?: string | null; vat_amount?: string | null }>;
   articles?: ArticleLu[];
   other_charges?: Array<{ amount?: string | null }>;
   totals?: Totaux;
 }
 
+/** La devise de la pièce, dite par une personne (25 décembre 2026) : elle l'emporte sur la lecture. */
+export const CHAMP_DE_LA_DEVISE = "currency";
 const TOTAL = /^totals\.(base_ht|vat|ttc|withholding)$/;
 const DROIT = /^other_charges\[(\d{1,3})\]\.amount$/;
 const ARTICLE = /^articles\[(\d{1,3})\]\.(designation|quantity|unit_price_ht|total_ht|tax_code)$/;
@@ -67,11 +70,15 @@ const LIGNE = /^lines\[(\d{1,3})\]\.(base_ht|vat_amount)$/;
  * séparateur de la devise, et les décimales de la devise — « 2850.000 » devient
  * « 2850,000 ». Sans décimales, « 2850 » se lirait en dinars ou en millimes ;
  * avec, il n'a qu'une lecture.
+ *
+ * Des décimales que la devise n'a pas ne se coupent pas : un montant dit en dinars (« 100,555 »),
+ * relu en euros après que la devise a changé, ne devient jamais « 100,55 ». Il s'écrit tel quel, et
+ * le moteur ne sait pas le lire dans cette devise : il est à redire.
  */
 function imprimeLaSaisie(canonique: string, forme: FormeDeLaDevise): string {
   const [entier = "0", fraction = ""] = canonique.split(".");
-  const complete = fraction.padEnd(forme.decimales, "0").slice(0, forme.decimales);
-  return forme.decimales > 0 ? `${entier}${forme.separateur}${complete}` : entier;
+  const complete = fraction.replace(/0+$/u, "").padEnd(forme.decimales, "0");
+  return complete !== "" ? `${entier}${forme.separateur}${complete}` : entier;
 }
 
 /**
@@ -90,7 +97,7 @@ export function appliquerLesPrecisions<P extends PayloadPrecisable>(
     const droit = DROIT.exec(p.champ);
     const article = ARTICLE.exec(p.champ);
     const ligne = LIGNE.exec(p.champ);
-    if (TOTAL.test(p.champ)) dites.set(p.champ, p.valeur);
+    if (TOTAL.test(p.champ) || p.champ === CHAMP_DE_LA_DEVISE) dites.set(p.champ, p.valeur);
     // Un taux que la lecture n'a pas relevé ne se précise pas : l'index d'une autre lecture ne
     // désigne pas le même taux.
     else if (ligne && Number(ligne[1]) < (payload.lines?.length ?? 0)) dites.set(p.champ, p.valeur);
@@ -113,6 +120,7 @@ export function appliquerLesPrecisions<P extends PayloadPrecisable>(
   const seulHt = (payload.lines?.length ?? 0) <= 1;
   const rendu: P = {
     ...payload,
+    ...(dites.has(CHAMP_DE_LA_DEVISE) ? { currency: dites.get(CHAMP_DE_LA_DEVISE) } : {}),
     totals,
     other_charges: payload.other_charges?.map((d, i) => {
       const v = dites.get(`other_charges[${i}].amount`);

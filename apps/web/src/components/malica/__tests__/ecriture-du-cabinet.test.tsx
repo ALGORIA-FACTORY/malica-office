@@ -238,6 +238,18 @@ const nomDuChamp = (champ: string, rang: number) =>
   `cab.ecriture.ligne.champ ${JSON.stringify({ champ, n: rang + 1 })}`;
 
 describe("une pièce en devise, côté comptable", () => {
+  it("devise à confirmer : la carte la demande, et rien ne s'inscrit avant", () => {
+    monter({
+      ok: false,
+      raison: "La devise est à confirmer.",
+      raisonCode: "devise_a_confirmer",
+      devise: { code: null, origine: null, dossier: "TND", imprimees: [], choix: ["TND", "EUR"] },
+    } as PropositionDePiece);
+    expect(screen.getByText("cab.devise.aucune")).toBeTruthy();
+    expect(screen.queryByText("cab.ecriture.rien")).toBeNull();
+    expect(screen.getAllByText("cab.devise.manque").length).toBeGreaterThan(0);
+  });
+
   beforeEach(() => vi.resetAllMocks());
   afterEach(cleanup);
 
@@ -264,7 +276,9 @@ describe("une pièce en devise, côté comptable", () => {
   it("convertie : le cours appliqué se lit, et chaque ligne dit son montant d'origine", () => {
     monter(CONVERTIE);
     expect(screen.getByText(/^cab\.cours\.applique/).textContent).toContain('"source":"BCT"');
-    expect(screen.getAllByText(/EUR ×/)).toHaveLength(2);
+    // Chaque ligne, et le total converti en tête de l'écriture (25 décembre 2026).
+    expect(screen.getAllByText(/EUR ×/)).toHaveLength(3);
+    expect(screen.getByText(/TND$/, { selector: "strong" })).toBeTruthy();
     // Corriger le taux ouvre le même formulaire.
     fireEvent.click(screen.getByRole("button", { name: "cab.cours.corriger" }));
     expect(screen.getByRole("button", { name: "cab.cours.enregistrer" })).toBeTruthy();

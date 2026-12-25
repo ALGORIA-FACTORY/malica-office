@@ -196,6 +196,12 @@ export interface ReadFlag {
      * « 100,00 € » partait en dinars). Le jugement refuse ; le cabinet saisit.
      */
     | "DEVISE_INCOHERENTE"
+    /**
+     * Aucune devise n'est lue à côté des montants : la lecture s'est faite dans celle du dossier,
+     * faute de mieux (25 décembre 2026). Le jugement la fait confirmer, à moins que la page ne
+     * l'imprime ailleurs. Sans ce drapeau, un défaut se relisait comme une devise lue.
+     */
+    | "DEVISE_PAR_DEFAUT"
     | "DATE_UNREADABLE"
     | "DERIVED_BY_SOCLE"
     /**

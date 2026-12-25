@@ -41,9 +41,9 @@ const PIED: PageToken[] = [
   jeton(2, "119,00 €", 0.7),
 ];
 
-const lire = (currency: string | null) =>
+const lire = (currency: string | null, tokens = PIED) =>
   buildExtractFromTokenPlan({
-    tokens: PIED,
+    tokens,
     selection: {
       issuer: null,
       document_date: null,
@@ -73,6 +73,17 @@ describe("la devise imprimée décide", () => {
       lu.flags.some((f) => f.code === "DEVISE_INCOHERENTE"),
       false,
     );
+  });
+
+  it("aucune devise lue ni imprimée : celle du dossier s'écrit, et le drapeau dit qu'elle n'est pas lue", () => {
+    const sansMarque = PIED.map((t) => ({ ...t, text: t.text.replace(" €", "0") }));
+    const parDefaut = (lu: ReturnType<typeof lire>) =>
+      lu.flags.some((f) => f.field === "currency" && f.code === "DEVISE_PAR_DEFAUT");
+    const lu = lire(null, sansMarque);
+    assert.equal(lu.extract["currency"], "TND");
+    assert.equal(parDefaut(lu), true);
+    assert.equal(parDefaut(lire("TND", sansMarque)), false);
+    assert.equal(parDefaut(lire(null)), false);
   });
 
   it("des dinars lus, des euros imprimés : la devise ne se décide pas, et le drapeau le dit", () => {
