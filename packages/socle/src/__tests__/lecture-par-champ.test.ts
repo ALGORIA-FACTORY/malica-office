@@ -282,6 +282,14 @@ describe("ce que le jugement met encore en défaut après la main d'une personne
     expect(controlesNonTranches(["coherence_dates"], ["document_date"])).toEqual([]);
   });
 
+  it("un chiffre d'article tranche l'arithmétique, sa désignation non", () => {
+    for (const cle of ["quantity", "unit_price_ht", "total_ht", "tax_code"])
+      expect(controlesNonTranches(["coherence_arithmetique"], [`articles[0].${cle}`])).toEqual([]);
+    expect(controlesNonTranches(["coherence_arithmetique"], ["articles[0].designation"])).toEqual([
+      "coherence_arithmetique",
+    ]);
+  });
+
   it("une valeur ne tranche que ce qu'elle met en cause", () => {
     expect(controlesNonTranches(["coherence_arithmetique"], ["issuer", "document_date"])).toEqual([
       "coherence_arithmetique",

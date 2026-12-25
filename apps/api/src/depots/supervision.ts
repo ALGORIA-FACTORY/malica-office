@@ -13,7 +13,7 @@
 import type { Requete } from "../db.ts";
 import type { GesteDeRetour, SortieDeBibliotheque } from "@malica/socle/ports/repositories";
 import { alerteDeLecture } from "@malica/socle/alerte-de-lecture";
-import { MOTIF_DES_MONTANTS } from "@malica/socle/lecture-par-champ";
+import { MOTIF_DU_CALCUL } from "@malica/socle/lecture-par-champ";
 import { etatDeLaRevue } from "@malica/socle/etat-de-la-revue";
 import { CLE_CONFIANCE_GLOBALE } from "@malica/socle/contracts/extract.v1";
 import { A_TRAITER, type StatutCabinet } from "@malica/socle/statut-d-envoi";
@@ -440,7 +440,7 @@ export const supervision = {
         CLE_CONFIANCE_GLOBALE,
         retenues,
         deReleve.map((d) => d.code),
-        MOTIF_DES_MONTANTS,
+        MOTIF_DU_CALCUL,
       ],
     );
 

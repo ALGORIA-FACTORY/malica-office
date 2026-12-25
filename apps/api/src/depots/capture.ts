@@ -24,7 +24,7 @@ import { depuisUniteMineure, enUnitesExactes } from "@malica/socle/somme-decimal
  */
 
 import { alerteDeLecture } from "@malica/socle/alerte-de-lecture";
-import { MOTIF_DES_MONTANTS } from "@malica/socle/lecture-par-champ";
+import { MOTIF_DU_CALCUL } from "@malica/socle/lecture-par-champ";
 import {
   construireLaVue,
   GRILLE_DE_LA_PIECE_NON_RECONNUE,
@@ -751,7 +751,7 @@ async function piecesLuesDe(
               where a.piece_id = t.id
               order by a.created_at desc limit 1
            ) j`,
-        [ids, MOTIF_DES_MONTANTS],
+        [ids, MOTIF_DU_CALCUL],
       )
     : { rows: [] };
   const jugesParPiece = new Map(

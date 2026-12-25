@@ -62,12 +62,20 @@ const CHAMP_DATE = "document_date";
 const CHAMP_EMETTEUR = "issuer";
 const MONTANT = /^(totals\.|lines\[\d+\]\.|other_charges\[\d+\]\.)/;
 
-/** Le motif des champs de montant, tel que PostgreSQL le lit aussi (`champ ~ motif`). */
-export const MOTIF_DES_MONTANTS = MONTANT.source;
+/**
+ * Ce qu'une personne donne et qui entre dans le calcul : les montants, et sur un article sa
+ * quantité, son prix, son total et son taux. Sa désignation n'y entre pas.
+ */
+const ENTRE_DANS_LE_CALCUL = new RegExp(
+  `${MONTANT.source}|^articles\\[\\d+\\]\\.(quantity|unit_price_ht|total_ht|tax_code)$`,
+);
+
+/** Le même motif, tel que PostgreSQL le lit aussi (`champ ~ motif`). */
+export const MOTIF_DU_CALCUL = ENTRE_DANS_LE_CALCUL.source;
 
 /** Les contrôles qu'une valeur donnée par une personne tranche, et le champ qui les tranche. */
 const TRANCHE_PAR: Readonly<Record<string, (champ: string) => boolean>> = {
-  coherence_arithmetique: (champ) => MONTANT.test(champ),
+  coherence_arithmetique: (champ) => ENTRE_DANS_LE_CALCUL.test(champ),
   coherence_dates: (champ) => champ === CHAMP_DATE,
 };
 
