@@ -36,6 +36,7 @@ import {
   type Passe,
   type RaisonDuRattrapage,
 } from "./etapes-de-lecture.ts";
+import { drapeauDesPagesNonLues } from "../../scan/pages-non-lues.ts";
 import { erreurAuJournal, lireLaChaine } from "./designation.ts";
 import { creerDesignateurDeRecette } from "./par-recette.ts";
 import { buildExtractFromTokenPlan } from "./read-piece.ts";
@@ -63,6 +64,8 @@ interface ContexteLecture {
     typeDeclare?: string;
     /** La grille choisie au crayon parmi celles d'un même type, s'il y en a une. */
     grilleChoisie?: string;
+    /** Les pages que la dernière lecture n'a pas lues (`pagesNonLuesDe`). */
+    pagesNonLues?: number;
   };
   packId: string;
   /** La devise du dossier. */
@@ -248,10 +251,11 @@ export async function relireSousLeTypeChoisi(
   ]);
   noterLObjet({ tenant: contexte.piece.tenantId, piece: pieceId });
   if (plan.length === 0) return { issue: "jamais_lue" };
-  const issue = await sudokuDeLaPiece(api, pieceId, contexte).relireSousLeType(
-    plan,
-    RELEVE_DE_LA_BASE,
-  );
+  const issue = await sudokuDeLaPiece(api, pieceId, contexte).relireSousLeType(plan, {
+    ...RELEVE_DE_LA_BASE,
+    // Une pièce lue à moitié le reste, quel que soit son type.
+    pagesNonLues: contexte.piece.pagesNonLues ?? 0,
+  });
   return { issue };
 }
 
@@ -718,9 +722,15 @@ function lectureAPersister(pieceId: string, packId: string, read: VisionRead, bu
   // transaction. Une lecture persistée sans ses articles n'existe plus.
   // Un sens indéterminé n'est pas une lecture ratée : c'est une question
   // posée à la personne. On la marque pour que l'écran la pose.
-  const flags = extract.document_kind
-    ? built.flags
-    : [...built.flags, { field: "document_kind", code: "direction.incertaine" }];
+  // Des pages non lues se gardent avec la lecture : le jugement et la relecture sous un autre
+  // type les y retrouvent (`pagesNonLuesDe`).
+  const flags = [
+    ...built.flags,
+    ...(extract.document_kind
+      ? []
+      : [{ field: "document_kind", code: "direction.incertaine" as const }]),
+    ...(read.pagesNonLues ? [drapeauDesPagesNonLues(read.pagesNonLues)] : []),
+  ];
 
   return {
     flags,

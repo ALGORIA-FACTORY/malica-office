@@ -66,6 +66,7 @@ import {
   lireLesTitresDePiece,
   type MentionDuTauxNul,
 } from "./mention-du-taux-nul.ts";
+import { pagesNonLuesDe } from "./pages-non-lues.ts";
 import { partiesSelonLeSens } from "./parties-selon-le-sens.ts";
 import {
   candidatsMontant,
@@ -326,6 +327,8 @@ export interface LectureAJuger {
    * la personne (`lecture-par-champ.ts`).
    */
   luParIa?: readonly string[];
+  /** Les pages de la pièce que la lecture n'a pas lues (`pagesNonLuesDe`). */
+  pagesNonLues?: number;
 }
 
 /** Ce que le référentiel daté dit, pour juger cette lecture-là. */
@@ -912,6 +915,7 @@ export function jugerLaLecture(
       : {}),
     ...(l.donnes?.length ? { donnesParLaPersonne: l.donnes } : {}),
     ...(l.luParIa?.length ? { luParIa: l.luParIa } : {}),
+    ...(l.pagesNonLues ? { pagesNonLues: l.pagesNonLues } : {}),
     reception: { doublonDe: l.doublonDe, recueLe: l.recueLe },
     // Le sens CONFIRMÉ par la personne (20 octobre 2026), qu'il redise la
     // lecture ou la corrige : c'est lui qui est retenu (voir plus haut).
@@ -1135,7 +1139,7 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
     id: string;
     payload: Record<string, unknown>;
     confiance_par_champ: Record<string, number>;
-    flags: Array<{ field?: unknown; code?: unknown }> | null;
+    flags: Array<{ field?: unknown; code?: unknown; detail?: unknown }> | null;
   }>(
     `select id, payload, confiance_par_champ, flags from capture.extractions
       where piece_id = $1 order by created_at desc limit 1`,
@@ -1392,6 +1396,7 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
     // Les jetons seuls, sans la désignation : la confiance de chaque champ, telle que le relevé la donne.
     confianceDesJetons: confianceParChamp(cites, plan, NEUTRE_DU_MINIMUM),
     luParIa: champsLusParIa(extraction.flags),
+    pagesNonLues: pagesNonLuesDe(extraction.flags),
     doublonDe: piece.doublon_de,
     ...(corrige ? { saisis: new Set(saisies.map((s) => s.champ)) } : {}),
     // Ce que la personne a donné au crayon à la place de la lecture (3 décembre 2026) : le nom

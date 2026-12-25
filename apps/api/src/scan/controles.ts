@@ -112,6 +112,12 @@ export interface PieceAControler {
   donnesParLaPersonne?: readonly string[];
   /** Les champs qui citent un jeton lu par un modèle de vision (`analyse.ts`, `champsLusParIa`). */
   luParIa?: readonly string[];
+  /**
+   * Les pages de la pièce que la lecture n'a pas lues. Au-dessus de zéro, ni le calcul ni un
+   * recoupement ne prouve : une page manquante peut porter une autre ligne, ou le vrai total. Seul
+   * ce que la personne a donné reste prouvé. Absent : aucune.
+   */
+  pagesNonLues?: number;
   reception: { doublonDe: string | null; recueLe: string };
   /**
    * La personne a confirmé le sens de la pièce (achat ou vente), le même que
@@ -1080,6 +1086,9 @@ function fermeParLArithmetique(p: PieceAControler, champ: string): boolean {
   return p.montants.etat === "tranche" && (p.montants.fermes ?? []).includes(champ);
 }
 
+const motifDesPagesNonLues = (p: PieceAControler): string =>
+  `Pages de la pièce non lues : ${p.pagesNonLues}. Rien n'y est prouvé ; à relire.`;
+
 function confiance(
   p: PieceAControler,
   ctx: ContexteControle,
@@ -1087,6 +1096,7 @@ function confiance(
   sens: ResultatControle,
 ): ResultatControle {
   const entrees = Object.entries(p.confianceParChamp);
+  const tronquee = (p.pagesNonLues ?? 0) > 0;
   /*
    * L'ÉTAT DE CHAQUE CHAMP (pilote, 1er décembre 2026). Le statut ci-dessous reste celui du
    * champ le moins sûr — il protège. Mais la confiance GLOBALE de la désignation, minimisée avec
@@ -1098,19 +1108,29 @@ function confiance(
     confiance: p.confianceParChamp,
     ...(p.confianceDesJetons ? { propres: p.confianceDesJetons } : {}),
     reserve: ctx.seuilConfianceReserve,
-    fermes: p.montants.etat === "tranche" ? (p.montants.fermes ?? []) : [],
+    fermes: p.montants.etat === "tranche" && !tronquee ? (p.montants.fermes ?? []) : [],
     arithmetique: p.montants.etat,
     date: !p.date ? null : dates.statut === "conforme" ? "dans_la_periode" : "hors_periode",
     // Une vente émise par le dossier lui-même, au même matricule : l'émetteur est recoupé. Un
     // achat dit seulement que l'émetteur est un tiers, pas que son nom est bien lu.
     emetteurRecoupe:
+      !tronquee &&
       p.documentKind === "facture_vente" &&
       sens.statut === "conforme" &&
       typeof sens.preuves["matricule"] === "string",
     ...(p.donnesParLaPersonne ? { donnes: p.donnesParLaPersonne } : {}),
-    ...(p.luParIa ? { luParIa: p.luParIa } : {}),
+    // Pièce tronquée : aucun champ n'est prouvé par sa seule source, comme un champ lu par l'IA.
+    ...(tronquee
+      ? { luParIa: Object.keys(p.confianceParChamp) }
+      : p.luParIa
+        ? { luParIa: p.luParIa }
+        : {}),
   });
-  const etats = { etats: lecture.champs, globale: lecture.globale };
+  const etats = {
+    etats: lecture.champs,
+    globale: lecture.globale,
+    ...(tronquee ? { pagesNonLues: p.pagesNonLues } : {}),
+  };
   /*
    * 30 octobre 2026 : un seul champ sous le seuil bloquant faisait de toute
    * la pièce une anomalie, sans écriture — même un TTC que la TVA et la base
@@ -1165,10 +1185,21 @@ function confiance(
         `Lecture incertaine pour ${reserves.join(", ")} (sous ${ctx.seuilConfianceReserve}) : à relire.` +
         (fermes.length > 0
           ? ` ${fermes.join(", ")} : vérifié par l'arithmétique de la facture.`
-          : ""),
+          : "") +
+        (tronquee ? ` ${motifDesPagesNonLues(p)}` : ""),
       preuves: { champs: reserves, seuil: ctx.seuilConfianceReserve, fermes, ...etats },
     };
   }
+  // Tout est bien lu, mais pas toute la pièce : une réserve, jamais un blocage — et plus rien dès
+  // que la personne a donné elle-même chaque champ.
+  const aRevoir = entrees.map(([k]) => k).filter((k) => !prouveParLaPersonne(k));
+  if (tronquee && aRevoir.length > 0)
+    return {
+      code: "confiance_lecture",
+      statut: "reserve",
+      motif: motifDesPagesNonLues(p),
+      preuves: { champs: aRevoir, ...etats },
+    };
   return {
     code: "confiance_lecture",
     statut: "conforme",
