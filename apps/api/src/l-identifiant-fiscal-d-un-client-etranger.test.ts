@@ -134,6 +134,23 @@ describe("l'identifiant fiscal d'un client étranger", { skip: !BASE_CONFIGUREE 
     });
   });
 
+  it("lu avec son libellé : seul l'identifiant se rend, sans pays s'il n'a pas de forme connue", async () => {
+    const id = await lue("VAT:FR 00 123 456 789");
+    assert.deepEqual(await identifiant(id), {
+      pays: "FR",
+      valeur: "FR00123456789",
+      champ: CHAMP,
+      dit: false,
+    });
+    const autre = await lue("NINEA 0012345");
+    assert.deepEqual(await identifiant(autre), {
+      pays: null,
+      valeur: "NINEA 0012345",
+      champ: CHAMP,
+      dit: false,
+    });
+  });
+
   it("dit au crayon, il l'emporte sur la lecture ; sa forme dit son pays", async () => {
     const id = await lue("FR00123456789");
     await dire(id, "DE 123456789");

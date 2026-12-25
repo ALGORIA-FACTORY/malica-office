@@ -370,7 +370,7 @@ function matriculesLus(payload: unknown) {
 /**
  * L'identifiant fiscal ÉTRANGER du client (migration 20261231685000) : celui que la personne a dit
  * au crayon (« PAYS:IDENTIFIANT ») l'emporte sur celui que le moteur a lu, dont le pays se déduit
- * de la forme (`app.pays_de_l_identifiant_fiscal`). Une forme reconnue n'est pas un identifiant
+ * de la forme (`app.identifiant_fiscal_dans_le_texte`, qui ôte le libellé cité avec lui). Une forme reconnue n'est pas un identifiant
  * vérifié : rien ici ne le dit vérifié. Jamais mêlé aux matricules.
  */
 async function identifiantEtranger(
@@ -386,11 +386,16 @@ async function identifiantEtranger(
     {}) as Record<string, unknown>;
   const lu = references[REFERENCE_DE_L_IDENTIFIANT_ETRANGER];
   if (typeof lu !== "string" || lu.trim() === "") return null;
-  const { rows } = await db.query<{ pays: string | null }>(
-    `select app.pays_de_l_identifiant_fiscal($1, current_date) as pays`,
+  // La lecture cite le jeton entier (« VAT:FR… ») : seul l'identifiant d'une forme connue se
+  // rend, avec son pays ; sinon le texte lu tel quel, sans pays.
+  const { rows } = await db.query<{ pays: string; valeur: string }>(
+    `select pays, valeur from app.identifiant_fiscal_dans_le_texte($1, current_date)`,
     [lu],
   );
-  return { pays: rows[0]?.pays ?? null, valeur: lu.trim(), champ, dit: false };
+  const trouve = rows[0];
+  return trouve
+    ? { pays: trouve.pays, valeur: trouve.valeur, champ, dit: false }
+    : { pays: null, valeur: lu.trim(), champ, dit: false };
 }
 
 /**

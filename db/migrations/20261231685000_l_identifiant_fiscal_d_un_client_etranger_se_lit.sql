@@ -21,7 +21,8 @@
 -- 3. La preuve E01 de ces grilles nomme ce champ (`client_etranger`) : quand aucun matricule
 --    tunisien n'est lu hors celui du dossier, l'identifiant étranger désigne le client d'une
 --    vente. Un matricule tunisien lu reste prioritaire.
--- 4. `app.pays_de_l_identifiant_fiscal` : le pays d'un identifiant, par sa forme.
+-- 4. `app.pays_de_l_identifiant_fiscal` : le pays d'un identifiant, par sa forme ;
+--    `app.identifiant_fiscal_dans_le_texte` : l'identifiant et son pays dans un texte lu.
 -- 5. Le crayon : `references.identifiant_fiscal_client` est un champ de lecture. La saisie
 --    s'écrit « PAYS:IDENTIFIANT » ; un identifiant dont la forme est reconnue se passe du pays.
 --    Un pays sans forme connue garde l'identifiant tel qu'il est écrit. Un matricule tunisien
@@ -159,6 +160,32 @@ $$;
 
 revoke all on function app.pays_de_l_identifiant_fiscal(text, date) from public, anon;
 grant execute on function app.pays_de_l_identifiant_fiscal(text, date) to authenticated;
+
+-- L'identifiant d'une forme connue DANS un texte lu (« VAT:FR… », « N° TVA FR … ») : la lecture
+-- cite le jeton entier, libellé compris ; seul l'identifiant se rend. Un seul identifiant, ou rien.
+create or replace function app.identifiant_fiscal_dans_le_texte(p_texte text, p_jour date)
+returns table (pays text, valeur text)
+language sql
+stable
+set search_path to ''
+as $$
+  with lus as (
+    select distinct f.pays,
+           -- Les blancs, points et tirets ne tombent que devant un chiffre : « TVA FR 00 123 » garde
+           -- son libellé à part et rejoint l'identifiant.
+           (regexp_match(regexp_replace(upper(coalesce(p_texte, '')),
+                                        '(?<=[0-9A-Z])[\s.\-]+(?=[0-9])', '', 'g'),
+                         '(?:^|[^A-Z0-9])(' || f.pattern || ')(?![A-Z0-9])'))[1] as valeur
+      from ref.identifiants_fiscaux_etrangers f
+     where f.valid_from <= p_jour and (f.valid_to is null or f.valid_to >= p_jour)
+  )
+  select l.pays, l.valeur from lus l
+   where l.valeur is not null
+     and (select count(*) from lus where lus.valeur is not null) = 1
+$$;
+
+revoke all on function app.identifiant_fiscal_dans_le_texte(text, date) from public, anon;
+grant execute on function app.identifiant_fiscal_dans_le_texte(text, date) to authenticated;
 
 -- La saisie au crayon, bornée : « PAYS:IDENTIFIANT », ou l'identifiant seul quand sa forme dit
 -- son pays. Jamais un matricule tunisien, jamais le pays du dossier. Un pays sans forme connue,
