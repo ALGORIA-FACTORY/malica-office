@@ -17,7 +17,7 @@
  *   5. les verdicts des contrôles sont écrits en base, la réponse intacte ;
  *   7. le ton du cabinet change ce qui part au modèle (briefing) ;
  *   9. le jugement juste/faux est rangé, une fois par personne ;
- *  10. l'appel de réponse journalise son coût au prix de la base ;
+ *  10. l'appel de réponse, et le titre du fil, journalisent leur coût au prix de la base ;
  *  11. le raisonnement ne part jamais au navigateur ;
  *  12. PV, briefing et carte fiscale répondent par leurs routes actuelles.
  *
@@ -380,10 +380,12 @@ describe("le chat de Malica — section 11", { skip: !BASE_CONFIGUREE }, () => {
   });
 
   /* ----------------------------------------------------------------- 10 */
-  it("10 — l'appel de réponse journalise son coût au prix de la base ; le titre, lui, ne se journalise pas", async () => {
+  it("10 — l'appel de réponse journalise son coût au prix de la base, et le titre du fil aussi", async () => {
     modele.reponse = { reponse: "Réponse au coût mesuré.", conseil: false };
     modele.usage = { prompt_tokens: 12_345, completion_tokens: 678 };
     const avant = sim.auModele().length;
+    const { rows: heure } = await admin.query<{ t: string }>("select now()::text as t");
+    const debut = heure[0]!.t;
     let corps: Record<string, unknown>;
     try {
       ({ corps } = await demander("Combien coûte cette question ?"));
@@ -395,7 +397,7 @@ describe("le chat de Malica — section 11", { skip: !BASE_CONFIGUREE }, () => {
     assert.equal(corps["runId"], null);
     const { rows: trouve } = await admin.query<{ id: string }>(
       `select id from agents.agent_runs
-        where tenant_id = $1 and agent = 'malica.conseil' and tokens_in = 12345
+        where tenant_id = $1 and agent = 'malica.conseil' and model = 'deepseek-reasoner' and tokens_in = 12345
         order by created_at desc limit 1`,
       [pme],
     );
@@ -424,7 +426,7 @@ describe("le chat de Malica — section 11", { skip: !BASE_CONFIGUREE }, () => {
     assert.equal(Number(run["cout"]), Number(run["attendu"]));
     assert.ok(Number(run["cout"]) > 0);
 
-    // Deux appels au modèle (la réponse, puis le titre du fil neuf), une seule ligne au journal.
+    // Deux appels au modèle (la réponse, puis le titre du fil neuf), chacun sa ligne au journal.
     const appels = sim.auModele().slice(avant);
     assert.deepEqual(
       appels.map(
@@ -432,12 +434,55 @@ describe("le chat de Malica — section 11", { skip: !BASE_CONFIGUREE }, () => {
       ),
       ["deepseek-reasoner:json", "deepseek-chat:texte"],
     );
-    const { rows: duFil } = await admin.query<{ n: string }>(
-      `select count(*)::text as n from agents.agent_runs
-        where tenant_id = $1 and created_at >= (select created_at from agents.agent_runs where id = $2)`,
-      [pme, runId],
+    const { rows: duFil } = await admin.query<{ encodeur: boolean; model: string; paye: boolean }>(
+      `select exists (select 1 from agents.model_pricing p
+                       where p.model = r.model and p.role = 'embedding') as encodeur,
+              r.model, r.cost > 0 as paye
+         from agents.agent_runs r
+        where r.tenant_id = $1 and r.agent = 'malica.conseil' and r.created_at >= $2
+        order by r.created_at`,
+      [pme, debut],
     );
-    assert.equal(duFil[0]?.n, "1");
+    assert.deepEqual(
+      duFil.map((l) => (l.encodeur ? "encodeur" : l.model)),
+      // La question encodée pour chercher dans le droit, la réponse, le titre.
+      ["encodeur", "deepseek-reasoner", "deepseek-chat"],
+    );
+    assert.ok(duFil.every((l) => l.paye));
+  });
+
+  /** Le plafond du mois d'une organisation ; `null` le retire. */
+  const plafonner = (tenant: string, plafond: number | null) =>
+    plafond === null
+      ? admin.query("delete from agents.budgets where tenant_id = $1", [tenant])
+      : admin.query(
+          `insert into agents.budgets (tenant_id, monthly_cost_cap) values ($1, $2)
+           on conflict (tenant_id) do update set monthly_cost_cap = excluded.monthly_cost_cap`,
+          [tenant, plafond],
+        );
+
+  it("10 — la réponse atteint le plafond : le titre ne s'achète pas, et le fil garde son nom", async () => {
+    const { rows: deja } = await admin.query<{ d: string }>(
+      "select app.depense_ia_du_mois($1)::text as d",
+      [pme],
+    );
+    await plafonner(pme, Number(deja[0]!.d) + 0.01);
+    modele.reponse = { reponse: "La dernière réponse du mois.", conseil: false };
+    modele.usage = { prompt_tokens: 1_000_000, completion_tokens: 0 };
+    const avant = sim.auModele().length;
+    try {
+      const r = await demander("Une dernière question ce mois-ci ?");
+      assert.equal(r.corps["answer"], "La dernière réponse du mois.");
+      assert.equal(sim.auModele().length, avant + 1, "le titre a été payé au-delà du plafond");
+      const { rows } = await admin.query<{ titre: string }>(
+        "select titre from agents.conversations where id = $1",
+        [r.corps["conversationId"]],
+      );
+      assert.deepEqual(rows, [{ titre: "" }]);
+    } finally {
+      delete modele.usage;
+      await plafonner(pme, null);
+    }
   });
 
   /* ----------------------------------------------------------------- 11 */
@@ -576,6 +621,75 @@ describe("le chat de Malica — section 11", { skip: !BASE_CONFIGUREE }, () => {
       assert.match(systeme(), /sur un ton chaleureux et direct\./);
     } finally {
       delete modele.texte;
+    }
+  });
+
+  it("12 — le briefing se compte chez le cabinet, chaque appel, et s'arrête à son plafond", async () => {
+    const saisie = {
+      cabinetId: cabinet,
+      clientId: pme,
+      collaborateur: "collaborateur@essai.local",
+      langue: "fr",
+    };
+    const lignes = async () =>
+      (
+        await admin.query<{ status: string; tokens_in: number; paye: boolean }>(
+          `select status, tokens_in, cost > 0 as paye from agents.agent_runs
+            where tenant_id = $1 and agent = 'malica.briefing' order by created_at`,
+          [cabinet],
+        )
+      ).rows;
+    const avant = (await lignes()).length;
+    try {
+      // Deux appels : le premier texte porte un nombre qu'aucun fait ne porte.
+      modele.texte = "Le dossier porte 8 500,000 TND de marge.";
+      modele.usage = { prompt_tokens: 100_000, completion_tokens: 10 };
+      assert.notEqual((await route(expert, "/briefing", saisie)).statut, 200);
+      // Une réponse vide se paie aussi.
+      modele.texte = "";
+      assert.notEqual((await route(expert, "/briefing", saisie)).statut, 200);
+      const payees = (await lignes()).slice(avant);
+      assert.deepEqual(payees, [
+        { status: "ok", tokens_in: 100_000, paye: true },
+        { status: "ok", tokens_in: 100_000, paye: true },
+        { status: "error", tokens_in: 100_000, paye: true },
+      ]);
+
+      await plafonner(cabinet, 0.001);
+      modele.texte = "Le dossier est à jour.";
+      const appels = sim.auModele().length;
+      const refus = await route(expert, "/briefing", saisie);
+      assert.equal(refus.statut, 400, refus.brut);
+      assert.match(String(refus.corps["erreur"]), /^refus\.conseil\.plafond/);
+      assert.equal(sim.auModele().length, appels, "un appel payant est parti au plafond");
+      assert.equal((await lignes()).length, avant + 3);
+    } finally {
+      delete modele.texte;
+      delete modele.usage;
+      await plafonner(cabinet, null);
+    }
+  });
+
+  it("10 — une réponse vide se paie : ses jetons sont au journal, au dossier comme au corpus", async () => {
+    modele.reponse = "";
+    modele.usage = { prompt_tokens: 54_321, completion_tokens: 1 };
+    try {
+      for (const [u, chemin, tenantId, agent] of [
+        [dirigeant, "/demander", pme, "malica.conseil"],
+        [expert, "/conseil", cabinet, "malica.corpus"],
+      ] as const) {
+        const r = await route(u, chemin, { tenantId, question: "Une question ?", locale: "fr" });
+        assert.notEqual(r.statut, 200, chemin);
+        const { rows } = await admin.query(
+          `select status, tokens_out, cost > 0 as paye from agents.agent_runs
+            where tenant_id = $1 and agent = $2 and tokens_in = 54321`,
+          [tenantId, agent],
+        );
+        assert.deepEqual(rows, [{ status: "error", tokens_out: 1, paye: true }], chemin);
+      }
+    } finally {
+      delete modele.reponse;
+      delete modele.usage;
     }
   });
 

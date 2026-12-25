@@ -44,6 +44,9 @@ afterEach(() => {
   }
 });
 
+const encoder = () =>
+  empreinteDeLaQuestion(apiDuCorpus, { tenantId: "t", agent: "malica.corpus" }, QUESTION);
+
 /** Ce que l'outil écrit au journal et rend au modèle, pour une exception donnée. */
 async function passerParLOutil(cause: () => Promise<never>) {
   const ctx = { conseil: cause } as unknown as ContexteDesOutils;
@@ -68,7 +71,7 @@ function assertSansFuite(texte: string) {
 describe("la cause d'une panne du conseil fiscal est nommée au journal", () => {
   it("config absente : QWEN_BASE_URL ou QWEN_API_KEY manquante", async () => {
     delete process.env["QWEN_API_KEY"];
-    const r = await passerParLOutil(() => empreinteDeLaQuestion(apiDuCorpus, QUESTION) as never);
+    const r = await passerParLOutil(() => encoder() as never);
     assert.match(r.journal, /outil conseil_fiscal en échec : cause=encodeur_non_configure/);
     assert.match(r.rendu, /QWEN_BASE_URL ou QWEN_API_KEY absente/);
     assertSansFuite(r.journal + r.rendu);
@@ -78,7 +81,7 @@ describe("la cause d'une panne du conseil fiscal est nommée au journal", () => 
     globalThis.fetch = (async () => {
       throw new TypeError(`fetch failed ${ADRESSE} ${CLE}`);
     }) as typeof fetch;
-    const r = await passerParLOutil(() => empreinteDeLaQuestion(apiDuCorpus, QUESTION) as never);
+    const r = await passerParLOutil(() => encoder() as never);
     assert.match(r.journal, /cause=encodeur_injoignable erreur=TypeError/);
     assert.match(r.rendu, /injoignable ou trop lent/);
     assertSansFuite(r.journal + r.rendu);
@@ -88,7 +91,7 @@ describe("la cause d'une panne du conseil fiscal est nommée au journal", () => 
     globalThis.fetch = (async () => {
       throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
     }) as typeof fetch;
-    const r = await passerParLOutil(() => empreinteDeLaQuestion(apiDuCorpus, QUESTION) as never);
+    const r = await passerParLOutil(() => encoder() as never);
     assert.match(r.journal, /cause=encodeur_injoignable erreur=TimeoutError/);
     assertSansFuite(r.journal + r.rendu);
   });
@@ -96,7 +99,7 @@ describe("la cause d'une panne du conseil fiscal est nommée au journal", () => 
   it("refus HTTP : le statut est nommé, le corps du fournisseur ne sort jamais", async () => {
     globalThis.fetch = (async () =>
       new Response(`corps-du-fournisseur: ${QUESTION} ${CLE}`, { status: 401 })) as typeof fetch;
-    const r = await passerParLOutil(() => empreinteDeLaQuestion(apiDuCorpus, QUESTION) as never);
+    const r = await passerParLOutil(() => encoder() as never);
     assert.match(r.journal, /cause=encodeur_refus_http http=401/);
     assert.match(r.rendu, /refusé \(HTTP 401\)/);
     assertSansFuite(r.journal + r.rendu);
@@ -107,7 +110,7 @@ describe("la cause d'une panne du conseil fiscal est nommée au journal", () => 
       new Response(JSON.stringify({ data: [{ embedding: [1, 0] }] }), {
         status: 200,
       })) as typeof fetch;
-    const r = await passerParLOutil(() => empreinteDeLaQuestion(apiDuCorpus, QUESTION) as never);
+    const r = await passerParLOutil(() => encoder() as never);
     assert.match(r.journal, /cause=encodeur_dimension/);
     assert.match(r.rendu, /dimension inattendue/);
     assertSansFuite(r.journal + r.rendu);

@@ -374,6 +374,56 @@ describe("le lecteur branché sur la chaîne des zones", () => {
     assert.equal(journal[0]!["status"], "ok");
   });
 
+  it("une réponse payée et illisible garde ses jetons au journal, chez chaque fournisseur", async () => {
+    const illisible = "je ne sais pas lire";
+    const reponses: Record<string, unknown> = {
+      anthropic: {
+        content: [],
+        stop_reason: "refusal",
+        usage: { input_tokens: 7, output_tokens: 2 },
+      },
+      openai: {
+        choices: [{ message: { content: "" } }],
+        usage: { prompt_tokens: 7, completion_tokens: 2 },
+      },
+      gemini: {
+        candidates: [{ content: { parts: [{ text: illisible }] } }],
+        usageMetadata: { promptTokenCount: 7, candidatesTokenCount: 2 },
+      },
+    };
+    const journal: Array<Record<string, unknown>> = [];
+    const l = lecteurDeZonesDeLaChaine(
+      api(
+        [maillon("anthropic"), maillon("deepseek", false, 2), maillon("vertex-eu", false, 3)],
+        journal as unknown[],
+      ),
+      { pieceId: "p", tenantId: "t" },
+      porteDEnvoi("texte_et_image"),
+      async (input) => {
+        const repondre = (async () =>
+          new Response(JSON.stringify(reponses[input.protocole]), { status: 200 })) as typeof fetch;
+        // DeepSeek passe par le `fetch` global ; les deux autres prennent celui qu'on leur donne.
+        const avant = globalThis.fetch;
+        globalThis.fetch = repondre;
+        try {
+          return await lireDesZones({ ...input, fetch: repondre });
+        } finally {
+          globalThis.fetch = avant;
+        }
+      },
+      secret,
+    );
+    assert.equal(await l(unePage(), [[0.1, 0.2, 0.4, 0.32]]), null);
+    assert.deepEqual(
+      journal.map((j) => [j["model"], j["status"], j["tokensIn"], j["tokensOut"]]),
+      [
+        ["claude-haiku-5-5", "error", 7, 2],
+        ["deepseek-flash", "error", 7, 2],
+        ["gemini-3.5-flash-lite", "error", 7, 2],
+      ],
+    );
+  });
+
   it("toutes en panne : il rend null et journalise l'erreur", async () => {
     const journal: Array<Record<string, unknown>> = [];
     const l = lecteurDeZonesDeLaChaine(

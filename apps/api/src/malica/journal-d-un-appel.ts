@@ -46,6 +46,38 @@ export async function journaliserUnAppel(api: AppelApi, a: AppelAJournaliser): P
     .catch(() => null);
 }
 
+/** Une question encodée pour chercher dans le droit : une ligne, au tarif de l'encodeur. */
+export async function journaliserLEmpreinte(
+  api: AppelApi,
+  a: {
+    tenantId: string;
+    agent: string;
+    modele: string;
+    jetons: number | null;
+    latencyMs: number;
+  },
+): Promise<void> {
+  await api
+    .rpc<string | null>("capture", "journaliserAgent", [
+      {
+        tenantId: a.tenantId,
+        agent: a.agent,
+        model: a.modele,
+        role: "embedding",
+        status: "ok",
+        latencyMs: a.latencyMs,
+        tokensIn: a.jetons,
+        tokensOut: 0,
+        pieceId: null,
+        erreur: null,
+      },
+    ])
+    .catch((e: unknown) => {
+      // Fort : une dépense non mesurée est une dépense sans plafond.
+      console.error(`coût NON journalisé — agent ${a.agent}, modèle ${a.modele} :`, e);
+    });
+}
+
 /** Les relevés d'une carte payés chez le modèle de vision, utiles ou perdus : une ligne chacun. */
 export async function journaliserDesReleves(
   api: AppelApi,
