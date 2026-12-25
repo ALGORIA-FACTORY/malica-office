@@ -1435,7 +1435,7 @@ describe("une facture en devise se convertit", { skip: !BASE_CONFIGUREE }, () =>
     await inscrire(acompte);
     const r = (await lire())!;
     assert.equal(r.raison, null, JSON.stringify(r));
-    assert.equal(r.montantOrigine, "1000");
+    assert.equal(r.montantOrigine, "1000.00");
     assert.deepEqual([r.valeurAvant, r.valeurApres], ["3300.000", "3350.000"]);
     await cabinetFait("office.inscrireLaReevaluation", id, r.cloture, r.valeurApres);
     // Deux règlements après la clôture : la dette réévaluée se solde au dernier chiffre.

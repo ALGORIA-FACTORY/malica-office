@@ -47,7 +47,7 @@ export function LignesDEcriture({
                 intitule={libelleDuCompte(plan, l.compte)}
                 libelle={l.libelle}
               />
-              {l.sens ? <span className="cb-ecr-sens-note">{t(l.sens)}</span> : null}
+              {l.sens ? <span className="cb-ecr-sens-note block">{t(l.sens)}</span> : null}
             </td>
             {[l.debit, l.credit].map((m, k) => (
               <td key={k} className="num" dir="ltr">

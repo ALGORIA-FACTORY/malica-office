@@ -1907,6 +1907,7 @@ function EcritureDuReglement({
   const tvaDue = choisis.some((x) => x.base === "tva_due");
   // Le taux de TVA manque : rien ne se calcule, et le bouton attend.
   const tauxDeTvaManque = tvaDue && codeTva === "";
+  const enPourcent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 });
   const deviseReglee = r.change?.devise ?? r.ecriture.devise;
   const saisie = qualificationSaisie({
     codes,
@@ -2008,7 +2009,7 @@ function EcritureDuReglement({
               .filter((x) => x.famille !== "tva")
               .map((x) => (
                 <option key={x.code} value={x.code}>
-                  {x.libelle}
+                  {`${x.libelle} · ${enPourcent.format(Number(x.taux))}`}
                 </option>
               ))}
           </select>

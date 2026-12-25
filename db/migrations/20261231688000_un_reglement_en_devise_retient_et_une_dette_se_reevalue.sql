@@ -68,9 +68,11 @@ language sql
 stable
 set search_path = ''
 as $$
-  select r.code, r.taux, r.libelle, r.seuil, r.base, r.famille, r.sens, r.rang,
+  select r.code, r.taux, coalesce(n.value, r.libelle), r.seuil, r.base, r.famille, r.sens, r.rang,
          r.code = 'RAS_NON_RESIDENTS_GENERAL', true
     from ref.retenues_au_reglement(p_jurisdiction, p_le) r
+    left join ref.labels n
+      on n.ns = 'retenue_au_reglement' and n.key = r.code and n.locale = 'fr'
   union all
   select c.code, p.valeur_num, coalesce(l.value, p.libelle), null::numeric,
          c.base, c.famille, 'achat', c.rang, false,
@@ -192,7 +194,8 @@ create trigger une_societe_archivee_ne_s_ecrit_plus before insert or update or d
 -- --- 3. Ce qu'une facture en devise vaut au journal --------------------------------------------------
 
 -- La dette éteinte est dans la devise du règlement. Converti, il l'écrit sur ses lignes : l'argent et
--- l'impôt retenu, de part et d'autre la TVA due à l'État, qui n'éteint rien.
+-- l'impôt retenu, de part et d'autre la TVA due à l'État, qui n'éteint rien. Dans la devise du
+-- dossier, cette TVA se reconnaît à sa paire : même libellé, même montant, au débit et au crédit.
 create or replace function app.dette_eteinte(p_paiement uuid)
 returns numeric
 language sql
@@ -205,7 +208,14 @@ as $$
     from public.paiements_v p
     join ref.devises d on d.code = p.devise
    cross join lateral (
-     select e.devise, sum(l.debit) as total,
+     select e.devise,
+            sum(l.debit) - coalesce(sum(l.debit) filter (
+              where l.debit > 0
+                and exists (select 1 from public.ecriture_lignes_v a
+                             where a.ecriture_id = e.id and a.id <> l.id and a.debit > 0)
+                and exists (select 1 from public.ecriture_lignes_v c
+                             where c.ecriture_id = e.id and c.credit = l.debit
+                               and c.libelle = l.libelle)), 0) as total,
             nullif(abs(sum(case when l.devise_origine is distinct from p.devise then 0
                                 when l.debit > 0 then l.montant_origine
                                 else -l.montant_origine end)), 0) as origine
@@ -985,8 +995,8 @@ revoke all on function public.reevaluation_annuler(uuid, date) from public, anon
 grant execute on function public.reevaluation_annuler(uuid, date) to authenticated;
 
 -- Le geste le pose lui-même : aucun écran ne le propose.
-insert into ref.rejet_motifs (code, severity, requires_note, geste, preuve, usage, active)
-values ('reevaluation_annulee', 'bloquant', false, 'repondre', 'aucune', 'contre_passation', false)
+insert into ref.rejet_motifs (code, severity, requires_note, geste, preuve, usage, active, valid_from)
+values ('reevaluation_annulee', 'bloquant', false, 'repondre', 'aucune', 'contre_passation', false, date '2026-01-01')
 on conflict (code) do nothing;
 insert into ref.labels (ns, key, locale, value) values
   ('rejet_motif', 'reevaluation_annulee', 'fr', 'Réévaluation de clôture annulée'),

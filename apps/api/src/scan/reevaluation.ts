@@ -35,11 +35,12 @@ export async function reevaluationDeLaPiece(
     refus: string | null;
   }>(
     `select r.tenant_id as dossier, r.sens, r.cloture::text, r.devise, r.vers_devise, r.compte_tiers,
-            r.compte_de_change, trim_scale(r.montant_origine)::text as montant_origine,
+            r.compte_de_change, round(r.montant_origine, d.exposant)::text as montant_origine,
             r.valeur_avant::text, r.valeur_apres::text,
             abs(r.valeur_apres - r.valeur_avant)::text as montant, r.source, r.date_du_cours::text,
             trim_scale(r.taux)::text as taux, r.unite, r.ecriture_id, r.refus
-       from app.reevaluation_a_la_cloture($1) r`,
+       from app.reevaluation_a_la_cloture($1) r
+       join ref.devises d on d.code = r.devise`,
     [pieceId],
   );
   const r = rows[0];
@@ -118,7 +119,7 @@ export async function piecesAReevaluer(db: Requete, tenantId: string): Promise<P
     tiers: string | null;
     reference: string | null;
   }>(
-    `select r.piece_id, r.cloture::text, r.devise, trim_scale(r.montant_origine)::text as montant,
+    `select r.piece_id, r.cloture::text, r.devise, round(r.montant_origine, d.exposant)::text as montant,
             coalesce(app.emetteur_dit(r.piece_id), x.payload ->> 'issuer') as tiers,
             (select v.valeur
                from jsonb_each_text(coalesce(x.payload -> 'references', '{}'::jsonb)) as v(cle, valeur)
@@ -126,6 +127,7 @@ export async function piecesAReevaluer(db: Requete, tenantId: string): Promise<P
               order by (v.cle ~* 'invoice|facture|numero|number') desc, v.cle
               limit 1) as reference
        from app.reevaluations_a_faire($1) r
+       join ref.devises d on d.code = r.devise
        left join lateral (
          select payload from extractions_v x2 where x2.piece_id = r.piece_id
           order by x2.created_at desc limit 1) x on true`,
