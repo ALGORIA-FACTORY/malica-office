@@ -3722,6 +3722,15 @@
 [data-surface="comptabilite"] .cb-revue-piece > :not(.cb-revue-outils) {
   margin: 24px;
 }
+/* L'agrandissement se lit au-dessus de la page : sous une page A4, il sortait de l'écran. */
+[data-surface="comptabilite"] .cb-revue-piece > :has(> [data-loupe]) {
+  display: flex;
+  flex-direction: column;
+}
+[data-surface="comptabilite"] .cb-revue-piece [data-loupe] {
+  order: -1;
+  margin-block: 0 8px;
+}
 [data-surface="comptabilite"] .cb-revue-outils {
   display: flex;
   flex-wrap: wrap;
@@ -4319,6 +4328,27 @@
   gap: 12px;
   padding: 12px 14px;
   border-radius: 16px;
+  background: var(--cb-ams);
+}
+/* La valeur montre où elle a été lue (maquette approuvée le 25 décembre 2026). */
+[data-surface="comptabilite"] .cb-situee {
+  min-height: 32px;
+  color: inherit;
+  text-align: start;
+  text-decoration: underline dotted var(--cb-t2);
+  text-underline-offset: 4px;
+}
+[data-surface="comptabilite"] .cb-situee:is(:hover, [aria-pressed="true"]) {
+  text-decoration: underline solid var(--cb-am);
+}
+[data-surface="comptabilite"] .cb-situee:focus-visible {
+  outline: 2px solid var(--cb-tx);
+  outline-offset: 2px;
+}
+[data-surface="comptabilite"] .cb-doute[data-eclaire] {
+  outline: 1.5px solid var(--cb-am);
+}
+[data-surface="comptabilite"] .cb-rv-table tr[data-eclaire] {
   background: var(--cb-ams);
 }
 @media (max-width: 640px) {

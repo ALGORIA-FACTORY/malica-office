@@ -23,7 +23,11 @@
  *   `grilleDeLaPiece` décide alors : le type déclaré, sinon aucune grille ;
  * - une ligne arabe se lit de droite à gauche : ses blocs se rangent du bord droit ;
  * - un titre long peut passer à la ligne : le bloc juste dessous, aussi grand et qui le chevauche,
- *   le continue (« PROCÈS-VERBAL DE L'ASSEMBLÉE / GÉNÉRALE EXTRAORDINAIRE »).
+ *   le continue (« PROCÈS-VERBAL DE L'ASSEMBLÉE / GÉNÉRALE EXTRAORDINAIRE »). Plus PETIT, il ne le
+ *   continue que si la première ligne ne nomme encore aucun type ;
+ * - un titre qui commence comme un titre connu sans en être un (« PROCÈS-VERBAL DE L'ASSEMBLÉE
+ *   GÉNÉRALE MIXTE ») reste le titre de la pièce : un intertitre plus petit (« Feuille de
+ *   présence ») ne prend pas sa place, et rien n'est désigné.
  *
  * Sans réglage (`regles` nul), la règle stricte d'origine : la forme commence la ligne entière, et
  * toute concurrence ne désigne rien.
@@ -141,20 +145,30 @@ function formeEnTete(
   return null;
 }
 
+/** Une suite plus petite que cette part du titre est une ligne du corps, pas sa continuation. */
+const PART_D_UNE_SUITE = 0.5;
+
 /**
  * Le bloc qui CONTINUE `bloc` à la ligne suivante, nul s'il n'y en a pas : un titre long passe
  * souvent sur deux lignes (« PROCÈS-VERBAL DE L'ASSEMBLÉE / GÉNÉRALE EXTRAORDINAIRE »). C'est le
  * plus proche bloc juste dessous, à moins d'une hauteur de ligne, qui chevauche le bloc en largeur
- * et est imprimé aussi grand, à la `tolerance` près.
+ * et est imprimé aussi grand, à la `tolerance` près — ou plus petit, quand `plusPetite` l'admet
+ * (« PROCÈS-VERBAL », puis « DE L'ASSEMBLÉE GÉNÉRALE ORDINAIRE » en plus petit).
  */
-function suiteALaLigne(bloc: Bloc, blocs: readonly Bloc[], tolerance: number): Bloc | null {
+function suiteALaLigne(
+  bloc: Bloc,
+  blocs: readonly Bloc[],
+  tolerance: number,
+  plusPetite: boolean,
+): Bloc | null {
   const suites = blocs.filter(
     (b) =>
       b !== bloc &&
       b.y0 >= bloc.y1 - bloc.hauteur / 2 &&
       b.y0 - bloc.y1 <= Math.max(bloc.hauteur, b.hauteur) &&
       Math.min(b.x1, bloc.x1) > Math.max(b.x0, bloc.x0) &&
-      Math.min(b.hauteur, bloc.hauteur) >= Math.max(b.hauteur, bloc.hauteur) * (1 - tolerance),
+      bloc.hauteur >= b.hauteur * (1 - tolerance) &&
+      b.hauteur >= bloc.hauteur * (plusPetite ? PART_D_UNE_SUITE : 1 - tolerance),
   );
   if (suites.length === 0) return null;
   return suites.reduce((a, b) => (b.y0 < a.y0 ? b : a));
@@ -170,6 +184,21 @@ function surDeuxLignes(bloc: Bloc, suite: Bloc): Bloc {
   };
 }
 
+/** Les mots qu'un titre partage avec un titre connu pour en être un : « Procès-verbal … ». */
+const MOTS_D_UN_DEBUT_DE_TITRE = 2;
+
+/** Le bloc commence-t-il comme un titre connu, sans le nommer jusqu'au bout ? */
+function commenceUnTitre(bloc: Bloc, formes: readonly { mots: readonly string[] }[]): boolean {
+  return (
+    !bloc.deuxPoints.slice(0, MOTS_D_UN_DEBUT_DE_TITRE).includes(true) &&
+    formes.some(
+      (f) =>
+        f.mots.length > MOTS_D_UN_DEBUT_DE_TITRE &&
+        f.mots.slice(0, MOTS_D_UN_DEBUT_DE_TITRE).every((m, i) => bloc.mots[i] === m),
+    )
+  );
+}
+
 /** La grille que le titre de la pièce désigne ; nulle si aucun titre, ou si deux grilles. */
 export function grilleDuTitre(
   plan: readonly PageToken[],
@@ -180,6 +209,8 @@ export function grilleDuTitre(
     .map((t) => ({ grille: t.grille, mots: mots(t.forme) }))
     .filter((f) => f.mots.length > 0);
   const candidats: { grille: string; hauteur: number }[] = [];
+  /** La hauteur du plus grand titre qu'aucune forme ne lit jusqu'au bout. */
+  let nonLu = 0;
   const blocs = blocsDeLaPage(plan, regles?.ecart ?? Number.POSITIVE_INFINITY);
   for (const seul of blocs) {
     if (!regles) {
@@ -191,7 +222,8 @@ export function grilleDuTitre(
     }
     // Le titre peut passer à la ligne : une forme lue sur le bloc ET sa suite ne compte que si
     // elle déborde sur la suite, et la plus longue l'emporte comme sur une seule ligne.
-    const suite = suiteALaLigne(seul, blocs, regles.tolerance);
+    const surLaLigneSeule = formes.some((f) => formeEnTete(seul, f.mots));
+    const suite = suiteALaLigne(seul, blocs, regles.tolerance, !surLaLigneSeule);
     const joint = suite ? surDeuxLignes(seul, suite) : null;
     const lire = (b: Bloc, debordant: boolean) =>
       formes.flatMap((f) => {
@@ -207,7 +239,10 @@ export function grilleDuTitre(
         ? joint!
         : seul;
     const lues = bloc === seul ? surLaLigne : debordantes;
-    if (lues.length === 0) continue;
+    if (lues.length === 0) {
+      if (commenceUnTitre(seul, formes)) nonLu = Math.max(nonLu, seul.hauteur);
+      continue;
+    }
     const longueur = Math.max(...lues.map((l) => l.lettres));
     const plusLongues = lues.filter((l) => l.lettres === longueur);
     // une étiquette du corps : la forme est suivie d'un deux-points
@@ -225,6 +260,7 @@ export function grilleDuTitre(
   }
   if (candidats.length === 0) return null;
   const plusHaut = Math.max(...candidats.map((c) => c.hauteur));
+  if (regles && plusHaut < nonLu * (1 - regles.tolerance)) return null;
   const retenus = regles
     ? candidats.filter((c) => c.hauteur >= plusHaut * (1 - regles.tolerance))
     : candidats;

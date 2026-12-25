@@ -37,5 +37,6 @@ Le dictionnaire du modèle latin est celui de sa révision (836 entrées, sectio
 | fastapi | 0.115.6 | MIT |
 | uvicorn | 0.34.0 | BSD-3-Clause |
 | pillow | 11.1.0 | MIT-CMU (HPND) |
+| pi-heif | 1.4.0 | BSD-3-Clause ; sa roue embarque libheif 1.23.0 et libde265 1.1.0 (LGPL-3.0, bibliothèques partagées, sans encodeur : ni x265, ni GPL) |
 
 Aucun de ces projets ne publie de fichier NOTICE au sens d'Apache-2.0 § 4 d.

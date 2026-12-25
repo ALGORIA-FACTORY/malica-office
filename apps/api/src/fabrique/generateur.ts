@@ -179,6 +179,19 @@ export interface ReponseDeGenerateur {
   readonly latenceMs: number;
 }
 
+/**
+ * Le modèle a répondu, donc coûté, et sa réponse est vide : le transport se rejoue, mais la
+ * dépense part au journal avant.
+ */
+export class ReponsePayeeSansContenu extends Error {
+  readonly journal: Omit<ReponseDeGenerateur, "recetteProposee">;
+  constructor(motif: string, journal: Omit<ReponseDeGenerateur, "recetteProposee">) {
+    super(motif);
+    this.name = "ReponsePayeeSansContenu";
+    this.journal = journal;
+  }
+}
+
 /** Le port du modèle. L'adaptateur payant est branché par l'appelant. */
 export type AppelDeGenerateur = (invite: InviteDeGeneration) => Promise<ReponseDeGenerateur>;
 

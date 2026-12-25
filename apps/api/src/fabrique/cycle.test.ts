@@ -382,17 +382,28 @@ describe("le cycle de vie d'une recette", { skip: !BASE_CONFIGUREE }, () => {
     assert.equal(mesure.reserve, null);
 
     /* --- ⑦ Observation, puis activation contre les seuils du référentiel. */
-    await sousIdentiteDuServeur(a.id, async (db) => {
-      for (const etat of ["evaluee", "observation", "active"] as const) {
-        await fabrique.promouvoir(db, {
+    const avancer = (etat: "evaluee" | "observation" | "active") =>
+      sousIdentiteDuServeur(a.id, (db) =>
+        fabrique.promouvoir(db, {
           tenantId: orgA,
           recetteVersionId: version.versionId,
           etat,
           evaluationId: mesure.evaluationId,
           motif: `avance vers ${etat}`,
-        });
-      }
-    });
+        }),
+      );
+    await avancer("evaluee");
+    await avancer("observation");
+    // Deux pièces toutes justes ne suffisent pas : le référentiel en exige cinquante.
+    await assert.rejects(avancer("active"), /seuil_minimum\?mesure=pieces_validees&valeur=2&/);
+    await arreterUneBorne(
+      orgA,
+      "fabrique.seuil.promotion.min.pieces_validees",
+      2,
+      "banc du cycle : le jeu d'essai n'a que deux pièces",
+      a.id,
+    );
+    await avancer("active");
     const active = await sousIdentiteDuServeur(a.id, async (db) =>
       fabrique.etatDUneVersion(db, version.versionId),
     );
@@ -666,8 +677,8 @@ describe("le cycle de vie d'une recette", { skip: !BASE_CONFIGUREE }, () => {
     );
     assert.equal(
       sortie.mesure.absentes.length,
-      3,
-      "les trois mesures devraient être absentes, et nommées une par une",
+      MESURES_CONNUES.length,
+      "toutes les mesures devraient être absentes, et nommées une par une",
     );
 
     /* L'observation, elle, reste possible : c'est le sens même du mot. */
@@ -707,6 +718,37 @@ describe("le cycle de vie d'une recette", { skip: !BASE_CONFIGUREE }, () => {
       fabrique.etatDUneVersion(db, sortie.version.versionId),
     );
     assert.equal(etat?.etat, "observation");
+
+    /* Dans l'ombre : la pièce n'est pas dite lue par la recette, le désaccord se constate, et il
+       ne suspend pas — la recette ne désignait rien. */
+    const ombre = await sousIdentiteDuServeur(a.id, async (db) => {
+      await fabrique.inscrireExecution(db, {
+        tenantId: orgA,
+        recetteVersionId: sortie.version.versionId,
+        pieceId: pieces.get("six_lignes"),
+        issue: "designation",
+        champsDesignes: 2,
+        comparaison: {
+          "totals.base_ht": "ecart",
+          "totals.ttc": "accord",
+          issuer: "recette_muette",
+        },
+      });
+      const lues = await fabrique.piecesLuesParRecette(db, [pieces.get("six_lignes")]);
+      const surveillance = await fabrique.surveillerUneVersion(db, orgA, sortie.version.versionId);
+      const { rows } = await db.query<{ mesure: Record<string, number> }>(
+        `select mesure from fabrique.derives where recette_version_id = $1`,
+        [sortie.version.versionId],
+      );
+      const apres = await fabrique.etatDUneVersion(db, sortie.version.versionId);
+      return { lues, surveillance, derives: rows, etat: apres?.etat };
+    });
+    assert.ok(!ombre.lues.some((l) => l.versionId === sortie.version.versionId));
+    assert.equal(ombre.surveillance.derive, "desaccord_avec_le_modele");
+    assert.equal(ombre.surveillance.suspendue, false);
+    assert.equal(ombre.etat, "observation");
+    assert.equal(ombre.derives[0]?.mesure["champs_compares"], 2);
+    assert.equal(ombre.derives[0]?.mesure["champs_en_accord"], 1);
   });
 
   /* ============ UNE DÉCISION COMPTABLE NE DEVIENT PAS UNE RÈGLE DE LECTURE */

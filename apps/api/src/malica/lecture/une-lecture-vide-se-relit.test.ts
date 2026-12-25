@@ -11,6 +11,7 @@
  *   la personne ce qu'elle a précisé l'emporte sur la relecture ;
  *   protégée    une lecture qui a trouvé quelque chose ne se relit toujours pas ;
  *   bornée      au-delà du nombre admis par jour, la demande est refusée et dit pourquoi ;
+ *   ratée       un échec compte aussi, sans jamais refuser une première lecture ;
  *   transmise   une pièce chez la comptabilité ne se relit plus.
  *
  *   node --experimental-strip-types --import ./src/garde-base-de-test.ts \
@@ -235,6 +236,48 @@ describe("une lecture vide se relit", { skip: !BASE_CONFIGUREE }, () => {
     }
     assert.equal((await demander(piece)).deja, false);
     await lireParLaFile(piece, vide);
+  });
+
+  it("une lecture qui échoue compte dans la même borne ; un refus, non", async () => {
+    const { rows } = await admin.query<{ max: number }>(
+      `select value_num::int as max from ref.socle_params
+        where code = 'lecture.relectures_par_jour_max'`,
+    );
+    const max = rows[0]!.max;
+    const finir = async (piece: string, nature: "erreur_technique" | "refus_metier") => {
+      const pris = await sousIdentiteDuServeur(u.id, (db) =>
+        prendreUnTravail(db, pme, ["lecture_piece"]),
+      );
+      assert.equal(pris?.pieceId, piece);
+      await sousIdentiteDuServeur(u.id, (db) =>
+        inscrireIssue(db, {
+          tenantId: pme,
+          travailId: pris!.travailId,
+          tentative: pris!.tentative,
+          nature,
+          motif: "épreuve",
+        }),
+      );
+    };
+
+    // Refusée avant tout modèle, la lecture n'a rien coûté : elle ne compte pas.
+    const refusee = await deposer();
+    for (let i = 0; i <= max; i += 1) {
+      await demander(refusee);
+      await finir(refusee, "refus_metier");
+    }
+
+    const piece = await deposer();
+    for (let i = 0; i < max; i += 1) {
+      assert.equal((await demander(piece)).deja, false, `essai ${i + 1}`);
+      await finir(piece, "erreur_technique");
+    }
+    await assert.rejects(demander(piece), /refus\.lecture\.relectures_du_jour/);
+    await assert.rejects(
+      readPieceFlow(api(), piece, lecteurs([])),
+      (e: unknown) => e instanceof LectureRefusee && e.motif === "relectures_du_jour",
+    );
+    assert.equal(await compter("capture.extractions", piece), 0, "rien n'a été inscrit");
   });
 
   it("ce que la personne a précisé l'emporte sur la relecture", async () => {

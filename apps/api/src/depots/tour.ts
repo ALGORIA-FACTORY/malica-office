@@ -497,7 +497,9 @@ export const tour = {
   /** Le plafond de dépense IA par organisation et par mois (dollars), en vigueur. */
   async reglageIa(db: Requete) {
     const { rows } = await db.query<{ r: Record<string, unknown> }>(
-      `select (select to_jsonb(r) - 'decide_par' from plateforme.reglages_ia r
+      `select (select to_jsonb(r) - 'decide_par'
+                      || jsonb_build_object('atteints', plateforme.plafonds_ia_atteints())
+                 from plateforme.reglages_ia r
                 order by r.decide_le desc, r.id desc limit 1) as r`,
     );
     return rows[0]?.r ?? null;
@@ -1168,6 +1170,24 @@ export const tour = {
     const { rows } = await db.query<{ r: unknown }>(
       `select plateforme.fonction_regler($1, $2, $3) as r`,
       [fonction, actif, motif],
+    );
+    return rows[0]?.r ?? null;
+  },
+
+  /**
+   * Ce que la lecture peut envoyer à un fournisseur extérieur : `aucun`, `texte`,
+   * `texte_et_image`. `tenantId` nul règle le défaut de la plateforme ; `niveau` nul rend une
+   * organisation à ce défaut. Daté, motivé, en ajout seul. Rend le niveau désormais en vigueur.
+   */
+  async reglerEnvoiDeLaLecture(
+    db: Requete,
+    tenantId: string | null,
+    niveau: string | null,
+    motif: string,
+  ): Promise<string | null> {
+    const { rows } = await db.query<{ r: string | null }>(
+      `select plateforme.envoi_lecture_regler($1, $2, $3) as r`,
+      [tenantId, niveau, motif],
     );
     return rows[0]?.r ?? null;
   },

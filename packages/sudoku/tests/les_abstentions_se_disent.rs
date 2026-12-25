@@ -36,7 +36,9 @@ fn chaque_piece_non_prouvee_dit_son_genre() {
             assert!(a.is_null(), "{id} : prouvée avec une abstention");
             continue;
         }
-        let genre = a["genre"].as_str().unwrap_or_else(|| panic!("{id} : {issue} sans genre"));
+        let genre = a["genre"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{id} : {issue} sans genre"));
         assert!(GENRES.contains(&genre), "{id} : genre inconnu {genre}");
         match genre {
             "ambigu" => assert_eq!(issue, "ambigue", "{id}"),

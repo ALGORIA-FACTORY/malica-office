@@ -36,7 +36,7 @@ const CODES_PHOTO = [
   "lecture.illisible",
   "lecture.vide",
   "lecture.trop_dense",
-  // Le fichier ne s'ouvre pas comme une image (un HEIC brut) : seul un autre envoi y fait.
+  // Le fichier ne s'ouvre pas comme une image (abîmé, format inconnu) : seul un autre envoi y fait.
   "lecture.format_illisible",
   // Le PDF ne s'ouvre pas (endommagé, protégé par un mot de passe) : seul un autre fichier y fait.
   "lecture.pdf_illisible",
@@ -146,11 +146,11 @@ export function issueDeLecture(
     case "termine":
       return { kind: "en_cours" };
     /*
-     * ATTENTE N'EST VRAI QUE JUSQU'À L'HEURE DE REPRISE. Aucun démon ne
-     * reprend un travail tout seul : la file reprend au prochain appel d'un
-     * membre de l'organisation (`coureur.ts`). Passé `reessaieLe`, « je
-     * réessaie seule » mentirait, et la pièce disparaîtrait de tous les écrans
-     * (ni à lire, ni en échec). On propose donc « Relire » : la même clé
+     * ATTENTE N'EST VRAI QUE JUSQU'À L'HEURE DE REPRISE. Le balayage du serveur
+     * reprend le travail peu après (`balayage-des-lectures.ts`) ; s'il ne le
+     * peut pas (serveur arrêté, demandeur parti), « je réessaie seule »
+     * mentirait, et la pièce disparaîtrait de tous les écrans (ni à lire, ni en
+     * échec). On propose donc « Relire » passé `reessaieLe` : la même clé
      * retrouve le travail, et l'appel relance la file (revue du 24 octobre).
      */
     case "abandonne":

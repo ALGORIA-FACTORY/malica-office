@@ -38,10 +38,12 @@ import { D } from "@malica/socle/domain/decimal";
 import { etatsDeLecture } from "@malica/socle/lecture-par-champ";
 
 import type { ChangeDuJugement } from "./cours-de-change.ts";
+import { lignesCitees } from "./le-haut-de-la-piece.ts";
 import type { ResultatNormalisation } from "./normaliser-montants.ts";
 import type { ReglageDesAvoirs, ReglageDImmobilisation } from "./reglages-comptables.ts";
 
-type Statut = "conforme" | "non_evaluable" | "reserve" | "rapprocher" | "anomalie" | "rejet";
+type Statut =
+  "conforme" | "non_applicable" | "non_evaluable" | "reserve" | "rapprocher" | "anomalie" | "rejet";
 
 export interface ResultatControle {
   code:
@@ -68,7 +70,7 @@ export interface ResultatControle {
 
 export interface PieceAControler {
   documentKind: string | null;
-  /** Le titre imprimé (« FACTURE », « FACTURE PROFORMA », « DEVIS »…), tel que lu. */
+  /** Le haut de la page, où s'imprime le titre (« FACTURE PROFORMA »…), une ligne par ligne. */
   titre: string | null;
   /**
    * Tout le texte de la première page, où se cherchent les marques de nature à portée `page`
@@ -118,6 +120,8 @@ export interface PieceAControler {
    * ce que la personne a donné reste prouvé. Absent : aucune.
    */
   pagesNonLues?: number;
+  /** Ce que le moteur a vu contredire les montants retenus (`reservesDesConstats`), en phrases. */
+  constatsDuMoteur?: readonly string[];
   reception: { doublonDe: string | null; recueLe: string };
   /**
    * La personne a confirmé le sens de la pièce (achat ou vente), le même que
@@ -126,6 +130,18 @@ export interface PieceAControler {
   sensConfirme?: boolean;
   /** Les articles lus : la désignation telle qu'imprimée, et ses montants. Absents : aucun. */
   articles?: readonly ArticleAControler[];
+  /**
+   * La pièce est lue par la grille d'un autre type que la facture, et la lecture de facture n'y a
+   * rien lu : les contrôles propres à une facture n'ont pas de sens pour elle. Absent : jugée
+   * comme une facture.
+   */
+  horsFacture?: GrilleDeLaPiece;
+}
+
+/** La grille sous laquelle la pièce a été lue : son nom, et le type de pièce qu'elle désigne. */
+export interface GrilleDeLaPiece {
+  nom: string;
+  type: string | null;
 }
 
 /** Un article lu : sa désignation et ses montants, en écriture décimale, ou nuls. */
@@ -216,6 +232,7 @@ export type Verdict =
 
 const GRAVITE: Record<Statut, number> = {
   conforme: 0,
+  non_applicable: 0,
   non_evaluable: 0,
   reserve: 1,
   rapprocher: 2,
@@ -339,7 +356,30 @@ export function cleDeDoublon(
   };
 }
 
+/** Le type d'un avoir dans `ref.document_types` : celui que ses titres désignent. */
+const TYPE_AVOIR = "avoir";
+
+/** Un contrôle de facture sur une pièce qui n'en est pas une : sans objet, et on le dit. */
+const sansObjet = (
+  code: "coherence_arithmetique" | "mentions_obligatoires",
+  g: GrilleDeLaPiece,
+): ResultatControle => ({
+  code,
+  statut: "non_applicable",
+  motif: `Sans objet : la pièce est lue comme « ${g.nom} », pas comme une facture.`,
+  preuves: { grille: g },
+});
+
 function arithmetique(p: PieceAControler): ResultatControle {
+  // Un avoir a des montants à saisir : sa grille les lit, la lecture de facture non.
+  if (p.horsFacture?.type === TYPE_AVOIR)
+    return {
+      code: "coherence_arithmetique",
+      statut: "anomalie",
+      motif: "Avoir : à saisir par la comptabilité (ses montants ne sont pas ventilés par taux).",
+      preuves: { grille: p.horsFacture },
+    };
+  if (p.horsFacture) return sansObjet("coherence_arithmetique", p.horsFacture);
   const m = p.montants;
   const preuves = { etat: m.etat, conventions: m.conventions, confiance: m.confiance };
   switch (m.etat) {
@@ -467,7 +507,22 @@ function arithmetique(p: PieceAControler): ResultatControle {
   }
 }
 
+/**
+ * Le calcul tient, mais la pièce imprime autre chose : une réserve, jamais un blocage. Une pièce qui
+ * n'est pas une facture n'a pas ce contrôle : elle n'en porte pas les constats non plus.
+ */
+function avecLesConstats(r: ResultatControle, constats: readonly string[]): ResultatControle {
+  if (constats.length === 0 || r.statut === "non_applicable") return r;
+  return {
+    ...r,
+    statut: r.statut === "conforme" ? "reserve" : r.statut,
+    motif: [...constats, ...(r.statut === "conforme" ? [] : [r.motif])].join(" "),
+    preuves: { ...r.preuves, constats },
+  };
+}
+
 function mentions(p: PieceAControler, ctx: ContexteControle): ResultatControle {
+  if (p.horsFacture) return sansObjet("mentions_obligatoires", p.horsFacture);
   // Ce que la lecture sait observer ; les autres mentions ne comptent pas contre la pièce.
   const presente: Record<string, () => boolean> = {
     IDENT_FISCAL_EMETTEUR: () => Boolean(p.emetteur.identifiantFiscal),
@@ -518,9 +573,6 @@ function mentions(p: PieceAControler, ctx: ContexteControle): ResultatControle {
       };
 }
 
-/** Le type d'un avoir dans `ref.document_types` : celui que ses titres désignent. */
-const TYPE_AVOIR = "avoir";
-
 /*
  * ============================================================ LE TITRE DIT LA NATURE
  *
@@ -535,14 +587,19 @@ function nature(p: PieceAControler, ctx: ContexteControle): ResultatControle {
   /*
    * Le motif se cherche dans le titre (bande du haut) ou, pour une marque sans équivoque, sur
    * toute la première page : un avoir dont la marque est imprimée plus bas ne se lit pas en
-   * achat (OCR-23, 1er décembre 2026). `cite` est le texte qui l'a fait reconnaître — le titre,
-   * ou la marque trouvée —, celui que le refus nomme.
+   * achat (OCR-23, 1er décembre 2026). `cite` est le texte qui l'a fait reconnaître — la ligne
+   * imprimée qui le porte, jamais tout le haut de la page, ou la marque trouvée —, celui que le
+   * refus nomme.
    */
   const trouve = ctx.titres
     .map((t) => {
       const texte = t.portee === "page" ? (p.textePage ?? titre) : titre;
       const m = texte ? new RegExp(t.motif, "iu").exec(texte) : null;
-      return m ? { t, cite: t.portee === "page" ? m[0] : (titre ?? m[0]) } : null;
+      if (!texte || !m) return null;
+      return {
+        t,
+        cite: t.portee === "page" ? m[0] : lignesCitees(texte, m.index, m[0].length),
+      };
     })
     .find((x) => x !== null);
   /*
@@ -603,7 +660,9 @@ function nature(p: PieceAControler, ctx: ContexteControle): ResultatControle {
     return {
       code: "nature_piece",
       statut: reconnu.statut,
-      motif: reconnu.refus.replaceAll("{titre}", cite ?? TYPE_AVOIR),
+      motif: trouve
+        ? reconnu.refus.replaceAll("{titre}", trouve.cite)
+        : "Avoir déclaré : le titre imprimé ne le confirme pas. À saisir par la comptabilité.",
       preuves: {
         titre: cite,
         documentKind: p.documentKind,
@@ -615,6 +674,13 @@ function nature(p: PieceAControler, ctx: ContexteControle): ResultatControle {
           ? { avoirHorsDuTitre: true }
           : {}),
       },
+    };
+  if (p.horsFacture && p.horsFacture.type !== TYPE_AVOIR)
+    return {
+      code: "nature_piece",
+      statut: "anomalie",
+      motif: `Pièce lue comme « ${p.horsFacture.nom} », pas comme une facture : aucune écriture de facture ne se propose.`,
+      preuves: { titre, documentKind: p.documentKind, grille: p.horsFacture },
     };
   /*
    * ======================================= CE QU'ON N'A PAS LU NE DIT PAS « FACTURE »
@@ -1465,7 +1531,7 @@ export function controlerPiece(p: PieceAControler, ctx: ContexteControle): Resul
   const sens = sensDeLaPiece(p, ctx);
   const date = dates(p, ctx);
   return [
-    arithmetique(p),
+    avecLesConstats(arithmetique(p), p.constatsDuMoteur ?? []),
     mentions(p, ctx),
     nature(p, ctx),
     destinataire(p, ctx),

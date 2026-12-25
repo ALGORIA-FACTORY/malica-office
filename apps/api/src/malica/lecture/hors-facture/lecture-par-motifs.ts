@@ -141,29 +141,45 @@ function memeLigne(a: JetonDuSudoku, b: JetonDuSudoku): boolean {
   return plusPetite <= 0 || commun >= plusPetite / 2;
 }
 
+const ARABE = /\p{Script=Arabic}/u;
+
 /**
- * Une suite de jetons d'une même ligne écrite « valeur, puis libellé : » alors que le libellé est
- * imprimé à GAUCHE de la valeur : le libellé repasse devant. Rien d'autre ne bouge : la suite
- * doit se couper en deux morceaux chacun de gauche à droite, le second entièrement à gauche du
- * premier et fini par un deux-points. Une ligne où les mots se mêlent (une attestation dont les
+ * Une suite de jetons d'une même ligne écrite de la DROITE vers la GAUCHE, morceau par morceau,
+ * alors que son libellé est imprimé à gauche : le libellé repasse devant. Rien d'autre ne bouge.
+ *
+ * - « valeur, puis TITULAIRE : » : la couche de texte d'un PDF ;
+ * - « valeur, puis العنوان, puis Adresse / » : un relevé d'OCR range une ligne bilingue du bord
+ *   droit, parce qu'elle porte de l'arabe. L'adresse se lisait alors sur la ligne SUIVANTE (carte
+ *   d'identification fiscale fictive du banc, 25 décembre 2026).
+ *
+ * Un morceau est fait de mots latins de gauche à droite, ou de mots arabes de droite à gauche ;
+ * chaque morceau doit être entièrement à gauche du précédent, et le dernier — le libellé — finir
+ * par un deux-points ou une barre. Une ligne où les mots se mêlent (une attestation dont les
  * cases recouvrent le texte), ou où la valeur est imprimée avant son libellé (la carte de la DGI),
  * garde l'ordre de ses jetons.
  */
 function libelleAvantSaValeur(suite: JetonDuSudoku[]): JetonDuSudoku[] {
-  const croissant = (m: readonly JetonDuSudoku[]) =>
-    m.every((j, n) => n === 0 || m[n - 1]!.x1 <= j.x0 + (j.y1 - j.y0) * 0.1);
-  for (let k = 1; k < suite.length; k++) {
-    const valeur = suite.slice(0, k);
-    const libelle = suite.slice(k);
-    if (
-      /:\s*$/u.test(libelle[libelle.length - 1]!.texte) &&
-      croissant(valeur) &&
-      croissant(libelle) &&
-      Math.max(...libelle.map((j) => j.x1)) <= Math.min(...valeur.map((j) => j.x0))
-    )
-      return [...libelle, ...valeur];
+  const morceaux: JetonDuSudoku[][] = [];
+  for (const j of suite) {
+    const morceau = morceaux[morceaux.length - 1];
+    const avant = morceau?.[morceau.length - 1];
+    const arabe = ARABE.test(j.texte);
+    const jeu = (j.y1 - j.y0) * 0.1;
+    const suit =
+      avant !== undefined &&
+      ARABE.test(avant.texte) === arabe &&
+      (arabe ? j.x1 <= avant.x0 + jeu : avant.x1 <= j.x0 + jeu);
+    if (suit) morceau!.push(j);
+    else morceaux.push([j]);
   }
-  return suite;
+  const libelle = morceaux[morceaux.length - 1];
+  const aGauche = morceaux.every(
+    (m, n) =>
+      n === 0 || Math.max(...m.map((j) => j.x1)) <= Math.min(...morceaux[n - 1]!.map((j) => j.x0)),
+  );
+  return morceaux.length > 1 && aGauche && /[:/]\s*$/u.test(libelle![libelle!.length - 1]!.texte)
+    ? morceaux.reverse().flat()
+    : suite;
 }
 
 /**

@@ -29,11 +29,17 @@
  *             (`bascules`), avec leur motif ;
  *   arretee   TOUS les maillons étaient épuisés (ou la chaîne est vide) : pas
  *             d'appel, pas de dépense, la pièce passe au Sudoku seul ;
- *   (lève)    au moins un maillon a échoué techniquement et aucun n'a répondu :
- *             la dernière panne remonte telle quelle. La file durable la
- *             rejouera — c'est le comportement d'avant pour une panne, et une
- *             panne n'est pas un budget épuisé.
+ *   (lève)    au moins un maillon est en panne et aucun n'a répondu : la panne
+ *             remonte telle quelle, une panne passagère d'abord — la file
+ *             durable la rejouera. Une panne n'est pas un budget épuisé.
+ *
+ * Un maillon qui a RÉPONDU de travers — réponse coupée par sa limite de sortie, hors du schéma,
+ * vide — n'a pas désigné non plus : la chaîne passe au suivant. Si aucun ne fait mieux, elle
+ * s'arrête (`arret.reponse_inutilisable`) au lieu de lever : la même question rendrait la même
+ * réponse, en payant, et le moteur seul prouve ce qu'il peut (25 décembre 2026).
  */
+
+import { qualifierEchec } from "../../fabrique/travaux-execution.ts";
 
 export type Fournisseur = "anthropic" | "deepseek";
 
@@ -74,13 +80,26 @@ export interface ReponseDeDesignation {
   latencyMs: number;
   /** Le cache du prompt système (Claude) : jetons lus et écrits, tarifés à part. */
   cache?: { lus: number | null; ecrits: number | null };
+  /** La réponse s'est arrêtée à la limite de sortie : elle est incomplète, même si elle se lit. */
+  coupee?: boolean;
 }
 
-export type IssueDeLaChaine =
+/**
+ * Le fournisseur a répondu, et sa réponse ne peut pas désigner : coupée, hors du schéma, vide. Ce
+ * n'est pas une panne : la reposer rendrait la même chose. Le message ne cite jamais la réponse.
+ */
+export class ReponseInutilisable extends Error {
+  constructor(raison: string) {
+    super(`réponse inutilisable : ${raison}`);
+    this.name = "ReponseInutilisable";
+  }
+}
+
+export type IssueDeLaChaine<R extends ReponseDeDesignation = ReponseDeDesignation> =
   | {
       issue: "designee";
       maillon: MaillonDeDesignation;
-      reponse: ReponseDeDesignation;
+      reponse: R;
       bascules: readonly Bascule[];
     }
   | { issue: "arretee"; motif: MotifDArret; bascules: readonly Bascule[] };
@@ -89,8 +108,15 @@ export type IssueDeLaChaine =
  * Pourquoi la désignation par modèle ne s'est pas faite. `arret.hors_facture` ne vient pas de la
  * chaîne : la pièce désigne une grille hors facture (relevé, procès-verbal…), que le moteur lit
  * seul, et l'invite de désignation de FACTURE n'a pas lieu d'être (`vision.ts`).
+ * `arret.envoi_non_autorise` non plus : le réglage de l'organisation interdit que le texte de la
+ * pièce parte chez un fournisseur extérieur (`envoi-externe.ts`), et le moteur la lit seul.
  */
-export type MotifDArret = "arret.budgets_epuises" | "arret.chaine_vide" | "arret.hors_facture";
+export type MotifDArret =
+  | "arret.budgets_epuises"
+  | "arret.chaine_vide"
+  | "arret.hors_facture"
+  | "arret.envoi_non_autorise"
+  | "arret.reponse_inutilisable";
 
 const FOURNISSEURS: readonly Fournisseur[] = ["anthropic", "deepseek"];
 
@@ -140,12 +166,12 @@ function detailDe(e: unknown): string {
  * qui lève est sauté après coup (motif `technique`). Le premier qui répond
  * désigne.
  */
-export async function designerEnChaine(input: {
+export async function designerEnChaine<R extends ReponseDeDesignation>(input: {
   chaine: readonly MaillonDeDesignation[];
-  appeler: (maillon: MaillonDeDesignation) => Promise<ReponseDeDesignation>;
-}): Promise<IssueDeLaChaine> {
+  appeler: (maillon: MaillonDeDesignation) => Promise<R>;
+}): Promise<IssueDeLaChaine<R>> {
   const bascules: Bascule[] = [];
-  let panne: { erreur: unknown } | null = null;
+  const pannes: unknown[] = [];
 
   for (const maillon of [...input.chaine].sort((a, b) => a.rang - b.rang)) {
     const qui = { fournisseur: maillon.fournisseur, modele: maillon.modele, role: maillon.role };
@@ -157,12 +183,16 @@ export async function designerEnChaine(input: {
       const reponse = await input.appeler(maillon);
       return { issue: "designee", maillon, reponse, bascules };
     } catch (e: unknown) {
-      panne = { erreur: e };
+      pannes.push(e);
       bascules.push({ ...qui, motif: "technique", detail: detailDe(e) });
     }
   }
 
-  if (panne) throw panne.erreur;
+  const passagere = pannes.findLast((e) => qualifierEchec(e) === "panne_fournisseur");
+  if (passagere !== undefined) throw passagere;
+  if (pannes.some((e) => e instanceof ReponseInutilisable))
+    return { issue: "arretee", motif: "arret.reponse_inutilisable", bascules };
+  if (pannes.length > 0) throw pannes.at(-1);
   return {
     issue: "arretee",
     motif: input.chaine.length === 0 ? "arret.chaine_vide" : "arret.budgets_epuises",
@@ -172,10 +202,11 @@ export async function designerEnChaine(input: {
 
 /**
  * Ce que le journal inscrit pour une bascule ou un arrêt : un code d'abord,
- * lisible par la tour (`split_part(error, ':', 1)`), puis le détail.
+ * lisible par la tour (`split_part(error, ':', 1)`), puis le détail. Une chaîne arrêtée sur des
+ * réponses inutilisables dit la bascule de chaque maillon : c'est le maillon qui a failli.
  */
 export function erreurAuJournal(b: Bascule, arret: MotifDArret | null): string {
-  const code = arret ?? `bascule.${b.motif}`;
+  const code = arret && arret !== "arret.reponse_inutilisable" ? arret : `bascule.${b.motif}`;
   return b.detail ? `${code}: ${b.detail}` : code;
 }
 

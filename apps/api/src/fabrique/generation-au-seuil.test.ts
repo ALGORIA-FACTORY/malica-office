@@ -39,6 +39,8 @@ import type { PageToken, TokenRef } from "@malica/socle/ports/malica";
 import { creerCompte, type Utilisateur } from "../auth.ts";
 import { fermerLePool, sousIdentiteDuServeur, type Requete } from "../db.ts";
 import { fabrique } from "../depots/fabrique.ts";
+import { creerLesCoureurs } from "../malica/lecture/coureur.ts";
+import { simulerLesFournisseurs } from "../malica/conseil/fournisseurs-simules.ts";
 import { MODELE_GENERATION, ROLE_GENERATION } from "../malica/modeles.ts";
 
 import { arreterUneBorne } from "./borne-arretee.ts";
@@ -49,6 +51,7 @@ import {
   FACTURE_A_AUTRE_CLIENT,
   FACTURE_A_AUTRES_VALEURS,
 } from "./signature-plans-synthetiques.ts";
+import { generateurDeepSeek } from "./generateur-modele.ts";
 import { executerUneGeneration } from "./travail-de-generation.ts";
 import { executerUnTravail } from "./travaux-execution.ts";
 import {
@@ -444,6 +447,102 @@ describe(
       assert.equal(etat?.etat, "refuse");
     });
 
+    /** Un travail de génération de plus sur ce format, posé par l'opérateur. */
+    const poserUneGeneration = (cle: string) =>
+      admin
+        .query<{ id: string }>(
+          `insert into fabrique.travaux
+             (tenant_id, piece_id, nature, cle_idempotence, signature_cle, demande_par)
+           values ($1, $2, 'generation_recette', $3, $4, $5) returning id`,
+          [orgA, pieces.get("a")!, `${marque}-${cle}`, signatureCle, a.id],
+        )
+        .then((r) => r.rows[0]!.id);
+
+    it("une réponse vide du modèle se journalise avec ses jetons, puis se rejoue", async () => {
+      const travail = await poserUneGeneration("vide");
+      const avecBase = <T>(t: (db: Requete) => Promise<T>): Promise<T> =>
+        sousIdentiteDuServeur(a.id, t);
+      const sim = simulerLesFournisseurs({
+        reponse: "",
+        usage: { prompt_tokens: 3210, completion_tokens: 1 },
+      });
+      try {
+        const fait = await executerUnTravail(avecBase, orgA, ["generation_recette"], async (t) => {
+          await executerUneGeneration(
+            avecBase,
+            { tenantId: orgA, signatureCle: t.signatureCle! },
+            generateurDeepSeek("cle-d-essai"),
+          );
+        });
+        assert.equal(fait?.travailId, travail);
+        assert.equal(fait?.issue, "panne_fournisseur");
+      } finally {
+        sim.restaurer();
+      }
+      const { rows } = await admin.query(
+        `select model, status, cost > 0 as paye from agents.agent_runs
+          where tenant_id = $1 and agent = 'fabrique.generateur' and tokens_in = 3210`,
+        [orgA],
+      );
+      assert.deepEqual(rows, [{ model: MODELE_GENERATION, status: "error", paye: true }]);
+    });
+
+    it("au plafond du mois, la génération attend dans la file ; les lectures, elles, passent", async () => {
+      const travail = await poserUneGeneration("plafond");
+      const poserUneLecture = (cle: string) =>
+        sousIdentiteDuServeur(a.id, (db) =>
+          enregistrerTravail(db, {
+            tenantId: orgA,
+            pieceId: pieces.get("a")!,
+            nature: "lecture_piece",
+            cleIdempotence: `${marque}-${cle}`,
+          }),
+        );
+      const etat = async (id: string) =>
+        (
+          await admin.query<{ etat: string; tentatives: number }>(
+            "select etat, tentatives from fabrique.etat_des_travaux_v where travail_id = $1",
+            [id],
+          )
+        ).rows[0]!;
+      /** Fait tourner le vrai coureur jusqu'à ce que ce travail soit fini. */
+      const tournerJusqua = async (id: string) => {
+        const c = creerLesCoureurs(async () => undefined);
+        c.reveiller(orgA, a.id, null);
+        const limite = Date.now() + 20_000;
+        while (["a_faire", "en_cours"].includes((await etat(id)).etat)) {
+          assert.ok(Date.now() < limite, "le coureur n'a pas fini ce travail");
+          await new Promise((r) => setTimeout(r, 50));
+        }
+        await c.arreter(10_000);
+      };
+
+      const sim = simulerLesFournisseurs({ reponse: RECETTE_HT as Record<string, unknown> });
+      try {
+        await admin.query(
+          `insert into agents.agent_runs (tenant_id, agent, model, sovereign, cost, status, created_by)
+           values ($1, 'essai', 'essai', false, 1, 'ok', $2)`,
+          [orgA, a.id],
+        );
+        await admin.query(
+          `insert into agents.budgets (tenant_id, monthly_cost_cap) values ($1, 0.001)`,
+          [orgA],
+        );
+        const { travailId: lecture } = await poserUneLecture("lecture-au-plafond");
+        await tournerJusqua(lecture);
+        assert.equal(sim.auModele().length, 0, "un appel payant est parti au plafond");
+        // Elle attend sans brûler de tentative : ni refus du format, ni panne.
+        assert.deepEqual(await etat(travail), { etat: "a_faire", tentatives: 0 });
+
+        await admin.query("delete from agents.budgets where tenant_id = $1", [orgA]);
+        await tournerJusqua(travail);
+        assert.ok(sim.auModele().length > 0, "le plafond levé, la génération ne part pas");
+      } finally {
+        sim.restaurer();
+        await admin.query("delete from agents.budgets where tenant_id = $1", [orgA]);
+      }
+    });
+
     it("un travail de lecture reste pris par un exécuteur de lectures", async () => {
       // Le filtre de nature n'a pas fermé la porte d'origine.
       const piece = pieces.get("autre_client")!;
@@ -519,6 +618,60 @@ describe(
         return rows.map((r) => r.id);
       });
       assert.equal(mis.length, 1, "le seuil arrêté par le cabinet n'est pas celui qui décide");
+    });
+
+    /* ------------------------------------- 7. UNE GÉNÉRATION RATÉE NE CONDAMNE PAS LE FORMAT */
+
+    it("après une panne, le format se repropose ; après un refus, il attend de nouveaux exemples", async () => {
+      const cle = `ratee-${marque}`;
+      const proposer = () =>
+        sousIdentiteDuServeur(a.id, (db) => proposerUneGeneration(db, orgA, cle));
+      const apprendre = (nom: string) =>
+        sousIdentiteDuServeur(a.id, async (db) => {
+          const pieceId = pieces.get(nom) ?? (await deposer(db, orgA, nom, FACTURE_A()));
+          const fait = await fabrique.qualifierUnExemple(db, {
+            tenantId: orgA,
+            pieceId,
+            signatureCle: cle,
+            provenance: "validation_humaine",
+            qualification: "designation_champ",
+            usage: "apprentissage",
+            attendu: { "totals.base_ht": ou(FACTURE_A(), "1180,000") },
+          });
+          return fait.generationProposee;
+        });
+      // Les tentatives posées par l'opérateur : la file espace ses reprises, l'épreuve n'attend pas.
+      const finir = async (travailId: string, nature: string, tentatives: number) => {
+        for (let n = 1; n <= tentatives; n += 1)
+          for (const fait of ["pris", nature])
+            await admin.query(
+              `insert into fabrique.travail_faits
+                 (tenant_id, travail_id, tentative, nature, motif, inscrit_par, inscrit_le)
+               values ($1, $2, $3, $4::fabrique.fait_t, $5, $6, now() - interval '1 day')`,
+              [orgA, travailId, n, fait, fait === "pris" ? null : "épreuve", a.id],
+            );
+      };
+      const { rows } = await admin.query<{ n: string }>(
+        `select valeur::text as n from fabrique.bornes_de_travail($1) where borne = 'tentatives_max'`,
+        [orgA],
+      );
+      const tentativesMax = Number(rows[0]!.n);
+
+      // Le seuil de ce cabinet est deux (épreuve 6).
+      assert.equal(await apprendre("a"), null);
+      const premiere = await apprendre("autre_client");
+      assert.ok(premiere);
+      assert.equal(await proposer(), null, "une génération vivante se double");
+
+      await finir(premiere, "panne_fournisseur", tentativesMax);
+      const deuxieme = await proposer();
+      assert.ok(deuxieme, "une panne condamne le format");
+      assert.notEqual(deuxieme, premiere);
+
+      await finir(deuxieme, "refus_metier", 1);
+      assert.equal(await proposer(), null, "le même refus se repaierait sur les mêmes exemples");
+      assert.equal(await apprendre("autres_valeurs"), null);
+      assert.ok(await apprendre("quatrieme"), "deux exemples nouveaux, et rien ne se propose");
     });
 
     /** Les lignes de journal du générateur, pour cette organisation. */

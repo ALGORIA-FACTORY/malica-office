@@ -39,6 +39,13 @@ fn une_substitution_sur_un_jeton_incertain_ferme_la_piece() {
     assert_eq!(o["issue"], "prouvee", "{o}");
     assert_eq!(valeur(&o, "droit_timbre"), 1_000, "{o}");
     assert_eq!(valeur(&o, "total_ttc"), 1_191_000);
+    // la sortie dit quel chiffre a été remplacé, et ne le dit que pour ce champ
+    assert_eq!(
+        o["lectures_faibles"],
+        json!([{"champ": "droit_timbre", "lu": "Timbre fiscal 7,000", "retenu": "1000",
+                "refs": [{"page": 1, "ordinal": 2}], "substituee": true}]),
+        "{o}"
+    );
 }
 
 #[test]

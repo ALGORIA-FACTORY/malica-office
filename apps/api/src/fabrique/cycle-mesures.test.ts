@@ -228,8 +228,40 @@ describe("les droits entrent dans la mesure de l'évaluation", () => {
       exactitude_champs_critiques: 1,
       taux_abstention: 0,
       montants_faux_acceptes: 0,
+      champs_faux: 0,
+      pieces_validees: 1,
     });
     assert.deepEqual(m.absentes, []);
+  });
+
+  it("compte des pièces distinctes, et tout champ faux même hors montant", () => {
+    const juste = {
+      pieceId: "p1",
+      attendu: { issuer: LE_TIMBRE },
+      droitsAttendus: {},
+      obtenu: obtenu({ champs: { issuer: designer(LE_TIMBRE) } }),
+    };
+    const m = mesurer([
+      juste,
+      juste, // la même pièce, validée deux fois
+      { pieceId: "p2", attendu: {}, droitsAttendus: {}, obtenu: obtenu({}) }, // rien à vérifier
+      {
+        ...juste,
+        pieceId: "p3",
+        obtenu: obtenu({
+          champs: { issuer: designer({ ...LE_TIMBRE, ordinal: LE_TIMBRE.ordinal + 1 }) },
+        }),
+      },
+      {
+        ...juste,
+        pieceId: "p4",
+        obtenu: obtenu({
+          champs: { issuer: { abstention: "DATE_UNREADABLE", detail: undefined } },
+        }),
+      },
+    ]);
+    assert.equal(m.mesures["pieces_validees"], 3);
+    assert.equal(m.mesures["champs_faux"], 1, "s'abstenir n'est pas se tromper");
   });
 
   it("un jeu d'évaluation sans aucun montant NI aucun droit laisse la mesure ABSENTE", () => {

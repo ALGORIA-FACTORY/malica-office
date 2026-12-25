@@ -363,7 +363,7 @@ export const ar: Dict = {
   "pme.lire.tropDense":
     "هذه الصفحة مكتظة جدًا لتُقرأ حتى على عدة أجزاء. صوّرها على مرتين: النصف العلوي ثم النصف السفلي.",
   "pme.lire.formatIllisible":
-    "هذا الملف لا يُفتح كصورة: صيغته غير مقروءة (صورة HEIC مثلًا). أرسلها بصيغة JPEG أو PDF.",
+    "هذا الملف لا يُفتح كصورة: الملف تالف أو صيغته غير مقروءة. أرسلها بصيغة JPEG أو PDF.",
   "pme.lire.lecteurIndisponible":
     "لم يستجب القارئ: المشكلة ليست في صورتك. أعد تشغيل القراءة بعد بضع دقائق.",
   "pme.lire.pageMuette":
@@ -1879,6 +1879,10 @@ export const ar: Dict = {
   "cab.code.incoherent": "الوثيقة لا تتوازن: ما تعطيه حساباتها يخالف ما تطبعه.",
   "cab.code.designationAmbigue": "موضعان في الوثيقة استجابا لنفس القاعدة: لم أختر عشوائيًا.",
   "cab.code.pagesNonLues": "لم تُقرأ بعض صفحات الوثيقة: لا شيء فيها مُثبَت.",
+  "cab.code.totalContredit": "مجموعان مطبوعان متناقضان:",
+  "cab.code.lettresContredites": "المبلغ بالأحرف يناقض المجموع:",
+  "cab.code.lignesEnEcart": "مجموع الأسطر المقروءة لا يساوي المجموع دون الأداء:",
+  "cab.code.montantNonRepris": "مبلغ تحت المجموع لم يُؤخذ به:",
   "cab.code.autre": "تنبيه قراءة.",
   "cab.notif.kind.piece.demande": "حريفك يطلب استرجاع وثيقة",
   "cab.notif.kind.piece.demande.suppression": "حريفك يطلب حذف وثيقة",
@@ -2928,6 +2932,8 @@ export const ar: Dict = {
   "refus.fabrique.autre_version": "التقييم {evaluation} يخصّ نسخة أخرى.",
   "refus.fabrique.mesure_absente":
     "المقياس «{mesure}» ناقص في التقييم: المقياس الغائب يبقى غائبًا.",
+  "refus.fabrique.seuil_hors_bornes":
+    "الحدّ {code}: القيمة {valeur} لا معنى لها. لا يكون الحدّ سالبًا، ولا تتجاوز النسبة 1، ويكون العدد صحيحًا.",
   "refus.fabrique.seuil_minimum": "الحدّ {mesure}: {valeur} أقلّ من الأدنى المطلوب {exigence}.",
   "refus.fabrique.seuil_maximum": "الحدّ {mesure}: {valeur} يتجاوز الأقصى المسموح {exigence}.",
   "refus.acces.fige": "ما يحمله النفاذ عند فتحه لا يُعاد تحريره.",
@@ -3155,6 +3161,8 @@ export const ar: Dict = {
   "refus.piece.scellee": "محتوى هذه الوثيقة مختوم: لا يُستبدل.",
   "refus.piece.trop_volumineuse":
     "يتجاوز هذا الملف {limite} ميغابايت: أرسله على عدّة أجزاء، أو صوّر الوثيقة صفحة بصفحة.",
+  "refus.piece.image_trop_grande":
+    "هذه الصورة تتجاوز {limite} مليون بكسل: أرسلها بحجم أصغر، أو صوّر الوثيقة.",
   "refus.piece.type_de_contenu":
     "هذا النوع من الملفات ليس وثيقة: أودِع ملف PDF أو صورة (JPEG أو PNG أو WebP أو HEIC).",
   "refus.piece.non_partagee": "هذه الوثيقة غير مشتركة مع المحاسبة.",
@@ -4846,7 +4854,8 @@ export const ar: Dict = {
   "tour.abonnement": "الاشتراك",
   "tour.ia": "سقف إنفاق النماذج",
   "tour.ia.aide":
-    "ما يمكن لمؤسسة أن تنفقه شهريًا على استدعاء النماذج. بعده، تنتظر استشارة ماليكا الشهر الموالي؛ ويمكن لسقف المؤسسة أن يخفّضه ولا يرفعه.",
+    "ما يمكن لمؤسسة أن تنفقه شهريًا على استدعاء النماذج. بعده، تنتظر استشارة ماليكا الشهر الموالي وتُقرأ الصور دون نموذج خارجي؛ ويمكن لسقف المؤسسة أن يخفّضه ولا يرفعه.",
+  "tour.ia.atteint": "بُلغ سقف الشهر: {noms}. تُقرأ الصور دون نموذج خارجي إلى الشهر الموالي.",
   "tour.ia.enVigueur": "الساري: {plafond} $ لكل مؤسسة شهريًا، منذ {date}.",
   "tour.ia.plafond": "السقف الشهري (دولار)",
   "tour.ia.plafond.borne": "عدد موجب، بأربعة أرقام عشرية على الأكثر.",
@@ -6219,6 +6228,8 @@ export const ar: Dict = {
   "cab.lecteurs.mesure.exactitude": "دقّة الحقول الحسّاسة",
   "cab.lecteurs.mesure.fauxMontants": "مبالغ خاطئة مقبولة",
   "cab.lecteurs.mesure.abstention": "نسبة الامتناع",
+  "cab.lecteurs.mesure.pieces": "مستندات مصادق عليها تمّت قراءتها",
+  "cab.lecteurs.mesure.champsFaux": "حقول خاطئة",
 
   "cab.lecteurs.surv.titre": "منذ آخر قرار",
   "cab.lecteurs.surv.executions": "عمليات التنفيذ",
@@ -6309,7 +6320,8 @@ export const ar: Dict = {
   "cab.lecteurs.derive.caption":
     "انحرافات هذا الملف، من الأحدث إلى الأقدم. الانحراف لا يُمحى عند عودة الوصفة إلى الخدمة.",
   "cab.lecteurs.derive.abstention_en_hausse": "الامتناعات تتجاوز ما يتسامح به المرجع",
-  "cab.lecteurs.derive.montant_faux_accepte": "قُبِل مبلغ خاطئ",
+  "cab.lecteurs.derive.desaccord_avec_le_modele":
+    "اختلفت الوصفة مع القراءة العادية أكثر مما يسمح به المرجع",
   "cab.lecteurs.derive.correction_humaine": "تصحيح بشري خالف الإشارة",
   "cab.lecteurs.derive.signature_changee": "مرشّحون عدّة حيث انتظرت الوصفة واحدًا — تغيّر النموذج",
 

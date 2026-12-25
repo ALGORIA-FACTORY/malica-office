@@ -26,6 +26,7 @@ import pg from "pg";
 
 import { moteurDisponible } from "@malica/sudoku";
 
+import { porteDEnvoi } from "./envoi-externe.ts";
 import { deviseDEssai, devisesDEssai } from "../../scan/devise-d-essai.ts";
 import { juger, lectureCitee } from "../../scan/mesure-des-propositions.ts";
 import { REGLES_DE_LECTURE_D_ESSAI } from "../../scan/referentiel-d-essai.ts";
@@ -288,6 +289,7 @@ describe(
       );
       let appels = 0;
       const releve = await runVisionRead({
+        envoi: porteDEnvoi("texte_et_image"),
         dataUrl: "data:,",
         tokens,
         releveur: o.lecteur,

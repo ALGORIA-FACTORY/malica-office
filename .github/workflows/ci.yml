@@ -55,7 +55,7 @@ jobs:
       # développement : une route qui marche sur le poste marche en production.
       # Et tout nom de relevé que le service OCR peut rendre a son tarif.
       - name: Infra
-        run: node --test infra/caddy/Caddyfile.test.mjs infra/ocr/tarif.test.mjs infra/une-seule-image-postgres.test.mjs android/maestro-ci/lancer-les-flux.test.mjs
+        run: node --test infra/caddy/Caddyfile.test.mjs infra/ocr/tarif.test.mjs infra/ocr/bornes.test.mjs infra/une-seule-image-postgres.test.mjs android/maestro-ci/lancer-les-flux.test.mjs
 
       # Aucun secret avec sa valeur dans un fichier suivi par git : un secret
       # commité reste dans l'historique, la seule défense est de ne pas le commiter.
@@ -64,7 +64,7 @@ jobs:
 
       # Les comptes de parcours : un modèle suivi, le vrai mot de passe jamais.
       - name: Comptes de parcours
-        run: node --test outils/comptes-de-parcours.test.mjs
+        run: node --test outils/comptes-de-parcours.test.mjs outils/cles-des-modeles.test.mjs
 
       # R9 : aucun code mort. Fichiers, exports et dépendances que rien
       # n'atteint — la configuration (knip.jsonc) dit ce qui est ignoré et pourquoi.
@@ -209,6 +209,18 @@ jobs:
         run: node db/migrer.mjs --base postgres://postgres:postgres@localhost:5432/malica --mot-de-passe-api
         env:
           MALICA_API_PASSWORD: ci
+
+      # Le banc de lecture sur les images du jeu fictif, relevés OCR gardés : aucun service, aucun
+      # modèle. Avant les tests, sur la base neuve. Une valeur fausse de plus bloque la fusion.
+      - name: Le banc de lecture tient son verrou
+        if: matrix.lot == 4
+        run: |
+          tar -xzf outils/jeu-algoria/releves.tar.gz -C "$RUNNER_TEMP"
+          node --experimental-strip-types --no-warnings apps/api/src/malica/lecture/banc-sans-ia.ts \
+            --corpus algoria:outils/jeu-algoria --cache "$RUNNER_TEMP/releves" \
+            --verrou apps/api/src/verrous/banc-de-lecture.json > "$RUNNER_TEMP/banc.md"
+        env:
+          DATABASE_URL_ADMIN: postgres://postgres:postgres@localhost:5432/malica
 
       - name: Preuve d'isolation
         # Un fichier à la fois : les épreuves partagent UNE base, et deux fichiers

@@ -64,6 +64,29 @@ describe("les passes promues en production", () => {
     assert.equal(o.champs["total_ht"]?.valeur, "1");
   });
 
+  it("une passe promue qui prouve autre chose qu'un actif prouvé : deux preuves, rien d'affirmé", () => {
+    const actif = sortie("prouvee", "1", { sudoku_complexe: sortie("prouvee", "9") });
+    const o = resoudreLaPiece([], contexteAvec(["sudoku_complexe"]), () => actif);
+    assert.equal(o.issue, "ambigue");
+    assert.equal(o.champs["total_ht"]?.statut, "signale");
+  });
+
+  it("une passe promue qui prouve la même chose tient lieu de l'actif prouvé", () => {
+    const actif = sortie("prouvee", "9", { sudoku_complexe: sortie("prouvee", "9") });
+    const o = resoudreLaPiece([], contexteAvec(["sudoku_complexe"]), () => actif);
+    assert.equal(o.issue, "prouvee");
+    assert.equal(o.champs["total_ht"]?.valeur, "9");
+  });
+
+  it("une passe promue qui ne prouve rien ne retire ni une preuve ni un signalement", () => {
+    for (const issue of ["prouvee", "signalee"]) {
+      const actif = sortie(issue, "1", { sudoku_complexe: sortie("aucune", "9") });
+      const o = resoudreLaPiece([], contexteAvec(["sudoku_complexe"]), () => actif);
+      assert.equal(o.issue, issue);
+      assert.equal(o.champs["total_ht"]?.valeur, "1");
+    }
+  });
+
   it("la promotion s'applique à chaque appel du moteur, l'entrée intacte", () => {
     const vues: EntreeDuSudoku[] = [];
     const moteur = (e: EntreeDuSudoku) => {

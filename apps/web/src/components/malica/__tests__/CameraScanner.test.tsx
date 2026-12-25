@@ -42,7 +42,7 @@ vi.mock("@/lib/journal-atelier", () => ({
 }));
 
 vi.mock("@/capabilities/cadrage", () => ({
-  cadrer: vi.fn(async () => ({ coins: null, certitude: 0.9, origine: "modele" })),
+  cadrer: vi.fn(async () => ({ coins: null, origine: "algorithme" })),
 }));
 
 vi.mock("@/capabilities/scanner", () => ({
@@ -64,7 +64,7 @@ vi.mock("@/capabilities/scanner", () => ({
     return {
       jpeg: new Uint8Array([0xff, 0xd8, 0xff]),
       cropped: true,
-      cadrage: { coins: null, certitude: 0.9, origine: "modele" },
+      cadrage: { coins: null, origine: "algorithme" },
     };
   }),
 }));

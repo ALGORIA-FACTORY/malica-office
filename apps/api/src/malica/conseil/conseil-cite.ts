@@ -40,6 +40,7 @@ import {
   motsDeRecherche,
   resultatsCitables,
   usageDe,
+  type ReponseClaudeBrute,
   type SourceCiteeVersionnee,
   type UsageDeLAppel,
 } from "./cite.ts";
@@ -308,12 +309,15 @@ export async function conseilCite(
     });
     let envoi: Awaited<ReturnType<ClientClaude["envoyer"]>> | null = null;
     let echec: Error | null = null;
+    // Un refus du modèle se paie aussi : ses jetons partent au journal avec l'erreur.
+    let recue: ReponseClaudeBrute | null = null as ReponseClaudeBrute | null;
     try {
-      envoi = await deps.client.envoyer(requete);
+      envoi = await deps.client.envoyer(requete, { surReponse: (r) => (recue = r) });
     } catch (err) {
       echec = err instanceof Error ? err : new Error(String(err));
     }
-    const usage = envoi ? usageDe(envoi.reponse) : USAGE_NUL;
+    const lue = envoi?.reponse ?? recue;
+    const usage = lue ? usageDe(lue) : USAGE_NUL;
     await journaliser(api, {
       tenantId: input.tenantId,
       agent: deps.agent ?? AGENT_CONSEIL_CITE,

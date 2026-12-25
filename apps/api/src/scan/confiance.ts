@@ -23,16 +23,20 @@ const borner = (x: number) => Math.min(1, Math.max(0, x));
 export const NEUTRE_DU_MINIMUM = 1;
 
 export function confianceParChamp(
-  citations: ReadonlyArray<{ field: string; page: number; ordinal: number }>,
+  citations: ReadonlyArray<{ field: string; page: number; ordinal: number; ordinalEnd?: number }>,
   jetons: ReadonlyArray<{ page: number; ordinal: number; confidence?: number | null }>,
   confianceDesignation: number,
 ): Record<string, number> {
-  const parPlace = new Map(jetons.map((j) => [`${j.page}:${j.ordinal}`, j]));
   const resultat: Record<string, number> = {};
   for (const c of citations) {
-    const j = parPlace.get(`${c.page}:${c.ordinal}`);
-    if (!j) continue;
-    const propre = typeof j.confidence === "number" ? j.confidence : 1;
+    // Toute la PLAGE citée : « 3 020,000 » est deux jetons, et « 020,000 » mal lu ne se cache pas
+    // derrière un « 3 » bien lu.
+    const fin = Math.max(c.ordinal, c.ordinalEnd ?? c.ordinal);
+    const cites = jetons.filter(
+      (j) => j.page === c.page && j.ordinal >= c.ordinal && j.ordinal <= fin,
+    );
+    if (cites.length === 0) continue;
+    const propre = Math.min(...cites.map((j) => j.confidence ?? NEUTRE_DU_MINIMUM));
     const valeur = borner(Math.min(propre, confianceDesignation));
     resultat[c.field] = Math.min(resultat[c.field] ?? 1, valeur);
   }

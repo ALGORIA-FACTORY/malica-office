@@ -31,6 +31,7 @@ import pg from "pg";
 
 import { moteurDisponible } from "@malica/sudoku";
 
+import { porteDEnvoi } from "./envoi-externe.ts";
 import { deviseDEssai, devisesDEssai } from "../../scan/devise-d-essai.ts";
 import { REGLES_DE_LECTURE_D_ESSAI } from "../../scan/referentiel-d-essai.ts";
 import { buildExtractFromTokenPlan } from "./read-piece.ts";
@@ -118,7 +119,7 @@ const CAS: Record<
   string,
   {
     rangees: ReadonlyArray<readonly [string, string]>;
-    ttc: string;
+    ttc: string | null;
     retenue: string | null;
     texteRetenue?: string;
   }
@@ -214,13 +215,15 @@ const CAS: Record<
       ttc: "9725.499",
       retenue: null,
     },
-  "une retenue que le net ne ferme pas n'est pas lue": {
+  // Ni le timbre ni la retenue n'expliquent ce net : la pièce se contredit, elle est signalée et
+  // rien n'en est affirmé sans une personne ou un modèle (revue du moteur, 25 décembre 2026).
+  "une retenue que le net ne ferme pas n'est pas lue, et la pièce se contredit": {
     rangees: [
       ...TTC_AVEC_TIMBRE,
       ["Retenue à la source 1,5 %", "145,882"],
       ["Net à payer", "9 500,000"],
     ],
-    ttc: "9725.499",
+    ttc: null,
     retenue: null,
   },
 };
@@ -284,6 +287,7 @@ describe("la retenue imprimée se lit", { skip: !MOTEUR || !BASE }, () => {
       },
     );
     const releve = await runVisionRead({
+      envoi: porteDEnvoi("texte_et_image"),
       dataUrl: "data:,",
       tokens,
       releveur: "paddle",

@@ -23,10 +23,11 @@
  * suit une liaison (« dinars et cing cents millimes », OCR de 100/A-13), il n'y
  * a pas de montant. Des nombres lus après l'unité majeure sans unité mineure
  * (« … dinars et six cent cinquante ») ne se rattachent à rien : pas de montant
- * non plus. Un montant illisible n'est jamais un montant faux.
+ * non plus. Les unités mineures s'écrivent aussi en chiffres (« … dinars et 900 millimes »). Un montant illisible n'est jamais un montant faux.
  *
  * Module pur (R1).
  */
+import { enChiffresLatins } from "./chiffres.ts";
 import { comparable } from "./mot-comparable.ts";
 
 /**
@@ -155,6 +156,18 @@ function entreeEn(
   return reste ? { entree: reste, n: 1 } : null;
 }
 
+/**
+ * Les unités mineures écrites en chiffres (« 900 », « ٩٠٠ », « و900 ») ; « illisible » pour une
+ * fraction (« 900/1000 ») ; `null` quand ce n'est pas elles (un total redit, « (369,900) »).
+ */
+function enChiffres(texte: string, index: Index): number | "illisible" | null {
+  const latins = enChiffresLatins(texte);
+  const p = index.prefixes.find((p) => latins.startsWith(p));
+  const nu = p ? latins.slice(p.length) : latins;
+  if (/^\d{1,3}$/u.test(nu)) return Number(nu);
+  return /^\d+\/\d+$/u.test(nu) ? "illisible" : null;
+}
+
 /** Un mot de nombre ajouté au compte (une liaison ou un préfixe seul ne compte pas). */
 function compter(c: Compte, nature: NatureDuMot, valeur: number): void {
   switch (nature) {
@@ -241,6 +254,20 @@ export function lireLeMontantEnLettres(
   let i = 0;
   lecture: while (i < ms.length) {
     const lu = entreeEn(ms, i, index);
+    // Un point ferme la phrase : le nombre qui suit (« … dinars. 1/2 ») n'est plus du montant.
+    const finie = !lie && i > 0 && /[.;]$/u.test(jetons[ms[i - 1]!.jeton]!.trim());
+    if (!lu && majeures !== null && c.nombres === 0 && !finie) {
+      const chiffres = enChiffres(ms[i]!.texte, index);
+      if (chiffres !== null) {
+        // « … dinars et 900 millimes », la forme la plus courante. Sans son unité, ce nombre
+        // manque au montant : il n'y a pas de montant.
+        const u = ms[i + 1] ? index.entrees.get(ms[i + 1]!.texte) : undefined;
+        if (chiffres === "illisible" || u?.genre !== "unite" || u.unite !== "mineure") return null;
+        compter(c, "nombre", chiffres);
+        i++;
+        continue;
+      }
+    }
     if (!lu) {
       // « … dinars et cing cents millimes » : la phrase continuait, et le mot n'est pas lu.
       // Ce qui suit la liaison manque au montant : il n'y a pas de montant.

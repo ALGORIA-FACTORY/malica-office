@@ -46,7 +46,11 @@
 
 import { fabrique } from "../depots/fabrique.ts";
 
-import { proposerUneRecette, type AppelDeGenerateur } from "./generateur.ts";
+import {
+  proposerUneRecette,
+  ReponsePayeeSansContenu,
+  type AppelDeGenerateur,
+} from "./generateur.ts";
 import { PanneFournisseur, RefusMetier, type AvecBase } from "./travaux-execution.ts";
 
 /** Ce qu'une génération aboutie a écrit. Un refus ne rend rien : il lève. */
@@ -125,6 +129,16 @@ export async function executerUneGeneration(
       try {
         return await appeler(invite);
       } catch (erreur) {
+        // Payée et vide : elle se journalise, puis se rejoue comme une panne.
+        if (erreur instanceof ReponsePayeeSansContenu)
+          await avecBase((db) =>
+            fabrique.journaliserUneGeneration(db, {
+              tenantId: travail.tenantId,
+              ...erreur.journal,
+              statut: "error",
+              erreur: erreur.message.slice(0, 500),
+            }),
+          );
         // Le transport est tombé : c'est la SEULE chose qu'on rejoue.
         throw new PanneFournisseur(
           `le générateur n'a pas répondu : ${erreur instanceof Error ? erreur.message : String(erreur)}`,

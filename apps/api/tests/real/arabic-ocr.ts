@@ -11,6 +11,7 @@
 
 import { readFileSync } from "node:fs";
 
+import { porteDEnvoi } from "../../src/malica/lecture/envoi-externe.ts";
 import { buildExtractFromTokenPlan } from "../../src/malica/lecture/read-piece.ts";
 import { chaineDeBanc } from "../../src/malica/lecture/designation.ts";
 import { runVisionRead } from "../../src/malica/lecture/vision.ts";
@@ -66,6 +67,7 @@ async function main() {
 
   const started = Date.now();
   const read = await runVisionRead({
+    envoi: porteDEnvoi("texte_et_image"),
     dataUrl,
     // Codes de taux tunisiens en vigueur — fournis par le pack, jamais devinés.
     taxCodes: [

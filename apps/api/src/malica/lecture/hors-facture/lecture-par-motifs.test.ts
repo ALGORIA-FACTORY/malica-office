@@ -12,6 +12,7 @@ import pg from "pg";
 
 import { deviseDEssai } from "../../../scan/devise-d-essai.ts";
 import { jetonsDuSudoku } from "../sudoku.ts";
+import type { PageToken } from "../token-plan.ts";
 import { chargerLePlan, contexteDeLaGrille } from "./jeu.ts";
 import { lireParLesMotifs, type LectureParMotifs } from "./lecture-par-motifs.ts";
 
@@ -86,5 +87,50 @@ describe("la lecture par motifs", { skip: !BASE }, () => {
     const { lu } = await lire("recu_quittance", "quittance-retenue");
     assert.equal(v(lu, "numero_recu"), "Q-NS-2026-0001");
     assert.equal(v(lu, "objet_paiement"), "Règlement de la facture NS-2026-0001 du 06/01/2026");
+  });
+
+  it("carte bilingue rangée du bord droit : chaque valeur est celle de sa ligne", async () => {
+    // Un relevé d'OCR écrit la valeur, puis le libellé arabe, puis le libellé français.
+    const lignes: readonly (readonly [valeur: string, arabe: string, libelle: string])[] = [
+      ["ALPHA CONSEIL SARL", "الاسم الاجتماعي", "Raison sociale /"],
+      ["12, rue des Oliviers, 1002 Tunis", "العنوان", "Adresse /"],
+      ["Réel", "النظام", "Régime /"],
+      ["11/03/2024", "بداية النشاط", "Début d'activité /"],
+      ["02/09/2026", "سلمت في", "Délivrée le /"],
+    ];
+    const plan: PageToken[] = [];
+    const poser = (text: string, x0: number, y: number) =>
+      plan.push({
+        page: 1,
+        ordinal: plan.length,
+        text,
+        x0,
+        y0: y,
+        x1: x0 + text.length * 0.008,
+        y1: y + 0.012,
+      });
+    lignes.forEach(([valeur, arabe, libelle], n) => {
+      const y = 0.3 + n * 0.02;
+      let x = 0.5;
+      for (const m of valeur.split(" ")) {
+        poser(m, x, y);
+        x += (m.length + 1) * 0.008;
+      }
+      arabe.split(" ").forEach((m, k) => poser(m, 0.42 - k * 0.08, y));
+      x = 0.1;
+      for (const m of libelle.split(" ")) {
+        poser(m, x, y);
+        x += (m.length + 1) * 0.008;
+      }
+    });
+    const { contexte } = await contexteDeLaGrille(pool, "carte_identification_fiscale");
+    const lu = lireParLesMotifs(
+      jetonsDuSudoku(plan, deviseDEssai(3), contexte, false),
+      contexte,
+      3,
+    );
+    assert.equal(v(lu, "raison_sociale"), "ALPHA CONSEIL SARL");
+    assert.equal(v(lu, "adresse"), "12, rue des Oliviers, 1002 Tunis");
+    assert.equal(v(lu, "date_debut_activite"), "2024-03-11", "pas la date de délivrance");
   });
 });

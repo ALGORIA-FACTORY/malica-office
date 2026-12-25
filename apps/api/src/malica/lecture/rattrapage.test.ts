@@ -9,9 +9,18 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 
+import { codeDeLecture } from "@malica/socle/issue-de-lecture";
+
+import { porteDEnvoi } from "./envoi-externe.ts";
+import { qualifierEchec } from "../../fabrique/travaux-execution.ts";
 import { modeleOcr } from "../modeles.ts";
 
-import { ouvrirLeCoupeCircuit, refermerLeCoupeCircuit, secondLecteurDisponible } from "./paddle.ts";
+import {
+  SecondLecteurOccupe,
+  ouvrirLeCoupeCircuit,
+  refermerLeCoupeCircuit,
+  secondLecteurDisponible,
+} from "./paddle.ts";
 import { autreLecteur, qualiteDeLecture } from "./read-flow.ts";
 import { planBorne, relever } from "./vision.ts";
 
@@ -152,7 +161,10 @@ describe("PaddleOCR OCCUPÉ n'est pas PaddleOCR tombé", () => {
   });
 
   /** PaddleOCR répond `reponse` ; le modèle de vision s'arrête net (hors sujet ici). */
-  async function lireAvecUnPaddleQuiRepond(reponse: () => Response): Promise<string[]> {
+  async function lireAvecUnPaddleQuiRepond(
+    reponse: () => Response,
+    attendue?: (e: unknown) => boolean,
+  ): Promise<string[]> {
     process.env["OCR_URL"] = "http://ocr.invalid";
     process.env["QWEN_API_KEY"] = "cle-d-essai";
     process.env["QWEN_BASE_URL"] = "http://vision.invalid";
@@ -163,17 +175,28 @@ describe("PaddleOCR OCCUPÉ n'est pas PaddleOCR tombé", () => {
       if (adresse.includes("ocr.invalid")) return reponse();
       throw new Error("arret du test");
     }) as typeof fetch;
-    await assert.rejects(() =>
-      relever({ dataUrl: "data:image/png;base64,AA==", mime: "image/png", cote: 1600 }),
+    await assert.rejects(
+      () =>
+        relever({
+          envoi: porteDEnvoi("texte_et_image"),
+          dataUrl: "data:image/png;base64,AA==",
+          mime: "image/png",
+          cote: 1600,
+        }),
+      attendue ?? (() => true),
     );
     return appels;
   }
 
-  it("occupé : cette pièce passe à la vision, les suivantes gardent PaddleOCR", async () => {
+  it("occupé : rien ne part à la vision, la lecture est une panne que la file rejoue", async () => {
     const appels = await lireAvecUnPaddleQuiRepond(
       () => new Response(`${JSON.stringify({ occupe: true })}\n`),
+      (e) =>
+        e instanceof SecondLecteurOccupe &&
+        qualifierEchec(e) === "panne_fournisseur" &&
+        codeDeLecture(e.message) === "lecture.lecteur_indisponible",
     );
-    assert.deepEqual(appels.slice(0, 2), ["paddle", "vision"]);
+    assert.ok(!appels.includes("vision"), "la page ne sort pas");
     assert.equal(secondLecteurDisponible(), true, "un service occupé n'ouvre pas le coupe-circuit");
   });
 

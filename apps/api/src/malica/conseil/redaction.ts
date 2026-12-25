@@ -11,7 +11,8 @@
  * fait fait rejeter le texte. Une reprise, puis l'échec, jamais l'à-peu-près.
  */
 import { chiffresEngageants } from "./controles.ts";
-import { callDeepSeek } from "./deepseek.ts";
+import { callDeepSeek, type DeepSeekResult } from "./deepseek.ts";
+import type { Usage } from "../lecture/depense.ts";
 import type { Fait } from "@malica/socle/ports/malica";
 
 export interface Redaction {
@@ -74,6 +75,8 @@ export async function redigerDepuisLesFaits(params: {
   ton: string;
   langue: string;
   signal?: AbortSignal;
+  /** Reçoit CHAQUE appel, réussi ou non : chacun a coûté, chacun se journalise. */
+  noter: (resultat: DeepSeekResult | null, erreur?: unknown, usage?: Usage) => Promise<void>;
 }): Promise<Redaction> {
   const apiKey = process.env["DEEPSEEK_API_KEY"];
   if (!apiKey) throw new Error("redaction.indisponible");
@@ -97,11 +100,14 @@ export async function redigerDepuisLesFaits(params: {
   let dernierTexte = "";
   for (let essai = 0; essai < 2; essai += 1) {
     const signal = params.signal ?? AbortSignal.timeout(DELAI_MS);
+    // Une réponse vide se paie aussi : sa consommation part au journal avec l'erreur.
+    let usage: Usage | undefined;
     const resultat = await callDeepSeek({
       apiKey,
       role: "chat",
       temperature: 0.3,
       signal,
+      surUsage: (u) => (usage = u),
       messages:
         essai === 0
           ? messages
@@ -114,7 +120,11 @@ export async function redigerDepuisLesFaits(params: {
                   "Ton texte contient des nombres absents de la liste des faits. Réécris-le en n'utilisant que les nombres de la liste, sans en ajouter aucun.",
               },
             ],
+    }).catch(async (e: unknown) => {
+      await params.noter(null, e, usage);
+      throw e;
     });
+    await params.noter(resultat);
     dernierTexte = resultat.answer.trim();
     if (nombresEtrangers(dernierTexte, params.faits).length === 0) {
       return {

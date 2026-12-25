@@ -49,6 +49,8 @@ const CONFUSIONS: readonly (readonly [string, string])[] = [
   ["m", "rn"],
   ["c", "e"],
   ["e", "c"],
+  // « Opérstion » pour « Opération » (banc du 25 décembre 2026) : un « s » lu pour un « a ».
+  ["s", "a"],
 ];
 
 /** Les mots ne comptent pas en deçà : « de », « la », « se » sont des mots partout. */

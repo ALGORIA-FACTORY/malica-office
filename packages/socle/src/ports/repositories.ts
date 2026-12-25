@@ -7263,6 +7263,8 @@ export interface TourRepository {
     plafond_usd_par_org_mois: string;
     motif: string;
     decide_le: string;
+    /** Les organisations qui l'ont atteint ce mois-ci : leurs images ne partent plus. */
+    atteints: string[];
   } | null>;
   /** La tour règle le plafond IA : daté et motivé ; rien ne se réécrit (ANO-029). */
   reglerIa(plafondUsd: string, motif: string): Promise<unknown>;
@@ -7618,6 +7620,8 @@ export interface RecetteDeLaFabrique {
   exemples: number;
   /** Combien de champs elle désigne. `null` si la définition n'en déclare pas. */
   champs: number | null;
+  /** L'appelant peut-il activer, reprendre, suspendre, retirer ? La base le dit, pas l'écran. */
+  peutDecider: boolean;
 }
 
 /** Une décision inscrite sur une version. Elles se lisent toutes, jamais la seule dernière. */
@@ -7635,7 +7639,10 @@ export interface DeriveConstatee {
   rang: number;
   pieceId: string | null;
   nature:
-    "abstention_en_hausse" | "montant_faux_accepte" | "correction_humaine" | "signature_changee";
+    | "abstention_en_hausse"
+    | "desaccord_avec_le_modele"
+    | "correction_humaine"
+    | "signature_changee";
   mesure: unknown;
   constateeLe: string;
 }
@@ -7714,7 +7721,7 @@ export interface SurveillanceDUneVersion {
   /** `null` quand rien ne s'est exécuté : un taux sur zéro n'est pas un taux. */
   tauxAbstention: number | null;
   tolere: number | null;
-  derive: "abstention_en_hausse" | "signature_changee" | null;
+  derive: "abstention_en_hausse" | "signature_changee" | "desaccord_avec_le_modele" | null;
   suspendue: boolean;
 }
 
