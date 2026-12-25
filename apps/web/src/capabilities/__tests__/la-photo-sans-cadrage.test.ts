@@ -65,7 +65,7 @@ describe("le cadrage ne se charge pas (H-25)", () => {
 
   it("la photo prise à l'appareil aussi", async () => {
     const image = new File([new Uint8Array([4, 5])], "photo.jpg", { type: "image/jpeg" });
-    const promesse = files.takePhoto();
+    const promesse = files.choisir("photo");
     choisit(derniere!, image);
     expect(await promesse).toHaveLength(1);
   });

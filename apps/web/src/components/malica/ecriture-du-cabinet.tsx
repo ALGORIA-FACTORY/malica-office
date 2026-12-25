@@ -16,6 +16,7 @@
  * i, jamais dans l'écran.
  */
 import {
+  COMPTE_A_CHOISIR,
   controlerLaSaisie,
   ecartDeLaSaisie,
   type LigneSaisie,
@@ -43,6 +44,7 @@ import { AvoirARattacher } from "@/components/malica/avoir-a-rattacher";
 import { CoursDeLaPiece } from "@/components/malica/cours-de-change";
 import { AjouterUneLigne, GrilleDEcriture } from "@/components/malica/grille-d-ecriture";
 import type { RetourEnvoye } from "@/components/malica/envoye";
+import { NatureDeLAchat } from "@/components/malica/nature-de-l-achat";
 import { RetournerAuClient } from "@/components/malica/retourner-au-client";
 import { useI18n, type MessageKey } from "@/i18n";
 import {
@@ -63,6 +65,7 @@ import { usePeutSuperviser } from "@/hooks/use-mon-acces";
 import { libelleDuControle } from "@/lib/champ-lisible";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { dateEnChiffres, montant } from "@/lib/lisible";
+import { motifsParGeste } from "@/lib/motifs-du-retour";
 import { MOT_CABINET } from "@/lib/statut";
 import { tauxOfferts } from "@/lib/taux-a-choisir";
 import { office } from "@/verticals/malica-office/composition";
@@ -104,6 +107,7 @@ export function EcritureDuCabinet({
   recueLe = null,
   doutes = null,
   articlesLus = 0,
+  onSaisieLibre,
 }: {
   pieceId: string;
   /** Le dossier du client : le journal du jour s'ouvre sur lui. */
@@ -155,6 +159,8 @@ export function EcritureDuCabinet({
   doutes?: React.ReactNode;
   /** Le nombre d'articles de la lecture : le taux choisi s'y pose (`TauxAChoisir`). */
   articlesLus?: number;
+  /** « Écriture libre », de la barre : la revue montre l'onglet où la saisie vient de s'ouvrir. */
+  onSaisieLibre?: () => void;
 }) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
@@ -291,6 +297,17 @@ export function EcritureDuCabinet({
    * pourquoi. Le plan pas encore chargé ne juge rien.
    */
   const horsPlan = compteHorsPlan(plan, saisie.lignes);
+  /*
+   * L'achat dont personne ne connaît la nature : la proposition laisse son compte à choisir. La
+   * carte de la nature le pose ; le taper à la main reste possible (l'écriture part « forcée »).
+   */
+  const reserveDeNature =
+    vivante === null && proposition?.ok
+      ? (proposition.reserves ?? []).find((r) => r.code === "nature_de_charge")
+      : undefined;
+  const compteAChoisir =
+    reserveDeNature !== undefined &&
+    saisie.lignes.some((l) => l.account_code.trim() === COMPTE_A_CHOISIR);
   /** Ce qui manque avant d'inscrire, dit par la même phrase que le refus du serveur. */
   const manque: string | null =
     controle === null
@@ -307,9 +324,11 @@ export function EcritureDuCabinet({
                 ? t("cab.ecriture.libelle.manque")
                 : typeAEtablir && !type
                   ? t("refus.inscription.type_inconnu")
-                  : controle.defaut
-                    ? t(`refus.ecriture.${controle.defaut}`)
-                    : null;
+                  : compteAChoisir
+                    ? t("refus.ecriture.nature_a_choisir")
+                    : controle.defaut
+                      ? t(`refus.ecriture.${controle.defaut}`)
+                      : null;
 
   /*
    * Une saisie encore vierge (une écriture libre qui s'ouvre) : ce qui manque se lit comme un
@@ -404,14 +423,7 @@ export function EcritureDuCabinet({
   const changerLigne = (index: number, patch: Partial<LigneSaisie>) =>
     setSaisie((s) => ({ ...s, lignes: changerUneLigne(s.lignes, index, patch, plan) }));
 
-  /*
-   * Deux gestes vers le client, comme la maquette : retourner la pièce (un motif bloquant) ou
-   * demander un complément (un motif d'avertissement : un justificatif, une imputation à revoir).
-   * Le référentiel des motifs dit la gravité ; sans motif d'un côté, le retour les garde tous.
-   */
-  const motifsDuComplement = motifs.filter((m) => m.severity === "avertissement");
-  const motifsBloquants = motifs.filter((m) => m.severity !== "avertissement");
-  const motifsDuRetour = motifsBloquants.length > 0 ? motifsBloquants : motifs;
+  const { retour: motifsDuRetour, complement: motifsDuComplement } = motifsParGeste(motifs);
   const enDate = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00`);
   const jourMois = (iso: string) =>
     new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit" }).format(enDate(iso));
@@ -552,7 +564,7 @@ export function EcritureDuCabinet({
         !proposition.ok &&
         proposition.raisonCode !== "taux_de_change" &&
         proposition.raisonCode !== "facture_d_origine" &&
-        tauxOfferts(proposition, articlesLus).length === 0 ? (
+        tauxOfferts(proposition).length === 0 ? (
         proposition.raisonCode === "date_hors_referentiel" ? (
           /*
            * Une date hors de tout pack — le plus souvent mal lue : une alerte
@@ -635,46 +647,63 @@ export function EcritureDuCabinet({
        * catégorie d'émetteur que rien ne confirme, ou le mois de TVA à vérifier. Un mot ; le détail dans le i.
        */}
       {vivante === null && proposition?.ok
-        ? (proposition.reserves ?? []).map((r) => (
-            <p
-              key={r.code}
-              role="status"
-              className="flex items-center border border-signal-warn bg-card px-3.5 py-2.5 text-[13px] text-signal-warn"
-            >
-              {t(`cab.ecriture.reserve.${r.code}`)}
-              <Aide
-                titre={t(`cab.ecriture.reserve.${r.code}`)}
-                paragraphes={[
-                  r.code === "categorie_d_emetteur"
-                    ? {
-                        texte: t(`cab.ecriture.reserve.${r.code}.aide`, {
-                          montant: montant(r.montant, locale),
-                        }),
-                      }
-                    : { texte: t(`cab.ecriture.reserve.${r.code}.aide`) },
-                  // Le mois de TVA dit pourquoi il est à vérifier.
-                  ...(r.code === "mois_de_tva"
-                    ? [{ texte: t(`cab.ecriture.reserve.mois_de_tva.${r.raison}`) }]
-                    : []),
-                  ...("articles" in r && r.articles.length > 0
-                    ? [
-                        {
-                          texte: t("cab.ecriture.reserve.articles", {
-                            articles: r.articles.join(" · "),
+        ? (proposition.reserves ?? [])
+            // La nature d'un achat se choisit dans sa carte, plus bas : la dire deux fois n'aide pas.
+            .filter((r) => r.code !== "nature_de_charge")
+            .map((r) => (
+              <p
+                key={r.code}
+                role="status"
+                className="flex items-center border border-signal-warn bg-card px-3.5 py-2.5 text-[13px] text-signal-warn"
+              >
+                {t(`cab.ecriture.reserve.${r.code}`)}
+                <Aide
+                  titre={t(`cab.ecriture.reserve.${r.code}`)}
+                  paragraphes={[
+                    r.code === "categorie_d_emetteur"
+                      ? {
+                          texte: t(`cab.ecriture.reserve.${r.code}.aide`, {
+                            montant: montant(r.montant, locale),
                           }),
-                        },
-                      ]
-                    : []),
-                ]}
-              />
-            </p>
-          ))
+                        }
+                      : { texte: t(`cab.ecriture.reserve.${r.code}.aide`) },
+                    // Le mois de TVA dit pourquoi il est à vérifier.
+                    ...(r.code === "mois_de_tva"
+                      ? [{ texte: t(`cab.ecriture.reserve.mois_de_tva.${r.raison}`) }]
+                      : []),
+                    ...("articles" in r && r.articles.length > 0
+                      ? [
+                          {
+                            texte: t("cab.ecriture.reserve.articles", {
+                              articles: r.articles.join(" · "),
+                            }),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+              </p>
+            ))
         : null}
       {vivante === null && proposition?.ok && proposition.avoir?.traitement ? (
         <p role="status" className="flex items-center text-[12.5px] font-medium">
           {t(`cab.avoir.${proposition.avoir.traitement}`)}
           <Aide titre={t("cab.avoir.titre")} paragraphes={[{ texte: t("cab.avoir.aide") }]} />
         </p>
+      ) : null}
+
+      {vivante === null &&
+      proposition?.ok &&
+      (reserveDeNature !== undefined || typeActuel === "facture_achat") ? (
+        <NatureDeLAchat
+          pieceId={pieceId}
+          pieceEntiere={
+            reserveDeNature !== undefined &&
+            "raison" in reserveDeNature &&
+            reserveDeNature.raison === "non_ventilable"
+          }
+          onChoisie={relire}
+        />
       ) : null}
 
       {suivi?.prise && suivi.priseLe ? (
@@ -767,35 +796,21 @@ export function EcritureDuCabinet({
       {vivante === null ? doutes : null}
 
       {libre !== null && vivante === null ? (
-        <div className="cb-carte space-y-3 px-4 py-3.5">
-          <div
-            className={`space-y-1 rounded-xl border border-border bg-muted/40 px-3.5 py-3 ${libreOuverte ? "opacity-50" : "opacity-70"}`}
-          >
-            <p className="text-[14px] font-semibold">{t("cab.libre.titre")}</p>
-            <p className="text-[13px] text-muted-foreground">{t("cab.libre.pourquoi")}</p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={libreOuverte}
-            onClick={() => setLibreOuverte((o) => !o)}
-            className="flex min-h-[44px] w-full items-center gap-3 rounded-xl bg-muted/40 px-3.5 text-start"
-          >
-            <span
-              aria-hidden
-              className={`relative h-[22px] w-9 flex-none rounded-full ${libreOuverte ? "bg-signal-ok" : "bg-border"}`}
+        <div className="cb-rv-carte">
+          <div className="cb-rv-tete">
+            <span className="cb-surtitre-maj">
+              {t("cab.libre.carte", { journal: libre.journal })}
+            </span>
+            <button
+              type="button"
+              aria-expanded={libreOuverte}
+              onClick={() => setLibreOuverte((o) => !o)}
+              className="cb-btn-fin"
             >
-              <span
-                className={`absolute top-[2px] h-[18px] w-[18px] rounded-full bg-white ${libreOuverte ? "start-4" : "start-[2px]"}`}
-              />
-            </span>
-            <span className="flex flex-col">
-              <span className="text-[14px]">{t("cab.libre.ouvrir")}</span>
-              <span className="text-[12px] text-muted-foreground">
-                {t("cab.libre.journal", { journal: libre.journal })}
-              </span>
-            </span>
-          </button>
+              {t(libreOuverte ? "cab.libre.saisie.fermer" : "cab.libre.saisie.ouvrir")}
+            </button>
+          </div>
+          {libreOuverte ? null : <p className="cb-rv-note">{t("cab.libre.note")}</p>}
         </div>
       ) : null}
 
@@ -954,6 +969,13 @@ export function EcritureDuCabinet({
                 </li>
               ))}
             </ul>
+          ) : compteAChoisir ? (
+            <p className="cb-ecr-preuves">
+              <span className="cb-etiq" data-ton="am">
+                <span className="cb-point" aria-hidden />
+                {t("cab.nature.compteAChoisir")}
+              </span>
+            </p>
           ) : null}
           {/* Le journal, la date et le libellé se posent à la main quand rien n'est proposé. */}
           {depart.depart === "rien" ? (
@@ -1048,11 +1070,12 @@ export function EcritureDuCabinet({
                 </p>
               ) : null
             }
+            compteAChoisir={compteAChoisir}
             totalDebit={controle?.totalDebit ?? ""}
             totalCredit={controle?.totalCredit ?? ""}
             etat={{
               id: RAISON_DU_BOUTON,
-              ton: manque === null ? "ok" : vierge ? "nu" : "ko",
+              ton: manque === null ? "ok" : compteAChoisir ? "am" : vierge ? "nu" : "ko",
               texte: manque ?? t("cab.ecriture.debit_egal_credit"),
             }}
           />
@@ -1119,7 +1142,13 @@ export function EcritureDuCabinet({
               type="button"
               aria-expanded={sansEcriture}
               disabled={classer.isPending || statut === "retournee"}
-              onClick={() => setSansEcriture((o) => !o)}
+              onClick={() => {
+                setSansEcriture((o) => !o);
+                // Le type de la pièce n'attend aucune écriture : c'est lui qu'on propose d'abord.
+                if (!typeSansEcriture && typesSansEcriture.some((d) => d.code === typeActuel))
+                  setTypeSansEcriture(typeActuel!);
+                if (!sansEcriture) onSaisieLibre?.();
+              }}
               className="cb-geste"
             >
               {t("cab.ecriture.sans")}
@@ -1139,6 +1168,19 @@ export function EcritureDuCabinet({
           {resume ? (
             <button type="button" onClick={() => setModifier(true)} className="cb-geste">
               {t("cab.ecriture.modifier")}
+            </button>
+          ) : null}
+          {libreFermee && statut !== "classee" ? (
+            <button
+              type="button"
+              disabled={statut === "retournee"}
+              onClick={() => {
+                setLibreOuverte(true);
+                onSaisieLibre?.();
+              }}
+              className="cb-geste"
+            >
+              {t("cab.libre.geste")}
             </button>
           ) : null}
           {libreFermee ? (

@@ -1524,7 +1524,8 @@ export function jouer(cas: CasDeMesure): Issue {
       taxRates: TAUX_D_ESSAI,
       mappings: IMPUTATIONS_D_ESSAI,
       fiscalCharges: DROITS_D_ESSAI,
-      comptesDesAchats: [],
+      // Sans base, aucune nature ne se lit ni ne se choisit : la mesure garde le paramétrage.
+      comptesDesAchats: null,
       tvaNonDeductible: false,
       // Le FODEC d'achat selon le défaut du pack (`fodec.traitement`), comme
       // la recette le propose. Forcé au compte du pack jusqu'au 1er novembre

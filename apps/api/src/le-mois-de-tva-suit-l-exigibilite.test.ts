@@ -176,6 +176,7 @@ describe("le mois de TVA suit l'exigibilité", { skip: !BASE_CONFIGUREE }, () =>
         .filter((r) => r.code === "mois_de_tva")
         .map((r) => [r.raison, r.articles]);
     };
+    const classer = (id: string, famille: string) => rpc(expert, "charges.classer", id, 0, famille);
     const valider = async (id: string) => {
       const p = await proposition(id);
       assert.ok(p.ok && p.empreinte, `rien à valider : ${"raison" in p ? p.raison : ""}`);
@@ -190,7 +191,7 @@ describe("le mois de TVA suit l'exigibilité", { skip: !BASE_CONFIGUREE }, () =>
         depuis,
         valeurs: [{ code: "mois_tva.date", valeur }],
       });
-    return { pme, piece, regler, transmis, inscrits, reservesDuMois, valider, arreter };
+    return { pme, piece, regler, transmis, inscrits, reservesDuMois, classer, valider, arreter };
   };
 
   const dans = (lus: Array<{ pieceId: string }>, id: string) => lus.some((x) => x.pieceId === id);
@@ -284,6 +285,8 @@ describe("le mois de TVA suit l'exigibilité", { skip: !BASE_CONFIGUREE }, () =>
     const inconnue = await s.piece("facture_achat", "Article XQZ");
     await s.regler(inconnue, null);
     assert.deepEqual(await s.reservesDuMois(inconnue), [["nature_indecidable", ["Article XQZ"]]]);
+    // Le compte de la charge se choisit ; la réserve de TVA, elle, reste dite.
+    await s.classer(inconnue, "MARCHANDISES");
     await s.valider(inconnue);
     assert.ok(dans(await s.transmis(FACTURE), inconnue));
 

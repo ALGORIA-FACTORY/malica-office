@@ -29,6 +29,7 @@ import { CorrectionsDeLaLecture } from "@/components/malica/corrections-de-la-le
 import { DetailEnExcel } from "@/components/malica/detail-en-excel";
 import { Aide } from "@/components/malica/aide";
 import { dansLOrdreVu, ordreDeLaRevue, retenirLOrdre } from "@/lib/ordre-de-revue";
+import { useCrayonDeLaLecture } from "@/components/malica/crayon-de-la-lecture";
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
 import { CeQueLeLecteurALu } from "@/components/malica/ce-que-le-lecteur-a-lu";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
@@ -41,7 +42,16 @@ import { PanneauRetourne, type RetourEnvoye } from "@/components/malica/envoye";
 import { ImprimerLesPieces } from "@/components/malica/imprimer-les-pieces";
 import { MotifDeLaDemande } from "@/components/malica/motif-de-la-demande";
 import { PieceEnArchive } from "@/components/malica/piece-en-archive";
+import {
+  ContenuDeLaChemise,
+  ControlesDeLaChemise,
+  GestesDuReleve,
+  RapprochementDuReleve,
+  useEnvoiAuRapprochement,
+} from "@/components/malica/revue-par-chemise";
 import { VersionPrecedente } from "@/components/malica/version-precedente";
+import { type MiseEnForme } from "@/lib/ecran-de-la-famille";
+import { estUnReleve, titreDeLaChemise, toutEstRenseigne } from "@/lib/revue-par-chemise";
 import { nomDeFichierDePiece } from "@/lib/nom-de-fichier";
 import {
   EmptyState,
@@ -54,12 +64,16 @@ import {
 import { useLimiteDuMotif } from "@/hooks/use-limite-du-motif";
 import { jourDeLEcriture } from "@/lib/jour-de-l-ecriture";
 import { useI18n, type MessageKey } from "@/i18n";
+import { sensDUneLigneDeReglement } from "@/lib/sens-d-un-reglement";
 import { dateEnChiffres, momentDeLEnvoi, montant, montantEtDevise, quantite } from "@/lib/lisible";
 import { reponsesAuDernierRetour } from "@/lib/retour-du-cabinet";
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
 import { office } from "@/verticals/malica-office/composition";
 import { depuisUniteMineure } from "@malica/socle/somme-decimale";
 import type { CompteDuPlan } from "@malica/socle/ports/repositories";
+import { seRevoitParSaChemise } from "@malica/socle/etat-de-la-revue";
+import { GRILLE_DE_LA_PIECE_NON_RECONNUE } from "@malica/socle/vue-de-la-lecture";
+import { STATUTS_PRECISABLES } from "@malica/socle/statut-de-la-piece";
 import { ExtractV1 } from "@malica/socle/contracts/extract.v1";
 import { composerLibelle } from "@malica/socle/engines/libelle";
 import { A_TRAITER, statutCabinet } from "@malica/socle/statut-d-envoi";
@@ -109,10 +123,15 @@ export const Route = createFileRoute("/_authenticated/cabinet/piece/$pieceId")({
    * La chemise d'où l'écriture libre s'ouvre (`ref.dossiers`, bibliothèque) : la saisie est
    * ouverte d'emblée, et la pièce réglée ramène à la chemise au lieu de la file.
    */
-  validateSearch: (s: Record<string, unknown>): { chemise?: string } =>
-    typeof s["chemise"] === "string" && s["chemise"] ? { chemise: s["chemise"] } : {},
+  validateSearch: (s: Record<string, unknown>): { chemise?: string; onglet?: "rapprochement" } => ({
+    ...(typeof s["chemise"] === "string" && s["chemise"] ? { chemise: s["chemise"] } : {}),
+    // L'aperçu d'un relevé, dans sa chemise, ouvre la revue sur son rapprochement.
+    ...(s["onglet"] === "rapprochement" ? { onglet: "rapprochement" as const } : {}),
+  }),
   component: CabinetReview,
 });
+
+const OU = "routes/_authenticated/cabinet.piece.$pieceId";
 
 /** Le libellé que le plan donne à ce compte — officiel, extension, ou du cabinet. */
 function libelleDuCompte(plan: readonly CompteDuPlan[], code: string): string | null {
@@ -123,7 +142,8 @@ function libelleDuCompte(plan: readonly CompteDuPlan[], code: string): string | 
 }
 
 /** Les onglets de la colonne de droite, dans l'ordre de la maquette ; les contrôles en dernier. */
-type OngletDeLaRevue = "ecriture" | "detail" | "reglements" | "journal" | "controles";
+type OngletDeLaRevue =
+  "contenu" | "rapprochement" | "ecriture" | "detail" | "reglements" | "journal" | "controles";
 
 function CabinetReview() {
   const { pieceId } = Route.useParams();
@@ -139,11 +159,12 @@ function PieceSansIdentifiant() {
 
 function CabinetReviewDeLaPiece() {
   const { pieceId } = Route.useParams();
-  const { chemise } = Route.useSearch();
+  const { chemise, onglet: ongletDemande } = Route.useSearch();
   const { t, locale } = useI18n();
   const { org } = useCabinet();
   const qc = useQueryClient();
-  const [vue, setVue] = useState<OngletDeLaRevue>("ecriture");
+  /** L'onglet choisi ; `null` : celui que la pièce ouvre d'elle-même. */
+  const [ongletChoisi, setVue] = useState<OngletDeLaRevue | null>(ongletDemande ?? null);
   // La barre de zoom de la pièce : fermée, comme la maquette ; « Ajuster » l'ouvre.
   const [ajuster, setAjuster] = useState(false);
   const clients = useQuery({
@@ -539,6 +560,40 @@ function CabinetReviewDeLaPiece() {
     if (aOuvrir) marquerVue();
   }, [aOuvrir, marquerVue]);
 
+  /*
+   * CE QUE LA LECTURE A TROUVÉ, pour une pièce qui n'est pas une facture (maquette « Revue par
+   * chemise », 24 décembre 2026) : un relevé montrait une revue de facture. `revue` : la vue de la
+   * comptabilité, avec les champs que le type attend même quand rien n'a été lu.
+   */
+  const lue = useQuery({
+    queryKey: ["vue-de-la-lecture", pieceId, locale, "revue"],
+    queryFn: () => office().capture.vueDeLaLecture(pieceId, locale, { revue: true }),
+    enabled: Boolean(dossier.data) && !dossier.data?.archive && !dossier.data?.piece.remplaceePar,
+  });
+  const clientDeLaPiece =
+    clients.data?.find((c) => c.tenantId === dossier.data?.piece.tenantId) ?? null;
+  const releveLu = useQuery({
+    queryKey: ["releve-lu", pieceId],
+    queryFn: () => office().banque.releveLu(dossier.data!.piece.tenantId, pieceId),
+    enabled: Boolean(lue.data && estUnReleve(lue.data)),
+  });
+  const envoi = useEnvoiAuRapprochement({
+    pieceId,
+    client: clientDeLaPiece,
+    onEnvoye: () => setVue("rapprochement"),
+  });
+  const crayon = useCrayonDeLaLecture({
+    pieceId,
+    corrigible:
+      STATUTS_PRECISABLES.has(dossier.data?.piece.status ?? "") &&
+      !(ecritures.data ?? []).some((e) => e.vivante) &&
+      (releveLu.data?.importees ?? []).length === 0,
+    devise: clientDeLaPiece?.currency ?? "",
+    decimales,
+    ou: OU,
+    enRevue: true,
+  });
+
   if (dossier.isPending) {
     return <p className="text-sm text-muted-foreground">{t("common.loading")}</p>;
   }
@@ -702,7 +757,7 @@ function CabinetReviewDeLaPiece() {
        * l'établir.
        */
       (proposition.data.aCompleter ?? []).includes("type") ||
-      leSensResteADemander({ sensLu, typeDeclare: piece.documentKind }));
+      leSensResteADemander({ sensLu, typeDeclare: piece.coteDeclare ?? piece.documentKind }));
   /*
    * Forcer ne dépend jamais du sens : un type qui ne porte pas d'écriture (un
    * ticket, un relevé, aucun) se choisit dans la saisie, comme un type que la
@@ -733,17 +788,105 @@ function CabinetReviewDeLaPiece() {
   const corriges = new Set((proposition.data?.champsCorriges ?? []).map((c) => c.champ));
   const aVerifier = doutesOuverts(proposition.data?.champsAVerifier ?? [], corriges);
   const nombreDeReglements = (paiements.data ?? []).length + tousLesJoints.length;
+  /*
+   * Une pièce de chemise a son écran : un type qui n'est pas une facture (`ref.document_types`),
+   * lu, et sans articles. Tout le reste garde la revue d'une facture, inchangée.
+   */
+  const typeDeChemise =
+    typeDeLaPiece !== undefined &&
+    seRevoitParSaChemise(typeDeLaPiece.issue ?? null, Boolean(typeDeLaPiece.dossierSiVente));
+  // Sans type retenu, la grille que la lecture a reconnue parle, si elle a un écran à elle.
+  const deChemise =
+    typeDeChemise ||
+    (piece.documentKind === null &&
+      lue.data?.ecran != null &&
+      lue.data.grille !== GRILLE_DE_LA_PIECE_NON_RECONNUE);
+  const vueDeLaChemise =
+    deChemise && lue.data && (lue.data.groupes.length > 0 || lue.data.rangees.length > 0)
+      ? estUnReleve(lue.data) || articles.length === 0
+        ? lue.data
+        : null
+      : null;
+  const vueEnAttente = typeDeChemise && lue.isPending && lue.isFetching;
+  const releve = releveLu.data ?? null;
+  const releveEnRevue = vueDeLaChemise !== null && estUnReleve(vueDeLaChemise);
+  // Un relevé n'a pas d'écriture à lui : l'onglet n'existe que s'il en porte une, ou si on la demande.
+  const avecEcriture = !releveEnRevue || chemise !== undefined || vivante !== null;
+  const vue: OngletDeLaRevue =
+    ongletChoisi === "rapprochement" && !releveEnRevue
+      ? vueDeLaChemise
+        ? "contenu"
+        : "ecriture"
+      : (ongletChoisi ?? (vueDeLaChemise && chemise === undefined ? "contenu" : "ecriture"));
+  const mise: MiseEnForme = {
+    t,
+    locale,
+    devise: clientDeLaPiece?.currency ?? "",
+    jour: (iso) => (iso ? dateEnChiffres(iso, locale) : null),
+  };
+  const enTete = vueDeLaChemise
+    ? titreDeLaChemise(vueDeLaChemise, mise, typeDeLaPiece?.libelle ?? null)
+    : null;
+  const chemiseLue = releveEnRevue
+    ? (releve?.importable ?? false)
+    : vueDeLaChemise !== null && toutEstRenseigne(vueDeLaChemise);
+  const resteALettrer = (releve?.importees ?? []).filter((l) => l.status !== "rapprochee").length;
   const onglets: Array<{ id: OngletDeLaRevue; libelle: string; n: number | null }> = [
-    { id: "ecriture", libelle: t("cab.review.onglet.ecriture"), n: null },
-    {
-      id: "detail",
-      libelle: t("cab.review.contenu.articles"),
-      n: articles.length + signalements.length || null,
-    },
-    { id: "reglements", libelle: t("cab.review.contenu.paiements"), n: nombreDeReglements || null },
+    ...(vueDeLaChemise
+      ? [
+          {
+            id: "contenu" as const,
+            libelle: typeDeLaPiece?.libelle ?? t("cab.revue.piece"),
+            n: vueDeLaChemise.rangees.length || null,
+          },
+        ]
+      : []),
+    ...(releveEnRevue
+      ? [
+          {
+            id: "rapprochement" as const,
+            libelle: t("cab.revue.rappro"),
+            n: resteALettrer || null,
+          },
+        ]
+      : []),
+    ...(avecEcriture
+      ? [{ id: "ecriture" as const, libelle: t("cab.review.onglet.ecriture"), n: null }]
+      : []),
+    ...(vueDeLaChemise
+      ? []
+      : [
+          {
+            id: "detail" as const,
+            libelle: t("cab.review.contenu.articles"),
+            n: articles.length + signalements.length || null,
+          },
+        ]),
+    // Une pièce de chemise n'a de règlements que si l'on y en a joint.
+    ...(vueDeLaChemise && nombreDeReglements === 0
+      ? []
+      : [
+          {
+            id: "reglements" as const,
+            libelle: t("cab.review.contenu.paiements"),
+            n: nombreDeReglements || null,
+          },
+        ]),
     { id: "journal", libelle: t("cab.review.audit"), n: (audit.data ?? []).length || null },
     { id: "controles", libelle: t("cab.biblio.fiscal"), n: null },
   ];
+
+  /** La pièce est réglée : la chemise d'où elle vient, sinon la suivante de la file. */
+  const allerALaSuite = () =>
+    chemise
+      ? void navigate({
+          to: "/cabinet/bibliotheque",
+          search: { client: piece.tenantId, dossier: chemise },
+          resetScroll: false,
+        })
+      : suivante
+        ? allerA(suivante.pieceId)
+        : void navigate({ to: "/cabinet" });
 
   /*
    * La revue d'une pièce selon la maquette du 13 décembre 2026 : l'en-tête dit
@@ -793,9 +936,15 @@ function CabinetReviewDeLaPiece() {
             ) : null}
           </p>
           <h1 className="cb-revue-titre">
-            {luPourDecision?.issuer ?? dansLaFile?.clientName ?? t("cab.review.title")}
-            {dansLaFile?.libelle ? (
-              <span className="cb-revue-titre-suite"> · {dansLaFile.libelle}</span>
+            {enTete?.titre ??
+              luPourDecision?.issuer ??
+              dansLaFile?.clientName ??
+              t("cab.review.title")}
+            {(enTete ? enTete.suite : dansLaFile?.libelle) ? (
+              <span className="cb-revue-titre-suite">
+                {" "}
+                · {enTete ? enTete.suite : dansLaFile?.libelle}
+              </span>
             ) : null}
           </h1>
           {/*
@@ -937,12 +1086,22 @@ function CabinetReviewDeLaPiece() {
         <section className="cb-revue-piece" aria-label={t("cab.review.document")}>
           <div className="cb-revue-outils">
             <span className="flex flex-wrap items-center gap-2">
-              {propositionProuvee ? (
+              {vueDeLaChemise ? (
+                <span className="cb-etiq" data-ton={chemiseLue ? "ok" : "am"}>
+                  {t(
+                    !chemiseLue
+                      ? "cab.revue.aCompleter"
+                      : releveEnRevue
+                        ? "cab.review.luEtProuve"
+                        : "cab.revue.lu",
+                  )}
+                </span>
+              ) : propositionProuvee ? (
                 <span className="cb-etiq" data-ton="az" data-contour="">
                   {t("cab.review.luEtProuve")}
                 </span>
               ) : null}
-              {aVerifier.length > 0 ? (
+              {vueDeLaChemise === null && aVerifier.length > 0 ? (
                 <button
                   type="button"
                   className="cb-etiq"
@@ -1046,7 +1205,9 @@ function CabinetReviewDeLaPiece() {
             hidden={vue !== "ecriture"}
             className="space-y-3"
           >
-            {ecritures.isPending || (extraction && proposition.isPending) ? (
+            {/* Le relevé a sa propre barre : son écriture ne se monte que sur son onglet. */}
+            {vueEnAttente || (releveEnRevue && vue !== "ecriture") ? null : ecritures.isPending ||
+              (extraction && proposition.isPending) ? (
               <EmptyState>{t("common.loading")}</EmptyState>
             ) : vivante?.inscritePar ? (
               // Inscrite par la comptabilité précédente : elle se lit (7.3).
@@ -1078,7 +1239,11 @@ function CabinetReviewDeLaPiece() {
                   />
                 }
                 articlesLus={articlesDeLaLecture(extraction?.payload)}
-                sens={sensATrancher ? { lu: sensLu } : null}
+                sens={
+                  // Un type de chemise n'est ni un achat ni une vente : rien à trancher.
+                  sensATrancher && vueDeLaChemise === null && !typeDeChemise ? { lu: sensLu } : null
+                }
+                onSaisieLibre={() => setVue("ecriture")}
                 dateLue={dateLue ?? null}
                 libellePropose={libellePropose}
                 plan={plan.data ?? []}
@@ -1087,22 +1252,38 @@ function CabinetReviewDeLaPiece() {
                 codesDeTaxe={codesDeTaxe.data ?? []}
                 illisible={dossier.data.ecritureIllisible ?? false}
                 onRetournee={setRetourEnvoye}
-                onInscrite={() =>
-                  chemise
-                    ? void navigate({
-                        to: "/cabinet/bibliotheque",
-                        search: { client: piece.tenantId, dossier: chemise },
-                        resetScroll: false,
-                      })
-                    : suivante
-                      ? allerA(suivante.pieceId)
-                      : void navigate({ to: "/cabinet" })
-                }
+                onInscrite={allerALaSuite}
               />
             )}
 
-            <CeQueLeLecteurALu pieceId={pieceId} />
+            {vueDeLaChemise ? null : <CeQueLeLecteurALu pieceId={pieceId} />}
           </div>
+          {vueDeLaChemise && vue === "contenu" ? (
+            <div id="revue-panneau-contenu" role="tabpanel" aria-labelledby="revue-onglet-contenu">
+              <ContenuDeLaChemise
+                vue={vueDeLaChemise}
+                releve={releve}
+                mise={mise}
+                crayon={crayon}
+              />
+            </div>
+          ) : null}
+          {vueDeLaChemise && releveEnRevue && vue === "rapprochement" ? (
+            <div
+              id="revue-panneau-rapprochement"
+              role="tabpanel"
+              aria-labelledby="revue-onglet-rapprochement"
+            >
+              <RapprochementDuReleve
+                vue={vueDeLaChemise}
+                releve={releve}
+                client={clientDeLaPiece}
+                jurisdiction={org.jurisdiction}
+                envoi={envoi}
+              />
+            </div>
+          ) : null}
+          {crayon.feuille}
           {vue === "detail" ? (
             <div
               id="revue-panneau-detail"
@@ -1218,7 +1399,6 @@ function CabinetReviewDeLaPiece() {
               ) : null}
               {(paiements.data ?? []).length > 0 ? (
                 <>
-                  <SectionTitle>{t("cab.review.paiements")}</SectionTitle>
                   {/*
                    * Relevé sur staging le 29 octobre 2026 : six règlements
                    * annulés passaient AVANT le vivant. Le vivant d'abord (et
@@ -1227,89 +1407,81 @@ function CabinetReviewDeLaPiece() {
                    */}
                   {[vivants, annulesOuverts ? annules : []].map((lot, i) =>
                     lot.length === 0 ? null : (
-                      <ul key={i} className="grid gap-px border border-border bg-border">
+                      <ul key={i} className="grid gap-3">
                         {lot.map((p) => (
-                          <li key={p.id} className="bg-card px-3 py-2.5">
-                            <div className="flex items-baseline justify-between gap-3">
-                              <span className="text-[13px] font-medium">
-                                {libelleDuMoyen(p.moyenCode)}
-                              </span>
-                              <span className="num shrink-0 text-[13px]">
-                                {p.montantMineur === null || decimales === null
-                                  ? "—"
-                                  : `${montant(depuisUniteMineure(p.montantMineur, decimales), locale)} ${p.devise}`}
-                              </span>
-                            </div>
-                            <div className="mt-0.5 flex items-center justify-between gap-3">
-                              <span className="text-[11.5px] text-muted-foreground">
-                                {p.payeLe
-                                  ? dateEnChiffres(p.payeLe, locale)
-                                  : t("cab.review.paiement.sansDate")}
-                              </span>
+                          <li key={p.id} className="grid gap-3">
+                            <div className="cb-rv-carte">
+                              <div className="cb-rv-tete">
+                                <span className="cb-nature-nom">{libelleDuMoyen(p.moyenCode)}</span>
+                                <strong className="num">
+                                  {p.montantMineur === null || decimales === null
+                                    ? "—"
+                                    : `${montant(depuisUniteMineure(p.montantMineur, decimales), locale)} ${p.devise}`}
+                                </strong>
+                              </div>
+                              <p className="cb-ecr-sens-note num">
+                                {[
+                                  p.payeLe
+                                    ? dateEnChiffres(p.payeLe, locale)
+                                    : t("cab.review.paiement.sansDate"),
+                                  p.reference
+                                    ? `${t("cab.review.paiement.reference")} ${p.reference}`
+                                    : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </p>
                               {/*
-                               * La photo du talon — « le moyen de paiement, photo
-                               * ou information, transmis par la PME au cabinet ».
-                               * Elle se télécharge, parce qu'une preuve qu'on ne
-                               * peut pas joindre à un dossier n'est pas une
-                               * preuve.
+                               * Le justificatif, « photo ou information, transmis par la PME au
+                               * cabinet » : il se voit ici avant de se télécharger. Pour lire un
+                               * numéro de chèque, l'expert enregistrait un fichier, l'ouvrait hors
+                               * de l'application, puis revenait, pour trois chiffres.
                                */}
-                              {p.justificatifPieceId ? (
-                                <span className="flex shrink-0 items-center gap-1.5">
-                                  {/*
-                                   * ============================= VOIR, AVANT DE TÉLÉCHARGER
-                                   *
-                                   * La preuve ne se téléchargeait que. Pour lire un
-                                   * numéro de chèque, l'expert enregistrait un
-                                   * fichier, l'ouvrait hors de l'application, puis
-                                   * revenait — pour trois chiffres.
-                                   *
-                                   * `DocumentView` est déjà là, deux cents lignes
-                                   * plus haut, et sert à la facture. Un composant
-                                   * disponible, éprouvé, et non appelé : c'est le
-                                   * motif récurrent de ce dépôt.
-                                   */}
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setPreuveOuverte(
-                                        preuveOuverte === p.justificatifPieceId
-                                          ? null
-                                          : p.justificatifPieceId,
-                                      )
-                                    }
-                                    className="inline-flex h-7 items-center gap-1.5 border border-border px-2 text-[11.5px] font-medium hover:bg-accent"
-                                  >
-                                    <Eye className="h-[12px] w-[12px]" aria-hidden />
-                                    {preuveOuverte === p.justificatifPieceId
-                                      ? t("cab.review.paiement.fermer")
-                                      : t("cab.review.paiement.voir")}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      telechargerUnJoint.mutate(p.justificatifPieceId!)
-                                    }
-                                    disabled={telechargerUnJoint.isPending}
-                                    className="inline-flex h-7 items-center gap-1.5 border border-border px-2 text-[11.5px] font-medium hover:bg-accent disabled:opacity-40"
-                                  >
-                                    <Download className="h-[12px] w-[12px]" aria-hidden />
-                                    {t("cab.review.paiement.preuve")}
-                                  </button>
-                                </span>
-                              ) : (
-                                <span className="text-[11.5px] text-signal-warn">
-                                  {t("cab.review.paiement.sansPreuve")}
-                                </span>
-                              )}
+                              <div className="cb-rv-preuve">
+                                {p.justificatifPieceId ? (
+                                  <>
+                                    <span className="cb-etiq" data-ton="ok">
+                                      {t("cab.review.paiement.avecPreuve")}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      aria-expanded={preuveOuverte === p.justificatifPieceId}
+                                      onClick={() =>
+                                        setPreuveOuverte(
+                                          preuveOuverte === p.justificatifPieceId
+                                            ? null
+                                            : p.justificatifPieceId,
+                                        )
+                                      }
+                                      className="cb-btn-fin"
+                                    >
+                                      <Eye className="h-4 w-4" aria-hidden />
+                                      {preuveOuverte === p.justificatifPieceId
+                                        ? t("cab.review.paiement.fermer")
+                                        : t("cab.review.paiement.voir")}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        telechargerUnJoint.mutate(p.justificatifPieceId!)
+                                      }
+                                      disabled={telechargerUnJoint.isPending}
+                                      className="cb-btn-fin"
+                                    >
+                                      <Download className="h-4 w-4" aria-hidden />
+                                      {t("cab.review.telecharger")}
+                                    </button>
+                                  </>
+                                ) : (
+                                  <span className="cb-etiq" data-ton="am">
+                                    {t("cab.review.paiement.sansPreuve")}
+                                  </span>
+                                )}
+                              </div>
+                              {preuveOuverte === p.justificatifPieceId && p.justificatifPieceId ? (
+                                <ApercuDeLaPreuve jointId={p.justificatifPieceId} />
+                              ) : null}
                             </div>
-                            {p.reference ? (
-                              <span className="num mt-0.5 block text-[11.5px] text-muted-foreground">
-                                {t("cab.review.paiement.reference")} {p.reference}
-                              </span>
-                            ) : null}
-                            {preuveOuverte === p.justificatifPieceId && p.justificatifPieceId ? (
-                              <ApercuDeLaPreuve jointId={p.justificatifPieceId} />
-                            ) : null}
                             {p.eteint && p.annulationAInscrire ? (
                               <AnnulationAInscrire
                                 ecritureId={p.annulationAInscrire}
@@ -1433,13 +1605,31 @@ function CabinetReviewDeLaPiece() {
               role="tabpanel"
               aria-labelledby="revue-onglet-controles"
             >
-              <ControlesComptables cabinetId={org.id} pieceId={pieceId} />
+              {vueDeLaChemise ? (
+                <ControlesDeLaChemise vue={vueDeLaChemise} releve={releve} />
+              ) : (
+                <ControlesComptables cabinetId={org.id} pieceId={pieceId} />
+              )}
             </div>
           ) : null}
         </section>
       </div>
       {/* Les gestes de la pièce, sur toute la largeur au bas de l'écran (maquette du 14/12). */}
       {retourEnvoye ? null : <div id={CIBLE_DES_GESTES} className="cb-revue-barre" />}
+      {releveEnRevue && vue !== "ecriture" && !retourEnvoye ? (
+        <GestesDuReleve
+          pieceId={pieceId}
+          type={piece.documentKind}
+          releve={releve}
+          motifs={motifs.data ?? []}
+          retournee={statut === "retournee"}
+          classee={statut === "classee"}
+          envoi={envoi}
+          onRapprochement={() => setVue("rapprochement")}
+          onRetournee={setRetourEnvoye}
+          onClassee={allerALaSuite}
+        />
+      ) : null}
 
       {error ? <p className="num text-[12px] text-signal-warn">{error}</p> : null}
     </div>
@@ -1577,6 +1767,11 @@ function EcritureDuReglement({
     setAssietteIR(lue.assiette);
     setDeclarer(true);
   }, [lue, prerempli]);
+  const journaux = useQuery({
+    queryKey: ["journaux", locale],
+    queryFn: () => office().referential.journaux(locale),
+    staleTime: 60 * 60 * 1000,
+  });
   const inscrire = useMutation({
     // Proposer ET comptabiliser, une fois : l'écriture du règlement entre au
     // journal et au FEC, et redemander rend la même (ANO-006).
@@ -1617,25 +1812,20 @@ function EcritureDuReglement({
   });
 
   return (
-    <div className="mt-2 border-s-2 border-border ps-2.5">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-        {t("cab.review.reglement")} · {r.ecriture.journal} ·{" "}
-        {dateEnChiffres(r.ecriture.dateEcriture, locale)}
+    <div className="cb-rv-carte">
+      <div className="cb-rv-tete">
+        <span className="cb-surtitre-maj">
+          {t("cab.review.reglement")} ·{" "}
+          {(journaux.data ?? []).find((j) => j.code === r.ecriture.journal)?.libelle ??
+            r.ecriture.journal}
+        </span>
+        <span className="cb-etiq" data-ton={r.inscrite ? "ok" : "am"}>
+          {t(r.inscrite ? "cab.review.reglement.inscrit" : "cab.review.reglement.aInscrire")}
+        </span>
+      </div>
+      <p className="cb-ecr-sens-note">
+        {dateEnChiffres(r.ecriture.dateEcriture, locale)} · {r.ecriture.libelle}
       </p>
-      <p className="mt-0.5 text-[11.5px] text-muted-foreground">{r.ecriture.libelle}</p>
-      {!r.inscrite &&
-      !qualification &&
-      r.retenue.cas === "sans_objet" &&
-      !declarer &&
-      r.tauxDisponibles.length > 0 ? (
-        <button
-          type="button"
-          onClick={() => setDeclarer(true)}
-          className="mt-1 text-[11.5px] font-medium underline underline-offset-2"
-        >
-          {t("cab.retenue.declarer")}
-        </button>
-      ) : null}
       {!r.inscrite && (r.retenue.cas === "a_confirmer" || (declarer && !qualification)) ? (
         <fieldset className="my-3 min-w-0 space-y-2 rounded-lg border border-border p-3">
           <legend className="px-1 text-[12px] font-medium">{t("cab.retenue.qualify")}</legend>
@@ -1786,35 +1976,57 @@ function EcritureDuReglement({
       {r.retenue.cas === "sans_objet" ? (
         <p className="mt-0.5 text-[11.5px] text-muted-foreground">{t("cab.retenue.sansObjet")}</p>
       ) : null}
-      <ul className="mt-1">
-        {r.ecriture.lignes.map((l, i) => (
-          <li key={i} className="flex items-baseline justify-between gap-3 text-[12px]">
-            <LigneDuCompte
-              code={l.account_code}
-              intitule={libelleDuCompte(plan, l.account_code)}
-              libelle={l.libelle}
-            />
-            <span className="num shrink-0">
-              {Number(l.debit) > 0
-                ? `${montant(l.debit, locale)} D`
-                : `${montant(l.credit, locale)} C`}
-            </span>
-          </li>
-        ))}
-      </ul>
-      {r.inscrite ? (
-        <p className="mt-1.5 text-[11.5px] font-medium text-signal-ok">
-          {t("cab.review.reglement.inscrit")}
-        </p>
-      ) : (
-        <button
-          type="button"
-          onClick={() => inscrire.mutate()}
-          disabled={inscrire.isPending || inscrire.isSuccess || r.retenue.cas === "a_confirmer"}
-          className="mt-1.5 h-7 border border-border px-2 text-[11.5px] font-medium hover:bg-accent disabled:opacity-40"
-        >
-          {inscrire.isPending ? t("common.loading") : t("cab.review.reglement.inscrire")}
-        </button>
+      <table className="cb-rv-table">
+        <thead>
+          <tr>
+            <th scope="col">{t("pme.journal.account")}</th>
+            <th scope="col">{t("pme.journal.debit")}</th>
+            <th scope="col">{t("pme.journal.credit")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {r.ecriture.lignes.map((l, i) => {
+            const sens = sensDUneLigneDeReglement(l);
+            return (
+              <tr key={i}>
+                <td>
+                  <LigneDuCompte
+                    code={l.account_code}
+                    intitule={libelleDuCompte(plan, l.account_code)}
+                    libelle={l.libelle}
+                  />
+                  {sens ? <span className="cb-ecr-sens-note">{t(sens)}</span> : null}
+                </td>
+                {[l.debit, l.credit].map((m, k) => (
+                  <td key={k} className="num" dir="ltr">
+                    {Number(m) > 0 ? montant(m, locale) : ""}
+                  </td>
+                ))}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {r.inscrite ? null : (
+        <div className="cb-rv-pied">
+          {!qualification &&
+          r.retenue.cas === "sans_objet" &&
+          !declarer &&
+          r.tauxDisponibles.length > 0 ? (
+            <button type="button" onClick={() => setDeclarer(true)} className="cb-btn-fin">
+              {t("cab.retenue.declarer")}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => inscrire.mutate()}
+            disabled={inscrire.isPending || inscrire.isSuccess || r.retenue.cas === "a_confirmer"}
+            className="cb-geste ms-auto"
+            data-plein=""
+          >
+            {inscrire.isPending ? t("common.loading") : t("cab.review.reglement.inscrire")}
+          </button>
+        </div>
       )}
       {inscrire.isError ? (
         <p className="mt-1 text-[11.5px] text-signal-warn">

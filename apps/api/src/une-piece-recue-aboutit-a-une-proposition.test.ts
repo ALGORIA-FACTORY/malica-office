@@ -161,6 +161,12 @@ describe("une pièce reçue aboutit à une proposition", { skip: !BASE_CONFIGURE
       assert.equal(lues.length, 1, "la lecture est persistée");
 
       await rpc(dirigeant, "capture", "preciser", piece, "document_kind", "facture_achat");
+      // Aucun article lu : la nature de l'achat est à dire, elle ne se devine pas (24 décembre 2026).
+      await assert.rejects(
+        rpc(dirigeant, "office", "proposerDepuisPiece", piece),
+        /refus\.ecriture\.nature_a_choisir/,
+      );
+      await rpc(dirigeant, "charges", "classer", piece, 0, "FOURNITURES");
       const proposition = (await rpc(dirigeant, "office", "propositionDePiece", piece)) as {
         ok: boolean;
         raison?: string;

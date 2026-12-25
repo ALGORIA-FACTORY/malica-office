@@ -3477,3 +3477,106 @@ html.dark:has([data-surface="pme"]),
 [data-surface="pme"] [data-ecran="dossier"] .f-dec-gestes.pile{display:flex;flex-direction:column;align-items:stretch;gap:.5rem}
 [data-surface="pme"] [data-ecran="dossier"] .f-dec-gestes.pile > button{width:100%}
 [data-surface="pme"] [data-ecran="dossier"] .f-dec-gestes.pile > button[data-etat="fait"]{align-self:center}
+
+/* « À classer » (maquette approuvée le 24 décembre 2026) : une charge à la fois, les propositions à portée du pouce. */
+[data-surface="pme"] [data-ecran="charges"] .ac {
+  display: grid;
+  gap: 0.875rem;
+  padding: 1rem;
+  border-radius: var(--r-lg);
+  background: var(--d1);
+  margin-block-end: 0.5rem;
+}
+[data-surface="pme"] [data-ecran="charges"] .ac-hd {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+[data-surface="pme"] [data-ecran="charges"] .ac-hd b {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+[data-surface="pme"] [data-ecran="charges"] .ac-hd span {
+  font-family: var(--mono);
+  font-size: 1rem;
+  font-weight: 600;
+  flex: none;
+}
+[data-surface="pme"] [data-ecran="charges"] .ac-qui {
+  margin: -0.625rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--t3);
+}
+[data-surface="pme"] [data-ecran="charges"] .ac-choix {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+[data-surface="pme"] [data-ecran="charges"] .ac-choix button {
+  min-height: 44px;
+  padding: 0 1.125rem;
+  border: 1px solid var(--dl);
+  border-radius: 999px;
+  background: var(--d0);
+  color: var(--tx);
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+[data-surface="pme"] [data-ecran="charges"] .ac-choix button:hover {
+  background: var(--d2);
+}
+[data-surface="pme"] [data-ecran="charges"] .ac-choix button[data-autre] {
+  border-color: transparent;
+  background: transparent;
+  color: var(--t2);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  padding-inline: 0.5rem;
+}
+[data-surface="pme"] [data-ecran="charges"] .ac-choix button[data-fort] {
+  background: var(--acc);
+  border-color: var(--acc);
+  color: var(--on-acc);
+  font-weight: 600;
+  text-decoration: none;
+  padding-inline: 1.125rem;
+}
+[data-surface="pme"] [data-ecran="charges"] .ac-choix button:disabled {
+  opacity: 0.5;
+}
+[data-surface="pme"] [data-ecran="charges"] .ac-fait {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  margin-block-start: 0.75rem;
+  font-size: 0.875rem;
+  color: var(--t2);
+}
+[data-surface="pme"] [data-ecran="charges"] .ac-fait b {
+  color: var(--tx);
+  font-weight: 600;
+}
+[data-surface="pme"] [data-ecran="charges"] .ac-fait button {
+  min-height: 44px;
+  color: var(--tx);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+[data-surface="pme"] [data-ecran="charges"] :is(.ac-choix, .ac-fait) button:focus-visible {
+  outline: 2px solid var(--tx);
+  outline-offset: 2px;
+}
+@media (min-width: 1024px) {
+  [data-surface="pme"] [data-ecran="charges"] .ac {
+    padding: 0 0.25rem 0.5rem;
+    background: none;
+  }
+}

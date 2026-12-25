@@ -1221,6 +1221,7 @@ function PieceScreen() {
     coteDit: dossier.data?.precisions["sens"] ?? null,
     cotePropose: dossier.data?.precisions["sens_propose"] ?? null,
     lu: payload?.document_kind ?? null,
+    coteDeclare: piece.coteDeclare ?? null,
   });
   // Un côté proposé au cabinet qui tient les livres, qu'il n'a pas encore tranché.
   const coteAConfirmer = sensRetenu?.source === "propose";

@@ -258,3 +258,55 @@ describe("corriger le type d'une pièce", () => {
     expect(onRepondre).toHaveBeenLastCalledWith("dg", undefined, "rapport_cac");
   });
 });
+
+describe("dire le type à l'import", () => {
+  afterEach(cleanup);
+
+  const alImport = () => {
+    const onRepondre = vi.fn();
+    const onPasser = vi.fn();
+    render(
+      <QuestionDuType
+        documents={["scan.jpg"]}
+        mode="capture"
+        onRepondre={onRepondre}
+        onPasser={onPasser}
+      />,
+    );
+    return { onRepondre, onPasser };
+  };
+
+  it("« Ventes » s'ouvre sur ses types précis ; l'avoir part avec son côté", () => {
+    const { onRepondre } = alImport();
+    fireEvent.click(screen.getByRole("button", { name: /Ventes/ }));
+    expect(onRepondre).not.toHaveBeenCalled();
+    expect(proposes()).toEqual(["", "Facture de vente", "Avoir", "pme.type.passer"]);
+    fireEvent.click(screen.getByRole("button", { name: "Avoir" }));
+    expect(onRepondre).toHaveBeenCalledExactlyOnceWith("avoir", "facture_vente");
+  });
+
+  it("le retour rend les dossiers, et « Je ne sais pas » garde le dossier choisi", () => {
+    const { onRepondre, onPasser } = alImport();
+    fireEvent.click(screen.getByRole("button", { name: /Achats/ }));
+    fireEvent.click(screen.getByRole("button", { name: "common.retour" }));
+    expect(screen.queryByRole("button", { name: /Ventes/ })).not.toBeNull();
+    expect(document.activeElement?.textContent).toContain("Achats");
+    fireEvent.click(screen.getByRole("button", { name: /Achats/ }));
+    fireEvent.click(screen.getByRole("button", { name: "pme.type.passer" }));
+    expect(onRepondre).toHaveBeenCalledExactlyOnceWith("fa");
+    expect(onPasser).not.toHaveBeenCalled();
+  });
+
+  it("les types seuls : la grille se trouve à la lecture", () => {
+    alImport();
+    fireEvent.click(screen.getByRole("button", { name: /Gouvernance/ }));
+    expect(screen.queryByRole("button", { name: "Document de gouvernance" })).not.toBeNull();
+    expect(screen.queryByRole("button", { name: /pme\.famille/ })).toBeNull();
+  });
+
+  it("un dossier d'un seul type répond d'un toucher", () => {
+    const { onRepondre } = alImport();
+    fireEvent.click(screen.getByRole("button", { name: /Banque/ }));
+    expect(onRepondre).toHaveBeenCalledExactlyOnceWith("rb");
+  });
+});

@@ -30,10 +30,13 @@ export function sensConfirme(
  * Le sens du type que la personne a déclaré à l'import (`capture.pieces.type_declare`),
  * resté à confirmer. Ce n'est pas une décision : la lecture le reçoit seulement si le moteur,
  * seul, ne prouve pas le sens (décision du CEO, 23 décembre 2026). Un type qui ne fixe pas
- * le côté (un avoir, un ticket) ne dit rien.
+ * le côté (un avoir, un bon de livraison) vient avec le côté du dossier choisi (`cote_declare`) ;
+ * un ticket ne dit rien.
  */
-export function sensDeclareALImport(typeDeclare: string | null): "achat" | "vente" | undefined {
-  return typeDeclare && typeDeclare in SENS_DECLARABLES
-    ? SENS_DECLARABLES[typeDeclare as keyof typeof SENS_DECLARABLES]
-    : undefined;
+export function sensDeclareALImport(
+  typeDeclare: string | null,
+  coteDeclare: string | null = null,
+): "achat" | "vente" | undefined {
+  const declare = [typeDeclare, coteDeclare].find((x) => x !== null && x in SENS_DECLARABLES);
+  return declare ? SENS_DECLARABLES[declare as keyof typeof SENS_DECLARABLES] : undefined;
 }

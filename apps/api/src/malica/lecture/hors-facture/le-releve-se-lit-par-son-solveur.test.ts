@@ -178,4 +178,104 @@ describe("le relevé se lit par son solveur", { skip: !BASE || !moteurDisponible
     assert.equal(jour!.jour_mois, "12-01");
     assert.equal(valeur!.date, "2026-12-01");
   });
+  /*
+   * 24 décembre 2026, un relevé réel (gardé hors du dépôt) : un code d'opération imprimé avant la
+   * date, sous aucun en-tête, passait pour le libellé ; le titulaire lisait la ligne du RIB, écrite
+   * juste après lui dans la couche de texte ; « Du … au … », la devise et le numéro de compte
+   * n'étaient pas lus ; le pied de page finissait dans le complément de la dernière ligne. Plan
+   * FICTIF NORVALINE, mots écrits dans le désordre de la couche de texte.
+   */
+  it("un relevé à code d'opération : chaque ligne garde son code, son libellé, et l'en-tête se lit", () => {
+    const L = 0.0075;
+    const H = 0.012;
+    const lignes: [string, number, "g" | "d"][][] = [
+      [["RELEVÉ DE COMPTE", 0.52, "g"]],
+      [["N° de compte : 100 200 300", 0.52, "g"]],
+      [["DU 01/03/2026 au 31/03/2026", 0.52, "g"]],
+      [["Devise : TND", 0.52, "g"]],
+      [
+        ["DATE", 0.1, "g"],
+        ["LIBELLÉ", 0.26, "g"],
+        ["VALEUR", 0.52, "g"],
+        ["DÉBIT", 0.7, "d"],
+        ["CRÉDIT", 0.9, "d"],
+      ],
+      [
+        ["Solde au 28/02/2026", 0.17, "g"],
+        ["1 000,000", 0.9, "d"],
+      ],
+      [
+        ["71", 0.05, "g"],
+        ["05/03/2026", 0.09, "g"],
+        ["CION VIRT INTERNET", 0.17, "g"],
+        ["04/03/2026", 0.52, "g"],
+        ["2,000", 0.7, "d"],
+      ],
+      [
+        ["12", 0.05, "g"],
+        ["10/03/2026", 0.09, "g"],
+        ["FRAIS TENUE AU 31/03/2026", 0.17, "g"],
+        ["09/03/2026", 0.52, "g"],
+        ["10,000", 0.7, "d"],
+      ],
+      [
+        ["TOTAUX", 0.48, "g"],
+        ["12,000", 0.7, "d"],
+        ["1 000,000", 0.9, "d"],
+      ],
+      [
+        ["NOUVEAU SOLDE", 0.46, "g"],
+        ["988,000", 0.9, "d"],
+      ],
+      [["TITULAIRE : NORVALINE SARL", 0.06, "g"]],
+      [["BANQUE AGENCE CLÉ RIB", 0.06, "g"]],
+      [["99 001 12345678901 22", 0.08, "g"]],
+    ];
+    const plan: PageToken[] = [];
+    lignes.forEach((ligne, n) => {
+      const y0 = 0.05 + n * (H + 0.008);
+      for (const [texte, x, cote] of ligne) {
+        const mots = texte.split(" ");
+        const large = mots.reduce((s, m) => s + m.length * L, 0) + (mots.length - 1) * L;
+        let x0 = cote === "d" ? x - large : x;
+        for (const m of mots) {
+          plan.push({ page: 1, ordinal: 0, text: m, x0, y0, x1: x0 + m.length * L, y1: y0 + H });
+          x0 += (m.length + 1) * L;
+        }
+      }
+    });
+    // La couche de texte d'un PDF : ligne à ligne, mais le nom du titulaire écrit avant son
+    // libellé, et la ligne du RIB juste après « TITULAIRE : ».
+    const rang = (j: PageToken) =>
+      j.text === "NORVALINE" || j.text === "SARL"
+        ? 0
+        : j.text === "TITULAIRE" || j.text === ":"
+          ? 1
+          : /^\d+$/u.test(j.text) && j.y0 > 0.25
+            ? 2
+            : 3;
+    const pied = plan.filter((j) => j.y0 >= 0.25);
+    const ecrit = [
+      ...plan.filter((j) => j.y0 < 0.25),
+      ...[...pied].sort((a, b) => rang(a) - rang(b) || a.y0 - b.y0 || a.x0 - b.x0),
+    ];
+    const t = lire("releve-debits", () => ecrit.map((j, ordinal) => ({ ...j, ordinal })));
+    assert.deepEqual(
+      t.rangees.map((l) => [
+        valeurs(l, "ligne_code_operation"),
+        valeurs(l, "ligne_libelle"),
+        valeurs(l, "ligne_libelle_complementaire"),
+        valeurs(l, "ligne_date_valeur"),
+      ]),
+      [
+        ["71", "CION VIRT INTERNET", null, "2026-03-04"],
+        ["12", "FRAIS TENUE AU 31/03/2026", null, "2026-03-09"],
+      ],
+    );
+    assert.equal(valeurs(t.champs, "compte_titulaire_nom"), "NORVALINE SARL");
+    assert.equal(valeurs(t.champs, "periode_debut"), "2026-03-01");
+    assert.equal(valeurs(t.champs, "periode_fin"), "2026-03-31");
+    assert.equal(valeurs(t.champs, "compte_devise"), "TND");
+    assert.equal(valeurs(t.champs, "compte_numero"), "100 200 300");
+  });
 });

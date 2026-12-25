@@ -17,6 +17,7 @@ import { useMemo, useState } from "react";
 
 import portraitMalica from "@/assets/malica.webp";
 import { usePme } from "@/components/malica/pme-context";
+import { ChargesAClasser } from "@/components/malica/charges-a-classer";
 import { ClasseurDesMois } from "@/components/malica/classeur-des-mois";
 import { useMoisDeLExercice } from "@/hooks/use-mois-de-l-exercice";
 import { useMonCabinet } from "@/hooks/use-mon-cabinet";
@@ -26,6 +27,7 @@ import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { nombre } from "@/lib/forfait";
 import { deMois, montant, quantite } from "@/lib/lisible";
+import { avecLesNaturesLibres } from "@/lib/natures-libres";
 import { office } from "@/verticals/malica-office/composition";
 import { computeChargesByFamille } from "@malica/socle/engines/charges/familles";
 import { useRevenir } from "@/hooks/use-revenir";
@@ -120,10 +122,9 @@ const THRESHOLD_CODE = "FAMILLE_CONSO";
  * **Le rapprochement intragroupe azure (`.cls.az`, `.note.az`) non plus.** Il
  * suppose le consolidé, qui suppose les sociétés.
  *
- * **Aucun appel n'est inventé.** Le dessin propose « Les classer » sur les
- * pièces sans classe et « À immobiliser ? » sur une ligne : ni l'un ni
- * l'autre n'a de méthode au contrat (`contrat/rpc.json`). Ils ne sont donc
- * pas dessinés. Le compteur de lectures, lui, vient de
+ * **Aucun appel n'est inventé.** Le dessin propose « À immobiliser ? » sur une
+ * ligne : il n'a pas de méthode au contrat (`contrat/rpc.json`), il n'est donc
+ * pas dessiné. Le compteur de lectures, lui, vient de
  * `facturation.monForfait` — qui est au contrat, et que le layout lit DÉJÀ
  * une fois pour tous les écrans PME : rien n'est monté ici, et aucun
  * `creerDepotHttp` local n'a été nécessaire.
@@ -180,8 +181,9 @@ function ChargesScreen() {
   /*
    * « Les classer » (22 novembre 2026) : une ligne de charge se range dans une famille du
    * pack de la pièce — la liste proposée est celle du référentiel tunisien (R4), jamais une
-   * liste écrite ici. Seule une société qui tient ses livres classe ses charges ; quand le
-   * cabinet les tient, ses écritures font foi et le choix n'est pas offert.
+   * liste écrite ici. Quand une comptabilité tient les livres, la société indique et elle
+   * confirme (24 décembre 2026) ; ses écritures font foi, et une pièce comptabilisée ne se
+   * classe plus ici.
    */
   const classer = useMutation({
     mutationFn: (v: { pieceId: string; ordinal: number; famille: string }) =>
@@ -222,22 +224,29 @@ function ChargesScreen() {
     queryFn: () => office().charges.enAttenteDeCours(pme.tenantId),
   });
 
+  // Les charges nommées en mots par la personne se lisent sous ces mots.
+  const lues = useMemo(
+    () =>
+      refs.data && articles.data ? avecLesNaturesLibres(articles.data, refs.data.familles) : null,
+    [refs.data, articles.data],
+  );
+
   const result = useMemo(() => {
-    if (!refs.data || !articles.data) return null;
+    if (!refs.data || !lues) return null;
     // La base de comparaison : les mois de l'exercice ANTÉRIEURS au mois
     // regardé. Un mois à venir en est exclu de fait, et il doit l'être — une
     // moyenne calculée sur des mois qui n'ont pas eu lieu signalerait une
     // anomalie à chaque début d'exercice.
     const baseline = periods.filter((p) => p.periode < period).map((p) => p.periode);
     return computeChargesByFamille({
-      articles: articles.data,
-      familles: refs.data.familles,
+      articles: lues.articles,
+      familles: lues.familles,
       period,
       baselinePeriods: baseline,
       threshold: refs.data.threshold,
       decimals: refs.data.params.moneyDecimals,
     });
-  }, [refs.data, articles.data, period, periods]);
+  }, [refs.data, lues, period, periods]);
 
   const answer = useMutation({
     mutationFn: async (input: { familleCode: string; reply: "exceptionnel" | "a_verifier" }) => {
@@ -330,7 +339,11 @@ function ChargesScreen() {
     );
 
   /** Les lignes du mois : la seule fenêtre de données de cet écran, filtrée. */
-  const lignesDuMois = (articles.data ?? []).filter((a) => a.period === period);
+  const lignesDuMois = (lues?.articles ?? []).filter((a) => a.period === period);
+  /** Ce que personne n'a classé : lu, sans nature, pas encore comptabilisé. */
+  const aClasser = lignesDuMois.filter(
+    (a) => a.source === "lecture" && a.familleCode === codeFourreTout,
+  );
   const piecesDuMois = new Set(lignesDuMois.map((a) => a.pieceId)).size;
 
   /*
@@ -367,7 +380,7 @@ function ChargesScreen() {
   const ouverte = familles.find((f) => f.code === openFamille) ?? null;
   const libelleOuverte =
     ouverte?.label ??
-    (refs.data?.familles ?? []).find((f) => f.code === openFamille)?.label ??
+    (lues?.familles ?? []).find((f) => f.code === openFamille)?.label ??
     openFamille ??
     "";
   const lignesOuvertes = lignesDuMois.filter((a) => a.familleCode === openFamille);
@@ -480,7 +493,7 @@ function ChargesScreen() {
                      * contrat, et `charges.articles` ne rend pas qui a saisi.
                      */}
                   </Link>
-                  {estimation && a.source === "lecture" ? (
+                  {a.source === "lecture" ? (
                     <label className="qt flex items-center gap-2">
                       <span aria-hidden>✎</span>
                       <span className="sr-only">{t("pme.charges.classer")}</span>
@@ -497,6 +510,12 @@ function ChargesScreen() {
                         }
                         className="border border-input bg-card px-2 py-1 text-xs"
                       >
+                        {/* Les mots de la personne, quand la ligne en porte, puis le pack. */}
+                        {a.natureLibre ? (
+                          <option value={a.familleCode} disabled>
+                            {a.natureLibre}
+                          </option>
+                        ) : null}
                         {(refs.data?.familles ?? []).map((f) => (
                           <option key={f.code} value={f.code}>
                             {f.label}
@@ -608,6 +627,16 @@ function ChargesScreen() {
          * (`styles-pme-bureau-chiffres.css`).
          */}
         <div className="ch-familles">
+          {codeFourreTout ? (
+            <ChargesAClasser
+              key={period}
+              tenantId={pme.tenantId}
+              charges={aClasser}
+              familleDeRepli={codeFourreTout}
+              cabinetConfirme={cabinet.isSuccess && cabinet.data !== null}
+            />
+          ) : null}
+
           <div className="sec">
             <h2>{t("pme.charges.byFamille")}</h2>
             <span>{t("pme.charges.classes", { count: familles.length })}</span>

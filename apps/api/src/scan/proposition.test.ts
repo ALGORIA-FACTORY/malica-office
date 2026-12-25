@@ -321,7 +321,9 @@ describe("3B-6 — la proposition d'écriture, côté serveur", { skip: !BASE_CO
   });
 
   it("le serveur enregistre lui-même l'écriture : le navigateur n'envoie aucune ligne", async () => {
-    const piece = await pieceLue("enregistre", lecture({ numero: "P-ENREGISTRE" }));
+    const piece = await pieceLue("enregistre", lecture({ numero: "P-ENREGISTRE" }), [
+      { designation: "Frais de domiciliation", total_ht: "1234.560" },
+    ]);
     const id = (await rpc("office", "proposerDepuisPiece", piece)) as string;
     assert.match(id, /^[0-9a-f-]{36}$/);
     const ecritures = (await rpc("office", "ecrituresForPiece", piece)) as Array<{ id: string }>;
@@ -346,6 +348,20 @@ describe("3B-6 — la proposition d'écriture, côté serveur", { skip: !BASE_CO
     assert.equal(compteDeCharge(r), "622");
     // Et le compte existe au plan : l'écriture s'enregistre.
     assert.match((await rpc("office", "proposerDepuisPiece", piece)) as string, /^[0-9a-f-]{36}$/);
+  });
+
+  it("la domiciliation d'une société est un loyer (613), celle d'un effet non", async () => {
+    const pour = async (cle: string, designation: string) =>
+      (await rpc(
+        "office",
+        "propositionDePiece",
+        await pieceLue(cle, lecture({ numero: `P-${cle.toUpperCase()}` }), [
+          { designation, total_ht: "1234.560" },
+        ]),
+      )) as Proposition;
+    assert.equal(compteDeCharge(await pour("domiciliation", "Frais de domiciliation")), "613");
+    const effet = await pour("domiciliation-effet", "Domiciliation d'effet");
+    assert.ok(effet.ok && effet.proposition.lignes.some((l) => l.account_code === ""));
   });
 
   it("un loyer s'impute aux locations (613)", async () => {
@@ -383,14 +399,23 @@ describe("3B-6 — la proposition d'écriture, côté serveur", { skip: !BASE_CO
     assert.equal(r.reserves, undefined);
   });
 
-  it("une pièce dont un article ne se reconnaît pas garde le paramétrage, avec sa réserve", async () => {
+  it("une pièce dont un article ne se reconnaît pas laisse le compte à choisir, jamais 601", async () => {
     const piece = await pieceLue("inconnue", lecture({ numero: "P-INCONNUE" }), [
       { designation: "Honoraires de conseil", total_ht: "600.000" },
       { designation: "Article sans nature connue", total_ht: "634.560" },
     ]);
     const r = (await rpc("office", "propositionDePiece", piece)) as Proposition;
-    assert.equal(compteDeCharge(r), "601");
-    assert.ok(r.ok);
+    assert.ok(r.ok, r.ok ? "" : r.raison);
+    assert.deepEqual(
+      r.proposition.lignes.filter((l) => !l.account_code).map((l) => l.debit),
+      ["1234.560"],
+      "la ligne garde son montant, sans compte",
+    );
+    assert.ok(!r.proposition.lignes.some((l) => l.account_code === "601"));
+    await assert.rejects(
+      rpc("office", "proposerDepuisPiece", piece),
+      /refus\.ecriture\.nature_a_choisir/,
+    );
     assert.deepEqual(r.reserves, [
       { code: "nature_de_charge", raison: "inconnue", articles: ["Article sans nature connue"] },
     ]);

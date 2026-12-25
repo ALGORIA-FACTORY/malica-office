@@ -36,10 +36,13 @@ import {
   ribDuCompte,
   type ChampLuDuReleve,
   type ReleveAImporter,
-  type StructureDuReleve,
 } from "@malica/socle/engines/banque/releve-a-importer";
 import { D, toFixedStr } from "@malica/socle/domain/decimal";
-import type { EcritureDeLigne } from "@malica/socle/ports/repositories";
+import type {
+  BankStatementLine,
+  EcritureDeLigne,
+  ReleveDUnePiece,
+} from "@malica/socle/ports/repositories";
 import { estUnSensDeFacture } from "@malica/socle/sens-de-la-piece";
 
 import { z } from "zod";
@@ -48,6 +51,12 @@ import type { Requete } from "../db.ts";
 import { AMBIGU, compteDuRole } from "../scan/reglement.ts";
 import { exposantDeLaDevise } from "../scan/analyse.ts";
 import { dec } from "./decimal.ts";
+import {
+  correctionsDesPieces,
+  grilleDeLaPieceSansLecture,
+  lectureCorrigee,
+  structureDuReleve,
+} from "./lecture-corrigee.ts";
 
 const FORME_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -72,7 +81,7 @@ const INSCRIRE = z.object({
 });
 
 /** Un refus métier, rendu comme tel au client (22023), jamais comme une panne. */
-function refusMetier(message: string): Error {
+export function refusMetier(message: string): Error {
   return Object.assign(new Error(message), { code: "22023" });
 }
 
@@ -235,11 +244,16 @@ async function ecritureDUneLigne(
  * son lot autrement (« relevé-2026-09 ») obtient le même identifiant à
  * chaque fois : le nom reste idempotent, et la base n'a pas à refuser.
  */
-function lotEnUuid(batchId: string): string {
+export function lotEnUuid(batchId: string): string {
   const lot = batchId.trim();
   if (FORME_UUID.test(lot)) return lot.toLowerCase();
   const h = createHash("sha256").update(`malica.banque.lot:${lot}`).digest("hex");
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
+/** Le lot d'import des lignes d'un relevé lu : un par pièce. */
+export function lotDuReleveLu(pieceId: string): string {
+  return `releve_lu:${pieceId}`;
 }
 
 /**
@@ -256,7 +270,19 @@ async function releveDeLaPiece(
   pieceId: string,
 ): Promise<ReleveAImporter | null> {
   if (!FORME_UUID.test(pieceId)) return null;
+  return (await relevesDesPieces(db, [{ id: pieceId, tenantId }])).get(pieceId) ?? null;
+}
+
+/** Les relevés de plusieurs pièces, en une seule lecture de la base (la file du cabinet). */
+export async function relevesDesPieces(
+  db: Requete,
+  pieces: ReadonlyArray<{ id: string; tenantId: string }>,
+): Promise<Map<string, ReleveAImporter>> {
+  const releves = new Map<string, ReleveAImporter>();
+  if (pieces.length === 0) return releves;
+  const ids = pieces.map((p) => p.id);
   const { rows: lus } = await db.query<{
+    piece_id: string;
     grille_id: string | null;
     champ_code: string;
     rang: number | null;
@@ -264,47 +290,100 @@ async function releveDeLaPiece(
     statut: string | null;
   }>(
     `with derniere as (
-       select l.lecture_id from capture.champs_lus l
-        where l.piece_id = $1 and l.tenant_id = $2
-        order by l.created_at desc, l.lecture_id limit 1)
-     select l.grille_id, l.champ_code, l.rang, l.valeur, l.statut
-       from capture.champs_lus l join derniere d on d.lecture_id = l.lecture_id
+       select distinct on (l.piece_id) l.piece_id, l.lecture_id
+         from capture.champs_lus l
+         join unnest($1::uuid[], $2::uuid[]) as d(piece_id, tenant_id)
+           on d.piece_id = l.piece_id and d.tenant_id = l.tenant_id
+        order by l.piece_id, l.created_at desc, l.lecture_id)
+     select l.piece_id, l.grille_id, l.champ_code, l.rang, l.valeur, l.statut
+       from capture.champs_lus l
+       join derniere d on d.piece_id = l.piece_id and d.lecture_id = l.lecture_id
       where l.champ_code is not null`,
-    [pieceId, tenantId],
+    [ids, pieces.map((p) => p.tenantId)],
   );
-  const grille = lus.find((l) => l.grille_id !== null)?.grille_id;
-  if (!grille) return null;
-  const { rows: preuves } = await db.query<{ s: StructureDuReleve }>(
-    `select p.expression as s from ref.grille_preuves p
-      where p.grille_id = $1 and p.expression->>'op' = 'releve'
-        and p.expression ? 'lignes' and p.expression ? 'soldes'
-      order by p.code limit 1`,
-    [grille],
+  const lusDe = new Map<string, typeof lus>();
+  for (const l of lus) lusDe.set(l.piece_id, [...(lusDe.get(l.piece_id) ?? []), l]);
+  const corrections = await correctionsDesPieces(db, ids);
+  const { rows: devises } = await db.query<{ id: string; exposant: number }>(
+    `select o.id, d.exposant from organizations_v o join ref.devises d on d.code = o.currency
+      where o.id = any($1::uuid[])`,
+    [[...new Set(pieces.map((p) => p.tenantId))]],
   );
-  const structure = preuves[0]?.s;
-  if (!structure) return null;
-  const { rows: devises } = await db.query<{ exposant: number }>(
-    `select d.exposant from organizations_v o join ref.devises d on d.code = o.currency
-      where o.id = $1`,
-    [tenantId],
+  const exposants = new Map(devises.map((d) => [d.id, Number(d.exposant)]));
+  const structures = new Map<string, Awaited<ReturnType<typeof structureDuReleve>>>();
+  for (const { id, tenantId } of pieces) {
+    const champsLus = lusDe.get(id) ?? [];
+    const dites = corrections.get(id) ?? [];
+    // Un relevé où rien n'a été lu et que la comptabilité a rempli au crayon : la grille du type.
+    const grille =
+      champsLus.find((l) => l.grille_id !== null)?.grille_id ??
+      (dites.length > 0 ? await grilleDeLaPieceSansLecture(db, id) : null);
+    if (!grille) continue;
+    if (!structures.has(grille)) structures.set(grille, await structureDuReleve(db, grille));
+    const structure = structures.get(grille);
+    const exposant = exposants.get(tenantId);
+    // Une devise absente du référentiel ne se devine pas (R4).
+    if (!structure || exposant === undefined) continue;
+    // Le relevé tel que la personne l'a corrigé au crayon, rejugé par le Socle.
+    const { champs, corrige } = lectureCorrigee<ChampLuDuReleve>(
+      champsLus.map((l) => ({
+        champ: l.champ_code,
+        rang: l.rang === null ? null : Number(l.rang),
+        valeur: l.valeur,
+        statut: l.statut,
+      })),
+      dites,
+      structure,
+      (c) => ({ champ: c.champ, rang: c.rang, valeur: c.valeur, statut: "conforme" }),
+    );
+    releves.set(id, releveAImporter(champs, structure, exposant, corrige));
+  }
+  return releves;
+}
+
+/** Les lignes que les relevés de ces pièces ont déposées à la banque, par pièce. */
+export async function lignesDesReleves(
+  db: Requete,
+  pieceIds: readonly string[],
+): Promise<Map<string, BankStatementLine[]>> {
+  const pieceDuLot = new Map(pieceIds.map((id) => [lotEnUuid(lotDuReleveLu(id)), id]));
+  const parPiece = new Map<string, BankStatementLine[]>();
+  if (pieceDuLot.size === 0) return parPiece;
+  const { rows } = await db.query<Record<string, unknown> & { import_batch: string }>(
+    `select id, compte_id, at::text as at, label, montant, reference, status, import_batch
+       from banque_lignes_v where import_batch = any($1::uuid[]) order by at, id`,
+    [[...pieceDuLot.keys()]],
   );
-  // Une devise absente du référentiel ne se devine pas (R4).
-  if (!devises[0]) return null;
-  const champs: ChampLuDuReleve[] = lus.map((l) => ({
-    champ: l.champ_code,
-    rang: l.rang === null ? null : Number(l.rang),
-    valeur: l.valeur,
-    statut: l.statut,
-  }));
-  return releveAImporter(
-    champs,
-    {
-      lignes: structure.lignes ?? {},
-      soldes: structure.soldes ?? {},
-      en_tete: structure.en_tete ?? {},
-    },
-    Number(devises[0].exposant),
+  for (const r of rows) {
+    const piece = pieceDuLot.get(r.import_batch)!;
+    parPiece.set(piece, [...(parPiece.get(piece) ?? []), versLigne(r)]);
+  }
+  return parPiece;
+}
+
+const versLigne = (r: Record<string, unknown>): BankStatementLine => ({
+  id: r["id"] as string,
+  compteId: r["compte_id"] as string,
+  at: r["at"] as string,
+  label: r["label"] as string,
+  montant: dec(r["montant"]),
+  reference: (r["reference"] as string | null) ?? null,
+  status: r["status"] as BankStatementLine["status"],
+});
+
+/** Le compte que le dossier donne à la banque : ce qu'un compte à ouvrir propose. */
+async function compteDeLaBanque(
+  db: Requete,
+  tenantId: string,
+): Promise<{ code: string; libelle: string } | null> {
+  const { rows } = await db.query<{ pack: string | null; libelle: string }>(
+    `select app.pack_du_dossier($1::uuid, current_date) as pack, r.libelle
+       from ref.account_roles r where r.code = $2`,
+    [tenantId, ROLE_DE_LA_BANQUE],
   );
+  if (!rows[0]?.pack) return null;
+  const code = await compteDuRole(db, tenantId, ROLE_DE_LA_BANQUE, rows[0].pack, null);
+  return !code || code === AMBIGU ? null : { code, libelle: rows[0].libelle };
 }
 
 export const banque = {
@@ -356,15 +435,7 @@ export const banque = {
          from banque_lignes_v where tenant_id = $1 and compte_id = $2 order by at`,
       [tenantId, compteId],
     );
-    return (rows as Record<string, unknown>[]).map((r) => ({
-      id: r["id"] as string,
-      compteId: r["compte_id"] as string,
-      at: r["at"] as string,
-      label: r["label"] as string,
-      montant: dec(r["montant"]),
-      reference: (r["reference"] as string | null) ?? null,
-      status: r["status"] as string,
-    }));
+    return (rows as Record<string, unknown>[]).map(versLigne);
   },
 
   async importLines(
@@ -410,16 +481,17 @@ export const banque = {
    * l'empêche, et le compte que son RIB désigne (un seul compte du dossier, sinon aucun : la
    * personne choisit). Rien n'est écrit.
    */
-  async releveLu(
-    db: Requete,
-    tenantId: string,
-    pieceId: string,
-  ): Promise<(ReleveAImporter & { compteId: string | null }) | null> {
+  async releveLu(db: Requete, tenantId: string, pieceId: string): Promise<ReleveDUnePiece | null> {
     const releve = await releveDeLaPiece(db, tenantId, pieceId);
     if (!releve) return null;
     const comptes = (await banque.listAccounts(db, tenantId)).filter((c) => c.active);
     const designes = comptes.filter((c) => ribDuCompte(releve.rib, c.iban) === true);
-    return { ...releve, compteId: designes.length === 1 ? designes[0]!.id : null };
+    return {
+      ...releve,
+      compteId: designes.length === 1 ? designes[0]!.id : null,
+      importees: (await lignesDesReleves(db, [pieceId])).get(pieceId) ?? [],
+      compteAOuvrir: await compteDeLaBanque(db, tenantId),
+    };
   },
 
   /**
@@ -433,6 +505,8 @@ export const banque = {
     db: Requete,
     input: { tenantId: string; pieceId: string; compteId: string },
   ): Promise<{ added: number; skipped: number }> {
+    // Le verrou de la correction au crayon : le relevé jugé ici est celui qui s'importe.
+    await db.query(`select app.verrouiller_le_releve_lu($1)`, [input.pieceId]);
     const releve = await releveDeLaPiece(db, input.tenantId, input.pieceId);
     if (!releve || !releve.importable) throw refusMetier("refus.banque.releve_non_ferme");
     const compte = (await banque.listAccounts(db, input.tenantId)).find(
@@ -448,7 +522,7 @@ export const banque = {
     const added = await banque.importLines(db, {
       tenantId: input.tenantId,
       compteId: compte.id,
-      batchId: `releve_lu:${input.pieceId}`,
+      batchId: lotDuReleveLu(input.pieceId),
       lines: releve.lignes.map((l) => ({
         at: l.at,
         label: l.label,

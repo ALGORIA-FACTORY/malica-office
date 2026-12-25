@@ -34,11 +34,11 @@ import { monthBounds } from "@/hooks/use-tva";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { dateEnChiffres, jourEtMois, montant } from "@/lib/lisible";
+import { pairesProposees } from "@/lib/paires-proposees";
 import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
 import { office } from "@/verticals/malica-office/composition";
 import type { BankBookLine, BankStatementLine } from "@malica/socle/ports/repositories";
 import type { LigneDEcritureBancaire } from "@malica/socle/engines/banque/ecriture-de-ligne";
-import { computeRapprochement } from "@malica/socle/engines/banque/rapprochement";
 import {
   lignesDuReglement,
   reglementsDesLignes,
@@ -62,6 +62,14 @@ export const Route = createFileRoute("/_authenticated/cabinet/rapprochement")({
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
+  }),
+  /*
+   * La ligne qu'une revue de relevé demande à traiter : l'écran s'ouvre sur son compte, son mois et
+   * sa fiche (maquette « Revue par chemise », 24 décembre 2026).
+   */
+  validateSearch: (s: Record<string, unknown>): { compte?: string; ligne?: string } => ({
+    ...(typeof s["compte"] === "string" && s["compte"] ? { compte: s["compte"] } : {}),
+    ...(typeof s["ligne"] === "string" && s["ligne"] ? { ligne: s["ligne"] } : {}),
   }),
   component: CabinetRapprochement,
 });
@@ -266,13 +274,16 @@ function LignesDeLEcriture({
 function CabinetRapprochement() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const [compteId, setCompteId] = useState<string | null>(null);
+  const demande = Route.useSearch();
+  const [compteId, setCompteId] = useState<string | null>(demande.compte ?? null);
   // Le mois du cabinet, à son fuseau, tant que le comptable n'en choisit pas un autre.
   const moisDuCabinet = useMoisDuCabinet();
   const [periodeChoisie, setPeriod] = useState<string | null>(null);
   const [csv, setCsv] = useState("");
   // Le volet ouvert : l'import, les propositions, ou la fiche d'une ligne du relevé.
-  const [volet, setVolet] = useState<"import" | "rapprocher" | { ligneId: string } | null>(null);
+  const [volet, setVolet] = useState<"import" | "rapprocher" | { ligneId: string } | null>(
+    demande.ligne ? { ligneId: demande.ligne } : null,
+  );
   const [importInfo, setImportInfo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** La nature que le comptable a choisie pour la ligne ouverte ; sinon, celle reconnue. */
@@ -375,7 +386,9 @@ function CabinetRapprochement() {
         .sort()[0] ?? null,
     [lignes.data],
   );
-  const period = periodeChoisie ?? premierMoisOuvert ?? moisDuCabinet;
+  const moisDeLaLigneDemandee =
+    (lignes.data ?? []).find((l) => l.id === demande.ligne)?.at.slice(0, 7) ?? null;
+  const period = periodeChoisie ?? moisDeLaLigneDemandee ?? premierMoisOuvert ?? moisDuCabinet;
   const { from, to } = monthBounds(period);
   const bookLines = useQuery({
     queryKey: ["banque-book", client?.tenantId, compte?.accountCode, from, to],
@@ -412,34 +425,11 @@ function CabinetRapprochement() {
   /** L'appariement est déterministe : le Socle décide, l'écran ne fait que montrer. */
   const result = useMemo(() => {
     if (!params.data || !client || !compte || !lignes.data || !bookLines.data) return null;
-    const bank = lignes.data
-      .filter((l) => l.status === "ouverte")
-      .map((l) => ({
-        id: l.id,
-        at: l.at,
-        label: l.label,
-        montant: l.montant,
-        reference: l.reference,
-      }));
-    const book = bookLines.data
-      .filter((b) => !b.lettree)
-      .map((b) => ({
-        id: b.id,
-        at: b.at,
-        label: b.label,
-        montant: b.montant,
-        reference: b.reference,
-      }));
-    if (bank.length === 0 || book.length === 0) return null;
-    return computeRapprochement(
-      {
-        currency: compte.devise || client.currency,
-        decimals: params.data.moneyDecimals,
-        toleranceJours: params.data.rapprochementToleranceJours,
-        toleranceMontant: params.data.rapprochementToleranceMontant,
-      },
-      bank,
-      book,
+    return pairesProposees(
+      lignes.data,
+      bookLines.data,
+      compte.devise || client.currency,
+      params.data,
     );
   }, [params.data, client, compte, lignes.data, bookLines.data]);
 

@@ -24,6 +24,8 @@ export type PropositionDeReglement =
   | {
       ok: true;
       ecriture: EcritureDeReglement;
+      /** Le rôle de chaque compte du règlement ; une retenue ou un effet n'en a pas. */
+      roles: ReadonlyMap<string, "tresorerie" | "fournisseur" | "client">;
       packVersionId: string;
       pieceId: string;
       /** Ce que le règlement dit de la retenue à la source. */
@@ -99,6 +101,8 @@ export async function propositionDeReglement(
     document_kind: string | null;
     tresorerie_account: string | null;
     role_tresorerie: string | null;
+    /** Le moyen fait-il bouger l'argent ? Une traite ouvre un effet, pas la trésorerie. */
+    est_tresorerie: boolean;
     journal_code: string | null;
     moyen_libelle: string;
   }>(
@@ -108,6 +112,10 @@ export async function propositionDeReglement(
             case when pi.document_kind = 'facture_vente' then m.tresorerie_account_vente
                  else m.tresorerie_account end as tresorerie_account,
             case when pi.document_kind = 'facture_vente' then m.role_vente else m.role_achat end as role_tresorerie,
+            coalesce((select r.famille = 'tresorerie' from ref.account_roles r
+                       where r.code = case when pi.document_kind = 'facture_vente'
+                                           then m.role_vente else m.role_achat end), false)
+              as est_tresorerie,
             m.journal_code, m.libelle as moyen_libelle
        from paiements_v p
        join pieces_v pi on pi.id = app.version_courante(p.piece_id)
@@ -368,9 +376,13 @@ export async function propositionDeReglement(
       referencePiece,
       retenues: lignesDeRetenue,
     });
+    const roles = new Map<string, "tresorerie" | "fournisseur" | "client">();
+    if (l.est_tresorerie && compteTresorerie) roles.set(compteTresorerie, "tresorerie");
+    roles.set(counterparty, sens === "facture_achat" ? "fournisseur" : "client");
     return {
       ok: true,
       ecriture,
+      roles,
       packVersionId: l.pack_version_id,
       pieceId: l.piece_id,
       retenue,

@@ -84,6 +84,7 @@ function versPiece(p: Record<string, unknown>): Piece {
     documentKind: (p["documentKind"] as string | null) ?? null,
     documentKindStatut:
       (p["documentKindStatut"] as Piece["documentKindStatut"] | undefined) ?? "a_determiner",
+    coteDeclare: (p["coteDeclare"] as Piece["coteDeclare"]) ?? null,
     // `null` = la question « cabinet ou espace privé » est encore ouverte.
     gardeeLe: (p["gardeeLe"] as string | null) ?? null,
     transmiseLe: (p["transmiseLe"] as string | null) ?? null,
@@ -189,12 +190,22 @@ export function creerCaptureHttp(): CaptureRepository {
       return rpc<LectureObservee | null>("capture", "lectureObservee", [pieceId, locale]);
     },
 
-    async vueDeLaLecture(pieceId: string, locale?: string) {
+    async vueDeLaLecture(pieceId: string, locale?: string, options?: { readonly revue?: boolean }) {
       return rpc<VueDeLaLecture | null>(
         "capture",
         "vueDeLaLecture",
-        locale === undefined ? [pieceId] : [pieceId, locale],
+        options
+          ? [pieceId, locale ?? "fr", options]
+          : locale === undefined
+            ? [pieceId]
+            : [pieceId, locale],
       );
+    },
+    async corrigerLaLecture(
+      pieceId: string,
+      corrections: readonly { champ: string; rang: number | null; valeur: string | null }[],
+    ) {
+      return rpc<{ corrigees: number }>("capture", "corrigerLaLecture", [pieceId, corrections]);
     },
 
     async retourDeLaPiece(pieceId: string, locale: string) {

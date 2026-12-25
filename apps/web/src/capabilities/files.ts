@@ -230,8 +230,6 @@ export const files = {
    * rendent la même chose : des pages déjà redressées.
    */
   scannerDeLAppareil: numeriseurDeLAppareil,
-  /** Une photo : on n'en prend pas deux à la fois. */
-  takePhoto: () => scan(IMAGE_ACCEPT, true),
   /**
    * Le moyen choisi à l'écran : des images (autant de pièces, chacune
    * cadrée), des PDF, ou une photo.

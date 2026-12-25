@@ -65,6 +65,7 @@
         "public.cabinet_obligation_definir",
         "public.cabinet_obligation_propre_creer",
         "public.cabinet_reglages_definir",
+        "public.capture_lecture_corriger",
         "public.capture_piece_register",
         "public.capture_precision_persist",
         "public.capture_sceller_empreinte",
@@ -215,6 +216,7 @@
       "chemins": [
         "public.justificatif_deplacer",
         "public.justificatif_remplacer",
+        "public.paiement_corriger",
         "public.paiement_rattacher_justificatif",
         "public.piece_qui_accompagne_supprimer"
       ]
@@ -258,6 +260,7 @@
       "objet": "capture.pieces",
       "privilege": "UPDATE",
       "colonnes": [
+        "cote_declare",
         "document_kind",
         "document_kind_statut",
         "doublon_de",
@@ -267,6 +270,7 @@
       ],
       "chemins": [
         "capture.lecture_inscrire",
+        "public.capture_piece_declarer_le_cote",
         "public.capture_piece_register",
         "public.capture_precision_persist",
         "public.capture_sceller_empreinte",
@@ -279,7 +283,7 @@
     {
       "objet": "capture.precisions",
       "privilege": "INSERT",
-      "chemins": ["public.capture_precision_persist"]
+      "chemins": ["public.capture_lecture_corriger", "public.capture_precision_persist"]
     },
     {
       "objet": "capture.rangements_prives",

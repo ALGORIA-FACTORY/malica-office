@@ -46,6 +46,7 @@ import { useCallback, useState, type CSSProperties, type ReactNode } from "react
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
 import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
 import { CoteACote } from "@/components/malica/cote-a-cote";
+import { useCrayonDeLaLecture } from "@/components/malica/crayon-de-la-lecture";
 import { DocumentView } from "@/components/malica/document-view";
 import {
   CarteDeDecision,
@@ -68,6 +69,7 @@ import { useMonCabinet } from "@/hooks/use-mon-cabinet";
 import { useRetourDuGeste } from "@/hooks/use-retour-du-geste";
 import { useRevenir } from "@/hooks/use-revenir";
 import { useBureau } from "@/hooks/use-bureau";
+import { useDecimales } from "@/hooks/use-decimales";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { useGestesDeLaPiece } from "@/hooks/use-gestes-de-la-piece";
 import { decisionDuCircuit, gestesSobres, retourDuCircuit } from "@/lib/gestes-de-la-piece";
@@ -92,7 +94,7 @@ import {
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { etatDuMatricule } from "@/lib/etat-du-matricule";
 import { ouEnEstLaPiece } from "@/lib/fiche-de-la-piece";
-import { isoleEnLtr, jourOuInstant, momentDeLEnvoi } from "@/lib/lisible";
+import { isoleEnLtr, jourOuInstant, momentDeLEnvoi, montant, montantEtDevise } from "@/lib/lisible";
 import { motDuStatut } from "@/lib/statut";
 import { office } from "@/verticals/malica-office/composition";
 import { poserLeType } from "@/lib/type-au-crayon";
@@ -156,6 +158,22 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
     queryFn: () => office().capture.dossier(pieceId),
   });
   const piece = dossier.data?.piece ?? null;
+
+  /*
+   * LE CRAYON DE LA LECTURE (24 décembre 2026, maquette validée par le dirigeant) : chaque champ
+   * de l'en-tête et chaque ligne d'un relevé se corrigent, tant que la pièce n'est pas engagée.
+   * La correction s'inscrit à côté de la lecture (`capture.corrigerLaLecture`) ; le relevé se
+   * rejuge par le Socle et l'écran redit s'il ferme. Pas de crayon sans les décimales de la devise.
+   */
+  const decimales = useDecimales();
+  const corrigible = piece !== null && STATUTS_PRECISABLES.has(piece.status) && decimales !== null;
+  const crayon = useCrayonDeLaLecture({
+    pieceId,
+    corrigible,
+    devise: pme.currency,
+    decimales,
+    ou: OU,
+  });
 
   const jour = useCallback(
     (iso: string | null) =>
@@ -368,6 +386,38 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
         </span>
       </>
     );
+    const ouvrir = crayon.duChamp(x, libelle);
+    const leCrayon = ouvrir ? (
+      <button
+        type="button"
+        className="f-crayon"
+        onClick={ouvrir}
+        aria-label={t("pme.crayon.modifier", { champ: libelle })}
+        title={t("pme.crayon.modifier", { champ: libelle })}
+      >
+        <svg viewBox="0 0 24 24" className="g" aria-hidden>
+          <path d="M4 20h4L19 9l-4-4L4 16z" />
+        </svg>
+      </button>
+    ) : null;
+    if (leCrayon)
+      return (
+        <div key={x.role} className="f-ligne" data-corrige={x.corrige ? "" : undefined}>
+          {action ? (
+            <button
+              type="button"
+              className="f-source"
+              onClick={action}
+              aria-label={t("pme.famille.voir", { champ: libelle })}
+            >
+              {contenu}
+            </button>
+          ) : (
+            <span className="f-source">{contenu}</span>
+          )}
+          {leCrayon}
+        </div>
+      );
     return action ? (
       <button
         key={x.role}
@@ -559,14 +609,29 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
             <div className="f-carte">
               {vue.rangees.map((r) => {
                 const l = ligneDeRangee(vue, r, mise);
+                const titre = l.titre ?? t(cle(`pme.vue.rangee.${vue.grille}`), { n: r.rang });
+                const ouvrir = crayon.deLaLigne(r, titre);
+                /*
+                 * Le solde après la ligne, que Malica calcule depuis l'ancien solde (maquette du
+                 * 24 décembre 2026) ; « corrigée » quand une personne l'a relue.
+                 */
+                const details = [
+                  ...l.details,
+                  ...(r.soldeCalcule
+                    ? [
+                        t("pme.famille.soldeCalcule", {
+                          solde: montantEtDevise(montant(r.soldeCalcule, locale), pme.currency),
+                        }),
+                      ]
+                    : []),
+                  ...(r.valeurs.some((x) => x.corrige) ? [t("pme.famille.corrigee")] : []),
+                ];
                 return (
                   <div key={r.rang} className="f-ligne fam-rangee" data-statut={r.statut}>
                     <span className="bd">
-                      <span className="lb-a">
-                        {l.titre ?? t(cle(`pme.vue.rangee.${vue.grille}`), { n: r.rang })}
-                      </span>
-                      {l.details.length > 0 ? (
-                        <span className="rs">{l.details.join(" · ")}</span>
+                      <span className="lb-a">{titre}</span>
+                      {details.length > 0 ? (
+                        <span className="rs">{details.join(" · ")}</span>
                       ) : null}
                       {aRapprocher(vue) ? (
                         <span className="fam-az">
@@ -584,6 +649,19 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
                       <span className="vl">
                         <bdi>{l.montant}</bdi>
                       </span>
+                    ) : null}
+                    {ouvrir ? (
+                      <button
+                        type="button"
+                        className="f-crayon"
+                        onClick={ouvrir}
+                        aria-label={t("pme.crayon.modifier", { champ: titre })}
+                        title={t("pme.crayon.modifier", { champ: titre })}
+                      >
+                        <svg viewBox="0 0 24 24" className="g" aria-hidden>
+                          <path d="M4 20h4L19 9l-4-4L4 16z" />
+                        </svg>
+                      </button>
                     ) : null}
                   </div>
                 );
@@ -773,6 +851,7 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
         <RefusDuRappel g={g} />
         {!sobre && piece ? <NoteDeLaPiece g={g} /> : null}
         {decision}
+        {crayon.feuille}
         {choisirLeType && piece ? (
           <QuestionDuType
             documents={[motDuType]}

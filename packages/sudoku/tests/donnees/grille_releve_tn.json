@@ -1028,6 +1028,7 @@
         "op": "releve",
         "regle": "un_seul_sens",
         "lignes": {
+          "code": "ligne_code_operation",
           "lien": "ligne_lien_piece",
           "sens": "ligne_sens",
           "debit": "ligne_debit",

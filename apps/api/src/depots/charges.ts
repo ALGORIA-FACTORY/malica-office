@@ -6,6 +6,7 @@
  * lire le seuil d'un autre exercice.
  */
 
+import type { NatureDUneLigne, NaturesDeLAchat } from "@malica/socle/ports/repositories";
 import { sommeDecimale } from "@malica/socle/somme-decimale";
 
 import type { Requete } from "../db.ts";
@@ -24,8 +25,22 @@ import { conversionsDesPieces, montantConverti } from "./en-devise-du-dossier.ts
  * UNE fois et passés à la fonction : la vue des pièces n'est pas relue (revue
  * de #145). Une immobilisation est HT, jamais une charge du mois. `$1` est le
  * dossier.
+ *
+ * Les pièces qui comptent se lisent UNE fois (`comptent`), puis chacune va
+ * chercher SES articles par l'index de la pièce (24 décembre 2026). Jointes
+ * directement, les deux vues laissaient le planificateur choisir : ses
+ * statistiques lui annonçaient sept articles pour le dossier quand il y en
+ * avait quatre cents, et il relisait tous les articles du dossier, règles de
+ * libellé comprises, pour chaque pièce (21 s pour 200 pièces). `offset 0`
+ * retient la lecture à la pièce : le filtre du dossier reste dehors, sinon
+ * l'index du dossier redevient un choix possible.
  */
-const CHARGES_LUES = `with lus as (
+const CHARGES_LUES = `with comptent as materialized (
+         select q.id, q.document_kind, q.source
+           from pieces_qui_comptent_v q
+          where q.tenant_id = $1 and q.document_kind <> 'facture_vente'
+       ),
+       lus as (
          select a.*, q.document_kind as kind,
                 coalesce(a.document_date,
                          (select v.recue_le from pieces_v v where v.id = q.id)) as jour,
@@ -36,10 +51,10 @@ const CHARGES_LUES = `with lus as (
                          (select z.payload ->> 'currency' from extractions_v z
                            where z.piece_id = a.piece_id order by z.created_at desc limit 1))
                   as devise
-           from piece_articles_v a
-           join pieces_qui_comptent_v q on q.id = a.piece_id
+           from comptent q
+           cross join lateral (select x.* from piece_articles_v x
+                                where x.piece_id = q.id offset 0) a
           where a.tenant_id = $1 and q.source = 'lecture'
-            and q.document_kind <> 'facture_vente'
        ),
        immobilises as materialized (
          select x as id
@@ -156,17 +171,64 @@ export const charges = {
   },
 
   /**
-   * « Les classer » (22 novembre 2026) : la famille qu'une personne choisit pour une ligne
-   * de charge — l'ordinal de l'article, 0 pour une pièce lue sans articles. La base vérifie
-   * que la famille est celle du pack de la pièce, en vigueur à sa date, et que la société
-   * tient ses livres (`public.charge_classer`).
+   * La nature choisie pour une ligne d'achat (22 novembre 2026, élargie le 24 décembre) : une
+   * famille du pack, ou les mots de la personne. La base décide de qui le peut, vérifie que la
+   * famille est en vigueur à la date de la pièce, et refuse une pièce déjà comptabilisée
+   * (`public.charge_classer`).
    */
-  async classer(db: Requete, pieceId: string, ordinal: number, famille: string) {
+  async classer(
+    db: Requete,
+    pieceId: string,
+    ordinal: number,
+    famille: string | null,
+    options: { libre?: string; pourLeFournisseur?: boolean } = {},
+  ) {
     const { rows } = await db.query<{ id: string }>(
-      "select public.charge_classer($1, $2, $3) as id",
-      [pieceId, ordinal, famille],
+      "select public.charge_classer($1, $2, $3, $4, $5) as id",
+      [pieceId, ordinal, famille, options?.libre ?? null, options?.pourLeFournisseur === true],
     );
     return { id: rows[0]!.id };
+  },
+
+  /**
+   * La nature de chaque ligne d'un achat (24 décembre 2026) : ce qui est retenu, d'où cela vient,
+   * et trois propositions au plus quand personne ne sait. Tout vient de la base, daté de la
+   * pièce : ni liste ni compte écrits ici (R4).
+   */
+  async naturesDeLAchat(db: Requete, pieceId: string, locale = "fr"): Promise<NaturesDeLAchat> {
+    const { rows: lignes } = await db.query<NatureDUneLigne>(
+      `select n.ordinal::int as ordinal, n.designation, n.famille_code as famille, n.source,
+              n.origine, n.nature_libre as libre, n.pour_le_fournisseur as "pourLeFournisseur",
+              case when n.source = 'repli' or n.nature_libre is not null then coalesce(
+                (select jsonb_agg(jsonb_build_object('famille', p.famille_code, 'raison', p.raison)
+                                  order by p.rang)
+                   from public.natures_proposees($1, concat_ws(' ', n.nature_libre, n.designation))
+                        with ordinality as p (famille_code, raison, rang)), '[]'::jsonb)
+              else '[]'::jsonb end as proposees
+         from public.natures_de_l_achat($1) n order by n.ordinal`,
+      [pieceId],
+    );
+    if (lignes.length === 0 || lignes[0]!.famille === null)
+      throw Object.assign(new Error("refus.introuvable.piece"), { code: "42501" });
+    const { rows: natures } = await db.query<NaturesDeLAchat["natures"][number]>(
+      `select f.code, coalesce(d.value, fr.value, f.label) as libelle, f.main_account as compte
+         from ref_charge_familles_v f
+         cross join (select app.jour_de_la_nature($1) as jour) j
+         left join ref_labels_v d on d.ns = 'charge_famille' and d.key = f.code and d.locale = $2
+         left join ref_labels_v fr on fr.ns = 'charge_famille' and fr.key = f.code
+                                  and fr.locale = 'fr'
+        where f.pack_version_id = app.pack_de_la_piece($1) and not f.is_fallback
+          and f.valid_from <= j.jour and (f.valid_to is null or f.valid_to > j.jour)
+        order by f.ordinal, f.code`,
+      [pieceId, locale],
+    );
+    const { rows: emetteurs } = await db.query<{ nom: string | null }>(
+      `select nullif(coalesce(app.emetteur_dit($1),
+                (select x.payload ->> 'issuer' from extractions_v x where x.piece_id = $1
+                  order by x.created_at desc limit 1)), '') as nom`,
+      [pieceId],
+    );
+    return { fournisseur: emetteurs[0]?.nom ?? null, lignes, natures };
   },
 
   async anomalyThreshold(db: Requete, packId: string, code: string) {
@@ -268,7 +330,8 @@ export const charges = {
        select * from (
          select a.piece_id, a.ordinal, a.designation, a.quantity, a.unit_price_ht::text,
                 a.unit_price_ttc::text, a.total_ht::text, a.devise, a.famille_code,
-                a.famille_source, a.period,
+                a.famille_source,
+                a.nature_libre, a.period,
                 a.document_date, a.citation_field, a.citation_quantity,
                 a.citation_unit_price_ht, a.citation_unit_price_ttc, a.citation_total_ht,
                 'lecture' as source
@@ -280,14 +343,13 @@ export const charges = {
          -- d'abord, puis le libellé. La PME y lit l'émetteur, pas l'écriture.
          select q.id, l.ordinal, coalesce(app.emetteur_dit(q.id), x.payload ->> 'issuer', ''),
                 null::numeric, null::text, null::text, l.montant::text, null::text, l.famille_code,
-                l.famille_source, to_char(l.date_ecriture, 'YYYY-MM'), l.date_ecriture,
+                l.famille_source, null::text, to_char(l.date_ecriture, 'YYYY-MM'), l.date_ecriture,
                 null, null, null, null, null, 'cabinet'
-           from pieces_qui_comptent_v q
+           from comptent q
            cross join lateral app.charges_prises_en_charge(q.id) l
            left join lateral (select z.payload from extractions_v z where z.piece_id = q.id
                                order by z.created_at desc limit 1) x on true
-          where q.tenant_id = $1 and q.source = 'cabinet'
-            and q.document_kind <> 'facture_vente'
+          where q.source = 'cabinet'
          union all
          /*
           * UNE PIÈCE LUE SANS ARTICLES COMPTE QUAND MÊME (pilote, 22 novembre 2026) :
@@ -306,10 +368,11 @@ export const charges = {
                 -- à défaut celle de repli du pack.
                 coalesce(fc.famille_code, f.code),
                 case when fc.famille_code is not null then 'personne' else 'fallback' end,
+                fc.nature_libre,
                 to_char(coalesce((x.payload ->> 'document_date')::date, v.recue_le), 'YYYY-MM'),
                 coalesce((x.payload ->> 'document_date')::date, v.recue_le),
                 'totals.base_ht', null, null, null, 'totals.base_ht', 'lecture'
-           from pieces_qui_comptent_v q
+           from comptent q
            join pieces_v v on v.id = q.id
            join ref.document_types t on t.code = q.document_kind
            join lateral (select z.payload from extractions_v z where z.piece_id = q.id
@@ -325,11 +388,10 @@ export const charges = {
                                  or r.valid_to > coalesce((x.payload ->> 'document_date')::date,
                                                           v.recue_le))
                           order by r.valid_from desc limit 1) f on true
-           left join lateral (select c.famille_code from capture.familles_choisies c
+           left join lateral (select c.famille_code, c.nature_libre from capture.familles_choisies c
                                where c.piece_id = q.id and c.ordinal = 0
                                order by c.decided_at desc limit 1) fc on true
-          where q.tenant_id = $1 and q.source = 'lecture'
-            and q.document_kind <> 'facture_vente'
+          where q.source = 'lecture'
             and coalesce(ht.valeur, x.payload #>> '{totals,base_ht}') ~ '^-?[0-9]+([.][0-9]+)?$'
             and not exists (select 1 from piece_articles_v pa where pa.piece_id = q.id)
        ) a
@@ -362,6 +424,7 @@ export const charges = {
         totalHt: decOuNul(row["total_ht"], dossier.exposant),
         familleCode: row["famille_code"] as string,
         familleSource: (row["famille_source"] as string) ?? "fallback",
+        natureLibre: (row["nature_libre"] as string | null) ?? null,
         period: row["period"] as string,
         documentDate: (row["document_date"] as string | null) ?? null,
         citationField: (row["citation_field"] as string | null) ?? null,

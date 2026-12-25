@@ -14,8 +14,8 @@
     "ecritureDeLigne",
     "etat",
     "facturesOuvertes",
-    "importerLeReleveLu",
     "importLines",
+    "importerLeReleveLu",
     "inscrireLaLigne",
     "lettrages",
     "lettrer",
@@ -28,6 +28,7 @@
     "analyser",
     "annulerPaiement",
     "codesDeTva",
+    "corrigerLaLecture",
     "corrigerLaRetenue",
     "corrigerLeChamp",
     "corrigerPaiement",
@@ -72,6 +73,7 @@
     "enAttenteDeCours",
     "enAttenteDeDate",
     "familles",
+    "naturesDeLAchat",
     "questions"
   ],
   "collab": [
@@ -321,9 +323,21 @@
     "sortir",
     "updateAsset"
   ],
-  "integrations": ["cles", "creerCle", "etat", "revoquerCle"],
-  "journal": ["consigner", "consignerHorsDossier", "etapes"],
-  "journalDuJour": ["exporter", "lire"],
+  "integrations": [
+    "cles",
+    "creerCle",
+    "etat",
+    "revoquerCle"
+  ],
+  "journal": [
+    "consigner",
+    "consignerHorsDossier",
+    "etapes"
+  ],
+  "journalDuJour": [
+    "exporter",
+    "lire"
+  ],
   "office": [
     "book",
     "bookedExtracts",
@@ -400,7 +414,9 @@
     "taxRates",
     "typesDeDocument"
   ],
-  "signalements": ["deposer"],
+  "signalements": [
+    "deposer"
+  ],
   "stocks": [
     "addMouvement",
     "categories",

@@ -270,7 +270,7 @@ export interface SensRetenu {
  *
  * ======================================================== LA RÈGLE, UNE FOIS
  *
- *   cabinet > confirmé > côté dit > proposé > lu > déclaré
+ *   cabinet > confirmé > côté dit > proposé > lu > déclaré (type, sinon côté déclaré)
  *
  * Seul un code de facture (`estUnSensDeFacture`) compte : un type qui ne dit pas son côté
  * (« avoir ») passe la main à la source suivante, il ne prend jamais la place d'un sens.
@@ -296,6 +296,8 @@ export function sensRetenuDeLaPiece(e: {
   cotePropose?: string | null;
   /** Le sens lu (`document_kind` de la lecture). */
   lu?: string | null;
+  /** Le côté déclaré à l'import d'un type qui ne le fixe pas (`capture.pieces.cote_declare`). */
+  coteDeclare?: string | null;
 }): SensRetenu | null {
   const confirme = e.statut === "confirme";
   const sources: ReadonlyArray<readonly [SourceDuSens, string | null | undefined]> = [
@@ -306,6 +308,8 @@ export function sensRetenuDeLaPiece(e: {
     ["lu", e.lu],
     // Un type non confirmé, sur la pièce, est le lu ou le déclaré : le lu est passé avant.
     ["declare", confirme ? null : e.type],
+    // « Ventes → Avoir » à l'import : le type ne dit pas son côté, la personne l'a dit.
+    ["declare", e.coteDeclare],
   ];
   for (const [source, valeur] of sources)
     if (estUnSensDeFacture(valeur)) return { sens: valeur, source };

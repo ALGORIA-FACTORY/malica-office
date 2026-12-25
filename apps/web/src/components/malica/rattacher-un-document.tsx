@@ -17,10 +17,11 @@
  * Rendue dans `document.body`, comme l'aide ⓘ et la feuille de règlement.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Camera, Search, Upload } from "lucide-react";
+import { Search } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
+import { BoutonsPourJoindre } from "@/components/malica/boutons-pour-joindre";
 import { FeuilleDuBas } from "@/components/malica/feuille-du-bas";
 import { usePme } from "@/components/malica/pme-context";
 import { useSuperposition } from "@/hooks/use-superposition";
@@ -106,37 +107,13 @@ export function RattacherUnDocument({
        * la pièce. Le document pris est rattaché ; « ou un document déjà là »
        * reste en dessous.
        */}
-      <div className="grid gap-2">
-        <button
-          type="button"
-          disabled={pme.capturing}
-          onClick={() => {
-            onFermer();
-            pme.joindreA({ id: pieceId, vis }, "photo");
-          }}
-          className="flex min-h-[56px] items-center justify-center gap-2 rounded-[16px] bg-[var(--acc)] px-4 text-[15px] font-bold text-[var(--on-acc)] disabled:opacity-40"
-        >
-          <Camera className="h-5 w-5" aria-hidden />
-          {t("pme.capture.photo")}
-        </button>
-        <div className="grid grid-cols-2 gap-2">
-          {(["images", "pdf"] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              disabled={pme.capturing}
-              onClick={() => {
-                onFermer();
-                pme.joindreA({ id: pieceId, vis }, m);
-              }}
-              className="flex min-h-[48px] items-center justify-center gap-2 rounded-[14px] border border-border bg-card px-3 text-[14px] font-semibold disabled:opacity-40"
-            >
-              <Upload className="h-[18px] w-[18px]" aria-hidden />
-              {t(m === "images" ? "pme.capture.galerie" : "pme.doc.importer")}
-            </button>
-          ))}
-        </div>
-      </div>
+      <BoutonsPourJoindre
+        occupe={pme.capturing}
+        onChoisir={(moyen) => {
+          onFermer();
+          pme.joindreA({ id: pieceId, vis }, moyen);
+        }}
+      />
       <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-text-3">
         {t("pme.joindre.dejaLa")}
       </p>

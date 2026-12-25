@@ -543,7 +543,7 @@ export const referentiel = {
   async typesDeDocument(db: Requete, locale: string) {
     const { rows } = await db.query(
       `select d.code, d.famille, d.porte_ecriture, d.issue, d.journal_libre, d.transmissible, d.propose_a_la_capture,
-              d.propose_en_correction, d.dossier, d.dossier_si_vente, d.signe, d.etabli_par_malica,
+              d.propose_en_correction, d.dossier, d.dossier_si_vente, d.signe, d.etabli_par_malica, d.se_regle_a_la_capture,
               coalesce(demandee.value, francais.value, d.libelle) as libelle
          from ref.document_types d
          left join ref_labels_v demandee
@@ -569,6 +569,7 @@ export const referentiel = {
       dossierSiVente: (r["dossier_si_vente"] as string | null) ?? null,
       signe: Number(r["signe"]) === -1 ? (-1 as const) : (1 as const),
       etabliParMalica: Boolean(r["etabli_par_malica"]),
+      seRegleALaCapture: Boolean(r["se_regle_a_la_capture"]),
     }));
   },
 

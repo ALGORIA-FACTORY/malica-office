@@ -331,6 +331,26 @@ describe("bibliothèque comptable sous les rôles réels", { skip: !CONFIGUREE }
     assert.ok(mois.filter((m) => m.type !== type).every((m) => m.kind === null));
   });
 
+  it("sans côté dit ni lu, un avoir se range du côté déclaré à l'import", async () => {
+    const { rows } = await admin.query<{ id: string }>(
+      `insert into capture.pieces
+      (tenant_id,source,vis,storage_path,idempotency_key,created_by,document_kind,document_kind_statut,
+       type_declare,cote_declare)
+      select $1,'pdf','partage',$2,$2,$3,d.code,'a_confirmer',d.code,'facture_vente'
+        from ref.document_types d where d.dossier_si_vente is not null order by d.rang desc limit 1
+      returning id`,
+      [client, `${marque}-declare`, expert.id],
+    );
+    const lignes = await sousIdentite(expert.id, (db) => documents(db, cabinet, client, null));
+    const ligne = lignes.find((d) => d.id === rows[0]!.id);
+    assert.equal(ligne?.kind, "facture_vente");
+    const { mois } = await sousIdentite(expert.id, (db) => moisDuDossier(db, cabinet, client));
+    assert.deepEqual(
+      mois.filter((m) => m.type === ligne?.type).map((m) => [m.kind, m.n]),
+      [["facture_vente", 1]],
+    );
+  });
+
   it("la révocation retire l'accès à la bibliothèque et à la restitution", async () => {
     await sousIdentite(dirigeant.id, (db) =>
       identite.revoquerMandat(db, client, "Fin de la recette de bibliothèque"),

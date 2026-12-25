@@ -28,7 +28,11 @@ import { identite } from "./depots/identite.ts";
 import { parametrage } from "./depots/parametrage.ts";
 import { matriculeDEssai } from "./matricule-d-essai.ts";
 import { executerRpc } from "./rpc.ts";
-import { JOUR_D_ESSAI, lecture as lectureDEssai } from "./scan/lecture-d-essai.ts";
+import {
+  ARTICLES_D_ESSAI,
+  JOUR_D_ESSAI,
+  lecture as lectureDEssai,
+} from "./scan/lecture-d-essai.ts";
 
 const BASE_CONFIGUREE = Boolean(
   process.env["DATABASE_URL"] && process.env["JWT_SECRET"] && process.env["DATABASE_URL_ADMIN"],
@@ -98,7 +102,7 @@ describe("le cabinet tranche les montants", { skip: !BASE_CONFIGUREE }, () => {
               extract,
               citations: l.citations,
               flags: [],
-              articles: [],
+              articles: ARTICLES_D_ESSAI,
               documentKind: "facture_achat",
               documentDate: l.extract.document_date,
               mode: "pdf-text",

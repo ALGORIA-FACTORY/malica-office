@@ -10,6 +10,7 @@ import type { QualificationDeRetenue, TauxDeRetenue } from "../use-cases/retenue
  * aucune requête, aucun nom de table, aucun SQL au-delà de cette frontière.
  */
 
+import type { EtatDeLaRevue } from "../etat-de-la-revue.ts";
 import type { AlerteDeLecture } from "../alerte-de-lecture.ts";
 import type { RaisonDeLecture } from "../lecture-par-champ.ts";
 import type { DerniereLecture } from "../issue-de-lecture.ts";
@@ -763,6 +764,11 @@ export interface ReferentialRepository {
        * elle s'établit (`ref.document_types.etabli_par_malica`).
        */
       etabliParMalica: boolean;
+      /**
+       * La fin de la lecture demande « Déjà payée ? » pour ce type
+       * (`ref.document_types.se_regle_a_la_capture`).
+       */
+      seRegleALaCapture: boolean;
     }>
   >;
   /**
@@ -1447,6 +1453,8 @@ export interface Piece {
    */
   documentKind: string | null;
   documentKindStatut: "a_determiner" | "a_confirmer" | "confirme";
+  /** Le côté déclaré à l'import d'un type rangé des deux côtés (un avoir, un bon). */
+  coteDeclare?: "facture_achat" | "facture_vente" | null;
   /** La facture dont cette pièce est issue — un reçu, un justificatif. */
   sourcePieceId: string | null;
   /** La photo que celle-ci remplace (« Reprendre la photo ») : sa version précédente. */
@@ -1889,6 +1897,11 @@ export interface NouvellePiece {
    */
   documentKind?: string | null;
   /**
+   * Le côté déclaré avec un type rangé des deux côtés : « Ventes → Avoir » est un avoir sur vente.
+   * Une déclaration, comme le type : la lecture l'emporte quand elle prouve le côté.
+   */
+  coteDeclare?: "facture_achat" | "facture_vente" | null;
+  /**
    * La facture dont cette pièce est issue : un reçu de paiement, un
    * justificatif. Sans ce lien, le cabinet voit un document flottant et
    * personne ne peut dire ce qu'il atteste.
@@ -2295,7 +2308,27 @@ export interface CaptureRepository {
    * être relu : soldes, lignes, résolutions, voix, et ce qui se ferme. `null` : une facture, ou une
    * pièce que rien n'a lue sous une grille typée.
    */
-  vueDeLaLecture(pieceId: string, locale?: string): Promise<VueDeLaLecture | null>;
+  vueDeLaLecture(
+    pieceId: string,
+    locale?: string,
+    /** `revue` : aussi les rubriques que seule la revue de la comptabilité montre. */
+    options?: { readonly revue?: boolean },
+  ): Promise<VueDeLaLecture | null>;
+  /**
+   * Corriger la lecture d'une pièce typée au crayon (l'en-tête et les lignes d'un relevé) : des
+   * précisions datées et signées, jamais une modification de la lecture. Un montant s'écrit en
+   * décimal ; une valeur nulle vide la case ; redire la valeur lue la confirme. Le débit et le
+   * crédit d'une ligne s'envoient ensemble, l'un des deux nul. Pour la société comme pour le
+   * cabinet ; refusé une fois les lignes du relevé importées.
+   */
+  corrigerLaLecture(
+    pieceId: string,
+    corrections: readonly {
+      readonly champ: string;
+      readonly rang: number | null;
+      readonly valeur: string | null;
+    }[],
+  ): Promise<{ corrigees: number }>;
   /**
    * Les octets d'une pièce seuls, pour son aperçu dans une liste — sans sa
    * lecture, ses citations ni ses jetons. `null` quand la ligne existe mais
@@ -3016,8 +3049,12 @@ export interface QueueItem {
    * écart, un avoir (`alerteDeLecture`). Une pièce en alerte n'est jamais « prête » (CAB-42).
    */
   alerte?: AlerteDeLecture | null;
+  /** Où en est une pièce qui n'est pas une facture ; `null` : elle suit les règles d'une facture. */
+  revue?: EtatDeLaRevue | null;
   /** Le sens de la pièce est connu : sans lui, aucune écriture ne se propose. */
   sensEtabli?: boolean;
+  /** Un achat dont la nature reste à choisir : son écriture ne se valide pas encore. */
+  natureAChoisir?: boolean;
   /**
    * Ce que la PME demande sur cette pièce, et qui attend le cabinet.
    *
@@ -3734,13 +3771,11 @@ export interface BanqueRepository {
     lignes: LigneDEcritureBancaire[];
   }): Promise<string[]>;
   /**
-   * Ce qu'un relevé LU propose à l'import (relevé fermé et prouvé seulement), et le compte que
-   * son RIB désigne ; rien n'est écrit. `null` : la pièce n'est pas un relevé lu.
+   * Ce qu'un relevé LU propose à l'import (relevé fermé et prouvé seulement), le compte que son
+   * RIB désigne, et ce qui en est déjà à la banque ; rien n'est écrit. `null` : la pièce n'est pas
+   * un relevé lu.
    */
-  releveLu(
-    tenantId: string,
-    pieceId: string,
-  ): Promise<(ReleveAImporter & { compteId: string | null }) | null>;
+  releveLu(tenantId: string, pieceId: string): Promise<ReleveDUnePiece | null>;
   /** Importer les lignes d'un relevé lu sur le compte choisi, relues par le serveur. */
   importerLeReleveLu(input: {
     tenantId: string;
@@ -3748,6 +3783,16 @@ export interface BanqueRepository {
     compteId: string;
   }): Promise<{ added: number; skipped: number }>;
 }
+
+/** Un relevé lu, face à la banque du dossier. */
+export type ReleveDUnePiece = ReleveAImporter & {
+  /** Le seul compte ouvert que le RIB lu désigne ; `null` : la personne choisit, ou en ouvre un. */
+  compteId: string | null;
+  /** Ses lignes déjà déposées à la banque. */
+  importees: BankStatementLine[];
+  /** Le compte comptable qu'un compte bancaire à ouvrir propose, au paramétrage du dossier. */
+  compteAOuvrir: { code: string; libelle: string } | null;
+};
 
 /** L'écriture qu'une sortie du relevé peut recevoir (24 décembre 2026). */
 export interface EcritureDeLigne {
@@ -4798,6 +4843,8 @@ export interface PieceArticle {
   totalHt: string | null;
   familleCode: string;
   familleSource: string;
+  /** Les mots de la personne, quand aucune famille du pack ne convenait. */
+  natureLibre?: string | null;
   period: string;
   documentDate: string | null;
   citationField: string | null;
@@ -4861,16 +4908,52 @@ export interface ChargesEnAttenteDeDate {
   piecesSansCours: number;
 }
 
+/** La nature d'une ligne d'achat, et d'où elle vient (`public.natures_de_l_achat`). */
+export interface NatureDUneLigne {
+  /** L'ordinal de l'article ; 0 : la pièce entière, lue sans articles. */
+  ordinal: number;
+  designation: string | null;
+  /** La famille retenue ; celle de repli quand personne ne sait. */
+  famille: string;
+  /** Une personne, une règle du pack, l'habitude de ce fournisseur, ou rien (`repli`). */
+  source: "personne" | "regle" | "habitude" | "repli";
+  /** Qui l'a choisie, quand c'est une personne. */
+  origine: "societe" | "cabinet" | null;
+  /** Les mots de la personne, quand aucune famille ne convenait : le compte reste à choisir. */
+  libre: string | null;
+  /** La comptabilité la retient pour les prochaines factures de ce fournisseur. */
+  pourLeFournisseur: boolean;
+  /** Trois familles au plus, la plus probable d'abord ; vide quand la nature est connue. */
+  proposees: Array<{ famille: string; raison: "fournisseur" | "mots" | "dossier" }>;
+}
+
+export interface NaturesDeLAchat {
+  /** Le nom de qui a émis la pièce, corrigé s'il l'a été. */
+  fournisseur: string | null;
+  lignes: NatureDUneLigne[];
+  /** Les natures du pack en vigueur à la date de la pièce, avec leur compte. */
+  natures: Array<{ code: string; libelle: string; compte: string | null }>;
+}
+
 export interface ChargesRepository {
   /** Les familles de charges du pack, libelle traduit. */
   familles(packId: string, locale?: string): Promise<ChargeFamille[]>;
   anomalyThreshold(packId: string, code: string): Promise<AnomalyThresholdRow | null>;
   articles(tenantId: string, fromPeriod: string, toPeriod: string): Promise<PieceArticle[]>;
   /**
-   * « Les classer » : la famille du pack choisie pour une ligne de charge (l'ordinal de
-   * l'article, 0 pour une pièce sans articles). Refusé quand le cabinet tient les livres.
+   * La nature choisie pour une ligne d'achat : une famille du pack, ou les mots de la personne
+   * (`libre`) quand aucune ne convient. L'ordinal est celui de l'article ; 0 vaut pour toute la
+   * pièce. La comptabilité du dossier peut la retenir pour les prochaines factures du même
+   * fournisseur. La société l'indique tant que sa comptabilité ne l'a pas choisie.
    */
-  classer(pieceId: string, ordinal: number, famille: string): Promise<{ id: string }>;
+  classer(
+    pieceId: string,
+    ordinal: number,
+    famille: string | null,
+    options?: { libre?: string; pourLeFournisseur?: boolean },
+  ): Promise<{ id: string }>;
+  /** Ce qui est retenu pour chaque ligne d'un achat, et ce que Malica propose quand rien ne l'est. */
+  naturesDeLAchat(pieceId: string, locale?: string): Promise<NaturesDeLAchat>;
   enAttenteDeDate(tenantId: string): Promise<ChargesEnAttenteDeDate>;
   /**
    * Les articles d'une pièce en devise sans cours de change (31 octobre
@@ -5173,6 +5256,11 @@ export interface LigneDeReglementLue {
   libelle: string;
   debit: string;
   credit: string;
+  /**
+   * Ce que la ligne fait bouger : l'argent, la dette au fournisseur ou la créance sur le
+   * client. Null pour une retenue, un effet, ou un compte que le Socle ne reconnaît pas.
+   */
+  role: "tresorerie" | "fournisseur" | "client" | null;
 }
 
 /**

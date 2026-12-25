@@ -34,6 +34,9 @@ export interface StructureDuReleve {
   lignes: Readonly<Record<string, string>>;
   soldes: Readonly<Record<string, string>>;
   en_tete: Readonly<Record<string, string>>;
+  totaux?: Readonly<Record<string, string>>;
+  /** Les bornes de la période du relevé (`debut`, `fin`) : toute date d'opération y tombe (P07). */
+  periode?: Readonly<Record<string, string>>;
 }
 
 export interface LigneAImporter {
@@ -55,17 +58,25 @@ export type ReleveAImporter =
 const DATE_ISO = /^\d{4}-\d{2}-\d{2}$/u;
 const ENTIER = /^-?\d+$/u;
 
-/** Le relevé lu, et s'il se propose à l'import. */
+/**
+ * Le relevé lu, et s'il se propose à l'import.
+ *
+ * `corrige` : une personne a corrigé la lecture, et `rejugerLeReleve` a refait les sommes. Seul ce
+ * qui entre dans une somme bloque alors l'import ; un RIB que le lecteur doutait d'avoir bien lu ne
+ * désigne aucun compte (la personne le choisit) au lieu d'arrêter le relevé.
+ */
 export function releveAImporter(
   champs: readonly ChampLuDuReleve[],
   s: StructureDuReleve,
   decimales: number,
+  corrige = false,
 ): ReleveAImporter {
   const code = (groupe: Readonly<Record<string, string>>, role: string): string | null =>
     groupe[role] ?? null;
   const tete = (c: string | null) =>
     c === null ? undefined : champs.find((x) => x.rang === null && x.champ === c);
-  const ribLu = tete(code(s.en_tete, "rib"))?.valeur?.trim() || null;
+  const ribBrut = tete(code(s.en_tete, "rib"));
+  const ribLu = corrige && ribBrut?.statut === "signale" ? null : ribBrut?.valeur?.trim() || null;
   const refus = (motif: MotifDeRefus, rang: number | null = null): ReleveAImporter => ({
     importable: false,
     motif,
@@ -89,7 +100,15 @@ export function releveAImporter(
   const rangs = [...new Set(champs.map((c) => c.rang).filter((r): r is number => r !== null))];
   rangs.sort((a, b) => a - b);
   // Un champ signalé, où qu'il soit, dit que le relevé ne se ferme pas entièrement.
-  const signale = champs.find((c) => c.statut === "signale");
+  const deSomme = new Set(
+    [cDebit, cCredit, cInitial, cFinal, code(s.lignes, "solde"), ...Object.values(s.totaux ?? {})]
+      // Le nombre d'opérations imprimé ne tient aucune somme.
+      .filter((c) => c !== null && c !== s.totaux?.["nombre"]),
+  );
+  // Corrigé, le relevé est rejugé : seuls tiennent les sommes et la date d'opération hors période.
+  const signale = champs.find(
+    (c) => c.statut === "signale" && (!corrige || deSomme.has(c.champ) || c.champ === cDate),
+  );
   if (signale) return refus("ligne_signalee", signale.rang);
   if (rangs.length === 0) return refus("aucune_ligne");
 

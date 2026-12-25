@@ -2,6 +2,7 @@
  * Ce que la file du cabinet lit dans une pièce — hors de tout écran, pour
  * que plusieurs écrans le lisent pareil et qu'une épreuve le fixe.
  */
+import type { EtatDeLaRevue } from "@malica/socle/etat-de-la-revue";
 import type { AlerteDeLecture } from "@malica/socle/alerte-de-lecture";
 import { sommeDecimale } from "@malica/socle/somme-decimale";
 import { codeDuVerdict, VERDICTS_COMPTABILISABLES } from "@malica/socle/verdicts";
@@ -120,6 +121,20 @@ export function dansLeFiltre(
   return filtreDuStatut(piece.statut) === filtre;
 }
 
+/**
+ * Où en est la revue d'une pièce de chemise, tant que sa lecture ne le devance pas : une pièce que
+ * le moteur n'a pas encore lue se dit « en lecture », sauf un relevé que la comptabilité a rempli
+ * au crayon et qui se ferme.
+ */
+export function revueEnFile(p: {
+  status: string;
+  revue?: EtatDeLaRevue | null;
+}): EtatDeLaRevue | null {
+  const revue = p.revue ?? null;
+  if (p.status !== "capturee") return revue;
+  return revue === "a_rapprocher" || revue === "rapprochement_en_cours" ? revue : null;
+}
+
 /** Les piles de la file, dans l'ordre où le travail se fait. */
 const PILES = ["demandes", "pretes", "a_completer", "retournees", "lecture", "prises"] as const;
 export type PileDeLaFile = (typeof PILES)[number];
@@ -139,11 +154,13 @@ export function pileDe(p: {
   alerte?: AlerteDeLecture | null;
   demandeEnAttente?: "rappel" | "suppression" | null;
   sensEtabli?: boolean;
+  natureAChoisir?: boolean;
+  revue?: EtatDeLaRevue | null;
 }): PileDeLaFile {
   // Une société qui attend une réponse passe avant tout, quel que soit le statut.
   if (p.demandeEnAttente) return "demandes";
   if (!A_TRAITER.has(p.statut)) return p.statut === "retournee" ? "retournees" : "prises";
-  if (p.status === "capturee") return "lecture";
+  if (p.status === "capturee" && !revueEnFile(p)) return "lecture";
   if (p.doublonDe !== null) return "a_completer";
   /*
    * Une valeur que la lecture n'a pas pu prouver, ou un avoir lu comme un achat, ne se range pas
@@ -156,9 +173,12 @@ export function pileDe(p: {
   /*
    * « Prête » est une promesse : une écriture s'inscrit d'un geste. Une pièce
    * dont ni le dirigeant ni la lecture n'ont dit le sens attend Achat / Vente ;
+   * un achat dont la nature est inconnue attend son compte ;
    * une écriture ancienne que le dernier jugement met en anomalie se revoit.
    */
-  const pret = p.ecritureId ? code === null || jugeeBonne : jugeeBonne && p.sensEtabli !== false;
+  const pret = p.ecritureId
+    ? code === null || jugeeBonne
+    : jugeeBonne && p.sensEtabli !== false && !p.natureAChoisir;
   return pret ? "pretes" : "a_completer";
 }
 

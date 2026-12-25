@@ -14,6 +14,12 @@
 import { saisieDecimale } from "./saisie-decimale.ts";
 import { enUnitesExactes, sommeDecimale } from "./somme-decimale.ts";
 
+/**
+ * Le compte d'une ligne d'achat dont la nature reste à choisir (24 décembre 2026) : vide. Jamais
+ * le compte du paramétrage, qui rangeait une domiciliation en matières premières.
+ */
+export const COMPTE_A_CHOISIR = "";
+
 /** Une ligne telle qu'elle part au Socle (`socle_ecriture_propose`). */
 export interface LigneSaisie {
   account_code: string;

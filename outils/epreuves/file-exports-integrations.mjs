@@ -109,6 +109,9 @@ const autreCharge =
       c.code.length === achat.mainAccount.length,
   )?.code ?? achat.mainAccount;
 
+/** La nature que l'expert choisit pour l'achat de l'épreuve (`ref.charge_natures`). */
+const NATURE_DE_L_ACHAT = "MATIERES_PREMIERES";
+
 /* ------------------------------------------------ deux pièces transmises */
 e.section("Deux pièces transmises au cabinet");
 
@@ -347,6 +350,19 @@ e.section("La revue d'une pièce");
   e.verdict("la file la dit « Vue »", ligne?.statut === "vue", ligne?.statut ?? "absente");
   const octets = await e.appel(`/pieces/${pieceA.id}/contenu`);
   e.verdict("la visionneuse reçoit les octets", octets.ok, `${octets.status}`);
+  // Aucune règle ne connaît cet achat : le Socle laisse son compte ouvert, et refuse de l'inscrire
+  // tant que personne n'a choisi sa nature.
+  const sansNature = await e.rpc("office", "propositionDePiece", [pieceA.id]);
+  const refus = await e.rpcAttenduEnEchec("office", "valider", [
+    pieceA.id,
+    sansNature.ok ? sansNature.empreinte : null,
+  ]);
+  e.verdict(
+    "un achat dont la nature n'est pas choisie ne se valide pas",
+    /refus\.ecriture\.nature_a_choisir/.test(refus?.message ?? ""),
+    refus?.message ?? "acceptée",
+  );
+  await e.rpc("charges", "classer", [pieceA.id, 0, NATURE_DE_L_ACHAT]);
   const p = await e.rpc("office", "propositionDePiece", [pieceA.id]);
   pieceA.empreinte = p.ok ? p.empreinte : null;
   e.verdict(
@@ -529,6 +545,7 @@ const pieceC = await assurerPiece("en-lot", "pdf", "E-2026-003");
     aValider.some((r) => r.pieceId === pieceC.id),
     `${aValider.length} à traiter`,
   );
+  await e.rpc("charges", "classer", [pieceC.id, 0, NATURE_DE_L_ACHAT]);
   const p = await e.rpc("office", "propositionDePiece", [pieceC.id]);
   e.verdict(
     "chaque pièce du lot a sa proposition, lignes comprises",

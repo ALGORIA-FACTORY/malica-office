@@ -120,6 +120,8 @@ describe("une facture en devise se convertit", { skip: !BASE_CONFIGUREE }, () =>
     ttc?: [string, string];
     /** Ce que le solveur de la lecture a posé : HT, TVA, TTC décimaux. */
     lus?: [string, string, string];
+    /** Une facture à TVA nulle dont ni les lignes de TVA ni les articles n'ont été lus. */
+    exonereeSansArticle?: boolean;
   }) => {
     n += 1;
     const ht = o.ht ?? ["1", "000,00"];
@@ -131,9 +133,9 @@ describe("une facture en devise se convertit", { skip: !BASE_CONFIGUREE }, () =>
       ...l.extract,
       currency: o.devise ?? "EUR",
       document_date: o.date,
-      lines: [
-        { label: "Licence", tax_code: "TVA19", base_ht: htLu, vat_amount: tvaLu, ttc: ttcLu },
-      ],
+      lines: o.exonereeSansArticle
+        ? []
+        : [{ label: "Licence", tax_code: "TVA19", base_ht: htLu, vat_amount: tvaLu, ttc: ttcLu }],
       other_charges: [],
       totals: { base_ht: htLu, vat: tvaLu, ttc: ttcLu },
     };
@@ -160,16 +162,18 @@ describe("une facture en devise se convertit", { skip: !BASE_CONFIGUREE }, () =>
               extract,
               citations: l.citations,
               flags: [],
-              articles: [
-                {
-                  designation: "Licence logicielle",
-                  quantity: "1",
-                  unit_price_ht: htLu,
-                  unit_price_ttc: null,
-                  total_ht: htLu,
-                  tax_code: "TVA19",
-                },
-              ],
+              articles: o.exonereeSansArticle
+                ? []
+                : [
+                    {
+                      designation: "Licence logicielle",
+                      quantity: "1",
+                      unit_price_ht: htLu,
+                      unit_price_ttc: null,
+                      total_ht: htLu,
+                      tax_code: "TVA19",
+                    },
+                  ],
               documentKind: "facture_achat",
               documentDate: o.date,
               mode: "pdf-text",
@@ -405,6 +409,37 @@ describe("une facture en devise se convertit", { skip: !BASE_CONFIGUREE }, () =>
     }>;
     const doc = docs.find((x) => x.id === id);
     assert.deepEqual([doc?.montant, doc?.devise], ["1190.00", "EUR"]);
+  });
+
+  it("exonérée et sans article lu : le code se choisit pour la facture, puis le cours, et l'écriture se propose", async () => {
+    const id = await transmise({
+      date: "2026-09-21",
+      ht: ["1", "000,00"],
+      tva: "0,00",
+      ttc: ["1", "000,00"],
+      lus: ["1000.00", "0.00", "1000.00"],
+      exonereeSansArticle: true,
+    });
+    const avant = (await proposition(id)) as Refus;
+    assert.equal(avant.ok, false);
+    assert.deepEqual([...(avant.tauxAChoisir ?? [])].sort(), ["EXO", "EXPORT"]);
+    // La porte borne le code comme celui d'un article : un code du référentiel, rien d'autre.
+    await assert.rejects(
+      cabinetFait("office.reglerUnDouteDeLecture", id, "totals.tax_code", "INCONNU"),
+      /refus\.precision\.code_tva_inconnu/,
+    );
+    await cabinetFait("office.reglerUnDouteDeLecture", id, "totals.tax_code", "EXO");
+    const choisi = (await proposition(id)) as Refus;
+    assert.equal(choisi.raisonCode, "taux_de_change", JSON.stringify(choisi));
+    const r = (await cabinetFait("office.saisirLeCoursDeLaPiece", id, "3.3456", 1)) as Ok;
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.deepEqual(
+      r.proposition.lignes.map((l) => [l.debit, l.credit, l.tax_code, l.montant_origine]),
+      [
+        ["3345.600", "0", "EXO", "1000.00"],
+        ["0", "3345.600", null, "1000.00"],
+      ],
+    );
   });
 
   it("validée, elle s'inscrit en dinars, chaque ligne avec son origine ; le journal dit d'où vient le cours", async () => {

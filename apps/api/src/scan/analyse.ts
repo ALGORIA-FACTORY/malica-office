@@ -289,7 +289,7 @@ export interface LectureAJuger {
    * Le type porté par la pièce et son statut : déclaré à l'import, il dit le sens quand ni une
    * personne ni la lecture ne l'ont dit (`sensRetenuDeLaPiece`). Absent : rien de déclaré.
    */
-  typeDeLaPiece?: { type: string | null; statut: string | null };
+  typeDeLaPiece?: { type: string | null; statut: string | null; coteDeclare?: string | null };
   /** La date de la pièce : lue, à défaut donnée par une personne. */
   date: string | null;
   recueLe: string;
@@ -309,6 +309,17 @@ export interface LectureAJuger {
    * (`document_date`), les montants corrigés (`totals.vat`…). Absent : aucun.
    */
   donnes?: readonly string[];
+  /**
+   * Le code de TVA que la personne a choisi pour la FACTURE (`totals.tax_code`, 24 décembre
+   * 2026) : une facture dont aucun article n'a été lu n'a pas de ligne où le poser.
+   */
+  codeDeTvaDit?: string | null;
+  /**
+   * Deux champs sont-ils cités à des endroits DIFFÉRENTS de la pièce ? Une base et un total égaux
+   * ne prouvent une TVA nulle que s'ils sont deux montants imprimés, pas un seul cité deux fois.
+   * Absent : rien ne le dit, et rien ne se prouve ainsi.
+   */
+  citesSeparement?: (a: string, b: string) => boolean;
   /**
    * Les champs qui citent un jeton lu par un modèle de vision, là où l'OCR n'avait rien su lire
    * (drapeau `LU_PAR_IA`, 9 décembre 2026) : prouvés seulement par le calcul, un recoupement ou
@@ -556,12 +567,30 @@ function normaliserLaLecture(l: LectureAJuger, r: ReferentielDuJugement): Result
     const tva = brut("totals.vat");
     const ttc = brut("totals.ttc");
     const lu = sansTaux?.tax_code ?? null;
-    if (ht === null || tva === null || ttc === null)
+    /*
+     * LA TVA QUE LA FACTURE N'IMPRIME PAS (24 décembre 2026). Une facture exonérée ou d'export
+     * imprime souvent sa base et son total, sans ligne de TVA : elle restait « à préciser ». Le
+     * total lu vaut la base et les droits lus : la TVA est nulle, l'arithmétique le prouve. Deux
+     * conditions : la base et le total sont deux montants imprimés (un « total » cité deux fois ne
+     * prouve rien), et seul un taux NUL peut tenir. Le code reste nommé par la mention ou choisi.
+     */
+    const champDeLaBase = brut("lines[0].base_ht") !== null ? "lines[0].base_ht" : "totals.base_ht";
+    const tvaNonImprimee =
+      tva === null &&
+      ht !== null &&
+      ttc !== null &&
+      // La base saisie au pied vaut celle de la ligne : c'est elle qui se compare au total.
+      l.citesSeparement?.(
+        l.saisis?.has("totals.base_ht") ? "totals.base_ht" : champDeLaBase,
+        "totals.ttc",
+      ) === true;
+    if (ht === null || ttc === null || (tva === null && !tvaNonImprimee))
       return rien(
         "taux de TVA à préciser : la base, la TVA et le total ne sont pas tous lus",
         devise,
       );
     const tiennent = [...r.taux].flatMap(([code, taux]) => {
+      if (tvaNonImprimee && !tauxNul(taux)) return [];
       const n = normaliserMontants(
         {
           bases: [{ ht, taux, pied: brut("totals.base_ht") }],
@@ -571,7 +600,7 @@ function normaliserLaLecture(l: LectureAJuger, r: ReferentielDuJugement): Result
           retenue: brut("totals.withholding"),
           chemins: {
             ...chemins,
-            ht0: brut("lines[0].base_ht") !== null ? "lines[0].base_ht" : "totals.base_ht",
+            ht0: champDeLaBase,
           },
         },
         lecture,
@@ -580,7 +609,7 @@ function normaliserLaLecture(l: LectureAJuger, r: ReferentielDuJugement): Result
       return n.etat === "tranche" &&
         n.deduits.length === 0 &&
         n.totalNonLu === null &&
-        n.montants.tva !== null
+        (n.montants.tva !== null || tvaNonImprimee)
         ? [{ code, taux, n }]
         : [];
     });
@@ -611,11 +640,13 @@ function normaliserLaLecture(l: LectureAJuger, r: ReferentielDuJugement): Result
      * Un code seulement lu ne départage jamais : c'est la lecture qu'on juge.
      */
     const donnes = new Set(l.donnes ?? []);
-    const codesDits = new Set(
-      (l.payload.articles ?? []).flatMap((a, i) =>
+    const codesDits = new Set([
+      ...(l.payload.articles ?? []).flatMap((a, i) =>
         donnes.has(`articles[${i}].tax_code`) && a.tax_code ? [a.tax_code] : [],
       ),
-    );
+      // Le code dit pour la facture entière, quand aucun article n'a été lu.
+      ...(l.codeDeTvaDit ? [l.codeDeTvaDit] : []),
+    ]);
     const ditParLaPersonne =
       memeValeur && !mention && codesDits.size === 1
         ? tiennent.find((t) => codesDits.has(t.code))
@@ -640,26 +671,38 @@ function normaliserLaLecture(l: LectureAJuger, r: ReferentielDuJugement): Result
     const [{ code, n }] = retenus as [(typeof retenus)[number]];
     return {
       ...n,
+      // Une TVA prouvée nulle est retenue comme telle : ce qui se calcule dessus en dépend.
+      ...(tvaNonImprimee ? { montants: { ...n.montants, tva: 0 } } : {}),
       deduits: [
         {
           champ: "lines[0].tax_code",
           valeur: code,
           formule: ditParLaPersonne
-            ? `taux = TVA ÷ HT : ${tiennent.map((t) => t.code).join(", ")} font tenir la facture au ${dateRef} ; la personne a donné ${code} aux articles`
+            ? `taux = TVA ÷ HT : ${tiennent.map((t) => t.code).join(", ")} font tenir la facture au ${dateRef} ; la personne a donné ${code}`
             : mention
               ? `taux = TVA ÷ HT : ${tiennent.map((t) => t.code).join(", ")} font tenir la facture au ${dateRef} ; la mention imprimée « ${mention.forme} » nomme ${code}`
               : `taux = TVA ÷ HT : seul taux du paramétrage au ${dateRef} qui fait tenir la facture, et qu'aucun mélange des autres ne donne`,
           operandes: {
             ht,
-            tva,
+            tva: tva ?? "",
             ttc,
             imprime: lu ?? "",
             ...(mention ? { mention: mention.forme } : {}),
           },
         },
+        ...(tvaNonImprimee
+          ? [
+              {
+                champ: "totals.vat",
+                valeur: depuisUniteMineure(0, lecture.decimales),
+                formule: "TVA = TTC − HT − droits",
+                operandes: { ht, ttc },
+              },
+            ]
+          : []),
       ],
       raison: ditParLaPersonne
-        ? `${n.raison} ; le taux ${code} est celui que la personne a donné aux articles`
+        ? `${n.raison} ; le taux ${code} est celui que la personne a donné`
         : mention
           ? `${n.raison} ; le taux ${code} est nommé par la mention imprimée « ${mention.forme} »`
           : `${n.raison} ; le taux ${code} est déduit de la TVA et de la base imprimées`,
@@ -938,7 +981,7 @@ export function jugerLaLecture(
  * valeur à écrire. Une analyse posée avant ce marqueur le porte NUL : elle
  * est périmée par définition.
  */
-export const REGLES_DU_JUGEMENT = "2026-12-23.85ab227669c5";
+export const REGLES_DU_JUGEMENT = "2026-12-24.85ab227669c5";
 
 /*
  * Les référentiels de MOTS que le jugement compare au texte imprimé, et que la
@@ -1077,9 +1120,10 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
     recue_le: string;
     document_kind: string | null;
     document_kind_statut: string;
+    cote_declare: string | null;
   }>(
     `select p.tenant_id, p.doublon_de, to_char(v.recue_le, 'YYYY-MM-DD') as recue_le,
-            p.document_kind, p.document_kind_statut
+            p.document_kind, p.document_kind_statut, p.cote_declare
        from capture.pieces p join pieces_v v on v.id = p.id
       where p.id = $1`,
     [pieceId],
@@ -1238,6 +1282,9 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
     if (texte !== null) imprime.set(c.field, [...(imprime.get(c.field) ?? []), texte]);
   }
 
+  // Le jeton de départ de chaque champ cité : deux champs au même jeton sont un seul montant.
+  const depart = new Map(cites.map((c) => [c.field, `${c.page}:${c.ordinal}`]));
+
   const { rows: haut } = await db.query<{ text: string }>(
     `select text from capture.token_plan
       where piece_id = $1 and coalesce(extraction_id, $3) = $3
@@ -1334,7 +1381,11 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
     titre: haut.length > 0 ? haut.map((t) => t.text).join(" ") : null,
     textePage: pageUne.length > 0 ? pageUne.map((t) => t.text).join(" ") : null,
     sensDit,
-    typeDeLaPiece: { type: piece.document_kind, statut: piece.document_kind_statut },
+    typeDeLaPiece: {
+      type: piece.document_kind,
+      statut: piece.document_kind_statut,
+      coteDeclare: piece.cote_declare,
+    },
     date: datePiece,
     recueLe: piece.recue_le,
     confianceParChamp: extraction.confiance_par_champ ?? {},
@@ -1346,6 +1397,13 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
     // Ce que la personne a donné au crayon à la place de la lecture (3 décembre 2026) : le nom
     // corrigé, la date dite au crayon, et les montants corrigés
     // (8 décembre 2026), que le calcul juge encore (`lecture-par-champ.ts`).
+    codeDeTvaDit: saisies.find((s) => s.champ === "totals.tax_code")?.valeur ?? null,
+    citesSeparement: (a, b) => {
+      // Un montant que la personne a saisi est le sien, pas une citation.
+      const dit = saisies.some((s) => s.champ === a || s.champ === b);
+      const [x, y] = [depart.get(a), depart.get(b)];
+      return dit || (x !== undefined && y !== undefined && x !== y);
+    },
     donnes: [
       ...(nomDit ? ["issuer"] : []),
       ...(corrige ? saisies.map((s) => s.champ) : []),

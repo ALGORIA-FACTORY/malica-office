@@ -47,6 +47,8 @@ export interface RoleDeVue {
   readonly masque?: number | null;
   /** Le domaine des valeurs d'une liste (`ref.concepts.domaine`) : l'écran nomme le code. */
   readonly domaine?: string | null;
+  /** Le libellé du champ au référentiel, quand aucun rôle de la vue ne le nomme. */
+  readonly libelle?: string | null;
 }
 
 /** La zone de la pièce qui porte une valeur : l'union des jetons qu'elle cite, sur sa page. */
@@ -91,16 +93,26 @@ export interface ChampLuPourLaVue {
   readonly citation?: CitationDeLaVue | null;
   /** Le libellé de la valeur quand elle est un code de son domaine (le sens d'un solde). */
   readonly libelle?: string | null;
+  /** La valeur est la parole d'une personne (`lecture-corrigee.ts`), plus celle du lecteur. */
+  readonly corrige?: boolean;
 }
 
 export interface ValeurDeLaVue {
   readonly role: string;
+  /** Le champ de la grille : ce que le crayon corrige. */
+  readonly champ?: string;
+  /** Son libellé au référentiel, quand aucun rôle de la vue ne le nomme. */
+  readonly champLibelle?: string | null;
+  /** Une personne a corrigé ou confirmé cette valeur. */
+  readonly corrige?: boolean;
   /** Le type du champ de la grille : l'écran met en forme un montant, une date, un texte. */
   readonly type: string;
   /** Rendue pour l'écran (montant en décimal) ; nulle : non lue. */
   readonly valeur: string | null;
   /** Le sens du montant tel que la pièce le dit (« C », « D », « credit »), ou nul. */
   readonly sens: string | null;
+  /** Le champ qui dit ce sens : un solde corrigé s'envoie avec lui, sinon il ne se ferme pas. */
+  readonly sensChamp?: string | null;
   /** Le libellé du sens, quand il est un code de son domaine, dans la langue de l'écran. */
   readonly sensLibelle: string | null;
   /** Le libellé de la valeur, quand elle est un code de son domaine (la nature d'une ligne). */
@@ -118,6 +130,18 @@ export interface RangeeDeLaVue {
   readonly statut: "prouve" | "signale" | "lu";
   /** Dans l'ordre de `colonnes`. */
   readonly valeurs: readonly ValeurDeLaVue[];
+  /** Le solde que les lignes donnent jusqu'ici, signé ; nul sans solde de départ. */
+  readonly soldeCalcule?: string | null;
+}
+
+/** Ce que donnent les lignes d'un relevé, à comparer à ce qu'il imprime. */
+export interface CalculDeLaVue {
+  readonly credits: string;
+  readonly debits: string;
+  /** Solde de départ + crédits − débits ; nul sans solde de départ. */
+  readonly solde: string | null;
+  /** Solde final imprimé − solde calculé ; nul si l'un des deux manque. */
+  readonly ecart: string | null;
 }
 
 export interface FermetureDeLaVue {
@@ -139,8 +163,12 @@ export interface VueDeLaLecture {
   }[];
   readonly colonnes: readonly string[];
   readonly rangees: readonly RangeeDeLaVue[];
+  /** Une rangée sans aucune valeur, dans l'ordre de `colonnes` : ce qu'une ligne ajoutée porte. */
+  readonly rangeeVide?: readonly ValeurDeLaVue[];
   /** Nulle : aucune rangée lue, rien à fermer. */
   readonly fermeture: FermetureDeLaVue | null;
+  /** Nul : la grille n'a pas de soldes (un procès-verbal). */
+  readonly calcul?: CalculDeLaVue | null;
   /** Nul : la grille n'a pas d'écran de famille, la pièce garde l'écran commun. */
   readonly ecran: EcranDeLaFamille | null;
 }
@@ -210,9 +238,13 @@ export function construireLaVue(
             : brute;
     return {
       role: role.role,
+      champ: role.champ,
+      champLibelle: role.libelle ?? null,
+      corrige: lu?.corrige ?? false,
       type: role.type,
       valeur,
       sens: valeur === null ? null : sens,
+      sensChamp: role.sensChamp,
       sensLibelle: valeur === null || sens === null ? null : (sensLu?.libelle ?? null),
       libelle: valeur === null || masque !== null ? null : (lu?.libelle ?? null),
       statut: lu ? lu.statut : null,
@@ -251,13 +283,68 @@ export function construireLaVue(
     })
     .filter((r) => r.valeurs.some((v) => v.valeur !== null));
 
+  const { calcul, soldes } = calculer(parOrdre, enTete, parRang, mise);
   return {
     grille,
     groupes,
     colonnes: rolesDeRangee.map((x) => x.role),
-    rangees,
+    rangeeVide: rolesDeRangee.map((role) => valeurDe(role, undefined, undefined)),
+    rangees: rangees.map((r) => ({ ...r, soldeCalcule: soldes.get(r.rang) ?? null })),
+    calcul,
     fermeture: fermer(parOrdre, enTete, parRang, rangees, mise),
     ecran,
+  };
+}
+
+const entier = (v: string | null | undefined): bigint | null =>
+  v !== null && v !== undefined && ENTIER.test(v) ? BigInt(v) : null;
+
+/** Un solde de l'en-tête, signé par son sens ; zéro n'en a pas besoin. Nul : illisible. */
+function soldeDEnTete(
+  role: RoleDeVue | undefined,
+  enTete: ReadonlyMap<string, ChampLuPourLaVue>,
+): bigint | null {
+  if (!role) return null;
+  const v = entier(enTete.get(role.champ)?.valeur);
+  if (v === null || v === 0n) return v;
+  const sens = signeDuSens(
+    role.sensChamp === null ? null : (enTete.get(role.sensChamp)?.valeur ?? null),
+  );
+  return sens === null ? null : v * sens;
+}
+
+/** Les sommes des lignes et le solde après chacune, pour une grille qui porte des soldes. */
+function calculer(
+  roles: readonly RoleDeVue[],
+  enTete: ReadonlyMap<string, ChampLuPourLaVue>,
+  parRang: ReadonlyMap<number, ReadonlyMap<string, ChampLuPourLaVue>>,
+  mise: MiseEnFormeDeLaVue,
+): { calcul: CalculDeLaVue | null; soldes: ReadonlyMap<number, string> } {
+  const de = (role: string, section: RoleDeVue["section"]) =>
+    roles.find((x) => x.role === role && x.section === section);
+  const debit = de("debit", "rangee");
+  const credit = de("credit", "rangee");
+  const soldes = new Map<number, string>();
+  if (!de("solde_final", "resume") || (!debit && !credit)) return { calcul: null, soldes };
+  const depart = soldeDEnTete(de("solde_initial", "resume"), enTete);
+  const final = soldeDEnTete(de("solde_final", "resume"), enTete);
+  let credits = 0n;
+  let debits = 0n;
+  for (const rang of [...parRang.keys()].sort((a, b) => a - b)) {
+    const champs = parRang.get(rang)!;
+    credits += (credit && entier(champs.get(credit.champ)?.valeur)) || 0n;
+    debits += (debit && entier(champs.get(debit.champ)?.valeur)) || 0n;
+    if (depart !== null) soldes.set(rang, mise.montant((depart + credits - debits).toString()));
+  }
+  const solde = depart === null ? null : depart + credits - debits;
+  return {
+    calcul: {
+      credits: mise.montant(credits.toString()),
+      debits: mise.montant(debits.toString()),
+      solde: solde === null ? null : mise.montant(solde.toString()),
+      ecart: solde === null || final === null ? null : mise.montant((final - solde).toString()),
+    },
+    soldes,
   };
 }
 
@@ -293,14 +380,9 @@ function fermer(
   }
   if (signalee) return ligne;
 
-  const entier = (v: string | null | undefined): bigint | null =>
-    v !== null && v !== undefined && ENTIER.test(v) ? BigInt(v) : null;
-  const dEnTete = (role: string): { v: bigint | null; sens: bigint | null } => {
+  const imprime = (role: string): bigint | null => {
     const r = champDuRole(role, "resume");
-    if (!r) return { v: null, sens: null };
-    const v = enTete.get(r.champ)?.valeur ?? null;
-    const sensBrut = r.sensChamp === null ? null : (enTete.get(r.sensChamp)?.valeur ?? null);
-    return { v: entier(v), sens: signeDuSens(sensBrut) };
+    return r ? entier(enTete.get(r.champ)?.valeur) : null;
   };
   const somme = (role: string): bigint => {
     const r = champDuRole(role, "rangee");
@@ -313,17 +395,16 @@ function fermer(
   const sDebits = somme("debit");
 
   // Les totaux imprimés se retrouvent dans les lignes.
-  const tc = dEnTete("total_credits").v;
-  const td = dEnTete("total_debits").v;
+  const tc = imprime("total_credits");
+  const td = imprime("total_debits");
   if ((tc !== null && tc !== sCredits) || (td !== null && td !== sDebits))
     return { statut: "signalee", rang: null, motif: "totaux" };
 
-  const ini = dEnTete("solde_initial");
-  const fin = dEnTete("solde_final");
-  if (ini.v === null || ini.sens === null || fin.v === null || fin.sens === null)
+  const depart = soldeDEnTete(champDuRole("solde_initial", "resume"), enTete);
+  const attendu = soldeDEnTete(final, enTete);
+  if (depart === null || attendu === null)
     return { statut: "non_prouvee", rang: null, motif: null };
-  const calcule = ini.v * ini.sens + sCredits - sDebits;
-  const attendu = fin.v * fin.sens;
+  const calcule = depart + sCredits - sDebits;
   if (calcule !== attendu)
     return {
       statut: "signalee",

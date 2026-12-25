@@ -22,6 +22,8 @@ export function deposerUnPapier(
     entityId: string | null;
     vis: Visibility;
     documentKind: string | null;
+    /** Le côté déclaré avec un type rangé des deux côtés (un avoir, un bon). */
+    coteDeclare?: "facture_achat" | "facture_vente" | null;
     /** La pièce que ce papier remplace (« Reprendre la photo »). */
     remplace?: string | null;
   },
@@ -35,6 +37,7 @@ export function deposerUnPapier(
       vis: p.vis,
       contentType: pris.blob.type || "application/pdf",
       documentKind: p.documentKind,
+      coteDeclare: p.coteDeclare ?? null,
       remplace: p.remplace ?? null,
       nomFichier: pris.name,
     },
