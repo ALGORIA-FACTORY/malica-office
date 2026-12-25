@@ -137,19 +137,22 @@ fn peut_etre(texte: &str, v: i64, decimales: u32) -> bool {
             .all(|(l, v)| l == v || !l.is_ascii_digit())
 }
 
+/// Deux jetons imprimés sur la même rangée.
+fn meme_rangee(a: &Jeton, b: &Jeton) -> bool {
+    let (ha, hb) = (
+        (a.y1 - a.y0).max(f64::EPSILON),
+        (b.y1 - b.y0).max(f64::EPSILON),
+    );
+    b.page == a.page && (a.y1.min(b.y1) - a.y0.max(b.y0)) / ha.min(hb) > 0.5
+}
+
 /// Les mots de la rangée de `i`, sans lui, de gauche à droite.
 fn libelle_de_la_rangee(jetons: &[Jeton], i: usize) -> String {
-    let a = &jetons[i];
-    let ha = (a.y1 - a.y0).max(f64::EPSILON);
     let mut mots: Vec<&Jeton> = jetons
         .iter()
         .enumerate()
         .filter(|(k, b)| {
-            let hb = (b.y1 - b.y0).max(f64::EPSILON);
-            *k != i
-                && b.page == a.page
-                && b.montants.iter().all(|m| !m.forte)
-                && (a.y1.min(b.y1) - a.y0.max(b.y0)) / ha.min(hb) > 0.5
+            *k != i && b.montants.iter().all(|m| !m.forte) && meme_rangee(&jetons[i], b)
         })
         .map(|(_, b)| b)
         .collect();
@@ -205,7 +208,8 @@ fn montant_entier(jetons: &[Jeton], plan: &Plan, i: usize) -> Option<i64> {
 
 /// Les montants libellés imprimés sous le dernier total retenu, dans sa colonne et sans
 /// interruption du bloc, que rien n'explique : ni une valeur de la solution, ni leur somme, ni un
-/// libellé que la grille connaît (`connu`).
+/// libellé que la grille connaît (`connu`). Un tableau commence où une rangée porte deux montants, ou
+/// un titre dans la colonne : ses articles, imprimés sous les totaux, ne sont pas des orphelins.
 fn orphelins(
     entree: &Entree,
     plan: &Plan,
@@ -215,14 +219,22 @@ fn orphelins(
 ) -> Vec<MontantOrphelin> {
     let jetons = &entree.jetons;
     let base = &jetons[dernier_total];
+    let fort = |j: &Jeton| j.montants.iter().any(|m| m.forte);
+    let autre_montant = |i: usize| {
+        jetons
+            .iter()
+            .enumerate()
+            .any(|(k, b)| k != i && b.origine.is_none() && fort(b) && meme_rangee(&jetons[i], b))
+    };
+    let lettres = |t: &str| t.chars().filter(|c| c.is_alphabetic()).count();
     let mut dessous: Vec<usize> = (0..jetons.len())
         .filter(|&i| {
             let j = &jetons[i];
             j.page == base.page
                 && j.origine.is_none()
                 && j.y0 >= (base.y0 + base.y1) / 2.0
-                && j.montants.iter().any(|m| m.forte)
                 && j.x1.min(base.x1) > j.x0.max(base.x0)
+                && (fort(j) || (lettres(&j.texte) >= LETTRES_D_UN_LIBELLE && !autre_montant(i)))
         })
         .collect();
     dessous.sort_by(|&x, &y| jetons[x].y0.total_cmp(&jetons[y].y0));
@@ -230,7 +242,7 @@ fn orphelins(
     let mut avant = base;
     for i in dessous {
         let j = &jetons[i];
-        if j.y0 - avant.y1 > RANGEES_VIDES * (avant.y1 - avant.y0) {
+        if j.y0 - avant.y1 > RANGEES_VIDES * (avant.y1 - avant.y0) || !fort(j) || autre_montant(i) {
             break;
         }
         avant = j;
@@ -238,11 +250,7 @@ fn orphelins(
             continue;
         };
         let libelle = libelle_de_la_rangee(jetons, i);
-        if v == 0
-            || connu(i)
-            || libelle.chars().filter(|c| c.is_alphabetic()).count() < LETTRES_D_UN_LIBELLE
-            || explique(v, valeurs)
-        {
+        if v == 0 || connu(i) || lettres(&libelle) < LETTRES_D_UN_LIBELLE || explique(v, valeurs) {
             continue;
         }
         out.push(MontantOrphelin {

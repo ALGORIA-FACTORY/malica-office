@@ -553,3 +553,44 @@ fn un_montant_orphelin_sous_le_total_se_dit() {
         []
     );
 }
+
+/// Une page qui imprime son tableau SOUS ses totaux : les articles ne sont pas des orphelins, que la
+/// rangée porte un prix unitaire ou que la colonne porte un titre.
+#[test]
+fn les_articles_imprimes_sous_les_totaux_ne_sont_pas_orphelins() {
+    let tete = [
+        ("Total HT", "100,000"),
+        ("TVA 19 %", "19,000"),
+        ("Total TTC", "119,000"),
+    ];
+    let y = 0.02 + pied(&tete).0.iter().map(|l| l.y1).fold(0.0, f64::max);
+    let orphelins = |avec_prix: bool, avec_titre: bool| -> Vec<Value> {
+        let mut p = pied(&tete);
+        let mut y = y;
+        if avec_titre {
+            p.mot(0.79, y, "Montant");
+            y += 0.025;
+        }
+        for (nom, m) in [("Entretien", "45,000"), ("Peinture", "55,000")] {
+            p.mot(0.05, y, nom);
+            if avec_prix {
+                p.montant(0.45, y, m);
+            }
+            p.montant(0.87, y, m);
+            y += 0.025;
+        }
+        let sorties = p.jouer(&Lecteur::new(), &en_base_avec_les_preuves_partielles());
+        let o = sorties
+            .iter()
+            .find(|(v, o)| v != "noyau" && o["issue"] == "prouvee")
+            .unwrap_or_else(|| panic!("{sorties:?}"));
+        o.1["montants_orphelins"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+    };
+    assert_eq!(orphelins(true, false), Vec::<Value>::new());
+    assert_eq!(orphelins(false, true), Vec::<Value>::new());
+    // Rien ne dit un tableau : les deux montants libellés se disent.
+    assert_eq!(orphelins(false, false).len(), 2);
+}
