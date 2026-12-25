@@ -9,12 +9,13 @@ images, le banc se compare d'un jour a l'autre.
 Le resultat est un PDF d'une image par page, sous le meme nom, pour que le banc le lise comme
 le jeu d'origine (meme verite terrain).
 
-    python3 photographier.py <dossier du jeu> <dossier de sortie> [--cote-capture 1800]
+    python3 photographier.py <dossier du jeu> <dossier de sortie> [--cote-capture 1800 [--poids-capture 340000]]
 
 `--cote-capture N` mesure la borne de capture de l'application (`pdf-d-images.ts`) : la photo
 est prise a DPI_DU_CAPTEUR, puis reduite a N pixels de grand cote et encodee sous un budget de
-poids proportionnel a sa surface, comme sur le telephone. La photo prise est la meme pour tout
-N : seules la reduction et la compression changent.
+poids proportionnel a sa surface, comme sur le telephone. `--poids-capture OCTETS` fixe ce budget
+au lieu de le faire grandir : il dit si une photo plus grande gagne encore a poids egal. La photo
+prise est la meme pour tout N : seules la reduction et la compression changent.
 """
 
 import argparse
@@ -87,13 +88,13 @@ def photographier(page: np.ndarray, r: np.random.Generator) -> np.ndarray:
 DATE_DU_PDF = time.strptime("2026-12-06", "%Y-%m-%d")
 
 
-def capturer(photo: np.ndarray, cote: int) -> tuple[Image.Image, int]:
+def capturer(photo: np.ndarray, cote: int, poids: int | None) -> tuple[Image.Image, int]:
     """La photo reduite a la borne, et la qualite JPEG qui tient sous son budget."""
     h, w = photo.shape[:2]
     echelle = min(1.0, cote / max(h, w))
     taille = (round(w * echelle), round(h * echelle))
     image = Image.fromarray(cv2.resize(photo, taille, interpolation=cv2.INTER_AREA))
-    budget = BUDGET_DE_REFERENCE * (cote / COTE_DE_REFERENCE) ** 2
+    budget = poids or BUDGET_DE_REFERENCE * (cote / COTE_DE_REFERENCE) ** 2
     qualite = QUALITE_MAX
     while qualite > QUALITE_MIN:
         tampon = io.BytesIO()
@@ -104,7 +105,7 @@ def capturer(photo: np.ndarray, cote: int) -> tuple[Image.Image, int]:
     return image, qualite
 
 
-def main(jeu: Path, sortie: Path, cote_capture: int | None) -> None:
+def main(jeu: Path, sortie: Path, cote_capture: int | None, poids_capture: int | None) -> None:
     dpi = DPI_DU_CAPTEUR if cote_capture else DPI
     (sortie / "pdf").mkdir(parents=True, exist_ok=True)
     # la meme verite terrain : la photo ne change rien a ce que la facture imprime
@@ -116,7 +117,7 @@ def main(jeu: Path, sortie: Path, cote_capture: int | None) -> None:
             image = np.asarray(p.render(scale=dpi / 72).to_pil().convert("RGB"))
             photo = photographier(image, r)
             if cote_capture:
-                reduite, qualite = capturer(photo, cote_capture)
+                reduite, qualite = capturer(photo, cote_capture, poids_capture)
                 pages.append(reduite)
                 options["quality"] = min(qualite, options.get("quality", QUALITE_MAX))
                 continue
@@ -133,5 +134,6 @@ if __name__ == "__main__":
     a.add_argument("jeu", type=Path)
     a.add_argument("sortie", type=Path)
     a.add_argument("--cote-capture", type=int)
+    a.add_argument("--poids-capture", type=int)
     o = a.parse_args()
-    main(o.jeu, o.sortie, o.cote_capture)
+    main(o.jeu, o.sortie, o.cote_capture, o.poids_capture)
