@@ -22,6 +22,7 @@ import { useDossiers } from "@/hooks/use-dossiers";
 import { useMoisDuCabinet } from "@/hooks/use-mois-du-cabinet";
 import { useI18n } from "@/i18n";
 import { moisDe, nomDuMois } from "@/lib/bibliotheque-par-mois";
+import { piecesCompteesDe } from "@/lib/lecture";
 import { tuileDuDossier, type Dossier } from "@/lib/dossiers";
 import { A_TRAITER } from "@malica/socle/statut-d-envoi";
 import type { ClientSummary, DocumentComptable } from "@malica/socle/ports/repositories";
@@ -210,7 +211,7 @@ export function ChemiseOuverte({
       <BarreDeLaChemise
         dossier={dossier}
         client={client}
-        total={pieces.length}
+        total={piecesCompteesDe(pieces).length}
         gestes={
           pieces.length === 0 ? null : (
             <span

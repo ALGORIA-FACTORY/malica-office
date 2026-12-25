@@ -36,7 +36,13 @@ vi.mock("@tanstack/react-router", () => ({
   ),
 }));
 vi.mock("@/i18n", () => ({
-  useI18n: () => ({ t: (cle: string) => cle, locale: "fr", dir: "ltr" }),
+  useI18n: () => ({
+    // Un compte se lit après sa clé ; les autres valeurs restent tues.
+    t: (cle: string, v?: { count?: number }) =>
+      cle === "pme.home.dossier.pieces" || cle === "cab.biblio.pieces" ? `${cle} ${v?.count}` : cle,
+    locale: "fr",
+    dir: "ltr",
+  }),
 }));
 vi.mock("@/components/malica/cabinet-context", () => ({
   useCabinet: () => ({ org: { id: "cabinet", name: "Cabinet" } }),
@@ -77,6 +83,8 @@ const dossier = [
   { ...unDocument("p", "pv", "PV-1", "2025-10-03"), statut: "recue" as const },
   { ...unDocument("e", "extrait", "EX-1", "2025-10-04"), statut: "recue" as const },
 ];
+/** Des documents qui accompagnent une pièce : l'épreuve des comptes les ajoute. */
+let joints: DocumentComptable[] = [];
 /** La borne de l'API : au-delà, la bibliothèque ne charge que le mois ouvert. */
 let plafond = 2000;
 const appels: Array<string | null> = [];
@@ -100,7 +108,9 @@ vi.mock("@/verticals/malica-office/composition", () => ({
       sorties: async () => [],
       documents: async (_c: string, _t: string, periode: string | null) => {
         appels.push(periode);
-        return dossier.filter((d) => !periode || d.dateDeClassement.startsWith(periode));
+        return [...dossier, ...joints].filter(
+          (d) => !periode || d.dateDeClassement.startsWith(periode),
+        );
       },
       moisDuDossier: async () => ({
         plafond,
@@ -318,6 +328,50 @@ describe("bibliothèque du cabinet", () => {
     await screen.findAllByText("F-1", { exact: false });
     expect(screen.queryByRole("button", { name: "cab.depot.titre.libre" })).toBeNull();
     expect(screen.queryByRole("button", { name: "cab.banque.rapprocher" })).toBeNull();
+  });
+
+  it("la tuile, la chemise ouverte et ses rubriques comptent les mêmes pièces", async () => {
+    // Un avoir joint à sa facture d'achat, et le reçu d'une vente payée.
+    joints = [
+      { ...unDocument("aj", "avoir", "AV-J"), jointe: true },
+      { ...unDocument("r", "releve", "RE-1", "2025-10-05"), accompagne: true },
+    ];
+    const chiffre = (e: Element | null | undefined) =>
+      Number(e?.textContent?.match(/\d+/)?.[0] ?? 0);
+    niveau = { client: "client" };
+    ouvrir();
+    await screen.findByText("Janvier 2026");
+    const tuiles = new Map(
+      [...document.querySelectorAll(".cb-chemises .poch")].map((c) => [
+        new URLSearchParams(c.getAttribute("href")!.split("?")[1]).get("dossier")!,
+        chiffre(c.querySelector(":scope > b")),
+      ]),
+    );
+    expect(Object.fromEntries(tuiles)).toEqual({
+      achats: 3,
+      ventes: 1,
+      banque: 0,
+      gouvernance: 2,
+      autres: 1,
+    });
+    for (const [code, n] of tuiles) {
+      cleanup();
+      niveau = { client: "client", dossier: code };
+      ouvrir();
+      await screen.findByRole("heading", { level: 3 });
+      expect(chiffre(document.querySelector(".cb-chemise-barre .cb-mois-compte"))).toBe(n);
+      const sections = [...document.querySelectorAll(".cb-mois-section")];
+      const enPieces = sections.filter((x) => x.getAttribute("aria-label") !== "cab.review.joints");
+      const somme = enPieces.reduce((t, x) => t + chiffre(x.querySelector(".num")), 0);
+      expect(somme).toBe(n);
+    }
+    // Rien ne se perd : un document joint reste dans sa chemise, sous sa propre rubrique.
+    cleanup();
+    niveau = { client: "client", dossier: "banque" };
+    ouvrir();
+    await screen.findAllByText("RE-1", { exact: false });
+    expect(rubriques()).toEqual(["cab.review.joints"]);
+    joints = [];
   });
 
   it("une chemise trop grande montre ses seuls mois", async () => {
