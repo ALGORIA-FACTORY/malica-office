@@ -545,6 +545,14 @@
       "devise": "EUR"
     },
     {
+      "marque": "EURO",
+      "devise": "EUR"
+    },
+    {
+      "marque": "EUROS",
+      "devise": "EUR"
+    },
+    {
       "marque": "F CFA",
       "devise": "XOF"
     },

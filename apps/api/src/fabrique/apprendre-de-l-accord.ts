@@ -20,7 +20,10 @@
  *
  *   confirmé par une personne (« C'est juste »)  → la citation de la lecture ;
  *   corrigé (par la personne ou le cabinet)      → le SEUL endroit du plan qui imprime la valeur
- *                                                   retenue ; aucun, ou plusieurs : rien ;
+ *                                                   retenue ; plusieurs : rien ; aucun : la
+ *                                                   citation corrigée, si le mot lu à cet endroit
+ *                                                   est la valeur à UN signe près (mal lu, bien
+ *                                                   placé, 25 décembre 2026), sinon rien ;
  *   laissé tel quel                              → la citation, si le jugement l'a PROUVÉ ;
  *                                                   « à vérifier » ou « cité » : rien.
  *
@@ -52,6 +55,7 @@ import type { PageToken } from "@malica/socle/ports/malica";
 import type { Requete } from "../db.ts";
 import { TOLERANCE_DE_LIGNE } from "../malica/lecture/recoller-les-milliers.ts";
 import { lireLesDevises } from "../scan/analyse.ts";
+import { CHAMP_DE_LA_DEVISE } from "../scan/precisions-de-lecture.ts";
 import { etatsDuDernierJugement } from "../scan/proposition.ts";
 
 import { ceQueLEcritureValide, type EcritureValidee } from "./ce-que-l-ecriture-valide.ts";
@@ -91,6 +95,8 @@ export interface EntreeDeLAccord {
   /** Les états du dernier jugement (`lecture-par-champ.ts`) ; `null` : un jugement d'avant. */
   etats: Readonly<Record<string, { etat?: unknown; preuve?: unknown }>> | null;
   tranches: ReadonlyMap<string, Tranche>;
+  /** Ce que la lecture avait lu à la place d'une valeur corrigée (`capture.lectures_corrigees_v`). */
+  corriges: ReadonlyMap<string, string>;
   /** Le matricule fiscal de l'émetteur, tel que lu. */
   matricule: string | null;
   /** La devise de la pièce, pour relire un montant corrigé ; `null` : aucun montant ne se cherche. */
@@ -281,6 +287,39 @@ function situerUnTexte(
   );
 }
 
+/** Deux textes à un signe près (changé, en trop ou en moins), qui partagent le reste. Égaux : non. */
+function aUnSignePres(a: string, b: string): boolean {
+  const [court, long] = [[...a], [...b]].sort((x, y) => x.length - y.length) as [
+    string[],
+    string[],
+  ];
+  if (long.length - court.length > 1 || a === b) return false;
+  let i = 0;
+  while (i < court.length && court[i] === long[i]) i += 1;
+  const reste = court.slice(court.length === long.length ? i + 1 : i);
+  return i + reste.length > 0 && reste.join("") === long.slice(i + 1).join("");
+}
+
+/**
+ * Où une valeur corrigée est imprimée quand le plan ne l'imprime nulle part : l'endroit que la
+ * lecture avait cité, si le mot lu là est cette valeur à un signe près. L'OCR a mal lu un signe, la
+ * place était bonne. Un mot plus différent peut être un autre endroit de la pièce : rien.
+ */
+function situerLeMotMalLu(
+  champ: string,
+  valeur: string,
+  e: EntreeDeLAccord,
+): Designation | RaisonDEcart {
+  const lu = e.corriges.get(champ);
+  if (lu === undefined) return "introuvable";
+  const forme = champ.startsWith("totals.")
+    ? (t: string) => t.replace(/\D/gu, "")
+    : (t: string) => texteNormalise(t);
+  return aUnSignePres(forme(lu), forme(valeur))
+    ? designationCitee(champ, e.citations)
+    : "introuvable";
+}
+
 /** Le calcul, sans base : ce que la pièce apprend, champ par champ. */
 export function ceQueLaPieceApprend(e: EntreeDeLAccord): BilanDeLAccord {
   const etatDe = (champ: string) => e.etats?.[champ]?.etat;
@@ -302,6 +341,8 @@ export function ceQueLaPieceApprend(e: EntreeDeLAccord): BilanDeLAccord {
         issue = e.devise ? situerUnMontant(tranche.valeur, e.tokens, e.devise) : "introuvable";
       else if (champ === CHAMP_DE_L_EMETTEUR) issue = situerUnTexte(tranche.valeur, e.tokens);
       else issue = "introuvable";
+      if (issue === "introuvable" && tranche.valeur !== null)
+        issue = situerLeMotMalLu(champ, tranche.valeur, e);
       if (typeof issue === "object") corrige = true;
     } else if (tranche?.confirme || etatDe(champ) === "prouve") {
       issue = designationCitee(champ, e.citations);
@@ -340,52 +381,72 @@ export type IssueDeLAccord =
  * S'exécute sous l'identité du comptable qui valide, dans sa transaction.
  */
 export async function apprendreDeLAccord(db: Requete, pieceId: string): Promise<IssueDeLAccord> {
-  const [{ rows: pieces }, { rows: extractions }, { rows: citations }, { rows: tokens }, tranches] =
-    await Promise.all([
-      db.query<{ tenant_id: string; document_kind: string | null; currency: string }>(
-        `select p.tenant_id, p.document_kind, o.currency
+  const [
+    { rows: pieces },
+    { rows: extractions },
+    { rows: citations },
+    { rows: tokens },
+    tranches,
+    corriges,
+  ] = await Promise.all([
+    db.query<{ tenant_id: string; document_kind: string | null; currency: string }>(
+      `select p.tenant_id, p.document_kind, o.currency
            from pieces_v p join organizations_v o on o.id = p.tenant_id
           where p.id = $1`,
-        [pieceId],
-      ),
-      db.query<{ payload: Record<string, unknown> | null }>(
-        `select payload from extractions_v where piece_id = $1 order by created_at desc limit 1`,
-        [pieceId],
-      ),
-      db.query<{ field: string; page: number; ordinal: number; ordinal_end: number | null }>(
-        `select c.field, c.page, t.ordinal, c.ordinal_end
+      [pieceId],
+    ),
+    db.query<{ payload: Record<string, unknown> | null }>(
+      `select payload from extractions_v where piece_id = $1 order by created_at desc limit 1`,
+      [pieceId],
+    ),
+    db.query<{ field: string; page: number; ordinal: number; ordinal_end: number | null }>(
+      `select c.field, c.page, t.ordinal, c.ordinal_end
            from citations_v c join token_plan_v t on t.id = c.token_id
           where c.piece_id = $1`,
-        [pieceId],
-      ),
-      db.query<{
-        page: number;
-        ordinal: number;
-        text: string;
-        x0: string;
-        y0: string;
-        x1: string;
-        y1: string;
-      }>(
-        `select page, ordinal, text, x0, y0, x1, y1
+      [pieceId],
+    ),
+    db.query<{
+      page: number;
+      ordinal: number;
+      text: string;
+      x0: string;
+      y0: string;
+      x1: string;
+      y1: string;
+    }>(
+      `select page, ordinal, text, x0, y0, x1, y1
            from token_plan_v where piece_id = $1 order by page, ordinal`,
-        [pieceId],
-      ),
-      db
-        .query<{ champ: string; valeur: string | null; confirme: boolean | null }>(
-          `select distinct on (champ) champ, valeur,
+      [pieceId],
+    ),
+    db
+      .query<{ champ: string; valeur: string | null; confirme: boolean | null }>(
+        `select distinct on (champ) champ, valeur,
                   app.precision_confirme_la_lecture(id) as confirme
              from precisions_v where piece_id = $1 and champ = any($2::text[])
             order by champ, decided_at desc`,
-          [pieceId, [...CHAMPS_DE_PIECE]],
-        )
-        .then(
-          ({ rows }) =>
-            new Map(
-              rows.map((r) => [r.champ, { valeur: r.valeur, confirme: r.confirme === true }]),
-            ),
-        ),
-    ]);
+        [pieceId, [...CHAMPS_DE_PIECE]],
+      )
+      .then(
+        ({ rows }) =>
+          new Map(rows.map((r) => [r.champ, { valeur: r.valeur, confirme: r.confirme === true }])),
+      ),
+    // Ce que la lecture en vigueur avait lu à la place de chaque valeur corrigée : le texte de
+    // ses citations, dans l'ordre du plan (un nom se cite mot par mot).
+    db
+      .query<{ champ: string; texte_lu: string }>(
+        `select l.champ, string_agg(l.texte_lu, ' ' order by l.page, l.ordinal) as texte_lu
+             from capture.lectures_corrigees_v l
+            where l.piece_id = $1 and l.champ = any($2::text[]) and l.texte_lu is not null
+              and l.precision_id = (select q.id from precisions_v q
+                                     where q.piece_id = l.piece_id and q.champ = l.champ
+                                     order by q.decided_at desc, q.id desc limit 1)
+              and l.extraction_id = (select x.id from extractions_v x where x.piece_id = l.piece_id
+                                      order by x.created_at desc, x.id desc limit 1)
+            group by l.champ`,
+        [pieceId, [...CHAMPS_DE_PIECE]],
+      )
+      .then(({ rows }) => new Map(rows.map((r) => [r.champ, r.texte_lu]))),
+  ]);
   const piece = pieces[0];
   if (!piece) throw Object.assign(new Error("refus.introuvable.piece"), { code: "42501" });
   const payload = extractions[0]?.payload ?? {};
@@ -426,12 +487,20 @@ export async function apprendreDeLAccord(db: Requete, pieceId: string): Promise<
     ),
   );
   const devises = await lireLesDevises(db);
-  const decidee = deviseDeLaPiece(
-    typeof payload["currency"] === "string" ? payload["currency"] : null,
-    montantsCites.map((t) => t.text),
-    devises[0]?.marques ?? [],
-    piece.currency,
+  // La devise qu'une personne a dite l'emporte.
+  const { rows: dites } = await db.query<{ valeur: string }>(
+    `select valeur from precisions_v where piece_id = $1 and champ = $2
+      order by decided_at desc limit 1`,
+    [pieceId, CHAMP_DE_LA_DEVISE],
   );
+  const code =
+    dites[0]?.valeur ??
+    deviseDeLaPiece(
+      typeof payload["currency"] === "string" ? payload["currency"] : null,
+      montantsCites.map((t) => t.text),
+      devises[0]?.marques ?? [],
+      piece.currency,
+    ).code;
   const bilan = ceQueLaPieceApprend({
     documentKind: piece.document_kind,
     tokens: plan,
@@ -440,8 +509,9 @@ export async function apprendreDeLAccord(db: Requete, pieceId: string): Promise<
     codesDesDroitsLus: droitsLus.map((d) => (typeof d.code === "string" ? d.code : null)),
     etats: await etatsDuDernierJugement(db, pieceId),
     tranches,
+    corriges,
     matricule: typeof matricule === "string" ? matricule : null,
-    devise: decidee.code === null ? null : (devises.find((d) => d.code === decidee.code) ?? null),
+    devise: devises.find((d) => d.code === code) ?? null,
   });
   if (!bilan.apprend) return { inscrit: false, raison: bilan.raison };
   const { rows } = await db.query<{ id: string | null }>(

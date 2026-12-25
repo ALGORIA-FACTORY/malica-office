@@ -171,8 +171,12 @@ export async function propositionDeReglement(
     jurisdiction: string;
     devise_comptable: string;
   }>(
-    `select case when app.emetteur_dit(p.id) is null then e.payload
-                 else e.payload || jsonb_build_object('issuer', app.emetteur_dit(p.id)) end
+    `select e.payload
+              || case when app.emetteur_dit(p.id) is null then '{}'::jsonb
+                      else jsonb_build_object('issuer', app.emetteur_dit(p.id)) end
+              -- La devise dite par une personne remplace la devise lue.
+              || case when app.precision_dite(p.id, 'currency') is null then '{}'::jsonb
+                      else jsonb_build_object('currency', app.precision_dite(p.id, 'currency')) end
               as payload,
             (a.normalisation -> 'montants' ->> 'ttc')::bigint as ttc_mineur,
             (a.normalisation -> 'montants' ->> 'tva')::bigint as tva_mineur,

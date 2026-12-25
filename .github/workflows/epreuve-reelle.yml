@@ -19,9 +19,9 @@
 #
 # Secrets attendus : DEEPSEEK_API_KEY, QWEN_API_KEY, QWEN_BASE_URL — la lecture
 # d'une photo et l'encodage des questions passent aujourd'hui par Qwen, la
-# désignation et le conseil par DeepSeek. SANS EUX, L'ÉPREUVE S'ARRÊTE dès sa
-# première étape, en rouge, et le dit : « chaîne de lecture non éprouvée, clés
-# absentes ». Ni verte, ni silencieuse.
+# désignation et le conseil par DeepSeek. SANS EUX, ou refusés par le fournisseur
+# (`outils/cles-des-modeles.mjs`), le parcours sans modèle se joue quand même, et
+# l'épreuve finit en rouge en nommant la clé. Ni verte, ni silencieuse.
 
 name: Épreuve de nuit
 
@@ -80,25 +80,6 @@ jobs:
       QWEN_BASE_URL: ${{ secrets.QWEN_BASE_URL }}
 
     steps:
-      # Sans clés, rien de ce qui suit ne dirait la vérité sur la chaîne de
-      # lecture : on s'arrête ici, et on le dit.
-      - name: Les clés des modèles
-        run: |
-          manquantes=""
-          [ -n "$DEEPSEEK_API_KEY" ] || manquantes="$manquantes DEEPSEEK_API_KEY"
-          [ -n "$QWEN_API_KEY" ] || manquantes="$manquantes QWEN_API_KEY"
-          [ -n "$QWEN_BASE_URL" ] || manquantes="$manquantes QWEN_BASE_URL"
-          if [ -n "$manquantes" ]; then
-            echo "::error title=Chaîne de lecture non éprouvée::chaîne de lecture non éprouvée, clés absentes :$manquantes"
-            exit 1
-          fi
-          echo "clés présentes : DEEPSEEK_API_KEY, QWEN_API_KEY, QWEN_BASE_URL"
-          # Claude est le désignateur principal ; sans sa clé, la chaîne passe
-          # au repli DeepSeek. L'épreuve reste vraie sur le repli, et le dit.
-          if [ -z "$ANTHROPIC_API_KEY" ]; then
-            echo "::warning title=Désignation par le repli::ANTHROPIC_API_KEY absente : chaque pièce sera désignée par DeepSeek (repli technique)"
-          fi
-
       - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v7
@@ -137,8 +118,26 @@ jobs:
         env:
           MALICA_API_URL: http://localhost:3000
 
-      - name: Le parcours applicatif et la chaîne de lecture (modèles)
-        run: node outils/epreuve-bout-en-bout.mjs http://localhost:8080 --modeles
+      # Une clé absente ou refusée ne cache pas le reste : le parcours sans modèle se joue
+      # quand même, et la dernière étape échoue en nommant la clé.
+      - name: Les clés des modèles
+        id: cles
+        continue-on-error: true
+        run: node outils/cles-des-modeles.mjs
+
+      - name: Le parcours applicatif, et la chaîne de lecture si ses clés sont acceptées
+        env:
+          CLES: ${{ steps.cles.outcome }}
+        run: |
+          modeles=""
+          [ "$CLES" = "success" ] && modeles="--modeles"
+          node outils/epreuve-bout-en-bout.mjs http://localhost:8080 $modeles
+
+      - name: La chaîne de lecture a été éprouvée
+        if: steps.cles.outcome != 'success'
+        run: |
+          echo "::error title=Chaîne de lecture non éprouvée::une clé de modèle est absente ou refusée (voir l'étape « Les clés des modèles ») ; le parcours sans modèle, lui, est passé"
+          exit 1
 
       - name: Journaux des serveurs
         if: failure()

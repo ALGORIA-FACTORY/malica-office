@@ -40,3 +40,12 @@ export function pairesProposees(
     book,
   );
 }
+
+const UN_JOUR = 86_400_000;
+
+/** Les jours où chercher les écritures d'un relevé : ses bornes, élargies de la tolérance du pack. */
+export function joursAvecTolerance(premier: string, dernier: string, toleranceJours: number) {
+  const decaler = (jour: string, de: number) =>
+    new Date(Date.parse(`${jour}T00:00:00Z`) + de * UN_JOUR).toISOString().slice(0, 10);
+  return { from: decaler(premier, -toleranceJours), to: decaler(dernier, toleranceJours) };
+}

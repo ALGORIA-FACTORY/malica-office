@@ -10,7 +10,12 @@
 import { describe, expect, it } from "vitest";
 
 import { enChiffresLatins } from "../chiffres.ts";
-import { deviseDeLaPiece, lireUnMontantImprime, type DeviseLue } from "../montant-imprime.ts";
+import {
+  deviseDeLaPiece,
+  devisesDesLignes,
+  lireUnMontantImprime,
+  type DeviseLue,
+} from "../montant-imprime.ts";
 
 /** Des marques d'épreuve : des données fictives, pas le référentiel. */
 const MARQUES = [
@@ -152,6 +157,7 @@ describe("la devise de la pièce", () => {
     expect(de("XXX", ["100,00 ¤"])).toEqual({
       code: null,
       raison: "devise imprimée (YYY) ≠ devise lue (XXX)",
+      imprimees: ["XXX", "YYY"],
     });
   });
 
@@ -162,5 +168,34 @@ describe("la devise de la pièce", () => {
   it("sans devise lue ni imprimée, celle du dossier — et la source le dit", () => {
     expect(de(null, ["100,000"])).toEqual({ code: "XXX", source: "dossier" });
     expect(de("xxx", ["100,000 X.X."])).toEqual({ code: "XXX", source: "lue" });
+  });
+});
+
+describe("les devises d'une ligne de texte", () => {
+  const marques = [
+    { marque: "XXX", devise: "XXX" },
+    { marque: "X.X.", devise: "XXX" },
+    { marque: "UNITÉS", devise: "XXX" },
+    { marque: "¤", devise: "YYY" },
+    { marque: "FRANCS ZZ", devise: "ZZZ" },
+  ];
+  const de = (lignes: string[], ecartes: string[] = []) =>
+    devisesDesLignes(lignes, marques, ecartes);
+
+  it("un mot dans une phrase, une marque ponctuée, collée ou en deux mots", () => {
+    expect(de(["arrêtée à la somme de cent unités et zéro"])).toEqual(["XXX"]);
+    expect(de(["Total en X.X."])).toEqual(["XXX"]);
+    expect(de(["Total:100,00¤"])).toEqual(["YYY"]);
+    expect(de(["mille francs zz seulement"])).toEqual(["ZZZ"]);
+    expect(de(["Montant (XXX)", "100 ¤"])).toEqual(["XXX", "YYY"]);
+  });
+
+  it("un mot qui contient une marque n'en est pas une", () => {
+    expect(de(["XXXL, opportunités"])).toEqual([]);
+  });
+
+  it("la ligne d'un repère écarté ne dit rien, les autres si", () => {
+    expect(de(["au Capital de 10 000 XXX"], ["CAPITAL"])).toEqual([]);
+    expect(de(["au capital de 10 000 XXX", "Total 5 ¤"], ["CAPITAL"])).toEqual(["YYY"]);
   });
 });

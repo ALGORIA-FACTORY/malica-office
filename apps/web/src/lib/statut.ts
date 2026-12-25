@@ -13,7 +13,6 @@ import type {
   TonDuStatut,
 } from "@malica/socle/statut-d-envoi";
 
-import type { Tone } from "@/components/malica/office-ui";
 import type { MessageKey } from "@/i18n";
 
 /** Le mot court, pour une pastille de liste. */
@@ -67,12 +66,4 @@ export const MOT_CABINET: Readonly<Record<StatutCabinet, MessageKey>> = {
   validee: "statut.cab.validee",
   forcee: "statut.cab.forcee",
   classee: "statut.cab.classee",
-};
-
-/** La teinte du Socle dans le feu du cabinet : ambre à vous, bleu chez l'autre. */
-export const FEU_DU_TON: Readonly<Record<TonDuStatut, Tone>> = {
-  ok: "ok",
-  am: "warn",
-  az: "info",
-  neutre: "neutral",
 };

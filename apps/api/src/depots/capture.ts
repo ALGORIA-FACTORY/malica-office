@@ -722,10 +722,11 @@ async function piecesLuesDe(
   const { rows: juges } = ids.length
     ? await db.query(
         `select j.piece_id, j.etat, j.montants ->> 'retenue' as retenue_mineure,
-                j.montants ->> 'ttc' as du_mineur, j.montants, j.avoir, j.cases_a_verifier
+                j.montants ->> 'ttc' as du_mineur, j.montants, j.avoir, j.cases_a_verifier, j.devise
            from unnest($1::uuid[]) t(id)
            cross join lateral (
              select a.piece_id, a.normalisation ->> 'etat' as etat,
+                    a.normalisation ->> 'devise' as devise,
                     -- Les montants retenus, lus une fois : la retenue, le dû, et les bases et la
                     -- TVA dont se compose celle d'une pièce à plusieurs taux (tvaJugee).
                     a.normalisation -> 'montants' as montants,
@@ -1043,7 +1044,9 @@ function versPieceLue(
     enTete.total !== undefined && /^\d+$/u.test(enTete.total) && decimalesDossier !== undefined
       ? depuisUniteMineure(Number(enTete.total), decimalesDossier)
       : null;
-  const retenue = netDeLaRetenue(juge, exposants.get(lu?.currency ?? ""));
+  // La devise que le jugement a retenue (dite par une personne, sinon lue), à défaut la lecture.
+  const deviseRetenue = (juge?.["devise"] as string | null | undefined) ?? lu?.currency ?? null;
+  const retenue = netDeLaRetenue(juge, exposants.get(deviseRetenue ?? ""));
   const total = cab?.ttc ?? retenue?.netAPayer ?? dit.ttc ?? lu?.totals?.ttc ?? totalTypee ?? null;
   const emetteur = (r["emetteur_dit"] as string | null) ?? lu?.issuer ?? enTete.emetteur ?? null;
   const dateDocument =
@@ -1060,8 +1063,9 @@ function versPieceLue(
           total,
           emetteur,
           dateDocument,
-          // Le TTC dit à la main ou tranché par le cabinet : une personne l'a vu sur la pièce.
+          // Le total dit à la main, ou tranché par le cabinet : une personne l'a vu sur la pièce.
           totalDitParLaPersonne: dit.ttc !== null || cab?.ttc != null,
+          priseEnCharge: versSuivi(r)?.prise != null,
           // Lue sans grille : ni titre ni déclaration n'a reconnu son type.
           ...(r["sans_grille"] === true ? { typeNonReconnu: true } : {}),
           // Un type dont la grille ne porte aucun total (relevé, procès-verbal) n'en réclame pas.
@@ -1121,10 +1125,10 @@ function versPieceLue(
     ht: lu?.totals?.base_ht ?? null,
     tva:
       lu?.totals?.vat ??
-      tvaJugee(juge, exposants.get(lu?.currency ?? ""), lu?.lines ?? [])?.total ??
+      tvaJugee(juge, exposants.get(deviseRetenue ?? ""), lu?.lines ?? [])?.total ??
       null,
-    devise: cab?.devise ?? lu?.currency ?? null,
-    decimales: exposants.get(cab?.devise ?? lu?.currency ?? "") ?? null,
+    devise: cab?.devise ?? deviseRetenue,
+    decimales: exposants.get(cab?.devise ?? deviseRetenue ?? "") ?? null,
     typeDeDocument: (r["document_kind"] as string | null) ?? null,
     // La grille du type que le sudoku a lu hors facture (`pv_ago`, `releve_bancaire`…) ; nul : une facture.
     typeLu: typee ? grilleLue : null,
@@ -1551,7 +1555,11 @@ export const capture = {
            join identity.organizations o on o.id = p.tenant_id
            left join lateral (select x.payload ->> 'currency' as devise from capture.extractions x
                                where x.piece_id = p.id order by x.created_at desc limit 1) x on true
-           join ref.devises d on d.code = coalesce(nullif(upper(x.devise), ''), o.currency)
+           join ref.devises d
+             on d.code = coalesce((select q.valeur from precisions_v q
+                                    where q.piece_id = p.id and q.champ = 'currency'
+                                    order by q.decided_at desc limit 1),
+                                  nullif(upper(x.devise), ''), o.currency)
           where p.id = $1`,
         [pieceId],
       ),
@@ -2525,6 +2533,11 @@ export const capture = {
       );
     }
     const ferme = n.etat === "tranche" && lignesEnDefaut.length === 0;
+    const { rows: champsDonnes } = await db.query<{ champ: string }>(
+      `select distinct champ from capture.precisions where piece_id = $1`,
+      [pieceId],
+    );
+    const donnes = new Set(champsDonnes.map((d) => d.champ));
     return {
       id: p.id,
       champ: p.champ,
@@ -2535,13 +2548,12 @@ export const capture = {
         devise: n.devise,
         montants,
         // Le moteur dit que ça ne ferme pas ; il ne dit pas lequel des
-        // montants est faux. On désigne celui qu'on vient de toucher, et le
-        // total quand le moteur l'a écarté.
+        // montants est faux. On désigne ce qui reste lu par la machine : une
+        // valeur qu'une personne a donnée l'emporte, on ne la lui redemande pas.
         aVerifier: ferme
           ? []
           : [
               ...new Set([
-                p.champ,
                 // Le pied lui-même ne ferme pas : une ligne corrigée n'en est pas la
                 // cause, et le moteur ne dit pas lequel des montants du pied est faux.
                 ...(n.etat !== "tranche" && /^articles\[/.test(p.champ)
@@ -2550,7 +2562,7 @@ export const capture = {
                 ...(n.totalNonLu ? ["totals.ttc"] : []),
                 ...lignesEnDefaut,
               ]),
-            ],
+            ].filter((c) => !donnes.has(c)),
       },
     };
   },
@@ -2728,13 +2740,17 @@ export const capture = {
    */
   async planDeLaPiece(db: Requete, pieceId: string) {
     const { rows } = await db.query(
-      `select page, ordinal, text, x0, y0, x1, y1, confidence
+      `select page, ordinal, text, x0, y0, x1, y1, confidence, faible, manque
          from token_plan_v where piece_id = $1 order by page, ordinal`,
       [pieceId],
     );
+    // Les doutes du mot suivent le plan : sans eux, un mot mal lu à la première lecture se
+    // rejouerait comme sûr. Absents quand le lecteur ne les a pas rendus.
     return (rows as Record<string, unknown>[]).map((t) => ({
       ...jetonDuPlan(t),
       confidence: t["confidence"] === null ? null : Number(t["confidence"]),
+      ...(t["faible"] === null ? {} : { faible: Number(t["faible"]) }),
+      ...(t["manque"] === null ? {} : { manque: Number(t["manque"]) }),
     }));
   },
 

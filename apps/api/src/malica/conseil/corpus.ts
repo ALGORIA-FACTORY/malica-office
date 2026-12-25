@@ -245,6 +245,8 @@ export interface ParametreFiscal {
   forme: string;
   echelle: string;
   valeur: string;
+  /** Un barème : les nombres de ses tranches (bornes et taux en pour cent), tels que `valeur` les dit. */
+  nombres?: string[];
   corpus: string;
   article: string | null;
   citation: string | null;

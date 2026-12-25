@@ -134,6 +134,9 @@ export function buildExtractFromTokenPlan(params: {
   );
   if (decidee.code === null)
     flags.push({ field: "currency", code: "DEVISE_INCOHERENTE", detail: decidee.raison });
+  // Le contrat veut une devise : celle du dossier s'y écrit, et le drapeau dit qu'elle n'est pas lue.
+  else if (decidee.source === "dossier")
+    flags.push({ field: "currency", code: "DEVISE_PAR_DEFAUT" });
   // La devise qui LIT les montants : celle de la pièce ; quand elle ne se
   // décide pas, ou que le référentiel ne la connaît pas, celle du dossier —
   // et le jugement, qui relit les mêmes textes, refuse.

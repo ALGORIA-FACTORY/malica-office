@@ -194,7 +194,7 @@ describe("le crayon corrige le pied de la facture", { skip: !BASE_CONFIGUREE }, 
     const premiere = await corrige(id, "totals.vat", "2850.000");
     assert.ok(premiere.id, "une précision est écrite");
     assert.equal(premiere.jugement.ferme, false, JSON.stringify(premiere.jugement));
-    assert.deepEqual(premiere.jugement.aVerifier, ["totals.vat"]);
+    assert.deepEqual(premiere.jugement.aVerifier, [], "sa valeur ne lui est pas redemandée");
     assert.equal(premiere.jugement.montants, null, "rien n'est retenu tant que ça ne ferme pas");
 
     const seconde = await corrige(id, "totals.ttc", "17851.000");
@@ -215,6 +215,28 @@ describe("le crayon corrige le pied de la facture", { skip: !BASE_CONFIGUREE }, 
       [id],
     );
     assert.equal(rows[0]?.etat, "tranche");
+  });
+
+  it("la liste ne dit plus d'écart dès qu'une personne a donné le total", async () => {
+    // Décision du dirigeant, 25 décembre 2026 : la main de la personne l'emporte sur le calcul.
+    const id = await lue();
+    const alerte = async () => {
+      const liste = (await pmeFait("capture.listAvecLecture", societe)) as Array<{
+        id: string;
+        alerte: { code: string } | null;
+      }>;
+      return liste.find((p) => p.id === id)!.alerte;
+    };
+    assert.ok(await alerte(), "lue de travers, elle se signale");
+    await corrige(id, "totals.vat", "2850.000");
+    assert.equal(
+      (await alerte())?.code,
+      "total_en_ecart",
+      "la TVA est retenue, mais le total que personne n'a donné reste contredit",
+    );
+    // Un total que le calcul contredit encore : donné par la personne, il l'emporte.
+    await corrige(id, "totals.ttc", "17852.000");
+    assert.equal(await alerte(), null);
   });
 
   it("la proposition dit les champs corrigés, par qui, et le jugement dit ce qui reste à revoir", async () => {

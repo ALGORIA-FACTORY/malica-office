@@ -44,14 +44,11 @@ function Banc({ etat }: { etat: EtatDuChamp }) {
   );
 }
 
-const corrige = (aRevoir: boolean): EtatDuChamp => ({
-  genre: "corrige",
-  aRevoir,
-  raison: aRevoir ? "pme.lecture.raison.ne_ferme_pas" : null,
-  par: null,
-  parVous: true,
-  confirme: false,
-});
+const corrige: EtatDuChamp = { genre: "corrige", par: null, parVous: true, confirme: false };
+const aVerifier: EtatDuChamp = {
+  genre: "aVerifier",
+  raison: "pme.lecture.raison.ne_ferme_pas",
+};
 
 function mouvement(reduit: boolean) {
   window.matchMedia = vi.fn().mockReturnValue({ matches: reduit }) as never;
@@ -69,7 +66,7 @@ describe("le retour d'un geste", () => {
   });
 
   it("ramène la ligne, pose un halo vert 600 ms, et le dit à la région vivante", () => {
-    render(<Banc etat={corrige(false)} />);
+    render(<Banc etat={corrige} />);
     fireEvent.click(screen.getByText("signal"));
     const ligne = document.querySelector<HTMLElement>('[data-retour-cle="totals.vat"]')!;
     expect(ligne.scrollIntoView).toHaveBeenCalled();
@@ -80,18 +77,18 @@ describe("le retour d'un geste", () => {
     expect(ligne.dataset["retour"]).toBeUndefined();
   });
 
-  it("le ton vient de la ligne relue : « total à revoir » donne un halo ambre", () => {
-    render(<Banc etat={corrige(true)} />);
+  it("le ton vient de la ligne relue : « à vérifier » donne un halo ambre", () => {
+    render(<Banc etat={aVerifier} />);
     fireEvent.click(screen.getByText("signal"));
     const ligne = document.querySelector<HTMLElement>('[data-retour-cle="totals.vat"]')!;
     expect(ligne.dataset["retour"]).toBe("attente");
     act(() => vi.advanceTimersByTime(0));
-    expect(screen.getByRole("status").textContent).toContain("pme.champ.totalARevoir");
+    expect(screen.getByRole("status").textContent).toContain("pme.champ.aVerifier");
   });
 
   it("sous « mouvement réduit », la ligne revient sans glisser et sans halo ; la phrase reste", () => {
     mouvement(true);
-    render(<Banc etat={corrige(false)} />);
+    render(<Banc etat={corrige} />);
     fireEvent.click(screen.getByText("signal"));
     const ligne = document.querySelector<HTMLElement>('[data-retour-cle="totals.vat"]')!;
     expect(ligne.scrollIntoView).toHaveBeenCalledWith({ block: "center", behavior: "auto" });
@@ -101,7 +98,7 @@ describe("le retour d'un geste", () => {
   });
 
   it("une ligne absente : rien ne casse, rien n'est annoncé à tort", () => {
-    render(<Banc etat={corrige(false)} />);
+    render(<Banc etat={corrige} />);
     fireEvent.click(screen.getByText("absent"));
     act(() => vi.advanceTimersByTime(700));
     expect(screen.getByRole("status").textContent).toBe("");
@@ -133,8 +130,6 @@ describe("le mot d'un champ", () => {
       <MotDuChamp
         etat={{
           genre: "corrige",
-          aRevoir: false,
-          raison: null,
           par: "Amel Ben Salah",
           parVous: false,
           confirme: false,
@@ -142,7 +137,7 @@ describe("le mot d'un champ", () => {
       />,
     );
     expect(screen.getByText(/pme\.champ\.corrige\.par/).textContent).toContain("Amel Ben Salah");
-    rerender(<MotDuChamp etat={corrige(false)} geste="saisie" />);
+    rerender(<MotDuChamp etat={corrige} geste="saisie" />);
     expect(screen.getByText(/pme\.champ\.saisie\.vous/)).toBeTruthy();
   });
 });
