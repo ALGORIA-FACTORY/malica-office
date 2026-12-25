@@ -24,7 +24,6 @@ import { depuisUniteMineure, enUnitesExactes } from "@malica/socle/somme-decimal
  */
 
 import { alerteDeLecture } from "@malica/socle/alerte-de-lecture";
-import { MOTIF_DU_CALCUL } from "@malica/socle/lecture-par-champ";
 import {
   construireLaVue,
   GRILLE_DE_LA_PIECE_NON_RECONNUE,
@@ -715,7 +714,7 @@ async function piecesLuesDe(
   const ids = (rows as Record<string, unknown>[]).map((r) => r["id"] as string);
   const { rows: juges } = ids.length
     ? await db.query(
-        `select j.piece_id, j.montant_dit, j.etat, j.montants ->> 'retenue' as retenue_mineure,
+        `select j.piece_id, j.etat, j.montants ->> 'retenue' as retenue_mineure,
                 j.montants ->> 'ttc' as du_mineur, j.montants, j.avoir, j.cases_a_verifier, j.devise
            from unnest($1::uuid[]) t(id)
            cross join lateral (
@@ -741,10 +740,7 @@ async function piecesLuesDe(
                       where c ->> 'code' = 'confiance_lecture' and v ->> 'etat' = 'a_verifier'
                         and not exists (select 1 from precisions_v q
                                          where q.piece_id = a.piece_id and q.champ = e.champ)
-                    ) as cases_a_verifier,
-                    -- Une personne a donné un montant : sa valeur l'emporte sur le calcul.
-                    exists (select 1 from precisions_v q
-                             where q.piece_id = a.piece_id and q.champ ~ $2) as montant_dit
+                    ) as cases_a_verifier
                from capture.analyses a
                join lateral (select id from capture.extractions x
                               where x.piece_id = a.piece_id order by x.created_at desc limit 1) e
@@ -752,7 +748,7 @@ async function piecesLuesDe(
               where a.piece_id = t.id
               order by a.created_at desc limit 1
            ) j`,
-        [ids, MOTIF_DU_CALCUL],
+        [ids],
       )
     : { rows: [] };
   const jugesParPiece = new Map(
@@ -1060,9 +1056,8 @@ function versPieceLue(
           total,
           emetteur,
           dateDocument,
-          // Un montant dit à la main, ou tranché par le cabinet : une personne l'a vu sur la pièce.
-          montantDitParLaPersonne:
-            juge?.["montant_dit"] === true || dit.ttc !== null || cab?.ttc != null,
+          // Le total dit à la main, ou tranché par le cabinet : une personne l'a vu sur la pièce.
+          totalDitParLaPersonne: dit.ttc !== null || cab?.ttc != null,
           priseEnCharge: versSuivi(r)?.prise != null,
           // Lue sans grille : ni titre ni déclaration n'a reconnu son type.
           ...(r["sans_grille"] === true ? { typeNonReconnu: true } : {}),

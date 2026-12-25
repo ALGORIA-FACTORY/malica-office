@@ -63,20 +63,15 @@ const CHAMP_EMETTEUR = "issuer";
 const MONTANT = /^(totals\.|lines\[\d+\]\.|other_charges\[\d+\]\.)/;
 
 /**
- * Ce qu'une personne donne et qui entre dans le calcul : les montants, et sur un article sa
- * quantité, son prix, son total et son taux. Sa désignation n'y entre pas.
+ * Le champ dont la valeur tranche chaque contrôle, une fois donnée par une personne.
+ *
+ * L'arithmétique met en cause le TOTAL : seul le total donné la tranche. Une quantité ou une TVA
+ * corrigée est retenue elle aussi, mais un total que personne n'a donné et que le calcul contredit
+ * toujours reste à vérifier.
  */
-const ENTRE_DANS_LE_CALCUL = new RegExp(
-  `${MONTANT.source}|^articles\\[\\d+\\]\\.(quantity|unit_price_ht|total_ht|tax_code)$`,
-);
-
-/** Le même motif, tel que PostgreSQL le lit aussi (`champ ~ motif`). */
-export const MOTIF_DU_CALCUL = ENTRE_DANS_LE_CALCUL.source;
-
-/** Les contrôles qu'une valeur donnée par une personne tranche, et le champ qui les tranche. */
-const TRANCHE_PAR: Readonly<Record<string, (champ: string) => boolean>> = {
-  coherence_arithmetique: (champ) => ENTRE_DANS_LE_CALCUL.test(champ),
-  coherence_dates: (champ) => champ === CHAMP_DATE,
+const TRANCHE_PAR: Readonly<Record<string, string>> = {
+  coherence_arithmetique: "totals.ttc",
+  coherence_dates: CHAMP_DATE,
 };
 
 /**
@@ -89,8 +84,8 @@ export function controlesNonTranches(
   donnes: readonly string[],
 ): string[] {
   return controlesEnDefaut.filter((code) => {
-    const regle = TRANCHE_PAR[code];
-    return regle === undefined || !donnes.some(regle);
+    const champ = TRANCHE_PAR[code];
+    return champ === undefined || !donnes.includes(champ);
   });
 }
 

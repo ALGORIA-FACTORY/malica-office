@@ -217,7 +217,7 @@ describe("le crayon corrige le pied de la facture", { skip: !BASE_CONFIGUREE }, 
     assert.equal(rows[0]?.etat, "tranche");
   });
 
-  it("la liste ne dit plus d'écart dès qu'une personne a donné un montant", async () => {
+  it("la liste ne dit plus d'écart dès qu'une personne a donné le total", async () => {
     // Décision du dirigeant, 25 décembre 2026 : la main de la personne l'emporte sur le calcul.
     const id = await lue();
     const alerte = async () => {
@@ -229,6 +229,13 @@ describe("le crayon corrige le pied de la facture", { skip: !BASE_CONFIGUREE }, 
     };
     assert.ok(await alerte(), "lue de travers, elle se signale");
     await corrige(id, "totals.vat", "2850.000");
+    assert.equal(
+      (await alerte())?.code,
+      "total_en_ecart",
+      "la TVA est retenue, mais le total que personne n'a donné reste contredit",
+    );
+    // Un total que le calcul contredit encore : donné par la personne, il l'emporte.
+    await corrige(id, "totals.ttc", "17852.000");
     assert.equal(await alerte(), null);
   });
 
