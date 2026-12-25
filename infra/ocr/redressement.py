@@ -175,10 +175,10 @@ def _cadre(image: Image.Image):
     return (x0 / pw, y0 / ph, x1 / pw, y1 / ph)
 
 
-def _image_et_cadre(octets: bytes, cote: int | None = None, cadrer: bool = False):
+def _image_et_cadre(octets: bytes, cote: int | None = None, cadrer: bool = False, quart: int = 0):
     """L'image recue, en tableau BVR borne a `cote` : `(tableau, cadre)`. `cadrer` : la feuille
     cadree d'abord (`_cadre`) ; le cadre est normalise dans l'image d'origine, None quand l'image
-    est lue entiere.
+    est lue entiere. `quart` : l'image remise droite apres la borne (`_tourner`).
 
     Le tableau est rendu CONTIGU. Le retournement RVB → BVR n'est qu'une vue (pas negatif) :
     OpenCV la recopiait, image entiere, a CHAQUE decoupe de ligne. Mesure du 4 novembre
@@ -194,7 +194,28 @@ def _image_et_cadre(octets: bytes, cote: int | None = None, cadrer: bool = False
         if max(image.size) > borne:
             f = borne / max(image.size)
             image = image.resize((max(1, round(image.width * f)), max(1, round(image.height * f))), Image.LANCZOS)
-    return numpy.ascontiguousarray(numpy.asarray(image)[:, :, ::-1]), cadre
+    return _tourner(numpy.ascontiguousarray(numpy.asarray(image)[:, :, ::-1]), quart), cadre
+
+
+# ================================================ LA PAGE COUCHEE OU A L'ENVERS (25 decembre 2026)
+#
+# Une page tournee de 90, 180 ou 270 degres se remet droite par QUARTS DE TOUR, sans perdre un
+# pixel : `quart` est le nombre de quarts de tour, dans le sens inverse des aiguilles d'une montre
+# (celui de `numpy.rot90`), qui remet droite l'image recue. `service.py` le decide (il a les
+# modeles) ; ce module le porte, a UNE place : juste apres la borne et le cadre, avant toute autre
+# geometrie. Tout le reste (page, inclinaison, relecture en grand) voit une image droite.
+#
+# La convention est donc unique, celle d'avant : les boites sont dans la PAGE LUE, droite, et
+# `vers_la_photo` les ramene dans l'image recue. `/lire` dit le quart de tour, `/relire` le reprend.
+
+
+def _tourner(tableau: numpy.ndarray, quart: int) -> numpy.ndarray:
+    return numpy.ascontiguousarray(numpy.rot90(tableau, quart)) if quart % 4 else tableau
+
+
+# Un quart de tour, de l'image tournee vers celle d'avant, en coordonnees normalisees :
+# le point (u, v) de l'image tournee etait en (1 - v, u).
+_QUART = numpy.float64([[0, -1, 1], [1, 0, 0], [0, 0, 1]])
 
 
 # La page dans la photo (`_page`) : une facture photographiee sans le scanner du telephone
@@ -409,21 +430,24 @@ def _page_d_aplomb(photo: numpy.ndarray):
 # en grand.
 
 
-def _fenetres_en_grand(octets: bytes, boites: list, cote_lue, cote, marge: float, cadrer: bool = False) -> tuple:
+def _fenetres_en_grand(octets: bytes, boites: list, cote_lue, cote, marge: float, cadrer: bool = False,
+                       quart: int = 0) -> tuple:
     """Les decoupes de chaque boite (normalisee dans la page de `/lire`), lues a la borne
     `cote`, et la borne appliquee. Une boite qui ne recouvre rien rend une decoupe vide.
-    `cadrer` : la page de `/lire` a ete lue la feuille cadree (`_image_et_cadre`)."""
-    decoupes, borne, _ = _fenetres_placees(octets, boites, cote_lue, cote, marge, cadrer)
+    `cadrer`, `quart` : la page de `/lire` a ete lue la feuille cadree, ou remise droite
+    (`_image_et_cadre`)."""
+    decoupes, borne, _ = _fenetres_placees(octets, boites, cote_lue, cote, marge, cadrer, quart)
     return decoupes, borne
 
 
-def _fenetres_placees(octets: bytes, boites: list, cote_lue, cote, marge: float, cadrer: bool = False) -> tuple:
+def _fenetres_placees(octets: bytes, boites: list, cote_lue, cote, marge: float, cadrer: bool = False,
+                      quart: int = 0) -> tuple:
     """`_fenetres_en_grand`, et la PLACE de chaque decoupe sur la page en grand :
     `(x0, y0, W, H)`, son coin haut-gauche et la taille de la page, en pixels. De quoi ramener
     ce qu'une detection voit dans la decoupe a la page de `/lire`, normalise."""
-    ref, _ = _image_et_cadre(octets, cote_lue, cadrer)
+    ref, _ = _image_et_cadre(octets, cote_lue, cadrer, quart)
     t, (w_p, h_p), eclaircie = _transformation(ref)
-    hd, _ = _image_et_cadre(octets, cote, cadrer)
+    hd, _ = _image_et_cadre(octets, cote, cadrer, quart)
     sx = hd.shape[1] / ref.shape[1]
     sy = hd.shape[0] / ref.shape[0]
     s = max(sx, sy)
@@ -462,13 +486,14 @@ def _fenetres_placees(octets: bytes, boites: list, cote_lue, cote, marge: float,
     return decoupes, _borne(cote), places
 
 
-def _vers_la_photo(t, page_shape, photo_shape, cadre=None):
+def _vers_la_photo(t, page_shape, photo_shape, cadre=None, quart: int = 0):
     """L'homographie (3x3, ligne par ligne) qui porte un point de la page lue, en coordonnees
     normalisees (0 a 1), dans l'image recue, normalisee de meme : l'ecran surligne la valeur
     citee sur l'image qu'il montre, pas sur la page redressee que l'OCR a lue. None quand
     l'image a ete lue telle quelle. `cadre` : la feuille cadree dans l'image recue
-    (`_image_et_cadre`), que l'homographie traverse aussi."""
-    if t is None and cadre is None:
+    (`_image_et_cadre`) ; `quart` : les quarts de tour qui l'ont remise droite (`_tourner`) ;
+    l'homographie traverse l'un et l'autre. `photo_shape` est celle de l'image remise droite."""
+    if t is None and cadre is None and not quart % 4:
         return None
     ph, pw = page_shape[:2]
     h, w = photo_shape[:2]
@@ -478,6 +503,7 @@ def _vers_la_photo(t, page_shape, photo_shape, cadre=None):
         depuis_la_page = numpy.float64([[pw, 0, 0], [0, ph, 0], [0, 0, 1]])
         vers_la_vue = numpy.float64([[1.0 / w, 0, 0], [0, 1.0 / h, 0], [0, 0, 1]])
         n = vers_la_vue @ numpy.linalg.inv(t) @ depuis_la_page
+    n = numpy.linalg.matrix_power(_QUART, quart % 4) @ n
     if cadre is not None:
         x0, y0, x1, y1 = cadre
         n = numpy.float64([[x1 - x0, 0, x0], [0, y1 - y0, y0], [0, 0, 1]]) @ n

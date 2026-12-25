@@ -80,7 +80,7 @@ import {
 } from "./experts.ts";
 import { treillisMontant } from "./montants.ts";
 import { PASSES_PROMOUVABLES, promouvoirLOmbre, type PasseDOmbre } from "./ombre-promue.ts";
-import { relireDesCellules } from "./paddle.ts";
+import { geometrieDeLaPage, relireDesCellules } from "./paddle.ts";
 import {
   arabeSurLaRangee,
   avecLesCasesRelues,
@@ -2450,10 +2450,9 @@ export function creerLeSudoku(
       octetsDuDataUrl(image.dataUrl),
       surLaPage.map((i) => [tokens[i]!.x0, tokens[i]!.y0, tokens[i]!.x1, tokens[i]!.y1] as const),
       {
-        coteLue: image.cote,
+        ...geometrieDeLaPage(image),
         cote: resolu.ctx.regles.cotes.relecture,
         ...(arabe ? { arabe } : {}),
-        ...(image.cadrer ? { cadrer: true } : {}),
       },
     ).catch((e: unknown) => {
       console.error(`relecture de l'en-tête : second lecteur en panne — ${message(e)}`);
@@ -2553,10 +2552,9 @@ export function creerLeSudoku(
         octets,
         aLire.map((i) => [tokens[i]!.x0, tokens[i]!.y0, tokens[i]!.x1, tokens[i]!.y1] as const),
         {
-          coteLue: image.cote,
+          ...geometrieDeLaPage(image),
           cote: avant.ctx.regles.cotes.relecture,
           ...(aLire.some((i) => arabeSurLaRangee(tokens, tokens[i]!)) ? { arabe: true } : {}),
-          ...(image.cadrer ? { cadrer: true } : {}),
         },
       ).catch((e: unknown) => {
         console.error(`relecture de l'en-tête du relevé : second lecteur en panne — ${message(e)}`);
@@ -2629,10 +2627,9 @@ export function creerLeSudoku(
         octetsDuDataUrl(image.dataUrl),
         boites.map((b) => [b.x0, b.y0, b.x1, b.y1] as const),
         {
-          coteLue: image.cote,
+          ...geometrieDeLaPage(image),
           cote: courant.ctx.regles.cotes.relecture,
           ...(arabe ? { arabe } : {}),
-          ...(image.cadrer ? { cadrer: true } : {}),
         },
       ).catch((e: unknown) => {
         console.error(`relecture des cases : second lecteur en panne — ${message(e)}`);
@@ -2786,10 +2783,9 @@ export function creerLeSudoku(
               return [t.x0, t.y0, t.x1, t.y1] as const;
             }),
             {
-              coteLue: image.cote,
+              ...geometrieDeLaPage(image),
               cote: avant.ctx.regles.cotes.relecture,
               ...(indices.some((i) => arabeSurLaRangee(tokens, tokens[i]!)) ? { arabe: true } : {}),
-              ...(image.cadrer ? { cadrer: true } : {}),
             },
           );
         } catch (e: unknown) {

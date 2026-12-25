@@ -786,6 +786,7 @@ async function releverDesPages(
         ...p,
         cote: lues[k]!.cote ?? cote,
         ...(cadrer ? { cadrer: true } : {}),
+        ...(lues[k]!.quart ? { quart: lues[k]!.quart } : {}),
       })),
       source: modele,
       lecteur: "paddle",
@@ -916,6 +917,8 @@ export interface PageLue {
    * la relecture doit refaire le même cadre (`BornesDeRelecture.cadrer`).
    */
   cadrer?: boolean;
+  /** Les quarts de tour qui ont remis la page droite (`/lire`, `quart`) : la relecture les refait. */
+  quart?: number;
 }
 
 export interface ParamsDeReleve {

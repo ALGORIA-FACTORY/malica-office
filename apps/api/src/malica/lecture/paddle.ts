@@ -41,6 +41,7 @@ import { PanneFournisseur } from "../../fabrique/travaux-execution.ts";
 
 import { decouperEnMots, motsDuTexte } from "./mots.ts";
 import type { LectureDeCellule, LigneRelue } from "./relecture.ts";
+import type { PageLue } from "./vision.ts";
 
 /** Ce que le service rend. Le contrat tient en trois champs. */
 interface LignePaddle {
@@ -62,6 +63,8 @@ export interface ReleveDuSecondLecteur {
   millisecondes: number;
   /** La borne que le service a appliquée (plafonnée) ; absente d'un service d'avant le 11 déc. 2026. */
   cote?: number;
+  /** Les quarts de tour qui ont remis la page droite (1 à 3) ; absent d'une page lue telle quelle. */
+  quart?: number;
 }
 
 /**
@@ -289,6 +292,7 @@ export async function lireAvecPaddle(
     modele: complete.modele ?? "paddleocr",
     millisecondes: complete.millisecondes ?? 0,
     ...(entierPositif(complete.cote) ? { cote: complete.cote } : {}),
+    ...(entierPositif(complete.quart) ? { quart: complete.quart } : {}),
   };
 }
 
@@ -310,6 +314,8 @@ export interface BornesDeRelecture {
   readonly arabe?: boolean;
   /** La page a été lue la feuille cadrée (`/lire?cadrer=1`) : la relecture refait ce cadre. */
   readonly cadrer?: boolean;
+  /** Les quarts de tour qui ont remis la page droite (`PageLue.quart`) : la relecture les refait. */
+  readonly quart?: number;
   /**
    * Chercher les lignes DANS chaque boîte avant de les reconnaître (19 décembre 2026) : deux
    * lignes que `/lire` avait fondues en une (le matricule par-dessus son intitulé) se séparent ;
@@ -318,6 +324,20 @@ export interface BornesDeRelecture {
   readonly detecter?: boolean;
   /** Effacer les filets continus du tableau dans chaque boîte avant de la relire. */
   readonly effacerTraits?: boolean;
+}
+
+/**
+ * La géométrie de la page que `/lire` a lue, telle que la relecture doit la refaire : sa borne,
+ * son cadre, ses quarts de tour. Une seule fonction la porte, pour tout appel à `/relire`.
+ */
+export function geometrieDeLaPage(
+  page: PageLue,
+): Pick<BornesDeRelecture, "coteLue" | "cadrer" | "quart"> {
+  return {
+    coteLue: page.cote,
+    ...(page.cadrer ? { cadrer: true } : {}),
+    ...(page.quart ? { quart: page.quart } : {}),
+  };
 }
 
 /**
@@ -351,6 +371,7 @@ export async function relireDesCellules(
       cote: bornes.cote,
       ...(bornes.arabe ? { arabe: true } : {}),
       ...(bornes.cadrer ? { cadrer: true } : {}),
+      ...(bornes.quart ? { quart: bornes.quart } : {}),
       ...(bornes.detecter ? { detecter: true } : {}),
       ...(bornes.effacerTraits ? { effacer_traits: true } : {}),
     }),
@@ -439,6 +460,8 @@ interface TempsDeLecture {
   millisecondes?: number;
   /** La borne appliquée (`?cote=N`, plafonnée par le service) ; absente d'un service d'avant. */
   cote?: number;
+  /** Les quarts de tour qui ont remis l'image droite avant de la lire ; absents sans eux. */
+  quart?: number;
 }
 
 /** Les temps d'une réponse en lignes JSON, à mesure qu'ils arrivent. */
