@@ -331,11 +331,14 @@ function latins(s: string): string {
   return s.replace(/[٠-٩]/gu, (c) => String(c.charCodeAt(0) - 0x0660));
 }
 
-/** Un identifiant : lettres et chiffres seuls, en majuscules. */
+/**
+ * Un identifiant : lettres et chiffres seuls, en majuscules. Les lettres arabes restent : un mot
+ * voisin collé au numéro (« 001827فاتورة ») est une faute, et se comptait juste.
+ */
 const identifiantNormal = (v: unknown) =>
   latins(String(v))
     .toUpperCase()
-    .replace(/[^A-Z0-9]/gu, "");
+    .replace(/[^\p{L}\p{N}]/gu, "");
 
 /**
  * La vérité d'un identifiant sans le libellé que sa saisie a gardé en tête (« N° 1547 ») :
