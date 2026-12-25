@@ -388,6 +388,16 @@ export interface ValeurLue {
   readonly invalide?: boolean;
 }
 
+/** Un total libellé que la solution ne reprend pas (unités mineures). */
+export interface EcartDeLibelle {
+  readonly champ: string;
+  /** Absent : le nombre imprimé sous le libellé est illisible, ou perdu. */
+  readonly lu?: string;
+  readonly retenu: string;
+  readonly refs: readonly RefDeJeton[];
+  readonly genre: "explique" | "contredit" | "illisible" | "hors_du_noyau" | "sans_montant";
+}
+
 export interface SortieDuSudoku {
   /** Les parties (anneau 2) : le sens par le matricule du dossier, la contrepartie par les tiers. */
   readonly parties?: {
@@ -432,7 +442,8 @@ export interface SortieDuSudoku {
   } | null;
   /**
    * `signalee` : une seule affectation ferme l'arithmétique, mais une preuve de
-   * recoupement la contredit (le montant en lettres) — la pièce n'est pas prouvée.
+   * recoupement la contredit (le montant en lettres, ou un total imprimé sous son libellé :
+   * `ecarts_de_libelle`) — la pièce n'est pas prouvée.
    */
   readonly issue: "prouvee" | "signalee" | "ambigue" | "aucune";
   /** La variante de la grille qui a prouvé la pièce, quand la grille en a. */
@@ -453,6 +464,13 @@ export interface SortieDuSudoku {
    * peut trancher ; elle ne remplace jamais rien.
    */
   readonly duels?: readonly DuelDeJetons[];
+  /**
+   * Les totaux imprimés sous leur libellé que la solution ne reprend pas : `explique` par une
+   * partie du pied (timbre, retenue, acompte…), la preuve tient ; `contredit` ou `illisible`, la
+   * pièce est signalée ; `hors_du_noyau`, un net qu'une preuve partielle ne lit pas ;
+   * `sans_montant`, un libellé dont le nombre est perdu : ce seul champ sort signalé.
+   */
+  readonly ecarts_de_libelle?: readonly EcartDeLibelle[];
   /** Une pièce non prouvée : le genre de son abstention (trace, aucune décision). */
   readonly abstention?: Abstention;
   /** Les passes d'ombre demandées (`entree.ombre`) : jamais la décision active. */

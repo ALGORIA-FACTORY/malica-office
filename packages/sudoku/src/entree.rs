@@ -372,6 +372,10 @@ pub struct Preuve {
     pub expression: Option<serde_json::Value>,
     #[serde(default)]
     pub statut: Option<String>,
+    /// La preuve ne prouve qu'un NOYAU de la pièce (`ref.grille_preuves.partielle`) : jamais le
+    /// net à payer, que l'adaptateur laisse signalé.
+    #[serde(default)]
+    pub partielle: bool,
 }
 
 /// La lettre attendue : `alphabet[(Σ poids[i] × chiffre[i]) mod modulo]`.

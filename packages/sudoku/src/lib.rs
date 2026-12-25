@@ -18,6 +18,7 @@ mod releve;
 mod remise;
 mod reperes;
 mod textuel;
+mod totaux;
 mod valeurs;
 
 use entree::Entree;
@@ -91,6 +92,10 @@ pub struct Sortie {
     /// Une trace : elle ne change aucune décision.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub abstention: Option<Abstention>,
+    /// Les totaux libellés que la solution ne reprend pas (`totaux::ecarts`) : `explique` (la
+    /// preuve tient), `contredit` ou `illisible` (la pièce est signalée).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ecarts_de_libelle: Vec<totaux::EcartDeLibelle>,
     /// Les passes d'ombre demandées par l'entrée (`entree.ombre`), chacune avec sa propre
     /// sortie. Absent sans ombre demandée. La décision active est celle des champs ci-dessus :
     /// une passe d'ombre ne la change jamais (Lot 2b du 14 décembre 2026).
@@ -195,6 +200,7 @@ fn erreur(m: String) -> String {
         parties: None,
         par_lettres: None,
         duels: Vec::new(),
+        ecarts_de_libelle: Vec::new(),
         abstention: None,
         ombre: None,
     };
@@ -1985,6 +1991,19 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
                         == Some(total)
             })
         };
+        // Le montant d'une ligne, quand les lignes lues sont plusieurs.
+        let d_une_ligne = |k: usize| {
+            let j = &entree.jetons[k];
+            sortie_lignes
+                .as_ref()
+                .filter(|l| l.instances.len() > 1)
+                .is_some_and(|l| {
+                    l.instances
+                        .iter()
+                        .flat_map(|x| &x.montant.refs)
+                        .any(|r| r.page == j.page && r.ordinal == j.ordinal)
+                })
+        };
         let mut refus: Option<(&str, &'static str)> = None;
         for (g, gr) in modele.groupes.iter().enumerate() {
             let Some(sol) = e.g[g].as_ref() else { continue };
@@ -1993,12 +2012,14 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
                 continue;
             };
             let champ = modele.vars[t].champ;
-            // Un libellé arabe se lit à une lettre près (`libelle_avant_a_une_lettre`).
+            // Un libellé arabe se lit à une lettre près (`libelle_avant_a_une_lettre`). L'en-tête
+            // d'une colonne (« Montant HT ») nomme le montant de chaque LIGNE, pas le total : il
+            // n'ancre pas la cellule d'une ligne parmi d'autres (25 décembre 2026).
             let ancre_par = |reperes: &[String]| {
                 dom.valeurs.get(&ht).is_some_and(|x| {
                     x.occurrences.iter().any(|o| {
                         plan.libelle_avant_a_une_lettre(o.jeton, reperes)
-                            || plan.ancre(o.jeton, reperes, None, true)
+                            || plan.ancre(o.jeton, reperes, None, !d_une_ligne(o.jeton))
                             || plan.apparie(o.jeton, reperes)
                     })
                 })
@@ -2240,6 +2261,65 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
         }
     }
 
+    // ---------- Tout total libellé s'explique par la solution ----------
+    let ecarts_de_libelle = match unique {
+        Some(e) if issue == "prouvee" => {
+            totaux::ecarts(entree, &plan, &dom, &modele, &reperes, &totaux, e)
+        }
+        _ => Vec::new(),
+    };
+    // Le montant en lettres qui vérifie le total retenu en est une seconde écriture, indépendante
+    // des chiffres : elle l'emporte sur UN libellé mal lu ou décalé. L'écart reste dit.
+    if let Some(x) = ecarts_de_libelle
+        .iter()
+        .find(|x| x.refuse() && !lettres_verifient)
+    {
+        issue = "signalee".into();
+        raison = Some(match &x.lu {
+            Some(lu) => format!(
+                "un total imprimé contredit la preuve : {} lu {lu}, retenu {}",
+                x.champ, x.retenu
+            ),
+            None => format!(
+                "un total imprimé est illisible : {}, retenu {} sans libellé",
+                x.champ, x.retenu
+            ),
+        });
+        garde = Some("total_libelle_contredit");
+        for c in champs.values_mut() {
+            if c.statut == "prouve" {
+                c.statut = "signale".into();
+            }
+        }
+    }
+
+    // Un total dont le nombre est perdu ne vaut pas celui d'un autre : il se montre, signalé.
+    for x in ecarts_de_libelle
+        .iter()
+        .filter(|x| x.genre == "sans_montant")
+    {
+        if let Some(c) = champs.get_mut(&x.champ).filter(|c| c.statut == "prouve") {
+            c.statut = "signale".into();
+        }
+    }
+
+    // Un noyau dont le net imprimé ne s'explique pas garde ce que ses sommes prouvent ; un champ
+    // qu'aucune somme ne lie (un timbre reconnu par son seul montant admis) n'est plus affirmé.
+    if ecarts_de_libelle.iter().any(|x| x.genre == "hors_du_noyau") {
+        for (i, v) in modele.vars.iter().enumerate() {
+            let dans_une_somme = modele.contraintes.iter().any(|cp| {
+                matches!(cp.c, Contrainte::Lin { .. })
+                    && numerique::unites(&cp.c, &modele).contains(&modele::Unite::S(i))
+            });
+            if let Some(c) = champs
+                .get_mut(&grille.champs[v.champ].code)
+                .filter(|c| !dans_une_somme && c.statut == "prouve")
+            {
+                c.statut = "signale".into();
+            }
+        }
+    }
+
     // ---------- La remise globale, par le seul bloc des totaux ----------
     // Les lignes ne l'ont pas fermée (elles ne se lisent pas, ou sans elle) : B − R = HT
     // prouvé, sur les rangées libellées de la remise et du brut (`remise.rs`).
@@ -2404,6 +2484,7 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
         parties: sortie_parties,
         par_lettres: None,
         duels,
+        ecarts_de_libelle,
         abstention,
         ombre: None,
     })
