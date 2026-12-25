@@ -2198,12 +2198,13 @@ export interface Sudoku {
     releve: Pick<VisionRead, "marques" | "lecteur">,
   ): Promise<"relue" | "facture" | "sans_type">;
   /**
-   * Inscrire ce que le sudoku a lu sur la lecture RETENUE — après sa
-   * persistance, jamais avant : un rattrapage écarté ne laisse pas de champs
-   * dont les citations pointeraient dans un plan de jetons qui n'est pas
-   * celui de la pièce (R2).
+   * Ce que le sudoku a lu sur la lecture RETENUE, à inscrire AVEC elle, dans la
+   * même transaction (`persisterLecture`) : une pièce n'est jamais « lue » sans
+   * ses champs. Un rattrapage écarté ne laisse pas de champs dont les citations
+   * pointeraient dans un plan de jetons qui n'est pas celui de la pièce (R2).
+   * `null` : le sudoku n'a rien résolu sur cette lecture.
    */
-  inscrire(retenue: VisionRead): Promise<void>;
+  champsAInscrire(retenue: VisionRead): ChampsLusAInscrire | null;
   /**
    * Cette lecture a-t-elle été DÉSIGNÉE par une preuve ? Vrai seulement en mode
    * `designe` et pour une pièce prouvée : ses totaux sont alors ceux de la
@@ -3006,12 +3007,8 @@ export function creerLeSudoku(
       return verdicts.get(lecture) ?? null;
     },
 
-    async inscrire(retenue) {
-      const aInscrire = lus.get(retenue);
-      if (!aInscrire) return;
-      await api.rpc<void>("capture", "inscrireChampsLus", [aInscrire]).catch((e: unknown) => {
-        console.error(`sudoku : champs NON inscrits — pièce ${piece.pieceId} : ${message(e)}`);
-      });
+    champsAInscrire(retenue) {
+      return lus.get(retenue) ?? null;
     },
 
     async reperesDuClient() {

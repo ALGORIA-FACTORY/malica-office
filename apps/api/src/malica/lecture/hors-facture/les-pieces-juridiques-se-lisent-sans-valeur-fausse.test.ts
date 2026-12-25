@@ -137,7 +137,8 @@ describe(
         lecteur: "pdf-text",
         selection: { document_date: null },
       } as unknown as VisionRead);
-      await sudoku.inscrire(rendue);
+      const champs = sudoku.champsAInscrire(rendue);
+      if (champs) inscrits.push(champs);
       return inscrits;
     }
 

@@ -607,7 +607,7 @@ describe("sudoku — la sélection rendue", () => {
     const lecture = { tokens: [], selection: cas.designation } as unknown as VisionRead;
     // Le contexte est illisible : la lecture ressort à l'identique, rien ne s'inscrit.
     assert.equal(await sudoku.lire(lecture), lecture);
-    await sudoku.inscrire(lecture);
+    assert.equal(sudoku.champsAInscrire(lecture), null);
     assert.deepEqual(
       appels.map((a) => a.methode),
       ["contexteSudoku"],
@@ -1129,7 +1129,8 @@ describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () =
         tiers: [],
       });
       const rendue = await sudoku.lire(lecture);
-      await sudoku.inscrire(rendue);
+      const champs = sudoku.champsAInscrire(rendue);
+      if (champs) inscrits.push(champs);
       return {
         rendue,
         prouvee: sudoku.prouvee(rendue),

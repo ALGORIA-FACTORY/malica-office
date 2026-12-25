@@ -75,6 +75,23 @@ export class PanneFournisseur extends Error implements Qualifiee {
 }
 
 /**
+ * La base est tombée ou a coupé la connexion : codes SQLSTATE de connexion perdue
+ * (classe 08), de ressource épuisée (53), d'arrêt du serveur (57P0x), de transaction
+ * coupée faute de mouvement (25P03), de conflit entre transactions (40001, 40P01).
+ * Aucun ne dit un défaut de notre code : la même écriture passe au rejeu. Un délai
+ * d'instruction dépassé (57014) n'y est pas : il peut se reproduire à chaque fois.
+ */
+function estUnePanneDeLaBase(erreur: unknown): boolean {
+  const e = erreur as { code?: unknown; severity?: unknown; message?: unknown } | null;
+  if (e?.message === "Connection terminated unexpectedly") return true;
+  return (
+    typeof e?.severity === "string" &&
+    typeof e.code === "string" &&
+    /^(08...|53...|57P0[123]|25P03|40001|40P01)$/.test(e.code)
+  );
+}
+
+/**
  * Qualifie un échec.
  *
  * `LectureRefusee` est reconnue à SON NOM et non par un import : importer la
@@ -92,6 +109,8 @@ export function qualifierEchec(erreur: unknown): NatureDEchec {
     return e.natureEchec;
   }
   if (e?.name === "LectureRefusee") return "refus_metier";
+  // Une écriture perdue avec la base se rejoue, comme une panne de fournisseur.
+  if (estUnePanneDeLaBase(erreur)) return "panne_fournisseur";
   return "erreur_technique";
 }
 

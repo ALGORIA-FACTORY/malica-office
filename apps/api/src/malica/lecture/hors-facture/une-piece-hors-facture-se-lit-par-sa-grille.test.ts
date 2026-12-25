@@ -108,7 +108,8 @@ describe(
         selection: { document_date: null },
       } as unknown as VisionRead;
       const rendue = await sudoku.lire(lecture);
-      await sudoku.inscrire(rendue);
+      const champs = sudoku.champsAInscrire(rendue);
+      if (champs) inscrits.push(champs);
       return { rendue, lecture, inscrits, grillesLues, sudoku };
     }
 

@@ -160,6 +160,11 @@ interface LectureAPersister {
   mode?: string | null;
   /** La confiance de chaque champ lu, entre 0 et 1. Facultative, même raison. */
   confianceParChamp?: Record<string, number>;
+  /**
+   * Les champs que le sudoku a lus sur cette lecture, inscrits dans la MÊME transaction :
+   * une pièce « lue » sans ses champs n'était ni complète, ni relisible.
+   */
+  champsLus?: ChampsLusAInscrire | null;
 }
 
 /** Ce qu'une relecture doit savoir avant de payer un modèle. */
@@ -2667,6 +2672,7 @@ export const capture = {
     );
 
     await projeterLesArticles(db, input);
+    if (input.champsLus) await capture.inscrireChampsLus(db, input.champsLus);
     return { extractionId: rows[0]?.r?.extraction_id ?? null };
   },
 
@@ -2761,6 +2767,7 @@ export const capture = {
     );
 
     await projeterLesArticles(db, input, true);
+    if (input.champsLus) await capture.inscrireChampsLus(db, input.champsLus);
     return { extractionId: rows[0]?.r?.extraction_id ?? null };
   },
 

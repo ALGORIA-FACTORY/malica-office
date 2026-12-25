@@ -590,13 +590,13 @@ export async function readPieceFlow(
   }
 
   const { lecture: aPersister, flags } = lectureAPersister(pieceId, contexte.packId, read, built);
+  // Les champs du sudoku, pour la lecture RETENUE seulement, dans la même transaction que
+  // son plan de jetons : tout s'inscrit, ou rien, et la lecture se rejoue ou dit son échec.
   await tracerLaPersistance(pieceId, "premiere", built, decimalesDe(built), () =>
-    api.rpc<{ extractionId: string | null }>("capture", "persisterLecture", [aPersister]),
+    api.rpc<{ extractionId: string | null }>("capture", "persisterLecture", [
+      { ...aPersister, champsLus: sudoku.champsAInscrire(read) },
+    ]),
   );
-
-  // Les champs du sudoku, pour la lecture RETENUE seulement, et une fois son
-  // plan de jetons persisté : leurs citations pointent dans ce plan-là.
-  await sudoku.inscrire(read);
 
   /*
    * La relecture s'inscrit APRÈS la lecture qu'elle relit : la base en tire
@@ -1022,7 +1022,7 @@ async function relire(
   try {
     await tracerLaPersistance(pieceId, "relecture", construite, decimalesDe(construite), () =>
       api.rpc<{ extractionId: string | null }>("capture", "persisterRelecture", [
-        { ...lecture, travailId },
+        { ...lecture, travailId, champsLus: sudoku.champsAInscrire(seconde) },
       ]),
     );
   } catch (e: unknown) {
@@ -1033,7 +1033,6 @@ async function relire(
     }
     throw e;
   }
-  await sudoku.inscrire(seconde);
   await api.rpc<{ verdict: string }>("capture", "analyser", [pieceId]);
   return { motif: "relecture.retenue", detail };
 }
