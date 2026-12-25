@@ -539,6 +539,7 @@
     "reglerCompteDeService",
     "reglerConseilCite",
     "reglerDesignation",
+    "reglerEnvoiDeLaLecture",
     "reglerFacturationAuto",
     "reglerFactures",
     "reglerFonction",
