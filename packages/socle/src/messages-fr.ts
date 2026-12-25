@@ -371,6 +371,8 @@ export const fr = {
   "pme.refus.organisation_sans_licence":
     "Ce dossier n'a pas d'abonnement actif : je range les pièces, je ne les lis pas encore.",
   "pme.refus.piece_deja_lue": "Cette pièce a déjà été lue : sa relecture ne coûte rien.",
+  "pme.refus.relectures_du_jour":
+    "Lue plusieurs fois aujourd'hui sans résultat : reprenez la photo, ou réessayez demain.",
   "pme.refus.piece_remplacee": "Une nouvelle photo a remplacé celle-ci : c'est elle qui se lit.",
   "pme.refus.autre": "Je n'ai pas lu cette pièce, et la raison ne m'est pas connue.",
   "pme.refus.le": "Refusée le {date}",
@@ -3037,6 +3039,8 @@ export const fr = {
   "refus.avoir.validation_par_un_autre":
     "La double validation demande une seconde personne : vous ne pouvez pas valider votre propre demande.",
   "refus.annonce.introuvable": "Cette annonce de changement de prix est introuvable.",
+  "refus.lecture.relectures_du_jour":
+    "Lue plusieurs fois aujourd'hui sans résultat : reprenez la photo, ou réessayez demain.",
   "refus.lecture.refusee": "La lecture de cette pièce est refusée pour ce dossier.",
   "refus.lecture.champ_inconnu":
     "Ce champ ou cette grille n’existe pas au référentiel à la date de la pièce.",

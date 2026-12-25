@@ -10,6 +10,7 @@
  *   gardée (R7) la première lecture reste inscrite ;
  *   la personne ce qu'elle a précisé l'emporte sur la relecture ;
  *   protégée    une lecture qui a trouvé quelque chose ne se relit toujours pas ;
+ *   bornée      au-delà du nombre admis par jour, la demande est refusée et dit pourquoi ;
  *   transmise   une pièce chez la comptabilité ne se relit plus.
  *
  *   node --experimental-strip-types --import ./src/garde-base-de-test.ts \
@@ -201,6 +202,39 @@ describe("une lecture vide se relit", { skip: !BASE_CONFIGUREE }, () => {
     assert.equal(encore.deja, false);
     await lireParLaFile(piece, vide);
     assert.equal(await compter("facturation.lectures", piece), 1);
+  });
+
+  it("au-delà du nombre admis par jour, « Relire » est refusé et dit pourquoi", async () => {
+    const { rows } = await admin.query<{ max: number }>(
+      `select value_num::int as max from ref.socle_params
+        where code = 'lecture.relectures_par_jour_max'`,
+    );
+    const max = rows[0]!.max;
+    const piece = await pieceLueVide();
+    for (let i = 1; i < max; i += 1) {
+      await demander(piece);
+      await lireParLaFile(piece, vide);
+    }
+    await assert.rejects(demander(piece), /refus\.lecture\.relectures_du_jour/);
+    // La porte directe refuse aussi, avant tout lecteur.
+    await assert.rejects(
+      readPieceFlow(api(), piece, lecteurs([])),
+      (e: unknown) => e instanceof LectureRefusee && e.motif === "relectures_du_jour",
+    );
+    assert.equal(await compter("capture.extractions", piece), max);
+
+    // Le lendemain, la pièce se relit : la borne est celle d'une journée, pas de la pièce.
+    await admin.query("alter table capture.extractions disable trigger user");
+    try {
+      await admin.query(
+        "update capture.extractions set created_at = created_at - interval '25 hours' where piece_id = $1",
+        [piece],
+      );
+    } finally {
+      await admin.query("alter table capture.extractions enable trigger user");
+    }
+    assert.equal((await demander(piece)).deja, false);
+    await lireParLaFile(piece, vide);
   });
 
   it("ce que la personne a précisé l'emporte sur la relecture", async () => {
