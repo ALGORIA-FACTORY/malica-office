@@ -102,7 +102,7 @@ describe("un règlement dit vrai", { skip: !BASE_CONFIGUREE }, () => {
               ...(devise === null ? {} : { devise: devise.code }),
               montants: {
                 bases: [],
-                tva: [],
+                tva: null,
                 ttc: Math.round(Number(ttc) * (devise?.unite ?? 1000)),
                 ...(retenue === null ? {} : { retenue: Math.round(Number(retenue) * 1000) }),
               },
@@ -588,6 +588,26 @@ describe("un règlement dit vrai", { skip: !BASE_CONFIGUREE }, () => {
       [850_000],
     );
     await assert.rejects(() => regler(facture, "especes", 1), /paiement\.depasse_le_total/);
+  });
+
+  it("après un avoir, la retenue porte sur le net, et ne le dépasse pas", async () => {
+    const proposer = (paiement: string, baseReglee: string) =>
+      rpc("office", "propositionDeReglement", paiement, {
+        codes: ["RAS_MARCHES_TAUX_REDUIT_1"],
+        baseReglee,
+        justification: "Certificat RS-AVOIR",
+      }) as Promise<{ ok: boolean; raison?: string; retenue?: { montant?: string } }>;
+    // 1 100 moins un avoir de 200 : 900 à régler, dont 9 retenus et 891 versés.
+    const juste = await factureEtAvoirs("avoir-retenue", "1100.000", "200.000");
+    await regler(juste.facture, "virement", 891_000);
+    const r = await proposer((await vivants(juste.facture))[0]!.id, "900.000");
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal(r.retenue?.montant, "9.000");
+    // Les 900 versés en entier : une retenue de plus éteindrait davantage que la dette.
+    const trop = await factureEtAvoirs("avoir-trop", "1100.000", "200.000");
+    await regler(trop.facture, "virement", 900_000);
+    const refus = await proposer((await vivants(trop.facture))[0]!.id, "909.091");
+    assert.equal(refus.raison, "refus.ecriture.reglement_trop_regle", JSON.stringify(refus));
   });
 
   it("deux avoirs se cumulent, et un avoir ne réduit qu'une seule facture", async () => {

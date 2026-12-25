@@ -1920,6 +1920,15 @@ function EcritureDuReglement({
     motifExige: r.retenue.cas === "a_confirmer",
   });
 
+  /** Le seuil d'une retenue choisie que cette facture seule n'atteint pas. */
+  const sousLeSeuil = r.tauxDisponibles.find(
+    (x) =>
+      codes.includes(x.code) &&
+      x.seuil != null &&
+      r.ttc !== null &&
+      Number(r.ttc) < Number(x.seuil),
+  )?.seuil;
+
   const ecriture = (
     <div className="cb-rv-carte">
       <div className="cb-rv-tete">
@@ -2003,6 +2012,13 @@ function EcritureDuReglement({
                 {x.libelle}
               </label>
             ))}
+          {sousLeSeuil ? (
+            <p className="text-[11.5px] text-muted-foreground">
+              {t("cab.retenue.sousLeSeuil", {
+                seuil: montantEtDevise(montant(sousLeSeuil, locale), r.ecriture.devise),
+              })}
+            </p>
+          ) : null}
           {codes.length ? (
             <>
               <label className="block text-[12px]">
@@ -2128,6 +2144,11 @@ function EcritureDuReglement({
                   ),
                 },
               )}
+        </p>
+      ) : null}
+      {r.change && !r.inscrite && r.ecriture.lignes.some((l) => l.role === "fournisseur") ? (
+        <p className="my-2 text-[12px] text-signal-warn">
+          {t("cab.reglement.change.fournisseurEtranger")}
         </p>
       ) : null}
       {r.change?.exerciceClosDepuis ? (

@@ -1972,7 +1972,11 @@ export const en: Dict = {
   "cab.reglement.change.gain": "Exchange gain: {montant}.",
   "cab.reglement.change.aucun": "No exchange difference.",
   "cab.reglement.change.exerciceClos":
-    "A financial year has closed since the invoice: if the debt was revalued at closing, record this payment as a free entry.",
+    "A financial year has closed since the invoice: if the debt was revalued at closing and not reversed at opening, record this payment as a free entry.",
+  "cab.reglement.change.fournisseurEtranger":
+    "Service from a foreign supplier: the tax and VAT to withhold are not calculated here. Check before posting.",
+  "cab.retenue.sousLeSeuil":
+    "Below the {seuil} threshold: withhold only if one payment settles several invoices that reach it together.",
   "cab.retenue.manqueJustification": "To post: write the justification, then check the entry.",
   "cab.retenue.manqueVerification": "To post: check the entry first.",
   "cab.retenue.nonGardee":
@@ -2776,7 +2780,6 @@ export const en: Dict = {
   "refus.retenue.en_double": "A withholding is not counted twice.",
   "refus.retenue.hors_referentiel": "This withholding is not set up at the payment date.",
   "refus.retenue.meme_famille": "Two withholdings of the same kind cannot be combined here.",
-  "refus.retenue.seuil_non_atteint": "The threshold for this withholding is not reached.",
   "refus.retenue.assiette": "The withholding base exceeds the gross amount settled.",
   "refus.retenue.tva_requise": "The VAT on the amount settled is needed.",
   "refus.retenue.tva_trop_grande": "The VAT settled exceeds the invoice VAT or the gross amount.",

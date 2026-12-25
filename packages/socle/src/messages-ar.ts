@@ -1913,7 +1913,11 @@ export const ar: Dict = {
   "cab.reglement.change.gain": "ربح صرف: {montant}.",
   "cab.reglement.change.aucun": "لا فارق صرف.",
   "cab.reglement.change.exerciceClos":
-    "أُقفلت سنة مالية منذ الفاتورة: إذا أُعيد تقييم الدين عند الإقفال، سجّلوا هذه الدفعة بقيد حر.",
+    "أُقفلت سنة مالية منذ الفاتورة: إذا أُعيد تقييم الدين عند الإقفال ولم يُعكس القيد عند الافتتاح، سجّلوا هذه الدفعة بقيد حر.",
+  "cab.reglement.change.fournisseurEtranger":
+    "خدمة من مزوّد أجنبي: الضريبة والأداء على القيمة المضافة الواجب خصمهما لا يُحتسبان هنا. للتحقق قبل التسجيل.",
+  "cab.retenue.sousLeSeuil":
+    "دون الحد الأدنى {seuil}: لا يُجرى الخصم إلا إذا سدّدت دفعة واحدة عدة فواتير تبلغه مجتمعة.",
   "cab.retenue.manqueJustification": "للتسجيل: اكتبوا التبرير ثم تحققوا من القيد.",
   "cab.retenue.manqueVerification": "للتسجيل: تحققوا من القيد أولاً.",
   "cab.retenue.nonGardee":
@@ -2675,7 +2679,6 @@ export const ar: Dict = {
   "refus.retenue.en_double": "لا يُحتسب الخصم مرتين.",
   "refus.retenue.hors_referentiel": "هذا الخصم غير موجود في الإعدادات في تاريخ الدفع.",
   "refus.retenue.meme_famille": "لا يُجمع هنا بين خصمين من النوع نفسه.",
-  "refus.retenue.seuil_non_atteint": "لم يُبلغ الحد الأدنى لهذا الخصم.",
   "refus.retenue.assiette": "يتجاوز أساس الخصم المبلغ الخام المسدَّد.",
   "refus.retenue.tva_requise": "يلزم مبلغ الأداء على القيمة المضافة للجزء المسدَّد.",
   "refus.retenue.tva_trop_grande":

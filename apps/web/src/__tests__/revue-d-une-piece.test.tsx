@@ -438,6 +438,26 @@ describe("revue d'une pièce", () => {
     expect(await bouton("cab.review.reglement.inscrire")).toBeTruthy();
   });
 
+  it("une retenue choisie sous son seuil dit le cas du paiement groupé", async () => {
+    api.paiements.mockResolvedValue([paiement("paiement")]);
+    api.reglement.mockResolvedValue({
+      ...reglement({ cas: "sans_objet" }),
+      ttc: "600.000",
+      paye: "591.000",
+      tauxDisponibles: [
+        { code: "RAS", taux: "0.015", libelle: "RAS 1,5 %", famille: "ir", seuil: "1000.0" },
+      ],
+    });
+    monter();
+    await ouvrirLesReglements();
+    fireEvent.click(await bouton("cab.retenue.declarer"));
+    expect(screen.queryByText("cab.retenue.sousLeSeuil")).toBeNull();
+    fireEvent.change(screen.getByRole("combobox", { name: "cab.retenue.withholding" }), {
+      target: { value: "RAS" },
+    });
+    expect(await screen.findByText("cab.retenue.sousLeSeuil")).toBeTruthy();
+  });
+
   it("une retenue imprimée et non gardée se signale, sans se pré-remplir", async () => {
     api.paiements.mockResolvedValue([paiement("paiement")]);
     api.reglement.mockResolvedValue({

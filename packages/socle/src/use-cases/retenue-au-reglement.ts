@@ -150,8 +150,8 @@ export function constaterLaRetenue(e: EntreeRetenue): ConstatDeRetenue {
     const famille = t.famille ?? "ir";
     if (familles.has(famille)) return refuse("refus.retenue.meme_famille");
     familles.add(famille);
-    const seuil = t.seuil !== undefined ? t.seuil : e.seuil;
-    if (seuil !== null && ttc.lt(D(seuil))) return refuse("refus.retenue.seuil_non_atteint");
+    // Le seuil de la facture ne refuse pas : un seul paiement qui règle plusieurs factures l'atteint
+    // aussi (CIRPPIS art. 52-I-g ; notes communes 8/2007 et 4/2014). La justification le dit.
     let base = q.assietteIR ? decimal(q.assietteIR) : brut;
     if (base.lte(0) || base.gt(brut)) return refuse("refus.retenue.assiette");
     if (t.base === "tva") {

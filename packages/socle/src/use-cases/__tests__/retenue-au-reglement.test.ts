@@ -208,6 +208,19 @@ describe("sous le seuil, aucune question", () => {
       }),
     ).toMatchObject({ cas: "operee", montant: "50.000" });
   });
+  it("sous le seuil, un paiement groupé qui l'atteint se déclare (note commune 4/2014)", () => {
+    // Deux factures de 600 réglées par un seul virement : chacune porte sa part de la retenue.
+    const part = {
+      ...BASE,
+      ttc: "600.000",
+      paye: "591.000",
+      qualification: { ...q, baseReglee: "600.000", justification: "Virement groupé de 1 200" },
+    };
+    expect(constaterLaRetenue(part)).toMatchObject({ cas: "operee", montant: "9.000" });
+    expect(() =>
+      constaterLaRetenue({ ...part, qualification: { ...part.qualification, justification: "" } }),
+    ).toThrow(/refus\.retenue\.justification/);
+  });
   it("sous le seuil, « sans retenue » n'exige aucun texte", () => {
     expect(
       constaterLaRetenue({

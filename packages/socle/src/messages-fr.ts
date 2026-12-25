@@ -2040,7 +2040,11 @@ export const fr = {
   "cab.reglement.change.gain": "Gain de change : {montant}.",
   "cab.reglement.change.aucun": "Aucun écart de change.",
   "cab.reglement.change.exerciceClos":
-    "Un exercice s’est clos depuis la facture : si la dette a été réévaluée à la clôture, passez ce règlement en écriture libre.",
+    "Un exercice s’est clos depuis la facture : si la dette a été réévaluée à la clôture, sans extourne à l’ouverture, passez ce règlement en écriture libre.",
+  "cab.reglement.change.fournisseurEtranger":
+    "Service d’un fournisseur étranger : l’impôt et la TVA à retenir ne sont pas calculés ici. À vérifier avant d’inscrire.",
+  "cab.retenue.sousLeSeuil":
+    "Sous le seuil de {seuil} : à retenir seulement si un même paiement règle plusieurs factures qui l’atteignent ensemble.",
   "cab.retenue.manqueJustification":
     "Pour inscrire : écrivez la justification, puis vérifiez l’écriture.",
   "cab.retenue.manqueVerification": "Pour inscrire : vérifiez d’abord l’écriture.",
@@ -2864,7 +2868,6 @@ export const fr = {
   "refus.retenue.en_double": "Une retenue ne se compte pas deux fois.",
   "refus.retenue.hors_referentiel": "Cette retenue n’est pas au paramétrage à la date du paiement.",
   "refus.retenue.meme_famille": "Deux retenues de même nature ne se cumulent pas ici.",
-  "refus.retenue.seuil_non_atteint": "Le seuil de cette retenue n’est pas atteint.",
   "refus.retenue.assiette": "La base de la retenue dépasse la part brute réglée.",
   "refus.retenue.tva_requise": "La TVA de la part réglée est nécessaire.",
   "refus.retenue.tva_trop_grande": "La TVA réglée dépasse la TVA de la facture ou la part brute.",
