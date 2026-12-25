@@ -22,7 +22,11 @@ interface Exemple {
   provenance: string;
   qualification: string;
   usage: string;
-  attendu: { champs: Record<string, { page: number; ordinal: number; ordinalEnd?: number }> };
+  attendu: {
+    champs: Record<string, { page: number; ordinal: number; ordinalEnd?: number }>;
+    droits: Record<string, { page: number; ordinal: number; ordinalEnd?: number }>;
+    codes_de_taux: string[];
+  };
 }
 
 describe("la base apprend après l'accord du comptable", { skip: !BASE_CONFIGUREE }, () => {
@@ -50,7 +54,7 @@ describe("la base apprend après l'accord du comptable", { skip: !BASE_CONFIGURE
   });
 
   /** Une facture d'achat lue, rangée dans la société : pas encore transmise. */
-  const lue = async (opts: Parameters<typeof lectureDEssai>[0] = {}) => {
+  const lue = async (opts: Parameters<typeof lectureDEssai>[0] = {}, sansTaux = false) => {
     n += 1;
     const l = lectureDEssai({ clientMf: mfDuDossier, numero: `APPREND-${n}`, ...opts });
     const p = (await s.fait("amel", "capture.enregistrer", {
@@ -73,7 +77,7 @@ describe("la base apprend après l'accord du comptable", { skip: !BASE_CONFIGURE
               packId: s.pack,
               tokens: l.tokens,
               contract: "extract.v1",
-              extract: l.extract,
+              extract: sansTaux ? { ...l.extract, lines: [] } : l.extract,
               citations: l.citations,
               flags: [],
               articles: ARTICLES_D_ESSAI,
@@ -221,5 +225,41 @@ describe("la base apprend après l'accord du comptable", { skip: !BASE_CONFIGURE
     await valider(id);
     assert.equal(await appris(), seuil);
     assert.equal(await generations(), 1);
+  });
+
+  it("le timbre, le FODEC et le code de taux s'apprennent de l'écriture validée", async () => {
+    const id = await lue();
+    await transmettre(id);
+    await valider(id);
+    const [e] = await exemples(id);
+    assert.ok(e);
+    assert.deepEqual(e.attendu.droits, { DROIT_TIMBRE: { page: 1, ordinal: 10 } });
+    assert.deepEqual(e.attendu.codes_de_taux, ["TVA19"]);
+
+    // Le FODEC d'un achat rejoint la charge par défaut : l'écriture le garde sous son libellé.
+    const deux = await lue({
+      ht: ["1", "234,600"],
+      fodec: "12,346",
+      tva: "236,920",
+      ttc: ["1", "484,866"],
+    });
+    await transmettre(deux);
+    await valider(deux);
+    const [f] = await exemples(deux);
+    assert.ok(f);
+    assert.deepEqual(f.attendu.droits, {
+      DROIT_TIMBRE: { page: 1, ordinal: 10 },
+      FODEC: { page: 1, ordinal: 13 },
+    });
+  });
+
+  it("une facture sans TVA garde le code que le jugement a retenu", async () => {
+    // Une TVA nulle n'a pas de ligne : l'écriture ne porte aucun code de taux.
+    const id = await lue({ tva: "0,000", ttc: ["1", "235,560"] }, true);
+    await s.fait("amel", "capture.corrigerLeChamp", id, "totals.tax_code", "EXO");
+    await transmettre(id);
+    await valider(id);
+    const [e] = await exemples(id);
+    assert.deepEqual(e?.attendu.codes_de_taux, ["EXO"]);
   });
 });
