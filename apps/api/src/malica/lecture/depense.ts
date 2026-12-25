@@ -61,9 +61,9 @@ export class Depense {
     }
   }
 
-  /** Les appels notés depuis `depuis` ne servent finalement pas. Le premier motif reste. */
-  perdre(depuis: number, motif: string): void {
-    for (const a of this.#appels.slice(depuis)) a.perdu ??= motif;
+  /** Les appels notés de `depuis` à `avant` ne servent finalement pas. Le premier motif reste. */
+  perdre(depuis: number, motif: string, avant: number = this.nombre): void {
+    for (const a of this.#appels.slice(depuis, avant)) a.perdu ??= motif;
   }
 
   get nombre(): number {
