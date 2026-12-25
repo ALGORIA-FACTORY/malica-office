@@ -71,7 +71,7 @@
     "reglage_sujet_risque": "select code from ref.reglages_comptables_sujets",
     "reglage_sujet_texte": "select code from ref.reglages_comptables_sujets",
     "rejet_motif": "select code from ref.rejet_motifs",
-    "retenue_au_reglement": "select r.code from ref.jurisdiction_packs j cross join lateral (select valid_from as d from ref.fiscal_parameters where jurisdiction = j.jurisdiction union select current_date) dd cross join lateral ref.retenues_au_reglement(j.jurisdiction, dd.d) r",
+    "retenue_au_reglement": "select r.code from ref.jurisdiction_packs j cross join lateral (select valid_from as d from ref.fiscal_parameters where jurisdiction = j.jurisdiction union select current_date) dd cross join lateral ref.retenues_d_un_reglement(j.jurisdiction, dd.d) r",
     "sens_bancaire": "select code from ref.sens_des_mouvements",
     "stock_categorie": "select code from ref.stock_categories",
     "tva_declaration_ligne": "select code from ref.tva_declaration_lignes",
@@ -85,6 +85,7 @@
   },
   "messages_bruts": {},
   "refus_calcules": {
+    "public.reevaluation_constater": "Relève la clé que app.reevaluation_a_la_cloture rend dans sa colonne refus : l'écran la montre avant le geste (migration 20261231688000).",
     "plateforme.fiscalite_completer": "Relève la clé refus.fiscalite.* (rétroactive, déjà datée, pas un trou) levée par plateforme.fiscalite_combler sous MLM05 ou P0003, et la relève sous check_violation avec son détail : la clé est celle de la fonction appelée (migration 20261231398300).",
     "plateforme.fiscalite_saisir": "Relève la clé refus.fiscalite.* (rétroactive, déjà datée) ou refus.referentiel.ambigu levée par plateforme.fiscalite_publier sous MLM05 ou P0003, et la relève sous check_violation avec son détail : la clé est celle de la fonction appelée (migration 20261231398300).",
     "public.cabinet_ouvrir_dossier": "Lève v_refus, que rend public.identifiant_verifier : la clé refus.identifiant.invalide et ses valeurs (migration 20261130110000), comme public.create_organization.",
@@ -142,7 +143,8 @@
       "app.cours_de_change_une_fois",
       "app.cours_de_la_ligne_conforme",
       "app.cours_du_reglement",
-      "app.reglement_converti",
+      "app.dette_en_devise",
+      "app.reevaluation_a_la_cloture",
       "apps/api/src/depots/office.ts",
       "public.cours_de_change_saisir",
       "public.journal_du_jour_lire"

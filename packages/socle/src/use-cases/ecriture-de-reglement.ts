@@ -84,11 +84,11 @@ export interface EntreeReglement {
    * retient l'impôt ET une part de la TVA (20 octobre 2026). Prime sur
    * `retenue` quand les deux sont donnés.
    */
-  retenues?: Array<{ montant: string; compte: string; libelle: string }>;
+  retenues?: RetenueDuReglement[];
   /**
    * Un règlement en devise, dans les livres du dossier (25 décembre 2026) : `montant` est l'argent
    * au cours du règlement, `dette` ce qu'il éteint au cours de la facture. L'écart est une perte
-   * ou un gain de change, au compte que le référentiel lie à chacun. Aucune retenue ne s'y mêle.
+   * ou un gain de change, au compte que le référentiel lie à chacun. Les retenues y sont au cours du règlement.
    */
   change?: {
     dette: string;
@@ -99,6 +99,20 @@ export interface EntreeReglement {
     /** Ce que la ligne de trésorerie garde de sa conversion. */
     origine: OrigineEnDevise;
   } | null;
+}
+
+/** Une retenue, dans la devise des livres. */
+export interface RetenueDuReglement {
+  montant: string;
+  compte: string;
+  libelle: string;
+  /**
+   * La TVA d'un fournisseur non établi, due à l'État : ce compte la porte au débit, et la dette du
+   * fournisseur n'en change pas.
+   */
+  compteDeTva?: string;
+  /** Ce que la ligne garde de sa conversion, pour un règlement en devise. */
+  origine?: OrigineEnDevise;
 }
 
 /** D'où vient un montant converti : la devise, le montant, et le cours appliqué. */
@@ -190,19 +204,52 @@ export function construireReglement(e: EntreeReglement): EcritureDeReglement {
 
   // Une retenue (19 octobre) ou plusieurs (20 octobre : impôt ET TVA retenus
   // par un payeur public).
-  const rs = e.retenues ?? (e.retenue ? [e.retenue] : []);
+  const rs: RetenueDuReglement[] = e.retenues ?? (e.retenue ? [e.retenue] : []);
   for (const r of rs) {
     if (!montantPositif(r.montant))
       throw new ReglementIncomplet("refus.ecriture.reglement_retenue_invalide");
-    if (r.compte.trim() === "")
+    if (r.compte.trim() === "" || r.compteDeTva?.trim() === "")
       throw new ReglementIncomplet(
         refusAvecValeurs("refus.ecriture.reglement_retenue_sans_compte", { libelle: r.libelle }),
       );
   }
-  // La dette éteinte : le net réglé, plus les retenues.
-  const eteint = sommeDecimale([e.montant, ...rs.map((r) => exact(r.montant))], e.decimales);
+  // Ce qui éteint la dette : le net réglé, plus les retenues ; pas la TVA due à l'État.
+  const eteint = sommeDecimale(
+    [e.montant, ...rs.filter((r) => r.compteDeTva === undefined).map((r) => exact(r.montant))],
+    e.decimales,
+  );
+  // À l'achat, on la doit à l'État : crédit. À la vente, le client l'a versée pour nous : c'est une
+  // créance sur l'État, au débit.
+  const retenues: LigneDeReglement[] = rs.map((r) => ({
+    account_code: r.compte,
+    libelle: r.libelle,
+    debit: e.sens === "facture_vente" ? exact(r.montant) : zero,
+    credit: e.sens === "facture_vente" ? zero : exact(r.montant),
+    ...r.origine,
+  }));
+  const tvaDue: LigneDeReglement[] = rs.flatMap((r) =>
+    r.compteDeTva === undefined
+      ? []
+      : [
+          {
+            account_code: r.compteDeTva,
+            libelle: r.libelle,
+            debit: exact(r.montant),
+            credit: zero,
+            ...r.origine,
+          },
+        ],
+  );
 
-  if (e.change) return ecritureEnDevise(e, e.change, { exact, zero, montant, libelle });
+  if (e.change)
+    return ecritureEnDevise(e, e.change, {
+      exact,
+      zero,
+      montant,
+      eteint,
+      libelle,
+      autres: [...tvaDue, ...retenues],
+    });
 
   const tresorerie: LigneDeReglement = {
     account_code: e.tresorerieAccount,
@@ -218,14 +265,6 @@ export function construireReglement(e: EntreeReglement): EcritureDeReglement {
   };
 
   if (rs.length > 0) {
-    const retenues: LigneDeReglement[] = rs.map((r) => ({
-      account_code: r.compte,
-      libelle: r.libelle,
-      // À l'achat, on la doit à l'État : crédit. À la vente, le client l'a
-      // versée pour nous : c'est une créance sur l'État, au débit.
-      debit: e.sens === "facture_vente" ? exact(r.montant) : zero,
-      credit: e.sens === "facture_vente" ? zero : exact(r.montant),
-    }));
     return {
       journal: e.journalCode,
       dateEcriture: e.payeLe,
@@ -233,7 +272,7 @@ export function construireReglement(e: EntreeReglement): EcritureDeReglement {
       libelle,
       lignes:
         e.sens === "facture_achat"
-          ? [tiers, tresorerie, ...retenues]
+          ? [tiers, ...tvaDue, tresorerie, ...retenues]
           : [tresorerie, ...retenues, tiers],
     };
   }
@@ -260,16 +299,22 @@ export function construireReglement(e: EntreeReglement): EcritureDeReglement {
 function ecritureEnDevise(
   e: EntreeReglement,
   c: NonNullable<EntreeReglement["change"]>,
-  p: { exact: (v: string) => string; zero: string; montant: string; libelle: string },
+  p: {
+    exact: (v: string) => string;
+    zero: string;
+    montant: string;
+    /** L'argent et l'impôt retenu, au cours du règlement. */
+    eteint: string;
+    libelle: string;
+    autres: LigneDeReglement[];
+  },
 ): EcritureDeReglement {
-  if ((e.retenues?.length ?? 0) > 0 || e.retenue)
-    throw new ReglementIncomplet("refus.ecriture.reglement_retenue_en_devise");
   if (!montantPositif(c.dette))
     throw new ReglementIncomplet("refus.ecriture.reglement_dette_soldee");
   const achat = e.sens === "facture_achat";
   const dette = p.exact(c.dette);
   // Positif : une perte (payé plus, ou encaissé moins, que la dette inscrite).
-  const ecart = achat ? D(p.montant).minus(dette) : D(dette).minus(p.montant);
+  const ecart = achat ? D(p.eteint).minus(dette) : D(dette).minus(p.eteint);
   const perte = ecart.gt(0);
   const compte = perte ? c.comptePerte : c.compteGain;
   if (!ecart.isZero() && compte.trim() === "")
@@ -302,7 +347,7 @@ function ecritureEnDevise(
           ...au(perte, ecart.abs().toFixed(e.decimales)),
         },
       ];
-  const lignes = [...(achat ? [tiers, tresorerie] : [tresorerie, tiers]), ...change];
+  const lignes = [...(achat ? [tiers, tresorerie] : [tresorerie, tiers]), ...p.autres, ...change];
   return {
     journal: e.journalCode,
     dateEcriture: e.payeLe,

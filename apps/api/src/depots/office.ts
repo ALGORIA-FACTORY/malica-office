@@ -49,6 +49,12 @@ import {
 import { naturesDeLaVente } from "../scan/nature-de-vente.ts";
 import { propositionDePiece, propositionHorsDuReferentiel } from "../scan/proposition.ts";
 import { propositionDeReglement } from "../scan/reglement.ts";
+import {
+  annulerLaReevaluation,
+  inscrireLaReevaluation,
+  piecesAReevaluer,
+  reevaluationDeLaPiece,
+} from "../scan/reevaluation.ts";
 import { rejugerALOuverture, rejugerLesPieces, type BilanDuRejeu } from "../scan/rejeu.ts";
 
 import { dec } from "./decimal.ts";
@@ -1126,7 +1132,7 @@ export const office = {
   ) {
     const r = await propositionDeReglement(db, paiementId, qualificationLue(qualification));
     if (!r.ok) return r;
-    const { roles, ...proposition } = r;
+    const { roles, qualification: _inscrite, ...proposition } = r;
     const avecRole = <L extends { account_code: string }>(l: L) => ({
       ...l,
       role: roles.get(l.account_code) ?? null,
@@ -1229,6 +1235,39 @@ export const office = {
     return office.propositionDeReglement(db, paiementId);
   },
 
+  reevaluationDeLaPiece,
+  inscrireLaReevaluation,
+  annulerLaReevaluation,
+  piecesAReevaluer,
+
+  /** Le cours du jour de la clôture, au même geste et sous les mêmes règles que les autres. */
+  async saisirLeCoursDeCloture(
+    db: Requete,
+    pieceId: string,
+    taux: string,
+    unite: number,
+    derogation?: DerogationDeCours | null,
+  ) {
+    const d = DEROGATION.safeParse(derogation);
+    if (!COURS.safeParse({ taux, unite }).success || !d.success)
+      throw refusMetier("refus.cours.invalide");
+    const r = await reevaluationDeLaPiece(db, pieceId);
+    const source = r?.coursASaisir?.source ?? r?.cours?.source;
+    if (!r || !source) throw refusMetier("refus.cours.sans_objet");
+    if (r.ecritureId) throw refusMetier("refus.cours.ecriture_vivante");
+    await saisirAuNomDuDossier(db, {
+      dossier: r.dossier,
+      devise: r.devise,
+      versDevise: r.versDevise,
+      jour: r.cloture,
+      source,
+      taux,
+      unite,
+      derogation: d.data ?? null,
+    });
+    return reevaluationDeLaPiece(db, pieceId);
+  },
+
   /**
    * Inscrire le reglement propose. Rend l'identifiant de l'ecriture.
    *
@@ -1311,10 +1350,10 @@ export const office = {
         paiementId,
       }));
     // La qualification du jour est celle que l'inscription relira.
-    if (qualifiee)
+    if (r.qualification)
       await db.query(`select public.fait_consigner('reglement.qualifie', $1, $2::jsonb)`, [
         id,
-        JSON.stringify({ paiementId, qualification: qualifiee, retenue: r.retenue }),
+        JSON.stringify({ paiementId, qualification: r.qualification, retenue: r.retenue }),
       ]);
     return id;
   },

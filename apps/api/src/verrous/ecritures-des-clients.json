@@ -105,6 +105,8 @@
         "public.piece_renvoyer",
         "public.pv_envoyer",
         "public.recu_attester_paiements",
+        "public.reevaluation_annuler",
+        "public.reevaluation_constater",
         "public.referentiel_importer",
         "public.socle_ecriture_book",
         "public.socle_ecriture_propose",
@@ -691,6 +693,8 @@
         "public.immo_depreciation_constater",
         "public.immo_dotation_constater",
         "public.immo_sortir",
+        "public.reevaluation_annuler",
+        "public.reevaluation_constater",
         "public.socle_ecriture_contre_passer",
         "public.socle_ecriture_propose",
         "public.stocks_depreciation_constater",
@@ -711,6 +715,8 @@
         "public.immo_depreciation_constater",
         "public.immo_dotation_constater",
         "public.immo_sortir",
+        "public.reevaluation_annuler",
+        "public.reevaluation_constater",
         "public.socle_ecriture_contre_passer",
         "public.socle_ecriture_propose",
         "public.stocks_depreciation_constater",
@@ -725,12 +731,19 @@
         "public.immo_depreciation_constater",
         "public.immo_dotation_constater",
         "public.immo_sortir",
+        "public.reevaluation_annuler",
+        "public.reevaluation_constater",
         "public.socle_ecriture_book",
         "public.socle_ecriture_contre_passer",
         "public.socle_ecriture_review",
         "public.stocks_depreciation_constater",
         "public.stocks_inventaire_constater"
       ]
+    },
+    {
+      "objet": "socle.reevaluations_de_change",
+      "privilege": "INSERT",
+      "chemins": ["public.reevaluation_constater"]
     },
     {
       "objet": "stocks.depreciations",

@@ -2049,9 +2049,53 @@ export const en: Dict = {
   "cab.reglement.change.gain": "Exchange gain: {montant}.",
   "cab.reglement.change.aucun": "No exchange difference.",
   "cab.reglement.change.exerciceClos":
-    "A financial year has closed since the invoice: if the debt was revalued at closing and not reversed at opening, record this payment as a free entry.",
-  "cab.reglement.change.fournisseurEtranger":
-    "Service from a foreign supplier: the tax and VAT to withhold are not calculated here. Check before posting.",
+    "A closing has passed since the invoice, without revaluation: book it first, otherwise the whole exchange difference goes into the payment’s financial year.",
+  "cab.reglement.change.reevaluee": "The debt is at its last closing value.",
+  "cab.retenue.impotRetenu": "Tax withheld: {montant}, i.e. {livres}.",
+  "cab.retenue.tvaDue": "VAT due to the State: {montant}, i.e. {livres}.",
+  "cab.retenue.tvaDueDossier": "VAT due to the State: {montant}.",
+  "cab.retenue.convention": "Tax treaty rate, in % (optional)",
+  "cab.retenue.conventionAide":
+    "A tax residence certificate from the supplier is required. Without it, the general rate applies.",
+  "cab.retenue.tauxDeTva": "VAT rate",
+  "cab.retenue.choisir": "To choose",
+  "cab.retenue.partReglee": "Share of the invoice settled, in {devise}",
+  "cab.retenue.baseEnDevise": "Withholding base, in {devise}",
+  "cab.retenue.baseAvecTva":
+    "Proposed base: invoice plus VAT due, per common note 2/2015 and the TEJ specifications (09/2026). This is administrative doctrine: you can change it.",
+  "cab.retenue.tvaHorsTableau": "This VAT is not in the month’s VAT table: add it to the return.",
+  "cab.retenue.priseEnCharge": "Tax paid by the company on top of the invoice: use a free entry.",
+  "cab.cloture.titre": "Closing of {date}",
+  "cab.cloture.reste": "{montant} was still due that day.",
+  "cab.cloture.avant": "Book value: {montant}",
+  "cab.cloture.apres": "Closing value: {montant}",
+  "cab.cloture.detteMonte": "The debt goes up",
+  "cab.cloture.detteBaisse": "The debt goes down",
+  "cab.cloture.creanceMonte": "The receivable goes up",
+  "cab.cloture.creanceBaisse": "The receivable goes down",
+  "cab.cloture.longTerme":
+    "A debt due in more than one year, or a foreign-currency credit note not booked: use a free entry.",
+  "cab.cloture.inscrite": "Booked",
+  "cab.cloture.annuler": "Cancel the revaluation",
+  "cab.cloture.annulerNote": "A reverse entry is booked; nothing is erased.",
+  "cab.cloture.suite": "The next payment settles the debt at this value.",
+  "cab.dos.cloture.titre": "To revalue at {date}",
+  "cab.dos.cloture.sansDate": "To revalue at year end",
+  "refus.retenue.taux_de_convention":
+    "The treaty rate must be lower than the general rate of this withholding.",
+  "refus.reevaluation.reglements_d_abord":
+    "A payment made before the closing is not in the journal: book it first.",
+  "refus.reevaluation.avoir_d_abord":
+    "A credit note for this invoice is not in the journal: book it first, or use a free entry.",
+  "refus.reevaluation.cours_a_saisir": "The closing-day rate is missing.",
+  "refus.reevaluation.reglement_inscrit":
+    "A payment is already booked on this value: cancel it first.",
+  "refus.reevaluation.annuler_d_abord":
+    "This debt was revalued at the closing: cancel the revaluation first.",
+  "refus.reevaluation.exercice_clos":
+    "A more recent closing has passed: this revaluation can no longer be cancelled.",
+  "refus.reevaluation.a_relire":
+    "The value changed since it was displayed: check it again, then book.",
   "cab.retenue.sousLeSeuil":
     "Below the {seuil} threshold: withhold only if one payment settles several invoices that reach it together.",
   "cab.retenue.manqueJustification": "To post: write the justification, then check the entry.",
@@ -2825,8 +2869,6 @@ export const en: Dict = {
     "The invoice must be fully read before the payment entry is proposed.",
   "refus.ecriture.reglement_precision": "An amount has more decimals than its currency allows.",
   "refus.ecriture.reglement_compte_du_tiers": "The posted third-party account has to be checked.",
-  "refus.ecriture.reglement_retenue_en_devise":
-    "Withholding on a foreign-currency payment is posted as a free entry: accounting sets its rate.",
   "refus.ecriture.reglement_comptes_de_retenue":
     "Several withholding tax accounts are set up: specify the one for this file.",
   "refus.ecriture.reglement_devises_melees":

@@ -772,12 +772,15 @@ export const banque = {
            select sum(l.debit) as total from ecriture_lignes_v l where l.ecriture_id = e.id
          ) t
          left join lateral (
-           -- Les règlements et les avoirs rattachés, dans la devise de la pièce ; une facture en
-           -- devise les ramène à ses livres au cours où elle a été inscrite.
-           select app.arrondi_au_pair(
-                    (s.eteint_mineur + s.avoirs_mineur)
-                    * case when s.devise = e.devise then 1 / power(10::numeric, d.exposant)
-                           else t.total / nullif(s.total_mineur, 0) end, d.exposant) as eteint
+           -- Les règlements et les avoirs rattachés ; une facture en devise dit ce que sa dette
+           -- vaut encore dans les livres, réévaluée si une clôture est passée.
+           select coalesce(
+                    (select t.total - (v.valeur_ouverte - v.valeur_avoirs)
+                       from app.dette_en_devise(p.id) v where s.devise <> e.devise),
+                    app.arrondi_au_pair(
+                      (s.eteint_mineur + s.avoirs_mineur)
+                      * case when s.devise = e.devise then 1 / power(10::numeric, d.exposant)
+                             else t.total / nullif(s.total_mineur, 0) end, d.exposant)) as eteint
              from app.solde_de_la_piece(p.id) s
              join ref.devises d on d.code = e.devise
          ) r on true

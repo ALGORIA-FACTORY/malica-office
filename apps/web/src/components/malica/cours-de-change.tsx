@@ -21,6 +21,7 @@ import type {
   DerogationDeCours,
   PropositionDePiece,
   PropositionDeReglement,
+  ReevaluationDeCloture,
 } from "@malica/socle/ports/repositories";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -242,6 +243,31 @@ export function CoursDuReglement({
   );
 }
 
+/** Le cours du jour de la clôture, pour réévaluer une facture en devise encore ouverte. */
+export function CoursDeCloture({
+  pieceId,
+  reevaluation: r,
+  onRelu,
+}: {
+  pieceId: string;
+  reevaluation: ReevaluationDeCloture;
+  onRelu: () => Promise<unknown>;
+}) {
+  return (
+    <CarteDuCours
+      aSaisir={r.coursASaisir}
+      applique={r.cours && { devise: r.devise, vers: r.versDevise, cours: r.cours }}
+      raison={null}
+      // Une écriture inscrite porte son cours : il ne se corrige plus ici.
+      corrigeable={!r.ecritureId}
+      onSaisir={async (c) => {
+        await office().office.saisirLeCoursDeCloture(pieceId, c.taux, c.unite, c.derogation);
+        await onRelu();
+      }}
+    />
+  );
+}
+
 function CarteDuCours({
   aSaisir,
   applique,
@@ -304,7 +330,10 @@ function CarteDuCours({
         </p>
       ) : (
         <div className={corrigeable ? "grid grid-cols-2 items-center gap-2.5" : undefined}>
-          <p className="num flex items-center text-[13px]" dir="auto">
+          <p
+            className="num flex min-w-0 items-center text-[13px] [overflow-wrap:anywhere]"
+            dir="auto"
+          >
             {t("cab.cours.applique", {
               unite: String(applique!.cours.unite),
               devise,
