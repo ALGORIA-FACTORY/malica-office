@@ -760,7 +760,7 @@ describe("sudoku — la sélection rendue", () => {
     );
   });
 
-  it("une valeur sans citation s'inscrit nulle, avec son statut (R2)", () => {
+  it("une valeur prouvée sans citation s'inscrit nulle et déduite, jamais lue (R2)", () => {
     const lignes: SortieDuSudoku["lignes"] = {
       statut: "prouve",
       taux_par_base: "ligne",
@@ -784,7 +784,7 @@ describe("sudoku — la sélection rendue", () => {
         rang: 1,
         instance: null,
         valeur: null,
-        statut: "prouve",
+        statut: "deduit",
         citations: [],
       },
     );

@@ -1336,13 +1336,16 @@ export function resoudreLaPiece(
       roles.ht ? (o.champs[roles.ht]?.valeur ?? null) : null,
       (roles.tva ? (o.champs[roles.tva]?.instances ?? []) : []).map((i) => [i.taux, i.valeur]),
     ]);
+  // Une mise en page qui admet plusieurs lectures les admet encore quand sa voisine n'en trouve
+  // qu'une : tant que plusieurs solutions restent, aucun montant n'est prouvé.
+  const plusieurs = entieres.find((j) => j.sortie.issue === "ambigue");
+  if (prouvees.length > 0 && plusieurs) return plusieurs.sortie;
   if (prouvees.length === 0) {
     // Une variante dont les chiffres ferment mais que les lettres contredisent : la pièce
     // est signalée, et c'est ce qu'on en dit d'abord.
     const signalee = entieres.find((j) => j.sortie.issue === "signalee");
     if (signalee) return { ...signalee.sortie, variante: signalee.variante };
-    const ambigue = entieres.find((j) => j.sortie.issue === "ambigue");
-    if (ambigue) return ambigue.sortie;
+    if (plusieurs) return plusieurs.sortie;
     // Le noyau seul ferme : ses champs sortent prouvés, avec leurs citations, mais la pièce
     // n'est PAS prouvée (`aucune`) : ni court-circuit du rattrapage ni de la relecture de
     // nuit, ni écriture proposée sur cette seule base. Les autres montants restent signalés
@@ -1353,7 +1356,7 @@ export function resoudreLaPiece(
     const noyau = retenus[0];
     if (noyau) {
       if (retenus.some((j) => empreinte(j.sortie) !== empreinte(noyau.sortie))) {
-        return { ...noyau.sortie, issue: "ambigue", solutions: retenus.length };
+        return enDesaccord(noyau.sortie, retenus.length);
       }
       return { ...noyau.sortie, issue: "aucune", variante: noyau.variante };
     }
@@ -1408,10 +1411,25 @@ export function resoudreLaPiece(
     prouvees.some((j) => empreinte(j.sortie) !== empreinte(premiere.sortie)) ||
     fideles.some((j) => seContredisent(j.sortie, premiere.sortie))
   ) {
-    return { ...premiere.sortie, issue: "ambigue", solutions: prouvees.length };
+    return enDesaccord(premiere.sortie, prouvees.length);
   }
   return { ...premiere.sortie, variante: premiere.variante };
 }
+
+/** Deux lectures prouvées qui ne disent pas les mêmes montants : plus aucun n'est prouvé. */
+function enDesaccord(s: SortieDuSudoku, solutions: number): SortieDuSudoku {
+  return {
+    ...s,
+    issue: "ambigue",
+    solutions,
+    champs: sansChampProuve(s.champs),
+    ...(s.lignes ? { lignes: lignesSansPreuve(s.lignes) } : {}),
+  };
+}
+
+/** Des lignes prouvées par un total qui ne l'est plus : elles restent lues, à vérifier. */
+const lignesSansPreuve = (l: NonNullable<SortieDuSudoku["lignes"]>) =>
+  l.statut === "prouve" ? { ...l, statut: "signale" as const } : l;
 
 /** Les paires de champs que la grille déclare égales quand elles citent le même jeton. */
 function egalitesDeLaGrille(grille: Grille): Set<string> {
@@ -1499,8 +1517,7 @@ export function jetonPartage(sorties: readonly SortieDuSudoku[], grille: Grille)
 /** Une lecture écartée par une garde de la pièce : plus rien n'y est prouvé. */
 function sansPreuve(s: SortieDuSudoku, garde: string, jeton: string): SortieDuSudoku {
   const champs = sansChampProuve(s.champs);
-  const lignes =
-    s.lignes?.statut === "prouve" ? { ...s.lignes, statut: "signale" as const } : s.lignes;
+  const lignes = s.lignes && lignesSansPreuve(s.lignes);
   return {
     ...s,
     issue: "aucune",
@@ -1841,7 +1858,14 @@ export function champsLusAInscrire(
     instance: place.instance ?? null,
     valeur: citations.length > 0 ? valeur : null,
     citations,
-    ...avecSonAvertissement(champ, citations.length > 0 ? valeur : null, statut, contexte),
+    // Une valeur prouvée que nul jeton n'imprime (le taux d'une ligne sans colonne de TVA) est
+    // déduite, jamais lue.
+    ...avecSonAvertissement(
+      champ,
+      citations.length > 0 ? valeur : null,
+      citations.length === 0 && statut === "prouve" ? "deduit" : statut,
+      contexte,
+    ),
   });
 
   // Une valeur prouvée au prix d'un chiffre SUBSTITUÉ (« 7,000 » retenu 1,000) n'est pas ce que
