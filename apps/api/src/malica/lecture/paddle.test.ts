@@ -17,12 +17,14 @@ import { PanneFournisseur, qualifierEchec } from "../../fabrique/travaux-executi
 
 import {
   SecondLecteurOccupe,
+  geometrieDeLaPage,
   lecteursDuSecondLecteur,
   lireAvecPaddle,
   moteurDuSecondLecteur,
   relireDesCellules,
   secondLecteurDisponible,
 } from "./paddle.ts";
+import { relever, type PageLue } from "./vision.ts";
 
 /** La borne de lecture des épreuves : celle du pack de test (`lecture.cote_de_lecture`). */
 const COTE = 1600;
@@ -439,6 +441,49 @@ describe("le second lecteur", () => {
       assert.deepEqual(lues?.[0]?.caracteres, [0.99, 0.4, 0.99, 0.99, 0.99, 0.99]);
       // une liste qui ne compte pas un nombre par caractère n'est pas lue
       assert.deepEqual(lues?.[1], { texte: "12", confiance: 0.9 });
+    });
+
+    it("une page remise droite garde ses quarts de tour, et sa relecture les refait", async () => {
+      process.env["OCR_URL"] = "http://ocr:8000";
+      delete process.env["QWEN_API_KEY"];
+      // une image reçue couchée : la page lue est droite, l'homographie la ramène dans l'image
+      const versLaPhoto = [0, -1, 1, 1, 0, 0, 0, 0, 1];
+      serviceQuiNote(
+        () =>
+          `${JSON.stringify({ vague: 2, lignes: [ligne], cote: 1600, quart: 1, vers_la_photo: versLaPhoto })}\n`,
+      );
+      const releve = await relever({
+        dataUrl: "data:image/png;base64,AA==",
+        mime: "image/png",
+        cote: COTE,
+      });
+      const page = releve.pages?.[0];
+      assert.equal(page?.quart, 1);
+      assert.deepEqual(releve.tokens[0]?.versLaPhoto, versLaPhoto);
+
+      serviceQuiNote(() => JSON.stringify({ lectures: [{ texte: "1", confiance: 0.9 }] }));
+      const relire = (p: PageLue) =>
+        relireDesCellules(new Uint8Array([1]), [[0, 0, 1, 1]], {
+          ...geometrieDeLaPage(p),
+          cote: 3200,
+        });
+      await relire({ ...page!, cadrer: true });
+      const corps = appels.at(-1)!.corps as Record<string, unknown>;
+      assert.deepEqual([corps["quart"], corps["cadrer"], corps["cote_lue"]], [1, true, 1600]);
+      // une page lue telle quelle n'en dit rien : un service d'avant reçoit ce qu'il recevait
+      await relire({ dataUrl: "", page: 1, cote: 1600 });
+      assert.equal("quart" in (appels.at(-1)!.corps as Record<string, unknown>), false);
+    });
+
+    it("une image tronquée ou trop lourde est la faute de la pièce, jamais une panne", async () => {
+      process.env["OCR_URL"] = "http://ocr:8000";
+      for (const statut of [413, 415]) {
+        serviceQuiRend({ illisible: true }, false, statut);
+        await assert.rejects(
+          lireAvecPaddle(new Uint8Array([1]), 1, COTE),
+          (e: unknown) => !(e instanceof PanneFournisseur) && /format_illisible/.test(String(e)),
+        );
+      }
     });
 
     it("une boîte arabe se relit avec le modèle arabe, et la réponse dit s'il a servi", async () => {

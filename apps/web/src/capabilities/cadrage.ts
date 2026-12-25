@@ -16,20 +16,20 @@
  *
  * ===================================================== POURQUOI UNE CASCADE
  *
- * La détection par algorithme — seuils, contours, quadrilatère — échoue
- * précisément là où l'on scanne vraiment : fond encombré, contraste faible,
- * feuille tenue à la main. Ce n'est pas un défaut de réglage, c'est la limite
- * de la famille. Apple, Google et tous les scanners sérieux ont quitté
- * l'algorithme pour un modèle entraîné.
+ * Aucun détecteur ne réussit partout : fond encombré, contraste faible, feuille
+ * tenue à la main. On essaie donc, dans l'ordre :
  *
- * On essaie donc, dans l'ordre :
+ *   1. l'ALGORITHME de scanic (Canny en WebAssembly) — meilleur que le mien ;
+ *   2. mon détecteur — le dernier recours, sans rien à charger.
  *
- *   1. le MODÈLE (DocCornerNet, via scanic) — robuste au désordre, et il rend
- *      une probabilité de présence de document ;
- *   2. l'ALGORITHME de scanic (Canny en WebAssembly) — meilleur que le mien ;
- *   3. mon détecteur — le dernier recours, hors ligne et sans téléchargement.
+ * Tous deux sont livrés AVEC l'application. Jusqu'au 25 décembre 2026, un modèle
+ * entraîné (DocCornerNet, par scanic) passait le premier, mais scanic allait le
+ * chercher, lui et son moteur d'exécution, sur un CDN tiers : l'application
+ * exécutait du code servi par autrui, et sur le web la politique de sécurité
+ * le refusait à chaque analyse. Un modèle ne revient ici que livré dans
+ * l'application. Le scanner natif d'Android, lui, garde le sien.
  *
- * ============================================ ET SI LES TROIS ÉCHOUENT ?
+ * ====================================================== ET SI TOUS ÉCHOUENT ?
  *
  * On ne rend PAS la photo entière en silence. C'est exactement le défaut
  * d'origine. On le DIT, et l'écran propose d'ajuster les coins au doigt. Une
@@ -50,34 +50,19 @@ import type { Point } from "./scanner";
 export interface Cadrage {
   /** Les quatre coins, ordonnés haut-gauche → bas-gauche. `null` : rien trouvé. */
   coins: Point[] | null;
-  /**
-   * Probabilité qu'il y ait bien un document dans l'image (0..1).
-   *
-   * Seul le modèle sait la dire. C'est elle qui distingue « une facture sur un
-   * bureau » de « un bureau ». `null` quand la détection vient d'un algorithme,
-   * qui ne sait pas répondre à cette question-là.
-   */
-  certitude: number | null;
-  origine: "appareil" | "modele" | "algorithme" | "maison" | "aucune";
+  origine: "appareil" | "algorithme" | "maison" | "aucune";
 }
 
 /** Ce que la cascade attend d'un détecteur, quel qu'il soit. */
 export interface Detecteur {
   nom: Cadrage["origine"];
-  trouver(image: ImageData): Promise<{ coins: Point[]; certitude: number | null } | null>;
+  trouver(image: ImageData): Promise<Point[] | null>;
 }
 
-/**
- * Au-dessous, on considère qu'il n'y a pas de document — c'est le seuil de
- * scanic lui-même. Il vaudra d'être mesuré sur de vraies photos plutôt que
- * gardé par défaut, comme l'a été le seuil du corpus juridique.
- */
-export const CERTITUDE_MIN = 0.5;
-
-const RIEN: Cadrage = { coins: null, certitude: null, origine: "aucune" };
+const RIEN: Cadrage = { coins: null, origine: "aucune" };
 
 /**
- * Le temps qu'un détecteur a pour répondre. Le modèle se télécharge au premier
+ * Le temps qu'un détecteur a pour répondre. Son module se charge au premier
  * usage : sur un réseau lent, il peut ne jamais rendre la main. Passé ce délai,
  * il est traité comme indisponible, et la photo continue sans lui.
  */
@@ -95,9 +80,9 @@ function bornerDans<T>(promesse: Promise<T>, ms: number): Promise<T> {
 /**
  * Le premier détecteur qui trouve gagne.
  *
- * Un détecteur qui échoue ne doit jamais faire échouer la cascade : le modèle
- * peut ne pas se charger — réseau coupé, appareil ancien —, et l'on doit
- * quand même pouvoir cadrer.
+ * Un détecteur qui échoue ne doit jamais faire échouer la cascade : son
+ * module peut ne pas se charger — réseau coupé, appareil ancien —, et l'on
+ * doit quand même pouvoir cadrer.
  */
 export async function cadrerAvec(
   image: ImageData,
@@ -107,13 +92,11 @@ export async function cadrerAvec(
   const delai = options.delaiMs ?? DELAI_DU_DETECTEUR;
   for (const d of detecteurs) {
     try {
-      const trouve = await bornerDans(d.trouver(image), delai);
-      if (!trouve) continue;
-      if (trouve.certitude !== null && trouve.certitude < CERTITUDE_MIN) continue;
-      return { coins: trouve.coins, certitude: trouve.certitude, origine: d.nom };
+      const coins = await bornerDans(d.trouver(image), delai);
+      if (coins) return { coins, origine: d.nom };
     } catch {
       // Un détecteur indisponible passe la main au suivant, en silence :
-      // l'utilisateur n'a pas à savoir lequel des trois a répondu.
+      // l'utilisateur n'a pas à savoir lequel a répondu.
     }
   }
   return RIEN;
@@ -129,25 +112,7 @@ function ordonner(c: {
   return [c.topLeft, c.topRight, c.bottomRight, c.bottomLeft];
 }
 
-/**
- * Le modèle entraîné, chargé à la demande.
- *
- * Il ne pèse sur la page que lorsqu'on photographie : l'import est différé, et
- * scanic va chercher son modèle et son moteur au premier usage seulement.
- */
-function detecteurModele(): Detecteur {
-  return {
-    nom: "modele",
-    async trouver(image) {
-      const { scanDocument } = await import("scanic");
-      const r = await scanDocument(image, { mode: "detect", detector: "ml" });
-      if (!r.success || !r.corners) return null;
-      return { coins: ordonner(r.corners), certitude: r.score ?? null };
-    },
-  };
-}
-
-/** L'algorithme de scanic : Canny en WebAssembly, sans modèle à télécharger. */
+/** L'algorithme de scanic : Canny en WebAssembly, chargé à la demande. */
 function detecteurAlgorithme(): Detecteur {
   return {
     nom: "algorithme",
@@ -155,9 +120,7 @@ function detecteurAlgorithme(): Detecteur {
       const { scanDocument } = await import("scanic");
       const r = await scanDocument(image, { mode: "detect", detector: "classical" });
       if (!r.success || !r.corners) return null;
-      // `confidence` n'est pas une probabilité de présence : on ne la fait pas
-      // passer pour telle. Voir le commentaire de `certitude`.
-      return { coins: ordonner(r.corners), certitude: null };
+      return ordonner(r.corners);
     },
   };
 }
@@ -168,13 +131,12 @@ function detecteurMaison(): Detecteur {
     nom: "maison",
     async trouver(image) {
       const { detectQuad, grayOf } = await import("./scanner");
-      const coins = detectQuad(grayOf(image), image.width, image.height);
-      return coins ? { coins, certitude: null } : null;
+      return detectQuad(grayOf(image), image.width, image.height);
     },
   };
 }
 
 /** La cascade complète, dans l'ordre du plus robuste au plus disponible. */
 export function cadrer(image: ImageData): Promise<Cadrage> {
-  return cadrerAvec(image, [detecteurModele(), detecteurAlgorithme(), detecteurMaison()]);
+  return cadrerAvec(image, [detecteurAlgorithme(), detecteurMaison()]);
 }

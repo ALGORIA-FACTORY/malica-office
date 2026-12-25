@@ -24,6 +24,7 @@ import { afterEach, describe, it } from "node:test";
 
 import type { SortieDuSudoku } from "@malica/sudoku";
 
+import { porteDEnvoi } from "./envoi-externe.ts";
 import type { ReglagesResolus } from "../../scan/reglages-comptables.ts";
 
 import { refermerLeCoupeCircuit } from "./paddle.ts";
@@ -286,6 +287,7 @@ describe("le plan relu est celui que la lecture prouve et rend", () => {
     paddleQuiLit();
     const vus: { releve?: Releve; prouve?: readonly PageToken[] } = {};
     const lu = await runVisionRead({
+      envoi: porteDEnvoi("texte_et_image"),
       dataUrl: IMAGE,
       mime: "image/png",
       cote: 1600,
@@ -319,6 +321,7 @@ describe("le plan relu est celui que la lecture prouve et rend", () => {
   it("une relecture qui rend le plan reçu ne change rien", async () => {
     paddleQuiLit();
     const lu = await runVisionRead({
+      envoi: porteDEnvoi("texte_et_image"),
       dataUrl: IMAGE,
       mime: "image/png",
       cote: 1600,
@@ -335,6 +338,7 @@ describe("le plan relu est celui que la lecture prouve et rend", () => {
       { page: 1, ordinal: 0, text: "100,000", x0: 0.7, y0: 0.8, x1: 0.9, y1: 0.82 },
     ];
     const lu = await runVisionRead({
+      envoi: porteDEnvoi("texte_et_image"),
       dataUrl: IMAGE,
       mime: "image/png",
       taxCodes: [],

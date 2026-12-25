@@ -71,6 +71,14 @@ interface DesignationAttendue {
   readonly ordinalEnd?: number | undefined;
 }
 
+/**
+ * Ce qu'une recette en observation et la lecture retenue disent d'un même champ
+ * (`fabrique.executions.comparaison`). Les deux « muettes » ne sont pas un désaccord : l'un des deux
+ * n'a rien désigné.
+ */
+export const ISSUES_D_UN_CHAMP = ["accord", "ecart", "recette_muette", "lecture_muette"] as const;
+export type IssueDUnChamp = (typeof ISSUES_D_UN_CHAMP)[number];
+
 /** Les états du cycle, tels que `fabrique.etat_t` les nomme. */
 export type EtatDeRecette =
   "candidate" | "evaluee" | "observation" | "active" | "suspendue" | "retiree";
@@ -234,6 +242,7 @@ interface LigneDeJeton {
   exemple_id: string;
   piece_id: string;
   attendu: unknown;
+  usage: string;
   page: number;
   ordinal: number;
   text: string;
@@ -289,6 +298,14 @@ function designationsDe(brut: unknown, section: "champs" | "droits"): Record<str
  * mesures absentes et sa réserve en clair. La recette peut alors passer en
  * observation — elle s'exécute, on compare, on ne la croit pas — et la base
  * refuse l'activation parce que la mesure exigée n'est pas là.
+ *
+ * ============================================= CE QUE L'OBSERVATION APPORTE (EC-06)
+ *
+ * Une pièce que cette version a lue DANS L'OMBRE, puis que le cabinet a validée, mesure aussi la
+ * version : la vérité y est l'accord du comptable, pas la lecture du modèle. Ce n'est pas de
+ * l'apprentissage déguisé : la pièce est arrivée après la naissance de la version, et toute pièce
+ * qui a servi à la produire est écartée. L'exemple d'accord peut nourrir une version SUIVANTE ;
+ * celle-là ne sera pas mesurée dessus.
  */
 export async function evaluerUneVersion(
   db: Requete,
@@ -322,23 +339,33 @@ export async function evaluerUneVersion(
   }
 
   const { rows: jetons } = await db.query<LigneDeJeton>(
-    `select e.id as exemple_id, e.piece_id, e.attendu,
+    `select e.id as exemple_id, e.piece_id, e.attendu, e.usage::text as usage,
             t.page, t.ordinal, t.text, t.x0, t.y0, t.x1, t.y1
        from fabrique.exemples e
        join token_plan_v t on t.piece_id = e.piece_id
       where e.tenant_id = $1
-        and e.signature_cle = $2
-        and e.usage = 'evaluation'
         and e.nourrit_une_recette
+        and ((e.signature_cle = $2 and e.usage = 'evaluation')
+          or (e.ecriture_d_accord_id is not null
+              and exists (select 1 from fabrique.executions x
+                           where x.recette_version_id = $3 and x.piece_id = e.piece_id
+                             and x.comparaison is not null)
+              and not exists (select 1
+                                from fabrique.recette_version_exemples r
+                                join fabrique.exemples a on a.id = r.exemple_id
+                               where r.recette_version_id = $3 and a.piece_id = e.piece_id)))
       order by e.id, t.page, t.ordinal`,
-    [tenantId, version.signature_cle],
+    [tenantId, version.signature_cle, recetteVersionId],
   );
 
-  const parExemple = new Map<string, { pieceId: string; attendu: unknown; plan: PageToken[] }>();
+  const parExemple = new Map<
+    string,
+    { pieceId: string; attendu: unknown; usage: string; plan: PageToken[] }
+  >();
   for (const j of jetons) {
     let vu = parExemple.get(j.exemple_id);
     if (!vu) {
-      vu = { pieceId: j.piece_id, attendu: j.attendu, plan: [] };
+      vu = { pieceId: j.piece_id, attendu: j.attendu, usage: j.usage, plan: [] };
       parExemple.set(j.exemple_id, vu);
     }
     vu.plan.push({
@@ -365,15 +392,20 @@ export async function evaluerUneVersion(
       ? null
       : "données d'évaluation insuffisantes — " + mesure.absentes.join(" ; ");
 
-  const { rows } = await db.query<{ id: string }>(
-    `select fabrique.evaluation_inscrire($1, $2, $3::jsonb, $4, $5::uuid[]) as id`,
-    [
-      tenantId,
-      recetteVersionId,
-      JSON.stringify(mesure.mesures),
-      mesure.exemplesComptes,
-      [...parExemple.keys()],
-    ],
+  // Les mesures viennent d'être calculées ici, aucune n'est reçue.
+  const { rows } = await sousLOrigineDuServeur(db, () =>
+    db.query<{ id: string }>(
+      `select fabrique.evaluation_inscrire($1, $2, $3::jsonb, $4, $5::uuid[]) as id`,
+      [
+        tenantId,
+        recetteVersionId,
+        JSON.stringify(mesure.mesures),
+        mesure.exemplesComptes,
+        // Les exemples d'accord observés comptent dans la mesure ; la base ne rattache à une
+        // évaluation que ceux d'usage « evaluation », et `fabrique.executions` garde les autres.
+        [...parExemple].filter(([, e]) => e.usage === "evaluation").map(([id]) => id),
+      ],
+    ),
   );
   const evaluationId = rows[0]!.id;
 
@@ -385,6 +417,20 @@ export async function evaluerUneVersion(
     ecarts: mesure.ecarts,
     reserve,
   };
+}
+
+/**
+ * Joue une écriture que la base réserve à l'origine serveur, pour un fait que ce module vient de
+ * calculer. La marque ne couvre que cette écriture, puis l'appel reprend la sienne.
+ */
+async function sousLOrigineDuServeur<T>(db: Requete, ecrire: () => Promise<T>): Promise<T> {
+  const { rows } = await db.query<{ avant: string | null }>(
+    "select current_setting('malica.origine', true) as avant",
+  );
+  await db.query("select set_config('malica.origine', 'serveur', true)");
+  const ecrit = await ecrire();
+  await db.query("select set_config('malica.origine', $1, true)", [rows[0]?.avant ?? ""]);
+  return ecrit;
 }
 
 /* ================================================== ④ LA PROMOTION ====== */
@@ -444,8 +490,23 @@ export interface Surveillance {
   /** `null` quand rien ne s'est exécuté : un taux sur zéro n'est pas un taux. */
   readonly tauxAbstention: number | null;
   readonly tolere: number | null;
-  readonly derive: "abstention_en_hausse" | "signature_changee" | null;
+  readonly derive: "abstention_en_hausse" | "signature_changee" | "desaccord_avec_le_modele" | null;
   readonly suspendue: boolean;
+}
+
+/**
+ * Qui décide du cycle d'un dossier, tel que la politique d'écriture des promotions le tient.
+ * `tenant` est une expression SQL de ce dépôt, jamais une saisie.
+ */
+export const droitDeDecider = (tenant: string): string =>
+  `(${tenant} in (select app.member_orgs())
+    and app.has_org_role(${tenant}, array['dirigeant', 'expert']))`;
+
+async function peutDecider(db: Requete, tenantId: string): Promise<boolean> {
+  const { rows } = await db.query<{ oui: boolean }>(`select ${droitDeDecider("$1::uuid")} as oui`, [
+    tenantId,
+  ]);
+  return rows[0]!.oui;
 }
 
 /**
@@ -454,8 +515,7 @@ export interface Surveillance {
  * ================================================= CE QUI REND LA MAIN, ET COMMENT
  *
  * Suspendre suffit à rétablir le chemin existant : `contexteDeDesignation`
- * ne rend que les versions `observation` et `active`, donc une version
- * suspendue cesse d'être candidate à la reconnaissance et la pièce suivante
+ * ne rend que les versions qui s'exécutent, donc une version suspendue cesse d'être candidate à la reconnaissance et la pièce suivante
  * repart vers le modèle. Rien n'est perdu — ni les pièces, ni les exécutions,
  * ni les décisions : `fabrique.promotions` est en ajout seul, et la reprise
  * (`suspendue → observation`) est une transition que la base permet.
@@ -479,8 +539,12 @@ export async function surveiller(
   /* Les exécutions DEPUIS la dernière décision. Une recette remise en
      observation après correction ne traîne pas les abstentions de sa vie
      précédente : ce serait la condamner sur un passé qu'on a déjà traité. */
-  const { rows } = await db.query<{ issue: string; motif: string | null }>(
-    `select x.issue::text as issue, x.motif
+  const { rows } = await db.query<{
+    issue: string;
+    motif: string | null;
+    comparaison: Record<string, IssueDUnChamp> | null;
+  }>(
+    `select x.issue::text as issue, x.motif, x.comparaison
        from fabrique.executions x
       where x.recette_version_id = $1
         and x.executee_le >= coalesce(
@@ -489,19 +553,36 @@ export async function surveiller(
     [recetteVersionId],
   );
 
+  const issues = rows.flatMap((r) => Object.values(r.comparaison ?? {}));
+  const accords = issues.filter((i) => i === "accord").length;
+  const compares = accords + issues.filter((i) => i === "ecart").length;
+
   const executions = rows.length;
   const abstentions = rows.filter((r) => r.issue === "abstention").length;
   const ambigue = rows.some((r) => r.motif?.includes(AMBIGUE) === true);
   const taux = executions === 0 ? null : abstentions / executions;
 
-  const { rows: seuils } = await db.query<{ exigence: string }>(
-    `select exigence from fabrique.seuils_exiges($1) where mesure = $2 and sens = 'max'`,
-    [tenantId, "taux_abstention"],
+  const { rows: seuils } = await db.query<{ mesure: string; sens: string; exigence: string }>(
+    `select mesure, sens, exigence from fabrique.seuils_exiges($1)`,
+    [tenantId],
   );
-  const tolere = seuils[0] === undefined ? null : Number(seuils[0].exigence);
+  const seuil = (mesure: string, sens: string) => {
+    const s = seuils.find((x) => x.mesure === mesure && x.sens === sens);
+    return s === undefined ? null : Number(s.exigence);
+  };
+  const tolere = seuil("taux_abstention", "max");
+  const accordExige = seuil("exactitude_champs_critiques", "min");
 
+  /* L'accord avec la lecture normale, dans l'ombre, contre l'exactitude que l'activation exige. */
+  const enDesaccord = compares > 0 && accordExige !== null && accords / compares < accordExige;
   const depasse = taux !== null && tolere !== null && taux > tolere;
-  const derive = depasse ? (ambigue ? "signature_changee" : "abstention_en_hausse") : null;
+  const derive = depasse
+    ? ambigue
+      ? "signature_changee"
+      : "abstention_en_hausse"
+    : enDesaccord
+      ? "desaccord_avec_le_modele"
+      : null;
 
   if (derive === null) {
     return {
@@ -515,22 +596,35 @@ export async function surveiller(
     };
   }
 
-  await db.query(`select fabrique.derive_inscrire($1, $2, $3, $4::jsonb)`, [
-    tenantId,
-    recetteVersionId,
-    derive,
-    JSON.stringify({
-      executions,
-      abstentions,
-      taux_abstention: taux,
-      tolere,
-    }),
-  ]);
+  // La mesure vient d'être calculée ici, aucune n'est reçue.
+  await sousLOrigineDuServeur(db, () =>
+    db.query(`select fabrique.derive_inscrire($1, $2, $3, $4::jsonb)`, [
+      tenantId,
+      recetteVersionId,
+      derive,
+      JSON.stringify({
+        executions,
+        abstentions,
+        taux_abstention: taux,
+        tolere,
+        ...(compares > 0
+          ? { champs_compares: compares, champs_en_accord: accords, accord_exige: accordExige }
+          : {}),
+      }),
+    ]),
+  );
 
   /* On ne suspend que ce qui tourne. Une version déjà suspendue ou retirée
      n'a pas à recevoir une transition que la base refuserait de toute façon —
-     et la dérive, elle, reste inscrite : le constat n'est pas perdu. */
-  const suspendable = etatAvant === "observation" || etatAvant === "active";
+     et la dérive, elle, reste inscrite : le constat n'est pas perdu.
+     Un désaccord avec la lecture normale ne suspend pas : la recette observée ne désigne rien, et
+     c'est peut-être la lecture qui se trompe. L'accord du comptable tranche, à l'évaluation.
+     Suspendre est une décision, réservée à qui décide du dossier : l'expert engagé laisse la
+     dérive inscrite et rend `suspendue: false`, au lieu de tout perdre sur un refus. */
+  const suspendable =
+    derive !== "desaccord_avec_le_modele" &&
+    (etatAvant === "observation" || etatAvant === "active") &&
+    (await peutDecider(db, tenantId));
   if (suspendable) {
     await promouvoir(db, {
       tenantId,

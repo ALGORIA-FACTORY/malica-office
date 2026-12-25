@@ -13,7 +13,7 @@
  * sans identifiant valide n'interroge pas la base.
  */
 import type { QualificationDeRetenue } from "@malica/socle/use-cases/retenue-au-reglement";
-import type { QueueItem } from "@malica/socle/ports/repositories";
+import type { Citation, QueueItem } from "@malica/socle/ports/repositories";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createFileRoute,
@@ -36,6 +36,7 @@ import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context"
 import { DocumentView } from "@/components/malica/document-view";
 import { ControlesComptables } from "@/components/malica/controles-comptables";
 import { CoursDuReglement } from "@/components/malica/cours-de-change";
+import { CeQueDitLaFacture, type Reperage } from "@/components/malica/valeur-situee";
 import { DoutesDeLecture } from "@/components/malica/doutes-de-lecture";
 import { deviseAConfirmer } from "@/lib/devise-de-la-piece";
 import { CIBLE_DES_GESTES, EcritureDuCabinet } from "@/components/malica/ecriture-du-cabinet";
@@ -169,6 +170,10 @@ function CabinetReviewDeLaPiece() {
   const [ongletChoisi, setVue] = useState<OngletDeLaRevue | null>(ongletDemande ?? null);
   // La barre de zoom de la pièce : fermée, comme la maquette ; « Ajuster » l'ouvre.
   const [ajuster, setAjuster] = useState(false);
+  /** La zone que la personne a demandée ; `null` : aucune, la pièce éclaire le premier doute. */
+  const [zoneVoulue, setZoneVoulue] = useState<{ piece: string; zone: Citation | null } | null>(
+    null,
+  );
   const clients = useQuery({
     queryKey: ["cab-clients", org.id],
     queryFn: () => office().supervision.listClients(org.id),
@@ -794,6 +799,17 @@ function CabinetReviewDeLaPiece() {
   /** Les champs déjà réglés par une personne : ils ne se redemandent pas. */
   const corriges = new Set((proposition.data?.champsCorriges ?? []).map((c) => c.champ));
   const aVerifier = doutesOuverts(proposition.data?.champsAVerifier ?? [], corriges);
+  // Où chaque champ a été lu ; le premier doute s'éclaire dès l'ouverture, sans déplacer l'écran.
+  const citations = new Map(dossier.data.citations.map((c) => [c.field, c]));
+  const demandee = zoneVoulue?.piece === pieceId ? zoneVoulue : null;
+  const reperage: Reperage = {
+    zone: demandee
+      ? demandee.zone
+      : vivante === null
+        ? (citations.get(aVerifier[0] ?? "") ?? null)
+        : null,
+    voir: (zone) => setZoneVoulue({ piece: pieceId, zone }),
+  };
   const nombreDeReglements = (paiements.data ?? []).length + tousLesJoints.length;
   /*
    * Une pièce de chemise a son écran : un type qui n'est pas une facture (`ref.document_types`),
@@ -1158,10 +1174,10 @@ function CabinetReviewDeLaPiece() {
             </p>
           ) : null}
           {contenu ? (
-            /* La pièce ne se surligne plus ici : plus rien ne désigne de zone. */
             <DocumentView
               contenu={contenu}
-              highlight={null}
+              highlight={reperage.zone}
+              suivre={demandee !== null}
               label={t("cab.review.document")}
               attente={<ApercuDePiece pieceId={piece.id} />}
               barre={ajuster}
@@ -1239,13 +1255,26 @@ function CabinetReviewDeLaPiece() {
                 typeActuel={piece.documentKind}
                 recueLe={dansLaFile?.envoyeeLe ?? null}
                 doutes={
-                  <DoutesDeLecture
-                    pieceId={pieceId}
-                    payload={extraction?.payload}
-                    champsAVerifier={proposition.data?.champsAVerifier ?? []}
-                    raisons={proposition.data?.raisonsDeLecture}
-                    corriges={corriges}
-                  />
+                  <>
+                    <DoutesDeLecture
+                      pieceId={pieceId}
+                      payload={extraction?.payload}
+                      champsAVerifier={proposition.data?.champsAVerifier ?? []}
+                      raisons={proposition.data?.raisonsDeLecture}
+                      corriges={corriges}
+                      citations={citations}
+                      reperage={reperage}
+                      onRegle={() => setZoneVoulue(null)}
+                    />
+                    {vueDeLaChemise ? null : (
+                      <CeQueDitLaFacture
+                        payload={extraction?.payload}
+                        corrections={dossier.data.corrections}
+                        citations={citations}
+                        reperage={reperage}
+                      />
+                    )}
+                  </>
                 }
                 articlesLus={articlesDeLaLecture(extraction?.payload)}
                 sens={
@@ -1274,6 +1303,7 @@ function CabinetReviewDeLaPiece() {
                 releve={releve}
                 mise={mise}
                 crayon={crayon}
+                reperage={reperage}
               />
             </div>
           ) : null}

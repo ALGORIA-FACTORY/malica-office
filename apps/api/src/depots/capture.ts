@@ -73,6 +73,7 @@ import {
   mettreLaValeur,
   valeurDuChemin,
 } from "../scan/precisions-de-lecture.ts";
+import { drapeauxEnVigueur } from "../scan/constats-du-moteur.ts";
 import { pagesNonLuesDe } from "../scan/pages-non-lues.ts";
 import { lireLesReglagesComptables } from "../scan/reglages-comptables.ts";
 import { effacerContenu } from "../stockage.ts";
@@ -94,6 +95,7 @@ import {
 } from "../malica/lecture/sudoku.ts";
 import { controlerLesRegles } from "../regles-de-grille/controler.ts";
 import { dateDeLaPiece } from "./dates.ts";
+import { motsDesFormesJuridiques } from "./formes-juridiques.ts";
 import { auNomDeLaSocieteParPiece } from "./titulaire-des-pieces.ts";
 import { idsDeSocietes } from "./societes.ts";
 import {
@@ -166,6 +168,11 @@ interface LectureAPersister {
   mode?: string | null;
   /** La confiance de chaque champ lu, entre 0 et 1. Facultative, même raison. */
   confianceParChamp?: Record<string, number>;
+  /**
+   * Les champs que le sudoku a lus sur cette lecture, inscrits dans la MÊME transaction :
+   * une pièce « lue » sans ses champs n'était ni complète, ni relisible.
+   */
+  champsLus?: ChampsLusAInscrire | null;
 }
 
 /** Ce qu'une relecture doit savoir avant de payer un modèle. */
@@ -1762,7 +1769,11 @@ export const capture = {
             id: extraction["id"] as string,
             contract: extraction["contract"] as string,
             payload: payloadRendu,
-            flags: extraction["flags"] ?? [],
+            // Un constat du moteur que la personne a tranché ne se redit pas à l'écran.
+            flags: drapeauxEnVigueur(
+              extraction["flags"] as Array<{ field?: unknown; code?: unknown }> | null,
+              (prec as Array<{ champ: string }>).map((r) => r.champ),
+            ),
             createdAt: extraction["created_at"] as string,
           }
         : null,
@@ -1934,8 +1945,13 @@ export const capture = {
     ]);
     // Comment le pack écrit une date et un matricule, au jour de réception.
     const regles = await lireLesReglesDeLecture(db, packId, piece["recue_le"] as string);
+    // Les mots des formes juridiques : ils ne disent pas qu'un tiers est sur la pièce.
+    const formesJuridiques = [...(await motsDesFormesJuridiques(db, packId))];
 
     return {
+      formesJuridiques,
+      // Ce que cette lecture peut envoyer à un fournisseur extérieur (`envoi-externe.ts`).
+      envoi: await capture.envoiDeLaLecture(db, piece["tenant_id"] as string),
       piece: {
         id: piece["id"] as string,
         tenantId: piece["tenant_id"] as string,
@@ -2742,6 +2758,7 @@ export const capture = {
     );
 
     await projeterLesArticles(db, input);
+    if (input.champsLus) await capture.inscrireChampsLus(db, input.champsLus);
     return { extractionId: rows[0]?.r?.extraction_id ?? null };
   },
 
@@ -2840,6 +2857,7 @@ export const capture = {
     );
 
     await projeterLesArticles(db, input, true);
+    if (input.champsLus) await capture.inscrireChampsLus(db, input.champsLus);
     return { extractionId: rows[0]?.r?.extraction_id ?? null };
   },
 
@@ -3216,6 +3234,19 @@ export const capture = {
   async chaineDeDesignation(db: Requete): Promise<unknown> {
     const { rows } = await db.query<{ c: unknown }>("select public.designation_chaine() as c");
     return rows[0]?.c ?? [];
+  },
+
+  /**
+   * Ce que la lecture peut envoyer à un fournisseur extérieur, pour cette organisation (sans
+   * elle, le plus strict des réglages de l'appelant). Réservée au serveur ; relue et appliquée
+   * par `malica/lecture/envoi-externe.ts`, le seul point de passage.
+   */
+  async envoiDeLaLecture(db: Requete, tenantId: string | null): Promise<string | null> {
+    const { rows } = await db.query<{ n: string | null }>(
+      "select public.lecture_envoi_externe($1) as n",
+      [tenantId],
+    );
+    return rows[0]?.n ?? null;
   },
 
   /**

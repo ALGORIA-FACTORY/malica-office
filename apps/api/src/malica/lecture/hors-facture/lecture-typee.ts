@@ -11,7 +11,8 @@
  *   et ne prouve que ce qui se ferme de bout en bout (décision du dirigeant, 19 décembre 2026) ;
  * - les preuves de la grille, de forme SOMME, évaluées ici sur ce qui a été lu (total = parties,
  *   par rangée quand les parties sont d'une parcelle répétée, le total venant alors de l'en-tête) :
- *   ce qui se ferme devient « prouvé », ce qui ne se ferme pas « signalé » — jamais corrigé.
+ *   ce qui se ferme devient « prouvé », ce qui ne se ferme pas « signalé » — jamais corrigé ;
+ * - la preuve « montant en lettres = montant en chiffres » (`op: lettres`), évaluée de même.
  *
  * Le moteur reste prioritaire : une valeur qu'il a prouvée n'est jamais remplacée par une phrase ;
  * une valeur qu'il n'a que lue derrière un repère et qu'une phrase contredit est signalée.
@@ -104,6 +105,24 @@ function sommesDeLaGrille(contexte: Pick<ContexteDuSudoku, "grille">): Somme[] {
   return sommes;
 }
 
+/** L'opération des preuves « le montant en lettres égale le montant en chiffres » (`lettres.rs`). */
+const OP_DES_LETTRES = "lettres";
+
+/** Les preuves `lettres` de la grille : le champ des lettres, et ceux qu'il doit égaler. */
+function lettresDeLaGrille(
+  contexte: Pick<ContexteDuSudoku, "grille">,
+): { readonly champ: string; readonly egalA: readonly string[] }[] {
+  return (contexte.grille.preuves as readonly { statut?: string; expression?: unknown }[]).flatMap(
+    (p) => {
+      const e = p.expression as
+        { op?: string; champ?: string; egal_a?: string[] } | null | undefined;
+      if (e?.op !== OP_DES_LETTRES || !e.champ || !e.egal_a) return [];
+      if (p.statut === "a_traduire") return [];
+      return [{ champ: e.champ, egalA: e.egal_a.map((x) => x.replace(/\?$/u, "")) }];
+    },
+  );
+}
+
 const entier = (v: string | undefined): bigint | null =>
   v !== undefined && /^\d+$/u.test(v) ? BigInt(v) : null;
 
@@ -125,10 +144,20 @@ export function lireLaPieceTypee(
   //    prouvée) : aucune des deux ne s'affirme, le champ est signalé (audit OCR du 8 décembre
   //    2026, E-13 : la date de clôture lue comme date d'assemblée, la phrase de l'assemblée
   //    ignorée). Une valeur PROUVÉE par le moteur n'est jamais remplacée.
+  //    Un texte libre dont un mot a pu être mal lu (`JetonDuSudoku.douteux`) n'a rien pour le
+  //    prouver : il reste à vérifier, comme le moteur le fait de ses propres textes (`assurance`).
   const motifs = lireParLesMotifs(jetons, contexte, decimales);
+  const textes = new Set(
+    contexte.grille.champs.filter((c) => c.type === "texte").map((c) => c.code),
+  );
+  const douteux = new Set(jetons.filter((j) => j.douteux).map((j) => `${j.page}:${j.ordinal}`));
+  const statutLu = (code: string, refs: readonly RefDeJeton[]): "conforme" | "signale" =>
+    textes.has(code) && refs.some((r) => douteux.has(`${r.page}:${r.ordinal}`))
+      ? "signale"
+      : "conforme";
   for (const [code, v] of Object.entries(motifs.champs)) {
     const lu = champs[code];
-    if (!lu) champs[code] = { ...v, statut: "conforme" };
+    if (!lu) champs[code] = { ...v, statut: statutLu(code, v.refs) };
     else if (lu.statut === "conforme" && lu.valeur !== v.valeur)
       champs[code] = { ...lu, statut: "signale" };
   }
@@ -166,7 +195,7 @@ export function lireLaPieceTypee(
       ? releve.lignes.map((l) => ({ ...l }))
       : motifs.rangees.map((r) =>
           Object.fromEntries(
-            Object.entries(r).map(([code, v]) => [code, { ...v, statut: "conforme" as const }]),
+            Object.entries(r).map(([code, v]) => [code, { ...v, statut: statutLu(code, v.refs) }]),
           ),
         );
 
@@ -193,7 +222,22 @@ export function lireLaPieceTypee(
       }
     }
   }
-  // 5. Une lecture tronquée ne prouve rien : ce qu'elle a lu s'affiche, signalé.
+  // 5. Le montant en lettres et le montant en chiffres : deux écritures de la même somme. Le
+  //    moteur ne les compare que sur une pièce dont les chiffres se ferment ; une quittance qui
+  //    n'imprime qu'un montant n'a pas d'autre preuve que ses lettres. Égaux : prouvés tous deux.
+  //    Différents : signalés, sauf ce que le moteur a prouvé.
+  for (const { champ, egalA } of lettresDeLaGrille(contexte)) {
+    const lettres = entier(champs[champ]?.valeur);
+    const lus = egalA.filter((code) => entier(champs[code]?.valeur) !== null);
+    if (lettres === null || lus.length === 0) continue;
+    const egaux = lus.filter((code) => entier(champs[code]?.valeur) === lettres);
+    const statut: ChampTypee["statut"] = egaux.length > 0 ? "prouve" : "signale";
+    for (const code of [champ, ...(egaux.length > 0 ? egaux : lus)]) {
+      const c = champs[code]!;
+      if (c.statut !== "prouve") champs[code] = { ...c, statut };
+    }
+  }
+  // 6. Une lecture tronquée ne prouve rien : ce qu'elle a lu s'affiche, signalé.
   if (options.tronque) {
     for (const cible of [champs, ...rangees])
       for (const [code, c] of Object.entries(cible))

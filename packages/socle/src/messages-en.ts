@@ -379,7 +379,7 @@ export const en: Dict = {
   "pme.lire.tropDense":
     "This page is too dense to read, even in several parts. Photograph it in two shots, top half then bottom half.",
   "pme.lire.formatIllisible":
-    "This file doesn’t open as an image: its format isn’t read (a HEIC photo, for example). Send it as JPEG or PDF.",
+    "This file doesn’t open as an image: it is damaged, or its format isn’t read. Send it as JPEG or PDF.",
   "pme.lire.lecteurIndisponible":
     "The reader didn’t respond: it’s not your photo. Run the reading again in a few minutes.",
   "pme.lire.pageMuette":
@@ -1937,6 +1937,10 @@ export const en: Dict = {
   "cab.code.designationAmbigue":
     "Two places on the document matched the same rule: I did not pick one at random.",
   "cab.code.pagesNonLues": "Some pages of the document were not read: nothing in it is proven.",
+  "cab.code.totalContredit": "Two printed totals disagree:",
+  "cab.code.lettresContredites": "The amount in words disagrees with the total:",
+  "cab.code.lignesEnEcart": "The lines read do not add up to the net total:",
+  "cab.code.montantNonRepris": "Amount below the total, not taken up:",
   "cab.code.autre": "Reading flag.",
   "cab.notif.kind.piece.demande": "Your client is asking for a document back",
   "cab.notif.kind.piece.demande.suppression": "Your client is asking to delete a document",
@@ -3053,6 +3057,8 @@ export const en: Dict = {
   "refus.fabrique.autre_version": "Evaluation {evaluation} is about another version.",
   "refus.fabrique.mesure_absente":
     "Measure “{mesure}” is missing from the evaluation: a missing measure stays missing.",
+  "refus.fabrique.seuil_hors_bornes":
+    "Threshold {code}: {valeur} makes no sense. A threshold is never negative, a rate never exceeds 1, a count is a whole number.",
   "refus.fabrique.seuil_minimum":
     "Threshold {mesure}: {valeur} is below the required minimum, {exigence}.",
   "refus.fabrique.seuil_maximum":
@@ -3315,6 +3321,8 @@ export const en: Dict = {
   "refus.piece.scellee": "This document’s content is sealed: it cannot be replaced.",
   "refus.piece.trop_volumineuse":
     "This file is over {limite} MB: send it in several parts, or photograph the document page by page.",
+  "refus.piece.image_trop_grande":
+    "This image exceeds {limite} million pixels: send it at a smaller size, or take a photo of the document.",
   "refus.piece.type_de_contenu":
     "This file type is not a document: upload a PDF or a photo (JPEG, PNG, WebP, HEIC).",
   "refus.piece.non_partagee": "This document is not shared with the accountant.",
@@ -5235,7 +5243,9 @@ export const en: Dict = {
   "tour.abonnement": "Subscription",
   "tour.ia": "Model spending cap",
   "tour.ia.aide":
-    "What an organisation may spend on model calls each month. Beyond it, Malica's advice waits for the next month; an organisation's own cap can lower it, never raise it.",
+    "What an organisation may spend on model calls each month. Beyond it, Malica's advice waits for the next month and photos are read without any outside model; an organisation's own cap can lower it, never raise it.",
+  "tour.ia.atteint":
+    "Monthly cap reached: {noms}. Photos are read without any outside model until next month.",
   "tour.ia.enVigueur": "In force: ${plafond} per organisation per month, since {date}.",
   "tour.ia.plafond": "Monthly cap (dollars)",
   "tour.ia.plafond.borne": "A positive number, at most four decimals.",
@@ -6648,6 +6658,8 @@ export const en: Dict = {
   "cab.lecteurs.mesure.exactitude": "Accuracy on critical fields",
   "cab.lecteurs.mesure.fauxMontants": "Wrong amounts accepted",
   "cab.lecteurs.mesure.abstention": "Abstention rate",
+  "cab.lecteurs.mesure.pieces": "Validated documents read",
+  "cab.lecteurs.mesure.champsFaux": "Wrong fields",
 
   "cab.lecteurs.surv.titre": "Since the last decision",
   "cab.lecteurs.surv.executions": "Runs",
@@ -6744,7 +6756,8 @@ export const en: Dict = {
   "cab.lecteurs.derive.caption":
     "The drifts on this file, newest first. A drift is not erased when the recipe goes back into service.",
   "cab.lecteurs.derive.abstention_en_hausse": "Abstentions exceed what the reference tolerates",
-  "cab.lecteurs.derive.montant_faux_accepte": "A wrong amount was accepted",
+  "cab.lecteurs.derive.desaccord_avec_le_modele":
+    "The recipe disagreed with the normal reading more than the reference allows",
   "cab.lecteurs.derive.correction_humaine": "A human correction contradicted the pointing",
   "cab.lecteurs.derive.signature_changee":
     "Several candidates where the recipe expected one — the layout has changed",

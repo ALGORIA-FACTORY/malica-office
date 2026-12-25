@@ -402,7 +402,7 @@ export const fr = {
   "pme.lire.tropDense":
     "Cette page est trop chargée pour être lue d’un bloc, même en plusieurs morceaux. Photographiez-la en deux fois, moitié haute puis moitié basse.",
   "pme.lire.formatIllisible":
-    "Ce fichier ne s’ouvre pas comme une image : le format n’est pas lu (une photo HEIC, par exemple). Envoyez-la en JPEG ou en PDF.",
+    "Ce fichier ne s’ouvre pas comme une image : il est abîmé, ou son format n’est pas lu. Envoyez-la en JPEG ou en PDF.",
   "pme.lire.lecteurIndisponible":
     "Le lecteur n’a pas répondu : ce n’est pas votre photo. Relancez la lecture dans quelques minutes.",
   "pme.lire.pageMuette":
@@ -2008,6 +2008,10 @@ export const fr = {
   "cab.code.designationAmbigue":
     "Deux endroits de la pièce répondaient à la même règle : je n’ai pas choisi au hasard.",
   "cab.code.pagesNonLues": "Des pages de la pièce n'ont pas été lues : rien n'y est prouvé.",
+  "cab.code.totalContredit": "Deux totaux imprimés se contredisent :",
+  "cab.code.lettresContredites": "Le montant en lettres contredit le total :",
+  "cab.code.lignesEnEcart": "Les lignes lues ne font pas le total HT :",
+  "cab.code.montantNonRepris": "Montant sous le total, non repris :",
   "cab.code.autre": "Signalement de lecture.",
   "cab.notif.kind.piece.demande": "Votre client demande le retour d'une pièce",
   "cab.notif.kind.piece.demande.suppression": "Votre client demande la suppression d'une pièce",
@@ -3147,6 +3151,8 @@ export const fr = {
   "refus.fabrique.autre_version": "L’évaluation {evaluation} porte sur une autre version.",
   "refus.fabrique.mesure_absente":
     "La mesure « {mesure} » manque à l’évaluation : une mesure absente reste absente.",
+  "refus.fabrique.seuil_hors_bornes":
+    "Seuil {code} : {valeur} n’a pas de sens. Un seuil n’est jamais négatif, un taux ne dépasse pas 1, un compte est entier.",
   "refus.fabrique.seuil_minimum":
     "Seuil {mesure} : {valeur} est sous le minimum exigé, {exigence}.",
   "refus.fabrique.seuil_maximum":
@@ -3424,6 +3430,8 @@ export const fr = {
   "refus.piece.scellee": "Le contenu de cette pièce est scellé : il ne se remplace pas.",
   "refus.piece.trop_volumineuse":
     "Ce fichier dépasse {limite} Mo : envoyez-le en plusieurs parties, ou photographiez la pièce page par page.",
+  "refus.piece.image_trop_grande":
+    "Cette image dépasse {limite} millions de pixels : envoyez-la dans une taille plus petite, ou photographiez la pièce.",
   "refus.piece.type_de_contenu":
     "Ce type de fichier n’est pas une pièce : déposez un PDF ou une photo (JPEG, PNG, WebP, HEIC).",
   "refus.piece.non_partagee": "Cette pièce n’est pas partagée avec la comptabilité.",
@@ -5373,7 +5381,9 @@ export const fr = {
   "tour.abonnement": "L'abonnement",
   "tour.ia": "Plafond des modèles",
   "tour.ia.aide":
-    "Ce qu'une organisation peut dépenser en appels aux modèles chaque mois. Au-delà, le conseil de Malica attend le mois suivant ; le plafond propre d'une organisation peut l'abaisser, jamais le relever.",
+    "Ce qu'une organisation peut dépenser en appels aux modèles chaque mois. Au-delà, le conseil de Malica attend le mois suivant et les photos se lisent sans modèle extérieur ; le plafond propre d'une organisation peut l'abaisser, jamais le relever.",
+  "tour.ia.atteint":
+    "Plafond du mois atteint : {noms}. Les photos se lisent sans modèle extérieur jusqu'au mois suivant.",
   "tour.ia.enVigueur": "En vigueur : {plafond} $ par organisation et par mois, depuis le {date}.",
   "tour.ia.plafond": "Plafond mensuel (dollars)",
   "tour.ia.plafond.borne": "Un nombre positif, quatre décimales au plus.",
@@ -6812,6 +6822,8 @@ export const fr = {
   "cab.lecteurs.mesure.exactitude": "Exactitude des champs critiques",
   "cab.lecteurs.mesure.fauxMontants": "Montants faux acceptés",
   "cab.lecteurs.mesure.abstention": "Taux d’abstention",
+  "cab.lecteurs.mesure.pieces": "Pièces validées relues",
+  "cab.lecteurs.mesure.champsFaux": "Champs faux",
 
   "cab.lecteurs.surv.titre": "Depuis la dernière décision",
   "cab.lecteurs.surv.executions": "Exécutions",
@@ -6911,7 +6923,8 @@ export const fr = {
     "Les dérives de ce dossier, de la plus récente à la plus ancienne. Une dérive ne s’efface pas quand la recette reprend du service.",
   "cab.lecteurs.derive.abstention_en_hausse":
     "Les abstentions dépassent ce que le référentiel tolère",
-  "cab.lecteurs.derive.montant_faux_accepte": "Un montant faux a été accepté",
+  "cab.lecteurs.derive.desaccord_avec_le_modele":
+    "La recette contredit la lecture normale plus que le référentiel ne le tolère",
   "cab.lecteurs.derive.correction_humaine": "Une correction humaine a contredit la désignation",
   "cab.lecteurs.derive.signature_changee":
     "Plusieurs candidats là où la recette en attendait un — le format a changé",

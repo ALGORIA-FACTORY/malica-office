@@ -310,6 +310,30 @@ describe("la carte et le PV ont un débit", { skip: !BASE_CONFIGUREE }, () => {
       assert.equal(lignes[0]!.model, "deepseek-reasoner");
       assert.equal(lignes[0]!.tokens_in, 1000);
 
+      // Une réponse vide est payée : le journal garde sa consommation avec l'erreur.
+      modele.texte = "";
+      modele.usage = { prompt_tokens: 700, completion_tokens: 5 };
+      await poserCarte(u, pdfAvecTexte(CARTE_A_DEPARTAGER), `jurisdiction=TN&tenantId=${orgC}`);
+      const vide = (await journalDe(orgC, "malica.carte")).find((l) => l.status === "error");
+      assert.equal(vide?.tokens_in, 700);
+
+      // L'organisation ne laisse rien partir : la carte se lit, et aucun modèle n'est appelé.
+      const avantLeReglage = sim.sortants.length;
+      await admin.query(
+        `insert into plateforme.reglages_envoi_lecture (tenant_id, niveau, motif, decide_par)
+         values ($1, 'aucun', 'épreuve', $2)`,
+        [orgC, u.id],
+      );
+      for (const dossier of [`&tenantId=${orgC}`, ""]) {
+        const seule = await poserCarte(
+          u,
+          pdfAvecTexte(CARTE_A_DEPARTAGER),
+          `jurisdiction=TN${dossier}`,
+        );
+        assert.equal(seule.statut, 200, JSON.stringify(seule.corps));
+      }
+      assert.equal(sim.sortants.length, avantLeReglage, "rien n'est sorti");
+
       // Un dossier qui n'est pas celui de l'appelant : refus de la base, aucun appel.
       const appelsAvant = sim.sortants.length;
       const etranger = await poserCarte(
@@ -495,6 +519,16 @@ describe("la carte et le PV ont un débit", { skip: !BASE_CONFIGUREE }, () => {
     assert.equal(lignes[0]!.tokens_in, 20_000_000);
     assert.ok(Number(lignes[0]!.cost) > 0, "le coût est écrit au tarif de la base");
 
+    // Une réponse vide se paie aussi, à chaque essai : ses jetons sont au journal.
+    const redige = modele.texte;
+    modele.texte = "";
+    const vide = await poserPv({ pvId, locale: "fr" });
+    assert.equal(vide.corps["ok"], false);
+    modele.texte = redige;
+    const vides = (await journalDe(cabinet, "malica.pv")).slice(1);
+    assert.ok(vides.length > 0);
+    assert.ok(vides.every((l) => l.status === "error" && l.tokens_in === 20_000_000));
+
     // Le cabinet abaisse son propre plafond sous ce qu'il a dépensé ce mois-ci.
     await admin.query(
       `insert into agents.budgets (tenant_id, monthly_cost_cap) values ($1, 0.001)
@@ -505,7 +539,7 @@ describe("la carte et le PV ont un débit", { skip: !BASE_CONFIGUREE }, () => {
     const refuse = await poserPv({ pvId, locale: "fr" });
     assert.equal(refuse.statut, 400, JSON.stringify(refuse.corps));
     assert.equal(sim.sortants.length, appelsAvant, "aucun appel payant au plafond");
-    assert.equal((await journalDe(cabinet, "malica.pv")).length, 1);
+    assert.equal((await journalDe(cabinet, "malica.pv")).length, 1 + vides.length);
 
     // Le refus de la base garde son hint à travers le pool : le journal du conseil
     // peut donc le nommer (AST-01, classe « plafond du mois »).

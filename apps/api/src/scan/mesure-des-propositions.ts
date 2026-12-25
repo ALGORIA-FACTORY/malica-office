@@ -34,6 +34,7 @@
 import { createHash } from "node:crypto";
 
 import { confianceParChamp, NEUTRE_DU_MINIMUM } from "./confiance.ts";
+import { texteDuHaut } from "./le-haut-de-la-piece.ts";
 import { HAUT_DE_PAGE, jugerLaLecture, type LectureAJuger } from "./analyse.ts";
 import { composerLaProposition } from "./proposition.ts";
 import { jourDuCours, type CoursLu } from "./cours-de-change.ts";
@@ -232,15 +233,12 @@ export function lectureCitee(
     if (texte !== null) textes.set(c.field, [...(textes.get(c.field) ?? []), texte]);
   }
   const premiere = Math.min(...tokens.map((t) => t.page));
-  const haut = tokens
-    .filter((t) => t.page === premiere && t.y0 <= HAUT_DE_PAGE)
-    .sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0)
-    .map((t) => t.text);
+  const haut = tokens.filter((t) => t.page === premiere && t.y0 <= HAUT_DE_PAGE);
   const extrait = lu.extract as LectureAJuger["payload"];
   return {
     payload: extrait,
     imprime: (champ) => textes.get(champ)?.join(" ") ?? null,
-    titre: haut.join(" ") || null,
+    titre: texteDuHaut(haut),
     sensDit: null,
     date: extrait.document_date ?? null,
     recueLe,
@@ -560,6 +558,27 @@ export const CAS_DE_MESURE: CasDeMesure[] = [
     nom: "une proforma ne se comptabilise pas",
     provenance: REPRODUIT,
     lecture: facture({ ...SIMPLE, titre: "FACTURE PROFORMA" }),
+    attendu: null,
+  },
+  // Lues par la grille d'un autre type, sans aucun montant de facture : les contrôles d'une
+  // facture ne s'y appliquent pas, et rien ne se propose.
+  {
+    nom: "un procès-verbal n'est pas une facture mal lue",
+    provenance: REPRODUIT,
+    lecture: {
+      ...facture({ lignes: [], ht: null, tva: null, ttc: null, titre: "PROCES-VERBAL" }),
+      horsFacture: { nom: "Procès-verbal", type: "pv_ago" },
+    },
+    attendu: null,
+    refus: "nature_piece",
+  },
+  {
+    nom: "un avoir lu par sa grille reste à saisir",
+    provenance: REPRODUIT,
+    lecture: {
+      ...facture({ lignes: [], ht: null, tva: null, ttc: null, titre: "PIECE" }),
+      horsFacture: { nom: "Avoir", type: "avoir" },
+    },
     attendu: null,
   },
   {

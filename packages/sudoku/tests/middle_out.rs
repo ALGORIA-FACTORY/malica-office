@@ -166,6 +166,11 @@ fn centre(o: &Value) -> Value {
     o.as_object_mut().unwrap().remove("lignes");
     // la trace des abstentions (Lot 1, 14 décembre 2026) ne porte aucune décision
     o.as_object_mut().unwrap().remove("abstention");
+    // ni les totaux imprimés que la solution explique, ni ses lectures faibles (25 décembre 2026) :
+    // quand un total la refuse, l'issue et les statuts des champs, comparés ici, le disent
+    for trace in ["ecarts_de_libelle", "lectures_faibles"] {
+        o.as_object_mut().unwrap().remove(trace);
+    }
     o["preuves"].as_object_mut().unwrap().remove(PREUVE_LIGNES);
     o
 }

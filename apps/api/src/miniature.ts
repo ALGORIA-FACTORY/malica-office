@@ -77,8 +77,9 @@ const QUALITE = 72;
 /**
  * Le plus grand nombre de pixels qu'on accepte de décoder : 50 mégapixels,
  * la photo d'un téléphone haut de gamme (200 Mo en mémoire une fois décodée).
- * Au-delà, la pièce garde sa feuille esquissée — la pièce elle-même reste
- * entière, seule sa miniature n'est pas faite.
+ * Au-delà, une image n'entre plus au dépôt (`imageTropGrande`, 25 décembre
+ * 2026) ; celle qu'un PDF porte n'est pas dessinée. Le service OCR tient la
+ * même borne (`OCR_PIXELS_MAX`, accord vérifié par `infra/ocr/bornes.test.mjs`).
  */
 export const PLAFOND_PIXELS = 50_000_000;
 
@@ -162,6 +163,19 @@ function dimensionsDe(
     i += 2 + longueur;
   }
   return null;
+}
+
+/**
+ * L'en-tête de l'image annonce-t-il plus de pixels que le plafond ? Un PNG uni
+ * de 13 300 px de côté pèse 553 Ko et demande plus d'un gigaoctet décodé : le
+ * dépôt le refuse avant que quiconque ne l'ouvre. Un en-tête qui ne dit pas ses
+ * dimensions n'est pas jugé ici : chaque décodeur garde sa propre porte.
+ */
+export function imageTropGrande(octets: Uint8Array): boolean {
+  const format = formatDe(octets);
+  if (!format || format === "pdf") return false;
+  const taille = dimensionsDe(octets, format);
+  return taille !== null && taille.largeur * taille.hauteur > PLAFOND_PIXELS;
 }
 
 /**

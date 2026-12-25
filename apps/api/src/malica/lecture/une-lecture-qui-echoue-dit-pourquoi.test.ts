@@ -15,6 +15,7 @@ import { after, before, describe, it } from "node:test";
 import { codeDeLecture, issueDeLecture } from "@malica/socle/issue-de-lecture";
 import type { DerniereLecture } from "@malica/socle/issue-de-lecture";
 
+import { porteDEnvoi } from "./envoi-externe.ts";
 import { BASE_CONFIGUREE, monterUneSociete, type SocieteDEssai } from "../../circuit-d-essai.ts";
 import { fermerLePool, sousIdentite, sousIdentiteDuServeur } from "../../db.ts";
 import {
@@ -45,6 +46,7 @@ describe("un PDF qui ne se lit pas dit pourquoi", () => {
   it("un PDF cassé est un fichier illisible, pas une erreur muette", async () => {
     const casse = new TextEncoder().encode("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n");
     const echec = await relever({
+      envoi: porteDEnvoi("texte_et_image"),
       dataUrl: "data:,",
       mime: "application/pdf",
       bytes: casse,
@@ -73,6 +75,7 @@ describe("un PDF qui ne se lit pas dit pourquoi", () => {
 
   it("sans borne de pages, un PDF à relire en image refuse au lieu d'en supposer une (R4)", async () => {
     const echec = await relever({
+      envoi: porteDEnvoi("texte_et_image"),
       dataUrl: "data:,",
       mime: "application/pdf",
       bytes: pdfScanne(1),
@@ -85,6 +88,7 @@ describe("un PDF qui ne se lit pas dit pourquoi", () => {
 
   it("sans borne d'image, un relevé refuse au lieu d'en supposer une (R4)", async () => {
     const echec = await runVisionRead({
+      envoi: porteDEnvoi("texte_et_image"),
       dataUrl: "data:image/png;base64,AA==",
       mime: "image/png",
       taxCodes: [],

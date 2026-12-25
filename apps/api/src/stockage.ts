@@ -37,7 +37,7 @@ import type { Request, Response } from "express";
 
 import { sousLAppelant } from "./cles-api.ts";
 import type { Requete } from "./db.ts";
-import { fabrique } from "./miniature.ts";
+import { fabrique, imageTropGrande, PLAFOND_PIXELS } from "./miniature.ts";
 import { consigner, type Issue } from "./observabilite/journal.ts";
 import { noterLObjet } from "./observabilite/trace.ts";
 
@@ -327,7 +327,14 @@ export const REFUS_PIECE_TROP_VOLUMINEUSE = `refus.piece.trop_volumineuse?${new 
   limite: String(TAILLE_MAX_PIECE / MEGAOCTET),
 })}`;
 
+/** Le refus d'une image de trop de pixels, et la borne qu'il cite, en mégapixels. */
+const REFUS_IMAGE_TROP_GRANDE = `refus.piece.image_trop_grande?${new URLSearchParams({
+  limite: String(PLAFOND_PIXELS / 1_000_000),
+})}`;
+
 export class PieceTropGrosse extends Error {}
+
+class ImageTropGrande extends Error {}
 
 /** Un passe-plat qui compte, et coupe le flux au-delà de la borne. */
 export function borneDeTaille(max: number): Transform {
@@ -437,6 +444,10 @@ export async function deposerContenu(req: Request, res: Response): Promise<void>
       hache.flux,
       createWriteStream(provisoire),
     );
+    // Les dimensions qu'annonce l'en-tête, avant de sceller : une image de trop
+    // de pixels épuiserait la mémoire de qui la décode. Un PDF ne se relit pas ici.
+    if (piece.content_type !== "application/pdf" && imageTropGrande(await readFile(provisoire)))
+      throw new ImageTropGrande();
     // La base d'abord, le renommage ensuite : un contenu refusé ne remplace
     // jamais les octets scellés.
     const sha256 = hache.empreinte();
@@ -453,6 +464,11 @@ export async function deposerContenu(req: Request, res: Response): Promise<void>
     if (erreur instanceof PieceTropGrosse) {
       etape("refus", { statut: "trop_grosse" });
       res.status(413).json({ erreur: REFUS_PIECE_TROP_VOLUMINEUSE });
+      return;
+    }
+    if (erreur instanceof ImageTropGrande) {
+      etape("refus", { statut: "image_trop_grande" });
+      res.status(413).json({ erreur: REFUS_IMAGE_TROP_GRANDE });
       return;
     }
     // Des octets qui démentent le type de la pièce, ou un type hors liste :

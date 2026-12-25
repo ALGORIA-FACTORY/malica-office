@@ -43,7 +43,10 @@ fn avec_l_ombre(entree: &Value, lexique: &Value) -> Value {
 }
 
 fn lignes(o: &Value) -> Vec<Value> {
-    o["lignes"]["instances"].as_array().cloned().unwrap_or_default()
+    o["lignes"]["instances"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
 }
 
 #[test]
@@ -77,14 +80,18 @@ fn l_ombre_est_la_piece_rejouee_avec_le_lexique_d_ombre() {
 #[test]
 fn en_ombre_un_taux_prefixe_se_lit_et_se_verifie() {
     let j = jeu();
-    let entree = &j.cas.iter().find(|c| c.0 == "L0-ticket-taux-prefixes").unwrap().1;
+    let entree = &j
+        .cas
+        .iter()
+        .find(|c| c.0 == "L0-ticket-taux-prefixes")
+        .unwrap()
+        .1;
     let actif: Value = serde_json::from_str(&solve(entree)).unwrap();
     assert_eq!(actif["lignes"]["statut"], "prouve");
     assert!(lignes(&actif).iter().all(|l| l["taux"].is_null()));
     assert_eq!(actif["lignes"]["taux_par_base"], "non_evaluable");
 
-    let o: Value =
-        serde_json::from_str(&solve(&avec_l_ombre(entree, &j.lexique_d_ombre))).unwrap();
+    let o: Value = serde_json::from_str(&solve(&avec_l_ombre(entree, &j.lexique_d_ombre))).unwrap();
     let ombre = &o["ombre"]["lexique_des_lignes"];
     assert_eq!(ombre["issue"], actif["issue"]);
     assert!(lignes(ombre).iter().all(|l| !l["taux"].is_null()));
@@ -97,14 +104,21 @@ fn en_ombre_un_taux_prefixe_se_lit_et_se_verifie() {
 #[test]
 fn en_ombre_le_signe_entre_quantite_et_prix_n_est_plus_une_designation() {
     let j = jeu();
-    let entree = &j.cas.iter().find(|c| c.0 == "L0-ticket-designation-x").unwrap().1;
+    let entree = &j
+        .cas
+        .iter()
+        .find(|c| c.0 == "L0-ticket-designation-x")
+        .unwrap()
+        .1;
     let actif: Value = serde_json::from_str(&solve(entree)).unwrap();
     let designations = |o: &Value| -> Vec<Value> {
-        lignes(o).iter().map(|l| l["designation"]["valeur"].clone()).collect()
+        lignes(o)
+            .iter()
+            .map(|l| l["designation"]["valeur"].clone())
+            .collect()
     };
     assert!(designations(&actif).contains(&json!("x")));
-    let o: Value =
-        serde_json::from_str(&solve(&avec_l_ombre(entree, &j.lexique_d_ombre))).unwrap();
+    let o: Value = serde_json::from_str(&solve(&avec_l_ombre(entree, &j.lexique_d_ombre))).unwrap();
     let ombre = &o["ombre"]["lexique_des_lignes"];
     assert!(!designations(ombre).contains(&json!("x")));
     // Les cellules chiffrées ne bougent pas : seule la désignation fausse se tait.
@@ -137,9 +151,9 @@ fn un_signe_parmi_d_autres_mots_reste_dans_la_designation() {
     let mut actif = o.clone();
     actif.as_object_mut().unwrap().remove("ombre");
     assert_eq!(o["ombre"]["lexique_des_lignes"], actif);
-    assert!(lignes(&actif)
-        .iter()
-        .any(|l| l["designation"]["valeur"].as_str().is_some_and(|d| d.contains('×'))));
+    assert!(lignes(&actif).iter().any(|l| l["designation"]["valeur"]
+        .as_str()
+        .is_some_and(|d| d.contains('×'))));
 }
 
 #[test]

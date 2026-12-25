@@ -1158,11 +1158,11 @@ function dansLeQuadrilatere(p: Point, q: readonly Point[], tol: number): boolean
  * =========================================== LA CARTE COUPÉE, LA CNSS ROGNÉE (8 déc. 2026)
  *
  * Pilote, images importées : une carte d'identification fiscale posée sur une feuille, sur un
- * bureau, et une déclaration CNSS scannée avec une bande d'ombre sur un bord. Le modèle de la
- * cascade (certitude 0,99999) a rendu, pour la carte, des coins qui coupaient le bas de la
+ * bureau, et une déclaration CNSS scannée avec une bande d'ombre sur un bord. Le premier
+ * détecteur de la cascade d'alors avait rendu, pour la carte, des coins qui coupaient le bas de la
  * feuille d'un cinquième et l'inclinaient de cinq degrés ; pour la CNSS, un trapèze qui rognait
  * la marge gauche jusque dans le tableau. Le détecteur de la maison, lui, avait trouvé la
- * feuille entière — et ses coins ENGLOBAIENT ceux du modèle.
+ * feuille entière — et ses coins ENGLOBAIENT les siens.
  *
  * La règle de `preparePage` s'applique donc entre détecteurs : on ne recadre jamais au prix du
  * contenu. Quand le quadrilatère de la maison contient celui de la cascade et couvre davantage,
@@ -1216,6 +1216,32 @@ export function bordsDejaPapier(img: ImageData): boolean {
 }
 
 /**
+ * De combien agrandir l'image de travail pour y redresser la feuille.
+ *
+ * La photo est réduite au côté d'une page AVANT que ses coins soient trouvés. Une feuille qui
+ * n'en occupe que la moitié sortait donc à la moitié des pixels permis, alors que la photo les
+ * avait (revue du 25 décembre 2026, F-02). On relit la photo juste assez grand pour que la
+ * FEUILLE atteigne ce côté, sans jamais dépasser les pixels que la photo possède : agrandir
+ * au-delà n'invente aucun détail.
+ */
+export function zoomDuRedressement(coteDeLaFeuille: number, echelleDeTravail: number): number {
+  if (coteDeLaFeuille <= 0 || echelleDeTravail <= 0) return 1;
+  return Math.max(1, Math.min(MAX_SIDE / coteDeLaFeuille, 1 / echelleDeTravail));
+}
+
+/** La photo, relue à une taille plus grande que l'image de travail. */
+function relirePlusGrand(
+  photo: ImageBitmap | HTMLImageElement,
+  largeur: number,
+  hauteur: number,
+): ImageData {
+  const toile = canvasOf(largeur, hauteur);
+  const g = ctx2d(toile);
+  g.drawImage(photo as CanvasImageSource, 0, 0, toile.width, toile.height);
+  return g.getImageData(0, 0, toile.width, toile.height);
+}
+
+/**
  * Photo → page redressée, normalisée et encodée sous budget.
  * L'image d'origine ne quitte jamais cette frontière.
  */
@@ -1223,7 +1249,7 @@ export interface OptionsDePreparation {
   /**
    * La page vient du scanner de l'appareil — VisionKit, ML Kit — et ses bords
    * sont déjà trouvés, redressés, retouchés au doigt. La recadrer ici
-   * refaisait tout le travail sur le fil principal, modèle compris : cinq à
+   * refaisait tout le travail sur le fil principal : cinq à
    * quinze secondes d'écran figé pour cinq pages sur un téléphone à 3 Go. On
    * ne fait plus que réduire, normaliser et encoder.
    */
@@ -1238,6 +1264,8 @@ export async function preparePage(
   const { w: iw, h: ih } = sizeOf(img);
   if (!iw || !ih) throw new Error("image illisible");
 
+  // L'image de travail : la photo entière au côté d'une page. Les coins s'y cherchent et s'y
+  // affinent ; la feuille, elle, se redresse plus bas depuis la PHOTO, pas depuis elle.
   const fullScale = Math.min(1, MAX_SIDE / Math.max(iw, ih));
   const fullW = Math.round(iw * fullScale);
   const fullH = Math.round(ih * fullScale);
@@ -1263,13 +1291,12 @@ export async function preparePage(
    * feuille. Sur un bureau réel — bois clair, sous-main, une tasse posée à
    * côté — il ne trouve rien, et l'on gardait la photo entière EN SILENCE.
    *
-   * On passe donc par la cascade : d'abord un modèle entraîné, qui sait dire
-   * s'il y a un document et où ; l'algorithme ensuite ; le détecteur maison en
-   * dernier recours. Et quand les trois échouent, `cadrage.origine` vaut
+   * On passe donc par la cascade (`cadrage.ts`) : l'algorithme embarqué, puis le
+   * détecteur maison. Et quand aucun ne trouve, `cadrage.origine` vaut
    * « aucune » — l'écran le sait et propose d'ajuster les coins.
    */
   const cadrage: Cadrage = options.dejaCadree
-    ? { coins: null, certitude: null, origine: "appareil" }
+    ? { coins: null, origine: "appareil" }
     : await cadrer(petite);
 
   let out = full;
@@ -1301,10 +1328,15 @@ export async function preparePage(
     const wBottom = Math.hypot(q[2]!.x - q[3]!.x, q[2]!.y - q[3]!.y);
     const hLeft = Math.hypot(q[3]!.x - q[0]!.x, q[3]!.y - q[0]!.y);
     const hRight = Math.hypot(q[2]!.x - q[1]!.x, q[2]!.y - q[1]!.y);
-    const outW = Math.round(Math.max(wTop, wBottom));
-    const outH = Math.round(Math.max(hLeft, hRight));
-    if (outW > 240 && outH > 240) {
-      const warped = warp(fullData, q, outW, outH);
+    const largeur = Math.max(wTop, wBottom);
+    const hauteur = Math.max(hLeft, hRight);
+    if (Math.round(largeur) > 240 && Math.round(hauteur) > 240) {
+      const zoom = zoomDuRedressement(Math.max(largeur, hauteur), fullScale);
+      const outW = Math.round(largeur * zoom);
+      const outH = Math.round(hauteur * zoom);
+      const source = zoom > 1 ? relirePlusGrand(img, fullW * zoom, fullH * zoom) : fullData;
+      const coinsDeLaSource = q.map((p) => ({ x: p.x * zoom, y: p.y * zoom }));
+      const warped = warp(source, coinsDeLaSource, outW, outH);
       const wc = canvasOf(outW, outH);
       ctx2d(wc).putImageData(warped, 0, 0);
       out = wc;

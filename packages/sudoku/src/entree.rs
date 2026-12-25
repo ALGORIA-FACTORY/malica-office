@@ -348,6 +348,10 @@ pub struct Champ {
     /// La marque qu'un champ de présence attend (« cachet », `ref.grille_champs.marque`).
     #[serde(default)]
     pub marque: Option<String>,
+    /// Ce que la valeur lue doit contenir pour être affirmée (`ref.grille_champs.forme_attendue`) ;
+    /// sinon le champ garde sa lecture, à vérifier.
+    #[serde(default)]
+    pub forme_attendue: Option<String>,
     /// Le domaine d'un champ « liste » : chaque code et ses formes imprimables (le libellé du
     /// code dans les trois langues, ses marques). Présent, le champ ne se lit qu'en un code.
     #[serde(default)]
@@ -372,6 +376,10 @@ pub struct Preuve {
     pub expression: Option<serde_json::Value>,
     #[serde(default)]
     pub statut: Option<String>,
+    /// La preuve ne prouve qu'un NOYAU de la pièce (`ref.grille_preuves.partielle`) : jamais le
+    /// net à payer, que l'adaptateur laisse signalé.
+    #[serde(default)]
+    pub partielle: bool,
 }
 
 /// La lettre attendue : `alphabet[(Σ poids[i] × chiffre[i]) mod modulo]`.

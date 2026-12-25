@@ -517,6 +517,22 @@ struct Occ {
     prefixe: String,
 }
 
+/// Deux mots différents d'une seule lettre : ajoutée, perdue ou changée.
+fn a_une_lettre(a: &[char], b: &[char]) -> bool {
+    if a.len().abs_diff(b.len()) > 1 || a == b {
+        return false;
+    }
+    let debut = a.iter().zip(b).take_while(|(x, y)| x == y).count();
+    let (a, b) = (&a[debut..], &b[debut..]);
+    let fin = a
+        .iter()
+        .rev()
+        .zip(b.iter().rev())
+        .take_while(|(x, y)| x == y)
+        .count();
+    a.len().max(b.len()) - fin == 1
+}
+
 /// Les occurrences d'un matricule, de la plus haute à la plus basse.
 fn par_hauteur<'o>(page: &Page, mut v: Vec<&'o Occ>) -> Vec<&'o Occ> {
     v.sort_by(|a, b| {
@@ -744,7 +760,29 @@ impl<'a> Page<'a> {
             }
             s -= 1;
         }
-        self.libelle_de(&rang[s..e]).map(|et| (et, s))
+        let mots: Vec<usize> = (s..e)
+            .filter(|&k| !self.relu_sur_ses_voisins(rang, k))
+            .map(|k| rang[k])
+            .collect();
+        self.libelle_de(&mots).map(|et| (et, s))
+    }
+
+    /// Un signe SEUL dont la boîte est couverte, pour la moitié au moins, par celles de ses
+    /// voisins : l'OCR a relu la même encre (« FACTURE | E | N° », « FACTURE | - | N° », photos en
+    /// grande taille, 25 décembre 2026). Il ne fait pas partie du libellé. Un signe imprimé pour
+    /// lui-même a sa place entre ses voisins, et les touche à peine.
+    fn relu_sur_ses_voisins(&self, rang: &[usize], k: usize) -> bool {
+        let j = &self.j[rang[k]];
+        if j.texte.trim().chars().count() != 1 {
+            return false;
+        }
+        let couvert = |v: Option<&usize>| {
+            v.map_or(0.0, |&v| {
+                (j.x1.min(self.j[v].x1) - j.x0.max(self.j[v].x0)).max(0.0)
+            })
+        };
+        let avant = k.checked_sub(1).and_then(|p| rang.get(p));
+        couvert(avant) + couvert(rang.get(k + 1)) >= 0.5 * (j.x1 - j.x0).max(f64::EPSILON)
     }
 
     /// De quel côté un libellé désigne-t-il sa valeur ? Vrai : à sa GAUCHE.
@@ -852,6 +890,34 @@ impl<'a> Page<'a> {
         self.champs_de(&texte)
     }
 
+    /// Le repère arabe de plusieurs mots que ceux-ci impriment à UNE lettre près : « فاترة عدد »
+    /// pour « فاتورة عدد », où l'OCR a perdu une lettre du titre (FACT_068). Un libellé long
+    /// seulement — à une lettre près, un mot court en est un autre —, et un seul repère possible.
+    fn libelle_a_une_lettre(&self, mots: &[usize]) -> Option<Etiquette> {
+        const LETTRES_MIN: usize = 7;
+        if !mots.iter().all(|&m| self.rtl[m]) {
+            return None;
+        }
+        let lu: Vec<char> = mots
+            .iter()
+            .rev()
+            .flat_map(|&m| self.cles[m].chars())
+            .collect();
+        let proches: BTreeSet<&str> = self
+            .reperes
+            .iter()
+            .map(|(r, _)| r.as_str())
+            .filter(|r| {
+                let r: Vec<char> = r.chars().collect();
+                r.len() >= LETTRES_MIN && lu.len() >= LETTRES_MIN && a_une_lettre(&lu, &r)
+            })
+            .collect();
+        match proches.len() {
+            1 => self.champs_de(proches.first()?),
+            _ => None,
+        }
+    }
+
     /// Le libellé arabe à DROITE d'une valeur sur sa rangée : la suite entière des mots
     /// adjacents qui commence juste après elle (ponctuation sautée), sans chiffre.
     fn droite(&self, i: usize) -> Option<Etiquette> {
@@ -880,7 +946,11 @@ impl<'a> Page<'a> {
         let (et, e) = (s + 1..=e)
             .rev()
             .filter(|&f| f == e || f >= s + 2)
-            .find_map(|f| self.libelle_de(&rang[s..f]).map(|et| (et, f)))?;
+            .find_map(|f| self.libelle_de(&rang[s..f]).map(|et| (et, f)))
+            .or_else(|| {
+                let et = (e >= s + 2).then(|| self.libelle_a_une_lettre(&rang[s..e]))??;
+                Some((et, e))
+            })?;
         self.vers_la_gauche(&rang[s..e]).then_some(et)
     }
 
@@ -1544,6 +1614,22 @@ impl<'a> Page<'a> {
             }
         }
         None
+    }
+
+    /// Le nom sans la civilité d'un formulaire (« Doit M. / Sté : Société … ») : un mot suivi d'un
+    /// deux-points en tête annonce le nom, il n'en fait pas partie. Le libellé d'un AUTRE champ
+    /// (« MF : ») n'est pas une civilité : rien ne bouge.
+    fn sans_civilite(&self, nom: Vec<usize>) -> Vec<usize> {
+        match nom
+            .iter()
+            .take(2)
+            .position(|&t| self.j[t].texte.trim_end().ends_with(':'))
+        {
+            Some(k) if k + 1 < nom.len() && self.libelle_de(&nom[..=k]).is_none() => {
+                nom[k + 1..].to_vec()
+            }
+            _ => nom,
+        }
     }
 
     /// Le nom d'une partie inconnue : le texte ancré par le libellé de son bloc, sinon
@@ -2325,7 +2411,7 @@ impl<'a> Page<'a> {
         }
         let mut pris: Vec<usize> = rang[debut..g].to_vec();
         pris.push(rang[k]);
-        Some(pris)
+        Some(self.sans_civilite(pris))
     }
 
     /// Le SEUL nom à forme juridique de la page qui n'est pas celui du dossier : quand le
@@ -3984,7 +4070,9 @@ fn apres_repere(page: &Page, n: usize, l: &Lecture) -> ChampSortie {
             } else {
                 page.ecart(a, b) <= ECART_MOT * page.h(a)
             };
-            let libelle = !l.chiffre && page.champs_de(&page.normes[b]).is_some();
+            // … et derrière un numéro, un libellé ARABE seulement : le titre « فاتورة » imprimé à
+            // sa droite, dont la boîte touche la sienne, n'en est pas un morceau (FACT_033).
+            let libelle = (!l.chiffre || page.rtl[b]) && page.champs_de(&page.normes[b]).is_some();
             // un autre libellé commence : la valeur s'arrête
             if !suit || libelle {
                 // Arrêtée sur un mot qui la touche — un identifiant à blancs (« 239 TU
@@ -4190,6 +4278,45 @@ fn repere_imprime(page: &Page, n: usize) -> (Vec<Vec<usize>>, bool) {
         }
     }
     (out, partage)
+}
+
+/// La phrase imprimée autour d'un repère : les mots adjacents de sa rangée (« Opération
+/// exonérée de TVA » autour de « exonérée »). Un titre de la pièce qui l'ouvre n'en est pas
+/// (« FACTURE EXPORT » : la mention est « EXPORT »). Un nombre entier n'en est que s'il est au
+/// milieu (« article 11 du code ») : en fin de phrase, il peut ouvrir le montant voisin.
+fn phrase_de(page: &Page, repere: &[usize], titres: &[String]) -> Vec<usize> {
+    let (Some(&premier), Some(&dernier)) = (repere.first(), repere.last()) else {
+        return repere.to_vec();
+    };
+    let (r, debut) = page.ou[premier];
+    let rang = &page.rangs[r];
+    let fin = page.ou[dernier].1;
+    let texte = |k: usize| page.j[rang[k]].texte.as_str();
+    let mot = |k: usize| !page.ponct(rang[k]) && !texte(k).chars().any(|c| c.is_ascii_digit());
+    let entier = |k: usize| texte(k).chars().all(|c| c.is_ascii_digit());
+    let lie = |a: usize, b: usize| page.ecart(rang[a], rang[b]) <= ECART_MOT * page.h(rang[a]);
+
+    let mut s = debut;
+    while s > 0 && mot(s - 1) && lie(s - 1, s) {
+        s -= 1;
+    }
+    let titres: BTreeSet<String> = titres.iter().map(|t| cle(&normaliser(t))).collect();
+    let mut ouverture = String::new();
+    for k in s..debut {
+        ouverture.push_str(texte(k));
+        if titres.contains(&cle(&normaliser(&ouverture))) {
+            s = k + 1;
+        }
+    }
+    let mut e = fin;
+    let mut k = fin + 1;
+    while k < rang.len() && (mot(k) || entier(k)) && lie(k - 1, k) {
+        if mot(k) {
+            e = k;
+        }
+        k += 1;
+    }
+    rang[s..=e].to_vec()
 }
 
 /// Un champ « liste » qui a un domaine : il ne rend qu'un CODE du domaine, lu sous l'une de
@@ -4431,7 +4558,7 @@ pub fn nommes(entree: &Entree, champs: &mut BTreeMap<String, ChampSortie>) {
         let Ok(motif) = motif.map(|m| Regex::new(&format!("^(?:{m})$"))).transpose() else {
             continue;
         };
-        let sortie = match ch.genre.as_str() {
+        let mut sortie = match ch.genre.as_str() {
             /*
              * UNE MENTION SE LIT ELLE-MÊME (pilote, 23 décembre 2026, « FACTURE EXPORT »). Les
              * repères d'une mention d'exonération sont la mention imprimée, pas l'étiquette d'une
@@ -4442,12 +4569,15 @@ pub fn nommes(entree: &Entree, champs: &mut BTreeMap<String, ChampSortie>) {
             _ if mentions.contains(&n) => {
                 let (vus, partage) = repere_imprime(page(), n);
                 match vus.first() {
-                    Some(jetons) => ChampSortie {
-                        valeur: Some(page().texte(jetons)),
-                        refs: page().cite(jetons),
-                        statut: "conforme".into(),
-                        instances: None,
-                    },
+                    Some(repere) => {
+                        let jetons = phrase_de(page(), repere, &grille.titres);
+                        ChampSortie {
+                            valeur: Some(page().texte(&jetons)),
+                            refs: page().cite(&jetons),
+                            statut: "conforme".into(),
+                            instances: None,
+                        }
+                    }
                     None => ChampSortie {
                         valeur: None,
                         refs: Vec::new(),
@@ -4526,6 +4656,17 @@ pub fn nommes(entree: &Entree, champs: &mut BTreeMap<String, ChampSortie>) {
                 )
             }
         };
+        // Une valeur qui n'a pas ce que son champ exige (« 8503… » : la lettre du registre lue
+        // comme un chiffre) reste lue, à vérifier : rien n'est corrigé.
+        let sans_sa_forme = |v: &str| {
+            ch.forme_attendue
+                .as_deref()
+                .and_then(|m| Regex::new(m).ok())
+                .is_some_and(|re| !re.is_match(v))
+        };
+        if sortie.statut == "conforme" && sortie.valeur.as_deref().is_some_and(sans_sa_forme) {
+            sortie.statut = "signale".into();
+        }
         if let Some(k) = cle {
             NOMMES_LUS.with(|m| {
                 if let Some(m) = m.borrow_mut().as_mut() {

@@ -19,6 +19,8 @@ const api = {
   rpc: async () => ({ model: "text-embedding-v4", dimensions: 3 }),
 } as unknown as AppelApi;
 
+const PAYEUR = { tenantId: "t", agent: "malica.corpus" };
+
 const originale = globalThis.fetch;
 const env = { base: process.env["QWEN_BASE_URL"], cle: process.env["QWEN_API_KEY"] };
 
@@ -58,10 +60,72 @@ describe("l'adresse de l'encodeur du corpus", () => {
       process.env["QWEN_BASE_URL"] = base;
       process.env["QWEN_API_KEY"] = "cle-d-essai";
       const appels = simuler();
-      await empreinteDeLaQuestion(api, "taux de TVA ?");
+      await empreinteDeLaQuestion(api, PAYEUR, "taux de TVA ?");
       assert.deepEqual(appels, [FINALE]);
     });
   }
+
+  /** Encode une question chez un journal qui rend, ou refuse ; dit ce qu'il a reçu et crié. */
+  async function encoder(embedding: number[], refus?: Error) {
+    process.env["QWEN_BASE_URL"] = "https://h.example";
+    process.env["QWEN_API_KEY"] = "cle-d-essai";
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ data: [{ embedding }], usage: { prompt_tokens: 7 } }), {
+        status: 200,
+      })) as typeof fetch;
+    const lignes: Array<Record<string, unknown>> = [];
+    const cris: string[] = [];
+    const crier = console.error;
+    console.error = (...a: unknown[]) => void cris.push(a.map(String).join(" "));
+    const journal = {
+      rpc: async (_: string, methode: string, args: unknown[]) => {
+        if (methode !== "journaliserAgent") return { model: "text-embedding-v4", dimensions: 3 };
+        lignes.push(args[0] as Record<string, unknown>);
+        if (refus) throw refus;
+        return "ligne";
+      },
+    } as unknown as AppelApi;
+    try {
+      const rendu = await empreinteDeLaQuestion(journal, PAYEUR, "taux de TVA ?").catch(
+        (e: Error) => e,
+      );
+      return { rendu, lignes, cris };
+    } finally {
+      console.error = crier;
+    }
+  }
+
+  it("se paie : une ligne au journal, chez qui demande, au rôle de l'encodeur", async () => {
+    const attendue = {
+      ...PAYEUR,
+      model: "text-embedding-v4",
+      role: "embedding",
+      status: "ok",
+      tokensIn: 7,
+      tokensOut: 0,
+      pieceId: null,
+      erreur: null,
+    };
+    for (const vecteur of [[1, 0, 0], [1]]) {
+      const r = await encoder(vecteur);
+      assert.equal(r.lignes.length, 1);
+      const { latencyMs, ...ligne } = r.lignes[0]!;
+      assert.equal(typeof latencyMs, "number");
+      assert.deepEqual(ligne, attendue);
+      // Une empreinte de mauvaise taille ne sert pas, mais elle a coûté.
+      assert.equal(r.rendu instanceof EncodeurEnEchec, vecteur.length !== 3);
+    }
+  });
+
+  it("un journal qui refuse se crie, et la question aboutit", async () => {
+    const r = await encoder([1, 0, 0], new Error("refus.ia.tarif_absent"));
+    assert.deepEqual(r.rendu, [1, 0, 0]);
+    assert.equal(r.cris.length, 1);
+    assert.match(
+      r.cris[0]!,
+      /coût NON journalisé — agent malica\.corpus, modèle text-embedding-v4/,
+    );
+  });
 
   it("a un seul point de normalisation, partagé", () => {
     assert.equal(
@@ -75,7 +139,7 @@ describe("l'adresse de l'encodeur du corpus", () => {
     process.env["QWEN_API_KEY"] = "cle-secrete-xyz";
     simuler(404);
     await assert.rejects(
-      () => empreinteDeLaQuestion(api, "q"),
+      () => empreinteDeLaQuestion(api, PAYEUR, "q"),
       (e: unknown) => {
         assert.ok(e instanceof EncodeurEnEchec);
         assert.match(e.diagnostic, /refusé \(HTTP 404\).*QWEN_BASE_URL/u);

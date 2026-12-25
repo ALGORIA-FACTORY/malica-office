@@ -56,6 +56,8 @@ const JETONS_D_UNE_DATE_EN_LETTRES = 16;
 const jetonsDUnMatricule = (format: ReglesDeLecture["matricule"]) => 2 + format.groupes.length;
 /** Un repère tient en douze jetons au plus (« Arrêtée la présente facture à la somme de »). */
 const JETONS_D_UN_REPERE = 12;
+/** Un montant en chiffres, sa devise, puis la parenthèse de ses lettres : six jetons au plus. */
+const JETONS_D_UN_MONTANT_CHIFFRE = 6;
 /** Un montant en lettres tient en quarante mots au plus. */
 const MOTS_D_UN_MONTANT = 40;
 
@@ -353,6 +355,14 @@ export function lettresDuPlan(
     // La phrase : les jetons qui suivent, sur la rangée du repère ou juste dessous.
     let debut = fin + 1;
     while (debut < plan.length && cleDeRepere(plan[debut]!.text) === "") debut++;
+    // « la somme de 845,300 DT (huit cent quarante-cinq dinars …) » : le montant en chiffres
+    // d'abord, ses lettres entre parenthèses.
+    if (/\d/u.test(plan[debut]?.text ?? "")) {
+      const ouvre = plan
+        .slice(debut, debut + JETONS_D_UN_MONTANT_CHIFFRE)
+        .findIndex((t) => t.text.startsWith("("));
+      if (ouvre > 0) debut += ouvre;
+    }
     const phrase: PageToken[] = [];
     for (let k = debut; k < plan.length && phrase.length < MOTS_D_UN_MONTANT; k++) {
       const avant = plan[k - 1]!;

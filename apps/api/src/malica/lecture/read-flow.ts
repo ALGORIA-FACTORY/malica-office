@@ -36,9 +36,12 @@ import {
   type Passe,
   type RaisonDuRattrapage,
 } from "./etapes-de-lecture.ts";
+import { Depense, type AppelPaye } from "./depense.ts";
+import { porteDEnvoi, RIEN_NE_PART, type PorteDEnvoi } from "./envoi-externe.ts";
+import type { ReadFlag } from "@malica/socle/ports/malica";
 import { drapeauDesPagesNonLues } from "../../scan/pages-non-lues.ts";
 import { erreurAuJournal, lireLaChaine } from "./designation.ts";
-import { creerDesignateurDeRecette } from "./par-recette.ts";
+import { creerRecettesDeLaPiece } from "./par-recette.ts";
 import { buildExtractFromTokenPlan } from "./read-piece.ts";
 import type { ReglesDeLecture } from "./regles-de-lecture.ts";
 import { relireDesCellules, secondLecteurDisponible } from "./paddle.ts";
@@ -67,6 +70,10 @@ interface ContexteLecture {
     /** Les pages que la dernière lecture n'a pas lues (`pagesNonLuesDe`). */
     pagesNonLues?: number;
   };
+  /** Les mots des formes juridiques du pack (`depots/formes-juridiques.ts`). */
+  formesJuridiques: string[];
+  /** Ce que la lecture peut envoyer à un fournisseur extérieur (`envoi-externe.ts`). */
+  envoi: string;
   packId: string;
   /** La devise du dossier. */
   currency: string;
@@ -197,7 +204,12 @@ export function autreLecteur(
  * l'instruction près.
  */
 /** Le sudoku d'une pièce, sur le contexte que la base rend (`contexteLecture`). */
-function sudokuDeLaPiece(api: AppelApi, pieceId: string, contexte: ContexteLecture) {
+function sudokuDeLaPiece(
+  api: AppelApi,
+  pieceId: string,
+  contexte: ContexteLecture,
+  envoi: PorteDEnvoi,
+) {
   return creerLeSudoku(
     api,
     {
@@ -218,7 +230,7 @@ function sudokuDeLaPiece(api: AppelApi, pieceId: string, contexte: ContexteLectu
       ...(contexte.piece.grilleChoisie ? { grilleChoisie: contexte.piece.grilleChoisie } : {}),
     },
     relireDesCellules,
-    lecteurDeZonesDeLaChaine(api, { pieceId, tenantId: contexte.piece.tenantId }),
+    lecteurDeZonesDeLaChaine(api, { pieceId, tenantId: contexte.piece.tenantId }, envoi),
   );
 }
 
@@ -251,7 +263,7 @@ export async function relireSousLeTypeChoisi(
   ]);
   noterLObjet({ tenant: contexte.piece.tenantId, piece: pieceId });
   if (plan.length === 0) return { issue: "jamais_lue" };
-  const issue = await sudokuDeLaPiece(api, pieceId, contexte).relireSousLeType(plan, {
+  const issue = await sudokuDeLaPiece(api, pieceId, contexte, RIEN_NE_PART).relireSousLeType(plan, {
     ...RELEVE_DE_LA_BASE,
     // Une pièce lue à moitié le reste, quel que soit son type.
     pagesNonLues: contexte.piece.pagesNonLues ?? 0,
@@ -264,6 +276,8 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
   // un appel là où il en fallait cinq, mêmes requêtes côté base.
   const contexte = await api.rpc<ContexteLecture>("capture", "contexteLecture", [pieceId]);
   noterLObjet({ tenant: contexte.piece.tenantId, piece: pieceId });
+  // Ce que l'organisation laisse partir, lu une fois : toute la lecture passe par cette porte.
+  const envoi = porteDEnvoi(contexte.envoi);
 
   const fichier = await api.contenu(pieceId);
   const bytes = fichier.octets;
@@ -289,7 +303,7 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
    * comme avant. La non-régression est structurelle : il n'y a rien à
    * désactiver.
    */
-  const parRecette = creerDesignateurDeRecette(api, {
+  const recettes = creerRecettesDeLaPiece(api, {
     pieceId,
     tenantId: contexte.piece.tenantId,
   });
@@ -315,7 +329,7 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
       tracerLaRelectureDesCellules(pieceId, r);
       return r.tokens;
     },
-    parRecette,
+    parRecette: recettes.designer,
     /*
      * La grille hors facture (16 décembre 2026) : un relevé, un procès-verbal ne partent pas
      * à l'invite de désignation de FACTURE. Le moteur les lit sous leur grille (`sudoku.lire`).
@@ -335,6 +349,7 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
       chaine: async () =>
         lireLaChaine(await api.rpc<unknown>("capture", "chaineDeDesignation", [])),
     },
+    envoi,
     dataUrl,
     mime,
     // Les octets bruts servent au PDF : sa couche de texte se lit sans modèle.
@@ -351,6 +366,7 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
     // Les tiers du dossier : l'œil doit reconnaître un fournisseur déjà
     // enregistré au lieu de le relire comme un inconnu à chaque facture.
     tiers: contexte.tiers,
+    formesJuridiques: new Set(contexte.formesJuridiques),
     dossier: contexte.dossier,
     taxCodes: contexte.taxCodes.map((r) => ({
       code: r.code,
@@ -391,7 +407,7 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
    * les droits. Il rend un `VisionRead` : tout l'aval — relecture dans le
    * plan, contrôles, persistance — est celui d'avant. Voir `sudoku.ts`.
    */
-  const sudoku = sudokuDeLaPiece(api, pieceId, contexte);
+  const sudoku = sudokuDeLaPiece(api, pieceId, contexte, envoi);
   const decimalesDe = (lu: Construite) =>
     (
       contexte.devises.find((d) => d.code === lu.extract["currency"]) ??
@@ -405,9 +421,15 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
    * rendue par le sudoku — désignée par la preuve, ou telle quelle — et sa
    * relecture dans le plan, qui fait foi pour la suite.
    */
+  const passes: Array<{ depense: Depense; lecture: VisionRead | null }> = [];
   const lire = async (p: Parameters<Lecteurs["lire"]>[0], passe: Passe) => {
-    const brute = await tracerLOcr(pieceId, passe, () => lecteurs.lire(p));
+    const depense = new Depense();
+    const faite: (typeof passes)[number] = { depense, lecture: null };
+    passes.push(faite);
+    const brute = await tracerLOcr(pieceId, passe, () => lecteurs.lire({ ...p, depense }));
+    faite.lecture = brute;
     const lecture = await sudoku.lire(brute);
+    faite.lecture = lecture;
     const reperes = await sudoku.reperesDuClient();
     const proposee = construire(brute, reperes);
     const decimales = decimalesDe(proposee);
@@ -415,7 +437,46 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
     tracerLeSudoku(pieceId, passe, sudoku.verdict(lecture), proposee, decimales);
     return { lecture, construite: lecture === brute ? proposee : construire(lecture, reperes) };
   };
-  return { contexte, parametres, sudoku, lire, decimalesDe };
+  /**
+   * Inscrire au journal TOUT ce que les passes ont payé, une seule fois : la lecture retenue sous
+   * ses noms, les autres sous un nom à elles. Rend les lignes de la lecture retenue. Sans lecture
+   * retenue — elle a échoué —, la dépense s'inscrit quand même : les plafonds la lisent.
+   * La facturation n'en sait rien : elle compte des pièces rendues (`consommerLecture`).
+   */
+  const inscrireLaDepense = async (retenue: VisionRead | null) => {
+    const aInscrire = passes.splice(0);
+    const autres = aInscrire.flatMap(({ depense, lecture }) => {
+      if (!lecture) return lignesDesAppels(depense.tous);
+      const perdus = lignesDesAppels(depense.perdus);
+      return lecture === retenue ? perdus : [...lignesEcartees(lecture), ...perdus];
+    });
+    const noter = (l: readonly EntreeDuJournal[]) =>
+      journaliser(api, contexte.piece.tenantId, pieceId, l);
+    await noter(autres);
+    return noter(retenue ? entreesDuJournal(retenue) : []);
+  };
+  /** Exécuter la suite d'une lecture : si elle échoue, sa dépense s'inscrit avant l'erreur. */
+  const enComptant = async <T>(suite: () => Promise<T>): Promise<T> => {
+    try {
+      return await suite();
+    } catch (e) {
+      await inscrireLaDepense(null);
+      throw e;
+    }
+  };
+  /** Le modèle de vision peut-il relire : là, et l'organisation laisse partir une image. */
+  const visionLa = () => (lecteurs.visionDisponible?.() ?? true) && envoi.permet("image");
+  return {
+    contexte,
+    parametres,
+    sudoku,
+    recettes,
+    lire,
+    decimalesDe,
+    visionLa,
+    inscrireLaDepense,
+    enComptant,
+  };
 }
 
 export async function readPieceFlow(
@@ -466,11 +527,19 @@ export async function readPieceFlow(
     throw new LectureRefusee(verdict.motif);
   }
 
-  const { contexte, parametres, sudoku, lire, decimalesDe } = await preparer(
-    api,
-    pieceId,
-    lecteurs,
-  );
+  const prete = await preparer(api, pieceId, lecteurs);
+  return prete.enComptant(() => lireEtRendre(api, pieceId, lecteurs, prete));
+}
+
+/** La lecture permise et préparée, jusqu'à ce qu'elle soit rendue et comptée. */
+async function lireEtRendre(
+  api: AppelApi,
+  pieceId: string,
+  lecteurs: Lecteurs,
+  prete: Awaited<ReturnType<typeof preparer>>,
+): Promise<LectureDePiece> {
+  const { contexte, parametres, sudoku, recettes, lire, decimalesDe, visionLa, inscrireLaDepense } =
+    prete;
 
   const premiere = await lire(parametres, "premiere");
   const premiereLecture = premiere.lecture;
@@ -506,11 +575,7 @@ export async function readPieceFlow(
    * preuve : un second lecteur ne peut pas faire mieux sur eux. En
    * observation, rien ne change.
    */
-  const autre = autreLecteur(
-    premiereLecture,
-    lecteurs.secondLecteurDisponible(),
-    lecteurs.visionDisponible?.() ?? true,
-  );
+  const autre = autreLecteur(premiereLecture, lecteurs.secondLecteurDisponible(), visionLa());
   const qualiteAvant = qualiteDeLecture(built);
   const raison = raisonDuRattrapage(
     built,
@@ -595,14 +660,23 @@ export async function readPieceFlow(
     }
   }
 
-  const { lecture: aPersister, flags } = lectureAPersister(pieceId, contexte.packId, read, built);
+  const { lecture: aPersister, flags } = lectureAPersister(
+    pieceId,
+    contexte.packId,
+    read,
+    built,
+    sudoku.constats(read),
+  );
+  // Les champs du sudoku, pour la lecture RETENUE seulement, dans la même transaction que
+  // son plan de jetons : tout s'inscrit, ou rien, et la lecture se rejoue ou dit son échec.
   await tracerLaPersistance(pieceId, "premiere", built, decimalesDe(built), () =>
-    api.rpc<{ extractionId: string | null }>("capture", "persisterLecture", [aPersister]),
+    api.rpc<{ extractionId: string | null }>("capture", "persisterLecture", [
+      { ...aPersister, champsLus: sudoku.champsAInscrire(read) },
+    ]),
   );
 
-  // Les champs du sudoku, pour la lecture RETENUE seulement, et une fois son
-  // plan de jetons persisté : leurs citations pointent dans ce plan-là.
-  await sudoku.inscrire(read);
+  // Les recettes en observation se comparent à la lecture retenue. Elles n'y changent rien.
+  await recettes.observer(read.tokens, read.selection);
 
   /*
    * La relecture s'inscrit APRÈS la lecture qu'elle relit : la base en tire
@@ -629,7 +703,7 @@ export async function readPieceFlow(
       });
   }
 
-  const journal = await journaliser(api, contexte.piece.tenantId, pieceId, read);
+  const journal = await inscrireLaDepense(read);
 
   // La pièce se juge sur ce que la base porte désormais.
   const analyse = await api.rpc<{ verdict: string }>("capture", "analyser", [pieceId]);
@@ -709,7 +783,13 @@ export function confianceDeLaDesignation(
  * La lecture telle que la base la persiste, et ses drapeaux — la première
  * comme une relecture retenue : un seul endroit pour le dire.
  */
-function lectureAPersister(pieceId: string, packId: string, read: VisionRead, built: Construite) {
+function lectureAPersister(
+  pieceId: string,
+  packId: string,
+  read: VisionRead,
+  built: Construite,
+  constats: readonly ReadFlag[],
+) {
   // Projection des articles cités pour l'analyse par famille (PME).
   // La famille est résolue par le pack (compte, puis motif de désignation) —
   // aucune famille en dur ici, et aucun article sans citation persistée.
@@ -731,6 +811,7 @@ function lectureAPersister(pieceId: string, packId: string, read: VisionRead, bu
       ? []
       : [{ field: "document_kind", code: "direction.incertaine" as const }]),
     ...(read.pagesNonLues ? [drapeauDesPagesNonLues(read.pagesNonLues)] : []),
+    ...constats,
   ];
 
   return {
@@ -757,7 +838,7 @@ function lectureAPersister(pieceId: string, packId: string, read: VisionRead, bu
       // posées avec la lecture, qui est immuable (R7).
       mode: read.readModel,
       confianceParChamp: confianceParChamp(
-        built.citations as Array<{ field: string; page: number; ordinal: number }>,
+        built.citations,
         read.tokens,
         confianceDeLaDesignation(read),
       ),
@@ -798,6 +879,60 @@ interface EntreeDuJournal {
   erreur: string | null;
 }
 
+/** Les lignes du cache d'un appel à Claude, chacune à son tarif. */
+function lignesDuCache(
+  agent: string,
+  model: string,
+  cache: { lus: number | null; ecrits: number | null } | undefined,
+): EntreeDuJournal[] {
+  return (
+    [
+      ["cache", cache?.lus ?? 0],
+      ["cache_ecriture", cache?.ecrits ?? 0],
+    ] as const
+  )
+    .filter(([, n]) => n > 0)
+    .map(([role, n]) => ({
+      // Un agent à part : la dépense compte (par modèle), mais une ligne de
+      // cache n'est pas une pièce désignée de plus au compteur de la tour.
+      agent: `${agent}.cache`,
+      model,
+      role,
+      passe: { latencyMs: 0, tokensIn: n, tokensOut: null },
+      status: "ok",
+      erreur: null,
+    }));
+}
+
+/**
+ * Les appels payés que la lecture rendue ne compte pas (`depense.ts`). Sous un nom d'agent à eux :
+ * la dépense se somme par modèle, et le compteur de la tour (`designation_etat`) ne les prend pas
+ * pour des pièces désignées de plus.
+ */
+function lignesDesAppels(appels: readonly AppelPaye[]): EntreeDuJournal[] {
+  return appels.flatMap((a) => {
+    const agent = `malica.lecture.${a.organe}.perdu`;
+    return [
+      {
+        agent,
+        model: a.modele,
+        role: a.role,
+        passe: a,
+        status: "error" as const,
+        erreur: `appel.perdu: ${a.perdu ?? "lecture_non_rendue"}`,
+      },
+      ...lignesDuCache(agent, a.modele, a.cache),
+    ];
+  });
+}
+
+/** Une lecture payée puis écartée : ses seules lignes qui ont coûté, sous un nom d'agent à elles. */
+function lignesEcartees(read: VisionRead): EntreeDuJournal[] {
+  return entreesDuJournal(read)
+    .filter((l) => l.passe.tokensIn !== null || l.passe.tokensOut !== null)
+    .map((l) => ({ ...l, agent: `${l.agent}.ecartee` }));
+}
+
 /** Ce qu'une lecture inscrit au journal : le relevé, la désignation, chaque bascule. */
 export function entreesDuJournal(read: VisionRead): EntreeDuJournal[] {
   const [releve, designation] = (
@@ -834,28 +969,14 @@ export function entreesDuJournal(read: VisionRead): EntreeDuJournal[] {
    * son écriture ont chacune leur ligne, sous leur rôle tarifé (`cache`,
    * `cache_ecriture`), pour que le plafond morde sur la facture exacte.
    */
-  const cache = read.sansModele === undefined ? read.designation.cache : undefined;
-  const lignesDuCache = (
-    [
-      ["cache", cache?.lus ?? 0],
-      ["cache_ecriture", cache?.ecrits ?? 0],
-    ] as const
-  )
-    .filter(([, n]) => n > 0 && designation)
-    .map(([role, n]) => ({
-      // Un agent à part : la dépense compte (par modèle), mais une ligne de
-      // cache n'est pas une pièce désignée de plus au compteur de la tour.
-      agent: `${designation?.agent ?? ""}.cache`,
-      model: read.selectModel,
-      role,
-      passe: { latencyMs: 0, tokensIn: n, tokensOut: null },
-      status: "ok" as const,
-      erreur: null,
-    }));
+  const cache =
+    designation && read.sansModele === undefined
+      ? lignesDuCache(designation.agent, read.selectModel, read.designation.cache)
+      : [];
   return [
     ...(releve ? [releve] : []),
     ...(designation && read.sansModele === undefined ? [designation] : []),
-    ...lignesDuCache,
+    ...cache,
     ...bascules.map((b) => ({
       agent: designation?.agent ?? "",
       model: b.modele,
@@ -867,8 +988,12 @@ export function entreesDuJournal(read: VisionRead): EntreeDuJournal[] {
   ];
 }
 
-async function journaliser(api: AppelApi, tenantId: string, pieceId: string, read: VisionRead) {
-  const entrees = entreesDuJournal(read);
+async function journaliser(
+  api: AppelApi,
+  tenantId: string,
+  pieceId: string,
+  entrees: readonly EntreeDuJournal[],
+) {
   return Promise.all(
     entrees.map(({ agent, model, role, passe, status, erreur }) =>
       api
@@ -1012,21 +1137,17 @@ async function relire(
   if (aFaire.abstention) return abstention(aFaire.abstention, { trace: aFaire.trace });
 
   if (avant >= QUALITE_PARFAITE) return abstention("deja_parfaite");
-  const autre = autreLecteur(
-    aFaire.consigne,
-    lecteurs.secondLecteurDisponible(),
-    lecteurs.visionDisponible?.() ?? true,
-  );
+  const prete = await preparer(api, pieceId, lecteurs);
+  const { contexte, parametres, sudoku, lire, decimalesDe, visionLa, inscrireLaDepense } = prete;
+  // L'autre lecteur se choisit une fois la porte d'envoi lue : une image qui ne doit pas partir
+  // n'a que les lecteurs de nos machines.
+  const autre = autreLecteur(aFaire.consigne, lecteurs.secondLecteurDisponible(), visionLa());
   if (!autre) return abstention("sans_autre_lecteur");
-
   const declenchee = rattrapage(raisonDuRattrapage(aFaire, false, true, false), true);
-  const { contexte, parametres, sudoku, lire, decimalesDe } = await preparer(
-    api,
-    pieceId,
-    lecteurs,
+  const { lecture: seconde, construite } = await prete.enComptant(() =>
+    lire({ ...parametres, ...autre }, "relecture"),
   );
-  const { lecture: seconde, construite } = await lire({ ...parametres, ...autre }, "relecture");
-  await journaliser(api, contexte.piece.tenantId, pieceId, seconde);
+  await inscrireLaDepense(seconde);
 
   const apres = qualiteDeLecture(construite);
   /*
@@ -1045,11 +1166,17 @@ async function relire(
   });
   if (!retenue) return { motif: "relecture.ecartee", detail };
 
-  const { lecture } = lectureAPersister(pieceId, contexte.packId, seconde, construite);
+  const { lecture } = lectureAPersister(
+    pieceId,
+    contexte.packId,
+    seconde,
+    construite,
+    sudoku.constats(seconde),
+  );
   try {
     await tracerLaPersistance(pieceId, "relecture", construite, decimalesDe(construite), () =>
       api.rpc<{ extractionId: string | null }>("capture", "persisterRelecture", [
-        { ...lecture, travailId },
+        { ...lecture, travailId, champsLus: sudoku.champsAInscrire(seconde) },
       ]),
     );
   } catch (e: unknown) {
@@ -1060,7 +1187,6 @@ async function relire(
     }
     throw e;
   }
-  await sudoku.inscrire(seconde);
   await api.rpc<{ verdict: string }>("capture", "analyser", [pieceId]);
   await controlerLesRegles(api, pieceId);
   return { motif: "relecture.retenue", detail };

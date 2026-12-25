@@ -11,6 +11,7 @@ import { after, before, describe, it } from "node:test";
 
 import pg from "pg";
 
+import { porteDEnvoi } from "./envoi-externe.ts";
 import { deviseDEssai } from "../../scan/devise-d-essai.ts";
 import { REGLES_DE_LECTURE_D_ESSAI } from "../../scan/referentiel-d-essai.ts";
 import type { MaillonDeDesignation } from "./designation.ts";
@@ -150,6 +151,7 @@ describe("une pièce hors facture ne part pas à l'invite de facture", { skip: !
     const sudoku = sudokuDe();
     let appels = 0;
     const lu = await runVisionRead({
+      envoi: porteDEnvoi("texte_et_image"),
       dataUrl: "data:,",
       tokens,
       releveur: "pdf-text",

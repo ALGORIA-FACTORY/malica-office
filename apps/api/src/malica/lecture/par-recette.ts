@@ -67,6 +67,7 @@
 
 import type { AppelApi } from "../appel-local.ts";
 
+import { memeReference } from "../../fabrique/generateur.ts";
 import { interpreter } from "../../fabrique/interprete.ts";
 import {
   reconnaitre,
@@ -74,6 +75,8 @@ import {
   type Reconnaissance,
 } from "../../fabrique/interprete-reconnaissance.ts";
 import { sortieDeRecette, type SortieDeRecette } from "../../fabrique/interprete-sortie.ts";
+import type { IssueDUnChamp } from "../../fabrique/cycle.ts";
+import { CHAMPS_DE_PIECE } from "../../fabrique/recette.ts";
 import { validerRecette } from "../../fabrique/recette-validateur.ts";
 import type { ExigencesDeValidation } from "../../fabrique/recette-validateur.ts";
 import { signerLePlan, type ParametresDeSignature } from "../../fabrique/signature.ts";
@@ -368,17 +371,101 @@ function selectionDepuisRecette(
 /* ================================= LE BRANCHEMENT, AVEC LA BASE ========== */
 
 /**
+ * Les deux états du cycle où une recette S'EXÉCUTE (`fabrique.etat_t`), et ce que chacun permet.
+ *
+ * Seule une version `active` DÉSIGNE. En `observation`, « elle s'exécute, on compare, on ne la croit
+ * pas » : elle tourne dans l'ombre, après la lecture normale, et n'y change rien (EC-06).
+ */
+const ETAT_QUI_DESIGNE = "active";
+const ETAT_OBSERVE = "observation";
+
+/**
  * Le désignateur que `runVisionRead` appelle entre ses deux passes.
  *
  * Il rend `null` quand aucune recette ne s'applique — et la passe 2 part,
  * comme avant, sur le même plan de jetons. Rien d'autre ne change.
  */
-export type DesignateurDeRecette = (
+type DesignateurDeRecette = (plan: readonly PageToken[]) => Promise<DesignationParRecette | null>;
+
+/** La fabrique branchée sur une pièce : ce qui désigne, et ce qui ne fait que se comparer. */
+interface RecettesDeLaPiece {
+  readonly designer: DesignateurDeRecette;
+  /**
+   * Exécute les recettes en observation sur la lecture RETENUE, et inscrit l'écart. Ne rend rien et
+   * ne lève jamais : une mesure ne change pas une lecture et ne la fait pas échouer.
+   */
+  readonly observer: (plan: readonly PageToken[], retenue: VisionSelection) => Promise<void>;
+}
+
+/** Ce qu'une recette et la lecture retenue disent du même champ. Des issues, jamais une valeur. */
+export function comparerLesDesignations(
   plan: readonly PageToken[],
-) => Promise<DesignationParRecette | null>;
+  recette: VisionSelection,
+  retenue: VisionSelection,
+): Record<string, IssueDUnChamp> {
+  const issues: Record<string, IssueDUnChamp> = {};
+  const inscrireLIssue = (champ: string, r: TokenRef | null, l: TokenRef | null) => {
+    if (r && l) issues[champ] = memeEndroit(plan, r, l) ? "accord" : "ecart";
+    else if (r || l) issues[champ] = r ? "lecture_muette" : "recette_muette";
+  };
+  for (const champ of CHAMPS_DE_PIECE)
+    inscrireLIssue(champ, referenceDuChamp(recette, champ), referenceDuChamp(retenue, champ));
+
+  // Un droit se compare par son CODE : son rang est l'ordre de celui qui l'a désigné.
+  const droit = (s: VisionSelection, code: string) =>
+    s.other_charges.find((c) => c.code === code)?.amount ?? null;
+  for (const code of new Set(
+    [...recette.other_charges, ...retenue.other_charges].map((c) => c.code),
+  ))
+    inscrireLIssue(`other_charges[${code}].amount`, droit(recette, code), droit(retenue, code));
+
+  const codes = (s: VisionSelection) =>
+    [...new Set(s.lines.map((l) => l.tax_code).filter((c) => c.length > 0))].sort().join(" ");
+  const [deLaRecette, deLaLecture] = [codes(recette), codes(retenue)];
+  if (deLaRecette && deLaLecture)
+    issues["lines.tax_code"] = deLaRecette === deLaLecture ? "accord" : "ecart";
+  else if (deLaRecette || deLaLecture)
+    issues["lines.tax_code"] = deLaRecette ? "lecture_muette" : "recette_muette";
+  return issues;
+}
+
+function referenceDuChamp(
+  s: VisionSelection,
+  champ: (typeof CHAMPS_DE_PIECE)[number],
+): TokenRef | null {
+  switch (champ) {
+    case "issuer":
+    case "document_date":
+      return s[champ] ?? null;
+    case "totals.base_ht":
+      return s.totals.base_ht ?? null;
+    case "totals.vat":
+      return s.totals.vat ?? null;
+    case "totals.ttc":
+      return s.totals.ttc ?? null;
+    default:
+      return s.references[champ.slice("references.".length)] ?? null;
+  }
+}
 
 /**
- * Le désignateur branché sur la base.
+ * Le même endroit du papier : la même plage, ou deux plages qui se recouvrent et portent les mêmes
+ * chiffres (« 1 234,560 » et « 1 234,560 TND »). La moitié d'un montant recouvre l'autre sans
+ * porter les mêmes chiffres : c'est un écart.
+ */
+function memeEndroit(plan: readonly PageToken[], a: TokenRef, b: TokenRef): boolean {
+  if (memeReference(a, b)) return true;
+  const seRecouvrent =
+    a.page === b.page &&
+    a.ordinal <= (b.ordinalEnd ?? b.ordinal) &&
+    b.ordinal <= (a.ordinalEnd ?? a.ordinal);
+  if (!seRecouvrent) return false;
+  const chiffres = (r: TokenRef) => texteDuPlan(plan, r).replace(/[^\p{Nd}]/gu, "");
+  return chiffres(a).length > 0 && chiffres(a) === chiffres(b);
+}
+
+/**
+ * La fabrique branchée sur la base, pour une pièce.
  *
  * Deux écritures le suivent, et aucune ne peut faire échouer une lecture :
  *
@@ -394,16 +481,22 @@ export type DesignateurDeRecette = (
  * la seule décision de repli de ce module, et elle est dans ce sens-là —
  * vers le chemin éprouvé, jamais vers un résultat inventé.
  */
-export function creerDesignateurDeRecette(
+export function creerRecettesDeLaPiece(
   api: AppelApi,
   piece: { readonly pieceId: string; readonly tenantId: string },
-): DesignateurDeRecette {
-  return async (plan) => {
+): RecettesDeLaPiece {
+  // Un seul aller-retour pour la pièce : la désignation et l'observation lisent le même contexte.
+  let demande: Promise<ContexteDeFabrique> | null = null;
+  const lireLeContexte = () =>
+    (demande ??= api.rpc<ContexteDeFabrique>("fabrique", "contexteDeDesignation", [
+      piece.tenantId,
+    ]));
+
+  const designer: DesignateurDeRecette = async (plan) => {
     let contexte: ContexteDeFabrique;
     try {
-      contexte = await api.rpc<ContexteDeFabrique>("fabrique", "contexteDeDesignation", [
-        piece.tenantId,
-      ]);
+      const lu = await lireLeContexte();
+      contexte = { ...lu, versions: lu.versions.filter((v) => v.etat === ETAT_QUI_DESIGNE) };
     } catch (e: unknown) {
       console.error(
         `fabrique : contexte illisible — pièce ${piece.pieceId} : ${message(e)} ; le modèle désigne`,
@@ -451,6 +544,56 @@ export function creerDesignateurDeRecette(
     await inscrire(api, piece, par.versionId, "designation", null, par.champsDesignes, par.dureeMs);
     return par;
   };
+
+  const observer = async (plan: readonly PageToken[], retenue: VisionSelection) => {
+    try {
+      const contexte = await lireLeContexte();
+      const actives = contexte.versions.filter((v) => v.etat === ETAT_QUI_DESIGNE);
+      for (const version of contexte.versions.filter((v) => v.etat === ETAT_OBSERVE)) {
+        // Comme si elle était en service : elle concourt contre les recettes actives des AUTRES
+        // formats, jamais contre les autres versions de la sienne, qu'elle remplacerait.
+        const r = designerParRecette(
+          plan,
+          {
+            ...contexte,
+            versions: [version, ...actives.filter((a) => a.recetteId !== version.recetteId)],
+          },
+          { neutreDeConfiance: NEUTRE_DU_MINIMUM },
+        );
+        if (r.applique) {
+          if (r.par.versionId !== version.versionId) continue;
+          await inscrire(
+            api,
+            piece,
+            version.versionId,
+            "designation",
+            null,
+            r.par.champsDesignes,
+            r.par.dureeMs,
+            comparerLesDesignations(plan, r.par.selection, retenue),
+          );
+          continue;
+        }
+        const p = r.pourquoi;
+        // Pas reconnue sur cette pièce : cette version n'a rien exécuté, il n'y a rien à inscrire.
+        if (!("versionId" in p) || p.versionId !== version.versionId) continue;
+        await inscrire(
+          api,
+          piece,
+          version.versionId,
+          p.motif === "abstention" ? "abstention" : "echec",
+          `${p.motif} — ${p.detail}`,
+          null,
+          null,
+          {},
+        );
+      }
+    } catch (e: unknown) {
+      console.error(`fabrique : observation impossible — pièce ${piece.pieceId} : ${message(e)}`);
+    }
+  };
+
+  return { designer, observer };
 }
 
 function message(e: unknown): string {
@@ -470,6 +613,8 @@ async function inscrire(
   motif: string | null,
   champsDesignes: number | null,
   dureeMs: number | null,
+  /** Présente : une exécution d'ombre, que rien ne fait passer pour la lecture de la pièce. */
+  comparaison: Readonly<Record<string, IssueDUnChamp>> | null = null,
 ): Promise<void> {
   if (!versionId) return;
   await api
@@ -482,6 +627,7 @@ async function inscrire(
         motif,
         champsDesignes,
         dureeMs,
+        comparaison,
       },
     ])
     .catch((e: unknown) => {

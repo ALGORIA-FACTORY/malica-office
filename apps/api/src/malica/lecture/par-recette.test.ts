@@ -50,7 +50,15 @@ import type {
 import type { ParametresDeSignature } from "../../fabrique/signature.ts";
 import type { ExigencesDeValidation } from "../../fabrique/recette-validateur.ts";
 
-import { designerParRecette, exigerUnPlanRecolle, type ContexteDeFabrique } from "./par-recette.ts";
+import type { AppelApi } from "../appel-local.ts";
+
+import {
+  comparerLesDesignations,
+  creerRecettesDeLaPiece,
+  designerParRecette,
+  exigerUnPlanRecolle,
+  type ContexteDeFabrique,
+} from "./par-recette.ts";
 import { buildExtractFromTokenPlan } from "./read-piece.ts";
 import { recollerLesMilliers } from "./recoller-les-milliers.ts";
 import type { PageToken, TokenRef } from "./token-plan.ts";
@@ -566,5 +574,93 @@ describe("la facture à timbre : le contrat sort-il COMPLET ?", () => {
     const lu = construire(plan, sansDroit);
     assert.equal(lu.valid, true, "la forme tient encore : c'est bien le danger");
     assert.deepEqual(lu.extract["other_charges"], [], "et le timbre a disparu sans un mot");
+  });
+});
+
+/* ===================================================================== (6) */
+
+describe("en observation, la recette se compare et ne désigne pas (EC-06)", () => {
+  /** Une API de banc : elle rend ce contexte et retient ce qui s'inscrit. */
+  function brancher(versions: ContexteDeFabrique["versions"]) {
+    const inscrites: Array<Record<string, unknown>> = [];
+    const api = {
+      rpc: (_depot: string, methode: string, args: unknown[]) => {
+        if (methode === "contexteDeDesignation") return Promise.resolve(contexte(versions));
+        inscrites.push(args[0] as Record<string, unknown>);
+        return Promise.resolve(undefined);
+      },
+    } as unknown as AppelApi;
+    return { ...creerRecettesDeLaPiece(api, { pieceId: "piece", tenantId: "dossier" }), inscrites };
+  }
+  const enEtat = (etat: string) => formatA().map((v) => ({ ...v, etat }));
+  const lue = () => {
+    const r = designerParRecette(FACTURE_A(), contexte(formatA()), DOSSIER);
+    assert.ok(r.applique);
+    return r.par.selection;
+  };
+
+  it("une version en observation ne désigne pas, et n'inscrit rien à la désignation", async () => {
+    const { designer, inscrites } = brancher(enEtat("observation"));
+    assert.equal(await designer(FACTURE_A()), null);
+    assert.deepEqual(inscrites, []);
+  });
+
+  it("une version active désigne, et ne s'observe pas", async () => {
+    const { designer, observer, inscrites } = brancher(enEtat("active"));
+    assert.ok(await designer(FACTURE_A()));
+    await observer(FACTURE_A(), lue());
+    assert.equal(inscrites.length, 1);
+    assert.equal(inscrites[0]!["comparaison"], null);
+  });
+
+  it("l'observation inscrit l'accord et l'écart, champ par champ, sans aucune valeur", async () => {
+    const { observer, inscrites } = brancher(enEtat("observation"));
+    const retenue = lue();
+    const ailleurs: VisionSelection = {
+      ...retenue,
+      totals: { ...retenue.totals, ttc: retenue.totals.base_ht ?? null },
+    };
+    await observer(FACTURE_A(), ailleurs);
+    assert.equal(inscrites.length, 1);
+    const comparaison = inscrites[0]!["comparaison"] as Record<string, string>;
+    assert.equal(comparaison["totals.ttc"], "ecart");
+    assert.equal(comparaison["totals.base_ht"], "accord");
+    for (const issue of Object.values(comparaison))
+      assert.match(issue, /^(accord|ecart|recette_muette|lecture_muette)$/u);
+  });
+
+  it("une pièce d'un autre format n'inscrit aucune observation", async () => {
+    const { observer, inscrites } = brancher(enEtat("observation"));
+    await observer(PAGE_DE_TOTAUX(), lue());
+    assert.deepEqual(inscrites, []);
+  });
+
+  it("une base qui ne répond pas ne fait échouer ni la désignation ni l'observation", async () => {
+    const api = { rpc: () => Promise.reject(new Error("panne")) } as unknown as AppelApi;
+    const r = creerRecettesDeLaPiece(api, { pieceId: "piece", tenantId: "dossier" });
+    assert.equal(await r.designer(FACTURE_A()), null);
+    await r.observer(FACTURE_A(), lue());
+  });
+
+  it("la moitié d'un montant est un écart ; la marque de la devise n'en est pas un", () => {
+    const jeton = (ordinal: number, text: string): PageToken => ({
+      page: 1,
+      ordinal,
+      text,
+      x0: 0.1 * ordinal,
+      y0: 0.5,
+      x1: 0.1 * ordinal + 0.08,
+      y1: 0.52,
+    });
+    const plan = [jeton(1, "5"), jeton(2, "650,000"), jeton(3, "TND")];
+    const avec = (ttc: TokenRef): VisionSelection => ({
+      ...selectionDepuisReponse({}, plan),
+      totals: { base_ht: null, vat: null, ttc },
+    });
+    const entier = avec({ page: 1, ordinal: 1, ordinalEnd: 2 });
+    const issue = (autre: TokenRef) =>
+      comparerLesDesignations(plan, avec(autre), entier)["totals.ttc"];
+    assert.equal(issue({ page: 1, ordinal: 2 }), "ecart");
+    assert.equal(issue({ page: 1, ordinal: 1, ordinalEnd: 3 }), "accord");
   });
 });

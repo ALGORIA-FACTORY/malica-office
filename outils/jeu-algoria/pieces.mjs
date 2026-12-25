@@ -1914,7 +1914,8 @@ function releveOctobre(f, { t, lies, autres, forme }) {
   const frais = dinars(t.tirer(18, 35));
   const tvaFrais = multiplier(frais, tva19);
   let rang = 0;
-  const op = (date, libelle, montant, credit, extra = {}) => ({
+  const op = (nature, date, libelle, montant, credit, extra = {}) => ({
+    nature,
     date,
     libelle,
     montant,
@@ -1924,14 +1925,22 @@ function releveOctobre(f, { t, lies, autres, forme }) {
   });
   const ops = [
     op(
+      "virement",
       lies.certificat.datePaiement,
       `VIR RECU ${lies.certificat.payeur.toUpperCase()}`,
       lies.certificat.net,
       true,
       { complement: lies.certificat.factures },
     ),
-    op(lies.quittance.date, "VIR EMIS LOYER OCT 2026 VARZANE", lies.quittance.montant, false),
     op(
+      "virement",
+      lies.quittance.date,
+      "VIR EMIS LOYER OCT 2026 VARZANE",
+      lies.quittance.montant,
+      false,
+    ),
+    op(
+      "virement",
       lies.virement.date,
       `VIR EMIS ${lies.virement.beneficiaire.toUpperCase()}`,
       lies.virement.montant,
@@ -1939,30 +1948,40 @@ function releveOctobre(f, { t, lies, autres, forme }) {
       { reference: lies.virement.reference },
     ),
     op(
+      "virement",
       jour(10, 9),
       "VIR RECU CLINIQUE TARVILA SARL",
       dinars(t.tirer(6000, 14000)) + BigInt(t.tirer(0, 1000)),
       true,
     ),
-    op(lies.cnss.date, "PRLV CNSS COTISATIONS T3 2026", lies.cnss.montant, false),
-    op(lies.cheque.presente, `CHEQUE N° ${lies.cheque.numero}`, lies.cheque.montant, false, {
-      cheque: lies.cheque.numero,
-    }),
-    op(lies.dgi.date, "PAIEMENT TELEDECLARATION DGI 09/2026", lies.dgi.montant, false),
+    op("prelevement", lies.cnss.date, "PRLV CNSS COTISATIONS T3 2026", lies.cnss.montant, false),
     op(
+      "cheque",
+      lies.cheque.presente,
+      `CHEQUE N° ${lies.cheque.numero}`,
+      lies.cheque.montant,
+      false,
+      {
+        cheque: lies.cheque.numero,
+      },
+    ),
+    op(null, lies.dgi.date, "PAIEMENT TELEDECLARATION DGI 09/2026", lies.dgi.montant, false),
+    op(
+      "virement",
       jour(10, 22),
       "VIR RECU BANQUE REZVANE D'ESSAI",
       dinars(t.tirer(9000, 30000)) + BigInt(t.tirer(0, 1000)),
       true,
     ),
     op(
+      "virement",
       jour(10, 27),
       "VIR EMIS SALAIRES OCTOBRE 2026",
       dinars(t.tirer(14000, 17000)) + BigInt(t.tirer(0, 1000)),
       false,
     ),
-    op(jour(10, 31), "FRAIS TENUE DE COMPTE T4", frais, false),
-    op(jour(10, 31), "TVA SUR COMMISSIONS", tvaFrais, false),
+    op("frais_tenue_compte", jour(10, 31), "FRAIS TENUE DE COMPTE T4", frais, false),
+    op("tva", jour(10, 31), "TVA SUR COMMISSIONS", tvaFrais, false),
   ];
   const { tries, debits, credits, final } = mouvements(initial, ops);
   const sens = (m) => (m >= 0n ? "C" : "D");
@@ -2032,6 +2051,8 @@ function releveOctobre(f, { t, lies, autres, forme }) {
         ],
         ...tries.map((o, i) => {
           f.poseConcept(`lignes[${i}].ligne_sens`, o.credit ? "credit" : "debit");
+          // Derived from the printed label, like the direction. `null`: no code names it.
+          if (o.nature) f.poseConcept(`lignes[${i}].ligne_nature`, o.nature);
           const rangee = [
             f.ld(i, "ligne_date_operation", o.date, "point"),
             f.ld(i, "ligne_date_valeur", plus(o.date, o.credit ? 1 : 0), "point"),
@@ -2088,7 +2109,10 @@ function releveOctobre(f, { t, lies, autres, forme }) {
     },
   );
   tries.forEach((o, i) => {
-    if (o.cheque) f.poseConcept(`lignes[${i}].ligne_numero_cheque`, o.cheque);
+    if (!o.cheque) return;
+    f.poseConcept(`lignes[${i}].ligne_numero_cheque`, o.cheque);
+    // The grid's reference covers the cheque number too.
+    f.poseConcept(`lignes[${i}].ligne_reference`, o.cheque);
   });
   f.notes.push(
     "Solde initial + total des crédits − total des débits = solde final ; le solde après chaque ligne se recalcule.",
@@ -2112,7 +2136,8 @@ function releveSeptembre(f, { t, autres }) {
   const rib = autres.ribSelvane;
   const initial = dinars(t.tirer(8000, 22000)) + BigInt(t.tirer(0, 1000));
   let rang = 0;
-  const op = (j, libelle, credit, a, b) => ({
+  const op = (nature, j, libelle, credit, a, b) => ({
+    nature,
     date: jour(9, j),
     libelle,
     credit,
@@ -2120,13 +2145,13 @@ function releveSeptembre(f, { t, autres }) {
     rang: rang++,
   });
   const ops = [
-    op(2, "VIR RECU ASSURANCES KELMOUN SA", true, 9000, 20000),
-    op(4, "CARTE 0417 MARVELLE PAPETERIE", false, 40, 160),
-    op(9, "PRLV TELECOM ABONNEMENT FIBRE", false, 120, 260),
-    op(12, "VIR RECU CABINET GHORVANE AUDIT", true, 3000, 9000),
-    op(16, "RETRAIT DAB AGENCE ENNASR", false, 200, 600),
-    op(23, "VIR EMIS QALMIRA FOURNITURES", false, 900, 3000),
-    op(29, "COMMISSION VIREMENTS", false, 4, 12),
+    op("virement", 2, "VIR RECU ASSURANCES KELMOUN SA", true, 9000, 20000),
+    op("paiement_carte", 4, "CARTE 0417 MARVELLE PAPETERIE", false, 40, 160),
+    op("prelevement", 9, "PRLV TELECOM ABONNEMENT FIBRE", false, 120, 260),
+    op("virement", 12, "VIR RECU CABINET GHORVANE AUDIT", true, 3000, 9000),
+    op("retrait_especes", 16, "RETRAIT DAB AGENCE ENNASR", false, 200, 600),
+    op("virement", 23, "VIR EMIS QALMIRA FOURNITURES", false, 900, 3000),
+    op("commission", 29, "COMMISSION VIREMENTS", false, 4, 12),
   ];
   const { tries, debits, credits, final } = mouvements(initial, ops);
   const L = f.L;
@@ -2180,6 +2205,8 @@ function releveSeptembre(f, { t, autres }) {
         ],
         ...tries.map((o, i) => {
           f.poseConcept(`lignes[${i}].ligne_sens`, o.credit ? "credit" : "debit");
+          // Derived from the printed label, like the direction. `null`: no code names it.
+          if (o.nature) f.poseConcept(`lignes[${i}].ligne_nature`, o.nature);
           return [
             f.ld(i, "ligne_date_operation", o.date, "court"),
             f.l(i, "ligne_libelle", o.libelle),

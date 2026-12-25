@@ -53,7 +53,8 @@ RUN pip install --no-cache-dir \
       onnxruntime==1.31.1 \
       fastapi==0.115.6 \
       "uvicorn[standard]==0.34.0" \
-      pillow==11.1.0
+      pillow==11.1.0 \
+      pi-heif==1.4.0
 
 # Les licences voyagent avec ce qu'elles couvrent (Apache-2.0 § 4, MIT) : le
 # texte de chaque paquet installé, pris dans ses métadonnées, et l'avis des
@@ -61,7 +62,7 @@ RUN pip install --no-cache-dir \
 COPY THIRD_PARTY_NOTICES.md /licenses/
 RUN python - <<'PY'
 import importlib.metadata as m, pathlib, shutil
-paquets = ["paddlepaddle", "paddleocr", "paddlex", "onnxruntime", "fastapi", "uvicorn", "pillow"]
+paquets = ["paddlepaddle", "paddleocr", "paddlex", "onnxruntime", "fastapi", "uvicorn", "pillow", "pi-heif"]
 for p in paquets:
     d = m.distribution(p)
     cibles = [f for f in (d.files or []) if any(k in f.name.upper() for k in ("LICEN", "NOTICE", "COPYING"))]
@@ -100,13 +101,21 @@ WORKDIR /app
 # service démarre (empreintes revérifiées), lit une page fictive et rend la
 # forme attendue sous le nom tarifé ; la géométrie de la relecture en grand
 # tombe où la lecture a vu. Une image qui ne tient pas son contrat ne se publie
-# pas. Le fichier du contrat ne reste pas dans l'image.
-COPY contrat.py /tmp/contrat/
-RUN for moteur in onnx paddle; do \
+# pas. Le fichier du contrat est monté le temps de l'épreuve : il ne reste pas
+# dans l'image.
+#
+# Le service décode des fichiers non fiables : il ne tourne pas en root. Le
+# contrat se joue sous ce même compte : des poids qu'il ne pourrait pas lire,
+# ou un dossier qu'il ne pourrait pas écrire, arrêtent la construction. Il lit
+# `/app` et n'écrit que chez lui (`HOME`, le cache de PaddleX).
+RUN useradd --system --create-home --home-dir /home/ocr --shell /usr/sbin/nologin ocr
+ENV HOME=/home/ocr
+USER ocr
+RUN --mount=type=bind,source=contrat.py,target=/tmp/contrat/contrat.py \
+    for moteur in onnx paddle; do \
       OCR_MOTEUR=$moteur OCR_MODELE_RECONNAISSANCE_ARABE=arabic_PP-OCRv5_mobile_rec \
         PYTHONPATH=/app python /tmp/contrat/contrat.py || exit 1; \
-    done \
- && rm -rf /tmp/contrat
+    done
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
   CMD curl -fsS http://127.0.0.1:8000/sante || exit 1

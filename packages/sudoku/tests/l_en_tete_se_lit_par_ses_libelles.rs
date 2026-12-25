@@ -23,7 +23,10 @@ fn lue(id: &str) -> (Value, Value) {
         .unwrap_or_else(|| panic!("{id} absente du jeu"));
     let jetons: Vec<Value> = piece.jetons.iter().map(jeux::jeton).collect();
     let o = la_piece(&par_variante(&jetons, &g, &p));
-    (o["champs"].clone(), piece.verite.entete.unwrap_or(Value::Null))
+    (
+        o["champs"].clone(),
+        piece.verite.entete.unwrap_or(Value::Null),
+    )
 }
 
 fn date_lue(id: &str) {
@@ -100,5 +103,9 @@ fn une_facture_pro_forma_n_a_pas_de_titre() {
     // « DEVIS / FACTURE PRO FORMA », « N° DV-PX-2026-0911 — 11 septembre 2026 » : la date n'est
     // pas lue sous un titre de facture.
     let (c, _) = lue("50/48");
-    assert_ne!(c["date_emission"]["statut"], "conforme", "{}", c["date_emission"]);
+    assert_ne!(
+        c["date_emission"]["statut"], "conforme",
+        "{}",
+        c["date_emission"]
+    );
 }
