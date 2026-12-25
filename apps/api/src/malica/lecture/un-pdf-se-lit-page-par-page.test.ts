@@ -170,6 +170,21 @@ describe("une page tournée part droite au lecteur", () => {
       const lu = await lire([scan(imageGrise(), rotation)]);
       assert.deepEqual(await pave(lu.images[0]!.dataUrl), { taille, boite });
     });
+
+  // Pilote du 25 décembre 2026 : l'image rangée à l'envers, que la page redresse elle-même. Prise
+  // sans sa matrice, elle partait en miroir au lecteur, et la pièce sortait « lue » et vide.
+  for (const [nom, contenu, boite] of [
+    ["de haut en bas", "q 1 0 0 -1 0 500 cm 400 0 0 500 0 0 cm /Im0 Do Q", [0.15, 0.8, 0.5, 0.9]],
+    [
+      "de gauche à droite",
+      "q -1 0 0 1 400 0 cm 400 0 0 500 0 0 cm /Im0 Do Q",
+      [0.5, 0.1, 0.9, 0.2],
+    ],
+  ] as const)
+    it(`une image posée en miroir ${nom} sort comme la page la montre`, async () => {
+      const lu = await lire([{ contenu, images: { Im0: imageJpx } }]);
+      assert.deepEqual(await pave(lu.images[0]!.dataUrl), { taille: [LARGEUR, HAUTEUR], boite });
+    });
 });
 
 describe("un PDF démesuré finit par un code, sans figer l'API", () => {
