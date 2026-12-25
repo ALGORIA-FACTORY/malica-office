@@ -64,8 +64,11 @@ export interface ReleveDuSecondLecteur {
   cote?: number;
 }
 
-/** Le statut que le service rend pour une image qu'il ne sait pas ouvrir (`infra/ocr/service.py`). */
-const IMAGE_INDECODABLE = 415;
+/**
+ * Les statuts que le service rend quand la PIÈCE est en cause (`infra/ocr/service.py`) : une image
+ * qu'il ne sait pas ouvrir, tronquée ou de trop de pixels (415), un corps trop volumineux (413).
+ */
+const IMAGE_INDECODABLE: ReadonlySet<number> = new Set([413, 415]);
 
 /** Le délai au-delà duquel on renonce : un rattrapage qui s'éternise n'en est plus un. */
 const DELAI_MS = 120_000;
@@ -253,7 +256,7 @@ export async function lireAvecPaddle(
   // Une image que le service ne sait pas ouvrir (un HEIC brut) : c'est la PIÈCE, pas le
   // service. Un code, et surtout pas une panne : le coupe-circuit écarterait PaddleOCR de
   // toutes les pièces pendant une minute (audit OCR du 8 décembre 2026, E-03).
-  if (reponse.status === IMAGE_INDECODABLE) throw new Error("lecture.format_illisible");
+  if (IMAGE_INDECODABLE.has(reponse.status)) throw new Error("lecture.format_illisible");
   if (!reponse.ok || !reponse.body) {
     throw panneDuService(`second lecteur : ${String(reponse.status)}`);
   }

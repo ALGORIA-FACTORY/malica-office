@@ -3233,6 +3233,8 @@ export const fr = {
   "refus.piece.scellee": "Le contenu de cette pièce est scellé : il ne se remplace pas.",
   "refus.piece.trop_volumineuse":
     "Ce fichier dépasse {limite} Mo : envoyez-le en plusieurs parties, ou photographiez la pièce page par page.",
+  "refus.piece.image_trop_grande":
+    "Cette image dépasse {limite} millions de pixels : envoyez-la dans une taille plus petite, ou photographiez la pièce.",
   "refus.piece.type_de_contenu":
     "Ce type de fichier n’est pas une pièce : déposez un PDF ou une photo (JPEG, PNG, WebP, HEIC).",
   "refus.piece.non_partagee": "Cette pièce n’est pas partagée avec la comptabilité.",

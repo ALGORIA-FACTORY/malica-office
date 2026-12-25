@@ -23,12 +23,25 @@ Et ceux du 19 decembre 2026 (carte DGI, releve photographie sur fond sombre) :
   9. `effacer_traits` efface les filets continus du tableau sans toucher aux caracteres ;
  10. `/relire` avec `detecter` rend, par boite, des lignes dont la boite est dans la page.
 
+Et ceux du 25 decembre 2026 (une image ne fait pas tomber le service) :
+
+ 11. une image de trop de pixels, tronquee ou illisible est refusee, sans etre decodee pour la
+     premiere ;
+ 14. la route rend 415 AVANT le flux pour une image tronquee ou trop grande, 413 pour un corps
+     trop gros.
+
 Toutes les images sont FICTIVES, dessinees ici : aucune piece reelle.
 """
 
+import asyncio
+import base64
 import io
+import json
+import resource
+import struct
 import sys
 import types
+import zlib
 
 import cv2
 import numpy
@@ -359,6 +372,53 @@ def contrat_9_les_traits_effaces() -> None:
     print(f"contrat 9 : filets effaces ({restes:.1%} restent), caracteres gardes a {gardes:.1%}")
 
 
+# ------------------------------------------- 11. une image ne fait pas tomber le service
+
+
+def _bombe(cote: int = 13_300) -> bytes:
+    """Un PNG uni de `cote` pixels de cote : quelques centaines de kilo-octets, plus d'un demi
+    gigaoctet une fois decode. Ecrit rangee par rangee, sans jamais tenir l'image."""
+    bloc = lambda nom, corps: struct.pack(">I", len(corps)) + nom + corps + struct.pack(">I", zlib.crc32(nom + corps))
+    z = zlib.compressobj(9)
+    rangee = bytes(1 + 3 * cote)
+    donnees = b"".join(z.compress(rangee) for _ in range(cote)) + z.flush()
+    entete = struct.pack(">IIBBBBB", cote, cote, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + bloc(b"IHDR", entete) + bloc(b"IDAT", donnees) + bloc(b"IEND", b"")
+
+
+def _jpeg_tronque() -> bytes:
+    b = io.BytesIO()
+    Image.open(io.BytesIO(_page_cadree())).save(b, "JPEG", quality=85)
+    return b.getvalue()[: len(b.getvalue()) // 2]
+
+
+def contrat_11_une_image_malade_est_refusee() -> None:
+    bombe = _bombe()
+    avant = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    for nom, octets in (("trop de pixels", bombe), ("tronquee", _jpeg_tronque()), ("pas une image", b"%PDF-1.7")):
+        for cadrer in (False, True):
+            try:
+                r._image_et_cadre(octets, 1600, cadrer)
+            except r.ImageIllisible:
+                continue
+            raise AssertionError(f"image acceptee a tort : {nom}")
+    pris = (resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - avant) // 1024
+    assert pris < 100, f"{pris} Mio pris pour refuser une image"
+    # la borne est inclusive : une image de la taille permise se lit
+    garde, r.PIXELS_MAX = r.PIXELS_MAX, 1240 * 1754
+    try:
+        assert r._image(_page_cadree(), 1600)[2] == 1600
+        r.PIXELS_MAX -= 1
+        try:
+            r._image(_page_cadree(), 1600)
+            raise AssertionError("un pixel de trop accepte")
+        except r.ImageIllisible:
+            pass
+    finally:
+        r.PIXELS_MAX = garde
+    print(f"contrat 11 : {len(bombe) // 1024} Ko et 13300 px de cote refuses sans decoder ({pris} Mio)")
+
+
 def geometrie() -> None:
     contrat_2_le_refactor_est_neutre()
     contrat_3_la_relecture_tombe_juste()
@@ -366,9 +426,84 @@ def geometrie() -> None:
     contrat_7_le_plafond()
     contrat_8_la_feuille_cadree()
     contrat_9_les_traits_effaces()
+    contrat_11_une_image_malade_est_refusee()
 
 
 # ------------------------------------------------- 1, 5, 6 : le service, ses modeles
+
+
+def _lire(s, lecteur, octets: bytes, cote=None) -> list:
+    """Les deux temps de `/lire`, sans la route."""
+    photo, cadre = s._image_et_cadre(octets, cote)
+    return list(s._vagues(lecteur, photo, cadre, cote))
+
+
+def _facture(largeur: int = 1100, hauteur: int = 1500) -> Image.Image:
+    """Une facture fictive, droite : un titre, un tableau, des totaux. Assez petite pour que la
+    borne ne la redimensionne pas : tournee puis remise droite, elle est la meme au pixel pres."""
+    p = Image.new("RGB", (largeur, hauteur), "white")
+    d = ImageDraw.Draw(p)
+    ecrire = lambda x, y, t, corps=30: d.text((x, y), t, fill="black", font=ImageFont.load_default(size=corps))
+    ecrire(80, 70, "Facture 293/2026", 44)
+    ecrire(80, 150, "Societe fictive des essais, Tunis")
+    for k, ligne in enumerate((("Designation", "Quantite", "Prix", "Montant"),
+                               ("Papier blanc", "12", "14,500", "174,000"),
+                               ("Encre noire", "3", "82,750", "248,250"),
+                               ("Classeurs", "25", "6,390", "159,750"),
+                               ("Agrafeuse", "4", "37,125", "148,500"))):
+        for x, t in zip((80, 480, 680, 880), ligne):
+            ecrire(x, 300 + 70 * k, t)
+    for k, (nom, montant) in enumerate((("Total hors taxe", "730,500"), ("Taxe", "138,795"),
+                                        ("Timbre", "1,000"), ("Total a payer", "870,295"))):
+        ecrire(480, 760 + 70 * k, nom)
+        ecrire(880, 760 + 70 * k, montant)
+    ecrire(80, 1150, "Arretee la presente facture a la somme de huit cent soixante-dix")
+    return p
+
+
+def _appeler(s, chemin: str, corps: bytes) -> tuple:
+    """Une requete a l'application, sans serveur : `(statut, corps de la reponse)`."""
+    chemin, _, requete = chemin.partition("?")
+    recus: list = []
+    morceaux = [corps[i:i + 65536] for i in range(0, len(corps), 65536)] or [b""]
+
+    async def lire():
+        if morceaux:
+            m = morceaux.pop(0)
+            return {"type": "http.request", "body": m, "more_body": bool(morceaux)}
+        await asyncio.sleep(3600)
+
+    async def rendre(message):
+        recus.append(message)
+
+    portee = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST",
+              "scheme": "http", "path": chemin, "raw_path": chemin.encode(), "root_path": "",
+              "query_string": requete.encode(), "headers": [], "server": ("contrat", 80), "client": ("contrat", 1)}
+    asyncio.run(s.app(portee, lire, rendre))
+    return recus[0]["status"], b"".join(m.get("body", b"") for m in recus[1:])
+
+
+def contrat_14_la_route_dit_qui_est_en_cause(s) -> None:
+    b = io.BytesIO()
+    _facture().save(b, "PNG")
+    page = b.getvalue()
+    statut, rendu = _appeler(s, "/lire?cote=1600", page)
+    temps = [json.loads(l) for l in rendu.splitlines()]
+    assert statut == 200 and [t["vague"] for t in temps] == [1, 2], (statut, rendu[:200])
+    relire = lambda octets, **cles: _appeler(s, "/relire", json.dumps(
+        {"image": base64.b64encode(octets).decode(), "boites": [[0, 0, 1, 0.1]], **cles}).encode())
+    assert relire(page, cote_lue=1600, cote=1600)[0] == 200
+    for nom, malade in (("tronquee", _jpeg_tronque()), ("trop grande", _bombe())):
+        assert _appeler(s, "/lire?cote=1600", malade)[0] == 415, nom
+        assert relire(malade)[0] == 415, nom
+    garde = s.OCTETS_MAX, s.OCTETS_MAX_RELIRE
+    s.OCTETS_MAX = s.OCTETS_MAX_RELIRE = 1000
+    try:
+        assert _appeler(s, "/lire", page)[0] == 413 and relire(page)[0] == 413
+    finally:
+        s.OCTETS_MAX, s.OCTETS_MAX_RELIRE = garde
+    assert s._libres.qsize() == s.LECTEURS, "un lecteur n'a pas ete rendu"
+    print("contrat 14 : 415 avant le flux, 413 ; les lecteurs sont rendus")
 
 
 def service() -> None:
@@ -384,7 +519,7 @@ def service() -> None:
     octets = b.getvalue()
 
     # 1. la forme de /lire, plus la borne appliquee
-    temps = list(s._vagues(lecteur, octets))
+    temps = _lire(s, lecteur, octets)
     assert [t["vague"] for t in temps] == [1, 2], temps
     rendu = temps[-1]
     forme = {"vague", "lignes", "millisecondes", "modele", "cote"}
@@ -401,13 +536,13 @@ def service() -> None:
     assert any("234" in l["texte"] for l in rendu["lignes"]), rendu
     assert s._ligne_arabe("دا21 ", "21 اد", [0.1, 0.2, 0.3, 0.4, 0.5], [0, 0, 0, 0, 0])[0] \
         == [0.5, 0.4, 0.1, 0.2, 0.3], "probabilites arabes retournees"
-    borne = list(s._vagues(lecteur, octets, 700))[-1]
+    borne = _lire(s, lecteur, octets, 700)[-1]
     assert borne["cote"] == 700, borne["cote"]
     print("contrat 1 :", s.MODELE, [l["texte"] for l in rendu["lignes"]])
 
     # 5. /relire sans borne : comme avant (la page entiere, les memes (texte, confiance))
     boites = [l["boite"] for l in rendu["lignes"]]
-    tableau, _ = s._page_d_aplomb(s._image(octets)[0])
+    tableau, _ = s._page_d_aplomb(r._image(octets)[0])
     hauteur, largeur = tableau.shape[:2]
     avant = []
     for x0, y0, x1, y1 in boites:
@@ -445,6 +580,7 @@ def service() -> None:
     assert any("234" in l["texte"] for l in lecture["lignes"]), lecture
     print("contrat 10 :", [l["texte"] for l in lecture["lignes"]])
     s._libres.put(lecteur)
+    contrat_14_la_route_dit_qui_est_en_cause(s)
 
 
 if __name__ == "__main__":

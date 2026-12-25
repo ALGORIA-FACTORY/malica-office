@@ -16,6 +16,7 @@ dirigeant, 11 decembre 2026). Les BORNES de lecture, elles, viennent de la base,
 
 import io
 import os
+import threading
 
 import cv2
 import numpy
@@ -66,24 +67,48 @@ def _borne(cote) -> int:
     return min(cote, COTE_PLAFOND)
 
 
+# ======================================= UNE IMAGE NE FAIT PAS TOMBER LE SERVICE (25 decembre 2026)
+#
+# Un PNG uni de 13 300 px de cote pese 553 Ko et demande plus d'un gigaoctet une fois decode : le
+# conteneur (2 Gio) mourait avec toutes les lectures en cours. Trois bornes :
+#
+#   - les dimensions se lisent dans l'EN-TETE, et une image de plus de `PIXELS_MAX` pixels n'est
+#     jamais decodee (la meme borne que le depot de l'API, `PLAFOND_PIXELS` de `miniature.ts` ;
+#     `bornes.test.mjs` tient l'accord) ;
+#   - une seule image se decode a la fois en pleine taille, quel que soit le nombre de requetes ;
+#   - l'image se decode ENTIERE ici : un fichier tronque leve `ImageIllisible` avant que le
+#     service n'ait promis une lecture.
+PIXELS_MAX = int(os.environ.get("OCR_PIXELS_MAX", "50000000"))
+_DECODAGE = threading.Lock()
+
+
+class ImageIllisible(ValueError):
+    """La piece est en cause, pas le service : une image qui ne s'ouvre pas, tronquee, ou trop
+    grande pour etre decodee."""
+
+
+def _decoder(octets: bytes) -> Image.Image:
+    """L'image entiere, en RVB, droite selon l'orientation que le telephone a notee : sans elle,
+    une photo prise en portrait par un appareil qui enregistre en paysage arrive couchee. L'image
+    passe EN MEMOIRE, jamais par un fichier : un chemin fixe, deux requetes simultanees
+    l'ecraseraient l'une l'autre. A appeler sous `_DECODAGE`."""
+    try:
+        with Image.open(io.BytesIO(octets)) as image:
+            if image.width * image.height > PIXELS_MAX:
+                raise ImageIllisible(f"{image.width} x {image.height} px : au-dela de {PIXELS_MAX} pixels")
+            # sur place : une copie de moins en pleine taille
+            ImageOps.exif_transpose(image, in_place=True)
+            return image.convert("RGB")
+    except (ImageIllisible, MemoryError):
+        raise
+    except Exception as e:  # noqa: BLE001 - toute image illisible est la meme reponse
+        raise ImageIllisible(str(e)) from e
+
+
 def _image(octets: bytes, cote: int | None = None):
-    """L'image en tableau BVR (Paddle attend du BVR), bornee a `cote` (`_borne`).
-
-    L'orientation que le telephone a notee dans la photo est appliquee : sans elle, une
-    photo prise en portrait par un appareil qui enregistre en paysage arrive couchee, et
-    chaque ligne se lit de travers. L'image passe EN MEMOIRE, jamais par un fichier : un
-    chemin fixe, deux requetes simultanees l'ecraseraient l'une l'autre.
-
-    Le tableau est rendu CONTIGU. Le retournement RVB → BVR n'est qu'une vue (pas negatif) :
-    OpenCV la recopiait, image entiere, a CHAQUE decoupe de ligne. Mesure du 4 novembre
-    2026, MyTek, 140 lignes, deux processeurs : decoupe 1,2 s → 0,02 s, detection 1,3 s →
-    0,9 s ; decoupes et polygones identiques au pixel."""
-    borne = _borne(cote)
-    image = ImageOps.exif_transpose(Image.open(io.BytesIO(octets))).convert("RGB")
-    if max(image.size) > borne:
-        f = borne / max(image.size)
-        image = image.resize((max(1, round(image.width * f)), max(1, round(image.height * f))), Image.LANCZOS)
-    return numpy.ascontiguousarray(numpy.asarray(image)[:, :, ::-1]), image.width, image.height
+    """L'image en tableau BVR (Paddle attend du BVR), bornee a `cote` (`_borne`), et sa taille."""
+    tableau, _ = _image_et_cadre(octets, cote)
+    return tableau, tableau.shape[1], tableau.shape[0]
 
 
 # ============================================ LA FEUILLE CADREE AVANT LA BORNE (19 decembre 2026)
@@ -151,19 +176,24 @@ def _cadre(image: Image.Image):
 
 
 def _image_et_cadre(octets: bytes, cote: int | None = None, cadrer: bool = False):
-    """`_image`, la feuille cadree d'abord quand `cadrer` (`_cadre`) : `(tableau, cadre)`, le
-    cadre normalise dans l'image d'origine, ou None quand l'image est lue entiere."""
-    if not cadrer:
-        return _image(octets, cote)[0], None
+    """L'image recue, en tableau BVR borne a `cote` : `(tableau, cadre)`. `cadrer` : la feuille
+    cadree d'abord (`_cadre`) ; le cadre est normalise dans l'image d'origine, None quand l'image
+    est lue entiere.
+
+    Le tableau est rendu CONTIGU. Le retournement RVB → BVR n'est qu'une vue (pas negatif) :
+    OpenCV la recopiait, image entiere, a CHAQUE decoupe de ligne. Mesure du 4 novembre
+    2026, MyTek, 140 lignes, deux processeurs : decoupe 1,2 s → 0,02 s, detection 1,3 s →
+    0,9 s ; decoupes et polygones identiques au pixel."""
     borne = _borne(cote)
-    image = ImageOps.exif_transpose(Image.open(io.BytesIO(octets))).convert("RGB")
-    cadre = _cadre(image)
-    if cadre is not None:
-        w, h = image.size
-        image = image.crop((round(cadre[0] * w), round(cadre[1] * h), round(cadre[2] * w), round(cadre[3] * h)))
-    if max(image.size) > borne:
-        f = borne / max(image.size)
-        image = image.resize((max(1, round(image.width * f)), max(1, round(image.height * f))), Image.LANCZOS)
+    with _DECODAGE:
+        image = _decoder(octets)
+        cadre = _cadre(image) if cadrer else None
+        if cadre is not None:
+            w, h = image.size
+            image = image.crop((round(cadre[0] * w), round(cadre[1] * h), round(cadre[2] * w), round(cadre[3] * h)))
+        if max(image.size) > borne:
+            f = borne / max(image.size)
+            image = image.resize((max(1, round(image.width * f)), max(1, round(image.height * f))), Image.LANCZOS)
     return numpy.ascontiguousarray(numpy.asarray(image)[:, :, ::-1]), cadre
 
 

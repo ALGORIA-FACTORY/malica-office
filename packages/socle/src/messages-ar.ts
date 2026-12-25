@@ -2988,6 +2988,8 @@ export const ar: Dict = {
   "refus.piece.scellee": "محتوى هذه الوثيقة مختوم: لا يُستبدل.",
   "refus.piece.trop_volumineuse":
     "يتجاوز هذا الملف {limite} ميغابايت: أرسله على عدّة أجزاء، أو صوّر الوثيقة صفحة بصفحة.",
+  "refus.piece.image_trop_grande":
+    "هذه الصورة تتجاوز {limite} مليون بكسل: أرسلها بحجم أصغر، أو صوّر الوثيقة.",
   "refus.piece.type_de_contenu":
     "هذا النوع من الملفات ليس وثيقة: أودِع ملف PDF أو صورة (JPEG أو PNG أو WebP أو HEIC).",
   "refus.piece.non_partagee": "هذه الوثيقة غير مشتركة مع المحاسبة.",

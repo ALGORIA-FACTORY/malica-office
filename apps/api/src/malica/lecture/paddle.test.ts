@@ -441,6 +441,17 @@ describe("le second lecteur", () => {
       assert.deepEqual(lues?.[1], { texte: "12", confiance: 0.9 });
     });
 
+    it("une image tronquée ou trop lourde est la faute de la pièce, jamais une panne", async () => {
+      process.env["OCR_URL"] = "http://ocr:8000";
+      for (const statut of [413, 415]) {
+        serviceQuiRend({ illisible: true }, false, statut);
+        await assert.rejects(
+          lireAvecPaddle(new Uint8Array([1]), 1, COTE),
+          (e: unknown) => !(e instanceof PanneFournisseur) && /format_illisible/.test(String(e)),
+        );
+      }
+    });
+
     it("une boîte arabe se relit avec le modèle arabe, et la réponse dit s'il a servi", async () => {
       process.env["OCR_URL"] = "http://ocr:8000";
       serviceQuiNote(() =>

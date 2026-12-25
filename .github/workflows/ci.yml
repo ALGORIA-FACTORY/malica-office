@@ -55,7 +55,7 @@ jobs:
       # développement : une route qui marche sur le poste marche en production.
       # Et tout nom de relevé que le service OCR peut rendre a son tarif.
       - name: Infra
-        run: node --test infra/caddy/Caddyfile.test.mjs infra/ocr/tarif.test.mjs infra/une-seule-image-postgres.test.mjs android/maestro-ci/lancer-les-flux.test.mjs
+        run: node --test infra/caddy/Caddyfile.test.mjs infra/ocr/tarif.test.mjs infra/ocr/bornes.test.mjs infra/une-seule-image-postgres.test.mjs android/maestro-ci/lancer-les-flux.test.mjs
 
       # Aucun secret avec sa valeur dans un fichier suivi par git : un secret
       # commité reste dans l'historique, la seule défense est de ne pas le commiter.

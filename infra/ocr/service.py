@@ -61,7 +61,6 @@ import time
 from pathlib import Path
 
 import numpy
-from PIL import Image, ImageOps
 
 os.environ.setdefault("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "True")
 
@@ -75,10 +74,10 @@ from starlette.concurrency import run_in_threadpool  # noqa: E402
 
 import poids  # noqa: E402
 from redressement import (  # noqa: E402
+    ImageIllisible,
     _borne,
     _effacer_traits,
     _fenetres_placees,
-    _image,
     _image_et_cadre,
     _page_d_aplomb,
     _vers_la_photo,
@@ -156,8 +155,7 @@ APPAREIL = os.environ.get("OCR_APPAREIL", "cpu")
 # (banc de 48 pieces fictives) : avec orientation et redressement actives,
 # les factures arabes MANUSCRITES tombent de 77 % a 48 % de champs trouves
 # (PP-OCRv6 medium), sans gain ailleurs, pour un temps triple. La photo est
-# deja redressee par l'ecran de capture ; son orientation EXIF est appliquee
-# ci-dessous.
+# deja redressee par l'ecran de capture ; son orientation EXIF est appliquee.
 #
 # `enable_mkldnn=False` n'est pas un réglage de confort : avec l'accélérateur
 # activé, paddle 3.3.1 échoue sur « ConvertPirAttribute2RuntimeAttribute not
@@ -710,15 +708,24 @@ async def sante() -> dict:
     }
 
 
-def _image_ouvrable(octets: bytes) -> bool:
-    """L'image s'ouvre-t-elle ? Un HEIC brut ne s'ouvre pas (Pillow sans pillow-heif) : c'est la
-    piece, pas le service. Verifiee AVANT le flux, dont le statut part avec le premier temps."""
-    try:
-        with Image.open(io.BytesIO(octets)) as image:
-            image.verify()
-        return True
-    except Exception:  # noqa: BLE001 - toute image illisible est la meme reponse
-        return False
+# LE CORPS D'UNE REQUETE EST BORNE (25 decembre 2026) : quarante mebioctets, la plus grosse piece
+# que l'API accepte (`TAILLE_MAX_PIECE`, `stockage.ts` ; `bornes.test.mjs` tient l'accord). Au-dela,
+# 413 sans garder un octet de plus en memoire. `/relire` recoit la meme image en base64 (quatre
+# caracteres pour trois octets), et ses boites.
+OCTETS_MAX = int(os.environ.get("OCR_OCTETS_MAX", str(40 * 1024 * 1024)))
+OCTETS_MAX_RELIRE = OCTETS_MAX * 4 // 3 + 1024 * 1024
+
+
+async def _corps(requete: Request, maximum: int):
+    """Le corps de la requete, ou None au-dela de `maximum` octets : compte a mesure qu'il
+    arrive, une taille annoncee ne se croit pas."""
+    morceaux, recus = [], 0
+    async for morceau in requete.stream():
+        recus += len(morceau)
+        if recus > maximum:
+            return None
+        morceaux.append(morceau)
+    return b"".join(morceaux)
 
 
 def _cote_de_la_requete(valeur):
@@ -739,7 +746,9 @@ async def lire(requete: Request):
     """Une image en corps brut ; ses lignes et leurs boîtes normalisées, en DEUX temps — une
     ligne JSON par temps (`_vagues`) : le tableau d'abord, la page entière ensuite. Le second
     temps est la lecture complète. Une image qui ne s'ouvre pas rend 415 : l'API la dit
-    illisible sans ouvrir son coupe-circuit (audit OCR du 8 decembre 2026, E-03).
+    illisible sans ouvrir son coupe-circuit (audit OCR du 8 decembre 2026, E-03). Elle est
+    decodee ENTIERE avant que le statut ne parte (25 decembre 2026) : un JPEG tronque, ou une
+    image de trop de pixels, est la faute de la piece, jamais une panne du service.
 
     `?cote=N` (11 decembre 2026) : la borne de lecture, en pixels sur le grand cote, que la
     base de l'API arrete (`lecture.cote_de_lecture`, ou celle de la grille). Sans elle,
@@ -751,10 +760,15 @@ async def lire(requete: Request):
         return JSONResponse({"cote_invalide": True}, status_code=422)
     # `?cadrer=1` (19 decembre 2026) : la feuille cadree avant la borne (`_image_et_cadre`).
     cadrer = requete.query_params.get("cadrer") == "1"
-    octets = await requete.body()
-    if not _image_ouvrable(octets):
+    octets = await _corps(requete, OCTETS_MAX)
+    if octets is None:
+        return JSONResponse({"trop_volumineuse": True}, status_code=413)
+    debut = time.time()
+    try:
+        photo, cadre = await run_in_threadpool(_image_et_cadre, octets, cote, cadrer)
+    except ImageIllisible:
         return JSONResponse({"illisible": True}, status_code=415)
-    return StreamingResponse(_en_flux(octets, cote, cadrer), media_type="application/x-ndjson")
+    return StreamingResponse(_en_flux(photo, cadre, cote, time.time() - debut), media_type="application/x-ndjson")
 
 
 # LA RELECTURE D'UNE CELLULE, SEULE (4 novembre 2026). Lue dans sa ligne, une cellule
@@ -804,7 +818,7 @@ def _relire(lecteur: "_Lecteur", octets: bytes, boites: list, cote_lue=None, cot
     lignes DANS chaque decoupe avant de les reconnaitre (`_lignes_de_la_decoupe`) : deux lignes
     fondues en une boite par `/lire` (le matricule par-dessus son intitule) se separent."""
     if cote_lue is None and cote is None:
-        tableau, _, _ = _image(octets)
+        tableau, _ = _image_et_cadre(octets)
         # la meme page que la lecture, redressee et d'aplomb : les boites, venues de la lecture,
         # y sont deja
         tableau, _ = _page_d_aplomb(tableau)
@@ -822,7 +836,8 @@ def _relire(lecteur: "_Lecteur", octets: bytes, boites: list, cote_lue=None, cot
             places.append((bx0, by0, largeur, hauteur))
         borne = None
     else:
-        decoupes, borne, places = _fenetres_placees(octets, boites, cote_lue, cote, RELECTURE_MARGE, cadrer)
+        decoupes, borne, places = _fenetres_placees(
+            octets, boites, cote_lue, cote, RELECTURE_MARGE, cadrer)
     if effacer_traits:
         decoupes = [_effacer_traits(d) for d in decoupes]
     relue_en_arabe = bool(arabe) and lecteur.arabe is not None
@@ -892,8 +907,14 @@ async def relire(requete: Request):
 
     19 decembre 2026, cles facultatives : `cadrer` (la page a ete lue `?cadrer=1`),
     `effacer_traits` (les filets du tableau effaces), `detecter` (les lignes cherchees dans
-    chaque boite ; chaque lecture porte alors `lignes`, chacune avec sa boite dans la page)."""
-    corps = json.loads(await requete.body())
+    chaque boite ; chaque lecture porte alors `lignes`, chacune avec sa boite dans la page).
+
+    Une image illisible rend 415, comme `/lire`."""
+    brut = await _corps(requete, OCTETS_MAX_RELIRE)
+    if brut is None:
+        return JSONResponse({"trop_volumineuse": True}, status_code=413)
+    corps = json.loads(brut)
+    del brut
     try:
         cote_lue = _cote_de_la_requete(corps.get("cote_lue"))
         cote = _cote_de_la_requete(corps.get("cote"))
@@ -909,11 +930,13 @@ async def relire(requete: Request):
             _relire, lecteur, octets, corps["boites"], cote_lue, cote, bool(corps.get("arabe", False)),
             corps.get("cadrer") is True, corps.get("detecter") is True, corps.get("effacer_traits") is True,
         )
+    except ImageIllisible:
+        return JSONResponse({"illisible": True}, status_code=415)
     finally:
         _libres.put(lecteur)
 
 
-async def _en_flux(octets: bytes, cote=None, cadrer=False):
+async def _en_flux(photo: numpy.ndarray, cadre=None, cote=None, decodage: float = 0.0):
     """Les deux temps de `_vagues`, une ligne JSON chacun, hors de la boucle d'evenements.
 
     Le statut HTTP part avant le premier temps : un lecteur occupe le dit DANS le flux
@@ -926,7 +949,7 @@ async def _en_flux(octets: bytes, cote=None, cadrer=False):
         yield json.dumps({"occupe": True}) + "\n"
         return
     try:
-        vagues = _vagues(lecteur, octets, cote, cadrer)
+        vagues = _vagues(lecteur, photo, cadre, cote, decodage)
         while (temps := await run_in_threadpool(next, vagues, None)) is not None:
             yield json.dumps(temps, ensure_ascii=False) + "\n"
     finally:
@@ -1038,27 +1061,37 @@ def _reconnaitre(lecteur: "_Lecteur", decoupes: list) -> list:
     return lus
 
 
-def _vagues(lecteur: "_Lecteur", octets: bytes, cote=None, cadrer=False):
+class _Detectee:
+    """Une image et ses lignes detectees : la page d'aplomb, les decoupes, les boites normalisees."""
+
+    def __init__(self, lecteur: "_Lecteur", photo: numpy.ndarray) -> None:
+        self.photo = photo
+        # la page redressee et d'aplomb : les boites rendues sont celles de la PAGE (rangees et
+        # colonnes droites pour le moteur) ; `_vers_la_photo` les ramene dans l'image recue
+        self.tableau, self.transformation = _page_d_aplomb(photo)
+        self.hauteur, self.largeur = self.tableau.shape[:2]
+        detectes = lecteur.detection.predict(self.tableau, **_DETECTER_AVEC)[0].json["res"]["dt_polys"]
+        polygones = list(_trier(detectes)) if len(detectes) else []
+        # La decoupe de chaque ligne ; une decoupe vide n'est pas une ligne (comme le pipeline).
+        decoupes = list(_decouper(self.tableau, polygones)) if polygones else []
+        gardes = [i for i, d in enumerate(decoupes) if d.size > 0 and d.shape[0] > 0 and d.shape[1] > 0]
+        self.polygones = [polygones[i] for i in gardes]
+        self.decoupes = [decoupes[i] for i in gardes]
+        self.boites = [_boite(p, self.largeur, self.hauteur) for p in self.polygones]
+
+
+def _vagues(lecteur: "_Lecteur", photo: numpy.ndarray, cadre=None, cote=None, decodage: float = 0.0):
     """La lecture d'une page, en deux temps (voir plus haut). Chaque temps rend un dict
     `{"vague", "lignes", "modele", "millisecondes"}` ; le second est la lecture complete.
-    `cadrer` : la feuille cadree avant la borne (`_image_et_cadre`) ; le temps le dit
-    (`"cadree": true`) quand un cadre a ete trouve."""
-    debut = time.time()
-    tableau, cadre = _image_et_cadre(octets, cote, cadrer)
-    # la page redressee et d'aplomb : les boites rendues sont celles de la PAGE (rangees et
-    # colonnes droites pour le moteur) ; `vers_la_photo` les ramene dans l'image recue
-    photo = tableau
-    tableau, transformation = _page_d_aplomb(photo)
-    vers_la_photo = _vers_la_photo(transformation, tableau.shape, photo.shape, cadre)
-    hauteur, largeur = tableau.shape[:2]
-    detectes = lecteur.detection.predict(tableau, **_DETECTER_AVEC)[0].json["res"]["dt_polys"]
-    polygones = list(_trier(detectes)) if len(detectes) else []
-    # La decoupe de chaque ligne ; une decoupe vide n'est pas une ligne (comme le pipeline).
-    decoupes = list(_decouper(tableau, polygones)) if polygones else []
-    gardes = [i for i, d in enumerate(decoupes) if d.size > 0 and d.shape[0] > 0 and d.shape[1] > 0]
-    polygones = [polygones[i] for i in gardes]
-    decoupes = [decoupes[i] for i in gardes]
-    boites = [_boite(p, largeur, hauteur) for p in polygones]
+    `photo` et `cadre` viennent de `_image_et_cadre` ; le temps dit la feuille cadree
+    (`"cadree": true`). `decodage` : les secondes deja passees a decoder l'image."""
+    debut = time.time() - decodage
+    page = _Detectee(lecteur, photo)
+    ids = _premiere_vague(page.boites)
+    lues = dict(zip(ids, _reconnaitre(lecteur, [page.decoupes[i] for i in ids])))
+    tableau, largeur, hauteur = page.tableau, page.largeur, page.hauteur
+    polygones, decoupes, boites = page.polygones, page.decoupes, page.boites
+    vers_la_photo = _vers_la_photo(page.transformation, tableau.shape, page.photo.shape, cadre)
 
     def temps(vague: int, lues: list, morceaux_par_ligne: list, arabe: bool, marques: list | None = None) -> dict:
         lignes = []
@@ -1096,14 +1129,11 @@ def _vagues(lecteur: "_Lecteur", octets: bytes, cote=None, cadrer=False):
             "millisecondes": int((time.time() - debut) * 1000),
         }
 
-    premiere = _premiere_vague(boites)
-    lus: list = [None] * len(decoupes)
-    for i, l in zip(premiere, _reconnaitre(lecteur, [decoupes[i] for i in premiere])):
-        lus[i] = l
+    lus: list = [lues.get(i) for i in range(len(decoupes))]
     # Le premier temps : la lecture latine du tableau et des boites courtes, sans relecture
     # arabe (un montant ne passe jamais a l'arabe, `_garder_l_arabe`).
     retenues = lambda ids: [i for i in ids if lus[i] is not None and lus[i][1] >= _SEUIL_DE_RECONNAISSANCE]
-    yield temps(1, retenues(premiere), [[(l[0], l[1], None)] if l else [] for l in lus], False)
+    yield temps(1, retenues(lues), [[(l[0], l[1], None)] if l else [] for l in lus], False)
 
     reste = [i for i in range(len(decoupes)) if lus[i] is None]
     for i, l in zip(reste, _reconnaitre(lecteur, [decoupes[i] for i in reste])):
