@@ -32,24 +32,24 @@ quinze modules de la table de couverture ; les migrations figées n'en font pas 
 
 ### La nuit et le cumul
 
-| Indicateur                                 | Nuit du 25 déc.                                  | Cumul      |
-| ------------------------------------------ | ------------------------------------------------ | ---------- |
-| Lignes lues de près                        | ≈ 3 000                                          | ≈ 3 000    |
-| Part du code à refactorer (318 388 lignes) | ≈ 0,9 %                                          | ≈ 0,9 %    |
-| Modules lus en entier                      | 0 sur 15                                         | 0 sur 15   |
-| Lignes de code applicatif (solde)          | −169 (360 retirées, 191 ajoutées)                | −169       |
-| Doublons relevés par l'outil (jscpd)       | 77 blocs, 1 085 lignes (0,53 %)                  | 77 blocs   |
-| Doublons corrigés                          | 55 copies regroupées en 2 composants             | 55         |
-| Valeurs en dur                             | 0 relevée par le garde-fou R4 ; pas de relecture | 0          |
-| Failles ouvertes                           | 9 : 1 critique, 5 hautes, 3 moyennes             | 9          |
-| Failles corrigées                          | 0                                                | 0          |
-| Garde-fous rouges réparés                  | 2                                                | 2          |
-| Tests de l'application web                 | 3 379 → 3 384 (+5)                               | +5         |
-| Tests du Socle                             | 771 → 771                                        | +0         |
-| Garde-fous de la racine                    | 128 → 132 réussis, 2 → 0 échec                   | +4         |
-| Suite de l'API et parcours de bout en bout | verts en CI (pull request 645)                   | verts      |
-| Gains de performance                       | non mesuré                                       | non mesuré |
-| Régressions                                | 0                                                | 0          |
+| Indicateur                                 | Nuit du 25 déc.                                                                                                       | Cumul      |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- | ---------- |
+| Lignes lues de près                        | ≈ 3 000                                                                                                               | ≈ 3 000    |
+| Part du code à refactorer (318 388 lignes) | ≈ 0,9 %                                                                                                               | ≈ 0,9 %    |
+| Modules lus en entier                      | 0 sur 15                                                                                                              | 0 sur 15   |
+| Lignes de code applicatif (solde)          | −169 (360 retirées, 191 ajoutées)                                                                                     | −169       |
+| Doublons relevés par l'outil (jscpd)       | 77 blocs, 1 085 lignes (0,53 %)                                                                                       | 77 blocs   |
+| Doublons corrigés                          | 55 copies regroupées en 2 composants                                                                                  | 55         |
+| Valeurs en dur                             | 0 relevée par le garde-fou R4 ; pas de relecture                                                                      | 0          |
+| Failles ouvertes                           | 9 : critique vite ; hautes zod, express, body-parser, path-to-regexp, source-map-js ; moyennes ip-address, qs, semver | 9          |
+| Failles corrigées                          | 0                                                                                                                     | 0          |
+| Garde-fous rouges réparés                  | 2                                                                                                                     | 2          |
+| Tests de l'application web                 | 3 379 → 3 384 (+5)                                                                                                    | +5         |
+| Tests du Socle                             | 771 → 771                                                                                                             | +0         |
+| Garde-fous de la racine                    | 128 → 132 réussis, 2 → 0 échec                                                                                        | +4         |
+| Suite de l'API et parcours de bout en bout | verts en CI (pull request 645)                                                                                        | verts      |
+| Gains de performance                       | non mesuré                                                                                                            | non mesuré |
+| Régressions                                | 0                                                                                                                     | 0          |
 
 ## Couverture de la lecture, module par module
 
