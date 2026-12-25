@@ -83,10 +83,7 @@ function seContredisent(a: SortieDuSudoku, b: SortieDuSudoku): boolean {
 /** Two contradictory proofs: the piece is ambiguous, its values stay cited, none is asserted. */
 function ambigue(s: SortieDuSudoku): SortieDuSudoku {
   return {
-    ...s,
-    issue: "ambigue",
-    solutions: 2,
-    champs: sansChampProuve(s.champs),
+    ...enDesaccord(s, 2),
     raison: "deux passes prouvent la pièce avec des valeurs différentes",
     abstention: { genre: "ambigu" },
   };
@@ -101,3 +98,18 @@ export function sansChampProuve(champs: SortieDuSudoku["champs"]): SortieDuSudok
     ]),
   );
 }
+
+/** Deux lectures prouvées qui ne disent pas les mêmes montants : plus aucun n'est prouvé. */
+export function enDesaccord(s: SortieDuSudoku, solutions: number): SortieDuSudoku {
+  return {
+    ...s,
+    issue: "ambigue",
+    solutions,
+    champs: sansChampProuve(s.champs),
+    ...(s.lignes ? { lignes: lignesSansPreuve(s.lignes) } : {}),
+  };
+}
+
+/** Des lignes prouvées par un total qui ne l'est plus : elles restent lues, à vérifier. */
+export const lignesSansPreuve = (l: NonNullable<SortieDuSudoku["lignes"]>) =>
+  l.statut === "prouve" ? { ...l, statut: "signale" as const } : l;

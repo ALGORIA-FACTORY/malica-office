@@ -65,9 +65,13 @@ describe("les passes promues en production", () => {
   });
 
   it("une passe promue qui prouve autre chose qu'un actif prouvé : deux preuves, rien d'affirmé", () => {
-    const actif = sortie("prouvee", "1", { sudoku_complexe: sortie("prouvee", "9") });
+    const actif = {
+      ...sortie("prouvee", "1", { sudoku_complexe: sortie("prouvee", "9") }),
+      lignes: { statut: "prouve", rangees: [] } as unknown as NonNullable<SortieDuSudoku["lignes"]>,
+    };
     const o = resoudreLaPiece([], contexteAvec(["sudoku_complexe"]), () => actif);
     assert.equal(o.issue, "ambigue");
+    assert.equal(o.lignes?.statut, "signale", "des lignes que prouvait un total contesté");
     assert.equal(o.champs["total_ht"]?.statut, "signale");
   });
 

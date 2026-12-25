@@ -554,6 +554,54 @@ fn un_montant_orphelin_sous_le_total_se_dit() {
     );
 }
 
+/// Le millier rendu dans un jeton à part se compte dans la précision de la devise : « 2 | 310,00 »
+/// en euros vaut 2 310,00, pas 20 310,00.
+#[test]
+fn un_montant_orphelin_coupe_suit_la_precision_de_la_devise() {
+    let (grille, mut pack) = en_base_avec_les_preuves_partielles();
+    let mut page = pied(&[
+        ("Total HT", "100,000"),
+        ("TVA 19 %", "19,000"),
+        ("Timbre fiscal", "1,000"),
+        ("Total TTC", "120,000"),
+        ("Solde antérieur", "310,000"),
+    ]);
+    let suite = page
+        .0
+        .iter()
+        .find(|l| l.text == "310,000")
+        .expect("le montant coupé");
+    let (x, y) = (suite.x0 - 0.004, suite.y0);
+    page.montant(x, y, "2");
+    let mut jetons = Lecteur::new().jetons(&page.0);
+    let solde = |jetons: &[Value], pack: &Value| -> Value {
+        let sorties = par_variante(jetons, &grille, pack);
+        let (_, o) = sorties
+            .iter()
+            .find(|(v, o)| v != "noyau" && o["issue"] == "prouvee")
+            .unwrap_or_else(|| panic!("{sorties:?}"));
+        o["montants_orphelins"][0]["valeur"].clone()
+    };
+    assert_eq!(solde(&jetons, &pack), "2310000");
+    // la même page dans une devise à deux décimales : « 310,000 » s'y imprime « 310,00 »
+    for j in &mut jetons {
+        let texte = j["texte"].as_str().unwrap().to_string();
+        if let Some(t) = texte.strip_suffix('0').filter(|t| t.contains(',')) {
+            j["texte"] = t.into();
+        }
+        for m in j["montants"].as_array_mut().into_iter().flatten() {
+            m["v"] = (m["v"].as_i64().unwrap() / 10).into();
+        }
+    }
+    pack["decimales"] = 2.into();
+    for c in pack["charges"].as_array_mut().unwrap() {
+        if let Some(fixe) = c["montant_fixe"].as_i64() {
+            c["montant_fixe"] = (fixe / 10).into();
+        }
+    }
+    assert_eq!(solde(&jetons, &pack), "231000");
+}
+
 /// Une page qui imprime son tableau SOUS ses totaux : les articles ne sont pas des orphelins, que la
 /// rangée porte un prix unitaire ou que la colonne porte un titre.
 #[test]

@@ -93,6 +93,8 @@ import {
 } from "./relecture-haute-definition.ts";
 import {
   PASSES_PROMOUVABLES,
+  enDesaccord,
+  lignesSansPreuve,
   promouvoirLOmbre,
   sansChampProuve,
   type PasseDOmbre,
@@ -1406,21 +1408,6 @@ function rolesDesConstats(grille: Grille, variante: string | undefined): RolesDe
     ttc: ttc.find((t) => t.variante === null || t.variante === variante)?.champ ?? null,
   };
 }
-
-/** Deux lectures prouvées qui ne disent pas les mêmes montants : plus aucun n'est prouvé. */
-function enDesaccord(s: SortieDuSudoku, solutions: number): SortieDuSudoku {
-  return {
-    ...s,
-    issue: "ambigue",
-    solutions,
-    champs: sansChampProuve(s.champs),
-    ...(s.lignes ? { lignes: lignesSansPreuve(s.lignes) } : {}),
-  };
-}
-
-/** Des lignes prouvées par un total qui ne l'est plus : elles restent lues, à vérifier. */
-const lignesSansPreuve = (l: NonNullable<SortieDuSudoku["lignes"]>) =>
-  l.statut === "prouve" ? { ...l, statut: "signale" as const } : l;
 
 /** Les paires de champs que la grille déclare égales quand elles citent le même jeton. */
 function egalitesDeLaGrille(grille: Grille): Set<string> {
