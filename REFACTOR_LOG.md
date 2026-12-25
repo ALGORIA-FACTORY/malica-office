@@ -13,6 +13,31 @@ La passe suivante part de ce fichier : elle ne relit pas tout, elle reprend la l
   Rien qui passait avant ne doit échouer. Aucune migration appliquée n'est réécrite, aucune
   donnée n'est touchée, aucune règle métier n'est changée sans décision du dirigeant.
 
+## Indicateurs
+
+Le tableau de bord du matin. Une colonne par nuit, et le cumul depuis le début ; la passe le
+remplit avant de rendre. Une case « non mesuré » dit qu'aucune mesure n'a été faite, pas que le
+résultat est nul.
+
+| Indicateur                                 | Nuit du 25 déc.                                  | Cumul      |
+| ------------------------------------------ | ------------------------------------------------ | ---------- |
+| Lignes lues de près                        | ≈ 3 000                                          | ≈ 3 000    |
+| Part du code à refactorer (318 388 lignes) | ≈ 0,9 %                                          | ≈ 0,9 %    |
+| Modules lus en entier                      | 0 sur 15                                         | 0 sur 15   |
+| Lignes de code applicatif (solde)          | −169 (360 retirées, 191 ajoutées)                | −169       |
+| Doublons relevés par l'outil (jscpd)       | 77 blocs, 1 085 lignes (0,53 %)                  | 77 blocs   |
+| Doublons corrigés                          | 55 copies regroupées en 2 composants             | 55         |
+| Valeurs en dur                             | 0 relevée par le garde-fou R4 ; pas de relecture | 0          |
+| Failles ouvertes                           | 9 : 1 critique, 5 hautes, 3 moyennes             | 9          |
+| Failles corrigées                          | 0                                                | 0          |
+| Garde-fous rouges réparés                  | 2                                                | 2          |
+| Tests de l'application web                 | 3 379 → 3 384 (+5)                               | +5         |
+| Tests du Socle                             | 771 → 771                                        | +0         |
+| Garde-fous de la racine                    | 128 → 132 réussis, 2 → 0 échec                   | +4         |
+| Suite de l'API et parcours de bout en bout | verts en CI (pull request 645)                   | verts      |
+| Gains de performance                       | non mesuré                                       | non mesuré |
+| Régressions                                | 0                                                | 0          |
+
 ## Couverture de la lecture, module par module
 
 Mise à jour à chaque nuit. « Lu de près » : chaque ligne relue par la passe. « Outils
@@ -39,7 +64,7 @@ pas relu ligne à ligne. Les lignes comptent le code, tests et fichiers génér�
 | Base · migrations (figées, jamais réécrites)   | 179 420 | hors du refactor, lecture seule |        |
 
 Au 25 décembre au matin : aucun module lu en entier, environ 3 000 lignes lues de près sur les
-318 388 lignes des quinze modules à refactorer (un peu plus de 1 %). À partir de la nuit
+318 388 lignes des quinze modules à refactorer (un peu moins de 1 %). À partir de la nuit
 suivante, la passe lit au moins un module en entier par nuit, après les corrections de
 sécurité, et met cette table à jour.
 
