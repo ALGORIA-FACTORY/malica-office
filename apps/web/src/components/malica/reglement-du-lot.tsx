@@ -30,6 +30,7 @@ const DEJA_SOLDE = "refus.paiement.deja_solde";
 const SUR_LA_FICHE: readonly string[] = [
   "refus.paiement.montant_requis",
   "refus.paiement.en_double",
+  "refus.paiement.reglement_en_autre_devise",
 ];
 
 /** Ce que le bilan redit du règlement. */
