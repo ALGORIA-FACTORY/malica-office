@@ -486,6 +486,7 @@ async function main() {
       where id = any($1)`,
     [retenues.map((r) => r.queueId)],
   );
+  await client.query("select * from legal.completer_le_corpus()");
   await client.query("commit");
   console.log(`textes ecrits      : ${versionsParNote.size} identites, ${ecrites} versions`);
   await client.end();

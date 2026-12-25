@@ -11,9 +11,8 @@
         "infra/**/*.mjs",
         "android/maestro-diagnostic/*.mjs",
       ],
-      // Le certificat de développement se génère avec l'openssl du poste ; le
-      // corpus se charge avec le psql du poste (db/corpus/charger-depuis-l-archive.mjs).
-      "ignoreBinaries": ["openssl", "psql"],
+      // Le certificat de développement se génère avec l'openssl du poste.
+      "ignoreBinaries": ["openssl"],
       // Les types du lecteur des comptes de parcours, pour les .ts qui l'importent
       // (Playwright, épreuves de l'API) : TypeScript les trouve à côté du .mjs.
       "ignore": ["outils/comptes-de-parcours.d.mts"],

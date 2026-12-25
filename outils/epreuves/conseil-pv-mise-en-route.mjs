@@ -170,7 +170,7 @@ e.verdict(
 /* ================================================================= CONSEIL */
 /*
  * Le conseil cite un article réel : il lui faut le corpus réglementaire, que
- * charge `db/corpus/charger.ps1` sur le poste et sur le staging. Une base
+ * charge `db/corpus/charger-depuis-l-archive.mjs` sur le poste et sur le staging. Une base
  * montée des seules migrations (la CI) n'en a pas : ces sections se déclarent
  * alors sans objet, et le PV, qui n'en dépend pas, se joue quand même.
  */

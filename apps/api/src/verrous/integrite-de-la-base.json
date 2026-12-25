@@ -19,6 +19,7 @@
     "app.signalements.piece_id": "Un signalement de plantage nomme la pièce ouverte à ce moment ; il survit à sa suppression (le rapport reste lisible pour l'atelier).",
     "audit.event_log.object_id": "Référence polymorphe (object_schema, object_table, object_id) : le journal survit à l'objet qu'il raconte (20261018120000_la_suppression_libre_l_est_vraiment). L'audit vérifie que la TABLE nommée existe.",
     "capture.champs_lus.lecture_id": "Identifiant d'une inscription du sudoku, commun à toutes ses lignes (20261115110000_la_lecture_prouvee_se_tient) : il ne nomme aucune autre ligne, il groupe celles-ci, et « la plus récente fait foi » se lit inscription par inscription. Le rattacher à capture.extractions demanderait que capture_read_persist rende l'identifiant de la lecture qu'il inscrit : DETTE nommée.",
+    "capture.controles_de_grille.lecture_id": "Le `lecture_id` de capture.champs_lus que ce contrôle a relu : il groupe des lignes et n'en nomme aucune, comme là-bas. La porte (capture_controle_de_grille_inscrire) refuse un identifiant qui n'est pas une lecture de la pièce.",
     "capture.effacements_en_cours.paiement_id": "Nomme le paiement que capture_piece_supprimer est EN TRAIN d'effacer, le temps de sa transaction : une clé bloquerait l'effacement. L'audit vérifie que la table est vide hors de cette transaction.",
     "capture.effacements_en_cours.piece_id": "Nomme la pièce que capture_piece_supprimer est EN TRAIN d'effacer, le temps de sa transaction : une clé bloquerait l'effacement. L'audit vérifie que la table est vide hors de cette transaction.",
     "facturation.lectures.piece_id": "Trace de facturation : une lecture reste comptée quand la pièce lue est supprimée (20261022270000_une_piece_lue_se_supprime_et_sa_lecture_reste).",
@@ -113,16 +114,15 @@
     "facturation.flux_mensuel_v": "Seules une vérification et une épreuve d'isolation la lisent. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
     "facturation.payeur_initial_v": "Aucun lecteur, ni en base ni dans le code. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
     "identity.affectations_comptable": "Journal des affectations, écrit par un déclencheur et gardé (20261226130000) : une preuve, pas un écran.",
-    "legal.corpus_vigueur": "Les dates d'effet des corpus : seul le corpus d'essai les lit. Chargement au déploiement prévu au lot 6 du plan « 100 % câblé » (revue du moteur, 25 décembre 2026).",
-    "legal.sondages": "Lue par la mesure `db/corpus/sonder.mjs`, un outil. Étape de déploiement prévue au lot 6 du plan « 100 % câblé » (revue du moteur, 25 décembre 2026).",
+    "legal.corpus_vigueur": "Les dates d'effet des corpus : `legal.completer_le_corpus()` les pose sur tout corpus chargé.",
+    "legal.sondages": "Les questions dont l'article attendu est connu : `db/corpus/sonder.mjs` mesure la recherche avec elles, `infra/deployer.sh --corpus etat` les compte.",
     "notif.abandons_par_motif_v": "Seul un test compte les abandons par cette vue. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
     "plateforme.annonces_de_prix_reprises": "La reprise d'une annonce s'inscrit, rien ne la relit. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
     "plateforme.clients_v": "Seules une vérification et une épreuve d'isolation la lisent. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
     "plateforme.reclamation_messages": "Ni fonction, ni vue, ni code ne la lit. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
     "plateforme.reclamations_v": "Seule une épreuve d'isolation la lit. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
     "public.memberships_v": "Seul un test la lit. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
-    "public.reglages_cabinet_v": "Seul le test du registre la nomme. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
-    "ref.grille_relations": "Les relations entre pièces, attendues par le vérificateur de recoupement. Lot 4 du plan « 100 % câblé » (revue du moteur, 25 décembre 2026)."
+    "public.reglages_cabinet_v": "Seul le test du registre la nomme. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table."
   },
   "cascades_sans_index": {},
   "lecteurs_du_parametrage": {

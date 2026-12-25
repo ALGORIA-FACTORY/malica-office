@@ -42,6 +42,10 @@ on:
         description: "Ou : relire les lectures échouées de ces N derniers jours (1 à 7) — seulement si la version est vide"
         type: string
         required: false
+      corpus:
+        description: "Ou : le corpus légal — « etat », « charger », ou « encoder 2 » (PAYANT, 2 = plafond en dollars) — seulement si la version est vide"
+        type: string
+        required: false
       remise_a_zero:
         description: "Ou : REMETTRE À ZÉRO (base, comptes, pièces) — EFFACER-LE-PILOTE (pilote) ou EFFACER-LE-STAGING (staging), tout le reste vide"
         type: string
@@ -79,6 +83,7 @@ jobs:
           VERSION: ${{ github.event.inputs.version }}
           JOURNAL: ${{ github.event.inputs.journal }}
           LECTURES: ${{ github.event.inputs.lectures }}
+          CORPUS: ${{ github.event.inputs.corpus }}
           REMISE_A_ZERO: ${{ github.event.inputs.remise_a_zero }}
           ENVIRONNEMENT: ${{ github.event.inputs.environnement }}
         run: |
@@ -90,8 +95,13 @@ jobs:
             staging) attendue="$CONFIRMATION_REMISE_A_ZERO_STAGING" ;;
             *) echo "remise à zéro refusée : réservée au pilote et au staging, jamais à « $ENVIRONNEMENT »" >&2; exit 1 ;;
             esac
-            [ -z "$VERSION$JOURNAL$LECTURES" ] || { echo "remise à zéro refusée : seule, sans version, journal ni lectures" >&2; exit 1; }
+            [ -z "$VERSION$JOURNAL$LECTURES$CORPUS" ] || { echo "remise à zéro refusée : seule, sans version, journal, lectures ni corpus" >&2; exit 1; }
             [ "$REMISE_A_ZERO" = "$attendue" ] || { echo "remise à zéro refusée : la confirmation n'est pas exacte pour « $ENVIRONNEMENT »" >&2; exit 1; }
+            exit 0
+          fi
+          if [ -n "$CORPUS" ]; then
+            [ -z "$VERSION$JOURNAL$LECTURES" ] || { echo "corpus : seul, sans version, journal ni lectures" >&2; exit 1; }
+            [[ "$CORPUS" =~ ^(etat|charger|encoder\ [1-9][0-9]?)$ ]] || { echo "corpus : « etat », « charger » ou « encoder <plafond> »" >&2; exit 1; }
             exit 0
           fi
           if [ -z "$VERSION" ]; then
@@ -243,7 +253,7 @@ jobs:
           gcloud compute instances describe "$MACHINE" --project="$PROJET" --zone="$ZONE" --format='value(status)' >&2 || true
           exit 1
 
-      - name: Relire le pilote (journal des pannes ou lectures échouées), en lecture seule
+      - name: Relire le pilote (journal, lectures échouées) ou agir sur son corpus légal
         if: github.event.inputs.version == '' && github.event.inputs.remise_a_zero == ''
         env:
           CLE: ${{ secrets.DEPLOI_CLE_SSH }}
@@ -252,13 +262,16 @@ jobs:
           EMPREINTE: ${{ vars.DEPLOI_EMPREINTE_HOTE }}
           JOURNAL: ${{ github.event.inputs.journal }}
           LECTURES: ${{ github.event.inputs.lectures }}
+          CORPUS: ${{ github.event.inputs.corpus }}
         run: |
           install -d -m 700 ~/.ssh
           printf '%s\n' "$CLE" > ~/.ssh/deploi
           chmod 600 ~/.ssh/deploi
           printf '%s\n' "$EMPREINTE" > ~/.ssh/known_hosts
           # La demande a été vérifiée plus haut ; la porte la revérifie.
-          if [ -n "$LECTURES" ]; then demande="lectures $LECTURES"; else demande="journal $JOURNAL"; fi
+          if [ -n "$CORPUS" ]; then demande="corpus $CORPUS"
+          elif [ -n "$LECTURES" ]; then demande="lectures $LECTURES"
+          else demande="journal $JOURNAL"; fi
           ssh -i ~/.ssh/deploi -p "$PORT" -o BatchMode=yes "malica@$HOTE" "$demande" </dev/null
 
       # La demande a été vérifiée plus haut, l'instantané est prêt ; la porte

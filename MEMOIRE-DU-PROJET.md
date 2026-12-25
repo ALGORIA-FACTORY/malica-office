@@ -1363,7 +1363,7 @@ Le 2 décembre 2026, le CEO a décidé que la Mémoire du projet remplace toute 
 | `README.md` | README racine affiché par GitHub ; aucun code ne le lit. |
 | `apps/api/src/facturation/les-invariants-de-facturation/tracabilite.md` | lu par apps/api/src/facturation/les-invariants-de-facturation/tracabilite.test.ts:47 et :76 (readFileSync) |
 | `apps/web/public/robots.txt` | servi tel quel par l'application web (dossier public de Vite) |
-| `docs/Base de connaissance/referentielmalica20260831.tar.gz` | lu par db/corpus/charger-depuis-l-archive.mjs:30 et db/corpus/charger.ps1:33 (archive du corpus juridique) ; pas un document |
+| `docs/Base de connaissance/referentielmalica20260831.tar.gz` | lu par db/corpus/charger-depuis-l-archive.mjs (archive du corpus juridique) ; pas un document |
 | `infra/ocr/THIRD_PARTY_NOTICES.md` | copié dans l'image par infra/ocr/Dockerfile:61 (COPY ... /licenses/) |
 | `outils/jeu-algoria/rendus/*.pdf` | jeu d'essai fictif lu par apps/api/src/malica/lecture/banc-sans-ia.ts:1174 (rendus/<id>.pdf, corpus passé par .github/workflows/banc-moteur.yml:127-128) (65 fichiers) |
 | `outils/jeu-synthetique/rendus/*.pdf` | jeu d'essai fictif lu par apps/api/src/malica/lecture/banc-sans-ia.ts:1174 (rendus/<id>.pdf, corpus passé par .github/workflows/banc-moteur.yml:127-128), apps/api/src/malica/lecture/jeu-synthetique.ts:146 et outils/recette/va-et-vient.mjs:303 (45 fichiers) |

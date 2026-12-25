@@ -658,6 +658,7 @@ async function main() {
     );
   }
 
+  await client.query("select * from legal.completer_le_corpus()");
   await client.query("commit");
   console.log(`versions ecrites     : ${versions}`);
   console.log(

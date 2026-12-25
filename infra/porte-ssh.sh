@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# La porte SSH de la CI : la clé de déploiement ne sait faire que cinq choses.
+# La porte SSH de la CI : la clé de déploiement ne sait faire que six choses.
 #
 # Dans ~malica/.ssh/authorized_keys, la clé publique de la CI est préfixée :
 #   command="/srv/malica/depot/infra/porte-ssh.sh",no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty ssh-ed25519 AAAA…
 #
 # sshd lance alors ce script à la place de ce que le client demande, et lui
-# passe la demande dans SSH_ORIGINAL_COMMAND. Cinq formes passent ; tout le
+# passe la demande dans SSH_ORIGINAL_COMMAND. Six formes passent ; tout le
 # reste — un shell, une copie, un tunnel — est refusé.
 #
 #   deposer <version>    l'entrée standard porte un paquet git (bundle)
@@ -17,6 +17,9 @@
 #                        ont échoué ces <jours> derniers (1 à 7) et leur motif
 #                        technique — la note d'honoraires « illisible » du
 #                        21 novembre se lisait parfaitement hors du pilote.
+#   corpus <geste>       le corpus légal : « etat » le compte, « charger » le
+#                        prend dans l'archive du dépôt, « encoder <plafond> »
+#                        paie ses empreintes, sans dépasser le plafond.
 #   remise-a-zero <confirmation>
 #                        remet le PILOTE à zéro — base vide, comptes compris,
 #                        pièces vidées, configuration gardée. La confirmation
@@ -82,6 +85,14 @@ lectures\ *)
   }
   exec "${DEPLOYEUR:-/srv/malica/depot/infra/deployer.sh}" --lectures "$jours"
   ;;
+corpus\ *)
+  geste="${SSH_ORIGINAL_COMMAND#corpus }"
+  [[ "$geste" =~ ^(etat|charger|encoder\ [1-9][0-9]?)$ ]] || {
+    echo "refusé : « corpus » attend « etat », « charger » ou « encoder <plafond, de 1 à 99> »" >&2
+    exit 1
+  }
+  exec "${DEPLOYEUR:-/srv/malica/depot/infra/deployer.sh}" --corpus "$geste"
+  ;;
 remise-a-zero\ *)
   # Comparaison exacte, pas un motif : ni espace de plus, ni suffixe, ni
   # caractère du shell ne passe. La même phrase est revérifiée derrière.
@@ -97,7 +108,7 @@ remise-a-zero\ *)
   exec "${DEPLOYEUR:-/srv/malica/depot/infra/deployer.sh}" --remise-a-zero EFFACER-LE-PILOTE
   ;;
 *)
-  echo "refusé : cette clé ne sait que « deposer <version> », « deployer <version> », « journal <réf> », « lectures <jours> » et « remise-a-zero <confirmation> »" >&2
+  echo "refusé : cette clé ne sait que « deposer <version> », « deployer <version> », « journal <réf> », « lectures <jours> », « corpus <geste> » et « remise-a-zero <confirmation> »" >&2
   exit 1
   ;;
 esac
