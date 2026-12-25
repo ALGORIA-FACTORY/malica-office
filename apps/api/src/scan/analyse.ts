@@ -55,10 +55,12 @@ import {
   rendreVerdict,
   cleDeDoublon,
   type ContexteControle,
+  type GrilleDeLaPiece,
   type PieceAControler,
   type ResultatControle,
 } from "./controles.ts";
 import { confianceParChamp, NEUTRE_DU_MINIMUM } from "./confiance.ts";
+import { texteDuHaut } from "./le-haut-de-la-piece.ts";
 import { lireLeChange, type ChangeDuJugement } from "./cours-de-change.ts";
 import {
   codeNommeParLaMention,
@@ -283,7 +285,7 @@ export interface LectureAJuger {
   payload: PayloadLu;
   /** Le texte IMPRIMÉ d'un champ cité, jetons réassemblés ; null s'il n'est pas cité. */
   imprime: (champ: string) => string | null;
-  /** Le haut de la première page, où s'imprime le titre du document. */
+  /** Le haut de la première page, où s'imprime le titre du document (`texteDuHaut`). */
   titre: string | null;
   /** Tout le texte de la première page : les marques de nature sans équivoque s'y cherchent. */
   textePage?: string | null;
@@ -343,6 +345,8 @@ export interface LectureAJuger {
   pagesNonLues?: number;
   /** Les drapeaux de la lecture : ce que le moteur a vu contredire les montants s'y lit. */
   drapeaux?: ReadonlyArray<{ field?: unknown; code?: unknown; detail?: unknown }> | null;
+  /** La grille d'un autre type que la facture, sous laquelle la pièce a été lue (`grilleHorsFacture`). */
+  horsFacture?: GrilleDeLaPiece | null;
 }
 
 /** Ce que le référentiel daté dit, pour juger cette lecture-là. */
@@ -1021,14 +1025,30 @@ export function jugerLaLecture(
     origineDeLaDevise: jugerLaDevise(l, r, textesDesMontants(l)).origine,
   };
   const refs = l.payload.references ?? {};
+  const typeDit =
+    l.typeDeLaPiece?.statut === "a_confirmer" || l.typeDeLaPiece?.statut === "confirme"
+      ? l.typeDeLaPiece.type
+      : null;
+  // Un montant de facture lu, ou un autre type à écriture dit par la personne : la pièce se juge
+  // comme avant.
+  const autreTypeDit =
+    typeDit !== null &&
+    typeDit !== l.horsFacture?.type &&
+    r.typesDocument.some((t) => t.code === typeDit && t.porteEcriture);
+  const { bases, tva, ttc } = normalisation.imprime;
+  const horsFacture =
+    l.horsFacture &&
+    !autreTypeDit &&
+    tva === null &&
+    ttc === null &&
+    bases.every((ht) => ht === null)
+      ? l.horsFacture
+      : null;
   const aControler: PieceAControler = {
     documentKind: sensRetenu(l),
     titre: l.titre,
     textePage: l.textePage ?? null,
-    typeDit:
-      l.typeDeLaPiece?.statut === "a_confirmer" || l.typeDeLaPiece?.statut === "confirme"
-        ? l.typeDeLaPiece.type
-        : null,
+    typeDit,
     emetteur: {
       nom: l.payload.issuer || null,
       identifiantFiscal: refs[NOM_MATRICULE_EMETTEUR] ?? null,
@@ -1048,6 +1068,7 @@ export function jugerLaLecture(
     ...(l.luParIa?.length ? { luParIa: l.luParIa } : {}),
     ...(l.pagesNonLues ? { pagesNonLues: l.pagesNonLues } : {}),
     constatsDuMoteur: reservesDesConstats(l.drapeaux, l.donnes ?? []),
+    ...(horsFacture ? { horsFacture } : {}),
     reception: { doublonDe: l.doublonDe, recueLe: l.recueLe },
     // Le sens CONFIRMÉ par la personne (20 octobre 2026), qu'il redise la
     // lecture ou la corrige : c'est lui qui est retenu (voir plus haut).
@@ -1117,7 +1138,7 @@ export function jugerLaLecture(
  * valeur à écrire. Une analyse posée avant ce marqueur le porte NUL : elle
  * est périmée par définition.
  */
-export const REGLES_DU_JUGEMENT = "2026-12-25.2e79ff2204c6";
+export const REGLES_DU_JUGEMENT = "2026-12-25.0b7998a8fab2";
 
 /*
  * Les référentiels de MOTS que le jugement compare au texte imprimé, et que la
@@ -1249,6 +1270,29 @@ export async function rejugerLaPiece(
     [derniere.id, j.regles],
   );
   return { change: false, verifie: verifiee[0]!.inscrite };
+}
+
+/**
+ * La grille sous laquelle la pièce a été lue en dernier, quand ce n'est pas celle d'une facture :
+ * ni un type dont l'écriture se propose, ni une grille qui lit un taux de TVA (la facture
+ * d'immobilisation). L'avoir en est : ses contrôles lui sont propres.
+ */
+async function grilleHorsFacture(db: Requete, pieceId: string): Promise<GrilleDeLaPiece | null> {
+  const { rows } = await db.query<GrilleDeLaPiece>(
+    `select g.nom, g.document_type as type
+       from ref.grilles g
+       left join ref.document_types t on t.code = g.document_type
+      where g.id = (select l.grille_id from capture.champs_lus l
+                     where l.piece_id = $1
+                     order by l.created_at desc, l.lecture_id limit 1)
+        and (g.document_type = 'avoir'
+          or (t.issue is distinct from 'proposee'
+              and not exists (select 1 from ref.grille_champs c
+                                join ref.concepts k on k.id = c.concept_id
+                               where c.grille_id = g.id and k.code = 'taux_tva')))`,
+    [pieceId],
+  );
+  return rows[0] ?? null;
 }
 
 export async function jugerLaPiece(db: Requete, pieceId: string): Promise<JugementDeLaPiece> {
@@ -1423,14 +1467,19 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
   // Le jeton de départ de chaque champ cité : deux champs au même jeton sont un seul montant.
   const depart = new Map(cites.map((c) => [c.field, `${c.page}:${c.ordinal}`]));
 
-  const { rows: haut } = await db.query<{ text: string }>(
-    `select text from capture.token_plan
+  const { rows: haut } = await db.query<PageToken & { ecart: number | null }>(
+    `select text, x0::float8 as x0, y0::float8 as y0, x1::float8 as x1, y1::float8 as y1,
+            (select value_num::float8 from ref.socle_params
+              where pack_version_id = $4 and code = 'lecture.ecart_des_blocs_du_titre'
+                and valid_from <= $5::date and (valid_to is null or valid_to >= $5::date)
+              order by valid_from desc limit 1) as ecart
+       from capture.token_plan
       where piece_id = $1 and coalesce(extraction_id, $3) = $3
         and page = (select min(page) from capture.token_plan
                      where piece_id = $1 and coalesce(extraction_id, $3) = $3)
         and y0 <= $2
       order by y0, x0`,
-    [pieceId, HAUT_DE_PAGE, extraction.id],
+    [pieceId, HAUT_DE_PAGE, extraction.id, pack, dateRef],
   );
 
   // Tout le texte de la première page : un avoir dont la marque n'est pas dans le haut (OCR-23).
@@ -1519,7 +1568,7 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
   const lecture: LectureAJuger = {
     payload: corrige?.payload ?? payloadJuge,
     imprime: corrige?.imprime ?? ((champ) => imprime.get(champ)?.join(" ") ?? null),
-    titre: haut.length > 0 ? haut.map((t) => t.text).join(" ") : null,
+    titre: texteDuHaut(haut, haut[0]?.ecart ?? undefined),
     textePage: pageUne.length > 0 ? pageUne.map((t) => t.text).join(" ") : null,
     sensDit,
     typeDeLaPiece: {
@@ -1539,6 +1588,7 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
     luParIa: champsLusParIa(extraction.flags),
     pagesNonLues: pagesNonLuesDe(extraction.flags),
     drapeaux: extraction.flags,
+    horsFacture: await grilleHorsFacture(db, pieceId),
     doublonDe: piece.doublon_de,
     ...(corrige ? { saisis: new Set(saisies.map((s) => s.champ)) } : {}),
     // Ce que la personne a donné au crayon à la place de la lecture (3 décembre 2026) : le nom

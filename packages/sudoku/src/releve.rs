@@ -108,6 +108,9 @@ pub struct Periode {
 pub struct NatureDuPack {
     pub code: String,
     pub soumise_a_tva: bool,
+    /// Un nombre court derrière cette nature est la fin du numéro de la carte.
+    #[serde(default)]
+    pub chiffres_de_carte: bool,
 }
 
 #[derive(Deserialize, Clone)]
@@ -2133,7 +2136,15 @@ pub fn lire_le_releve(entree: &EntreeReleve) -> SortieReleve {
                     lx.natures.iter().any(|(k, _)| k == &code)
                         && champ_de_nature_cheque(&code, &s, entree)
                 });
-                let cible = cheque.or_else(|| champ(&s.lignes, "reference"));
+                // « CARTE 0417 » imprime les derniers chiffres de la carte, les mêmes à chaque
+                // paiement : la nature le dit (`chiffres_de_carte`), ce n'est pas une référence.
+                let de_la_carte = n.chars().count() < LONGUEUR_D_UNE_REFERENCE
+                    && entree
+                        .natures
+                        .iter()
+                        .any(|x| x.code == code && x.chiffres_de_carte);
+                let cible =
+                    cheque.or_else(|| champ(&s.lignes, "reference").filter(|_| !de_la_carte));
                 if let Some(c) = cible {
                     l.insert(c, valeur(n, vec![r], "conforme"));
                 }

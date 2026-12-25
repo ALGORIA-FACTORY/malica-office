@@ -735,7 +735,9 @@ describe("le socle de la fabrique de lecteurs", { skip: !BASE_CONFIGUREE }, () =
     });
     assert.ok(livres.length > 0, "aucun seuil livré : le référentiel ne porte rien");
 
-    const premier = livres[0]!;
+    // Un taux : un compte de pièces ou de champs n'accepte pas de décimales.
+    const premier = livres.find((l) => l.mesure === "taux_abstention");
+    assert.ok(premier, "le seuil d'abstention n'est pas livré");
     await arreterUneBorne(
       orgA,
       `fabrique.seuil.promotion.${premier.sens}.${premier.mesure}`,

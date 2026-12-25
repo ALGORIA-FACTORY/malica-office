@@ -2963,6 +2963,8 @@ export const fr = {
   "refus.fabrique.autre_version": "L’évaluation {evaluation} porte sur une autre version.",
   "refus.fabrique.mesure_absente":
     "La mesure « {mesure} » manque à l’évaluation : une mesure absente reste absente.",
+  "refus.fabrique.seuil_hors_bornes":
+    "Seuil {code} : {valeur} n’a pas de sens. Un seuil n’est jamais négatif, un taux ne dépasse pas 1, un compte est entier.",
   "refus.fabrique.seuil_minimum":
     "Seuil {mesure} : {valeur} est sous le minimum exigé, {exigence}.",
   "refus.fabrique.seuil_maximum":
@@ -5034,7 +5036,9 @@ export const fr = {
   "tour.abonnement": "L'abonnement",
   "tour.ia": "Plafond des modèles",
   "tour.ia.aide":
-    "Ce qu'une organisation peut dépenser en appels aux modèles chaque mois. Au-delà, le conseil de Malica attend le mois suivant ; le plafond propre d'une organisation peut l'abaisser, jamais le relever.",
+    "Ce qu'une organisation peut dépenser en appels aux modèles chaque mois. Au-delà, le conseil de Malica attend le mois suivant et les photos se lisent sans modèle extérieur ; le plafond propre d'une organisation peut l'abaisser, jamais le relever.",
+  "tour.ia.atteint":
+    "Plafond du mois atteint : {noms}. Les photos se lisent sans modèle extérieur jusqu'au mois suivant.",
   "tour.ia.enVigueur": "En vigueur : {plafond} $ par organisation et par mois, depuis le {date}.",
   "tour.ia.plafond": "Plafond mensuel (dollars)",
   "tour.ia.plafond.borne": "Un nombre positif, quatre décimales au plus.",

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
 import pg from "pg";
 
-import { moteurDisponible, type Grille, type SortieDuSudoku } from "@malica/sudoku";
+import { moteurDisponible, resoudre, type Grille, type SortieDuSudoku } from "@malica/sudoku";
 
 import { deviseDEssai, devisesDEssai } from "../../scan/devise-d-essai.ts";
 import { REGLES_DE_LECTURE_D_ESSAI } from "../../scan/referentiel-d-essai.ts";
@@ -1612,7 +1612,7 @@ describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () =
         };
       },
     );
-    return { r: await sudoku.relireLesCellules([...plan], releve), envoyees };
+    return { r: await sudoku.relireLesCellules([...plan], releve), envoyees, sudoku };
   };
 
   it("la facture réelle du jeu d'or : une désignation incertaine n'empêche plus de garder des montants prouvés", async () => {
@@ -1658,6 +1658,22 @@ describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () =
     assert.ok(lue.r.tokens.filter((t) => t.luPar).every((t) => t.text === "220,000"));
   });
 
+  it("une recherche arrêtée à son plafond le dit sur chaque champ qu'elle laisse sans preuve", () => {
+    const plan = recollerLesMilliers(JEU_D_OR[0]!.tokens);
+    const jetons = jetonsDuSudoku(plan, devise, contexte);
+    const inscrire = (sortie: SortieDuSudoku) =>
+      champsLusAInscrire({ pieceId: "p", packId: "k" }, contexte, sortie).champs;
+    const arretee = resoudreLaPiece(jetons, contexte, (e) => resoudre({ ...e, plafond: 1 }));
+    assert.equal(arretee.abstention?.genre, "hors_budget");
+    const signales = inscrire(arretee).filter((c) => c.statut === "signale");
+    assert.ok(signales.length > 0);
+    for (const c of signales)
+      assert.equal(c.avertissement, "recherche_interrompue", String(c.champ));
+    // Menée au bout, la même pièce ne le dit nulle part.
+    for (const c of inscrire(resoudreLaPiece(jetons, contexte)))
+      assert.notEqual(c.avertissement, "recherche_interrompue", String(c.champ));
+  });
+
   it("un total mal lu laisse la pièce non prouvée : l'IA le lit, et la pièce se prouve par le calcul", async () => {
     // La première facture du banc prouvée dont le total HT, un chiffre changé, ne prouve plus rien.
     let cas: { juste: PageToken[]; fausse: PageToken[]; total: number } | null = null;
@@ -1696,6 +1712,23 @@ describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () =
     assert.equal(lue.r.tokens[total]!.text, juste[total]!.text);
     assert.equal(lue.r.tokens[total]!.luPar, "claude-haiku-5-5");
     assert.equal(jouer(lue.r.tokens).issue, "prouvee", "le calcul prouve la pièce relue");
+
+    // Prouvée par le calcul, mais sur un chiffre que le modèle a ÉCRIT : ce champ s'inscrit
+    // signalé, la pièce avec lui, et le journal le dit.
+    const rendue = await lue.sudoku.lire({
+      tokens: lue.r.tokens,
+      lecteur: "paddle",
+      selection: { ...(JEU_D_OR[0]!.designation as object), document_date: null },
+    } as unknown as VisionRead);
+    const inscrits = lue.sudoku.champsAInscrire(rendue)!;
+    const ecrit = juste[total]!;
+    const duModele = inscrits.champs.filter((c) =>
+      c.citations.some((r) => "page" in r && r.page === ecrit.page && r.ordinal === ecrit.ordinal),
+    );
+    assert.ok(duModele.length > 0);
+    for (const c of duModele) assert.equal(c.statut, "signale", String(c.champ));
+    assert.equal(inscrits.issue, "signalee");
+    assert.equal(lue.sudoku.verdict(rendue)?.issue, "signalee");
 
     // Coupée : rien ne part, et la pièce reste non prouvée.
     const coupe = await relireAvecLIa(juste, fausse, (t) => t, 0);

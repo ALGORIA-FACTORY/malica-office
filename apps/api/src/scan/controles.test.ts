@@ -429,6 +429,18 @@ describe("nature de la pièce", () => {
       assert.equal(statut(facture({ titre }), "nature_piece").statut, "rejet", titre);
     }
   });
+  it("le refus cite la ligne du titre, pas tout le haut de la page", () => {
+    const c = statut(
+      facture({
+        titre:
+          "SOCIÉTÉ ALPHA SARL\n12 rue des Oliviers, Tunis\nBON DE\nLIVRAISON N° 12\nClient : BÊTA",
+      }),
+      "nature_piece",
+    );
+    assert.equal(c.statut, "rejet");
+    assert.match(c.motif, /« BON DE LIVRAISON N° 12 »/);
+    assert.equal(c.preuves["titre"], "BON DE LIVRAISON N° 12");
+  });
   it("un titre double ne lève aucun autre refus : proforma, devis, avoir restent ce qu'ils sont", () => {
     assert.equal(
       statut(facture({ titre: "Bon de Livraison/Facture proforma" }), "nature_piece").statut,
