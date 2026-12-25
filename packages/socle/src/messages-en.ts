@@ -382,6 +382,8 @@ export const en: Dict = {
     "The reader didn’t respond: it’s not your photo. Run the reading again in a few minutes.",
   "pme.lire.pageMuette":
     "My text reader found no words on this page, and the image reader isn’t available to read it again. Run the reading later; if the page is blurry, retake the photo.",
+  "pme.lire.pdfTropLourd":
+    "This PDF is too heavy to read. Send a photo of the document, or a simpler PDF.",
   "pme.lire.pdfIllisible":
     "This PDF won’t open: it is damaged or password-protected. Upload a copy without a password, or the original PDF.",
   "pme.lire.inattendue":
@@ -464,6 +466,7 @@ export const en: Dict = {
   "pme.lecture.court.formatIllisible": "File format not read",
   "pme.lecture.court.lecteurIndisponible": "Reader unavailable",
   "pme.lecture.court.pageMuette": "No words found on the page",
+  "pme.lecture.court.pdfTropLourd": "PDF too heavy",
   "pme.lecture.court.pdfIllisible": "Damaged or protected PDF",
   "pme.lecture.court.inattendue": "Error on our side",
   "pme.lecture.court.echec": "The reading did not complete",
@@ -1811,6 +1814,7 @@ export const en: Dict = {
   "cab.champ.article": "Item {n}",
   "cab.champ.ligne": "VAT line {n}",
   "cab.champ.droit": "Duty {n}",
+  "cab.champ.pages": "Unread pages",
   "cab.champ.sens": "Document direction",
   "cab.champ.devise": "Currency",
   "cab.champ.total_ht": "Net total",
@@ -1831,6 +1835,7 @@ export const en: Dict = {
     "The document does not balance: what its arithmetic gives and what it prints differ.",
   "cab.code.designationAmbigue":
     "Two places on the document matched the same rule: I did not pick one at random.",
+  "cab.code.pagesNonLues": "Some pages of the document were not read: nothing in it is proven.",
   "cab.code.autre": "Reading flag.",
   "cab.notif.kind.piece.demande": "Your client is asking for a document back",
   "cab.notif.kind.piece.demande.suppression": "Your client is asking to delete a document",

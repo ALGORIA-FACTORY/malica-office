@@ -23,6 +23,7 @@ const FEUILLES: Record<string, MessageKey> = {
   issuer: "pme.extract.issuer",
   document_date: "pme.extract.date",
   document_kind: "cab.champ.sens",
+  pages: "cab.champ.pages",
   currency: "cab.champ.devise",
   base_ht: "pme.extract.base",
   vat_amount: "pme.extract.vat",
@@ -282,6 +283,7 @@ export function libelleDuCode(code: string, t: T): string {
   const CODES: Record<string, MessageKey> = {
     "direction.incertaine": "cab.code.direction",
     tronque: "cab.code.tronque",
+    lecture_tronquee: "cab.code.pagesNonLues",
     SEPARATEUR_AMBIGU: "cab.code.separateur",
     DECIDE_PAR_ARITHMETIQUE: "cab.code.arithmetique",
     DERIVED_BY_SOCLE: "cab.code.derive",

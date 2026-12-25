@@ -70,6 +70,7 @@ import {
   mettreLaValeur,
   valeurDuChemin,
 } from "../scan/precisions-de-lecture.ts";
+import { pagesNonLuesDe } from "../scan/pages-non-lues.ts";
 import { lireLesReglagesComptables } from "../scan/reglages-comptables.ts";
 import { effacerContenu } from "../stockage.ts";
 import { tvaParTaux } from "../scan/tva-par-taux.ts";
@@ -1826,7 +1827,10 @@ export const capture = {
               document_kind, document_kind_statut, type_declare, cote_declare,
               (select q.valeur from precisions_v q
                 where q.piece_id = pieces_v.id and q.champ = 'sens'
-                order by q.decided_at desc limit 1) as cote_dit
+                order by q.decided_at desc limit 1) as cote_dit,
+              (select x.flags from capture.extractions x
+                where x.piece_id = pieces_v.id
+                order by x.created_at desc limit 1) as drapeaux
          from pieces_v where id = $1`,
       [pieceId],
     );
@@ -1926,6 +1930,8 @@ export const capture = {
         // La grille que la personne a choisie AU CRAYON, parmi celles d'un même type
         // (`grilleChoisie`) : elle l'emporte sur le titre imprimé et sur le type déclaré.
         ...(choisie ? { grilleChoisie: choisie } : {}),
+        // Une pièce lue à moitié le reste quand son type change (`relireSousLeTypeChoisi`).
+        pagesNonLues: pagesNonLuesDe(piece["drapeaux"] as Array<{ code?: unknown }> | null),
       },
       jurisdiction,
       currency: org["currency"] as string,

@@ -58,10 +58,9 @@
  * Un échec de décodage, lui, LÈVE : il peut être passager (mémoire, disque),
  * et l'appelant ne doit pas le figer en « pas de miniature ».
  */
-import { Worker } from "node:worker_threads";
-
 import { createCanvas, loadImage, type Image } from "@napi-rs/canvas";
 
+import { dansUnFilBorne } from "./fil-borne.ts";
 import type { DemandeDeRendu, RenduDePage } from "./miniature-pdf.ts";
 
 /**
@@ -81,7 +80,7 @@ const QUALITE = 72;
  * Au-delà, la pièce garde sa feuille esquissée — la pièce elle-même reste
  * entière, seule sa miniature n'est pas faite.
  */
-const PLAFOND_PIXELS = 50_000_000;
+export const PLAFOND_PIXELS = 50_000_000;
 
 type Format = "jpeg" | "png" | "webp" | "pdf";
 
@@ -187,7 +186,7 @@ export const limitesDuRenduPdf = { delaiMs: 15_000, memoireMo: 512 };
  * les dépasserait encore à la prochaine demande. Lève sur toute autre erreur
  * du rendu.
  */
-export function pagesDuPdf(
+export async function pagesDuPdf(
   octets: Uint8Array,
   rendu: Pick<DemandeDeRendu, "boite" | "qualite" | "pages">,
   // Une impression rend TOUTES les pages : son délai suit leur nombre.
@@ -201,31 +200,15 @@ export function pagesDuPdf(
     plafondPixels: PLAFOND_PIXELS,
     ...rendu,
   };
-  return new Promise((resoudre, rejeter) => {
-    const fil = new Worker(new URL("./miniature-pdf.ts", import.meta.url), {
-      workerData: demande,
-      transferList: [copie],
-      resourceLimits: { maxOldGenerationSizeMb: limitesDuRenduPdf.memoireMo },
-    });
-    let reglee = false;
-    const regler = (suite: () => void) => {
-      if (reglee) return;
-      reglee = true;
-      clearTimeout(minuterie);
-      void fil.terminate();
-      suite();
-    };
-    const minuterie = setTimeout(() => regler(() => resoudre(null)), delaiMs);
-    fil.once("message", ({ jpegs }: RenduDePage) =>
-      regler(() => resoudre(jpegs.length > 0 ? jpegs.map((j) => Buffer.from(j)) : null)),
-    );
-    fil.once("error", (erreur: Error & { code?: string }) =>
-      regler(() => (erreur.code === "ERR_WORKER_OUT_OF_MEMORY" ? resoudre(null) : rejeter(erreur))),
-    );
-    fil.once("exit", (code) =>
-      regler(() => rejeter(new Error(`rendu du PDF interrompu (code ${code})`))),
-    );
-  });
+  const issue = await dansUnFilBorne<RenduDePage, Uint8Array[]>(
+    new URL("./miniature-pdf.ts", import.meta.url),
+    demande,
+    [copie],
+    { delaiMs, memoireMo: limitesDuRenduPdf.memoireMo },
+    ({ jpegs }) => ({ valeur: jpegs }),
+  );
+  if (!issue.fini || issue.valeur.length === 0) return null;
+  return issue.valeur.map((j) => Buffer.from(j));
 }
 
 /**

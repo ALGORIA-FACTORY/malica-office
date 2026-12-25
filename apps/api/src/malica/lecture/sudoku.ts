@@ -1886,6 +1886,31 @@ export function champsLusAInscrire(
   };
 }
 
+/** L'issue d'une lecture dont des pages manquent : ce qui se ferme ne se ferme que sur le reste. */
+const issueSansPreuve = (issue: SortieDuSudoku["issue"]): SortieDuSudoku["issue"] =>
+  issue === "prouvee" ? "signalee" : issue;
+
+/**
+ * L'inscription d'une FACTURE dont des pages n'ont pas été lues : ce qu'elle a lu se montre, rien
+ * n'y est prouvé, et chaque champ le dit (`lecture_tronquee`) — comme une pièce typée
+ * (`lireLaPieceTypee`, étape 5). Une facture de huit pages lue sur cinq sortait « prouvée ».
+ */
+function sansPreuveCarTronquee(lus: ChampsLusAInscrire): ChampsLusAInscrire {
+  return {
+    ...lus,
+    issue: issueSansPreuve(lus.issue),
+    champs: lus.champs.map((c) =>
+      c.champ === null
+        ? c
+        : {
+            ...c,
+            statut: c.statut === "prouve" ? "signale" : c.statut,
+            avertissement: LECTURE_TRONQUEE,
+          },
+    ),
+  };
+}
+
 /**
  * La grille facture a-t-elle prise sur la pièce ? Son arithmétique y trouve une issue (prouvée,
  * signalée ou ambiguë), ou des lignes d'articles. Une pièce où elle ne trouve rien, et qu'aucun
@@ -2195,7 +2220,7 @@ export interface Sudoku {
    */
   relireSousLeType(
     tokens: readonly PageToken[],
-    releve: Pick<VisionRead, "marques" | "lecteur">,
+    releve: Pick<VisionRead, "marques" | "lecteur" | "pagesNonLues">,
   ): Promise<"relue" | "facture" | "sans_type">;
   /**
    * Inscrire ce que le sudoku a lu sur la lecture RETENUE — après sa
@@ -2937,10 +2962,13 @@ export function creerLeSudoku(
          * l'écran dit que son type n'est pas reconnu. Une date de naissance ne devient plus une
          * date d'opération, un identifiant unique un registre de commerce.
          */
+        const tronque = (lecture.pagesNonLues ?? 0) > 0;
         const aInscrire =
           grilleTypee === null && !laFactureSeReconnait(sortie)
             ? lueSansGrille(piece, ctx)
-            : champsLusAInscrire(piece, ctx, sortie);
+            : tronque
+              ? sansPreuveCarTronquee(champsLusAInscrire(piece, ctx, sortie))
+              : champsLusAInscrire(piece, ctx, sortie);
 
         /*
          * SANS MODÈLE, LA PREUVE DÉSIGNE, quel que soit le mode du dossier.
@@ -2970,7 +2998,13 @@ export function creerLeSudoku(
         if (rendue !== lecture) designees.add(rendue);
         verdicts.set(
           rendue,
-          verdictDuSudoku(sortie, ctx, jetons, rendue !== lecture, piece.devise.decimales),
+          verdictDuSudoku(
+            tronque ? { ...sortie, issue: issueSansPreuve(sortie.issue) } : sortie,
+            ctx,
+            jetons,
+            rendue !== lecture,
+            piece.devise.decimales,
+          ),
         );
         return rendue;
       } catch (e: unknown) {
@@ -2995,7 +3029,9 @@ export function creerLeSudoku(
       if (grille === null) return "sans_type";
       if (grille === GRILLE_DE_LA_LECTURE_CITEE) return "facture";
       const typee = await resoudreAuJour(tokens, jour, piece.devise, releve, grille);
-      const lue = lireLaPieceTypee(typee.sortie, typee.jetons, typee.ctx, piece.devise.decimales);
+      const lue = lireLaPieceTypee(typee.sortie, typee.jetons, typee.ctx, piece.devise.decimales, {
+        tronque: (releve.pagesNonLues ?? 0) > 0,
+      });
       await api.rpc<void>("capture", "inscrireChampsLus", [
         champsLusDeLaPieceTypee(piece, typee.ctx, lue),
       ]);

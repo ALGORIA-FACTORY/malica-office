@@ -39,6 +39,8 @@ const CODES_PHOTO = [
   "lecture.format_illisible",
   // Le PDF ne s'ouvre pas (endommagé, protégé par un mot de passe) : seul un autre fichier y fait.
   "lecture.pdf_illisible",
+  // Le PDF dépasse les bornes de temps ou de mémoire de la lecture (`pdf-pages.ts`).
+  "lecture.pdf_trop_lourd",
 ] as const;
 /**
  * Aucun lecteur n'a pu relever la page (`vision.ts`, `sansLecteur`) : ce n'est pas la photo.

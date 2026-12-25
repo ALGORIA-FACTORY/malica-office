@@ -108,7 +108,7 @@ import {
   type PieceTypee,
 } from "./hors-facture/lecture-typee.ts";
 import { relireDesCellules } from "./paddle.ts";
-import { extrairePagesScannees } from "./pdf-image.ts";
+import { lireLePdf, type ReglagesDuPdf } from "./pdf-pages.ts";
 import {
   arabeSurLaRangee,
   avecLesConfirmations,
@@ -1374,8 +1374,14 @@ function relireDuFichier(chemin: string, garde: string): NonNullable<PieceDuBanc
     // un PDF se relit sur l'image de sa page (un scan : son image, telle que l'OCR l'a lue)
     let image = new Uint8Array(readFileSync(chemin));
     if (chemin.endsWith(".pdf")) {
-      const pages = await extrairePagesScannees(image, page);
-      const p = pages.find((x) => x.page === page);
+      if (!reglagesDuPdf)
+        throw new Error("banc : réglages du PDF non posés (lecture.pdf_delai_ms)");
+      const { images } = await lireLePdf(image, {
+        reglages: reglagesDuPdf,
+        pagesMax: page,
+        ...(pertesAdmises ? { pertesAdmises } : {}),
+      });
+      const p = images.find((x) => x.page === page);
       if (!p) return null;
       image = new Uint8Array(Buffer.from(p.dataUrl.slice(p.dataUrl.indexOf(",") + 1), "base64"));
     }
@@ -1449,6 +1455,8 @@ let appelsEmis: () => number = () => 0;
 let pertesAdmises: PertesAdmises | undefined;
 /** Les premières pages d'un PDF relues en image : la borne du pack, comme la production. */
 let pagesMax: number | undefined;
+/** Les réglages de la lecture d'un PDF : ceux du pack, comme la production. */
+let reglagesDuPdf: ReglagesDuPdf | undefined;
 /**
  * Les bornes de lecture et de relecture d'une image : celles du pack, comme la production
  * (`lecture.cote_de_lecture`, `lecture.cote_de_relecture`), ou celles que le banc mesure
@@ -1510,6 +1518,7 @@ function releveDuFichier(
       cote,
       ...(pertesAdmises ? { pertesAdmises } : {}),
       ...(pagesMax === undefined ? {} : { pagesMax }),
+      ...(reglagesDuPdf ? { reglagesDuPdf } : {}),
       ...(lecteur === "qwen" ? { sansPaddle: true } : {}),
       ...(prouve && lecteur === "paddle"
         ? {
@@ -2580,6 +2589,7 @@ async function principal(): Promise<void> {
         const regles = await lireLesReglesDeLecture(client, rows[0]!.id, JOUR_PAR_DEFAUT);
         pertesAdmises = regles.couche;
         pagesMax = regles.pagesMax;
+        reglagesDuPdf = regles.pdf;
         const borne = (v: string | undefined, du: number, nom: string) => {
           if (v === undefined) return du;
           const n = Number(v);
