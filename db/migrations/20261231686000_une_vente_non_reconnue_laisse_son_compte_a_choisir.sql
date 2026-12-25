@@ -121,6 +121,11 @@ create trigger service_hors_perimetre
   before insert or update or delete on capture.natures_de_vente_choisies
   for each statement execute function app.service_hors_perimetre();
 
+-- Une société archivée se lit, elle ne s'écrit plus (F-03) : le garde commun (`20261231600600`).
+create trigger une_societe_archivee_ne_s_ecrit_plus
+  before insert or update or delete on capture.natures_de_vente_choisies
+  for each row execute function app.une_societe_archivee_ne_s_ecrit_plus();
+
 revoke all on capture.natures_de_vente_choisies from public, anon, authenticated;
 grant select on capture.natures_de_vente_choisies to authenticated;
 
@@ -212,6 +217,10 @@ as $$
       select x.nature from capture.natures_de_vente_choisies x
        where x.tenant_id = p.tenant_id and x.piece_id <> l.piece_id
          and x.pour_l_article and x.designation = l.article
+         -- Décochée ensuite sur la même vente, elle n'est plus retenue.
+         and not exists (select 1 from capture.natures_de_vente_choisies y
+                          where y.piece_id = x.piece_id and y.designation = x.designation
+                            and y.decided_at > x.decided_at)
        order by x.decided_at desc limit 1) h on true
    order by l.piece_id, l.ordinal
 $$;

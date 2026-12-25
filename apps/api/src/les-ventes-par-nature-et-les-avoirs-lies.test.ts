@@ -481,6 +481,13 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
     );
     const troisieme = await s.piece("facture_vente", { numero: `V-${s.m}-22`, articles: kit });
     assert.equal((await s.natures(troisieme)).lignes[0]!.nature, "marchandises");
+    // Retenue, puis décochée sur la même facture : ce choix-là ne se propose plus.
+    await s.choisir(troisieme, "Kit Zéphyr 12", "travaux", true);
+    assert.equal((await s.natures(suivante)).lignes[0]!.source, "personne");
+    const quatrieme = await s.piece("facture_vente", { numero: `V-${s.m}-27`, articles: kit });
+    assert.equal((await s.natures(quatrieme)).lignes[0]!.nature, "travaux");
+    await s.choisir(troisieme, "Kit Zéphyr 12", "travaux", false);
+    assert.equal((await s.natures(quatrieme)).lignes[0]!.nature, "marchandises");
   });
 
   it("deux articles, un seul reconnu : l'autre garde sa part, sans compte", async () => {
