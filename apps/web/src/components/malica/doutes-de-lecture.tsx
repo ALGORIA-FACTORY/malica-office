@@ -90,7 +90,7 @@ export function DoutesDeLecture({
           >
             <span className="cb-doute-point" aria-hidden />
             <div className="min-w-0 flex-1">
-              <p className="cb-doute-titre flex items-center">
+              <p className="cb-doute-titre flex items-center gap-x-1">
                 {libelleDuChamp(champ, t)}
                 {lu ? (
                   <>

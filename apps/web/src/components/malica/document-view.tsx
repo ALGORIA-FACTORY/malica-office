@@ -619,7 +619,7 @@ export function DocumentView({
       </div>
 
       {highlight && etat !== "erreur" ? (
-        <div className="border border-border bg-paper">
+        <div data-loupe className="border border-border bg-paper">
           {loupeImage ? (
             <div
               className="w-full bg-no-repeat"

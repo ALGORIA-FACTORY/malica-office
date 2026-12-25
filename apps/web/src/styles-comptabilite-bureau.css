@@ -3722,6 +3722,15 @@
 [data-surface="comptabilite"] .cb-revue-piece > :not(.cb-revue-outils) {
   margin: 24px;
 }
+/* L'agrandissement se lit au-dessus de la page : sous une page A4, il sortait de l'écran. */
+[data-surface="comptabilite"] .cb-revue-piece > :has(> [data-loupe]) {
+  display: flex;
+  flex-direction: column;
+}
+[data-surface="comptabilite"] .cb-revue-piece [data-loupe] {
+  order: -1;
+  margin-block: 0 8px;
+}
 [data-surface="comptabilite"] .cb-revue-outils {
   display: flex;
   flex-wrap: wrap;

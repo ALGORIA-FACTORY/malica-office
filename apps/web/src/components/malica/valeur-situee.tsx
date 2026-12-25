@@ -62,7 +62,12 @@ export function CeQueDitLaFacture({
       <h3 className="cb-surtitre-maj">{t("cab.revue.piece")}</h3>
       <dl className="cb-rv-champs">
         {champs.map((c) => {
-          const nom = c.nom ?? libelleDuChamp(c.champ, t);
+          const nom =
+            c.nom ??
+            // La clé d'une référence vient de la lecture, jamais du dictionnaire : c'est un numéro.
+            (c.champ.startsWith("references.")
+              ? t("cab.champ.numero")
+              : libelleDuChamp(c.champ, t));
           return (
             <div key={c.champ} className="cb-rv-champ">
               <dt>{nom}</dt>
