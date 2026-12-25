@@ -39,7 +39,12 @@ export interface DeepSeekResult {
   tokensIn: number | null;
   tokensOut: number | null;
   latencyMs: number;
+  /** La réponse s'est arrêtée à la limite de sortie : elle est incomplète, même si elle se lit. */
+  coupee?: boolean;
 }
+
+/** Les raisons d'arrêt qui laissent une réponse incomplète (`finish_reason`). */
+const ARRETS_QUI_COUPENT: ReadonlySet<string> = new Set(["length", "insufficient_system_resource"]);
 
 export class DeepSeekError extends Error {
   // Champs déclarés puis affectés : Node décape les types sans compiler, et
@@ -125,7 +130,10 @@ export async function callDeepSeek(input: {
   }
 
   let parsed: {
-    choices?: Array<{ message?: { content?: string | null; reasoning_content?: string | null } }>;
+    choices?: Array<{
+      finish_reason?: string | null;
+      message?: { content?: string | null; reasoning_content?: string | null };
+    }>;
     usage?: { prompt_tokens?: number; completion_tokens?: number };
   };
   try {
@@ -146,5 +154,6 @@ export async function callDeepSeek(input: {
     tokensIn: parsed.usage?.prompt_tokens ?? null,
     tokensOut: parsed.usage?.completion_tokens ?? null,
     latencyMs,
+    ...(ARRETS_QUI_COUPENT.has(parsed.choices?.[0]?.finish_reason ?? "") ? { coupee: true } : {}),
   };
 }

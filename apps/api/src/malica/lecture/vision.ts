@@ -23,6 +23,7 @@ import {
   type MaillonDeDesignation,
   type MotifDArret,
   type ReponseDeDesignation,
+  ReponseInutilisable,
 } from "./designation.ts";
 import { repairArticles } from "./article-repair.ts";
 import { RIEN_NE_PART, type PorteDEnvoi } from "./envoi-externe.ts";
@@ -87,15 +88,27 @@ const DELAI_DESIGNATION_MS: Readonly<Record<MaillonDeDesignation["fournisseur"],
   deepseek: 300_000,
 };
 
-const RefSchema = z
-  .object({
-    page: z.coerce.number().int().min(1).default(1),
-    ordinal: z.coerce.number().int().min(0),
-    // Plage optionnelle pour un champ textuel étalé sur plusieurs tokens.
-    ordinal_end: z.coerce.number().int().min(0).nullish(),
-  })
-  .nullable()
-  .optional();
+/*
+ * Un emplacement dont la page ou l'ordinal vaut `null` ne désigne RIEN. La conversion en nombre
+ * en faisait le jeton 0 : `{"page":1,"ordinal":null}` citait le premier mot de la page comme
+ * émetteur (reproduit le 25 décembre 2026).
+ */
+const RefSchema = z.preprocess(
+  (v) => {
+    const r = v as { page?: unknown; ordinal?: unknown } | null | undefined;
+    const sansLieu = r && typeof r === "object" && "ordinal" in r;
+    return sansLieu && (r.ordinal === null || r.page === null) ? null : v;
+  },
+  z
+    .object({
+      page: z.coerce.number().int().min(1).default(1),
+      ordinal: z.coerce.number().int().min(0),
+      // Plage optionnelle pour un champ textuel étalé sur plusieurs tokens.
+      ordinal_end: z.coerce.number().int().min(0).nullish(),
+    })
+    .nullable()
+    .optional(),
+);
 
 /**
  * Le modèle renvoie `null` — et non l'absence — quand la pièce ne porte pas
@@ -105,16 +118,30 @@ const RefSchema = z
 const orDefault = <T extends z.ZodTypeAny>(schema: T) =>
   z.preprocess((v) => (v === null ? undefined : v), schema);
 
+/*
+ * ================================ CE QUI EST EXIGÉ, ET CE QUI SE TOLÈRE
+ *
+ * Exigés : l'émetteur, la date, les lignes de TVA, les droits, les totaux. Mal formés, la réponse
+ * ne désigne pas, et la chaîne passe au maillon suivant (`lireLaReponse`).
+ *
+ * Tolérés (`.catch`) : la devise, le sens, la note de confiance, les références, le libellé d'une
+ * ligne, les articles. Mal formé, un champ secondaire vaut « non désigné » — ce que la pièce
+ * aurait dit s'il manquait —, et ne fait plus perdre les totaux : « DT » pour devise perdait la
+ * lecture entière (reproduit le 25 décembre 2026).
+ */
+const RefSecondaire = RefSchema.catch(null);
+const CodeSecondaire = z.string().min(1).nullish().catch(null);
+
 const SelectionResponse = z.object({
   // `null` est une RÉPONSE : « aucune des deux parties n'est le dossier ».
   // Aucune valeur par défaut — deviner « achat » classait des ventes.
-  document_kind: z.enum(["facture_achat", "facture_vente"]).nullable().default(null),
+  document_kind: z.enum(["facture_achat", "facture_vente"]).nullable().default(null).catch(null),
   // Aucune devise par défaut : ce que la pièce n'imprime pas, le dossier le
   // dit. Un « TND » écrit ici lisait une facture en euros comme une facture en
   // dinars, et l'écart ne se voyait nulle part.
   currency: z.preprocess(
     (v) => (v === null || v === "" ? undefined : v),
-    z.string().min(3).max(3).optional(),
+    z.string().min(3).max(3).optional().catch(undefined),
   ),
   issuer: RefSchema,
   document_date: RefSchema,
@@ -132,7 +159,8 @@ const SelectionResponse = z.object({
                 ordinal: z.coerce.number().int().min(0),
               }),
             ])
-            .nullish(),
+            .nullish()
+            .catch(null),
           // Un taux non désigné rend la ligne inexploitable : elle est écartée,
           // jamais complétée par défaut.
           tax_code: z.string().min(1).nullish(),
@@ -146,17 +174,21 @@ const SelectionResponse = z.object({
   articles: orDefault(
     z
       .array(
-        z.object({
-          designation: RefSchema,
-          quantity: RefSchema,
-          unit_price_ht: RefSchema,
-          unit_price_ttc: RefSchema,
-          total_ht: RefSchema,
-          tax_code: z.string().min(1).nullish(),
-        }),
+        z
+          .object({
+            designation: RefSecondaire,
+            quantity: RefSecondaire,
+            unit_price_ht: RefSecondaire,
+            unit_price_ttc: RefSecondaire,
+            total_ht: RefSecondaire,
+            tax_code: CodeSecondaire,
+          })
+          .catch({}),
       )
-      .max(200)
-      .default([]),
+      // Aucune borne au nombre : la limite de sortie du modèle en est une, et une facture de plus
+      // de deux cents lignes perdait sa lecture.
+      .default([])
+      .catch([]),
   ),
   other_charges: orDefault(
     z
@@ -172,8 +204,8 @@ const SelectionResponse = z.object({
       .object({ base_ht: RefSchema, vat: RefSchema, ttc: RefSchema, withholding: RefSchema })
       .default({}),
   ),
-  references: orDefault(z.record(z.string(), RefSchema).default({})),
-  overall_confidence: orDefault(z.coerce.number().min(0).max(1).default(0.5)),
+  references: orDefault(z.record(z.string(), RefSecondaire).default({}).catch({})),
+  overall_confidence: orDefault(z.coerce.number().min(0).max(1).default(0.5).catch(0.5)),
 });
 
 interface VisionLine {
@@ -435,6 +467,8 @@ async function withRetry<T>(label: string, fn: () => Promise<T>): Promise<T> {
    * depuis sa création, et c'est l'explication de l'échec de `6ddc6804` le
    * 15 octobre : les bandes devaient le sauver et ne le pouvaient pas.
    */
+  // De même : la chaîne doit savoir que le maillon a répondu (`designerEnChaine`).
+  if (last instanceof ReponseInutilisable) throw last;
   if (last instanceof QwenError)
     throw new QwenError(message, last.status, last.retryable, last.code);
   /*
@@ -475,14 +509,15 @@ devine jamais.
 Réponds STRICTEMENT en JSON :
 {"document_kind":"facture_achat"|"facture_vente"|null,"currency":"<code ISO de la devise imprimée, ou null>",
  "issuer":{"page":1,"ordinal":3},"document_date":{"page":1,"ordinal":12},
+ "totals":{"base_ht":{...},"vat":{...},"ttc":{...}},
  "lines":[{"label":"...","tax_code":"<un code de la liste fournie>",
            "base_ht":{...},"vat_amount":{...},"ttc":{...}}],
- "articles":[{"designation":{"page":1,"ordinal":40,"ordinal_end":43},"quantity":{...},
-             "unit_price_ht":{...},"unit_price_ttc":{...},"total_ht":{...},"tax_code":"<code ou null>"}],
  "other_charges":[{"code":"<un code de droits fournis>","amount":{...}}],
- "totals":{"base_ht":{...},"vat":{...},"ttc":{...}},
  "references":{"${NOM_MATRICULE_EMETTEUR}":{...},"${NOM_MATRICULE_CLIENT}":{...},"numero":{...}},
- "overall_confidence":0.0}
+ "overall_confidence":0.0,
+ "articles":[{"designation":{"page":1,"ordinal":40,"ordinal_end":43},"quantity":{...},
+             "unit_price_ht":{...},"unit_price_ttc":{...},"total_ht":{...},"tax_code":"<code ou null>"}]}
+Respecte cet ORDRE : les totaux d'abord, les articles en dernier.
 LE SENS DE LA PIÈCE, À TRANCHER EN PREMIER : tout le reste en dépend.
 On te donne le DOSSIER (raison sociale, matricule fiscal). Il est l'UNE des deux parties, jamais
 les deux. L'ÉMETTEUR est la partie dont le nom et l'adresse OUVRENT le document, en haut : c'est
@@ -1528,13 +1563,14 @@ Tiers déjà enregistrés pour ce dossier. Ils servent à RECONNAÎTRE une raiso
   const appeler = params.designation.appeler ?? appelerUnMaillon;
   const issue = await designerEnChaine({
     chaine: await params.designation.chaine(),
-    appeler: (m) => envoi.envoyer("texte", () => appeler(m, invite)),
+    appeler: (m) =>
+      envoi.envoyer("texte", async () => lireLaReponse(await appeler(m, invite), tokens)),
   });
 
   if (issue.issue === "arretee") return arretee(issue.motif, issue.bascules);
 
   const pass2 = issue.reponse;
-  const selection = selectionDepuisReponse(parseJsonLoose(pass2.answer), tokens);
+  const selection = pass2.selection;
 
   return {
     tokens,
@@ -1575,6 +1611,30 @@ export interface InviteDeDesignation {
 }
 
 /**
+ * La réponse d'un maillon, relue dans SON maillon : coupée ou hors du schéma, elle ne désigne pas,
+ * et la chaîne passe au suivant. Elle passait pour complète, ou faisait échouer toute la lecture.
+ *
+ * Une réponse coupée se referme souvent en un JSON valide (`parseJsonLoose`) dont il manque des
+ * lignes ou les totaux : rien ne le montre après coup, donc la raison d'arrêt décide.
+ */
+function lireLaReponse(
+  r: ReponseDeDesignation,
+  tokens: readonly PageToken[],
+): ReponseDeDesignation & { selection: VisionSelection } {
+  if (r.coupee) throw new ReponseInutilisable("coupée par la limite de sortie");
+  try {
+    return { ...r, selection: selectionDepuisReponse(parseJsonLoose(r.answer), tokens) };
+  } catch (e) {
+    // Le chemin des champs fautifs, jamais leur valeur : la pièce n'entre pas au journal.
+    const ou =
+      e instanceof z.ZodError
+        ? [...new Set(e.issues.map((i) => i.path.join(".") || "racine"))].slice(0, 5).join(", ")
+        : "syntaxe";
+    throw new ReponseInutilisable(`hors du schéma (${ou})`);
+  }
+}
+
+/**
  * Appeler UN maillon de la chaîne, par son fournisseur. Les réessais
  * passagers (429, 5xx, JSON illisible) restent ceux d'avant ; ce qui sort
  * d'ici en erreur est une PANNE du maillon, et la chaîne passe au suivant.
@@ -1610,7 +1670,8 @@ async function appelerUnMaillon(
         ],
       });
     }
-    parseJsonLoose(res.answer);
+    // Coupée, elle se refuse telle quelle (`lireLaReponse`) : la reposer la couperait de même.
+    if (!res.coupee) parseJsonLoose(res.answer);
     return res;
   });
 }

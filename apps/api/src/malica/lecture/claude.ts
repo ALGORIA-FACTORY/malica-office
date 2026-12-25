@@ -52,7 +52,15 @@ export interface ClaudeResult {
   /** Le cache du prompt système : lu (tarif `cache`) et écrit (tarif `cache_ecriture`). */
   cache: { lus: number | null; ecrits: number | null };
   latencyMs: number;
+  /** La réponse s'est arrêtée à la limite de sortie ou de contexte : elle est incomplète. */
+  coupee: boolean;
 }
+
+/** Les raisons d'arrêt qui laissent une réponse incomplète (API Messages, `stop_reason`). */
+const ARRETS_QUI_COUPENT: ReadonlySet<string> = new Set([
+  "max_tokens",
+  "model_context_window_exceeded",
+]);
 
 /**
  * L'appel HTTP à l'API Messages, et rien d'autre : la clé, l'envoi, les pannes
@@ -159,7 +167,9 @@ export async function callClaude(input: {
     .map((b) => b.text)
     .join("")
     .trim();
-  if (!answer) throw new ClaudeError("réponse Claude vide", 502, true);
+  const coupee = ARRETS_QUI_COUPENT.has(parsed.stop_reason ?? "");
+  // Coupée avant son premier mot (la réflexion compte dans la limite) : elle est coupée, pas vide.
+  if (!answer && !coupee) throw new ClaudeError("réponse Claude vide", 502, true);
 
   return {
     model: input.model,
@@ -171,5 +181,6 @@ export async function callClaude(input: {
       ecrits: parsed.usage?.cache_creation_input_tokens ?? null,
     },
     latencyMs,
+    coupee,
   };
 }

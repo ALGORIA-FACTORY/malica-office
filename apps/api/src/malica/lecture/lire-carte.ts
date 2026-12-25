@@ -549,6 +549,8 @@ async function departager(
     return { lue, passe: null };
   }
   await noter?.(passe).catch(() => undefined);
+  // Une réponse coupée ne désigne pas : la lecture du moteur est rendue.
+  if (passe.coupee) return { lue, passe };
   let refs: Record<ChampDesigne, TokenRef | null>;
   try {
     refs = designationDeLaCarte(parseJsonLoose(passe.answer));
