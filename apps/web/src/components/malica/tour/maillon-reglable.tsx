@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useI18n, type MessageKey } from "@/i18n";
 
 import { ALERTE, BOUTON, CHAMP, TEXTE, useRetour } from "./commun";
+import { ChampMotif } from "./ui";
 
 /** Ce que la tour voit d'un maillon d'une chaîne de modèles, quelle que soit la chaîne. */
 export interface MaillonVu {
@@ -133,13 +134,7 @@ export function MaillonReglable({
           />
         </label>
         {!valide ? <p className={ALERTE}>{t("tour.ia.plafond.borne")}</p> : null}
-        <input
-          value={motif}
-          onChange={(e) => setMotif(e.target.value)}
-          placeholder={t("common.motif")}
-          aria-label={t("common.motif")}
-          className={CHAMP}
-        />
+        <ChampMotif valeur={motif} onChange={setMotif} />
         <button
           type="button"
           className={BOUTON}

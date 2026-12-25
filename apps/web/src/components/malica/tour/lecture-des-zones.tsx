@@ -7,6 +7,7 @@ import { useI18n, type MessageKey } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 
 import { BOUTON, CARTE, CHAMP, TEXTE, TITRE, ltr, useRetour } from "./commun";
+import { ChampMotif } from "./ui";
 import { MaillonReglable } from "./maillon-reglable";
 
 /**
@@ -243,13 +244,7 @@ function BrancherUnFournisseur({ fournisseurs }: { fournisseurs: readonly Fourni
             className={`${CHAMP} mt-1 w-full`}
           />
         </label>
-        <input
-          value={motif}
-          onChange={(e) => setMotif(e.target.value)}
-          placeholder={t("common.motif")}
-          aria-label={t("common.motif")}
-          className={CHAMP}
-        />
+        <ChampMotif valeur={motif} onChange={setMotif} />
         <button
           type="button"
           className={BOUTON}

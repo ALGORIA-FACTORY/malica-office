@@ -20,6 +20,7 @@ import { useI18n, type MessageKey } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 
 import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
+import { ChampMotif } from "./ui";
 
 const ENTIER = /^\d+$/;
 
@@ -176,13 +177,11 @@ function UnPerimetre({
         </label>
         <p className={TEXTE}>{t(perimetre.rattrapageAide)}</p>
         {!valide && charge ? <p className={ALERTE}>{t("tour.facturation.invalide")}</p> : null}
-        <input
-          value={motif}
-          onChange={(e) => setMotif(e.target.value)}
-          placeholder={t("common.motif")}
-          aria-label={t("common.motif")}
+        <ChampMotif
+          valeur={motif}
+          onChange={setMotif}
           // Dans une colonne, `flex-1` du champ commun l'écrasait à 18 px (recette du 5 novembre).
-          className={`${CHAMP} w-full flex-none`}
+          className="w-full flex-none"
         />
         <div className="flex flex-wrap gap-2">
           <button

@@ -15,6 +15,7 @@ import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 
 import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
+import { ChampMotif } from "./ui";
 
 const CLE = ["tour-acces-total"] as const;
 
@@ -72,13 +73,7 @@ export function LAccesTotal() {
           aria-label={t("tour.acces.email")}
           className={`${CHAMP} w-full flex-none`}
         />
-        <input
-          value={motif}
-          onChange={(e) => setMotif(e.target.value)}
-          placeholder={t("common.motif")}
-          aria-label={t("common.motif")}
-          className={`${CHAMP} w-full flex-none`}
-        />
+        <ChampMotif valeur={motif} onChange={setMotif} className="w-full flex-none" />
         <div>
           <button
             type="button"
@@ -131,13 +126,7 @@ function UnAcces({ acces }: { acces: AccesTotalEnVigueur }) {
       </p>
       {acces.operateur ? null : <p className={ALERTE}>{t("tour.acces.inactif")}</p>}
       <div className="flex flex-wrap gap-2">
-        <input
-          value={motif}
-          onChange={(e) => setMotif(e.target.value)}
-          placeholder={t("common.motif")}
-          aria-label={t("common.motif")}
-          className={CHAMP}
-        />
+        <ChampMotif valeur={motif} onChange={setMotif} />
         <button
           type="button"
           data-retirer

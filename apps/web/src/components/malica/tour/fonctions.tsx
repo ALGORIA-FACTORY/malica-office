@@ -17,6 +17,7 @@ import { CLE_DES_NOTES_D_HONORAIRES } from "@/lib/notes-d-honoraires";
 import { office } from "@/verticals/malica-office/composition";
 
 import { BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
+import { ChampMotif } from "./ui";
 
 /** Ce que chaque fonction dit d'elle-même, et la lecture de l'écran qu'elle commande. */
 const FONCTIONS: ReadonlyArray<{
@@ -110,13 +111,7 @@ function UneFonction({
       ) : null}
 
       <div className="mt-2 flex flex-col gap-2">
-        <input
-          value={motif}
-          onChange={(e) => setMotif(e.target.value)}
-          placeholder={t("common.motif")}
-          aria-label={t("common.motif")}
-          className={`${CHAMP} w-full flex-none`}
-        />
+        <ChampMotif valeur={motif} onChange={setMotif} className="w-full flex-none" />
         <div className="flex flex-wrap gap-2">
           <button
             type="button"

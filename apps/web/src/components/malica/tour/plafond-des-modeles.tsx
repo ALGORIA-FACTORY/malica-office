@@ -5,6 +5,7 @@ import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 
 import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
+import { ChampMotif } from "./ui";
 
 /**
  * Le plafond de dépense des modèles, par organisation et par mois (ANO-029).
@@ -60,13 +61,7 @@ export function ReglerLePlafondIa() {
           />
         </label>
         {!valide ? <p className={ALERTE}>{t("tour.ia.plafond.borne")}</p> : null}
-        <input
-          value={motif}
-          onChange={(e) => setMotif(e.target.value)}
-          placeholder={t("common.motif")}
-          aria-label={t("common.motif")}
-          className={CHAMP}
-        />
+        <ChampMotif valeur={motif} onChange={setMotif} />
         <button
           type="button"
           className={BOUTON}

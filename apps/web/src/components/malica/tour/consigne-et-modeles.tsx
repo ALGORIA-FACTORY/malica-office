@@ -15,6 +15,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useI18n } from "@/i18n";
 
 import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
+import { ChampMotif } from "./ui";
 
 /** Le préfixe des clés de messages d'un écran. */
 type Prefixe = "tour.assistant" | "tour.conseilCite";
@@ -135,13 +136,7 @@ export function LaConsigne<R>({
       />
       {!assezLongue ? <p className={ALERTE}>{t(messages["consigne.borne"])}</p> : null}
       <div className="flex flex-col gap-2">
-        <input
-          value={motif}
-          onChange={(e) => setMotif(e.target.value)}
-          placeholder={t("common.motif")}
-          aria-label={t("common.motif")}
-          className={CHAMP}
-        />
+        <ChampMotif valeur={motif} onChange={setMotif} />
         <button
           type="button"
           className={BOUTON}
@@ -293,13 +288,7 @@ export function LeReglageDesModeles<R extends ReglageLu, K extends string>({
         {champ("motsDifficiles", t(messages["motsDifficiles"]), "text")}
         {propres({ champ, choix })}
         {!valide ? <p className={ALERTE}>{t(messages["borne"])}</p> : null}
-        <input
-          value={motif}
-          onChange={(e) => setMotif(e.target.value)}
-          placeholder={t("common.motif")}
-          aria-label={t("common.motif")}
-          className={CHAMP}
-        />
+        <ChampMotif valeur={motif} onChange={setMotif} />
         <button
           type="button"
           className={BOUTON}

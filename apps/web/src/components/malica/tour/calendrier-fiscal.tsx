@@ -8,6 +8,7 @@ import { dateEnChiffres } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 
 import { ALERTE, BOUTON, CARTE, CHAMP, OU, TEXTE, TITRE, useRetour } from "./commun";
+import { ChampMotif } from "./ui";
 
 /** Le nom d'un jour ISO (1 = lundi), dans la langue du lecteur. Le 1er janvier 2024 est un lundi. */
 function nomDuJour(isodow: number, locale: string): string {
@@ -143,13 +144,7 @@ export function LeCalendrierFiscal() {
               : t("tour.cal.regle.absente")}
           </p>
 
-          <input
-            value={motifRetrait}
-            onChange={(e) => setMotifRetrait(e.target.value)}
-            placeholder={t("common.motif")}
-            aria-label={t("common.motif")}
-            className={CHAMP}
-          />
+          <ChampMotif valeur={motifRetrait} onChange={setMotifRetrait} />
 
           <p className={TEXTE}>
             <b>{t("tour.cal.feries")}</b>
@@ -278,13 +273,7 @@ export function LeCalendrierFiscal() {
               aria-label={t("cab.settings.cal.reports.date")}
               className={CHAMP}
             />
-            <input
-              value={motif}
-              onChange={(e) => setMotif(e.target.value)}
-              placeholder={t("common.motif")}
-              aria-label={t("common.motif")}
-              className={CHAMP}
-            />
+            <ChampMotif valeur={motif} onChange={setMotif} />
             <input
               value={source}
               onChange={(e) => setSource(e.target.value)}

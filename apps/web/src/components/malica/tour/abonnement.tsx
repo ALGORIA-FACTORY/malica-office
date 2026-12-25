@@ -5,6 +5,7 @@ import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 
 import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
+import { ChampMotif } from "./ui";
 
 /**
  * L'abonnement, réglé par la tour (19 octobre 2026) : le report d'un mois, et
@@ -184,13 +185,7 @@ export function ReglerLAbonnement() {
           />
         </label>
         {!releveValide ? <p className={ALERTE}>{t("tour.abonnement.releve.borne")}</p> : null}
-        <input
-          value={motif}
-          onChange={(e) => setMotif(e.target.value)}
-          placeholder={t("common.motif")}
-          aria-label={t("common.motif")}
-          className={CHAMP}
-        />
+        <ChampMotif valeur={motif} onChange={setMotif} />
         <button
           type="button"
           className={BOUTON}

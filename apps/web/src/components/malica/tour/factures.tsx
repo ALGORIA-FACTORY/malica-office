@@ -31,6 +31,7 @@ import type {
 } from "@malica/socle/ports/repositories";
 
 import { ALERTE, BOUTON, CARTE, CHAMP, SECONDAIRE, TEXTE, TITRE, useRetour } from "./commun";
+import { ChampMotif } from "./ui";
 
 const VIDE: SaisieDesFactures = {
   serie: "",
@@ -229,13 +230,7 @@ export function ReglerLesFactures() {
             className={CHAMP}
           />
         </label>
-        <input
-          value={motif}
-          onChange={(ev) => setMotif(ev.target.value)}
-          placeholder={t("common.motif")}
-          aria-label={t("common.motif")}
-          className={CHAMP}
-        />
+        <ChampMotif valeur={motif} onChange={setMotif} />
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
@@ -405,13 +400,7 @@ export function LesFacturesEmises() {
           <p className={TEXTE}>
             {t("tour.factures.renvoyer.confirmer", { numero: renvoi.facture.numero })}
           </p>
-          <input
-            value={renvoi.motif}
-            onChange={(ev) => setRenvoi({ ...renvoi, motif: ev.target.value })}
-            placeholder={t("common.motif")}
-            aria-label={t("common.motif")}
-            className={CHAMP}
-          />
+          <ChampMotif valeur={renvoi.motif} onChange={(motif) => setRenvoi({ ...renvoi, motif })} />
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -574,13 +563,7 @@ export function LesSoldesCrediteurs() {
                       className={`${CHAMP} mt-1 w-full`}
                     />
                   </label>
-                  <input
-                    value={motif}
-                    onChange={(e) => setMotif(e.target.value)}
-                    placeholder={t("common.motif")}
-                    aria-label={t("common.motif")}
-                    className={CHAMP}
-                  />
+                  <ChampMotif valeur={motif} onChange={setMotif} />
                   <button
                     type="button"
                     className={BOUTON}

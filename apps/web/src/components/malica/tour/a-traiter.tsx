@@ -24,6 +24,7 @@ import type { CleDeSection } from "./cles-des-sections";
 import { CLE_DU_COMPTEUR } from "./compteur-a-traiter";
 import { CLE_LICENCES } from "./donnees";
 import { ALERTE, BOUTON, CARTE, CHAMP, SECONDAIRE, TEXTE, TITRE, useRetour } from "./commun";
+import { ChampMotif } from "./ui";
 
 export const CLE_DE_LA_LISTE = ["tour-a-traiter"] as const;
 
@@ -420,13 +421,7 @@ export function LesChosesATraiter() {
                       />
                     </label>
                   ))}
-                  <input
-                    value={motif}
-                    onChange={(e) => setMotif(e.target.value)}
-                    placeholder={t("common.motif")}
-                    aria-label={t("common.motif")}
-                    className={`${CHAMP} min-h-11`}
-                  />
+                  <ChampMotif valeur={motif} onChange={setMotif} className="min-h-11" />
                   <button
                     type="button"
                     className={`${BOUTON} min-h-11 self-start`}
