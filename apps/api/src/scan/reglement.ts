@@ -510,13 +510,23 @@ export async function propositionDeReglement(
         ok: false,
         raison: "refus.ecriture.reglement_devises_melees",
       };
-    const total = autres.reduce(
+    const verse = autres.reduce(
       (a, p) =>
         a + (p.brut !== null ? enUnitesExactes(p.brut, decimales) : BigInt(p.montant_mineur!)),
-      enUnitesExactes(paye, decimales) +
-        lignesDeRetenue.reduce((a, r) => a + enUnitesExactes(r.montant, decimales), 0n),
+      enUnitesExactes(paye, decimales),
     );
-    if (total > enUnitesExactes(ttc, decimales))
+    const total = lignesDeRetenue.reduce(
+      (a, r) => a + enUnitesExactes(r.montant, decimales),
+      verse,
+    );
+    const { rows: deduits } = await db.query<{ avoirs: string }>(
+      `select s.avoirs_mineur::text as avoirs from app.solde_de_la_piece($1) s`,
+      [l.piece_courante],
+    );
+    // Un avoir réduit ce qu'une retenue peut encore éteindre. L'argent déjà versé avant l'avoir
+    // reste un fait : il s'inscrit, et le remboursement le suivra.
+    const net = enUnitesExactes(ttc, decimales) - BigInt(deduits[0]?.avoirs ?? 0);
+    if (total > enUnitesExactes(ttc, decimales) || (total > net && verse <= net && total > verse))
       return {
         ok: false,
         raison: "refus.ecriture.reglement_trop_regle",
