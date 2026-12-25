@@ -220,17 +220,6 @@ pub(crate) fn memoriser_les_champs_nommes(ouverte: bool) {
     EN_TETE_LU.with(|m| *m.borrow_mut() = ouverte.then(std::collections::HashMap::new));
 }
 
-/// `f`, la mémoire des champs nommés mise de côté : pour une passe qui change ce qu'un champ
-/// nommé lit (les jetons découpés, le lexique), qui relit tout.
-pub(crate) fn sans_la_memoire_des_champs_nommes<T>(f: impl FnOnce() -> T) -> T {
-    let gardee = NOMMES_LUS.with(|m| m.borrow_mut().take());
-    let en_tete = EN_TETE_LU.with(|m| m.borrow_mut().take());
-    let r = f();
-    NOMMES_LUS.with(|m| *m.borrow_mut() = gardee);
-    EN_TETE_LU.with(|m| *m.borrow_mut() = en_tete);
-    r
-}
-
 /// L'empreinte de ce qu'un champ nommé lit sur la pièce : chaque jeton, tout ce qu'il porte,
 /// et les marques. Deux entrées d'un même appel qui ne diffèrent que par leurs drapeaux
 /// (les passes d'ombre des lignes et du pied) ont la même ; la pièce rejouée par les lettres
@@ -240,10 +229,7 @@ fn empreinte(entree: &Entree) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     let f = |x: Option<f64>| x.map(f64::to_bits);
     for j in &entree.jetons {
-        (
-            j.page, j.ordinal, &j.texte, &j.date, j.date_fin, j.origine, j.rang,
-        )
-            .hash(&mut h);
+        (j.page, j.ordinal, &j.texte, &j.date, j.date_fin).hash(&mut h);
         [j.x0, j.y0, j.x1, j.y1].map(f64::to_bits).hash(&mut h);
         (f(j.confiance), f(j.faible), f(j.manque), j.douteux, j.relu).hash(&mut h);
         for l in &j.montants {

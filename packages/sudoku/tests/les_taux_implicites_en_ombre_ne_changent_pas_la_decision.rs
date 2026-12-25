@@ -44,7 +44,7 @@ fn solve(entree: &Value) -> String {
 
 fn en_ombre(entree: &Value) -> Value {
     let mut e = entree.clone();
-    e["ombre"] = json!({ "decoupe_multiple": false, "taux_implicites": true });
+    e["ombre"] = json!({ "taux_implicites": true });
     e
 }
 

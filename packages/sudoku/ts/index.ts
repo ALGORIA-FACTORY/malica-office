@@ -82,19 +82,6 @@ export interface JetonDuSudoku {
     readonly gauche: number;
     readonly droite: readonly LectureDeMontant[];
   }[];
-  /**
-   * La découpe multiple (Lot 3, mode ombre) : les morceaux d'un jeton où l'OCR a collé
-   * plusieurs cellules autour d'un signe ou d'un préfixe du lexique (« 9×37,679T7% » =
-   * « 9 » | « × » | « 37,679 » | « T7% »). `debut` et `fin` : les caractères du texte du
-   * jeton (fin exclue). Chaque morceau est lu par le lecteur de montants de production.
-   * Seule la passe d'ombre `ombre.decoupe_multiple` s'en sert.
-   */
-  readonly segments?: readonly {
-    readonly debut: number;
-    readonly fin: number;
-    readonly texte: string;
-    readonly montants: readonly LectureDeMontant[];
-  }[];
 }
 
 export interface ChampDeGrille {
@@ -167,16 +154,6 @@ export interface LexiqueDesLignes {
 
 /** Les essais en mode ombre : allumés, ils ne changent jamais la décision active. */
 export interface OmbreDuSudoku {
-  /**
-   * La découpe multiple (Lot 3) : allumée, le moteur rejoue la pièce avec les `segments`
-   * des jetons collés et rend cette sortie dans `ombre.decoupe_multiple`.
-   */
-  readonly decoupe_multiple: boolean;
-  /**
-   * Le lexique des lignes de la passe d'ombre (Lot 2b) : présent, le moteur rejoue la pièce
-   * avec lui et rend cette sortie dans `ombre.lexique_des_lignes`, sans changer la décision.
-   */
-  readonly lexique_des_lignes?: LexiqueDesLignes;
   /**
    * Les rangées candidates (Lot 4) : allumées, une rangée sans ligne se rattache à sa voisine
    * du dessus ou du dessous (un article imprimé sur deux lignes) ; le moteur rejoue la pièce,
@@ -308,7 +285,7 @@ export interface EntreeDuSudoku {
    * ou dépassé, ces passes s'abstiennent.
    */
   readonly plafond_recherche_relachee?: number;
-  /** Les essais en mode ombre (`lecture.ombre_decoupe_multiple`). */
+  /** Les essais en mode ombre (`lecture.ombre_*`). */
   readonly ombre?: OmbreDuSudoku;
   /** Les jetons sont le texte exact de la pièce (la couche de texte d'un PDF). */
   readonly texte_exact?: boolean;
@@ -510,8 +487,6 @@ export interface SortieDuSudoku {
   readonly abstention?: Abstention;
   /** Les passes d'ombre demandées (`entree.ombre`) : jamais la décision active. */
   readonly ombre?: {
-    readonly lexique_des_lignes?: SortieDuSudoku;
-    readonly decoupe_multiple?: SortieDecoupee;
     readonly rangees_candidates?: SortieDuSudoku;
     readonly taux_implicites?: SortieDuSudoku;
     readonly reconciliation_globale?: SortieDuSudoku;
@@ -525,23 +500,6 @@ export interface SortieDuSudoku {
       readonly zone: readonly RefDeJeton[];
     };
   };
-}
-
-/**
- * La passe d'ombre de la découpe multiple (Lot 3) : la pièce rejouée avec les morceaux des
- * jetons collés. Une citation d'un morceau garde l'ordinal de son jeton et porte `segment`
- * (son rang, à partir de 1) ; `segments` dit, pour chacun, les caractères du jeton qu'il lit.
- */
-export interface SortieDecoupee {
-  readonly sortie: SortieDuSudoku;
-  readonly segments: readonly {
-    readonly page: number;
-    readonly ordinal: number;
-    readonly segment: number;
-    readonly debut: number;
-    readonly fin: number;
-    readonly texte: string;
-  }[];
 }
 
 /** Un montant lu fort qu'aucune ligne ni aucun champ ne cite. */

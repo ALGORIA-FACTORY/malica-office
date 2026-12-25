@@ -224,14 +224,13 @@ fn orphelins(
         jetons
             .iter()
             .enumerate()
-            .any(|(k, b)| k != i && b.origine.is_none() && fort(b) && meme_rangee(&jetons[i], b))
+            .any(|(k, b)| k != i && fort(b) && meme_rangee(&jetons[i], b))
     };
     let lettres = |t: &str| t.chars().filter(|c| c.is_alphabetic()).count();
     let mut dessous: Vec<usize> = (0..jetons.len())
         .filter(|&i| {
             let j = &jetons[i];
             j.page == base.page
-                && j.origine.is_none()
                 && j.y0 >= (base.y0 + base.y1) / 2.0
                 && j.x1.min(base.x1) > j.x0.max(base.x0)
                 && (fort(j) || (lettres(&j.texte) >= LETTRES_D_UN_LIBELLE && !autre_montant(i)))
@@ -327,7 +326,7 @@ pub fn bilan(
     };
     let mut libelles: Vec<(usize, Vec<usize>)> = Vec::new();
     for (i, j) in entree.jetons.iter().enumerate() {
-        if j.origine.is_none() && (j.montants.iter().any(|m| m.forte) || nombre_illisible(j)) {
+        if j.montants.iter().any(|m| m.forte) || nombre_illisible(j) {
             let c = nommes(i);
             if !c.is_empty() {
                 libelles.push((i, c));
@@ -387,7 +386,7 @@ pub fn bilan(
                     || plan.ancre(i, &siens, None, false)
             })
         });
-        if !sien || j.origine.is_some() {
+        if !sien {
             continue;
         }
         for m in j.montants.iter().filter(|m| m.forte) {

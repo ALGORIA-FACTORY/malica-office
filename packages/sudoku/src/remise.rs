@@ -117,10 +117,7 @@ pub fn prouver(
         rang.iter()
             .enumerate()
             .filter(|(n, &k)| {
-                // un morceau d'un jeton collé (Lot 3) n'est jamais un montant du pied
-                jetons[k].origine.is_none()
-                    && pourcentage(&jetons[k], rang.get(n + 1).map(|&s| &jetons[s]), unite)
-                        .is_none()
+                pourcentage(&jetons[k], rang.get(n + 1).map(|&s| &jetons[s]), unite).is_none()
             })
             .flat_map(|(_, &k)| {
                 jetons[k]
@@ -216,7 +213,7 @@ pub fn remises_libellees(entree: &Entree, op: &OpLignes, somme: i64) -> Vec<i64>
             .filter(|p| *p > 0)
             .collect();
         for (n, &k) in rang.iter().enumerate() {
-            if jetons[k].origine.is_some() || pourcentage(&jetons[k], suivant(n), unite).is_some() {
+            if pourcentage(&jetons[k], suivant(n), unite).is_some() {
                 continue;
             }
             for l in jetons[k].montants.iter().filter(|l| l.forte) {
@@ -267,8 +264,7 @@ pub fn zone_d_une_remise_sans_brut(entree: &Entree, op: &OpLignes) -> Vec<RefJet
         let t: String = rang.iter().map(|&k| normaliser(&jetons[k].texte)).collect();
         let suivant = |n: usize| rang.get(n + 1).map(|&s| &jetons[s]);
         let fort = rang.iter().enumerate().any(|(n, &k)| {
-            jetons[k].origine.is_none()
-                && pourcentage(&jetons[k], suivant(n), unite).is_none()
+            pourcentage(&jetons[k], suivant(n), unite).is_none()
                 && jetons[k].montants.iter().any(|l| l.forte && l.v != 0)
         });
         if !fort {

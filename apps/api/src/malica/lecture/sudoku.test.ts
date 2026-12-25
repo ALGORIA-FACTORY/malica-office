@@ -26,7 +26,6 @@ import {
   lexiqueDesLignes,
   lireAvantLeSensDeclare,
   lireLeContexteDuSudoku,
-  segmentsDe,
   modeDuSudoku,
   resoudreLaPiece,
   selectionParLeSudoku,
@@ -822,53 +821,6 @@ interface Verite {
   tva?: Record<string, number>;
 }
 
-describe("sudoku — la découpe multiple des jetons collés (Lot 3, ombre)", () => {
-  const lexique = { operateurs_produit: ["*", "@", "x", "×"], prefixes_taux: ["T", "TVA"] };
-  const morceaux = (texte: string) =>
-    (segmentsDe(texte, devise, lexique).segments ?? []).map((s) => s.texte);
-
-  it("coupe un reçu collé autour du signe et du préfixe, et lit chaque morceau", () => {
-    assert.deepEqual(morceaux("9×37,679T7%"), ["9", "×", "37,679", "T7%"]);
-    assert.deepEqual(morceaux("2x3,500TVA19%"), ["2", "x", "3,500", "TVA19%"]);
-    const s = segmentsDe("9×37,679T7%", devise, lexique).segments!;
-    assert.deepEqual(
-      s.map(({ debut, fin }) => [debut, fin]),
-      [
-        [0, 1],
-        [1, 2],
-        [2, 8],
-        [8, 11],
-      ],
-    );
-    assert.ok(s[2]!.montants.some((m) => m.v === 37679 && m.forte));
-  });
-
-  it("ne coupe ni un mot, ni un jeton sans deux morceaux chiffrés, ni sans lexique", () => {
-    assert.deepEqual(morceaux("Taxe"), []);
-    assert.deepEqual(morceaux("37,679"), []);
-    assert.deepEqual(morceaux("T7%"), []);
-    assert.deepEqual(morceaux("x2"), []);
-    assert.deepEqual(
-      segmentsDe("9×37,679", devise, { operateurs_produit: [], prefixes_taux: [] }),
-      {},
-    );
-  });
-
-  it("éteinte, l'adaptateur ne rend aucun morceau", () => {
-    const plan = [
-      { page: 1, ordinal: 1, text: "9×37,679T7%", x0: 0.1, y0: 0.5, x1: 0.4, y1: 0.52 },
-    ] as unknown as PageToken[];
-    const ctx = LECTURE;
-    const pack = { formats: {}, lexique_des_lignes: { ...lexique } } as never;
-    assert.equal(jetonsDuSudoku(plan, devise, { ...ctx, pack } as never)[0]!.segments, undefined);
-    assert.equal(
-      jetonsDuSudoku(plan, devise, { ...ctx, pack, ombre: { decoupe_multiple: true } } as never)[0]!
-        .segments?.length,
-      4,
-    );
-  });
-});
-
 describe("sudoku — le lexique des lignes (Lot 2)", () => {
   it("sans ligne en base, aucun lexique : le moteur n'évalue pas la preuve des lignes", () => {
     assert.deepEqual(lexiqueDesLignes([]), {});
@@ -947,12 +899,10 @@ describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () =
 
   it("le lexique des lignes en base est celui des épreuves du moteur, et les ombres des Lots 4 à 7 sont allumées", () => {
     // Le lexique actif en base est celui des épreuves du moteur (Lot 2, plus les signes et
-    // préfixes du Lot 2b), et `lecture.ombre_decoupe_multiple` vaut 0 : la découpe du Lot 3
-    // ne s'allume que sur les bancs. Les passes des Lots 4 à 7 se jouent en production, en
+    // préfixes du Lot 2b). Les passes des Lots 4 à 7 se jouent en production, en
     // ombre, sans changer la décision (20261231670500).
     assert.deepEqual(contexte.pack.lexique_des_lignes, lire("lexique_des_lignes_tn.json"));
     assert.deepEqual(contexte.ombre, {
-      decoupe_multiple: false,
       rangees_candidates: true,
       taux_implicites: true,
       reconciliation_globale: true,
@@ -964,38 +914,6 @@ describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () =
       "produit_remise",
       "produit_ttc",
     ]);
-  });
-
-  it("les signes et préfixes du Lot 2b sont actifs, aucune ligne n'attend en ombre, et l'interrupteur est éteint", async () => {
-    // Joués en ombre puis passés en actif (20261231669400) : le moteur reçoit « x × * @ » et
-    // « T TVA » dans son lexique actif. La passe d'ombre reste disponible, éteinte.
-    const { rows } = await pool.query<{ genre: string; forme: string; mode: string }>(
-      `select genre, forme, mode from ref_lexique_des_lignes_v
-        where pack_version_id = $1 and valid_from <= $2::date
-          and (valid_to is null or valid_to >= $2::date)`,
-      [packId, JOUR],
-    );
-    assert.deepEqual(
-      rows.filter((r) => r.mode === "ombre"),
-      [],
-    );
-    assert.deepEqual(
-      rows
-        .filter((r) => r.genre === "operateur_produit" || r.genre === "prefixe_taux")
-        .map((r) => `${r.genre}:${r.forme}:${r.mode}`)
-        .sort(),
-      [
-        "operateur_produit:*:actif",
-        "operateur_produit:@:actif",
-        "operateur_produit:x:actif",
-        "operateur_produit:×:actif",
-        "prefixe_taux:T:actif",
-        "prefixe_taux:TVA:actif",
-      ].sort(),
-    );
-    const jeu = lire("le_lexique_en_ombre.json") as { lexique_d_ombre: unknown };
-    assert.deepEqual(contexte.pack.lexique_des_lignes, jeu.lexique_d_ombre);
-    assert.equal(contexte.ombre?.lexique_des_lignes, undefined);
   });
 
   const jouer = (plan: readonly PageToken[]) =>

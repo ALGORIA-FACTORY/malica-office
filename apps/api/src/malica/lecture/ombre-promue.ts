@@ -21,29 +21,18 @@
  */
 import type { EntreeDuSudoku, SortieDuSudoku } from "@malica/sudoku";
 
-/** The shadow passes whose output is a whole engine output (`SortieDuSudoku`). */
-const PASSES_D_OMBRE = [
-  "lexique_des_lignes",
-  "decoupe_multiple",
-  "rangees_candidates",
-  "taux_implicites",
-  "reconciliation_globale",
-  "sudoku_complexe",
-] as const;
-
-export type PasseDOmbre = (typeof PASSES_D_OMBRE)[number];
-
 /**
- * The passes production may promote (`lecture.promue_<pass>`), in lot order (Lots 4 to 7), the
- * order of the Lot 8 closing bench. The line lexicon went active by its own forms (migration
- * 20261231669400); multiple cutting was never measured with the four others.
+ * The shadow passes, in lot order (Lots 4 to 7), the order of the Lot 8 closing bench. Each
+ * output is a whole engine output (`SortieDuSudoku`), promoted by `lecture.promue_<pass>`.
  */
 export const PASSES_PROMOUVABLES = [
   "rangees_candidates",
   "taux_implicites",
   "reconciliation_globale",
   "sudoku_complexe",
-] as const satisfies readonly PasseDOmbre[];
+] as const;
+
+export type PasseDOmbre = (typeof PASSES_PROMOUVABLES)[number];
 
 /**
  * Wrap the engine so that every call returns the promoted passes' output when the engine gave
@@ -56,8 +45,8 @@ export function promouvoirLOmbre(
 ): (entree: EntreeDuSudoku) => SortieDuSudoku {
   const passes = passe.split(",").map((p) => p.trim());
   for (const p of passes)
-    if (!(PASSES_D_OMBRE as readonly string[]).includes(p))
-      throw new Error(`--ombre-promue inconnue : ${p} (${PASSES_D_OMBRE.join(", ")})`);
+    if (!(PASSES_PROMOUVABLES as readonly string[]).includes(p))
+      throw new Error(`--ombre-promue inconnue : ${p} (${PASSES_PROMOUVABLES.join(", ")})`);
   if (new Set(passes).size !== passes.length)
     throw new Error(`--ombre-promue : une passe nommée deux fois (${passe})`);
   return (entree) => {
@@ -65,10 +54,7 @@ export function promouvoirLOmbre(
     const o = s.ombre;
     if (!o) return s;
     const rejouees = passes
-      .map((p) => {
-        const q = p as PasseDOmbre;
-        return q === "decoupe_multiple" ? o.decoupe_multiple?.sortie : o[q];
-      })
+      .map((p) => o[p as PasseDOmbre])
       .filter((x): x is SortieDuSudoku => x !== undefined);
     const prouvees = rejouees.filter((x) => x.issue === "prouvee");
     const premiere = prouvees[0];

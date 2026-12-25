@@ -140,8 +140,8 @@ pub struct LignesSortie {
     /// `somme_en_ecart` (aucune combinaison ne vaut le total prouvé), `plusieurs_sommes`
     /// (plusieurs combinaisons le valent), `hors_budget` (plafond atteint) ou
     /// `aucune_rangee` (aucune rangée q × p = m, et la lecture du milieu ne prouve rien).
-    /// Une trace : elle ne change aucune décision. Dans la passe d'ombre de la découpe
-    /// seulement : `cellule_deduite`, `appuis_non_disjoints` ou `taux_contredits`
+    /// Une trace : elle ne change aucune décision. Dans les passes d'ombre des
+    /// lignes seulement : `cellule_deduite`, `appuis_non_disjoints` ou `taux_contredits`
     /// (`garder_les_lignes_de_l_ombre`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pourquoi: Option<&'static str>,
@@ -1179,15 +1179,6 @@ impl Contexte<'_> {
                 for pi in qi + 1..n {
                     for p in lectures(pi, true) {
                         for mi in pi + 1..n {
-                            // Le montant est l'appui indépendant de la ligne : jamais un
-                            // morceau du jeton collé qui porte sa quantité ou son prix
-                            // (découpe multiple, Lot 3).
-                            let origine = |k: usize| self.jetons[rang[k]].origine;
-                            if origine(mi).is_some()
-                                && (origine(mi) == origine(qi) || origine(mi) == origine(pi))
-                            {
-                                continue;
-                            }
                             for m in fortes(mi) {
                                 let mut candidats: Vec<Option<(usize, i64)>> = vec![None];
                                 candidats.extend(
@@ -2127,7 +2118,7 @@ fn rattacher_les_rangees(
 }
 
 /// La garde des lignes d'une passe d'ombre (Lot 3, 14 décembre 2026) : des lignes prouvées
-/// sur des morceaux de jetons ne restent prouvées que si chaque cellule est lue (aucune
+/// dans une passe d'ombre ne restent prouvées que si chaque cellule est lue (aucune
 /// déduite), si les appuis de chaque montant sont disjoints et si les taux ne sont pas
 /// contredits par les bases. Sinon elles sont rendues signalées, avec leur raison dans
 /// `pourquoi` : `cellule_deduite`, `appuis_non_disjoints` ou `taux_contredits`. Le banc des
