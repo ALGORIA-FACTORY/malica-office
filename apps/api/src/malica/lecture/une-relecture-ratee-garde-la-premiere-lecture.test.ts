@@ -10,6 +10,7 @@ import { afterEach, describe, it } from "node:test";
 
 import { REGLES_DE_LECTURE_D_ESSAI } from "../../scan/referentiel-d-essai.ts";
 import { imageGrise, pdfDEssai, pleinePage } from "./pdf-d-essai.ts";
+import { porteDEnvoi } from "./envoi-externe.ts";
 import { runVisionRead } from "./vision.ts";
 
 const FETCH_D_ORIGINE = globalThis.fetch;
@@ -48,6 +49,7 @@ const lire = (params: Partial<Params>) =>
     pagesMax: 3,
     cote: REGLES_DE_LECTURE_D_ESSAI.cotes.lecture,
     reglagesDuPdf: REGLES_DE_LECTURE_D_ESSAI.pdf,
+    envoi: porteDEnvoi("texte_et_image"),
     ...params,
   });
 
