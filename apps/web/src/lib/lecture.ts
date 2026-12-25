@@ -138,6 +138,7 @@ const RAISON_COURTE: Record<CodeDeLecture, MessageKey> = {
   "lecture.lecteur_indisponible": "pme.lecture.court.lecteurIndisponible",
   "lecture.page_muette": "pme.lecture.court.pageMuette",
   "lecture.pdf_illisible": "pme.lecture.court.pdfIllisible",
+  "lecture.pdf_trop_lourd": "pme.lecture.court.pdfTropLourd",
   "lecture.inattendue": "pme.lecture.court.inattendue",
 };
 
@@ -151,6 +152,7 @@ export const RAISON_LONGUE: Record<CodeDeLecture, MessageKey> = {
   "lecture.lecteur_indisponible": "pme.lire.lecteurIndisponible",
   "lecture.page_muette": "pme.lire.pageMuette",
   "lecture.pdf_illisible": "pme.lire.pdfIllisible",
+  "lecture.pdf_trop_lourd": "pme.lire.pdfTropLourd",
   "lecture.inattendue": "pme.lire.inattendue",
 };
 

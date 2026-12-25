@@ -10,7 +10,6 @@
  * photo, qui n'y était pour rien. Chaque chemin d'échec relevé ici porte désormais son code.
  */
 import assert from "node:assert/strict";
-import { deflateSync } from "node:zlib";
 import { after, before, describe, it } from "node:test";
 
 import { codeDeLecture, issueDeLecture } from "@malica/socle/issue-de-lecture";
@@ -29,64 +28,19 @@ import { fabrique } from "../../depots/fabrique.ts";
 import { REGLES_DE_LECTURE_D_ESSAI } from "../../scan/referentiel-d-essai.ts";
 import { creerAppelLocal } from "../appel-local.ts";
 
-import { extrairePagesScannees } from "./pdf-image.ts";
+import { imageGrise, pdfDEssai, pleinePage } from "./pdf-d-essai.ts";
+import { lireLePdf } from "./pdf-pages.ts";
 import { LectureRefusee, nommerLEchec, readPieceFlow } from "./read-flow.ts";
 import { relever, runVisionRead } from "./vision.ts";
 
-/**
- * Un PDF scanné de `pages` pages, chaque page une image en niveaux de gris compressée en Flate
- * — le PNG d'un scanner, que pdf.js 6 ne résout pas avant la fin de la liste d'opérations.
- */
-function pdfScanne(pages: number): Uint8Array {
-  const largeur = 40;
-  const hauteur = 50;
-  const pixels = deflateSync(Buffer.alloc(largeur * hauteur, 200));
-  const objets: Buffer[] = [];
-  const kids: string[] = [];
-  // 1 catalogue, 2 arbre ; puis, par page : page, contenu, image.
-  for (let p = 0; p < pages; p += 1) {
-    const n = 3 + p * 3;
-    kids.push(`${n} 0 R`);
-    const contenu = Buffer.from(`q 400 0 0 500 0 0 cm /Im0 Do Q`);
-    objets[n] = Buffer.from(
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 500] ` +
-        `/Resources << /XObject << /Im0 ${n + 2} 0 R >> >> /Contents ${n + 1} 0 R >>`,
-    );
-    objets[n + 1] = Buffer.concat([
-      Buffer.from(`<< /Length ${contenu.length} >>\nstream\n`),
-      contenu,
-      Buffer.from("\nendstream"),
-    ]);
-    objets[n + 2] = Buffer.concat([
-      Buffer.from(
-        `<< /Type /XObject /Subtype /Image /Width ${largeur} /Height ${hauteur} ` +
-          `/ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode ` +
-          `/Length ${pixels.length} >>\nstream\n`,
-      ),
-      pixels,
-      Buffer.from("\nendstream"),
-    ]);
-  }
-  objets[1] = Buffer.from("<< /Type /Catalog /Pages 2 0 R >>");
-  objets[2] = Buffer.from(`<< /Type /Pages /Kids [${kids.join(" ")}] /Count ${pages} >>`);
-
-  const morceaux: Buffer[] = [Buffer.from("%PDF-1.4\n")];
-  const positions: number[] = [];
-  let taille = morceaux[0]!.length;
-  for (let i = 1; i < objets.length; i += 1) {
-    positions[i] = taille;
-    const obj = Buffer.concat([Buffer.from(`${i} 0 obj\n`), objets[i]!, Buffer.from("\nendobj\n")]);
-    morceaux.push(obj);
-    taille += obj.length;
-  }
-  const xref = [
-    `xref\n0 ${objets.length}\n0000000000 65535 f \n`,
-    ...positions.slice(1).map((o) => `${String(o).padStart(10, "0")} 00000 n \n`),
-    `trailer\n<< /Size ${objets.length} /Root 1 0 R >>\nstartxref\n${taille}\n%%EOF\n`,
-  ].join("");
-  morceaux.push(Buffer.from(xref));
-  return new Uint8Array(Buffer.concat(morceaux));
-}
+/** Un PDF scanné de `pages` pages, chacune une image compressée en Flate (le PNG d'un scanner). */
+const pdfScanne = (pages: number) =>
+  pdfDEssai(
+    Array.from({ length: pages }, () => ({
+      contenu: pleinePage("Im0"),
+      images: { Im0: imageGrise() },
+    })),
+  );
 
 describe("un PDF qui ne se lit pas dit pourquoi", () => {
   it("un PDF cassé est un fichier illisible, pas une erreur muette", async () => {
@@ -98,6 +52,7 @@ describe("un PDF qui ne se lit pas dit pourquoi", () => {
       bytes: casse,
       pagesMax: REGLES_DE_LECTURE_D_ESSAI.pagesMax,
       cote: REGLES_DE_LECTURE_D_ESSAI.cotes.lecture,
+      reglagesDuPdf: REGLES_DE_LECTURE_D_ESSAI.pdf,
     }).catch((e: unknown) => e);
     assert.ok(echec instanceof Error);
     assert.equal(codeDeLecture(echec.message), "lecture.pdf_illisible");
@@ -106,12 +61,16 @@ describe("un PDF qui ne se lit pas dit pourquoi", () => {
   it("un scan compressé en Flate se lit, borné aux premières pages du référentiel", async () => {
     // Avant : `objs.get` levait sur une image pas encore résolue, et le scan sortait
     // « ni texte ni image nette » (`lecture.illisible`).
-    const pages = await extrairePagesScannees(pdfScanne(4), 2);
+    const lu = await lireLePdf(pdfScanne(4), {
+      reglages: REGLES_DE_LECTURE_D_ESSAI.pdf,
+      pagesMax: 2,
+    });
     assert.deepEqual(
-      pages.map((p) => p.page),
+      lu.images.map((p) => p.page),
       [1, 2],
     );
-    assert.equal(REGLES_DE_LECTURE_D_ESSAI.pagesMax, 5, "la borne vient du référentiel");
+    assert.equal(lu.pagesNonLues, 2, "les suivantes se comptent");
+    assert.equal(REGLES_DE_LECTURE_D_ESSAI.pagesMax, 24, "la borne vient du référentiel");
   });
 
   it("sans borne de pages, un PDF à relire en image refuse au lieu d'en supposer une (R4)", async () => {
@@ -121,6 +80,7 @@ describe("un PDF qui ne se lit pas dit pourquoi", () => {
       mime: "application/pdf",
       bytes: pdfScanne(1),
       cote: REGLES_DE_LECTURE_D_ESSAI.cotes.lecture,
+      reglagesDuPdf: REGLES_DE_LECTURE_D_ESSAI.pdf,
     }).catch((e: unknown) => e);
     assert.ok(echec instanceof Error);
     assert.match(echec.message, /lecture\.pages_max/);

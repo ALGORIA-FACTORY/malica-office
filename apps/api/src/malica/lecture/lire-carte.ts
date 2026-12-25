@@ -626,7 +626,9 @@ export async function lireCarteFiscale(params: {
       mime: params.mime ?? "image/jpeg",
       ...(params.bytes ? { bytes: params.bytes } : {}),
       pertesAdmises: params.contexte.contexte.regles.couche,
-      pagesMax: params.contexte.contexte.regles.pagesMax,
+      reglagesDuPdf: params.contexte.contexte.regles.pdf,
+      // Les pages de sa grille : la personne attend devant l'écran.
+      pagesMax: params.contexte.contexte.pagesMax ?? params.contexte.contexte.regles.pagesMax,
       // La carte est connue avant la lecture : sa grille porte sa borne (2339 px, le MF
       // s'imprime en petit par-dessus son libellé), sinon celle du pack.
       cote: params.contexte.contexte.coteDeLecture,

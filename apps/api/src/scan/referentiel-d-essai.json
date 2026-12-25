@@ -2234,7 +2234,15 @@
       "part": 0.35,
       "hauteur": 1.2
     },
-    "pagesMax": 5,
+    "pagesMax": 24,
+    "pdf": {
+      "delaiMs": 15000,
+      "delaiParPageMs": 3000,
+      "memoireMo": 512,
+      "motsMax": 60000,
+      "partImagePleine": 0.5,
+      "partImageCourte": 0.1
+    },
     "clesDeControle": [
       {
         "kind": "iban",

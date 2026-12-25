@@ -3,16 +3,17 @@
  *
  * R2 poussé à son terme : quand la pièce est un PDF émis par un logiciel, le
  * plan de tokens ne se devine pas, il se lit. Chaque mot vient de la couche de
- * texte du document, avec sa position exacte. Aucun modèle n'intervient, donc
- * aucune hallucination n'est possible et la lecture ne coûte rien.
+ * texte du document, avec sa position exacte. Aucun modèle n'intervient.
  *
- * Un PDF scanné n'est qu'une image dans une enveloppe : il ne porte aucune
- * couche de texte, `readPdfTextLayer` rend alors un plan vide et l'appelant
- * bascule sur l'œil.
+ * Exact, à une condition : que ce texte soit celui que l'œil voit. Un copieur
+ * pose sous l'image d'un scan le texte INVISIBLE de sa propre OCR, erreurs
+ * comprises. Le tri, page par page, est fait par `pdf-fil.ts` ; ce module ne
+ * fait que relever les mots.
  *
  * Module serveur, sans canvas : seul le texte est extrait, jamais un pixel.
- * C'est ce qui le rend exécutable sur Cloudflare Workers.
  */
+
+import type { PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 import { texteSansUnicode } from "@malica/socle/texte-sans-unicode";
 
@@ -20,7 +21,7 @@ import type { PageToken } from "./token-plan.ts";
 import { decouperEnMots } from "./mots.ts";
 
 /** En deçà, la « couche de texte » n'est qu'un tampon ou un filigrane. */
-const MIN_TOKENS_POUR_UNE_COUCHE = 12;
+export const MIN_TOKENS_POUR_UNE_COUCHE = 12;
 
 /** Les noms que pdf.js donne à un FICHIER qu'il ne peut pas ouvrir (cassé, chiffré). */
 export const PDF_QUI_NE_S_OUVRE_PAS: ReadonlySet<string> = new Set([
@@ -100,6 +101,63 @@ function motsDuFragment(
   );
 }
 
+/** Les mots d'une page de la couche de texte, dans l'ordre du document. */
+export async function motsDeLaPage(
+  page: PDFPageProxy,
+  numero: number,
+  composer: (m1: number[], m2: number[]) => number[],
+): Promise<PageToken[]> {
+  const viewport = page.getViewport({ scale: 1 });
+  const contenu = await page.getTextContent();
+  const tokens: PageToken[] = [];
+
+  for (const brut of contenu.items) {
+    const item = brut as TextItemLike;
+    if (typeof item.str !== "string" || item.transform === undefined) continue;
+
+    // `viewport.transform` remet l'origine en haut à gauche : le plan de
+    // tokens partage alors la convention des lectures par image.
+    const t = composer(viewport.transform, item.transform);
+    const hauteur = Math.hypot(t[2] ?? 0, t[3] ?? 0) || (item.height ?? 0);
+    const yBas = t[5] ?? 0;
+
+    const mots = motsDuFragment(
+      item,
+      t[4] ?? 0,
+      yBas - hauteur,
+      yBas,
+      item.width ?? 0,
+      viewport.width,
+      viewport.height,
+      numero,
+      tokens.length,
+    );
+    for (const mot of mots) tokens.push(mot);
+  }
+  return tokens;
+}
+
+/**
+ * Le texte d'une page a-t-il perdu plus de mots que le pack n'admet ? Voir `laCoucheSeCroit`
+ * (`vision.ts`). Sans réglage, un seul mot perdu suffit.
+ */
+export function laPageSeCroit(mots: readonly PageToken[], admis?: PertesAdmises): boolean {
+  const perdus = mots.filter((t) => texteSansUnicode(t.text));
+  if (perdus.length === 0) return true;
+  if (!admis) return false;
+  const hauteurs = mots.map((t) => t.y1 - t.y0).sort((a, b) => a - b);
+  const mediane = hauteurs[Math.floor(hauteurs.length / 2)] ?? 0;
+  return (
+    perdus.length <= admis.part * mots.length &&
+    perdus.every((t) => t.y1 - t.y0 <= admis.hauteur * mediane)
+  );
+}
+
+/**
+ * La couche de texte entière, TELLE QUELLE, sans juger si l'œil la voit : l'outil des bancs et
+ * des épreuves, sur des fichiers connus. Une pièce reçue passe par `lireLePdf` (`pdf-pages.ts`),
+ * qui la lit dans un fil borné et trie ses pages.
+ */
 export async function readPdfTextLayer(bytes: Uint8Array): Promise<PdfTextLayer> {
   // Le build `legacy` est le seul qui n'exige ni DOM ni `DOMMatrix` : c'est
   // celui qui tourne hors navigateur, en test comme sur Cloudflare Workers.
@@ -146,35 +204,7 @@ export async function readPdfTextLayer(bytes: Uint8Array): Promise<PdfTextLayer>
   const pages = doc.numPages;
   try {
     for (let p = 1; p <= doc.numPages; p += 1) {
-      const page = await doc.getPage(p);
-      const viewport = page.getViewport({ scale: 1 });
-      const contenu = await page.getTextContent();
-      let ordinal = 0;
-
-      for (const brut of contenu.items) {
-        const item = brut as TextItemLike;
-        if (typeof item.str !== "string" || item.transform === undefined) continue;
-
-        // `viewport.transform` remet l'origine en haut à gauche : le plan de
-        // tokens partage alors la convention des lectures par image.
-        const t = pdfjs.Util.transform(viewport.transform, item.transform);
-        const hauteur = Math.hypot(t[2] ?? 0, t[3] ?? 0) || (item.height ?? 0);
-        const yBas = t[5] ?? 0;
-
-        const mots = motsDuFragment(
-          item,
-          t[4] ?? 0,
-          yBas - hauteur,
-          yBas,
-          item.width ?? 0,
-          viewport.width,
-          viewport.height,
-          p,
-          ordinal,
-        );
-        tokens.push(...mots);
-        ordinal += mots.length;
-      }
+      tokens.push(...(await motsDeLaPage(await doc.getPage(p), p, pdfjs.Util.transform)));
     }
   } finally {
     // C'est la tâche de chargement qui détient le document et son worker.

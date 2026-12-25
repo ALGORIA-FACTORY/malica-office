@@ -405,6 +405,8 @@ export const fr = {
     "Le lecteur n’a pas répondu : ce n’est pas votre photo. Relancez la lecture dans quelques minutes.",
   "pme.lire.pageMuette":
     "Mon lecteur de texte n’a trouvé aucun mot sur cette page, et le lecteur d’images n’est pas disponible pour la relire. Relancez la lecture plus tard ; si la page est floue, reprenez la photo.",
+  "pme.lire.pdfTropLourd":
+    "Ce PDF est trop lourd pour être lu. Envoyez une photo de la pièce, ou un PDF plus simple.",
   "pme.lire.pdfIllisible":
     "Ce PDF ne s’ouvre pas : il est endommagé ou protégé par un mot de passe. Déposez une copie sans mot de passe, ou le PDF d’origine.",
   "pme.lire.inattendue":
@@ -501,6 +503,7 @@ export const fr = {
   "pme.lecture.court.formatIllisible": "Format de fichier non lu",
   "pme.lecture.court.lecteurIndisponible": "Lecteur indisponible",
   "pme.lecture.court.pageMuette": "Aucun mot trouvé sur la page",
+  "pme.lecture.court.pdfTropLourd": "PDF trop lourd",
   "pme.lecture.court.pdfIllisible": "PDF endommagé ou protégé",
   "pme.lecture.court.inattendue": "Erreur de notre côté",
   "pme.lecture.court.echec": "La lecture n’a pas abouti",
@@ -1887,6 +1890,7 @@ export const fr = {
   "cab.champ.article": "Article {n}",
   "cab.champ.ligne": "Ligne TVA {n}",
   "cab.champ.droit": "Droit {n}",
+  "cab.champ.pages": "Pages non lues",
   "cab.champ.sens": "Sens de la pièce",
   "cab.champ.devise": "Devise",
   "cab.champ.total_ht": "Total HT",
@@ -1908,6 +1912,7 @@ export const fr = {
     "La pièce ne boucle pas : ce que son arithmétique donne et ce qu’elle imprime diffèrent.",
   "cab.code.designationAmbigue":
     "Deux endroits de la pièce répondaient à la même règle : je n’ai pas choisi au hasard.",
+  "cab.code.pagesNonLues": "Des pages de la pièce n'ont pas été lues : rien n'y est prouvé.",
   "cab.code.autre": "Signalement de lecture.",
   "cab.notif.kind.piece.demande": "Votre client demande le retour d'une pièce",
   "cab.notif.kind.piece.demande.suppression": "Votre client demande la suppression d'une pièce",
