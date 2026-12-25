@@ -22,6 +22,7 @@ import { EcritureDUneLigne, tvaInscriteAvec } from "@/components/malica/ecriture
 import { EnteteDesLivres } from "@/components/malica/entete-des-livres";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { MalicaNote } from "@/components/malica/office-ui";
+import { RelevesLusDuDossier } from "@/components/malica/releves-lus-du-dossier";
 import {
   EtatDuLivre,
   TableauDuLivre,
@@ -285,6 +286,8 @@ function CabinetRapprochement() {
     demande.ligne ? { ligneId: demande.ligne } : null,
   );
   const [importInfo, setImportInfo] = useState<string | null>(null);
+  /** D'où vient le relevé à importer : un relevé que Malica a lu, ou le fichier de la banque. */
+  const [source, setSource] = useState<"lus" | "fichier">("lus");
   const [error, setError] = useState<string | null>(null);
   /** La nature que le comptable a choisie pour la ligne ouverte ; sinon, celle reconnue. */
   const [natureChoisie, setNatureChoisie] = useState<string | null>(null);
@@ -734,7 +737,10 @@ function CabinetRapprochement() {
               className="cb-bouton"
               data-plein=""
               disabled={!client}
-              onClick={() => setVolet("import")}
+              onClick={() => {
+                setSource("lus");
+                setVolet("import");
+              }}
             >
               <Plus className="h-4 w-4" aria-hidden />
               {t("cab.banque.import")}
@@ -858,105 +864,129 @@ function CabinetRapprochement() {
       {/* ---- importer un relevé : le compte, puis le fichier */}
       {volet === "import" && client ? (
         <FenetreDuGeste
+          large
           titre={t("cab.banque.import")}
-          lede={t("cab.banque.csvhint")}
+          sousTitre={client.name}
           onFermer={fermer}
         >
-          <div className="flex flex-col gap-4">
-            <label className={champ}>
-              {t("cab.banque.account")}
-              <select
-                value={compteRows.length === 0 || ouvrirCompte ? NOUVEAU : (compte?.id ?? "")}
-                onChange={(e) => {
-                  if (e.target.value === NOUVEAU) return setOuvrirCompte(true);
-                  setOuvrirCompte(false);
-                  setCompteId(e.target.value);
-                }}
+          <div className="rl-source" role="group" aria-label={t("cab.banque.import")}>
+            {(["lus", "fichier"] as const).map((s) => (
+              <button
+                key={s}
+                type="button"
+                className="cb-puce"
+                aria-pressed={source === s}
+                onClick={() => setSource(s)}
               >
-                {compteRows.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {[c.label, c.iban].filter(Boolean).join(" · ")}
-                  </option>
-                ))}
-                <option value={NOUVEAU}>{t("cab.banque.newaccount")}</option>
-              </select>
-            </label>
-            {compteRows.length === 0 || ouvrirCompte ? (
-              <>
-                {[
-                  {
-                    key: "label",
-                    libelle: t("cab.banque.newaccount.label"),
-                    valeur: nouveauLabel,
-                    poser: setNouveauLabel,
-                  },
-                  {
-                    key: "code",
-                    libelle: t("cab.banque.newaccount.code"),
-                    valeur: nouveauCode,
-                    poser: setNouveauCode,
-                  },
-                  {
-                    key: "iban",
-                    libelle: t("cab.banque.newaccount.iban"),
-                    valeur: nouveauIban,
-                    poser: setNouveauIban,
-                  },
-                ].map((c) => (
-                  <label key={c.key} htmlFor={`nouveau-compte-${c.key}`} className={champ}>
-                    {c.libelle}
-                    <input
-                      id={`nouveau-compte-${c.key}`}
-                      name={`nouveau-compte-${c.key}`}
-                      type="text"
-                      autoComplete="off"
-                      value={c.valeur}
-                      onChange={(e) => c.poser(e.target.value)}
-                      inputMode={c.key === "code" ? "numeric" : undefined}
-                      className={c.key === "label" ? undefined : "num"}
+                {t(s === "lus" ? "cab.banque.source.lus" : "cab.banque.source.fichier")}
+              </button>
+            ))}
+          </div>
+          {source === "lus" ? (
+            <RelevesLusDuDossier
+              tenantId={client.tenantId}
+              comptes={compteRows.filter((c) => c.active)}
+              onImporte={refresh}
+              onFichier={() => setSource("fichier")}
+            />
+          ) : (
+            <div className="flex flex-col gap-4">
+              <p className="cb-fen-note">{t("cab.banque.csvhint")}</p>
+              <label className={champ}>
+                {t("cab.banque.account")}
+                <select
+                  value={compteRows.length === 0 || ouvrirCompte ? NOUVEAU : (compte?.id ?? "")}
+                  onChange={(e) => {
+                    if (e.target.value === NOUVEAU) return setOuvrirCompte(true);
+                    setOuvrirCompte(false);
+                    setCompteId(e.target.value);
+                  }}
+                >
+                  {compteRows.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {[c.label, c.iban].filter(Boolean).join(" · ")}
+                    </option>
+                  ))}
+                  <option value={NOUVEAU}>{t("cab.banque.newaccount")}</option>
+                </select>
+              </label>
+              {compteRows.length === 0 || ouvrirCompte ? (
+                <>
+                  {[
+                    {
+                      key: "label",
+                      libelle: t("cab.banque.newaccount.label"),
+                      valeur: nouveauLabel,
+                      poser: setNouveauLabel,
+                    },
+                    {
+                      key: "code",
+                      libelle: t("cab.banque.newaccount.code"),
+                      valeur: nouveauCode,
+                      poser: setNouveauCode,
+                    },
+                    {
+                      key: "iban",
+                      libelle: t("cab.banque.newaccount.iban"),
+                      valeur: nouveauIban,
+                      poser: setNouveauIban,
+                    },
+                  ].map((c) => (
+                    <label key={c.key} htmlFor={`nouveau-compte-${c.key}`} className={champ}>
+                      {c.libelle}
+                      <input
+                        id={`nouveau-compte-${c.key}`}
+                        name={`nouveau-compte-${c.key}`}
+                        type="text"
+                        autoComplete="off"
+                        value={c.valeur}
+                        onChange={(e) => c.poser(e.target.value)}
+                        inputMode={c.key === "code" ? "numeric" : undefined}
+                        className={c.key === "label" ? undefined : "num"}
+                      />
+                    </label>
+                  ))}
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      className="cb-bouton"
+                      data-plein=""
+                      onClick={() => creerCompte.mutate()}
+                      disabled={!compteValide || creerCompte.isPending}
+                    >
+                      {t("cab.banque.newaccount.create")}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <label className={champ}>
+                    {t("cab.banque.lines")}
+                    <textarea
+                      value={csv}
+                      onChange={(e) => setCsv(e.target.value)}
+                      rows={8}
+                      spellCheck={false}
+                      className="num"
                     />
                   </label>
-                ))}
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    className="cb-bouton"
-                    data-plein=""
-                    onClick={() => creerCompte.mutate()}
-                    disabled={!compteValide || creerCompte.isPending}
-                  >
-                    {t("cab.banque.newaccount.create")}
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <label className={champ}>
-                  {t("cab.banque.lines")}
-                  <textarea
-                    value={csv}
-                    onChange={(e) => setCsv(e.target.value)}
-                    rows={8}
-                    spellCheck={false}
-                    className="num"
-                  />
-                </label>
-                {importInfo ? <p className="cb-fen-note num">{importInfo}</p> : null}
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    className="cb-bouton"
-                    data-plein=""
-                    disabled={importer.isPending || csv.trim().length === 0}
-                    onClick={() => importer.mutate()}
-                  >
-                    {t("cab.banque.importrun")}
-                  </button>
-                </div>
-              </>
-            )}
-            {erreurVisible}
-          </div>
+                  {importInfo ? <p className="cb-fen-note num">{importInfo}</p> : null}
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      className="cb-bouton"
+                      data-plein=""
+                      disabled={importer.isPending || csv.trim().length === 0}
+                      onClick={() => importer.mutate()}
+                    >
+                      {t("cab.banque.importrun")}
+                    </button>
+                  </div>
+                </>
+              )}
+              {erreurVisible}
+            </div>
+          )}
         </FenetreDuGeste>
       ) : null}
 

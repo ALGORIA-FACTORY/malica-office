@@ -22,6 +22,7 @@
     "lines",
     "listAccounts",
     "releveLu",
+    "relevesLus",
     "setLineStatus"
   ],
   "capture": [

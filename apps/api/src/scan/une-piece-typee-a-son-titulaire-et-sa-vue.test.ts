@@ -652,6 +652,52 @@ describe(
        * Le crayon du relevé (24 décembre 2026, maquette validée) : une correction est une
        * précision, le relevé corrigé se rejuge par le Socle, et ce qui se ferme s'importe.
        */
+      it("les relevés lus du dossier : fermé, ouvert ou déjà à la banque, avec leur en-tête", async () => {
+        const ferme = await pieceVideDeFacture();
+        await inscrire(ferme, "releve_bancaire", [
+          ...lu(false),
+          ["banque_nom", "BANQUE FICTIVE", "conforme"],
+          ["periode_debut", "2026-04-01", "conforme"],
+          ["periode_fin", "2026-04-30", "conforme"],
+        ]);
+        const ouvert = await pieceVideDeFacture();
+        await inscrire(ouvert, "releve_bancaire", lu(true));
+        const importe = await pieceVideDeFacture();
+        await inscrire(importe, "releve_bancaire", releve(false));
+        await rpc(dirigeant, "banque.importerLeReleveLu", {
+          tenantId: societe,
+          pieceId: importe,
+          compteId: autre,
+        });
+        type Lu = {
+          pieceId: string;
+          importable: boolean;
+          rang?: number | null;
+          compteId: string | null;
+          importees: unknown[];
+          lignes?: unknown[];
+          entete: Record<string, string | null>;
+        };
+        const liste = (await rpc(dirigeant, "banque.relevesLus", societe)) as Lu[];
+        const de = (id: string) => liste.find((r) => r.pieceId === id);
+        assert.deepEqual(de(ferme)?.entete, {
+          banque: "BANQUE FICTIVE",
+          debut: "2026-04-01",
+          fin: "2026-04-30",
+          soldeInitial: "1000.000",
+          soldeFinal: "1200.000",
+        });
+        assert.equal(de(ferme)?.importable, true);
+        assert.equal(de(ferme)?.compteId, compte);
+        assert.equal(de(ferme)?.lignes?.length, 2);
+        assert.equal(de(ouvert)?.importable, false);
+        assert.equal(de(ouvert)?.rang, 2);
+        assert.equal(de(importe)?.importees.length, 2);
+        // Une facture n'est pas un relevé ; un étranger au dossier n'en voit aucun.
+        assert.equal(de(await pieceVideDeFacture()), undefined);
+        assert.deepEqual(await rpc(etranger, "banque.relevesLus", societe), []);
+      });
+
       describe("un relevé se corrige au crayon", () => {
         type VueCorrigee = {
           groupes: Array<{

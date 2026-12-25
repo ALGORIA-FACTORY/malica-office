@@ -3,7 +3,7 @@ import type {
   LigneDEcritureBancaire,
 } from "../engines/banque/ecriture-de-ligne.ts";
 import type { FactureOuverte } from "../engines/banque/reglement-de-ligne.ts";
-import type { ReleveAImporter } from "../engines/banque/releve-a-importer.ts";
+import type { ReleveLu } from "../engines/banque/releve-a-importer.ts";
 import type { QualificationDeRetenue, TauxDeRetenue } from "../use-cases/retenue-au-reglement.ts";
 /**
  * Ports du domaine. Les écrans ne connaissent que ce vocabulaire :
@@ -3800,6 +3800,12 @@ export interface BanqueRepository {
    */
   releveLu(tenantId: string, pieceId: string): Promise<ReleveDUnePiece | null>;
   /** Importer les lignes d'un relevé lu sur le compte choisi, relues par le serveur. */
+  /**
+   * Les relevés que Malica a lus dans un dossier, les plus récents d'abord, chacun jugé comme à
+   * l'import : il se ferme et s'importe, il ne se ferme pas (et où), ou ses lignes sont déjà à la
+   * banque. Rien n'est écrit (maquette « Importer un relevé lu » du 23 décembre 2026).
+   */
+  relevesLus(tenantId: string): Promise<ReleveDuDossier[]>;
   importerLeReleveLu(input: {
     tenantId: string;
     pieceId: string;
@@ -3808,13 +3814,23 @@ export interface BanqueRepository {
 }
 
 /** Un relevé lu, face à la banque du dossier. */
-export type ReleveDUnePiece = ReleveAImporter & {
+export type ReleveDUnePiece = ReleveLu & {
   /** Le seul compte ouvert que le RIB lu désigne ; `null` : la personne choisit, ou en ouvre un. */
   compteId: string | null;
   /** Ses lignes déjà déposées à la banque. */
   importees: BankStatementLine[];
   /** Le compte comptable qu'un compte bancaire à ouvrir propose, au paramétrage du dossier. */
   compteAOuvrir: { code: string; libelle: string } | null;
+};
+
+/** Un relevé lu d'un dossier, avec la pièce qui le porte. */
+export type ReleveDuDossier = ReleveDUnePiece & {
+  pieceId: string;
+  /** Le jour où la pièce est arrivée, au fuseau du dossier (ISO). */
+  recueLe: string;
+  /** La forme de la pièce : `pdf`, `photo`… (`capture.pieces.source`). */
+  source: string;
+  pages: number | null;
 };
 
 /** L'écriture qu'une sortie du relevé peut recevoir (24 décembre 2026). */
