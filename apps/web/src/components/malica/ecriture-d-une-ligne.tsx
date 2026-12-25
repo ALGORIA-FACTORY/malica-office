@@ -28,6 +28,7 @@ import {
   type LigneDeGrille,
 } from "@/components/malica/grille-d-ecriture";
 import { useI18n } from "@/i18n";
+import { tvaInscriteAvec } from "@/lib/tva-inscrite-avec";
 import { changerUneLigne, compteHorsPlan, LIGNE_VIDE, relue } from "@/lib/ecriture-du-cabinet";
 import { montant } from "@/lib/lisible";
 
@@ -103,14 +104,6 @@ export function EcritureDUneLigne({
       )}
     </>
   );
-}
-
-/** La TVA mariée à la ligne, quand la nature choisie l'inscrit avec elle. */
-export function tvaInscriteAvec(
-  { mariee }: EcritureDeLigne,
-  nature: NatureDEcriture | null,
-): EcritureDeLigne["mariee"] {
-  return mariee && nature?.lignes.some((l) => l.ligneId === mariee.ligneId) ? mariee : null;
 }
 
 function Saisie({
