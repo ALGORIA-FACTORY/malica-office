@@ -15,7 +15,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 const monde = vi.hoisted(() => ({
   operateur: false,
@@ -542,6 +542,12 @@ describe("UX-06 / ONB-30 — l'arrivée vue s'écrit sur le compte, par chaque s
 });
 
 describe("C1 — « C'est exact » mène à l'offre, puis à la comptabilité et au téléphone", () => {
+  // L'écran de l'offre se charge à la demande : sa première compilation, sur une machine chargée,
+  // dépasse la seconde d'attente d'une épreuve. On la fait avant.
+  beforeAll(async () => {
+    await import("@/components/malica/abonnement-pilote");
+  });
+
   // Recette du 14 novembre 2026 : « C'est exact — commencer » ouvrait « Ajouter des pièces ».
   it("qui promet la suite va d'abord au forfait et à la comptabilité", () => {
     monde.forfait = { titulaire: true, pris_en_charge_par: null };
