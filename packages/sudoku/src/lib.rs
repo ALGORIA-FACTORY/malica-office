@@ -96,6 +96,9 @@ pub struct Sortie {
     /// preuve tient), `contredit` ou `illisible` (la pièce est signalée).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ecarts_de_libelle: Vec<totaux::EcartDeLibelle>,
+    /// Les montants libellés sous les totaux que rien ne reprend (un débours, un solde antérieur).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub montants_orphelins: Vec<totaux::MontantOrphelin>,
     /// Les champs prouvés sur une lecture FAIBLE : le texte lu, la valeur que le calcul retient,
     /// et si un chiffre y a été substitué (« 7,000 » retenu 1,000).
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -260,6 +263,7 @@ fn erreur(m: String) -> String {
         par_lettres: None,
         duels: Vec::new(),
         ecarts_de_libelle: Vec::new(),
+        montants_orphelins: Vec::new(),
         lectures_faibles: Vec::new(),
         abstention: None,
         ombre: None,
@@ -2322,11 +2326,14 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
     }
 
     // ---------- Tout total libellé s'explique par la solution ----------
-    let ecarts_de_libelle = match unique {
+    let totaux::Bilan {
+        ecarts: ecarts_de_libelle,
+        orphelins: montants_orphelins,
+    } = match unique {
         Some(e) if issue == "prouvee" => {
-            totaux::ecarts(entree, &plan, &dom, &modele, &reperes, &totaux, e)
+            totaux::bilan(entree, &plan, &dom, &modele, &reperes, &totaux, e)
         }
-        _ => Vec::new(),
+        _ => totaux::Bilan::default(),
     };
     // Le montant en lettres qui vérifie le total retenu en est une seconde écriture, indépendante
     // des chiffres : elle l'emporte sur UN libellé mal lu ou décalé. L'écart reste dit.
@@ -2546,6 +2553,7 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
         par_lettres: None,
         duels,
         ecarts_de_libelle,
+        montants_orphelins,
         lectures_faibles,
         abstention,
         ombre: None,

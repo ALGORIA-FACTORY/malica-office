@@ -17,10 +17,10 @@
 //!
 //! Aucun montant n'est posé ici, aucun taux : des jetons lus, comparés entre eux.
 
-use crate::entree::Entree;
+use crate::entree::{Entree, Jeton};
 use crate::modele::{Contrainte, Modele};
 use crate::numerique::Etat;
-use crate::reperes::Plan;
+use crate::reperes::{normaliser, Plan, REPERE_COURT};
 use crate::valeurs::Domaine;
 use crate::{lettres, RefJeton};
 use serde::Serialize;
@@ -32,6 +32,12 @@ const PARTIES_D_UN_ECART: u32 = 3;
 /// Les montants du pied au plus parmi lesquels un écart se cherche : au-delà, une somme juste
 /// par hasard ne prouverait plus rien.
 const MONTANTS_DU_PIED: usize = 12;
+
+/// Le bloc des totaux s'arrête à un blanc de plus de tant de hauteurs de ligne.
+const RANGEES_VIDES: f64 = 2.5;
+
+/// Un montant orphelin porte un libellé : au moins tant de lettres sur sa rangée.
+const LETTRES_D_UN_LIBELLE: usize = 3;
 
 /// Le séparateur de milliers : une règle d'écriture des nombres, pas un seuil.
 const MILLE: i64 = 10i64.pow(3);
@@ -50,6 +56,23 @@ pub struct EcartDeLibelle {
     /// qu'une preuve PARTIELLE ne lit pas (le net) ; elle n'en affirme rien, le noyau tient.
     /// `sans_montant` : le libellé est imprimé, son nombre perdu ; ce seul champ n'est pas affirmé.
     pub genre: &'static str,
+}
+
+/// Un montant libellé, imprimé sous les totaux, que ni la solution ni aucun champ de la grille ne
+/// reprend (« Débours 845,300 », « Solde antérieur 2 310,000 »). Il n'infirme pas la preuve : il
+/// se dit, pour que la comptabilité le voie.
+#[derive(Serialize, Clone)]
+pub struct MontantOrphelin {
+    pub libelle: String,
+    pub valeur: String,
+    pub refs: Vec<RefJeton>,
+}
+
+/// Ce que la pièce imprime autour de ses totaux et que la solution ne reprend pas.
+#[derive(Default)]
+pub struct Bilan {
+    pub ecarts: Vec<EcartDeLibelle>,
+    pub orphelins: Vec<MontantOrphelin>,
 }
 
 impl EcartDeLibelle {
@@ -92,7 +115,7 @@ fn explique(ecart: i64, parties: &[i64]) -> bool {
 
 /// Un nombre que le lecteur n'a pas su lire (« 3S7,000 ») : des chiffres, un séparateur
 /// décimal, aucune lecture forte, et ni date ni pourcentage.
-fn nombre_illisible(j: &crate::entree::Jeton) -> bool {
+fn nombre_illisible(j: &Jeton) -> bool {
     !j.montants.iter().any(|m| m.forte)
         && j.date.is_none()
         && j.identifiants.is_empty()
@@ -114,8 +137,128 @@ fn peut_etre(texte: &str, v: i64, decimales: u32) -> bool {
             .all(|(l, v)| l == v || !l.is_ascii_digit())
 }
 
-/// Les totaux libellés que la solution `etat` ne reprend pas.
-pub fn ecarts(
+/// Les mots de la rangée de `i`, sans lui, de gauche à droite.
+fn libelle_de_la_rangee(jetons: &[Jeton], i: usize) -> String {
+    let a = &jetons[i];
+    let ha = (a.y1 - a.y0).max(f64::EPSILON);
+    let mut mots: Vec<&Jeton> = jetons
+        .iter()
+        .enumerate()
+        .filter(|(k, b)| {
+            let hb = (b.y1 - b.y0).max(f64::EPSILON);
+            *k != i
+                && b.page == a.page
+                && b.montants.iter().all(|m| !m.forte)
+                && (a.y1.min(b.y1) - a.y0.max(b.y0)) / ha.min(hb) > 0.5
+        })
+        .map(|(_, b)| b)
+        .collect();
+    mots.sort_by(|x, y| x.x0.total_cmp(&y.x0));
+    mots.iter()
+        .map(|b| b.texte.trim())
+        .filter(|t| t.chars().any(char::is_alphabetic))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Les repères qu'un libellé de la rangée de `i` peut porter : un repère court (« RS », « R. ») n'y
+/// compte que comme un mot entier. Cherché n'importe où, « RS » se lisait dans « Débours ».
+fn reperes_de_la_rangee(jetons: &[Jeton], i: usize, reperes: &[String]) -> Vec<String> {
+    let a = &jetons[i];
+    let ha = (a.y1 - a.y0).max(f64::EPSILON);
+    let mot_entier = |r: &str| {
+        jetons
+            .iter()
+            .filter(|b| {
+                let hb = (b.y1 - b.y0).max(f64::EPSILON);
+                b.page == a.page && (a.y1.min(b.y1) - a.y0.max(b.y0)) / ha.min(hb) > 0.5
+            })
+            .flat_map(|b| b.texte.split(|c: char| !c.is_alphanumeric()))
+            .any(|m| normaliser(m) == r)
+    };
+    reperes
+        .iter()
+        .filter(|r| r.chars().count() >= REPERE_COURT || mot_entier(r))
+        .cloned()
+        .collect()
+}
+
+/// Le montant fort de `i`, avec les milliers que le lecteur a rendus dans un jeton à part
+/// (« 2 | 310,000 »).
+fn montant_entier(jetons: &[Jeton], plan: &Plan, i: usize) -> Option<i64> {
+    let j = &jetons[i];
+    let v = j
+        .montants
+        .iter()
+        .filter(|m| m.forte)
+        .map(|m| m.v.abs())
+        .max()?;
+    let milliers = plan
+        .voisin_gauche(i)
+        .map(|k| &jetons[k])
+        .filter(|g| j.x0 - g.x1 <= j.y1 - j.y0 && v < MILLE * MILLE)
+        .map(|g| g.texte.trim())
+        .filter(|t| (1..=3).contains(&t.len()) && t.chars().all(|c| c.is_ascii_digit()))
+        .and_then(|t| t.parse::<i64>().ok());
+    Some(milliers.map_or(v, |m| m.saturating_mul(MILLE * MILLE).saturating_add(v)))
+}
+
+/// Les montants libellés imprimés sous le dernier total retenu, dans sa colonne et sans
+/// interruption du bloc, que rien n'explique : ni une valeur de la solution, ni leur somme, ni un
+/// libellé que la grille connaît (`connu`).
+fn orphelins(
+    entree: &Entree,
+    plan: &Plan,
+    dernier_total: usize,
+    connu: &dyn Fn(usize) -> bool,
+    valeurs: &[i64],
+) -> Vec<MontantOrphelin> {
+    let jetons = &entree.jetons;
+    let base = &jetons[dernier_total];
+    let mut dessous: Vec<usize> = (0..jetons.len())
+        .filter(|&i| {
+            let j = &jetons[i];
+            j.page == base.page
+                && j.origine.is_none()
+                && j.y0 >= (base.y0 + base.y1) / 2.0
+                && j.montants.iter().any(|m| m.forte)
+                && j.x1.min(base.x1) > j.x0.max(base.x0)
+        })
+        .collect();
+    dessous.sort_by(|&x, &y| jetons[x].y0.total_cmp(&jetons[y].y0));
+    let mut out = Vec::new();
+    let mut avant = base;
+    for i in dessous {
+        let j = &jetons[i];
+        if j.y0 - avant.y1 > RANGEES_VIDES * (avant.y1 - avant.y0) {
+            break;
+        }
+        avant = j;
+        let Some(v) = montant_entier(jetons, plan, i) else {
+            continue;
+        };
+        let libelle = libelle_de_la_rangee(jetons, i);
+        if v == 0
+            || connu(i)
+            || libelle.chars().filter(|c| c.is_alphabetic()).count() < LETTRES_D_UN_LIBELLE
+            || explique(v, valeurs)
+        {
+            continue;
+        }
+        out.push(MontantOrphelin {
+            libelle,
+            valeur: v.to_string(),
+            refs: vec![RefJeton {
+                page: j.page,
+                ordinal: j.ordinal,
+            }],
+        });
+    }
+    out
+}
+
+/// Les totaux libellés que la solution `etat` ne reprend pas, et les montants orphelins.
+pub fn bilan(
     entree: &Entree,
     plan: &Plan,
     dom: &Domaine,
@@ -123,7 +266,7 @@ pub fn ecarts(
     reperes: &[Vec<String>],
     des_equations: &[usize],
     etat: &Etat,
-) -> Vec<EcartDeLibelle> {
+) -> Bilan {
     let grille = &entree.grille;
     let totaux = champs_totaux(entree, des_equations);
     let retenue = |champ: usize| -> Option<i64> {
@@ -147,7 +290,7 @@ pub fn ecarts(
         })
         .collect();
     if sommes.is_empty() {
-        return Vec::new();
+        return Bilan::default();
     }
 
     // Le champ qu'un libellé nomme : celui du plus long repère lu juste avant le montant
@@ -159,7 +302,7 @@ pub fn ecarts(
         let mut long = 0;
         let mut v = Vec::new();
         for &c in &montants {
-            for r in &reperes[c] {
+            for r in &reperes_de_la_rangee(&entree.jetons, i, &reperes[c]) {
                 let n = r.chars().count();
                 if n >= long && plan.libelle_avant(i, std::slice::from_ref(r)) {
                     if n > long {
@@ -230,9 +373,10 @@ pub fn ecarts(
             .map(|(_, c)| c.iter().all(|c| non_lus.contains(c)));
         let sien = nomme.unwrap_or_else(|| {
             non_lus.iter().any(|&c| {
-                plan.fin_de_rangee_libellee(i, &reperes[c])
+                let siens = reperes_de_la_rangee(&entree.jetons, i, &reperes[c]);
+                plan.fin_de_rangee_libellee(i, &siens)
                     // un seul jeton pour le libellé et son taux (« Retenue à la source 8 % »)
-                    || plan.ancre(i, &reperes[c], None, false)
+                    || plan.ancre(i, &siens, None, false)
             })
         });
         if !sien || j.origine.is_some() {
@@ -256,7 +400,6 @@ pub fn ecarts(
         }
     }
     parties.remove(&0);
-    let parties: Vec<i64> = parties.into_iter().collect();
 
     let valeurs_lues: BTreeSet<i64> = etat
         .s
@@ -272,6 +415,50 @@ pub fn ecarts(
                 .flatten(),
         )
         .collect();
+
+    // Sous les totaux, un montant libellé que rien ne reprend : il se dit, et il explique l'écart
+    // d'un total qui le compte (« TTC 119,000 | Débours 6,500 | Total à payer 125,500 »).
+    let dernier_total = libelles
+        .iter()
+        .filter(|(i, c)| {
+            c.iter().any(|c| totaux.contains(c))
+                && entree.jetons[*i]
+                    .montants
+                    .iter()
+                    .any(|m| valeurs_lues.contains(&m.v) || valeurs_lues.contains(&-m.v))
+        })
+        .map(|(i, _)| *i)
+        .max_by(|&x, &y| {
+            let (x, y) = (&entree.jetons[x], &entree.jetons[y]);
+            x.page.cmp(&y.page).then(x.y0.total_cmp(&y.y0))
+        });
+    let orphelins = dernier_total.map_or_else(Vec::new, |total| {
+        let connu = |i: usize| {
+            libelles.iter().any(|(k, _)| *k == i)
+                || montants.iter().any(|&c| {
+                    let siens = reperes_de_la_rangee(&entree.jetons, i, &reperes[c]);
+                    plan.fin_de_rangee_libellee(i, &siens)
+                })
+        };
+        let valeurs: BTreeSet<i64> = valeurs_lues
+            .iter()
+            .chain(&parties)
+            .map(|v| v.abs())
+            .collect();
+        orphelins(
+            entree,
+            plan,
+            total,
+            &connu,
+            &valeurs.into_iter().filter(|&v| v != 0).collect::<Vec<_>>(),
+        )
+    });
+    parties.extend(
+        orphelins
+            .iter()
+            .filter_map(|o| o.valeur.parse::<i64>().ok()),
+    );
+    let parties: Vec<i64> = parties.into_iter().collect();
 
     let partielle = grille.preuves.iter().any(|p| p.partielle);
 
@@ -339,9 +526,15 @@ pub fn ecarts(
                 && (0..entree.jetons.len())
                     .any(|i| porte(i) && plan.fin_de_rangee_libellee(i, &reperes[t]))
         };
-        if siens.iter().any(|&i| porte(i)) || au_bout() {
-            continue;
-        }
+        // Un total qui se redit plus bas en se contredisant : la dernière écriture compte aussi.
+        let derniere = siens.iter().rposition(|&i| porte(i));
+        let redits = derniere.map_or(&[][..], |k| &siens[k + 1..]);
+        let siens = match derniere {
+            Some(_) if totaux.contains(&t) && !redits.is_empty() => redits,
+            Some(_) => continue,
+            None if au_bout() => continue,
+            None => &siens[..],
+        };
         let cite = |i: usize| {
             vec![RefJeton {
                 page: entree.jetons[i].page,
@@ -363,8 +556,20 @@ pub fn ecarts(
             // Sur une photo penchée, le libellé glisse d'une rangée : le montant lu est alors
             // celui d'un AUTRE champ de la solution (« TOTAL HT: | 88,063 », la TVA).
             let glisse = |l: &i64| retenue(t).is_some() && valeurs_lues.contains(l);
+            // « Total avec timbre 86,294 » nomme le timbre, mais c'est une somme qui le compte.
+            let somme_qui_le_compte = |l: &i64| {
+                portes.contains(&t)
+                    && voulues.iter().any(|v| {
+                        let reste = l.abs() - v.abs();
+                        reste > 0
+                            && valeurs_lues
+                                .iter()
+                                .any(|a| reste == *a || valeurs_lues.contains(&(reste - a)))
+                    })
+            };
             let tenu = lus.iter().any(|l| {
                 glisse(l)
+                    || somme_qui_le_compte(l)
                     || totaux.contains(&t)
                         && voulues
                             .iter()
@@ -381,7 +586,7 @@ pub fn ecarts(
                     (false, false) => "contredit",
                 },
             });
-        } else if let (Some(v), Some(&i)) = (retenue(t), siens.last()) {
+        } else if let (Some(v), Some(&i), None) = (retenue(t), siens.last(), derniere) {
             // le nombre du total est illisible : la valeur retenue porte-t-elle ailleurs son
             // libellé, ou celui d'un autre total que les chiffres lisibles ne démentent pas ?
             let texte = &entree.jetons[i].texte;
@@ -408,5 +613,8 @@ pub fn ecarts(
             }
         }
     }
-    sortie
+    Bilan {
+        ecarts: sortie,
+        orphelins,
+    }
 }

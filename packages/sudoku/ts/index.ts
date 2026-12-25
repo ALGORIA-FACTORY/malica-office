@@ -388,6 +388,13 @@ export interface ValeurLue {
   readonly invalide?: boolean;
 }
 
+/** Un montant libellé sous les totaux que rien ne reprend, en unités mineures. */
+export interface MontantOrphelin {
+  readonly libelle: string;
+  readonly valeur: string;
+  readonly refs: readonly RefDeJeton[];
+}
+
 /** Un total libellé que la solution ne reprend pas (unités mineures). */
 export interface EcartDeLibelle {
   readonly champ: string;
@@ -485,6 +492,11 @@ export interface SortieDuSudoku {
    * `sans_montant`, un libellé dont le nombre est perdu : ce seul champ sort signalé.
    */
   readonly ecarts_de_libelle?: readonly EcartDeLibelle[];
+  /**
+   * Les montants libellés, imprimés sous les totaux, que ni la solution ni la grille ne reprend (un
+   * débours, un solde antérieur). Ils n'infirment pas la preuve : la comptabilité doit les voir.
+   */
+  readonly montants_orphelins?: readonly MontantOrphelin[];
   /** Les champs prouvés sur une lecture faible (un chiffre substitué, un séparateur perdu). */
   readonly lectures_faibles?: readonly LectureFaible[];
   /** Une pièce non prouvée : le genre de son abstention (trace, aucune décision). */

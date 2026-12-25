@@ -454,3 +454,102 @@ fn un_a_trois_jetons_abimes_ne_donnent_aucune_fausse_preuve() {
 /// Les pièces du passage ordinaire ; `CONTRE_EXEMPLES=1000` en joue davantage à la main.
 const PIECES: usize = 60;
 const MUTATIONS: usize = 4;
+
+/// Les sorties des variantes entières d'un pied.
+fn entieres(rangees: &[(&str, &str)]) -> Vec<Value> {
+    pied(rangees)
+        .jouer(&Lecteur::new(), &en_base_avec_les_preuves_partielles())
+        .into_iter()
+        .filter(|(v, _)| v != "noyau")
+        .map(|(_, o)| o)
+        .collect()
+}
+
+/// « Total avec timbre 86,294 » nomme le timbre, et c'est un sous-total : le timbre reste 1,000.
+#[test]
+fn un_sous_total_qui_compte_le_timbre_ne_le_contredit_pas() {
+    let rangees = |sous_total| {
+        [
+            ("Total HT", "85,294"),
+            ("TVA 19 %", "16,206"),
+            ("Timbre fiscal", "1.000"),
+            ("Total avec Timbre", sous_total),
+            ("Total TTC", "102,500"),
+        ]
+    };
+    let sorties = entieres(&rangees("86,294"));
+    assert!(
+        sorties.iter().any(|o| o["issue"] == "prouvee"
+            && o["champs"]["droit_timbre"]["valeur"] == "1000"
+            && o["champs"]["droit_timbre"]["statut"] == "prouve"),
+        "{sorties:?}"
+    );
+}
+
+/// Deux « Total TTC » qui ne disent pas le même montant : le premier ne suffit pas.
+#[test]
+fn un_total_redit_plus_bas_en_se_contredisant_signale_la_piece() {
+    let tete = [
+        ("Total HT", "100,000"),
+        ("TVA 19 %", "19,000"),
+        ("Total TTC", "119,000"),
+    ];
+    let avec = |suite: &[(&'static str, &'static str)]| entieres(&[&tete[..], suite].concat());
+    let sorties = avec(&[("Total TTC à payer", "126,500")]);
+    assert!(
+        sorties.iter().all(|o| o["issue"] != "prouvee")
+            && sorties.iter().any(|o| o["issue"] == "signalee"
+                && o["ecarts_de_libelle"][0]["lu"] == "126500"
+                && o["ecarts_de_libelle"][0]["retenu"] == "119000"),
+        "{sorties:?}"
+    );
+    // expliqué par ce que la pièce imprime : rien à dire
+    let sorties = avec(&[("Timbre fiscal", "1,000"), ("Total TTC à payer", "120,000")]);
+    assert!(
+        sorties.iter().any(|o| o["issue"] == "prouvee"),
+        "{sorties:?}"
+    );
+}
+
+/// Un montant libellé sous le total, que rien ne reprend, se dit ; ceux que la grille connaît, un
+/// total redit, une somme de montants retenus ou un nombre loin du bloc ne se disent pas.
+#[test]
+fn un_montant_orphelin_sous_le_total_se_dit() {
+    let tete = [
+        ("Total HT", "100,000"),
+        ("TVA 19 %", "19,000"),
+        ("Timbre fiscal", "1,000"),
+        ("Total TTC", "120,000"),
+    ];
+    let orphelins = |suite: &[(&'static str, &'static str)]| -> Vec<(String, String)> {
+        let sorties = entieres(&[&tete[..], suite].concat());
+        let o = sorties
+            .iter()
+            .find(|o| o["issue"] == "prouvee")
+            .unwrap_or_else(|| panic!("{sorties:?}"));
+        o["montants_orphelins"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|x| {
+                let s = |k: &str| x[k].as_str().unwrap().to_string();
+                (s("libelle"), s("valeur"))
+            })
+            .collect()
+    };
+    assert_eq!(
+        orphelins(&[("Débours", "845,300"), ("Solde antérieur", "2 310,000")]),
+        [
+            ("Débours".to_string(), "845300".to_string()),
+            ("Solde antérieur".to_string(), "2310000".to_string())
+        ]
+    );
+    assert_eq!(orphelins(&[]), []);
+    assert_eq!(
+        orphelins(&[
+            ("Net à payer", "120,000"),
+            ("Montant hors timbre", "119,000")
+        ]),
+        []
+    );
+}
