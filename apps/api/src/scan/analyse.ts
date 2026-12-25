@@ -59,6 +59,7 @@ import {
   type ResultatControle,
 } from "./controles.ts";
 import { confianceParChamp, NEUTRE_DU_MINIMUM } from "./confiance.ts";
+import { texteDuHaut } from "./le-haut-de-la-piece.ts";
 import { lireLeChange, type ChangeDuJugement } from "./cours-de-change.ts";
 import {
   codeNommeParLaMention,
@@ -282,7 +283,7 @@ export interface LectureAJuger {
   payload: PayloadLu;
   /** Le texte IMPRIMÉ d'un champ cité, jetons réassemblés ; null s'il n'est pas cité. */
   imprime: (champ: string) => string | null;
-  /** Le haut de la première page, où s'imprime le titre du document. */
+  /** Le haut de la première page, où s'imprime le titre du document (`texteDuHaut`). */
   titre: string | null;
   /** Tout le texte de la première page : les marques de nature sans équivoque s'y cherchent. */
   textePage?: string | null;
@@ -1419,14 +1420,19 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
   // Le jeton de départ de chaque champ cité : deux champs au même jeton sont un seul montant.
   const depart = new Map(cites.map((c) => [c.field, `${c.page}:${c.ordinal}`]));
 
-  const { rows: haut } = await db.query<{ text: string }>(
-    `select text from capture.token_plan
+  const { rows: haut } = await db.query<PageToken & { ecart: number | null }>(
+    `select text, x0::float8 as x0, y0::float8 as y0, x1::float8 as x1, y1::float8 as y1,
+            (select value_num::float8 from ref.socle_params
+              where pack_version_id = $4 and code = 'lecture.ecart_des_blocs_du_titre'
+                and valid_from <= $5::date and (valid_to is null or valid_to >= $5::date)
+              order by valid_from desc limit 1) as ecart
+       from capture.token_plan
       where piece_id = $1 and coalesce(extraction_id, $3) = $3
         and page = (select min(page) from capture.token_plan
                      where piece_id = $1 and coalesce(extraction_id, $3) = $3)
         and y0 <= $2
       order by y0, x0`,
-    [pieceId, HAUT_DE_PAGE, extraction.id],
+    [pieceId, HAUT_DE_PAGE, extraction.id, pack, dateRef],
   );
 
   // Tout le texte de la première page : un avoir dont la marque n'est pas dans le haut (OCR-23).
@@ -1515,7 +1521,7 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
   const lecture: LectureAJuger = {
     payload: corrige?.payload ?? payloadJuge,
     imprime: corrige?.imprime ?? ((champ) => imprime.get(champ)?.join(" ") ?? null),
-    titre: haut.length > 0 ? haut.map((t) => t.text).join(" ") : null,
+    titre: texteDuHaut(haut, haut[0]?.ecart ?? undefined),
     textePage: pageUne.length > 0 ? pageUne.map((t) => t.text).join(" ") : null,
     sensDit,
     typeDeLaPiece: {
