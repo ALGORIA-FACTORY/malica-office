@@ -34,6 +34,8 @@ const RELEVE = {
   interne: ["2026-10-24", "VIR INTERNE VERS COMPTE EPARGNE", "-3000.000"],
   impot: ["2026-10-23", "PRLV TELEDECLARATION", "-310.000"],
   divers: ["2026-10-22", "PRLV DIVERS", "-40.000"],
+  effets: ["2026-10-21", "COMMISSION SUR EFFETS REMIS", "-9.000"],
+  coffre: ["2026-10-20", "FRAIS LOCATION COFFRE", "-60.000"],
 } as const;
 type Cle = keyof typeof RELEVE;
 
@@ -152,7 +154,31 @@ describe("une ligne du relevé s'écrit et se lettre", { skip: !BASE_CONFIGUREE 
     assert.equal(nature(e).lignes[0]!.account_code, "");
     assert.deepEqual(
       nature(await lire("pret")).lignes.map((l) => l.debit),
-      ["", ""],
+      ["", "", ""],
+    );
+  });
+
+  it("le compte suit la nature du frais", async () => {
+    const compteDe = async (role: string) =>
+      (
+        await pool!.query<{ account_code: string }>(
+          `select account_code from ref.role_bindings where role_code = $1 and pack_version_id = $2`,
+          [role, s.pack],
+        )
+      ).rows[0]!.account_code;
+    const compteLu = async (cle: Cle) => nature(await lire(cle)).lignes[0]!.account_code;
+    for (const [cle, role] of [
+      ["frais", "AUTRES_FRAIS_BANCAIRES"],
+      ["effets", "FRAIS_SUR_EFFETS"],
+      ["coffre", "LOCATION_DE_COFFRES"],
+      ["agios", "INTERETS_BANCAIRES"],
+      ["pret", "EMPRUNT_COURANT"],
+    ] as const)
+      assert.equal(await compteLu(cle), await compteDe(role), cle);
+    // Les autres natures gardent le compte du modèle, même quand le libellé est précis.
+    assert.equal(
+      nature(await lire("effets"), "interets").lignes[0]!.account_code,
+      await compteDe("INTERETS_BANCAIRES"),
     );
   });
 
@@ -212,7 +238,9 @@ describe("une ligne du relevé s'écrit et se lettre", { skip: !BASE_CONFIGUREE 
   });
 
   it("une échéance se répartit en principal et intérêts, à l'équilibre exact", async () => {
-    const [principal, interets] = nature(await lire("pret")).lignes;
+    // La part reclassée à la clôture, le principal de l'année, les intérêts : ici tout est reclassé,
+    // la ligne sans objet se retire.
+    const [principal, , interets] = nature(await lire("pret")).lignes;
     await assert.rejects(
       inscrire("pret", "pret", [principal!, interets!]),
       /refus\.ecriture\.sens/,
