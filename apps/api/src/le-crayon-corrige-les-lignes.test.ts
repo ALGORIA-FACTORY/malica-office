@@ -290,7 +290,7 @@ describe("le crayon corrige les lignes de la facture", { skip: !BASE_CONFIGUREE 
     assert.deepEqual(r.jugement.aVerifier, ["totals.base_ht", "totals.ttc"]);
   });
 
-  it("un chiffre d'article donné par une personne éteint l'écart de la liste, sa désignation non", async () => {
+  it("seul le total donné par une personne éteint l'écart de la liste, un chiffre d'article non", async () => {
     const id = await lue("2350");
     const alerte = async () => {
       const liste = (await pmeFait("capture.listAvecLecture", societe)) as Array<{
@@ -303,6 +303,8 @@ describe("le crayon corrige les lignes de la facture", { skip: !BASE_CONFIGUREE 
     await corrige(id, "articles[0].designation", "Ramettes A4 80g");
     assert.ok(await alerte(), "une désignation n'entre pas dans le calcul");
     await corrige(id, "articles[0].total_ht", "4000.000");
+    assert.ok(await alerte(), "un chiffre d'article ne dit rien du total, qui reste contredit");
+    await corrige(id, "totals.ttc", "2350.000");
     assert.equal(await alerte(), null);
   });
 
