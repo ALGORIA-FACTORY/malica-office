@@ -185,6 +185,11 @@
       "chemins": ["public.socle_ecriture_review"]
     },
     {
+      "objet": "capture.controles_de_grille",
+      "privilege": "INSERT",
+      "chemins": ["public.capture_controle_de_grille_inscrire"]
+    },
+    {
       "objet": "capture.extractions",
       "privilege": "INSERT",
       "chemins": ["capture.lecture_inscrire"]

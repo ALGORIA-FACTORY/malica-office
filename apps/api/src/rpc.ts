@@ -104,6 +104,7 @@ const RESERVEES_AU_SERVEUR: Readonly<Partial<Record<NomDepot, ReadonlySet<string
     "contexteSudoku",
     "contexteHorsDossier",
     "inscrireChampsLus",
+    "controlerLesRegles",
     "persisterLecture",
     "relectureDeNuit",
     "inscrireRelecture",

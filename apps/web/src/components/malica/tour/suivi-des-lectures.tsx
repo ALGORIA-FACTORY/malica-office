@@ -13,6 +13,7 @@ import { useI18n, type MessageKey } from "@/i18n";
 import { quantite } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 import type {
+  ControleDansLeParcours,
   EtapeDuParcours,
   LectureEnAttente,
   OrganisationEmettrice,
@@ -227,7 +228,70 @@ function Parcours() {
   );
 }
 
-function LeParcours({ parcours: { piece, etapes } }: { parcours: ParcoursDUnePiece }) {
+/**
+ * Ce que les règles de la grille signalent, sans aucune valeur lue. Seule une règle contredite alerte :
+ * un champ non trouvé est le plus souvent imprimé et mal lu, pas absent (mesuré sur le jeu synthétique).
+ */
+function LesRegles({ controle: c }: { controle: ControleDansLeParcours }) {
+  const { t, locale } = useI18n();
+  const comptes: [MessageKey, number | undefined, boolean][] = [
+    ["tour.suivi.regles.respectees", c.comptes.regles.respectee, false],
+    ["tour.suivi.regles.contredites", c.comptes.regles.contredite, true],
+    ["tour.suivi.regles.nonVerifiables", c.comptes.regles.non_evaluable, false],
+    ["tour.suivi.regles.manquants", c.comptes.champs.manquant, false],
+    ["tour.suivi.regles.illisibles", c.comptes.champs.illisible, false],
+  ];
+  return (
+    <section className={CARTE} data-regles>
+      <h2 className={TITRE}>{t("tour.suivi.regles.controle")}</h2>
+      <ul className="flex flex-wrap gap-2">
+        {comptes.map(([cle, n, alerte]) =>
+          n ? (
+            <li key={cle}>
+              <Marque ton={alerte && !c.corrigee ? "warn" : "neutre"}>
+                {t(cle)} <span className="num">{quantite(String(n), locale)}</span>
+              </Marque>
+            </li>
+          ) : null,
+        )}
+      </ul>
+      {c.corrigee ? <p className={TEXTE}>{t("tour.suivi.regles.corrigee")}</p> : null}
+      {c.regles.length > 0 ? (
+        <div className="text-[13px]">
+          <p className="text-muted-foreground">
+            {t("tour.suivi.regles.contredites")}
+            {" : "}
+          </p>
+          <ul className="space-y-1">
+            {c.regles.map((r) => (
+              <li key={r.code}>
+                <span dir="auto">{r.texte}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {(["manquant", "illisible"] as const).map((issue) => {
+        const champs = c.champs.filter((x) => x.issue === issue);
+        return champs.length > 0 ? (
+          <p key={issue} className="text-[13px]">
+            <span className="text-muted-foreground">
+              {t(
+                issue === "manquant"
+                  ? "tour.suivi.regles.manquants"
+                  : "tour.suivi.regles.illisibles",
+              )}
+              {" : "}
+            </span>
+            <span dir="auto">{champs.map((x) => x.libelle).join(", ")}</span>
+          </p>
+        ) : null;
+      })}
+    </section>
+  );
+}
+
+function LeParcours({ parcours: { piece, etapes, controle } }: { parcours: ParcoursDUnePiece }) {
   const { t, locale } = useI18n();
   const types = useQuery({
     queryKey: ["types-document", locale],
@@ -272,34 +336,47 @@ function LeParcours({ parcours: { piece, etapes } }: { parcours: ParcoursDUnePie
           </p>
         )}
       </section>
+      {controle ? <LesRegles controle={controle} /> : null}
       {etapes.length > 0 ? (
         <section className={CARTE}>
           <h2 className={TITRE}>{t("tour.suivi.etapes")}</h2>
           <Tableau
             legende={t("tour.suivi.etapes")}
             colonnes={[
-              { libelle: t("tour.suivi.col.heure") },
+              { libelle: t("tour.suivi.col.heure"), large: true },
               { libelle: t("tour.suivi.col.etape") },
               { libelle: t("tour.suivi.col.resultat") },
-              { libelle: t("tour.suivi.col.detail") },
+              { libelle: t("tour.suivi.col.detail"), large: true },
               { libelle: t("tour.suivi.col.duree"), fin: true },
             ]}
           >
             {etapes.map((e, i) => (
               <tr key={i} data-etape={e.etape}>
-                <td className="num whitespace-nowrap text-muted-foreground" dir="ltr">
-                  {dateLisible(e.le, true)}
+                <td className="num hidden whitespace-nowrap text-muted-foreground sm:table-cell">
+                  <span dir="ltr">{dateLisible(e.le, true)}</span>
                 </td>
                 <td className="font-medium">
                   {nom(e)}
                   {e.repetitions > 0 ? (
                     <span className="num ms-1 text-muted-foreground">×{e.repetitions + 1}</span>
                   ) : null}
+                  <span className="num block font-normal text-muted-foreground sm:hidden">
+                    <span dir="ltr">{dateLisible(e.le, true)}</span>
+                    {e.code ? (
+                      <span dir="ltr" className="block [overflow-wrap:anywhere]">
+                        {e.code}
+                      </span>
+                    ) : null}
+                  </span>
                 </td>
                 <td>
                   <Marque ton={ISSUES[e.issue].ton}>{t(ISSUES[e.issue].libelle)}</Marque>
                 </td>
-                <td className="num break-all text-muted-foreground">{e.code ?? ""}</td>
+                <td className="num hidden text-muted-foreground sm:table-cell">
+                  <span dir="ltr" className="[overflow-wrap:anywhere]">
+                    {e.code ?? ""}
+                  </span>
+                </td>
                 <td className="num whitespace-nowrap text-end">
                   {e.duree_ms === null ? "—" : duree(e.duree_ms, t, locale)}
                 </td>

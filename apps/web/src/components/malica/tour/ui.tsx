@@ -222,14 +222,15 @@ const TON_DE_MARQUE = {
   info: "text-etat-info",
 } as const;
 
-/** Un tableau de la tour : il défile dans sa carte, jamais la page. `fin` aligne une colonne de nombres. */
+/** Un tableau de la tour : il défile dans sa carte, jamais la page. `fin` aligne une colonne de nombres ;
+ *  `large` ne se montre pas au téléphone : la ligne dit alors sa valeur ailleurs. */
 export function Tableau({
   legende,
   colonnes,
   children,
 }: {
   legende: string;
-  colonnes: ReadonlyArray<{ libelle: string; fin?: boolean }>;
+  colonnes: ReadonlyArray<{ libelle: string; fin?: boolean; large?: boolean }>;
   children: ReactNode;
 }) {
   return (
@@ -242,7 +243,11 @@ export function Tableau({
               <th
                 key={c.libelle}
                 scope="col"
-                className={cn("py-2 pe-4 font-medium", c.fin ? "text-end" : "text-start")}
+                className={cn(
+                  "py-2 pe-4 font-medium",
+                  c.fin ? "text-end" : "text-start",
+                  c.large && "hidden sm:table-cell",
+                )}
               >
                 {c.libelle}
               </th>

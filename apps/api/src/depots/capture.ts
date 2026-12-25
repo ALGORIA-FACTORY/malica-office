@@ -92,6 +92,7 @@ import {
   type ContexteDuSudoku,
   type ContexteDuSudokuBranche,
 } from "../malica/lecture/sudoku.ts";
+import { controlerLesRegles } from "../regles-de-grille/controler.ts";
 import { dateDeLaPiece } from "./dates.ts";
 import { auNomDeLaSocieteParPiece } from "./titulaire-des-pieces.ts";
 import { idsDeSocietes } from "./societes.ts";
@@ -2719,6 +2720,14 @@ export const capture = {
    */
   async analyser(db: Requete, pieceId: string) {
     return analyserPiece(db, pieceId);
+  },
+
+  /**
+   * Relire la dernière lecture avec les règles de sa grille : ce qu'elles disent s'inscrit et se voit à
+   * la tour, sans changer l'état de la pièce. Voir `regles-de-grille/controler.ts`.
+   */
+  async controlerLesRegles(db: Requete, pieceId: string) {
+    return controlerLesRegles(db, pieceId);
   },
 
   /** Rend la ligne inscrite (`capture.extractions`) : le journal la référence, sans la recopier. */

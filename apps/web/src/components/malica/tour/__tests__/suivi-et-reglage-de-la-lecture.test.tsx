@@ -256,6 +256,14 @@ describe("le parcours d'une pièce", () => {
           code: "lecture.vide",
         },
       ],
+      controle: {
+        le: "2026-12-20T08:00:03.000Z",
+        grille: "Avoir",
+        corrigee: false,
+        comptes: { regles: { respectee: 1, contredite: 1 }, champs: { lu: 9, manquant: 1 } },
+        regles: [{ code: "P01", texte: "L'avoir ne dépasse pas la facture d'essai" }],
+        champs: [{ code: "date_avoir", libelle: "Date de l'avoir", issue: "manquant" }],
+      },
     });
     monter(<LeSuiviDesLectures />);
     fireEvent.click(bouton("tour.suivi.onglet.piece"));
@@ -267,6 +275,12 @@ describe("le parcours d'une pièce", () => {
     expect(m.tour.parcoursDUnePiece).toHaveBeenCalledWith("aaaaaaaa", "Appel d'essai");
     expect(arret.textContent).toContain(dit("tour.suivi.etape.extraction"));
     expect(arret.textContent).toContain("lecture.vide");
+    const regles = (await screen.findByText(dit("tour.suivi.regles.controle"))).closest("section")!;
+    expect(regles.textContent).toContain(`${dit("tour.suivi.regles.contredites")} 1`);
+    expect(regles.textContent).toContain("L'avoir ne dépasse pas la facture d'essai");
+    expect(regles.textContent).toContain("Date de l'avoir");
+    expect(regles.textContent).not.toContain(dit("tour.suivi.regles.illisibles"));
+    expect(regles.textContent).not.toContain(dit("tour.suivi.regles.corrigee"));
   });
 });
 

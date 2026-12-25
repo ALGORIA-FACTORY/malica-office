@@ -633,6 +633,7 @@ export async function readPieceFlow(
 
   // La pièce se juge sur ce que la base porte désormais.
   const analyse = await api.rpc<{ verdict: string }>("capture", "analyser", [pieceId]);
+  await controlerLesRegles(api, pieceId);
 
   /*
    * Le deuxième temps du compteur, et le dernier geste avant de rendre : la
@@ -901,6 +902,20 @@ async function journaliser(api: AppelApi, tenantId: string, pieceId: string, rea
   );
 }
 
+/**
+ * Relire la lecture avec les règles de sa grille. Le contrôle signale à la tour et ne décide rien : son
+ * échec ne prive pas la personne de sa lecture, mais il se crie.
+ */
+async function controlerLesRegles(api: AppelApi, pieceId: string): Promise<void> {
+  await api.rpc<unknown>("capture", "controlerLesRegles", [pieceId]).catch((e: unknown) => {
+    console.error(
+      `[lecture] règles de la grille NON contrôlées — pièce ${pieceId} : ${
+        e instanceof Error ? e.message : String(e)
+      }`,
+    );
+  });
+}
+
 /** La base dit si la relecture de nuit est active ; une réponse impossible se crie. */
 async function relectureDeNuitActive(api: AppelApi, pieceId: string): Promise<boolean> {
   try {
@@ -1047,5 +1062,6 @@ async function relire(
   }
   await sudoku.inscrire(seconde);
   await api.rpc<{ verdict: string }>("capture", "analyser", [pieceId]);
+  await controlerLesRegles(api, pieceId);
   return { motif: "relecture.retenue", detail };
 }
