@@ -2121,9 +2121,54 @@ export const fr = {
   "cab.reglement.change.gain": "Gain de change : {montant}.",
   "cab.reglement.change.aucun": "Aucun écart de change.",
   "cab.reglement.change.exerciceClos":
-    "Un exercice s’est clos depuis la facture : si la dette a été réévaluée à la clôture, sans extourne à l’ouverture, passez ce règlement en écriture libre.",
-  "cab.reglement.change.fournisseurEtranger":
-    "Service d’un fournisseur étranger : l’impôt et la TVA à retenir ne sont pas calculés ici. À vérifier avant d’inscrire.",
+    "Une clôture est passée depuis la facture, sans réévaluation : inscrivez-la d’abord, sinon tout l’écart de change ira dans l’exercice du règlement.",
+  "cab.reglement.change.reevaluee": "La dette est à sa valeur de la dernière clôture.",
+  "cab.retenue.impotRetenu": "Impôt retenu : {montant}, soit {livres}.",
+  "cab.retenue.tvaDue": "TVA due à l’État : {montant}, soit {livres}.",
+  "cab.retenue.tvaDueDossier": "TVA due à l’État : {montant}.",
+  "cab.retenue.convention": "Taux de la convention fiscale, en % (facultatif)",
+  "cab.retenue.conventionAide":
+    "Un certificat de résidence fiscale du fournisseur est nécessaire. Sans lui, le taux général s’applique.",
+  "cab.retenue.tauxDeTva": "Taux de TVA",
+  "cab.retenue.choisir": "À choisir",
+  "cab.retenue.partReglee": "Part de la facture réglée, en {devise}",
+  "cab.retenue.baseEnDevise": "Base de la retenue, en {devise}",
+  "cab.retenue.baseAvecTva":
+    "Base proposée : facture et TVA due, selon la note commune 2/2015 et le cahier des charges TEJ (09/2026). C’est une doctrine de l’administration : modifiable.",
+  "cab.retenue.tvaHorsTableau":
+    "Cette TVA n’entre pas dans le tableau de TVA du mois : ajoutez-la à la déclaration.",
+  "cab.retenue.priseEnCharge":
+    "Impôt payé par la société en plus de la facture : passez par l’écriture libre.",
+  "cab.cloture.titre": "Clôture du {date}",
+  "cab.cloture.reste": "{montant} restaient dus ce jour-là.",
+  "cab.cloture.avant": "Valeur au journal : {montant}",
+  "cab.cloture.apres": "Valeur à la clôture : {montant}",
+  "cab.cloture.detteMonte": "La dette augmente",
+  "cab.cloture.detteBaisse": "La dette baisse",
+  "cab.cloture.creanceMonte": "La créance augmente",
+  "cab.cloture.creanceBaisse": "La créance baisse",
+  "cab.cloture.longTerme":
+    "Une dette à plus d’un an ou un avoir en devise non inscrit : passez par l’écriture libre.",
+  "cab.cloture.inscrite": "Inscrite",
+  "cab.cloture.annuler": "Annuler la réévaluation",
+  "cab.cloture.annulerNote": "Une écriture inverse s’inscrit ; rien n’est effacé.",
+  "cab.cloture.suite": "Le prochain règlement solde la dette à cette valeur.",
+  "cab.dos.cloture.titre": "À réévaluer au {date}",
+  "cab.dos.cloture.sansDate": "À réévaluer à la clôture",
+  "refus.retenue.taux_de_convention":
+    "Le taux de la convention doit être plus bas que le taux général de cette retenue.",
+  "refus.reevaluation.reglements_d_abord":
+    "Un règlement payé avant la clôture n’est pas au journal : inscrivez-le d’abord.",
+  "refus.reevaluation.avoir_d_abord":
+    "Un avoir de cette facture n’est pas au journal : inscrivez-le d’abord, ou passez par l’écriture libre.",
+  "refus.reevaluation.cours_a_saisir": "Le cours du jour de la clôture manque.",
+  "refus.reevaluation.reglement_inscrit":
+    "Un règlement est déjà inscrit sur cette valeur : annulez-le d’abord.",
+  "refus.reevaluation.annuler_d_abord":
+    "Cette dette a été réévaluée à la clôture : annulez d’abord la réévaluation.",
+  "refus.reevaluation.exercice_clos":
+    "Une clôture plus récente est passée : cette réévaluation ne s’annule plus.",
+  "refus.reevaluation.a_relire": "La valeur a changé depuis l’affichage : relisez, puis inscrivez.",
   "cab.retenue.sousLeSeuil":
     "Sous le seuil de {seuil} : à retenir seulement si un même paiement règle plusieurs factures qui l’atteignent ensemble.",
   "cab.retenue.manqueJustification":
@@ -2910,8 +2955,6 @@ export const fr = {
     "La lecture de la facture doit être terminée avant de proposer le règlement.",
   "refus.ecriture.reglement_precision": "Un montant porte plus de décimales que sa devise.",
   "refus.ecriture.reglement_compte_du_tiers": "Le compte du tiers inscrit est à vérifier.",
-  "refus.ecriture.reglement_retenue_en_devise":
-    "La retenue d’un règlement en devise se passe en écriture libre : la comptabilité fixe son cours.",
   "refus.ecriture.reglement_comptes_de_retenue":
     "Plusieurs comptes de retenue à la source sont paramétrés : précisez celui du dossier.",
   "refus.ecriture.reglement_devises_melees":

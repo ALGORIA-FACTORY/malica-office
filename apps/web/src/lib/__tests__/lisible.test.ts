@@ -7,10 +7,12 @@
  * Socle reste son jour, sans fuseau. Il garantit aussi l'élision devant un mois, la
  * majuscule d'une initiale de phrase et le plafond « 99+ » d'un badge.
  */
+import { saisieDecimale } from "@malica/socle/saisie-decimale";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
   jourDeLaPiece,
+  montantASaisir,
   compteDuBadge,
   dateEnChiffres,
   enDebutDePhrase,
@@ -249,5 +251,13 @@ describe("la date d'une pièce lue", () => {
   it("porte son année : « 01 février » seul ne dit pas de quelle année est la quittance (OCR-38)", () => {
     expect(jourDeLaPiece("2026-02-01", "fr")).toMatch(/2026/);
     expect(jourDeLaPiece("2026-02-01", "fr")).toMatch(/01/);
+  });
+});
+
+describe("un montant proposé dans un champ", () => {
+  it("s'écrit dans la langue du lecteur et se relit tel quel", () => {
+    expect(montantASaisir("1190.00", "fr")).toBe("1190,00");
+    for (const l of ["fr", "en", "ar", "ar-TN"])
+      expect(saisieDecimale(montantASaisir("1190.00", l))).toBe("1190.00");
   });
 });

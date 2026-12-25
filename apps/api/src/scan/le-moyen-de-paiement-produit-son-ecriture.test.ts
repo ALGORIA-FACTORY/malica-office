@@ -364,6 +364,21 @@ describe("le moyen de paiement produit son écriture", { skip: !BASE_CONFIGUREE 
     assert.equal(autre.length, 0);
   });
 
+  it("la TVA d'un fournisseur non établi ne solde pas sa facture, en dinars aussi", async () => {
+    const f = await piece("tva-non-etabli", "facture_achat");
+    await lue(f, 2_000_000);
+    const p = await payer(f, "virement", 1_000_000, "VIR-NE-1");
+    await rpc("office", "inscrireLeReglement", p, {
+      codes: ["rs_tva_non_etabli"],
+      codeTva: "TVA19",
+      baseReglee: "1000.000",
+      justification: "Contrat de service",
+    });
+    // 190,000 de TVA due à l'État : la moitié de la facture reste à payer.
+    const solde = (await rpc("capture", "soldeDUnePiece", f)) as { eteintMineur: number };
+    assert.equal(solde.eteintMineur, 1_000_000);
+  });
+
   it("l'écriture s'inscrit, équilibrée, et porte sa pièce", async () => {
     const f = await piece("inscrire", "facture_achat");
     const p = await payer(f, "virement", 750_000, "VIR-2026-991");

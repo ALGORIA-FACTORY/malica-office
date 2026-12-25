@@ -10,12 +10,26 @@ export interface TauxDeRetenue {
   /** Une fraction : 0.015, jamais 1,5. */
   taux: string;
   libelle: string;
-  /** Ce sur quoi le taux s'applique. Absent : le TTC. */
-  base?: "ttc" | "tva";
+  /**
+   * Ce sur quoi le taux s'applique. Absent : le TTC. `tva_due` : la TVA que la facture d'un
+   * fournisseur non établi ne porte pas, et que le client doit à l'État (CTVA art. 19).
+   */
+  base?: "ttc" | "tva" | "tva_due";
   /** `ir` : impôt sur le revenu ; `tva` : TVA retenue. Absent : `ir`. */
   famille?: "ir" | "tva";
   /** Le seuil TTC propre à ce taux (égal ou supérieur), ou `null` sans seuil. */
   seuil?: string | null;
+  /** Une convention fiscale peut abaisser ce taux. */
+  conventionnable?: boolean;
+  /** `false` : la TVA due avec cette retenue ne se déduit pas (régime fiscal privilégié). */
+  tvaDeductible?: boolean;
+}
+
+/** Un taux de TVA du référentiel : `TVA19`, 0.19. */
+export interface TauxDeTva {
+  code: string;
+  taux: string;
+  libelle: string;
 }
 
 export interface EntreeRetenue {
@@ -31,6 +45,8 @@ export interface EntreeRetenue {
    */
   seuil: string | null;
   taux: readonly TauxDeRetenue[];
+  /** Le TTC dans la devise des seuils, quand la pièce est dans une autre. */
+  ttcDuSeuil?: string;
   decimales: number;
   /** Qualification du comptable, conservée avec la proposition. Aucun code implicite. */
   qualification?: QualificationDeRetenue;
@@ -52,6 +68,10 @@ const schemaDeQualification = z
     assietteIR: z.string().nullable().optional(),
     /** Référence du certificat ou justification ; exigée dès qu'une retenue est déclarée. */
     justification: z.string().max(500),
+    /** Le taux d'une convention fiscale, une fraction plus basse que celle du référentiel. */
+    tauxConvention: z.string().nullable().optional(),
+    /** Le taux de la TVA due pour un fournisseur non établi : `TVA19`. */
+    codeTva: z.string().max(20).nullable().optional(),
   })
   .strict();
 
@@ -66,6 +86,31 @@ export function lireLaQualification(entree: unknown): QualificationDeRetenue {
 
 export class RetenueNonQualifiee extends Error {}
 
+/**
+ * Ce qu'une qualification laisse à calculer : la TVA due sur la part réglée, au taux choisi, puis
+ * l'assiette de l'impôt, TVA comprise (note commune 2/2015, ex. 3 ; cahier des charges TEJ de
+ * septembre 2026). Une assiette écrite par la comptabilité ne change pas. Sans TVA due, rien.
+ */
+export function completerLaQualification(
+  q: QualificationDeRetenue,
+  e: {
+    taux: readonly TauxDeRetenue[];
+    tauxDeTva: readonly TauxDeTva[];
+    decimales: number;
+  },
+): QualificationDeRetenue {
+  if (!q.codes.some((c) => e.taux.find((t) => t.code === c)?.base === "tva_due")) return q;
+  const tva = e.tauxDeTva.find((t) => t.code === q.codeTva);
+  if (!tva || !/^\d+(\.\d+)?$/.test(q.baseReglee))
+    throw new RetenueNonQualifiee("refus.retenue.tva_requise");
+  const tvaReglee = retenueSurAssiette(q.baseReglee, tva.taux, e.decimales);
+  return {
+    ...q,
+    tvaReglee,
+    assietteIR: q.assietteIR || toFixedStr(D(q.baseReglee).plus(tvaReglee), e.decimales),
+  };
+}
+
 /** Une retenue constatée, une ligne de l'écriture. */
 export interface RetenueConstatee {
   code: string;
@@ -73,6 +118,10 @@ export interface RetenueConstatee {
   libelle: string;
   famille: "ir" | "tva";
   montant: string;
+  /** La TVA due pour un fournisseur non établi : le net versé n'en change pas. `false` : non déductible. */
+  tvaDue?: { deductible: boolean };
+  /** Le montant dans la devise des livres, pour un règlement en devise. */
+  auJournal?: string;
 }
 
 export type ConstatDeRetenue =
@@ -119,7 +168,10 @@ function retenueSurAssiette(assiette: string | Decimal, taux: string, decimales:
 
 export function constaterLaRetenue(e: EntreeRetenue): ConstatDeRetenue {
   const q = e.qualification;
-  if (!q) return unSeuilEstAtteint(e, e.ttc) ? { cas: "a_confirmer" } : { cas: "sans_objet" };
+  if (!q)
+    return unSeuilEstAtteint(e, e.ttcDuSeuil ?? e.ttc)
+      ? { cas: "a_confirmer" }
+      : { cas: "sans_objet" };
   const refuse = (message: string): never => {
     throw new RetenueNonQualifiee(message);
   };
@@ -136,13 +188,20 @@ export function constaterLaRetenue(e: EntreeRetenue): ConstatDeRetenue {
   if (q.codes.length > 0 && !q.justification.trim()) return refuse("refus.retenue.justification");
   // Au-dessus d'un seuil, ne rien retenir est une décision : elle se motive
   // (exonération, attestation, nature de l'opération). Sous le seuil, rien.
-  if (q.codes.length === 0 && !q.justification.trim() && unSeuilEstAtteint(e, e.ttc))
+  if (
+    q.codes.length === 0 &&
+    !q.justification.trim() &&
+    unSeuilEstAtteint(e, e.ttcDuSeuil ?? e.ttc)
+  )
     return refuse("refus.retenue.motif_sans_retenue");
   const ttc = decimal(e.ttc);
   const paye = decimal(e.paye);
   const brut = decimal(q.baseReglee);
   if (brut.lte(0) || brut.gt(ttc) || paye.lte(0)) return refuse("refus.retenue.part_brute");
   if (new Set(q.codes).size !== q.codes.length) return refuse("refus.retenue.en_double");
+  const choisis = q.codes.map((code) => e.taux.find((t) => t.code === code));
+  const tvaDue = choisis.some((t) => t?.base === "tva_due") ? decimal(q.tvaReglee ?? "") : D(0);
+  const deductible = !choisis.some((t) => t?.tvaDeductible === false);
   const familles = new Set<string>();
   const retenues: RetenueConstatee[] = q.codes.map((code) => {
     const t = e.taux.find((t) => t.code === code);
@@ -153,18 +212,35 @@ export function constaterLaRetenue(e: EntreeRetenue): ConstatDeRetenue {
     // Le seuil de la facture ne refuse pas : un seul paiement qui règle plusieurs factures l'atteint
     // aussi (CIRPPIS art. 52-I-g ; notes communes 8/2007 et 4/2014). La justification le dit.
     let base = q.assietteIR ? decimal(q.assietteIR) : brut;
-    if (base.lte(0) || base.gt(brut)) return refuse("refus.retenue.assiette");
+    if (base.lte(0) || base.gt(brut.plus(tvaDue))) return refuse("refus.retenue.assiette");
+    if (t.base === "tva_due") {
+      const montant = retenueSurAssiette(tvaDue, t.taux, e.decimales);
+      if (D(montant).lte(0)) return refuse("refus.retenue.montant_positif");
+      return { code, taux: t.taux, libelle: t.libelle, famille, montant, tvaDue: { deductible } };
+    }
+    let taux = t.taux;
+    if (q.tauxConvention) {
+      if (
+        !t.conventionnable ||
+        !/^\d+(\.\d+)?$/.test(q.tauxConvention) ||
+        D(q.tauxConvention).lte(0) ||
+        !D(q.tauxConvention).lt(D(t.taux))
+      )
+        return refuse("refus.retenue.taux_de_convention");
+      taux = q.tauxConvention;
+    }
     if (t.base === "tva") {
       if (!q.tvaReglee || !e.tva) return refuse("refus.retenue.tva_requise");
       base = decimal(q.tvaReglee);
       if (base.lte(0) || base.gt(decimal(e.tva)) || base.gt(brut))
         return refuse("refus.retenue.tva_trop_grande");
     }
-    const montant = retenueSurAssiette(base, t.taux, e.decimales);
+    const montant = retenueSurAssiette(base, taux, e.decimales);
     if (D(montant).lte(0)) return refuse("refus.retenue.montant_positif");
-    return { code, taux: t.taux, libelle: t.libelle, famille, montant };
+    return { code, taux, libelle: t.libelle, famille, montant };
   });
-  const total = retenues.reduce((a, r) => a.plus(r.montant), D(0));
+  // La TVA due à l'État pour le fournisseur ne s'ôte pas de ce qu'il reçoit.
+  const total = retenues.reduce((a, r) => (r.tvaDue ? a : a.plus(r.montant)), D(0));
   // Aucun ajustement de taxe pour absorber un écart : cash + taxes = brut strictement.
   if (!paye.plus(total).eq(brut)) return refuse("refus.retenue.net_et_retenues");
   const premiere = retenues[0];
@@ -208,6 +284,7 @@ export function reconnaitreLaRetenueImprimee(
   const imprimee = D(e.retenue);
   if (!imprimee.isFinite() || imprimee.lte(0)) return null;
   const tombent = taux.flatMap((t) => {
+    if (t.base === "tva_due") return [];
     const assiette = t.base === "tva" ? e.tva : e.ttc;
     if (assiette === null) return [];
     const montant = retenueSurAssiette(assiette, t.taux, e.decimales);
