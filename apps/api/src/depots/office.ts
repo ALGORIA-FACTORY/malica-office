@@ -19,6 +19,7 @@ import type {
   CoursDeChange,
   DerogationDeCours,
   FactureARattacher,
+  NaturesDeLaVente,
   PropositionDePiece,
 } from "@malica/socle/ports/repositories";
 
@@ -45,8 +46,15 @@ import {
   type HypotheseDuMois,
   type MoisDeTvaDuDossier,
 } from "../scan/mois-de-tva.ts";
+import { naturesDeLaVente } from "../scan/nature-de-vente.ts";
 import { propositionDePiece, propositionHorsDuReferentiel } from "../scan/proposition.ts";
 import { propositionDeReglement } from "../scan/reglement.ts";
+import {
+  annulerLaReevaluation,
+  inscrireLaReevaluation,
+  piecesAReevaluer,
+  reevaluationDeLaPiece,
+} from "../scan/reevaluation.ts";
 import { rejugerALOuverture, rejugerLesPieces, type BilanDuRejeu } from "../scan/rejeu.ts";
 
 import { dec } from "./decimal.ts";
@@ -169,6 +177,44 @@ function qualificationLue(entree: unknown): QualificationDeRetenue | undefined {
   }
 }
 
+/**
+ * Un cours saisi depuis une pièce ou un règlement vaut pour qui supervise le dossier : le cabinet
+ * dont l'appelant est membre, sinon le dossier lui-même (il tient ses livres).
+ */
+async function saisirAuNomDuDossier(
+  db: Requete,
+  c: {
+    dossier: string;
+    devise: string;
+    versDevise: string;
+    jour: string;
+    source: string;
+    taux: string;
+    unite: number;
+    derogation: DerogationDeCours | null;
+  },
+): Promise<void> {
+  await db.query(
+    `select public.cours_de_change_saisir(
+              coalesce((select g.cabinet_org_id from identity.engagements g
+                         where g.pme_org_id = $1 and g.status = 'actif'
+                           and g.cabinet_org_id in (select app.member_orgs())
+                         order by g.cabinet_org_id limit 1), $1),
+              $2, $3, $4::date, $5, $6, $7, $8, $9)`,
+    [
+      c.dossier,
+      c.devise,
+      c.versDevise,
+      c.jour,
+      c.taux,
+      c.unite,
+      c.source,
+      c.derogation?.motif ?? null,
+      c.derogation?.portee === "dossier" ? c.dossier : null,
+    ],
+  );
+}
+
 /** Deux jeux de lignes portent-ils exactement les mêmes comptes et montants ? */
 function memesLignes(
   a: ReadonlyArray<{ account_code: string; debit: string; credit: string }>,
@@ -270,9 +316,15 @@ function versEcriture(r: Record<string, unknown>, lignes: Map<string, Ligne[]>) 
 
 type Proposee = Awaited<ReturnType<typeof propositionDePiece>>;
 
-/** Une ligne de l'écriture attend son compte : la nature de l'achat n'est pas choisie. */
-const natureAChoisir = (r: Extract<PropositionDePiece, { ok: true }>): boolean =>
-  r.proposition.lignes.some((l) => l.account_code === COMPTE_A_CHOISIR);
+/** Une ligne attend son compte : la nature de l'achat ou de la vente n'est pas choisie. */
+const exigerLaNature = (r: Extract<PropositionDePiece, { ok: true }>): void => {
+  if (!r.proposition.lignes.some((l) => l.account_code === COMPTE_A_CHOISIR)) return;
+  throw refusMetier(
+    r.reserves?.some((x) => x.code === "nature_de_vente")
+      ? "refus.ecriture.nature_de_vente_a_choisir"
+      : "refus.ecriture.nature_a_choisir",
+  );
+};
 
 /**
  * L'empreinte d'une proposition : ce que l'écran montre au comptable (journal,
@@ -500,7 +552,7 @@ export const office = {
     await rejugerALOuverture(db, pieceId);
     const r = await propositionDePiece(db, pieceId, dateSaisie);
     if (!r.ok) throw Object.assign(new Error(r.raison), { code: "22023" });
-    if (natureAChoisir(r)) throw refusMetier("refus.ecriture.nature_a_choisir");
+    exigerLaNature(r);
     return office.propose(db, {
       pieceId,
       journal: r.proposition.journal,
@@ -545,9 +597,9 @@ export const office = {
     if (!r.ok) throw refusMetier(r.raison);
     if (empreinte === null || empreinteDe(r) !== empreinte)
       throw refusMetier("refus.proposition.changee");
-    // La nature d'un achat se choisit : la comptabilité ne valide pas un compte que personne
-    // n'a dit (24 décembre 2026).
-    if (natureAChoisir(r)) throw refusMetier("refus.ecriture.nature_a_choisir");
+    // La nature d'un achat ou d'une vente se choisit : la comptabilité ne valide pas un compte
+    // que personne n'a dit (24 et 25 décembre 2026).
+    exigerLaNature(r);
     /*
      * Un avoir que le numéro imprimé a lié à sa facture : le lien devient un
      * FAIT au moment où l'écriture le prend pour acquis (`avoirs_rattaches`).
@@ -586,6 +638,31 @@ export const office = {
     if (await ecritureVivante(db, pieceId)) throw refusMetier("refus.timbre.ecriture_vivante");
     await db.query(`select public.timbre_d_avoir_qualifier($1, $2)`, [pieceId, qualification]);
     return office.propositionDePiece(db, pieceId);
+  },
+
+  /** La nature de chaque article d'une vente, et celles que la comptabilité peut choisir. */
+  async naturesDeLaVente(db: Requete, pieceId: string, locale = "fr"): Promise<NaturesDeLaVente> {
+    return naturesDeLaVente(db, pieceId, locale);
+  },
+
+  /**
+   * CHOISIR LA NATURE D'UNE VENTE (25 décembre 2026) : pour un article (`designation`), ou pour
+   * toute la pièce (nulle). La base décide de qui le peut et refuse une pièce déjà comptabilisée
+   * (`public.vente_classer`). `pourLArticle` : la nature se propose aux prochaines ventes du même
+   * article.
+   */
+  async choisirLaNatureDeVente(
+    db: Requete,
+    pieceId: string,
+    designation: string | null,
+    nature: string,
+    pourLArticle = false,
+  ): Promise<{ id: string }> {
+    const { rows } = await db.query<{ id: string }>(
+      "select public.vente_classer($1, $2, $3, $4) as id",
+      [pieceId, designation, nature, pourLArticle === true],
+    );
+    return { id: rows[0]!.id };
   },
 
   /** Les qualifications du timbre d'un avoir, dans leur ordre, et leurs mots (`ref`). */
@@ -746,7 +823,6 @@ export const office = {
     if (await ecritureVivante(db, pieceId)) throw refusMetier("refus.cours.ecriture_vivante");
     const { rows } = await db.query<{
       preuves: { devise: string; versDevise: string; jour: string | null; source?: string } | null;
-      org: string | null;
       dossier: string;
     }>(
       `select p.tenant_id as dossier, (select c -> 'preuves'
@@ -757,36 +833,24 @@ export const office = {
                 where a.piece_id = p.id and c ->> 'code' = 'cours_de_change'
                   and a.created_at = (select max(y.created_at) from capture.analyses y
                                        where y.piece_id = p.id)
-                limit 1) as preuves,
-              -- Qui supervise : le cabinet du dossier dont l'appelant est
-              -- membre, sinon le dossier lui-même (il tient ses livres).
-              coalesce((select g.cabinet_org_id from identity.engagements g
-                         where g.pme_org_id = p.tenant_id and g.status = 'actif'
-                           and g.cabinet_org_id in (select app.member_orgs())
-                         order by g.cabinet_org_id limit 1),
-                       p.tenant_id) as org
+                limit 1) as preuves
          from pieces_v p where p.id = app.version_courante($1)`,
       [pieceId],
     );
     const p = rows[0]?.preuves;
     if (!p?.jour || !p.source) throw refusMetier("refus.cours.sans_objet");
-    const derogeant = d.data ?? null;
-    await db.query(
-      `select public.cours_de_change_saisir($1, $2, $3, $4::date, $5, $6, $7, $8, $9)`,
-      [
-        rows[0]!.org,
-        p.devise,
-        p.versDevise,
-        // Le jour que la règle désigne : un cours trouvé plus tôt (recul) se
-        // remplace par celui du jour, qui l'emporte (`app.cours_applicable`).
-        p.jour,
-        taux,
-        unite,
-        p.source,
-        derogeant?.motif ?? null,
-        derogeant?.portee === "dossier" ? rows[0]!.dossier : null,
-      ],
-    );
+    await saisirAuNomDuDossier(db, {
+      dossier: rows[0]!.dossier,
+      devise: p.devise,
+      versDevise: p.versDevise,
+      // Le jour que la règle désigne : un cours trouvé plus tôt (recul) se
+      // remplace par celui du jour, qui l'emporte (`app.cours_applicable`).
+      jour: p.jour,
+      source: p.source,
+      taux,
+      unite,
+      derogation: d.data ?? null,
+    });
     await rejugerLaPiece(db, pieceId);
     return office.propositionDePiece(db, pieceId);
   },
@@ -1068,7 +1132,7 @@ export const office = {
   ) {
     const r = await propositionDeReglement(db, paiementId, qualificationLue(qualification));
     if (!r.ok) return r;
-    const { roles, ...proposition } = r;
+    const { roles, qualification: _inscrite, ...proposition } = r;
     const avecRole = <L extends { account_code: string }>(l: L) => ({
       ...l,
       role: roles.get(l.account_code) ?? null,
@@ -1122,6 +1186,89 @@ export const office = {
   },
 
   /**
+   * SAISIR LE COURS du jour où un règlement en devise a été payé (maquette « Règlements », 25
+   * décembre 2026) : le geste de `saisirLeCoursDeLaPiece`, au jour, à la source et dans la devise que
+   * la règle de change désigne pour CE règlement (`app.cours_du_reglement`). Un règlement inscrit
+   * porte le sien : il ne change plus ici.
+   */
+  async saisirLeCoursDuReglement(
+    db: Requete,
+    paiementId: string,
+    taux: string,
+    unite: number,
+    derogation?: DerogationDeCours | null,
+  ) {
+    if (!ID.safeParse(paiementId).success || !COURS.safeParse({ taux, unite }).success)
+      throw refusMetier("refus.cours.invalide");
+    const d = DEROGATION.safeParse(derogation);
+    if (!d.success) throw refusMetier("refus.cours.invalide");
+    const { rows } = await db.query<{
+      dossier: string;
+      devise: string;
+      vers_devise: string;
+      jour: string;
+      source: string | null;
+      inscrit: boolean;
+    }>(
+      `select p.tenant_id as dossier, c.devise, c.vers_devise, c.jour::text, c.source,
+              exists (select 1 from ecritures_v e
+                       where e.paiement_id = p.id and e.nature = 'reglement'
+                         and app.ecriture_vivante(e.id)) as inscrit
+         from paiements_v p
+         join app.cours_du_reglement(p.id) c on true
+        where p.id = $1`,
+      [paiementId],
+    );
+    const r = rows[0];
+    if (!r?.source) throw refusMetier("refus.cours.sans_objet");
+    if (r.inscrit) throw refusMetier("refus.cours.ecriture_vivante");
+    await saisirAuNomDuDossier(db, {
+      dossier: r.dossier,
+      devise: r.devise,
+      versDevise: r.vers_devise,
+      jour: r.jour,
+      source: r.source,
+      taux,
+      unite,
+      derogation: d.data ?? null,
+    });
+    return office.propositionDeReglement(db, paiementId);
+  },
+
+  reevaluationDeLaPiece,
+  inscrireLaReevaluation,
+  annulerLaReevaluation,
+  piecesAReevaluer,
+
+  /** Le cours du jour de la clôture, au même geste et sous les mêmes règles que les autres. */
+  async saisirLeCoursDeCloture(
+    db: Requete,
+    pieceId: string,
+    taux: string,
+    unite: number,
+    derogation?: DerogationDeCours | null,
+  ) {
+    const d = DEROGATION.safeParse(derogation);
+    if (!COURS.safeParse({ taux, unite }).success || !d.success)
+      throw refusMetier("refus.cours.invalide");
+    const r = await reevaluationDeLaPiece(db, pieceId);
+    const source = r?.coursASaisir?.source ?? r?.cours?.source;
+    if (!r || !source) throw refusMetier("refus.cours.sans_objet");
+    if (r.ecritureId) throw refusMetier("refus.cours.ecriture_vivante");
+    await saisirAuNomDuDossier(db, {
+      dossier: r.dossier,
+      devise: r.devise,
+      versDevise: r.versDevise,
+      jour: r.cloture,
+      source,
+      taux,
+      unite,
+      derogation: d.data ?? null,
+    });
+    return reevaluationDeLaPiece(db, pieceId);
+  },
+
+  /**
    * Inscrire le reglement propose. Rend l'identifiant de l'ecriture.
    *
    * Aucune ligne ne transite par le client : le serveur compose depuis ce
@@ -1156,12 +1303,11 @@ export const office = {
     );
     if (deja[0]) return deja[0].id;
     if (r.ttc === null)
-      throw Object.assign(
-        new Error("Le montant de la facture doit être confirmé avant inscription du règlement."),
-        { code: "22023" },
-      );
+      throw Object.assign(new Error("refus.ecriture.reglement_total_a_confirmer"), {
+        code: "22023",
+      });
     if (r.retenue.cas === "a_confirmer")
-      throw Object.assign(new Error("Confirmez le traitement de la retenue avant inscription."), {
+      throw Object.assign(new Error("refus.retenue.a_confirmer"), {
         code: "22023",
       });
     // Redemander rend la même proposition (ANO-006) : une proposition encore
@@ -1204,10 +1350,10 @@ export const office = {
         paiementId,
       }));
     // La qualification du jour est celle que l'inscription relira.
-    if (qualifiee)
+    if (r.qualification)
       await db.query(`select public.fait_consigner('reglement.qualifie', $1, $2::jsonb)`, [
         id,
-        JSON.stringify({ paiementId, qualification: qualifiee, retenue: r.retenue }),
+        JSON.stringify({ paiementId, qualification: r.qualification, retenue: r.retenue }),
       ]);
     return id;
   },
@@ -1304,11 +1450,10 @@ export const office = {
     );
     const e = rows[0];
     if (e && e.nature === "reglement" && e.reverses_id === null && e.status === "proposee") {
-      if (!e.paiement_id) throw refusMetier("Un règlement sans paiement ne s'inscrit pas.");
+      if (!e.paiement_id) throw refusMetier("refus.ecriture.reglement_introuvable");
       const r = await propositionDeReglement(db, e.paiement_id, qualificationLue(e.qualification));
       if (!r.ok) throw refusMetier(r.raison);
-      if (r.retenue.cas === "a_confirmer")
-        throw refusMetier("Confirmez le traitement de la retenue avant inscription.");
+      if (r.retenue.cas === "a_confirmer") throw refusMetier("refus.retenue.a_confirmer");
       const proposees = (await lignesDe(db, [ecritureId])).get(ecritureId) ?? [];
       const attendues = r.ecriture.lignes;
       if (

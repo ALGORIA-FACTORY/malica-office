@@ -18,6 +18,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, it } from "node:test";
 
+import { porteDEnvoi } from "./envoi-externe.ts";
 import { laCoucheSeCroit, relever } from "./vision.ts";
 import { readPdfTextLayer } from "./pdf-text.ts";
 import { REGLES_DE_LECTURE_D_ESSAI } from "../../scan/referentiel-d-essai.ts";
@@ -62,6 +63,7 @@ describe("une couche de texte qui a perdu ses mots", () => {
 
     const pdf = octets("047.pdf");
     const r = await relever({
+      envoi: porteDEnvoi("texte_et_image"),
       dataUrl: `data:application/pdf;base64,${Buffer.from(pdf).toString("base64")}`,
       mime: "application/pdf",
       bytes: pdf,

@@ -168,7 +168,7 @@ export const PIECES_JURIDIQUES: readonly PieceJuridique[] = [
     ],
     verite: {
       denomination: NOM,
-      forme_juridique: "société à responsabilité limitée",
+      forme_juridique: "SARL",
       objet_social: "le conseil en organisation et la formation professionnelle",
       siege_social: "12 rue des Orangers, 1002 Tunis",
       duree_annees: "99",
@@ -220,7 +220,7 @@ export const PIECES_JURIDIQUES: readonly PieceJuridique[] = [
       numero_extrait: "RNE-2026-000123",
       identifiant_unique: IU,
       denomination: NOM,
-      forme_juridique: "Société à responsabilité limitée",
+      forme_juridique: "SARL",
       capital: "10000.000",
       siege: "12 rue des Orangers, 1002 Tunis",
       activite_principale: "Conseil en organisation",
@@ -270,7 +270,7 @@ export const PIECES_JURIDIQUES: readonly PieceJuridique[] = [
     ],
     verite: {
       denomination: NOM,
-      forme_juridique: "société à responsabilité limitée",
+      forme_juridique: "SARL",
       identifiant_unique: IU,
       date_immatriculation: "20/03/2024",
       matricule_fiscal: MF,

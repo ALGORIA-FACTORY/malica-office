@@ -140,8 +140,8 @@ pub struct LignesSortie {
     /// `somme_en_ecart` (aucune combinaison ne vaut le total prouvé), `plusieurs_sommes`
     /// (plusieurs combinaisons le valent), `hors_budget` (plafond atteint) ou
     /// `aucune_rangee` (aucune rangée q × p = m, et la lecture du milieu ne prouve rien).
-    /// Une trace : elle ne change aucune décision. Dans la passe d'ombre de la découpe
-    /// seulement : `cellule_deduite`, `appuis_non_disjoints` ou `taux_contredits`
+    /// Une trace : elle ne change aucune décision. Dans les passes d'ombre des
+    /// lignes seulement : `cellule_deduite`, `appuis_non_disjoints` ou `taux_contredits`
     /// (`garder_les_lignes_de_l_ombre`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pourquoi: Option<&'static str>,
@@ -1179,15 +1179,6 @@ impl Contexte<'_> {
                 for pi in qi + 1..n {
                     for p in lectures(pi, true) {
                         for mi in pi + 1..n {
-                            // Le montant est l'appui indépendant de la ligne : jamais un
-                            // morceau du jeton collé qui porte sa quantité ou son prix
-                            // (découpe multiple, Lot 3).
-                            let origine = |k: usize| self.jetons[rang[k]].origine;
-                            if origine(mi).is_some()
-                                && (origine(mi) == origine(qi) || origine(mi) == origine(pi))
-                            {
-                                continue;
-                            }
                             for m in fortes(mi) {
                                 let mut candidats: Vec<Option<(usize, i64)>> = vec![None];
                                 candidats.extend(
@@ -1232,7 +1223,7 @@ impl Contexte<'_> {
                 }
             }
         }
-        par_valeurs.into_values().collect()
+        sans_les_prix_nets(par_valeurs.into_values().collect())
     }
 
     /// La désignation : les jetons donnés, ligne par ligne, cités.
@@ -1422,6 +1413,24 @@ impl Contexte<'_> {
     }
 }
 
+/// Une ligne qui imprime son prix brut, sa remise ET son prix net (« 1 500,000 | 5 % |
+/// 1 425,000 ») ferme deux fois sur la même quantité et le même montant : q × brut × (1 − r)
+/// et q × net. Ce n'est pas un doute, c'est la même ligne : le prix net se déduit des deux
+/// autres. La lecture qui explique toutes les cellules (prix unitaire et remise) reste.
+fn sans_les_prix_nets(ts: Vec<Triplet>) -> Vec<Triplet> {
+    let nette = |t: &Triplet| {
+        t.r.is_none()
+            && ts
+                .iter()
+                .any(|b| b.r.is_some() && b.q == t.q && b.m == t.m && b.p.0 != t.p.0)
+    };
+    let garde: Vec<bool> = ts.iter().map(|t| !nette(t)).collect();
+    let mut garde = garde.into_iter();
+    ts.into_iter()
+        .filter(|_| garde.next().unwrap_or(true))
+        .collect()
+}
+
 /// Les jetons d'une désignation, sans la REMISE que la ligne y a prise, ni l'annotation
 /// qui l'entoure : « Vitrerie trimestrielle (remise 10 %) » — la cellule « 10 » prise,
 /// « (remise » et « %) » restaient dans la désignation (banc sans IA du 4 novembre 2026,
@@ -1531,13 +1540,15 @@ pub(crate) fn sans_la_remise(
         .collect()
 }
 
-/// Les colonnes de remise d'un tableau : sur une rangée d'en-tête — au moins deux autres
-/// intitulés des champs de la parcelle des lignes —, l'intitulé, mot entier, d'un repère du
-/// champ de la remise (« Remise », « R. »). Banc sans IA du 4 novembre 2026 : « 5,00 » sous
-/// « R. », sans « % » sur la ligne, n'était pas une remise, et les lignes de 46 factures ne
-/// fermaient pas. La colonne s'étend d'une largeur d'intitulé de part et d'autre (un nombre
+/// Les colonnes de remise d'un tableau : sur une rangée d'en-tête, l'intitulé, mot entier, d'un
+/// repère du champ de la remise (« Remise », « R. »). Une rangée est un en-tête quand elle porte
+/// au moins deux autres intitulés de la parcelle des lignes ; ou, sans aucun chiffre, celui de la
+/// quantité ou du prix ; ou, sans aucun chiffre, un « % » contre l'intitulé (« Rem.% ») : un
+/// en-tête qui dit « Produit | Qté | Px unit. | Rem.% | Montant » est encore un en-tête. Banc
+/// sans IA du 4 novembre 2026 : « 5,00 » sous « R. », sans « % » sur la ligne, n'était pas une
+/// remise, et les lignes de 46 factures ne fermaient pas. La colonne s'étend d'une largeur d'intitulé de part et d'autre (un nombre
 /// se cadre à droite sous un intitulé court).
-fn colonnes_de_remise(op: &OpLignes, entree: &Entree) -> Vec<(f64, f64, f64)> {
+fn colonnes_de_remise(op: &OpLignes, entree: &Entree, lex: &Lexique) -> Vec<(f64, f64, f64)> {
     let cle = |s: &str| {
         crate::reperes::normaliser(s)
             .chars()
@@ -1567,21 +1578,71 @@ fn colonnes_de_remise(op: &OpLignes, entree: &Entree) -> Vec<(f64, f64, f64)> {
             .collect()
     };
     let de_la_remise = reperes(&grille.champs[r]);
-    let des_lignes: Vec<String> = grille
-        .champs
-        .iter()
-        .enumerate()
-        .filter(|(k, c)| *k != r && c.parcelle.as_deref() == Some(parcelle.as_str()))
-        .flat_map(|(_, c)| reperes(c))
-        .collect();
+    // Les intitulés des autres colonnes, et parmi eux ceux qui n'existent que dans un tableau
+    // d'articles : la quantité et le prix.
+    let mut des_lignes: Vec<String> = Vec::new();
+    let mut des_prix: Vec<String> = Vec::new();
+    for (k, c) in grille.champs.iter().enumerate() {
+        if k == r || c.parcelle.as_deref() != Some(parcelle.as_str()) {
+            continue;
+        }
+        let cles = reperes(c);
+        if [&op.colonnes[0], &op.colonnes[1]]
+            .into_iter()
+            .chain(op.prix_ttc.as_ref())
+            .any(|n| index(n) == Some(k))
+        {
+            des_prix.extend(cles.iter().cloned());
+        }
+        des_lignes.extend(cles);
+    }
     let mut colonnes = Vec::new();
     for rang in rangees_selon(&entree.jetons, f64::min) {
         let cles: Vec<String> = rang.iter().map(|&i| cle(&entree.jetons[i].texte)).collect();
-        if cles.iter().filter(|k| des_lignes.contains(k)).count() < 2 {
+        if !cles.iter().any(|k| de_la_remise.contains(k)) {
             continue;
         }
-        for (&i, k) in rang.iter().zip(&cles) {
-            if de_la_remise.contains(k) {
+        // Un intitulé tient souvent en plusieurs mots (« Prix unitaire », « Montant HT ») :
+        // des jetons qui se suivent, recollés.
+        let intitules = |parmi: &[String]| -> usize {
+            let mut n = 0;
+            let mut i = 0;
+            while i < cles.len() {
+                let mut texte = String::new();
+                let fin = (i..cles.len())
+                    .take_while(|&f| {
+                        texte.push_str(&cles[f]);
+                        parmi.iter().any(|p| p.starts_with(texte.as_str()))
+                    })
+                    .filter(|&f| parmi.contains(&cles[i..=f].concat()))
+                    .last()
+                    .filter(|_| !cles[i].is_empty());
+                match fin {
+                    Some(f) => {
+                        n += 1;
+                        i = f + 1;
+                    }
+                    None => i += 1,
+                }
+            }
+            n
+        };
+        // Une rangée sans aucun chiffre n'est pas une ligne d'articles ni un total.
+        let sans_chiffre = !rang
+            .iter()
+            .any(|&i| entree.jetons[i].texte.chars().any(char::is_numeric));
+        let en_pourcent = |p: usize| {
+            [Some(p), p.checked_sub(1), Some(p + 1)]
+                .into_iter()
+                .flatten()
+                .filter_map(|q| rang.get(q))
+                .any(|&i| lex.marque(&entree.jetons[i].texte))
+        };
+        let seuls = cles.iter().filter(|k| des_lignes.contains(k)).count();
+        let deux = seuls.max(intitules(&des_lignes)) >= 2;
+        let un_prix = sans_chiffre && intitules(&des_prix) >= 1;
+        for (p, (&i, k)) in rang.iter().zip(&cles).enumerate() {
+            if de_la_remise.contains(k) && (deux || un_prix || sans_chiffre && en_pourcent(p)) {
                 let j = &entree.jetons[i];
                 let w = j.x1 - j.x0;
                 colonnes.push((j.x0 - w, j.x1 + w, j.y1));
@@ -1614,6 +1675,7 @@ pub fn prouver(
         Some(Err(pourquoi)) => return (sans_lexique(pourquoi), "non_evaluable"),
         None => return (sans_lexique("lexique_absent"), "non_evaluable"),
     };
+    let colonnes_remise = colonnes_de_remise(op, entree, &lex);
     let ctx = Contexte {
         jetons: &entree.jetons,
         tol: pack.tolerance,
@@ -1631,7 +1693,7 @@ pub fn prouver(
             })
             .unwrap_or_default(),
         prix_ttc: op.prix_ttc.is_some(),
-        colonnes_remise: colonnes_de_remise(op, entree),
+        colonnes_remise,
         autres_champs: autres_champs(&op.designation, &entree.grille),
     };
     let vide = |statut: &str| LignesSortie {
@@ -2056,7 +2118,7 @@ fn rattacher_les_rangees(
 }
 
 /// La garde des lignes d'une passe d'ombre (Lot 3, 14 décembre 2026) : des lignes prouvées
-/// sur des morceaux de jetons ne restent prouvées que si chaque cellule est lue (aucune
+/// dans une passe d'ombre ne restent prouvées que si chaque cellule est lue (aucune
 /// déduite), si les appuis de chaque montant sont disjoints et si les taux ne sont pas
 /// contredits par les bases. Sinon elles sont rendues signalées, avec leur raison dans
 /// `pourquoi` : `cellule_deduite`, `appuis_non_disjoints` ou `taux_contredits`. Le banc des

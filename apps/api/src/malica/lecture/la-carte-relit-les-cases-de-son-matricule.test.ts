@@ -21,6 +21,7 @@ import { memeMatricule } from "@malica/socle/matricule";
 import { moteurDisponible } from "@malica/sudoku";
 import type { PageToken } from "@malica/socle/ports/malica";
 
+import { porteDEnvoi } from "./envoi-externe.ts";
 import { executerRpc } from "../../rpc.ts";
 import {
   casesARelire,
@@ -405,6 +406,7 @@ describe(
             { status: 200 },
           )) as typeof fetch;
         const lu = await lireCarteFiscale({
+          envoi: porteDEnvoi("texte_et_image"),
           dataUrl: "data:image/png;base64,AA==",
           mime: "image/png",
           regimes,
@@ -453,6 +455,7 @@ describe(
       }) as typeof fetch;
       try {
         const lu = await lireCarteFiscale({
+          envoi: porteDEnvoi("texte_et_image"),
           dataUrl: "data:image/png;base64,AA==",
           mime: "image/png",
           regimes,

@@ -428,6 +428,27 @@ export type DeviseDeLaPiece =
 const MOTS_PAR_MARQUE_MAX = 3;
 
 /**
+ * Les lettres prises dans une RÉFÉRENCE ne sont pas des mots : « FA24DA125 » n'imprime pas de
+ * dinars algériens. Des lettres y sont prises quand un chiffre les accompagne et qu'elles sont
+ * collées des deux côtés (« 24DA125 », « 4-DA-9 »), ou qu'elles suivent un morceau déjà composé
+ * (« MNT-2026-4DA »). « 120,000DT », « Total:120,000DT », « 1DT500 » et « 5DT/kg » restent lus.
+ */
+function sansLettresDeReference(ligne: string): string {
+  return ligne.replace(/\S+/gu, (mot) =>
+    /\d/u.test(mot)
+      ? mot.replace(/[\p{L}\p{M}]+/gu, (lettres, rang: number) => {
+          const avant = mot.slice(0, rang);
+          const apres = mot.slice(rang + lettres.length);
+          const compose = /[\p{L}\p{N}][-_][\p{L}\p{N}]/u.test(avant);
+          const colle = /[\p{L}\p{N}][-_]?$/u.test(avant) && /^[-_]?[\p{L}\p{N}]/u.test(apres);
+          const montant = /^[\d.,]+$/u.test(avant) && /^\d{1,3}$/u.test(apres);
+          return compose || (colle && !montant) ? " ".repeat(lettres.length) : lettres;
+        })
+      : mot,
+  );
+}
+
+/**
  * Les devises que des LIGNES de texte impriment, montants ou non : « Total en DT », « arrêtée à
  * la somme de cent dinars ». Chaque mot, et chaque suite de mots voisins, se compare aux marques
  * du référentiel : une phrase entière n'en est jamais une (`MOT` la prendrait d'un bloc).
@@ -449,9 +470,9 @@ export function devisesDesLignes(
   const reperes = ecartes.map((r) => ` ${enMots(r).join(" ")} `).filter((r) => r.trim() !== "");
   const vues = new Set<string>();
   for (const ligne of lignes) {
-    const mots = enMots(ligne);
-    const texte = ` ${mots.join(" ")} `;
+    const texte = ` ${enMots(ligne).join(" ")} `;
     if (reperes.some((r) => texte.includes(r))) continue;
+    const mots = enMots(sansLettresDeReference(ligne));
     for (let i = 0; i < mots.length; i++)
       for (let n = 1; n <= MOTS_PAR_MARQUE_MAX && i + n <= mots.length; n++)
         for (const d of connues.get(cleDeMarque(mots.slice(i, i + n).join(""))) ?? []) vues.add(d);

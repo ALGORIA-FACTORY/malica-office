@@ -48,6 +48,7 @@ import type {
   LectureObservee,
   MontantsDuCabinet,
   PieceDeMonEspace,
+  SoldeDUnePiece,
 } from "@malica/socle/ports/repositories";
 
 import type { DeviseLue } from "@malica/socle/montant-imprime";
@@ -72,6 +73,7 @@ import {
   mettreLaValeur,
   valeurDuChemin,
 } from "../scan/precisions-de-lecture.ts";
+import { drapeauxEnVigueur } from "../scan/constats-du-moteur.ts";
 import { pagesNonLuesDe } from "../scan/pages-non-lues.ts";
 import { lireLesReglagesComptables } from "../scan/reglages-comptables.ts";
 import { effacerContenu } from "../stockage.ts";
@@ -91,7 +93,9 @@ import {
   type ContexteDuSudoku,
   type ContexteDuSudokuBranche,
 } from "../malica/lecture/sudoku.ts";
+import { controlerLesRegles } from "../regles-de-grille/controler.ts";
 import { dateDeLaPiece } from "./dates.ts";
+import { motsDesFormesJuridiques } from "./formes-juridiques.ts";
 import { auNomDeLaSocieteParPiece } from "./titulaire-des-pieces.ts";
 import { idsDeSocietes } from "./societes.ts";
 import {
@@ -164,6 +168,11 @@ interface LectureAPersister {
   mode?: string | null;
   /** La confiance de chaque champ lu, entre 0 et 1. Facultative, même raison. */
   confianceParChamp?: Record<string, number>;
+  /**
+   * Les champs que le sudoku a lus sur cette lecture, inscrits dans la MÊME transaction :
+   * une pièce « lue » sans ses champs n'était ni complète, ni relisible.
+   */
+  champsLus?: ChampsLusAInscrire | null;
 }
 
 /** Ce qu'une relecture doit savoir avant de payer un modèle. */
@@ -1521,6 +1530,7 @@ export const capture = {
       { rows: client },
       { rows: remise },
       { rows: ttcImprime },
+      { rows: deviseDuReglement },
     ] = await Promise.all([
       db.query(
         `select id, contract, payload, flags, created_at
@@ -1664,6 +1674,12 @@ export const capture = {
           limit 1`,
         [pieceId],
       ),
+      // La devise dans laquelle elle se règle : celle que `capture.un_reglement_dit_vrai` exige.
+      db.query<{ code: string; decimales: number }>(
+        `select d.code, d.exposant as decimales
+           from ref.devises d where d.code = app.devise_de_la_piece(app.version_courante($1))`,
+        [pieceId],
+      ),
     ]);
 
     const extraction = (ex as Record<string, unknown>[])[0];
@@ -1753,7 +1769,11 @@ export const capture = {
             id: extraction["id"] as string,
             contract: extraction["contract"] as string,
             payload: payloadRendu,
-            flags: extraction["flags"] ?? [],
+            // Un constat du moteur que la personne a tranché ne se redit pas à l'écran.
+            flags: drapeauxEnVigueur(
+              extraction["flags"] as Array<{ field?: unknown; code?: unknown }> | null,
+              (prec as Array<{ champ: string }>).map((r) => r.champ),
+            ),
             createdAt: extraction["created_at"] as string,
           }
         : null,
@@ -1798,6 +1818,7 @@ export const capture = {
         ((juge as Record<string, unknown>[])[0]?.["base_proposee"] as string | null | undefined) ??
         null,
       decimalesDeLaPiece: exposantDeLaPiece,
+      deviseDuReglement: deviseDuReglement[0] ?? null,
       archive: archive[0]?.a ?? null,
       client: client[0]?.valeur ?? null,
       remiseLue: remise[0] ?? null,
@@ -1924,8 +1945,13 @@ export const capture = {
     ]);
     // Comment le pack écrit une date et un matricule, au jour de réception.
     const regles = await lireLesReglesDeLecture(db, packId, piece["recue_le"] as string);
+    // Les mots des formes juridiques : ils ne disent pas qu'un tiers est sur la pièce.
+    const formesJuridiques = [...(await motsDesFormesJuridiques(db, packId))];
 
     return {
+      formesJuridiques,
+      // Ce que cette lecture peut envoyer à un fournisseur extérieur (`envoi-externe.ts`).
+      envoi: await capture.envoiDeLaLecture(db, piece["tenant_id"] as string),
       piece: {
         id: piece["id"] as string,
         tenantId: piece["tenant_id"] as string,
@@ -2712,6 +2738,14 @@ export const capture = {
     return analyserPiece(db, pieceId);
   },
 
+  /**
+   * Relire la dernière lecture avec les règles de sa grille : ce qu'elles disent s'inscrit et se voit à
+   * la tour, sans changer l'état de la pièce. Voir `regles-de-grille/controler.ts`.
+   */
+  async controlerLesRegles(db: Requete, pieceId: string) {
+    return controlerLesRegles(db, pieceId);
+  },
+
   /** Rend la ligne inscrite (`capture.extractions`) : le journal la référence, sans la recopier. */
   async persisterLecture(
     db: Requete,
@@ -2724,6 +2758,7 @@ export const capture = {
     );
 
     await projeterLesArticles(db, input);
+    if (input.champsLus) await capture.inscrireChampsLus(db, input.champsLus);
     return { extractionId: rows[0]?.r?.extraction_id ?? null };
   },
 
@@ -2822,6 +2857,7 @@ export const capture = {
     );
 
     await projeterLesArticles(db, input, true);
+    if (input.champsLus) await capture.inscrireChampsLus(db, input.champsLus);
     return { extractionId: rows[0]?.r?.extraction_id ?? null };
   },
 
@@ -3201,6 +3237,19 @@ export const capture = {
   },
 
   /**
+   * Ce que la lecture peut envoyer à un fournisseur extérieur, pour cette organisation (sans
+   * elle, le plus strict des réglages de l'appelant). Réservée au serveur ; relue et appliquée
+   * par `malica/lecture/envoi-externe.ts`, le seul point de passage.
+   */
+  async envoiDeLaLecture(db: Requete, tenantId: string | null): Promise<string | null> {
+    const { rows } = await db.query<{ n: string | null }>(
+      "select public.lecture_envoi_externe($1) as n",
+      [tenantId],
+    );
+    return rows[0]?.n ?? null;
+  },
+
+  /**
    * La chaîne des zones en vigueur (`plateforme.reglages_zones`) : maillon par maillon, son
    * fournisseur et comment l'appeler (protocole, URL, accès, délai — jamais une clé), la dépense
    * de la période et le verdict `epuise`. Réservée au serveur.
@@ -3397,6 +3446,10 @@ export const capture = {
       : { rows: [] };
 
     const montantMineur = (v: number | string | null) => (v === null ? null : Number(v));
+    // Chaque montant se lit aux décimales de SA devise, au référentiel (R4).
+    const devises = [...new Set([...f.reglements, ...f.candidats].map((r) => r.devise))];
+    const exposants = new Map<string, number>();
+    for (const devise of devises) exposants.set(devise, await exposantDeLaDevise(db, devise));
     return {
       genre: f.genre,
       vis: f.vis,
@@ -3408,6 +3461,7 @@ export const capture = {
         moyenPar: nom.get(r.moyenCode)?.par ?? r.moyenCode,
         nomDeLaPreuve: nom.get(r.moyenCode)?.preuve ?? r.moyenCode,
         montantMineur: montantMineur(r.montantMineur),
+        decimales: exposants.get(r.devise)!,
       })),
       vaut: f.vaut,
       annulation: f.annulation
@@ -3421,6 +3475,7 @@ export const capture = {
         ...c,
         moyen: nom.get(c.moyenCode)?.moyen ?? c.moyenCode,
         montantMineur: montantMineur(c.montantMineur),
+        decimales: exposants.get(c.devise)!,
       })),
     };
   },
@@ -3584,6 +3639,55 @@ export const capture = {
     await db.query(`select public.paiement_rattacher_justificatif($1, $2)`, [paiementId, pieceId]);
   },
 
+  /** Ce qui reste dû d'une pièce : le compte de la base, que la règle d'un règlement applique. */
+  async soldeDUnePiece(db: Requete, pieceId: string): Promise<SoldeDUnePiece | null> {
+    const [{ rows }, { rows: avoirs }] = await Promise.all([
+      db.query<{
+        devise: string;
+        total: string | null;
+        eteint: string;
+        retenue: string;
+        a_verifier: boolean;
+        suivie: boolean;
+      }>(
+        `select s.devise, s.total_mineur::text as total, s.eteint_mineur::text as eteint,
+                s.retenue_mineur::text as retenue, s.retenue_a_verifier as a_verifier,
+                p.vis = 'partage' and exists (
+                  select 1 from identity.engagements g
+                   where g.pme_org_id = p.tenant_id
+                     and app.engagement_en_vigueur(g.status, g.starts_on, g.ends_on)) as suivie
+           from app.solde_de_la_piece($1) s
+           join pieces_v p on p.id = app.version_courante($1)`,
+        [pieceId],
+      ),
+      db.query<{ id: string; reference: string | null; montant: string }>(
+        `select a.avoir_id as id, x.references as reference, a.montant_mineur::text as montant
+           from app.avoirs_deduits($1) a
+           left join lateral (
+             select nullif(btrim(e.payload -> 'references' ->> 'numero'), '') as references
+               from extractions_v e where e.piece_id = a.avoir_id
+              order by e.created_at desc limit 1) x on true
+          order by a.avoir_id`,
+        [pieceId],
+      ),
+    ]);
+    const s = rows[0];
+    if (!s) return null;
+    return {
+      devise: s.devise,
+      totalMineur: s.total === null ? null : Number(s.total),
+      eteintMineur: Number(s.eteint),
+      avoirs: avoirs.map((a) => ({
+        pieceId: a.id,
+        reference: a.reference,
+        montantMineur: Number(a.montant),
+      })),
+      retenueMineur: Number(s.retenue),
+      retenueAVerifier: s.a_verifier,
+      suivieParLaComptabilite: s.suivie,
+    };
+  },
+
   /** Les paiements d'une pièce, du plus ancien au plus récent. */
   async paiementsDUnePiece(db: Requete, pieceId: string) {
     const { rows } = await db.query(
@@ -3626,12 +3730,14 @@ export const capture = {
         return Number(enUnitesExactes(brut, d));
       }),
     );
+    const exposants = await Promise.all(lignes.map((r) => decimales(r["devise"] as string)));
     return lignes.map((r, i) => ({
       id: r["id"] as string,
       moyenCode: r["moyen_code"] as string,
       montantMineur: r["montant_mineur"] === null ? null : Number(r["montant_mineur"]),
       detteEteinteMineur: dettes[i] ?? null,
       devise: r["devise"] as string,
+      decimales: exposants[i]!,
       payeLe: (r["paye_le"] as string | null) ?? null,
       justificatifPieceId: (r["justificatif_piece_id"] as string | null) ?? null,
       createdAt: (r["created_at"] as Date).toISOString(),
@@ -3709,6 +3815,7 @@ export const capture = {
       montantMineur: number;
       payeLe: string;
       reference?: string | null;
+      devise?: string;
     },
   ): Promise<string> {
     const { rows: moyen } = await db.query<{ code: string }>(
@@ -3725,7 +3832,7 @@ export const capture = {
       );
     }
     const { rows } = await db.query<{ id: string }>(
-      `select public.paiement_corriger($1, $2, $3, $4::bigint, $5::date, $6) as id`,
+      `select public.paiement_corriger($1, $2, $3, $4::bigint, $5::date, $6, $7) as id`,
       [
         input.paiementId,
         input.motifId,
@@ -3733,6 +3840,7 @@ export const capture = {
         input.montantMineur,
         input.payeLe,
         input.reference ?? null,
+        input.devise ?? null,
       ],
     );
     return rows[0]!.id;

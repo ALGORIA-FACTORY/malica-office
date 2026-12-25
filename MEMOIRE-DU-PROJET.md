@@ -882,7 +882,7 @@ La matrice v30 compte 7 lignes vertes sur 38 dans la famille OCR du périmètre 
 | S6 / S11 | Des messages techniques subsistent en `rpc.ts:201,210,221` et `refus.ts:176` ; le garde « la coque ne vend rien » ne contrôle que des noms de méthodes. Au 12/11, S1 à S4, S6 et S12 étaient fermés, S5, S8, S9 et S10 ouverts, S7 partiel. | Audit du 06/11 (historique git). | Non planifié. |
 | S8 (reste) | `POST /journal-atelier` ne demande pas d'identité, et `X-Powered-By: Express` est servi. | Audit du 06/11 (historique git). | Non planifié. |
 | G-INT-COL / G-INT-IDX | Dix colonnes n'ont pas de clé étrangère et trois cascades n'ont pas d'index (`banque.lettrage_etat`, `collab.assignments`, `collab.push_devices`). | `integrite-de-la-base.json`. | Lot D, avant purge. |
-| G-INT-PORTES | Des portes n'ont pas d'écran : `facturation.a_facturer`, `a_facturer_cabinet`, `plateforme.export_regler`, `impression_regler`, `servir_requisition`, `public.etablissement_archiver`. | `integrite-de-la-base.json`. | Non planifié. |
+| G-INT-PORTES | Des portes n'ont pas d'écran : `facturation.a_facturer`, `a_facturer_cabinet`, `plateforme.export_regler`, `impression_regler`. | `integrite-de-la-base.json`. | Non planifié. |
 | G-INT-TITRES / UI-25/11-f | Environ 48 titres de page sont figés en français dans `head()` ; le vocabulaire mêlé et des clés de refus sans traduction ont été relevés le 25/11. | `integrite-de-la-base.json` ; annexe du 25/11. | Non planifié. |
 | UX-07 | Vocabulaire : il reste à choisir le mot arabe pour « mandat » et à traiter « مكتب محاسبة » (un `it.todo`). | `le-vocabulaire-est-le-meme-partout.test.ts`. | Relecteur arabe. |
 | UX-27 | `package.json` porte la version 0.2.133, alors que 0.2.134 était attendue au pilote. | Relu au HEAD ; voir DAP-MOB-02. | Hors périmètre du GO. |
@@ -1363,7 +1363,7 @@ Le 2 décembre 2026, le CEO a décidé que la Mémoire du projet remplace toute 
 | `README.md` | README racine affiché par GitHub ; aucun code ne le lit. |
 | `apps/api/src/facturation/les-invariants-de-facturation/tracabilite.md` | lu par apps/api/src/facturation/les-invariants-de-facturation/tracabilite.test.ts:47 et :76 (readFileSync) |
 | `apps/web/public/robots.txt` | servi tel quel par l'application web (dossier public de Vite) |
-| `docs/Base de connaissance/referentielmalica20260831.tar.gz` | lu par db/corpus/charger-depuis-l-archive.mjs:30 et db/corpus/charger.ps1:33 (archive du corpus juridique) ; pas un document |
+| `docs/Base de connaissance/referentielmalica20260831.tar.gz` | lu par db/corpus/charger-depuis-l-archive.mjs (archive du corpus juridique) ; pas un document |
 | `infra/ocr/THIRD_PARTY_NOTICES.md` | copié dans l'image par infra/ocr/Dockerfile:61 (COPY ... /licenses/) |
 | `outils/jeu-algoria/rendus/*.pdf` | jeu d'essai fictif lu par apps/api/src/malica/lecture/banc-sans-ia.ts:1174 (rendus/<id>.pdf, corpus passé par .github/workflows/banc-moteur.yml:127-128) (65 fichiers) |
 | `outils/jeu-synthetique/rendus/*.pdf` | jeu d'essai fictif lu par apps/api/src/malica/lecture/banc-sans-ia.ts:1174 (rendus/<id>.pdf, corpus passé par .github/workflows/banc-moteur.yml:127-128), apps/api/src/malica/lecture/jeu-synthetique.ts:146 et outils/recette/va-et-vient.mjs:303 (45 fichiers) |

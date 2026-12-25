@@ -19,7 +19,11 @@
  * `legal.article_versions`, avec ses bornes. La recherche remonte donc toujours
  * a un texte que l'on peut relire dans la version, jamais a un resume.
  *
- *   bun db/corpus/vectoriser.mjs [--limite N]
+ *   bun db/corpus/vectoriser.mjs [--limite N] [--plafond <montant>]
+ *   bun db/corpus/vectoriser.mjs --etat     # compte, n'ecrit rien, ne paie rien
+ *
+ * Le plafond est dans la devise du tarif : le script s'arrete au premier lot qui
+ * l'atteint, et la relance reprend la. Sur un serveur : `infra/deployer.sh --corpus`.
  *
  * BUN, PAS NODE. dashscope-intl.aliyuncs.com ne se resout qu'en IPv6 (NAT64)
  * depuis ce poste : le fetch de Node expire en ETIMEDOUT, celui de Bun passe.
@@ -55,8 +59,9 @@ function env(fichier) {
   return valeurs;
 }
 
-const API = env("apps/api/.env");
-const WEB = env("apps/web/.env");
+// Dans l'image de l'API il n'y a pas de .env : compose pose les memes noms.
+const API = { ...process.env, ...env("apps/api/.env") };
+const WEB = { ...process.env, ...env("apps/web/.env") };
 
 function exiger(nom, valeur) {
   if (!valeur) throw new Error(`${nom} manquante — renseignez-la dans le .env correspondant.`);
@@ -96,9 +101,53 @@ function fragmenter(texte) {
   return morceaux;
 }
 
+/** La valeur d'une option, ou l'infini ; une option sans nombre arrete tout avant de payer. */
+function borne(args, option) {
+  if (!args.includes(option)) return Infinity;
+  const n = Number(args[args.indexOf(option) + 1]);
+  if (!(n > 0)) throw new Error(`${option} attend un nombre positif`);
+  return n;
+}
+
+/** Ce que le corpus porte, et ce que l'encodage couterait encore. Lecture seule. */
+async function etat(client, { prix, currency }) {
+  const { rows } = await client.query(
+    `select (select count(*)::int from legal.articles) as articles,
+            (select count(*)::int from legal.article_versions) as versions,
+            (select count(*)::int from legal.article_versions where source_url is null) as sans_adresse,
+            (select count(*)::int from legal.articles where source_code is null) as sans_nature,
+            (select count(*)::int from legal.articles where statut = 'indetermine') as sans_statut,
+            (select count(*)::int from legal.sondages) as sondages,
+            (select count(*)::int from legal.chunks) as fragments,
+            (select count(*)::int from legal.chunks where embedding is null) as a_encoder,
+            (select count(*)::int from legal.article_versions v
+              where not exists (select 1 from legal.chunks c where c.article_version_id = v.id))
+              as a_fragmenter,
+            (select coalesce(sum(length(coalesce(v.texte_ar, v.texte_fr))), 0)::float8
+               from legal.article_versions v
+              where not exists (select 1 from legal.chunks c where c.article_version_id = v.id))
+              + (select coalesce(sum(caracteres), 0)::float8 from legal.chunks
+                  where embedding is null) as caracteres`,
+  );
+  const e = rows[0];
+  for (const [nom, valeur] of Object.entries(e)) console.log(`${nom.padEnd(14)} ${valeur}`);
+  // Le corpus de l'archive, encode le 30 novembre 2026 : 8 099 300 jetons pour 17 829 434 caracteres.
+  const jetons = Math.ceil((e.caracteres * 8_099_300) / 17_829_434);
+  console.log(
+    `cout estime    ${((jetons / 1e6) * Number(prix)).toFixed(2)} ${currency} (${jetons} jetons environ)`,
+  );
+  if (e.versions === 0) console.log("KO : corpus vide, le conseil n'a aucun texte a citer");
+  else if (e.a_fragmenter + e.a_encoder > 0)
+    console.log(
+      "KO : corpus charge mais pas entierement encode, la recherche ne voit pas le reste",
+    );
+  else console.log("OK : corpus charge et encode");
+}
+
 async function main() {
   const args = process.argv.slice(2);
-  const limite = Number(args[args.indexOf("--limite") + 1]) || Infinity;
+  const limite = borne(args, "--limite");
+  const plafond = borne(args, "--plafond");
 
   const client = new pg.Client({
     connectionString: exiger("DATABASE_URL_ADMIN", API["DATABASE_URL_ADMIN"]),
@@ -117,6 +166,12 @@ async function main() {
   console.log(
     `modele    ${provider}/${model}  (${prix} ${currency}/Mjeton, souverain=${sovereign})`,
   );
+
+  if (args.includes("--etat")) {
+    await etat(client, { prix, currency });
+    await client.end();
+    return;
+  }
 
   const base = exiger("QWEN_BASE_URL", WEB["QWEN_BASE_URL"]);
   const cle = exiger("QWEN_API_KEY", WEB["QWEN_API_KEY"]);
@@ -171,6 +226,10 @@ async function main() {
 
   for (;;) {
     if (faits >= limite) break;
+    if ((jetons / 1e6) * Number(prix) >= plafond) {
+      console.log(`plafond de ${plafond} ${currency} atteint : arret, relancez pour reprendre.`);
+      break;
+    }
     const lot = await client.query(
       `select id, coalesce(entete || E'\n\n', '') || texte as a_encoder
          from legal.chunks where embedding is null

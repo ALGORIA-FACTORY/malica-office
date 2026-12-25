@@ -27,6 +27,8 @@ interface Ligne {
   id: string;
   moyenCode: string;
   montantMineur: number | null;
+  devise: string;
+  decimales: number;
   payeLe: string | null;
   eteint: boolean;
   justificatifPieceId: string | null;
@@ -57,6 +59,8 @@ describe("un règlement dit vrai", { skip: !BASE_CONFIGUREE }, () => {
     ttc: string | null,
     ttcDuSolveur: string | null = ttc,
     retenue: string | null = null,
+    /** La devise lue et jugée ; absente, la pièce n'en dit aucune : celle du dossier. */
+    devise: { code: string; unite: number } | null = null,
   ) {
     const p = (await rpc("capture", "enregistrer", {
       tenantId: org,
@@ -74,6 +78,7 @@ describe("un règlement dit vrai", { skip: !BASE_CONFIGUREE }, () => {
           org,
           p.id,
           JSON.stringify({
+            ...(devise === null ? {} : { currency: devise.code }),
             totals: ttcDuSolveur === null ? {} : { ttc: ttcDuSolveur },
             lines: [],
           }),
@@ -94,8 +99,11 @@ describe("un règlement dit vrai", { skip: !BASE_CONFIGUREE }, () => {
             packId,
             JSON.stringify({
               etat: "tranche",
+              ...(devise === null ? {} : { devise: devise.code }),
               montants: {
-                ttc: Math.round(Number(ttc) * 1000),
+                bases: [],
+                tva: null,
+                ttc: Math.round(Number(ttc) * (devise?.unite ?? 1000)),
                 ...(retenue === null ? {} : { retenue: Math.round(Number(retenue) * 1000) }),
               },
             }),
@@ -110,14 +118,17 @@ describe("un règlement dit vrai", { skip: !BASE_CONFIGUREE }, () => {
     moyenCode: string,
     montantMineur: number | null,
     payeLe: string | null = "2026-10-20",
+    devise = "TND",
+    reference: string | null = null,
   ) =>
     rpc("capture", "enregistrerPaiement", {
       pieceId,
       packId,
       moyenCode,
       montantMineur,
-      devise: "TND",
+      devise,
       payeLe,
+      reference,
     });
 
   const lignes = async (pieceId: string) =>
@@ -381,5 +392,262 @@ describe("un règlement dit vrai", { skip: !BASE_CONFIGUREE }, () => {
     assert.ok(motifs["inscrit_en_double"] && motifs["date_erronee"] && motifs["pas_exact"]);
     assert.equal(motifs["regle_depuis"], undefined);
     assert.equal(motifs["autre"], undefined, "« Autre raison » n'enregistrait pas sa note");
+  });
+
+  /*
+   * 25 décembre 2026 : la correction d'un règlement en euros était refusée, et un acompte en
+   * euros s'inscrivait dix fois trop grand. L'écran parlait en millimes d'une facture en centimes.
+   */
+  const EUR = { code: "EUR", unite: 100 };
+  const enEuros = (cle: string, ttc: string | null) => piece(cle, ttc, ttc, null, EUR);
+  const corriger = (paiementId: string, montantMineur: number, autre: object = {}) =>
+    rpc("capture", "corrigerPaiement", {
+      paiementId,
+      motifId: motifs["montant_errone"],
+      moyenCode: "virement",
+      montantMineur,
+      payeLe: "2026-10-13",
+      ...autre,
+    });
+  /** Un règlement d'avant la règle : inscrit tel quel, dans une autre devise que la pièce. */
+  const heriter = (pieceId: string, montant: number, devise: string) =>
+    admin(async (a) => {
+      const c = await a.connect();
+      try {
+        await c.query("begin");
+        await c.query("set local session_replication_role = replica");
+        const { rows } = await c.query<{ id: string }>(
+          `insert into capture.paiements
+             (tenant_id, vis, piece_id, moyen_code, pack_version_id, devise, montant_mineur, paye_le)
+           values ($1, 'personnel', $2, 'virement', $3, $4, $5, date '2026-10-01') returning id`,
+          [org, pieceId, packId, devise, montant],
+        );
+        await c.query("commit");
+        return rows[0]!.id;
+      } finally {
+        c.release();
+      }
+    });
+  /** La même facture, relue avec un autre total. */
+  const relire = (pieceId: string, ttcMineur: number) =>
+    admin((a) =>
+      a.query(
+        `insert into capture.analyses
+           (tenant_id, piece_id, extraction_id, pack_version_id, normalisation, controles, verdict, motifs)
+         select tenant_id, piece_id, extraction_id, pack_version_id,
+                jsonb_set(normalisation, '{montants,ttc}', to_jsonb($2::bigint)), controles, verdict, motifs
+           from capture.analyses where piece_id = $1 order by created_at desc limit 1`,
+        [pieceId, ttcMineur],
+      ),
+    );
+
+  it("la fiche dit la devise du règlement et ses décimales, et chaque règlement les siennes", async () => {
+    const euros = await enEuros("eur-fiche", "250.00");
+    const cfa = await piece("xof-fiche", "50000", "50000", null, { code: "XOF", unite: 1 });
+    const dinars = await piece("tnd-fiche", "100.000");
+    for (const [id, attendu] of [
+      [euros, { code: "EUR", decimales: 2 }],
+      [cfa, { code: "XOF", decimales: 0 }],
+      [dinars, { code: "TND", decimales: 3 }],
+    ] as const) {
+      const fiche = (await rpc("capture", "dossier", id)) as { deviseDuReglement: unknown };
+      assert.deepEqual(fiche.deviseDuReglement, attendu);
+      await regler(id, "especes", null, "2026-10-20", attendu.code);
+      const [l] = await vivants(id);
+      assert.deepEqual([l!.devise, l!.decimales], [attendu.code, attendu.decimales]);
+    }
+  });
+
+  it("un règlement en euros se corrige, au centime", async () => {
+    const id = await enEuros("eur-corriger", "250.00");
+    await regler(id, "virement", 25_000, "2026-10-20", "EUR");
+    const [ancien] = await vivants(id);
+    await corriger(ancien!.id, 12_550, { devise: "EUR" });
+    assert.deepEqual(
+      (await vivants(id)).map((l) => [l.montantMineur, l.devise]),
+      [[12_550, "EUR"]],
+    );
+  });
+
+  it("sans montant dit, le règlement prend la devise de la pièce", async () => {
+    // Le règlement groupé de plusieurs factures envoie la devise de la société à défaut.
+    const id = await enEuros("eur-groupe", "250.00");
+    await regler(id, "virement", null, "2026-10-20", "TND");
+    assert.deepEqual(
+      (await vivants(id)).map((l) => [l.montantMineur, l.devise]),
+      [[25_000, "EUR"]],
+    );
+  });
+
+  it("un montant dans une autre devise que la facture est refusé, avec ou sans total lu", async () => {
+    for (const id of [await enEuros("eur-tnd", "250.00"), await enEuros("eur-tnd-vide", null)])
+      await assert.rejects(
+        () => regler(id, "virement", 100_000, "2026-10-20", "TND"),
+        (e: unknown) => refusLisible(e)?.startsWith("refus.paiement.autre_devise") === true,
+      );
+  });
+
+  it("un règlement hérité dans une autre devise se corrige d'abord, puis le reste s'inscrit", async () => {
+    const id = await enEuros("eur-herite", "250.00");
+    const premier = await heriter(id, 100_000, "TND");
+    const second = await heriter(id, 50_000, "TND");
+    await assert.rejects(
+      () => regler(id, "virement", null, "2026-10-20", "EUR"),
+      (e: unknown) =>
+        refusLisible(e)?.startsWith("refus.paiement.reglement_en_autre_devise") === true,
+    );
+    // Sans dire la devise, la correction garderait les dinars : refusée, l'ancien vit toujours.
+    await assert.rejects(() => corriger(premier, 10_000), /paiement\.autre_devise/);
+    assert.equal((await vivants(id)).length, 2);
+    await corriger(premier, 10_000, { devise: "EUR" });
+    await corriger(second, 5_000, { devise: "EUR" });
+    await regler(id, "virement", null, "2026-10-20", "EUR");
+    assert.deepEqual(
+      (await vivants(id)).map((l) => [l.montantMineur, l.devise]),
+      [
+        [10_000, "EUR"],
+        [5_000, "EUR"],
+        [10_000, "EUR"],
+      ],
+    );
+  });
+
+  it("le total relu plus bas : la date se corrige, le montant ne monte pas", async () => {
+    const id = await piece("relu-plus-bas", "1000.000");
+    await regler(id, "virement", 1_000_000);
+    await relire(id, 800_000);
+    const [ancien] = await vivants(id);
+    await assert.rejects(() => corriger(ancien!.id, 1_000_001), /paiement\.depasse_le_total/);
+    await corriger(ancien!.id, 1_000_000);
+    const [date] = await vivants(id);
+    assert.equal(date!.payeLe, "2026-10-13");
+    await corriger(date!.id, 900_000);
+    assert.deepEqual(
+      (await vivants(id)).map((l) => l.montantMineur),
+      [900_000],
+    );
+    await assert.rejects(() => regler(id, "especes", 1), /paiement\.depasse_le_total/);
+  });
+
+  it("deux virements du même montant se distinguent par leur référence", async () => {
+    const id = await piece("deux-virements", "100.000");
+    await regler(id, "virement", 50_000, "2026-10-20", "TND", "VIR-1");
+    await assert.rejects(
+      () => regler(id, "virement", 50_000, "2026-10-20", "TND", " VIR-1 "),
+      /paiement\.en_double/,
+    );
+    await regler(id, "virement", 50_000, "2026-10-20", "TND", "VIR-2");
+    assert.equal((await vivants(id)).length, 2);
+  });
+
+  type Solde = {
+    totalMineur: number | null;
+    eteintMineur: number;
+    avoirs: Array<{ pieceId: string; montantMineur: number }>;
+    retenueMineur: number;
+    retenueAVerifier: boolean;
+    suivieParLaComptabilite: boolean;
+  };
+  const solde = async (id: string) => (await rpc("capture", "soldeDUnePiece", id)) as Solde;
+  const typer = (id: string, kind: string) =>
+    admin((a) =>
+      a.query(
+        `update capture.pieces
+            set document_kind = $2, document_kind_statut = 'confirme', vis = 'entite'
+          where id = $1`,
+        [id, kind],
+      ),
+    );
+  /** Une facture d'achat et ses avoirs rattachés. */
+  async function factureEtAvoirs(cle: string, ttc: string, ...avoirs: string[]) {
+    const facture = await piece(cle, ttc);
+    await typer(facture, "facture_achat");
+    const ids: string[] = [];
+    for (const [i, montant] of avoirs.entries()) {
+      const id = await piece(`${cle}-avoir-${i}`, montant);
+      await typer(id, "avoir");
+      await rpc("capture", "rattacher", facture, id);
+      ids.push(id);
+    }
+    return { facture, avoirs: ids };
+  }
+
+  it("un avoir rattaché réduit ce qui reste à payer", async () => {
+    const { facture, avoirs } = await factureEtAvoirs("avec-avoir", "1000.000", "150.000");
+    assert.deepEqual((await solde(facture)).avoirs, [
+      { pieceId: avoirs[0], reference: null, montantMineur: 150_000 },
+    ]);
+    // Payer la facture entière dépasserait ce qui est dû : le trop-payé reste refusé.
+    await assert.rejects(
+      () => regler(facture, "virement", 1_000_000),
+      /paiement\.depasse_le_total/,
+    );
+    await regler(facture, "virement", null);
+    assert.deepEqual(
+      (await vivants(facture)).map((l) => l.montantMineur),
+      [850_000],
+    );
+    await assert.rejects(() => regler(facture, "especes", 1), /paiement\.depasse_le_total/);
+  });
+
+  it("après un avoir, la retenue porte sur le net, et ne le dépasse pas", async () => {
+    const proposer = (paiement: string, baseReglee: string) =>
+      rpc("office", "propositionDeReglement", paiement, {
+        codes: ["RAS_MARCHES_TAUX_REDUIT_1"],
+        baseReglee,
+        justification: "Certificat RS-AVOIR",
+      }) as Promise<{ ok: boolean; raison?: string; retenue?: { montant?: string } }>;
+    // 1 100 moins un avoir de 200 : 900 à régler, dont 9 retenus et 891 versés.
+    const juste = await factureEtAvoirs("avoir-retenue", "1100.000", "200.000");
+    await regler(juste.facture, "virement", 891_000);
+    const r = await proposer((await vivants(juste.facture))[0]!.id, "900.000");
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal(r.retenue?.montant, "9.000");
+    // Les 900 versés en entier : une retenue de plus éteindrait davantage que la dette.
+    const trop = await factureEtAvoirs("avoir-trop", "1100.000", "200.000");
+    await regler(trop.facture, "virement", 900_000);
+    const refus = await proposer((await vivants(trop.facture))[0]!.id, "909.091");
+    assert.equal(refus.raison, "refus.ecriture.reglement_trop_regle", JSON.stringify(refus));
+  });
+
+  it("deux avoirs se cumulent, et un avoir ne réduit qu'une seule facture", async () => {
+    const { facture, avoirs } = await factureEtAvoirs(
+      "deux-avoirs",
+      "500.000",
+      "100.000",
+      "50.000",
+    );
+    const autre = await piece("autre-facture", "500.000");
+    await typer(autre, "facture_achat");
+    await rpc("capture", "rattacher", autre, avoirs[0]);
+    assert.deepEqual((await solde(autre)).avoirs, []);
+    await regler(facture, "virement", null);
+    assert.deepEqual(
+      (await vivants(facture)).map((l) => l.montantMineur),
+      [350_000],
+    );
+  });
+
+  it("un avoir qui couvre toute la facture ne laisse rien à régler", async () => {
+    const { facture } = await factureEtAvoirs("avoir-total", "200.000", "200.000");
+    await assert.rejects(() => regler(facture, "virement", 1), /paiement\.depasse_le_total/);
+    await assert.rejects(() => regler(facture, "virement", null));
+    assert.deepEqual(await vivants(facture), []);
+  });
+
+  it("le total payé malgré une retenue imprimée se voit ; le net, non", async () => {
+    const net = await piece("retenue-nette", "477.000", "462.720", "14.280");
+    await regler(net, "virement", null);
+    const apresLeNet = await solde(net);
+    assert.equal(apresLeNet.totalMineur, 477_000);
+    assert.equal(apresLeNet.retenueMineur, 14_280);
+    assert.equal(apresLeNet.retenueAVerifier, false);
+
+    const total = await piece("retenue-non-gardee", "477.000", "462.720", "14.280");
+    await regler(total, "virement", 477_000);
+    const apresLeTotal = await solde(total);
+    assert.equal(apresLeTotal.retenueAVerifier, true);
+    // Une société sans comptabilité : l'écran ne dit pas qu'elle est prévenue.
+    assert.equal(apresLeTotal.suivieParLaComptabilite, false);
   });
 });

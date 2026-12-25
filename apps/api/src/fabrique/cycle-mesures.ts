@@ -54,6 +54,8 @@ export const MESURES_CONNUES = [
   "exactitude_champs_critiques",
   "montants_faux_acceptes",
   "taux_abstention",
+  "champs_faux",
+  "pieces_validees",
 ] as const;
 
 /**
@@ -127,6 +129,9 @@ export function mesurer(comparaisons: readonly ComparaisonDUnExemple[]): Mesures
   let abstentions = 0;
   let montantsObserves = 0;
   let montantsFaux = 0;
+  let champsFaux = 0;
+  /** Une pièce compte UNE fois, et seulement si elle attend au moins une valeur. */
+  const piecesValidees = new Set<string>();
   const ecarts: EcartMesure[] = [];
 
   /**
@@ -153,6 +158,7 @@ export function mesurer(comparaisons: readonly ComparaisonDUnExemple[]): Mesures
     critique: boolean,
     montant: boolean,
   ): void => {
+    piecesValidees.add(pieceId);
     if (critique) critiquesAttendus += 1;
     if (montant) montantsObserves += 1;
 
@@ -161,6 +167,7 @@ export function mesurer(comparaisons: readonly ComparaisonDUnExemple[]): Mesures
         if (critique) critiquesJustes += 1;
         return;
       }
+      champsFaux += 1;
       if (montant) montantsFaux += 1;
       ecarts.push({
         pieceId,
@@ -249,6 +256,14 @@ export function mesurer(comparaisons: readonly ComparaisonDUnExemple[]): Mesures
       "montants_faux_acceptes : aucun exemple d'évaluation n'attend de montant " +
         "ni de droit hors TVA — zéro faux sur zéro observé n'est pas une réussite",
     );
+  }
+
+  if (piecesValidees.size > 0) {
+    mesures["pieces_validees"] = piecesValidees.size;
+    mesures["champs_faux"] = champsFaux;
+  } else {
+    absentes.push("pieces_validees : aucune pièce validée n'attend de valeur");
+    absentes.push("champs_faux : aucune valeur attendue, donc aucune occasion de se tromper");
   }
 
   return { mesures, absentes, exemplesComptes: comparaisons.length, ecarts };

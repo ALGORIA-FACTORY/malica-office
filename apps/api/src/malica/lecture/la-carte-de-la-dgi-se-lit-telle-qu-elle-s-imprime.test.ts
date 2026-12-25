@@ -19,6 +19,7 @@ import { lettreDeControle, normaliserMatricule } from "@malica/socle/matricule";
 import { moteurDisponible } from "@malica/sudoku";
 import type { PageToken } from "@malica/socle/ports/malica";
 
+import { porteDEnvoi } from "./envoi-externe.ts";
 import { executerRpc } from "../../rpc.ts";
 import { lireParLesMotifs } from "./hors-facture/lecture-par-motifs.ts";
 import { jetonsDuSudoku } from "./sudoku.ts";
@@ -145,6 +146,7 @@ describe(
       }) as typeof fetch;
       try {
         await lireCarteFiscale({
+          envoi: porteDEnvoi("texte_et_image"),
           dataUrl: "data:image/png;base64,AA==",
           mime: "image/png",
           regimes,

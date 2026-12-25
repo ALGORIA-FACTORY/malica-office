@@ -2,33 +2,32 @@
 // 2026). Trois passes du même corpus par le banc (`banc-des-presentations.ts`) :
 //   - actif  : la base telle quelle (l'ombre éteinte) ;
 //   - ombre  : l'interrupteur d'ombre allumé ; la sortie active doit être celle de « actif »,
-//              et la sortie d'ombre est rangée dans `sortie.ombre.lexique_des_lignes` ;
+//              et la sortie d'ombre est rangée dans `sortie.ombre.<passe>` ;
 //   - promue : les formes d'ombre passées en actif dans une base d'essai ; sa sortie doit être
 //              celle de l'ombre, et sa mesure dit ce que l'activation donnerait.
 // Le rapport : l'identité de l'actif, la cohérence ombre = promue, les transitions (issue,
 // abstention, lignes), les lignes et les taux contre la vérité du corpus, les prouvés faux, et
 // la légitimité de chaque solution qui change (jetons distincts, appuis disjoints, taux vérifiés).
 //
-//   node outils/banc-des-presentations/transitions.mjs <actif.json> <ombre.json> <promue.json> \
-//     <corpus.json> <rapport.md> [titre]
+//   node outils/banc-des-presentations/transitions.mjs --passe=<nom> <actif.json> <ombre.json> \
+//     <promue.json> <corpus.json> <rapport.md> [titre]
 import { readFileSync, writeFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 
-// `--passe=decoupe_multiple` (Lot 3) lit la passe de la découpe : sa sortie est
-// `ombre.decoupe_multiple.sortie`, et chaque morceau qu'elle cite doit être tracé dans
-// `ombre.decoupe_multiple.segments`. `--passe=rangees_candidates` (Lot 4) lit
-// `ombre.rangees_candidates`, `--passe=taux_implicites` (Lot 5) `ombre.taux_implicites`,
-// `--passe=reconciliation_globale` (Lot 6) `ombre.reconciliation_globale`,
-// `--passe=sudoku_complexe` (Lot 7) `ombre.sudoku_complexe`.
-// Par défaut : `lexique_des_lignes` (Lot 2b). Une passe de la découpe, des rangées, des
-// taux ou de la réconciliation absente vaut l'actif (rien à rejouer).
-const options = process.argv.slice(2).filter((a) => a.startsWith("--"));
-const passe =
-  options.find((a) => a.startsWith("--passe="))?.slice("--passe=".length) ?? "lexique_des_lignes";
+// `--passe=<nom>` : la passe à lire (`rangees_candidates`, `taux_implicites`,
+// `reconciliation_globale`, `sudoku_complexe`). Absente d'une sortie, elle vaut l'actif (rien à
+// rejouer).
+const passe = process.argv
+  .slice(2)
+  .find((a) => a.startsWith("--passe="))
+  ?.slice("--passe=".length);
 const [actifF, ombreF, promueF, corpusF, mdF, titre = "Transitions de l'ombre"] = process.argv
   .slice(2)
   .filter((a) => !a.startsWith("--"));
-if (!mdF) throw new Error("usage : transitions.mjs <actif> <ombre> <promue> <corpus> <rapport.md>");
+if (!mdF || !passe)
+  throw new Error(
+    "usage : transitions.mjs --passe=<nom> <actif> <ombre> <promue> <corpus> <rapport.md>",
+  );
 const lire = (f) => JSON.parse(readFileSync(f, "utf8"));
 const parId = (f) => new Map(lire(f).map((r) => [r.id, r]));
 const A = parId(actifF);
@@ -115,33 +114,12 @@ const prouvesFaux = (r) =>
       r.sortie?.champs?.[c.champ]?.statut === "prouve",
   ).length;
 
-/** La sortie d'une passe d'ombre, et les morceaux qu'elle a lus (découpe seulement). */
-const deLOmbre = (sortie) =>
-  passe === "decoupe_multiple" ? sortie?.ombre?.decoupe_multiple?.sortie : sortie?.ombre?.[passe];
-const morceauxDe = (sortie) =>
-  new Set(
-    (sortie?.ombre?.decoupe_multiple?.segments ?? []).map(
-      (s) => `${s.page}:${s.ordinal}:${s.segment}`,
-    ),
-  );
-
-/** Toutes les citations d'une sortie. */
-function citations(o, acc = []) {
-  if (Array.isArray(o)) o.forEach((x) => citations(x, acc));
-  else if (o && typeof o === "object") {
-    if ("page" in o && "ordinal" in o) acc.push(o);
-    Object.values(o).forEach((x) => citations(x, acc));
-  }
-  return acc;
-}
+/** La sortie d'une passe d'ombre. */
+const deLOmbre = (sortie) => sortie?.ombre?.[passe];
 
 /** La légitimité d'une sortie qui change : ce qu'elle doit tenir pour être retenue. */
-function legitimite(sortie, morceaux = new Set()) {
+function legitimite(sortie) {
   const defauts = [];
-  // un morceau cité doit être un morceau tracé (jeton d'origine, caractères lus)
-  for (const r of citations(sortie))
-    if (r.segment !== undefined && !morceaux.has(`${r.page}:${r.ordinal}:${r.segment}`))
-      defauts.push(`morceau ${r.page}:${r.ordinal}:${r.segment} non tracé`);
   const L = sortie?.lignes;
   if (L?.statut === "prouve" || L?.statut === "signale")
     for (const l of L.instances ?? []) {
@@ -159,7 +137,7 @@ function legitimite(sortie, morceaux = new Set()) {
     (L.instances ?? []).forEach((l, i) => {
       for (const cell of ["quantite", "prix", "montant", "remise", "taux"])
         for (const ref of l[cell]?.refs ?? []) {
-          const k = `${ref.page}:${ref.ordinal}:${ref.segment ?? 0}`;
+          const k = `${ref.page}:${ref.ordinal}`;
           const deja = vus.get(k);
           if (deja && deja !== `${i}:${cell}`) defauts.push(`jeton ${k} cité deux fois`);
           vus.set(k, `${i}:${cell}`);
@@ -198,9 +176,8 @@ for (const [id, a] of A) {
   // La sortie que le banc garde est celle du moteur, plus ce que l'adaptateur y ajoute après
   // lui (`variante`, la preuve qui a fermé) : la sortie d'ombre est celle du moteur seul.
   const { variante: _variante, ...promueDuMoteur } = sansOmbre(p.sortie) ?? {};
-  // Sans jeton à découper, la passe de découpe ne rend rien : la promue est alors l'active.
-  const ombreDuMoteur =
-    deLOmbre(o.sortie) ?? (passe !== "lexique_des_lignes" ? sansOmbre(a.sortie) : undefined);
+  // Rien à rejouer, la passe ne rend rien : la promue est alors l'active.
+  const ombreDuMoteur = deLOmbre(o.sortie) ?? sansOmbre(a.sortie);
   const { variante: _v, ...ombreSansVariante } = ombreDuMoteur ?? {};
   if (!isDeepStrictEqual(ombreSansVariante, promueDuMoteur)) incoherences++;
   const ia = a.mesure?.issue ?? a.sortie?.issue;
@@ -222,7 +199,7 @@ for (const [id, a] of A) {
   fauxActif += prouvesFaux(a);
   fauxPromue += prouvesFaux(p);
   if (!isDeepStrictEqual(sansDurees(sansOmbre(a.sortie)), sansDurees(sansOmbre(p.sortie)))) {
-    const defauts = legitimite(p.sortie, morceauxDe(o.sortie));
+    const defauts = legitimite(p.sortie);
     changees.push({
       id,
       piege: c.piege ?? c.famille,

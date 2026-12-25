@@ -48,6 +48,13 @@ export function ReglerLePlafondIa() {
           })}
         </p>
       ) : null}
+      {reglage.data?.atteints.length ? (
+        <p className={ALERTE}>
+          {t("tour.ia.atteint", {
+            noms: new Intl.ListFormat(locale).format(reglage.data.atteints),
+          })}
+        </p>
+      ) : null}
       <div className="mt-2 flex flex-col gap-2">
         <label className={TEXTE}>
           {t("tour.ia.plafond")}

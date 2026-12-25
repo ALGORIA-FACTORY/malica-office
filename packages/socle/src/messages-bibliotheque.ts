@@ -12,7 +12,7 @@ export const frBibliotheque = {
   "cab.retenue.irBase": "Assiette de la retenue IR",
   "cab.retenue.qualify": "Traitement du règlement",
   "cab.retenue.withholding": "Retenue à la source",
-  "cab.retenue.noWithholding": "Sans retenue — paiement total ou partiel",
+  "cab.retenue.noWithholding": "Sans retenue",
   "cab.retenue.grossSettled": "Part brute réglée",
   "cab.retenue.vatSettled": "TVA de cette part",
   "cab.retenue.taxEvidence": "Certificat ou justification fiscale",

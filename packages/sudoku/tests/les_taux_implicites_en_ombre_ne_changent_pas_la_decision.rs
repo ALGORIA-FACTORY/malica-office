@@ -25,7 +25,8 @@ struct Jeu {
 }
 
 fn jeu() -> Jeu {
-    serde_json::from_str(&commun::donnees("les_taux_implicites_en_ombre.json")).expect("jeu lisible")
+    serde_json::from_str(&commun::donnees("les_taux_implicites_en_ombre.json"))
+        .expect("jeu lisible")
 }
 
 fn cas(id: &str) -> Value {
@@ -43,7 +44,7 @@ fn solve(entree: &Value) -> String {
 
 fn en_ombre(entree: &Value) -> Value {
     let mut e = entree.clone();
-    e["ombre"] = json!({ "decoupe_multiple": false, "taux_implicites": true });
+    e["ombre"] = json!({ "taux_implicites": true });
     e
 }
 
@@ -134,7 +135,10 @@ fn en_ombre_le_ht_et_le_ttc_d_une_meme_ligne_donnent_son_taux() {
     // sans base par taux : seul le TTC de la rangée dit le taux de chaque ligne
     let e = cas("L5-ligne-ht-ttc");
     let o = sortie(&en_ombre(&e));
-    assert!(taux(&o).iter().all(|(code, _)| code.is_none()), "l'actif ne déduit rien");
+    assert!(
+        taux(&o).iter().all(|(code, _)| code.is_none()),
+        "l'actif ne déduit rien"
+    );
     let s = &o["ombre"]["taux_implicites"];
     assert_eq!(s["issue"], o["issue"]);
     assert_eq!(s["lignes"]["statut"], "prouve");

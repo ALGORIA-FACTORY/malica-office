@@ -33,8 +33,14 @@ test("la porte locale lance chaque commande du job atelier de la CI", () => {
   const testsRacine = JSON.parse(lire("package.json")).scripts.test;
   const commandes = commandesAtelier();
   assert.ok(commandes.length >= 4, `commandes lues : ${commandes.join(" ; ")}`);
-  const absentes = commandes.filter(
-    (c) => !porte.includes(`"${c}"`) && !testsRacine.includes(c.replace(/^node --test /, "")),
-  );
+  // Un `node --test a b` de la CI est couvert quand la racine lance a ET b, où qu'ils y soient.
+  const fichiers = new Set(testsRacine.split(/\s+/));
+  const lanceParLaRacine = (c) =>
+    c.startsWith("node --test ") &&
+    c
+      .split(/\s+/)
+      .slice(2)
+      .every((f) => fichiers.has(f));
+  const absentes = commandes.filter((c) => !porte.includes(`"${c}"`) && !lanceParLaRacine(c));
   assert.deepEqual(absentes, [], "commandes de la CI que la porte ne lance pas");
 });

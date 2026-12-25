@@ -11,7 +11,7 @@ export const enBibliotheque: MessagesDeLaBibliotheque = {
   "cab.retenue.irBase": "Income tax withholding base",
   "cab.retenue.qualify": "Payment treatment",
   "cab.retenue.withholding": "Withholding tax",
-  "cab.retenue.noWithholding": "No withholding — full or partial payment",
+  "cab.retenue.noWithholding": "No withholding",
   "cab.retenue.grossSettled": "Gross amount settled",
   "cab.retenue.vatSettled": "VAT in this amount",
   "cab.retenue.taxEvidence": "Certificate or tax justification",

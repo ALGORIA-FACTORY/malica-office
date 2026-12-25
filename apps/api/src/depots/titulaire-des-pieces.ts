@@ -9,13 +9,11 @@
  * Une requête par grandeur pour TOUTE la liste (parties, dossiers), jamais une par pièce. Un pack dont
  * la forme du matricule manque ne compare rien : la pièce ne dit rien (jamais une erreur de liste).
  */
-import { comparable } from "@malica/socle/mot-comparable";
 import { auNomDeLaSociete } from "@malica/socle/titulaire-de-la-piece";
 
 import type { Requete } from "../db.ts";
+import { motsDesFormesJuridiques } from "./formes-juridiques.ts";
 import { lireLesReglesDeLecture } from "../malica/lecture/regles-de-lecture.ts";
-
-const EN_VIGUEUR = `valid_from <= current_date and (valid_to is null or valid_to >= current_date)`;
 
 /**
  * Pour chaque pièce demandée : `true` (au nom de la société), `false` (au nom d'une autre),
@@ -83,19 +81,11 @@ export async function auNomDeLaSocieteParPiece(
         continue;
       }
       const jour = new Date().toISOString().slice(0, 10);
-      const [{ matricule }, { rows: formes }] = await Promise.all([
+      const [{ matricule }, formes] = await Promise.all([
         lireLesReglesDeLecture(db, packId, jour),
-        db.query<{ code: string; libelle: string }>(
-          `select code, libelle from ref.formes_juridiques
-            where pack_version_id = $1 and ${EN_VIGUEUR}`,
-          [packId],
-        ),
+        motsDesFormesJuridiques(db, packId),
       ]);
-      const mots = new Set<string>();
-      for (const f of formes)
-        for (const m of comparable(`${f.code} ${f.libelle}`).split(/[^\p{L}\p{N}]+/u))
-          if (m !== "") mots.add(m);
-      regles.set(jurisdiction, { format: matricule, formes: mots });
+      regles.set(jurisdiction, { format: matricule, formes });
     } catch (e) {
       // Un pack sans forme de matricule ne compare rien : la liste reste lisible.
       console.error(

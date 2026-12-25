@@ -66,6 +66,11 @@ import {
 } from "../fabrique/recette.ts";
 
 import { lireLesReglesDeLecture } from "../malica/lecture/regles-de-lecture.ts";
+import {
+  avoirPourDefautDeRecouvrement,
+  LiaisonObligatoire,
+  refusSansLiaison,
+} from "./controles-d-ecriture.ts";
 import { analyserPiece, lireLesDevises, lireParametres, nonAssujetti } from "./analyse.ts";
 import {
   categorieDeLEmetteur,
@@ -78,7 +83,9 @@ import { numeroDeDoublon, type ResultatControle } from "./controles.ts";
 import type { CoursLu } from "./cours-de-change.ts";
 import {
   lireLesNaturesDeVente,
+  naturesRetenues,
   optionDesVentes,
+  VENTE_SANS_COMPTE,
   ventilerLesVentes,
   type VentesDuDossier,
 } from "./nature-de-vente.ts";
@@ -197,11 +204,11 @@ interface ArticleDAchat {
 }
 
 /**
- * L'écriture d'un achat dont la nature n'est pas connue : ses lignes de charge gardent leur
- * montant et perdent leur compte (`COMPTE_A_CHOISIR`). Le compte du paramétrage n'était pas une
+ * L'écriture d'une pièce dont la nature n'est pas connue : ses lignes de charge ou de vente
+ * gardent leur montant et perdent leur compte (`COMPTE_A_CHOISIR`). Ce compte n'était pas une
  * proposition, c'était un repli ; `valider` refuse tant que la nature n'est pas choisie.
  */
-function sansLeCompteDuParametrage(p: ProposalResult, repli: string): ProposalResult {
+function sansLeCompteDeRepli(p: ProposalResult, repli: string): ProposalResult {
   const vider = <L extends { account_code: string }>(l: L): L =>
     l.account_code === repli ? { ...l, account_code: COMPTE_A_CHOISIR } : l;
   return {
@@ -390,6 +397,7 @@ export async function propositionDePiece(
     };
   } catch (e) {
     if (e instanceof PackUnavailable) resultat = await propositionHorsDuReferentiel(db, pieceId, e);
+    else if (e instanceof LiaisonObligatoire) resultat = await refusSansLiaison(db, e.role);
     else throw e;
   }
   const sensOrigine = await origineDuSens(db, pieceId);
@@ -977,7 +985,7 @@ export function composerLaProposition(
 
   /*
    * Une vente : le compte de chaque ligne, par la nature de ce qu'elle vend
-   * (`ventes.compte`). Ce qui ne se prouve pas va au repli, avec sa réserve.
+   * (`ventes.compte`). Ce qui ne se prouve pas laisse le compte à choisir, avec sa réserve.
    */
   const sens = normalise.document_kind;
   const ventes =
@@ -1103,8 +1111,10 @@ export function composerLaProposition(
             : "desequilibre",
       };
     const aProposer = achats?.reserve
-      ? sansLeCompteDuParametrage(proposition, repliDesAchats!)
-      : proposition;
+      ? sansLeCompteDeRepli(proposition, repliDesAchats!)
+      : ventes?.reserve
+        ? sansLeCompteDeRepli(proposition, VENTE_SANS_COMPTE)
+        : proposition;
     if (avoirSansFacture)
       return avecLesReservesDuTimbre({
         ok: true,
@@ -1405,7 +1415,7 @@ async function lireLAvoirAProposer(
   for (const x of rabais) {
     const compte = await compteDuRole(db, p.dossier, x.role_code, p.pack, null);
     if (compte === AMBIGU) throw new Error("reglage.avoirs.compte_ambigu");
-    if (!compte) throw new Error("reglage.avoirs.compte_absent");
+    if (!compte) throw new LiaisonObligatoire(x.role_code);
     comptesDeRabais.push({ prefixe: x.prefixe, compte });
   }
   return {
@@ -1658,7 +1668,9 @@ async function proposerDepuisLeJugement(
     // Le FODEC d'un achat, au coût ou au compte du pack : le réglage du
     // cabinet pour ce dossier, au jour de la pièce (R10).
     droitsAuCout: await droitsAuCout(db, reglages),
-    ventes: option ? { option, natures } : null,
+    ventes: option
+      ? { option, natures, retenues: (await naturesRetenues(db, [pieceId])).get(pieceId)! }
+      : null,
     timbre,
     avoir:
       reglageDAvoir && sens
@@ -1687,5 +1699,22 @@ async function proposerDepuisLeJugement(
     reglages,
     articles: ligne.payload["articles"],
   });
-  return mois ? { ...proposee, reserves: [...(proposee.reserves ?? []), mois] } : proposee;
+  const nonAnnulable =
+    estUnAvoir &&
+    sens === "facture_vente" &&
+    (await avoirPourDefautDeRecouvrement(db, {
+      pieceId,
+      pack,
+      jour,
+      articles: (
+        (ligne.payload["articles"] as Array<{ designation?: string | null }> | undefined) ?? []
+      ).map((a) => a.designation ?? null),
+    }));
+  const enPlus = [
+    ...(mois ? [mois] : []),
+    ...(nonAnnulable ? [{ code: "revenu_non_annulable" as const }] : []),
+  ];
+  return enPlus.length > 0
+    ? { ...proposee, reserves: [...(proposee.reserves ?? []), ...enPlus] }
+    : proposee;
 }

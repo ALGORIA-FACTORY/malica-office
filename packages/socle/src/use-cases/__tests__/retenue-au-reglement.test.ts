@@ -105,12 +105,12 @@ describe("retenue explicitement qualifiée", () => {
   });
   it("ne modifie pas une taxe d'un millime pour expliquer le net", () => {
     expect(() => constaterLaRetenue({ ...BASE, paye: "1970.001", qualification: q })).toThrow(
-      /ne correspondent/,
+      /net_et_retenues/,
     );
   });
   it("refuse la TVA retenue sans TVA connue", () => {
     expect(() => constaterLaRetenue({ ...BASE, qualification: { ...q, codes: ["TVA"] } })).toThrow(
-      /TVA/,
+      /tva_requise/,
     );
   });
 });
@@ -208,6 +208,19 @@ describe("sous le seuil, aucune question", () => {
       }),
     ).toMatchObject({ cas: "operee", montant: "50.000" });
   });
+  it("sous le seuil, un paiement groupé qui l'atteint se déclare (note commune 4/2014)", () => {
+    // Deux factures de 600 réglées par un seul virement : chacune porte sa part de la retenue.
+    const part = {
+      ...BASE,
+      ttc: "600.000",
+      paye: "591.000",
+      qualification: { ...q, baseReglee: "600.000", justification: "Virement groupé de 1 200" },
+    };
+    expect(constaterLaRetenue(part)).toMatchObject({ cas: "operee", montant: "9.000" });
+    expect(() =>
+      constaterLaRetenue({ ...part, qualification: { ...part.qualification, justification: "" } }),
+    ).toThrow(/refus\.retenue\.justification/);
+  });
   it("sous le seuil, « sans retenue » n'exige aucun texte", () => {
     expect(
       constaterLaRetenue({
@@ -225,7 +238,7 @@ describe("sous le seuil, aucune question", () => {
         paye: BASE.ttc,
         qualification: { codes: [], baseReglee: BASE.ttc, justification: "" },
       }),
-    ).toThrow(/pourquoi aucune retenue/);
+    ).toThrow(/refus\.retenue\.motif_sans_retenue/);
     expect(
       constaterLaRetenue({
         ...BASE,

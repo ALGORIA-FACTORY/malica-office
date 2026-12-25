@@ -31,6 +31,12 @@
  * n'est jamais comptée comme satisfaite (`cycle-mesures.ts`). Une date corrigée ne se cherche pas
  * dans le plan : la date dite l'emporte (10 décembre 2026), elle n'est pas forcément imprimée.
  *
+ * ================================================ LES DROITS HORS TVA ET LES CODES DE TAUX
+ *
+ * Ils viennent de l'ÉCRITURE que le comptable a validée (`ce-que-l-ecriture-valide.ts`) : un code
+ * de taux se nomme, il n'est pas imprimé ; un droit (timbre, FODEC) s'apprend à la citation de la
+ * lecture si elle imprime le montant validé, sinon au SEUL endroit du plan qui l'imprime.
+ *
  * ================================================================ LE FORMAT
  *
  * Un exemple appartient à un format (`signature_cle`) : celui des pièces de même nature du même
@@ -52,6 +58,7 @@ import { lireLesDevises } from "../scan/analyse.ts";
 import { CHAMP_DE_LA_DEVISE } from "../scan/precisions-de-lecture.ts";
 import { etatsDuDernierJugement } from "../scan/proposition.ts";
 
+import { ceQueLEcritureValide, type EcritureValidee } from "./ce-que-l-ecriture-valide.ts";
 import { CHAMPS_DE_PIECE, REFERENCES_QUI_TRANCHENT_LE_SENS } from "./recette.ts";
 import { proposerUneGeneration } from "./travaux.ts";
 
@@ -78,6 +85,10 @@ interface CitationLue {
 }
 
 export interface EntreeDeLAccord {
+  /** Les droits et les codes de taux de l'écriture validée ; `null` : aucune écriture. */
+  ecriture: EcritureValidee | null;
+  /** Le code de chaque droit que la lecture porte, à son rang (`other_charges[i]`). */
+  codesDesDroitsLus: readonly (string | null)[];
   documentKind: string | null;
   tokens: readonly PageToken[];
   citations: readonly CitationLue[];
@@ -102,6 +113,8 @@ export type BilanDeLAccord =
       signatureCle: string;
       provenance: "validation_humaine" | "correction_humaine";
       champs: Record<string, Designation>;
+      droits: Record<string, Designation>;
+      codesDeTaux: readonly string[];
       ecartes: Record<string, RaisonDEcart>;
     };
 
@@ -224,6 +237,40 @@ function situerUnMontant(
   );
 }
 
+/**
+ * Où un droit validé est imprimé. La citation de la lecture ne suffit pas : elle doit imprimer le
+ * montant de l'écriture. Un droit lu 7,000 et validé 1,000 ne s'apprend pas à cet endroit-là.
+ */
+function situerUnDroit(
+  code: string,
+  montant: string,
+  e: EntreeDeLAccord,
+): Designation | "introuvable" | "ambigu" {
+  if (!e.devise) return "introuvable";
+  const { devise } = e;
+  const cible = enMineur(montant, devise);
+  if (cible === null) return "introuvable";
+  const rangs = e.codesDesDroitsLus.flatMap((c, i) => (c === code ? [i] : []));
+  if (rangs.length === 1) {
+    const citee = designationCitee(`other_charges[${rangs[0]!}].amount`, e.citations);
+    if (typeof citee === "object") {
+      const texte = e.tokens
+        .filter(
+          (t) =>
+            t.page === citee.page &&
+            t.ordinal >= citee.ordinal &&
+            t.ordinal <= (citee.ordinalEnd ?? citee.ordinal),
+        )
+        .sort((a, b) => a.ordinal - b.ordinal)
+        .map((t) => t.text)
+        .join(" ");
+      if (lireUnMontantImprime(texte, devise).lectures.some((l) => l.mineur === cible))
+        return citee;
+    }
+  }
+  return situerUnMontant(montant, e.tokens, devise);
+}
+
 const texteNormalise = (t: string): string =>
   t.normalize("NFKC").toLocaleLowerCase("fr").replace(/\s+/gu, " ").trim();
 
@@ -305,12 +352,20 @@ export function ceQueLaPieceApprend(e: EntreeDeLAccord): BilanDeLAccord {
     if (typeof issue === "object") champs[champ] = issue;
     else ecartes[champ] = issue;
   }
+  const droits: Record<string, Designation> = {};
+  for (const [code, montant] of e.ecriture?.droits ?? []) {
+    const issue = situerUnDroit(code, montant, e);
+    if (typeof issue === "object") droits[code] = issue;
+    else ecartes[`other_charges[${code}].amount`] = issue;
+  }
   if (Object.keys(champs).length === 0) return { apprend: false, raison: "rien_a_designer" };
   return {
     apprend: true,
     signatureCle,
     provenance: corrige ? "correction_humaine" : "validation_humaine",
     champs,
+    droits,
+    codesDeTaux: e.ecriture?.codesDeTaux ?? [],
     ecartes,
   };
 }
@@ -412,6 +467,14 @@ export async function apprendreDeLAccord(db: Requete, pieceId: string): Promise<
     ordinal: Number(c.ordinal),
     ordinalEnd: c.ordinal_end === null ? null : Number(c.ordinal_end),
   }));
+  const droitsLus = Array.isArray(payload["other_charges"])
+    ? (payload["other_charges"] as Array<{ code?: unknown; label?: unknown }>)
+    : [];
+  const ecriture = await ceQueLEcritureValide(
+    db,
+    { id: pieceId, tenantId: piece.tenant_id, documentKind: piece.document_kind },
+    droitsLus,
+  );
   // La devise de la pièce, par la règle unique du dépôt (`deviseDeLaPiece`), sur les montants
   // cités, comme le jugement : une marque imprimée décide, sinon la devise lue, sinon le dossier.
   const montantsCites = plan.filter((t) =>
@@ -442,6 +505,8 @@ export async function apprendreDeLAccord(db: Requete, pieceId: string): Promise<
     documentKind: piece.document_kind,
     tokens: plan,
     citations: lues,
+    ecriture,
+    codesDesDroitsLus: droitsLus.map((d) => (typeof d.code === "string" ? d.code : null)),
     etats: await etatsDuDernierJugement(db, pieceId),
     tranches,
     corriges,
@@ -455,9 +520,12 @@ export async function apprendreDeLAccord(db: Requete, pieceId: string): Promise<
       pieceId,
       bilan.signatureCle,
       bilan.provenance,
-      // L'enveloppe des exemples (`cycle.ts`) : des champs, des droits, des codes de taux. Un
-      // exemple d'accord n'affirme rien sur les droits ni sur les taux.
-      JSON.stringify({ champs: bilan.champs, droits: {}, codes_de_taux: [] }),
+      // L'enveloppe des exemples (`cycle.ts`) : des champs, des droits, des codes de taux.
+      JSON.stringify({
+        champs: bilan.champs,
+        droits: bilan.droits,
+        codes_de_taux: bilan.codesDeTaux,
+      }),
       Object.keys(bilan.ecartes).length > 0
         ? `écartés : ${Object.entries(bilan.ecartes)
             .map(([c, r]) => `${c} (${r})`)

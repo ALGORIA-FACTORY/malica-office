@@ -4,7 +4,11 @@ import type {
 } from "../engines/banque/ecriture-de-ligne.ts";
 import type { FactureOuverte } from "../engines/banque/reglement-de-ligne.ts";
 import type { ReleveLu } from "../engines/banque/releve-a-importer.ts";
-import type { QualificationDeRetenue, TauxDeRetenue } from "../use-cases/retenue-au-reglement.ts";
+import type {
+  QualificationDeRetenue,
+  TauxDeRetenue,
+  TauxDeTva,
+} from "../use-cases/retenue-au-reglement.ts";
 /**
  * Ports du domaine. Les écrans ne connaissent que ce vocabulaire :
  * aucune requête, aucun nom de table, aucun SQL au-delà de cette frontière.
@@ -1549,6 +1553,8 @@ export interface PaiementDUnePiece {
   /** En unités mineures. Nul quand rien n'a encore été payé. */
   montantMineur: number | null;
   devise: string;
+  /** Les décimales de SA devise (`ref.devises`) : celles qui rendent son montant lisible. */
+  decimales: number;
   payeLe: string | null;
   /** La photo du talon, du ticket ou de l'avis — une pièce à part entière. */
   justificatifPieceId: string | null;
@@ -1572,6 +1578,25 @@ export interface PaiementDUnePiece {
    * dans un dossier confié, la PME annule, l'expert inscrit (24 octobre 2026).
    */
   annulationAInscrire?: string | null;
+}
+
+/**
+ * Ce qui reste dû d'une pièce, tel que la base le compte (`app.solde_de_la_piece`) : la règle qui
+ * accepte un règlement et l'écran qui le propose lisent la même chose. En unités mineures.
+ */
+export interface SoldeDUnePiece {
+  devise: string;
+  /** Le total, retenue comprise ; nul s'il n'est pas prouvé. */
+  totalMineur: number | null;
+  eteintMineur: number;
+  /** Les avoirs rattachés, déjà déduits du reste. Un avoir ne réduit qu'une facture. */
+  avoirs: Array<{ pieceId: string; reference: string | null; montantMineur: number }>;
+  /** La retenue imprimée qu'aucune écriture n'a encore constatée ; 0 sans retenue. */
+  retenueMineur: number;
+  /** Payé au-delà du net alors que la facture imprime une retenue. */
+  retenueAVerifier: boolean;
+  /** Une comptabilité tient le dossier et voit la pièce : elle est avertie. */
+  suivieParLaComptabilite: boolean;
 }
 
 /** Un code du référentiel et son libellé dans la langue de l'écran. */
@@ -1733,6 +1758,12 @@ export interface PieceDossier {
   prouves: string[];
   /** Les décimales de la devise de la pièce au référentiel (R4) ; `null` si elle n'y est pas. */
   decimalesDeLaPiece: number | null;
+  /**
+   * La devise dans laquelle la pièce se règle, celle que la base exige d'un règlement
+   * (`app.devise_de_la_piece`), et ses décimales. Elle peut différer de celle des montants
+   * affichés quand la comptabilité a écrit une facture étrangère en dinars.
+   */
+  deviseDuReglement: { code: string; decimales: number } | null;
   /**
    * Le client que la dernière lecture a nommé (`ref.grille_parties`, rôle `client`), ou `null`.
    * Sur une vente, c'est lui que l'écran nomme : l'émetteur est la société elle-même.
@@ -2124,6 +2155,8 @@ export interface ReglementAccompagne {
   nomDeLaPreuve: string;
   montantMineur: number | null;
   devise: string;
+  /** Les décimales de sa devise (`ref.devises`). */
+  decimales: number;
   payeLe: string | null;
   eteint: boolean;
 }
@@ -2134,6 +2167,8 @@ export interface CandidatAuJustificatif {
   moyen: string;
   montantMineur: number | null;
   devise: string;
+  /** Les décimales de sa devise (`ref.devises`). */
+  decimales: number;
   payeLe: string | null;
   pieceId: string;
   /** L'émetteur lu sur la pièce du règlement. */
@@ -2277,6 +2312,8 @@ export interface CaptureRepository {
   rattacherJustificatif(paiementId: string, pieceId: string): Promise<void>;
   /** Les paiements d'une pièce, du plus ancien au plus récent. */
   paiementsDUnePiece(pieceId: string): Promise<PaiementDUnePiece[]>;
+  /** Ce qui reste dû, avoirs rattachés et retenue imprimée comptés ; `null` si la pièce ne se lit pas. */
+  soldeDUnePiece(pieceId: string): Promise<SoldeDUnePiece | null>;
   /**
    * Annuler un paiement — par une ecriture nouvelle, motivee.
    *
@@ -2292,6 +2329,8 @@ export interface CaptureRepository {
     moyenCode: string;
     montantMineur: number;
     payeLe: string;
+    /** La devise du montant ; absente, celle du règlement corrigé. */
+    devise?: string;
     reference?: string | null;
   }): Promise<string>;
   /** Les motifs d'annulation du referentiel, traduits. */
@@ -2635,8 +2674,8 @@ export type RaisonSansEcriture =
   | "date_hors_referentiel";
 
 /**
- * Une réserve que la PROPOSITION porte (1er novembre 2026) : la vente rangée
- * au compte de repli, sa nature n'étant pas prouvée (`nature_de_vente`) — la
+ * Une réserve que la PROPOSITION porte (1er novembre 2026) : la vente dont le
+ * compte est à choisir, sa nature n'étant pas prouvée (`nature_de_vente`) — la
  * raison, et les désignations que le référentiel ne reconnaît pas ; ou le
  * droit imprimé au tarif d'une catégorie d'émetteur que rien ne confirme
  * (`categorie_d_emetteur`, barème daté du timbre) — le droit, la catégorie
@@ -2671,6 +2710,8 @@ export type ReserveDeProposition =
    * le qualifie avant de valider (décision du dirigeant, 13 décembre 2026).
    */
   | { code: "timbre_a_qualifier" }
+  /** Un avoir de vente motivé par un impayé : NC 03 § 25, le revenu ne s'annule pas. */
+  | { code: "revenu_non_annulable" }
   /** La qualification du timbre ne concorde pas avec le net que l'avoir imprime (14 h 37). */
   | { code: "timbre_discordant" };
 
@@ -2858,6 +2899,18 @@ export interface OfficeRepository {
    * `refus.timbre.*` (droits, saisie, écriture déjà vivante).
    */
   qualifierLeTimbre(pieceId: string, qualification: string): Promise<PropositionDePiece>;
+  /** La nature de chaque article d'une vente, et celles que la comptabilité peut choisir. */
+  naturesDeLaVente(pieceId: string, locale: string): Promise<NaturesDeLaVente>;
+  /**
+   * La nature d'un article d'une vente, choisie par la comptabilité ; `designation` nulle : toute la
+   * pièce. `pourLArticle` : elle se propose aux prochaines ventes du même article.
+   */
+  choisirLaNatureDeVente(
+    pieceId: string,
+    designation: string | null,
+    nature: string,
+    pourLArticle?: boolean,
+  ): Promise<{ id: string }>;
   /** Les qualifications du timbre d'un avoir, dans leur ordre, et leurs mots dans la langue. */
   qualificationsDuTimbre(locale: string): Promise<Array<{ code: string; libelle: string }>>;
   /** Les factures comptabilisées du même dossier et du même sens, pour un avoir. */
@@ -2928,6 +2981,31 @@ export interface OfficeRepository {
     paiementId: string,
     qualification?: QualificationDeRetenue,
   ): Promise<PropositionDeReglement>;
+  /**
+   * Saisir le cours du jour où un règlement en devise a été payé, pour l'organisation qui supervise
+   * le dossier ; rend la proposition relue. Un cours déjà appliqué ne change que par une dérogation.
+   */
+  saisirLeCoursDuReglement(
+    paiementId: string,
+    taux: string,
+    unite: number,
+    derogation?: DerogationDeCours | null,
+  ): Promise<PropositionDeReglement>;
+  /** Ce que la dernière clôture demande à une facture en devise encore ouverte ; null si rien. */
+  reevaluationDeLaPiece(pieceId: string): Promise<ReevaluationDeCloture | null>;
+  /** Inscrire la réévaluation montrée ; `valeur` est la valeur à la clôture que l'écran a lue. */
+  inscrireLaReevaluation(pieceId: string, cloture: string, valeur: string): Promise<string>;
+  /** Annuler une réévaluation par l'écriture inverse. */
+  annulerLaReevaluation(pieceId: string, cloture: string): Promise<string>;
+  /** Saisir le cours du jour de la clôture ; rend la réévaluation relue. */
+  saisirLeCoursDeCloture(
+    pieceId: string,
+    taux: string,
+    unite: number,
+    derogation?: DerogationDeCours | null,
+  ): Promise<ReevaluationDeCloture | null>;
+  /** Les factures en devise d'un dossier que sa dernière clôture laisse à réévaluer. */
+  piecesAReevaluer(tenantId: string): Promise<PieceAReevaluer[]>;
   /** Inscrire le reglement propose. Rend l'identifiant de l'ecriture. */
   proposerLeReglement(paiementId: string, qualification?: QualificationDeRetenue): Promise<string>;
   /**
@@ -3099,7 +3177,7 @@ export interface QueueItem {
   revue?: EtatDeLaRevue | null;
   /** Le sens de la pièce est connu : sans lui, aucune écriture ne se propose. */
   sensEtabli?: boolean;
-  /** Un achat dont la nature reste à choisir : son écriture ne se valide pas encore. */
+  /** Un achat ou une vente dont la nature reste à choisir : son écriture ne se valide pas encore. */
   natureAChoisir?: boolean;
   /** La devise de la pièce attend une personne : elle non plus n'est pas « prête ». */
   deviseAConfirmer?: boolean;
@@ -4991,6 +5069,23 @@ export interface NatureDUneLigne {
   proposees: Array<{ famille: string; raison: "fournisseur" | "mots" | "dossier" }>;
 }
 
+/** La nature d'un article vendu ; `designation` nulle : la pièce entière, lue sans articles. */
+export interface NatureDUnArticleVendu {
+  designation: string | null;
+  /** Nulle : personne ne sait, son compte est à choisir. */
+  nature: string | null;
+  /** La comptabilité, un motif du référentiel, ou ce qu'elle a retenu pour cet article. */
+  source: "personne" | "regle" | "habitude" | null;
+  /** Elle se propose aux prochaines ventes du même article. */
+  pourLArticle: boolean;
+}
+
+export interface NaturesDeLaVente {
+  lignes: NatureDUnArticleVendu[];
+  /** Les natures du pack et leur compte dans ce dossier, la plus utilisée d'abord. */
+  natures: Array<{ code: string; libelle: string; compte: string; laPlusUtilisee: boolean }>;
+}
+
 export interface NaturesDeLAchat {
   /** Le nom de qui a émis la pièce, corrigé s'il l'a été. */
   fournisseur: string | null;
@@ -5351,6 +5446,9 @@ export type PropositionDeReglement =
        * opérée (à quel taux, combien), due mais non opérée, ou sans objet.
        */
       tauxDisponibles: TauxDeRetenue[];
+      /** Les taux de TVA, pour un fournisseur non établi (CTVA art. 19). Vide ailleurs. */
+      tauxDeTva: TauxDeTva[];
+      /** Le total de la facture et l'argent versé, dans la devise du règlement. */
       ttc: string | null;
       paye: string;
       /**
@@ -5373,12 +5471,84 @@ export type PropositionDeReglement =
               taux: string;
               libelle: string;
               famille: "ir" | "tva";
+              /** Dans la devise du règlement ; `auJournal`, dans celle des livres. */
               montant: string;
+              auJournal?: string;
+              /** La TVA due à l'État pour un fournisseur non établi : le net versé n'en change pas. */
+              tvaDue?: { deductible: boolean };
             }>;
           }
         | { cas: "sans_objet" };
+      /** La retenue que la facture imprime et que ce règlement n'a pas gardée ; null sinon. */
+      retenueNonGardee: string | null;
+      /** Un règlement en devise : les deux cours. Null dans la devise du dossier. */
+      change: ChangeDUnReglement | null;
     }
-  | { ok: false; raison: string };
+  /** `coursASaisir` : il ne manque que le cours du jour du règlement ; celui de la facture se lit à côté. */
+  | {
+      ok: false;
+      /** La clé du refus, et ses valeurs : l'écran la dit dans la langue de la personne. */
+      raison: string;
+      coursASaisir?: CoursASaisir;
+      coursDeLaFacture?: ChangeDUnReglement["coursDeLaFacture"];
+    };
+
+/** Les deux cours d'un règlement en devise : celui de la facture inscrite, celui du jour payé. */
+export interface ChangeDUnReglement {
+  devise: string;
+  versDevise: string;
+  /** Le cours de l'écriture de la facture, pour une unité ; sa date si l'écriture la porte. */
+  coursDeLaFacture: { taux: string; date: string | null };
+  cours: { taux: string; unite: number; date: string; source: string };
+  /** La dette de la facture, dans la devise des livres : celle des seuils de retenue. */
+  detteTotale: string;
+  /** Dans la devise des livres : positif, une perte ; négatif, un gain. */
+  ecart: string;
+  /**
+   * Un exercice s'est clos entre la facture et le règlement, et la dette n'y a pas été réévaluée
+   * (NC 15). L'écran le dit, la comptabilité tranche.
+   */
+  exerciceClosDepuis: boolean;
+  /** La dette éteinte est celle de la dernière clôture, réévaluée. */
+  reevaluee: boolean;
+}
+
+/** La réévaluation d'une facture en devise à la dernière clôture : à inscrire, ou inscrite. */
+export interface ReevaluationDeCloture {
+  dossier: string;
+  cloture: string;
+  sens: "facture_achat" | "facture_vente";
+  devise: string;
+  versDevise: string;
+  /** Ce qui restait dû ce jour-là, dans la devise de la facture. */
+  montantOrigine: string;
+  /** Sa valeur dans les livres, avant et après ; `valeurApres` est nulle sans cours. */
+  valeurAvant: string;
+  valeurApres: string | null;
+  cours: { taux: string; unite: number; date: string; source: string } | null;
+  ecart: {
+    montant: string;
+    cas: "perte" | "gain";
+    compteAuDebit: string;
+    compteAuCredit: string;
+  } | null;
+  /** L'écriture vivante, si elle est inscrite. */
+  ecritureId: string | null;
+  /** Ce qui empêche de l'inscrire, ou de l'annuler si elle l'est : une clé du dictionnaire. */
+  raison: string | null;
+  coursASaisir: CoursASaisir | null;
+}
+
+/** Une facture en devise encore ouverte à la dernière clôture. */
+export interface PieceAReevaluer {
+  pieceId: string;
+  /** Nulle quand la fiche fiscale ne dit pas la date de clôture : rien ne se réévalue sans elle. */
+  cloture: string | null;
+  devise: string;
+  montant: string;
+  tiers: string | null;
+  reference: string | null;
+}
 
 // ------------------------------------------------------------------ abonnement
 /**
@@ -6772,6 +6942,145 @@ export interface ClientVuParLeSupport {
   } | null;
 }
 
+/** Un groupe de lectures en attente : un dossier, un état, une cause, au-delà du seuil d'alerte. */
+export interface LectureEnAttente {
+  tenant_id: string;
+  dossier: string;
+  /** L'état du travail (`fabrique.etat_des_travaux_v`). */
+  etat: string;
+  motif: string | null;
+  pieces: number;
+  plus_ancienne_min: number;
+  seuil_min: number;
+  alerte: boolean;
+}
+
+/** Une étape de la lecture d'une pièce : jamais un montant, au plus un code. */
+export interface EtapeDuParcours {
+  le: string;
+  etape: string;
+  issue: "ok" | "refus" | "erreur" | "ignore";
+  duree_ms: number | null;
+  repetitions: number;
+  code: string | null;
+}
+
+/** Le chemin d'une pièce dans la lecture, vu de la tour. */
+export interface ParcoursDUnePiece {
+  piece: {
+    id: string;
+    societe: string;
+    type: string | null;
+    deposee_le: string;
+    etat: string;
+    pages: number | null;
+  };
+  etapes: EtapeDuParcours[];
+  controle: ControleDansLeParcours | null;
+}
+
+/** Ce que les règles de sa grille disent de la dernière lecture d'une pièce. Signale sans bloquer. */
+export interface ControleDansLeParcours {
+  le: string;
+  grille: string;
+  /** Une personne a corrigé la pièce depuis : sa valeur l'emporte. */
+  corrigee: boolean;
+  comptes: {
+    regles: Partial<Record<"respectee" | "contredite" | "sans_objet" | "non_evaluable", number>>;
+    champs: Partial<
+      Record<
+        "lu" | "illisible" | "manquant" | "non_cherche" | "sans_objet" | "non_evaluable",
+        number
+      >
+    >;
+  };
+  /** Les règles contredites, dans les mots de la grille. */
+  regles: { code: string; texte: string }[];
+  champs: { code: string; libelle: string; issue: "manquant" | "illisible" }[];
+}
+
+/** Ce qu'une recette doit atteindre avant de lire seule : le seuil général, et celui de l'organisation. */
+export interface SeuilDeLecture {
+  code: string;
+  mesure: string;
+  sens: "min" | "max";
+  general: number;
+  propre: number | null;
+  modifiable: boolean;
+  motif: string | null;
+  arrete_le: string | null;
+}
+
+/** La dépense des modèles sur le mois civil, toutes organisations, en USD. */
+export interface DepenseIaDuMois {
+  total: number;
+  /** La somme des plafonds mensuels des fournisseurs ; `null` quand l'un d'eux se compte par jour. */
+  plafond: number | null;
+  modeles: Array<{
+    modele: string;
+    appels: number;
+    echecs: number;
+    latence_ms: number | null;
+    cout: number;
+  }>;
+}
+
+/** Une organisation dont le plafond de dépense est plus bas que le général. */
+export interface PlafondPropre {
+  organisation_id: string;
+  nom: string;
+  plafond: number;
+  depuis: string;
+}
+
+/** Trente jours de réponses de l'assistant, en nombres seulement. */
+export interface QualiteDeLAssistant {
+  justes: number;
+  fausses: number;
+  controles: Partial<Record<"retirer" | "completer" | "signaler", number>>;
+}
+
+export type AutoriteRequerante =
+  "recette_des_finances" | "controle_fiscal" | "justice" | "cnil_inpdp" | "client_lui_meme";
+export type PorteeDeRequisition = "metadonnees" | "archive" | "pieces";
+
+/** Une réquisition : deux signatures de deux opérateurs avant toute remise. */
+export interface RequisitionDeLaTour {
+  id: string;
+  societe: string;
+  autorite: AutoriteRequerante;
+  reference: string;
+  portee: PorteeDeRequisition;
+  motif: string;
+  ouverte_le: string;
+  close_le: string;
+  depose_par: string;
+  /** L'opérateur qui regarde est celui qui l'a déposée : il ne peut pas la signer aussi. */
+  depose_par_moi: boolean;
+  approuve_par: string | null;
+  approuve_le: string | null;
+  expiree: boolean;
+  servie_le: string | null;
+}
+
+/** Ce que rend la remise d'une réquisition : l'inventaire, vérifiable par empreinte. */
+export interface RequisitionServie {
+  requisition: string;
+  servie_le: string;
+  pieces: number;
+  inventaire: Array<Record<string, unknown>>;
+}
+
+/** Un établissement d'une société, vu de la tour. */
+export interface EtablissementDeLaTour {
+  id: string;
+  nom: string;
+  principal: boolean;
+  ferme_le: string | null;
+  motif: string | null;
+  pieces_en_cours: number;
+}
+
 export type EtatFacturationAuto = Record<PerimetreDeFacturation, EtatDuPerimetreDeFacturation> & {
   /**
    * Les licences que la grille ne sait pas chiffrer (offre datée d'avant la grille du 17 octobre
@@ -7152,6 +7461,45 @@ export interface TourRepository {
   catalogue(filtre: FiltreDuCatalogue): Promise<CatalogueDeLaTour>;
   /** Voir un client sans le devenir : en nombres, motif obligatoire, consultation journalisée. */
   consulterUnClient(organisationId: string, motif: string): Promise<ClientVuParLeSupport>;
+  /** Les lectures qui attendent au-delà du seuil d'alerte, par dossier, état et cause. */
+  lecturesEnAttente(): Promise<LectureEnAttente[]>;
+  /** Le chemin d'une pièce, sans montant : motif obligatoire, consultation journalisée. */
+  parcoursDUnePiece(reference: string, motif: string): Promise<ParcoursDUnePiece>;
+  seuilsDeLecture(organisationId: string): Promise<SeuilDeLecture[]>;
+  /** Poser le seuil propre d'une organisation, plus exigeant que le général ; `null` le retire. */
+  reglerSeuilDeLecture(
+    organisationId: string,
+    code: string,
+    valeur: string | null,
+    motif: string,
+  ): Promise<SeuilDeLecture[]>;
+  depenseIaDuMois(): Promise<DepenseIaDuMois>;
+  plafondsPropres(): Promise<PlafondPropre[]>;
+  /** Baisser le plafond de dépense d'une organisation, jamais au-dessus du général. */
+  reglerPlafondPropre(
+    organisationId: string,
+    plafondUsd: string,
+    motif: string,
+  ): Promise<PlafondPropre[]>;
+  retirerPlafondPropre(organisationId: string, motif: string): Promise<PlafondPropre[]>;
+  qualiteDeLAssistant(): Promise<QualiteDeLAssistant>;
+  requisitions(): Promise<RequisitionDeLaTour[]>;
+  /** Déposer une réquisition : la première signature. */
+  deposerRequisition(demande: {
+    organisationId: string;
+    autorite: AutoriteRequerante;
+    reference: string;
+    portee: PorteeDeRequisition;
+    motif: string;
+    closeLe: string;
+  }): Promise<RequisitionDeLaTour[]>;
+  /** La seconde signature, par un autre opérateur. */
+  signerRequisition(id: string): Promise<RequisitionDeLaTour[]>;
+  /** Remettre l'inventaire : la remise s'inscrit au journal du client. */
+  servirRequisition(id: string): Promise<RequisitionServie>;
+  etablissements(organisationId: string): Promise<EtablissementDeLaTour[]>;
+  /** Fermer un établissement : `archive` est faux tant que des pièces y sont en cours. */
+  fermerEtablissement(id: string, motif: string): Promise<{ archive: boolean; pieces: number }>;
   /** Accorder l'accès total à un opérateur, soi compris, motif à l'appui. */
   accorderAccesTotal(
     email: string,
@@ -7191,6 +7539,8 @@ export interface TourRepository {
     plafond_usd_par_org_mois: string;
     motif: string;
     decide_le: string;
+    /** Les organisations qui l'ont atteint ce mois-ci : leurs images ne partent plus. */
+    atteints: string[];
   } | null>;
   /** La tour règle le plafond IA : daté et motivé ; rien ne se réécrit (ANO-029). */
   reglerIa(plafondUsd: string, motif: string): Promise<unknown>;
@@ -7546,6 +7896,8 @@ export interface RecetteDeLaFabrique {
   exemples: number;
   /** Combien de champs elle désigne. `null` si la définition n'en déclare pas. */
   champs: number | null;
+  /** L'appelant peut-il activer, reprendre, suspendre, retirer ? La base le dit, pas l'écran. */
+  peutDecider: boolean;
 }
 
 /** Une décision inscrite sur une version. Elles se lisent toutes, jamais la seule dernière. */
@@ -7563,7 +7915,10 @@ export interface DeriveConstatee {
   rang: number;
   pieceId: string | null;
   nature:
-    "abstention_en_hausse" | "montant_faux_accepte" | "correction_humaine" | "signature_changee";
+    | "abstention_en_hausse"
+    | "desaccord_avec_le_modele"
+    | "correction_humaine"
+    | "signature_changee";
   mesure: unknown;
   constateeLe: string;
 }
@@ -7642,7 +7997,7 @@ export interface SurveillanceDUneVersion {
   /** `null` quand rien ne s'est exécuté : un taux sur zéro n'est pas un taux. */
   tauxAbstention: number | null;
   tolere: number | null;
-  derive: "abstention_en_hausse" | "signature_changee" | null;
+  derive: "abstention_en_hausse" | "signature_changee" | "desaccord_avec_le_modele" | null;
   suspendue: boolean;
 }
 

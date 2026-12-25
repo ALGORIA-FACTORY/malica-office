@@ -41,6 +41,7 @@ import { PanneFournisseur } from "../../fabrique/travaux-execution.ts";
 
 import { decouperEnMots, motsDuTexte } from "./mots.ts";
 import type { LectureDeCellule, LigneRelue } from "./relecture.ts";
+import type { PageLue } from "./vision.ts";
 
 /** Ce que le service rend. Le contrat tient en trois champs. */
 interface LignePaddle {
@@ -62,10 +63,15 @@ export interface ReleveDuSecondLecteur {
   millisecondes: number;
   /** La borne que le service a appliquée (plafonnée) ; absente d'un service d'avant le 11 déc. 2026. */
   cote?: number;
+  /** Les quarts de tour qui ont remis la page droite (1 à 3) ; absent d'une page lue telle quelle. */
+  quart?: number;
 }
 
-/** Le statut que le service rend pour une image qu'il ne sait pas ouvrir (`infra/ocr/service.py`). */
-const IMAGE_INDECODABLE = 415;
+/**
+ * Les statuts que le service rend quand la PIÈCE est en cause (`infra/ocr/service.py`) : une image
+ * qu'il ne sait pas ouvrir, tronquée ou de trop de pixels (415), un corps trop volumineux (413).
+ */
+const IMAGE_INDECODABLE: ReadonlySet<number> = new Set([413, 415]);
 
 /** Le délai au-delà duquel on renonce : un rattrapage qui s'éternise n'en est plus un. */
 const DELAI_MS = 120_000;
@@ -131,11 +137,11 @@ export function refermerLeCoupeCircuit(): void {
  */
 /**
  * Le service dit `{"occupe": true}` quand il lit déjà une pièce et que l'attente
- * dépasse `OCR_ATTENTE_MAX_S` (`infra/ocr/service.py`). Il est VIVANT : seule CETTE
- * pièce bascule sur l'autre lecteur ; le coupe-circuit, lui, reste fermé —
- * sinon une rafale de captures enverrait toutes les suivantes, pendant une
- * minute, sur le modèle payant. Sans autre lecteur, c'est une panne comme une
- * autre : la file durable la rejoue.
+ * dépasse `OCR_ATTENTE_MAX_S` (`infra/ocr/service.py`). Il est VIVANT : le
+ * coupe-circuit reste fermé, et la pièce ne change PAS de lecteur — une rafale
+ * de captures enverrait sinon des pages entières chez le fournisseur du modèle
+ * de vision, sans que personne ne l'ait décidé (25 décembre 2026). C'est une
+ * panne passagère comme une autre : la file durable la rejoue.
  */
 export class SecondLecteurOccupe extends PanneFournisseur {
   constructor() {
@@ -250,10 +256,10 @@ export async function lireAvecPaddle(
   } catch (e) {
     throw injoignable(e);
   }
-  // Une image que le service ne sait pas ouvrir (un HEIC brut) : c'est la PIÈCE, pas le
+  // Une image que le service ne sait pas ouvrir (abîmée, format inconnu) : c'est la PIÈCE, pas le
   // service. Un code, et surtout pas une panne : le coupe-circuit écarterait PaddleOCR de
   // toutes les pièces pendant une minute (audit OCR du 8 décembre 2026, E-03).
-  if (reponse.status === IMAGE_INDECODABLE) throw new Error("lecture.format_illisible");
+  if (IMAGE_INDECODABLE.has(reponse.status)) throw new Error("lecture.format_illisible");
   if (!reponse.ok || !reponse.body) {
     throw panneDuService(`second lecteur : ${String(reponse.status)}`);
   }
@@ -286,6 +292,7 @@ export async function lireAvecPaddle(
     modele: complete.modele ?? "paddleocr",
     millisecondes: complete.millisecondes ?? 0,
     ...(entierPositif(complete.cote) ? { cote: complete.cote } : {}),
+    ...(entierPositif(complete.quart) ? { quart: complete.quart } : {}),
   };
 }
 
@@ -307,6 +314,8 @@ export interface BornesDeRelecture {
   readonly arabe?: boolean;
   /** La page a été lue la feuille cadrée (`/lire?cadrer=1`) : la relecture refait ce cadre. */
   readonly cadrer?: boolean;
+  /** Les quarts de tour qui ont remis la page droite (`PageLue.quart`) : la relecture les refait. */
+  readonly quart?: number;
   /**
    * Chercher les lignes DANS chaque boîte avant de les reconnaître (19 décembre 2026) : deux
    * lignes que `/lire` avait fondues en une (le matricule par-dessus son intitulé) se séparent ;
@@ -315,6 +324,20 @@ export interface BornesDeRelecture {
   readonly detecter?: boolean;
   /** Effacer les filets continus du tableau dans chaque boîte avant de la relire. */
   readonly effacerTraits?: boolean;
+}
+
+/**
+ * La géométrie de la page que `/lire` a lue, telle que la relecture doit la refaire : sa borne,
+ * son cadre, ses quarts de tour. Une seule fonction la porte, pour tout appel à `/relire`.
+ */
+export function geometrieDeLaPage(
+  page: PageLue,
+): Pick<BornesDeRelecture, "coteLue" | "cadrer" | "quart"> {
+  return {
+    coteLue: page.cote,
+    ...(page.cadrer ? { cadrer: true } : {}),
+    ...(page.quart ? { quart: page.quart } : {}),
+  };
 }
 
 /**
@@ -348,6 +371,7 @@ export async function relireDesCellules(
       cote: bornes.cote,
       ...(bornes.arabe ? { arabe: true } : {}),
       ...(bornes.cadrer ? { cadrer: true } : {}),
+      ...(bornes.quart ? { quart: bornes.quart } : {}),
       ...(bornes.detecter ? { detecter: true } : {}),
       ...(bornes.effacerTraits ? { effacer_traits: true } : {}),
     }),
@@ -436,6 +460,8 @@ interface TempsDeLecture {
   millisecondes?: number;
   /** La borne appliquée (`?cote=N`, plafonnée par le service) ; absente d'un service d'avant. */
   cote?: number;
+  /** Les quarts de tour qui ont remis l'image droite avant de la lire ; absents sans eux. */
+  quart?: number;
 }
 
 /** Les temps d'une réponse en lignes JSON, à mesure qu'ils arrivent. */

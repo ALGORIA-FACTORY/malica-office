@@ -52,7 +52,10 @@ import { tvaDesExtraits } from "@malica/socle/engines/tva/des-extraits";
 import type {
   DeclarationTva,
   JournalDuJour,
+  PieceAReevaluer,
   PropositionDePiece,
+  PropositionDeReglement,
+  ReevaluationDeCloture,
   RegleDeChangeDuDossier,
   TaxRate,
 } from "@malica/socle/ports/repositories";
@@ -1072,6 +1075,386 @@ describe("une facture en devise se convertit", { skip: !BASE_CONFIGUREE }, () =>
         valeurs: [{ code: "change.recul_jours", valeur: "9" }],
       }),
       /refus\.reglage_comptable\.droits/,
+    );
+  });
+
+  // --- Le règlement d'une facture en devise (25 décembre 2026) -----------------------------------
+  type ReglementOk = Extract<PropositionDeReglement, { ok: true }>;
+  type ReglementRefus = Extract<PropositionDeReglement, { ok: false }>;
+  /** Une facture de 1 190,00 € au journal, au cours donné. */
+  const auJournal = async (date: string, cours: string) => {
+    const id = await transmise({ date });
+    await cabinetFait("office.saisirLeCoursDeLaPiece", id, cours, 1);
+    const r = await proposee(id);
+    await cabinetFait("office.valider", id, r.empreinte);
+    return id;
+  };
+  const regler = (id: string, montantMineur: number | null, payeLe: string) =>
+    pmeFait("capture.enregistrerPaiement", {
+      pieceId: id,
+      packId,
+      moyenCode: "virement",
+      montantMineur,
+      devise: "EUR",
+      payeLe,
+    }) as Promise<string>;
+  const propositionDuReglement = (paiement: string) =>
+    cabinetFait("office.propositionDeReglement", paiement) as Promise<PropositionDeReglement>;
+  /** Au-delà du seuil de retenue, la comptabilité dit d'abord qu'il n'y en a pas. */
+  const inscrire = async (paiement: string) =>
+    (await cabinetFait("office.inscrireLeReglement", paiement, {
+      codes: [],
+      baseReglee: ((await propositionDuReglement(paiement)) as ReglementOk).paye,
+      justification: "Fournisseur étranger, sans retenue",
+    })) as string;
+  const enBref = (r: PropositionDeReglement) =>
+    (r as ReglementOk).ecriture.lignes.map((l) => [l.account_code, l.debit, l.credit]);
+
+  it("un règlement en devise demande son cours, puis solde la dette et dit la perte de change", async () => {
+    const avant = await transmise({ date: "2026-10-01" });
+    const tropTot = await regler(avant, null, "2026-10-02");
+    const sansFacture = (await propositionDuReglement(tropTot)) as ReglementRefus;
+    assert.equal(sansFacture.ok, false);
+    assert.equal(sansFacture.raison, "refus.ecriture.reglement_facture_d_abord");
+    assert.equal(sansFacture.coursASaisir, undefined);
+
+    const id = await auJournal("2026-10-05", "3.3000");
+    const paiement = await regler(id, null, "2026-10-12");
+    const r = (await propositionDuReglement(paiement)) as ReglementRefus;
+    assert.equal(r.ok, false);
+    assert.deepEqual(r.coursASaisir, {
+      devise: "EUR",
+      versDevise: "TND",
+      jour: "2026-10-12",
+      source,
+    });
+    assert.deepEqual(r.coursDeLaFacture, { taux: "3.3", date: "2026-10-05" });
+    // Ni un autre cabinet ni la société, qui a confié ses livres, ne fixent ce cours.
+    await assert.rejects(
+      rpc(autreExpert, "office.saisirLeCoursDuReglement", paiement, "3.4000", 1),
+      /refus\./,
+    );
+    const juge = (await cabinetFait(
+      "office.saisirLeCoursDuReglement",
+      paiement,
+      "3.4000",
+      1,
+    )) as ReglementOk;
+    assert.equal(juge.ok, true, JSON.stringify(juge));
+    // 1 190,00 € : une dette de 3 927,000 au cours de la facture, 4 046,000 sortis de la banque.
+    const montants = enBref(juge).map(([, d, c]) => [d, c]);
+    assert.deepEqual(montants, [
+      ["3927.000", "0.000"],
+      ["119.000", "0.000"],
+      ["0.000", "4046.000"],
+    ]);
+    assert.match(enBref(juge)[1]![0]!, /^6/, "une perte de change est une charge");
+    assert.equal(juge.ecriture.devise, "TND");
+    assert.deepEqual(juge.change, {
+      devise: "EUR",
+      versDevise: "TND",
+      coursDeLaFacture: { taux: "3.3", date: "2026-10-05" },
+      cours: { taux: "3.4", unite: 1, date: "2026-10-12", source },
+      detteTotale: "3927.000",
+      ecart: "119.000",
+      exerciceClosDepuis: false,
+      reevaluee: false,
+    });
+
+    const ecriture = await inscrire(paiement);
+    const lignes = await lignesInscrites(ecriture);
+    // Seule la trésorerie garde sa conversion : la dette est au cours de la facture.
+    const converties = lignes.filter((l) => l.devise_origine !== null);
+    assert.equal(converties.length, 1);
+    assert.equal(converties[0]!.credit, "4046.000");
+    assert.equal(Number(converties[0]!.montant_origine), 1190);
+    // Inscrit : son cours est le sien.
+    await assert.rejects(
+      cabinetFait("office.saisirLeCoursDuReglement", paiement, "3.5000", 1),
+      /refus\.cours\.ecriture_vivante/,
+    );
+
+    // Un autre règlement du même jour déroge au cours : celui qui est inscrit garde le sien.
+    const autre = await auJournal("2026-10-07", "3.3000");
+    const voisin = await regler(autre, null, "2026-10-12");
+    const deroge = (await cabinetFait("office.saisirLeCoursDuReglement", voisin, "3.6000", 1, {
+      motif: "Cours de la banque",
+      portee: "dossier",
+    })) as ReglementOk;
+    assert.equal(deroge.change?.cours.taux, "3.6");
+    const garde = (await propositionDuReglement(paiement)) as ReglementOk;
+    assert.deepEqual(garde.change, juge.change);
+  });
+
+  it("deux acomptes à deux cours : le dernier solde la dette au millime, avec un gain", async () => {
+    const id = await auJournal("2026-10-06", "3.3333");
+    const dette = 1190 * 3.3333;
+    const premier = await regler(id, 33_333, "2026-10-13");
+    await cabinetFait("office.saisirLeCoursDuReglement", premier, "3.2000", 1);
+    const e1 = await inscrire(premier);
+    const second = await regler(id, null, "2026-10-14");
+    await cabinetFait("office.saisirLeCoursDuReglement", second, "3.1000", 1);
+    const e2 = await inscrire(second);
+    let eteinte = 0;
+    for (const e of [e1, e2]) {
+      const l = await lignesInscrites(e);
+      const somme = (k: "debit" | "credit") => l.reduce((t, x) => t + Number(x[k]), 0);
+      assert.equal(somme("debit").toFixed(3), somme("credit").toFixed(3));
+      eteinte += Number(l[0]!.debit);
+    }
+    assert.equal(
+      eteinte.toFixed(3),
+      dette.toFixed(3),
+      "le fournisseur est soldé au dernier chiffre",
+    );
+  });
+
+  // --- La retenue d'un fournisseur étranger, et la clôture (25 décembre 2026) ---------------------
+
+  const payee = async (id: string, montantMineur: number | null, jour: string, cours: string) => {
+    const paiement = await regler(id, montantMineur, jour);
+    await cabinetFait("office.saisirLeCoursDuReglement", paiement, cours, 1);
+    return paiement;
+  };
+  const proposerAvec = (paiement: string, q: Record<string, unknown>) =>
+    cabinetFait("office.propositionDeReglement", paiement, {
+      baseReglee: "1190.00",
+      justification: "Contrat de service",
+      ...q,
+    }) as Promise<PropositionDeReglement>;
+  const soldees = async (ecritures: string[]) => {
+    const { rows } = await admin.query<{ code: string; solde: string }>(
+      `select account_code as code, sum(debit - credit)::text as solde
+         from socle.ecriture_lignes where ecriture_id = any($1::uuid[])
+        group by 1 order by 1`,
+      [ecritures],
+    );
+    return Object.fromEntries(rows.map((r) => [r.code, r.solde]));
+  };
+  const ecrituresDe = async (id: string) =>
+    (
+      await admin.query<{ id: string }>(
+        `select id from socle.ecritures where piece_id = $1 and status = 'booked'
+         union
+         select e.id from socle.reevaluations_de_change r
+           join socle.ecritures e on e.id = r.ecriture_id or e.reverses_id = r.ecriture_id
+          where r.piece_id = $1`,
+        [id],
+      )
+    ).rows.map((r) => r.id);
+
+  it("la retenue et la TVA d'un non-résident se convertissent au cours du règlement", async () => {
+    const id = await auJournal("2026-10-08", "3.3000");
+    const paiement = await payee(id, 97_758, "2026-10-15", "3.4200");
+    const q = { codes: ["RAS_NON_RESIDENTS_GENERAL", "rs_tva_non_etabli"], codeTva: "TVA19" };
+    const r = (await proposerAvec(paiement, q)) as ReglementOk;
+    assert.equal(r.ok, true, JSON.stringify(r));
+    // Impôt : 15 % de 1 190,00 + 226,10 de TVA due ; la TVA ne change rien au net versé.
+    assert.deepEqual(
+      r.retenue.cas === "operee" && r.retenue.retenues.map((x) => [x.montant, x.auJournal]),
+      [
+        ["212.42", "726.476"],
+        ["226.10", "773.262"],
+      ],
+    );
+    const lignes = enBref(r).map((l) => l.slice(1));
+    assert.deepEqual(
+      lignes.map((l) => l.join("|")).sort(),
+      [
+        "0.000|3343.324",
+        "0.000|726.476",
+        "0.000|773.262",
+        "142.800|0.000",
+        "3927.000|0.000",
+        "773.262|0.000",
+      ].sort(),
+    );
+    // Sans le taux de TVA, ou à un taux de convention plus haut que le général : refusé.
+    const sansTaux = { codes: q.codes };
+    await assert.rejects(async () => {
+      const x = (await proposerAvec(paiement, sansTaux)) as ReglementRefus;
+      if (!x.ok) throw new Error(x.raison);
+    }, /refus\.retenue\.tva_requise/);
+    const conventionHaute = (await proposerAvec(paiement, {
+      ...q,
+      tauxConvention: "0.2",
+    })) as ReglementRefus;
+    assert.equal(conventionHaute.raison, "refus.retenue.taux_de_convention");
+
+    const ecriture = (await cabinetFait("office.inscrireLeReglement", paiement, {
+      baseReglee: "1190.00",
+      justification: "Contrat de service",
+      ...q,
+    })) as string;
+    const converties = (await lignesInscrites(ecriture)).filter((l) => l.devise_origine !== null);
+    assert.equal(converties.length, 4, "la banque, l'impôt et la TVA des deux côtés");
+    // La facture est soldée : rien ne reste à payer.
+    const { rows } = await sousIdentite(expert.id, (db) =>
+      db.query<{ eteinte: string }>(`select app.dette_eteinte($1)::text as eteinte`, [paiement]),
+    );
+    assert.equal(rows[0]!.eteinte, "1190.00");
+    const mois = (await cabinetFait("office.retenuesDuMois", pme, "2026-10-01")) as Array<{
+      ecritureId: string;
+      montant: string;
+    }>;
+    assert.deepEqual(
+      mois
+        .filter((x) => x.ecritureId === ecriture)
+        .map((x) => x.montant)
+        .sort(),
+      ["726.476", "773.262"],
+    );
+  });
+
+  it("un régime fiscal privilégié retient 25 %, et sa TVA ne se déduit pas ; une convention abaisse le taux", async () => {
+    const id = await auJournal("2026-10-09", "3.3000");
+    const paiement = await payee(id, 83_598, "2026-10-16", "3.3000");
+    const r = (await proposerAvec(paiement, {
+      codes: ["RAS_PARADIS_FISCAL_MAJORATION", "rs_tva_non_etabli"],
+      codeTva: "TVA19",
+    })) as ReglementOk;
+    assert.equal(r.ok, true, JSON.stringify(r));
+    const tva = r.ecriture.lignes.find((l) => l.debit === "746.130")!;
+    assert.match(tva.account_code, /^6/, "une TVA non déductible est une charge");
+
+    const autre = await auJournal("2026-10-20", "3.3000");
+    const conventionne = await payee(autre, 107_100, "2026-10-21", "3.3000");
+    const c = (await proposerAvec(conventionne, {
+      codes: ["RAS_NON_RESIDENTS_GENERAL"],
+      tauxConvention: "0.1",
+    })) as ReglementOk;
+    assert.equal(c.ok, true, JSON.stringify(c));
+    assert.equal(c.retenue.cas === "operee" && c.retenue.montant, "119.00");
+    await cabinetFait("office.inscrireLeReglement", conventionne, {
+      codes: ["RAS_NON_RESIDENTS_GENERAL"],
+      tauxConvention: "0.1",
+      baseReglee: "1190.00",
+      justification: "Certificat de résidence fiscale",
+    });
+    assert.equal((await soldees(await ecrituresDe(autre)))["4011"] ?? "0.000", "0.000");
+  });
+
+  it("une dette ouverte à la clôture se réévalue ; le règlement part de sa nouvelle valeur", async () => {
+    // Sans date de clôture sur la fiche fiscale, la dette ouverte est nommée quand même.
+    const ouverte = await auJournal("2026-08-19", "3.3000");
+    const sansDate = (await cabinetFait("office.piecesAReevaluer", pme)) as PieceAReevaluer[];
+    assert.ok(sansDate.length > 0 && sansDate.every((p) => p.cloture === null));
+    assert.equal(sansDate.find((p) => p.pieceId === ouverte)?.montant, "1190.00");
+    await admin.query(
+      `insert into identity.fiches_fiscales (tenant_id, cloture_exercice, source, valid_from, created_by)
+       values ($1, '09-30', 'saisie', '2026-01-01', $2)`,
+      [pme, dirigeant.id],
+    );
+    const lire = (id: string) =>
+      cabinetFait("office.reevaluationDeLaPiece", id) as Promise<ReevaluationDeCloture | null>;
+    const aFaire = async () =>
+      ((await cabinetFait("office.piecesAReevaluer", pme)) as PieceAReevaluer[]).map(
+        (p) => p.pieceId,
+      );
+    const id = await auJournal("2026-08-20", "3.3000");
+    const sansCours = (await lire(id))!;
+    assert.equal(sansCours.raison, "refus.reevaluation.cours_a_saisir");
+    assert.equal(sansCours.coursASaisir?.jour, "2026-09-30");
+    assert.ok((await aFaire()).includes(id));
+
+    const r = (await cabinetFait(
+      "office.saisirLeCoursDeCloture",
+      id,
+      "3.3500",
+      1,
+    )) as ReevaluationDeCloture;
+    assert.equal(r.valeurAvant, "3927.000");
+    assert.equal(r.valeurApres, "3986.500");
+    assert.deepEqual([r.ecart?.montant, r.ecart?.cas], ["59.500", "perte"]);
+    // La société a confié ses livres, et un autre cabinet n'est pas le sien.
+    await assert.rejects(
+      rpc(autreExpert, "office.inscrireLaReevaluation", id, r.cloture, r.valeurApres),
+      /refus\./,
+    );
+    await assert.rejects(
+      cabinetFait("office.inscrireLaReevaluation", id, r.cloture, "3999.000"),
+      /refus\.reevaluation\.a_relire/,
+    );
+    const ecriture = (await cabinetFait(
+      "office.inscrireLaReevaluation",
+      id,
+      r.cloture,
+      r.valeurApres,
+    )) as string;
+    assert.equal(
+      await cabinetFait("office.inscrireLaReevaluation", id, r.cloture, r.valeurApres),
+      ecriture,
+      "redemander rend la même écriture",
+    );
+    assert.equal((await lire(id))!.ecritureId, ecriture);
+    assert.ok(!(await aFaire()).includes(id));
+
+    // Ce dont elle part ne bouge plus : la facture ne se retourne qu'après l'avoir annulée.
+    const motif = (
+      await admin.query<{ id: string }>(
+        `select id from ref.rejet_motifs where active and usage = 'retour' order by code limit 1`,
+      )
+    ).rows[0]!.id;
+    await assert.rejects(
+      cabinetFait("supervision.retourner", {
+        pieceId: id,
+        motifId: motif,
+        note: "À revoir.",
+      }),
+      /refus\.reevaluation\.annuler_d_abord/,
+    );
+
+    // Le règlement éteint 3 986,500, pas 3 927,000 : la perte d'avant la clôture est déjà passée.
+    const paiement = await payee(id, null, "2026-10-22", "3.4200");
+    const p = (await propositionDuReglement(paiement)) as ReglementOk;
+    assert.equal(p.change?.reevaluee, true);
+    assert.equal(p.change?.exerciceClosDepuis, false);
+    assert.equal(p.change?.ecart, "83.300");
+
+    // Annuler inscrit l'inverse ; puis on la passe à nouveau.
+    await cabinetFait("office.annulerLaReevaluation", id, r.cloture);
+    assert.equal((await lire(id))!.ecritureId, null);
+    const sans = (await propositionDuReglement(paiement)) as ReglementOk;
+    assert.equal(sans.change?.ecart, "142.800");
+    assert.equal(sans.change?.exerciceClosDepuis, true);
+    await cabinetFait("office.inscrireLaReevaluation", id, r.cloture, r.valeurApres);
+
+    await inscrire(paiement);
+    // Un règlement part d'elle : elle ne s'annule plus sous lui.
+    assert.equal((await lire(id))!.raison, "refus.reevaluation.reglement_inscrit");
+    await assert.rejects(
+      cabinetFait("office.annulerLaReevaluation", id, r.cloture),
+      /refus\.reevaluation\.reglement_inscrit/,
+    );
+    const comptes = await soldees(await ecrituresDe(id));
+    const tiers = Object.entries(comptes).filter(([c]) => c.startsWith("40"));
+    assert.ok(tiers.length > 0 && tiers.every(([, s]) => Number(s) === 0), JSON.stringify(comptes));
+  });
+
+  it("un règlement d'avant la clôture s'inscrit d'abord, et la facture réévaluée ne bouge plus", async () => {
+    const id = await auJournal("2026-08-21", "3.3000");
+    const acompte = await payee(id, 19_000, "2026-08-25", "3.3100");
+    const lire = () =>
+      cabinetFait("office.reevaluationDeLaPiece", id) as Promise<ReevaluationDeCloture | null>;
+    assert.equal((await lire())!.raison, "refus.reevaluation.reglements_d_abord");
+    await inscrire(acompte);
+    const r = (await lire())!;
+    assert.equal(r.raison, null, JSON.stringify(r));
+    assert.equal(r.montantOrigine, "1000.00");
+    assert.deepEqual([r.valeurAvant, r.valeurApres], ["3300.000", "3350.000"]);
+    await cabinetFait("office.inscrireLaReevaluation", id, r.cloture, r.valeurApres);
+    // Deux règlements après la clôture : la dette réévaluée se solde au dernier chiffre.
+    for (const [montant, jour, cours] of [
+      [33_333, "2026-10-23", "3.4000"],
+      [null, "2026-10-26", "3.3000"],
+    ] as const)
+      await inscrire(await payee(id, montant, jour, cours));
+    const comptes = await soldees(await ecrituresDe(id));
+    assert.ok(
+      Object.entries(comptes)
+        .filter(([c]) => c.startsWith("40"))
+        .every(([, s]) => Number(s) === 0),
+      JSON.stringify(comptes),
     );
   });
 });

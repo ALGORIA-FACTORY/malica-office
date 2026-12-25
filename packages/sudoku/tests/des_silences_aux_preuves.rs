@@ -85,6 +85,17 @@ fn une_mention_d_exoneration_en_plusieurs_jetons_s_annonce() {
     );
 }
 
+/// La mention vaut la phrase imprimée, pas le seul mot qui l'annonce.
+#[test]
+fn une_mention_d_exoneration_se_lit_en_entier() {
+    let lues = conforme("algoria-036", "mention_suspension_exoneration");
+    assert!(!lues.is_empty());
+    assert!(
+        lues.iter().all(|m| m == "Opération exonérée de TVA"),
+        "{lues:?}"
+    );
+}
+
 #[test]
 fn une_solution_qui_partage_un_jeton_n_est_pas_une_seconde_lecture() {
     prouvee_juste("algoria-036");

@@ -39,6 +39,29 @@ describe("le bouton « C'est bon »", () => {
     expect(onBon).toHaveBeenCalledOnce();
   });
 
+  it("sans date : l'indiquer est le geste principal, continuer sans elle reste offert", () => {
+    const onIndiquer = vi.fn();
+    const { onBon } = poser({
+      manque: { libelle: "Indiquer la date", onIndiquer, sansLui: "Continuer sans date" },
+    });
+    expect(screen.queryByRole("button", { name: "pme.capture.verif.suivante" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Indiquer la date" }));
+    expect(onIndiquer).toHaveBeenCalledOnce();
+    expect(onBon).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Continuer sans date" }));
+    expect(onBon).toHaveBeenCalledOnce();
+  });
+
+  it("un total absent : le geste qui le donne remplace « C'est bon », sans passe-droit", () => {
+    poser({
+      alerte: { code: "total_absent", niveau: "bloque" },
+      manque: { libelle: "Indiquer le total", onIndiquer: vi.fn() },
+    });
+    expect(screen.getByRole("button", { name: "Indiquer le total" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "pme.capture.verif.suivante" })).toBeNull();
+    expect(screen.getByRole("button", { name: "pme.verif.passer" })).toBeTruthy();
+  });
+
   it("dit « C'est bon » sur la dernière pièce", () => {
     poser({ derniere: true });
     expect(screen.getByRole("button", { name: "pme.capture.verif.bon" })).toBeTruthy();

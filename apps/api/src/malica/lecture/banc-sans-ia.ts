@@ -39,6 +39,10 @@
  * Le banc échoue (code 1) dès qu'une valeur affirmée est fausse, qu'une valeur est
  * inventée ou que les parties sont échangées : zéro est la seule mesure acceptée.
  *
+ * `--verrou <fichier json>` : la CI, à chaque PR. Le banc échoue alors sur tout ÉCART à l'état
+ * verrouillé (`verrou-du-banc.ts`) : les fautes déjà connues y sont nommées, une de plus bloque.
+ * `--ecrire-verrou` l'écrit au lieu de le comparer.
+ *
  * ============================================================ LE LECTEUR
  *
  * `--lecteur paddle` (le défaut) : le relevé de production, PaddleOCR sur CPU, aucun
@@ -122,6 +126,8 @@ import { lireLesReglesDeLecture } from "./regles-de-lecture.ts";
 import type { PageToken } from "./token-plan.ts";
 import { relever } from "./vision.ts";
 import { promouvoirLOmbre } from "./ombre-promue.ts";
+import { jetonsDeLaZone, type DemandeHauteDefinition } from "./relecture-haute-definition.ts";
+import { ecartsAuVerrou, etatDuBanc, type VerrouDuBanc } from "./verrou-du-banc.ts";
 
 export { promouvoirLOmbre };
 import { modeleOcr } from "../modeles.ts";
@@ -326,11 +332,14 @@ function latins(s: string): string {
   return s.replace(/[٠-٩]/gu, (c) => String(c.charCodeAt(0) - 0x0660));
 }
 
-/** Un identifiant : lettres et chiffres seuls, en majuscules. */
+/**
+ * Un identifiant : lettres et chiffres seuls, en majuscules. Les lettres arabes restent : un mot
+ * voisin collé au numéro (« 001827فاتورة ») est une faute, et se comptait juste.
+ */
 const identifiantNormal = (v: unknown) =>
   latins(String(v))
     .toUpperCase()
-    .replace(/[^A-Z0-9]/gu, "");
+    .replace(/[^\p{L}\p{N}]/gu, "");
 
 /**
  * La vérité d'un identifiant sans le libellé que sa saisie a gardé en tête (« N° 1547 ») :
@@ -707,6 +716,45 @@ async function confirmerLEnTete(
   return confirmes.some((t, i) => t !== tokens[i]) ? confirmes : tokens;
 }
 
+/**
+ * La zone que le moteur demande de relire en grand, relue par le second lecteur quand
+ * `lecture.relecture_haute_definition` vaut 1, et gardée aux conditions de la production
+ * (`relectureRetenue`). `null` : éteinte, sans demande, ou rien gardé.
+ */
+async function relireLaZoneSignalee(
+  piece: PieceDuBanc,
+  tokens: PageToken[],
+  avant: SortieDuSudoku,
+  contexte: ContexteDuSudoku,
+  demande: DemandeHauteDefinition | undefined,
+  resoudreLePlan: (plan: PageToken[]) => SortieDuSudoku,
+): Promise<{ tokens: PageToken[]; sortie: SortieDuSudoku } | null> {
+  if (!piece.relire || !demande || !contexte.relectureHauteDefinition) return null;
+  const zone = jetonsDeLaZone(tokens, demande, contexte.regles.relectureCasesMax);
+  if (zone.length === 0) return null;
+  // Le second lecteur en panne ne coupe pas le banc : la pièce reste telle que lue.
+  const lues = await piece
+    .relire(
+      zone.map((i) => [tokens[i]!.x0, tokens[i]!.y0, tokens[i]!.x1, tokens[i]!.y1] as const),
+      tokens[zone[0]!]!.page,
+      zone.some((i) => arabeSurLaRangee(tokens, tokens[i]!)),
+    )
+    .catch((e: unknown) => {
+      console.error(`relecture en grand : second lecteur en panne — ${piece.id} : ${String(e)}`);
+      return null;
+    });
+  if (!lues) return null;
+  const relus = avecLesRelectures(tokens, zone, lues);
+  const sortie = resoudreLePlan(relus);
+  const garde = relectureRetenue(avant, sortie);
+  console.error(
+    `relecture en grand ${piece.id} : ${zone
+      .map((i) => `${JSON.stringify(tokens[i]!.text)} → ${JSON.stringify(relus[i]!.text)}`)
+      .join(", ")} — ${garde ? "gardée" : "écartée"}`,
+  );
+  return garde ? { tokens: relus, sortie } : null;
+}
+
 /** Les tiers que le dossier connaît pour cette pièce : sa fiche, si le banc la donne. */
 function tiersDuBanc(
   piece: PieceDuBanc,
@@ -788,11 +836,12 @@ export async function mesurerLaPiece(
     // anticipée du tableau (`surLeTableau`) part avant, et n'existe que pour
     // PaddleOCR : elle ne passe donc rien.
     parVision = false,
+    moteurDuPlan = moteur,
   ) =>
     resoudreLaPiece(
       jetonsDuSudoku(tokens, d, c, parVision, texteExact),
       c,
-      moteur,
+      moteurDuPlan,
       {
         dossier: piece.dossier
           ? { matricule: piece.dossier.matricule, raison_sociale: piece.dossier.raison }
@@ -807,6 +856,27 @@ export async function mesurerLaPiece(
       texteExact,
       parVision,
     );
+  // Comme la production (`sudoku.ts`, `relireLesCasesEtLesDuels`) : la première demande du
+  // moteur, tant que les lignes ne sont pas prouvées.
+  const relireEnGrand = (
+    tokens: PageToken[],
+    avant: SortieDuSudoku,
+    c: ContexteDuSudoku,
+    d: DeviseLue,
+    marques: readonly MarqueDeLaPage[] | undefined,
+  ) => {
+    const demandes: DemandeHauteDefinition[] = [];
+    const noter = (entree: EntreeDuSudoku) => {
+      const s = moteur(entree);
+      if (s.ombre?.demande_relecture_fhd) demandes.push(s.ombre.demande_relecture_fhd);
+      return s;
+    };
+    if (c.relectureHauteDefinition && avant.lignes?.statut !== "prouve")
+      resoudreSur(tokens, c, d, marques, false, false, noter);
+    return relireLaZoneSignalee(piece, tokens, avant, c, demandes[0], (plan) =>
+      resoudreSur(plan, c, d, marques),
+    );
+  };
   let releve: ReleveGarde;
   try {
     releve = await piece.releve(
@@ -855,6 +925,14 @@ export async function mesurerLaPiece(
             s = s2;
             relue = true;
           }
+        }
+      }
+      if (releve.lecteur === "paddle") {
+        const enGrand = await relireEnGrand(t, s, cf, devise, releve.marques);
+        if (enGrand) {
+          t = enGrand.tokens;
+          s = enGrand.sortie;
+          relue = true;
         }
       }
       // Comme la production (`sudoku.ts`) : un titre qui désigne une AUTRE grille que la facture
@@ -966,6 +1044,11 @@ export async function mesurerLaPiece(
         releve.lecteur === "vision",
       );
     }
+  }
+  // La zone signalée, relue en grand, dans la grille de la pièce.
+  if (releve.lecteur === "paddle") {
+    const relue = await relireEnGrand(tokens, sortie, contexte, devise, releve.marques);
+    if (relue) ({ tokens, sortie } = relue);
   }
   // Un relevé dont l'en-tête ne se lit pas : ses seuls jetons d'en-tête, relus en grand, comme
   // la production (`sudoku.ts`, `relireLEnTeteDuReleve`).
@@ -2529,6 +2612,9 @@ async function principal(): Promise<void> {
       "cote-relue": { type: "string" },
       // Mesurer une passe d'ombre comme si elle était active : voir `promouvoirLOmbre`.
       "ombre-promue": { type: "string" },
+      // L'état exact attendu du banc, ou à écrire : voir `verrou-du-banc.ts`.
+      verrou: { type: "string" },
+      "ecrire-verrou": { type: "boolean" },
     },
   });
   const lecteur = lecteurDuBanc(values.lecteur, process.env);
@@ -2645,20 +2731,37 @@ async function principal(): Promise<void> {
     // Le banc BLOQUE : une valeur affirmée fausse, une valeur inventée ou des parties
     // échangées font échouer la mesure. Une piste signalée ne bloque pas : elle n'est pas
     // affirmée.
-    const fautes = mesures.flatMap((m) => [
-      ...m.champs
-        .filter((c) => c.issue === "faux" || c.issue === "invente")
-        .map((c) => `${m.corpus} ${m.id} ${c.champ} : ${c.issue} (lu ${c.lu})`),
-      ...(m.sens.juste === false ? [`${m.corpus} ${m.id} : parties échangées`] : []),
-      ...(m.production?.emetteur?.juste === false
-        ? [`${m.corpus} ${m.id} : émetteur affirmé sans IA faux (lu ${m.production.emetteur.lu})`]
-        : []),
-    ]);
+    const fautes = mesures.flatMap((m) => {
+      const faute = (quoi: string, lu?: string | null) => ({
+        cle: `${m.corpus} ${m.id} ${quoi}`,
+        detail: lu === undefined ? "" : ` (lu ${lu})`,
+      });
+      return [
+        ...m.champs
+          .filter((c) => c.issue === "faux" || c.issue === "invente")
+          .map((c) => faute(`${c.champ} : ${c.issue}`, c.lu)),
+        ...(m.sens.juste === false ? [faute(": parties échangées")] : []),
+        ...(m.production?.emetteur?.juste === false
+          ? [faute(": émetteur affirmé sans IA faux", m.production.emetteur.lu)]
+          : []),
+      ];
+    });
     if (fautes.length > 0) {
       console.error(
-        `\n${fautes.length} valeur(s) affirmée(s) fausse(s) ou inventée(s) :\n${fautes.join("\n")}`,
+        `\n${fautes.length} valeur(s) affirmée(s) fausse(s) ou inventée(s) :\n${fautes.map((f) => f.cle + f.detail).join("\n")}`,
       );
-      process.exitCode = 1;
+    }
+    const cles = fautes.map((f) => f.cle);
+    if (!values.verrou) {
+      if (fautes.length > 0) process.exitCode = 1;
+    } else if (values["ecrire-verrou"]) {
+      writeFileSync(values.verrou, `${JSON.stringify(etatDuBanc(mesures, cles), null, 2)}\n`);
+    } else {
+      const ecarts = ecartsAuVerrou(lireJson<VerrouDuBanc>(values.verrou), mesures, cles);
+      if (ecarts.length > 0) {
+        console.error(`\n${ecarts.length} écart(s) au verrou du banc :\n${ecarts.join("\n")}`);
+        process.exitCode = 1;
+      } else console.error(`\nVerrou du banc tenu : ${mesures.length} pièces, aucun écart.`);
     }
   } finally {
     await db.end();

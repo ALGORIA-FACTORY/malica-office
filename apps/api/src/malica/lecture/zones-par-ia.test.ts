@@ -16,6 +16,8 @@ import { avecOrientation, quartiers } from "../../photo-d-essai.ts";
 import { champsLusParIa } from "../../scan/analyse.ts";
 import type { AppelApi } from "../appel-local.ts";
 
+import type { Usage } from "./depense.ts";
+import { porteDEnvoi } from "./envoi-externe.ts";
 import { drapeauxLusParIa } from "./read-piece.ts";
 import { avecLesLecturesDeLIa } from "./relecture.ts";
 import {
@@ -58,6 +60,59 @@ const reponseDeClaude = (texte: string) =>
     }),
     { status: 200, headers: { "content-type": "application/json" } },
   );
+
+/* Une réponse arrêtée à la borne de sortie : le JSON se referme, et il manque la fin. */
+describe("une réponse coupée est une panne, jamais une réponse", () => {
+  const coupee = '{"zones":[{"n":1,"texte":"451';
+  const reponses = {
+    anthropic: {
+      content: [{ type: "text", text: coupee }],
+      stop_reason: "max_tokens",
+      usage: { input_tokens: 10, output_tokens: 5 },
+    },
+    gemini: {
+      candidates: [{ finishReason: "MAX_TOKENS", content: { parts: [{ text: coupee }] } }],
+      usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 },
+    },
+    openai: {
+      choices: [{ message: { content: coupee }, finish_reason: "length" }],
+      usage: { prompt_tokens: 10, completion_tokens: 5 },
+    },
+  } as const;
+  const rendre = (corps: unknown) =>
+    (() => Promise.resolve(new Response(JSON.stringify(corps), { status: 200 }))) as typeof fetch;
+
+  for (const [protocole, corps] of Object.entries(reponses)) {
+    it(`zones, protocole ${protocole}`, async () => {
+      const avant = globalThis.fetch;
+      globalThis.fetch = rendre(corps);
+      const payes: Usage[] = [];
+      try {
+        await assert.rejects(
+          lireDesZones({
+            image: unePage(),
+            boites: [[0.1, 0.2, 0.4, 0.32]],
+            protocole: protocole as keyof typeof reponses,
+            url: "https://exemple.test/v1",
+            acces: "cle",
+            modele: "modele-d-essai",
+            secret: "cle-d-essai",
+            fetch: rendre(corps),
+            surUsage: (u) => payes.push(u),
+          }),
+          /réponse coupée/u,
+        );
+        // Refusée, elle a coûté : sa dépense entre au journal.
+        assert.deepEqual(
+          payes.map((u) => [u.tokensIn, u.tokensOut]),
+          [[10, 5]],
+        );
+      } finally {
+        globalThis.fetch = avant;
+      }
+    });
+  }
+});
 
 describe("ce qui part chez le modèle", () => {
   it("la consigne ne nomme aucun champ et ne donne aucune valeur", () => {
@@ -298,11 +353,25 @@ describe("le lecteur branché sur la chaîne des zones", () => {
     const l = lecteurDeZonesDeLaChaine(
       api([maillon("anthropic", true), maillon("deepseek", true, 2)], journal),
       { pieceId: "p", tenantId: "t" },
+      porteDEnvoi("texte_et_image"),
       (() => assert.fail("aucun appel attendu")) as never,
       secret,
     );
     assert.equal(await l(new Uint8Array(), [[0, 0, 1, 1]]), null);
     assert.equal(journal.length, 0);
+  });
+
+  it("l'organisation ne laisse pas partir d'image : aucun maillon n'est appelé, même lu", async () => {
+    for (const niveau of ["aucun", "texte"]) {
+      const l = lecteurDeZonesDeLaChaine(
+        api([maillon("anthropic")], []),
+        { pieceId: "p", tenantId: "t" },
+        porteDEnvoi(niveau),
+        () => assert.fail("aucun envoi attendu"),
+        secret,
+      );
+      assert.equal(await l(new Uint8Array(), [[0, 0, 1, 1]]), null, niveau);
+    }
   });
 
   it("Claude épuisé : Gemini, branché par la tour, lit sur Vertex avec le jeton de la machine", async () => {
@@ -311,6 +380,7 @@ describe("le lecteur branché sur la chaîne des zones", () => {
     const l = lecteurDeZonesDeLaChaine(
       api([maillon("anthropic", true), maillon("vertex-eu", false, 2)], journal as unknown[]),
       { pieceId: "p", tenantId: "t" },
+      porteDEnvoi("texte_et_image"),
       (input) => {
         appels.push(`${input.protocole}:${input.acces}:${input.modele}:${input.secret ?? ""}`);
         return lu(input);
@@ -330,6 +400,7 @@ describe("le lecteur branché sur la chaîne des zones", () => {
     const l = lecteurDeZonesDeLaChaine(
       api([maillon("anthropic"), maillon("deepseek", false, 2)], journal as unknown[]),
       { pieceId: "p", tenantId: "t" },
+      porteDEnvoi("texte_et_image"),
       (input) =>
         input.protocole === "anthropic" ? Promise.reject(new Error("surcharge")) : lu(input),
       secret,
@@ -346,6 +417,7 @@ describe("le lecteur branché sur la chaîne des zones", () => {
     const l = lecteurDeZonesDeLaChaine(
       api([maillon("anthropic")], journal as unknown[]),
       { pieceId: "p", tenantId: "t" },
+      porteDEnvoi("texte_et_image"),
       lu,
       secret,
     );
@@ -356,11 +428,62 @@ describe("le lecteur branché sur la chaîne des zones", () => {
     assert.equal(journal[0]!["status"], "ok");
   });
 
+  it("une réponse payée et illisible garde ses jetons au journal, chez chaque fournisseur", async () => {
+    const illisible = "je ne sais pas lire";
+    const reponses: Record<string, unknown> = {
+      anthropic: {
+        content: [],
+        stop_reason: "refusal",
+        usage: { input_tokens: 7, output_tokens: 2 },
+      },
+      openai: {
+        choices: [{ message: { content: "" } }],
+        usage: { prompt_tokens: 7, completion_tokens: 2 },
+      },
+      gemini: {
+        candidates: [{ content: { parts: [{ text: illisible }] } }],
+        usageMetadata: { promptTokenCount: 7, candidatesTokenCount: 2 },
+      },
+    };
+    const journal: Array<Record<string, unknown>> = [];
+    const l = lecteurDeZonesDeLaChaine(
+      api(
+        [maillon("anthropic"), maillon("deepseek", false, 2), maillon("vertex-eu", false, 3)],
+        journal as unknown[],
+      ),
+      { pieceId: "p", tenantId: "t" },
+      porteDEnvoi("texte_et_image"),
+      async (input) => {
+        const repondre = (async () =>
+          new Response(JSON.stringify(reponses[input.protocole]), { status: 200 })) as typeof fetch;
+        // DeepSeek passe par le `fetch` global ; les deux autres prennent celui qu'on leur donne.
+        const avant = globalThis.fetch;
+        globalThis.fetch = repondre;
+        try {
+          return await lireDesZones({ ...input, fetch: repondre });
+        } finally {
+          globalThis.fetch = avant;
+        }
+      },
+      secret,
+    );
+    assert.equal(await l(unePage(), [[0.1, 0.2, 0.4, 0.32]]), null);
+    assert.deepEqual(
+      journal.map((j) => [j["model"], j["status"], j["tokensIn"], j["tokensOut"]]),
+      [
+        ["claude-haiku-5-5", "error", 7, 2],
+        ["deepseek-flash", "error", 7, 2],
+        ["gemini-3.5-flash-lite", "error", 7, 2],
+      ],
+    );
+  });
+
   it("toutes en panne : il rend null et journalise l'erreur", async () => {
     const journal: Array<Record<string, unknown>> = [];
     const l = lecteurDeZonesDeLaChaine(
       api([maillon("anthropic")], journal as unknown[]),
       { pieceId: "p", tenantId: "t" },
+      porteDEnvoi("texte_et_image"),
       () => Promise.reject(new Error("surcharge")),
       secret,
     );

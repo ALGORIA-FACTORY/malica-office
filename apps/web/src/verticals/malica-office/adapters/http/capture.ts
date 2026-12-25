@@ -34,6 +34,7 @@ import type {
   PieceLue,
   Token,
   PaiementDUnePiece,
+  SoldeDUnePiece,
   PieceQuiAccompagne,
   RetourDuCabinet,
 } from "@malica/socle/ports/repositories";
@@ -183,6 +184,10 @@ export function creerCaptureHttp(): CaptureRepository {
     async motifsDAnnulation(locale: string) {
       return rpc<MotifDAnnulation[]>("capture", "motifsDAnnulation", [locale]);
     },
+    async soldeDUnePiece(pieceId: string) {
+      return rpc<SoldeDUnePiece | null>("capture", "soldeDUnePiece", [pieceId]);
+    },
+
     async paiementsDUnePiece(pieceId: string) {
       return rpc<PaiementDUnePiece[]>("capture", "paiementsDUnePiece", [pieceId]);
     },
@@ -305,6 +310,7 @@ export function creerCaptureHttp(): CaptureRepository {
         confirmations?: ConfirmationDeLecture[];
         prouves?: string[];
         decimalesDeLaPiece?: number | null;
+        deviseDuReglement?: { code: string; decimales: number } | null;
         client?: string | null;
         baseProposee?: string | null;
         retenue?: { montant: string; totalTtc: string } | null;
@@ -339,6 +345,7 @@ export function creerCaptureHttp(): CaptureRepository {
         confirmations: brut.confirmations ?? [],
         prouves: brut.prouves ?? [],
         decimalesDeLaPiece: brut.decimalesDeLaPiece ?? null,
+        deviseDuReglement: brut.deviseDuReglement ?? null,
         client: brut.client ?? null,
         baseProposee: brut.baseProposee ?? null,
         // La retenue à la source tranchée et le TTC avant elle : sans elle, le pied de la

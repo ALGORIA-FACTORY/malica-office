@@ -24,6 +24,7 @@ import { ArreterLaDeclaration } from "@/components/malica/arreter-la-declaration
 import { ArreterLaRegleDeChange } from "@/components/malica/arreter-la-regle-de-change";
 import { DocumentsDeposes } from "@/components/malica/documents-deposes";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
+import { PiecesAReevaluer } from "@/components/malica/reevaluation-a-la-cloture";
 import { EtatDuLivre, type TonDuLivre } from "@/components/malica/page-de-livre";
 import { EmptyState, MalicaNote } from "@/components/malica/office-ui";
 import { useSyntheseClient } from "@/hooks/use-synthese-client";
@@ -573,6 +574,9 @@ function CabinetClient() {
               </button>
             </section>
           ) : null}
+
+          {/* ---- les factures en devise que la dernière clôture laisse à réévaluer */}
+          {enArchive ? null : <PiecesAReevaluer dossierId={client.tenantId} />}
 
           {/* ---- les retenues à la source du mois */}
           <section className="cb-dos-carte" data-ligne="">

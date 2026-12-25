@@ -481,7 +481,12 @@ function PmeLayout() {
       // Depuis une fiche, on l'ouvre à la place de l'ancienne ; hors ligne, la
       // liste la montre. Depuis le lot de la capture, elle y revient.
       if (input.joindre) {
-        await rafraichir(qc, ["rattachees", input.joindre.id], ["piece", input.joindre.id]);
+        await rafraichir(
+          qc,
+          ["rattachees", input.joindre.id],
+          ["piece", input.joindre.id],
+          ["paiements"],
+        );
         await navigate({
           to: "/pme/piece/$pieceId",
           params: { pieceId: input.joindre.id },
@@ -521,6 +526,7 @@ function PmeLayout() {
       if (e instanceof ErreurDeJointure && e.enPartie) {
         await qc.invalidateQueries({ queryKey: ["rattachees", e.pieceId] });
         await qc.invalidateQueries({ queryKey: ["piece", e.pieceId] });
+        await qc.invalidateQueries({ queryKey: ["paiements"] });
       }
     },
   });

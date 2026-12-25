@@ -39,10 +39,13 @@ function entree(
     corriges?: Record<string, string>;
     matricule?: string | null;
     lu?: Parameters<typeof lecture>[0];
+    ecriture?: EntreeDeLAccord["ecriture"];
   } = {},
 ): EntreeDeLAccord {
   const l = lecture(opts.lu);
   return {
+    ecriture: opts.ecriture ?? null,
+    codesDesDroitsLus: l.extract.other_charges.map((c) => c.code),
     documentKind: "facture_achat",
     tokens: l.tokens,
     citations: l.citations.map((c) => ({
@@ -154,6 +157,43 @@ describe("ce que la lecture apprend d'une pièce validée", () => {
     );
     assert.ok(ambigu.apprend);
     assert.equal(ambigu.ecartes["totals.vat"], "ambigu");
+  });
+
+  /** Ce que l'écriture validée dit : les codes sont ceux de la lecture d'essai. */
+  const valide = (droits: Record<string, string>, codesDeTaux = ["TVA19"]) => ({
+    droits: new Map(Object.entries(droits)),
+    codesDeTaux,
+  });
+  const TIMBRE = lecture().extract.other_charges[0]!.code;
+
+  it("le timbre et le code de taux viennent de l'écriture validée", () => {
+    const b = ceQueLaPieceApprend(entree({ ecriture: valide({ [TIMBRE]: "1" }) }));
+    assert.ok(b.apprend);
+    assert.deepEqual(b.droits, { [TIMBRE]: { page: 1, ordinal: 10 } });
+    assert.deepEqual(b.codesDeTaux, ["TVA19"]);
+  });
+
+  it("un droit que l'écriture n'a pas retenu ne s'apprend pas, même lu", () => {
+    const b = ceQueLaPieceApprend(entree({ ecriture: valide({}, []) }));
+    assert.ok(b.apprend);
+    assert.deepEqual(b.droits, {});
+    assert.deepEqual(b.codesDeTaux, []);
+  });
+
+  it("un droit lu 7,000 et validé 1,000 n'apprend pas l'endroit mal lu", () => {
+    const b = ceQueLaPieceApprend(
+      entree({ lu: { timbre: "7,000" }, ecriture: valide({ [TIMBRE]: "1" }) }),
+    );
+    assert.ok(b.apprend);
+    assert.deepEqual(b.droits, {});
+    assert.equal(b.ecartes[`other_charges[${TIMBRE}].amount`], "introuvable");
+  });
+
+  it("un droit que le comptable a ajouté s'apprend là où il est seul imprimé", () => {
+    const e = entree({ lu: { fodec: "12,346" }, ecriture: valide({ FODEC: "12.346" }) });
+    const b = ceQueLaPieceApprend({ ...e, codesDesDroitsLus: [TIMBRE] });
+    assert.ok(b.apprend);
+    assert.deepEqual(b.droits, { FODEC: { page: 1, ordinal: 13 } });
   });
 
   it("une valeur que l'OCR a mal lue d'un signe apprend l'endroit cité", () => {

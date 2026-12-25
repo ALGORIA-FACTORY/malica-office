@@ -19,6 +19,10 @@ const api = vi.hoisted(() => ({
   reglement: vi.fn(),
   paiements: vi.fn(),
   book: vi.fn(),
+  cours: vi.fn(),
+  reevaluation: vi.fn(async (): Promise<unknown> => null),
+  inscrireLaReevaluation: vi.fn(),
+  annulerLaReevaluation: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -81,6 +85,8 @@ vi.mock("@/verticals/malica-office/composition", () => ({
         },
         contenu: { type: "pdf" },
         extraction: null,
+        citations: [],
+        corrections: [],
       }),
       piecesIssuesDe: async () => [],
       paiementsDUnePiece: api.paiements,
@@ -90,7 +96,12 @@ vi.mock("@/verticals/malica-office/composition", () => ({
       propositionDeReglement: api.reglement,
       inscrireLeReglement: vi.fn(),
       book: api.book,
+      saisirLeCoursDuReglement: api.cours,
+      reevaluationDeLaPiece: api.reevaluation,
+      inscrireLaReevaluation: api.inscrireLaReevaluation,
+      annulerLaReevaluation: api.annulerLaReevaluation,
     },
+    acces: { peutSuperviser: async () => true },
     supervision: {
       listClients: async () => [],
       motifs: async () => [],
@@ -232,9 +243,12 @@ describe("revue d'une pièce", () => {
       await ouvrirLesReglements();
       const verifier = await screen.findByRole("button", { name: "cab.retenue.preview" });
       expect((verifier as HTMLButtonElement).disabled).toBe(true);
+      // Le bouton grisé dit ce qui manque.
+      expect(screen.getByText("cab.retenue.manqueJustification")).toBeTruthy();
       fireEvent.change(screen.getByLabelText("cab.retenue.taxEvidence"), {
         target: { value: "Attestation d'exonération 118" },
       });
+      expect(screen.getByText("cab.retenue.manqueVerification")).toBeTruthy();
       expect((verifier as HTMLButtonElement).disabled).toBe(false);
       fireEvent.click(verifier);
       await waitFor(() =>
@@ -355,6 +369,223 @@ describe("revue d'une pièce", () => {
     expect(screen.queryByText("cab.review.paiement.eteint")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "cab.review.paiement.inscrireAnnulation" }));
     await waitFor(() => expect(api.book).toHaveBeenCalledWith("contre-passation"));
+  });
+
+  const paiement = (id: string, autre: object = {}) => ({
+    id,
+    moyenCode: "virement",
+    montantMineur: 100000,
+    devise: "TND",
+    decimales: 3,
+    payeLe: "2026-10-20",
+    reference: null,
+    justificatifPieceId: null,
+    eteint: false,
+    annulationAInscrire: null,
+    ...autre,
+  });
+  const bouton = (nom: string) => screen.findByRole("button", { name: nom });
+
+  it("un règlement corrigé s'inscrit dans l'ordre : l'annulation d'abord", async () => {
+    const ancien = { eteint: true, annulationAInscrire: "contre-passation" };
+    api.paiements.mockResolvedValue([paiement("nouveau"), paiement("ancien", ancien)]);
+    api.reglement.mockResolvedValue(reglement({ cas: "sans_objet" }));
+    api.book.mockResolvedValue(undefined);
+    monter();
+    await ouvrirLesReglements();
+    const etape = await screen.findByText("cab.reglement.etape.annuler");
+    const suivante = await screen.findByText(/cab\.reglement\.etape\.inscrire/);
+    expect(etape.compareDocumentPosition(suivante) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(((await bouton("cab.review.reglement.inscrire")) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    expect(screen.getByText("refus.ecriture.annulation_d_abord")).toBeTruthy();
+
+    api.paiements.mockResolvedValue([paiement("nouveau"), paiement("ancien", { eteint: true })]);
+    fireEvent.click(await bouton("cab.review.paiement.inscrireAnnulation"));
+    await waitFor(async () =>
+      expect(((await bouton("cab.review.reglement.inscrire")) as HTMLButtonElement).disabled).toBe(
+        false,
+      ),
+    );
+    expect(screen.queryByText("refus.ecriture.annulation_d_abord")).toBeNull();
+  });
+
+  it("un règlement en devise demande son cours, puis montre l'écart de change", async () => {
+    api.paiements.mockResolvedValue([paiement("paiement", { devise: "EUR", decimales: 2 })]);
+    const facture = { taux: "3.3", date: "2026-10-05" };
+    api.reglement.mockResolvedValue({
+      ok: false,
+      raison: "refus.ecriture.reglement_cours_a_saisir",
+      coursASaisir: { devise: "EUR", versDevise: "TND", jour: "2026-10-12", source: "BCT" },
+      coursDeLaFacture: facture,
+    });
+    monter();
+    await ouvrirLesReglements();
+    expect(await screen.findByText("cab.cours.facture")).toBeTruthy();
+    // La clé du refus ne s'affiche jamais telle quelle.
+    expect(screen.queryByText("refus.ecriture.reglement_cours_a_saisir")).toBeNull();
+    expect(screen.queryByRole("button", { name: "cab.review.reglement.inscrire" })).toBeNull();
+
+    api.reglement.mockResolvedValue({
+      ...reglement({ cas: "sans_objet" }),
+      tauxDisponibles: [],
+      change: {
+        devise: "EUR",
+        versDevise: "TND",
+        coursDeLaFacture: facture,
+        cours: { taux: "3.4", unite: 1, date: "2026-10-12", source: "BCT" },
+        detteTotale: "3927.000",
+        ecart: "119.000",
+        exerciceClosDepuis: false,
+        reevaluee: false,
+      },
+    });
+    api.cours.mockResolvedValue({});
+    fireEvent.change(screen.getByLabelText("cab.cours.taux"), { target: { value: "3,4" } });
+    fireEvent.click(await bouton("cab.cours.enregistrer"));
+    await waitFor(() => expect(api.cours).toHaveBeenCalledWith("paiement", "3.4", 1, null));
+    expect(await screen.findByText("cab.reglement.change.perte")).toBeTruthy();
+    expect(await bouton("cab.review.reglement.inscrire")).toBeTruthy();
+  });
+
+  it("la retenue d'un fournisseur étranger : rien de coché, la base propose la TVA due", async () => {
+    api.paiements.mockResolvedValue([paiement("paiement", { devise: "EUR", decimales: 2 })]);
+    api.reglement.mockResolvedValue({
+      ...reglement({ cas: "a_confirmer" }),
+      ttc: "1000.00",
+      paye: "821.50",
+      tauxDisponibles: [
+        {
+          code: "NR",
+          taux: "0.15",
+          libelle: "NR",
+          famille: "ir",
+          base: "ttc",
+          conventionnable: true,
+        },
+        { code: "TVA_NE", taux: "1", libelle: "TVA NE", famille: "tva", base: "tva_due" },
+      ],
+      tauxDeTva: [{ code: "TVA19", taux: "0.19", libelle: "19 %" }],
+      change: {
+        devise: "EUR",
+        versDevise: "TND",
+        coursDeLaFacture: { taux: "3.3", date: "2026-10-05" },
+        cours: { taux: "3.42", unite: 1, date: "2026-10-12", source: "BCT" },
+        detteTotale: "3300.000",
+        ecart: "120.000",
+        exerciceClosDepuis: false,
+        reevaluee: false,
+      },
+    });
+    monter();
+    await ouvrirLesReglements();
+    const retenue = (await screen.findByRole("combobox", {
+      name: "cab.retenue.withholding",
+    })) as HTMLSelectElement;
+    const tva = screen.getByRole("checkbox", { name: "TVA NE" }) as HTMLInputElement;
+    expect([retenue.value, tva.checked]).toEqual(["", false]);
+    fireEvent.change(retenue, { target: { value: "NR" } });
+    const base = () =>
+      (screen.getByLabelText(/cab\.retenue\.baseEnDevise/) as HTMLInputElement).value;
+    expect(base()).toBe("1000,00");
+    fireEvent.click(tva);
+    fireEvent.change(screen.getByLabelText("cab.retenue.taxEvidence"), {
+      target: { value: "Contrat" },
+    });
+    const verifier = (await bouton("cab.retenue.preview")) as HTMLButtonElement;
+    // Le taux de TVA ne se devine pas.
+    expect(verifier.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("cab.retenue.tauxDeTva"), {
+      target: { value: "TVA19" },
+    });
+    expect(base()).toBe("1190,00");
+    expect(screen.getByText("cab.retenue.baseAvecTva")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/cab\.retenue\.convention/), {
+      target: { value: "10" },
+    });
+    fireEvent.click(verifier);
+    await waitFor(() =>
+      expect(api.reglement).toHaveBeenLastCalledWith("paiement", {
+        codes: ["NR", "TVA_NE"],
+        baseReglee: "1000.00",
+        tvaReglee: null,
+        assietteIR: null,
+        justification: "Contrat",
+        tauxConvention: "0.1",
+        codeTva: "TVA19",
+      }),
+    );
+  });
+
+  it("une dette ouverte à la clôture se réévalue sans règlement, puis s'annule", async () => {
+    api.paiements.mockResolvedValue([]);
+    const r = {
+      dossier: "client",
+      cloture: "2025-12-31",
+      sens: "facture_achat",
+      devise: "EUR",
+      versDevise: "TND",
+      montantOrigine: "1000",
+      valeurAvant: "3300.000",
+      valeurApres: "3350.000",
+      cours: { taux: "3.35", unite: 1, date: "2025-12-31", source: "BCT" },
+      ecart: { montant: "50.000", cas: "perte", compteAuDebit: "655", compteAuCredit: "4011" },
+      ecritureId: null as string | null,
+      raison: null,
+      coursASaisir: null,
+    };
+    api.reevaluation.mockResolvedValue(r);
+    monter();
+    await ouvrirLesReglements();
+    expect(await screen.findByText("cab.cloture.detteMonte")).toBeTruthy();
+    expect(screen.getByText("cab.cloture.longTerme")).toBeTruthy();
+    api.reevaluation.mockResolvedValue({ ...r, ecritureId: "ecriture" });
+    fireEvent.click(await bouton("cab.review.reglement.inscrire"));
+    await waitFor(() =>
+      expect(api.inscrireLaReevaluation).toHaveBeenCalledWith(
+        expect.any(String),
+        "2025-12-31",
+        "3350.000",
+      ),
+    );
+    fireEvent.click(await bouton("cab.cloture.annuler"));
+    await waitFor(() =>
+      expect(api.annulerLaReevaluation).toHaveBeenCalledWith(expect.any(String), "2025-12-31"),
+    );
+    api.reevaluation.mockResolvedValue(null);
+  });
+
+  it("une retenue choisie sous son seuil dit le cas du paiement groupé", async () => {
+    api.paiements.mockResolvedValue([paiement("paiement")]);
+    api.reglement.mockResolvedValue({
+      ...reglement({ cas: "sans_objet" }),
+      ttc: "600.000",
+      paye: "591.000",
+      tauxDisponibles: [
+        { code: "RAS", taux: "0.015", libelle: "RAS 1,5 %", famille: "ir", seuil: "1000.0" },
+      ],
+    });
+    monter();
+    await ouvrirLesReglements();
+    fireEvent.click(await bouton("cab.retenue.declarer"));
+    expect(screen.queryByText("cab.retenue.sousLeSeuil")).toBeNull();
+    fireEvent.change(screen.getByRole("combobox", { name: "cab.retenue.withholding" }), {
+      target: { value: "RAS" },
+    });
+    expect(await screen.findByText("cab.retenue.sousLeSeuil")).toBeTruthy();
+  });
+
+  it("une retenue imprimée et non gardée se signale, sans se pré-remplir", async () => {
+    api.paiements.mockResolvedValue([paiement("paiement")]);
+    api.reglement.mockResolvedValue({
+      ...reglement({ cas: "sans_objet" }),
+      retenueNonGardee: "18.512",
+    });
+    monter();
+    await ouvrirLesReglements();
+    expect(await screen.findByText("cab.retenue.nonGardee")).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "cab.retenue.withholding" })).toBeNull();
   });
 
   it("le règlement vivant d'abord ; les annulés se replient sous une ligne", async () => {

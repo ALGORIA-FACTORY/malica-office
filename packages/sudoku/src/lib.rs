@@ -18,6 +18,7 @@ mod releve;
 mod remise;
 mod reperes;
 mod textuel;
+mod totaux;
 mod valeurs;
 
 use entree::Entree;
@@ -91,6 +92,17 @@ pub struct Sortie {
     /// Une trace : elle ne change aucune décision.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub abstention: Option<Abstention>,
+    /// Les totaux libellés que la solution ne reprend pas (`totaux::ecarts`) : `explique` (la
+    /// preuve tient), `contredit` ou `illisible` (la pièce est signalée).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ecarts_de_libelle: Vec<totaux::EcartDeLibelle>,
+    /// Les montants libellés sous les totaux que rien ne reprend (un débours, un solde antérieur).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub montants_orphelins: Vec<totaux::MontantOrphelin>,
+    /// Les champs prouvés sur une lecture FAIBLE : le texte lu, la valeur que le calcul retient,
+    /// et si un chiffre y a été substitué (« 7,000 » retenu 1,000).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub lectures_faibles: Vec<LectureFaible>,
     /// Les passes d'ombre demandées par l'entrée (`entree.ombre`), chacune avec sa propre
     /// sortie. Absent sans ombre demandée. La décision active est celle des champs ci-dessus :
     /// une passe d'ombre ne la change jamais (Lot 2b du 14 décembre 2026).
@@ -98,16 +110,64 @@ pub struct Sortie {
     pub ombre: Option<OmbreSortie>,
 }
 
+/// Une valeur prouvée que son jeton n'imprime pas telle quelle en lecture forte.
+#[derive(Serialize, Clone)]
+pub struct LectureFaible {
+    pub champ: String,
+    /// Le taux, pour l'instance d'un groupe.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub taux: Option<String>,
+    /// Le texte du jeton, tel que lu.
+    pub lu: String,
+    /// La valeur retenue, en unités mineures.
+    pub retenu: String,
+    pub refs: Vec<RefJeton>,
+    /// Un chiffre a été remplacé par celui qu'il imite (« 1 » ↔ « 7 »).
+    pub substituee: bool,
+}
+
+/// Les lectures faibles sur lesquelles reposent les champs prouvés.
+fn lectures_faibles(entree: &Entree, champs: &BTreeMap<String, ChampSortie>) -> Vec<LectureFaible> {
+    let juger = |champ: &str, taux: Option<&String>, valeur: Option<&String>, refs: &[RefJeton]| {
+        let v: i64 = valeur?.parse().ok()?;
+        let [r] = refs else { return None };
+        let j = entree
+            .jetons
+            .iter()
+            .find(|j| j.page == r.page && j.ordinal == r.ordinal)?;
+        let siennes = || j.montants.iter().filter(|m| m.v == v);
+        if siennes().next().is_none() || siennes().any(|m| m.forte) {
+            return None;
+        }
+        Some(LectureFaible {
+            champ: champ.to_string(),
+            taux: taux.cloned(),
+            lu: j.texte.clone(),
+            retenu: v.to_string(),
+            refs: refs.to_vec(),
+            substituee: siennes().all(|m| m.substituee),
+        })
+    };
+    champs
+        .iter()
+        .filter(|(_, c)| c.statut == "prouve")
+        .flat_map(|(code, c)| {
+            juger(code, None, c.valeur.as_ref(), &c.refs)
+                .into_iter()
+                .chain(
+                    c.instances
+                        .iter()
+                        .flatten()
+                        .filter_map(|i| juger(code, Some(&i.taux), i.valeur.as_ref(), &i.refs)),
+                )
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
 /// Les sorties des passes d'ombre.
 #[derive(Serialize, Clone)]
 pub struct OmbreSortie {
-    /// La pièce rejouée avec le lexique des lignes d'ombre (`entree.ombre.lexique_des_lignes`).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub lexique_des_lignes: Option<Box<Sortie>>,
-    /// La pièce rejouée avec les morceaux des jetons collés (`entree.ombre.decoupe_multiple`,
-    /// Lot 3) : `{ sortie, segments }`. Absente quand aucun jeton n'a de morceaux.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub decoupe_multiple: Option<serde_json::Value>,
     /// La pièce rejouée avec les rangées candidates (`entree.ombre.rangees_candidates`,
     /// Lot 4). Absente quand aucune rangée ne se rattache.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -195,6 +255,9 @@ fn erreur(m: String) -> String {
         parties: None,
         par_lettres: None,
         duels: Vec::new(),
+        ecarts_de_libelle: Vec::new(),
+        montants_orphelins: Vec::new(),
+        lectures_faibles: Vec::new(),
         abstention: None,
         ombre: None,
     };
@@ -207,11 +270,6 @@ pub fn solve(input_json: &str) -> String {
         Ok(e) => e,
         Err(e) => return erreur(format!("entrée invalide : {e}")),
     };
-    let ombre_du_lexique = entree
-        .ombre
-        .as_ref()
-        .is_some_and(|o| o.lexique_des_lignes.is_some());
-    let ombre_de_la_decoupe = entree.ombre.as_ref().is_some_and(|o| o.decoupe_multiple);
     let ombre_des_rangees = entree.ombre.as_ref().is_some_and(|o| o.rangees_candidates);
     let ombre_des_taux = entree.ombre.as_ref().is_some_and(|o| o.taux_implicites);
     let ombre_de_la_reconciliation = entree
@@ -252,9 +310,7 @@ pub fn solve(input_json: &str) -> String {
             s.champs.get(code).is_none_or(|c| c.statut != "prouve")
                 && s.lignes.as_ref().is_none_or(|l| l.remise_globale.is_none())
         });
-        if ombre_du_lexique
-            || ombre_de_la_decoupe
-            || ombre_des_rangees
+        if ombre_des_rangees
             || ombre_des_taux
             || somme_des_lignes.is_some()
             || total_net.is_some()
@@ -264,20 +320,6 @@ pub fn solve(input_json: &str) -> String {
             // annexe, la réconciliation et le sudoku complexe rejouent la même pièce.
             let rejeux = Rejeux::default();
             let mut ombre = OmbreSortie {
-                lexique_des_lignes: ombre_du_lexique
-                    .then(|| {
-                        entete::sans_la_memoire_des_champs_nommes(|| {
-                            passe_d_ombre_du_lexique(input_json).map(Box::new)
-                        })
-                    })
-                    .flatten(),
-                decoupe_multiple: ombre_de_la_decoupe
-                    .then(|| {
-                        entete::sans_la_memoire_des_champs_nommes(|| {
-                            passe_d_ombre_de_la_decoupe(input_json)
-                        })
-                    })
-                    .flatten(),
                 rangees_candidates: ombre_des_rangees
                     .then(|| passe_d_ombre_des_rangees(input_json).map(Box::new))
                     .flatten(),
@@ -305,9 +347,7 @@ pub fn solve(input_json: &str) -> String {
                     });
             }
             // aucune passe n'a rien rendu : pas de champ `ombre`
-            if ombre.lexique_des_lignes.is_some()
-                || ombre.decoupe_multiple.is_some()
-                || ombre.rangees_candidates.is_some()
+            if ombre.rangees_candidates.is_some()
                 || ombre.taux_implicites.is_some()
                 || ombre.reconciliation_globale.is_some()
                 || ombre.sudoku_complexe.is_some()
@@ -642,153 +682,6 @@ fn passe_d_ombre_du_sudoku_complexe(
     // une seule sortie, quelle que soit la lecture qui la donne ; deux : un doute
     let (_, une) = prouvees.pop()?;
     prouvees.is_empty().then_some(une)
-}
-
-/// Le pas des ordinaux dans la passe d'ombre de la découpe : l'ordinal `o` d'un jeton y
-/// devient `o × PAS`, et son morceau `i` (à partir de 1) `o × PAS + i`. L'ordre de lecture et
-/// les plages (`date_fin`, `fin`) se gardent ; la sortie rend à chaque citation son ordinal.
-const PAS_DES_MORCEAUX: u64 = 16;
-
-/// La passe d'ombre de la découpe multiple (Lot 3) : la même entrée, sans ombre, où chaque
-/// jeton collé (deux morceaux ou plus, lus par l'adaptateur) est remplacé par ses morceaux.
-/// Un morceau garde la rangée de son jeton ; sa place sur la rangée suit ses caractères. Il
-/// porte l'origine de son jeton : deux morceaux d'un même jeton ne sont jamais deux appuis
-/// indépendants (`lignes`). Un jeton qui porte une date, un identifiant ou un montant en
-/// lettres ne se découpe pas. Aucun jeton à découper : rien (la sortie serait l'active).
-fn passe_d_ombre_de_la_decoupe(input_json: &str) -> Option<serde_json::Value> {
-    use serde_json::{json, Value};
-    let mut v: Value = serde_json::from_str(input_json).ok()?;
-    let objet = v.as_object_mut()?;
-    objet.remove("ombre");
-    let jetons = objet.get_mut("jetons")?.as_array_mut()?;
-    let echelle = |x: &Value| x.as_u64().map(|o| Value::from(o * PAS_DES_MORCEAUX));
-    let mut morceaux_cites: Vec<Value> = Vec::new();
-    let mut nouveaux: Vec<Value> = Vec::with_capacity(jetons.len());
-    for j in jetons.drain(..) {
-        let Value::Object(mut j) = j else { return None };
-        let ordinal = j.get("ordinal")?.as_u64()?;
-        let segments = j
-            .remove("segments")
-            .and_then(|s| s.as_array().cloned())
-            .unwrap_or_default();
-        let porte_autre_chose = j.get("date").is_some_and(|d| !d.is_null())
-            || j.get("identifiants")
-                .and_then(Value::as_array)
-                .is_some_and(|a| !a.is_empty())
-            || j.get("lettres").is_some_and(|l| !l.is_null());
-        let a_decouper =
-            segments.len() >= 2 && (segments.len() as u64) < PAS_DES_MORCEAUX && !porte_autre_chose;
-        // L'ordinal du plan, gardé tel quel pour les écarts d'ordinaux (`Jeton::rang`).
-        j.insert("rang".into(), Value::from(ordinal));
-        if !a_decouper {
-            j.insert("ordinal".into(), echelle(&Value::from(ordinal))?);
-            if let Some(f) = j.get("date_fin").filter(|f| !f.is_null()) {
-                let f = echelle(f)?;
-                j.insert("date_fin".into(), f);
-            }
-            if let Some(ids) = j.get_mut("identifiants").and_then(Value::as_array_mut) {
-                for id in ids.iter_mut() {
-                    let f = echelle(id.get("fin")?)?;
-                    id.as_object_mut()?.insert("fin".into(), f);
-                }
-            }
-            if let Some(l) = j.get_mut("lettres").and_then(Value::as_object_mut) {
-                let f = echelle(l.get("fin")?)?;
-                l.insert("fin".into(), f);
-            }
-            nouveaux.push(Value::Object(j));
-            continue;
-        }
-        let texte = j.get("texte").and_then(Value::as_str).unwrap_or("");
-        let longueur = texte.chars().count().max(1) as f64;
-        let (x0, x1) = (
-            j.get("x0").and_then(Value::as_f64).unwrap_or(0.0),
-            j.get("x1").and_then(Value::as_f64).unwrap_or(0.0),
-        );
-        let page = j.get("page").cloned().unwrap_or(Value::Null);
-        for (i, s) in segments.iter().enumerate() {
-            let debut = s.get("debut")?.as_u64()?;
-            let fin = s.get("fin")?.as_u64()?;
-            let mut m = j.clone();
-            for cle in ["decoupes", "date_fin", "identifiants", "lettres"] {
-                m.remove(cle);
-            }
-            m.insert(
-                "ordinal".into(),
-                Value::from(ordinal * PAS_DES_MORCEAUX + i as u64 + 1),
-            );
-            m.insert("origine".into(), Value::from(ordinal * PAS_DES_MORCEAUX));
-            m.insert("texte".into(), s.get("texte")?.clone());
-            m.insert(
-                "montants".into(),
-                s.get("montants").cloned().unwrap_or_else(|| json!([])),
-            );
-            m.insert(
-                "x0".into(),
-                Value::from(x0 + (x1 - x0) * debut as f64 / longueur),
-            );
-            m.insert(
-                "x1".into(),
-                Value::from(x0 + (x1 - x0) * fin as f64 / longueur),
-            );
-            morceaux_cites.push(json!({
-                "page": page, "ordinal": ordinal, "segment": i + 1,
-                "debut": debut, "fin": fin, "texte": s.get("texte")?,
-            }));
-            nouveaux.push(Value::Object(m));
-        }
-    }
-    if morceaux_cites.is_empty() {
-        return None;
-    }
-    *jetons = nouveaux;
-    let texte = v.to_string();
-    let entree: Entree = serde_json::from_str(&texte).ok()?;
-    let mut sortie = resoudre_l_entree(&texte, entree).ok()?;
-    if let Some(l) = sortie.lignes.as_mut() {
-        lignes::garder_les_lignes_de_l_ombre(l);
-    }
-    let mut sortie = serde_json::to_value(&sortie).ok()?;
-    rendre_les_ordinaux(&mut sortie);
-    Some(json!({ "sortie": sortie, "segments": morceaux_cites }))
-}
-
-/// Rend à chaque citation de la passe de découpe l'ordinal de son jeton ; un morceau y
-/// ajoute son rang (`segment`, à partir de 1).
-fn rendre_les_ordinaux(v: &mut serde_json::Value) {
-    match v {
-        serde_json::Value::Object(o) => {
-            if o.contains_key("page") {
-                if let Some(n) = o.get("ordinal").and_then(serde_json::Value::as_u64) {
-                    o.insert("ordinal".into(), (n / PAS_DES_MORCEAUX).into());
-                    if n % PAS_DES_MORCEAUX != 0 {
-                        o.insert("segment".into(), (n % PAS_DES_MORCEAUX).into());
-                    }
-                }
-            }
-            for x in o.values_mut() {
-                rendre_les_ordinaux(x);
-            }
-        }
-        serde_json::Value::Array(a) => a.iter_mut().for_each(rendre_les_ordinaux),
-        _ => {}
-    }
-}
-
-/// La passe d'ombre du lexique des lignes (Lot 2b) : la même entrée, son lexique des lignes
-/// remplacé par celui de l'ombre, sans ombre. Une pièce à part : rien de la sortie active
-/// n'en vient. Une entrée d'ombre illisible ne rend rien.
-fn passe_d_ombre_du_lexique(input_json: &str) -> Option<Sortie> {
-    let mut v: serde_json::Value = serde_json::from_str(input_json).ok()?;
-    let objet = v.as_object_mut()?;
-    let lexique = objet.remove("ombre")?.get("lexique_des_lignes")?.clone();
-    objet
-        .get_mut("pack")?
-        .as_object_mut()?
-        .insert("lexique_des_lignes".into(), lexique);
-    let texte = v.to_string();
-    let entree: Entree = serde_json::from_str(&texte).ok()?;
-    resoudre_l_entree(&texte, entree).ok()
 }
 
 /// Le total que les chiffres ne donnent pas, les lettres le donnent (2 novembre 2026).
@@ -1985,6 +1878,19 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
                         == Some(total)
             })
         };
+        // Le montant d'une ligne, quand les lignes lues sont plusieurs.
+        let d_une_ligne = |k: usize| {
+            let j = &entree.jetons[k];
+            sortie_lignes
+                .as_ref()
+                .filter(|l| l.instances.len() > 1)
+                .is_some_and(|l| {
+                    l.instances
+                        .iter()
+                        .flat_map(|x| &x.montant.refs)
+                        .any(|r| r.page == j.page && r.ordinal == j.ordinal)
+                })
+        };
         let mut refus: Option<(&str, &'static str)> = None;
         for (g, gr) in modele.groupes.iter().enumerate() {
             let Some(sol) = e.g[g].as_ref() else { continue };
@@ -1993,12 +1899,14 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
                 continue;
             };
             let champ = modele.vars[t].champ;
-            // Un libellé arabe se lit à une lettre près (`libelle_avant_a_une_lettre`).
+            // Un libellé arabe se lit à une lettre près (`libelle_avant_a_une_lettre`). L'en-tête
+            // d'une colonne (« Montant HT ») nomme le montant de chaque LIGNE, pas le total : il
+            // n'ancre pas la cellule d'une ligne parmi d'autres (25 décembre 2026).
             let ancre_par = |reperes: &[String]| {
                 dom.valeurs.get(&ht).is_some_and(|x| {
                     x.occurrences.iter().any(|o| {
                         plan.libelle_avant_a_une_lettre(o.jeton, reperes)
-                            || plan.ancre(o.jeton, reperes, None, true)
+                            || plan.ancre(o.jeton, reperes, None, !d_une_ligne(o.jeton))
                             || plan.apparie(o.jeton, reperes)
                     })
                 })
@@ -2240,6 +2148,68 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
         }
     }
 
+    // ---------- Tout total libellé s'explique par la solution ----------
+    let totaux::Bilan {
+        ecarts: ecarts_de_libelle,
+        orphelins: montants_orphelins,
+    } = match unique {
+        Some(e) if issue == "prouvee" => {
+            totaux::bilan(entree, &plan, &dom, &modele, &reperes, &totaux, e)
+        }
+        _ => totaux::Bilan::default(),
+    };
+    // Le montant en lettres qui vérifie le total retenu en est une seconde écriture, indépendante
+    // des chiffres : elle l'emporte sur UN libellé mal lu ou décalé. L'écart reste dit.
+    if let Some(x) = ecarts_de_libelle
+        .iter()
+        .find(|x| x.refuse() && !lettres_verifient)
+    {
+        issue = "signalee".into();
+        raison = Some(match &x.lu {
+            Some(lu) => format!(
+                "un total imprimé contredit la preuve : {} lu {lu}, retenu {}",
+                x.champ, x.retenu
+            ),
+            None => format!(
+                "un total imprimé est illisible : {}, retenu {} sans libellé",
+                x.champ, x.retenu
+            ),
+        });
+        garde = Some("total_libelle_contredit");
+        for c in champs.values_mut() {
+            if c.statut == "prouve" {
+                c.statut = "signale".into();
+            }
+        }
+    }
+
+    // Un total dont le nombre est perdu ne vaut pas celui d'un autre : il se montre, signalé.
+    for x in ecarts_de_libelle
+        .iter()
+        .filter(|x| x.genre == "sans_montant")
+    {
+        if let Some(c) = champs.get_mut(&x.champ).filter(|c| c.statut == "prouve") {
+            c.statut = "signale".into();
+        }
+    }
+
+    // Un noyau dont le net imprimé ne s'explique pas garde ce que ses sommes prouvent ; un champ
+    // qu'aucune somme ne lie (un timbre reconnu par son seul montant admis) n'est plus affirmé.
+    if ecarts_de_libelle.iter().any(|x| x.genre == "hors_du_noyau") {
+        for (i, v) in modele.vars.iter().enumerate() {
+            let dans_une_somme = modele.contraintes.iter().any(|cp| {
+                matches!(cp.c, Contrainte::Lin { .. })
+                    && numerique::unites(&cp.c, &modele).contains(&modele::Unite::S(i))
+            });
+            if let Some(c) = champs
+                .get_mut(&grille.champs[v.champ].code)
+                .filter(|c| !dans_une_somme && c.statut == "prouve")
+            {
+                c.statut = "signale".into();
+            }
+        }
+    }
+
     // ---------- La remise globale, par le seul bloc des totaux ----------
     // Les lignes ne l'ont pas fermée (elles ne se lisent pas, ou sans elle) : B − R = HT
     // prouvé, sur les rangées libellées de la remise et du brut (`remise.rs`).
@@ -2393,6 +2363,7 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
             },
         }),
     };
+    let lectures_faibles = lectures_faibles(entree, &champs);
     Ok(Sortie {
         issue,
         solutions: retenues.len(),
@@ -2404,6 +2375,9 @@ fn resoudre(entree: &Entree) -> Result<Sortie, String> {
         parties: sortie_parties,
         par_lettres: None,
         duels,
+        ecarts_de_libelle,
+        montants_orphelins,
+        lectures_faibles,
         abstention,
         ombre: None,
     })

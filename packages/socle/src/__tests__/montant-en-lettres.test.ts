@@ -43,6 +43,19 @@ describe("un montant en lettres, en français", () => {
     });
   });
 
+  it("lit les millimes écrits en chiffres", () => {
+    expect(lire("Trois cent quatre-vingt-dix-neuf dinars et 900 millimes. TECHNOPRO SARL")).toEqual(
+      { devise: "TND", majeures: 399, mineures: 900, mots: 7 },
+    );
+    expect(lire("Mille dinars, 050 millimes")).toMatchObject({ majeures: 1000, mineures: 50 });
+    // le total redit entre parenthèses n'est pas la part des millimes
+    expect(lire("Mille dinars (1000,000 DT)")).toMatchObject({ majeures: 1000, mineures: null });
+    expect(lire("Mille dinars. 1/2")).toMatchObject({ majeures: 1000, mineures: null });
+    // sans leur unité, ou en fraction, ils manquent au montant : rien n'est lu
+    expect(lire("Mille dinars et 900")).toBeNull();
+    expect(lire("Mille dinars 900/1000")).toBeNull();
+  });
+
   it("ne lit rien plutôt que de deviner", () => {
     // un mot illisible avant l'unité
     expect(lire("Trois mille deux cinguante dinars")).toBeNull();
@@ -58,6 +71,11 @@ describe("un montant en lettres, en français", () => {
 });
 
 describe("un montant en lettres, en arabe", () => {
+  it("lit les millimes écrits en chiffres, collés à leur liaison", () => {
+    expect(lire("ألف دينار و900 مليم")).toMatchObject({ majeures: 1000, mineures: 900 });
+    expect(lire("ألف دينار و ٩٠٠ مليم")).toMatchObject({ majeures: 1000, mineures: 900 });
+  });
+
   it("lit les mots liés par « و », collés ou séparés", () => {
     expect(lire("ثلاثة آلاف و ستة و ستون دينارا و خمسمائة مليما Signature")).toMatchObject({
       devise: "TND",

@@ -187,7 +187,7 @@ const MOT_DE_LA_QUALIFICATION: Record<ExempleQualifieLu["qualification"], Messag
 /** La phrase de chaque dérive. Les quatre natures de `fabrique.derive_t`. */
 const MOT_DE_LA_DERIVE: Record<DeriveConstatee["nature"], MessageKey> = {
   abstention_en_hausse: "cab.lecteurs.derive.abstention_en_hausse",
-  montant_faux_accepte: "cab.lecteurs.derive.montant_faux_accepte",
+  desaccord_avec_le_modele: "cab.lecteurs.derive.desaccord_avec_le_modele",
   correction_humaine: "cab.lecteurs.derive.correction_humaine",
   signature_changee: "cab.lecteurs.derive.signature_changee",
 };
@@ -205,6 +205,8 @@ function nomDeLaMesure(nom: string, t: (k: MessageKey) => string): string {
     exactitude_champs_critiques: "cab.lecteurs.mesure.exactitude",
     montants_faux_acceptes: "cab.lecteurs.mesure.fauxMontants",
     taux_abstention: "cab.lecteurs.mesure.abstention",
+    pieces_validees: "cab.lecteurs.mesure.pieces",
+    champs_faux: "cab.lecteurs.mesure.champsFaux",
   };
   const cle = CLES[nom];
   return cle ? t(cle) : nom;
@@ -808,7 +810,9 @@ function CarteDeRecette({ tenantId, version }: { tenantId: string; version: Rece
                   ? t("cab.lecteurs.surv.rien")
                   : surveillance.derive === "signature_changee"
                     ? t("cab.lecteurs.surv.derive.signature")
-                    : t("cab.lecteurs.surv.derive.abstention")}
+                    : surveillance.derive === "desaccord_avec_le_modele"
+                      ? t("cab.lecteurs.derive.desaccord_avec_le_modele")
+                      : t("cab.lecteurs.surv.derive.abstention")}
                 {surveillance.suspendue ? ` — ${t("cab.lecteurs.surv.suspendue")}` : ""}
               </p>
               <p className="text-[11.5px] leading-[1.45] text-muted-foreground">
@@ -834,35 +838,38 @@ function CarteDeRecette({ tenantId, version }: { tenantId: string; version: Rece
           <p className="text-[11.5px] leading-[1.45] text-muted-foreground">
             {t("cab.lecteurs.motif.pourquoi")}
           </p>
-          <div className="flex flex-wrap gap-2">
-            {version.etat === "observation" ? (
-              <ActionButton
-                variant="ink"
-                disabled={!pret}
-                onClick={() => promouvoir.mutate("active")}
-              >
-                {t("cab.lecteurs.activer")}
-              </ActionButton>
-            ) : null}
-            {/* La reprise d'une recette suspendue. Elle n'existait pas tant que
+          {/* Qui ne décide pas ne voit pas ces boutons : la base les refuserait. */}
+          {version.peutDecider ? (
+            <div className="flex flex-wrap gap-2">
+              {version.etat === "observation" ? (
+                <ActionButton
+                  variant="ink"
+                  disabled={!pret}
+                  onClick={() => promouvoir.mutate("active")}
+                >
+                  {t("cab.lecteurs.activer")}
+                </ActionButton>
+              ) : null}
+              {/* La reprise d'une recette suspendue. Elle n'existait pas tant que
                 l'écran ne voyait pas les suspendues — la base, elle, la permet,
                 et elle exige son évaluation comme pour toute mise à l'épreuve. */}
-            {version.etat === "suspendue" ? (
-              <ActionButton
-                variant="ink"
-                disabled={!pret}
-                onClick={() => promouvoir.mutate("observation")}
-              >
-                {t("cab.lecteurs.reprendre")}
+              {version.etat === "suspendue" ? (
+                <ActionButton
+                  variant="ink"
+                  disabled={!pret}
+                  onClick={() => promouvoir.mutate("observation")}
+                >
+                  {t("cab.lecteurs.reprendre")}
+                </ActionButton>
+              ) : null}
+              <ActionButton disabled={!pret} onClick={() => promouvoir.mutate("suspendue")}>
+                {t("cab.lecteurs.suspendre")}
               </ActionButton>
-            ) : null}
-            <ActionButton disabled={!pret} onClick={() => promouvoir.mutate("suspendue")}>
-              {t("cab.lecteurs.suspendre")}
-            </ActionButton>
-            <ActionButton disabled={!pret} onClick={() => promouvoir.mutate("retiree")}>
-              {t("cab.lecteurs.retirer")}
-            </ActionButton>
-          </div>
+              <ActionButton disabled={!pret} onClick={() => promouvoir.mutate("retiree")}>
+                {t("cab.lecteurs.retirer")}
+              </ActionButton>
+            </div>
+          ) : null}
           <p className="text-[11.5px] leading-[1.45] text-muted-foreground">
             {t("cab.lecteurs.droit")}
           </p>

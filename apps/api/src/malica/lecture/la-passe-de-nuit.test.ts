@@ -22,9 +22,10 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import pg from "pg";
 
@@ -55,7 +56,7 @@ import {
   TOKENS_DE_L_AUTRE,
   type Lecteurs,
 } from "./lectures-d-essai.ts";
-import { tourDeNuit, type DependancesDeLaNuit } from "./passe-de-nuit.ts";
+import { METHODES_DU_RELECTEUR, tourDeNuit, type DependancesDeLaNuit } from "./passe-de-nuit.ts";
 import { readPieceFlow } from "./read-flow.ts";
 import type { VisionRead, VisionSelection } from "./vision.ts";
 
@@ -408,6 +409,51 @@ describe("la passe de nuit", { skip: !BASE_CONFIGUREE }, () => {
     before(async () => {
       await regler();
       ({ u, pme } = await dossier());
+    });
+
+    it("le relecteur lit la chaîne de désignation et celle des zones, comme en journée", async () => {
+      const piece = await luePartielle(u, pme);
+      let maillons = 0;
+      const modele: Lecteurs = {
+        secondLecteurDisponible: () => true,
+        // La vraie chaîne de la base, demandée sous le relecteur par les paramètres de la lecture.
+        lire: async (p) => {
+          maillons = (await p.designation!.chaine()).length;
+          return complete("PP-OCR", TOKENS_DE_L_AUTRE);
+        },
+      };
+      await tourDeNuit(passe(modele));
+      assert.ok(maillons > 0, "la chaîne se lit sous le relecteur de nuit");
+      assert.equal((await relecture(piece)).dernier_motif, "relecture.retenue");
+    });
+
+    it("le chemin de la relecture n'appelle que des méthodes ouvertes au relecteur", async () => {
+      const ici = path.dirname(fileURLToPath(import.meta.url));
+      const lire = (f: string) => readFile(path.join(ici, f), "utf8");
+      const [flux, ...organes] = await Promise.all(
+        ["read-flow.ts", "zones-par-ia.ts", "sudoku.ts", "par-recette.ts"].map(lire),
+      );
+      // Du flux, seuls la relecture et ce qu'elle prépare ; la première lecture a ses méthodes.
+      const relecture = [
+        flux!.slice(
+          flux!.indexOf("async function preparer("),
+          flux!.indexOf("export async function readPieceFlow("),
+        ),
+        flux!.slice(flux!.indexOf("async function relire(")),
+      ];
+      const appelees = new Set(
+        [...relecture, ...organes].flatMap((s) =>
+          [...s.matchAll(/rpc(?:<[^(]*>)?\(\s*"(\w+)",\s*"(\w+)"/gu)].map((m) => `${m[1]}.${m[2]}`),
+        ),
+      );
+      assert.ok(
+        appelees.has("capture.chaineDeDesignation") && appelees.has("capture.chaineDesZones"),
+      );
+      const fermees = [...appelees].filter((m) => {
+        const [depot, methode] = m.split(".") as [string, string];
+        return !METHODES_DU_RELECTEUR[depot]?.has(methode);
+      });
+      assert.deepEqual(fermees, []);
     });
 
     it("retenue : une lecture nouvelle, le relecteur pour acteur partout, aucune lecture décomptée", async () => {

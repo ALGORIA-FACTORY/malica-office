@@ -247,6 +247,48 @@ export async function bornesDeTravail(
   );
 }
 
+/** Les réglages de la file des lectures, tels que la base les rend. */
+export interface ReglagesDeLaFile {
+  /** Secondes entre deux balayages. */
+  balayageS: number;
+  /** Lectures de fond menées à la fois par un serveur, toutes sociétés confondues. */
+  lecturesSimultanees: number;
+  /** Secondes laissées aux lectures en cours à l'arrêt du serveur. */
+  arretS: number;
+}
+
+/**
+ * Les réglages en vigueur. Réservé au rôle de connexion de l'API, hors de toute
+ * identité : ils règlent le serveur, pas un dossier. Un réglage absent LÈVE (R4).
+ */
+export async function reglagesDeLaFile(db: Requete): Promise<ReglagesDeLaFile> {
+  const { rows } = await db.query<{
+    balayage_s: string;
+    lectures_simultanees: string;
+    arret_s: string;
+  }>("select * from fabrique.reglages_de_la_file()");
+  const r = rows[0]!;
+  return {
+    balayageS: Number(r.balayage_s),
+    lecturesSimultanees: Number(r.lectures_simultanees),
+    arretS: Number(r.arret_s),
+  };
+}
+
+/** Une file à réveiller : la société, et la personne qui a demandé la lecture. */
+export interface FileAReveiller {
+  tenantId: string;
+  demandeur: string;
+}
+
+/** Les files où une lecture est prenable maintenant. Réservé au rôle de connexion de l'API. */
+export async function filesAReveiller(db: Requete): Promise<FileAReveiller[]> {
+  const { rows } = await db.query<{ tenant_id: string; demandeur: string }>(
+    "select tenant_id, demandeur from fabrique.files_a_reveiller()",
+  );
+  return rows.map((r) => ({ tenantId: r.tenant_id, demandeur: r.demandeur }));
+}
+
 /**
  * Propose une génération pour ce format, SI la base l'autorise.
  *

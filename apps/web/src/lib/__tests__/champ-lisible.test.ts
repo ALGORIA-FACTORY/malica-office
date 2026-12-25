@@ -101,6 +101,10 @@ describe("codes et actions", () => {
     // l'un demande une confirmation, l'autre explique pourquoi il n'y en a pas.
     expect(libelleDuCode("SEPARATEUR_AMBIGU", t as never)).toBe("cab.code.separateur");
     expect(libelleDuCode("DECIDE_PAR_ARITHMETIQUE", t as never)).toBe("cab.code.arithmetique");
+    expect(libelleDuCode("TOTAL_CONTREDIT", t as never)).toBe("cab.code.totalContredit");
+    expect(libelleDuCode("LETTRES_CONTREDITES", t as never)).toBe("cab.code.lettresContredites");
+    expect(libelleDuCode("LIGNES_EN_ECART", t as never)).toBe("cab.code.lignesEnEcart");
+    expect(libelleDuCode("MONTANT_NON_REPRIS", t as never)).toBe("cab.code.montantNonRepris");
   });
 
   it("nomme chaque contrôle du jugement, jamais « Signalement de lecture »", () => {

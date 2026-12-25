@@ -20,24 +20,37 @@ import { office } from "@/verticals/malica-office/composition";
  */
 export async function poserLeType(
   pieceId: string,
-  choix: {
-    readonly code: string;
-    readonly grille?: string;
-    readonly sens?: "facture_achat" | "facture_vente";
-  },
-  actuel: {
-    readonly type: string | null | undefined;
-    readonly sens: string | null | undefined;
-    /** Le type actuel est CONFIRMÉ (`documentKindStatut`), et non seulement déclaré ou lu. */
-    readonly confirme: boolean;
-    /** Le type choisi se range selon le côté (`dossierSiVente` du référentiel). */
-    readonly rangeSelonLeCote: boolean;
-  },
+  choix: ChoixDuType,
+  actuel: TypeActuel,
+): Promise<void> {
+  await preciserLeType(pieceId, choix, actuel);
+  await office().malica.relireSousLeType(pieceId);
+}
+
+interface ChoixDuType {
+  readonly code: string;
+  readonly grille?: string;
+  readonly sens?: "facture_achat" | "facture_vente";
+}
+
+interface TypeActuel {
+  readonly type: string | null | undefined;
+  readonly sens: string | null | undefined;
+  /** Le type actuel est CONFIRMÉ (`documentKindStatut`), et non seulement déclaré ou lu. */
+  readonly confirme: boolean;
+  /** Le type choisi se range selon le côté (`dossierSiVente` du référentiel). */
+  readonly rangeSelonLeCote: boolean;
+}
+
+/** Le type seul, sans relecture : une pièce pas encore lue se lira sous lui. */
+export async function preciserLeType(
+  pieceId: string,
+  choix: ChoixDuType,
+  actuel: TypeActuel,
 ): Promise<void> {
   if (choix.grille) await office().capture.preciser(pieceId, "grille", choix.grille);
   else if (choix.code !== actuel.type || !actuel.confirme)
     await office().capture.preciser(pieceId, "document_kind", choix.code);
   if (choix.sens && actuel.rangeSelonLeCote && choix.sens !== actuel.sens)
     await office().capture.preciser(pieceId, "sens", choix.sens);
-  await office().malica.relireSousLeType(pieceId);
 }

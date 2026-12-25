@@ -26,9 +26,11 @@ import { z } from "zod";
 
 import type { Requete } from "../db.ts";
 import {
+  droitDeDecider,
   etatCourant,
   evaluerUneVersion,
   inscrireUneCandidate,
+  ISSUES_D_UN_CHAMP,
   promouvoir,
   qualifierUnExemple,
   surveiller,
@@ -42,15 +44,16 @@ import type { PageToken } from "../malica/lecture/token-plan.ts";
 import { referentiel } from "./referentiel.ts";
 
 /**
- * Les états sous lesquels une version DÉSIGNE pour de bon.
+ * Les états sous lesquels une version S'EXÉCUTE.
  *
  * Ce ne sont pas des seuils — ce sont les deux états du cycle de vie
- * (`fabrique.etat_t`) où la recette s'exécute : `observation`, parce que
- * « toute recette naît en observation : elle s'exécute, on compare, on ne la
- * croit pas », et `active`. `candidate`, `evaluee`, `suspendue` et `retiree`
+ * (`fabrique.etat_t`) où la recette tourne : `active`, qui seule DÉSIGNE, et
+ * `observation`, qui se compare dans l'ombre — « elle s'exécute, on compare,
+ * on ne la croit pas ». Le tri se fait sur l'`etat` que chaque version porte,
+ * dans `par-recette.ts`. `candidate`, `evaluee`, `suspendue` et `retiree`
  * ne tournent pas, et leur place dans le cycle est tenue par la base.
  */
-const ETATS_QUI_DESIGNENT = ["observation", "active"] as const;
+const ETATS_QUI_S_EXECUTENT = ["observation", "active"] as const;
 
 interface LigneDeVersion {
   recette_version_id: string;
@@ -176,6 +179,8 @@ const Execution = z.object({
   motif: z.string().max(2000).nullish(),
   champsDesignes: z.number().int().min(0).nullish(),
   dureeMs: z.number().int().min(0).nullish(),
+  /** Une exécution d'ombre : l'issue de chaque champ, jamais une valeur (R2). */
+  comparaison: z.record(z.string().min(1).max(200), z.enum(ISSUES_D_UN_CHAMP)).nullish(),
 });
 
 export const fabrique = {
@@ -214,7 +219,7 @@ export const fabrique = {
          join fabrique.recette_versions v on v.id = e.recette_version_id
         where e.tenant_id = $1 and e.etat::text = any($2)
         order by e.recette_id, e.rang desc`,
-      [tenantId, [...ETATS_QUI_DESIGNENT]],
+      [tenantId, [...ETATS_QUI_S_EXECUTENT]],
     );
     if (versions.length === 0) {
       return { ...reglages, bornes, versions: [] };
@@ -299,6 +304,7 @@ export const fabrique = {
       decide_le: string | null;
       exemples: number;
       champs: number | null;
+      peut_decider: boolean;
     }>(
       `select v.id as version_id, v.recette_id, v.rang,
               r.libelle, r.signature_cle, r.portee::text as portee,
@@ -308,7 +314,8 @@ export const fabrique = {
                 where rve.recette_version_id = v.id)::int as exemples,
               case when jsonb_typeof(v.definition -> 'champs') = 'object'
                    then (select count(*) from jsonb_object_keys(v.definition -> 'champs'))::int
-              end as champs
+              end as champs,
+              ${droitDeDecider("v.tenant_id")} as peut_decider
          from fabrique.recette_versions v
          join fabrique.recettes r on r.id = v.recette_id
          left join fabrique.etat_des_recettes_v e on e.recette_version_id = v.id
@@ -329,6 +336,7 @@ export const fabrique = {
       decideLe: r.decide_le,
       exemples: Number(r.exemples),
       champs: r.champs === null ? null : Number(r.champs),
+      peutDecider: r.peut_decider,
     }));
   },
 
@@ -505,7 +513,8 @@ export const fabrique = {
    *
    * Le plus étroit qui réponde : l'issue `designation` — une abstention ou un
    * échec rendent la main à la chaîne, et la pièce est alors lue par le
-   * modèle, donc mesurée comme avant. La dernière exécution décide, parce
+   * modèle, donc mesurée comme avant. Une exécution d'ombre (recette en
+   * observation) n'a rien lu non plus : sa `comparaison` l'écarte. La dernière exécution décide, parce
    * qu'une pièce corrigée se relit.
    */
   async piecesLuesParRecette(db: Requete, saisie: unknown) {
@@ -523,7 +532,7 @@ export const fabrique = {
          from fabrique.executions x
          join fabrique.recette_versions v on v.id = x.recette_version_id
          join fabrique.recettes r on r.id = v.recette_id
-        where x.piece_id = any($1) and x.issue = 'designation'
+        where x.piece_id = any($1) and x.issue = 'designation' and x.comparaison is null
         order by x.piece_id, x.executee_le desc`,
       [ids],
     );
@@ -547,7 +556,7 @@ export const fabrique = {
    */
   async inscrireExecution(db: Requete, saisie: unknown): Promise<void> {
     const e = Execution.parse(saisie);
-    await db.query(`select fabrique.execution_inscrire($1, $2, $3, $4, $5, $6, $7)`, [
+    await db.query(`select fabrique.execution_inscrire($1, $2, $3, $4, $5, $6, $7, $8::jsonb)`, [
       e.tenantId,
       e.recetteVersionId,
       e.pieceId,
@@ -555,6 +564,7 @@ export const fabrique = {
       e.motif ?? null,
       e.champsDesignes ?? null,
       e.dureeMs ?? null,
+      e.comparaison ? JSON.stringify(e.comparaison) : null,
     ]);
   },
 
@@ -600,7 +610,8 @@ export const fabrique = {
      * (25 décembre 2026) : l'écran la dit « Pas lue » et propose « Relire », et la demande
      * retombait sur le travail terminé. La base dit si elle est vide et encore relisible
      * (`app.lecture_sans_valeur`), la même règle que son autorisation. Elle dit aussi quand la
-     * pièce a été relue assez de fois dans la journée : la demande se refuse ici, avec sa raison.
+     * pièce a été relue assez de fois dans la journée, échecs compris : la demande se refuse ici,
+     * avec sa raison.
      */
     const { rows: echecs } = await db.query<{ n: string }>(
       `select count(*) as n
@@ -612,7 +623,9 @@ export const fabrique = {
     );
     const n = Number(echecs[0]?.n ?? 0);
     const { rows: borne } = await db.query<{ atteinte: boolean }>(
-      `select app.lecture_sans_valeur($1) and app.relectures_du_jour_atteintes($1) as atteinte`,
+      `select (app.lecture_sans_valeur($1)
+               or not exists (select 1 from capture.extractions where piece_id = $1))
+              and app.relectures_du_jour_atteintes($1) as atteinte`,
       [pieceId],
     );
     if (borne[0]?.atteinte) throw new Error("refus.lecture.relectures_du_jour");

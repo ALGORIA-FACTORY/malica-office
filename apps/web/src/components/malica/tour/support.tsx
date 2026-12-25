@@ -5,7 +5,7 @@
  * consultation est journalisée côté base (R7) ; l'écran l'annonce avant le geste, pas après. Lecture seule : aucun
  * accès à l'espace du client, aucune modification.
  */
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { useI18n } from "@/i18n";
@@ -13,20 +13,15 @@ import { quantite } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 import type { ClientVuParLeSupport, OrganisationEmettrice } from "@malica/socle/ports/repositories";
 
+import { ChoisirUneOrganisation } from "./choisir-une-organisation";
 import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, dateLisible, useRetour } from "./commun";
 
 export function LeSupport() {
   const { t, locale } = useI18n();
   const { retour, setRetour, echec } = useRetour();
-  const [texte, setTexte] = useState("");
   const [choisie, setChoisie] = useState<OrganisationEmettrice | null>(null);
   const [motif, setMotif] = useState("");
   const [vue, setVue] = useState<ClientVuParLeSupport | null>(null);
-  const trouvees = useQuery({
-    queryKey: ["tour-support-organisations", texte],
-    queryFn: () => office().tour.chercherOrganisations(texte),
-    enabled: texte.trim().length >= 2,
-  });
   const consulter = useMutation({
     mutationFn: (o: OrganisationEmettrice) =>
       office().tour.consulterUnClient(o.organisation_id, motif.trim()),
@@ -42,43 +37,16 @@ export function LeSupport() {
       <h2 className={TITRE}>{t("tour.support.titre")}</h2>
       <p className={TEXTE}>{t("tour.support.aide")}</p>
       <p className={ALERTE}>{t("tour.support.journalise")}</p>
-      <input
-        type="search"
-        value={texte}
-        onChange={(e) => {
-          setTexte(e.target.value);
-          setChoisie(null);
+      <ChoisirUneOrganisation
+        choisie={choisie}
+        choisir={(o) => {
+          setChoisie(o);
           setVue(null);
+          setRetour(null);
         }}
-        aria-label={t("tour.support.chercher")}
-        placeholder={t("tour.support.chercher")}
-        className={`${CHAMP} w-full`}
       />
-      {choisie === null && (trouvees.data ?? []).length > 0 ? (
-        <ul className="divide-y divide-border border border-border">
-          {(trouvees.data ?? []).map((o) => (
-            <li key={o.organisation_id}>
-              <button
-                type="button"
-                onClick={() => {
-                  setChoisie(o);
-                  setVue(null);
-                  setRetour(null);
-                }}
-                className="min-h-[44px] w-full px-3 py-2 text-start text-[13px] hover:bg-muted"
-              >
-                {o.nom}
-                <span className="ms-2 text-muted-foreground" dir="ltr">
-                  {o.matricule ?? "—"}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
       {choisie !== null ? (
         <div className="space-y-2">
-          <p className="text-[13px] font-medium">{choisie.nom}</p>
           <label className="block space-y-1 text-[12.5px]">
             <span>{t("common.motif")}</span>
             <input

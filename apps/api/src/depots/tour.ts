@@ -18,14 +18,23 @@ import type {
   CabinetDeLaTour,
   CatalogueDeLaTour,
   ClientVuParLeSupport,
+  DepenseIaDuMois,
+  EtablissementDeLaTour,
   FiltreDuCatalogue,
   GabaritDeLaTour,
   InterventionDeLaTour,
+  LectureEnAttente,
   LicenceVueDeLaTour,
   LigneDuJournalDeLaTour,
   OperateurDeLaTour,
   PanneDeLaTour,
+  ParcoursDUnePiece,
+  PlafondPropre,
   PmeDeLaTour,
+  QualiteDeLAssistant,
+  RequisitionDeLaTour,
+  RequisitionServie,
+  SeuilDeLecture,
   SocieteArchiveeDeLaTour,
 } from "@malica/socle/ports/repositories";
 
@@ -76,6 +85,26 @@ const Taux = z.string().regex(/^(0(\.\d{1,6})?|1(\.0{1,6})?)$/);
 const TexteLibre = z.string().max(1000).nullable();
 const CodeDeTaux = z.string().trim().min(1).max(40).nullable();
 const Lectures = z.number().int().positive().max(100_000);
+
+/** La référence d'une pièce : son identifiant, ou ses huit premiers caractères au moins. */
+const Reference = z
+  .string()
+  .trim()
+  .regex(/^[0-9a-fA-F][0-9a-fA-F-]{7,35}$/);
+const DemandeDeRequisition = z.object({
+  organisationId: Id,
+  autorite: z.enum([
+    "recette_des_finances",
+    "controle_fiscal",
+    "justice",
+    "cnil_inpdp",
+    "client_lui_meme",
+  ]),
+  reference: z.string().trim().min(1).max(200),
+  portee: z.enum(["metadonnees", "archive", "pieces"]),
+  motif: Motif,
+  closeLe: Jour,
+});
 
 /** Une saisie que la porte refuserait : dite par une clé, jamais par une phrase brute. */
 function saisie<T>(schema: z.ZodType<T>, valeur: unknown): T {
@@ -497,7 +526,9 @@ export const tour = {
   /** Le plafond de dépense IA par organisation et par mois (dollars), en vigueur. */
   async reglageIa(db: Requete) {
     const { rows } = await db.query<{ r: Record<string, unknown> }>(
-      `select (select to_jsonb(r) - 'decide_par' from plateforme.reglages_ia r
+      `select (select to_jsonb(r) - 'decide_par'
+                      || jsonb_build_object('atteints', plateforme.plafonds_ia_atteints())
+                 from plateforme.reglages_ia r
                 order by r.decide_le desc, r.id desc limit 1) as r`,
     );
     return rows[0]?.r ?? null;
@@ -1173,6 +1204,24 @@ export const tour = {
   },
 
   /**
+   * Ce que la lecture peut envoyer à un fournisseur extérieur : `aucun`, `texte`,
+   * `texte_et_image`. `tenantId` nul règle le défaut de la plateforme ; `niveau` nul rend une
+   * organisation à ce défaut. Daté, motivé, en ajout seul. Rend le niveau désormais en vigueur.
+   */
+  async reglerEnvoiDeLaLecture(
+    db: Requete,
+    tenantId: string | null,
+    niveau: string | null,
+    motif: string,
+  ): Promise<string | null> {
+    const { rows } = await db.query<{ r: string | null }>(
+      `select plateforme.envoi_lecture_regler($1, $2, $3) as r`,
+      [tenantId, niveau, motif],
+    );
+    return rows[0]?.r ?? null;
+  },
+
+  /**
    * La passe de nuit : le réglage en vigueur, et l'état du relecteur de nuit
    * avec son libellé dans la langue demandée (le français à défaut).
    */
@@ -1418,6 +1467,157 @@ export const tour = {
     const { rows } = await db.query<{ r: ClientVuParLeSupport }>(
       `select plateforme.support_consulter($1, $2) as r`,
       [saisie(Id, organisationId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Les lectures qui attendent au-delà du seuil d'alerte (la vue se garde elle-même). */
+  async lecturesEnAttente(db: Requete): Promise<LectureEnAttente[]> {
+    const { rows } = await db.query<LectureEnAttente>(
+      `select tenant_id, dossier, etat, motif, pieces, plus_ancienne_min, seuil_min, alerte
+         from plateforme.lectures_en_souffrance_v
+        order by alerte desc, plus_ancienne_min desc, dossier`,
+    );
+    return rows;
+  },
+
+  /** Le chemin d'une pièce dans la lecture, sans montant ; la consultation s'inscrit au journal. */
+  async parcoursDUnePiece(
+    db: Requete,
+    reference: string,
+    motif: string,
+  ): Promise<ParcoursDUnePiece> {
+    const { rows } = await db.query<{ r: ParcoursDUnePiece }>(
+      `select plateforme.piece_parcours($1, $2) as r`,
+      [saisie(Reference, reference), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  async seuilsDeLecture(db: Requete, organisationId: string): Promise<SeuilDeLecture[]> {
+    const { rows } = await db.query<{ r: SeuilDeLecture[] }>(
+      `select plateforme.seuils_lire($1) as r`,
+      [saisie(Id, organisationId)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Plus exigeant que le seuil général, jamais moins : la base le refuse. `null` retire le seuil propre. */
+  async reglerSeuilDeLecture(
+    db: Requete,
+    organisationId: string,
+    code: string,
+    valeur: string | null,
+    motif: string,
+  ): Promise<SeuilDeLecture[]> {
+    const { rows } = await db.query<{ r: SeuilDeLecture[] }>(
+      `select plateforme.seuil_regler($1, $2, $3::numeric, $4) as r`,
+      [
+        saisie(Id, organisationId),
+        saisie(Motif, code),
+        valeur === null ? null : saisie(Taux, valeur),
+        saisie(Motif, motif),
+      ],
+    );
+    return rows[0]!.r;
+  },
+
+  async depenseIaDuMois(db: Requete): Promise<DepenseIaDuMois> {
+    const { rows } = await db.query<{ r: DepenseIaDuMois }>(
+      `select plateforme.depense_ia_du_mois() as r`,
+    );
+    return rows[0]!.r;
+  },
+
+  async plafondsPropres(db: Requete): Promise<PlafondPropre[]> {
+    const { rows } = await db.query<{ r: PlafondPropre[] }>(
+      `select plateforme.plafonds_propres_lire() as r`,
+    );
+    return rows[0]!.r;
+  },
+
+  async reglerPlafondPropre(
+    db: Requete,
+    organisationId: string,
+    plafondUsd: string,
+    motif: string,
+  ): Promise<PlafondPropre[]> {
+    const { rows } = await db.query<{ r: PlafondPropre[] }>(
+      `select plateforme.plafond_propre_regler($1, $2::numeric, $3) as r`,
+      [saisie(Id, organisationId), saisie(Montant, plafondUsd), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  async retirerPlafondPropre(
+    db: Requete,
+    organisationId: string,
+    motif: string,
+  ): Promise<PlafondPropre[]> {
+    const { rows } = await db.query<{ r: PlafondPropre[] }>(
+      `select plateforme.plafond_propre_retirer($1, $2) as r`,
+      [saisie(Id, organisationId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Trente jours de réponses jugées et de contrôles, en nombres : les conversations restent chez leur auteur. */
+  async qualiteDeLAssistant(db: Requete): Promise<QualiteDeLAssistant> {
+    const { rows } = await db.query<{ r: QualiteDeLAssistant }>(
+      `select plateforme.assistant_qualite() as r`,
+    );
+    return rows[0]!.r;
+  },
+
+  async requisitions(db: Requete): Promise<RequisitionDeLaTour[]> {
+    const { rows } = await db.query<{ r: RequisitionDeLaTour[] }>(
+      `select plateforme.requisitions_lire() as r`,
+    );
+    return rows[0]!.r;
+  },
+
+  async deposerRequisition(db: Requete, demande: unknown): Promise<RequisitionDeLaTour[]> {
+    const d = saisie(DemandeDeRequisition, demande);
+    const { rows } = await db.query<{ r: RequisitionDeLaTour[] }>(
+      `select plateforme.requisition_deposer($1, $2, $3, $4, $5, $6::date) as r`,
+      [d.organisationId, d.autorite, d.reference, d.portee, d.motif, d.closeLe],
+    );
+    return rows[0]!.r;
+  },
+
+  async signerRequisition(db: Requete, id: string): Promise<RequisitionDeLaTour[]> {
+    const { rows } = await db.query<{ r: RequisitionDeLaTour[] }>(
+      `select plateforme.requisition_signer($1) as r`,
+      [saisie(Id, id)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Remettre l'inventaire. La base exige les deux signatures et inscrit la remise au journal du client. */
+  async servirRequisition(db: Requete, id: string): Promise<RequisitionServie> {
+    const { rows } = await db.query<{ r: RequisitionServie }>(
+      `select plateforme.servir_requisition($1) as r`,
+      [saisie(Id, id)],
+    );
+    return rows[0]!.r;
+  },
+
+  async etablissements(db: Requete, organisationId: string): Promise<EtablissementDeLaTour[]> {
+    const { rows } = await db.query<{ r: EtablissementDeLaTour[] }>(
+      `select plateforme.etablissements_lire($1) as r`,
+      [saisie(Id, organisationId)],
+    );
+    return rows[0]!.r;
+  },
+
+  async fermerEtablissement(
+    db: Requete,
+    id: string,
+    motif: string,
+  ): Promise<{ archive: boolean; pieces: number }> {
+    const { rows } = await db.query<{ r: { archive: boolean; pieces: number } }>(
+      `select plateforme.etablissement_fermer($1, $2) as r`,
+      [saisie(Id, id), saisie(Motif, motif)],
     );
     return rows[0]!.r;
   },

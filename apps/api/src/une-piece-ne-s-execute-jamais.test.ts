@@ -173,6 +173,29 @@ describe(
       assert.equal((await deposer(id, "image/jpeg", JPEG)).status, 201);
     });
 
+    it("une image de trop de pixels est refusée (413) sur son en-tête, rien n'est scellé", async () => {
+      // L'en-tête d'un PNG de 13 300 px de côté : 177 mégapixels, plus d'un gigaoctet décodé.
+      const png = (largeur: number, hauteur: number) => {
+        const taille = Buffer.alloc(8);
+        taille.writeUInt32BE(largeur, 0);
+        taille.writeUInt32BE(hauteur, 4);
+        return Buffer.concat([PNG, Buffer.from("IHDR"), taille, Buffer.from([8, 2, 0, 0, 0])]);
+      };
+      const { id } = await enregistrer("bombe", "image/png");
+      const depot = await deposer(id, "image/png", png(13_300, 13_300));
+      assert.equal(depot.status, 413);
+      const { erreur } = (await depot.json()) as { erreur: string };
+      assert.equal(erreur, "refus.piece.image_trop_grande?limite=50");
+      await assert.rejects(stat(path.join(racineEssai, org, id)), "aucun octet sur le disque");
+      const { rows } = await admin.query<{ sha256: string | null }>(
+        `select sha256 from capture.pieces where id = $1`,
+        [id],
+      );
+      assert.equal(rows[0]!.sha256, null, "aucune empreinte scellée");
+      // La photo d'un téléphone haut de gamme (50 mégapixels) passe.
+      assert.equal((await deposer(id, "image/png", png(8160, 6120))).status, 201);
+    });
+
     it("une pièce servie l'est en pièce jointe, nosniff, sous une CSP sandbox", async () => {
       const { id } = await enregistrer("servie", "application/pdf");
       assert.equal((await deposer(id, "application/pdf", PDF)).status, 201);

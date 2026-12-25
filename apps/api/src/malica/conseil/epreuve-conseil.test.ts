@@ -17,7 +17,7 @@ import { describe, it } from "node:test";
 import type { PassageTrouve } from "../../depots/corpus.ts";
 import type { AppelApi } from "../appel-local.ts";
 import type { ReponseClaudeBrute, RequeteClaude } from "./cite.ts";
-import type { ClientClaude } from "./client-claude.ts";
+import { clientClaudeHttp, type ClientClaude } from "./client-claude.ts";
 import { AGENT_CONSEIL_CITE, conseilCite, mentionDeVigueur } from "./conseil-cite.ts";
 import {
   bilanDeLEpreuve,
@@ -334,6 +334,36 @@ describe("le geste du conseil cité", () => {
     );
     assert.equal(trace.journal.length, 1);
     assert.equal(trace.journal[0]!["status"], "error");
+  });
+
+  it("un refus de Claude se paie : ses jetons sont au journal, pas zéro", async () => {
+    const { api, trace } = baseSimulee(passageDuCas(cas));
+    const refus = {
+      content: [],
+      stop_reason: "refusal",
+      usage: { input_tokens: 900, output_tokens: 3, cache_read_input_tokens: 400 },
+    };
+    await assert.rejects(
+      conseilCite(
+        api,
+        { tenantId: TENANT, question: cas.question, locale: "fr", jour: cas.jour },
+        {
+          client: clientClaudeHttp({
+            apiKey: "cle-d-essai",
+            fetch: async () => new Response(JSON.stringify(refus), { status: 200 }),
+          }),
+          empreinte: async () => [0.1],
+        },
+      ),
+      /refusé/,
+    );
+    assert.deepEqual(
+      trace.journal.map((l) => [l["role"], l["status"], l["tokensIn"], l["tokensOut"]]),
+      [
+        ["chat", "error", 900, 3],
+        ["cache", "error", 400, 0],
+      ],
+    );
   });
 
   it("rien ne répond : refus dans la langue, sans appel à Claude", async () => {

@@ -69,6 +69,7 @@ import {
   type PieceDuBanc,
   poserLesBornesDuBanc,
 } from "../../src/malica/lecture/banc-sans-ia.ts";
+import { porteDEnvoi } from "../../src/malica/lecture/envoi-externe.ts";
 import { chaineDeBanc, type Fournisseur } from "../../src/malica/lecture/designation.ts";
 import { lireLesReglesDeLecture } from "../../src/malica/lecture/regles-de-lecture.ts";
 import { champsDeLaGrille, jetonsDuSudoku } from "../../src/malica/lecture/sudoku.ts";
@@ -471,6 +472,7 @@ async function principal(): Promise<void> {
       let lecture;
       try {
         lecture = await runVisionRead({
+          envoi: porteDEnvoi("texte_et_image"),
           dataUrl: "data:,",
           tokens: etat.tokens,
           releveur: l.mesure.lecteur ?? "fourni",

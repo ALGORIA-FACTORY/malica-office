@@ -296,7 +296,7 @@ export async function tracerLaPersistance(
  * retenue, écartée, inchangée, en erreur. Rien quand elle n'avait pas lieu d'être.
  */
 export function tracerLaRelectureDesCellules(pieceId: string, r: RelectureDesCellules): void {
-  if (r.issue === "sans_objet") return;
+  if (r.issue === "sans_objet" && !r.hauteDefinition) return;
   consigner("relecture_cellules", r.issue === "erreur" ? "erreur" : "ok", {
     cle: cle(pieceId, "relecture_cellules"),
     piece: pieceId,
@@ -305,6 +305,13 @@ export function tracerLaRelectureDesCellules(pieceId: string, r: RelectureDesCel
       issue: r.issue,
       cellules: r.cellules ?? null,
       changees: r.changees ?? null,
+      ...(r.hauteDefinition
+        ? {
+            zoneSignalee: r.hauteDefinition.motif,
+            jetonsDeLaZone: r.hauteDefinition.jetons,
+            relectureEnGrand: r.hauteDefinition.suite,
+          }
+        : {}),
       erreur: r.erreur ?? null,
     },
   });

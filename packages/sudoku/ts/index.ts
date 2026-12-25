@@ -82,19 +82,6 @@ export interface JetonDuSudoku {
     readonly gauche: number;
     readonly droite: readonly LectureDeMontant[];
   }[];
-  /**
-   * La découpe multiple (Lot 3, mode ombre) : les morceaux d'un jeton où l'OCR a collé
-   * plusieurs cellules autour d'un signe ou d'un préfixe du lexique (« 9×37,679T7% » =
-   * « 9 » | « × » | « 37,679 » | « T7% »). `debut` et `fin` : les caractères du texte du
-   * jeton (fin exclue). Chaque morceau est lu par le lecteur de montants de production.
-   * Seule la passe d'ombre `ombre.decoupe_multiple` s'en sert.
-   */
-  readonly segments?: readonly {
-    readonly debut: number;
-    readonly fin: number;
-    readonly texte: string;
-    readonly montants: readonly LectureDeMontant[];
-  }[];
 }
 
 export interface ChampDeGrille {
@@ -119,6 +106,8 @@ export interface ChampDeGrille {
   readonly repetee?: boolean;
   /** La marque qu'un champ de présence attend (`ref.grille_champs.marque` : « cachet »). */
   readonly marque?: "cachet";
+  /** Ce que la valeur doit contenir pour être affirmée (`ref.grille_champs.forme_attendue`). */
+  readonly forme_attendue?: string;
   /**
    * Le domaine d'un champ « liste » (`ref_valeurs_des_domaines_v`) : chaque code et ses
    * formes imprimables. Présent, le champ ne se lit qu'en un code de ce domaine.
@@ -165,16 +154,6 @@ export interface LexiqueDesLignes {
 
 /** Les essais en mode ombre : allumés, ils ne changent jamais la décision active. */
 export interface OmbreDuSudoku {
-  /**
-   * La découpe multiple (Lot 3) : allumée, le moteur rejoue la pièce avec les `segments`
-   * des jetons collés et rend cette sortie dans `ombre.decoupe_multiple`.
-   */
-  readonly decoupe_multiple: boolean;
-  /**
-   * Le lexique des lignes de la passe d'ombre (Lot 2b) : présent, le moteur rejoue la pièce
-   * avec lui et rend cette sortie dans `ombre.lexique_des_lignes`, sans changer la décision.
-   */
-  readonly lexique_des_lignes?: LexiqueDesLignes;
   /**
    * Les rangées candidates (Lot 4) : allumées, une rangée sans ligne se rattache à sa voisine
    * du dessus ou du dessous (un article imprimé sur deux lignes) ; le moteur rejoue la pièce,
@@ -306,7 +285,7 @@ export interface EntreeDuSudoku {
    * ou dépassé, ces passes s'abstiennent.
    */
   readonly plafond_recherche_relachee?: number;
-  /** Les essais en mode ombre (`lecture.ombre_decoupe_multiple`). */
+  /** Les essais en mode ombre (`lecture.ombre_*`). */
   readonly ombre?: OmbreDuSudoku;
   /** Les jetons sont le texte exact de la pièce (la couche de texte d'un PDF). */
   readonly texte_exact?: boolean;
@@ -388,6 +367,37 @@ export interface ValeurLue {
   readonly invalide?: boolean;
 }
 
+/** Un montant libellé sous les totaux que rien ne reprend, en unités mineures. */
+export interface MontantOrphelin {
+  readonly libelle: string;
+  readonly valeur: string;
+  readonly refs: readonly RefDeJeton[];
+}
+
+/** Un total libellé que la solution ne reprend pas (unités mineures). */
+export interface EcartDeLibelle {
+  readonly champ: string;
+  /** Absent : le nombre imprimé sous le libellé est illisible, ou perdu. */
+  readonly lu?: string;
+  readonly retenu: string;
+  readonly refs: readonly RefDeJeton[];
+  readonly genre: "explique" | "contredit" | "illisible" | "hors_du_noyau" | "sans_montant";
+}
+
+/** Une valeur prouvée que son jeton n'imprime pas telle quelle en lecture forte. */
+export interface LectureFaible {
+  readonly champ: string;
+  /** Le taux, pour l'instance d'un groupe. */
+  readonly taux?: string;
+  /** Le texte du jeton, tel que lu. */
+  readonly lu: string;
+  /** La valeur retenue, en unités mineures. */
+  readonly retenu: string;
+  readonly refs: readonly RefDeJeton[];
+  /** Un chiffre a été remplacé par celui qu'il imite (« 7,000 » retenu 1,000). */
+  readonly substituee: boolean;
+}
+
 export interface SortieDuSudoku {
   /** Les parties (anneau 2) : le sens par le matricule du dossier, la contrepartie par les tiers. */
   readonly parties?: {
@@ -437,7 +447,8 @@ export interface SortieDuSudoku {
   } | null;
   /**
    * `signalee` : une seule affectation ferme l'arithmétique, mais une preuve de
-   * recoupement la contredit (le montant en lettres) — la pièce n'est pas prouvée.
+   * recoupement la contredit (le montant en lettres, ou un total imprimé sous son libellé :
+   * `ecarts_de_libelle`) — la pièce n'est pas prouvée.
    */
   readonly issue: "prouvee" | "signalee" | "ambigue" | "aucune";
   /** La variante de la grille qui a prouvé la pièce, quand la grille en a. */
@@ -458,12 +469,24 @@ export interface SortieDuSudoku {
    * peut trancher ; elle ne remplace jamais rien.
    */
   readonly duels?: readonly DuelDeJetons[];
+  /**
+   * Les totaux imprimés sous leur libellé que la solution ne reprend pas : `explique` par une
+   * partie du pied (timbre, retenue, acompte…), la preuve tient ; `contredit` ou `illisible`, la
+   * pièce est signalée ; `hors_du_noyau`, un net qu'une preuve partielle ne lit pas ;
+   * `sans_montant`, un libellé dont le nombre est perdu : ce seul champ sort signalé.
+   */
+  readonly ecarts_de_libelle?: readonly EcartDeLibelle[];
+  /**
+   * Les montants libellés, imprimés sous les totaux, que ni la solution ni la grille ne reprend (un
+   * débours, un solde antérieur). Ils n'infirment pas la preuve : la comptabilité doit les voir.
+   */
+  readonly montants_orphelins?: readonly MontantOrphelin[];
+  /** Les champs prouvés sur une lecture faible (un chiffre substitué, un séparateur perdu). */
+  readonly lectures_faibles?: readonly LectureFaible[];
   /** Une pièce non prouvée : le genre de son abstention (trace, aucune décision). */
   readonly abstention?: Abstention;
   /** Les passes d'ombre demandées (`entree.ombre`) : jamais la décision active. */
   readonly ombre?: {
-    readonly lexique_des_lignes?: SortieDuSudoku;
-    readonly decoupe_multiple?: SortieDecoupee;
     readonly rangees_candidates?: SortieDuSudoku;
     readonly taux_implicites?: SortieDuSudoku;
     readonly reconciliation_globale?: SortieDuSudoku;
@@ -477,23 +500,6 @@ export interface SortieDuSudoku {
       readonly zone: readonly RefDeJeton[];
     };
   };
-}
-
-/**
- * La passe d'ombre de la découpe multiple (Lot 3) : la pièce rejouée avec les morceaux des
- * jetons collés. Une citation d'un morceau garde l'ordinal de son jeton et porte `segment`
- * (son rang, à partir de 1) ; `segments` dit, pour chacun, les caractères du jeton qu'il lit.
- */
-export interface SortieDecoupee {
-  readonly sortie: SortieDuSudoku;
-  readonly segments: readonly {
-    readonly page: number;
-    readonly ordinal: number;
-    readonly segment: number;
-    readonly debut: number;
-    readonly fin: number;
-    readonly texte: string;
-  }[];
 }
 
 /** Un montant lu fort qu'aucune ligne ni aucun champ ne cite. */
@@ -542,7 +548,12 @@ export interface EntreeDuReleve {
   /** La période imprimée, quand l'en-tête l'a lue (ISO). */
   readonly periode?: { readonly debut?: string | null; readonly fin?: string | null };
   /** `ref.natures_operations_bancaires` au jour dit. */
-  readonly natures?: readonly { readonly code: string; readonly soumise_a_tva: boolean }[];
+  readonly natures?: readonly {
+    readonly code: string;
+    readonly soumise_a_tva: boolean;
+    /** Un nombre court derrière cette nature est la fin du numéro de la carte. */
+    readonly chiffres_de_carte: boolean;
+  }[];
   /** `ref.banques` au jour dit : le code à deux chiffres d'un RIB, le nom, les enseignes. */
   readonly banques?: readonly {
     readonly code: string;

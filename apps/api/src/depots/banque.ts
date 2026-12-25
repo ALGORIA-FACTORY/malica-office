@@ -128,9 +128,18 @@ async function ecritureDUneLigne(
   if (!demandee?.pack) return null;
   const { tenant_id: tenantId, pack, at } = demandee;
 
-  const { rows: libelles } = await db.query<LibelleDeFrais & { template_code: string }>(
-    `select code, motif, grandeur, regime, template_code
-       from ref.libelles_de_frais_bancaires order by rang`,
+  const { rows: libelles } = await db.query<
+    LibelleDeFrais & {
+      template_code: string;
+      role_code: string | null;
+      role_libelle: string | null;
+    }
+  >(
+    `select l.code, l.motif, l.grandeur, l.regime, l.template_code, l.role_code,
+            r.libelle as role_libelle
+       from ref.libelles_de_frais_bancaires l
+       left join ref.account_roles r on r.code = l.role_code
+      order by l.rang`,
   );
   const { rows: natures } = await db.query<{
     code: string;
@@ -197,10 +206,23 @@ async function ecritureDUneLigne(
     taxCode: tva.taxCode!,
   };
 
+  // Le libellé du frais peut dire son compte mieux que le modèle : effets, coffres, titres…
+  const libelleLu = libelles.find((l) => l.code === porteuse?.libelle);
+  const precis = libelleLu?.role_code
+    ? {
+        role: libelleLu.role_code,
+        libelle: libelleLu.role_libelle ?? libelleLu.role_code,
+        grandeur: libelleLu.grandeur,
+      }
+    : null;
+  const lignesDuModele = (n: (typeof natures)[number]) =>
+    n.lignes.map((m) => (precis && n === reconnue && m.grandeur === precis.grandeur ? precis : m));
+
   const comptes = new Map<string, string>();
   for (const role of new Set([
     ROLE_DE_LA_TVA,
     ...natures.flatMap((n) => n.lignes.map((m) => m.role)),
+    ...(precis ? [precis.role] : []),
   ])) {
     const compte = await compteDuRole(db, tenantId, role, pack, null);
     comptes.set(role, compte === AMBIGU || !compte ? "" : compte);
@@ -226,7 +248,7 @@ async function ecritureDUneLigne(
         // Une nature sans modèle : une ligne, dont le comptable choisit le compte.
         modele:
           n.lignes.length > 0
-            ? n.lignes.map((m) => ({
+            ? lignesDuModele(n).map((m) => ({
                 compte: comptes.get(m.role)!,
                 libelle: m.libelle,
                 grandeur: m.grandeur,
@@ -750,8 +772,16 @@ export const banque = {
            select sum(l.debit) as total from ecriture_lignes_v l where l.ecriture_id = e.id
          ) t
          left join lateral (
-           select sum(v.eteint_mineur / power(10, d.exposant)) as eteint
-             from app.reglements_vivants(array(select app.versions_de_la_piece(p.id))) v
+           -- Les règlements et les avoirs rattachés ; une facture en devise dit ce que sa dette
+           -- vaut encore dans les livres, réévaluée si une clôture est passée.
+           select coalesce(
+                    (select t.total - (v.valeur_ouverte - v.valeur_avoirs)
+                       from app.dette_en_devise(p.id) v where s.devise <> e.devise),
+                    app.arrondi_au_pair(
+                      (s.eteint_mineur + s.avoirs_mineur)
+                      * case when s.devise = e.devise then 1 / power(10::numeric, d.exposant)
+                             else t.total / nullif(s.total_mineur, 0) end, d.exposant)) as eteint
+             from app.solde_de_la_piece(p.id) s
              join ref.devises d on d.code = e.devise
          ) r on true
          left join lateral (

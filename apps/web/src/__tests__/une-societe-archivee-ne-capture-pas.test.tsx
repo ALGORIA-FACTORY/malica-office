@@ -20,6 +20,7 @@ const monde = vi.hoisted(() => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
+  useRouteContext: () => ({ user: { id: "personne" } }),
   createFileRoute: () => (options: unknown) => ({ options, useSearch: () => ({}) }),
   useNavigate: () => vi.fn(),
   Navigate: ({ to }: { to: string }) => createElement("p", { "data-vers": to }),
@@ -57,8 +58,13 @@ vi.mock("@/hooks/use-destination-de-l-envoi", () => ({
   }),
 }));
 vi.mock("@/hooks/use-gestes-du-circuit", () => {
-  const geste = () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false });
-  return { useEnvoyerUneAUne: geste, useMettreDeCote: geste, useSupprimer: geste };
+  const geste = () => ({
+    mutate: vi.fn(),
+    mutateAsync: vi.fn(),
+    isPending: false,
+    peut: () => true,
+  });
+  return { useEnvoyerUneAUne: geste, useMettreDeCote: geste, useSupprimerEnLot: geste };
 });
 vi.mock("@/components/malica/pme-context", () => ({
   usePme: () => ({

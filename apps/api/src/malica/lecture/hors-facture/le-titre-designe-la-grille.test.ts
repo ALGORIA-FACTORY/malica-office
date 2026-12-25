@@ -12,7 +12,8 @@ import { after, before, describe, it } from "node:test";
 
 import pg from "pg";
 
-import { chargerLePlan, contexteDeLaGrille } from "./jeu.ts";
+import { chargerLePlan, contexteDeLaGrille, DOSSIER_FICTIF } from "./jeu.ts";
+import { planDesLignes } from "./pieces-juridiques.ts";
 import {
   grilleDeLaPiece,
   grilleDuTitre,
@@ -322,5 +323,37 @@ describe("les titres de la base", { skip: !BASE }, () => {
         `« ${t.forme} »`,
       );
     }
+  });
+  it("un procès-verbal sur deux lignes garde son type, « Feuille de présence » dans le corps", async () => {
+    const { contexte } = await contexteDeLaGrille(pool, "facture");
+    const designe = (premiere: string, seconde: string, tailles: readonly [number, number]) =>
+      grilleDuTitre(
+        planDesLignes([
+          { texte: DOSSIER_FICTIF.raisonSociale, taille: 1.4 },
+          { texte: premiere, taille: tailles[0] },
+          { texte: seconde, taille: tailles[1] },
+          { texte: "L'an deux mille vingt-six, les associés se sont réunis au siège social." },
+          { texte: "Feuille de présence", taille: 1.2 },
+          { texte: "Première résolution", taille: 1.2 },
+        ]),
+        contexte.titresDeGrille ?? [],
+        contexte.reglesDuTitre ?? null,
+      );
+    for (const [premiere, seconde, attendu] of [
+      ["PROCÈS-VERBAL", "ASSEMBLÉE GÉNÉRALE ORDINAIRE", "pv_ago"],
+      ["PROCÈS-VERBAL DE RÉUNION", "DE L'ASSEMBLÉE GÉNÉRALE EXTRAORDINAIRE", "pv_age"],
+      [
+        "PROCÈS-VERBAL DES DÉLIBÉRATIONS",
+        "DU CONSEIL D'ADMINISTRATION",
+        "pv_conseil_administration",
+      ],
+      // un titre qu'aucune forme ne nomme : l'intertitre plus petit ne prend pas sa place
+      ["PROCÈS-VERBAL DE L'ASSEMBLÉE", "GÉNÉRALE MIXTE", null],
+    ] as const) {
+      assert.equal(designe(premiere, seconde, [1.8, 1.8]), attendu, `${premiere} / ${seconde}`);
+      assert.equal(designe(premiere, seconde, [1.8, 1.4]), attendu, `${premiere} / plus petit`);
+    }
+    // seule, une feuille de présence reste une feuille de présence
+    assert.equal(designe("FEUILLE DE PRÉSENCE", "DU 25 JUIN 2026", [1.8, 1.4]), "feuille_presence");
   });
 });

@@ -47,6 +47,7 @@ import { cleDeControle } from "@malica/socle/cle-de-controle";
 import { lettreDeControle, normaliserMatricule } from "@malica/socle/matricule";
 import { comparable } from "@malica/socle/mot-comparable";
 import type { DeviseLue } from "@malica/socle/montant-imprime";
+import type { ReadFlag } from "@malica/socle/ports/malica";
 import { depuisUniteMineure } from "@malica/socle/somme-decimale";
 import {
   resoudre,
@@ -69,6 +70,11 @@ import type { AppelApi } from "../appel-local.ts";
 import type { Requete } from "../../db.ts";
 import { dateDeLaPiece } from "../../depots/dates.ts";
 import { REFERENCE_DE_L_IDENTIFIANT_ETRANGER } from "../../fabrique/recette.ts";
+import {
+  constatsDuMoteur,
+  totauxContredits,
+  type RolesDesConstats,
+} from "../../scan/constats-du-moteur.ts";
 import type { ReglagesResolus } from "../../scan/reglages-comptables.ts";
 
 import type { VerdictDuSudoku } from "./etapes-de-lecture.ts";
@@ -80,8 +86,20 @@ import {
   lettresDuPlan,
 } from "./experts.ts";
 import { treillisMontant } from "./montants.ts";
-import { PASSES_PROMOUVABLES, promouvoirLOmbre, type PasseDOmbre } from "./ombre-promue.ts";
-import { relireDesCellules } from "./paddle.ts";
+import {
+  jetonsDeLaZone,
+  type DemandeHauteDefinition,
+  type SuiteDeLaDemande,
+} from "./relecture-haute-definition.ts";
+import {
+  PASSES_PROMOUVABLES,
+  enDesaccord,
+  lignesSansPreuve,
+  promouvoirLOmbre,
+  sansChampProuve,
+  type PasseDOmbre,
+} from "./ombre-promue.ts";
+import { geometrieDeLaPage, relireDesCellules } from "./paddle.ts";
 import {
   arabeSurLaRangee,
   avecLesCasesRelues,
@@ -108,6 +126,7 @@ import { reperesQuiNommentLeClient } from "./repere-du-client.ts";
 import {
   octetsDuDataUrl,
   type BornesDeLecture,
+  type Lecteur,
   type PageLue,
   type Releve,
   type VisionRead,
@@ -227,7 +246,8 @@ export function champsDeLaGrille(grille: Grille): ChampsDeLaGrille {
  * n'existe. C'est la distinction mesurée sur le banc : sans elle, une quantité
  * ou une année devient un montant qui ferme une somme par hasard.
  */
-const SEPARATEUR = /[.,]/u;
+// « ٫ » est le séparateur décimal arabe (U+066B).
+const SEPARATEUR = /[.,\u066B]/u;
 
 export function jetonsDuSudoku(
   plan: readonly PageToken[],
@@ -237,8 +257,7 @@ export function jetonsDuSudoku(
    * les formats d'identifiants du pack (`ref.identifiant_formats`), quand on les a.
    */
   contexte: Pick<ContexteDuSudoku, "regles" | "grille" | "datesHorsPiece"> & {
-    readonly pack?: Pick<ContexteDuSudoku["pack"], "formats" | "lexique_des_lignes">;
-    readonly ombre?: Pick<OmbreDuSudoku, "decoupe_multiple">;
+    readonly pack?: Pick<ContexteDuSudoku["pack"], "formats">;
   },
   /**
    * Le relevé vient d'un lecteur GÉNÉRATIF (`vision`, le modèle des cas difficiles) : il ne
@@ -264,8 +283,9 @@ export function jetonsDuSudoku(
   const dates = lues.map((d, i) => (horsPiece.has(i) ? { date: null } : d));
   const identifiants = identifiantsDuPlan(plan, contexte.regles, contexte.pack?.formats ?? {});
   const lettres = lettresDuPlan(plan, contexte.regles, contexte.grille, devise);
-  // La découpe multiple ne se lit que pour sa passe d'ombre (Lot 3) : éteinte, rien ne change.
-  const lexique = contexte.ombre?.decoupe_multiple ? contexte.pack?.lexique_des_lignes : undefined;
+  // La couche de texte d'un PDF porte les chiffres arabes eux-mêmes ; aucun autre lecteur n'est
+  // cru sur eux (`treillisMontant`).
+  const lecteur = texteExact ? "pdf-text" : undefined;
   return plan.map((t, i) => ({
     page: t.page,
     ordinal: t.ordinal,
@@ -284,12 +304,11 @@ export function jetonsDuSudoku(
     ...(typeof t.faible === "number" ? { faible: t.faible } : {}),
     ...(typeof t.manque === "number" ? { manque: t.manque } : {}),
     ...(t.relu ? { relu: true } : {}),
-    montants: montantsDuJeton(t.text, devise),
+    montants: montantsDuJeton(t.text, devise, t.luPar ? undefined : lecteur),
     ...dates[i]!,
     ...(identifiants[i]!.length > 0 ? { identifiants: identifiants[i]! } : {}),
     ...(lettres.has(cleDeJeton(t)) ? { lettres: lettres.get(cleDeJeton(t))! } : {}),
     ...decoupesDe(t.text, devise),
-    ...(lexique ? segmentsDe(t.text, devise, lexique) : {}),
   }));
 }
 
@@ -306,13 +325,13 @@ export function jetonsDuSudoku(
  * algoria-018 : « 19 % 2 812,858 534,443. », la TVA d'un taux perdue, la pièce non
  * prouvée.
  */
-function montantsDuJeton(texte: string, devise: DeviseLue): LectureDeMontant[] {
-  const lues = lecturesDuTexte(texte, devise);
+function montantsDuJeton(texte: string, devise: DeviseLue, lecteur?: Lecteur): LectureDeMontant[] {
+  const lues = lecturesDuTexte(texte, devise, lecteur);
   return [...lues, ...substitutionsUnSept(texte, devise, lues)];
 }
 
-function lecturesDuTexte(texte: string, devise: DeviseLue): LectureDeMontant[] {
-  const lues = treillisMontant(texte, devise).map((h) => ({
+function lecturesDuTexte(texte: string, devise: DeviseLue, lecteur?: Lecteur): LectureDeMontant[] {
+  const lues = treillisMontant(texte, devise, lecteur).map((h) => ({
     v: h.millimes,
     forte: h.lecture === "decimale" && SEPARATEUR.test(texte),
   }));
@@ -392,54 +411,6 @@ function decoupesDe(
   return decoupes.length > 0 ? { decoupes } : {};
 }
 
-/**
- * La DÉCOUPE MULTIPLE d'un jeton où l'OCR a collé plusieurs cellules d'une rangée autour
- * d'un signe ou d'un préfixe du lexique des lignes (Lot 3, mode ombre) : « 9×37,679T7% »
- * se coupe en « 9 » | « × » | « 37,679 » | « T7% ». Une coupe ne se fait qu'entre un
- * chiffre et un signe (« 9×3 », jamais « Taxe »), ou entre un chiffre et un préfixe suivi
- * d'un chiffre (« 679T7 »). Chaque morceau est lu par le lecteur de montants de
- * production, ici, jamais par le moteur (règle ①) ; le moteur ne s'en sert que dans sa
- * passe d'ombre. Rien n'est rendu quand moins de deux morceaux portent un chiffre.
- */
-export function segmentsDe(
-  texte: string,
-  devise: DeviseLue,
-  lexique: Pick<LexiqueDesLignes, "operateurs_produit" | "prefixes_taux">,
-): Pick<JetonDuSudoku, "segments"> {
-  const c = [...texte];
-  const chiffre = (k: number) => k >= 0 && k < c.length && /\p{Nd}/u.test(c[k]!);
-  const a = (k: number, forme: string) => c.slice(k, k + [...forme].length).join("") === forme;
-  // les plus longues formes d'abord : « TVA » avant « T »
-  const parLongueur = (f: readonly string[]) =>
-    f.filter((x) => x.length > 0).sort((x, y) => [...y].length - [...x].length || (x < y ? -1 : 1));
-  const signes = parLongueur(lexique.operateurs_produit);
-  const prefixes = parLongueur(lexique.prefixes_taux);
-  const coupes: { debut: number; fin: number }[] = [];
-  let debut = 0;
-  for (let k = 1; k < c.length; k++) {
-    if (!chiffre(k - 1)) continue;
-    const signe = signes.find((s) => a(k, s) && chiffre(k + [...s].length));
-    if (signe) {
-      coupes.push({ debut, fin: k }, { debut: k, fin: k + [...signe].length });
-      debut = k + [...signe].length;
-      k = debut;
-      continue;
-    }
-    const prefixe = prefixes.find((p) => a(k, p) && chiffre(k + [...p].length));
-    if (prefixe) {
-      coupes.push({ debut, fin: k });
-      debut = k;
-    }
-  }
-  if (coupes.length === 0) return {};
-  coupes.push({ debut, fin: c.length });
-  const segments = coupes.map((s) => {
-    const morceau = c.slice(s.debut, s.fin).join("");
-    return { ...s, texte: morceau, montants: montantsDuJeton(morceau, devise) };
-  });
-  return segments.filter((s) => /\p{Nd}/u.test(s.texte)).length >= 2 ? { segments } : {};
-}
-
 /* ===================================================== LA GRILLE ET LE PACK = */
 
 export interface ContexteDuSudoku {
@@ -465,6 +436,11 @@ export interface ContexteDuSudoku {
    * grille de la facture en reçoit. Absent ou vide : la décision reste celle du moteur actif.
    */
   readonly passesPromues?: readonly PasseDOmbre[];
+  /**
+   * Relire en grand la zone que le moteur signale (`lecture.relecture_haute_definition` à 1,
+   * `relecture-haute-definition.ts`). Éteinte, la demande s'inscrit au parcours et rien ne se relit.
+   */
+  readonly relectureHauteDefinition?: boolean;
   readonly grille: Grille;
   readonly pack: PackDuSudoku;
   /** Les formes juridiques du pack : le nom d'un tiers se compare sans elles. */
@@ -605,10 +581,11 @@ export async function lireLeContexteDuSudoku(
       domaine: string | null;
       repetee: boolean;
       marque: string | null;
+      forme_attendue: string | null;
       defaut_du_dossier: "devise" | null;
     }>(
       `select c.code, c.type, c.reperes_fr, c.reperes_ar, c.format_code, c.parcelle, k.expert, c.role,
-                k.domaine, c.repetee, c.marque, k.defaut_du_dossier
+                k.domaine, c.repetee, c.marque, c.forme_attendue, k.defaut_du_dossier
            from ref_grille_champs_v c join ref_concepts_v k on k.id = c.concept_id
           where c.grille_id = $1 order by c.code`,
       [grilleId],
@@ -630,12 +607,12 @@ export async function lireLeContexteDuSudoku(
           and code in ('lecture.tolerance_arrondi_mineure', 'lecture.confiance_du_texte',
                        'lecture.confiance_du_caractere', 'lecture.manque_du_caractere',
                        'lecture.ecart_des_blocs_du_titre', 'lecture.tolerance_de_hauteur_du_titre',
-                       'lecture.ombre_decoupe_multiple', 'lecture.ombre_lexique_des_lignes',
                        'lecture.ombre_rangees_candidates', 'lecture.ombre_taux_implicites',
                        'lecture.ombre_reconciliation_globale', 'lecture.ombre_sudoku_complexe',
                        'lecture.plafond_recherche_relachee',
                        'lecture.promue_rangees_candidates', 'lecture.promue_taux_implicites',
-                       'lecture.promue_reconciliation_globale', 'lecture.promue_sudoku_complexe')
+                       'lecture.promue_reconciliation_globale', 'lecture.promue_sudoku_complexe',
+                       'lecture.relecture_haute_definition')
           and valid_from <= $2::date and (valid_to is null or valid_to >= $2::date)
         order by code, valid_from desc`,
       [packId, jour],
@@ -763,10 +740,9 @@ export async function lireLeContexteDuSudoku(
       [packId, jour],
     ),
     // Le lexique des lignes d'articles (migration 20261231669200) : ce que le moteur reconnaît
-    // d'écrit sur une rangée. Il n'en garde aucune valeur de repli. Une forme en mode `ombre`
-    // (migration 20261231669300) ne sert qu'à la passe d'ombre.
-    db.query<{ genre: string; forme: string; mode: string }>(
-      `select genre, forme, mode from ref_lexique_des_lignes_v
+    // d'écrit sur une rangée. Il n'en garde aucune valeur de repli.
+    db.query<{ genre: string; forme: string }>(
+      `select genre, forme from ref_lexique_des_lignes_v
         where pack_version_id = $1
           and valid_from <= $2::date and (valid_to is null or valid_to >= $2::date)
         order by genre, forme`,
@@ -855,6 +831,7 @@ export async function lireLeContexteDuSudoku(
         role: c.role,
         ...(c.repetee ? { repetee: true } : {}),
         ...(c.marque === "cachet" ? { marque: c.marque } : {}),
+        ...(c.forme_attendue ? { forme_attendue: c.forme_attendue } : {}),
         ...(c.domaine ? { valeurs: valeursDe(c.domaine) } : {}),
         ...(c.defaut_du_dossier ? { defaut_du_dossier: c.defaut_du_dossier } : {}),
       })),
@@ -884,7 +861,7 @@ export async function lireLeContexteDuSudoku(
           : {}),
       },
       taux_nuls: { tva: taux.rows.filter((t) => ppm(t.rate) === 0).map((t) => t.code) },
-      ...lexiqueDesLignes(lexique.rows.filter((l) => l.mode === "actif")),
+      ...lexiqueDesLignes(lexique.rows),
       charges: [...parCode.values()],
       formats: Object.fromEntries(formats.rows.map((f) => [f.kind, f.pattern])),
       apparences: Object.fromEntries(
@@ -931,8 +908,8 @@ export async function lireLeContexteDuSudoku(
       grilleCode === GRILLE_DE_LA_LECTURE_CITEE
         ? PASSES_PROMOUVABLES.filter((p) => param(`lecture.promue_${p}`) === 1)
         : [],
+    relectureHauteDefinition: param("lecture.relecture_haute_definition") === 1,
     ombre: {
-      decoupe_multiple: param("lecture.ombre_decoupe_multiple") === 1,
       // Les rangées candidates (Lot 4) : seulement allumées, le moteur ne les rejoue que
       // quand une rangée se rattache à sa voisine.
       ...(param("lecture.ombre_rangees_candidates") === 1 ? { rangees_candidates: true } : {}),
@@ -947,12 +924,6 @@ export async function lireLeContexteDuSudoku(
       // Le sudoku complexe (Lot 7) : seulement allumé, le moteur ne le rejoue que quand des
       // lignes lues attendent un total HT net (remise globale, taxes annexes).
       ...(param("lecture.ombre_sudoku_complexe") === 1 ? { sudoku_complexe: true } : {}),
-      // La passe d'ombre du lexique : l'actif et l'ombre, seulement si elle est allumée et
-      // qu'une forme attend en ombre (sans elle, la passe rejouerait l'actif pour rien).
-      ...(param("lecture.ombre_lexique_des_lignes") === 1 &&
-      lexique.rows.some((l) => l.mode === "ombre")
-        ? lexiqueDesLignes(lexique.rows)
-        : {}),
     },
   };
 }
@@ -970,8 +941,9 @@ async function lireLeLexiqueDuReleve(
   const enVigueur = `pack_version_id = $1
           and valid_from <= $2::date and (valid_to is null or valid_to >= $2::date)`;
   const [natures, banques, mots] = await Promise.all([
-    db.query<{ code: string; soumise_a_tva: boolean }>(
-      `select distinct on (code) code, soumise_a_tva from ref.natures_operations_bancaires
+    db.query<{ code: string; soumise_a_tva: boolean; chiffres_de_carte: boolean }>(
+      `select distinct on (code) code, soumise_a_tva, chiffres_de_carte
+         from ref.natures_operations_bancaires
         where ${enVigueur} order by code, valid_from desc`,
       [packId, jour],
     ),
@@ -1154,6 +1126,26 @@ function selectionVide(): VisionSelection {
 }
 
 /**
+ * Le numéro et la date que la pièce porte au niveau que le pack exige pour s'écrire sans IA
+ * (`ref.lecture_sans_ia`), cités ; rien quand ils ne le tiennent pas.
+ */
+function numeroEtDateTenus(
+  sortie: SortieDuSudoku,
+  exigences: readonly ExigenceSansIa[],
+): { readonly numero: TokenRef | null; readonly date: TokenRef | null } {
+  const tenu = (exigence: "numero" | "date") => {
+    const deCelle = exigences.filter((e) => e.exigence === exigence);
+    const minimum = Math.min(...deCelle.map((e) => RANG_DU_STATUT[e.minimum] ?? 99));
+    const lu = deCelle
+      .filter((e) => e.champ)
+      .map((e) => sortie.champs[e.champ!])
+      .find((c) => c && c.refs.length > 0 && (RANG_DU_STATUT[c.statut] ?? 0) >= minimum);
+    return plage(lu?.refs);
+  };
+  return { numero: tenu("numero"), date: tenu("date") };
+}
+
+/**
  * La sélection d'une pièce lue SANS MODÈLE : rien que ce que le moteur a lu au
  * niveau que le pack exige. Les montants par la preuve (`selectionParLeSudoku`),
  * le sens et l'émetteur par l'anneau 2, le numéro et la date par leurs champs.
@@ -1173,23 +1165,7 @@ export function selectionSansIa(
         (RANG_DU_STATUT[statut ?? "absent"] ?? 0) >= (RANG_DU_STATUT[e.minimum] ?? 99),
     );
   const nom = parties?.emetteur.nom;
-  const champTenu = (exigence: "numero" | "date") =>
-    exigences
-      .filter((e) => e.exigence === exigence && e.champ)
-      .map((e) => sortie.champs[e.champ!])
-      .find(
-        (lu) =>
-          lu &&
-          lu.refs.length > 0 &&
-          (RANG_DU_STATUT[lu.statut] ?? 0) >=
-            Math.min(
-              ...exigences
-                .filter((x) => x.exigence === exigence)
-                .map((x) => RANG_DU_STATUT[x.minimum] ?? 99),
-            ),
-      );
-  const numero = champTenu("numero");
-  const date = champTenu("date");
+  const { numero, date } = numeroEtDateTenus(sortie, exigences);
   return {
     ...s,
     document_kind:
@@ -1199,8 +1175,8 @@ export function selectionSansIa(
           ? "facture_vente"
           : null,
     issuer: s.issuer ?? (nom && suffit(nom.statut, "emetteur_nom") ? plage(nom.refs) : null),
-    document_date: date ? plage(date.refs) : null,
-    references: { ...s.references, ...(numero ? { numero: plage(numero.refs) } : {}) },
+    document_date: date,
+    references: { ...s.references, ...(numero ? { numero } : {}) },
   };
 }
 
@@ -1343,13 +1319,16 @@ export function resoudreLaPiece(
       roles.ht ? (o.champs[roles.ht]?.valeur ?? null) : null,
       (roles.tva ? (o.champs[roles.tva]?.instances ?? []) : []).map((i) => [i.taux, i.valeur]),
     ]);
+  // Une mise en page qui admet plusieurs lectures les admet encore quand sa voisine n'en trouve
+  // qu'une : tant que plusieurs solutions restent, aucun montant n'est prouvé.
+  const plusieurs = entieres.find((j) => j.sortie.issue === "ambigue");
+  if (prouvees.length > 0 && plusieurs) return plusieurs.sortie;
   if (prouvees.length === 0) {
     // Une variante dont les chiffres ferment mais que les lettres contredisent : la pièce
     // est signalée, et c'est ce qu'on en dit d'abord.
     const signalee = entieres.find((j) => j.sortie.issue === "signalee");
     if (signalee) return { ...signalee.sortie, variante: signalee.variante };
-    const ambigue = entieres.find((j) => j.sortie.issue === "ambigue");
-    if (ambigue) return ambigue.sortie;
+    if (plusieurs) return plusieurs.sortie;
     // Le noyau seul ferme : ses champs sortent prouvés, avec leurs citations, mais la pièce
     // n'est PAS prouvée (`aucune`) : ni court-circuit du rattrapage ni de la relecture de
     // nuit, ni écriture proposée sur cette seule base. Les autres montants restent signalés
@@ -1360,7 +1339,7 @@ export function resoudreLaPiece(
     const noyau = retenus[0];
     if (noyau) {
       if (retenus.some((j) => empreinte(j.sortie) !== empreinte(noyau.sortie))) {
-        return { ...noyau.sortie, issue: "ambigue", solutions: retenus.length };
+        return enDesaccord(noyau.sortie, retenus.length);
       }
       return { ...noyau.sortie, issue: "aucune", variante: noyau.variante };
     }
@@ -1380,11 +1359,54 @@ export function resoudreLaPiece(
         (j.sortie.champs[t.champ]?.refs.length ?? 0) > 0 &&
         j.sortie.champs[t.champ]?.valeur !== "0",
     );
-  const premiere = prouvees.find(litLaRetenue) ?? prouvees[0]!;
-  if (prouvees.some((j) => empreinte(j.sortie) !== empreinte(premiere.sortie))) {
-    return { ...premiere.sortie, issue: "ambigue", solutions: prouvees.length };
+  /*
+   * Avant elle, la variante qui respecte les LIBELLÉS imprimés : « Total TTC 357,000 », timbre
+   * 1,000, « Net à payer 358,000 » se prouve aussi avec 358,000 pour TTC, qui n'est pas le montant
+   * imprimé sous ce libellé (`ecarts_de_libelle`).
+   */
+  const ecarts = (j: (typeof prouvees)[number]) => j.sortie.ecarts_de_libelle?.length ?? 0;
+  const lesMoinsEcartees = Math.min(...prouvees.map(ecarts));
+  const fideles = prouvees.filter((j) => ecarts(j) === lesMoinsEcartees);
+  const premiere = fideles.find(litLaRetenue) ?? fideles[0]!;
+  /*
+   * Les montants que deux variantes disent TOUTES DEUX : les droits (timbre, FODEC) et la retenue.
+   * Le TTC et le net en découlent — chaque variante les somme exactement —, leur nom change avec
+   * la mise en page, et le libellé vient de trancher. Un droit absent vaut zéro ; un champ que la
+   * variante ne lit pas ne la contredit pas, ni une retenue qu'elle n'a pas trouvée.
+   */
+  const dit = (o: SortieDuSudoku, champ: string): string | null => {
+    const c = o.champs[champ];
+    if (c?.statut === "absent") return "0";
+    return c?.statut === "prouve" ? c.valeur : null;
+  };
+  const droits = Object.values(champsDesCharges(grille));
+  const retenues = roles.retenue.map((t) => t.champ);
+  const seContredisent = (a: SortieDuSudoku, b: SortieDuSudoku) =>
+    droits.some((ch) => {
+      const [va, vb] = [dit(a, ch), dit(b, ch)];
+      return va !== null && vb !== null && va !== vb;
+    }) ||
+    retenues.some((ch) => {
+      const [va, vb] = [dit(a, ch), dit(b, ch)];
+      return va !== null && vb !== null && va !== "0" && vb !== "0" && va !== vb;
+    });
+  if (
+    prouvees.some((j) => empreinte(j.sortie) !== empreinte(premiere.sortie)) ||
+    fideles.some((j) => seContredisent(j.sortie, premiere.sortie))
+  ) {
+    return enDesaccord(premiere.sortie, prouvees.length);
   }
   return { ...premiere.sortie, variante: premiere.variante };
+}
+
+/** Les champs que les constats comparent, pour la variante que la pièce a retenue. */
+function rolesDesConstats(grille: Grille, variante: string | undefined): RolesDesConstats {
+  const { ht, lettres, ttc } = champsDeLaGrille(grille);
+  return {
+    ht,
+    lettres,
+    ttc: ttc.find((t) => t.variante === null || t.variante === variante)?.champ ?? null,
+  };
 }
 
 /** Les paires de champs que la grille déclare égales quand elles citent le même jeton. */
@@ -1472,14 +1494,8 @@ export function jetonPartage(sorties: readonly SortieDuSudoku[], grille: Grille)
 
 /** Une lecture écartée par une garde de la pièce : plus rien n'y est prouvé. */
 function sansPreuve(s: SortieDuSudoku, garde: string, jeton: string): SortieDuSudoku {
-  const champs = Object.fromEntries(
-    Object.entries(s.champs).map(([k, c]) => [
-      k,
-      c.statut === "prouve" ? { ...c, statut: "signale" as const } : c,
-    ]),
-  );
-  const lignes =
-    s.lignes?.statut === "prouve" ? { ...s.lignes, statut: "signale" as const } : s.lignes;
+  const champs = sansChampProuve(s.champs);
+  const lignes = s.lignes && lignesSansPreuve(s.lignes);
   return {
     ...s,
     issue: "aucune",
@@ -1776,6 +1792,9 @@ const CLE_DISCORDANTE = "cle_de_controle_discordante";
 /** L'avertissement d'une pièce dont des pages ne sont pas lues (`ref.avertissements_de_lecture`). */
 const LECTURE_TRONQUEE = "lecture_tronquee";
 
+/** L'avertissement d'un calcul arrêté avant la fin (`ref.avertissements_de_lecture`). */
+const RECHERCHE_INTERROMPUE = "recherche_interrompue";
+
 function avertissementDe(
   champ: string,
   valeur: string | null,
@@ -1826,16 +1845,40 @@ export function champsLusAInscrire(
     instance: place.instance ?? null,
     valeur: citations.length > 0 ? valeur : null,
     citations,
-    ...avecSonAvertissement(champ, citations.length > 0 ? valeur : null, statut, contexte),
+    // Une valeur prouvée que nul jeton n'imprime (le taux d'une ligne sans colonne de TVA) est
+    // déduite, jamais lue.
+    ...avecSonAvertissement(
+      champ,
+      citations.length > 0 ? valeur : null,
+      citations.length === 0 && statut === "prouve" ? "deduit" : statut,
+      contexte,
+    ),
   });
 
+  // Une valeur prouvée au prix d'un chiffre SUBSTITUÉ (« 7,000 » retenu 1,000) n'est pas ce que
+  // le jeton cité porte : elle s'inscrit signalée, à vérifier, jamais comme pleinement sûre.
+  const substituee = (champ: string, taux?: string): boolean =>
+    (sortie.lectures_faibles ?? []).some(
+      (f) => f.substituee && f.champ === champ && f.taux === taux,
+    );
+  // Un total que la pièce contredit ailleurs (un autre total imprimé, que ni la solution ni le
+  // reste de la pièce n'explique) n'est plus sûr, même quand les lettres le confirment.
+  const ecartes = totauxContredits(sortie).map((e) => e.champ);
+  const roles = rolesDesConstats(contexte.grille, sortie.variante);
+  const contredits = new Set(
+    ecartes.flatMap((ch) => (ch === roles.ht ? [ch] : [ch, ...(roles.ttc ? [roles.ttc] : [])])),
+  );
+  const statutDe = (champ: string, statut: string, taux?: string): string =>
+    statut === "prouve" && (substituee(champ, taux) || contredits.has(champ)) ? "signale" : statut;
   const champs: ChampLuAInscrire[] = Object.entries(sortie.champs).flatMap(([champ, lu]) => {
     if (lu.statut === "absent") return [];
     const inst = lu.instances ?? [];
     if (inst.length > 0) {
-      return inst.map((i) => ligne(champ, lu.statut, i.valeur, i.refs, { instance: i.taux }));
+      return inst.map((i) =>
+        ligne(champ, statutDe(champ, lu.statut, i.taux), i.valeur, i.refs, { instance: i.taux }),
+      );
     }
-    return [ligne(champ, lu.statut, lu.valeur, lu.refs)];
+    return [ligne(champ, statutDe(champ, lu.statut), lu.valeur, lu.refs)];
   });
 
   // Les lignes d'articles : une ligne inscrite par cellule citée.
@@ -1896,7 +1939,7 @@ export function champsLusAInscrire(
       champs.push(ligne(champRemise, lignes.statut, remise.valeur, remise.refs));
     }
   }
-  return {
+  const inscrits: ChampsLusAInscrire = {
     pieceId: piece.pieceId,
     packId: piece.packId,
     jour: contexte.jour,
@@ -1907,6 +1950,7 @@ export function champsLusAInscrire(
         ? champs
         : [{ champ: null, rang: null, instance: null, valeur: null, statut: null, citations: [] }],
   };
+  return avecLaRechercheInterrompue(inscrits, sortie);
 }
 
 /** L'issue d'une lecture dont des pages manquent : ce qui se ferme ne se ferme que sur le reste. */
@@ -1931,6 +1975,51 @@ function sansPreuveCarTronquee(lus: ChampsLusAInscrire): ChampsLusAInscrire {
             avertissement: LECTURE_TRONQUEE,
           },
     ),
+  };
+}
+
+/**
+ * Une recherche arrêtée à son plafond n'a rien prouvé ni rien contredit : chaque champ resté
+ * signalé le dit. Un avertissement déjà posé (lettre de contrôle, pages non lues) reste.
+ */
+function avecLaRechercheInterrompue(
+  lus: ChampsLusAInscrire,
+  sortie: SortieDuSudoku,
+): ChampsLusAInscrire {
+  if (sortie.abstention?.genre !== "hors_budget" || sortie.abstention.budget !== "recherche")
+    return lus;
+  return {
+    ...lus,
+    champs: lus.champs.map((c) =>
+      c.statut === "signale" && !c.avertissement
+        ? { ...c, avertissement: RECHERCHE_INTERROMPUE }
+        : c,
+    ),
+  };
+}
+
+/**
+ * Un champ qui cite un mot ÉCRIT par un modèle de vision (`PageToken.luPar`) n'est jamais affirmé :
+ * le modèle a pu écrire justement le chiffre qui ferme les sommes. La même règle que le moteur
+ * applique à un lecteur génératif, mot par mot. Il s'inscrit signalé, et la pièce avec lui. Le
+ * plan gardé en base ne nomme pas l'auteur du mot : il y porte une confiance nulle, qu'aucun
+ * lecteur local ne donne à un mot qu'il a lu (`avecLesLecturesDeLIa`).
+ */
+function sansPreuveParUnModele(
+  lus: ChampsLusAInscrire,
+  tokens: readonly PageToken[],
+): ChampsLusAInscrire {
+  const ecrits = new Set(
+    tokens.filter((t) => t.luPar || t.confidence === 0).map((t) => `${t.page}:${t.ordinal}`),
+  );
+  const affirme = (c: ChampLuAInscrire): boolean =>
+    (c.statut === "prouve" || c.statut === "conforme") &&
+    c.citations.some((r) => "page" in r && ecrits.has(`${r.page}:${r.ordinal}`));
+  if (!lus.champs.some(affirme)) return lus;
+  return {
+    ...lus,
+    issue: issueSansPreuve(lus.issue),
+    champs: lus.champs.map((c) => (affirme(c) ? { ...c, statut: "signale" } : c)),
   };
 }
 
@@ -2083,6 +2172,8 @@ export interface RelectureDesCellules {
   /** Les cellules que le modèle de vision a lues et que la relecture a retenues (`lireParIa`). */
   readonly parIa?: number;
   readonly erreur?: string;
+  /** La zone que le moteur a demandé de relire en grand, et ce qui en a été fait. */
+  readonly hauteDefinition?: SuiteDeLaDemande;
   readonly dureeMs: number;
 }
 
@@ -2246,12 +2337,18 @@ export interface Sudoku {
     releve: Pick<VisionRead, "marques" | "lecteur" | "pagesNonLues">,
   ): Promise<"relue" | "facture" | "sans_type">;
   /**
-   * Inscrire ce que le sudoku a lu sur la lecture RETENUE — après sa
-   * persistance, jamais avant : un rattrapage écarté ne laisse pas de champs
-   * dont les citations pointeraient dans un plan de jetons qui n'est pas
-   * celui de la pièce (R2).
+   * Ce que le sudoku a lu sur la lecture RETENUE, à inscrire AVEC elle, dans la
+   * même transaction (`persisterLecture`) : une pièce n'est jamais « lue » sans
+   * ses champs. Un rattrapage écarté ne laisse pas de champs dont les citations
+   * pointeraient dans un plan de jetons qui n'est pas celui de la pièce (R2).
+   * `null` : le sudoku n'a rien résolu sur cette lecture.
    */
-  inscrire(retenue: VisionRead): Promise<void>;
+  champsAInscrire(retenue: VisionRead): ChampsLusAInscrire | null;
+  /**
+   * Ce que le moteur a vu contredire les montants de la lecture RETENUE, à garder avec elle pour le
+   * jugement (`scan/constats-du-moteur.ts`). Vide en observation, qui ne change rien à la chaîne.
+   */
+  constats(retenue: VisionRead): readonly ReadFlag[];
   /**
    * Cette lecture a-t-elle été DÉSIGNÉE par une preuve ? Vrai seulement en mode
    * `designe` et pour une pièce prouvée : ses totaux sont alors ceux de la
@@ -2398,6 +2495,7 @@ export function creerLeSudoku(
   const lus = new WeakMap<VisionRead, ChampsLusAInscrire>();
   const designees = new WeakSet<VisionRead>();
   const verdicts = new WeakMap<VisionRead, VerdictDuSudoku>();
+  const constats = new WeakMap<VisionRead, readonly ReadFlag[]>();
   const lignes = new WeakMap<VisionRead, EtatDesLignes>();
   /** Le contexte du jour, gardé : la même pièce se rejoue au même jour sans relire la base. */
   const contexteDuJour = (
@@ -2451,12 +2549,45 @@ export function creerLeSudoku(
     const generatif = lecture?.lecteur === "vision";
     const exact = lecture?.lecteur === "pdf-text";
     const jetons = jetonsDuSudoku(tokens, devise, ctx, generatif, exact);
+    // Une passe promue rend sa sortie sans la demande du moteur : elle se relève à la source.
+    const demandes: DemandeHauteDefinition[] = [];
+    const moteur = (entree: Parameters<typeof resoudre>[0]) => {
+      const s = resoudre(entree);
+      if (s.ombre?.demande_relecture_fhd) demandes.push(s.ombre.demande_relecture_fhd);
+      return s;
+    };
     const sortie = lireAvantLeSensDeclare(
-      (c) => resoudreLaPiece(jetons, ctx, resoudre, c, lecture?.marques, exact, generatif),
+      (c) => resoudreLaPiece(jetons, ctx, moteur, c, lecture?.marques, exact, generatif),
       connus,
       piece.sensDeclare,
     );
-    return { ctx, jetons, sortie };
+    // Ses lignes prouvées par une autre passe, la pièce n'a plus rien à relire.
+    const demande = sortie.lignes?.statut === "prouve" ? undefined : demandes[0];
+    return { ctx, jetons, sortie, ...(demande ? { demande } : {}) };
+  };
+  /**
+   * Le moteur au jour que la pièce imprime, quand aucun modèle n'a désigné sa date. Sans
+   * désignation, le jour des règles est celui de la réception ; une date lue autre se rejoue à
+   * son propre jour — une facture de 2025 se prouve aux taux de 2025, jamais à ceux du jour où
+   * elle arrive.
+   */
+  const resoudreASaDate = async (
+    tokens: readonly PageToken[],
+    devise: DeviseLue,
+    lecture?: Pick<VisionRead, "marques" | "lecteur">,
+  ) => {
+    const r = await resoudreAuJour(tokens, piece.recueLe, devise, lecture);
+    const lue = (r.ctx.exigencesSansIa ?? [])
+      .filter((e) => e.exigence === "date" && e.champ)
+      .map((e) => dateDeLaPiece(r.sortie.champs[e.champ!]?.valeur ?? null, null))
+      .find((d): d is string => d !== null);
+    if (!lue || lue === piece.recueLe) return r;
+    try {
+      return await resoudreAuJour(tokens, lue, devise, lecture);
+    } catch (e: unknown) {
+      oublier(lue);
+      throw e;
+    }
   };
   /**
    * La grille que la personne a choisie au crayon ; sinon celle que le titre imprimé, sinon le
@@ -2497,10 +2628,9 @@ export function creerLeSudoku(
       octetsDuDataUrl(image.dataUrl),
       surLaPage.map((i) => [tokens[i]!.x0, tokens[i]!.y0, tokens[i]!.x1, tokens[i]!.y1] as const),
       {
-        coteLue: image.cote,
+        ...geometrieDeLaPage(image),
         cote: resolu.ctx.regles.cotes.relecture,
         ...(arabe ? { arabe } : {}),
-        ...(image.cadrer ? { cadrer: true } : {}),
       },
     ).catch((e: unknown) => {
       console.error(`relecture de l'en-tête : second lecteur en panne — ${message(e)}`);
@@ -2600,10 +2730,9 @@ export function creerLeSudoku(
         octets,
         aLire.map((i) => [tokens[i]!.x0, tokens[i]!.y0, tokens[i]!.x1, tokens[i]!.y1] as const),
         {
-          coteLue: image.cote,
+          ...geometrieDeLaPage(image),
           cote: avant.ctx.regles.cotes.relecture,
           ...(aLire.some((i) => arabeSurLaRangee(tokens, tokens[i]!)) ? { arabe: true } : {}),
-          ...(image.cadrer ? { cadrer: true } : {}),
         },
       ).catch((e: unknown) => {
         console.error(`relecture de l'en-tête du relevé : second lecteur en panne — ${message(e)}`);
@@ -2656,6 +2785,7 @@ export function creerLeSudoku(
   ): Promise<{
     tokens: readonly PageToken[];
     resolu: Awaited<ReturnType<typeof resoudreAuJour>>;
+    hauteDefinition?: SuiteDeLaDemande;
   } | null> => {
     const seuil = resolu.ctx.pack.confiance_du_texte;
     const devise = piece.devise;
@@ -2676,10 +2806,9 @@ export function creerLeSudoku(
         octetsDuDataUrl(image.dataUrl),
         boites.map((b) => [b.x0, b.y0, b.x1, b.y1] as const),
         {
-          coteLue: image.cote,
+          ...geometrieDeLaPage(image),
           cote: courant.ctx.regles.cotes.relecture,
           ...(arabe ? { arabe } : {}),
-          ...(image.cadrer ? { cadrer: true } : {}),
         },
       ).catch((e: unknown) => {
         console.error(`relecture des cases : second lecteur en panne — ${message(e)}`);
@@ -2725,18 +2854,52 @@ export function creerLeSudoku(
         }
       }
     }
-    return garde ? { tokens: plan, resolu: courant } : null;
+    // La zone que le moteur demande de relire : inscrite au parcours, et relue si c'est allumé.
+    const { demande } = courant;
+    if (!demande) return garde ? { tokens: plan, resolu: courant } : null;
+    const zone = jetonsDeLaZone(plan, demande, budget);
+    const luesZone =
+      courant.ctx.relectureHauteDefinition && zone.length > 0
+        ? await relireSurLaPage(
+            plan[zone[0]!]!.page,
+            zone.map((i) => plan[i]!),
+          )
+        : null;
+    let suite: SuiteDeLaDemande["suite"] = luesZone ? "sans_gain" : "non_relue";
+    if (luesZone) {
+      const relus = avecLesRelectures(plan, zone, luesZone);
+      if (relus.some((t, i) => t !== plan[i])) {
+        const apres = await resoudreAuJour(relus, piece.recueLe, devise, releve);
+        if (relectureRetenue(courant.sortie, apres.sortie)) {
+          plan = relus;
+          courant = apres;
+          suite = "retenue";
+        }
+      }
+    }
+    return {
+      tokens: plan,
+      resolu: courant,
+      hauteDefinition: { motif: demande.motif, jetons: zone.length, suite },
+    };
   };
   return {
     async relireLesCellules(tokens, releve) {
       const debut = Date.now();
+      let hauteDefinition: SuiteDeLaDemande | undefined;
       const rendre = (
         issue: RelectureDesCellules["issue"],
         plan: readonly PageToken[] = tokens,
         detail: Partial<
           Pick<RelectureDesCellules, "cellules" | "changees" | "parIa" | "erreur">
         > = {},
-      ): RelectureDesCellules => ({ tokens: plan, issue, ...detail, dureeMs: Date.now() - debut });
+      ): RelectureDesCellules => ({
+        tokens: plan,
+        issue,
+        ...detail,
+        ...(hauteDefinition ? { hauteDefinition } : {}),
+        dureeMs: Date.now() - debut,
+      });
       if (releve.lecteur !== "paddle" || !releve.pages?.length || !piece.devise)
         return rendre("sans_objet");
       const jour = piece.recueLe;
@@ -2773,15 +2936,17 @@ export function creerLeSudoku(
         }
         const parIaALEnTete = champs?.changees ?? 0;
         // Les cases déduites et les duels, relus en grand (lot 2.3).
+        const planAvantHd = tokens;
         const hd = await relireLesCasesEtLesDuels(tokens, avant, releve);
         if (hd) {
+          hauteDefinition = hd.hauteDefinition;
           tokens = hd.tokens;
           avant = hd.resolu;
         }
         const ht = champsDeLaGrille(avant.ctx.grille).ht;
         const indices = ht ? cellulesContredites(tokens, avant.sortie, ht) : [];
         const relusOuLus = () =>
-          relusALEnTete || parIaALEnTete > 0 || hd !== null
+          relusALEnTete || parIaALEnTete > 0 || tokens !== planAvantHd
             ? rendre("retenue", tokens, {
                 changees: tokens.filter((t) => t.relu || t.luPar).length,
                 ...(parIaALEnTete > 0 ? { parIa: parIaALEnTete } : {}),
@@ -2833,10 +2998,9 @@ export function creerLeSudoku(
               return [t.x0, t.y0, t.x1, t.y1] as const;
             }),
             {
-              coteLue: image.cote,
+              ...geometrieDeLaPage(image),
               cote: avant.ctx.regles.cotes.relecture,
               ...(indices.some((i) => arabeSurLaRangee(tokens, tokens[i]!)) ? { arabe: true } : {}),
-              ...(image.cadrer ? { cadrer: true } : {}),
             },
           );
         } catch (e: unknown) {
@@ -2903,10 +3067,6 @@ export function creerLeSudoku(
       let jour: string | null = null;
       try {
         if (!piece.devise) return null;
-        // Sans désignation, le jour des règles est celui de la réception ; une
-        // date lue autre se rejoue à son propre jour — une facture de 2025 se
-        // prouve aux taux de 2025, jamais à ceux du jour où elle arrive.
-        //
         // Le lecteur et les marques du relevé passent au moteur, comme à `lire` et au banc
         // (24 novembre 2026) : la couche de texte d'un PDF est le texte exact, et les mots
         // d'un lecteur génératif sont douteux — sans le dire, le Sudoku d'abord affirmait
@@ -2915,17 +3075,7 @@ export function creerLeSudoku(
         // Un relevé, un procès-verbal, une quittance ne sont pas des factures : aucune preuve de
         // facture ne les « prouve » (la grille de leur type les lit, `lire`).
         if ((await grilleDuType(tokens, jour, piece.devise)) !== null) return null;
-        let r = await resoudreAuJour(tokens, jour, piece.devise, releve);
-        const exigences = r.ctx.exigencesSansIa ?? [];
-        const champsDeDate = exigences.filter((e) => e.exigence === "date" && e.champ);
-        const lue = champsDeDate
-          .map((e) => r.sortie.champs[e.champ!]?.valeur ?? null)
-          .map((v) => dateDeLaPiece(v, null))
-          .find((d): d is string => d !== null);
-        if (lue && lue !== jour) {
-          jour = lue;
-          r = await resoudreAuJour(tokens, jour, piece.devise, releve);
-        }
+        const r = await resoudreASaDate(tokens, piece.devise, releve);
         const ex = r.ctx.exigencesSansIa ?? [];
         if (!prouveePourLEcriture(r.sortie, ex)) return null;
         return selectionSansIa(
@@ -2943,23 +3093,24 @@ export function creerLeSudoku(
 
     async lire(lecture) {
       let jour: string | null = null;
+      /*
+       * Personne n'a rien désigné (`sansModele`), ou la grille d'un autre type l'est : seuls les
+       * champs du moteur portent alors la lecture. S'il tombe, il n'y a rien à rendre.
+       */
+      let lueParLeMoteurSeul = lecture.sansModele !== undefined;
       try {
         if (!piece.devise) throw new Error("la devise du dossier est absente du référentiel");
         jour = jourDeLaLecture(lecture, piece.recueLe, piece.dates);
-        const { ctx, jetons, sortie } = await resoudreAuJour(
-          lecture.tokens,
-          jour,
-          piece.devise,
-          lecture,
-        );
+        let resolue = await resoudreAuJour(lecture.tokens, jour, piece.devise, lecture);
         /*
          * UN TYPE HORS FACTURE (OCR-26, OCR-27, OCR-38). Le titre imprimé désigne la grille de sa
          * famille : la pièce se lit par elle (le moteur, les phrases, les lignes), s'inscrit sous
          * elle, et la désignation de montants de FACTURE n'a pas lieu d'être — ni proposée, ni
          * affirmée. La lecture rendue est celle du lecteur, telle quelle.
          */
-        const grilleTypee = grilleDesignee(lecture.tokens, ctx);
+        const grilleTypee = grilleDesignee(lecture.tokens, resolue.ctx);
         if (grilleTypee !== null && grilleTypee !== GRILLE_DE_LA_LECTURE_CITEE) {
+          lueParLeMoteurSeul = true;
           const typee = await resoudreAuJour(
             lecture.tokens,
             jour,
@@ -2974,9 +3125,22 @@ export function creerLeSudoku(
             piece.devise.decimales,
             { tronque: (lecture.pagesNonLues ?? 0) > 0 },
           );
-          lus.set(lecture, champsLusDeLaPieceTypee(piece, typee.ctx, lue));
+          lus.set(
+            lecture,
+            sansPreuveParUnModele(
+              avecLaRechercheInterrompue(
+                champsLusDeLaPieceTypee(piece, typee.ctx, lue),
+                typee.sortie,
+              ),
+              lecture.tokens,
+            ),
+          );
           return lecture;
         }
+        // Aucun modèle n'a désigné la date : celle que le moteur a lue donne le jour des règles.
+        if (lecture.sansModele !== undefined && laFactureSeReconnait(resolue.sortie))
+          resolue = await resoudreASaDate(lecture.tokens, piece.devise, lecture);
+        const { ctx, jetons, sortie } = resolue;
         /*
          * AUCUNE GRILLE DÉSIGNÉE (pilote du 8 décembre 2026). Ni titre reconnu, ni type déclaré :
          * la grille facture n'est retenue que si l'arithmétique d'une facture y trouve prise (une
@@ -2986,43 +3150,68 @@ export function creerLeSudoku(
          * date d'opération, un identifiant unique un registre de commerce.
          */
         const tronque = (lecture.pagesNonLues ?? 0) > 0;
-        const aInscrire =
+        const inscrits =
           grilleTypee === null && !laFactureSeReconnait(sortie)
             ? lueSansGrille(piece, ctx)
             : tronque
               ? sansPreuveCarTronquee(champsLusAInscrire(piece, ctx, sortie))
               : champsLusAInscrire(piece, ctx, sortie);
+        const aInscrire = sansPreuveParUnModele(inscrits, lecture.tokens);
 
         /*
          * SANS MODÈLE, LA PREUVE DÉSIGNE, quel que soit le mode du dossier.
          * Les deux budgets épuisés (`designation.ts`), la chaîne n'a rien
          * désigné : il n'y a rien à observer à côté, et la seule valeur qu'on
          * puisse affirmer est celle que l'arithmétique prouve. Non prouvée,
-         * la pièce reste vide et drapée — jamais devinée.
+         * la pièce reste vide et drapée — jamais devinée. Son numéro et sa date
+         * suivent, au niveau que le pack exige sans IA (25 décembre 2026 : ils
+         * se perdaient avec le matricule qui avait fermé la porte) ; ni le sens
+         * ni l'émetteur, que ce matricule seul désigne.
          */
         const designe =
           ctx.mode === "designe" ||
           lecture.sansModele !== undefined ||
           lecture.prouveeSansIa === true;
+        const parLaPreuve = () => {
+          const s = selectionParLeSudoku(
+            lecture.selection,
+            sortie,
+            ctx.grille,
+            ctx.pack.charges.map((ch) => ch.code),
+          );
+          if (lecture.sansModele === undefined) return s;
+          const { numero, date } = numeroEtDateTenus(sortie, ctx.exigencesSansIa ?? []);
+          return {
+            ...s,
+            document_date: s.document_date ?? date,
+            references: { ...(numero ? { numero } : {}), ...s.references },
+          };
+        };
         const rendue: VisionRead =
           !designe || sortie.issue !== "prouvee"
             ? lecture
-            : {
-                ...lecture,
-                selection: selectionParLeSudoku(
-                  lecture.selection,
-                  sortie,
-                  ctx.grille,
-                  ctx.pack.charges.map((ch) => ch.code),
-                ),
-              };
+            : { ...lecture, selection: parLaPreuve() };
         lus.set(rendue, aInscrire);
         lignes.set(rendue, etatDesLignes(sortie));
+        if (designe && (grilleTypee !== null || laFactureSeReconnait(sortie)))
+          constats.set(
+            rendue,
+            constatsDuMoteur(
+              sortie,
+              rolesDesConstats(ctx.grille, sortie.variante),
+              new Set(
+                jetons.flatMap((j) => j.montants.filter((m) => m.forte).map((m) => Math.abs(m.v))),
+              ),
+              piece.devise.decimales,
+            ),
+          );
         if (rendue !== lecture) designees.add(rendue);
         verdicts.set(
           rendue,
           verdictDuSudoku(
-            tronque ? { ...sortie, issue: issueSansPreuve(sortie.issue) } : sortie,
+            tronque || aInscrire !== inscrits
+              ? { ...sortie, issue: issueSansPreuve(sortie.issue) }
+              : sortie,
             ctx,
             jetons,
             rendue !== lecture,
@@ -3033,6 +3222,8 @@ export function creerLeSudoku(
       } catch (e: unknown) {
         if (jour !== null) oublier(jour);
         console.error(`sudoku : lecture non prouvée — pièce ${piece.pieceId} : ${message(e)}`);
+        // Rendue, cette lecture s'inscrirait vide et réussie : l'échec se dit, et la file le garde.
+        if (lueParLeMoteurSeul) throw e;
         verdicts.set(lecture, { ...SANS_VERDICT, erreur: e instanceof Error ? e.name : typeof e });
         return lecture;
       }
@@ -3056,7 +3247,10 @@ export function creerLeSudoku(
         tronque: (releve.pagesNonLues ?? 0) > 0,
       });
       await api.rpc<void>("capture", "inscrireChampsLus", [
-        champsLusDeLaPieceTypee(piece, typee.ctx, lue),
+        sansPreuveParUnModele(
+          avecLaRechercheInterrompue(champsLusDeLaPieceTypee(piece, typee.ctx, lue), typee.sortie),
+          tokens,
+        ),
       ]);
       return "relue";
     },
@@ -3065,12 +3259,12 @@ export function creerLeSudoku(
       return verdicts.get(lecture) ?? null;
     },
 
-    async inscrire(retenue) {
-      const aInscrire = lus.get(retenue);
-      if (!aInscrire) return;
-      await api.rpc<void>("capture", "inscrireChampsLus", [aInscrire]).catch((e: unknown) => {
-        console.error(`sudoku : champs NON inscrits — pièce ${piece.pieceId} : ${message(e)}`);
-      });
+    champsAInscrire(retenue) {
+      return lus.get(retenue) ?? null;
+    },
+
+    constats(retenue) {
+      return constats.get(retenue) ?? [];
     },
 
     async reperesDuClient() {

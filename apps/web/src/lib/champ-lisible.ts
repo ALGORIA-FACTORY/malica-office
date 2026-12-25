@@ -11,6 +11,8 @@
  *
  * Pur, sans React : la traduction reçoit `t` en paramètre.
  */
+import { REFERENCE_DE_L_IDENTIFIANT_ETRANGER } from "@malica/socle/identifiant-etranger";
+
 import type { MessageKey } from "@/i18n";
 
 import { phraseDeLaDemande } from "./demande-sur-piece";
@@ -36,6 +38,8 @@ const FEUILLES: Record<string, MessageKey> = {
   total_ht: "cab.champ.total_ht",
   tax_code: "cab.champ.tax_code",
   matricule_fiscal: "cab.champ.matricule",
+  matricule_fiscal_client: "pme.extract.matricule.client",
+  [REFERENCE_DE_L_IDENTIFIANT_ETRANGER]: "pme.extract.identifiantEtranger",
   numero: "cab.champ.numero",
   amount: "pme.extract.charges",
   label: "pme.extract.designation",
@@ -55,6 +59,9 @@ const FAMILLES: Record<string, MessageKey> = {
  */
 export function libelleDuChamp(chemin: string, t: T): string {
   const morceaux = chemin.split(".");
+  // La clé d'une référence inconnue d'ici vient de la lecture, pas du dictionnaire : un numéro.
+  if (morceaux.length === 2 && morceaux[0] === "references" && !FEUILLES[morceaux[1]!])
+    return t("cab.champ.numero");
   const parties: string[] = [];
   for (const m of morceaux) {
     const indexe = /^([a-z_]+)\[(\d+)\]$/.exec(m);
@@ -285,6 +292,10 @@ export function libelleDuCode(code: string, t: T): string {
     "direction.incertaine": "cab.code.direction",
     tronque: "cab.code.tronque",
     lecture_tronquee: "cab.code.pagesNonLues",
+    TOTAL_CONTREDIT: "cab.code.totalContredit",
+    LETTRES_CONTREDITES: "cab.code.lettresContredites",
+    LIGNES_EN_ECART: "cab.code.lignesEnEcart",
+    MONTANT_NON_REPRIS: "cab.code.montantNonRepris",
     SEPARATEUR_AMBIGU: "cab.code.separateur",
     DECIDE_PAR_ARITHMETIQUE: "cab.code.arithmetique",
     DERIVED_BY_SOCLE: "cab.code.derive",

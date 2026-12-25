@@ -20,10 +20,12 @@ import type {
   CoursASaisir,
   DerogationDeCours,
   PropositionDePiece,
+  PropositionDeReglement,
+  ReevaluationDeCloture,
 } from "@malica/socle/ports/repositories";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { Aide } from "@/components/malica/aide";
 import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
@@ -152,6 +154,13 @@ export function FormulaireDuCours({
   );
 }
 
+/** Un cours appliqué : ce qu'il vaut, d'où il vient. */
+interface CoursApplique {
+  devise: string;
+  vers: string;
+  cours: { taux: string; unite: number; date: string; source: string };
+}
+
 /**
  * Le cours de la pièce : à saisir, ou appliqué et corrigeable. Rien quand la
  * pièce est dans la devise du dossier.
@@ -166,29 +175,128 @@ export function CoursDeLaPiece({
   /** Le Socle a rejugé la pièce : l'écran relit ce qui en dépend. */
   onRejugee: () => Promise<unknown>;
 }) {
+  const conversion = proposition?.ok ? (proposition.proposition.conversion ?? null) : null;
+  return (
+    <CarteDuCours
+      aSaisir={
+        proposition && !proposition.ok && proposition.raisonCode === "taux_de_change"
+          ? (proposition.coursASaisir ?? null)
+          : null
+      }
+      applique={
+        conversion && {
+          devise: conversion.devise_origine,
+          vers: conversion.devise,
+          cours: conversion.cours,
+        }
+      }
+      raison={proposition && !proposition.ok ? proposition.raison : null}
+      onSaisir={async (c) => {
+        await office().office.saisirLeCoursDeLaPiece(pieceId, c.taux, c.unite, c.derogation);
+        await onRejugee();
+      }}
+    />
+  );
+}
+
+/**
+ * Le cours du jour où un règlement en devise a été payé (25 décembre 2026), sous celui de la
+ * facture : l'écart entre les deux est la perte ou le gain de change de l'écriture.
+ */
+export function CoursDuReglement({
+  paiementId,
+  proposition,
+  onRelu,
+}: {
+  paiementId: string;
+  proposition: PropositionDeReglement;
+  onRelu: () => Promise<unknown>;
+}) {
+  const { t, locale } = useI18n();
+  const change = proposition.ok ? proposition.change : null;
+  const aSaisir = proposition.ok ? null : (proposition.coursASaisir ?? null);
+  const facture = proposition.ok ? change?.coursDeLaFacture : proposition.coursDeLaFacture;
+  return (
+    <CarteDuCours
+      aSaisir={aSaisir}
+      applique={change && { devise: change.devise, vers: change.versDevise, cours: change.cours }}
+      raison={null}
+      // Une écriture inscrite porte son cours : il ne se corrige plus ici.
+      corrigeable={!(proposition.ok && proposition.inscrite)}
+      enTete={
+        facture ? (
+          <p className="text-[12.5px] text-muted-foreground">
+            {t(facture.date ? "cab.cours.facture" : "cab.cours.factureSansDate", {
+              date: facture.date ? dateEnChiffres(facture.date, locale) : "",
+              devise: aSaisir?.devise ?? change?.devise ?? "",
+              taux: montant(facture.taux, locale),
+              vers: aSaisir?.versDevise ?? change?.versDevise ?? "",
+            })}
+          </p>
+        ) : null
+      }
+      onSaisir={async (c) => {
+        await office().office.saisirLeCoursDuReglement(paiementId, c.taux, c.unite, c.derogation);
+        await onRelu();
+      }}
+    />
+  );
+}
+
+/** Le cours du jour de la clôture, pour réévaluer une facture en devise encore ouverte. */
+export function CoursDeCloture({
+  pieceId,
+  reevaluation: r,
+  onRelu,
+}: {
+  pieceId: string;
+  reevaluation: ReevaluationDeCloture;
+  onRelu: () => Promise<unknown>;
+}) {
+  return (
+    <CarteDuCours
+      aSaisir={r.coursASaisir}
+      applique={r.cours && { devise: r.devise, vers: r.versDevise, cours: r.cours }}
+      raison={null}
+      // Une écriture inscrite porte son cours : il ne se corrige plus ici.
+      corrigeable={!r.ecritureId}
+      onSaisir={async (c) => {
+        await office().office.saisirLeCoursDeCloture(pieceId, c.taux, c.unite, c.derogation);
+        await onRelu();
+      }}
+    />
+  );
+}
+
+function CarteDuCours({
+  aSaisir,
+  applique,
+  raison,
+  corrigeable = true,
+  enTete = null,
+  onSaisir,
+}: {
+  aSaisir: CoursASaisir | null;
+  applique: CoursApplique | null;
+  /** La raison du Socle, telle qu'il l'a posée. */
+  raison: string | null;
+  corrigeable?: boolean;
+  enTete?: ReactNode;
+  onSaisir: (c: CoursAEnregistrer) => Promise<unknown>;
+}) {
   const { t, locale } = useI18n();
   const [corriger, setCorriger] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const saisir = useMutation({
-    mutationFn: (c: CoursAEnregistrer) =>
-      office().office.saisirLeCoursDeLaPiece(pieceId, c.taux, c.unite, c.derogation),
+    mutationFn: onSaisir,
     onMutate: () => setErreur(null),
-    onSuccess: async () => {
-      setCorriger(false);
-      await onRejugee();
-    },
+    onSuccess: () => setCorriger(false),
     onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
   });
-
-  const aSaisir: CoursASaisir | null =
-    proposition && !proposition.ok && proposition.raisonCode === "taux_de_change"
-      ? (proposition.coursASaisir ?? null)
-      : null;
-  const applique = proposition?.ok ? (proposition.proposition.conversion ?? null) : null;
   if (!aSaisir && !applique) return null;
 
-  const devise = aSaisir?.devise ?? applique!.devise_origine;
-  const vers = aSaisir?.versDevise ?? applique!.devise;
+  const devise = aSaisir?.devise ?? applique!.devise;
+  const vers = aSaisir?.versDevise ?? applique!.vers;
   const source = aSaisir?.source ?? applique!.cours.source;
   const aide = (
     <Aide
@@ -197,8 +305,7 @@ export function CoursDeLaPiece({
         { texte: t("cab.cours.aide.pourquoi", { devise, vers, source }) },
         { texte: t("cab.cours.aide.regle") },
         { texte: t("cab.cours.aide.trace") },
-        // La raison du Socle, telle qu'il l'a posée.
-        ...(proposition && !proposition.ok ? [{ texte: proposition.raison }] : []),
+        ...(raison ? [{ texte: raison }] : []),
       ]}
     />
   );
@@ -211,6 +318,7 @@ export function CoursDeLaPiece({
           : "space-y-2.5 border border-border bg-card px-3.5 py-3"
       }
     >
+      {enTete}
       {aSaisir ? (
         <p id="cours-a-saisir" className="flex items-center text-[14px] font-semibold">
           {t("cab.cours.a_saisir", {
@@ -221,8 +329,11 @@ export function CoursDeLaPiece({
           {aide}
         </p>
       ) : (
-        <div className="grid grid-cols-2 items-center gap-2.5">
-          <p className="num flex items-center text-[13px]" dir="auto">
+        <div className={corrigeable ? "grid grid-cols-2 items-center gap-2.5" : undefined}>
+          <p
+            className="num flex min-w-0 items-center text-[13px] [overflow-wrap:anywhere]"
+            dir="auto"
+          >
             {t("cab.cours.applique", {
               unite: String(applique!.cours.unite),
               devise,
@@ -233,13 +344,15 @@ export function CoursDeLaPiece({
             })}
             {aide}
           </p>
-          <button
-            type="button"
-            onClick={() => setCorriger((c) => !c)}
-            className="min-h-[48px] border border-border bg-card px-4 text-[14px] font-semibold hover:bg-accent"
-          >
-            {t("cab.cours.corriger")}
-          </button>
+          {corrigeable ? (
+            <button
+              type="button"
+              onClick={() => setCorriger((c) => !c)}
+              className="min-h-[48px] border border-border bg-card px-4 text-[14px] font-semibold hover:bg-accent"
+            >
+              {t("cab.cours.corriger")}
+            </button>
+          ) : null}
         </div>
       )}
       {aSaisir || corriger ? (

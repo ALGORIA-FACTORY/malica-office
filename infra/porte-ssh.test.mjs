@@ -1,5 +1,5 @@
 /**
- * La porte SSH du déploiement ne laisse passer que cinq phrases.
+ * La porte SSH du déploiement ne laisse passer que six phrases.
  *
  * ================================================================= POURQUOI
  *
@@ -163,6 +163,32 @@ describe(
         const r = demander(demande);
         assert.equal(r.code, 1, demande);
         assert.equal(r.args, null, demande);
+      }
+    });
+
+    it("laisse passer « corpus <geste> », en un seul argument", () => {
+      for (const geste of ["etat", "charger", "encoder 2"]) {
+        const r = demander(`corpus ${geste}`);
+        assert.equal(r.code, 0, geste);
+        assert.deepEqual(r.args, ["--corpus", geste]);
+      }
+    });
+
+    it("refuse un encodage sans plafond, et tout autre geste sur le corpus", () => {
+      // L'encodage se paie : le montant accepté fait partie de la demande.
+      for (const demande of [
+        "corpus",
+        "corpus encoder",
+        "corpus encoder 0",
+        "corpus encoder 100",
+        "corpus encoder 2;id",
+        "corpus charger --remplacer",
+        "corpus vider",
+        "corpus etat\nid",
+      ]) {
+        const r = demander(demande);
+        assert.equal(r.code, 1, JSON.stringify(demande));
+        assert.equal(r.args, null, JSON.stringify(demande));
       }
     });
 
@@ -457,6 +483,77 @@ describe("l'espace des références déposées", () => {
     assert.match(code, /checkout --quiet --detach "refs\/depose\/\$version"/);
   });
 });
+
+describe(
+  "le corpus légal, sur le serveur",
+  { skip: BASH ? false : "bash absent du PATH : le déployeur ne peut pas être joué" },
+  () => {
+    const DEPLOYEUR = fileURLToPath(new URL("./deployer.sh", import.meta.url));
+
+    /** Joue un geste avec un faux docker, qui écrit ses arguments et la clé qu'il reçoit. */
+    function jouer(geste) {
+      const racine = mkdtempSync(join(tmpdir(), "corpus-"));
+      writeFileSync(
+        join(racine, ".env"),
+        "QWEN_API_KEY=cle-secrete\nQWEN_BASE_URL=https://e.test\n",
+      );
+      const trace = join(racine, "docker.txt");
+      const docker = join(racine, "docker");
+      writeFileSync(
+        docker,
+        `#!/usr/bin/env bash\nprintf '%s\\n' "$*" "cle=\${QWEN_API_KEY:-}" > "${trace}"\n`,
+      );
+      chmodSync(docker, 0o755);
+      let code = 0;
+      try {
+        execFileSync("bash", [DEPLOYEUR, "--corpus", geste], {
+          env: { MALICA_RACINE: racine, PATH: `${racine}:${process.env.PATH}` },
+          stdio: ["ignore", "pipe", "pipe"],
+        });
+      } catch (e) {
+        code = e.status ?? 1;
+      }
+      let appel = "";
+      try {
+        appel = readFileSync(trace, "utf8");
+      } catch {
+        // Aucun appel : c'est ce que les refus vérifient.
+      }
+      return { code, appel };
+    }
+
+    it("se compte en lecture seule, sans la clé payante", () => {
+      const { code, appel } = jouer("etat");
+      assert.equal(code, 0);
+      assert.match(appel, /default_transaction_read_only=on.* --etat/);
+      assert.match(appel, /cle=$/m);
+    });
+
+    it("se charge depuis l'archive du dépôt, montée en lecture seule", () => {
+      const { code, appel } = jouer("charger");
+      assert.equal(code, 0);
+      assert.match(appel, /Base de connaissance:ro migrer node .*charger-depuis-l-archive\.mjs$/m);
+      assert.doesNotMatch(appel, /--remplacer/);
+    });
+
+    it("s'encode sous son plafond, la clé hors de la ligne de commande", () => {
+      const { code, appel } = jouer("encoder 2");
+      assert.equal(code, 0);
+      const [commande, cle] = appel.trim().split("\n");
+      assert.match(commande, /vectoriser\.mjs --plafond 2$/);
+      assert.doesNotMatch(commande, /cle-secrete/);
+      assert.equal(cle, "cle=cle-secrete");
+    });
+
+    it("refuse un geste inconnu sans appeler docker", () => {
+      for (const geste of ["vider", "encoder", "encoder 0", "encoder 2 --limite 9"]) {
+        const { code, appel } = jouer(geste);
+        assert.equal(code, 2, geste);
+        assert.equal(appel, "", geste);
+      }
+    });
+  },
+);
 
 /**
  * La remise à zéro, derrière la porte : le vrai déployeur, de faux outils.

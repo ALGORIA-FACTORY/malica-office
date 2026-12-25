@@ -12,8 +12,11 @@
  * motif, parce qu'un retour sans motif n'apprend rien à celui qui l'a demandé. Une adresse
  * sans identifiant valide n'interroge pas la base.
  */
-import type { QualificationDeRetenue } from "@malica/socle/use-cases/retenue-au-reglement";
-import type { QueueItem } from "@malica/socle/ports/repositories";
+import {
+  completerLaQualification,
+  type QualificationDeRetenue,
+} from "@malica/socle/use-cases/retenue-au-reglement";
+import type { Citation, QueueItem } from "@malica/socle/ports/repositories";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createFileRoute,
@@ -35,6 +38,10 @@ import { CeQueLeLecteurALu } from "@/components/malica/ce-que-le-lecteur-a-lu";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { DocumentView } from "@/components/malica/document-view";
 import { ControlesComptables } from "@/components/malica/controles-comptables";
+import { CoursDuReglement } from "@/components/malica/cours-de-change";
+import { LignesDEcriture } from "@/components/malica/lignes-d-ecriture";
+import { ReevaluationALaCloture } from "@/components/malica/reevaluation-a-la-cloture";
+import { CeQueDitLaFacture, type Reperage } from "@/components/malica/valeur-situee";
 import { DoutesDeLecture } from "@/components/malica/doutes-de-lecture";
 import { deviseAConfirmer } from "@/lib/devise-de-la-piece";
 import { CIBLE_DES_GESTES, EcritureDuCabinet } from "@/components/malica/ecriture-du-cabinet";
@@ -63,15 +70,24 @@ import {
   SectionTitle,
 } from "@/components/malica/office-ui";
 import { useLimiteDuMotif } from "@/hooks/use-limite-du-motif";
+import { useReevaluation } from "@/hooks/use-reevaluation";
 import { jourDeLEcriture } from "@/lib/jour-de-l-ecriture";
-import { useI18n, type MessageKey } from "@/i18n";
+import { useI18n, type Locale, type MessageKey } from "@/i18n";
 import { sensDUneLigneDeReglement } from "@/lib/sens-d-un-reglement";
-import { dateEnChiffres, momentDeLEnvoi, montant, montantEtDevise, quantite } from "@/lib/lisible";
+import {
+  dateEnChiffres,
+  momentDeLEnvoi,
+  montant,
+  montantASaisir,
+  montantEtDevise,
+  quantite,
+} from "@/lib/lisible";
 import { reponsesAuDernierRetour } from "@/lib/retour-du-cabinet";
+import { D } from "@malica/socle/domain/decimal";
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
 import { office } from "@/verticals/malica-office/composition";
 import { depuisUniteMineure } from "@malica/socle/somme-decimale";
-import type { CompteDuPlan } from "@malica/socle/ports/repositories";
+import type { CompteDuPlan, Ecriture } from "@malica/socle/ports/repositories";
 import { seRevoitParSaChemise } from "@malica/socle/etat-de-la-revue";
 import { GRILLE_DE_LA_PIECE_NON_RECONNUE } from "@malica/socle/vue-de-la-lecture";
 import { STATUTS_PRECISABLES } from "@malica/socle/statut-de-la-piece";
@@ -92,7 +108,7 @@ import {
 import { montantDuTitre } from "@/lib/file-cabinet";
 import { apresLaReponse } from "@/lib/demande-sur-piece";
 import { doutesOuverts, LISTE_DES_DOUTES } from "@/lib/doutes-de-lecture";
-import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { direUnRefus, texteDeLErreur } from "@/lib/erreur-lisible";
 import { estUnIdentifiant } from "@/lib/identifiant";
 
 export const Route = createFileRoute("/_authenticated/cabinet/piece/$pieceId")({
@@ -134,14 +150,6 @@ export const Route = createFileRoute("/_authenticated/cabinet/piece/$pieceId")({
 
 const OU = "routes/_authenticated/cabinet.piece.$pieceId";
 
-/** Le libellé que le plan donne à ce compte — officiel, extension, ou du cabinet. */
-function libelleDuCompte(plan: readonly CompteDuPlan[], code: string): string | null {
-  const propre = code.trim();
-  if (!propre) return null;
-  const comptes = plan.filter((c) => c.code === propre);
-  return comptes.find((c) => c.origine === "cabinet")?.libelle ?? comptes[0]?.libelle ?? null;
-}
-
 /** Les onglets de la colonne de droite, dans l'ordre de la maquette ; les contrôles en dernier. */
 type OngletDeLaRevue =
   "contenu" | "rapprochement" | "ecriture" | "detail" | "reglements" | "journal" | "controles";
@@ -168,6 +176,10 @@ function CabinetReviewDeLaPiece() {
   const [ongletChoisi, setVue] = useState<OngletDeLaRevue | null>(ongletDemande ?? null);
   // La barre de zoom de la pièce : fermée, comme la maquette ; « Ajuster » l'ouvre.
   const [ajuster, setAjuster] = useState(false);
+  /** La zone que la personne a demandée ; `null` : aucune, la pièce éclaire le premier doute. */
+  const [zoneVoulue, setZoneVoulue] = useState<{ piece: string; zone: Citation | null } | null>(
+    null,
+  );
   const clients = useQuery({
     queryKey: ["cab-clients", org.id],
     queryFn: () => office().supervision.listClients(org.id),
@@ -403,8 +415,15 @@ function CabinetReviewDeLaPiece() {
     queryKey: ["paiements", pieceId],
     queryFn: () => office().capture.paiementsDUnePiece(pieceId),
   });
+  // Une facture en devise ouverte à la dernière clôture : sa réévaluation suit ses règlements.
+  const reevaluation = useReevaluation(pieceId);
   // Vivant : tout règlement qui porte encore un effet, ou un geste (l'annulation à inscrire).
-  const vivants = (paiements.data ?? []).filter((p) => !p.eteint || p.annulationAInscrire);
+  const vivants = (paiements.data ?? [])
+    .filter((p) => !p.eteint || p.annulationAInscrire)
+    // L'annulation qui attend passe d'abord : le nouveau règlement s'inscrit après elle.
+    .sort((a, b) => Number(!a.annulationAInscrire) - Number(!b.annulationAInscrire));
+  const annulationEnAttente = vivants.some((p) => p.annulationAInscrire);
+  const enOrdre = annulationEnAttente && vivants.some((p) => !p.annulationAInscrire);
   const annules = (paiements.data ?? []).filter((p) => p.eteint && !p.annulationAInscrire);
   const [annulesOuverts, setAnnulesOuverts] = useState(false);
   const [signalementsOuverts, setSignalementsOuverts] = useState(true);
@@ -788,6 +807,17 @@ function CabinetReviewDeLaPiece() {
   /** Les champs déjà réglés par une personne : ils ne se redemandent pas. */
   const corriges = new Set((proposition.data?.champsCorriges ?? []).map((c) => c.champ));
   const aVerifier = doutesOuverts(proposition.data?.champsAVerifier ?? [], corriges);
+  // Où chaque champ a été lu ; le premier doute s'éclaire dès l'ouverture, sans déplacer l'écran.
+  const citations = new Map(dossier.data.citations.map((c) => [c.field, c]));
+  const demandee = zoneVoulue?.piece === pieceId ? zoneVoulue : null;
+  const reperage: Reperage = {
+    zone: demandee
+      ? demandee.zone
+      : vivante === null
+        ? (citations.get(aVerifier[0] ?? "") ?? null)
+        : null,
+    voir: (zone) => setZoneVoulue({ piece: pieceId, zone }),
+  };
   const nombreDeReglements = (paiements.data ?? []).length + tousLesJoints.length;
   /*
    * Une pièce de chemise a son écran : un type qui n'est pas une facture (`ref.document_types`),
@@ -871,7 +901,7 @@ function CabinetReviewDeLaPiece() {
           },
         ]),
     // Une pièce de chemise n'a de règlements que si l'on y en a joint.
-    ...(vueDeLaChemise && nombreDeReglements === 0
+    ...(vueDeLaChemise && nombreDeReglements === 0 && !reevaluation.data
       ? []
       : [
           {
@@ -1152,10 +1182,10 @@ function CabinetReviewDeLaPiece() {
             </p>
           ) : null}
           {contenu ? (
-            /* La pièce ne se surligne plus ici : plus rien ne désigne de zone. */
             <DocumentView
               contenu={contenu}
-              highlight={null}
+              highlight={reperage.zone}
+              suivre={demandee !== null}
               label={t("cab.review.document")}
               attente={<ApercuDePiece pieceId={piece.id} />}
               barre={ajuster}
@@ -1233,13 +1263,26 @@ function CabinetReviewDeLaPiece() {
                 typeActuel={piece.documentKind}
                 recueLe={dansLaFile?.envoyeeLe ?? null}
                 doutes={
-                  <DoutesDeLecture
-                    pieceId={pieceId}
-                    payload={extraction?.payload}
-                    champsAVerifier={proposition.data?.champsAVerifier ?? []}
-                    raisons={proposition.data?.raisonsDeLecture}
-                    corriges={corriges}
-                  />
+                  <>
+                    <DoutesDeLecture
+                      pieceId={pieceId}
+                      payload={extraction?.payload}
+                      champsAVerifier={proposition.data?.champsAVerifier ?? []}
+                      raisons={proposition.data?.raisonsDeLecture}
+                      corriges={corriges}
+                      citations={citations}
+                      reperage={reperage}
+                      onRegle={() => setZoneVoulue(null)}
+                    />
+                    {vueDeLaChemise ? null : (
+                      <CeQueDitLaFacture
+                        payload={extraction?.payload}
+                        corrections={dossier.data.corrections}
+                        citations={citations}
+                        reperage={reperage}
+                      />
+                    )}
+                  </>
                 }
                 articlesLus={articlesDeLaLecture(extraction?.payload)}
                 sens={
@@ -1268,6 +1311,7 @@ function CabinetReviewDeLaPiece() {
                 releve={releve}
                 mise={mise}
                 crayon={crayon}
+                reperage={reperage}
               />
             </div>
           ) : null}
@@ -1397,7 +1441,7 @@ function CabinetReviewDeLaPiece() {
               aria-labelledby="revue-onglet-reglements"
               className="space-y-3"
             >
-              {nombreDeReglements === 0 ? (
+              {nombreDeReglements === 0 && !reevaluation.data ? (
                 <EmptyState>{t("cab.review.reglements.vide")}</EmptyState>
               ) : null}
               {(paiements.data ?? []).length > 0 ? (
@@ -1417,9 +1461,9 @@ function CabinetReviewDeLaPiece() {
                               <div className="cb-rv-tete">
                                 <span className="cb-nature-nom">{libelleDuMoyen(p.moyenCode)}</span>
                                 <strong className="num">
-                                  {p.montantMineur === null || decimales === null
+                                  {p.montantMineur === null
                                     ? "—"
-                                    : `${montant(depuisUniteMineure(p.montantMineur, decimales), locale)} ${p.devise}`}
+                                    : `${montant(depuisUniteMineure(p.montantMineur, p.decimales), locale)} ${p.devise}`}
                                 </strong>
                               </div>
                               <p className="cb-ecr-sens-note num">
@@ -1489,6 +1533,11 @@ function CabinetReviewDeLaPiece() {
                               <AnnulationAInscrire
                                 ecritureId={p.annulationAInscrire}
                                 pieceId={pieceId}
+                                contre={(ecritures.data ?? []).find(
+                                  (e) => e.id === p.annulationAInscrire,
+                                )}
+                                plan={plan.data ?? []}
+                                enOrdre={enOrdre}
                               />
                             ) : p.eteint ? (
                               <span className="mt-0.5 block text-[11.5px] text-muted-foreground">
@@ -1499,6 +1548,8 @@ function CabinetReviewDeLaPiece() {
                                 paiementId={p.id}
                                 pieceId={pieceId}
                                 plan={plan.data ?? []}
+                                enAttente={annulationEnAttente}
+                                seul={annules.length > 0 && vivants.length === 1}
                               />
                             )}
                           </li>
@@ -1517,6 +1568,14 @@ function CabinetReviewDeLaPiece() {
                     </button>
                   ) : null}
                 </>
+              ) : null}
+
+              {reevaluation.data ? (
+                <ReevaluationALaCloture
+                  pieceId={pieceId}
+                  reevaluation={reevaluation.data}
+                  plan={plan.data ?? []}
+                />
               ) : null}
 
               {/*
@@ -1693,8 +1752,22 @@ function grouperLesSignalements(
  * Tant qu'elle ne l'est pas, le règlement d'origine compte encore : l'écran
  * ne dit donc pas « sans effet comptable ».
  */
-function AnnulationAInscrire({ ecritureId, pieceId }: { ecritureId: string; pieceId: string }) {
-  const { t } = useI18n();
+function AnnulationAInscrire({
+  ecritureId,
+  pieceId,
+  contre,
+  plan,
+  enOrdre,
+}: {
+  ecritureId: string;
+  pieceId: string;
+  /** La contre-passation proposée, quand la pièce l'a lue. */
+  contre: Ecriture | undefined;
+  plan: readonly CompteDuPlan[];
+  /** Un nouveau règlement attend derrière : les deux gestes se numérotent. */
+  enOrdre: boolean;
+}) {
+  const { t, locale } = useI18n();
   const qc = useQueryClient();
   const inscrire = useMutation({
     mutationFn: () => office().office.book(ecritureId),
@@ -1706,18 +1779,40 @@ function AnnulationAInscrire({ ecritureId, pieceId }: { ecritureId: string; piec
     },
   });
   return (
-    <div className="mt-1.5">
-      <p className="text-[11.5px] text-signal-warn">
-        {t("cab.review.paiement.annulationAInscrire")}
-      </p>
-      <button
-        type="button"
-        onClick={() => inscrire.mutate()}
-        disabled={inscrire.isPending || inscrire.isSuccess}
-        className="mt-1 h-7 border border-border px-2 text-[11.5px] font-medium hover:bg-accent disabled:opacity-40"
-      >
-        {inscrire.isPending ? t("common.loading") : t("cab.review.paiement.inscrireAnnulation")}
-      </button>
+    <div className="cb-rv-carte">
+      <div className="cb-rv-tete">
+        <span className="cb-surtitre-maj">
+          {t(enOrdre ? "cab.reglement.etape.annuler" : "cab.review.reglement")}
+        </span>
+        <span className="cb-etiq" data-ton="am">
+          {t("cab.review.reglement.aInscrire")}
+        </span>
+      </div>
+      <p className="cb-ecr-sens-note">{t("cab.review.paiement.annulationAInscrire")}</p>
+      {contre ? (
+        <LignesDEcriture
+          plan={plan}
+          lignes={contre.lines.map((l) => ({
+            compte: l.accountCode,
+            libelle: l.libelle,
+            debit: l.debit,
+            credit: l.credit,
+            sens: null,
+          }))}
+          locale={locale}
+        />
+      ) : null}
+      <div className="cb-rv-pied">
+        <button
+          type="button"
+          onClick={() => inscrire.mutate()}
+          disabled={inscrire.isPending || inscrire.isSuccess}
+          className="cb-geste ms-auto"
+          data-plein=""
+        >
+          {inscrire.isPending ? t("common.loading") : t("cab.review.paiement.inscrireAnnulation")}
+        </button>
+      </div>
       {inscrire.error ? (
         <p role="alert" className="mt-1 text-[11.5px] text-signal-stop">
           {texteDeLErreur(
@@ -1735,10 +1830,16 @@ function EcritureDuReglement({
   paiementId,
   pieceId,
   plan,
+  enAttente,
+  seul,
 }: {
   paiementId: string;
   pieceId: string;
   plan: readonly CompteDuPlan[];
+  /** L'annulation de l'ancien règlement n'est pas au journal : celui-ci attend. */
+  enAttente: boolean;
+  /** L'ancien est annulé, et il n'en reste qu'un : la fin de la correction se dit. */
+  seul: boolean;
 }) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
@@ -1747,6 +1848,8 @@ function EcritureDuReglement({
   const [base, setBase] = useState("");
   const [tva, setTva] = useState("");
   const [assietteIR, setAssietteIR] = useState("");
+  const [convention, setConvention] = useState("");
+  const [codeTva, setCodeTva] = useState("");
   const [justification, setJustification] = useState("");
   // Sous le seuil, rien n'est demandé ; le comptable peut quand même déclarer
   // une retenue sans seuil (honoraires, loyers, non-résidents).
@@ -1784,6 +1887,7 @@ function EcritureDuReglement({
         qc.invalidateQueries({ queryKey: ["ecritures", pieceId] }),
         qc.invalidateQueries({ queryKey: ["reglement", paiementId] }),
         qc.invalidateQueries({ queryKey: ["paiements", pieceId] }),
+        qc.invalidateQueries({ queryKey: ["reevaluation", pieceId] }),
       ]);
     },
   });
@@ -1792,10 +1896,12 @@ function EcritureDuReglement({
   const r = proposition.data;
   if (!r) return null;
 
+  const relire = () => qc.invalidateQueries({ queryKey: ["reglement", paiementId] });
   if (!r.ok)
     return (
-      <div>
-        <p className="mt-1.5 text-[11.5px] text-muted-foreground">{r.raison}</p>
+      <div className="grid gap-3">
+        <CoursDuReglement paiementId={paiementId} proposition={r} onRelu={relire} />
+        <p className="text-[12px] text-muted-foreground">{direUnRefus(r.raison)}</p>
         {qualification ? (
           <button type="button" onClick={() => setQualification(undefined)}>
             {t("cab.retenue.edit")}
@@ -1804,38 +1910,88 @@ function EcritureDuReglement({
       </div>
     );
 
+  const choisis = r.tauxDisponibles.filter((x) => codes.includes(x.code));
+  const tvaDue = choisis.some((x) => x.base === "tva_due");
+  // Le taux de TVA manque : rien ne se calcule, et le bouton attend.
+  const tauxDeTvaManque = tvaDue && codeTva === "";
+  const enPourcent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 });
+  const deviseReglee = r.change?.devise ?? r.ecriture.devise;
   const saisie = qualificationSaisie({
     codes,
     base: base || r.ttc || "",
     tva,
     assietteIR,
+    convention: choisis.some((x) => x.conventionnable) ? convention : "",
+    codeTva: tvaDue ? codeTva : "",
+    attend: tauxDeTvaManque,
     justification,
     paye: r.paye,
     motifExige: r.retenue.cas === "a_confirmer",
   });
 
-  return (
+  // La base que le Socle propose avec la TVA due : le même calcul que le sien, montré avant.
+  let baseProposee = base || r.ttc || "";
+  if (tvaDue && !tauxDeTvaManque && saisie.qualification) {
+    try {
+      const q = completerLaQualification(
+        { ...saisie.qualification, assietteIR: null },
+        { taux: r.tauxDisponibles, tauxDeTva: r.tauxDeTva, decimales: decimalesDe(r.paye) },
+      );
+      baseProposee = q.assietteIR ?? baseProposee;
+    } catch {
+      // Une saisie en cours : le Socle dira ce qui manque.
+    }
+  }
+
+  /** Le seuil d'une retenue choisie que cette facture seule n'atteint pas. */
+  const sousLeSeuil = r.tauxDisponibles.find(
+    (x) =>
+      codes.includes(x.code) &&
+      x.seuil != null &&
+      r.ttc !== null &&
+      // Le seuil est dans la devise des livres.
+      Number(r.change?.detteTotale ?? r.ttc) < Number(x.seuil),
+  )?.seuil;
+
+  const ecriture = (
     <div className="cb-rv-carte">
       <div className="cb-rv-tete">
         <span className="cb-surtitre-maj">
-          {t("cab.review.reglement")} ·{" "}
+          {t(enAttente && !r.inscrite ? "cab.reglement.etape.inscrire" : "cab.review.reglement")} ·{" "}
           {(journaux.data ?? []).find((j) => j.code === r.ecriture.journal)?.libelle ??
             r.ecriture.journal}
         </span>
-        <span className="cb-etiq" data-ton={r.inscrite ? "ok" : "am"}>
-          {t(r.inscrite ? "cab.review.reglement.inscrit" : "cab.review.reglement.aInscrire")}
+        <span className="cb-etiq" data-ton={r.inscrite ? "ok" : enAttente ? undefined : "am"}>
+          {t(
+            r.inscrite
+              ? "cab.review.reglement.inscrit"
+              : enAttente
+                ? "cab.reglement.enAttente"
+                : "cab.review.reglement.aInscrire",
+          )}
         </span>
       </div>
       <p className="cb-ecr-sens-note">
         {dateEnChiffres(r.ecriture.dateEcriture, locale)} · {r.ecriture.libelle}
       </p>
+      {/* Payé au total : pré-remplir la retenue la ferait déclarer alors que rien n'a été retenu. */}
+      {r.retenueNonGardee && !r.inscrite ? (
+        <p role="note" className="my-2 text-[12px] text-signal-warn">
+          {t("cab.retenue.nonGardee", {
+            montant: montantEtDevise(
+              montant(r.retenueNonGardee, locale),
+              r.change?.devise ?? r.ecriture.devise,
+            ),
+          })}
+        </p>
+      ) : null}
       {!r.inscrite && (r.retenue.cas === "a_confirmer" || (declarer && !qualification)) ? (
         <fieldset className="my-3 min-w-0 space-y-2 rounded-lg border border-border p-3">
           <legend className="px-1 text-[12px] font-medium">{t("cab.retenue.qualify")}</legend>
           {r.retenueLue ? (
             <p className="text-[11.5px] text-muted-foreground">
               {t("cab.retenue.lueSurLaFacture", {
-                montant: montantEtDevise(montant(r.retenueLue.montant, locale), r.ecriture.devise),
+                montant: montantEtDevise(montant(r.retenueLue.montant, locale), deviseReglee),
               })}
             </p>
           ) : null}
@@ -1860,7 +2016,7 @@ function EcritureDuReglement({
               .filter((x) => x.famille !== "tva")
               .map((x) => (
                 <option key={x.code} value={x.code}>
-                  {x.libelle}
+                  {`${x.libelle} · ${enPourcent.format(Number(x.taux))}`}
                 </option>
               ))}
           </select>
@@ -1880,26 +2036,76 @@ function EcritureDuReglement({
                 {x.libelle}
               </label>
             ))}
+          {choisis.some((x) => x.conventionnable) ? (
+            <label className="block text-[12px]">
+              {t("cab.retenue.convention")}
+              <input
+                inputMode="decimal"
+                className="mt-1 w-full border border-border bg-background p-2"
+                value={convention}
+                onChange={(e) => setConvention(e.target.value)}
+              />
+              <span className="mt-1 block text-[11.5px] text-muted-foreground">
+                {t("cab.retenue.conventionAide")}
+              </span>
+            </label>
+          ) : null}
+          {tvaDue ? (
+            <label className="block text-[12px]">
+              {t("cab.retenue.tauxDeTva")}
+              <select
+                className="mt-1 w-full border border-border bg-background p-2"
+                value={codeTva}
+                onChange={(e) => setCodeTva(e.target.value)}
+              >
+                <option value="">{t("cab.retenue.choisir")}</option>
+                {r.tauxDeTva.map((x) => (
+                  <option key={x.code} value={x.code}>
+                    {x.libelle}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          {choisis.some((x) => x.conventionnable || x.base === "tva_due") ? (
+            <p className="text-[11.5px] text-muted-foreground">{t("cab.retenue.priseEnCharge")}</p>
+          ) : null}
+          {sousLeSeuil ? (
+            <p className="text-[11.5px] text-muted-foreground">
+              {t("cab.retenue.sousLeSeuil", {
+                seuil: montantEtDevise(montant(sousLeSeuil, locale), r.ecriture.devise),
+              })}
+            </p>
+          ) : null}
           {codes.length ? (
             <>
               <label className="block text-[12px]">
-                {t("cab.retenue.grossSettled")}
+                {r.change
+                  ? t("cab.retenue.partReglee", { devise: deviseReglee })
+                  : t("cab.retenue.grossSettled")}
                 <input
                   inputMode="decimal"
                   className="mt-1 w-full border border-border bg-background p-2"
-                  value={base || r.ttc || ""}
+                  value={base || montantASaisir(r.ttc ?? "", locale)}
                   onChange={(e) => setBase(e.target.value)}
                 />
               </label>
               {codes.some((c) => r.tauxDisponibles.find((x) => x.code === c)?.famille !== "tva") ? (
                 <label className="block text-[12px]">
-                  {t("cab.retenue.irBase")}
+                  {r.change
+                    ? t("cab.retenue.baseEnDevise", { devise: deviseReglee })
+                    : t("cab.retenue.irBase")}
                   <input
                     inputMode="decimal"
                     className="mt-1 w-full border border-border bg-background p-2"
-                    value={assietteIR || base || r.ttc || ""}
+                    value={assietteIR || montantASaisir(baseProposee, locale)}
                     onChange={(e) => setAssietteIR(e.target.value)}
                   />
+                  {tvaDue && !tauxDeTvaManque ? (
+                    <span className="mt-1 block text-[11.5px] text-muted-foreground">
+                      {t("cab.retenue.baseAvecTva")}
+                    </span>
+                  ) : null}
                 </label>
               ) : null}
               {codes.some((c) => r.tauxDisponibles.find((x) => x.code === c)?.base === "tva") ? (
@@ -1960,56 +2166,85 @@ function EcritureDuReglement({
       {r.retenue.cas === "operee"
         ? (() => {
             const ttc = montant(r.retenue.ttc, locale);
-            return r.retenue.retenues.map((x) => (
-              <p key={x.code} className="mt-0.5 flex items-center text-[11.5px]">
-                {t("cab.review.reglement.retenue", {
-                  libelle: x.libelle,
-                  montant: montant(x.montant, locale),
-                  ttc,
-                })}
-                {/* Le pourquoi du net va dans le i : l'écran garde le fait et le chiffre. */}
-                <Aide
-                  titre={x.libelle}
-                  paragraphes={[{ texte: t("cab.review.reglement.retenue.aide") }]}
-                />
-              </p>
-            ));
+            return r.retenue.retenues.map((x) =>
+              x.tvaDue || r.change ? (
+                <p key={x.code} className="mt-0.5 text-[11.5px]">
+                  {t(
+                    !x.tvaDue
+                      ? "cab.retenue.impotRetenu"
+                      : r.change
+                        ? "cab.retenue.tvaDue"
+                        : "cab.retenue.tvaDueDossier",
+                    {
+                      montant: montantEtDevise(montant(x.montant, locale), deviseReglee),
+                      livres: montantEtDevise(
+                        montant(x.auJournal ?? x.montant, locale),
+                        r.ecriture.devise,
+                      ),
+                    },
+                  )}
+                  {x.tvaDue ? (
+                    <span className="block text-signal-warn">
+                      {t("cab.retenue.tvaHorsTableau")}
+                    </span>
+                  ) : null}
+                </p>
+              ) : (
+                <p key={x.code} className="mt-0.5 flex items-center text-[11.5px]">
+                  {t("cab.review.reglement.retenue", {
+                    libelle: x.libelle,
+                    montant: montant(x.montant, locale),
+                    ttc,
+                  })}
+                  {/* Le pourquoi du net va dans le i : l'écran garde le fait et le chiffre. */}
+                  <Aide
+                    titre={x.libelle}
+                    paragraphes={[{ texte: t("cab.review.reglement.retenue.aide") }]}
+                  />
+                </p>
+              ),
+            );
           })()
         : null}
       {r.retenue.cas === "sans_objet" ? (
         <p className="mt-0.5 text-[11.5px] text-muted-foreground">{t("cab.retenue.sansObjet")}</p>
       ) : null}
-      <table className="cb-rv-table">
-        <thead>
-          <tr>
-            <th scope="col">{t("pme.journal.account")}</th>
-            <th scope="col">{t("pme.journal.debit")}</th>
-            <th scope="col">{t("pme.journal.credit")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {r.ecriture.lignes.map((l, i) => {
-            const sens = sensDUneLigneDeReglement(l);
-            return (
-              <tr key={i}>
-                <td>
-                  <LigneDuCompte
-                    code={l.account_code}
-                    intitule={libelleDuCompte(plan, l.account_code)}
-                    libelle={l.libelle}
-                  />
-                  {sens ? <span className="cb-ecr-sens-note">{t(sens)}</span> : null}
-                </td>
-                {[l.debit, l.credit].map((m, k) => (
-                  <td key={k} className="num" dir="ltr">
-                    {Number(m) > 0 ? montant(m, locale) : ""}
-                  </td>
-                ))}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <LignesDEcriture
+        plan={plan}
+        lignes={r.ecriture.lignes.map((l) => ({
+          compte: l.account_code,
+          libelle: l.libelle,
+          debit: l.debit,
+          credit: l.credit,
+          sens: sensDUneLigneDeReglement(l),
+        }))}
+        locale={locale}
+      />
+      {r.change ? (
+        <p className="cb-ecr-sens-note">
+          {Number(r.change.ecart) === 0
+            ? t("cab.reglement.change.aucun")
+            : t(
+                Number(r.change.ecart) > 0
+                  ? "cab.reglement.change.perte"
+                  : "cab.reglement.change.gain",
+                {
+                  montant: montantEtDevise(
+                    montant(r.change.ecart.replace("-", ""), locale),
+                    r.ecriture.devise,
+                  ),
+                },
+              )}
+        </p>
+      ) : null}
+      {r.change?.reevaluee ? (
+        <p className="cb-ecr-sens-note">{t("cab.reglement.change.reevaluee")}</p>
+      ) : null}
+      {r.change?.exerciceClosDepuis && !r.inscrite ? (
+        <p className="my-2 text-[12px] text-signal-warn">
+          {t("cab.reglement.change.exerciceClos")}
+        </p>
+      ) : null}
       {r.inscrite ? null : (
         <div className="cb-rv-pied">
           {!qualification &&
@@ -2023,7 +2258,12 @@ function EcritureDuReglement({
           <button
             type="button"
             onClick={() => inscrire.mutate()}
-            disabled={inscrire.isPending || inscrire.isSuccess || r.retenue.cas === "a_confirmer"}
+            disabled={
+              enAttente ||
+              inscrire.isPending ||
+              inscrire.isSuccess ||
+              r.retenue.cas === "a_confirmer"
+            }
             className="cb-geste ms-auto"
             data-plein=""
           >
@@ -2031,6 +2271,23 @@ function EcritureDuReglement({
           </button>
         </div>
       )}
+      {enAttente && !r.inscrite ? (
+        <p className="cb-ecr-sens-note">{t("refus.ecriture.annulation_d_abord")}</p>
+      ) : !r.inscrite && r.retenue.cas === "a_confirmer" ? (
+        // Le bouton grisé dit ce qui manque ; un montant illisible se dit sous son champ.
+        <p className="cb-ecr-sens-note">
+          {t(
+            justification.trim()
+              ? "cab.retenue.manqueVerification"
+              : "cab.retenue.manqueJustification",
+          )}
+        </p>
+      ) : null}
+      {seul && r.inscrite ? (
+        <p role="status" className="mt-2 text-[12px] text-signal-ok">
+          {t("cab.reglement.unSeul")}
+        </p>
+      ) : null}
       {inscrire.isError ? (
         <p className="mt-1 text-[11.5px] text-signal-warn">
           {texteDeLErreur(inscrire.error, "routes/_authenticated/cabinet.piece", t("common.error"))}
@@ -2038,7 +2295,17 @@ function EcritureDuReglement({
       ) : null}
     </div>
   );
+  if (!r.change) return ecriture;
+  return (
+    <div className="grid gap-3">
+      <CoursDuReglement paiementId={paiementId} proposition={r} onRelu={relire} />
+      {ecriture}
+    </div>
+  );
 }
+
+/** Les décimales d'un montant du Socle : « 821.50 » en a deux. */
+const decimalesDe = (v: string) => v.split(".")[1]?.length ?? 0;
 
 /**
  * Ce que la saisie du traitement fiscal permet d'envoyer au moteur.
@@ -2055,6 +2322,11 @@ function qualificationSaisie(s: {
   tva: string;
   assietteIR: string;
   justification: string;
+  /** Le taux d'une convention fiscale, en pour cent. */
+  convention: string;
+  codeTva: string;
+  /** Un choix manque encore : le taux de la TVA due. */
+  attend: boolean;
   paye: string;
   /** Au-dessus d'un seuil, ne rien retenir se motive aussi. */
   motifExige: boolean;
@@ -2064,51 +2336,34 @@ function qualificationSaisie(s: {
   const baseReglee = avecRetenue ? saisieDecimale(s.base) : s.paye;
   const tvaReglee = facultatif(s.tva);
   const assietteIR = facultatif(s.assietteIR);
+  const convention = facultatif(s.convention);
   const illisible =
     avecRetenue &&
     (baseReglee === null ||
+      (s.convention.trim() !== "" && convention === null) ||
       (s.tva.trim() !== "" && tvaReglee === null) ||
       (s.assietteIR.trim() !== "" && assietteIR === null));
   const justification = s.justification.trim();
   const pret =
-    !illisible && baseReglee !== null && ((!avecRetenue && !s.motifExige) || justification !== "");
+    !illisible &&
+    !s.attend &&
+    baseReglee !== null &&
+    ((!avecRetenue && !s.motifExige) || justification !== "");
   return {
     avecRetenue,
     illisible,
     qualification: pret
-      ? { codes: s.codes, baseReglee, tvaReglee, assietteIR, justification }
+      ? {
+          codes: s.codes,
+          baseReglee,
+          tvaReglee,
+          assietteIR,
+          justification,
+          ...(convention === null ? {} : { tauxConvention: D(convention).div(100).toString() }),
+          ...(s.codeTva === "" ? {} : { codeTva: s.codeTva }),
+        }
       : null,
   };
-}
-
-/**
- * L'intitulé du compte ET le libellé de la ligne.
- *
- * L'un dit OÙ va le montant (« 4011 Fournisseurs »), l'autre POURQUOI
- * (« Retenue 1,5 % / tiers ») : remplacer le second par le premier perdait
- * ce qui distingue deux lignes sur le même compte. Le libellé n'est répété
- * que s'il apporte autre chose que l'intitulé.
- */
-function LigneDuCompte({
-  code,
-  intitule,
-  libelle,
-}: {
-  code: string;
-  intitule: string | null;
-  libelle: string;
-}) {
-  const { t } = useI18n();
-  const propre = libelle.trim();
-  return (
-    <span className="min-w-0">
-      <span className="num">{code}</span>{" "}
-      <span className="text-muted-foreground">{intitule ?? t("cab.biblio.accountUnknown")}</span>
-      {propre && propre !== intitule ? (
-        <span className="block text-[11.5px] text-text-2">{propre}</span>
-      ) : null}
-    </span>
-  );
 }
 
 /**

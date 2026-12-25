@@ -27,7 +27,7 @@
 import { raw, Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
 
-import { codeDeLecture } from "@malica/socle/issue-de-lecture";
+import { codeDeLecture, estUnManqueDuLecteur } from "@malica/socle/issue-de-lecture";
 
 import { sousIdentite } from "./db.ts";
 import { creerAppelLocal, PieceIntrouvable } from "./malica/appel-local.ts";
@@ -46,10 +46,12 @@ import { clientClaudeHttp } from "./malica/conseil/client-claude.ts";
 import { conseilCite } from "./malica/conseil/conseil-cite.ts";
 import { empreinteDeLaQuestion } from "./malica/conseil/corpus.ts";
 import { coureurDeLectures } from "./malica/lecture/coureur.ts";
+import { Depense } from "./malica/lecture/depense.ts";
+import { porteDEnvoi } from "./malica/lecture/envoi-externe.ts";
 import { registre } from "./malica/lecture/lectures-en-cours.ts";
 import { PDF_QUI_NE_S_OUVRE_PAS } from "./malica/lecture/pdf-text.ts";
 import { entierDeLEnvironnement, limiteParAppelant } from "./limite-par-appelant.ts";
-import { journaliserUnAppel } from "./malica/journal-d-un-appel.ts";
+import { journaliserDesReleves, journaliserUnAppel } from "./malica/journal-d-un-appel.ts";
 import {
   GRILLE_DE_LA_CARTE,
   LecteurIndisponible,
@@ -190,7 +192,9 @@ function repondre(res: Response, next: NextFunction, travail: () => Promise<unkn
       // personne.
       // La trace mène la ligne : l'écran en montre le début comme référence (« réf. 5D013FBA »).
       console.error(`[malica] trace ${String(res.getHeader("x-malica-trace") ?? "-")}`, erreur);
-      res.status(500).json({ erreur: codeDeLecture(erreur.message) ?? "erreur interne" });
+      const code = codeDeLecture(erreur.message);
+      // Le lecteur a manqué : une indisponibilité, comme pour la carte, pas une panne d'ici.
+      res.status(estUnManqueDuLecteur(code) ? 503 : 500).json({ erreur: code ?? "erreur interne" });
     });
 }
 
@@ -232,15 +236,11 @@ malica.post("/lectures/:pieceId", (req, res, next) => {
        *
        * La prise est un fait inscrit : si ce processus meurt pendant la
        * lecture, le travail redevient prenable tout seul passé son âge
-       * d'abandon — sans balayeur, et sans que personne ait à redemander.
+       * d'abandon, et le balayage le reprend (`balayage-des-lectures.ts`).
        *
        * Il tourne sous l'identité de l'appelant, parce que `travail_prendre`
        * et `lecture_consommer` répondent à la RLS et qu'aucun chemin
-       * utilisateur n'emprunte un rôle privilégié (R6). La conséquence est
-       * nommée : une reprise après redémarrage attend le prochain appel d'un
-       * membre de cette organisation. Un démon qui balaierait toutes les
-       * organisations exige une identité de service, qui n'existe pas — c'est
-       * dit au rapport, ce n'est pas supposé.
+       * utilisateur n'emprunte un rôle privilégié (R6).
        */
       coureurDeLectures(req.utilisateur!.id, pieceId);
       return { enCours: true, travailId: travail.travailId, deja: travail.deja };
@@ -332,33 +332,43 @@ malica.post("/carte", raw({ type: () => true, limit: TAILLE_MAX_CARTE }), (req, 
 
     // Les régimes et la grille de la carte viennent de la base AVANT la lecture : le moteur
     // lit dans le domaine du pack, il n'invente pas un intitulé (R4).
-    const [regimes, contexte] = await Promise.all([
+    // Et ce que l'organisation laisse partir chez un fournisseur extérieur (`envoi-externe.ts`).
+    const [regimes, contexte, niveau] = await Promise.all([
       api(req).rpc<RegimeDisponible[]>("identite", "regimesDisponibles", [jurisdiction]),
       api(req).rpc<ContexteDeLaCarte>("capture", "contexteHorsDossier", [
         jurisdiction,
         GRILLE_DE_LA_CARTE,
       ]),
+      api(req).rpc<string>("capture", "envoiDeLaLecture", [dossier ?? null]),
     ]);
 
-    return lireCarteFiscale({
+    const depense = new Depense();
+    const lecture = lireCarteFiscale({
       dataUrl: `data:${mime};base64,${octets.toString("base64")}`,
       mime,
       bytes: new Uint8Array(octets),
       regimes,
       contexte,
+      envoi: porteDEnvoi(niveau),
       ...(dossier
         ? {
-            noter: (resultat, erreur) =>
+            depense,
+            noter: (resultat, erreur, usage) =>
               journaliserUnAppel(api(req), {
                 tenantId: dossier,
                 agent: "malica.carte",
                 role: "reasoner",
                 resultat,
                 erreur,
+                usage,
               }),
           }
         : {}),
     });
+    // Lue ou non, la carte a payé ses relevés : ils s'inscrivent avant la réponse.
+    return lecture.finally(() =>
+      dossier ? journaliserDesReleves(api(req), dossier, "malica.carte", depense.tous) : undefined,
+    );
   });
 });
 
@@ -467,7 +477,9 @@ malica.post("/conseil-cite", (req, res, next) => {
     const appel = api(req);
     return conseilCite(appel, q, {
       client: clientClaudeHttp({ apiKey: process.env["ANTHROPIC_API_KEY"] }),
-      empreinte: (question) => empreinteDeLaQuestion(appel, question),
+      // Sous le corpus, pas sous le conseil cité : la tour y compte une réponse par latence.
+      empreinte: (question) =>
+        empreinteDeLaQuestion(appel, { tenantId: q.tenantId, agent: "malica.corpus" }, question),
     });
   });
 });
@@ -514,6 +526,7 @@ malica.post("/assistant", (req, res, next) => {
 
     const cleClaude = process.env["ANTHROPIC_API_KEY"]?.trim();
     const clientConseil = clientClaudeHttp({ apiKey: cleClaude });
+    const outilConseil = { tenantId: q.tenantId, agent: "malica.assistant.conseil" };
     try {
       await converserAvecRepli(
         appel,
@@ -537,9 +550,9 @@ malica.post("/assistant", (req, res, next) => {
               { tenantId: q.tenantId, question, locale: q.locale, jour },
               {
                 client: clientConseil,
-                empreinte: (texte) => empreinteDeLaQuestion(appel, texte),
                 // L'outil `conseil_fiscal` compte dans le plafond propre de l'assistant.
-                agent: "malica.assistant.conseil",
+                empreinte: (texte) => empreinteDeLaQuestion(appel, outilConseil, texte),
+                agent: outilConseil.agent,
               },
             ),
           repli: repliParDeepSeek(appel, { tenantId: q.tenantId, locale: q.locale }),

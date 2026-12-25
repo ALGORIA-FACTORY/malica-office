@@ -15,6 +15,8 @@
  * technique, pas une raison de s'arrêter.
  */
 
+import type { SurUsage } from "./depense.ts";
+
 /** L'adresse de l'API Messages — la seule, partagée par la lecture et l'assistant. */
 export const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 /** La version de l'API Messages : un en-tête stable, documenté par le fournisseur. */
@@ -52,7 +54,15 @@ export interface ClaudeResult {
   /** Le cache du prompt système : lu (tarif `cache`) et écrit (tarif `cache_ecriture`). */
   cache: { lus: number | null; ecrits: number | null };
   latencyMs: number;
+  /** La réponse s'est arrêtée à la limite de sortie ou de contexte : elle est incomplète. */
+  coupee: boolean;
 }
+
+/** Les raisons d'arrêt qui laissent une réponse incomplète (API Messages, `stop_reason`). */
+const ARRETS_QUI_COUPENT: ReadonlySet<string> = new Set([
+  "max_tokens",
+  "model_context_window_exceeded",
+]);
 
 /**
  * L'appel HTTP à l'API Messages, et rien d'autre : la clé, l'envoi, les pannes
@@ -68,6 +78,8 @@ export async function envoyerAClaude<R extends { stop_reason?: string | null }>(
   signal?: AbortSignal;
   /** Injectable pour les épreuves : aucune épreuve n'appelle le réseau. */
   fetch?: typeof fetch;
+  /** Reçoit la réponse lue AVANT tout refus : un refus se paie aussi. */
+  surReponse?: (reponse: R) => void;
 }): Promise<{ reponse: R; latencyMs: number }> {
   const cle = input.apiKey?.trim();
   if (!cle) throw new ClaudeError("ANTHROPIC_API_KEY absente", 401, false);
@@ -112,9 +124,30 @@ export async function envoyerAClaude<R extends { stop_reason?: string | null }>(
   } catch {
     throw new ClaudeError("réponse Claude illisible", 502, true);
   }
+  input.surReponse?.(reponse);
   if (reponse.stop_reason === "refusal") throw new ClaudeError("Claude a refusé", 502, false);
   return { reponse, latencyMs };
 }
+
+interface ReponseMessages {
+  content?: Array<{ type?: string; text?: string }>;
+  stop_reason?: string;
+  usage?: {
+    input_tokens?: number;
+    output_tokens?: number;
+    cache_creation_input_tokens?: number;
+    cache_read_input_tokens?: number;
+  };
+}
+
+const usageDe = ({ usage }: ReponseMessages) => ({
+  tokensIn: usage?.input_tokens ?? null,
+  tokensOut: usage?.output_tokens ?? null,
+  cache: {
+    lus: usage?.cache_read_input_tokens ?? null,
+    ecrits: usage?.cache_creation_input_tokens ?? null,
+  },
+});
 
 export async function callClaude(input: {
   apiKey: string | undefined;
@@ -124,17 +157,10 @@ export async function callClaude(input: {
   signal?: AbortSignal;
   /** Injectable pour les épreuves : aucune épreuve n'appelle le réseau. */
   fetch?: typeof fetch;
+  /** Reçoit la consommation de la réponse, qu'elle serve ou non (`depense.ts`). */
+  surUsage?: SurUsage;
 }): Promise<ClaudeResult> {
-  const { reponse: parsed, latencyMs } = await envoyerAClaude<{
-    content?: Array<{ type?: string; text?: string }>;
-    stop_reason?: string;
-    usage?: {
-      input_tokens?: number;
-      output_tokens?: number;
-      cache_creation_input_tokens?: number;
-      cache_read_input_tokens?: number;
-    };
-  }>({
+  const { reponse: parsed, latencyMs } = await envoyerAClaude<ReponseMessages>({
     apiKey: input.apiKey,
     corps: {
       model: input.model,
@@ -152,6 +178,7 @@ export async function callClaude(input: {
     },
     ...(input.signal ? { signal: input.signal } : {}),
     ...(input.fetch ? { fetch: input.fetch } : {}),
+    surReponse: (r) => input.surUsage?.(usageDe(r)),
   });
 
   const answer = (parsed.content ?? [])
@@ -159,17 +186,15 @@ export async function callClaude(input: {
     .map((b) => b.text)
     .join("")
     .trim();
-  if (!answer) throw new ClaudeError("réponse Claude vide", 502, true);
+  const coupee = ARRETS_QUI_COUPENT.has(parsed.stop_reason ?? "");
+  // Coupée avant son premier mot (la réflexion compte dans la limite) : elle est coupée, pas vide.
+  if (!answer && !coupee) throw new ClaudeError("réponse Claude vide", 502, true);
 
   return {
     model: input.model,
     answer,
-    tokensIn: parsed.usage?.input_tokens ?? null,
-    tokensOut: parsed.usage?.output_tokens ?? null,
-    cache: {
-      lus: parsed.usage?.cache_read_input_tokens ?? null,
-      ecrits: parsed.usage?.cache_creation_input_tokens ?? null,
-    },
+    ...usageDe(parsed),
     latencyMs,
+    coupee,
   };
 }

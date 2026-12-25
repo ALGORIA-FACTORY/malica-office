@@ -36,7 +36,7 @@ const PIEGES = [
 ];
 
 /** Des désignations où un signe ou un préfixe est collé entre deux chiffres (Lot 3). */
-export const COLLEES = [
+const COLLEES = [
   "Vis 6x40",
   "Cable 2x1,5mm",
   "Kit 3*2",

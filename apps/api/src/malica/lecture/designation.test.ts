@@ -11,6 +11,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
+import { porteDEnvoi } from "./envoi-externe.ts";
 import { callClaude, ClaudeError } from "./claude.ts";
 import {
   designerEnChaine,
@@ -282,6 +283,7 @@ function lire(chaine: MaillonDeDesignation[], pannes: ReadonlySet<string>) {
   return {
     appels: a.appels,
     lecture: runVisionRead({
+      envoi: porteDEnvoi("texte_et_image"),
       dataUrl: "data:image/png;base64,",
       tokens: PLAN,
       releveur: "pdf-text",
@@ -333,7 +335,12 @@ describe("la chaîne dans la lecture", () => {
 
   it("sans chaîne, la lecture refuse de désigner plutôt que de deviner un modèle", async () => {
     await assert.rejects(
-      runVisionRead({ dataUrl: "data:,", tokens: PLAN, taxCodes: [] }),
+      runVisionRead({
+        envoi: porteDEnvoi("texte_et_image"),
+        dataUrl: "data:,",
+        tokens: PLAN,
+        taxCodes: [],
+      }),
       /designation\.chaine_absente/,
     );
   });
@@ -375,6 +382,7 @@ describe("la chaîne au journal des exécutions", () => {
 
   it("le cache du prompt de Claude a ses lignes, sous ses rôles tarifés", async () => {
     const lu = await runVisionRead({
+      envoi: porteDEnvoi("texte_et_image"),
       dataUrl: "data:,",
       tokens: PLAN,
       releveur: "pdf-text",

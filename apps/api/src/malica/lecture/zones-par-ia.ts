@@ -50,6 +50,8 @@ import {
   type Acces,
 } from "./acces-fournisseur.ts";
 import { envoyerAClaude } from "./claude.ts";
+import type { SurUsage, Usage } from "./depense.ts";
+import type { PorteDEnvoi } from "./envoi-externe.ts";
 import type { LecteurDeZonesParIa } from "./sudoku.ts";
 import { parseJsonLoose } from "./vision.ts";
 
@@ -202,6 +204,8 @@ export async function lireDesZones(input: {
   signal?: AbortSignal;
   /** Injectable pour les épreuves : aucune épreuve n'appelle le réseau. */
   fetch?: typeof fetch;
+  /** Reçoit la consommation de la réponse, qu'elle se lise ou non (`depense.ts`). */
+  surUsage?: SurUsage;
 }): Promise<{ lectures: LectureDeZone[]; usage: UsageDesZones }> {
   if (input.boites.length === 0)
     return {
@@ -221,6 +225,26 @@ export async function lireDesZones(input: {
   };
 }
 
+/**
+ * Une réponse arrêtée par la borne de sortie n'est pas une réponse : son JSON se referme tout seul
+ * (`parseJsonLoose`), et la dernière zone garde un montant tronqué. C'est une panne nommée, que la
+ * chaîne journalise avant de passer au maillon suivant.
+ */
+function refuserUneReponseCoupee(coupee: boolean, modele: string): void {
+  if (coupee) throw new Error(`réponse coupée à la borne de sortie (${modele})`);
+}
+
+interface ReponseDeClaude {
+  content?: Array<{ type?: string; text?: string }>;
+  stop_reason?: string;
+  usage?: { input_tokens?: number; output_tokens?: number };
+}
+
+const usageDeClaude = ({ usage }: ReponseDeClaude) => ({
+  tokensIn: usage?.input_tokens ?? null,
+  tokensOut: usage?.output_tokens ?? null,
+});
+
 type Lu = {
   texte: string;
   usage: Pick<UsageDesZones, "tokensIn" | "tokensOut" | "latencyMs">;
@@ -230,27 +254,21 @@ async function parClaude(
   input: Parameters<typeof lireDesZones>[0],
   decoupes: readonly Uint8Array[],
 ): Promise<Lu> {
-  const { reponse, latencyMs } = await envoyerAClaude<{
-    content?: Array<{ type?: string; text?: string }>;
-    stop_reason?: string;
-    usage?: { input_tokens?: number; output_tokens?: number };
-  }>({
+  const { reponse, latencyMs } = await envoyerAClaude<ReponseDeClaude>({
     apiKey: input.secret,
     corps: corpsDeLaRequete(input.modele, decoupes),
     url: input.url,
+    surReponse: (r) => input.surUsage?.(usageDeClaude(r)),
     ...(input.signal ? { signal: input.signal } : {}),
     ...(input.fetch ? { fetch: input.fetch } : {}),
   });
+  refuserUneReponseCoupee(reponse.stop_reason === "max_tokens", input.modele);
   return {
     texte: (reponse.content ?? [])
       .filter((b) => b.type === "text" && typeof b.text === "string")
       .map((b) => b.text)
       .join(""),
-    usage: {
-      tokensIn: reponse.usage?.input_tokens ?? null,
-      tokensOut: reponse.usage?.output_tokens ?? null,
-      latencyMs,
-    },
+    usage: { ...usageDeClaude(reponse), latencyMs },
   };
 }
 
@@ -268,8 +286,10 @@ async function parChatCompletions(
     url: input.url,
     messages: messagesPourDeepSeek(decoupes),
     format: "json",
+    ...(input.surUsage ? { surUsage: input.surUsage } : {}),
     ...(input.signal ? { signal: input.signal } : {}),
   });
+  refuserUneReponseCoupee(r.coupee === true, input.modele);
   return {
     texte: r.answer,
     usage: { tokensIn: r.tokensIn, tokensOut: r.tokensOut, latencyMs: r.latencyMs },
@@ -348,7 +368,10 @@ async function parGemini(
   const brut = await res.text();
   if (!res.ok) throw new Error(`Gemini ${String(res.status)} : ${brut.slice(0, 300)}`);
   const r = JSON.parse(brut) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
+    candidates?: Array<{
+      finishReason?: string;
+      content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+    }>;
     usageMetadata?: {
       promptTokenCount?: number;
       candidatesTokenCount?: number;
@@ -356,20 +379,22 @@ async function parGemini(
     };
   };
   const u = r.usageMetadata;
+  const usage = {
+    tokensIn: u?.promptTokenCount ?? null,
+    // La réflexion se facture au tarif de sortie : elle compte dans la dépense.
+    tokensOut:
+      u?.candidatesTokenCount === undefined && u?.thoughtsTokenCount === undefined
+        ? null
+        : (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0),
+  };
+  input.surUsage?.(usage);
+  refuserUneReponseCoupee(r.candidates?.[0]?.finishReason === "MAX_TOKENS", input.modele);
   return {
     texte: (r.candidates?.[0]?.content?.parts ?? [])
       .filter((p) => !p.thought && typeof p.text === "string")
       .map((p) => p.text)
       .join(""),
-    usage: {
-      tokensIn: u?.promptTokenCount ?? null,
-      // La réflexion se facture au tarif de sortie : elle compte dans la dépense.
-      tokensOut:
-        u?.candidatesTokenCount === undefined && u?.thoughtsTokenCount === undefined
-          ? null
-          : (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0),
-      latencyMs: Date.now() - debut,
-    },
+    usage: { ...usage, latencyMs: Date.now() - debut },
   };
 }
 
@@ -449,6 +474,7 @@ export function lireLaChaineDesZones(brute: unknown): MaillonDesZones[] {
 export function lecteurDeZonesDeLaChaine(
   api: AppelApi,
   piece: { readonly pieceId: string; readonly tenantId: string },
+  envoi: PorteDEnvoi,
   lire: typeof lireDesZones = lireDesZones,
   secret: typeof secretDuFournisseur = secretDuFournisseur,
 ): LecteurDeZonesParIa {
@@ -482,6 +508,8 @@ export function lecteurDeZonesDeLaChaine(
         );
       });
   return async (image, boites) => {
+    // Des pixels de la pièce : l'organisation doit les laisser partir (`envoi-externe.ts`).
+    if (!envoi.permet("image")) return null;
     let chaine: MaillonDesZones[];
     try {
       chaine = lireLaChaineDesZones(await api.rpc<unknown>("capture", "chaineDesZones", []));
@@ -492,17 +520,22 @@ export function lecteurDeZonesDeLaChaine(
     for (const m of chaine) {
       if (m.epuise) continue;
       const debut = Date.now();
+      let paye: Usage = { tokensIn: null, tokensOut: null };
       try {
-        const { lectures, usage } = await lire({
-          image,
-          boites,
-          protocole: m.protocole,
-          url: m.url,
-          acces: m.acces.acces,
-          modele: m.modele,
-          secret: await secret(m.acces, m.url),
-          signal: AbortSignal.timeout(m.delaiMs),
-        });
+        const cle = await secret(m.acces, m.url);
+        const { lectures, usage } = await envoi.envoyer("image", () =>
+          lire({
+            image,
+            boites,
+            protocole: m.protocole,
+            url: m.url,
+            acces: m.acces.acces,
+            modele: m.modele,
+            secret: cle,
+            signal: AbortSignal.timeout(m.delaiMs),
+            surUsage: (u) => (paye = u),
+          }),
+        );
         await journaliser(m.modele, "ok", usage, null);
         return { lectures, modele: m.modele };
       } catch (e: unknown) {
@@ -512,7 +545,7 @@ export function lecteurDeZonesDeLaChaine(
         await journaliser(
           m.modele,
           "error",
-          { latencyMs: Date.now() - debut, tokensIn: null, tokensOut: null },
+          { ...paye, latencyMs: Date.now() - debut },
           message(e),
         );
       }

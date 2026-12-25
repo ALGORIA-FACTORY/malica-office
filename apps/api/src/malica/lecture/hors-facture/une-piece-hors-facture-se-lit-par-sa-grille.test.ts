@@ -53,6 +53,8 @@ describe(
       plan: NomDePlan,
       modifier?: (p: ReturnType<typeof chargerLePlan>) => ReturnType<typeof chargerLePlan>,
       typeDeclare?: string,
+      /** La grille que la base ne rend pas : la lecture tombe après avoir reconnu le type. */
+      grilleEnPanne?: string,
     ) {
       const inscrits: ChampsLusAInscrire[] = [];
       const grillesLues: string[] = [];
@@ -60,6 +62,7 @@ describe(
         {
           async rpc<T>(_d: string, methode: string, args: unknown[] = []): Promise<T> {
             if (methode === "contexteSudoku") {
+              if (args[2] === grilleEnPanne) throw new Error("la grille ne se lit pas");
               const c = await pool.connect();
               try {
                 grillesLues.push(String(args[2]));
@@ -108,7 +111,8 @@ describe(
         selection: { document_date: null },
       } as unknown as VisionRead;
       const rendue = await sudoku.lire(lecture);
-      await sudoku.inscrire(rendue);
+      const champs = sudoku.champsAInscrire(rendue);
+      if (champs) inscrits.push(champs);
       return { rendue, lecture, inscrits, grillesLues, sudoku };
     }
 
@@ -128,6 +132,51 @@ describe(
       assert.equal(v("votes_pour", 3)?.valeur, "2000");
       assert.equal(v("votes_pour", 3)?.statut, "prouve");
       assert.equal(i.champs.filter((c) => c.champ === "resolution_numero").length, 4);
+    });
+
+    it("un vote écrit par un modèle de vision : signalé, jamais prouvé, et la pièce avec lui", async () => {
+      const juste = (await lire("pv-ago")).inscrits[0]!;
+      const vote = juste.champs.find((c) => c.champ === "votes_pour" && c.rang === 3)!;
+      const cite = vote.citations[0] as { page: number; ordinal: number };
+      for (const [ou, marque] of [
+        ["le plan de la lecture", { luPar: "un-modele", confidence: 0 }],
+        ["le plan gardé en base, qui ne nomme pas l'auteur", { confidence: 0 }],
+      ] as const) {
+        const i = (
+          await lire("pv-ago", (p) =>
+            p.map((t) =>
+              t.page === cite.page && t.ordinal === cite.ordinal ? { ...t, ...marque } : t,
+            ),
+          )
+        ).inscrits[0]!;
+        const v = i.champs.find((c) => c.champ === "votes_pour" && c.rang === 3);
+        assert.equal(v?.valeur, "2000", `${ou} : la valeur se montre`);
+        assert.equal(v?.statut, "signale", ou);
+        assert.equal(i.issue, "signalee", ou);
+        assert.ok(
+          i.champs.some((c) => c.statut === "prouve"),
+          "ce que le modèle n'a pas écrit reste prouvé",
+        );
+      }
+    });
+
+    it("la recherche interrompue a son avertissement en base, dit dans les trois langues", async () => {
+      const { rows } = await pool.query<{ locale: string }>(
+        `select l.locale from ref.avertissements_de_lecture a
+           join ref.labels l on l.ns = 'avertissement_lecture' and l.key = a.code
+          where a.code = 'recherche_interrompue' order by l.locale`,
+      );
+      assert.deepEqual(
+        rows.map((r) => r.locale),
+        ["ar", "en", "fr"],
+      );
+    });
+
+    it("un relevé dont la grille tombe en panne : la lecture échoue, elle ne se rend pas vide", async () => {
+      await assert.rejects(
+        lire("releve-credits", undefined, undefined, "releve_bancaire"),
+        /la grille ne se lit pas/,
+      );
     });
 
     it("un relevé : inscrit sous releve_bancaire, ses lignes, sa fermeture", async () => {

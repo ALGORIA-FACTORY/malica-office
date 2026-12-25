@@ -29,7 +29,6 @@ import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
 import { BoutonsPourJoindre } from "@/components/malica/boutons-pour-joindre";
 import { FeuilleDuBas } from "@/components/malica/feuille-du-bas";
 import { usePme } from "@/components/malica/pme-context";
-import { useDecimales } from "@/hooks/use-decimales";
 import { useDossiers } from "@/hooks/use-dossiers";
 import { effacerUnDepotAvorte } from "@/hooks/use-gestes-du-circuit";
 import { clePiecesLues } from "@/hooks/use-pieces-lues";
@@ -77,7 +76,6 @@ export function PieceQuiAccompagneFiche({
   const pme = usePme();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const decimales = useDecimales();
   const sept = useDossiers();
   const fiche = ficheQuiAccompagne(donnees);
   const recu = donnees.genre === "recu";
@@ -100,8 +98,9 @@ export function PieceQuiAccompagneFiche({
 
   /* ---------------------------------------------------------- les mots */
 
-  const lisible = (mineur: number | null) =>
-    mineur === null || decimales === null
+  /** Aux décimales de la devise du règlement, que la base donne avec lui (R4). */
+  const lisible = (mineur: number | null, decimales: number | undefined) =>
+    mineur === null || decimales === undefined
       ? "—"
       : montant(depuisUniteMineure(mineur, decimales), locale);
   const jour = (iso: string | null | undefined) => (iso ? jourEtMois(iso, locale) : "");
@@ -129,7 +128,7 @@ export function PieceQuiAccompagneFiche({
         par: c.moyenPar,
         moyen: c.moyen.toLocaleLowerCase(locale),
         date: jour(c.payeLe),
-        montant: lisible(c.montantMineur),
+        montant: lisible(c.montantMineur, c.decimales),
         devise: c.devise,
       }
     : null;
@@ -144,7 +143,7 @@ export function PieceQuiAccompagneFiche({
           ? t("pme.accompagne.recu.atteste", surLeReglement)
           : t("pme.accompagne.recu.atteste.plusieurs", {
               count: donnees.reglements.length,
-              montant: lisible(totalAtteste(donnees.reglements)),
+              montant: lisible(totalAtteste(donnees.reglements), c?.decimales),
               devise: c?.devise ?? "",
             });
       case "recuPerime":
@@ -446,7 +445,7 @@ export function PieceQuiAccompagneFiche({
                     <span className="text-[12.5px] text-text-2">
                       {t("pme.accompagne.feuille.candidat", {
                         moyen: k.moyen,
-                        montant: lisible(k.montantMineur),
+                        montant: lisible(k.montantMineur, k.decimales),
                         date: jour(k.payeLe),
                       })}
                     </span>

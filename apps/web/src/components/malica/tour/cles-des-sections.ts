@@ -20,6 +20,7 @@ const CLES_DES_SECTIONS = [
   "calendrier",
   "licences",
   "acces",
+  "suivi",
   "pannes",
   "nuit",
   "modeles",

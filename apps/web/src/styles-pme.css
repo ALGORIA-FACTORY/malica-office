@@ -1384,7 +1384,6 @@
 [data-surface="pme"] [data-ecran="capture"] .vg .bg svg{width:18px;height:18px}
 [data-surface="pme"] [data-ecran="capture"] .menu{display:flex;gap:.375rem;margin-top:.625rem;flex-wrap:wrap}
 [data-surface="pme"] [data-ecran="capture"] .menu button{border:0;border-radius:999px;background:var(--s2,#ECEEEE);color:var(--t2); font-family:inherit;font-size:.75rem;font-weight:600;padding:.4375rem .8125rem;cursor:pointer}
-[data-surface="pme"] [data-ecran="capture"] .menu button.sup{color:var(--mg)}
 [data-surface="pme"] [data-ecran="capture"] .fin{margin-top:1.75rem;display:grid;gap:.5rem}
 [data-surface="pme"] [data-ecran="capture"] .fin .l{display:flex;align-items:flex-start;gap:.6875rem;font-size:.875rem;line-height:1.45; color:var(--t2)}
 [data-surface="pme"] [data-ecran="capture"] .fin .l svg{width:16px;height:16px;flex:none;margin-top:.1875rem;color:var(--acc)}
@@ -2431,8 +2430,44 @@
 [data-surface="pme"] .echec-lecture .pr{border:0;background:var(--acc);color:var(--on-acc)}
 [data-surface="pme"] .echec-lecture .sc{border:1px solid var(--hr);background:transparent;color:var(--tx);font-weight:600}
 [data-surface="pme"] .echec-lecture button:disabled{opacity:.5;cursor:default}
+/* Le parcours de lecture, 25 décembre 2026 : la nature du lot, retirer une vignette, et les listes
+ * « Payée / Pas encore » et du bilan. Toute ligne qui se touche fait 44 px au moins. */
+[data-surface="pme"] [data-ecran="capture"] .c-nature{margin:0;display:flex;align-items:center;flex-wrap:wrap;gap:0 .5rem;font-size:.9375rem;color:var(--t2)}
+[data-surface="pme"] [data-ecran="capture"] .c-nature button{display:inline-flex;align-items:center;gap:.375rem;min-height:44px;padding:0;border:0;background:none;color:var(--tx);font:inherit;font-weight:600;text-align:start;cursor:pointer}
+[data-surface="pme"] [data-ecran="capture"] .c-nature button svg{width:16px;height:16px;flex:none;color:var(--t2)}
+[data-surface="pme"] [data-ecran="capture"] .c-nature button:disabled{opacity:.5;cursor:default}
+[data-surface="pme"] [data-ecran="capture"] .vg-lot{position:relative;flex:none;padding-top:.625rem;padding-inline-end:.625rem}
+[data-surface="pme"] [data-ecran="capture"] .vg-lot .ot{position:absolute;top:-6px;inset-inline-end:-6px;width:44px;height:44px;padding:0;border:0;background:none;display:grid;place-items:center;cursor:pointer}
+[data-surface="pme"] [data-ecran="capture"] .vg-lot .ot span{width:24px;height:24px;border-radius:50%;background:var(--tx);color:var(--bg);display:grid;place-items:center;box-shadow:0 0 0 2px var(--bg)}
+[data-surface="pme"] [data-ecran="capture"] .vg-lot .ot svg{width:12px;height:12px;stroke-width:3}
+[data-surface="pme"] [data-ecran="capture"] .c-liste .gestes .sup{border-color:var(--ve);color:var(--ve)}
+[data-surface="pme"] [data-ecran="capture"] .c-lignes{margin-top:1.25rem;border-radius:20px;background:var(--s1);overflow:hidden}
+[data-surface="pme"] [data-ecran="capture"] .c-lignes button{width:100%;min-height:60px;display:flex;align-items:center;gap:.75rem;padding:.625rem 1rem;border:0;background:none;color:var(--tx);font:inherit;text-align:start;cursor:pointer}
+[data-surface="pme"] [data-ecran="capture"] .c-lignes button + button{box-shadow:inset 0 1px 0 var(--hr)}
+[data-surface="pme"] [data-ecran="capture"] .c-lignes .nom{flex:1;min-width:0;display:grid;gap:.125rem}
+[data-surface="pme"] [data-ecran="capture"] .c-lignes .nom b{font-size:1rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[data-surface="pme"] [data-ecran="capture"] .c-lignes .nom small{font-size:.8125rem;color:var(--t2)}
+[data-surface="pme"] [data-ecran="capture"] .c-lignes small.ok{color:var(--acc)}
+[data-surface="pme"] [data-ecran="capture"] .c-lignes small.am{color:var(--am)}
+[data-surface="pme"] [data-ecran="capture"] .c-lignes small.ko{color:var(--ve)}
+[data-surface="pme"] [data-ecran="capture"] .c-lignes .mt{flex:none;font-family:var(--mono);font-size:.875rem;font-weight:600}
+[data-surface="pme"] [data-ecran="capture"] .c-lignes .va svg{display:block;width:16px;height:16px;color:var(--t3)}
+[data-surface="pme"] [data-ecran="capture"] .c-lignes .et{flex:none;font-size:.875rem;font-weight:600;color:var(--t2)}
+[data-surface="pme"] [data-ecran="capture"] .c-lignes .et.ok{color:var(--acc)}
+[data-surface="pme"] [data-ecran="capture"] .c-lignes .coche{flex:none;width:26px;height:26px;border-radius:50%;border:1.5px solid var(--dl);color:transparent;display:grid;place-items:center}
+[data-surface="pme"] [data-ecran="capture"] .c-lignes .coche svg{width:14px;height:14px;stroke-width:3}
+[data-surface="pme"] [data-ecran="capture"] .c-lignes [aria-pressed="true"] .coche{border-color:var(--acc);background:var(--acc);color:var(--on-acc)}
+@media (hover: hover) and (pointer: fine){[data-surface="pme"] [data-ecran="capture"] .c-lignes button:hover{background:var(--s2)}}
+[dir="rtl"] [data-surface="pme"] [data-ecran="capture"] .c-lignes .va svg,[data-surface="pme"][dir="rtl"] [data-ecran="capture"] .c-lignes .va svg{transform:scaleX(-1)}
+/* L'accueil : un lot laissé en route. */
+[data-surface="pme"] [data-ecran="accueil"] .reprise{display:flex;align-items:center;gap:.875rem;margin:1rem 0;padding:.875rem 1rem;border-radius:22px;background:var(--d1);color:var(--tx);text-decoration:none}
+[data-surface="pme"] [data-ecran="accueil"] .reprise img{flex:none;width:44px;height:44px;border-radius:50%;object-fit:cover;object-position:50% 34%}
+[data-surface="pme"] [data-ecran="accueil"] .reprise .bd{flex:1;min-width:0;display:grid;gap:.1875rem}
+[data-surface="pme"] [data-ecran="accueil"] .reprise b{font-size:1.0625rem;font-weight:700}
+[data-surface="pme"] [data-ecran="accueil"] .reprise .bd span{font-size:.875rem;color:var(--ve)}
+[data-surface="pme"] [data-ecran="accueil"] .reprise .voir{flex:none;min-height:44px;padding:0 1rem;display:grid;place-items:center;border-radius:999px;background:var(--tx);color:var(--bg);font-size:.875rem;font-weight:600}
 /* Une lecture échouée se voit sur l'accueil : vermillon = à vous d'agir. */
-[data-surface="pme"] [data-ecran="accueil"] .echec{display:flex;align-items:center;gap:.875rem;margin:1rem 0 0;padding:1rem;border-radius:22px;border:1px solid color-mix(in srgb, var(--ve) 45%, transparent);background:color-mix(in srgb, var(--ve) 12%, transparent);color:var(--tx);text-decoration:none}
+[data-surface="pme"] [data-ecran="accueil"] .echec{display:flex;align-items:center;gap:.875rem;margin:1rem 0;padding:1rem;border-radius:22px;border:1px solid color-mix(in srgb, var(--ve) 45%, transparent);background:color-mix(in srgb, var(--ve) 12%, transparent);color:var(--tx);text-decoration:none}
 [data-surface="pme"] [data-ecran="accueil"] .echec .ic{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:color-mix(in srgb, var(--ve) 20%, transparent);color:var(--ve)}
 [data-surface="pme"] [data-ecran="accueil"] .echec .bd{flex:1;min-width:0;display:grid;gap:.1875rem}
 [data-surface="pme"] [data-ecran="accueil"] .echec b{font-size:1.0625rem;font-weight:700}
@@ -2499,6 +2534,7 @@
  * doit PAS se retourner : une icone miroitee sans raison se remarque. */
 [dir="rtl"] [data-surface="pme"] .ar,
 [dir="rtl"] [data-surface="pme"] .fl,
+[dir="rtl"] [data-surface="pme"] .prog .x svg,
 [dir="rtl"] [data-surface="pme"] .bk svg { transform: scaleX(-1) }
 
 /* --- l'interlettrage, qui troue les mots arabes ---------------------------
@@ -2927,7 +2963,7 @@ html.dark:has([data-surface="pme"]),
  *
  * ------------------------------------- 2. « laquelle est partie, au fait ? »
  *
- * `.vg.part` — une pièce quitte la bande de capture, et la bande SE REFERME
+ * `.vg-lot.part` — une pièce quitte la bande de capture, et la bande SE REFERME
  * sur le trou. Supprimer une vignette la faisait disparaître à l'instant où
  * la requête revenait : trois vignettes devenaient deux, et rien ne disait
  * laquelle des trois. Ici elle rétrécit sur place en s'effaçant, et la marge
@@ -2959,7 +2995,7 @@ html.dark:has([data-surface="pme"]),
 [data-surface="pme"] .rl[data-sens]>.so{animation:mv-chiffre-sort var(--t-dedans) var(--e-sort) both}
 
 @keyframes mv-piece-part{to{opacity:0;width:0;margin-inline-end:-.4375rem;scale:.86}}
-[data-surface="pme"] [data-ecran="capture"] .vg.part{animation:mv-piece-part var(--t-dedans) var(--e-sort) both;pointer-events:none}
+[data-surface="pme"] [data-ecran="capture"] .vg-lot.part{animation:mv-piece-part var(--t-dedans) var(--e-sort) both;pointer-events:none}
 
 /* ---------- L'ÉCRAN DES NOTIFICATIONS (planche 2, approuvée le 7 novembre 2026) ----------
  * Quatre onglets, la société, « Non lues » ; des sections par période ; une
@@ -3166,7 +3202,7 @@ html.dark:has([data-surface="pme"]),
 /* ======================================================== PENDANT LA LECTURE
  * Planche 11, approuvée le 7 novembre 2026 : ce qu'elle fait, un trait qui
  * balaie la vignette, puis les valeurs trouvées, chacune avec sa coche. */
-[data-surface="pme"] [data-ecran="capture"] .vg-lit{position:relative;display:block;flex:none;border-radius:6px;overflow:hidden}
+[data-surface="pme"] [data-ecran="capture"] .vg-lit{padding:0;border:0;background:none;cursor:pointer;position:relative;display:block;flex:none;border-radius:6px;overflow:hidden}
 [data-surface="pme"] [data-ecran="capture"] .vg-lit[data-lit]::after{content:"";position:absolute;left:0;right:0;height:14px;background:linear-gradient(180deg,transparent,color-mix(in srgb, var(--acc) 85%, transparent),transparent);animation:pl-balaye 1.4s ease-in-out infinite alternate}
 [data-surface="pme"] [data-ecran="capture"] .pl{display:grid;gap:.5rem;min-width:0}
 [data-surface="pme"] [data-ecran="capture"] .pl-etape{font-size:.9375rem;font-weight:650;animation:pl-entre .5s cubic-bezier(.2,1,.3,1) both;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

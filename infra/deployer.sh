@@ -5,6 +5,7 @@
 #   deployer.sh <version>             l'entrée standard porte, ou non, un jeton
 #   deployer.sh --journal <réf>[,…]   relit les pannes citées, en lecture seule
 #   deployer.sh --lectures <jours>    relit les lectures échouées, en lecture seule
+#   deployer.sh --corpus <geste>      etat, charger ou « encoder <plafond> » (payant)
 #   deployer.sh --remise-a-zero <confirmation>
 #                                     remet le PILOTE à zéro (voir remise_a_zero)
 #
@@ -386,6 +387,11 @@ principal() {
   fi
 
   sonder "$version"
+
+  # La version est en ligne : un corpus vide ou à moitié encodé se dit, sans
+  # faire échouer un déploiement réussi.
+  echo "▶ corpus légal"
+  corpus etat || echo "KO : l'état du corpus légal n'a pas pu être lu." >&2
 }
 
 # Relire, en lecture seule, les pannes qu'un écran a citées par leur référence.
@@ -450,6 +456,46 @@ lectures() {
          and f.inscrit_le > now() - interval '$jours days'
        order by f.inscrit_le desc
        limit 60"
+}
+
+# Le corpus légal : le compter, le charger, l'encoder.
+#
+# Un serveur neuf, ou remis à zéro, a un corpus VIDE : le droit n'est pas dans
+# les migrations mais dans l'archive du dépôt, et ses empreintes se paient. Le
+# déploiement ne faisait ni l'un ni l'autre et ne le disait pas : le conseil
+# n'avait alors rien à citer.
+#
+#   etat               lecture seule : ce que la base porte, ce qui manque, le coût
+#   charger            l'archive, dans une base sans corpus (refus sinon)
+#   encoder <plafond>  l'appel PAYANT, arrêté au plafond (devise du tarif) ;
+#                      reprenable : une relance ne repaie rien
+corpus() {
+  local geste="${1:?usage : deployer.sh --corpus etat|charger|encoder <plafond>}"
+  [[ "$geste" =~ ^(etat|charger|encoder\ [1-9][0-9]?)$ ]] || {
+    echo "geste inconnu sur le corpus : $geste" >&2
+    exit 2
+  }
+  exiger_env
+  case "$geste" in
+  etat)
+    # La transaction est en lecture seule, comme pour `journal`.
+    compose run --rm --no-deps -T -e PGOPTIONS='-c default_transaction_read_only=on' migrer \
+      node --experimental-strip-types db/corpus/vectoriser.mjs --etat
+    ;;
+  charger)
+    verrouiller
+    # L'archive n'est pas dans l'image : elle est lue dans le dépôt déposé.
+    compose run --rm --no-deps -T -v "$DEPOT/docs/Base de connaissance:/srv/docs/Base de connaissance:ro" \
+      migrer node db/corpus/charger-depuis-l-archive.mjs
+    ;;
+  *)
+    verrouiller
+    # Les noms seuls passent en argument ; compose lit les valeurs dans son environnement.
+    QWEN_API_KEY=$(valeur_env QWEN_API_KEY) QWEN_BASE_URL=$(valeur_env QWEN_BASE_URL) \
+      compose run --rm --no-deps -T -e QWEN_API_KEY -e QWEN_BASE_URL migrer \
+      node --experimental-strip-types db/corpus/vectoriser.mjs --plafond "${geste#encoder }"
+    ;;
+  esac
 }
 
 # Remettre le PILOTE (ou le staging, avec sa propre phrase) à zéro : une base
@@ -598,6 +644,9 @@ elif [ "${1:-}" = "--journal" ]; then
 elif [ "${1:-}" = "--lectures" ]; then
   shift
   lectures "$@"
+elif [ "${1:-}" = "--corpus" ]; then
+  shift
+  corpus "$@"
 elif [ "${1:-}" = "--remise-a-zero" ]; then
   shift
   remise_a_zero "$@"

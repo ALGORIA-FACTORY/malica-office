@@ -9,13 +9,14 @@
 import { describe, expect, it } from "vitest";
 
 import type { PaiementDUnePiece } from "@malica/socle/ports/repositories";
-import { totalDesPaiements } from "../total-des-paiements";
+import { totalDesPaiements as total } from "../total-des-paiements";
 
 const paiement = (changement: Partial<PaiementDUnePiece>): PaiementDUnePiece => ({
   id: "paiement",
   moyenCode: "virement",
   montantMineur: 500,
   devise: "TND",
+  decimales: 3,
   payeLe: "2026-10-22",
   justificatifPieceId: null,
   createdAt: "2026-10-22T10:00:00Z",
@@ -24,6 +25,8 @@ const paiement = (changement: Partial<PaiementDUnePiece>): PaiementDUnePiece => 
   eteint: false,
   ...changement,
 });
+
+const totalDesPaiements = (paiements: PaiementDUnePiece[]) => total(paiements, "TND");
 
 describe("les paiements connus d'une pièce", () => {
   it("conserve le zéro d'une facture explicitement non payée", () => {
@@ -64,5 +67,14 @@ describe("les paiements connus d'une pièce", () => {
     expect(net.montantMineur).toBe(1_970_000);
     expect(totalDesPaiements([{ ...net, eteint: true }])).toBe(0);
     expect(totalDesPaiements([paiement({ montantMineur: 1_970_000 })])).toBe(1_970_000);
+  });
+
+  it("n'additionne pas deux devises, sauf ce qui est annulé ou jamais payé", () => {
+    const euros = paiement({ devise: "EUR", decimales: 2, montantMineur: 10_000 });
+    expect(totalDesPaiements([paiement({}), euros])).toBeNull();
+    expect(totalDesPaiements([euros])).toBeNull();
+    expect(total([euros], "EUR")).toBe(10_000);
+    expect(totalDesPaiements([paiement({}), { ...euros, eteint: true }])).toBe(500);
+    expect(totalDesPaiements([{ ...euros, moyenCode: "non_paye", montantMineur: null }])).toBe(0);
   });
 });

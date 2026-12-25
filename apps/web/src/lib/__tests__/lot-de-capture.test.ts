@@ -144,9 +144,21 @@ describe("la progression survit au rechargement (G6b) — dans l'URL", () => {
     expect(lireLotDeCapture({ pieces: UN, etape: "7" }).etape).toBe(7);
   });
 
-  it("la fin (8), le zéro, l'inconnu et le bricolé sont jetés", () => {
-    for (const etape of ["8", "0", "9", "-1", "2.5", "abc", "", "1e1"])
+  it("le zéro, l'inconnu et le bricolé sont jetés", () => {
+    for (const etape of ["0", "9", "-1", "2.5", "abc", "", "1e1"])
       expect(lireLotDeCapture({ pieces: UN, etape }).etape).toBeUndefined();
+  });
+
+  it("le bilan (8) se reprend : on y revient de la fiche d'une pièce", () => {
+    expect(lireLotDeCapture({ pieces: UN, etape: "8" }).etape).toBe(8);
+    expect(urlDeLaReprise(8, [UN], null)).toEqual({ pieces: UN, etape: 8 });
+  });
+
+  it("la pièce regardée ne se reprend qu'à « Vérifier », et seulement si elle est du lot", () => {
+    expect(lireLotDeCapture({ pieces: UN, etape: "4", vue: UN }).vue).toBe(UN);
+    expect(lireLotDeCapture({ pieces: UN, etape: "3", vue: UN }).vue).toBeUndefined();
+    expect(lireLotDeCapture({ pieces: UN, etape: "4", vue: DEUX }).vue).toBeUndefined();
+    expect(urlDeLaReprise(4, [UN, DEUX], null, DEUX).vue).toBe(DEUX);
   });
 
   it("sans lot, l'étape n'a rien à reprendre : elle est jetée", () => {

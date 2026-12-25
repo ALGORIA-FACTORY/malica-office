@@ -368,6 +368,26 @@
       "porteSurUnePartie": false
     },
     {
+      "code": "ligne_montant",
+      "concept": "ligne_montant",
+      "role": null,
+      "type": "montant",
+      "obligatoire": "non",
+      "parcelle": "Lignes d'opérations (une par mouvement)",
+      "expert": "montant",
+      "porteSurUnePartie": false
+    },
+    {
+      "code": "ligne_nature",
+      "concept": "ligne_nature_operation",
+      "role": null,
+      "type": "liste",
+      "obligatoire": "non",
+      "parcelle": "Lignes d'opérations (une par mouvement)",
+      "expert": "libelle",
+      "porteSurUnePartie": false
+    },
+    {
       "code": "ligne_numero_cheque",
       "concept": "ref_piece",
       "role": null,

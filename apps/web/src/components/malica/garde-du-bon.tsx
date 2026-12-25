@@ -5,6 +5,9 @@
  * personne n'avait regardée partait chez le cabinet. L'alerte vient du Socle (`alerteDeLecture`),
  * la garde de `gardeDeVerification` ; ce composant les montre. Une alerte se dit par un mot
  * (`role="alert"`), jamais par la seule couleur ; la confirmation vaut pour UNE pièce.
+ *
+ * Quand il manque quelque chose (la date, le total, une case à vérifier), le bouton principal EST
+ * ce geste : un « C'est bon » éteint ne disait pas quoi faire (maquette du 25 décembre 2026).
  */
 import { useState } from "react";
 
@@ -22,6 +25,7 @@ export function GardeDuBon({
   casesAVerifier = 0,
   jugement = "connu",
   onReessayer,
+  manque = null,
 }: {
   /** La pièce regardée : la confirmation donnée à l'une ne vaut pas pour la suivante. */
   pieceId?: string;
@@ -37,6 +41,14 @@ export function GardeDuBon({
   jugement?: "connu" | "en_cours" | "echec";
   /** Relire le jugement après un échec. */
   onReessayer?: () => void;
+  /** Ce qui manque, et le geste qui le donne. */
+  manque?: {
+    libelle: string;
+    onIndiquer: () => void;
+    occupe?: boolean;
+    /** On peut continuer sans lui (la date) : la pièce reste bonne, et part ainsi. */
+    sansLui?: string;
+  } | null;
 }) {
   const { t } = useI18n();
   const [confirmee, setConfirmee] = useState<{ pour: string | undefined; oui: boolean }>({
@@ -62,7 +74,7 @@ export function GardeDuBon({
           <span>{t("pme.verif.confirme")}</span>
         </label>
       ) : null}
-      {casesAVerifier > 0 && alerte?.niveau !== "bloque" ? (
+      {casesAVerifier > 0 && !manque && alerte?.niveau !== "bloque" ? (
         <p className="foot" role="status">
           {t("pme.verif.casesAVerifier", { count: casesAVerifier })}
         </p>
@@ -77,9 +89,21 @@ export function GardeDuBon({
           {t("pme.verif.jugementEchec")}
         </p>
       ) : null}
-      <button type="button" className="pr" disabled={!garde.offert} onClick={onBon}>
-        {t(derniere ? "pme.capture.verif.bon" : "pme.capture.verif.suivante")}
-      </button>
+      {manque ? (
+        <button type="button" className="pr" disabled={manque.occupe} onClick={manque.onIndiquer}>
+          {manque.occupe ? t("common.loading") : manque.libelle}
+        </button>
+      ) : null}
+      {!manque || manque.sansLui ? (
+        <button
+          type="button"
+          className={manque ? "sc" : "pr"}
+          disabled={!garde.offert}
+          onClick={onBon}
+        >
+          {manque?.sansLui ?? t(derniere ? "pme.capture.verif.bon" : "pme.capture.verif.suivante")}
+        </button>
+      ) : null}
       {jugement === "echec" && onReessayer ? (
         <button type="button" className="sc" onClick={onReessayer}>
           {t("common.reessayer")}

@@ -44,7 +44,7 @@ import type { PageToken } from "@malica/socle/ports/malica";
 
 import type { Requete } from "../../db.ts";
 
-import type { BornesDeRelecture, LecturesDeCellules } from "./paddle.ts";
+import { geometrieDeLaPage, type BornesDeRelecture, type LecturesDeCellules } from "./paddle.ts";
 import type { LectureDeCellule } from "./relecture.ts";
 import type { PageLue } from "./vision.ts";
 
@@ -372,9 +372,8 @@ export async function relireLesCasesDuMatricule(p: {
   if (!situes.some((s) => s.case.groupe === 0)) return null;
   const aRelire = casesARelire(situes, p.cases.fenetre);
   const bornes: BornesDeRelecture = {
-    coteLue: p.page.cote,
+    ...geometrieDeLaPage(p.page),
     cote: p.coteDeRelecture,
-    ...(p.page.cadrer ? { cadrer: true } : {}),
   };
   const [entieres, bandes] = await Promise.all([
     p.relire(

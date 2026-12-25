@@ -19,6 +19,7 @@
     "app.signalements.piece_id": "Un signalement de plantage nomme la pièce ouverte à ce moment ; il survit à sa suppression (le rapport reste lisible pour l'atelier).",
     "audit.event_log.object_id": "Référence polymorphe (object_schema, object_table, object_id) : le journal survit à l'objet qu'il raconte (20261018120000_la_suppression_libre_l_est_vraiment). L'audit vérifie que la TABLE nommée existe.",
     "capture.champs_lus.lecture_id": "Identifiant d'une inscription du sudoku, commun à toutes ses lignes (20261115110000_la_lecture_prouvee_se_tient) : il ne nomme aucune autre ligne, il groupe celles-ci, et « la plus récente fait foi » se lit inscription par inscription. Le rattacher à capture.extractions demanderait que capture_read_persist rende l'identifiant de la lecture qu'il inscrit : DETTE nommée.",
+    "capture.controles_de_grille.lecture_id": "Le `lecture_id` de capture.champs_lus que ce contrôle a relu : il groupe des lignes et n'en nomme aucune, comme là-bas. La porte (capture_controle_de_grille_inscrire) refuse un identifiant qui n'est pas une lecture de la pièce.",
     "capture.effacements_en_cours.paiement_id": "Nomme le paiement que capture_piece_supprimer est EN TRAIN d'effacer, le temps de sa transaction : une clé bloquerait l'effacement. L'audit vérifie que la table est vide hors de cette transaction.",
     "capture.effacements_en_cours.piece_id": "Nomme la pièce que capture_piece_supprimer est EN TRAIN d'effacer, le temps de sa transaction : une clé bloquerait l'effacement. L'audit vérifie que la table est vide hors de cette transaction.",
     "facturation.lectures.piece_id": "Trace de facturation : une lecture reste comptée quand la pièce lue est supprimée (20261022270000_une_piece_lue_se_supprime_et_sa_lecture_reste).",
@@ -70,7 +71,7 @@
     "reglage_sujet_risque": "select code from ref.reglages_comptables_sujets",
     "reglage_sujet_texte": "select code from ref.reglages_comptables_sujets",
     "rejet_motif": "select code from ref.rejet_motifs",
-    "retenue_au_reglement": "select r.code from ref.jurisdiction_packs j cross join lateral (select valid_from as d from ref.fiscal_parameters where jurisdiction = j.jurisdiction union select current_date) dd cross join lateral ref.retenues_au_reglement(j.jurisdiction, dd.d) r",
+    "retenue_au_reglement": "select r.code from ref.jurisdiction_packs j cross join lateral (select valid_from as d from ref.fiscal_parameters where jurisdiction = j.jurisdiction union select current_date) dd cross join lateral ref.retenues_d_un_reglement(j.jurisdiction, dd.d) r",
     "sens_bancaire": "select code from ref.sens_des_mouvements",
     "stock_categorie": "select code from ref.stock_categories",
     "tva_declaration_ligne": "select code from ref.tva_declaration_lignes",
@@ -84,6 +85,7 @@
   },
   "messages_bruts": {},
   "refus_calcules": {
+    "public.reevaluation_constater": "Relève la clé que app.reevaluation_a_la_cloture rend dans sa colonne refus : l'écran la montre avant le geste (migration 20261231688000).",
     "plateforme.fiscalite_completer": "Relève la clé refus.fiscalite.* (rétroactive, déjà datée, pas un trou) levée par plateforme.fiscalite_combler sous MLM05 ou P0003, et la relève sous check_violation avec son détail : la clé est celle de la fonction appelée (migration 20261231398300).",
     "plateforme.fiscalite_saisir": "Relève la clé refus.fiscalite.* (rétroactive, déjà datée) ou refus.referentiel.ambigu levée par plateforme.fiscalite_publier sous MLM05 ou P0003, et la relève sous check_violation avec son détail : la clé est celle de la fonction appelée (migration 20261231398300).",
     "public.cabinet_ouvrir_dossier": "Lève v_refus, que rend public.identifiant_verifier : la clé refus.identifiant.invalide et ses valeurs (migration 20261130110000), comme public.create_organization.",
@@ -101,14 +103,10 @@
     "facturation.a_facturer": "DETTE : la lecture gardée (plateforme, titulaire, cabinet payeur) de ce qu'un mois facturerait n'a pas d'écran ; depuis 20261127090000 l'émission lit son corps, facturation.lignes_a_facturer, sans garde.",
     "facturation.a_facturer_cabinet": "DETTE : la lecture gardée (plateforme, membres du cabinet) de la facture mensuelle à venir n'a pas d'écran ; depuis 20261127090000 l'émission lit son corps, facturation.lignes_a_facturer_cabinet, sans garde.",
     "plateforme.export_regler": "DETTE : la tour règle les limites d'un export de bibliothèque (taille, conservation, simultanés ; 20261227090000) en ajout seul, daté et motivé, sans migration — mais sans écran de la tour à ce jour, comme impression_regler.",
-    "plateforme.impression_regler": "DETTE : la tour règle le volume d'impression (seuil, plafond ; 20261217090000) en ajout seul, daté et motivé, sans migration — mais sans écran de la tour à ce jour.",
-    "plateforme.servir_requisition": "DETTE : porte d'opérateur de la tour (réquisition d'une autorité), sans écran à ce jour.",
-    "public.etablissement_archiver": "DETTE : l'archivage d'un établissement (20261018130000) n'a pas d'écran."
+    "plateforme.impression_regler": "DETTE : la tour règle le volume d'impression (seuil, plafond ; 20261217090000) en ajout seul, daté et motivé, sans migration — mais sans écran de la tour à ce jour."
   },
   "fonctions_publiques_sans_appel": {},
   "relations_sans_lecteur": {
-    "agents.reponse_controles": "Les contrôles d'une réponse de l'assistant s'écrivent, aucun écran ne les relit. Lecteur prévu au lot 3 du plan « 100 % câblé » (revue du moteur, 25 décembre 2026).",
-    "agents.reponse_verdicts": "L'avis d'une personne sur une réponse s'écrit, aucun écran ne le relit. Lecteur prévu au lot 3 du plan « 100 % câblé » (revue du moteur, 25 décembre 2026).",
     "app.migrations": "Le registre de `db/migrer.mjs`, lu à chaque déploiement : son lecteur vit hors du produit.",
     "app.operateurs_attendus": "Seuls des tests la nomment. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
     "banque.rapprochements": "Ni fonction, ni vue, ni code ne la lit. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
@@ -117,19 +115,15 @@
     "facturation.flux_mensuel_v": "Seules une vérification et une épreuve d'isolation la lisent. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
     "facturation.payeur_initial_v": "Aucun lecteur, ni en base ni dans le code. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
     "identity.affectations_comptable": "Journal des affectations, écrit par un déclencheur et gardé (20261226130000) : une preuve, pas un écran.",
-    "legal.corpus_vigueur": "Les dates d'effet des corpus : seul le corpus d'essai les lit. Chargement au déploiement prévu au lot 6 du plan « 100 % câblé » (revue du moteur, 25 décembre 2026).",
-    "legal.sondages": "Lue par la mesure `db/corpus/sonder.mjs`, un outil. Étape de déploiement prévue au lot 6 du plan « 100 % câblé » (revue du moteur, 25 décembre 2026).",
+    "legal.corpus_vigueur": "Les dates d'effet des corpus : `legal.completer_le_corpus()` les pose sur tout corpus chargé.",
+    "legal.sondages": "Les questions dont l'article attendu est connu : `db/corpus/sonder.mjs` mesure la recherche avec elles, `infra/deployer.sh --corpus etat` les compte.",
     "notif.abandons_par_motif_v": "Seul un test compte les abandons par cette vue. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
-    "observabilite.chronologie_v": "Seule `observabilite.diagnostic_piece` la lit, sans appelant. Porte à la Tour prévue au lot 3 du plan « 100 % câblé » (revue du moteur, 25 décembre 2026).",
     "plateforme.annonces_de_prix_reprises": "La reprise d'une annonce s'inscrit, rien ne la relit. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
     "plateforme.clients_v": "Seules une vérification et une épreuve d'isolation la lisent. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
-    "plateforme.lectures_en_souffrance_v": "Le tableau des lectures bloquées, sans écran. Porte à la Tour prévue au lot 3 du plan « 100 % câblé » (revue du moteur, 25 décembre 2026).",
     "plateforme.reclamation_messages": "Ni fonction, ni vue, ni code ne la lit. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
     "plateforme.reclamations_v": "Seule une épreuve d'isolation la lit. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
-    "public.agent_runs_v": "Le journal des passages d'agents, sans écran. Porte à la Tour prévue au lot 3 du plan « 100 % câblé » (revue du moteur, 25 décembre 2026).",
     "public.memberships_v": "Seul un test la lit. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
-    "public.reglages_cabinet_v": "Seul le test du registre la nomme. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
-    "ref.grille_relations": "Les relations entre pièces, attendues par le vérificateur de recoupement. Lot 4 du plan « 100 % câblé » (revue du moteur, 25 décembre 2026)."
+    "public.reglages_cabinet_v": "Seul le test du registre la nomme. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table."
   },
   "cascades_sans_index": {},
   "lecteurs_du_parametrage": {
@@ -148,6 +142,9 @@
       "app.cours_applicable",
       "app.cours_de_change_une_fois",
       "app.cours_de_la_ligne_conforme",
+      "app.cours_du_reglement",
+      "app.dette_en_devise",
+      "app.reevaluation_a_la_cloture",
       "apps/api/src/depots/office.ts",
       "public.cours_de_change_saisir",
       "public.journal_du_jour_lire"
@@ -158,7 +155,9 @@
       "fabrique.bornes_de_recette",
       "fabrique.bornes_de_travail",
       "fabrique.reglages_de_signature",
-      "fabrique.seuils_exiges"
+      "fabrique.seuils_exiges",
+      "plateforme.seuil_regler",
+      "plateforme.seuils_lire"
     ],
     "parametrage.formats_d_import": [
       "public.format_d_import_archiver",
@@ -224,7 +223,6 @@
         "compte 2282": 1,
         "compte 4366": 27,
         "compte 4371": 5,
-        "compte 701": 1,
         "compte 4367": 6,
         "compte 6654": 10,
         "devise TND": 1,
