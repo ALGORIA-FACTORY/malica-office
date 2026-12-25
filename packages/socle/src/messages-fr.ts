@@ -1905,6 +1905,10 @@ export const fr = {
   "cab.code.designationAmbigue":
     "Deux endroits de la pièce répondaient à la même règle : je n’ai pas choisi au hasard.",
   "cab.code.pagesNonLues": "Des pages de la pièce n'ont pas été lues : rien n'y est prouvé.",
+  "cab.code.totalContredit": "Deux totaux imprimés se contredisent :",
+  "cab.code.lettresContredites": "Le montant en lettres contredit le total :",
+  "cab.code.lignesEnEcart": "Les lignes lues ne font pas le total HT :",
+  "cab.code.montantNonRepris": "Montant sous le total, non repris :",
   "cab.code.autre": "Signalement de lecture.",
   "cab.notif.kind.piece.demande": "Votre client demande le retour d'une pièce",
   "cab.notif.kind.piece.demande.suppression": "Votre client demande la suppression d'une pièce",

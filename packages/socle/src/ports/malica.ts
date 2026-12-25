@@ -222,7 +222,16 @@ export interface ReadFlag {
      * nombre). Gardé avec la lecture : tant qu'elle fait foi, rien de ce qu'elle a lu n'est
      * prouvé, sauf ce qu'une personne a donné. Même code que l'avertissement des champs lus.
      */
-    | "lecture_tronquee";
+    | "lecture_tronquee"
+    /**
+     * Ce que le moteur a vu contredire les montants retenus (`scan/constats-du-moteur.ts`) : un
+     * autre total imprimé, le montant en lettres, la somme des lignes, un montant libellé sous le
+     * total que rien ne reprend. `detail` porte les montants. Une réserve, jamais un refus.
+     */
+    | "TOTAL_CONTREDIT"
+    | "LETTRES_CONTREDITES"
+    | "LIGNES_EN_ECART"
+    | "MONTANT_NON_REPRIS";
   detail?: string;
 }
 

@@ -67,6 +67,7 @@ import {
   lireLesTitresDePiece,
   type MentionDuTauxNul,
 } from "./mention-du-taux-nul.ts";
+import { reservesDesConstats } from "./constats-du-moteur.ts";
 import { pagesNonLuesDe } from "./pages-non-lues.ts";
 import { partiesSelonLeSens } from "./parties-selon-le-sens.ts";
 import {
@@ -340,6 +341,8 @@ export interface LectureAJuger {
   luParIa?: readonly string[];
   /** Les pages de la pièce que la lecture n'a pas lues (`pagesNonLuesDe`). */
   pagesNonLues?: number;
+  /** Les drapeaux de la lecture : ce que le moteur a vu contredire les montants s'y lit. */
+  drapeaux?: ReadonlyArray<{ field?: unknown; code?: unknown; detail?: unknown }> | null;
 }
 
 /** Ce que le référentiel daté dit, pour juger cette lecture-là. */
@@ -1044,6 +1047,7 @@ export function jugerLaLecture(
     ...(l.donnes?.length ? { donnesParLaPersonne: l.donnes } : {}),
     ...(l.luParIa?.length ? { luParIa: l.luParIa } : {}),
     ...(l.pagesNonLues ? { pagesNonLues: l.pagesNonLues } : {}),
+    constatsDuMoteur: reservesDesConstats(l.drapeaux, l.donnes ?? []),
     reception: { doublonDe: l.doublonDe, recueLe: l.recueLe },
     // Le sens CONFIRMÉ par la personne (20 octobre 2026), qu'il redise la
     // lecture ou la corrige : c'est lui qui est retenu (voir plus haut).
@@ -1534,6 +1538,7 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
     ),
     luParIa: champsLusParIa(extraction.flags),
     pagesNonLues: pagesNonLuesDe(extraction.flags),
+    drapeaux: extraction.flags,
     doublonDe: piece.doublon_de,
     ...(corrige ? { saisis: new Set(saisies.map((s) => s.champ)) } : {}),
     // Ce que la personne a donné au crayon à la place de la lecture (3 décembre 2026) : le nom

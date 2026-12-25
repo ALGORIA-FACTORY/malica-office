@@ -38,6 +38,7 @@ import {
 } from "./etapes-de-lecture.ts";
 import { Depense, type AppelPaye } from "./depense.ts";
 import { porteDEnvoi, RIEN_NE_PART, type PorteDEnvoi } from "./envoi-externe.ts";
+import type { ReadFlag } from "@malica/socle/ports/malica";
 import { drapeauDesPagesNonLues } from "../../scan/pages-non-lues.ts";
 import { erreurAuJournal, lireLaChaine } from "./designation.ts";
 import { creerRecettesDeLaPiece } from "./par-recette.ts";
@@ -659,7 +660,13 @@ async function lireEtRendre(
     }
   }
 
-  const { lecture: aPersister, flags } = lectureAPersister(pieceId, contexte.packId, read, built);
+  const { lecture: aPersister, flags } = lectureAPersister(
+    pieceId,
+    contexte.packId,
+    read,
+    built,
+    sudoku.constats(read),
+  );
   // Les champs du sudoku, pour la lecture RETENUE seulement, dans la même transaction que
   // son plan de jetons : tout s'inscrit, ou rien, et la lecture se rejoue ou dit son échec.
   await tracerLaPersistance(pieceId, "premiere", built, decimalesDe(built), () =>
@@ -775,7 +782,13 @@ export function confianceDeLaDesignation(
  * La lecture telle que la base la persiste, et ses drapeaux — la première
  * comme une relecture retenue : un seul endroit pour le dire.
  */
-function lectureAPersister(pieceId: string, packId: string, read: VisionRead, built: Construite) {
+function lectureAPersister(
+  pieceId: string,
+  packId: string,
+  read: VisionRead,
+  built: Construite,
+  constats: readonly ReadFlag[],
+) {
   // Projection des articles cités pour l'analyse par famille (PME).
   // La famille est résolue par le pack (compte, puis motif de désignation) —
   // aucune famille en dur ici, et aucun article sans citation persistée.
@@ -797,6 +810,7 @@ function lectureAPersister(pieceId: string, packId: string, read: VisionRead, bu
       ? []
       : [{ field: "document_kind", code: "direction.incertaine" as const }]),
     ...(read.pagesNonLues ? [drapeauDesPagesNonLues(read.pagesNonLues)] : []),
+    ...constats,
   ];
 
   return {
@@ -1137,7 +1151,13 @@ async function relire(
   });
   if (!retenue) return { motif: "relecture.ecartee", detail };
 
-  const { lecture } = lectureAPersister(pieceId, contexte.packId, seconde, construite);
+  const { lecture } = lectureAPersister(
+    pieceId,
+    contexte.packId,
+    seconde,
+    construite,
+    sudoku.constats(seconde),
+  );
   try {
     await tracerLaPersistance(pieceId, "relecture", construite, decimalesDe(construite), () =>
       api.rpc<{ extractionId: string | null }>("capture", "persisterRelecture", [

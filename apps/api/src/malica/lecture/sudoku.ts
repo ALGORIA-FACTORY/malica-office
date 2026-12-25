@@ -47,6 +47,7 @@ import { cleDeControle } from "@malica/socle/cle-de-controle";
 import { lettreDeControle, normaliserMatricule } from "@malica/socle/matricule";
 import { comparable } from "@malica/socle/mot-comparable";
 import type { DeviseLue } from "@malica/socle/montant-imprime";
+import type { ReadFlag } from "@malica/socle/ports/malica";
 import { depuisUniteMineure } from "@malica/socle/somme-decimale";
 import {
   resoudre,
@@ -68,6 +69,11 @@ import {
 import type { AppelApi } from "../appel-local.ts";
 import type { Requete } from "../../db.ts";
 import { dateDeLaPiece } from "../../depots/dates.ts";
+import {
+  constatsDuMoteur,
+  totauxContredits,
+  type RolesDesConstats,
+} from "../../scan/constats-du-moteur.ts";
 import type { ReglagesResolus } from "../../scan/reglages-comptables.ts";
 
 import type { VerdictDuSudoku } from "./etapes-de-lecture.ts";
@@ -1416,6 +1422,16 @@ export function resoudreLaPiece(
   return { ...premiere.sortie, variante: premiere.variante };
 }
 
+/** Les champs que les constats comparent, pour la variante que la pièce a retenue. */
+function rolesDesConstats(grille: Grille, variante: string | undefined): RolesDesConstats {
+  const { ht, lettres, ttc } = champsDeLaGrille(grille);
+  return {
+    ht,
+    lettres,
+    ttc: ttc.find((t) => t.variante === null || t.variante === variante)?.champ ?? null,
+  };
+}
+
 /** Deux lectures prouvées qui ne disent pas les mêmes montants : plus aucun n'est prouvé. */
 function enDesaccord(s: SortieDuSudoku, solutions: number): SortieDuSudoku {
   return {
@@ -1874,8 +1890,15 @@ export function champsLusAInscrire(
     (sortie.lectures_faibles ?? []).some(
       (f) => f.substituee && f.champ === champ && f.taux === taux,
     );
+  // Un total que la pièce contredit ailleurs (un autre total imprimé, que ni la solution ni le
+  // reste de la pièce n'explique) n'est plus sûr, même quand les lettres le confirment.
+  const ecartes = totauxContredits(sortie).map((e) => e.champ);
+  const roles = rolesDesConstats(contexte.grille, sortie.variante);
+  const contredits = new Set(
+    ecartes.flatMap((ch) => (ch === roles.ht ? [ch] : [ch, ...(roles.ttc ? [roles.ttc] : [])])),
+  );
   const statutDe = (champ: string, statut: string, taux?: string): string =>
-    statut === "prouve" && substituee(champ, taux) ? "signale" : statut;
+    statut === "prouve" && (substituee(champ, taux) || contredits.has(champ)) ? "signale" : statut;
   const champs: ChampLuAInscrire[] = Object.entries(sortie.champs).flatMap(([champ, lu]) => {
     if (lu.statut === "absent") return [];
     const inst = lu.instances ?? [];
@@ -2303,6 +2326,11 @@ export interface Sudoku {
    */
   champsAInscrire(retenue: VisionRead): ChampsLusAInscrire | null;
   /**
+   * Ce que le moteur a vu contredire les montants de la lecture RETENUE, à garder avec elle pour le
+   * jugement (`scan/constats-du-moteur.ts`). Vide en observation, qui ne change rien à la chaîne.
+   */
+  constats(retenue: VisionRead): readonly ReadFlag[];
+  /**
    * Cette lecture a-t-elle été DÉSIGNÉE par une preuve ? Vrai seulement en mode
    * `designe` et pour une pièce prouvée : ses totaux sont alors ceux de la
    * preuve, et un rattrapage par un autre lecteur ne peut pas faire mieux.
@@ -2448,6 +2476,7 @@ export function creerLeSudoku(
   const lus = new WeakMap<VisionRead, ChampsLusAInscrire>();
   const designees = new WeakSet<VisionRead>();
   const verdicts = new WeakMap<VisionRead, VerdictDuSudoku>();
+  const constats = new WeakMap<VisionRead, readonly ReadFlag[]>();
   const lignes = new WeakMap<VisionRead, EtatDesLignes>();
   /** Le contexte du jour, gardé : la même pièce se rejoue au même jour sans relire la base. */
   const contexteDuJour = (
@@ -3064,6 +3093,18 @@ export function creerLeSudoku(
               };
         lus.set(rendue, aInscrire);
         lignes.set(rendue, etatDesLignes(sortie));
+        if (designe && (grilleTypee !== null || laFactureSeReconnait(sortie)))
+          constats.set(
+            rendue,
+            constatsDuMoteur(
+              sortie,
+              rolesDesConstats(ctx.grille, sortie.variante),
+              new Set(
+                jetons.flatMap((j) => j.montants.filter((m) => m.forte).map((m) => Math.abs(m.v))),
+              ),
+              piece.devise.decimales,
+            ),
+          );
         if (rendue !== lecture) designees.add(rendue);
         verdicts.set(
           rendue,
@@ -3113,6 +3154,10 @@ export function creerLeSudoku(
 
     champsAInscrire(retenue) {
       return lus.get(retenue) ?? null;
+    },
+
+    constats(retenue) {
+      return constats.get(retenue) ?? [];
     },
 
     async reperesDuClient() {

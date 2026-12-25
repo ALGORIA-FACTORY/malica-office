@@ -118,6 +118,8 @@ export interface PieceAControler {
    * ce que la personne a donné reste prouvé. Absent : aucune.
    */
   pagesNonLues?: number;
+  /** Ce que le moteur a vu contredire les montants retenus (`reservesDesConstats`), en phrases. */
+  constatsDuMoteur?: readonly string[];
   reception: { doublonDe: string | null; recueLe: string };
   /**
    * La personne a confirmé le sens de la pièce (achat ou vente), le même que
@@ -465,6 +467,17 @@ function arithmetique(p: PieceAControler): ResultatControle {
         preuves,
       };
   }
+}
+
+/** Le calcul tient, mais la pièce imprime autre chose : une réserve, jamais un blocage. */
+function avecLesConstats(r: ResultatControle, constats: readonly string[]): ResultatControle {
+  if (constats.length === 0) return r;
+  return {
+    ...r,
+    statut: r.statut === "conforme" ? "reserve" : r.statut,
+    motif: [...constats, ...(r.statut === "conforme" ? [] : [r.motif])].join(" "),
+    preuves: { ...r.preuves, constats },
+  };
 }
 
 function mentions(p: PieceAControler, ctx: ContexteControle): ResultatControle {
@@ -1465,7 +1478,7 @@ export function controlerPiece(p: PieceAControler, ctx: ContexteControle): Resul
   const sens = sensDeLaPiece(p, ctx);
   const date = dates(p, ctx);
   return [
-    arithmetique(p),
+    avecLesConstats(arithmetique(p), p.constatsDuMoteur ?? []),
     mentions(p, ctx),
     nature(p, ctx),
     destinataire(p, ctx),

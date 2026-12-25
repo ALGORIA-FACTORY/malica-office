@@ -69,6 +69,7 @@ import {
   mettreLaValeur,
   valeurDuChemin,
 } from "../scan/precisions-de-lecture.ts";
+import { drapeauxEnVigueur } from "../scan/constats-du-moteur.ts";
 import { pagesNonLuesDe } from "../scan/pages-non-lues.ts";
 import { lireLesReglagesComptables } from "../scan/reglages-comptables.ts";
 import { effacerContenu } from "../stockage.ts";
@@ -1725,7 +1726,11 @@ export const capture = {
             id: extraction["id"] as string,
             contract: extraction["contract"] as string,
             payload: payloadRendu,
-            flags: extraction["flags"] ?? [],
+            // Un constat du moteur que la personne a tranché ne se redit pas à l'écran.
+            flags: drapeauxEnVigueur(
+              extraction["flags"] as Array<{ field?: unknown; code?: unknown }> | null,
+              (prec as Array<{ champ: string }>).map((r) => r.champ),
+            ),
             createdAt: extraction["created_at"] as string,
           }
         : null,

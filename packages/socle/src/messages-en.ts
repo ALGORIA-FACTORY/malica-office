@@ -1838,6 +1838,10 @@ export const en: Dict = {
   "cab.code.designationAmbigue":
     "Two places on the document matched the same rule: I did not pick one at random.",
   "cab.code.pagesNonLues": "Some pages of the document were not read: nothing in it is proven.",
+  "cab.code.totalContredit": "Two printed totals disagree:",
+  "cab.code.lettresContredites": "The amount in words disagrees with the total:",
+  "cab.code.lignesEnEcart": "The lines read do not add up to the net total:",
+  "cab.code.montantNonRepris": "Amount below the total, not taken up:",
   "cab.code.autre": "Reading flag.",
   "cab.notif.kind.piece.demande": "Your client is asking for a document back",
   "cab.notif.kind.piece.demande.suppression": "Your client is asking to delete a document",
