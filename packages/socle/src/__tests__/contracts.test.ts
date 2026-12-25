@@ -7,7 +7,6 @@ import { ExtractV1 } from "../contracts/extract.v1.ts";
 import { PivotV1 } from "../contracts/pivot.v1.ts";
 import { TvaV1 } from "../contracts/tva.v1.ts";
 import { PnlV1 } from "../contracts/pnl.v1.ts";
-import { EcheanceV1 } from "../contracts/echeance.v1.ts";
 import { FxConversionV1, FxRateV1 } from "../contracts/fx.v1.ts";
 import { factureAchatSimple } from "./fixtures.ts";
 
@@ -57,18 +56,6 @@ describe("contracts — parsing DTO valides", () => {
         charges: "0.000",
         resultat: "0.000",
         by_account: [],
-      }),
-    ).toBeTruthy());
-
-  it("EcheanceV1", () =>
-    expect(
-      EcheanceV1.parse({
-        contract: "echeance.v1",
-        jurisdiction: "TN",
-        kind: "TVA_MENSUELLE",
-        label: "x",
-        period: "2026-07",
-        due_date: "2026-08-28",
       }),
     ).toBeTruthy());
 

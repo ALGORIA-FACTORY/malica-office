@@ -61,6 +61,7 @@ interface Verrou {
   portes_que_personne_n_appelle: Record<string, string>;
   portes_sans_appel: Record<string, string>;
   fonctions_publiques_sans_appel: Record<string, string>;
+  relations_sans_lecteur: Record<string, string>;
   cascades_sans_index: Record<string, string>;
   lecteurs_du_parametrage: Record<string, string[]>;
   litteraux_metier: Record<string, { raison: string; litteraux: Record<string, number> }>;
@@ -144,6 +145,7 @@ describe("l'intégrité du code qui parle à la base", () => {
       ...Object.entries(VERROU.portes_que_personne_n_appelle),
       ...Object.entries(VERROU.portes_sans_appel),
       ...Object.entries(VERROU.fonctions_publiques_sans_appel),
+      ...Object.entries(VERROU.relations_sans_lecteur),
       ...Object.entries(VERROU.cascades_sans_index),
       ...Object.entries(VERROU.litteraux_metier).map(([f, v]) => [f, v.raison] as const),
       ...Object.entries(VERROU.litteraux_des_fonctions),
@@ -629,27 +631,84 @@ describe("l'intégrité de la base", { skip: !BASE_CONFIGUREE }, () => {
     );
   });
 
-  it("les tables que rien ne lit ni n'écrit (relevé, sans échec)", async (t) => {
-    const rows = await q<{ table: string }>(`
-      with tables as (
-        select n.nspname || '.' || c.relname as nom
-          from pg_class c join pg_namespace n on n.oid = c.relnamespace
-         where c.relkind in ('r', 'p') and not c.relispartition
-           and n.nspname not in ('pg_catalog', 'information_schema', 'extensions', 'public', 'pg_toast')
-      ), textes as (
-        select string_agg(p.prosrc, E'\\n') as t from pg_proc p
-        union all
-        select string_agg(pg_get_viewdef(c.oid), E'\\n') from pg_class c
-         where c.relkind in ('v', 'm')
-           and c.relnamespace not in ('pg_catalog'::regnamespace, 'information_schema'::regnamespace)
-      )
-      select nom as table from tables
-       where not exists (select 1 from textes where textes.t ~* ('\\m' || replace(nom, '.', '\\.') || '\\M'))
-       order by 1`);
-    const code = [...TEXTES.values()].join("\n");
-    const muettes = rows.map((r) => r.table).filter((nom) => !code.includes(nom));
-    t.diagnostic(
-      `tables que ni une fonction, ni une vue, ni le code ne nomment : ${muettes.join(", ")}`,
+  it("chaque table et chaque vue a un lecteur en production, ou sa raison", async () => {
+    /*
+     * Une table écrite et jamais relue coûte à chaque écriture et ne sert personne ; une vue
+     * sans lecteur ment sur ce que le produit fait (revue du moteur de lecture, 25 décembre
+     * 2026 : 117 objets). Le relevé qui précédait nommait les tables muettes sans échouer.
+     *
+     * Un lecteur est VIVANT. On part de ce qui s'exécute en production (l'API, l'écran, le
+     * socle, le déploiement, les politiques, les contraintes, les défauts, les déclencheurs),
+     * et on suit les fonctions et les vues appelées de proche en proche : une vue citée par
+     * une seule fonction que personne n'appelle n'a pas de lecteur. Écrire n'est pas lire :
+     * la cible d'un `insert`, d'un `update` ou d'un `delete` ne compte pas.
+     *
+     * Deux lectures ne passent par aucun texte : la clé étrangère, qui tient les codes d'une
+     * table, et l'espace de libellés, dont `libelles` nomme la source (contrôle R12 ci-dessus).
+     */
+    const relations = await q<{ nom: string; def: string | null; referencee: boolean }>(`
+      select n.nspname || '.' || c.relname as nom,
+             case when c.relkind in ('v', 'm') then pg_get_viewdef(c.oid) end as def,
+             exists (select 1 from pg_constraint k
+                      where k.contype = 'f' and k.confrelid = c.oid and k.conrelid <> c.oid) as referencee
+        from pg_class c join pg_namespace n on n.oid = c.relnamespace
+       where c.relkind in ('r', 'p', 'v', 'm') and not c.relispartition
+         and n.nspname not in ('pg_catalog', 'information_schema', 'extensions', 'pg_toast')
+         and not exists (select 1 from pg_depend d where d.objid = c.oid and d.deptype = 'e')`);
+    const fonctions = await q<{ fn: string; prosrc: string; declencheur: boolean }>(`
+      with f as (${NOS_FONCTIONS})
+      select f.fn, f.prosrc,
+             exists (select 1 from pg_trigger t where t.tgfoid = f.oid)
+               or exists (select 1 from pg_event_trigger e where e.evtfoid = f.oid) as declencheur
+        from f`);
+    const expressions = await q<{ t: string | null }>(`
+      select coalesce(pg_get_expr(polqual, polrelid), '') || ' ' ||
+             coalesce(pg_get_expr(polwithcheck, polrelid), '') as t from pg_policy
+      union all select pg_get_expr(adbin, adrelid) from pg_attrdef
+      union all select pg_get_constraintdef(oid) from pg_constraint where contype = 'c'`);
+
+    const lectures = (texte: string) =>
+      texte
+        .replace(/--.*$/gm, " ")
+        .replace(
+          /\b(insert\s+into|update|delete\s+from|truncate(\s+table)?)\s+[a-z_]+\.\w+/gi,
+          " ",
+        );
+    const corps = new Map<string, string[]>();
+    for (const f of fonctions) corps.set(f.fn, [...(corps.get(f.fn) ?? []), f.prosrc]);
+    for (const r of relations) if (r.def) corps.set(r.nom, [r.def]);
+    const noms = new Set([...corps.keys(), ...relations.map((r) => r.nom)]);
+
+    const vivants = new Set<string>();
+    const aLire: string[] = [
+      // `corpus-d-essai.ts` prépare les tests : il ne sert personne en production.
+      ...[...TEXTES].filter(([f]) => !/-d-essai\.ts$/.test(f)).map(([, t]) => sansCommentaires(t)),
+      ...fichiersDeProduction("infra", /\.(sh|sql|yml)$/).map((f) => readFileSync(f, "utf8")),
+      ...expressions.map((e) => e.t ?? ""),
+      ...fonctions.filter((f) => f.declencheur).map((f) => f.prosrc),
+    ];
+    for (let texte = aLire.pop(); texte !== undefined; texte = aLire.pop()) {
+      const lu = lectures(texte);
+      const cites = [
+        ...[...lu.matchAll(/\b([a-z_]+)\.([a-z_]\w*)/g)].map((m) => `${m[1]}.${m[2]}`),
+        // Le schéma `public` est sur le chemin : ses objets se nomment nus.
+        ...[...lu.matchAll(/\b[a-z]\w*/g)].map((m) => `public.${m[0]}`),
+      ];
+      for (const nom of cites) {
+        if (!noms.has(nom) || vivants.has(nom)) continue;
+        vivants.add(nom);
+        aLire.push(...(corps.get(nom) ?? []));
+      }
+    }
+    const vocabulaires = Object.values(VERROU.libelles).join("\n");
+    egalALInstantane(
+      "tables et vues sans lecteur en production (branchez-les, ou retirez-les)",
+      relations
+        .filter((r) => !vivants.has(r.nom) && !r.referencee)
+        .filter((r) => !new RegExp(`\\b${r.nom.replace(".", "\\.")}\\b`).test(vocabulaires))
+        .map((r) => r.nom)
+        .sort(),
+      Object.keys(VERROU.relations_sans_lecteur),
     );
   });
 

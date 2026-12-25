@@ -46,7 +46,7 @@ describe("valeursNonReproductibles — ce qui est refusé", () => {
     const sql = [
       "insert into ref.labels (id, value) values (gen_random_uuid(), 'a');",
       "update ref.socle_params set value_num = random() where code = 'x';",
-      "insert into storage.buckets (id, name, created_at) values ('b', 'b', now());",
+      "insert into agents.model_pricing (model, effective_from) values ('b', now());",
     ].join("\n");
     assert.deepEqual(jetons(sql), ["gen_random_uuid()", "random()", "now()"]);
   });

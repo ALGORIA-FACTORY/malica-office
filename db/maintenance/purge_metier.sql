@@ -135,27 +135,25 @@ end $$;
 
 create temp table purge_corpus (
   moment text primary key, articles bigint, versions bigint, fragments bigint,
-  sondages bigint, cas bigint
+  sondages bigint
 ) on commit drop;
 
 insert into purge_corpus
 select 'avant', (select count(*) from legal.articles), (select count(*) from legal.article_versions),
-       (select count(*) from legal.chunks), (select count(*) from legal.sondages),
-       (select count(*) from legal.banque_cas);
+       (select count(*) from legal.chunks), (select count(*) from legal.sondages);
 
 -- ------------------------------------------------------ ce qui est préservé
 
 create temp table purge_preservees (nom text primary key) on commit drop;
 insert into purge_preservees values
   ('agents.model_pricing'),      -- tarifs des modèles (R8), cible de legal.chunks.pricing_id
-  ('storage.buckets'),           -- configuration du stockage
   ('app.migrations'),            -- historique des migrations : on ajoute, on ne réécrit pas
   ('audit.journal_plateforme'),  -- le journal où cette purge s'inscrit
   ('notif.gabarits'),            -- textes des notifications, versionnés (seedés par migration)
   ('notif.diffusions');          -- quel genre part par courriel, daté (seedé par migration)
 -- Et, par schéma entier : legal (le corpus) et ref (le référentiel).
 
--- ----------------------------------------------------- les 64 tables à vider
+-- ----------------------------------------------------- les 63 tables à vider
 
 create temp table purge_tables (nom text primary key) on commit drop;
 insert into purge_tables values
@@ -184,7 +182,6 @@ insert into purge_tables values
   ('schedule.echeances'),
   ('socle.ecriture_lignes'), ('socle.ecritures'),
   ('stocks.depreciations'), ('stocks.inventaires'), ('stocks.items'), ('stocks.mouvements'),
-  ('storage.objects'),
   ('tiers.auxiliaires');
 
 -- ------------------------------------------------------ verrous 2, 3 et 4
@@ -197,8 +194,8 @@ declare
   oubliees     text;
 begin
   select count(*) into nombre from purge_tables;
-  if nombre <> 64 then
-    raise exception 'Refus : % tables nommées, 64 attendues (inventaire du 14 novembre 2026, moins les 12 que retire 20261231290000 ; MEMOIRE-DU-PROJET.md).', nombre;
+  if nombre <> 63 then
+    raise exception 'Refus : % tables nommées, 63 attendues (inventaire du 14 novembre 2026, moins les 12 que retire 20261231290000 et `storage.objects`, retirée par 20261231674400 ; MEMOIRE-DU-PROJET.md).', nombre;
   end if;
 
   -- La fermeture : toutes les tables qu'un TRUNCATE … CASCADE de la liste atteindrait.
@@ -287,7 +284,7 @@ end $$;
 
 -- Pendant : dans la transaction, après le TRUNCATE, avant COMMIT ou ROLLBACK.
 \unset QUIET
-\echo '=== Pendant : les 64 tables, recomptées après le TRUNCATE ==='
+\echo '=== Pendant : les 63 tables, recomptées après le TRUNCATE ==='
 select count(*) as tables, sum(n) as lignes_restantes
   from purge_tables t,
        lateral (select (xpath('/row/n/text()', query_to_xml(format('select count(*) as n from %s', t.nom::regclass), false, true, '')))[1]::text::bigint as n) c;
@@ -297,8 +294,7 @@ select count(*) as tables, sum(n) as lignes_restantes
 
 insert into purge_corpus
 select 'apres', (select count(*) from legal.articles), (select count(*) from legal.article_versions),
-       (select count(*) from legal.chunks), (select count(*) from legal.sondages),
-       (select count(*) from legal.banque_cas);
+       (select count(*) from legal.chunks), (select count(*) from legal.sondages);
 
 do $$
 declare
@@ -309,16 +305,16 @@ begin
   select * into p from purge_corpus where moment = 'apres';
   -- Les chiffres de l'audit du 11 septembre 2026 : si le corpus n'est plus
   -- celui qu'on a audité, on ne purge pas à l'aveugle.
-  if (a.articles, a.versions, a.fragments, a.sondages, a.cas)
-     is distinct from (11440::bigint, 16183::bigint, 31863::bigint, 12101::bigint, 667::bigint) then
-    raise exception 'Le corpus n''est pas celui de l''audit : % articles, % versions, % fragments, % sondages, % cas. Tout est annulé.',
-      a.articles, a.versions, a.fragments, a.sondages, a.cas;
+  if (a.articles, a.versions, a.fragments, a.sondages)
+     is distinct from (11440::bigint, 16183::bigint, 31863::bigint, 12101::bigint) then
+    raise exception 'Le corpus n''est pas celui de l''audit : % articles, % versions, % fragments, % sondages. Tout est annulé.',
+      a.articles, a.versions, a.fragments, a.sondages;
   end if;
-  if (a.articles, a.versions, a.fragments, a.sondages, a.cas)
-     is distinct from (p.articles, p.versions, p.fragments, p.sondages, p.cas) then
-    raise exception 'Le corpus a changé pendant la purge : avant (%, %, %, %, %), après (%, %, %, %, %). Tout est annulé.',
-      a.articles, a.versions, a.fragments, a.sondages, a.cas,
-      p.articles, p.versions, p.fragments, p.sondages, p.cas;
+  if (a.articles, a.versions, a.fragments, a.sondages)
+     is distinct from (p.articles, p.versions, p.fragments, p.sondages) then
+    raise exception 'Le corpus a changé pendant la purge : avant (%, %, %, %), après (%, %, %, %). Tout est annulé.',
+      a.articles, a.versions, a.fragments, a.sondages,
+      p.articles, p.versions, p.fragments, p.sondages;
   end if;
 end $$;
 
@@ -350,7 +346,7 @@ select nom as table, lignes from purge_lignes where lignes > 0 order by lignes d
 \echo '=== Total ==='
 select count(*) as tables_videes, sum(lignes) as lignes_supprimees from purge_lignes;
 \echo '=== Le corpus, avant et après ==='
-select moment, articles, versions, fragments, sondages, cas from purge_corpus order by moment desc;
+select moment, articles, versions, fragments, sondages from purge_corpus order by moment desc;
 \echo '=== Le récit inscrit dans audit.journal_plateforme ==='
 select horodatage, acte, role_base, utilisateur_poste,
        detail ->> 'sauvegarde' as sauvegarde, detail ->> 'lignes_supprimees' as lignes

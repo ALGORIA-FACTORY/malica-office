@@ -8,7 +8,7 @@
  * questions dont l'article attendu est connu PAR CONSTRUCTION.
  *
  * Il ne mesure PAS si la reponse de Malica est juste. Cela demande un expert
- * qui signe, et c'est le role de `legal.banque_cas`.
+ * qui signe.
  *
  * ====================================================== CE QU'IL COMPARE
  *
