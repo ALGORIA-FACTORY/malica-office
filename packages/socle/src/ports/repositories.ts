@@ -7150,6 +7150,8 @@ export interface TourRepository {
     plafond_usd_par_org_mois: string;
     motif: string;
     decide_le: string;
+    /** Les organisations qui l'ont atteint ce mois-ci : leurs images ne partent plus. */
+    atteints: string[];
   } | null>;
   /** La tour règle le plafond IA : daté et motivé ; rien ne se réécrit (ANO-029). */
   reglerIa(plafondUsd: string, motif: string): Promise<unknown>;
@@ -7505,6 +7507,8 @@ export interface RecetteDeLaFabrique {
   exemples: number;
   /** Combien de champs elle désigne. `null` si la définition n'en déclare pas. */
   champs: number | null;
+  /** L'appelant peut-il activer, reprendre, suspendre, retirer ? La base le dit, pas l'écran. */
+  peutDecider: boolean;
 }
 
 /** Une décision inscrite sur une version. Elles se lisent toutes, jamais la seule dernière. */

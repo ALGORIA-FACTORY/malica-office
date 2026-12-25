@@ -1791,6 +1791,9 @@ const CLE_DISCORDANTE = "cle_de_controle_discordante";
 /** L'avertissement d'une pièce dont des pages ne sont pas lues (`ref.avertissements_de_lecture`). */
 const LECTURE_TRONQUEE = "lecture_tronquee";
 
+/** L'avertissement d'un calcul arrêté avant la fin (`ref.avertissements_de_lecture`). */
+const RECHERCHE_INTERROMPUE = "recherche_interrompue";
+
 function avertissementDe(
   champ: string,
   valeur: string | null,
@@ -1921,7 +1924,7 @@ export function champsLusAInscrire(
       champs.push(ligne(champRemise, lignes.statut, remise.valeur, remise.refs));
     }
   }
-  return {
+  const inscrits: ChampsLusAInscrire = {
     pieceId: piece.pieceId,
     packId: piece.packId,
     jour: contexte.jour,
@@ -1932,6 +1935,7 @@ export function champsLusAInscrire(
         ? champs
         : [{ champ: null, rang: null, instance: null, valeur: null, statut: null, citations: [] }],
   };
+  return avecLaRechercheInterrompue(inscrits, sortie);
 }
 
 /** L'issue d'une lecture dont des pages manquent : ce qui se ferme ne se ferme que sur le reste. */
@@ -1956,6 +1960,51 @@ function sansPreuveCarTronquee(lus: ChampsLusAInscrire): ChampsLusAInscrire {
             avertissement: LECTURE_TRONQUEE,
           },
     ),
+  };
+}
+
+/**
+ * Une recherche arrêtée à son plafond n'a rien prouvé ni rien contredit : chaque champ resté
+ * signalé le dit. Un avertissement déjà posé (lettre de contrôle, pages non lues) reste.
+ */
+function avecLaRechercheInterrompue(
+  lus: ChampsLusAInscrire,
+  sortie: SortieDuSudoku,
+): ChampsLusAInscrire {
+  if (sortie.abstention?.genre !== "hors_budget" || sortie.abstention.budget !== "recherche")
+    return lus;
+  return {
+    ...lus,
+    champs: lus.champs.map((c) =>
+      c.statut === "signale" && !c.avertissement
+        ? { ...c, avertissement: RECHERCHE_INTERROMPUE }
+        : c,
+    ),
+  };
+}
+
+/**
+ * Un champ qui cite un mot ÉCRIT par un modèle de vision (`PageToken.luPar`) n'est jamais affirmé :
+ * le modèle a pu écrire justement le chiffre qui ferme les sommes. La même règle que le moteur
+ * applique à un lecteur génératif, mot par mot. Il s'inscrit signalé, et la pièce avec lui. Le
+ * plan gardé en base ne nomme pas l'auteur du mot : il y porte une confiance nulle, qu'aucun
+ * lecteur local ne donne à un mot qu'il a lu (`avecLesLecturesDeLIa`).
+ */
+function sansPreuveParUnModele(
+  lus: ChampsLusAInscrire,
+  tokens: readonly PageToken[],
+): ChampsLusAInscrire {
+  const ecrits = new Set(
+    tokens.filter((t) => t.luPar || t.confidence === 0).map((t) => `${t.page}:${t.ordinal}`),
+  );
+  const affirme = (c: ChampLuAInscrire): boolean =>
+    (c.statut === "prouve" || c.statut === "conforme") &&
+    c.citations.some((r) => "page" in r && ecrits.has(`${r.page}:${r.ordinal}`));
+  if (!lus.champs.some(affirme)) return lus;
+  return {
+    ...lus,
+    issue: issueSansPreuve(lus.issue),
+    champs: lus.champs.map((c) => (affirme(c) ? { ...c, statut: "signale" } : c)),
   };
 }
 
@@ -2965,6 +3014,11 @@ export function creerLeSudoku(
 
     async lire(lecture) {
       let jour: string | null = null;
+      /*
+       * Personne n'a rien désigné (`sansModele`), ou la grille d'un autre type l'est : seuls les
+       * champs du moteur portent alors la lecture. S'il tombe, il n'y a rien à rendre.
+       */
+      let lueParLeMoteurSeul = lecture.sansModele !== undefined;
       try {
         if (!piece.devise) throw new Error("la devise du dossier est absente du référentiel");
         jour = jourDeLaLecture(lecture, piece.recueLe, piece.dates);
@@ -2982,6 +3036,7 @@ export function creerLeSudoku(
          */
         const grilleTypee = grilleDesignee(lecture.tokens, ctx);
         if (grilleTypee !== null && grilleTypee !== GRILLE_DE_LA_LECTURE_CITEE) {
+          lueParLeMoteurSeul = true;
           const typee = await resoudreAuJour(
             lecture.tokens,
             jour,
@@ -2996,7 +3051,16 @@ export function creerLeSudoku(
             piece.devise.decimales,
             { tronque: (lecture.pagesNonLues ?? 0) > 0 },
           );
-          lus.set(lecture, champsLusDeLaPieceTypee(piece, typee.ctx, lue));
+          lus.set(
+            lecture,
+            sansPreuveParUnModele(
+              avecLaRechercheInterrompue(
+                champsLusDeLaPieceTypee(piece, typee.ctx, lue),
+                typee.sortie,
+              ),
+              lecture.tokens,
+            ),
+          );
           return lecture;
         }
         /*
@@ -3008,12 +3072,13 @@ export function creerLeSudoku(
          * date d'opération, un identifiant unique un registre de commerce.
          */
         const tronque = (lecture.pagesNonLues ?? 0) > 0;
-        const aInscrire =
+        const inscrits =
           grilleTypee === null && !laFactureSeReconnait(sortie)
             ? lueSansGrille(piece, ctx)
             : tronque
               ? sansPreuveCarTronquee(champsLusAInscrire(piece, ctx, sortie))
               : champsLusAInscrire(piece, ctx, sortie);
+        const aInscrire = sansPreuveParUnModele(inscrits, lecture.tokens);
 
         /*
          * SANS MODÈLE, LA PREUVE DÉSIGNE, quel que soit le mode du dossier.
@@ -3044,7 +3109,9 @@ export function creerLeSudoku(
         verdicts.set(
           rendue,
           verdictDuSudoku(
-            tronque ? { ...sortie, issue: issueSansPreuve(sortie.issue) } : sortie,
+            tronque || aInscrire !== inscrits
+              ? { ...sortie, issue: issueSansPreuve(sortie.issue) }
+              : sortie,
             ctx,
             jetons,
             rendue !== lecture,
@@ -3055,6 +3122,8 @@ export function creerLeSudoku(
       } catch (e: unknown) {
         if (jour !== null) oublier(jour);
         console.error(`sudoku : lecture non prouvée — pièce ${piece.pieceId} : ${message(e)}`);
+        // Rendue, cette lecture s'inscrirait vide et réussie : l'échec se dit, et la file le garde.
+        if (lueParLeMoteurSeul) throw e;
         verdicts.set(lecture, { ...SANS_VERDICT, erreur: e instanceof Error ? e.name : typeof e });
         return lecture;
       }
@@ -3078,7 +3147,10 @@ export function creerLeSudoku(
         tronque: (releve.pagesNonLues ?? 0) > 0,
       });
       await api.rpc<void>("capture", "inscrireChampsLus", [
-        champsLusDeLaPieceTypee(piece, typee.ctx, lue),
+        sansPreuveParUnModele(
+          avecLaRechercheInterrompue(champsLusDeLaPieceTypee(piece, typee.ctx, lue), typee.sortie),
+          tokens,
+        ),
       ]);
       return "relue";
     },

@@ -27,7 +27,7 @@
 import { raw, Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
 
-import { codeDeLecture } from "@malica/socle/issue-de-lecture";
+import { codeDeLecture, estUnManqueDuLecteur } from "@malica/socle/issue-de-lecture";
 
 import { sousIdentite } from "./db.ts";
 import { creerAppelLocal, PieceIntrouvable } from "./malica/appel-local.ts";
@@ -192,7 +192,9 @@ function repondre(res: Response, next: NextFunction, travail: () => Promise<unkn
       // personne.
       // La trace mène la ligne : l'écran en montre le début comme référence (« réf. 5D013FBA »).
       console.error(`[malica] trace ${String(res.getHeader("x-malica-trace") ?? "-")}`, erreur);
-      res.status(500).json({ erreur: codeDeLecture(erreur.message) ?? "erreur interne" });
+      const code = codeDeLecture(erreur.message);
+      // Le lecteur a manqué : une indisponibilité, comme pour la carte, pas une panne d'ici.
+      res.status(estUnManqueDuLecteur(code) ? 503 : 500).json({ erreur: code ?? "erreur interne" });
     });
 }
 

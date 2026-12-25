@@ -27,8 +27,10 @@ import pg from "pg";
 import { creerCompte, emettreJeton, type Utilisateur } from "../../auth.ts";
 import { fermerLePool, sousIdentite, sousIdentiteDuServeur } from "../../db.ts";
 import { executerRpc } from "../../rpc.ts";
+import { PanneFournisseur } from "../../fabrique/travaux-execution.ts";
 import { creerAppelLocal, type AppelApi } from "../appel-local.ts";
 
+import { registre } from "./lectures-en-cours.ts";
 import { LectureRefusee, readPieceFlow } from "./read-flow.ts";
 import type { PageToken } from "./token-plan.ts";
 import type { VisionRead, VisionSelection } from "./vision.ts";
@@ -707,6 +709,26 @@ describe("une lecture qui échoue ne se facture pas", { skip: !BASE_CONFIGUREE }
       assert.equal(corps.motif, attendu.motif);
       assert.equal(corps.erreur, attendu.motif, "lisible par l'écran comme par la file");
     }
+  });
+
+  it("le lecteur ne répond pas : 503 et son code, jamais « erreur interne » ni le détail", async () => {
+    const piece = await deposer(orgLibre, "lecteur-muet", "partage");
+    // La lecture qui tourne déjà pour cette pièce échoue comme `vision.ts` le dit : la route la rejoint.
+    let echouer: (e: Error) => void = () => undefined;
+    const enCours = registre().lireOuRejoindre(
+      piece,
+      () => new Promise((_, rejeter) => (echouer = rejeter)),
+    );
+    enCours.catch(() => undefined);
+    const reponse = fetch(`${base}/malica/lectures/${piece}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${emettreJeton(u, new Date())}` },
+    });
+    await new Promise((r) => setTimeout(r, 500));
+    echouer(new PanneFournisseur("lecture.lecteur_indisponible : relevé page 1 : Qwen 500 : clé"));
+    const r = await reponse;
+    assert.equal(r.status, 503);
+    assert.deepEqual(await r.json(), { erreur: "lecture.lecteur_indisponible" });
   });
 
   it("au plafond, la chaîne s'arrête avant tout appel de modèle, avec le motif de la base", async () => {

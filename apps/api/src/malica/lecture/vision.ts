@@ -42,6 +42,7 @@ import { BANDES_MAX, decouperEnBandes, fusionnerBandes } from "./bandes.ts";
 import { PanneFournisseur, qualifierEchec } from "../../fabrique/travaux-execution.ts";
 import { lireAvecQwen, QwenError } from "./qwen.ts";
 import { recollerLesMilliers } from "./recoller-les-milliers.ts";
+import { codeDeLecture } from "@malica/socle/issue-de-lecture";
 import type { MarqueDeLaPage } from "@malica/socle/ports/malica";
 
 import { tiersPresents } from "./tiers-presents.ts";
@@ -629,7 +630,7 @@ async function lireUnePage(
         console.error(`[lecture] modèle de vision refusé (${e.status}) : suspendu`);
         throw sansLecteur(false);
       }
-      throw e;
+      throw panneCodee(e);
     });
 
   try {
@@ -750,7 +751,7 @@ async function releverDesPages(
         // muette (le verso blanc d'un scan, ou une page illisible) est COMPTÉE
         // non lue, et rien de la pièce ne se prouve (`pagesNonLues`).
         if (parPage[k]?.tokens.length) continue;
-        if (visionDisponible()) arret.muette = true;
+        if (visionLa) arret.muette = true;
       }
     }),
   );
@@ -862,6 +863,21 @@ function sansLecteur(muette: boolean): Error {
   return muette
     ? new Error("lecture.page_muette")
     : new PanneFournisseur("lecture.lecteur_indisponible");
+}
+
+/**
+ * La panne d'un fournisseur porte un CODE, que l'écran sait dire ; son détail reste au journal.
+ * Sans lui, un modèle qui répond 500 se lisait « erreur interne ». Un échec déjà codé, ou qui
+ * n'est pas une panne (requête refusée, relevé tronqué), passe tel quel.
+ */
+function panneCodee(e: unknown): unknown {
+  const detail = e instanceof Error ? e.message : String(e);
+  if (qualifierEchec(e) !== "panne_fournisseur" || codeDeLecture(detail) !== null) return e;
+  const code =
+    e instanceof QwenError && e.code === "muet"
+      ? "lecture.page_muette"
+      : "lecture.lecteur_indisponible";
+  return new PanneFournisseur(`${code} : ${detail}`);
 }
 
 export interface Releve {
@@ -1613,6 +1629,8 @@ Tiers déjà enregistrés pour ce dossier. Ils servent à RECONNAÎTRE une raiso
               : e;
           });
       }),
+  }).catch((e: unknown) => {
+    throw panneCodee(e);
   });
 
   if (issue.issue === "arretee") return arretee(issue.motif, issue.bascules);

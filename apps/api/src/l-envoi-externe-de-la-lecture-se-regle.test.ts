@@ -64,6 +64,14 @@ describe("l'envoi externe de la lecture se règle", { skip: !ADMIN }, () => {
     await db.query("rollback to savepoint essai");
   }
 
+  /** Un réglage, défait ensuite : deux décisions d'une même transaction ont le même instant. */
+  async function leTemps(db: pg.PoolClient, corps: () => Promise<void>) {
+    await db.query("reset role");
+    await db.query("savepoint leTemps");
+    await corps();
+    await db.query("rollback to savepoint leTemps");
+  }
+
   it("livré à l'identique : texte et image, pour tout le monde ; seul le serveur le lit", async () => {
     await aBlanc(async (db, m) => {
       await sous(db, m.dirigeant);
@@ -104,6 +112,155 @@ describe("l'envoi externe de la lecture se règle", { skip: !ADMIN }, () => {
         [m.a],
       );
       assert.equal(rows[0]!.n, 2, "chaque décision propre à une organisation est à son audit");
+    });
+  });
+
+  it("un plafond arrêté à zéro n'envoie rien, photo comprise ; absent ou livré, il ne coupe rien", async () => {
+    await aBlanc(async (db, m) => {
+      const lire = async (t: string | null) => {
+        await sous(db, m.dirigeant, true);
+        return capture.envoiDeLaLecture(db, t);
+      };
+      const designation = async (rang: number, modele: string, plafond: number) => {
+        await sous(db, m.operateur);
+        await db.query(
+          "select plateforme.designation_regler($1::smallint, $2, 'chat', 'mois', $3, 'épreuve')",
+          [rang, modele, plafond],
+        );
+      };
+
+      // Le plafond PROPRE d'une organisation naît à zéro, qui y veut dire « non réglé ».
+      await db.query("reset role");
+      await db.query("insert into agents.budgets (tenant_id) values ($1)", [m.a]);
+      assert.equal(await lire(m.a), "texte_et_image", "un zéro par défaut n'interdit rien");
+
+      await leTemps(db, async () => {
+        // Un seul maillon à zéro : l'autre a encore son budget.
+        await designation(1, "claude-haiku-5-5", 0);
+        assert.equal(await lire(m.a), "texte_et_image");
+        await designation(2, "deepseek-chat", 0);
+        assert.equal(await lire(m.a), "aucun", "tous les plafonds de la lecture à zéro");
+        assert.equal(await lire(null), "aucun", "la carte fiscale d'une personne aussi");
+      });
+      assert.equal(await lire(m.a), "texte_et_image");
+
+      await leTemps(db, async () => {
+        await sous(db, m.operateur);
+        await tour.reglerIa(db, "0", "épreuve");
+        assert.equal(await lire(m.a), "aucun", "ce qu'une organisation peut dépenser : rien");
+      });
+      assert.equal(await lire(m.a), "texte_et_image");
+    });
+  });
+
+  it("un plafond atteint n'envoie plus d'image ; la dépense de la photo est celle qu'il compte", async () => {
+    await aBlanc(async (db, m) => {
+      const lire = async (t: string) => {
+        await sous(db, m.dirigeant, true);
+        return capture.envoiDeLaLecture(db, t);
+      };
+      // Une photo lue par le modèle de vision, au tarif livré : ce que la lecture journalise.
+      const payerDesPhotos = async (
+        personne: string,
+        t: string,
+        entree: number,
+        sortie: number,
+      ) => {
+        await sous(db, personne, true);
+        await capture.journaliserAgent(db, {
+          tenantId: t,
+          agent: "malica.lecture.releve",
+          model: "qwen-vl-ocr-2025-11-20",
+          role: "vision",
+          status: "ok",
+          latencyMs: 1,
+          tokensIn: entree,
+          tokensOut: sortie,
+          pieceId: null,
+          erreur: null,
+        });
+      };
+      const depense = async () => {
+        await db.query("reset role");
+        const { rows } = await db.query<{ d: string }>("select app.depense_ia_du_mois($1) as d", [
+          m.a,
+        ]);
+        return Number(rows[0]!.d);
+      };
+      const atteints = async () => {
+        await sous(db, m.operateur);
+        return ((await tour.reglageIa(db)) as { atteints: string[] }).atteints;
+      };
+
+      await payerDesPhotos(m.dirigeant, m.a, 2180, 473);
+      assert.equal(await depense(), 0.00022828, "une photo au tarif livré");
+      assert.equal(await lire(m.a), "texte_et_image");
+      assert.ok(!(await atteints()).includes("PME de l'envoi externe"));
+
+      await leTemps(db, async () => {
+        await sous(db, m.operateur);
+        await tour.reglerIa(db, "0.0002", "épreuve");
+        assert.equal(await lire(m.a), "texte", "atteint : plus d'image");
+        assert.equal(await lire(m.b), "texte_et_image", "l'autre organisation n'a rien dépensé");
+        assert.ok((await atteints()).includes("PME de l'envoi externe"), "la tour le voit");
+      });
+      await sous(db, m.dirigeant);
+      await refuse(
+        db,
+        () => db.query("select plateforme.plafonds_ia_atteints()"),
+        /refus\.reserve\.plateforme/,
+      );
+
+      // Le plafond propre d'une organisation, réglé, abaisse celui de la plateforme (10 $).
+      await db.query("reset role");
+      await db.query(
+        "insert into agents.budgets (tenant_id, monthly_cost_cap) values ($1, 0.001)",
+        [m.a],
+      );
+      assert.equal(await lire(m.a), "texte_et_image");
+      await payerDesPhotos(m.dirigeant, m.a, 21800, 4730);
+      assert.equal(await lire(m.a), "texte");
+    });
+  });
+
+  it("la lecture lancée par l'expert engagé se compte chez son client, et rien d'autre ne s'y écrit", async () => {
+    await aBlanc(async (db, m) => {
+      const expert = randomUUID();
+      await db.query("reset role");
+      await personnesDEssai(db, expert);
+      const { rows: cabinets } = await db.query<{ id: string }>(
+        `insert into identity.organizations (kind, name, jurisdiction, currency)
+         values ('cabinet', 'Cabinet engagé', 'TN', 'TND') returning id`,
+      );
+      await db.query(
+        "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'expert')",
+        [cabinets[0]!.id, expert],
+      );
+      const journaliser = async (t: string, agent: string, serveur = true) => {
+        await sous(db, expert, serveur);
+        return db.query(
+          `select public.agents_run_log($1, $2, 'qwen-vl-ocr-2025-11-20', 'vision', 'ok', 1, 2180, 473)`,
+          [t, agent],
+        );
+      };
+      const REFUS = /refus\.geste\.non_permis/;
+      await refuse(db, () => journaliser(m.a, "malica.lecture.releve"), REFUS);
+      await db.query("reset role");
+      await db.query(
+        `insert into identity.engagements (cabinet_org_id, pme_org_id, status, starts_on)
+         values ($1, $2, 'actif', date '2026-01-01')`,
+        [cabinets[0]!.id, m.a],
+      );
+      await journaliser(m.a, "malica.lecture.releve");
+      await journaliser(m.a, "malica.carte");
+      await refuse(db, () => journaliser(m.a, "fabrique.generateur"), REFUS);
+      await refuse(db, () => journaliser(m.b, "malica.lecture.releve"), REFUS);
+      await refuse(db, () => journaliser(m.a, "malica.lecture.releve", false), /reserve\.serveur/);
+      await db.query("reset role");
+      const { rows } = await db.query<{ d: string }>("select app.depense_ia_du_mois($1) as d", [
+        m.a,
+      ]);
+      assert.equal(Number(rows[0]!.d), 0.00045656);
     });
   });
 

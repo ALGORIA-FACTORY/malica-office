@@ -562,6 +562,27 @@ export const CAS_DE_MESURE: CasDeMesure[] = [
     lecture: facture({ ...SIMPLE, titre: "FACTURE PROFORMA" }),
     attendu: null,
   },
+  // Lues par la grille d'un autre type, sans aucun montant de facture : les contrôles d'une
+  // facture ne s'y appliquent pas, et rien ne se propose.
+  {
+    nom: "un procès-verbal n'est pas une facture mal lue",
+    provenance: REPRODUIT,
+    lecture: {
+      ...facture({ lignes: [], ht: null, tva: null, ttc: null, titre: "PROCES-VERBAL" }),
+      horsFacture: { nom: "Procès-verbal", type: "pv_ago" },
+    },
+    attendu: null,
+    refus: "nature_piece",
+  },
+  {
+    nom: "un avoir lu par sa grille reste à saisir",
+    provenance: REPRODUIT,
+    lecture: {
+      ...facture({ lignes: [], ht: null, tva: null, ttc: null, titre: "PIECE" }),
+      horsFacture: { nom: "Avoir", type: "avoir" },
+    },
+    attendu: null,
+  },
   {
     nom: "une facture qui ne tient pas",
     provenance: REPRODUIT,
