@@ -108,7 +108,7 @@ describe("la feuille du crayon", () => {
       ],
     });
     expect(screen.getByText("pme.crayon.ferme")).toBeTruthy();
-    expect(screen.queryByText("pme.crayon.neFermePas")).toBeNull();
+    expect(screen.queryByText("pme.crayon.valeurRetenue")).toBeNull();
     expect(screen.getByText(/2 850,000/)).toBeTruthy();
     // Plus de « Valider ces montants » : le jugement est rendu, la coche du bouton referme.
     expect(screen.queryByRole("button", { name: "pme.crayon.valider" })).toBeNull();
@@ -138,9 +138,9 @@ describe("la feuille du crayon", () => {
     expect(bouton.textContent).toContain("pme.enregistrement.enCours");
   });
 
-  it("dit « pas encore juste » quand le jugement ne ferme pas, nomme le champ, ne bloque pas", () => {
+  it("dit la valeur retenue quand le jugement ne ferme pas, nomme le champ, ne bloque pas", () => {
     const g = monter({ jugement: nonFerme, champsAVerifier: ["TVA"] });
-    expect(screen.getByText("pme.crayon.neFermePas")).toBeTruthy();
+    expect(screen.getByText("pme.crayon.valeurRetenue")).toBeTruthy();
     expect(screen.queryByText("pme.crayon.ferme")).toBeNull();
     expect(screen.getByText(/pme\.crayon\.aVerifier/).textContent).toContain("TVA");
     // Rien n'est bloqué : la phrase le dit, la feuille se refermera sur la coche.

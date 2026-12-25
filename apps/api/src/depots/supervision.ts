@@ -13,6 +13,7 @@
 import type { Requete } from "../db.ts";
 import type { GesteDeRetour, SortieDeBibliotheque } from "@malica/socle/ports/repositories";
 import { alerteDeLecture } from "@malica/socle/alerte-de-lecture";
+import { MOTIF_DU_CALCUL } from "@malica/socle/lecture-par-champ";
 import { etatDeLaRevue } from "@malica/socle/etat-de-la-revue";
 import { CLE_CONFIANCE_GLOBALE } from "@malica/socle/contracts/extract.v1";
 import { A_TRAITER, type StatutCabinet } from "@malica/socle/statut-d-envoi";
@@ -350,7 +351,7 @@ export const supervision = {
               coalesce(jg.devise_a_confirmer, false) as devise_a_confirmer,
               cf.payload ->> 'document_date' as date_lue, cf.payload -> 'totals' ->> 'ttc' as ttc_lu,
               exists (select 1 from capture.precisions q
-                       where q.piece_id = p.id and q.champ = 'totals.ttc') as ttc_dit,
+                       where q.piece_id = p.id and q.champ ~ $6) as montant_dit,
               ${tiersDeLaPiece("p", "cf.payload")} as tiers, ${COLONNES_DU_SUIVI}
          from ${PIECES_DU_CABINET}
          left join organizations_v o on o.id = p.tenant_id
@@ -442,6 +443,7 @@ export const supervision = {
         CLE_CONFIANCE_GLOBALE,
         retenues,
         deReleve.map((d) => d.code),
+        MOTIF_DU_CALCUL,
       ],
     );
 
@@ -534,7 +536,8 @@ export const supervision = {
                     null,
                   emetteur: (p["tiers"] as string | null) ?? null,
                   dateDocument: (p["date_lue"] as string | null) ?? null,
-                  totalDitParLaPersonne: p["ttc_dit"] === true,
+                  montantDitParLaPersonne: p["montant_dit"] === true,
+                  priseEnCharge: suivi?.prise != null,
                   jugement:
                     p["jugement_etat"] == null
                       ? null

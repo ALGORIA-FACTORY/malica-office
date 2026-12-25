@@ -24,6 +24,7 @@
  */
 
 import type { EtatDUnTravail, LectureRefusee } from "./ports/repositories.ts";
+import type { SuiviDEnvoi } from "./statut-d-envoi.ts";
 
 /**
  * Les codes de lecture que la chaîne lève elle-même (`read-flow.ts`,
@@ -107,12 +108,14 @@ export type IssueDeLecture =
 export function issueDeLecture(
   p: {
     status: string;
+    /** La comptabilité a pris la pièce en charge : sa saisie l'emporte sur une lecture en échec. */
+    suivi?: Pick<SuiviDEnvoi, "prise"> | null;
     lectureRefusee?: LectureRefusee | null;
     lecture?: DerniereLecture | null;
   },
   maintenant: number = Date.now(),
 ): IssueDeLecture {
-  if (p.status !== "capturee") return { kind: "lue" };
+  if (p.status !== "capturee" || p.suivi?.prise) return { kind: "lue" };
   const l = p.lecture;
   /*
    * Le refus l'emporte — sauf sur une lecture demandée APRÈS lui : un forfait
