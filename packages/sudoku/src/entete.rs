@@ -508,6 +508,22 @@ struct Occ {
     prefixe: String,
 }
 
+/// Deux mots différents d'une seule lettre : ajoutée, perdue ou changée.
+fn a_une_lettre(a: &[char], b: &[char]) -> bool {
+    if a.len().abs_diff(b.len()) > 1 || a == b {
+        return false;
+    }
+    let debut = a.iter().zip(b).take_while(|(x, y)| x == y).count();
+    let (a, b) = (&a[debut..], &b[debut..]);
+    let fin = a
+        .iter()
+        .rev()
+        .zip(b.iter().rev())
+        .take_while(|(x, y)| x == y)
+        .count();
+    a.len().max(b.len()) - fin == 1
+}
+
 /// Les occurrences d'un matricule, de la plus haute à la plus basse.
 fn par_hauteur<'o>(page: &Page, mut v: Vec<&'o Occ>) -> Vec<&'o Occ> {
     v.sort_by(|a, b| {
@@ -735,7 +751,29 @@ impl<'a> Page<'a> {
             }
             s -= 1;
         }
-        self.libelle_de(&rang[s..e]).map(|et| (et, s))
+        let mots: Vec<usize> = (s..e)
+            .filter(|&k| !self.relu_sur_ses_voisins(rang, k))
+            .map(|k| rang[k])
+            .collect();
+        self.libelle_de(&mots).map(|et| (et, s))
+    }
+
+    /// Un signe SEUL dont la boîte est couverte, pour la moitié au moins, par celles de ses
+    /// voisins : l'OCR a relu la même encre (« FACTURE | E | N° », « FACTURE | - | N° », photos en
+    /// grande taille, 25 décembre 2026). Il ne fait pas partie du libellé. Un signe imprimé pour
+    /// lui-même a sa place entre ses voisins, et les touche à peine.
+    fn relu_sur_ses_voisins(&self, rang: &[usize], k: usize) -> bool {
+        let j = &self.j[rang[k]];
+        if j.texte.trim().chars().count() != 1 {
+            return false;
+        }
+        let couvert = |v: Option<&usize>| {
+            v.map_or(0.0, |&v| {
+                (j.x1.min(self.j[v].x1) - j.x0.max(self.j[v].x0)).max(0.0)
+            })
+        };
+        let avant = k.checked_sub(1).and_then(|p| rang.get(p));
+        couvert(avant) + couvert(rang.get(k + 1)) >= 0.5 * (j.x1 - j.x0).max(f64::EPSILON)
     }
 
     /// De quel côté un libellé désigne-t-il sa valeur ? Vrai : à sa GAUCHE.
@@ -843,6 +881,34 @@ impl<'a> Page<'a> {
         self.champs_de(&texte)
     }
 
+    /// Le repère arabe de plusieurs mots que ceux-ci impriment à UNE lettre près : « فاترة عدد »
+    /// pour « فاتورة عدد », où l'OCR a perdu une lettre du titre (FACT_068). Un libellé long
+    /// seulement — à une lettre près, un mot court en est un autre —, et un seul repère possible.
+    fn libelle_a_une_lettre(&self, mots: &[usize]) -> Option<Etiquette> {
+        const LETTRES_MIN: usize = 7;
+        if !mots.iter().all(|&m| self.rtl[m]) {
+            return None;
+        }
+        let lu: Vec<char> = mots
+            .iter()
+            .rev()
+            .flat_map(|&m| self.cles[m].chars())
+            .collect();
+        let proches: BTreeSet<&str> = self
+            .reperes
+            .iter()
+            .map(|(r, _)| r.as_str())
+            .filter(|r| {
+                let r: Vec<char> = r.chars().collect();
+                r.len() >= LETTRES_MIN && lu.len() >= LETTRES_MIN && a_une_lettre(&lu, &r)
+            })
+            .collect();
+        match proches.len() {
+            1 => self.champs_de(proches.first()?),
+            _ => None,
+        }
+    }
+
     /// Le libellé arabe à DROITE d'une valeur sur sa rangée : la suite entière des mots
     /// adjacents qui commence juste après elle (ponctuation sautée), sans chiffre.
     fn droite(&self, i: usize) -> Option<Etiquette> {
@@ -871,7 +937,11 @@ impl<'a> Page<'a> {
         let (et, e) = (s + 1..=e)
             .rev()
             .filter(|&f| f == e || f >= s + 2)
-            .find_map(|f| self.libelle_de(&rang[s..f]).map(|et| (et, f)))?;
+            .find_map(|f| self.libelle_de(&rang[s..f]).map(|et| (et, f)))
+            .or_else(|| {
+                let et = (e >= s + 2).then(|| self.libelle_a_une_lettre(&rang[s..e]))??;
+                Some((et, e))
+            })?;
         self.vers_la_gauche(&rang[s..e]).then_some(et)
     }
 
@@ -3901,7 +3971,9 @@ fn apres_repere(page: &Page, n: usize, l: &Lecture) -> ChampSortie {
             } else {
                 page.ecart(a, b) <= ECART_MOT * page.h(a)
             };
-            let libelle = !l.chiffre && page.champs_de(&page.normes[b]).is_some();
+            // … et derrière un numéro, un libellé ARABE seulement : le titre « فاتورة » imprimé à
+            // sa droite, dont la boîte touche la sienne, n'en est pas un morceau (FACT_033).
+            let libelle = (!l.chiffre || page.rtl[b]) && page.champs_de(&page.normes[b]).is_some();
             // un autre libellé commence : la valeur s'arrête
             if !suit || libelle {
                 // Arrêtée sur un mot qui la touche — un identifiant à blancs (« 239 TU
