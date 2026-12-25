@@ -126,6 +126,7 @@ import { lireLesReglesDeLecture } from "./regles-de-lecture.ts";
 import type { PageToken } from "./token-plan.ts";
 import { relever } from "./vision.ts";
 import { promouvoirLOmbre } from "./ombre-promue.ts";
+import { jetonsDeLaZone, type DemandeHauteDefinition } from "./relecture-haute-definition.ts";
 import { ecartsAuVerrou, etatDuBanc, type VerrouDuBanc } from "./verrou-du-banc.ts";
 
 export { promouvoirLOmbre };
@@ -715,6 +716,45 @@ async function confirmerLEnTete(
   return confirmes.some((t, i) => t !== tokens[i]) ? confirmes : tokens;
 }
 
+/**
+ * La zone que le moteur demande de relire en grand, relue par le second lecteur quand
+ * `lecture.relecture_haute_definition` vaut 1, et gardée aux conditions de la production
+ * (`relectureRetenue`). `null` : éteinte, sans demande, ou rien gardé.
+ */
+async function relireLaZoneSignalee(
+  piece: PieceDuBanc,
+  tokens: PageToken[],
+  avant: SortieDuSudoku,
+  contexte: ContexteDuSudoku,
+  demande: DemandeHauteDefinition | undefined,
+  resoudreLePlan: (plan: PageToken[]) => SortieDuSudoku,
+): Promise<{ tokens: PageToken[]; sortie: SortieDuSudoku } | null> {
+  if (!piece.relire || !demande || !contexte.relectureHauteDefinition) return null;
+  const zone = jetonsDeLaZone(tokens, demande, contexte.regles.relectureCasesMax);
+  if (zone.length === 0) return null;
+  // Le second lecteur en panne ne coupe pas le banc : la pièce reste telle que lue.
+  const lues = await piece
+    .relire(
+      zone.map((i) => [tokens[i]!.x0, tokens[i]!.y0, tokens[i]!.x1, tokens[i]!.y1] as const),
+      tokens[zone[0]!]!.page,
+      zone.some((i) => arabeSurLaRangee(tokens, tokens[i]!)),
+    )
+    .catch((e: unknown) => {
+      console.error(`relecture en grand : second lecteur en panne — ${piece.id} : ${String(e)}`);
+      return null;
+    });
+  if (!lues) return null;
+  const relus = avecLesRelectures(tokens, zone, lues);
+  const sortie = resoudreLePlan(relus);
+  const garde = relectureRetenue(avant, sortie);
+  console.error(
+    `relecture en grand ${piece.id} : ${zone
+      .map((i) => `${JSON.stringify(tokens[i]!.text)} → ${JSON.stringify(relus[i]!.text)}`)
+      .join(", ")} — ${garde ? "gardée" : "écartée"}`,
+  );
+  return garde ? { tokens: relus, sortie } : null;
+}
+
 /** Les tiers que le dossier connaît pour cette pièce : sa fiche, si le banc la donne. */
 function tiersDuBanc(
   piece: PieceDuBanc,
@@ -796,11 +836,12 @@ export async function mesurerLaPiece(
     // anticipée du tableau (`surLeTableau`) part avant, et n'existe que pour
     // PaddleOCR : elle ne passe donc rien.
     parVision = false,
+    moteurDuPlan = moteur,
   ) =>
     resoudreLaPiece(
       jetonsDuSudoku(tokens, d, c, parVision, texteExact),
       c,
-      moteur,
+      moteurDuPlan,
       {
         dossier: piece.dossier
           ? { matricule: piece.dossier.matricule, raison_sociale: piece.dossier.raison }
@@ -974,6 +1015,21 @@ export async function mesurerLaPiece(
         releve.lecteur === "vision",
       );
     }
+  }
+  // La zone signalée, relue en grand : comme la production (`sudoku.ts`, `relireLesCasesEtLesDuels`).
+  if (releve.lecteur === "paddle") {
+    const demandes: DemandeHauteDefinition[] = [];
+    const noter = (entree: EntreeDuSudoku) => {
+      const s = moteur(entree);
+      if (s.ombre?.demande_relecture_fhd) demandes.push(s.ombre.demande_relecture_fhd);
+      return s;
+    };
+    resoudreSur(tokens, contexte, devise, releve.marques, exact, false, noter);
+    const demande = sortie.lignes?.statut === "prouve" ? undefined : demandes[0];
+    const relue = await relireLaZoneSignalee(piece, tokens, sortie, contexte, demande, (plan) =>
+      resoudreSur(plan, contexte, devise, releve.marques, exact),
+    );
+    if (relue) ({ tokens, sortie } = relue);
   }
   // Un relevé dont l'en-tête ne se lit pas : ses seuls jetons d'en-tête, relus en grand, comme
   // la production (`sudoku.ts`, `relireLEnTeteDuReleve`).

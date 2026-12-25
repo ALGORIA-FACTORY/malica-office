@@ -184,8 +184,8 @@ describe(
       return { r, appels };
     };
 
-    it("livrée éteinte par la base", () => {
-      assert.equal(contexte.relectureHauteDefinition, false);
+    it("allumée par la base", () => {
+      assert.equal(contexte.relectureHauteDefinition, true);
     });
 
     it("éteinte : la demande se dit, et le plan reste celui du premier lecteur", async () => {
