@@ -9,13 +9,18 @@ images, le banc se compare d'un jour a l'autre.
 Le resultat est un PDF d'une image par page, sous le meme nom, pour que le banc le lise comme
 le jeu d'origine (meme verite terrain).
 
-    python3 photographier.py <dossier du jeu> <dossier de sortie>
+    python3 photographier.py <dossier du jeu> <dossier de sortie> [--cote-capture 1800]
+
+`--cote-capture N` mesure la borne de capture de l'application (`pdf-d-images.ts`) : la photo
+est prise a DPI_DU_CAPTEUR, puis reduite a N pixels de grand cote et encodee sous un budget de
+poids proportionnel a sa surface, comme sur le telephone. La photo prise est la meme pour tout
+N : seules la reduction et la compression changent.
 """
 
+import argparse
 import hashlib
 import io
 import shutil
-import sys
 import time
 from pathlib import Path
 
@@ -26,6 +31,11 @@ from PIL import Image
 
 # La resolution de rendu : celle d'une photo de telephone recadree sur une page A4.
 DPI = 200
+# Celle d'un capteur de 12 millions de pixels sur la meme page, pour `--cote-capture`.
+DPI_DU_CAPTEUR = 300
+# La borne et le budget de l'application (`MAX_SIDE`, `PAGE_BYTES_BUDGET`), et ses crans de qualite.
+COTE_DE_REFERENCE, BUDGET_DE_REFERENCE = 1800, 340_000
+QUALITE_MAX, QUALITE_MIN, CRAN = 78, 42, 8
 # La facture occupe entre 72 % et 85 % de la photo ; le reste est la table.
 PART_DE_LA_PAGE = (0.72, 0.85)
 # Le decalage maximal d'un coin, en part du cote : un telephone tenu a peu pres a plat.
@@ -77,23 +87,51 @@ def photographier(page: np.ndarray, r: np.random.Generator) -> np.ndarray:
 DATE_DU_PDF = time.strptime("2026-12-06", "%Y-%m-%d")
 
 
-def main(jeu: Path, sortie: Path) -> None:
+def capturer(photo: np.ndarray, cote: int) -> tuple[Image.Image, int]:
+    """La photo reduite a la borne, et la qualite JPEG qui tient sous son budget."""
+    h, w = photo.shape[:2]
+    echelle = min(1.0, cote / max(h, w))
+    taille = (round(w * echelle), round(h * echelle))
+    image = Image.fromarray(cv2.resize(photo, taille, interpolation=cv2.INTER_AREA))
+    budget = BUDGET_DE_REFERENCE * (cote / COTE_DE_REFERENCE) ** 2
+    qualite = QUALITE_MAX
+    while qualite > QUALITE_MIN:
+        tampon = io.BytesIO()
+        image.save(tampon, "JPEG", quality=qualite)
+        if tampon.tell() <= budget:
+            break
+        qualite = max(QUALITE_MIN, qualite - CRAN)
+    return image, qualite
+
+
+def main(jeu: Path, sortie: Path, cote_capture: int | None) -> None:
+    dpi = DPI_DU_CAPTEUR if cote_capture else DPI
     (sortie / "pdf").mkdir(parents=True, exist_ok=True)
     # la meme verite terrain : la photo ne change rien a ce que la facture imprime
     shutil.copytree(jeu / "verite_terrain", sortie / "verite_terrain", dirs_exist_ok=True)
     for pdf in sorted((jeu / "pdf").glob("*.pdf")):
         r = tirage(pdf.name)
-        pages = []
+        pages, options = [], {}
         for p in pdfium.PdfDocument(str(pdf)):
-            image = np.asarray(p.render(scale=DPI / 72).to_pil().convert("RGB"))
+            image = np.asarray(p.render(scale=dpi / 72).to_pil().convert("RGB"))
             photo = photographier(image, r)
+            if cote_capture:
+                reduite, qualite = capturer(photo, cote_capture)
+                pages.append(reduite)
+                options["quality"] = min(qualite, options.get("quality", QUALITE_MAX))
+                continue
             tampon = io.BytesIO()
             Image.fromarray(photo).save(tampon, "JPEG", quality=int(r.integers(70, 88)))
             pages.append(Image.open(io.BytesIO(tampon.getvalue())))
         pages[0].save(sortie / "pdf" / pdf.name, "PDF", save_all=True, append_images=pages[1:], resolution=DPI,
-                      creationDate=DATE_DU_PDF, modDate=DATE_DU_PDF)
+                      creationDate=DATE_DU_PDF, modDate=DATE_DU_PDF, **options)
     print(f"{len(list((sortie / 'pdf').glob('*.pdf')))} factures photographiées dans {sortie}")
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]), Path(sys.argv[2]))
+    a = argparse.ArgumentParser()
+    a.add_argument("jeu", type=Path)
+    a.add_argument("sortie", type=Path)
+    a.add_argument("--cote-capture", type=int)
+    o = a.parse_args()
+    main(o.jeu, o.sortie, o.cote_capture)

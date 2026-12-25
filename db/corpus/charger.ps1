@@ -65,8 +65,7 @@ if (-not (Test-Path $dump)) { throw "dump introuvable dans l'archive" }
 $tables = @(
   "legal.ingestion_queue",
   "legal.articles",
-  "legal.article_versions",
-  "legal.references_extraites"
+  "legal.article_versions"
 )
 
 Write-Host "extraction des blocs de donnees" -ForegroundColor Cyan
@@ -109,7 +108,7 @@ $ecrivain.Close()
 # personne ne saurait dire lequel fait foi.
 Write-Host "remplacement du corpus" -ForegroundColor Yellow
 & $psql -h $PgHost -p $Port -U $PgUser -d $Base -v ON_ERROR_STOP=1 -q -c `
-  "truncate legal.references_extraites, legal.articles_extraits, legal.article_versions, legal.articles, legal.ingestion_queue cascade;"
+  "truncate legal.article_versions, legal.articles, legal.ingestion_queue cascade;"
 
 & $psql -h $PgHost -p $Port -U $PgUser -d $Base -v ON_ERROR_STOP=1 -q -f $sortie
 # Un chargement qui echoue apres le truncate laisse la base VIDE. Le script
@@ -122,8 +121,7 @@ Write-Host ""
 $resume = "select 'documents' q, count(*)::text r from legal.ingestion_queue " +
           "union all select 'dont ingeres', count(*)::text from legal.ingestion_queue where statut='ingere' " +
           "union all select 'articles', count(*)::text from legal.articles " +
-          "union all select 'versions', count(*)::text from legal.article_versions " +
-          "union all select 'references', count(*)::text from legal.references_extraites;"
+          "union all select 'versions', count(*)::text from legal.article_versions;"
 & $psql -h $PgHost -p $Port -U $PgUser -d $Base -c $resume
 
 Remove-Item $temp -Recurse -Force

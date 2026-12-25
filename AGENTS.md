@@ -151,7 +151,7 @@ qui vérifie `ref` reposent sur cette hypothèse : deux machines qui jouent le
 même dépôt à deux jours d'intervalle doivent obtenir le même référentiel.
 
 Une migration n'écrit donc dans une donnée de référence — le schéma `ref`,
-`agents.model_pricing`, `storage.buckets` — ni `current_date`, ni `now()`, ni
+`agents.model_pricing` — ni `current_date`, ni `now()`, ni
 `current_timestamp`, ni `clock_timestamp()`, ni `random()`, ni
 `gen_random_uuid()`. Une date de validité s'écrit en littéral :
 `date '2026-01-01'`.
@@ -185,7 +185,8 @@ et ar, et aucun libellé ne survit à son code ; une clé `refus.*` levée a son
 message dans les trois langues, et aucun message français brut ne part vers
 l'écran ; une table de référence a sa clé naturelle unique ; aucune fonction
 ne recopie le corps d'une autre ; aucune fonction n'écrit un compte, une
-devise ou un taux du référentiel.
+devise ou un taux du référentiel ; une table ou une vue a un lecteur en
+production, ou sa raison.
 
 _Vérifié par_ `apps/api/src/la-base-tient-son-integrite.test.ts`, sur la base
 neuve (job `api`) et sur la base peuplée (job `epreuves`). Ce qui reste est
