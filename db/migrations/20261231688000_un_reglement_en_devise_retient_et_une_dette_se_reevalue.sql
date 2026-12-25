@@ -2,7 +2,7 @@
 --  Un règlement en devise retient l'impôt, et une dette en devise se réévalue à la clôture
 --  (25 décembre 2026).
 --
---  Demandé par Wissem Barouni avant le gel ; maquette « Retenue et clôture en devise » validée par
+--  Demandé par le dirigeant avant le gel ; maquette « Retenue et clôture en devise » validée par
 --  délégation le même jour.
 --
 --  1. La retenue d'un règlement en devise se convertit au cours du règlement. Deux retenues
