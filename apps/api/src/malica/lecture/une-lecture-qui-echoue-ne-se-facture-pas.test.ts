@@ -29,6 +29,8 @@ import { fermerLePool, sousIdentite, sousIdentiteDuServeur } from "../../db.ts";
 import { executerRpc } from "../../rpc.ts";
 import { VERSION_DU_LANGAGE } from "../../fabrique/recette.ts";
 import { PanneFournisseur } from "../../fabrique/travaux-execution.ts";
+import { askMalica } from "../conseil/ask.ts";
+import { simulerLesFournisseurs } from "../conseil/fournisseurs-simules.ts";
 import { creerAppelLocal, type AppelApi } from "../appel-local.ts";
 
 import { registre } from "./lectures-en-cours.ts";
@@ -924,6 +926,29 @@ describe("une lecture qui échoue ne se facture pas", { skip: !BASE_CONFIGUREE }
           [orgLibre, version, piece],
         ),
       );
+    });
+
+    it("une question posée sur le dossier du client se paie : elle compte dans son plafond", async () => {
+      const depense = async () =>
+        Number(
+          (await admin.query<{ d: string }>("select app.depense_ia_du_mois($1) as d", [orgLibre]))
+            .rows[0]!.d,
+        );
+      const simulation = simulerLesFournisseurs();
+      try {
+        for (const id of [expert.id, collaborateur]) {
+          const avant = await depense();
+          const rendu = await askMalica(apiDEssai({}, id), {
+            tenantId: orgLibre,
+            question: "Combien de pièces à lire ?",
+            locale: "fr",
+          });
+          assert.ok(rendu.runId, "l'appel payé n'a laissé aucune trace");
+          assert.ok((await depense()) > avant);
+        }
+      } finally {
+        simulation.restaurer();
+      }
     });
 
     it("rien ne s'inscrit hors du serveur : ni par la table, ni par la porte", async () => {

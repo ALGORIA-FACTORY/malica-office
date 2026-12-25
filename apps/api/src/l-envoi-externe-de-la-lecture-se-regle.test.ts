@@ -253,6 +253,8 @@ describe("l'envoi externe de la lecture se règle", { skip: !ADMIN }, () => {
       );
       await journaliser(m.a, "malica.lecture.releve");
       await journaliser(m.a, "malica.carte");
+      await journaliser(m.a, "malica.conseil");
+      await refuse(db, () => journaliser(m.a, "malica.assistant"), REFUS);
       await refuse(db, () => journaliser(m.a, "fabrique.generateur"), REFUS);
       await refuse(db, () => journaliser(m.b, "malica.lecture.releve"), REFUS);
       await refuse(db, () => journaliser(m.a, "malica.lecture.releve", false), /reserve\.serveur/);
@@ -260,7 +262,7 @@ describe("l'envoi externe de la lecture se règle", { skip: !ADMIN }, () => {
       const { rows } = await db.query<{ d: string }>("select app.depense_ia_du_mois($1) as d", [
         m.a,
       ]);
-      assert.equal(Number(rows[0]!.d), 0.00045656);
+      assert.equal(Number(rows[0]!.d), 0.00068484);
     });
   });
 
