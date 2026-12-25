@@ -2670,8 +2670,8 @@ export type RaisonSansEcriture =
   | "date_hors_referentiel";
 
 /**
- * Une réserve que la PROPOSITION porte (1er novembre 2026) : la vente rangée
- * au compte de repli, sa nature n'étant pas prouvée (`nature_de_vente`) — la
+ * Une réserve que la PROPOSITION porte (1er novembre 2026) : la vente dont le
+ * compte est à choisir, sa nature n'étant pas prouvée (`nature_de_vente`) — la
  * raison, et les désignations que le référentiel ne reconnaît pas ; ou le
  * droit imprimé au tarif d'une catégorie d'émetteur que rien ne confirme
  * (`categorie_d_emetteur`, barème daté du timbre) — le droit, la catégorie
@@ -2895,6 +2895,18 @@ export interface OfficeRepository {
    * `refus.timbre.*` (droits, saisie, écriture déjà vivante).
    */
   qualifierLeTimbre(pieceId: string, qualification: string): Promise<PropositionDePiece>;
+  /** La nature de chaque article d'une vente, et celles que la comptabilité peut choisir. */
+  naturesDeLaVente(pieceId: string, locale: string): Promise<NaturesDeLaVente>;
+  /**
+   * La nature d'un article d'une vente, choisie par la comptabilité ; `designation` nulle : toute la
+   * pièce. `pourLArticle` : elle se propose aux prochaines ventes du même article.
+   */
+  choisirLaNatureDeVente(
+    pieceId: string,
+    designation: string | null,
+    nature: string,
+    pourLArticle?: boolean,
+  ): Promise<{ id: string }>;
   /** Les qualifications du timbre d'un avoir, dans leur ordre, et leurs mots dans la langue. */
   qualificationsDuTimbre(locale: string): Promise<Array<{ code: string; libelle: string }>>;
   /** Les factures comptabilisées du même dossier et du même sens, pour un avoir. */
@@ -3146,7 +3158,7 @@ export interface QueueItem {
   revue?: EtatDeLaRevue | null;
   /** Le sens de la pièce est connu : sans lui, aucune écriture ne se propose. */
   sensEtabli?: boolean;
-  /** Un achat dont la nature reste à choisir : son écriture ne se valide pas encore. */
+  /** Un achat ou une vente dont la nature reste à choisir : son écriture ne se valide pas encore. */
   natureAChoisir?: boolean;
   /** La devise de la pièce attend une personne : elle non plus n'est pas « prête ». */
   deviseAConfirmer?: boolean;
@@ -5036,6 +5048,23 @@ export interface NatureDUneLigne {
   pourLeFournisseur: boolean;
   /** Trois familles au plus, la plus probable d'abord ; vide quand la nature est connue. */
   proposees: Array<{ famille: string; raison: "fournisseur" | "mots" | "dossier" }>;
+}
+
+/** La nature d'un article vendu ; `designation` nulle : la pièce entière, lue sans articles. */
+export interface NatureDUnArticleVendu {
+  designation: string | null;
+  /** Nulle : personne ne sait, son compte est à choisir. */
+  nature: string | null;
+  /** La comptabilité, un motif du référentiel, ou ce qu'elle a retenu pour cet article. */
+  source: "personne" | "regle" | "habitude" | null;
+  /** Elle se propose aux prochaines ventes du même article. */
+  pourLArticle: boolean;
+}
+
+export interface NaturesDeLaVente {
+  lignes: NatureDUnArticleVendu[];
+  /** Les natures du pack et leur compte dans ce dossier, la plus utilisée d'abord. */
+  natures: Array<{ code: string; libelle: string; compte: string; laPlusUtilisee: boolean }>;
 }
 
 export interface NaturesDeLAchat {

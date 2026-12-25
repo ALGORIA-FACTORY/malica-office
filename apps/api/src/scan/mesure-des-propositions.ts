@@ -523,7 +523,7 @@ export const CAS_DE_MESURE: CasDeMesure[] = [
       articles: [{ designation: "Médicament vétérinaire" }],
     }),
     // L'écriture juste dépend de ce que le dossier vend : le Socle ne la
-    // devine pas. Il propose le repli (701), et la réserve « nature de la
+    // devine pas. Le compte reste à choisir, avec la réserve « nature de la
     // vente à préciser » : à trancher.
     attendu: {
       journal: "VEN",
@@ -541,7 +541,7 @@ export const CAS_DE_MESURE: CasDeMesure[] = [
         lignes: [
           ["411", "2976.000", "0"],
           ["4367", "0", "475.000", "TVA19"],
-          ["701", "0", "2500.000", "TVA19"],
+          ["", "0", "2500.000", "TVA19"],
           ["4371", "0", "1.000"],
         ],
       },
@@ -1551,7 +1551,8 @@ export function jouer(cas: CasDeMesure): Issue {
       // 2026, la mesure attendait 6652 quand la recette proposait 601.
       droitsAuCout: DROITS_AU_COUT_D_ESSAI,
       // Les comptes de vente par nature, au défaut du pack (`ventes.compte`).
-      ventes: ((option) => (option ? { option, natures: NATURES_DE_VENTE_D_ESSAI } : null))(
+      ventes: ((option) =>
+        option ? { option, natures: NATURES_DE_VENTE_D_ESSAI, retenues: [] } : null)(
         optionDesVentes(REGLAGES_D_ESSAI),
       ),
       // Le timbre au barème daté du pack (`timbre.bareme`). Sans base, aucun

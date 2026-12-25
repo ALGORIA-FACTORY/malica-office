@@ -83,7 +83,9 @@ import { numeroDeDoublon, type ResultatControle } from "./controles.ts";
 import type { CoursLu } from "./cours-de-change.ts";
 import {
   lireLesNaturesDeVente,
+  naturesRetenues,
   optionDesVentes,
+  VENTE_SANS_COMPTE,
   ventilerLesVentes,
   type VentesDuDossier,
 } from "./nature-de-vente.ts";
@@ -202,11 +204,11 @@ interface ArticleDAchat {
 }
 
 /**
- * L'écriture d'un achat dont la nature n'est pas connue : ses lignes de charge gardent leur
- * montant et perdent leur compte (`COMPTE_A_CHOISIR`). Le compte du paramétrage n'était pas une
+ * L'écriture d'une pièce dont la nature n'est pas connue : ses lignes de charge ou de vente
+ * gardent leur montant et perdent leur compte (`COMPTE_A_CHOISIR`). Ce compte n'était pas une
  * proposition, c'était un repli ; `valider` refuse tant que la nature n'est pas choisie.
  */
-function sansLeCompteDuParametrage(p: ProposalResult, repli: string): ProposalResult {
+function sansLeCompteDeRepli(p: ProposalResult, repli: string): ProposalResult {
   const vider = <L extends { account_code: string }>(l: L): L =>
     l.account_code === repli ? { ...l, account_code: COMPTE_A_CHOISIR } : l;
   return {
@@ -983,7 +985,7 @@ export function composerLaProposition(
 
   /*
    * Une vente : le compte de chaque ligne, par la nature de ce qu'elle vend
-   * (`ventes.compte`). Ce qui ne se prouve pas va au repli, avec sa réserve.
+   * (`ventes.compte`). Ce qui ne se prouve pas laisse le compte à choisir, avec sa réserve.
    */
   const sens = normalise.document_kind;
   const ventes =
@@ -1109,8 +1111,10 @@ export function composerLaProposition(
             : "desequilibre",
       };
     const aProposer = achats?.reserve
-      ? sansLeCompteDuParametrage(proposition, repliDesAchats!)
-      : proposition;
+      ? sansLeCompteDeRepli(proposition, repliDesAchats!)
+      : ventes?.reserve
+        ? sansLeCompteDeRepli(proposition, VENTE_SANS_COMPTE)
+        : proposition;
     if (avoirSansFacture)
       return avecLesReservesDuTimbre({
         ok: true,
@@ -1664,7 +1668,9 @@ async function proposerDepuisLeJugement(
     // Le FODEC d'un achat, au coût ou au compte du pack : le réglage du
     // cabinet pour ce dossier, au jour de la pièce (R10).
     droitsAuCout: await droitsAuCout(db, reglages),
-    ventes: option ? { option, natures } : null,
+    ventes: option
+      ? { option, natures, retenues: (await naturesRetenues(db, [pieceId])).get(pieceId)! }
+      : null,
     timbre,
     avoir:
       reglageDAvoir && sens

@@ -27,6 +27,7 @@ const api = vi.hoisted(() => ({
   peutSuperviser: vi.fn().mockResolvedValue(true),
   reglerUnDouteDeLecture: vi.fn(),
   naturesDeLAchat: vi.fn(),
+  naturesDeLaVente: vi.fn(),
 }));
 vi.mock("@/i18n", () => ({
   useI18n: () => ({
@@ -48,6 +49,8 @@ vi.mock("@/verticals/malica-office/composition", () => ({
       rattacherLaFacture: api.rattacherLaFacture,
       facturesARattacher: api.facturesARattacher,
       reglerUnDouteDeLecture: api.reglerUnDouteDeLecture,
+      naturesDeLaVente: api.naturesDeLaVente,
+      choisirLaNatureDeVente: vi.fn(),
     },
     referential: {
       journaux: async () => [
@@ -167,9 +170,15 @@ const CONVERTIE = {
   },
 } as unknown as PropositionDePiece;
 
-/** Une vente dont la nature ne se prouve pas : le repli, et la réserve (1er novembre 2026). */
-const VENTE_AU_REPLI = {
+/** Une vente dont la nature ne se prouve pas : son compte est à choisir (25 décembre 2026). */
+const VENTE_SANS_NATURE = {
   ...PROPOSITION,
+  proposition: {
+    ...(PROPOSITION as { proposition: object }).proposition,
+    lignes: (
+      PROPOSITION as { proposition: { lignes: Array<Record<string, unknown>> } }
+    ).proposition.lignes.map((l, i) => (i === 0 ? { ...l, account_code: "" } : l)),
+  },
   reserves: [{ code: "nature_de_vente", raison: "inconnue", articles: ["Médicament vétérinaire"] }],
 } as unknown as PropositionDePiece;
 
@@ -702,15 +711,23 @@ describe("une vente et un avoir, côté comptable (1er novembre 2026)", () => {
   beforeEach(() => vi.resetAllMocks());
   afterEach(cleanup);
 
-  it("une vente au compte de repli dit sa réserve, et les articles dans le i", () => {
-    monter(VENTE_AU_REPLI);
-    expect(screen.getByRole("status").textContent).toContain(
-      "cab.ecriture.reserve.nature_de_vente",
-    );
-    // Une proposition sans réserve n'en dit aucune.
-    cleanup();
-    monter(PROPOSITION);
+  it("une vente non reconnue : son compte se choisit dans la carte, et valider attend", async () => {
+    api.naturesDeLaVente.mockResolvedValue({
+      lignes: [
+        { designation: "Médicament vétérinaire", nature: null, source: null, pourLArticle: false },
+      ],
+      natures: [
+        { code: "marchandises", libelle: "Marchandises", compte: "707", laPlusUtilisee: true },
+      ],
+    });
+    monter(VENTE_SANS_NATURE);
+    expect(await screen.findByRole("button", { name: /Marchandises.*707/ })).toBeTruthy();
+    // Dite une fois, dans la carte.
     expect(screen.queryByText("cab.ecriture.reserve.nature_de_vente")).toBeNull();
+    expect(screen.getByText("cab.nature.compteAChoisir")).toBeTruthy();
+    expect(screen.getByText("refus.ecriture.nature_de_vente_a_choisir")).toBeTruthy();
+    const bouton = screen.getByRole("button", { name: "cab.ecriture.valider" });
+    expect((bouton as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("un avoir sans facture : la facture se choisit et se rattache en un geste", async () => {

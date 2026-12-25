@@ -922,6 +922,11 @@ export const en: Dict = {
   "pme.charges.estimation":
     "Estimate: these figures come from reading your documents; no accountant has reviewed them yet.",
   "refus.ecriture.nature_a_choisir": "Choose the nature of the purchase: its account is not known.",
+  "refus.ecriture.nature_de_vente_a_choisir":
+    "Choose the nature of the sale: its account is not known.",
+  "refus.vente.article_inconnu": "This item is not on the document.",
+  "refus.vente.nature_inconnue":
+    "This nature of sale does not exist in the document’s reference data.",
   "refus.charge.deja_comptabilisee":
     "This document is already booked: its nature can no longer be changed here.",
   "refus.charge.nature_illisible": "Write the nature in a few words, from 2 to 80 characters.",
@@ -946,6 +951,9 @@ export const en: Dict = {
   "cab.nature.changer": "Change",
   "cab.nature.garder": "Suggest this nature for this supplier’s next invoices",
   "cab.nature.compteAChoisir": "Account to choose",
+  "cab.nature_vente.titre": "Nature of the sale",
+  "cab.nature_vente.plusUtilisee": "The most used in this file",
+  "cab.nature_vente.garder": "Suggest this nature for this item",
   "cab.nature.piece": "The whole document",
   "cab.nature.ligne": "“{designation}”",
   "cab.nature.lignes": "{count} lines to specify",
@@ -2428,7 +2436,7 @@ export const en: Dict = {
   "reglages.compta.categorie.depasse": "Exceeds the maximum rate of decree 2008-492",
   "reglages.compta.nature_de_vente": "{libelle}: account {compte}",
   "reglages.compta.nature_de_vente.repli":
-    "fallback for a sale whose nature is not proved, and single account at the accountant’s choice",
+    "account of every sale when the accountant chooses a single account",
   "reglages.compta.depuis.champ": "Decisions apply from",
   "reglages.compta.depuis": "From {date}",
   "reglages.compta.option.nonAppliquee": "not yet applied by the engine",
@@ -3680,7 +3688,7 @@ export const en: Dict = {
     "Malica does not know what this invoice buys: the expense account is left to choose. Choose the nature of the purchase, or type the account.",
   "cab.ecriture.reserve.nature_de_vente": "Nature of the sale to be specified",
   "cab.ecriture.reserve.nature_de_vente.aide":
-    "The engine has not proved what the invoice sells (goods, services, ancillary activities): the sale is proposed to the fallback account of your chart. Check the sales account before validating, or change the entry.",
+    "Malica did not recognise what the invoice sells (goods, finished products, construction work, services, ancillary activities): the sales account is still to be chosen. Choose the nature before validating.",
   "cab.ecriture.reserve.droit_au_cout": "Cost-included duty to check",
   "cab.ecriture.reserve.droit_au_cout.aide":
     "The original invoice carries a duty included in the purchase cost (“FODEC 1%” setting) that none of its lines identifies any more. The credit note reverses it in full: its entry reverses every line of the invoice. Check the duty’s account before approving.",

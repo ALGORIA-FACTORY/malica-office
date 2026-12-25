@@ -25,6 +25,7 @@ import {
 } from "../bibliotheque.ts";
 
 import { lignesDesReleves, relevesDesPieces } from "./banque.ts";
+import { ventesANatureInconnue } from "../scan/nature-de-vente.ts";
 import { achatsANatureInconnue } from "../scan/proposition.ts";
 import { dec } from "./decimal.ts";
 import { retenirPourLaFile } from "./fenetre-de-la-file.ts";
@@ -339,7 +340,7 @@ export const supervision = {
               coalesce(ty.code = any($5::text[]), false) as est_un_releve,
               -- Le sens que la proposition retiendra : dit par une personne, sinon lu.
               coalesce(case when p.document_kind_statut = 'confirme' then p.document_kind end,
-                       cf.payload->>'document_kind') = 'facture_achat' as est_un_achat,
+                       cf.payload->>'document_kind') as sens,
               dem.objet as demande_objet,
               -- Le motif que le client a donné à sa demande (LEC-15) : le fait « demandee » le porte.
               dem.note as demande_motif,
@@ -486,19 +487,23 @@ export const supervision = {
       };
     };
 
-    // Un achat dont personne ne connaît la nature ne s'inscrit pas d'un geste : son compte est à
-    // choisir. Une instruction pour toute la file, sur les seules pièces à traiter sans écriture.
-    const natureInconnue = await achatsANatureInconnue(
-      db,
+    // Un achat ou une vente dont personne ne connaît la nature ne s'inscrit pas d'un geste : son
+    // compte est à choisir. Lu d'un bloc, sur les seules pièces à traiter sans écriture.
+    const aTraiter = (sens: string, { sansLesAvoirs = false } = {}) =>
       (rows as Record<string, unknown>[])
         .filter(
           (p) =>
-            p["est_un_achat"] === true &&
+            p["sens"] === sens &&
+            !(sansLesAvoirs && p["jugement_avoir"] === true) &&
             p["ecriture_id"] == null &&
             A_TRAITER.has(statutAuCabinet(p["status"] as string, p)),
         )
-        .map((p) => p["piece_id"] as string),
-    );
+        .map((p) => p["piece_id"] as string);
+    const natureInconnue = new Set([
+      ...(await achatsANatureInconnue(db, aTraiter("facture_achat"))),
+      // Un avoir reprend les comptes de sa facture : il n'attend pas de nature.
+      ...(await ventesANatureInconnue(db, aTraiter("facture_vente", { sansLesAvoirs: true }))),
+    ]);
 
     return (rows as Record<string, unknown>[])
       .map((p) => {
