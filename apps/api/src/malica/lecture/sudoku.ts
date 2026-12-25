@@ -1368,8 +1368,41 @@ export function resoudreLaPiece(
         (j.sortie.champs[t.champ]?.refs.length ?? 0) > 0 &&
         j.sortie.champs[t.champ]?.valeur !== "0",
     );
-  const premiere = prouvees.find(litLaRetenue) ?? prouvees[0]!;
-  if (prouvees.some((j) => empreinte(j.sortie) !== empreinte(premiere.sortie))) {
+  /*
+   * Avant elle, la variante qui respecte les LIBELLÉS imprimés : « Total TTC 357,000 », timbre
+   * 1,000, « Net à payer 358,000 » se prouve aussi avec 358,000 pour TTC, qui n'est pas le montant
+   * imprimé sous ce libellé (`ecarts_de_libelle`).
+   */
+  const ecarts = (j: (typeof prouvees)[number]) => j.sortie.ecarts_de_libelle?.length ?? 0;
+  const lesMoinsEcartees = Math.min(...prouvees.map(ecarts));
+  const fideles = prouvees.filter((j) => ecarts(j) === lesMoinsEcartees);
+  const premiere = fideles.find(litLaRetenue) ?? fideles[0]!;
+  /*
+   * Les montants que deux variantes disent TOUTES DEUX : les droits (timbre, FODEC) et la retenue.
+   * Le TTC et le net en découlent — chaque variante les somme exactement —, leur nom change avec
+   * la mise en page, et le libellé vient de trancher. Un droit absent vaut zéro ; un champ que la
+   * variante ne lit pas ne la contredit pas, ni une retenue qu'elle n'a pas trouvée.
+   */
+  const dit = (o: SortieDuSudoku, champ: string): string | null => {
+    const c = o.champs[champ];
+    if (c?.statut === "absent") return "0";
+    return c?.statut === "prouve" ? c.valeur : null;
+  };
+  const droits = Object.values(champsDesCharges(grille));
+  const retenues = roles.retenue.map((t) => t.champ);
+  const seContredisent = (a: SortieDuSudoku, b: SortieDuSudoku) =>
+    droits.some((ch) => {
+      const [va, vb] = [dit(a, ch), dit(b, ch)];
+      return va !== null && vb !== null && va !== vb;
+    }) ||
+    retenues.some((ch) => {
+      const [va, vb] = [dit(a, ch), dit(b, ch)];
+      return va !== null && vb !== null && va !== "0" && vb !== "0" && va !== vb;
+    });
+  if (
+    prouvees.some((j) => empreinte(j.sortie) !== empreinte(premiere.sortie)) ||
+    fideles.some((j) => seContredisent(j.sortie, premiere.sortie))
+  ) {
     return { ...premiere.sortie, issue: "ambigue", solutions: prouvees.length };
   }
   return { ...premiere.sortie, variante: premiere.variante };
@@ -1813,6 +1846,14 @@ export function champsLusAInscrire(
       return inst.map((i) =>
         ligne(champ, statutDe(champ, lu.statut, i.taux), i.valeur, i.refs, { instance: i.taux }),
       );
+  // Une valeur prouvée au prix d'un chiffre SUBSTITUÉ (« 7,000 » retenu 1,000) n'est pas ce que
+  // le jeton cité porte : elle s'inscrit signalée, à vérifier, jamais comme pleinement sûre.
+  const substituee = (champ: string, taux?: string): boolean =>
+    (sortie.lectures_faibles ?? []).some(
+      (f) => f.substituee && f.champ === champ && f.taux === taux,
+    );
+  const statutDe = (champ: string, statut: string, taux?: string): string =>
+    statut === "prouve" && substituee(champ, taux) ? "signale" : statut;
     }
     return [ligne(champ, statutDe(champ, lu.statut), lu.valeur, lu.refs)];
   });
@@ -1846,14 +1887,6 @@ export function champsLusAInscrire(
         const coupee = c.statut === "coupe";
         // Une désignation INCERTAINE, ou une ligne lue sans preuve : signalée, « lu, non
         // vérifié » (décision du 5 novembre 2026) — jamais inscrite comme prouvée.
-  // Une valeur prouvée au prix d'un chiffre SUBSTITUÉ (« 7,000 » retenu 1,000) n'est pas ce que
-  // le jeton cité porte : elle s'inscrit signalée, à vérifier, jamais comme pleinement sûre.
-  const substituee = (champ: string, taux?: string): boolean =>
-    (sortie.lectures_faibles ?? []).some(
-      (f) => f.substituee && f.champ === champ && f.taux === taux,
-    );
-  const statutDe = (champ: string, statut: string, taux?: string): string =>
-    statut === "prouve" && substituee(champ, taux) ? "signale" : statut;
         const nonVerifiee = c.statut === "incertain" || lignes.statut === "signale";
         // Une désignation n'est jamais PROUVÉE : aucun calcul ne vérifie un texte, et l'OCR en
         // lit de travers avec assurance (« Ø12 » lu « 012 » à 0,98 ; jeu des factures

@@ -91,6 +91,24 @@ describe("un total imprimé sous son libellé tranche", { skip: !(MOTEUR && BASE
       texteExact,
     );
 
+  it("le TTC imprimé avant le timbre reste le TTC, le net reste le net", () => {
+    const o = jouer(
+      pied([
+        ["Total HT", "300,000"],
+        ["TVA 19 %", "57,000"],
+        ["Total TTC", "357,000"],
+        ["Timbre fiscal", "1,000"],
+        // ce libellé nomme aussi un TTC : les deux mises en page se prouvent
+        ["Net à payer TTC", "358,000"],
+      ]),
+    );
+    assert.equal(o.issue, "prouvee", JSON.stringify(o));
+    assert.equal(o.champs["total_ttc"]?.valeur, "357000", JSON.stringify(o));
+    assert.equal(o.champs["droit_timbre"]?.valeur, "1000");
+    assert.equal(o.champs["net_a_payer"]?.valeur, "358000");
+    assert.equal(o.ecarts_de_libelle, undefined);
+  });
+
   it("un net à payer contradictoire signale la pièce et désigne l'écart", () => {
     const o = jouer(
       pied([
