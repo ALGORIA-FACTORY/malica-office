@@ -22,7 +22,13 @@ import { after, before, describe, it } from "node:test";
 
 import type { TvaV1 } from "@malica/socle/contracts/tva.v1";
 import { tvaDesExtraits } from "@malica/socle/engines/tva/des-extraits";
-import type { DeclarationTva, PropositionDePiece, TaxRate } from "@malica/socle/ports/repositories";
+import type {
+  DeclarationTva,
+  NaturesDeLaVente,
+  PropositionDePiece,
+  QueueItem,
+  TaxRate,
+} from "@malica/socle/ports/repositories";
 import pg from "pg";
 
 import { propositionDePiece } from "./scan/proposition.ts";
@@ -203,6 +209,15 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
     /** Le cabinet qualifie, au bouton, le timbre que l'avoir a imprimé. */
     const qualifier = (id: string, qualification: string) =>
       rpc(expert, "office.qualifierLeTimbre", id, qualification) as Promise<PropositionDePiece>;
+    const natures = (id: string) =>
+      rpc(expert, "office.naturesDeLaVente", id, "fr") as Promise<NaturesDeLaVente>;
+    const choisir = (id: string, designation: string | null, nature: string, garder: boolean) =>
+      rpc(expert, "office.choisirLaNatureDeVente", id, designation, nature, garder);
+    /** Ce que la file du cabinet dit de la pièce : sa nature est-elle à choisir ? */
+    const aChoisirDansLaFile = async (id: string) =>
+      ((await rpc(expert, "supervision.queue", cabinet, pme)) as QueueItem[]).find(
+        (q) => q.pieceId === id,
+      )?.natureAChoisir;
     const arreter = (code: string, valeur: string) =>
       rpc(expert, "parametrage.arreterReglagesComptables", {
         cabinetId: cabinet,
@@ -257,6 +272,9 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
       valider,
       qualifier,
       arreter,
+      natures,
+      choisir,
+      aChoisirDansLaFile,
       m,
     };
   };
@@ -381,18 +399,18 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
     );
   });
 
-  it("une nature inconnue : le compte de repli, et la réserve « nature de la vente à préciser »", async () => {
+  it("une nature inconnue : le compte à choisir, et la réserve « nature de la vente à préciser »", async () => {
     const s = await monter();
     const id = await s.piece("facture_vente", {
       numero: `V-${s.m}-4`,
       articles: [{ designation: "Médicament vétérinaire" }],
     });
     const p = await s.proposition(id);
-    assert.deepEqual(s.lignes(p), vente([[compte["VENTE_PRODUITS_FINIS"]!, "1234.560"]]));
+    assert.deepEqual(s.lignes(p), vente([["", "1234.560"]]));
     assert.deepEqual(p.ok && p.reserves, [
       { code: "nature_de_vente", raison: "inconnue", articles: ["Médicament vétérinaire"] },
     ]);
-    // Une facture mêlée que les articles ne ventilent pas : le repli, et la raison.
+    // Une facture mêlée que les articles ne ventilent pas : aucun compte, et la raison.
     const melee = await s.piece("facture_vente", {
       numero: `V-${s.m}-5`,
       articles: [
@@ -401,9 +419,149 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
       ],
     });
     const q = await s.proposition(melee);
-    assert.deepEqual(s.lignes(q), vente([[compte["VENTE_PRODUITS_FINIS"]!, "1234.560"]]));
+    assert.deepEqual(s.lignes(q), vente([["", "1234.560"]]));
     const reserve = q.ok ? q.reserves?.[0] : undefined;
     assert.equal(reserve?.code === "nature_de_vente" && reserve.raison, "non_ventilable");
+  });
+
+  /** 25 décembre 2026 : le 701 ne convient qu'à un bien que la société a fabriqué. */
+  it("la comptabilité choisit la nature : ni validation avant, ni question la fois suivante", async () => {
+    const s = await monter();
+    const kit = [{ designation: "Kit Zéphyr 12" }];
+    const id = await s.piece("facture_vente", { numero: `V-${s.m}-20`, articles: kit });
+    const p = await s.proposition(id);
+    assert.ok(p.ok);
+    await assert.rejects(
+      rpc(s.expert, "office.valider", id, p.empreinte),
+      /refus\.ecriture\.nature_de_vente_a_choisir/,
+    );
+    assert.equal(await s.aChoisirDansLaFile(id), true);
+
+    const avant = await s.natures(id);
+    assert.deepEqual(avant.lignes, [
+      { designation: "Kit Zéphyr 12", nature: null, source: null, pourLArticle: false },
+    ]);
+    // Aucune vente au dossier : aucune nature n'est dite la plus utilisée. Les travaux sont offerts.
+    assert.ok(avant.natures.every((x) => !x.laPlusUtilisee));
+    assert.equal(avant.natures.find((x) => x.code === "travaux")?.compte, compte["VENTE_TRAVAUX"]);
+
+    await s.choisir(id, "Kit Zéphyr 12", "marchandises", true);
+    assert.deepEqual(
+      s.lignes(await s.proposition(id)),
+      vente([[compte["VENTE_MARCHANDISES"]!, "1234.560"]]),
+    );
+    assert.equal(await s.aChoisirDansLaFile(id), false);
+    await s.valider(id);
+    // Comptabilisée : la nature ne se change plus.
+    await assert.rejects(
+      s.choisir(id, "Kit Zéphyr 12", "travaux", false),
+      /refus\.charge\.deja_comptabilisee/,
+    );
+
+    // Le même article, écrit autrement : « comme la dernière fois ».
+    const suivante = await s.piece("facture_vente", {
+      numero: `V-${s.m}-21`,
+      articles: [{ designation: "KIT  zéphyr 12" }],
+    });
+    const q = await s.proposition(suivante);
+    assert.deepEqual(s.lignes(q), vente([[compte["VENTE_MARCHANDISES"]!, "1234.560"]]));
+    assert.equal(q.ok && q.reserves, undefined);
+    const apres = await s.natures(suivante);
+    assert.equal(apres.lignes[0]!.source, "habitude");
+    // Une vente comptabilisée au 707 : c'est la plus utilisée, et la première.
+    assert.deepEqual(
+      [apres.natures[0]!.code, apres.natures[0]!.laPlusUtilisee],
+      ["marchandises", true],
+    );
+    // Changée pour cette facture seule : l'habitude reste.
+    await s.choisir(suivante, "KIT  zéphyr 12", "produits_finis", false);
+    assert.deepEqual(
+      s.lignes(await s.proposition(suivante)),
+      vente([[compte["VENTE_PRODUITS_FINIS"]!, "1234.560"]]),
+    );
+    const troisieme = await s.piece("facture_vente", { numero: `V-${s.m}-22`, articles: kit });
+    assert.equal((await s.natures(troisieme)).lignes[0]!.nature, "marchandises");
+    // Retenue, puis décochée sur la même facture : ce choix-là ne se propose plus.
+    await s.choisir(troisieme, "Kit Zéphyr 12", "travaux", true);
+    assert.equal((await s.natures(suivante)).lignes[0]!.source, "personne");
+    const quatrieme = await s.piece("facture_vente", { numero: `V-${s.m}-27`, articles: kit });
+    assert.equal((await s.natures(quatrieme)).lignes[0]!.nature, "travaux");
+    await s.choisir(troisieme, "Kit Zéphyr 12", "travaux", false);
+    assert.equal((await s.natures(quatrieme)).lignes[0]!.nature, "marchandises");
+  });
+
+  it("deux articles, un seul reconnu : l'autre garde sa part, sans compte", async () => {
+    const s = await monter();
+    const id = await s.piece("facture_vente", {
+      numero: `V-${s.m}-23`,
+      articles: [
+        { designation: "Prestation de maintenance", total_ht: "1000.000" },
+        { designation: "Kit Zéphyr 12", total_ht: "234.560" },
+      ],
+    });
+    const p = await s.proposition(id);
+    assert.deepEqual(
+      s.lignes(p),
+      vente([
+        ["", "234.560"],
+        [compte["VENTE_ETUDES_PRESTATIONS"]!, "1000.000"],
+      ]),
+    );
+    assert.deepEqual(p.ok && p.reserves, [
+      { code: "nature_de_vente", raison: "inconnue", articles: ["Kit Zéphyr 12"] },
+    ]);
+    // Le 701 choisi à la main reste possible : il n'est plus le défaut, il est un choix.
+    await s.choisir(id, "Kit Zéphyr 12", "produits_finis", false);
+    assert.deepEqual(
+      s.lignes(await s.proposition(id)),
+      vente([
+        [compte["VENTE_PRODUITS_FINIS"]!, "234.560"],
+        [compte["VENTE_ETUDES_PRESTATIONS"]!, "1000.000"],
+      ]),
+    );
+  });
+
+  it("sans article, ou sans répartition prouvée : une nature vaut pour toute la pièce", async () => {
+    const s = await monter();
+    const nue = await s.piece("facture_vente", { numero: `V-${s.m}-24`, articles: [] });
+    const p = await s.proposition(nue);
+    assert.deepEqual(s.lignes(p), vente([["", "1234.560"]]));
+    assert.equal(await s.aChoisirDansLaFile(nue), true);
+    await s.choisir(nue, null, "travaux", true);
+    assert.deepEqual(
+      s.lignes(await s.proposition(nue)),
+      vente([[compte["VENTE_TRAVAUX"]!, "1234.560"]]),
+    );
+    const melee = await s.piece("facture_vente", {
+      numero: `V-${s.m}-25`,
+      articles: [
+        { designation: "Prestation de maintenance", total_ht: "1000.000" },
+        { designation: "Cartouche d'encre noire" },
+      ],
+    });
+    await s.choisir(melee, null, "prestations", false);
+    assert.deepEqual(
+      s.lignes(await s.proposition(melee)),
+      vente([[compte["VENTE_ETUDES_PRESTATIONS"]!, "1234.560"]]),
+    );
+  });
+
+  it("la porte refuse : un autre cabinet, un article absent, une nature inconnue, la société", async () => {
+    const s = await monter();
+    const id = await s.piece("facture_vente", {
+      numero: `V-${s.m}-26`,
+      articles: [{ designation: "Kit Zéphyr 12" }],
+    });
+    const de = (u: Utilisateur, designation: string, nature: string) =>
+      rpc(u, "office.choisirLaNatureDeVente", id, designation, nature, false);
+    await assert.rejects(de(s.etranger, "Kit Zéphyr 12", "travaux"), /refus\.introuvable\.piece/);
+    await assert.rejects(de(s.dirigeant, "Kit Zéphyr 12", "travaux"), /refus\.introuvable\.piece/);
+    await assert.rejects(de(s.expert, "Autre chose", "travaux"), /refus\.vente\.article_inconnu/);
+    await assert.rejects(de(s.expert, "Kit Zéphyr 12", "loyer"), /refus\.vente\.nature_inconnue/);
+    await assert.rejects(
+      rpc(s.etranger, "office.naturesDeLaVente", id, "fr"),
+      /refus\.introuvable\.piece/,
+    );
   });
 
   it("l'option « un compte unique » : toute vente au compte du cabinet, sans réserve", async () => {
@@ -571,7 +729,8 @@ describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, 
     const s = await monter();
     const reserves = async (rang: number, designation: string) => {
       const facture = `F-${s.m}-R${rang}`;
-      await s.valider(await s.piece("facture_vente", { numero: facture }));
+      const articles = [{ designation: "Farine de blé, sac 50 kg" }];
+      await s.valider(await s.piece("facture_vente", { numero: facture, articles }));
       const p = await s.proposition(
         await s.piece("facture_vente", {
           titre: `AVOIR N° AV-${s.m}-R${rang}`,

@@ -890,6 +890,9 @@ export const ar: Dict = {
   "pme.charges.disclaimer": "أُنبّه وأسأل، ولا أُغيّر أي قيد أبدًا.",
   "pme.charges.estimation": "تقدير: هذه الأرقام مأخوذة من قراءة وثائقك، ولم يراجعها أي محاسب بعد.",
   "refus.ecriture.nature_a_choisir": "اختر طبيعة الشراء: حسابها غير معروف.",
+  "refus.ecriture.nature_de_vente_a_choisir": "اختر طبيعة البيع: حسابها غير معروف.",
+  "refus.vente.article_inconnu": "هذا الصنف غير موجود في الوثيقة.",
+  "refus.vente.nature_inconnue": "طبيعة البيع هذه غير موجودة في مرجع الوثيقة.",
   "refus.charge.deja_comptabilisee": "هذه الوثيقة مسجلة محاسبيا: لا يمكن تغيير طبيعتها هنا.",
   "refus.charge.nature_illisible": "اكتب الطبيعة في بضع كلمات، من 2 إلى 80 حرفا.",
   "pme.charges.aClasser": "للتصنيف",
@@ -913,6 +916,9 @@ export const ar: Dict = {
   "cab.nature.changer": "تغيير",
   "cab.nature.garder": "اقتراح هذه الطبيعة لفواتير هذا المزود القادمة",
   "cab.nature.compteAChoisir": "حساب للاختيار",
+  "cab.nature_vente.titre": "طبيعة البيع",
+  "cab.nature_vente.plusUtilisee": "الأكثر استعمالا في هذا الملف",
+  "cab.nature_vente.garder": "اقتراح هذه الطبيعة لهذا الصنف",
   "cab.nature.piece": "الوثيقة كاملة",
   "cab.nature.ligne": "« {designation} »",
   "cab.nature.lignes": "{count} أسطر يجب تحديدها",
@@ -2361,8 +2367,7 @@ export const ar: Dict = {
   "reglages.compta.categorie.max": "النسبة القصوى {max} %",
   "reglages.compta.categorie.depasse": "تتجاوز النسبة القصوى للأمر 2008-492",
   "reglages.compta.nature_de_vente": "{libelle}: الحساب {compte}",
-  "reglages.compta.nature_de_vente.repli":
-    "احتياطي لبيع لا تثبت طبيعته، وحساب وحيد باختيار المحاسبة",
+  "reglages.compta.nature_de_vente.repli": "حساب كل بيع عندما تختار المحاسبة حسابا وحيدا",
   "reglages.compta.depuis.champ": "تسري القرارات ابتداء من",
   "reglages.compta.depuis": "ابتداء من {date}",
   "reglages.compta.option.nonAppliquee": "لم يطبقه المحرك بعد",
@@ -3490,7 +3495,7 @@ export const ar: Dict = {
     "لا يعرف ماليكا ما الذي تشتريه هذه الفاتورة: يبقى حساب المصروف للاختيار. اختر طبيعة الشراء أو أدخل الحساب.",
   "cab.ecriture.reserve.nature_de_vente": "طبيعة البيع يجب تحديدها",
   "cab.ecriture.reserve.nature_de_vente.aide":
-    "لم يُثبت المحرك ما تبيعه الفاتورة (بضائع، خدمات، أنشطة ملحقة): البيع مقترح في الحساب الاحتياطي لمخططك. تحقق من حساب المبيعات قبل المصادقة، أو عدّل القيد.",
+    "لم تتعرف ماليكا على ما تبيعه الفاتورة (بضائع، منتجات تامة، أشغال، خدمات، أنشطة ملحقة): يبقى حساب البيع للاختيار. اختر الطبيعة قبل المصادقة.",
   "cab.ecriture.reserve.droit_au_cout": "معلوم مُدرج في الكلفة يجب التحقق منه",
   "cab.ecriture.reserve.droit_au_cout.aide":
     "تحمل الفاتورة الأصلية معلوما مُدرجا في كلفة الشراء (إعداد «معلوم صندوق تنمية القدرة التنافسية 1 %») لم يعد أي سطر من أسطرها يدلّ عليه. يعكس الإشعار الدائن الفاتورة كاملة: يعكس قيده كل سطر من أسطر الفاتورة. تحقق من حساب المعلوم قبل المصادقة.",

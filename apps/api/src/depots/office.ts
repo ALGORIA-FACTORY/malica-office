@@ -19,6 +19,7 @@ import type {
   CoursDeChange,
   DerogationDeCours,
   FactureARattacher,
+  NaturesDeLaVente,
   PropositionDePiece,
 } from "@malica/socle/ports/repositories";
 
@@ -45,6 +46,7 @@ import {
   type HypotheseDuMois,
   type MoisDeTvaDuDossier,
 } from "../scan/mois-de-tva.ts";
+import { naturesDeLaVente } from "../scan/nature-de-vente.ts";
 import { propositionDePiece, propositionHorsDuReferentiel } from "../scan/proposition.ts";
 import { propositionDeReglement } from "../scan/reglement.ts";
 import { rejugerALOuverture, rejugerLesPieces, type BilanDuRejeu } from "../scan/rejeu.ts";
@@ -308,9 +310,15 @@ function versEcriture(r: Record<string, unknown>, lignes: Map<string, Ligne[]>) 
 
 type Proposee = Awaited<ReturnType<typeof propositionDePiece>>;
 
-/** Une ligne de l'écriture attend son compte : la nature de l'achat n'est pas choisie. */
-const natureAChoisir = (r: Extract<PropositionDePiece, { ok: true }>): boolean =>
-  r.proposition.lignes.some((l) => l.account_code === COMPTE_A_CHOISIR);
+/** Une ligne attend son compte : la nature de l'achat ou de la vente n'est pas choisie. */
+const exigerLaNature = (r: Extract<PropositionDePiece, { ok: true }>): void => {
+  if (!r.proposition.lignes.some((l) => l.account_code === COMPTE_A_CHOISIR)) return;
+  throw refusMetier(
+    r.reserves?.some((x) => x.code === "nature_de_vente")
+      ? "refus.ecriture.nature_de_vente_a_choisir"
+      : "refus.ecriture.nature_a_choisir",
+  );
+};
 
 /**
  * L'empreinte d'une proposition : ce que l'écran montre au comptable (journal,
@@ -538,7 +546,7 @@ export const office = {
     await rejugerALOuverture(db, pieceId);
     const r = await propositionDePiece(db, pieceId, dateSaisie);
     if (!r.ok) throw Object.assign(new Error(r.raison), { code: "22023" });
-    if (natureAChoisir(r)) throw refusMetier("refus.ecriture.nature_a_choisir");
+    exigerLaNature(r);
     return office.propose(db, {
       pieceId,
       journal: r.proposition.journal,
@@ -583,9 +591,9 @@ export const office = {
     if (!r.ok) throw refusMetier(r.raison);
     if (empreinte === null || empreinteDe(r) !== empreinte)
       throw refusMetier("refus.proposition.changee");
-    // La nature d'un achat se choisit : la comptabilité ne valide pas un compte que personne
-    // n'a dit (24 décembre 2026).
-    if (natureAChoisir(r)) throw refusMetier("refus.ecriture.nature_a_choisir");
+    // La nature d'un achat ou d'une vente se choisit : la comptabilité ne valide pas un compte
+    // que personne n'a dit (24 et 25 décembre 2026).
+    exigerLaNature(r);
     /*
      * Un avoir que le numéro imprimé a lié à sa facture : le lien devient un
      * FAIT au moment où l'écriture le prend pour acquis (`avoirs_rattaches`).
@@ -624,6 +632,31 @@ export const office = {
     if (await ecritureVivante(db, pieceId)) throw refusMetier("refus.timbre.ecriture_vivante");
     await db.query(`select public.timbre_d_avoir_qualifier($1, $2)`, [pieceId, qualification]);
     return office.propositionDePiece(db, pieceId);
+  },
+
+  /** La nature de chaque article d'une vente, et celles que la comptabilité peut choisir. */
+  async naturesDeLaVente(db: Requete, pieceId: string, locale = "fr"): Promise<NaturesDeLaVente> {
+    return naturesDeLaVente(db, pieceId, locale);
+  },
+
+  /**
+   * CHOISIR LA NATURE D'UNE VENTE (25 décembre 2026) : pour un article (`designation`), ou pour
+   * toute la pièce (nulle). La base décide de qui le peut et refuse une pièce déjà comptabilisée
+   * (`public.vente_classer`). `pourLArticle` : la nature se propose aux prochaines ventes du même
+   * article.
+   */
+  async choisirLaNatureDeVente(
+    db: Requete,
+    pieceId: string,
+    designation: string | null,
+    nature: string,
+    pourLArticle = false,
+  ): Promise<{ id: string }> {
+    const { rows } = await db.query<{ id: string }>(
+      "select public.vente_classer($1, $2, $3, $4) as id",
+      [pieceId, designation, nature, pourLArticle === true],
+    );
+    return { id: rows[0]!.id };
   },
 
   /** Les qualifications du timbre d'un avoir, dans leur ordre, et leurs mots (`ref`). */

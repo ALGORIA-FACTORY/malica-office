@@ -46,6 +46,7 @@ import { CoursDeLaPiece } from "@/components/malica/cours-de-change";
 import { AjouterUneLigne, GrilleDEcriture } from "@/components/malica/grille-d-ecriture";
 import type { RetourEnvoye } from "@/components/malica/envoye";
 import { NatureDeLAchat } from "@/components/malica/nature-de-l-achat";
+import { NatureDeLaVente } from "@/components/malica/nature-de-la-vente";
 import { RetournerAuClient } from "@/components/malica/retourner-au-client";
 import { useI18n, type MessageKey } from "@/i18n";
 import {
@@ -312,12 +313,14 @@ export function EcritureDuCabinet({
    */
   const horsPlan = compteHorsPlan(plan, saisie.lignes);
   /*
-   * L'achat dont personne ne connaît la nature : la proposition laisse son compte à choisir. La
+   * L'achat ou la vente dont personne ne connaît la nature : son compte reste à choisir. La
    * carte de la nature le pose ; le taper à la main reste possible (l'écriture part « forcée »).
    */
   const reserveDeNature =
     vivante === null && proposition?.ok
-      ? (proposition.reserves ?? []).find((r) => r.code === "nature_de_charge")
+      ? (proposition.reserves ?? []).find(
+          (r) => r.code === "nature_de_charge" || r.code === "nature_de_vente",
+        )
       : undefined;
   const compteAChoisir =
     reserveDeNature !== undefined &&
@@ -352,7 +355,11 @@ export function EcritureDuCabinet({
                   : typeAEtablir && !type
                     ? t("refus.inscription.type_inconnu")
                     : compteAChoisir
-                      ? t("refus.ecriture.nature_a_choisir")
+                      ? t(
+                          reserveDeNature?.code === "nature_de_vente"
+                            ? "refus.ecriture.nature_de_vente_a_choisir"
+                            : "refus.ecriture.nature_a_choisir",
+                        )
                       : controle.defaut
                         ? t(`refus.ecriture.${controle.defaut}`)
                         : null;
@@ -692,14 +699,13 @@ export function EcritureDuCabinet({
       ) : null}
 
       {/*
-       * Ce que la proposition porte en réserve : la nature d'une vente que le
-       * Socle n'a pas prouvée (le compte de repli), un timbre au tarif d'une
+       * Ce que la proposition porte en réserve : un timbre au tarif d'une
        * catégorie d'émetteur que rien ne confirme, ou le mois de TVA à vérifier. Un mot ; le détail dans le i.
        */}
       {vivante === null && proposition?.ok
         ? (proposition.reserves ?? [])
-            // La nature d'un achat se choisit dans sa carte, plus bas : la dire deux fois n'aide pas.
-            .filter((r) => r.code !== "nature_de_charge")
+            // La nature se choisit dans sa carte, plus bas : la dire deux fois n'aide pas.
+            .filter((r) => r !== reserveDeNature)
             .map((r) => (
               <p
                 key={r.code}
@@ -744,7 +750,7 @@ export function EcritureDuCabinet({
 
       {vivante === null &&
       proposition?.ok &&
-      (reserveDeNature !== undefined || typeActuel === "facture_achat") ? (
+      (reserveDeNature?.code === "nature_de_charge" || typeActuel === "facture_achat") ? (
         <NatureDeLAchat
           pieceId={pieceId}
           pieceEntiere={
@@ -752,6 +758,15 @@ export function EcritureDuCabinet({
             "raison" in reserveDeNature &&
             reserveDeNature.raison === "non_ventilable"
           }
+          onChoisie={relire}
+        />
+      ) : null}
+      {vivante === null &&
+      proposition?.ok &&
+      (reserveDeNature?.code === "nature_de_vente" || typeActuel === "facture_vente") ? (
+        <NatureDeLaVente
+          pieceId={pieceId}
+          aPreciser={reserveDeNature?.code === "nature_de_vente"}
           onChoisie={relire}
         />
       ) : null}

@@ -976,6 +976,11 @@ export const fr = {
     "Estimation : ces chiffres viennent de la lecture de vos pièces ; aucun comptable ne les a encore repris.",
   "refus.ecriture.nature_a_choisir":
     "Choisissez la nature de l’achat : son compte n’est pas connu.",
+  "refus.ecriture.nature_de_vente_a_choisir":
+    "Choisissez la nature de la vente : son compte n’est pas connu.",
+  "refus.vente.article_inconnu": "Cet article ne figure pas sur la pièce.",
+  "refus.vente.nature_inconnue":
+    "Cette nature de vente n’existe pas dans le référentiel de la pièce.",
   "refus.charge.deja_comptabilisee":
     "Cette pièce est déjà comptabilisée : sa nature ne se change plus ici.",
   "refus.charge.nature_illisible": "Écrivez la nature en quelques mots, de 2 à 80 caractères.",
@@ -1000,6 +1005,9 @@ export const fr = {
   "cab.nature.changer": "Changer",
   "cab.nature.garder": "Proposer cette nature aux prochaines factures de ce fournisseur",
   "cab.nature.compteAChoisir": "Compte à choisir",
+  "cab.nature_vente.titre": "Nature de la vente",
+  "cab.nature_vente.plusUtilisee": "La plus utilisée dans ce dossier",
+  "cab.nature_vente.garder": "Proposer cette nature pour cet article",
   "cab.nature.piece": "Toute la pièce",
   "cab.nature.ligne": "« {designation} »",
   "cab.nature.lignes": "{count} lignes à préciser",
@@ -2505,7 +2513,7 @@ export const fr = {
   "reglages.compta.categorie.depasse": "Dépasse le taux maximal du décret 2008-492",
   "reglages.compta.nature_de_vente": "{libelle} : compte {compte}",
   "reglages.compta.nature_de_vente.repli":
-    "repli d’une vente dont la nature ne se prouve pas, et compte unique au choix de la comptabilité",
+    "compte de toute vente quand la comptabilité choisit un compte unique",
   "reglages.compta.depuis.champ": "Les décisions valent à partir du",
   "reglages.compta.depuis": "Depuis le {date}",
   "reglages.compta.option.nonAppliquee": "pas encore appliqué par le Socle",
@@ -3792,7 +3800,7 @@ export const fr = {
     "Malica ne sait pas ce que la facture achète : le compte de charge reste à choisir. Choisissez la nature de l’achat, ou saisissez le compte.",
   "cab.ecriture.reserve.nature_de_vente": "Nature de la vente à préciser",
   "cab.ecriture.reserve.nature_de_vente.aide":
-    "Le Socle n’a pas prouvé ce que la facture vend (marchandises, prestations, activités annexes) : la vente est proposée au compte de repli de votre plan. Vérifiez le compte de vente avant de valider, ou modifiez l’écriture.",
+    "Malica n’a pas reconnu ce que la facture vend (marchandises, produits finis, travaux, prestations, activités annexes) : le compte de vente reste à choisir. Choisissez la nature avant de valider.",
   "cab.ecriture.reserve.droit_au_cout": "Droit au coût à vérifier",
   "cab.ecriture.reserve.droit_au_cout.aide":
     "La facture d’origine porte un droit au coût d’achat (réglage « FODEC 1 % ») qu’aucune de ses lignes ne désigne plus. L’avoir la reprend en entier : son écriture contre-passe chaque ligne de la facture. Vérifiez le compte du droit avant de valider.",

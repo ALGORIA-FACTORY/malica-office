@@ -343,6 +343,7 @@
   "office": [
     "book",
     "bookedExtracts",
+    "choisirLaNatureDeVente",
     "contrePasserLEcritureDuConfrere",
     "coursDeChange",
     "dejaComptabilisee",
@@ -352,6 +353,7 @@
     "facturesARattacher",
     "forcer",
     "inscrireLeReglement",
+    "naturesDeLaVente",
     "periodeLignes",
     "propose",
     "proposerDepuisPiece",

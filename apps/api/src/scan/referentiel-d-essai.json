@@ -447,6 +447,14 @@
       "repli": true,
       "exigibilite": "livraison",
       "motifs": []
+    },
+    {
+      "code": "travaux",
+      "compte": "704",
+      "rang": 5,
+      "repli": false,
+      "exigibilite": "livraison",
+      "motifs": []
     }
   ],
   "change": {
