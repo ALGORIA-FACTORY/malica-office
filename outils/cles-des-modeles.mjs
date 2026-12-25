@@ -17,7 +17,12 @@ export function fournisseurs(env) {
   // Seule l'origine compte, comme dans l'API (`origineQwen`) : le réglage porte parfois un chemin.
   const origine = URL.parse(env.QWEN_BASE_URL ?? "")?.origin;
   return [
-    { nom: "QWEN_API_KEY", url: origine && `${origine}/compatible-mode/v1/models`, entetes: porteur, requis: true },
+    {
+      nom: "QWEN_API_KEY",
+      url: origine && `${origine}/compatible-mode/v1/models`,
+      entetes: porteur,
+      requis: true,
+    },
     {
       nom: "DEEPSEEK_API_KEY",
       url: "https://api.deepseek.com/models",
