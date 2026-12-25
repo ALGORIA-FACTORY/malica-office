@@ -12,7 +12,10 @@
  * motif, parce qu'un retour sans motif n'apprend rien à celui qui l'a demandé. Une adresse
  * sans identifiant valide n'interroge pas la base.
  */
-import type { QualificationDeRetenue } from "@malica/socle/use-cases/retenue-au-reglement";
+import {
+  completerLaQualification,
+  type QualificationDeRetenue,
+} from "@malica/socle/use-cases/retenue-au-reglement";
 import type { Citation, QueueItem } from "@malica/socle/ports/repositories";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -36,6 +39,8 @@ import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context"
 import { DocumentView } from "@/components/malica/document-view";
 import { ControlesComptables } from "@/components/malica/controles-comptables";
 import { CoursDuReglement } from "@/components/malica/cours-de-change";
+import { LignesDEcriture } from "@/components/malica/lignes-d-ecriture";
+import { ReevaluationALaCloture } from "@/components/malica/reevaluation-a-la-cloture";
 import { CeQueDitLaFacture, type Reperage } from "@/components/malica/valeur-situee";
 import { DoutesDeLecture } from "@/components/malica/doutes-de-lecture";
 import { deviseAConfirmer } from "@/lib/devise-de-la-piece";
@@ -65,11 +70,13 @@ import {
   SectionTitle,
 } from "@/components/malica/office-ui";
 import { useLimiteDuMotif } from "@/hooks/use-limite-du-motif";
+import { useReevaluation } from "@/hooks/use-reevaluation";
 import { jourDeLEcriture } from "@/lib/jour-de-l-ecriture";
 import { useI18n, type Locale, type MessageKey } from "@/i18n";
 import { sensDUneLigneDeReglement } from "@/lib/sens-d-un-reglement";
 import { dateEnChiffres, momentDeLEnvoi, montant, montantEtDevise, quantite } from "@/lib/lisible";
 import { reponsesAuDernierRetour } from "@/lib/retour-du-cabinet";
+import { D } from "@malica/socle/domain/decimal";
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
 import { office } from "@/verticals/malica-office/composition";
 import { depuisUniteMineure } from "@malica/socle/somme-decimale";
@@ -135,14 +142,6 @@ export const Route = createFileRoute("/_authenticated/cabinet/piece/$pieceId")({
 });
 
 const OU = "routes/_authenticated/cabinet.piece.$pieceId";
-
-/** Le libellé que le plan donne à ce compte — officiel, extension, ou du cabinet. */
-function libelleDuCompte(plan: readonly CompteDuPlan[], code: string): string | null {
-  const propre = code.trim();
-  if (!propre) return null;
-  const comptes = plan.filter((c) => c.code === propre);
-  return comptes.find((c) => c.origine === "cabinet")?.libelle ?? comptes[0]?.libelle ?? null;
-}
 
 /** Les onglets de la colonne de droite, dans l'ordre de la maquette ; les contrôles en dernier. */
 type OngletDeLaRevue =
@@ -409,6 +408,8 @@ function CabinetReviewDeLaPiece() {
     queryKey: ["paiements", pieceId],
     queryFn: () => office().capture.paiementsDUnePiece(pieceId),
   });
+  // Une facture en devise ouverte à la dernière clôture : sa réévaluation suit ses règlements.
+  const reevaluation = useReevaluation(pieceId);
   // Vivant : tout règlement qui porte encore un effet, ou un geste (l'annulation à inscrire).
   const vivants = (paiements.data ?? [])
     .filter((p) => !p.eteint || p.annulationAInscrire)
@@ -893,7 +894,7 @@ function CabinetReviewDeLaPiece() {
           },
         ]),
     // Une pièce de chemise n'a de règlements que si l'on y en a joint.
-    ...(vueDeLaChemise && nombreDeReglements === 0
+    ...(vueDeLaChemise && nombreDeReglements === 0 && !reevaluation.data
       ? []
       : [
           {
@@ -1433,7 +1434,7 @@ function CabinetReviewDeLaPiece() {
               aria-labelledby="revue-onglet-reglements"
               className="space-y-3"
             >
-              {nombreDeReglements === 0 ? (
+              {nombreDeReglements === 0 && !reevaluation.data ? (
                 <EmptyState>{t("cab.review.reglements.vide")}</EmptyState>
               ) : null}
               {(paiements.data ?? []).length > 0 ? (
@@ -1560,6 +1561,14 @@ function CabinetReviewDeLaPiece() {
                     </button>
                   ) : null}
                 </>
+              ) : null}
+
+              {reevaluation.data ? (
+                <ReevaluationALaCloture
+                  pieceId={pieceId}
+                  reevaluation={reevaluation.data}
+                  plan={plan.data ?? []}
+                />
               ) : null}
 
               {/*
@@ -1810,55 +1819,6 @@ function AnnulationAInscrire({
   );
 }
 
-/** Les lignes d'une écriture de règlement, ou de sa contre-passation. */
-function LignesDEcriture({
-  lignes,
-  plan,
-  locale,
-}: {
-  lignes: ReadonlyArray<{
-    compte: string;
-    libelle: string;
-    debit: string;
-    credit: string;
-    sens: MessageKey | null;
-  }>;
-  plan: readonly CompteDuPlan[];
-  locale: Locale;
-}) {
-  const { t } = useI18n();
-  return (
-    <table className="cb-rv-table">
-      <thead>
-        <tr>
-          <th scope="col">{t("pme.journal.account")}</th>
-          <th scope="col">{t("pme.journal.debit")}</th>
-          <th scope="col">{t("pme.journal.credit")}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {lignes.map((l, i) => (
-          <tr key={i}>
-            <td>
-              <LigneDuCompte
-                code={l.compte}
-                intitule={libelleDuCompte(plan, l.compte)}
-                libelle={l.libelle}
-              />
-              {l.sens ? <span className="cb-ecr-sens-note">{t(l.sens)}</span> : null}
-            </td>
-            {[l.debit, l.credit].map((m, k) => (
-              <td key={k} className="num" dir="ltr">
-                {Number(m) > 0 ? montant(m, locale) : ""}
-              </td>
-            ))}
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
 function EcritureDuReglement({
   paiementId,
   pieceId,
@@ -1881,6 +1841,8 @@ function EcritureDuReglement({
   const [base, setBase] = useState("");
   const [tva, setTva] = useState("");
   const [assietteIR, setAssietteIR] = useState("");
+  const [convention, setConvention] = useState("");
+  const [codeTva, setCodeTva] = useState("");
   const [justification, setJustification] = useState("");
   // Sous le seuil, rien n'est demandé ; le comptable peut quand même déclarer
   // une retenue sans seuil (honoraires, loyers, non-résidents).
@@ -1918,6 +1880,7 @@ function EcritureDuReglement({
         qc.invalidateQueries({ queryKey: ["ecritures", pieceId] }),
         qc.invalidateQueries({ queryKey: ["reglement", paiementId] }),
         qc.invalidateQueries({ queryKey: ["paiements", pieceId] }),
+        qc.invalidateQueries({ queryKey: ["reevaluation", pieceId] }),
       ]);
     },
   });
@@ -1940,15 +1903,37 @@ function EcritureDuReglement({
       </div>
     );
 
+  const choisis = r.tauxDisponibles.filter((x) => codes.includes(x.code));
+  const tvaDue = choisis.some((x) => x.base === "tva_due");
+  // Le taux de TVA manque : rien ne se calcule, et le bouton attend.
+  const tauxDeTvaManque = tvaDue && codeTva === "";
+  const deviseReglee = r.change?.devise ?? r.ecriture.devise;
   const saisie = qualificationSaisie({
     codes,
     base: base || r.ttc || "",
     tva,
     assietteIR,
+    convention: choisis.some((x) => x.conventionnable) ? convention : "",
+    codeTva: tvaDue ? codeTva : "",
+    attend: tauxDeTvaManque,
     justification,
     paye: r.paye,
     motifExige: r.retenue.cas === "a_confirmer",
   });
+
+  // La base que le Socle propose avec la TVA due : le même calcul que le sien, montré avant.
+  let baseProposee = base || r.ttc || "";
+  if (tvaDue && !tauxDeTvaManque && saisie.qualification) {
+    try {
+      const q = completerLaQualification(
+        { ...saisie.qualification, assietteIR: null },
+        { taux: r.tauxDisponibles, tauxDeTva: r.tauxDeTva, decimales: decimalesDe(r.paye) },
+      );
+      baseProposee = q.assietteIR ?? baseProposee;
+    } catch {
+      // Une saisie en cours : le Socle dira ce qui manque.
+    }
+  }
 
   /** Le seuil d'une retenue choisie que cette facture seule n'atteint pas. */
   const sousLeSeuil = r.tauxDisponibles.find(
@@ -1956,7 +1941,8 @@ function EcritureDuReglement({
       codes.includes(x.code) &&
       x.seuil != null &&
       r.ttc !== null &&
-      Number(r.ttc) < Number(x.seuil),
+      // Le seuil est dans la devise des livres.
+      Number(r.change?.detteTotale ?? r.ttc) < Number(x.seuil),
   )?.seuil;
 
   const ecriture = (
@@ -1997,7 +1983,7 @@ function EcritureDuReglement({
           {r.retenueLue ? (
             <p className="text-[11.5px] text-muted-foreground">
               {t("cab.retenue.lueSurLaFacture", {
-                montant: montantEtDevise(montant(r.retenueLue.montant, locale), r.ecriture.devise),
+                montant: montantEtDevise(montant(r.retenueLue.montant, locale), deviseReglee),
               })}
             </p>
           ) : null}
@@ -2042,6 +2028,40 @@ function EcritureDuReglement({
                 {x.libelle}
               </label>
             ))}
+          {choisis.some((x) => x.conventionnable) ? (
+            <label className="block text-[12px]">
+              {t("cab.retenue.convention")}
+              <input
+                inputMode="decimal"
+                className="mt-1 w-full border border-border bg-background p-2"
+                value={convention}
+                onChange={(e) => setConvention(e.target.value)}
+              />
+              <span className="mt-1 block text-[11.5px] text-muted-foreground">
+                {t("cab.retenue.conventionAide")}
+              </span>
+            </label>
+          ) : null}
+          {tvaDue ? (
+            <label className="block text-[12px]">
+              {t("cab.retenue.tauxDeTva")}
+              <select
+                className="mt-1 w-full border border-border bg-background p-2"
+                value={codeTva}
+                onChange={(e) => setCodeTva(e.target.value)}
+              >
+                <option value="">{t("cab.retenue.choisir")}</option>
+                {r.tauxDeTva.map((x) => (
+                  <option key={x.code} value={x.code}>
+                    {x.libelle}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          {choisis.some((x) => x.conventionnable || x.base === "tva_due") ? (
+            <p className="text-[11.5px] text-muted-foreground">{t("cab.retenue.priseEnCharge")}</p>
+          ) : null}
           {sousLeSeuil ? (
             <p className="text-[11.5px] text-muted-foreground">
               {t("cab.retenue.sousLeSeuil", {
@@ -2052,7 +2072,9 @@ function EcritureDuReglement({
           {codes.length ? (
             <>
               <label className="block text-[12px]">
-                {t("cab.retenue.grossSettled")}
+                {r.change
+                  ? t("cab.retenue.partReglee", { devise: deviseReglee })
+                  : t("cab.retenue.grossSettled")}
                 <input
                   inputMode="decimal"
                   className="mt-1 w-full border border-border bg-background p-2"
@@ -2062,13 +2084,20 @@ function EcritureDuReglement({
               </label>
               {codes.some((c) => r.tauxDisponibles.find((x) => x.code === c)?.famille !== "tva") ? (
                 <label className="block text-[12px]">
-                  {t("cab.retenue.irBase")}
+                  {r.change
+                    ? t("cab.retenue.baseEnDevise", { devise: deviseReglee })
+                    : t("cab.retenue.irBase")}
                   <input
                     inputMode="decimal"
                     className="mt-1 w-full border border-border bg-background p-2"
-                    value={assietteIR || base || r.ttc || ""}
+                    value={assietteIR || baseProposee}
                     onChange={(e) => setAssietteIR(e.target.value)}
                   />
+                  {tvaDue && !tauxDeTvaManque ? (
+                    <span className="mt-1 block text-[11.5px] text-muted-foreground">
+                      {t("cab.retenue.baseAvecTva")}
+                    </span>
+                  ) : null}
                 </label>
               ) : null}
               {codes.some((c) => r.tauxDisponibles.find((x) => x.code === c)?.base === "tva") ? (
@@ -2129,20 +2158,44 @@ function EcritureDuReglement({
       {r.retenue.cas === "operee"
         ? (() => {
             const ttc = montant(r.retenue.ttc, locale);
-            return r.retenue.retenues.map((x) => (
-              <p key={x.code} className="mt-0.5 flex items-center text-[11.5px]">
-                {t("cab.review.reglement.retenue", {
-                  libelle: x.libelle,
-                  montant: montant(x.montant, locale),
-                  ttc,
-                })}
-                {/* Le pourquoi du net va dans le i : l'écran garde le fait et le chiffre. */}
-                <Aide
-                  titre={x.libelle}
-                  paragraphes={[{ texte: t("cab.review.reglement.retenue.aide") }]}
-                />
-              </p>
-            ));
+            return r.retenue.retenues.map((x) =>
+              x.tvaDue || r.change ? (
+                <p key={x.code} className="mt-0.5 text-[11.5px]">
+                  {t(
+                    !x.tvaDue
+                      ? "cab.retenue.impotRetenu"
+                      : r.change
+                        ? "cab.retenue.tvaDue"
+                        : "cab.retenue.tvaDueDossier",
+                    {
+                      montant: montantEtDevise(montant(x.montant, locale), deviseReglee),
+                      livres: montantEtDevise(
+                        montant(x.auJournal ?? x.montant, locale),
+                        r.ecriture.devise,
+                      ),
+                    },
+                  )}
+                  {x.tvaDue ? (
+                    <span className="block text-signal-warn">
+                      {t("cab.retenue.tvaHorsTableau")}
+                    </span>
+                  ) : null}
+                </p>
+              ) : (
+                <p key={x.code} className="mt-0.5 flex items-center text-[11.5px]">
+                  {t("cab.review.reglement.retenue", {
+                    libelle: x.libelle,
+                    montant: montant(x.montant, locale),
+                    ttc,
+                  })}
+                  {/* Le pourquoi du net va dans le i : l'écran garde le fait et le chiffre. */}
+                  <Aide
+                    titre={x.libelle}
+                    paragraphes={[{ texte: t("cab.review.reglement.retenue.aide") }]}
+                  />
+                </p>
+              ),
+            );
           })()
         : null}
       {r.retenue.cas === "sans_objet" ? (
@@ -2176,12 +2229,10 @@ function EcritureDuReglement({
               )}
         </p>
       ) : null}
-      {r.change && !r.inscrite && r.ecriture.lignes.some((l) => l.role === "fournisseur") ? (
-        <p className="my-2 text-[12px] text-signal-warn">
-          {t("cab.reglement.change.fournisseurEtranger")}
-        </p>
+      {r.change?.reevaluee ? (
+        <p className="cb-ecr-sens-note">{t("cab.reglement.change.reevaluee")}</p>
       ) : null}
-      {r.change?.exerciceClosDepuis ? (
+      {r.change?.exerciceClosDepuis && !r.inscrite ? (
         <p className="my-2 text-[12px] text-signal-warn">
           {t("cab.reglement.change.exerciceClos")}
         </p>
@@ -2245,6 +2296,9 @@ function EcritureDuReglement({
   );
 }
 
+/** Les décimales d'un montant du Socle : « 821.50 » en a deux. */
+const decimalesDe = (v: string) => v.split(".")[1]?.length ?? 0;
+
 /**
  * Ce que la saisie du traitement fiscal permet d'envoyer au moteur.
  *
@@ -2260,6 +2314,11 @@ function qualificationSaisie(s: {
   tva: string;
   assietteIR: string;
   justification: string;
+  /** Le taux d'une convention fiscale, en pour cent. */
+  convention: string;
+  codeTva: string;
+  /** Un choix manque encore : le taux de la TVA due. */
+  attend: boolean;
   paye: string;
   /** Au-dessus d'un seuil, ne rien retenir se motive aussi. */
   motifExige: boolean;
@@ -2269,51 +2328,34 @@ function qualificationSaisie(s: {
   const baseReglee = avecRetenue ? saisieDecimale(s.base) : s.paye;
   const tvaReglee = facultatif(s.tva);
   const assietteIR = facultatif(s.assietteIR);
+  const convention = facultatif(s.convention);
   const illisible =
     avecRetenue &&
     (baseReglee === null ||
+      (s.convention.trim() !== "" && convention === null) ||
       (s.tva.trim() !== "" && tvaReglee === null) ||
       (s.assietteIR.trim() !== "" && assietteIR === null));
   const justification = s.justification.trim();
   const pret =
-    !illisible && baseReglee !== null && ((!avecRetenue && !s.motifExige) || justification !== "");
+    !illisible &&
+    !s.attend &&
+    baseReglee !== null &&
+    ((!avecRetenue && !s.motifExige) || justification !== "");
   return {
     avecRetenue,
     illisible,
     qualification: pret
-      ? { codes: s.codes, baseReglee, tvaReglee, assietteIR, justification }
+      ? {
+          codes: s.codes,
+          baseReglee,
+          tvaReglee,
+          assietteIR,
+          justification,
+          ...(convention === null ? {} : { tauxConvention: D(convention).div(100).toString() }),
+          ...(s.codeTva === "" ? {} : { codeTva: s.codeTva }),
+        }
       : null,
   };
-}
-
-/**
- * L'intitulé du compte ET le libellé de la ligne.
- *
- * L'un dit OÙ va le montant (« 4011 Fournisseurs »), l'autre POURQUOI
- * (« Retenue 1,5 % / tiers ») : remplacer le second par le premier perdait
- * ce qui distingue deux lignes sur le même compte. Le libellé n'est répété
- * que s'il apporte autre chose que l'intitulé.
- */
-function LigneDuCompte({
-  code,
-  intitule,
-  libelle,
-}: {
-  code: string;
-  intitule: string | null;
-  libelle: string;
-}) {
-  const { t } = useI18n();
-  const propre = libelle.trim();
-  return (
-    <span className="min-w-0">
-      <span className="num">{code}</span>{" "}
-      <span className="text-muted-foreground">{intitule ?? t("cab.biblio.accountUnknown")}</span>
-      {propre && propre !== intitule ? (
-        <span className="block text-[11.5px] text-text-2">{propre}</span>
-      ) : null}
-    </span>
-  );
 }
 
 /**

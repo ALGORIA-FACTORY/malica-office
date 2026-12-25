@@ -5,16 +5,18 @@ import {
   ReglementIncomplet,
   type EcritureDeReglement,
 } from "@malica/socle/use-cases/ecriture-de-reglement";
-import { D } from "@malica/socle/domain/decimal";
+import { D, toFixedStr } from "@malica/socle/domain/decimal";
 import { refusAvecValeurs } from "@malica/socle/refus-a-dire";
 import { contrepartieDuDocument } from "@malica/socle/domain/contrepartie";
 import { referenceDuDocument } from "@malica/socle/use-cases/libelle-de-piece";
 import {
+  completerLaQualification,
   constaterLaRetenue,
   reconnaitreLaRetenueImprimee,
   RetenueNonQualifiee,
   type QualificationDeRetenue,
   type TauxDeRetenue,
+  type TauxDeTva,
   type ConstatDeRetenue,
 } from "@malica/socle/use-cases/retenue-au-reglement";
 
@@ -34,7 +36,10 @@ export type PropositionDeReglement =
       pieceId: string;
       /** Ce que le règlement dit de la retenue à la source. */
       retenue: ConstatDeRetenue;
+      /** La qualification telle qu'elle s'inscrit : la TVA due et l'assiette y sont calculées. */
+      qualification: QualificationDeRetenue | undefined;
       tauxDisponibles: TauxDeRetenue[];
+      tauxDeTva: TauxDeTva[];
       ttc: string | null;
       paye: string;
       /**
@@ -119,6 +124,8 @@ async function convertirLeReglement(
   tenantId: string,
   paiementId: string,
   packVersionId: string,
+  /** L'impôt retenu, dans la devise du règlement : il éteint la dette avec l'argent. */
+  retenu = "0",
 ): Promise<ReglementConverti | Refus> {
   const { rows } = await db.query<{
     devise: string;
@@ -138,17 +145,18 @@ async function convertirLeReglement(
     cours_facture: string | null;
     cours_facture_date: string | null;
     exercice_clos_depuis: boolean | null;
+    reevaluee: boolean | null;
   }>(
     `select c.devise, c.vers_devise, c.jour::text, c.source, c.cours_id, c.date_du_cours::text,
             trim_scale(c.taux)::text as taux, c.unite,
             trim_scale(c.taux_unitaire)::text as taux_unitaire, d.exposant as decimales,
             v.compte_tiers, v.dette_totale::text, v.dette::text, v.tresorerie::text,
             trim_scale(round(v.cours_facture, 6))::text as cours_facture,
-            v.cours_facture_date::text, v.exercice_clos_depuis
+            v.cours_facture_date::text, v.exercice_clos_depuis, v.reevaluee
        from app.cours_du_reglement($1) c
        join ref.devises d on d.code = c.vers_devise
-       left join app.reglement_converti($1) v on true`,
-    [paiementId],
+       left join app.reglement_converti($1, $2::numeric) v on true`,
+    [paiementId, retenu],
   );
   const r = rows[0];
   if (!r) return { ok: false, raison: "refus.ecriture.reglement_introuvable" };
@@ -210,6 +218,8 @@ async function convertirLeReglement(
         source: r.source,
       },
       exerciceClosDepuis: r.exercice_clos_depuis === true,
+      reevaluee: r.reevaluee === true,
+      detteTotale: r.dette_totale,
     },
   };
 }
@@ -404,10 +414,18 @@ export async function propositionDeReglement(
     counterparty = mapping.length === 1 ? mapping[0]!.counterparty_account : "";
   }
   let tauxDisponibles: TauxDeRetenue[] = [];
+  let tauxDeTva: TauxDeTva[] = [];
+  let qualifiee = qualification;
   let retenueLue: { code: string; assiette: string; montant: string } | null = null;
 
   let retenue: ConstatDeRetenue = { cas: "sans_objet" };
-  const lignesDeRetenue: Array<{ montant: string; compte: string; libelle: string }> = [];
+  /** Dans la devise du règlement ; `compteDeTva` : la TVA due à l'État, qui n'éteint pas la dette. */
+  const lignesDeRetenue: Array<{
+    montant: string;
+    compte: string;
+    libelle: string;
+    compteDeTva?: string;
+  }> = [];
   if (piece && ttc !== null) {
     // Tous les taux qu'un règlement peut porter, dans le sens de la pièce :
     // la TVA retenue par un payeur public ne joue qu'à la vente.
@@ -416,24 +434,32 @@ export async function propositionDeReglement(
       taux: string;
       libelle: string;
       seuil: string | null;
-      base: "ttc" | "tva";
+      base: "ttc" | "tva" | "tva_due";
       famille: "ir" | "tva";
       sens: "tous" | "achat" | "vente";
+      conventionnable: boolean;
+      tvaDeductible: boolean;
     }>(
-      `select code, taux::text, libelle, seuil::text, base, famille, sens
-         from ref.retenues_au_reglement($1, $2::date) order by rang`,
+      `select code, trim_scale(taux)::text as taux, libelle, seuil::text, base, famille, sens,
+              conventionnable, tva_deductible as "tvaDeductible"
+         from ref.retenues_d_un_reglement($1, $2::date) order by rang`,
       [piece.jurisdiction, l.paye_le],
     );
     const sensCourt = sens === "facture_achat" ? "achat" : "vente";
     tauxDisponibles = taux.filter((t) => t.sens === "tous" || t.sens === sensCourt);
+    if (tauxDisponibles.some((t) => t.base === "tva_due")) {
+      const { rows: tva } = await db.query<TauxDeTva>(
+        `select code, trim_scale(rate)::text as taux, label as libelle from ref_tva_rates_v
+          where pack_version_id = $1 and rate > 0
+            and valid_from <= $2::date and (valid_to is null or valid_to >= $2::date)
+          order by rate desc`,
+        [l.pack_version_id, l.paye_le],
+      );
+      tauxDeTva = tva;
+    }
     // La retenue imprimée sur la facture : son assiette « ttc » est HT + TVA,
     // hors droits (le timbre n'est pas un revenu du prestataire).
-    if (
-      !change &&
-      piece.retenue_mineur != null &&
-      piece.bases_mineur != null &&
-      piece.tva_mineur != null
-    ) {
+    if (piece.retenue_mineur != null && piece.bases_mineur != null && piece.tva_mineur != null) {
       const montant = depuisUniteMineure(Number(piece.retenue_mineur), decimales);
       const reconnue = reconnaitreLaRetenueImprimee(
         {
@@ -446,26 +472,26 @@ export async function propositionDeReglement(
       );
       retenueLue = reconnue ? { ...reconnue, montant } : null;
     }
-    // L'assiette et le jour du cours d'une retenue sur un règlement en devise ne sont pas tranchés
-    // au référentiel : elle ne se compose pas ici, et l'écran le dit.
-    if (change && (qualification?.codes.length ?? 0) > 0)
-      return {
-        ok: false,
-        raison: "refus.ecriture.reglement_retenue_en_devise",
-      };
     try {
+      if (qualification)
+        qualifiee = completerLaQualification(qualification, {
+          taux: tauxDisponibles,
+          tauxDeTva,
+          decimales,
+        });
       retenue = constaterLaRetenue({
+        ttc,
         // Les seuils du référentiel sont dans la devise des livres.
-        ttc: change?.detteTotale ?? ttc,
+        ...(change ? { ttcDuSeuil: change.detteTotale } : {}),
         tva:
-          change || piece.tva_mineur === null
+          piece.tva_mineur === null
             ? null
             : depuisUniteMineure(Number(piece.tva_mineur), decimales),
-        paye: change?.dette ?? paye,
+        paye,
         seuil: null,
         taux: tauxDisponibles,
-        decimales: change?.decimales ?? decimales,
-        ...(qualification ? { qualification } : {}),
+        decimales,
+        ...(qualifiee ? { qualification: qualifiee } : {}),
       });
     } catch (e) {
       if (e instanceof RetenueNonQualifiee) return { ok: false, raison: e.message };
@@ -475,9 +501,22 @@ export async function propositionDeReglement(
       for (const r of retenue.retenues) {
         // Le compte, à trois niveaux comme partout : le dossier, la
         // comptabilité qui le mandate, le pack.
-        const role = r.famille === "tva" ? "TVA_RETENUE_SUBIE" : ROLE_DE_LA_RETENUE[sens];
+        const role = r.tvaDue
+          ? "TVA_RETENUE_OPEREE"
+          : r.famille === "tva"
+            ? "TVA_RETENUE_SUBIE"
+            : ROLE_DE_LA_RETENUE[sens];
         const compte = await compteDuRole(db, l.tenant_id, role, l.pack_version_id, null);
-        if (compte === AMBIGU)
+        const compteDeTva = r.tvaDue
+          ? await compteDuRole(
+              db,
+              l.tenant_id,
+              r.tvaDue.deductible ? "TVA_DEDUCTIBLE" : "TVA_NON_RECUPERABLE_CHARGE",
+              l.pack_version_id,
+              null,
+            )
+          : undefined;
+        if (compte === AMBIGU || compteDeTva === AMBIGU)
           return {
             ok: false,
             raison: "refus.ecriture.reglement_comptes_de_retenue",
@@ -486,7 +525,20 @@ export async function propositionDeReglement(
           montant: r.montant,
           compte: compte ?? "",
           libelle: r.libelle,
+          ...(r.tvaDue ? { compteDeTva: compteDeTva ?? "" } : {}),
         });
+      }
+      // La dette s'éteint pour l'argent et l'impôt retenu : la base la recompte avec lui.
+      if (change && D(retenue.montant).gt(0)) {
+        const converti = await convertirLeReglement(
+          db,
+          l.tenant_id,
+          paiementId,
+          l.pack_version_id,
+          retenue.montant,
+        );
+        if (!converti.ok) return converti;
+        change = converti;
       }
     }
   }
@@ -516,7 +568,7 @@ export async function propositionDeReglement(
       enUnitesExactes(paye, decimales),
     );
     const total = lignesDeRetenue.reduce(
-      (a, r) => a + enUnitesExactes(r.montant, decimales),
+      (a, r) => (r.compteDeTva === undefined ? a + enUnitesExactes(r.montant, decimales) : a),
       verse,
     );
     const { rows: deduits } = await db.query<{ avoirs: string }>(
@@ -542,6 +594,26 @@ export async function propositionDeReglement(
   );
   const nonGardee = soldes[0]?.a_verifier ? Number(soldes[0].retenue) : 0;
 
+  /** Un montant du règlement dans les livres, et ce que sa ligne garde de la conversion. */
+  const auJournal = (montant: string) =>
+    change
+      ? {
+          montant: toFixedStr(D(montant).times(D(change.tauxUnitaire)), change.decimales),
+          origine: {
+            devise_origine: l.devise,
+            montant_origine: montant,
+            taux_de_change: change.tauxUnitaire,
+            cours_id: change.coursId,
+          },
+        }
+      : { montant };
+  const retenues = lignesDeRetenue.map((r) => ({ ...r, ...auJournal(r.montant) }));
+  if (change && retenue.cas === "operee")
+    retenue = {
+      ...retenue,
+      retenues: retenue.retenues.map((r) => ({ ...r, auJournal: auJournal(r.montant).montant })),
+    };
+
   try {
     const ecriture = construireReglement({
       sens,
@@ -556,7 +628,7 @@ export async function propositionDeReglement(
       tiers,
       reference: l.reference,
       referencePiece,
-      retenues: lignesDeRetenue,
+      retenues,
       change: change && {
         ...change.comptes,
         dette: change.dette,
@@ -578,16 +650,21 @@ export async function propositionDeReglement(
       packVersionId: l.pack_version_id,
       pieceId: l.piece_id,
       retenue,
-      // En devise, aucun taux ne se propose : seul « sans retenue » se qualifie.
-      tauxDisponibles: change ? [] : tauxDisponibles,
-      ttc: change?.detteTotale ?? ttc,
-      paye: change?.dette ?? paye,
+      qualification: qualifiee,
+      tauxDisponibles,
+      tauxDeTva,
+      ttc,
+      paye,
       retenueLue: nonGardee ? null : retenueLue,
       retenueNonGardee: nonGardee ? depuisUniteMineure(nonGardee, decimales) : null,
       change: change && {
         ...change.vue,
         // Payé plus, ou encaissé moins, que la dette inscrite : une perte.
-        ecart: D(change.tresorerie)
+        ecart: retenues
+          .reduce(
+            (a, r) => (r.compteDeTva === undefined ? a.plus(r.montant) : a),
+            D(change.tresorerie),
+          )
           .minus(change.dette)
           .times(sens === "facture_achat" ? 1 : -1)
           .toFixed(change.decimales),

@@ -4,7 +4,11 @@ import type {
 } from "../engines/banque/ecriture-de-ligne.ts";
 import type { FactureOuverte } from "../engines/banque/reglement-de-ligne.ts";
 import type { ReleveLu } from "../engines/banque/releve-a-importer.ts";
-import type { QualificationDeRetenue, TauxDeRetenue } from "../use-cases/retenue-au-reglement.ts";
+import type {
+  QualificationDeRetenue,
+  TauxDeRetenue,
+  TauxDeTva,
+} from "../use-cases/retenue-au-reglement.ts";
 /**
  * Ports du domaine. Les écrans ne connaissent que ce vocabulaire :
  * aucune requête, aucun nom de table, aucun SQL au-delà de cette frontière.
@@ -2987,6 +2991,21 @@ export interface OfficeRepository {
     unite: number,
     derogation?: DerogationDeCours | null,
   ): Promise<PropositionDeReglement>;
+  /** Ce que la dernière clôture demande à une facture en devise encore ouverte ; null si rien. */
+  reevaluationDeLaPiece(pieceId: string): Promise<ReevaluationDeCloture | null>;
+  /** Inscrire la réévaluation montrée ; `valeur` est la valeur à la clôture que l'écran a lue. */
+  inscrireLaReevaluation(pieceId: string, cloture: string, valeur: string): Promise<string>;
+  /** Annuler une réévaluation par l'écriture inverse. */
+  annulerLaReevaluation(pieceId: string, cloture: string): Promise<string>;
+  /** Saisir le cours du jour de la clôture ; rend la réévaluation relue. */
+  saisirLeCoursDeCloture(
+    pieceId: string,
+    taux: string,
+    unite: number,
+    derogation?: DerogationDeCours | null,
+  ): Promise<ReevaluationDeCloture | null>;
+  /** Les factures en devise d'un dossier que sa dernière clôture laisse à réévaluer. */
+  piecesAReevaluer(tenantId: string): Promise<PieceAReevaluer[]>;
   /** Inscrire le reglement propose. Rend l'identifiant de l'ecriture. */
   proposerLeReglement(paiementId: string, qualification?: QualificationDeRetenue): Promise<string>;
   /**
@@ -5427,6 +5446,9 @@ export type PropositionDeReglement =
        * opérée (à quel taux, combien), due mais non opérée, ou sans objet.
        */
       tauxDisponibles: TauxDeRetenue[];
+      /** Les taux de TVA, pour un fournisseur non établi (CTVA art. 19). Vide ailleurs. */
+      tauxDeTva: TauxDeTva[];
+      /** Le total de la facture et l'argent versé, dans la devise du règlement. */
       ttc: string | null;
       paye: string;
       /**
@@ -5449,7 +5471,11 @@ export type PropositionDeReglement =
               taux: string;
               libelle: string;
               famille: "ir" | "tva";
+              /** Dans la devise du règlement ; `auJournal`, dans celle des livres. */
               montant: string;
+              auJournal?: string;
+              /** La TVA due à l'État pour un fournisseur non établi : le net versé n'en change pas. */
+              tvaDue?: { deductible: boolean };
             }>;
           }
         | { cas: "sans_objet" };
@@ -5474,13 +5500,53 @@ export interface ChangeDUnReglement {
   /** Le cours de l'écriture de la facture, pour une unité ; sa date si l'écriture la porte. */
   coursDeLaFacture: { taux: string; date: string | null };
   cours: { taux: string; unite: number; date: string; source: string };
+  /** La dette de la facture, dans la devise des livres : celle des seuils de retenue. */
+  detteTotale: string;
   /** Dans la devise des livres : positif, une perte ; négatif, un gain. */
   ecart: string;
   /**
-   * Un exercice s'est clos entre la facture et le règlement : la dette a pu être réévaluée à la
-   * clôture (NC 15), ce que le Socle ne sait pas. L'écran le dit, la comptabilité tranche.
+   * Un exercice s'est clos entre la facture et le règlement, et la dette n'y a pas été réévaluée
+   * (NC 15). L'écran le dit, la comptabilité tranche.
    */
   exerciceClosDepuis: boolean;
+  /** La dette éteinte est celle de la dernière clôture, réévaluée. */
+  reevaluee: boolean;
+}
+
+/** La réévaluation d'une facture en devise à la dernière clôture : à inscrire, ou inscrite. */
+export interface ReevaluationDeCloture {
+  dossier: string;
+  cloture: string;
+  sens: "facture_achat" | "facture_vente";
+  devise: string;
+  versDevise: string;
+  /** Ce qui restait dû ce jour-là, dans la devise de la facture. */
+  montantOrigine: string;
+  /** Sa valeur dans les livres, avant et après ; `valeurApres` est nulle sans cours. */
+  valeurAvant: string;
+  valeurApres: string | null;
+  cours: { taux: string; unite: number; date: string; source: string } | null;
+  ecart: {
+    montant: string;
+    cas: "perte" | "gain";
+    compteAuDebit: string;
+    compteAuCredit: string;
+  } | null;
+  /** L'écriture vivante, si elle est inscrite. */
+  ecritureId: string | null;
+  /** Ce qui empêche de l'inscrire, ou de l'annuler si elle l'est : une clé du dictionnaire. */
+  raison: string | null;
+  coursASaisir: CoursASaisir | null;
+}
+
+/** Une facture en devise encore ouverte à la dernière clôture. */
+export interface PieceAReevaluer {
+  pieceId: string;
+  cloture: string;
+  devise: string;
+  montant: string;
+  tiers: string | null;
+  reference: string | null;
 }
 
 // ------------------------------------------------------------------ abonnement

@@ -21,6 +21,7 @@ import type {
   DerogationDeCours,
   PropositionDePiece,
   PropositionDeReglement,
+  ReevaluationDeCloture,
 } from "@malica/socle/ports/repositories";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -236,6 +237,31 @@ export function CoursDuReglement({
       }
       onSaisir={async (c) => {
         await office().office.saisirLeCoursDuReglement(paiementId, c.taux, c.unite, c.derogation);
+        await onRelu();
+      }}
+    />
+  );
+}
+
+/** Le cours du jour de la clôture, pour réévaluer une facture en devise encore ouverte. */
+export function CoursDeCloture({
+  pieceId,
+  reevaluation: r,
+  onRelu,
+}: {
+  pieceId: string;
+  reevaluation: ReevaluationDeCloture;
+  onRelu: () => Promise<unknown>;
+}) {
+  return (
+    <CarteDuCours
+      aSaisir={r.coursASaisir}
+      applique={r.cours && { devise: r.devise, vers: r.versDevise, cours: r.cours }}
+      raison={null}
+      // Une écriture inscrite porte son cours : il ne se corrige plus ici.
+      corrigeable={!r.ecritureId}
+      onSaisir={async (c) => {
+        await office().office.saisirLeCoursDeCloture(pieceId, c.taux, c.unite, c.derogation);
         await onRelu();
       }}
     />
