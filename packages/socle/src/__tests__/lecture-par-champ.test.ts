@@ -277,17 +277,16 @@ describe("l'état de lecture de chaque champ", () => {
 });
 
 describe("ce que le jugement met encore en défaut après la main d'une personne", () => {
-  it("un montant donné tranche l'arithmétique, une date donnée tranche la période", () => {
-    expect(controlesNonTranches(["coherence_arithmetique"], ["lines[0].vat_amount"])).toEqual([]);
+  it("le total donné tranche l'arithmétique, une date donnée tranche la période", () => {
+    expect(controlesNonTranches(["coherence_arithmetique"], ["totals.ttc"])).toEqual([]);
     expect(controlesNonTranches(["coherence_dates"], ["document_date"])).toEqual([]);
   });
 
-  it("un chiffre d'article tranche l'arithmétique, sa désignation non", () => {
-    for (const cle of ["quantity", "unit_price_ht", "total_ht", "tax_code"])
-      expect(controlesNonTranches(["coherence_arithmetique"], [`articles[0].${cle}`])).toEqual([]);
-    expect(controlesNonTranches(["coherence_arithmetique"], ["articles[0].designation"])).toEqual([
-      "coherence_arithmetique",
-    ]);
+  it("une quantité ou une TVA corrigée ne fait pas taire un total que le calcul contredit", () => {
+    for (const champ of ["articles[0].quantity", "lines[0].vat_amount", "totals.vat"])
+      expect(controlesNonTranches(["coherence_arithmetique"], [champ])).toEqual([
+        "coherence_arithmetique",
+      ]);
   });
 
   it("une valeur ne tranche que ce qu'elle met en cause", () => {

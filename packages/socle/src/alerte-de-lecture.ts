@@ -56,12 +56,14 @@ export interface FaitsDeLecture {
   emetteur: string | null;
   dateDocument: string | null;
   /**
-   * Une personne a donné un montant de la pièce, n'importe lequel (R7) : sa valeur l'emporte sur le
-   * calcul, et l'écran ne lui redit pas que le moteur n'est pas d'accord (décision du dirigeant,
-   * 25 décembre 2026 ; avant elle, seul le TTC comptait).
+   * Une personne a donné le total elle-même (R7) : il l'emporte sur le calcul, et l'écran ne lui
+   * redit pas que le moteur n'est pas d'accord. Un autre montant donné ne dit rien du total.
    */
-  montantDitParLaPersonne: boolean;
-  /** La comptabilité a pris la pièce en charge : elle a le mot final, plus rien ne se signale. */
+  totalDitParLaPersonne: boolean;
+  /**
+   * La comptabilité a pris la pièce en charge : elle a le mot final sur ce qui a été lu et calculé.
+   * Seul reste signalé que la pièce est d'une autre société, ce qu'aucune valeur ne corrige.
+   */
   priseEnCharge: boolean;
   /** `null` : aucune analyse n'existe pour cette pièce. */
   jugement: JugementDeLecture | null;
@@ -98,12 +100,12 @@ const ETAT_INCOMPLET = "illisible";
 
 /** L'alerte la plus grave d'une pièce, ou `null` si rien ne doit se dire. */
 export function alerteDeLecture(f: FaitsDeLecture): AlerteDeLecture | null {
-  if (f.priseEnCharge) return null;
+  const autre: AlerteDeLecture = { code: "autre_societe", niveau: "confirmer" };
+  if (f.priseEnCharge) return f.autreSociete ? autre : null;
   // Avant « non lue » et « total absent » : la cause est connue, et ce n'est pas un total perdu.
   if (f.typeNonReconnu) return { code: "type_non_reconnu", niveau: "bloque" };
   if (f.total === null && f.emetteur === null && f.dateDocument === null)
     return { code: "non_lue", niveau: "bloque" };
-  const autre: AlerteDeLecture = { code: "autre_societe", niveau: "confirmer" };
   if (f.total === null) {
     if (f.typeSansTotal) return f.autreSociete ? autre : null;
     return { code: "total_absent", niveau: "bloque" };
@@ -114,7 +116,7 @@ export function alerteDeLecture(f: FaitsDeLecture): AlerteDeLecture | null {
   // Le titulaire aussi : la personne a pu confirmer le total d'une pièce qui n'est pas à la société.
   if (f.autreSociete) return autre;
   if (!j) return null;
-  if (f.montantDitParLaPersonne) return null;
+  if (f.totalDitParLaPersonne) return null;
   if (j.etat !== null && ETATS_EN_ECART.has(j.etat))
     return { code: "total_en_ecart", niveau: "confirmer" };
   if (j.etat === ETAT_INCOMPLET) return { code: "calcul_incomplet", niveau: "confirmer" };

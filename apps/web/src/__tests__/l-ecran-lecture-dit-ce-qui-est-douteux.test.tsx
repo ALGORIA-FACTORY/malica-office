@@ -192,7 +192,7 @@ describe("l'écran Lecture dit qui a corrigé, et si le moteur ferme", () => {
   });
 
   // Décision du dirigeant, 25 décembre 2026 : la main de la personne l'emporte sur le moteur.
-  it("un montant donné par une personne fait taire l'échec du calcul, sans dire « juste »", () => {
+  it("le total donné par une personne fait taire l'échec du calcul, sans dire « juste »", () => {
     const enEchec = {
       verdict: "anomalie",
       verdictCode: "anomalie",
@@ -200,9 +200,15 @@ describe("l'écran Lecture dit qui a corrigé, et si le moteur ferme", () => {
     };
     const avant = rendu(enEchec);
     expect(avant).toContain("pme.decision.montants.titre");
-    const apres = rendu({
+    // Une TVA corrigée est retenue ; le total, que personne n'a donné, reste contredit.
+    const autreMontant = rendu({
       ...enEchec,
       champsCorriges: [{ champ: "totals.vat", par: null, parVous: true }],
+    });
+    expect(autreMontant).toContain("pme.decision.montants.titre");
+    const apres = rendu({
+      ...enEchec,
+      champsCorriges: [{ champ: "totals.ttc", par: null, parVous: true }],
     });
     for (const echec of [
       "pme.decision.montants.titre",
@@ -218,7 +224,7 @@ describe("l'écran Lecture dit qui a corrigé, et si le moteur ferme", () => {
       verdict: "anomalie",
       verdictCode: "anomalie",
       controlesEnDefaut: ["coherence_arithmetique", "doublon"],
-      champsCorriges: [{ champ: "totals.vat", par: null, parVous: true }],
+      champsCorriges: [{ champ: "totals.ttc", par: null, parVous: true }],
     });
     expect(html).toContain("pme.bloque.anomalie");
     expect(html).not.toContain("pme.decision.montants.titre");
