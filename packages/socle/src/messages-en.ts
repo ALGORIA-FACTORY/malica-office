@@ -356,6 +356,8 @@ export const en: Dict = {
     "This company has no active subscription: I file the documents, I do not read them yet.",
   "pme.refus.piece_deja_lue":
     "This document has already been read: reading it again costs nothing.",
+  "pme.refus.relectures_du_jour":
+    "Read several times today without result: take the photo again, or try again tomorrow.",
   "pme.refus.piece_remplacee": "A new photo replaced this one: that is the one that gets read.",
   "pme.refus.autre": "I did not read this document, and the reason is unknown to me.",
   "pme.refus.le": "Refused on {date}",
@@ -2948,6 +2950,8 @@ export const en: Dict = {
   "refus.avoir.validation_par_un_autre":
     "Double validation needs a second person: you cannot validate your own request.",
   "refus.annonce.introuvable": "This price change notice cannot be found.",
+  "refus.lecture.relectures_du_jour":
+    "Read several times today without result: take the photo again, or try again tomorrow.",
   "refus.lecture.refusee": "Reading this document is refused for this file.",
   "refus.lecture.champ_inconnu":
     "This field or grid does not exist in the reference data on the document date.",

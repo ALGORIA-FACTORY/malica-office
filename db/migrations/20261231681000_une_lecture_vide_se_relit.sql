@@ -11,7 +11,12 @@
 -- précision l'emporte toujours sur la lecture). Dès que la comptabilité s'est prononcée (écriture,
 -- décision, exemple qualifié) ou que la pièce est chez elle, rien ne se relit.
 --
--- La relecture ne se décompte pas : `public.lecture_verdict` la dit déjà gratuite.
+-- La relecture ne se décompte pas : `public.lecture_verdict` la dit déjà gratuite. Elle se borne
+-- donc autrement : au plus `lecture.relectures_par_jour_max` lectures d'une même pièce en
+-- vingt-quatre heures. 5 : défaut livré (R10). Atteinte, la demande est refusée avec son motif ;
+-- réglage absent : pas de relecture (R4, rien ne se suppose).
+--
+-- REJEU (R11) : date de validité en littéral.
 --
 -- `public.lecture_autorisee` et `public.capture_read_persist` sont reprises de leur dernière
 -- définition, avec cette seule condition de plus.
@@ -74,6 +79,52 @@ comment on function app.lecture_sans_valeur(uuid) is
 revoke all on function app.lecture_sans_valeur(uuid) from public, anon;
 grant execute on function app.lecture_sans_valeur(uuid) to authenticated, portier;
 
+insert into ref.socle_params (pack_version_id, code, value_text, value_num, legal_reference, valid_from)
+select p.id, 'lecture.relectures_par_jour_max', null, 5,
+       'Convention technique de lecture (25 décembre 2026) — lectures au plus d''une même pièce en '
+       'vingt-quatre heures, quand la lecture n''a rien trouvé',
+       date '2026-01-01'
+  from ref.jurisdiction_packs p
+ where p.jurisdiction = 'TN' and p.version = '2026.1'
+on conflict (pack_version_id, code, valid_from) do nothing;
+
+do $$
+begin
+  if not exists (select 1 from ref.socle_params where code = 'lecture.relectures_par_jour_max') then
+    raise exception 'lecture.relectures_par_jour_max : le pack tunisien est introuvable';
+  end if;
+end $$;
+
+create or replace function app.relectures_du_jour_atteintes(p_piece uuid)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $function$
+begin
+  if not app.piece_lisible(p_piece) then
+    raise exception 'refus.introuvable.piece' using errcode = '42501';
+  end if;
+  return coalesce(
+    (select count(*) from capture.extractions x
+      where x.piece_id = p_piece and x.created_at > now() - interval '24 hours')
+    >= (select s.value_num from ref.socle_params s
+         where s.pack_version_id = app.pack_de_la_piece(p_piece)
+           and s.code = 'lecture.relectures_par_jour_max'
+           and s.valid_from <= current_date
+           and (s.valid_to is null or s.valid_to >= current_date)
+         order by s.valid_from desc limit 1),
+    true);
+end
+$function$;
+
+comment on function app.relectures_du_jour_atteintes(uuid) is
+  'La pièce a déjà reçu en vingt-quatre heures le nombre de lectures admis (lecture.relectures_par_jour_max).';
+
+revoke all on function app.relectures_du_jour_atteintes(uuid) from public, anon;
+grant execute on function app.relectures_du_jour_atteintes(uuid) to authenticated, portier;
+
 create or replace function public.lecture_autorisee(p_piece uuid)
 returns jsonb
 language plpgsql
@@ -96,11 +147,18 @@ begin
   -- Une pièce déjà lue ne reçoit pas de seconde lecture : le dire ICI, avant
   -- le modèle, et non après l'avoir payé. Avant les licences : le refus ne
   -- dépend ni du forfait ni du plafond. Sauf si cette lecture n'a rien trouvé.
-  if exists (select 1 from capture.extractions where piece_id = p_piece)
-     and not app.lecture_sans_valeur(p_piece) then
-    return jsonb_build_object(
-      'autorisee', false, 'motif', 'piece_deja_lue',
-      'restantes', null, 'droit', null);
+  if exists (select 1 from capture.extractions where piece_id = p_piece) then
+    if not app.lecture_sans_valeur(p_piece) then
+      return jsonb_build_object(
+        'autorisee', false, 'motif', 'piece_deja_lue',
+        'restantes', null, 'droit', null);
+    end if;
+    -- Vide, elle se relit, mais pas sans fin : chaque lecture peut appeler un modèle payant.
+    if app.relectures_du_jour_atteintes(p_piece) then
+      return jsonb_build_object(
+        'autorisee', false, 'motif', 'relectures_du_jour',
+        'restantes', null, 'droit', null);
+    end if;
   end if;
 
   return public.lecture_verdict(p_piece);

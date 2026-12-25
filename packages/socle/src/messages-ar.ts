@@ -340,6 +340,8 @@ export const ar: Dict = {
   "pme.refus.organisation_sans_licence":
     "هذا الملف ليس له اشتراك نشط: أحفظ الوثائق ولا أقرؤها بعد.",
   "pme.refus.piece_deja_lue": "هذه الوثيقة قُرئت من قبل: إعادة قراءتها لا تكلّف شيئًا.",
+  "pme.refus.relectures_du_jour":
+    "قُرئت عدّة مرّات اليوم دون نتيجة: أعيدوا التقاط الصورة، أو أعيدوا المحاولة غدًا.",
   "pme.refus.piece_remplacee": "حلّت صورة جديدة محلّ هذه: هي التي تُقرأ.",
   "pme.refus.autre": "لم أقرأ هذه الوثيقة، والسبب غير معروف لديّ.",
   "pme.refus.le": "رُفضت في {date}",
@@ -2819,6 +2821,8 @@ export const ar: Dict = {
   "refus.avoir.validation_par_un_autre":
     "المصادقة المزدوجة تتطلّب شخصًا ثانيًا: لا يمكنك المصادقة على طلبك.",
   "refus.annonce.introuvable": "إعلان تغيير الأسعار هذا غير موجود.",
+  "refus.lecture.relectures_du_jour":
+    "قُرئت عدّة مرّات اليوم دون نتيجة: أعيدوا التقاط الصورة، أو أعيدوا المحاولة غدًا.",
   "refus.lecture.refusee": "قراءة هذه الوثيقة مرفوضة لهذا الملف.",
   "refus.lecture.champ_inconnu": "هذا الحقل أو هذه الشبكة غير موجودين في المرجع بتاريخ الوثيقة.",
   "refus.lecture.supplement_positif": "الإضافة تُحتسب بعدد موجب من القراءات.",

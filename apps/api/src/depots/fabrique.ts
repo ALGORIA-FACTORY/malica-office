@@ -599,7 +599,8 @@ export const fabrique = {
      * Une lecture TERMINÉE mais vide (ni émetteur, ni date, ni total) compte de même
      * (25 décembre 2026) : l'écran la dit « Pas lue » et propose « Relire », et la demande
      * retombait sur le travail terminé. La base dit si elle est vide et encore relisible
-     * (`app.lecture_sans_valeur`), la même règle que son autorisation.
+     * (`app.lecture_sans_valeur`), la même règle que son autorisation. Elle dit aussi quand la
+     * pièce a été relue assez de fois dans la journée : la demande se refuse ici, avec sa raison.
      */
     const { rows: echecs } = await db.query<{ n: string }>(
       `select count(*) as n
@@ -610,6 +611,11 @@ export const fabrique = {
       [tenantId, pieceId],
     );
     const n = Number(echecs[0]?.n ?? 0);
+    const { rows: borne } = await db.query<{ atteinte: boolean }>(
+      `select app.lecture_sans_valeur($1) and app.relectures_du_jour_atteintes($1) as atteinte`,
+      [pieceId],
+    );
+    if (borne[0]?.atteinte) throw new Error("refus.lecture.relectures_du_jour");
     return enregistrerTravail(db, {
       tenantId,
       pieceId,

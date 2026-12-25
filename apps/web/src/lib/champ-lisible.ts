@@ -158,6 +158,7 @@ const MOTIFS_DE_REFUS: Record<string, MessageKey> = {
   organisation_sans_licence: "pme.refus.organisation_sans_licence",
   piece_deja_lue: "pme.refus.piece_deja_lue",
   piece_remplacee: "pme.refus.piece_remplacee",
+  relectures_du_jour: "pme.refus.relectures_du_jour",
 };
 
 export function libelleDuRefus(motif: string, t: T): string {
