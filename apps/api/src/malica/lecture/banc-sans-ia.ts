@@ -39,6 +39,10 @@
  * Le banc échoue (code 1) dès qu'une valeur affirmée est fausse, qu'une valeur est
  * inventée ou que les parties sont échangées : zéro est la seule mesure acceptée.
  *
+ * `--verrou <fichier json>` : la CI, à chaque PR. Le banc échoue alors sur tout ÉCART à l'état
+ * verrouillé (`verrou-du-banc.ts`) : les fautes déjà connues y sont nommées, une de plus bloque.
+ * `--ecrire-verrou` l'écrit au lieu de le comparer.
+ *
  * ============================================================ LE LECTEUR
  *
  * `--lecteur paddle` (le défaut) : le relevé de production, PaddleOCR sur CPU, aucun
@@ -122,6 +126,7 @@ import { lireLesReglesDeLecture } from "./regles-de-lecture.ts";
 import type { PageToken } from "./token-plan.ts";
 import { relever } from "./vision.ts";
 import { promouvoirLOmbre } from "./ombre-promue.ts";
+import { ecartsAuVerrou, etatDuBanc, type VerrouDuBanc } from "./verrou-du-banc.ts";
 
 export { promouvoirLOmbre };
 import { modeleOcr } from "../modeles.ts";
@@ -2520,6 +2525,9 @@ async function principal(): Promise<void> {
       "cote-relue": { type: "string" },
       // Mesurer une passe d'ombre comme si elle était active : voir `promouvoirLOmbre`.
       "ombre-promue": { type: "string" },
+      // L'état exact attendu du banc, ou à écrire : voir `verrou-du-banc.ts`.
+      verrou: { type: "string" },
+      "ecrire-verrou": { type: "boolean" },
     },
   });
   const lecteur = lecteurDuBanc(values.lecteur, process.env);
@@ -2635,20 +2643,37 @@ async function principal(): Promise<void> {
     // Le banc BLOQUE : une valeur affirmée fausse, une valeur inventée ou des parties
     // échangées font échouer la mesure. Une piste signalée ne bloque pas : elle n'est pas
     // affirmée.
-    const fautes = mesures.flatMap((m) => [
-      ...m.champs
-        .filter((c) => c.issue === "faux" || c.issue === "invente")
-        .map((c) => `${m.corpus} ${m.id} ${c.champ} : ${c.issue} (lu ${c.lu})`),
-      ...(m.sens.juste === false ? [`${m.corpus} ${m.id} : parties échangées`] : []),
-      ...(m.production?.emetteur?.juste === false
-        ? [`${m.corpus} ${m.id} : émetteur affirmé sans IA faux (lu ${m.production.emetteur.lu})`]
-        : []),
-    ]);
+    const fautes = mesures.flatMap((m) => {
+      const faute = (quoi: string, lu?: string | null) => ({
+        cle: `${m.corpus} ${m.id} ${quoi}`,
+        detail: lu === undefined ? "" : ` (lu ${lu})`,
+      });
+      return [
+        ...m.champs
+          .filter((c) => c.issue === "faux" || c.issue === "invente")
+          .map((c) => faute(`${c.champ} : ${c.issue}`, c.lu)),
+        ...(m.sens.juste === false ? [faute(": parties échangées")] : []),
+        ...(m.production?.emetteur?.juste === false
+          ? [faute(": émetteur affirmé sans IA faux", m.production.emetteur.lu)]
+          : []),
+      ];
+    });
     if (fautes.length > 0) {
       console.error(
-        `\n${fautes.length} valeur(s) affirmée(s) fausse(s) ou inventée(s) :\n${fautes.join("\n")}`,
+        `\n${fautes.length} valeur(s) affirmée(s) fausse(s) ou inventée(s) :\n${fautes.map((f) => f.cle + f.detail).join("\n")}`,
       );
-      process.exitCode = 1;
+    }
+    const cles = fautes.map((f) => f.cle);
+    if (!values.verrou) {
+      if (fautes.length > 0) process.exitCode = 1;
+    } else if (values["ecrire-verrou"]) {
+      writeFileSync(values.verrou, `${JSON.stringify(etatDuBanc(mesures, cles), null, 2)}\n`);
+    } else {
+      const ecarts = ecartsAuVerrou(lireJson<VerrouDuBanc>(values.verrou), mesures, cles);
+      if (ecarts.length > 0) {
+        console.error(`\n${ecarts.length} écart(s) au verrou du banc :\n${ecarts.join("\n")}`);
+        process.exitCode = 1;
+      } else console.error(`\nVerrou du banc tenu : ${mesures.length} pièces, aucun écart.`);
     }
   } finally {
     await db.end();

@@ -210,6 +210,18 @@ jobs:
         env:
           MALICA_API_PASSWORD: ci
 
+      # Le banc de lecture sur les images du jeu fictif, relevés OCR gardés : aucun service, aucun
+      # modèle. Avant les tests, sur la base neuve. Une valeur fausse de plus bloque la fusion.
+      - name: Le banc de lecture tient son verrou
+        if: matrix.lot == 4
+        run: |
+          tar -xzf outils/jeu-algoria/releves.tar.gz -C "$RUNNER_TEMP"
+          node --experimental-strip-types --no-warnings apps/api/src/malica/lecture/banc-sans-ia.ts \
+            --corpus algoria:outils/jeu-algoria --cache "$RUNNER_TEMP/releves" \
+            --verrou apps/api/src/verrous/banc-de-lecture.json > "$RUNNER_TEMP/banc.md"
+        env:
+          DATABASE_URL_ADMIN: postgres://postgres:postgres@localhost:5432/malica
+
       - name: Preuve d'isolation
         # Un fichier à la fois : les épreuves partagent UNE base, et deux fichiers
         # en parallèle se disputent les mêmes lignes de la plateforme (émetteur,
