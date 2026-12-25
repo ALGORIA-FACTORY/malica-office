@@ -64,7 +64,7 @@ jobs:
 
       # Les comptes de parcours : un modèle suivi, le vrai mot de passe jamais.
       - name: Comptes de parcours
-        run: node --test outils/comptes-de-parcours.test.mjs
+        run: node --test outils/comptes-de-parcours.test.mjs outils/cles-des-modeles.test.mjs
 
       # R9 : aucun code mort. Fichiers, exports et dépendances que rien
       # n'atteint — la configuration (knip.jsonc) dit ce qui est ignoré et pourquoi.

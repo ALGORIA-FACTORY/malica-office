@@ -147,6 +147,17 @@ describe("la vue d'un relevé : soldes, lignes, fermeture", () => {
     });
   });
 
+  it("un débit corrigé avec un signe reste un débit, et la vue se ferme comme sans signe", () => {
+    const signe = releveQuiSeFerme().map((c) =>
+      c.champ === "ligne_debit" ? { ...c, valeur: `-${c.valeur}` } : c,
+    );
+    const v = vue(signe);
+    const temoin = vue(releveQuiSeFerme());
+    expect(v.calcul).toEqual(temoin.calcul);
+    expect(v.fermeture).toEqual(temoin.fermeture);
+    expect(v.rangees[1]!.valeurs.find((v) => v.role === "debit")?.valeur).toBe("-100.000");
+  });
+
   it("signale la ligne en cause quand son solde ne se déduit pas du précédent", () => {
     const lus = releveQuiSeFerme().map((c) =>
       c.rang === 2 ? { ...c, statut: "signale" as const } : c,

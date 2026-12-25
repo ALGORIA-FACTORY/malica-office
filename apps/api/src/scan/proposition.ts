@@ -27,6 +27,7 @@ import type {
   CoursASaisir,
   FactureDOrigine,
   FiscalCharge,
+  DeviseDeLaProposition,
   OrigineDuSens,
   PropositionDePiece,
   RaisonSansEcriture,
@@ -83,7 +84,7 @@ import {
 } from "./nature-de-vente.ts";
 import { ventilerParCompte, type Ventilation } from "./ventilation.ts";
 import { reserveDuMoisDeTva } from "./mois-de-tva.ts";
-import type { ResultatNormalisation } from "./normaliser-montants.ts";
+import type { OrigineDeLaDevise, ResultatNormalisation } from "./normaliser-montants.ts";
 import { AMBIGU, compteDuRole } from "./reglement.ts";
 import { tvaParTaux } from "./tva-par-taux.ts";
 import {
@@ -391,7 +392,48 @@ export async function propositionDePiece(
     if (e instanceof PackUnavailable) resultat = await propositionHorsDuReferentiel(db, pieceId, e);
     else throw e;
   }
-  return { ...resultat, sensOrigine: await origineDuSens(db, pieceId) };
+  const sensOrigine = await origineDuSens(db, pieceId);
+  // Une pièce sans sens (un relevé, un procès-verbal) n'a pas de devise à choisir.
+  const devise = sensOrigine === null ? null : await deviseARevoir(db, pieceId);
+  return { ...resultat, sensOrigine, ...(devise ? { devise } : {}) };
+}
+
+/**
+ * La devise que le dernier jugement de la dernière lecture a retenue, et les devises que la
+ * personne peut dire à la place. `null` : ce jugement ne dit pas d'où elle vient.
+ */
+async function deviseARevoir(db: Requete, pieceId: string): Promise<DeviseDeLaProposition | null> {
+  const { rows } = await db.query<{
+    devise: string | null;
+    origine: OrigineDeLaDevise | null;
+    dossier: string;
+    choix: string[];
+  }>(
+    `select a.normalisation ->> 'devise' as devise,
+            a.normalisation -> 'origineDeLaDevise' as origine,
+            o.currency as dossier,
+            (select array_agg(d.code order by d.code <> o.currency, d.code collate "C")
+               from ref.devises d) as choix
+       from capture.pieces p
+       join identity.organizations o on o.id = p.tenant_id
+       join lateral (select id from capture.extractions x
+                      where x.piece_id = p.id order by x.created_at desc limit 1) e on true
+       join lateral (select y.normalisation from capture.analyses y
+                      where y.piece_id = p.id and y.extraction_id = e.id
+                      order by y.created_at desc limit 1) a on true
+      where p.id = $1`,
+    [pieceId],
+  );
+  const r = rows[0];
+  if (!r?.origine) return null;
+  const { source, aConfirmer, imprimees } = r.origine;
+  return {
+    code: aConfirmer ? null : r.devise,
+    origine: aConfirmer ? null : source === "imprimee" ? "lue" : source,
+    dossier: r.dossier,
+    imprimees,
+    choix: r.choix,
+  };
 }
 
 /**
@@ -584,6 +626,15 @@ function refusDuJugement(j: JugementAProposer): PropositionDePiece | null {
         .map((m) => m.code)
         .filter((c): c is string => typeof c === "string"),
       ...aChoisir,
+    };
+  // Des montants justes dans une devise que rien ne prouve : l'écriture attend une personne.
+  if (n.origineDeLaDevise?.aConfirmer)
+    return {
+      ok: false,
+      verdict,
+      verdictCode: codeDuVerdict(verdict),
+      raison: "Aucune écriture ne se propose : la devise de la pièce est à confirmer.",
+      raisonCode: "devise_a_confirmer",
     };
   if (n.etat !== "tranche" && n.etat !== "non_verifie")
     return {

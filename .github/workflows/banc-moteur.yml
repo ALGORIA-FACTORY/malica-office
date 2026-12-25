@@ -52,13 +52,17 @@ on:
         type: choice
         options: [factures-tunisie, algoria, photo]
         default: factures-tunisie
+      cote_capture:
+        description: "Jeu photographié seulement : grand côté, en pixels, auquel le téléphone réduit la photo (ex. 1800, 2400, 3200) ; vide : le jeu photographié d'origine"
+        required: false
+        default: ""
       ombre:
         description: "Une passe d'ombre à mesurer (ex. reconciliation_globale), ou plusieurs séparées par des virgules (effet combiné) : allumées dans la base du banc, puis promues ; vide : aucune"
         required: false
         default: ""
 
 concurrency:
-  group: banc-moteur-${{ github.ref }}-${{ inputs.genre }}-${{ inputs.jeu }}-${{ inputs.cote_max }}-${{ inputs.tiers_connus }}-${{ inputs.ombre }}
+  group: banc-moteur-${{ github.ref }}-${{ inputs.genre }}-${{ inputs.jeu }}-${{ inputs.cote_max }}-${{ inputs.cote_capture }}-${{ inputs.tiers_connus }}-${{ inputs.ombre }}
   cancel-in-progress: false
 
 jobs:
@@ -144,11 +148,14 @@ jobs:
       # d'origine (`photographier.py`, tirage fixé par facture, versions épinglées).
       - name: Le jeu photographié
         if: inputs.jeu == 'outils/jeu-factures-tunisie-photos'
+        env:
+          COTE_CAPTURE: ${{ inputs.cote_capture }}
         run: |
           if [ ! -d outils/jeu-factures-tunisie-photos ]; then
             pip install --quiet -r outils/jeu-factures-tunisie/generateur/photographier.requirements.txt
             python3 outils/jeu-factures-tunisie/generateur/photographier.py \
-              outils/jeu-factures-tunisie outils/jeu-factures-tunisie-photos
+              outils/jeu-factures-tunisie outils/jeu-factures-tunisie-photos \
+              ${COTE_CAPTURE:+--cote-capture "$COTE_CAPTURE"}
           fi
 
       - uses: actions/cache@v5

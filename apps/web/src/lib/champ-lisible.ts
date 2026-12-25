@@ -158,6 +158,7 @@ const MOTIFS_DE_REFUS: Record<string, MessageKey> = {
   organisation_sans_licence: "pme.refus.organisation_sans_licence",
   piece_deja_lue: "pme.refus.piece_deja_lue",
   piece_remplacee: "pme.refus.piece_remplacee",
+  relectures_du_jour: "pme.refus.relectures_du_jour",
 };
 
 export function libelleDuRefus(motif: string, t: T): string {
@@ -253,8 +254,14 @@ export function tonDuRefus(motif: string): "plafond" | "prive" | "refus" {
  * qu'un modèle de vision a lu une zone que l'OCR n'a pas su lire : la trace reste sur
  * l'extraction et au journal des agents, mais le cabinet n'a pas à la voir. Ce qui compte pour
  * lui est l'état du champ, « à vérifier » tant que rien ne le prouve (9 décembre 2026).
+ * `DEVISE_PAR_DEFAUT` et `DEVISE_INCOHERENTE` non plus : la carte « Devise de la pièce » la fait
+ * confirmer quand il le faut, et une devise dite par une personne ne se conteste plus.
  */
-const SIGNALEMENTS_DE_LA_TOUR: ReadonlySet<string> = new Set(["LU_PAR_IA"]);
+const SIGNALEMENTS_DE_LA_TOUR: ReadonlySet<string> = new Set([
+  "LU_PAR_IA",
+  "DEVISE_PAR_DEFAUT",
+  "DEVISE_INCOHERENTE",
+]);
 
 /** Un signalement que l'écran du cabinet montre. */
 export function signalementDuCabinet(code: string): boolean {

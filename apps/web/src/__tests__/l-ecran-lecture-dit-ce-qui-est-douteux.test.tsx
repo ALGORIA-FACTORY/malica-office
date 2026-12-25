@@ -168,7 +168,7 @@ describe("l'écran Lecture dit ce qui est réellement douteux", () => {
 
 /**
  * Un seul état « corrigé » (8 décembre 2026) : le serveur dit quels champs une personne a
- * corrigés, et par qui ; le jugement dit s'ils sont encore à revoir. L'écran ne tranche rien.
+ * corrigés, et par qui ; leur valeur l'emporte sur le calcul.
  */
 describe("l'écran Lecture dit qui a corrigé, et si le moteur ferme", () => {
   it("corrigé par vous, et le calcul ferme : « Corrigé par vous », pas « à vérifier »", () => {
@@ -178,19 +178,56 @@ describe("l'écran Lecture dit qui a corrigé, et si le moteur ferme", () => {
       champsCorriges: [{ champ: "totals.vat", par: "Amel Ben Salah", parVous: true }],
     });
     expect(compte(html, "pme.champ.corrige.vous")).toBeGreaterThan(0);
-    expect(compte(html, "pme.champ.totalARevoir")).toBe(0);
     expect(compte(html, "pme.champ.aVerifier")).toBe(0);
   });
 
-  it("corrigé par vous, mais le total ne ferme pas : « total à revoir », en ambre", () => {
+  it("corrigé par vous, mais le total ne ferme pas : votre valeur l'emporte, sans ambre", () => {
     const html = rendu({
       champsAVerifier: ["totals.vat"],
       raisonsDeLecture: { "totals.vat": "ne_ferme_pas" },
       champsCorriges: [{ champ: "totals.vat", par: "Amel Ben Salah", parVous: true }],
     });
     expect(compte(html, "pme.champ.corrige.vous")).toBeGreaterThan(0);
-    expect(compte(html, "pme.champ.totalARevoir")).toBeGreaterThan(0);
-    expect(html).toMatch(/data-ton="am"[^>]*>\s*<span class="mot">/);
+    expect(html).not.toMatch(/data-ton="am"[^>]*>\s*<span class="mot">/);
+  });
+
+  // Décision du dirigeant, 25 décembre 2026 : la main de la personne l'emporte sur le moteur.
+  it("le total donné par une personne fait taire l'échec du calcul, sans dire « juste »", () => {
+    const enEchec = {
+      verdict: "anomalie",
+      verdictCode: "anomalie",
+      controlesEnDefaut: ["coherence_arithmetique"],
+    };
+    const avant = rendu(enEchec);
+    expect(avant).toContain("pme.decision.montants.titre");
+    // Une TVA corrigée est retenue ; le total, que personne n'a donné, reste contredit.
+    const autreMontant = rendu({
+      ...enEchec,
+      champsCorriges: [{ champ: "totals.vat", par: null, parVous: true }],
+    });
+    expect(autreMontant).toContain("pme.decision.montants.titre");
+    const apres = rendu({
+      ...enEchec,
+      champsCorriges: [{ champ: "totals.ttc", par: null, parVous: true }],
+    });
+    for (const echec of [
+      "pme.decision.montants.titre",
+      "pme.detail.totalNeFermePas",
+      "pme.bloque.",
+      "pme.decision.tombeJuste",
+    ])
+      expect(apres).not.toContain(echec);
+  });
+
+  it("ce que la valeur ne tranche pas reste dit : un doublon bloque encore", () => {
+    const html = rendu({
+      verdict: "anomalie",
+      verdictCode: "anomalie",
+      controlesEnDefaut: ["coherence_arithmetique", "doublon"],
+      champsCorriges: [{ champ: "totals.ttc", par: null, parVous: true }],
+    });
+    expect(html).toContain("pme.bloque.anomalie");
+    expect(html).not.toContain("pme.decision.montants.titre");
   });
 
   it("corrigé par un tiers : son nom ; une initiale seule ne se montre jamais", () => {

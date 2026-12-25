@@ -2570,6 +2570,8 @@ export type RaisonSansEcriture =
   | "non_lue"
   | "montants"
   | "devise"
+  /** Rien ne prouve la devise, ou plusieurs s'impriment : `devise` la fait choisir. */
+  | "devise_a_confirmer"
   | "base_non_lue"
   | "droit_non_lu"
   | "desequilibre"
@@ -2729,12 +2731,31 @@ export type PropositionDePiece = (
    */
   sensOrigine?: OrigineDuSens | null;
   /**
+   * La devise retenue, d'où elle vient, et celles que la personne peut dire à la place
+   * (25 décembre 2026). Absente : la pièce n'a pas de sens, ou son jugement ne le dit pas.
+   */
+  devise?: DeviseDeLaProposition;
+  /**
    * Les champs qu'une personne a corrigés (une précision, R7) : le nom, la date donnée, le type,
    * un montant du pied, une ligne. L'écran les dit « corrigé par vous » (ou par qui) ; le jugement
    * dit encore s'ils sont à revoir (`champsAVerifier`).
    */
   champsCorriges?: ChampCorrige[];
 };
+
+/** La devise d'une pièce à la revue : ce qui est retenu, et ce qui se choisit. */
+export interface DeviseDeLaProposition {
+  /** La devise retenue ; `null` tant qu'une personne ne l'a pas confirmée. */
+  code: string | null;
+  /** Dite par une personne, lue ou imprimée sur la pièce, ou prise au dossier faute de mieux. */
+  origine: "dite" | "lue" | "dossier" | null;
+  /** La devise des livres du dossier. */
+  dossier: string;
+  /** Les devises que la pièce imprime, à départager, avec le total imprimé dans chacune s'il se lit. */
+  imprimees: Array<{ code: string; total: string | null }>;
+  /** Les devises du référentiel, celle du dossier d'abord. */
+  choix: string[];
+}
 
 /** Un champ corrigé par une personne, et par qui. */
 export interface ChampCorrige {
@@ -3055,6 +3076,8 @@ export interface QueueItem {
   sensEtabli?: boolean;
   /** Un achat dont la nature reste à choisir : son écriture ne se valide pas encore. */
   natureAChoisir?: boolean;
+  /** La devise de la pièce attend une personne : elle non plus n'est pas « prête ». */
+  deviseAConfirmer?: boolean;
   /**
    * Ce que la PME demande sur cette pièce, et qui attend le cabinet.
    *

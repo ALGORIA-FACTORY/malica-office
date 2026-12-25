@@ -28,12 +28,7 @@ import { fileURLToPath } from "node:url";
 
 const DEPOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const ARCHIVE = join(DEPOT, "docs", "Base de connaissance", "referentielmalica20260831.tar.gz");
-const TABLES = [
-  "legal.ingestion_queue",
-  "legal.articles",
-  "legal.article_versions",
-  "legal.references_extraites",
-];
+const TABLES = ["legal.ingestion_queue", "legal.articles", "legal.article_versions"];
 
 const base = process.argv[2] ?? process.env["DATABASE_URL_ADMIN"];
 if (!base) {
@@ -63,10 +58,7 @@ try {
     }
   }
 
-  const sortie = [
-    "begin;",
-    `truncate ${TABLES.slice().reverse().join(", ")}, legal.articles_extraits cascade;`,
-  ];
+  const sortie = ["begin;", `truncate ${TABLES.slice().reverse().join(", ")} cascade;`];
   for (const t of TABLES) {
     const bloc = blocs.get(t);
     if (!bloc) throw new Error(`bloc COPY absent du dump pour ${t}`);

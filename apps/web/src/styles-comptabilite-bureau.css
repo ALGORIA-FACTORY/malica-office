@@ -4351,6 +4351,11 @@
 [data-surface="comptabilite"] .cb-rv-table tr[data-eclaire] {
   background: var(--cb-ams);
 }
+@media (max-width: 640px) {
+  [data-surface="comptabilite"] .cb-doute {
+    flex-wrap: wrap;
+  }
+}
 [data-surface="comptabilite"] .cb-doute-point {
   width: 7px;
   height: 7px;
@@ -6177,6 +6182,56 @@
 }
 [data-surface="comptabilite"] .cb-ecr-ligne[data-manque] > :first-child input {
   outline: 2px solid var(--cb-am);
+}
+
+/* ----------------- La devise de la pièce (maquette du 24 décembre 2026) */
+[data-surface="comptabilite"] .cb-devise[data-attente] {
+  border-color: var(--cb-am);
+}
+[data-surface="comptabilite"] .cb-devise-choix {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+[data-surface="comptabilite"] .cb-devise-choix > button {
+  display: grid;
+  gap: 2px;
+  align-content: center;
+  min-height: 60px;
+  padding: 8px 16px;
+  border: 1px solid var(--cb-t2);
+  border-radius: 14px;
+  background: var(--cb-bg);
+  color: var(--cb-tx);
+  text-align: start;
+}
+[data-surface="comptabilite"] .cb-devise-choix > button:hover {
+  border-color: var(--cb-tx);
+}
+[data-surface="comptabilite"] .cb-devise-choix > button:disabled {
+  opacity: 0.5;
+}
+[data-surface="comptabilite"] .cb-devise-choix strong {
+  color: inherit;
+  font-size: 15px;
+  font-weight: 600;
+}
+[data-surface="comptabilite"] .cb-devise-choix span {
+  color: var(--cb-t2);
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-devise-total {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+}
+[data-surface="comptabilite"] .cb-devise-total > strong {
+  font-size: 24px;
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-devise-total > span {
+  color: var(--cb-t2);
+  font-size: 13px;
 }
 
 /* ----------------- Le règlement et son écriture (même maquette) */

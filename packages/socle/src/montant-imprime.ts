@@ -420,7 +420,44 @@ export function lireUnMontantImprime(texte: string, devise: DeviseLue): MontantI
 
 /** La devise d'une pièce, et d'où elle vient — ou pourquoi elle ne se décide pas. */
 export type DeviseDeLaPiece =
-  { code: string; source: "lue" | "imprimee" | "dossier" } | { code: null; raison: string };
+  | { code: string; source: "lue" | "imprimee" | "dossier" }
+  /** `imprimees` : les devises en présence, que la personne départage. */
+  | { code: null; raison: string; imprimees: string[] };
+
+/** « FRANCS CFA » : la plus longue marque connue compte deux mots, « F. CFA » aussi. */
+const MOTS_PAR_MARQUE_MAX = 3;
+
+/**
+ * Les devises que des LIGNES de texte impriment, montants ou non : « Total en DT », « arrêtée à
+ * la somme de cent dinars ». Chaque mot, et chaque suite de mots voisins, se compare aux marques
+ * du référentiel : une phrase entière n'en est jamais une (`MOT` la prendrait d'un bloc).
+ *
+ * Une ligne qui porte un des repères `ecartes` (« au capital de 10 000 DT ») parle d'autre chose
+ * que des montants de la pièce : elle ne dit rien de sa devise.
+ */
+export function devisesDesLignes(
+  lignes: readonly string[],
+  marques: readonly MarqueDeDevise[],
+  ecartes: readonly string[],
+): string[] {
+  const connues = indexDesMarques(marques);
+  const enMots = (s: string) =>
+    sansMarquesDeSens(s)
+      .normalize("NFKC")
+      .toUpperCase()
+      .match(/[\p{L}\p{M}]+|\p{Sc}|[^\s.]/gu) ?? [];
+  const reperes = ecartes.map((r) => ` ${enMots(r).join(" ")} `).filter((r) => r.trim() !== "");
+  const vues = new Set<string>();
+  for (const ligne of lignes) {
+    const mots = enMots(ligne);
+    const texte = ` ${mots.join(" ")} `;
+    if (reperes.some((r) => texte.includes(r))) continue;
+    for (let i = 0; i < mots.length; i++)
+      for (let n = 1; n <= MOTS_PAR_MARQUE_MAX && i + n <= mots.length; n++)
+        for (const d of connues.get(cleDeMarque(mots.slice(i, i + n).join(""))) ?? []) vues.add(d);
+  }
+  return [...vues].sort();
+}
 
 /**
  * La devise d'une pièce : celle que la lecture a dite, confrontée aux marques
@@ -438,9 +475,9 @@ export type DeviseDeLaPiece =
  *   — une devise lue, une autre imprimée : « devise imprimée ≠ devise lue » ;
  *   — aucune devise lue, une imprimée : c'est celle de la pièce ;
  *   — aucune lue, aucune imprimée : celle du dossier (`source: "dossier"`).
- *     INCERTAIN : c'est un défaut, pas une preuve — une facture étrangère sans
- *     marque passerait. Il n'est admis que parce qu'aucune marque étrangère
- *     n'est imprimée nulle part ; l'appelant le dit.
+ *     C'est un défaut, pas une preuve : une facture étrangère sans marque
+ *     passerait. Le jugement la fait CONFIRMER, à moins que la page n'imprime
+ *     la devise du dossier (`devisesDesLignes`, 25 décembre 2026).
  */
 export function deviseDeLaPiece(
   lue: string | null | undefined,
@@ -456,11 +493,21 @@ export function deviseDeLaPiece(
     for (const mot of (t ?? "").match(MOT) ?? [])
       for (const d of connues.get(cleDeMarque(mot)) ?? []) imprimees.add(d);
   const [seule, ...autres] = [...imprimees].sort();
-  if (autres.length > 0)
-    return { code: null, raison: `plusieurs devises imprimées : ${[seule, ...autres].join(", ")}` };
+  if (seule && autres.length > 0) {
+    const toutes = [seule, ...autres];
+    return {
+      code: null,
+      raison: `plusieurs devises imprimées : ${toutes.join(", ")}`,
+      imprimees: toutes,
+    };
+  }
   const code = lue?.trim().toUpperCase() || null;
   if (code && seule && seule !== code)
-    return { code: null, raison: `devise imprimée (${seule}) ≠ devise lue (${code})` };
+    return {
+      code: null,
+      raison: `devise imprimée (${seule}) ≠ devise lue (${code})`,
+      imprimees: [seule, code].sort(),
+    };
   if (code) return { code, source: "lue" };
   if (seule) return { code: seule, source: "imprimee" };
   return { code: deviseDuDossier, source: "dossier" };

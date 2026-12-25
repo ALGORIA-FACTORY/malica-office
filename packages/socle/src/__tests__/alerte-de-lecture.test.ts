@@ -15,6 +15,7 @@ const lue = (sur: Partial<FaitsDeLecture> = {}): FaitsDeLecture => ({
   emetteur: "Sismara Plasturgie SA",
   dateDocument: "2026-11-10",
   totalDitParLaPersonne: false,
+  priseEnCharge: false,
   jugement: { etat: "tranche", avoir: false },
   ...sur,
 });
@@ -82,6 +83,38 @@ describe("l'alerte de lecture d'une pièce", () => {
   it("ne rend pas muette une pièce dont le total manque, même dit par la personne", () => {
     expect(alerteDeLecture(lue({ total: null, totalDitParLaPersonne: true }))?.code).toBe(
       "total_absent",
+    );
+  });
+
+  it("se tait sur chaque désaccord du calcul quand une personne a donné le total", () => {
+    for (const etat of ["incoherent", "ambigu", "illisible", "non_verifie"]) {
+      const jugement = { etat, avoir: false };
+      expect(alerteDeLecture(lue({ jugement }))).not.toBeNull();
+      expect(alerteDeLecture(lue({ totalDitParLaPersonne: true, jugement }))).toBeNull();
+    }
+  });
+
+  it("la comptabilité a le mot final : une pièce prise en charge ne redit plus sa lecture", () => {
+    const muettes: Array<Partial<FaitsDeLecture>> = [
+      { typeNonReconnu: true },
+      { total: null, emetteur: null, dateDocument: null },
+      { total: null },
+      { jugement: { etat: "incoherent", avoir: false } },
+    ];
+    for (const m of muettes) {
+      expect(alerteDeLecture(lue(m))).not.toBeNull();
+      expect(alerteDeLecture(lue({ ...m, priseEnCharge: true }))).toBeNull();
+    }
+  });
+
+  it("un avoir le reste, même pris en charge : aucune valeur ne change sa nature", () => {
+    const jugement = { etat: "avoir", avoir: true };
+    expect(alerteDeLecture(lue({ jugement, priseEnCharge: true }))?.code).toBe("avoir");
+  });
+
+  it("une pièce d'une autre société le reste, même prise en charge", () => {
+    expect(alerteDeLecture(lue({ autreSociete: true, priseEnCharge: true }))?.code).toBe(
+      "autre_societe",
     );
   });
 

@@ -9,7 +9,9 @@
  *   - une précision nomme la lecture en vigueur (`extraction_id`), quelle que soit la porte ;
  *   - la vue des lectures corrigées retrouve la boîte, le texte et le doute lus ; sa boîte
  *     est dans l'image reçue (portée par l'homographie de la page), pas dans la page lue ;
- *   - une autre organisation ne lit pas les pages lues d'une pièce qui n'est pas la sienne.
+ *   - une autre organisation ne lit ni les pages lues ni les corrections d'une pièce qui n'est
+ *     pas la sienne ;
+ *   - le plan rejoué sous un autre type rend les doutes de chaque mot (migration 20261231674500).
  *
  *   node --experimental-strip-types --import ./src/garde-base-de-test.ts \
  *     --test src/la-lecture-garde-ses-doutes.test.ts
@@ -249,9 +251,34 @@ describe("la lecture garde ses doutes", { skip: !BASE_CONFIGUREE }, () => {
     assert.equal(siennes, 1);
   });
 
-  it("aucun client ne lit la vue des lectures corrigées", async () => {
-    await assert.rejects(
-      sousIdentite(dirigeant.id, (db) => db.query(`select 1 from capture.lectures_corrigees_v`)),
-    );
+  it("les lectures corrigées ne se lisent que par qui voit la pièce", async () => {
+    const { id } = await lueParLOcr(true);
+    await pmeFait("capture.analyser", id);
+    await pmeFait("capture.corrigerLeChamp", id, "totals.vat", "2850.000");
+    const vuesPar = (qui: string) =>
+      sousIdentite(qui, async (db) => {
+        const { rows } = await db.query<{ n: number }>(
+          `select count(*)::int as n from capture.lectures_corrigees_v where piece_id = $1`,
+          [id],
+        );
+        return rows[0]!.n;
+      });
+    assert.equal(await vuesPar(dirigeant.id), 1);
+    assert.equal(await vuesPar(etranger.id), 0);
+  });
+
+  it("le plan rejoué sous un autre type garde les doutes de chaque mot", async () => {
+    const plan = async (doutes: boolean) => {
+      const { id } = await lueParLOcr(doutes);
+      return (await sousIdentiteDuServeur(dirigeant.id, (db) =>
+        executerRpc(db, { depot: "capture", methode: "planDeLaPiece", args: [id] }, "serveur"),
+      )) as Array<{ faible?: number; manque?: number }>;
+    };
+    const [premier, second] = await plan(true);
+    assert.equal(premier?.faible, 0.412);
+    assert.equal(premier?.manque, 0.22);
+    assert.equal(second?.faible, 0.97);
+    // Une couche de texte n'a pas de doute : le jeton n'en porte pas, plutôt qu'un zéro.
+    for (const t of await plan(false)) assert.ok(!("faible" in t) && !("manque" in t));
   });
 });

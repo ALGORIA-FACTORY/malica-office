@@ -36,6 +36,7 @@ function entree(
   opts: {
     etats?: Record<string, string> | null;
     tranches?: Record<string, Tranche>;
+    corriges?: Record<string, string>;
     matricule?: string | null;
     lu?: Parameters<typeof lecture>[0];
     ecriture?: EntreeDeLAccord["ecriture"];
@@ -62,6 +63,7 @@ function entree(
             ).map(([c, etat]) => [c, { etat }]),
           ),
     tranches: new Map(Object.entries(opts.tranches ?? {})),
+    corriges: new Map(Object.entries(opts.corriges ?? {})),
     matricule: opts.matricule === undefined ? "1234567B/B/M/000" : opts.matricule,
     devise: DINAR,
   };
@@ -192,6 +194,29 @@ describe("ce que la lecture apprend d'une pièce validée", () => {
     const b = ceQueLaPieceApprend({ ...e, codesDesDroitsLus: [TIMBRE] });
     assert.ok(b.apprend);
     assert.deepEqual(b.droits, { FODEC: { page: 1, ordinal: 13 } });
+  });
+
+  it("une valeur que l'OCR a mal lue d'un signe apprend l'endroit cité", () => {
+    const appris = (valeur: string, lu: string) => {
+      const b = ceQueLaPieceApprend(
+        entree({
+          tranches: { "totals.vat": { valeur, confirme: false } },
+          corriges: { "totals.vat": lu },
+        }),
+      );
+      assert.ok(b.apprend);
+      return b;
+    };
+    // Un signe changé, un signe avalé, un signe en trop : la place était bonne.
+    for (const valeur of ["234.568", "2345.667", "23.456"]) {
+      const b = appris(valeur, "234,566");
+      assert.deepEqual(b.champs["totals.vat"], { page: 1, ordinal: 9 }, valeur);
+      assert.equal(b.provenance, "correction_humaine");
+    }
+    // Deux signes : ce peut être un autre endroit de la pièce. Rien ne s'apprend.
+    assert.equal(appris("234.588", "234,566").ecartes["totals.vat"], "introuvable");
+    // Un seul signe de part et d'autre, différent : rien en commun, rien ne s'apprend.
+    assert.equal(appris("7", "3").ecartes["totals.vat"], "introuvable");
   });
 
   it("un nom corrigé se retrouve mot pour mot ; une date dite ne se cherche pas", () => {
