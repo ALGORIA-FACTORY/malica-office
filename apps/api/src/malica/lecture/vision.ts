@@ -1007,68 +1007,6 @@ export async function relever(params: ParamsDeReleve): Promise<Releve> {
   return { ...brut, tokens: recollerLesMilliers(brut.tokens) };
 }
 
-/**
- * Relever des pages par le lecteur Google, réservées d'abord, toutes ou aucune.
- *
- * En relecture (`sansPaddle`), une page se situe dans celle de notre lecteur : la première lecture
- * quand l'appelant l'apporte, sinon refaite ici — la nuit, le plan gardé en base n'a plus sa
- * géométrie. Sans elle, aucune page ne part. Une page que notre lecteur n'a pas su lire se lit
- * telle quelle, et le relevé se dit alors « vision ».
- */
-async function releverParGoogle(
-  google: LecteurGoogle,
-  pages: ReadonlyArray<{ dataUrl: string; page: number }>,
-  params: ParamsDeReleve,
-  envoi: PorteDEnvoi,
-  depense: Depense,
-  paddleTente: boolean,
-): Promise<Releve> {
-  let appui: Appui | null = null;
-  if (params.sansPaddle) {
-    appui =
-      params.appui ??
-      (await releverDesPages(
-        pages,
-        false,
-        params.cote,
-        false,
-        undefined,
-        params.cadrer ?? false,
-      ).then(
-        (r) => r.releve,
-        () => null,
-      ));
-    if (!appui) throw new PanneFournisseur("lecture.lecteur_indisponible : page non située");
-  }
-  if (!(await google.reserver(pages.length)))
-    throw new PanneFournisseur("lecture.lecteur_indisponible : aucune page Google réservée");
-
-  const tokens: PageToken[] = [];
-  let muettes = 0;
-  let situees = appui !== null;
-  for (const image of pages) {
-    const voisins = appui?.tokens.filter((t) => t.page === image.page) ?? [];
-    const lus = await envoi.envoyer("image", () =>
-      depense.payer({ organe: "releve", modele: google.modele, role: "vision" }, (surUsage) =>
-        google.lire(image, voisins.find((t) => t.versLaPhoto)?.versLaPhoto, surUsage),
-      ),
-    );
-    if (lus.length === 0) muettes += 1;
-    else if (voisins.length === 0) situees = false;
-    tokens.push(...lus);
-  }
-  return {
-    tokens,
-    marques: appui?.marques ?? [],
-    source: google.modele,
-    lecteur: situees ? "google" : "vision",
-    paddleTente,
-    tokensIn: null,
-    tokensOut: null,
-    ...nonLues(muettes),
-  };
-}
-
 /** Le même lecteur, qui ne lira rien de plus : notre lecteur finit seul, et Qwen ne revient pas. */
 const eteint = (google: LecteurGoogle): LecteurGoogle => ({ ...google, disponible: () => false });
 
@@ -1233,6 +1171,68 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
     paddleTente: parPaddle.tente,
     tokensIn: lecture.tokensIn || null,
     tokensOut: lecture.tokensOut || null,
+  };
+}
+
+/**
+ * Relever des pages par le lecteur Google, réservées d'abord, toutes ou aucune.
+ *
+ * En relecture (`sansPaddle`), une page se situe dans celle de notre lecteur : la première lecture
+ * quand l'appelant l'apporte, sinon refaite ici — la nuit, le plan gardé en base n'a plus sa
+ * géométrie. Sans elle, aucune page ne part. Une page que notre lecteur n'a pas su lire se lit
+ * telle quelle, et le relevé se dit alors « vision ».
+ */
+async function releverParGoogle(
+  google: LecteurGoogle,
+  pages: ReadonlyArray<{ dataUrl: string; page: number }>,
+  params: ParamsDeReleve,
+  envoi: PorteDEnvoi,
+  depense: Depense,
+  paddleTente: boolean,
+): Promise<Releve> {
+  let appui: Appui | null = null;
+  if (params.sansPaddle) {
+    appui =
+      params.appui ??
+      (await releverDesPages(
+        pages,
+        false,
+        params.cote,
+        false,
+        undefined,
+        params.cadrer ?? false,
+      ).then(
+        (r) => r.releve,
+        () => null,
+      ));
+    if (!appui) throw new PanneFournisseur("lecture.lecteur_indisponible : page non située");
+  }
+  if (!(await google.reserver(pages.length)))
+    throw new PanneFournisseur("lecture.lecteur_indisponible : aucune page Google réservée");
+
+  const tokens: PageToken[] = [];
+  let muettes = 0;
+  let situees = appui !== null;
+  for (const image of pages) {
+    const voisins = appui?.tokens.filter((t) => t.page === image.page) ?? [];
+    const lus = await envoi.envoyer("image", () =>
+      depense.payer({ organe: "releve", modele: google.modele, role: "vision" }, (surUsage) =>
+        google.lire(image, voisins.find((t) => t.versLaPhoto)?.versLaPhoto, surUsage),
+      ),
+    );
+    if (lus.length === 0) muettes += 1;
+    else if (voisins.length === 0) situees = false;
+    tokens.push(...lus);
+  }
+  return {
+    tokens,
+    marques: appui?.marques ?? [],
+    source: google.modele,
+    lecteur: situees ? "google" : "vision",
+    paddleTente,
+    tokensIn: null,
+    tokensOut: null,
+    ...nonLues(muettes),
   };
 }
 
