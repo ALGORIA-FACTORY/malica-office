@@ -29,6 +29,7 @@ const CLES = [
   // Le bandeau de la garde : ce qui est dû et l'essai changent avec qui paie (B-06).
   ["mon-echeance"],
   ["mon-essai"],
+  ["ma-pause"],
 ];
 
 export function useRelireLAbonnement() {

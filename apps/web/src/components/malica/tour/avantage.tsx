@@ -1,6 +1,6 @@
 /**
- * « Accorder un avantage » (26 décembre 2026) : une durée offerte, un délai de paiement ou des
- * lectures en plus, à une société (fiche « Gérer ») ou à plusieurs (liste des PME).
+ * « Donner » (maquette approuvée le 26 décembre 2026) : un package complet du… au…, des mois gratuits,
+ * l'essai d'une offre, un délai de paiement ou des lectures en plus, à une société ou à plusieurs.
  *
  * « Ce que ça change » vient de la base, société par société, AVANT le geste : elle joue l'avantage
  * puis l'annule. L'écran ne refait aucune règle ; un refus se lit en face de la société concernée et
@@ -13,6 +13,7 @@ import { useState } from "react";
 import type {
   AvantageDeLaTour,
   EffetDUnAvantage,
+  LigneDOffre,
   PmeDeLaTour,
   ResultatDUnAvantage,
 } from "@malica/socle/ports/repositories";
@@ -21,13 +22,17 @@ import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useI18n } from "@/i18n";
 import {
   avantageSaisi,
-  DUREES,
   effetsParPme,
+  finEnMois,
+  friseDe,
   GESTES_D_AVANTAGE,
+  JOURS_D_ESSAI,
   licencesDe,
-  LIBELLE_DE_L_AVANTAGE,
+  MOIS_D_UN_PACKAGE,
+  MOIS_GRATUITS,
   parParts,
   type GesteDAvantage,
+  type SaisieDAvantage,
 } from "@/lib/avantages-de-la-tour";
 import { phraseDuRefus, texteDeLErreur } from "@/lib/erreur-lisible";
 import { jourLocal, moisLocal, montantEtDevise, quantite } from "@/lib/lisible";
@@ -35,15 +40,16 @@ import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 
 import { CLE_CLIENTS, CLE_GRILLE, CLE_LICENCES, dateCourte } from "./donnees";
-import { CHAMP_DU_PANNEAU, ChoixDuGeste, FOCUS, MotifDuGeste, PanneauLateral } from "./ui";
+import { CHAMP_DU_PANNEAU, FOCUS, MotifDuGeste, PanneauLateral } from "./ui";
 
 const CLE_APERCU = ["tour-avantage-apercu"];
 const OU = "components/malica/tour/avantage";
 const ETIQUETTE = "block text-[11.5px] text-muted-foreground";
-const CHOIX = cn(CHAMP_DU_PANNEAU, "mt-1 text-foreground");
-const CHAMP = cn(CHOIX, "num dark:[color-scheme:dark]");
+const CHAMP = cn(CHAMP_DU_PANNEAU, "num mt-1 text-foreground dark:[color-scheme:dark]");
+const CHOISI = "border-foreground bg-foreground text-background";
+const LIBRE = "border-border bg-card hover:bg-accent";
 
-/** Accorder à plusieurs : le panneau que la sélection de la liste ouvre. */
+/** Donner à une société ou à plusieurs : le panneau du bouton « Donner » de la liste. */
 export function PanneauDAvantage({
   pme,
   fermer,
@@ -52,76 +58,74 @@ export function PanneauDAvantage({
   fermer: (accorde: boolean) => void;
 }) {
   const { t } = useI18n();
-  const [geste, setGeste] = useState<GesteDAvantage>("offrir");
-  const [motif, setMotif] = useState("");
   const [accorde, setAccorde] = useState(false);
+  const seule = pme.length === 1 ? pme[0]! : null;
   return (
     <PanneauLateral
-      titre={t("tour.avantage.titre")}
-      sousTitre={t("tour.avantage.pme", { count: pme.length })}
+      titre={seule ? seule.nom : t("tour.don.plusieurs", { count: pme.length })}
+      sousTitre={seule?.matricule ?? null}
       fermer={() => fermer(accorde)}
     >
-      <section className="space-y-3">
-        {accorde ? null : (
-          <ChoixDuGeste
-            libelle={t("tour.avantage.titre")}
-            gestes={GESTES_D_AVANTAGE.map((g) => ({
-              cle: g,
-              libelle: t(LIBELLE_DE_L_AVANTAGE[g]),
-            }))}
-            choisi={geste}
-            choisir={setGeste}
-          />
-        )}
-        <FormulaireDAvantage
-          key={geste}
-          geste={geste}
-          pme={pme}
-          motif={motif}
-          setMotif={setMotif}
-          accordeA={() => setAccorde(true)}
-        />
-        {accorde ? (
-          <button
-            type="button"
-            onClick={() => fermer(true)}
-            className={cn("h-11 w-full border border-border bg-card px-4 text-[13px]", FOCUS)}
-          >
-            {t("tour.fermer")}
-          </button>
-        ) : null}
-      </section>
+      <FormulaireDAvantage pme={pme} accordeA={() => setAccorde(true)} />
+      {accorde ? (
+        <button
+          type="button"
+          onClick={() => fermer(true)}
+          className={cn("h-11 w-full border border-border bg-card px-4 text-[13px]", FOCUS)}
+        >
+          {t("tour.fermer")}
+        </button>
+      ) : null}
     </PanneauLateral>
   );
 }
 
-/** Un avantage : ses champs, son motif, son effet sur chaque société, puis le geste. */
+/** Ce qu'on donne, ses champs, son motif, son effet sur chaque société, puis le geste. */
 export function FormulaireDAvantage({
-  geste,
   pme,
-  motif,
-  setMotif,
+  gestes = GESTES_D_AVANTAGE,
   accordeA,
 }: {
-  geste: GesteDAvantage;
   pme: readonly PmeDeLaTour[];
-  motif: string;
-  setMotif: (v: string) => void;
+  /** Ce que l'état de l'abonnement permet de donner. */
+  gestes?: readonly GesteDAvantage[];
   accordeA?: () => void;
 }) {
   const { t } = useI18n();
   const qc = useQueryClient();
-  const [duree, setDuree] = useState<number | null>(1);
-  const [jour, setJour] = useState("");
-  const [offre, setOffre] = useState("");
-  const [nombre, setNombre] = useState("");
-  const [mois, setMois] = useState(() => moisLocal(new Date()));
+  const [voulu, setGeste] = useState<GesteDAvantage>(gestes[0]!);
+  const geste = gestes.includes(voulu) ? voulu : gestes[0]!;
+  const [motif, setMotif] = useState("");
+  const [saisie, setSaisie] = useState<SaisieDAvantage>(() => {
+    const du = jourLocal(new Date());
+    return {
+      offre: "",
+      du,
+      au: finEnMois(du, 3),
+      mois: 3,
+      jours: 15,
+      delai: "",
+      nombre: "",
+      moisDesLectures: moisLocal(new Date()),
+    };
+  });
+  const changer = (suite: Partial<SaisieDAvantage>) => setSaisie((s) => ({ ...s, ...suite }));
   // Un formulaire, un envoi : renvoyé après une coupure, il n'accorde rien une seconde fois.
   const [envoi] = useState(() => crypto.randomUUID());
   const [faits, setFaits] = useState<ResultatDUnAvantage[] | null>(null);
 
+  const complete = geste === "package" || geste === "essai";
+  const grille = useQuery({
+    queryKey: CLE_GRILLE,
+    queryFn: () => office().tour.grilleEnVigueur(),
+    enabled: complete,
+  });
+  const offres = [...(grille.data?.offres ?? [])].sort((a, b) => a.rang - b.rang);
+  // L'offre la plus complète d'abord : c'est elle qu'un package fait découvrir.
+  const offre = saisie.offre || (offres.at(-1)?.code ?? "");
+
   const licences = licencesDe(pme);
-  const avantage = avantageSaisi({ geste, duree, jour, offre, nombre, mois });
+  const avantage = avantageSaisi(geste, { ...saisie, offre });
   const apercu = useQuery({
     queryKey: [...CLE_APERCU, licences, avantage],
     queryFn: () =>
@@ -129,11 +133,6 @@ export function FormulaireDAvantage({
     enabled: avantage !== null && licences.length > 0 && faits === null,
     placeholderData: keepPreviousData,
     gcTime: 0,
-  });
-  const grille = useQuery({
-    queryKey: CLE_GRILLE,
-    queryFn: () => office().tour.grilleEnVigueur(),
-    enabled: geste === "offrir",
   });
 
   const accorder = useGesteUnique({
@@ -173,63 +172,95 @@ export function FormulaireDAvantage({
           {t("tour.avantage.accorde")}
         </p>
       ) : (
-        <>
-          {geste === "offrir" ? (
+        <section aria-labelledby="donner-titre" className="space-y-3">
+          <h3 id="donner-titre" className="text-[13px] font-semibold">
+            {t("tour.don.quoi")}
+          </h3>
+          <div role="radiogroup" aria-labelledby="donner-titre" className="border border-border">
+            {gestes.map((g) => (
+              <button
+                key={g}
+                type="button"
+                role="radio"
+                aria-checked={geste === g}
+                onClick={() => setGeste(g)}
+                className={cn(
+                  "grid w-full grid-cols-[18px_minmax(0,1fr)] items-center gap-x-3 px-3.5 py-2.5 text-start hover:bg-accent [&:not(:first-child)]:border-t [&:not(:first-child)]:border-border",
+                  FOCUS,
+                  geste === g && "bg-accent",
+                )}
+              >
+                <span
+                  aria-hidden
+                  className={cn(
+                    "row-span-2 block h-4 w-4 rounded-full border-foreground",
+                    geste === g ? "border-[5px]" : "border-[1.5px] opacity-55",
+                  )}
+                />
+                <span className="text-[13px] font-medium">{t(`tour.don.${g}`)}</span>
+                <span className="text-[11.5px] text-muted-foreground">
+                  {t(`tour.don.${g}.aide`)}
+                </span>
+              </button>
+            ))}
+          </div>
+          {complete ? (
+            <ChoixDeLOffre offres={offres} choisie={offre} choisir={(o) => changer({ offre: o })} />
+          ) : null}
+          {geste === "package" ? (
             <>
               <div className="grid grid-cols-2 gap-2">
-                <label className={ETIQUETTE}>
-                  {t("tour.col.offre")}
-                  <select
-                    value={offre}
-                    onChange={(e) => setOffre(e.target.value)}
-                    className={CHOIX}
-                  >
-                    <option value="">{t("tour.avantage.celle")}</option>
-                    {(grille.data?.offres ?? []).map((o) => (
-                      <option key={String(o["code"])} value={String(o["code"])}>
-                        {String(o["libelle"])}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className={ETIQUETTE}>
-                  {t("tour.avantage.duree")}
-                  <select
-                    value={duree === null ? "date" : String(duree)}
-                    onChange={(e) =>
-                      setDuree(e.target.value === "date" ? null : Number(e.target.value))
-                    }
-                    className={CHOIX}
-                  >
-                    {DUREES.map((d, i) => (
-                      <option key={i} value={String(i)}>
-                        {"jours" in d
-                          ? t("tour.avantage.duree.jours", { count: d.jours })
-                          : t("tour.avantage.duree.mois", { count: d.mois })}
-                      </option>
-                    ))}
-                    <option value="date">{t("tour.avantage.duree.date")}</option>
-                  </select>
-                </label>
+                <ChampDeDate
+                  libelle={t("tour.avantage.du")}
+                  valeur={saisie.du}
+                  changer={(du) => changer({ du })}
+                />
+                <ChampDeDate
+                  libelle={t("tour.avantage.au")}
+                  valeur={saisie.au}
+                  min={saisie.du}
+                  changer={(au) => changer({ au })}
+                />
               </div>
-              {offre ? (
-                <p className="text-[11.5px] text-muted-foreground">
-                  {t("tour.avantage.offre.aide")}
-                </p>
+              {saisie.du ? (
+                <Puces
+                  valeurs={MOIS_D_UN_PACKAGE}
+                  choisie={(m) => saisie.au === finEnMois(saisie.du, m)}
+                  choisir={(m) => changer({ au: finEnMois(saisie.du, m) })}
+                  libelle={(count) => t("tour.avantage.duree.mois", { count })}
+                />
               ) : null}
             </>
           ) : null}
-          {geste === "delai" || (geste === "offrir" && duree === null) ? (
-            <label className={ETIQUETTE}>
-              {t(geste === "delai" ? "tour.avantage.ouvert" : "tour.avantage.jusquau")}
-              <input
-                type="date"
-                value={jour}
-                min={jourLocal(new Date())}
-                onChange={(e) => setJour(e.target.value)}
-                className={CHAMP}
-              />
-            </label>
+          {geste === "offrir" ? (
+            <Puces
+              valeurs={MOIS_GRATUITS}
+              choisie={(m) => saisie.mois === m}
+              choisir={(mois) => changer({ mois })}
+              libelle={(count) => t("tour.avantage.duree.mois", { count })}
+            />
+          ) : null}
+          {geste === "essai" ? (
+            <Puces
+              valeurs={JOURS_D_ESSAI}
+              choisie={(j) => saisie.jours === j}
+              choisir={(jours) => changer({ jours })}
+              libelle={(count) => t("tour.avantage.duree.jours", { count })}
+            />
+          ) : null}
+          {geste === "offrir" || geste === "essai" ? (
+            <ChampDeDate
+              libelle={t("tour.avantage.aPartir")}
+              valeur={saisie.du}
+              changer={(du) => changer({ du })}
+            />
+          ) : null}
+          {geste === "delai" ? (
+            <ChampDeDate
+              libelle={t("tour.avantage.ouvert")}
+              valeur={saisie.delai}
+              changer={(delai) => changer({ delai })}
+            />
           ) : null}
           {geste === "lectures" ? (
             <div className="grid grid-cols-2 gap-2">
@@ -237,8 +268,8 @@ export function FormulaireDAvantage({
                 {t("tour.geste.nombre")}
                 <input
                   inputMode="numeric"
-                  value={nombre}
-                  onChange={(e) => setNombre(e.target.value)}
+                  value={saisie.nombre}
+                  onChange={(e) => changer({ nombre: e.target.value })}
                   className={CHAMP}
                 />
               </label>
@@ -246,18 +277,18 @@ export function FormulaireDAvantage({
                 {t("tour.geste.mois")}
                 <input
                   type="month"
-                  value={mois}
-                  onChange={(e) => setMois(e.target.value)}
+                  value={saisie.moisDesLectures}
+                  onChange={(e) => changer({ moisDesLectures: e.target.value })}
                   className={CHAMP}
                 />
               </label>
             </div>
           ) : null}
           <MotifDuGeste motif={motif} setMotif={setMotif} />
-        </>
+        </section>
       )}
 
-      <h4 className="pt-2 text-[12px] text-muted-foreground">{t("tour.avantage.change")}</h4>
+      <h3 className="pt-3 text-[13px] font-semibold">{t("tour.avantage.change")}</h3>
       {!faits && !avantage ? (
         <p className="text-[12.5px] text-muted-foreground">{t("tour.avantage.aCompleter")}</p>
       ) : !faits && apercu.isPending && licences.length > 0 ? (
@@ -313,6 +344,9 @@ export function FormulaireDAvantage({
           })}
         </ul>
       )}
+      {complete ? (
+        <p className="text-[11.5px] text-muted-foreground">{t("tour.avantage.terme")}</p>
+      ) : null}
       {echec ? (
         <p role="alert" className="text-[12.5px] text-etat-stop">
           {texteDeLErreur(echec, OU, t("common.error"))}
@@ -340,7 +374,119 @@ export function FormulaireDAvantage({
   );
 }
 
-/** L'effet d'un avantage, en phrases : la durée d'abord, puis ce qu'elle entraîne. */
+/** Les offres de la grille en vigueur, avec ce qu'elles comprennent. */
+function ChoixDeLOffre({
+  offres,
+  choisie,
+  choisir,
+}: {
+  offres: readonly LigneDOffre[];
+  choisie: string;
+  choisir: (code: string) => void;
+}) {
+  const { t, locale } = useI18n();
+  return (
+    <div role="radiogroup" aria-label={t("tour.col.offre")} className="grid grid-cols-2 gap-2">
+      {offres.map((o) => {
+        const societes = Number(o["organisations_incluses"]);
+        const places = Number(o["sieges_inclus"]);
+        const comprend = [
+          t("tour.don.lectures.nombre", {
+            n: quantite(String(Number(o["lectures_par_organisation"]) * societes), locale),
+          }),
+          ...(places > 0 ? [t("tour.don.places", { count: places })] : []),
+          t("pme.societes.nombre", { count: societes }),
+        ];
+        return (
+          <button
+            key={o.code}
+            type="button"
+            role="radio"
+            aria-checked={choisie === o.code}
+            onClick={() => choisir(o.code)}
+            className={cn(
+              "min-h-16 border px-3 py-2.5 text-start",
+              FOCUS,
+              choisie === o.code ? CHOISI : LIBRE,
+            )}
+          >
+            <span className="block text-[13px] font-medium">{String(o["libelle"])}</span>
+            <span
+              className={cn(
+                "block text-[11.5px]",
+                choisie === o.code ? "opacity-80" : "text-muted-foreground",
+              )}
+            >
+              {comprend.join(" · ")}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Des durées toutes faites, une seule choisie. */
+function Puces<N extends number>({
+  valeurs,
+  choisie,
+  choisir,
+  libelle,
+}: {
+  valeurs: readonly N[];
+  choisie: (n: N) => boolean;
+  choisir: (n: N) => void;
+  libelle: (n: N) => string;
+}) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {valeurs.map((n) => (
+        <button
+          key={n}
+          type="button"
+          aria-pressed={choisie(n)}
+          onClick={() => choisir(n)}
+          className={cn("h-11 border px-3.5 text-[12.5px]", FOCUS, choisie(n) ? CHOISI : LIBRE)}
+        >
+          {libelle(n)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ChampDeDate({
+  libelle,
+  valeur,
+  min,
+  changer,
+}: {
+  libelle: string;
+  valeur: string;
+  min?: string;
+  changer: (jour: string) => void;
+}) {
+  return (
+    <label className={ETIQUETTE}>
+      {libelle}
+      <input
+        type="date"
+        value={valeur}
+        min={min || jourLocal(new Date())}
+        onChange={(e) => changer(e.target.value)}
+        className={CHAMP}
+      />
+    </label>
+  );
+}
+
+const TON_DU_MOMENT = {
+  paye: "bg-etat-ok",
+  offert: "bg-etat-info",
+  a_payer: "bg-foreground/30",
+} as const;
+
+/** L'effet d'un avantage : ses jours, un moment par ligne, puis ce qu'ils entraînent. */
 function Effet({ effet }: { effet: EffetDUnAvantage }) {
   const { t, locale } = useI18n();
   const jour = (iso: string) => dateCourte(iso, locale);
@@ -363,21 +509,30 @@ function Effet({ effet }: { effet: EffetDUnAvantage }) {
   }
   return (
     <>
-      <p>
-        {t(effet.essai ? "tour.avantage.effet.essai" : "tour.avantage.effet.offert", {
-          offre: effet.offre,
-          du: jour(effet.du),
-          au: jour(effet.au),
-        })}
-      </p>
-      {effet.lectures_de && effet.lectures !== null ? (
-        <p>
-          {t("tour.avantage.effet.lecturesDe", {
-            offre: effet.lectures_de,
-            du: jour(effet.du),
-            au: jour(effet.au),
-            n: quantite(String(effet.lectures), locale),
-          })}
+      <ol className="mt-1 space-y-0.5">
+        {friseDe(effet, jourLocal(new Date())).map((m) => (
+          <li
+            key={m.cle}
+            data-moment={m.ton}
+            className={cn(
+              "grid grid-cols-[9px_minmax(0,1fr)] items-baseline gap-2.5",
+              m.cle === "tour.avantage.frise.offert" && "font-medium",
+            )}
+          >
+            <span aria-hidden className={cn("h-[9px] w-[9px]", TON_DU_MOMENT[m.ton])} />
+            <span>
+              {t(m.cle, {
+                offre: m.offre,
+                du: m.dates.du ? jour(m.dates.du) : "",
+                au: m.dates.au ? jour(m.dates.au) : "",
+              })}
+            </span>
+          </li>
+        ))}
+      </ol>
+      {effet.lectures !== null ? (
+        <p className="mt-1 text-muted-foreground">
+          {t("tour.avantage.effet.parMois", { n: quantite(String(effet.lectures), locale) })}
         </p>
       ) : null}
       {effet.retiree ? (

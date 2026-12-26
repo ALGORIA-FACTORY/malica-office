@@ -5,7 +5,7 @@
  * qui sont aussi les filtres), puis la liste, sa recherche collée en haut. Une
  * ligne ouvre « Gérer ». Le filtre, le cabinet et la PME ouverte vivent dans
  * l'adresse : un lien depuis la fiche d'un cabinet rouvre la même vue. Une ou
- * plusieurs lignes cochées ouvrent « Accorder un avantage ».
+ * plusieurs lignes cochées ouvrent « Donner », et chaque ligne a le sien.
  */
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useMemo, useState } from "react";
@@ -59,6 +59,7 @@ const LIBELLE_DU_FILTRE: Record<FiltrePme, MessageKey> = {
   tous: "tour.filtre.tous",
   sans_cabinet: "tour.filtre.sans_cabinet",
   impayes: "tour.filtre.impayes",
+  offertes: "tour.filtre.offertes",
   au_quota: "tour.filtre.au_quota",
   suspendus: "tour.filtre.suspendus",
 };
@@ -181,6 +182,7 @@ function LesPmeDeLaTour() {
                 pme={lignes}
                 ouvrir={(p) => changer({ pme: p.id })}
                 choix={{ ids, changer: cocher }}
+                donner={(p) => setLot([p])}
               />
               <p className="num pt-3 text-[11px] text-muted-foreground">
                 {t("tour.decompte", { n: lignes.length, total: toutes.length })}
@@ -195,12 +197,12 @@ function LesPmeDeLaTour() {
       {choisies.length > 0 && !lot ? (
         <div
           role="region"
-          aria-label={t("tour.avantage.titre")}
+          aria-label={t("tour.don.selection")}
           data-barre-de-choix
           className="fixed inset-x-4 bottom-4 z-30 mx-auto flex max-w-[560px] items-center gap-2 border border-border bg-foreground p-2 ps-4 text-background"
         >
           <span className="min-w-0 flex-1 truncate text-[13px]">
-            {t("tour.avantage.pme", { count: choisies.length })}
+            {t("tour.don.choisies", { count: choisies.length })}
           </span>
           <button
             type="button"
@@ -214,7 +216,7 @@ function LesPmeDeLaTour() {
             onClick={() => setLot(choisies)}
             className="h-11 bg-background px-4 text-[13px] font-medium text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background"
           >
-            {t("tour.avantage.titre")}
+            {t("tour.don.donner")}
           </button>
         </div>
       ) : null}
@@ -223,7 +225,11 @@ function LesPmeDeLaTour() {
           pme={lot}
           fermer={(accorde) => {
             setLot(null);
-            if (accorde) setIds(new Set());
+            if (accorde)
+              cocher(
+                lot.map((p) => p.id),
+                false,
+              );
           }}
         />
       ) : null}

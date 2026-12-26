@@ -49,6 +49,7 @@ function pme(champs: Partial<PmeDeLaTour> = {}): PmeDeLaTour {
     reste_du: null,
     devise_du: null,
     echeance_le: null,
+    couvert_au: null,
     offert: null,
     ...champs,
   };
@@ -149,6 +150,7 @@ describe("les filtres de la liste des PME", () => {
       tous: 0,
       sans_cabinet: 0,
       impayes: 0,
+      offertes: 0,
       au_quota: 0,
       suspendus: 0,
     });

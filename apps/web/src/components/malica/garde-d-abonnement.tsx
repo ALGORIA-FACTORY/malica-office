@@ -16,6 +16,9 @@
  * Un dossier fermé l'est entièrement : ses données restent, seule la page de paiement reste
  * ouverte, et le paiement le rouvre.
  *
+ * En pause (26 décembre 2026) : au terme d'un package offert, ce qui dépasse l'offre du client, une
+ * société ou une place, se ferme sans rien effacer ni facturer, et reprend quand l'offre le comprend.
+ *
  * Résiliée (re-test B-17 du 4 décembre 2026) : la licence est l'unique vérité, avant l'essai et ce
  * qui est dû. Ni « il vous reste N jours » ni « Passer à l'abonnement » : la fin se date, ce qui reste
  * consultable se dit (les Réglages, dont les factures), et comment repartir. Hors des Réglages, le
@@ -72,6 +75,12 @@ export default function GardeDAbonnement({ children }: { children: ReactNode }) 
     queryFn: () => office().facturation.maResiliation(pme.tenantId),
     enabled: resiliee,
     retry: false,
+  });
+  const pause = useQuery({
+    queryKey: ["ma-pause", pme.tenantId],
+    queryFn: () => office().facturation.maPause(pme.tenantId),
+    retry: false,
+    staleTime: 5 * 60 * 1000,
   });
   const offre = pme.forfait.ligne?.offre ?? null;
   const allerPayer = (paiementId: string) =>
@@ -146,6 +155,31 @@ export default function GardeDAbonnement({ children }: { children: ReactNode }) 
 
   const e = essai.data && essai.data.etat !== "converti" ? essai.data : null;
   const d = du.data ?? null;
+  if (pause.data && d?.etat !== "ferme" && e?.etat !== "termine") {
+    if (chemin.startsWith(CONSULTABLE_RESILIEE)) return <>{children}</>;
+    return (
+      <section
+        aria-labelledby="abonnement-en-pause"
+        data-en-pause={pause.data}
+        className="avis-abonnement"
+        data-ton="am"
+      >
+        <h1 id="abonnement-en-pause" className="text-lg font-semibold">
+          {t(`pme.abonnement.pause.${pause.data}`)}
+        </h1>
+        <p className="mt-2 text-sm text-text-2">{t(`pme.abonnement.pause.${pause.data}.corps`)}</p>
+        {pause.data === "societe" ? (
+          <button
+            type="button"
+            className={BOUTON}
+            onClick={() => void navigate({ to: "/pme/reglages", search: { page: "abonnement" } })}
+          >
+            {t("pme.abonnement.pause.offres")}
+          </button>
+        ) : null}
+      </section>
+    );
+  }
   if (!e && !d) return <>{children}</>;
 
   const titulaire = (e ?? d)!.titulaire;
