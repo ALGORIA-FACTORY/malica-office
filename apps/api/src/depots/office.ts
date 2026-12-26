@@ -41,6 +41,7 @@ import {
   dansLaFenetre,
   hypotheseRetenue,
   leMoisDeTvaDuDossier,
+  naturesRetenuesDesVentes,
   periodesDeLaRequete,
   reglesAuJour,
   type HypotheseDuMois,
@@ -60,6 +61,7 @@ import { rejugerALOuverture, rejugerLesPieces, type BilanDuRejeu } from "../scan
 import { dec } from "./decimal.ts";
 import { extraitsEnDeviseDuDossier } from "./en-devise-du-dossier.ts";
 import { avecLesMontantsCorriges } from "./tva-des-montants-corriges.ts";
+import { tvaRetenueAuReglement } from "./tva-retenue-au-reglement.ts";
 
 interface Ligne {
   ordinal: number;
@@ -480,13 +482,32 @@ const HYPOTHESES_DU_MOIS = (dossier: string, piece: string, jour: string, arrive
                     (select p.regle from unnest($4::date[], $5::text[]) p(du, regle)
                       where p.du <= ${jour} order by p.du desc limit 1)) h`;
 
-/** Le jour retenu d'une ligne lue, par la nature que ses articles disent au jour de la facture. */
-const jourDuMois = (r: Record<string, unknown>, mois: MoisDeTvaDuDossier) =>
-  hypotheseRetenue(
-    r["hypotheses"] as HypotheseDuMois[],
-    (r["payload"] as { articles?: unknown } | null)?.articles,
-    reglesAuJour(mois, r["jour_de_la_facture"] as string).natures,
-  );
+/**
+ * Le jour retenu de chaque ligne lue, par la nature de ses articles au jour de la facture : celle
+ * que la comptabilité a choisie pour une vente l'emporte, comme pour son compte.
+ */
+async function avecLeurJour<T extends Record<string, unknown>>(
+  db: Requete,
+  lignes: readonly T[],
+  mois: MoisDeTvaDuDossier,
+): Promise<Array<{ r: T; pieceId: string; jour: string }>> {
+  const lues = lignes.map((r) => ({
+    r,
+    pieceId: r["piece_id"] as string,
+    payload: r["payload"] as { articles?: unknown } | null,
+  }));
+  const retenues = await naturesRetenuesDesVentes(db, lues);
+  return lues.map(({ r, pieceId, payload }) => ({
+    r,
+    pieceId,
+    jour: hypotheseRetenue(
+      r["hypotheses"] as HypotheseDuMois[],
+      payload?.articles,
+      reglesAuJour(mois, r["jour_de_la_facture"] as string).natures,
+      retenues.get(pieceId) ?? [],
+    ).jour,
+  }));
+}
 const lusParLaPorte = (colonnes: string) => `),
        lues as (
          select t.piece_id, t.payload
@@ -1633,20 +1654,20 @@ export const office = {
     );
     // Une pièce en devise, au cours de son jugement (`en-devise-du-dossier.ts`).
     // Les montants corrigés au crayon, comme sur la fiche (`tva-des-montants-corriges.ts`).
-    return extraitsEnDeviseDuDossier(
+    const pieces = await extraitsEnDeviseDuDossier(
       db,
       avecLeSigneDeLAvoir(
         await avecLesMontantsCorriges(
           db,
-          (rows as Record<string, unknown>[])
-            .filter((r) => dansLaFenetre(jourDuMois(r, mois).jour, from, to))
-            .map((r) => ({
-              pieceId: r["piece_id"] as string,
-              extract: r["payload"],
-            })),
+          (await avecLeurJour(db, rows as Record<string, unknown>[], mois))
+            .filter(({ jour }) => dansLaFenetre(jour, from, to))
+            .map(({ r, pieceId }) => ({ pieceId, extract: r["payload"] })),
         ),
       ),
     );
+    // La TVA retenue à un fournisseur non établi, au mois du paiement.
+    const retenues = await tvaRetenueAuReglement(db, tenantId, from, to);
+    return [...pieces, ...retenues.map(({ jour: _, ...r }) => r)];
   },
 
   /**
@@ -1748,31 +1769,37 @@ export const office = {
     );
     // Une pièce en devise, au cours de son jugement (`en-devise-du-dossier.ts`).
     // Les montants corrigés au crayon, comme sur la fiche (`tva-des-montants-corriges.ts`).
-    return extraitsEnDeviseDuDossier(
+    const pieces = await extraitsEnDeviseDuDossier(
       db,
       avecLeSigneDeLAvoir(
         await avecLesMontantsCorriges(
           db,
-          (rows as Record<string, unknown>[]).flatMap((r) => {
-            /** Le jour où la pièce pèse dans la TVA (app.jour_d_imputation_tva). */
-            const { jour } = jourDuMois(r, mois);
-            return dansLaFenetre(jour, from, to)
-              ? [
-                  {
-                    pieceId: r["piece_id"] as string,
-                    extract: r["payload"],
-                    // Estimation sans comptabilité : jamais transmise, le jour de sa facture.
-                    transmiseLe: r["transmise_le"]
-                      ? (r["transmise_le"] as Date).toISOString().slice(0, 10)
-                      : jour,
-                    imputeeLe: jour,
-                  },
-                ]
-              : [];
-          }),
+          // `jour` : celui où la pièce pèse dans la TVA (app.jour_d_imputation_tva).
+          (await avecLeurJour(db, rows as Record<string, unknown>[], mois)).flatMap(
+            ({ r, pieceId, jour }) =>
+              dansLaFenetre(jour, from, to)
+                ? [
+                    {
+                      pieceId,
+                      extract: r["payload"],
+                      // Estimation sans comptabilité : jamais transmise, le jour de sa facture.
+                      transmiseLe: r["transmise_le"]
+                        ? (r["transmise_le"] as Date).toISOString().slice(0, 10)
+                        : jour,
+                      imputeeLe: jour,
+                    },
+                  ]
+                : [],
+          ),
         ),
       ),
     );
+    // La TVA retenue à un fournisseur non établi, au mois du paiement.
+    const retenues = await tvaRetenueAuReglement(db, tenantId, from, to);
+    return [
+      ...pieces,
+      ...retenues.map(({ jour, ...r }) => ({ ...r, transmiseLe: jour, imputeeLe: jour })),
+    ];
   },
 
   /**

@@ -313,29 +313,51 @@ export async function ventesANatureInconnue(
   );
 }
 
+/** La nature de chaque désignation d'une pièce, selon ce qui est retenu en base pour elle. */
+const naturesParDesignation = (
+  natures: readonly NatureDeVente[],
+  retenues: readonly NatureRetenue[],
+) => {
+  const parArticle = new Map(retenues.map((r) => [comparable(r.designation), r]));
+  return (designation: string | null) =>
+    natureDeLArticle(
+      parArticle.get(comparable(designation)) ?? {
+        designation,
+        choisie: null,
+        pourLArticle: false,
+        habitude: null,
+      },
+      natures,
+    )?.nature ?? null;
+};
+
 /**
  * L'exigibilité de ce qu'une pièce vend — ou achète : c'est la vente du
  * fournisseur. Celle de ses natures quand tous ses articles en ont une seule ;
- * nulle (indécidable) sans article, avec un article qu'aucun motif ne
- * reconnaît (nommé dans `inconnus`), ou avec deux exigibilités. Pure.
+ * nulle (indécidable) sans article, avec un article dont personne ne sait la
+ * nature (nommé dans `inconnus`), ou avec deux exigibilités. Pure.
+ *
+ * `retenues` : ce que la comptabilité a choisi pour cette vente, et l'habitude
+ * de l'article. Le même ordre que le compte de vente, donc le même choix
+ * déplace le compte ET le mois (26 décembre 2026). Vide pour un achat.
  */
 export function exigibiliteDesArticles(
   articles: ReadonlyArray<{ designation?: string | null }>,
   natures: readonly NatureDeVente[],
+  retenues: readonly NatureRetenue[] = [],
 ): { exigibilite: string | null; inconnus: string[] } {
+  const natureDeCelle = naturesParDesignation(natures, retenues);
   const designations = articles.flatMap((a) =>
     a.designation?.trim() ? [a.designation.trim()] : [],
   );
-  const reconnues = designations.map((d) => ({ d, nature: natureDe(d, natures) }));
-  const inconnus = reconnues.filter((x) => x.nature === null).map((x) => x.d);
-  const exigibilites = new Set(reconnues.flatMap((x) => (x.nature ? [x.nature.exigibilite] : [])));
-  return {
-    exigibilite:
-      designations.length > 0 && inconnus.length === 0 && exigibilites.size === 1
-        ? [...exigibilites][0]!
-        : null,
-    inconnus,
-  };
+  // Une vente lue sans article : la nature choisie vaut pour toute la pièce.
+  const reconnues = (designations.length > 0 ? designations : [null]).map((d) => ({
+    d,
+    nature: natureDeCelle(d),
+  }));
+  const inconnus = reconnues.flatMap((x) => (x.nature === null && x.d !== null ? [x.d] : []));
+  const exigibilites = new Set(reconnues.map((x) => x.nature?.exigibilite ?? null));
+  return { exigibilite: exigibilites.size === 1 ? [...exigibilites][0]! : null, inconnus };
 }
 
 /**
@@ -366,12 +388,8 @@ export function ventilerLesVentes(p: {
       ventilation: p.lignes.map(() => [{ account_code: repli.compte, montant: null }]),
       reserve: null,
     };
-  const retenues = new Map(p.ventes.retenues.map((r) => [comparable(r.designation), r]));
-  const compteDe = (designation: string | null) => {
-    const retenue = retenues.get(comparable(designation));
-    const rien = { designation, choisie: null, pourLArticle: false, habitude: null };
-    return natureDeLArticle(retenue ?? rien, natures)?.nature.compte ?? null;
-  };
+  const natureDeCelle = naturesParDesignation(natures, p.ventes.retenues);
+  const compteDe = (designation: string | null) => natureDeCelle(designation)?.compte ?? null;
   const articles = p.articles.flatMap((a) => {
     const designation = a.designation?.trim();
     return designation ? [{ ...a, designation, compte: compteDe(designation) }] : [];

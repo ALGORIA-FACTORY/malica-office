@@ -2134,8 +2134,8 @@ export const fr = {
   "cab.retenue.baseEnDevise": "Base de la retenue, en {devise}",
   "cab.retenue.baseAvecTva":
     "Base proposée : facture et TVA due, selon la note commune 2/2015 et le cahier des charges TEJ (09/2026). C’est une doctrine de l’administration : modifiable.",
-  "cab.retenue.tvaHorsTableau":
-    "Cette TVA n’entre pas dans le tableau de TVA du mois : ajoutez-la à la déclaration.",
+  "cab.retenue.tvaDejaFacturee":
+    "La facture porte déjà une TVA : vérifiez qu’elle n’est pas déduite deux fois.",
   "cab.retenue.priseEnCharge":
     "Impôt payé par la société en plus de la facture : passez par l’écriture libre.",
   "cab.cloture.titre": "Clôture du {date}",
@@ -4239,6 +4239,7 @@ export const fr = {
   "cab.pv.chiffre.tvaCollectee": "TVA collectée du mois",
   "cab.pv.chiffre.tvaDeductible": "TVA déductible du mois",
   "cab.pv.chiffre.tva": "TVA du mois, collectée moins déductible",
+  "cab.pv.chiffre.tvaRetenue": "TVA retenue à un fournisseur étranger, à verser en plus",
   "cab.pv.chiffre.tvaHorsCalcul": "Pièces hors du calcul de la TVA, à reprendre",
   "cab.pv.chiffre.pieces": "Pièces transmises dans le mois",
   "cab.pv.chiffre.aSuperviser": "Pièces en attente de supervision",
@@ -7241,6 +7242,8 @@ export const fr = {
    * des lignes viennent du référentiel (`ref.tva_declaration_lignes`) ; ces
    * clés ne disent que le titre et les explications du ⓘ.
    */
+  "tva.retenue.enPlus": "TVA retenue, à verser en plus",
+  "tva.retenue.fournisseur": "Fournisseur étranger",
   "tva.declaration.titre": "La déclaration",
   "tva.declaration.aide":
     "Chaque ligne de la déclaration mensuelle reçoit la TVA de sa nature : celle des immobilisations (un bien porté en classe 2) se déclare à part de celle des autres biens et services. La nature se lit sur l'écriture de la comptabilité, ou sur les articles de la facture rangés au plan comptable.",

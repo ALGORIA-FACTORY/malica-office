@@ -39,7 +39,12 @@ import { comparable } from "@malica/socle/mot-comparable";
 import { piecesParMois } from "@malica/socle/engines/pieces/par-mois";
 import { computePnl } from "@malica/socle/engines/pnl/snapshot";
 import { moisGlissants } from "@malica/socle/exercice";
-import { HORS_DU_CALCUL, tvaDesExtraits } from "@malica/socle/engines/tva/des-extraits";
+import {
+  HORS_DU_CALCUL,
+  piecesDeLaTva,
+  tvaDesExtraits,
+  type LigneDeLaTva,
+} from "@malica/socle/engines/tva/des-extraits";
 import { texte as message } from "@malica/socle/conseil";
 import type { MessageKey } from "@malica/socle/messages";
 
@@ -704,11 +709,11 @@ async function tvaDuMois(ctx: ContexteDesOutils, brut: unknown): Promise<Resulta
     .catch(() => ({ cabinetId: null }));
   const aUnCabinet = Boolean(contexte?.cabinetId);
   const [lignes, taux, declaration, params] = await Promise.all([
-    ctx.api.rpc<Array<{ pieceId: string; extract: unknown; refus?: string }>>(
-      "office",
-      aUnCabinet ? "extraitsTransmis" : "bookedExtracts",
-      [ctx.tenantId, debut, fin],
-    ),
+    ctx.api.rpc<LigneDeLaTva[]>("office", aUnCabinet ? "extraitsTransmis" : "bookedExtracts", [
+      ctx.tenantId,
+      debut,
+      fin,
+    ]),
     ctx.api.rpc<TaxRate[]>("referentiel", "taxRates", [
       pack.id,
       ctx.organisation.jurisdiction,
@@ -740,7 +745,7 @@ async function tvaDuMois(ctx: ContexteDesOutils, brut: unknown): Promise<Resulta
       .filter((r) => HORS_DU_CALCUL.some((motif) => r.reason.startsWith(`${motif}:`)))
       .flatMap((r) => (r.item_id ? [r.item_id] : [])),
   ).size;
-  const comptees = lignes.length - horsCalcul;
+  const comptees = piecesDeLaTva(lignes) - horsCalcul;
   if (comptees <= 0) {
     return {
       ok: true,
@@ -771,6 +776,11 @@ async function tvaDuMois(ctx: ContexteDesOutils, brut: unknown): Promise<Resulta
     `TVA collectée : ${ecrit(tva.totals.collectee)}.`,
     `TVA déductible : ${ecrit(tva.totals.deductible)}.`,
     `Solde : ${ecrit(tva.totals.solde)} (positif : TVA à payer ; négatif : crédit de TVA).`,
+    ...(tva.tva_retenue
+      ? [
+          `TVA retenue à un fournisseur étranger, à verser à l'État en plus du solde : ${ecrit(tva.tva_retenue)}.`,
+        ]
+      : []),
     ...tva.collectee.map(
       (b) =>
         `Collectée au taux ${enPourcentage(b.rate)} : base ${ecrit(b.base)}, TVA ${ecrit(b.vat)}.`,

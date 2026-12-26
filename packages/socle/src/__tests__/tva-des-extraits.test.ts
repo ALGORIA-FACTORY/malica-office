@@ -13,7 +13,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { extraitSigne, tvaDesExtraits } from "../engines/tva/des-extraits.ts";
+import { extraitSigne, piecesDeLaTva, tvaDesExtraits } from "../engines/tva/des-extraits.ts";
 import type { DeclarationTva } from "../ports/repositories.ts";
 
 const extrait = (lignes: unknown[], sens = "facture_achat") => ({
@@ -320,5 +320,42 @@ describe("la lecture d'un avoir retranche", () => {
       { pieceId: "avoir", extract: extraitSigne({ ...avoir, signe: -1 }) },
     ]);
     expect(tva.totals).toEqual({ collectee: "0.000", deductible: "0.000", solde: "0.000" });
+  });
+});
+
+describe("la TVA retenue à un fournisseur non établi", () => {
+  const calcul = (rows: Parameters<typeof tvaDesExtraits>[0]["rows"]) =>
+    tvaDesExtraits({
+      period: "2026-10",
+      currency: { code: "TND", decimals: 3 },
+      taux,
+      declaration,
+      rows,
+    });
+
+  it("se déduit au mois du paiement et reste due en plus du solde", () => {
+    const rows = [
+      { pieceId: "a", extract: extrait([ligne("TVA19", "1000.000", "190.000")], "facture_vente") },
+      {
+        pieceId: "b",
+        extract: extrait([ligne("TVA19", "500.000", "95.000")]),
+        tvaRetenue: "95.000",
+      },
+    ];
+    const tva = calcul(rows);
+    expect(tva.totals).toEqual({ collectee: "190.000", deductible: "95.000", solde: "95.000" });
+    expect(tva.tva_retenue).toBe("95.000");
+    expect(piecesDeLaTva([...rows, { pieceId: "B" }])).toBe(2);
+  });
+
+  it("non déductible, elle est due sans toucher au solde ni compter comme refusée", () => {
+    const tva = calcul([{ pieceId: "b", extract: null, tvaRetenue: "95.000" }]);
+    expect(tva.totals.solde).toBe("0.000");
+    expect(tva.tva_retenue).toBe("95.000");
+    expect(tva.refused).toEqual([]);
+  });
+
+  it("ne se dit pas quand rien n'est retenu", () => {
+    expect(calcul([]).tva_retenue).toBeUndefined();
   });
 });

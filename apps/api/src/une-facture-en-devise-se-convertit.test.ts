@@ -48,7 +48,7 @@ import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { REGLES_D_ECART } from "@malica/socle/engines/fx/convertir-l-extrait";
-import { tvaDesExtraits } from "@malica/socle/engines/tva/des-extraits";
+import { tvaDesExtraits, type LigneDeLaTva } from "@malica/socle/engines/tva/des-extraits";
 import type {
   DeclarationTva,
   JournalDuJour,
@@ -1222,6 +1222,19 @@ describe("une facture en devise se convertit", { skip: !BASE_CONFIGUREE }, () =>
       justification: "Contrat de service",
       ...q,
     }) as Promise<PropositionDeReglement>;
+  const calculerLaTva = async (rows: LigneDeLaTva[]) =>
+    tvaDesExtraits({
+      period: "2026-10",
+      currency: { code: "TND", decimals: 3 },
+      taux: (await cabinetFait("referentiel.taxRates", packId, "TN")) as TaxRate[],
+      declaration: (await cabinetFait(
+        "referentiel.declarationTva",
+        packId,
+        pme,
+        "2026-10-31",
+      )) as DeclarationTva,
+      rows,
+    });
   const soldees = async (ecritures: string[]) => {
     const { rows } = await admin.query<{ code: string; solde: string }>(
       `select account_code as code, sum(debit - credit)::text as solde
@@ -1249,6 +1262,7 @@ describe("une facture en devise se convertit", { skip: !BASE_CONFIGUREE }, () =>
     const q = { codes: ["RAS_NON_RESIDENTS_GENERAL", "rs_tva_non_etabli"], codeTva: "TVA19" };
     const r = (await proposerAvec(paiement, q)) as ReglementOk;
     assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal(r.factureAvecTva, true, "la facture d'essai porte déjà une TVA : l'écran le dit");
     // Impôt : 15 % de 1 190,00 + 226,10 de TVA due ; la TVA ne change rien au net versé.
     assert.deepEqual(
       r.retenue.cas === "operee" && r.retenue.retenues.map((x) => [x.montant, x.auJournal]),
@@ -1304,6 +1318,28 @@ describe("une facture en devise se convertit", { skip: !BASE_CONFIGUREE }, () =>
         .sort(),
       ["726.476", "773.262"],
     );
+
+    // La TVA du mois du PAIEMENT la déduit, à la même somme des deux côtés, et la dit due à part.
+    for (const lire of [
+      () => pmeFait("office.extraitsTransmis", pme, "2026-10-15", "2026-10-15"),
+      () => cabinetFait("office.bookedExtracts", pme, "2026-10-15", "2026-10-15"),
+    ]) {
+      const lignes = ((await lire()) as LigneDeLaTva[]).filter((x) => x.tvaRetenue);
+      assert.deepEqual(
+        lignes.map((x) => [x.pieceId, x.tvaRetenue]),
+        [[id, "773.262"]],
+      );
+      const tva = await calculerLaTva(lignes);
+      assert.deepEqual(tva.refused, []);
+      assert.deepEqual(tva.par_defaut, []);
+      assert.deepEqual(
+        tva.deductible.map((b) => [b.tax_code, b.base, b.vat]),
+        [["TVA19", "4069.800", "773.262"]],
+      );
+      assert.deepEqual(tva.collectee, [], "jamais une TVA collectée");
+      assert.equal(tva.totals.solde, "-773.262");
+      assert.equal(tva.tva_retenue, "773.262");
+    }
   });
 
   it("un régime fiscal privilégié retient 25 %, et sa TVA ne se déduit pas ; une convention abaisse le taux", async () => {
@@ -1316,6 +1352,23 @@ describe("une facture en devise se convertit", { skip: !BASE_CONFIGUREE }, () =>
     assert.equal(r.ok, true, JSON.stringify(r));
     const tva = r.ecriture.lignes.find((l) => l.debit === "746.130")!;
     assert.match(tva.account_code, /^6/, "une TVA non déductible est une charge");
+    await cabinetFait("office.inscrireLeReglement", paiement, {
+      baseReglee: "1190.00",
+      justification: "Contrat de service",
+      codes: ["RAS_PARADIS_FISCAL_MAJORATION", "rs_tva_non_etabli"],
+      codeTva: "TVA19",
+    });
+    // Due à l'État, elle ne se déduit pas.
+    const lignesDuJour = (
+      (await cabinetFait(
+        "office.bookedExtracts",
+        pme,
+        "2026-10-16",
+        "2026-10-16",
+      )) as LigneDeLaTva[]
+    ).filter((x) => x.tvaRetenue);
+    const duMois = await calculerLaTva(lignesDuJour);
+    assert.deepEqual([duMois.totals.deductible, duMois.tva_retenue], ["0.000", "746.130"]);
 
     const autre = await auJournal("2026-10-20", "3.3000");
     const conventionne = await payee(autre, 107_100, "2026-10-21", "3.3000");

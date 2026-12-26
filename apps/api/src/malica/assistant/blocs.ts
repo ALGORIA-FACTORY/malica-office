@@ -79,6 +79,8 @@ export interface TvaDuMois {
   /** Le code de la devise du dossier. */
   currency: string;
   totals: { collectee: string; deductible: string; solde: string };
+  /** Retenue à un fournisseur non établi, due en plus du solde. */
+  tva_retenue?: string | undefined;
 }
 
 export function blocDeLaTva(
@@ -113,6 +115,7 @@ export function blocDeLaTva(
     details: [
       chiffre("pme.bloc.tva.collectee", tva.totals.collectee, "neutre"),
       chiffre("pme.bloc.tva.deductible", tva.totals.deductible, "neutre"),
+      ...(tva.tva_retenue ? [chiffre("tva.retenue.enPlus", tva.tva_retenue, "neutre")] : []),
     ],
     feuille: {
       entete: [
@@ -128,6 +131,9 @@ export function blocDeLaTva(
           { texte: texte(langue, enCredit ? "pme.bloc.tva.credit" : "pme.bloc.tva.apayer") },
           { montant: montantAbsolu(tva.totals.solde) },
         ],
+        ...(tva.tva_retenue
+          ? [[{ texte: texte(langue, "tva.retenue.enPlus") }, { montant: tva.tva_retenue }]]
+          : []),
       ],
     },
   };
