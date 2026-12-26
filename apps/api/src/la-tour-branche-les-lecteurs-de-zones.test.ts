@@ -174,6 +174,31 @@ describe("la chaîne des zones, en base", { skip: !ADMIN }, () => {
     });
   });
 
+  it("livrées éteintes : le pack les active, un budget de 0 $ les retient, et la tour les allume seule", async () => {
+    await aBlanc(async (db, m) => {
+      const { rows } = await db.query<{ v: string }>(
+        "select value_text as v from ref.socle_params where code = 'lecture.zones_ia'",
+      );
+      assert.deepEqual([...new Set(rows.map((r) => r.v))], ["active"]);
+
+      await sous(db, m.dirigeant, true);
+      const livree = await chaine(db);
+      assert.deepEqual(
+        livree.map((z) => z.epuise),
+        [true, true],
+        "aucun maillon n'est appelable",
+      );
+
+      await sous(db, m.operateur);
+      await tour.reglerZones(db, 1, "anthropic", "claude-haiku-5-5", "mois", "5", "Budget accordé");
+      await sous(db, m.dirigeant, true);
+      assert.deepEqual(
+        (await chaine(db)).map((z) => z.epuise),
+        [false, true],
+      );
+    });
+  });
+
   it("la tour branche Gemini sur Vertex et le met en repli : sans code, la désignation intacte", async () => {
     await aBlanc(async (db, m) => {
       await sous(db, m.dirigeant, true);
@@ -189,6 +214,7 @@ describe("la chaîne des zones, en base", { skip: !ADMIN }, () => {
         "5",
         "Essai : Gemini en repli",
       );
+      await tour.reglerZones(db, 1, "anthropic", "claude-haiku-5-5", "mois", "5", "Essai : budget");
       await sous(db, m.dirigeant, true);
       const c = await chaine(db);
       assert.equal(c[1]!.fournisseur, "vertex-eu");
