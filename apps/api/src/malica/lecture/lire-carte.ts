@@ -62,6 +62,7 @@ import { lireLaPieceTypee } from "./hors-facture/lecture-typee.ts";
 import { relireDesCellules } from "./paddle.ts";
 import { jetonsDuSudoku, resoudreLaPiece, type ContexteDuSudoku } from "./sudoku.ts";
 import { resolveFromTokenPlan, type FieldCitation, type ReadFlag } from "./token-plan.ts";
+import type { LecteurGoogle } from "./google-docai.ts";
 import {
   octetsDuDataUrl,
   parseJsonLoose,
@@ -613,6 +614,8 @@ export async function lireCarteFiscale(params: {
   depense?: Depense;
   /** Ce qui peut partir chez un fournisseur extérieur (`envoi-externe.ts`). Absent : rien. */
   envoi?: PorteDEnvoi;
+  /** Le lecteur Google en marche (`google-docai.ts`) : il tient la place de Qwen. */
+  google?: LecteurGoogle;
   /** Le port de la relecture des cases (`relireDesCellules`) ; les épreuves le simulent. */
   relire?: Relire;
 }): Promise<LectureDeCarte> {
@@ -635,6 +638,7 @@ export async function lireCarteFiscale(params: {
       // Une carte photographiée sur un fond sombre garde ses pixels (`ref.grilles.cadrer_la_feuille`).
       ...(params.contexte.contexte.cadrerLaFeuille ? { cadrer: true } : {}),
       envoi,
+      ...(params.google ? { google: params.google } : {}),
       ...(params.depense ? { depense: params.depense } : {}),
     });
   } catch (erreur) {

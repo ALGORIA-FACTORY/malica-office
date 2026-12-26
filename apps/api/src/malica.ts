@@ -48,6 +48,7 @@ import { empreinteDeLaQuestion } from "./malica/conseil/corpus.ts";
 import { coureurDeLectures } from "./malica/lecture/coureur.ts";
 import { Depense } from "./malica/lecture/depense.ts";
 import { porteDEnvoi } from "./malica/lecture/envoi-externe.ts";
+import { creerLecteurGoogle, type ReglageDuLecteurGoogle } from "./malica/lecture/google-docai.ts";
 import { registre } from "./malica/lecture/lectures-en-cours.ts";
 import { PDF_QUI_NE_S_OUVRE_PAS } from "./malica/lecture/pdf-text.ts";
 import { entierDeLEnvironnement, limiteParAppelant } from "./limite-par-appelant.ts";
@@ -332,13 +333,14 @@ malica.post("/carte", raw({ type: () => true, limit: TAILLE_MAX_CARTE }), (req, 
     // Les régimes et la grille de la carte viennent de la base AVANT la lecture : le moteur
     // lit dans le domaine du pack, il n'invente pas un intitulé (R4).
     // Et ce que l'organisation laisse partir chez un fournisseur extérieur (`envoi-externe.ts`).
-    const [regimes, contexte, niveau] = await Promise.all([
+    const [regimes, contexte, niveau, reglageGoogle] = await Promise.all([
       api(req).rpc<RegimeDisponible[]>("identite", "regimesDisponibles", [jurisdiction]),
       api(req).rpc<ContexteDeLaCarte>("capture", "contexteHorsDossier", [
         jurisdiction,
         GRILLE_DE_LA_CARTE,
       ]),
       api(req).rpc<string>("capture", "envoiDeLaLecture", [dossier ?? null]),
+      api(req).rpc<ReglageDuLecteurGoogle | null>("capture", "lecteurGoogle", []),
     ]);
 
     const depense = new Depense();
@@ -349,6 +351,7 @@ malica.post("/carte", raw({ type: () => true, limit: TAILLE_MAX_CARTE }), (req, 
       regimes,
       contexte,
       envoi: porteDEnvoi(niveau),
+      ...(reglageGoogle ? { google: creerLecteurGoogle(api(req), reglageGoogle) } : {}),
       depense,
       noter: (resultat, erreur, usage) =>
         journaliserUnAppel(api(req), {

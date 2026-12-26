@@ -127,7 +127,7 @@ function dossierFictif(options: {
           return r({ depense: "0", plafond: "10" });
         case "conseil.configurationAssistant":
           return r(configuration({ depense: options.depenseDeLAssistant ?? 0 }));
-        case "capture.chaineDeDesignation":
+        case "conseil.chaineDeLAssistant":
           return r(chaine(options.anthropicEpuise ?? false, options.deepseekEpuise ?? false));
         case "capture.journaliserAgent":
           return r("run");
@@ -379,7 +379,7 @@ describe("le plafond propre de l'assistant", () => {
       repli: repliParDeepSeek(api, { tenantId: TENANT, locale: "fr" }),
     });
     assert.equal(
-      appels.some((a) => /designation|regler/i.test(a) && a !== "capture.chaineDeDesignation"),
+      appels.some((a) => /designation|regler/i.test(a)),
       false,
     );
   });

@@ -15,6 +15,8 @@ import type { MonEcheance } from "@malica/socle/ports/repositories";
 const api = vi.hoisted(() => ({
   echeance: null as unknown,
   essai: null as unknown,
+  pause: null as unknown,
+  chemin: "/pme",
   navigate: vi.fn(),
   changerForfait: vi.fn(),
 }));
@@ -27,7 +29,7 @@ vi.mock("@/i18n", () => ({
 }));
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => api.navigate,
-  useRouterState: () => "/pme",
+  useRouterState: () => api.chemin,
 }));
 vi.mock("@/components/malica/pme-context", () => ({
   usePme: () => ({ tenantId: "t-1", forfait: { ligne: { offre: "solo" } } }),
@@ -42,6 +44,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
     facturation: {
       monEssai: async () => api.essai,
       monEcheance: async () => api.echeance,
+      maPause: async () => api.pause,
       changerForfait: api.changerForfait,
       mesPaiements: async () => [],
     },
@@ -166,5 +169,46 @@ describe("la garde d'abonnement", () => {
     fireEvent.click(await screen.findByText("pme.essai.passer"));
     await waitFor(() => expect(api.navigate).toHaveBeenCalled());
     expect(perimeeALArrivee).toBe(true);
+  });
+});
+
+describe("ce qui est en pause au terme d'un package offert", () => {
+  afterEach(() => {
+    cleanup();
+    api.pause = null;
+    api.chemin = "/pme";
+  });
+
+  it("la société en pause propose les offres, la place en pause renvoie au propriétaire", async () => {
+    api.echeance = null;
+    api.essai = null;
+    api.pause = "societe";
+    monter();
+    expect(await screen.findByText("pme.abonnement.pause.societe.corps")).toBeTruthy();
+    expect(screen.queryByText("contenu")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "pme.abonnement.pause.offres" }));
+    expect(api.navigate).toHaveBeenCalledWith({
+      to: "/pme/reglages",
+      search: { page: "abonnement" },
+    });
+    cleanup();
+    api.pause = "place";
+    monter();
+    expect(await screen.findByText("pme.abonnement.pause.place.corps")).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("les Réglages restent ouverts, et une somme due passe d'abord", async () => {
+    api.pause = "societe";
+    api.chemin = "/pme/reglages";
+    monter();
+    expect(await screen.findByText("contenu")).toBeTruthy();
+    expect(screen.queryByText("pme.abonnement.pause.societe")).toBeNull();
+    cleanup();
+    api.chemin = "/pme";
+    api.echeance = { ...DU, etat: "ferme" };
+    monter();
+    expect(await screen.findByText("pme.abonnement.ferme.titre")).toBeTruthy();
+    api.echeance = null;
   });
 });

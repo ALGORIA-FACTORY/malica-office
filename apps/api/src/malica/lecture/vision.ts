@@ -16,6 +16,7 @@
 import { z } from "zod";
 
 import { callDeepSeek } from "../conseil/deepseek.ts";
+import { secretDuFournisseur } from "./acces-fournisseur.ts";
 import { callClaude } from "./claude.ts";
 import {
   designerEnChaine,
@@ -27,6 +28,7 @@ import {
 } from "./designation.ts";
 import { repairArticles } from "./article-repair.ts";
 import { Depense, type SurUsage } from "./depense.ts";
+import { envoyerAGemini, REGLAGE_DE_GEMINI } from "./gemini.ts";
 import { RIEN_NE_PART, type PorteDEnvoi } from "./envoi-externe.ts";
 import {
   SecondLecteurOccupe,
@@ -40,6 +42,7 @@ import { lireLePdf, type ReglagesDuPdf } from "./pdf-pages.ts";
 import { laPageSeCroit, type PdfTextLayer, type PertesAdmises } from "./pdf-text.ts";
 import { BANDES_MAX, decouperEnBandes, fusionnerBandes } from "./bandes.ts";
 import { PanneFournisseur, qualifierEchec } from "../../fabrique/travaux-execution.ts";
+import type { LecteurGoogle } from "./google-docai.ts";
 import { lireAvecQwen, QwenError } from "./qwen.ts";
 import { recollerLesMilliers } from "./recoller-les-milliers.ts";
 import { codeDeLecture } from "@malica/socle/issue-de-lecture";
@@ -79,10 +82,10 @@ const DELAI_RELEVE_MS = 120_000;
  * cinq minutes avant de passer au repli ferait attendre la personne pour rien.
  * DeepSeek garde sa marge d'avant. Plafonds techniques, pas des règles (R4).
  */
-const DELAI_DESIGNATION_MS: Readonly<Record<MaillonDeDesignation["fournisseur"], number>> = {
+const DELAI_DESIGNATION_MS = {
   anthropic: 90_000,
   deepseek: 300_000,
-};
+} as const;
 
 /*
  * Un emplacement dont la page ou l'ordinal vaut `null` ne désigne RIEN. La conversion en nombre
@@ -256,8 +259,13 @@ export type VisionSelection = Omit<
  * Il se déduisait du nom du modèle (`readModel.includes("PP-OCR")`) : un
  * renommage du modèle aurait suffi à faire relire une pièce par le lecteur
  * qui venait de la lire. Le chemin le dit désormais lui-même.
+ *
+ * `google` : une RELECTURE par Document AI, située dans la page de notre lecteur. C'est un lecteur
+ * optique, pas un modèle génératif : ses mots ne sont pas tenus pour douteux d'avance. En échange,
+ * sa lecture n'est gardée que si le moteur la prouve (`read-flow.ts`). Une page que lui seul a pu
+ * lire est relevée « vision » : rien ne la recoupe.
  */
-export type Lecteur = "pdf-text" | "paddle" | "vision" | "fourni";
+export type Lecteur = "pdf-text" | "paddle" | "vision" | "google" | "fourni";
 
 export interface VisionRead {
   tokens: PageToken[];
@@ -964,7 +972,14 @@ export interface ParamsDeReleve {
   envoi?: PorteDEnvoi;
   /** Où se notent les appels payés (`depense.ts`) ; l'appelant les journalise. */
   depense?: Depense;
+  /** Le lecteur Google, quand la tour l'a mis en marche : il tient alors la place de Qwen. */
+  google?: LecteurGoogle;
+  /** La première lecture, pour situer celle de Google. Absente, notre lecteur la refait. */
+  appui?: Appui;
 }
+
+/** Ce que Google reprend de la lecture de notre lecteur : sa page redressée et ses cachets. */
+type Appui = Pick<Releve, "tokens"> & { marques?: MarqueDeLaPage[] };
 
 /**
  * Relever une pièce — et recoller ce que l'espace des milliers a coupé.
@@ -994,13 +1009,39 @@ export async function relever(params: ParamsDeReleve): Promise<Releve> {
   return { ...brut, tokens: recollerLesMilliers(brut.tokens) };
 }
 
+/** Le même lecteur, qui ne lira rien de plus : notre lecteur finit seul, et Qwen ne revient pas. */
+const eteint = (google: LecteurGoogle): LecteurGoogle => ({ ...google, disponible: () => false });
+
 async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
   const estPdf = params.mime.toLowerCase().includes("pdf");
   // Le modèle de vision est chez un fournisseur extérieur : il faut qu'il réponde ET que
   // l'organisation laisse partir une image.
   const envoi = params.envoi ?? RIEN_NE_PART;
   const depense = params.depense ?? new Depense();
-  const visionLa = visionDisponible() && envoi.permet("image");
+  const { google } = params;
+  const visionLa = (google ? google.disponible() : visionDisponible()) && envoi.permet("image");
+  /*
+   * En première lecture, un refus de Google (limite atteinte, panne) rend la main à notre lecteur
+   * seul, qui garde les pages qu'il a lues. En relecture, l'échec remonte : la première lecture
+   * existe, c'est elle qui reste.
+   */
+  const parGoogle = async (
+    lecteur: LecteurGoogle,
+    pages: ReadonlyArray<{ dataUrl: string; page: number }>,
+    tente: boolean,
+  ): Promise<{ lu: Releve } | { seul: Releve }> => {
+    try {
+      return {
+        lu: await depense.tenter(() =>
+          releverParGoogle(lecteur, pages, params, envoi, depense, tente),
+        ),
+      };
+    } catch (e) {
+      if (params.sansPaddle) throw e;
+      console.error(`[lecture] Google n'a pas lu : ${e instanceof Error ? e.message : String(e)}`);
+      return { seul: await releverSansRecollage({ ...params, google: eteint(lecteur) }) };
+    }
+  };
 
   // Un PDF émis par un logiciel porte déjà son texte et sa géométrie : aucun
   // modèle n'a à le relire. Chaque page se juge seule (`pdf-fil.ts`) : son
@@ -1077,6 +1118,10 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
       if (parPaddle.tente && pdf.tokens.length > 0) return leTexteSeul(pages.length);
       throw sansLecteur(parPaddle.tente);
     }
+    if (google) {
+      const r = await parGoogle(google, pages, parPaddle.tente);
+      return "lu" in r ? avecLeTexte(r.lu) : r.seul;
+    }
 
     const tokens: PageToken[] = [];
     let entree = 0;
@@ -1114,6 +1159,10 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
   );
   if (parPaddle.releve) return parPaddle.releve;
   if (!visionLa) throw sansLecteur(parPaddle.tente);
+  if (google) {
+    const r = await parGoogle(google, [{ dataUrl: params.dataUrl, page: 1 }], parPaddle.tente);
+    return "lu" in r ? r.lu : r.seul;
+  }
 
   const lecture = await lireUnePage({ dataUrl: params.dataUrl, page: 1 }, envoi, depense);
   return {
@@ -1124,6 +1173,68 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
     paddleTente: parPaddle.tente,
     tokensIn: lecture.tokensIn || null,
     tokensOut: lecture.tokensOut || null,
+  };
+}
+
+/**
+ * Relever des pages par le lecteur Google, réservées d'abord, toutes ou aucune.
+ *
+ * En relecture (`sansPaddle`), une page se situe dans celle de notre lecteur : la première lecture
+ * quand l'appelant l'apporte, sinon refaite ici — la nuit, le plan gardé en base n'a plus sa
+ * géométrie. Sans elle, aucune page ne part. Une page que notre lecteur n'a pas su lire se lit
+ * telle quelle, et le relevé se dit alors « vision ».
+ */
+async function releverParGoogle(
+  google: LecteurGoogle,
+  pages: ReadonlyArray<{ dataUrl: string; page: number }>,
+  params: ParamsDeReleve,
+  envoi: PorteDEnvoi,
+  depense: Depense,
+  paddleTente: boolean,
+): Promise<Releve> {
+  let appui: Appui | null = null;
+  if (params.sansPaddle) {
+    appui =
+      params.appui ??
+      (await releverDesPages(
+        pages,
+        false,
+        params.cote,
+        false,
+        undefined,
+        params.cadrer ?? false,
+      ).then(
+        (r) => r.releve,
+        () => null,
+      ));
+    if (!appui) throw new PanneFournisseur("lecture.lecteur_indisponible : page non située");
+  }
+  if (!(await google.reserver(pages.length)))
+    throw new PanneFournisseur("lecture.lecteur_indisponible : aucune page Google réservée");
+
+  const tokens: PageToken[] = [];
+  let muettes = 0;
+  let situees = appui !== null;
+  for (const image of pages) {
+    const voisins = appui?.tokens.filter((t) => t.page === image.page) ?? [];
+    const lus = await envoi.envoyer("image", () =>
+      depense.payer({ organe: "releve", modele: google.modele, role: "vision" }, (surUsage) =>
+        google.lire(image, voisins.find((t) => t.versLaPhoto)?.versLaPhoto, surUsage),
+      ),
+    );
+    if (lus.length === 0) muettes += 1;
+    else if (voisins.length === 0) situees = false;
+    tokens.push(...lus);
+  }
+  return {
+    tokens,
+    marques: appui?.marques ?? [],
+    source: google.modele,
+    lecteur: situees ? "google" : "vision",
+    paddleTente,
+    tokensIn: null,
+    tokensOut: null,
+    ...nonLues(muettes),
   };
 }
 
@@ -1166,6 +1277,8 @@ async function releverSousLesBornes(
     ...(params.envoi ? { envoi: params.envoi } : {}),
     ...(params.depense ? { depense: params.depense } : {}),
     ...(params.reglagesDuPdf ? { reglagesDuPdf: params.reglagesDuPdf } : {}),
+    // La pièce est déjà lue : une page muette sous ces bornes ne vaut pas une page de Google.
+    ...(params.google ? { google: eteint(params.google) } : {}),
   }).catch((e: unknown) => {
     console.error(
       `[lecture] relecture sous les bornes de ${grille} impossible : ${
@@ -1318,6 +1431,9 @@ export async function runVisionRead(params: {
    * l'appelant journalise en plus `depense.perdus`, ou `depense.tous` si la lecture a levé.
    */
   depense?: Depense;
+  /** Le lecteur Google en marche, et la lecture qui le situe (`ParamsDeReleve`). */
+  google?: LecteurGoogle;
+  appui?: Appui;
   /** Ce que la couche de texte peut avoir perdu et se croire (règles de lecture du pack). */
   pertesAdmises?: PertesAdmises;
   /** Les premières pages d'un PDF relues en image (`lecture.pages_max`). */
@@ -1428,6 +1544,8 @@ export async function runVisionRead(params: {
         envoi,
         depense,
         ...(params.reglagesDuPdf ? { reglagesDuPdf: params.reglagesDuPdf } : {}),
+        ...(params.google ? { google: params.google } : {}),
+        ...(params.appui ? { appui: params.appui } : {}),
       });
   const finReleve = Date.now();
   /*
@@ -1690,20 +1808,34 @@ async function appelerUnMaillon(
   invite: InviteDeDesignation,
   depense: Depense,
 ): Promise<ReponseDeDesignation> {
-  const delai = DELAI_DESIGNATION_MS[m.fournisseur];
   const qui = { organe: "designation", modele: m.modele, role: m.role } as const;
   const uneFois = async (surUsage: SurUsage) => {
     let res: ReponseDeDesignation;
-    if (m.fournisseur === "anthropic") {
+    if (m.gemini) {
+      const { url, acces, delaiMs } = m.gemini;
+      res = await envoyerAGemini({
+        url,
+        acces: acces.acces,
+        secret: await secretDuFournisseur(acces, url),
+        corps: {
+          systemInstruction: { parts: [{ text: invite.system }] },
+          contents: [{ role: "user", parts: [{ text: invite.user }] }],
+          generationConfig: REGLAGE_DE_GEMINI,
+        },
+        signal: AbortSignal.timeout(delaiMs),
+        surUsage,
+      });
+    } else if (m.fournisseur === "anthropic") {
       res = await callClaude({
         apiKey: process.env["ANTHROPIC_API_KEY"],
         model: m.modele,
         system: invite.system,
         user: invite.user,
-        signal: AbortSignal.timeout(delai),
+        signal: AbortSignal.timeout(DELAI_DESIGNATION_MS.anthropic),
         surUsage,
       });
     } else {
+      if (m.fournisseur !== "deepseek") throw new Error(`fournisseur inconnu : ${m.fournisseur}`);
       const cle = process.env["DEEPSEEK_API_KEY"]?.trim();
       if (!cle) throw new Error("DEEPSEEK_API_KEY absente");
       if (m.role !== "chat" && m.role !== "reasoner")
@@ -1712,7 +1844,7 @@ async function appelerUnMaillon(
         apiKey: cle,
         role: m.role,
         model: m.modele,
-        signal: AbortSignal.timeout(delai),
+        signal: AbortSignal.timeout(DELAI_DESIGNATION_MS.deepseek),
         surUsage,
         messages: [
           { role: "system", content: invite.system },

@@ -39,9 +39,18 @@
  * réponse, en payant, et le moteur seul prouve ce qu'il peut (25 décembre 2026).
  */
 
+import { accesPermis, type Acces } from "./acces-fournisseur.ts";
 import { qualifierEchec } from "../../fabrique/travaux-execution.ts";
 
-export type Fournisseur = "anthropic" | "deepseek";
+/** `anthropic`, `deepseek`, ou un fournisseur branché par la tour qui parle `gemini`. */
+export type Fournisseur = string;
+
+/** Comment joindre un fournisseur que la tour a branché : son adresse, son accès, son délai. */
+interface AccesGemini {
+  readonly url: string;
+  readonly acces: Acces;
+  readonly delaiMs: number;
+}
 
 /** Un maillon de la chaîne, tel que la base le rend. */
 export interface MaillonDeDesignation {
@@ -59,6 +68,8 @@ export interface MaillonDeDesignation {
    * (`app.chaine_de_designation`) ; `null` : ce maillon ne lit pas d'image.
    */
   modeleVision?: string | null;
+  /** Le fournisseur parle `gemini` : par où l'appeler. Absent, c'est Claude ou DeepSeek. */
+  gemini?: AccesGemini;
 }
 
 type MotifDeBascule = "technique" | "budget";
@@ -118,11 +129,20 @@ export type MotifDArret =
   | "arret.envoi_non_autorise"
   | "arret.reponse_inutilisable";
 
-const FOURNISSEURS: readonly Fournisseur[] = ["anthropic", "deepseek"];
+/** Les deux que le serveur appelle par leur propre module, sans réglage de la tour. */
+const FOURNISSEURS_D_ORIGINE: readonly Fournisseur[] = ["anthropic", "deepseek"];
+
+/** L'accès d'un maillon `gemini`, ou `null` si la base ne le donne pas en entier et sûr. */
+function accesGemini(x: Record<string, unknown>): AccesGemini | null {
+  const { url, delai_ms: delaiMs } = x;
+  if (x["protocole"] !== "gemini" || typeof delaiMs !== "number" || delaiMs <= 0) return null;
+  const acces = accesPermis(x["acces"], x["cle_env"], url);
+  return acces && typeof url === "string" ? { url, acces, delaiMs } : null;
+}
 
 /**
  * Relire ce que la base rend, sans rien deviner : un maillon dont le
- * fournisseur n'est pas l'un des deux que le serveur sait appeler est une
+ * fournisseur n'est pas de ceux que le serveur sait appeler est une
  * erreur nommée, pas un maillon qu'on saute en silence.
  */
 export function lireLaChaine(brute: unknown): MaillonDeDesignation[] {
@@ -130,9 +150,12 @@ export function lireLaChaine(brute: unknown): MaillonDeDesignation[] {
   return brute
     .map((m: unknown) => {
       const x = (m ?? {}) as Record<string, unknown>;
-      const fournisseur = FOURNISSEURS.find((f) => f === x["fournisseur"]);
+      const fournisseur = x["fournisseur"];
+      const dOrigine = FOURNISSEURS_D_ORIGINE.find((f) => f === fournisseur);
+      const gemini = dOrigine ? null : accesGemini(x);
       if (
-        !fournisseur ||
+        typeof fournisseur !== "string" ||
+        (!dOrigine && !gemini) ||
         typeof x["modele"] !== "string" ||
         typeof x["role"] !== "string" ||
         typeof x["epuise"] !== "boolean" ||
@@ -148,6 +171,7 @@ export function lireLaChaine(brute: unknown): MaillonDeDesignation[] {
         plafond: x["plafond"] as number | string,
         depense: x["depense"] as number | string,
         epuise: x["epuise"],
+        ...(gemini ? { gemini } : {}),
         modeleVision: typeof x["modele_vision"] === "string" ? x["modele_vision"] : null,
       } satisfies MaillonDeDesignation;
     })

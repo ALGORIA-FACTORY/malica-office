@@ -797,6 +797,15 @@ export const facturation = {
     return rows[0]?.r ?? null;
   },
 
+  /** Ce qui est en pause pour l'appelant au terme d'un package offert : la société, sa place, ou rien. */
+  async maPause(db: Requete, tenantId: string) {
+    const { rows } = await db.query<{ r: "societe" | "place" | null }>(
+      `select public.ma_pause($1) as r`,
+      [tenantId],
+    );
+    return rows[0]?.r ?? null;
+  },
+
   /**
    * Le solde créditeur de l'appelant : l'argent d'un second paiement, gardé pour la période
    * suivante (elle naît réglée par lui) ou rendu par la tour. `null` quand il n'y en a pas.

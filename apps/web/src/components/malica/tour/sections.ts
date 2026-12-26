@@ -55,6 +55,7 @@ import {
 } from "./assistant";
 import { LeCatalogueDeReferences } from "./catalogue";
 import { LaChaineDeDesignation } from "./chaine-de-designation";
+import { LeLecteurGoogle } from "./lecteur-google";
 import { LaLectureDesZones } from "./lecture-des-zones";
 import { LaConsigneDuConseil, LeReglageDuConseil } from "./conseil-cite";
 import { LEnvoiPourTous, LesEnvoisPropres } from "./envoi-a-l-etranger";
@@ -150,6 +151,7 @@ export const SECTIONS = {
     icone: Gauge,
     cartes: [
       LaDepenseDuMois,
+      LeLecteurGoogle,
       LesPlafondsPropres,
       ReglerLePlafondIa,
       LaChaineDeDesignation,

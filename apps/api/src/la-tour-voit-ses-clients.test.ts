@@ -276,6 +276,7 @@ describe("la tour voit ses clients, et personne d'autre", { skip: !ADMIN }, () =
       assert.deepEqual(Object.keys(ligne).sort(), [
         "cabinet_id",
         "cabinet_nom",
+        "couvert_au",
         "dernier_depot_le",
         "devise",
         "devise_du",
@@ -429,11 +430,12 @@ describe("la tour voit ses clients, et personne d'autre", { skip: !ADMIN }, () =
       assert.deepEqual(faits, apercu, "ce qui se fait est ce qui était annoncé");
       const effet = faits[0]!.ok && "du" in faits[0]!.effet ? faits[0]!.effet : null;
       assert.deepEqual(await offert(), {
-        du: effet!.du,
-        au: effet!.au,
-        en_cours: true,
         arretable: true,
+        servie: effet!.offre,
+        periodes: [{ du: effet!.du, au: effet!.au, offre: effet!.offre, en_cours: true }],
       });
+      const p = (await tour.clients(db)).pme.find((x) => x.id === m.pmeDirecte)!;
+      assert.equal(p.couvert_au, effet!.au, "la liste dit le dernier jour couvert");
 
       await tour.offertArreter(db, m.licenceDirecte, "Erreur de société");
       assert.equal(await offert(), null);
@@ -450,6 +452,81 @@ describe("la tour voit ses clients, et personne d'autre", { skip: !ADMIN }, () =
         "22023",
         "une seule forme de durée",
       );
+    });
+  });
+
+  it("sans émetteur désigné, la liste des clients se lit quand même", async () => {
+    await aBlanc(async (db, m) => {
+      await db.query("reset role");
+      await db.query("set local session_replication_role = replica");
+      await db.query("delete from facturation.emetteurs");
+      await db.query("set local session_replication_role = origin");
+      await sous(db, m.operateur);
+      assert.ok((await tour.clients(db)).pme.some((p) => p.id === m.pmeDirecte));
+    });
+  });
+
+  it("donner un package et l'essai d'une offre : par le dépôt, la liste dit l'offre servie", async () => {
+    await aBlanc(async (db, m) => {
+      await sous(db, m.operateur);
+      const { rows } = await db.query<{ du: string; au: string }>(
+        `select j::text as du, (j + 60)::text as au from plateforme.jour_de_la_plateforme() j`,
+      );
+      const { du, au } = rows[0]!;
+      const donner = async (avantage: Parameters<typeof tour.avantagesAccorder>[2]) => {
+        const [r] = await tour.avantagesAccorder(
+          db,
+          [m.licenceDirecte],
+          avantage,
+          "Geste",
+          randomUUID(),
+        );
+        assert.equal(r!.ok, true, JSON.stringify(r));
+        return (await tour.clients(db)).pme.find((x) => x.id === m.pmeDirecte)!;
+      };
+      const essai = await donner({ geste: "essai", offre: "premium", du, jours: 7 });
+      assert.deepEqual(
+        essai.offert!.periodes.map((o) => [o.du, o.offre, o.en_cours]),
+        [[du, "Premium", true]],
+      );
+      const package_ = await donner({ geste: "package", offre: "premium", du, jusqu_au: au });
+      assert.equal(package_.couvert_au, au);
+      assert.deepEqual((await tour.interventions(db, m.licenceDirecte)).map((i) => i.acte).sort(), [
+        "essai_offert",
+        "package_offert",
+      ]);
+      assert.equal(
+        await refus(db, () => donner({ geste: "package", offre: "premium", du } as never)),
+        "22023",
+        "un package a toujours ses deux dates",
+      );
+    });
+  });
+
+  it("deux offres données se chevauchent : la liste nomme la plus haute, celle dont les droits servent", async () => {
+    await aBlanc(async (db, m) => {
+      await sous(db, m.operateur);
+      const { rows } = await db.query<{ du: string; demain: string; au: string }>(
+        `select j::text as du, (j + 1)::text as demain, (j + 60)::text as au
+           from plateforme.jour_de_la_plateforme() j`,
+      );
+      const { du, demain, au } = rows[0]!;
+      const servie = async (offre: string, premier: string) => {
+        const [r] = await tour.avantagesAccorder(
+          db,
+          [m.licenceDirecte],
+          { geste: "package", offre, du: premier, jusqu_au: au },
+          "Geste",
+          randomUUID(),
+        );
+        assert.equal(r!.ok, true, JSON.stringify(r));
+        return (await tour.clients(db)).pme.find((x) => x.id === m.pmeDirecte)!.offert!;
+      };
+      assert.equal((await servie("team", du)).servie, "Team");
+      assert.equal((await servie("premium", demain)).servie, "Team", "demain ne sert pas encore");
+      const offert = await servie("premium", du);
+      assert.equal(offert.servie, "Premium");
+      assert.equal(offert.periodes.length, 3, "chaque don reste lisible");
     });
   });
 

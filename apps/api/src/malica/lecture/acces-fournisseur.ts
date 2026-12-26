@@ -48,6 +48,17 @@ export function estChezGoogle(url: string): boolean {
   }
 }
 
+/**
+ * L'accès qu'un réglage nomme, s'il peut partir vers cette URL : une clé d'IA, ou le jeton de la
+ * machine chez Google, toujours en https. `null` sinon : ce maillon ne s'appelle pas.
+ */
+export function accesPermis(acces: unknown, cleEnv: unknown, url: unknown): Acces | null {
+  if (typeof url !== "string" || !url.startsWith("https://")) return null;
+  if (acces === "cle" && typeof cleEnv === "string" && estUneCleDIa(cleEnv))
+    return { acces: "cle", cleEnv };
+  return acces === "gcp" && estChezGoogle(url) ? { acces: "gcp" } : null;
+}
+
 const jetonsEnCache = new Map<string, { valeur: string; expireLe: number }>();
 
 /**

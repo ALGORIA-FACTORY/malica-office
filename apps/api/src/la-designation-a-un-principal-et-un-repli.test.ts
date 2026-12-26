@@ -30,6 +30,7 @@ import pg from "pg";
 // Le registre d'abord : il charge les dépôts dans l'ordre que leurs imports croisés exigent.
 import "./rpc.ts";
 import { capture } from "./depots/capture.ts";
+import { conseil } from "./depots/conseil.ts";
 import { tour } from "./depots/tour.ts";
 import { lireLaChaine } from "./malica/lecture/designation.ts";
 import { personnesDEssai } from "./personne-d-essai.ts";
@@ -114,6 +115,46 @@ describe("la chaîne de désignation, en base", { skip: !ADMIN }, () => {
         ],
       );
       assert.ok(c[0]!.modele.startsWith("claude-"), "le principal est un modèle Claude");
+    });
+  });
+
+  it("Google se choisit dans la tour, avec son accès ; l'assistant garde Claude et DeepSeek", async () => {
+    await aBlanc(async (db, m) => {
+      const assistant = async () =>
+        lireLaChaine(await conseil.chaineDeLAssistant(db)).map((x) => [x.fournisseur, x.modele]);
+      await sous(db, m.dirigeant);
+      assert.equal((await refus(db, () => conseil.chaineDeLAssistant(db)))?.code, "42501");
+      await sous(db, m.dirigeant, true);
+      const avant = await assistant();
+      assert.deepEqual(avant.map((x) => x[0]).sort(), ["anthropic", "deepseek"]);
+
+      for (const rang of [1, 2]) {
+        await db.query("savepoint rang");
+        await sous(db, m.operateur);
+        const { modeles } = (await tour.designation(db)) as {
+          modeles: Array<{ fournisseur: string; modele: string }>;
+        };
+        assert.ok(modeles.some((x) => x.modele === "gemini-3.5-flash-lite"));
+        await tour.reglerDesignation(
+          db,
+          rang,
+          "gemini-3.5-flash-lite",
+          "chat",
+          "mois",
+          "5",
+          "Essai : Google désigne",
+        );
+        await sous(db, m.dirigeant, true);
+        const google = (await chaine(db)).find((x) => x.rang === rang)!;
+        assert.equal(google.fournisseur, "vertex-eu");
+        assert.deepEqual(google.gemini?.acces, { acces: "gcp" });
+        assert.match(
+          google.gemini!.url,
+          /googleapis\.com\/.*gemini-3\.5-flash-lite:generateContent$/,
+        );
+        assert.deepEqual(await assistant(), avant, "l'assistant n'a pas bougé");
+        await db.query("rollback to savepoint rang");
+      }
     });
   });
 
@@ -300,6 +341,54 @@ describe("la chaîne de désignation, en base", { skip: !ADMIN }, () => {
       };
       assert.equal(apres.mois.sans_ia - avant.mois.sans_ia, 1, "une pièce lue sans IA");
       assert.equal(apres.mois.par_modele - avant.mois.par_modele, 1, "une pièce par un modèle");
+    });
+  });
+
+  it("une pièce relue ne compte qu'une fois, par sa dernière lecture aboutie", async () => {
+    await aBlanc(async (db, m) => {
+      await sous(db, m.operateur);
+      type Mois = { mois: { sans_ia: number; par_modele: number } };
+      const avant = (await tour.designation(db)) as Mois;
+      await sous(db, m.dirigeant, true);
+      await db.query("reset role");
+      const piece = async (nom: string) => {
+        const { rows } = await db.query<{ id: string }>(
+          `insert into capture.pieces
+             (tenant_id, source, vis, storage_path, idempotency_key, created_by)
+           values ($1, 'pdf', 'personnel', $2, $2, $3) returning id`,
+          [m.pme, nom, m.dirigeant],
+        );
+        return rows[0]!.id;
+      };
+      // Du plus ancien au plus récent, dans le mois civil : le journal s'écrit, il ne se corrige pas.
+      const lire = async (id: string, lectures: ReadonlyArray<readonly [string, string]>) => {
+        for (const [i, [modele, statut]] of lectures.entries())
+          await db.query(
+            `insert into agents.agent_runs
+               (tenant_id, piece_id, agent, model, sovereign, status, created_by, created_at)
+             values ($1, $2, 'malica.lecture.designation', $3, false, $4, $5,
+                     date_trunc('month', now()) + make_interval(secs => $6))`,
+            [m.pme, id, modele, statut, m.dirigeant, i],
+          );
+      };
+      const haiku = "claude-haiku-5-5";
+      await lire(await piece("relue-deux-fois.jpg"), [
+        [haiku, "ok"],
+        [haiku, "ok"],
+      ]);
+      await lire(await piece("puis-prouvee.jpg"), [
+        [haiku, "ok"],
+        ["sudoku", "ok"],
+        [haiku, "error"],
+      ]);
+      await sous(db, m.operateur);
+      const apres = (await tour.designation(db)) as Mois;
+      assert.equal(apres.mois.par_modele - avant.mois.par_modele, 1, "relue deux fois, une pièce");
+      assert.equal(
+        apres.mois.sans_ia - avant.mois.sans_ia,
+        1,
+        "la dernière lecture aboutie compte",
+      );
     });
   });
 

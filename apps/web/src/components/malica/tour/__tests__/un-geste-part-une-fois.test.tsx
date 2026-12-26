@@ -54,6 +54,7 @@ const PME: PmeDeLaTour = {
   reste_du: null,
   devise_du: null,
   echeance_le: null,
+  couvert_au: null,
   offert: null,
 };
 
@@ -83,7 +84,9 @@ describe("un geste de la tour ne part qu'une fois", () => {
     const client = monter(<FicheDeLaPme pme={PME} fermer={() => {}} />);
     client.setQueryData(CLE_ARCHIVEES, []);
     fireEvent.click(screen.getByRole("radio", { name: "tour.geste.archiver" }));
-    fireEvent.change(screen.getByLabelText("common.motif"), { target: { value: "Fermeture" } });
+    fireEvent.change(screen.getAllByLabelText("common.motif").at(-1)!, {
+      target: { value: "Fermeture" },
+    });
     const bouton = screen.getByRole("button", { name: "tour.geste.archiver.confirmer" });
     fireEvent.click(bouton);
     fireEvent.click(bouton);
@@ -109,7 +112,9 @@ describe("un geste de la tour ne part qu'une fois", () => {
     tour.reactiverOrganisation.mockReturnValue(reponse.promesse);
     monter(<SocietesArchivees />);
     fireEvent.click(await screen.findByRole("button", { name: "tour.geste.reactiver" }));
-    fireEvent.change(screen.getByLabelText("common.motif"), { target: { value: "Erreur" } });
+    fireEvent.change(screen.getAllByLabelText("common.motif").at(-1)!, {
+      target: { value: "Erreur" },
+    });
     const bouton = screen.getByRole("button", { name: "tour.geste.reactiver.confirmer" });
     fireEvent.click(bouton);
     fireEvent.click(bouton);

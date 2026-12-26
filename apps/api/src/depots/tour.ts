@@ -91,6 +91,7 @@ const CodeDeTaux = z.string().trim().min(1).max(40).nullable();
 const Lectures = z.number().int().positive().max(100_000);
 /** Un lot d'avantages : assez pour toute une page de clients, borné pour tenir dans une requête. */
 const LotDeLicences = z.array(Id).min(1).max(500);
+const Offre = z.string().trim().min(1).max(40);
 /** Une seule forme de durée à la fois ; la base borne la durée elle-même (paramètre daté). */
 const Avantage = z.discriminatedUnion("geste", [
   z.strictObject({
@@ -100,7 +101,15 @@ const Avantage = z.discriminatedUnion("geste", [
       z.strictObject({ mois: z.number().int().positive().max(120) }),
       z.strictObject({ jusqu_au: Jour }),
     ]),
-    offre: z.string().trim().min(1).max(40).nullable(),
+    offre: Offre.nullable(),
+    du: Jour.optional(),
+  }),
+  z.strictObject({ geste: z.literal("package"), offre: Offre, du: Jour, jusqu_au: Jour }),
+  z.strictObject({
+    geste: z.literal("essai"),
+    offre: Offre,
+    du: Jour,
+    jours: z.number().int().positive().max(3660),
   }),
   z.strictObject({ geste: z.literal("delai"), jusqu_au: Jour }),
   z.strictObject({ geste: z.literal("lectures"), nombre: Lectures, mois: Mois }),
@@ -197,7 +206,7 @@ export const tour = {
                 coalesce(b.documents, 0)::int as documents,
                 coalesce(b.transmis_mois_courant, 0)::int as transmis_mois,
                 b.dernier_depot_le::text as dernier_depot_le,
-                f.etat, f.reste_du, f.devise_du, f.echeance_le, g.offert
+                f.etat, f.reste_du, f.devise_du, f.echeance_le, ac.au::text as couvert_au, g.offert
            from identity.organizations o
            left join identity.engagements m on m.pme_org_id = o.id and m.status = 'actif'
            left join facturation.acces a
@@ -207,6 +216,7 @@ export const tour = {
            left join plateforme.licences_v l on l.licence_id = lo.licence_id
            left join bibliotheques b on b.tenant_id = o.id
            left join essais le on le.licence_id = lo.licence_id
+           left join plateforme.abonnements_couverts() ac on ac.licence_id = lo.licence_id
            cross join lateral (${etatDesFactures("fa.licence_id is not null")}
             where lo.licence_id is not null
               and (fa.licence_id = lo.licence_id
@@ -214,10 +224,20 @@ export const tour = {
                                  where fl.licence_id = lo.licence_id))) f
            cross join lateral (
              select case when count(*) > 0 then jsonb_build_object(
-                      'du', min(v.du), 'au', max(v.fin) - 1, 'en_cours', bool_or(v.du <= j.jour),
-                      'arretable', le.essai_fin is null) end as offert
+                      'arretable', le.essai_fin is null,
+                      -- Des offres données peuvent se chevaucher : la plus haute sert, comme les droits.
+                      'servie', (array_agg(coalesce(d.libelle, l.offre_libelle) order by d.rang desc nulls last)
+                                 filter (where v.du <= j.jour))[1],
+                      'periodes', jsonb_agg(jsonb_build_object(
+                        'du', v.du, 'au', v.fin - 1, 'en_cours', v.du <= j.jour,
+                        'offre', coalesce(o_v.libelle, l.offre_libelle))
+                        order by v.du, v.capacite desc, v.fin)) end as offert
                from facturation.periodes_offertes_v v
                cross join (select plateforme.jour_de_la_plateforme() as jour) j
+               left join lateral ref.offre_a(v.offre_code, v.du) o_v on true
+               -- L'offre donnée ne compte que si elle dépasse celle du client.
+               left join lateral (select o_v.libelle, o_v.rang
+                                   where o_v.rang > coalesce((ref.offre_a(l.offre_code, j.jour)).rang, 0)) d on true
               where v.licence_id = lo.licence_id and v.fin > j.jour) g
           where o.kind = 'pme' and o.archived_at is null and (select app.is_platform())
           order by o.name, o.id`,
@@ -752,6 +772,21 @@ export const tour = {
     const { rows } = await db.query<{ r: unknown }>(
       `select plateforme.zones_regler($1::smallint, $2, $3, $4, $5::numeric, $6) as r`,
       [rang, fournisseur, modele, periode, plafondUsd, motif],
+    );
+    return rows[0]?.r ?? null;
+  },
+
+  /** Le lecteur Google : en marche ou non, sa limite de pages et ce qui en est pris ce mois-ci. */
+  async lecteurGoogle(db: Requete) {
+    const { rows } = await db.query<{ r: unknown }>(`select plateforme.lecteur_google_etat() as r`);
+    return rows[0]?.r ?? null;
+  },
+
+  /** La tour met le lecteur Google en marche ou l'arrête, et règle ses pages par mois. */
+  async reglerLecteurGoogle(db: Requete, enMarche: boolean, pagesParMois: number, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.lecteur_google_regler($1::boolean, $2::integer, $3) as r`,
+      [enMarche, pagesParMois, motif],
     );
     return rows[0]?.r ?? null;
   },

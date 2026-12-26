@@ -490,7 +490,7 @@ async function converser(
   const aujourdhui = (deps.aujourdhui ?? (() => aujourdhuiATunis()))();
 
   /* --------------------------------------------------- qui peut répondre (#274) */
-  const chaine = lireLaChaine(await api.rpc<unknown>("capture", "chaineDeDesignation", []));
+  const chaine = lireLaChaine(await api.rpc<unknown>("conseil", "chaineDeLAssistant", []));
   const anthropic = chaine.find((m) => m.fournisseur === "anthropic");
   const deepseek = chaine.find((m) => m.fournisseur === "deepseek");
   const repliPossible = Boolean(deepseek && !deepseek.epuise);

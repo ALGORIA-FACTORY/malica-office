@@ -453,4 +453,13 @@ export const conseil = {
     const { rows } = await db.query<{ r: unknown }>(`select public.assistant_configuration() as r`);
     return rows[0]?.r ?? null;
   },
+
+  /**
+   * Claude et DeepSeek pour « Parler à Malica » : le dernier réglage de chacun, avec sa dépense et
+   * son verdict `epuise`. À part de la désignation, où Google peut prendre un des deux rangs.
+   */
+  async chaineDeLAssistant(db: Requete): Promise<unknown> {
+    const { rows } = await db.query<{ c: unknown }>("select public.assistant_chaine() as c");
+    return rows[0]?.c ?? [];
+  },
 };

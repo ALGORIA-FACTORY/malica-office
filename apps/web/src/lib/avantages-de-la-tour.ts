@@ -1,54 +1,113 @@
 /**
- * Accorder un avantage depuis la tour : ce que la personne choisit, et à qui.
+ * Donner depuis la tour : ce que la personne choisit, et à qui.
  *
  * Aucune règle ici : la base dit ce que chaque avantage change (l'aperçu joue le geste, puis
  * l'annule). Ce module ne fait que NOMMER la saisie et grouper les sociétés par abonnement.
  */
+import { plusJours, plusMois } from "@malica/socle/engines/regles-de-grille/lier";
 import type {
   AvantageDeLaTour,
+  EffetDUnAvantage,
   PmeDeLaTour,
   ResultatDUnAvantage,
 } from "@malica/socle/ports/repositories";
 
 import type { MessageKey } from "@/i18n";
 
-export const GESTES_D_AVANTAGE = ["offrir", "delai", "lectures"] as const;
+export const GESTES_D_AVANTAGE = ["package", "offrir", "essai", "delai", "lectures"] as const;
 export type GesteDAvantage = (typeof GESTES_D_AVANTAGE)[number];
 
-export const LIBELLE_DE_L_AVANTAGE: Record<GesteDAvantage, MessageKey> = {
-  offrir: "tour.geste.offrir",
-  delai: "tour.geste.delai",
-  lectures: "tour.geste.lectures",
-};
+/** Les raccourcis de durée ; un package garde toujours ses deux dates. */
+export const MOIS_D_UN_PACKAGE = [1, 3, 6, 12] as const;
+export const MOIS_GRATUITS = [1, 2, 3, 6, 12] as const;
+export const JOURS_D_ESSAI = [7, 15, 30] as const;
 
-/** Les durées proposées d'un geste ; toute autre se donne par sa date de fin. */
-export const DUREES = [
-  { jours: 15 },
-  { mois: 1 },
-  { mois: 3 },
-  { mois: 6 },
-  { mois: 12 },
-] as const satisfies ReadonlyArray<{ jours: number } | { mois: number }>;
+/** Le dernier jour d'une durée en mois commencée ce jour-là. */
+export function finEnMois(du: string, mois: number): string {
+  return plusJours(plusMois(du, mois), -1);
+}
 
 export interface SaisieDAvantage {
-  geste: GesteDAvantage;
-  /** Le rang de la durée choisie dans `DUREES`, ou `null` : jusqu'à la date donnée. */
-  duree: number | null;
-  jour: string;
   offre: string;
+  du: string;
+  au: string;
+  /** Les mois gratuits, et les jours d'un essai. */
+  mois: number;
+  jours: number;
+  /** Le dernier jour d'un délai de paiement. */
+  delai: string;
   nombre: string;
-  mois: string;
+  moisDesLectures: string;
 }
 
 /** La saisie complète, dans la forme du port ; `null` tant qu'il y manque quelque chose. */
-export function avantageSaisi(s: SaisieDAvantage): AvantageDeLaTour | null {
-  if (s.geste === "lectures")
-    return /^[1-9]\d{0,4}$/.test(s.nombre.trim()) && s.mois !== ""
-      ? { geste: "lectures", nombre: Number(s.nombre), mois: s.mois }
-      : null;
-  if (s.geste === "delai") return s.jour ? { geste: "delai", jusqu_au: s.jour } : null;
-  const duree = s.duree === null ? (s.jour ? { jusqu_au: s.jour } : null) : DUREES[s.duree];
-  return duree ? { geste: "offrir", duree, offre: s.offre || null } : null;
+export function avantageSaisi(geste: GesteDAvantage, s: SaisieDAvantage): AvantageDeLaTour | null {
+  switch (geste) {
+    case "package":
+      return s.offre && s.du && s.au ? { geste, offre: s.offre, du: s.du, jusqu_au: s.au } : null;
+    case "offrir":
+      return s.du ? { geste, duree: { mois: s.mois }, offre: null, du: s.du } : null;
+    case "essai":
+      return s.offre && s.du ? { geste, offre: s.offre, du: s.du, jours: s.jours } : null;
+    case "delai":
+      return s.delai ? { geste, jusqu_au: s.delai } : null;
+    case "lectures":
+      return /^[1-9]\d{0,4}$/.test(s.nombre.trim()) && s.moisDesLectures !== ""
+        ? { geste, nombre: Number(s.nombre), mois: s.moisDesLectures }
+        : null;
+  }
+}
+
+/** Un moment de la frise : payé, donné, ou à payer. */
+export interface MomentDeLaFrise {
+  ton: "paye" | "offert" | "a_payer";
+  cle: MessageKey;
+  dates: { du?: string; au?: string };
+  offre: string;
+}
+
+/**
+ * Ce qu'une durée donnée change, dans l'ordre des jours : ce qui est couvert reste, ce qui est donné
+ * ne se paie pas, et payer reprend. Toutes les dates viennent de la base ; rien n'est décidé ici.
+ */
+export function friseDe(
+  e: Extract<EffetDUnAvantage, { du: string }>,
+  aujourdhui: string,
+): MomentDeLaFrise[] {
+  const { du, au, couvert_au: couvert, couvert_par: par, offre } = e;
+  const frise: MomentDeLaFrise[] = [];
+  const deja = (cle: "avant" | "inchange") => {
+    if (couvert && par)
+      frise.push({
+        ton: par === "paye" ? "paye" : "offert",
+        cle: `tour.avantage.frise.${cle}.${par}`,
+        dates: { au: couvert },
+        offre,
+      });
+  };
+  if (couvert && couvert < du) deja("avant");
+  const trou = couvert ? plusJours(couvert, 1) : aujourdhui;
+  if (trou < du)
+    frise.push({
+      ton: "a_payer",
+      cle: couvert ? "tour.avantage.frise.trou" : "tour.avantage.frise.trou.jusque",
+      dates: { du: trou, au: plusJours(du, -1) },
+      offre,
+    });
+  frise.push({
+    ton: "offert",
+    cle: e.nature === "essai" ? "tour.avantage.frise.essai" : "tour.avantage.frise.offert",
+    dates: { du, au },
+    offre: e.offerte ?? offre,
+  });
+  if (couvert && couvert >= du) deja(couvert > au ? "avant" : "inchange");
+  frise.push({
+    ton: "a_payer",
+    cle: "tour.avantage.frise.puis",
+    dates: { du: e.a_payer_le },
+    offre,
+  });
+  return frise;
 }
 
 /** Les abonnements des sociétés choisies, chacun une fois : deux sociétés peuvent en partager un. */

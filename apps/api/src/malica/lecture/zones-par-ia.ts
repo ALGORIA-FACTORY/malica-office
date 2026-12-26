@@ -43,15 +43,11 @@ import {
   type PartieDeMessage,
 } from "../conseil/deepseek.ts";
 
-import {
-  estChezGoogle,
-  estUneCleDIa,
-  secretDuFournisseur,
-  type Acces,
-} from "./acces-fournisseur.ts";
+import { accesPermis, secretDuFournisseur, type Acces } from "./acces-fournisseur.ts";
 import { EFFORT, SORTIE_MAX_JETONS, envoyerAClaude } from "./claude.ts";
 import { coupeEnRoute, type SurUsage, type Usage } from "./depense.ts";
 import type { PorteDEnvoi } from "./envoi-externe.ts";
+import { envoyerAGemini, REGLAGE_DE_GEMINI } from "./gemini.ts";
 import type { LecteurDeZonesParIa } from "./sudoku.ts";
 import { parseJsonLoose } from "./vision.ts";
 
@@ -315,14 +311,6 @@ const SCHEMA_DES_ZONES = {
   },
 } as const;
 
-/*
- * La configuration MESURÉE le 10 décembre 2026 (banc des replis, 1 043 zones fictives, Gemini 3.5
- * Flash-Lite : 99,3 % justes, 0 panne) : réflexion basse, et une sortie large, parce que la
- * réflexion compte dans `maxOutputTokens` — à 2 048 sans réglage, des réponses tronquées.
- */
-const REFLEXION_GEMINI = "low";
-const SORTIE_MAX_JETONS_GEMINI = 8192;
-
 /** Le corps generateContent : la consigne, puis chaque découpe numérotée — rien d'autre. */
 function corpsPourGemini(decoupes: readonly Uint8Array[]): unknown {
   return {
@@ -336,13 +324,7 @@ function corpsPourGemini(decoupes: readonly Uint8Array[]): unknown {
         ]),
       },
     ],
-    generationConfig: {
-      temperature: 0,
-      maxOutputTokens: SORTIE_MAX_JETONS_GEMINI,
-      responseMimeType: "application/json",
-      responseSchema: SCHEMA_DES_ZONES,
-      thinkingConfig: { thinkingLevel: REFLEXION_GEMINI },
-    },
+    generationConfig: { ...REGLAGE_DE_GEMINI, responseSchema: SCHEMA_DES_ZONES },
   };
 }
 
@@ -351,51 +333,17 @@ async function parGemini(
   input: Parameters<typeof lireDesZones>[0],
   decoupes: readonly Uint8Array[],
 ): Promise<Lu> {
-  const secret = input.secret?.trim();
-  if (!secret) throw new Error(`accès absent pour ${input.url}`);
-  const debut = Date.now();
-  const res = await (input.fetch ?? fetch)(input.url, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      ...(input.acces === "gcp"
-        ? { authorization: `Bearer ${secret}` }
-        : { "x-goog-api-key": secret }),
-    },
-    body: JSON.stringify(corpsPourGemini(decoupes)),
+  const { answer, coupee, ...usage } = await envoyerAGemini({
+    url: input.url,
+    acces: input.acces,
+    secret: input.secret,
+    corps: corpsPourGemini(decoupes),
     ...(input.signal ? { signal: input.signal } : {}),
+    ...(input.fetch ? { fetch: input.fetch } : {}),
+    ...(input.surUsage ? { surUsage: input.surUsage } : {}),
   });
-  const brut = await res.text();
-  if (!res.ok) throw new Error(`Gemini ${String(res.status)} : ${brut.slice(0, 300)}`);
-  const r = JSON.parse(brut) as {
-    candidates?: Array<{
-      finishReason?: string;
-      content?: { parts?: Array<{ text?: string; thought?: boolean }> };
-    }>;
-    usageMetadata?: {
-      promptTokenCount?: number;
-      candidatesTokenCount?: number;
-      thoughtsTokenCount?: number;
-    };
-  };
-  const u = r.usageMetadata;
-  const usage = {
-    tokensIn: u?.promptTokenCount ?? null,
-    // La réflexion se facture au tarif de sortie : elle compte dans la dépense.
-    tokensOut:
-      u?.candidatesTokenCount === undefined && u?.thoughtsTokenCount === undefined
-        ? null
-        : (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0),
-  };
-  input.surUsage?.(usage);
-  refuserUneReponseCoupee(r.candidates?.[0]?.finishReason === "MAX_TOKENS", input.modele);
-  return {
-    texte: (r.candidates?.[0]?.content?.parts ?? [])
-      .filter((p) => !p.thought && typeof p.text === "string")
-      .map((p) => p.text)
-      .join(""),
-    usage: { ...usage, latencyMs: Date.now() - debut },
-  };
+  refuserUneReponseCoupee(coupee, input.modele);
+  return { texte: answer, usage };
 }
 
 /** L'organe au journal : une ligne par appel, à son tarif (`agents_run_log`). */
@@ -427,13 +375,8 @@ export function lireLaChaineDesZones(brute: unknown): MaillonDesZones[] {
   const chaine: MaillonDesZones[] = [];
   for (const x of brute as Array<Record<string, unknown>>) {
     const protocole = PROTOCOLES.find((p) => p === x["protocole"]);
-    const { rang, fournisseur, modele, url, cle_env: cleEnv, delai_ms: delaiMs } = x;
-    const acces: Acces | null =
-      x["acces"] === "cle" && typeof cleEnv === "string" && estUneCleDIa(cleEnv)
-        ? { acces: "cle", cleEnv }
-        : x["acces"] === "gcp" && typeof url === "string" && estChezGoogle(url)
-          ? { acces: "gcp" }
-          : null;
+    const { rang, fournisseur, modele, url, delai_ms: delaiMs } = x;
+    const acces = accesPermis(x["acces"], x["cle_env"], url);
     if (
       !protocole ||
       !acces ||
@@ -441,7 +384,6 @@ export function lireLaChaineDesZones(brute: unknown): MaillonDesZones[] {
       typeof fournisseur !== "string" ||
       typeof modele !== "string" ||
       typeof url !== "string" ||
-      !url.startsWith("https://") ||
       typeof delaiMs !== "number" ||
       delaiMs <= 0
     ) {

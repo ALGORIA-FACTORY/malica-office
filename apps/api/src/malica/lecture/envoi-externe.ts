@@ -2,7 +2,7 @@
  * Le SEUL point de passage de ce que la lecture envoie hors de nos machines.
  *
  * La lecture d'une pièce peut appeler des modèles hébergés à l'étranger : la page chez le modèle de
- * vision (Qwen), des zones découpées chez les lecteurs de zones, le plan de mots relevé chez le
+ * vision (Qwen, ou Google quand la tour l'a mis en marche), des zones découpées chez les lecteurs de zones, le plan de mots relevé chez le
  * désignateur (Claude, puis DeepSeek), celui d'une carte fiscale chez DeepSeek. Chacun de ces
  * appels passe par `envoyer()`, qui refuse AVANT que le réseau soit touché ce que le réglage de
  * l'organisation n'autorise pas (`plateforme.reglages_envoi_lecture`, résolu en base).

@@ -97,6 +97,7 @@ import { controlerLesRegles } from "../regles-de-grille/controler.ts";
 import { dateDeLaPiece } from "./dates.ts";
 import { motsDesFormesJuridiques } from "./formes-juridiques.ts";
 import { auNomDeLaSocieteParPiece } from "./titulaire-des-pieces.ts";
+import type { ReglageDuLecteurGoogle } from "../malica/lecture/google-docai.ts";
 import { idsDeSocietes } from "./societes.ts";
 import {
   correctionsDeLaPiece,
@@ -1952,6 +1953,8 @@ export const capture = {
       formesJuridiques,
       // Ce que cette lecture peut envoyer à un fournisseur extérieur (`envoi-externe.ts`).
       envoi: await capture.envoiDeLaLecture(db, piece["tenant_id"] as string),
+      // Le lecteur Google, s'il est en marche : il tient la place de Qwen (`google-docai.ts`).
+      google: await capture.lecteurGoogle(db),
       piece: {
         id: piece["id"] as string,
         tenantId: piece["tenant_id"] as string,
@@ -3257,6 +3260,29 @@ export const capture = {
   async chaineDesZones(db: Requete): Promise<unknown> {
     const { rows } = await db.query<{ c: unknown }>("select public.zones_chaine() as c");
     return rows[0]?.c ?? [];
+  },
+
+  /**
+   * Le lecteur Google en marche (`plateforme.reglages_lecteur_google`) : son adresse, son modèle,
+   * son délai et ce qui reste de pages ce mois-ci. Nul quand il est arrêté. Réservé au serveur.
+   */
+  async lecteurGoogle(db: Requete): Promise<ReglageDuLecteurGoogle | null> {
+    const { rows } = await db.query<{ g: ReglageDuLecteurGoogle | null }>(
+      "select public.lecture_google() as g",
+    );
+    return rows[0]?.g ?? null;
+  },
+
+  /**
+   * Réserver des pages avant de les envoyer à Google : toutes, ou aucune. Une réservation ne se
+   * rend pas, même si Google échoue. Réservé au serveur.
+   */
+  async reserverPagesGoogle(db: Requete, pages: number): Promise<boolean> {
+    const { rows } = await db.query<{ r: boolean }>(
+      "select public.lecture_google_reserver($1::integer) as r",
+      [pages],
+    );
+    return rows[0]?.r === true;
   },
 
   async journaliserAgent(

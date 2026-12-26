@@ -47,6 +47,7 @@ import type { ReglesDeLecture } from "./regles-de-lecture.ts";
 import { relireDesCellules, secondLecteurDisponible } from "./paddle.ts";
 import { creerLeSudoku } from "./sudoku.ts";
 import type { PageToken } from "./token-plan.ts";
+import { creerLecteurGoogle, type ReglageDuLecteurGoogle } from "./google-docai.ts";
 import { runVisionRead, visionDisponible, type Releve, type VisionRead } from "./vision.ts";
 import { lecteurDeZonesDeLaChaine } from "./zones-par-ia.ts";
 import type { LectureDePiece } from "@malica/socle/ports/malica";
@@ -74,6 +75,8 @@ interface ContexteLecture {
   formesJuridiques: string[];
   /** Ce que la lecture peut envoyer à un fournisseur extérieur (`envoi-externe.ts`). */
   envoi: string;
+  /** Le lecteur Google, s'il est en marche (`google-docai.ts`) : il tient la place de Qwen. */
+  google?: ReglageDuLecteurGoogle | null;
   packId: string;
   /** La devise du dossier. */
   currency: string;
@@ -164,6 +167,19 @@ const QUALITE_PARFAITE = 3;
  */
 export function relectureRetenue(avant: number, apres: number, lignesProuvees: boolean): boolean {
   return apres > avant || (apres === avant && lignesProuvees);
+}
+
+/**
+ * Une seconde lecture remplace-t-elle la première ? Strictement meilleure ; et celle de Google,
+ * jamais sans la PREUVE du moteur, qui lui suffit à qualité égale : la première n'en avait pas.
+ */
+export function secondeRetenue(
+  seconde: Pick<VisionRead, "lecteur">,
+  prouvee: boolean,
+  avant: number,
+  apres: number,
+): boolean {
+  return seconde.lecteur === "google" ? prouvee && apres >= avant : apres > avant;
 }
 
 export function qualiteDeLecture(b: {
@@ -278,6 +294,7 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
   noterLObjet({ tenant: contexte.piece.tenantId, piece: pieceId });
   // Ce que l'organisation laisse partir, lu une fois : toute la lecture passe par cette porte.
   const envoi = porteDEnvoi(contexte.envoi);
+  const google = contexte.google ? creerLecteurGoogle(api, contexte.google) : null;
 
   const fichier = await api.contenu(pieceId);
   const bytes = fichier.octets;
@@ -350,6 +367,7 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
         lireLaChaine(await api.rpc<unknown>("capture", "chaineDeDesignation", [])),
     },
     envoi,
+    ...(google ? { google } : {}),
     dataUrl,
     mime,
     // Les octets bruts servent au PDF : sa couche de texte se lit sans modèle.
@@ -465,7 +483,9 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
     }
   };
   /** Le modèle de vision peut-il relire : là, et l'organisation laisse partir une image. */
-  const visionLa = () => (lecteurs.visionDisponible?.() ?? true) && envoi.permet("image");
+  const visionLa = () =>
+    (google ? google.disponible() : (lecteurs.visionDisponible?.() ?? true)) &&
+    envoi.permet("image");
   return {
     contexte,
     parametres,
@@ -638,9 +658,14 @@ async function lireEtRendre(
      * du 24 octobre 2026). La premiere lecture existe : c'est elle qui sort.
      */
     try {
-      const seconde = await lire({ ...parametres, ...autre }, "rattrapage");
+      const seconde = await lire({ ...parametres, ...autre, appui: premiereLecture }, "rattrapage");
       const qualiteApres = qualiteDeLecture(seconde.construite);
-      const retenue = qualiteApres > qualiteAvant;
+      const retenue = secondeRetenue(
+        seconde.lecture,
+        sudoku.prouvee(seconde.lecture),
+        qualiteAvant,
+        qualiteApres,
+      );
       tracerLeRattrapage(pieceId, "rattrapage", rattrapage, {
         qualiteApres,
         retenue,
@@ -1161,7 +1186,11 @@ async function relire(
    * verdict).
    */
   const lignesProuvees = aFaire.consigne.lignes === true && sudoku.lignes(seconde) === "prouvees";
-  const retenue = relectureRetenue(avant, apres, lignesProuvees);
+  const retenue =
+    aFaire.consigne.lignes === true
+      ? relectureRetenue(avant, apres, lignesProuvees) &&
+        (seconde.lecteur !== "google" || sudoku.prouvee(seconde))
+      : secondeRetenue(seconde, sudoku.prouvee(seconde), avant, apres);
   const detail = { avant, apres, lecteur: seconde.lecteur, lignesProuvees };
   tracerLeRattrapage(pieceId, "relecture", declenchee, {
     qualiteApres: apres,
