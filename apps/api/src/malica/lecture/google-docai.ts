@@ -141,8 +141,23 @@ function redressee(m: MotDeGoogle, h: readonly number[]) {
     const w = h[6]! * x + h[7]! * y + h[8]!;
     return [(h[0]! * x + h[1]! * y + h[2]!) / w, (h[3]! * x + h[4]! * y + h[5]!) / w] as const;
   };
-  const xs = [point(m.x0, cy)[0], point(m.x1, cy)[0]];
-  const ys = [point(cx, m.y0)[1], point(cx, m.y1)[1]];
+  const [gauche, droite] = [point(m.x0, cy), point(m.x1, cy)];
+  const [haut, bas] = [point(cx, m.y0), point(cx, m.y1)];
+  // Une photo couchée échange les axes : la largeur du mot y vient de sa hauteur sur la photo.
+  const couchee =
+    Math.abs((droite[0] - gauche[0]) * (bas[1] - haut[1])) <
+    Math.abs((droite[1] - gauche[1]) * (bas[0] - haut[0]));
+  const [enX, enY] = couchee
+    ? [
+        [haut, bas],
+        [gauche, droite],
+      ]
+    : [
+        [gauche, droite],
+        [haut, bas],
+      ];
+  const xs = enX.map((p) => p[0]);
+  const ys = enY.map((p) => p[1]);
   return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
 }
 
