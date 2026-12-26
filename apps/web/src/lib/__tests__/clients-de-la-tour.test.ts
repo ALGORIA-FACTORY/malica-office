@@ -49,6 +49,7 @@ function pme(champs: Partial<PmeDeLaTour> = {}): PmeDeLaTour {
     reste_du: null,
     devise_du: null,
     echeance_le: null,
+    couvert_au: null,
     offert: null,
     ...champs,
   };

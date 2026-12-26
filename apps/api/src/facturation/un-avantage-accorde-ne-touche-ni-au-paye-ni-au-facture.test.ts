@@ -18,8 +18,6 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, describe, it } from "node:test";
 
-import type pg from "pg";
-
 import { personnesDEssai } from "../personne-d-essai.ts";
 
 import {
@@ -55,7 +53,6 @@ import {
   porte,
   refuser,
   regler,
-  reglerLAbonnement,
   socle,
   unePme,
   unePmeFermeePourImpaye,

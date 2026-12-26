@@ -21,15 +21,7 @@ import type pg from "pg";
 
 import { personnesDEssai } from "../personne-d-essai.ts";
 
-import {
-  ADMIN,
-  auJourDeLaPlateforme,
-  demander,
-  payer,
-  pool,
-  prix,
-  type Pme,
-} from "./decor-d-avance.ts";
+import { ADMIN, auJourDeLaPlateforme, demander, payer, pool, prix } from "./decor-d-avance.ts";
 import {
   accorder,
   droits,
@@ -41,7 +33,7 @@ import {
   plus,
   unePmeAJour,
 } from "./decor-des-avantages.ts";
-import { payerLesDus, uneOrganisation } from "./decor-de-facture.ts";
+import { payerLesDus } from "./decor-de-facture.ts";
 import {
   aBlanc,
   compter,
@@ -241,7 +233,7 @@ describe("un package donné par la tour", { skip: !ADMIN }, () => {
       const au = await plus(db, jour, "3 months");
       const terme = await plus(db, au, "1 day");
       await donner(db, s.operateur, pme.licence, { offre: "premium", du: jour, jusqu_au: au });
-      const gens = [];
+      const gens: string[] = [];
       for (let i = 0; i < 4; i++) gens.push(await entrer(db, pme.tenant));
       await tout(db);
       assert.deepEqual(await places(db, pme.licence), {
@@ -348,7 +340,8 @@ describe("un package donné par la tour", { skip: !ADMIN }, () => {
       await auJourDeLaPlateforme(db, terme, async () => {
         assert.deepEqual(await ecrit(db, pme.titulaire, seconde), { a: false, p: "societe" });
         assert.deepEqual(await ecrit(db, pme.titulaire, pme.tenant), { a: true, p: null });
-        const montee = await demander(db, pme, "premium");
+        // Le propriétaire choisit l'offre depuis la société en pause elle-même.
+        const montee = await demander(db, { ...pme, tenant: seconde }, "premium");
         await payer(db, pme, montee.paiement!.paiement_id);
         assert.deepEqual(await ecrit(db, pme.titulaire, seconde), { a: true, p: null });
       });

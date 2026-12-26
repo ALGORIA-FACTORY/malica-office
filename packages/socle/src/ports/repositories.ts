@@ -5750,6 +5750,11 @@ export interface FacturationRepository {
   /** Ce que la société doit et n'a pas encore payé, ou `null` (D7, D12). */
   monEcheance(tenantId: string): Promise<MonEcheance | null>;
   /**
+   * Ce qui est en pause au terme d'un package offert par la tour : la société au-delà de l'offre, la
+   * place de l'appelant, ou `null`. Tout reste gardé et reprend quand l'offre le comprend.
+   */
+  maPause(tenantId: string): Promise<"societe" | "place" | null>;
+  /**
    * Le solde créditeur de l'appelant : de l'argent reçu en trop (un second paiement), gardé pour la
    * période suivante ou rendu par la tour ; `null` quand il n'y en a pas.
    */
@@ -6741,21 +6746,33 @@ export interface PmeDeLaTour {
   reste_du: string | null;
   devise_du: string | null;
   echeance_le: string | null;
-  /** Les jours offerts en cours ou à venir (`facturation.periodes_offertes_v`), ou `null`. */
-  offert: DureeOfferte | null;
+  /** Le dernier jour payé, offert ou d'essai, « AAAA-MM-JJ » ; `null` : rien n'est couvert. */
+  couvert_au: string | null;
+  /** Ce que la tour offre, en cours ou à venir (`facturation.periodes_offertes_v`), ou `null`. */
+  offert: OffertParLaTour | null;
 }
 
-/** Une durée offerte par la tour : son premier et son dernier jour, en « AAAA-MM-JJ ». */
-export interface DureeOfferte {
-  du: string;
-  au: string;
-  /** Vrai quand aujourd'hui, au jour de la plateforme, est offert. */
-  en_cours: boolean;
+/** Ce que la tour offre à un abonnement. */
+export interface OffertParLaTour {
   /** Faux pendant un essai : un essai prolongé ne se raccourcit pas. */
   arretable: boolean;
+  /** De la première à la dernière ; au moins une. */
+  periodes: PeriodeOfferte[];
 }
 
-/** Ce que la tour accorde : une durée sans paiement, un délai, ou des lectures en plus un mois. */
+/** Une durée offerte : son offre, son premier et son dernier jour, en « AAAA-MM-JJ ». */
+export interface PeriodeOfferte {
+  du: string;
+  au: string;
+  offre: string;
+  /** Vrai quand aujourd'hui, au jour de la plateforme, est offert. */
+  en_cours: boolean;
+}
+
+/**
+ * Ce que la tour donne : une durée sans paiement, un package complet du… au…, l'essai d'une offre,
+ * un délai de paiement, ou des lectures en plus un mois.
+ */
 export type AvantageDeLaTour =
   | {
       geste: "offrir";
@@ -6763,7 +6780,12 @@ export type AvantageDeLaTour =
       duree: { jours: number } | { mois: number } | { jusqu_au: string };
       /** L'offre dont les lectures sont offertes ; `null` : celle du client. */
       offre: string | null;
+      /** Le premier jour, au plus tôt après ce qui est déjà couvert. */
+      du?: string;
     }
+  /** Lectures, places et sociétés d'une offre, à ses dates exactes ; au terme, l'excédent est en pause. */
+  | { geste: "package"; offre: string; du: string; jusqu_au: string }
+  | { geste: "essai"; offre: string; du: string; jours: number }
   | { geste: "delai"; jusqu_au: string }
   | { geste: "lectures"; nombre: number; mois: string };
 
@@ -6772,12 +6794,18 @@ export type EffetDUnAvantage =
   | {
       du: string;
       au: string;
-      essai: boolean;
+      nature: "duree" | "package" | "essai";
       /** L'offre du client, qui redevient payante au terme. */
       offre: string;
-      /** L'offre plus haute dont les lectures s'ajoutent, et le droit du mois pendant ce temps. */
-      lectures_de: string | null;
+      /** L'offre donnée ; `null` : celle du client. */
+      offerte: string | null;
+      /** Le droit du mois pendant ce temps, quand l'offre donnée est plus haute. */
       lectures: number | null;
+      /** Le dernier jour déjà couvert avant ce geste, et comment ; `null` : rien ne l'était. */
+      couvert_au: string | null;
+      couvert_par: "paye" | "essai" | "offert" | null;
+      /** Le premier jour à payer après ce qui est donné. */
+      a_payer_le: string;
       /** La comptabilité dont le relevé est diminué de ces jours. */
       comptabilite: string | null;
       /** La demande de paiement qui se retire. */

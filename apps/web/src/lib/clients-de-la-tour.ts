@@ -8,7 +8,11 @@
  * qui dit l'état). Il ne décide d'aucun montant.
  */
 import { comparable } from "@malica/socle/mot-comparable";
-import type { CabinetDeLaTour, PmeDeLaTour } from "@malica/socle/ports/repositories";
+import type {
+  CabinetDeLaTour,
+  PeriodeOfferte,
+  PmeDeLaTour,
+} from "@malica/socle/ports/repositories";
 
 /** Ce qu'une pastille dit d'un client : payé, à échoir, impayé, suspendu… */
 export type EtatDuClient =
@@ -27,7 +31,21 @@ export function etatDeLaPme(p: PmeDeLaTour): EtatDuClient {
   if (p.statut === "suspendue") return "suspendu";
   if (!p.licence_id) return "sans_licence";
   const etat = etatDesFactures(p.etat);
-  return p.offert?.en_cours && (etat === "paye" || etat === "sans_facture") ? "offert" : etat;
+  return offertEnCours(p) && (etat === "paye" || etat === "sans_facture") ? "offert" : etat;
+}
+
+/** Ce que la tour offre à cette PME aujourd'hui, ou `null`. */
+export function offertEnCours(p: PmeDeLaTour): PeriodeOfferte | null {
+  return p.offert?.periodes.find((o) => o.en_cours) ?? null;
+}
+
+/** L'offre servie aujourd'hui, et celle du client quand une autre lui est offerte. */
+export function offreServie(p: PmeDeLaTour): { offre: string | null; sienne: string | null } {
+  const offerte = offertEnCours(p)?.offre ?? p.offre_libelle;
+  return {
+    offre: offerte,
+    sienne: offerte === p.offre_libelle ? null : p.offre_libelle,
+  };
 }
 
 /** L'état d'un cabinet : celui de ses factures consolidées. */
@@ -127,7 +145,14 @@ export function offresEnUneLigne(offres: readonly OffreComptee[]): string {
 }
 
 /** Les filtres de la liste des PME — un à la fois, en plus du cabinet et de la recherche. */
-export const FILTRES_PME = ["tous", "sans_cabinet", "impayes", "au_quota", "suspendus"] as const;
+export const FILTRES_PME = [
+  "tous",
+  "sans_cabinet",
+  "impayes",
+  "offertes",
+  "au_quota",
+  "suspendus",
+] as const;
 export type FiltrePme = (typeof FILTRES_PME)[number];
 
 /** Le filtre lu dans l'adresse : inconnu, il vaut « tous ». */
@@ -141,6 +166,8 @@ function retenue(p: PmeDeLaTour, filtre: FiltrePme): boolean {
       return p.cabinet_id === null;
     case "impayes":
       return p.etat === "en_retard" || p.etat === "irrecouvrable";
+    case "offertes":
+      return p.offert !== null;
     case "au_quota":
       return auQuota(p);
     case "suspendus":

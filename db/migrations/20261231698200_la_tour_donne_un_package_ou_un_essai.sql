@@ -246,4 +246,35 @@ begin
 end
 $function$;
 
+
+-- Le dernier jour couvert de chaque abonnement (essai, période payée, jours offerts qui les suivent) :
+-- la même règle que celle qui dit quand payer, lue par la liste de la tour.
+create function plateforme.abonnements_couverts()
+ returns table(licence_id uuid, au date)
+ language plpgsql
+ stable
+ security definer
+ set search_path to ''
+as $function$
+declare
+  v_jour date := facturation.jour_de_la_plateforme();
+begin
+  if not app.is_platform() then
+    raise exception 'refus.reserve.plateforme' using errcode = '42501';
+  end if;
+  return query
+  select x.id, x.fin - 1
+    from (select l.id, facturation.offert_a_la_suite(l.id, greatest(v_jour, e.fin, p.fin), v_jour) as fin
+            from facturation.licences l
+            left join facturation.essais e on e.licence_id = l.id and e.converti_le is null
+            left join (select v.licence_id, max(v.fin_effective) as fin
+                         from facturation.periodes_effectives_v v group by v.licence_id) p
+              on p.licence_id = l.id) x
+   where x.fin > v_jour;
+end
+$function$;
+revoke all on function plateforme.abonnements_couverts() from public, anon;
+grant execute on function plateforme.abonnements_couverts() to authenticated;
+comment on function plateforme.abonnements_couverts() is
+  'Le dernier jour payé, offert ou d''essai de chaque abonnement couvert aujourd''hui. Lu par la tour.';
 commit;

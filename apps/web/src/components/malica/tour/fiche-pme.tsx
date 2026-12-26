@@ -4,9 +4,9 @@
  * Ce qu'elle dit : son état, son offre, sa consommation, ses factures, sa
  * bibliothèque en nombres, et l'historique des gestes de la tour.
  *
- * Ce qu'elle fait : les SEULES interventions que la base porte — accorder un
- * avantage (`plateforme.avantages_accorder` : une durée offerte, un délai de
- * paiement, des lectures un mois), l'arrêter, suspendre, reprendre, archiver.
+ * Ce qu'elle fait : les SEULES interventions que la base porte — donner
+ * (`plateforme.avantages_accorder` : un package, des mois gratuits, un essai, un
+ * délai de paiement, des lectures un mois), l'arrêter, suspendre, reprendre, archiver.
  * Chacune exige un motif ; la base refuse à qui n'est pas opérateur et inscrit
  * le geste (`plateforme.interventions`, ajout seul).
  *
@@ -20,11 +20,7 @@ import type { PmeDeLaTour } from "@malica/socle/ports/repositories";
 
 import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useI18n, type MessageKey } from "@/i18n";
-import {
-  GESTES_D_AVANTAGE,
-  LIBELLE_DE_L_AVANTAGE,
-  type GesteDAvantage,
-} from "@/lib/avantages-de-la-tour";
+import { GESTES_D_AVANTAGE, type GesteDAvantage } from "@/lib/avantages-de-la-tour";
 import { auQuota, etatDeLaPme } from "@/lib/clients-de-la-tour";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { montant, quantite } from "@/lib/lisible";
@@ -34,6 +30,7 @@ import { office } from "@/verticals/malica-office/composition";
 import { FormulaireDAvantage } from "./avantage";
 import { CLE_ARCHIVEES, CLE_CLIENTS, dateCourte } from "./donnees";
 import { LesEtablissements } from "./etablissements";
+import { OffreDeLaPme } from "./table-des-pme";
 import {
   ChoixDuGeste,
   Consommation,
@@ -56,29 +53,31 @@ const ACTES: Record<string, MessageKey> = {
   retrait_demande: "tour.acte.retrait_demande",
   resiliation: "tour.acte.resiliation",
   periode_offerte: "tour.acte.periode_offerte",
+  package_offert: "tour.acte.package_offert",
+  essai_offert: "tour.acte.essai_offert",
   periode_offerte_arretee: "tour.acte.periode_offerte_arretee",
   delai_prolonge: "tour.acte.delai_prolonge",
 };
 
-type GesteSimple = "arreter" | "suspendre" | "reprendre" | "archiver";
-type Geste = GesteDAvantage | GesteSimple;
+type Geste = "arreter" | "suspendre" | "reprendre" | "archiver";
 
-const GESTES: Record<GesteSimple, { libelle: MessageKey; confirmer: MessageKey }> = {
+const GESTES: Record<Geste, { libelle: MessageKey; confirmer: MessageKey }> = {
   arreter: { libelle: "tour.geste.arreter", confirmer: "tour.geste.arreter" },
   suspendre: { libelle: "tour.geste.suspendre", confirmer: "tour.geste.suspendre.confirmer" },
   reprendre: { libelle: "tour.geste.reprendre", confirmer: "tour.geste.reprendre.confirmer" },
   archiver: { libelle: "tour.geste.archiver", confirmer: "tour.geste.archiver.confirmer" },
 };
 
-const estUnAvantage = (g: Geste): g is GesteDAvantage =>
-  (GESTES_D_AVANTAGE as readonly string[]).includes(g);
+/** Ce que l'état de la licence permet de donner : arrêtée, des lectures seulement. */
+function donsPossibles(pme: PmeDeLaTour): readonly GesteDAvantage[] {
+  return pme.statut === "active" ? GESTES_D_AVANTAGE : ["lectures"];
+}
 
-/** Les gestes que l'état de la licence permet, celui qu'on vient faire d'abord. */
+/** Les autres gestes que l'état de la licence permet, celui qu'on vient faire d'abord. */
 function gestesPossibles(pme: PmeDeLaTour): Geste[] {
   const arreter: Geste[] = pme.offert?.arretable ? ["arreter"] : [];
-  if (pme.statut === "resiliee") return ["lectures", "archiver"];
-  if (pme.statut === "suspendue") return ["reprendre", "lectures", ...arreter, "archiver"];
-  return [...GESTES_D_AVANTAGE, ...arreter, "suspendre", "archiver"];
+  if (pme.statut === "resiliee") return ["archiver"];
+  return [...arreter, pme.statut === "suspendue" ? "reprendre" : "suspendre", "archiver"];
 }
 
 export function FicheDeLaPme({ pme, fermer }: { pme: PmeDeLaTour; fermer: () => void }) {
@@ -96,18 +95,13 @@ export function FicheDeLaPme({ pme, fermer }: { pme: PmeDeLaTour; fermer: () => 
       "tour.fiche.origine",
       pme.origine_abonnement ? t(`tour.fiche.origine.${pme.origine_abonnement}`) : "—",
     ],
-    ["tour.col.offre", pme.offre_libelle ?? "—"],
-    ...(pme.offert
-      ? ([
-          [
-            "tour.etat.offert",
-            t("tour.offert.dates", {
-              du: dateCourte(pme.offert.du, locale),
-              au: dateCourte(pme.offert.au, locale),
-            }),
-          ],
-        ] satisfies Array<[MessageKey, string]>)
-      : []),
+    ["tour.col.offre", <OffreDeLaPme key="o" pme={pme} vide="—" />],
+    [
+      "tour.avantage.jusquau",
+      <span key="j" className="num">
+        {dateCourte(pme.couvert_au, locale)}
+      </span>,
+    ],
     [
       "tour.col.lectures",
       <Consommation key="c" lues={pme.lectures_consommees} droit={pme.lectures_droit} />,
@@ -160,6 +154,20 @@ export function FicheDeLaPme({ pme, fermer }: { pme: PmeDeLaTour; fermer: () => 
         ))}
       </dl>
 
+      {pme.offert ? (
+        <ul data-offert className="space-y-1 border border-border px-3 py-2.5 text-[12.5px]">
+          {pme.offert.periodes.map((o) => (
+            <li key={`${o.du} ${o.au} ${o.offre}`}>
+              {t("tour.offert.dates", {
+                offre: o.offre,
+                du: dateCourte(o.du, locale),
+                au: dateCourte(o.au, locale),
+              })}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
       {pme.licence_id ? (
         <Gerer pme={pme} licence={pme.licence_id} />
       ) : (
@@ -175,9 +183,9 @@ function Gerer({ pme, licence }: { pme: PmeDeLaTour; licence: string }) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
   const gestes = gestesPossibles(pme);
-  const [voulu, setGeste] = useState<Geste>(gestes[0]!);
+  const [voulu, setGeste] = useState<Geste | null>(null);
   // Après une suspension, « Suspendre » cède la place à « Reprendre ».
-  const geste = gestes.includes(voulu) ? voulu : gestes[0]!;
+  const geste = voulu && gestes.includes(voulu) ? voulu : null;
   const [motif, setMotif] = useState("");
   const [retour, setRetour] = useState<{ ok: boolean; texte: string } | null>(null);
   // Une société archivée sort de la liste : la liste ne se rafraîchit qu'à la fermeture de la fiche,
@@ -194,7 +202,7 @@ function Gerer({ pme, licence }: { pme: PmeDeLaTour; licence: string }) {
   });
 
   const agir = useGesteUnique({
-    mutationFn: (geste: GesteSimple) => {
+    mutationFn: (geste: Geste) => {
       const tour = office().tour;
       if (geste === "suspendre") return tour.suspendre(licence, motif.trim());
       if (geste === "reprendre") return tour.reprendre(licence, motif.trim());
@@ -220,6 +228,8 @@ function Gerer({ pme, licence }: { pme: PmeDeLaTour; licence: string }) {
 
   return (
     <>
+      {archivee ? null : <FormulaireDAvantage pme={[pme]} gestes={donsPossibles(pme)} />}
+
       <section aria-labelledby="gerer-titre" className="space-y-3">
         <h3 id="gerer-titre" className="text-[13px] font-semibold">
           {t("tour.gerer")}
@@ -234,7 +244,7 @@ function Gerer({ pme, licence }: { pme: PmeDeLaTour; licence: string }) {
               libelle={t("tour.gerer")}
               gestes={gestes.map((g) => ({
                 cle: g,
-                libelle: t(estUnAvantage(g) ? LIBELLE_DE_L_AVANTAGE[g] : GESTES[g].libelle),
+                libelle: t(GESTES[g].libelle),
               }))}
               choisi={geste}
               choisir={(g) => {
@@ -242,15 +252,7 @@ function Gerer({ pme, licence }: { pme: PmeDeLaTour; licence: string }) {
                 setRetour(null);
               }}
             />
-            {estUnAvantage(geste) ? (
-              <FormulaireDAvantage
-                key={geste}
-                geste={geste}
-                pme={[pme]}
-                motif={motif}
-                setMotif={setMotif}
-              />
-            ) : (
+            {geste ? (
               <form
                 className="space-y-3"
                 onSubmit={(e) => {
@@ -279,7 +281,7 @@ function Gerer({ pme, licence }: { pme: PmeDeLaTour; licence: string }) {
                   {agir.isPending ? t("common.loading") : t(GESTES[geste].confirmer)}
                 </button>
               </form>
-            )}
+            ) : null}
             {retour ? (
               <p
                 role={retour.ok ? "status" : "alert"}

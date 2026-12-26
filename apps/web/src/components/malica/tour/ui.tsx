@@ -350,9 +350,11 @@ export function PanneauLateral({
             >
               {titre}
             </h2>
-            <p className="num truncate text-[11.5px] text-muted-foreground">
-              <bdi>{sousTitre}</bdi>
-            </p>
+            {sousTitre ? (
+              <p className="num truncate text-[11.5px] text-muted-foreground">
+                <bdi>{sousTitre}</bdi>
+              </p>
+            ) : null}
           </div>
           <button
             type="button"
@@ -378,7 +380,7 @@ export function ChoixDuGeste<G extends string>({
 }: {
   libelle: string;
   gestes: ReadonlyArray<{ cle: G; libelle: string }>;
-  choisi: G;
+  choisi: G | null;
   choisir: (g: G) => void;
 }) {
   return (
