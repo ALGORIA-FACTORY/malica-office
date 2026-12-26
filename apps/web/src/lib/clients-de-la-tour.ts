@@ -18,14 +18,16 @@ export type EtatDuClient =
   | "impaye"
   | "irrecouvrable"
   | "suspendu"
+  | "offert"
   | "sans_facture"
   | "sans_licence";
 
-/** L'état d'une PME : la suspension d'abord, puis la pire de ses factures. */
+/** L'état d'une PME : la suspension d'abord, puis la pire de ses factures ; rien de dû, ses jours offerts. */
 export function etatDeLaPme(p: PmeDeLaTour): EtatDuClient {
   if (p.statut === "suspendue") return "suspendu";
   if (!p.licence_id) return "sans_licence";
-  return etatDesFactures(p.etat);
+  const etat = etatDesFactures(p.etat);
+  return p.offert?.en_cours && (etat === "paye" || etat === "sans_facture") ? "offert" : etat;
 }
 
 /** L'état d'un cabinet : celui de ses factures consolidées. */
@@ -79,6 +81,22 @@ export interface CabinetEtSesPme {
   transmisMois: number;
 }
 
+/** Les offres que ces PME portent, la plus portée d'abord. */
+export function offresPortees(pme: readonly PmeDeLaTour[]): OffreComptee[] {
+  const offres = new Map<string, OffreComptee>();
+  for (const p of pme) {
+    if (!p.offre_code) continue;
+    const o = offres.get(p.offre_code) ?? {
+      code: p.offre_code,
+      libelle: p.offre_libelle ?? p.offre_code,
+      n: 0,
+    };
+    o.n += 1;
+    offres.set(p.offre_code, o);
+  }
+  return [...offres.values()].sort((a, b) => b.n - a.n || a.libelle.localeCompare(b.libelle));
+}
+
 /** Les cabinets, chacun avec ses PME, dans l'ordre où la base les rend. */
 export function cabinetsEtLeursPme(
   cabinets: readonly CabinetDeLaTour[],
@@ -93,21 +111,10 @@ export function cabinetsEtLeursPme(
   }
   return cabinets.map((cabinet) => {
     const siennes = parCabinet.get(cabinet.id) ?? [];
-    const offres = new Map<string, OffreComptee>();
-    for (const p of siennes) {
-      if (!p.offre_code || p.statut === "resiliee") continue;
-      const o = offres.get(p.offre_code) ?? {
-        code: p.offre_code,
-        libelle: p.offre_libelle ?? p.offre_code,
-        n: 0,
-      };
-      o.n += 1;
-      offres.set(p.offre_code, o);
-    }
     return {
       cabinet,
       pme: siennes,
-      offres: [...offres.values()].sort((a, b) => b.n - a.n || a.libelle.localeCompare(b.libelle)),
+      offres: offresPortees(siennes.filter((p) => p.statut !== "resiliee")),
       actifs: siennes.filter((p) => p.statut === "active").length,
       transmisMois: siennes.reduce((n, p) => n + p.transmis_mois, 0),
     };
@@ -160,12 +167,13 @@ export function correspond(recherche: string, ...champs: Array<string | null>): 
 /** Les PME que la liste montre. */
 export function pmeRetenues(
   pme: readonly PmeDeLaTour[],
-  choix: { filtre: FiltrePme; cabinet: string | null; recherche: string },
+  choix: { filtre: FiltrePme; cabinet: string | null; offre?: string | null; recherche: string },
 ): PmeDeLaTour[] {
   return pme.filter(
     (p) =>
       retenue(p, choix.filtre) &&
       (choix.cabinet === null || p.cabinet_id === choix.cabinet) &&
+      (!choix.offre || p.offre_code === choix.offre) &&
       correspond(choix.recherche, p.nom, p.matricule, p.cabinet_nom),
   );
 }

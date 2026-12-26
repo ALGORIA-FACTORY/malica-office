@@ -106,6 +106,7 @@ const pme = (id: string, nom: string, reste: Partial<PmeDeLaTour> = {}): PmeDeLa
   reste_du: "0",
   devise_du: null,
   echeance_le: null,
+  offert: null,
   ...reste,
 });
 
@@ -114,10 +115,39 @@ const donnees = vi.hoisted(() => ({
   clients: { cabinets: [] as CabinetDeLaTour[], pme: [] as PmeDeLaTour[] },
   archivees: [] as SocieteArchiveeDeLaTour[],
 }));
+const sort = vi.hoisted(
+  () => (licence: string) =>
+    licence === "lic-p2"
+      ? { licence, ok: false, refus: "refus.avantage.deja_couvert" }
+      : {
+          licence,
+          ok: true,
+          effet: {
+            du: "2026-12-26",
+            au: "2027-01-25",
+            essai: false,
+            offre: "Solo",
+            lectures_de: null,
+            lectures: null,
+            comptabilite: "Cabinet Atlas",
+            retiree: { ttc: "11.710", devise: "TND" },
+          },
+        },
+);
 const gestes = vi.hoisted(() => ({
   suspendre: vi.fn(async () => ({})),
   reprendre: vi.fn(async () => ({})),
-  accorderLectures: vi.fn(async () => ({})),
+  offertArreter: vi.fn(async () => ({})),
+  // La base : chaque licence reçoit son effet, sauf « lic-p2 », refusée par une clé.
+  avantagesApercu: vi.fn(async (licences: string[]) => licences.map(sort)),
+  avantagesAccorder: vi.fn(async (licences: string[]) => licences.map(sort)),
+  grilleEnVigueur: vi.fn(async () => ({
+    offres: [
+      { code: "solo", libelle: "Solo" },
+      { code: "team", libelle: "Team" },
+    ],
+    recharges: [],
+  })),
   archiverOrganisation: vi.fn(async () => ({})),
   reactiverOrganisation: vi.fn(
     async (
@@ -365,10 +395,17 @@ describe("Tour › PME et leurs abonnements", () => {
     monter(ecran(Pme));
     const fiche = within(await screen.findByRole("dialog"));
     const radios = fiche.getAllByRole("radio").map((r) => r.textContent);
-    expect(radios).toEqual(["tour.geste.suspendre", "tour.geste.lectures", "tour.geste.archiver"]);
-    // Aucun faux bouton : ces gestes viennent avec le moteur commercial.
-    for (const absent of [/offre/i, /remise/i, /essai/i, /rattacher/i, /mois offert/i])
+    expect(radios).toEqual([
+      "tour.geste.offrir",
+      "tour.geste.delai",
+      "tour.geste.lectures",
+      "tour.geste.suspendre",
+      "tour.geste.archiver",
+    ]);
+    // Aucun faux bouton : ces gestes n'ont pas de porte.
+    for (const absent of [/remise/i, /essai/i, /rattacher/i])
       expect(fiche.queryByRole("button", { name: absent })).toBeNull();
+    fireEvent.click(fiche.getByRole("radio", { name: "tour.geste.suspendre" }));
 
     const confirmer = fiche.getByRole("button", { name: "tour.geste.suspendre.confirmer" });
     expect((confirmer as HTMLButtonElement).disabled).toBe(true);
@@ -394,10 +431,91 @@ describe("Tour › PME et leurs abonnements", () => {
     fireEvent.change(fiche.getByLabelText("tour.geste.nombre"), { target: { value: "50" } });
     fireEvent.change(fiche.getByLabelText("tour.geste.mois"), { target: { value: "2026-11" } });
     fireEvent.change(fiche.getByLabelText("common.motif"), { target: { value: "Rattrapage" } });
-    fireEvent.click(fiche.getByRole("button", { name: "tour.geste.lectures.confirmer" }));
+    const confirmer = await fiche.findByRole("button", { name: /tour.avantage.confirmer .*:1/ });
+    await waitFor(() => expect((confirmer as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(confirmer);
     await waitFor(() =>
-      expect(gestes.accorderLectures).toHaveBeenCalledWith("lic-p4", 50, "2026-11", "Rattrapage"),
+      expect(gestes.avantagesAccorder).toHaveBeenCalledWith(
+        ["lic-p4"],
+        { geste: "lectures", nombre: 50, mois: "2026-11" },
+        "Rattrapage",
+      ),
     );
+  });
+
+  it("offrir une durée : l'effet se lit avant le geste, le motif est exigé", async () => {
+    adresse.search = { pme: "p1" };
+    monter(ecran(Pme));
+    const fiche = within(await screen.findByRole("dialog"));
+    expect(await fiche.findByText(/tour.avantage.effet.offert .*Solo/)).toBeTruthy();
+    expect(fiche.getByText(/tour.avantage.effet.retiree/)).toBeTruthy();
+    expect(fiche.getByText(/tour.avantage.effet.comptabilite .*Cabinet Atlas/)).toBeTruthy();
+    const confirmer = fiche.getByRole("button", { name: /tour.avantage.confirmer/ });
+    expect((confirmer as HTMLButtonElement).disabled).toBe(true);
+    expect(gestes.avantagesAccorder).not.toHaveBeenCalled();
+    fireEvent.change(fiche.getByLabelText("common.motif"), { target: { value: "Geste" } });
+    fireEvent.click(confirmer);
+    fireEvent.click(confirmer);
+    expect(await fiche.findByText("tour.avantage.accorde")).toBeTruthy();
+    expect(gestes.avantagesAccorder).toHaveBeenCalledTimes(1);
+    expect(gestes.avantagesAccorder).toHaveBeenCalledWith(
+      ["lic-p1"],
+      { geste: "offrir", duree: { mois: 1 }, offre: null },
+      "Geste",
+    );
+  });
+
+  it("une durée offerte se lit dans la fiche et s'arrête, sauf pendant un essai", async () => {
+    const offert = { du: "2026-12-26", au: "2027-01-25", en_cours: true, arretable: true };
+    donnees.clients.pme = [pme("p1", "Alpha", { offert })];
+    adresse.search = { pme: "p1" };
+    monter(ecran(Pme));
+    const fiche = within(await screen.findByRole("dialog"));
+    expect(fiche.getByText(/tour.offert.dates/)).toBeTruthy();
+    fireEvent.click(fiche.getByRole("radio", { name: "tour.geste.arreter" }));
+    expect(fiche.getByText("tour.geste.arreter.explication")).toBeTruthy();
+    fireEvent.change(fiche.getByLabelText("common.motif"), { target: { value: "Erreur" } });
+    fireEvent.click(fiche.getByRole("button", { name: "tour.geste.arreter" }));
+    await waitFor(() => expect(gestes.offertArreter).toHaveBeenCalledWith("lic-p1", "Erreur"));
+
+    cleanup();
+    donnees.clients.pme = [pme("p1", "Alpha", { offert: { ...offert, arretable: false } })];
+    monter(ecran(Pme));
+    const essai = within(await screen.findByRole("dialog"));
+    expect(essai.queryByRole("radio", { name: "tour.geste.arreter" })).toBeNull();
+  });
+
+  it("en lot : la sélection suit le filtre d'offre, un abonnement partagé ne part qu'une fois, un refus se lit", async () => {
+    donnees.clients.pme = [
+      pme("p1", "Alpha"),
+      pme("p2", "Bravo"),
+      pme("p3", "Alpha Sud", { licence_id: "lic-p1" }),
+      pme("p5", "Echo", { offre_code: "team", offre_libelle: "Team" }),
+    ];
+    adresse.search = { offre: "solo" };
+    monter(ecran(Pme));
+    await screen.findByText("Alpha");
+    expect(document.querySelector('[data-pme="p5"]')).toBeNull();
+    expect(document.querySelector("[data-barre-de-choix]")).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: "tour.avantage.tout" }));
+    const barre = within(screen.getByRole("region", { name: "tour.avantage.titre" }));
+    expect(barre.getByText('tour.avantage.pme {"count":3}')).toBeTruthy();
+    fireEvent.click(barre.getByRole("button", { name: "tour.avantage.titre" }));
+
+    const panneau = within(await screen.findByRole("dialog"));
+    await panneau.findByText(/tour.avantage.effet.offert/);
+    expect(gestes.avantagesApercu).toHaveBeenCalledWith(["lic-p1", "lic-p2"], {
+      geste: "offrir",
+      duree: { mois: 1 },
+      offre: null,
+    });
+    expect(panneau.getByText('tour.avantage.meme {"nom":"Alpha"}')).toBeTruthy();
+    fireEvent.change(panneau.getByLabelText("common.motif"), { target: { value: "Fin d'année" } });
+    fireEvent.click(panneau.getByRole("button", { name: 'tour.avantage.confirmer {"count":1}' }));
+    expect(await panneau.findByText("tour.avantage.accorde")).toBeTruthy();
+    // Fermé après l'accord, la sélection se vide.
+    fireEvent.click(panneau.getAllByRole("button", { name: "tour.fermer" })[0]!);
+    expect(document.querySelector("[data-barre-de-choix]")).toBeNull();
   });
 });
 
