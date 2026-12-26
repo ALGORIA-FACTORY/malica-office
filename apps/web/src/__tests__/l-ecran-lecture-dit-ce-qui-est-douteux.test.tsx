@@ -296,3 +296,32 @@ describe("la ligne de TVA dit le côté de la pièce (OCR-42)", () => {
     }
   });
 });
+
+describe("la ligne du client d'une vente dit qui a écrit le nom", () => {
+  const vente = (proposition: Record<string, unknown>) => {
+    const avant = dossier.precisions;
+    dossier.precisions = { sens: "facture_vente", client: "SOCIETE D'ESSAI" } as typeof avant;
+    try {
+      return rendu({
+        champsAVerifier: [],
+        raisonsDeLecture: {},
+        confianceGlobale: null,
+        ...proposition,
+      });
+    } finally {
+      dossier.precisions = avant;
+    }
+  };
+
+  it("un nom saisi, sans zone sur la pièce : « Corrigé par vous », jamais « pas situé »", () => {
+    const html = vente({
+      champsCorriges: [{ champ: "client", par: null, parVous: true, confirme: false }],
+    });
+    expect(compte(html, "pme.champ.corrige.vous")).toBeGreaterThan(0);
+    expect(compte(html, "pme.citation.missing")).toBe(0);
+  });
+
+  it("un nom que personne n'a dit, sans zone : la ligne le dit", () => {
+    expect(compte(vente({}), "pme.citation.missing")).toBe(1);
+  });
+});

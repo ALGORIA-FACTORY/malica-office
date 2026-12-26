@@ -58,6 +58,7 @@ function GestesDeLaDecision({ gestes }: { gestes: readonly GesteDeLaDecision[] }
             <BoutonDEnregistrement
               key={g.libelle}
               libelle={g.libelle}
+              nomComplet={g.nomComplet}
               libelleEnCours={g.envoi.libelle}
               fait={g.libelle}
               enCours={g.envoi.enCours}
@@ -71,6 +72,7 @@ function GestesDeLaDecision({ gestes }: { gestes: readonly GesteDeLaDecision[] }
               key={g.libelle}
               type="button"
               className={g.principal ? "pr" : undefined}
+              aria-label={g.nomComplet}
               disabled={g.eteint}
               onClick={g.action}
             >
@@ -294,9 +296,18 @@ export function RefusDuRappel({ g }: { g: GestesDeLaPiece }) {
  * lui chez le comptable) et demande au propriétaire. Pour qui transmet : « Transmise à {cabinet} »
  * et le rappel (qui se demande, il ne se prend pas) ; gardée, la décision et son chemin de retour
  * (« La transmettre finalement », qui ne se ferme jamais tant que le circuit offre l'envoi) ; ou
- * la décision encore à prendre. `sobre` : un écran sans paragraphe d'explication.
+ * la décision encore à prendre. `sobre` : un écran sans paragraphe d'explication. `dejaDemandee` :
+ * la carte du haut pose déjà la question de l'envoi, elle ne se répète pas ici (26 décembre 2026).
  */
-export function CarteDuCircuit({ g, sobre = false }: { g: GestesDeLaPiece; sobre?: boolean }) {
+export function CarteDuCircuit({
+  g,
+  sobre = false,
+  dejaDemandee = false,
+}: {
+  g: GestesDeLaPiece;
+  sobre?: boolean;
+  dejaDemandee?: boolean;
+}) {
   const { t, locale } = useI18n();
   const { faits, statut, cabinet, rappeler, demandeDeRappel, dernierFaitDuRappel, envoiVers } = g;
   if (!faits || !statut) return null;
@@ -349,6 +360,7 @@ export function CarteDuCircuit({ g, sobre = false }: { g: GestesDeLaPiece; sobre
       : versLeComptable)
   )
     return null;
+  if (dejaDemandee && faits.vis !== "partage" && resteIci === "cabinet") return null;
   return (
     <div className={sobre ? "f-carte f-cab f-cab-sobre" : "f-carte f-cab"}>
       {faits.vis === "partage" ? (
@@ -414,7 +426,8 @@ export function CarteDuCircuit({ g, sobre = false }: { g: GestesDeLaPiece; sobre
             />
             {garderIci ? (
               <BoutonDEnregistrement
-                libelle={t("pme.famille.geste.classer")}
+                libelle={t("pme.garder.action")}
+                nomComplet={t("pme.famille.geste.classer")}
                 libelleEnCours={t("pme.enregistrement.enCours")}
                 fait={t("pme.garder.confirme")}
                 enCours={garderIci.isPending}

@@ -36,6 +36,7 @@ import {
 } from "@/components/malica/feuille-de-correction";
 import { LigneDeLecture } from "@/components/malica/ligne-de-lecture";
 import { PiedDeLecture } from "@/components/malica/pied-de-lecture";
+import { TexteQuiDefile } from "@/components/malica/texte-qui-defile";
 import { MotDuChamp } from "@/components/malica/mot-du-champ";
 import { ChampDeDate } from "@/components/malica/champ-de-date";
 import { useRetourDuGeste } from "@/hooks/use-retour-du-geste";
@@ -1255,6 +1256,8 @@ function PieceScreen() {
       />
     ) : null;
   const nomDeLaTete = pieceDeVente ? (dossier.data?.client ?? null) : (payload?.issuer ?? null);
+  /** Le champ qui porte ce nom : le client d'une vente, l'émetteur sinon. */
+  const champDuNom = pieceDeVente ? "client" : "issuer";
   const deviseDeLaPiece = duCabinet?.devise ?? payload?.currency ?? pme.currency;
 
   /** Le numéro porté par le document, s'il en porte un. */
@@ -2668,7 +2671,9 @@ function PieceScreen() {
                   </button>
                 ) : null}
               </h1>
-              {etatDe("issuer").genre === "corrige" ? <MotDuChamp etat={etatDe("issuer")} /> : null}
+              {etatDe(champDuNom).genre === "corrige" ? (
+                <MotDuChamp etat={etatDe(champDuNom)} />
+              ) : null}
             </div>
             <div className="f-typ" data-retour-cle="type">
               {/*
@@ -2953,9 +2958,7 @@ function PieceScreen() {
                       </svg>
                     </button>
                   ) : null;
-                const valeur = (
-                  <span className={l.cle === "issuer" ? "vl" : "vl mt"}>{l.valeur ?? "—"}</span>
-                );
+                const valeur = <span className="vl mt">{l.valeur ?? "—"}</span>;
                 if (
                   l.cle === "date" &&
                   (l.valeur === null ||
@@ -3040,6 +3043,45 @@ function PieceScreen() {
                       ) : null}
                     </div>
                   );
+                /*
+                 * Le nom d'une partie (26 décembre 2026) : son état à côté du libellé, le nom
+                 * dessous sur toute la largeur. Trop long, il défile, jamais sous le crayon.
+                 */
+                if (partie) {
+                  const source = byField.get(l.champ);
+                  const contenuDuNom = (
+                    <>
+                      <span className="f-nom-tete">
+                        <span className="lb">{l.label}</span>
+                        {etat.genre === "corrige" || (source && etat.genre !== "inconnu") ? (
+                          <MotDuChamp etat={etat} avecRaison />
+                        ) : (
+                          <span className="et">
+                            {t(source ? "pme.citation.show" : "pme.citation.missing")}
+                          </span>
+                        )}
+                      </span>
+                      <TexteQuiDefile className="vl" texte={l.valeur ?? "—"} relancer={!source} />
+                    </>
+                  );
+                  return (
+                    <div className="f-ligne" key={l.cle} data-retour-cle={cle}>
+                      {source ? (
+                        <button
+                          type="button"
+                          className="f-source f-source-nom"
+                          onClick={() => voirLaSource(l.champ)}
+                          aria-label={`${l.label} : ${l.valeur ?? "—"} — ${t("pme.citation.show")}`}
+                        >
+                          {contenuDuNom}
+                        </button>
+                      ) : (
+                        <span className="f-source f-source-nom">{contenuDuNom}</span>
+                      )}
+                      {crayonDeLaLigne}
+                    </div>
+                  );
+                }
                 return (
                   <div className="f-ligne" key={l.cle} data-retour-cle={cle}>
                     {byField.get(l.champ) ? (
@@ -3191,7 +3233,10 @@ function PieceScreen() {
              * comptée et transmise ne se rappelle plus — mais la réponse à un rappel demandé
              * avant reste lisible ici.
              */}
-            <CarteDuCircuit g={g} />
+            <CarteDuCircuit
+              g={g}
+              dejaDemandee={transmissionSeule && !retourEnCours && decision === carteDuCircuit}
+            />
 
             {/*
              * Documents liés : ce qui est né de cette pièce (reçus, talons), puis

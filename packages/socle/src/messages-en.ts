@@ -845,7 +845,7 @@ export const en: Dict = {
   "pme.extract.droitInconnu": "code not recognised by your settings",
   "pme.extract.ttc": "Gross",
   "pme.citation.show": "Show source area",
-  "pme.citation.missing": "No citation",
+  "pme.citation.missing": "Not located on the document",
   "pme.extract.articles": "Items",
   "pme.extract.designation": "Description",
   "pme.extract.qty": "Qty",
@@ -4682,6 +4682,7 @@ export const en: Dict = {
   "pme.transmettre.chezvous":
     "Otherwise it stays in the company, and your accountant cannot see it.",
   "pme.transmettre.action": "Send it",
+  "pme.garder.action": "File",
   "pme.garder.faite": "Kept in the company, not sent to your accountant.",
   "pme.garder.quandmeme": "Send it to {cabinet} after all",
   "pme.transmettre.faite": "Sent to {cabinet}.",

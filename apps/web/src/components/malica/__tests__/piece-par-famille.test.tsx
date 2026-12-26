@@ -605,13 +605,19 @@ describe("l'écran d'une famille à relire (carte fiscale) porte les mêmes gest
   it("dans la société : la décision de la facture — transmettre ou garder — et la note avant elle", () => {
     etat.dossier = dossierDe({ vis: "entite" }, { circuit: CIRCUIT });
     const { container } = monter();
-    expect(gestesAffiches(container)).toEqual([
-      "pme.transmettre.action",
-      "pme.famille.geste.classer",
-    ]);
+    expect(gestesAffiches(container)).toEqual(["pme.transmettre.action", "pme.garder.action"]);
     expect(screen.getByLabelText("pme.note.ajouter")).toBeTruthy();
     // L'en-tête de la famille ne change pas.
     expect(container.querySelector(".fam-pastille")).not.toBeNull();
+  });
+
+  it("au suivi, la question de l'envoi ne se pose pas une seconde fois", () => {
+    etat.dossier = dossierDe({ vis: "entite" }, { circuit: CIRCUIT });
+    const { container } = monter();
+    fireEvent.click(container.querySelector("#onglet-suivi")!);
+    expect(screen.getAllByText(/pme\.transmettre\.question/)).toHaveLength(1);
+    // Le mot court garde son nom entier pour un lecteur d'écran.
+    expect(screen.getByRole("button", { name: "pme.famille.geste.classer" })).toBeTruthy();
   });
 
   it("transmise : au suivi, « Transmise à {cabinet} », le rappel et la demande de suppression", () => {
