@@ -600,8 +600,8 @@ async function lireEtRendre(
    * décidé que la lecture lourde passe en différé : « la nuit, si ni le client
    * ni le cabinet n'a corrigé ». Réglage du dossier, `lecture.relecture_nuit` :
    *
-   *   coupee (défaut)  rien ne change, le rattrapage part ici, tout de suite ;
-   *   active           la première lecture est persistée et rendue ; la même
+   *   coupee           le rattrapage part ici, tout de suite ;
+   *   active (défaut)  la première lecture est persistée et rendue ; la même
    *                    relecture — même déclencheur, même autre lecteur — est
    *                    INSCRITE dans la file, pas avant la lecture + le délai
    *                    (`relirePiece`, que le coureur exécute).

@@ -159,7 +159,7 @@ describe("les réglages comptables du cabinet", { skip: !BASE_CONFIGUREE }, () =
     assert.equal(r.sujets.length, 12);
     // La lecture prouvée (15 novembre 2026) : un réglage de Malica, pas une règle
     // fiscale. Le sudoku désigne (décision du dirigeant, 1er novembre 2026) ; la
-    // relecture de nuit est coupée, à 4 heures (passe de nuit, 2 novembre 2026).
+    // relecture de nuit est active (décision du 25 décembre 2026), à 4 heures.
     assert.deepEqual(
       [
         "lecture.sudoku",
@@ -169,7 +169,7 @@ describe("les réglages comptables du cabinet", { skip: !BASE_CONFIGUREE }, () =
       ].map((code) => [valeur(r, code)?.valeur, valeur(r, code)?.origine]),
       [
         ["designe", "pack"],
-        ["coupee", "pack"],
+        ["active", "pack"],
         ["4", "pack"],
         // La relecture des cellules (24 novembre 2026) : active par défaut, le cabinet la coupe.
         ["active", "pack"],
