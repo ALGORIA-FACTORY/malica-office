@@ -13,14 +13,15 @@
 do $$
 begin
   -- En vigueur aujourd'hui, ou programmée : une coupure à venir ne vaut pas encore, une activation
-  -- à venir est déjà choisie.
+  -- à venir est déjà choisie. « Aujourd'hui » est la date de livraison, en littéral : la garde
+  -- décide d'une donnée de `ref`, qui ne dépend pas du jour où la migration se joue (R11).
   if exists (
     select 1
-      from (select distinct on (r.tenant_id, r.portee, r.portee_id, greatest(r.valid_from, current_date))
+      from (select distinct on (r.tenant_id, r.portee, r.portee_id, greatest(r.valid_from, date '2026-12-26'))
                    r.valeur
               from parametrage.reglages_comptables r
              where r.code = 'lecture.zones_ia'
-             order by r.tenant_id, r.portee, r.portee_id, greatest(r.valid_from, current_date),
+             order by r.tenant_id, r.portee, r.portee_id, greatest(r.valid_from, date '2026-12-26'),
                       r.valid_from desc, r.decide_le desc) d
      where d.valeur = 'active') then
     raise notice 'zones par IA : un cabinet les a activées, le défaut et les plafonds restent';
