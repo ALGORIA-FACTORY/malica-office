@@ -54,7 +54,12 @@ import type {
   TaxRate,
 } from "@malica/socle/ports/repositories";
 import { computePnl } from "@malica/socle/engines/pnl/snapshot";
-import { HORS_DU_CALCUL, tvaDesExtraits } from "@malica/socle/engines/tva/des-extraits";
+import {
+  HORS_DU_CALCUL,
+  piecesDeLaTva,
+  tvaDesExtraits,
+  type LigneDeLaTva,
+} from "@malica/socle/engines/tva/des-extraits";
 import type { TvaV1 } from "@malica/socle/contracts/tva.v1";
 import type { Fait, RaisonDEchec, ResultatRedaction } from "@malica/socle/ports/malica";
 
@@ -107,6 +112,7 @@ export function chiffresDeLaTva(tva: TvaV1, extraits: number, devise: string): P
       montant("tvaCollectee", tva.totals.collectee),
       montant("tvaDeductible", tva.totals.deductible),
       montant("tva", tva.totals.solde),
+      ...(tva.tva_retenue ? [montant("tvaRetenue", tva.tva_retenue)] : []),
     );
   }
   if (horsCalcul > 0)
@@ -178,11 +184,7 @@ async function rassemblerLesChiffres(
       "plan",
       [client.tenantId, [6, 7]],
     ),
-    api.rpc<Array<{ pieceId: string; extract: unknown }>>("office", "bookedExtracts", [
-      client.tenantId,
-      `${periode}-01`,
-      fin,
-    ]),
+    api.rpc<LigneDeLaTva[]>("office", "bookedExtracts", [client.tenantId, `${periode}-01`, fin]),
     api.rpc<QueueItem[]>("supervision", "queue", [cabinetTenantId, client.tenantId]),
     api.rpc<Echeance[]>("collab", "echeances", [[client.tenantId]]),
     api.rpc<number>("supervision", "piecesRetourneesEntre", [
@@ -271,7 +273,7 @@ async function rassemblerLesChiffres(
           declaration,
           rows: extraits,
         }),
-        extraits.length,
+        piecesDeLaTva(extraits),
         devise,
       ),
     );

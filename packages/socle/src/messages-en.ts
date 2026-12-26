@@ -2063,7 +2063,7 @@ export const en: Dict = {
   "cab.retenue.baseEnDevise": "Withholding base, in {devise}",
   "cab.retenue.baseAvecTva":
     "Proposed base: invoice plus VAT due, per common note 2/2015 and the TEJ specifications (09/2026). This is administrative doctrine: you can change it.",
-  "cab.retenue.tvaHorsTableau": "This VAT is not in the month’s VAT table: add it to the return.",
+  "cab.retenue.tvaDejaFacturee": "The invoice already carries VAT: check it is not deducted twice.",
   "cab.retenue.priseEnCharge": "Tax paid by the company on top of the invoice: use a free entry.",
   "cab.cloture.titre": "Closing of {date}",
   "cab.cloture.reste": "{montant} was still due that day.",
@@ -4127,6 +4127,7 @@ export const en: Dict = {
   "cab.pv.chiffre.tvaCollectee": "Output VAT for the month",
   "cab.pv.chiffre.tvaDeductible": "Input VAT for the month",
   "cab.pv.chiffre.tva": "VAT for the month, output minus input",
+  "cab.pv.chiffre.tvaRetenue": "VAT withheld from a foreign supplier, payable on top",
   "cab.pv.chiffre.tvaHorsCalcul": "Documents left out of the VAT calculation, to rework",
   "cab.pv.chiffre.pieces": "Documents sent during the month",
   "cab.pv.chiffre.aSuperviser": "Documents awaiting review",
@@ -6962,6 +6963,8 @@ export const en: Dict = {
   "pme.tva.piecesEnDevise": "{count} foreign-currency documents",
   "pme.tva.piecesEnDevise#one": "{count} foreign-currency document",
   "pme.tva.piecesEnDevise#other": "{count} foreign-currency documents",
+  "tva.retenue.enPlus": "VAT withheld, payable on top",
+  "tva.retenue.fournisseur": "Foreign supplier",
   "tva.declaration.titre": "The return",
   "tva.declaration.aide":
     "Each line of the monthly return takes the VAT of its kind: VAT on fixed assets (an asset booked in class 2) is declared apart from VAT on other goods and services. The kind is read from the accountant's entry, or from the invoice items mapped to the chart of accounts.",

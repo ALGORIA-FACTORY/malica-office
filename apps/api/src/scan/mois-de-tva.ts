@@ -7,9 +7,10 @@
  * Le jour se décide en base, par UNE fonction (`app.jour_d_imputation_tva`) :
  * la même pour la TVA de la PME, celle du cabinet et la proposition. Elle rend
  * une hypothèse par exigibilité (livraison, encaissement, indécidable), parce
- * que la nature d'une pièce se reconnaît ici, par les motifs du référentiel
- * (`exigibiliteDesArticles`, les mêmes que le compte de vente) : des
- * expressions régulières de JavaScript que PostgreSQL ne lit pas.
+ * que la nature d'une pièce se décide ici (`exigibiliteDesArticles`), dans le
+ * même ordre que le compte de vente : le choix de la comptabilité, les motifs
+ * du référentiel (des expressions régulières de JavaScript que PostgreSQL ne
+ * lit pas), puis l'habitude de l'article.
  *
  * Aucune date, aucun mot n'est écrit ici (R4) : l'exigibilité d'une nature est
  * au référentiel (`ref.natures_de_vente.exigibilite`), la règle dans la
@@ -22,7 +23,9 @@ import type { Requete } from "../db.ts";
 import {
   exigibiliteDesArticles,
   lireLesNaturesDeVente,
+  naturesRetenues,
   type NatureDeVente,
+  type NatureRetenue,
 } from "./nature-de-vente.ts";
 import type { ReglagesResolus } from "./reglages-comptables.ts";
 
@@ -108,18 +111,37 @@ export const periodesDeLaRequete = (mois: MoisDeTvaDuDossier) => [
 ];
 
 /**
- * L'hypothèse de la nature reconnue dans les articles de la pièce, et les
- * désignations qu'aucun motif ne reconnaît. Une hypothèse absente est une
+ * Ce qui est retenu en base pour les VENTES de ces lectures, en une instruction. Un achat n'y est
+ * pas : sa nature est celle de la vente du fournisseur, que personne ne choisit ici.
+ */
+export function naturesRetenuesDesVentes(
+  db: Requete,
+  lectures: ReadonlyArray<{ pieceId: string; payload: unknown }>,
+): Promise<Map<string, NatureRetenue[]>> {
+  return naturesRetenues(
+    db,
+    lectures.flatMap((l) => (estUneVente(l.payload) ? [l.pieceId] : [])),
+  );
+}
+
+const estUneVente = (payload: unknown) =>
+  (payload as { document_kind?: unknown } | null)?.document_kind === "facture_vente";
+
+/**
+ * L'hypothèse de la nature des articles de la pièce, et les désignations dont
+ * personne ne sait la nature. Une hypothèse absente est une
  * erreur : la fonction en rend une par exigibilité du référentiel.
  */
 export function hypotheseRetenue(
   hypotheses: readonly HypotheseDuMois[],
   articles: unknown,
   natures: readonly NatureDeVente[],
+  retenues: readonly NatureRetenue[],
 ): HypotheseDuMois & { inconnus: string[] } {
   const { exigibilite, inconnus } = exigibiliteDesArticles(
     Array.isArray(articles) ? (articles as Array<{ designation?: string | null }>) : [],
     natures,
+    retenues,
   );
   const h = hypotheses.find((x) => x.exigibilite === exigibilite);
   if (!h) throw new Error("mois_tva.hypothese_absente");
@@ -141,7 +163,7 @@ export async function reserveDuMoisDeTva(
     pack: string;
     jour: string;
     reglages: ReglagesResolus;
-    articles: unknown;
+    payload: { articles?: unknown };
   },
 ): Promise<{ code: "mois_de_tva"; raison: RaisonDuMoisDeTva; articles: string[] } | null> {
   const regle = optionLue(p.reglages.get(REGLAGE));
@@ -152,7 +174,8 @@ export async function reserveDuMoisDeTva(
     [p.dossier, p.pieceId, p.jour, regle],
   );
   const natures = await lireLesNaturesDeVente(db, p.pack, p.jour, null);
-  const h = hypotheseRetenue(rows, p.articles, natures);
+  const retenues = await naturesRetenuesDesVentes(db, [p]);
+  const h = hypotheseRetenue(rows, p.payload.articles, natures, retenues.get(p.pieceId) ?? []);
   if (!h.reserve) return null;
   return {
     code: "mois_de_tva",

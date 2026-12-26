@@ -1998,7 +1998,7 @@ export const ar: Dict = {
   "cab.retenue.baseEnDevise": "أساس الخصم، بـ {devise}",
   "cab.retenue.baseAvecTva":
     "الأساس المقترح: الفاتورة والأداء المستحق، حسب المذكرة العامة 2/2015 وكراس شروط منصة TEJ (09/2026). هذا فقه إداري قابل للتعديل.",
-  "cab.retenue.tvaHorsTableau": "لا يدخل هذا الأداء في جدول الشهر: أضفه إلى التصريح.",
+  "cab.retenue.tvaDejaFacturee": "الفاتورة تتضمن أداء من قبل: تثبت من عدم طرحه مرتين.",
   "cab.retenue.priseEnCharge": "ضريبة تدفعها الشركة فوق الفاتورة: استعمل القيد الحر.",
   "cab.cloture.titre": "ختم {date}",
   "cab.cloture.reste": "كان {montant} لا يزال مستحقا في ذلك اليوم.",
@@ -3914,6 +3914,7 @@ export const ar: Dict = {
   "cab.pv.chiffre.tvaCollectee": "الأداء المستخلص للشهر",
   "cab.pv.chiffre.tvaDeductible": "الأداء القابل للطرح للشهر",
   "cab.pv.chiffre.tva": "أداء الشهر، المستخلص ناقص القابل للطرح",
+  "cab.pv.chiffre.tvaRetenue": "الأداء المخصوم من مزود أجنبي، يدفع إضافة",
   "cab.pv.chiffre.tvaHorsCalcul": "وثائق خارج احتساب الأداء على القيمة المضافة، للمراجعة",
   "cab.pv.chiffre.pieces": "الوثائق المرسلة خلال الشهر",
   "cab.pv.chiffre.aSuperviser": "وثائق في انتظار الإشراف",
@@ -6662,6 +6663,8 @@ export const ar: Dict = {
   "pme.tva.piecesEnDevise": "وثائق بالعملة الأجنبية: {count}",
   "pme.tva.piecesEnDevise#one": "وثيقة واحدة بالعملة الأجنبية",
   "pme.tva.piecesEnDevise#other": "وثائق بالعملة الأجنبية: {count}",
+  "tva.retenue.enPlus": "الأداء المخصوم، يدفع إضافة",
+  "tva.retenue.fournisseur": "مزود أجنبي",
   "tva.declaration.titre": "التصريح",
   "tva.declaration.aide":
     "يتلقى كل سطر من التصريح الشهري الأداء على القيمة المضافة حسب طبيعته: يُصرَّح بأداء الأصول الثابتة (أصل مُقيَّد في الصنف 2) بمعزل عن أداء السلع والخدمات الأخرى. تُقرأ الطبيعة من قيد المحاسبة، أو من بنود الفاتورة المرتبة حسب المخطط المحاسبي.",

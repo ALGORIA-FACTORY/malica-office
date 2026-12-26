@@ -1697,7 +1697,7 @@ async function proposerDepuisLeJugement(
     pack,
     jour,
     reglages,
-    articles: ligne.payload["articles"],
+    payload: ligne.payload,
   });
   const nonAnnulable =
     estUnAvoir &&

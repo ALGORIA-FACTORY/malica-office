@@ -4,6 +4,7 @@ import type {
 } from "../engines/banque/ecriture-de-ligne.ts";
 import type { FactureOuverte } from "../engines/banque/reglement-de-ligne.ts";
 import type { ReleveLu } from "../engines/banque/releve-a-importer.ts";
+import type { LigneDeLaTva } from "../engines/tva/des-extraits.ts";
 import type {
   QualificationDeRetenue,
   TauxDeRetenue,
@@ -3040,11 +3041,7 @@ export interface OfficeRepository {
   contrePasserLEcritureDuConfrere(ecritureId: string): Promise<string>;
   ecrituresForPiece(pieceId: string): Promise<Ecriture[]>;
   ecrituresByIds(ids: string[]): Promise<Ecriture[]>;
-  bookedExtracts(
-    tenantId: string,
-    from: string,
-    to: string,
-  ): Promise<Array<{ pieceId: string; extract: unknown; refus?: string }>>;
+  bookedExtracts(tenantId: string, from: string, to: string): Promise<LigneDeLaTva[]>;
   /**
    * Les lectures des pièces TRANSMISES au cabinet dans la fenêtre.
    *
@@ -3057,14 +3054,13 @@ export interface OfficeRepository {
     from: string,
     to: string,
   ): Promise<
-    Array<{
-      pieceId: string;
-      extract: unknown;
-      transmiseLe: string;
-      imputeeLe: string;
-      /** La pièce écartée en amont, nommée (`CONVERSION_REFUSEE:<raison>`). */
-      refus?: string;
-    }>
+    Array<
+      LigneDeLaTva & {
+        /** Le jour du paiement pour la taxe retenue au règlement. */
+        transmiseLe: string;
+        imputeeLe: string;
+      }
+    >
   >;
   /** Les pièces parties au cabinet sans qu'on sache quand. Voir `extraitsTransmis`. */
   transmisesSansDate(tenantId: string): Promise<number>;
@@ -5448,6 +5444,8 @@ export type PropositionDeReglement =
       tauxDisponibles: TauxDeRetenue[];
       /** Les taux de TVA, pour un fournisseur non établi (CTVA art. 19). Vide ailleurs. */
       tauxDeTva: TauxDeTva[];
+      /** La facture porte une TVA : la retenir en plus la déduirait deux fois. */
+      factureAvecTva: boolean;
       /** Le total de la facture et l'argent versé, dans la devise du règlement. */
       ttc: string | null;
       paye: string;
