@@ -1,3 +1,4 @@
+/** La frise de « Donner » : ce que chaque date rendue par la base devient à l'écran, sans jamais inventer un jour. */
 import { describe, expect, it } from "vitest";
 
 import { finEnMois, friseDe } from "@/lib/avantages-de-la-tour";

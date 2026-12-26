@@ -150,6 +150,7 @@ describe("les filtres de la liste des PME", () => {
       tous: 0,
       sans_cabinet: 0,
       impayes: 0,
+      offertes: 0,
       au_quota: 0,
       suspendus: 0,
     });
