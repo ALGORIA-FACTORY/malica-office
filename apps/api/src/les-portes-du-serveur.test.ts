@@ -175,6 +175,8 @@ describe("les portes du serveur", { skip: !BASE_CONFIGUREE }, () => {
       ["conseil", "configurationAssistant", []],
       ["capture", "contexteLecture", [piece]],
       ["capture", "envoiDeLaLecture", [null]],
+      ["capture", "lecteurGoogle", []],
+      ["capture", "reserverPagesGoogle", [1]],
       ["conversations", "ajouter", [{}]],
       ["fabrique", "inscrireExecution", [{}]],
     ] as const) {

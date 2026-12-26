@@ -2721,6 +2721,7 @@ export const ar: Dict = {
     "لا تسعيرة سارية لهذا النموذج لدى Anthropic أو DeepSeek: لا يمكن احتساب كلفته.",
   "refus.designation.meme_fournisseur":
     "يجب أن يأتي النموذج الرئيسي والاحتياطي من مزوّدين مختلفين.",
+  "refus.google.saisie": "ضبط غير مكتمل: عدد صفحات بين 0 و100000، وسبب.",
   "refus.zones.saisie":
     "ضبط غير مكتمل: رتبة (رئيسي أو احتياطي)، وفترة (يوم أو شهر)، وسقف موجب، وسبب.",
   "refus.zones.fournisseur_inconnu":
@@ -4635,6 +4636,15 @@ export const ar: Dict = {
   "tour.depense.col.appels": "النداءات",
   "tour.depense.col.echecs": "الإخفاقات",
   "tour.depense.col.latence": "الوقت المتوسط",
+  "tour.google.titre": "قارئ Google",
+  "tour.google.pages": "{pages} من {limite} صفحة",
+  "tour.google.aide": "يقرأ الصفحة عندما لا يكفي قارئنا. لا تُحفظ قراءته إلا إذا أثبتها الحساب.",
+  "tour.google.limiteAtteinte": "بلغ الحد. قارئنا يواصل وحده حتى نهاية الشهر.",
+  "tour.google.enMarche": "مفعّل",
+  "tour.google.arrete": "موقوف",
+  "tour.google.limite": "الصفحات في الشهر",
+  "tour.google.gratuit": "مجاني حتى {gratuites} صفحة في الشهر.",
+  "tour.google.payant": "بعد {gratuites} صفحة، يفوتر Google: حتى {cout} USD في الشهر.",
   "tour.plafondPropre.titre": "سقف خاص بمؤسسة",
   "tour.plafondPropre.aide": "يمكنه خفض السقف العام، لا رفعه.",
   "tour.plafondPropre.plafond": "السقف الشهري (USD)",

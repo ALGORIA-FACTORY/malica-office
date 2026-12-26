@@ -325,21 +325,9 @@
     "sortir",
     "updateAsset"
   ],
-  "integrations": [
-    "cles",
-    "creerCle",
-    "etat",
-    "revoquerCle"
-  ],
-  "journal": [
-    "consigner",
-    "consignerHorsDossier",
-    "etapes"
-  ],
-  "journalDuJour": [
-    "exporter",
-    "lire"
-  ],
+  "integrations": ["cles", "creerCle", "etat", "revoquerCle"],
+  "journal": ["consigner", "consignerHorsDossier", "etapes"],
+  "journalDuJour": ["exporter", "lire"],
   "office": [
     "annulerLaReevaluation",
     "book",
@@ -425,9 +413,7 @@
     "taxRates",
     "typesDeDocument"
   ],
-  "signalements": [
-    "deposer"
-  ],
+  "signalements": ["deposer"],
   "stocks": [
     "addMouvement",
     "categories",
@@ -521,6 +507,7 @@
     "grilleEnVigueur",
     "interventions",
     "journal",
+    "lecteurGoogle",
     "lecturesEnAttente",
     "licenceDesignerTitulaire",
     "licenceOuvrir",
@@ -564,6 +551,7 @@
     "reglerFonction",
     "reglerFournisseurIa",
     "reglerIa",
+    "reglerLecteurGoogle",
     "reglerLesPannes",
     "reglerPaiement",
     "reglerPlafondDeLAssistant",

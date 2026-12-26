@@ -2911,6 +2911,7 @@ export const fr = {
     "Ce modèle n'a pas de tarif en vigueur chez Anthropic ou DeepSeek : son coût ne pourrait pas être compté.",
   "refus.designation.meme_fournisseur":
     "Le principal et le repli doivent venir de deux fournisseurs différents.",
+  "refus.google.saisie": "Réglage incomplet : un nombre de pages entre 0 et 100 000, et un motif.",
   "refus.zones.saisie":
     "Réglage incomplet : un rang (principal ou repli), une période (jour ou mois), un plafond positif et un motif.",
   "refus.zones.fournisseur_inconnu":
@@ -4999,6 +5000,17 @@ export const fr = {
   "tour.depense.col.appels": "Appels",
   "tour.depense.col.echecs": "Échecs",
   "tour.depense.col.latence": "Temps moyen",
+  "tour.google.titre": "Lecteur Google",
+  "tour.google.pages": "{pages} sur {limite} pages",
+  "tour.google.aide":
+    "Lit une page quand notre lecteur ne suffit pas. Sa lecture n'est gardée que si le calcul la prouve.",
+  "tour.google.limiteAtteinte":
+    "Limite atteinte. Notre lecteur continue seul jusqu'à la fin du mois.",
+  "tour.google.enMarche": "En marche",
+  "tour.google.arrete": "Arrêté",
+  "tour.google.limite": "Pages par mois",
+  "tour.google.gratuit": "Gratuit jusqu'à {gratuites} pages par mois.",
+  "tour.google.payant": "Au-delà de {gratuites}, Google facture : jusqu'à {cout} USD par mois.",
   "tour.plafondPropre.titre": "Plafond propre à une organisation",
   "tour.plafondPropre.aide": "Il peut baisser le plafond général, jamais le relever.",
   "tour.plafondPropre.plafond": "Plafond par mois (USD)",

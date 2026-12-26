@@ -7270,6 +7270,23 @@ export interface EtatDesZones {
   pannes: Array<{ le: string; modele: string; erreur: string }>;
 }
 
+/** Le lecteur Google (Document AI), qui relit une page que notre lecteur ne suffit pas à lire. */
+export interface EtatDuLecteurGoogle {
+  en_marche: boolean;
+  /** Au-delà, aucune page ne part. */
+  pages_par_mois: number;
+  /** Les pages prises ce mois-ci. */
+  pages: number;
+  epuise: boolean;
+  /** Le premier jour du mois (`AAAA-MM-01`). */
+  mois: string;
+  /** Ce que Google ne facture pas, par mois. */
+  pages_gratuites: number;
+  prix_mille_usd: number;
+  motif: string;
+  decide_le: string;
+}
+
 /** Le réglage du conseil cité, tel que la tour le saisit. */
 export interface ReglageDuConseilCite {
   modeleCourant: string;
@@ -7603,6 +7620,14 @@ export interface TourRepository {
     plafondUsd: string,
     motif: string,
   ): Promise<unknown>;
+  /** Le lecteur Google : marche ou arrêt, limite de pages par mois, pages prises. */
+  lecteurGoogle(): Promise<EtatDuLecteurGoogle>;
+  /** Le mettre en marche ou l'arrêter, et régler ses pages par mois. Daté, motivé. */
+  reglerLecteurGoogle(
+    enMarche: boolean,
+    pagesParMois: number,
+    motif: string,
+  ): Promise<EtatDuLecteurGoogle>;
   /** La tour branche ou règle un fournisseur : protocole, URL, accès, délai. Daté, motivé. */
   reglerFournisseurIa(
     fournisseur: string,

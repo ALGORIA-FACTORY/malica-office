@@ -69,6 +69,7 @@ export const METHODES_DU_RELECTEUR: MethodesPermises = {
     "contexteSudoku",
     "chaineDeDesignation",
     "chaineDesZones",
+    "reserverPagesGoogle",
     "inscrireChampsLus",
     "journaliserAgent",
     "persisterRelecture",

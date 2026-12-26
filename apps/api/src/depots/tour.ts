@@ -687,6 +687,21 @@ export const tour = {
     return rows[0]?.r ?? null;
   },
 
+  /** Le lecteur Google : en marche ou non, sa limite de pages et ce qui en est pris ce mois-ci. */
+  async lecteurGoogle(db: Requete) {
+    const { rows } = await db.query<{ r: unknown }>(`select plateforme.lecteur_google_etat() as r`);
+    return rows[0]?.r ?? null;
+  },
+
+  /** La tour met le lecteur Google en marche ou l'arrête, et règle ses pages par mois. */
+  async reglerLecteurGoogle(db: Requete, enMarche: boolean, pagesParMois: number, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.lecteur_google_regler($1::boolean, $2::integer, $3) as r`,
+      [enMarche, pagesParMois, motif],
+    );
+    return rows[0]?.r ?? null;
+  },
+
   /** La tour branche ou règle un fournisseur d'IA. Daté, motivé, en ajout seul. */
   async reglerFournisseurIa(
     db: Requete,

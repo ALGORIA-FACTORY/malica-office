@@ -117,6 +117,8 @@ const RESERVEES_AU_SERVEUR: Readonly<Partial<Record<NomDepot, ReadonlySet<string
     "chaineDeDesignation",
     "chaineDesZones",
     "envoiDeLaLecture",
+    "lecteurGoogle",
+    "reserverPagesGoogle",
   ]),
   // La consigne et la dépense de « Parler à Malica » ne regardent pas un
   // client : la base exige aussi `malica.origine = 'serveur'`.

@@ -2826,6 +2826,8 @@ export const en: Dict = {
     "This model has no current price at Anthropic or DeepSeek: its cost could not be counted.",
   "refus.designation.meme_fournisseur":
     "The primary and the fallback must come from two different providers.",
+  "refus.google.saisie":
+    "Incomplete setting: a number of pages between 0 and 100,000, and a reason.",
   "refus.zones.saisie":
     "Incomplete setting: a rank (primary or fallback), a period (day or month), a positive cap and a reason.",
   "refus.zones.fournisseur_inconnu":
@@ -4869,6 +4871,17 @@ export const en: Dict = {
   "tour.depense.col.appels": "Calls",
   "tour.depense.col.echecs": "Failures",
   "tour.depense.col.latence": "Average time",
+  "tour.google.titre": "Google reader",
+  "tour.google.pages": "{pages} of {limite} pages",
+  "tour.google.aide":
+    "Reads a page when our reader falls short. Its reading is kept only if the calculation proves it.",
+  "tour.google.limiteAtteinte":
+    "Limit reached. Our reader carries on alone until the end of the month.",
+  "tour.google.enMarche": "On",
+  "tour.google.arrete": "Off",
+  "tour.google.limite": "Pages per month",
+  "tour.google.gratuit": "Free up to {gratuites} pages per month.",
+  "tour.google.payant": "Beyond {gratuites}, Google charges: up to {cout} USD per month.",
   "tour.plafondPropre.titre": "An organization’s own cap",
   "tour.plafondPropre.aide": "It can lower the general cap, never raise it.",
   "tour.plafondPropre.plafond": "Cap per month (USD)",
