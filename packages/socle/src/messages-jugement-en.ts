@@ -261,7 +261,8 @@ export const enJugement: MessagesDuJugement = {
     "inconsistent VAT for {tax_code}: expected {expected}, read {actual}",
   "jugement.pivot.FISCAL_CHARGE_MISMATCH":
     "duty “{charge_code}” different from the applicable scale: read {actual}, expected {expected}",
-  "jugement.pivot.LOW_CONFIDENCE": "insufficient reading confidence",
+  "jugement.pivot.LOW_CONFIDENCE":
+    "reading confidence {confidence}, below the threshold {threshold}",
   "jugement.pivot.MISSING_ACCOUNT_MAPPING":
     "no account in the rule set for the duty “{charge_code}”",
   "jugement.pivot.ROUNDING_WITHIN_TOLERANCE": "rounding difference {gap}",

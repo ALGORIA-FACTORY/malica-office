@@ -279,7 +279,7 @@ export const frJugement = {
     "TVA incohérente pour {tax_code} : attendu {expected}, lu {actual}",
   "jugement.pivot.FISCAL_CHARGE_MISMATCH":
     "droit « {charge_code} » différent du barème applicable : lu {actual}, attendu {expected}",
-  "jugement.pivot.LOW_CONFIDENCE": "confiance de lecture insuffisante",
+  "jugement.pivot.LOW_CONFIDENCE": "Confiance d'extraction {confidence}, sous le seuil {threshold}",
   "jugement.pivot.MISSING_ACCOUNT_MAPPING": "aucun compte au pack pour le droit « {charge_code} »",
   "jugement.pivot.ROUNDING_WITHIN_TOLERANCE": "écart d'arrondi {gap}",
   "jugement.pivot.CURRENCY_UNSUPPORTED": "devise non prise en charge",

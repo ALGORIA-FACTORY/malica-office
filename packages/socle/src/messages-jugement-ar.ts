@@ -230,7 +230,7 @@ export const arJugement: MessagesDuJugement = {
     "أداء غير متناسق لـ{tax_code}: المنتظر {expected}، المقروء {actual}",
   "jugement.pivot.FISCAL_CHARGE_MISMATCH":
     "المعلوم «{charge_code}» مختلف عن الجدول المعمول به: المقروء {actual}، المنتظر {expected}",
-  "jugement.pivot.LOW_CONFIDENCE": "درجة الثقة في القراءة غير كافية",
+  "jugement.pivot.LOW_CONFIDENCE": "درجة الثقة في القراءة {confidence}، أقل من الحدّ {threshold}",
   "jugement.pivot.MISSING_ACCOUNT_MAPPING": "لا حساب في حزمة القواعد للمعلوم «{charge_code}»",
   "jugement.pivot.ROUNDING_WITHIN_TOLERANCE": "فارق تقريب {gap}",
   "jugement.pivot.CURRENCY_UNSUPPORTED": "عملة غير مدعومة",

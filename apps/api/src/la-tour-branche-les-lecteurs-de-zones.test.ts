@@ -87,6 +87,16 @@ async function refus(
 }
 
 const chaine = async (db: pg.PoolClient) => lireLaChaineDesZones(await capture.chaineDesZones(db));
+/** Ce que l'écran des réglages dit au dossier : la valeur, et qui l'a arrêtée. */
+const affiche = async (db: pg.PoolClient, pme: string, code: string) => {
+  const { rows } = await db.query<{ valeur: string; origine: string }>(
+    `select r.valeur, r.origine
+       from app.reglage_comptable($1, app.pack_du_dossier($1, current_date), current_date) r
+      where r.code = $2`,
+    [pme, code],
+  );
+  return rows.map((r) => [r.valeur, r.origine]);
+};
 const VERTEX =
   "https://aiplatform.eu.rep.googleapis.com/v1/projects/malica-lecture/locations/eu/publishers/google/models/{modele}:generateContent";
 
@@ -174,6 +184,60 @@ describe("la chaîne des zones, en base", { skip: !ADMIN }, () => {
     });
   });
 
+  it("livrées éteintes : le pack les active, un budget de 0 $ les retient, et la tour les allume seule", async () => {
+    await aBlanc(async (db, m) => {
+      const { rows } = await db.query<{ v: string }>(
+        "select value_text as v from ref.socle_params where code = 'lecture.zones_ia'",
+      );
+      assert.deepEqual([...new Set(rows.map((r) => r.v))], ["active"]);
+
+      await sous(db, m.dirigeant, true);
+      const livree = await chaine(db);
+      assert.deepEqual(
+        livree.map((z) => z.epuise),
+        [true, true],
+        "aucun maillon n'est appelable",
+      );
+      assert.deepEqual(await affiche(db, m.pme, "lecture.zones_ia"), [["coupee", "pack"]]);
+
+      await sous(db, m.operateur);
+      await tour.reglerZones(db, 1, "anthropic", "claude-haiku-5-5", "mois", "5", "Budget accordé");
+      await sous(db, m.dirigeant, true);
+      assert.deepEqual(
+        (await chaine(db)).map((z) => z.epuise),
+        [false, true],
+      );
+      assert.deepEqual(await affiche(db, m.pme, "lecture.zones_ia"), [["active", "pack"]]);
+    });
+  });
+
+  it("la relecture de nuit se dit coupée au cabinet tant que la tour ne l'ouvre pas", async () => {
+    // Une décision de la tour par transaction : deux décisions du même `now()` n'ont pas d'ordre.
+    for (const [actif, dit] of [
+      [false, "coupee"],
+      [true, "active"],
+    ] as const)
+      await aBlanc(async (db, m) => {
+        await sous(db, m.operateur);
+        await tour.reglerRelectureNuit(
+          db,
+          {
+            actif,
+            fenetreDebut: "22:00",
+            fenetreFin: "06:00",
+            plafondUsd24hPlateforme: "20",
+            plafondUsd24hDossier: "1",
+            relecturesMax24hDossier: 200,
+            partMaxPlafondMensuel: "0.5",
+            alerteRetardNuits: 2,
+          },
+          "Essai : la passe de nuit",
+        );
+        await sous(db, m.dirigeant);
+        assert.deepEqual(await affiche(db, m.pme, "lecture.relecture_nuit"), [[dit, "pack"]]);
+      });
+  });
+
   it("la tour branche Gemini sur Vertex et le met en repli : sans code, la désignation intacte", async () => {
     await aBlanc(async (db, m) => {
       await sous(db, m.dirigeant, true);
@@ -189,6 +253,7 @@ describe("la chaîne des zones, en base", { skip: !ADMIN }, () => {
         "5",
         "Essai : Gemini en repli",
       );
+      await tour.reglerZones(db, 1, "anthropic", "claude-haiku-5-5", "mois", "5", "Essai : budget");
       await sous(db, m.dirigeant, true);
       const c = await chaine(db);
       assert.equal(c[1]!.fournisseur, "vertex-eu");

@@ -2145,9 +2145,10 @@ const REGLAGE_DU_PLAFOND_DES_ZONES = "lecture.zones_ia_max";
 
 /**
  * Combien de zones qu'il n'a pas su lire le moteur peut-il faire lire, au plus, par page, à un
- * modèle de vision, pour ce dossier ? 0 : aucune (le réglage est coupé, son défaut livré, parce
- * que les découpes partent chez le fournisseur du modèle). Le cabinet l'active. Absent ou
- * inconnu : une erreur nommée (R4), que le sudoku crie — la lecture continue sans.
+ * modèle de vision, pour ce dossier ? 0 : aucune (le cabinet a coupé le réglage : les découpes
+ * partent chez le fournisseur du modèle). Le budget de la tour décide ensuite : à 0 $, rien ne
+ * part (`lecteurDeZonesDeLaChaine`). Absent ou inconnu : une erreur nommée (R4), que le sudoku
+ * crie — la lecture continue sans.
  */
 export function zonesParIa(r: ReglagesResolus): number {
   const v = r.get(REGLAGE_DES_ZONES_PAR_IA);
