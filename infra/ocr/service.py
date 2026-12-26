@@ -58,6 +58,7 @@ import os
 import queue
 import re
 import time
+import unicodedata
 from pathlib import Path
 
 import numpy
@@ -74,9 +75,11 @@ from starlette.concurrency import run_in_threadpool  # noqa: E402
 
 import poids  # noqa: E402
 from redressement import (  # noqa: E402
+    ENCRE_REGLAGES,
     ImageIllisible,
     _borne,
     _effacer_traits,
+    _encre_noire,
     _fenetres_placees,
     _image_et_cadre,
     _page_d_aplomb,
@@ -395,7 +398,7 @@ def _predire_en_arabe(lecteur: "_Lecteur", images: list) -> list:
     sont celles du decodeur (`_Caracteres`), dans l'ordre des images du lot."""
     car = lecteur.caracteres_arabes
     if car is not None:
-        car.lues, car.manques, car.emis = [], [], []
+        car.lues, car.manques, car.lettres, car.emis = [], [], [], []
     res = [r.json["res"] for r in lecteur.arabe.predict(images, batch_size=LOT)]
     out = []
     for n, r in enumerate(res):
@@ -500,6 +503,7 @@ def _lire_en_latin(lecteur: "_Lecteur", images: list) -> tuple:
     caracteres (`_Caracteres`)."""
     lecteur.caracteres.lues = []
     lecteur.caracteres.manques = []
+    lecteur.caracteres.lettres = []
     lus = [r.json["res"] for r in lecteur.latin.predict(images, batch_size=LOT)]
     lues, manques = lecteur.caracteres.lues, lecteur.caracteres.manques
     if len(lues) != len(lus) or len(manques) != len(lus):
@@ -596,6 +600,12 @@ def _lire_mot_par_mot(lecteur: "_Lecteur", polygones, decoupes, mixtes, sortie):
 # deux coeurs, la reconnaissance est liee au calcul (voir `LOT`) — un lecteur a deux fils ;
 # une machine a quatre coeurs en porte deux, et l'API lit alors deux pages a la fois (elle
 # lit `lecteurs` sur `/sante`). La memoire croit d'un jeu de modeles par lecteur.
+def _lettre(caractere: str) -> str:
+    """Un caractere sans casse ni accent ; un signe sans lettre reste lui-meme."""
+    nu = "".join(c for c in unicodedata.normalize("NFD", caractere) if not unicodedata.combining(c))
+    return nu.casefold() or caractere
+
+
 class _Caracteres:
     """Le decodeur CTC de la reconnaissance latine, qui garde aussi la probabilite de CHAQUE
     caractere lu, decoupe apres decoupe, dans l'ordre ou elles sont reconnues (`lues` : le
@@ -612,10 +622,17 @@ class _Caracteres:
         # blanc ; algoria-029). L'espace et les deux lettres voisines n'y comptent pas : elles
         # debordent toujours sur les tranches blanches.
         self.manques: list = []
+        # La LETTRE, sans casse ni accent (`lettres`, 26 decembre 2026) : la probabilite du signe
+        # lu, plus celle de ses autres ecritures (« P » 0,61 et « p » 0,37 : la meme lettre a
+        # 0,98). Une case qui n'imprime que des capitales se juge sur elle.
+        self.lettres: list = []
         caracteres = list(getattr(decodeur, "character", []))
         self._caracteres = caracteres
         self._espaces = {k for k, c in enumerate(caracteres) if c == " "}
         self.emis: list = []
+        self._familles: dict = {}
+        for k, c in enumerate(caracteres):
+            self._familles.setdefault(_lettre(c), []).append(k)
 
     def __call__(self, pred, *args, **kwargs):
         probabilites = numpy.array(pred[0])
@@ -633,6 +650,7 @@ class _Caracteres:
                 "".join(self._caracteres[int(k)] if int(k) < len(self._caracteres) else "" for k in indices[b][garde])
             )
             emis = numpy.nonzero(garde)[0]
+            self.lettres.append([self._la_lettre(probabilites[b][t], int(indices[b][t])) for t in emis])
             manques = []
             for n, t in enumerate(emis):
                 fin = emis[n + 1] if n + 1 < len(emis) else len(indices[b])
@@ -648,6 +666,11 @@ class _Caracteres:
                 manques.append(round(pire, 3))
             self.manques.append(manques)
         return self.decodeur(pred, *args, **kwargs)
+
+    def _la_lettre(self, tranche: numpy.ndarray, k: int) -> float:
+        """La probabilite, dans une tranche, de toutes les ecritures du caractere `k`."""
+        famille = self._familles.get(_lettre(self._caracteres[k]), [k]) if k < len(self._caracteres) else [k]
+        return min(1.0, round(float(tranche[famille].sum()), 3))
 
 
 class _Lecteur:
@@ -784,7 +807,8 @@ RELECTURE_MARGE = float(os.environ.get("OCR_RELECTURE_MARGE", "0.15"))  # en hau
 
 def _lectures_des_decoupes(lecteur: "_Lecteur", decoupes: list, arabe: bool) -> list:
     """La lecture de chaque decoupe, dans l'ordre : `{texte, confiance}`, et les probabilites
-    de ses caracteres (`caracteres`, `manques`) quand elles comptent un nombre par caractere.
+    de ses caracteres (`caracteres`, `manques`, `lettres`) quand elles comptent un nombre par
+    caractere.
     `arabe` (et le modele pose) : chaque decoupe est relue aussi en arabe, et la lecture gardee
     est choisie aux memes portes que `/lire` (`_choisir`)."""
     valides = [i for i, d in enumerate(decoupes) if d.size > 0]
@@ -804,13 +828,15 @@ def _lectures_des_decoupes(lecteur: "_Lecteur", decoupes: list, arabe: bool) -> 
             "texte": t,
             "confiance": c,
             **({"caracteres": p[0], "manques": p[1]} if p is not None and len(p[0]) == len(t) else {}),
+            # une lecture gardee en arabe n'en porte pas
+            **({"lettres": p[2]} if p is not None and len(p) > 2 and len(p[2]) == len(t) else {}),
         }
         for t, c, p in lus
     ]
 
 
 def _relire(lecteur: "_Lecteur", octets: bytes, boites: list, cote_lue=None, cote=None, arabe=False,
-            cadrer=False, detecter=False, effacer_traits=False, quart=0) -> dict:
+            cadrer=False, detecter=False, effacer_traits=False, quart=0, encre_noire=0) -> dict:
     """Les cellules relues seules. Sans `cote_lue` ni `cote` (un ancien client) : la page de
     `/lire` a `OCR_COTE_MAX`, redressee en entier, comme avant le 11 decembre 2026. Avec : la
     geometrie de `/lire` (`cote_lue`) portee a la borne `cote`, fenetre par fenetre
@@ -821,7 +847,11 @@ def _relire(lecteur: "_Lecteur", octets: bytes, boites: list, cote_lue=None, cot
     lignes DANS chaque decoupe avant de les reconnaitre (`_lignes_de_la_decoupe`) : deux lignes
     fondues en une boite par `/lire` (le matricule par-dessus son intitule) se separent.
 
-    25 decembre 2026 : `quart` refait les quarts de tour que `/lire` a dits (`_tourner`)."""
+    25 decembre 2026 : `quart` refait les quarts de tour que `/lire` a dits (`_tourner`).
+
+    26 decembre 2026 : `encre_noire` (le rang d'un reglage, 0 sans) ne garde de chaque decoupe
+    que l'encre noire, le formulaire de couleur efface (`_encre_noire`) ; une lecture faite ainsi porte `encre_noire: true`, une
+    decoupe ou rien ne se separe est lue comme sans la demande."""
     if cote_lue is None and cote is None:
         tableau, _ = _image_et_cadre(octets, quart=quart)
         # la meme page que la lecture, redressee et d'aplomb : les boites, venues de la lecture,
@@ -843,15 +873,22 @@ def _relire(lecteur: "_Lecteur", octets: bytes, boites: list, cote_lue=None, cot
     else:
         decoupes, borne, places = _fenetres_placees(
             octets, boites, cote_lue, cote, RELECTURE_MARGE, cadrer, quart)
+    separees = [False] * len(decoupes)
+    if encre_noire:
+        echelle = (borne or _borne(cote)) / _borne(cote_lue)
+        noires = [_encre_noire(d, echelle, encre_noire) for d in decoupes]
+        separees = [n is not None for n in noires]
+        decoupes = [d if n is None else n for d, n in zip(decoupes, noires)]
     if effacer_traits:
-        decoupes = [_effacer_traits(d) for d in decoupes]
+        # l'encre noire seule n'a plus les filets du formulaire
+        decoupes = [d if separee else _effacer_traits(d) for d, separee in zip(decoupes, separees)]
     relue_en_arabe = bool(arabe) and lecteur.arabe is not None
     if detecter:
         lectures = [_lignes_de_la_decoupe(lecteur, d, place, relue_en_arabe) for d, place in zip(decoupes, places)]
     else:
         lectures = _lectures_des_decoupes(lecteur, decoupes, relue_en_arabe)
     return {
-        "lectures": lectures,
+        "lectures": [{**l, "encre_noire": True} if separee else l for l, separee in zip(lectures, separees)],
         **({"cote": borne} if borne is not None else {}),
         **({"arabe": relue_en_arabe} if arabe else {}),
     }
@@ -902,7 +939,7 @@ def _lignes_de_la_decoupe(lecteur: "_Lecteur", decoupe: numpy.ndarray, place: tu
 async def relire(requete: Request):
     """`{"image": base64, "boites": [[x0, y0, x1, y1], ...]}` (boites normalisees dans la page
     de `/lire`) : la lecture de chaque boite, seule, dans l'ordre
-    (`{"lectures": [{texte, confiance, caracteres?, manques?}]}`). Un lecteur occupe le dit
+    (`{"lectures": [{texte, confiance, caracteres?, manques?, lettres?}]}`). Un lecteur occupe le dit
     (`{"occupe": true}`).
 
     11 decembre 2026, cles facultatives : `cote_lue` (la borne que `/lire` a rendue), `cote`
@@ -915,7 +952,10 @@ async def relire(requete: Request):
     chaque boite ; chaque lecture porte alors `lignes`, chacune avec sa boite dans la page).
 
     25 decembre 2026, cle facultative : `quart` (les quarts de tour que `/lire` a dits, 1 a 3 ;
-    autre chose qu'un entier de 0 a 3 rend 422). Une image illisible rend 415, comme `/lire`."""
+    autre chose qu'un entier de 0 a 3 rend 422). Une image illisible rend 415, comme `/lire`.
+
+    26 decembre 2026, cle facultative : `encre_noire` (le formulaire de couleur efface, voir
+    `_relire` ; le rang d'un reglage de `ENCRE_REGLAGES`, tout autre chose rend 422)."""
     brut = await _corps(requete, OCTETS_MAX_RELIRE)
     if brut is None:
         return JSONResponse({"trop_volumineuse": True}, status_code=413)
@@ -924,6 +964,9 @@ async def relire(requete: Request):
     quart = corps.get("quart", 0)
     if isinstance(quart, bool) or quart not in (0, 1, 2, 3):
         return JSONResponse({"quart_invalide": True}, status_code=422)
+    encre_noire = corps.get("encre_noire", 0)
+    if type(encre_noire) is not int or not 0 <= encre_noire <= len(ENCRE_REGLAGES):
+        return JSONResponse({"encre_noire_invalide": True}, status_code=422)
     try:
         cote_lue = _cote_de_la_requete(corps.get("cote_lue"))
         cote = _cote_de_la_requete(corps.get("cote"))
@@ -938,7 +981,7 @@ async def relire(requete: Request):
         return await run_in_threadpool(
             _relire, lecteur, octets, corps["boites"], cote_lue, cote, bool(corps.get("arabe", False)),
             corps.get("cadrer") is True, corps.get("detecter") is True, corps.get("effacer_traits") is True,
-            int(quart),
+            int(quart), encre_noire,
         )
     except ImageIllisible:
         return JSONResponse({"illisible": True}, status_code=415)
@@ -1060,11 +1103,12 @@ def _reconnaitre(lecteur: "_Lecteur", decoupes: list) -> list:
     lus: list = [None] * len(decoupes)
     lecteur.caracteres.lues = []
     lecteur.caracteres.manques = []
+    lecteur.caracteres.lettres = []
     for n, (i, r) in enumerate(zip(ordre, lecteur.latin.predict([decoupes[i] for i in ordre], batch_size=LOT))):
         res = r.json["res"]  # une copie profonde a chaque lecture de `json` : une seule
         texte = res.get("rec_text", "")
-        lues, manques = lecteur.caracteres.lues, lecteur.caracteres.manques
-        probabilites = (lues[n], manques[n]) if n < len(lues) and n < len(manques) else None
+        lues, manques, lettres = lecteur.caracteres.lues, lecteur.caracteres.manques, lecteur.caracteres.lettres
+        probabilites = (lues[n], manques[n], lettres[n]) if n < min(len(lues), len(manques), len(lettres)) else None
         if probabilites is not None and len(probabilites[0]) != len(texte):
             probabilites = None
         lus[i] = (texte, float(res.get("rec_score", 0.0)), probabilites)

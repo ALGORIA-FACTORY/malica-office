@@ -324,6 +324,12 @@ export interface BornesDeRelecture {
   readonly detecter?: boolean;
   /** Effacer les filets continus du tableau dans chaque boîte avant de la relire. */
   readonly effacerTraits?: boolean;
+  /**
+   * Ne lire que l'encre noire, le formulaire de couleur effacé (26 décembre 2026) : une valeur
+   * imprimée par-dessus son intitulé s'en détache. Le rang du réglage de séparation du service :
+   * chacun rend son image, donc sa lecture. Chaque lecture dit si elle s'est faite ainsi.
+   */
+  readonly encreNoire?: 1 | 2 | 3;
 }
 
 /**
@@ -374,6 +380,7 @@ export async function relireDesCellules(
       ...(bornes.quart ? { quart: bornes.quart } : {}),
       ...(bornes.detecter ? { detecter: true } : {}),
       ...(bornes.effacerTraits ? { effacer_traits: true } : {}),
+      ...(bornes.encreNoire ? { encre_noire: bornes.encreNoire } : {}),
     }),
     signal: AbortSignal.timeout(DELAI_MS),
   });
@@ -403,7 +410,9 @@ function lectureDeCellule(brute: unknown): LectureDeCellule {
     confiance?: unknown;
     caracteres?: unknown;
     manques?: unknown;
+    lettres?: unknown;
     lignes?: unknown;
+    encre_noire?: unknown;
   };
   const texte = typeof l.texte === "string" ? l.texte : "";
   const confiance = typeof l.confiance === "number" ? l.confiance : 0;
@@ -418,7 +427,9 @@ function lectureDeCellule(brute: unknown): LectureDeCellule {
     ...(parCaractere(l.caracteres) && parCaractere(l.manques)
       ? { caracteres: l.caracteres, manques: l.manques }
       : {}),
+    ...(parCaractere(l.lettres) ? { lettres: l.lettres } : {}),
     ...(lignes ? { lignes } : {}),
+    ...(l.encre_noire === true ? { encreNoire: true as const } : {}),
   };
 }
 
@@ -432,12 +443,13 @@ function ligneRelue(brute: unknown): LigneRelue[] {
     !b.every((n) => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 1)
   )
     return [];
-  const { texte, confiance, caracteres } = lectureDeCellule(brute);
+  const { texte, confiance, caracteres, lettres } = lectureDeCellule(brute);
   return [
     {
       texte,
       confiance,
       ...(caracteres ? { caracteres } : {}),
+      ...(lettres ? { lettres } : {}),
       boite: [b[0], b[1], b[2], b[3]] as const,
     },
   ];
