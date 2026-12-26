@@ -31,6 +31,7 @@ import { texte } from "@malica/socle/conseil";
 
 import type { PassageTrouve } from "../../depots/corpus.ts";
 import type { AppelApi } from "../appel-local.ts";
+import { avantUnAppel } from "../avant-un-appel.ts";
 import { journaliserClaude } from "../journal-d-un-appel.ts";
 import { coupeEnRoute } from "../lecture/depense.ts";
 import {
@@ -189,7 +190,7 @@ export async function conseilCite(
   if (!organisation.jurisdiction) throw new Error(JURIDICTION_ABSENTE);
 
   // Avant tout appel payant — l'encodeur compris.
-  await api.rpc("conseil", "exigerBudget", [input.tenantId]);
+  await avantUnAppel(api, input.tenantId);
 
   const configuration = lireConfiguration(
     await api.rpc<unknown>("conseil", "configurationCitee", []),

@@ -121,6 +121,8 @@ function dossierFictif(options: {
       appels.push(nom);
       const r = (x: unknown) => x as T;
       switch (nom) {
+        case "conseil.exigerEnvoiDeTexte":
+          return [] as T;
         case "conseil.exigerBudget":
           return r({ depense: "0", plafond: "10" });
         case "conseil.configurationAssistant":

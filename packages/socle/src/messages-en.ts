@@ -2821,6 +2821,8 @@ export const en: Dict = {
     "This question has already been decided, perhaps from another device: the queue reloads.",
   "refus.arbitrage.reponse_envoyee": "An answer already sent cannot be dismissed.",
   "refus.charge.reponse_invalide": "This answer is not allowed for this question.",
+  "refus.ia.envoi_ferme":
+    "For this file, nothing is sent to an AI abroad: Malica reads the documents but does not draft or answer.",
   "refus.ia.tarif_absent": "No current price for model {modele} (role {role}).",
   "refus.designation.saisie":
     "Incomplete setting: a rank (primary or fallback), a role, a period (day or month), a positive cap and a reason.",
@@ -4871,6 +4873,18 @@ export const en: Dict = {
   "tour.depense.col.appels": "Calls",
   "tour.depense.col.echecs": "Failures",
   "tour.depense.col.latence": "Average time",
+  "tour.menu.envoi": "Sending abroad",
+  "tour.envoi.tous": "What is sent to an AI abroad",
+  "tour.envoi.aide": "For every file: reading, tax card, assistant, advice and minutes.",
+  "tour.envoi.texte_et_image": "Text and images",
+  "tour.envoi.texte_et_image.effet": "Everything works.",
+  "tour.envoi.texte": "Text only",
+  "tour.envoi.texte.effet": "No image is sent: a difficult photo is read less well.",
+  "tour.envoi.aucun": "Nothing",
+  "tour.envoi.aucun.effet":
+    "Malica reads on its own. The assistant, advice and minutes drafting stop.",
+  "tour.envoi.propres": "Files with their own setting",
+  "tour.envoi.rendre": "Follow the common setting",
   "tour.plafondPropre.titre": "An organization’s own cap",
   "tour.plafondPropre.aide": "It can lower the general cap, never raise it.",
   "tour.plafondPropre.plafond": "Cap per month (USD)",

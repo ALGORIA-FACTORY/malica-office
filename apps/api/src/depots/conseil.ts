@@ -164,6 +164,23 @@ export const conseil = {
   },
 
   /**
+   * Le réglage d'envoi à l'étranger, avant de remettre du texte à un modèle. Refuse si un des
+   * `dossiers` est fermé (`refus.ia.envoi_ferme`) ; rend, parmi `compares`, ceux qui le sont.
+   * Réservée au serveur (`malica/avant-un-appel.ts`).
+   */
+  async exigerEnvoiDeTexte(
+    db: Requete,
+    dossiers: readonly string[],
+    compares: readonly string[],
+  ): Promise<string[]> {
+    const { rows } = await db.query<{ r: string[] }>(
+      `select public.envoi_de_texte_exiger($1::uuid[], $2::uuid[]) as r`,
+      [dossiers, compares],
+    );
+    return rows[0]!.r;
+  },
+
+  /**
    * Le débit de « Parler à Malica » pour la personne qui appelle : les bornes
    * réglées dans la tour, et ce qu'elle a déjà demandé aujourd'hui. Refuse
    * au-delà du quota du jour (`refus.assistant.quota_du_jour`) ; sinon INSCRIT

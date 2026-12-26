@@ -214,6 +214,8 @@ export function apiEnMemoire(scenario: ScenarioEnMemoire = {}): ApiEnMemoire {
       appels.push({ rpc, args });
       const rendre = (v: unknown) => v as T;
       switch (rpc) {
+        case "conseil.exigerEnvoiDeTexte":
+          return rendre([]);
         case "conseil.exigerBudget":
           return rendre({ depense: "0", plafond: "10" });
         case "conversations.ouvrirNouvelle":

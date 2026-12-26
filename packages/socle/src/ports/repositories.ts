@@ -7042,6 +7042,23 @@ export interface PlafondPropre {
   depuis: string;
 }
 
+/** Ce qu'un dossier laisse partir vers une IA hébergée à l'étranger. */
+export type NiveauDEnvoi = "aucun" | "texte" | "texte_et_image";
+
+/** Un dossier dont l'envoi à l'étranger est réglé à part. */
+export interface EnvoiPropre {
+  organisation_id: string;
+  nom: string;
+  niveau: NiveauDEnvoi;
+  depuis: string;
+}
+
+/** Le réglage commun de l'envoi à l'étranger, et les dossiers réglés à part. */
+export interface EnvoisALEtranger {
+  defaut: { niveau: NiveauDEnvoi; depuis: string };
+  propres: EnvoiPropre[];
+}
+
 /** Trente jours de réponses de l'assistant, en nombres seulement. */
 export interface QualiteDeLAssistant {
   justes: number;
@@ -7483,6 +7500,13 @@ export interface TourRepository {
     motif: string,
   ): Promise<SeuilDeLecture[]>;
   depenseIaDuMois(): Promise<DepenseIaDuMois>;
+  envois(): Promise<EnvoisALEtranger>;
+  /** `organisationId` nul règle le défaut ; `niveau` nul rend un dossier à ce défaut. */
+  reglerEnvoiDeLaLecture(
+    organisationId: string | null,
+    niveau: NiveauDEnvoi | null,
+    motif: string,
+  ): Promise<NiveauDEnvoi>;
   plafondsPropres(): Promise<PlafondPropre[]>;
   /** Baisser le plafond de dépense d'une organisation, jamais au-dessus du général. */
   reglerPlafondPropre(

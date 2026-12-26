@@ -2906,6 +2906,8 @@ export const fr = {
     "Cet arbitrage a déjà été décidé, peut-être depuis un autre poste : la file se relit.",
   "refus.arbitrage.reponse_envoyee": "Une réponse déjà envoyée ne s’écarte pas.",
   "refus.charge.reponse_invalide": "Cette réponse n’est pas admise pour cette question.",
+  "refus.ia.envoi_ferme":
+    "Pour ce dossier, rien ne part vers une IA à l'étranger : Malica lit les pièces, mais ne rédige pas et ne répond pas.",
   "refus.ia.tarif_absent": "Aucun tarif en vigueur pour le modèle {modele} (rôle {role}).",
   "refus.designation.saisie":
     "Réglage incomplet : un rang (principal ou repli), un rôle, une période (jour ou mois), un plafond positif et un motif.",
@@ -5001,6 +5003,19 @@ export const fr = {
   "tour.depense.col.appels": "Appels",
   "tour.depense.col.echecs": "Échecs",
   "tour.depense.col.latence": "Temps moyen",
+  "tour.menu.envoi": "Envoi à l'étranger",
+  "tour.envoi.tous": "Ce qui part vers une IA à l'étranger",
+  "tour.envoi.aide":
+    "Pour tous les dossiers : lecture, carte fiscale, assistant, conseil et procès-verbaux.",
+  "tour.envoi.texte_et_image": "Texte et images",
+  "tour.envoi.texte_et_image.effet": "Tout fonctionne.",
+  "tour.envoi.texte": "Texte seulement",
+  "tour.envoi.texte.effet": "Aucune image ne part : une photo difficile se lit moins bien.",
+  "tour.envoi.aucun": "Rien",
+  "tour.envoi.aucun.effet":
+    "Malica lit seule. L'assistant, le conseil et la rédaction des procès-verbaux s'arrêtent.",
+  "tour.envoi.propres": "Dossiers réglés à part",
+  "tour.envoi.rendre": "Suivre le réglage commun",
   "tour.plafondPropre.titre": "Plafond propre à une organisation",
   "tour.plafondPropre.aide": "Il peut baisser le plafond général, jamais le relever.",
   "tour.plafondPropre.plafond": "Plafond par mois (USD)",

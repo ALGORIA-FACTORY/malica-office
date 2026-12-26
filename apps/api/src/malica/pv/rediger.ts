@@ -29,6 +29,7 @@
  */
 import { MESSAGES, type Locale } from "@malica/socle/messages";
 import type { AppelApi } from "../appel-local.ts";
+import { dossiersFermes } from "../avant-un-appel.ts";
 import { arreteDuCumul, debutDExercice } from "@malica/socle/exercice";
 import { A_TRAITER } from "@malica/socle/statut-d-envoi";
 import { lireSections, misEnForme, texteDesSections } from "./redaction.ts";
@@ -418,11 +419,14 @@ export async function redigerLePv(
   const ton = reglages.ton;
 
   const apiKey = process.env["DEEPSEEK_API_KEY"];
-  if (!apiKey) {
+  // Rien ne part pour ce client, ou pour la comptabilité qui rédige : le PV garde ses chiffres et
+  // s'écrit à la main, comme sans modèle.
+  const ferme = (await dossiersFermes(api, [pv.cabinetTenantId, pv.clientTenantId])).size > 0;
+  if (!apiKey || ferme) {
     const sansTexte = await api.rpc<PvReunion>("collab", "pvEnregistrer", [
       { id: pv.id, chiffres, ton, sections: [], redigeParMalica: false },
     ]);
-    return { ok: false, raison: "indisponible", pv: sansTexte };
+    return { ok: false, raison: ferme ? "envoi_ferme" : "indisponible", pv: sansTexte };
   }
 
   // Avant tout appel payant : la base dit si le plafond du mois le permet pour le
