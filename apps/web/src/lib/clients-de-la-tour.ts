@@ -41,7 +41,7 @@ function offertEnCours(p: PmeDeLaTour): PeriodeOfferte | null {
 
 /** L'offre servie aujourd'hui, et celle du client quand une autre lui est offerte. */
 export function offreServie(p: PmeDeLaTour): { offre: string | null; sienne: string | null } {
-  const offerte = offertEnCours(p)?.offre ?? p.offre_libelle;
+  const offerte = p.offert?.servie ?? p.offre_libelle;
   return {
     offre: offerte,
     sienne: offerte === p.offre_libelle ? null : p.offre_libelle,

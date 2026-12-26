@@ -552,7 +552,11 @@ describe("Tour › PME et leurs abonnements", () => {
   it("une durée offerte se lit dans la fiche et s'arrête, sauf pendant un essai", async () => {
     const offert = {
       arretable: true,
-      periodes: [{ du: "2026-12-26", au: "2027-01-25", offre: "Premium", en_cours: true }],
+      servie: "Premium",
+      periodes: [
+        { du: "2026-12-20", au: "2027-01-25", offre: "Team", en_cours: true },
+        { du: "2026-12-26", au: "2027-01-25", offre: "Premium", en_cours: true },
+      ],
     };
     donnees.clients.pme = [pme("p1", "Alpha", { offert })];
     adresse.search = { pme: "p1" };

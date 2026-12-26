@@ -431,6 +431,7 @@ describe("la tour voit ses clients, et personne d'autre", { skip: !ADMIN }, () =
       const effet = faits[0]!.ok && "du" in faits[0]!.effet ? faits[0]!.effet : null;
       assert.deepEqual(await offert(), {
         arretable: true,
+        servie: effet!.offre,
         periodes: [{ du: effet!.du, au: effet!.au, offre: effet!.offre, en_cours: true }],
       });
       const p = (await tour.clients(db)).pme.find((x) => x.id === m.pmeDirecte)!;
@@ -499,6 +500,33 @@ describe("la tour voit ses clients, et personne d'autre", { skip: !ADMIN }, () =
         "22023",
         "un package a toujours ses deux dates",
       );
+    });
+  });
+
+  it("deux offres données se chevauchent : la liste nomme la plus haute, celle dont les droits servent", async () => {
+    await aBlanc(async (db, m) => {
+      await sous(db, m.operateur);
+      const { rows } = await db.query<{ du: string; demain: string; au: string }>(
+        `select j::text as du, (j + 1)::text as demain, (j + 60)::text as au
+           from plateforme.jour_de_la_plateforme() j`,
+      );
+      const { du, demain, au } = rows[0]!;
+      const servie = async (offre: string, premier: string) => {
+        const [r] = await tour.avantagesAccorder(
+          db,
+          [m.licenceDirecte],
+          { geste: "package", offre, du: premier, jusqu_au: au },
+          "Geste",
+          randomUUID(),
+        );
+        assert.equal(r!.ok, true, JSON.stringify(r));
+        return (await tour.clients(db)).pme.find((x) => x.id === m.pmeDirecte)!.offert!;
+      };
+      assert.equal((await servie("team", du)).servie, "Team");
+      assert.equal((await servie("premium", demain)).servie, "Team", "demain ne sert pas encore");
+      const offert = await servie("premium", du);
+      assert.equal(offert.servie, "Premium");
+      assert.equal(offert.periodes.length, 3, "chaque don reste lisible");
     });
   });
 

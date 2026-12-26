@@ -6756,6 +6756,8 @@ export interface PmeDeLaTour {
 export interface OffertParLaTour {
   /** Faux pendant un essai : un essai prolongé ne se raccourcit pas. */
   arretable: boolean;
+  /** L'offre servie aujourd'hui, la plus haute de celles qui courent ; `null` : rien ne court encore. */
+  servie: string | null;
   /** De la première à la dernière ; au moins une. */
   periodes: PeriodeOfferte[];
 }

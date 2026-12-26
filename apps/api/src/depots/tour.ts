@@ -225,12 +225,19 @@ export const tour = {
            cross join lateral (
              select case when count(*) > 0 then jsonb_build_object(
                       'arretable', le.essai_fin is null,
+                      -- Des offres données peuvent se chevaucher : la plus haute sert, comme les droits.
+                      'servie', (array_agg(coalesce(d.libelle, l.offre_libelle) order by d.rang desc nulls last)
+                                 filter (where v.du <= j.jour))[1],
                       'periodes', jsonb_agg(jsonb_build_object(
                         'du', v.du, 'au', v.fin - 1, 'en_cours', v.du <= j.jour,
-                        'offre', coalesce((ref.offre_a(v.offre_code, v.du)).libelle, l.offre_libelle))
+                        'offre', coalesce(o_v.libelle, l.offre_libelle))
                         order by v.du, v.capacite desc, v.fin)) end as offert
                from facturation.periodes_offertes_v v
                cross join (select plateforme.jour_de_la_plateforme() as jour) j
+               left join lateral ref.offre_a(v.offre_code, v.du) o_v on true
+               -- L'offre donnée ne compte que si elle dépasse celle du client.
+               left join lateral (select o_v.libelle, o_v.rang
+                                   where o_v.rang > coalesce((ref.offre_a(l.offre_code, j.jour)).rang, 0)) d on true
               where v.licence_id = lo.licence_id and v.fin > j.jour) g
           where o.kind = 'pme' and o.archived_at is null and (select app.is_platform())
           order by o.name, o.id`,
