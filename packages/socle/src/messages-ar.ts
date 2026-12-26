@@ -327,7 +327,7 @@ export const ar: Dict = {
   "pme.refus.piece_personnelle":
     "هذه الوثيقة خاصة. أضفها إلى المؤسسة لقراءتها؛ إرسالها للمحاسبة عملية مستقلة.",
   "refus.piece.rappelEnAttente": "طُلب من المحاسبة استرجاع هذه الوثيقة: انتظر ردّها.",
-  "refus.licence.transmission": "الإرسال موقوف: دفعة من اشتراككم متأخرة.",
+  "refus.licence.transmission": "الإرسال موقوف: اشتراككم غير مُحدَّث.",
   "refus.licence.export": "التصدير موقوف: اشتراك هذا الملف غير مسدَّد.",
   "refus.journal.immuable": "لا يُعاد كتابة قيد اليومية ولا يُحذف: يُسجَّل بدلًا منه واقعة مؤرخة.",
   "refus.place.comptable_prise":

@@ -355,8 +355,7 @@ export const fr = {
     "Cette pièce est privée. Ajoutez-la à la société pour permettre sa lecture ; l’envoi à la comptabilité est une action distincte.",
   "refus.piece.rappelEnAttente":
     "Le retour de cette pièce est demandé à la comptabilité : attendez sa réponse.",
-  "refus.licence.transmission":
-    "Transmission suspendue : un paiement de votre abonnement est en retard.",
+  "refus.licence.transmission": "Transmission suspendue : votre abonnement n'est pas à jour.",
   "refus.licence.export": "Export suspendu : l'abonnement de ce dossier n'est pas à jour.",
   "refus.journal.immuable":
     "Une écriture du journal ne se réécrit ni ne s'efface : on inscrit un fait daté.",

@@ -142,4 +142,29 @@ describe("une demande due qui ferme le dossier", { skip: !ADMIN }, () => {
       );
     });
   });
+
+  it("la prolongation suit la dette : la demande que le passage du jour remplace garde son délai", async () => {
+    await aBlanc(async (db) => {
+      const f = await unePmeFermeePourImpaye(db);
+      const terme = await jourDe(db, 30);
+      await porte(db, f.s.operateur, "select plateforme.demande_prolonger($1, $2::date, $3) as r", [
+        f.demande,
+        terme,
+        "Client en déplacement, paiement en ligne annoncé",
+      ]);
+      // Passé le délai de la tour (compté ici depuis la naissance de la licence, ce jour), le devis
+      // porte le jour : chaque passage remplace la demande.
+      for (const n of [15, 16]) await passer(db, await jourDe(db, n));
+      await db.query("reset role");
+      const { rows } = await db.query<{ demande_id: string; dernier_jour: string }>(
+        `select demande_id, (ferme_le - 1)::text as dernier_jour
+           from facturation.demande_due_ouverte($1)`,
+        [f.pme.licence],
+      );
+      assert.equal(rows.length, 1);
+      assert.notEqual(rows[0]!.demande_id, f.demande, "le passage du jour a remplacé la demande");
+      assert.equal(rows[0]!.dernier_jour, terme, "le délai accordé tient jusqu'à son terme");
+      assert.equal(await dossierOuvert(db, f.pme.tenant), true, "le dossier reste ouvert");
+    });
+  });
 });

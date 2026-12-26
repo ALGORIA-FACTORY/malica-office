@@ -340,7 +340,7 @@ export const en: Dict = {
     "This document is private. Add it to the company to allow reading; sending it to the accountant is a separate action.",
   "refus.piece.rappelEnAttente":
     "A return of this document has been requested from the accountant: wait for their answer.",
-  "refus.licence.transmission": "Sending suspended: a payment on your subscription is overdue.",
+  "refus.licence.transmission": "Sending suspended: your subscription is not up to date.",
   "refus.licence.export": "Export suspended: this client's subscription is not up to date.",
   "refus.journal.immuable":
     "A journal entry is never rewritten or deleted: a dated fact is recorded instead.",
