@@ -4,7 +4,7 @@
 -- Demande du dirigeant du 26 décembre 2026 : quand le moteur a besoin d'une IA, Google doit
 -- pouvoir répondre. Trois besoins, trois réglages de la tour :
 --
---   relire une image   `plateforme.reglages_lecteur_google` (20261231696000) ;
+--   relire une image   `plateforme.reglages_lecteur_google` (20261231699000) ;
 --   lire une zone      `plateforme.reglages_zones`, ouvert à Gemini depuis le 10 décembre ;
 --   désigner un champ  `plateforme.reglages_designation`, ouvert ICI.
 --
