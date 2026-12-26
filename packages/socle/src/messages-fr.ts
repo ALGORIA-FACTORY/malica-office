@@ -5270,6 +5270,7 @@ export const fr = {
   "tour.don.places#one": "1 place",
   "tour.don.places#other": "{count} places",
   "tour.don.lectures.nombre": "{n} lectures",
+  "tour.don.arreter": "Arrêter",
   "tour.don.quoi": "Que donner ?",
   "tour.don.package": "Un package",
   "tour.don.package.aide": "Une offre complète, du… au…",

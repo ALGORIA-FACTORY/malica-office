@@ -48,6 +48,11 @@ create policy places_offertes_lire on facturation.places_offertes
 create policy societes_offertes_lire on facturation.societes_offertes
   for select to authenticated
   using ((select app.is_platform()) or tenant_id in (select app.member_orgs()));
+-- Le relecteur de nuit n'y a aucune affaire, comme pour les autres tables d'une société.
+create policy service_hors_perimetre on facturation.societes_offertes
+  as restrictive for select to authenticated using ((select app.service()) is null);
+create trigger service_hors_perimetre before insert or update or delete on facturation.societes_offertes
+  for each statement execute function app.service_hors_perimetre();
 
 -- ---------------------------------------------------------------- 2. compter : ce qui sert, ce qui se paie
 create or replace view facturation.places_v with (security_invoker = true) as

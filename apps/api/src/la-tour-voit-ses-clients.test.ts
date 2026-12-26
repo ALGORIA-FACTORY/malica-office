@@ -454,6 +454,17 @@ describe("la tour voit ses clients, et personne d'autre", { skip: !ADMIN }, () =
     });
   });
 
+  it("sans émetteur désigné, la liste des clients se lit quand même", async () => {
+    await aBlanc(async (db, m) => {
+      await db.query("reset role");
+      await db.query("set local session_replication_role = replica");
+      await db.query("delete from facturation.emetteurs");
+      await db.query("set local session_replication_role = origin");
+      await sous(db, m.operateur);
+      assert.ok((await tour.clients(db)).pme.some((p) => p.id === m.pmeDirecte));
+    });
+  });
+
   it("donner un package et l'essai d'une offre : par le dépôt, la liste dit l'offre servie", async () => {
     await aBlanc(async (db, m) => {
       await sous(db, m.operateur);

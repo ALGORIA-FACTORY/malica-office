@@ -257,7 +257,7 @@ create function plateforme.abonnements_couverts()
  set search_path to ''
 as $function$
 declare
-  v_jour date := facturation.jour_de_la_plateforme();
+  v_jour date := plateforme.jour_de_la_plateforme();
 begin
   if not app.is_platform() then
     raise exception 'refus.reserve.plateforme' using errcode = '42501';

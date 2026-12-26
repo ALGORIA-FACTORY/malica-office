@@ -4894,6 +4894,7 @@ export const ar: Dict = {
   "tour.don.places#one": "مقعد واحد",
   "tour.don.places#other": "المقاعد: {count}",
   "tour.don.lectures.nombre": "القراءات: {n}",
+  "tour.don.arreter": "إيقاف",
   "tour.don.quoi": "ماذا تمنح؟",
   "tour.don.package": "باقة",
   "tour.don.package.aide": "عرض كامل، من… إلى…",

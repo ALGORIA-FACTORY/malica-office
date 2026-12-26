@@ -5134,6 +5134,7 @@ export const en: Dict = {
   "tour.don.places#one": "1 seat",
   "tour.don.places#other": "{count} seats",
   "tour.don.lectures.nombre": "{n} reads",
+  "tour.don.arreter": "Stop",
   "tour.don.quoi": "What to give?",
   "tour.don.package": "A package",
   "tour.don.package.aide": "A full plan, from… to…",

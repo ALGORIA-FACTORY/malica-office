@@ -75,9 +75,8 @@ function donsPossibles(pme: PmeDeLaTour): readonly GesteDAvantage[] {
 
 /** Les autres gestes que l'état de la licence permet, celui qu'on vient faire d'abord. */
 function gestesPossibles(pme: PmeDeLaTour): Geste[] {
-  const arreter: Geste[] = pme.offert?.arretable ? ["arreter"] : [];
   if (pme.statut === "resiliee") return ["archiver"];
-  return [...arreter, pme.statut === "suspendue" ? "reprendre" : "suspendre", "archiver"];
+  return [pme.statut === "suspendue" ? "reprendre" : "suspendre", "archiver"];
 }
 
 export function FicheDeLaPme({ pme, fermer }: { pme: PmeDeLaTour; fermer: () => void }) {
@@ -154,20 +153,6 @@ export function FicheDeLaPme({ pme, fermer }: { pme: PmeDeLaTour; fermer: () => 
         ))}
       </dl>
 
-      {pme.offert ? (
-        <ul data-offert className="space-y-1 border border-border px-3 py-2.5 text-[12.5px]">
-          {pme.offert.periodes.map((o) => (
-            <li key={`${o.du} ${o.au} ${o.offre}`}>
-              {t("tour.offert.dates", {
-                offre: o.offre,
-                du: dateCourte(o.du, locale),
-                au: dateCourte(o.au, locale),
-              })}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-
       {pme.licence_id ? (
         <Gerer pme={pme} licence={pme.licence_id} />
       ) : (
@@ -185,7 +170,9 @@ function Gerer({ pme, licence }: { pme: PmeDeLaTour; licence: string }) {
   const gestes = gestesPossibles(pme);
   const [voulu, setGeste] = useState<Geste | null>(null);
   // Après une suspension, « Suspendre » cède la place à « Reprendre ».
-  const geste = voulu && gestes.includes(voulu) ? voulu : null;
+  const arretable = pme.offert?.arretable === true;
+  const geste =
+    voulu && (gestes.includes(voulu) || (voulu === "arreter" && arretable)) ? voulu : null;
   const [motif, setMotif] = useState("");
   const [retour, setRetour] = useState<{ ok: boolean; texte: string } | null>(null);
   // Une société archivée sort de la liste : la liste ne se rafraîchit qu'à la fermeture de la fiche,
@@ -226,8 +213,83 @@ function Gerer({ pme, licence }: { pme: PmeDeLaTour; licence: string }) {
       setRetour({ ok: false, texte: texteDeLErreur(e, OU, t("common.error")) }),
   });
 
+  const choisir = (g: Geste) => {
+    setGeste(g);
+    setRetour(null);
+  };
+  const formulaire = geste ? (
+    <form
+      className="space-y-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (motif.trim() !== "") agir.mutate(geste);
+      }}
+    >
+      {geste === "archiver" || geste === "arreter" ? (
+        <p className="text-[12.5px] text-muted-foreground">
+          {t(
+            geste === "archiver"
+              ? "tour.geste.archiver.explication"
+              : "tour.geste.arreter.explication",
+          )}
+        </p>
+      ) : null}
+      <MotifDuGeste motif={motif} setMotif={setMotif} />
+      <button
+        type="submit"
+        disabled={motif.trim() === "" || agir.isPending}
+        className={cn(
+          "h-11 w-full bg-foreground px-4 text-[13px] font-medium text-background disabled:opacity-40",
+          FOCUS,
+        )}
+      >
+        {agir.isPending ? t("common.loading") : t(GESTES[geste].confirmer)}
+      </button>
+    </form>
+  ) : null;
+  const verdict = retour ? (
+    <p
+      role={retour.ok ? "status" : "alert"}
+      className={cn("text-[12.5px]", retour.ok ? "text-etat-ok" : "text-etat-stop")}
+    >
+      {retour.texte}
+    </p>
+  ) : null;
+
   return (
     <>
+      {pme.offert ? (
+        <section data-offert className="space-y-3 border border-border px-3 py-2.5 text-[12.5px]">
+          <div className="flex items-center gap-3">
+            <ul className="min-w-0 flex-1 space-y-1">
+              {pme.offert.periodes.map((o) => (
+                <li key={`${o.du} ${o.au} ${o.offre}`}>
+                  {t("tour.offert.dates", {
+                    offre: o.offre,
+                    du: dateCourte(o.du, locale),
+                    au: dateCourte(o.au, locale),
+                  })}
+                </li>
+              ))}
+            </ul>
+            {arretable && geste !== "arreter" ? (
+              <button
+                type="button"
+                onClick={() => choisir("arreter")}
+                className={cn("h-11 border border-border bg-card px-3 hover:bg-accent", FOCUS)}
+              >
+                {t("tour.don.arreter")}
+              </button>
+            ) : null}
+          </div>
+          {geste === "arreter" ? (
+            <>
+              {formulaire}
+              {verdict}
+            </>
+          ) : null}
+        </section>
+      ) : null}
       {archivee ? null : <FormulaireDAvantage pme={[pme]} gestes={donsPossibles(pme)} />}
 
       <section aria-labelledby="gerer-titre" className="space-y-3">
@@ -247,49 +309,10 @@ function Gerer({ pme, licence }: { pme: PmeDeLaTour; licence: string }) {
                 libelle: t(GESTES[g].libelle),
               }))}
               choisi={geste}
-              choisir={(g) => {
-                setGeste(g);
-                setRetour(null);
-              }}
+              choisir={choisir}
             />
-            {geste ? (
-              <form
-                className="space-y-3"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (motif.trim() !== "") agir.mutate(geste);
-                }}
-              >
-                {geste === "archiver" || geste === "arreter" ? (
-                  <p className="text-[12.5px] text-muted-foreground">
-                    {t(
-                      geste === "archiver"
-                        ? "tour.geste.archiver.explication"
-                        : "tour.geste.arreter.explication",
-                    )}
-                  </p>
-                ) : null}
-                <MotifDuGeste motif={motif} setMotif={setMotif} />
-                <button
-                  type="submit"
-                  disabled={motif.trim() === "" || agir.isPending}
-                  className={cn(
-                    "h-11 w-full bg-foreground px-4 text-[13px] font-medium text-background disabled:opacity-40",
-                    FOCUS,
-                  )}
-                >
-                  {agir.isPending ? t("common.loading") : t(GESTES[geste].confirmer)}
-                </button>
-              </form>
-            ) : null}
-            {retour ? (
-              <p
-                role={retour.ok ? "status" : "alert"}
-                className={cn("text-[12.5px]", retour.ok ? "text-etat-ok" : "text-etat-stop")}
-              >
-                {retour.texte}
-              </p>
-            ) : null}
+            {geste === "arreter" ? null : formulaire}
+            {geste === "arreter" ? null : verdict}
           </>
         )}
       </section>

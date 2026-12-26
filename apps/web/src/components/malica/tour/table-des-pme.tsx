@@ -153,7 +153,7 @@ export function TableDesPme({
               </span>
               <span className="col-span-2 flex items-end gap-4 md:col-span-1 md:block">
                 <Consommation lues={p.lectures_consommees} droit={p.lectures_droit} />
-                <span className="num text-[12px] text-muted-foreground md:hidden">
+                <span className="num whitespace-nowrap text-[12px] text-muted-foreground md:hidden">
                   {p.couvert_au
                     ? t("tour.jusquau", { date: dateCourte(p.couvert_au, locale) })
                     : ""}

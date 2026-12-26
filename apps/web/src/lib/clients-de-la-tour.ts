@@ -35,7 +35,7 @@ export function etatDeLaPme(p: PmeDeLaTour): EtatDuClient {
 }
 
 /** Ce que la tour offre à cette PME aujourd'hui, ou `null`. */
-export function offertEnCours(p: PmeDeLaTour): PeriodeOfferte | null {
+function offertEnCours(p: PmeDeLaTour): PeriodeOfferte | null {
   return p.offert?.periodes.find((o) => o.en_cours) ?? null;
 }
 

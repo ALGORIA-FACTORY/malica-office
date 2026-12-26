@@ -561,9 +561,9 @@ describe("Tour › PME et leurs abonnements", () => {
     // La liste dit l'offre servie, et celle du client.
     expect(document.querySelector('[data-pme="p1"]')!.textContent).toContain("Premium (Solo)");
     expect(fiche.getByText(/tour.offert.dates .*Premium/)).toBeTruthy();
-    fireEvent.click(fiche.getByRole("radio", { name: "tour.geste.arreter" }));
+    fireEvent.click(fiche.getByRole("button", { name: "tour.don.arreter" }));
     expect(fiche.getByText("tour.geste.arreter.explication")).toBeTruthy();
-    fireEvent.change(fiche.getAllByLabelText("common.motif").at(-1)!, {
+    fireEvent.change(fiche.getAllByLabelText("common.motif")[0]!, {
       target: { value: "Erreur" },
     });
     fireEvent.click(fiche.getByRole("button", { name: "tour.geste.arreter" }));
@@ -573,7 +573,7 @@ describe("Tour › PME et leurs abonnements", () => {
     donnees.clients.pme = [pme("p1", "Alpha", { offert: { ...offert, arretable: false } })];
     monter(ecran(Pme));
     const essai = within(await screen.findByRole("dialog"));
-    expect(essai.queryByRole("radio", { name: "tour.geste.arreter" })).toBeNull();
+    expect(essai.queryByRole("button", { name: "tour.don.arreter" })).toBeNull();
   });
 
   it("en lot : la sélection suit le filtre d'offre, un abonnement partagé ne part qu'une fois, un refus se lit", async () => {
