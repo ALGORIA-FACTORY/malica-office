@@ -877,6 +877,8 @@ interface EntreeDuJournal {
   passe: { latencyMs: number; tokensIn: number | null; tokensOut: number | null };
   status: "ok" | "degraded" | "error";
   erreur: string | null;
+  /** Coupé en route : la base estime ses jetons. */
+  coupe?: boolean;
 }
 
 /** Les lignes du cache d'un appel à Claude, chacune à son tarif. */
@@ -920,6 +922,7 @@ function lignesDesAppels(appels: readonly AppelPaye[]): EntreeDuJournal[] {
         passe: a,
         status: "error" as const,
         erreur: `appel.perdu: ${a.perdu ?? "lecture_non_rendue"}`,
+        coupe: a.coupe ?? false,
       },
       ...lignesDuCache(agent, a.modele, a.cache),
     ];
@@ -995,7 +998,7 @@ async function journaliser(
   entrees: readonly EntreeDuJournal[],
 ) {
   return Promise.all(
-    entrees.map(({ agent, model, role, passe, status, erreur }) =>
+    entrees.map(({ agent, model, role, passe, status, erreur, coupe }) =>
       api
         .rpc<string | null>("capture", "journaliserAgent", [
           {
@@ -1009,6 +1012,7 @@ async function journaliser(
             tokensOut: passe.tokensOut,
             pieceId,
             erreur,
+            coupe: coupe ?? false,
           },
         ])
         .then(
