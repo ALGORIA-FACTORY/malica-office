@@ -246,6 +246,16 @@ describe("la lecture d'une pièce se suit", { skip: !BASE_CONFIGUREE }, () => {
     };
   };
 
+  /** Le même, dans un dossier qui a coupé la relecture de nuit : le rattrapage part tout de suite. */
+  const sansLaNuit = (): AppelApi => {
+    const observe = enObservation();
+    return {
+      ...observe,
+      rpc: async <T>(depot: string, methode: string, args?: unknown[]): Promise<T> =>
+        methode === "relectureDeNuit" ? (false as T) : observe.rpc<T>(depot, methode, args),
+    };
+  };
+
   /** Le téléphone : la pièce s'enregistre, puis ses octets partent, sous SA trace. */
   async function capturer(cle: string, trace: string): Promise<string> {
     const appeler = (chemin: string, init: RequestInit) =>
@@ -438,7 +448,7 @@ describe("la lecture d'une pièce se suit", { skip: !BASE_CONFIGUREE }, () => {
     const piece = await capturer("rattrapage", trace);
     const modele = lecteurs([() => partielle("qwen-vl-ocr"), () => complete("PP-OCR")]);
 
-    await lireSous(trace, piece, modele, enObservation());
+    await lireSous(trace, piece, modele, sansLaNuit());
 
     const lignes = await attendreLEtape(piece, "persistance");
     assert.equal(modele.appels, 2);

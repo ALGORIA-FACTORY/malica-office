@@ -99,7 +99,7 @@ export async function saisirLaClotureDEssai(
 }
 
 /**
- * La tour ouvre la relecture de nuit (livrée coupée) le temps d'une épreuve : sans elle,
+ * La tour ouvre la relecture de nuit le temps d'une épreuve : sans elle,
  * `app.relecture_de_nuit` ne programme rien, quel que soit le réglage du dossier (audit de
  * durcissement du 16 décembre 2026, piège 3a). Rend une fonction qui redonne à la tour
  * l'état qu'elle avait. Le réglage est une suite de décisions : une ligne de plus, la
