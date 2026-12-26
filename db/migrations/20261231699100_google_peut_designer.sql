@@ -179,19 +179,28 @@ begin
                  and p.effective_from <= current_date
                  and (p.effective_to is null or p.effective_to >= current_date)
                order by p.model, p.role, p.effective_from desc) m),
-    -- Le mois civil : sans IA (le Sudoku a tout prouvé), et par un modèle.
+    -- Le mois civil, en PIÈCES : une pièce relue ne compte qu'une fois, par sa dernière lecture
+    -- aboutie — sans IA (le Sudoku a tout prouvé), ou par un modèle. Une lecture dont la pièce a été
+    -- effacée compte pour elle-même.
     'mois', (
       select jsonb_build_object(
-               'sans_ia', count(*) filter (where exists (
-                 select 1 from agents.model_pricing x
-                  where x.model = r.model and x.provider = 'interne' and x.role = 'sudoku')),
-               'par_modele', count(*) filter (where r.status in ('ok', 'degraded') and exists (
-                 select 1 from agents.model_pricing x
-                   join app.fournisseurs_de_designation() f on f.fournisseur = x.provider
-                  where x.model = r.model)))
-        from agents.agent_runs r
-       where r.agent = 'malica.lecture.designation'
-         and r.created_at >= date_trunc('month', now())),
+               'sans_ia', count(*) filter (where d.sans_ia),
+               'par_modele', count(*) filter (where not d.sans_ia))
+        from (select distinct on (coalesce(r.piece_id, r.id)) l.sans_ia
+                from agents.agent_runs r
+                cross join lateral (
+                  select exists (
+                           select 1 from agents.model_pricing x
+                            where x.model = r.model and x.provider = 'interne'
+                              and x.role = 'sudoku') as sans_ia,
+                         r.status in ('ok', 'degraded') and exists (
+                           select 1 from agents.model_pricing x
+                             join app.fournisseurs_de_designation() f on f.fournisseur = x.provider
+                            where x.model = r.model) as par_modele) l
+               where r.agent = 'malica.lecture.designation'
+                 and r.created_at >= date_trunc('month', now())
+                 and (l.sans_ia or l.par_modele)
+               order by coalesce(r.piece_id, r.id), r.created_at desc, r.id desc) d),
     'bascules', (
       select coalesce(jsonb_agg(jsonb_build_object(
                'le', b.created_at, 'modele', b.model, 'statut', b.status,

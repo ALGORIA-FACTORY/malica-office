@@ -344,6 +344,54 @@ describe("la chaîne de désignation, en base", { skip: !ADMIN }, () => {
     });
   });
 
+  it("une pièce relue ne compte qu'une fois, par sa dernière lecture aboutie", async () => {
+    await aBlanc(async (db, m) => {
+      await sous(db, m.operateur);
+      type Mois = { mois: { sans_ia: number; par_modele: number } };
+      const avant = (await tour.designation(db)) as Mois;
+      await sous(db, m.dirigeant, true);
+      await db.query("reset role");
+      const piece = async (nom: string) => {
+        const { rows } = await db.query<{ id: string }>(
+          `insert into capture.pieces
+             (tenant_id, source, vis, storage_path, idempotency_key, created_by)
+           values ($1, 'pdf', 'personnel', $2, $2, $3) returning id`,
+          [m.pme, nom, m.dirigeant],
+        );
+        return rows[0]!.id;
+      };
+      // Du plus ancien au plus récent, dans le mois civil : le journal s'écrit, il ne se corrige pas.
+      const lire = async (id: string, lectures: ReadonlyArray<readonly [string, string]>) => {
+        for (const [i, [modele, statut]] of lectures.entries())
+          await db.query(
+            `insert into agents.agent_runs
+               (tenant_id, piece_id, agent, model, sovereign, status, created_by, created_at)
+             values ($1, $2, 'malica.lecture.designation', $3, false, $4, $5,
+                     date_trunc('month', now()) + make_interval(secs => $6))`,
+            [m.pme, id, modele, statut, m.dirigeant, i],
+          );
+      };
+      const haiku = "claude-haiku-5-5";
+      await lire(await piece("relue-deux-fois.jpg"), [
+        [haiku, "ok"],
+        [haiku, "ok"],
+      ]);
+      await lire(await piece("puis-prouvee.jpg"), [
+        [haiku, "ok"],
+        ["sudoku", "ok"],
+        [haiku, "error"],
+      ]);
+      await sous(db, m.operateur);
+      const apres = (await tour.designation(db)) as Mois;
+      assert.equal(apres.mois.par_modele - avant.mois.par_modele, 1, "relue deux fois, une pièce");
+      assert.equal(
+        apres.mois.sans_ia - avant.mois.sans_ia,
+        1,
+        "la dernière lecture aboutie compte",
+      );
+    });
+  });
+
   it("une bascule inscrite au journal se voit dans la tour, avec son motif", async () => {
     await aBlanc(async (db, m) => {
       await sous(db, m.dirigeant, true);
