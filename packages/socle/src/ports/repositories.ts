@@ -14,6 +14,7 @@ import type {
  * aucune requête, aucun nom de table, aucun SQL au-delà de cette frontière.
  */
 
+import type { Dit } from "../phrase.ts";
 import type { EtatDeLaRevue } from "../etat-de-la-revue.ts";
 import type { AlerteDeLecture } from "../alerte-de-lecture.ts";
 import type { RaisonDeLecture } from "../lecture-par-champ.ts";
@@ -2750,6 +2751,8 @@ export type PropositionDePiece = (
   | {
       ok: false;
       raison: string;
+      /** La raison par ses clés, que l'écran dit dans la langue de la personne. */
+      dites?: readonly Dit[];
       verdict?: string;
       verdictCode?: CodeVerdict | null;
       /** Les codes des contrôles en défaut (`sens_de_la_piece`…), quand le verdict bloque. */
@@ -3433,7 +3436,13 @@ export interface ControlesComptables {
   pieceId: string;
   analyseId: string;
   aJour: boolean;
-  controles: Array<{ code: string; statut: string; motif: string }>;
+  controles: Array<{
+    code: string;
+    statut: string;
+    motif: string;
+    /** Le motif par ses clés ; absent, le jugement date d'avant elles. */
+    dites?: readonly Dit[] | undefined;
+  }>;
 }
 
 /** Une sortie de la bibliothèque : une impression ou un téléchargement, numéroté. */

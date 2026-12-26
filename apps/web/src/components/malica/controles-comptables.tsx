@@ -11,6 +11,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CircleCheck, CircleHelp, TriangleAlert } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { libelleDuControle } from "@/lib/champ-lisible";
+import { direLeJugement } from "@/lib/dire-le-jugement";
 import { office } from "@/verticals/malica-office/composition";
 
 export function ControlesComptables({
@@ -20,7 +21,7 @@ export function ControlesComptables({
   cabinetId: string;
   pieceId: string;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const analyse = useQuery({
     queryKey: ["cab-controles", cabinetId, pieceId],
     queryFn: () => office().supervision.controlesPiece(cabinetId, pieceId),
@@ -57,7 +58,7 @@ export function ControlesComptables({
                 )}
                 <div>
                   <strong>{libelleDuControle(c.code, t)}</strong>
-                  <p>{c.motif}</p>
+                  <p>{direLeJugement(c.dites, c.motif, { t, locale })}</p>
                 </div>
               </li>
             ))}

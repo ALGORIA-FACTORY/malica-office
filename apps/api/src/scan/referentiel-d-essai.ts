@@ -42,7 +42,10 @@ export const DROITS_D_ESSAI: Array<FiscalCharge & { documentKind: Sens }> =
 
 export const PARAMETRES_D_ESSAI = RELEVE_D_ESSAI.parametres;
 
-export const MENTIONS_D_ESSAI = RELEVE_D_ESSAI.mentions.map((code) => ({ code, libelle: code }));
+export const MENTIONS_D_ESSAI = RELEVE_D_ESSAI.mentions.map((code) => ({
+  code,
+  libelle: { fr: code, en: code, ar: code },
+}));
 
 export const TYPES_D_ESSAI = RELEVE_D_ESSAI.typesQuiPortentUneEcriture.map((code) => ({
   code,

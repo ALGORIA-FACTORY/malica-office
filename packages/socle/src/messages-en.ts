@@ -5,9 +5,11 @@
 
 import type { Dict } from "./messages-fr.ts";
 import { enBibliotheque } from "./messages-bibliotheque-en.ts";
+import { enJugement } from "./messages-jugement-en.ts";
 
 export const en: Dict = {
   ...enBibliotheque,
+  ...enJugement,
   "cab.design.commencer": "Start reviewing",
   "cab.design.aucunResultat": "No matching documents",
   "cab.design.pasDeMandat": "Your next client starts here",

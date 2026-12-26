@@ -13,6 +13,7 @@ import { useState } from "react";
 
 import { Aide } from "@/components/malica/aide";
 import { useI18n } from "@/i18n";
+import { direLeJugement } from "@/lib/dire-le-jugement";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { champsDuCode, tauxOfferts } from "@/lib/taux-a-choisir";
 import { office } from "@/verticals/malica-office/composition";
@@ -35,7 +36,7 @@ export function TauxAChoisir({
   /** Le code est posé : l'écran relit la proposition. */
   onChoisi: () => Promise<unknown>;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [erreur, setErreur] = useState<string | null>(null);
   const choisir = useMutation({
     mutationFn: async (code: string) => {
@@ -54,7 +55,12 @@ export function TauxAChoisir({
     <div className="space-y-2.5 border border-signal-warn bg-card px-3.5 py-3">
       <p id="taux-a-choisir" className="flex items-center text-[14px] font-semibold">
         {titre}
-        <Aide titre={titre} paragraphes={[{ texte: proposition.raison }]} />
+        <Aide
+          titre={titre}
+          paragraphes={[
+            { texte: direLeJugement(proposition.dites, proposition.raison, { t, locale }) },
+          ]}
+        />
       </p>
       <div className="flex flex-wrap gap-2.5" role="group" aria-labelledby="taux-a-choisir">
         {codes.map((code) => (
