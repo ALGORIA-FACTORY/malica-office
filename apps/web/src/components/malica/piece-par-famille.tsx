@@ -437,6 +437,8 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
 
   /* ------------------------------------------------------------------ la décision */
   const proposition = etatMatricule?.proposition ?? null;
+  /** La carte du haut demande l'envoi à la comptabilité : le Suivi ne le redemande pas. */
+  let questionEnTete = false;
   const decision: ReactNode = (() => {
     // Retournée par le comptable : la carte du retour remplace la décision (renvoyer, garder,
     // supprimer, selon le circuit). Tant que le retour se lit, aucune carte.
@@ -551,6 +553,7 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
         </div>
       );
     const duCircuit = decisionDuCircuit(g, t);
+    questionEnTete = duCircuit !== null && !g.auProprietaire && !g.recu;
     return duCircuit ? <CarteDeDecision decision={duCircuit} /> : null;
   })();
 
@@ -680,7 +683,7 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
           suivi={dossier.data!.suivi}
           nomDuCabinet={dossier.data!.suivi?.vuePar ?? cabinet.data?.name ?? null}
         />
-        {sobre ? null : <CarteDuCircuit g={g} />}
+        {sobre ? null : <CarteDuCircuit g={g} dejaDemandee={questionEnTete} />}
         <SortiesDuCircuit g={g} />
       </>
     ) : null;

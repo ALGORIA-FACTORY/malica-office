@@ -346,10 +346,10 @@ function lecturePourLEcran(l: LectureDesChamps, corriges: ChampCorrige[]) {
 }
 
 /**
- * Les précisions qui CORRIGENT la lecture, hors montants : le nom de l'émetteur, la date d'une
+ * Les précisions qui CORRIGENT la lecture, hors montants : le nom de l'émetteur ou du client, la date d'une
  * pièce qui n'en portait pas, son type et son côté. Des noms de schéma, pas des valeurs métier.
  */
-const CHAMPS_CORRIGEABLES = ["issuer", "document_date", "document_kind", "sens"] as const;
+const CHAMPS_CORRIGEABLES = ["issuer", "client", "document_date", "document_kind", "sens"] as const;
 
 /**
  * LES CHAMPS QUE LA PERSONNE A CORRIGÉS (8 décembre 2026).
@@ -369,7 +369,12 @@ async function champsCorriges(db: Requete, pieceId: string): Promise<ChampCorrig
   }>(
     `select distinct on (champ) champ, app.auteur_d_une_precision(id) as par,
             decided_by = auth.uid() as de_vous,
-            app.precision_confirme_la_lecture(id) as confirme
+            -- Le client n'est pas dans l'extraction : son nom lu est un champ de la grille.
+            case when champ = 'client'
+                 then valeur = (select l.valeur from capture.champs_lus l
+                                 where l.id = app.champ_client_lu($1))
+                 else app.precision_confirme_la_lecture(id)
+            end as confirme
        from precisions_v
       where piece_id = $1 and (app.est_un_champ_de_lecture(champ) or champ = any($2::text[]))
       order by champ, decided_at desc`,

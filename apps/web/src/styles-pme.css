@@ -1512,7 +1512,7 @@
 /* « Où elle en est » (maquette « Fiche PME sans écriture », 28 octobre 2026) : envoyée, vue, prise en charge. */
 [data-surface="pme"] [data-ecran="dossier"] .f-ou{margin:1.25rem var(--gout) 0;display:grid;gap:.5rem}
 [data-surface="pme"] [data-ecran="dossier"] .f-ou > span{font-family:var(--mono);font-size:.6875rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--t3)}
-[data-surface="pme"] [data-ecran="dossier"] .f-ong{position:sticky;top:0;z-index:5;margin:1.5rem var(--gout) 0;padding:4px;border-radius:14px; background:var(--d1);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+[data-surface="pme"] [data-ecran="dossier"] .f-ong{position:sticky;top:0;z-index:5;margin:1.5rem var(--gout) 0;padding:4px;border-radius:14px; background:var(--d1);display:grid;grid-template-columns:repeat(3,minmax(max-content,1fr));gap:4px}
 [data-surface="pme"] [data-ecran="dossier"] .f-ong button{min-height:40px;border:0;border-radius:10px;background:none;color:var(--t2); font-family:inherit;font-size:.875rem;font-weight:600;cursor:pointer}
 [data-surface="pme"] [data-ecran="dossier"] .f-ong button[aria-selected="true"]{background:var(--tx);color:var(--bg)}
 [data-surface="pme"] [data-ecran="dossier"] .f-pan{padding:1.125rem var(--gout) 2rem;display:grid;gap:.875rem}
@@ -1545,6 +1545,10 @@
  */
 [data-surface="pme"] [data-ecran="dossier"] .f-ligne .vl.mt{white-space:nowrap;overflow-wrap:normal}
 [data-surface="pme"] [data-ecran="dossier"] .f-ligne .f-source{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:.75rem;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}
+/* Le nom d'une partie : libellé et état sur une ligne, le nom dessous, sur toute la largeur. */
+[data-surface="pme"] [data-ecran="dossier"] .f-ligne .f-source-nom{display:grid;grid-template-columns:minmax(0,1fr);gap:.25rem}
+[data-surface="pme"] [data-ecran="dossier"] .f-ligne .f-nom-tete{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.125rem .625rem}
+[data-surface="pme"] [data-ecran="dossier"] .f-ligne .f-source-nom .vl{text-align:-webkit-match-parent;text-align:match-parent}
 [data-surface="pme"] [data-ecran="dossier"] .f-ligne .f-source:focus-visible{outline:2px solid var(--tx);outline-offset:2px;border-radius:8px}
 [data-surface="pme"] [data-ecran="dossier"] .f-ligne .f-crayon{margin:0;border:1px solid var(--dl);background:var(--d0)}
 [data-surface="pme"] [data-ecran="dossier"] .f-ligne .f-cadenas{flex:none;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;color:var(--t3)}

@@ -890,7 +890,7 @@ export const fr = {
   "pme.extract.droitInconnu": "code non reconnu par votre paramétrage",
   "pme.extract.ttc": "TTC",
   "pme.citation.show": "Voir la zone source",
-  "pme.citation.missing": "Sans citation",
+  "pme.citation.missing": "Pas situé sur la pièce",
   "pme.extract.articles": "Articles",
   "pme.extract.designation": "Désignation",
   "pme.extract.qty": "Qté",
@@ -4811,6 +4811,7 @@ export const fr = {
   // « garder dans la société » occupe l'autre, et la question au-dessus nomme déjà
   // le cabinet.
   "pme.transmettre.action": "Transmettre",
+  "pme.garder.action": "Classer",
   "pme.garder.faite": "Gardée dans la société, sans l’envoyer à votre comptabilité.",
   "pme.garder.quandmeme": "La transmettre à {cabinet} finalement",
   "pme.transmettre.faite": "Transmise à {cabinet}.",

@@ -25,6 +25,7 @@ import "@/styles-bouton-d-enregistrement.css";
 
 export function BoutonDEnregistrement({
   libelle,
+  nomComplet,
   fait,
   enCours,
   faitLe,
@@ -37,6 +38,8 @@ export function BoutonDEnregistrement({
 }: {
   /** Le libellé au repos (« Enregistrer »). */
   libelle: string;
+  /** Le libellé est court (« Classer ») : ce qu'un lecteur d'écran en lit, en entier. */
+  nomComplet?: string | undefined;
   /** Ce que la région vivante annonce une fois l'écriture faite. */
   fait: string;
   enCours: boolean;
@@ -72,6 +75,7 @@ export function BoutonDEnregistrement({
         className={`${classe} bouton-enregistrer`}
         data-etat={etat}
         disabled={enCours || etat === "fait" || inchange || incomplet}
+        aria-label={etat === "repos" ? nomComplet : undefined}
         aria-busy={enCours || undefined}
       >
         <span className="libelle">{libelle}</span>

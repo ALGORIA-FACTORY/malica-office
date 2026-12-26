@@ -1,0 +1,48 @@
+/*
+ * Le texte qui défile dans sa place (`TexteQuiDefile`) : une ligne, sans barre, les bords estompés
+ * du côté où il reste à lire. « Mouvement réduit » : plusieurs lignes, rien ne bouge.
+ */
+.texte-qui-defile {
+  --bord-debut: 0px;
+  --bord-fin: 0px;
+  display: block;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  white-space: nowrap;
+  scrollbar-width: none;
+}
+.texte-qui-defile::-webkit-scrollbar {
+  display: none;
+}
+.texte-qui-defile[data-avant] {
+  --bord-debut: 1.25rem;
+}
+.texte-qui-defile[data-apres] {
+  --bord-fin: 1.25rem;
+}
+.texte-qui-defile:is([data-avant], [data-apres]) {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--bord-debut),
+    #000 calc(100% - var(--bord-fin)),
+    transparent
+  );
+}
+.texte-qui-defile[data-rtl]:is([data-avant], [data-apres]) {
+  mask-image: linear-gradient(
+    to left,
+    transparent,
+    #000 var(--bord-debut),
+    #000 calc(100% - var(--bord-fin)),
+    transparent
+  );
+}
+@media (prefers-reduced-motion: reduce) {
+  .texte-qui-defile {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

@@ -269,6 +269,13 @@ describe("le nom de l'émetteur se corrige", { skip: !BASE_CONFIGUREE }, () => {
     assert.equal(fiche.precisions["issuer"], undefined, "aucune précision d'émetteur");
     assert.deepEqual(await nomsDits(id), [], "rien ne s'écrit dans issuer");
 
+    // The screen says who wrote the client's name, as it does for the date and the VAT.
+    const proposition = (await pmeFait("office.propositionDePiece", id)) as {
+      champsCorriges?: Array<{ champ: string; parVous: boolean; confirme: boolean }>;
+    };
+    const dit = proposition.champsCorriges?.find((c) => c.champ === "client");
+    assert.deepEqual([dit?.parVous, dit?.confirme], [true, false], JSON.stringify(proposition));
+
     const { rows: journal } = await admin.query<{ payload: { avant: string | null } }>(
       `select payload from audit.event_log
         where action = 'piece.precisee' and payload ->> 'piece_id' = $1::text
@@ -286,6 +293,35 @@ describe("le nom de l'émetteur se corrige", { skip: !BASE_CONFIGUREE }, () => {
       pmeFait("capture.preciser", id, "client", "x".repeat(201)),
       /nom_trop_long/,
     );
+  });
+
+  it("redire le client que Malica a lu le confirme, sans le dire corrigé", async () => {
+    const id = await lue("autonome");
+    const CLIENT = "SOCIETE D'ESSAI DE DISTRIBUTION";
+    const { rowCount } = await admin.query(
+      `insert into capture.champs_lus
+         (tenant_id, piece_id, lecture_id, grille_id, grille_code, grille_champ_id, champ_code,
+          valeur, statut, citations, issue)
+       select p.tenant_id, p.id, gen_random_uuid(), g.id, g.code, gc.id, gc.code,
+              $2, 'conforme', '[{"page":1,"ordinal":1}]'::jsonb, 'prouvee'
+         from capture.pieces p
+         join identity.organizations o on o.id = p.tenant_id
+         join ref.jurisdiction_packs jp on jp.jurisdiction = o.jurisdiction
+         join ref.grille_parties gp on gp.pack_version_id = jp.id and gp.nature = 'nom'
+         join ref.grilles g on g.code = gp.grille_code
+         join ref.grille_champs gc on gc.grille_id = g.id and gc.code = gp.champ_code
+        where p.id = $1 and gc.role = 'client'
+          and (gp.valid_to is null or gp.valid_to >= current_date)
+        limit 1`,
+      [id, CLIENT],
+    );
+    assert.equal(rowCount, 1, "la grille nomme un client");
+    await pmeFait("capture.preciser", id, "client", CLIENT);
+    const proposition = (await pmeFait("office.propositionDePiece", id)) as {
+      champsCorriges?: Array<{ champ: string; parVous: boolean; confirme: boolean }>;
+    };
+    const dit = proposition.champsCorriges?.find((c) => c.champ === "client");
+    assert.deepEqual([dit?.parVous, dit?.confirme], [true, true], JSON.stringify(proposition));
   });
 
   it("une pièce engagée ne se corrige plus", async () => {
