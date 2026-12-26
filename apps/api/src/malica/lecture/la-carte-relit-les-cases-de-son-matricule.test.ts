@@ -462,6 +462,20 @@ describe(
       }
     });
 
+    it("l'encre noire se contredit, les intitulés répondent : la contradiction ne se perd pas", async () => {
+      const contre = (de: string, vers: string) =>
+        relire([...ENTETES, ...valeurs()], {
+          noires: valeurs(),
+          alterer: (t, _l, encre) => (encre === 2 && t === de ? vers : t),
+        });
+      const groupe = await contre("A", "N");
+      assert.equal(groupe?.complet ?? null, null);
+      assert.deepEqual(groupe?.groupes, [null, "M", "000"]);
+      const cle = await contre("0909090S", "1234567R");
+      assert.equal(cle?.complet ?? null, null);
+      assert.equal(cle?.cle ?? null, null);
+    });
+
     it("un groupe sans lettre de contrôle : une lecture discordante, même peu sûre, l'écarte", async () => {
       // « F » deux fois, sûr ; « E » une fois, sous le seuil : la carte imprime peut-être « E »
       const simule = lecteurSimule([], {

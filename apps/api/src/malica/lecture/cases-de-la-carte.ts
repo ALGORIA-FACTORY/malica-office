@@ -407,9 +407,28 @@ export async function relireLesCasesDuMatricule(
   if (encre?.complet) return encre;
   const intitules = await relireParLesIntitules(p, situes);
   if (!encre || !intitules) return encre ?? intitules;
-  if (encre.cle && intitules.cle && encre.cle !== intitules.cle)
-    return { ...encre, complet: null, cle: null, groupes: encre.groupes.map(() => null) };
-  return intitules.complet || !encre.cle ? intitules : encre;
+  // Un seul des deux chemins répond, jamais un mélange. Ce que l'encre noire a lu ne peut qu'en
+  // retirer une valeur : une lecture contraire, même non retenue, et elle tombe.
+  const choisi: CasesRelues = intitules.complet || !encre.cle ? intitules : encre;
+  const contredite = (valeur: string | null, lues: readonly string[]) =>
+    valeur !== null && lues.some((v) => v !== valeur);
+  const cle =
+    contredite(choisi.cle, encre.lues.cle) || (intitules.cle ?? choisi.cle) !== choisi.cle
+      ? null
+      : choisi.cle;
+  const groupes = choisi.groupes.map((g, i) =>
+    contredite(g, encre.lues.groupes[i] ?? []) ? null : g,
+  );
+  const entier = cle !== null && groupes.every((g) => g !== null);
+  return { ...choisi, complet: entier ? choisi.complet : null, cle, groupes };
+}
+
+/** Les cases relues dans l'encre noire, et TOUT ce qui y a été lu, retenu ou non. */
+interface CasesDeLEncre extends CasesRelues {
+  readonly lues: {
+    readonly cle: readonly string[];
+    readonly groupes: readonly (readonly string[])[];
+  };
 }
 
 /** Les signes d'un texte qui comptent dans une case : des lettres et des chiffres. */
@@ -422,7 +441,7 @@ const signes = (t: string) => t.replace(/[^\p{L}\p{N}]/gu, "");
 async function relireDansLEncreNoire(
   p: DemandeDeRelecture,
   situes: readonly EnteteSitue[],
-): Promise<CasesRelues | null> {
+): Promise<CasesDeLEncre | null> {
   const caseDeLaCle = p.cases.cases.find((c) => c.groupe === 0);
   if (!caseDeLaCle) return null;
   const bornes: BornesDeRelecture = {
@@ -539,12 +558,12 @@ async function relireDansLEncreNoire(
     [places[k]!.ligne, enGrand?.[k], aLaPage?.[k]].filter((l) => l !== null && l !== undefined);
 
   const kCle = places.findIndex((x) => x.case === caseDeLaCle);
-  const cle = concordantes(
-    lecturesDe(kCle).map((l) => {
-      const lue = cleDeLaCase(l.texte, p.format, l.lettres ?? l.caracteres);
-      return lue.cle && croire(l, lue.confiance) ? lue.cle : null;
-    }),
-  );
+  const clesLues = lecturesDe(kCle).map((l) => {
+    const lue = cleDeLaCase(l.texte, p.format, l.lettres ?? l.caracteres);
+    return lue.cle && croire(l, lue.confiance) ? lue.cle : null;
+  });
+  const cle = concordantes(clesLues);
+  const groupesLus: string[][] = p.format.groupes.map(() => []);
   let contredit = false;
   const groupes = p.format.groupes.map((forme, i): string | null => {
     const surPage = p.lusSurLaPage[i + 1]?.trim().toUpperCase() || null;
@@ -555,6 +574,7 @@ async function relireDansLEncreNoire(
       const sure = forme === "lettre" && l.lettres?.length ? Math.min(...l.lettres) : null;
       return valeur === null ? [] : [{ valeur, crue: croire(l, sure) }];
     });
+    groupesLus[i] = lectures.map((l) => l.valeur);
     const crues = lectures.map((l) => (l.crue ? l.valeur : null));
     if (surPage && crues.some((v) => v !== null && v !== surPage)) contredit = true;
     // Aucune lettre de contrôle ne garde un groupe (« E » se lit « F ») : une seule lecture
@@ -568,6 +588,7 @@ async function relireDansLEncreNoire(
     groupes: contredit ? groupes.map(() => null) : groupes,
     boite: ligneDeLaCle.boite,
     page: p.page.page,
+    lues: { cle: clesLues.filter((c) => c !== null), groupes: groupesLus },
   };
 }
 
