@@ -2183,9 +2183,9 @@ function EcritureDuReglement({
                       ),
                     },
                   )}
-                  {x.tvaDue ? (
+                  {x.tvaDue?.deductible && r.factureAvecTva ? (
                     <span className="block text-signal-warn">
-                      {t("cab.retenue.tvaHorsTableau")}
+                      {t("cab.retenue.tvaDejaFacturee")}
                     </span>
                   ) : null}
                 </p>

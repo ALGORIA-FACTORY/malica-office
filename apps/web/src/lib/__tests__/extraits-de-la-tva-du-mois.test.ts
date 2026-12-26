@@ -34,4 +34,13 @@ describe("les pièces de la TVA du mois", () => {
     const r = await extraitsDeLaTvaDuMois("s", false, "2026-07-01", "2026-07-31");
     expect(r).toEqual({ lignes: [{ pieceId: "AB", extract: { ecrit: 1 } }], estimation: false });
   });
+
+  it("la taxe retenue au règlement n'efface pas la facture pas encore écrite, et ne compte qu'une fois", async () => {
+    const retenue = { pieceId: "AB", extract: { retenue: 1 }, tvaRetenue: "95.000" };
+    const lue = { pieceId: "ab", extract: { lu: 1 } };
+    o.office.bookedExtracts.mockResolvedValue([retenue]);
+    o.office.extraitsTransmis.mockResolvedValue([lue, retenue]);
+    const r = await extraitsDeLaTvaDuMois("s", false, "2026-07-01", "2026-07-31");
+    expect(r).toEqual({ lignes: [retenue, lue], estimation: true });
+  });
 });

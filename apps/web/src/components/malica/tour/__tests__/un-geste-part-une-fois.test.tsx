@@ -54,6 +54,7 @@ const PME: PmeDeLaTour = {
   reste_du: null,
   devise_du: null,
   echeance_le: null,
+  offert: null,
 };
 
 /** Une réponse qui n'arrive qu'à la demande : le double clic tombe pendant l'appel. */

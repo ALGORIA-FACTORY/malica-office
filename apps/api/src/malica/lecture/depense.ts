@@ -7,11 +7,19 @@
  *
  * Un appel se note dès que le fournisseur dit sa consommation (`SurUsage`), que sa réponse serve
  * ou non. Il est PERDU si la tentative qui l'a payé échoue (`tenter`) ; la lecture rendue compte
- * les autres elle-même. Ce qu'un fournisseur ne dit pas — un délai dépassé, une connexion coupée —
- * ne peut pas être noté.
+ * les autres elle-même. Un appel coupé par un délai se note sans jetons, `coupe` : le fournisseur
+ * peut l'avoir facturé sans le dire, et la base l'inscrit à la moyenne des appels du même genre.
  *
  * Une seule suite d'appels par compte : les appels d'une passe se font l'un après l'autre.
  */
+
+import { delaiDepasse } from "./paddle.ts";
+
+/** L'appel était parti, et un délai l'a coupé avant que le fournisseur dise ce qu'il facture. */
+export function coupeEnRoute(e: unknown): boolean {
+  for (let x = e; x instanceof Error; x = x.cause) if (delaiDepasse(x)) return true;
+  return false;
+}
 
 /** La consommation qu'une réponse déclare. */
 export interface Usage {
@@ -33,6 +41,8 @@ interface Payeur {
 
 export interface AppelPaye extends Payeur, Usage {
   latencyMs: number;
+  /** Coupé en route : ses jetons sont inconnus, la base les estime (`agents_run_log`). */
+  coupe?: boolean;
   /** Pourquoi il est perdu ; `null` tant que la lecture rendue le compte. */
   perdu: string | null;
 }
@@ -43,10 +53,15 @@ export class Depense {
   /** Un appel, chronométré, et noté si le fournisseur dit sa consommation. */
   async payer<T>(qui: Payeur, appel: (surUsage: SurUsage) => Promise<T>): Promise<T> {
     const debut = Date.now();
+    const depuis = this.nombre;
+    const noter = (suite: Usage & { coupe?: boolean }) =>
+      this.#appels.push({ ...qui, ...suite, latencyMs: Date.now() - debut, perdu: null });
     return this.tenter(() =>
-      appel((usage) =>
-        this.#appels.push({ ...qui, ...usage, latencyMs: Date.now() - debut, perdu: null }),
-      ),
+      appel(noter).catch((e: unknown) => {
+        if (this.nombre === depuis && coupeEnRoute(e))
+          noter({ tokensIn: null, tokensOut: null, coupe: true });
+        throw e;
+      }),
     );
   }
 

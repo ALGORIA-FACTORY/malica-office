@@ -126,10 +126,15 @@ describe("ce qui part chez le modèle", () => {
     ]) as {
       model: string;
       system: string;
+      max_tokens: number;
+      output_config: { effort: string };
       messages: Array<{ role: string; content: Array<{ type: string; text?: string }> }>;
     };
     assert.equal(corps.model, "claude-haiku-5-5");
     assert.equal(corps.system, CONSIGNE_DES_ZONES);
+    // La réflexion du modèle se compte dans la borne : bornée court, elle coupait la réponse.
+    assert.equal(corps.output_config.effort, "low");
+    assert.ok(corps.max_tokens >= 8192);
     assert.equal(corps.messages.length, 1);
     const textes = corps.messages[0]!.content.filter((b) => b.type === "text").map((b) => b.text);
     assert.deepEqual(textes, ["Zone 1 :", "Zone 2 :"]);

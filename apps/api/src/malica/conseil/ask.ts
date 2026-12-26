@@ -18,8 +18,9 @@
  */
 
 import type { AppelApi } from "../appel-local.ts";
-import { journaliserUnAppel } from "../journal-d-un-appel.ts";
-import type { SurUsage, Usage } from "../lecture/depense.ts";
+import { avantUnAppel } from "../avant-un-appel.ts";
+import { inscrireAuJournal, journaliserUnAppel } from "../journal-d-un-appel.ts";
+import { coupeEnRoute, type SurUsage, type Usage } from "../lecture/depense.ts";
 import { texte } from "@malica/socle/conseil";
 import type { ContexteConseil } from "@malica/socle/ports/repositories";
 
@@ -387,7 +388,7 @@ export async function askMalica(
 
   // Avant tout appel payant : la base dit si le plafond du mois le permet
   // (ANO-029). Un refus sort en 400, avec sa phrase ; rien n'est ouvert.
-  await api.rpc("conseil", "exigerBudget", [input.tenantId]);
+  await avantUnAppel(api, input.tenantId);
 
   // Le fil d'abord : sans lui, on ne saurait pas quoi relire ni où ranger.
   const conversationId =
@@ -530,22 +531,19 @@ export async function askMalica(
   // négligence reconduite mais la seule issue correcte : laisser le journal
   // masquer l'erreur qu'il journalise donnerait à l'appelant « API injoignable »
   // là où le vrai motif est « DeepSeek a refusé ».
-  const runId = await api
-    .rpc<string | null>("capture", "journaliserAgent", [
-      {
-        tenantId: input.tenantId,
-        agent: "malica.conseil",
-        model: result?.model ?? (role === "reasoner" ? "deepseek-reasoner" : "deepseek-chat"),
-        role,
-        status: result ? "ok" : "error",
-        latencyMs: result?.latencyMs ?? 0,
-        tokensIn: result?.tokensIn ?? usage?.tokensIn ?? null,
-        tokensOut: result?.tokensOut ?? usage?.tokensOut ?? null,
-        pieceId: input.pieceId ?? null,
-        erreur: failure ? failure.message.slice(0, 500) : null,
-      },
-    ])
-    .catch(() => null);
+  const runId = await inscrireAuJournal(api, {
+    tenantId: input.tenantId,
+    agent: "malica.conseil",
+    model: result?.model ?? (role === "reasoner" ? "deepseek-reasoner" : "deepseek-chat"),
+    role,
+    status: result ? "ok" : "error",
+    latencyMs: result?.latencyMs ?? 0,
+    tokensIn: result?.tokensIn ?? usage?.tokensIn ?? null,
+    tokensOut: result?.tokensOut ?? usage?.tokensOut ?? null,
+    pieceId: input.pieceId ?? null,
+    erreur: failure ? failure.message.slice(0, 500) : null,
+    coupe: coupeEnRoute(failure),
+  });
 
   if (!result) throw failure ?? new Error("Malica indisponible");
 
@@ -759,7 +757,7 @@ export async function repondreAuCabinet(
   const cabinet = organisations.find((o) => o.id === input.tenantId);
   if (!cabinet) throw new Error("cabinet introuvable ou non autorisé");
   // Le plafond du mois, avant la recherche et le modèle (ANO-029).
-  await api.rpc("conseil", "exigerBudget", [input.tenantId]);
+  await avantUnAppel(api, input.tenantId);
 
   // Ici, l'échec de la recherche REMONTE : sans dossier, une réponse sans
   // droit n'aurait rien à dire, et « je n'ai pas pu chercher » vaut mieux
@@ -830,22 +828,19 @@ export async function repondreAuCabinet(
     failure = err instanceof Error ? err : new Error(String(err));
   }
 
-  await api
-    .rpc<string | null>("capture", "journaliserAgent", [
-      {
-        tenantId: input.tenantId,
-        agent: "malica.corpus",
-        model: result?.model ?? "deepseek-reasoner",
-        role: "reasoner",
-        status: result ? "ok" : "error",
-        latencyMs: result?.latencyMs ?? 0,
-        tokensIn: result?.tokensIn ?? usage?.tokensIn ?? null,
-        tokensOut: result?.tokensOut ?? usage?.tokensOut ?? null,
-        pieceId: null,
-        erreur: failure ? failure.message.slice(0, 500) : null,
-      },
-    ])
-    .catch(() => null);
+  await inscrireAuJournal(api, {
+    tenantId: input.tenantId,
+    agent: "malica.corpus",
+    model: result?.model ?? "deepseek-reasoner",
+    role: "reasoner",
+    status: result ? "ok" : "error",
+    latencyMs: result?.latencyMs ?? 0,
+    tokensIn: result?.tokensIn ?? usage?.tokensIn ?? null,
+    tokensOut: result?.tokensOut ?? usage?.tokensOut ?? null,
+    pieceId: null,
+    erreur: failure ? failure.message.slice(0, 500) : null,
+    coupe: coupeEnRoute(failure),
+  });
 
   if (!result) throw failure ?? new Error("Malica indisponible");
 

@@ -122,7 +122,7 @@ const RESERVEES_AU_SERVEUR: Readonly<Partial<Record<NomDepot, ReadonlySet<string
   ]),
   // La consigne et la dépense de « Parler à Malica » ne regardent pas un
   // client : la base exige aussi `malica.origine = 'serveur'`.
-  conseil: new Set(["configurationAssistant", "chaineDeLAssistant"]),
+  conseil: new Set(["configurationAssistant", "chaineDeLAssistant", "exigerEnvoiDeTexte"]),
   conversations: new Set(["ajouter", "journaliserControles"]),
   // Le jeu d'essai sur base locale : ouvrir une offre sans paiement possible.
   facturation: new Set(["ouvrirForfaitDEssai"]),

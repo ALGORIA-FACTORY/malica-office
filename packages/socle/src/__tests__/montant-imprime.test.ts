@@ -156,7 +156,7 @@ describe("la devise de la pièce", () => {
   it("une devise imprimée qui contredit la devise lue refuse", () => {
     expect(de("XXX", ["100,00 ¤"])).toEqual({
       code: null,
-      raison: "devise imprimée (YYY) ≠ devise lue (XXX)",
+      pourquoi: { cle: "jugement.m.devise_contredite", valeurs: { imprimee: "YYY", lue: "XXX" } },
       imprimees: ["XXX", "YYY"],
     });
   });

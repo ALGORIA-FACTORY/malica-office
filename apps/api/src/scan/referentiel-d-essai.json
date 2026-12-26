@@ -171,71 +171,111 @@
       "motif": "pro\\s*-?\\s*forma",
       "documentType": null,
       "statut": "rejet",
-      "refus": "Le document est une facture proforma (titre « {titre} ») : ce n'est pas une pièce comptable, il ne se comptabilise pas.",
-      "portee": "titre"
+      "portee": "titre",
+      "refus": {
+        "ar": "الوثيقة فاتورة شكلية (العنوان «{titre}»): ليست وثيقة محاسبية ولا تُسجَّل.",
+        "en": "The document is a proforma invoice (title “{titre}”): it is not an accounting document and is not recorded.",
+        "fr": "Le document est une facture proforma (titre « {titre} ») : ce n'est pas une pièce comptable, il ne se comptabilise pas."
+      }
     },
     {
       "motif": "\\bdevis\\b",
       "documentType": null,
       "statut": "rejet",
-      "refus": "Le document est un devis (titre « {titre} ») : ce n'est pas une pièce comptable, il ne se comptabilise pas.",
-      "portee": "titre"
+      "portee": "titre",
+      "refus": {
+        "ar": "الوثيقة عرض أسعار (العنوان «{titre}»): ليست وثيقة محاسبية ولا تُسجَّل.",
+        "en": "The document is a quote (title “{titre}”): it is not an accounting document and is not recorded.",
+        "fr": "Le document est un devis (titre « {titre} ») : ce n'est pas une pièce comptable, il ne se comptabilise pas."
+      }
     },
     {
       "motif": "(?<!facture\\b\\s*(?:[/\\\\–—+&-]|\\s+et\\s+)\\s*)bon\\s+de\\s+livraison(?!\\s*(?:[/\\\\–—+&-]|\\s+et\\s+)\\s*facture\\b(?!\\s*(?:pro\\s*-?\\s*forma|d['’]\\s*avoir)))",
       "documentType": "bon_livraison",
       "statut": "rejet",
-      "refus": "Le document est un bon de livraison (titre « {titre} ») : ce n'est pas une pièce comptable, il ne se comptabilise pas.",
-      "portee": "titre"
+      "portee": "titre",
+      "refus": {
+        "ar": "الوثيقة وصل تسليم (العنوان «{titre}»): ليست وثيقة محاسبية ولا تُسجَّل.",
+        "en": "The document is a delivery note (title “{titre}”): it is not an accounting document and is not recorded.",
+        "fr": "Le document est un bon de livraison (titre « {titre} ») : ce n'est pas une pièce comptable, il ne se comptabilise pas."
+      }
     },
     {
       "motif": "bon\\s+de\\s+commande",
       "documentType": "bon_commande",
       "statut": "rejet",
-      "refus": "Le document est un bon de commande (titre « {titre} ») : ce n'est pas une pièce comptable, il ne se comptabilise pas.",
-      "portee": "titre"
+      "portee": "titre",
+      "refus": {
+        "ar": "الوثيقة طلبية (العنوان «{titre}»): ليست وثيقة محاسبية ولا تُسجَّل.",
+        "en": "The document is a purchase order (title “{titre}”): it is not an accounting document and is not recorded.",
+        "fr": "Le document est un bon de commande (titre « {titre} ») : ce n'est pas une pièce comptable, il ne se comptabilise pas."
+      }
     },
     {
       "motif": "\\bavoir\\b",
       "documentType": "avoir",
       "statut": "anomalie",
-      "refus": "Avoir : à saisir par la comptabilité (titre « {titre} »).",
-      "portee": "titre"
+      "portee": "titre",
+      "refus": {
+        "ar": "إشعار دائن: تسجّله المحاسبة (العنوان «{titre}»).",
+        "en": "Credit note: to be entered by the accountant (title “{titre}”).",
+        "fr": "Avoir : à saisir par la comptabilité (titre « {titre} »)."
+      }
     },
     {
       "motif": "إشعار\\s+دائن",
       "documentType": "avoir",
       "statut": "anomalie",
-      "refus": "Avoir : à saisir par la comptabilité (titre « {titre} »).",
-      "portee": "page"
+      "portee": "page",
+      "refus": {
+        "ar": "إشعار دائن: تسجّله المحاسبة (العنوان «{titre}»).",
+        "en": "Credit note: to be entered by the accountant (title “{titre}”).",
+        "fr": "Avoir : à saisir par la comptabilité (titre « {titre} »)."
+      }
     },
     {
       "motif": "facture\\s+d['’]\\s*avoir",
       "documentType": "avoir",
       "statut": "anomalie",
-      "refus": "Avoir : à saisir par la comptabilité (marque « {titre} » imprimée sur la pièce).",
-      "portee": "page"
+      "portee": "page",
+      "refus": {
+        "ar": "إشعار دائن: تسجّله المحاسبة (العبارة «{titre}» مطبوعة على الوثيقة).",
+        "en": "Credit note: to be entered by the accountant (mark “{titre}” printed on the document).",
+        "fr": "Avoir : à saisir par la comptabilité (marque « {titre} » imprimée sur la pièce)."
+      }
     },
     {
       "motif": "\\bavoir\\s+(n\\s*[°º]|no\\b|num)",
       "documentType": "avoir",
       "statut": "anomalie",
-      "refus": "Avoir : à saisir par la comptabilité (marque « {titre} » imprimée sur la pièce).",
-      "portee": "page"
+      "portee": "page",
+      "refus": {
+        "ar": "إشعار دائن: تسجّله المحاسبة (العبارة «{titre}» مطبوعة على الوثيقة).",
+        "en": "Credit note: to be entered by the accountant (mark “{titre}” printed on the document).",
+        "fr": "Avoir : à saisir par la comptabilité (marque « {titre} » imprimée sur la pièce)."
+      }
     },
     {
       "motif": "\\bnote\\s+de\\s+cr[ée]dit\\b",
       "documentType": "avoir",
       "statut": "anomalie",
-      "refus": "Avoir : à saisir par la comptabilité (marque « {titre} » imprimée sur la pièce).",
-      "portee": "page"
+      "portee": "page",
+      "refus": {
+        "ar": "إشعار دائن: تسجّله المحاسبة (العبارة «{titre}» مطبوعة على الوثيقة).",
+        "en": "Credit note: to be entered by the accountant (mark “{titre}” printed on the document).",
+        "fr": "Avoir : à saisir par la comptabilité (marque « {titre} » imprimée sur la pièce)."
+      }
     },
     {
       "motif": "\\bcredit\\s+note\\b",
       "documentType": "avoir",
       "statut": "anomalie",
-      "refus": "Avoir : à saisir par la comptabilité (marque « {titre} » imprimée sur la pièce).",
-      "portee": "page"
+      "portee": "page",
+      "refus": {
+        "ar": "إشعار دائن: تسجّله المحاسبة (العبارة «{titre}» مطبوعة على الوثيقة).",
+        "en": "Credit note: to be entered by the accountant (mark “{titre}” printed on the document).",
+        "fr": "Avoir : à saisir par la comptabilité (marque « {titre} » imprimée sur la pièce)."
+      }
     }
   ],
   "mentionsDuTauxNul": [

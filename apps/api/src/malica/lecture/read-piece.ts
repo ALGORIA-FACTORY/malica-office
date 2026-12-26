@@ -31,6 +31,7 @@ import { lireLeMontantEnLettres } from "@malica/socle/montant-en-lettres";
 import { depuisUniteMineure } from "@malica/socle/somme-decimale";
 
 import { REFERENCES_QUI_TRANCHENT_LE_SENS } from "../../fabrique/recette.ts";
+import { enFrancais } from "../../scan/dire-le-jugement.ts";
 
 import { resoudreFacture, type Contrainte } from "./montants.ts";
 import { nomSousUnRepereDuClient } from "./repere-du-client.ts";
@@ -133,7 +134,11 @@ export function buildExtractFromTokenPlan(params: {
     deviseDuDossier,
   );
   if (decidee.code === null)
-    flags.push({ field: "currency", code: "DEVISE_INCOHERENTE", detail: decidee.raison });
+    flags.push({
+      field: "currency",
+      code: "DEVISE_INCOHERENTE",
+      detail: enFrancais([decidee.pourquoi]),
+    });
   // Le contrat veut une devise : celle du dossier s'y écrit, et le drapeau dit qu'elle n'est pas lue.
   else if (decidee.source === "dossier")
     flags.push({ field: "currency", code: "DEVISE_PAR_DEFAUT" });

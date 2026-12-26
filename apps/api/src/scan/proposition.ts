@@ -37,6 +37,8 @@ import type {
 import { ConversionRefusee } from "@malica/socle/engines/fx/convertir-l-extrait";
 import { COMPTE_A_CHOISIR } from "@malica/socle/ecriture-saisie";
 import { PackUnavailable } from "@malica/socle/juridictions/tn";
+import type { MessageKey } from "@malica/socle/messages-fr";
+import type { Dit, Phrase } from "@malica/socle/phrase";
 import { estUneRaisonDeLecture, type RaisonDeLecture } from "@malica/socle/lecture-par-champ";
 import { depuisUniteMineure } from "@malica/socle/somme-decimale";
 import {
@@ -81,6 +83,7 @@ import {
 } from "./bareme-du-timbre.ts";
 import { numeroDeDoublon, type ResultatControle } from "./controles.ts";
 import type { CoursLu } from "./cours-de-change.ts";
+import { enFrancais, phrase } from "./dire-le-jugement.ts";
 import {
   lireLesNaturesDeVente,
   naturesRetenues,
@@ -99,6 +102,18 @@ import {
   lireLesReglagesComptables,
   reglageDesAvoirs,
 } from "./reglages-comptables.ts";
+
+/** Une raison par ses clés, et son français : l'écran la dit dans la langue de la personne. */
+const ditAinsi = (dites: readonly Dit[]) => ({ raison: enFrancais(dites), dites });
+/** « Aucune écriture ne se propose : … ». */
+const rienNeSePropose = (pourquoi: Phrase): Phrase =>
+  phrase("jugement.rien", { raison: [pourquoi] });
+const refusDit = (pourquoi: Phrase) => ditAinsi([rienNeSePropose(pourquoi)]);
+/** Un verdict par sa clé ; un texte que nul code ne porte se dit tel quel. */
+const verdictDit = (verdict: string): readonly Dit[] => {
+  const code = codeDuVerdict(verdict);
+  return [code ? phrase(`jugement.v.${code}`) : verdict];
+};
 
 type SensConnu = { documentKind: "facture_achat" | "facture_vente" };
 const sensConnu = (k: string): k is SensConnu["documentKind"] =>
@@ -346,10 +361,10 @@ function lecturePourLEcran(l: LectureDesChamps, corriges: ChampCorrige[]) {
 }
 
 /**
- * Les précisions qui CORRIGENT la lecture, hors montants : le nom de l'émetteur, la date d'une
+ * Les précisions qui CORRIGENT la lecture, hors montants : le nom de l'émetteur ou du client, la date d'une
  * pièce qui n'en portait pas, son type et son côté. Des noms de schéma, pas des valeurs métier.
  */
-const CHAMPS_CORRIGEABLES = ["issuer", "document_date", "document_kind", "sens"] as const;
+const CHAMPS_CORRIGEABLES = ["issuer", "client", "document_date", "document_kind", "sens"] as const;
 
 /**
  * LES CHAMPS QUE LA PERSONNE A CORRIGÉS (8 décembre 2026).
@@ -369,7 +384,12 @@ async function champsCorriges(db: Requete, pieceId: string): Promise<ChampCorrig
   }>(
     `select distinct on (champ) champ, app.auteur_d_une_precision(id) as par,
             decided_by = auth.uid() as de_vous,
-            app.precision_confirme_la_lecture(id) as confirme
+            -- Le client n'est pas dans l'extraction : son nom lu est un champ de la grille.
+            case when champ = 'client'
+                 then valeur = (select l.valeur from capture.champs_lus l
+                                 where l.id = app.champ_client_lu($1))
+                 else app.precision_confirme_la_lecture(id)
+            end as confirme
        from precisions_v
       where piece_id = $1 and (app.est_un_champ_de_lecture(champ) or champ = any($2::text[]))
       order by champ, decided_at desc`,
@@ -512,7 +532,7 @@ export async function propositionHorsDuReferentiel(
 ): Promise<PropositionDePiece> {
   return {
     ok: false,
-    raison: `Aucune écriture ne se propose : aucun pack n'est en vigueur au ${e.at}, la date de la pièce est à vérifier.`,
+    ...refusDit(phrase("jugement.r.hors_pack", { date: e.at })),
     raisonCode: "date_hors_referentiel",
     dateHorsReferentiel: e.at,
     ...lecturePourLEcran(await lectureDesChamps(db, pieceId), await champsCorriges(db, pieceId)),
@@ -524,7 +544,7 @@ export interface JugementAProposer {
   pieceId: string;
   payload: Record<string, unknown>;
   verdict: string;
-  motifs: Array<{ motif: string; code?: string }> | null;
+  motifs: Array<{ motif: string; code?: string; dites?: readonly Dit[] }> | null;
   normalisation: ResultatNormalisation;
   /** Le sens confirmé par une personne, s'il l'a été. */
   sensDit: string | null;
@@ -535,7 +555,11 @@ export interface JugementAProposer {
    * en devise, le cours qui la convertit — ou celui qui manque. Nuls pour un
    * jugement qui ne les porte pas.
    */
-  controles: ReadonlyArray<Pick<ResultatControle, "code" | "statut" | "motif" | "preuves">> | null;
+  controles: ReadonlyArray<
+    Pick<ResultatControle, "code" | "statut" | "motif" | "preuves"> &
+      // Absentes d'un jugement d'avant les clés.
+      Partial<Pick<ResultatControle, "dites">>
+  > | null;
   /**
    * Ce que le cabinet a dit du timbre imprimé sur un avoir (`ref.qualifications_du_timbre_d_avoir`,
    * 13 décembre 2026) ; nul ou absent : rien n'est dit, le timbre n'est pas extourné.
@@ -625,9 +649,10 @@ function refusDuJugement(j: JugementAProposer): PropositionDePiece | null {
       ok: false,
       verdict,
       verdictCode: codeDuVerdict(verdict),
-      raison: `Aucune écriture ne se propose : la pièce est « ${verdict} ». ${(j.motifs ?? [])
-        .map((m) => m.motif)
-        .join(" ")}`,
+      ...ditAinsi([
+        rienNeSePropose(phrase("jugement.r.verdict", { verdict: verdictDit(verdict) })),
+        ...(j.motifs ?? []).flatMap((m): readonly Dit[] => m.dites ?? [m.motif]),
+      ]),
       // Les CODES des contrôles en défaut : l'écran branche dessus (le geste
       // « confirmer le sens », 20 octobre 2026), jamais sur la phrase.
       controlesEnDefaut: (j.motifs ?? [])
@@ -641,7 +666,7 @@ function refusDuJugement(j: JugementAProposer): PropositionDePiece | null {
       ok: false,
       verdict,
       verdictCode: codeDuVerdict(verdict),
-      raison: "Aucune écriture ne se propose : la devise de la pièce est à confirmer.",
+      ...refusDit(phrase("jugement.r.devise_a_confirmer")),
       raisonCode: "devise_a_confirmer",
     };
   if (n.etat !== "tranche" && n.etat !== "non_verifie")
@@ -649,7 +674,7 @@ function refusDuJugement(j: JugementAProposer): PropositionDePiece | null {
       ok: false,
       verdict,
       verdictCode: codeDuVerdict(verdict),
-      raison: `Aucune écriture ne se propose : ${n.raison}.`,
+      ...ditAinsi([phrase("jugement.rien", { raison: n.dites ?? n.raison })]),
       raisonCode: "montants",
       ...aChoisir,
     };
@@ -702,6 +727,7 @@ function coursDuJugement(
   | {
       ok: false;
       raison: string;
+      dites: readonly Dit[];
       raisonCode: "devise" | "taux_de_change";
       coursASaisir?: CoursASaisir;
     } {
@@ -709,14 +735,19 @@ function coursDuJugement(
   if (!controle)
     return {
       ok: false,
-      raison: `Aucune écriture ne se propose : facture en ${devise}, dossier tenu en ${r.deviseDuDossier} — montant converti à saisir.`,
+      ...refusDit(
+        phrase("jugement.r.conversion_a_saisir", {
+          devise: devise ?? "",
+          vers: r.deviseDuDossier,
+        }),
+      ),
       raisonCode: "devise",
     };
   const p = controle.preuves as unknown as PreuvesDuCours;
   if (controle.statut !== "reserve" || !p.cours || !p.ecart)
     return {
       ok: false,
-      raison: `Aucune écriture ne se propose : ${controle.motif}.`,
+      ...ditAinsi([phrase("jugement.rien", { raison: controle.dites ?? controle.motif })]),
       raisonCode: "taux_de_change",
       ...(p.jour && p.source
         ? {
@@ -779,7 +810,7 @@ export function composerLaProposition(
       ok: false,
       verdict,
       verdictCode: codeDuVerdict(verdict),
-      raison: "Aucune écriture ne se propose : la devise de la pièce n'est pas décidée.",
+      ...refusDit(phrase("jugement.r.devise_non_decidee")),
       raisonCode: "devise",
     };
   const change = devise === r.deviseDuDossier ? null : coursDuJugement(j, devise, r);
@@ -811,7 +842,7 @@ export function composerLaProposition(
       ok: false,
       verdict,
       verdictCode: codeDuVerdict(verdict),
-      raison: "Aucune écriture ne se propose : une base n'a pas été lue.",
+      ...refusDit(phrase("jugement.r.base_non_lue")),
       raisonCode: "base_non_lue",
     };
   if (m.autres.length !== droits.length || m.autres.some((a) => a === null))
@@ -819,7 +850,7 @@ export function composerLaProposition(
       ok: false,
       verdict,
       verdictCode: codeDuVerdict(verdict),
-      raison: "Aucune écriture ne se propose : un droit hors TVA n'a pas été lu.",
+      ...refusDit(phrase("jugement.r.droit_non_lu")),
       raisonCode: "droit_non_lu",
     };
 
@@ -1099,7 +1130,16 @@ export function composerLaProposition(
         ok: false,
         verdict,
         verdictCode: codeDuVerdict(verdict),
-        raison: `L'écriture ne s'équilibre pas : ${proposition.pivot.motifs.map((x) => x.message).join(" ; ")}`,
+        ...ditAinsi([
+          phrase("jugement.r.desequilibre", {
+            motifs: proposition.pivot.motifs.map((x) =>
+              phrase(
+                `jugement.pivot.${x.code}`,
+                Object.fromEntries(Object.entries(x.detail ?? {}).map(([k, v]) => [k, String(v)])),
+              ),
+            ),
+          }),
+        ]),
         /*
          * Une pièce en devise qui imprime un droit que le pack FIXE dans la
          * devise du dossier (le timbre) : ce n'est pas ce droit-là. La raison
@@ -1141,7 +1181,7 @@ export function composerLaProposition(
         ok: false,
         verdict,
         verdictCode: codeDuVerdict(verdict),
-        raison: `Aucune écriture ne se propose : ${e.message}`,
+        ...refusDit(phrase(`jugement.conversion.${e.raison}`, e.valeurs)),
         raisonCode: "conversion_refusee",
       };
     if (e instanceof LectureIncomplete)
@@ -1149,7 +1189,7 @@ export function composerLaProposition(
         ok: false,
         verdict,
         verdictCode: codeDuVerdict(verdict),
-        raison: `Aucune écriture ne se propose : à compléter — ${e.champs.join(", ")}.`,
+        ...refusDit(phrase("jugement.r.a_completer", { champs: { champs: e.champs } })),
         raisonCode: "a_completer",
         aCompleter: [...e.champs],
       };
@@ -1158,31 +1198,12 @@ export function composerLaProposition(
         ok: false,
         verdict,
         verdictCode: codeDuVerdict(verdict),
-        raison:
-          "Aucune écriture ne se propose : le paramétrage n'a pas de compte pour ce type de pièce.",
+        ...refusDit(phrase("jugement.r.compte_manquant")),
         raisonCode: "compte_manquant",
       };
     throw e;
   }
 }
-
-/** La raison d'un avoir qui ne se propose pas, en clair : elle va dans le i. */
-const RAISON_DE_L_AVOIR: Record<
-  | "avoir_excede_la_facture"
-  | "avoir_hors_facture"
-  | "avoir_desequilibre"
-  | "facture_illisible"
-  | "droit_au_cout_non_attribue",
-  string
-> = {
-  avoir_excede_la_facture:
-    "l'avoir excède sa facture d'origine (au total, sur un taux ou sur un droit)",
-  avoir_hors_facture: "l'avoir porte un taux ou un droit que sa facture d'origine n'a pas",
-  avoir_desequilibre: "l'écriture de l'avoir ne s'équilibrerait pas",
-  facture_illisible: "l'écriture de la facture d'origine ne se lit pas comme une facture",
-  droit_au_cout_non_attribue:
-    "le droit porté au coût de la facture d'origine ne se retrouve sur aucune de ses lignes",
-};
 
 /** L'écriture d'un avoir lié, ou le refus qui nomme ce qui manque. Pure. */
 function proposerLAvoir(
@@ -1202,24 +1223,21 @@ function proposerLAvoir(
   },
 ): PropositionDePiece {
   const a = r.avoir;
-  const refus = (raisonCode: RaisonSansEcriture, raison: string): PropositionDePiece => ({
+  const refus = (raisonCode: RaisonSansEcriture, cle: MessageKey): PropositionDePiece => ({
     ok: false,
     verdict: x.verdict,
     verdictCode: codeDuVerdict(x.verdict),
-    raison: `Aucune écriture ne se propose : ${raison}.`,
+    ...refusDit(phrase(cle)),
     raisonCode,
     ...(a ? { avoir: a.origine } : {}),
   });
   if (x.devise !== r.deviseDuDossier || (a?.ecriture && a.ecriture.devise !== x.devise))
-    return refus(
-      "devise",
-      "un avoir en devise se saisit, sa conversion n'est pas encore appliquée",
-    );
+    return refus("devise", "jugement.r.avoir_en_devise");
   // Ce qui manque se dit par le code et `avoir.manque`, que l'écran traduit.
   if (!a?.ecriture || !a.origine.facture)
-    return refus("facture_d_origine", "facture d'origine à rattacher ou à comptabiliser");
+    return refus("facture_d_origine", "jugement.r.avoir_sans_facture");
   const lu = ExtractV1.safeParse(x.normalise);
-  if (!lu.success) return refus("a_completer", "la lecture de l'avoir est incomplète");
+  if (!lu.success) return refus("a_completer", "jugement.r.avoir_incomplet");
   const e = lu.data;
   const rabais = [...a.comptesDeRabais].sort((p, q) => q.prefixe.length - p.prefixe.length);
   const ecriture = ecritureDAvoir({
@@ -1238,7 +1256,7 @@ function proposerLAvoir(
     dejaRepris: a.ecriture.dejaRepris,
     horsReprise: x.horsReprise,
   });
-  if (!ecriture.ok) return refus(ecriture.refus, RAISON_DE_L_AVOIR[ecriture.refus]);
+  if (!ecriture.ok) return refus(ecriture.refus, `jugement.r.${ecriture.refus}`);
   return {
     ok: true,
     verdict: x.verdict,
@@ -1494,7 +1512,7 @@ async function proposerDepuisLeJugement(
   );
   let ligne = derniers[0];
   if (!ligne)
-    return { ok: false, raison: "Cette pièce n'a pas encore été lue.", raisonCode: "non_lue" };
+    return { ok: false, ...ditAinsi([phrase("jugement.r.non_lue")]), raisonCode: "non_lue" };
   // Le nom de l'émetteur corrigé par une personne (R7) remplace le nom lu :
   // le libellé de l'écriture et le tiers le portent (3 novembre 2026).
   if (ligne.emetteur_dit)
@@ -1528,8 +1546,7 @@ async function proposerDepuisLeJugement(
       ok: false,
       ...(ligne.verdict ? { verdict: ligne.verdict } : {}),
       verdictCode: codeDuVerdict(ligne.verdict),
-      raison:
-        "Aucune écriture ne se propose : le cours de change a changé depuis le jugement de la pièce, qui attend d'être rejugée.",
+      ...refusDit(phrase("jugement.r.cours_change")),
       raisonCode: "taux_de_change",
     };
   // De même pour un réglage comptable que le jugement a lu (le seuil
@@ -1539,8 +1556,7 @@ async function proposerDepuisLeJugement(
       ok: false,
       ...(ligne.verdict ? { verdict: ligne.verdict } : {}),
       verdictCode: codeDuVerdict(ligne.verdict),
-      raison:
-        "Aucune écriture ne se propose : un réglage comptable arrêté par la comptabilité a changé depuis le jugement de la pièce, qui attend d'être rejugée.",
+      ...refusDit(phrase("jugement.r.reglage_change")),
       raisonCode: "reglages_perimes",
     };
   const pack = ligne.pack_version_id!;
@@ -1587,7 +1603,11 @@ async function proposerDepuisLeJugement(
   if (decimales === null || decimalesDuDossier === null)
     return {
       ok: false,
-      raison: `Aucune écriture ne se propose : devise « ${decimales === null ? devise : ligne.devise_du_dossier} » inconnue.`,
+      ...refusDit(
+        phrase("jugement.r.devise_inconnue", {
+          devise: (decimales === null ? devise : ligne.devise_du_dossier) ?? "",
+        }),
+      ),
       raisonCode: "devise",
     };
 
@@ -1602,8 +1622,7 @@ async function proposerDepuisLeJugement(
   if (compteDeTvaDesAchats === AMBIGU)
     return {
       ok: false,
-      raison:
-        "Deux comptabilités désignent des comptes de TVA différents pour ce dossier : arrêtez-le au niveau du dossier.",
+      ...ditAinsi([phrase("jugement.r.comptes_tva")]),
       raisonCode: "compte_manquant",
     };
   const [taxRates, tousLesComptes, tousLesDroits] = await Promise.all([
@@ -1697,7 +1716,7 @@ async function proposerDepuisLeJugement(
     pack,
     jour,
     reglages,
-    articles: ligne.payload["articles"],
+    payload: ligne.payload,
   });
   const nonAnnulable =
     estUnAvoir &&

@@ -70,7 +70,10 @@ describe("les adresses de la tour", () => {
         ],
       ],
       ["controle", ["journal", "gabarits", "operateurs", "support", "catalogue"]],
-      ["lecture", ["suivi", "pannes", "nuit", "modeles", "conseil", "assistant", "compte"]],
+      [
+        "lecture",
+        ["suivi", "pannes", "nuit", "modeles", "envoi", "conseil", "assistant", "compte"],
+      ],
     ]);
   });
 

@@ -4,9 +4,11 @@
  */
 
 import { frBibliotheque } from "./messages-bibliotheque.ts";
+import { frJugement } from "./messages-jugement.ts";
 
 export const fr = {
   ...frBibliotheque,
+  ...frJugement,
   "cab.design.commencer": "Commencer la revue",
   "cab.design.aucunResultat": "Aucune pièce ne correspond",
   "cab.design.pasDeMandat": "Votre prochain dossier commence ici",
@@ -355,8 +357,7 @@ export const fr = {
     "Cette pièce est privée. Ajoutez-la à la société pour permettre sa lecture ; l’envoi à la comptabilité est une action distincte.",
   "refus.piece.rappelEnAttente":
     "Le retour de cette pièce est demandé à la comptabilité : attendez sa réponse.",
-  "refus.licence.transmission":
-    "Transmission suspendue : un paiement de votre abonnement est en retard.",
+  "refus.licence.transmission": "Transmission suspendue : votre abonnement n'est pas à jour.",
   "refus.licence.export": "Export suspendu : l'abonnement de ce dossier n'est pas à jour.",
   "refus.journal.immuable":
     "Une écriture du journal ne se réécrit ni ne s'efface : on inscrit un fait daté.",
@@ -890,7 +891,7 @@ export const fr = {
   "pme.extract.droitInconnu": "code non reconnu par votre paramétrage",
   "pme.extract.ttc": "TTC",
   "pme.citation.show": "Voir la zone source",
-  "pme.citation.missing": "Sans citation",
+  "pme.citation.missing": "Pas situé sur la pièce",
   "pme.extract.articles": "Articles",
   "pme.extract.designation": "Désignation",
   "pme.extract.qty": "Qté",
@@ -2135,8 +2136,8 @@ export const fr = {
   "cab.retenue.baseEnDevise": "Base de la retenue, en {devise}",
   "cab.retenue.baseAvecTva":
     "Base proposée : facture et TVA due, selon la note commune 2/2015 et le cahier des charges TEJ (09/2026). C’est une doctrine de l’administration : modifiable.",
-  "cab.retenue.tvaHorsTableau":
-    "Cette TVA n’entre pas dans le tableau de TVA du mois : ajoutez-la à la déclaration.",
+  "cab.retenue.tvaDejaFacturee":
+    "La facture porte déjà une TVA : vérifiez qu’elle n’est pas déduite deux fois.",
   "cab.retenue.priseEnCharge":
     "Impôt payé par la société en plus de la facture : passez par l’écriture libre.",
   "cab.cloture.titre": "Clôture du {date}",
@@ -2904,6 +2905,8 @@ export const fr = {
     "Cet arbitrage a déjà été décidé, peut-être depuis un autre poste : la file se relit.",
   "refus.arbitrage.reponse_envoyee": "Une réponse déjà envoyée ne s’écarte pas.",
   "refus.charge.reponse_invalide": "Cette réponse n’est pas admise pour cette question.",
+  "refus.ia.envoi_ferme":
+    "Pour ce dossier, rien ne part vers une IA à l'étranger : Malica lit les pièces, mais ne rédige pas et ne répond pas.",
   "refus.ia.tarif_absent": "Aucun tarif en vigueur pour le modèle {modele} (rôle {role}).",
   "refus.designation.saisie":
     "Réglage incomplet : un rang (principal ou repli), un rôle, une période (jour ou mois), un plafond positif et un motif.",
@@ -4241,6 +4244,7 @@ export const fr = {
   "cab.pv.chiffre.tvaCollectee": "TVA collectée du mois",
   "cab.pv.chiffre.tvaDeductible": "TVA déductible du mois",
   "cab.pv.chiffre.tva": "TVA du mois, collectée moins déductible",
+  "cab.pv.chiffre.tvaRetenue": "TVA retenue à un fournisseur étranger, à verser en plus",
   "cab.pv.chiffre.tvaHorsCalcul": "Pièces hors du calcul de la TVA, à reprendre",
   "cab.pv.chiffre.pieces": "Pièces transmises dans le mois",
   "cab.pv.chiffre.aSuperviser": "Pièces en attente de supervision",
@@ -4812,6 +4816,7 @@ export const fr = {
   // « garder dans la société » occupe l'autre, et la question au-dessus nomme déjà
   // le cabinet.
   "pme.transmettre.action": "Transmettre",
+  "pme.garder.action": "Classer",
   "pme.garder.faite": "Gardée dans la société, sans l’envoyer à votre comptabilité.",
   "pme.garder.quandmeme": "La transmettre à {cabinet} finalement",
   "pme.transmettre.faite": "Transmise à {cabinet}.",
@@ -5011,6 +5016,19 @@ export const fr = {
   "tour.google.limite": "Pages par mois",
   "tour.google.gratuit": "Gratuit jusqu'à {gratuites} pages par mois.",
   "tour.google.payant": "Au-delà de {gratuites}, Google facture : jusqu'à {cout} USD par mois.",
+  "tour.menu.envoi": "Envoi à l'étranger",
+  "tour.envoi.tous": "Ce qui part vers une IA à l'étranger",
+  "tour.envoi.aide":
+    "Pour tous les dossiers : lecture, carte fiscale, assistant, conseil et procès-verbaux.",
+  "tour.envoi.texte_et_image": "Texte et images",
+  "tour.envoi.texte_et_image.effet": "Tout fonctionne.",
+  "tour.envoi.texte": "Texte seulement",
+  "tour.envoi.texte.effet": "Aucune image ne part : une photo difficile se lit moins bien.",
+  "tour.envoi.aucun": "Rien",
+  "tour.envoi.aucun.effet":
+    "Malica lit seule. L'assistant, le conseil et la rédaction des procès-verbaux s'arrêtent.",
+  "tour.envoi.propres": "Dossiers réglés à part",
+  "tour.envoi.rendre": "Suivre le réglage commun",
   "tour.plafondPropre.titre": "Plafond propre à une organisation",
   "tour.plafondPropre.aide": "Il peut baisser le plafond général, jamais le relever.",
   "tour.plafondPropre.plafond": "Plafond par mois (USD)",
@@ -5119,6 +5137,7 @@ export const fr = {
   "tour.legende.echeance":
     "« Échéance » : la date limite la plus proche d’une facture encore due au nom de la licence ; « — » s’il n’y en a aucune. Celle qu’une comptabilité paie pour ses clients se lit sur sa fiche.",
   "tour.etat.sans_licence": "Sans licence",
+  "tour.etat.offert": "Offert",
   "tour.col.pme": "PME",
   "tour.col.cabinet": "Comptabilité",
   "tour.col.offre": "Offre",
@@ -5236,12 +5255,57 @@ export const fr = {
   "tour.acte.remise_commerciale": "Remise commerciale",
   "tour.acte.changement_offre": "Changement d'offre",
   "tour.acte.note": "Note",
+  "tour.acte.periode_offerte": "Abonnement offert",
+  "tour.acte.periode_offerte_arretee": "Durée offerte arrêtée",
+  "tour.acte.delai_prolonge": "Délai de paiement prolongé",
+  "tour.acte.retrait_demande": "Demande de paiement retirée",
+  "tour.acte.resiliation": "Résiliation",
   "tour.geste.suspendre": "Suspendre",
   "tour.geste.reprendre": "Reprendre",
   "tour.geste.lectures": "Lectures en plus",
+  "tour.geste.offrir": "Offrir",
+  "tour.geste.delai": "Délai de paiement",
+  "tour.geste.arreter": "Arrêter la durée offerte",
+  "tour.geste.arreter.explication":
+    "Les jours offerts s'arrêtent aujourd'hui et payer redevient la règle, avec le délai de paiement habituel.",
+  "tour.avantage.titre": "Accorder un avantage",
+  "tour.avantage.pme": "{count} PME",
+  "tour.avantage.pme#one": "1 PME",
+  "tour.avantage.pme#other": "{count} PME",
+  "tour.avantage.effacer": "Effacer",
+  "tour.avantage.tout": "Tout sélectionner",
+  "tour.avantage.choisir": "Sélectionner {nom}",
+  "tour.avantage.celle": "Celle du client",
+  "tour.avantage.offre.aide":
+    "Une offre plus haute donne ses lectures. Les places, les sociétés et le prix restent ceux de l'offre du client.",
+  "tour.avantage.duree": "Durée",
+  "tour.avantage.duree.jours": "{count} jours",
+  "tour.avantage.duree.mois": "{count} mois",
+  "tour.avantage.duree.mois#one": "1 mois",
+  "tour.avantage.duree.mois#other": "{count} mois",
+  "tour.avantage.duree.date": "Jusqu'à une date",
+  "tour.avantage.jusquau": "Jusqu'au",
+  "tour.avantage.ouvert": "Ouvert jusqu'au",
+  "tour.avantage.change": "Ce que ça change",
+  "tour.avantage.accorde": "Accordé",
+  "tour.avantage.aCompleter": "Complétez les champs pour voir l'effet.",
+  "tour.avantage.confirmer": "Accorder à {count} abonnements",
+  "tour.avantage.confirmer#one": "Accorder à 1 abonnement",
+  "tour.avantage.confirmer#other": "Accorder à {count} abonnements",
+  "tour.avantage.aucun": "Aucun abonnement concerné",
+  "tour.avantage.meme": "Même abonnement que {nom}",
+  "tour.avantage.effet.offert": "{offre} gratuit du {du} au {au}, puis payant.",
+  "tour.avantage.effet.essai": "L'essai gratuit continue jusqu'au {au}, puis {offre} payant.",
+  "tour.avantage.effet.lecturesDe": "Lectures de {offre} du {du} au {au} : {n} par mois.",
+  "tour.avantage.effet.comptabilite": "Déduit du relevé de {nom}.",
+  "tour.avantage.effet.retiree": "Demande de paiement de {montant} retirée.",
+  "tour.avantage.effet.delai": "Dernier jour pour payer : {apres} au lieu du {avant}.",
+  "tour.avantage.effet.lectures": "{apres} lectures ce mois-là au lieu de {avant}.",
+  "tour.offert.dates": "du {du} au {au}",
+  "tour.filtre.offre": "Offre",
+  "tour.filtre.toutesOffres": "Toutes les offres",
   "tour.geste.suspendre.confirmer": "Suspendre la licence",
   "tour.geste.reprendre.confirmer": "Reprendre la licence",
-  "tour.geste.lectures.confirmer": "Accorder les lectures",
   "tour.geste.archiver": "Archiver",
   "tour.geste.archiver.confirmer": "Archiver la société",
   "tour.geste.archiver.explication":
@@ -5787,6 +5851,16 @@ export const fr = {
   "refus.essai.fige": "Un essai ne se modifie pas : seule sa fin s'inscrit, une fois.",
   "refus.essai.prolongation_inutile":
     "Cet essai est clos, ou ce terme ne l’allonge pas, ou il est déjà passé : aucune prolongation n’est accordée.",
+  "refus.avantage.duree":
+    "La durée offerte doit être d'au moins un jour et rester dans la limite permise.",
+  "refus.avantage.deja_couvert": "Déjà payé ou offert jusqu'à cette date : rien n'est accordé.",
+  "refus.avantage.abonnement_suspendu": "Abonnement suspendu ou résilié : reprenez-le d'abord.",
+  "refus.avantage.resiliation_programmee":
+    "Une résiliation est programmée : rien n'est offert au-delà.",
+  "refus.avantage.rien_a_payer": "Rien à payer : aucun délai à prolonger.",
+  "refus.avantage.essai_ne_se_raccourcit_pas":
+    "Un essai prolongé ne se raccourcit pas : il va jusqu'à son terme.",
+  "refus.avantage.rien_a_arreter": "Aucune durée offerte à arrêter.",
   "pme.abonnement.aPayer": "Le paiement de votre abonnement est dû le {date}.",
   "pme.abonnement.payer": "Payer",
   "pme.abonnement.principal": "Seul le propriétaire principal peut payer l'abonnement.",
@@ -7197,6 +7271,8 @@ export const fr = {
    * des lignes viennent du référentiel (`ref.tva_declaration_lignes`) ; ces
    * clés ne disent que le titre et les explications du ⓘ.
    */
+  "tva.retenue.enPlus": "TVA retenue, à verser en plus",
+  "tva.retenue.fournisseur": "Fournisseur étranger",
   "tva.declaration.titre": "La déclaration",
   "tva.declaration.aide":
     "Chaque ligne de la déclaration mensuelle reçoit la TVA de sa nature : celle des immobilisations (un bien porté en classe 2) se déclare à part de celle des autres biens et services. La nature se lit sur l'écriture de la comptabilité, ou sur les articles de la facture rangés au plan comptable.",

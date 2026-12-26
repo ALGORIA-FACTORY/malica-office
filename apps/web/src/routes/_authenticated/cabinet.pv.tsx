@@ -66,6 +66,7 @@ const RAISONS: Record<string, MessageKey> = {
   envoye: "cab.pv.statut.envoye",
   refuse: "cab.pv.rediger.refuse",
   indisponible: "cab.pv.rediger.indisponible",
+  envoi_ferme: "refus.ia.envoi_ferme",
 };
 
 const BOUTON_ENCRE =

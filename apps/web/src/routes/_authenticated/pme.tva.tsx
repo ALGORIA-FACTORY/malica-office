@@ -337,6 +337,22 @@ function PmeTva() {
             </div>
           )}
 
+          {/* Due à l'État en plus du solde : la taxe retenue à un fournisseur non établi (CTVA art. 19). */}
+          {tva?.tva_retenue ? (
+            <div className="rw">
+              <i aria-hidden>
+                <IconePiece />
+              </i>
+              <span className="bd">
+                <b>{t("tva.retenue.enPlus")}</b>
+                <span>{t("tva.retenue.fournisseur")}</span>
+              </span>
+              <span className="rt">
+                <span className="vl">{montant(tva.tva_retenue, locale)}</span>
+              </span>
+            </div>
+          ) : null}
+
           {/*
            * La comparaison avec le mois précédent n'est pas servie : la ligne
            * disait « — » en permanence. Elle reviendra avec sa donnée.

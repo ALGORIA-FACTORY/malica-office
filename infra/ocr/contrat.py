@@ -33,6 +33,11 @@ Et ceux du 25 decembre 2026 (une image ne fait pas tomber le service, une page t
  14. la route rend 415 AVANT le flux pour une image tronquee ou trop grande, 413 pour un corps
      trop gros, 422 pour un quart de tour qui n'en est pas un.
 
+Et celui du 26 decembre 2026 (une valeur noire imprimee par-dessus un formulaire de couleur) :
+
+ 15. `encre_noire` efface le formulaire de couleur et garde les caracteres noirs, au papier, a
+     l'ombre et a la couleur pres ; sans couleur, rien n'est separe et la reponse ne le dit pas.
+
 Toutes les images sont FICTIVES, dessinees ici : aucune piece reelle.
 """
 
@@ -375,6 +380,70 @@ def contrat_9_les_traits_effaces() -> None:
     print(f"contrat 9 : filets effaces ({restes:.1%} restent), caracteres gardes a {gardes:.1%}")
 
 
+# ------------------------------------------- 15. l'encre noire sans le formulaire de couleur
+
+
+def _surimpression(couleur: tuple, noir: bool = True, formulaire: bool = True) -> numpy.ndarray:
+    """Une case preimprimee en `couleur` (BVR), son intitule et son filet, et « 0909090S »
+    imprime en noir PAR-DESSUS, sur un papier teinte que l'ombre degrade."""
+    p = Image.new("RGB", (620, 160), "white")
+    d = ImageDraw.Draw(p)
+    if formulaire:
+        d.text((60, 40), "Matricule Fiscal", fill=couleur[::-1], font=ImageFont.load_default(size=52))
+        d.line((0, 98, 619, 98), fill=couleur[::-1], width=4)
+    if noir:
+        d.text((170, 52), "0909090S", fill=(25, 25, 28), font=ImageFont.load_default(size=56))
+    image = numpy.asarray(p)[:, :, ::-1].astype(numpy.float32)
+    ombre = numpy.linspace(1.0, 0.75, 620)[None, :, None] * numpy.array([0.90, 0.96, 0.98])
+    return numpy.ascontiguousarray(cv2.GaussianBlur(image * ombre, (0, 0), 0.8).astype(numpy.uint8))
+
+
+def contrat_15_l_encre_noire_seule() -> None:
+    encre = lambda t: cv2.cvtColor(t, cv2.COLOR_BGR2GRAY) < 128
+    # la meme case sans formulaire : ce que l'encre noire dessine, hors du flou de ses bords
+    sans_formulaire = _surimpression((0, 0, 0), formulaire=False)
+    chiffres = sans_formulaire.max(axis=2) < 60
+    autour = cv2.dilate(encre(sans_formulaire).astype(numpy.uint8), numpy.ones((7, 7), numpy.uint8)) > 0
+    for nom, couleur in (("bleu", (200, 90, 40)), ("vert", (70, 140, 30)), ("rouge", (50, 40, 200))):
+        case = _surimpression(couleur)
+        images = []
+        for reglage in range(1, len(r.ENCRE_REGLAGES) + 1):
+            seule = r._encre_noire(case, 1.0, reglage)
+            assert seule is not None and seule.shape == case.shape, nom
+            gardes = float((encre(seule) & chiffres).sum()) / float(chiffres.sum())
+            restes = float((seule[:, :, 0] < 200)[~autour].mean())
+            assert gardes >= 0.95, f"{nom} : seulement {gardes:.1%} de l'encre noire gardee"
+            assert restes <= 0.001, f"{nom} : {restes:.2%} du formulaire reste"
+            images.append(seule)
+        assert not any(numpy.array_equal(a, b) for a, b in zip(images, images[1:])), "deux reglages, une image"
+        # sans valeur imprimee, le formulaire seul ne devient pas une valeur
+        vide = r._encre_noire(_surimpression(couleur, noir=False))
+        assert vide is None or float((vide[:, :, 0] < 200).mean()) <= 0.001, nom
+    # une photocopie, une case tout en noir, une decoupe vide : rien ne se separe
+    gris = cv2.cvtColor(cv2.cvtColor(_surimpression((200, 90, 40)), cv2.COLOR_BGR2GRAY), cv2.COLOR_GRAY2BGR)
+    assert r._encre_noire(gris) is None
+    assert r._encre_noire(_surimpression((0, 0, 0), formulaire=False)) is None
+    assert r._encre_noire(numpy.zeros((0, 0, 3), numpy.uint8)) is None
+    print("contrat 15 : l'encre noire seule, le formulaire bleu, vert ou rouge efface")
+
+
+def _relire_l_encre_noire(s, lecteur) -> None:
+    """Le contrat 15 par `/relire` : le numero se lit, et la reponse dit comment."""
+    page = numpy.full((600, 900, 3), 255, numpy.uint8)
+    page[200:360, 140:760] = _surimpression((200, 90, 40))
+    boite = [[0.10, 0.30, 0.90, 0.62]]
+    lire = lambda image, reglage: s._relire(
+        lecteur, _png(image), boite, 900, 1800, False, False, True, True, 0, reglage)["lectures"][0]
+    for reglage in range(1, len(r.ENCRE_REGLAGES) + 1):
+        lecture = lire(page, reglage)
+        assert lecture["encre_noire"] is True, lecture
+        assert [l["texte"].replace(" ", "") for l in lecture["lignes"]] == ["0909090S"], lecture
+    assert "encre_noire" not in lire(page, 0)
+    grise = cv2.cvtColor(cv2.cvtColor(page, cv2.COLOR_BGR2GRAY), cv2.COLOR_GRAY2BGR)
+    assert "encre_noire" not in lire(grise, 1), "une photocopie n'est pas separee"
+    print("contrat 15 : /relire lit « 0909090S » par-dessus « Matricule Fiscal »")
+
+
 # ------------------------------------------- 11. une image ne fait pas tomber le service
 
 # « TOTAL 234,500 », 360 x 120 px, enregistree couchee par le telephone (orientation 6) : droite,
@@ -495,6 +564,7 @@ def geometrie() -> None:
     contrat_7_le_plafond()
     contrat_8_la_feuille_cadree()
     contrat_9_les_traits_effaces()
+    contrat_15_l_encre_noire_seule()
     contrat_11_une_image_malade_est_refusee()
     contrat_12_le_quart_de_tour_est_exact()
 
@@ -617,6 +687,9 @@ def contrat_14_la_route_dit_qui_est_en_cause(s) -> None:
         assert relire(malade)[0] == 415, nom
     for faux in (4, -1, "1", True, None, 1.5):
         assert relire(page, quart=faux)[0] == 422, faux
+    for faux in (len(r.ENCRE_REGLAGES) + 1, -1, "1", True, None, 1.5):
+        assert relire(page, encre_noire=faux)[0] == 422, faux
+    assert relire(page, cote_lue=1600, cote=1600, encre_noire=1)[0] == 200
     garde = s.OCTETS_MAX, s.OCTETS_MAX_RELIRE
     s.OCTETS_MAX = s.OCTETS_MAX_RELIRE = 1000
     try:
@@ -680,8 +753,11 @@ def service() -> None:
     en_grand = s._relire(lecteur, octets, boites, 1600, 3200)
     assert en_grand["cote"] == 3200, en_grand
     for l in en_grand["lectures"] + sans_borne["lectures"]:
-        assert {"texte", "confiance"} <= set(l) <= {"texte", "confiance", "caracteres", "manques"}, l
+        assert {"texte", "confiance"} <= set(l) <= {"texte", "confiance", "caracteres", "manques", "lettres"}, l
         assert "caracteres" not in l or len(l["caracteres"]) == len(l["texte"]) == len(l["manques"]), l
+        # une lettre, toutes ecritures reunies, n'est jamais moins sure que le signe lu
+        assert "lettres" not in l or len(l["lettres"]) == len(l["texte"]) \
+            and all(t >= c - 0.002 for t, c in zip(l["lettres"], l["caracteres"])), l
     assert any("234" in l["texte"] for l in en_grand["lectures"]), en_grand
     sans_arabe = types.SimpleNamespace(**{**vars(lecteur), "arabe": None})
     dit = s._relire(sans_arabe, octets, boites[:1], 1600, 3200, True)
@@ -700,6 +776,7 @@ def service() -> None:
     assert lecture["lignes"][0]["boite"][1] < lecture["lignes"][-1]["boite"][1], "de haut en bas"
     assert any("234" in l["texte"] for l in lecture["lignes"]), lecture
     print("contrat 10 :", [l["texte"] for l in lecture["lignes"]])
+    _relire_l_encre_noire(s, lecteur)
     contrat_13_une_page_tournee_se_lit(s, lecteur)
     s._libres.put(lecteur)
     contrat_14_la_route_dit_qui_est_en_cause(s)

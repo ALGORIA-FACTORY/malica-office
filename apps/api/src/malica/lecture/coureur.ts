@@ -52,6 +52,7 @@
  */
 
 import { creerAppelLocal, type AppelApi } from "../appel-local.ts";
+import { avantUnAppel } from "../avant-un-appel.ts";
 import {
   horsRlsAuthentificationSeule,
   sousIdentite,
@@ -98,13 +99,14 @@ export function naturesDuCoureur(
 /**
  * Les natures que le coureur prend pour cette société, à cet instant. Au plafond du mois, une
  * génération ne se prend pas : prise puis refusée, elle compterait comme un refus du format. Elle
- * reste « à faire » et part au premier passage qui trouve de la place sous le plafond.
+ * reste « à faire » et part au premier passage qui trouve de la place sous le plafond. De même
+ * quand le réglage d'envoi du dossier ne laisse rien partir.
  */
 async function naturesSousLePlafond(api: AppelApi, tenantId: string): Promise<NatureDeTravail[]> {
   const natures = naturesDuCoureur();
   if (!natures.includes("generation_recette")) return natures;
   try {
-    await api.rpc("conseil", "exigerBudget", [tenantId]);
+    await avantUnAppel(api, tenantId);
     return natures;
   } catch (e: unknown) {
     console.info(

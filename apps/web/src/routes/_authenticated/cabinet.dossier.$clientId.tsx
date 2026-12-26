@@ -540,6 +540,12 @@ function CabinetClient() {
                   </dt>
                   <dd className="num">{montant(tva.totals.solde.replace(/^-/, ""), locale)}</dd>
                 </div>
+                {tva.tva_retenue ? (
+                  <div>
+                    <dt>{t("tva.retenue.enPlus")}</dt>
+                    <dd className="num">{montant(tva.tva_retenue, locale)}</dd>
+                  </div>
+                ) : null}
               </dl>
             ) : (
               <p className="cb-note">
@@ -625,6 +631,12 @@ function CabinetClient() {
                   <span className="num">{montant(l.vat, locale)}</span>
                 </li>
               ))}
+              {tva.tva_retenue ? (
+                <li>
+                  <span>{t("tva.retenue.enPlus")}</span>
+                  <span className="num">{montant(tva.tva_retenue, locale)}</span>
+                </li>
+              ) : null}
             </ul>
           ) : null}
           {synthese.declaration.lignes.some((l) => l.incertain) ? (

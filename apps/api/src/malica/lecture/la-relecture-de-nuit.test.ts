@@ -238,8 +238,21 @@ describe("la relecture de nuit", { skip: !BASE_CONFIGUREE }, () => {
     await fermerLePool();
   });
 
-  it("coupée (le défaut) : le rattrapage part dans la requête, comme avant, et rien ne s'inscrit", async () => {
+  it("active par défaut : sans choix du cabinet, la relecture attend la nuit, à quatre heures au moins", async () => {
     const { u, pme } = await dossier(null);
+    const piece = await deposer(u, pme, "defaut");
+    const modele = lecteurs([() => partielle("qwen-vl-ocr"), () => complete("PP-OCR")]);
+
+    await readPieceFlow(apiDe(u), piece, modele);
+
+    assert.equal(modele.appels, 1, "un seul appel payant dans la requête");
+    const [r, ...autres] = await relectures(piece);
+    assert.equal(r?.ecart_s, 4 * 3600, "le délai du pack");
+    assert.equal(autres.length, 0, "une seule");
+  });
+
+  it("coupée par le cabinet : le rattrapage part dans la requête, et rien ne s'inscrit", async () => {
+    const { u, pme } = await dossier({ nuit: "coupee", delai: "4" });
     const piece = await deposer(u, pme, "coupee");
     const modele = lecteurs([() => partielle("qwen-vl-ocr"), () => complete("PP-OCR")]);
 

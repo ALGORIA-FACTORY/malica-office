@@ -44,8 +44,8 @@ import {
 } from "../conseil/deepseek.ts";
 
 import { accesPermis, secretDuFournisseur, type Acces } from "./acces-fournisseur.ts";
-import { envoyerAClaude } from "./claude.ts";
-import type { SurUsage, Usage } from "./depense.ts";
+import { EFFORT, SORTIE_MAX_JETONS, envoyerAClaude } from "./claude.ts";
+import { coupeEnRoute, type SurUsage, type Usage } from "./depense.ts";
 import type { PorteDEnvoi } from "./envoi-externe.ts";
 import { envoyerAGemini, REGLAGE_DE_GEMINI } from "./gemini.ts";
 import type { LecteurDeZonesParIa } from "./sudoku.ts";
@@ -78,8 +78,6 @@ const MARGE_EN_HAUTEURS = 0.35;
 const HAUTEUR_LISIBLE_PX = 64;
 /** L'agrandissement le plus fort : au-delà, on agrandit du flou. */
 const AGRANDISSEMENT_MAX = 4;
-/** La sortie : un texte court par zone. La borne couvre une page de cellules. */
-const SORTIE_MAX_JETONS = 2048;
 
 /**
  * La consigne. Elle ne nomme aucun champ et ne donne aucune valeur : le modèle transcrit ce
@@ -124,6 +122,8 @@ export function corpsDeLaRequete(modele: string, decoupes: readonly Uint8Array[]
   return {
     model: modele,
     max_tokens: SORTIE_MAX_JETONS,
+    // Un modèle réfléchit par défaut, et sa réflexion se compte dans la borne.
+    output_config: { effort: EFFORT },
     system: CONSIGNE_DES_ZONES,
     messages: [
       {
@@ -425,6 +425,7 @@ export function lecteurDeZonesDeLaChaine(
     status: "ok" | "error",
     usage: Pick<UsageDesZones, "latencyMs" | "tokensIn" | "tokensOut">,
     erreur: string | null,
+    coupe = false,
   ) =>
     api
       .rpc<string | null>("capture", "journaliserAgent", [
@@ -439,6 +440,7 @@ export function lecteurDeZonesDeLaChaine(
           tokensOut: usage.tokensOut,
           pieceId: piece.pieceId,
           erreur,
+          coupe,
         },
       ])
       .catch((e: unknown) => {
@@ -489,6 +491,7 @@ export function lecteurDeZonesDeLaChaine(
           "error",
           { ...paye, latencyMs: Date.now() - debut },
           message(e),
+          coupeEnRoute(e),
         );
       }
     }

@@ -15,10 +15,13 @@
 import { z } from "zod";
 
 import type {
+  AvantageDeLaTour,
   CabinetDeLaTour,
   CatalogueDeLaTour,
   ClientVuParLeSupport,
   DepenseIaDuMois,
+  EnvoisALEtranger,
+  NiveauDEnvoi,
   EtablissementDeLaTour,
   FiltreDuCatalogue,
   GabaritDeLaTour,
@@ -34,6 +37,7 @@ import type {
   QualiteDeLAssistant,
   RequisitionDeLaTour,
   RequisitionServie,
+  ResultatDUnAvantage,
   SeuilDeLecture,
   SocieteArchiveeDeLaTour,
 } from "@malica/socle/ports/repositories";
@@ -85,6 +89,46 @@ const Taux = z.string().regex(/^(0(\.\d{1,6})?|1(\.0{1,6})?)$/);
 const TexteLibre = z.string().max(1000).nullable();
 const CodeDeTaux = z.string().trim().min(1).max(40).nullable();
 const Lectures = z.number().int().positive().max(100_000);
+/** Un lot d'avantages : assez pour toute une page de clients, borné pour tenir dans une requête. */
+const LotDeLicences = z.array(Id).min(1).max(500);
+/** Une seule forme de durée à la fois ; la base borne la durée elle-même (paramètre daté). */
+const Avantage = z.discriminatedUnion("geste", [
+  z.strictObject({
+    geste: z.literal("offrir"),
+    duree: z.union([
+      z.strictObject({ jours: z.number().int().positive().max(3660) }),
+      z.strictObject({ mois: z.number().int().positive().max(120) }),
+      z.strictObject({ jusqu_au: Jour }),
+    ]),
+    offre: z.string().trim().min(1).max(40).nullable(),
+  }),
+  z.strictObject({ geste: z.literal("delai"), jusqu_au: Jour }),
+  z.strictObject({ geste: z.literal("lectures"), nombre: Lectures, mois: Mois }),
+]);
+
+/** La porte commune de l'aperçu et de l'accord : sans motif, rien n'est écrit. */
+async function avantages(
+  db: Requete,
+  licences: string[],
+  avantage: AvantageDeLaTour,
+  motif: string | null,
+  envoi: string,
+): Promise<ResultatDUnAvantage[]> {
+  const { geste, ...valeurs } = saisie(Avantage, avantage);
+  const { duree, ...reste } = { duree: {}, ...valeurs };
+  const { rows } = await db.query<{ r: ResultatDUnAvantage[] }>(
+    `select plateforme.avantages_accorder($1::uuid[], $2, $3::jsonb, $4, $5, $6) as r`,
+    [
+      saisie(LotDeLicences, licences),
+      geste,
+      JSON.stringify({ ...reste, ...duree }),
+      motif,
+      motif === null,
+      saisie(Id, envoi),
+    ],
+  );
+  return rows[0]!.r;
+}
 
 /** La référence d'une pièce : son identifiant, ou ses huit premiers caractères au moins. */
 const Reference = z
@@ -135,7 +179,8 @@ export const tour = {
           order by o.name, o.id`,
       ),
       db.query<PmeDeLaTour>(
-        `with bibliotheques as (select * from plateforme.bibliotheques_compter())
+        `with bibliotheques as (select * from plateforme.bibliotheques_compter()),
+              essais as (select t.licence_id, t.essai_fin from plateforme.licences_de_la_tour() t)
          select o.id, o.name as nom, o.legal_id as matricule, o.currency as devise,
                 c.id as cabinet_id, c.name as cabinet_nom,
                 coalesce(a.statut = 'actif', false) as paye_par_cabinet,
@@ -152,7 +197,7 @@ export const tour = {
                 coalesce(b.documents, 0)::int as documents,
                 coalesce(b.transmis_mois_courant, 0)::int as transmis_mois,
                 b.dernier_depot_le::text as dernier_depot_le,
-                f.etat, f.reste_du, f.devise_du, f.echeance_le
+                f.etat, f.reste_du, f.devise_du, f.echeance_le, g.offert
            from identity.organizations o
            left join identity.engagements m on m.pme_org_id = o.id and m.status = 'actif'
            left join facturation.acces a
@@ -161,11 +206,19 @@ export const tour = {
            left join facturation.licence_organisations lo on lo.tenant_id = o.id
            left join plateforme.licences_v l on l.licence_id = lo.licence_id
            left join bibliotheques b on b.tenant_id = o.id
+           left join essais le on le.licence_id = lo.licence_id
            cross join lateral (${etatDesFactures("fa.licence_id is not null")}
             where lo.licence_id is not null
               and (fa.licence_id = lo.licence_id
                    or fa.id in (select fl.facture_id from facturation.facture_lignes fl
                                  where fl.licence_id = lo.licence_id))) f
+           cross join lateral (
+             select case when count(*) > 0 then jsonb_build_object(
+                      'du', min(v.du), 'au', max(v.fin) - 1, 'en_cours', bool_or(v.du <= j.jour),
+                      'arretable', le.essai_fin is null) end as offert
+               from facturation.periodes_offertes_v v
+               cross join (select plateforme.jour_de_la_plateforme() as jour) j
+              where v.licence_id = lo.licence_id and v.fin > j.jour) g
           where o.kind = 'pme' and o.archived_at is null and (select app.is_platform())
           order by o.name, o.id`,
       ),
@@ -206,23 +259,39 @@ export const tour = {
   },
 
   /**
-   * Des lectures en plus, pour UN mois (« AAAA-MM ») : la fenêtre se borne au
-   * mois choisi. `accorder_lectures` laissée sans fin ajouterait le supplément
-   * chaque mois, sans limite (`facturation.droits_reels_v`).
+   * Ce qu'un avantage changerait, licence par licence : la base joue le geste puis l'annule. L'écran
+   * annonce donc ce qui se fera, sans refaire la règle.
    */
-  async accorderLectures(
+  async avantagesApercu(
     db: Requete,
-    licenceId: string,
-    nombre: number,
-    mois: string,
-    motif: string,
+    licences: string[],
+    avantage: AvantageDeLaTour,
+    envoi: string,
   ) {
+    return avantages(db, licences, avantage, null, envoi);
+  },
+
+  /**
+   * Accorder un avantage à une licence ou à plusieurs ; chacune rend son effet ou son refus. Le même
+   * envoi rejoué rend l'effet déjà inscrit, sans accorder une seconde fois.
+   */
+  async avantagesAccorder(
+    db: Requete,
+    licences: string[],
+    avantage: AvantageDeLaTour,
+    motif: string,
+    envoi: string,
+  ) {
+    return avantages(db, licences, avantage, saisie(Motif, motif), envoi);
+  },
+
+  /** Arrêter aujourd'hui une durée offerte : payer redevient la règle ce jour-là. */
+  async offertArreter(db: Requete, licenceId: string, motif: string) {
     const { rows } = await db.query<{ r: unknown }>(
-      `select plateforme.accorder_lectures($1, $2, $3, d.du, (d.du + interval '1 month - 1 day')::date) as r
-         from (select to_date($4, 'YYYY-MM') as du) d`,
-      [saisie(Id, licenceId), saisie(Lectures, nombre), saisie(Motif, motif), saisie(Mois, mois)],
+      `select plateforme.offert_arreter($1, $2) as r`,
+      [saisie(Id, licenceId), saisie(Motif, motif)],
     );
-    return rows[0]?.r ?? null;
+    return rows[0]!.r;
   },
 
   /**
@@ -1228,12 +1297,12 @@ export const tour = {
     tenantId: string | null,
     niveau: string | null,
     motif: string,
-  ): Promise<string | null> {
-    const { rows } = await db.query<{ r: string | null }>(
+  ): Promise<NiveauDEnvoi> {
+    const { rows } = await db.query<{ r: NiveauDEnvoi }>(
       `select plateforme.envoi_lecture_regler($1, $2, $3) as r`,
       [tenantId, niveau, motif],
     );
-    return rows[0]?.r ?? null;
+    return rows[0]!.r;
   },
 
   /**
@@ -1540,6 +1609,14 @@ export const tour = {
   async depenseIaDuMois(db: Requete): Promise<DepenseIaDuMois> {
     const { rows } = await db.query<{ r: DepenseIaDuMois }>(
       `select plateforme.depense_ia_du_mois() as r`,
+    );
+    return rows[0]!.r;
+  },
+
+  /** Ce qui part vers un modèle extérieur : le réglage commun, et les dossiers réglés à part. */
+  async envois(db: Requete): Promise<EnvoisALEtranger> {
+    const { rows } = await db.query<{ r: EnvoisALEtranger }>(
+      `select plateforme.envois_lire() as r`,
     );
     return rows[0]!.r;
   },

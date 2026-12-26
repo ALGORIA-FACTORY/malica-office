@@ -52,8 +52,8 @@ export class DeepSeekError extends Error {
   // une propriété de paramètre est la seule syntaxe qu'il ne sait pas effacer.
   readonly status: number;
   readonly retryable: boolean;
-  constructor(message: string, status: number, retryable: boolean) {
-    super(message);
+  constructor(message: string, status: number, retryable: boolean, cause?: unknown) {
+    super(message, { cause });
     this.name = "DeepSeekError";
     this.status = status;
     this.retryable = retryable;
@@ -115,6 +115,7 @@ export async function callDeepSeek(input: {
       `DeepSeek inatteignable : ${cause instanceof Error ? cause.message : String(cause)}`,
       503,
       true,
+      cause,
     );
   }
 

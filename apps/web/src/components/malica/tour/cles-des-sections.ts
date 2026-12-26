@@ -24,6 +24,7 @@ const CLES_DES_SECTIONS = [
   "pannes",
   "nuit",
   "modeles",
+  "envoi",
   "conseil",
   "assistant",
   "compte",

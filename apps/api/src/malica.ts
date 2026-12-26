@@ -314,11 +314,10 @@ const TAILLE_MAX_CARTE = "12mb";
  * champ resté vide peuvent encore appeler un modèle payant, sur un corps de douze
  * mégaoctets : elle passe donc par le même débit que « Parler à Malica » (quota du jour, rafale de la
  * minute), APRÈS le refus d'un envoi vide et AVANT tout travail. Le plafond du
- * mois et le journal des agents sont ceux d'un dossier : ils s'appliquent
- * quand l'appelant nomme le sien (`tenantId`, que l'écran de la fiche envoie).
- * Un appelant qui ne le nomme pas (une application installée plus ancienne)
- * n'a ni plafond ni journal à toucher — le quota par personne reste, lui,
- * toujours exigé.
+ * mois est celui d'un dossier : il s'applique quand l'appelant nomme le sien
+ * (`tenantId`, que l'écran de la fiche envoie). Sans dossier — il n'existe pas
+ * encore, ou l'application est ancienne —, le quota par personne reste exigé, et
+ * la dépense s'inscrit au nom de la personne : elle compte chez le fournisseur.
  */
 malica.post("/carte", raw({ type: () => true, limit: TAILLE_MAX_CARTE }), (req, res, next) => {
   repondre(res, next, async () => {
@@ -353,24 +352,20 @@ malica.post("/carte", raw({ type: () => true, limit: TAILLE_MAX_CARTE }), (req, 
       contexte,
       envoi: porteDEnvoi(niveau),
       ...(reglageGoogle ? { google: creerLecteurGoogle(api(req), reglageGoogle) } : {}),
-      ...(dossier
-        ? {
-            depense,
-            noter: (resultat, erreur, usage) =>
-              journaliserUnAppel(api(req), {
-                tenantId: dossier,
-                agent: "malica.carte",
-                role: "reasoner",
-                resultat,
-                erreur,
-                usage,
-              }),
-          }
-        : {}),
+      depense,
+      noter: (resultat, erreur, usage) =>
+        journaliserUnAppel(api(req), {
+          tenantId: dossier ?? null,
+          agent: "malica.carte",
+          role: "reasoner",
+          resultat,
+          erreur,
+          usage,
+        }),
     });
     // Lue ou non, la carte a payé ses relevés : ils s'inscrivent avant la réponse.
     return lecture.finally(() =>
-      dossier ? journaliserDesReleves(api(req), dossier, "malica.carte", depense.tous) : undefined,
+      journaliserDesReleves(api(req), dossier ?? null, "malica.carte", depense.tous),
     );
   });
 });
