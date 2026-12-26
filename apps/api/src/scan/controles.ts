@@ -36,8 +36,10 @@ import { texteSansUnicode } from "@malica/socle/texte-sans-unicode";
 
 import { D } from "@malica/socle/domain/decimal";
 import { etatsDeLecture } from "@malica/socle/lecture-par-champ";
+import type { Dit, ParLangue, Phrase, ValeurDite } from "@malica/socle/phrase";
 
 import type { ChangeDuJugement } from "./cours-de-change.ts";
+import { enFrancais, phrase } from "./dire-le-jugement.ts";
 import { lignesCitees } from "./le-haut-de-la-piece.ts";
 import type { ResultatNormalisation } from "./normaliser-montants.ts";
 import type { ReglageDesAvoirs, ReglageDImmobilisation } from "./reglages-comptables.ts";
@@ -64,9 +66,18 @@ export interface ResultatControle {
     /** Un bien reconnu sous le seuil du cabinet : à l'actif, amorti à 100 % (31 octobre 2026). */
     | "immobilisation_faible_valeur";
   statut: Statut;
+  /** Le motif en français, composé des mêmes clés que `dites`. */
   motif: string;
+  /** Le motif par ses clés : l'écran le dit dans la langue de la personne. */
+  dites: readonly Dit[];
   preuves: Record<string, unknown>;
 }
+
+/** Un contrôle rendu, avant que son motif français soit composé (`controlerPiece`). */
+type ControleRendu = Omit<ResultatControle, "motif">;
+
+/** Ce qu'un verdict garde de chaque contrôle qui l'a décidé. */
+export type MotifDuVerdict = Pick<ResultatControle, "code" | "statut" | "motif" | "dites">;
 
 export interface PieceAControler {
   documentKind: string | null;
@@ -121,7 +132,7 @@ export interface PieceAControler {
    */
   pagesNonLues?: number;
   /** Ce que le moteur a vu contredire les montants retenus (`reservesDesConstats`), en phrases. */
-  constatsDuMoteur?: readonly string[];
+  constatsDuMoteur?: readonly Phrase[];
   reception: { doublonDe: string | null; recueLe: string };
   /**
    * La personne a confirmé le sens de la pièce (achat ou vente), le même que
@@ -142,6 +153,8 @@ export interface PieceAControler {
 export interface GrilleDeLaPiece {
   nom: string;
   type: string | null;
+  /** Le nom de son type, dans les trois langues ; absent, le nom de la grille se dit tel quel. */
+  libelle?: ParLangue | null;
 }
 
 /** Un article lu : sa désignation et ses montants, en écriture décimale, ou nuls. */
@@ -157,7 +170,7 @@ export interface ArticleAControler {
 
 export interface ContexteControle {
   tenant: { nom: string; identifiantFiscal: string | null };
-  typesDocument: Array<{ code: string; porteEcriture: boolean }>;
+  typesDocument: Array<{ code: string; porteEcriture: boolean; libelle?: ParLangue | null }>;
   /**
    * Ce que le titre imprimé dit de la nature de la pièce (`ref.titres_de_piece`),
    * dans l'ordre du référentiel : le motif du titre (expression régulière, lue
@@ -168,7 +181,7 @@ export interface ContexteControle {
     motif: string;
     documentType: string | null;
     statut: "rejet" | "anomalie";
-    refus: string;
+    refus: ParLangue;
     /** Où le motif se cherche : la bande du haut, ou toute la première page. */
     portee: "titre" | "page";
   }>;
@@ -190,7 +203,7 @@ export interface ContexteControle {
    * nul quand le pack n'en porte aucun — l'avoir se refuse.
    */
   avoirs: ReglageDesAvoirs | null;
-  mentionsObligatoires: Array<{ code: string; libelle: string }>;
+  mentionsObligatoires: Array<{ code: string; libelle: ParLangue }>;
   seuilConfianceReserve: number;
   seuilConfianceBloquant: number;
   /**
@@ -356,32 +369,46 @@ export function cleDeDoublon(
   };
 }
 
+/** Le refus d'un titre reconnu, dans chaque langue, où « {titre} » est le titre lu. */
+const refusDuTitre = (refus: ParLangue, titre: string): ParLangue => ({
+  fr: refus.fr.replaceAll("{titre}", () => titre),
+  en: refus.en.replaceAll("{titre}", () => titre),
+  ar: refus.ar.replaceAll("{titre}", () => titre),
+});
+
 /** Le type d'un avoir dans `ref.document_types` : celui que ses titres désignent. */
 const TYPE_AVOIR = "avoir";
+
+/** Un libellé du référentiel dans ses trois langues ; à défaut, le nom que l'on a. */
+const libelleOu = (l: ParLangue | null | undefined, nom: string): ValeurDite =>
+  l ? { libelles: [l] } : nom;
+
+const nomDeLaGrille = (g: GrilleDeLaPiece): ValeurDite => libelleOu(g.libelle, g.nom);
 
 /** Un contrôle de facture sur une pièce qui n'en est pas une : sans objet, et on le dit. */
 const sansObjet = (
   code: "coherence_arithmetique" | "mentions_obligatoires",
   g: GrilleDeLaPiece,
-): ResultatControle => ({
+): ControleRendu => ({
   code,
   statut: "non_applicable",
-  motif: `Sans objet : la pièce est lue comme « ${g.nom} », pas comme une facture.`,
+  dites: [phrase("jugement.c.sans_objet", { grille: nomDeLaGrille(g) })],
   preuves: { grille: g },
 });
 
-function arithmetique(p: PieceAControler): ResultatControle {
+function arithmetique(p: PieceAControler): ControleRendu {
   // Un avoir a des montants à saisir : sa grille les lit, la lecture de facture non.
   if (p.horsFacture?.type === TYPE_AVOIR)
     return {
       code: "coherence_arithmetique",
       statut: "anomalie",
-      motif: "Avoir : à saisir par la comptabilité (ses montants ne sont pas ventilés par taux).",
+      dites: [phrase("jugement.c.avoir_non_ventile")],
       preuves: { grille: p.horsFacture },
     };
   if (p.horsFacture) return sansObjet("coherence_arithmetique", p.horsFacture);
   const m = p.montants;
   const preuves = { etat: m.etat, conventions: m.conventions, confiance: m.confiance };
+  const raison: ValeurDite = m.dites ?? m.raison;
   switch (m.etat) {
     case "tranche": {
       /*
@@ -390,7 +417,7 @@ function arithmetique(p: PieceAControler): ResultatControle {
        * de la TVA porte les deux (31 octobre 2026 — la première taisait la
        * seconde).
        */
-      const reserves: Array<{ motif: string; preuves?: Record<string, unknown> }> = [];
+      const reserves: Array<{ dit: Phrase; preuves?: Record<string, unknown> }> = [];
       /*
        * Une valeur que la pièce n'a pas laissé lire, et que son arithmétique
        * prouve (30 octobre 2026). On comptabilise, et l'on dit laquelle, par
@@ -398,9 +425,15 @@ function arithmetique(p: PieceAControler): ResultatControle {
        */
       if (m.deduits.length > 0)
         reserves.push({
-          motif: `Déduit, non lu : ${m.deduits
-            .map((d) => `${d.champ} = ${d.valeur} (${d.formule})`)
-            .join(" ; ")}. À vérifier.`,
+          dit: phrase("jugement.c.deduit", {
+            valeurs: m.deduits.map((d) =>
+              phrase("jugement.f.valeur", {
+                champ: { champs: [d.champ] },
+                valeur: d.valeur,
+                formule: d.formuleDite ? [d.formuleDite] : d.formule,
+              }),
+            ),
+          }),
           preuves: { deduits: m.deduits },
         });
       /*
@@ -418,11 +451,11 @@ function arithmetique(p: PieceAControler): ResultatControle {
        */
       if (m.totalNonLu && !/\p{Nd}/u.test(m.totalNonLu))
         reserves.push({
-          motif: `Total retenu d'après le montant en lettres « ${m.totalNonLu} » : le total en chiffres ne se lit pas ; les montants retenus se vérifient entre eux — ${m.raison}. À vérifier sur la pièce.`,
+          dit: phrase("jugement.c.total_en_lettres", { total: m.totalNonLu, raison }),
         });
       else if (m.totalNonLu)
         reserves.push({
-          motif: `Le total imprimé « ${m.totalNonLu} » n'a pas pu être lu ; les montants retenus se vérifient entre eux — ${m.raison}.`,
+          dit: phrase("jugement.c.total_non_lu", { total: m.totalNonLu, raison }),
         });
       /*
        * La base de la ligne ne se lisait pas ; celle du pied de facture, que
@@ -431,7 +464,7 @@ function arithmetique(p: PieceAControler): ResultatControle {
        */
       if (m.ligneNonLue)
         reserves.push({
-          motif: `Base retenue depuis le pied de facture : la ligne « ${m.ligneNonLue} » ne se lit pas. À vérifier.`,
+          dit: phrase("jugement.c.base_du_pied", { ligne: m.ligneNonLue }),
           preuves: { ligneNonLue: m.ligneNonLue },
         });
       /*
@@ -442,7 +475,10 @@ function arithmetique(p: PieceAControler): ResultatControle {
        */
       if (m.droitsHorsAssiette)
         reserves.push({
-          motif: `La TVA imprimée n'est pas assise sur ${m.droitsHorsAssiette.join(", ")}, que le référentiel fait entrer dans la base de la TVA : la facture tient ainsi — ${m.raison}. À vérifier.`,
+          dit: phrase("jugement.c.droits_hors_assiette", {
+            droits: { champs: m.droitsHorsAssiette },
+            raison,
+          }),
           preuves: { droitsHorsAssiette: m.droitsHorsAssiette },
         });
       /*
@@ -452,20 +488,20 @@ function arithmetique(p: PieceAControler): ResultatControle {
        */
       if (m.parConvention)
         reserves.push({
-          motif: `Décidé par la convention : ${m.raison}. À vérifier.`,
+          dit: phrase("jugement.c.par_convention", { raison }),
           preuves: { parConvention: true },
         });
       if (reserves.length > 0)
         return {
           code: "coherence_arithmetique",
           statut: "reserve",
-          motif: reserves.map((r) => r.motif).join(" "),
+          dites: reserves.map((r) => r.dit),
           preuves: Object.assign({ ...preuves }, ...reserves.map((r) => r.preuves ?? {})),
         };
       return {
         code: "coherence_arithmetique",
         statut: "conforme",
-        motif: `Les montants vérifient HT × (1 + taux) + autres = TTC — ${m.raison}.`,
+        dites: [phrase("jugement.c.montants_ok", { raison })],
         preuves,
       };
     }
@@ -473,14 +509,14 @@ function arithmetique(p: PieceAControler): ResultatControle {
       return {
         code: "coherence_arithmetique",
         statut: "reserve",
-        motif: `Les montants se lisent, mais rien ne permet de les vérifier : ${m.raison}.`,
+        dites: [phrase("jugement.c.non_verifiables", { raison })],
         preuves,
       };
     case "incoherent":
       return {
         code: "coherence_arithmetique",
         statut: "anomalie",
-        motif: `La facture ne tient pas : ${m.raison}.`,
+        dites: [phrase("jugement.c.incoherent", { raison })],
         preuves,
       };
     /*
@@ -492,7 +528,7 @@ function arithmetique(p: PieceAControler): ResultatControle {
       return {
         code: "coherence_arithmetique",
         statut: "anomalie",
-        motif: "Avoir : à saisir par la comptabilité (montants imprimés en négatif).",
+        dites: [phrase("jugement.c.avoir_negatif")],
         preuves,
       };
     default:
@@ -501,7 +537,7 @@ function arithmetique(p: PieceAControler): ResultatControle {
         statut: "anomalie",
         // Court, et dit le geste : l'écran l'affiche sous « le Socle ne
         // propose aucune écriture » (29 octobre 2026).
-        motif: `À saisir : ${m.raison}.`,
+        dites: [phrase("jugement.c.a_saisir", { raison })],
         preuves,
       };
   }
@@ -511,17 +547,17 @@ function arithmetique(p: PieceAControler): ResultatControle {
  * Le calcul tient, mais la pièce imprime autre chose : une réserve, jamais un blocage. Une pièce qui
  * n'est pas une facture n'a pas ce contrôle : elle n'en porte pas les constats non plus.
  */
-function avecLesConstats(r: ResultatControle, constats: readonly string[]): ResultatControle {
+function avecLesConstats(r: ControleRendu, constats: readonly Phrase[]): ControleRendu {
   if (constats.length === 0 || r.statut === "non_applicable") return r;
   return {
     ...r,
     statut: r.statut === "conforme" ? "reserve" : r.statut,
-    motif: [...constats, ...(r.statut === "conforme" ? [] : [r.motif])].join(" "),
-    preuves: { ...r.preuves, constats },
+    dites: [...constats, ...(r.statut === "conforme" ? [] : r.dites)],
+    preuves: { ...r.preuves, constats: constats.map((c) => enFrancais([c])) },
   };
 }
 
-function mentions(p: PieceAControler, ctx: ContexteControle): ResultatControle {
+function mentions(p: PieceAControler, ctx: ContexteControle): ControleRendu {
   if (p.horsFacture) return sansObjet("mentions_obligatoires", p.horsFacture);
   // Ce que la lecture sait observer ; les autres mentions ne comptent pas contre la pièce.
   const presente: Record<string, () => boolean> = {
@@ -562,13 +598,17 @@ function mentions(p: PieceAControler, ctx: ContexteControle): ResultatControle {
     ? {
         code: "mentions_obligatoires",
         statut: "conforme",
-        motif: `Les mentions obligatoires observables sont présentes (${ctx.mentionsObligatoires.length - nonObservables.length} vérifiées).`,
+        dites: [
+          phrase("jugement.c.mentions_ok", {
+            n: ctx.mentionsObligatoires.length - nonObservables.length,
+          }),
+        ],
         preuves: { manquantes, non_observables: nonObservables },
       }
     : {
         code: "mentions_obligatoires",
         statut: "reserve",
-        motif: `Mentions obligatoires absentes ou illisibles : ${libelles.join(", ")}.`,
+        dites: [phrase("jugement.c.mentions_absentes", { mentions: { libelles } })],
         preuves: { manquantes, non_observables: nonObservables },
       };
 }
@@ -582,7 +622,7 @@ function mentions(p: PieceAControler, ctx: ContexteControle): ResultatControle {
  * (`ref.titres_de_piece`) : un avoir se dit, et le cabinet le saisit — ses
  * écritures ne sont pas encore conçues, et jamais un achat ne se propose.
  */
-function nature(p: PieceAControler, ctx: ContexteControle): ResultatControle {
+function nature(p: PieceAControler, ctx: ContexteControle): ControleRendu {
   const titre = p.titre;
   /*
    * Le motif se cherche dans le titre (bande du haut) ou, pour une marque sans équivoque, sur
@@ -629,9 +669,11 @@ function nature(p: PieceAControler, ctx: ContexteControle): ResultatControle {
     return {
       code: "nature_piece",
       statut: "reserve",
-      motif: declare
-        ? "Avoir déclaré : le titre imprimé ne le confirme pas. Il se propose comme un avoir, au côté dit, en contre-passation de sa facture d'origine."
-        : `Avoir (« ${cite} ») : il se propose en contre-passation de sa facture d'origine, qui doit lui être rattachée.`,
+      dites: [
+        declare
+          ? phrase("jugement.c.avoir_declare_lie")
+          : phrase("jugement.c.avoir_lie", { titre: cite ?? "" }),
+      ],
       preuves: {
         titre: cite,
         documentKind: p.documentKind,
@@ -646,7 +688,7 @@ function nature(p: PieceAControler, ctx: ContexteControle): ResultatControle {
     return {
       code: "nature_piece",
       statut: "reserve",
-      motif: "Avoir déclaré : achat ou vente ? Le côté est à préciser.",
+      dites: [phrase("jugement.c.avoir_cote")],
       preuves: {
         titre: cite,
         documentKind: null,
@@ -660,9 +702,9 @@ function nature(p: PieceAControler, ctx: ContexteControle): ResultatControle {
     return {
       code: "nature_piece",
       statut: reconnu.statut,
-      motif: trouve
-        ? reconnu.refus.replaceAll("{titre}", trouve.cite)
-        : "Avoir déclaré : le titre imprimé ne le confirme pas. À saisir par la comptabilité.",
+      dites: [
+        trouve ? refusDuTitre(reconnu.refus, trouve.cite) : phrase("jugement.c.avoir_declare"),
+      ],
       preuves: {
         titre: cite,
         documentKind: p.documentKind,
@@ -679,7 +721,7 @@ function nature(p: PieceAControler, ctx: ContexteControle): ResultatControle {
     return {
       code: "nature_piece",
       statut: "anomalie",
-      motif: `Pièce lue comme « ${p.horsFacture.nom} », pas comme une facture : aucune écriture de facture ne se propose.`,
+      dites: [phrase("jugement.c.hors_facture", { grille: nomDeLaGrille(p.horsFacture) })],
       preuves: { titre, documentKind: p.documentKind, grille: p.horsFacture },
     };
   /*
@@ -698,47 +740,47 @@ function nature(p: PieceAControler, ctx: ContexteControle): ResultatControle {
     return {
       code: "nature_piece",
       statut: "anomalie",
-      motif:
-        "Le haut de la pièce ne se lit pas (texte sans correspondance Unicode) : on ne peut pas dire si c'est une facture ou un avoir. La comptabilité tranche.",
+      dites: [phrase("jugement.c.haut_illisible")],
       preuves: { titre, documentKind: p.documentKind },
     };
   if (!p.documentKind)
     return {
       code: "nature_piece",
       statut: "reserve",
-      motif: "La nature de la pièce n'a pas été déterminée (achat ou vente) : à confirmer.",
+      dites: [phrase("jugement.c.nature_inconnue")],
       preuves: { titre: p.titre },
     };
   const type = ctx.typesDocument.find((t) => t.code === p.documentKind);
+  const nomDuType = libelleOu(type?.libelle, p.documentKind);
   if (!type || !type.porteEcriture)
     return {
       code: "nature_piece",
       statut: "rejet",
-      motif: `Le type « ${p.documentKind} » ne porte pas d'écriture comptable selon le paramétrage.`,
+      dites: [phrase("jugement.c.sans_ecriture", { type: nomDuType })],
       preuves: { documentKind: p.documentKind },
     };
   if (!titre)
     return {
       code: "nature_piece",
       statut: "reserve",
-      motif: `Pièce de type « ${p.documentKind} », mais aucun titre n'a été relevé en haut de la pièce : facture ou avoir, à confirmer.`,
+      dites: [phrase("jugement.c.sans_titre", { type: nomDuType })],
       preuves: { documentKind: p.documentKind, titre: null },
     };
   return {
     code: "nature_piece",
     statut: "conforme",
-    motif: `Pièce de type « ${p.documentKind} », qui porte une écriture comptable.`,
+    dites: [phrase("jugement.c.nature_ok", { type: nomDuType })],
     preuves: { documentKind: p.documentKind, titre: p.titre },
   };
 }
 
-function destinataire(p: PieceAControler, ctx: ContexteControle): ResultatControle {
+function destinataire(p: PieceAControler, ctx: ContexteControle): ControleRendu {
   const tenant = ctx.tenant.identifiantFiscal;
   if (!normaliserMatricule(tenant, ctx.formatDuMatricule).cle)
     return {
       code: "destinataire",
       statut: "non_evaluable",
-      motif: "Le dossier n'a pas de matricule fiscal : le destinataire ne peut pas être vérifié.",
+      dites: [phrase("jugement.c.dossier_sans_mf")],
       preuves: {},
     };
   /*
@@ -759,8 +801,7 @@ function destinataire(p: PieceAControler, ctx: ContexteControle): ResultatContro
     return {
       code: "destinataire",
       statut: "non_evaluable",
-      motif:
-        "Le sens de la pièce n'est pas confirmé : on ne peut pas encore dire quelle partie devrait être le dossier.",
+      dites: [phrase("jugement.c.sens_non_confirme")],
       preuves: { documentKind: p.documentKind },
     };
 
@@ -773,7 +814,11 @@ function destinataire(p: PieceAControler, ctx: ContexteControle): ResultatContro
     return {
       code: "destinataire",
       statut: "reserve",
-      motif: `Le matricule fiscal de ${role} n'a pas été lu : impossible de vérifier que la pièce concerne ${ctx.tenant.nom}.`,
+      dites: [
+        phrase(vente ? "jugement.c.emetteur_sans_mf" : "jugement.c.destinataire_sans_mf", {
+          dossier: ctx.tenant.nom,
+        }),
+      ],
       preuves: { role },
     };
   /*
@@ -792,20 +837,35 @@ function destinataire(p: PieceAControler, ctx: ContexteControle): ResultatContro
     return {
       code: "destinataire",
       statut: "reserve",
-      motif: `Le matricule de ${role} est imprimé sans sa lettre de contrôle, et la lettre calculée ne confirme pas celle de ${ctx.tenant.nom} : à vérifier.`,
+      dites: [
+        phrase(vente ? "jugement.c.emetteur_lettre" : "jugement.c.destinataire_lettre", {
+          dossier: ctx.tenant.nom,
+        }),
+      ],
       preuves: { role, lu: partie.identifiantFiscal, attendu: ctx.tenant.identifiantFiscal },
     };
   if (!memeMatricule(lu, tenant, ctx.formatDuMatricule))
     return {
       code: "destinataire",
       statut: "rejet",
-      motif: `La pièce concerne ${partie.identifiantFiscal}${partie.nom ? ` (${partie.nom})` : ""}, pas ${ctx.tenant.nom} (${ctx.tenant.identifiantFiscal}).`,
+      dites: [
+        phrase("jugement.c.autre_partie", {
+          partie: `${partie.identifiantFiscal}${partie.nom ? ` (${partie.nom})` : ""}`,
+          dossier: ctx.tenant.nom,
+          matricule: ctx.tenant.identifiantFiscal ?? "",
+        }),
+      ],
       preuves: { role, lu: partie.identifiantFiscal, attendu: ctx.tenant.identifiantFiscal },
     };
   return {
     code: "destinataire",
     statut: "conforme",
-    motif: `${role[0]!.toUpperCase()}${role.slice(1)} est bien ${ctx.tenant.nom} (${partie.identifiantFiscal}).`,
+    dites: [
+      phrase(vente ? "jugement.c.emetteur_ok" : "jugement.c.destinataire_ok", {
+        dossier: ctx.tenant.nom,
+        matricule: partie.identifiantFiscal ?? "",
+      }),
+    ],
     preuves: { role, lu: partie.identifiantFiscal },
   };
 }
@@ -901,14 +961,14 @@ function aUneCoquillePres(a: string, b: string): boolean {
  * LECTURE qui se contredit. Le geste attendu est de confirmer le sens, pas de
  * jeter le document.
  */
-function sensDeLaPiece(p: PieceAControler, ctx: ContexteControle): ResultatControle {
+function sensDeLaPiece(p: PieceAControler, ctx: ContexteControle): ControleRendu {
   const vente = p.documentKind === "facture_vente";
   const achat = p.documentKind === "facture_achat";
   if (!vente && !achat)
     return {
       code: "sens_de_la_piece",
       statut: "non_evaluable",
-      motif: "Le sens de la pièce n'est pas déterminé : il reste à confirmer.",
+      dites: [phrase("jugement.c.sens_inconnu")],
       preuves: { documentKind: p.documentKind },
     };
   /*
@@ -938,10 +998,16 @@ function sensDeLaPiece(p: PieceAControler, ctx: ContexteControle): ResultatContr
     return {
       code: "sens_de_la_piece",
       statut: "non_evaluable",
-      motif: "Le nom de l'émetteur n'a pas été lu : le sens ne peut pas être confronté.",
+      dites: [phrase("jugement.c.emetteur_non_lu")],
       preuves: {},
     };
 
+  // Ce que ses phrases citent : le dossier, l'émetteur lu, et son matricule.
+  const noms = {
+    dossier: ctx.tenant.nom,
+    emetteur: p.emetteur.nom ?? p.emetteur.identifiantFiscal ?? "",
+    matricule: p.emetteur.identifiantFiscal ?? "",
+  };
   const emetteurEstLeDossier =
     parMatricule !== null && (parLeNom === null || parLeNom === parMatricule)
       ? parMatricule
@@ -952,11 +1018,11 @@ function sensDeLaPiece(p: PieceAControler, ctx: ContexteControle): ResultatContr
     return {
       code: "sens_de_la_piece",
       statut: "conforme",
-      motif:
-        (vente
-          ? `Vente : la pièce est bien émise par ${ctx.tenant.nom}`
-          : `Achat : la pièce est émise par un tiers, ${p.emetteur.nom ?? p.emetteur.identifiantFiscal}`) +
-        (parMatricule === null ? "." : ` (matricule ${p.emetteur.identifiantFiscal}).`),
+      dites: [
+        parMatricule === null
+          ? phrase(vente ? "jugement.c.vente_ok" : "jugement.c.achat_ok", noms)
+          : phrase(vente ? "jugement.c.vente_ok_mf" : "jugement.c.achat_ok_mf", noms),
+      ],
       preuves: {
         documentKind: p.documentKind,
         emetteur: p.emetteur.nom,
@@ -975,21 +1041,18 @@ function sensDeLaPiece(p: PieceAControler, ctx: ContexteControle): ResultatContr
     return {
       code: "sens_de_la_piece",
       statut: "conforme",
-      motif: vente
-        ? `Vente confirmée par la personne, bien que l'émetteur lu soit « ${p.emetteur.nom} ».`
-        : `Achat confirmé par la personne, bien que l'émetteur lu soit « ${p.emetteur.nom} ».`,
+      dites: [phrase(vente ? "jugement.c.vente_confirmee" : "jugement.c.achat_confirme", noms)],
       preuves: { documentKind: p.documentKind, emetteur: p.emetteur.nom, confirme: true },
     };
 
   return {
     code: "sens_de_la_piece",
     statut: "anomalie",
-    motif:
+    dites: [
       emetteurEstLeDossier === null
-        ? `Le matricule de l'émetteur (${p.emetteur.identifiantFiscal}) ${parMatricule ? "est" : "n'est pas"} celui de ${ctx.tenant.nom}, mais son nom lu est « ${p.emetteur.nom} » : la lecture se contredit, le sens est à confirmer.`
-        : vente
-          ? `La pièce est lue comme une VENTE, mais elle est émise par ${p.emetteur.nom ?? p.emetteur.identifiantFiscal}, et non par ${ctx.tenant.nom} : le sens est à confirmer.`
-          : `La pièce est lue comme un ACHAT, mais elle est émise par ${ctx.tenant.nom} : le sens est à confirmer.`,
+        ? phrase(parMatricule ? "jugement.c.mf_contredit_nom" : "jugement.c.nom_contredit_mf", noms)
+        : phrase(vente ? "jugement.c.vente_contredite" : "jugement.c.achat_contredit", noms),
+    ],
     preuves: {
       documentKind: p.documentKind,
       emetteur: p.emetteur.nom,
@@ -999,12 +1062,12 @@ function sensDeLaPiece(p: PieceAControler, ctx: ContexteControle): ResultatContr
   };
 }
 
-function doublon(p: PieceAControler, ctx: ContexteControle): ResultatControle {
+function doublon(p: PieceAControler, ctx: ContexteControle): ControleRendu {
   if (p.reception.doublonDe)
     return {
       code: "doublon",
       statut: "rejet",
-      motif: "Doublon strict : le même fichier, à l'octet près, a déjà été reçu.",
+      dites: [phrase("jugement.c.doublon_strict")],
       preuves: { original: p.reception.doublonDe },
     };
   /*
@@ -1027,17 +1090,20 @@ function doublon(p: PieceAControler, ctx: ContexteControle): ResultatControle {
     return {
       code: "doublon",
       statut: "rapprocher",
-      motif: `Même émetteur et même numéro (${p.numero}) qu'une autre pièce : une seconde photo de la même facture, ou une facture rééditée — à rapprocher avant toute écriture.`,
+      dites: [phrase("jugement.c.doublon_probable", { numero: p.numero ?? "" })],
       preuves: { semblable: ctx.doublonProbable },
     };
   return {
     code: "doublon",
     statut: "conforme",
-    motif:
-      "Aucune autre pièce n'a le même fichier, ni le même émetteur avec le même numéro, ou la même date et le même total.",
+    dites: [phrase("jugement.c.doublon_aucun")],
     preuves: {},
   };
 }
+
+/** Les désignations telles qu'imprimées, entre guillemets. */
+const citer = (articles: ReadonlyArray<{ designation: string }>): string =>
+  articles.map((a) => `« ${a.designation} »`).join(", ");
 
 /** Les jours entiers entre deux dates ISO. Ni fuseau, ni heure : des jours. */
 function joursEntre(debut: string, fin: string): number {
@@ -1046,12 +1112,12 @@ function joursEntre(debut: string, fin: string): number {
   return Math.round((f - d) / 86_400_000);
 }
 
-function dates(p: PieceAControler, ctx: ContexteControle): ResultatControle {
+function dates(p: PieceAControler, ctx: ContexteControle): ControleRendu {
   if (!p.date)
     return {
       code: "coherence_dates",
       statut: "reserve",
-      motif: "La date de la pièce n'a pas été lue : à saisir, elle décide de la période.",
+      dites: [phrase("jugement.c.date_non_lue")],
       preuves: {},
     };
   /*
@@ -1072,17 +1138,18 @@ function dates(p: PieceAControler, ctx: ContexteControle): ResultatControle {
    */
   if (p.date > p.reception.recueLe) {
     const preuves = { date: p.date, recueLe: p.reception.recueLe };
+    const jours = { date: p.date, recue: p.reception.recueLe };
     return periodeDeTva(p.date) > periodeDeTva(p.reception.recueLe)
       ? {
           code: "coherence_dates",
           statut: "anomalie",
-          motif: `Date à préciser : le ${p.date} tombe dans une période de TVA postérieure à la réception (${p.reception.recueLe}).`,
+          dites: [phrase("jugement.c.date_future", jours)],
           preuves,
         }
       : {
           code: "coherence_dates",
           statut: "reserve",
-          motif: `La pièce est datée du ${p.date}, après sa réception le ${p.reception.recueLe}, dans la même période de TVA : à vérifier.`,
+          dites: [phrase("jugement.c.date_apres", jours)],
           preuves,
         };
   }
@@ -1112,7 +1179,14 @@ function dates(p: PieceAControler, ctx: ContexteControle): ResultatControle {
     return {
       code: "coherence_dates",
       statut: "anomalie",
-      motif: `Date à préciser : la pièce est datée du ${p.date}, ${ecart} jours avant sa réception le ${p.reception.recueLe} (au-delà de ${ctx.ecartDateMaxJours} jours) — une date mal lue, ou un exercice déjà clos.`,
+      dites: [
+        phrase("jugement.c.date_aberrante", {
+          date: p.date,
+          ecart,
+          recue: p.reception.recueLe,
+          seuil: ctx.ecartDateMaxJours,
+        }),
+      ],
       preuves: {
         date: p.date,
         recueLe: p.reception.recueLe,
@@ -1124,7 +1198,13 @@ function dates(p: PieceAControler, ctx: ContexteControle): ResultatControle {
     return {
       code: "coherence_dates",
       statut: "reserve",
-      motif: `La pièce est datée du ${p.date} et n'a été reçue que le ${p.reception.recueLe}, soit ${ecart} jours plus tard : à vérifier avant de la ranger dans un mois.`,
+      dites: [
+        phrase("jugement.c.date_ancienne", {
+          date: p.date,
+          recue: p.reception.recueLe,
+          ecart,
+        }),
+      ],
       preuves: {
         date: p.date,
         recueLe: p.reception.recueLe,
@@ -1136,7 +1216,7 @@ function dates(p: PieceAControler, ctx: ContexteControle): ResultatControle {
   return {
     code: "coherence_dates",
     statut: "conforme",
-    motif: `Datée du ${p.date}, reçue le ${p.reception.recueLe}.`,
+    dites: [phrase("jugement.c.date_ok", { date: p.date, recue: p.reception.recueLe })],
     preuves: { date: p.date, recueLe: p.reception.recueLe, ecartJours: ecart },
   };
 }
@@ -1152,15 +1232,15 @@ function fermeParLArithmetique(p: PieceAControler, champ: string): boolean {
   return p.montants.etat === "tranche" && (p.montants.fermes ?? []).includes(champ);
 }
 
-const motifDesPagesNonLues = (p: PieceAControler): string =>
-  `Pages de la pièce non lues : ${p.pagesNonLues}. Rien n'y est prouvé ; à relire.`;
+const pagesNonLuesDites = (p: PieceAControler): Phrase =>
+  phrase("jugement.c.pages_non_lues", { n: p.pagesNonLues ?? 0 });
 
 function confiance(
   p: PieceAControler,
   ctx: ContexteControle,
-  dates: ResultatControle,
-  sens: ResultatControle,
-): ResultatControle {
+  dates: ControleRendu,
+  sens: ControleRendu,
+): ControleRendu {
   const entrees = Object.entries(p.confianceParChamp);
   const tronquee = (p.pagesNonLues ?? 0) > 0;
   /*
@@ -1229,7 +1309,12 @@ function confiance(
     return {
       code: "confiance_lecture",
       statut: "anomalie",
-      motif: `Lecture trop incertaine pour ${bloquants.join(", ")} (sous ${ctx.seuilConfianceBloquant}).`,
+      dites: [
+        phrase("jugement.c.lecture_bloquante", {
+          champs: { champs: bloquants },
+          seuil: ctx.seuilConfianceBloquant,
+        }),
+      ],
       // `aRelire` : TOUS les champs sous le seuil de réserve, bloquants
       // compris — le jugement les nomme ; l'écran, lui, lit `etats`.
       preuves: {
@@ -1247,12 +1332,16 @@ function confiance(
     return {
       code: "confiance_lecture",
       statut: "reserve",
-      motif:
-        `Lecture incertaine pour ${reserves.join(", ")} (sous ${ctx.seuilConfianceReserve}) : à relire.` +
-        (fermes.length > 0
-          ? ` ${fermes.join(", ")} : vérifié par l'arithmétique de la facture.`
-          : "") +
-        (tronquee ? ` ${motifDesPagesNonLues(p)}` : ""),
+      dites: [
+        phrase("jugement.c.lecture_incertaine", {
+          champs: { champs: reserves },
+          seuil: ctx.seuilConfianceReserve,
+        }),
+        ...(fermes.length > 0
+          ? [phrase("jugement.c.lecture_fermee", { champs: { champs: fermes } })]
+          : []),
+        ...(tronquee ? [pagesNonLuesDites(p)] : []),
+      ],
       preuves: { champs: reserves, seuil: ctx.seuilConfianceReserve, fermes, ...etats },
     };
   }
@@ -1263,16 +1352,17 @@ function confiance(
     return {
       code: "confiance_lecture",
       statut: "reserve",
-      motif: motifDesPagesNonLues(p),
+      dites: [pagesNonLuesDites(p)],
       preuves: { champs: aRevoir, ...etats },
     };
   return {
     code: "confiance_lecture",
     statut: "conforme",
-    motif:
+    dites: [
       entrees.length > 0
-        ? `Tous les champs lus sont au-dessus du seuil de ${ctx.seuilConfianceReserve}.`
-        : "Aucune confiance par champ à évaluer.",
+        ? phrase("jugement.c.lecture_ok", { seuil: ctx.seuilConfianceReserve })
+        : phrase("jugement.c.lecture_sans_objet"),
+    ],
     // L'état de chaque champ se dit aussi quand tout est bien lu (8 décembre 2026) : un montant
     // que le total ne ferme pas, un montant corrigé, ne passaient pas pour « lus » sans lui.
     preuves: { champs: [], ...etats },
@@ -1295,7 +1385,7 @@ function confiance(
  *     nomme le cours à saisir. Ce n'est pas une faute de la pièce : la PME
  *     n'a rien à corriger, le cabinet saisit le cours.
  */
-function coursDeChange(p: PieceAControler, ctx: ContexteControle): ResultatControle | null {
+function coursDeChange(p: PieceAControler, ctx: ContexteControle): ControleRendu | null {
   const devise = p.montants.devise;
   if (!devise || devise === ctx.deviseDuDossier) return null;
   const versDevise = ctx.deviseDuDossier;
@@ -1304,7 +1394,7 @@ function coursDeChange(p: PieceAControler, ctx: ContexteControle): ResultatContr
     return {
       code: "cours_de_change",
       statut: "non_evaluable",
-      motif: `aucune règle de change au référentiel pour convertir ${devise} en ${versDevise}`,
+      dites: [phrase("jugement.c.change_sans_regle", { devise, vers: versDevise })],
       preuves: { devise, versDevise, jour: null, cours: null },
     };
   const jour = ctx.change.jour;
@@ -1329,7 +1419,7 @@ function coursDeChange(p: PieceAControler, ctx: ContexteControle): ResultatContr
     return {
       code: "cours_de_change",
       statut: "non_evaluable",
-      motif: `date de la pièce à saisir : le taux ${devise}/${versDevise} se lit à cette date`,
+      dites: [phrase("jugement.c.change_sans_date", { devise, vers: versDevise })],
       preuves: { ...question, cours: null },
     };
   const cours = ctx.change.cours.get(devise) ?? null;
@@ -1337,13 +1427,13 @@ function coursDeChange(p: PieceAControler, ctx: ContexteControle): ResultatContr
     return {
       code: "cours_de_change",
       statut: "non_evaluable",
-      motif: `taux ${devise}/${versDevise} du ${jour} à saisir`,
+      dites: [phrase("jugement.c.change_a_saisir", { devise, vers: versDevise, date: jour })],
       preuves: { ...question, cours: null },
     };
   return {
     code: "cours_de_change",
     statut: "reserve",
-    motif: `taux de change ${cours.date} ${cours.source}`,
+    dites: [phrase("jugement.c.change_ok", { date: cours.date, source: cours.source })],
     preuves: { ...question, cours },
   };
 }
@@ -1353,7 +1443,7 @@ function coursDeChange(p: PieceAControler, ctx: ContexteControle): ResultatContr
  * tourisme, sa location, sa marche et son entretien). Le mot ne décide pas : un
  * plein peut servir un camion. La réserve nomme les articles et l'article de loi.
  */
-function tvaExclueATrancher(p: PieceAControler, ctx: ContexteControle): ResultatControle[] {
+function tvaExclueATrancher(p: PieceAControler, ctx: ContexteControle): ControleRendu[] {
   if (p.documentKind !== "facture_achat") return [];
   const motifs = ctx.exclusionsDeDeduction.map((m) => ({
     ...m,
@@ -1369,7 +1459,9 @@ function tvaExclueATrancher(p: PieceAControler, ctx: ContexteControle): Resultat
     {
       code: "tva_exclue_a_trancher",
       statut: "reserve",
-      motif: `TVA peut-être non déductible (${bases.join(", ")}) : ${reconnus.map((r) => `« ${r.designation} »`).join(", ")}. L'écriture proposée la déduit ; la comptabilité tranche selon le véhicule et son usage.`,
+      dites: [
+        phrase("jugement.c.tva_exclue", { bases: bases.join(", "), articles: citer(reconnus) }),
+      ],
       preuves: {
         articles: reconnus.map((r) => r.designation),
         familles: [...new Set(reconnus.flatMap((r) => r.trouves.map((m) => m.famille)))].sort(),
@@ -1407,7 +1499,7 @@ function tvaExclueATrancher(p: PieceAControler, ctx: ContexteControle): Resultat
  * Rien pour une vente, rien quand aucun article ne porte un de ces mots : le
  * contrôle n'apparaît alors pas, comme celui du change.
  */
-function immobilisationATrancher(p: PieceAControler, ctx: ContexteControle): ResultatControle[] {
+function immobilisationATrancher(p: PieceAControler, ctx: ContexteControle): ControleRendu[] {
   if (p.documentKind !== "facture_achat") return [];
   const motifs = ctx.biensImmobilisables.map((b) => ({
     ...b,
@@ -1445,24 +1537,21 @@ function immobilisationATrancher(p: PieceAControler, ctx: ContexteControle): Res
    */
   const lu = reglage ? { base: reglage.base, reglages: reglage.lu } : {};
 
-  const controles: ResultatControle[] = [];
+  const controles: ControleRendu[] = [];
   if (aTrancher.length > 0 || illisibles.length > 0) {
-    const phrases = [
-      ...(aTrancher.length > 0
-        ? [
-            `Bien susceptible d'être immobilisé : ${aTrancher.map((r) => `« ${r.designation} »`).join(", ")}.`,
-          ]
-        : []),
-      ...(illisibles.length > 0
-        ? [
-            `Désignation illisible (texte perdu) : ${illisibles.length === 1 ? "un article" : `${illisibles.length} articles`} dont la nature ne se vérifie pas.`,
-          ]
-        : []),
-    ];
     controles.push({
       code: "immobilisation_a_trancher",
       statut: "reserve",
-      motif: `${phrases.join(" ")} L'écriture proposée l'impute au compte du paramétrage (une charge) : immobilisation ou charge, la comptabilité tranche.`,
+      dites: [
+        ...(aTrancher.length > 0
+          ? [phrase("jugement.c.immo_susceptible", { articles: citer(aTrancher) })]
+          : []),
+        ...(illisibles.length === 1 ? [phrase("jugement.c.immo_illisible")] : []),
+        ...(illisibles.length > 1
+          ? [phrase("jugement.c.immo_illisibles", { n: illisibles.length })]
+          : []),
+        phrase("jugement.c.immo_a_trancher"),
+      ],
       preuves: {
         articles: aTrancher.map((r) => r.designation),
         familles: [...new Set(aTrancher.flatMap((r) => r.familles))].sort(),
@@ -1478,15 +1567,16 @@ function immobilisationATrancher(p: PieceAControler, ctx: ContexteControle): Res
    * cabinet change d'avis.
    */
   if (faibleValeur.length > 0 && reglage) {
-    const base = reglage.base === "ttc" ? "TTC" : "HT";
-    const articles = faibleValeur.map((r) => `« ${r.designation} »`).join(", ");
+    const ttc = reglage.base === "ttc";
+    const cites = { seuil: reglage.seuil, articles: citer(faibleValeur) };
     controles.push({
       code: "immobilisation_faible_valeur",
       statut: reglage.traitement === "actif_amorti" ? "reserve" : "conforme",
-      motif:
+      dites: [
         reglage.traitement === "actif_amorti"
-          ? `Bien de faible valeur (au plus ${reglage.seuil} ${base}) : ${articles}. Le réglage de la comptabilité l'inscrit à l'actif et l'amortit à 100 % l'année d'utilisation ; l'écriture proposée l'impute au compte du paramétrage.`
-          : `Bien de faible valeur (au plus ${reglage.seuil} ${base}) : ${articles}. Le réglage de la comptabilité le passe en charge.`,
+          ? phrase(ttc ? "jugement.c.immo_actif_ttc" : "jugement.c.immo_actif_ht", cites)
+          : phrase(ttc ? "jugement.c.immo_charge_ttc" : "jugement.c.immo_charge_ht", cites),
+      ],
       preuves: {
         articles: faibleValeur.map((r) => r.designation),
         familles: [...new Set(faibleValeur.flatMap((r) => r.familles))].sort(),
@@ -1530,7 +1620,7 @@ export function controlerPiece(p: PieceAControler, ctx: ContexteControle): Resul
   const tvaExclue = tvaExclueATrancher(p, ctx);
   const sens = sensDeLaPiece(p, ctx);
   const date = dates(p, ctx);
-  return [
+  const rendus: ControleRendu[] = [
     avecLesConstats(arithmetique(p), p.constatsDuMoteur ?? []),
     mentions(p, ctx),
     nature(p, ctx),
@@ -1543,16 +1633,17 @@ export function controlerPiece(p: PieceAControler, ctx: ContexteControle): Resul
     ...immobilisation,
     ...tvaExclue,
   ];
+  return rendus.map((c) => ({ ...c, motif: enFrancais(c.dites) }));
 }
 
 export function rendreVerdict(controles: ResultatControle[]): {
   verdict: Verdict;
-  motifs: Array<Pick<ResultatControle, "code" | "statut" | "motif">>;
+  motifs: MotifDuVerdict[];
 } {
   const rang = Math.max(...controles.map((c) => GRAVITE[c.statut]));
   const motifs = controles
     .filter((c) => (rang === 0 ? c.statut === "conforme" : GRAVITE[c.statut] === rang))
-    .map(({ code, statut, motif }) => ({ code, statut, motif }));
+    .map(({ code, statut, motif, dites }) => ({ code, statut, motif, dites }));
   if (motifs.length === 0) throw new Error("un verdict sans motif est un bug");
   return { verdict: VERDICT_DU_RANG[rang]!, motifs };
 }

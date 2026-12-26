@@ -22,6 +22,9 @@ import {
   TITRES_D_ESSAI,
 } from "./referentiel-d-essai.ts";
 
+/** Un libellé d'essai, le même dans les trois langues. */
+const troisFois = (l: string) => ({ fr: l, en: l, ar: l });
+
 const P = { ...deviseDEssai(3), toleranceMineure: 1 };
 
 /** Une facture dont la base, la TVA et le droit ferment le total, nommés à leur citation. */
@@ -53,7 +56,7 @@ const CONTEXTE: ContexteControle = {
   exclusionsDeDeduction: EXCLUSIONS_DE_DEDUCTION_D_ESSAI,
   immobilisation: null,
   avoirs: null,
-  mentionsObligatoires: [{ code: "DATE_FACTURE", libelle: "Date de la facture" }],
+  mentionsObligatoires: [{ code: "DATE_FACTURE", libelle: troisFois("Date de la facture") }],
   seuilConfianceReserve: 0.7,
   seuilConfianceBloquant: 0.4,
   ecartDateJours: 60,

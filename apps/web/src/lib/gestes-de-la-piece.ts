@@ -16,6 +16,8 @@ import type { GestesDeLaPiece } from "@/hooks/use-gestes-de-la-piece";
  */
 export type GesteDeLaDecision = {
   libelle: string;
+  /** Le libellé est court : le geste en entier, pour un lecteur d'écran. */
+  nomComplet?: string;
   action: () => void;
   principal?: boolean;
   eteint?: boolean;
@@ -106,7 +108,9 @@ export function decisionDuCircuit(
         ...(garderIci
           ? [
               {
-                libelle: t("pme.famille.geste.classer"),
+                // Deux boutons côte à côte : un mot, la question au-dessus dit où (26 décembre 2026).
+                libelle: t("pme.garder.action"),
+                nomComplet: t("pme.famille.geste.classer"),
                 action: () => garderIci.mutate(),
                 eteint: aTransmettre.isPending,
                 envoi: { enCours: garderIci.isPending, libelle: t("pme.enregistrement.enCours") },

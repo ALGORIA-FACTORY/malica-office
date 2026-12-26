@@ -142,4 +142,67 @@ describe("une demande due qui ferme le dossier", { skip: !ADMIN }, () => {
       );
     });
   });
+
+  it("la prolongation suit la dette : la demande que le passage du jour remplace garde son délai", async () => {
+    await aBlanc(async (db) => {
+      const f = await unePmeFermeePourImpaye(db);
+      const terme = await jourDe(db, 30);
+      await porte(db, f.s.operateur, "select plateforme.demande_prolonger($1, $2::date, $3) as r", [
+        f.demande,
+        terme,
+        "Client en déplacement, paiement en ligne annoncé",
+      ]);
+      // Passé le délai de la tour (compté ici depuis la naissance de la licence, ce jour), le devis
+      // porte le jour : chaque passage remplace la demande.
+      for (const n of [15, 16]) await passer(db, await jourDe(db, n));
+      await db.query("reset role");
+      const { rows } = await db.query<{ demande_id: string; dernier_jour: string }>(
+        `select demande_id, (ferme_le - 1)::text as dernier_jour
+           from facturation.demande_due_ouverte($1)`,
+        [f.pme.licence],
+      );
+      assert.equal(rows.length, 1);
+      assert.notEqual(rows[0]!.demande_id, f.demande, "le passage du jour a remplacé la demande");
+      assert.equal(rows[0]!.dernier_jour, terme, "le délai accordé tient jusqu'à son terme");
+      assert.equal(await dossierOuvert(db, f.pme.tenant), true, "le dossier reste ouvert");
+      // Une demande remplacée au même montant est la même dette : l'avis « à payer » ne se répète pas.
+      assert.equal(
+        await compter(
+          db,
+          `select count(*) as n from notif.envois
+            where tenant_id = $1 and code = 'abonnement.a_payer' and canal = 'app'`,
+          [f.pme.tenant],
+        ),
+        1,
+        "un seul avis pour une même dette",
+      );
+    });
+  });
+
+  it("changer d'offre pendant le délai accordé ne le raccourcit pas", async () => {
+    await aBlanc(async (db) => {
+      const f = await unePmeFermeePourImpaye(db);
+      const terme = await jourDe(db, 60);
+      await porte(db, f.s.operateur, "select plateforme.demande_prolonger($1, $2::date, $3) as r", [
+        f.demande,
+        terme,
+        "Client en déplacement, paiement en ligne annoncé",
+      ]);
+      const dernierJour = async () => {
+        await db.query("reset role");
+        const { rows } = await db.query<{ j: string }>(
+          "select (ferme_le - 1)::text as j from facturation.demande_due_ouverte($1)",
+          [f.pme.licence],
+        );
+        return rows[0]?.j;
+      };
+      // Le titulaire choisit une autre offre : ce qui était dû se retire, le passage le repose.
+      await enTour(db, f.pme.titulaire, () =>
+        db.query("select public.forfait_demander('premium', $1)", [f.pme.tenant]),
+      );
+      assert.equal(await dernierJour(), undefined, "le choix du titulaire a retiré la demande due");
+      await passer(db, await jourDe(db, 1));
+      assert.equal(await dernierJour(), terme, "le délai accordé tient jusqu'à son terme");
+    });
+  });
 });

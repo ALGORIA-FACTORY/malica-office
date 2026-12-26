@@ -33,11 +33,22 @@ export interface LectureDeCellule {
   readonly caracteres?: readonly number[];
   readonly manques?: readonly number[];
   /**
+   * La probabilité de chaque lettre, sans casse ni accent (26 décembre 2026) : « P » à 0,61 et
+   * « p » à 0,37 font la même lettre à 0,98. Pour une case qui n'imprime que des capitales.
+   */
+  readonly lettres?: readonly number[];
+  /**
    * Les lignes que la relecture a DÉTECTÉES dans la boîte (`/relire` avec `detecter`, 19
    * décembre 2026), de haut en bas, chacune avec sa boîte normalisée dans la page de `/lire`.
    * Absentes sans détection, ou d'un service d'avant.
    */
   readonly lignes?: readonly LigneRelue[];
+  /**
+   * La boîte a été lue dans son encre NOIRE seule, le formulaire de couleur effacé (`/relire`
+   * avec `encre_noire`, 26 décembre 2026). Absent : rien ne s'y séparait (une photocopie), ou
+   * le service est d'avant.
+   */
+  readonly encreNoire?: true;
 }
 
 /** Une ligne détectée dans une boîte relue : sa lecture et sa boîte dans la page de `/lire`. */
@@ -45,6 +56,7 @@ export interface LigneRelue {
   readonly texte: string;
   readonly confiance: number;
   readonly caracteres?: readonly number[];
+  readonly lettres?: readonly number[];
   readonly boite: readonly [number, number, number, number];
 }
 

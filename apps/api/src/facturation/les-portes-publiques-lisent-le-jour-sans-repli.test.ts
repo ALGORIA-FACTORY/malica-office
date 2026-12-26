@@ -157,6 +157,7 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
           "facturation.dirigeant_arrive(uuid)",
           "facturation.dossiers_fermes_dire()",
           "facturation.entete_de_facture(uuid)",
+          "facturation.ferme_par_une_dette_remplacee(uuid)",
           "facturation.le_statut_inscrit_le_service()",
           "facturation.licence_a_un_retard(uuid)",
           "facturation.numero_de_facture(date)",

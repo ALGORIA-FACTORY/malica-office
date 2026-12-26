@@ -4,6 +4,7 @@ import type {
 } from "../engines/banque/ecriture-de-ligne.ts";
 import type { FactureOuverte } from "../engines/banque/reglement-de-ligne.ts";
 import type { ReleveLu } from "../engines/banque/releve-a-importer.ts";
+import type { LigneDeLaTva } from "../engines/tva/des-extraits.ts";
 import type {
   QualificationDeRetenue,
   TauxDeRetenue,
@@ -14,6 +15,7 @@ import type {
  * aucune requête, aucun nom de table, aucun SQL au-delà de cette frontière.
  */
 
+import type { Dit } from "../phrase.ts";
 import type { EtatDeLaRevue } from "../etat-de-la-revue.ts";
 import type { AlerteDeLecture } from "../alerte-de-lecture.ts";
 import type { RaisonDeLecture } from "../lecture-par-champ.ts";
@@ -2750,6 +2752,8 @@ export type PropositionDePiece = (
   | {
       ok: false;
       raison: string;
+      /** La raison par ses clés, que l'écran dit dans la langue de la personne. */
+      dites?: readonly Dit[];
       verdict?: string;
       verdictCode?: CodeVerdict | null;
       /** Les codes des contrôles en défaut (`sens_de_la_piece`…), quand le verdict bloque. */
@@ -3040,11 +3044,7 @@ export interface OfficeRepository {
   contrePasserLEcritureDuConfrere(ecritureId: string): Promise<string>;
   ecrituresForPiece(pieceId: string): Promise<Ecriture[]>;
   ecrituresByIds(ids: string[]): Promise<Ecriture[]>;
-  bookedExtracts(
-    tenantId: string,
-    from: string,
-    to: string,
-  ): Promise<Array<{ pieceId: string; extract: unknown; refus?: string }>>;
+  bookedExtracts(tenantId: string, from: string, to: string): Promise<LigneDeLaTva[]>;
   /**
    * Les lectures des pièces TRANSMISES au cabinet dans la fenêtre.
    *
@@ -3057,14 +3057,13 @@ export interface OfficeRepository {
     from: string,
     to: string,
   ): Promise<
-    Array<{
-      pieceId: string;
-      extract: unknown;
-      transmiseLe: string;
-      imputeeLe: string;
-      /** La pièce écartée en amont, nommée (`CONVERSION_REFUSEE:<raison>`). */
-      refus?: string;
-    }>
+    Array<
+      LigneDeLaTva & {
+        /** Le jour du paiement pour la taxe retenue au règlement. */
+        transmiseLe: string;
+        imputeeLe: string;
+      }
+    >
   >;
   /** Les pièces parties au cabinet sans qu'on sache quand. Voir `extraitsTransmis`. */
   transmisesSansDate(tenantId: string): Promise<number>;
@@ -3433,7 +3432,13 @@ export interface ControlesComptables {
   pieceId: string;
   analyseId: string;
   aJour: boolean;
-  controles: Array<{ code: string; statut: string; motif: string }>;
+  controles: Array<{
+    code: string;
+    statut: string;
+    motif: string;
+    /** Le motif par ses clés ; absent, le jugement date d'avant elles. */
+    dites?: readonly Dit[] | undefined;
+  }>;
 }
 
 /** Une sortie de la bibliothèque : une impression ou un téléchargement, numéroté. */
@@ -5448,6 +5453,8 @@ export type PropositionDeReglement =
       tauxDisponibles: TauxDeRetenue[];
       /** Les taux de TVA, pour un fournisseur non établi (CTVA art. 19). Vide ailleurs. */
       tauxDeTva: TauxDeTva[];
+      /** La facture porte une TVA : la retenir en plus la déduirait deux fois. */
+      factureAvecTva: boolean;
       /** Le total de la facture et l'argent versé, dans la devise du règlement. */
       ttc: string | null;
       paye: string;
@@ -6734,7 +6741,55 @@ export interface PmeDeLaTour {
   reste_du: string | null;
   devise_du: string | null;
   echeance_le: string | null;
+  /** Les jours offerts en cours ou à venir (`facturation.periodes_offertes_v`), ou `null`. */
+  offert: DureeOfferte | null;
 }
+
+/** Une durée offerte par la tour : son premier et son dernier jour, en « AAAA-MM-JJ ». */
+export interface DureeOfferte {
+  du: string;
+  au: string;
+  /** Vrai quand aujourd'hui, au jour de la plateforme, est offert. */
+  en_cours: boolean;
+  /** Faux pendant un essai : un essai prolongé ne se raccourcit pas. */
+  arretable: boolean;
+}
+
+/** Ce que la tour accorde : une durée sans paiement, un délai, ou des lectures en plus un mois. */
+export type AvantageDeLaTour =
+  | {
+      geste: "offrir";
+      /** Une seule des trois formes : des jours, des mois, ou le dernier jour offert. */
+      duree: { jours: number } | { mois: number } | { jusqu_au: string };
+      /** L'offre dont les lectures sont offertes ; `null` : celle du client. */
+      offre: string | null;
+    }
+  | { geste: "delai"; jusqu_au: string }
+  | { geste: "lectures"; nombre: number; mois: string };
+
+/** Ce qu'un avantage change à une licence, dit par la base. */
+export type EffetDUnAvantage =
+  | {
+      du: string;
+      au: string;
+      essai: boolean;
+      /** L'offre du client, qui redevient payante au terme. */
+      offre: string;
+      /** L'offre plus haute dont les lectures s'ajoutent, et le droit du mois pendant ce temps. */
+      lectures_de: string | null;
+      lectures: number | null;
+      /** La comptabilité dont le relevé est diminué de ces jours. */
+      comptabilite: string | null;
+      /** La demande de paiement qui se retire. */
+      retiree: { ttc: string; devise: string } | null;
+    }
+  | { avant: string; apres: string }
+  | { avant: number; apres: number };
+
+/** Le sort d'une licence dans un lot : son effet, ou la clé du refus. */
+export type ResultatDUnAvantage =
+  | { licence: string; ok: true; effet: EffetDUnAvantage }
+  | { licence: string; ok: false; refus: string };
 
 /**
  * Une société archivée, vue de la tour : l'archivage la sort de la liste des PME et de leur fiche,
@@ -7031,6 +7086,23 @@ export interface PlafondPropre {
   nom: string;
   plafond: number;
   depuis: string;
+}
+
+/** Ce qu'un dossier laisse partir vers une IA hébergée à l'étranger. */
+export type NiveauDEnvoi = "aucun" | "texte" | "texte_et_image";
+
+/** Un dossier dont l'envoi à l'étranger est réglé à part. */
+export interface EnvoiPropre {
+  organisation_id: string;
+  nom: string;
+  niveau: NiveauDEnvoi;
+  depuis: string;
+}
+
+/** Le réglage commun de l'envoi à l'étranger, et les dossiers réglés à part. */
+export interface EnvoisALEtranger {
+  defaut: { niveau: NiveauDEnvoi; depuis: string };
+  propres: EnvoiPropre[];
 }
 
 /** Trente jours de réponses de l'assistant, en nombres seulement. */
@@ -7336,13 +7408,21 @@ export interface TourRepository {
   suspendre(licenceId: string, motif: string): Promise<unknown>;
   /** Reprendre une licence suspendue, motivé (`plateforme.reprendre`). */
   reprendre(licenceId: string, motif: string): Promise<unknown>;
-  /** Des lectures en plus pour un mois « AAAA-MM », motivé (`plateforme.accorder_lectures`). */
-  accorderLectures(
-    licenceId: string,
-    nombre: number,
-    mois: string,
+  /** Ce qu'un avantage changerait, licence par licence : joué puis annulé, rien n'est écrit. */
+  avantagesApercu(
+    licences: string[],
+    avantage: AvantageDeLaTour,
+    envoi: string,
+  ): Promise<ResultatDUnAvantage[]>;
+  /** Accorder un avantage à une licence ou à plusieurs, motivé ; un refus n'arrête pas les autres. Le même `envoi` rejoué n'accorde rien de plus. */
+  avantagesAccorder(
+    licences: string[],
+    avantage: AvantageDeLaTour,
     motif: string,
-  ): Promise<unknown>;
+    envoi: string,
+  ): Promise<ResultatDUnAvantage[]>;
+  /** Arrêter aujourd'hui une durée offerte, motivé (`plateforme.offert_arreter`). */
+  offertArreter(licenceId: string, motif: string): Promise<unknown>;
   /** La passe de nuit : son réglage et l'état du relecteur, libellé dans la langue demandée. */
   reglageRelectureNuit(
     locale: string,
@@ -7474,6 +7554,13 @@ export interface TourRepository {
     motif: string,
   ): Promise<SeuilDeLecture[]>;
   depenseIaDuMois(): Promise<DepenseIaDuMois>;
+  envois(): Promise<EnvoisALEtranger>;
+  /** `organisationId` nul règle le défaut ; `niveau` nul rend un dossier à ce défaut. */
+  reglerEnvoiDeLaLecture(
+    organisationId: string | null,
+    niveau: NiveauDEnvoi | null,
+    motif: string,
+  ): Promise<NiveauDEnvoi>;
   plafondsPropres(): Promise<PlafondPropre[]>;
   /** Baisser le plafond de dépense d'une organisation, jamais au-dessus du général. */
   reglerPlafondPropre(

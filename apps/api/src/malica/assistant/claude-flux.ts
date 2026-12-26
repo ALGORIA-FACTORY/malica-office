@@ -23,6 +23,7 @@
  * n'appelle le réseau (le `fetch` est injectable).
  */
 
+import type { UsageDeLAppel } from "../conseil/cite.ts";
 import { ANTHROPIC_URL, ANTHROPIC_VERSION } from "../lecture/claude.ts";
 
 class ErreurDeFlux extends Error {
@@ -60,6 +61,7 @@ interface UsageBrut {
   output_tokens?: number | null;
   cache_creation_input_tokens?: number | null;
   cache_read_input_tokens?: number | null;
+  server_tool_use?: { web_search_requests?: number | null } | null;
 }
 
 /** Un bloc de contenu, tel qu'on le renvoie au tour suivant. */
@@ -74,7 +76,7 @@ export interface MessageAssemble {
   model: string | null;
   content: BlocBrut[];
   stopReason: string | null;
-  usage: { entree: number; sortie: number; cacheLu: number; cacheEcrit: number };
+  usage: Required<UsageDeLAppel>;
 }
 
 /**
@@ -85,7 +87,7 @@ export class Assembleur {
   private model: string | null = null;
   private readonly blocs: Array<BlocBrut & { _json?: string }> = [];
   private stopReason: string | null = null;
-  private usage = { entree: 0, sortie: 0, cacheLu: 0, cacheEcrit: 0 };
+  private usage = { entree: 0, sortie: 0, cacheLu: 0, cacheEcrit: 0, recherches: 0 };
 
   recevoir(ev: EvenementClaude): void {
     switch (ev.type) {
@@ -171,7 +173,17 @@ export class Assembleur {
       sortie: Math.max(this.usage.sortie, u.output_tokens ?? 0),
       cacheLu: Math.max(this.usage.cacheLu, u.cache_read_input_tokens ?? 0),
       cacheEcrit: Math.max(this.usage.cacheEcrit, u.cache_creation_input_tokens ?? 0),
+      recherches: Math.max(this.usage.recherches, u.server_tool_use?.web_search_requests ?? 0),
     };
+  }
+
+  /** Les recherches rendues : ce qui reste compté quand le flux casse avant son usage final. */
+  private recherchesVues(): number {
+    // Une recherche en erreur rend un objet, pas une liste ; elle n'est pas facturée.
+    return this.blocs.filter(
+      (b) =>
+        b?.type === "web_search_tool_result" && Array.isArray((b as { content?: unknown }).content),
+    ).length;
   }
 
   message(): MessageAssemble {
@@ -183,7 +195,7 @@ export class Assembleur {
         return reste as BlocBrut;
       }),
       stopReason: this.stopReason,
-      usage: { ...this.usage },
+      usage: { ...this.usage, recherches: Math.max(this.usage.recherches, this.recherchesVues()) },
     };
   }
 }

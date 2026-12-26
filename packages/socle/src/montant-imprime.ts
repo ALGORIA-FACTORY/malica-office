@@ -93,6 +93,7 @@
  */
 import { enChiffresLatins } from "./chiffres.ts";
 import { sansMarquesDeSens } from "./marques-de-sens.ts";
+import type { Phrase } from "./phrase.ts";
 
 /** Une marque imprimée (« D.T. », « € », « F CFA ») et la devise qu'elle désigne. */
 export interface MarqueDeDevise {
@@ -422,7 +423,7 @@ export function lireUnMontantImprime(texte: string, devise: DeviseLue): MontantI
 export type DeviseDeLaPiece =
   | { code: string; source: "lue" | "imprimee" | "dossier" }
   /** `imprimees` : les devises en présence, que la personne départage. */
-  | { code: null; raison: string; imprimees: string[] };
+  | { code: null; pourquoi: Phrase; imprimees: string[] };
 
 /** « FRANCS CFA » : la plus longue marque connue compte deux mots, « F. CFA » aussi. */
 const MOTS_PAR_MARQUE_MAX = 3;
@@ -518,7 +519,7 @@ export function deviseDeLaPiece(
     const toutes = [seule, ...autres];
     return {
       code: null,
-      raison: `plusieurs devises imprimées : ${toutes.join(", ")}`,
+      pourquoi: { cle: "jugement.m.devises_plusieurs", valeurs: { devises: toutes.join(", ") } },
       imprimees: toutes,
     };
   }
@@ -526,7 +527,7 @@ export function deviseDeLaPiece(
   if (code && seule && seule !== code)
     return {
       code: null,
-      raison: `devise imprimée (${seule}) ≠ devise lue (${code})`,
+      pourquoi: { cle: "jugement.m.devise_contredite", valeurs: { imprimee: seule, lue: code } },
       imprimees: [seule, code].sort(),
     };
   if (code) return { code, source: "lue" };

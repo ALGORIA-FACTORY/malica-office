@@ -288,6 +288,8 @@ describe("la tour voit ses clients, et personne d'autre", { skip: !ADMIN }, () =
         "licence_id",
         "matricule",
         "nom",
+        // Les dates d'une durée offerte par la tour : aucun contenu.
+        "offert",
         "offre_code",
         "offre_libelle",
         // Une étiquette d'origine (direct, inscrite seule, invitée, attribuée) : aucun contenu (AFF-34).
@@ -332,7 +334,14 @@ describe("la tour voit ses clients, et personne d'autre", { skip: !ADMIN }, () =
       for (const geste of [
         () => tour.suspendre(db, m.licenceDuCabinet, "essai"),
         () => tour.reprendre(db, m.licenceDuCabinet, "essai"),
-        () => tour.accorderLectures(db, m.licenceDuCabinet, 10, "2026-11", "essai"),
+        () =>
+          tour.avantagesAccorder(
+            db,
+            [m.licenceDuCabinet],
+            { geste: "lectures", nombre: 10, mois: "2026-11" },
+            "essai",
+            randomUUID(),
+          ),
       ]) {
         assert.equal(await refus(db, geste), "42501");
       }
@@ -345,7 +354,15 @@ describe("la tour voit ses clients, et personne d'autre", { skip: !ADMIN }, () =
         "un motif vide ne part pas",
       );
       assert.equal(
-        await refus(db, () => tour.accorderLectures(db, m.licenceDirecte, 0, "2026-11", "x")),
+        await refus(db, () =>
+          tour.avantagesAccorder(
+            db,
+            [m.licenceDirecte],
+            { geste: "lectures", nombre: 0, mois: "2026-11" },
+            "x",
+            randomUUID(),
+          ),
+        ),
         "22023",
       );
 
@@ -362,7 +379,13 @@ describe("la tour voit ses clients, et personne d'autre", { skip: !ADMIN }, () =
       const mois = (await db.query<{ m: string }>(`select to_char(current_date, 'YYYY-MM') as m`))
         .rows[0]!.m;
       const avant = pme.find((p) => p.id === m.pmeDirecte)!.lectures_droit!;
-      await tour.accorderLectures(db, m.licenceDirecte, 25, mois, "Rattrapage de clôture");
+      await tour.avantagesAccorder(
+        db,
+        [m.licenceDirecte],
+        { geste: "lectures", nombre: 25, mois: mois },
+        "Rattrapage de clôture",
+        randomUUID(),
+      );
       ({ pme } = await tour.clients(db));
       assert.equal(pme.find((p) => p.id === m.pmeDirecte)!.lectures_droit, avant + 25);
 
@@ -385,6 +408,51 @@ describe("la tour voit ses clients, et personne d'autre", { skip: !ADMIN }, () =
    * LE GESTE produit l'effet — la transmission et l'export se ferment avec leur clé, la reprise les rouvre
    * et dit combien de pièces attendent, et le journal garde les deux actes (ajout seul).
    */
+  it("offrir une durée : l'aperçu n'écrit rien, la liste la montre, l'arrêt la retire", async () => {
+    await aBlanc(async (db, m) => {
+      await sous(db, m.operateur);
+      const offert = async () =>
+        (await tour.clients(db)).pme.find((p) => p.id === m.pmeDirecte)!.offert;
+      const unMois = { geste: "offrir", duree: { mois: 1 }, offre: null } as const;
+
+      const apercu = await tour.avantagesApercu(db, [m.licenceDirecte], unMois, randomUUID());
+      assert.equal(apercu[0]!.ok, true, JSON.stringify(apercu));
+      assert.equal(await offert(), null, "un aperçu n'accorde rien");
+
+      const faits = await tour.avantagesAccorder(
+        db,
+        [m.licenceDirecte],
+        unMois,
+        "Geste",
+        randomUUID(),
+      );
+      assert.deepEqual(faits, apercu, "ce qui se fait est ce qui était annoncé");
+      const effet = faits[0]!.ok && "du" in faits[0]!.effet ? faits[0]!.effet : null;
+      assert.deepEqual(await offert(), {
+        du: effet!.du,
+        au: effet!.au,
+        en_cours: true,
+        arretable: true,
+      });
+
+      await tour.offertArreter(db, m.licenceDirecte, "Erreur de société");
+      assert.equal(await offert(), null);
+      assert.equal(
+        await refus(db, () =>
+          tour.avantagesAccorder(
+            db,
+            [m.licenceDirecte],
+            { geste: "offrir", duree: { mois: 1, jours: 3 }, offre: null } as never,
+            "x",
+            randomUUID(),
+          ),
+        ),
+        "22023",
+        "une seule forme de durée",
+      );
+    });
+  });
+
   it("la suspension posée par la Tour ferme la transmission et l'export ; la reprise les rouvre", async () => {
     await aBlanc(async (db, m) => {
       const message = async (appel: () => Promise<unknown>): Promise<string | null> => {

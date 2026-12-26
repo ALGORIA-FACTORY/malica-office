@@ -11,6 +11,7 @@ import type {
 } from "@malica/socle/ports/repositories";
 
 import { ALERTE, BOUTON, CARTE, CHAMP, SECONDAIRE, TEXTE, TITRE, useRetour } from "./commun";
+import { CLE_GRILLE } from "./donnees";
 
 /** Les colonnes d'une offre qu'on règle, dans l'ordre de lecture, et leur libellé. */
 const CHAMPS_OFFRE: Array<[string, MessageKey, "nombre" | "nombre_vide" | "case"]> = [
@@ -67,7 +68,7 @@ function LaGrilleProposee() {
   const qc = useQueryClient();
   const { retour, setRetour, echec } = useRetour();
   const enVigueur = useQuery({
-    queryKey: ["tour-grille"],
+    queryKey: CLE_GRILLE,
     queryFn: () => office().tour.grilleEnVigueur(),
   });
   const [grille, setGrille] = useState<GrilleProposee | null>(null);
@@ -93,7 +94,7 @@ function LaGrilleProposee() {
       setTrous(null);
       setRetour(t("tour.grille.publiee", { date }));
       setMotif("");
-      await qc.invalidateQueries({ queryKey: ["tour-grille"] });
+      await qc.invalidateQueries({ queryKey: CLE_GRILLE });
     },
     onError: echec,
   });

@@ -8,6 +8,7 @@
  *                          la comptabilité a le dernier mot.
  */
 import { comparable } from "@malica/socle/mot-comparable";
+import type { ParLangue } from "@malica/socle/phrase";
 import type { PropositionDePiece } from "@malica/socle/ports/repositories";
 
 import type { Requete } from "../db.ts";
@@ -22,14 +23,17 @@ export class LiaisonObligatoire extends Error {
 }
 
 export async function refusSansLiaison(db: Requete, role: string): Promise<PropositionDePiece> {
-  const { rows } = await db.query<{ message: string }>(
-    `select replace(k.message, '{role}', '« ' || coalesce(r.libelle, $1) || ' »') as message
+  const { rows } = await db.query<ParLangue>(
+    `select replace(k.message, '{role}', '« ' || coalesce(r.libelle, $1) || ' »') as fr,
+            replace(coalesce(k.message_en, k.message), '{role}', '“' || coalesce(r.libelle, $1) || '”') as en,
+            replace(coalesce(k.message_ar, k.message), '{role}', '«' || coalesce(r.libelle, $1) || '»') as ar
        from ref.entry_controls k
        left join ref.account_roles r on r.code = $1
       where k.code = 'LIAISON_OBLIGATOIRE'`,
     [role],
   );
-  return { ok: false, raison: rows[0]!.message, raisonCode: "compte_manquant" };
+  const dit = rows[0]!;
+  return { ok: false, raison: dit.fr, dites: [dit], raisonCode: "compte_manquant" };
 }
 
 /** L'avoir dit-il, dans son motif ou ses lignes, que le client n'a pas payé ? */

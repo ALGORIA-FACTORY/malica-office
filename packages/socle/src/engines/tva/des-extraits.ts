@@ -16,7 +16,7 @@
 import { ExtractV1 } from "../../contracts/extract.v1.ts";
 import type { TvaV1 } from "../../contracts/tva.v1.ts";
 import type { DeclarationTva, TaxRate } from "../../ports/repositories.ts";
-import { D } from "../../domain/decimal.ts";
+import { D, sum, toFixedStr } from "../../domain/decimal.ts";
 import { computeTva } from "./compute.ts";
 
 type Entree = { item_id: string | null; extract: ExtractV1 };
@@ -108,19 +108,37 @@ function retrancher(v: unknown, champs: readonly string[]): unknown {
   };
 }
 
+/** Une ligne lue pour la TVA du mois : une pièce, ou la taxe retenue au règlement d'une pièce. */
+export interface LigneDeLaTva {
+  pieceId: string;
+  extract: unknown;
+  /** La pièce est déjà écartée en amont, avec sa raison (`CONVERSION_REFUSEE:…`). */
+  refus?: string;
+  /**
+   * La taxe retenue à un fournisseur non établi (CTVA art. 19-1), due à l'État. `extract` en porte
+   * alors la déduction, ou rien quand elle ne se déduit pas.
+   */
+  tvaRetenue?: string;
+}
+
+/** Combien de PIÈCES ces lignes portent : une facture et la taxe retenue à son règlement, une. */
+export const piecesDeLaTva = (rows: ReadonlyArray<{ pieceId: string }>): number =>
+  new Set(rows.map((r) => r.pieceId.toLowerCase())).size;
+
 export function tvaDesExtraits(args: {
   period: string;
   currency: { code: string; decimals: number };
   taux: ReadonlyArray<TaxRate>;
   /** Les lignes de la déclaration, au référentiel (`referentiel.declarationTva`). */
   declaration: DeclarationTva;
-  /** `refus` : la pièce est déjà écartée en amont, avec sa raison (`CONVERSION_REFUSEE:…`). */
-  rows: ReadonlyArray<{ pieceId: string; extract: unknown; refus?: string }>;
+  rows: ReadonlyArray<LigneDeLaTva>;
 }): TvaV1 {
   const achats: Entree[] = [];
   const ventes: Entree[] = [];
   const illisibles: TvaV1["refused"] = [];
+  const retenues = args.rows.flatMap((r) => (r.tvaRetenue ? [r.tvaRetenue] : []));
   for (const row of args.rows) {
+    if (row.tvaRetenue && row.extract === null) continue;
     if (row.refus) {
       illisibles.push({ reason: row.refus, item_id: row.pieceId });
       continue;
@@ -158,5 +176,11 @@ export function tvaDesExtraits(args: {
     achats,
     ventes,
   });
-  return { ...calcul, refused: [...illisibles, ...calcul.refused] };
+  return {
+    ...calcul,
+    ...(retenues.length > 0
+      ? { tva_retenue: toFixedStr(sum(retenues), args.currency.decimals) }
+      : {}),
+    refused: [...illisibles, ...calcul.refused],
+  };
 }

@@ -67,6 +67,7 @@ import { CLE_DE_LA_BIBLIOTHEQUE } from "@/hooks/use-impression";
 import { usePeutSuperviser } from "@/hooks/use-mon-acces";
 import { deviseAConfirmer } from "@/lib/devise-de-la-piece";
 import { libelleDuControle } from "@/lib/champ-lisible";
+import { direLeJugement } from "@/lib/dire-le-jugement";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { dateEnChiffres, montant } from "@/lib/lisible";
 import { cn } from "@/lib/utils";
@@ -546,7 +547,7 @@ export function EcritureDuCabinet({
                 { texte: t("cab.sens.aide.trace") },
                 { texte: t("cab.sens.aide.forcer") },
                 // La raison du Socle, telle qu'il l'a posée.
-                { texte: proposition.raison },
+                { texte: direLeJugement(proposition.dites, proposition.raison, { t, locale }) },
               ]}
             />
           </p>
@@ -642,7 +643,7 @@ export function EcritureDuCabinet({
             <Aide
               titre={t("cab.ecriture.rien.pourquoi")}
               /*
-               * La raison vient du serveur, en français, et porte les motifs des contrôles :
+               * La raison vient du serveur, par ses clés, et porte les motifs des contrôles :
                * une seule phrase, construite là où le jugement est posé. Elle va dans le i
                * seulement (maquette validée du 23 décembre 2026 : moins de texte à l'écran).
                */
@@ -650,7 +651,7 @@ export function EcritureDuCabinet({
                 {
                   texte: trancheParUnePersonne
                     ? t("cab.ecriture.rien.valeurDonnee")
-                    : proposition.raison,
+                    : direLeJugement(proposition.dites, proposition.raison, { t, locale }),
                 },
               ]}
             />

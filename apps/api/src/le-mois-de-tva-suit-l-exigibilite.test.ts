@@ -176,6 +176,8 @@ describe("le mois de TVA suit l'exigibilité", { skip: !BASE_CONFIGUREE }, () =>
         .filter((r) => r.code === "mois_de_tva")
         .map((r) => [r.raison, r.articles]);
     };
+    const choisir = (id: string, designation: string, nature: string, garder = false) =>
+      rpc(expert, "office.choisirLaNatureDeVente", id, designation, nature, garder);
     const classer = (id: string, famille: string) => rpc(expert, "charges.classer", id, 0, famille);
     const valider = async (id: string) => {
       const p = await proposition(id);
@@ -191,7 +193,18 @@ describe("le mois de TVA suit l'exigibilité", { skip: !BASE_CONFIGUREE }, () =>
         depuis,
         valeurs: [{ code: "mois_tva.date", valeur }],
       });
-    return { pme, piece, regler, transmis, inscrits, reservesDuMois, classer, valider, arreter };
+    return {
+      pme,
+      piece,
+      regler,
+      transmis,
+      inscrits,
+      reservesDuMois,
+      choisir,
+      classer,
+      valider,
+      arreter,
+    };
   };
 
   const dans = (lus: Array<{ pieceId: string }>, id: string) => lus.some((x) => x.pieceId === id);
@@ -296,6 +309,54 @@ describe("le mois de TVA suit l'exigibilité", { skip: !BASE_CONFIGUREE }, () =>
     await s.valider(partiel);
     assert.ok(dans(await s.transmis(FACTURE), partiel));
     assert.ok(!dans(await s.transmis(AVANT), partiel));
+  });
+
+  it("la nature choisie à la main déplace le mois de TVA d'une vente, des deux côtés", async () => {
+    const s = await monter();
+    const id = await s.piece("facture_vente", "Article XQZ");
+    await s.regler(id, null);
+    assert.deepEqual(await s.reservesDuMois(id), [["nature_indecidable", ["Article XQZ"]]]);
+    assert.ok(dans(await s.transmis(FACTURE), id));
+
+    // Une prestation, encaissée avant sa facture : le mois de l'encaissement, sans réserve.
+    await s.choisir(id, "Article XQZ", "prestations", true);
+    assert.deepEqual(await s.reservesDuMois(id), []);
+    assert.ok(dans(await s.transmis(AVANT), id));
+    assert.ok(!dans(await s.transmis(FACTURE), id));
+    // Une marchandise : retour au mois de la facture. La dernière décision fait foi.
+    await s.choisir(id, "Article XQZ", "marchandises", true);
+    assert.ok(dans(await s.transmis(FACTURE), id));
+    // Le choix l'emporte sur ce que le référentiel reconnaît.
+    const reconnue = await s.piece("facture_vente", "Prestation de maintenance");
+    await s.regler(reconnue, null);
+    await s.choisir(reconnue, "Prestation de maintenance", "marchandises");
+    assert.ok(dans(await s.transmis(FACTURE), reconnue));
+    await s.valider(reconnue);
+    assert.ok(dans(await s.inscrits(FACTURE), reconnue));
+    assert.ok(!dans(await s.inscrits(AVANT), reconnue));
+  });
+
+  it("l'habitude d'un article vaut pour la vente suivante, jamais pour une vente déjà inscrite", async () => {
+    const s = await monter();
+    const premiere = await s.piece("facture_vente", "Article XQZ");
+    await s.choisir(premiere, "Article XQZ", "prestations", true);
+    const suivante = await s.piece("facture_vente", "ARTICLE  xqz");
+    await s.regler(suivante, null);
+    assert.deepEqual(await s.reservesDuMois(suivante), []);
+    await s.valider(suivante);
+    assert.ok(dans(await s.inscrits(AVANT), suivante));
+
+    // L'habitude change ensuite : la vente inscrite ne quitte pas son mois.
+    const autre = await s.piece("facture_vente", "Article XQZ");
+    await s.choisir(autre, "Article XQZ", "marchandises", true);
+    for (const lire of [s.transmis, s.inscrits]) {
+      assert.ok(dans(await lire(AVANT), suivante));
+      assert.ok(!dans(await lire(FACTURE), suivante));
+    }
+    // Un achat du même article ne suit pas l'habitude de nos ventes.
+    const achat = await s.piece("facture_achat", "Article XQZ");
+    await s.regler(achat, null);
+    assert.deepEqual(await s.reservesDuMois(achat), [["nature_indecidable", ["Article XQZ"]]]);
   });
 
   it("l'option « date de facture » garde le mois de la facture, et alerte quand l'encaissement le précède", async () => {

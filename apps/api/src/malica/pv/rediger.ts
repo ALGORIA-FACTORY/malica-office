@@ -29,6 +29,7 @@
  */
 import { MESSAGES, type Locale } from "@malica/socle/messages";
 import type { AppelApi } from "../appel-local.ts";
+import { dossiersFermes } from "../avant-un-appel.ts";
 import { arreteDuCumul, debutDExercice } from "@malica/socle/exercice";
 import { A_TRAITER } from "@malica/socle/statut-d-envoi";
 import { lireSections, misEnForme, texteDesSections } from "./redaction.ts";
@@ -54,7 +55,12 @@ import type {
   TaxRate,
 } from "@malica/socle/ports/repositories";
 import { computePnl } from "@malica/socle/engines/pnl/snapshot";
-import { HORS_DU_CALCUL, tvaDesExtraits } from "@malica/socle/engines/tva/des-extraits";
+import {
+  HORS_DU_CALCUL,
+  piecesDeLaTva,
+  tvaDesExtraits,
+  type LigneDeLaTva,
+} from "@malica/socle/engines/tva/des-extraits";
 import type { TvaV1 } from "@malica/socle/contracts/tva.v1";
 import type { Fait, RaisonDEchec, ResultatRedaction } from "@malica/socle/ports/malica";
 
@@ -107,6 +113,7 @@ export function chiffresDeLaTva(tva: TvaV1, extraits: number, devise: string): P
       montant("tvaCollectee", tva.totals.collectee),
       montant("tvaDeductible", tva.totals.deductible),
       montant("tva", tva.totals.solde),
+      ...(tva.tva_retenue ? [montant("tvaRetenue", tva.tva_retenue)] : []),
     );
   }
   if (horsCalcul > 0)
@@ -178,11 +185,7 @@ async function rassemblerLesChiffres(
       "plan",
       [client.tenantId, [6, 7]],
     ),
-    api.rpc<Array<{ pieceId: string; extract: unknown }>>("office", "bookedExtracts", [
-      client.tenantId,
-      `${periode}-01`,
-      fin,
-    ]),
+    api.rpc<LigneDeLaTva[]>("office", "bookedExtracts", [client.tenantId, `${periode}-01`, fin]),
     api.rpc<QueueItem[]>("supervision", "queue", [cabinetTenantId, client.tenantId]),
     api.rpc<Echeance[]>("collab", "echeances", [[client.tenantId]]),
     api.rpc<number>("supervision", "piecesRetourneesEntre", [
@@ -271,7 +274,7 @@ async function rassemblerLesChiffres(
           declaration,
           rows: extraits,
         }),
-        extraits.length,
+        piecesDeLaTva(extraits),
         devise,
       ),
     );
@@ -418,11 +421,14 @@ export async function redigerLePv(
   const ton = reglages.ton;
 
   const apiKey = process.env["DEEPSEEK_API_KEY"];
-  if (!apiKey) {
+  // Rien ne part pour ce client, ou pour la comptabilité qui rédige : le PV garde ses chiffres et
+  // s'écrit à la main, comme sans modèle.
+  const ferme = (await dossiersFermes(api, [pv.cabinetTenantId, pv.clientTenantId])).size > 0;
+  if (!apiKey || ferme) {
     const sansTexte = await api.rpc<PvReunion>("collab", "pvEnregistrer", [
       { id: pv.id, chiffres, ton, sections: [], redigeParMalica: false },
     ]);
-    return { ok: false, raison: "indisponible", pv: sansTexte };
+    return { ok: false, raison: ferme ? "envoi_ferme" : "indisponible", pv: sansTexte };
   }
 
   // Avant tout appel payant : la base dit si le plafond du mois le permet pour le

@@ -600,8 +600,8 @@ async function lireEtRendre(
    * décidé que la lecture lourde passe en différé : « la nuit, si ni le client
    * ni le cabinet n'a corrigé ». Réglage du dossier, `lecture.relecture_nuit` :
    *
-   *   coupee (défaut)  rien ne change, le rattrapage part ici, tout de suite ;
-   *   active           la première lecture est persistée et rendue ; la même
+   *   coupee           le rattrapage part ici, tout de suite ;
+   *   active (défaut)  la première lecture est persistée et rendue ; la même
    *                    relecture — même déclencheur, même autre lecteur — est
    *                    INSCRITE dans la file, pas avant la lecture + le délai
    *                    (`relirePiece`, que le coureur exécute).
@@ -877,6 +877,8 @@ interface EntreeDuJournal {
   passe: { latencyMs: number; tokensIn: number | null; tokensOut: number | null };
   status: "ok" | "degraded" | "error";
   erreur: string | null;
+  /** Coupé en route : la base estime ses jetons. */
+  coupe?: boolean;
 }
 
 /** Les lignes du cache d'un appel à Claude, chacune à son tarif. */
@@ -920,6 +922,7 @@ function lignesDesAppels(appels: readonly AppelPaye[]): EntreeDuJournal[] {
         passe: a,
         status: "error" as const,
         erreur: `appel.perdu: ${a.perdu ?? "lecture_non_rendue"}`,
+        coupe: a.coupe ?? false,
       },
       ...lignesDuCache(agent, a.modele, a.cache),
     ];
@@ -995,7 +998,7 @@ async function journaliser(
   entrees: readonly EntreeDuJournal[],
 ) {
   return Promise.all(
-    entrees.map(({ agent, model, role, passe, status, erreur }) =>
+    entrees.map(({ agent, model, role, passe, status, erreur, coupe }) =>
       api
         .rpc<string | null>("capture", "journaliserAgent", [
           {
@@ -1009,6 +1012,7 @@ async function journaliser(
             tokensOut: passe.tokensOut,
             pieceId,
             erreur,
+            coupe: coupe ?? false,
           },
         ])
         .then(

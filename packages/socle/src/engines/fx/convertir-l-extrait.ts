@@ -98,10 +98,17 @@ export type RaisonDuRefusDeConversion = "regle_inconnue" | "desequilibre" | "sig
  */
 export class ConversionRefusee extends Error {
   readonly raison: RaisonDuRefusDeConversion;
-  constructor(raison: RaisonDuRefusDeConversion, detail: string) {
+  /** Ce que sa phrase cite (`jugement.conversion.*`). */
+  readonly valeurs: Readonly<Record<string, string>>;
+  constructor(
+    raison: RaisonDuRefusDeConversion,
+    detail: string,
+    valeurs: Readonly<Record<string, string>> = {},
+  ) {
     super(detail);
     this.name = "ConversionRefusee";
     this.raison = raison;
+    this.valeurs = valeurs;
   }
 }
 
@@ -193,6 +200,7 @@ export function convertirLExtrait(
     throw new ConversionRefusee(
       "regle_inconnue",
       `Règle d'écart de conversion inconnue : « ${c.ecart} ».`,
+      { regle: c.ecart },
     );
   const n = c.vers.decimals;
   const unite = D(1).div(D(10).pow(n));
@@ -204,6 +212,7 @@ export function convertirLExtrait(
     throw new ConversionRefusee(
       "desequilibre",
       `La facture ne tient pas dans sa devise : bases, TVA et droits font ${parties.toString()}, le total ${extrait.totals.ttc}.`,
+      { somme: parties.toString(), total: extrait.totals.ttc },
     );
 
   const conv = (m: string) => convertirUnMontant(m, c);
@@ -237,6 +246,7 @@ export function convertirLExtrait(
     throw new ConversionRefusee(
       "ecart",
       `Écart de conversion ${ecart.toString()} au-delà de sa borne ${borne.toString()}.`,
+      { ecart: ecart.toString(), borne: borne.toString() },
     );
 
   // « base_la_plus_grande » : l'écart va à la plus grande base convertie, la

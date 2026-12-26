@@ -734,7 +734,12 @@ export interface UsageDeLAppel {
   sortie: number;
   cacheLu: number;
   cacheEcrit: number;
+  /** Les recherches sur internet rendues, facturées à l'unité en plus des jetons. */
+  recherches?: number;
 }
+
+/** Le couple (modèle, rôle) sous lequel la recherche sur internet de Claude est tarifée. */
+export const TARIF_DE_LA_RECHERCHE = { model: "web_search", role: "recherche_web" } as const;
 
 export function usageDe(brute: Pick<ReponseClaudeBrute, "usage">): UsageDeLAppel {
   return {
@@ -760,12 +765,18 @@ export function coutDeLAppel(
   if (!chat) return null;
   const lu = usage.cacheLu > 0 ? tarif("cache") : { in: 0 };
   const ecrit = usage.cacheEcrit > 0 ? tarif("cache_ecriture") : { in: 0 };
-  if (!lu || !ecrit) return null;
+  const recherche = usage.recherches
+    ? tarifs.find(
+        (t) => t.model === TARIF_DE_LA_RECHERCHE.model && t.role === TARIF_DE_LA_RECHERCHE.role,
+      )
+    : { in: 0 };
+  if (!lu || !ecrit || !recherche) return null;
   const dollars =
     (usage.entree * chat.in +
       usage.sortie * chat.out +
       usage.cacheLu * lu.in +
-      usage.cacheEcrit * ecrit.in) /
+      usage.cacheEcrit * ecrit.in +
+      (usage.recherches ?? 0) * recherche.in) /
     1_000_000;
   return Math.round(dollars * 1_000_000) / 1_000_000;
 }

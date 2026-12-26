@@ -31,6 +31,9 @@ import { texte } from "@malica/socle/conseil";
 
 import type { PassageTrouve } from "../../depots/corpus.ts";
 import type { AppelApi } from "../appel-local.ts";
+import { avantUnAppel } from "../avant-un-appel.ts";
+import { journaliserClaude } from "../journal-d-un-appel.ts";
+import { coupeEnRoute } from "../lecture/depense.ts";
 import {
   choisirLeModele,
   construireLaRequete,
@@ -187,7 +190,7 @@ export async function conseilCite(
   if (!organisation.jurisdiction) throw new Error(JURIDICTION_ABSENTE);
 
   // Avant tout appel payant — l'encodeur compris.
-  await api.rpc("conseil", "exigerBudget", [input.tenantId]);
+  await avantUnAppel(api, input.tenantId);
 
   const configuration = lireConfiguration(
     await api.rpc<unknown>("conseil", "configurationCitee", []),
@@ -318,13 +321,14 @@ export async function conseilCite(
     }
     const lue = envoi?.reponse ?? recue;
     const usage = lue ? usageDe(lue) : USAGE_NUL;
-    await journaliser(api, {
+    await journaliserClaude(api, {
       tenantId: input.tenantId,
       agent: deps.agent ?? AGENT_CONSEIL_CITE,
       modele,
       usage,
       latencyMs: envoi?.latencyMs ?? 0,
       erreur: echec?.message ?? null,
+      coupe: lue === null && coupeEnRoute(echec),
     });
     if (!envoi) throw echec ?? new Error("Claude indisponible");
     return {
@@ -406,51 +410,4 @@ export async function conseilCite(
     versionsMelangees: lu.versionsMelangees,
     tronquee: lu.tronquee,
   };
-}
-
-/**
- * Le journal des agents : une ligne par rôle tarifé — l'entrée et la sortie
- * au tarif `chat`, le cache lu au tarif `cache`, le cache écrit au tarif
- * `cache_ecriture`. Le plafond du mois mord ainsi sur la facture exacte.
- *
- * Écrit MÊME en cas d'échec : un appel qui a coûté laisse une trace. Son
- * propre échec ne masque pas celui qu'il journalise.
- */
-async function journaliser(
-  api: AppelApi,
-  input: {
-    tenantId: string;
-    agent: string;
-    modele: string;
-    usage: UsageDeLAppel;
-    latencyMs: number;
-    erreur: string | null;
-  },
-): Promise<void> {
-  const lignes: Array<{ role: string; tokensIn: number; tokensOut: number }> = [
-    { role: "chat", tokensIn: input.usage.entree, tokensOut: input.usage.sortie },
-  ];
-  if (input.usage.cacheLu > 0)
-    lignes.push({ role: "cache", tokensIn: input.usage.cacheLu, tokensOut: 0 });
-  if (input.usage.cacheEcrit > 0) {
-    lignes.push({ role: "cache_ecriture", tokensIn: input.usage.cacheEcrit, tokensOut: 0 });
-  }
-  for (const l of lignes) {
-    await api
-      .rpc<string | null>("capture", "journaliserAgent", [
-        {
-          tenantId: input.tenantId,
-          agent: input.agent,
-          model: input.modele,
-          role: l.role,
-          status: input.erreur ? "error" : "ok",
-          latencyMs: l.role === "chat" ? input.latencyMs : 0,
-          tokensIn: l.tokensIn,
-          tokensOut: l.tokensOut,
-          pieceId: null,
-          erreur: input.erreur ? input.erreur.slice(0, 500) : null,
-        },
-      ])
-      .catch(() => null);
-  }
 }

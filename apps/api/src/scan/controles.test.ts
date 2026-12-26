@@ -35,6 +35,9 @@ import {
 } from "./referentiel-d-essai.ts";
 import { reglageDImmobilisation } from "./reglages-comptables.ts";
 
+/** Un libellé d'essai, le même dans les trois langues. */
+const troisFois = (l: string) => ({ fr: l, en: l, ar: l });
+
 /** La clé de doublon, avec la forme du matricule du pack d'essai. */
 const cleDe = (p: Parameters<typeof cleDeDoublon>[0]) =>
   cleDeDoublon(p, REGLES_DE_LECTURE_D_ESSAI.matricule);
@@ -111,12 +114,12 @@ const CONTEXTE: ContexteControle = {
   immobilisation: null,
   avoirs: null,
   mentionsObligatoires: [
-    { code: "IDENT_FISCAL_EMETTEUR", libelle: "Identifiant fiscal de l'émetteur" },
-    { code: "IDENT_FISCAL_CLIENT", libelle: "Identifiant fiscal du client" },
-    { code: "DATE_FACTURE", libelle: "Date de la facture" },
-    { code: "NUMERO_SEQUENTIEL", libelle: "Numéro séquentiel" },
-    { code: "TOTAL_TTC", libelle: "Total TTC" },
-    { code: "DESIGNATION", libelle: "Désignation" },
+    { code: "IDENT_FISCAL_EMETTEUR", libelle: troisFois("Identifiant fiscal de l'émetteur") },
+    { code: "IDENT_FISCAL_CLIENT", libelle: troisFois("Identifiant fiscal du client") },
+    { code: "DATE_FACTURE", libelle: troisFois("Date de la facture") },
+    { code: "NUMERO_SEQUENTIEL", libelle: troisFois("Numéro séquentiel") },
+    { code: "TOTAL_TTC", libelle: troisFois("Total TTC") },
+    { code: "DESIGNATION", libelle: troisFois("Désignation") },
   ],
   seuilConfianceReserve: 0.7,
   seuilConfianceBloquant: 0.4,
@@ -339,7 +342,7 @@ describe("mentions obligatoires", () => {
     ...CONTEXTE,
     mentionsObligatoires: [
       ...CONTEXTE.mentionsObligatoires,
-      { code: "MONTANT_TVA", libelle: "Montant de la TVA" },
+      { code: "MONTANT_TVA", libelle: troisFois("Montant de la TVA") },
     ],
   };
   const sansTotal = normaliserMontants(

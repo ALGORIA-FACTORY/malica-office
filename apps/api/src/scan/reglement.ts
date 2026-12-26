@@ -24,7 +24,7 @@ import type { ChangeDUnReglement, CoursASaisir } from "@malica/socle/ports/repos
 
 import type { Requete } from "../db.ts";
 
-import { exposantDeLaDevise } from "./analyse.ts";
+import { exposantDeLaDevise, nonAssujetti } from "./analyse.ts";
 
 export type PropositionDeReglement =
   | {
@@ -40,6 +40,8 @@ export type PropositionDeReglement =
       qualification: QualificationDeRetenue | undefined;
       tauxDisponibles: TauxDeRetenue[];
       tauxDeTva: TauxDeTva[];
+      /** La facture porte une TVA : la retenir en plus la déduirait deux fois. */
+      factureAvecTva: boolean;
       ttc: string | null;
       paye: string;
       /**
@@ -446,7 +448,12 @@ export async function propositionDeReglement(
       [piece.jurisdiction, l.paye_le],
     );
     const sensCourt = sens === "facture_achat" ? "achat" : "vente";
-    tauxDisponibles = taux.filter((t) => t.sens === "tous" || t.sens === sensCourt);
+    // Un dossier non assujetti ne déduit pas la TVA qu'il retient, comme celle qu'il paie.
+    const sansDeduction =
+      taux.some((t) => t.base === "tva_due") && (await nonAssujetti(db, l.tenant_id));
+    tauxDisponibles = taux
+      .filter((t) => t.sens === "tous" || t.sens === sensCourt)
+      .map((t) => (sansDeduction && t.base === "tva_due" ? { ...t, tvaDeductible: false } : t));
     if (tauxDisponibles.some((t) => t.base === "tva_due")) {
       const { rows: tva } = await db.query<TauxDeTva>(
         `select code, trim_scale(rate)::text as taux, label as libelle from ref_tva_rates_v
@@ -653,6 +660,7 @@ export async function propositionDeReglement(
       qualification: qualifiee,
       tauxDisponibles,
       tauxDeTva,
+      factureAvecTva: Number(piece?.tva_mineur ?? 0) > 0,
       ttc,
       paye,
       retenueLue: nonGardee ? null : retenueLue,

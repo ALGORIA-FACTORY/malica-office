@@ -29,6 +29,7 @@
 import { origineQwen } from "@malica/socle/origine-qwen";
 import type { AppelApi } from "../appel-local.ts";
 import { journaliserLEmpreinte } from "../journal-d-un-appel.ts";
+import { coupeEnRoute } from "../lecture/depense.ts";
 
 /**
  * L'encodeur a échoué. `message` garde le détail pour le journal ; `diagnostic`
@@ -142,7 +143,7 @@ interface ModeleEmpreinte {
 async function encoder(
   question: string,
   modele: ModeleEmpreinte,
-  surUsage: (jetons: number | null, latencyMs: number) => Promise<void>,
+  surUsage: (jetons: number | null, latencyMs: number, coupe?: boolean) => Promise<void>,
 ): Promise<number[]> {
   const base = process.env["QWEN_BASE_URL"];
   const cle = process.env["QWEN_API_KEY"];
@@ -172,6 +173,7 @@ async function encoder(
     });
   } catch (e) {
     const cause = e instanceof Error ? e.name : "erreur";
+    if (coupeEnRoute(e)) await surUsage(null, Date.now() - debut, true);
     throw new EncodeurEnEchec(
       `corpus : encodeur injoignable (${cause})`,
       "encodeur du corpus injoignable ou trop lent (12 s) : vérifier QWEN_BASE_URL et le réseau du serveur",
@@ -225,8 +227,8 @@ export async function empreinteDeLaQuestion(
   question: string,
 ): Promise<number[]> {
   const modele = await api.rpc<ModeleEmpreinte>("corpus", "modeleEmpreinte", []);
-  return encoder(question, modele, (jetons, latencyMs) =>
-    journaliserLEmpreinte(api, { ...payeur, modele: modele.model, jetons, latencyMs }),
+  return encoder(question, modele, (jetons, latencyMs, coupe = false) =>
+    journaliserLEmpreinte(api, { ...payeur, modele: modele.model, jetons, latencyMs, coupe }),
   );
 }
 

@@ -128,12 +128,15 @@ function lueDans(l: Ligne, b: Boite): boolean {
 /**
  * Le second lecteur simulé : pour chaque boîte, les lignes que la carte y imprime, de haut en
  * bas. `alterer` change le texte d'une ligne selon la lecture (A : la fenêtre, détection ;
- * B : la sous-bande) ; `probabilite` est celle de chaque caractère.
+ * B : la sous-bande) ; `probabilite` est celle de chaque caractère. `noires` : ce que la carte
+ * imprime en NOIR, rendu quand l'encre noire est demandée ; absent, rien ne s'y sépare (une
+ * photocopie) et la boîte se lit comme sans la demande.
  */
 function lecteurSimule(
   carte: readonly Ligne[],
   options: {
-    alterer?: (texte: string, lecture: "A" | "B") => string;
+    alterer?: (texte: string, lecture: "A" | "B", encre: 0 | 1 | 2 | 3) => string;
+    noires?: readonly Ligne[];
     probabilite?: number;
     appels?: BornesDeRelecture[];
   } = {},
@@ -143,13 +146,16 @@ function lecteurSimule(
     options.appels?.push(bornes);
     // les filets du tableau : sans les effacer, la relecture lit un « | » collé à la valeur
     const filet = bornes.effacerTraits ? "" : "|";
+    const encre = options.noires ? (bornes.encreNoire ?? 0) : 0;
+    const imprimees = encre ? options.noires! : carte;
+    const separee = encre ? { encreNoire: true as const } : {};
     const lecture = bornes.detecter ? "A" : "B";
     return boites.map((b): LectureDeCellule => {
-      const lignes = carte
+      const lignes = imprimees
         .filter((l) => lueDans(l, b))
         .sort((p, q) => p[2] - q[2] || p[1] - q[1])
         .map(([texte, x0, y0, x1, y1]) => {
-          const t = `${filet}${alterer(texte, lecture)}`;
+          const t = `${filet}${alterer(texte, lecture, encre)}`;
           return {
             texte: t,
             confiance: probabilite,
@@ -159,8 +165,9 @@ function lecteurSimule(
         });
       const texte = lignes.map((l) => l.texte).join(" ");
       return bornes.detecter
-        ? { texte, confiance: probabilite, lignes }
+        ? { texte, confiance: probabilite, lignes, ...separee }
         : {
+            ...separee,
             texte,
             confiance: probabilite,
             caracteres: Array.from({ length: texte.length }, () => probabilite),
@@ -203,6 +210,7 @@ describe(
       carte: readonly Ligne[],
       options: Parameters<typeof lecteurSimule>[1] & {
         lusSurLaPage?: Record<number, string>;
+        relire?: Relire;
         entetes?: readonly Ligne[];
       } = {},
     ) =>
@@ -215,18 +223,18 @@ describe(
         coteDeRelecture: contexte.contexte.regles.cotes.relecture,
         seuil: contexte.contexte.pack.confiance_du_caractere!,
         lusSurLaPage: options.lusSurLaPage ?? {},
-        relire: lecteurSimule(carte, options),
+        relire: options.relire ?? lecteurSimule(carte, options),
       });
 
     it("le pack porte les quatre cases, leurs en-têtes et la feuille cadrée", () => {
       assert.ok(contexte.cases, "ref.grille_cases");
       assert.deepEqual(
-        contexte.cases.cases.map((c) => [c.groupe, c.champ]),
+        contexte.cases.cases.map((c) => [c.groupe, c.champ, c.rang]),
         [
-          [0, "identifiant_unique"],
-          [1, "code_tva"],
-          [2, "code_categorie"],
-          [3, "numero_etablissement"],
+          [0, "identifiant_unique", 4],
+          [1, "code_tva", 3],
+          [2, "code_categorie", 2],
+          [3, "numero_etablissement", 1],
         ],
       );
       assert.ok(contexte.cases.cases[0]!.entetes.includes("المعرف الجبائي"));
@@ -255,9 +263,11 @@ describe(
     });
 
     it("la relecture se fait à 3200 px, filets effacés, la feuille cadrée comme à la lecture", async () => {
-      const appels: BornesDeRelecture[] = [];
-      await relire([...ENTETES, ...valeurs()], { appels });
-      assert.equal(appels.length, 2);
+      const toutes: BornesDeRelecture[] = [];
+      await relire([...ENTETES, ...valeurs()], { appels: toutes });
+      assert.equal(toutes[0]?.encreNoire, 1, "l'encre noire se demande d'abord");
+      const appels = toutes.slice(1);
+      assert.equal(appels.length, 2, "rien ne s'y sépare : la relecture par les intitulés");
       for (const b of appels) {
         assert.equal(b.cote, 3200);
         assert.equal(b.coteLue, 2339);
@@ -374,6 +384,194 @@ describe(
       const arabe: Ligne = ["المعرف الجبائي", 0.68, Y0, 0.76, Y1];
       const entetes = [...ENTETES.filter(([t]) => t !== "Matricule Fiscal"), arabe];
       const r = await relire([...entetes, ...valeurs()], { entetes });
+      assert.equal(r?.complet, MATRICULE);
+    });
+
+    // ------------------------------------------------ l'encre noire (26 décembre 2026)
+    //
+    // La carte réelle : les valeurs noires tombent SUR les intitulés bleus. La page lit
+    // « Mofiscal » ; en gris, la fenêtre de la clé aussi. L'encre noire seule porte la rangée.
+    const FONDUS: readonly Ligne[] = [
+      ...ENTETES.filter(([t]) => t !== "Matricule Fiscal"),
+      ["Mofiscal", 0.66, Y0, 0.78, Y1],
+    ];
+    const surLIntitule = (options: Parameters<typeof valeurs>[0] = {}) =>
+      valeurs({ decalage: 0.5, ...options });
+
+    it("l'intitulé de la clé détruit par la surimpression : l'encre noire rend le matricule", async () => {
+      const r = await relire(FONDUS, { entetes: FONDUS, noires: surLIntitule() });
+      assert.equal(r?.complet, MATRICULE);
+      assert.deepEqual(r?.groupes, ["A", "M", "000"]);
+      assert.ok(r?.boite, "la clé est située : elle se surligne");
+    });
+
+    it("sans l'encre noire (l'ancien service), la même carte ne rend rien", async () => {
+      assert.equal(await relire(FONDUS, { entetes: FONDUS }), null);
+    });
+
+    it("aucun intitulé lu : la rangée se trouve dans la page, chaque valeur à son rang", async () => {
+      const r = await relire([], { entetes: [], noires: [...surLIntitule(), ...CORPS] });
+      assert.equal(r?.complet, MATRICULE);
+    });
+
+    it("aucun intitulé lu, une valeur de la rangée absente : aucun groupe ne se devine", async () => {
+      const r = await relire([], { entetes: [], noires: surLIntitule().slice(1) });
+      assert.equal(r?.complet ?? null, null);
+      assert.equal(r?.cle, "0909090S");
+      assert.deepEqual(r?.groupes, [null, null, null]);
+    });
+
+    it("trois lectures de chaque valeur, trois séparations différentes de l'encre", async () => {
+      const appels: BornesDeRelecture[] = [];
+      await relire(FONDUS, { entetes: FONDUS, noires: surLIntitule(), appels });
+      assert.deepEqual(
+        appels.map((b) => [b.detecter === true, b.encreNoire, b.cote]),
+        [
+          [true, 1, 3200],
+          [false, 2, 3200],
+          [false, 3, 2339],
+        ],
+      );
+    });
+
+    it("deux séparations se contredisent : ni la clé ni le groupe ne se retiennent", async () => {
+      const contre = (de: string, vers: string) =>
+        relire(FONDUS, {
+          entetes: FONDUS,
+          noires: surLIntitule(),
+          alterer: (t, _l, encre) => (encre === 2 && t === de ? vers : t),
+        });
+      const groupe = await contre("A", "N");
+      assert.equal(groupe?.complet ?? null, null);
+      assert.deepEqual(groupe?.groupes, [null, "M", "000"]);
+      // un autre matricule bien formé, sa lettre conforme : la forme seule ne départage pas
+      const cle = await contre("0909090S", "1234567R");
+      assert.equal(cle?.cle ?? null, null);
+      assert.equal(cle?.complet ?? null, null);
+    });
+
+    it("zéro faux dans l'encre noire : un noyau muté d'un chiffre ne rend jamais de matricule", async () => {
+      const noyau = "0909090";
+      for (let k = 0; k < noyau.length; k++) {
+        for (let d = 0; d <= 9; d++) {
+          if (String(d) === noyau[k]) continue;
+          const cle = `${noyau.slice(0, k)}${String(d)}${noyau.slice(k + 1)}S`;
+          const r = await relire(FONDUS, { entetes: FONDUS, noires: surLIntitule({ cle }) });
+          assert.equal(r?.cle ?? null, null, cle);
+        }
+      }
+    });
+
+    it("l'encre noire se contredit, les intitulés répondent : la contradiction ne se perd pas", async () => {
+      const contre = (de: string, vers: string) =>
+        relire([...ENTETES, ...valeurs()], {
+          noires: valeurs(),
+          alterer: (t, _l, encre) => (encre === 2 && t === de ? vers : t),
+        });
+      const groupe = await contre("A", "N");
+      assert.equal(groupe?.complet ?? null, null);
+      assert.deepEqual(groupe?.groupes, [null, "M", "000"]);
+      const cle = await contre("0909090S", "1234567R");
+      assert.equal(cle?.complet ?? null, null);
+      assert.equal(cle?.cle ?? null, null);
+    });
+
+    it("un groupe sans lettre de contrôle : une lecture discordante, même peu sûre, l'écarte", async () => {
+      // « F » deux fois, sûr ; « E » une fois, sous le seuil : la carte imprime peut-être « E »
+      const simule = lecteurSimule([], {
+        noires: surLIntitule({ groupes: ["F", "M", "000"] }),
+        alterer: (t, _l, encre) => (encre === 1 && t === "F" ? "E" : t),
+      });
+      const r = await relire(FONDUS, {
+        entetes: FONDUS,
+        relire: async (image, boites, bornes) =>
+          ((await simule(image, boites, bornes)) ?? []).map((l) => ({
+            ...l,
+            ...(l.lignes
+              ? { lignes: l.lignes.map((x) => (x.texte === "E" ? { ...x, confiance: 0.4 } : x)) }
+              : {}),
+          })),
+      });
+      assert.deepEqual(r?.groupes, [null, "M", "000"]);
+      assert.equal(r?.complet ?? null, null);
+    });
+
+    it("une tache au bord de la feuille, même sûre, n'est pas une case", async () => {
+      const [, , ya, , yb] = surLIntitule()[0]!;
+      const taches: Ligne[] = [
+        ["G", 0.05, ya, 0.06, yb],
+        ["N", 0.93, ya, 0.94, yb],
+      ];
+      const r = await relire([], { entetes: [], noires: [...surLIntitule(), ...taches] });
+      assert.equal(r?.complet, MATRICULE);
+    });
+
+    it("une tache DANS le tableau, à la place d'une valeur manquée : aucun groupe", async () => {
+      const [, , ya, , yb] = surLIntitule()[0]!;
+      const noires: Ligne[] = [...surLIntitule(), ["G", 0.5, ya, 0.51, yb]];
+      const r = await relire([], { entetes: [], noires });
+      assert.equal(r?.complet ?? null, null);
+      assert.deepEqual(r?.groupes, [null, null, null]);
+    });
+
+    for (const noires of [true, false]) {
+      it(`l'intitulé d'une voisine illisible : sa valeur ne passe pas à la case d'à côté (${noires ? "encre noire" : "intitulés"})`, async () => {
+        // « Code TVA » illisible, la catégorie non détectée : le « A » de la TVA est la seule
+        // lettre de la rangée, la colonne de la catégorie s'étendrait jusqu'à lui
+        const entetes = ENTETES.filter(([t]) => t !== "Code TVA");
+        const lues = surLIntitule({ decalage: 0.78 }).filter(([t]) => t !== "M");
+        const r = await relire([...entetes, ...lues], {
+          entetes,
+          ...(noires ? { noires: lues } : {}),
+        });
+        assert.equal(r?.complet ?? null, null);
+        assert.equal(r?.groupes[1] ?? null, null, "la catégorie n'est pas « A »");
+      });
+    }
+
+    it("« P » et « p » se partagent la probabilité : la lettre se juge sans sa casse", async () => {
+      const simule = lecteurSimule([], { noires: surLIntitule() });
+      const partage = (l: LectureDeCellule) =>
+        l.texte === "A" ? { ...l, confiance: 0.6, lettres: [0.98] } : l;
+      const r = await relire(FONDUS, {
+        entetes: FONDUS,
+        relire: async (image, boites, bornes) =>
+          ((await simule(image, boites, bornes)) ?? []).map(partage),
+      });
+      assert.equal(r?.complet, MATRICULE);
+    });
+
+    it("deux clés différentes dans la page : aucune n'est choisie", async () => {
+      const autre: Ligne = ["1234567R", 0.3, 0.6, 0.4, 0.612];
+      const r = await relire([], { entetes: [], noires: [...surLIntitule(), autre] });
+      assert.equal(r, null);
+    });
+
+    it("l'encre noire sous le seuil du pack ne se croit pas", async () => {
+      const r = await relire(FONDUS, {
+        entetes: FONDUS,
+        noires: surLIntitule(),
+        probabilite: 0.5,
+      });
+      assert.equal(r?.cle ?? null, null);
+      assert.equal(r?.complet ?? null, null);
+    });
+
+    it("un groupe lu sur la page et contredit par l'encre noire : rien n'est composé", async () => {
+      const r = await relire(FONDUS, {
+        entetes: FONDUS,
+        noires: surLIntitule(),
+        lusSurLaPage: { 1: "N" },
+      });
+      assert.equal(r?.complet ?? null, null);
+    });
+
+    it("« À » lu pour « A » : l'accent est du bruit, une lettre de case n'en porte pas", async () => {
+      const r = await relire(FONDUS, {
+        entetes: FONDUS,
+        noires: surLIntitule(),
+        alterer: (t, _l, encre) => (encre === 1 && t === "A" ? "À" : t),
+      });
       assert.equal(r?.complet, MATRICULE);
     });
 

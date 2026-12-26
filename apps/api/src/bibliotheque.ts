@@ -7,6 +7,7 @@ import type {
   ControlesComptables,
   MoisDuDossier,
 } from "@malica/socle/ports/repositories";
+import type { Dit } from "@malica/socle/phrase";
 import { sensRetenuDeLaPiece } from "@malica/socle/sens-de-la-piece";
 import { depuisUniteMineure } from "@malica/socle/somme-decimale";
 import type { Requete } from "./db.ts";
@@ -623,7 +624,12 @@ async function lireControles(db: Requete, pieces: string[]): Promise<ControlesCo
       where a.piece_id = any($1::uuid[]) order by a.piece_id, a.created_at desc, a.id desc`,
     [pieces],
   );
-  const controle = z.object({ code: z.string(), statut: z.string(), motif: z.string() });
+  const controle = z.object({
+    code: z.string(),
+    statut: z.string(),
+    motif: z.string(),
+    dites: z.custom<readonly Dit[]>(Array.isArray).optional(),
+  });
   return rows.map((a) => ({
     pieceId: a.piece_id,
     analyseId: a.id,

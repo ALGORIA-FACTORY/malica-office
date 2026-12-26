@@ -406,7 +406,14 @@ export interface Briefing {
   faits: Fait[];
 }
 
-export type RaisonDEchec = "introuvable" | "envoye" | "sans_client" | "refuse" | "indisponible";
+export type RaisonDEchec =
+  | "introuvable"
+  | "envoye"
+  | "sans_client"
+  | "refuse"
+  | "indisponible"
+  /** Le réglage du dossier ne laisse rien partir vers un modèle : le texte s'écrit à la main. */
+  | "envoi_ferme";
 
 export type ResultatRedaction =
   { ok: true; pv: PvReunion } | { ok: false; raison: RaisonDEchec; pv: PvReunion | null };

@@ -63,7 +63,7 @@ describe("le relecteur de nuit est borné par la base", { skip: !BASE_CONFIGUREE
   before(async () => {
     a = await monterUneSociete(`borne-a-${Date.now()}`);
     b = await monterUneSociete(`borne-b-${Date.now()}`);
-    // La tour ouvre la relecture de nuit (livrée coupée) : sans elle, aucun dossier n'a de
+    // La tour ouvre la relecture de nuit : sans elle, aucun dossier n'a de
     // relecture à programmer, quel que soit son réglage. Rendue telle quelle à la fin.
     rendreLaTour = await ouvrirLaRelectureDeNuitALaTour(a.admin);
     const jour = (
