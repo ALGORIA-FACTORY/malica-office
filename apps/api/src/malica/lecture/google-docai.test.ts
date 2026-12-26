@@ -72,6 +72,39 @@ describe("les mots de Google, en jetons du moteur", () => {
     assert.ok(Math.abs((t!.y0 + t!.y1) / 2 - 0.41) < 0.002, String((t!.y0 + t!.y1) / 2));
   });
 
+  it("garde la largeur et la hauteur des mots d'une photo couchée ou retournée", () => {
+    // Les quarts de tour de `_QUART` (infra/ocr/redressement.py), de la page droite vers la photo.
+    const quarts = {
+      un: [0, -1, 1, 1, 0, 0, 0, 0, 1],
+      deux: [-1, 0, 1, 0, -1, 1, 0, 0, 1],
+      trois: [0, 1, 0, -1, 0, 1, 0, 0, 1],
+      // Un quart de tour, sur une photo prise un peu de biais.
+      "un, de biais": [0.05, -0.95, 0.97, 0.94, 0.06, 0.01, 0.01, 0.01, 1],
+    };
+    const total = { x0: 0.3, y0: 0.4, x1: 0.36, y1: 0.42 };
+    const montant = { x0: 0.6, y0: 0.4, x1: 0.68, y1: 0.42 };
+    for (const [nom, versLaPhoto] of Object.entries(quarts)) {
+      const lus = jetonsDeGoogle(
+        [
+          { texte: "TOTAL\n", ...dansLaVue(total, versLaPhoto), confiance: 1 },
+          { texte: "60,500\n", ...dansLaVue(montant, versLaPhoto), confiance: 1 },
+        ],
+        1,
+        versLaPhoto,
+      );
+      assert.deepEqual(
+        lus.map((t) => t.text),
+        ["TOTAL", "60,500"],
+      );
+      for (const [i, attendu] of [total, montant].entries())
+        for (const cote of ["x0", "y0", "x1", "y1"] as const)
+          assert.ok(
+            Math.abs(lus[i]![cote] - attendu[cote]) < 0.008,
+            `${nom}, ${cote} : ${lus[i]![cote]} pour ${attendu[cote]}`,
+          );
+    }
+  });
+
   it("lit la réponse de l'API : un zéro n'y est pas écrit", () => {
     const layout = (startIndex: string | undefined, endIndex: string, x: number) => ({
       layout: {
