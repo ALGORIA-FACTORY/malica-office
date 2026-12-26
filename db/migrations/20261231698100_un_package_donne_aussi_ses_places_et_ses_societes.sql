@@ -10,7 +10,7 @@
 -- 2. Une place ou une société prise au-delà de ce que l'offre du client comprend est inscrite comme
 --    donnée (`places_offertes`, `societes_offertes`) : elle ne compte dans aucun prix, ni pendant, ni
 --    après (`places_v.sieges_payes`, `organisations_payees`).
--- 3. Au terme, elle est en pause : elle se lit, elle ne s'écrit plus (`app.licence_active`). Rien n'est
+-- 3. Au terme, ou sous un package plus petit qui n'en comprend pas autant, elle est en pause : elle se lit, elle ne s'écrit plus (`app.licence_active`). Rien n'est
 --    effacé. Elle reprend d'elle-même quand l'offre du client la comprend ou qu'une place se libère.
 --
 -- REJEU (R11) : les fonctions et les vues sont remplacées ; aucune donnée de référence datée du jour.
@@ -55,6 +55,55 @@ create trigger service_hors_perimetre before insert or update or delete on factu
   for each statement execute function app.service_hors_perimetre();
 
 -- ---------------------------------------------------------------- 2. compter : ce qui sert, ce qui se paie
+create view facturation.capacite_donnee_v with (security_invoker = true) as
+  -- Ce que le package du jour comprend, et ce qu'il ajoute à l'offre du client.
+  select h.licence_id, c.sieges_inclus, c.organisations_incluses,
+         greatest(0, c.sieges_inclus - o.sieges_inclus) as places,
+         greatest(0, c.organisations_incluses - o.organisations_incluses) as societes
+    from facturation.forfait_courant_v h
+    cross join lateral ref.offre_a(h.offre_code, h.offre_depuis) o
+    cross join lateral (
+      select max(oc.sieges_inclus) as sieges_inclus, max(oc.organisations_incluses) as organisations_incluses
+        from facturation.periodes_offertes_v g
+        cross join lateral ref.offre_a(g.offre_code, g.du) oc
+       where g.licence_id = h.licence_id and g.capacite
+         and g.du <= (select plateforme.jour_de_la_plateforme())
+         and g.fin > (select plateforme.jour_de_la_plateforme())) c;
+comment on view facturation.capacite_donnee_v is
+  'Les places et les sociétés que le package du jour comprend, et celles qu''il ajoute à l''offre du client.';
+
+create view facturation.societes_donnees_v with (security_invoker = true) as
+  -- Un package plus petit que le précédent ne garde que ce qu'il comprend : la plus ancienne d'abord.
+  select x.licence_id, x.tenant_id, x.rang <= coalesce(c.societes, 0) as active
+    from (select so.licence_id, so.tenant_id,
+                 row_number() over (partition by so.licence_id
+                                    order by facturation.societe_comptee(so.tenant_id) desc,
+                                             so.donnee_le, so.tenant_id) as rang
+            from facturation.societes_offertes so) x
+    left join facturation.capacite_donnee_v c on c.licence_id = x.licence_id;
+comment on view facturation.societes_donnees_v is
+  'Chaque société donnée, active ou en pause selon ce que le package du jour ajoute.';
+
+create view facturation.places_donnees_v with (security_invoker = true) as
+  select x.licence_id, x.user_id, x.rang <= coalesce(c.places, 0) as active
+    from (select po.licence_id, m.user_id,
+                 row_number() over (partition by po.licence_id
+                                    order by bool_or(facturation.societe_comptee(m.tenant_id)
+                                                     and coalesce(sd.active, true)) desc,
+                                             min(po.donnee_le), m.user_id) as rang
+            from facturation.places_offertes po
+            join identity.memberships m on m.id = po.membership_id
+            left join facturation.societes_donnees_v sd
+              on sd.licence_id = po.licence_id and sd.tenant_id = m.tenant_id
+           group by po.licence_id, m.user_id) x
+    left join facturation.capacite_donnee_v c on c.licence_id = x.licence_id;
+comment on view facturation.places_donnees_v is
+  'Chaque personne à une place donnée, active ou en pause selon ce que le package du jour ajoute.';
+revoke all on facturation.capacite_donnee_v, facturation.societes_donnees_v, facturation.places_donnees_v
+  from public, anon, authenticated;
+grant select on facturation.capacite_donnee_v, facturation.societes_donnees_v, facturation.places_donnees_v
+  to authenticated;
+
 create or replace view facturation.places_v with (security_invoker = true) as
  SELECT l.id AS licence_id,
     s.organisations,
@@ -62,23 +111,19 @@ create or replace view facturation.places_v with (security_invoker = true) as
     s.organisations_payees,
     p.sieges_payes
    FROM facturation.licences l
-     CROSS JOIN LATERAL ( SELECT (EXISTS ( SELECT 1
-                   FROM facturation.periodes_offertes_v g
-                  WHERE g.licence_id = l.id AND g.capacite
-                    AND g.du <= (SELECT plateforme.jour_de_la_plateforme())
-                    AND g.fin > (SELECT plateforme.jour_de_la_plateforme()))) AS en_cours) d
-     CROSS JOIN LATERAL ( SELECT (count(DISTINCT lo.tenant_id) FILTER (WHERE d.en_cours OR so.tenant_id IS NULL))::integer AS organisations,
-            (count(DISTINCT lo.tenant_id) FILTER (WHERE so.tenant_id IS NULL))::integer AS organisations_payees
+     CROSS JOIN LATERAL ( SELECT (count(DISTINCT lo.tenant_id) FILTER (WHERE COALESCE(sd.active, true)))::integer AS organisations,
+            (count(DISTINCT lo.tenant_id) FILTER (WHERE sd.tenant_id IS NULL))::integer AS organisations_payees
            FROM facturation.licence_organisations lo
-             LEFT JOIN facturation.societes_offertes so ON so.tenant_id = lo.tenant_id
+             LEFT JOIN facturation.societes_donnees_v sd ON sd.licence_id = lo.licence_id AND sd.tenant_id = lo.tenant_id
           WHERE lo.licence_id = l.id AND facturation.societe_comptee(lo.tenant_id)) s
-     CROSS JOIN LATERAL ( SELECT (count(DISTINCT m.user_id) FILTER (WHERE d.en_cours OR so.tenant_id IS NULL AND po.membership_id IS NULL))::integer AS sieges_occupes,
-            (count(DISTINCT m.user_id) FILTER (WHERE so.tenant_id IS NULL AND po.membership_id IS NULL))::integer AS sieges_payes
+     CROSS JOIN LATERAL ( SELECT (count(DISTINCT m.user_id) FILTER (WHERE COALESCE(pd.active, true)))::integer AS sieges_occupes,
+            (count(DISTINCT m.user_id) FILTER (WHERE pd.user_id IS NULL))::integer AS sieges_payes
            FROM facturation.licence_organisations lo
              JOIN identity.memberships m ON m.tenant_id = lo.tenant_id
-             LEFT JOIN facturation.societes_offertes so ON so.tenant_id = lo.tenant_id
-             LEFT JOIN facturation.places_offertes po ON po.membership_id = m.id
-          WHERE lo.licence_id = l.id AND facturation.societe_comptee(lo.tenant_id) AND (m.role = ANY (ARRAY['dirigeant'::text, 'collaborateur'::text, 'assistant'::text])) AND m.user_id <> l.titulaire) p;
+             LEFT JOIN facturation.societes_donnees_v sd ON sd.licence_id = lo.licence_id AND sd.tenant_id = lo.tenant_id
+             LEFT JOIN facturation.places_donnees_v pd ON pd.licence_id = lo.licence_id AND pd.user_id = m.user_id
+          WHERE lo.licence_id = l.id AND facturation.societe_comptee(lo.tenant_id) AND COALESCE(sd.active, true)
+            AND (m.role = ANY (ARRAY['dirigeant'::text, 'collaborateur'::text, 'assistant'::text])) AND m.user_id <> l.titulaire) p;
 
 create function facturation.places_offertes_regulariser(p_licence uuid)
  returns void
@@ -154,6 +199,7 @@ create trigger organizations_archivees_liberent_une_place
   after update of archived_at on identity.organizations
   for each row execute function facturation.places_offertes_suivre();
 
+-- Une invitation envoyée pendant un package fini depuis, et pas encore acceptée.
 create function facturation.invitee_pendant_un_package(p_licence uuid, p_tenant uuid, p_personne uuid)
  returns boolean
  language sql
@@ -167,6 +213,8 @@ as $function$
       join auth.users u on lower(u.email::text) = lower(i.email)
       join facturation.periodes_offertes_v g on g.licence_id = p_licence and g.capacite
      where i.tenant_id = p_tenant and u.id = p_personne and i.revoked_at is null
+       and i.accepted_at is null and i.expires_at > now()
+       and g.fin <= (select plateforme.jour_de_la_plateforme())
        and (i.created_at at time zone plateforme.fuseau_de_la_plateforme())::date >= g.du
        and (i.created_at at time zone plateforme.fuseau_de_la_plateforme())::date < g.fin)
 $function$;
@@ -181,7 +229,6 @@ as $function$
 declare
   v_licence uuid := facturation.licence_de(new.tenant_id);
   v_donnee  boolean;
-  d         record;
 begin
   -- `place_disponible` a dit qu'elle entre ; ici, à quel titre : payée par l'offre du client, ou donnée.
   if v_licence is null or new.role not in ('dirigeant', 'collaborateur', 'assistant')
@@ -199,14 +246,19 @@ begin
      and m.user_id = new.user_id and m.id <> new.id
      and m.role in ('dirigeant', 'collaborateur', 'assistant');
   if v_donnee is null then
-    select x.sieges_occupes, x.sieges_inclus, x.sieges_inclus_propres, p.sieges_payes into d
-      from facturation.droits_v x join facturation.places_v p on p.licence_id = x.licence_id
-     where x.licence_id = v_licence;
-    -- Au-delà de ce que l'offre du client comprend, la place est donnée tant que le package en a. Une
-    -- personne invitée pendant un package fini depuis arrive en pause, jamais facturée sans accord.
-    v_donnee := d.sieges_payes > d.sieges_inclus_propres
-                and (d.sieges_occupes <= d.sieges_inclus
-                     or facturation.invitee_pendant_un_package(v_licence, new.tenant_id, new.user_id));
+    -- Au-delà de ce que l'offre du client comprend, ou dans une société donnée, la place est donnée tant
+    -- que le package en a ; ensuite elle est au client. Une personne invitée pendant un package fini
+    -- depuis arrive en pause, jamais facturée sans accord.
+    select (p.sieges_payes > d.sieges_inclus_propres
+            or exists (select 1 from facturation.societes_offertes so where so.tenant_id = new.tenant_id))
+           and ((select count(*) from facturation.places_donnees_v g
+                  where g.licence_id = v_licence and g.active)
+                  < coalesce((select c.places from facturation.capacite_donnee_v c
+                               where c.licence_id = v_licence), 0)
+                or facturation.invitee_pendant_un_package(v_licence, new.tenant_id, new.user_id))
+      into v_donnee
+      from facturation.droits_v d join facturation.places_v p on p.licence_id = d.licence_id
+     where d.licence_id = v_licence;
   end if;
   if v_donnee then
     insert into facturation.places_offertes (membership_id, licence_id) values (new.id, v_licence);
@@ -251,19 +303,17 @@ create function facturation.pause_de(p_tenant uuid, p_personne uuid)
  set search_path to ''
 as $function$
   -- `societe` : la société entière ; `place` : cette personne seulement ; vide : rien n'est en pause.
-  select x.portee
-    from (select so.licence_id, 'societe' as portee
-            from facturation.societes_offertes so where so.tenant_id = p_tenant
-          union all
-          select po.licence_id, 'place'
-            from facturation.places_offertes po
-            join identity.memberships m on m.id = po.membership_id
-           where m.tenant_id = p_tenant and m.user_id = p_personne) x
-   where not exists (select 1 from facturation.periodes_offertes_v g
-                      where g.licence_id = x.licence_id and g.capacite
-                        and g.du <= (select plateforme.jour_de_la_plateforme())
-                        and g.fin > (select plateforme.jour_de_la_plateforme()))
-   order by x.portee desc limit 1
+  select case
+    when exists (select 1 from facturation.societes_offertes so
+                   join facturation.societes_donnees_v v
+                     on v.licence_id = so.licence_id and v.tenant_id = so.tenant_id
+                  where so.tenant_id = p_tenant and not v.active) then 'societe'
+    when exists (select 1 from identity.memberships m
+                   join facturation.places_offertes po on po.membership_id = m.id
+                   join facturation.places_donnees_v v
+                     on v.licence_id = po.licence_id and v.user_id = m.user_id
+                  where m.tenant_id = p_tenant and m.user_id = p_personne and not v.active) then 'place'
+  end
 $function$;
 revoke all on function facturation.pause_de(uuid, uuid) from public, anon, authenticated;
 
@@ -315,10 +365,7 @@ create or replace view facturation.droits_v with (security_invoker = true) as
              CROSS JOIN LATERAL ref.offre_a(g.offre_code, g.du) oo(id, code, libelle, prix_mensuel_ht, lectures_par_organisation, sieges_inclus, sieges_max, prix_siege_sup, lectures_par_siege_sup, organisations_incluses, organisations_max, prix_organisation_sup, effective_from, created_at, rang, recharges_permises, places_comptable_incluses)
           WHERE g.licence_id = l.id AND g.offre_code IS NOT NULL AND g.du <= (( SELECT plateforme.jour_de_la_plateforme() AS jour_de_la_plateforme)) AND g.fin > (( SELECT plateforme.jour_de_la_plateforme() AS jour_de_la_plateforme))) po ON true
      -- Un package ou un essai donne aussi les places et les sociétés comprises dans son offre.
-     CROSS JOIN LATERAL ( SELECT max(oc.sieges_inclus) AS sieges_inclus, max(oc.organisations_incluses) AS organisations_incluses
-           FROM facturation.periodes_offertes_v gc
-             CROSS JOIN LATERAL ref.offre_a(gc.offre_code, gc.du) oc
-          WHERE gc.licence_id = l.id AND gc.capacite AND gc.du <= (SELECT plateforme.jour_de_la_plateforme()) AND gc.fin > (SELECT plateforme.jour_de_la_plateforme())) cap;
+     LEFT JOIN facturation.capacite_donnee_v cap ON cap.licence_id = l.id;
 
 create or replace view facturation.periodes_v with (security_invoker = true) as
  WITH bornes AS (
@@ -920,6 +967,75 @@ AS $function$
     cross join lateral ref.offre_a(d.offre_code, d.offre_depuis) o
    where l.titulaire = auth.uid()
    limit 1
+$function$;
+
+CREATE OR REPLACE FUNCTION facturation.place_disponible()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_licence   uuid;
+  v_titulaire uuid;
+  v_max       smallint;
+begin
+  -- Un membre de cabinet (`expert`) n'est pas un siège du client : il entre
+  -- par le mandat, pas par le forfait de la PME.
+  if new.role = 'expert' then
+    return new;
+  end if;
+
+  -- Le comptable interne occupe la place « comptable » comprise dans l'offre
+  -- (7.2) : jamais une place payante, et jamais plus que l'offre n'en donne.
+  if new.role = 'comptable' then
+    perform facturation.place_comptable_exiger(new.tenant_id, new.user_id, null);
+    return new;
+  end if;
+
+  v_licence := facturation.licence_de(new.tenant_id);
+
+  -- Une organisation sans licence est une organisation en cours de création,
+  -- ou un cabinet : son créateur y entre, la licence naît juste après
+  -- (`20261022100000`).
+  if v_licence is null then
+    return new;
+  end if;
+
+  -- Le propriétaire principal est dans le prix de l'offre.
+  select l.titulaire into v_titulaire from facturation.licences l where l.id = v_licence;
+  if new.user_id = v_titulaire then
+    return new;
+  end if;
+
+  -- La personne déjà présente ailleurs dans le groupe n'occupe pas une place
+  -- de plus : on ne compte que les personnes nouvelles.
+  if exists (
+    select 1
+    from facturation.licence_organisations lo
+    join identity.memberships m on m.tenant_id = lo.tenant_id
+    where lo.licence_id = v_licence
+      and facturation.societe_comptee(lo.tenant_id)
+      and m.user_id = new.user_id
+      and m.role in ('dirigeant', 'collaborateur', 'assistant')
+  ) then
+    return new;
+  end if;
+
+  select sieges_max into v_max from facturation.droits_v where licence_id = v_licence;
+
+  -- `sieges_max` vide : sans plafond (20261022090000).
+  -- Une personne invitée pendant un package fini depuis entre quand même : sa place arrive en pause.
+  if v_max is not null and facturation.places_occupees(v_licence) >= v_max
+     and not facturation.invitee_pendant_un_package(v_licence, new.tenant_id, new.user_id) then
+    raise exception
+      '%', app.refus_avec_valeurs('refus.place.offre_pleine', 'places', (v_max)::text)
+      using errcode = 'check_violation',
+            hint = 'Passer à l''offre supérieure, ou libérer une place.';
+  end if;
+
+  return new;
+end
 $function$;
 
 CREATE OR REPLACE FUNCTION app.licence_active(p_tenant uuid)

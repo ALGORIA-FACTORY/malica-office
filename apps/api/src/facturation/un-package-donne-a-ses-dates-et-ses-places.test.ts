@@ -291,6 +291,92 @@ describe("un package donné par la tour", { skip: !ADMIN }, () => {
     });
   });
 
+  it("un package plus petit à la suite : il garde ce qu'il comprend, le reste est en pause", async () => {
+    await aBlanc(async (db) => {
+      const { s, pme, jour } = await unePmeAJour(db);
+      const au = await plus(db, jour, "1 month");
+      const suite = await plus(db, au, "1 day");
+      const fin = await plus(db, suite, "1 month");
+      await donner(db, s.operateur, pme.licence, { offre: "premium", du: jour, jusqu_au: au });
+      await donner(db, s.operateur, pme.licence, { offre: "team", du: suite, jusqu_au: fin });
+      const gens: string[] = [];
+      for (let i = 0; i < 4; i++) gens.push(await entrer(db, pme.tenant));
+      const seconde = await porte<string>(db, pme.titulaire, OUVRIR_UNE_SOCIETE, [pme.tenant]);
+      await tout(db);
+      const enPause = async () => {
+        const etats = [];
+        for (const g of gens) etats.push((await ecrit(db, g, pme.tenant)).p);
+        return etats.filter((p) => p === "place").length;
+      };
+      assert.equal(await enPause(), 0);
+      await passerLe(db, suite);
+      await auJourDeLaPlateforme(db, suite, async () => {
+        assert.equal(await enPause(), 2, "Team comprend deux places");
+        assert.deepEqual(await ecrit(db, pme.titulaire, seconde), { a: false, p: "societe" });
+        assert.deepEqual(await places(db, pme.licence), {
+          organisations: 1,
+          sieges_occupes: 2,
+          organisations_payees: 1,
+          sieges_payes: 0,
+        });
+        await db.query("savepoint p");
+        await assert.rejects(entrer(db, pme.tenant), /refus\.place\.offre_pleine/);
+        await db.query("rollback to p");
+        const etats = [];
+        for (const g of gens) etats.push((await ecrit(db, g, pme.tenant)).p);
+        await db.query("delete from identity.memberships where user_id = $1", [
+          gens[etats.indexOf(null)],
+        ]);
+        gens.splice(etats.indexOf(null), 1);
+        assert.equal(await enPause(), 1, "une place libérée sert à la suivante");
+        assert.equal(await due(db, pme.licence), null);
+      });
+    });
+  });
+
+  it("invité pendant le package, entré après : en pause, jamais refusé ni facturé", async () => {
+    await aBlanc(async (db) => {
+      const { s, pme, jour } = await unePmeAJour(db);
+      const au = await plus(db, jour, "2 days");
+      const terme = await plus(db, au, "1 day");
+      await donner(db, s.operateur, pme.licence, { offre: "premium", du: jour, jusqu_au: au });
+      const qui = randomUUID();
+      await personnesDEssai(db, qui);
+      await db.query(
+        `insert into identity.invitations (tenant_id, email, role, token_hash, expires_at)
+         select $1, u.email, 'collaborateur', $3, now() + interval '7 days' from auth.users u where u.id = $2`,
+        [pme.tenant, qui, randomUUID()],
+      );
+      await auJourDeLaPlateforme(db, terme, async () => {
+        await db.query("savepoint p");
+        await assert.rejects(entrer(db, pme.tenant), /refus\.place\.offre_pleine/);
+        await db.query("rollback to p");
+        await entrer(db, pme.tenant, qui);
+        await tout(db);
+        assert.deepEqual(await ecrit(db, qui, pme.tenant), { a: false, p: "place" });
+        const p = await places(db, pme.licence);
+        assert.deepEqual([p["sieges_occupes"], p["sieges_payes"]], [0, 0]);
+      });
+    });
+  });
+
+  it("dans une société donnée aussi, les places au-delà du package sont celles du client", async () => {
+    await aBlanc(async (db) => {
+      const { s, pme, jour } = await unePmeAJour(db, "team");
+      const au = await plus(db, jour, "3 months");
+      await donner(db, s.operateur, pme.licence, { offre: "premium", du: jour, jusqu_au: au });
+      const seconde = await porte<string>(db, pme.titulaire, OUVRIR_UNE_SOCIETE, [pme.tenant]);
+      for (let i = 0; i < 4; i++) await entrer(db, seconde);
+      await tout(db);
+      assert.equal((await places(db, pme.licence))["sieges_payes"], 2);
+      assert.equal(await due(db, pme.licence), null);
+      await entrer(db, seconde);
+      await tout(db);
+      assert.equal((await places(db, pme.licence))["sieges_payes"], 3);
+      assert.ok(await due(db, pme.licence), "la cinquième se paie");
+    });
+  });
+
   it("au-delà des places données, un client dont l'offre vend des places paie comme avant", async () => {
     await aBlanc(async (db) => {
       const { s, pme, jour } = await unePmeAJour(db, "team");
