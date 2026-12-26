@@ -10,7 +10,18 @@
  * sur la carte ». Agrandir la page n'y change rien (la boîte reste fondue) : il faut situer
  * chaque case, la découper et la relire SEULE, filets effacés, lignes cherchées dedans.
  *
- * ================================================================== CE QUI SE FAIT ICI
+ * ================================================== L'ENCRE NOIRE D'ABORD (26 décembre 2026)
+ *
+ * Le numéro s'imprime par-dessus son intitulé : c'est justement l'intitulé de SA case qui se lit
+ * mal (« Mofiscal »), et une relecture qui part de lui ne part pas. Mais le formulaire est
+ * imprimé en couleur et les valeurs en noir : le service rend l'encre noire seule (`/relire`,
+ * `encre_noire`), et la rangée des valeurs s'y lit sans intitulé ni filet. La clé s'y reconnaît
+ * à sa forme et à sa lettre ; les groupes sont sur sa ligne, chacun à son rang imprimé
+ * (`ref.grille_cases.rang`) ou dans la colonne d'un intitulé lu. Chaque valeur est ensuite relue
+ * SEULE, deux fois, sur deux autres séparations. Sans aucun intitulé lisible, la rangée se cherche dans la page entière. Une
+ * photocopie (rien ne se sépare) garde la relecture par les intitulés, ci-dessous.
+ *
+ * ================================================== PAR LES INTITULÉS (19 décembre 2026)
  *
  * Décision du dirigeant (19 décembre 2026, PR C1), sans condition sur ce que la page a déjà lu :
  *
@@ -45,7 +56,7 @@ import type { PageToken } from "@malica/socle/ports/malica";
 import type { Requete } from "../../db.ts";
 
 import { geometrieDeLaPage, type BornesDeRelecture, type LecturesDeCellules } from "./paddle.ts";
-import type { LectureDeCellule } from "./relecture.ts";
+import type { LectureDeCellule, LigneRelue } from "./relecture.ts";
 import type { PageLue } from "./vision.ts";
 
 /** Une case imprimée : le champ, sa place dans l'identifiant composé, ses en-têtes FR et AR. */
@@ -53,6 +64,8 @@ export interface CaseImprimee {
   readonly champ: string;
   /** 0 : le noyau et sa lettre ; n >= 1 : le n-ième groupe du format. */
   readonly groupe: number;
+  /** Sa place dans le tableau imprimé, de gauche à droite, à partir de 1. */
+  readonly rang: number;
   readonly entetes: readonly string[];
 }
 
@@ -92,10 +105,11 @@ export async function lireLesCasesDuMatricule(
   const { rows: cases } = await db.query<{
     champ_code: string;
     groupe: number;
+    rang: number;
     entetes_fr: string[];
     entetes_ar: string[];
   }>(
-    `select c.champ_code, c.groupe, c.entetes_fr, c.entetes_ar
+    `select c.champ_code, c.groupe, c.rang, c.entetes_fr, c.entetes_ar
        from ref.grille_cases c
        join ref_grilles_v g on g.id = c.grille_id
       where g.pack_version_id = $1 and g.code = $2 and c.identifiant = $4
@@ -120,6 +134,7 @@ export async function lireLesCasesDuMatricule(
     cases: cases.map((c) => ({
       champ: c.champ_code,
       groupe: c.groupe,
+      rang: c.rang,
       entetes: [...c.entetes_fr, ...c.entetes_ar],
     })),
     fenetre: {
@@ -145,8 +160,7 @@ const motComparable = (s: string) => comparable(s).replace(/[^\p{L}\p{N}]/gu, ""
 
 /** Deux jetons sur la même ligne imprimée : leurs hauteurs se recouvrent de moitié au moins. */
 function memeLigne(a: PageToken, b: PageToken): boolean {
-  const recouvrement = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
-  return recouvrement >= 0.5 * Math.min(a.y1 - a.y0, b.y1 - b.y0);
+  return memeRangee([a.x0, a.y0, a.x1, a.y1], [b.x0, b.y0, b.x1, b.y1]);
 }
 
 /**
@@ -251,6 +265,19 @@ export function casesARelire(
   });
 }
 
+/**
+ * Une colonne ne vaut que bornée des deux côtés : ses voisines imprimées (`rang`) sont situées.
+ * Sinon elle s'étend sur la case d'à côté, et la valeur de l'une passerait pour celle de l'autre
+ * (l'intitulé « Code TVA » illisible, son « D » attribué à la catégorie).
+ */
+function colonneBornee(
+  c: CaseImprimee,
+  situees: readonly CaseImprimee[],
+  cases: readonly CaseImprimee[],
+): boolean {
+  return cases.every((v) => Math.abs(v.rang - c.rang) !== 1 || situees.includes(v));
+}
+
 /** Le texte d'une lecture et la probabilité de chaque caractère, quand elle les donne tous. */
 interface TexteRelu {
   readonly texte: string;
@@ -313,7 +340,10 @@ function valeurDuGroupe(
   const aOter = new Set(
     c.entetes.flatMap((e) => e.split(/\s+/u).map(motComparable)).filter((m) => m.length > 0),
   );
+  // « À » pour « A » : une lettre de case ne porte pas d'accent, le bruit de l'image si.
   const reste = texte
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
     .split(/\s+/u)
     .filter((m) => !aOter.has(motComparable(m)))
     .join("")
@@ -348,13 +378,8 @@ export type Relire = (
   bornes: BornesDeRelecture,
 ) => Promise<LecturesDeCellules | null>;
 
-/**
- * Relire les cases du matricule. `null` quand rien ne se relit : pas de page lue par le second
- * lecteur, pas d'en-tête de la clé sur la page, ou le second lecteur absent. Une relecture qui
- * CONTREDIT un groupe lu sur la page rend `complet: null` : deux lectures qui se contredisent ne
- * composent rien.
- */
-export async function relireLesCasesDuMatricule(p: {
+/** Ce qu'une relecture des cases reçoit. */
+interface DemandeDeRelecture {
   readonly tokens: readonly PageToken[];
   readonly page: PageLue;
   readonly octets: Uint8Array;
@@ -366,9 +391,209 @@ export async function relireLesCasesDuMatricule(p: {
   /** Ce que la page a lu de chaque groupe (1..n), s'il l'a lu. */
   readonly lusSurLaPage: Readonly<Record<number, string | null | undefined>>;
   readonly relire: Relire;
-}): Promise<CasesRelues | null> {
+}
+
+/**
+ * Relire les cases du matricule : dans l'encre noire d'abord, par les intitulés ensuite. `null`
+ * quand rien ne se relit (le second lecteur absent, ni rangée ni intitulé de la clé). Deux
+ * lectures qui se contredisent, entre elles ou avec la page, ne composent rien.
+ */
+export async function relireLesCasesDuMatricule(
+  p: DemandeDeRelecture,
+): Promise<CasesRelues | null> {
   const surLaPage = p.tokens.filter((t) => t.page === p.page.page);
   const situes = situerLesEntetes(surLaPage, p.cases.cases);
+  const encre = await relireDansLEncreNoire(p, situes);
+  if (encre?.complet) return encre;
+  const intitules = await relireParLesIntitules(p, situes);
+  if (!encre || !intitules) return encre ?? intitules;
+  if (encre.cle && intitules.cle && encre.cle !== intitules.cle)
+    return { ...encre, complet: null, cle: null, groupes: encre.groupes.map(() => null) };
+  return intitules.complet || !encre.cle ? intitules : encre;
+}
+
+/** Les signes d'un texte qui comptent dans une case : des lettres et des chiffres. */
+const signes = (t: string) => t.replace(/[^\p{L}\p{N}]/gu, "");
+
+/**
+ * La rangée des valeurs, lue dans l'encre noire de la carte (voir l'en-tête du fichier). `null`
+ * quand aucune encre ne se sépare, ou qu'aucune clé UNIQUE ne tient sa forme et sa lettre.
+ */
+async function relireDansLEncreNoire(
+  p: DemandeDeRelecture,
+  situes: readonly EnteteSitue[],
+): Promise<CasesRelues | null> {
+  const caseDeLaCle = p.cases.cases.find((c) => c.groupe === 0);
+  if (!caseDeLaCle) return null;
+  const bornes: BornesDeRelecture = {
+    ...geometrieDeLaPage(p.page),
+    cote: p.coteDeRelecture,
+    effacerTraits: true,
+    encreNoire: 1,
+  };
+
+  // Où chercher : la bande des intitulés lus, sur toute la largeur ; sans eux, la page.
+  const page: Boite = [0, 0, 1, 1];
+  const hauteur = Math.max(0, ...situes.map((s) => s.boite[3] - s.boite[1]));
+  const bande: Boite = [
+    0,
+    borne(Math.min(...situes.map((s) => s.boite[1])) - p.cases.fenetre.dessus * hauteur),
+    1,
+    borne(Math.max(...situes.map((s) => s.boite[3])) + p.cases.fenetre.dessous * hauteur),
+  ];
+  const lireLesLignes = async (zone: Boite): Promise<readonly LigneRelue[] | null> => {
+    const lecture = (await p.relire(p.octets, [zone], { ...bornes, detecter: true }))?.[0];
+    return lecture?.encreNoire ? (lecture.lignes ?? null) : null;
+  };
+  /** Les lignes qui sont une clé entière, et rien d'autre : sa longueur, sa forme, sa lettre. */
+  const clesDe = (lignes: readonly LigneRelue[]) =>
+    lignes.flatMap((ligne) => {
+      if (signes(ligne.texte).length !== p.format.noyau + 1) return [];
+      const { cle } = cleDeLaCase(ligne.texte, p.format, ligne.caracteres);
+      return cle ? [{ cle, ligne }] : [];
+    });
+  let lignes = await lireLesLignes(situes.length > 0 ? bande : page);
+  if (!lignes) return null;
+  let cles = clesDe(lignes);
+  // La bande n'a pas la clé (un intitulé lu ailleurs sur la carte) : la page entière.
+  if (cles.length === 0 && situes.length > 0) {
+    lignes = (await lireLesLignes(page)) ?? [];
+    cles = clesDe(lignes);
+  }
+  if (new Set(cles.map((c) => c.cle)).size !== 1) return null;
+  const { ligne: ligneDeLaCle } = cles[0]!;
+
+  // La rangée : ce qui est sur la ligne de la clé, de gauche à droite.
+  const centre = (b: Boite) => (b[0] + b[2]) / 2;
+  const surLaLigne = lignes
+    .filter((l) => signes(l.texte).length > 0 && memeRangee(l.boite, ligneDeLaCle.boite))
+    .sort((a, b) => centre(a.boite) - centre(b.boite));
+  const parRang = [...p.cases.cases].sort((a, b) => a.rang - b.rang);
+  // Rien n'est une case hors du tableau : une tache au bord de la feuille en sort, quand les
+  // deux bouts de la rangée se reconnaissent (la première case par sa forme, la clé au bout).
+  const premiere = parRang[0]!;
+  const formeDeLaPremiere = p.format.groupes[premiere.groupe - 1];
+  const debuts = surLaLigne.filter(
+    (l) =>
+      formeDeLaPremiere !== undefined &&
+      valeurDuGroupe(l.texte, premiere, formeDeLaPremiere, p.format) !== null,
+  );
+  const rangee =
+    debuts.length === 1 && parRang.at(-1) === caseDeLaCle
+      ? surLaLigne.slice(surLaLigne.indexOf(debuts[0]!), surLaLigne.indexOf(ligneDeLaCle) + 1)
+      : surLaLigne;
+  // Les colonnes des intitulés lus ; la clé, elle, est située par sa propre ligne.
+  const colonnes = casesARelire(
+    [
+      ...situes.filter((s) => s.case.groupe !== 0),
+      { case: caseDeLaCle, boite: ligneDeLaCle.boite },
+    ],
+    p.cases.fenetre,
+  );
+  const colonneDe = (c: CaseImprimee) => colonnes.find((x) => x.case === c)?.colonne;
+  const situees = colonnes.map((x) => x.case);
+  const dansSaColonne = (c: CaseImprimee, l: LigneRelue) => {
+    const colonne = colonneDe(c);
+    return !colonne || (centre(l.boite) >= colonne[0] && centre(l.boite) <= colonne[1]);
+  };
+  const auRang =
+    rangee.length === parRang.length &&
+    rangee.every((l, k) => (l === ligneDeLaCle) === (parRang[k] === caseDeLaCle)) &&
+    rangee.every((l, k) => dansSaColonne(parRang[k]!, l));
+
+  /** La ligne de chaque case, ou sa colonne quand la détection n'y a rien vu. */
+  const places = p.cases.cases.flatMap((c) => {
+    if (c === caseDeLaCle) return [{ case: c, ligne: ligneDeLaCle, boite: ligneDeLaCle.boite }];
+    if (auRang) {
+      const ligne = rangee[parRang.indexOf(c)]!;
+      return [{ case: c, ligne, boite: ligne.boite }];
+    }
+    const colonne = colonneDe(c);
+    if (!colonne || !colonneBornee(c, situees, p.cases.cases)) return [];
+    const dedans = rangee.filter((l) => l !== ligneDeLaCle && dansSaColonne(c, l));
+    if (dedans.length > 1) return [];
+    const ligne = dedans[0] ?? null;
+    const [, haut, , bas] = ligneDeLaCle.boite;
+    return [{ case: c, ligne, boite: ligne?.boite ?? [colonne[0], haut, colonne[1], bas] }];
+  });
+
+  // Chaque valeur, relue seule sur deux images de plus, chacune à sa borne et à son réglage de
+  // l'encre : aucune des trois lectures ne recopie l'autre.
+  const boites = places.map((x) => x.boite as Boite);
+  const [enGrand, aLaPage] = await Promise.all([
+    p.relire(p.octets, boites, { ...bornes, encreNoire: 2 }),
+    p.relire(p.octets, boites, { ...bornes, cote: bornes.coteLue, encreNoire: 3 }),
+  ]);
+  const croire = (l: LectureDeCellule | LigneRelue, confiance: number | null) =>
+    (confiance ?? l.confiance) >= p.seuil;
+  /** Les lectures d'une case qui se croient : deux au moins, et toutes la même. */
+  const concordantes = (valeurs: readonly (string | null)[]): string | null => {
+    const lues = valeurs.filter((v) => v !== null);
+    return lues.length >= 2 && new Set(lues).size === 1 ? lues[0]! : null;
+  };
+  /**
+   * Une boîte où aucune couleur ne se voit (une valeur loin de son intitulé) n'a rien à
+   * séparer : elle est déjà en encre noire, sa lecture vaut.
+   */
+  const lecturesDe = (k: number) =>
+    [places[k]!.ligne, enGrand?.[k], aLaPage?.[k]].filter((l) => l !== null && l !== undefined);
+
+  const kCle = places.findIndex((x) => x.case === caseDeLaCle);
+  const cle = concordantes(
+    lecturesDe(kCle).map((l) => {
+      const lue = cleDeLaCase(l.texte, p.format, l.lettres ?? l.caracteres);
+      return lue.cle && croire(l, lue.confiance) ? lue.cle : null;
+    }),
+  );
+  let contredit = false;
+  const groupes = p.format.groupes.map((forme, i): string | null => {
+    const surPage = p.lusSurLaPage[i + 1]?.trim().toUpperCase() || null;
+    const k = places.findIndex((x) => x.case.groupe === i + 1);
+    const lectures = (k < 0 ? [] : lecturesDe(k)).flatMap((l) => {
+      const valeur = valeurDuGroupe(l.texte, places[k]!.case, forme, p.format);
+      // une lettre se juge sans sa casse ni un accent : la case imprime des capitales
+      const sure = forme === "lettre" && l.lettres?.length ? Math.min(...l.lettres) : null;
+      return valeur === null ? [] : [{ valeur, crue: croire(l, sure) }];
+    });
+    const crues = lectures.map((l) => (l.crue ? l.valeur : null));
+    if (surPage && crues.some((v) => v !== null && v !== surPage)) contredit = true;
+    // Aucune lettre de contrôle ne garde un groupe (« E » se lit « F ») : une seule lecture
+    // discordante, même peu sûre, et il ne se retient pas.
+    const uneSeule = new Set(lectures.map((l) => l.valeur)).size === 1;
+    return surPage ?? (uneSeule ? concordantes(crues) : null);
+  });
+  return {
+    complet: contredit ? null : composer(cle, groupes, p.format),
+    cle,
+    groupes: contredit ? groupes.map(() => null) : groupes,
+    boite: ligneDeLaCle.boite,
+    page: p.page.page,
+  };
+}
+
+/** Deux boîtes sur la même rangée : leurs hauteurs se recouvrent de moitié au moins. */
+function memeRangee(a: Boite, b: Boite): boolean {
+  return Math.min(a[3], b[3]) - Math.max(a[1], b[1]) >= 0.5 * Math.min(a[3] - a[1], b[3] - b[1]);
+}
+
+/** Le matricule complet : la clé et chaque groupe retenus, sa lettre conforme ; sinon `null`. */
+function composer(
+  cle: string | null,
+  groupes: readonly (string | null)[],
+  format: FormatDuMatricule,
+): string | null {
+  if (!cle || groupes.some((g) => g === null)) return null;
+  const lu = normaliserMatricule([cle, ...groupes].join(format.separateur), format);
+  return lu.forme === "complete" && lu.complet && lettreDeControle(lu, format) === "conforme"
+    ? lu.complet
+    : null;
+}
+
+/** Par les intitulés : la fenêtre de chaque case, puis sa sous-bande (19 décembre 2026). */
+async function relireParLesIntitules(
+  p: DemandeDeRelecture,
+  situes: readonly EnteteSitue[],
+): Promise<CasesRelues | null> {
   if (!situes.some((s) => s.case.groupe === 0)) return null;
   const aRelire = casesARelire(situes, p.cases.fenetre);
   const bornes: BornesDeRelecture = {
@@ -410,6 +635,7 @@ export async function relireLesCasesDuMatricule(p: {
   }
 
   // Les groupes : lus sur la page et jamais contredits, ou relus deux fois à l'identique.
+  const situees = aRelire.map((c) => c.case);
   let contredit = false;
   const groupes = p.format.groupes.map((forme, i): string | null => {
     const n = i + 1;
@@ -418,7 +644,7 @@ export async function relireLesCasesDuMatricule(p: {
     const valeur = (t: TexteRelu | null) =>
       t && croire(t, null) ? valeurDuGroupe(t.texte, aRelire[j]!.case, forme, p.format) : null;
     const lues =
-      j < 0
+      j < 0 || !colonneBornee(aRelire[j]!.case, situees, p.cases.cases)
         ? []
         : [
             valeur(texteDansLaColonne(entieres[j], aRelire[j]!.colonne)),
@@ -434,15 +660,8 @@ export async function relireLesCasesDuMatricule(p: {
     return premiere != null && premiere === seconde ? premiere : null;
   });
 
-  let complet: string | null = null;
-  if (cle && !contredit && groupes.every((g) => g !== null)) {
-    const compose = [cle, ...groupes].join(p.format.separateur);
-    const lu = normaliserMatricule(compose, p.format);
-    if (lu.forme === "complete" && lu.complet && lettreDeControle(lu, p.format) === "conforme")
-      complet = lu.complet;
-  }
   return {
-    complet,
+    complet: contredit ? null : composer(cle, groupes, p.format),
     cle,
     groupes: contredit ? groupes.map(() => null) : groupes,
     boite,

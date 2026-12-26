@@ -560,3 +560,63 @@ def _effacer_traits(decoupe: numpy.ndarray) -> numpy.ndarray:
     propre = decoupe.copy()
     propre[a_effacer] = papier
     return numpy.ascontiguousarray(propre)
+
+
+# ================================================ L'ENCRE NOIRE, SANS LE FORMULAIRE (26 decembre 2026)
+#
+# Un formulaire preimprime en COULEUR (la carte d'identification fiscale : cadres, filets et
+# intitules bleus) recoit ses valeurs en NOIR, d'une seconde impression qui tombe rarement en
+# face. Le matricule s'imprime par-dessus son intitule et son filet : en gris, les deux encres
+# se valent, et la ligne se lit « Mofiscal ». En couleur, elles se separent : une encre noire
+# est sombre dans les TROIS canaux, une encre de couleur reste claire dans un au moins. Le
+# canal le plus clair de chaque pixel (max(B, V, R)) garde donc le noir et efface la couleur,
+# quelle que soit cette couleur.
+#
+#   1. chaque canal est divise par son papier (`_eclaircir_a_l_echelle`) : l'ombre et la teinte
+#      de la lumiere partent avec le fond ;
+#   2. l'encre est ce qui est nettement plus sombre que le papier ; de couleur, quand ses canaux
+#      s'ecartent de plus de `ENCRE_CHROMA_MIN` ;
+#   3. le blanc se pose au niveau de l'encre de couleur, le noir a celui de l'encre noire. Ce
+#      niveau de couleur est un quantile de l'encre de couleur (`ENCRE_REGLAGES`) : chaque
+#      reglage donne son image, donc une lecture qui ne recopie pas l'autre. Le plus bas separe
+#      le mieux une rangee ; les plus hauts gardent les traits fins d'une valeur decoupee seule ;
+#   4. le bord d'un trait de couleur reste gris pale, et ce fantome de l'intitule se lit. Un
+#      trait n'est donc garde que s'il CONTIENT de l'encre franchement noire (`ENCRE_COEUR`) ;
+#      tout ce qui lui est relie jusqu'a `ENCRE_BORD` reste, pour ne pas amaigrir le chiffre.
+#
+# Sans formulaire de couleur (une photocopie, un scan en gris) ou sans encre noire, rien ne se
+# separe : None, et l'appelant le DIT (`encre_noire` absent de la lecture).
+ENCRE_SOMBRE = float(os.environ.get("OCR_ENCRE_SOMBRE", "0.75"))  # part du papier (245)
+ENCRE_CHROMA_MIN = int(os.environ.get("OCR_ENCRE_CHROMA_MIN", "60"))  # max - min des canaux
+ENCRE_PART_MIN = float(os.environ.get("OCR_ENCRE_PART_MIN", "0.002"))  # de couleur, dans la decoupe
+ENCRE_ECART_MIN = int(os.environ.get("OCR_ENCRE_ECART_MIN", "30"))  # du noir a la couleur
+ENCRE_REGLAGES = tuple(int(q) for q in os.environ.get("OCR_ENCRE_REGLAGES", "25,50,75").split(","))
+ENCRE_COEUR = float(os.environ.get("OCR_ENCRE_COEUR", "0.25"))  # 0 noir, 1 blanc
+ENCRE_BORD = float(os.environ.get("OCR_ENCRE_BORD", "0.85"))
+ENCRE_COEUR_PIXELS = int(os.environ.get("OCR_ENCRE_COEUR_PIXELS", "4"))
+
+
+def _encre_noire(decoupe: numpy.ndarray, echelle: float = 1.0, reglage: int = 1):
+    """La decoupe reduite a son encre NOIRE sur fond blanc, ou None quand aucun formulaire de
+    couleur ne s'y separe. `echelle` : celle de la decoupe par rapport a la page de `/lire` ;
+    `reglage` : le rang, depuis 1, dans `ENCRE_REGLAGES`."""
+    if decoupe.size == 0 or decoupe.ndim != 3:
+        return None
+    propre = _eclaircir_a_l_echelle(decoupe, echelle)
+    clair, fonce = propre.max(axis=2), propre.min(axis=2)
+    sombre = cv2.cvtColor(propre, cv2.COLOR_BGR2GRAY) < ENCRE_SOMBRE * 245
+    couleur = sombre & (clair - fonce > ENCRE_CHROMA_MIN)
+    noire = sombre & ~couleur
+    if float(couleur.mean()) < ENCRE_PART_MIN or not noire.any():
+        return None
+    niveau_couleur = float(numpy.percentile(clair[couleur], ENCRE_REGLAGES[reglage - 1]))
+    niveau_noir = float(numpy.percentile(clair[noire], 10))
+    if niveau_couleur - niveau_noir < ENCRE_ECART_MIN:
+        return None
+    blanc = niveau_noir + 0.9 * (niveau_couleur - niveau_noir)
+    gris = numpy.clip((clair.astype(numpy.float32) - niveau_noir) / (blanc - niveau_noir), 0, 1)
+    nombre, traits = cv2.connectedComponents((gris < ENCRE_BORD).astype(numpy.uint8), connectivity=8)
+    garde = numpy.bincount(traits[gris < ENCRE_COEUR], minlength=nombre) >= ENCRE_COEUR_PIXELS
+    garde[0] = False  # le fond
+    gris = numpy.where(garde[traits], gris * 255, 255).astype(numpy.uint8)
+    return numpy.ascontiguousarray(numpy.repeat(gris[:, :, None], 3, axis=2))
