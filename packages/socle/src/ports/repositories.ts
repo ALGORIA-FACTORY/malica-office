@@ -6734,7 +6734,55 @@ export interface PmeDeLaTour {
   reste_du: string | null;
   devise_du: string | null;
   echeance_le: string | null;
+  /** Les jours offerts en cours ou à venir (`facturation.periodes_offertes_v`), ou `null`. */
+  offert: DureeOfferte | null;
 }
+
+/** Une durée offerte par la tour : son premier et son dernier jour, en « AAAA-MM-JJ ». */
+export interface DureeOfferte {
+  du: string;
+  au: string;
+  /** Vrai quand aujourd'hui, au jour de la plateforme, est offert. */
+  en_cours: boolean;
+  /** Faux pendant un essai : un essai prolongé ne se raccourcit pas. */
+  arretable: boolean;
+}
+
+/** Ce que la tour accorde : une durée sans paiement, un délai, ou des lectures en plus un mois. */
+export type AvantageDeLaTour =
+  | {
+      geste: "offrir";
+      /** Une seule des trois formes : des jours, des mois, ou le dernier jour offert. */
+      duree: { jours: number } | { mois: number } | { jusqu_au: string };
+      /** L'offre dont les lectures sont offertes ; `null` : celle du client. */
+      offre: string | null;
+    }
+  | { geste: "delai"; jusqu_au: string }
+  | { geste: "lectures"; nombre: number; mois: string };
+
+/** Ce qu'un avantage change à une licence, dit par la base. */
+export type EffetDUnAvantage =
+  | {
+      du: string;
+      au: string;
+      essai: boolean;
+      /** L'offre du client, qui redevient payante au terme. */
+      offre: string;
+      /** L'offre plus haute dont les lectures s'ajoutent, et le droit du mois pendant ce temps. */
+      lectures_de: string | null;
+      lectures: number | null;
+      /** La comptabilité dont le relevé est diminué de ces jours. */
+      comptabilite: string | null;
+      /** La demande de paiement qui se retire. */
+      retiree: { ttc: string; devise: string } | null;
+    }
+  | { avant: string; apres: string }
+  | { avant: number; apres: number };
+
+/** Le sort d'une licence dans un lot : son effet, ou la clé du refus. */
+export type ResultatDUnAvantage =
+  | { licence: string; ok: true; effet: EffetDUnAvantage }
+  | { licence: string; ok: false; refus: string };
 
 /**
  * Une société archivée, vue de la tour : l'archivage la sort de la liste des PME et de leur fiche,
@@ -7336,13 +7384,21 @@ export interface TourRepository {
   suspendre(licenceId: string, motif: string): Promise<unknown>;
   /** Reprendre une licence suspendue, motivé (`plateforme.reprendre`). */
   reprendre(licenceId: string, motif: string): Promise<unknown>;
-  /** Des lectures en plus pour un mois « AAAA-MM », motivé (`plateforme.accorder_lectures`). */
-  accorderLectures(
-    licenceId: string,
-    nombre: number,
-    mois: string,
+  /** Ce qu'un avantage changerait, licence par licence : joué puis annulé, rien n'est écrit. */
+  avantagesApercu(
+    licences: string[],
+    avantage: AvantageDeLaTour,
+    envoi: string,
+  ): Promise<ResultatDUnAvantage[]>;
+  /** Accorder un avantage à une licence ou à plusieurs, motivé ; un refus n'arrête pas les autres. Le même `envoi` rejoué n'accorde rien de plus. */
+  avantagesAccorder(
+    licences: string[],
+    avantage: AvantageDeLaTour,
     motif: string,
-  ): Promise<unknown>;
+    envoi: string,
+  ): Promise<ResultatDUnAvantage[]>;
+  /** Arrêter aujourd'hui une durée offerte, motivé (`plateforme.offert_arreter`). */
+  offertArreter(licenceId: string, motif: string): Promise<unknown>;
   /** La passe de nuit : son réglage et l'état du relecteur, libellé dans la langue demandée. */
   reglageRelectureNuit(
     locale: string,

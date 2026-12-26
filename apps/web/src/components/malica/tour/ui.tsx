@@ -7,9 +7,10 @@
  * fonctionnelles de la marque (jetons `--etat-*`, contraste AA dans les deux
  * thèmes). Aucune de ces pièces ne décide : elles montrent ce que la base rend.
  */
-import { Search } from "lucide-react";
-import type { ReactNode } from "react";
+import { Search, X } from "lucide-react";
+import { useRef, type ReactNode } from "react";
 
+import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n, type MessageKey } from "@/i18n";
 import type { EtatDuClient } from "@/lib/clients-de-la-tour";
 import { quantite } from "@/lib/lisible";
@@ -25,6 +26,7 @@ const TONS: Record<EtatDuClient, { cle: MessageKey; ton: string }> = {
   partiel: { cle: "tour.etat.partiel", ton: "text-etat-warn bg-etat-warn/10" },
   impaye: { cle: "tour.etat.impaye", ton: "text-etat-stop bg-etat-stop/10" },
   irrecouvrable: { cle: "tour.etat.irrecouvrable", ton: "text-etat-stop bg-etat-stop/10" },
+  offert: { cle: "tour.etat.offert", ton: "text-etat-info bg-etat-info/10" },
   suspendu: { cle: "tour.etat.suspendu", ton: "bg-foreground text-background" },
   sans_facture: { cle: "tour.etat.sans_facture", ton: "text-muted-foreground bg-muted" },
   sans_licence: { cle: "tour.etat.sans_licence", ton: "text-muted-foreground bg-muted" },
@@ -302,5 +304,126 @@ export function Consommation({ lues, droit }: { lues: number | null; droit: numb
         />
       </span>
     </span>
+  );
+}
+
+/** Un champ de saisie d'un panneau de la tour. */
+export const CHAMP_DU_PANNEAU =
+  "h-11 w-full border border-border bg-card px-3 text-[13px] outline-none focus:border-foreground";
+
+/** Le panneau latéral de la tour : plein écran au téléphone, 440 px au bord sinon. */
+export function PanneauLateral({
+  titre,
+  sousTitre,
+  fermer,
+  children,
+}: {
+  titre: string;
+  sousTitre: ReactNode;
+  fermer: () => void;
+  children: ReactNode;
+}) {
+  const { t } = useI18n();
+  const panneau = useRef<HTMLElement | null>(null);
+  useSuperposition(true, fermer, panneau);
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end">
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-hidden
+        onClick={fermer}
+        className="hidden flex-1 bg-foreground/25 sm:block"
+      />
+      <aside
+        ref={panneau}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="panneau-titre"
+        className="flex h-full w-full flex-col overflow-y-auto border-s border-border bg-background sm:w-[440px]"
+      >
+        <header className="sticky top-0 z-10 flex items-start gap-3 border-b border-border bg-background px-5 py-3">
+          <div className="min-w-0 flex-1 pt-1.5">
+            <h2
+              id="panneau-titre"
+              className="truncate text-[16px] font-semibold tracking-[-0.01em]"
+            >
+              {titre}
+            </h2>
+            <p className="num truncate text-[11.5px] text-muted-foreground">
+              <bdi>{sousTitre}</bdi>
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={fermer}
+            aria-label={t("tour.fermer")}
+            className={cn("-me-2 flex h-11 w-11 shrink-0 items-center justify-center", FOCUS)}
+          >
+            <X size={18} aria-hidden />
+          </button>
+        </header>
+        <div className="space-y-6 px-5 py-5">{children}</div>
+      </aside>
+    </div>
+  );
+}
+
+/** Les gestes d'un panneau : un seul choisi à la fois. */
+export function ChoixDuGeste<G extends string>({
+  libelle,
+  gestes,
+  choisi,
+  choisir,
+}: {
+  libelle: string;
+  gestes: ReadonlyArray<{ cle: G; libelle: string }>;
+  choisi: G;
+  choisir: (g: G) => void;
+}) {
+  return (
+    <div role="radiogroup" aria-label={libelle} className="flex flex-wrap gap-2">
+      {gestes.map((g) => (
+        <button
+          key={g.cle}
+          type="button"
+          role="radio"
+          aria-checked={choisi === g.cle}
+          onClick={() => choisir(g.cle)}
+          className={cn(
+            "h-11 border px-3 text-[12.5px]",
+            FOCUS,
+            choisi === g.cle
+              ? "border-foreground bg-foreground text-background"
+              : "border-border bg-card hover:bg-accent",
+          )}
+        >
+          {g.libelle}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Le motif d'un geste de la tour : jamais facultatif. */
+export function MotifDuGeste({
+  motif,
+  setMotif,
+}: {
+  motif: string;
+  setMotif: (v: string) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <label className="block text-[11.5px] text-muted-foreground">
+      {t("common.motif")}
+      <textarea
+        value={motif}
+        onChange={(e) => setMotif(e.target.value)}
+        rows={2}
+        required
+        className="mt-1 w-full border border-border bg-card px-3 py-2 text-[13px] text-foreground outline-none focus:border-foreground"
+      />
+    </label>
   );
 }

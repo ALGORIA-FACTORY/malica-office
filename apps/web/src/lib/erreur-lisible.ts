@@ -110,8 +110,8 @@ function valeursLisibles(valeurs: Record<string, string>): Record<string, string
   );
 }
 
-/** La phrase d'une clé connue du dictionnaire, ou `null`. */
-function phraseDeLaCle(message: string): string | null {
+/** La phrase d'une clé de refus connue du dictionnaire, ou `null`. */
+export function phraseDuRefus(message: string): string | null {
   const { cle, valeurs } = lireUnRefus(message);
   const gabarit = dictionnaire()[cle];
   return gabarit === undefined ? null : remplirLeGabarit(gabarit, valeursLisibles(valeurs));
@@ -141,7 +141,7 @@ export function texteDeLErreur(raison: unknown, ou: string, defaut: string): str
    * valeurs qu'elle cite. Une 5xx est une panne, quel que soit son texte.
    */
   if (raison instanceof ErreurApi && raison.statut < 500) {
-    const phrase = phraseDeLaCle(raison.message);
+    const phrase = phraseDuRefus(raison.message);
     if (phrase !== null) return phrase;
   }
   /*
@@ -180,7 +180,7 @@ const MARQUE_DE_REFERENCE = /^\[ref ([0-9A-F]{8})\] /;
 export function direUnRefus(message: string): string {
   const ref = MARQUE_DE_REFERENCE.exec(message)?.[1];
   const reste = ref === undefined ? message : message.slice(ref.length + 7);
-  const phrase = phraseDeLaCle(reste);
+  const phrase = phraseDuRefus(reste);
   if (phrase !== null) return phrase;
   const defaut = dictionnaire()["common.error"] ?? "common.error";
   return ref === undefined ? defaut : avecReference(defaut, ref);
