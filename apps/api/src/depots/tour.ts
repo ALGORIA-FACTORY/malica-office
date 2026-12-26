@@ -110,17 +110,19 @@ async function avantages(
   licences: string[],
   avantage: AvantageDeLaTour,
   motif: string | null,
+  envoi: string,
 ): Promise<ResultatDUnAvantage[]> {
   const { geste, ...valeurs } = saisie(Avantage, avantage);
   const { duree, ...reste } = { duree: {}, ...valeurs };
   const { rows } = await db.query<{ r: ResultatDUnAvantage[] }>(
-    `select plateforme.avantages_accorder($1::uuid[], $2, $3::jsonb, $4, $5) as r`,
+    `select plateforme.avantages_accorder($1::uuid[], $2, $3::jsonb, $4, $5, $6) as r`,
     [
       saisie(LotDeLicences, licences),
       geste,
       JSON.stringify({ ...reste, ...duree }),
       motif,
       motif === null,
+      saisie(Id, envoi),
     ],
   );
   return rows[0]!.r;
@@ -258,18 +260,27 @@ export const tour = {
    * Ce qu'un avantage changerait, licence par licence : la base joue le geste puis l'annule. L'écran
    * annonce donc ce qui se fera, sans refaire la règle.
    */
-  async avantagesApercu(db: Requete, licences: string[], avantage: AvantageDeLaTour) {
-    return avantages(db, licences, avantage, null);
+  async avantagesApercu(
+    db: Requete,
+    licences: string[],
+    avantage: AvantageDeLaTour,
+    envoi: string,
+  ) {
+    return avantages(db, licences, avantage, null, envoi);
   },
 
-  /** Accorder un avantage à une licence ou à plusieurs ; chacune rend son effet ou son refus. */
+  /**
+   * Accorder un avantage à une licence ou à plusieurs ; chacune rend son effet ou son refus. Le même
+   * envoi rejoué rend l'effet déjà inscrit, sans accorder une seconde fois.
+   */
   async avantagesAccorder(
     db: Requete,
     licences: string[],
     avantage: AvantageDeLaTour,
     motif: string,
+    envoi: string,
   ) {
-    return avantages(db, licences, avantage, saisie(Motif, motif));
+    return avantages(db, licences, avantage, saisie(Motif, motif), envoi);
   },
 
   /** Arrêter aujourd'hui une durée offerte : payer redevient la règle ce jour-là. */

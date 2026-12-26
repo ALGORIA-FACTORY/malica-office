@@ -9,6 +9,9 @@
 -- et chacune rend son effet ou sa clé de refus. L'aperçu (`p_essai`) joue le même geste puis l'annule :
 -- ce qu'il annonce est ce qui se fera, par les mêmes règles.
 --
+-- Un avantage s'ajoute : envoyé deux fois, il compterait deux fois. Chaque envoi porte donc son
+-- identifiant ; rejoué après une coupure, il rend l'effet déjà inscrit et n'accorde rien de plus.
+--
 -- REJEU (R11) : la durée maximale est un paramètre daté en littéral.
 
 begin;
@@ -259,8 +262,26 @@ end
 $function$;
 revoke all on function plateforme.avantage_accorder(uuid, text, jsonb, text) from public, anon, authenticated;
 
+create table plateforme.avantages_envoyes (
+  envoi      uuid not null,
+  licence_id uuid not null references facturation.licences (id),
+  effet      jsonb not null,
+  created_at timestamptz not null default now(),
+  primary key (envoi, licence_id)
+);
+create index avantages_envoyes_licence_idx on plateforme.avantages_envoyes (licence_id);
+comment on table plateforme.avantages_envoyes is
+  'L''effet accordé à une licence par un envoi de la tour : un envoi rejoué le relit, sans rien ajouter.';
+alter table plateforme.avantages_envoyes enable row level security;
+revoke all on plateforme.avantages_envoyes from public, anon, authenticated;
+create policy avantages_envoyes_lire on plateforme.avantages_envoyes
+  for select to authenticated using ((select app.is_platform()));
+create trigger avantages_envoyes_ne_se_reecrivent_pas
+  before update or delete on plateforme.avantages_envoyes
+  for each row execute function app.deny_mutation();
+
 create function plateforme.avantages_accorder(
-  p_licences uuid[], p_geste text, p_valeurs jsonb, p_motif text, p_essai boolean)
+  p_licences uuid[], p_geste text, p_valeurs jsonb, p_motif text, p_essai boolean, p_envoi uuid)
  returns jsonb
  language plpgsql
  security definer
@@ -276,15 +297,23 @@ begin
   if not app.is_platform() then
     raise exception 'refus.reserve.plateforme' using errcode = '42501';
   end if;
-  if v_motif = '' or p_essai is null or coalesce(cardinality(p_licences), 0) = 0 then
+  if v_motif = '' or p_essai is null or p_envoi is null or coalesce(cardinality(p_licences), 0) = 0 then
     raise exception 'refus.saisie.incomplete' using errcode = 'check_violation';
   end if;
   -- Toujours dans le même ordre : deux opérateurs sur les mêmes licences s'attendent, sans se bloquer.
   for v_licence in select distinct x from unnest(p_licences) x where x is not null order by x loop
     begin
-      v_effet := plateforme.avantage_accorder(v_licence, p_geste, p_valeurs, v_motif);
-      if p_essai then
-        raise exception using errcode = 'MLM01';   -- l'aperçu : le geste a été joué, il s'annule.
+      -- Le verrou d'abord : un envoi rejoué attend le premier, puis lit ce qu'il a inscrit.
+      perform pg_advisory_xact_lock(hashtextextended('facturation.licence:' || v_licence::text, 0));
+      select x.effet into v_effet
+        from plateforme.avantages_envoyes x where x.envoi = p_envoi and x.licence_id = v_licence;
+      if not found then
+        v_effet := plateforme.avantage_accorder(v_licence, p_geste, p_valeurs, v_motif);
+        if p_essai then
+          raise exception using errcode = 'MLM01';   -- l'aperçu : le geste a été joué, il s'annule.
+        end if;
+        insert into plateforme.avantages_envoyes (envoi, licence_id, effet)
+        values (p_envoi, v_licence, v_effet);
       end if;
       v_faits := v_faits || jsonb_build_object(v_licence::text, jsonb_build_object('ok', true, 'effet', v_effet));
     exception
@@ -306,7 +335,7 @@ begin
                    where u.x is not null group by u.x) q);
 end
 $function$;
-revoke all on function plateforme.avantages_accorder(uuid[], text, jsonb, text, boolean) from public, anon;
-grant execute on function plateforme.avantages_accorder(uuid[], text, jsonb, text, boolean) to authenticated;
+revoke all on function plateforme.avantages_accorder(uuid[], text, jsonb, text, boolean, uuid) from public, anon;
+grant execute on function plateforme.avantages_accorder(uuid[], text, jsonb, text, boolean, uuid) to authenticated;
 
 commit;

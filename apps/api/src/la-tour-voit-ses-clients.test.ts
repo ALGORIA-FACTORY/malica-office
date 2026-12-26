@@ -340,6 +340,7 @@ describe("la tour voit ses clients, et personne d'autre", { skip: !ADMIN }, () =
             [m.licenceDuCabinet],
             { geste: "lectures", nombre: 10, mois: "2026-11" },
             "essai",
+            randomUUID(),
           ),
       ]) {
         assert.equal(await refus(db, geste), "42501");
@@ -359,6 +360,7 @@ describe("la tour voit ses clients, et personne d'autre", { skip: !ADMIN }, () =
             [m.licenceDirecte],
             { geste: "lectures", nombre: 0, mois: "2026-11" },
             "x",
+            randomUUID(),
           ),
         ),
         "22023",
@@ -382,6 +384,7 @@ describe("la tour voit ses clients, et personne d'autre", { skip: !ADMIN }, () =
         [m.licenceDirecte],
         { geste: "lectures", nombre: 25, mois: mois },
         "Rattrapage de clôture",
+        randomUUID(),
       );
       ({ pme } = await tour.clients(db));
       assert.equal(pme.find((p) => p.id === m.pmeDirecte)!.lectures_droit, avant + 25);
@@ -412,11 +415,17 @@ describe("la tour voit ses clients, et personne d'autre", { skip: !ADMIN }, () =
         (await tour.clients(db)).pme.find((p) => p.id === m.pmeDirecte)!.offert;
       const unMois = { geste: "offrir", duree: { mois: 1 }, offre: null } as const;
 
-      const apercu = await tour.avantagesApercu(db, [m.licenceDirecte], unMois);
+      const apercu = await tour.avantagesApercu(db, [m.licenceDirecte], unMois, randomUUID());
       assert.equal(apercu[0]!.ok, true, JSON.stringify(apercu));
       assert.equal(await offert(), null, "un aperçu n'accorde rien");
 
-      const faits = await tour.avantagesAccorder(db, [m.licenceDirecte], unMois, "Geste");
+      const faits = await tour.avantagesAccorder(
+        db,
+        [m.licenceDirecte],
+        unMois,
+        "Geste",
+        randomUUID(),
+      );
       assert.deepEqual(faits, apercu, "ce qui se fait est ce qui était annoncé");
       const effet = faits[0]!.ok && "du" in faits[0]!.effet ? faits[0]!.effet : null;
       assert.deepEqual(await offert(), {
@@ -435,6 +444,7 @@ describe("la tour voit ses clients, et personne d'autre", { skip: !ADMIN }, () =
             [m.licenceDirecte],
             { geste: "offrir", duree: { mois: 1, jours: 3 }, offre: null } as never,
             "x",
+            randomUUID(),
           ),
         ),
         "22023",

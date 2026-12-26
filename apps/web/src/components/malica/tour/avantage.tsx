@@ -37,6 +37,7 @@ import { office } from "@/verticals/malica-office/composition";
 import { CLE_CLIENTS, CLE_GRILLE, CLE_LICENCES, dateCourte } from "./donnees";
 import { CHAMP_DU_PANNEAU, ChoixDuGeste, FOCUS, MotifDuGeste, PanneauLateral } from "./ui";
 
+const CLE_APERCU = ["tour-avantage-apercu"];
 const OU = "components/malica/tour/avantage";
 const ETIQUETTE = "block text-[11.5px] text-muted-foreground";
 const CHOIX = cn(CHAMP_DU_PANNEAU, "mt-1 text-foreground");
@@ -115,13 +116,16 @@ export function FormulaireDAvantage({
   const [offre, setOffre] = useState("");
   const [nombre, setNombre] = useState("");
   const [mois, setMois] = useState(() => moisLocal(new Date()));
+  // Un formulaire, un envoi : renvoyé après une coupure, il n'accorde rien une seconde fois.
+  const [envoi] = useState(() => crypto.randomUUID());
   const [faits, setFaits] = useState<ResultatDUnAvantage[] | null>(null);
 
   const licences = licencesDe(pme);
   const avantage = avantageSaisi({ geste, duree, jour, offre, nombre, mois });
   const apercu = useQuery({
-    queryKey: ["tour-avantage-apercu", licences, avantage],
-    queryFn: () => parParts(licences, (part) => office().tour.avantagesApercu(part, avantage!)),
+    queryKey: [...CLE_APERCU, licences, avantage],
+    queryFn: () =>
+      parParts(licences, (part) => office().tour.avantagesApercu(part, avantage!, envoi)),
     enabled: avantage !== null && licences.length > 0 && faits === null,
     placeholderData: keepPreviousData,
     gcTime: 0,
@@ -134,11 +138,15 @@ export function FormulaireDAvantage({
 
   const accorder = useGesteUnique({
     mutationFn: (a: AvantageDeLaTour) =>
-      parParts(licences, (part) => office().tour.avantagesAccorder(part, a, motif.trim())),
-    onSuccess: async (r) => {
+      parParts(licences, (part) => office().tour.avantagesAccorder(part, a, motif.trim(), envoi)),
+    onSuccess: (r) => {
       setFaits(r);
       setMotif("");
       accordeA?.();
+    },
+    // Coupé en route aussi : une partie des sociétés peut déjà avoir son avantage, tout se relit.
+    onError: () => qc.invalidateQueries({ queryKey: CLE_APERCU }),
+    onSettled: async () => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: CLE_CLIENTS }),
         qc.invalidateQueries({ queryKey: CLE_LICENCES }),

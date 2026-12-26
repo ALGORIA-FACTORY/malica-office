@@ -74,12 +74,13 @@ const accorder = (
   valeurs: Record<string, unknown>,
   essai = false,
   motif = "Geste commercial",
+  envoi: string = randomUUID(),
 ) =>
   porte<Ligne[]>(
     db,
     qui,
-    "select plateforme.avantages_accorder($1::uuid[], $2, $3::jsonb, $4, $5) as r",
-    [licences, geste, JSON.stringify(valeurs), motif, essai],
+    "select plateforme.avantages_accorder($1::uuid[], $2, $3::jsonb, $4, $5, $6) as r",
+    [licences, geste, JSON.stringify(valeurs), motif, essai, envoi],
   );
 
 const offrir = async (
@@ -396,7 +397,8 @@ describe("un avantage accordé par la tour", { skip: !ADMIN }, () => {
   it("seul un opérateur accorde, avec un motif, dans la durée permise, à un abonnement en cours", async () => {
     await aBlanc(async (db) => {
       const f = await unePmeFermeePourImpaye(db);
-      const SQL = "select plateforme.avantages_accorder($1::uuid[], 'offrir', $2::jsonb, $3, $4)";
+      const SQL =
+        "select plateforme.avantages_accorder($1::uuid[], 'offrir', $2::jsonb, $3, $4, gen_random_uuid())";
       await refuser(
         db,
         f.pme.titulaire,
@@ -425,6 +427,35 @@ describe("un avantage accordé par la tour", { skip: !ADMIN }, () => {
         await un({ jusqu_au: await jourDe(db, 30) }, "delai"),
         "refus.avantage.abonnement_suspendu",
       );
+    });
+  });
+
+  it("un envoi rejoué après une coupure n'accorde rien une seconde fois", async () => {
+    await aBlanc(async (db) => {
+      const f = await unePmeFermeePourImpaye(db);
+      const envois: [string, Record<string, unknown>][] = [
+        ["offrir", { mois: 1 }],
+        ["lectures", { nombre: 10, mois: (await jourDe(db)).slice(0, 7) }],
+      ];
+      for (const [geste, valeurs] of envois) {
+        const envoi = randomUUID();
+        const envoyer = (essai = false) =>
+          accorder(db, f.s.operateur, [f.pme.licence], geste, valeurs, essai, "Geste", envoi);
+        const [premier] = await envoyer();
+        assert.equal(premier!.ok, true, premier!.refus);
+        const gestes = () =>
+          compter(db, "select count(*) as n from plateforme.interventions where licence_id = $1", [
+            f.pme.licence,
+          ]);
+        const avant = await gestes();
+        assert.deepEqual(await envoyer(true), [premier], "l'aperçu relit ce qui est accordé");
+        assert.deepEqual(await envoyer(), [premier], "le même envoi rend le même effet");
+        assert.equal(await gestes(), avant, geste);
+        // Un autre envoi est un autre geste : il s'ajoute.
+        const [autre] = await accorder(db, f.s.operateur, [f.pme.licence], geste, valeurs);
+        assert.equal(autre!.ok, true);
+        assert.equal(await gestes(), avant + 1, geste);
+      }
     });
   });
 

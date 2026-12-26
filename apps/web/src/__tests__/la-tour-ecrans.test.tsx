@@ -439,6 +439,7 @@ describe("Tour › PME et leurs abonnements", () => {
         ["lic-p4"],
         { geste: "lectures", nombre: 50, mois: "2026-11" },
         "Rattrapage",
+        expect.any(String),
       ),
     );
   });
@@ -462,7 +463,28 @@ describe("Tour › PME et leurs abonnements", () => {
       ["lic-p1"],
       { geste: "offrir", duree: { mois: 1 }, offre: null },
       "Geste",
+      expect.any(String),
     );
+  });
+
+  it("coupé en route : tout se relit, et le nouvel essai porte le même envoi", async () => {
+    adresse.search = { pme: "p1" };
+    gestes.avantagesAccorder.mockRejectedValueOnce(new Error("réseau"));
+    monter(ecran(Pme));
+    const fiche = within(await screen.findByRole("dialog"));
+    await fiche.findByText(/tour.avantage.effet.offert/);
+    const lus = gestes.avantagesApercu.mock.calls.length;
+    fireEvent.change(fiche.getByLabelText("common.motif"), { target: { value: "Geste" } });
+    const confirmer = fiche.getByRole("button", { name: /tour.avantage.confirmer/ });
+    fireEvent.click(confirmer);
+    expect(await fiche.findByRole("alert")).toBeTruthy();
+    await waitFor(() => expect(gestes.avantagesApercu.mock.calls.length).toBe(lus + 1));
+    await waitFor(() => expect((confirmer as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(confirmer);
+    expect(await fiche.findByText("tour.avantage.accorde")).toBeTruthy();
+    const envois = gestes.avantagesAccorder.mock.calls.map((c) => (c as unknown[])[3]);
+    expect(envois).toHaveLength(2);
+    expect(envois[0]).toBe(envois[1]);
   });
 
   it("une durée offerte se lit dans la fiche et s'arrête, sauf pendant un essai", async () => {
@@ -504,11 +526,15 @@ describe("Tour › PME et leurs abonnements", () => {
 
     const panneau = within(await screen.findByRole("dialog"));
     await panneau.findByText(/tour.avantage.effet.offert/);
-    expect(gestes.avantagesApercu).toHaveBeenCalledWith(["lic-p1", "lic-p2"], {
-      geste: "offrir",
-      duree: { mois: 1 },
-      offre: null,
-    });
+    expect(gestes.avantagesApercu).toHaveBeenCalledWith(
+      ["lic-p1", "lic-p2"],
+      {
+        geste: "offrir",
+        duree: { mois: 1 },
+        offre: null,
+      },
+      expect.any(String),
+    );
     expect(panneau.getByText('tour.avantage.meme {"nom":"Alpha"}')).toBeTruthy();
     fireEvent.change(panneau.getByLabelText("common.motif"), { target: { value: "Fin d'année" } });
     fireEvent.click(panneau.getByRole("button", { name: 'tour.avantage.confirmer {"count":1}' }));

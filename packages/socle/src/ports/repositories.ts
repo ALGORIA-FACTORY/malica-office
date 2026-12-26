@@ -7385,12 +7385,17 @@ export interface TourRepository {
   /** Reprendre une licence suspendue, motivé (`plateforme.reprendre`). */
   reprendre(licenceId: string, motif: string): Promise<unknown>;
   /** Ce qu'un avantage changerait, licence par licence : joué puis annulé, rien n'est écrit. */
-  avantagesApercu(licences: string[], avantage: AvantageDeLaTour): Promise<ResultatDUnAvantage[]>;
-  /** Accorder un avantage à une licence ou à plusieurs, motivé ; un refus n'arrête pas les autres. */
+  avantagesApercu(
+    licences: string[],
+    avantage: AvantageDeLaTour,
+    envoi: string,
+  ): Promise<ResultatDUnAvantage[]>;
+  /** Accorder un avantage à une licence ou à plusieurs, motivé ; un refus n'arrête pas les autres. Le même `envoi` rejoué n'accorde rien de plus. */
   avantagesAccorder(
     licences: string[],
     avantage: AvantageDeLaTour,
     motif: string,
+    envoi: string,
   ): Promise<ResultatDUnAvantage[]>;
   /** Arrêter aujourd'hui une durée offerte, motivé (`plateforme.offert_arreter`). */
   offertArreter(licenceId: string, motif: string): Promise<unknown>;
