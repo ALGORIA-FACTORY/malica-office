@@ -241,7 +241,7 @@ const INTENDANCE = new Set([
   "identite.listMyOrganizations",
   "conseil.exigerBudget",
   "conseil.configurationAssistant",
-  "capture.chaineDeDesignation",
+  "conseil.chaineDeLAssistant",
   "capture.journaliserAgent",
   "conversations.ouvrirNouvelle",
   "conversations.ouvrir",
@@ -330,7 +330,7 @@ function dossierFictif(
               ? { reglage: { ...CONFIGURATION.reglage, reflexion_courant: options.reflexion } }
               : {}),
           });
-        case "capture.chaineDeDesignation":
+        case "conseil.chaineDeLAssistant":
           return r(chaine(options.anthropicEpuise ?? false, options.deepseekEpuise ?? false));
         case "capture.journaliserAgent":
           trace.journal.push(args[0] as Record<string, unknown>);

@@ -173,6 +173,7 @@ describe("les portes du serveur", { skip: !BASE_CONFIGUREE }, () => {
       ["capture", "chaineDeDesignation", []],
       // La consigne et la dépense de « Parler à Malica » (plafond propre).
       ["conseil", "configurationAssistant", []],
+      ["conseil", "chaineDeLAssistant", []],
       ["capture", "contexteLecture", [piece]],
       ["capture", "envoiDeLaLecture", [null]],
       ["capture", "lecteurGoogle", []],

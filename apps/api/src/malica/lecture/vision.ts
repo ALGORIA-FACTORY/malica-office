@@ -16,6 +16,7 @@
 import { z } from "zod";
 
 import { callDeepSeek } from "../conseil/deepseek.ts";
+import { secretDuFournisseur } from "./acces-fournisseur.ts";
 import { callClaude } from "./claude.ts";
 import {
   designerEnChaine,
@@ -27,6 +28,7 @@ import {
 } from "./designation.ts";
 import { repairArticles } from "./article-repair.ts";
 import { Depense, type SurUsage } from "./depense.ts";
+import { envoyerAGemini, REGLAGE_DE_GEMINI } from "./gemini.ts";
 import { RIEN_NE_PART, type PorteDEnvoi } from "./envoi-externe.ts";
 import {
   SecondLecteurOccupe,
@@ -80,10 +82,10 @@ const DELAI_RELEVE_MS = 120_000;
  * cinq minutes avant de passer au repli ferait attendre la personne pour rien.
  * DeepSeek garde sa marge d'avant. Plafonds techniques, pas des règles (R4).
  */
-const DELAI_DESIGNATION_MS: Readonly<Record<MaillonDeDesignation["fournisseur"], number>> = {
+const DELAI_DESIGNATION_MS = {
   anthropic: 90_000,
   deepseek: 300_000,
-};
+} as const;
 
 /*
  * Un emplacement dont la page ou l'ordinal vaut `null` ne désigne RIEN. La conversion en nombre
@@ -1806,20 +1808,34 @@ async function appelerUnMaillon(
   invite: InviteDeDesignation,
   depense: Depense,
 ): Promise<ReponseDeDesignation> {
-  const delai = DELAI_DESIGNATION_MS[m.fournisseur];
   const qui = { organe: "designation", modele: m.modele, role: m.role } as const;
   const uneFois = async (surUsage: SurUsage) => {
     let res: ReponseDeDesignation;
-    if (m.fournisseur === "anthropic") {
+    if (m.gemini) {
+      const { url, acces, delaiMs } = m.gemini;
+      res = await envoyerAGemini({
+        url,
+        acces: acces.acces,
+        secret: await secretDuFournisseur(acces, url),
+        corps: {
+          systemInstruction: { parts: [{ text: invite.system }] },
+          contents: [{ role: "user", parts: [{ text: invite.user }] }],
+          generationConfig: REGLAGE_DE_GEMINI,
+        },
+        signal: AbortSignal.timeout(delaiMs),
+        surUsage,
+      });
+    } else if (m.fournisseur === "anthropic") {
       res = await callClaude({
         apiKey: process.env["ANTHROPIC_API_KEY"],
         model: m.modele,
         system: invite.system,
         user: invite.user,
-        signal: AbortSignal.timeout(delai),
+        signal: AbortSignal.timeout(DELAI_DESIGNATION_MS.anthropic),
         surUsage,
       });
     } else {
+      if (m.fournisseur !== "deepseek") throw new Error(`fournisseur inconnu : ${m.fournisseur}`);
       const cle = process.env["DEEPSEEK_API_KEY"]?.trim();
       if (!cle) throw new Error("DEEPSEEK_API_KEY absente");
       if (m.role !== "chat" && m.role !== "reasoner")
@@ -1828,7 +1844,7 @@ async function appelerUnMaillon(
         apiKey: cle,
         role: m.role,
         model: m.modele,
-        signal: AbortSignal.timeout(delai),
+        signal: AbortSignal.timeout(DELAI_DESIGNATION_MS.deepseek),
         surUsage,
         messages: [
           { role: "system", content: invite.system },

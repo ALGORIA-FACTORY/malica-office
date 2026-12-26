@@ -30,6 +30,7 @@ import pg from "pg";
 // Le registre d'abord : il charge les dépôts dans l'ordre que leurs imports croisés exigent.
 import "./rpc.ts";
 import { capture } from "./depots/capture.ts";
+import { conseil } from "./depots/conseil.ts";
 import { tour } from "./depots/tour.ts";
 import { lireLaChaine } from "./malica/lecture/designation.ts";
 import { personnesDEssai } from "./personne-d-essai.ts";
@@ -114,6 +115,46 @@ describe("la chaîne de désignation, en base", { skip: !ADMIN }, () => {
         ],
       );
       assert.ok(c[0]!.modele.startsWith("claude-"), "le principal est un modèle Claude");
+    });
+  });
+
+  it("Google se choisit dans la tour, avec son accès ; l'assistant garde Claude et DeepSeek", async () => {
+    await aBlanc(async (db, m) => {
+      const assistant = async () =>
+        lireLaChaine(await conseil.chaineDeLAssistant(db)).map((x) => [x.fournisseur, x.modele]);
+      await sous(db, m.dirigeant);
+      assert.equal((await refus(db, () => conseil.chaineDeLAssistant(db)))?.code, "42501");
+      await sous(db, m.dirigeant, true);
+      const avant = await assistant();
+      assert.deepEqual(avant.map((x) => x[0]).sort(), ["anthropic", "deepseek"]);
+
+      for (const rang of [1, 2]) {
+        await db.query("savepoint rang");
+        await sous(db, m.operateur);
+        const { modeles } = (await tour.designation(db)) as {
+          modeles: Array<{ fournisseur: string; modele: string }>;
+        };
+        assert.ok(modeles.some((x) => x.modele === "gemini-3.5-flash-lite"));
+        await tour.reglerDesignation(
+          db,
+          rang,
+          "gemini-3.5-flash-lite",
+          "chat",
+          "mois",
+          "5",
+          "Essai : Google désigne",
+        );
+        await sous(db, m.dirigeant, true);
+        const google = (await chaine(db)).find((x) => x.rang === rang)!;
+        assert.equal(google.fournisseur, "vertex-eu");
+        assert.deepEqual(google.gemini?.acces, { acces: "gcp" });
+        assert.match(
+          google.gemini!.url,
+          /googleapis\.com\/.*gemini-3\.5-flash-lite:generateContent$/,
+        );
+        assert.deepEqual(await assistant(), avant, "l'assistant n'a pas bougé");
+        await db.query("rollback to savepoint rang");
+      }
     });
   });
 

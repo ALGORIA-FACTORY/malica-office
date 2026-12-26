@@ -7207,7 +7207,7 @@ export interface EtatDeLAssistant {
 /** Un maillon de la chaîne de désignation, tel que la tour le voit. */
 export interface MaillonDeLaDesignation {
   rang: 1 | 2;
-  fournisseur: "anthropic" | "deepseek";
+  fournisseur: string;
   modele: string;
   role: string;
   periode: "jour" | "mois";
@@ -7222,7 +7222,7 @@ export interface MaillonDeLaDesignation {
 export interface EtatDeLaDesignation {
   maillons: MaillonDeLaDesignation[];
   modeles: Array<{
-    fournisseur: "anthropic" | "deepseek";
+    fournisseur: string;
     modele: string;
     role: string;
     prix_entree: number;
