@@ -28,16 +28,17 @@ comment on table facturation.places_offertes is
   'Une place prise grâce à un package donné : jamais facturée, en pause au terme du package.';
 
 create table facturation.societes_offertes (
-  tenant_id  uuid primary key references identity.organizations (id) on delete cascade,
-  licence_id uuid not null references facturation.licences (id),
-  donnee_le  timestamptz not null default now()
+  -- Sa licence est celle de son rattachement : elle ne se recopie pas, et le don part avec lui.
+  tenant_id uuid primary key references facturation.licence_organisations (tenant_id) on delete cascade,
+  donnee_le timestamptz not null default now()
 );
-create index societes_offertes_licence_idx on facturation.societes_offertes (licence_id);
 comment on table facturation.societes_offertes is
   'Une société rattachée grâce à un package donné : jamais facturée, en pause au terme du package.';
 
 alter table facturation.places_offertes enable row level security;
+alter table facturation.places_offertes force row level security;
 alter table facturation.societes_offertes enable row level security;
+alter table facturation.societes_offertes force row level security;
 revoke all on facturation.places_offertes, facturation.societes_offertes from public, anon, authenticated;
 grant select on facturation.places_offertes, facturation.societes_offertes to authenticated;
 create policy places_offertes_lire on facturation.places_offertes
@@ -75,11 +76,12 @@ comment on view facturation.capacite_donnee_v is
 create view facturation.societes_donnees_v with (security_invoker = true) as
   -- Un package plus petit que le précédent ne garde que ce qu'il comprend : la plus ancienne d'abord.
   select x.licence_id, x.tenant_id, x.rang <= coalesce(c.societes, 0) as active
-    from (select so.licence_id, so.tenant_id,
-                 row_number() over (partition by so.licence_id
+    from (select lo.licence_id, so.tenant_id,
+                 row_number() over (partition by lo.licence_id
                                     order by facturation.societe_comptee(so.tenant_id) desc,
                                              so.donnee_le, so.tenant_id) as rang
-            from facturation.societes_offertes so) x
+            from facturation.societes_offertes so
+            join facturation.licence_organisations lo on lo.tenant_id = so.tenant_id) x
     left join facturation.capacite_donnee_v c on c.licence_id = x.licence_id;
 comment on view facturation.societes_donnees_v is
   'Chaque société donnée, active ou en pause selon ce que le package du jour ajoute.';
@@ -137,7 +139,7 @@ declare
 begin
   -- Ce que l'offre du client comprend désormais n'est plus un don : la plus ancienne d'abord.
   if not exists (select 1 from facturation.places_offertes x where x.licence_id = p_licence)
-     and not exists (select 1 from facturation.societes_offertes x where x.licence_id = p_licence) then
+     and not exists (select 1 from facturation.societes_donnees_v x where x.licence_id = p_licence) then
     return;
   end if;
   select (ref.offre_a(h.offre_code, h.offre_depuis)).* into o
@@ -149,7 +151,8 @@ begin
     from facturation.places_v p where p.licence_id = p_licence;
   delete from facturation.societes_offertes s
    where s.tenant_id in (select x.tenant_id from facturation.societes_offertes x
-                          where x.licence_id = p_licence and facturation.societe_comptee(x.tenant_id)
+                          join facturation.licence_organisations lo on lo.tenant_id = x.tenant_id
+                          where lo.licence_id = p_licence and facturation.societe_comptee(x.tenant_id)
                           order by x.donnee_le, x.tenant_id limit v_libres);
   select greatest(0, o.sieges_inclus - p.sieges_payes) into v_libres
     from facturation.places_v p where p.licence_id = p_licence;
@@ -285,7 +288,7 @@ begin
                 and p.organisations_payees > d.organisations_incluses_propres
                 and d.organisations <= d.organisations_incluses
                 and d.organisations_incluses > d.organisations_incluses_propres) then
-    insert into facturation.societes_offertes (tenant_id, licence_id) values (new.tenant_id, new.licence_id);
+    insert into facturation.societes_offertes (tenant_id) values (new.tenant_id);
   end if;
   return null;
 end
@@ -305,8 +308,9 @@ as $function$
   -- `societe` : la société entière ; `place` : cette personne seulement ; vide : rien n'est en pause.
   select case
     when exists (select 1 from facturation.societes_offertes so
+                   join facturation.licence_organisations lo on lo.tenant_id = so.tenant_id
                    join facturation.societes_donnees_v v
-                     on v.licence_id = so.licence_id and v.tenant_id = so.tenant_id
+                     on v.licence_id = lo.licence_id and v.tenant_id = so.tenant_id
                   where so.tenant_id = p_tenant and not v.active) then 'societe'
     when exists (select 1 from identity.memberships m
                    join facturation.places_offertes po on po.membership_id = m.id
