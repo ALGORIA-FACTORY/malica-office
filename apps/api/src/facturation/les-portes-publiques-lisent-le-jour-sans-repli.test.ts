@@ -161,6 +161,7 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
           "facturation.le_statut_inscrit_le_service()",
           "facturation.licence_a_un_retard(uuid)",
           "facturation.numero_de_facture(date)",
+  "facturation.pause_de(uuid,uuid)",
           "facturation.recharge_automatique_inoperante(uuid)",
           "facturation.recharge_automatique_possible(uuid)",
           "facturation.recharge_inscrire(uuid,text,text,uuid)",
