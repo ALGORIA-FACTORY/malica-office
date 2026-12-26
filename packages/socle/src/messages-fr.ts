@@ -4,9 +4,11 @@
  */
 
 import { frBibliotheque } from "./messages-bibliotheque.ts";
+import { frJugement } from "./messages-jugement.ts";
 
 export const fr = {
   ...frBibliotheque,
+  ...frJugement,
   "cab.design.commencer": "Commencer la revue",
   "cab.design.aucunResultat": "Aucune pièce ne correspond",
   "cab.design.pasDeMandat": "Votre prochain dossier commence ici",

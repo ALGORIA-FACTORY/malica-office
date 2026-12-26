@@ -5,9 +5,11 @@
 
 import type { Dict } from "./messages-fr.ts";
 import { arBibliotheque } from "./messages-bibliotheque-ar.ts";
+import { arJugement } from "./messages-jugement-ar.ts";
 
 export const ar: Dict = {
   ...arBibliotheque,
+  ...arJugement,
   "cab.design.commencer": "بدء المراجعة",
   "cab.design.aucunResultat": "لا توجد وثائق مطابقة",
   "cab.design.pasDeMandat": "ملفكم القادم يبدأ هنا",

@@ -47,7 +47,10 @@ import {
   type DeviseLue,
   type LectureDeMontant,
 } from "@malica/socle/montant-imprime";
+import type { Dit, Phrase } from "@malica/socle/phrase";
 import { depuisUniteMineure } from "@malica/socle/somme-decimale";
+
+import { enFrancais, phrase, raisonDite } from "./dire-le-jugement.ts";
 
 export interface Candidat {
   /** Le montant en unités mineures (millimes pour trois décimales). */
@@ -241,6 +244,8 @@ export interface ResultatNormalisation {
    */
   origineDeLaDevise?: OrigineDeLaDevise;
   raison: string;
+  /** Les parties de cette raison, par leurs clés : l'écran les dit dans la langue de la personne. */
+  dites?: readonly Dit[];
 }
 
 /** Une devise que la pièce imprime ; `total` : le total tel qu'imprimé dans cette devise. */
@@ -270,6 +275,8 @@ interface Deduction {
   valeur: string;
   /** La formule, en clair : « TVA = TTC − HT − droits ». */
   formule: string;
+  /** La même formule, par sa clé. */
+  formuleDite?: Phrase;
   /** Les opérandes, tels qu'imprimés et cités — et ce que la pièce imprimait à la place, s'il y a lieu. */
   operandes: Record<string, string>;
 }
@@ -371,11 +378,16 @@ const abs = (x: bigint) => (x < 0n ? -x : x);
 /** Ce que la base imprimée dit des droits taxables (« un droit taxable »). */
 type Assiette = "ajoutee" | "comprise" | "hors";
 
-const PHRASE_DE_L_ASSIETTE: Record<Exclude<Assiette, "hors">, string> = {
-  ajoutee: " ; les droits taxables entrent dans la base de la TVA",
-  comprise:
-    " ; la base imprimée est celle de la TVA, droits taxables compris : le HT en est le reste",
+const PHRASE_DE_L_ASSIETTE: Record<Exclude<Assiette, "hors">, Phrase> = {
+  ajoutee: phrase("jugement.m.assiette_ajoutee"),
+  comprise: phrase("jugement.m.assiette_comprise"),
 };
+
+/** La formule d'une valeur déduite : sa clé, et son français. */
+export const formuleDe = (formuleDite: Phrase): Pick<Deduction, "formule" | "formuleDite"> => ({
+  formule: enFrancais([formuleDite]),
+  formuleDite,
+});
 
 export function normaliserMontants(
   entree: EntreeMontants,
@@ -418,7 +430,7 @@ export function normaliserMontants(
       return {
         ...parLePied,
         ligneNonLue: ligne,
-        raison: `${parLePied.raison} ; la base de la ligne « ${ligne} » ne se lit pas, celle du pied de facture est retenue`,
+        ...raisonDite([...(parLePied.dites ?? []), phrase("jugement.m.base_du_pied", { ligne })]),
       };
   }
 
@@ -450,7 +462,7 @@ export function normaliserMontants(
 
   const vide = (
     etat: EtatNormalisation,
-    raison: string,
+    parties: readonly Phrase[],
     lecturesValides = 0,
   ): ResultatNormalisation => ({
     etat,
@@ -471,7 +483,7 @@ export function normaliserMontants(
     fermes: [],
     parConvention: false,
     devise: p.code,
-    raison,
+    ...raisonDite(parties),
   });
 
   const seLit = (v: string | null | undefined) =>
@@ -541,7 +553,7 @@ export function normaliserMontants(
   });
   if (baseDeduite !== null) champs.push({ nom: "htTotal", brut: entree.htTotal! });
   else if (!baseDuTauxNul && entree.bases.some((b) => b.ht === null || b.ht.trim() === ""))
-    return vide("illisible", "un HT est absent : la facture ne peut pas être vérifiée");
+    return vide("illisible", [phrase("jugement.m.ht_absent")]);
   if (entree.tva) champs.push({ nom: "tva", brut: entree.tva });
   const attendus = new Map<string, number>();
   (entree.autres ?? []).forEach((a, i) => {
@@ -573,10 +585,7 @@ export function normaliserMontants(
     c.nom.startsWith("autre") || c.nom === "retenue" ? [] : [brutes[i]!],
   );
   if (signes.length > 0 && signes.every((l) => l.length > 0 && l.every((c) => c.mineur < 0)))
-    return vide(
-      "avoir",
-      "les montants s'impriment en négatif : un avoir, à saisir par la comptabilité",
-    );
+    return vide("avoir", [phrase("jugement.m.negatifs")]);
 
   /*
    * ======================================= LE TOTAL EST UN RAPPEL, PAS UNE DONNÉE
@@ -603,7 +612,9 @@ export function normaliserMontants(
     champs.splice(iTtc, 1);
     brutes.splice(iTtc, 1);
   }
-  const suffixe = totalNonLu ? ` ; le total imprimé « ${totalNonLu} » n'a pas pu être lu` : "";
+  const suffixe: Phrase[] = totalNonLu
+    ? [phrase("jugement.m.total_non_lu", { total: totalNonLu })]
+    : [];
   const lu = (nom: string) => {
     const i = champs.findIndex((c) => c.nom === nom);
     return i >= 0 && brutes[i]!.length > 0;
@@ -634,12 +645,12 @@ export function normaliserMontants(
 
   const illisible = champs.findIndex((_, i) => brutes[i]!.length === 0);
   if (illisible >= 0)
-    return vide(
-      "illisible",
+    return vide("illisible", [
       champs[illisible]!.brut.trim() === ""
-        ? `le montant d'un droit hors TVA n'est pas cité${suffixe}`
-        : `montant illisible « ${champs[illisible]!.brut} »${suffixe}`,
-    );
+        ? phrase("jugement.m.droit_non_cite")
+        : phrase("jugement.m.illisible", { montant: champs[illisible]!.brut }),
+      ...suffixe,
+    ]);
 
   // Un droit fixé par le paramétrage ne se lit qu'à sa valeur. Imprimé
   // autrement, il n'ancre rien et garde toutes ses lectures.
@@ -703,25 +714,21 @@ export function normaliserMontants(
     (c) => c.chiffresArabes && (!aVerifier || (c.nom.startsWith("autre") && !lu("ttc"))),
   );
   if (arabeNonVerifie)
-    return vide(
-      "illisible",
-      `montant en chiffres arabes que rien ne vérifie « ${arabeNonVerifie.brut} » : à saisir${suffixe}`,
-    );
+    return vide("illisible", [
+      phrase("jugement.m.chiffres_arabes", { montant: arabeNonVerifie.brut }),
+      ...suffixe,
+    ]);
 
   if (!aVerifier) {
-    if (!unique)
-      return vide(
-        "ambigu",
-        `montant ambigu et rien pour le vérifier : aucune convention ne se devine seule${suffixe}`,
-      );
+    if (!unique) return vide("ambigu", [phrase("jugement.m.ambigu"), ...suffixe]);
     return construire(
       lectures.map((l) => l[0]!),
       "non_verifie",
       CONFIANCE_NON_VERIFIEE,
       1,
       totalNonLu
-        ? `lecture unique, non vérifiée${suffixe}`
-        : "lecture unique, non vérifiée : ni TTC ni TVA imprimés",
+        ? phrase("jugement.m.unique_non_verifiee")
+        : phrase("jugement.m.unique_sans_total"),
     );
   }
 
@@ -810,10 +817,9 @@ export function normaliserMontants(
           ? CONFIANCE_HT_AUTRES_COMPRIS
           : CONFIANCE_VERIFIEE_SANS_LE_TOTAL,
         1,
-        (champs.some((c) => c.nom === "ttc")
-          ? "le HT imprimé comprend les autres montants (timbre) : la base taxable en est déduite, et la TVA comme le total imprimés la vérifient"
-          : "le HT imprimé comprend les autres montants (timbre) : la base taxable en est déduite, et la TVA imprimée la vérifie") +
-          suffixe,
+        champs.some((c) => c.nom === "ttc")
+          ? phrase("jugement.m.timbre_compris")
+          : phrase("jugement.m.timbre_compris_tva"),
         true,
       );
     }
@@ -854,28 +860,24 @@ export function normaliserMontants(
         "tranche",
         CONFIANCE_HT_AUTRES_COMPRIS,
         1,
-        "le TTC imprimé précède les autres montants (timbre) : le total dû les y ajoute" + suffixe,
+        phrase("jugement.m.ttc_avant_timbre"),
       );
     }
     ttcAvantLesDroits = false;
   }
 
   if (distinctes.size === 0)
-    return vide(
-      "incoherent",
-      "aucune lecture ne vérifie Σ HT × (1 + taux) + autres = TTC" +
-        (entree.tva ? " ni la TVA imprimée" : "") +
-        suffixe,
-    );
+    return vide("incoherent", [
+      phrase(entree.tva ? "jugement.m.incoherent_tva" : "jugement.m.incoherent"),
+      ...suffixe,
+    ]);
   if (distinctes.size > 1) {
     const [a, b] = [...distinctes.values()];
     const facteur = a![0]!.mineur !== 0 ? b![0]!.mineur / a![0]!.mineur : 0;
     const echelle = Number.isInteger(Math.log10(Math.abs(facteur || 1))) && facteur !== 1;
     return vide(
       "ambigu",
-      (echelle
-        ? "l'échelle ne se tranche pas : lus en dinars ou en millimes, les montants vérifient tous deux la facture — il faut un montant d'échelle connue (timbre, TVA)"
-        : "plusieurs lectures distinctes vérifient la facture") + suffixe,
+      [phrase(echelle ? "jugement.m.echelle" : "jugement.m.plusieurs"), ...suffixe],
       distinctes.size,
     );
   }
@@ -895,15 +897,15 @@ export function normaliserMontants(
     // convention du séparateur a décidée : `construire` le tranche.)
     deduite || totalNonLu ? Math.min(pleine, CONFIANCE_VERIFIEE_SANS_LE_TOTAL) : pleine,
     1,
-    (deduite
-      ? "une valeur illisible est déduite des montants imprimés, que la facture vérifie"
-      : unique
-        ? "lecture unique, vérifiée par la facture"
-        : ancre
-          ? "convention tranchée par l'arithmétique de la facture, l'échelle ancrée par un droit que fixe le paramétrage"
-          : "convention tranchée par l'arithmétique de la facture") +
-      (assiette === "hors" ? "" : PHRASE_DE_L_ASSIETTE[assiette]) +
-      suffixe,
+    phrase(
+      deduite
+        ? "jugement.m.deduite"
+        : unique
+          ? "jugement.m.unique_verifiee"
+          : ancre
+            ? "jugement.m.ancree"
+            : "jugement.m.tranchee",
+    ),
     false,
     assiette,
   );
@@ -1022,20 +1024,20 @@ export function normaliserMontants(
     etat: EtatNormalisation,
     confiance: number,
     lecturesValides: number,
-    raison: string,
+    pourquoi: Phrase,
     autresCompris = false,
     assiette: Assiette = "hors",
   ): ResultatNormalisation {
     const parConvention = decideeParLaConvention(autresCompris, assiette);
-    const phrase =
-      etat === "tranche"
-        ? " ; décidé par la convention du séparateur décimal de la devise : lus à l'anglaise, les montants vérifient aussi la facture"
-        : " ; l'échelle n'est décidée que par la convention du séparateur décimal de la devise";
-    // La phrase se place avant ce que la pièce n'a pas laissé lire (`suffixe`).
-    const sansSuffixe = raison.endsWith(suffixe)
-      ? raison.slice(0, raison.length - suffixe.length)
-      : raison;
-    const raisonRendue = parConvention ? `${sansSuffixe}${phrase}${suffixe}` : raison;
+    // Ce que la pièce n'a pas laissé lire (`suffixe`) se dit en dernier.
+    const parties = [
+      pourquoi,
+      ...(assiette === "hors" ? [] : [PHRASE_DE_L_ASSIETTE[assiette]]),
+      ...(parConvention
+        ? [phrase(etat === "tranche" ? "jugement.m.convention" : "jugement.m.convention_echelle")]
+        : []),
+      ...suffixe,
+    ];
     const confianceRendue = parConvention
       ? Math.min(confiance, CONFIANCE_VERIFIEE_SANS_LE_TOTAL)
       : confiance;
@@ -1061,27 +1063,29 @@ export function normaliserMontants(
       deduits.push({
         champ: "totals.vat",
         valeur: montant(tva),
-        formule: avecRetenue
-          ? "TVA = net + retenue − HT − droits, vérifiée par HT × taux"
-          : "TVA = TTC − HT − droits, vérifiée par HT × taux",
+        ...formuleDe(phrase(avecRetenue ? "jugement.f.tva_du_net" : "jugement.f.tva_du_ttc")),
         operandes: operandes("tva", tvaNonLue),
       });
     if (baseDuTauxNul)
       deduits.push({
         champ: "lines[0].base_ht",
         valeur: montant(v.hts[0]!),
-        formule: avecRetenue
-          ? "base = net + retenue − droits (taux nul)"
-          : (entree.autres ?? []).length > 0
-            ? "base = TTC − droits (taux nul)"
-            : "base = TTC (taux nul, aucun droit)",
+        ...formuleDe(
+          phrase(
+            avecRetenue
+              ? "jugement.f.base_du_net"
+              : (entree.autres ?? []).length > 0
+                ? "jugement.f.base_du_ttc"
+                : "jugement.f.base_sans_droit",
+          ),
+        ),
         operandes: operandes("", entree.bases[0]!.ht),
       });
     if (baseDeduite !== null)
       deduits.push({
         champ: `lines[${baseDeduite}].base_ht`,
         valeur: montant(v.hts[baseDeduite]!),
-        formule: "base = HT du pied − autres bases, vérifiée par la TVA et le TTC",
+        ...formuleDe(phrase("jugement.f.base_du_pied")),
         operandes: operandes("", entree.bases[baseDeduite]!.ht),
       });
     for (const nom of droitsDeduits) {
@@ -1089,7 +1093,7 @@ export function normaliserMontants(
       deduits.push({
         champ: `other_charges[${i}].amount`,
         valeur: montant(v.autres[i]!),
-        formule: "droit = TTC − HT − TVA, égal au montant que fixe le paramétrage",
+        ...formuleDe(phrase("jugement.f.droit")),
         operandes: operandes(nom, imprime.autres[i] ?? null),
       });
     }
@@ -1122,7 +1126,7 @@ export function normaliserMontants(
         ? { droitsHorsAssiette: taxables.map((i) => entree.chemins?.[`autre${i}`] ?? `autre${i}`) }
         : {}),
       devise: p.code,
-      raison: raisonRendue,
+      ...raisonDite(parties),
     };
   }
 }

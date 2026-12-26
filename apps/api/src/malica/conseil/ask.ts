@@ -18,8 +18,8 @@
  */
 
 import type { AppelApi } from "../appel-local.ts";
-import { journaliserUnAppel } from "../journal-d-un-appel.ts";
-import type { SurUsage, Usage } from "../lecture/depense.ts";
+import { inscrireAuJournal, journaliserUnAppel } from "../journal-d-un-appel.ts";
+import { coupeEnRoute, type SurUsage, type Usage } from "../lecture/depense.ts";
 import { texte } from "@malica/socle/conseil";
 import type { ContexteConseil } from "@malica/socle/ports/repositories";
 
@@ -530,22 +530,19 @@ export async function askMalica(
   // négligence reconduite mais la seule issue correcte : laisser le journal
   // masquer l'erreur qu'il journalise donnerait à l'appelant « API injoignable »
   // là où le vrai motif est « DeepSeek a refusé ».
-  const runId = await api
-    .rpc<string | null>("capture", "journaliserAgent", [
-      {
-        tenantId: input.tenantId,
-        agent: "malica.conseil",
-        model: result?.model ?? (role === "reasoner" ? "deepseek-reasoner" : "deepseek-chat"),
-        role,
-        status: result ? "ok" : "error",
-        latencyMs: result?.latencyMs ?? 0,
-        tokensIn: result?.tokensIn ?? usage?.tokensIn ?? null,
-        tokensOut: result?.tokensOut ?? usage?.tokensOut ?? null,
-        pieceId: input.pieceId ?? null,
-        erreur: failure ? failure.message.slice(0, 500) : null,
-      },
-    ])
-    .catch(() => null);
+  const runId = await inscrireAuJournal(api, {
+    tenantId: input.tenantId,
+    agent: "malica.conseil",
+    model: result?.model ?? (role === "reasoner" ? "deepseek-reasoner" : "deepseek-chat"),
+    role,
+    status: result ? "ok" : "error",
+    latencyMs: result?.latencyMs ?? 0,
+    tokensIn: result?.tokensIn ?? usage?.tokensIn ?? null,
+    tokensOut: result?.tokensOut ?? usage?.tokensOut ?? null,
+    pieceId: input.pieceId ?? null,
+    erreur: failure ? failure.message.slice(0, 500) : null,
+    coupe: coupeEnRoute(failure),
+  });
 
   if (!result) throw failure ?? new Error("Malica indisponible");
 
@@ -830,22 +827,19 @@ export async function repondreAuCabinet(
     failure = err instanceof Error ? err : new Error(String(err));
   }
 
-  await api
-    .rpc<string | null>("capture", "journaliserAgent", [
-      {
-        tenantId: input.tenantId,
-        agent: "malica.corpus",
-        model: result?.model ?? "deepseek-reasoner",
-        role: "reasoner",
-        status: result ? "ok" : "error",
-        latencyMs: result?.latencyMs ?? 0,
-        tokensIn: result?.tokensIn ?? usage?.tokensIn ?? null,
-        tokensOut: result?.tokensOut ?? usage?.tokensOut ?? null,
-        pieceId: null,
-        erreur: failure ? failure.message.slice(0, 500) : null,
-      },
-    ])
-    .catch(() => null);
+  await inscrireAuJournal(api, {
+    tenantId: input.tenantId,
+    agent: "malica.corpus",
+    model: result?.model ?? "deepseek-reasoner",
+    role: "reasoner",
+    status: result ? "ok" : "error",
+    latencyMs: result?.latencyMs ?? 0,
+    tokensIn: result?.tokensIn ?? usage?.tokensIn ?? null,
+    tokensOut: result?.tokensOut ?? usage?.tokensOut ?? null,
+    pieceId: null,
+    erreur: failure ? failure.message.slice(0, 500) : null,
+    coupe: coupeEnRoute(failure),
+  });
 
   if (!result) throw failure ?? new Error("Malica indisponible");
 

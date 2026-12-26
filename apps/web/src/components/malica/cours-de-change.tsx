@@ -31,6 +31,7 @@ import { Aide } from "@/components/malica/aide";
 import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
 import { useI18n } from "@/i18n";
 import { coursSaisi } from "@/lib/cours-saisi";
+import { direLeJugement } from "@/lib/dire-le-jugement";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { dateEnChiffres, montant } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
@@ -175,6 +176,7 @@ export function CoursDeLaPiece({
   /** Le Socle a rejugé la pièce : l'écran relit ce qui en dépend. */
   onRejugee: () => Promise<unknown>;
 }) {
+  const { t, locale } = useI18n();
   const conversion = proposition?.ok ? (proposition.proposition.conversion ?? null) : null;
   return (
     <CarteDuCours
@@ -190,7 +192,11 @@ export function CoursDeLaPiece({
           cours: conversion.cours,
         }
       }
-      raison={proposition && !proposition.ok ? proposition.raison : null}
+      raison={
+        proposition && !proposition.ok
+          ? direLeJugement(proposition.dites, proposition.raison, { t, locale })
+          : null
+      }
       onSaisir={async (c) => {
         await office().office.saisirLeCoursDeLaPiece(pieceId, c.taux, c.unite, c.derogation);
         await onRejugee();

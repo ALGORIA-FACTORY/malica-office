@@ -606,7 +606,7 @@ export async function lireCarteFiscale(params: {
   contexte: ContexteDeLaCarte;
   /**
    * Reçoit l'appel au désignateur, réussi ou non, pour le journal des agents. Absent, rien
-   * n'est journalisé (la carte d'une personne sans dossier).
+   * n'est journalisé.
    */
   noter?: NoterLeDepartage;
   /** Où se notent les relevés payés chez le modèle de vision ; l'appelant les journalise. */

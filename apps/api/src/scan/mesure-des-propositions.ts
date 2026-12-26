@@ -1515,8 +1515,8 @@ export function juger(cas: CasDeMesure) {
   });
 }
 
-/** Joue un cas sur la vraie chaîne, et compare à ce que la pièce imprime. */
-export function jouer(cas: CasDeMesure): Issue {
+/** Juge un cas sur la vraie chaîne, et compose sa proposition. */
+export function proposer(cas: CasDeMesure) {
   const jugement = juger(cas);
   // L'exposant de la devise que le jugement a décidée, comme `propositionDePiece`.
   const decimales =
@@ -1567,6 +1567,12 @@ export function jouer(cas: CasDeMesure): Issue {
       avoir: null,
     },
   );
+  return { jugement, proposition: p };
+}
+
+/** Joue un cas sur la vraie chaîne, et compare à ce que la pièce imprime. */
+export function jouer(cas: CasDeMesure): Issue {
+  const { jugement, proposition: p } = proposer(cas);
   // La réserve attendue se vérifie aussi sur un refus : un refus juste dont le
   // jugement tait le doute n'est pas juste.
   // Une réserve se dit au jugement, ou sur la proposition (la nature d'une vente).

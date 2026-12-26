@@ -380,12 +380,14 @@ export function computePivot(input: PivotInput): PivotV1 {
       code: "LOW_CONFIDENCE",
       severity: "block",
       message: `Confiance d'extraction ${minConf.toFixed(2)} < seuil rouge ${tolerances.confidence_red}`,
+      detail: { confidence: minConf.toFixed(2), threshold: tolerances.confidence_red },
     });
   } else if (minConf < tolerances.confidence_orange) {
     motifs.push({
       code: "LOW_CONFIDENCE",
       severity: "warn",
       message: `Confiance d'extraction ${minConf.toFixed(2)} < seuil orange ${tolerances.confidence_orange}`,
+      detail: { confidence: minConf.toFixed(2), threshold: tolerances.confidence_orange },
     });
   }
 

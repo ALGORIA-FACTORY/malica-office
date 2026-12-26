@@ -31,6 +31,7 @@ import {
   type DeviseLue,
   type MarqueDeDevise,
 } from "@malica/socle/montant-imprime";
+import type { Phrase } from "@malica/socle/phrase";
 import { depuisUniteMineure, enUnitesExactes } from "@malica/socle/somme-decimale";
 import { identiteDuDossier } from "@malica/socle/matricule";
 import { sensDecide, sensRetenuDeLaPiece } from "@malica/socle/sens-de-la-piece";
@@ -55,6 +56,7 @@ import {
   rendreVerdict,
   cleDeDoublon,
   type ContexteControle,
+  type MotifDuVerdict,
   type GrilleDeLaPiece,
   type PieceAControler,
   type ResultatControle,
@@ -70,6 +72,7 @@ import {
   type MentionDuTauxNul,
 } from "./mention-du-taux-nul.ts";
 import { reservesDesConstats } from "./constats-du-moteur.ts";
+import { phrase, raisonDite } from "./dire-le-jugement.ts";
 import { pagesNonLuesDe } from "./pages-non-lues.ts";
 import { partiesSelonLeSens } from "./parties-selon-le-sens.ts";
 import {
@@ -78,6 +81,7 @@ import {
   tauxNul,
   type EntreeMontants,
   type OrigineDeLaDevise,
+  formuleDe,
   type ResultatNormalisation,
 } from "./normaliser-montants.ts";
 import { appliquerLesPrecisions, CHAMP_DE_LA_DEVISE } from "./precisions-de-lecture.ts";
@@ -203,7 +207,8 @@ export async function exposantDuPack(db: Requete, pack: string): Promise<number>
  */
 export async function lireLesTitres(db: Requete): Promise<ContexteControle["titres"]> {
   const { rows } = await db.query<ContexteControle["titres"][number]>(
-    `select motif, document_type as "documentType", statut, refus, portee
+    `select motif, document_type as "documentType", statut, portee,
+            jsonb_build_object('fr', refus, 'en', refus_en, 'ar', refus_ar) as refus
        from ref.titres_de_piece order by rang`,
   );
   return rows;
@@ -265,7 +270,7 @@ export async function nonAssujetti(db: Requete, dossier: string): Promise<boolea
 export interface Analyse {
   id: string;
   verdict: string;
-  motifs: Array<Pick<ResultatControle, "code" | "statut" | "motif">>;
+  motifs: MotifDuVerdict[];
   controles: ResultatControle[];
   normalisation: ResultatNormalisation;
 }
@@ -442,7 +447,7 @@ const textesDesMontants = (l: LectureAJuger): Array<string | null> =>
 
 /** La devise d'une lecture : son code, son origine ; sans code, la raison. */
 type DeviseJugee = { origine: OrigineDeLaDevise } & (
-  { code: string } | { code: null; raison: string }
+  { code: string } | { code: null; pourquoi: Phrase }
 );
 
 /**
@@ -472,7 +477,7 @@ function jugerLaDevise(
     const duTotal = devisesDesLignes([total ?? ""], marques, []);
     return {
       code: null,
-      raison: d.raison,
+      pourquoi: d.pourquoi,
       origine: {
         source: null,
         aConfirmer: true,
@@ -572,7 +577,7 @@ function normaliserLaLecture(l: LectureAJuger, r: ReferentielDuJugement): Result
    * Ce que la pièce imprime, et rien de retenu : la raison seule — et la
    * devise de la pièce quand elle s'est décidée.
    */
-  const rien = (raison: string, devise: string | null): ResultatNormalisation => ({
+  const rien = (pourquoi: Phrase, devise: string | null): ResultatNormalisation => ({
     etat: "illisible",
     devise,
     parConvention: false,
@@ -616,7 +621,7 @@ function normaliserLaLecture(l: LectureAJuger, r: ReferentielDuJugement): Result
     ligneNonLue: null,
     deduits: [],
     fermes: [],
-    raison,
+    ...raisonDite([pourquoi]),
   });
 
   /*
@@ -634,10 +639,10 @@ function normaliserLaLecture(l: LectureAJuger, r: ReferentielDuJugement): Result
    * qui n'imprime AUCUNE marque prend celle du dossier.
    */
   const decidee = jugerLaDevise(l, r, textesDesMontants(l));
-  if (decidee.code === null) return rien(decidee.raison, null);
+  if (decidee.code === null) return rien(decidee.pourquoi, null);
   const devise = decidee.code;
   const deLaPiece = r.devises.find((d) => d.code === devise);
-  if (!deLaPiece) return rien(`devise « ${devise} » inconnue du référentiel`, null);
+  if (!deLaPiece) return rien(phrase("jugement.m.devise_inconnue", { devise }), null);
   const lecture = { ...deLaPiece, toleranceMineure: p["lecture.tolerance_arrondi_mineure"] };
   // Un droit fixé l'est dans la devise du dossier : il n'ancre rien sur une
   // pièce libellée dans une autre. Converti sur ses chiffres, jamais par un
@@ -720,10 +725,7 @@ function normaliserLaLecture(l: LectureAJuger, r: ReferentielDuJugement): Result
         "totals.ttc",
       ) === true;
     if (ht === null || ttc === null || (tva === null && !tvaNonImprimee))
-      return rien(
-        "taux de TVA à préciser : la base, la TVA et le total ne sont pas tous lus",
-        devise,
-      );
+      return rien(phrase("jugement.m.taux_non_lus"), devise);
     const tiennent = [...r.taux].flatMap(([code, taux]) => {
       if (tvaNonImprimee && !tauxNul(taux)) return [];
       const n = normaliserMontants(
@@ -794,8 +796,10 @@ function normaliserLaLecture(l: LectureAJuger, r: ReferentielDuJugement): Result
     if (retenus.length !== 1 || !extreme(retenus[0]!.taux)) {
       const refus = rien(
         retenus.length === 0
-          ? `taux de TVA à préciser : aucun taux du paramétrage au ${dateRef} ne fait tenir la facture`
-          : `taux de TVA à préciser : ${retenus.map((t) => t.code).join(", ")} ou un mélange de taux`,
+          ? phrase("jugement.m.taux_aucun", { date: dateRef })
+          : phrase("jugement.m.taux_plusieurs", {
+              codes: retenus.map((t) => t.code).join(", "),
+            }),
         devise,
       );
       // Des taux de même valeur : le choix de la personne les sépare (le crayon de l'article).
@@ -804,6 +808,7 @@ function normaliserLaLecture(l: LectureAJuger, r: ReferentielDuJugement): Result
         : refus;
     }
     const [{ code, n }] = retenus as [(typeof retenus)[number]];
+    const codesQuiTiennent = tiennent.map((t) => t.code).join(", ");
     return {
       ...n,
       // Une TVA prouvée nulle est retenue comme telle : ce qui se calcule dessus en dépend.
@@ -812,11 +817,18 @@ function normaliserLaLecture(l: LectureAJuger, r: ReferentielDuJugement): Result
         {
           champ: "lines[0].tax_code",
           valeur: code,
-          formule: ditParLaPersonne
-            ? `taux = TVA ÷ HT : ${tiennent.map((t) => t.code).join(", ")} font tenir la facture au ${dateRef} ; la personne a donné ${code}`
-            : mention
-              ? `taux = TVA ÷ HT : ${tiennent.map((t) => t.code).join(", ")} font tenir la facture au ${dateRef} ; la mention imprimée « ${mention.forme} » nomme ${code}`
-              : `taux = TVA ÷ HT : seul taux du paramétrage au ${dateRef} qui fait tenir la facture, et qu'aucun mélange des autres ne donne`,
+          ...formuleDe(
+            ditParLaPersonne
+              ? phrase("jugement.f.taux_dit", { codes: codesQuiTiennent, date: dateRef, code })
+              : mention
+                ? phrase("jugement.f.taux_mention", {
+                    codes: codesQuiTiennent,
+                    date: dateRef,
+                    mention: mention.forme,
+                    code,
+                  })
+                : phrase("jugement.f.taux_seul", { date: dateRef }),
+          ),
           operandes: {
             ht,
             tva: tva ?? "",
@@ -830,17 +842,20 @@ function normaliserLaLecture(l: LectureAJuger, r: ReferentielDuJugement): Result
               {
                 champ: "totals.vat",
                 valeur: depuisUniteMineure(0, lecture.decimales),
-                formule: "TVA = TTC − HT − droits",
+                ...formuleDe(phrase("jugement.f.tva_nulle")),
                 operandes: { ht, ttc },
               },
             ]
           : []),
       ],
-      raison: ditParLaPersonne
-        ? `${n.raison} ; le taux ${code} est celui que la personne a donné`
-        : mention
-          ? `${n.raison} ; le taux ${code} est nommé par la mention imprimée « ${mention.forme} »`
-          : `${n.raison} ; le taux ${code} est déduit de la TVA et de la base imprimées`,
+      ...raisonDite([
+        ...(n.dites ?? []),
+        ditParLaPersonne
+          ? phrase("jugement.m.taux_dit", { code })
+          : mention
+            ? phrase("jugement.m.taux_mention", { code, mention: mention.forme })
+            : phrase("jugement.m.taux_deduit", { code }),
+      ]),
     };
   }
   /*
@@ -904,7 +919,7 @@ function normaliserLaLecture(l: LectureAJuger, r: ReferentielDuJugement): Result
               {
                 champ: `lines[${i}].tax_code`,
                 valeur: codes[i]!,
-                formule: `taux de la ligne : seul partage des taux du paramétrage au ${dateRef} entre les lignes sans code qui fait tenir la TVA et le total imprimés`,
+                ...formuleDe(phrase("jugement.f.taux_de_la_ligne", { date: dateRef })),
                 operandes: {
                   base: basesImprimees[i] ?? "",
                   tva: tvaImprimee ?? "",
@@ -917,21 +932,14 @@ function normaliserLaLecture(l: LectureAJuger, r: ReferentielDuJugement): Result
       return {
         ...n,
         deduits,
-        raison: `${n.raison} ; les taux des lignes sans code sont déduits de la TVA et du total imprimés`,
+        ...raisonDite([...(n.dites ?? []), phrase("jugement.m.taux_des_lignes")]),
       };
     }
     if (trouve.issue === "aucun")
-      return rien(
-        `taux de TVA à préciser : aucun partage des taux du paramétrage au ${dateRef} entre les lignes sans code ne fait tenir la TVA et le total imprimés`,
-        devise,
-      );
-    if (trouve.issue === "plusieurs")
-      return rien(
-        `taux de TVA à préciser : plusieurs répartitions des taux entre les lignes sans code font tenir la TVA et le total imprimés`,
-        devise,
-      );
+      return rien(phrase("jugement.m.partage_aucun", { date: dateRef }), devise);
+    if (trouve.issue === "plusieurs") return rien(phrase("jugement.m.partage_plusieurs"), devise);
     return rien(
-      `taux « ${sansTaux.tax_code ?? "—"} » inconnu du paramétrage au ${dateRef}`,
+      phrase("jugement.m.taux_inconnu", { code: sansTaux.tax_code ?? "—", date: dateRef }),
       devise,
     );
   }
@@ -1138,7 +1146,7 @@ export function jugerLaLecture(
  * valeur à écrire. Une analyse posée avant ce marqueur le porte NUL : elle
  * est périmée par définition.
  */
-export const REGLES_DU_JUGEMENT = "2026-12-25.0b7998a8fab2";
+export const REGLES_DU_JUGEMENT = "2026-12-26.29ce365ddcc4";
 
 /*
  * Les référentiels de MOTS que le jugement compare au texte imprimé, et que la
@@ -1277,9 +1285,14 @@ export async function rejugerLaPiece(
  * ni un type dont l'écriture se propose, ni une grille qui lit un taux de TVA (la facture
  * d'immobilisation). L'avoir en est : ses contrôles lui sont propres.
  */
+/** Le libellé d'un code du référentiel dans ses trois langues ; nul s'il en manque une. */
+const libelleParLangueSql = (ns: string, code: string): string =>
+  `(select jsonb_object_agg(l.locale, l.value) from ref.labels l
+     where l.ns = '${ns}' and l.key = ${code} having count(*) = 3)`;
+
 async function grilleHorsFacture(db: Requete, pieceId: string): Promise<GrilleDeLaPiece | null> {
   const { rows } = await db.query<GrilleDeLaPiece>(
-    `select g.nom, g.document_type as type
+    `select g.nom, g.document_type as type, ${libelleParLangueSql("document_type", "g.document_type")} as libelle
        from ref.grilles g
        left join ref.document_types t on t.code = g.document_type
       where g.id = (select l.grille_id from capture.champs_lus l
@@ -1662,11 +1675,16 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
   );
 
   const [{ rows: types }, { rows: mentions }, { rows: semblables }, regles] = await Promise.all([
-    db.query<{ code: string; porte_ecriture: boolean }>(
-      `select code, porte_ecriture from ref.document_types`,
+    db.query<ContexteControle["typesDocument"][number]>(
+      `select t.code, t.porte_ecriture as "porteEcriture", ${libelleParLangueSql("document_type", "t.code")} as libelle
+         from ref.document_types t`,
     ),
-    db.query<{ code: string; label: string }>(
-      `select code, label from ref.mentions where pack_version_id = $1 and mandatory`,
+    db.query<ContexteControle["mentionsObligatoires"][number]>(
+      `select m.code,
+              coalesce(${libelleParLangueSql("mention", "m.code")},
+                       jsonb_build_object('en', m.label, 'ar', m.label))
+              || jsonb_build_object('fr', m.label) as libelle
+         from ref.mentions m where m.pack_version_id = $1 and m.mandatory`,
       [pack],
     ),
     db.query<{ id: string | null }>(`select app.doublon_probable_de($1, $2, $3, $4) as id`, [
@@ -1705,8 +1723,8 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
     ),
     droitsTaxables: new Set(fixes.filter((f) => f.taxable).map((f) => f.code)),
     tenant: { nom: org.name, identifiantFiscal: org.legal_id },
-    typesDocument: types.map((t) => ({ code: t.code, porteEcriture: t.porte_ecriture })),
-    mentionsObligatoires: mentions.map((m) => ({ code: m.code, libelle: m.label })),
+    typesDocument: types,
+    mentionsObligatoires: mentions,
     doublonProbable: semblables[0]?.id ?? null,
     change: null,
     formatDuMatricule,

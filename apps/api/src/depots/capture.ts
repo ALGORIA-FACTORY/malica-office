@@ -3262,7 +3262,8 @@ export const capture = {
   async journaliserAgent(
     db: Requete,
     input: {
-      tenantId: string;
+      /** Nul pour la seule carte fiscale, lue avant que son dossier existe. */
+      tenantId: string | null;
       agent: string;
       model: string;
       role: string;
@@ -3272,11 +3273,13 @@ export const capture = {
       tokensOut?: number | null;
       pieceId?: string | null;
       erreur?: string | null;
+      /** Coupé en route : la base estime les jetons que le fournisseur n'a pas dits. */
+      coupe?: boolean;
     },
   ): Promise<string | null> {
     const { rows } = await db.query<{ id: string | null }>(
       `select public.agents_run_log($1, $2, $3, $4, $5, $6::integer,
-                                    $7::integer, $8::integer, $9, $10) as id`,
+                                    $7::integer, $8::integer, $9, $10, $11) as id`,
       [
         input.tenantId,
         input.agent,
@@ -3288,6 +3291,7 @@ export const capture = {
         input.tokensOut ?? null,
         input.pieceId ?? null,
         input.erreur ?? null,
+        input.coupe ?? false,
       ],
     );
     return rows[0]?.id ?? null;

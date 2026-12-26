@@ -105,6 +105,7 @@ describe("l'adresse de l'encodeur du corpus", () => {
       tokensOut: 0,
       pieceId: null,
       erreur: null,
+      coupe: false,
     };
     for (const vecteur of [[1, 0, 0], [1]]) {
       const r = await encoder(vecteur);

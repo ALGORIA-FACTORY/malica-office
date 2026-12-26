@@ -414,6 +414,13 @@ describe("la carte et le PV ont un débit", { skip: !BASE_CONFIGUREE }, () => {
     const carte = r.corps["carte"] as Record<string, unknown>;
     assert.equal(carte["raison_sociale"], "SOCIETE D ESSAI SARL");
     assert.equal(carte["debut_activite"], "2026-01-01");
+    // Sans dossier, la dépense s'inscrit au nom de la personne.
+    const { rows } = await admin.query<{ status: string }>(
+      `select status from agents.agent_runs
+        where tenant_id is null and agent = 'malica.carte' and created_by = $1`,
+      [dirigeant.id],
+    );
+    assert.ok(rows.some((l) => l.status === "ok"));
   });
 
   it("carte : une réponse du désignateur illisible n'échoue pas la lecture du moteur", async () => {

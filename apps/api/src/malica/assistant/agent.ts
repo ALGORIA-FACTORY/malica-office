@@ -72,10 +72,17 @@ import type { ContexteConseil, SourceCitee } from "@malica/socle/ports/repositor
 
 import type { AppelApi } from "../appel-local.ts";
 import { coutDeLAppel, type UsageDeLAppel } from "../conseil/cite.ts";
+import { journaliserClaude } from "../journal-d-un-appel.ts";
+import { coupeEnRoute } from "../lecture/depense.ts";
 import type { ResultatDuConseilCite } from "../conseil/conseil-cite.ts";
 import { doitEtreRelue } from "../conseil/conseil.ts";
 import { lireLaChaine } from "../lecture/designation.ts";
-import { Assembleur, type BlocBrut, type ClientEnFlux } from "./claude-flux.ts";
+import {
+  Assembleur,
+  type BlocBrut,
+  type ClientEnFlux,
+  type MessageAssemble,
+} from "./claude-flux.ts";
 import {
   choisirLeModele,
   lireConfigurationAssistant,
@@ -435,43 +442,9 @@ function tourARenvoyer(content: readonly BlocBrut[]): BlocBrut[] {
 
 const USAGE_NUL: UsageDeLAppel = { entree: 0, sortie: 0, cacheLu: 0, cacheEcrit: 0 };
 
-async function journaliser(
-  api: AppelApi,
-  input: {
-    tenantId: string;
-    modele: string;
-    usage: UsageDeLAppel;
-    latencyMs: number;
-    erreur: string | null;
-  },
-): Promise<void> {
-  const lignes: Array<{ role: string; tokensIn: number; tokensOut: number }> = [
-    { role: "chat", tokensIn: input.usage.entree, tokensOut: input.usage.sortie },
-  ];
-  if (input.usage.cacheLu > 0)
-    lignes.push({ role: "cache", tokensIn: input.usage.cacheLu, tokensOut: 0 });
-  if (input.usage.cacheEcrit > 0) {
-    lignes.push({ role: "cache_ecriture", tokensIn: input.usage.cacheEcrit, tokensOut: 0 });
-  }
-  for (const l of lignes) {
-    await api
-      .rpc("capture", "journaliserAgent", [
-        {
-          tenantId: input.tenantId,
-          agent: AGENT_ASSISTANT,
-          model: input.modele,
-          role: l.role,
-          status: input.erreur ? "error" : "ok",
-          latencyMs: l.role === "chat" ? input.latencyMs : 0,
-          tokensIn: l.tokensIn,
-          tokensOut: l.tokensOut,
-          pieceId: null,
-          erreur: input.erreur ? input.erreur.slice(0, 500) : null,
-        },
-      ])
-      .catch(() => null);
-  }
-}
+/** La réponse avait commencé, ou un délai l'a coupée : elle est due, et sa sortie n'est pas dite. */
+const coupeEnCours = (m: MessageAssemble, e: unknown): boolean =>
+  (m.model !== null && m.stopReason === null) || coupeEnRoute(e);
 
 /** Une panne de Claude AVANT tout mot montré : le repli peut encore répondre. */
 class PanneAvantLePremierMot extends Error {
@@ -803,12 +776,14 @@ async function converser(
       liberer();
     } catch (e) {
       const m = assembleur.message();
-      await journaliser(api, {
+      await journaliserClaude(api, {
         tenantId: q.tenantId,
+        agent: AGENT_ASSISTANT,
         modele: choix.modele,
         usage: m.usage,
         latencyMs: maintenant() - debutAppel,
         erreur: e instanceof Error ? e.message : String(e),
+        coupe: coupeEnCours(m, e),
       });
       if (
         fournisseur === "claude" &&
@@ -823,12 +798,14 @@ async function converser(
 
     const m = assembleur.message();
     modeleRendu = m.model ?? choix.modele;
-    await journaliser(api, {
+    await journaliserClaude(api, {
       tenantId: q.tenantId,
+      agent: AGENT_ASSISTANT,
       modele: choix.modele,
       usage: m.usage,
       latencyMs: maintenant() - debutAppel,
       erreur: null,
+      coupe: false,
     });
     usageTotal = {
       entree: usageTotal.entree + m.usage.entree,
@@ -1019,12 +996,14 @@ async function converser(
         assembleur.recevoir(ev);
       }
       const m = assembleur.message();
-      await journaliser(api, {
+      await journaliserClaude(api, {
         tenantId: q.tenantId,
+        agent: AGENT_ASSISTANT,
         modele: choix.modele,
         usage: m.usage,
         latencyMs: maintenant() - debutAppel,
         erreur: null,
+        coupe: false,
       });
       usageTotal = {
         entree: usageTotal.entree + m.usage.entree,
@@ -1042,12 +1021,15 @@ async function converser(
     } catch (e) {
       // La demande a échoué : la portée reste incertaine, et la réponse est
       // relue. L'échec se journalise — un appel payant ne disparaît pas.
-      await journaliser(api, {
+      const m = assembleur.message();
+      await journaliserClaude(api, {
         tenantId: q.tenantId,
+        agent: AGENT_ASSISTANT,
         modele: choix.modele,
-        usage: assembleur.message().usage,
+        usage: m.usage,
         latencyMs: maintenant() - debutAppel,
         erreur: e instanceof Error ? e.message : String(e),
+        coupe: coupeEnCours(m, e),
       }).catch(() => undefined);
     }
   }

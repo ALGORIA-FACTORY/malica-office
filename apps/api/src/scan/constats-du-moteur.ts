@@ -11,19 +11,20 @@
  * montant contredit lui-même (`drapeauxEnVigueur`).
  */
 import type { SortieDuSudoku } from "@malica/sudoku";
+import type { MessageKey } from "@malica/socle/messages-fr";
+import type { Phrase } from "@malica/socle/phrase";
 import type { ReadFlag } from "@malica/socle/ports/malica";
 import { depuisUniteMineure } from "@malica/socle/somme-decimale";
 
-/** Ce que chaque constat dit au cabinet ; `detail` porte les montants. */
+import { phrase } from "./dire-le-jugement.ts";
+
+/** Ce que chaque constat dit au cabinet, par sa clé ; `detail` porte les montants. */
 const MOTIFS = {
-  TOTAL_CONTREDIT: (d: string) => `Deux totaux imprimés se contredisent : ${d}. À vérifier.`,
-  LETTRES_CONTREDITES: (d: string) =>
-    `Le montant en lettres contredit le total en chiffres : ${d}. À vérifier.`,
-  LIGNES_EN_ECART: (d: string) =>
-    `La somme des lignes lues ne fait pas le total HT : ${d}. À vérifier.`,
-  MONTANT_NON_REPRIS: (d: string) =>
-    `Montant imprimé sous le total, non repris dans l'écriture : ${d}. À vérifier.`,
-} as const satisfies Partial<Record<ReadFlag["code"], (detail: string) => string>>;
+  TOTAL_CONTREDIT: "jugement.constat.total",
+  LETTRES_CONTREDITES: "jugement.constat.lettres",
+  LIGNES_EN_ECART: "jugement.constat.lignes",
+  MONTANT_NON_REPRIS: "jugement.constat.non_repris",
+} as const satisfies Partial<Record<ReadFlag["code"], MessageKey>>;
 
 type Drapeau = { readonly field?: unknown; readonly code?: unknown; readonly detail?: unknown };
 
@@ -120,8 +121,8 @@ export function drapeauxEnVigueur<T extends Drapeau>(
 export function reservesDesConstats(
   drapeaux: readonly Drapeau[] | null | undefined,
   donnes: readonly string[],
-): string[] {
+): Phrase[] {
   return drapeauxEnVigueur(drapeaux, donnes).flatMap((f) =>
-    estUnConstat(f.code) ? [MOTIFS[f.code](String(f.detail ?? ""))] : [],
+    estUnConstat(f.code) ? [phrase(MOTIFS[f.code], { detail: String(f.detail ?? "") })] : [],
   );
 }

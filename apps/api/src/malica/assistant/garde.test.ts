@@ -170,7 +170,13 @@ describe("le flux de Claude", () => {
     for (const e of ev) a.recevoir(e);
     const m = a.message();
     assert.equal(m.stopReason, "tool_use");
-    assert.deepEqual(m.usage, { entree: 10, sortie: 42, cacheLu: 90, cacheEcrit: 0 });
+    assert.deepEqual(m.usage, {
+      entree: 10,
+      sortie: 42,
+      cacheLu: 90,
+      cacheEcrit: 0,
+      recherches: 0,
+    });
     assert.deepEqual(m.content[0], { type: "thinking", thinking: "je", signature: "SIG" });
     assert.deepEqual(m.content[1], {
       type: "text",

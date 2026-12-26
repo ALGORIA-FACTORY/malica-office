@@ -50,7 +50,7 @@ import {
   type Acces,
 } from "./acces-fournisseur.ts";
 import { EFFORT, SORTIE_MAX_JETONS, envoyerAClaude } from "./claude.ts";
-import type { SurUsage, Usage } from "./depense.ts";
+import { coupeEnRoute, type SurUsage, type Usage } from "./depense.ts";
 import type { PorteDEnvoi } from "./envoi-externe.ts";
 import type { LecteurDeZonesParIa } from "./sudoku.ts";
 import { parseJsonLoose } from "./vision.ts";
@@ -483,6 +483,7 @@ export function lecteurDeZonesDeLaChaine(
     status: "ok" | "error",
     usage: Pick<UsageDesZones, "latencyMs" | "tokensIn" | "tokensOut">,
     erreur: string | null,
+    coupe = false,
   ) =>
     api
       .rpc<string | null>("capture", "journaliserAgent", [
@@ -497,6 +498,7 @@ export function lecteurDeZonesDeLaChaine(
           tokensOut: usage.tokensOut,
           pieceId: piece.pieceId,
           erreur,
+          coupe,
         },
       ])
       .catch((e: unknown) => {
@@ -547,6 +549,7 @@ export function lecteurDeZonesDeLaChaine(
           "error",
           { ...paye, latencyMs: Date.now() - debut },
           message(e),
+          coupeEnRoute(e),
         );
       }
     }
