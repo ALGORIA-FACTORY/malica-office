@@ -20,6 +20,8 @@ import type {
   CatalogueDeLaTour,
   ClientVuParLeSupport,
   DepenseIaDuMois,
+  EnvoisALEtranger,
+  NiveauDEnvoi,
   EtablissementDeLaTour,
   FiltreDuCatalogue,
   GabaritDeLaTour,
@@ -1280,12 +1282,12 @@ export const tour = {
     tenantId: string | null,
     niveau: string | null,
     motif: string,
-  ): Promise<string | null> {
-    const { rows } = await db.query<{ r: string | null }>(
+  ): Promise<NiveauDEnvoi> {
+    const { rows } = await db.query<{ r: NiveauDEnvoi }>(
       `select plateforme.envoi_lecture_regler($1, $2, $3) as r`,
       [tenantId, niveau, motif],
     );
-    return rows[0]?.r ?? null;
+    return rows[0]!.r;
   },
 
   /**
@@ -1592,6 +1594,14 @@ export const tour = {
   async depenseIaDuMois(db: Requete): Promise<DepenseIaDuMois> {
     const { rows } = await db.query<{ r: DepenseIaDuMois }>(
       `select plateforme.depense_ia_du_mois() as r`,
+    );
+    return rows[0]!.r;
+  },
+
+  /** Ce qui part vers un modèle extérieur : le réglage commun, et les dossiers réglés à part. */
+  async envois(db: Requete): Promise<EnvoisALEtranger> {
+    const { rows } = await db.query<{ r: EnvoisALEtranger }>(
+      `select plateforme.envois_lire() as r`,
     );
     return rows[0]!.r;
   },

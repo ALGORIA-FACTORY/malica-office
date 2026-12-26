@@ -109,6 +109,8 @@ function baseSimulee(
               jurisdiction: options.juridiction === undefined ? "TN" : options.juridiction,
             },
           ] as T;
+        case "conseil.exigerEnvoiDeTexte":
+          return [] as T;
         case "conseil.exigerBudget":
           return { depense: "0", plafond: "10" } as T;
         case "conseil.configurationCitee":

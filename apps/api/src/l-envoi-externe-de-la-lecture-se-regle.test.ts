@@ -105,6 +105,18 @@ describe("l'envoi externe de la lecture se règle", { skip: !ADMIN }, () => {
       assert.equal(await regler(m.a, null), "texte", "sans niveau, elle suit de nouveau le défaut");
       assert.equal(await lire(m.a), "texte");
 
+      // La tour lit le réglage commun, et ceux qui en ont un propre : la dernière décision vaut.
+      await sous(db, m.operateur);
+      await tour.reglerEnvoiDeLaLecture(db, m.b, "aucun", "épreuve");
+      const envois = await tour.envois(db);
+      assert.equal(envois.defaut.niveau, "texte");
+      const propres = envois.propres.filter((e) => [m.a, m.b].includes(e.organisation_id));
+      assert.deepEqual(
+        propres.map((e) => [e.organisation_id, e.nom, e.niveau]),
+        [[m.b, "PME de l'envoi externe", "aucun"]],
+        "la société rendue au défaut n'y est plus",
+      );
+
       await db.query("reset role");
       const { rows } = await db.query<{ n: number }>(
         `select count(*)::int as n from audit.event_log
@@ -276,6 +288,7 @@ describe("l'envoi externe de la lecture se règle", { skip: !ADMIN }, () => {
       );
       const { rows } = await db.query("select 1 from plateforme.reglages_envoi_lecture");
       assert.equal(rows.length, 0);
+      await refuse(db, () => tour.envois(db), /refus\.reserve\.plateforme/);
 
       await sous(db, m.operateur);
       const cas: Array<[string | null, string | null, string, RegExp]> = [

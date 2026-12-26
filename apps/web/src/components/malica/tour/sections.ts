@@ -18,6 +18,7 @@ import {
   FileSignature,
   FileText,
   Gauge,
+  Globe,
   KeyRound,
   LayoutGrid,
   LifeBuoy,
@@ -56,6 +57,7 @@ import { LeCatalogueDeReferences } from "./catalogue";
 import { LaChaineDeDesignation } from "./chaine-de-designation";
 import { LaLectureDesZones } from "./lecture-des-zones";
 import { LaConsigneDuConseil, LeReglageDuConseil } from "./conseil-cite";
+import { LEnvoiPourTous, LesEnvoisPropres } from "./envoi-a-l-etranger";
 import { DesignerLEmetteur } from "./emetteur";
 import { LaFacturationAutomatique } from "./facturation-automatique";
 import {
@@ -154,6 +156,11 @@ export const SECTIONS = {
       LaLectureDesZones,
     ],
   },
+  envoi: {
+    libelle: "tour.menu.envoi",
+    icone: Globe,
+    cartes: [LEnvoiPourTous, LesEnvoisPropres],
+  },
   conseil: {
     libelle: "tour.menu.conseil",
     icone: Scale,
@@ -242,7 +249,7 @@ export const MENU: ReadonlyArray<{ cle: string; libelle: MessageKey; entrees: En
     cle: "lecture",
     libelle: "tour.menu.lecture",
     entrees: (
-      ["suivi", "pannes", "nuit", "modeles", "conseil", "assistant", "compte"] as const
+      ["suivi", "pannes", "nuit", "modeles", "envoi", "conseil", "assistant", "compte"] as const
     ).map(deSection),
   },
 ];

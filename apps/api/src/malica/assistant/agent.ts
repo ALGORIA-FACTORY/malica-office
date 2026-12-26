@@ -71,6 +71,7 @@ import type { MessageKey } from "@malica/socle/messages";
 import type { ContexteConseil, SourceCitee } from "@malica/socle/ports/repositories";
 
 import type { AppelApi } from "../appel-local.ts";
+import { avantUnAppel, dossiersFermes } from "../avant-un-appel.ts";
 import { coutDeLAppel, type UsageDeLAppel } from "../conseil/cite.ts";
 import { journaliserClaude } from "../journal-d-un-appel.ts";
 import { coupeEnRoute } from "../lecture/depense.ts";
@@ -279,6 +280,8 @@ export interface DossierVerifie {
   };
   /** Les sociétés de la personne (même genre que le dossier), la société ouverte en tête. */
   societes?: ReadonlyArray<{ id: string; name: string; currency: string }>;
+  /** Combien de ses sociétés restent hors d'une comparaison : leur réglage ne laisse rien partir. */
+  societesFermees?: number;
 }
 
 function aujourdhuiATunis(maintenant: Date = new Date()): string {
@@ -301,15 +304,22 @@ export async function verifierLeDossier(api: AppelApi, tenantId: string): Promis
   if (!organisation) throw new Error("organisation introuvable ou non autorisée");
   // R4 : aucune juridiction par défaut.
   if (!organisation.jurisdiction) throw new Error("assistant.juridiction_absente");
-  await api.rpc("conseil", "exigerBudget", [tenantId]);
+  await avantUnAppel(api, tenantId);
+  const siennes = organisations.filter((o) => o.kind === organisation.kind);
+  const fermees = await dossiersFermes(
+    api,
+    siennes.map((o) => o.id),
+  );
   return {
     organisation,
     // Ses sociétés, telles que la base les lui reconnaît : c'est le seul périmètre
     // que « Toutes les sociétés » peut ouvrir. La société ouverte vient en premier.
-    societes: organisations
-      .filter((o) => o.kind === organisation.kind)
+    // Une société fermée à l'envoi n'y entre pas : ses chiffres partiraient au modèle.
+    societes: siennes
+      .filter((o) => !fermees.has(o.id))
       .sort((a, b) => Number(b.id === tenantId) - Number(a.id === tenantId))
       .map((o) => ({ id: o.id, name: o.name, currency: o.currency })),
+    societesFermees: fermees.size,
   };
 }
 
@@ -354,13 +364,20 @@ function contexteDuJour(
   locale: string,
   aujourdhui: string,
   question: string,
+  toutesLesSocietes: boolean,
 ): string {
   const o = d.organisation;
+  const fermees = toutesLesSocietes ? (d.societesFermees ?? 0) : 0;
   return [
     `Aujourd'hui : ${aujourdhui} (heure de Tunis).`,
     `Dossier ouvert : « ${o.name} » (${o.kind === "cabinet" ? "cabinet d'expertise comptable" : "société"}), juridiction ${o.jurisdiction}, devise ${o.currency}.`,
     `La personne qui parle y a le rôle : ${o.role}.`,
     `Langue de l'interface : ${LANGUES[locale] ?? LANGUES["fr"]}. Réponds dans la langue du message de la personne.`,
+    ...(fermees > 0
+      ? [
+          `Sociétés de la personne dont tu ne reçois rien, par leur réglage : ${fermees}. Si elle demande ses autres sociétés ou une comparaison, dis-lui que ${fermees === 1 ? "celle-ci manque" : "celles-ci manquent"}.`,
+        ]
+      : []),
     // Les résultats d'outils et les textes de loi arrivent en français : mesuré
     // le 11 novembre 2026, ils entraînaient la langue de la réponse une fois
     // sur trois. Quand le message est en arabe, c'est dit ici, en toutes lettres.
@@ -615,7 +632,10 @@ async function converser(
   ];
   const system = [
     { type: "text", text: configuration.consigne.texte, cache_control: { type: "ephemeral" } },
-    { type: "text", text: contexteDuJour(dossier, q.locale, aujourdhui, q.question) },
+    {
+      type: "text",
+      text: contexteDuJour(dossier, q.locale, aujourdhui, q.question, q.toutesLesSocietes === true),
+    },
   ];
   const historique = passe.slice(-2 * reglage.tours_transmis);
   while (historique[0]?.role === "assistant") historique.shift();
