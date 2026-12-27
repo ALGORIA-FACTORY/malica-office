@@ -107,6 +107,9 @@ const regler = (db: pg.PoolClient, a: Modele, b: Modele, motif = "Essai") =>
   tour.reglerSecours(db, [GOOGLE, modele(a), modele(b)], motif) as Promise<EtatDesSecours>;
 const secours = (db: pg.PoolClient) => tour.secours(db) as Promise<EtatDesSecours>;
 
+const repondent = (db: pg.PoolClient, fournisseurs: string[]) =>
+  db.query("select plateforme.conversation_regler($1, 'Essai')", [fournisseurs]);
+
 const chaine = async (db: pg.PoolClient) => lireLaChaine(await capture.chaineDeDesignation(db));
 
 describe("la chaîne de désignation, en base", { skip: !ADMIN }, () => {
@@ -134,7 +137,7 @@ describe("la chaîne de désignation, en base", { skip: !ADMIN }, () => {
     });
   });
 
-  it("Google se choisit dans la tour, avec son accès ; l'assistant l'ajoute à Claude et DeepSeek", async () => {
+  it("Google se choisit dans la tour, avec son accès ; l'assistant ne l'ajoute que sur un choix à part", async () => {
     await aBlanc(async (db, m) => {
       const assistant = async () =>
         lireLaChaine(await conseil.chaineDeLAssistant(db)).map((x) => [
@@ -164,6 +167,11 @@ describe("la chaîne de désignation, en base", { skip: !ADMIN }, () => {
           google.gemini!.url,
           /googleapis\.com\/.*gemini-3\.5-flash-lite:generateContent$/,
         );
+        assert.deepEqual(await assistant(), avant, "lire une pièce n'est pas répondre");
+
+        await sous(db, m.operateur);
+        await repondent(db, ["anthropic", "deepseek", "vertex-eu"]);
+        await sous(db, m.dirigeant, true);
         const apres = await assistant();
         assert.deepEqual(
           apres.filter((x) => x[0] !== "vertex-eu"),
@@ -174,8 +182,32 @@ describe("la chaîne de désignation, en base", { skip: !ADMIN }, () => {
           apres.filter((x) => x[0] === "vertex-eu"),
           [["vertex-eu", "gemini-3.5-flash-lite", google.gemini!.url]],
         );
+
+        // Un autre réglage du conseil ne défait pas ce choix ; l'arrêt de Google, si.
+        await sous(db, m.operateur);
+        await db.query("select plateforme.conseil_lecture_regler(4, 60000, 'Essai')");
+        await sous(db, m.dirigeant, true);
+        assert.deepEqual(await assistant(), apres);
+        await sous(db, m.operateur);
+        const arrete = { ...gemini, en_marche: false };
+        await (rang === 1 ? regler(db, arrete, autre) : regler(db, autre, arrete));
+        await sous(db, m.dirigeant, true);
+        assert.deepEqual(await assistant(), avant, "arrêté dans la tour, Google ne répond plus");
         await db.query("rollback to savepoint rang");
       }
+    });
+  });
+
+  it("qui répond dans la conversation : la plateforme seule, et un fournisseur connu", async () => {
+    await aBlanc(async (db, m) => {
+      await sous(db, m.dirigeant);
+      assert.equal((await refus(db, () => repondent(db, ["anthropic"])))?.code, "42501");
+      await sous(db, m.operateur);
+      assert.match(
+        (await refus(db, () => repondent(db, ["anthropic", "inconnu"])))!.message,
+        /refus\.designation\.modele_sans_tarif/,
+      );
+      assert.equal((await refus(db, () => repondent(db, [])))?.code, "23514");
     });
   });
 
