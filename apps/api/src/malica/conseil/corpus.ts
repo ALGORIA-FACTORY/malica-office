@@ -393,6 +393,8 @@ export async function parametresPour(
   ]);
 }
 
+/** Un numéro d'article, y compris inséré par un tiret (« 6-4 » du code du travail). */
+const NUMERO = "\\d{1,4}(?:-\\d{1,2}(?!\\d))?";
 const RANG_LATIN = "bis|ter|quater|quinquies|sexies|septies|octies|nonies|decies";
 
 /** Le rang d'un article inséré, tel que l'arabe l'écrit : « الفصل 13 مكرر » est l'article 13 bis. */
@@ -411,13 +413,13 @@ const RANG_ARABE: Readonly<Record<string, string>> = {
  */
 export function numerosEcrits(question: string): string[] {
   const trouves = new Set<string>();
-  const motif = new RegExp(`\\bart(?:icle)?s?\\.?\\s*(\\d{1,4})(?:\\s+(${RANG_LATIN})\\b)?`, "gi");
+  const motif = new RegExp(`\\bart(?:icle)?s?\\.?\\s*(${NUMERO})(?:\\s+(${RANG_LATIN})\\b)?`, "gi");
   for (const m of question.matchAll(motif)) {
     trouves.add(m[2] ? `${m[1]} ${m[2].toLowerCase()}` : m[1]!);
   }
   const chiffres = question.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x0660));
   const rangs = Object.keys(RANG_ARABE).join("|");
-  const enArabe = new RegExp(`(?:فصل|فصول)\\s+(?:عدد\\s+)?(\\d{1,4})(?:\\s+(${rangs}))?`, "g");
+  const enArabe = new RegExp(`(?:فصل|فصول)\\s+(?:عدد\\s+)?(${NUMERO})(?:\\s+(${rangs}))?`, "g");
   for (const m of chiffres.matchAll(enArabe)) {
     trouves.add(m[2] ? `${m[1]} ${RANG_ARABE[m[2]]}` : m[1]!);
   }
