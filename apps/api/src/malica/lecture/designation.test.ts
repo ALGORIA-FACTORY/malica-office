@@ -184,6 +184,64 @@ describe("la chaîne de désignation", () => {
 
 /* ------------------------------------------------------------ LE CLIENT CLAUDE */
 
+describe("Google dans la file (27 décembre 2026) : à la place que la tour lui donne", () => {
+  /** La file jouée : qui a été appelé, dans l'ordre, et l'issue. */
+  const jouer = async (
+    rang: number,
+    o: { trouve?: boolean; pannes?: string[]; claudeEpuise?: boolean } = {},
+  ) => {
+    const a = appelant(new Set(o.pannes));
+    const issue = await designerEnChaine({
+      chaine: [maillon(1, "anthropic", o.claudeEpuise), maillon(2, "deepseek")],
+      appeler: a.appeler,
+      lecteur: {
+        rang,
+        relire: async () => {
+          a.appels.push("google");
+          return (o.trouve ?? true) ? "sa lecture" : null;
+        },
+      },
+    });
+    return { appels: a.appels, issue: issue.issue };
+  };
+
+  it("premier : il relit avant tout modèle ; retenue, sa lecture arrête la file", async () => {
+    assert.deepEqual(await jouer(1), { appels: ["google"], issue: "relue" });
+    assert.deepEqual(await jouer(1, { trouve: false }), {
+      appels: ["google", "anthropic"],
+      issue: "designee",
+    });
+  });
+
+  it("deuxième : après Claude, et seulement s'il a échoué ou fini son budget", async () => {
+    assert.deepEqual((await jouer(2)).appels, ["anthropic"]);
+    assert.deepEqual((await jouer(2, { pannes: ["anthropic"] })).appels, ["anthropic", "google"]);
+    assert.deepEqual((await jouer(2, { claudeEpuise: true })).appels, ["google"]);
+    assert.deepEqual((await jouer(2, { claudeEpuise: true, trouve: false })).appels, [
+      "google",
+      "deepseek",
+    ]);
+  });
+
+  it("troisième : après les deux", async () => {
+    assert.deepEqual(await jouer(3, { pannes: ["anthropic", "deepseek"] }), {
+      appels: ["anthropic", "deepseek", "google"],
+      issue: "relue",
+    });
+  });
+
+  it("il ne relit qu'une fois, et sans modèle il reste seul", async () => {
+    let fois = 0;
+    const issue = await designerEnChaine({
+      chaine: [],
+      appeler: () => assert.fail("aucun modèle"),
+      lecteur: { rang: 2, relire: async () => ((fois += 1), null) },
+    });
+    assert.equal(fois, 1);
+    assert.equal(issue.issue, "arretee");
+  });
+});
+
 describe("le client Claude", () => {
   it("sans clé, il échoue comme une panne, sans rien envoyer", async () => {
     let appele = false;

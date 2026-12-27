@@ -83,7 +83,7 @@ function montantEnUnites(brut: string, decimales: number): string | { refus: str
   return `${m[1]}${frac}`.replace(/^0+(?=\d)/u, "");
 }
 
-function normaliser(
+export function normaliser(
   champ: ChampDeGrille,
   brut: string,
   regles: ReglesDeLecture,

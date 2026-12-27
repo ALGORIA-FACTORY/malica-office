@@ -19,11 +19,11 @@
  *
  * Aucune valeur ne vient d'un modèle (R2) : ce que le moteur rend cite les jetons qui le portent.
  *
- * ================================================== LE DÉSIGNATEUR, EN DÉPARTAGE SEULEMENT
+ * ================================================== LES IA DE SECOURS, POUR CE QUI MANQUE
  *
- * Quand la clé DeepSeek est là, et seulement pour les champs que le moteur a laissés vides, le
- * désignateur peut encore désigner un EMPLACEMENT du plan — jamais une valeur, jamais un régime.
- * Son échec n'échoue pas la lecture : il laisse le champ vide, comme sans lui.
+ * Seulement pour ce que le moteur a laissé vide, et dans l'ordre que la tour règle (27 décembre
+ * 2026) : Google relit la photo, un modèle désigne un EMPLACEMENT du plan — jamais une valeur,
+ * jamais un régime. Leur échec n'échoue pas la lecture : il laisse le champ vide, comme sans eux.
  *
  * ============================================ LE RÉGIME EST UN CODE, PAS UN MOT
  *
@@ -50,13 +50,18 @@ import { lettreDeControle, normaliserMatricule } from "@malica/socle/matricule";
 import type { DeviseLue } from "@malica/socle/montant-imprime";
 import { comparable } from "@malica/socle/mot-comparable";
 
-import { callDeepSeek, type DeepSeekResult } from "../conseil/deepseek.ts";
 import {
   relireLesCasesDuMatricule,
   type CasesDuMatricule,
   type Relire,
 } from "./cases-de-la-carte.ts";
-import type { Depense, Usage } from "./depense.ts";
+import { Depense } from "./depense.ts";
+import {
+  designerEnChaine,
+  ReponseInutilisable,
+  type MaillonDeDesignation,
+  type ReponseDeDesignation,
+} from "./designation.ts";
 import { RIEN_NE_PART, type PorteDEnvoi } from "./envoi-externe.ts";
 import { lireLaPieceTypee } from "./hors-facture/lecture-typee.ts";
 import { relireDesCellules } from "./paddle.ts";
@@ -64,8 +69,10 @@ import { jetonsDuSudoku, resoudreLaPiece, type ContexteDuSudoku } from "./sudoku
 import { resolveFromTokenPlan, type FieldCitation, type ReadFlag } from "./token-plan.ts";
 import type { LecteurGoogle } from "./google-docai.ts";
 import {
+  interroger,
   octetsDuDataUrl,
   parseJsonLoose,
+  planPourLeModele,
   relever,
   toRef,
   type Lecteur,
@@ -367,9 +374,7 @@ async function relireLeMatricule(
   relire: Relire,
 ): Promise<CarteSurLePlan> {
   const page = releve.pages?.[0];
-  const discordante = lue.flags.some(
-    (f) => f.field === "matricule_fiscal" && f.code === "LETTRE_DE_CONTROLE_DISCORDANTE",
-  );
+  const discordante = matriculeDiscordant(lue);
   const seuil = contexte.pack.confiance_du_caractere;
   if (!cases || !page || seuil === undefined) return lue;
   if (lue.carte.matricule_fiscal !== null && !discordante) return lue;
@@ -505,73 +510,56 @@ sept chiffres.
 
 N'invente aucun champ. Une carte illisible se rend entièrement à null : c'est une réponse.`;
 
-/**
- * Le départage : le désignateur désigne les champs vides, la valeur se relit au plan. Toute
- * panne (réseau, réponse illisible) rend la carte telle que le moteur l'a lue.
- */
-type NoterLeDepartage = (
-  resultat: DeepSeekResult | null,
-  erreur?: unknown,
-  usage?: Usage,
-) => Promise<void>;
+/** Rien ne manque : tout champ de la fiche est lu, et la lettre du matricule n'est pas contredite. */
+const estComplete = (lue: CarteSurLePlan): boolean =>
+  lue.vides.length === 0 && !matriculeDiscordant(lue);
 
-async function departager(
+const matriculeDiscordant = (lue: CarteSurLePlan): boolean =>
+  lue.flags.some(
+    (f) => f.field === "matricule_fiscal" && f.code === "LETTRE_DE_CONTROLE_DISCORDANTE",
+  );
+
+/**
+ * Compléter la lecture par une seconde, de Google : elle ne remplit que ce qui manque, et le
+ * matricule que sa lettre contredit. Ce que notre lecteur a lu ne bouge pas.
+ */
+function completer(lue: CarteSurLePlan, seconde: CarteSurLePlan): CarteSurLePlan {
+  const aPrendre = new Set<string>(
+    lue.vides.filter((c) => c !== "etablissement" && seconde.carte[c] !== null),
+  );
+  if (matriculeDiscordant(lue)) aPrendre.add("matricule_fiscal");
+  if (matriculeDiscordant(seconde) || seconde.carte.matricule_fiscal === null)
+    aPrendre.delete("matricule_fiscal");
+  for (const regime of ["regime_imposition", "regime_tva"] as const)
+    if (lue.carte[regime] === null && seconde.carte[regime] !== null) aPrendre.add(regime);
+  if (aPrendre.size === 0) return lue;
+  const pris = <T extends { field: string }>(avant: readonly T[], apres: readonly T[]): T[] => [
+    ...avant.filter((x) => !aPrendre.has(x.field)),
+    ...apres.filter((x) => aPrendre.has(x.field)),
+  ];
+  return {
+    ...lue,
+    carte: {
+      ...lue.carte,
+      ...Object.fromEntries(Object.entries(seconde.carte).filter(([champ]) => aPrendre.has(champ))),
+    },
+    citations: pris(lue.citations, seconde.citations),
+    flags: pris(lue.flags, seconde.flags),
+    vides: lue.vides.filter((c) => !aPrendre.has(c)),
+  };
+}
+
+/** Les champs vides qu'un modèle a désignés, relus au plan. Aucun : `null`, il n'a pas départagé. */
+function departager(
   tokens: readonly PageToken[],
   lue: CarteSurLePlan,
   contexte: ContexteDuSudoku,
-  cle: string,
-  noter: NoterLeDepartage | undefined,
-  envoi: PorteDEnvoi,
-): Promise<{ lue: CarteSurLePlan; passe: DeepSeekResult | null }> {
-  const demandes: ChampDesigne[] = [...lue.vides, "etablissement"];
-  const plan = tokens
-    .map(
-      (t) =>
-        `${t.page}.${t.ordinal}\t${t.x0.toFixed(3)},${t.y0.toFixed(3)},${t.x1.toFixed(3)},${t.y1.toFixed(3)}\t${t.text}`,
-    )
-    .join("\n")
-    .slice(0, 60_000);
-  let passe: DeepSeekResult;
-  // Une réponse vide ou illisible se paie aussi : sa consommation part au journal avec l'erreur.
-  let usage: Usage | undefined;
-  try {
-    passe = await envoi.envoyer("texte", () =>
-      callDeepSeek({
-        apiKey: cle,
-        role: "reasoner",
-        surUsage: (u) => (usage = u),
-        messages: [
-          { role: "system", content: SYSTEM_CARTE },
-          {
-            role: "user",
-            content:
-              `Champs à désigner : ${demandes.join(", ")}\n\n` +
-              `Plan de tokens — une ligne par mot, colonnes séparées par une tabulation :\n` +
-              `page.ordinal\tx0,y0,x1,y1\ttexte\n` +
-              `Les coordonnées sont normalisées entre 0 et 1, l'origine en haut à gauche : deux mots ` +
-              `de même y appartiennent à la même ligne imprimée, et x croît de gauche à droite.\n\n${plan}`,
-          },
-        ],
-      }),
-    );
-  } catch (erreur) {
-    await noter?.(null, erreur, usage).catch(() => undefined);
-    console.error("[carte] départage indisponible : la lecture du moteur est rendue", erreur);
-    return { lue, passe: null };
-  }
-  await noter?.(passe).catch(() => undefined);
-  // Une réponse coupée ne désigne pas : la lecture du moteur est rendue.
-  if (passe.coupee) return { lue, passe };
-  let refs: Record<ChampDesigne, TokenRef | null>;
-  try {
-    refs = designationDeLaCarte(parseJsonLoose(passe.answer));
-  } catch {
-    return { lue, passe };
-  }
+  refs: Record<ChampDesigne, TokenRef | null>,
+): CarteSurLePlan | null {
   const carte: CarteLue = { ...lue.carte };
   const citations = [...lue.citations];
   let flags = [...lue.flags];
-  for (const champ of demandes) {
+  for (const champ of champsADepartager(lue)) {
     const ref = refs[champ];
     if (!ref) continue;
     const r = resolveFromTokenPlan(
@@ -591,10 +579,80 @@ async function departager(
     } else carte[champ] = r.value;
     if (r.citation) citations.push(r.citation);
   }
-  return {
-    lue: { carte, citations, flags, vides: lue.vides.filter((c) => carte[c] === null) },
-    passe,
-  };
+  const vides = lue.vides.filter((c) => carte[c] === null);
+  return vides.length < lue.vides.length ? { ...lue, carte, citations, flags, vides } : null;
+}
+
+const champsADepartager = (lue: CarteSurLePlan): ChampDesigne[] => [...lue.vides, "etablissement"];
+
+/**
+ * LES IA DE SECOURS, DANS L'ORDRE DE LA TOUR (27 décembre 2026) : il manque un champ à la carte.
+ * Google relit la photo, un modèle désigne sur le texte lu ; celui qui échoue passe la main. Toute
+ * panne rend la carte telle que le moteur l'a lue.
+ */
+async function secourir(
+  premiere: CarteSurLePlan,
+  releve: Releve,
+  s: {
+    contexte: ContexteDuSudoku;
+    envoi: PorteDEnvoi;
+    depense: Depense;
+    chaine: () => Promise<readonly MaillonDeDesignation[]>;
+    appeler?: Parameters<typeof interroger>[0]["appeler"];
+    /** Lire la photo par Google, quand il peut la lire. */
+    google: { rang: number; lire: () => Promise<CarteSurLePlan> } | null;
+  },
+): Promise<{ lue: CarteSurLePlan; passe: ReponseDeDesignation | null; modele: string | null }> {
+  let lue = premiere;
+  const { google } = s;
+  try {
+    const issue = await designerEnChaine<ReponseDeDesignation, true>({
+      chaine: lue.vides.length > 0 && s.envoi.permet("texte") ? await s.chaine() : [],
+      appeler: (maillon) =>
+        interroger({
+          envoi: s.envoi,
+          depense: s.depense,
+          appeler: s.appeler,
+          // L'invite se compose au tour du maillon : Google a pu remplir des champs entre-temps.
+          invite: {
+            system: SYSTEM_CARTE,
+            user:
+              `Champs à désigner : ${champsADepartager(lue).join(", ")}\n\n` +
+              `Plan de tokens — une ligne par mot, colonnes séparées par une tabulation :\n` +
+              `page.ordinal\tx0,y0,x1,y1\ttexte\n` +
+              `Les coordonnées sont normalisées entre 0 et 1, l'origine en haut à gauche : deux mots ` +
+              `de même y appartiennent à la même ligne imprimée, et x croît de gauche à droite.\n\n${planPourLeModele(releve.tokens)}`,
+          },
+          lire: (r) => {
+            const refs = designationDeLaCarte(parseJsonLoose(r.answer));
+            const mieux = departager(releve.tokens, lue, s.contexte, refs);
+            if (!mieux) throw new ReponseInutilisable("aucun champ désigné");
+            lue = mieux;
+            return r;
+          },
+        })(maillon),
+      ...(google
+        ? {
+            lecteur: {
+              rang: google.rang,
+              relire: async () => {
+                try {
+                  lue = completer(lue, await google.lire());
+                } catch (erreur) {
+                  console.error("[carte] Google n'a pas relu : la suite de la file", erreur);
+                }
+                return estComplete(lue) ? true : null;
+              },
+            },
+          }
+        : {}),
+    });
+    if (issue.issue === "designee")
+      return { lue, passe: issue.reponse, modele: issue.maillon.modele };
+  } catch (erreur) {
+    console.error("[carte] départage indisponible : la lecture du moteur est rendue", erreur);
+  }
+  return { lue, passe: null, modele: null };
 }
 
 export async function lireCarteFiscale(params: {
@@ -605,16 +663,15 @@ export async function lireCarteFiscale(params: {
   regimes: readonly RegimeDisponible[];
   /** La grille de la carte et la devise du pack, au jour de la lecture. */
   contexte: ContexteDeLaCarte;
-  /**
-   * Reçoit l'appel au désignateur, réussi ou non, pour le journal des agents. Absent, rien
-   * n'est journalisé.
-   */
-  noter?: NoterLeDepartage;
-  /** Où se notent les relevés payés chez le modèle de vision ; l'appelant les journalise. */
+  /** Les modèles de secours, dans l'ordre de la tour (`lireLaChaine`). Absent : aucun. */
+  chaine?: () => Promise<readonly MaillonDeDesignation[]>;
+  /** L'appel d'un maillon ; les épreuves le simulent. */
+  appeler?: Parameters<typeof interroger>[0]["appeler"];
+  /** Où se notent les appels payés, relevés et modèles ; l'appelant les journalise. */
   depense?: Depense;
   /** Ce qui peut partir chez un fournisseur extérieur (`envoi-externe.ts`). Absent : rien. */
   envoi?: PorteDEnvoi;
-  /** Le lecteur Google en marche (`google-docai.ts`) : il tient la place de Qwen. */
+  /** Le lecteur Google en marche (`google-docai.ts`), à sa place parmi les IA de secours. */
   google?: LecteurGoogle;
   /** Le port de la relecture des cases (`relireDesCellules`) ; les épreuves le simulent. */
   relire?: Relire;
@@ -622,9 +679,9 @@ export async function lireCarteFiscale(params: {
   const debut = Date.now();
   const envoi = params.envoi ?? RIEN_NE_PART;
 
-  let releve: Releve;
-  try {
-    releve = await relever({
+  const depense = params.depense ?? new Depense();
+  const lireLaPhoto = (seconde?: Releve) =>
+    relever({
       dataUrl: params.dataUrl,
       mime: params.mime ?? "image/jpeg",
       ...(params.bytes ? { bytes: params.bytes } : {}),
@@ -639,8 +696,12 @@ export async function lireCarteFiscale(params: {
       ...(params.contexte.contexte.cadrerLaFeuille ? { cadrer: true } : {}),
       envoi,
       ...(params.google ? { google: params.google } : {}),
-      ...(params.depense ? { depense: params.depense } : {}),
+      depense,
+      ...(seconde ? { sansPaddle: true, appui: seconde } : {}),
     });
+  let releve: Releve;
+  try {
+    releve = await lireLaPhoto();
   } catch (erreur) {
     /*
      * Un code de lecture (la photo illisible, trop dense, trop longue) passe tel quel : l'écran
@@ -665,18 +726,27 @@ export async function lireCarteFiscale(params: {
     params.relire ?? relireDesCellules,
   );
 
-  const cle = process.env["DEEPSEEK_API_KEY"]?.trim();
-  let passe: DeepSeekResult | null = null;
-  if (cle && lue.vides.length > 0 && envoi.permet("texte")) {
-    ({ lue, passe } = await departager(
-      tokens,
-      lue,
-      params.contexte.contexte,
-      cle,
-      params.noter,
+  const { google } = params;
+  let passe: ReponseDeDesignation | null = null;
+  let modele: string | null = null;
+  if (!estComplete(lue))
+    ({ lue, passe, modele } = await secourir(lue, releve, {
+      contexte: params.contexte.contexte,
       envoi,
-    ));
-  }
+      depense,
+      chaine: params.chaine ?? (async () => []),
+      appeler: params.appeler,
+      google:
+        google && releve.lecteur === "paddle" && google.disponible() && envoi.permet("image")
+          ? {
+              rang: google.rang,
+              lire: async () => {
+                const second = await lireLaPhoto(releve);
+                return lireLaCarteSurLePlan(second.tokens, params.contexte, params.regimes, second);
+              },
+            }
+          : null,
+    }));
 
   const { carte, flags } = lue;
 
@@ -696,7 +766,7 @@ export async function lireCarteFiscale(params: {
     flags,
     valid: parsed.success,
     // Le modèle qui a départagé, sinon le lecteur qui a relevé : jamais un nom inventé.
-    model: passe?.model ?? (releve.source || lecteur),
+    model: modele ?? (releve.source || lecteur),
     latencyMs: Date.now() - debut,
     tokensIn: (releve.tokensIn ?? 0) + (passe?.tokensIn ?? 0) || null,
     tokensOut: (releve.tokensOut ?? 0) + (passe?.tokensOut ?? 0) || null,

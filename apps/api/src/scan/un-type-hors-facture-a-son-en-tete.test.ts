@@ -167,7 +167,15 @@ describe("un type hors facture a son en-tête", { skip: !BASE_CONFIGUREE }, () =
     assert.equal(p.dateDocument, "2026-06-23");
     assert.equal(p.typeLu, "pv_ago");
     assert.equal(p.total, null);
-    assert.equal(p.alerte ?? null, null, "un PV n'a pas de total à confirmer");
+    // Aucun total réclamé ; l'affectation du résultat n'est pas lue, et sa fiche le dit aussi.
+    assert.deepEqual(p.alerte, { code: "lue_en_partie", niveau: "confirmer" });
+    const complet = await pieceVideDeFacture();
+    await inscrire(complet, "pv_ago", [
+      ["denomination", nomDuDossier, "conforme"],
+      ["date_assemblee", "2026-06-23", "conforme"],
+      ["resultat_a_affecter", "49658681", "conforme"],
+    ]);
+    assert.equal((await dansLaListe(complet)).alerte ?? null, null);
   });
 
   it("une quittance lue : date, créancier, net reçu à la précision de la devise", async () => {

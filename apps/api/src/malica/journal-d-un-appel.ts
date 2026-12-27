@@ -156,25 +156,41 @@ export async function journaliserLEmpreinte(
   });
 }
 
-/** Les relevés d'une carte payés chez le modèle de vision, utiles ou perdus : une ligne chacun. */
+/** Les appels payés pour lire une carte (relevés, modèles), utiles ou perdus : une ligne chacun. */
 export async function journaliserDesReleves(
   api: AppelApi,
   tenantId: string | null,
   agent: string,
   releves: readonly AppelPaye[],
 ): Promise<void> {
-  for (const r of releves)
-    await inscrireAuJournal(api, {
+  for (const r of releves) {
+    const ligne = {
       tenantId,
       agent,
       model: r.modele,
       role: r.role,
-      status: r.perdu === null ? "ok" : "error",
+      status: r.perdu === null ? ("ok" as const) : ("error" as const),
       latencyMs: r.latencyMs,
       tokensIn: r.tokensIn,
       tokensOut: r.tokensOut,
       pieceId: null,
       erreur: r.perdu,
       coupe: r.coupe ?? false,
-    });
+    };
+    await inscrireAuJournal(api, ligne);
+    // Le cache du système de Claude se facture à part, à son tarif.
+    for (const [role, jetons] of [
+      ["cache", r.cache?.lus],
+      ["cache_ecriture", r.cache?.ecrits],
+    ] as const)
+      if (jetons)
+        await inscrireAuJournal(api, {
+          ...ligne,
+          role,
+          latencyMs: 0,
+          tokensIn: jetons,
+          tokensOut: null,
+          coupe: false,
+        });
+  }
 }

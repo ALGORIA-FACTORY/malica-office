@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, describe, it } from "node:test";
 
-import type { EtatDuLecteurGoogle } from "@malica/socle/ports/repositories";
+import type { EtatDesSecours, IaDeSecours } from "@malica/socle/ports/repositories";
 import pg from "pg";
 
 // Le registre d'abord : il charge les dépôts dans l'ordre que leurs imports croisés exigent.
@@ -75,7 +75,25 @@ async function refus(
   }
 }
 
-const etat = (db: pg.PoolClient) => tour.lecteurGoogle(db) as Promise<EtatDuLecteurGoogle>;
+type Google = Extract<IaDeSecours, { lecteur: "google" }>;
+const google = (e: EtatDesSecours) => e.ordre.find((x): x is Google => x.lecteur === "google")!;
+const etat = async (db: pg.PoolClient) => google((await tour.secours(db)) as EtatDesSecours);
+
+/** Régler Google seul : les deux modèles gardent leur réglage et leur ordre. */
+async function reglerGoogle(
+  db: pg.PoolClient,
+  en_marche: boolean,
+  pages_par_mois: number,
+  motif: string,
+): Promise<Google> {
+  const { ordre } = (await tour.secours(db)) as EtatDesSecours;
+  const regle = ordre.map((x) =>
+    x.lecteur === "google"
+      ? { lecteur: x.lecteur, en_marche, pages_par_mois }
+      : { ...x, plafond: String(x.plafond) },
+  );
+  return google((await tour.reglerSecours(db, regle, motif)) as EtatDesSecours);
+}
 
 describe("le lecteur Google, en base", { skip: !ADMIN }, () => {
   after(async () => {
@@ -91,7 +109,7 @@ describe("le lecteur Google, en base", { skip: !ADMIN }, () => {
       assert.deepEqual(rows[0], { en_marche: false, pages_par_mois: 1000, pages_gratuites: 1000 });
       // Arrêté par la tour, quel que soit le réglage de la base d'essai.
       await sous(db, m.operateur);
-      await tour.reglerLecteurGoogle(db, false, 1000, "Arrêt");
+      await reglerGoogle(db, false, 1000, "Arrêt");
       await sous(db, m.dirigeant, true);
       assert.equal(await capture.lecteurGoogle(db), null);
       assert.equal(await capture.reserverPagesGoogle(db, 1), false);
@@ -102,12 +120,7 @@ describe("le lecteur Google, en base", { skip: !ADMIN }, () => {
     await aBlanc(async (db, m) => {
       await sous(db, m.operateur);
       const { pages: deja } = await etat(db);
-      const e = (await tour.reglerLecteurGoogle(
-        db,
-        true,
-        deja + 3,
-        "Trois pages",
-      )) as EtatDuLecteurGoogle;
+      const e = await reglerGoogle(db, true, deja + 3, "Trois pages");
       assert.deepEqual([e.en_marche, e.pages_par_mois, e.epuise], [true, deja + 3, false]);
 
       await sous(db, m.dirigeant, true);
@@ -123,11 +136,11 @@ describe("le lecteur Google, en base", { skip: !ADMIN }, () => {
       await sous(db, m.operateur);
       assert.equal((await etat(db)).epuise, true);
       // Une limite relevée rouvre ; une limite baissée sous le compte ferme.
-      await tour.reglerLecteurGoogle(db, true, deja + 4, "Une de plus");
+      await reglerGoogle(db, true, deja + 4, "Une de plus");
       await sous(db, m.dirigeant, true);
       assert.equal(await capture.reserverPagesGoogle(db, 1), true);
       await sous(db, m.operateur);
-      await tour.reglerLecteurGoogle(db, true, 0, "Aucune");
+      await reglerGoogle(db, true, 0, "Aucune");
       await sous(db, m.dirigeant, true);
       assert.equal(await capture.reserverPagesGoogle(db, 1), false);
     });
@@ -161,26 +174,27 @@ describe("le lecteur Google, en base", { skip: !ADMIN }, () => {
     await aBlanc(async (db, m) => {
       await sous(db, m.operateur);
       const { pages } = await etat(db);
-      await tour.reglerLecteurGoogle(db, true, pages + 10, "Verrou");
+      await reglerGoogle(db, true, pages + 10, "Verrou");
+      const verrous = async () => {
+        await db.query("reset role");
+        const { rows } = await db.query<{ n: number }>(
+          `select count(*)::integer as n from pg_locks
+            where locktype = 'advisory' and granted and pid = pg_backend_pid()`,
+        );
+        return rows[0]!.n;
+      };
+      const avant = await verrous();
       await sous(db, m.dirigeant, true);
       assert.equal(await capture.reserverPagesGoogle(db, 1), true);
-      await db.query("reset role");
       // Une autre transaction attendrait celle-ci : le verrou est tenu jusqu'à sa fin.
-      const { rows } = await db.query<{ n: number }>(
-        `select count(*)::integer as n from pg_locks
-          where locktype = 'advisory' and granted and pid = pg_backend_pid()`,
-      );
-      assert.equal(rows[0]!.n, 1);
+      assert.equal(await verrous(), avant + 1);
     });
   });
 
   it("ne se règle et ne se voit que depuis la tour ; ne se réserve que par le serveur", async () => {
     await aBlanc(async (db, m) => {
       await sous(db, m.dirigeant);
-      for (const appel of [
-        () => tour.reglerLecteurGoogle(db, true, 5000, "x"),
-        () => tour.lecteurGoogle(db),
-      ])
+      for (const appel of [() => tour.reglerSecours(db, [], "x"), () => tour.secours(db)])
         assert.match((await refus(db, appel))!.message, /refus\.reserve\.plateforme/);
       for (const appel of [
         () => capture.reserverPagesGoogle(db, 1),
@@ -194,12 +208,15 @@ describe("le lecteur Google, en base", { skip: !ADMIN }, () => {
       for (const [n, motif] of [
         [-1, "x"],
         [100001, "x"],
-        [1000, "  "],
       ] as const)
         assert.match(
-          (await refus(db, () => tour.reglerLecteurGoogle(db, true, n, motif)))!.message,
+          (await refus(db, () => reglerGoogle(db, true, n, motif)))!.message,
           /refus\.google\.saisie/,
         );
+      assert.match(
+        (await refus(db, () => reglerGoogle(db, true, 1000, "  ")))!.message,
+        /refus\.secours\.saisie/,
+      );
       await sous(db, m.dirigeant, true);
       assert.match(
         (await refus(db, () => capture.reserverPagesGoogle(db, 0)))!.message,

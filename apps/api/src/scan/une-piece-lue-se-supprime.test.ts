@@ -152,6 +152,50 @@ describe("une pièce lue se supprime", { skip: !BASE_CONFIGUREE }, () => {
     assert.equal(await existe(id), true);
   });
 
+  it("une pièce déjà exportée se supprime, et l'export garde sa trace", async () => {
+    const id = await lueParRecette("exportee");
+    const { rows } = await admin.query<{ id: string }>(
+      `insert into collab.exports (tenant_id, format, du, au, lignes, taille_octets, empreinte, created_by)
+       values ($1, 'bibliotheque_zip', '2026-11-01', '2026-11-30', 1, 10, $2, $3) returning id`,
+      [org, "b".repeat(64), u.id],
+    );
+    const exporte = rows[0]!.id;
+    await admin.query(
+      `insert into collab.exports_pieces (export_id, piece_id, tenant_id) values ($1, $2, $3)`,
+      [exporte, id, org],
+    );
+    await assert.rejects(
+      admin.query(`delete from collab.exports_pieces where piece_id = $1`, [id]),
+      /R7|interdit/i,
+    );
+    await sousIdentiteDuServeur(u.id, (db) =>
+      executerRpc(db, { depot: "capture", methode: "supprimer", args: [id] }),
+    );
+    assert.equal(await existe(id), false, "la pièce est toujours là");
+    const trace = await admin.query(`select 1 from collab.exports where id = $1`, [exporte]);
+    assert.equal(trace.rows.length, 1);
+  });
+
+  /*
+   * Deux fois le même défaut (27 octobre et 27 décembre 2026) : une table née après, dont la clé
+   * suit la pièce et dont le garde refuse la cascade. La structure le dit pour toutes, d'avance.
+   */
+  it("aucune table qui suit une pièce n'en bloque la suppression", async () => {
+    const { rows } = await admin.query<{ t: string }>(
+      `select distinct c.conrelid::regclass::text as t
+         from pg_constraint c
+         join pg_trigger g on g.tgrelid = c.conrelid and not g.tgisinternal
+        where c.contype = 'f' and c.confrelid = 'capture.pieces'::regclass
+          and c.confdeltype in ('c', 'n') and g.tgfoid = 'app.deny_mutation'::regproc
+        order by 1`,
+    );
+    // Une réévaluation de change n'existe que sur une facture inscrite, que la porte refuse ou archive.
+    assert.deepEqual(
+      rows.map((r) => r.t),
+      ["socle.reevaluations_de_change"],
+    );
+  });
+
   it("hors effacement d'une pièce, l'exécution reste indélébile", async () => {
     const id = await lueParRecette("b");
     await tracer(id);

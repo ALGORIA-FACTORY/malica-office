@@ -27,12 +27,15 @@ export interface ReglageDuLecteurGoogle {
   url: string;
   modele: string;
   delai_ms: number;
+  /** Sa place parmi les trois IA de secours (`designerEnChaine`). */
+  rang: number;
   /** Ce qui reste de pages ce mois-ci : de quoi choisir un chemin, jamais de quoi envoyer. */
   restantes: number;
 }
 
 export interface LecteurGoogle {
   readonly modele: string;
+  readonly rang: number;
   /** Reste-t-il des pages, et Google ne nous a-t-il pas refusés depuis peu ? */
   disponible(): boolean;
   /** Réserver des pages avant de les envoyer. Faux : aucune ne part. */
@@ -291,6 +294,7 @@ export function creerLecteurGoogle(
   const jeton = deps.jeton ?? jetonDeLaMachine;
   return {
     modele: reglage.modele,
+    rang: reglage.rang,
     disponible: () => reglage.restantes > 0 && Date.now() >= suspenduJusqua,
     async reserver(pages) {
       // Sans jeton, rien ne partirait : aucune page ne se compte.

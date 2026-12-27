@@ -41,6 +41,8 @@ import { SourcesDeCapture } from "@/components/malica/sources-de-capture";
 import { useI18n, type MessageKey } from "@/i18n";
 import { libelleDuRefus } from "@/lib/champ-lisible";
 import { direUnRefus, texteDeLErreur } from "@/lib/erreur-lisible";
+import { ErreurApi } from "@/lib/transport/erreurs";
+import { LotInterrompu } from "@/lib/un-par-un";
 import { estAbandonne, estRefuse, repriseRefusee } from "@/lib/hors-ligne/file";
 import { EffacementReporte } from "@/lib/hors-ligne/vidage";
 import { nombre } from "@/lib/forfait";
@@ -821,16 +823,28 @@ function PmeCapturer() {
    * RETIRER UNE PIÈCE DU LOT (25 décembre 2026) : la vignette de l'étape 0, et la pièce non lue de
    * l'étape 3, qui n'avait aucune sortie. Supprimée si le Socle le permet ; sinon mise de côté
    * chez soi ; sinon elle quitte seulement ce lot. Dans les trois cas, elle ne revient pas ici.
+   *
+   * La base peut encore refuser ce que le Socle permettait (elle voit plus que l'écran : une carte
+   * qui justifie la fiche de la société, un exemple de recette). La pièce reste alors chez elle, la
+   * raison se dit, et elle quitte le lot (pilote du 27 décembre 2026 : elle n'avait aucune sortie).
    */
   const supprimer = useSupprimerEnLot(pme.tenantId);
   const retirer = useMutation({
     mutationFn: async (p: PieceLue) => {
-      if (supprimer.peut(p)) await supprimer.mutateAsync([p]);
-      else if (garder.peut(p)) await garder.mutateAsync([p]);
-      return p;
+      if (supprimer.peut(p)) {
+        try {
+          await supprimer.mutateAsync([p]);
+        } catch (e) {
+          const raison = e instanceof LotInterrompu ? e.cause : e;
+          if (!(raison instanceof ErreurApi && raison.statut < 500)) throw e;
+          return { p, refus: raison };
+        }
+      } else if (garder.peut(p)) await garder.mutateAsync([p]);
+      return { p, refus: null };
     },
-    onSuccess: async (p) => {
-      setErreur(null);
+    onSuccess: async ({ p, refus }) => {
+      if (refus) echoue(refus);
+      else setErreur(null);
       setPartante(null);
       setARetirer(null);
       setChoisie((c) => (c === p.id ? null : c));
@@ -838,7 +852,10 @@ function PmeCapturer() {
       const dernier = fige !== null && fige.every((id) => id === p.id);
       if (!dernier) sortirDuLot(p.id);
       await qc.invalidateQueries({ queryKey: clePiecesLues(pme.tenantId) });
-      if (dernier) void navigate({ to: "/pme" });
+      // La seule pièce du lot, refusée : l'écran reste, le temps de lire pourquoi.
+      if (dernier) {
+        if (!refus) void navigate({ to: "/pme" });
+      }
       // Plus rien n'a été lancé : ce qui reste se choisit à « Faire lire ».
       else if (etape === 3 && lancees.every((x) => x.id === p.id)) setEtape(2);
     },
