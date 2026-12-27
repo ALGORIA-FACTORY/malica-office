@@ -95,7 +95,7 @@ const ETATS: ReadonlyArray<{ etat: Exclude<Etat, "autre">; cle: MessageKey }> = 
 ];
 
 function etatDe(p: PieceLue): Etat {
-  if (p.declaration) return "deposee";
+  if (p.declaration?.recue) return "deposee";
   // Un reçu ou un justificatif ne se lit pas : il n'est jamais « non lu ».
   if (p.accompagne) return "autre";
   if (p.status === "capturee") return "nonLue";

@@ -406,7 +406,7 @@ function Bibliotheque() {
    * jamais une écriture.
    */
   const etatDe = (p: PieceLue) =>
-    p.declaration ? (
+    p.declaration?.recue ? (
       <span className="tag ok">
         <i aria-hidden />
         {t("cab.echeances.state.deposee")}
@@ -1105,7 +1105,7 @@ function TableauDuBureau({
               {t("pme.doc.compte", { count: filtrees.length })} ·{" "}
               {t("pme.home.dossier.faites", {
                 count: filtrees.filter(
-                  (p) => p.declaration || statutDeLaPieceLue(p) === "prise_en_charge",
+                  (p) => p.declaration?.recue || statutDeLaPieceLue(p) === "prise_en_charge",
                 ).length,
               })}
             </span>

@@ -4131,6 +4131,8 @@ export interface DeclarationDeLaPiece {
   mois: string;
   /** Le formulaire (`ref.grilles.code`), quand le référentiel le nomme. */
   grille: string | null;
+  /** Son PDF est enregistré : la déclaration est déposée. */
+  recue: boolean;
 }
 
 /** Un document déposé par le cabinet dans le dossier d'un client (`collab.documents_deposes`). */

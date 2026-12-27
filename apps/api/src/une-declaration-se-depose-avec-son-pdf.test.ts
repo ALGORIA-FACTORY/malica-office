@@ -142,7 +142,21 @@ describe("une déclaration se dépose avec son PDF", { skip: !pool }, () => {
         );
       }
 
-      const { pieceId } = await deposer(db, m, { echeanceId: tva.id, couvre: [tfp] });
+      const depot = { echeanceId: tva.id, couvre: [tfp], idempotencyKey: randomUUID() };
+      const { pieceId } = await deposer(db, m, depot);
+      const chezLaSociete = async () => {
+        await enPersonne(db, m.dirigeant);
+        const pieces = await rpc<Array<{ id: string; declaration?: unknown }>>(
+          db,
+          "capture",
+          "listAvecLecture",
+          [m.client],
+        );
+        return pieces.find((p) => p.id === pieceId)?.declaration;
+      };
+      const nommee = { periode: tva.period, mois: tva.period, grille: "declaration_mensuelle" };
+      assert.deepEqual(await chezLaSociete(), { ...nommee, recue: false }, "pas encore déposée");
+      await enPersonne(db, m.expert);
       assert.equal(
         await refus(() => marquer(tva.id)),
         "refus.echeance.pdf",
@@ -150,28 +164,24 @@ describe("une déclaration se dépose avec son PDF", { skip: !pool }, () => {
       );
       const etats = async () =>
         new Map((await calendrier(db, m)).map((e) => [e.id, [e.status, e.depotPieceId]]));
-      assert.notEqual((await etats()).get(tva.id)![0], "fait");
+      const attente = (await etats()).get(tva.id)!;
+      assert.notEqual(attente[0], "fait");
+      assert.equal(attente[1], null, "le PDF reste à déposer");
 
       await enPersonne(db, m.expert);
       await sceller(db, pieceId);
+      assert.deepEqual(
+        await deposer(db, m, depot),
+        { pieceId, deja: true },
+        "la réponse perdue, l'écran reprend sans refus",
+      );
       const apres = await etats();
       assert.deepEqual(apres.get(tva.id), ["fait", pieceId]);
       assert.deepEqual(apres.get(tfp), ["fait", pieceId], "l'impôt couvert est fait aussi");
       assert.notEqual(apres.get(tcl)![0], "fait", "l'impôt décoché ne l'est pas");
 
       // La société la lit nommée, à la fin de son mois, pas au jour du dépôt.
-      await enPersonne(db, m.dirigeant);
-      const pieces = await rpc<Array<{ id: string; declaration?: unknown }>>(
-        db,
-        "capture",
-        "listAvecLecture",
-        [m.client],
-      );
-      assert.deepEqual(pieces.find((p) => p.id === pieceId)?.declaration, {
-        periode: tva.period,
-        mois: tva.period,
-        grille: "declaration_mensuelle",
-      });
+      assert.deepEqual(await chezLaSociete(), { ...nommee, recue: true });
 
       // La comptabilité la range au même mois.
       await enPersonne(db, m.expert);
@@ -201,6 +211,33 @@ describe("une déclaration se dépose avec son PDF", { skip: !pool }, () => {
         "select plateforme.jour_de_la_plateforme()::text as j",
       );
       assert.deepEqual([refaite.status, refaite.faitLe], ["fait", rows[0]!.j]);
+    });
+  });
+
+  it("rouverte, elle garde le jour où le PDF est arrivé, pas celui où le dépôt a commencé", async () => {
+    await dansUnMonde(async (db, m) => {
+      const tva = (await calendrier(db, m)).find((e) => e.kind.startsWith("TVA"))!;
+      await db.query(
+        `with p as (
+           insert into capture.pieces (tenant_id, vis, source, storage_path, idempotency_key,
+                                       document_kind, document_kind_statut, sha256)
+           values ($1, 'entite', 'pdf', $5, $5, 'declaration_impot', 'confirme', $6)
+           returning id),
+         d as (
+           insert into collab.documents_deposes (tenant_id, cabinet_org_id, piece_id, echeance_id,
+                                                 document_kind, visible_au_client, par_nom,
+                                                 depose_par, depose_le)
+           select $1, $2, p.id, $4, 'declaration_impot', true, 'Essai', $3,
+                  timestamptz '2026-12-10 22:00+00' from p
+           returning id)
+         insert into collab.depots_recus (depot_id, tenant_id, recu_le)
+         select d.id, $1, timestamptz '2026-12-12 09:00+00' from d`,
+        [m.client, m.cabinet, m.expert, tva.id, randomUUID(), "c".repeat(64)],
+      );
+      await enPersonne(db, m.expert);
+      await rpc(db, "collab", "marquerEcheance", [tva.id, true]);
+      const faite = (await calendrier(db, m)).find((e) => e.id === tva.id)!;
+      assert.equal(faite.faitLe, "2026-12-12");
     });
   });
 

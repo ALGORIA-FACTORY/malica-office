@@ -2016,12 +2016,12 @@ function PieceScreen() {
             <p className="text-[24px] font-semibold leading-[1.15] tracking-[-0.025em]">
               {deposee ?? t("pme.piece.title")}
             </p>
-            {deposee ? (
+            {cettePiece?.declaration?.recue ? (
               <span className="f-etat ok self-start">
                 <i aria-hidden />
                 {t("cab.echeances.state.deposee")}
               </span>
-            ) : (
+            ) : deposee ? null : (
               <p className="text-[13.5px] leading-[1.55] text-text-2">{t("pme.scan.final")}</p>
             )}
             {/*

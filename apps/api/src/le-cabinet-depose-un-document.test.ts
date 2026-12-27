@@ -155,7 +155,7 @@ describe("le cabinet dépose un document dans le dossier du client", { skip: !po
         ).rows.map((p) => p.destinataire);
       assert.deepEqual(
         await lEcheance(),
-        { status: "a_venir", depot_piece_id: visible.pieceId },
+        { status: "a_venir", depot_piece_id: null },
         "tant que le PDF n'est pas enregistré, l'échéance n'est pas faite",
       );
       assert.deepEqual(await lesPrevenus(), [], "et personne n'est prévenu");

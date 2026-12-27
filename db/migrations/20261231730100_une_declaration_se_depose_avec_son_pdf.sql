@@ -12,6 +12,7 @@
 --   1. `ref.fiscal_obligations.document_type` et `grille_code` : le document et le formulaire qui
 --      déclarent une obligation. Renseigné, le PDF est exigé.
 --   2. `collab.depots_autres_echeances` : les autres échéances du même PDF, en ajout seul.
+--      `collab.depots_recus` : le moment où le PDF arrive.
 --   3. `app.depot_recu` : l'échéance est faite et le dirigeant prévenu quand l'empreinte du PDF est
 --      scellée, dans la même transaction.
 --   4. `public.echeance_marquer` : à qui prépare le dossier, ou au dirigeant sans mandat.
@@ -90,7 +91,42 @@ create trigger une_societe_archivee_ne_s_ecrit_plus
   before insert or update or delete on collab.depots_autres_echeances
   for each row execute function app.une_societe_archivee_ne_s_ecrit_plus();
 
--- Le jour du dernier dépôt dont le PDF est enregistré, pour cette échéance.
+-- Le PDF d'un dépôt est arrivé, et quand : le dépôt s'inscrit avant ses octets, parfois la veille.
+create table collab.depots_recus (
+  depot_id  uuid primary key references collab.documents_deposes (id),
+  tenant_id uuid not null references identity.organizations (id),
+  recu_le   timestamptz not null default now()
+);
+comment on table collab.depots_recus is
+  'Le moment où le PDF d''un dépôt est enregistré, en ajout seul. Écrit par app.depot_recu.';
+create index depots_recus_tenant_idx on collab.depots_recus (tenant_id);
+-- Les dépôts d'avant : le PDF est arrivé dans la foulée du dépôt.
+insert into collab.depots_recus (depot_id, tenant_id, recu_le)
+select d.id, d.tenant_id, d.depose_le
+  from collab.documents_deposes d
+  join capture.pieces p on p.id = d.piece_id
+ where p.sha256 is not null or p.doublon_de is not null;
+create trigger depots_recus_ajout_seulement
+  before update or delete on collab.depots_recus
+  for each row execute function app.deny_mutation();
+alter table collab.depots_recus enable row level security;
+alter table collab.depots_recus force row level security;
+revoke all on table collab.depots_recus from public, anon;
+grant select on table collab.depots_recus to authenticated;
+-- Elle se voit comme son dépôt.
+create policy depots_recus_sel on collab.depots_recus
+  for select to authenticated
+  using (tenant_id = (select d.tenant_id from collab.documents_deposes d where d.id = depot_id));
+create trigger service_hors_perimetre before insert or update or delete
+  on collab.depots_recus
+  for each statement execute function app.service_hors_perimetre();
+create policy service_hors_perimetre on collab.depots_recus as restrictive
+  for select to authenticated using ((select app.service()) is null);
+create trigger une_societe_archivee_ne_s_ecrit_plus
+  before insert or update or delete on collab.depots_recus
+  for each row execute function app.une_societe_archivee_ne_s_ecrit_plus();
+
+-- Le jour où le dernier PDF de cette échéance est arrivé.
 create or replace function app.jour_du_depot(p_echeance uuid)
 returns date
 language sql
@@ -98,13 +134,12 @@ stable
 security definer
 set search_path = ''
 as $$
-  select (max(d.depose_le) at time zone plateforme.fuseau_de_la_plateforme())::date
-    from collab.documents_deposes d
-    join capture.pieces p on p.id = d.piece_id
+  select (max(r.recu_le) at time zone plateforme.fuseau_de_la_plateforme())::date
+    from collab.depots_recus r
+    join collab.documents_deposes d on d.id = r.depot_id
    where (d.echeance_id = p_echeance
           or exists (select 1 from collab.depots_autres_echeances a
                       where a.depot_id = d.id and a.echeance_id = p_echeance))
-     and (p.sha256 is not null or p.doublon_de is not null)
 $$;
 revoke all on function app.jour_du_depot(uuid) from public, anon;
 
@@ -124,6 +159,7 @@ begin
   if d.id is null then
     return;
   end if;
+  insert into collab.depots_recus (depot_id, tenant_id) values (d.id, d.tenant_id);
   for v in
     update schedule.echeances e
        set status = 'fait', fait_le = (select plateforme.jour_de_la_plateforme()),
@@ -253,6 +289,29 @@ begin
   if coalesce(btrim(p_cle), '') = '' then
     raise exception 'refus.depot.cle' using errcode = '22023';
   end if;
+  -- Le cabinet qui dépose : celui dont l'appelant est membre et qui tient le dossier ; le
+  -- comptable interne dépose pour la société elle-même.
+  select e.cabinet_org_id into v_cabinet
+    from identity.engagements e
+   where e.pme_org_id = p_client
+     and app.engagement_en_vigueur(e.status, e.starts_on, e.ends_on)
+     and e.cabinet_org_id in (select app.member_orgs())
+   order by e.starts_on desc
+   limit 1;
+  v_cabinet := coalesce(v_cabinet, p_client);
+  v_tenant := case when p_visible then p_client else v_cabinet end;
+
+  -- Rejouable : la même clé rend le même dépôt, avant tout contrôle d'un dépôt neuf : le PDF
+  -- peut être arrivé et ses échéances déjà faites quand l'écran reprend après une coupure.
+  select d.piece_id into v_piece
+    from collab.documents_deposes d
+    join capture.pieces p on p.id = d.piece_id
+   where d.tenant_id = p_client and d.depose_par = auth.uid()
+     and p.tenant_id = v_tenant and p.idempotency_key = p_cle;
+  if v_piece is not null then
+    return jsonb_build_object('piece', v_piece, 'deja', true);
+  end if;
+
   -- Un justificatif à saisir (« Écriture libre ») : un type dont l'issue admet une écriture, de la
   -- famille comptable ou d'un dossier dont le geste est l'écriture libre, visible et hors
   -- échéance ; sinon un type sans écriture d'un dossier qui reçoit les dépôts.
@@ -291,28 +350,6 @@ begin
                                         and e.period = v_period and e.status <> 'fait'
                                         and app.document_de_l_echeance(e.id) = v_attendu))) then
     raise exception 'refus.depot.couvre' using errcode = 'check_violation';
-  end if;
-
-  -- Le cabinet qui dépose : celui dont l'appelant est membre et qui tient le dossier ; le
-  -- comptable interne dépose pour la société elle-même.
-  select e.cabinet_org_id into v_cabinet
-    from identity.engagements e
-   where e.pme_org_id = p_client
-     and app.engagement_en_vigueur(e.status, e.starts_on, e.ends_on)
-     and e.cabinet_org_id in (select app.member_orgs())
-   order by e.starts_on desc
-   limit 1;
-  v_cabinet := coalesce(v_cabinet, p_client);
-  v_tenant := case when p_visible then p_client else v_cabinet end;
-
-  -- Rejouable : la même clé rend le même dépôt.
-  select d.piece_id into v_piece
-    from collab.documents_deposes d
-    join capture.pieces p on p.id = d.piece_id
-   where d.tenant_id = p_client and d.depose_par = auth.uid()
-     and p.tenant_id = v_tenant and p.idempotency_key = p_cle;
-  if v_piece is not null then
-    return jsonb_build_object('piece', v_piece, 'deja', true);
   end if;
 
   v_piece := gen_random_uuid();
@@ -440,6 +477,7 @@ create or replace view public.echeances_v with (security_invoker = true) as
     e.report_source,
     ( SELECT d.piece_id
            FROM collab.documents_deposes d
+             JOIN collab.depots_recus r ON r.depot_id = d.id
           WHERE d.id IN ( SELECT x.id
                             FROM collab.documents_deposes x
                            WHERE x.echeance_id = e.id
@@ -447,7 +485,7 @@ create or replace view public.echeances_v with (security_invoker = true) as
                           SELECT a.depot_id
                             FROM collab.depots_autres_echeances a
                            WHERE a.echeance_id = e.id)
-          ORDER BY d.depose_le DESC
+          ORDER BY r.recu_le DESC
          LIMIT 1) AS depot_piece_id,
     fo.document_type,
     fo.grille_code
