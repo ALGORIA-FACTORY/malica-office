@@ -205,9 +205,11 @@ comment on column legal.chunks.recherche_ar is
 
 -- `liens_max` : combien de textes liés s'ajoutent aux passages trouvés. `caracteres_max` : la longueur
 -- totale remise au modèle. Ce qui n'y tient pas s'ouvre en entier par l'outil de lecture.
+-- 60 000 : sur les 24 questions de l'épreuve, 40 000, 60 000 et 90 000 rendent les mêmes articles ; la
+-- longueur ne change que le nombre d'articles remis en entier (2, 7, 13 sur 18), et le coût suit.
 alter table plateforme.conseil_reglages
   add column if not exists liens_max integer not null default 8 check (liens_max between 0 and 20),
-  add column if not exists caracteres_max integer not null default 90000
+  add column if not exists caracteres_max integer not null default 60000
     check (caracteres_max between 10000 and 400000);
 
 -- Le réglage existant garde sa signature : il reconduit les deux valeurs au lieu de les remettre au défaut.
