@@ -205,6 +205,10 @@ export type RaisonDuRattrapage =
   | "contrat_partiel"
   | "montants_incoherents"
   | "contrat_partiel_et_montants_incoherents"
+  // Une pièce hors facture : il manque ce que la grille de son type attend.
+  | "grille_incomplete"
+  // Google prend son tour avant un modèle : la pièce n'a pas encore de désignation à juger.
+  | "sans_preuve_du_moteur"
   // La relecture de nuit qui s'abstient : le motif de la base (`fabrique.relecture_a_faire`).
   | `abstention_${string}`;
 
@@ -226,7 +230,12 @@ export function raisonDuRattrapage(
 export function tracerLeRattrapage(
   pieceId: string,
   passe: Passe,
-  issue: { declenche: boolean; raison: RaisonDuRattrapage; differe: boolean; qualiteAvant: number },
+  issue: {
+    declenche: boolean;
+    raison: RaisonDuRattrapage;
+    differe: boolean;
+    qualiteAvant: number | null;
+  },
   suite: { qualiteApres?: number; retenue?: boolean; lecteur?: string; erreur?: unknown } = {},
 ): void {
   consigner("rattrapage", suite.erreur === undefined ? "ok" : "erreur", {

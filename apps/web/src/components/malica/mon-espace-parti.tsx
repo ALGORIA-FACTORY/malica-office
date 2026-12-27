@@ -72,7 +72,7 @@ export function MonEspaceParti() {
   /** Ce qui s'est arrêté reste choisi, et la raison se dit. */
   const direLeRefus = (e: unknown) => {
     if (e instanceof LotInterrompu) setChoisis(e.restants);
-    return texteDeLErreur(e instanceof LotInterrompu ? e.cause : e, OU, t("common.error"));
+    return texteDeLErreur(e, OU, t("common.error"));
   };
 
   const telecharger = useMutation({

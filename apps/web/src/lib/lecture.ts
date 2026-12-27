@@ -178,6 +178,12 @@ export interface PresentationDeLecture {
   geste: "reprendre" | "relire" | "lire" | null;
 }
 
+/** Le mot que la fiche d'un type hors facture porte déjà en tête (`etatDeLaTete`) : le même ici. */
+const MOT_DE_L_ALERTE: Partial<Record<AlerteDeLecture["code"], MessageKey>> = {
+  lue_en_partie: "pme.famille.etat.partielle",
+  valeur_a_verifier: "pme.famille.etat.aVerifier",
+};
+
 export function presentation(
   i: IssueDeLecture,
   alerte?: AlerteDeLecture | null,
@@ -209,7 +215,7 @@ export function presentation(
       if (alerte)
         return {
           ton: "att",
-          mot: "pme.capture.lire.lue",
+          mot: MOT_DE_L_ALERTE[alerte.code] ?? "pme.capture.lire.lue",
           raison: CLE_DE_L_ALERTE[alerte.code],
           geste: null,
         };

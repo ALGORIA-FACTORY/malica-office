@@ -142,6 +142,38 @@ describe("l'alerte de lecture d'une pièce", () => {
     ).toEqual({ code: "non_lue", niveau: "bloque" });
   });
 
+  describe("un type hors facture dit le même état que sa fiche (27 décembre 2026)", () => {
+    const carte = (grille: { lu: boolean; sansCle: boolean; signale: boolean }) =>
+      alerteDeLecture(
+        lue({
+          total: null,
+          emetteur: null,
+          dateDocument: null,
+          jugement: null,
+          typeSansTotal: true,
+          grille,
+        }),
+      );
+    it("rien de lu : « non lue »", () => {
+      expect(carte({ lu: false, sansCle: true, signale: false })?.code).toBe("non_lue");
+    });
+    it("lue, sauf son information clé : « lue en partie », à confirmer", () => {
+      expect(carte({ lu: true, sansCle: true, signale: false })).toEqual({
+        code: "lue_en_partie",
+        niveau: "confirmer",
+      });
+    });
+    it("une valeur signalée passe avant l'information clé absente", () => {
+      expect(carte({ lu: true, sansCle: true, signale: true })).toEqual({
+        code: "valeur_a_verifier",
+        niveau: "confirmer",
+      });
+    });
+    it("tout est lu : rien à dire, même sans émetteur ni date", () => {
+      expect(carte({ lu: true, sansCle: false, signale: false })).toBeNull();
+    });
+  });
+
   it("un type qui attend un total (quittance) le réclame toujours", () => {
     expect(alerteDeLecture(lue({ total: null, typeSansTotal: false }))?.code).toBe("total_absent");
   });

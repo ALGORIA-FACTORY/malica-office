@@ -491,6 +491,10 @@ export const en: Dict = {
   "pme.capture.verif.suivante": "Looks right · next",
   "pme.verif.alerte.non_lue":
     "Nothing could be read on this document: it has not been read. Retake the photo, or correct it by hand.",
+  "pme.verif.alerte.lue_en_partie":
+    "The main information on this document was not read. Enter it from the document, or confirm that you have checked it.",
+  "pme.verif.alerte.valeur_a_verifier":
+    "A value read on this document needs checking. Compare it with the document before you continue.",
   "pme.verif.alerte.total_absent":
     "The total was not read. Correct it from the document before you continue.",
   "pme.verif.alerte.total_en_ecart":
@@ -511,6 +515,8 @@ export const en: Dict = {
   "pme.verif.jugementEchec": "The reading check did not complete.",
   "pme.verif.confirme": "I have checked this document, I confirm",
   "cab.file.alerte.non_lue": "Not read",
+  "cab.file.alerte.lue_en_partie": "Partly read",
+  "cab.file.alerte.valeur_a_verifier": "Value to check",
   "cab.file.alerte.total_absent": "Total missing",
   "cab.file.alerte.total_en_ecart": "Total does not match",
   "cab.file.alerte.calcul_incomplet": "Calculation incomplete",
@@ -2824,12 +2830,11 @@ export const en: Dict = {
   "refus.ia.envoi_ferme":
     "For this file, nothing is sent to an AI abroad: Malica reads the documents but does not draft or answer.",
   "refus.ia.tarif_absent": "No current price for model {modele} (role {role}).",
-  "refus.designation.saisie":
-    "Incomplete setting: a rank (primary or fallback), a role, a period (day or month), a positive cap and a reason.",
+  "refus.designation.saisie": "Incomplete setting: a model and a monthly budget, zero or more.",
   "refus.designation.modele_sans_tarif":
-    "This model has no current price at Anthropic or DeepSeek: its cost could not be counted.",
-  "refus.designation.meme_fournisseur":
-    "The primary and the fallback must come from two different providers.",
+    "This model has no current price: its cost could not be counted.",
+  "refus.designation.meme_fournisseur": "The two models must come from two different providers.",
+  "refus.secours.saisie": "Incomplete setting: three AIs, Google and two models, and a reason.",
   "refus.google.saisie":
     "Incomplete setting: a number of pages between 0 and 100,000, and a reason.",
   "refus.zones.saisie":
@@ -4877,17 +4882,23 @@ export const en: Dict = {
   "tour.depense.col.appels": "Calls",
   "tour.depense.col.echecs": "Failures",
   "tour.depense.col.latence": "Average time",
-  "tour.google.titre": "Google reader",
-  "tour.google.pages": "{pages} of {limite} pages",
-  "tour.google.aide":
-    "Reads a page when our reader falls short. Its reading is kept only if the calculation proves it.",
-  "tour.google.limiteAtteinte":
-    "Limit reached. Our reader carries on alone until the end of the month.",
-  "tour.google.enMarche": "On",
-  "tour.google.arrete": "Off",
-  "tour.google.limite": "Pages per month",
-  "tour.google.gratuit": "Free up to {gratuites} pages per month.",
-  "tour.google.payant": "Beyond {gratuites}, Google charges: up to {cout} USD per month.",
+  "tour.secours.titre": "Backup AIs",
+  "tour.secours.aide":
+    "Our reader always goes first. If it fails, these AIs try in this order. The calculation checks every reading.",
+  "tour.secours.photo": "Reads the photo again",
+  "tour.secours.texte": "Understands the text read",
+  "tour.secours.monter": "Move {nom} up",
+  "tour.secours.descendre": "Move {nom} down",
+  "tour.secours.enMarche": "On",
+  "tour.secours.arrete": "Off",
+  "tour.secours.modele": "Model",
+  "tour.secours.lecteurDImages": "Image reader",
+  "tour.secours.pagesParMois": "Pages per month",
+  "tour.secours.budget": "Budget per month (USD)",
+  "tour.secours.pages": "{pris} of {limite} pages",
+  "tour.secours.depense": "{pris} of {limite} USD",
+  "tour.secours.epuise": "Limit reached: the next one takes over.",
+  "tour.secours.payant": "Beyond {gratuites} pages, Google charges: up to {cout} USD per month.",
   "tour.menu.envoi": "Sending abroad",
   "tour.envoi.tous": "What is sent to an AI abroad",
   "tour.envoi.aide": "For every file: reading, tax card, assistant, advice and minutes.",
@@ -5431,31 +5442,16 @@ export const en: Dict = {
   "tour.conseilCite.distanceMaxMots": "Maximum distance of a passage also found by words",
   "tour.conseilCite.sortieMax": "Maximum answer length (tokens)",
   "tour.conseilCite.borne": "Whole numbers, and distances between 0 and 1 (at most four decimals).",
-  "tour.designation": "Designation chain",
-  "tour.designation.aide":
-    "Claude designates documents. DeepSeek takes over when Claude fails or its budget is spent. When both budgets are spent, no model is called: the document is read by the Sudoku engine alone, and the reason is logged.",
   "tour.designation.rang.1": "Primary",
   "tour.designation.rang.2": "Fallback",
   "tour.designation.depense": "${depense} spent of ${plafond} {periode}",
   "tour.designation.epuise": "Budget spent",
   "tour.designation.disponible": "Available",
   "tour.designation.decide": "Decided on {date}: {motif}",
-  "tour.designation.modele": "Model",
   "tour.designation.periode": "Cap period",
   "tour.designation.periode.jour": "per day",
   "tour.designation.periode.mois": "per month",
   "tour.designation.plafond": "Cap (dollars)",
-  "tour.designation.bascules": "Latest switches (30 days)",
-  "tour.designation.sansIa":
-    "Documents read without AI this month: {sansIa}; designated by a model: {parModele}.",
-  "tour.designation.aucuneBascule": "No switch.",
-  "tour.designation.motif.bascule.technique": "failure, the next link took over",
-  "tour.designation.motif.bascule.budget": "budget spent, the next link took over",
-  "tour.designation.motif.repli.technique": "designated instead of the failing primary",
-  "tour.designation.motif.repli.budget": "designated instead of the primary out of budget",
-  "tour.designation.motif.arret.budgets_epuises":
-    "stopped: both budgets spent, read by the Sudoku alone",
-  "tour.designation.motif.arret.chaine_vide": "stopped: no chain set",
   "tour.zones": "AI reading of zones",
   "tour.zones.aide":
     "When the engine cannot read a cell, a model reads its crop, and the engine checks what it read. Rank 1 is the primary, rank 2 the fallback, each at its own provider and with its own cap. Settings here affect neither the designation nor the assistant.",

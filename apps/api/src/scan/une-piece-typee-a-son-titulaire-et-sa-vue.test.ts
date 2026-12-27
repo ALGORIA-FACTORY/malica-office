@@ -243,7 +243,35 @@ describe(
           ["denomination", `${nom} Société à responsabilité limitée`, "conforme"],
           ["date_assemblee", "2026-06-23", "conforme"],
         ]);
-        assert.equal((await dansLaListe(sien)).alerte ?? null, null);
+        // Rien sur la société. L'affectation du résultat n'est pas lue : sa fiche dit « Lue en partie ».
+        assert.equal((await dansLaListe(sien)).alerte?.code, "lue_en_partie");
+      });
+
+      it("une carte fiscale dit dans la liste l'état que dit sa fiche (27 décembre 2026)", async () => {
+        const etat = async (champs: Champ[]) => {
+          const id = await pieceVideDeFacture();
+          await inscrire(id, "carte_identification_fiscale", champs);
+          return { id, code: (await dansLaListe(id)).alerte?.code ?? null };
+        };
+        const partielle = await etat([
+          ["activite", "COMMERCE DE DETAIL", "conforme"],
+          ["adresse", "12 RUE DES ESSAIS", "conforme"],
+        ]);
+        assert.equal(partielle.code, "lue_en_partie");
+        assert.equal(
+          (await etat([["matricule_fiscal_complet", mf, "conforme"]])).code,
+          null,
+          "le matricule est lu : rien à dire",
+        );
+        assert.equal(
+          (await etat([["matricule_fiscal_complet", mf, "signale"]])).code,
+          "valeur_a_verifier",
+        );
+        // Le crayon donne le matricule : la même pièce n'attend plus rien.
+        await rpc(dirigeant, "capture.corrigerLaLecture", partielle.id, [
+          { champ: "matricule_fiscal_complet", rang: null, valeur: mf },
+        ]);
+        assert.equal((await dansLaListe(partielle.id)).alerte ?? null, null);
       });
 
       it("sans nom ni matricule de partie lu, la pièce ne dit pas « autre société »", async () => {

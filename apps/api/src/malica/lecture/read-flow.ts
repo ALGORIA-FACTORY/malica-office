@@ -40,7 +40,15 @@ import { Depense, type AppelPaye } from "./depense.ts";
 import { porteDEnvoi, RIEN_NE_PART, type PorteDEnvoi } from "./envoi-externe.ts";
 import type { ReadFlag } from "@malica/socle/ports/malica";
 import { drapeauDesPagesNonLues } from "../../scan/pages-non-lues.ts";
-import { erreurAuJournal, lireLaChaine } from "./designation.ts";
+import {
+  designerEnChaine,
+  erreurAuJournal,
+  lireLaChaine,
+  ReponseInutilisable,
+  type MaillonDeDesignation,
+  type ReponseDeDesignation,
+} from "./designation.ts";
+import { questionDesChamps, SYSTEM_CHAMPS } from "./hors-facture/designer-les-champs.ts";
 import { creerRecettesDeLaPiece } from "./par-recette.ts";
 import { buildExtractFromTokenPlan } from "./read-piece.ts";
 import type { ReglesDeLecture } from "./regles-de-lecture.ts";
@@ -48,7 +56,17 @@ import { relireDesCellules, secondLecteurDisponible } from "./paddle.ts";
 import { creerLeSudoku } from "./sudoku.ts";
 import type { PageToken } from "./token-plan.ts";
 import { creerLecteurGoogle, type ReglageDuLecteurGoogle } from "./google-docai.ts";
-import { runVisionRead, visionDisponible, type Releve, type VisionRead } from "./vision.ts";
+import {
+  interroger,
+  parseJsonLoose,
+  planPourLeModele,
+  runVisionRead,
+  toRef,
+  visionDisponible,
+  type InviteDeDesignation,
+  type Releve,
+  type VisionRead,
+} from "./vision.ts";
 import { lecteurDeZonesDeLaChaine } from "./zones-par-ia.ts";
 import type { LectureDePiece } from "@malica/socle/ports/malica";
 
@@ -150,6 +168,11 @@ interface Lecteurs {
   secondLecteurDisponible: () => boolean;
   /** Le modèle de vision : sa clé posée, et pas refusée depuis peu (`vision.ts`). */
   visionDisponible?: () => boolean;
+  /** Un maillon de la chaîne pour les champs d'une pièce hors facture ; absent : le vrai appel. */
+  designer?: (
+    m: MaillonDeDesignation,
+    invite: InviteDeDesignation,
+  ) => Promise<ReponseDeDesignation>;
 }
 
 const LECTEURS: Lecteurs = { lire: runVisionRead, secondLecteurDisponible, visionDisponible };
@@ -357,6 +380,8 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
      * (2400 px), feuille cadrée, jusqu'à ses vingt pages, une fois son type connu.
      */
     bornesDeLaGrille: (grille: string) => sudoku.bornesDeLaGrille(grille),
+    relireLesCasesDuType: (grille: string, plan: readonly PageToken[], releve: Releve) =>
+      sudoku.relireLesCasesDuType(grille, plan, releve),
     /*
      * La chaîne de désignation (Claude, puis DeepSeek, puis l'arrêt), relue
      * en base à CHAQUE désignation : un budget atteint par une autre pièce
@@ -440,12 +465,169 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
    * relecture dans le plan, qui fait foi pour la suite.
    */
   const passes: Array<{ depense: Depense; lecture: VisionRead | null }> = [];
-  const lire = async (p: Parameters<Lecteurs["lire"]>[0], passe: Passe) => {
+  type Lue = { lecture: VisionRead; construite: Construite; depense: Depense };
+  /*
+   * ============================== LES IA DE SECOURS, DANS L'ORDRE DE LA TOUR (27 décembre 2026)
+   *
+   * Le dirigeant : « je veux que google participe en tout », et que Google, Claude et DeepSeek
+   * passent dans l'ordre qu'il règle. Notre lecteur lit d'abord, le moteur juge. Sans preuve,
+   * chacun prend son tour (`designerEnChaine`) : Google relit la photo, un modèle désigne sur le
+   * texte lu. Une pièce se relit par Google UNE fois.
+   */
+  let googleEssaye = false;
+  const googlePret = () =>
+    google !== null && !googleEssaye && google.disponible() && envoi.permet("image");
+  const relireParGoogle = async (
+    premiere: VisionRead,
+    raison: "grille_incomplete" | "sans_preuve_du_moteur",
+  ): Promise<Lue | null> => {
+    googleEssaye = true;
+    const rattrapage = { declenche: true, raison, differe: false, qualiteAvant: null };
+    try {
+      const seconde = await lire(
+        {
+          ...parametres,
+          sansPaddle: true,
+          appui: premiere,
+          // Ce que le moteur ne prouve pas chez Google ne sera pas retenu : aucun modèle ne se
+          // paie pour le désigner. Prouvé, un modèle complète l'émetteur et le sens.
+          designerSi: async (sansModele) => sudoku.prouvee(await sudoku.lire(sansModele)),
+        },
+        "rattrapage",
+        false,
+      );
+      const retenue =
+        sudoku.prouvee(seconde.lecture) ||
+        seconde.lecture.prouveeSansIa === true ||
+        sudoku.retenirLaSecondeTypee(
+          raison === "grille_incomplete" ? premiere : await sudoku.lire(premiere),
+          seconde.lecture,
+        );
+      tracerLeRattrapage(pieceId, "rattrapage", rattrapage, {
+        qualiteApres: qualiteDeLecture(seconde.construite),
+        retenue,
+        lecteur: seconde.lecture.lecteur,
+      });
+      return retenue ? seconde : null;
+    } catch (e: unknown) {
+      tracerLeRattrapage(pieceId, "rattrapage", rattrapage, { erreur: e });
+      console.error(
+        `[lecture] Google n'a pas relu — pièce ${pieceId} : ${
+          e instanceof Error ? e.message : String(e)
+        } ; la première lecture est conservée`,
+      );
+      return null;
+    }
+  };
+  /**
+   * Une pièce HORS FACTURE dont la grille reste incomplète : Google relit, un modèle désigne les
+   * champs qui manquent. Aucun ne fait mieux, ou tous sont en panne : la lecture reçue.
+   */
+  const secourirLaTypee = async (premiere: Lue): Promise<Lue> => {
+    const { lecture, depense } = premiere;
+    if (!sudoku.typeeEchouee(lecture)) return premiere;
+    const parGoogle = google && lecture.lecteur === "paddle" && googlePret() ? google : null;
+    const demande = sudoku.champsADesigner(lecture);
+    const aDesigner = demande && demande.champs.length > 0 && envoi.permet("texte");
+    if (!parGoogle && !aDesigner) return premiere;
+    const debut = Date.now();
+    try {
+      const issue = await designerEnChaine({
+        chaine: aDesigner ? await parametres.designation.chaine() : [],
+        appeler: interroger({
+          envoi,
+          depense,
+          appeler: lecteurs.designer,
+          invite: {
+            system: SYSTEM_CHAMPS,
+            user: demande
+              ? questionDesChamps(demande.grille, demande.champs, planPourLeModele(lecture.tokens))
+              : "",
+          },
+          lire: (r) => {
+            const brut = parseJsonLoose(r.answer);
+            const refs = Object.fromEntries(
+              Object.entries(typeof brut === "object" && brut !== null ? brut : {}).map(
+                ([code, v]) => [code, toRef(v)],
+              ),
+            );
+            // Aucun champ rempli : ce maillon a échoué, le suivant prend le relais.
+            if (sudoku.remplirLesChamps(lecture, refs) === 0)
+              throw new ReponseInutilisable("aucun champ désigné");
+            return r;
+          },
+        }),
+        ...(parGoogle
+          ? {
+              lecteur: {
+                rang: parGoogle.rang,
+                relire: () => relireParGoogle(lecture, "grille_incomplete"),
+              },
+            }
+          : {}),
+      });
+      if (issue.issue === "relue") {
+        lecture.bascules = issue.bascules;
+        return await secourirLaTypee(issue.lecture);
+      }
+      lecture.bascules = issue.bascules;
+      if (issue.issue === "designee") {
+        const { reponse, maillon } = issue;
+        // La même lecture, complétée : son identité ne change pas, le moteur la suit par elle.
+        Object.assign(lecture, {
+          selectModel: maillon.modele,
+          selectRole: maillon.role,
+          model: `${lecture.readModel}+${maillon.modele}`,
+          designation: {
+            latencyMs: Date.now() - debut,
+            tokensIn: reponse.tokensIn,
+            tokensOut: reponse.tokensOut,
+            ...(reponse.cache ? { cache: reponse.cache } : {}),
+          },
+          champsDesignes: true,
+          tokensIn: (lecture.tokensIn ?? 0) + (reponse.tokensIn ?? 0) || null,
+          tokensOut: (lecture.tokensOut ?? 0) + (reponse.tokensOut ?? 0) || null,
+        } satisfies Partial<VisionRead>);
+      }
+    } catch (e: unknown) {
+      console.error(
+        `[lecture] champs manquants non désignés — pièce ${pieceId} : ${
+          e instanceof Error ? e.message : String(e)
+        } ; la lecture du moteur est conservée`,
+      );
+    }
+    return premiere;
+  };
+  const lire = async (
+    p: Parameters<Lecteurs["lire"]>[0],
+    passe: Passe,
+    secours = true,
+  ): Promise<Lue> => {
     const depense = new Depense();
     const faite: (typeof passes)[number] = { depense, lecture: null };
     passes.push(faite);
-    const brute = await tracerLOcr(pieceId, passe, () => lecteurs.lire({ ...p, depense }));
+    let relue: Lue | null = null;
+    const brute = await tracerLOcr(pieceId, passe, () =>
+      lecteurs.lire({
+        ...p,
+        depense,
+        ...(secours && google && googlePret()
+          ? {
+              autreLecteur: {
+                rang: google.rang,
+                relire: async (premiere) => {
+                  relue = await relireParGoogle(premiere, "sans_preuve_du_moteur");
+                  return relue !== null;
+                },
+              },
+            }
+          : {}),
+      }),
+    );
     faite.lecture = brute;
+    // Google a mieux lu : sa lecture sort, celle-ci n'est plus qu'une dépense. Reconnue d'un autre
+    // type par Google, la pièce peut encore attendre des champs.
+    if (relue) return secourirLaTypee(relue);
     const lecture = await sudoku.lire(brute);
     faite.lecture = lecture;
     const reperes = await sudoku.reperesDuClient();
@@ -453,7 +635,12 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
     const decimales = decimalesDe(proposee);
     tracerLExtraction(pieceId, passe, proposee, qualiteDeLecture(proposee), decimales);
     tracerLeSudoku(pieceId, passe, sudoku.verdict(lecture), proposee, decimales);
-    return { lecture, construite: lecture === brute ? proposee : construire(lecture, reperes) };
+    const lue: Lue = {
+      lecture,
+      construite: lecture === brute ? proposee : construire(lecture, reperes),
+      depense,
+    };
+    return secours ? secourirLaTypee(lue) : lue;
   };
   /**
    * Inscrire au journal TOUT ce que les passes ont payé, une seule fois : la lecture retenue sous
@@ -484,8 +671,7 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
   };
   /** Le modèle de vision peut-il relire : là, et l'organisation laisse partir une image. */
   const visionLa = () =>
-    (google ? google.disponible() : (lecteurs.visionDisponible?.() ?? true)) &&
-    envoi.permet("image");
+    (google ? googlePret() : (lecteurs.visionDisponible?.() ?? true)) && envoi.permet("image");
   return {
     contexte,
     parametres,
@@ -494,6 +680,8 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
     lire,
     decimalesDe,
     visionLa,
+    parGoogle: google !== null,
+    googleARelu: () => googleEssaye,
     inscrireLaDepense,
     enComptant,
   };
@@ -558,8 +746,18 @@ async function lireEtRendre(
   lecteurs: Lecteurs,
   prete: Awaited<ReturnType<typeof preparer>>,
 ): Promise<LectureDePiece> {
-  const { contexte, parametres, sudoku, recettes, lire, decimalesDe, visionLa, inscrireLaDepense } =
-    prete;
+  const {
+    contexte,
+    parametres,
+    sudoku,
+    recettes,
+    lire,
+    decimalesDe,
+    visionLa,
+    parGoogle,
+    googleARelu,
+    inscrireLaDepense,
+  } = prete;
 
   const premiere = await lire(parametres, "premiere");
   const premiereLecture = premiere.lecture;
@@ -638,16 +836,32 @@ async function lireEtRendre(
    * vérifié » le jour ; la NUIT les reprend, avec l'autre lecteur, et le moteur les prouve
    * au matin. Jamais en journée : ce n'est pas un rattrapage synchrone.
    */
+  /*
+   * ============================ UNE PIÈCE QUE RIEN N'A RECONNUE (27 décembre 2026)
+   *
+   * Ni facture, ni type connu, et Google n'a pas encore eu son tour (un modèle passait avant lui et
+   * a répondu) : il relit tout de suite. Jamais la nuit, qui n'a plus la première lecture à comparer.
+   */
+  const sansTypeARelire =
+    parGoogle &&
+    autre?.sansPaddle === true &&
+    !sudoku.prouvee(premiereLecture) &&
+    sudoku.sansType(premiereLecture);
   const lignesARelire = autre !== null && sudoku.lignes(premiereLecture) === "a_verifier";
-  const differee = aRattraper || lignesARelire ? await relectureDeNuitActive(api, pieceId) : false;
+  const differee =
+    !sansTypeARelire && (aRattraper || lignesARelire)
+      ? await relectureDeNuitActive(api, pieceId)
+      : false;
   const rattrapage = {
-    declenche: aRattraper && !differee,
-    raison,
+    declenche: (aRattraper || sansTypeARelire) && !differee,
+    raison: sansTypeARelire ? ("grille_incomplete" as const) : raison,
     differe: differee,
     qualiteAvant,
   };
-  if (!rattrapage.declenche) tracerLeRattrapage(pieceId, "rattrapage", rattrapage);
-  if (aRattraper && !differee) {
+  // Google a déjà relu dans la file : sa relecture est au journal.
+  if (!rattrapage.declenche && !googleARelu())
+    tracerLeRattrapage(pieceId, "rattrapage", rattrapage);
+  if (rattrapage.declenche) {
     /*
      * ============== UN ECHEC AU RATTRAPAGE NE DETRUIT PAS CE QU'ON TIENT DEJA
      *
@@ -660,12 +874,16 @@ async function lireEtRendre(
     try {
       const seconde = await lire({ ...parametres, ...autre, appui: premiereLecture }, "rattrapage");
       const qualiteApres = qualiteDeLecture(seconde.construite);
-      const retenue = secondeRetenue(
-        seconde.lecture,
-        sudoku.prouvee(seconde.lecture),
-        qualiteAvant,
-        qualiteApres,
-      );
+      const retenue =
+        secondeRetenue(
+          seconde.lecture,
+          sudoku.prouvee(seconde.lecture),
+          qualiteAvant,
+          qualiteApres,
+        ) ||
+        (sansTypeARelire &&
+          seconde.lecture.lecteur === "google" &&
+          sudoku.retenirLaSecondeTypee(premiereLecture, seconde.lecture));
       tracerLeRattrapage(pieceId, "rattrapage", rattrapage, {
         qualiteApres,
         retenue,
@@ -933,7 +1151,7 @@ function lignesDuCache(
 
 /**
  * Les appels payés que la lecture rendue ne compte pas (`depense.ts`). Sous un nom d'agent à eux :
- * la dépense se somme par modèle, et le compteur de la tour (`designation_etat`) ne les prend pas
+ * la dépense se somme par modèle, et le journal ne les prend pas
  * pour des pièces désignées de plus.
  */
 function lignesDesAppels(appels: readonly AppelPaye[]): EntreeDuJournal[] {
@@ -961,6 +1179,10 @@ function lignesEcartees(read: VisionRead): EntreeDuJournal[] {
     .map((l) => ({ ...l, agent: `${l.agent}.ecartee` }));
 }
 
+/** Un modèle a-t-il désigné : la pièce entière, ou les champs manquants d'un autre type ? */
+const unModeleADesigne = (read: VisionRead): boolean =>
+  read.sansModele === undefined || read.champsDesignes === true;
+
 /** Ce qu'une lecture inscrit au journal : le relevé, la désignation, chaque bascule. */
 export function entreesDuJournal(read: VisionRead): EntreeDuJournal[] {
   const [releve, designation] = (
@@ -984,7 +1206,7 @@ export function entreesDuJournal(read: VisionRead): EntreeDuJournal[] {
    * bascule. Chaque maillon sauté a SA ligne, sous son propre couple (modèle,
    * rôle), sans jetons — donc à coût nul —, avec son motif. Un arrêt n'a pas
    * de ligne de désignation (aucun modèle n'a désigné) : ses maillons disent
-   * `arret.budgets_epuises`. La tour lit ces lignes (`designation_etat`).
+   * `arret.budgets_epuises`.
    */
   const bascules = read.bascules ?? [];
   const premiere = bascules[0];
@@ -998,12 +1220,12 @@ export function entreesDuJournal(read: VisionRead): EntreeDuJournal[] {
    * `cache_ecriture`), pour que le plafond morde sur la facture exacte.
    */
   const cache =
-    designation && read.sansModele === undefined
+    designation && unModeleADesigne(read)
       ? lignesDuCache(designation.agent, read.selectModel, read.designation.cache)
       : [];
   return [
     ...(releve ? [releve] : []),
-    ...(designation && read.sansModele === undefined ? [designation] : []),
+    ...(designation && unModeleADesigne(read) ? [designation] : []),
     ...cache,
     ...bascules.map((b) => ({
       agent: designation?.agent ?? "",

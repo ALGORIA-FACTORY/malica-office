@@ -156,9 +156,8 @@ function PmeCoffre() {
     e: unknown,
     cle: "pme.coffre.partiel.mis" | "pme.coffre.partiel.supprimes",
   ) => {
-    if (!(e instanceof LotInterrompu)) return texteDeLErreur(e, OU, t("common.error"));
-    const raison = texteDeLErreur(e.cause, OU, t("common.error"));
-    if (e.faits.length === 0) return raison;
+    const raison = texteDeLErreur(e, OU, t("common.error"));
+    if (!(e instanceof LotInterrompu) || e.faits.length === 0) return raison;
     setChoisis(e.restants);
     const total = e.faits.length + e.restants.length;
     return `${t(cle, { faits: e.faits.length, total, count: e.restants.length })} ${raison}`;

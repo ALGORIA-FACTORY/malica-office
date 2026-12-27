@@ -15,6 +15,8 @@ import type { MessageKey } from "@malica/socle/messages";
 export const CLE_DE_L_ALERTE: Record<CodeAlerteDeLecture, MessageKey> = {
   type_non_reconnu: "pme.verif.alerte.type_non_reconnu",
   non_lue: "pme.verif.alerte.non_lue",
+  lue_en_partie: "pme.verif.alerte.lue_en_partie",
+  valeur_a_verifier: "pme.verif.alerte.valeur_a_verifier",
   total_absent: "pme.verif.alerte.total_absent",
   total_en_ecart: "pme.verif.alerte.total_en_ecart",
   calcul_incomplet: "pme.verif.alerte.calcul_incomplet",
@@ -27,6 +29,8 @@ export const CLE_DE_L_ALERTE: Record<CodeAlerteDeLecture, MessageKey> = {
 export const CLE_DE_LA_PASTILLE: Record<CodeAlerteDeLecture, MessageKey> = {
   type_non_reconnu: "cab.file.alerte.type_non_reconnu",
   non_lue: "cab.file.alerte.non_lue",
+  lue_en_partie: "cab.file.alerte.lue_en_partie",
+  valeur_a_verifier: "cab.file.alerte.valeur_a_verifier",
   total_absent: "cab.file.alerte.total_absent",
   total_en_ecart: "cab.file.alerte.total_en_ecart",
   calcul_incomplet: "cab.file.alerte.calcul_incomplet",
