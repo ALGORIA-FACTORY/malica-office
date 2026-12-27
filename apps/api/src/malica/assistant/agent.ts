@@ -71,7 +71,7 @@ import type { MessageKey } from "@malica/socle/messages";
 import type { ContexteConseil, SourceCitee } from "@malica/socle/ports/repositories";
 
 import type { AppelApi } from "../appel-local.ts";
-import { avantUnAppel, dossiersFermes } from "../avant-un-appel.ts";
+import { avantUnAppel, dossiersFermes, passeRemisAuModele } from "../avant-un-appel.ts";
 import { coutDeLAppel, type UsageDeLAppel } from "../conseil/cite.ts";
 import { journaliserClaude } from "../journal-d-un-appel.ts";
 import { coupeEnRoute } from "../lecture/depense.ts";
@@ -94,7 +94,15 @@ import {
   lireConfigurationAssistant,
   type ConfigurationDeLAssistant,
 } from "./configuration.ts";
-import { chiffresDe, GardeDesChiffres, type CitationRecue, type SourceConnue } from "./garde.ts";
+import {
+  chiffresDe,
+  chiffresDeLaSource,
+  GardeDesChiffres,
+  type CitationRecue,
+  type SourceConnue,
+} from "./garde.ts";
+import { clientDeLaCle } from "./clients-du-fil.ts";
+import { lisibleParLaPersonne } from "./outils-commun.ts";
 import { FiltreDeMecanique } from "./sans-mecanique.ts";
 import {
   COMPARER_LES_SOCIETES,
@@ -425,16 +433,30 @@ function suggestionsDeSuite(outils: readonly string[], locale: string): Suggesti
     .map((s) => ({ texte: message(locale, s.cle) }));
 }
 
+/**
+ * Un client consulté sans être cité (« X n'a rien en retard ») laisse tout de même sa marque : sans
+ * elle, la réponse survivrait au droit de lire son dossier (`clients-du-fil.ts`).
+ */
+function avecChaqueClientConsulte(
+  citees: readonly SourceConnue[],
+  consultees: readonly SourceConnue[],
+): SourceConnue[] {
+  const rendues = [...citees];
+  const connus = new Set(citees.map((s) => clientDeLaCle(s.cle)));
+  for (const s of consultees) {
+    const client = clientDeLaCle(s.cle);
+    if (client === null || connus.has(client)) continue;
+    connus.add(client);
+    rendues.push(s);
+  }
+  return rendues;
+}
+
 function versSourceAffichee(s: SourceConnue): SourceDeLAssistant {
   const { texte, ...reste } = s;
   // Ce que la source a remis au modèle, que l'écran déplie au clic — sans les
-  // identifiants techniques, qui ne regardent que les outils.
-  const extrait = texte
-    .split("\n")
-    .filter((l) => !l.startsWith("Identifiant (pour les outils"))
-    .join("\n")
-    .slice(0, 1500);
-  return { ...reste, extrait };
+  // identifiants techniques ni les consignes, qui ne regardent que lui.
+  return { ...reste, extrait: lisibleParLaPersonne(texte).slice(0, 1500) };
 }
 
 /** Un résultat d'outil en blocs citables (docs « Search results », 8 novembre 2026). */
@@ -606,13 +628,14 @@ async function converser(
   const conversationId =
     q.conversationId ??
     (await api.rpc<{ id: string }>("conversations", "ouvrirNouvelle", [q.tenantId])).id;
-  const passe = await api.rpc<
+  const range = await api.rpc<
     Array<{
       role: "user" | "assistant";
       contenu: string;
-      sources?: Array<{ genre?: string }> | null;
+      sources?: Array<{ genre?: string; cle?: string }> | null;
     }>
   >("conversations", "ouvrir", [conversationId]);
+  const passe = await passeRemisAuModele(api, range);
   emettre({ type: "debut", conversationId });
 
   const garde = new GardeDesChiffres(q.question, configuration.garde);
@@ -650,7 +673,7 @@ async function converser(
       new Set([
         ...chiffresDe(q.question),
         ...dejaDit.flatMap(chiffresDe),
-        ...garde.toutesLesSources().flatMap((s) => chiffresDe(`${s.titre}\n${s.texte}`)),
+        ...garde.toutesLesSources().flatMap(chiffresDeLaSource),
       ]),
     // Le périmètre élargi : seulement si la personne le regarde, et sur SES sociétés.
     ...(q.toutesLesSocietes && (dossier.societes?.length ?? 0) > 1
@@ -1245,7 +1268,9 @@ async function converser(
   const latenceTotale = maintenant() - debut;
   const sourcesAffichees = retenue
     ? []
-    : sourcesCitees.filter((s) => !s.cle.startsWith("malica:proposition:")).map(versSourceAffichee);
+    : avecChaqueClientConsulte(sourcesCitees, garde.toutesLesSources())
+        .filter((s) => !s.cle.startsWith("malica:proposition:"))
+        .map(versSourceAffichee);
   const propositionsAffichees = retenue ? [] : propositions;
   const blocsAffiches = retenue ? [] : blocs;
   await api.rpc<void>("conversations", "ajouter", [
@@ -1269,7 +1294,7 @@ async function converser(
     .rpc<{ id: string } | null>("conversations", "dernierMessage", [conversationId])
     .catch(() => null);
   let titre: string | null = null;
-  if (passe.length === 0) {
+  if (range.length === 0) {
     titre = titreDuFil(q.question);
     await api.rpc<void>("conversations", "renommer", [{ conversationId, titre }]).catch(() => {
       titre = null;

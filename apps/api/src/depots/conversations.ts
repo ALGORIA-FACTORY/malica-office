@@ -25,6 +25,7 @@ import type {
   BlocDeReponse,
 } from "@malica/socle/ports/assistant";
 
+import { clientsDuFil, sansCesClients } from "../malica/assistant/clients-du-fil.ts";
 import type { Requete } from "../db.ts";
 
 export interface ConversationResume {
@@ -89,7 +90,7 @@ export const conversations = {
         order by created_at, (role <> 'user'), id`,
       [conversationId],
     );
-    return rows.map((r) => ({
+    const fil = rows.map((r): MessageDuFil => ({
       id: r["id"] as string,
       role: r["role"] as "user" | "assistant",
       contenu: r["contenu"] as string,
@@ -110,6 +111,16 @@ export const conversations = {
         : null,
       blocs: Array.isArray(r["blocs"]) ? (r["blocs"] as MessageDuFil["blocs"]) : null,
     }));
+    // Une réponse tirée du dossier d'un client ne survit pas au droit de le lire (R6 : c'est la
+    // base qui dit lesquels restent ouverts à cette personne).
+    const clients = clientsDuFil(fil);
+    if (clients.length === 0) return fil;
+    const { rows: ouverts } = await db.query<{ id: string }>(
+      `select x.id::text as id from app.engaged_orgs() as x(id) where x.id = any($1::uuid[])`,
+      [clients],
+    );
+    const lisibles = new Set(ouverts.map((o) => o.id.toLowerCase()));
+    return sansCesClients(fil, new Set(clients.filter((c) => !lisibles.has(c))));
   },
 
   /** Un fil neuf, sans titre : Malica le nommera après le premier échange. */

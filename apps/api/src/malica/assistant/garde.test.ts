@@ -5,7 +5,13 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { Assembleur, lireLeFluxSSE, type EvenementClaude } from "./claude-flux.ts";
-import { chiffresDe, GardeDesChiffres, phrasesDe, type SourceConnue } from "./garde.ts";
+import {
+  chiffresDe,
+  chiffresDeLaSource,
+  GardeDesChiffres,
+  phrasesDe,
+  type SourceConnue,
+} from "./garde.ts";
 
 const source = (cle: string, texte: string, titre = cle): SourceConnue => ({
   cle,
@@ -23,6 +29,21 @@ describe("les chiffres d'une phrase", () => {
     assert.deepEqual(chiffresDe("تنتظر ٤ وثائق"), ["4"]);
   });
 
+  it("lit les deux séparateurs et les séparateurs arabes", () => {
+    assert.deepEqual(chiffresDe("1,234.500 ; 1.234,500 ; 1٬234٫500"), ["1234.5"]);
+    assert.deepEqual(chiffresDe("12.345.678,250"), ["12345678.25"]);
+  });
+
+  it("« 850,000 » a deux lectures, sauf dans une source du dossier : huit cent cinquante", () => {
+    assert.deepEqual(chiffresDe("850,000 TND"), ["850000", "850"]);
+    const texte = "Reste à régler : 850,000 TND";
+    assert.deepEqual(chiffresDeLaSource({ genre: "piece", titre: "", texte }), ["850"]);
+    assert.deepEqual(chiffresDeLaSource({ genre: "article", titre: "", texte: "5.000 dinars" }), [
+      "5000",
+      "5",
+    ]);
+  });
+
   it("coupe les phrases sans couper « art. 52 » ni « 1.5 »", () => {
     const t = "Selon l'art. 52, le taux est 1.5 %. Voilà ! Et ensuite\nune ligne.";
     assert.equal(phrasesDe(t).join(""), t);
@@ -30,6 +51,27 @@ describe("les chiffres d'une phrase", () => {
       phrasesDe(t).map((p) => p.trim()),
       ["Selon l'art. 52, le taux est 1.5 %.", "Voilà !", "Et ensuite", "une ligne."],
     );
+  });
+});
+
+describe("un montant en millimes", () => {
+  const dire = (phrase: string, montantDeLaSource: string) => {
+    const g = new GardeDesChiffres("Combien ?");
+    g.ajouterSource(source("malica:reglement:1", `Reste à régler : ${montantDeLaSource} TND`));
+    g.ouvrirBloc();
+    return g.recevoirTexte(phrase) + g.fermerBloc().aEmettre;
+  };
+
+  it("se redit avec ou sans ses décimales", () => {
+    for (const phrase of ["Il reste 850 TND.", "Il reste 850,000 TND.", "Il reste 850.000 TND."])
+      assert.equal(dire(phrase, "850,000"), phrase);
+    assert.equal(dire("Il reste 8,5 TND.", "8,500"), "Il reste 8,5 TND.");
+    assert.equal(dire("You owe 1,234.5 TND.", "1 234,500"), "You owe 1,234.5 TND.");
+  });
+
+  it("ne se redit jamais mille fois trop grand", () => {
+    assert.equal(dire("Il reste 850 000 TND.", "850,000"), "");
+    assert.equal(dire("Il reste 850000 TND.", "850.000"), "");
   });
 });
 

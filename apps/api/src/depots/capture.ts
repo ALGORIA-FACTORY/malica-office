@@ -3762,6 +3762,7 @@ export const capture = {
         avoir: boolean;
         doublon: boolean;
         client: string | null;
+        numero: string | null;
         echeance: string | null;
         reglements: Array<{
           moyen: string;
@@ -3780,15 +3781,24 @@ export const capture = {
                 coalesce(app.client_dit(p.id),
                          (select l.valeur from capture.champs_lus l
                            where l.id = app.champ_client_lu(p.id))) as client,
-                -- L'échéance que le papier imprime, de la dernière lecture : la notion du
-                -- dictionnaire la désigne, jamais un délai supposé.
+                -- Le numéro que le papier porte, comme la fiche des avoirs le lit.
+                (select nullif(btrim(e.payload -> 'references' ->> 'numero'), '')
+                   from extractions_v e where e.piece_id = p.id
+                  order by e.created_at desc limit 1) as numero,
+                -- L'échéance que le papier imprime : la correction d'une personne d'abord, puis la
+                -- dernière lecture. La notion du dictionnaire la désigne, jamais un délai supposé.
+                coalesce(
+                (select c.valeur from precisions_v c
+                  where c.piece_id = p.id
+                    and c.champ in ('lu.date_echeance', 'lu.date_limite_paiement')
+                  order by c.decided_at desc, c.id desc limit 1),
                 (select l.valeur from capture.champs_lus l
                   where l.piece_id = p.id and l.rang is null and l.valeur is not null
                     and l.champ_code in ('date_echeance', 'date_limite_paiement')
                     and l.lecture_id = (select x.lecture_id from capture.champs_lus x
                                          where x.piece_id = p.id
                                          order by x.created_at desc, x.lecture_id limit 1)
-                  order by l.champ_code limit 1) as echeance,
+                  order by l.champ_code limit 1)) as echeance,
                 coalesce((select jsonb_agg(jsonb_build_object(
                                    'moyen', r.moyen_code, 'montant', r.montant_mineur::text,
                                    'dette', round(app.dette_eteinte(r.id) * power(10::numeric, dr.exposant))::bigint::text,
@@ -3827,6 +3837,7 @@ export const capture = {
       avoir: r.avoir,
       doublon: r.doublon,
       client: r.client,
+      numero: r.numero,
       echeance: r.echeance !== null && dates ? normalizeDate(r.echeance, dates) : null,
       reglements: r.reglements.map((x) => ({
         moyenCode: x.moyen,

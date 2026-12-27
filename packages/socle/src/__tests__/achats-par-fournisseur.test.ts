@@ -124,4 +124,15 @@ describe("les achats par fournisseur", () => {
     const r = achatsParFournisseur([achat("Zed", "5.000"), achat("Alpha", "5.000")], "TND", 3);
     expect(r.lignes.map((l) => l.fournisseur)).toEqual(["Alpha", "Zed"]);
   });
+
+  it("les ventes se classent par la même règle, sans mêler les achats", () => {
+    const vente = (client: string, total: string) => ({
+      ...achat(client, total),
+      kind: "facture_vente",
+    });
+    const pieces = [vente("Oméga", "10.000"), vente("OMEGA", "5.000"), achat("Alpha", "7.000")];
+    const ventes = achatsParFournisseur(pieces, "TND", 3, "facture_vente");
+    expect(ventes.lignes).toEqual([{ fournisseur: "Oméga", total: "15.000", pieces: 2, refs: [] }]);
+    expect(achatsParFournisseur(pieces, "TND", 3).total).toBe("7.000");
+  });
 });

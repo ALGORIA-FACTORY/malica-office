@@ -1,6 +1,6 @@
 -- « Parler à Malica » lit tout le dossier : la consigne suit les outils.
 --
--- Les outils lisent désormais les règlements et les impayés, la banque, le stock,
+-- Les outils lisent désormais les charges, les ventes par client, les règlements et les impayés, la banque, le stock,
 -- la balance et le grand livre, les immobilisations, les retenues, la fiche de la
 -- société, les documents de la comptabilité et les cours enregistrés ; une
 -- comptabilité nomme le client dont elle parle. La consigne en vigueur disait le
@@ -24,7 +24,7 @@ insert into plateforme.assistant_consignes (texte, motif, decide_le)
 select
   replace(replace(replace(replace(replace(e.texte,
     'Le dossier — les pièces, la TVA, les échéances, les écritures, les fournisseurs, les clients, le résultat.',
-    'Le dossier — les pièces, la TVA, les échéances, les écritures, les fournisseurs, les clients, le résultat, les règlements et ce qui reste dû, la banque, le stock, la balance et le grand livre, les immobilisations, les retenues, la fiche de la société, les documents de sa comptabilité, les cours de change enregistrés.'),
+    'Le dossier — les pièces, la TVA, les échéances, les écritures, les fournisseurs, les clients, le résultat, les charges par famille, les ventes par client, les règlements et ce qui reste dû, la banque, le stock, la balance et le grand livre, les immobilisations, les retenues, la fiche de la société, les documents de sa comptabilité, les cours de change enregistrés.'),
     'une actualité, un cours de change, une date,',
     'une actualité, un cours de change que Malica n''a pas enregistré, une date,'),
     'tu lis son dossier (pièces, TVA, échéances, résultat)',

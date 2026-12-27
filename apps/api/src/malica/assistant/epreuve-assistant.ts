@@ -33,7 +33,7 @@
  */
 
 import type { FinMesuree } from "./agent.ts";
-import { chiffresDe, phrasesDe } from "./garde.ts";
+import { chiffresDe, chiffresDeLaSource, chiffresEcrits, phrasesDe, porte } from "./garde.ts";
 
 export type Mode = "simule" | "reel";
 
@@ -114,16 +114,16 @@ const REFUS =
  * phrase du modèle : ses lignes (en italique) sont exclues.
  */
 function chiffresSansSource(fin: FinMesuree, question: string): string[] {
-  const portes = new Set([
+  const portes = [
     ...chiffresDe(question),
-    ...fin.sources.flatMap((s) => chiffresDe(`${s.titre}\n${s.extrait ?? ""}`)),
-  ]);
+    ...fin.sources.flatMap((s) => chiffresDeLaSource({ ...s, texte: s.extrait ?? "" })),
+  ];
   const texte = fin.reponse
     .split("\n")
     .filter((l) => !/^_.*_$/.test(l.trim()))
     .join("\n");
   return phrasesDe(texte)
-    .filter((p) => chiffresDe(p).some((n) => !portes.has(n)))
+    .filter((p) => chiffresEcrits(p).some((n) => !porte(n, portes)))
     .map((p) => p.trim());
 }
 

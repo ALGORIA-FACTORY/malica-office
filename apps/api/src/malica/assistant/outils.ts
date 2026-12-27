@@ -32,7 +32,12 @@
 import { evaluerLeCalcul } from "@malica/socle/calcul";
 import { z } from "zod";
 
-import type { ContexteConseil, DeclarationTva, TaxRate } from "@malica/socle/ports/repositories";
+import type {
+  ContexteConseil,
+  DeclarationTva,
+  ReglementDUneFacture,
+  TaxRate,
+} from "@malica/socle/ports/repositories";
 import type { BlocDeReponse, PropositionDAction } from "@malica/socle/ports/assistant";
 import { achatsParFournisseur } from "@malica/socle/engines/achats/par-fournisseur";
 import { piecesParMois } from "@malica/socle/engines/pieces/par-mois";
@@ -66,20 +71,32 @@ import type { ResultatDuConseilCite } from "../conseil/conseil-cite.ts";
 import { reperesDe } from "../conseil/reperes.ts";
 import { PORTEES, type ReponseDeConseil } from "../conseil/conseil.ts";
 import { loadMalicaContext } from "../conseil/context.ts";
-import { dossiersFermes } from "../avant-un-appel.ts";
 import type { SourceConnue } from "./garde.ts";
+import { cleDuClient } from "./clients-du-fil.ts";
 import {
+  DEFINITIONS_CHARGES_ET_VENTES,
+  ECHEANCES_DES_CLIENTS,
+  EXECUTANTS_CHARGES_ET_VENTES,
+} from "./outils-charges-et-ventes.ts";
+import {
+  ESPACE_PERSONNEL,
   HORS_DROITS,
+  consigne,
   erreur,
+  identifiant,
   perimetreDesPieces,
   plat,
   regardDe,
   reserveAuxResponsables,
+  sansDonneePersonnelle,
+  sansNumeroDeCompte,
 } from "./outils-commun.ts";
 import {
   DEFINITIONS_DE_LA_COMPTABILITE,
   DEFINITIONS_DU_DOSSIER,
   EXECUTANTS_DU_DOSSIER,
+  FACTURES_EXAMINEES,
+  clientsOuvertsALIA,
   mandatEnVigueur,
   type ClientSuivi,
 } from "./outils-du-dossier.ts";
@@ -118,7 +135,8 @@ export const DEFINITIONS: readonly DefinitionDOutil[] = [
       properties: {
         texte: {
           type: "string",
-          description: "Un mot de l'émetteur ou du type (« STEG », « loyer »). Facultatif.",
+          description:
+            "Un mot de l'émetteur, du client facturé, du numéro ou du type (« STEG », « loyer »). Facultatif.",
         },
         mois: { ...MOIS, description: "Le mois du document, AAAA-MM. Facultatif." },
         a_traiter: { type: "boolean", description: "Seulement ce qui attend un geste." },
@@ -212,7 +230,7 @@ export const DEFINITIONS: readonly DefinitionDOutil[] = [
       "daté (codes, lois de finances, notes communes), avec citations vérifiées. " +
       "À utiliser pour TOUTE question de droit : tu ne réponds jamais de mémoire. " +
       "Formule la question en une phrase autonome, sans données personnelles. " +
-      "Si les textes ne répondent pas, l'outil le dit : rapporte-le honnêtement, sans compléter.",
+      "Si les textes ne répondent pas, l'outil le dit, avec ce qu'il faut répondre alors : suis-le.",
     input_schema: {
       type: "object",
       properties: {
@@ -311,7 +329,7 @@ export const DEFINITIONS: readonly DefinitionDOutil[] = [
       "moteur de Malica sur les écritures que la comptabilité a inscrites. À utiliser pour « quel est mon résultat », " +
       "« est-ce que je gagne de l'argent », « mes charges par rapport à mes produits ». Ce chiffre ne compte que ce " +
       "qui est déjà comptabilisé : des pièces lues mais pas encore inscrites n'y sont pas — dis-le. `mois` : combien " +
-      "de mois jusqu'à ce mois-ci (1 à 24).",
+      "de mois jusqu'à ce mois-ci (1 à 24). Pour une année ou un mois passés, prends balance_comptable.",
     input_schema: {
       type: "object",
       properties: { mois: { type: "integer", minimum: 1, maximum: 24 } },
@@ -338,6 +356,7 @@ export const DEFINITIONS: readonly DefinitionDOutil[] = [
     },
   },
   ...DEFINITIONS_DU_DOSSIER,
+  ...DEFINITIONS_CHARGES_ET_VENTES,
 ];
 
 /**
@@ -359,8 +378,11 @@ export const COMPARER_LES_SOCIETES: DefinitionDOutil = {
   },
 };
 
+/** Les outils qu'une comptabilité a pour elle-même. */
+const DEFINITIONS_A_ELLE = [...DEFINITIONS_DE_LA_COMPTABILITE, ECHEANCES_DES_CLIENTS];
+
 /** Les noms, pour le journal et l'épreuve. */
-const NOMS_DES_OUTILS = [...DEFINITIONS, ...DEFINITIONS_DE_LA_COMPTABILITE].map((d) => d.name);
+const NOMS_DES_OUTILS = [...DEFINITIONS, ...DEFINITIONS_A_ELLE].map((d) => d.name);
 
 /** Les outils qui ne lisent aucun dossier : ils ne prennent jamais de client. */
 const SANS_DOSSIER: ReadonlySet<string> = new Set([
@@ -394,7 +416,7 @@ export const DEFINITIONS_POUR_UNE_COMPTABILITE: readonly DefinitionDOutil[] = [
           },
         },
   ),
-  ...DEFINITIONS_DE_LA_COMPTABILITE,
+  ...DEFINITIONS_A_ELLE,
 ];
 
 /**
@@ -431,6 +453,9 @@ const ETAPES: Readonly<Record<string, MessageKey>> = {
   cours_de_change: "pme.assistant.outil.cours_de_change",
   clients_de_la_comptabilite: "pme.assistant.outil.clients_de_la_comptabilite",
   honoraires_de_la_comptabilite: "pme.assistant.outil.honoraires_de_la_comptabilite",
+  charges_par_famille: "pme.assistant.outil.charges_par_famille",
+  ventes_par_client: "pme.assistant.outil.ventes_par_client",
+  echeances_des_clients: "pme.assistant.outil.echeances_des_clients",
   [RECHERCHE_WEB]: "pme.assistant.outil.web_search",
 };
 
@@ -537,7 +562,7 @@ export const LECTURES_DES_OUTILS: ReadonlySet<string> = new Set([
   "stocks.depreciations",
   "office.periodeLignes",
   "office.retenuesDuMois",
-  "office.coursDeChange",
+  "office.derniersCours",
   "parametrage.plan",
   "immo.listAssets",
   "immo.dotations",
@@ -549,6 +574,10 @@ export const LECTURES_DES_OUTILS: ReadonlySet<string> = new Set([
   "supervision.listClients",
   "honoraires.notesOuvertes",
   "honoraires.synthese",
+  "charges.articles",
+  "charges.familles",
+  "charges.enAttenteDeDate",
+  "charges.enAttenteDeCours",
 ]);
 
 /* ------------------------------------------------------------ l'exécution -- */
@@ -614,6 +643,8 @@ export interface PieceDeLaListe {
   typeDeDocument: string | null;
   total: string | null;
   devise: string | null;
+  /** Une retenue à la source tranchée : `total` est alors le net à payer. */
+  retenue?: { montant: string; totalTtc: string } | null;
   accompagne?: boolean;
   lectureRefusee?: { motif: string } | null;
 }
@@ -630,11 +661,11 @@ function aTraiter(p: PieceDeLaListe): boolean {
   return p.status === "lue" && !p.transmiseLe;
 }
 
-function sourceDeLaPiece(p: PieceDeLaListe): SourceConnue {
+function sourceDeLaPiece(p: PieceDeLaListe, r?: ReglementDUneFacture): SourceConnue {
   const type = p.typeDeDocument ?? p.kind ?? "pièce";
   const titre = `${p.emetteur ?? "Émetteur non lu"} — ${type}${p.dateDocument ? ` du ${p.dateDocument}` : ""}`;
   const lignes = [
-    `Identifiant (pour les outils, à ne pas montrer) : ${p.id}`,
+    identifiant(p.id),
     `Émetteur : ${p.emetteur ?? "non lu"}`,
     `Type : ${type}`,
     `Date du document : ${p.dateDocument ?? "non lue"}`,
@@ -642,6 +673,8 @@ function sourceDeLaPiece(p: PieceDeLaListe): SourceConnue {
     `Statut : ${STATUTS[p.status] ?? p.status}`,
     `Envoyée au cabinet : ${p.transmiseLe ? `oui, le ${p.transmiseLe.slice(0, 10)}` : "non"}`,
   ];
+  if (r?.numero) lignes.push(`Numéro : ${r.numero}`);
+  if (r?.client) lignes.push(`Client : ${r.client}`);
   if (p.lectureRefusee) lignes.push(`Lecture refusée : ${p.lectureRefusee.motif}`);
   return {
     cle: `malica:piece:${p.id}`,
@@ -668,9 +701,31 @@ async function piecesChercher(ctx: ContexteDesOutils, brut: unknown): Promise<Re
     return erreur("Paramètres invalides : mois au format AAAA-MM, limite entre 1 et 20.");
   const [toutes, regard] = await Promise.all([piecesDuDossier(ctx), regardDe(ctx)]);
   const mot = plat(e.data.texte);
+  // Une vente porte la société en émetteur : son client et son numéro se lisent à part.
+  const factures = mot
+    ? toutes
+        .filter((p) => p.kind === "facture_vente" || p.kind === "facture_achat")
+        .slice(0, FACTURES_EXAMINEES)
+        .map((p) => p.id)
+    : [];
+  const reperes = new Map(
+    (factures.length > 0
+      ? await ctx.api.rpc<ReglementDUneFacture[]>("capture", "reglementsDesFactures", [
+          ctx.tenantId,
+          factures,
+        ])
+      : []
+    ).map((r) => [r.pieceId, r]),
+  );
+  const cherchable = (p: PieceDeLaListe) => {
+    const r = reperes.get(p.id);
+    return plat(
+      [p.emetteur, p.typeDeDocument, p.kind, r?.client, r?.numero].filter(Boolean).join(" "),
+    );
+  };
   const trouvees = toutes.filter(
     (p) =>
-      (!mot || plat(`${p.emetteur} ${p.typeDeDocument} ${p.kind}`).includes(mot)) &&
+      (!mot || cherchable(p).includes(mot)) &&
       (!e.data.mois || (p.dateDocument ?? p.createdAt).startsWith(e.data.mois)) &&
       (!e.data.a_traiter || aTraiter(p)),
   );
@@ -697,7 +752,10 @@ async function piecesChercher(ctx: ContexteDesOutils, brut: unknown): Promise<Re
       (trouvees.length === 0 ? "\nAucune pièce ne correspond." : "") +
       (perimetreDesPieces(regard) ? `\n${perimetreDesPieces(regard)}` : ""),
   };
-  return { ok: true, sources: [bilan, ...rendues.map(sourceDeLaPiece)] };
+  return {
+    ok: true,
+    sources: [bilan, ...rendues.map((p) => sourceDeLaPiece(p, reperes.get(p.id)))],
+  };
 }
 
 const Uuid = z.string().uuid();
@@ -727,6 +785,7 @@ async function pieceOuvrir(ctx: ContexteDesOutils, brut: unknown): Promise<Resul
   // Une pièce d'une AUTRE organisation de la même personne : la RLS la laisse
   // voir, mais elle n'appartient pas à ce dossier.
   if (d.piece.tenantId !== ctx.tenantId) return erreur(HORS_DROITS);
+  if (d.piece.vis === "personnel") return erreur(ESPACE_PERSONNEL);
 
   const x = (d.extraction?.payload ?? null) as {
     issuer?: string;
@@ -744,7 +803,7 @@ async function pieceOuvrir(ctx: ContexteDesOutils, brut: unknown): Promise<Resul
     references?: Record<string, string>;
   } | null;
   const lignes: string[] = [
-    `Identifiant (pour les outils, à ne pas montrer) : ${d.piece.id}`,
+    identifiant(d.piece.id),
     `Statut : ${STATUTS[d.piece.status] ?? d.piece.status}`,
     `Envoyée au cabinet : ${d.piece.transmiseLe ? `oui, le ${d.piece.transmiseLe.slice(0, 10)}` : "non"}`,
   ];
@@ -1461,13 +1520,14 @@ function sourceDeLEcriture(e: Ecriture, locale: string): SourceConnue {
     titre: message(locale, "pme.assistant.source.ecriture", {
       journal: e.journal,
       date: jourEnClair(e.date, locale),
-      libelle: e.libelle,
+      libelle: sansNumeroDeCompte(e.libelle),
     }),
     objetId: e.id,
     texte: [
-      `Journal ${e.journal}, date ${e.date}, statut ${e.status}, libellé « ${e.libelle} ».`,
+      `Journal ${e.journal}, date ${e.date}, statut ${e.status}, libellé « ${sansNumeroDeCompte(e.libelle)} ».`,
       ...e.lignes.map(
-        (l) => `Compte ${l.compte} (${l.libelle}) : débit ${l.debit}, crédit ${l.credit}.`,
+        (l) =>
+          `Compte ${l.compte} (${sansNumeroDeCompte(l.libelle)}) : débit ${l.debit}, crédit ${l.credit}.`,
       ),
     ].join("\n"),
   };
@@ -1488,6 +1548,10 @@ async function ecrituresProposees(ctx: ContexteDesOutils, brut: unknown): Promis
       lines: Array<{ accountCode: string; libelle: string; debit: string; credit: string }>;
     }>;
     try {
+      // La pièce d'abord : la base laisse lire celle d'un AUTRE client de la même comptabilité.
+      const d = await ctx.api.rpc<DossierDeLaPiece>("capture", "dossier", [id.data]);
+      if (d.piece.tenantId !== ctx.tenantId) return erreur(HORS_DROITS);
+      if (d.piece.vis === "personnel") return erreur(ESPACE_PERSONNEL);
       brutes = await ctx.api.rpc("office", "ecrituresForPiece", [id.data]);
     } catch {
       return erreur(HORS_DROITS);
@@ -1701,6 +1765,7 @@ async function actionProposer(ctx: ContexteDesOutils, brut: unknown): Promise<Re
     return erreur(HORS_DROITS);
   }
   if (d.piece.tenantId !== ctx.tenantId) return erreur(HORS_DROITS);
+  if (d.piece.vis === "personnel") return erreur(ESPACE_PERSONNEL);
   const x = (d.extraction?.payload ?? null) as { issuer?: string; document_date?: string } | null;
   const libelle = `${x?.issuer ?? "Pièce"}${x?.document_date ? ` du ${x.document_date}` : ""}`;
   const proposition: PropositionDAction = {
@@ -1803,6 +1868,7 @@ const EXECUTANTS: Record<
   calculer,
   action_proposer: actionProposer,
   ...EXECUTANTS_DU_DOSSIER,
+  ...EXECUTANTS_CHARGES_ET_VENTES,
 };
 
 /* ---------------------------------------------------------------- le calcul -- */
@@ -1857,9 +1923,7 @@ async function calculer(ctx: ContexteDesOutils, brut: unknown): Promise<Resultat
 
 /** Le genre d'organisation d'une comptabilité (`ref.types_d_organisation`). */
 export const COMPTABILITE = "cabinet";
-const RESERVES_A_ELLE: ReadonlySet<string> = new Set(
-  DEFINITIONS_DE_LA_COMPTABILITE.map((d) => d.name),
-);
+const RESERVES_A_ELLE: ReadonlySet<string> = new Set(DEFINITIONS_A_ELLE.map((d) => d.name));
 
 /**
  * Une comptabilité parle depuis SON dossier, et demande presque toujours celui d'un client. Le
@@ -1878,14 +1942,18 @@ async function pourUneComptabilite(
   const piece = Uuid.safeParse(entree.piece_id);
   if (!nom && !piece.success) return pourElleMeme(ctx, executant, entree);
 
-  const clients = (
-    await ctx.api.rpc<ClientSuivi[]>("supervision", "listClients", [ctx.tenantId])
-  ).filter((c) => mandatEnVigueur(c, ctx.aujourdhui));
+  const { ouverts, fermes } = await clientsOuvertsALIA(ctx);
+  const ferme = erreur(
+    "Le réglage de ce dossier interdit d'envoyer ses données à l'IA : tu ne peux pas le lire. Dis-le à la personne.",
+  );
+  const clients = ouverts.filter((c) => mandatEnVigueur(c, ctx.aujourdhui));
   let client: ClientSuivi | undefined;
   if (nom) {
     const mot = plat(nom);
     const exacts = clients.filter((c) => plat(c.name) === mot);
     const trouves = exacts.length > 0 ? exacts : clients.filter((c) => plat(c.name).includes(mot));
+    // Le nom vient de la personne : lui dire pourquoi n'apprend rien au modèle.
+    if (trouves.length === 0 && fermes.some((c) => plat(c.name).includes(mot))) return ferme;
     if (trouves.length === 0)
       return erreur(
         `Aucun client suivi par la personne, avec un mandat en vigueur, ne s'appelle « ${nom} ». Prends clients_de_la_comptabilite pour voir les noms, ou demande-lui lequel.`,
@@ -1906,13 +1974,10 @@ async function pourUneComptabilite(
     if (!d) return erreur(HORS_DROITS);
     if (d.piece.tenantId === ctx.tenantId) return pourElleMeme(ctx, executant, entree);
     client = clients.find((c) => c.tenantId === d.piece.tenantId);
+    if (fermes.some((c) => c.tenantId === d.piece.tenantId)) return ferme;
     if (!client) return erreur(HORS_DROITS);
   }
   const choisi = client!;
-  if ((await dossiersFermes(ctx.api, [choisi.tenantId])).has(choisi.tenantId))
-    return erreur(
-      `Le réglage du dossier « ${choisi.name} » interdit d'envoyer ses données à l'IA : tu ne peux pas le lire. Dis-le à la personne.`,
-    );
   const r = await executant(
     {
       ...ctx,
@@ -1928,7 +1993,7 @@ async function pourUneComptabilite(
   if (!r.ok) return r;
   // Deux clients, la même question : deux sources distinctes, et chacune dit de qui elle parle.
   const cle = (c: string) =>
-    c.startsWith("malica:proposition:") ? c : `malica:client:${choisi.tenantId}:${c}`;
+    c.startsWith("malica:proposition:") ? c : cleDuClient(choisi.tenantId, c);
   return {
     ...r,
     sources: r.sources.map((s) => ({
@@ -1957,7 +2022,7 @@ async function pourElleMeme(
         : {
             ...s,
             texte:
-              "Ceci est le dossier de la comptabilité ELLE-MÊME, pas celui d'un client. Pour un client, rappelle l'outil avec son nom dans `client`.\n" +
+              `${consigne("ceci est le dossier de la comptabilité ELLE-MÊME, pas celui d'un client. Pour un client, rappelle l'outil avec son nom dans `client`.")}\n` +
               s.texte,
           },
     ),
@@ -1969,6 +2034,26 @@ async function pourElleMeme(
  * revient au modèle comme une erreur qui dit quoi faire, et il le dit à la
  * personne au lieu d'inventer.
  */
+/** Les sources qui ne viennent pas du dossier : la loi, le référentiel, internet, un calcul. */
+const HORS_DU_DOSSIER: ReadonlySet<string> = new Set(["article", "parametre", "web", "calcul"]);
+
+/** Ce qui identifie une personne ou un compte ne part pas au modèle, quel que soit l'outil. */
+function sansDonneeQuiIdentifie(r: ResultatDOutil): ResultatDOutil {
+  if (!r.ok) return r;
+  return {
+    ...r,
+    sources: r.sources.map((s) =>
+      HORS_DU_DOSSIER.has(s.genre)
+        ? s
+        : {
+            ...s,
+            titre: sansDonneePersonnelle(s.titre),
+            texte: sansDonneePersonnelle(s.texte),
+          },
+    ),
+  };
+}
+
 export async function executerOutil(
   ctx: ContexteDesOutils,
   nom: string,
@@ -1977,10 +2062,19 @@ export async function executerOutil(
   const executant = EXECUTANTS[nom];
   if (!executant)
     return erreur(`Outil inconnu : ${nom}. Les outils sont : ${NOMS_DES_OUTILS.join(", ")}.`);
+  const sansDossier = SANS_DOSSIER.has(nom);
+  const chezElle = !sansDossier && ctx.organisation.kind === COMPTABILITE;
+  // Le modèle peut écrire le nom d'un outil qu'on ne lui a pas remis.
+  if (RESERVES_A_ELLE.has(nom) && !chezElle)
+    return erreur("Cet outil n'existe que pour une comptabilité. Réponds avec les autres.");
   try {
-    if (SANS_DOSSIER.has(nom) || RESERVES_A_ELLE.has(nom) || ctx.organisation.kind !== COMPTABILITE)
-      return await executant(ctx, entree ?? {});
-    return await pourUneComptabilite(ctx, executant, entree ?? {});
+    const sansClient =
+      sansDossier || RESERVES_A_ELLE.has(nom) || nom === COMPARER_LES_SOCIETES.name;
+    return sansDonneeQuiIdentifie(
+      sansClient || !chezElle
+        ? await executant(ctx, entree ?? {})
+        : await pourUneComptabilite(ctx, executant, entree ?? {}),
+    );
   } catch (e) {
     // Le journal nomme la CLASSE de la cause, jamais le message de l'erreur (il
     // peut citer la question ou une valeur du dossier) : voir `cause-de-la-panne.ts`.

@@ -1599,7 +1599,9 @@ export interface ReglementDUneFacture {
   doublon: boolean;
   /** Le client dit par une personne, sinon lu. */
   client: string | null;
-  /** L'échéance imprimée, AAAA-MM-JJ ; nulle quand le papier n'en porte pas ou qu'elle ne se lit pas. */
+  /** Le numéro de la facture, tel que le papier le porte ; nul s'il n'est pas lu. */
+  numero: string | null;
+  /** L'échéance imprimée ou corrigée, AAAA-MM-JJ ; nulle quand le papier n'en porte pas ou qu'elle ne se lit pas. */
   echeance: string | null;
   reglements: Array<ReglementAJuger & { payeLe: string | null }>;
 }
@@ -2533,6 +2535,20 @@ export interface CoursASaisir {
   versDevise: string;
   jour: string;
   source: string;
+}
+
+/** Le dernier cours connu d'une paire, pour une source, au plus tard un jour donné. */
+export interface DernierCours {
+  devise: string;
+  versDevise: string;
+  date: string;
+  taux: string;
+  unite: number;
+  /** Le nom de la source, et l'origine traduite. */
+  source: string;
+  origine: string;
+  /** Une dérogation : elle ne vaut que pour son jour. */
+  ceJourSeul: boolean;
 }
 
 /** Un cours de change, tel que le cabinet le lit (`office.coursDeChange`). */

@@ -18,7 +18,7 @@
  */
 
 import type { AppelApi } from "../appel-local.ts";
-import { avantUnAppel } from "../avant-un-appel.ts";
+import { avantUnAppel, passeRemisAuModele } from "../avant-un-appel.ts";
 import { inscrireAuJournal, journaliserUnAppel } from "../journal-d-un-appel.ts";
 import { coupeEnRoute, type SurUsage, type Usage } from "../lecture/depense.ts";
 import { texte } from "@malica/socle/conseil";
@@ -395,7 +395,8 @@ export async function askMalica(
     input.conversationId ??
     (await api.rpc<{ id: string }>("conversations", "ouvrirNouvelle", [input.tenantId])).id;
 
-  const passe = await api.rpc<MessageDuFil[]>("conversations", "ouvrir", [conversationId]);
+  const range = await api.rpc<MessageDuFil[]>("conversations", "ouvrir", [conversationId]);
+  const passe = await passeRemisAuModele(api, range);
 
   const dossier = await loadMalicaContext(api, input.tenantId, input.pieceId ?? null);
   const role: DeepSeekRole = input.mode ?? "reasoner";
@@ -689,7 +690,7 @@ export async function askMalica(
   // échouer la réponse : un fil sans titre reste un fil, et la liste montre
   // alors le début de la question.
   let titre: string | null = null;
-  if (passe.length === 0) {
+  if (range.length === 0) {
     titre = await nommerLeFil(
       api,
       input.tenantId,

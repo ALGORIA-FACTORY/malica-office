@@ -17,6 +17,7 @@ import { createHash } from "node:crypto";
 
 import type {
   CoursDeChange,
+  DernierCours,
   DerogationDeCours,
   FactureARattacher,
   NaturesDeLaVente,
@@ -947,6 +948,60 @@ export const office = {
       sources,
       devises: devises.map((d) => d.code),
     };
+  },
+
+  /**
+   * LE DERNIER COURS CONNU de chaque paire et de chaque source, au plus tard le jour demandé : ce
+   * que « Parler à Malica » cite. Le plus récent d'abord ; au même jour, l'ordre des origines est
+   * celui de la comptabilisation (`ref.rangs_des_cours`). La dérogation d'un seul dossier n'est le
+   * cours de personne d'autre : elle n'y est pas.
+   */
+  async derniersCours(
+    db: Requete,
+    orgId: string,
+    jour: string,
+    devise: string | null,
+    locale = "fr",
+  ): Promise<DernierCours[]> {
+    const { rows } = await db.query<{
+      devise: string;
+      vers_devise: string;
+      date: string;
+      taux: string;
+      unite: number;
+      nom_source: string;
+      libelle_origine: string;
+      ce_jour_seul: boolean;
+    }>(
+      `select distinct on (c.devise, c.vers_devise, c.source)
+              c.devise, c.vers_devise, to_char(c.date_du_cours, 'YYYY-MM-DD') as date,
+              c.taux::text as taux, c.unite, coalesce(s.nom, c.source) as nom_source,
+              coalesce(demandee.value, francais.value, c.origine) as libelle_origine,
+              r.jour_seul as ce_jour_seul
+         from parametrage.cours_de_change c
+         join ref.rangs_des_cours r on r.code = c.origine
+         left join ref.sources_de_cours s on s.code = c.source
+         left join ref_labels_v demandee on demandee.ns = 'origine_du_cours'
+              and demandee.key = c.origine and demandee.locale = $4
+         left join ref_labels_v francais on francais.ns = 'origine_du_cours'
+              and francais.key = c.origine and francais.locale = 'fr'
+        where (c.tenant_id is null or c.tenant_id = $1) and c.dossier_id is null
+          and c.date_du_cours <= $2::date
+          and ($3::text is null or $3 in (c.devise, c.vers_devise))
+        order by c.devise, c.vers_devise, c.source, c.date_du_cours desc, r.rang,
+                 c.saisi_le desc, c.id`,
+      [orgId, jour, devise, locale],
+    );
+    return rows.map((r) => ({
+      devise: r.devise,
+      versDevise: r.vers_devise,
+      date: r.date,
+      taux: r.taux,
+      unite: Number(r.unite),
+      source: r.nom_source,
+      origine: r.libelle_origine,
+      ceJourSeul: r.ce_jour_seul,
+    }));
   },
 
   /**

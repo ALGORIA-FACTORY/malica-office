@@ -16,6 +16,7 @@ import { fermerLePool, sousIdentite, sousIdentiteDuServeur } from "../../db.ts";
 import { lireLaPieceDEssai } from "../../lecture-d-essai.ts";
 import { executerRpc } from "../../rpc.ts";
 import { creerAppelLocal } from "../appel-local.ts";
+import { cleDuClient } from "./clients-du-fil.ts";
 import { executerOutil, type ContexteDesOutils } from "./outils.ts";
 
 const JOUR = 86_400_000;
@@ -29,6 +30,7 @@ describe("chaque rôle lit sa part du dossier", { skip: !BASE_CONFIGUREE }, () =
   const marque = `lectures-${Date.now()}`;
   let s: SocieteDEssai;
   let comptable: Utilisateur;
+  let personnelle = "";
 
   /** Une facture lue par la vraie porte, son total jugé, son échéance imprimée hier. */
   async function facture(
@@ -44,7 +46,7 @@ describe("chaque rôle lit sa part du dossier", { skip: !BASE_CONFIGUREE }, () =
         issuer: emetteur,
         document_date: HIER,
         currency: "TND",
-        totals: { ttc },
+        totals: { ttc, base_ht: ttc },
       }),
     );
     await s.admin.query(
@@ -133,7 +135,7 @@ describe("chaque rôle lit sa part du dossier", { skip: !BASE_CONFIGUREE }, () =
     await s.fait("amel", "collab.envoyer", transmise);
     await s.priseEnCharge(transmise, undefined, AUJOURDHUI);
     await facture("sami", "FOURNISSEUR DE SAMI", "7.500");
-    await facture("amel", "SECRET PERSONNEL", "999.999", "personnel");
+    personnelle = await facture("amel", "SECRET PERSONNEL", "999.999", "personnel");
 
     const moyens = (await s.fait(
       "expert",
@@ -192,6 +194,10 @@ describe("chaque rôle lit sa part du dossier", { skip: !BASE_CONFIGUREE }, () =
     });
   });
 
+  /** Les charges du mois d'hier : celles que l'écran « Vos charges » montre à cette personne. */
+  const charges = (ctx: ContexteDesOutils, entree: object = {}) =>
+    demander(ctx, "charges_par_famille", { du: HIER.slice(0, 7), au: MOIS, ...entree });
+
   after(async () => {
     await s.fermer();
     await fermerLePool();
@@ -217,6 +223,50 @@ describe("chaque rôle lit sa part du dossier", { skip: !BASE_CONFIGUREE }, () =
     const balance = await demander(c, "balance_comptable", { du: MOIS, au: MOIS });
     assert.match(balance.texte, /classe 6 : débit 100,000 TND/);
     assert.doesNotMatch(balance.texte, /- 601|- 401/);
+
+    const familles = await charges(c);
+    assert.ok(familles.ok, familles.texte);
+    assert.match(familles.texte, /HORS TAXES/);
+    assert.match(familles.texte, /Total : \d/);
+    assert.doesNotMatch(familles.texte, /PÉRIMÈTRE PARTIEL|999,999/);
+    const ventes = await demander(c, "ventes_par_client");
+    assert.match(ventes.texte, /Aucune facture de vente lue/);
+    // L'espace personnel ne s'ouvre pas non plus par son identifiant.
+    assert.match((await demander(c, "piece_ouvrir", { piece_id: personnelle })).texte, /personnel/);
+  });
+
+  it("le dernier cours connu, au jour demandé, sans le cours d'un autre dossier", async () => {
+    const cours = (jour: string, taux: string, origine: string, dossier: string | null = null) =>
+      s.admin.query(
+        `insert into parametrage.cours_de_change
+           (tenant_id, dossier_id, origine, devise, vers_devise, date_du_cours, taux, unite, source,
+            motif, saisi_par)
+         values ($1, $2, $3, 'USD', 'TND', $4::date, $5, 1, 'BCT', $6, $7)`,
+        [
+          s.pme,
+          dossier,
+          origine,
+          jour,
+          taux,
+          origine === "saisie" ? null : "essai",
+          s.gens.amel.id,
+        ],
+      );
+    const AVANT = new Date(Date.now() - 10 * JOUR).toISOString().slice(0, 10);
+    await cours(AVANT, "1.1111", "saisie");
+    await cours(HIER, "2.2222", "saisie");
+    await cours(HIER, "9.9999", "derogation_dossier", s.pme);
+    const lire = (u: Utilisateur, entree: object = {}) =>
+      demander(contexte(u), "cours_de_change", { devise: "USD", ...entree });
+    const aujourdhui = await lire(s.gens.amel);
+    assert.match(
+      aujourdhui.texte,
+      new RegExp(`1 USD = 2,2222 TND, cours du ${HIER}, source Banque centrale de Tunisie`),
+    );
+    assert.doesNotMatch(aujourdhui.texte, /1,1111|9,9999/);
+    assert.match((await lire(s.gens.amel, { date: AVANT })).texte, /1,1111/);
+    const ailleurs = await compteDEssai(`${marque}-cours@essai.local`, "MotDePasseTresLong2026!");
+    assert.doesNotMatch((await lire(ailleurs!)).texte, /2,2222|1,1111/);
   });
 
   it("un collaborateur : ses pièces seulement, et ni banque, ni stock, ni livres", async () => {
@@ -226,6 +276,10 @@ describe("chaque rôle lit sa part du dossier", { skip: !BASE_CONFIGUREE }, () =
     assert.match(r.texte, /PÉRIMÈTRE PARTIEL/);
     assert.match(r.texte, /FOURNISSEUR DE SAMI/);
     assert.doesNotMatch(r.texte, /FOURNISSEUR TRANSMIS|SECRET PERSONNEL/);
+    const siennes = await charges(c, { famille: "FOURNISSEUR" });
+    assert.match(siennes.texte, /PÉRIMÈTRE PARTIEL/);
+    assert.doesNotMatch(siennes.texte, /TRANSMIS|100,000/);
+    assert.match((await demander(c, "ventes_par_client")).texte, /PÉRIMÈTRE PARTIEL/);
     for (const [nom, entree] of [
       ["releves_bancaires", {}],
       ["etat_du_stock", {}],
@@ -255,6 +309,10 @@ describe("chaque rôle lit sa part du dossier", { skip: !BASE_CONFIGUREE }, () =
     assert.doesNotMatch(r.texte, /SECRET PERSONNEL|999,999/);
     assert.match((await demander(c, "releves_bancaires")).texte, /Sorties : 40,000 TND/);
     assert.match((await demander(c, "etat_du_stock")).texte, /ART-1/);
+    const familles = await charges(c);
+    assert.ok(familles.ok, familles.texte);
+    assert.doesNotMatch(familles.texte, /PÉRIMÈTRE PARTIEL|999,999/);
+    assert.ok((await demander(c, "ventes_par_client")).ok);
   });
 
   it("la comptabilité : ce que le client lui a transmis, ses livres en détail, le nom en tête", async () => {
@@ -278,6 +336,23 @@ describe("chaque rôle lit sa part du dossier", { skip: !BASE_CONFIGUREE }, () =
     });
     assert.match(balance.texte, /- 401[^\n]*crédit 100,000 TND/);
     assert.match(balance.texte, /Grand livre des comptes 401/);
+
+    const familles = await charges(c, { client, famille: "FOURNISSEUR" });
+    assert.ok(familles.ok, familles.texte);
+    assert.doesNotMatch(familles.texte, /DE SAMI|7,500|999,999/);
+    assert.ok((await demander(c, "ventes_par_client", { client })).ok);
+    const echeances = await demander(c, "echeances_des_clients");
+    assert.ok(echeances.ok, echeances.texte);
+    assert.match(echeances.texte, /Clients regardés, mandat en vigueur : [1-9]/);
+    assert.ok(echeances.texte.includes(client), echeances.texte);
+  });
+
+  it("les outils d'une comptabilité refusent la société, quel que soit le rôle", async () => {
+    for (const u of [s.gens.amel, s.gens.sami, comptable])
+      assert.match(
+        (await demander(contexte(u), "echeances_des_clients")).texte,
+        /n'existe que pour une comptabilité/,
+      );
   });
 
   it("une personne d'ailleurs n'ouvre rien, même en nommant la société", async () => {
@@ -289,10 +364,43 @@ describe("chaque rôle lit sa part du dossier", { skip: !BASE_CONFIGUREE }, () =
       "releves_bancaires",
       "etat_du_stock",
       "balance_comptable",
+      "charges_par_famille",
+      "ventes_par_client",
     ]) {
       const r = await demander(c, nom);
       assert.equal(r.ok, false, `${nom} : ${r.texte}`);
       assert.doesNotMatch(r.texte, /FOURNISSEUR|ART-1|TND/, nom);
     }
+  });
+
+  it("le mandat fini, le fil de la comptabilité ne garde rien de ce client", async () => {
+    const expert = s.gens.expert;
+    const enSonNom = <T>(methode: string, ...args: unknown[]) =>
+      sousIdentiteDuServeur(expert.id, (db) =>
+        executerRpc(db, { depot: "conversations", methode, args }, "serveur"),
+      ) as Promise<T>;
+    const { id } = await enSonNom<{ id: string }>("ouvrirNouvelle", s.cabinet);
+    const echange = (question: string, reponse: string, cle: string) =>
+      enSonNom("ajouter", {
+        conversationId: id,
+        question,
+        reponse,
+        sources: [{ cle, genre: "liste", titre: "essai", objetId: null }],
+      });
+    await echange("Q1", "TVA du client", cleDuClient(s.pme, "malica:tva"));
+    await echange("Q2", "TVA de la comptabilité", "malica:tva");
+    const fil = async () =>
+      (await enSonNom<Array<{ contenu: string }>>("ouvrir", id)).map((m) => m.contenu);
+    assert.deepEqual(await fil(), ["Q1", "TVA du client", "Q2", "TVA de la comptabilité"]);
+
+    await s.admin.query(
+      `update identity.engagements set status = 'termine', ends_on = current_date - 1
+        where pme_org_id = $1 and cabinet_org_id = $2`,
+      [s.pme, s.cabinet],
+    );
+    assert.deepEqual(await fil(), ["Q2", "TVA de la comptabilité"]);
+    const c = contexte(expert, true);
+    const r = await demander(c, "charges_par_famille", { client: `SOCIETE ${marque}` });
+    assert.equal(r.ok, false, r.texte);
   });
 });

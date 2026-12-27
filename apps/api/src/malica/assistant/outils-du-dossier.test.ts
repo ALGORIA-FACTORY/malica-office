@@ -9,7 +9,12 @@ import { describe, it } from "node:test";
 import type { ReglementDUneFacture } from "@malica/socle/ports/repositories";
 
 import type { AppelApi } from "../appel-local.ts";
-import { sansNumeroDeCompte } from "./outils-commun.ts";
+import { clientsDuFil, sansCesClients } from "./clients-du-fil.ts";
+import {
+  lisibleParLaPersonne,
+  sansDonneePersonnelle,
+  sansNumeroDeCompte,
+} from "./outils-commun.ts";
 import {
   DEFINITIONS,
   DEFINITIONS_POUR_UNE_COMPTABILITE,
@@ -138,6 +143,7 @@ const reglement = (
   avoir: false,
   doublon: false,
   client: null,
+  numero: null,
   echeance: null,
   reglements: [],
   ...autre,
@@ -171,7 +177,7 @@ describe("reglements_et_impayes", () => {
       reglement("b", 300_000, { reglements: [verse(120_000)], retenueMineur: 3_000 }),
       reglement("c", 50_000, { reglements: [verse(50_000)] }),
       reglement("d", 20_050, { devise: "EUR", decimales: 2 }),
-      reglement("e", 700_000, { client: "Client Oméga", echeance: "2026-12-31" }),
+      reglement("e", 700_000, { client: "Client Oméga", numero: "V-77", echeance: "2026-12-31" }),
       reglement("f", 40_000, { avoir: true }),
       reglement("g", 60_000, { doublon: true }),
       reglement("i", null),
@@ -209,7 +215,56 @@ describe("reglements_et_impayes", () => {
     const { ctx } = contexte(FACTURES);
     const t = await lire(ctx, "reglements_et_impayes");
     assert.match(t, /aucun règlement inscrit dans Malica/);
-    assert.match(t, /Ne dis pas « impayée »/);
+    assert.match(t, /Consigne : ne dis pas « impayée »/);
+  });
+
+  it("le total est celui de l'écran, retenue comprise, et le retard se compte en jours", async () => {
+    const { ctx } = contexte({
+      "capture.listAvecLecture": [
+        // La correction d'une personne l'emporte sur le total que la base avait prouvé.
+        piece("a", "facture_achat", "Alpha", { total: "120.000" }),
+        // Retenue tranchée : `total` est le net, le TTC est à part.
+        piece("b", "facture_achat", "Bêta", {
+          total: "97.000",
+          retenue: { montant: "3.000", totalTtc: "100.000" },
+        }),
+      ],
+      "capture.reglementsDesFactures": [
+        reglement("a", 100_000, { echeance: "2026-11-01" }),
+        reglement("b", 100_000, { retenueMineur: 3_000 }),
+      ],
+    });
+    const t = await lire(ctx, "reglements_et_impayes");
+    assert.match(t, /- Alpha : 120,000 TND/);
+    assert.match(t, /- Bêta : 97,000 TND/);
+    assert.match(t, /DÉPASSÉE de 9 jours/);
+  });
+
+  it("une facture se demande par son numéro ou son identifiant ; une autre pièce n'en est pas une", async () => {
+    const ID = "aaaaaaaa-0000-4000-8000-000000000001";
+    const PV = "aaaaaaaa-0000-4000-8000-000000000002";
+    const { ctx } = contexte({
+      ...FACTURES,
+      "capture.listAvecLecture": [
+        ...FACTURES["capture.listAvecLecture"],
+        piece(ID, "facture_achat", "Réglée SA"),
+        piece(PV, "proces_verbal", "Nous"),
+      ],
+      "capture.reglementsDesFactures": (_t: string, ids: string[]) =>
+        [
+          ...FACTURES["capture.reglementsDesFactures"],
+          reglement(ID, 9_000, { reglements: [verse(9_000)] }),
+        ].filter((r) => ids.includes(r.pieceId)),
+    });
+    assert.match(await lire(ctx, "reglements_et_impayes", { tiers: "v-77" }), /Numéro : V-77/);
+    const une = await lire(ctx, "reglements_et_impayes", { piece_id: ID });
+    // Réglée, elle se dit quand même : la personne l'a désignée.
+    assert.match(une, /Règlement inscrit : Virement, payé le 2026-10-20, 9,000 TND/);
+    assert.doesNotMatch(une, /Alpha/);
+    assert.match(
+      await refus(ctx, "reglements_et_impayes", { piece_id: PV }),
+      /n'est pas une facture/,
+    );
   });
 
   it("un tiers inconnu : aucun montant", async () => {
@@ -271,15 +326,20 @@ describe("releves_bancaires", () => {
     ],
   };
   const BANQUE = {
+    "capture.listAvecLecture": [piece("perso", "releve_bancaire", null, { vis: "personnel" })],
     "banque.listAccounts": COMPTES,
     "banque.lines": (_t: string, c: string) => LIGNES[c],
     "banque.relevesLus": [
       {
+        pieceId: "r1",
+        importees: [],
         importable: true,
         compteId: "c1",
         entete: { banque: "BE", fin: "2026-10-31", soldeFinal: "4321.000" },
       },
       {
+        pieceId: "r2",
+        importees: [],
         importable: false,
         compteId: "c2",
         entete: { banque: "BE", fin: "2026-10-31", soldeFinal: "999.99" },
@@ -296,6 +356,28 @@ describe("releves_bancaires", () => {
     assert.match(t, /solde : inconnu/);
   });
 
+  it("un relevé sans RIB lu suit ses lignes importées ; un relevé personnel ne dit rien", async () => {
+    const releve = (pieceId: string, soldeFinal: string, fin: string) => ({
+      pieceId,
+      importees: [{ compteId: "c1" }],
+      importable: true,
+      compteId: null,
+      entete: { banque: "BE", fin, soldeFinal },
+    });
+    const t = await lire(
+      contexte({
+        ...BANQUE,
+        "banque.relevesLus": [
+          releve("r1", "55.000", "2026-10-31"),
+          releve("perso", "77777.000", "2026-11-05"),
+        ],
+      }).ctx,
+      "releves_bancaires",
+    );
+    assert.match(t, /dernier solde imprimé sur un relevé lu : 55,000 TND au 2026-10-31/);
+    assert.doesNotMatch(t, /77 777/);
+  });
+
   it("aucun numéro de compte ne part au modèle", async () => {
     const t = await lire(contexte(BANQUE).ctx, "releves_bancaires");
     assert.ok(!t.includes(NUMERO));
@@ -303,7 +385,11 @@ describe("releves_bancaires", () => {
   });
 
   it("sans compte : aucun montant ; à un collaborateur : rien n'est lu", async () => {
-    const vide = { "banque.listAccounts": [], "banque.relevesLus": [] };
+    const vide = {
+      "capture.listAvecLecture": [],
+      "banque.listAccounts": [],
+      "banque.relevesLus": [],
+    };
     assert.match(await lire(contexte(vide).ctx, "releves_bancaires"), /Ne donne aucun montant/);
     const { ctx, appels } = contexte(BANQUE, { regard: "collaborateur" });
     assert.match(await refus(ctx, "releves_bancaires"), /pas ouvert au rôle/);
@@ -320,6 +406,67 @@ describe("releves_bancaires", () => {
 });
 
 /* ------------------------------------------- stock, livres, biens, retenues -- */
+
+describe("ce qui identifie une personne ne part pas au modèle", () => {
+  // Des numéros d'essai : ils ne désignent ni une personne ni un compte.
+  it("masque l'adresse, le téléphone, la carte d'identité et le compte", () => {
+    assert.equal(
+      sansDonneePersonnelle("Écrire à essai.nom@exemple.test, tél : 00 000 000"),
+      "Écrire à [adresse masquée], tél : [numéro masqué]",
+    );
+    assert.equal(sansDonneePersonnelle("CIN n° 00000000"), "CIN n° [numéro masqué]");
+    assert.equal(sansDonneePersonnelle("+000 00 000 000"), "[numéro masqué]");
+    assert.equal(
+      sansDonneePersonnelle("00/000/0000000000000/00"),
+      sansNumeroDeCompte("00/000/0000000000000/00"),
+    );
+  });
+
+  it("laisse les montants, les dates, les identifiants et les numéros de facture", () => {
+    for (const t of [
+      "12345678-1234-4123-8123-123456789012",
+      "HT 100.000, TVA 19.000, TTC 119.000",
+      "Total 1 234 567 890,500 TND du 2026-10-01 au 2026-10-31",
+      "01/10/2026 - 31/10/2026",
+      "Référence : 2026100001234",
+      "compte 411100, débit 1 000,000",
+    ])
+      assert.equal(sansDonneePersonnelle(t), t);
+  });
+
+  it("les consignes et les identifiants restent hors de l'écran", async () => {
+    const t = await lire(
+      contexte({
+        "capture.listAvecLecture": [piece("a", "facture_achat", "Alpha")],
+        "capture.reglementsDesFactures": [reglement("a", 100_000)],
+      }).ctx,
+      "reglements_et_impayes",
+    );
+    assert.match(t, /Consigne : /);
+    assert.doesNotMatch(lisibleParLaPersonne(t), /Consigne|pour les outils/);
+  });
+
+  it("une pièce de l'espace personnel ne s'ouvre pas, même par son propriétaire", async () => {
+    const ID = "aaaaaaaa-0000-4000-8000-000000000003";
+    const { ctx, appels } = contexte({
+      "capture.dossier": {
+        piece: { id: ID, tenantId: SOCIETE, status: "lue", documentKind: null, vis: "personnel" },
+        extraction: { contract: "x", payload: { issuer: "PRIVE SECRET" }, flags: null },
+      },
+      "office.ecrituresForPiece": [],
+    });
+    for (const [nom, entree] of [
+      ["piece_ouvrir", { piece_id: ID }],
+      ["ecritures_proposees", { piece_id: ID }],
+      ["action_proposer", { action: "envoyer_au_cabinet", piece_id: ID, raison: "x" }],
+    ] as const) {
+      const r = await refus(ctx, nom, entree);
+      assert.match(r, /espace personnel/, nom);
+      assert.doesNotMatch(r, /SECRET/, nom);
+    }
+    assert.ok(!appels.some((a) => a.nom === "office.ecrituresForPiece"));
+  });
+});
 
 describe("etat_du_stock", () => {
   const ARTICLE = { designation: "Vis", unite: "kg", methode: "cump", devise: "TND", active: true };
@@ -421,6 +568,14 @@ describe("balance_comptable", () => {
     assert.ok(!appels.some((a) => a.nom === "office.periodeLignes"));
   });
 
+  it("le mois en cours s'arrête aujourd'hui, et la réponse dit la date", async () => {
+    const { ctx, appels } = contexte(LIVRES);
+    const t = await lire(ctx, "balance_comptable", { du: "2026-10", au: "2026-11" });
+    assert.match(t, new RegExp(`arrêtée au ${AUJOURDHUI}`));
+    const lu = appels.find((a) => a.nom === "office.periodeLignes")!;
+    assert.deepEqual(lu.args.slice(1), ["2026-10-01", AUJOURDHUI]);
+  });
+
   it("rien d'inscrit : aucun montant ; un collaborateur : refusé", async () => {
     const vide = { ...LIVRES, "office.periodeLignes": [] };
     assert.match(await lire(contexte(vide).ctx, "balance_comptable"), /ne donne aucun montant/);
@@ -471,6 +626,26 @@ describe("immobilisations et retenues", () => {
     });
     assert.match(vide, /ne prouve pas qu'il n'y en a pas/);
   });
+
+  it("un versement à l'État ne se retranche pas de ce qui est retenu ; plusieurs mois se cumulent", async () => {
+    const parMois: Record<string, unknown[]> = {
+      "2026-09-01": [
+        { dateEcriture: "2026-09-02", ecriture: "Loyer", sens: "operee", montant: "15.000" },
+      ],
+      "2026-10-01": [
+        { dateEcriture: "2026-10-02", ecriture: "Loyer", sens: "operee", montant: "20.000" },
+        { dateEcriture: "2026-10-15", ecriture: "Versement", sens: "operee", montant: "-15.000" },
+      ],
+    };
+    const { ctx } = contexte({ "office.retenuesDuMois": (_t: string, m: string) => parMois[m] });
+    const t = await lire(ctx, "retenues_du_mois", { mois: "2026-09", jusqua: "2026-10" });
+    assert.match(t, /à verser à l'État : 35,000 TND \(2 lignes\)/);
+    assert.match(t, /Versements à l'État[^:]*, à part : 15,000 TND \(1 ligne\)/);
+    assert.match(
+      await refus(ctx, "retenues_du_mois", { mois: "2025-01", jusqua: "2026-10" }),
+      /12 mois au plus/,
+    );
+  });
 });
 
 /* ---------------------------------------------------- fiche, cours, documents -- */
@@ -483,38 +658,190 @@ describe("fiche_du_dossier, cours_de_change", () => {
   });
 
   it("un cours porte sa date et sa source ; sans cours, aucun taux", async () => {
-    const cours = {
-      cours: [
-        {
-          devise: "EUR",
-          versDevise: "TND",
-          date: "2026-11-09",
-          taux: "3.4",
-          unite: 1,
-          source: "s",
-          libelleOrigine: "essai",
-        },
-        {
-          devise: "EUR",
-          versDevise: "TND",
-          date: "2026-11-01",
-          taux: "3.3",
-          unite: 1,
-          source: "s",
-          libelleOrigine: "essai",
-        },
-      ],
-      sources: [{ code: "s", nom: "Source d'essai" }],
-    };
-    const t = await lire(contexte({ "office.coursDeChange": cours }).ctx, "cours_de_change");
+    const cours = [
+      {
+        devise: "EUR",
+        versDevise: "TND",
+        date: "2026-11-09",
+        taux: "3.4",
+        unite: 1,
+        source: "Source d'essai",
+        origine: "essai",
+        ceJourSeul: true,
+      },
+    ];
+    const { ctx, appels } = contexte({ "office.derniersCours": cours });
+    const t = await lire(ctx, "cours_de_change");
     assert.match(t, /1 EUR = 3,4 TND, cours du 2026-11-09, source Source d'essai/);
-    assert.doesNotMatch(t, /3,3 /);
-    const vide = { "office.coursDeChange": { cours: [], sources: [] } };
+    assert.match(t, /pour ce jour seulement/);
+    await lire(ctx, "cours_de_change", { devise: "EUR", date: "2026-03-15" });
+    // Un jour à venir n'a pas de cours : on lit celui d'aujourd'hui, et on le dit.
+    assert.match(
+      await lire(ctx, "cours_de_change", { date: "2027-01-01" }),
+      /n'est pas encore arrivé/,
+    );
+    assert.deepEqual(
+      appels.map((a) => a.args.slice(1, 3)),
+      [
+        [AUJOURDHUI, null],
+        ["2026-03-15", "EUR"],
+        [AUJOURDHUI, null],
+      ],
+    );
+    const vide = { "office.derniersCours": [] };
     assert.match(await lire(contexte(vide).ctx, "cours_de_change"), /ne donne aucun taux/);
   });
 });
 
+/* ------------------------------------------------------- charges et ventes -- */
+
+describe("charges_par_famille", () => {
+  const article = (period: string, familleCode: string, totalHt: string, autre: object = {}) => ({
+    pieceId: "p",
+    ordinal: 1,
+    designation: "Abonnement",
+    quantity: null,
+    unitPriceHt: null,
+    totalHt,
+    familleCode,
+    familleSource: "pack",
+    natureLibre: null,
+    period,
+    documentDate: `${period}-05`,
+    ...autre,
+  });
+  const CHARGES = {
+    "charges.familles": [
+      { code: "telecom", label: "Télécom", isFallback: false, ordinal: 1 },
+      { code: "autres", label: "Non classée", isFallback: true, ordinal: 9 },
+    ],
+    "charges.articles": [
+      article("2026-10", "telecom", "30.000"),
+      article("2026-09", "telecom", "20.000"),
+      article("2026-10", "autres", "50.000", {
+        natureLibre: "Gardiennage",
+        designation: "Ronde de nuit",
+      }),
+    ],
+    "charges.enAttenteDeDate": { pieces: 2 },
+    "charges.enAttenteDeCours": { pieces: 1, devises: ["EUR"] },
+  };
+  const PERIODE = { du: "2026-09", au: "2026-10" };
+
+  it("somme par famille et par mois, nomme comme l'écran, et dit ce qui n'est pas compté", async () => {
+    const t = await lire(contexte(CHARGES).ctx, "charges_par_famille", PERIODE);
+    assert.match(t, /HORS TAXES/);
+    assert.match(t, /Total : 100,000 TND, 3 articles/);
+    assert.match(t, /- Télécom : 50,000 TND, soit 50 % des charges \(2 articles\)/);
+    assert.match(t, /- Gardiennage : 50,000 TND/);
+    assert.match(t, /- 2026-09 : 20,000 TND\n- 2026-10 : 80,000 TND/);
+    assert.match(t, /sans date lue[^\n]*: 2/);
+    assert.match(t, /Pièces en EUR sans cours de change[^\n]*: 1/);
+  });
+
+  it("une famille, ou ce qui a été acheté, se détaille ; un mot inconnu ne donne aucun montant", async () => {
+    const { ctx } = contexte(CHARGES);
+    const une = await lire(ctx, "charges_par_famille", { ...PERIODE, famille: "telecom" });
+    assert.match(une, /Total : 50,000 TND/);
+    assert.match(une, /- 2026-10-05, Abonnement : 30,000 TND/);
+    const achat = await lire(ctx, "charges_par_famille", { ...PERIODE, famille: "ronde" });
+    assert.match(achat, /Aucune famille ne porte ce nom/);
+    assert.match(achat, /Total : 50,000 TND/);
+    const rien = await lire(ctx, "charges_par_famille", { ...PERIODE, famille: "zêta" });
+    assert.match(rien, /ne donne aucun montant/);
+    assert.doesNotMatch(rien, /\d,\d{3} TND/);
+  });
+
+  it("un collaborateur entend que ce sont ses pièces ; treize mois sont refusés", async () => {
+    const { ctx } = contexte(CHARGES, { regard: "collaborateur" });
+    assert.match(await lire(ctx, "charges_par_famille", PERIODE), /PÉRIMÈTRE PARTIEL/);
+    assert.match(
+      await refus(ctx, "charges_par_famille", { du: "2025-10", au: "2026-10" }),
+      /12 mois au plus/,
+    );
+  });
+});
+
+describe("ventes_par_client", () => {
+  const VENTES = {
+    "capture.listAvecLecture": [
+      piece("a", "facture_vente", "Nous", { total: "100.000" }),
+      piece("b", "facture_vente", "Nous", {
+        total: "297.000",
+        retenue: { montant: "3.000", totalTtc: "300.000" },
+        dateDocument: "2026-09-05",
+      }),
+      piece("c", "facture_vente", "Nous", { total: "40.000" }),
+      piece("d", "facture_vente", "Nous", { total: "60.000" }),
+      piece("e", "facture_vente", "Nous", { total: "10.00", devise: "EUR" }),
+      piece("f", "facture_achat", "Fournisseur", { total: "5.000" }),
+      piece("g", "facture_vente", "Nous", { total: "999.000", vis: "personnel" }),
+      piece("h", "facture_vente", "Nous", { total: "1.000", dateDocument: null }),
+    ],
+    "capture.reglementsDesFactures": (_t: string, ids: string[]) =>
+      [
+        reglement("a", 100_000, { client: "Oméga" }),
+        reglement("b", 300_000, { client: "OMEGA" }),
+        reglement("c", 40_000, { client: "Oméga", avoir: true }),
+        reglement("d", 60_000, { client: "Oméga", doublon: true }),
+        reglement("e", 1_000, { client: "Sigma", devise: "EUR", decimales: 2 }),
+        reglement("h", 1_000),
+      ].filter((r) => ids.includes(r.pieceId)),
+  };
+
+  it("réunit un client, sans l'avoir, le double ni la pièce personnelle, et dit chaque écart", async () => {
+    const { ctx, appels } = contexte(VENTES);
+    const t = await lire(ctx, "ventes_par_client");
+    assert.match(t, /Factures comptées : 2\. Clients : 1\. Total : 400,000 TND/);
+    assert.match(t, /- 1\. Oméga : 400,000 TND \(2 factures\)/);
+    assert.match(t, /Avoirs, ni comptés ni retranchés ici : 1/);
+    assert.match(t, /Pièces en double, non comptées : 1/);
+    assert.match(t, /autre devise que TND, non comptées : 1/);
+    assert.match(t, /dont le client n'est pas lu : 1/);
+    const demandees = appels.find((a) => a.nom === "capture.reglementsDesFactures")!.args[1];
+    assert.ok(!(demandees as string[]).some((id) => id === "f" || id === "g"));
+  });
+
+  it("une période écarte le reste et dit les factures sans date ; un client inconnu, aucun montant", async () => {
+    const { ctx } = contexte(VENTES);
+    const t = await lire(ctx, "ventes_par_client", { du: "2026-10" });
+    assert.match(t, /Total : 100,000 TND/);
+    assert.match(t, /sans date lue, hors de cette période : 1/);
+    const rien = await lire(ctx, "ventes_par_client", { client_facture: "Zêta" });
+    assert.match(rien, /ne donne aucun montant/);
+    assert.doesNotMatch(rien, /\d,\d{3} TND/);
+  });
+
+  it("pieces_chercher trouve une vente par son client", async () => {
+    const t = await lire(contexte(VENTES).ctx, "pieces_chercher", { texte: "sigma" });
+    assert.match(t, /Pièces trouvées : 1/);
+    assert.match(t, /Client : Sigma/);
+  });
+});
+
 /* -------------------------------------------------------- pour une comptabilité -- */
+
+describe("un fil ne survit pas au droit de lire le client", () => {
+  const m = (role: "user" | "assistant", ...cles: string[]) => ({
+    role,
+    sources: cles.map((cle) => ({ cle })),
+  });
+  const FIL = [
+    m("user"),
+    m("assistant", "malica:client:A1:malica:tva:2026-10"),
+    m("user"),
+    m("assistant", "malica:tva:2026-10"),
+    m("user"),
+    m("assistant", "malica:client:b1:malica:achats", "CTVA:7"),
+  ];
+
+  it("retire la question avec sa réponse, et rien d'autre", () => {
+    assert.deepEqual(clientsDuFil(FIL), ["a1", "b1"]);
+    assert.deepEqual(sansCesClients(FIL, new Set(["a1"])), FIL.slice(2));
+    assert.deepEqual(sansCesClients(FIL, new Set(["a1", "b1"])), FIL.slice(2, 4));
+    assert.deepEqual(sansCesClients(FIL, new Set()), FIL);
+  });
+});
 
 describe("une comptabilité interroge le dossier d'un client", () => {
   const client = (tenantId: string, name: string, autre: object = {}) => ({
@@ -545,6 +872,37 @@ describe("une comptabilité interroge le dossier d'un client", () => {
           dossiers.filter((d) => d === "d1"),
         "conseil.contexte": { cabinetId: CABINET, appelantMembre: false },
         "office.retenuesDuMois": [],
+        "collab.echeances": (ids: string[]) =>
+          [
+            {
+              tenantId: "a1",
+              label: "TVA",
+              period: "2026-09",
+              dueDate: "2026-10-28",
+              status: "a_venir",
+            },
+            {
+              tenantId: "b1",
+              label: "TVA",
+              period: "2026-10",
+              dueDate: "2026-11-28",
+              status: "a_venir",
+            },
+            {
+              tenantId: "b1",
+              label: "CNSS",
+              period: "2026-T4",
+              dueDate: "2027-01-28",
+              status: "a_venir",
+            },
+            {
+              tenantId: "b1",
+              label: "Déposée",
+              period: null,
+              dueDate: "2026-10-15",
+              status: "fait",
+            },
+          ].filter((e) => ids.includes(e.tenantId)),
       },
       { kind: "cabinet" },
     );
@@ -572,6 +930,37 @@ describe("une comptabilité interroge le dossier d'un client", () => {
     });
   }
 
+  it("un client fermé à l'IA n'est nommé nulle part : ni dans la liste, ni parmi les homonymes", async () => {
+    const { ctx } = monter();
+    const t = await lire(ctx, "clients_de_la_comptabilite");
+    assert.doesNotMatch(t, /Fermé/);
+    assert.match(t, /interdit l'envoi à l'IA[^\n]*: 1/);
+  });
+
+  it("les échéances de tous les clients suivis, sans le mandat fini ni le client fermé", async () => {
+    const { ctx, appels } = monter();
+    const t = await lire(ctx, "echeances_des_clients");
+    assert.match(t, /Clients regardés, mandat en vigueur : 3/);
+    assert.match(t, /En retard : 1, chez 1 client/);
+    assert.match(t, /À déposer :\n- Bêta : TVA \(période 2026-10\), date limite 2026-11-28/);
+    assert.match(t, /- Alpha Textile : TVA \(période 2026-09\), date limite 2026-10-28/);
+    assert.match(t, /sans aucune échéance au calendrier \(1\)[^\n]*Alpha Négoce/);
+    assert.doesNotMatch(t, /CNSS|Déposée|Fermé|Fini/);
+    assert.deepEqual(appels.find((a) => a.nom === "collab.echeances")!.args[0], ["a1", "a2", "b1"]);
+  });
+
+  it("ces outils refusent une société, même si le modèle écrit leur nom", async () => {
+    for (const nom of [
+      "clients_de_la_comptabilite",
+      "honoraires_de_la_comptabilite",
+      "echeances_des_clients",
+    ]) {
+      const { ctx, appels } = contexte({});
+      assert.match(await refus(ctx, nom), /n'existe que pour une comptabilité/, nom);
+      assert.equal(appels.length, 0, nom);
+    }
+  });
+
   it("sans client nommé, la réponse dit que c'est le dossier de la comptabilité elle-même", async () => {
     const { ctx } = contexte({ "office.retenuesDuMois": [] }, { kind: "cabinet" });
     assert.match(await lire(ctx, "retenues_du_mois", MOIS), /comptabilité ELLE-MÊME/);
@@ -591,7 +980,11 @@ describe("une comptabilité interroge le dossier d'un client", () => {
     const siens = [...noms(DEFINITIONS_POUR_UNE_COMPTABILITE)].filter(
       (n) => !noms(DEFINITIONS).has(n),
     );
-    assert.deepEqual(siens.sort(), ["clients_de_la_comptabilite", "honoraires_de_la_comptabilite"]);
+    assert.deepEqual(siens.sort(), [
+      "clients_de_la_comptabilite",
+      "echeances_des_clients",
+      "honoraires_de_la_comptabilite",
+    ]);
     for (const d of DEFINITIONS)
       assert.ok(!("client" in (d.input_schema["properties"] as object)), d.name);
   });

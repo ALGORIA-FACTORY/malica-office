@@ -14,6 +14,9 @@ import type { SourceConnue } from "./garde.ts";
 export const HORS_DROITS =
   "Introuvable ou hors des droits de la personne dans ce dossier. Dis-le-lui tel quel, sans deviner.";
 
+export const ESPACE_PERSONNEL =
+  "Cette pièce est dans l'espace personnel de la personne : Malica ne la lit pas. Dis-lui que, pour en parler ici, elle doit d'abord la ranger dans les pièces de la société.";
+
 export function erreur(texte: string): ResultatDOutil {
   return { ok: false, erreur: texte };
 }
@@ -65,9 +68,9 @@ async function lireLeRegard(ctx: ContexteDesOutils): Promise<Regard> {
 /** Ce que des totaux de pièces couvrent, à dire avec eux ; `null` quand ils couvrent tout. */
 export function perimetreDesPieces(regard: Regard): string | null {
   if (regard === "collaborateur")
-    return "PÉRIMÈTRE PARTIEL : la personne ne voit que les pièces qu'elle a déposées ou qui lui sont ouvertes. Dis-lui que ces nombres ne couvrent pas toute la société.";
+    return `PÉRIMÈTRE PARTIEL : la personne ne voit que les pièces qu'elle a déposées ou qui lui sont ouvertes.\n${consigne("dis-lui que ces nombres ne couvrent pas toute la société.")}`;
   if (regard === "comptabilite")
-    return "Périmètre : les pièces que ce client a transmises à la comptabilité. Celles qu'il garde ne sont pas comptées : dis-le.";
+    return `Périmètre : les pièces que ce client a transmises à la comptabilité. Celles qu'il garde ne sont pas comptées.\n${consigne("dis-le avec le chiffre.")}`;
   return null;
 }
 
@@ -148,16 +151,71 @@ export function sourceDeListe(
   };
 }
 
+/*
+ * CE QUI NE PART JAMAIS AU MODÈLE : un numéro de compte, une carte d'identité, une adresse, un
+ * téléphone. Les colonnes qui les portent ne sont pas lues ; reste ce qu'une personne ou une banque
+ * a écrit dans un libellé, un titre, une note.
+ */
+
+/** Ce qui sépare les chiffres d'un même numéro : espaces, points, tirets, barres, soulignés. */
+const ENTRE = "[\\s._/:\\u00a0\\u202f-]{0,2}";
 /** La forme d'un IBAN ; douze chiffres au moins, pour qu'un nom de magasin ne se masque pas. */
-const IBAN = /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{2,4}){3,8}\b/g;
-/** Douze chiffres et plus, même espacés : un numéro de compte (RIB). */
-const LONGUE_SUITE = /\d(?:[ .-]?\d){11,}/g;
-const CHIFFRES_D_UN_IBAN = 12;
+const IBAN = new RegExp(`\\b[A-Z]{2}${ENTRE}\\d{2}(?:${ENTRE}[A-Z0-9]{2,4}){3,8}\\b`, "g");
+/** Une suite de chiffres, même espacés. */
+const SUITE = new RegExp(`\\d(?:${ENTRE}\\d){11,}`, "g");
+/** Un libellé de banque : douze chiffres suffisent. Ailleurs, un numéro de facture peut en avoir treize. */
+const CHIFFRES_EN_BANQUE = 12;
+const CHIFFRES_AILLEURS = 16;
+/** Un identifiant, une date, une heure, un montant : ni un compte, ni une carte. */
+const INTACTS =
+  /[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|(?<![\d-])\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?(?![\d-])|(?<![\d/])\d{2}\/\d{2}\/\d{4}(?![\d/])|(?<![\d.,/-])\d{1,3}(?:[ .,\u00a0\u202f]\d{3})*[.,]\d{1,3}(?![\d.,/-]| ?\d)|(?<!\d[ .,/-]?)\d+\.\d{1,3}(?![\d.,/-]| ?\d)/gi;
+const COURRIEL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
+const TELEPHONE =
+  /(?:\+|\b00)\d{1,3}(?:[ .-]?\d{2,4}){2,5}\b|(?<=\b(?:t[ée]l(?:[ée]phone)?|gsm|mobile|portable|phone|fax)\b[ .:]{0,4})\d(?:[ .-]?\d){7,}/giu;
+const CARTE_D_IDENTITE =
+  /(?<=\b(?:c\.?i\.?n\.?|carte d'identit[ée](?: nationale)?)[^\d\n]{0,12})\d{8}\b/giu;
 const MASQUE = "[numéro masqué]";
+
+function sansSuiteDeChiffres(texte: string, chiffres: number): string {
+  const masquer = (m: string) => (m.replace(/\D/g, "").length >= chiffres ? MASQUE : m);
+  let rendu = "";
+  let debut = 0;
+  const masquerEntre = (morceau: string) => morceau.replace(IBAN, masquer).replace(SUITE, masquer);
+  for (const m of texte.matchAll(INTACTS)) {
+    rendu += masquerEntre(texte.slice(debut, m.index)) + m[0];
+    debut = m.index + m[0].length;
+  }
+  return rendu + masquerEntre(texte.slice(debut));
+}
 
 /** Un texte de banque (libellé, référence, nom de compte) : un numéro de compte ne part pas au modèle. */
 export function sansNumeroDeCompte(texte: string): string {
+  return sansSuiteDeChiffres(texte, CHIFFRES_EN_BANQUE);
+}
+
+/** Tout ce qu'un outil du dossier remet au modèle passe par ici (`executerOutil`). */
+export function sansDonneePersonnelle(texte: string): string {
+  // Les longues suites d'abord : un téléphone cherché avant couperait un compte en deux.
+  return sansSuiteDeChiffres(
+    texte.replace(COURRIEL, "[adresse masquée]").replace(CARTE_D_IDENTITE, MASQUE),
+    CHIFFRES_AILLEURS,
+  ).replace(TELEPHONE, MASQUE);
+}
+
+/* ----------------------------------------------- ce qui ne parle qu'au modèle -- */
+
+const AU_MODELE = "Consigne : ";
+const IDENTIFIANT = "Identifiant (pour les outils, à ne pas montrer) : ";
+
+/** Une ligne qui dit au modèle comment parler : l'écran ne la déplie pas avec la source. */
+export const consigne = (texte: string): string => `${AU_MODELE}${texte}`;
+/** L'identifiant qu'un autre outil attend. */
+export const identifiant = (id: string): string => `${IDENTIFIANT}${id}`;
+
+/** Le texte d'une source tel que la personne peut le lire. */
+export function lisibleParLaPersonne(texte: string): string {
   return texte
-    .replace(IBAN, (m) => (m.replace(/\D/g, "").length >= CHIFFRES_D_UN_IBAN ? MASQUE : m))
-    .replace(LONGUE_SUITE, MASQUE);
+    .split("\n")
+    .filter((l) => !l.startsWith(AU_MODELE) && !l.startsWith(IDENTIFIANT))
+    .join("\n");
 }

@@ -555,21 +555,44 @@ function chiffresOccidentaux(texte: string): string {
     .replace(/[\u06f0-\u06f9]/g, (c) => String(c.charCodeAt(0) - 0x06f0));
 }
 
+/** Un nombre à un seul groupe de trois chiffres : « 850,000 » vaut 850 (millimes) ou 850 000. */
+const UN_SEUL_GROUPE = /^[1-9]\d{0,2}[.,]\d{3}$/;
+/** Les deux séparateurs ensemble, « 1,234.500 » ou « 1.234,500 » : le dernier est le décimal. */
+const DEUX_SEPARATEURS = /^\d{1,3}(?:(?:\.\d{3})+,|(?:,\d{3})+\.)\d+$/;
+
+/**
+ * Les nombres d'un texte, chacun avec ses lectures possibles, la plus courante dans un texte de loi
+ * en tête : les milliers. Un seul nombre en a deux, celui que son écriture ne départage pas.
+ */
+export function lecturesDesNombres(texte: string): string[][] {
+  const t = chiffresOccidentaux(texte)
+    // Les séparateurs arabes : « ٫ » pour les décimales, « ٬ » pour les milliers.
+    .replace(/(\d)\u066c(?=\d{3})/g, "$1")
+    .replace(/(\d)\u066b(?=\d)/g, "$1,")
+    .replace(/(\d)[ \u00a0\u202f](?=\d{3}\b)/g, "$1");
+  return [...t.matchAll(/\d+(?:[.,]\d+)*/g)].map(([ecrit]) => {
+    const sansZeros = (n: string) => n.replace(/^0+(?=\d)/, "");
+    if (UN_SEUL_GROUPE.test(ecrit))
+      return [ecrit.replace(/[.,]/, ""), sansZeros(ecrit.replace(",", "."))];
+    if (DEUX_SEPARATEURS.test(ecrit)) {
+      const decimal = Math.max(ecrit.lastIndexOf("."), ecrit.lastIndexOf(","));
+      return [
+        sansZeros(`${ecrit.slice(0, decimal).replace(/[.,]/g, "")}.${ecrit.slice(decimal + 1)}`),
+      ];
+    }
+    // Séparateur de milliers : un point ou une virgule suivi d'exactement trois chiffres, répété.
+    if (/^\d{1,3}([.,]\d{3})+$/.test(ecrit) && !/^0[.,]/.test(ecrit))
+      return [sansZeros(ecrit.replace(/[.,]/g, ""))];
+    return [sansZeros(ecrit.replace(",", "."))];
+  });
+}
+
 /**
  * Les nombres d'un texte, sous une forme comparable : « 5 000 », « 5.000 » et
  * « 5000 » sont le même nombre ; « 0,3 » et « 0.3 » aussi ; « 01 » vaut « 1 ».
  */
 export function nombresDe(texte: string): string[] {
-  const t = chiffresOccidentaux(texte).replace(/(\d)[ \u00a0\u202f](?=\d{3}\b)/g, "$1");
-  const vus = new Set<string>();
-  for (const m of t.matchAll(/\d+(?:[.,]\d+)*/g)) {
-    let n = m[0];
-    // Séparateur de milliers : un point ou une virgule suivi d'exactement trois chiffres, répété.
-    if (/^\d{1,3}([.,]\d{3})+$/.test(n) && !/^0[.,]/.test(n)) n = n.replace(/[.,]/g, "");
-    n = n.replace(",", ".").replace(/^0+(?=\d)/, "");
-    vus.add(n);
-  }
-  return [...vus];
+  return [...new Set(lecturesDesNombres(texte).map((l) => l[0]!))];
 }
 
 /** Une phrase porte-t-elle un chiffre ? Toute phrase où figure un nombre. */

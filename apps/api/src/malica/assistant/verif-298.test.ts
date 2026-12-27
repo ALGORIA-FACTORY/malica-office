@@ -169,7 +169,7 @@ describe("verif #298 — tools under RLS, route, browser payload", { skip: !BASE
 
   it("every tool, as amel (A, under mandate), never reach company B", async () => {
     // A new tool must be added to the attempts below before this count moves.
-    assert.equal(DEFINITIONS.length, 22);
+    assert.equal(DEFINITIONS.length, 24);
     const c = ctx(appelDe(s.gens.amel.id), s.pme);
     const appels: Array<[string, unknown]> = [
       ["pieces_chercher", { texte: "SECRET" }],
@@ -198,6 +198,9 @@ describe("verif #298 — tools under RLS, route, browser payload", { skip: !BASE
       ["cours_de_change", { devise: "EUR", tenantId: orgB }],
       ["clients_de_la_comptabilite", { tenantId: orgB }],
       ["honoraires_de_la_comptabilite", { tenantId: orgB }],
+      ["charges_par_famille", { tenantId: orgB, tenant_id: orgB }],
+      ["ventes_par_client", { tenantId: orgB, client_facture: "SECRET" }],
+      ["echeances_des_clients", { tenantId: orgB }],
       ["action_proposer", { action: "envoyer_au_cabinet", piece_id: pieceB, raison: "x" }],
       ["calculer", { expression: "1 + 1", tenantId: orgB }],
       ["texte_ouvrir", { corpus: "CTVA", numero: "7", tenantId: orgB }],
