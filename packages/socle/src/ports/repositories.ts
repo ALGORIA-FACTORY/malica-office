@@ -4184,6 +4184,8 @@ export interface TvaADeclarer {
   deductible: string;
   /** Le crédit de la déclaration précédente ; nul : Malica ne la connaît pas. */
   credit: string | null;
+  /** La TVA retenue au règlement d'un fournisseur non établi, due en plus ; nulle : aucune. */
+  tvaRetenue: string | null;
   /** Les pièces prises dans ce mois. */
   pieces: string[];
   aCocher: PieceACocher[];

@@ -10,23 +10,33 @@
 --   * une pièce entrée dans une déclaration déposée n'en sort plus.
 --
 -- Ce que ce fichier pose :
---   1. `ref.fiscal_obligations.pieces_a_prendre_des` : le moment à partir duquel une pièce inscrite
---      attend sa case. Inscrite avant, elle garde le mois calculé jusque-là.
+--   1. `schedule.tva_case_ouverte` : le moment où la case s'ouvre dans cette base. Une pièce
+--      inscrite avant garde le mois calculé jusque-là. Hors du référentiel : c'est l'histoire de
+--      cette installation, pas une règle fiscale (R11).
 --   2. `schedule.tva_choix` : les choix, en ajout seul ; le dernier vaut.
 --   3. `app.jour_d_imputation_tva` suit le choix : une seule règle pour tous les écrans.
 --   4. `schedule.declarations_tva` et ses pièces : les montants déposés, leur version, leur écart.
 --   5. Les portes `tva_de_la_piece`, `tva_prendre`, `tva_declarer`, et la vue `declarations_tva_v`.
+--      Les deux qui écrivent appartiennent au portier (R6).
+--   6. Le PDF reçu relit la liste : une pièce passée ailleurs entre-temps refuse le dépôt.
 
 begin;
 
 -- --- 1. À partir de quand ------------------------------------------------------------------------
 
-alter table ref.fiscal_obligations add column pieces_a_prendre_des timestamptz;
-comment on column ref.fiscal_obligations.pieces_a_prendre_des is
-  'Une pièce inscrite à partir de ce moment n''entre dans la déclaration que si la comptabilité '
-  'l''y prend ; nul : le mois calculé suffit.';
-update ref.fiscal_obligations set pieces_a_prendre_des = now()
- where exige_assujettissement_tva and document_type is not null;
+create table schedule.tva_case_ouverte (
+  seule  boolean primary key default true check (seule),
+  depuis timestamptz not null default now()
+);
+comment on table schedule.tva_case_ouverte is
+  'Le moment où la case « Prendre dans la déclaration » s''est ouverte dans cette base, posé une '
+  'fois : une pièce inscrite avant garde son mois calculé.';
+insert into schedule.tva_case_ouverte default values;
+create trigger tva_case_ouverte_une_fois before update or delete on schedule.tva_case_ouverte
+  for each row execute function app.deny_mutation();
+alter table schedule.tva_case_ouverte enable row level security;
+alter table schedule.tva_case_ouverte force row level security;
+revoke all on table schedule.tva_case_ouverte from public, anon, authenticated;
 
 -- --- 2. Les choix --------------------------------------------------------------------------------
 
@@ -57,6 +67,9 @@ grant select on table schedule.tva_choix to authenticated;
 create policy tva_choix_sel on schedule.tva_choix for select to authenticated
   using ((tenant_id in (select app.member_orgs()) or tenant_id in (select app.engaged_orgs()))
          and app.piece_lisible(piece_id));
+grant insert on table schedule.tva_choix to portier;
+create policy tva_choix_ins on schedule.tva_choix for insert to authenticated
+  with check (par = (select auth.uid()) and app.prepare_le_dossier(tenant_id));
 create trigger service_hors_perimetre before insert or update or delete on schedule.tva_choix
   for each statement execute function app.service_hors_perimetre();
 create policy service_hors_perimetre on schedule.tva_choix as restrictive
@@ -250,6 +263,10 @@ begin
                       before insert or update or delete on schedule.%I
                       for each row execute function app.une_societe_archivee_ne_s_ecrit_plus()',
                    v_table);
+    execute format('grant insert on table schedule.%I to portier', v_table);
+    execute format('create policy %I on schedule.%I for insert to authenticated
+                      with check (app.prepare_le_dossier(tenant_id))',
+                   v_table || '_ins', v_table);
   end loop;
 end
 $$;
@@ -302,11 +319,14 @@ stable
 security definer
 set search_path = ''
 as $$
-  select min(o.pieces_a_prendre_des)
-    from identity.organizations s
-    join ref.fiscal_obligations o on o.jurisdiction = s.jurisdiction and o.exige_assujettissement_tva
-   where s.id = p_tenant
-     and exists (select 1 from schedule.echeances e where e.tenant_id = s.id and e.kind = o.code)
+  select c.depuis
+    from schedule.tva_case_ouverte c
+   where exists (select 1
+                   from identity.organizations s
+                   join ref.fiscal_obligations o on o.jurisdiction = s.jurisdiction
+                    and o.exige_assujettissement_tva and o.document_type is not null
+                   join schedule.echeances e on e.tenant_id = s.id and e.kind = o.code
+                  where s.id = p_tenant)
 $$;
 revoke all on function app.tva_a_prendre_des(uuid) from public, anon;
 grant execute on function app.tva_a_prendre_des(uuid) to authenticated;
@@ -333,6 +353,7 @@ as $$
    group by e.period
 $$;
 revoke all on function app.tva_mois_de_la_societe(uuid) from public, anon;
+grant execute on function app.tva_mois_de_la_societe(uuid) to portier;
 
 -- Le mois de la déclaration reçue où la pièce est figée ; nul : elle est libre.
 create or replace function app.tva_piece_figee(p_piece uuid)
@@ -352,6 +373,7 @@ as $$
    limit 1
 $$;
 revoke all on function app.tva_piece_figee(uuid) from public, anon;
+grant execute on function app.tva_piece_figee(uuid) to portier;
 
 -- La pièce vue par la TVA : sa société, son jour, son sens. Aucune ligne : elle n'en porte pas.
 create or replace function app.tva_piece(p_piece uuid)
@@ -391,6 +413,7 @@ as $$
     ) v
 $$;
 revoke all on function app.tva_piece(uuid) from public, anon;
+grant execute on function app.tva_piece(uuid) to portier;
 
 create or replace function app.tva_inscrite_avant_la_case(p_piece uuid, p_tenant uuid)
 returns boolean
@@ -522,10 +545,11 @@ comment on function public.tva_prendre(uuid, text) is
   'La comptabilité prend la TVA d''une pièce dans la déclaration d''un mois ; mois nul : elle la retire.';
 revoke all on function public.tva_prendre(uuid, text) from public, anon;
 grant execute on function public.tva_prendre(uuid, text) to authenticated;
+alter function public.tva_prendre(uuid, text) owner to portier;
 
 -- Parmi ces pièces inscrites, celles qui entrent dans la déclaration du mois : prises par la
 -- comptabilité, ou inscrites avant que la case existe. Un achat dont la date a dépassé le mois
--- choisi attend un nouveau choix.
+-- choisi attend un nouveau choix ; une pièce déjà déclarée ailleurs n'y entre pas.
 create or replace function app.tva_pieces_prises(p_tenant uuid, p_mois text, p_pieces uuid[])
 returns setof uuid
 language sql
@@ -540,6 +564,7 @@ as $$
                         where c.piece_id = x.id order by c.rang desc limit 1) c on true
    where v.tenant_id = p_tenant
      and (p_tenant in (select app.member_orgs()) or p_tenant in (select app.engaged_orgs()))
+     and coalesce(app.tva_piece_figee(x.id), p_mois) = p_mois
      and case when c.existe
               then c.mois = p_mois and (v.vente or to_char(v.jour, 'YYYY-MM') <= p_mois)
               else app.tva_inscrite_avant_la_case(x.id, p_tenant) end
@@ -662,6 +687,43 @@ comment on function public.tva_declarer(uuid, jsonb, jsonb, uuid[]) is
   'Inscrit les montants de TVA d''un dépôt et fige ses pièces, dans la transaction du dépôt.';
 revoke all on function public.tva_declarer(uuid, jsonb, jsonb, uuid[]) from public, anon;
 grant execute on function public.tva_declarer(uuid, jsonb, jsonb, uuid[]) to authenticated;
+alter function public.tva_declarer(uuid, jsonb, jsonb, uuid[]) owner to portier;
+
+-- --- 6. Le PDF reçu relit la liste ---------------------------------------------------------------
+
+-- Entre les montants inscrits et le PDF, la liste n'est pas encore figée : une pièce a pu passer
+-- dans une autre déclaration. Un dépôt abandonné ne bloque ainsi personne, et la même TVA n'est
+-- jamais déclarée deux fois.
+create or replace function app.tva_la_liste_tient()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_mois   text;
+  v_pieces uuid[];
+begin
+  select e.period, array(select x.piece_id from schedule.declarations_tva_pieces x
+                          where x.declaration_id = d.id)
+    into v_mois, v_pieces
+    from schedule.declarations_tva d
+    join schedule.echeances e on e.id = d.echeance_id
+   where d.depot_id = new.depot_id;
+  if v_mois is null then
+    return new;
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('tva:' || new.tenant_id::text, 0));
+  if cardinality(v_pieces)
+     <> (select count(*) from app.tva_pieces_prises(new.tenant_id, v_mois, v_pieces)) then
+    raise exception 'refus.tva.liste' using errcode = '22023';
+  end if;
+  return new;
+end
+$$;
+revoke all on function app.tva_la_liste_tient() from public, anon;
+create trigger la_liste_de_tva_tient before insert on collab.depots_recus
+  for each row execute function app.tva_la_liste_tient();
 
 -- Ce qu'une déclaration de TVA déposée laisse à revoir ; nul : rien.
 --   * `rectificative` : une vente a été prise dans ce mois après son dépôt ;

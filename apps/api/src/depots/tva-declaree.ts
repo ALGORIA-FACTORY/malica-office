@@ -97,6 +97,7 @@ export async function tvaADeclarer(
     collectee: calcul.totals.collectee,
     deductible: calcul.totals.deductible,
     credit: credit[0]!.c,
+    tvaRetenue: calcul.tva_retenue ?? null,
     pieces: [...dedans],
     aCocher: aCocher.map((p) => ({
       pieceId: p.piece_id,

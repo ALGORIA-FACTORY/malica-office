@@ -169,6 +169,29 @@ describe("la comptabilité prend la TVA d'une pièce", { skip: !BASE_CONFIGUREE 
     assert.deepEqual([c.credit, c.deductible], ["234.566", "234.566"]);
   });
 
+  it("une pièce passée ailleurs avant l'arrivée du PDF : le dépôt est refusé, puis se refait", async () => {
+    const s = await monter();
+    const achat = await s.inscrite("facture_achat", AVANT.le);
+    await s.prendre(achat, M1);
+    const abandonne = await s.declarer(M1);
+    // Le PDF n'est pas arrivé : la comptabilité peut encore changer d'avis.
+    await s.prendre(achat, M2);
+    await refuse(s.sceller(abandonne), "refus.tva.liste");
+    assert.deepEqual(await s.registre(), []);
+    assert.notEqual((await s.echeance(M1)).status, "fait");
+    await s.sceller(await s.declarer(M2));
+    await refuse(s.sceller(abandonne), "refus.tva.liste");
+    await s.sceller(await s.declarer(M1));
+    assert.deepEqual(
+      (await s.registre()).map((d) => [d.periode, d.deductible]),
+      [
+        [M2, "234.566"],
+        [M1, "0.000"],
+      ],
+      "la même TVA n'est déclarée qu'une fois",
+    );
+  });
+
   it("une vente en retard appelle une rectificative, qui la déclare et corrige le crédit repris", async () => {
     const s = await monter();
     await s.prendre(await s.inscrite("facture_achat", AVANT.le), M1);

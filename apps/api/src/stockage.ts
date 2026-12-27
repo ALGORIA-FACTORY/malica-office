@@ -489,6 +489,12 @@ export async function deposerContenu(req: Request, res: Response): Promise<void>
       res.status(410).json({ erreur: "refus.piece.remplacee" });
       return;
     }
+    // La liste de TVA a changé entre les montants et le PDF : rien n'est déclaré.
+    if ((erreur as { message?: string }).message === "refus.tva.liste") {
+      etape("refus", { statut: "liste_de_tva" });
+      res.status(422).json({ erreur: "refus.tva.liste" });
+      return;
+    }
     if ((erreur as { code?: string }).code === "23514") {
       etape("refus", { statut: "deja_scellee" });
       res.status(409).json({ erreur: "le contenu de cette pièce est scellé" });

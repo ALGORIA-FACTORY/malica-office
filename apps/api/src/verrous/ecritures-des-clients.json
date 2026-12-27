@@ -113,7 +113,9 @@
         "public.socle_ecriture_review",
         "public.stocks_depreciation_constater",
         "public.stocks_inventaire_constater",
-        "public.timbre_d_avoir_qualifier"
+        "public.timbre_d_avoir_qualifier",
+        "public.tva_declarer",
+        "public.tva_prendre"
       ]
     },
     {
@@ -683,6 +685,21 @@
       "objet": "parametrage.role_bindings",
       "privilege": "UPDATE",
       "chemins": ["public.role_compte_definir"]
+    },
+    {
+      "objet": "schedule.declarations_tva",
+      "privilege": "INSERT",
+      "chemins": ["public.tva_declarer"]
+    },
+    {
+      "objet": "schedule.declarations_tva_pieces",
+      "privilege": "INSERT",
+      "chemins": ["public.tva_declarer"]
+    },
+    {
+      "objet": "schedule.tva_choix",
+      "privilege": "INSERT",
+      "chemins": ["public.tva_prendre"]
     },
     {
       "objet": "socle.ecriture_lignes",
