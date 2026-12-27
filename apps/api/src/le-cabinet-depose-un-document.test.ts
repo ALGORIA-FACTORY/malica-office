@@ -2,7 +2,7 @@
  * Le cabinet dépose un document dans le dossier du client (13 décembre 2026).
  *
  * Visible : la pièce est à la société, rangée (« Classée », hors de la file), son dirigeant
- * est prévenu, et l'échéance passe à faite avec sa pièce. Interne : la pièce reste au cabinet,
+ * est prévenu, et l'échéance passe à faite, une fois le PDF enregistré. Interne : la pièce reste au cabinet,
  * le client ne voit ni elle ni le dépôt. La clé rend le même dépôt. Un type qui porte une
  * écriture, un dossier qui ne reçoit pas de dépôt, le client lui-même et un intrus sont refusés.
  *
@@ -137,26 +137,28 @@ describe("le cabinet dépose un document dans le dossier du client", { skip: !po
         [visible.pieceId],
       );
       assert.equal(vueClient!.n, 1, "le dirigeant voit le document");
-      const [echeanceVue] = await sous<{ status: string; depot_piece_id: string | null }>(
-        m.expert,
-        "select status, depot_piece_id from echeances_v where id = $1",
-        [echeance],
-      );
+      const lEcheance = async () =>
+        (
+          await sous<{ status: string; depot_piece_id: string | null }>(
+            m.expert,
+            "select status, depot_piece_id from echeances_v where id = $1",
+            [echeance],
+          )
+        )[0];
+      const lesPrevenus = async () =>
+        (
+          await db.query<{ destinataire: string }>(
+            `select destinataire from notif.envois
+              where code = 'document.depose' and donnees ->> 'piece_id' = $1`,
+            [visible.pieceId],
+          )
+        ).rows.map((p) => p.destinataire);
       assert.deepEqual(
-        echeanceVue,
-        { status: "fait", depot_piece_id: visible.pieceId },
-        "l'échéance est faite, avec sa pièce déposée",
+        await lEcheance(),
+        { status: "a_venir", depot_piece_id: null },
+        "tant que le PDF n'est pas enregistré, l'échéance n'est pas faite",
       );
-      const { rows: prevenus } = await db.query<{ destinataire: string }>(
-        `select destinataire from notif.envois
-          where code = 'document.depose' and donnees ->> 'piece_id' = $1`,
-        [visible.pieceId],
-      );
-      assert.deepEqual(
-        prevenus.map((p) => p.destinataire),
-        [dirigeant],
-        "le dirigeant est prévenu, le cabinet non",
-      );
+      assert.deepEqual(await lesPrevenus(), [], "et personne n'est prévenu");
 
       // Interne : au cabinet seul.
       const interne = await deposer(m.expert, deposable, false, randomUUID());
@@ -209,6 +211,17 @@ describe("le cabinet dépose un document dans le dossier du client", { skip: !po
         );
         assert.equal(scelle!.r.etat, "scellee", "le comptable scelle les octets de son dépôt");
       }
+
+      assert.deepEqual(
+        await lEcheance(),
+        { status: "fait", depot_piece_id: visible.pieceId },
+        "le PDF enregistré, l'échéance est faite avec sa pièce",
+      );
+      assert.deepEqual(
+        await lesPrevenus(),
+        [dirigeant],
+        "le dirigeant est prévenu une fois, le cabinet non",
+      );
 
       const { rows: audit } = await db.query(
         "select 1 from audit.event_log where action = 'document.depose' and tenant_id = $1",

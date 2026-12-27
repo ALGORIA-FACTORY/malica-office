@@ -141,12 +141,13 @@ export function identifiantsDuLot(brut: string | undefined): string[] {
  * été décidé. Une pièce gardée pour soi (« Pour moi ») a répondu : elle n'est
  * plus à destiner, ni à lire — sans quoi un papier privé abandonné au rayon
  * revenait « à lire », et la lecture le rangeait dans la société (G2). Ni une
- * pièce lue, ni un document joint, ni un reçu. Un passage ne retient que ce
+ * pièce lue, ni un document joint, ni un reçu, ni une déclaration que la
+ * comptabilité a déposée. Un passage ne retient que ce
  * qu'il nomme.
  */
 export function piecesDuLot(pieces: readonly PieceLue[], passage: readonly string[]): PieceLue[] {
   const nonLues = pieces.filter(
-    (p) => p.status === "capturee" && !p.gardeeLe && !p.accompagne && !p.jointe,
+    (p) => p.status === "capturee" && !p.gardeeLe && !p.accompagne && !p.jointe && !p.declaration,
   );
   return passage.length === 0 ? nonLues : nonLues.filter((p) => passage.includes(p.id));
 }

@@ -755,9 +755,21 @@ test("au clic : une demande d'un client se refuse avec un motif", async ({
 test("au clic : une échéance se coche par date sur un téléphone", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/cabinet/echeances");
-  // Une ligne s'ouvre en fenêtre ; on y coche, puis on rouvre (maquette du 14 décembre).
-  const premiere = page.locator(".cb-livre-ouvrir").first();
-  await expect(premiere).toBeVisible({ timeout: 20_000 });
+  const ligne = (nom: RegExp) =>
+    page.locator(".cb-livre-ligne").filter({ hasText: nom }).first().locator(".cb-livre-ouvrir");
+  await page.getByRole("button", { name: /Voir les \d+ échéances suivantes/ }).click();
+
+  // Une déclaration fiscale ne se coche pas : elle se dépose avec son PDF (27 décembre 2026).
+  await ligne(/TVA.*(En retard|Sous 7 jours|À préparer)/).click();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Déposer" })).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Marquer faite" })).toHaveCount(
+    0,
+  );
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // Une autre ligne s'ouvre en fenêtre ; on y coche, puis on rouvre (maquette du 14 décembre).
+  const premiere = ligne(/cotisations CNSS/);
   await premiere.click();
   const geste = page.getByRole("dialog").getByRole("button", { name: /^(Marquer faite|Rouvrir)$/ });
   await expect(geste).toBeVisible();

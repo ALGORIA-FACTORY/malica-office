@@ -185,7 +185,11 @@ export function typePourLeDossier(
  * rendu une LISIBLE, sinon celui de la photo. Une date d'une autre forme ne
  * fait pas disparaître la pièce de toutes les cartes.
  */
-export function moisDeLaPiece(p: Pick<PieceLue, "dateDocument" | "createdAt">): string {
+export function moisDeLaPiece(
+  p: Pick<PieceLue, "dateDocument" | "createdAt" | "declaration">,
+): string {
+  // Une déclaration déposée appartient au mois qu'elle déclare, pas à celui de son dépôt.
+  if (p.declaration) return p.declaration.mois;
   const lue = p.dateDocument && /^\d{4}-\d{2}-\d{2}/.test(p.dateDocument) ? p.dateDocument : null;
   // La photo est un instant : son mois se lit à l'heure du lecteur, comme le mois en cours.
   return lue ? lue.slice(0, 7) : moisLocal(new Date(p.createdAt));

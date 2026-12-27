@@ -2851,6 +2851,10 @@ export const ar: Dict = {
   "refus.depot.type": "هذا النوع من الوثائق لا يُودَع في الملف: {type}.",
   "refus.depot.a_saisir":
     "تُودَع الوثيقة المؤيّدة المعدّة للتقييد ظاهرةً في ملف الحريف، خارج أيّ أجل.",
+  "refus.depot.declaration": "يُودَع التصريح تحت نوعه الخاص، وتراه الشركة.",
+  "refus.depot.couvre": "لا يمكن أن يشمل هذا الملف إلا آجالًا من الشهر نفسه لم تُنجَز بعد.",
+  "refus.echeance.reserve": "وحدها محاسبة هذا الملف تؤكّد الأجل.",
+  "refus.echeance.pdf": "أودِعوا أوّلًا ملف PDF الخاص بالتصريح: من دونه لا يُعدّ منجزًا.",
   "refus.depot.cle": "الإيداع بلا مفتاح: أعيدوا فتح النافذة وحاولوا مجددًا.",
   "refus.introuvable.lot": "الدفعة غير موجودة، أو ليس لك حق الوصول إليها.",
   "refus.lot.motif": "اذكروا سبب رفض هذه القيود: السبب يوجّه تصحيحها.",
@@ -3777,6 +3781,10 @@ export const ar: Dict = {
     "يُعِدّ Malica المذكرة، ويرتّبها في {dossier}، ويفتح مراجعتها لتسجيل القيد.",
   "cab.depot.etablir.note": "إعداد المذكرة والتسجيل",
   "cab.depot.titre.declaration": "إيداع تصريح",
+  "cab.depot.declaration.deposee": "تم إيداع التصريح",
+  "cab.depot.declaration.fichier": "التصريح ووصل الإيداع",
+  "cab.depot.declaration.couvre": "يشمل هذا الملف أيضًا",
+  "periode.trimestre": "الثلاثي {n} {annee}",
   "cab.depot.lede":
     "ينضمّ ملف PDF المُودَع (وصل الإيداع، التصريح، الشهادة) إلى ملف الحريف، مرتّبًا حسب نوعه.",
   "cab.depot.client": "الحريف",

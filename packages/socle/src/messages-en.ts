@@ -2973,6 +2973,11 @@ export const en: Dict = {
   "refus.depot.type": "This document type cannot be filed in the client file: {type}.",
   "refus.depot.a_saisir":
     "A supporting document to be entered is filed visible in the client file, outside any deadline.",
+  "refus.depot.declaration":
+    "A tax return is filed under its own type, and the company can see it.",
+  "refus.depot.couvre": "This PDF can only cover deadlines of the same month that are still open.",
+  "refus.echeance.reserve": "Only the accounting team of this file can confirm a deadline.",
+  "refus.echeance.pdf": "File the PDF of the return first: without it, the return is not done.",
   "refus.depot.cle": "The filing has no key: reopen the window and try again.",
   "refus.introuvable.lot": "Batch not found, or you do not have access to it.",
   "refus.lot.motif": "Say why these entries were rejected: the reason guides their correction.",
@@ -3988,6 +3993,10 @@ export const en: Dict = {
     "Malica drafts the note, files it in {dossier} and opens its review so you can enter the entry.",
   "cab.depot.etablir.note": "Draft the note and enter",
   "cab.depot.titre.declaration": "File a return",
+  "cab.depot.declaration.deposee": "Return filed",
+  "cab.depot.declaration.fichier": "Return and receipt",
+  "cab.depot.declaration.couvre": "This PDF also covers",
+  "periode.trimestre": "Q{n} {annee}",
   "cab.depot.lede":
     "The filed PDF (filing receipt, return, certificate) joins the client's file, sorted by its type.",
   "cab.depot.client": "Client",

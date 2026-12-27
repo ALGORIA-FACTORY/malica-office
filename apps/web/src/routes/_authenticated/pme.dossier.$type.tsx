@@ -29,6 +29,7 @@ import { MOT_PME } from "@/lib/statut";
 import { usePiecesDesSocietes } from "@/hooks/use-pieces-des-societes";
 import { ParTranches } from "@/components/malica/par-tranches";
 import { useDossiers } from "@/hooks/use-dossiers";
+import { useNomDeLaDeclaration } from "@/hooks/use-nom-de-la-piece";
 import { currentPeriod } from "@/hooks/use-tva";
 import {
   dossierDeLaPiece,
@@ -74,7 +75,7 @@ export const Route = createFileRoute("/_authenticated/pme/dossier/$type")({
  */
 
 /** Les états qu'une personne distingue : le statut d'une pièce lue, ou « non lue ». */
-type Etat = StatutPme | "nonLue" | "autre";
+type Etat = StatutPme | "deposee" | "nonLue" | "autre";
 
 /** Dans l'ordre des filtres : ce qui vous attend d'abord, puis ce qui est chez le cabinet. */
 const ETATS: ReadonlyArray<{ etat: Exclude<Etat, "autre">; cle: MessageKey }> = [
@@ -88,10 +89,13 @@ const ETATS: ReadonlyArray<{ etat: Exclude<Etat, "autre">; cle: MessageKey }> = 
   { etat: "vue", cle: MOT_PME.vue },
   { etat: "prise_en_charge", cle: MOT_PME.prise_en_charge },
   { etat: "gardee", cle: MOT_PME.gardee },
+  // Une déclaration que la comptabilité a déposée : elle n'attend ni lecture ni prise en charge.
+  { etat: "deposee", cle: "cab.echeances.state.deposee" },
   { etat: "nonLue", cle: "pme.refus.titre" },
 ];
 
 function etatDe(p: PieceLue): Etat {
+  if (p.declaration?.recue) return "deposee";
   // Un reçu ou un justificatif ne se lit pas : il n'est jamais « non lu ».
   if (p.accompagne) return "autre";
   if (p.status === "capturee") return "nonLue";
@@ -99,7 +103,8 @@ function etatDe(p: PieceLue): Etat {
 }
 
 /** La couleur du point : celle du statut ; une pièce non lue reste grise. */
-const tonDe = (e: Etat) => (e === "nonLue" || e === "autre" ? "neutre" : TON_PME[e]);
+const tonDe = (e: Etat) =>
+  e === "nonLue" || e === "autre" ? "neutre" : e === "deposee" ? "ok" : TON_PME[e];
 
 function Dossier() {
   const { type } = Route.useParams();
@@ -107,6 +112,7 @@ function Dossier() {
   const pme = usePme();
   const navigate = useNavigate();
   const revenir = useRevenir();
+  const nomDeLaDeclaration = useNomDeLaDeclaration();
 
   const {
     toutes: dePme,
@@ -218,7 +224,7 @@ function Dossier() {
       ),
     ].join(" · ");
 
-  const faites = retenues.filter((p) => etatDe(p) === "prise_en_charge").length;
+  const faites = retenues.filter((p) => ["prise_en_charge", "deposee"].includes(etatDe(p))).length;
   const aVerifier = retenues.filter(attendLaPersonne);
   const part = retenues.length === 0 ? 0 : Math.round((faites / retenues.length) * 100);
   const jour = (iso: string) => jourOuInstant(iso, locale);
@@ -355,7 +361,8 @@ function Dossier() {
                                   {/* Une pièce lue sans émetteur (une déclaration dont
                                       l'employeur n'est pas lu) n'est pas « non lue » :
                                       elle porte le nom de son type. */}
-                                  {p.emetteur ??
+                                  {nomDeLaDeclaration(p) ??
+                                    p.emetteur ??
                                     (e === "nonLue"
                                       ? null
                                       : sept.types.find((x) => x.code === p.typeDeDocument)
@@ -364,7 +371,12 @@ function Dossier() {
                                 </b>
                                 <span>
                                   <i data-ton={tonDe(e)} />
-                                  {[nom ? t(nom.cle) : null, jour(p.dateDocument ?? p.createdAt)]
+                                  {[
+                                    nom ? t(nom.cle) : null,
+                                    jour(
+                                      p.declaration ? p.createdAt : (p.dateDocument ?? p.createdAt),
+                                    ),
+                                  ]
                                     .filter(Boolean)
                                     .join(" · ")}
                                 </span>
