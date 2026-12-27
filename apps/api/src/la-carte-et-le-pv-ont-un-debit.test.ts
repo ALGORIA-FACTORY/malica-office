@@ -296,7 +296,11 @@ describe("la carte et le PV ont un débit", { skip: !BASE_CONFIGUREE }, () => {
       return rows[0]!.id;
     });
     try {
-      modele.texte = JSON.stringify({ raison_sociale: null });
+      // La raison sociale, seconde ligne de la carte : le moteur la laisse au départage.
+      const raison = CARTE_A_DEPARTAGER[0]!.split(" ").length;
+      modele.texte = JSON.stringify({
+        raison_sociale: { page: 1, ordinal: raison, ordinal_end: raison + 3 },
+      });
       modele.usage = { prompt_tokens: 1000, completion_tokens: 100 };
       const ok = await poserCarte(
         u,
@@ -307,15 +311,22 @@ describe("la carte et le PV ont un débit", { skip: !BASE_CONFIGUREE }, () => {
       const lignes = await journalDe(orgC, "malica.carte");
       assert.equal(lignes.length, 1);
       assert.equal(lignes[0]!.status, "ok");
-      assert.equal(lignes[0]!.model, "deepseek-reasoner");
+      // Le modèle est celui de la file de la tour ; Claude, sans clé ici, a passé la main.
+      assert.equal(lignes[0]!.model, "deepseek-chat");
       assert.equal(lignes[0]!.tokens_in, 1000);
 
-      // Une réponse vide est payée : le journal garde sa consommation avec l'erreur.
+      // Une réponse qui ne désigne rien, ou vide, est payée : le journal garde sa consommation
+      // avec l'erreur.
+      modele.texte = JSON.stringify({ raison_sociale: null });
+      modele.usage = { prompt_tokens: 600, completion_tokens: 5 };
+      await poserCarte(u, pdfAvecTexte(CARTE_A_DEPARTAGER), `jurisdiction=TN&tenantId=${orgC}`);
+      const inutile = (await journalDe(orgC, "malica.carte")).find((l) => l.status === "error");
+      assert.equal(inutile?.tokens_in, 600);
       modele.texte = "";
       modele.usage = { prompt_tokens: 700, completion_tokens: 5 };
       await poserCarte(u, pdfAvecTexte(CARTE_A_DEPARTAGER), `jurisdiction=TN&tenantId=${orgC}`);
-      const vide = (await journalDe(orgC, "malica.carte")).find((l) => l.status === "error");
-      assert.equal(vide?.tokens_in, 700);
+      const vide = (await journalDe(orgC, "malica.carte")).filter((l) => l.status === "error");
+      assert.ok(vide.some((l) => l.tokens_in === 700));
 
       // L'organisation ne laisse rien partir : la carte se lit, et aucun modèle n'est appelé.
       const avantLeReglage = sim.sortants.length;

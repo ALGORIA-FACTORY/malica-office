@@ -11,14 +11,17 @@
  *     ou quand son BUDGET de la période est épuisé ;
  *   - les deux budgets épuisés, ON S'ARRÊTE : aucun modèle n'est appelé, la
  *     pièce est lue par le moteur Sudoku seul, et le motif est journalisé.
- *     Il n'existe pas de troisième maillon, et ce module n'en invente aucun.
+ *
+ * 27 décembre 2026, décision du dirigeant : Google, qui relit la PHOTO, entre dans la même file, à
+ * la place que la tour lui donne (`lecteur`). Sa lecture ne vaut que si l'appelant la retient, sur
+ * preuve ; sinon la file continue, sur la première lecture.
  *
  * ================================================================== CE QU'IL NE DÉCIDE PAS
  *
  * Ni les modèles, ni les plafonds, ni la dépense : la chaîne arrive de la base
  * (`public.designation_chaine`), maillon par maillon, avec son verdict
  * `epuise` déjà calculé sur la facture réelle du fournisseur. La tour la règle
- * (`plateforme.designation_regler`), datée et motivée (R4, R8, R10).
+ * (`plateforme.secours_regler`), datée et motivée (R4, R8, R10).
  *
  * L'appel lui-même est INJECTÉ : la chaîne se juge sans réseau, et une épreuve
  * peut faire tomber Claude, épuiser un budget ou les deux sans un centime.
@@ -106,7 +109,15 @@ export class ReponseInutilisable extends Error {
   }
 }
 
-export type IssueDeLaChaine<R extends ReponseDeDesignation = ReponseDeDesignation> =
+/** Le lecteur qui prend son tour dans la file : avant le premier maillon de rang au moins égal. */
+export interface LecteurDansLaFile<L> {
+  readonly rang: number;
+  /** Relire la photo ; `null` : rien de mieux que la première lecture. Ne lève pas. */
+  readonly relire: () => Promise<L | null>;
+}
+
+export type IssueDeLaChaine<R extends ReponseDeDesignation = ReponseDeDesignation, L = never> =
+  | { issue: "relue"; lecture: L; bascules: readonly Bascule[] }
   | {
       issue: "designee";
       maillon: MaillonDeDesignation;
@@ -121,13 +132,16 @@ export type IssueDeLaChaine<R extends ReponseDeDesignation = ReponseDeDesignatio
  * seul, et l'invite de désignation de FACTURE n'a pas lieu d'être (`vision.ts`).
  * `arret.envoi_non_autorise` non plus : le réglage de l'organisation interdit que le texte de la
  * pièce parte chez un fournisseur extérieur (`envoi-externe.ts`), et le moteur la lit seul.
+ * `arret.autre_lecteur` : Google relit la photo dans la file. La lecture qu'il remplace s'arrête
+ * sans modèle ; la sienne aussi, tant que le moteur n'y prouve rien.
  */
 export type MotifDArret =
   | "arret.budgets_epuises"
   | "arret.chaine_vide"
   | "arret.hors_facture"
   | "arret.envoi_non_autorise"
-  | "arret.reponse_inutilisable";
+  | "arret.reponse_inutilisable"
+  | "arret.autre_lecteur";
 
 /** Les deux que le serveur appelle par leur propre module, sans réglage de la tour. */
 const FOURNISSEURS_D_ORIGINE: readonly Fournisseur[] = ["anthropic", "deepseek"];
@@ -190,14 +204,24 @@ function detailDe(e: unknown): string {
  * qui lève est sauté après coup (motif `technique`). Le premier qui répond
  * désigne.
  */
-export async function designerEnChaine<R extends ReponseDeDesignation>(input: {
+export async function designerEnChaine<R extends ReponseDeDesignation, L = never>(input: {
   chaine: readonly MaillonDeDesignation[];
   appeler: (maillon: MaillonDeDesignation) => Promise<R>;
-}): Promise<IssueDeLaChaine<R>> {
+  lecteur?: LecteurDansLaFile<L> | undefined;
+}): Promise<IssueDeLaChaine<R, L>> {
   const bascules: Bascule[] = [];
   const pannes: unknown[] = [];
+  let lecteur = input.lecteur;
+  const sonTour = async (rang: number): Promise<L | null> => {
+    if (!lecteur || lecteur.rang > rang) return null;
+    const { relire } = lecteur;
+    lecteur = undefined;
+    return relire();
+  };
 
   for (const maillon of [...input.chaine].sort((a, b) => a.rang - b.rang)) {
+    const lecture = await sonTour(maillon.rang);
+    if (lecture !== null) return { issue: "relue", lecture, bascules };
     const qui = { fournisseur: maillon.fournisseur, modele: maillon.modele, role: maillon.role };
     if (maillon.epuise) {
       bascules.push({ ...qui, motif: "budget", detail: null });
@@ -211,6 +235,10 @@ export async function designerEnChaine<R extends ReponseDeDesignation>(input: {
       bascules.push({ ...qui, motif: "technique", detail: detailDe(e) });
     }
   }
+
+  // Aucun modèle n'a répondu : Google, s'il venait après eux, prend le relais.
+  const lecture = await sonTour(Number.POSITIVE_INFINITY);
+  if (lecture !== null) return { issue: "relue", lecture, bascules };
 
   const passagere = pannes.findLast((e) => qualifierEchec(e) === "panne_fournisseur");
   if (passagere !== undefined) throw passagere;
@@ -227,10 +255,17 @@ export async function designerEnChaine<R extends ReponseDeDesignation>(input: {
 /**
  * Ce que le journal inscrit pour une bascule ou un arrêt : un code d'abord,
  * lisible par la tour (`split_part(error, ':', 1)`), puis le détail. Une chaîne arrêtée sur des
- * réponses inutilisables dit la bascule de chaque maillon : c'est le maillon qui a failli.
+ * réponses inutilisables dit la bascule de chaque maillon : c'est le maillon qui a failli. De même
+ * quand rien ne s'est arrêté : une pièce hors facture, ou la main passée à Google.
  */
+const ARRETS_DE_LA_CHAINE: readonly MotifDArret[] = [
+  "arret.budgets_epuises",
+  "arret.chaine_vide",
+  "arret.envoi_non_autorise",
+];
+
 export function erreurAuJournal(b: Bascule, arret: MotifDArret | null): string {
-  const code = arret && arret !== "arret.reponse_inutilisable" ? arret : `bascule.${b.motif}`;
+  const code = arret && ARRETS_DE_LA_CHAINE.includes(arret) ? arret : `bascule.${b.motif}`;
   return b.detail ? `${code}: ${b.detail}` : code;
 }
 

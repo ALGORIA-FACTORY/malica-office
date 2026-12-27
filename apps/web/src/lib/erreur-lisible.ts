@@ -47,6 +47,7 @@ import { dictionnaireCharge, dictionnaireDeRepli } from "@/i18n/dictionnaires";
 
 import { noterAuJournal } from "./journal-atelier";
 import { ErreurApi, ErreurReseau } from "./transport/erreurs";
+import { LotInterrompu } from "./un-par-un";
 
 /** Une erreur écrite par nous, destinée à être lue par le client. */
 export function vientDeNous(raison: unknown): raison is Error {
@@ -131,6 +132,12 @@ const references = new WeakMap<object, string>();
  * ce qui permet, en lisant le journal, de savoir quel geste l'a produite.
  */
 export function texteDeLErreur(raison: unknown, ou: string, defaut: string): string {
+  /*
+   * Un lot arrêté en route n'est pas la cause : c'est l'enveloppe. Pilote du 27 décembre 2026 :
+   * « Retirer » une carte du lot disait « Une erreur est survenue » et inscrivait « lot interrompu »
+   * au journal, quand la base avait refusé avec sa raison. Une seule règle pour tous les écrans.
+   */
+  if (raison instanceof LotInterrompu) return texteDeLErreur(raison.cause, ou, defaut);
   // Pas de réseau n'est pas une panne : on le dit, sans l'inscrire au journal —
   // le journal ne dirait rien qu'on ne sache déjà.
   if (raison instanceof ErreurReseau)

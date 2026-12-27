@@ -20,7 +20,7 @@
  *   ni la personne n'a dit : lue sans grille). La personne corrige ou reprend la photo ;
  *   « C'est bon » ne s'offre pas.
  * - `confirmer` : une valeur existe mais rien ne la prouve (écart, calcul incomplet, aucune
- *   vérification possible)
+ *   vérification possible, information clé d'un type hors facture non lue)
  *   ou la pièce n'est pas une facture ordinaire (avoir) ou n'est pas au nom de la société. « C'est bon » ne part qu'après un
  *   geste explicite de la personne, qui a regardé la pièce.
  */
@@ -28,6 +28,8 @@
 export type CodeAlerteDeLecture =
   | "type_non_reconnu"
   | "non_lue"
+  | "lue_en_partie"
+  | "valeur_a_verifier"
   | "total_absent"
   | "avoir"
   | "autre_societe"
@@ -48,6 +50,19 @@ export interface JugementDeLecture {
   etat: string | null;
   /** Le contrôle de nature a reconnu un avoir (titre, ou marque imprimée hors du titre). */
   avoir: boolean;
+}
+
+/**
+ * Ce que la dernière lecture d'un type hors facture a laissé sous sa grille : les faits que la
+ * fiche de la pièce regarde pour dire son état. La liste et la fiche disent ainsi la même chose.
+ */
+export interface EtatDeLaGrille {
+  /** Au moins une valeur a été lue, quelle qu'elle soit. */
+  lu: boolean;
+  /** L'écran du type a une information clé, et elle n'a pas été lue. */
+  sansCle: boolean;
+  /** Une valeur montrée est signalée par le moteur : à vérifier. */
+  signale: boolean;
 }
 
 export interface FaitsDeLecture {
@@ -73,6 +88,8 @@ export interface FaitsDeLecture {
    * ce qu'elle a lu (émetteur, date) suffit à ne pas la dire « non lue ». Absent : une facture.
    */
   typeSansTotal?: boolean;
+  /** Ce que la lecture a laissé sous la grille d'un type hors facture. Absent : une facture. */
+  grille?: EtatDeLaGrille;
   /**
    * La pièce nomme des parties et aucune n'est la société du dossier (`auNomDeLaSociete`, OCR-38).
    * Absent ou faux : rien à dire (titulaire reconnu, ou rien de lu à comparer).
@@ -108,10 +125,16 @@ export function alerteDeLecture(f: FaitsDeLecture): AlerteDeLecture | null {
   if (f.priseEnCharge) return avoir ?? (f.autreSociete ? autre : null);
   // Avant « non lue » et « total absent » : la cause est connue, et ce n'est pas un total perdu.
   if (f.typeNonReconnu) return { code: "type_non_reconnu", niveau: "bloque" };
-  if (f.total === null && f.emetteur === null && f.dateDocument === null)
+  if (f.total === null && f.emetteur === null && f.dateDocument === null && !f.grille?.lu)
     return { code: "non_lue", niveau: "bloque" };
   if (f.total === null) {
-    if (f.typeSansTotal) return f.autreSociete ? autre : null;
+    if (f.typeSansTotal) {
+      if (f.autreSociete) return autre;
+      // Le même ordre que l'en-tête de la fiche : une valeur signalée, puis l'information clé absente.
+      if (f.grille?.signale) return { code: "valeur_a_verifier", niveau: "confirmer" };
+      if (f.grille?.sansCle) return { code: "lue_en_partie", niveau: "confirmer" };
+      return null;
+    }
     return { code: "total_absent", niveau: "bloque" };
   }
   const j = f.jugement;

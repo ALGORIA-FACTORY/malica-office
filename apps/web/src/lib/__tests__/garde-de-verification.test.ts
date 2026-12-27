@@ -43,11 +43,13 @@ describe("la garde de « C'est bon »", () => {
         "autre_societe",
         "avoir",
         "calcul_incomplet",
+        "lue_en_partie",
         "non_lue",
         "total_absent",
         "total_en_ecart",
         "total_non_verifie",
         "type_non_reconnu",
+        "valeur_a_verifier",
       ].sort(),
     );
   });

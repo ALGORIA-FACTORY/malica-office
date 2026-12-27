@@ -527,6 +527,10 @@ export const fr = {
   "pme.capture.verif.suivante": "C’est bon · suivante",
   "pme.verif.alerte.non_lue":
     "Rien n’a pu être lu sur cette pièce : elle n’est pas lue. Reprenez la photo, ou corrigez-la à la main.",
+  "pme.verif.alerte.lue_en_partie":
+    "L’information principale de cette pièce n’a pas été lue. Donnez-la d’après la pièce, ou confirmez que vous l’avez vérifiée.",
+  "pme.verif.alerte.valeur_a_verifier":
+    "Une valeur lue sur cette pièce est à vérifier. Comparez-la à la pièce avant de continuer.",
   "pme.verif.alerte.total_absent":
     "Le total n’a pas été lu. Corrigez-le d’après la pièce avant de continuer.",
   "pme.verif.alerte.total_en_ecart":
@@ -547,6 +551,8 @@ export const fr = {
   "pme.verif.jugementEchec": "La vérification de la lecture n’a pas abouti.",
   "pme.verif.confirme": "J’ai vérifié cette pièce, je confirme",
   "cab.file.alerte.non_lue": "Non lue",
+  "cab.file.alerte.lue_en_partie": "Lue en partie",
+  "cab.file.alerte.valeur_a_verifier": "Valeur à vérifier",
   "cab.file.alerte.total_absent": "Total absent",
   "cab.file.alerte.total_en_ecart": "Total en écart",
   "cab.file.alerte.calcul_incomplet": "Calcul incomplet",
@@ -2910,11 +2916,12 @@ export const fr = {
     "Pour ce dossier, rien ne part vers une IA à l'étranger : Malica lit les pièces, mais ne rédige pas et ne répond pas.",
   "refus.ia.tarif_absent": "Aucun tarif en vigueur pour le modèle {modele} (rôle {role}).",
   "refus.designation.saisie":
-    "Réglage incomplet : un rang (principal ou repli), un rôle, une période (jour ou mois), un plafond positif et un motif.",
+    "Réglage incomplet : un modèle et un budget par mois, positif ou nul.",
   "refus.designation.modele_sans_tarif":
-    "Ce modèle n'a pas de tarif en vigueur chez Anthropic ou DeepSeek : son coût ne pourrait pas être compté.",
+    "Ce modèle n'a pas de tarif en vigueur : son coût ne pourrait pas être compté.",
   "refus.designation.meme_fournisseur":
-    "Le principal et le repli doivent venir de deux fournisseurs différents.",
+    "Les deux modèles doivent venir de deux fournisseurs différents.",
+  "refus.secours.saisie": "Réglage incomplet : trois IA, Google et deux modèles, et un motif.",
   "refus.google.saisie": "Réglage incomplet : un nombre de pages entre 0 et 100 000, et un motif.",
   "refus.zones.saisie":
     "Réglage incomplet : un rang (principal ou repli), une période (jour ou mois), un plafond positif et un motif.",
@@ -5006,17 +5013,24 @@ export const fr = {
   "tour.depense.col.appels": "Appels",
   "tour.depense.col.echecs": "Échecs",
   "tour.depense.col.latence": "Temps moyen",
-  "tour.google.titre": "Lecteur Google",
-  "tour.google.pages": "{pages} sur {limite} pages",
-  "tour.google.aide":
-    "Lit une page quand notre lecteur ne suffit pas. Sa lecture n'est gardée que si le calcul la prouve.",
-  "tour.google.limiteAtteinte":
-    "Limite atteinte. Notre lecteur continue seul jusqu'à la fin du mois.",
-  "tour.google.enMarche": "En marche",
-  "tour.google.arrete": "Arrêté",
-  "tour.google.limite": "Pages par mois",
-  "tour.google.gratuit": "Gratuit jusqu'à {gratuites} pages par mois.",
-  "tour.google.payant": "Au-delà de {gratuites}, Google facture : jusqu'à {cout} USD par mois.",
+  "tour.secours.titre": "IA de secours",
+  "tour.secours.aide":
+    "Notre lecteur passe toujours en premier. S'il échoue, ces IA essaient dans cet ordre. Le calcul vérifie chaque lecture.",
+  "tour.secours.photo": "Relit la photo",
+  "tour.secours.texte": "Comprend le texte lu",
+  "tour.secours.monter": "Monter {nom}",
+  "tour.secours.descendre": "Descendre {nom}",
+  "tour.secours.enMarche": "En marche",
+  "tour.secours.arrete": "Arrêté",
+  "tour.secours.modele": "Modèle",
+  "tour.secours.lecteurDImages": "Lecteur d'images",
+  "tour.secours.pagesParMois": "Pages par mois",
+  "tour.secours.budget": "Budget par mois (USD)",
+  "tour.secours.pages": "{pris} sur {limite} pages",
+  "tour.secours.depense": "{pris} sur {limite} USD",
+  "tour.secours.epuise": "Limite atteinte : la suivante prend le relais.",
+  "tour.secours.payant":
+    "Au-delà de {gratuites} pages, Google facture : jusqu'à {cout} USD par mois.",
   "tour.menu.envoi": "Envoi à l'étranger",
   "tour.envoi.tous": "Ce qui part vers une IA à l'étranger",
   "tour.envoi.aide":
@@ -5574,31 +5588,16 @@ export const fr = {
   "tour.conseilCite.sortieMax": "Longueur maximale de la réponse (jetons)",
   "tour.conseilCite.borne":
     "Des entiers, et des distances entre 0 et 1 (quatre décimales au plus).",
-  "tour.designation": "Chaîne de désignation",
-  "tour.designation.aide":
-    "Claude désigne les pièces. DeepSeek prend la main quand Claude est en panne ou que son budget est épuisé. Les deux budgets épuisés, aucun modèle n'est appelé : la pièce est lue par le moteur Sudoku seul, et le motif est journalisé.",
   "tour.designation.rang.1": "Principal",
   "tour.designation.rang.2": "Repli",
   "tour.designation.depense": "{depense} $ dépensés sur {plafond} $ {periode}",
   "tour.designation.epuise": "Budget épuisé",
   "tour.designation.disponible": "Disponible",
   "tour.designation.decide": "Décidé le {date} : {motif}",
-  "tour.designation.modele": "Modèle",
   "tour.designation.periode": "Période du plafond",
   "tour.designation.periode.jour": "par jour",
   "tour.designation.periode.mois": "par mois",
   "tour.designation.plafond": "Plafond (dollars)",
-  "tour.designation.bascules": "Dernières bascules (30 jours)",
-  "tour.designation.sansIa":
-    "Pièces lues sans IA ce mois : {sansIa} ; désignées par un modèle : {parModele}.",
-  "tour.designation.aucuneBascule": "Aucune bascule.",
-  "tour.designation.motif.bascule.technique": "panne, le maillon suivant a pris la main",
-  "tour.designation.motif.bascule.budget": "budget épuisé, le maillon suivant a pris la main",
-  "tour.designation.motif.repli.technique": "a désigné à la place du principal en panne",
-  "tour.designation.motif.repli.budget": "a désigné à la place du principal sans budget",
-  "tour.designation.motif.arret.budgets_epuises":
-    "arrêt : les deux budgets sont épuisés, lecture par le Sudoku seul",
-  "tour.designation.motif.arret.chaine_vide": "arrêt : aucune chaîne réglée",
   "tour.zones": "Lecture des zones par l'IA",
   "tour.zones.aide":
     "Quand le moteur ne lit pas une case, un modèle lit sa découpe, et le moteur vérifie ce qu'il a lu. Rang 1 le principal, rang 2 le repli, chacun chez son fournisseur et avec son plafond. Régler ici ne touche ni la désignation ni l'assistant.",

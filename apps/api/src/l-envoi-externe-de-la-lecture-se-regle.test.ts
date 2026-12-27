@@ -133,11 +133,18 @@ describe("l'envoi externe de la lecture se règle", { skip: !ADMIN }, () => {
         await sous(db, m.dirigeant, true);
         return capture.envoiDeLaLecture(db, t);
       };
-      const designation = async (rang: number, modele: string, plafond: number) => {
+      const secours = async (claude: string, deepseek: string, googleEnMarche: boolean) => {
         await sous(db, m.operateur);
-        await db.query(
-          "select plateforme.designation_regler($1::smallint, $2, 'chat', 'mois', $3, 'épreuve')",
-          [rang, modele, plafond],
+        const modele = (nom: string, plafond: string) =>
+          ({ lecteur: "modele", modele: nom, role: "chat", en_marche: true, plafond }) as const;
+        await tour.reglerSecours(
+          db,
+          [
+            { lecteur: "google", en_marche: googleEnMarche, pages_par_mois: 1000 },
+            modele("claude-haiku-5-5", claude),
+            modele("deepseek-chat", deepseek),
+          ],
+          "épreuve",
         );
       };
 
@@ -147,11 +154,13 @@ describe("l'envoi externe de la lecture se règle", { skip: !ADMIN }, () => {
       assert.equal(await lire(m.a), "texte_et_image", "un zéro par défaut n'interdit rien");
 
       await leTemps(db, async () => {
-        // Un seul maillon à zéro : l'autre a encore son budget.
-        await designation(1, "claude-haiku-5-5", 0);
+        // Un seul modèle à zéro : l'autre a encore son budget.
+        await secours("0", "5", false);
         assert.equal(await lire(m.a), "texte_et_image");
-        await designation(2, "deepseek-chat", 0);
-        assert.equal(await lire(m.a), "aucun", "tous les plafonds de la lecture à zéro");
+        await secours("0", "0", true);
+        assert.equal(await lire(m.a), "texte_et_image", "Google a encore ses pages");
+        await secours("0", "0", false);
+        assert.equal(await lire(m.a), "aucun", "les trois arrêtées ou à zéro");
         assert.equal(await lire(null), "aucun", "la carte fiscale d'une personne aussi");
       });
       assert.equal(await lire(m.a), "texte_et_image");
