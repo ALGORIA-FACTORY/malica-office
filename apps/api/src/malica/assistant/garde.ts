@@ -167,9 +167,35 @@ function sansBalisage(phrase: string): string {
 /** Un chiffre écrit, avec ses lectures possibles : « 850,000 » se lit 850000 ou 850. */
 type ChiffreEcrit = readonly string[];
 
+/** Un nombre et son multiple en lettres : « 20 millions », « 400 mille », « 200 ألف ». */
+const EN_MULTIPLES =
+  /(\d+(?:[.,]\d{1,2})?)[ \u00a0\u202f]?(mille|thousand|millions?|milliards?|billions?|ألفا?|آلاف|ملايين|مليون|ملياري?)(?!\p{L})/giu;
+const MULTIPLES: ReadonlyArray<[RegExp, number]> = [
+  [/^(?:mille|thousand|ألفا?|آلاف)$/i, 1e3],
+  [/^(?:millions?|ملايين|مليون)$/i, 1e6],
+  [/^(?:milliards?|billions?|ملياري?)$/i, 1e9],
+];
+
+const lus = (texte: string): ChiffreEcrit[] =>
+  lecturesDesNombres(texte).map((l) => l.map(canonique));
+
 /** Les chiffres d'une phrase, un par écriture, sous leur forme comparable. */
 export function chiffresEcrits(phrase: string): ChiffreEcrit[] {
-  return lecturesDesNombres(sansBalisage(phrase)).map((l) => l.map(canonique));
+  const texte = sansBalisage(phrase);
+  const rendus: ChiffreEcrit[] = [];
+  let debut = 0;
+  for (const m of texte.matchAll(EN_MULTIPLES)) {
+    // « 10 000 mille » ou « 1.200 millions » : un nombre déjà groupé se lit comme avant.
+    if (/\d[., \u00a0\u202f]?$/.test(texte.slice(debut, m.index))) continue;
+    const facteur = MULTIPLES.find(([forme]) => forme.test(m[2]!))![1];
+    const [seul] = lus(m[1]!);
+    rendus.push(...lus(texte.slice(debut, m.index)), [
+      String(Math.round(Number(seul!.at(-1)) * facteur)),
+      ...seul!,
+    ]);
+    debut = m.index + m[0].length;
+  }
+  return [...rendus, ...lus(texte.slice(debut))];
 }
 
 /** Les nombres d'un texte, sous leur forme comparable, toutes lectures comprises. */

@@ -7,7 +7,9 @@
  *
  * Ce qu'il lit : des nombres (virgule ou point décimal, espaces de milliers),
  * `+ - * / ( )`, les signes « × » et « ÷ », et « % » après un nombre ou une
- * parenthèse (« 17 % » vaut 0,17). Rien d'autre : ni variable, ni fonction.
+ * parenthèse (« 17 % » vaut 0,17). Un plancher, un plafond, un seuil s'écrivent avec trois
+ * fonctions, aux arguments séparés par « ; » (la virgule est décimale) : `min(a ; b)`,
+ * `max(a ; b)`, `si(a >= b ; alors ; sinon)`. Rien d'autre : ni variable, ni autre fonction.
  *
  * Pur : aucune dépendance au monde.
  */
@@ -31,7 +33,9 @@ export function evaluerLeCalcul(expression: string, decimales = 6): CalculRendu 
     .replace(/(\d) (?=\d{3}(?!\d))/g, "$1")
     .replace(/×/g, "*")
     .replace(/÷/g, "/")
-    .replace(/−/g, "-");
+    .replace(/−/g, "-")
+    .replace(/≥/g, ">=")
+    .replace(/≤/g, "<=");
   const D = Decimal.clone({ precision: 40, rounding: Decimal.ROUND_HALF_UP });
   const operandes: string[] = [];
   let i = 0;
@@ -44,8 +48,47 @@ export function evaluerLeCalcul(expression: string, decimales = 6): CalculRendu 
     i += 1;
     return pourcent(v.div(100));
   };
+  const attendre = (signe: string) => {
+    blancs();
+    if (!texte.startsWith(signe, i)) throw new Error("calcul.invalide");
+    i += signe.length;
+  };
+  /** `min`, `max` et `si`, après leur parenthèse ouvrante. */
+  const fonction = (nom: string): Decimal => {
+    if (nom === "si") {
+      const a = somme();
+      blancs();
+      const signe = /^(?:>=|<=|>|<|=)/.exec(texte.slice(i))?.[0];
+      if (!signe) throw new Error("calcul.invalide");
+      i += signe.length;
+      const ordre = a.cmp(somme());
+      attendre(";");
+      const alors = somme();
+      attendre(";");
+      const sinon = somme();
+      attendre(")");
+      const vrai =
+        (ordre === 0 && signe.includes("=")) ||
+        (ordre > 0 && signe.startsWith(">")) ||
+        (ordre < 0 && signe.startsWith("<"));
+      return vrai ? alors : sinon;
+    }
+    const valeurs = [somme()];
+    for (blancs(); texte[i] === ";"; blancs()) {
+      i += 1;
+      valeurs.push(somme());
+    }
+    attendre(")");
+    if (valeurs.length < 2) throw new Error("calcul.invalide");
+    return nom === "min" ? D.min(...valeurs) : D.max(...valeurs);
+  };
   const facteur = (): Decimal => {
     blancs();
+    const appel = /^(min|max|si)\s*\(/i.exec(texte.slice(i));
+    if (appel) {
+      i += appel[0].length;
+      return pourcent(fonction(appel[1]!.toLowerCase()));
+    }
     const c = texte[i];
     if (c === "-" || c === "+") {
       i += 1;

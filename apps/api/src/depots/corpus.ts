@@ -170,6 +170,8 @@ export interface PassageTrouve {
  * pas.
  */
 const RRF_K = 60;
+/** Assez pour une question de trois phrases ; au-delà, chaque mot de plus dilue le sujet. */
+export const MOTS_DE_RECHERCHE_MAX = 24;
 /** Combien de candidats chaque classement verse à la fusion. */
 const CANDIDATS_PAR_CLASSEMENT = 60;
 /**
@@ -498,7 +500,7 @@ export const corpus = {
       .filter((m) => typeof m === "string" && m.trim().length > 0)
       .map((m) => m.replace(/["'():&|!<>*]/g, " ").trim())
       .filter((m) => m.length > 0)
-      .slice(0, 16);
+      .slice(0, MOTS_DE_RECHERCHE_MAX);
     const numeros = (Array.isArray(input.numeros) ? input.numeros : [])
       .filter((n) => typeof n === "string" && n.trim().length > 0)
       .slice(0, 8);

@@ -25,7 +25,23 @@ describe("le calcul de Malica", () => {
     expect(evaluerLeCalcul("-(2 − 5) ÷ 2").valeur).toBe("1.5");
   });
 
+  it("applique un plancher, un plafond et un seuil", () => {
+    expect(evaluerLeCalcul("max(1 000 ; 2 % * 30 000)").valeur).toBe("1000");
+    expect(evaluerLeCalcul("min(50 000 ; 7 * 500)").valeur).toBe("3500");
+    expect(evaluerLeCalcul("min(3 ; 1 ; 2) + 0,5").valeur).toBe("1.5");
+    // Un seuil atteint n'est pas dépassé : le signe écrit le dit, le moteur tranche.
+    expect(evaluerLeCalcul("si(60 > 60 ; 3 % * 100 ; 0)").valeur).toBe("0");
+    expect(evaluerLeCalcul("si(60 ≥ 60 ; 3 % * 100 ; 0)").valeur).toBe("3");
+    expect(evaluerLeCalcul("si(5 < 4 ; 1 ; max(2 ; 3))")).toEqual({
+      valeur: "3",
+      operandes: ["5", "4", "1", "2", "3"],
+    });
+  });
+
   it("refuse ce qui n'est pas une opération", () => {
+    for (const e of ["min(2)", "min(2 ; 3", "si(2 ; 3 ; 4)", "si(1 > 0 ; 2)", "pow(2 ; 3)"]) {
+      expect(() => evaluerLeCalcul(e), e).toThrow("calcul.invalide");
+    }
     for (const e of ["", "abc", "2 +", "(2 + 3", "2 ** 3", "A2*(1+B2)", "process.exit()"]) {
       expect(() => evaluerLeCalcul(e), e).toThrow("calcul.invalide");
     }

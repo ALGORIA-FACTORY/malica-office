@@ -279,7 +279,9 @@ export const DEFINITIONS: readonly DefinitionDOutil[] = [
       "Calcule une opération arithmétique, exactement : c'est le seul moyen de donner le résultat d'un " +
       "calcul (un pourcentage, une somme, une différence, un TTC à partir d'un HT et d'un taux DONNÉS). " +
       "Tu ne calcules jamais de tête. Écris l'opération avec des nombres et les signes + - * / ( ) % : " +
-      "« 2450 * 17 / 100 », « 1200 * (1 + 19 %) ». Chaque nombre doit venir de la personne (sa question) " +
+      "« 2450 * 17 / 100 », « 1200 * (1 + 19 %) ». Un plancher s'écrit max(a ; b), un plafond min(a ; b), " +
+      "un seuil si(a >= b ; alors ; sinon), avec >, >=, < ou <= selon ce que dit le texte : « max(1000 ; 2 % * 30000) ». " +
+      "Le seuil d'une règle se vérifie ainsi, jamais de tête. Chaque nombre doit venir de la personne (sa question) " +
       "ou d'un résultat d'outil de ce tour : un nombre que tu apportes toi-même est refusé.",
     input_schema: {
       type: "object",
@@ -1664,6 +1666,39 @@ async function conseilFiscal(ctx: ContexteDesOutils, brut: unknown): Promise<Res
     .safeParse(brut);
   if (!e.success) return erreur("question est obligatoire ; date_effet au format AAAA-MM-JJ.");
   const r = await ctx.conseil(e.data.question, e.data.date_effet ?? null);
+  const textes = (r.textesRemis ?? []).map((t) => ({
+    cle: `malica:article:${t.corpus}:${t.code ?? t.numero ?? "?"}@${t.validFrom ?? "?"}`,
+    genre: t.code ? ("parametre" as const) : ("article" as const),
+    titre: t.titre,
+    objetId: null,
+    article: { corpus: t.corpus, numero: t.numero, validFrom: t.validFrom },
+    texte: t.texte,
+  }));
+  // L'article qui répond le mieux n'a pas de version connue ce jour-là ; les autres textes, si.
+  if (r.refus && textes.length > 0) {
+    return {
+      ok: true,
+      coutUsd: r.coutUsd,
+      sources: [
+        {
+          cle: `malica:conseil:lacune:${plat(e.data.question).slice(0, 60)}`,
+          genre: "article",
+          titre: message(ctx.locale, "pme.assistant.source.conseil", {
+            date: jourEnClair(r.enVigueurAu, ctx.locale),
+          }),
+          objetId: null,
+          article: null,
+          texte:
+            `${r.reponse}\n` +
+            "Dis-le à la personne. Les textes qui suivent, eux, étaient en vigueur ce jour-là. Si l'un d'eux fixe " +
+            "lui-même la règle demandée et la date où elle s'applique, réponds avec lui, et dis que la réponse " +
+            "repose sur lui. Sinon, dis que la règle de cette date reste à vérifier, et ne la remplace pas par " +
+            "celle d'une autre date.",
+        },
+        ...textes,
+      ],
+    };
+  }
   if (r.refus) {
     return {
       ok: true,
@@ -1690,20 +1725,7 @@ async function conseilFiscal(ctx: ContexteDesOutils, brut: unknown): Promise<Res
     };
   }
   // Claude n'a pas répondu : le modèle qui conduit reçoit le dossier lui-même, texte par texte.
-  if (r.textesRemis) {
-    return {
-      ok: true,
-      coutUsd: r.coutUsd,
-      sources: r.textesRemis.map((t) => ({
-        cle: `malica:article:${t.corpus}:${t.code ?? t.numero ?? "?"}@${t.validFrom ?? "?"}`,
-        genre: t.code ? ("parametre" as const) : ("article" as const),
-        titre: t.titre,
-        objetId: null,
-        article: { corpus: t.corpus, numero: t.numero, validFrom: t.validFrom },
-        texte: t.texte,
-      })),
-    };
-  }
+  if (r.textesRemis) return { ok: true, coutUsd: r.coutUsd, sources: textes };
   // Chaque texte cité devient une source citable, avec les extraits que le
   // conseil cité a relus : l'article ET sa version (la règle du temps).
   const parTexte = new Map<string, SourceConnue>();
@@ -1873,8 +1895,8 @@ const EXECUTANTS: Record<
 
 /* ---------------------------------------------------------------- le calcul -- */
 
-/** Les constantes d'une opération qui n'affirment rien : l'unité et le « pour cent ». */
-const NEUTRES: ReadonlySet<string> = new Set(["1", "100"]);
+/** Les constantes d'une opération qui n'affirment rien : zéro, l'unité et le « pour cent ». */
+const NEUTRES: ReadonlySet<string> = new Set(["0", "1", "100"]);
 
 /**
  * Le calcul (R3) : le moteur du Socle évalue l'opération, le modèle n'en écrit
@@ -1891,7 +1913,7 @@ async function calculer(ctx: ContexteDesOutils, brut: unknown): Promise<Resultat
     return erreur(
       (e instanceof Error ? e.message : "") === "calcul.division_par_zero"
         ? "Division par zéro : l'opération n'a pas de résultat."
-        : "Opération illisible. Écris seulement des nombres et les signes + - * / ( ) %, par exemple « 2450 * 17 / 100 ».",
+        : "Opération illisible. Écris seulement des nombres, les signes + - * / ( ) %, et min(a ; b), max(a ; b) ou si(a >= b ; alors ; sinon), par exemple « 2450 * 17 / 100 ».",
     );
   }
   const admis = ctx.nombresAdmis?.() ?? new Set<string>();

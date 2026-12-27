@@ -34,7 +34,7 @@
  * refus — se DÉDUIT des citations, ce qui vaut mieux qu'un objet déclaré.
  */
 
-import type { PassageTrouve } from "../../depots/corpus.ts";
+import { MOTS_DE_RECHERCHE_MAX, type PassageTrouve } from "../../depots/corpus.ts";
 import type { ParametreFiscal } from "./corpus.ts";
 import { etatEnClair, reperesDe } from "./reperes.ts";
 
@@ -104,12 +104,18 @@ export function lireConfiguration(brut: unknown): ConfigurationCitee {
 
 /* ------------------------------------------------------------ les mots -- */
 
+/** Un montant : « 9 999 », « 12.500,000 », « 45000 ». Une année ou un numéro d'article n'en est pas un. */
+const MONTANT =
+  /(?<![\p{L}\p{N}])(?:\d{1,3}(?:[ .\u00a0\u202f]\d{3})+(?:,\d+)?|(?!(?:19|20)\d{2}(?!\d))\d{4,}(?:[.,]\d+)?)(?![\p{L}\p{N}])/gu;
+
 /**
  * Les mots d'une question qui portent son sujet, pour l'index lexical.
  *
  * Toutes écritures confondues (`\p{L}`) : une question en arabe garde ses
  * mots — la fonction voisine de `corpus.ts`, faite pour le paramétrage, ne
- * garde que l'alphabet latin. Les nombres restent : « article 52 », « 51 ter ».
+ * garde que l'alphabet latin. Les numéros restent : « article 52 », « 51 ter ». Les montants
+ * partent : celui de la personne n'est dans aucun texte, ou y est par hasard, et l'index prendrait
+ * ce mot rare pour le sujet.
  */
 export function motsDeRecherche(question: string): string[] {
   const OUTILS = new Set([
@@ -189,7 +195,10 @@ export function motsDeRecherche(question: string): string[] {
   const vus = new Set<string>();
   const mots: string[] = [];
   // « Le taux de droit commun » : le régime ordinaire, donc aucun sujet à chercher.
-  const sujet = question.toLowerCase().replace(/droit commun|القانون العام/g, " ");
+  const sujet = question
+    .toLowerCase()
+    .replace(/droit commun|القانون العام/g, " ")
+    .replace(MONTANT, " ");
   for (const brut of sujet.split(/[^\p{L}\p{N}]+/u)) {
     const sansAccent = brut.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     const garde = /^\p{N}+$/u.test(brut) || brut.length >= 3;
@@ -198,7 +207,7 @@ export function motsDeRecherche(question: string): string[] {
     vus.add(brut);
     mots.push(brut);
   }
-  return mots.slice(0, 16);
+  return mots.slice(0, MOTS_DE_RECHERCHE_MAX);
 }
 
 /* ------------------------------------------------------------ le modèle -- */
