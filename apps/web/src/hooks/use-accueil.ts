@@ -29,7 +29,7 @@ import { usePme } from "@/components/malica/pme-context";
 import { useI18n } from "@/i18n";
 import { useDecimales, useDecimalesEnEchec } from "./use-decimales";
 import { useDeclarationsDeTva } from "./use-declarations-de-tva";
-import { tvaDuMois } from "@/lib/tva-declaree";
+import { tvaDuMois } from "@malica/socle/engines/tva/declaree";
 import type { DeclarationDeTva } from "@malica/socle/ports/repositories";
 import { usePiecesLues } from "./use-pieces-lues";
 import { avancementDeLaListe } from "@/lib/lecture";

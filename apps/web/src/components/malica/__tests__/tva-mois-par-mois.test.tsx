@@ -27,7 +27,7 @@ vi.mock("@/components/malica/document-d-une-piece", () => ({
 
 import { TvaMoisParMois } from "@/components/malica/tva-mois-par-mois";
 import { I18nProvider } from "@/i18n";
-import { moisDeTva } from "@/lib/tva-declaree";
+import { moisDeTva } from "@malica/socle/engines/tva/declaree";
 
 const echeance = (period: string, reste: Partial<Echeance> = {}) =>
   ({

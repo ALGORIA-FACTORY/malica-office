@@ -33,7 +33,7 @@ import { useSyntheseClient } from "@/hooks/use-synthese-client";
 import { useI18n, type MessageKey } from "@/i18n";
 import { libelleDeLAction } from "@/lib/champ-lisible";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
-import { tvaDuCalcul, tvaDuMois } from "@/lib/tva-declaree";
+import { tvaDuCalcul, tvaDuMois } from "@malica/socle/engines/tva/declaree";
 import { arreteDuCumul } from "@malica/socle/exercice";
 import { sommeDecimale } from "@malica/socle/somme-decimale";
 import { jourLocal, montant } from "@/lib/lisible";

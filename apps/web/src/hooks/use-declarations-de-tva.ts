@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useI18n } from "@/i18n";
 import { deMois, jourEtMois } from "@/lib/lisible";
 import { sensDuSolde } from "@/lib/sens-du-solde";
-import type { TvaDuMois } from "@/lib/tva-declaree";
+import type { TvaDuMois } from "@malica/socle/engines/tva/declaree";
 import { office } from "@/verticals/malica-office/composition";
 
 /** « octobre » : le mois qui contient ce jour (`AAAA-MM-JJ`). */

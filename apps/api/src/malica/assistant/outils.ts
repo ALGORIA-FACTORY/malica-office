@@ -33,12 +33,14 @@ import { evaluerLeCalcul } from "@malica/socle/calcul";
 import { z } from "zod";
 
 import type {
+  DeclarationDeTva,
   ContexteConseil,
   DeclarationTva,
   ReglementDUneFacture,
   TaxRate,
 } from "@malica/socle/ports/repositories";
 import type { BlocDeReponse, PropositionDAction } from "@malica/socle/ports/assistant";
+import { tvaDuMois as chiffreDeTva } from "@malica/socle/engines/tva/declaree";
 import { achatsParFournisseur } from "@malica/socle/engines/achats/par-fournisseur";
 import { piecesParMois } from "@malica/socle/engines/pieces/par-mois";
 import { computePnl } from "@malica/socle/engines/pnl/snapshot";
@@ -540,6 +542,7 @@ export const LECTURES_DES_OUTILS: ReadonlySet<string> = new Set([
   "capture.contexteAssistant",
   "office.extraitsTransmis",
   "office.bookedExtracts",
+  "office.declarationsDeTva",
   "office.ecrituresForPiece",
   "referentiel.activePack",
   "referentiel.taxRates",
@@ -898,8 +901,9 @@ async function tvaDuMois(ctx: ContexteDesOutils, brut: unknown): Promise<Resulta
     return reunirEcritesEtLues(ecrites, lues);
   };
   const transmises = regard !== "comptabilite" && contexte.cabinetId !== null;
-  const [{ lignes, estimation }, taux, declaration, params] = await Promise.all([
+  const [{ lignes, estimation }, deposees, taux, declaration, params] = await Promise.all([
     lireLesExtraits(),
+    ctx.api.rpc<DeclarationDeTva[]>("office", "declarationsDeTva", [ctx.tenantId]),
     ctx.api.rpc<TaxRate[]>("referentiel", "taxRates", [
       pack.id,
       ctx.organisation.jurisdiction,
@@ -921,6 +925,43 @@ async function tvaDuMois(ctx: ContexteDesOutils, brut: unknown): Promise<Resulta
     rows: lignes,
   });
   const dev = tva.currency;
+  // Les montants s'écrivent comme dans le bloc affiché (séparateurs, décimales de la
+  // devise) : la réponse et le visuel portent alors le même chiffre, écrit pareil.
+  const ecrit = (v: string) => `${montant(v, params.moneyDecimals, ctx.locale)} ${dev}`;
+  const source = (texte: string): SourceConnue => ({
+    cle: `malica:tva:${tva.period}`,
+    genre: "tva",
+    titre: message(ctx.locale, "pme.assistant.source.tva", {
+      mois: moisEnClair(tva.period, ctx.locale).toLocaleLowerCase(ctx.locale),
+    }),
+    objetId: null,
+    texte,
+  });
+  const retenue = tva.tva_retenue
+    ? [
+        `TVA retenue à un fournisseur étranger, à verser à l'État en plus du solde : ${ecrit(tva.tva_retenue)}.`,
+      ]
+    : [];
+  // Déposée, la déclaration donne le chiffre, comme à l'écran ; avant, le calcul est une estimation.
+  const duMois = chiffreDeTva(tva.period, tva.totals, deposees, params.moneyDecimals);
+  const d = duMois.declaration;
+  if (d)
+    return {
+      ok: true,
+      sources: [
+        source(
+          [
+            `TVA du mois ${tva.period} : déclaration ${d.version > 1 ? "rectificative " : ""}déposée le ${d.deposeeLe} par la comptabilité. Ces montants sont ceux de la déclaration.`,
+            `TVA collectée : ${ecrit(d.collectee)}.`,
+            `TVA déductible : ${ecrit(d.deductible)}.`,
+            `Crédit repris du mois précédent : ${ecrit(d.creditAnterieur)}.`,
+            `TVA à payer : ${ecrit(d.aPayer)}.`,
+            `Crédit reporté sur le mois suivant : ${ecrit(d.creditReporte)}.`,
+            ...retenue,
+          ].join("\n"),
+        ),
+      ],
+    };
   /*
    * Aucune pièce dans le calcul : AUCUN montant n'est publié. Un « 0.000 »
    * dirait une TVA nulle qu'on ne connaît pas — la même règle que le PV
@@ -932,29 +973,20 @@ async function tvaDuMois(ctx: ContexteDesOutils, brut: unknown): Promise<Resulta
       .flatMap((r) => (r.item_id ? [r.item_id] : [])),
   ).size;
   const comptees = piecesDeLaTva(lignes) - horsCalcul;
+  const solde = duMois.solde ?? tva.totals.solde;
   if (comptees <= 0) {
     return {
       ok: true,
       sources: [
-        {
-          cle: `malica:tva:${tva.period}`,
-          genre: "tva",
-          titre: message(ctx.locale, "pme.assistant.source.tva", {
-            mois: moisEnClair(tva.period, ctx.locale).toLocaleLowerCase(ctx.locale),
-          }),
-          objetId: null,
-          texte:
-            `TVA du mois ${tva.period} : aucune pièce n'entre dans le calcul ` +
+        source(
+          `TVA du mois ${tva.period} : aucune pièce n'entre dans le calcul ` +
             `(${transmises ? "aucune pièce transmise à la comptabilité" : "aucune pièce comptabilisée"} pour ce mois` +
             `${horsCalcul > 0 ? ` ; pièces écartées : ${horsCalcul}, faute d'extrait lisible ou de cours de change` : ""}). ` +
             "La TVA de ce mois n'est donc pas connue : ne donne aucun montant.",
-        },
+        ),
       ],
     };
   }
-  // Les montants s'écrivent comme dans le bloc affiché (séparateurs, décimales de la
-  // devise) : la réponse et le visuel portent alors le même chiffre, écrit pareil.
-  const ecrit = (v: string) => `${montant(v, params.moneyDecimals, ctx.locale)} ${dev}`;
   const texte = [
     `TVA du mois ${tva.period}, calculée par le moteur de TVA de Malica, en ${dev}.`,
     `Périmètre : ${transmises ? "les pièces transmises à la comptabilité" : "les pièces comptabilisées"} ce mois-là${estimation ? ", plus celles qui sont lues et complètes mais pas encore inscrites" : ""}.`,
@@ -967,12 +999,11 @@ async function tvaDuMois(ctx: ContexteDesOutils, brut: unknown): Promise<Resulta
     `Pièces prises en compte : ${comptees}.`,
     `TVA collectée : ${ecrit(tva.totals.collectee)}.`,
     `TVA déductible : ${ecrit(tva.totals.deductible)}.`,
-    `Solde : ${ecrit(tva.totals.solde)} (positif : TVA à payer ; négatif : crédit de TVA).`,
-    ...(tva.tva_retenue
-      ? [
-          `TVA retenue à un fournisseur étranger, à verser à l'État en plus du solde : ${ecrit(tva.tva_retenue)}.`,
-        ]
+    ...(duMois.credit
+      ? [`Crédit repris de la déclaration du mois précédent : ${ecrit(duMois.credit)}.`]
       : []),
+    `Solde : ${ecrit(solde)} (positif : TVA à payer ; négatif : crédit de TVA).`,
+    ...retenue,
     ...tva.collectee.map(
       (b) =>
         `Collectée au taux ${enPourcentage(b.rate)} : base ${ecrit(b.base)}, TVA ${ecrit(b.vat)}.`,
@@ -992,26 +1023,17 @@ async function tvaDuMois(ctx: ContexteDesOutils, brut: unknown): Promise<Resulta
   ].join("\n");
   return {
     ok: true,
-    sources: [
-      {
-        cle: `malica:tva:${tva.period}`,
-        genre: "tva",
-        titre: message(ctx.locale, "pme.assistant.source.tva", {
-          mois: moisEnClair(tva.period, ctx.locale).toLocaleLowerCase(ctx.locale),
-        }),
-        objetId: null,
-        texte,
-      },
-    ],
+    sources: [source(texte)],
     visuels: [
       {
         cle: `malica:tva:${tva.period}`,
         bloc: blocDeLaTva(
-          tva,
+          { ...tva, totals: { ...tva.totals, solde } },
           params.moneyDecimals,
           comptees,
           ctx.organisation.name ?? null,
           ctx.locale,
+          duMois.credit,
         ),
       },
     ],

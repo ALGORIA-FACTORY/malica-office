@@ -19,7 +19,7 @@ import type { CSSProperties } from "react";
 import { usePme } from "@/components/malica/pme-context";
 import { useDecimales } from "@/hooks/use-decimales";
 import { useDeclarationsDeTva, useMotsDeLaTva } from "@/hooks/use-declarations-de-tva";
-import { tvaDuMois } from "@/lib/tva-declaree";
+import { tvaDuMois } from "@malica/socle/engines/tva/declaree";
 import { useMonCabinet } from "@/hooks/use-mon-cabinet";
 import { useNonAssujetti } from "@/hooks/use-regime-tva";
 import { mentionsDeLaTva } from "@/lib/mentions-de-la-tva";

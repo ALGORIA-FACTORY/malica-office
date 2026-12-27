@@ -1,8 +1,8 @@
 /** La TVA du mois côté société : estimée avant le dépôt, celle du dépôt après. */
-import type { DeclarationDeTva } from "@malica/socle/ports/repositories";
+import type { DeclarationDeTva } from "../ports/repositories.ts";
 import { describe, expect, it } from "vitest";
 
-import { tvaDuMois } from "@/lib/tva-declaree";
+import { tvaDuMois } from "../engines/tva/declaree.ts";
 
 const declaration = (periode: string, reste: Partial<DeclarationDeTva> = {}): DeclarationDeTva => ({
   id: periode,

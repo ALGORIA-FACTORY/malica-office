@@ -3,10 +3,12 @@
  *
  * Avant le dépôt, une estimation : le calcul du mois, moins le crédit que la dernière déclaration du
  * mois d'avant reporte, quand Malica la connaît. Après, les montants déposés, et eux seuls.
+ *
+ * Au Socle : les écrans et « Parler à Malica » disent le même chiffre, par la même règle.
  */
-import type { DeclarationDeTva, Echeance, TvaADeclarer } from "@malica/socle/ports/repositories";
-import { moisDecale } from "@malica/socle/exercice";
-import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
+import type { DeclarationDeTva, Echeance, TvaADeclarer } from "../../ports/repositories.ts";
+import { moisDecale } from "../../exercice.ts";
+import { estNul, sommeDecimale } from "../../somme-decimale.ts";
 
 export interface TvaDuMois {
   collectee: string | null;

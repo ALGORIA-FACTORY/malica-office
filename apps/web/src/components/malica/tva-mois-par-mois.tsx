@@ -18,7 +18,7 @@ import { useTvaADeclarer } from "@/hooks/use-declarations-de-tva";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { jourEtMois, montant } from "@/lib/lisible";
-import { moisDeTva, tvaDuCalcul, tvaDuMois } from "@/lib/tva-declaree";
+import { moisDeTva, tvaDuCalcul, tvaDuMois } from "@malica/socle/engines/tva/declaree";
 
 const OU = "components/malica/tva-mois-par-mois";
 

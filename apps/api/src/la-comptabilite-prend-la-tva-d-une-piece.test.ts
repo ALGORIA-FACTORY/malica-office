@@ -17,8 +17,10 @@ import type {
 } from "@malica/socle/ports/repositories";
 
 import type { Utilisateur } from "./auth.ts";
-import { sousIdentiteDuServeur } from "./db.ts";
+import { sousIdentite, sousIdentiteDuServeur } from "./db.ts";
 import { AVANT, BASE_CONFIGUREE, FACTURE, ouvrirLesDossiersATva } from "./dossier-a-tva-d-essai.ts";
+import { creerAppelLocal } from "./malica/appel-local.ts";
+import { executerOutil } from "./malica/assistant/outils.ts";
 import { JOUR_D_ESSAI } from "./scan/lecture-d-essai.ts";
 
 const [M1, M2] = [AVANT.du.slice(0, 7), FACTURE.du.slice(0, 7)] as [string, string];
@@ -176,6 +178,27 @@ describe("la comptabilité prend la TVA d'une pièce", { skip: !BASE_CONFIGUREE 
     await s.prendre(oublie, M2);
     const c = await s.aDeclarer(M2);
     assert.deepEqual([c.credit, c.deductible], ["234.566", "234.566"]);
+
+    // « Parler à Malica » dit la déclaration déposée, puis le crédit repris au mois suivant.
+    const dite = async (mois: string) => {
+      const r = await executerOutil(
+        {
+          api: creerAppelLocal((geste) => sousIdentite(s.dirigeant.id, geste)),
+          tenantId: s.pme,
+          locale: "fr",
+          organisation: { jurisdiction: "TN", currency: "TND" },
+          aujourdhui: JOUR_D_ESSAI,
+          conseil: () => assert.fail("aucun conseil ici"),
+          idProposition: randomUUID,
+        },
+        "tva_du_mois",
+        { mois },
+      );
+      assert.ok(r.ok);
+      return r.sources[0]!.texte;
+    };
+    assert.match(await dite(M1), /déposée le .*Crédit reporté sur le mois suivant : 234,566 TND/su);
+    assert.match(await dite(M2), /Crédit repris .* : 234,566 TND\.\nSolde : -469,132 TND/u);
   });
 
   it("une pièce passée ailleurs avant l'arrivée du PDF : le dépôt est refusé, puis se refait", async () => {
