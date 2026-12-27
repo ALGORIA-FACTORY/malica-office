@@ -117,7 +117,7 @@ describe("le dossier de droit", { skip: !ADRESSE }, () => {
       distanceMaxMots: 0.45,
       jurisdiction: "TN",
       liensMax: 8,
-      caracteresMax: 60_000,
+      caracteresMax: 90_000,
       ...options,
     });
   const trouver = (ps: PassageTrouve[], c: string, n: string) =>
