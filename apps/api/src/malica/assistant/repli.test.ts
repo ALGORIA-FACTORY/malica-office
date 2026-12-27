@@ -186,6 +186,10 @@ function dossierFictif(options: {
         case "conversations.renommer":
         case "conversations.journaliserControles":
           return r(undefined);
+        case "acces.monAcces":
+          return r({ role: "dirigeant", droits: ["societe.tout_voir"] });
+        case "conseil.contexte":
+          return r({ cabinetId: null, appelantMembre: true });
         case "capture.contexteAssistant":
           return r({
             organisation: { id: TENANT, name: "SOTUMAG d'essai", jurisdiction: "TN" },

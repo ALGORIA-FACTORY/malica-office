@@ -1561,13 +1561,15 @@ export const office = {
    */
   async periodeLignes(db: Requete, tenantId: string, from: string, to: string) {
     const { rows } = await db.query(
-      `select date_ecriture, journal, account_code, debit, credit
+      `select ecriture_id, date_ecriture, journal, libelle, account_code, debit, credit
          from public.socle_periode_lignes($1, $2, $3)`,
       [tenantId, from, to],
     );
     return (rows as Record<string, unknown>[]).map((r) => ({
+      ecritureId: r["ecriture_id"] as string,
       dateEcriture: r["date_ecriture"] as string,
       journal: r["journal"] as string,
+      libelle: (r["libelle"] as string | null) ?? null,
       accountCode: r["account_code"] as string,
       debit: dec(r["debit"]),
       credit: dec(r["credit"]),

@@ -98,8 +98,10 @@ import { chiffresDe, GardeDesChiffres, type CitationRecue, type SourceConnue } f
 import { FiltreDeMecanique } from "./sans-mecanique.ts";
 import {
   COMPARER_LES_SOCIETES,
+  COMPTABILITE,
   CONCLURE_REPONSE,
   DEFINITIONS,
+  DEFINITIONS_POUR_UNE_COMPTABILITE,
   etapeDeLOutil,
   outilDeRechercheWeb,
   RECHERCHE_WEB,
@@ -188,9 +190,11 @@ function versLEcran(f: FinMesuree): FinDeLaReponse {
  * peut relire, comme `askMalica` le fait d'une réponse qu'il ne sait pas lire.
  */
 /** Les noms d'outils : la garde tait toute phrase qui en porte un. */
-const NOMS_DE_LA_MECANIQUE = [...DEFINITIONS, COMPARER_LES_SOCIETES, CONCLURE_REPONSE].map(
-  (d) => d.name,
-);
+const NOMS_DE_LA_MECANIQUE = [
+  ...DEFINITIONS_POUR_UNE_COMPTABILITE,
+  COMPARER_LES_SOCIETES,
+  CONCLURE_REPONSE,
+].map((d) => d.name);
 
 /**
  * Les outils qui SUIVENT une réponse au lieu de la précéder : un geste proposé,
@@ -371,8 +375,13 @@ function contexteDuJour(
   const fermees = toutesLesSocietes ? (d.societesFermees ?? 0) : 0;
   return [
     `Aujourd'hui : ${aujourdhui} (heure de Tunis).`,
-    `Dossier ouvert : « ${o.name} » (${o.kind === "cabinet" ? "cabinet d'expertise comptable" : "société"}), juridiction ${o.jurisdiction}, devise ${o.currency}.`,
+    `Dossier ouvert : « ${o.name} » (${o.kind === COMPTABILITE ? "cabinet d'expertise comptable" : "société"}), juridiction ${o.jurisdiction}, devise ${o.currency}.`,
     `La personne qui parle y a le rôle : ${o.role}.`,
+    ...(o.kind === COMPTABILITE
+      ? [
+          "La personne est du côté de la comptabilité. Pour toute question sur un client, passe son nom dans `client` : sans lui, l'outil lit le dossier de la comptabilité elle-même. Si elle ne dit pas de quel client elle parle, demande-le.",
+        ]
+      : []),
     `Langue de l'interface : ${LANGUES[locale] ?? LANGUES["fr"]}. Réponds dans la langue du message de la personne.`,
     ...(fermees > 0
       ? [
@@ -662,7 +671,10 @@ async function converser(
    */
   const conclutApres = choix.reflexion !== "disabled";
   const definitions = [
-    ...DEFINITIONS,
+    // Une comptabilité nomme le client dont elle parle ; les autres n'ont qu'un dossier.
+    ...(dossier.organisation.kind === COMPTABILITE
+      ? DEFINITIONS_POUR_UNE_COMPTABILITE
+      : DEFINITIONS),
     // Offert seulement quand il y a de quoi comparer : le modèle ne le voit pas autrement.
     ...(ctx.societes ? [COMPARER_LES_SOCIETES] : []),
     ...(conclutApres ? [] : [CONCLURE_REPONSE]),

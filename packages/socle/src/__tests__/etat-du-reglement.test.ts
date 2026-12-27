@@ -7,9 +7,9 @@
  * l'annulation.
  */
 import { describe, expect, it } from "vitest";
-import type { PaiementDUnePiece, SoldeDUnePiece } from "@malica/socle/ports/repositories";
+import type { PaiementDUnePiece, SoldeDUnePiece } from "../ports/repositories.ts";
 
-import { duDeLaPiece, etatDuReglement, historiqueDuReglement } from "@/lib/etat-du-reglement";
+import { duDeLaPiece, etatDuReglement, historiqueDuReglement } from "../engines/reglements/etat.ts";
 
 const ligne = (id: string, autre: Partial<PaiementDUnePiece> = {}): PaiementDUnePiece => ({
   id,

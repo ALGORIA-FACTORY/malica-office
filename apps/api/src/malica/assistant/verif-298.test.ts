@@ -167,9 +167,9 @@ describe("verif #298 — tools under RLS, route, browser payload", { skip: !BASE
     await s.fermer();
   });
 
-  it("the 13 tools, as amel (A, under mandate), never reach company B", async () => {
+  it("every tool, as amel (A, under mandate), never reach company B", async () => {
     // A new tool must be added to the attempts below before this count moves.
-    assert.equal(DEFINITIONS.length, 13);
+    assert.equal(DEFINITIONS.length, 22);
     const c = ctx(appelDe(s.gens.amel.id), s.pme);
     const appels: Array<[string, unknown]> = [
       ["pieces_chercher", { texte: "SECRET" }],
@@ -186,6 +186,18 @@ describe("verif #298 — tools under RLS, route, browser payload", { skip: !BASE
       ["ecritures_proposees", {}],
       ["tiers_chercher", { texte: "SECRET" }],
       ["tiers_chercher", { tenantId: orgB }],
+      ["reglements_et_impayes", { tiers: "SECRET", tenantId: orgB }],
+      ["reglements_et_impayes", { etat: "toutes", tenant_id: orgB }],
+      ["releves_bancaires", { mois: "2026-10", tenantId: orgB }],
+      ["etat_du_stock", { tenantId: orgB }],
+      ["balance_comptable", { tenantId: orgB, compte: "401" }],
+      ["immobilisations", { tenantId: orgB }],
+      ["retenues_du_mois", { mois: "2026-10", tenantId: orgB }],
+      ["fiche_du_dossier", { tenantId: orgB, client: "SOCIETE B" }],
+      ["documents_de_la_comptabilite", { tenantId: orgB }],
+      ["cours_de_change", { devise: "EUR", tenantId: orgB }],
+      ["clients_de_la_comptabilite", { tenantId: orgB }],
+      ["honoraires_de_la_comptabilite", { tenantId: orgB }],
       ["action_proposer", { action: "envoyer_au_cabinet", piece_id: pieceB, raison: "x" }],
       ["calculer", { expression: "1 + 1", tenantId: orgB }],
       ["texte_ouvrir", { corpus: "CTVA", numero: "7", tenantId: orgB }],
@@ -240,7 +252,7 @@ describe("verif #298 — tools under RLS, route, browser payload", { skip: !BASE
       assert.ok(r.ok);
       const tout = JSON.stringify(r);
       assert.ok(!/Compte 601|Compte 401/.test(tout), "the PME read an entry of the cabinet");
-      assert.match(tout, /critures trouv[^:]*: 0/);
+      assert.match(tout, /critures de cette pièce : 0|Aucune écriture lisible par la personne/);
     }
     for (const qui of ["bilel", "sami", "sonia"] as const) {
       const r = await executerOutil(ctx(appelDe(s.gens[qui].id), s.pme), "ecritures_proposees", {

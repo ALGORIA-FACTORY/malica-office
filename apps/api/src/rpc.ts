@@ -101,6 +101,7 @@ const RESERVEES_AU_SERVEUR: Readonly<Partial<Record<NomDepot, ReadonlySet<string
     "contexteLecture",
     "planDeLaPiece",
     "contexteAssistant",
+    "reglementsDesFactures",
     "contexteSudoku",
     "contexteHorsDossier",
     "inscrireChampsLus",

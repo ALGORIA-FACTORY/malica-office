@@ -46,9 +46,13 @@ import { effacerUnDepotAvorte } from "@/hooks/use-gestes-du-circuit";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n } from "@/i18n";
 import { jourEtMois, montant } from "@/lib/lisible";
-import { totalDesPaiements } from "@/lib/total-des-paiements";
+import { totalDesPaiements } from "@malica/socle/engines/reglements/total";
 import { useSoldeDeLaPiece } from "@/lib/use-solde-de-la-piece";
-import { duDeLaPiece, etatDuReglement, historiqueDuReglement } from "@/lib/etat-du-reglement";
+import {
+  duDeLaPiece,
+  etatDuReglement,
+  historiqueDuReglement,
+} from "@malica/socle/engines/reglements/etat";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { vidage } from "@/lib/hors-ligne";
 import { cleDuRecu } from "@/lib/piece-qui-accompagne";

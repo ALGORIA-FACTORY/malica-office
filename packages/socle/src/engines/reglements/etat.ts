@@ -7,10 +7,17 @@
  * des règlements vivants (dette éteinte comprise, donc une retenue à la
  * source qualifiée compte), comparée à ce qui se verse (`duDeLaPiece`). Les annulations ne comptent
  * pas ; elles vont dans l'historique.
+ *
+ * Au Socle depuis le 27 décembre 2026 : l'écran de la pièce et « Parler à Malica » disent le même
+ * état, par la même règle.
  */
-import type { PaiementDUnePiece, SoldeDUnePiece } from "@malica/socle/ports/repositories";
+import type { PaiementDUnePiece, SoldeDUnePiece } from "../../ports/repositories.ts";
+import { totalDesPaiements, type ReglementAJuger } from "./total.ts";
 
-import { totalDesPaiements } from "@/lib/total-des-paiements";
+/** Ce que la règle lit d'un solde. */
+export type SoldeAJuger = Pick<SoldeDUnePiece, "devise" | "totalMineur" | "retenueMineur"> & {
+  avoirs: ReadonlyArray<{ montantMineur: number }>;
+};
 
 /**
  * Ce qu'un règlement doit solder : le total, moins les avoirs rattachés, moins la retenue imprimée
@@ -26,7 +33,7 @@ export interface DuDeLaPiece {
 
 export function duDeLaPiece(
   ttcMineur: number | null,
-  solde: SoldeDUnePiece | null | undefined,
+  solde: SoldeAJuger | null | undefined,
   devise: string,
 ): DuDeLaPiece {
   // Un solde d'une autre devise que l'écran ne se soustrait pas.
@@ -58,7 +65,7 @@ export type EtatDuReglement =
 export function etatDuReglement(
   /** Ce qui se verse : le total, moins les avoirs et la retenue (`duDeLaPiece`). */
   du: Pick<DuDeLaPiece, "net" | "avoirs">,
-  lignes: readonly PaiementDUnePiece[],
+  lignes: readonly ReglementAJuger[],
   /** La devise de la pièce : un règlement dans une autre rend l'état illisible. */
   devise: string,
 ): EtatDuReglement {

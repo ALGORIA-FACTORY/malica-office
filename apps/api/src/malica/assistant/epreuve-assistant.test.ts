@@ -413,6 +413,8 @@ function dossierFictif(
         }
         case "referentiel.activePack":
           return r({ id: "pack-tn" });
+        case "acces.monAcces":
+          return r({ role: "dirigeant", plateforme: false, droits: ["societe.tout_voir"] });
         case "conseil.contexte":
           return r(options.contexte ?? SOUS_MANDAT);
         case "conseil.creer":
