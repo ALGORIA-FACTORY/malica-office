@@ -101,6 +101,20 @@ export const droits = async (db: pg.PoolClient, p: Pme): Promise<number> => {
   return r.rows[0]!.n;
 };
 
+/**
+ * Les lectures du mois d'avant, non utilisées, que `droits` compte en plus de l'offre : zéro
+ * pour une licence née ce mois-ci. Le décor fait naître la sienne vingt jours plus tôt : en début
+ * de mois, il y en a.
+ */
+export const reportees = async (db: pg.PoolClient, p: Pme): Promise<number> => {
+  await db.query("reset role");
+  const r = await db.query<{ n: number }>(
+    "select facturation.report_de($1, date_trunc('month', current_date)::date) as n",
+    [p.licence],
+  );
+  return r.rows[0]!.n;
+};
+
 /** Une PME dont la période d'aujourd'hui est payée : rend la fin (exclue) de cette période. */
 export async function unePmeAJour(db: pg.PoolClient, offre = "solo") {
   const s = await socle(db);
