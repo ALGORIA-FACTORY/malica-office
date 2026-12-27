@@ -419,10 +419,12 @@ export const collab = {
       `select e.id, e.tenant_id, e.kind, coalesce(l.value, e.label) as label, e.period,
               e.due_date, e.status, e.fait_le, e.echeance_regle, e.texte_source, e.article,
               e.periodicite, e.date_legale, e.date_origine, e.report_motif, e.report_source,
-              e.depot_piece_id
+              e.depot_piece_id, e.document_type, e.grille_code, c.value as nom_court
          from echeances_v e
          left join ref_labels_v l
                 on l.ns = 'fiscal_obligation' and l.key = e.kind and l.locale = $2
+         left join ref_labels_v c
+                on c.ns = 'fiscal_obligation_court' and c.key = e.kind and c.locale = $2
         where e.tenant_id = any($1::uuid[]) order by e.due_date, e.label`,
       [tenantIds, locale],
     );
@@ -445,6 +447,9 @@ export const collab = {
       reportMotif: (e["report_motif"] as string | null) ?? null,
       reportSource: (e["report_source"] as string | null) ?? null,
       depotPieceId: (e["depot_piece_id"] as string | null) ?? null,
+      documentType: (e["document_type"] as string | null) ?? null,
+      grille: (e["grille_code"] as string | null) ?? null,
+      nomCourt: (e["nom_court"] as string | null) ?? null,
     }));
   },
 
@@ -509,10 +514,11 @@ export const collab = {
       idempotencyKey: string;
       echeanceId?: string | null;
       aSaisir?: boolean;
+      couvre?: string[];
     },
   ): Promise<{ pieceId: string; deja: boolean }> {
     const { rows } = await db.query<{ r: { piece: string; deja: boolean } }>(
-      `select public.document_deposer($1, $2, $3, $4, $5, $6) as r`,
+      `select public.document_deposer($1, $2, $3, $4, $5, $6, $7::uuid[]) as r`,
       [
         input.clientId,
         input.type,
@@ -520,6 +526,7 @@ export const collab = {
         input.idempotencyKey,
         input.echeanceId ?? null,
         input.aSaisir ?? false,
+        input.couvre ?? [],
       ],
     );
     const r = rows[0]!.r;

@@ -11,6 +11,7 @@ import type { Dit } from "@malica/socle/phrase";
 import { sensRetenuDeLaPiece } from "@malica/socle/sens-de-la-piece";
 import { depuisUniteMineure } from "@malica/socle/somme-decimale";
 import type { Requete } from "./db.ts";
+import { JOINTURE_DE_LA_DECLARATION } from "./depots/declaration.ts";
 import {
   COLONNES_DU_SUIVI,
   EST_ACCOMPAGNANTE,
@@ -31,10 +32,11 @@ const MAX_DOCUMENTS = 2000;
 /*
  * ======================================== LE MOIS D'UN DOCUMENT, ET SON FUSEAU
  *
- * Un document se range au mois de SA date quand la lecture l'a établie : une
- * facture de janvier transmise en mars appartient à janvier, et c'est la même
- * date de référence que l'analyse retient pour ses paramètres
- * (`scan/analyse.ts`, `dateRef`). À défaut, au mois de sa réception.
+ * Une déclaration déposée se range au mois qu'elle déclare. Tout autre document
+ * se range au mois de SA date quand la lecture l'a établie : une facture de
+ * janvier transmise en mars appartient à janvier, et c'est la même date de
+ * référence que l'analyse retient pour ses paramètres (`scan/analyse.ts`,
+ * `dateRef`). À défaut, au mois de sa réception.
  *
  * La réception est un instant ; son mois dépend du fuseau. Celui-ci est celui
  * de la personne (`notif.preferences.fuseau`), jamais un fuseau écrit ici
@@ -46,7 +48,7 @@ const MAX_DOCUMENTS = 2000;
  */
 const DATE_DU_DOCUMENT = `case when x.payload ->> 'document_date' ~ '^\\d{4}-\\d{2}-\\d{2}$'
        then x.payload ->> 'document_date' end`;
-const DATE_DE_CLASSEMENT = `coalesce(${DATE_DU_DOCUMENT},
+const DATE_DE_CLASSEMENT = `coalesce(dcl.fin, ${DATE_DU_DOCUMENT},
        to_char(p.created_at at time zone $3::text, 'YYYY-MM-DD'))`;
 
 /**
@@ -79,7 +81,7 @@ const DOCUMENTS = `select p.id, p.tenant_id as "tenantId", p.document_kind as ty
   coalesce(a.normalisation ->> 'devise', o.currency) as devise,
   d.exposant as "exposant",
   nullif(x.payload ->> 'document_date', '') as "dateDocument",
-  ${DATE_DE_CLASSEMENT} as "dateDeClassement",
+  ${DATE_DE_CLASSEMENT} as "dateDeClassement", dcl.declaration,
   ${tiersDeLaPiece("p", "x.payload")} as tiers,
   coalesce(nullif(x.payload -> 'references' ->> 'invoice_no', ''),
            nullif(x.payload -> 'references' ->> 'document_no', ''),
@@ -95,6 +97,7 @@ const DOCUMENTS = `select p.id, p.tenant_id as "tenantId", p.document_kind as ty
   p.cote_declare as "coteDeclare", dt.dossier_si_vente is not null as "selonLeSens"
   from pieces_v p
   left join ref.document_types dt on dt.code = p.document_kind
+  ${JOINTURE_DE_LA_DECLARATION}
   join organizations_v o on o.id = p.tenant_id
   left join lateral (select id, payload from extractions_v x
                       where x.piece_id = p.id order by created_at desc, id desc limit 1) x on true
@@ -396,6 +399,7 @@ export async function moisDuDossier(
             count(*)::int as documents
        from pieces_v p
        left join ref.document_types dt on dt.code = p.document_kind
+       ${JOINTURE_DE_LA_DECLARATION}
        left join lateral (select payload from extractions_v x
                            where x.piece_id = p.id order by created_at desc, id desc limit 1) x on true
        ${COTE_DE_LA_PIECE}

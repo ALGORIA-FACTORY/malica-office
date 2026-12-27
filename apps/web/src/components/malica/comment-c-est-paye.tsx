@@ -37,37 +37,29 @@ import type { PaiementDUnePiece } from "@malica/socle/ports/repositories";
 
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
 import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
-import { BoutonsPourJoindre } from "@/components/malica/boutons-pour-joindre";
 import { ChampDeDate } from "@/components/malica/champ-de-date";
 import { DocumentDUnePiece } from "@/components/malica/document-d-une-piece";
 import { FeuilleDuBas } from "@/components/malica/feuille-du-bas";
-import { usePme, type CaptureKind } from "@/components/malica/pme-context";
-import { effacerUnDepotAvorte } from "@/hooks/use-gestes-du-circuit";
+import { FeuilleDuJustificatif } from "@/components/malica/feuille-du-justificatif";
+import { usePme } from "@/components/malica/pme-context";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n } from "@/i18n";
 import { jourEtMois, montant } from "@/lib/lisible";
-import { totalDesPaiements } from "@/lib/total-des-paiements";
+import { totalDesPaiements } from "@malica/socle/engines/reglements/total";
 import { useSoldeDeLaPiece } from "@/lib/use-solde-de-la-piece";
-import { duDeLaPiece, etatDuReglement, historiqueDuReglement } from "@/lib/etat-du-reglement";
+import {
+  duDeLaPiece,
+  etatDuReglement,
+  historiqueDuReglement,
+} from "@malica/socle/engines/reglements/etat";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { vidage } from "@/lib/hors-ligne";
 import { cleDuRecu } from "@/lib/piece-qui-accompagne";
-import { deposerUnePreuve } from "@/lib/preuve-de-paiement";
-import { texteDuRefusDeFichier } from "@/lib/refus-de-fichier";
 import { office } from "@/verticals/malica-office/composition";
 import { refusDeSaisie, saisieDecimale } from "@malica/socle/saisie-decimale";
 import { phraseDuRefus } from "@/lib/refus-de-saisie";
 import { depuisUniteMineure, enUnitesExactes } from "@malica/socle/somme-decimale";
 import { construireRecu } from "@malica/socle/use-cases/recu-de-paiement";
-
-const OU = "components/malica/comment-c-est-paye";
-
-interface ChoixDePreuve {
-  moyen: CaptureKind;
-  paiementId: string;
-  /** Le justificatif que le nouveau remplace, s'il y en a un. */
-  ancien: string | null;
-}
 
 /** Un petit compte : des lignes, puis ce qui reste. */
 function LignesDuCompte({
@@ -279,18 +271,14 @@ export function CommentCEstPaye({
   );
   /** Pris sans réseau : le document attend dans l'appareil, il n'est pas encore joint. */
   const [preuveEnAttente, setPreuveEnAttente] = useState(false);
-  const [erreurDePreuve, setErreurDePreuve] = useState<string | null>(null);
   /** Le justificatif qu'on relit, dans sa feuille. */
   const [preuveVue, setPreuveVue] = useState<string | null>(null);
-  const feuilleDePreuve = useRef<HTMLDivElement | null>(null);
   const feuilleDeVue = useRef<HTMLDivElement | null>(null);
   const joindreA = (paiementId: string, ancien: string | null) => {
-    setErreurDePreuve(null);
     setPreuveEnAttente(false);
     setAProuver({ paiementId, ancien });
   };
   const fermerLaPreuve = () => setAProuver(null);
-  useSuperposition(aProuver !== null, fermerLaPreuve, feuilleDePreuve);
   useSuperposition(preuveVue !== null, () => setPreuveVue(null), feuilleDeVue);
 
   const inscrire = useMutation({
@@ -329,54 +317,6 @@ export function CommentCEstPaye({
       await qc.invalidateQueries({ queryKey: ["paiements", pieceId] });
     },
     onError: (e: unknown) => poserErreur("autre", e),
-  });
-
-  /**
-   * La preuve qui arrive APRÈS — et c'est le cas courant.
-   *
-   * Le paiement est en ajout seul : il ne se réécrit pas. Le rattachement est
-   * donc une écriture nouvelle, et la dernière vaut — reprendre une photo
-   * floue n'est pas l'exception.
-   *
-   * Remplacer SUPPRIME l'ancien document tant qu'il n'est pas parti. Transmis
-   * au cabinet, il ne se détruit plus (`refus.accompagne.transmise`) : le
-   * nouveau s'ajoute, et c'est lui qui prouve le règlement.
-   */
-  const joindre = useMutation({
-    mutationFn: async ({ moyen, paiementId, ancien }: ChoixDePreuve) => {
-      const ancienASupprimer = visDeLaPiece === "personnel" ? ancien : null;
-      const preuve = await deposerUnePreuve({
-        moyen,
-        tenantId: pme.tenantId,
-        entityId: pme.entityId,
-        vis: visDeLaPiece,
-        sourcePieceId: pieceId,
-        depotExige: ancien !== null,
-      });
-      if (preuve.etat !== "deposee") return preuve.etat;
-      try {
-        if (ancienASupprimer !== null)
-          await office().capture.remplacerJustificatif(ancienASupprimer, preuve.pieceId);
-        else await office().capture.rattacherJustificatif(paiementId, preuve.pieceId);
-      } catch (e) {
-        // Un document refusé ne reste pas orphelin derrière lui.
-        await effacerUnDepotAvorte(preuve.pieceId).catch(() => undefined);
-        throw e;
-      }
-      return preuve.etat;
-    },
-    onSuccess: async (etat) => {
-      setErreurDePreuve(null);
-      // Le sélecteur refermé sans rien choisir : la feuille reste, le choix aussi.
-      if (etat === "annulee") return;
-      setPreuveEnAttente(etat === "en_attente");
-      fermerLaPreuve();
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ["paiements", pieceId] }),
-        qc.invalidateQueries({ queryKey: ["joints", pieceId] }),
-      ]);
-    },
-    onError: (e: unknown) => setErreurDePreuve(texteDuRefusDeFichier(e, OU, t)),
   });
 
   const deja = paiements.data ?? [];
@@ -543,7 +483,7 @@ export function CommentCEstPaye({
           date: t("pme.recu.date"),
           moyen: t("pme.paiement.moyen"),
           montant: t("pme.recu.montant"),
-          total: t("pme.recu.total"),
+          total: t(sens === "revenu" ? "pme.recu.totalVente" : "pme.recu.total"),
           emisLe: t("pme.recu.emisLe"),
         },
         emisLe,
@@ -726,6 +666,22 @@ export function CommentCEstPaye({
     : corriger.isSuccess
       ? corriger.submittedAt
       : 0;
+  /** Ce qui manque encore : un bouton éteint dit pourquoi. Une borne ou un refus se disent déjà. */
+  const manque =
+    enregistrable || !historiquePret || rienARegler || inscrire.isPending || corriger.isPending
+      ? null
+      : montantAInscrire === null
+        ? refusDuMontant
+          ? null
+          : "pme.paiement.manque.montant"
+        : moyenChoisi === null
+          ? "pme.paiement.manque.moyen"
+          : referenceExigee && referenceSaisie.trim() === ""
+            ? "pme.paiement.manque.reference"
+            : enCorrection !== null && motifChoisi === null
+              ? "pme.paiement.manque.motif"
+              : null;
+
   const apresLaCoche = () => {
     const inscrit = inscrire.data;
     if (inscrit && inscrire.variables && exigeUnePreuve(inscrire.variables))
@@ -805,7 +761,7 @@ export function CommentCEstPaye({
               : etat.kind === "a_payer"
                 ? t(vente ? "pme.paiement.etat.aEncaisser" : "pme.paiement.etat.aPayer")
                 : etat.kind === "couverte"
-                  ? t("pme.paiement.etat.couverte")
+                  ? t(vente ? "pme.paiement.etat.couverteVente" : "pme.paiement.etat.couverte")
                   : etat.kind === "partiel"
                     ? t(vente ? "pme.paiement.etat.partielVente" : "pme.paiement.etat.partiel")
                     : etat.kind === "non_paye"
@@ -852,21 +808,31 @@ export function CommentCEstPaye({
                     { retenue: `${lisible(du.retenue)} ${devise}` },
                   )
                 : du.retenue > 0
-                  ? t("pme.paiement.phrase.retenueADeclarer", {
-                      retenue: `${lisible(du.retenue)} ${devise}`,
-                    })
-                  : t("pme.paiement.phrase.paye")
+                  ? t(
+                      vente
+                        ? "pme.paiement.phrase.retenueADeclarerVente"
+                        : "pme.paiement.phrase.retenueADeclarer",
+                      {
+                        retenue: `${lisible(du.retenue)} ${devise}`,
+                      },
+                    )
+                  : t(vente ? "pme.paiement.phrase.payeVente" : "pme.paiement.phrase.paye")
               : etat.kind === "a_payer" || etat.kind === "couverte"
                 ? t("pme.paiement.phrase.avoirDeduit", { count: avoirs.length })
                 : etat.kind === "partiel"
-                  ? t("pme.paiement.phrase.partiel", {
+                  ? t(vente ? "pme.paiement.phrase.partielVente" : "pme.paiement.phrase.partiel", {
                       paye: lisible(etat.paye),
                       total: lisible(du.net),
                     })
                   : etat.kind === "non_paye"
                     ? t("pme.paiement.phrase.nonPaye", { date: jourCourt(etat.depuis) })
                     : etat.kind === "a_confirmer"
-                      ? t("pme.paiement.phrase.aConfirmer", { paye: lisible(etat.paye) })
+                      ? t(
+                          vente
+                            ? "pme.paiement.phrase.aConfirmerVente"
+                            : "pme.paiement.phrase.aConfirmer",
+                          { paye: lisible(etat.paye) },
+                        )
                       : etat.kind === "rien"
                         ? t("pme.paiement.phrase.rien")
                         : null}
@@ -940,7 +906,7 @@ export function CommentCEstPaye({
               disabled={inscrire.isPending || !historiquePret}
               className="h-[48px] w-full rounded-full border border-border text-[14px] font-medium hover:bg-accent disabled:opacity-40"
             >
-              {nonPaye.libelle}
+              {vente ? t("pme.paiement.etat.nonPayeVente") : nonPaye.libelle}
             </button>
           ) : null}
         </div>
@@ -1041,7 +1007,11 @@ export function CommentCEstPaye({
                             onClick={() => annuler.mutate({ paiementId: p.id, motifId: m.id })}
                             className="min-h-[44px] rounded-full border border-border px-4 text-[13.5px] font-medium hover:bg-accent disabled:opacity-40"
                           >
-                            {t("pme.paiement.pasExact.retirer")}
+                            {t(
+                              vente
+                                ? "pme.paiement.pasExact.retirerVente"
+                                : "pme.paiement.pasExact.retirer",
+                            )}
                           </button>
                         ))}
                       <button
@@ -1174,7 +1144,13 @@ export function CommentCEstPaye({
        */}
       {ajoutOuvert && (!solde || enCorrection !== null) ? (
         <FeuilleDuBas
-          titre={t(enCorrection ? "pme.paiement.correction.titre" : "pme.paiement.titre")}
+          titre={t(
+            enCorrection
+              ? "pme.paiement.correction.titre"
+              : vente
+                ? "pme.paiement.titreVente"
+                : "pme.paiement.titre",
+          )}
           onFermer={fermerLaFeuille}
           feuilleRef={feuille}
           disposition="grid gap-5 overflow-y-auto"
@@ -1224,14 +1200,19 @@ export function CommentCEstPaye({
                     },
                   ]}
                   reste={{
-                    mot: t("pme.paiement.compte.net"),
+                    mot: t(vente ? "pme.paiement.compte.netVente" : "pme.paiement.compte.net"),
                     valeur: `${lisible(restantMineur)} ${devise}`,
                   }}
                 />
                 <div className="grid gap-2">
                   {(
                     [
-                      ["reste", "net", vente ? "gardeeVente" : "gardee", restantMineur],
+                      [
+                        "reste",
+                        vente ? "netVente" : "net",
+                        vente ? "gardeeVente" : "gardee",
+                        restantMineur,
+                      ],
                       ["total", "total", vente ? "pasGardeeVente" : "pasGardee", resteSansRetenue],
                       ["partie", "partie", null, null],
                     ] as const
@@ -1307,7 +1288,7 @@ export function CommentCEstPaye({
                     choix === "reste" ? "bg-foreground text-background shadow-sm" : "text-text-2"
                   }`}
                 >
-                  {t("pme.paiement.tout")}
+                  {t(vente ? "pme.paiement.toutVente" : "pme.paiement.tout")}
                 </button>
                 <button
                   type="button"
@@ -1324,7 +1305,7 @@ export function CommentCEstPaye({
             )}
             {!enCorrection && du.net === null ? (
               <p className="text-[12.5px] leading-[1.45] text-text-2">
-                {t("pme.paiement.totalInconnu")}
+                {t(vente ? "pme.paiement.totalInconnuVente" : "pme.paiement.totalInconnu")}
               </p>
             ) : null}
             {/* Rien à régler : la feuille le dit au lieu de griser sans un mot. */}
@@ -1335,7 +1316,9 @@ export function CommentCEstPaye({
             ) : null}
             {partiel && !rienARegler ? (
               <label className="grid gap-1">
-                <span className="text-[12.5px] text-text-2">{t("pme.paiement.combien")}</span>
+                <span className="text-[12.5px] text-text-2">
+                  {t(vente ? "pme.paiement.combienVente" : "pme.paiement.combien")}
+                </span>
                 <input
                   type="text"
                   inputMode="decimal"
@@ -1362,7 +1345,9 @@ export function CommentCEstPaye({
                 className={`text-[12.5px] ${depasseLePlafond ? "text-signal-warn" : "text-text-2"}`}
               >
                 {plafondEstLeReste
-                  ? t("pme.paiement.borne", { montant: `${lisible(plafond)} ${devise}` })
+                  ? t(vente ? "pme.paiement.borneVente" : "pme.paiement.borne", {
+                      montant: `${lisible(plafond)} ${devise}`,
+                    })
                   : t("refus.paiement.depasse_le_total")}
               </p>
             ) : null}
@@ -1402,10 +1387,10 @@ export function CommentCEstPaye({
             </p>
             <div className="grid gap-1">
               <span className="text-[12.5px] text-text-2" aria-hidden>
-                {t("pme.paiement.quand")}
+                {t(vente ? "pme.paiement.quandVente" : "pme.paiement.quand")}
               </span>
               <ChampDeDate
-                etiquette={t("pme.paiement.quand")}
+                etiquette={t(vente ? "pme.paiement.quandVente" : "pme.paiement.quand")}
                 valeur={dateDuPaiement}
                 max={aujourdHui}
                 onChange={(v) => setDateDuPaiement(v || aujourdHui)}
@@ -1464,6 +1449,11 @@ export function CommentCEstPaye({
             </div>
           ) : null}
 
+          {manque && faitLe === 0 ? (
+            <p role="status" className="text-[12.5px] leading-[1.45] text-text-2">
+              {t(manque)}
+            </p>
+          ) : null}
           <BoutonDEnregistrement
             libelle={
               motifQuiRetire
@@ -1493,41 +1483,16 @@ export function CommentCEstPaye({
 
       {/* « Joindre le justificatif » : photo, image ou PDF (maquette du 24 décembre 2026). */}
       {aProuver ? (
-        <FeuilleDuBas
-          titre={t(
-            aProuver.ancien ? "pme.paiement.preuve.remplacerTitre" : "pme.paiement.preuve.joindre",
-          )}
+        <FeuilleDuJustificatif
+          pieceId={pieceId}
+          vis={visDeLaPiece}
+          {...aProuver}
           onFermer={fermerLaPreuve}
-          feuilleRef={feuilleDePreuve}
-          disposition="flex flex-col gap-4 overflow-y-auto"
-          croix={false}
-        >
-          <BoutonsPourJoindre
-            unSeul
-            occupe={joindre.isPending}
-            onChoisir={(moyen) => {
-              setErreurDePreuve(null);
-              joindre.mutate({ moyen, ...aProuver });
-            }}
-          />
-          {joindre.isPending ? (
-            <p role="status" className="text-center text-[13px] text-text-2">
-              {t("common.loading")}
-            </p>
-          ) : null}
-          {erreurDePreuve ? (
-            <p role="alert" className="text-[13px] text-signal-warn">
-              {erreurDePreuve}
-            </p>
-          ) : null}
-          <button
-            type="button"
-            onClick={fermerLaPreuve}
-            className="mb-3 min-h-[44px] shrink-0 text-[14px] font-medium text-text-2"
-          >
-            {t(aProuver.ancien ? "common.cancel" : "pme.paiement.preuve.plusTard")}
-          </button>
-        </FeuilleDuBas>
+          onJoint={(etat) => {
+            setPreuveEnAttente(etat === "en_attente");
+            fermerLaPreuve();
+          }}
+        />
       ) : null}
       {preuveVue ? (
         <FeuilleDuBas

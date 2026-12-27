@@ -29,6 +29,7 @@ import { before, describe, it } from "node:test";
 import type { ReponseDeMalica } from "@malica/socle/ports/malica";
 
 import { askMalica, systemPrompt } from "./ask.ts";
+import { aujourdhuiATunis } from "./corpus.ts";
 import {
   apiEnMemoire,
   simulerLesFournisseurs,
@@ -357,14 +358,16 @@ describe("LE DROIT", () => {
   it("règle 13 — le droit du fait générateur (a+b, figé tel quel : le serveur cherche le droit du JOUR et juge à l'horloge)", async () => {
     partDansChaqueLangue("13");
     // Aujourd'hui le serveur ne déduit aucune date du fait générateur
-    // (constat 3) : la recherche part sans jour, donc à `current_date`, et la
+    // (constat 3) : la recherche part au jour de Tunis, et la
     // règle ne tient que par le modèle. La reconstruction entend le changer.
     const { memoire } = await poser({}, { question: "Quel était le taux de TVA en 2016 ?" });
-    const recherche = memoire.premierArgument("corpus.rechercher") as Record<string, unknown>;
-    assert.equal(recherche["jour"], null);
-    assert.equal(recherche["historique"], false);
-    assert.equal(recherche["nb"], 6);
-    assert.equal(recherche["doctrine"], true);
+    const recherche = memoire.premierArgument("corpus.rechercherHybride") as Record<
+      string,
+      unknown
+    >;
+    assert.equal(recherche["jour"], aujourdhuiATunis());
+    assert.equal(recherche["nb"], 8);
+    assert.equal(recherche["jurisdiction"], "TN");
   });
 
   it("règle 14 — une lecture partielle se rend en sens (a+b : la provenance part, contrôle lecture_incertaine)", async () => {

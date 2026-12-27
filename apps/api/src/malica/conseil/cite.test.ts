@@ -32,6 +32,8 @@ const REGLAGE: ReglageDuConseil = {
   distance_max: 0.37,
   distance_max_mots: 0.45,
   sortie_max_jetons: 900,
+  liens_max: 8,
+  caracteres_max: 60000,
 };
 
 function passage(p: Partial<PassageTrouve> = {}): PassageTrouve {
@@ -86,6 +88,14 @@ describe("les mots de la recherche", () => {
     assert.ok(mots.includes("52"));
     assert.ok(!mots.includes("quel"));
     assert.ok(!mots.includes("pour"));
+  });
+
+  it("un montant n'est pas un sujet ; une année, un numéro et un taux restent", () => {
+    const mots = motsDeRecherche(
+      "Quelle retenue de 19 % sur une facture de 45 300,500 dinars, ou 7200 DT, en 2025, article 52 ?",
+    );
+    for (const m of ["19", "2025", "52", "facture"]) assert.ok(mots.includes(m), m);
+    for (const m of ["45", "300", "500", "7200"]) assert.ok(!mots.includes(m), m);
   });
 
   it("garde les mots d'une question en arabe", () => {

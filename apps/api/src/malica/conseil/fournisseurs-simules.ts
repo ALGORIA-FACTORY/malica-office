@@ -13,6 +13,7 @@
  */
 
 import type { AppelApi } from "../appel-local.ts";
+import type { PassageTrouve } from "../../depots/corpus.ts";
 import type { FragmentDeDroit, ParametreFiscal } from "./corpus.ts";
 
 interface AppelSortant {
@@ -124,7 +125,7 @@ export function simulerLesFournisseurs(options: OptionsDeSimulation = {}): Simul
   };
 }
 
-/** Un fragment du corpus, tel que `corpus.rechercher` le rend. */
+/** Un texte du dossier de droit, tel que `chercherDansLeDroit` le rend. */
 export function unFragment(p: Partial<FragmentDeDroit> = {}): FragmentDeDroit {
   return {
     corpus: "CTVA",
@@ -145,6 +146,39 @@ export function unFragment(p: Partial<FragmentDeDroit> = {}): FragmentDeDroit {
     ...p,
   };
 }
+
+/** Le même texte, tel que `corpus.rechercherHybride` le rend. */
+export function enPassage({ extrait, ...f }: FragmentDeDroit): PassageTrouve {
+  return {
+    ...f,
+    texte: extrait,
+    entete: null,
+    parLesMots: false,
+    score: 1,
+    lacune: false,
+    reprise: null,
+  } as PassageTrouve;
+}
+
+/** Le réglage du conseil, tel que `conseil.configurationCitee` le rend. */
+const CONFIGURATION_SIMULEE = {
+  consigne: { id: "consigne-simulee", texte: "Consigne simulée.", decide_le: "2026-11-08" },
+  reglage: {
+    modele_courant: "modele-courant",
+    modele_difficile: "modele-difficile",
+    longueur_difficile: 320,
+    mots_difficiles: [],
+    corpus_distincts_difficile: 3,
+    passages_max: 8,
+    distance_max: 0.37,
+    distance_max_mots: 0.45,
+    sortie_max_jetons: 1500,
+    liens_max: 8,
+    caracteres_max: 60000,
+  },
+  tarifs: [],
+  sources: [],
+};
 
 /** Un paramètre du référentiel, tel que `corpus.parametresPour` le rend. */
 export function unParametre(p: Partial<ParametreFiscal> = {}): ParametreFiscal {
@@ -246,8 +280,10 @@ export function apiEnMemoire(scenario: ScenarioEnMemoire = {}): ApiEnMemoire {
           });
         case "corpus.modeleEmpreinte":
           return rendre({ model: "encodeur-simule", dimensions: 4 });
-        case "corpus.rechercher":
-          return rendre(scenario.fragments ?? []);
+        case "conseil.configurationCitee":
+          return rendre(CONFIGURATION_SIMULEE);
+        case "corpus.rechercherHybride":
+          return rendre((scenario.fragments ?? []).map(enPassage));
         case "corpus.parametresPour":
           return rendre(scenario.parametres ?? []);
         case "corpus.editionsPlusRecentes":

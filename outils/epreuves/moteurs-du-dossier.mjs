@@ -247,7 +247,8 @@ e.verdict(
 
 /* ------------------------------------------------------------- marquer */
 e.section("Marquer faite, rouvrir");
-const cible = echeancesA.find((x) => x.status !== "fait") ?? echeancesA[0];
+// Une déclaration fiscale ne se marque faite qu'avec son PDF : on prend une autre obligation.
+const cible = echeancesA.find((x) => x.status !== "fait" && !x.documentType);
 const faite = await e.rpc("collab", "marquerEcheance", [cible.id, true]);
 e.verdict("une échéance se marque faite", faite.status === "fait");
 const relue = (await e.rpc("collab", "echeances", [[pmeA.id]])).find((x) => x.id === cible.id);

@@ -49,7 +49,7 @@ import { qualifierEchec } from "../../fabrique/travaux-execution.ts";
 export type Fournisseur = string;
 
 /** Comment joindre un fournisseur que la tour a branché : son adresse, son accès, son délai. */
-interface AccesGemini {
+export interface AccesGemini {
   readonly url: string;
   readonly acces: Acces;
   readonly delaiMs: number;

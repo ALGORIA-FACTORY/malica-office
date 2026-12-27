@@ -44,6 +44,7 @@ import {
   VECTEUR_DE_LA_QUESTION as VECTEUR_QUELCONQUE,
 } from "./corpus-d-essai.ts";
 import { corpus } from "./depots/corpus.ts";
+import { aujourdhuiATunis } from "./malica/conseil/corpus.ts";
 import { fermerLePool, horsRlsAuthentificationSeule } from "./db.ts";
 
 const BASE_CONFIGUREE = Boolean(
@@ -55,13 +56,24 @@ let semee = false;
 let admin: pg.Pool;
 
 async function sousAuthenticated<T>(
-  travail: (db: Parameters<typeof corpus.rechercher>[0]) => Promise<T>,
+  travail: (db: Parameters<typeof corpus.rechercherHybride>[0]) => Promise<T>,
 ): Promise<T> {
   return horsRlsAuthentificationSeule(async (db) => {
     await db.query("set local role authenticated");
     return travail(db);
   });
 }
+
+/** La recherche du conseil, sans seuil de distance : ici, c'est le filtre qu'on éprouve. */
+const chercher = (db: Parameters<typeof corpus.rechercherHybride>[0], jour: string) =>
+  corpus.rechercherHybride(db, {
+    vecteur: VECTEUR_QUELCONQUE,
+    mots: [],
+    jour,
+    nb: 20,
+    distanceMax: 2,
+    distanceMaxMots: 2,
+  });
 
 describe("la recherche dans le droit", { skip: !BASE_CONFIGUREE }, () => {
   before(async () => {
@@ -76,9 +88,7 @@ describe("la recherche dans le droit", { skip: !BASE_CONFIGUREE }, () => {
   });
 
   it("ne rend aucune version périmée, quelle que soit sa langue", async () => {
-    const trouves = await sousAuthenticated((db) =>
-      corpus.rechercher(db, { vecteur: VECTEUR_QUELCONQUE, nb: 20, jour: null, doctrine: true }),
-    );
+    const trouves = await sousAuthenticated((db) => chercher(db, aujourdhuiATunis()));
 
     const aujourdhui = new Date().toISOString().slice(0, 10);
     const perimes = trouves
@@ -97,9 +107,7 @@ describe("la recherche dans le droit", { skip: !BASE_CONFIGUREE }, () => {
   });
 
   it("ne rend aucune version future", async () => {
-    const trouves = await sousAuthenticated((db) =>
-      corpus.rechercher(db, { vecteur: VECTEUR_QUELCONQUE, nb: 20, jour: null, doctrine: true }),
-    );
+    const trouves = await sousAuthenticated((db) => chercher(db, aujourdhuiATunis()));
 
     const aujourdhui = new Date().toISOString().slice(0, 10);
     const pasEncore = trouves
@@ -113,9 +121,7 @@ describe("la recherche dans le droit", { skip: !BASE_CONFIGUREE }, () => {
   });
 
   it("rend un seul état par article : pas deux langues du même texte", async () => {
-    const trouves = await sousAuthenticated((db) =>
-      corpus.rechercher(db, { vecteur: VECTEUR_QUELCONQUE, nb: 20, jour: null, doctrine: true }),
-    );
+    const trouves = await sousAuthenticated((db) => chercher(db, aujourdhuiATunis()));
 
     const vus = new Map<string, number>();
     for (const f of trouves) {
@@ -131,15 +137,7 @@ describe("la recherche dans le droit", { skip: !BASE_CONFIGUREE }, () => {
 
   it("à une date passée, rend l'état du droit de CETTE date", async () => {
     const jour = "2023-06-15";
-    const trouves = await sousAuthenticated((db) =>
-      corpus.rechercher(db, {
-        vecteur: VECTEUR_QUELCONQUE,
-        nb: 20,
-        jour,
-        doctrine: true,
-        historique: true,
-      }),
-    );
+    const trouves = await sousAuthenticated((db) => chercher(db, jour));
 
     const hors = trouves
       .filter(
@@ -160,9 +158,7 @@ describe("la recherche dans le droit", { skip: !BASE_CONFIGUREE }, () => {
   });
 
   it("le texte consolidé précède la doctrine administrative", async () => {
-    const trouves = await sousAuthenticated((db) =>
-      corpus.rechercher(db, { vecteur: VECTEUR_QUELCONQUE, nb: 20, jour: null, doctrine: true }),
-    );
+    const trouves = await sousAuthenticated((db) => chercher(db, aujourdhuiATunis()));
 
     /*
      * Le 4 octobre 2026, « le taux de TVA en 2026 » a rendu ONZE notes

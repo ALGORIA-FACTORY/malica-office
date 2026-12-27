@@ -16,13 +16,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
-import { duDeLaPiece } from "@/lib/etat-du-reglement";
-import { totalDesPaiements } from "@/lib/total-des-paiements";
+import { duDeLaPiece } from "@malica/socle/engines/reglements/etat";
+import { totalDesPaiements } from "@malica/socle/engines/reglements/total";
 import { useSoldeDeLaPiece } from "@/lib/use-solde-de-la-piece";
 
 import { useSuperposition } from "@/hooks/use-superposition";
 
 import { BandeauSocieteDeLaPiece } from "@/components/malica/societes-a-la-ligne";
+import { useNomDeLaDeclaration } from "@/hooks/use-nom-de-la-piece";
 import { useI18n, type MessageKey } from "@/i18n";
 import { AffichageSignale } from "@/components/malica/affichage-signale";
 import { CommentCEstPaye } from "@/components/malica/comment-c-est-paye";
@@ -340,6 +341,7 @@ function genreDeSaisie(champ: string): GenreDeSaisie {
 function PieceScreen() {
   const { pieceId } = Route.useParams();
   const { t, locale } = useI18n();
+  const nomDeLaDeclaration = useNomDeLaDeclaration();
   const pme = usePme();
   const qc = useQueryClient();
   const [zoom, setZoom] = useState<Citation | null>(null);
@@ -1973,6 +1975,8 @@ function PieceScreen() {
   );
 
   if (!extraction) {
+    /** Une déclaration que la comptabilité a déposée : elle se consulte, rien à lire ni à reprendre. */
+    const deposee = nomDeLaDeclaration(cettePiece);
     /** La page telle qu'elle sera lue : à gauche au bureau, dans la colonne sur téléphone. */
     const apercuAvantLecture =
       pagesScan.length > 0 && !scanIllisible ? (
@@ -2010,9 +2014,16 @@ function PieceScreen() {
         <CoteACote document={bureau ? apercuAvantLecture : null}>
           <div className="flex flex-col gap-4 px-1 pt-2">
             <p className="text-[24px] font-semibold leading-[1.15] tracking-[-0.025em]">
-              {t("pme.piece.title")}
+              {deposee ?? t("pme.piece.title")}
             </p>
-            <p className="text-[13.5px] leading-[1.55] text-text-2">{t("pme.scan.final")}</p>
+            {cettePiece?.declaration?.recue ? (
+              <span className="f-etat ok self-start">
+                <i aria-hidden />
+                {t("cab.echeances.state.deposee")}
+              </span>
+            ) : deposee ? null : (
+              <p className="text-[13.5px] leading-[1.55] text-text-2">{t("pme.scan.final")}</p>
+            )}
             {/*
              * ============================ POURQUOI ELLE N'A PAS ÉTÉ LUE, ÉCRIT ICI
              *
@@ -2110,7 +2121,7 @@ function PieceScreen() {
              * dit maintenant où elle est, garde la lecture, et offre la seule
              * sortie qui existe : la demander au cabinet.
              */}
-            {chezLeCabinetNonLue ? (
+            {chezLeCabinetNonLue && !deposee ? (
               <div className="manque" data-k="attente">
                 <p className="t-body font-semibold">
                   {t("pme.piece.partieNonLue", { cabinet: envoiVers.quiPour("cabinet") })}
@@ -2121,7 +2132,7 @@ function PieceScreen() {
               </div>
             ) : null}
             {/* Après un échec, ses deux gestes sont dans la carte d'échec, au-dessus. */}
-            {echecDeLecture ? null : (
+            {echecDeLecture || deposee ? null : (
               <div className="f-dec-sobre en-ligne">
                 <div className="f-dec-gestes pile">
                   <button
@@ -2146,7 +2157,7 @@ function PieceScreen() {
                 </div>
               </div>
             )}
-            {chezLeCabinetNonLue && demanderLaSuppression ? (
+            {chezLeCabinetNonLue && !deposee && demanderLaSuppression ? (
               <DemandeDeSuppression
                 variante="mobile"
                 qui={aQuiJeDemande}
@@ -2643,7 +2654,7 @@ function PieceScreen() {
             </span>
             <div className="f-nom-bloc" data-retour-cle="issuer">
               <h1 className="f-nom">
-                <span>{nomDeLaTete ?? t("pme.piece.title")}</span>
+                <span>{nomDeLaDeclaration(cettePiece) ?? nomDeLaTete ?? t("pme.piece.title")}</span>
                 {/*
                  * Le nom se corrige tant que la pièce n'est pas engagée — la
                  * base le redit (`capture_precision_persist`). Sur une vente, le

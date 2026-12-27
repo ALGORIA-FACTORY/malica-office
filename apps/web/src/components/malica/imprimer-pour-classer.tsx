@@ -13,6 +13,7 @@ import { useRef, useState } from "react";
 
 import { useMarquerClassees } from "@/components/malica/bibliotheque/marquer-classees";
 import { useImpression } from "@/hooks/use-impression";
+import { useNomDeLaDeclaration } from "@/hooks/use-nom-de-la-piece";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import type { DocumentComptable } from "@malica/socle/ports/repositories";
@@ -40,6 +41,7 @@ export function ImprimerPourClasser({
   onMarquees: (n: number) => void;
 }) {
   const { t, locale } = useI18n();
+  const nomDeLaDeclaration = useNomDeLaDeclaration();
   const dialogue = useRef<HTMLDialogElement>(null);
   const aClasser = pieces.filter((d) => d.papier === "a_classer");
   // Ce qui a été imprimé reste la liste de la fenêtre, même relue entre-temps.
@@ -123,7 +125,12 @@ export function ImprimerPourClasser({
                 {liste.map((d) => (
                   <li key={d.id}>
                     <Check aria-hidden />
-                    <span>{d.tiers ?? d.reference ?? t("cab.biblio.document")}</span>
+                    <span>
+                      {nomDeLaDeclaration({ ...d, typeDeDocument: d.type }) ??
+                        d.tiers ??
+                        d.reference ??
+                        t("cab.biblio.document")}
+                    </span>
                     <span className="num">{d.reference}</span>
                   </li>
                 ))}

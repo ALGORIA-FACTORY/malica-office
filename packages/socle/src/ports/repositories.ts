@@ -4,6 +4,7 @@ import type {
 } from "../engines/banque/ecriture-de-ligne.ts";
 import type { FactureOuverte } from "../engines/banque/reglement-de-ligne.ts";
 import type { ReleveLu } from "../engines/banque/releve-a-importer.ts";
+import type { ReglementAJuger } from "../engines/reglements/total.ts";
 import type { LigneDeLaTva } from "../engines/tva/des-extraits.ts";
 import type {
   QualificationDeRetenue,
@@ -1582,6 +1583,29 @@ export interface PaiementDUnePiece {
   annulationAInscrire?: string | null;
 }
 
+/** Le règlement d'une facture, tel que `reglementsDesFactures` le rend ; montants en unités mineures. */
+export interface ReglementDUneFacture {
+  pieceId: string;
+  devise: string;
+  decimales: number;
+  /** Le total, retenue comprise ; nul s'il n'est pas prouvé. */
+  totalMineur: number | null;
+  avoirsMineur: number;
+  retenueMineur: number;
+  retenueAVerifier: boolean;
+  /** La pièce est un avoir : elle réduit une facture, elle ne se paie pas. */
+  avoir: boolean;
+  /** La même pièce est déjà au dossier. */
+  doublon: boolean;
+  /** Le client dit par une personne, sinon lu. */
+  client: string | null;
+  /** Le numéro de la facture, tel que le papier le porte ; nul s'il n'est pas lu. */
+  numero: string | null;
+  /** L'échéance imprimée ou corrigée, AAAA-MM-JJ ; nulle quand le papier n'en porte pas ou qu'elle ne se lit pas. */
+  echeance: string | null;
+  reglements: Array<ReglementAJuger & { payeLe: string | null }>;
+}
+
 /**
  * Ce qui reste dû d'une pièce, tel que la base le compte (`app.solde_de_la_piece`) : la règle qui
  * accepte un règlement et l'écran qui le propose lisent la même chose. En unités mineures.
@@ -2033,6 +2057,8 @@ export interface PieceLue {
   emetteur: string | null;
   /** La date portée par le DOCUMENT, qui décide de son mois. */
   dateDocument: string | null;
+  /** Une déclaration déposée par la comptabilité : elle porte sa période. */
+  declaration?: DeclarationDeLaPiece | null;
   kind: "facture_achat" | "facture_vente" | null;
   /**
    * La société a une comptabilité (un mandat en vigueur) : le même fait que
@@ -2511,6 +2537,20 @@ export interface CoursASaisir {
   source: string;
 }
 
+/** Le dernier cours connu d'une paire, pour une source, au plus tard un jour donné. */
+export interface DernierCours {
+  devise: string;
+  versDevise: string;
+  date: string;
+  taux: string;
+  unite: number;
+  /** Le nom de la source, et l'origine traduite. */
+  source: string;
+  origine: string;
+  /** Une dérogation : elle ne vaut que pour son jour. */
+  ceJourSeul: boolean;
+}
+
 /** Un cours de change, tel que le cabinet le lit (`office.coursDeChange`). */
 export interface CoursDeChange {
   id: string;
@@ -2598,8 +2638,11 @@ export interface ProposedEcriture {
 
 /** Une ligne comptabilisée d'une période — de quoi calculer, rien de plus. */
 export interface LigneDePeriode {
+  ecritureId: string;
   dateEcriture: string;
   journal: string;
+  /** Le libellé de la ligne ; nul quand l'écriture n'en porte pas. */
+  libelle: string | null;
   accountCode: string;
   debit: string;
   credit: string;
@@ -3410,6 +3453,8 @@ export interface DocumentComptable {
   recuLe: string;
   /** « YYYY-MM-DD » : la date du document, sinon le jour de réception dans le fuseau de la personne. */
   dateDeClassement: string;
+  /** Une déclaration déposée : son nom et son mois viennent de sa période. */
+  declaration?: DeclarationDeLaPiece | null;
   /** SHA-256 scellée à la réception, telle qu'en base ; nulle si la pièce n'a jamais été scellée. */
   empreinte: string | null;
   /** Le TTC lu, dans la devise de la PIÈCE (`devise`), à son exposant. */
@@ -4111,6 +4156,24 @@ export interface Echeance {
   reportSource: string | null;
   /** La pièce déposée sur l'échéance par le cabinet : l'écran la dit « Déposée ». */
   depotPieceId: string | null;
+  /** Le type du document qui la déclare : son PDF est exigé. Nul : elle se marque faite. */
+  documentType: string | null;
+  /** Le formulaire qui la porte (`ref.grilles.code`) : plusieurs impôts partagent le même. */
+  grille: string | null;
+  /** Le nom court de l'impôt (« TCL »), pour les échéances que le même PDF couvre. */
+  nomCourt: string | null;
+}
+
+/** Ce qu'un document déposé déclare : l'écran le nomme et le range par sa période, pas par son arrivée. */
+export interface DeclarationDeLaPiece {
+  /** `AAAA-MM`, `AAAA-Tn` ou `AAAA`. */
+  periode: string;
+  /** Le mois où la période finit (`AAAA-MM`) : celui où la pièce se range. */
+  mois: string;
+  /** Le formulaire (`ref.grilles.code`), quand le référentiel le nomme. */
+  grille: string | null;
+  /** Son PDF est enregistré : la déclaration est déposée. */
+  recue: boolean;
 }
 
 /** Un document déposé par le cabinet dans le dossier d'un client (`collab.documents_deposes`). */
@@ -4242,7 +4305,7 @@ export interface CollabRepository {
   marquerEcheance(id: string, fait: boolean): Promise<{ status: string }>;
   /**
    * Le cabinet dépose un document dans le dossier d'un client : la pièce naît, ses octets
-   * suivent (`capture.deposerOctets`). Déposé sur une échéance, celle-ci est faite.
+   * suivent (`capture.deposerOctets`). L'échéance est faite quand ils sont enregistrés.
    */
   deposerDocument(input: {
     clientId: string;
@@ -4255,6 +4318,8 @@ export interface CollabRepository {
      * échéance ; la pièce entre dans la file au lieu d'être rangée.
      */
     aSaisir?: boolean;
+    /** Les autres échéances que le même PDF déclare. */
+    couvre?: string[];
   }): Promise<{ pieceId: string; deja: boolean }>;
   /** Les documents déposés par le cabinet dans le dossier d'un client, du plus récent. */
   documentsDeposes(clientId: string, locale?: string): Promise<DocumentDepose[]>;

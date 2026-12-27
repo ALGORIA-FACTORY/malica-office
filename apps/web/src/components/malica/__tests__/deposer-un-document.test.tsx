@@ -36,6 +36,10 @@ vi.mock("@tanstack/react-query", () => ({
 }));
 vi.mock("@/hooks/use-dossiers", () => ({
   useDossiers: () => ({
+    types: [
+      { code: "declaration_tva", libelle: "Déclaration de TVA", dossier: "fiscal_social" },
+      { code: "declaration_impot", libelle: "Déclaration fiscale", dossier: "fiscal_social" },
+    ],
     typesDeDepot: [
       { code: "declaration_tva", libelle: "Déclaration de TVA", dossier: "fiscal_social" },
       { code: "declaration_cnss", libelle: "Déclaration CNSS", dossier: "fiscal_social" },
@@ -79,6 +83,9 @@ const echeance = (id: string, tenantId: string, status: string): Echeance => ({
   reportMotif: null,
   reportSource: null,
   depotPieceId: null,
+  documentType: null,
+  grille: null,
+  nomCourt: null,
 });
 
 const fenetre = (props: Partial<Parameters<typeof DeposerUnDocument>[0]> = {}) => {
@@ -224,6 +231,72 @@ describe("déposer un document", () => {
     expect(collab.deposerDocument).toHaveBeenCalledWith(
       expect.objectContaining({ type: "bulletin_paie", aSaisir: true, visible: true }),
     );
+  });
+
+  describe("une déclaration fiscale", () => {
+    const impot = (id: string, nomCourt: string, reste: Partial<Echeance> = {}): Echeance => ({
+      ...echeance(id, "k", "a_venir"),
+      label: `${nomCourt} : déclaration`,
+      documentType: "declaration_impot",
+      grille: "declaration_mensuelle",
+      nomCourt,
+      ...reste,
+    });
+    const DU_MOIS = [
+      impot("tva", "TVA"),
+      impot("rs", "Retenues"),
+      impot("tcl", "TCL"),
+      impot("deja", "Timbre", { status: "fait" }),
+      impot("autre-mois", "TFP", { period: "2026-10" }),
+      impot("autre-client", "FOPROLOS", { tenantId: "m" }),
+      impot("sans-formulaire", "Trimestre", { grille: null }),
+    ];
+
+    it("sur sa ligne : le PDF et ce qu'il couvre, coché d'avance, rien d'autre", async () => {
+      const { dialogue, onDepose } = fenetre({ echeances: DU_MOIS, echeanceId: "tva" });
+      expect(dialogue.getAttribute("aria-label")).toBe("Déclaration déposée");
+      expect(dialogue.textContent).toContain("Transports Ksar · novembre 2026");
+      expect(within(dialogue).queryAllByRole("combobox")).toHaveLength(0);
+      expect(within(dialogue).queryAllByRole("radio")).toHaveLength(0);
+      const couvre = within(dialogue).getByRole("group", { name: "Ce PDF couvre aussi" });
+      const pastilles = within(couvre).getAllByRole("button");
+      expect(pastilles.map((p) => [p.textContent, p.getAttribute("aria-pressed")])).toEqual([
+        ["Retenues", "true"],
+        ["TCL", "true"],
+      ]);
+
+      const deposer = within(dialogue).getByRole("button", {
+        name: "Déclaration déposée",
+      }) as HTMLButtonElement;
+      expect(deposer.disabled).toBe(true);
+      fireEvent.click(pastilles[0]!);
+      expect(pastilles[0]!.getAttribute("aria-pressed")).toBe("false");
+      const pdf = new File(["%PDF-1.7"], "declaration.pdf", { type: "application/pdf" });
+      fireEvent.change(within(dialogue).getByLabelText("Déclaration et accusé"), {
+        target: { files: [pdf] },
+      });
+      fireEvent.click(deposer);
+      await waitFor(() => expect(onDepose).toHaveBeenCalled());
+      expect(collab.deposerDocument).toHaveBeenCalledWith({
+        clientId: "k",
+        type: "declaration_impot",
+        visible: true,
+        idempotencyKey: expect.any(String),
+        echeanceId: "tva",
+        couvre: ["tcl"],
+      });
+    });
+
+    it("choisie dans la liste : la liste reste, le type et la visibilité disparaissent", () => {
+      const { dialogue } = fenetre({ echeances: DU_MOIS, echeanceId: null });
+      const [, echeances] = within(dialogue).getAllByRole("combobox") as HTMLSelectElement[];
+      expect(within(dialogue).getAllByRole("radio").length).toBeGreaterThan(0);
+      fireEvent.change(echeances!, { target: { value: "rs" } });
+      expect(within(dialogue).getAllByRole("combobox")).toHaveLength(2);
+      expect(within(dialogue).queryAllByRole("radio")).toHaveLength(0);
+      const couvre = within(dialogue).getByRole("group", { name: "Ce PDF couvre aussi" });
+      expect(couvre.textContent).toContain("TVA");
+    });
   });
 
   it("changer de client retire l'échéance de l'autre", () => {

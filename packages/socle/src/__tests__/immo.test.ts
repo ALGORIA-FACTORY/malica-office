@@ -18,6 +18,7 @@ import {
   computeAmortissement,
   computeCession,
   computeDepreciation,
+  situationDuPlan,
   sortieDuPlan,
   vncNette,
 } from "../engines/immo/amortissement.ts";
@@ -198,5 +199,27 @@ describe("sortie du plan (cession, mise au rebut)", () => {
 
   it("refuse une sortie avant la mise en service", () => {
     expect(() => sortieDuPlan(plan, "2025-12-31", 3)).toThrow();
+  });
+});
+
+describe("la situation d'un bien pour un exercice", () => {
+  const plan = computeAmortissement({
+    ...base,
+    method: "lineaire",
+    miseEnService: "2026-01-01",
+  });
+
+  it("dans le plan : la ligne de l'exercice", () => {
+    expect(situationDuPlan(plan, 2027)).toMatchObject({ cumul: "6000.000", vnc: "6000.000" });
+    expect(situationDuPlan(plan, 2027)?.ligne?.dotation).toBe("3000.000");
+  });
+
+  it("après la fin du plan : amorti, sans dotation ; avant la mise en service : rien", () => {
+    expect(situationDuPlan(plan, 2035)).toEqual({
+      ligne: null,
+      cumul: "12000.000",
+      vnc: "0.000",
+    });
+    expect(situationDuPlan(plan, 2025)).toBeNull();
   });
 });

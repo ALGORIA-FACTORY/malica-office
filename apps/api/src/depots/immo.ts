@@ -220,7 +220,8 @@ export const immo = {
               ecriture_id, created_at
          from immo_depreciations_v
         where tenant_id = $1 and ($2::uuid is null or asset_id = $2)
-        order by at`,
+        -- Deux constats le même jour : le dernier inscrit est le dernier lu.
+        order by at, created_at, id`,
       [tenantId, assetId ?? null],
     );
     return (rows as Record<string, unknown>[]).map((r) => ({

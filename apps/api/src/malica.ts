@@ -38,6 +38,7 @@ import { converserAvecRepli, verifierLeDossier } from "./malica/assistant/agent.
 import { clientClaudeEnFlux } from "./malica/assistant/claude-flux.ts";
 import { Rafale } from "./malica/assistant/debit.ts";
 import { clientDeepSeekEnFlux } from "./malica/assistant/deepseek-flux.ts";
+import { clientGeminiEnFlux } from "./malica/assistant/gemini-flux.ts";
 import { repliParDeepSeek } from "./malica/assistant/repli.ts";
 import { redigerLeBriefing } from "./malica/briefing.ts";
 import { askMalica, repondreAuCabinet } from "./malica/conseil/ask.ts";
@@ -537,6 +538,7 @@ malica.post("/assistant", (req, res, next) => {
           deepseek: process.env["DEEPSEEK_API_KEY"]?.trim()
             ? clientDeepSeekEnFlux({ apiKey: process.env["DEEPSEEK_API_KEY"] })
             : null,
+          gemini: clientGeminiEnFlux,
           conseil: (question, jour) =>
             conseilCite(
               appel,
@@ -546,6 +548,7 @@ malica.post("/assistant", (req, res, next) => {
                 // L'outil `conseil_fiscal` compte dans le plafond propre de l'assistant.
                 empreinte: (texte) => empreinteDeLaQuestion(appel, outilConseil, texte),
                 agent: outilConseil.agent,
+                rendreLesPassages: true,
               },
             ),
           repli: repliParDeepSeek(appel, { tenantId: q.tenantId, locale: q.locale }),

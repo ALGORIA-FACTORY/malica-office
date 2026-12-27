@@ -141,6 +141,25 @@ export function deMois(mois: string, locale: string): string {
 }
 
 /**
+ * Une période fiscale en toutes lettres : « janvier 2027 » (`AAAA-MM`), « T3 2026 »
+ * (`AAAA-Tn`, par le mot du trimestre dans la langue), « 2026 ».
+ */
+export function nomDeLaPeriode(
+  periode: string,
+  locale: string,
+  trimestre: (n: string, annee: string) => string,
+): string {
+  const [annee = periode, reste] = periode.split("-");
+  if (!reste) return periode;
+  if (reste.startsWith("T")) return trimestre(reste.slice(1), annee);
+  return new Intl.DateTimeFormat(locale, {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${periode}-01T00:00:00Z`));
+}
+
+/**
  * Le jour d'une date du Socle ou d'un instant, dans la forme demandée.
  *
  * Une DATE (« 2026-10-30 ») n'a pas de fuseau : elle se lit telle quelle. Un

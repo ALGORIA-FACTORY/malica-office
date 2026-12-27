@@ -456,9 +456,11 @@ export async function deposerContenu(req: Request, res: Response): Promise<void>
         `select public.capture_sceller_empreinte($1, $2) as r`,
         [piece.id, sha256],
       );
+      // Le fichier est à sa place AVANT que la transaction s'engage : ce que le scellement décide
+      // (une échéance « faite ») n'existe jamais sans le document.
+      await rename(provisoire, destination);
       return rows[0]!.r;
     });
-    await rename(provisoire, destination);
   } catch (erreur) {
     await rm(provisoire, { force: true });
     if (erreur instanceof PieceTropGrosse) {
@@ -530,10 +532,10 @@ export async function scellerDesOctetsComposes(
   const sha256 = createHash("sha256").update(octets).digest("hex");
   try {
     await writeFile(provisoire, octets);
-    await sousLAppelant(req, (db) =>
-      db.query(`select public.capture_sceller_empreinte($1, $2)`, [piece.id, sha256]),
-    );
-    await rename(provisoire, destination);
+    await sousLAppelant(req, async (db) => {
+      await db.query(`select public.capture_sceller_empreinte($1, $2)`, [piece.id, sha256]);
+      await rename(provisoire, destination);
+    });
   } catch (erreur) {
     await rm(provisoire, { force: true });
     throw erreur;

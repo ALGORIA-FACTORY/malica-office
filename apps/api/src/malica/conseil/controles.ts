@@ -57,22 +57,31 @@ export function articlesCites(reponse: string): string[] {
    * virgule. Une plage n'est pas dépliée : ses deux bornes suffisent à dire
    * si la réponse s'appuie sur du texte qu'on ne lui a pas montré.
    */
-  const RANG = "\\d+(?:\\s*(?:bis|ter|quater|quinquies|sexies|septies|octies|nonies|decies))*";
+  const RANG =
+    "\\d+(?:-\\d+)?(?:\\s*(?:bis|ter|quater|quinquies|sexies|septies|octies|nonies|decies))*";
   const amorce = new RegExp(`\\b(?:art\\.?|articles?)\\s*(${RANG})`, "gi");
   const suite = new RegExp(`^\\s*(?:,|\\bet\\b|\\bà\\b|\\bou\\b)\\s*(${RANG})`, "i");
 
   const vus = new Set<string>();
   const propre = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
+  // « 6-4 » est un article inséré ; « 81-86 », qui monte, est une plage : ses deux bornes.
+  const retenir = (numero: string) => {
+    const tiret = /^(\d+)-(\d+)$/.exec(numero);
+    if (tiret && Number(tiret[2]) > Number(tiret[1])) {
+      vus.add(tiret[1]!);
+      vus.add(tiret[2]!);
+    } else vus.add(numero);
+  };
 
   for (const m of reponse.matchAll(amorce)) {
-    vus.add(propre(m[1]!));
+    retenir(propre(m[1]!));
     let position = m.index + m[0].length;
     // Tant que la phrase enchaîne des numéros, ils appartiennent à la même
     // citation. On s'arrête au premier mot qui n'est pas un lien.
     for (;;) {
       const s = suite.exec(reponse.slice(position));
       if (!s) break;
-      vus.add(propre(s[1]!));
+      retenir(propre(s[1]!));
       position += s[0].length;
     }
   }
@@ -123,7 +132,7 @@ export function chiffresEngageants(reponse: string): string[] {
   // On neutralise d'abord les contextes où un nombre ne vaut pas une valeur.
   const neutralise = reponse
     .replace(
-      /\b(?:art\.?|articles?)\s*\d+(?:\s*[-–]?\s*[IVXLC]+)?(?:\s*(?:bis|ter|quater|quinquies|sexies|septies|octies|nonies|decies))*/gi,
+      /\b(?:art\.?|articles?)\s*\d+(?:-\d+)?(?:\s*[-–]?\s*[IVXLC]+)?(?:\s*(?:bis|ter|quater|quinquies|sexies|septies|octies|nonies|decies))*/gi,
       " ",
     )
     .replace(/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/g, " ")

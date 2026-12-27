@@ -146,11 +146,11 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
       assert.deepEqual(
         rows.map((r) => r.fonction),
         [
+          "app.depot_recu(uuid)",
           "app.honoraires_taux_du_pack(uuid,text)",
           "app.honoraires_totaux(uuid)",
           "app.licence_active(uuid)",
           "create_organization(text,text,app.validation_mode_t,text,text,text,boolean)",
-          "document_deposer(uuid,text,boolean,text,uuid,boolean)",
           "echeance_marquer(uuid,boolean)",
           "echeances_deriver(uuid,date)",
           "facturation.descente_possible(uuid,text)",

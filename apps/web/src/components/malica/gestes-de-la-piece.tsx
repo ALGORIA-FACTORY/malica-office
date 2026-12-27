@@ -404,7 +404,7 @@ export function CarteDuCircuit({
             fait={t("pme.transmettre.action")}
             enCours={versLeComptable.isPending}
             faitLe={0}
-            classe="f-bouton"
+            classe="f-bouton pr"
             onClick={() => versLeComptable.mutate()}
           />
         </>

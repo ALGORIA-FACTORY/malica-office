@@ -43,6 +43,7 @@
     "export_bibliotheque": "select code from ref.mentions_d_export",
     "fiscal_charge": "select code from ref.fiscal_charges",
     "fiscal_obligation": "select code from ref.fiscal_obligations",
+    "fiscal_obligation_court": "select code from ref.fiscal_obligations where document_type is not null",
     "immo_categorie": "select code from ref.immo_categories",
     "journal": "select code from ref.journals",
     "logiciel_comptable": "select code from ref.logiciels_comptables",
@@ -102,6 +103,8 @@
   "portes_sans_appel": {
     "facturation.a_facturer": "DETTE : la lecture gardée (plateforme, titulaire, cabinet payeur) de ce qu'un mois facturerait n'a pas d'écran ; depuis 20261127090000 l'émission lit son corps, facturation.lignes_a_facturer, sans garde.",
     "facturation.a_facturer_cabinet": "DETTE : la lecture gardée (plateforme, membres du cabinet) de la facture mensuelle à venir n'a pas d'écran ; depuis 20261127090000 l'émission lit son corps, facturation.lignes_a_facturer_cabinet, sans garde.",
+    "plateforme.conseil_lecture_regler": "DETTE : la tour règle ce que le conseil lit autour d'un article (textes liés, longueur ; 20261231720000) en ajout seul, daté et motivé, sans migration, mais sans écran de la tour à ce jour, comme export_regler.",
+    "plateforme.conversation_regler": "DETTE : la tour règle qui répond dans la conversation (20261231720200) en ajout seul, daté et motivé, sans migration, mais sans écran de la tour à ce jour, comme conseil_lecture_regler.",
     "plateforme.export_regler": "DETTE : la tour règle les limites d'un export de bibliothèque (taille, conservation, simultanés ; 20261227090000) en ajout seul, daté et motivé, sans migration — mais sans écran de la tour à ce jour, comme impression_regler.",
     "plateforme.impression_regler": "DETTE : la tour règle le volume d'impression (seuil, plafond ; 20261217090000) en ajout seul, daté et motivé, sans migration — mais sans écran de la tour à ce jour."
   },
