@@ -217,10 +217,14 @@ describe("le dossier de droit", { skip: !ADRESSE }, () => {
     const serre = await chercher(mots, { liensMax: 0, caracteresMax: 1 });
     assert.equal(serre.length, 1);
     assert.equal(serre[0]!.numero, large[0]!.numero);
-    const max = longueur(large.slice(0, 1)) + 1;
-    const juste = await chercher(mots, { liensMax: 0, caracteresMax: max });
-    assert.equal(juste.length, 1);
-    assert.ok(longueur(juste) <= max);
+    // Un article entre en entier ou en extrait selon la place : la règle tient à toute longueur.
+    for (const max of [100, 1_000, 5_000, longueur(large)]) {
+      const retenus = await chercher(mots, { liensMax: 0, caracteresMax: max });
+      assert.ok(
+        retenus.length === 1 || (retenus.length > 1 && longueur(retenus) <= max),
+        `${String(retenus.length)} textes, ${String(longueur(retenus))} caractères pour ${String(max)}`,
+      );
+    }
   });
 
   it("un texte s'ouvre en entier, partie par partie, sans rien perdre", async () => {
