@@ -484,7 +484,7 @@ export const fr = {
   "pme.reglages.orgs.prix":
     "Au-delà des sociétés comprises dans votre offre ({inclus}), chacune est facturée {prix} {devise} HT par mois.",
   "pme.paiement.titre": "Comment avez-vous payé ?",
-  "pme.paiement.titreVente": "Comment avez-vous encaissé ?",
+  "pme.paiement.titreVente": "Encaissée comment ?",
   "pme.capture.ajouter.titre": "Ajouter des pièces",
   "pme.capture.dest.titre": "Pour qui ?",
   "pme.capture.dest.societe.court": "Lue et rangée",
