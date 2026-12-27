@@ -207,7 +207,7 @@ export function useAccueil(periode: string): Accueil {
   const declarations = useDeclarationsTva(pme.packId, pme.tenantId, finsDeMois);
   // Une entrée du calcul en échec : la carte quitte son attente neutre.
   const declarationsEnEchec = useDeclarationsTvaEnEchec(pme.packId, pme.tenantId, finsDeMois);
-  const deposees = useDeclarationsDeTva();
+  const deposees = useDeclarationsDeTva(pme.tenantId);
   const decimalesEnEchec = useDecimalesEnEchec();
   const entreeEnEchec = declarationsEnEchec || decimalesEnEchec || deposees.isError;
 

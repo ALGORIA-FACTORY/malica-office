@@ -5214,6 +5214,66 @@
   font-size: 16px;
   font-weight: 500;
 }
+[data-surface="comptabilite"] .cb-dos-tva-mois {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[data-surface="comptabilite"] .cb-dos-tva-mois > li + li {
+  border-top: 1px solid var(--cb-ln);
+}
+[data-surface="comptabilite"] .cb-dos-tva-mois > li > button,
+[data-surface="comptabilite"] .cb-dos-tva-mois > li > p {
+  display: flex;
+  width: 100%;
+  min-height: 48px;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--cb-tx);
+  font-size: 15px;
+  text-align: start;
+}
+[data-surface="comptabilite"] .cb-dos-tva-mois > li > :is(button, p) > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+[data-surface="comptabilite"] .cb-dos-tva-mois > li > :is(button, p) > :first-child::first-letter {
+  text-transform: uppercase;
+}
+[data-surface="comptabilite"] .cb-dos-tva-mois > li > p {
+  padding-inline-end: 26px;
+}
+[data-surface="comptabilite"] .cb-dos-tva-mois svg {
+  color: var(--cb-t2);
+}
+[data-surface="comptabilite"] .cb-dos-tva-mois > li > [aria-expanded="true"] {
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-dos-tva-mois > li > [aria-expanded="true"] > svg {
+  transform: rotate(180deg);
+}
+[data-surface="comptabilite"] .cb-dos-tva-corps {
+  display: grid;
+  gap: 12px;
+  padding-block: 2px 14px;
+}
+[data-surface="comptabilite"] .cb-dos-tva-gestes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+[data-surface="comptabilite"] .cb-dos-tva-gestes > .cb-bouton {
+  flex: 1;
+}
+[data-surface="comptabilite"] .cb-dos-tva-lignes {
+  align-self: flex-start;
+  min-height: 32px;
+  color: var(--cb-t2);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 [data-surface="comptabilite"] .cb-dos-briefing {
   width: 100%;
   height: 52px;

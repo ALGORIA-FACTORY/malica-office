@@ -5,19 +5,18 @@
  * Le calcul vient du serveur, sur les seules pièces cochées. La comptabilité confirme ou corrige ;
  * un écart s'explique. Un crédit que Malica ne connaît pas se saisit : aucun zéro n'est inventé.
  */
-import type { MontantsDeTva } from "@malica/socle/ports/repositories";
+import type { MontantsDeTva, TvaADeclarer } from "@malica/socle/ports/repositories";
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
 import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 
 import { CHAMP, ETIQUETTE } from "@/components/malica/dessin-de-fenetre";
+import { useTvaADeclarer } from "@/hooks/use-declarations-de-tva";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { dateEnChiffres, jourLocal, montant, montantASaisir } from "@/lib/lisible";
 import { cn } from "@/lib/utils";
-import { office } from "@/verticals/malica-office/composition";
 
 const OU = "components/malica/montants-de-tva";
 const LIGNES = [
@@ -29,17 +28,30 @@ type Ligne = (typeof LIGNES)[number][0];
 
 const oppose = (v: string) => (v.startsWith("-") ? v.slice(1) : `-${v}`);
 
+interface Saisie {
+  pour: string;
+  montants?: Partial<Record<Ligne, string>>;
+  motif?: string;
+  deposeeLe?: string;
+}
+
 /** Ce que la fenêtre montre et ce qu'elle enverra ; `aEnvoyer` nul : il manque quelque chose. */
 export function useMontantsDeTva(clientId: string, periode: string | null) {
   const { locale } = useI18n();
-  const [saisis, setSaisis] = useState<Partial<Record<Ligne, string>>>({});
-  const [motif, setMotif] = useState("");
-  const [deposeeLe, setDeposeeLe] = useState(() => jourLocal(new Date()));
-  const lecture = useQuery({
-    queryKey: ["tva-a-declarer", clientId, periode],
-    queryFn: () => office().office.tvaADeclarer(clientId, periode!),
-    enabled: periode !== null,
-  });
+  // Ce qui est saisi vaut pour cette déclaration : une autre société ou un autre mois repart du calcul.
+  const pour = `${clientId}/${periode}`;
+  const [saisie, setSaisie] = useState<Saisie>({ pour });
+  const {
+    montants: saisis = {},
+    motif = "",
+    deposeeLe = jourLocal(new Date()),
+  }: Partial<Saisie> = saisie.pour === pour ? saisie : {};
+  const noter = (change: (s: Saisie) => Partial<Saisie>) =>
+    setSaisie((s) => {
+      const ici = s.pour === pour ? s : { pour };
+      return { ...ici, ...change(ici) };
+    });
+  const lecture = useTvaADeclarer(clientId, periode);
   const calcul = lecture.data ?? null;
   const decimales = calcul?.decimales ?? 0;
   const affiche = (l: Ligne) =>
@@ -75,27 +87,22 @@ export function useMontantsDeTva(clientId: string, periode: string | null) {
     lecture,
     calcul,
     affiche,
-    saisir: (l: Ligne, v: string) => setSaisis((s) => ({ ...s, [l]: v })),
+    saisir: (l: Ligne, v: string) => noter((s) => ({ montants: { ...s.montants, [l]: v } })),
     netCalcule: calcul && net(LIGNES.map(([l]) => calcul[l])),
     netDeclare: net(lus),
     complet,
     ecart,
     motif,
-    setMotif,
+    setMotif: (v: string) => noter(() => ({ motif: v })),
     deposeeLe,
-    setDeposeeLe,
+    setDeposeeLe: (v: string) => noter(() => ({ deposeeLe: v })),
     aEnvoyer,
   };
 }
 
 /** Les pièces de la déclaration : combien sont cochées, et lesquelles ne le sont pas. */
-export function PiecesDeLaDeclaration({
-  tva: { calcul },
-}: {
-  tva: ReturnType<typeof useMontantsDeTva>;
-}) {
+export function PiecesDeLaDeclaration({ calcul }: { calcul: TvaADeclarer }) {
   const { t, locale } = useI18n();
-  if (!calcul) return null;
   const cochees = t("cab.tva.cochees", { count: calcul.pieces.length });
   if (calcul.aCocher.length === 0) return <p className="cb-note">{cochees}</p>;
   return (

@@ -1,9 +1,8 @@
 /** Les déclarations de TVA déposées par la comptabilité de la société, et ce qui s'en dit. */
-import type { DeclarationDeTva } from "@malica/socle/ports/repositories";
+import type { DeclarationDeTva, TvaADeclarer } from "@malica/socle/ports/repositories";
 import { moisDecale } from "@malica/socle/exercice";
 import { useQuery } from "@tanstack/react-query";
 
-import { usePme } from "@/components/malica/pme-context";
 import { useI18n } from "@/i18n";
 import { deMois, jourEtMois } from "@/lib/lisible";
 import { sensDuSolde } from "@/lib/sens-du-solde";
@@ -16,11 +15,20 @@ const nomDuMois = (jour: string, locale: string) =>
     new Date(`${jour}T00:00:00Z`),
   );
 
-export function useDeclarationsDeTva() {
-  const { tenantId } = usePme();
+export function useDeclarationsDeTva(tenantId: string, lisible = true) {
   return useQuery<DeclarationDeTva[]>({
     queryKey: ["declarations-de-tva", tenantId],
     queryFn: () => office().office.declarationsDeTva(tenantId),
+    enabled: lisible,
+  });
+}
+
+/** Le calcul d'un mois sur les seules pièces cochées, tel que le serveur le rend. */
+export function useTvaADeclarer(tenantId: string, periode: string | null) {
+  return useQuery<TvaADeclarer>({
+    queryKey: ["tva-a-declarer", tenantId, periode],
+    queryFn: () => office().office.tvaADeclarer(tenantId, periode!),
+    enabled: periode !== null,
   });
 }
 

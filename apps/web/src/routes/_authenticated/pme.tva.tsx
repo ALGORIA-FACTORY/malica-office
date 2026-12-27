@@ -176,7 +176,7 @@ function PmeTva() {
     );
 
   // Déposée, la déclaration donne le chiffre ; avant, le calcul du mois en est l'estimation.
-  const deposees = useDeclarationsDeTva();
+  const deposees = useDeclarationsDeTva(pme.tenantId);
   const decimales = useDecimales();
   const duMois = tvaDuMois(periode, tva?.totals ?? null, deposees.data ?? [], decimales ?? 0);
   const solde = deposees.data ? duMois.solde : null;

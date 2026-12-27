@@ -1,10 +1,10 @@
 /**
- * Le chiffre de TVA d'un mois, côté société (maquette validée le 27 décembre 2026).
+ * Le chiffre de TVA d'un mois, côté société et côté comptabilité (maquette validée le 27 décembre 2026).
  *
  * Avant le dépôt, une estimation : le calcul du mois, moins le crédit que la dernière déclaration du
  * mois d'avant reporte, quand Malica la connaît. Après, les montants déposés, et eux seuls.
  */
-import type { DeclarationDeTva } from "@malica/socle/ports/repositories";
+import type { DeclarationDeTva, Echeance, TvaADeclarer } from "@malica/socle/ports/repositories";
 import { moisDecale } from "@malica/socle/exercice";
 import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
 
@@ -20,6 +20,13 @@ export interface TvaDuMois {
 }
 
 const oppose = (v: string) => (v.startsWith("-") ? v.slice(1) : `-${v}`);
+
+/** Le calcul des pièces cochées, dans la forme que lit `tvaDuMois`. */
+export const tvaDuCalcul = (c: TvaADeclarer) => ({
+  collectee: c.collectee,
+  deductible: c.deductible,
+  solde: sommeDecimale([c.collectee, oppose(c.deductible)], c.decimales),
+});
 
 export function tvaDuMois(
   periode: string,
@@ -51,4 +58,25 @@ export function tvaDuMois(
     solde: credit ? sommeDecimale([calcul.solde, oppose(credit)], decimales) : calcul.solde,
     declaration: null,
   };
+}
+
+/**
+ * Les échéances de TVA à montrer, une par mois : celles de l'année, celles qui attendent encore un
+ * geste, et le mois qui vient. Un mois au calendrier sous deux formes garde celle qui est déposée.
+ */
+export function moisDeTva(
+  echeances: readonly Echeance[],
+  periode: string,
+  moisCourant: string,
+): Array<Echeance & { period: string }> {
+  const parMois = new Map<string, Echeance & { period: string }>();
+  const suivant = moisDecale(moisCourant, -1);
+  for (const e of echeances) {
+    const mois = e.period;
+    if (!e.estTva || !mois || !/^\d{4}-\d{2}$/.test(mois) || mois > suivant) continue;
+    const attend = e.status !== "fait" || e.tvaARevoir !== null;
+    if (mois.slice(0, 4) !== periode.slice(0, 4) && !attend) continue;
+    if (parMois.get(mois)?.status !== "fait") parMois.set(mois, { ...e, period: mois });
+  }
+  return [...parMois.values()].sort((a, b) => a.period.localeCompare(b.period));
 }

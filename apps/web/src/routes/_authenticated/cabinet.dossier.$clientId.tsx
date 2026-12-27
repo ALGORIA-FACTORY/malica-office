@@ -26,11 +26,14 @@ import { DocumentsDeposes } from "@/components/malica/documents-deposes";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { PiecesAReevaluer } from "@/components/malica/reevaluation-a-la-cloture";
 import { EtatDuLivre, type TonDuLivre } from "@/components/malica/page-de-livre";
+import { TvaMoisParMois } from "@/components/malica/tva-mois-par-mois";
 import { EmptyState, MalicaNote } from "@/components/malica/office-ui";
+import { useDeclarationsDeTva, useTvaADeclarer } from "@/hooks/use-declarations-de-tva";
 import { useSyntheseClient } from "@/hooks/use-synthese-client";
 import { useI18n, type MessageKey } from "@/i18n";
 import { libelleDeLAction } from "@/lib/champ-lisible";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { tvaDuCalcul, tvaDuMois } from "@/lib/tva-declaree";
 import { arreteDuCumul } from "@malica/socle/exercice";
 import { sommeDecimale } from "@malica/socle/somme-decimale";
 import { jourLocal, montant } from "@/lib/lisible";
@@ -184,6 +187,10 @@ function CabinetClient() {
   });
 
   const synthese = useSyntheseClient(client, periode);
+  const moisATva =
+    !enArchive && (echeances.data ?? []).some((e) => e.estTva && e.period === periode);
+  const deposees = useDeclarationsDeTva(clientId, dansLePerimetre && !enArchive);
+  const calculDeTva = useTvaADeclarer(clientId, moisATva ? periode : null);
   // La règle de change : la même lecture que sa fenêtre, pour dire sur la carte ce qui vaut.
   const regleDeChange = useQuery({
     queryKey: ["regle-de-change", synthese.pack?.id, clientId, `${periode}-01`, locale],
@@ -268,6 +275,13 @@ function CabinetClient() {
   const devise = client.currency;
   const pnl = synthese.pnl;
   const tva = synthese.tva;
+  // Déposé, le montant déposé ; avant, le calcul des pièces cochées, crédit repris compris.
+  const soldeDeTva = !moisATva
+    ? (tva?.totals.solde ?? null)
+    : calculDeTva.data && deposees.data
+      ? tvaDuMois(periode, tvaDuCalcul(calculDeTva.data), deposees.data, calculDeTva.data.decimales)
+          .solde
+      : null;
   const kpis = [
     {
       key: "ca",
@@ -284,7 +298,7 @@ function CabinetClient() {
     {
       key: "tva",
       label: t("cab.dos.kpi.tva"),
-      value: tva ? montant(tva.totals.solde, locale) : "—",
+      value: soldeDeTva ? montant(soldeDeTva, locale) : "—",
       ctx: t("cab.dos.kpi.tva.ctx"),
     },
     {
@@ -360,9 +374,6 @@ function CabinetClient() {
     if (d === 0) return t("cab.echeances.jour");
     return d < 0 ? t("cab.echeances.jplus", { days: -d }) : t("cab.echeances.jmoins", { days: d });
   };
-  const nomDuMois = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" }).format(
-    new Date(`${periode}-01T00:00:00Z`),
-  );
   const questionsOuvertes = (questions.data ?? []).filter((q) => !q.answer).length;
   const valeursDeChange = regleDeChange.data?.valeurs ?? [];
 
@@ -514,55 +525,17 @@ function CabinetClient() {
         </section>
 
         <div className="flex min-w-0 flex-col gap-4">
-          {/* ---- la TVA du mois ; la déclaration s'arrête dans sa fenêtre (R10) */}
-          <section className="cb-dos-carte">
-            <header className="cb-dos-carte-tete">
-              <h2>{t("cab.dos.tva.titre", { mois: nomDuMois })}</h2>
-              {tva && tva.refused.length > 0 ? (
-                <EtatDuLivre ton="am">{t("cab.dos.tva.aVerifier")}</EtatDuLivre>
-              ) : null}
-            </header>
-            {tva ? (
-              <dl className="cb-dos-tva">
-                <div>
-                  <dt>{t("cab.dos.tva.collectee")}</dt>
-                  <dd className="num">{montant(tva.totals.collectee, locale)}</dd>
-                </div>
-                <div>
-                  <dt>{t("cab.dos.tva.deductible")}</dt>
-                  <dd className="num">{montant(tva.totals.deductible, locale)}</dd>
-                </div>
-                <div data-total="">
-                  <dt>
-                    {tva.totals.solde.startsWith("-")
-                      ? t("cab.dos.tva.credit")
-                      : t("cab.dos.tva.aPayer")}
-                  </dt>
-                  <dd className="num">{montant(tva.totals.solde.replace(/^-/, ""), locale)}</dd>
-                </div>
-                {tva.tva_retenue ? (
-                  <div>
-                    <dt>{t("tva.retenue.enPlus")}</dt>
-                    <dd className="num">{montant(tva.tva_retenue, locale)}</dd>
-                  </div>
-                ) : null}
-              </dl>
-            ) : (
-              <p className="cb-note">
-                {synthese.chargement ? t("common.loading") : t("cab.dos.feux.tva.sans")}
-              </p>
-            )}
-            {synthese.declaration && synthese.pack ? (
-              <button
-                type="button"
-                className="cb-bouton"
-                data-plein=""
-                onClick={() => setFenetre("tva")}
-              >
-                {enArchive ? t("cab.dos.voir") : t("cab.dos.tva.arreter")}
-              </button>
-            ) : null}
-          </section>
+          {/* ---- la TVA, mois par mois : la comptabilité y fixe chaque déclaration */}
+          <TvaMoisParMois
+            key={periode}
+            client={{ id: client.tenantId, nom: client.name }}
+            echeances={echeances.data ?? []}
+            declarations={deposees.data ?? []}
+            periode={periode}
+            moisCourant={moisDuCabinet}
+            enArchive={enArchive}
+            onLignes={synthese.declaration && synthese.pack ? () => setFenetre("tva") : null}
+          />
 
           {/* ---- la règle de change du dossier (R10) */}
           {synthese.pack && !enArchive && valeursDeChange.length > 0 ? (

@@ -21,7 +21,7 @@
 import type { Echeance } from "@malica/socle/ports/repositories";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 
 import { CHAMP, ETIQUETTE } from "@/components/malica/dessin-de-fenetre";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
@@ -81,7 +81,7 @@ export function DeposerUnDocument({
   const noteProposee =
     aSaisir && typeDeNote && (!chemise || typeDeNote.dossier === chemise.code) ? typeDeNote : null;
   const ids = useId();
-  const [cle] = useState(() => crypto.randomUUID());
+  const tentative = useRef({ montants: "", cle: "" });
   const [clientId, setClientId] = useState(clientInitial);
   const [echeanceId, setEcheanceId] = useState<string | null>(echeanceInitiale);
   const [type, setType] = useState("");
@@ -132,11 +132,15 @@ export function DeposerUnDocument({
 
   const deposer = useMutation({
     mutationFn: async () => {
+      // La même clé rend le même dépôt, avec ses montants : corrigés, ils en ouvrent un autre.
+      const montants = JSON.stringify(tvaDuPdf ? tva.aEnvoyer : null);
+      if (tentative.current.montants !== montants)
+        tentative.current = { montants, cle: crypto.randomUUID() };
       const { pieceId } = await office().collab.deposerDocument({
         clientId,
         type: typeChoisi,
         visible: aSaisir || declaration !== null || visible,
-        idempotencyKey: cle,
+        idempotencyKey: tentative.current.cle,
         echeanceId: aSaisir ? null : echeanceId,
         ...(aSaisir ? { aSaisir: true } : {}),
         ...(memeFormulaire.length > 0
@@ -153,6 +157,7 @@ export function DeposerUnDocument({
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["cab-echeances"] }),
         qc.invalidateQueries({ queryKey: ["tva-a-declarer"] }),
+        qc.invalidateQueries({ queryKey: ["declarations-de-tva"] }),
         qc.invalidateQueries({ queryKey: ["documents-deposes", clientId] }),
         ...(aSaisir ? [qc.invalidateQueries({ queryKey: ["cab-queue"] })] : []),
       ]);
@@ -248,7 +253,7 @@ export function DeposerUnDocument({
             </select>
           </label>
         )}
-        {tvaDuPdf ? <PiecesDeLaDeclaration tva={tva} /> : null}
+        {tva.calcul ? <PiecesDeLaDeclaration calcul={tva.calcul} /> : null}
         {noteProposee ? (
           <fieldset className="grid gap-2">
             <legend className={cn(ETIQUETTE, "mb-1")}>{t("cab.depot.justificatif")}</legend>

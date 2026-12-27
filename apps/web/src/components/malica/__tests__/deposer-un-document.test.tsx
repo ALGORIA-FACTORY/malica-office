@@ -22,6 +22,7 @@ const depotOffice = vi.hoisted(() => ({
     collectee: "350.000",
     deductible: "200.000",
     credit: "100.000" as string | null,
+    tvaRetenue: null,
     pieces: ["a", "b"],
     aCocher: [{ pieceId: "c", libelle: "Facture Ksar", jour: "2026-11-04", montant: "119.000" }],
     horsDuCalcul: 0,
@@ -49,12 +50,14 @@ vi.mock("@tanstack/react-query", () => ({
   useMutation: ({
     mutationFn,
     onSuccess,
+    onError,
   }: {
     mutationFn: () => Promise<unknown>;
     onSuccess?: (r: unknown) => Promise<void> | void;
+    onError?: (e: unknown) => void;
   }) => ({
     isPending: false,
-    mutate: () => void mutationFn().then((r) => onSuccess?.(r)),
+    mutate: () => void mutationFn().then((r) => onSuccess?.(r), onError),
   }),
 }));
 vi.mock("@/hooks/use-dossiers", () => ({
@@ -360,6 +363,42 @@ describe("déposer un document", () => {
             },
           }),
         );
+      });
+
+      it("un autre mois repart de son calcul ; des montants corrigés ouvrent un autre dépôt", async () => {
+        const autre = impot("tva-10", "TVA", { estTva: true, period: "2026-10" });
+        const { dialogue, onDepose } = fenetre({ echeances: [...DE_TVA, autre] });
+        const choisir = (value: string) =>
+          fireEvent.change(within(dialogue).getAllByRole("combobox")[1]!, { target: { value } });
+        const deductible = () =>
+          within(dialogue).getByRole("textbox", { name: "TVA déductible" }) as HTMLInputElement;
+        choisir("tva");
+        const calculee = deductible().value;
+        saisir(dialogue, "TVA déductible", "180,5");
+        fireEvent.change(within(dialogue).getByLabelText("Motif"), {
+          target: { value: "Prorata" },
+        });
+        choisir("tva-10");
+        expect(deductible().value).toBe(calculee);
+        expect(within(dialogue).queryByLabelText("Motif")).toBeNull();
+
+        joindre(dialogue);
+        capture.deposerOctets.mockRejectedValueOnce(new Error("coupure"));
+        fireEvent.click(bouton(dialogue));
+        await waitFor(() => expect(within(dialogue).getByRole("alert")).toBeTruthy());
+        fireEvent.click(bouton(dialogue));
+        await waitFor(() => expect(onDepose).toHaveBeenCalled());
+        saisir(dialogue, "TVA déductible", "180,5");
+        fireEvent.change(within(dialogue).getByLabelText("Motif"), {
+          target: { value: "Prorata" },
+        });
+        fireEvent.click(bouton(dialogue));
+        await waitFor(() => expect(collab.deposerDocument).toHaveBeenCalledTimes(3));
+        const cles = collab.deposerDocument.mock.calls.map(
+          (appel) => (appel as unknown as [{ idempotencyKey: string }])[0].idempotencyKey,
+        );
+        expect(cles[1]).toBe(cles[0]);
+        expect(cles[2]).not.toBe(cles[0]);
       });
 
       it("un crédit inconnu se saisit, il n'est pas mis à zéro", () => {
