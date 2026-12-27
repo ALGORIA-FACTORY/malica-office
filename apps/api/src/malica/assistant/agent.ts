@@ -77,6 +77,7 @@ import { journaliserClaude } from "../journal-d-un-appel.ts";
 import { coupeEnRoute } from "../lecture/depense.ts";
 import type { ResultatDuConseilCite } from "../conseil/conseil-cite.ts";
 import { doitEtreRelue } from "../conseil/conseil.ts";
+import { aujourdhuiATunis } from "../conseil/corpus.ts";
 import { lireLaChaine } from "../lecture/designation.ts";
 import {
   Assembleur,
@@ -282,15 +283,6 @@ export interface DossierVerifie {
   societes?: ReadonlyArray<{ id: string; name: string; currency: string }>;
   /** Combien de ses sociétés restent hors d'une comparaison : leur réglage ne laisse rien partir. */
   societesFermees?: number;
-}
-
-function aujourdhuiATunis(maintenant: Date = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Africa/Tunis",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(maintenant);
 }
 
 /** Le dossier est-il le sien, a-t-il une juridiction, le plafond le permet-il. */

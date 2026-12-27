@@ -317,6 +317,60 @@ describe("le geste du conseil cité", () => {
     );
   });
 
+  it("l'encodeur en panne : les mots cherchent seuls ; s'ils ne trouvent rien, la panne remonte", async () => {
+    const enPanne = async () => {
+      throw new Error("encodeur injoignable");
+    };
+    const { api, trace } = baseSimulee(passageDuCas(cas));
+    const poser = (a: AppelApi) =>
+      conseilCite(
+        a,
+        { tenantId: TENANT, question: cas.question, locale: "fr", jour: cas.jour },
+        { client: lecteurFidele(), empreinte: enPanne },
+      );
+    const r = await poser(api);
+    assert.equal(r.refus, false);
+    assert.equal(trace.recherches[0]!["vecteur"], null);
+    // « Je n'ai pas pu chercher » ne se dit pas « le corpus ne dit rien ».
+    await assert.rejects(poser(baseSimulee([]).api), /encodeur injoignable/);
+  });
+
+  it("Claude en panne, l'assistant reçoit le dossier lui-même, repères compris", async () => {
+    const loi = { corpus: "LF-2027", numero: "3", effetLe: "2027-01-01", aVenir: true };
+    const passages = passageDuCas(cas).map((p) => ({
+      ...p,
+      entier: false,
+      lecture: {
+        etat: "en_vigueur",
+        etatDepuis: null,
+        preuve: "édition 2026",
+        changements: [{ ...loi, type: "modifie", portee: null, phrase: "Le taux change." }],
+        notes: [{ corpus: "NC-2020", numero: "2", par: null, articleChangeEnsuite: true }],
+      },
+    }));
+    const { api, trace } = baseSimulee(passages);
+    const r = await conseilCite(
+      api,
+      { tenantId: TENANT, question: cas.question, locale: "fr", jour: cas.jour },
+      {
+        client: {
+          envoyer: async () => {
+            throw new Error("Claude 529 : surcharge");
+          },
+        },
+        empreinte: async () => [0.1],
+        rendreLesPassages: true,
+      },
+    );
+    assert.equal(r.modele, null);
+    assert.equal(trace.journal.length > 0, true);
+    const texte = r.textesRemis?.[0]?.texte ?? "";
+    assert.match(texte, /État : en vigueur \(preuve : édition 2026\)/);
+    assert.match(texte, /Modifié ensuite par LF-2027 art\. 3, effet le 2027-01-01 \(À VENIR/);
+    assert.match(texte, /NC-2020 n° 2 \(l'article a changé après elle\)/);
+    assert.match(texte, /Texte partiel/);
+  });
+
   it("un échec de Claude se journalise, puis remonte", async () => {
     const { api, trace } = baseSimulee(passageDuCas(cas));
     await assert.rejects(

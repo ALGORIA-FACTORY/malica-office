@@ -70,22 +70,47 @@ function valeurDuParametre(
   };
 }
 
-export interface FragmentTrouve {
+/** Ce qu'un texte postérieur a fait à un article, relevé dans la phrase qui le dit. */
+interface ChangementDUnArticle {
   corpus: string;
   numero: string;
-  validFrom: string | null;
-  validTo: string | null;
-  ordinal: number;
-  langue: string;
-  extrait: string;
-  statut: string;
-  abrogePar: string | null;
-  nature: string | null;
-  autorite: string | null;
-  opposableA: string | null;
-  jortReference: string | null;
-  provenance: string;
-  distance: number;
+  type: string;
+  portee: string | null;
+  effetLe: string | null;
+  /** L'effet est postérieur au jour demandé. */
+  aVenir: boolean;
+  phrase: string;
+}
+
+/** Comment lire un article : son état prouvé, ce qui l'a changé, les notes qui le commentent. */
+export interface LectureDUnArticle {
+  etat: string | null;
+  etatDepuis: string | null;
+  preuve: string | null;
+  changements: ChangementDUnArticle[];
+  notes: Array<{
+    corpus: string;
+    numero: string;
+    par: string | null;
+    articleChangeEnsuite: boolean;
+  }>;
+}
+
+/** Pourquoi un texte est dans le dossier sans que la recherche l'ait trouvé. */
+export interface LienDUnPassage {
+  corpus: string;
+  numero: string;
+  /** « change » : il modifie l'article ; « commente » : note qui l'explique ; « fonde » : l'article qu'un autre passage vise. */
+  sens: "change" | "commente" | "fonde";
+  effetLe: string | null;
+  aVenir: boolean;
+}
+
+/** Un texte ouvert en entier, partie par partie. */
+export interface TexteOuvert {
+  passage: PassageTrouve;
+  partie: number;
+  parties: number;
 }
 
 /**
@@ -109,7 +134,8 @@ export interface PassageTrouve {
   opposableA: string | null;
   jortReference: string | null;
   provenance: string;
-  distance: number;
+  /** Absente quand le passage n'a été trouvé que par les mots ou par un lien. */
+  distance: number | null;
   /** Trouvé aussi par les mots de la question (index lexical). */
   parLesMots: boolean;
   /**
@@ -128,6 +154,12 @@ export interface PassageTrouve {
    */
   lacune: boolean;
   reprise: string | null;
+  /** Le texte remis est l'article entier ; sinon, son début et le voisinage de ce qui répond. */
+  entier?: boolean;
+  /** Publié, mais en vigueur seulement après le jour demandé. */
+  aVenir?: boolean;
+  lecture?: LectureDUnArticle | null;
+  lien?: LienDUnPassage | null;
 }
 
 /**
@@ -140,6 +172,57 @@ export interface PassageTrouve {
 const RRF_K = 60;
 /** Combien de candidats chaque classement verse à la fusion. */
 const CANDIDATS_PAR_CLASSEMENT = 60;
+/**
+ * Un fragment sans empreinte n'a pas de distance : rien ne dit qu'il parle du sujet, sinon les
+ * mots. Il entre quand il porte au moins cette part des mots de la question.
+ */
+const PART_DES_MOTS_SANS_EMPREINTE = 0.5;
+/** Si aucun texte n'atteint cette part, ceux qui approchent le mieux placé, jamais sous ce plancher. */
+const PART_DU_MIEUX_PLACE = 0.8;
+const PART_PLANCHER = 0.3;
+/** L'ouverture d'un article pose sa règle ; la suite en détaille les cas. */
+const POIDS_DE_L_OUVERTURE = 1.25;
+/** Jusqu'où un texte déjà publié mais pas encore en vigueur entre dans la recherche. */
+const HORIZON_DES_TEXTES_A_VENIR = "3 months";
+/** La taille d'une partie quand un texte s'ouvre en entier. */
+const CARACTERES_PAR_PARTIE = 24_000;
+
+/** Les textes qui ne valent plus au jour dit ($n) : abrogés ou remplacés, preuve en base. */
+const mortsAu = (jour: string) => `
+  select e.jurisdiction, e.corpus, e.numero from legal.etats e
+   where e.etat in ('abroge', 'remplace')
+     and coalesce(e.effet_le,
+                  make_date(substring(e.preuve_corpus from '\\d{4}$')::int, 1, 1),
+                  '-infinity'::date) <= ${jour}::date`;
+
+function enPassage(r: Record<string, unknown>): PassageTrouve {
+  const nombre = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+  return {
+    corpus: r["corpus"] as string,
+    numero: r["numero"] as string,
+    validFrom: enDate(r["valid_from"]),
+    validTo: enDate(r["valid_to"]),
+    ordreDeLecture: nombre(r["ordre_de_lecture"]),
+    ordinal: Number(r["ordinal"]),
+    langue: r["langue"] as string,
+    texte: r["texte"] as string,
+    entete: (r["entete"] as string | null) ?? null,
+    statut: r["statut"] as string,
+    abrogePar: (r["abroge_par"] as string | null) ?? null,
+    nature: (r["nature"] as string | null) ?? null,
+    autorite: (r["autorite"] as string | null) ?? null,
+    opposableA: (r["opposable_a"] as string | null) || null,
+    jortReference: (r["jort_reference"] as string | null) ?? null,
+    provenance: r["extraction_confiance"] as string,
+    distance: nombre(r["distance"]),
+    parLesMots: Boolean(r["par_les_mots"]),
+    score: Number(r["score"] ?? 0),
+    lacune: Boolean(r["lacune"]),
+    reprise: enDate(r["reprise"]),
+  };
+}
+
+const cleDe = (t: { corpus: string; numero: string }) => `${t.corpus}|${t.numero}`;
 
 /** pg rend une date SQL comme un Date à minuit LOCALE : `toISOString` la
  *  ramènerait en UTC et afficherait la veille. On la rend telle qu'elle est. */
@@ -353,155 +436,6 @@ export const corpus = {
   },
 
   /**
-   * Les fragments les plus proches de la question.
-   *
-   * La requête est celle de `db/corpus/rechercher.mjs`, à l'identique : une
-   * seule formulation de « ce que dit le droit », partagée par l'outil en
-   * ligne de commande et par Malica. Deux formulations divergeraient.
-   *
-   *   `jour`        — l'état du droit à cette date. Une facture de mars 2025
-   *                   se juge sur l'article en vigueur en mars 2025, pas sur
-   *                   celui d'aujourd'hui.
-   *   `historique`  — ajoute les lois de finances aux codes consolidés.
-   *   `doctrine`    — ajoute les notes communes. Elles ne sont PAS de
-   *                   l'histoire : c'est ce que le fisc dit aujourd'hui du
-   *                   texte en vigueur. D'où leur propre commutateur.
-   */
-  async rechercher(
-    db: Requete,
-    input: {
-      vecteur: number[];
-      nb?: number;
-      jour?: string | null;
-      historique?: boolean;
-      doctrine?: boolean;
-    },
-  ): Promise<FragmentTrouve[]> {
-    const vecteur = input.vecteur;
-    if (!Array.isArray(vecteur) || vecteur.length === 0) {
-      throw new Error("corpus.empreinte_absente");
-    }
-    if (vecteur.some((n) => typeof n !== "number" || !Number.isFinite(n))) {
-      throw new Error("corpus.empreinte_invalide");
-    }
-    const nb = Math.min(Math.max(input.nb ?? 6, 1), 20);
-
-    const { rows } = await db.query<Record<string, unknown>>(
-      /*
-       * UNE SEULE VERSION PAR ARTICLE, ET ELLE EST EN VIGUEUR.
-       *
-       * Ce bloc rendait auparavant une version PAR LANGUE, et ne filtrait pas
-       * du tout quand aucune date n'était demandée. Le 4 octobre 2026, la
-       * première question réelle — « le taux de TVA en 2026 » — a reçu
-       * l'article 7 du Code de la TVA dans sa version close le 1er janvier
-       * 2025 : les éditions 2025 et 2026 n'ayant été ingérées qu'en arabe, la
-       * dernière version FRANÇAISE s'arrêtait en 2024, et une question posée
-       * en français la faisait gagner.
-       *
-       * L'arabe fait foi. On ne choisit donc plus par langue : on choisit la
-       * version en vigueur à la date demandée — aujourd'hui par défaut — et
-       * l'on rend le texte tel qu'il existe, fût-il arabe. Malica répond dans
-       * la langue de la personne et dit que sa traduction n'est pas officielle.
-       *
-       * Un conseil fondé sur un article abrogé est pire qu'un silence.
-       */
-      `with derniere as (
-         select distinct on (v.article_id)
-                v.id, v.article_id, v.valid_from, v.valid_to,
-                v.jort_reference, v.extraction_confiance
-           from legal.article_versions v
-          where v.valid_from <= coalesce($4::date, current_date)
-            and (v.valid_to is null or v.valid_to > coalesce($4::date, current_date))
-          order by v.article_id, v.valid_from desc nulls last,
-                   v.version_num desc
-       ),
-       proches as (
-         select distinct on (d.article_id)
-                d.article_id, a.corpus, a.numero, d.valid_from, d.valid_to,
-                a.statut, a.abroge_par, s.libelle as nature, s.autorite,
-                array_to_string(s.opposable_a, ', ') as opposable_a,
-                d.jort_reference, d.extraction_confiance,
-                c.ordinal, c.langue, left(c.texte, 320) as extrait,
-                /*
-                 * Ce corpus DIT-IL le droit en vigueur ?
-                 *
-                 * La marque vit en base, sur le corpus. Avant, on demandait
-                 * « est-ce un code consolidé ? » — ce qui excluait les 43
-                 * conventions fiscales, pourtant en vigueur et supérieures à
-                 * la loi. Un paiement transfrontalier recevait alors une
-                 * réponse de droit interne seul : exacte au regard du code,
-                 * et fausse pour le client.
-                 *
-                 * Un corpus pas encore nommé retombe sur l'ancien test :
-                 * l'ingestion en ajoute, et aucun ne doit disparaître entre
-                 * son arrivée et son nommage.
-                 */
-                coalesce(
-                  n.porte_le_droit,
-                  exists (select 1 from legal.ingestion_queue q
-                           where q.corpus = a.corpus
-                             and q.type_document = 'CODE_CONSOLIDE')
-                ) as consolide,
-                coalesce(s.autorite, 'normative') = 'interpretative' as est_doctrine,
-                c.embedding operator(extensions.<=>) $1::extensions.vector as distance
-           from legal.chunks c
-           join derniere d on d.id = c.article_version_id
-           join legal.articles a on a.id = d.article_id
-           left join legal.sources s on s.code = a.source_code
-           left join legal.corpus_noms n on n.code = a.corpus
-          where c.embedding is not null
-          order by d.article_id, distance
-       )
-       select corpus, numero, valid_from, valid_to, ordinal, langue, extrait,
-              statut, abroge_par, nature, autorite, opposable_a, jort_reference,
-              extraction_confiance, round(distance::numeric, 4) as distance
-         from proches
-        where (consolide and not est_doctrine)
-           or ($5 and est_doctrine)
-           or ($3 and not consolide and not est_doctrine)
-        /*
-         * LE CODE AVANT LA DOCTRINE, TOUJOURS.
-         *
-         * Ce classement ne préférait le texte consolidé que lorsqu'une date
-         * était demandée ; sans date, seule la distance décidait. Le
-         * 4 octobre 2026, « le taux de TVA en 2026 » a donc rendu ONZE notes
-         * communes avant l'article 7 du Code de la TVA — qui arrivait
-         * douzième et tombait hors du filet de six.
-         *
-         * Une note commune dit ce que l'administration pense du texte ; le
-         * code dit le texte. Quand les deux répondent, c'est le texte qui
-         * passe devant — et la note le suit, à sa place.
-         */
-        order by (not consolide)::int, distance limit $2`,
-      [
-        `[${vecteur.join(",")}]`,
-        nb,
-        input.historique ?? false,
-        input.jour ?? null,
-        input.doctrine ?? false,
-      ],
-    );
-
-    return rows.map((r) => ({
-      corpus: r["corpus"] as string,
-      numero: r["numero"] as string,
-      validFrom: enDate(r["valid_from"]),
-      validTo: enDate(r["valid_to"]),
-      ordinal: Number(r["ordinal"]),
-      langue: r["langue"] as string,
-      extrait: r["extrait"] as string,
-      statut: r["statut"] as string,
-      abrogePar: (r["abroge_par"] as string | null) ?? null,
-      nature: (r["nature"] as string | null) ?? null,
-      autorite: (r["autorite"] as string | null) ?? null,
-      opposableA: (r["opposable_a"] as string | null) || null,
-      jortReference: (r["jort_reference"] as string | null) ?? null,
-      provenance: r["extraction_confiance"] as string,
-      distance: Number(r["distance"]),
-    }));
-  },
-
-  /**
    * La recherche HYBRIDE du conseil cité : les vecteurs ET les mots.
    *
    * ====================================================== POURQUOI LES DEUX
@@ -531,22 +465,31 @@ export const corpus = {
   async rechercherHybride(
     db: Requete,
     input: {
-      vecteur: number[];
+      /** L'empreinte de la question ; nulle quand l'encodeur ne répond pas : les mots cherchent seuls. */
+      vecteur: number[] | null;
       /** Les mots de la question, déjà réduits (voir `motsDeRecherche`). */
       mots: string[];
+      /** La question entière : les sujets à plusieurs mots et les textes nommés s'y lisent. */
+      question?: string;
       jour: string;
       nb: number;
       distanceMax: number;
       distanceMaxMots: number;
       /** Les numéros d'article que la personne a écrits (« article 52 »). */
       numeros?: string[];
+      /** La juridiction du dossier : sans elle, ni état ni lien (R4, aucun défaut). */
+      jurisdiction?: string;
+      /** Combien de textes liés s'ajoutent aux passages trouvés. */
+      liensMax?: number;
+      /** La longueur du dossier remis au modèle ; elle décide des articles rendus en entier. */
+      caracteresMax?: number;
     },
   ): Promise<PassageTrouve[]> {
     const vecteur = input.vecteur;
-    if (!Array.isArray(vecteur) || vecteur.length === 0) {
+    if (vecteur !== null && (!Array.isArray(vecteur) || vecteur.length === 0)) {
       throw new Error("corpus.empreinte_absente");
     }
-    if (vecteur.some((n) => typeof n !== "number" || !Number.isFinite(n))) {
+    if (vecteur?.some((n) => typeof n !== "number" || !Number.isFinite(n))) {
       throw new Error("corpus.empreinte_invalide");
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.jour ?? "")) throw new Error("corpus.jour_invalide");
@@ -556,23 +499,36 @@ export const corpus = {
       .map((m) => m.replace(/["'():&|!<>*]/g, " ").trim())
       .filter((m) => m.length > 0)
       .slice(0, 16);
-    // « a or b or c » : websearch_to_tsquery sait l'union, et une question
-    // entière ne contient jamais TOUS ses mots dans un même fragment.
-    const requeteMots = mots.join(" or ");
     const numeros = (Array.isArray(input.numeros) ? input.numeros : [])
       .filter((n) => typeof n === "string" && n.trim().length > 0)
       .slice(0, 8);
 
+    // « l'article 13 bis » désigne un numéro, pas un sujet.
+    const motsDuNumero = new Set(
+      numeros.length > 0
+        ? ["article", "articles", ...numeros.flatMap((n) => n.toLowerCase().split(/\s+/))]
+        : [],
+    );
+    const question = (input.question ?? mots.join(" ")).slice(0, 2000);
+
     const { rows } = await db.query<Record<string, unknown>>(
       `with derniere as (
-         select distinct on (v.article_id)
-                v.id, v.article_id, v.valid_from, v.valid_to,
-                v.jort_reference, v.extraction_confiance, false as lacune,
+         /*
+          * Une édition par article, mais dans CHACUNE de ses langues : la loi de finances 2026 a son
+          * texte arabe et sa traduction, de même date. N'en garder qu'une cacherait l'autre à la
+          * question posée dans sa langue ; un_par_article n'en remet ensuite qu'une.
+          */
+         select distinct on (e.article_id, e.langue)
+                e.id, e.article_id, e.valid_from, e.valid_to,
+                e.jort_reference, e.extraction_confiance, false as lacune,
                 null::date as reprise
-           from legal.article_versions v
-          where v.valid_from <= $3::date
-            and (v.valid_to is null or v.valid_to > $3::date)
-          order by v.article_id, v.valid_from desc nulls last, v.version_num desc
+           from (select v.*, v.texte_ar is null as langue,
+                        max(v.valid_from) over (partition by v.article_id) as derniere_edition
+                   from legal.article_versions v
+                  where v.valid_from <= $3::date
+                    and (v.valid_to is null or v.valid_to > $3::date)) e
+          where e.valid_from = e.derniere_edition
+          order by e.article_id, e.langue, e.version_num desc
        ),
        /*
         * LES LACUNES : un article qui a une version AVANT le jour et une
@@ -595,46 +551,148 @@ export const corpus = {
                          where s.article_id = v.article_id and s.valid_from > $3::date)
           order by v.article_id, v.valid_from desc, v.version_num desc
        ),
-       versions as (select * from derniere union all select * from lacunes),
+       /*
+        * LES TEXTES À VENIR : la loi de finances de l'année qui vient est votée et publiée avant
+        * d'entrer en vigueur. Qui prépare janvier doit la trouver en décembre ; sa date
+        * d'application l'accompagne. Seulement les articles qui n'ont rien d'autre au jour dit.
+        */
+       a_venir as (
+         select distinct on (v.article_id, v.texte_ar is null)
+                v.id, v.article_id, v.valid_from, v.valid_to,
+                v.jort_reference, v.extraction_confiance, false as lacune, null::date as reprise
+           from legal.article_versions v
+          where v.valid_from > $3::date
+            and v.valid_from <= $3::date + interval '${HORIZON_DES_TEXTES_A_VENIR}'
+            and not exists (select 1 from legal.article_versions a
+                             where a.article_id = v.article_id and a.valid_from <= $3::date)
+          order by v.article_id, v.texte_ar is null, v.valid_from, v.version_num desc
+       ),
+       versions as (
+         select * from derniere union all select * from lacunes union all select * from a_venir
+       ),
+       morts as (${mortsAu("$3")}),
+       -- Les sujets de la question : chacun sous toutes ses formes, français, arabe et sigle.
+       sujets as (select * from legal.sujets_de_la_question($9, $2, $8::text[])),
+       fragments as (
+         select c.*, d.article_id, d.valid_from, d.valid_to, d.jort_reference,
+                d.extraction_confiance, d.lacune, d.reprise,
+                a.jurisdiction, a.corpus, a.numero, a.statut, a.abroge_par, a.source_code
+           from legal.chunks c
+           join versions d on d.id = c.article_version_id
+           join legal.articles a on a.id = d.article_id
+          -- Un texte abrogé ou remplacé n'entre que si la personne le demande par son numéro.
+          where a.numero = any($7::text[])
+             or not exists (select 1 from morts m
+                             where m.jurisdiction = a.jurisdiction and m.corpus = a.corpus
+                               and m.numero = a.numero)
+       ),
+       touches as materialized (
+         select f.id, m.n from sujets m join fragments f on f.langue <> 'ar' and f.recherche @@ m.fr
+         union all
+         select f.id, m.n from sujets m join fragments f on f.langue = 'ar' and f.recherche_ar @@ m.ar
+       ),
+       /*
+        * LE POIDS D'UN MOT : sa rareté dans le corpus. « taux » est partout et ne désigne rien ;
+        * « avocat » est dans quelques textes et désigne le sujet. Un mot introuvable ne pèse pas.
+        */
+       poids as (
+         select n, ln(1 + (select count(*) from fragments)::numeric / count(distinct id)) as p
+           from touches group by n
+       ),
+       /*
+        * Un mot qui n'existe que dans une langue ne pénalise qu'à moitié les textes de l'autre :
+        * une question en arabe doit trouver l'article qui n'a que son texte français.
+        */
+       par_langue as (
+         select f.langue = 'ar' as arabe, sum(p.p) as total
+           from (select distinct t.n, k.langue from touches t join fragments k on k.id = t.id) f
+           join poids p on p.n = f.n group by f.langue = 'ar'
+       ),
+       par_les_mots as (
+         select t.id, sum(p.p) / avg((l.total + (select sum(p) from poids)) / 2) as part
+           from touches t join poids p on p.n = t.n
+           join fragments f on f.id = t.id
+           join par_langue l on l.arabe = (f.langue = 'ar')
+          group by t.id
+       ),
+       seuil as (
+         select greatest(least(${PART_DES_MOTS_SANS_EMPREINTE}, ${PART_DU_MIEUX_PLACE} * max(part)),
+                         ${PART_PLANCHER}) as part
+           from par_les_mots
+       ),
+       -- Deux sujets de la question écrits l'un près de l'autre : « le taux de l'impôt sur les
+       -- sociétés » dit la règle, un article qui cite les deux à dix lignes d'écart ne la dit pas.
+       couples as (
+         select a.fr && b.fr as fr, a.ar && b.ar as ar
+           from sujets a join sujets b on b.n > a.n
+          where numnode(a.fr) > 0 and numnode(b.fr) > 0
+       ),
+       -- Le texte que la personne nomme : « le code de la TVA », « la loi de finances 2026 ».
+       nommes as (
+         select n.code from legal.corpus_noms n
+          where to_tsvector('french'::regconfig, $2 || ' ' || coalesce((
+                  select string_agg(g.terme_fr, ' ') from legal.glossaire g
+                   where g.jurisdiction = $9 and g.sigle is not null
+                     and to_tsvector('simple'::regconfig, lower($2))
+                           @@ plainto_tsquery('simple'::regconfig, lower(g.sigle))), ''))
+                @@ plainto_tsquery('french'::regconfig, n.nom_fr)
+             or to_tsvector('simple'::regconfig, legal.squelette_ar($2))
+                @@ plainto_tsquery('simple'::regconfig, nullif(legal.squelette_ar(n.nom_ar), ''))
+             or to_tsvector('simple'::regconfig, lower($2))
+                @@ plainto_tsquery('simple'::regconfig, lower(n.code))
+       ),
        candidats as (
-         select c.id, c.article_version_id, d.article_id, a.corpus, a.numero, d.valid_from,
-                d.valid_to, d.lacune, d.reprise,
-                a.statut, a.abroge_par, s.libelle as nature, s.autorite,
+         select c.id, c.article_version_id, c.article_id, c.corpus, c.numero, c.valid_from,
+                c.valid_to, c.lacune, c.reprise,
+                c.statut, c.abroge_par, s.libelle as nature, s.autorite,
                 array_to_string(s.opposable_a, ', ') as opposable_a,
-                d.jort_reference, d.extraction_confiance,
-                c.ordinal, c.langue,
+                c.jort_reference, c.extraction_confiance,
+                c.ordinal, c.langue, c.recherche, c.recherche_ar,
                 coalesce(
                   n.porte_le_droit,
                   exists (select 1 from legal.ingestion_queue q
-                           where q.corpus = a.corpus and q.type_document = 'CODE_CONSOLIDE')
+                           where q.corpus = c.corpus and q.type_document = 'CODE_CONSOLIDE')
                 ) as consolide,
                 -- L'ordre de lecture, en base : celui du corpus s'il en a un
                 -- (un code consolidé), sinon celui de la nature du texte.
                 coalesce(n.ordre_de_lecture, s.ordre_de_lecture) as ordre_de_lecture,
-                -- Le numéro que la personne a écrit elle-même.
-                a.numero = any($7::text[]) as ecrit,
-                c.embedding operator(extensions.<=>) $1::extensions.vector as distance,
-                case when $2 = '' then 0
-                     else ts_rank_cd('{0.1, 0.2, 0.4, 1.0}', c.recherche,
-                            websearch_to_tsquery(
-                              case when c.langue = 'ar' then 'simple'::regconfig
-                                   else 'french'::regconfig end, $2))
-                end as rang_mots
-           from legal.chunks c
-           join versions d on d.id = c.article_version_id
-           join legal.articles a on a.id = d.article_id
-           left join legal.sources s on s.code = a.source_code
-           left join legal.corpus_noms n on n.code = a.corpus
-          where c.embedding is not null
+                -- Le numéro que la personne a écrit elle-même, et le texte qu'elle nomme.
+                c.numero = any($7::text[]) as ecrit,
+                exists (select 1 from nommes x where x.code = c.corpus) as nomme,
+                c.embedding operator(extensions.<=>) $1::extensions.vector as distance
+           from fragments c
+           left join legal.sources s on s.code = c.source_code
+           left join legal.corpus_noms n on n.code = c.corpus
        ),
        par_vecteur as (
          select id, row_number() over (order by distance) as rang
-           from candidats order by distance limit ${CANDIDATS_PAR_CLASSEMENT}
+           from candidats where distance is not null order by distance limit ${CANDIDATS_PAR_CLASSEMENT}
+       ),
+       -- Sans distance pour départager, il faut assez de mots de la question ; ou l'article nommé.
+       designes as (
+         select k.id, k.ecrit and k.nomme as exact, coalesce(m.part, 0) as rang_mots,
+                k.ordre_de_lecture, k.ordinal
+           from candidats k left join par_les_mots m on m.id = k.id
+          where (m.id is not null
+                 and (k.distance is not null or k.ecrit or m.part >= (select part from seuil)))
+             or (k.ecrit and k.nomme)
+       ),
+       -- Seuls les fragments en tête se départagent par la proximité de leurs mots.
+       en_tete as (
+         select d.*, d.rang_mots
+                  * (1 + coalesce(case when k.langue = 'ar'
+                       then (select sum(ts_rank_cd('{1,0,0,0}', k.recherche_ar, c.ar, 32)) from couples c)
+                       else (select sum(ts_rank_cd('{1,0,0,0}', k.recherche, c.fr, 32)) from couples c)
+                     end, 0))
+                  * case when k.ordinal = 1 then ${POIDS_DE_L_OUVERTURE} else 1 end as fin
+           from (select * from designes
+                  order by exact desc, rang_mots desc, ordre_de_lecture, ordinal
+                  limit ${CANDIDATS_PAR_CLASSEMENT * 10}) d
+           join candidats k on k.id = d.id
        ),
        par_mots as (
-         select id, row_number() over (order by rang_mots desc) as rang
-           from candidats where rang_mots > 0
-          order by rang_mots desc limit ${CANDIDATS_PAR_CLASSEMENT}
+         select id, row_number() over (order by exact desc, fin desc) as rang
+           from en_tete order by exact desc, fin desc limit ${CANDIDATS_PAR_CLASSEMENT}
        ),
        /*
         * LE TROISIÈME CLASSEMENT : les textes qui se lisent d'abord. La
@@ -646,12 +704,14 @@ export const corpus = {
         * On classe donc à part les passages du premier ordre de lecture
         * arrêté en base (le code consolidé), par distance, et ce classement
         * vote comme les deux autres. Aucun seuil n'est levé pour autant.
+        * Sans distance (l'encodeur ne répond pas), les mots tiennent ce rang.
         */
        par_ordre as (
-         select id, row_number() over (order by distance) as rang
-           from candidats
-          where ordre_de_lecture = (select min(ordre_de_lecture) from candidats)
-          order by distance limit ${CANDIDATS_PAR_CLASSEMENT}
+         select k.id, row_number() over (order by k.distance, m.fin desc) as rang
+           from candidats k left join en_tete m on m.id = k.id
+          where (k.distance is not null or m.id is not null)
+            and k.ordre_de_lecture = (select min(ordre_de_lecture) from candidats)
+          order by k.distance, m.fin desc limit ${CANDIDATS_PAR_CLASSEMENT}
        ),
        fusion as (
          select k.*, pm.rang is not null as par_les_mots,
@@ -660,13 +720,18 @@ export const corpus = {
                   + coalesce(1.0 / (${RRF_K} + po.rang), 0)
                   + case when k.consolide then 0.002 else 0 end
                   -- Un numéro écrit par la personne départage à score voisin.
-                  + case when k.ecrit then 0.01 else 0 end as score
+                  + case when k.ecrit then 0.01 else 0 end
+                  -- Le numéro ET son texte : « l'article 13 bis du code de la TVA » se rend d'abord.
+                  + case when k.ecrit and k.nomme then 0.1 when k.nomme then 0.02 else 0 end
+                  as score
            from candidats k
            left join par_vecteur pv on pv.id = k.id
            left join par_mots pm on pm.id = k.id
            left join par_ordre po on po.id = k.id
           where (pv.rang is not null or pm.rang is not null or po.rang is not null)
-            and (k.distance <= $5
+            and (k.distance is null
+                 or k.distance <= $5
+                 or (k.ecrit and k.nomme)
                  or ((pm.rang is not null or po.rang is not null or k.ecrit)
                      and k.distance <= $6))
        ),
@@ -691,6 +756,8 @@ export const corpus = {
                 where x.article_version_id = r.article_version_id
                   and (x.ordinal = 1 or x.ordinal between r.ordinal - 1 and r.ordinal + 1)
               ) as texte,
+              (select coalesce(v.texte_ar, v.texte_fr) from legal.article_versions v
+                where v.id = r.article_version_id) as texte_entier,
               (select x.entete from legal.chunks x where x.id = r.id) as entete,
               r.statut, r.abroge_par, r.nature, r.autorite, r.opposable_a, r.jort_reference,
               r.extraction_confiance, round(r.distance::numeric, 4) as distance,
@@ -699,38 +766,325 @@ export const corpus = {
          from retenus r
         order by r.score desc, r.distance`,
       [
-        `[${vecteur.join(",")}]`,
-        requeteMots,
+        vecteur ? `[${vecteur.join(",")}]` : null,
+        question,
         input.jour,
         nb,
         input.distanceMax,
         input.distanceMaxMots,
         numeros,
+        mots.filter((m) => !motsDuNumero.has(m)),
+        input.jurisdiction ?? null,
       ],
     );
 
-    return rows.map((r) => ({
-      corpus: r["corpus"] as string,
-      numero: r["numero"] as string,
-      validFrom: enDate(r["valid_from"]),
-      validTo: enDate(r["valid_to"]),
-      ordreDeLecture: r["ordre_de_lecture"] === null ? null : Number(r["ordre_de_lecture"]),
-      ordinal: Number(r["ordinal"]),
-      langue: r["langue"] as string,
-      texte: r["texte"] as string,
-      entete: (r["entete"] as string | null) ?? null,
-      statut: r["statut"] as string,
-      abrogePar: (r["abroge_par"] as string | null) ?? null,
-      nature: (r["nature"] as string | null) ?? null,
-      autorite: (r["autorite"] as string | null) ?? null,
-      opposableA: (r["opposable_a"] as string | null) || null,
-      jortReference: (r["jort_reference"] as string | null) ?? null,
-      provenance: r["extraction_confiance"] as string,
-      distance: Number(r["distance"]),
-      parLesMots: Boolean(r["par_les_mots"]),
-      score: Number(r["score"]),
-      lacune: Boolean(r["lacune"]),
-      reprise: enDate(r["reprise"]),
-    }));
+    const liensMax = Math.max(Math.trunc(input.liensMax ?? 0), 0);
+    const passages = remettreEnEntier(rows, partDesPassages(input.caracteresMax, nb, liensMax));
+    if (!input.jurisdiction || passages.length === 0) return passages;
+    return suivreLesLiens(db, {
+      passages,
+      jurisdiction: input.jurisdiction,
+      jour: input.jour,
+      liensMax,
+      caracteres: (input.caracteresMax ?? 0) - longueur(passages),
+    });
+  },
+
+  /**
+   * UN texte du corpus, en entier : l'article dans la version qui vaut au jour dit, avec son état,
+   * ce qui l'a changé et les notes qui le commentent. Un texte trop long pour un seul message
+   * s'ouvre par parties, sans rien perdre : `parties` dit combien il en reste.
+   *
+   * L'article qui n'entre en vigueur que plus tard s'ouvre aussi ; sa date le dit.
+   */
+  async ouvrirLeTexte(
+    db: Requete,
+    input: { jurisdiction: string; corpus: string; numero: string; jour: string; partie?: number },
+  ): Promise<TexteOuvert | null> {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.jour ?? "")) throw new Error("corpus.jour_invalide");
+    const [ouvert] = await lireLesTextes(db, [input], input.jurisdiction, input.jour);
+    if (!ouvert) return null;
+    const parties = Math.max(Math.ceil(ouvert.texte.length / CARACTERES_PAR_PARTIE), 1);
+    const partie = Math.min(Math.max(Math.trunc(input.partie ?? 1), 1), parties);
+    const [lu] = await poserLaLecture(db, [ouvert], input.jurisdiction, input.jour);
+    const texte = ouvert.texte.slice(
+      (partie - 1) * CARACTERES_PAR_PARTIE,
+      partie * CARACTERES_PAR_PARTIE,
+    );
+    return { passage: { ...lu!, texte, entier: parties === 1 }, partie, parties };
   },
 };
+
+const longueur = (passages: readonly PassageTrouve[]) =>
+  passages.reduce((n, p) => n + p.texte.length, 0);
+
+/** La part du dossier qui revient aux passages trouvés ; le reste est aux textes liés. */
+const partDesPassages = (caracteresMax: number | undefined, nb: number, liensMax: number) =>
+  ((caracteresMax ?? 0) * nb) / (nb + liensMax);
+
+/**
+ * L'ARTICLE ENTIER D'ABORD. Un article se lit avec ses exceptions, et l'exception est souvent dans
+ * le dernier alinéa. Tant que la part du dossier le permet, le meilleur passage d'abord, on remet
+ * l'article complet ; au-delà, son début et le voisinage de ce qui répond.
+ */
+function remettreEnEntier(rows: Array<Record<string, unknown>>, part: number): PassageTrouve[] {
+  const extraits = rows.map((r) => String(r["texte"] ?? "").length);
+  let reste = part - extraits.reduce((n, l) => n + l, 0);
+  return rows.map((r, i) => {
+    const passage = enPassage(r);
+    const entier = (r["texte_entier"] as string | null) ?? "";
+    const surplus = entier.length - extraits[i]!;
+    if (!entier || surplus > reste) return { ...passage, entier: false };
+    reste -= Math.max(surplus, 0);
+    return { ...passage, texte: entier, entier: true };
+  });
+}
+
+/** La version de chaque texte qui vaut au jour dit, sinon la prochaine à entrer en vigueur. */
+async function lireLesTextes(
+  db: Requete,
+  textes: ReadonlyArray<{ corpus: string; numero: string }>,
+  jurisdiction: string,
+  jour: string,
+): Promise<PassageTrouve[]> {
+  if (textes.length === 0) return [];
+  const { rows } = await db.query<Record<string, unknown>>(
+    `select distinct on (d.place)
+            a.corpus, a.numero, v.valid_from, v.valid_to, 1 as ordinal,
+            case when v.texte_ar is null then 'fr' else 'ar' end as langue,
+            coalesce(v.texte_ar, v.texte_fr) as texte, null as entete,
+            a.statut, a.abroge_par, s.libelle as nature, s.autorite,
+            array_to_string(s.opposable_a, ', ') as opposable_a,
+            v.jort_reference, v.extraction_confiance, null as distance,
+            false as par_les_mots, 0 as score, false as lacune, null::date as reprise,
+            coalesce(n.ordre_de_lecture, s.ordre_de_lecture) as ordre_de_lecture
+       from unnest($1::text[], $2::text[]) with ordinality as d(corpus, numero, place)
+       join legal.articles a on a.jurisdiction = $3 and a.corpus = d.corpus
+                            and lower(a.numero) = lower(d.numero)
+       join legal.article_versions v on v.article_id = a.id
+       left join legal.sources s on s.code = a.source_code
+       left join legal.corpus_noms n on n.code = a.corpus
+      where coalesce(v.texte_ar, v.texte_fr) is not null
+        and (v.valid_to is null or v.valid_to > $4::date)
+      -- En vigueur avant « à venir » ; la plus récente des premières, la plus proche des secondes.
+      order by d.place, (v.valid_from > $4::date),
+               case when v.valid_from > $4::date then v.valid_from - $4::date
+                    else $4::date - v.valid_from end,
+               v.version_num desc`,
+    [textes.map((t) => t.corpus), textes.map((t) => t.numero), jurisdiction, jour],
+  );
+  return rows.map((r) => ({ ...enPassage(r), entier: true }));
+}
+
+/** Pose sur chaque passage son état prouvé, ses changements postérieurs et ses notes. */
+async function poserLaLecture(
+  db: Requete,
+  passages: readonly PassageTrouve[],
+  jurisdiction: string,
+  jour: string,
+): Promise<PassageTrouve[]> {
+  if (passages.length === 0) return [];
+  const { rows } = await db.query<Record<string, unknown>>(
+    `select corpus, numero, etat, etat_depuis, preuve, changements, notes
+       from legal.lecture_des_articles($1, $2::text[], $3::text[], $4::int[], $5::date)`,
+    [
+      jurisdiction,
+      passages.map((p) => p.corpus),
+      passages.map((p) => p.numero),
+      passages.map((p) => (p.validFrom ? Number(p.validFrom.slice(0, 4)) : null)),
+      jour,
+    ],
+  );
+  const lectures = new Map(
+    rows.map((r) => [
+      cleDe({ corpus: r["corpus"] as string, numero: r["numero"] as string }),
+      {
+        etat: (r["etat"] as string | null) ?? null,
+        etatDepuis: enDate(r["etat_depuis"]),
+        preuve: (r["preuve"] as string | null) ?? null,
+        changements: r["changements"] as ChangementDUnArticle[],
+        notes: r["notes"] as LectureDUnArticle["notes"],
+      } satisfies LectureDUnArticle,
+    ]),
+  );
+  return passages.map((p) => {
+    const lecture = lectures.get(cleDe(p)) ?? null;
+    const aVenir = p.validFrom !== null && p.validFrom > jour;
+    return { ...p, ...statutLu(p, lecture), aVenir, lecture };
+  });
+}
+
+/**
+ * L'ÉTAT PROUVÉ L'EMPORTE SUR LE STATUT DE L'INGESTION. L'ingestion notait « abrogé » dès que le
+ * mot paraissait dans le texte : l'article qui fixe le taux de l'impôt sur les sociétés l'était pour
+ * un seul alinéa. L'état se prouve article par article ; à défaut de preuve, le statut reste.
+ */
+function statutLu(p: PassageTrouve, lecture: LectureDUnArticle | null) {
+  switch (lecture?.etat) {
+    case "en_vigueur":
+    case "en_vigueur_partiel":
+      return { statut: "en_vigueur", abrogePar: null };
+    case "a_verifier":
+      return p.statut === "abroge" ? { statut: "indetermine", abrogePar: null } : {};
+    case "abroge":
+    case "remplace":
+      return { statut: "abroge" };
+    default:
+      return {};
+  }
+}
+
+interface LienASuivre {
+  cible: { corpus: string; numero: string };
+  lien: LienDUnPassage;
+}
+
+/** Le premier passage pèse un peu plus que le suivant, pas dix fois plus. */
+const AMORTI_DU_RANG = 4;
+/** L'article du code en vigueur passe devant la loi de finances qui l'a modifié un jour. */
+const POIDS_DU_CODE = 3;
+/** Une note explique la règle, elle ne la fait pas : elle pèse la moitié d'un lien vers la loi. */
+const POIDS_D_UNE_NOTE = 0.5;
+/** Les notes les plus récentes d'un article : l'article 52 en a vingt-deux. */
+const NOTES_PAR_ARTICLE = 2;
+/** La part des liens qui part des passages ; le reste va aux lois qui ont changé les articles atteints. */
+const PART_DU_PREMIER_PAS = 0.6;
+
+function pousserLesChangements(
+  p: PassageTrouve,
+  force: number,
+  pousser: (cible: LienASuivre["cible"], lien: LienDUnPassage, poids: number) => void,
+) {
+  for (const c of p.lecture?.changements ?? [])
+    pousser(
+      { corpus: c.corpus, numero: c.numero },
+      { corpus: p.corpus, numero: p.numero, sens: "change", effetLe: c.effetLe, aVenir: c.aVenir },
+      force,
+    );
+}
+
+/**
+ * SUIVRE LES LIENS, comme le fait un fiscaliste : de l'article vers la loi qui l'a changé et la
+ * note qui l'explique ; de la loi de finances ou de la note vers l'article du code qu'elle vise.
+ *
+ * Les liens viennent de la base, chacun avec la phrase officielle qui le prouve ; `liensMax` borne
+ * leur nombre. Un texte abrogé ne s'ajoute pas par un lien.
+ */
+async function suivreLesLiens(
+  db: Requete,
+  input: {
+    passages: PassageTrouve[];
+    jurisdiction: string;
+    jour: string;
+    liensMax: number;
+    caracteres: number;
+  },
+): Promise<PassageTrouve[]> {
+  const { jurisdiction, jour } = input;
+  const passages = await poserLaLecture(db, input.passages, jurisdiction, jour);
+  if (input.liensMax === 0) return passages;
+
+  const { rows: vises } = await db.query<{
+    corpus: string;
+    numero: string;
+    cible_corpus: string;
+    cible_numero: string;
+    consolide: boolean;
+    effet_le: unknown;
+  }>(
+    `select d.corpus, d.numero, l.cible_corpus, l.cible_numero, l.effet_le,
+            coalesce(n.porte_le_droit, false) as consolide
+       from unnest($2::text[], $3::text[]) as d(corpus, numero)
+       join lateral (
+         select r.cible_corpus, r.cible_numero, max(r.effet_le) as effet_le
+           from legal.relations r
+          where r.jurisdiction = $1 and r.source_corpus = d.corpus and r.source_numero = d.numero
+            and r.type <> 'cite'
+          group by r.cible_corpus, r.cible_numero
+         union
+         select g.corpus, g.numero, null::date
+           from legal.guide_de_lecture g
+          where g.jurisdiction = $1 and g.note_corpus = d.corpus and g.note_numero = d.numero
+       ) l on true
+       left join legal.corpus_noms n on n.code = l.cible_corpus
+      where not exists (select 1 from (${mortsAu("$4")}) m
+                         where m.jurisdiction = $1 and m.corpus = l.cible_corpus
+                           and m.numero = l.cible_numero)
+      order by l.cible_corpus, l.cible_numero`,
+    [jurisdiction, passages.map((p) => p.corpus), passages.map((p) => p.numero), jour],
+  );
+
+  /*
+   * LES LIENS VOTENT. Chaque passage pousse les textes auxquels il est lié, d'autant plus fort qu'il
+   * répond bien : l'article du code que trois notes trouvées commentent passe devant celui qu'une
+   * seule effleure. Un passage qui vise dix textes partage sa voix entre eux. Le code consolidé,
+   * qui dit le droit d'aujourd'hui, pèse plus que la loi de finances qui l'a écrit un jour.
+   */
+  const candidats = new Map<string, LienASuivre & { poids: number }>();
+  const presents = new Set(passages.map(cleDe));
+  const pousser = (cible: LienASuivre["cible"], lien: LienDUnPassage, poids: number) => {
+    const cle = cleDe(cible);
+    if (presents.has(cle)) return;
+    const connu = candidats.get(cle);
+    if (connu) connu.poids += poids;
+    else candidats.set(cle, { cible, lien, poids });
+  };
+  passages.forEach((p, rang) => {
+    const force = 1 / (rang + AMORTI_DU_RANG);
+    const de = { corpus: p.corpus, numero: p.numero };
+    pousserLesChangements(p, force, pousser);
+    const siens = vises.filter((v) => v.corpus === p.corpus && v.numero === p.numero);
+    for (const v of siens)
+      pousser(
+        { corpus: v.cible_corpus, numero: v.cible_numero },
+        { ...de, sens: "fonde", effetLe: enDate(v.effet_le), aVenir: false },
+        (force * (v.consolide ? POIDS_DU_CODE : 1)) / Math.sqrt(siens.length),
+      );
+    for (const n of (p.lecture?.notes ?? []).slice(0, NOTES_PAR_ARTICLE))
+      pousser(
+        { corpus: n.corpus, numero: n.numero },
+        { ...de, sens: "commente", effetLe: null, aVenir: false },
+        force * POIDS_D_UNE_NOTE,
+      );
+  });
+
+  const lus: PassageTrouve[] = [];
+  const suivre = async (combien: number) => {
+    const choisis = [...candidats.values()].sort((a, b) => b.poids - a.poids).slice(0, combien);
+    const textes = await lireLesTextes(
+      db,
+      choisis.map((c) => c.cible),
+      jurisdiction,
+      jour,
+    );
+    const nouveaux = (await poserLaLecture(db, textes, jurisdiction, jour)).map((p) => ({
+      ...p,
+      lien: candidats.get(cleDe(p))?.lien ?? null,
+    }));
+    for (const c of choisis) {
+      candidats.delete(cleDe(c.cible));
+      presents.add(cleDe(c.cible));
+    }
+    lus.push(...nouveaux);
+    return nouveaux;
+  };
+  // Un second pas : l'article atteint par une note a pu être changé depuis. Cette loi-là prime sur
+  // tout autre lien, sinon la réponse s'arrêterait à une règle déjà remplacée.
+  const premiers = await suivre(Math.ceil(input.liensMax * PART_DU_PREMIER_PAS));
+  for (const p of premiers) pousserLesChangements(p, 1, pousser);
+  await suivre(input.liensMax - lus.length);
+
+  // Ce qui reste du dossier se partage entre les textes liés ; un texte coupé le dit (`entier`).
+  let reste = Math.max(input.caracteres, 0);
+  const lies = lus.map((p, i) => {
+    const part = Math.floor(reste / (lus.length - i));
+    const texte = p.texte.slice(0, part);
+    reste -= texte.length;
+    return {
+      ...p,
+      texte,
+      entier: texte.length === p.texte.length,
+    };
+  });
+  return [...passages, ...lies.filter((p) => p.texte.length > 0)];
+}

@@ -36,6 +36,7 @@
 
 import type { PassageTrouve } from "../../depots/corpus.ts";
 import type { ParametreFiscal } from "./corpus.ts";
+import { etatEnClair, reperesDe } from "./reperes.ts";
 
 /* ------------------------------------------------------------ la configuration -- */
 
@@ -50,6 +51,9 @@ export interface ReglageDuConseil {
   distance_max: number;
   distance_max_mots: number;
   sortie_max_jetons: number;
+  /** Les textes liés ajoutés aux passages trouvés, et la longueur du dossier remis au modèle. */
+  liens_max: number;
+  caracteres_max: number;
 }
 
 export interface TarifDeModele {
@@ -90,6 +94,8 @@ export function lireConfiguration(brut: unknown): ConfigurationCitee {
       mots_difficiles: Array.isArray(r.mots_difficiles) ? r.mots_difficiles : [],
       distance_max: Number(r.distance_max),
       distance_max_mots: Number(r.distance_max_mots),
+      liens_max: Number(r.liens_max ?? 0),
+      caracteres_max: Number(r.caracteres_max ?? 0),
     },
     tarifs: (c.tarifs ?? []).map((t) => ({ ...t, in: Number(t.in), out: Number(t.out) })),
     sources: c.sources ?? [],
@@ -182,7 +188,9 @@ export function motsDeRecherche(question: string): string[] {
   ]);
   const vus = new Set<string>();
   const mots: string[] = [];
-  for (const brut of question.toLowerCase().split(/[^\p{L}\p{N}]+/u)) {
+  // « Le taux de droit commun » : le régime ordinaire, donc aucun sujet à chercher.
+  const sujet = question.toLowerCase().replace(/droit commun|القانون العام/g, " ");
+  for (const brut of sujet.split(/[^\p{L}\p{N}]+/u)) {
     const sansAccent = brut.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     const garde = /^\p{N}+$/u.test(brut) || brut.length >= 3;
     if (!garde || OUTILS.has(brut) || OUTILS.has(sansAccent)) continue;
@@ -314,6 +322,8 @@ function validite(validFrom: string | null, validTo: string | null): string {
     : `en vigueur depuis le ${validFrom ?? "?"}`;
 }
 
+const enUnBloc = (lignes: readonly string[]) => (lignes.length > 0 ? [lignes.join("\n")] : []);
+
 /**
  * Les passages et les paramètres, en résultats de recherche citables.
  *
@@ -332,7 +342,11 @@ export function resultatsCitables(
     const contenu = decouperEnBlocs(p.texte);
     if (contenu.length === 0) continue;
     const nom = noms[p.corpus] ?? p.corpus;
-    const statut = p.statut && p.statut !== "en_vigueur" ? ` — STATUT : ${p.statut}` : "";
+    // L'état prouvé par un texte du corpus passe devant le statut posé à l'ingestion.
+    const etat = etatEnClair(p.lecture) ?? p.statut;
+    const statut = etat && etat !== "en_vigueur" ? ` — STATUT : ${etat}` : "";
+    const effet = p.aVenir ? p.validFrom : p.lien?.aVenir ? p.lien.effetLe : null;
+    const aVenir = effet ? ` — À VENIR au ${effet}` : "";
     const abroge = p.abrogePar ? ` (abrogé par ${p.abrogePar})` : "";
     const nature = p.nature ?? "nature non déterminée";
     const portee = p.opposableA ? `opposable à : ${p.opposableA}` : "portée non déterminée";
@@ -344,8 +358,11 @@ export function resultatsCitables(
       source,
       title:
         `${nom} (${p.corpus}), art. ${p.numero} — version ${validite(p.validFrom, p.validTo)} — ` +
-        `${nature}, ${portee}${statut}${abroge}${jort}${lecture} — texte en ${p.langue}`,
-      content: contenu.map((text) => ({ type: "text" as const, text })),
+        `${nature}, ${portee}${statut}${aVenir}${abroge}${jort}${lecture} — texte en ${p.langue}`,
+      content: [...contenu, ...enUnBloc(reperesDe(p))].map((text) => ({
+        type: "text" as const,
+        text,
+      })),
       citations: { enabled: true },
     });
     index.push({

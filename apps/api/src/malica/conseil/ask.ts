@@ -432,6 +432,7 @@ export async function askMalica(
       api,
       { tenantId: input.tenantId, agent: "malica.conseil" },
       input.question,
+      dossier.organisation.jurisdiction,
     );
     droit = enTexte(fragments);
     if (fragments.length === 0) corpusMuet = "aucun texte ne répond à cette question";
@@ -766,7 +767,7 @@ export async function repondreAuCabinet(
     api,
     { tenantId: input.tenantId, agent: "malica.corpus" },
     input.question,
-    { nb: 8 },
+    cabinet.jurisdiction,
   );
   let parametres: ParametreFiscal[] = [];
   try {

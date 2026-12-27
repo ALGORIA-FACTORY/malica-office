@@ -551,6 +551,7 @@ malica.post("/assistant", (req, res, next) => {
                 // L'outil `conseil_fiscal` compte dans le plafond propre de l'assistant.
                 empreinte: (texte) => empreinteDeLaQuestion(appel, outilConseil, texte),
                 agent: outilConseil.agent,
+                rendreLesPassages: true,
               },
             ),
           repli: repliParDeepSeek(appel, { tenantId: q.tenantId, locale: q.locale }),

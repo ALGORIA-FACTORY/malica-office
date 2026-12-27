@@ -20,6 +20,7 @@ describe("le numéro que la personne écrit", () => {
 
   it("ne prend pas un montant ou une année pour un article", () => {
     assert.deepEqual(numerosEcrits("Une facture de 3 000 dinars en 2026"), []);
+    assert.deepEqual(numerosEcrits("ما هو الفصل 13 مكرر والفصل ٥٢ ؟"), ["13 bis", "52"]);
     assert.deepEqual(numerosEcrits("Quel est le taux de la TVA ?"), []);
   });
 });

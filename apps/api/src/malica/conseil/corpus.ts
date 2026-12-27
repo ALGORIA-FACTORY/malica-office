@@ -19,17 +19,20 @@
  *
  * ============================================================== L'ÉCHEC PARLE
  *
- * Si l'encodeur est injoignable, cette fonction ÉCHOUE. Elle ne rend pas un
- * tableau vide : un tableau vide se confondrait avec « le corpus ne dit rien
+ * Si l'encodeur est injoignable et que les mots ne trouvent rien, la recherche
+ * ÉCHOUE. Elle ne rend pas un tableau vide : un tableau vide se confondrait avec « le corpus ne dit rien
  * là-dessus », et Malica répondrait « je ne trouve pas » alors que la vérité
  * est « je n'ai pas pu chercher ». Ces deux phrases n'engagent pas la même
  * chose, et la seconde n'est pas la faute du corpus.
  */
 
 import { origineQwen } from "@malica/socle/origine-qwen";
+import type { LectureDUnArticle, LienDUnPassage, PassageTrouve } from "../../depots/corpus.ts";
 import type { AppelApi } from "../appel-local.ts";
 import { journaliserLEmpreinte } from "../journal-d-un-appel.ts";
 import { coupeEnRoute } from "../lecture/depense.ts";
+import { lireConfiguration, motsDeRecherche, type ReglageDuConseil } from "./cite.ts";
+import { etatEnClair, reperesDe } from "./reperes.ts";
 
 /**
  * L'encodeur a échoué. `message` garde le détail pour le journal ; `diagnostic`
@@ -83,45 +86,12 @@ export interface FragmentDeDroit {
   opposableA: string | null;
   jortReference: string | null;
   provenance: string;
-  distance: number;
+  distance: number | null;
+  entier?: boolean | undefined;
+  aVenir?: boolean | undefined;
+  lecture?: LectureDUnArticle | null | undefined;
+  lien?: LienDUnPassage | null | undefined;
 }
-
-/**
- * Le seuil au-delà duquel un fragment ne répond plus à la question.
- *
- * La distance cosinus va de 0 (identique) à 2 (opposé). Au-delà, les fragments
- * rapportés parlent d'autre chose : les garder donnerait à Malica de quoi
- * bâtir une réponse sur du texte hors sujet, ce qui est pire que de n'avoir
- * rien — elle citerait un article RÉEL à l'appui d'une réponse fausse, et la
- * citation rendrait l'erreur crédible.
- *
- * ===================================================== MESURÉ, PAS DEVINÉ
- *
- * `db/corpus/etalonner.mjs`, sur 9 014 articles et 22 762 fragments :
- *
- *   questions qui doivent trouver   0,1246 → 0,3575
- *   questions hors sujet            0,3804 → 0,6841
- *
- * Les deux nuages se séparent, et 0,37 tombe entre les deux. La marge est
- * mince — 0,023 — et l'échantillon petit : rejouer l'étalonnage quand le
- * corpus grossit, et déplacer ce nombre si la frontière bouge.
- *
- * Le seuil précédent, 0,62, était une estimation. Elle laissait entrer « la
- * recette du couscous » (0,4871), « la météo à Sfax » (0,5321) et « la
- * Sécurité sociale belge » (0,4070). Voilà ce que coûte un nombre non mesuré.
- *
- * ============================================ CE QUE LE SEUIL NE PEUT PAS
- *
- * Une question sur le droit fiscal d'un AUTRE pays remonte des articles
- * tunisiens à courte distance — « TVA en France » et « TVA en Tunisie »
- * parlent de la même chose (mesuré : 0,3042). Aucun seuil ne l'écarte sans
- * faire taire les questions légitimes. Ce refus-là appartient à la consigne,
- * pas à ce nombre.
- *
- * Le seuil est ici, pas en base : ce n'est pas une règle fiscale mais un
- * réglage de recherche. R4 ne s'y applique pas.
- */
-const DISTANCE_MAX = 0.37;
 
 /** Chez qui, et sous quel organe, se compte l'empreinte d'une question. */
 export interface PayeurDeLaQuestion {
@@ -232,41 +202,91 @@ export async function empreinteDeLaQuestion(
   );
 }
 
+/** Aujourd'hui à Tunis, AAAA-MM-JJ : la date d'effet par défaut. */
+export function aujourdhuiATunis(maintenant: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Tunis",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(maintenant);
+}
+
 /**
- * Ce que le droit dit, sur cette question, à cette date.
+ * LE DOSSIER DE DROIT d'une question : les passages trouvés par le sens et par les mots, l'article
+ * entier quand il tient, et les textes que leurs liens désignent. Une seule recherche pour tous les
+ * chemins : le modèle qui répond change, le droit qu'il lit ne change pas.
  *
- * @param jour  L'état du droit à cette date. Une facture de mars 2025 se juge
- *              sur l'article en vigueur en mars 2025, pas sur celui
- *              d'aujourd'hui. `null` demande le plus récent.
+ * L'ENCODEUR EST UN SERVICE EXTÉRIEUR. S'il échoue, les mots et les liens cherchent seuls, et le
+ * journal le dit. S'ils ne trouvent rien non plus, l'échec REMONTE : « je n'ai pas pu chercher »
+ * n'est pas « le corpus ne dit rien », et les confondre ferait refuser à tort.
  */
+export async function dossierDeDroit(
+  api: AppelApi,
+  input: {
+    question: string;
+    jour: string;
+    jurisdiction: string;
+    reglage: ReglageDuConseil;
+    empreinte: (question: string) => Promise<number[]>;
+  },
+): Promise<PassageTrouve[]> {
+  const { question, jour, jurisdiction, reglage } = input;
+  let vecteur: number[] | null = null;
+  let panne: unknown = null;
+  try {
+    vecteur = await input.empreinte(question);
+  } catch (e) {
+    panne = e;
+    // La classe, le statut et le nom de l'erreur ; jamais le message, qui peut citer la question.
+    const cause =
+      e instanceof EncodeurEnEchec
+        ? [e.classe, e.statut && `http=${e.statut}`, e.erreur].filter(Boolean).join(" ")
+        : "erreur";
+    console.error(
+      `[conseil] encodeur du corpus en échec (${cause}) : recherche par les mots seuls`,
+    );
+  }
+  const trouves = await api.rpc<PassageTrouve[]>("corpus", "rechercherHybride", [
+    {
+      vecteur,
+      mots: motsDeRecherche(question),
+      question,
+      jour,
+      nb: reglage.passages_max,
+      distanceMax: reglage.distance_max,
+      distanceMaxMots: reglage.distance_max_mots,
+      numeros: numerosEcrits(question),
+      jurisdiction,
+      liensMax: reglage.liens_max,
+      caracteresMax: reglage.caracteres_max,
+    },
+  ]);
+  if (panne !== null && trouves.length === 0) throw panne;
+  return trouves;
+}
+
+/** Ce que le droit dit sur cette question, aujourd'hui, pour une réponse sans citations d'API. */
 export async function chercherDansLeDroit(
   api: AppelApi,
   payeur: PayeurDeLaQuestion,
   question: string,
-  options: { nb?: number; jour?: string | null; doctrine?: boolean; historique?: boolean } = {},
+  jurisdiction: string,
 ): Promise<FragmentDeDroit[]> {
   const propre = question.trim();
   if (propre.length < 3) return [];
-
-  const vecteur = await empreinteDeLaQuestion(api, payeur, propre);
-
-  const fragments = await api.rpc<FragmentDeDroit[]>("corpus", "rechercher", [
-    {
-      vecteur,
-      nb: options.nb ?? 6,
-      jour: options.jour ?? null,
-      // La doctrine administrative répond toujours : c'est ce que le fisc dit
-      // AUJOURD'HUI du texte en vigueur, et une PME a le droit de le savoir.
-      // Sa portée réduite est dite dans la réponse, pas cachée en l'écartant.
-      doctrine: options.doctrine ?? true,
-      // Les lois de finances anciennes n'entrent que si l'on interroge une
-      // date passée : sinon elles noieraient le code consolidé, qui DIT l'état
-      // du droit, sous les textes qui l'ont modifié un à un.
-      historique: options.historique ?? options.jour != null,
-    },
-  ]);
-
-  return fragments.filter((f) => f.distance <= DISTANCE_MAX);
+  const { reglage } = lireConfiguration(
+    await api.rpc<unknown>("conseil", "configurationCitee", []),
+  );
+  const passages = await dossierDeDroit(api, {
+    question: propre,
+    jour: aujourdhuiATunis(),
+    jurisdiction,
+    reglage,
+    empreinte: (q) => empreinteDeLaQuestion(api, payeur, q),
+  });
+  // Un article sans version en vigueur ce jour-là ne se remet jamais au modèle.
+  return passages.filter((p) => !p.lacune).map(({ texte, ...p }) => ({ ...p, extrait: texte }));
 }
 
 /** Un paramètre fiscal, tel que le référentiel le porte. */
@@ -375,15 +395,31 @@ export async function parametresPour(
 
 const RANG_LATIN = "bis|ter|quater|quinquies|sexies|septies|octies|nonies|decies";
 
+/** Le rang d'un article inséré, tel que l'arabe l'écrit : « الفصل 13 مكرر » est l'article 13 bis. */
+const RANG_ARABE: Readonly<Record<string, string>> = {
+  مكرر: "bis",
+  ثالثا: "ter",
+  رابعا: "quater",
+  خامسا: "quinquies",
+  سادسا: "sexies",
+};
+
 /**
  * Les numéros d'article que la personne a écrits : « l'article 52 », « art. 51
- * ter ». Ils départagent des passages voisins ; ils n'en font entrer aucun.
+ * ter », « الفصل 13 مكرر ». Ils départagent des passages voisins ; avec le nom du texte (« du code
+ * de la TVA »), ils font entrer l'article.
  */
 export function numerosEcrits(question: string): string[] {
   const trouves = new Set<string>();
   const motif = new RegExp(`\\bart(?:icle)?s?\\.?\\s*(\\d{1,4})(?:\\s+(${RANG_LATIN})\\b)?`, "gi");
   for (const m of question.matchAll(motif)) {
     trouves.add(m[2] ? `${m[1]} ${m[2].toLowerCase()}` : m[1]!);
+  }
+  const chiffres = question.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x0660));
+  const rangs = Object.keys(RANG_ARABE).join("|");
+  const enArabe = new RegExp(`(?:فصل|فصول)\\s+(?:عدد\\s+)?(\\d{1,4})(?:\\s+(${rangs}))?`, "g");
+  for (const m of chiffres.matchAll(enArabe)) {
+    trouves.add(m[2] ? `${m[1]} ${RANG_ARABE[m[2]]}` : m[1]!);
   }
   return [...trouves];
 }
@@ -419,9 +455,10 @@ export function enTexte(fragments: readonly FragmentDeDroit[]): string {
     .map((f) => {
       const validite = f.validTo
         ? `en vigueur du ${f.validFrom} au ${f.validTo}`
-        : `en vigueur depuis ${f.validFrom}`;
+        : `en vigueur ${f.aVenir ? "à compter du" : "depuis"} ${f.validFrom}`;
       const portee = f.opposableA ? `opposable à : ${f.opposableA}` : "opposable à personne";
-      const etat = f.statut === "en_vigueur" ? "" : ` — STATUT : ${f.statut}`;
+      const connu = etatEnClair(f.lecture) ?? f.statut;
+      const etat = connu === "en_vigueur" ? "" : ` — STATUT : ${connu}`;
       const abroge = f.abrogePar ? ` (abrogé par ${f.abrogePar})` : "";
       const jort = f.jortReference ? ` — publié : ${f.jortReference}` : "";
       const nature = f.nature ?? "nature non déterminée";
@@ -430,6 +467,7 @@ export function enTexte(fragments: readonly FragmentDeDroit[]): string {
         `  ${nature}${f.autorite ? ` — ${f.autorite}` : ""} — ${portee}${jort}`,
         `  provenance de la lecture : ${f.provenance}`,
         `  « ${f.extrait.replace(/\s+/g, " ").trim()} »`,
+        ...reperesDe(f).map((ligne) => `  ${ligne}`),
       ].join("\n");
     })
     .join("\n\n");

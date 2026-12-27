@@ -29,7 +29,6 @@
 
 import { texte } from "@malica/socle/conseil";
 
-import type { PassageTrouve } from "../../depots/corpus.ts";
 import type { AppelApi } from "../appel-local.ts";
 import { avantUnAppel } from "../avant-un-appel.ts";
 import { journaliserClaude } from "../journal-d-un-appel.ts";
@@ -40,15 +39,21 @@ import {
   coutDeLAppel,
   lireConfiguration,
   lireLaReponseCitee,
-  motsDeRecherche,
   resultatsCitables,
   usageDe,
+  type BlocDeRecherche,
   type ReponseClaudeBrute,
+  type ResultatCitable,
   type SourceCiteeVersionnee,
   type UsageDeLAppel,
 } from "./cite.ts";
 import type { ClientClaude } from "./client-claude.ts";
-import { numerosEcrits, parametresPour, type ParametreFiscal } from "./corpus.ts";
+import {
+  aujourdhuiATunis,
+  dossierDeDroit,
+  parametresPour,
+  type ParametreFiscal,
+} from "./corpus.ts";
 
 /** Le nom de l'organe au journal des agents. */
 export const AGENT_CONSEIL_CITE = "malica.conseil.cite";
@@ -65,6 +70,21 @@ export interface DependancesDuConseilCite {
    * compte alors dans le plafond propre de l'assistant.
    */
   agent?: string;
+  /**
+   * Claude ne répond pas : rendre le dossier de droit au lieu d'échouer. Le modèle qui conduit la
+   * conversation (DeepSeek, ou un autre) lit alors les mêmes textes et répond à sa place.
+   */
+  rendreLesPassages?: boolean;
+}
+
+/** Un texte ou un paramètre du dossier de droit, tel qu'un autre modèle que Claude le lit. */
+interface TexteRemis {
+  corpus: string;
+  numero: string | null;
+  code: string | null;
+  validFrom: string | null;
+  titre: string;
+  texte: string;
 }
 
 export interface SourceAffichee extends SourceCiteeVersionnee {
@@ -118,15 +138,8 @@ export interface ResultatDuConseilCite {
   escalade: boolean;
   versionsMelangees: boolean;
   tronquee: boolean;
-}
-
-function aujourdhuiATunis(maintenant: Date = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Africa/Tunis",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(maintenant);
+  /** Claude n'a pas répondu : les textes trouvés, à lire par le modèle qui conduit. */
+  textesRemis?: TexteRemis[];
 }
 
 function dateLisible(iso: string | null, locale: string): string {
@@ -144,7 +157,10 @@ export function mentionDeVigueur(
   sources: readonly SourceAffichee[],
   locale: string,
 ): string | null {
-  const articles = sources.filter((s) => s.type === "article");
+  // Un texte à venir éclaire la réponse ; il n'est pas « en vigueur au » jour dit.
+  const articles = sources.filter(
+    (s) => s.type === "article" && !(s.validFrom && s.validFrom > jour),
+  );
   if (articles.length === 0) return null;
   const liste = articles
     .map((s) =>
@@ -170,6 +186,22 @@ export function dansLOrdreDeLecture<P extends { ordreDeLecture?: number | null }
   const ordre = (p: P) => p.ordreDeLecture ?? Number.POSITIVE_INFINITY;
   return [...passages].sort((a, b) => ordre(a) - ordre(b));
 }
+
+const textesRemis = (
+  blocs: readonly BlocDeRecherche[],
+  index: readonly ResultatCitable[],
+): TexteRemis[] =>
+  blocs.map((b, i) => {
+    const r = index[i]!;
+    return {
+      corpus: r.corpus,
+      numero: r.type === "article" ? r.numero : r.article,
+      code: r.type === "parametre" ? r.code : null,
+      validFrom: r.validFrom,
+      titre: b.title,
+      texte: b.content.map((c) => c.text).join("\n"),
+    };
+  });
 
 export async function conseilCite(
   api: AppelApi,
@@ -198,20 +230,13 @@ export async function conseilCite(
   const reglage = configuration.reglage;
   const jour = input.jour ?? (deps.aujourdhui ?? aujourdhuiATunis)();
 
-  // L'échec de l'encodeur REMONTE : « je n'ai pas pu chercher » n'est pas
-  // « le corpus ne dit rien », et les confondre ferait refuser à tort.
-  const vecteur = await deps.empreinte(question);
-  const trouves = await api.rpc<PassageTrouve[]>("corpus", "rechercherHybride", [
-    {
-      vecteur,
-      mots: motsDeRecherche(question),
-      jour,
-      nb: reglage.passages_max,
-      distanceMax: reglage.distance_max,
-      distanceMaxMots: reglage.distance_max_mots,
-      numeros: numerosEcrits(question),
-    },
-  ]);
+  const trouves = await dossierDeDroit(api, {
+    question,
+    jour,
+    jurisdiction: organisation.jurisdiction,
+    reglage,
+    empreinte: deps.empreinte,
+  });
   /*
    * LA RÈGLE DU TEMPS, MÉCANIQUE. Un article sans version en vigueur au jour
    * dit ne se remet jamais au modèle. Et s'il est CE QUI RÉPOND LE MIEUX — le
@@ -240,7 +265,8 @@ export async function conseilCite(
     parametres = [];
   }
 
-  const corpusVus = [...new Set(passages.map((p) => p.corpus))];
+  // Ce que la question réunit, pas ce que les liens ajoutent : eux relient toujours plusieurs textes.
+  const corpusVus = [...new Set(passages.filter((p) => !p.lien).map((p) => p.corpus))];
   const corpusANommer = [...new Set(trouves.map((p) => p.corpus))];
   const noms =
     corpusANommer.length > 0
@@ -267,9 +293,32 @@ export async function conseilCite(
     })),
   };
 
+  const sansModele = {
+    ...base,
+    reponse: "",
+    mention: null,
+    refus: false,
+    horsCorpus: false,
+    sources: [],
+    affirmations: [],
+    modele: null,
+    difficile: false,
+    motifDifficulte: null,
+    usage: USAGE_NUL,
+    coutUsd: 0,
+    latencyMs: 0,
+    citationsRejetees: 0,
+    nonCitees: [],
+    chiffresNonCites: [],
+    chiffresRetires: [],
+    escalade: false,
+    versionsMelangees: false,
+    tronquee: false,
+  };
+
   if (blocs.length === 0 || lacuneEnTete) {
     return {
-      ...base,
+      ...sansModele,
       reponse: lacuneEnTete
         ? texte(input.locale, "pme.conseil.cite.lacune", {
             texte: noms[lacuneEnTete.corpus] ?? lacuneEnTete.corpus,
@@ -279,24 +328,8 @@ export async function conseilCite(
             reprise: dateLisible(lacuneEnTete.reprise, input.locale),
           })
         : texte(input.locale, "pme.conseil.cite.horsCorpus"),
-      mention: null,
       refus: true,
       horsCorpus: true,
-      sources: [],
-      affirmations: [],
-      modele: null,
-      difficile: false,
-      motifDifficulte: null,
-      usage: USAGE_NUL,
-      coutUsd: 0,
-      latencyMs: 0,
-      citationsRejetees: 0,
-      nonCitees: [],
-      chiffresNonCites: [],
-      chiffresRetires: [],
-      escalade: false,
-      versionsMelangees: false,
-      tronquee: false,
     };
   }
 
@@ -340,7 +373,13 @@ export async function conseilCite(
   };
 
   let modele = choix.modele;
-  let appel = await appeler(modele);
+  let appel: Awaited<ReturnType<typeof appeler>>;
+  try {
+    appel = await appeler(modele);
+  } catch (e) {
+    if (!deps.rendreLesPassages) throw e;
+    return { ...sansModele, textesRemis: textesRemis(blocs, index) };
+  }
   /*
    * UNE RÉPONSE VIDE N'EST PAS UN REFUS. Le 8 novembre 2026, Haiku a épuisé
    * sa borne de sortie sans écrire un mot sur « combien d'acomptes

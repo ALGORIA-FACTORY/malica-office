@@ -1575,6 +1575,7 @@ export const en: Dict = {
   "pme.assistant.outil.tiers_chercher": "Searching your suppliers and customers…",
   "pme.assistant.outil.conseil_fiscal": "Searching the tax texts…",
   "pme.assistant.outil.calculer": "Working out the calculation…",
+  "pme.assistant.outil.texte_ouvrir": "Reading the full text…",
   "pme.assistant.outil.action_proposer": "Preparing a proposal…",
   "pme.assistant.proposition.envoyer_au_cabinet": "Send to your accounting team",
   "pme.assistant.proposition.valider_ecriture": "Validate the entry",

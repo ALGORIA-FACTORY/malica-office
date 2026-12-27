@@ -1638,6 +1638,7 @@ export const fr = {
   "pme.assistant.outil.tiers_chercher": "Je cherche dans vos fournisseurs et clients…",
   "pme.assistant.outil.conseil_fiscal": "Je cherche dans les textes fiscaux…",
   "pme.assistant.outil.calculer": "Je fais le calcul…",
+  "pme.assistant.outil.texte_ouvrir": "Je lis le texte en entier…",
   "pme.assistant.outil.action_proposer": "Je prépare une proposition…",
   "pme.assistant.proposition.envoyer_au_cabinet": "Envoyer à votre comptabilité",
   "pme.assistant.proposition.valider_ecriture": "Valider l'écriture",

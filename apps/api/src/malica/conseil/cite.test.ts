@@ -32,6 +32,8 @@ const REGLAGE: ReglageDuConseil = {
   distance_max: 0.37,
   distance_max_mots: 0.45,
   sortie_max_jetons: 900,
+  liens_max: 8,
+  caracteres_max: 90000,
 };
 
 function passage(p: Partial<PassageTrouve> = {}): PassageTrouve {

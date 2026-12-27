@@ -1535,6 +1535,7 @@ export const ar: Dict = {
   "pme.assistant.outil.tiers_chercher": "أبحث في مزوّديك وحرفائك…",
   "pme.assistant.outil.conseil_fiscal": "أبحث في النصوص الجبائية…",
   "pme.assistant.outil.calculer": "أُجري الحساب…",
+  "pme.assistant.outil.texte_ouvrir": "أقرأ النص كاملاً…",
   "pme.assistant.outil.action_proposer": "أُعِدّ مقترحًا…",
   "pme.assistant.proposition.envoyer_au_cabinet": "إرسال إلى محاسبتكم",
   "pme.assistant.proposition.valider_ecriture": "المصادقة على القيد",

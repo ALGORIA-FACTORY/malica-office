@@ -61,7 +61,9 @@ import {
   montant,
 } from "./blocs.ts";
 import { nommerLaCause } from "./cause-de-la-panne.ts";
+import type { TexteOuvert } from "../../depots/corpus.ts";
 import type { ResultatDuConseilCite } from "../conseil/conseil-cite.ts";
+import { reperesDe } from "../conseil/reperes.ts";
 import { PORTEES, type ReponseDeConseil } from "../conseil/conseil.ts";
 import { loadMalicaContext } from "../conseil/context.ts";
 import type { SourceConnue } from "./garde.ts";
@@ -209,6 +211,34 @@ export const DEFINITIONS: readonly DefinitionDOutil[] = [
     },
   },
   {
+    name: "texte_ouvrir",
+    description:
+      "Ouvre EN ENTIER un texte précis du corpus fiscal tunisien : un article de code (corpus « CTVA », « CIRPPIS », " +
+      "« CDPF », « CDET »…), de loi de finances (« LF-2027 »), de convention, ou une note commune (« NC-2023 »). " +
+      "Rend le texte officiel, son état (en vigueur, abrogé, remplacé, suspendu) avec sa preuve, ce que les lois " +
+      "postérieures y ont changé, y compris ce qui n'est pas encore applicable, et les notes communes qui le commentent. " +
+      "À utiliser après conseil_fiscal quand un extrait est partiel, quand un texte en désigne un autre, ou quand la " +
+      "personne cite un article. Un texte long s'ouvre par parties : demande les suivantes avec `partie`.",
+    input_schema: {
+      type: "object",
+      properties: {
+        corpus: {
+          type: "string",
+          description: "Le code du corpus, tel qu'un autre outil le donne : « CTVA », « LF-2027 ».",
+        },
+        numero: { type: "string", description: "Le numéro de l'article : « 52 », « 13 bis »." },
+        date_effet: {
+          type: "string",
+          pattern: "^\\d{4}-\\d{2}-\\d{2}$",
+          description: "La date à laquelle lire le texte, AAAA-MM-JJ. Aujourd'hui par défaut.",
+        },
+        partie: { type: "integer", minimum: 1, description: "1 par défaut." },
+      },
+      required: ["corpus", "numero"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: "calculer",
     description:
       "Calcule une opération arithmétique, exactement : c'est le seul moyen de donner le résultat d'un " +
@@ -334,6 +364,7 @@ const ETAPES: Readonly<Record<string, MessageKey>> = {
   ecritures_proposees: "pme.assistant.outil.ecritures_proposees",
   tiers_chercher: "pme.assistant.outil.tiers_chercher",
   conseil_fiscal: "pme.assistant.outil.conseil_fiscal",
+  texte_ouvrir: "pme.assistant.outil.texte_ouvrir",
   calculer: "pme.assistant.outil.calculer",
   action_proposer: "pme.assistant.outil.action_proposer",
   [RECHERCHE_WEB]: "pme.assistant.outil.web_search",
@@ -428,6 +459,8 @@ export const LECTURES_DES_OUTILS: ReadonlySet<string> = new Set([
   "conseil.contexte",
   "collab.echeances",
   "tiers.lister",
+  "corpus.ouvrirLeTexte",
+  "conseil.nomsDesCorpus",
 ]);
 
 /* ------------------------------------------------------------ l'exécution -- */
@@ -1445,6 +1478,21 @@ async function conseilFiscal(ctx: ContexteDesOutils, brut: unknown): Promise<Res
       ],
     };
   }
+  // Claude n'a pas répondu : le modèle qui conduit reçoit le dossier lui-même, texte par texte.
+  if (r.textesRemis) {
+    return {
+      ok: true,
+      coutUsd: r.coutUsd,
+      sources: r.textesRemis.map((t) => ({
+        cle: `malica:article:${t.corpus}:${t.code ?? t.numero ?? "?"}@${t.validFrom ?? "?"}`,
+        genre: t.code ? ("parametre" as const) : ("article" as const),
+        titre: t.titre,
+        objetId: null,
+        article: { corpus: t.corpus, numero: t.numero, validFrom: t.validFrom },
+        texte: t.texte,
+      })),
+    };
+  }
   // Chaque texte cité devient une source citable, avec les extraits que le
   // conseil cité a relus : l'article ET sa version (la règle du temps).
   const parTexte = new Map<string, SourceConnue>();
@@ -1538,6 +1586,57 @@ async function actionProposer(ctx: ContexteDesOutils, brut: unknown): Promise<Re
   };
 }
 
+async function texteOuvrir(ctx: ContexteDesOutils, brut: unknown): Promise<ResultatDOutil> {
+  const e = z
+    .object({
+      corpus: z.string().trim().min(2).max(80),
+      numero: z.string().trim().min(1).max(40),
+      date_effet: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .optional(),
+      partie: z.number().int().min(1).optional(),
+    })
+    .safeParse(brut);
+  if (!e.success)
+    return erreur("corpus et numero sont obligatoires ; date_effet au format AAAA-MM-JJ.");
+  const { corpus, numero, date_effet, partie } = e.data;
+  const jour = date_effet ?? ctx.aujourdhui;
+  const ouvert = await ctx.api.rpc<TexteOuvert | null>("corpus", "ouvrirLeTexte", [
+    { jurisdiction: ctx.organisation.jurisdiction, corpus, numero, jour, partie: partie ?? 1 },
+  ]);
+  if (!ouvert)
+    return erreur(
+      `Le corpus n'a pas de texte ${corpus} art. ${numero} à la date du ${jour}. ` +
+        "Vérifie le code du corpus et le numéro, ou pose la question à conseil_fiscal.",
+    );
+  const { passage: p, partie: rendue, parties } = ouvert;
+  const noms = await ctx.api
+    .rpc<Record<string, string>>("conseil", "nomsDesCorpus", [[p.corpus]])
+    .catch(() => ({}) as Record<string, string>);
+  // Une date postérieure au jour demandé : le texte existe, il ne s'applique pas encore.
+  const aVenir = p.validFrom !== null && p.validFrom > jour;
+  const enTete =
+    `${p.corpus} art. ${p.numero}, version du ${p.validFrom ?? "?"}` +
+    `${p.validTo ? ` au ${p.validTo}` : ""}, texte en ${p.langue}, lecture ${p.provenance}` +
+    `${aVenir ? " — À VENIR : pas encore applicable au jour demandé" : ""}` +
+    `${parties > 1 ? ` — partie ${rendue} sur ${parties}` : ""}`;
+  return {
+    ok: true,
+    sources: [
+      {
+        cle: `malica:article:${p.corpus}:${p.numero}@${p.validFrom ?? "?"}#${rendue}`,
+        genre: "article",
+        titre: `${noms[p.corpus] ?? p.corpus}, article ${p.numero}${p.validFrom ? ` — ${jourEnClair(p.validFrom, ctx.locale)}` : ""}`,
+        objetId: null,
+        article: { corpus: p.corpus, numero: p.numero, validFrom: p.validFrom },
+        // Une partie n'est pas « un extrait à ouvrir » : l'en-tête dit déjà combien il en reste.
+        texte: [enTete, p.texte, ...reperesDe({ ...p, entier: undefined })].join("\n"),
+      },
+    ],
+  };
+}
+
 const EXECUTANTS: Record<
   string,
   (ctx: ContexteDesOutils, entree: unknown) => Promise<ResultatDOutil>
@@ -1553,6 +1652,7 @@ const EXECUTANTS: Record<
   ecritures_proposees: ecrituresProposees,
   tiers_chercher: tiersChercher,
   conseil_fiscal: conseilFiscal,
+  texte_ouvrir: texteOuvrir,
   calculer,
   action_proposer: actionProposer,
 };
