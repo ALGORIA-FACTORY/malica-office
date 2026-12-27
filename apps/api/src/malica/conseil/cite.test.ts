@@ -90,6 +90,14 @@ describe("les mots de la recherche", () => {
     assert.ok(!mots.includes("pour"));
   });
 
+  it("un montant n'est pas un sujet ; une année, un numéro et un taux restent", () => {
+    const mots = motsDeRecherche(
+      "Quelle retenue de 19 % sur une facture de 45 300,500 dinars, ou 7200 DT, en 2025, article 52 ?",
+    );
+    for (const m of ["19", "2025", "52", "facture"]) assert.ok(mots.includes(m), m);
+    for (const m of ["45", "300", "500", "7200"]) assert.ok(!mots.includes(m), m);
+  });
+
   it("garde les mots d'une question en arabe", () => {
     const mots = motsDeRecherche("ما هي نسبة الضريبة على الشركات؟");
     assert.ok(mots.includes("الضريبة"));

@@ -530,6 +530,11 @@ describe("le geste du conseil cité", () => {
       { corpus: "CIRPPIS", numero: "52", jusquAu: "2024-01-01", reprise: "2025-01-01" },
     ]);
     assert.equal(trace.journal.length, 0);
+    // Les textes en vigueur ce jour-là partent avec le refus ; l'article sans version, jamais.
+    assert.deepEqual(
+      r.textesRemis?.filter((t) => t.code === null).map((t) => `${t.corpus} ${t.numero}`),
+      ["LF-2021 14"],
+    );
   });
 
   it("une lacune qui n'est pas en tête n'est jamais remise au modèle", async () => {

@@ -28,6 +28,41 @@ const ctx = (admis: string[]): ContexteDesOutils => ({
   nombresAdmis: () => new Set(admis),
 });
 
+describe("conseil_fiscal quand l'article n'a pas de version ce jour-là", () => {
+  it("dit la lacune et remet les textes en vigueur, sans inviter à répondre de mémoire", async () => {
+    const r = await executerOutil(
+      {
+        ...ctx([]),
+        repondreSansTexte: true,
+        conseil: async () =>
+          ({
+            refus: true,
+            reponse: "Je ne trouve pas le texte en vigueur.",
+            enVigueurAu: "2024-06-30",
+            coutUsd: 0,
+            textesRemis: [
+              {
+                corpus: "LF-ESSAI",
+                numero: "3",
+                code: null,
+                validFrom: "2024-01-01",
+                titre: "Loi d'essai, article 3",
+                texte: "La règle d'essai.",
+              },
+            ],
+          }) as unknown as Awaited<ReturnType<ContexteDesOutils["conseil"]>>,
+      },
+      "conseil_fiscal",
+      { question: "Quelle règle d'essai ?", date_effet: "2024-06-30" },
+    );
+    assert.ok(r.ok);
+    assert.equal(r.sources.length, 2);
+    assert.match(r.sources[0]!.texte, /Je ne trouve pas le texte en vigueur/);
+    assert.doesNotMatch(r.sources[0]!.texte, /de mémoire/);
+    assert.equal(r.sources[1]!.cle, "malica:article:LF-ESSAI:3@2024-01-01");
+  });
+});
+
 describe("l'outil calculer", () => {
   it("rend le résultat exact comme une source, sur les nombres de la personne", async () => {
     const r = await executerOutil(ctx(["17", "2450"]), "calculer", {
@@ -47,6 +82,15 @@ describe("l'outil calculer", () => {
     const { nombresAdmis: _, ...nu } = ctx([]);
     const sans = await executerOutil(nu, "calculer", { expression: "2 + 2" });
     assert.ok(!sans.ok, "sans nombres admis, rien n'entre");
+  });
+
+  it("applique un plancher, et n'y laisse entrer aucun nombre étranger", async () => {
+    const expression = "max(1000 ; 2 % * 30000)";
+    const r = await executerOutil(ctx(["1000", "2", "30000"]), "calculer", { expression });
+    assert.ok(r.ok);
+    assert.match(r.sources[0]!.texte, /Résultat exact : 1000/);
+    const sans = await executerOutil(ctx(["2", "30000"]), "calculer", { expression });
+    assert.ok(!sans.ok && /emploie 1000/.test(sans.erreur));
   });
 
   it("dit qu'une opération est illisible ou impossible, sans lever", async () => {

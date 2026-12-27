@@ -138,7 +138,10 @@ export interface ResultatDuConseilCite {
   escalade: boolean;
   versionsMelangees: boolean;
   tronquee: boolean;
-  /** Claude n'a pas répondu : les textes trouvés, à lire par le modèle qui conduit. */
+  /**
+   * Les textes trouvés, à lire par le modèle qui conduit : Claude n'a pas répondu, ou l'article qui
+   * répond le mieux n'a pas de version connue au jour dit (`refus`).
+   */
   textesRemis?: TexteRemis[];
 }
 
@@ -246,6 +249,8 @@ export async function conseilCite(
    * premier du classement —, on s'arrête : le droit de ce jour-là n'est pas
    * dans le corpus, et une loi de finances qui l'aurait modifié ne dit pas,
    * à elle seule, quel était son état. Mieux vaut le dire que transposer.
+   * Les autres textes en vigueur ce jour-là partent avec le refus (`textesRemis`) :
+   * qui conduit peut y lire la règle, s'ils la fixent eux-mêmes pour cette date.
    */
   const lacunes = trouves.filter((p) => p.lacune);
   // Remis au modèle dans l'ordre de lecture arrêté en base : le code, puis la
@@ -333,6 +338,7 @@ export async function conseilCite(
         : texte(input.locale, "pme.conseil.cite.horsCorpus"),
       refus: true,
       horsCorpus: true,
+      ...(lacuneEnTete && blocs.length > 0 ? { textesRemis: textesRemis(blocs, index) } : {}),
     };
   }
 

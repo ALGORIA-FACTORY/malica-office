@@ -71,7 +71,7 @@ import type { MessageKey } from "@malica/socle/messages";
 import type { ContexteConseil, SourceCitee } from "@malica/socle/ports/repositories";
 
 import type { AppelApi } from "../appel-local.ts";
-import { avantUnAppel, dossiersFermes } from "../avant-un-appel.ts";
+import { avantUnAppel, dossiersFermes, passeRemisAuModele } from "../avant-un-appel.ts";
 import { coutDeLAppel, type UsageDeLAppel } from "../conseil/cite.ts";
 import { journaliserClaude } from "../journal-d-un-appel.ts";
 import { coupeEnRoute } from "../lecture/depense.ts";
@@ -94,12 +94,22 @@ import {
   lireConfigurationAssistant,
   type ConfigurationDeLAssistant,
 } from "./configuration.ts";
-import { chiffresDe, GardeDesChiffres, type CitationRecue, type SourceConnue } from "./garde.ts";
+import {
+  chiffresDe,
+  chiffresDeLaSource,
+  GardeDesChiffres,
+  type CitationRecue,
+  type SourceConnue,
+} from "./garde.ts";
+import { clientsDuFil } from "./clients-du-fil.ts";
+import { lisibleParLaPersonne } from "./outils-commun.ts";
 import { FiltreDeMecanique } from "./sans-mecanique.ts";
 import {
   COMPARER_LES_SOCIETES,
+  COMPTABILITE,
   CONCLURE_REPONSE,
   DEFINITIONS,
+  DEFINITIONS_POUR_UNE_COMPTABILITE,
   etapeDeLOutil,
   outilDeRechercheWeb,
   RECHERCHE_WEB,
@@ -188,9 +198,11 @@ function versLEcran(f: FinMesuree): FinDeLaReponse {
  * peut relire, comme `askMalica` le fait d'une réponse qu'il ne sait pas lire.
  */
 /** Les noms d'outils : la garde tait toute phrase qui en porte un. */
-const NOMS_DE_LA_MECANIQUE = [...DEFINITIONS, COMPARER_LES_SOCIETES, CONCLURE_REPONSE].map(
-  (d) => d.name,
-);
+const NOMS_DE_LA_MECANIQUE = [
+  ...DEFINITIONS_POUR_UNE_COMPTABILITE,
+  COMPARER_LES_SOCIETES,
+  CONCLURE_REPONSE,
+].map((d) => d.name);
 
 /**
  * Les outils qui SUIVENT une réponse au lieu de la précéder : un geste proposé,
@@ -371,8 +383,13 @@ function contexteDuJour(
   const fermees = toutesLesSocietes ? (d.societesFermees ?? 0) : 0;
   return [
     `Aujourd'hui : ${aujourdhui} (heure de Tunis).`,
-    `Dossier ouvert : « ${o.name} » (${o.kind === "cabinet" ? "cabinet d'expertise comptable" : "société"}), juridiction ${o.jurisdiction}, devise ${o.currency}.`,
+    `Dossier ouvert : « ${o.name} » (${o.kind === COMPTABILITE ? "cabinet d'expertise comptable" : "société"}), juridiction ${o.jurisdiction}, devise ${o.currency}.`,
     `La personne qui parle y a le rôle : ${o.role}.`,
+    ...(o.kind === COMPTABILITE
+      ? [
+          "La personne est du côté de la comptabilité. Pour toute question sur un client, passe son nom dans `client` : sans lui, l'outil lit le dossier de la comptabilité elle-même. Si elle ne dit pas de quel client elle parle, demande-le.",
+        ]
+      : []),
     `Langue de l'interface : ${LANGUES[locale] ?? LANGUES["fr"]}. Réponds dans la langue du message de la personne.`,
     ...(fermees > 0
       ? [
@@ -417,15 +434,10 @@ function suggestionsDeSuite(outils: readonly string[], locale: string): Suggesti
 }
 
 function versSourceAffichee(s: SourceConnue): SourceDeLAssistant {
-  const { texte, ...reste } = s;
+  const { texte, clients: _clients, ...reste } = s;
   // Ce que la source a remis au modèle, que l'écran déplie au clic — sans les
-  // identifiants techniques, qui ne regardent que les outils.
-  const extrait = texte
-    .split("\n")
-    .filter((l) => !l.startsWith("Identifiant (pour les outils"))
-    .join("\n")
-    .slice(0, 1500);
-  return { ...reste, extrait };
+  // identifiants techniques ni les consignes, qui ne regardent que lui.
+  return { ...reste, extrait: lisibleParLaPersonne(texte).slice(0, 1500) };
 }
 
 /** Un résultat d'outil en blocs citables (docs « Search results », 8 novembre 2026). */
@@ -597,13 +609,15 @@ async function converser(
   const conversationId =
     q.conversationId ??
     (await api.rpc<{ id: string }>("conversations", "ouvrirNouvelle", [q.tenantId])).id;
-  const passe = await api.rpc<
+  const range = await api.rpc<
     Array<{
       role: "user" | "assistant";
       contenu: string;
       sources?: Array<{ genre?: string }> | null;
+      clients?: string[] | null;
     }>
   >("conversations", "ouvrir", [conversationId]);
+  const passe = await passeRemisAuModele(api, range);
   emettre({ type: "debut", conversationId });
 
   const garde = new GardeDesChiffres(q.question, configuration.garde);
@@ -641,7 +655,7 @@ async function converser(
       new Set([
         ...chiffresDe(q.question),
         ...dejaDit.flatMap(chiffresDe),
-        ...garde.toutesLesSources().flatMap((s) => chiffresDe(`${s.titre}\n${s.texte}`)),
+        ...garde.toutesLesSources().flatMap(chiffresDeLaSource),
       ]),
     // Le périmètre élargi : seulement si la personne le regarde, et sur SES sociétés.
     ...(q.toutesLesSocietes && (dossier.societes?.length ?? 0) > 1
@@ -662,7 +676,10 @@ async function converser(
    */
   const conclutApres = choix.reflexion !== "disabled";
   const definitions = [
-    ...DEFINITIONS,
+    // Une comptabilité nomme le client dont elle parle ; les autres n'ont qu'un dossier.
+    ...(dossier.organisation.kind === COMPTABILITE
+      ? DEFINITIONS_POUR_UNE_COMPTABILITE
+      : DEFINITIONS),
     // Offert seulement quand il y a de quoi comparer : le modèle ne le voit pas autrement.
     ...(ctx.societes ? [COMPARER_LES_SOCIETES] : []),
     ...(conclutApres ? [] : [CONCLURE_REPONSE]),
@@ -1251,13 +1268,14 @@ async function converser(
       sources: sourcesAffichees,
       propositions: propositionsAffichees,
       blocs: blocsAffiches,
+      clients: clientsDuFil([...garde.toutesLesSources(), ...historique]),
     },
   ]);
   const dernierMessage = await api
     .rpc<{ id: string } | null>("conversations", "dernierMessage", [conversationId])
     .catch(() => null);
   let titre: string | null = null;
-  if (passe.length === 0) {
+  if (range.length === 0) {
     titre = titreDuFil(q.question);
     await api.rpc<void>("conversations", "renommer", [{ conversationId, titre }]).catch(() => {
       titre = null;

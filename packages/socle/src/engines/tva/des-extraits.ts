@@ -125,6 +125,25 @@ export interface LigneDeLaTva {
 export const piecesDeLaTva = (rows: ReadonlyArray<{ pieceId: string }>): number =>
   new Set(rows.map((r) => r.pieceId.toLowerCase())).size;
 
+/** La facture et la taxe retenue à son règlement portent la même pièce : ce sont deux lignes. */
+const cleDeLaLigne = (l: Pick<LigneDeLaTva, "pieceId" | "tvaRetenue">) =>
+  `${l.pieceId.toLowerCase()}|${l.tvaRetenue ? "retenue" : "piece"}`;
+
+/**
+ * Les pièces de la TVA d'une société SANS comptabilité mandatée : celles qu'elle a comptabilisées,
+ * plus celles qui tiennent et que personne n'a encore reprises, en estimation. Une pièce des deux
+ * côtés ne compte qu'une fois : l'écriture l'emporte sur la lecture. La règle de l'écran de la
+ * TVA, que « Parler à Malica » suit aussi.
+ */
+export function reunirEcritesEtLues<L extends Pick<LigneDeLaTva, "pieceId" | "tvaRetenue">>(
+  ecrites: readonly L[],
+  lues: readonly L[],
+): { lignes: L[]; estimation: boolean } {
+  const dejaEcrites = new Set(ecrites.map(cleDeLaLigne));
+  const enPlus = lues.filter((l) => !dejaEcrites.has(cleDeLaLigne(l)));
+  return { lignes: [...ecrites, ...enPlus], estimation: enPlus.length > 0 };
+}
+
 export function tvaDesExtraits(args: {
   period: string;
   currency: { code: string; decimals: number };

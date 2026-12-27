@@ -43,6 +43,14 @@ export function montant(valeur: number | string, decimales: number, langue: stri
   }).format(n);
 }
 
+/** Une quantité, sans séparateur de milliers : « 1234 » ne se lit jamais « 1,234 ». */
+export function quantiteEcrite(valeur: string, decimalesMax: number, langue: string): string {
+  return new Intl.NumberFormat(LOCALE_DES_NOMBRES[langue] ?? "fr-FR", {
+    maximumFractionDigits: decimalesMax,
+    useGrouping: false,
+  }).format(Number(valeur));
+}
+
 /** « novembre 2026 » : le mois d'une période AAAA-MM, dans la langue de la personne. */
 export function moisEnClair(periode: string, langue: string): string {
   const [a, m] = periode.split("-").map(Number);

@@ -117,6 +117,7 @@ interface MessageRange {
   contenu: string;
   sources?: unknown[] | null;
   propositions?: unknown[] | null;
+  clients?: string[] | null;
 }
 
 /**
@@ -168,6 +169,7 @@ function dossierFictif(options: {
             sources?: unknown[] | null;
             propositions?: unknown[] | null;
             blocs?: unknown[] | null;
+            clients?: string[] | null;
           };
           fils.get(a.conversationId)?.push(
             { role: "user", contenu: a.question },
@@ -177,6 +179,7 @@ function dossierFictif(options: {
               sources: a.sources ?? null,
               propositions: a.propositions ?? null,
               ...(a.blocs?.length ? { blocs: a.blocs } : {}),
+              ...(a.clients?.length ? { clients: a.clients } : {}),
             },
           );
           return r(undefined);
@@ -186,6 +189,10 @@ function dossierFictif(options: {
         case "conversations.renommer":
         case "conversations.journaliserControles":
           return r(undefined);
+        case "acces.monAcces":
+          return r({ role: "dirigeant", droits: ["societe.tout_voir"] });
+        case "conseil.contexte":
+          return r({ cabinetId: null, appelantMembre: true });
         case "capture.contexteAssistant":
           return r({
             organisation: { id: TENANT, name: "SOTUMAG d'essai", jurisdiction: "TN" },
@@ -455,6 +462,103 @@ function claudeQuiDit(texte: string, outils: Array<{ nom: string; entree: unknow
   };
   return client;
 }
+
+describe("une comptabilité, ses clients et le modèle", () => {
+  const OUVERT = "22222222-2222-4222-8222-222222222222";
+  const FERME = "33333333-3333-4333-8333-333333333333";
+  const FIL = "c0000000-0000-4000-8000-0000000000aa";
+
+  /** Le fil d'une comptabilité dont un client a fermé l'envoi à l'IA depuis. */
+  const monter = () => {
+    const { api, fils } = dossierFictif({});
+    fils.set(FIL, [
+      { role: "user", contenu: "TVA de Fermé ?" },
+      { role: "assistant", contenu: "SECRET DU CLIENT FERMÉ", clients: [FERME] },
+      { role: "user", contenu: "TVA d'Ouvert ?" },
+      { role: "assistant", contenu: "RÉPONSE SUR OUVERT", clients: [OUVERT] },
+    ]);
+    const deLaComptabilite: AppelApi = {
+      async rpc<T>(depot: string, methode: string, args: unknown[] = []): Promise<T> {
+        switch (`${depot}.${methode}`) {
+          case "conseil.exigerEnvoiDeTexte":
+            return (args[1] as string[]).filter((id) => id === FERME) as T;
+          case "supervision.listClients":
+            return [OUVERT, FERME].map((tenantId) => ({
+              tenantId,
+              name: tenantId === OUVERT ? "Ouvert" : "Fermé",
+              jurisdiction: "TN",
+              currency: "TND",
+              engagementStatus: "actif",
+              archive: false,
+              mandatDepuis: "2026-01-01",
+              mandatJusquau: null,
+              aTraiter: 0,
+              parStatut: {},
+            })) as T;
+          case "collab.echeances":
+            return [] as T;
+          default:
+            return api.rpc<T>(depot, methode, args);
+        }
+      },
+      contenu: (id) => api.contenu(id),
+    };
+    return { api: deLaComptabilite, fils };
+  };
+
+  it("le client fermé quitte le passé du modèle ; le client consulté sans être cité laisse sa marque", async () => {
+    const { api, fils } = monter();
+    const requetes: string[] = [];
+    const claude = claudeQuiDit("Rien n'est inscrit à son calendrier.", [
+      { nom: "echeances_fiscales", entree: { client: "Ouvert" } },
+    ]);
+    const fin = await converserAvecRepli(
+      api,
+      { organisation: { ...DOSSIER.organisation, kind: "cabinet" } },
+      { ...QUESTION, conversationId: FIL, question: "Et ses échéances ?" },
+      {
+        claude: (requete, ...reste) => {
+          requetes.push(JSON.stringify(requete));
+          return claude(requete, ...reste);
+        },
+        conseil: pasDeConseil,
+        repli: () => {
+          throw new Error("le repli ne devait pas être appelé");
+        },
+        maintenant: () => 0,
+        aujourdhui: () => "2026-11-08",
+        idProposition: () => "p",
+      },
+      () => {},
+    );
+    assert.equal(fin.mesure.repli, null);
+    assert.ok(requetes[0]!.includes("RÉPONSE SUR OUVERT"));
+    assert.ok(requetes.every((r) => !/SECRET DU CLIENT|TVA de Fermé/.test(r)));
+    // Rangée avec la réponse : le jour où le mandat finit, elle part avec lui.
+    assert.deepEqual(fils.get(FIL)!.at(-1)!.clients, [OUVERT]);
+  });
+
+  it("« résume » ne relit rien et hérite pourtant de la marque du passé remis au modèle", async () => {
+    const { api, fils } = monter();
+    await converserAvecRepli(
+      api,
+      { organisation: { ...DOSSIER.organisation, kind: "cabinet" } },
+      { ...QUESTION, conversationId: FIL, question: "Résume." },
+      {
+        claude: claudeQuiDit("Voici le résumé.", []),
+        conseil: pasDeConseil,
+        repli: () => {
+          throw new Error("le repli ne devait pas être appelé");
+        },
+        maintenant: () => 0,
+        aujourdhui: () => "2026-11-08",
+        idProposition: () => "p",
+      },
+      () => {},
+    );
+    assert.deepEqual(fils.get(FIL)!.at(-1)!.clients, [OUVERT]);
+  });
+});
 
 describe("le fil garde les sources et les propositions de la réponse", () => {
   it("une proposition faite par Claude est rangée avec la réponse, et revient à la réouverture", async () => {

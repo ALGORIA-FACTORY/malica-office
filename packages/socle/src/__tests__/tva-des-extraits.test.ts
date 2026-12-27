@@ -13,7 +13,12 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { extraitSigne, piecesDeLaTva, tvaDesExtraits } from "../engines/tva/des-extraits.ts";
+import {
+  extraitSigne,
+  piecesDeLaTva,
+  reunirEcritesEtLues,
+  tvaDesExtraits,
+} from "../engines/tva/des-extraits.ts";
 import type { DeclarationTva } from "../ports/repositories.ts";
 
 const extrait = (lignes: unknown[], sens = "facture_achat") => ({
@@ -357,5 +362,28 @@ describe("la TVA retenue à un fournisseur non établi", () => {
 
   it("ne se dit pas quand rien n'est retenu", () => {
     expect(calcul([]).tva_retenue).toBeUndefined();
+  });
+});
+
+describe("réunir ce qui est écrit et ce qui est seulement lu", () => {
+  it("une pièce des deux côtés compte une fois, par son écriture", () => {
+    const r = reunirEcritesEtLues(
+      [{ pieceId: "A", de: "écriture" }],
+      [
+        { pieceId: "a", de: "lecture" },
+        { pieceId: "b", de: "lecture" },
+      ],
+    );
+    expect(r.lignes).toEqual([
+      { pieceId: "A", de: "écriture" },
+      { pieceId: "b", de: "lecture" },
+    ]);
+    expect(r.estimation).toBe(true);
+  });
+
+  it("la taxe retenue au règlement n'efface pas la facture ; tout écrit, rien n'est estimé", () => {
+    const r = reunirEcritesEtLues([{ pieceId: "a", tvaRetenue: "19.000" }], [{ pieceId: "a" }]);
+    expect(r.lignes).toHaveLength(2);
+    expect(reunirEcritesEtLues([{ pieceId: "a" }], [{ pieceId: "a" }]).estimation).toBe(false);
   });
 });

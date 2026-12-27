@@ -59,6 +59,9 @@ function contexte(
       const nom = `${depot}.${methode}`;
       appels.push(nom);
       if (nom === "referentiel.activePack") return { id: "pack-tn" } as T;
+      if (nom === "acces.monAcces")
+        return { role: "dirigeant", droits: ["societe.tout_voir"] } as T;
+      if (nom === "conseil.contexte") return { cabinetId: null, appelantMembre: true } as T;
       if (nom === "referentiel.socleParams") return { moneyDecimals: 3 } as T;
       if (nom === "capture.listAvecLecture") return pieces as T;
       if (nom === "capture.listAvecLectureDesSocietes")

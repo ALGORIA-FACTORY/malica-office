@@ -4,6 +4,7 @@ import type {
 } from "../engines/banque/ecriture-de-ligne.ts";
 import type { FactureOuverte } from "../engines/banque/reglement-de-ligne.ts";
 import type { ReleveLu } from "../engines/banque/releve-a-importer.ts";
+import type { ReglementAJuger } from "../engines/reglements/total.ts";
 import type { LigneDeLaTva } from "../engines/tva/des-extraits.ts";
 import type {
   QualificationDeRetenue,
@@ -1582,6 +1583,29 @@ export interface PaiementDUnePiece {
   annulationAInscrire?: string | null;
 }
 
+/** Le règlement d'une facture, tel que `reglementsDesFactures` le rend ; montants en unités mineures. */
+export interface ReglementDUneFacture {
+  pieceId: string;
+  devise: string;
+  decimales: number;
+  /** Le total, retenue comprise ; nul s'il n'est pas prouvé. */
+  totalMineur: number | null;
+  avoirsMineur: number;
+  retenueMineur: number;
+  retenueAVerifier: boolean;
+  /** La pièce est un avoir : elle réduit une facture, elle ne se paie pas. */
+  avoir: boolean;
+  /** La même pièce est déjà au dossier. */
+  doublon: boolean;
+  /** Le client dit par une personne, sinon lu. */
+  client: string | null;
+  /** Le numéro de la facture, tel que le papier le porte ; nul s'il n'est pas lu. */
+  numero: string | null;
+  /** L'échéance imprimée ou corrigée, AAAA-MM-JJ ; nulle quand le papier n'en porte pas ou qu'elle ne se lit pas. */
+  echeance: string | null;
+  reglements: Array<ReglementAJuger & { payeLe: string | null }>;
+}
+
 /**
  * Ce qui reste dû d'une pièce, tel que la base le compte (`app.solde_de_la_piece`) : la règle qui
  * accepte un règlement et l'écran qui le propose lisent la même chose. En unités mineures.
@@ -2513,6 +2537,20 @@ export interface CoursASaisir {
   source: string;
 }
 
+/** Le dernier cours connu d'une paire, pour une source, au plus tard un jour donné. */
+export interface DernierCours {
+  devise: string;
+  versDevise: string;
+  date: string;
+  taux: string;
+  unite: number;
+  /** Le nom de la source, et l'origine traduite. */
+  source: string;
+  origine: string;
+  /** Une dérogation : elle ne vaut que pour son jour. */
+  ceJourSeul: boolean;
+}
+
 /** Un cours de change, tel que le cabinet le lit (`office.coursDeChange`). */
 export interface CoursDeChange {
   id: string;
@@ -2600,8 +2638,11 @@ export interface ProposedEcriture {
 
 /** Une ligne comptabilisée d'une période — de quoi calculer, rien de plus. */
 export interface LigneDePeriode {
+  ecritureId: string;
   dateEcriture: string;
   journal: string;
+  /** Le libellé de la ligne ; nul quand l'écriture n'en porte pas. */
+  libelle: string | null;
   accountCode: string;
   debit: string;
   credit: string;

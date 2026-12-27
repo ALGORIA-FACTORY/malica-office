@@ -145,6 +145,26 @@ export function cumulAt(plan: AmortissementV1, at: string): string {
 }
 
 /**
+ * Ce que le plan dit d'un bien pour un exercice donné : l'écran du registre et « Parler à Malica »
+ * lisent la même situation.
+ *
+ * Trois cas distincts : l'exercice est dans le plan (une ligne, une dotation) ; il est après la
+ * fin du plan (le bien est amorti, cumul et valeur nette sont ceux de la dernière ligne) ; il est
+ * avant la mise en service (rien : le bien n'existe pas encore pour cet exercice).
+ */
+export function situationDuPlan(
+  plan: AmortissementV1,
+  exercice: number,
+): { ligne: AmortissementLigne | null; cumul: string; vnc: string } | null {
+  const ligne = plan.lignes.find((l) => l.exercice === exercice);
+  if (ligne) return { ligne, cumul: ligne.cumul, vnc: ligne.vnc };
+  const premiere = plan.lignes[0];
+  const derniere = plan.lignes[plan.lignes.length - 1];
+  if (!premiere || !derniere || exercice < premiere.exercice) return null;
+  return { ligne: null, cumul: derniere.cumul, vnc: derniere.vnc };
+}
+
+/**
  * Ce que le plan dit d'un bien qui sort (cession, mise au rebut) à une date.
  *
  * La dotation de l'exercice de sortie court jusqu'au mois de sortie INCLUS —

@@ -13,6 +13,8 @@
  * et 0 à la TVA. Une pièce présente des deux côtés n'est comptée qu'une fois : l'écriture
  * l'emporte sur la lecture.
  */
+import { reunirEcritesEtLues } from "@malica/socle/engines/tva/des-extraits";
+
 import { office } from "@/verticals/malica-office/composition";
 
 type Extrait = Awaited<ReturnType<ReturnType<typeof office>["office"]["bookedExtracts"]>>[number];
@@ -22,9 +24,6 @@ export interface ExtraitsDeLaTva {
   /** Au moins une pièce vient de la lecture seule : le chiffre est une estimation. */
   estimation: boolean;
 }
-
-/** La facture et la taxe retenue à son règlement portent la même pièce : ce sont deux lignes. */
-const cle = (l: Extrait) => `${l.pieceId.toLowerCase()}|${l.tvaRetenue ? "retenue" : "piece"}`;
 
 export async function extraitsDeLaTvaDuMois(
   tenantId: string,
@@ -39,7 +38,5 @@ export async function extraitsDeLaTvaDuMois(
     office().office.bookedExtracts(tenantId, du, au),
     office().office.extraitsTransmis(tenantId, du, au),
   ]);
-  const dejaEcrites = new Set(ecrites.map(cle));
-  const enPlus = lues.filter((l) => !dejaEcrites.has(cle(l)));
-  return { lignes: [...ecrites, ...enPlus], estimation: enPlus.length > 0 };
+  return reunirEcritesEtLues(ecrites, lues);
 }

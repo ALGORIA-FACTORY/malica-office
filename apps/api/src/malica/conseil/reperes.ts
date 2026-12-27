@@ -47,6 +47,7 @@ export interface AvecReperes {
   aVenir?: boolean | undefined;
   lecture?: LectureDUnArticle | null | undefined;
   lien?: LienDUnPassage | null | undefined;
+  reserves?: readonly string[] | undefined;
 }
 
 const court = (phrase: string) => {
@@ -97,6 +98,10 @@ export function reperesDe(p: AvecReperes): string[] {
           .join(" ; ")}.`,
       );
   }
+  for (const r of p.reserves ?? [])
+    lignes.push(
+      `Réserve sur ce texte : ${r.trim().replace(/\.$/, "")}. Tiens-en compte pour la date des faits.`,
+    );
   if (p.entier === false)
     lignes.push("Texte partiel : le reste de l'article existe et peut être ouvert en entier.");
   return lignes.length > 0 ? [ANNONCE, ...lignes] : [];

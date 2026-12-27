@@ -11,6 +11,7 @@ import { after, before, describe, it } from "node:test";
 import pg from "pg";
 
 import { corpus, type PassageTrouve } from "./depots/corpus.ts";
+import { reperesDe } from "./malica/conseil/reperes.ts";
 
 const ADRESSE = process.env["DATABASE_URL_ADMIN"];
 const JOUR = "2026-06-15";
@@ -49,6 +50,9 @@ const TEXTES: Semis[] = [
   { corpus: "ESSAI-LF-AUTOMNE", numero: "1", du: "2026-08-01", fr: "Le houblonnage est exonéré." },
   { corpus: "ESSAI-CODE", numero: "88", du: "2026-01-01", fr: `Champ fermenté. ${LONG}` },
 ];
+
+/** Plus longue que les phrases que les repères abrègent : sa fin dit quoi lire d'autre. */
+const RESERVE = `édition absente, ${"texte prolongé, ".repeat(25)}lire aussi l'édition suivante`;
 
 describe("le dossier de droit", { skip: !ADRESSE }, () => {
   let db: pg.Client;
@@ -95,6 +99,11 @@ describe("le dossier de droit", { skip: !ADRESSE }, () => {
       `update legal.articles set statut = 'abroge', abroge_par = 'loi d''essai'
         where corpus = 'ESSAI-CODE' and numero = '12'`,
     );
+    await db.query(
+      `update legal.article_versions set open_issues = $1::jsonb
+        where article_id = (select id from legal.articles where corpus = 'ESSAI-CODE' and numero = '7')`,
+      [JSON.stringify([RESERVE])],
+    );
     // La lecture se fait sous le rôle de l'application, sous ses droits.
     await db.query("set local role authenticated");
   });
@@ -128,6 +137,14 @@ describe("le dossier de droit", { skip: !ADRESSE }, () => {
     assert.equal(sept?.distance, null);
     assert.equal(sept?.lecture?.etat, "en_vigueur");
     assert.equal(sept?.lecture?.preuve, "édition 2026");
+  });
+
+  it("la réserve que porte une version arrive entière au modèle, et à elle seule", async () => {
+    const dossier = await chercher(["zythomachie"]);
+    const sept = trouver(dossier, "ESSAI-CODE", "7")!;
+    assert.deepEqual(sept.reserves, [RESERVE]);
+    assert.ok(reperesDe(sept).some((l) => l.includes(RESERVE)));
+    assert.deepEqual(trouver(dossier, "ESSAI-LF-2027", "3")!.reserves, []);
   });
 
   it("la loi à venir entre dans le dossier, annoncée comme à venir", async () => {

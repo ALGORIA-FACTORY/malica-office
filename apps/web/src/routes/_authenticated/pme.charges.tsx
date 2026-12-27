@@ -27,7 +27,7 @@ import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { nombre } from "@/lib/forfait";
 import { deMois, montant, quantite } from "@/lib/lisible";
-import { avecLesNaturesLibres } from "@/lib/natures-libres";
+import { avecLesNaturesLibres } from "@malica/socle/engines/charges/natures-libres";
 import { office } from "@/verticals/malica-office/composition";
 import { computeChargesByFamille } from "@malica/socle/engines/charges/familles";
 import { useRevenir } from "@/hooks/use-revenir";
