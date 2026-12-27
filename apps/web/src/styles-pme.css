@@ -1592,6 +1592,10 @@
 [data-surface="pme"] [data-ecran="dossier"] .f-note.am{color:var(--tx);padding-inline-start:.75rem;border-inline-start:3px solid var(--am)}
 [data-surface="pme"] [data-ecran="dossier"] .f-bouton{min-height:48px;border-radius:999px;border:1px solid var(--dl);background:none;color:var(--tx); font-family:inherit;font-size:.9375rem;font-weight:600;cursor:pointer}
 [data-surface="pme"] [data-ecran="dossier"] .f-bouton:disabled{opacity:.4;cursor:default}
+/* La carte du circuit : le bouton prend la largeur de la carte, et un long nom de comptabilité passe à la ligne. */
+[data-surface="pme"] [data-ecran="dossier"] .f-cab .f-bouton{justify-self:stretch;padding:.5rem 1rem;line-height:1.25}
+[data-surface="pme"] [data-ecran="dossier"] .f-cab .f-bouton[data-etat="fait"]{justify-self:center;padding:0}
+[data-surface="pme"] [data-ecran="dossier"] .f-cab .f-bouton .libelle{white-space:normal;text-align:center}
 [data-surface="pme"] [data-ecran="dossier"] .f-tit{margin-top:.75rem;display:flex;align-items:center;justify-content:space-between;gap:.75rem}
 [data-surface="pme"] [data-ecran="dossier"] .f-tit h2{margin:0;display:flex;align-items:center;font-size:1.0625rem;font-weight:700;letter-spacing:-.015em}
 [data-surface="pme"] [data-ecran="dossier"] .f-tit span{font-family:var(--mono);font-size:.6875rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--t3)}
