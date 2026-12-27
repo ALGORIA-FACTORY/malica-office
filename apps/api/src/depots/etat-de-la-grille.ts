@@ -16,9 +16,11 @@ import type { EtatDeLaGrille } from "@malica/socle/alerte-de-lecture";
 /**
  * La colonne `etat_de_la_grille` d'une pièce ; `null` pour une facture, ou sans grille lue. `piece`
  * vient de la requête qui l'appelle (`p.id`) : aucun alias d'ici ne doit s'appeler `p`.
+ * La dernière lecture se lit d'abord : une facture, la plupart des pièces, ne paie que cela.
  */
 export const etatDeLaGrille = (piece: string): string => `(
-  select case when min(l.grille_code) is null or min(l.grille_code) = 'facture' then null else
+  select case when d.grille_code <> 'facture' then (
+  select case when min(l.grille_code) is not null then
            jsonb_build_object(
              'lu', coalesce(bool_or(l.valeur is not null or x.corrige), false)
                    or max(cardinality(q.champs)) > 0,
@@ -55,9 +57,9 @@ export const etatDeLaGrille = (piece: string): string => `(
     cross join lateral (
       select ('lu.' || l.champ_code || coalesce('[' || l.rang || ']', '')) = any(q.champs)
              as corrige) x
-   where l.piece_id = ${piece}
-     and l.lecture_id = (select d.lecture_id from capture.champs_lus d
-                          where d.piece_id = ${piece} order by d.created_at desc limit 1))`;
+   where l.piece_id = ${piece} and l.lecture_id = d.lecture_id) end
+    from capture.champs_lus d
+   where d.piece_id = ${piece} order by d.created_at desc limit 1)`;
 
 /** La ligne rendue par la base, ou rien pour une facture. */
 export const versEtatDeLaGrille = (v: unknown): (EtatDeLaGrille & { sansTotal: boolean }) | null =>
