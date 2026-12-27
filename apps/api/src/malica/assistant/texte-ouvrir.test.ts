@@ -1,0 +1,76 @@
+/** L'outil `texte_ouvrir` : le texte entier, son état, ses changements — et rien d'inventé. */
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import type { TexteOuvert } from "../../depots/corpus.ts";
+import { enPassage, unFragment } from "../conseil/fournisseurs-simules.ts";
+import { executerOutil, type ContexteDesOutils } from "./outils.ts";
+
+const contexte = (ouvert: TexteOuvert | null, demandes: unknown[] = []): ContexteDesOutils =>
+  ({
+    api: {
+      rpc: async (depot: string, methode: string, args: unknown[]) => {
+        if (`${depot}.${methode}` === "conseil.nomsDesCorpus") return {};
+        demandes.push(args[0]);
+        return ouvert;
+      },
+    },
+    locale: "fr",
+    aujourdhui: "2026-12-27",
+    organisation: { jurisdiction: "TN", currency: "DEVISE-SIMULEE" },
+  }) as unknown as ContexteDesOutils;
+
+describe("ouvrir un texte du corpus", () => {
+  it("rend le texte, son état prouvé, la loi à venir, et la partie qu'il ouvre", async () => {
+    const demandes: unknown[] = [];
+    const r = await executerOutil(
+      contexte(
+        {
+          partie: 1,
+          parties: 3,
+          passage: {
+            ...enPassage(unFragment({ extrait: "Texte officiel." })),
+            entier: false,
+            lecture: {
+              etat: "en_vigueur",
+              etatDepuis: null,
+              preuve: "édition 2026",
+              changements: [
+                {
+                  corpus: "LF-2027",
+                  numero: "66",
+                  type: "complete",
+                  portee: "partiel",
+                  effetLe: "2027-01-01",
+                  aVenir: true,
+                  phrase: "Phrase officielle.",
+                },
+              ],
+              notes: [],
+            },
+          },
+        },
+        demandes,
+      ),
+      "texte_ouvrir",
+      { corpus: "CTVA", numero: "7" },
+    );
+    assert.ok(r.ok);
+    const texte = r.sources[0]!.texte;
+    assert.match(texte, /partie 1 sur 3/);
+    assert.match(texte, /Texte officiel\./);
+    assert.match(texte, /Complété en partie ensuite par LF-2027 art\. 66.*À VENIR/);
+    assert.deepEqual(demandes, [
+      { jurisdiction: "TN", corpus: "CTVA", numero: "7", jour: "2026-12-27", partie: 1 },
+    ]);
+  });
+
+  it("un texte absent du corpus se dit, avec ce qu'il faut faire", async () => {
+    const r = await executerOutil(contexte(null), "texte_ouvrir", {
+      corpus: "CTVA",
+      numero: "404",
+    });
+    assert.equal(r.ok, false);
+    assert.match(JSON.stringify(r), /n'a pas de texte CTVA art\. 404/);
+  });
+});

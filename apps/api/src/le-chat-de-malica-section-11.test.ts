@@ -44,6 +44,7 @@ import { creerAppelLocal, type AppelApi } from "./malica/appel-local.ts";
 import { askMalica } from "./malica/conseil/ask.ts";
 import {
   simulerLesFournisseurs,
+  enPassage,
   unFragment,
   type OptionsDeSimulation,
   type Simulation,
@@ -113,8 +114,8 @@ describe("le chat de Malica — section 11", { skip: !BASE_CONFIGUREE }, () => {
     return {
       contenu: (id) => reelle.contenu(id),
       rpc: <T>(depot: string, methode: string, args?: unknown[]) =>
-        `${depot}.${methode}` === "corpus.rechercher"
-          ? Promise.resolve([unFragment()] as T)
+        `${depot}.${methode}` === "corpus.rechercherHybride"
+          ? Promise.resolve([enPassage(unFragment())] as T)
           : reelle.rpc<T>(depot, methode, args),
     };
   };

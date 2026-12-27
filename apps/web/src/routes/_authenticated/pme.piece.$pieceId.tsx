@@ -16,8 +16,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
-import { duDeLaPiece } from "@/lib/etat-du-reglement";
-import { totalDesPaiements } from "@/lib/total-des-paiements";
+import { duDeLaPiece } from "@malica/socle/engines/reglements/etat";
+import { totalDesPaiements } from "@malica/socle/engines/reglements/total";
 import { useSoldeDeLaPiece } from "@/lib/use-solde-de-la-piece";
 
 import { useSuperposition } from "@/hooks/use-superposition";

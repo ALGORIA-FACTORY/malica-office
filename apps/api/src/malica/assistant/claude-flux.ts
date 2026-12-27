@@ -26,7 +26,8 @@
 import type { UsageDeLAppel } from "../conseil/cite.ts";
 import { ANTHROPIC_URL, ANTHROPIC_VERSION } from "../lecture/claude.ts";
 
-class ErreurDeFlux extends Error {
+/** Une panne d'un fournisseur en flux : son statut, et si la reposer a un sens. */
+export class ErreurDeFlux extends Error {
   readonly status: number;
   readonly retryable: boolean;
   constructor(message: string, status: number, retryable: boolean) {
@@ -201,9 +202,9 @@ export class Assembleur {
 }
 
 /** Lit un flux SSE (`event:` / `data:`) et rend chaque `data` décodé. */
-export async function* lireLeFluxSSE(
+export async function* lireLeFluxSSE<T = EvenementClaude>(
   corps: ReadableStream<Uint8Array>,
-): AsyncGenerator<EvenementClaude> {
+): AsyncGenerator<T> {
   const lecteur = corps.getReader();
   const decodeur = new TextDecoder();
   let tampon = "";
@@ -221,7 +222,7 @@ export async function* lireLeFluxSSE(
         .join("\n");
       if (!donnees) continue;
       try {
-        yield JSON.parse(donnees) as EvenementClaude;
+        yield JSON.parse(donnees) as T;
       } catch {
         // Une ligne illisible ne casse pas la conversation : on la saute.
       }

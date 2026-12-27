@@ -8,8 +8,8 @@
  */
 import { describe, expect, it } from "vitest";
 
-import type { PaiementDUnePiece } from "@malica/socle/ports/repositories";
-import { totalDesPaiements as total } from "../total-des-paiements";
+import type { PaiementDUnePiece } from "../ports/repositories.ts";
+import { totalDesPaiements as total } from "../engines/reglements/total.ts";
 
 const paiement = (changement: Partial<PaiementDUnePiece>): PaiementDUnePiece => ({
   id: "paiement",

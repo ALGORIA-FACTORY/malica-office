@@ -49,6 +49,7 @@ import type {
   LectureObservee,
   MontantsDuCabinet,
   PieceDeMonEspace,
+  ReglementDUneFacture,
   SoldeDUnePiece,
 } from "@malica/socle/ports/repositories";
 
@@ -80,6 +81,7 @@ import { lireLesReglagesComptables } from "../scan/reglages-comptables.ts";
 import { effacerContenu } from "../stockage.ts";
 import { tvaParTaux } from "../scan/tva-par-taux.ts";
 import { lireLesReglesDeLecture } from "../malica/lecture/regles-de-lecture.ts";
+import { normalizeDate } from "../malica/lecture/token-plan.ts";
 import {
   lireLesCasesDuMatricule,
   type CasesDuMatricule,
@@ -3730,6 +3732,123 @@ export const capture = {
       retenueAVerifier: s.a_verifier,
       suivieParLaComptabilite: s.suivie,
     };
+  },
+
+  /**
+   * Où en est le règlement de PLUSIEURS factures, d'un seul appel : ce que « Parler à Malica » lit
+   * pour dire les impayés. Pour chacune, le solde de la base (`app.solde_de_la_piece`, celui de la
+   * fiche), ses règlements vivants, l'échéance et le client lus. Rien n'est jugé ici : l'état se
+   * dit par la règle du Socle (`engines/reglements/etat`), la même que l'écran de la pièce.
+   *
+   * Sous l'identité de l'appelant : `pieces_v` et la porte du solde écartent ce qu'il ne lit pas.
+   * L'espace personnel et les pièces archivées ou remplacées n'y sont pas ; un avoir et un doublon
+   * se signalent, pour que personne ne les compte comme une facture à payer.
+   */
+  async reglementsDesFactures(
+    db: Requete,
+    tenantId: string,
+    pieceIds: readonly string[],
+  ): Promise<ReglementDUneFacture[]> {
+    if (pieceIds.length === 0) return [];
+    const [{ rows }, { rows: packs }] = await Promise.all([
+      db.query<{
+        id: string;
+        devise: string;
+        exposant: number;
+        total: string | null;
+        avoirs: string;
+        retenue: string;
+        a_verifier: boolean;
+        avoir: boolean;
+        doublon: boolean;
+        client: string | null;
+        numero: string | null;
+        echeance: string | null;
+        reglements: Array<{
+          moyen: string;
+          montant: string | null;
+          dette: string | null;
+          devise: string;
+          payeLe: string | null;
+          createdAt: string;
+        }>;
+      }>(
+        `select p.id, s.devise, d.exposant, s.total_mineur::text as total,
+                s.avoirs_mineur::text as avoirs, s.retenue_mineur::text as retenue,
+                s.retenue_a_verifier as a_verifier, app.est_un_avoir(p.id) as avoir,
+                exists (select 1 from capture.pieces c
+                         where c.id = p.id and c.doublon_de is not null) as doublon,
+                coalesce(app.client_dit(p.id),
+                         (select l.valeur from capture.champs_lus l
+                           where l.id = app.champ_client_lu(p.id))) as client,
+                -- Le numéro que le papier porte, comme la fiche des avoirs le lit.
+                (select nullif(btrim(e.payload -> 'references' ->> 'numero'), '')
+                   from extractions_v e where e.piece_id = p.id
+                  order by e.created_at desc limit 1) as numero,
+                -- L'échéance que le papier imprime : la correction d'une personne d'abord, puis la
+                -- dernière lecture. La notion du dictionnaire la désigne, jamais un délai supposé.
+                coalesce(
+                (select c.valeur from precisions_v c
+                  where c.piece_id = p.id
+                    and c.champ in ('lu.date_echeance', 'lu.date_limite_paiement')
+                  order by c.decided_at desc, c.id desc limit 1),
+                (select l.valeur from capture.champs_lus l
+                  where l.piece_id = p.id and l.rang is null and l.valeur is not null
+                    and l.champ_code in ('date_echeance', 'date_limite_paiement')
+                    and l.lecture_id = (select x.lecture_id from capture.champs_lus x
+                                         where x.piece_id = p.id
+                                         order by x.created_at desc, x.lecture_id limit 1)
+                  order by l.champ_code limit 1)) as echeance,
+                coalesce((select jsonb_agg(jsonb_build_object(
+                                   'moyen', r.moyen_code, 'montant', r.montant_mineur::text,
+                                   'dette', round(app.dette_eteinte(r.id) * power(10::numeric, dr.exposant))::bigint::text,
+                                   'devise', r.devise, 'payeLe', r.paye_le,
+                                   'createdAt', r.created_at) order by r.created_at)
+                            from paiements_v r
+                            join ref.devises dr on dr.code = r.devise
+                           where not r.eteint
+                             and r.piece_id in (select app.versions_de_la_piece(p.id))), '[]') as reglements
+           from pieces_v p
+          cross join lateral app.solde_de_la_piece(p.id) s
+           join ref.devises d on d.code = s.devise
+          where p.tenant_id = $1 and p.id = any($2::uuid[])
+            and p.remplacee_par is null and p.archivee_le is null and p.vis <> 'personnel'`,
+        [tenantId, pieceIds],
+      ),
+      db.query<{ pack: string | null; jour: string }>(
+        `select app.pack_du_dossier($1::uuid, current_date) as pack, current_date::text as jour`,
+        [tenantId],
+      ),
+    ]);
+    // Comment le pays écrit une date ; sans pack, l'échéance reste « non lue ».
+    const pack = packs[0]?.pack;
+    const dates =
+      pack && rows.some((r) => r.echeance !== null)
+        ? (await lireLesReglesDeLecture(db, pack, packs[0]!.jour)).dates
+        : null;
+    return rows.map((r) => ({
+      pieceId: r.id,
+      devise: r.devise,
+      decimales: Number(r.exposant),
+      totalMineur: r.total === null ? null : Number(r.total),
+      avoirsMineur: Number(r.avoirs),
+      retenueMineur: Number(r.retenue),
+      retenueAVerifier: r.a_verifier,
+      avoir: r.avoir,
+      doublon: r.doublon,
+      client: r.client,
+      numero: r.numero,
+      echeance: r.echeance !== null && dates ? normalizeDate(r.echeance, dates) : null,
+      reglements: r.reglements.map((x) => ({
+        moyenCode: x.moyen,
+        montantMineur: x.montant === null ? null : Number(x.montant),
+        detteEteinteMineur: x.dette === null ? null : Number(x.dette),
+        devise: x.devise,
+        payeLe: x.payeLe,
+        createdAt: x.createdAt,
+        eteint: false,
+      })),
+    }));
   },
 
   /** Les paiements d'une pièce, du plus ancien au plus récent. */

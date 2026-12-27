@@ -54,11 +54,11 @@ describe("le compte de résultat compte la dotation constatée", { skip: !BASE_C
   });
 
   it("le résultat du dossier est la somme des charges et des produits inscrits, dotation comprise", async () => {
-    // Une facture inscrite, puis une dotation de l'exercice en cours.
+    // Une facture du jour, donc de l'exercice en cours quel que soit le mois, puis une dotation de l'exercice en cours.
     const piece = await s.deposer("amel", "entite");
     await s.lire("amel", piece);
     await s.fait("amel", "collab.envoyer", piece);
-    await s.priseEnCharge(piece);
+    await s.priseEnCharge(piece, undefined, jour);
     const categorie = (
       await s.admin.query<{ id: string; dotation: string }>(
         `select id, account_dotation as dotation from ref.immo_categories

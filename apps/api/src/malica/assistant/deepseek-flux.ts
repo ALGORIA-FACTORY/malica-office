@@ -36,7 +36,12 @@
  * injectable, aucune épreuve n'appelle le réseau.
  */
 
-import { type ClientEnFlux, type EvenementClaude, lireLeFluxSSE } from "./claude-flux.ts";
+import {
+  type ClientEnFlux,
+  ErreurDeFlux,
+  type EvenementClaude,
+  lireLeFluxSSE,
+} from "./claude-flux.ts";
 import { chiffresDe } from "./garde.ts";
 
 /** Le point d'accès au format Messages de DeepSeek (relevé le 10 novembre 2026). */
@@ -288,17 +293,6 @@ export class TraducteurDeFlux {
       cited_text: cites.join("\n"),
       search_result_index: n - 1,
     };
-  }
-}
-
-class ErreurDeFlux extends Error {
-  readonly status: number;
-  readonly retryable: boolean;
-  constructor(message: string, status: number, retryable: boolean) {
-    super(message);
-    this.name = "ErreurDeFlux";
-    this.status = status;
-    this.retryable = retryable;
   }
 }
 

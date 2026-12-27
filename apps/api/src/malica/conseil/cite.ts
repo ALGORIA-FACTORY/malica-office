@@ -34,8 +34,9 @@
  * refus — se DÉDUIT des citations, ce qui vaut mieux qu'un objet déclaré.
  */
 
-import type { PassageTrouve } from "../../depots/corpus.ts";
+import { MOTS_DE_RECHERCHE_MAX, type PassageTrouve } from "../../depots/corpus.ts";
 import type { ParametreFiscal } from "./corpus.ts";
+import { etatEnClair, reperesDe } from "./reperes.ts";
 
 /* ------------------------------------------------------------ la configuration -- */
 
@@ -50,6 +51,9 @@ export interface ReglageDuConseil {
   distance_max: number;
   distance_max_mots: number;
   sortie_max_jetons: number;
+  /** Les textes liés ajoutés aux passages trouvés, et la longueur du dossier remis au modèle. */
+  liens_max: number;
+  caracteres_max: number;
 }
 
 export interface TarifDeModele {
@@ -90,6 +94,8 @@ export function lireConfiguration(brut: unknown): ConfigurationCitee {
       mots_difficiles: Array.isArray(r.mots_difficiles) ? r.mots_difficiles : [],
       distance_max: Number(r.distance_max),
       distance_max_mots: Number(r.distance_max_mots),
+      liens_max: Number(r.liens_max ?? 0),
+      caracteres_max: Number(r.caracteres_max ?? 0),
     },
     tarifs: (c.tarifs ?? []).map((t) => ({ ...t, in: Number(t.in), out: Number(t.out) })),
     sources: c.sources ?? [],
@@ -98,12 +104,18 @@ export function lireConfiguration(brut: unknown): ConfigurationCitee {
 
 /* ------------------------------------------------------------ les mots -- */
 
+/** Un montant : « 9 999 », « 12.500,000 », « 45000 ». Une année ou un numéro d'article n'en est pas un. */
+const MONTANT =
+  /(?<![\p{L}\p{N}])(?:\d{1,3}(?:[ .\u00a0\u202f]\d{3})+(?:,\d+)?|(?!(?:19|20)\d{2}(?!\d))\d{4,}(?:[.,]\d+)?)(?![\p{L}\p{N}])/gu;
+
 /**
  * Les mots d'une question qui portent son sujet, pour l'index lexical.
  *
  * Toutes écritures confondues (`\p{L}`) : une question en arabe garde ses
  * mots — la fonction voisine de `corpus.ts`, faite pour le paramétrage, ne
- * garde que l'alphabet latin. Les nombres restent : « article 52 », « 51 ter ».
+ * garde que l'alphabet latin. Les numéros restent : « article 52 », « 51 ter ». Les montants
+ * partent : celui de la personne n'est dans aucun texte, ou y est par hasard, et l'index prendrait
+ * ce mot rare pour le sujet.
  */
 export function motsDeRecherche(question: string): string[] {
   const OUTILS = new Set([
@@ -182,7 +194,12 @@ export function motsDeRecherche(question: string): string[] {
   ]);
   const vus = new Set<string>();
   const mots: string[] = [];
-  for (const brut of question.toLowerCase().split(/[^\p{L}\p{N}]+/u)) {
+  // « Le taux de droit commun » : le régime ordinaire, donc aucun sujet à chercher.
+  const sujet = question
+    .toLowerCase()
+    .replace(/droit commun|القانون العام/g, " ")
+    .replace(MONTANT, " ");
+  for (const brut of sujet.split(/[^\p{L}\p{N}]+/u)) {
     const sansAccent = brut.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     const garde = /^\p{N}+$/u.test(brut) || brut.length >= 3;
     if (!garde || OUTILS.has(brut) || OUTILS.has(sansAccent)) continue;
@@ -190,7 +207,7 @@ export function motsDeRecherche(question: string): string[] {
     vus.add(brut);
     mots.push(brut);
   }
-  return mots.slice(0, 16);
+  return mots.slice(0, MOTS_DE_RECHERCHE_MAX);
 }
 
 /* ------------------------------------------------------------ le modèle -- */
@@ -314,6 +331,8 @@ function validite(validFrom: string | null, validTo: string | null): string {
     : `en vigueur depuis le ${validFrom ?? "?"}`;
 }
 
+const enUnBloc = (lignes: readonly string[]) => (lignes.length > 0 ? [lignes.join("\n")] : []);
+
 /**
  * Les passages et les paramètres, en résultats de recherche citables.
  *
@@ -332,7 +351,11 @@ export function resultatsCitables(
     const contenu = decouperEnBlocs(p.texte);
     if (contenu.length === 0) continue;
     const nom = noms[p.corpus] ?? p.corpus;
-    const statut = p.statut && p.statut !== "en_vigueur" ? ` — STATUT : ${p.statut}` : "";
+    // L'état prouvé par un texte du corpus passe devant le statut posé à l'ingestion.
+    const etat = etatEnClair(p.lecture) ?? p.statut;
+    const statut = etat && etat !== "en_vigueur" ? ` — STATUT : ${etat}` : "";
+    const effet = p.aVenir ? p.validFrom : p.lien?.aVenir ? p.lien.effetLe : null;
+    const aVenir = effet ? ` — À VENIR au ${effet}` : "";
     const abroge = p.abrogePar ? ` (abrogé par ${p.abrogePar})` : "";
     const nature = p.nature ?? "nature non déterminée";
     const portee = p.opposableA ? `opposable à : ${p.opposableA}` : "portée non déterminée";
@@ -344,8 +367,11 @@ export function resultatsCitables(
       source,
       title:
         `${nom} (${p.corpus}), art. ${p.numero} — version ${validite(p.validFrom, p.validTo)} — ` +
-        `${nature}, ${portee}${statut}${abroge}${jort}${lecture} — texte en ${p.langue}`,
-      content: contenu.map((text) => ({ type: "text" as const, text })),
+        `${nature}, ${portee}${statut}${aVenir}${abroge}${jort}${lecture} — texte en ${p.langue}`,
+      content: [...contenu, ...enUnBloc(reperesDe(p))].map((text) => ({
+        type: "text" as const,
+        text,
+      })),
       citations: { enabled: true },
     });
     index.push({
@@ -538,21 +564,44 @@ function chiffresOccidentaux(texte: string): string {
     .replace(/[\u06f0-\u06f9]/g, (c) => String(c.charCodeAt(0) - 0x06f0));
 }
 
+/** Un nombre à un seul groupe de trois chiffres : « 850,000 » vaut 850 (millimes) ou 850 000. */
+const UN_SEUL_GROUPE = /^[1-9]\d{0,2}[.,]\d{3}$/;
+/** Les deux séparateurs ensemble, « 1,234.500 » ou « 1.234,500 » : le dernier est le décimal. */
+const DEUX_SEPARATEURS = /^\d{1,3}(?:(?:\.\d{3})+,|(?:,\d{3})+\.)\d+$/;
+
+/**
+ * Les nombres d'un texte, chacun avec ses lectures possibles, la plus courante dans un texte de loi
+ * en tête : les milliers. Un seul nombre en a deux, celui que son écriture ne départage pas.
+ */
+export function lecturesDesNombres(texte: string): string[][] {
+  const t = chiffresOccidentaux(texte)
+    // Les séparateurs arabes : « ٫ » pour les décimales, « ٬ » pour les milliers.
+    .replace(/(\d)\u066c(?=\d{3})/g, "$1")
+    .replace(/(\d)\u066b(?=\d)/g, "$1,")
+    .replace(/(\d)[ \u00a0\u202f](?=\d{3}\b)/g, "$1");
+  return [...t.matchAll(/\d+(?:[.,]\d+)*/g)].map(([ecrit]) => {
+    const sansZeros = (n: string) => n.replace(/^0+(?=\d)/, "");
+    if (UN_SEUL_GROUPE.test(ecrit))
+      return [ecrit.replace(/[.,]/, ""), sansZeros(ecrit.replace(",", "."))];
+    if (DEUX_SEPARATEURS.test(ecrit)) {
+      const decimal = Math.max(ecrit.lastIndexOf("."), ecrit.lastIndexOf(","));
+      return [
+        sansZeros(`${ecrit.slice(0, decimal).replace(/[.,]/g, "")}.${ecrit.slice(decimal + 1)}`),
+      ];
+    }
+    // Séparateur de milliers : un point ou une virgule suivi d'exactement trois chiffres, répété.
+    if (/^\d{1,3}([.,]\d{3})+$/.test(ecrit) && !/^0[.,]/.test(ecrit))
+      return [sansZeros(ecrit.replace(/[.,]/g, ""))];
+    return [sansZeros(ecrit.replace(",", "."))];
+  });
+}
+
 /**
  * Les nombres d'un texte, sous une forme comparable : « 5 000 », « 5.000 » et
  * « 5000 » sont le même nombre ; « 0,3 » et « 0.3 » aussi ; « 01 » vaut « 1 ».
  */
 export function nombresDe(texte: string): string[] {
-  const t = chiffresOccidentaux(texte).replace(/(\d)[ \u00a0\u202f](?=\d{3}\b)/g, "$1");
-  const vus = new Set<string>();
-  for (const m of t.matchAll(/\d+(?:[.,]\d+)*/g)) {
-    let n = m[0];
-    // Séparateur de milliers : un point ou une virgule suivi d'exactement trois chiffres, répété.
-    if (/^\d{1,3}([.,]\d{3})+$/.test(n) && !/^0[.,]/.test(n)) n = n.replace(/[.,]/g, "");
-    n = n.replace(",", ".").replace(/^0+(?=\d)/, "");
-    vus.add(n);
-  }
-  return [...vus];
+  return [...new Set(lecturesDesNombres(texte).map((l) => l[0]!))];
 }
 
 /** Une phrase porte-t-elle un chiffre ? Toute phrase où figure un nombre. */

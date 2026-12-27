@@ -49,6 +49,14 @@ describe("repérer ce qui est cité", () => {
   });
 });
 
+describe("un numéro à tiret", () => {
+  it("est un article à lui seul, sauf quand il monte : c'est une plage", () => {
+    assert.deepEqual(articlesCites("l'article 6-4 du code du travail"), ["6-4"]);
+    assert.deepEqual(articlesCites("les articles 81-86"), ["81", "86"]);
+    assert.deepEqual(chiffresEngageants("l'article 94-14 du code du travail"), []);
+  });
+});
+
 describe("repérer les chiffres qui engagent", () => {
   it("retient les taux et les montants, sous leur forme canonique", () => {
     assert.ok(chiffresEngageants("le taux est de 19%").includes("19"));

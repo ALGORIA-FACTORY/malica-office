@@ -159,7 +159,13 @@ begin
   if d.id is null then
     return;
   end if;
-  insert into collab.depots_recus (depot_id, tenant_id) values (d.id, d.tenant_id);
+  -- Une pièce sans empreinte (`non_scellee`) repasse ici quand l'envoi est rejoué : déjà reçu,
+  -- rien ne se refait et personne n'est prévenu deux fois.
+  insert into collab.depots_recus (depot_id, tenant_id) values (d.id, d.tenant_id)
+  on conflict (depot_id) do nothing;
+  if not found then
+    return;
+  end if;
   for v in
     update schedule.echeances e
        set status = 'fait', fait_le = (select plateforme.jour_de_la_plateforme()),
@@ -190,7 +196,7 @@ end
 $$;
 comment on function app.depot_recu(uuid) is
   'Le PDF d''un dépôt est enregistré : ses échéances sont faites et le dirigeant prévenu. '
-  'Appelée une fois, au scellement de l''empreinte. Sans dépôt, ne fait rien.';
+  'Appelée au scellement de l''empreinte ; rejouée, ou sans dépôt, ne fait rien.';
 revoke all on function app.depot_recu(uuid) from public, anon;
 grant execute on function app.depot_recu(uuid) to portier;
 

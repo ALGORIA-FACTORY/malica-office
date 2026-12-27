@@ -10,7 +10,7 @@
  * à la conversation : un chiffre se relit dans ce qu'on a montré au modèle,
  * jamais dans ce qu'il écrit. La même règle tient déjà le conseil cité
  * (`conseil/cite.ts`, `adosserLesChiffres`) ; on en reprend la lecture des
- * nombres (`nombresDe`) pour que les deux disent la même chose d'un chiffre.
+ * nombres (`lecturesDesNombres`) pour que les deux disent la même chose d'un chiffre.
  *
  * ============================================================ ET LE STREAMING
  *
@@ -53,12 +53,15 @@
 import { comparable } from "@malica/socle/mot-comparable";
 import type { SourceDeLAssistant } from "@malica/socle/ports/assistant";
 
-import { nombresDe } from "../conseil/cite.ts";
+import { lecturesDesNombres } from "../conseil/cite.ts";
+import { decimalesIso } from "./outils-commun.ts";
 
 /** Une source remise au modèle dans ce tour : ce qu'elle est, et tout son texte. */
 export interface SourceConnue extends SourceDeLAssistant {
   /** Tout le texte remis au modèle sous cette source : c'est là qu'un chiffre se relit. */
   texte: string;
+  /** Les clients d'une comptabilité dont elle tient quelque chose (`clients-du-fil.ts`). */
+  clients?: readonly string[];
 }
 
 /** Une citation telle que l'API la rend (`search_result_location`). */
@@ -161,10 +164,68 @@ function sansBalisage(phrase: string): string {
     .replace(/[*_`]/g, "");
 }
 
-/** Les nombres d'un texte, sous leur forme comparable. */
-export function chiffresDe(texte: string): string[] {
-  return [...new Set(nombresDe(sansBalisage(texte)).map(canonique))];
+/** Un chiffre écrit, avec ses lectures possibles : « 850,000 » se lit 850000 ou 850. */
+type ChiffreEcrit = readonly string[];
+
+/** Un nombre et son multiple en lettres : « 20 millions », « 400 mille », « 200 ألف ». */
+const EN_MULTIPLES =
+  /(\d+(?:[.,]\d{1,2})?)[ \u00a0\u202f]?(mille|thousand|millions?|milliards?|billions?|ألفا?|آلاف|ملايين|مليون|ملياري?)(?!\p{L})/giu;
+const MULTIPLES: ReadonlyArray<[RegExp, number]> = [
+  [/^(?:mille|thousand|ألفا?|آلاف)$/i, 1e3],
+  [/^(?:millions?|ملايين|مليون)$/i, 1e6],
+  [/^(?:milliards?|billions?|ملياري?)$/i, 1e9],
+];
+
+const lus = (texte: string): ChiffreEcrit[] =>
+  lecturesDesNombres(texte).map((l) => l.map(canonique));
+
+/** Les chiffres d'une phrase, un par écriture, sous leur forme comparable. */
+export function chiffresEcrits(phrase: string): ChiffreEcrit[] {
+  const texte = sansBalisage(phrase);
+  const rendus: ChiffreEcrit[] = [];
+  let debut = 0;
+  for (const m of texte.matchAll(EN_MULTIPLES)) {
+    // « 10 000 mille » ou « 1.200 millions » : un nombre déjà groupé se lit comme avant.
+    if (/\d[., \u00a0\u202f]?$/.test(texte.slice(debut, m.index))) continue;
+    const facteur = MULTIPLES.find(([forme]) => forme.test(m[2]!))![1];
+    const [seul] = lus(m[1]!);
+    rendus.push(...lus(texte.slice(debut, m.index)), [
+      String(Math.round(Number(seul!.at(-1)) * facteur)),
+      ...seul!,
+    ]);
+    debut = m.index + m[0].length;
+  }
+  return [...rendus, ...lus(texte.slice(debut))];
 }
+
+/** Les nombres d'un texte, sous leur forme comparable, toutes lectures comprises. */
+export function chiffresDe(texte: string): string[] {
+  return [...new Set(chiffresEcrits(texte).flat())];
+}
+
+/** Les textes que Malica n'écrit pas : « 5.000 dinars » y vaut cinq mille. */
+const ECRITS_AILLEURS: ReadonlySet<string> = new Set(["article", "parametre", "web"]);
+
+/**
+ * Les nombres qu'une source porte. Un outil du dossier écrit toutes les décimales de la devise : « 850,000 »
+ * y vaut huit cent cinquante, et le même chiffre lu huit cent cinquante mille n'a pas de source.
+ */
+export function chiffresDeLaSource(
+  s: Pick<SourceDeLAssistant, "genre" | "titre"> & { texte: string },
+): string[] {
+  const texte = `${s.titre}\n${s.texte}`;
+  if (ECRITS_AILLEURS.has(s.genre)) return chiffresDe(texte);
+  // Une devise sans décimale s'écrit « 850,000 XOF » en anglais, et vaut huit cent cinquante mille.
+  const sansAmbiguite = texte.replace(
+    /(?<![\d.,])(\d{1,3})[.,](\d{3})(?=[\s\u00a0\u202f]?([A-Z]{3})\b)/g,
+    (ecrit, milliers: string, reste: string, devise: string) =>
+      decimalesIso(devise) === 0 ? milliers + reste : ecrit,
+  );
+  return [...new Set(chiffresEcrits(sansAmbiguite).map((l) => l.at(-1)!))];
+}
+
+export const porte = (chiffre: ChiffreEcrit, connus: { includes(n: string): boolean }): boolean =>
+  chiffre.some((n) => connus.includes(n));
 
 /**
  * Les phrases d'un texte, séparateurs compris (recollées, elles rendent le
@@ -277,9 +338,14 @@ export class GardeDesChiffres {
         : null;
   }
 
+  /** La personne l'a écrit elle-même, ou Malica l'a déjà dit dans ce fil. */
+  private ditParLaPersonne(chiffre: ChiffreEcrit): boolean {
+    return chiffre.some((n) => this.chiffresDeLaQuestion.has(n));
+  }
+
   /** Les chiffres d'une phrase qui doivent trouver une source (voir l'en-tête). */
-  private aJuger(phrase: string): string[] {
-    if (this.entierLiantDes === null) return chiffresDe(phrase);
+  private aJuger(phrase: string): ChiffreEcrit[] {
+    if (this.entierLiantDes === null) return chiffresEcrits(phrase);
     // Une phrase qui nomme une cellule entre accents graves parle du tableur :
     // ses nombres sont des valeurs à saisir ou un exemple (« saisissez le taux
     // dans `B2`, en pourcentage (10 %) ou en décimale (0,10) »), pas un chiffre
@@ -293,12 +359,14 @@ export class GardeDesChiffres {
     // signe % ») ne citent pas de cellule et tombaient quand même, laissant une
     // formule sans sa phrase. Dès qu'un outil a répondu, la garde redevient entière.
     if (this.tableur && this.sources.length === 0) return [];
-    const chiffres = chiffresDe(sansFormules(phrase));
+    const chiffres = chiffresEcrits(sansFormules(phrase));
     if (chiffres.length === 0) return chiffres;
     const cherchee = comparable(phrase);
     if (this.marques.some((trouve) => trouve(cherchee))) return chiffres;
     const seuil = this.entierLiantDes;
-    return chiffres.filter((n) => n.includes(".") || Number(n) >= seuil);
+    return chiffres.filter((lectures) =>
+      lectures.some((n) => n.includes(".") || Number(n) >= seuil),
+    );
   }
 
   /**
@@ -361,9 +429,7 @@ export class GardeDesChiffres {
     const reste = phrase.replace(this.marquable, " ");
     if (reste === phrase) return false;
     return this.aJuger(reste).every(
-      (n) =>
-        this.chiffresDeLaQuestion.has(n) ||
-        this.sources.some((s) => chiffresDe(`${s.titre}\n${s.texte}`).includes(n)),
+      (n) => this.ditParLaPersonne(n) || this.sources.some((s) => porte(n, chiffresDeLaSource(s))),
     );
   }
 
@@ -548,15 +614,17 @@ export class GardeDesChiffres {
       const porteuses = new Map<string, SourceConnue>();
       let toutPorte = true;
       for (const n of chiffres) {
-        if (this.chiffresDeLaQuestion.has(n)) continue;
+        if (this.ditParLaPersonne(n)) continue;
         // D'abord ce que le bloc cite : la source la plus précise.
-        const citee = citations.find((c) => chiffresDe(c.extrait).includes(n));
+        const citee = citations.find((c) =>
+          porte(n, chiffresDeLaSource({ genre: c.source.genre, titre: "", texte: c.extrait })),
+        );
         if (citee) {
           porteuses.set(citee.source.cle, citee.source);
           continue;
         }
         // Puis toute source remise dans ce tour, titre compris.
-        const remise = this.sources.find((s) => chiffresDe(`${s.titre}\n${s.texte}`).includes(n));
+        const remise = this.sources.find((s) => porte(n, chiffresDeLaSource(s)));
         if (remise) {
           porteuses.set(remise.cle, remise);
           continue;

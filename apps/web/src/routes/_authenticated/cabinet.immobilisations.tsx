@@ -39,12 +39,13 @@ import { useDossierDesLivres } from "@/hooks/use-dossier-des-livres";
 import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
 import { office } from "@/verticals/malica-office/composition";
 import type { Asset } from "@malica/socle/ports/repositories";
-import type { AmortissementLigne, AmortissementV1 } from "@malica/socle/contracts/amortissement.v1";
+import type { AmortissementV1 } from "@malica/socle/contracts/amortissement.v1";
 import {
   computeAmortissement,
   computeCession,
   computeDepreciation,
   cumulAt,
+  situationDuPlan,
   sortieDuPlan,
   vncNette,
 } from "@malica/socle/engines/immo/amortissement";
@@ -132,26 +133,6 @@ function vncAmortieAu(plan: AmortissementV1, at: string, decimals: number): stri
     vncAmortie: plan.valeur_brute,
     cumulDepreciation: cumulAt(plan, at),
   });
-}
-
-/**
- * Ce que le plan dit d'un bien pour un exercice donné.
- *
- * Trois cas, et l'écran les distingue : l'exercice est dans le plan (une
- * ligne, une dotation) ; il est après la fin du plan (le bien est amorti,
- * cumul et VNC sont ceux de la dernière ligne) ; il est avant la mise en
- * service (rien : le bien n'existe pas encore pour cet exercice).
- */
-function situation(
-  plan: AmortissementV1,
-  exercice: number,
-): { ligne: AmortissementLigne | null; cumul: string; vnc: string } | null {
-  const ligne = plan.lignes.find((l) => l.exercice === exercice);
-  if (ligne) return { ligne, cumul: ligne.cumul, vnc: ligne.vnc };
-  const premiere = plan.lignes[0];
-  const derniere = plan.lignes[plan.lignes.length - 1];
-  if (!premiere || !derniere || exercice < premiere.exercice) return null;
-  return { ligne: null, cumul: derniere.cumul, vnc: derniere.vnc };
 }
 
 function CabinetImmobilisations() {
@@ -267,7 +248,7 @@ function CabinetImmobilisations() {
     return {
       a,
       plan: p,
-      s: p ? situation(p, exercice) : null,
+      s: p ? situationDuPlan(p, exercice) : null,
       constatee: constatees.has(`${a.id}:${exercice}`),
     };
   });

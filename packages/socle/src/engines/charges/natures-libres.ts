@@ -1,4 +1,9 @@
-import type { PieceArticle } from "@malica/socle/ports/repositories";
+/**
+ * Les charges que la personne a nommées elle-même : l'écran des charges et l'assistant les
+ * rangent par la même fonction, pour ne jamais donner deux noms à la même dépense.
+ */
+
+import type { PieceArticle } from "../../ports/repositories.ts";
 
 interface Famille {
   code: string;
@@ -14,6 +19,8 @@ const PREFIXE = "libre:";
  * Une charge que la personne a nommée elle-même (« Gardiennage ») se lit sous ses mots, pas sous
  * « Non classée ». Le référentiel ne porte pas cette famille : elle n'existe que dans l'écran, au
  * rang de celle de repli, et la comptabilité lui donnera son compte.
+ *
+ * Au Socle depuis le 27 décembre 2026 : « Vos charges » et « Parler à Malica » les nomment pareil.
  */
 export function avecLesNaturesLibres<F extends Famille>(
   articles: readonly PieceArticle[],

@@ -27,7 +27,7 @@ import { sommeDecimale } from "../../somme-decimale.ts";
 
 export interface PieceLuePourLesAchats {
   emetteur: string | null;
-  /** Le sens du document : seules les `facture_achat` entrent. */
+  /** Le sens du document : seules les pièces du sens demandé entrent, les achats par défaut. */
   kind: string | null;
   /** Le total TTC relevé, en chaîne décimale ; `null` s'il n'a pas été lu. */
   total: string | null;
@@ -82,6 +82,8 @@ export function achatsParFournisseur(
   pieces: readonly PieceLuePourLesAchats[],
   devise: string,
   decimales: number,
+  /** Les ventes se classent par la même règle, `emetteur` portant alors le nom du client. */
+  sens: "facture_achat" | "facture_vente" = SENS_ACHAT,
 ): AchatsParFournisseur {
   const ecartees = { sansTotal: 0, autreDevise: 0, sansEmetteur: 0 };
   const groupes = new Map<
@@ -91,7 +93,7 @@ export function achatsParFournisseur(
   const tous: string[] = [];
 
   for (const p of pieces) {
-    if (p.kind !== SENS_ACHAT) continue;
+    if (p.kind !== sens) continue;
     if (!p.total || !lisible(p.total)) {
       ecartees.sansTotal += 1;
       continue;

@@ -40,6 +40,7 @@ import {
   ouvertLe,
   passerLe,
   plus,
+  reportees,
   unePmeAJour,
 } from "./decor-des-avantages.ts";
 import { decor, releveDuCabinet, uneComptabilite, uneOrganisation } from "./decor-de-facture.ts";
@@ -225,7 +226,12 @@ describe("un avantage accordé par la tour", { skip: !ADMIN }, () => {
       const propre = await droits(db, f.pme);
       const e = await offrir(db, f.s.operateur, f.pme.licence, { mois: 1, offre: "premium" });
       assert.ok(e.lectures! > propre);
-      assert.equal(await droits(db, f.pme), e.lectures);
+      const report = await reportees(db, f.pme);
+      assert.equal(
+        await droits(db, f.pme),
+        e.lectures! + report,
+        "le report du mois d'avant reste",
+      );
       assert.equal(await offreEnCours(db, f.pme), "solo");
       const terme = await plus(db, jour, "1 month");
       assert.equal(await auJourDeLaPlateforme(db, terme, () => droits(db, f.pme)), propre);
@@ -419,7 +425,9 @@ describe("un avantage accordé par la tour", { skip: !ADMIN }, () => {
         nombre: 25,
         mois: (await jourDe(db)).slice(0, 7),
       });
-      assert.deepEqual([lu!.effet!.avant, lu!.effet!.apres], [propre, propre + 25]);
+      // L'effet dit le droit du mois ; le report du mois d'avant s'y ajoute, sans changer.
+      const duMois = propre - (await reportees(db, f.pme));
+      assert.deepEqual([lu!.effet!.avant, lu!.effet!.apres], [duMois, duMois + 25]);
       assert.equal(await droits(db, f.pme), propre + 25);
 
       await offrir(db, f.s.operateur, f.pme.licence, { mois: 1 });

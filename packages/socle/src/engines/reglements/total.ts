@@ -1,4 +1,10 @@
-import type { PaiementDUnePiece } from "@malica/socle/ports/repositories";
+import type { PaiementDUnePiece } from "../../ports/repositories.ts";
+
+/** Ce que la règle lit d'un règlement : l'écran remet la ligne entière, une liste ces champs seuls. */
+export type ReglementAJuger = Pick<
+  PaiementDUnePiece,
+  "moyenCode" | "montantMineur" | "detteEteinteMineur" | "devise" | "createdAt" | "eteint"
+>;
 
 /**
  * Les annulations ne comptent pas ; seul le constat « non payé » vaut zéro sans montant.
@@ -6,7 +12,7 @@ import type { PaiementDUnePiece } from "@malica/socle/ports/repositories";
  * autre que `devise`, celle de la pièce, rend le total inconnu.
  */
 export function totalDesPaiements(
-  paiements: ReadonlyArray<PaiementDUnePiece>,
+  paiements: ReadonlyArray<ReglementAJuger>,
   devise: string,
 ): number | null {
   let total = 0;

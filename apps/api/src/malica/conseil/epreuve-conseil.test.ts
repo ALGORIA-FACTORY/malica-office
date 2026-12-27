@@ -317,6 +317,92 @@ describe("le geste du conseil cité", () => {
     );
   });
 
+  it("l'encodeur en panne : les mots cherchent seuls ; s'ils ne trouvent rien, la panne remonte", async () => {
+    const enPanne = async () => {
+      throw new Error("encodeur injoignable");
+    };
+    const { api, trace } = baseSimulee(passageDuCas(cas));
+    const poser = (a: AppelApi) =>
+      conseilCite(
+        a,
+        { tenantId: TENANT, question: cas.question, locale: "fr", jour: cas.jour },
+        { client: lecteurFidele(), empreinte: enPanne },
+      );
+    const r = await poser(api);
+    assert.equal(r.refus, false);
+    assert.equal(trace.recherches[0]!["vecteur"], null);
+    // « Je n'ai pas pu chercher » ne se dit pas « le corpus ne dit rien ».
+    await assert.rejects(poser(baseSimulee([]).api), /encodeur injoignable/);
+  });
+
+  it("Claude en panne, l'assistant reçoit le dossier lui-même, repères compris", async () => {
+    const loi = { corpus: "LF-2027", numero: "3", effetLe: "2027-01-01", aVenir: true };
+    const passages = passageDuCas(cas).map((p) => ({
+      ...p,
+      entier: false,
+      lecture: {
+        etat: "en_vigueur",
+        etatDepuis: null,
+        preuve: "édition 2026",
+        changements: [{ ...loi, type: "modifie", portee: null, phrase: "Le taux change." }],
+        notes: [{ corpus: "NC-2020", numero: "2", par: null, articleChangeEnsuite: true }],
+      },
+    }));
+    const { api, trace } = baseSimulee(passages);
+    const r = await conseilCite(
+      api,
+      { tenantId: TENANT, question: cas.question, locale: "fr", jour: cas.jour },
+      {
+        client: {
+          envoyer: async () => {
+            throw new Error("Claude 529 : surcharge");
+          },
+        },
+        empreinte: async () => [0.1],
+        rendreLesPassages: true,
+      },
+    );
+    assert.equal(r.modele, null);
+    assert.equal(trace.journal.length > 0, true);
+    const texte = r.textesRemis?.[0]?.texte ?? "";
+    assert.match(texte, /État : en vigueur \(preuve : édition 2026\)/);
+    assert.match(texte, /Modifié ensuite par LF-2027 art\. 3, effet le 2027-01-01 \(À VENIR/);
+    assert.match(texte, /NC-2020 n° 2 \(l'article a changé après elle\)/);
+    assert.match(texte, /Texte partiel/);
+  });
+
+  it("la relecture en panne après une réponse vide : le dossier part, le premier appel reste payé", async () => {
+    const { api, trace } = baseSimulee(passageDuCas(cas));
+    let appels = 0;
+    const r = await conseilCite(
+      api,
+      { tenantId: TENANT, question: cas.question, locale: "fr", jour: cas.jour },
+      {
+        client: {
+          envoyer: async () => {
+            appels += 1;
+            if (appels > 1) throw new Error("Claude 529 : surcharge");
+            return {
+              reponse: {
+                model: "m",
+                content: [],
+                stop_reason: "max_tokens",
+                usage: { input_tokens: 900, output_tokens: 30 },
+              },
+              latencyMs: 5,
+            };
+          },
+        },
+        empreinte: async () => [0.1],
+        rendreLesPassages: true,
+      },
+    );
+    assert.equal(appels, 2);
+    assert.equal(trace.journal.length, 2);
+    assert.ok((r.textesRemis?.length ?? 0) > 0);
+    assert.equal(r.usage.entree, 900);
+  });
+
   it("un échec de Claude se journalise, puis remonte", async () => {
     const { api, trace } = baseSimulee(passageDuCas(cas));
     await assert.rejects(
@@ -444,6 +530,11 @@ describe("le geste du conseil cité", () => {
       { corpus: "CIRPPIS", numero: "52", jusquAu: "2024-01-01", reprise: "2025-01-01" },
     ]);
     assert.equal(trace.journal.length, 0);
+    // Les textes en vigueur ce jour-là partent avec le refus ; l'article sans version, jamais.
+    assert.deepEqual(
+      r.textesRemis?.filter((t) => t.code === null).map((t) => `${t.corpus} ${t.numero}`),
+      ["LF-2021 14"],
+    );
   });
 
   it("une lacune qui n'est pas en tête n'est jamais remise au modèle", async () => {

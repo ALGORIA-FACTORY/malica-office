@@ -67,9 +67,11 @@ export interface SocieteDEssai {
   lire: (qui: Personne, pieceId: string) => Promise<void>;
   /**
    * Le cabinet établit le type, propose et inscrit : « Prise en charge ».
-   * Sans `lignes`, une écriture exonérée de 100 (601 / 401).
+   * Sans `lignes`, une écriture exonérée de 100 (601 / 401). `date` est le jour de la
+   * facture : une épreuve qui compte un exercice la date elle-même, sinon elle change
+   * d'exercice au 1er janvier.
    */
-  priseEnCharge: (pieceId: string, lignes?: LigneDEssai[]) => Promise<string>;
+  priseEnCharge: (pieceId: string, lignes?: LigneDEssai[], date?: string) => Promise<string>;
   /**
    * La comptabilité a invité le dirigeant dans Malica. La société de ce circuit est venue
    * seule ; une épreuve qui fait attribuer un abonnement par la comptabilité le dit d'abord.
@@ -208,7 +210,11 @@ export async function monterUneSociete(marque: string): Promise<SocieteDEssai> {
     { account_code: "601", libelle: "Achat", debit: "100.000", credit: "0", tax_code: "EXO" },
     { account_code: "401", libelle: "Fournisseur", debit: "0", credit: "100.000", tax_code: null },
   ];
-  const priseEnCharge = async (pieceId: string, lignes: LigneDEssai[] = exoneree) => {
+  const priseEnCharge = async (
+    pieceId: string,
+    lignes: LigneDEssai[] = exoneree,
+    date = "2026-10-02",
+  ) => {
     await sousIdentiteDuServeur(gens.expert.id, (db) =>
       db.query(`select public.piece_type_etabli_par_le_cabinet($1)`, [pieceId]),
     );
@@ -216,7 +222,7 @@ export async function monterUneSociete(marque: string): Promise<SocieteDEssai> {
       office.propose(db, {
         pieceId,
         journal: "ACH",
-        date: "2026-10-02",
+        date,
         libelle: "Facture essai",
         packVersionId: pack,
         devise: "TND",

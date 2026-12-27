@@ -14,7 +14,7 @@ vi.mock("@/i18n", () => ({
 }));
 vi.mock("@/verticals/malica-office/composition", () => ({ office: () => ({ charges: api }) }));
 
-import { avecLesNaturesLibres } from "@/lib/natures-libres";
+import { avecLesNaturesLibres } from "@malica/socle/engines/charges/natures-libres";
 import { ChargesAClasser } from "../charges-a-classer";
 
 const charge = (plus: Partial<PieceArticle> = {}) =>

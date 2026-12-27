@@ -25,6 +25,7 @@ import type {
   BlocDeReponse,
 } from "@malica/socle/ports/assistant";
 
+import { clientsDuFil, sansCesClients } from "../malica/assistant/clients-du-fil.ts";
 import type { Requete } from "../db.ts";
 
 export interface ConversationResume {
@@ -49,12 +50,36 @@ export interface MessageDuFil {
   sources: SourceDeLAssistant[] | null;
   /** Les actions que la réponse proposait ; nul s'il n'y en avait aucune. */
   propositions: PropositionDAction[] | null;
+  /** Les clients d'une comptabilité dont la réponse tient quelque chose ; absent s'il n'y en a aucun. */
+  clients?: string[];
   /** Les blocs que la réponse montrait ; nul s'il n'y en avait aucun. */
   blocs: BlocDeReponse[] | null;
 }
 
+/**
+ * La marque des clients se range au bout des sources, dans la colonne que la porte écrit déjà. Elle
+ * n'est pas une source : `ouvrir` l'en sépare, et l'écran ne la reçoit jamais parmi elles.
+ */
+const MARQUE_DES_CLIENTS = "clients";
+interface MarqueDesClients {
+  marque: typeof MARQUE_DES_CLIENTS;
+  clients: string[];
+}
+const estLaMarque = (s: unknown): s is MarqueDesClients =>
+  (s as { marque?: unknown } | null)?.marque === MARQUE_DES_CLIENTS;
+
 /** Le nombre de fils rendus à l'écran. Au-delà, on ne lit plus, on cherche. */
 const PLAFOND_LISTE = 60;
+
+function sourcesEtClients(rangees: unknown): Pick<MessageDuFil, "sources" | "clients"> {
+  if (!Array.isArray(rangees)) return { sources: null };
+  const sources = rangees.filter((s) => !estLaMarque(s)) as SourceDeLAssistant[];
+  const marque = rangees.find(estLaMarque);
+  return {
+    sources: sources.length > 0 ? sources : null,
+    ...(marque ? { clients: marque.clients } : {}),
+  };
+}
 
 export const conversations = {
   /** Les fils de cette personne sur ce dossier, le plus récent d'abord. */
@@ -89,7 +114,7 @@ export const conversations = {
         order by created_at, (role <> 'user'), id`,
       [conversationId],
     );
-    return rows.map((r) => ({
+    const fil = rows.map((r): MessageDuFil => ({
       id: r["id"] as string,
       role: r["role"] as "user" | "assistant",
       contenu: r["contenu"] as string,
@@ -104,12 +129,22 @@ export const conversations = {
       latencyMs: null,
       createdAt: String(r["created_at"]),
       // Ce que la réponse citait et proposait : un fil rouvert les réaffiche.
-      sources: Array.isArray(r["sources"]) ? (r["sources"] as MessageDuFil["sources"]) : null,
+      ...sourcesEtClients(r["sources"]),
       propositions: Array.isArray(r["propositions"])
         ? (r["propositions"] as MessageDuFil["propositions"])
         : null,
       blocs: Array.isArray(r["blocs"]) ? (r["blocs"] as MessageDuFil["blocs"]) : null,
     }));
+    // Une réponse tirée du dossier d'un client ne survit pas au droit de le lire (R6 : c'est la
+    // base qui dit lesquels restent ouverts à cette personne).
+    const clients = clientsDuFil(fil);
+    if (clients.length === 0) return fil;
+    const { rows: ouverts } = await db.query<{ id: string }>(
+      `select x.id::text as id from app.engaged_orgs() as x(id) where x.id = any($1::uuid[])`,
+      [clients],
+    );
+    const lisibles = new Set(ouverts.map((o) => o.id.toLowerCase()));
+    return sansCesClients(fil, new Set(clients.filter((c) => !lisibles.has(c))));
   },
 
   /** Un fil neuf, sans titre : Malica le nommera après le premier échange. */
@@ -160,8 +195,14 @@ export const conversations = {
       propositions?: unknown[] | null;
       /** Les blocs montrés (chiffre clé, tableau), rangés avec la réponse. */
       blocs?: unknown[] | null;
+      /** Les clients d'une comptabilité dont la réponse tient quelque chose. */
+      clients?: string[] | null;
     },
   ): Promise<void> {
+    const sources: unknown[] = [
+      ...(input.sources ?? []),
+      ...(input.clients?.length ? [{ marque: MARQUE_DES_CLIENTS, clients: input.clients }] : []),
+    ];
     await db.query(
       `select public.conversation_repondre($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11::jsonb)`,
       [
@@ -173,7 +214,7 @@ export const conversations = {
         input.tokensIn ?? null,
         input.tokensOut ?? null,
         input.latencyMs ?? null,
-        input.sources?.length ? JSON.stringify(input.sources) : null,
+        sources.length > 0 ? JSON.stringify(sources) : null,
         input.propositions?.length ? JSON.stringify(input.propositions) : null,
         input.blocs?.length ? JSON.stringify(input.blocs) : null,
       ],
