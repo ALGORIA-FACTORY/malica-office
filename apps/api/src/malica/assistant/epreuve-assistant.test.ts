@@ -421,6 +421,36 @@ function dossierFictif(
           if (options.fileEnPanne) return Promise.reject(new Error("file en panne"));
           trace.file.push(args[0] as Record<string, unknown>);
           return r({ id: `arbitrage-${trace.file.length}`, cabinetId: "cab" });
+        case "capture.reglementsDesFactures":
+          // Le loyer est réglé en partie : 500 sur 1 500, au millime.
+          return r([
+            {
+              pieceId: ID.P_LOYER,
+              devise: "TND",
+              decimales: 3,
+              totalMineur: 1_500_000,
+              avoirsMineur: 0,
+              retenueMineur: 0,
+              retenueAVerifier: false,
+              avoir: false,
+              doublon: false,
+              client: null,
+              echeance: "2026-10-31",
+              reglements: [
+                {
+                  moyenCode: "virement",
+                  montantMineur: 500_000,
+                  detteEteinteMineur: 500_000,
+                  devise: "TND",
+                  payeLe: "2026-10-15",
+                  createdAt: "2026-10-15T09:00:00Z",
+                  eteint: false,
+                },
+              ],
+            },
+          ]);
+        case "referentiel.moyensDePaiement":
+          return r([{ code: "virement", libelle: "Virement" }]);
         case "office.extraitsTransmis":
           return r(
             [ID.P_LOYER, ID.P_VENTE].map((pieceId) => ({ pieceId, extract: EXTRAITS[pieceId] })),
@@ -1538,6 +1568,77 @@ describe("ce qui part au navigateur", () => {
     assert.equal((finEnvoyee as { fin: { chiffresRetires: unknown } }).fin.chiffresRetires, 1);
     // La mesure reste côté serveur, pour le journal des coûts et l'épreuve.
     assert.ok(fin.mesure.outils.includes("pieces_chercher"));
+  });
+});
+
+describe("une réponse réunit le dossier du client et un article de loi", () => {
+  const poser = async (etapes: EtapeSimulee[]) => {
+    const { api, trace } = dossierFictif();
+    const requetes: RequeteVue[] = [];
+    const { fin } = await rejouer(
+      {
+        tenantId: TENANT,
+        question: "Que me reste-t-il à payer sur le loyer, et quelle retenue dois-je faire ?",
+        locale: "fr",
+        conversationId: null,
+        pieceIds: [],
+      },
+      { claude: claudeSimule(etapes, requetes), conseil: conseilFictif, repli: sansRepli },
+      api,
+    );
+    return { fin, trace, requetes };
+  };
+  const LECTURES: EtapeSimulee = {
+    outils: [
+      { nom: "conseil_fiscal", entree: { question: "retenue à la source sur un loyer" } },
+      { nom: "reglements_et_impayes", entree: { tiers: "El Menzah" } },
+    ],
+  };
+
+  it("le reste dû vient du dossier, le taux de l'article, le produit du moteur : tout est sourcé", async () => {
+    const { fin, trace, requetes } = await poser([
+      LECTURES,
+      { outils: [{ nom: "calculer", entree: { expression: "1500 * 10 / 100" } }] },
+      {
+        texte:
+          "Il vous reste 1 000,000 TND à régler à SCI El Menzah. " +
+          "Les loyers supportent une retenue à la source de 10 %. " +
+          "Sur 1500 dinars, cela fait 150 dinars.",
+      },
+    ]);
+    assert.equal(fin.chiffresRetires, 0, fin.reponse);
+    assert.match(fin.reponse, /1 000,000 TND/);
+    assert.match(fin.reponse, /10 %/);
+    assert.match(fin.reponse, /150 dinars/);
+    // Les deux origines sont citées, chacune par la sienne.
+    const genres = new Set(fin.sources.map((x) => (x as { genre: string }).genre));
+    assert.ok(genres.has("article"), JSON.stringify([...genres]));
+    assert.ok(genres.has("liste") || genres.has("piece"), JSON.stringify([...genres]));
+    assert.deepEqual(
+      new Set(fin.mesure.outils),
+      new Set(["reglements_et_impayes", "conseil_fiscal", "calculer"]),
+    );
+    assert.ok(trace.appels.includes("capture.reglementsDesFactures"));
+    // Le modèle a reçu les deux textes dans le même tour.
+    const vus = resultatsDeLaRequete(requetes[1]!)
+      .map((x) => x.texte)
+      .join("\n");
+    assert.match(vus, /réglée en partie/);
+    assert.match(vus, /Article 52/);
+  });
+
+  it("un taux que ni le dossier ni l'article ne portent tombe, le reste de la réponse demeure", async () => {
+    const { fin } = await poser([
+      LECTURES,
+      {
+        texte:
+          "Il vous reste 1 000,000 TND à régler à SCI El Menzah. " +
+          "La retenue sur les loyers est de 17 %.",
+      },
+    ]);
+    assert.equal(fin.chiffresRetires, 1);
+    assert.match(fin.reponse, /1 000,000 TND/);
+    assert.doesNotMatch(fin.reponse, /17/);
   });
 });
 
