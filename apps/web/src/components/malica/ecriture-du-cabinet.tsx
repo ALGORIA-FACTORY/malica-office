@@ -15,6 +15,7 @@
  * saisie : « forcée », avec le nom et l'heure. Les explications sont dans le
  * i, jamais dans l'écran.
  */
+import { PrendreLaTva } from "@/components/malica/prendre-la-tva";
 import {
   COMPTE_A_CHOISIR,
   controlerLaSaisie,
@@ -464,13 +465,6 @@ export function EcritureDuCabinet({
     new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit" }).format(enDate(iso));
   const moisLong = (iso: string) =>
     new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(enDate(iso));
-  const moisSeul = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { month: "long" }).format(enDate(iso));
-  /** Le mois de la pièce, et celui de son arrivée s'il diffère : les deux classements possibles. */
-  const moisPossibles = [dateLue, recueLe]
-    .filter((d): d is string => Boolean(d))
-    .map((d) => d.slice(0, 10))
-    .filter((d, i, tous) => tous.findIndex((x) => x.slice(0, 7) === d.slice(0, 7)) === i);
   /** Les lignes venues de la proposition portent leur taux ; une ligne ajoutée le choisit. */
   const lignesDeDepart = depart.depart === "rien" ? 0 : depart.lignes.length;
   /*
@@ -813,51 +807,42 @@ export function EcritureDuCabinet({
 
       {/*
        * Le classement, comme la maquette : le mois et le journal où l'écriture va, proposés par
-       * Malica. Quand la pièce est reçue un autre mois que sa date, les deux mois se choisissent ;
-       * en choisir un pose la date de l'écriture (elle part alors « forcée », avec son nom).
+       * Malica ; dessous, la déclaration où sa TVA entre, que la comptabilité décide.
        */}
-      {depart.depart === "proposee" && vivante === null && saisie.date ? (
-        <div className="cb-ecr-classement">
-          <div className="cb-ecr-tete">
-            <span className="cb-surtitre-maj">{t("cab.ecriture.classement")}</span>
-            <span>
-              {[
-                dateLue ? t("cab.ecriture.dateFacture", { date: jourMois(dateLue) }) : null,
-                recueLe ? t("cab.jour.recueLe", { date: jourMois(recueLe) }) : null,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </span>
-          </div>
-          <div className="cb-ecr-classement-ligne">
-            <span className="cb-ecr-destination">
-              {moisLong(saisie.date)} ›{" "}
-              {(journaux.data ?? []).find((j) => j.code === saisie.journal)?.libelle ??
-                saisie.journal}
-            </span>
-            {telleQuelle ? (
-              <span className="cb-etiq" data-ton="az">
-                <img src={portraitMalica} alt="" className="cb-ecr-malica" />
-                {t("cab.ecriture.proposeParMalica")}
-              </span>
-            ) : null}
-            {moisPossibles.length > 1 ? (
-              <span className="cb-ecr-mois" role="group" aria-label={t("cab.ecriture.classement")}>
-                {moisPossibles.map((iso) => (
-                  <button
-                    key={iso}
-                    type="button"
-                    aria-pressed={saisie.date.slice(0, 7) === iso.slice(0, 7)}
-                    onClick={() => setSaisie((x) => ({ ...x, date: iso }))}
-                  >
-                    {moisSeul(iso)}
-                  </button>
-                ))}
-              </span>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
+      <PrendreLaTva
+        pieceId={pieceId}
+        inscrite={vivante?.status === "booked"}
+        classement={
+          depart.depart === "proposee" && vivante === null && saisie.date ? (
+            <>
+              <div className="cb-ecr-tete">
+                <span className="cb-surtitre-maj">{t("cab.ecriture.classement")}</span>
+                <span>
+                  {[
+                    dateLue ? t("cab.ecriture.dateFacture", { date: jourMois(dateLue) }) : null,
+                    recueLe ? t("cab.jour.recueLe", { date: jourMois(recueLe) }) : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              </div>
+              <div className="cb-ecr-classement-ligne">
+                <span className="cb-ecr-destination">
+                  {moisLong(saisie.date)} ›{" "}
+                  {(journaux.data ?? []).find((j) => j.code === saisie.journal)?.libelle ??
+                    saisie.journal}
+                </span>
+                {telleQuelle ? (
+                  <span className="cb-etiq" data-ton="az">
+                    <img src={portraitMalica} alt="" className="cb-ecr-malica" />
+                    {t("cab.ecriture.proposeParMalica")}
+                  </span>
+                ) : null}
+              </div>
+            </>
+          ) : null
+        }
+      />
 
       {vivante === null ? doutes : null}
 

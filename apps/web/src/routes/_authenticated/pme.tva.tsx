@@ -17,6 +17,9 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import type { CSSProperties } from "react";
 
 import { usePme } from "@/components/malica/pme-context";
+import { useDecimales } from "@/hooks/use-decimales";
+import { useDeclarationsDeTva, useMotsDeLaTva } from "@/hooks/use-declarations-de-tva";
+import { tvaDuMois } from "@/lib/tva-declaree";
 import { useMonCabinet } from "@/hooks/use-mon-cabinet";
 import { useNonAssujetti } from "@/hooks/use-regime-tva";
 import { mentionsDeLaTva } from "@/lib/mentions-de-la-tva";
@@ -172,8 +175,13 @@ function PmeTva() {
       Number(taux),
     );
 
-  const solde = tva?.totals.solde ?? null;
+  // Déposée, la déclaration donne le chiffre ; avant, le calcul du mois en est l'estimation.
+  const deposees = useDeclarationsDeTva();
+  const decimales = useDecimales();
+  const duMois = tvaDuMois(periode, tva?.totals ?? null, deposees.data ?? [], decimales ?? 0);
+  const solde = deposees.data ? duMois.solde : null;
   const sens = sensDuSolde(solde);
+  const mots = useMotsDeLaTva()({ ...duMois, solde });
 
   /** Les deux sens du détail, dans l'ordre du dessin : collectée puis déductible. */
   const detail = nonAssujetti
@@ -292,7 +300,11 @@ function PmeTva() {
               paragraphes={[{ texte: t("pme.tva.rangee") }, { texte: t("pme.tva.source") }]}
             />
           </h1>
-          <p className="sub">{t(mentions.sous, { count: pme.dossiers.length })}</p>
+          <p className="sub">
+            {mots.lignes.length > 0
+              ? mots.lignes.join(" · ")
+              : t(mentions.sous, { count: pme.dossiers.length })}
+          </p>
           {/* Sans comptabilité, la même mention qu'aux charges (24 novembre 2026). */}
           {mentions.estimation ? (
             <p className="sub" data-estimation>
@@ -325,17 +337,24 @@ function PmeTva() {
             <div className={sens === "credit" ? "chiffre cr" : "chiffre"}>
               {sens === "inconnu" ? "—" : montant(solde!.replace(/^-/, ""), locale)}{" "}
               <u>
-                {tva?.currency ?? pme.currency}{" "}
-                {sens === "inconnu"
-                  ? t("pme.tva.soldeInconnu")
-                  : sens === "nul"
-                    ? t("pme.tva.soldeNul")
-                    : sens === "du"
-                      ? t("pme.tva.aPayer")
-                      : t("pme.tva.credit")}
+                {tva?.currency ?? pme.currency} {mots.sens}
               </u>
             </div>
           )}
+
+          {duMois.credit ? (
+            <div className="rw">
+              <i aria-hidden>
+                <IconePiece />
+              </i>
+              <span className="bd">
+                <b>{t("cab.tva.credit")}</b>
+              </span>
+              <span className="rt">
+                <span className="vl">{montant(duMois.credit, locale)}</span>
+              </span>
+            </div>
+          ) : null}
 
           {/* Due à l'État en plus du solde : la taxe retenue à un fournisseur non établi (CTVA art. 19). */}
           {tva?.tva_retenue ? (
@@ -363,9 +382,11 @@ function PmeTva() {
               <span>{t("common.loading")}</span>
             </p>
           ) : !tva ? (
-            <div className="card">
-              <p>{t("pme.tva.empty")}</p>
-            </div>
+            duMois.declaration ? null : (
+              <div className="card">
+                <p>{t("pme.tva.empty")}</p>
+              </div>
+            )
           ) : (
             <>
               {/*
@@ -397,25 +418,27 @@ function PmeTva() {
                 <div>
                   <span className="l">
                     <u>{t("pme.tva.collectee")}</u>
-                    <b>{montant(tva.totals.collectee, locale)}</b>
+                    <b>{montant(duMois.collectee ?? tva.totals.collectee, locale)}</b>
                   </span>
                   <span className="b">
-                    {Number(tva.totals.collectee) > 0 ? <i style={{ width: "100%" }} /> : null}
+                    {Number(duMois.collectee ?? tva.totals.collectee) > 0 ? (
+                      <i style={{ width: "100%" }} />
+                    ) : null}
                   </span>
                 </div>
                 <div>
                   <span className="l">
                     <u>{t("pme.tva.deductible")}</u>
-                    <b>{montant(tva.totals.deductible, locale)}</b>
+                    <b>{montant(duMois.deductible ?? tva.totals.deductible, locale)}</b>
                   </span>
                   <span className="b">
-                    {Number(tva.totals.collectee) > 0 ? (
+                    {Number(duMois.collectee ?? tva.totals.collectee) > 0 ? (
                       <i
                         className="d"
                         style={
                           {
-                            "--col": tva.totals.collectee,
-                            "--ded": tva.totals.deductible,
+                            "--col": duMois.collectee ?? tva.totals.collectee,
+                            "--ded": duMois.deductible ?? tva.totals.deductible,
                             width: "min(100%, calc(var(--ded) / var(--col) * 100%))",
                           } as CSSProperties
                         }

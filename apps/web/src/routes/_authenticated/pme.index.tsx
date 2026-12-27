@@ -44,6 +44,7 @@ import { issueDeLecture } from "@malica/socle/issue-de-lecture";
 import { PastilleAEnvoyer } from "@/components/malica/file-locale";
 import { RailDesDossiers } from "@/components/malica/rail-des-dossiers";
 import { usePme } from "@/components/malica/pme-context";
+import { useMotsDeLaTva } from "@/hooks/use-declarations-de-tva";
 import { useAccueil } from "@/hooks/use-accueil";
 import { ChoixDuMois } from "@/components/malica/choix-du-mois";
 import { moisDeLAdresse } from "@/lib/mois-de-l-adresse";
@@ -237,6 +238,7 @@ function PmeHome() {
    */
   const { mois: moisDemande } = Route.useSearch();
   const carte = useAccueil(moisDemande ?? periode);
+  const motsTva = useMotsDeLaTva()(carte.tva);
   const moisAvecChiffre = new Set(
     [...a.serie, ...carte.serie]
       .filter((m) => m.solde !== null && !m.aucunePiece)
@@ -679,28 +681,37 @@ function PmeHome() {
                       ? null
                       : carte.tva.aucunePiece
                         ? t("pme.tva.aucunePiece")
-                        : sensDuSolde(carte.tva.solde) === "inconnu"
-                          ? t("pme.tva.soldeInconnu")
-                          : sensDuSolde(carte.tva.solde) === "nul"
-                            ? t("pme.tva.soldeNul")
-                            : sensDuSolde(carte.tva.solde) === "du"
-                              ? t("pme.home.reverser")
-                              : t("pme.home.credit")}
+                        : motsTva.sens}
                   </u>
                 </span>
                 <span className="dt">
-                  <span>
-                    {t("pme.tva.col.collectee")}{" "}
-                    <b>
-                      {carte.tva.collectee === null ? "—" : montant(carte.tva.collectee, locale)}
-                    </b>
-                  </span>
-                  <span>
-                    {t("pme.tva.col.deductible")}{" "}
-                    <b>
-                      {carte.tva.recuperee === null ? "—" : montant(carte.tva.recuperee, locale)}
-                    </b>
-                  </span>
+                  {motsTva.lignes.length > 0 ? (
+                    motsTva.lignes.map((l) => <span key={l}>{l}</span>)
+                  ) : (
+                    <>
+                      <span>
+                        {t("pme.tva.col.collectee")}{" "}
+                        <b>
+                          {carte.tva.collectee === null
+                            ? "—"
+                            : montant(carte.tva.collectee, locale)}
+                        </b>
+                      </span>
+                      <span>
+                        {t("pme.tva.col.deductible")}{" "}
+                        <b>
+                          {carte.tva.recuperee === null
+                            ? "—"
+                            : montant(carte.tva.recuperee, locale)}
+                        </b>
+                      </span>
+                      {carte.tva.credit ? (
+                        <span>
+                          {t("pme.tva.col.credit")} <b>{montant(carte.tva.credit, locale)}</b>
+                        </span>
+                      ) : null}
+                    </>
+                  )}
                   {/* Une pièce que la TVA ne compte pas se dit : le chiffre est incomplet. */}
                   {carte.tva.horsDuCalcul > 0 ? (
                     <span>{t("pme.home.tva.horsCalcul", { count: carte.tva.horsDuCalcul })}</span>

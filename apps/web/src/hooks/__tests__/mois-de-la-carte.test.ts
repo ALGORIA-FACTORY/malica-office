@@ -11,6 +11,8 @@ const vide = (periode: string): MoisDeTva => ({
   recuperee: null,
   collectee: null,
   solde: null,
+  credit: null,
+  declaration: null,
   horsDuCalcul: 0,
 });
 
