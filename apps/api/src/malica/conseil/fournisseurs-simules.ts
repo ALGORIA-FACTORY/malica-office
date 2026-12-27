@@ -174,7 +174,7 @@ const CONFIGURATION_SIMULEE = {
     distance_max_mots: 0.45,
     sortie_max_jetons: 1500,
     liens_max: 8,
-    caracteres_max: 90000,
+    caracteres_max: 60000,
   },
   tarifs: [],
   sources: [],
