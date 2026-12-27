@@ -336,6 +336,7 @@
     "choisirLaNatureDeVente",
     "contrePasserLEcritureDuConfrere",
     "coursDeChange",
+    "declarationsDeTva",
     "dejaComptabilisee",
     "ecrituresByIds",
     "ecrituresForPiece",
@@ -347,6 +348,7 @@
     "naturesDeLaVente",
     "periodeLignes",
     "piecesAReevaluer",
+    "prendreDansLaDeclaration",
     "propose",
     "proposerDepuisPiece",
     "proposerLeReglement",
@@ -366,6 +368,8 @@
     "totauxParClasse",
     "trancherLeSens",
     "transmisesSansDate",
+    "tvaADeclarer",
+    "tvaDeLaPiece",
     "valider"
   ],
   "parametrage": [

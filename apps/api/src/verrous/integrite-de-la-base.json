@@ -192,6 +192,12 @@
         "journal ACH": 1
       }
     },
+    "apps/api/src/dossier-a-tva-d-essai.ts": {
+      "raison": "Dossier d'essai partagé par les épreuves du mois de TVA et de la TVA déclarée (importé par les seuls *.test.ts) : une société d'essai tunisienne et la devise de ses règlements.",
+      "litteraux": {
+        "devise TND": 2
+      }
+    },
     "apps/api/src/fabrique/signature-plans-synthetiques.ts": {
       "raison": "Générateur de pièces synthétiques de la fabrique : « 118 » est un NUMÉRO de facture imprimé sur la pièce, pas un compte.",
       "litteraux": {

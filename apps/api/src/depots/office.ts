@@ -61,6 +61,12 @@ import { rejugerALOuverture, rejugerLesPieces, type BilanDuRejeu } from "../scan
 import { dec } from "./decimal.ts";
 import { extraitsEnDeviseDuDossier } from "./en-devise-du-dossier.ts";
 import { avecLesMontantsCorriges } from "./tva-des-montants-corriges.ts";
+import {
+  declarationsDeTva,
+  prendreDansLaDeclaration,
+  tvaADeclarer,
+  tvaDeLaPiece,
+} from "./tva-declaree.ts";
 import { tvaRetenueAuReglement } from "./tva-retenue-au-reglement.ts";
 
 interface Ligne {
@@ -1801,6 +1807,11 @@ export const office = {
       ...retenues.map(({ jour, ...r }) => ({ ...r, transmiseLe: jour, imputeeLe: jour })),
     ];
   },
+
+  tvaDeLaPiece,
+  prendreDansLaDeclaration,
+  tvaADeclarer,
+  declarationsDeTva,
 
   /**
    * Combien de pièces sont parties au cabinet sans qu'on sache quand.

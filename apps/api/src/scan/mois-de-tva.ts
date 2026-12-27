@@ -183,3 +183,37 @@ export async function reserveDuMoisDeTva(
     articles: h.reserve === "nature_indecidable" ? h.inconnus : [],
   };
 }
+
+/**
+ * Le mois (`AAAA-MM`) où la TVA d'une vente encaissée avant sa facture est due, avant tout choix de
+ * la comptabilité : celui de l'encaissement pour une prestation, de la facture pour un bien.
+ */
+export async function moisDuDUneVente(db: Requete, pieceId: string): Promise<string | null> {
+  const { rows } = await db.query<{
+    dossier: string;
+    jour: string;
+    payload: { articles?: unknown };
+  }>(
+    `select p.tenant_id as dossier, (x.payload ->> 'document_date') as jour, x.payload
+       from pieces_v p
+       join extractions_v x on x.piece_id = p.id and x.contract = 'extract.v1'
+      where p.id = $1 and x.payload ->> 'document_date' is not null
+      order by x.created_at desc limit 1`,
+    [pieceId],
+  );
+  const lue = rows[0];
+  if (!lue) return null;
+  const regles = reglesAuJour(await leMoisDeTvaDuDossier(db, lue.dossier), lue.jour);
+  const { rows: hypotheses } = await db.query<HypotheseDuMois>(
+    `select h.exigibilite, h.jour::text as jour, h.reserve
+       from app.jour_de_tva_calcule($1, $2, $3::date, null, $4) h`,
+    [lue.dossier, pieceId, lue.jour, regles.regle],
+  );
+  const retenues = await naturesRetenuesDesVentes(db, [{ pieceId, payload: lue.payload }]);
+  return hypotheseRetenue(
+    hypotheses,
+    lue.payload.articles,
+    regles.natures,
+    retenues.get(pieceId) ?? [],
+  ).jour.slice(0, 7);
+}

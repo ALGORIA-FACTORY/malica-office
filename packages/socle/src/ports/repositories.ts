@@ -3067,6 +3067,14 @@ export interface OfficeRepository {
       }
     >
   >;
+  /** La case « Prendre dans la déclaration » d'une pièce ; nul : elle n'en a pas. */
+  tvaDeLaPiece(pieceId: string): Promise<TvaDeLaPiece | null>;
+  /** La comptabilité prend la TVA de la pièce dans la déclaration d'un mois ; nul : elle la retire. */
+  prendreDansLaDeclaration(pieceId: string, mois: string | null): Promise<void>;
+  /** Le calcul de Malica pour la déclaration d'un mois (`AAAA-MM`). */
+  tvaADeclarer(tenantId: string, periode: string): Promise<TvaADeclarer>;
+  /** Les déclarations de TVA déposées d'une société, toutes versions, de la plus récente. */
+  declarationsDeTva(tenantId: string): Promise<DeclarationDeTva[]>;
   /** Les pièces parties au cabinet sans qu'on sache quand. Voir `extraitsTransmis`. */
   transmisesSansDate(tenantId: string): Promise<number>;
 }
@@ -4121,6 +4129,83 @@ export interface Echeance {
   grille: string | null;
   /** Le nom court de l'impôt (« TCL »), pour les échéances que le même PDF couvre. */
   nomCourt: string | null;
+  /** Elle déclare la TVA : son dépôt porte les montants. */
+  estTva: boolean;
+  /** Déposée, à revoir : une vente prise après, ou le crédit repris rectifié ; nul : rien. */
+  tvaARevoir: "rectificative" | "credit" | null;
+}
+
+/** Les montants de TVA d'une déclaration, tels que la comptabilité les a déposés. */
+export interface MontantsDeTva {
+  collectee: string;
+  deductible: string;
+  /** Le crédit repris du mois précédent. */
+  credit: string;
+  /** Pourquoi le déposé s'écarte du calcul ; exigé dès qu'il s'en écarte. */
+  motif?: string | null;
+  /** Le jour du dépôt chez l'administration (`AAAA-MM-JJ`). */
+  deposeeLe: string;
+}
+
+/** Une déclaration de TVA dont le PDF est reçu ; la dernière version fait foi. */
+export interface DeclarationDeTva {
+  id: string;
+  echeanceId: string;
+  pieceId: string;
+  /** `AAAA-MM`. */
+  periode: string;
+  echeance: string;
+  version: number;
+  derniere: boolean;
+  collectee: string;
+  deductible: string;
+  creditAnterieur: string;
+  aPayer: string;
+  creditReporte: string;
+  motif: string | null;
+  deposeeLe: string;
+  parNom: string | null;
+}
+
+/** Une pièce inscrite dont la TVA n'est prise dans aucune déclaration. */
+export interface PieceACocher {
+  pieceId: string;
+  libelle: string;
+  jour: string;
+  montant: string;
+}
+
+/** Ce que Malica calcule pour la déclaration d'un mois, avant son dépôt. */
+export interface TvaADeclarer {
+  periode: string;
+  devise: string;
+  decimales: number;
+  collectee: string;
+  deductible: string;
+  /** Le crédit de la déclaration précédente ; nul : Malica ne la connaît pas. */
+  credit: string | null;
+  /** Les pièces prises dans ce mois. */
+  pieces: string[];
+  aCocher: PieceACocher[];
+  /** Les pièces prises que le calcul ne sait pas compter. */
+  horsDuCalcul: number;
+}
+
+/** La case « Prendre dans la déclaration » d'une pièce. */
+export interface TvaDeLaPiece {
+  /** Le mois où la comptabilité l'a prise ; nul : la case est vide. */
+  pris: string | null;
+  prisLe: string | null;
+  parNom: string | null;
+  /** Le mois de la déclaration déposée où elle est entrée : son choix ne change plus. */
+  figee: string | null;
+  vente: boolean;
+  /** Le mois de la facture ; pour une prestation encaissée d'avance, celui de l'encaissement. */
+  moisDeLaPiece: string;
+  /** Les mois possibles, du plus ancien au plus récent. */
+  mois: Array<{ mois: string; echeance: string; declaree: boolean }>;
+  /** Le mois que l'échéance désigne quand la comptabilité coche. */
+  defaut: string | null;
 }
 
 /** Ce qu'un document déposé déclare : l'écran le nomme et le range par sa période, pas par son arrivée. */
@@ -4279,6 +4364,8 @@ export interface CollabRepository {
     aSaisir?: boolean;
     /** Les autres échéances que le même PDF déclare. */
     couvre?: string[];
+    /** Les montants d'une déclaration de TVA : exigés quand l'échéance en est une. */
+    tva?: MontantsDeTva | null;
   }): Promise<{ pieceId: string; deja: boolean }>;
   /** Les documents déposés par le cabinet dans le dossier d'un client, du plus récent. */
   documentsDeposes(clientId: string, locale?: string): Promise<DocumentDepose[]>;

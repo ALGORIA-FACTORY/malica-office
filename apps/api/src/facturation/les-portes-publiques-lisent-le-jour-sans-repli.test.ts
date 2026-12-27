@@ -140,7 +140,7 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
       // Chacune lit le jour de la plateforme sans repli propre : des lectures et des gestes qui doivent aussi
       // marcher avant la désignation d'un émetteur (création d'une société, état d'une échéance, calendrier,
       // pack d'honoraires, référentiels datés des notifications, échéance déclarée faite par le dépôt de
-      // son document). Un fait de facturation (facture, relevé,
+      // son document, mois où la comptabilité prend la TVA d'une pièce). Un fait de facturation (facture, relevé,
       // virement, note d'honoraires, avoir) lit le lecteur STRICT : ceux-là ne figurent pas ici. En ajouter une
       // est un choix qui se voit.
       assert.deepEqual(
@@ -205,6 +205,9 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
           "prix_ttc(numeric,date)",
           "recharge_acheter(text,uuid)",
           "recharge_automatique_regler(boolean,text,numeric,uuid)",
+          "tva_de_la_piece(uuid)",
+          "tva_declarer(uuid,jsonb,jsonb,uuid[])",
+          "tva_prendre(uuid,text)",
         ],
       );
     });
