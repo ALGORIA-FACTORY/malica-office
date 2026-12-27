@@ -78,11 +78,13 @@ function Banc({
   vis = "personnel",
   devise = "TND",
   decimales = 3,
+  sens = "depense",
 }: {
   ttcMineur: number | null;
   vis?: "personnel" | "partage";
   devise?: string;
   decimales?: number;
+  sens?: "depense" | "revenu";
 }) {
   const [ouvert, setOuvert] = useState(false);
   return (
@@ -92,7 +94,7 @@ function Banc({
       dateDeLaPiece="2026-10-21"
       ttcMineur={ttcMineur}
       devise={devise}
-      sens="depense"
+      sens={sens}
       tiers="Fournisseur"
       reference="F1"
       decimales={decimales}
@@ -713,5 +715,27 @@ describe("joindre le justificatif d'un règlement", () => {
     fireEvent.click(screen.getByRole("button", { name: "pme.joindre.pdf" }));
     await waitFor(() => expect(api.rattacher).toHaveBeenCalledWith("regle", "preuve"));
     expect(api.remplacer).not.toHaveBeenCalled();
+  });
+
+  it("une vente s'encaisse : la feuille ne demande jamais comment on a payé", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <Banc ttcMineur={119000} sens="revenu" />
+      </QueryClientProvider>,
+    );
+    const ajouter = await screen.findByRole("button", { name: "pme.paiement.ajouterUn" });
+    await screen.findByRole("button", { name: "pme.paiement.etat.nonPayeVente" });
+    await waitFor(() => expect((ajouter as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(ajouter);
+    expect(screen.getByRole("dialog", { name: "pme.paiement.titreVente" })).toBeTruthy();
+    expect(screen.getByText("pme.paiement.manque.montant")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "pme.paiement.toutVente" }));
+    expect(screen.getByText("pme.paiement.manque.moyen")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Chèque" }));
+    expect(screen.getByText("pme.paiement.manque.reference")).toBeTruthy();
+    expect(screen.getByLabelText("pme.paiement.quandVente")).toBeTruthy();
+    for (const mot of ["titre", "tout", "quand"])
+      expect(screen.queryByText(`pme.paiement.${mot}`)).toBeNull();
   });
 });
