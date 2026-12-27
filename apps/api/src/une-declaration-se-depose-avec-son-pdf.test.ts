@@ -214,6 +214,46 @@ describe("une déclaration se dépose avec son PDF", { skip: !pool }, () => {
     });
   });
 
+  it("un PDF déjà tenu par une version remplacée : l'envoi rejoué passe, et ne compte qu'une fois", async () => {
+    await dansUnMonde(async (db, m) => {
+      const tva = (await calendrier(db, m)).find((e) => e.kind.startsWith("TVA"))!;
+      await enPersonne(db, m.expert);
+      const { pieceId } = await deposer(db, m, { echeanceId: tva.id });
+      await db.query("reset role");
+      // Le même contenu, sur une pièce depuis remplacée : l'empreinte est tenue, sans original.
+      await db.query(
+        `with p as (
+           insert into capture.pieces (tenant_id, vis, source, storage_path, idempotency_key,
+                                       document_kind, document_kind_statut, sha256)
+           select $1, 'entite', 'pdf', x.cle, x.cle, 'declaration_impot', 'confirme', x.sha
+             from (values ($2, $4), ($3, null)) as x(cle, sha)
+           returning id, sha256)
+         insert into capture.remplacements (tenant_id, piece_id, remplacee_par)
+         select $1, (select id from p where sha256 is not null),
+                    (select id from p where sha256 is null)`,
+        [m.client, randomUUID(), randomUUID(), pieceId.replaceAll("-", "").padEnd(64, "0")],
+      );
+      const recus = async () => {
+        await db.query("reset role");
+        const { rows } = await db.query<{ recus: number; avis: number }>(
+          `select (select count(*)::int from collab.depots_recus r
+                     join collab.documents_deposes d on d.id = r.depot_id
+                    where d.piece_id = $1) as recus,
+                  (select count(*)::int from audit.event_log
+                    where action = 'echeance.faite' and object_id = $2) as avis`,
+          [pieceId, tva.id],
+        );
+        return rows[0];
+      };
+      for (const envoi of ["premier", "rejoué"]) {
+        await enPersonne(db, m.expert);
+        const { rows } = await sceller(db, pieceId);
+        assert.equal(rows[0].capture_sceller_empreinte.etat, "non_scellee", envoi);
+        assert.deepEqual(await recus(), { recus: 1, avis: 1 }, envoi);
+      }
+    });
+  });
+
   it("rouverte, elle garde le jour où le PDF est arrivé, pas celui où le dépôt a commencé", async () => {
     await dansUnMonde(async (db, m) => {
       const tva = (await calendrier(db, m)).find((e) => e.kind.startsWith("TVA"))!;
