@@ -20,7 +20,7 @@ import {
 import { refermerLeCoupeCircuit } from "./paddle.ts";
 import { secondeRetenue } from "./read-flow.ts";
 import { dansLaVue } from "./token-plan.ts";
-import { relever } from "./vision.ts";
+import { relever, runVisionRead } from "./vision.ts";
 
 const mot = (texte: string, x0: number, x1: number, y0 = 0.1, y1 = 0.12): MotDeGoogle => ({
   texte,
@@ -207,7 +207,7 @@ describe("une page ne part que réservée, et Qwen ne revient pas", () => {
           return (o.accorde ?? true) as T;
         },
       },
-      { url: GOOGLE, modele: "ocr-essai", delai_ms: 1000, restantes: o.restantes ?? 10 },
+      { url: GOOGLE, modele: "ocr-essai", delai_ms: 1000, rang: 1, restantes: o.restantes ?? 10 },
       { jeton: async () => ("jeton" in o ? o.jeton : "jeton-d-essai") },
     );
   const lire = (google: ReturnType<typeof lecteur>, plus: object = {}, niveau = "texte_et_image") =>
@@ -241,6 +241,46 @@ describe("une page ne part que réservée, et Qwen ne revient pas", () => {
     pageLocale = [];
     await assert.rejects(lire(lecteur(), { sansPaddle: true }), /page non située/);
     assert.deepEqual(reserves, [1, 1]);
+  });
+
+  it("une facture sans preuve : gardée, sa relecture évite les modèles ; sinon ils suivent", async () => {
+    pageLocale = ["FACTURE", "118,000"];
+    const jouer = async (gardee: boolean) => {
+      const appels: string[] = [];
+      const lu = await runVisionRead({
+        ...IMAGE,
+        envoi: porteDEnvoi("texte_et_image"),
+        taxCodes: [],
+        autreLecteur: { rang: 1, relire: async () => (appels.push("google"), gardee) },
+        designation: {
+          chaine: async () => [
+            {
+              rang: 1,
+              fournisseur: "anthropic",
+              modele: "modele-d-essai",
+              role: "chat",
+              periode: "mois",
+              plafond: 5,
+              depense: 0,
+              epuise: false,
+            },
+          ],
+          appeler: async () => {
+            appels.push("modèle");
+            return { answer: "{}", tokensIn: 1, tokensOut: 1, latencyMs: 1 };
+          },
+        },
+      });
+      return { appels, sansModele: lu.sansModele };
+    };
+    assert.deepEqual(await jouer(true), {
+      appels: ["google"],
+      sansModele: "arret.autre_lecteur",
+    });
+    assert.deepEqual(await jouer(false), {
+      appels: ["google", "modèle"],
+      sansModele: undefined,
+    });
   });
 
   it("limite atteinte, ou aucun jeton : rien ne part, ni chez Google ni chez Qwen", async () => {

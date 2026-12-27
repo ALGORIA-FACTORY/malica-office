@@ -35,6 +35,7 @@ import type {
   PlafondPropre,
   PmeDeLaTour,
   QualiteDeLAssistant,
+  ReglageDUneIaDeSecours,
   RequisitionDeLaTour,
   RequisitionServie,
   ResultatDUnAvantage,
@@ -723,28 +724,19 @@ export const tour = {
   },
 
   /**
-   * La chaîne de désignation : ses maillons (modèle, plafond, dépense de la
-   * période, épuisé ou non), les modèles tarifés qu'on peut y mettre, et les
-   * dernières bascules (`plateforme.designation_etat`).
+   * Les trois IA de secours dans leur ordre (Google et deux modèles) : marche, budget et ce qui en
+   * est pris ce mois-ci, et les modèles tarifés qu'on peut choisir (`plateforme.secours_etat`).
    */
-  async designation(db: Requete) {
-    const { rows } = await db.query<{ r: unknown }>(`select plateforme.designation_etat() as r`);
+  async secours(db: Requete) {
+    const { rows } = await db.query<{ r: unknown }>(`select plateforme.secours_etat() as r`);
     return rows[0]?.r ?? null;
   },
 
-  /** La tour règle un rang de la chaîne : modèle, période, plafond. Daté, motivé, en ajout seul. */
-  async reglerDesignation(
-    db: Requete,
-    rang: number,
-    modele: string,
-    role: string,
-    periode: string,
-    plafondUsd: string,
-    motif: string,
-  ) {
+  /** La tour règle les trois ensemble : l'ordre du tableau est leur rang. Tout, ou rien. */
+  async reglerSecours(db: Requete, ordre: readonly ReglageDUneIaDeSecours[], motif: string) {
     const { rows } = await db.query<{ r: unknown }>(
-      `select plateforme.designation_regler($1::smallint, $2, $3, $4, $5::numeric, $6) as r`,
-      [rang, modele, role, periode, plafondUsd, motif],
+      `select plateforme.secours_regler($1::jsonb, $2) as r`,
+      [JSON.stringify(ordre), motif],
     );
     return rows[0]?.r ?? null;
   },
@@ -772,21 +764,6 @@ export const tour = {
     const { rows } = await db.query<{ r: unknown }>(
       `select plateforme.zones_regler($1::smallint, $2, $3, $4, $5::numeric, $6) as r`,
       [rang, fournisseur, modele, periode, plafondUsd, motif],
-    );
-    return rows[0]?.r ?? null;
-  },
-
-  /** Le lecteur Google : en marche ou non, sa limite de pages et ce qui en est pris ce mois-ci. */
-  async lecteurGoogle(db: Requete) {
-    const { rows } = await db.query<{ r: unknown }>(`select plateforme.lecteur_google_etat() as r`);
-    return rows[0]?.r ?? null;
-  },
-
-  /** La tour met le lecteur Google en marche ou l'arrête, et règle ses pages par mois. */
-  async reglerLecteurGoogle(db: Requete, enMarche: boolean, pagesParMois: number, motif: string) {
-    const { rows } = await db.query<{ r: unknown }>(
-      `select plateforme.lecteur_google_regler($1::boolean, $2::integer, $3) as r`,
-      [enMarche, pagesParMois, motif],
     );
     return rows[0]?.r ?? null;
   },

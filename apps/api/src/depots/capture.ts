@@ -106,6 +106,7 @@ import {
   lectureCorrigee,
   structureDuReleve,
 } from "./lecture-corrigee.ts";
+import { etatDeLaGrille, versEtatDeLaGrille } from "./etat-de-la-grille.ts";
 import { refusMetier } from "./banque.ts";
 import {
   COLONNES_DU_CIRCUIT,
@@ -663,11 +664,8 @@ async function piecesLuesDe(
               (select x.grille_id is null from capture.champs_lus x
                 where x.piece_id = p.id order by x.created_at desc limit 1) as sans_grille,
               (select o.currency from organizations_v o where o.id = p.tenant_id) as devise_dossier,
-              not exists (select 1 from ref.grille_en_tete e
-                           where e.role = 'total'
-                             and e.grille_code = (select x.grille_code from capture.champs_lus x
-                                                   where x.piece_id = p.id
-                                                   order by x.created_at desc limit 1)) as type_sans_total,
+              -- Ce que la dernière lecture a laissé sous la grille du type : la fiche dit le même état.
+              ${etatDeLaGrille("p.id")} as etat_de_la_grille,
               case when h.a_une_lecture then null else ${REFUS_DE_LECTURE} end as lecture_refusee,
               w.etat as lecture_etat, w.dernier_motif as lecture_motif,
               w.prenable_a as lecture_reessaie_le, w.demande_le as lecture_demande_le,
@@ -1073,6 +1071,7 @@ function versPieceLue(
    */
   const grilleLue = (r["grille_lue"] as string | null) ?? null;
   const typee = grilleLue !== null && grilleLue !== "facture";
+  const etatTypee = versEtatDeLaGrille(r["etat_de_la_grille"]);
   const enTete = typee
     ? ((r["en_tete"] ?? {}) as { emetteur?: string; date?: string; total?: string })
     : {};
@@ -1109,7 +1108,8 @@ function versPieceLue(
           // Un type dont la grille ne porte aucun total (relevé, procès-verbal) n'en réclame pas.
           ...(typee
             ? {
-                typeSansTotal: r["type_sans_total"] === true,
+                typeSansTotal: etatTypee?.sansTotal === true,
+                ...(etatTypee ? { grille: etatTypee } : {}),
                 autreSociete: auNomDeLaSociete === false,
               }
             : {}),
@@ -1172,7 +1172,7 @@ function versPieceLue(
     typeLu: typee ? grilleLue : null,
     // Le même type, par son code de type de document : l'écran le nomme dans la langue de la personne.
     typeLuDocument: typee ? typeLuDocument : null,
-    typeSansTotal: typee ? r["type_sans_total"] === true : false,
+    typeSansTotal: etatTypee?.sansTotal === true,
     alerte,
     casesAVerifier: Number(juge?.["cases_a_verifier"] ?? 0),
     // Un côté proposé par la PME, que le comptable n'a pas encore tranché.
@@ -2061,8 +2061,17 @@ export const capture = {
       lireLeContexteDuSudoku(db, packId, grilleCode, deviseCode, jour),
       lireLesReglagesComptables(db, dossierId, packId, rows[0]!.j),
     ]);
+    // Les cases du matricule imprimées en tableau, comme pour une carte lue depuis la fiche.
+    const cases = await lireLesCasesDuMatricule(
+      db,
+      packId,
+      grilleCode,
+      jour,
+      contexte.regles.codeDuMatricule,
+    );
     return {
       ...contexte,
+      ...(cases ? { cases } : {}),
       mode: modeDuSudoku(reglages),
       relectureDesCellules: relectureDesCellules(reglages),
       zonesParIa: zonesParIa(reglages),

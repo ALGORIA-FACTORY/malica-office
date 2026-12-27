@@ -24,6 +24,7 @@ import { estUnIdentifiant } from "../identifiant";
 import { MESSAGES } from "@malica/socle/messages";
 
 import { ErreurApi, ErreurReseau, traceDeLaReponse } from "../transport/erreurs";
+import { LotInterrompu } from "../un-par-un";
 import { chargerLaLangue } from "@/i18n/dictionnaires";
 
 const DEFAUT = "Une erreur est survenue.";
@@ -55,6 +56,18 @@ describe("ce qu'on montre d'une erreur", () => {
     const panne = new ErreurApi("R7 : DELETE interdit sur fabrique.executions", 500);
     expect(texteDeLErreur(panne, "épreuve", DEFAUT)).toMatch(AVEC_REFERENCE);
     expect(journal.notes).toHaveLength(1);
+  });
+
+  it("un lot interrompu dit SA cause, pas « lot interrompu » (27 décembre 2026)", () => {
+    const refus = new ErreurApi("refus.suppression.justificatif", 409);
+    expect(texteDeLErreur(new LotInterrompu([], ["p1"], refus), "épreuve", DEFAUT)).toBe(
+      texteDeLErreur(refus, "épreuve", DEFAUT),
+    );
+    expect(texteDeLErreur(refus, "épreuve", DEFAUT)).toMatch(/justificatif/);
+    expect(journal.notes).toHaveLength(0);
+    const panne = new ErreurApi("R7", 500);
+    texteDeLErreur(new LotInterrompu([], ["p1"], panne), "épreuve", DEFAUT);
+    expect(journal.notes).toMatchObject([{ raison: panne }]);
   });
 
   it("ne montre jamais un tableau de validation", () => {

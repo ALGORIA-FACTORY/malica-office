@@ -14,7 +14,8 @@
  *   — la tour règle un rang (modèle, période, plafond), daté et motivé ; elle
  *     ne peut nommer qu'un modèle tarifé (R8) et jamais deux fois le même
  *     fournisseur ; personne d'autre ne règle ni ne voit ;
- *   — une bascule inscrite au journal se voit dans la tour.
+ *   — l'ordre se change en un geste, les trois ensemble (27 décembre 2026) ; une IA arrêtée n'est
+ *     plus appelée, et garde son budget.
  *
  * Sous les VRAIS rôles (`authenticated`, la personne en claim), dans une
  * transaction toujours annulée : rien ne reste en base.
@@ -25,6 +26,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, describe, it } from "node:test";
 
+import type { EtatDesSecours } from "@malica/socle/ports/repositories";
 import pg from "pg";
 
 // Le registre d'abord : il charge les dépôts dans l'ordre que leurs imports croisés exigent.
@@ -91,6 +93,20 @@ async function refus(
   }
 }
 
+interface Modele {
+  modele: string;
+  plafond?: string;
+  en_marche?: boolean;
+  role?: string;
+}
+const modele = ({ modele, plafond = "5", en_marche = true, role = "chat" }: Modele) =>
+  ({ lecteur: "modele", modele, role, en_marche, plafond }) as const;
+const GOOGLE = { lecteur: "google", en_marche: true, pages_par_mois: 1000 } as const;
+/** Régler les trois : Google, puis ces deux modèles. */
+const regler = (db: pg.PoolClient, a: Modele, b: Modele, motif = "Essai") =>
+  tour.reglerSecours(db, [GOOGLE, modele(a), modele(b)], motif) as Promise<EtatDesSecours>;
+const secours = (db: pg.PoolClient) => tour.secours(db) as Promise<EtatDesSecours>;
+
 const chaine = async (db: pg.PoolClient) => lireLaChaine(await capture.chaineDeDesignation(db));
 
 describe("la chaîne de désignation, en base", { skip: !ADMIN }, () => {
@@ -128,22 +144,14 @@ describe("la chaîne de désignation, en base", { skip: !ADMIN }, () => {
       const avant = await assistant();
       assert.deepEqual(avant.map((x) => x[0]).sort(), ["anthropic", "deepseek"]);
 
+      const gemini = { modele: "gemini-3.5-flash-lite" };
+      const autre = { modele: "claude-haiku-5-5" };
       for (const rang of [1, 2]) {
         await db.query("savepoint rang");
         await sous(db, m.operateur);
-        const { modeles } = (await tour.designation(db)) as {
-          modeles: Array<{ fournisseur: string; modele: string }>;
-        };
-        assert.ok(modeles.some((x) => x.modele === "gemini-3.5-flash-lite"));
-        await tour.reglerDesignation(
-          db,
-          rang,
-          "gemini-3.5-flash-lite",
-          "chat",
-          "mois",
-          "5",
-          "Essai : Google désigne",
-        );
+        const { modeles } = await secours(db);
+        assert.ok(modeles.some((x) => x.modele === gemini.modele));
+        await (rang === 1 ? regler(db, gemini, autre) : regler(db, autre, gemini));
         await sous(db, m.dirigeant, true);
         const google = (await chaine(db)).find((x) => x.rang === rang)!;
         assert.equal(google.fournisseur, "vertex-eu");
@@ -194,32 +202,17 @@ describe("la chaîne de désignation, en base", { skip: !ADMIN }, () => {
 
       // La tour coupe Claude (plafond à zéro) : épuisé ; DeepSeek ne l'est pas.
       await sous(db, m.operateur);
-      await tour.reglerDesignation(
-        db,
-        1,
-        avant[0]!.modele,
-        "chat",
-        "jour",
-        "0",
-        "Essai : Claude coupé",
-      );
+      const claude = { modele: avant[0]!.modele, plafond: "0" };
+      await regler(db, claude, { modele: "deepseek-chat" });
       await sous(db, m.dirigeant, true);
       const coupe = await chaine(db);
       assert.equal(coupe[0]!.epuise, true);
-      assert.equal(coupe[0]!.periode, "jour");
+      assert.equal(coupe[0]!.periode, "mois");
       assert.equal(coupe[1]!.epuise, false);
 
       // Les deux coupés : les deux épuisés — le serveur s'arrêtera.
       await sous(db, m.operateur);
-      await tour.reglerDesignation(
-        db,
-        2,
-        "deepseek-chat",
-        "chat",
-        "mois",
-        "0",
-        "Essai : tout coupé",
-      );
+      await regler(db, claude, { modele: "deepseek-chat", plafond: "0" });
       await sous(db, m.dirigeant, true);
       assert.deepEqual(
         (await chaine(db)).map((x) => x.epuise),
@@ -228,65 +221,58 @@ describe("la chaîne de désignation, en base", { skip: !ADMIN }, () => {
     });
   });
 
-  it("la tour règle un rang : un modèle tarifé, deux fournisseurs distincts, un motif", async () => {
+  it("la tour règle les trois : modèles tarifés, fournisseurs distincts, un motif", async () => {
     await aBlanc(async (db, m) => {
+      const haiku = { modele: "claude-haiku-5-5" };
+      const deepseek = { modele: "deepseek-chat" };
       // Personne d'autre que l'opérateur ne règle, ni ne voit.
       await sous(db, m.dirigeant);
-      for (const appel of [
-        () => tour.reglerDesignation(db, 1, "claude-haiku-5-5", "chat", "mois", "5", "x"),
-        () => tour.designation(db),
-      ]) {
+      for (const appel of [() => regler(db, haiku, deepseek), () => secours(db)]) {
         const r = await refus(db, appel);
         assert.equal(r?.code, "42501");
         assert.match(r!.message, /refus\.reserve\.plateforme/);
       }
 
       await sous(db, m.operateur);
-      const sansTarif = await refus(db, () =>
-        tour.reglerDesignation(db, 1, "claude-inexistant", "chat", "mois", "5", "Essai"),
+      const avant = await secours(db);
+      const message = async (appel: () => Promise<unknown>) => (await refus(db, appel))!.message;
+      assert.match(
+        await message(() => regler(db, { modele: "claude-inexistant" }, deepseek)),
+        /refus\.designation\.modele_sans_tarif/,
       );
-      assert.match(sansTarif!.message, /refus\.designation\.modele_sans_tarif/);
-
-      const memeFournisseur = await refus(db, () =>
-        tour.reglerDesignation(db, 1, "deepseek-reasoner", "reasoner", "mois", "5", "Essai"),
+      assert.match(
+        await message(() =>
+          regler(db, deepseek, { modele: "deepseek-reasoner", role: "reasoner" }),
+        ),
+        /refus\.designation\.meme_fournisseur/,
       );
-      assert.match(memeFournisseur!.message, /refus\.designation\.meme_fournisseur/);
-
-      for (const [periode, plafond, motif] of [
-        ["an", "5", "Essai"],
-        ["mois", "-1", "Essai"],
-        ["mois", "5", "  "],
-      ] as const) {
-        const r = await refus(db, () =>
-          tour.reglerDesignation(db, 1, "claude-haiku-5-5", "chat", periode, plafond, motif),
-        );
+      assert.match(
+        await message(() => regler(db, { ...haiku, plafond: "-1" }, deepseek)),
+        /refus\.designation\.saisie/,
+      );
+      for (const ordre of [
+        [],
+        [GOOGLE, modele(haiku)],
+        [GOOGLE, GOOGLE, modele(haiku)],
+        [modele(haiku), modele(deepseek), modele({ modele: "gemini-3.5-flash-lite" })],
+      ])
         assert.match(
-          r!.message,
-          /refus\.designation\.saisie/,
-          `${periode} ${plafond} « ${motif} »`,
+          await message(() => tour.reglerSecours(db, ordre, "Essai")),
+          /refus\.secours\.saisie/,
         );
-      }
+      assert.match(
+        await message(() => regler(db, haiku, deepseek, "  ")),
+        /refus\.secours\.saisie/,
+      );
+      assert.deepEqual(await secours(db), avant, "un refus ne règle rien à moitié");
 
-      const regle = (await tour.reglerDesignation(
-        db,
-        1,
-        "claude-haiku-5-5",
-        "chat",
-        "mois",
-        "12.5",
-        "Essai : Haiku désigne",
-      )) as Record<string, unknown>;
-      assert.equal(regle["fournisseur"], "anthropic", "le fournisseur vient du tarif");
-      assert.ok(regle["decide_le"], "daté");
-      assert.equal(regle["decide_par"], undefined, "qui a décidé ne sort pas");
-
-      const etat = (await tour.designation(db)) as {
-        maillons: Array<{ rang: number; modele: string; plafond: number; motif: string }>;
-        modeles: Array<{ modele: string }>;
-      };
-      assert.equal(etat.maillons[0]!.modele, "claude-haiku-5-5");
-      assert.equal(Number(etat.maillons[0]!.plafond), 12.5);
-      assert.equal(etat.maillons[0]!.motif, "Essai : Haiku désigne");
+      const etat = await regler(db, { ...haiku, plafond: "12.5" }, deepseek);
+      assert.deepEqual(
+        etat.ordre.map((x) => (x.lecteur === "google" ? "google" : x.fournisseur)),
+        ["google", "anthropic", "deepseek"],
+      );
+      const claude = etat.ordre[1]!;
+      assert.ok(claude.lecteur === "modele" && Number(claude.plafond) === 12.5);
       const choix = etat.modeles.map((x) => x.modele);
       for (const attendu of ["claude-sonnet-5-5", "claude-haiku-5-5", "deepseek-chat"])
         assert.ok(choix.includes(attendu), `${attendu} se choisit dans la tour`);
@@ -300,136 +286,49 @@ describe("la chaîne de désignation, en base", { skip: !ADMIN }, () => {
     });
   });
 
-  it("une pièce lue sans IA se compte dans la tour, au mois civil", async () => {
+  it("toutes les places se choisissent, Google compris ; une IA arrêtée n'est plus appelée", async () => {
     await aBlanc(async (db, m) => {
-      await sous(db, m.operateur);
-      const avant = (await tour.designation(db)) as {
-        mois: { sans_ia: number; par_modele: number };
-      };
-      await sous(db, m.dirigeant, true);
-      await capture.journaliserAgent(db, {
-        tenantId: m.pme,
-        agent: "malica.lecture.designation",
-        model: "sudoku",
-        role: "sudoku",
-        status: "ok",
-        latencyMs: 30,
-      });
-      await capture.journaliserAgent(db, {
-        tenantId: m.pme,
-        agent: "malica.lecture.designation",
-        model: "claude-haiku-5-5",
-        role: "chat",
-        status: "ok",
-        latencyMs: 900,
-        tokensIn: 1000,
-        tokensOut: 100,
-      });
-      // Une ligne de cache n'est pas une pièce de plus.
-      await capture.journaliserAgent(db, {
-        tenantId: m.pme,
-        agent: "malica.lecture.designation.cache",
-        model: "claude-haiku-5-5",
-        role: "cache",
-        status: "ok",
-        latencyMs: 0,
-        tokensIn: 1500,
-      });
-      await sous(db, m.operateur);
-      const apres = (await tour.designation(db)) as {
-        mois: { sans_ia: number; par_modele: number };
-      };
-      assert.equal(apres.mois.sans_ia - avant.mois.sans_ia, 1, "une pièce lue sans IA");
-      assert.equal(apres.mois.par_modele - avant.mois.par_modele, 1, "une pièce par un modèle");
-    });
-  });
-
-  it("une pièce relue ne compte qu'une fois, par sa dernière lecture aboutie", async () => {
-    await aBlanc(async (db, m) => {
-      await sous(db, m.operateur);
-      type Mois = { mois: { sans_ia: number; par_modele: number } };
-      const avant = (await tour.designation(db)) as Mois;
-      await sous(db, m.dirigeant, true);
-      await db.query("reset role");
-      const piece = async (nom: string) => {
-        const { rows } = await db.query<{ id: string }>(
-          `insert into capture.pieces
-             (tenant_id, source, vis, storage_path, idempotency_key, created_by)
-           values ($1, 'pdf', 'personnel', $2, $2, $3) returning id`,
-          [m.pme, nom, m.dirigeant],
+      const claude = modele({ modele: "claude-haiku-5-5" });
+      const deepseek = modele({ modele: "deepseek-chat" });
+      for (const ordre of [
+        [GOOGLE, claude, deepseek],
+        [GOOGLE, deepseek, claude],
+        [claude, GOOGLE, deepseek],
+        [deepseek, claude, GOOGLE],
+      ]) {
+        await sous(db, m.operateur);
+        const nom = (x: { lecteur: string; modele?: string }) =>
+          x.lecteur === "google" ? "google" : x.modele;
+        const rendu = (await tour.reglerSecours(db, ordre, "Essai")) as EtatDesSecours;
+        assert.deepEqual(rendu.ordre.map(nom), ordre.map(nom));
+        await sous(db, m.dirigeant, true);
+        assert.equal((await capture.lecteurGoogle(db))?.rang, ordre.indexOf(GOOGLE) + 1);
+        assert.deepEqual(
+          (await chaine(db)).map((x) => x.modele),
+          ordre.filter((x) => x.lecteur === "modele").map((x) => x.modele),
         );
-        return rows[0]!.id;
-      };
-      // Du plus ancien au plus récent, dans le mois civil : le journal s'écrit, il ne se corrige pas.
-      const lire = async (id: string, lectures: ReadonlyArray<readonly [string, string]>) => {
-        for (const [i, [modele, statut]] of lectures.entries())
-          await db.query(
-            `insert into agents.agent_runs
-               (tenant_id, piece_id, agent, model, sovereign, status, created_by, created_at)
-             values ($1, $2, 'malica.lecture.designation', $3, false, $4, $5,
-                     date_trunc('month', now()) + make_interval(secs => $6))`,
-            [m.pme, id, modele, statut, m.dirigeant, i],
-          );
-      };
-      const haiku = "claude-haiku-5-5";
-      await lire(await piece("relue-deux-fois.jpg"), [
-        [haiku, "ok"],
-        [haiku, "ok"],
-      ]);
-      await lire(await piece("puis-prouvee.jpg"), [
-        [haiku, "ok"],
-        ["sudoku", "ok"],
-        [haiku, "error"],
-      ]);
+      }
+
+      const assistant = async () => lireLaChaine(await conseil.chaineDeLAssistant(db));
+      const avant = await assistant();
       await sous(db, m.operateur);
-      const apres = (await tour.designation(db)) as Mois;
-      assert.equal(apres.mois.par_modele - avant.mois.par_modele, 1, "relue deux fois, une pièce");
-      assert.equal(
-        apres.mois.sans_ia - avant.mois.sans_ia,
-        1,
-        "la dernière lecture aboutie compte",
+      const arretee = await tour.reglerSecours(
+        db,
+        [GOOGLE, { ...claude, en_marche: false }, deepseek],
+        "Claude arrêté",
       );
-    });
-  });
-
-  it("une bascule inscrite au journal se voit dans la tour, avec son motif", async () => {
-    await aBlanc(async (db, m) => {
+      const vu = (arretee as EtatDesSecours).ordre[1]!;
+      assert.ok(vu.lecteur === "modele" && !vu.en_marche && Number(vu.plafond) === 5);
       await sous(db, m.dirigeant, true);
-      await capture.journaliserAgent(db, {
-        tenantId: m.pme,
-        agent: "malica.lecture.designation",
-        model: "claude-sonnet-5-5",
-        role: "chat",
-        status: "error",
-        latencyMs: 0,
-        erreur: "bascule.budget",
-      });
-      await capture.journaliserAgent(db, {
-        tenantId: m.pme,
-        agent: "malica.lecture.designation",
-        model: "deepseek-chat",
-        role: "chat",
-        status: "degraded",
-        latencyMs: 1200,
-        tokensIn: 1000,
-        tokensOut: 100,
-        erreur: "repli.budget",
-      });
-      await sous(db, m.operateur);
-      const etat = (await tour.designation(db)) as {
-        bascules: Array<{ modele: string; statut: string; motif: string }>;
-      };
-      // D'autres épreuves peuvent journaliser en même temps : on cherche les nôtres.
-      for (const [modele, statut, motif] of [
-        ["claude-sonnet-5-5", "error", "bascule.budget"],
-        ["deepseek-chat", "degraded", "repli.budget"],
-      ])
-        assert.ok(
-          etat.bascules.some(
-            (b) => b.modele === modele && b.statut === statut && b.motif === motif,
-          ),
-          `${modele} ${statut} ${motif}`,
-        );
+      assert.deepEqual(
+        (await chaine(db)).map((x) => x.modele),
+        ["deepseek-chat"],
+      );
+      assert.deepEqual(
+        (await assistant()).map((x) => x.modele).sort(),
+        avant.map((x) => x.modele).sort(),
+        "l'assistant n'en dépend pas",
+      );
     });
   });
 });

@@ -52,7 +52,7 @@ import { creerLecteurGoogle, type ReglageDuLecteurGoogle } from "./malica/lectur
 import { registre } from "./malica/lecture/lectures-en-cours.ts";
 import { PDF_QUI_NE_S_OUVRE_PAS } from "./malica/lecture/pdf-text.ts";
 import { entierDeLEnvironnement, limiteParAppelant } from "./limite-par-appelant.ts";
-import { journaliserDesReleves, journaliserUnAppel } from "./malica/journal-d-un-appel.ts";
+import { journaliserDesReleves } from "./malica/journal-d-un-appel.ts";
 import {
   GRILLE_DE_LA_CARTE,
   LecteurIndisponible,
@@ -60,6 +60,7 @@ import {
   type ContexteDeLaCarte,
   type RegimeDisponible,
 } from "./malica/lecture/lire-carte.ts";
+import { lireLaChaine } from "./malica/lecture/designation.ts";
 import {
   LectureRefusee,
   readPieceFlow,
@@ -353,17 +354,11 @@ malica.post("/carte", raw({ type: () => true, limit: TAILLE_MAX_CARTE }), (req, 
       envoi: porteDEnvoi(niveau),
       ...(reglageGoogle ? { google: creerLecteurGoogle(api(req), reglageGoogle) } : {}),
       depense,
-      noter: (resultat, erreur, usage) =>
-        journaliserUnAppel(api(req), {
-          tenantId: dossier ?? null,
-          agent: "malica.carte",
-          role: "reasoner",
-          resultat,
-          erreur,
-          usage,
-        }),
+      // Les IA de secours, dans l'ordre et sous les budgets de la tour.
+      chaine: async () =>
+        lireLaChaine(await api(req).rpc<unknown>("capture", "chaineDeDesignation", [])),
     });
-    // Lue ou non, la carte a payé ses relevés : ils s'inscrivent avant la réponse.
+    // Lue ou non, la carte a payé ses appels : ils s'inscrivent avant la réponse.
     return lecture.finally(() =>
       journaliserDesReleves(api(req), dossier ?? null, "malica.carte", depense.tous),
     );

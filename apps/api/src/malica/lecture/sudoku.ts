@@ -42,6 +42,14 @@ import {
   relireLesJetonsDuReleve,
   type PieceTypee,
 } from "./hors-facture/lecture-typee.ts";
+import {
+  affirmesParLaSecondeSeule,
+  lectureTypeeEchouee,
+  secondeTypeeRetenue,
+  type LectureTypee,
+} from "./hors-facture/seconde-lecture.ts";
+import { valeurDesignee } from "./hors-facture/designer-les-champs.ts";
+import { relireLesCasesDuMatricule, type CasesDuMatricule } from "./cases-de-la-carte.ts";
 import type { MotifDeLecture } from "./hors-facture/lecture-par-motifs.ts";
 import { cleDeControle } from "@malica/socle/cle-de-controle";
 import { lettreDeControle, normaliserMatricule } from "@malica/socle/matricule";
@@ -64,6 +72,7 @@ import {
   type PackDuSudoku,
   type RefDeJeton,
   type SortieDuSudoku,
+  type ChampDeGrille,
 } from "@malica/sudoku";
 
 import type { AppelApi } from "../appel-local.ts";
@@ -499,6 +508,11 @@ export interface ContexteDuSudoku {
    * (`grilleDeLaPiece`).
    */
   readonly grillesDesTypes?: readonly { readonly grille: string; readonly type: string }[];
+  /**
+   * Ce que la grille attend toujours (`ref.grille_champs.obligatoire`) et qui dit QUI et COMBIEN :
+   * un rôle, ou un montant. Il en manque un : le lecteur a échoué (`seconde-lecture.ts`).
+   */
+  readonly champsAttendus?: readonly string[];
 }
 
 /** Une exigence de la lecture sans IA, telle que le pack la porte. */
@@ -583,9 +597,11 @@ export async function lireLeContexteDuSudoku(
       marque: string | null;
       forme_attendue: string | null;
       defaut_du_dossier: "devise" | null;
+      obligatoire: string;
     }>(
       `select c.code, c.type, c.reperes_fr, c.reperes_ar, c.format_code, c.parcelle, k.expert, c.role,
-                k.domaine, c.repetee, c.marque, c.forme_attendue, k.defaut_du_dossier
+                k.domaine, c.repetee, c.marque, c.forme_attendue, k.defaut_du_dossier,
+                c.obligatoire
            from ref_grille_champs_v c join ref_concepts_v k on k.id = c.concept_id
           where c.grille_id = $1 order by c.code`,
       [grilleId],
@@ -818,6 +834,9 @@ export async function lireLeContexteDuSudoku(
 
   return {
     jour,
+    champsAttendus: champs.rows
+      .filter((c) => c.obligatoire === "oui" && !c.repetee && (c.role || c.type === "montant"))
+      .map((c) => c.code),
     grille: {
       code: grilleCode,
       champs: champs.rows.map((c) => ({
@@ -2198,6 +2217,8 @@ export interface ContexteDuSudokuBranche extends ContexteDuSudoku {
    * (`lecture.zones_ia`, `lecture.zones_ia_max`) ; 0 : elle ne lit rien.
    */
   readonly zonesParIa: number;
+  /** Les cases du matricule que la grille imprime en tableau (`ref.grille_cases`) ; aucune sinon. */
+  readonly cases?: CasesDuMatricule;
 }
 
 /**
@@ -2325,6 +2346,37 @@ export interface Sudoku {
    * s'est connu qu'après la première lecture (`vision.ts`). Ne lève jamais : `null`.
    */
   bornesDeLaGrille(grille: string): Promise<BornesDeLecture | null>;
+  /**
+   * LES CASES DU MATRICULE d'une pièce typée, relues une à une dans l'encre noire
+   * (`cases-de-la-carte.ts`) quand sa grille les porte : le matricule composé s'ajoute au plan,
+   * sur un jeton RELU. Sans image (la relecture de Google), celui de la première lecture est
+   * repris. Ne lève jamais : le plan reçu.
+   */
+  relireLesCasesDuType(
+    grille: string,
+    tokens: readonly PageToken[],
+    releve: Pick<Releve, "pages" | "lecteur">,
+  ): Promise<readonly PageToken[]>;
+  /**
+   * LE SECOURS HORS FACTURE (27 décembre 2026) : la lecture a-t-elle échoué à lire ce que la grille
+   * de son type attend ? Faux pour une facture : sa preuve et son contrat en décident
+   * (`read-flow.ts`).
+   */
+  typeeEchouee(lecture: VisionRead): boolean;
+  /** Aucune grille n'a reconnu la pièce : ni une facture, ni un autre type. */
+  sansType(lecture: VisionRead): boolean;
+  /** La grille de la pièce typée, et ce qu'elle attend sans que rien ne soit lu : à désigner. */
+  champsADesigner(lecture: VisionRead): { grille: string; champs: readonly ChampDeGrille[] } | null;
+  /**
+   * Remplir ces champs aux emplacements qu'un modèle désigne : la valeur se relit au plan et
+   * s'inscrit SIGNALÉE, une personne la regarde. Rend le nombre de champs remplis.
+   */
+  remplirLesChamps(lecture: VisionRead, refs: Readonly<Record<string, TokenRef | null>>): number;
+  /**
+   * La seconde lecture d'une pièce hors facture se garde-t-elle (`secondeTypeeRetenue`) ? Gardée,
+   * ce qu'elle seule affirme sans preuve s'inscrira signalé.
+   */
+  retenirLaSecondeTypee(premiere: VisionRead, seconde: VisionRead): boolean;
   /**
    * LA RELECTURE SOUS LE TYPE CHOISI (10 décembre 2026) : la personne a changé le type au
    * crayon après la lecture. Le plan déjà relevé se relit par le MOTEUR SEUL sous la grille
@@ -2498,6 +2550,14 @@ export function creerLeSudoku(
   const verdicts = new WeakMap<VisionRead, VerdictDuSudoku>();
   const constats = new WeakMap<VisionRead, readonly ReadFlag[]>();
   const lignes = new WeakMap<VisionRead, EtatDesLignes>();
+  /** Les pièces lues sous une grille hors facture ; `sansType` : aucune grille ne les a reconnues. */
+  const typees = new WeakMap<
+    VisionRead,
+    { lue: LectureTypee; estUnReleve: boolean; ctx: ContexteDuSudokuBranche }
+  >();
+  const sansType = new WeakSet<VisionRead>();
+  /** Le matricule composé des cases relues de cette pièce, tel que la première lecture l'a posé. */
+  let matriculeRelu: PageToken | null = null;
   /** Le contexte du jour, gardé : la même pièce se rejoue au même jour sans relire la base. */
   const contexteDuJour = (
     jour: string,
@@ -3051,6 +3111,147 @@ export function creerLeSudoku(
       }
     },
 
+    async relireLesCasesDuType(grille, tokens, releve) {
+      if (!piece.devise) return tokens;
+      const avec = (t: PageToken): PageToken[] => [
+        ...tokens,
+        {
+          ...t,
+          ordinal:
+            Math.max(-1, ...tokens.filter((x) => x.page === t.page).map((x) => x.ordinal)) + 1,
+        },
+      ];
+      if (!releve.pages) return matriculeRelu ? avec(matriculeRelu) : tokens;
+      const page = releve.pages[0];
+      if (releve.lecteur !== "paddle" || !page) return tokens;
+      try {
+        const ctx = await contexteDuJour(piece.recueLe, piece.devise, grille);
+        const seuil = ctx.pack.confiance_du_caractere;
+        if (!ctx.cases || typeof seuil !== "number") return tokens;
+        const lue = lireLaPieceTypee(
+          ...(await (async () => {
+            const r = await resoudreAuJour(tokens, piece.recueLe, piece.devise!, releve, grille);
+            return [r.sortie, r.jetons, r.ctx] as const;
+          })()),
+          piece.devise.decimales,
+        );
+        const relues = await relireLesCasesDuMatricule({
+          tokens,
+          page,
+          octets: octetsDuDataUrl(page.dataUrl),
+          cases: ctx.cases,
+          format: ctx.regles.matricule,
+          coteDeRelecture: ctx.regles.cotes.relecture,
+          seuil,
+          lusSurLaPage: Object.fromEntries(
+            ctx.cases.cases
+              .filter((c) => c.groupe > 0)
+              .map((c) => [c.groupe, lue.champs[c.champ]?.valeur]),
+          ),
+          relire,
+        });
+        if (!relues?.complet || !relues.boite) return tokens;
+        const [x0, y0, x1, y1] = relues.boite;
+        const vers = tokens.find((t) => t.page === relues.page && t.versLaPhoto)?.versLaPhoto;
+        matriculeRelu = {
+          page: relues.page,
+          ordinal: 0,
+          text: relues.complet,
+          x0,
+          y0,
+          x1,
+          y1,
+          relu: true,
+          ...(vers ? { versLaPhoto: vers } : {}),
+        };
+        return avec(matriculeRelu);
+      } catch (e: unknown) {
+        console.error(`cases du matricule : non relues — pièce ${piece.pieceId} : ${message(e)}`);
+        return tokens;
+      }
+    },
+
+    typeeEchouee(lecture) {
+      const t = typees.get(lecture);
+      return t !== undefined && lectureTypeeEchouee(t.lue, t.estUnReleve);
+    },
+
+    sansType(lecture) {
+      return sansType.has(lecture);
+    },
+
+    champsADesigner(lecture) {
+      const t = typees.get(lecture);
+      if (!t) return null;
+      return {
+        grille: t.lue.grille,
+        champs: t.ctx.grille.champs.filter(
+          (c) => t.lue.attendus.includes(c.code) && !t.lue.piece.champs[c.code],
+        ),
+      };
+    },
+
+    remplirLesChamps(lecture, refs) {
+      const t = typees.get(lecture);
+      const inscrits = lus.get(lecture);
+      if (!t || !inscrits || !piece.devise) return 0;
+      const remplis: ChampLuAInscrire[] = [];
+      for (const champ of this.champsADesigner(lecture)?.champs ?? []) {
+        const ref = refs[champ.code];
+        const lu = ref
+          ? valeurDesignee(champ, ref, lecture.tokens, t.ctx.regles, piece.devise.decimales)
+          : null;
+        // Un identifiant que sa propre clé contredit n'est pas une lecture.
+        if (!lu || avertissementDe(champ.code, lu.valeur, t.ctx).avertissement) continue;
+        const { matricule, codeDuMatricule } = t.ctx.regles;
+        if (
+          champ.format_code &&
+          champ.format_code === codeDuMatricule &&
+          normaliserMatricule(lu.valeur, matricule).forme !== "complete"
+        )
+          continue;
+        remplis.push({
+          champ: champ.code,
+          rang: null,
+          instance: null,
+          valeur: lu.valeur,
+          citations: lu.refs,
+          statut: "signale",
+        });
+      }
+      if (remplis.length === 0) return 0;
+      const codes = new Set(remplis.map((c) => c.champ));
+      lus.set(lecture, {
+        ...inscrits,
+        issue: "signalee",
+        champs: [
+          ...inscrits.champs.filter(
+            (c) => c.champ !== null && !(c.rang === null && codes.has(c.champ)),
+          ),
+          ...remplis,
+        ],
+      });
+      return remplis.length;
+    },
+
+    retenirLaSecondeTypee(premiere, seconde) {
+      const avant = typees.get(premiere)?.lue ?? null;
+      const apres = typees.get(seconde);
+      const inscrits = lus.get(seconde);
+      if (!apres || !inscrits || (avant === null && !sansType.has(premiere))) return false;
+      if (!secondeTypeeRetenue(avant, apres.lue, apres.estUnReleve)) return false;
+      const seuls = affirmesParLaSecondeSeule(avant, apres.lue);
+      lus.set(seconde, {
+        ...inscrits,
+        champs: inscrits.champs.map((c) =>
+          (c.rang === null ? c.champ !== null && seuls.has(c.champ) : c.statut === "conforme")
+            ? { ...c, statut: "signale" }
+            : c,
+        ),
+      });
+      return true;
+    },
+
     async grilleHorsFacture(tokens) {
       if (!piece.devise) return null;
       try {
@@ -3126,6 +3327,18 @@ export function creerLeSudoku(
             piece.devise.decimales,
             { tronque: (lecture.pagesNonLues ?? 0) > 0 },
           );
+          typees.set(lecture, {
+            lue: {
+              grille: grilleTypee,
+              piece: lue,
+              attendus: typee.ctx.champsAttendus ?? [],
+              textes: new Set(
+                typee.ctx.grille.champs.filter((c) => c.type === "texte").map((c) => c.code),
+              ),
+            },
+            estUnReleve: typee.ctx.releve !== undefined,
+            ctx: typee.ctx,
+          });
           lus.set(
             lecture,
             sansPreuveParUnModele(
@@ -3158,6 +3371,7 @@ export function creerLeSudoku(
               ? sansPreuveCarTronquee(champsLusAInscrire(piece, ctx, sortie))
               : champsLusAInscrire(piece, ctx, sortie);
         const aInscrire = sansPreuveParUnModele(inscrits, lecture.tokens);
+        if (inscrits.grille === null) sansType.add(lecture);
 
         /*
          * SANS MODÈLE, LA PREUVE DÉSIGNE, quel que soit le mode du dossier.

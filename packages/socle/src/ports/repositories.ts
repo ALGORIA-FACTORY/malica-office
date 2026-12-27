@@ -7306,34 +7306,47 @@ export interface EtatDeLAssistant {
   } | null;
 }
 
-/** Un maillon de la chaîne de désignation, tel que la tour le voit. */
-export interface MaillonDeLaDesignation {
-  rang: 1 | 2;
+/** Google (Document AI), qui relit la photo : il se compte en pages. */
+interface GoogleDeSecours {
+  lecteur: "google";
+  modele: string;
+  en_marche: boolean;
+  /** Au-delà, aucune page ne part. */
+  pages_par_mois: number;
+  /** Les pages prises ce mois-ci. */
+  pages: number;
+  epuise: boolean;
+  /** Ce que Google ne facture pas, par mois. */
+  pages_gratuites: number;
+  prix_mille_usd: number;
+}
+
+/** Un modèle, qui comprend le texte lu : il se compte en dollars. */
+interface ModeleDeSecours {
+  lecteur: "modele";
   fournisseur: string;
   modele: string;
   role: string;
-  periode: "jour" | "mois";
+  en_marche: boolean;
+  /** Dollars par mois. */
   plafond: number;
   depense: number;
   epuise: boolean;
-  motif: string;
-  decide_le: string;
 }
 
-/** La chaîne de désignation, ses choix possibles et ses dernières bascules. */
-export interface EtatDeLaDesignation {
-  maillons: MaillonDeLaDesignation[];
-  modeles: Array<{
-    fournisseur: string;
-    modele: string;
-    role: string;
-    prix_entree: number;
-    prix_sortie: number;
-  }>;
-  bascules: Array<{ le: string; modele: string; statut: "error" | "degraded"; motif: string }>;
-  /** Le mois civil : pièces lues sans IA (le Sudoku d'abord) et pièces désignées par un modèle. */
-  mois: { sans_ia: number; par_modele: number };
+/** Une IA de secours, telle que la tour la voit. */
+export type IaDeSecours = GoogleDeSecours | ModeleDeSecours;
+
+/** Les IA de secours dans l'ordre où elles essaient, et les modèles qu'on peut choisir. */
+export interface EtatDesSecours {
+  ordre: IaDeSecours[];
+  modeles: Array<{ fournisseur: string; modele: string; role: string }>;
 }
+
+/** Ce que la tour règle d'une IA ; sa place dans le tableau est son rang. */
+export type ReglageDUneIaDeSecours =
+  | Pick<GoogleDeSecours, "lecteur" | "en_marche" | "pages_par_mois">
+  | (Pick<ModeleDeSecours, "lecteur" | "modele" | "role" | "en_marche"> & { plafond: string });
 
 /** Un fournisseur d'IA branché par la tour : comment l'appeler, jamais sa clé. */
 export interface FournisseurIa {
@@ -7370,23 +7383,6 @@ export interface EtatDesZones {
   fournisseurs: FournisseurIa[];
   modeles: Array<{ fournisseur: string; modele: string; prix_entree: number; prix_sortie: number }>;
   pannes: Array<{ le: string; modele: string; erreur: string }>;
-}
-
-/** Le lecteur Google (Document AI), qui relit une page que notre lecteur ne suffit pas à lire. */
-export interface EtatDuLecteurGoogle {
-  en_marche: boolean;
-  /** Au-delà, aucune page ne part. */
-  pages_par_mois: number;
-  /** Les pages prises ce mois-ci. */
-  pages: number;
-  epuise: boolean;
-  /** Le premier jour du mois (`AAAA-MM-01`). */
-  mois: string;
-  /** Ce que Google ne facture pas, par mois. */
-  pages_gratuites: number;
-  prix_mille_usd: number;
-  motif: string;
-  decide_le: string;
 }
 
 /** Le réglage du conseil cité, tel que la tour le saisit. */
@@ -7708,21 +7704,10 @@ export interface TourRepository {
     web: RelectureDeLAssistant["web"],
     motif: string,
   ): Promise<unknown>;
-  /**
-   * La chaîne de désignation (décision du 8 novembre 2026) : Claude au rang 1,
-   * DeepSeek au rang 2, leurs plafonds et dépenses de la période, les modèles
-   * tarifés qu'on peut y mettre, et les dernières bascules.
-   */
-  designation(): Promise<EtatDeLaDesignation>;
-  /** La tour règle un rang de la chaîne : modèle, période, plafond. Daté, motivé, en ajout seul. */
-  reglerDesignation(
-    rang: 1 | 2,
-    modele: string,
-    role: string,
-    periode: "jour" | "mois",
-    plafondUsd: string,
-    motif: string,
-  ): Promise<unknown>;
+  /** Les IA de secours, dans leur ordre : marche, budget et ce qui en est pris ce mois-ci. */
+  secours(): Promise<EtatDesSecours>;
+  /** Les régler ensemble : l'ordre du tableau est leur rang. Daté, motivé, tout ou rien. */
+  reglerSecours(ordre: readonly ReglageDUneIaDeSecours[], motif: string): Promise<EtatDesSecours>;
   /**
    * La lecture des zones que le moteur n'a pas lues (10 décembre 2026) : sa chaîne, à part de la
    * désignation, et les fournisseurs d'IA branchés — « plug and play », sans code.
@@ -7737,14 +7722,6 @@ export interface TourRepository {
     plafondUsd: string,
     motif: string,
   ): Promise<unknown>;
-  /** Le lecteur Google : marche ou arrêt, limite de pages par mois, pages prises. */
-  lecteurGoogle(): Promise<EtatDuLecteurGoogle>;
-  /** Le mettre en marche ou l'arrêter, et régler ses pages par mois. Daté, motivé. */
-  reglerLecteurGoogle(
-    enMarche: boolean,
-    pagesParMois: number,
-    motif: string,
-  ): Promise<EtatDuLecteurGoogle>;
   /** La tour branche ou règle un fournisseur : protocole, URL, accès, délai. Daté, motivé. */
   reglerFournisseurIa(
     fournisseur: string,

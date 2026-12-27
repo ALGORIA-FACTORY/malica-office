@@ -37,9 +37,11 @@ import {
 } from "./lire-carte.ts";
 import type { BornesDeRelecture } from "./paddle.ts";
 import type { LectureDeCellule } from "./relecture.ts";
-import type { PageLue } from "./vision.ts";
+import { creerLeSudoku, lireLeContexteDuSudoku } from "./sudoku.ts";
+import type { PageLue, Releve } from "./vision.ts";
 
 const BASE = process.env["DATABASE_URL_ADMIN"];
+const JOUR = "2026-12-27";
 
 type Boite = readonly [number, number, number, number];
 /** Une ligne imprimée : son texte et sa boîte, normalisés sur la page. */
@@ -673,6 +675,125 @@ describe(
       }
       const lire = demandes.map((d) => new URL(d)).find((u) => u.pathname === "/lire");
       assert.equal(lire?.searchParams.get("cadrer"), "1", "la carte se lit la feuille cadrée");
+    });
+
+    it("une carte importée par « Capturer » relit aussi les cases de son matricule", async () => {
+      const { rows } = await pool.query<{ id: string }>(
+        `select id from ref_packs_v where jurisdiction = 'TN' order by effective_from desc limit 1`,
+      );
+      const sudoku = creerLeSudoku(
+        {
+          async rpc<T>(_d: string, methode: string, args: unknown[] = []): Promise<T> {
+            if (methode !== "contexteSudoku") return undefined as T;
+            const c = await pool.connect();
+            try {
+              return {
+                ...(await lireLeContexteDuSudoku(c, rows[0]!.id, String(args[2]), "TND", JOUR)),
+                cases: contexte.cases,
+                mode: "observe",
+                relectureDesCellules: false,
+                zonesParIa: 0,
+              } as T;
+            } finally {
+              c.release();
+            }
+          },
+          contenu: () => Promise.reject(new Error("hors base")),
+        },
+        {
+          pieceId: "p",
+          dossierId: "d",
+          packId: rows[0]!.id,
+          recueLe: JOUR,
+          dates: contexte.contexte.regles.dates,
+          devise: contexte.devise,
+          dossier: { matricule: null, raisonSociale: "SOCIETE ESSAI SARL" },
+          tiers: [],
+        },
+        lecteurSimule([...ENTETES, ...valeurs()]),
+      );
+      const tokens = plan([...HAUT, ...ENTETES, ...CORPS]);
+      const releve = { tokens, marques: [], lecteur: "paddle", pages: [PAGE] } as unknown as Releve;
+      const relus = await sudoku.relireLesCasesDuType(GRILLE_DE_LA_CARTE, tokens, releve);
+      assert.equal(relus.length, tokens.length + 1);
+      assert.deepEqual([relus.at(-1)!.text, relus.at(-1)!.relu], [MATRICULE, true]);
+      // Un autre lecteur a relu la page : ses mots ne se redécoupent pas dans l'image locale.
+      const google = { ...releve, lecteur: "google" } as Releve;
+      assert.equal(
+        (await sudoku.relireLesCasesDuType(GRILLE_DE_LA_CARTE, tokens, google)).length,
+        tokens.length,
+      );
+    });
+
+    it("la case ne se relit pas : les IA de secours, dans l'ordre de la tour", async () => {
+      const ancienne = process.env["OCR_URL"];
+      const vrai = globalThis.fetch;
+      process.env["OCR_URL"] = "http://ocr.invalid";
+      const imprimees = [...HAUT, ...ENTETES, ...CORPS];
+      const lignes = imprimees.map(([texte, x0, y0, x1, y1]) => ({
+        texte,
+        boite: [x0, y0, x1, y1],
+        confiance: 0.99,
+      }));
+      globalThis.fetch = (async () =>
+        new Response(
+          `${JSON.stringify({ vague: 2, lignes, modele: "simule", millisecondes: 1, cote: 2339 })}\n`,
+        )) as typeof fetch;
+      const jouer = async (rang: number, lit: boolean, reste = true) => {
+        const appels: string[] = [];
+        const lu = await lireCarteFiscale({
+          envoi: porteDEnvoi("texte_et_image"),
+          dataUrl: "data:image/png;base64,AA==",
+          mime: "image/png",
+          regimes,
+          contexte,
+          relire: lecteurSimule(ENTETES),
+          google: {
+            modele: "ocr-essai",
+            rang,
+            disponible: () => reste,
+            reserver: async () => true,
+            lire: async () => {
+              appels.push("google");
+              if (!lit) throw new Error("Google en panne");
+              return plan([...imprimees, ...valeurs()]);
+            },
+          },
+          chaine: async () =>
+            ["claude", "deepseek"].map((modele, i) => ({
+              rang: i + 1,
+              fournisseur: ["anthropic", "deepseek"][i]!,
+              modele,
+              role: "chat",
+              periode: "mois",
+              plafond: 5,
+              depense: 0,
+              epuise: false,
+            })),
+          appeler: async (m) => {
+            appels.push(m.modele);
+            return { answer: "{}", tokensIn: 1, tokensOut: 1, latencyMs: 1 };
+          },
+        });
+        return { appels, lu: lu.carte };
+      };
+      try {
+        const premier = await jouer(1, true);
+        assert.equal(premier.lu.matricule_fiscal, MATRICULE);
+        assert.equal(premier.lu.raison_sociale, "HSB JEWELRY SUARL", "la première lecture reste");
+        assert.equal(premier.appels[0], "google");
+        const panne = await jouer(1, false);
+        assert.deepEqual(panne.appels, ["google", "claude", "deepseek"]);
+        assert.equal(panne.lu.matricule_fiscal, null, "rien n'est inventé");
+        assert.equal(panne.lu.raison_sociale, "HSB JEWELRY SUARL");
+        assert.deepEqual((await jouer(2, false)).appels, ["claude", "google", "deepseek"]);
+        assert.deepEqual((await jouer(3, false)).appels, ["claude", "deepseek", "google"]);
+        assert.deepEqual((await jouer(1, true, false)).appels, ["claude", "deepseek"]);
+      } finally {
+        globalThis.fetch = vrai;
+        if (ancienne === undefined) delete process.env["OCR_URL"];
+        else process.env["OCR_URL"] = ancienne;
+      }
     });
   },
 );

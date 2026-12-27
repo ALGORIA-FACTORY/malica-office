@@ -334,6 +334,11 @@ export interface VisionRead {
    */
   prouveeSansIa?: boolean;
   /**
+   * Une pièce hors facture dont un modèle a désigné les champs manquants (`read-flow.ts`) : la
+   * grille a lu le reste (`sansModele`), et `designation` porte ce que cet appel a coûté.
+   */
+  champsDesignes?: boolean;
+  /**
    * Les pages que la lecture n'a pas lues (au-delà de `lecture.pages_max`, impossibles à dessiner,
    * ou où aucun lecteur n'a vu de texte) : rien de la pièce ne se prouve (`lecture_tronquee`).
    * Absent ou zéro : tout a été lu. Posé par le seul constructeur du résultat (`rendre`).
@@ -1506,6 +1511,23 @@ export async function runVisionRead(params: {
    * pas la base.
    */
   bornesDeLaGrille?: (grille: string) => Promise<BornesDeLecture | null>;
+  /**
+   * GOOGLE DANS LA FILE (27 décembre 2026) : notre lecteur a lu, le moteur ne prouve pas la pièce,
+   * et Google prend son tour parmi les modèles (`designerEnChaine`). Vrai : sa lecture remplace
+   * celle-ci, que `runVisionRead` rend alors arrêtée (`arret.autre_lecteur`).
+   */
+  autreLecteur?: { rang: number; relire: (premiere: VisionRead) => Promise<boolean> };
+  /**
+   * Un modèle désigne-t-il cette lecture ? Reçoit la lecture sans modèle. Faux : elle s'arrête là.
+   * Google ne se paie pas une désignation que le moteur ne pourra pas retenir.
+   */
+  designerSi?: (sansModele: VisionRead) => Promise<boolean>;
+  /** LES CASES DU MATRICULE du type (`Sudoku.relireLesCasesDuType`) : le plan, complété. */
+  relireLesCasesDuType?: (
+    grille: string,
+    plan: readonly PageToken[],
+    releve: Releve,
+  ) => Promise<readonly PageToken[]>;
   designation?: {
     chaine: () => Promise<readonly MaillonDeDesignation[]>;
     appeler?: (
@@ -1664,8 +1686,13 @@ export async function runVisionRead(params: {
     // a été payé : il se note à part.
     if (relu) depense.perdre(0, "releve_remplace", depuis);
     else depense.perdre(depuis, "releve_ecarte");
+    const finDuReleve = relu ? Date.now() : finReleve;
+    const retenu = relu ?? lu;
+    const plan = params.relireLesCasesDuType
+      ? await params.relireLesCasesDuType(grilleTypee, retenu.tokens, retenu)
+      : retenu.tokens;
     return rendre(
-      relu ?? lu,
+      { ...retenu, tokens: [...plan] },
       { modele: "arret.hors_facture", role: "arret.hors_facture" },
       {
         selection: selectionDepuisReponse({}, tokens),
@@ -1673,7 +1700,7 @@ export async function runVisionRead(params: {
         bascules: [],
         sansModele: "arret.hors_facture",
       },
-      relu ? Date.now() : finReleve,
+      finDuReleve,
     );
   }
 
@@ -1699,18 +1726,15 @@ export async function runVisionRead(params: {
         sansModele: motif,
       },
     );
+  if (params.designerSi && !(await params.designerSi(arretee("arret.autre_lecteur", []))))
+    return arretee("arret.autre_lecteur", []);
   if (!envoi.permet("texte")) return arretee("arret.envoi_non_autorise", []);
 
   // ---- Passe 2 : désignation, sans aucune valeur.
   // Le désignateur ne voit pas la pièce : la géométrie voyage donc dans le plan.
   // Sans elle, « la même bande horizontale » ne veut plus rien dire et les
   // colonnes du tableau d'articles deviennent indevinables.
-  const planText = planBorne(
-    tokens.map(
-      (t) =>
-        `${t.page}.${t.ordinal}\t${t.x0.toFixed(3)},${t.y0.toFixed(3)},${t.x1.toFixed(3)},${t.y1.toFixed(3)}\t${t.text}`,
-    ),
-  );
+  const planText = planPourLeModele(tokens);
   const ratesText = params.taxCodes.map((r) => `${r.code} — ${r.label} (${r.rate})`).join("\n");
   const chargesText =
     (params.chargeCodes ?? []).map((c) => `${c.code} — ${c.label}`).join("\n") || "(aucun)";
@@ -1728,29 +1752,32 @@ export async function runVisionRead(params: {
 
 Tiers déjà enregistrés pour ce dossier. Ils servent à RECONNAÎTRE une raison sociale que le relevé a pu abîmer — « REAM OPTI » pour « DREAM OPTIC ». Tu désignes toujours un token du plan, jamais une entrée de cette liste : elle aide à lire, elle ne remplace pas ce qui est imprimé.\n${tiersText}\n\nCodes de taux autorisés :\n${ratesText}\n\nCodes de droits hors TVA autorisés :\n${chargesText}\n\nPlan de tokens — une ligne par mot, colonnes séparées par une tabulation :\npage.ordinal\tx0,y0,x1,y1\ttexte\nLes coordonnées sont normalisées entre 0 et 1, l'origine en haut à gauche : deux mots de même y appartiennent à la même ligne imprimée, et x croît de gauche à droite.\n\n${planText}`,
   };
-  const appeler =
-    params.designation.appeler ??
-    ((m: MaillonDeDesignation, i: InviteDeDesignation) => appelerUnMaillon(m, i, depense));
+  const { autreLecteur } = params;
   const issue = await designerEnChaine({
     chaine: await params.designation.chaine(),
-    appeler: (m) =>
-      envoi.envoyer("texte", () => {
-        const depuis = depense.nombre;
-        return depense
-          .tenter(async () => lireLaReponse(await appeler(m, invite), tokens))
-          .catch((e: unknown) => {
-            // Payé, et rien d'utilisable : vide ou refusé. Le fournisseur a répondu, ce n'est
-            // pas une panne (`designerEnChaine`).
-            const aRepondu = depense.nombre > depuis && qualifierEchec(e) !== "panne_fournisseur";
-            throw aRepondu && !(e instanceof ReponseInutilisable)
-              ? new ReponseInutilisable(e instanceof Error ? e.message : String(e))
-              : e;
-          });
-      }),
+    appeler: interroger({
+      envoi,
+      depense,
+      invite,
+      appeler: params.designation.appeler,
+      lire: (r) => lireLaReponse(r, tokens),
+    }),
+    ...(autreLecteur && lu.lecteur === "paddle"
+      ? {
+          lecteur: {
+            rang: autreLecteur.rang,
+            relire: async () => {
+              const premiere = arretee("arret.autre_lecteur", []);
+              return (await autreLecteur.relire(premiere)) ? premiere : null;
+            },
+          },
+        }
+      : {}),
   }).catch((e: unknown) => {
     throw panneCodee(e);
   });
 
+  if (issue.issue === "relue") return { ...issue.lecture, bascules: issue.bascules };
   if (issue.issue === "arretee") return arretee(issue.motif, issue.bascules);
 
   const pass2 = issue.reponse;
@@ -1766,6 +1793,52 @@ Tiers déjà enregistrés pour ce dossier. Ils servent à RECONNAÎTRE une raiso
     },
     bascules: issue.bascules,
   });
+}
+
+/** Le plan de jetons tel qu'un modèle le reçoit : une ligne par mot, sa place d'abord. */
+export function planPourLeModele(tokens: readonly PageToken[]): string {
+  return planBorne(
+    tokens.map(
+      (t) =>
+        `${t.page}.${t.ordinal}\t${t.x0.toFixed(3)},${t.y0.toFixed(3)},${t.x1.toFixed(3)},${t.y1.toFixed(3)}\t${t.text}`,
+    ),
+  );
+}
+
+/**
+ * Poser une question à un maillon et LIRE sa réponse, dans son maillon : le texte passe par la
+ * porte d'envoi, l'appel se compte, et une réponse payée que `lire` refuse n'est pas une panne —
+ * la chaîne passe au suivant (`designerEnChaine`).
+ */
+export function interroger<R extends ReponseDeDesignation>(q: {
+  envoi: PorteDEnvoi;
+  depense: Depense;
+  invite: InviteDeDesignation;
+  /** Injectable : une épreuve fait tomber un maillon sans réseau. */
+  appeler?:
+    | ((m: MaillonDeDesignation, i: InviteDeDesignation) => Promise<ReponseDeDesignation>)
+    | undefined;
+  lire: (reponse: ReponseDeDesignation) => R;
+}): (m: MaillonDeDesignation) => Promise<R> {
+  const appeler = q.appeler ?? ((m, i) => appelerUnMaillon(m, i, q.depense));
+  return (m) =>
+    q.envoi.envoyer("texte", () => {
+      const depuis = q.depense.nombre;
+      return q.depense
+        .tenter(async () => {
+          const r = await appeler(m, q.invite);
+          if (r.coupee) throw new ReponseInutilisable("coupée par la limite de sortie");
+          return q.lire(r);
+        })
+        .catch((e: unknown) => {
+          // Payé, et rien d'utilisable : vide ou refusé. Le fournisseur a répondu, ce n'est
+          // pas une panne (`designerEnChaine`).
+          const aRepondu = q.depense.nombre > depuis && qualifierEchec(e) !== "panne_fournisseur";
+          throw aRepondu && !(e instanceof ReponseInutilisable)
+            ? new ReponseInutilisable(e instanceof Error ? e.message : String(e))
+            : e;
+        });
+    });
 }
 
 /** Ce que reçoit le désignateur, quel qu'il soit : le même système, le même plan. */
@@ -1785,7 +1858,6 @@ function lireLaReponse(
   r: ReponseDeDesignation,
   tokens: readonly PageToken[],
 ): ReponseDeDesignation & { selection: VisionSelection } {
-  if (r.coupee) throw new ReponseInutilisable("coupée par la limite de sortie");
   try {
     return { ...r, selection: selectionDepuisReponse(parseJsonLoose(r.answer), tokens) };
   } catch (e) {

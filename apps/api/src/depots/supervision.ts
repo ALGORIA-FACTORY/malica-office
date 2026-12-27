@@ -28,6 +28,7 @@ import { lignesDesReleves, relevesDesPieces } from "./banque.ts";
 import { ventesANatureInconnue } from "../scan/nature-de-vente.ts";
 import { achatsANatureInconnue } from "../scan/proposition.ts";
 import { dec } from "./decimal.ts";
+import { etatDeLaGrille, versEtatDeLaGrille } from "./etat-de-la-grille.ts";
 import { retenirPourLaFile } from "./fenetre-de-la-file.ts";
 import { COLONNES_DU_SUIVI, EST_JOINTE, statutAuCabinet, versSuivi } from "./suivi.ts";
 
@@ -352,6 +353,7 @@ export const supervision = {
               cf.payload ->> 'document_date' as date_lue, cf.payload -> 'totals' ->> 'ttc' as ttc_lu,
               exists (select 1 from capture.precisions q
                        where q.piece_id = p.id and q.champ = 'totals.ttc') as ttc_dit,
+              ${etatDeLaGrille("p.id")} as etat_de_la_grille,
               ${tiersDeLaPiece("p", "cf.payload")} as tiers, ${COLONNES_DU_SUIVI}
          from ${PIECES_DU_CABINET}
          left join organizations_v o on o.id = p.tenant_id
@@ -508,6 +510,7 @@ export const supervision = {
     return (rows as Record<string, unknown>[])
       .map((p) => {
         const suivi = versSuivi(p);
+        const etatTypee = versEtatDeLaGrille(p["etat_de_la_grille"]);
         return {
           pieceId: p["piece_id"] as string,
           tenantId: p["tenant_id"] as string,
@@ -541,6 +544,8 @@ export const supervision = {
                   dateDocument: (p["date_lue"] as string | null) ?? null,
                   totalDitParLaPersonne: p["ttc_dit"] === true,
                   priseEnCharge: suivi?.prise != null,
+                  // Un relevé, une carte, un procès-verbal : la file dit l'état que dit leur fiche.
+                  ...(etatTypee ? { typeSansTotal: etatTypee.sansTotal, grille: etatTypee } : {}),
                   jugement:
                     p["jugement_etat"] == null
                       ? null
