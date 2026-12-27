@@ -159,6 +159,8 @@ export interface PassageTrouve {
   /** Publié, mais en vigueur seulement après le jour demandé. */
   aVenir?: boolean;
   lecture?: LectureDUnArticle | null;
+  /** Ce que le corpus n'a pas établi sur cette version : une édition absente, une date retenue. */
+  reserves?: string[];
   lien?: LienDUnPassage | null;
 }
 
@@ -923,11 +925,49 @@ async function poserLaLecture(
       } satisfies LectureDUnArticle,
     ]),
   );
+  const reserves = await reservesDesVersions(db, passages, jurisdiction);
   return passages.map((p) => {
     const lecture = lectures.get(cleDe(p)) ?? null;
     const aVenir = p.validFrom !== null && p.validFrom > jour;
-    return { ...p, ...statutLu(p, lecture), aVenir, lecture };
+    return {
+      ...p,
+      ...statutLu(p, lecture),
+      aVenir,
+      lecture,
+      reserves: reserves.get(`${cleDe(p)}@${p.validFrom}`) ?? [],
+    };
   });
+}
+
+/**
+ * LES RÉSERVES D'UNE VERSION, telles que le corpus les porte. Un texte prolongé faute de l'édition
+ * de l'année peut avoir changé pour les faits de cette année-là : le modèle doit le lire avec lui.
+ */
+async function reservesDesVersions(
+  db: Requete,
+  passages: readonly PassageTrouve[],
+  jurisdiction: string,
+): Promise<Map<string, string[]>> {
+  const { rows } = await db.query<Record<string, unknown>>(
+    `select a.corpus, a.numero, v.valid_from, array_agg(distinct r.texte) as reserves
+       from unnest($2::text[], $3::text[], $4::date[]) as x(corpus, numero, depuis)
+       join legal.articles a on a.jurisdiction = $1 and a.corpus = x.corpus and a.numero = x.numero
+       join legal.article_versions v on v.article_id = a.id and v.valid_from = x.depuis
+      cross join lateral jsonb_array_elements_text(v.open_issues) as r(texte)
+      group by a.corpus, a.numero, v.valid_from`,
+    [
+      jurisdiction,
+      passages.map((p) => p.corpus),
+      passages.map((p) => p.numero),
+      passages.map((p) => p.validFrom),
+    ],
+  );
+  return new Map(
+    rows.map((r) => [
+      `${cleDe({ corpus: r["corpus"] as string, numero: r["numero"] as string })}@${enDate(r["valid_from"])}`,
+      r["reserves"] as string[],
+    ]),
+  );
 }
 
 /**
