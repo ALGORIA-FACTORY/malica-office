@@ -10,6 +10,8 @@
  * Ce qu'elle seule a lu, sans preuve, s'inscrit SIGNALÉ : une personne le regarde. Pur : ni base,
  * ni réseau, aucun code de champ (R3, R4).
  */
+import { comparable } from "@malica/socle/mot-comparable";
+
 import type { PieceTypee } from "./lecture-typee.ts";
 
 /** Une pièce lue sous la grille de son type, et les champs que cette grille attend. */
@@ -17,7 +19,7 @@ export interface LectureTypee {
   readonly grille: string;
   readonly piece: PieceTypee;
   readonly attendus: readonly string[];
-  /** Les champs de texte libre : un accent les change sans les contredire. */
+  /** Les champs de texte libre : un mot mal lu les change sans les contredire (`memeTexte`). */
   readonly textes: ReadonlySet<string>;
 }
 
@@ -31,6 +33,19 @@ const surs = (l: LectureTypee): number =>
 const RANG_DU_RELEVE = { absent: 0, signale: 1, prouve: 2 } as const;
 const rangDuReleve = (l: LectureTypee): number =>
   RANG_DU_RELEVE[l.piece.releve?.statut ?? "absent"];
+
+/**
+ * Deux lectures d'un même texte imprimé : les mêmes mots, sans leurs accents, à une minorité près.
+ * Un autre nom, une autre adresse sont une contradiction. Ce qui diffère reste SIGNALÉ
+ * (`affirmesParLaSecondeSeule`).
+ */
+function memeTexte(a: string, b: string): boolean {
+  const mots = (t: string): string[] => comparable(t).match(/[\p{L}\p{N}]+/gu) ?? [];
+  const [lus, relus] = [mots(a), mots(b)];
+  if (lus.join("") === relus.join("")) return true;
+  const communs = lus.filter((m) => relus.includes(m)).length;
+  return communs * 2 > Math.max(lus.length, relus.length);
+}
 
 /** La lecture a-t-elle échoué à lire ce que sa grille attend ? */
 export function lectureTypeeEchouee(l: LectureTypee, estUnReleve: boolean): boolean {
@@ -55,7 +70,11 @@ export function secondeTypeeRetenue(
     if (!sur(c)) return true;
     const d = apres.piece.champs[code];
     if (c.statut === "prouve" && d?.statut !== "prouve") return false;
-    return sur(d) && (d.valeur === c.valeur || (avant.textes.has(code) && c.statut !== "prouve"));
+    if (!sur(d)) return false;
+    return (
+      d.valeur === c.valeur ||
+      (avant.textes.has(code) && c.statut !== "prouve" && memeTexte(c.valeur, d.valeur))
+    );
   });
   if (!rienDePerdu) return false;
   return estUnReleve ? rangDuReleve(apres) > rangDuReleve(avant) : surs(apres) > surs(avant);

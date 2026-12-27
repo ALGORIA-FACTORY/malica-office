@@ -272,6 +272,11 @@ describe(
           { champ: "matricule_fiscal_complet", rang: null, valeur: mf },
         ]);
         assert.equal((await dansLaListe(partielle.id)).alerte ?? null, null);
+        // La personne vide la case : la dernière parole l'emporte, le matricule manque à nouveau.
+        await rpc(dirigeant, "capture.corrigerLaLecture", partielle.id, [
+          { champ: "matricule_fiscal_complet", rang: null, valeur: null },
+        ]);
+        assert.equal((await dansLaListe(partielle.id)).alerte?.code, "lue_en_partie");
       });
 
       it("sans nom ni matricule de partie lu, la pièce ne dit pas « autre société »", async () => {
