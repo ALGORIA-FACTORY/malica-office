@@ -117,6 +117,7 @@ interface MessageRange {
   contenu: string;
   sources?: unknown[] | null;
   propositions?: unknown[] | null;
+  clients?: string[] | null;
 }
 
 /**
@@ -168,6 +169,7 @@ function dossierFictif(options: {
             sources?: unknown[] | null;
             propositions?: unknown[] | null;
             blocs?: unknown[] | null;
+            clients?: string[] | null;
           };
           fils.get(a.conversationId)?.push(
             { role: "user", contenu: a.question },
@@ -177,6 +179,7 @@ function dossierFictif(options: {
               sources: a.sources ?? null,
               propositions: a.propositions ?? null,
               ...(a.blocs?.length ? { blocs: a.blocs } : {}),
+              ...(a.clients?.length ? { clients: a.clients } : {}),
             },
           );
           return r(undefined);
@@ -468,12 +471,11 @@ describe("une comptabilité, ses clients et le modèle", () => {
   /** Le fil d'une comptabilité dont un client a fermé l'envoi à l'IA depuis. */
   const monter = () => {
     const { api, fils } = dossierFictif({});
-    const source = (id: string) => ({ cle: `malica:client:${id}:malica:tva`, genre: "liste" });
     fils.set(FIL, [
       { role: "user", contenu: "TVA de Fermé ?" },
-      { role: "assistant", contenu: "SECRET DU CLIENT FERMÉ", sources: [source(FERME)] },
+      { role: "assistant", contenu: "SECRET DU CLIENT FERMÉ", clients: [FERME] },
       { role: "user", contenu: "TVA d'Ouvert ?" },
-      { role: "assistant", contenu: "RÉPONSE SUR OUVERT", sources: [source(OUVERT)] },
+      { role: "assistant", contenu: "RÉPONSE SUR OUVERT", clients: [OUVERT] },
     ]);
     const deLaComptabilite: AppelApi = {
       async rpc<T>(depot: string, methode: string, args: unknown[] = []): Promise<T> {
@@ -533,9 +535,28 @@ describe("une comptabilité, ses clients et le modèle", () => {
     assert.ok(requetes[0]!.includes("RÉPONSE SUR OUVERT"));
     assert.ok(requetes.every((r) => !/SECRET DU CLIENT|TVA de Fermé/.test(r)));
     // Rangée avec la réponse : le jour où le mandat finit, elle part avec lui.
-    const marques = (fils.get(FIL)!.at(-1)!.sources ?? []) as Array<{ cle: string }>;
-    assert.equal(marques.length, 1);
-    assert.ok(marques[0]!.cle.startsWith(`malica:client:${OUVERT}:`));
+    assert.deepEqual(fils.get(FIL)!.at(-1)!.clients, [OUVERT]);
+  });
+
+  it("« résume » ne relit rien et hérite pourtant de la marque du passé remis au modèle", async () => {
+    const { api, fils } = monter();
+    await converserAvecRepli(
+      api,
+      { organisation: { ...DOSSIER.organisation, kind: "cabinet" } },
+      { ...QUESTION, conversationId: FIL, question: "Résume." },
+      {
+        claude: claudeQuiDit("Voici le résumé.", []),
+        conseil: pasDeConseil,
+        repli: () => {
+          throw new Error("le repli ne devait pas être appelé");
+        },
+        maintenant: () => 0,
+        aujourdhui: () => "2026-11-08",
+        idProposition: () => "p",
+      },
+      () => {},
+    );
+    assert.deepEqual(fils.get(FIL)!.at(-1)!.clients, [OUVERT]);
   });
 });
 

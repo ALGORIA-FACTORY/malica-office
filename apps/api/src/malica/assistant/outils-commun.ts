@@ -85,7 +85,7 @@ export function reserveAuxResponsables(quoi: string): ResultatDOutil {
 /* --------------------------------------------------------- les montants -- */
 
 /** Les décimales d'une devise, celles de la norme ISO 4217 que porte le moteur d'exécution. */
-function decimalesIso(devise: string): number {
+export function decimalesIso(devise: string): number {
   try {
     return (
       new Intl.NumberFormat("fr", { style: "currency", currency: devise }).resolvedOptions()
@@ -158,7 +158,7 @@ export function sourceDeListe(
  */
 
 /** Ce qui sépare les chiffres d'un même numéro : espaces, points, tirets, barres, soulignés. */
-const ENTRE = "[\\s._/:\\u00a0\\u202f-]{0,2}";
+const ENTRE = "[\\s._/:\\u00a0\\u202f-]{0,3}";
 /** La forme d'un IBAN ; douze chiffres au moins, pour qu'un nom de magasin ne se masque pas. */
 const IBAN = new RegExp(`\\b[A-Z]{2}${ENTRE}\\d{2}(?:${ENTRE}[A-Z0-9]{2,4}){3,8}\\b`, "g");
 /** Une suite de chiffres, même espacés. */
@@ -167,39 +167,59 @@ const SUITE = new RegExp(`\\d(?:${ENTRE}\\d){11,}`, "g");
 const CHIFFRES_EN_BANQUE = 12;
 const CHIFFRES_AILLEURS = 16;
 /** Un identifiant, une date, une heure, un montant : ni un compte, ni une carte. */
-const INTACTS =
-  /[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|(?<![\d-])\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?(?![\d-])|(?<![\d/])\d{2}\/\d{2}\/\d{4}(?![\d/])|(?<![\d.,/-])\d{1,3}(?:[ .,\u00a0\u202f]\d{3})*[.,]\d{1,3}(?![\d.,/-]| ?\d)|(?<!\d[ .,/-]?)\d+\.\d{1,3}(?![\d.,/-]| ?\d)/gi;
+const IDENTIFIANT_OU_DATE =
+  /[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|(?<![\d-])\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?(?![\d-])|(?<![\d/])\d{2}\/\d{2}\/\d{4}(?![\d/])/gi;
+const MONTANT =
+  /(?<![\d.,/-])\d{1,3}(?:[ .,\u00a0\u202f]\d{3})*[.,]\d{1,3}(?![\d.,/-]| ?\d)|(?<!\d[ .,/-]?)\d+\.\d{1,3}(?![\d.,/-]| ?\d)/g;
+const INTACTS = new RegExp(`${IDENTIFIANT_OU_DATE.source}|${MONTANT.source}`, "gi");
 const COURRIEL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
-const TELEPHONE =
-  /(?:\+|\b00)\d{1,3}(?:[ .-]?\d{2,4}){2,5}\b|(?<=\b(?:t[ée]l(?:[ée]phone)?|gsm|mobile|portable|phone|fax)\b[ .:]{0,4})\d(?:[ .-]?\d){7,}/giu;
+/** Un indicatif de pays, puis le numéro. « 0012345 » est un numéro de facture, pas un indicatif. */
+const TELEPHONE_INTERNATIONAL =
+  /(?:\(?\+\d{1,3}\)?|(?<![\d-])00[1-9]\d{0,2})(?:[\s.()-]{0,2}\d){7,12}(?!\d)/g;
+/** Un numéro annoncé : le mot, quelques lettres, puis huit chiffres au moins. */
+const TELEPHONE_ANNONCE =
+  /(?<=(?<!\p{L})(?:t[ée]ls?|t[ée]l[ée]phones?|gsm|mobiles?|portables?|phone|fax|whatsapp|appeler|joindre|(?:ال)?هاتف|(?:ال)?جوال)(?!\p{L})[^\d\n]{0,25})\d(?:[\s.-]?\d){7,11}(?!\d)/giu;
 const CARTE_D_IDENTITE =
-  /(?<=\b(?:c\.?i\.?n\.?|carte d'identit[ée](?: nationale)?)[^\d\n]{0,12})\d{8}\b/giu;
+  /(?<=(?<!\p{L})(?:c\.?i\.?n\.?|c\.?n\.?i\.?|carte d['’]identit[ée](?: nationale)?|بطاقة التعريف(?: الوطنية)?)(?!\p{L})[^\d\n]{0,20})\d(?:[\s.-]?\d){7}(?!\d)/giu;
 const MASQUE = "[numéro masqué]";
+/** Un montant porte sa devise : « Mobile : 12.345.678 XOF » n'est pas un numéro. */
+const UNE_DEVISE_SUIT = /^(?:[.,]\d{1,3})?[\s\u00a0\u202f]?[A-Z]{3}(?![\p{L}\d])/u;
 
-function sansSuiteDeChiffres(texte: string, chiffres: number): string {
-  const masquer = (m: string) => (m.replace(/\D/g, "").length >= chiffres ? MASQUE : m);
+/** Remplace hors de ce qui est intact : un identifiant ou une date ne se coupe jamais. */
+function horsDe(intacts: RegExp, texte: string, remplacer: (morceau: string) => string): string {
   let rendu = "";
   let debut = 0;
-  const masquerEntre = (morceau: string) => morceau.replace(IBAN, masquer).replace(SUITE, masquer);
-  for (const m of texte.matchAll(INTACTS)) {
-    rendu += masquerEntre(texte.slice(debut, m.index)) + m[0];
+  for (const m of texte.matchAll(intacts)) {
+    rendu += remplacer(texte.slice(debut, m.index)) + m[0];
     debut = m.index + m[0].length;
   }
-  return rendu + masquerEntre(texte.slice(debut));
+  return rendu + remplacer(texte.slice(debut));
+}
+
+function sansSuiteDeChiffres(morceau: string, chiffres: number): string {
+  const masquer = (m: string) => (m.replace(/\D/g, "").length >= chiffres ? MASQUE : m);
+  return morceau.replace(IBAN, masquer).replace(SUITE, masquer);
 }
 
 /** Un texte de banque (libellé, référence, nom de compte) : un numéro de compte ne part pas au modèle. */
 export function sansNumeroDeCompte(texte: string): string {
-  return sansSuiteDeChiffres(texte, CHIFFRES_EN_BANQUE);
+  return horsDe(INTACTS, texte, (m) => sansSuiteDeChiffres(m, CHIFFRES_EN_BANQUE));
 }
 
 /** Tout ce qu'un outil du dossier remet au modèle passe par ici (`executerOutil`). */
 export function sansDonneePersonnelle(texte: string): string {
+  const saufUnMontant = (m: string, ...reste: unknown[]) => {
+    const [position, entier] = reste as [number, string];
+    return UNE_DEVISE_SUIT.test(entier.slice(position + m.length)) ? m : MASQUE;
+  };
   // Les longues suites d'abord : un téléphone cherché avant couperait un compte en deux.
-  return sansSuiteDeChiffres(
-    texte.replace(COURRIEL, "[adresse masquée]").replace(CARTE_D_IDENTITE, MASQUE),
-    CHIFFRES_AILLEURS,
-  ).replace(TELEPHONE, MASQUE);
+  const sansCompte = horsDe(INTACTS, texte.replace(COURRIEL, "[adresse masquée]"), (morceau) =>
+    sansSuiteDeChiffres(morceau, CHIFFRES_AILLEURS).replace(TELEPHONE_INTERNATIONAL, saufUnMontant),
+  );
+  // Un numéro annoncé se ponctue comme un montant (« 12.345.678 ») : seule sa devise l'en distingue.
+  return horsDe(IDENTIFIANT_OU_DATE, sansCompte, (morceau) =>
+    morceau.replace(CARTE_D_IDENTITE, saufUnMontant).replace(TELEPHONE_ANNONCE, saufUnMontant),
+  );
 }
 
 /* ----------------------------------------------- ce qui ne parle qu'au modèle -- */

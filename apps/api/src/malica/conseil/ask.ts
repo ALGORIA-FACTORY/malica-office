@@ -18,6 +18,7 @@
  */
 
 import type { AppelApi } from "../appel-local.ts";
+import { clientsDuFil } from "../assistant/clients-du-fil.ts";
 import { avantUnAppel, passeRemisAuModele } from "../avant-un-appel.ts";
 import { inscrireAuJournal, journaliserUnAppel } from "../journal-d-un-appel.ts";
 import { coupeEnRoute, type SurUsage, type Usage } from "../lecture/depense.ts";
@@ -235,6 +236,8 @@ export interface CeQueLeModeleAvaitSousLesYeux {
 interface MessageDuFil {
   role: "user" | "assistant";
   contenu: string;
+  /** Les clients d'une comptabilité dont le message tient quelque chose. */
+  clients?: string[] | null;
 }
 
 /**
@@ -396,7 +399,7 @@ export async function askMalica(
     (await api.rpc<{ id: string }>("conversations", "ouvrirNouvelle", [input.tenantId])).id;
 
   const range = await api.rpc<MessageDuFil[]>("conversations", "ouvrir", [conversationId]);
-  const passe = await passeRemisAuModele(api, range);
+  const remis = (await passeRemisAuModele(api, range)).slice(-TOURS_TRANSMIS);
 
   const dossier = await loadMalicaContext(api, input.tenantId, input.pieceId ?? null);
   const role: DeepSeekRole = input.mode ?? "reasoner";
@@ -509,9 +512,7 @@ export async function askMalica(
           },
         ]),
     { role: "system", content: consigneDeForme() },
-    ...passe
-      .slice(-TOURS_TRANSMIS)
-      .map((m) => ({ role: m.role, content: m.contenu }) as DeepSeekMessage),
+    ...remis.map((m) => ({ role: m.role, content: m.contenu }) as DeepSeekMessage),
     { role: "user", content: input.question },
   ];
 
@@ -638,6 +639,7 @@ export async function askMalica(
       tokensIn: result.tokensIn,
       tokensOut: result.tokensOut,
       latencyMs: result.latencyMs,
+      clients: clientsDuFil(remis),
     },
   ]);
 

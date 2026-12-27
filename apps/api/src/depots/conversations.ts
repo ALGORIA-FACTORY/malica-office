@@ -50,12 +50,35 @@ export interface MessageDuFil {
   sources: SourceDeLAssistant[] | null;
   /** Les actions que la réponse proposait ; nul s'il n'y en avait aucune. */
   propositions: PropositionDAction[] | null;
+  /** Les clients d'une comptabilité dont la réponse tient quelque chose ; nul s'il n'y en a aucun. */
+  clients: string[] | null;
   /** Les blocs que la réponse montrait ; nul s'il n'y en avait aucun. */
   blocs: BlocDeReponse[] | null;
 }
 
+/**
+ * La marque des clients se range au bout des sources, dans la colonne que la porte écrit déjà. Elle
+ * n'est pas une source : `ouvrir` l'en sépare, et l'écran ne la reçoit jamais parmi elles.
+ */
+const MARQUE_DES_CLIENTS = "clients";
+interface MarqueDesClients {
+  marque: typeof MARQUE_DES_CLIENTS;
+  clients: string[];
+}
+const estLaMarque = (s: unknown): s is MarqueDesClients =>
+  (s as { marque?: unknown } | null)?.marque === MARQUE_DES_CLIENTS;
+
 /** Le nombre de fils rendus à l'écran. Au-delà, on ne lit plus, on cherche. */
 const PLAFOND_LISTE = 60;
+
+function sourcesEtClients(rangees: unknown): Pick<MessageDuFil, "sources" | "clients"> {
+  if (!Array.isArray(rangees)) return { sources: null, clients: null };
+  const sources = rangees.filter((s) => !estLaMarque(s)) as SourceDeLAssistant[];
+  return {
+    sources: sources.length > 0 ? sources : null,
+    clients: rangees.find(estLaMarque)?.clients ?? null,
+  };
+}
 
 export const conversations = {
   /** Les fils de cette personne sur ce dossier, le plus récent d'abord. */
@@ -105,7 +128,7 @@ export const conversations = {
       latencyMs: null,
       createdAt: String(r["created_at"]),
       // Ce que la réponse citait et proposait : un fil rouvert les réaffiche.
-      sources: Array.isArray(r["sources"]) ? (r["sources"] as MessageDuFil["sources"]) : null,
+      ...sourcesEtClients(r["sources"]),
       propositions: Array.isArray(r["propositions"])
         ? (r["propositions"] as MessageDuFil["propositions"])
         : null,
@@ -171,8 +194,14 @@ export const conversations = {
       propositions?: unknown[] | null;
       /** Les blocs montrés (chiffre clé, tableau), rangés avec la réponse. */
       blocs?: unknown[] | null;
+      /** Les clients d'une comptabilité dont la réponse tient quelque chose. */
+      clients?: string[] | null;
     },
   ): Promise<void> {
+    const sources: unknown[] = [
+      ...(input.sources ?? []),
+      ...(input.clients?.length ? [{ marque: MARQUE_DES_CLIENTS, clients: input.clients }] : []),
+    ];
     await db.query(
       `select public.conversation_repondre($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11::jsonb)`,
       [
@@ -184,7 +213,7 @@ export const conversations = {
         input.tokensIn ?? null,
         input.tokensOut ?? null,
         input.latencyMs ?? null,
-        input.sources?.length ? JSON.stringify(input.sources) : null,
+        sources.length > 0 ? JSON.stringify(sources) : null,
         input.propositions?.length ? JSON.stringify(input.propositions) : null,
         input.blocs?.length ? JSON.stringify(input.blocs) : null,
       ],

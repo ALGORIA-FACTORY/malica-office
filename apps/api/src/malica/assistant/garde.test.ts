@@ -38,6 +38,11 @@ describe("les chiffres d'une phrase", () => {
     assert.deepEqual(chiffresDe("850,000 TND"), ["850000", "850"]);
     const texte = "Reste à régler : 850,000 TND";
     assert.deepEqual(chiffresDeLaSource({ genre: "piece", titre: "", texte }), ["850"]);
+    // Le franc CFA n'a pas de décimale : la même écriture y vaut huit cent cinquante mille.
+    assert.deepEqual(
+      chiffresDeLaSource({ genre: "piece", titre: "", texte: "Total : 850,000 XOF" }),
+      ["850000"],
+    );
     assert.deepEqual(chiffresDeLaSource({ genre: "article", titre: "", texte: "5.000 dinars" }), [
       "5000",
       "5",

@@ -1478,7 +1478,7 @@ async function clientsDeLaComptabilite(
         trouves.length > CLIENTS_DITS &&
           `Clients non détaillés : ${trouves.length - CLIENTS_DITS}.`,
       ]),
-    ],
+    ].map((s) => ({ ...s, clients: trouves.map((c) => c.tenantId) })),
   };
 }
 

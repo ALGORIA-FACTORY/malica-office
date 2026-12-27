@@ -16,7 +16,6 @@ import { fermerLePool, sousIdentite, sousIdentiteDuServeur } from "../../db.ts";
 import { lireLaPieceDEssai } from "../../lecture-d-essai.ts";
 import { executerRpc } from "../../rpc.ts";
 import { creerAppelLocal } from "../appel-local.ts";
-import { cleDuClient } from "./clients-du-fil.ts";
 import { executerOutil, type ContexteDesOutils } from "./outils.ts";
 
 const JOUR = 86_400_000;
@@ -380,15 +379,23 @@ describe("chaque rôle lit sa part du dossier", { skip: !BASE_CONFIGUREE }, () =
         executerRpc(db, { depot: "conversations", methode, args }, "serveur"),
       ) as Promise<T>;
     const { id } = await enSonNom<{ id: string }>("ouvrirNouvelle", s.cabinet);
-    const echange = (question: string, reponse: string, cle: string) =>
+    const echange = (question: string, reponse: string, clients: string[]) =>
       enSonNom("ajouter", {
         conversationId: id,
         question,
         reponse,
-        sources: [{ cle, genre: "liste", titre: "essai", objetId: null }],
+        sources: [{ cle: "malica:tva", genre: "liste", titre: "essai", objetId: null }],
+        clients,
       });
-    await echange("Q1", "TVA du client", cleDuClient(s.pme, "malica:tva"));
-    await echange("Q2", "TVA de la comptabilité", "malica:tva");
+    await echange("Q1", "TVA du client", [s.pme]);
+    await echange("Q2", "TVA de la comptabilité", []);
+    // La marque se range avec les sources sans en être une.
+    const [, premiere] = await enSonNom<Array<{ sources: unknown[]; clients: string[] | null }>>(
+      "ouvrir",
+      id,
+    );
+    assert.equal(premiere!.sources.length, 1);
+    assert.deepEqual(premiere!.clients, [s.pme]);
     const fil = async () =>
       (await enSonNom<Array<{ contenu: string }>>("ouvrir", id)).map((m) => m.contenu);
     assert.deepEqual(await fil(), ["Q1", "TVA du client", "Q2", "TVA de la comptabilité"]);

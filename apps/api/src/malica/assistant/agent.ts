@@ -101,7 +101,7 @@ import {
   type CitationRecue,
   type SourceConnue,
 } from "./garde.ts";
-import { clientDeLaCle } from "./clients-du-fil.ts";
+import { clientsDuFil } from "./clients-du-fil.ts";
 import { lisibleParLaPersonne } from "./outils-commun.ts";
 import { FiltreDeMecanique } from "./sans-mecanique.ts";
 import {
@@ -433,27 +433,8 @@ function suggestionsDeSuite(outils: readonly string[], locale: string): Suggesti
     .map((s) => ({ texte: message(locale, s.cle) }));
 }
 
-/**
- * Un client consulté sans être cité (« X n'a rien en retard ») laisse tout de même sa marque : sans
- * elle, la réponse survivrait au droit de lire son dossier (`clients-du-fil.ts`).
- */
-function avecChaqueClientConsulte(
-  citees: readonly SourceConnue[],
-  consultees: readonly SourceConnue[],
-): SourceConnue[] {
-  const rendues = [...citees];
-  const connus = new Set(citees.map((s) => clientDeLaCle(s.cle)));
-  for (const s of consultees) {
-    const client = clientDeLaCle(s.cle);
-    if (client === null || connus.has(client)) continue;
-    connus.add(client);
-    rendues.push(s);
-  }
-  return rendues;
-}
-
 function versSourceAffichee(s: SourceConnue): SourceDeLAssistant {
-  const { texte, ...reste } = s;
+  const { texte, clients: _clients, ...reste } = s;
   // Ce que la source a remis au modèle, que l'écran déplie au clic — sans les
   // identifiants techniques ni les consignes, qui ne regardent que lui.
   return { ...reste, extrait: lisibleParLaPersonne(texte).slice(0, 1500) };
@@ -632,7 +613,8 @@ async function converser(
     Array<{
       role: "user" | "assistant";
       contenu: string;
-      sources?: Array<{ genre?: string; cle?: string }> | null;
+      sources?: Array<{ genre?: string }> | null;
+      clients?: string[] | null;
     }>
   >("conversations", "ouvrir", [conversationId]);
   const passe = await passeRemisAuModele(api, range);
@@ -1268,9 +1250,7 @@ async function converser(
   const latenceTotale = maintenant() - debut;
   const sourcesAffichees = retenue
     ? []
-    : avecChaqueClientConsulte(sourcesCitees, garde.toutesLesSources())
-        .filter((s) => !s.cle.startsWith("malica:proposition:"))
-        .map(versSourceAffichee);
+    : sourcesCitees.filter((s) => !s.cle.startsWith("malica:proposition:")).map(versSourceAffichee);
   const propositionsAffichees = retenue ? [] : propositions;
   const blocsAffiches = retenue ? [] : blocs;
   await api.rpc<void>("conversations", "ajouter", [
@@ -1288,6 +1268,7 @@ async function converser(
       sources: sourcesAffichees,
       propositions: propositionsAffichees,
       blocs: blocsAffiches,
+      clients: clientsDuFil([...garde.toutesLesSources(), ...historique]),
     },
   ]);
   const dernierMessage = await api

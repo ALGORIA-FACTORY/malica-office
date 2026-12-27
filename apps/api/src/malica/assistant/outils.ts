@@ -1998,6 +1998,7 @@ async function pourUneComptabilite(
     ...r,
     sources: r.sources.map((s) => ({
       ...s,
+      clients: [choisi.tenantId],
       cle: cle(s.cle),
       titre: `${choisi.name} — ${s.titre}`,
       texte: `Dossier du client « ${choisi.name} ».\n${s.texte}`,
@@ -2039,7 +2040,7 @@ const HORS_DU_DOSSIER: ReadonlySet<string> = new Set(["article", "parametre", "w
 
 /** Ce qui identifie une personne ou un compte ne part pas au modèle, quel que soit l'outil. */
 function sansDonneeQuiIdentifie(r: ResultatDOutil): ResultatDOutil {
-  if (!r.ok) return r;
+  if (!r.ok) return erreur(sansDonneePersonnelle(r.erreur));
   return {
     ...r,
     sources: r.sources.map((s) =>

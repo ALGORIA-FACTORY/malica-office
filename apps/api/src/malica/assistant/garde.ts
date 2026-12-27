@@ -54,11 +54,14 @@ import { comparable } from "@malica/socle/mot-comparable";
 import type { SourceDeLAssistant } from "@malica/socle/ports/assistant";
 
 import { lecturesDesNombres } from "../conseil/cite.ts";
+import { decimalesIso } from "./outils-commun.ts";
 
 /** Une source remise au modèle dans ce tour : ce qu'elle est, et tout son texte. */
 export interface SourceConnue extends SourceDeLAssistant {
   /** Tout le texte remis au modèle sous cette source : c'est là qu'un chiffre se relit. */
   texte: string;
+  /** Les clients d'une comptabilité dont elle tient quelque chose (`clients-du-fil.ts`). */
+  clients?: readonly string[];
 }
 
 /** Une citation telle que l'API la rend (`search_result_location`). */
@@ -178,7 +181,7 @@ export function chiffresDe(texte: string): string[] {
 const ECRITS_AILLEURS: ReadonlySet<string> = new Set(["article", "parametre", "web"]);
 
 /**
- * Les nombres qu'une source porte. Un outil du dossier écrit toujours ses décimales : « 850,000 »
+ * Les nombres qu'une source porte. Un outil du dossier écrit toutes les décimales de la devise : « 850,000 »
  * y vaut huit cent cinquante, et le même chiffre lu huit cent cinquante mille n'a pas de source.
  */
 export function chiffresDeLaSource(
@@ -186,7 +189,13 @@ export function chiffresDeLaSource(
 ): string[] {
   const texte = `${s.titre}\n${s.texte}`;
   if (ECRITS_AILLEURS.has(s.genre)) return chiffresDe(texte);
-  return [...new Set(chiffresEcrits(texte).map((l) => l.at(-1)!))];
+  // Une devise sans décimale s'écrit « 850,000 XOF » en anglais, et vaut huit cent cinquante mille.
+  const sansAmbiguite = texte.replace(
+    /(?<![\d.,])(\d{1,3})[.,](\d{3})(?=[\s\u00a0\u202f]?([A-Z]{3})\b)/g,
+    (ecrit, milliers: string, reste: string, devise: string) =>
+      decimalesIso(devise) === 0 ? milliers + reste : ecrit,
+  );
+  return [...new Set(chiffresEcrits(sansAmbiguite).map((l) => l.at(-1)!))];
 }
 
 export const porte = (chiffre: ChiffreEcrit, connus: { includes(n: string): boolean }): boolean =>

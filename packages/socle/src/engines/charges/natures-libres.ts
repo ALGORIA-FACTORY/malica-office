@@ -1,3 +1,8 @@
+/**
+ * Les charges que la personne a nommées elle-même : l'écran des charges et l'assistant les
+ * rangent par la même fonction, pour ne jamais donner deux noms à la même dépense.
+ */
+
 import type { PieceArticle } from "../../ports/repositories.ts";
 
 interface Famille {

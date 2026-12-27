@@ -217,7 +217,8 @@ export const stocks = {
               ecriture_id, created_at
          from stocks_depreciations_v
         where tenant_id = $1 and ($2::uuid is null or item_id = $2)
-        order by at`,
+        -- Two on the same day: the last one written holds the current total.
+        order by at, created_at, id`,
       [tenantId, itemId ?? null],
     );
     return (rows as Record<string, unknown>[]).map((r) => ({

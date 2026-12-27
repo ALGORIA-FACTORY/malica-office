@@ -422,6 +422,31 @@ describe("ce qui identifie une personne ne part pas au modèle", () => {
     );
   });
 
+  it("masque un numéro annoncé autrement, espacé, ou écrit en arabe", () => {
+    for (const t of [
+      "Portable du gérant : 00.000.000",
+      "WhatsApp 00-000-000",
+      "هاتف : 00 000 000",
+      "CNI 00 00 00 00",
+      "بطاقة التعريف الوطنية 00000000",
+      "(+000) 00 000 000",
+    ]) {
+      const rendu = sansDonneePersonnelle(t);
+      assert.match(rendu, /\[numéro masqué\]/, t);
+      assert.doesNotMatch(rendu, /\d{2}/, t);
+    }
+  });
+
+  it("ne coupe ni un identifiant, ni un numéro de facture à zéros, ni un montant annoncé", () => {
+    for (const t of [
+      "piece_id : 0a1b2c3d-0061-4045-8123-000000000001",
+      "Facture 0001234567",
+      "Mobile : 12.345.678 XOF",
+      "Téléphone : 12 345 678,500 TND",
+    ])
+      assert.equal(sansDonneePersonnelle(t), t);
+  });
+
   it("laisse les montants, les dates, les identifiants et les numéros de facture", () => {
     for (const t of [
       "12345678-1234-4123-8123-123456789012",
@@ -745,11 +770,16 @@ describe("charges_par_famille", () => {
     assert.match(une, /Total : 50,000 TND/);
     assert.match(une, /- 2026-10-05, Abonnement : 30,000 TND/);
     const achat = await lire(ctx, "charges_par_famille", { ...PERIODE, famille: "ronde" });
-    assert.match(achat, /Aucune famille ne porte ce nom/);
+    assert.match(achat, /Aucune famille ne porte ce nom[^\n]*PARTIEL[^\n]*Télécom/);
     assert.match(achat, /Total : 50,000 TND/);
     const rien = await lire(ctx, "charges_par_famille", { ...PERIODE, famille: "zêta" });
     assert.match(rien, /ne donne aucun montant/);
     assert.doesNotMatch(rien, /\d,\d{3} TND/);
+    // Un mot se cherche à son début : « de » n'est pas dans « Ronde », « onde » non plus.
+    assert.match(
+      await lire(ctx, "charges_par_famille", { ...PERIODE, famille: "onde" }),
+      /ne donne aucun montant/,
+    );
   });
 
   it("un collaborateur entend que ce sont ses pièces ; treize mois sont refusés", async () => {
@@ -792,12 +822,12 @@ describe("ventes_par_client", () => {
   it("réunit un client, sans l'avoir, le double ni la pièce personnelle, et dit chaque écart", async () => {
     const { ctx, appels } = contexte(VENTES);
     const t = await lire(ctx, "ventes_par_client");
-    assert.match(t, /Factures comptées : 2\. Clients : 1\. Total : 400,000 TND/);
+    assert.match(t, /Factures comptées : 3\. Clients : 1\. Total : 401,000 TND/);
+    assert.match(t, /Client non lu : 1,000 TND/);
     assert.match(t, /- 1\. Oméga : 400,000 TND \(2 factures\)/);
     assert.match(t, /Avoirs, ni comptés ni retranchés ici : 1/);
     assert.match(t, /Pièces en double, non comptées : 1/);
     assert.match(t, /autre devise que TND, non comptées : 1/);
-    assert.match(t, /dont le client n'est pas lu : 1/);
     const demandees = appels.find((a) => a.nom === "capture.reglementsDesFactures")!.args[1];
     assert.ok(!(demandees as string[]).some((id) => id === "f" || id === "g"));
   });
@@ -822,17 +852,14 @@ describe("ventes_par_client", () => {
 /* -------------------------------------------------------- pour une comptabilité -- */
 
 describe("un fil ne survit pas au droit de lire le client", () => {
-  const m = (role: "user" | "assistant", ...cles: string[]) => ({
-    role,
-    sources: cles.map((cle) => ({ cle })),
-  });
+  const m = (role: "user" | "assistant", ...clients: string[]) => ({ role, clients });
   const FIL = [
     m("user"),
-    m("assistant", "malica:client:A1:malica:tva:2026-10"),
+    m("assistant", "A1"),
     m("user"),
-    m("assistant", "malica:tva:2026-10"),
+    m("assistant"),
     m("user"),
-    m("assistant", "malica:client:b1:malica:achats", "CTVA:7"),
+    m("assistant", "b1"),
   ];
 
   it("retire la question avec sa réponse, et rien d'autre", () => {
@@ -914,6 +941,7 @@ describe("une comptabilité interroge le dossier d'un client", () => {
     assert.ok(r.ok, JSON.stringify(r));
     assert.match(r.ok ? r.sources[0]!.texte : "", /Dossier du client « Bêta »/);
     assert.match(r.ok ? r.sources[0]!.cle : "", /^malica:client:b1:/);
+    assert.deepEqual(r.ok ? r.sources[0]!.clients : null, ["b1"]);
     assert.equal(appels.find((a) => a.nom === "office.retenuesDuMois")!.args[0], "b1");
   });
 
@@ -935,6 +963,19 @@ describe("une comptabilité interroge le dossier d'un client", () => {
     const t = await lire(ctx, "clients_de_la_comptabilite");
     assert.doesNotMatch(t, /Fermé/);
     assert.match(t, /interdit l'envoi à l'IA[^\n]*: 1/);
+  });
+
+  it("une liste de clients porte la marque de chacun de ceux qu'elle dit, et d'eux seuls", async () => {
+    for (const nom of ["clients_de_la_comptabilite", "echeances_des_clients"]) {
+      const r = await executerOutil(monter().ctx, nom, {});
+      assert.ok(r.ok, JSON.stringify(r));
+      const marques = clientsDuFil(r.ok ? r.sources : []);
+      assert.ok(
+        ["a1", "a2", "b1"].every((c) => marques.includes(c)),
+        nom,
+      );
+      assert.ok(!marques.includes("d1"), nom);
+    }
   });
 
   it("les échéances de tous les clients suivis, sans le mandat fini ni le client fermé", async () => {

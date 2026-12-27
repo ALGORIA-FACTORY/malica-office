@@ -17,6 +17,7 @@ import type { PieceArticle, ReglementDUneFacture } from "@malica/socle/ports/rep
 import { moisEnClair } from "./blocs.ts";
 import {
   SANS_REFERENTIEL,
+  consigne,
   erreur,
   perimetreDesPieces,
   plat,
@@ -150,13 +151,16 @@ async function chargesParFamille(ctx: ContexteDesOutils, brut: unknown): Promise
     });
   const nomDe = new Map(familles.map((f) => [f.code, f.label]));
   const mot = plat(lu.data.famille);
+  // Au début d'un mot : « eau » n'est pas dans « bureau ».
+  const porte = (texte: string | undefined) =>
+    ` ${plat(texte).replace(/[^\p{L}\p{N}]+/gu, " ")}`.includes(` ${mot}`);
   // Une famille d'abord, par son nom ; à défaut, ce qui a été acheté.
-  const deLaFamille = articles.filter((a) => plat(nomDe.get(a.familleCode)).includes(mot));
+  const deLaFamille = articles.filter((a) => porte(nomDe.get(a.familleCode)));
   const choisis = !mot
     ? articles
     : deLaFamille.length > 0
       ? deLaFamille
-      : articles.filter((a) => plat(a.designation).includes(mot));
+      : articles.filter((a) => porte(a.designation));
   const rendu = somme(choisis);
   const pourCent = (part: string) =>
     new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 }).format(Number(part) * 100);
@@ -177,8 +181,14 @@ async function chargesParFamille(ctx: ContexteDesOutils, brut: unknown): Promise
           perimetreDesPieces(regard),
           mot !== "" &&
             deLaFamille.length === 0 &&
-            choisis.length > 0 &&
-            "Aucune famille ne porte ce nom : ce sont les articles dont le libellé le contient.",
+            (choisis.length > 0
+              ? "Aucune famille ne porte ce nom : ce sont les seuls articles dont le libellé le contient, donc un total PARTIEL. "
+              : "Aucune famille ni aucun article ne porte ce nom. ") +
+              `Familles de la période : ${somme(articles)
+                .familles.map((f) => f.label)
+                .join(
+                  ", ",
+                )}.\n${consigne("si l'une d'elles répond à la question, rappelle l'outil avec son nom.")}`,
           choisis.length === 0
             ? "Aucune charge ne correspond : ne donne aucun montant."
             : `Total : ${ref.ecrire(rendu.total)}, ${choisis.length} article${choisis.length > 1 ? "s" : ""}.`,
@@ -218,6 +228,8 @@ async function chargesParFamille(ctx: ContexteDesOutils, brut: unknown): Promise
 /* -------------------------------------------------------- les ventes par client -- */
 
 const CLIENTS_CLASSES = 30;
+/** Une vente sans client lu reste une vente : elle compte, sous ce nom. */
+const SANS_CLIENT = "Client non lu";
 
 async function ventesParClient(ctx: ContexteDesOutils, brut: unknown): Promise<ResultatDOutil> {
   const lu = z
@@ -267,7 +279,7 @@ async function ventesParClient(ctx: ContexteDesOutils, brut: unknown): Promise<R
       .filter((x) => !x.r.avoir && !x.r.doublon)
       .map(({ p, r }) => {
         const total = totalDeLEcran(p, r);
-        return { emetteur: r.client, kind: p.kind, total, devise: r.devise };
+        return { emetteur: r.client ?? SANS_CLIENT, kind: p.kind, total, devise: r.devise };
       }),
     ctx.organisation.currency,
     ref.params.moneyDecimals,
@@ -290,7 +302,7 @@ async function ventesParClient(ctx: ContexteDesOutils, brut: unknown): Promise<R
           perimetreDesPieces(regard),
           classement.pieces === 0
             ? "Aucune facture de vente lue n'entre dans ce classement : ne donne aucun montant."
-            : `Factures comptées : ${classement.pieces}. Clients : ${classement.lignes.length}. Total : ${ref.ecrire(classement.total)}.`,
+            : `Factures comptées : ${classement.pieces}. Clients : ${classement.lignes.filter((l) => l.fournisseur !== SANS_CLIENT).length}. Total : ${ref.ecrire(classement.total)}.`,
           ...classement.lignes
             .slice(0, CLIENTS_CLASSES)
             .map(
@@ -304,7 +316,6 @@ async function ventesParClient(ctx: ContexteDesOutils, brut: unknown): Promise<R
           e.sansTotal > 0 && `Factures sans total lisible, non comptées : ${e.sansTotal}.`,
           e.autreDevise > 0 &&
             `Factures dans une autre devise que ${ctx.organisation.currency}, non comptées : ${e.autreDevise}.`,
-          e.sansEmetteur > 0 && `Factures dont le client n'est pas lu : ${e.sansEmetteur}.`,
           sansDate > 0 && `Factures sans date lue, hors de cette période : ${sansDate}.`,
           deLaPeriode.length > examinees.length &&
             `Factures plus anciennes, non examinées : ${deLaPeriode.length - examinees.length}. Demande une période plus courte.`,
@@ -380,7 +391,7 @@ async function echeancesDesClients(ctx: ContexteDesOutils, brut: unknown): Promi
             `Clients dont le réglage interdit l'envoi à l'IA, non regardés : ${fermes.length}.`,
         ],
       ),
-    ],
+    ].map((s) => ({ ...s, clients: [...noms.keys()] })),
   };
 }
 

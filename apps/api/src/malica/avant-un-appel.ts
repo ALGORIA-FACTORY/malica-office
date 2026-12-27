@@ -10,7 +10,7 @@ import type { AppelApi } from "./appel-local.ts";
 import {
   clientsDuFil,
   sansCesClients,
-  type MessageAvecSources,
+  type MessageAvecClients,
 } from "./assistant/clients-du-fil.ts";
 
 export async function avantUnAppel(
@@ -34,7 +34,7 @@ export async function dossiersFermes(
  * Le passé d'un fil, tel qu'il peut repartir au modèle : sans ce qu'un client de la comptabilité a
  * donné avant de fermer l'envoi à l'IA.
  */
-export async function passeRemisAuModele<M extends MessageAvecSources>(
+export async function passeRemisAuModele<M extends MessageAvecClients>(
   api: AppelApi,
   fil: readonly M[],
 ): Promise<M[]> {
