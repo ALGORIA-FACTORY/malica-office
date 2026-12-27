@@ -3063,6 +3063,12 @@ export const fr = {
   "refus.depot.type": "Ce type de document ne se dépose pas dans le dossier : {type}.",
   "refus.depot.a_saisir":
     "Un justificatif à saisir se dépose visible au dossier du client, hors de toute échéance.",
+  "refus.depot.declaration":
+    "Une déclaration se dépose sous son propre type, et la société la voit.",
+  "refus.depot.couvre": "Ce PDF ne peut couvrir que des échéances du même mois, encore à faire.",
+  "refus.echeance.reserve": "Seule la comptabilité de ce dossier confirme une échéance.",
+  "refus.echeance.pdf":
+    "Déposez d’abord le PDF de la déclaration : sans lui, elle n’est pas faite.",
   "refus.depot.cle": "Le dépôt n’a pas de clé : rouvrez la fenêtre et recommencez.",
   "refus.introuvable.lot": "Lot introuvable, ou vous n’y avez pas accès.",
   "refus.lot.motif":
@@ -4098,6 +4104,10 @@ export const fr = {
     "Malica établit la note, la range dans {dossier} et ouvre sa revue pour saisir l'écriture.",
   "cab.depot.etablir.note": "Établir la note et saisir",
   "cab.depot.titre.declaration": "Déposer une déclaration",
+  "cab.depot.declaration.deposee": "Déclaration déposée",
+  "cab.depot.declaration.fichier": "Déclaration et accusé",
+  "cab.depot.declaration.couvre": "Ce PDF couvre aussi",
+  "periode.trimestre": "T{n} {annee}",
   "cab.depot.lede":
     "Le PDF déposé (accusé de dépôt, déclaration, attestation) rejoint le dossier du client, rangé selon son type.",
   "cab.depot.client": "Client",

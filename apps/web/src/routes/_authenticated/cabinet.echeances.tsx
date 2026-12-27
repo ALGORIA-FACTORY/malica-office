@@ -10,7 +10,8 @@
  * dit, plutôt que de supposer un délai.
  *
  * L'expert marque une échéance faite ou la rouvre ; le retard, lui, se
- * constate en base et ne se saisit pas.
+ * constate en base et ne se saisit pas. Une déclaration fiscale n'est faite
+ * qu'avec son PDF : sans dépôt, l'écran ne propose que de le déposer.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, FileUp, Plus } from "lucide-react";
@@ -397,15 +398,19 @@ function CabinetEcheances() {
                 {t("cab.depot.deposer")}
               </button>
             ) : null}
-            <button
-              type="button"
-              className="cb-bouton"
-              disabled={marquer.isPending}
-              onClick={() => basculer(ouverte)}
-            >
-              {ouverte.status === "fait" ? null : <Check className="h-4 w-4" aria-hidden />}
-              {ouverte.status === "fait" ? t("cab.echeances.rouvrir") : t("cab.echeances.marquer")}
-            </button>
+            {ouverte.status === "fait" || !ouverte.documentType || ouverte.depotPieceId ? (
+              <button
+                type="button"
+                className="cb-bouton"
+                disabled={marquer.isPending}
+                onClick={() => basculer(ouverte)}
+              >
+                {ouverte.status === "fait" ? null : <Check className="h-4 w-4" aria-hidden />}
+                {ouverte.status === "fait"
+                  ? t("cab.echeances.rouvrir")
+                  : t("cab.echeances.marquer")}
+              </button>
+            ) : null}
             <Link
               to="/cabinet/dossier/$clientId"
               params={{ clientId: ouverte.tenantId }}

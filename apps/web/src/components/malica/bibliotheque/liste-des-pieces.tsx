@@ -13,6 +13,7 @@ import { ImprimerLesPieces } from "@/components/malica/imprimer-les-pieces";
 import { JournalDesSorties } from "@/components/malica/journal-des-sorties";
 import { TelechargerDossierComptable } from "@/components/malica/telecharger-dossier-comptable";
 import { useDossiers } from "@/hooks/use-dossiers";
+import { useNomDeLaDeclaration } from "@/hooks/use-nom-de-la-piece";
 import { useI18n, type MessageKey } from "@/i18n";
 import { estUnePiece, piecesCompteesDe } from "@/lib/lecture";
 import { dateEnChiffres, montant } from "@/lib/lisible";
@@ -199,7 +200,9 @@ function LigneDePiece({
   aSaisirDepuis: string | null;
 }) {
   const { t, locale } = useI18n();
-  const titre = d.tiers ?? d.reference ?? nomType;
+  const nomDeLaDeclaration = useNomDeLaDeclaration();
+  const titre =
+    nomDeLaDeclaration({ ...d, typeDeDocument: d.type }) ?? d.tiers ?? d.reference ?? nomType;
   const papier = PAPIER[d.papier ?? "aucun"];
   return (
     <li className="cb-piece" data-ouverte={ouverte ? "" : undefined}>

@@ -39,6 +39,7 @@ import { refusAvecValeurs } from "@malica/socle/refus-a-dire";
 import { sensRetenuDeLaPiece } from "@malica/socle/sens-de-la-piece";
 import { montantDeLaRetenueChoisie } from "@malica/socle/use-cases/retenue-au-reglement";
 import type {
+  DeclarationDeLaPiece,
   CorrectionDeLecture,
   NoteDeLaPiece,
   RangementPrive,
@@ -95,6 +96,7 @@ import {
 } from "../malica/lecture/sudoku.ts";
 import { controlerLesRegles } from "../regles-de-grille/controler.ts";
 import { dateDeLaPiece } from "./dates.ts";
+import { JOINTURE_DE_LA_DECLARATION } from "./declaration.ts";
 import { motsDesFormesJuridiques } from "./formes-juridiques.ts";
 import { auNomDeLaSocieteParPiece } from "./titulaire-des-pieces.ts";
 import type { ReglageDuLecteurGoogle } from "../malica/lecture/google-docai.ts";
@@ -627,7 +629,7 @@ async function piecesLuesDe(
      )
      select p.tenant_id, p.id, p.status, p.created_at, p.created_by, p.vis, p.gardee_le, p.transmise_le,
               p.document_kind, p.document_kind_statut, p.cote_declare,
-              h.payload,
+              h.payload, dcl.declaration,
               -- Un reçu ou un justificatif qui accompagne sa pièce (la règle de suivi.ts).
               ${EST_ACCOMPAGNANTE} as accompagne,
               -- Un document joint à sa pièce : il part avec elle, sans lecture
@@ -680,6 +682,8 @@ async function piecesLuesDe(
          from vecues h
          join lignes p on p.id = h.piece_id
          left join droits d on d.tenant_id = p.tenant_id
+         -- Une déclaration déposée porte sa période : son nom et son mois en viennent.
+         ${JOINTURE_DE_LA_DECLARATION}
          left join prenoms pr on pr.user_id = p.created_by
          left join (
            select ep.piece_id, max(ep.remis_le) as remise_le
@@ -1139,6 +1143,7 @@ function versPieceLue(
     comptabilite: Boolean(r["comptabilite"]),
     remiseLe: r["remise_le"] ? new Date(r["remise_le"] as string).toISOString() : null,
     emetteur,
+    declaration: (r["declaration"] as DeclarationDeLaPiece | null) ?? null,
     // La date donnée à la main complète une date non lue, comme sur la fiche.
     dateDocument,
     /*

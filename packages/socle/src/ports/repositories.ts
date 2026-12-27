@@ -2033,6 +2033,8 @@ export interface PieceLue {
   emetteur: string | null;
   /** La date portée par le DOCUMENT, qui décide de son mois. */
   dateDocument: string | null;
+  /** Une déclaration déposée par la comptabilité : elle porte sa période. */
+  declaration?: DeclarationDeLaPiece | null;
   kind: "facture_achat" | "facture_vente" | null;
   /**
    * La société a une comptabilité (un mandat en vigueur) : le même fait que
@@ -3410,6 +3412,8 @@ export interface DocumentComptable {
   recuLe: string;
   /** « YYYY-MM-DD » : la date du document, sinon le jour de réception dans le fuseau de la personne. */
   dateDeClassement: string;
+  /** Une déclaration déposée : son nom et son mois viennent de sa période. */
+  declaration?: DeclarationDeLaPiece | null;
   /** SHA-256 scellée à la réception, telle qu'en base ; nulle si la pièce n'a jamais été scellée. */
   empreinte: string | null;
   /** Le TTC lu, dans la devise de la PIÈCE (`devise`), à son exposant. */
@@ -4111,6 +4115,22 @@ export interface Echeance {
   reportSource: string | null;
   /** La pièce déposée sur l'échéance par le cabinet : l'écran la dit « Déposée ». */
   depotPieceId: string | null;
+  /** Le type du document qui la déclare : son PDF est exigé. Nul : elle se marque faite. */
+  documentType: string | null;
+  /** Le formulaire qui la porte (`ref.grilles.code`) : plusieurs impôts partagent le même. */
+  grille: string | null;
+  /** Le nom court de l'impôt (« TCL »), pour les échéances que le même PDF couvre. */
+  nomCourt: string | null;
+}
+
+/** Ce qu'un document déposé déclare : l'écran le nomme et le range par sa période, pas par son arrivée. */
+export interface DeclarationDeLaPiece {
+  /** `AAAA-MM`, `AAAA-Tn` ou `AAAA`. */
+  periode: string;
+  /** Le mois où la période finit (`AAAA-MM`) : celui où la pièce se range. */
+  mois: string;
+  /** Le formulaire (`ref.grilles.code`), quand le référentiel le nomme. */
+  grille: string | null;
 }
 
 /** Un document déposé par le cabinet dans le dossier d'un client (`collab.documents_deposes`). */
@@ -4242,7 +4262,7 @@ export interface CollabRepository {
   marquerEcheance(id: string, fait: boolean): Promise<{ status: string }>;
   /**
    * Le cabinet dépose un document dans le dossier d'un client : la pièce naît, ses octets
-   * suivent (`capture.deposerOctets`). Déposé sur une échéance, celle-ci est faite.
+   * suivent (`capture.deposerOctets`). L'échéance est faite quand ils sont enregistrés.
    */
   deposerDocument(input: {
     clientId: string;
@@ -4255,6 +4275,8 @@ export interface CollabRepository {
      * échéance ; la pièce entre dans la file au lieu d'être rangée.
      */
     aSaisir?: boolean;
+    /** Les autres échéances que le même PDF déclare. */
+    couvre?: string[];
   }): Promise<{ pieceId: string; deja: boolean }>;
   /** Les documents déposés par le cabinet dans le dossier d'un client, du plus récent. */
   documentsDeposes(clientId: string, locale?: string): Promise<DocumentDepose[]>;

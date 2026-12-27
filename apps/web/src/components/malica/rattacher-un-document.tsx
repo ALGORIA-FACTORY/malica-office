@@ -25,6 +25,7 @@ import { BoutonsPourJoindre } from "@/components/malica/boutons-pour-joindre";
 import { FeuilleDuBas } from "@/components/malica/feuille-du-bas";
 import { usePme } from "@/components/malica/pme-context";
 import { useSuperposition } from "@/hooks/use-superposition";
+import { useNomDeLaPiece } from "@/hooks/use-nom-de-la-piece";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { jourEtMois, montant } from "@/lib/lisible";
@@ -47,6 +48,7 @@ export function RattacherUnDocument({
   onFermer: () => void;
 }) {
   const { t, locale } = useI18n();
+  const nomDeLaPiece = useNomDeLaPiece();
   const pme = usePme();
   const qc = useQueryClient();
   const [cherche, setCherche] = useState("");
@@ -153,9 +155,7 @@ export function RattacherUnDocument({
             >
               <ApercuDePiece pieceId={p.id} className="vignette" />
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate text-[15px] font-semibold">
-                  {p.emetteur ?? t("pme.capture.pieceNonLue")}
-                </span>
+                <span className="truncate text-[15px] font-semibold">{nomDeLaPiece(p)}</span>
                 <span className="truncate text-[12.5px] text-text-2">
                   {[nomDuType(p.typeDeDocument), jour(p.dateDocument ?? p.createdAt)]
                     .filter(Boolean)

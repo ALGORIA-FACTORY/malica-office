@@ -1449,7 +1449,7 @@ if (PMES.sotumag.id) {
   if (faite) {
     e.verdict("une échéance de SOTUMAG est déjà faite", true, `${faite.label} · ${faite.dueDate}`);
   } else {
-    const prochaine = echeances.find((x) => x.status !== "fait");
+    const prochaine = echeances.find((x) => x.status !== "fait" && !x.documentType);
     if (prochaine) {
       const m = await etape("marquer une échéance faite", () =>
         rpc("collab", "marquerEcheance", [prochaine.id, true]),

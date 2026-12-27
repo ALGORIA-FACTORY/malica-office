@@ -108,8 +108,14 @@ export function piecesALire(pieces: readonly PieceLue[]): PieceLue[] {
       // Un reçu ou un justificatif accompagne une pièce : la lecture le refuse,
       // l'écran ne le propose donc pas (25 octobre 2026).
       // Un document joint part avec sa pièce, sans lecture (planche 3).
+      // Une déclaration déposée par la comptabilité se consulte (27 décembre 2026).
       .filter(
-        (p) => !p.gardeeLe && !p.accompagne && !p.jointe && issueDeLecture(p).kind === "a_lire",
+        (p) =>
+          !p.gardeeLe &&
+          !p.accompagne &&
+          !p.jointe &&
+          !p.declaration &&
+          issueDeLecture(p).kind === "a_lire",
       )
       .sort(plusRecenteDAbord)
   );

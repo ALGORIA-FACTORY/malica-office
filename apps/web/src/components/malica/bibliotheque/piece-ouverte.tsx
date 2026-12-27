@@ -13,6 +13,7 @@ import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
 import { ImprimerLesPieces } from "@/components/malica/imprimer-les-pieces";
 import { ImprimerPourClasser } from "@/components/malica/imprimer-pour-classer";
 import { ResumeDuReleve, useReleveDeLaPiece } from "@/components/malica/resume-du-releve";
+import { useNomDeLaDeclaration } from "@/hooks/use-nom-de-la-piece";
 import { useI18n, type MessageKey } from "@/i18n";
 import { libelleDeLAction } from "@/lib/champ-lisible";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
@@ -53,8 +54,13 @@ export function PieceOuverte({
   onFermer: () => void;
 }) {
   const { t } = useI18n();
+  const nomDeLaDeclaration = useNomDeLaDeclaration();
   const [onglet, setOnglet] = useState<Onglet>("original");
-  const titre = piece.tiers ?? piece.reference ?? nomType;
+  const titre =
+    nomDeLaDeclaration({ ...piece, typeDeDocument: piece.type }) ??
+    piece.tiers ??
+    piece.reference ??
+    nomType;
   // Un relevé dit ses soldes et son rapprochement ; toute autre pièce garde son aperçu.
   const releve = useReleveDeLaPiece(piece.tenantId, piece.id);
   const sortie = piece.papier === "imprimee" || piece.papier === "classee";

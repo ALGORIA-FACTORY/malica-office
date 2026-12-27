@@ -6,6 +6,10 @@
  * visibilité. Visible, le document rejoint le dossier du client et son dirigeant est prévenu ;
  * interne, il reste à l'équipe comptable. Déposé sur une échéance, celle-ci passe à « Déposée ».
  *
+ * Une déclaration fiscale (maquette du 27 décembre 2026) a un seul type, celui de son échéance, et
+ * la société la voit : la fenêtre ne demande que le PDF et les autres impôts qu'il couvre, cochés
+ * d'avance, que la comptabilité décoche. Rien n'est « Déposée » avant que le PDF soit enregistré.
+ *
  * La pièce naît par la porte (`collab.deposerDocument`), puis ses octets suivent par la route
  * de dépôt, qui scelle leur empreinte. En « Écriture libre » sans justificatif externe (choix
  * « A » du 14 décembre 2026), le comptable écrit l'objet et Malica établit la note
@@ -15,11 +19,13 @@
  */
 import type { Echeance } from "@malica/socle/ports/repositories";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Check } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 
 import { CHAMP, ETIQUETTE } from "@/components/malica/dessin-de-fenetre";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { useDossiers } from "@/hooks/use-dossiers";
+import { useNomDeLaPeriode } from "@/hooks/use-nom-de-la-piece";
 import { useI18n } from "@/i18n";
 import { typesDeLaChemise, type Dossier } from "@/lib/dossiers";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
@@ -60,7 +66,7 @@ export function DeposerUnDocument({
 }) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { typesDeDepot, typesASaisir, typeDeNote, parCode } = useDossiers();
+  const { types, typesDeDepot, typesASaisir, typeDeNote, parCode } = useDossiers();
   const typesProposes = aSaisir
     ? chemise
       ? typesDeLaChemise(chemise, typesASaisir)
@@ -79,6 +85,9 @@ export function DeposerUnDocument({
   const [parNote, setParNote] = useState(false);
   const [objet, setObjet] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
+  /** Les autres échéances du même formulaire que la comptabilité a décochées. */
+  const [horsDuPdf, setHorsDuPdf] = useState<ReadonlySet<string>>(() => new Set());
+  const nomDePeriode = useNomDeLaPeriode();
 
   const proposees = useMemo(
     () =>
@@ -88,9 +97,25 @@ export function DeposerUnDocument({
     [echeances, clientId, echeanceInitiale],
   );
   const note = parNote ? noteProposee : null;
-  const typeChoisi = note ? note.code : type || typesProposes[0]?.code || "";
+  // Une déclaration fiscale : son échéance donne le type.
+  const choisie = aSaisir ? undefined : echeances.find((e) => e.id === echeanceId);
+  const declaration = choisie?.documentType ? choisie : null;
+  const memeFormulaire = declaration?.grille
+    ? echeances.filter(
+        (e) =>
+          e.id !== declaration.id &&
+          e.tenantId === declaration.tenantId &&
+          e.period === declaration.period &&
+          e.grille === declaration.grille &&
+          e.status !== "fait",
+      )
+    : [];
+  /** Ouverte sur sa ligne : la société et la période sont déjà dites. */
+  const surSaLigne = declaration !== null && declaration.id === echeanceInitiale;
+  const typeChoisi =
+    declaration?.documentType ?? note?.code ?? (type || typesProposes[0]?.code) ?? "";
   const dossier =
-    parCode((note ?? typesProposes.find((d) => d.code === typeChoisi))?.dossier)?.libelle ?? "";
+    parCode((note ?? types.find((d) => d.code === typeChoisi))?.dossier)?.libelle ?? "";
   const objetSuffit = objet.trim().length >= 3;
   const pdfRefuse = fichier !== null && fichier.type !== PDF;
 
@@ -99,10 +124,13 @@ export function DeposerUnDocument({
       const { pieceId } = await office().collab.deposerDocument({
         clientId,
         type: typeChoisi,
-        visible: aSaisir || visible,
+        visible: aSaisir || declaration !== null || visible,
         idempotencyKey: cle,
         echeanceId: aSaisir ? null : echeanceId,
         ...(aSaisir ? { aSaisir: true } : {}),
+        ...(memeFormulaire.length > 0
+          ? { couvre: memeFormulaire.map((e) => e.id).filter((id) => !horsDuPdf.has(id)) }
+          : {}),
       });
       if (note) await office().capture.etablirLaNote(pieceId, objet.trim(), locale);
       else await office().capture.deposerOctets(pieceId, fichier!, PDF);
@@ -124,7 +152,7 @@ export function DeposerUnDocument({
     ? t("cab.depot.suite.note", { dossier })
     : aSaisir
       ? t("cab.depot.suite.libre")
-      : !visible
+      : !visible && !declaration
         ? t("cab.depot.suite.interne")
         : echeanceId
           ? t("cab.depot.suite.echeance", { dossier })
@@ -135,9 +163,11 @@ export function DeposerUnDocument({
       titre={
         aSaisir
           ? t("cab.depot.titre.libre")
-          : echeanceInitiale
-            ? t("cab.depot.titre.declaration")
-            : t("cab.depot.titre")
+          : declaration
+            ? t("cab.depot.declaration.deposee")
+            : echeanceInitiale
+              ? t("cab.depot.titre.declaration")
+              : t("cab.depot.titre")
       }
       {...(chemise
         ? {
@@ -145,7 +175,18 @@ export function DeposerUnDocument({
               .filter(Boolean)
               .join(" · "),
           }
-        : { lede: aSaisir ? t("cab.depot.lede.libre") : t("cab.depot.lede") })}
+        : {
+            lede: surSaLigne
+              ? [
+                  clients.find((c) => c.id === clientId)?.nom,
+                  declaration.period && nomDePeriode(declaration.period),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+              : aSaisir
+                ? t("cab.depot.lede.libre")
+                : t("cab.depot.lede"),
+          })}
       onFermer={onFermer}
     >
       <form
@@ -155,7 +196,7 @@ export function DeposerUnDocument({
         }}
         className={cn("grid gap-4", chemise && "cb-saisie-de-chemise")}
       >
-        {clients.length > 1 ? (
+        {clients.length > 1 && !surSaLigne ? (
           <label className="block">
             <span className={ETIQUETTE}>{t("cab.depot.client")}</span>
             <select
@@ -174,12 +215,15 @@ export function DeposerUnDocument({
             </select>
           </label>
         ) : null}
-        {aSaisir ? null : (
+        {aSaisir || surSaLigne ? null : (
           <label className="block">
             <span className={ETIQUETTE}>{t("cab.depot.echeance")}</span>
             <select
               value={echeanceId ?? ""}
-              onChange={(e) => setEcheanceId(e.target.value || null)}
+              onChange={(e) => {
+                setEcheanceId(e.target.value || null);
+                setHorsDuPdf(new Set());
+              }}
               className={CHAMP}
             >
               <option value="">{t("cab.depot.echeance.aucune")}</option>
@@ -258,7 +302,7 @@ export function DeposerUnDocument({
                   ))}
                 </div>
               </fieldset>
-            ) : (
+            ) : declaration ? null : (
               <label className="block">
                 <span className={ETIQUETTE}>{t("cab.depot.type")}</span>
                 <select
@@ -277,7 +321,11 @@ export function DeposerUnDocument({
             )}
             <div>
               <span className={ETIQUETTE} id={`${ids}-fichier`}>
-                {chemise ? t("cab.depot.justificatif") : t("cab.depot.fichier")}
+                {chemise
+                  ? t("cab.depot.justificatif")
+                  : declaration
+                    ? t("cab.depot.declaration.fichier")
+                    : t("cab.depot.fichier")}
               </span>
               <label className="cb-depot-fichier mt-1 flex min-h-11 cursor-pointer items-center justify-between gap-3 border border-dashed border-border bg-card px-3 py-2 text-[13px] hover:border-foreground">
                 <span className="min-w-0 truncate">
@@ -302,7 +350,38 @@ export function DeposerUnDocument({
             </div>
           </>
         )}
-        {aSaisir ? null : (
+        {memeFormulaire.length > 0 ? (
+          <div role="group" aria-labelledby={`${ids}-couvre`}>
+            <span id={`${ids}-couvre`} className={ETIQUETTE}>
+              {t("cab.depot.declaration.couvre")}
+            </span>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {memeFormulaire.map((e) => {
+                const couverte = !horsDuPdf.has(e.id);
+                return (
+                  <button
+                    key={e.id}
+                    type="button"
+                    className={cn("cb-bouton", !couverte && "text-muted-foreground")}
+                    aria-pressed={couverte}
+                    title={e.label}
+                    onClick={() =>
+                      setHorsDuPdf((avant) => {
+                        const apres = new Set(avant);
+                        if (!apres.delete(e.id)) apres.add(e.id);
+                        return apres;
+                      })
+                    }
+                  >
+                    <Check className={cn("h-4 w-4", !couverte && "invisible")} aria-hidden />
+                    {e.nomCourt ?? e.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+        {aSaisir || declaration ? null : (
           <fieldset className="grid gap-2">
             <legend className={cn(ETIQUETTE, "mb-1")}>{t("cab.depot.visibilite")}</legend>
             {(
@@ -363,7 +442,9 @@ export function DeposerUnDocument({
                 ? t("cab.depot.etablir.note")
                 : aSaisir
                   ? t("cab.depot.deposer.libre")
-                  : t("cab.depot.deposer")}
+                  : declaration
+                    ? t("cab.depot.declaration.deposee")
+                    : t("cab.depot.deposer")}
           </button>
         </div>
       </form>

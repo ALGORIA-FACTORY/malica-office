@@ -43,6 +43,7 @@
     "export_bibliotheque": "select code from ref.mentions_d_export",
     "fiscal_charge": "select code from ref.fiscal_charges",
     "fiscal_obligation": "select code from ref.fiscal_obligations",
+    "fiscal_obligation_court": "select code from ref.fiscal_obligations where document_type is not null",
     "immo_categorie": "select code from ref.immo_categories",
     "journal": "select code from ref.journals",
     "logiciel_comptable": "select code from ref.logiciels_comptables",

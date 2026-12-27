@@ -66,6 +66,12 @@ describe("les pièces à lire", () => {
     expect(r.map((p) => p.id)).toEqual(["facture"]);
   });
 
+  it("une déclaration déposée par la comptabilité n'est jamais « à lire »", () => {
+    const declaration = { periode: "2026-11", mois: "2026-11", grille: null };
+    const r = piecesALire([piece("facture"), piece("deposee", { declaration })]);
+    expect(r.map((p) => p.id)).toEqual(["facture"]);
+  });
+
   it("ne modifie pas la liste reçue", () => {
     const liste = [piece("a", { createdAt: "2026-10-20T10:00:00Z" }), piece("b")];
     piecesALire(liste);
