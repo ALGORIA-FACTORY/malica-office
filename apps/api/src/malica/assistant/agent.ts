@@ -6,8 +6,8 @@
  *   1. le dossier est-il bien le sien, a-t-il une juridiction (R4), le plafond
  *      du mois permet-il un appel (ANO-029) — avant d'ouvrir le flux ;
  *   2. la chaîne de la plateforme (#274) dit qui peut répondre : Claude si son
- *      budget n'est pas épuisé et sa clé posée, sinon le repli DeepSeek, sinon
- *      l'arrêt — un message honnête, aucun appel ;
+ *      budget n'est pas épuisé et sa clé posée, sinon DeepSeek, sinon Google
+ *      quand la tour l'a réglé, sinon l'arrêt — un message honnête, aucun appel ;
  *   3. la configuration se lit en base : consigne versionnée, modèles, effort,
  *      réflexion, tours d'outils (R8, R10) ; Haiku par défaut, Sonnet si la
  *      question l'exige ;
@@ -78,7 +78,11 @@ import { coupeEnRoute } from "../lecture/depense.ts";
 import type { ResultatDuConseilCite } from "../conseil/conseil-cite.ts";
 import { doitEtreRelue } from "../conseil/conseil.ts";
 import { aujourdhuiATunis } from "../conseil/corpus.ts";
-import { lireLaChaine } from "../lecture/designation.ts";
+import {
+  type AccesGemini,
+  lireLaChaine,
+  type MaillonDeDesignation,
+} from "../lecture/designation.ts";
 import {
   Assembleur,
   type BlocBrut,
@@ -130,8 +134,8 @@ type MotifDuRepli = "budget_claude" | "plafond_assistant" | "cle_absente" | "pan
  */
 interface MesureDeLaReponse {
   modele: string | null;
-  /** Le modèle de repli a répondu (`deepseek`), ou l'on s'est arrêté (`arret`). */
-  repli: "deepseek" | "arret" | null;
+  /** Qui a répondu à la place de Claude, ou l'on s'est arrêté (`arret`). */
+  repli: "deepseek" | "gemini" | "arret" | null;
   /** Pourquoi Claude n'a pas répondu ; `null` quand il a répondu. */
   motifDuRepli: MotifDuRepli | null;
   latencePremierMotMs: number | null;
@@ -242,6 +246,11 @@ export interface DependancesDeLAssistant {
    * conversation (`repli`), qui ne voit qu'un instantané du dossier.
    */
   deepseek?: ClientEnFlux | null;
+  /**
+   * Google, dans la même boucle encore (`gemini-flux.ts`) : son adresse et son
+   * accès viennent du maillon que la tour a réglé. Un client par question.
+   */
+  gemini?: (maillon: AccesGemini) => ClientEnFlux;
   /** Le conseil cité (#278), pour l'outil `conseil_fiscal`. */
   conseil: (question: string, jour: string | null) => Promise<ResultatDuConseilCite>;
   /**
@@ -455,13 +464,58 @@ const USAGE_NUL: UsageDeLAppel = { entree: 0, sortie: 0, cacheLu: 0, cacheEcrit:
 const coupeEnCours = (m: MessageAssemble, e: unknown): boolean =>
   (m.model !== null && m.stopReason === null) || coupeEnRoute(e);
 
-/** Une panne de Claude AVANT tout mot montré : le repli peut encore répondre. */
+/** Une panne AVANT tout mot montré : le suivant peut encore répondre. */
 class PanneAvantLePremierMot extends Error {
   readonly conversationId: string;
-  constructor(message: string, conversationId: string) {
+  /** Le fournisseur tombé, tel que la chaîne le nomme. */
+  readonly tombe: string;
+  constructor(message: string, conversationId: string, tombe: string) {
     super(message);
     this.conversationId = conversationId;
+    this.tombe = tombe;
   }
+}
+
+/** Un modèle qui répond dans la boucle à la place de Claude. */
+interface Relais {
+  genre: "deepseek" | "gemini";
+  /** Son nom dans la chaîne. */
+  fournisseur: string;
+  modele: string;
+  client: ClientEnFlux;
+}
+
+/**
+ * Qui peut prendre la place de Claude dans la boucle, dans l'ordre : DeepSeek,
+ * puis Google. Un budget épuisé, un client absent ou une panne au premier mot
+ * écarte.
+ */
+function relaisPossibles(
+  chaine: readonly MaillonDeDesignation[],
+  deps: DependancesDeLAssistant,
+  tombes: ReadonlySet<string>,
+): Relais[] {
+  const libres = chaine.filter((m) => !m.epuise && !tombes.has(m.fournisseur));
+  const { deepseek, gemini } = deps;
+  return [
+    ...libres.flatMap((m): Relais[] =>
+      m.fournisseur === "deepseek" && deepseek
+        ? [{ genre: "deepseek", fournisseur: m.fournisseur, modele: m.modele, client: deepseek }]
+        : [],
+    ),
+    ...libres.flatMap((m): Relais[] =>
+      m.gemini && gemini
+        ? [
+            {
+              genre: "gemini",
+              fournisseur: m.fournisseur,
+              modele: m.modele,
+              client: gemini(m.gemini),
+            },
+          ]
+        : [],
+    ),
+  ];
 }
 
 /**
@@ -474,8 +528,8 @@ async function converser(
   q: QuestionPosee,
   deps: DependancesDeLAssistant,
   emettre: (ev: EvenementDeLAssistant) => void,
-  /** Claude est tombé avant son premier mot : DeepSeek reprend, dans la même boucle. */
-  repriseApresPanne: boolean = false,
+  /** Tombés avant leur premier mot : le suivant reprend, dans la même boucle. */
+  tombes: ReadonlySet<string> = new Set(),
 ): Promise<FinMesuree> {
   const maintenant = deps.maintenant ?? (() => Date.now());
   const debut = maintenant();
@@ -490,41 +544,40 @@ async function converser(
   // Claude ne répond que si sa clé est posée, si le budget commun de la chaîne
   // n'est pas épuisé ET si l'assistant n'a pas atteint SON plafond (décision
   // du dirigeant, 8 novembre 2026 : la lecture des pièces garde sa part).
-  // Sinon DeepSeek répond DANS LA MÊME BOUCLE (mêmes outils, même garde) ; à
-  // défaut de client DeepSeek, l'ancienne conversation prend le relais.
+  // Sinon DeepSeek, puis Google, répondent DANS LA MÊME BOUCLE (mêmes outils,
+  // même garde) ; sans aucun des deux, l'ancienne conversation prend le relais.
   let motif: MotifDuRepli | null = !deps.claude
     ? "cle_absente"
     : !anthropic || anthropic.epuise
       ? "budget_claude"
-      : repriseApresPanne
+      : tombes.has(anthropic.fournisseur)
         ? "panne"
         : null;
-  const deepseekEnBoucle = Boolean(deps.deepseek && deepseek && !deepseek.epuise);
+  const relais = relaisPossibles(chaine, deps, tombes);
   let configuration: ConfigurationDeLAssistant | null = null;
-  if (motif === null || deepseekEnBoucle) {
+  if (motif === null || relais.length > 0) {
     configuration = lireConfigurationAssistant(
       await api.rpc<unknown>("conseil", "configurationAssistant", []),
     );
     if (motif === null && configuration.plafond.epuise) motif = "plafond_assistant";
   }
-  const fournisseur: "claude" | "deepseek" | null =
-    motif === null ? "claude" : deepseekEnBoucle && configuration ? "deepseek" : null;
+  // Celui qui répond : Claude quand rien ne s'y oppose, sinon le premier relais.
+  const remplacant = motif === null ? null : (relais[0] ?? null);
 
-  if (fournisseur === null || configuration === null) {
+  if (configuration === null || (motif !== null && remplacant === null)) {
     const m = motif ?? "budget_claude";
     return repliPossible
       ? repondreParLeRepli(q, deps, emettre, debut, maintenant, m)
       : sArreter(api, q, emettre, debut, maintenant, m);
   }
-  const client = fournisseur === "claude" ? deps.claude! : deps.deepseek!;
+  const client = remplacant ? remplacant.client : deps.claude!;
+  // Quelqu'un peut-il encore répondre si celui-ci tombe avant son premier mot ?
+  const suivantPossible = remplacant ? relais.length > 1 : relais.length > 0 || repliPossible;
 
   const reglage = configuration.reglage;
   const choixClaude = choisirLeModele(q.question, q.pieceIds.length, reglage);
-  // Le modèle de DeepSeek est celui que la chaîne règle (R8), jamais un nom en code.
-  const choix =
-    fournisseur === "deepseek" && deepseek
-      ? { ...choixClaude, modele: deepseek.modele }
-      : choixClaude;
+  // Le modèle d'un relais est celui que la chaîne règle (R8), jamais un nom en code.
+  const choix = remplacant ? { ...choixClaude, modele: remplacant.modele } : choixClaude;
 
   /*
    * La relecture du cabinet peut-elle retenir cette réponse ? Les conditions
@@ -616,7 +669,7 @@ async function converser(
   ];
   // La recherche sur internet est un outil du fournisseur : offerte seulement
   // au modèle qui la sert, et seulement si la tour l'a laissée active.
-  const web = fournisseur === "claude" ? configuration.web : null;
+  const web = remplacant ? null : configuration.web;
   const outils: unknown[] = [
     ...definitions.slice(0, -1),
     ...(web ? [outilDeRechercheWeb(web)] : []),
@@ -637,7 +690,7 @@ async function converser(
       : "";
   // Seulement pour le fournisseur qui accepte une consigne d'opérateur en cours de fil.
   const rappelDeLangue =
-    fournisseur === "claude" && ecritEnArabe(q.question)
+    !remplacant && ecritEnArabe(q.question)
       ? "Rappel : le message de la personne est en arabe. Ta réponse est entièrement en arabe, quelle que soit la langue des résultats ci-dessus."
       : null;
   const messages: Array<{ role: "user" | "assistant" | "system"; content: unknown }> = [
@@ -797,13 +850,12 @@ async function converser(
         erreur: e instanceof Error ? e.message : String(e),
         coupe: coupeEnCours(m, e),
       });
-      if (
-        fournisseur === "claude" &&
-        tour === 0 &&
-        !texteMontre &&
-        (repliPossible || deepseekEnBoucle)
-      )
-        throw new PanneAvantLePremierMot(String(e), conversationId);
+      if (tour === 0 && !texteMontre && suivantPossible)
+        throw new PanneAvantLePremierMot(
+          String(e),
+          conversationId,
+          remplacant?.fournisseur ?? "anthropic",
+        );
       interrompue = e instanceof Error ? e.message : String(e);
       break;
     }
@@ -1226,8 +1278,8 @@ async function converser(
     auCabinet: deposee,
     mesure: {
       modele: modeleRendu,
-      repli: fournisseur === "deepseek" ? "deepseek" : null,
-      motifDuRepli: fournisseur === "deepseek" ? motif : null,
+      repli: remplacant?.genre ?? null,
+      motifDuRepli: remplacant ? motif : null,
       latencePremierMotMs: premierMot,
       latenceTotaleMs: latenceTotale,
       coutUsd: coutTotal === null ? null : Math.round(coutTotal * 1_000_000) / 1_000_000,
@@ -1245,41 +1297,28 @@ async function converser(
 }
 
 /**
- * La conversation entière, repli compris : si Claude tombe avant d'avoir dit
- * un mot, DeepSeek reprend la question (« pour ne pas s'arrêter », #274).
+ * La conversation entière, repli compris : si Claude tombe avant d'avoir dit un
+ * mot, DeepSeek puis Google reprennent la question DANS LA BOUCLE, sur le fil
+ * déjà ouvert (« pour ne pas s'arrêter », #274).
  */
 export async function converserAvecRepli(
   api: AppelApi,
   dossier: DossierVerifie,
-  q: QuestionPosee,
+  question: QuestionPosee,
   deps: DependancesDeLAssistant,
   emettre: (ev: EvenementDeLAssistant) => void,
 ): Promise<FinMesuree> {
-  try {
-    return await converser(api, dossier, q, deps, emettre);
-  } catch (e) {
-    if (!(e instanceof PanneAvantLePremierMot)) throw e;
-    // DeepSeek reprend la question DANS LA BOUCLE quand son client est branché :
-    // mêmes outils et même garde, sur le fil déjà ouvert.
-    if (deps.deepseek) {
-      return await converser(
-        api,
-        dossier,
-        { ...q, conversationId: e.conversationId },
-        deps,
-        emettre,
-        true,
-      );
+  const tombes = new Set<string>();
+  let q = question;
+  // Chaque tour écarte un fournisseur de la chaîne : la boucle finit.
+  for (;;) {
+    try {
+      return await converser(api, dossier, q, deps, emettre, tombes);
+    } catch (e) {
+      if (!(e instanceof PanneAvantLePremierMot)) throw e;
+      tombes.add(e.tombe);
+      q = { ...q, conversationId: e.conversationId };
     }
-    const maintenant = deps.maintenant ?? (() => Date.now());
-    return repondreParLeRepli(
-      { ...q, conversationId: e.conversationId },
-      deps,
-      emettre,
-      maintenant(),
-      maintenant,
-      "panne",
-    );
   }
 }
 

@@ -118,10 +118,14 @@ describe("la chaîne de désignation, en base", { skip: !ADMIN }, () => {
     });
   });
 
-  it("Google se choisit dans la tour, avec son accès ; l'assistant garde Claude et DeepSeek", async () => {
+  it("Google se choisit dans la tour, avec son accès ; l'assistant l'ajoute à Claude et DeepSeek", async () => {
     await aBlanc(async (db, m) => {
       const assistant = async () =>
-        lireLaChaine(await conseil.chaineDeLAssistant(db)).map((x) => [x.fournisseur, x.modele]);
+        lireLaChaine(await conseil.chaineDeLAssistant(db)).map((x) => [
+          x.fournisseur,
+          x.modele,
+          x.gemini?.url ?? null,
+        ]);
       await sous(db, m.dirigeant);
       assert.equal((await refus(db, () => conseil.chaineDeLAssistant(db)))?.code, "42501");
       await sous(db, m.dirigeant, true);
@@ -152,7 +156,16 @@ describe("la chaîne de désignation, en base", { skip: !ADMIN }, () => {
           google.gemini!.url,
           /googleapis\.com\/.*gemini-3\.5-flash-lite:generateContent$/,
         );
-        assert.deepEqual(await assistant(), avant, "l'assistant n'a pas bougé");
+        const apres = await assistant();
+        assert.deepEqual(
+          apres.filter((x) => x[0] !== "vertex-eu"),
+          avant,
+          "l'assistant garde les deux autres, même quand Google prend leur rang",
+        );
+        assert.deepEqual(
+          apres.filter((x) => x[0] === "vertex-eu"),
+          [["vertex-eu", "gemini-3.5-flash-lite", google.gemini!.url]],
+        );
         await db.query("rollback to savepoint rang");
       }
     });

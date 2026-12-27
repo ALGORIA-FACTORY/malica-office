@@ -38,6 +38,7 @@ import { converserAvecRepli, verifierLeDossier } from "./malica/assistant/agent.
 import { clientClaudeEnFlux } from "./malica/assistant/claude-flux.ts";
 import { Rafale } from "./malica/assistant/debit.ts";
 import { clientDeepSeekEnFlux } from "./malica/assistant/deepseek-flux.ts";
+import { clientGeminiEnFlux } from "./malica/assistant/gemini-flux.ts";
 import { repliParDeepSeek } from "./malica/assistant/repli.ts";
 import { redigerLeBriefing } from "./malica/briefing.ts";
 import { askMalica, repondreAuCabinet } from "./malica/conseil/ask.ts";
@@ -542,6 +543,7 @@ malica.post("/assistant", (req, res, next) => {
           deepseek: process.env["DEEPSEEK_API_KEY"]?.trim()
             ? clientDeepSeekEnFlux({ apiKey: process.env["DEEPSEEK_API_KEY"] })
             : null,
+          gemini: clientGeminiEnFlux,
           conseil: (question, jour) =>
             conseilCite(
               appel,

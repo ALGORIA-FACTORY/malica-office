@@ -95,6 +95,23 @@ const chaine = (anthropicEpuise: boolean, deepseekEpuise: boolean) => [
   },
 ];
 
+/** Google tel que la base le rend quand la tour l'a réglé : avec son adresse et son accès. */
+const maillonGoogle = (epuise: boolean) => ({
+  rang: 2,
+  fournisseur: "vertex-eu",
+  modele: "gemini-essai",
+  role: "chat",
+  periode: "mois",
+  plafond: 5,
+  depense: 0,
+  epuise,
+  protocole: "gemini",
+  url: "https://aiplatform.eu.rep.googleapis.com/v1/models/gemini-essai:generateContent",
+  acces: "gcp",
+  cle_env: null,
+  delai_ms: 90_000,
+});
+
 interface MessageRange {
   role: "user" | "assistant";
   contenu: string;
@@ -110,6 +127,8 @@ interface MessageRange {
 function dossierFictif(options: {
   anthropicEpuise?: boolean;
   deepseekEpuise?: boolean;
+  /** La tour a réglé Google : `true`, son budget est épuisé. */
+  googleEpuise?: boolean;
   depenseDeLAssistant?: number;
 }) {
   const fils = new Map<string, MessageRange[]>();
@@ -128,7 +147,10 @@ function dossierFictif(options: {
         case "conseil.configurationAssistant":
           return r(configuration({ depense: options.depenseDeLAssistant ?? 0 }));
         case "conseil.chaineDeLAssistant":
-          return r(chaine(options.anthropicEpuise ?? false, options.deepseekEpuise ?? false));
+          return r([
+            ...chaine(options.anthropicEpuise ?? false, options.deepseekEpuise ?? false),
+            ...(options.googleEpuise === undefined ? [] : [maillonGoogle(options.googleEpuise)]),
+          ]);
         case "capture.journaliserAgent":
           return r("run");
         case "conversations.ouvrirNouvelle": {
@@ -809,5 +831,89 @@ describe("DeepSeek répond dans la même boucle d'outils que Claude", () => {
       },
     });
     assert.equal(fin.mesure.repli, "arret");
+  });
+});
+
+/* ------------------------------------- Google, troisième, dans la même boucle -- */
+
+describe("Google répond quand Claude et DeepSeek ne le peuvent pas", () => {
+  const quiTombe = (nom: string, appeles: string[]): ClientEnFlux =>
+    async function* () {
+      appeles.push(nom);
+      yield* [];
+      throw new Error(`${nom} en panne`);
+    };
+  const quiRepond = (nom: string, appeles: string[]): ClientEnFlux =>
+    async function* (requete) {
+      appeles.push(`${nom}:${String(requete["model"])}`);
+      yield* claudeQuiDit("Bonjour, que puis-je pour vous ?")(requete);
+    };
+  const pasDeRepli = () => {
+    throw new Error("l'ancienne conversation ne devait pas être appelée");
+  };
+
+  it("les deux tombent avant leur premier mot : Google reprend, sur le même fil", async () => {
+    const { api, fils } = dossierFictif({ googleEpuise: false });
+    const appeles: string[] = [];
+    const { fin } = await rejouer(api, {
+      claude: quiTombe("claude", appeles),
+      deepseek: quiTombe("deepseek", appeles),
+      gemini: (acces) => {
+        assert.deepEqual(acces.acces, { acces: "gcp" });
+        return quiRepond("google", appeles);
+      },
+      conseil: pasDeConseil,
+      repli: pasDeRepli,
+    });
+    assert.deepEqual(appeles, ["claude", "deepseek", "google:gemini-essai"]);
+    assert.equal(fin.mesure.repli, "gemini");
+    assert.equal(fin.mesure.motifDuRepli, "panne");
+    assert.match(fin.reponse, /Bonjour/);
+    assert.equal(fils.size, 1, "un seul fil, pas un par essai");
+  });
+
+  it("DeepSeek passe avant Google", async () => {
+    const { api } = dossierFictif({ anthropicEpuise: true, googleEpuise: false });
+    const appeles: string[] = [];
+    const { fin } = await rejouer(api, {
+      claude: pasDeClaude,
+      deepseek: quiRepond("deepseek", appeles),
+      gemini: () => quiRepond("google", appeles),
+      conseil: pasDeConseil,
+      repli: pasDeRepli,
+    });
+    assert.deepEqual(appeles, ["deepseek:deepseek-chat"]);
+    assert.equal(fin.mesure.repli, "deepseek");
+  });
+
+  it("les deux budgets épuisés : Google répond ; le sien aussi, c'est l'arrêt", async () => {
+    for (const googleEpuise of [false, true]) {
+      const { api } = dossierFictif({ anthropicEpuise: true, deepseekEpuise: true, googleEpuise });
+      const appeles: string[] = [];
+      const { fin } = await rejouer(api, {
+        claude: pasDeClaude,
+        deepseek: quiRepond("deepseek", appeles),
+        gemini: () => quiRepond("google", appeles),
+        conseil: pasDeConseil,
+        repli: pasDeRepli,
+      });
+      assert.deepEqual(appeles, googleEpuise ? [] : ["google:gemini-essai"]);
+      assert.equal(fin.mesure.repli, googleEpuise ? "arret" : "gemini");
+    }
+  });
+
+  it("les trois tombent : la conversation finit, sans tourner en rond", async () => {
+    const { api } = dossierFictif({ googleEpuise: false });
+    const appeles: string[] = [];
+    const { evenements } = await rejouer(api, {
+      claude: quiTombe("claude", appeles),
+      deepseek: quiTombe("deepseek", appeles),
+      gemini: () => quiTombe("google", appeles),
+      conseil: pasDeConseil,
+      repli: pasDeRepli,
+    });
+    assert.deepEqual(appeles, ["claude", "deepseek", "google"]);
+    assert.equal(evenements.at(-1)!.type, "fin");
+    assert.doesNotMatch(JSON.stringify(evenements), /google|gemini|deepseek|claude/i);
   });
 });
