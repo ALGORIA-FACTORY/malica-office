@@ -8,7 +8,7 @@
  *   npm run test -w @malica/api -- src/malica/lecture/la-file-des-lectures-avance-seule.test.ts
  */
 import assert from "node:assert/strict";
-import { after, before, describe, it } from "node:test";
+import { after, afterEach, before, describe, it } from "node:test";
 import { setTimeout as attendre } from "node:timers/promises";
 
 import {
@@ -126,6 +126,20 @@ describe("la file des lectures avance seule", { skip: !BASE_CONFIGUREE }, () => 
     }
   });
 
+  /**
+   * Les serveurs d'une épreuve s'arrêtent avec elle. Un coureur redemande un travail APRÈS avoir
+   * inscrit le dernier : laissé en marche, il prend la pièce de l'épreuve suivante, et la lit.
+   */
+  const serveurs: ReturnType<typeof creerLesCoureurs>[] = [];
+  function unServeur(lire: Parameters<typeof creerLesCoureurs>[0]) {
+    const c = creerLesCoureurs(lire);
+    serveurs.push(c);
+    return c;
+  }
+  afterEach(async () => {
+    await Promise.all(serveurs.splice(0).map((c) => c.arreter(5_000)));
+  });
+
   async function enFile(
     qui: Personne = "amel",
     chez: SocieteDEssai = s,
@@ -188,7 +202,7 @@ describe("la file des lectures avance seule", { skip: !BASE_CONFIGUREE }, () => 
     const pieces: string[] = [];
     for (let i = 0; i < 30; i += 1) pieces.push(await enFile());
     const lues: string[] = [];
-    const c = creerLesCoureurs(async (_api, piece) => void lues.push(piece));
+    const c = unServeur(async (_api, piece) => void lues.push(piece));
     // Les 30 demandes arrivent avant que la première lecture soit finie.
     for (const p of pieces) c.reveiller(s.pme, s.gens.amel.id, p);
 
@@ -199,7 +213,7 @@ describe("la file des lectures avance seule", { skip: !BASE_CONFIGUREE }, () => 
   it("une demande reçue pendant qu'un coureur tourne est servie, sous sa propre identité", async () => {
     const deSonia = await enFile("sonia");
     let pieceDeSami = "";
-    const c = creerLesCoureurs(async (_api, piece) => {
+    const c = unServeur(async (_api, piece) => {
       // Sami dépose une pièce personnelle pendant la lecture de Sonia, qui ne la voit pas.
       if (piece !== deSonia) return;
       pieceDeSami = await enFile("sami", s, "personnel");
@@ -224,7 +238,7 @@ describe("la file des lectures avance seule", { skip: !BASE_CONFIGUREE }, () => 
     const ordre: string[] = [];
     let enCours = 0;
     let auPlus = 0;
-    const c = creerLesCoureurs(async (_api, piece) => {
+    const c = unServeur(async (_api, piece) => {
       enCours += 1;
       auPlus = Math.max(auPlus, enCours);
       await attendre(150);
@@ -241,7 +255,7 @@ describe("la file des lectures avance seule", { skip: !BASE_CONFIGUREE }, () => 
   it("une panne passagère repart seule : le balayage la reprend après son repli", async () => {
     const piece = await enFile();
     let essais = 0;
-    const c = creerLesCoureurs(async () => {
+    const c = unServeur(async () => {
       essais += 1;
       if (essais === 1) throw new PanneFournisseur("lecture.lecteur_indisponible : saturé");
     });
@@ -270,7 +284,7 @@ describe("la file des lectures avance seule", { skip: !BASE_CONFIGUREE }, () => 
     );
     await jusquA(async () => (await etat(piece)).etat === "en_cours", "la prise");
     await vieillir(piece, 901);
-    await balayer(creerLesCoureurs(async () => undefined));
+    await balayer(unServeur(async () => undefined));
     await jusquA(async () => (await etat(piece)).etat === "termine", "la reprise");
   });
 
@@ -279,14 +293,14 @@ describe("la file des lectures avance seule", { skip: !BASE_CONFIGUREE }, () => 
     for (let i = 0; i < 12; i += 1) pieces.push(await enFile());
     const lues: string[] = [];
     const parServeur = [0, 0];
-    const serveurs = [0, 1].map((n) =>
-      creerLesCoureurs(async (_api, piece) => {
+    const deux = [0, 1].map((n) =>
+      unServeur(async (_api, piece) => {
         lues.push(piece);
         parServeur[n]! += 1;
         await attendre(40);
       }),
     );
-    await Promise.all(serveurs.map((c) => balayer(c)));
+    await Promise.all(deux.map((c) => balayer(c)));
     await jusquA(async () => (await finies(pieces)) === 12, "12 lectures");
     assert.deepEqual([...lues].sort(), [...pieces].sort(), "aucune lecture en double");
     assert.ok(parServeur[0]! > 0 && parServeur[1]! > 0, "les deux ont travaillé");
@@ -296,6 +310,7 @@ describe("la file des lectures avance seule", { skip: !BASE_CONFIGUREE }, () => 
   it("à l'arrêt, une lecture qui ne finit pas est rendue à la file, une autre finit", async () => {
     const lente = await enFile();
     let commencee = false;
+    // Sans `unServeur` : cette lecture ne finit jamais, l'épreuve l'arrête elle-même.
     const c = creerLesCoureurs(() => {
       commencee = true;
       return new Promise<void>(() => undefined);
@@ -312,7 +327,7 @@ describe("la file des lectures avance seule", { skip: !BASE_CONFIGUREE }, () => 
     await attendre(200);
     assert.equal((await etat(apres)).etat, "a_faire", "un serveur qui s'arrête ne prend plus rien");
 
-    const rapide = creerLesCoureurs(() => attendre(200));
+    const rapide = unServeur(() => attendre(200));
     rapide.reveiller(s.pme, s.gens.amel.id, apres);
     await jusquA(async () => (await etat(apres)).etat === "en_cours", "la lecture rapide");
     assert.equal(await rapide.arreter(5_000), 0);
@@ -339,7 +354,7 @@ describe("la file des lectures avance seule", { skip: !BASE_CONFIGUREE }, () => 
     await s.admin.query(`
       create trigger panne_d_essai before insert on capture.champs_lus
         for each row when (new.piece_id = '${piece}') execute function capture.panne_d_essai()`);
-    const c = creerLesCoureurs(lireVraiment);
+    const c = unServeur(lireVraiment);
     try {
       c.reveiller(s.pme, s.gens.amel.id, piece);
       await jusquA(async () => (await etat(piece)).tentatives === 1, "la prise");
@@ -365,7 +380,7 @@ describe("la file des lectures avance seule", { skip: !BASE_CONFIGUREE }, () => 
   it("une reprise après une lecture déjà persistée la juge, sans la relire ni la refuser", async () => {
     const piece = await enFile();
     let appels = 0;
-    const c = creerLesCoureurs(async (api, id) => {
+    const c = unServeur(async (api, id) => {
       appels += 1;
       await lireVraiment(api, id);
       // Le serveur est tombé après la persistance, avant d'inscrire l'issue.
@@ -431,7 +446,7 @@ describe("la file des lectures avance seule", { skip: !BASE_CONFIGUREE }, () => 
     );
     assert.equal(apres[0]!.n, "0");
     // Le travail n'est pas perdu : un membre qui voit la pièce le prend à sa demande.
-    const c = creerLesCoureurs(async () => undefined);
+    const c = unServeur(async () => undefined);
     c.reveiller(s.pme, s.gens.amel.id, null);
     await jusquA(async () => (await etat(piece)).etat === "termine", "reprise par Amel");
   });
