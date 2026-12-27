@@ -779,7 +779,10 @@ export const corpus = {
     );
 
     const liensMax = Math.max(Math.trunc(input.liensMax ?? 0), 0);
-    const passages = remettreEnEntier(rows, partDesPassages(input.caracteresMax, nb, liensMax));
+    const passages = remettreEnEntier(
+      dansLeDossier(rows, input.caracteresMax),
+      partDesPassages(input.caracteresMax, nb, liensMax),
+    );
     if (!input.jurisdiction || passages.length === 0) return passages;
     return suivreLesLiens(db, {
       passages,
@@ -821,6 +824,17 @@ const longueur = (passages: readonly PassageTrouve[]) =>
 /** La part du dossier qui revient aux passages trouvés ; le reste est aux textes liés. */
 const partDesPassages = (caracteresMax: number | undefined, nb: number, liensMax: number) =>
   ((caracteresMax ?? 0) * nb) / (nb + liensMax);
+
+/**
+ * Les extraits qui tiennent dans le dossier, le meilleur d'abord ; le premier entre toujours. La
+ * borne est celle du dossier entier : un texte trouvé passe avant un texte lié.
+ */
+function dansLeDossier<R extends Record<string, unknown>>(rows: R[], max: number | undefined): R[] {
+  if (max === undefined) return rows;
+  let total = 0;
+  const trop = rows.findIndex((r, i) => (total += String(r["texte"] ?? "").length) > max && i > 0);
+  return trop < 0 ? rows : rows.slice(0, trop);
+}
 
 /**
  * L'ARTICLE ENTIER D'ABORD. Un article se lit avec ses exceptions, et l'exception est souvent dans

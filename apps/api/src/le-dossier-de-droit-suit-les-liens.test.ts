@@ -208,6 +208,21 @@ describe("le dossier de droit", { skip: !ADRESSE }, () => {
     assert.equal(serre?.entier, false);
   });
 
+  it("les extraits aussi tiennent dans la longueur réglée ; le meilleur entre toujours", async () => {
+    const longueur = (ps: Awaited<ReturnType<typeof chercher>>) =>
+      ps.reduce((n, p) => n + p.texte.length, 0);
+    const mots = ["zythomachie"];
+    const large = await chercher(mots, { liensMax: 0 });
+    assert.ok(large.length > 1);
+    const serre = await chercher(mots, { liensMax: 0, caracteresMax: 1 });
+    assert.equal(serre.length, 1);
+    assert.equal(serre[0]!.numero, large[0]!.numero);
+    const max = longueur(large.slice(0, 1)) + 1;
+    const juste = await chercher(mots, { liensMax: 0, caracteresMax: max });
+    assert.equal(juste.length, 1);
+    assert.ok(longueur(juste) <= max);
+  });
+
   it("un texte s'ouvre en entier, partie par partie, sans rien perdre", async () => {
     const lire = (partie: number) =>
       corpus.ouvrirLeTexte(db as unknown as Parameters<typeof corpus.ouvrirLeTexte>[0], {

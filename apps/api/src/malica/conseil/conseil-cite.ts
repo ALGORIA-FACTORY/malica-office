@@ -179,6 +179,9 @@ export const JURIDICTION_ABSENTE = "conseil.cite.juridiction_absente";
 
 const USAGE_NUL: UsageDeLAppel = { entree: 0, sortie: 0, cacheLu: 0, cacheEcrit: 0 };
 
+const coutArrondi = (cout: number | null) =>
+  cout === null ? null : Math.round(cout * 1_000_000) / 1_000_000;
+
 /** Un texte sans ordre de lecture en base se lit après tous les autres. */
 export function dansLOrdreDeLecture<P extends { ordreDeLecture?: number | null }>(
   passages: readonly P[],
@@ -404,7 +407,21 @@ export async function conseilCite(
     motifDEscalade = vide ? "reponse_vide" : "refus_relu";
     escalade = true;
     modele = reglage.modele_difficile;
-    const second = await appeler(modele);
+    let second: typeof appel;
+    try {
+      second = await appeler(modele);
+    } catch (e) {
+      if (!deps.rendreLesPassages) throw e;
+      // La relecture est tombée : le dossier part quand même, et le premier appel reste payé.
+      return {
+        ...sansModele,
+        textesRemis: textesRemis(blocs, index),
+        usage,
+        coutUsd: coutArrondi(coutTotal),
+        latencyMs: latence,
+        escalade,
+      };
+    }
     coutTotal = coutTotal === null || second.cout === null ? null : coutTotal + second.cout;
     latence += second.envoi.latencyMs;
     usage = {
@@ -439,7 +456,7 @@ export async function conseilCite(
     difficile: choix.difficile || escalade,
     motifDifficulte: motifDEscalade ?? choix.motif,
     usage,
-    coutUsd: coutTotal === null ? null : Math.round(coutTotal * 1_000_000) / 1_000_000,
+    coutUsd: coutArrondi(coutTotal),
     latencyMs: latence,
     citationsRejetees: lu.citationsRejetees,
     nonCitees: lu.nonCitees,
