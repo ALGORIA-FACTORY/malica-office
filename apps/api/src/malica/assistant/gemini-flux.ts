@@ -184,8 +184,7 @@ class FluxDeGemini {
         code === 429 || code >= 500,
       );
     }
-    if (m.promptFeedback?.blockReason)
-      throw new ErreurDeFlux(`Gemini a refusé : ${m.promptFeedback.blockReason}`, 422, false);
+    if (m.promptFeedback?.blockReason) this.fin = m.promptFeedback.blockReason;
 
     const u = m.usageMetadata;
     this.usage.entree = Math.max(this.usage.entree, u?.promptTokenCount ?? 0);
@@ -217,13 +216,26 @@ class FluxDeGemini {
     return sortie;
   }
 
-  /** Le flux est épuisé : la raison d'arrêt, dans les mots de Claude. */
+  /**
+   * Coupé avant sa fin, refusé, ou un appel d'outil mal formé : ce n'est pas une réponse. L'erreur se
+   * lève après les derniers événements, pour que les jetons d'un refus se comptent aussi.
+   */
+  panne(): ErreurDeFlux | null {
+    if (this.fin === "STOP" || this.fin === "MAX_TOKENS") return null;
+    return this.fin
+      ? new ErreurDeFlux(`Gemini a refusé : ${this.fin}`, 422, false)
+      : new ErreurDeFlux("Gemini : flux interrompu", 502, true);
+  }
+
+  /** Le flux est épuisé : la raison d'arrêt, dans les mots de Claude. Sans elle, il est coupé. */
   finir(): EvenementClaude[] {
-    // Coupé avant sa fin, refusé, ou un appel d'outil mal formé : ce n'est pas une réponse.
-    if (this.fin !== "STOP" && this.fin !== "MAX_TOKENS")
-      throw new ErreurDeFlux(`Gemini s'est arrêté : ${this.fin ?? "flux interrompu"}`, 502, true);
-    const raison =
-      this.fin === "MAX_TOKENS" ? "max_tokens" : this.outilAppele ? "tool_use" : "end_turn";
+    const raison = this.panne()
+      ? this.fin && "refusal"
+      : this.fin === "MAX_TOKENS"
+        ? "max_tokens"
+        : this.outilAppele
+          ? "tool_use"
+          : "end_turn";
     return [
       ...this.fermerLeTexte(),
       {
@@ -333,5 +345,7 @@ export function clientGeminiEnFlux(input: {
     for await (const morceau of lireLeFluxSSE<MorceauDeGemini>(res.body))
       for (const ev of flux.recevoir(morceau)) yield* traducteur.recevoir(ev);
     for (const ev of flux.finir()) yield* traducteur.recevoir(ev);
+    const panne = flux.panne();
+    if (panne) throw panne;
   };
 }

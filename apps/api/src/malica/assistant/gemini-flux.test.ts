@@ -54,7 +54,7 @@ function monter(...reponses: Array<() => Response>) {
     }
     return { evs, message: assembleur.message() };
   };
-  return { appeler, envois };
+  return { appeler, client, envois };
 }
 
 const OUTILS = [
@@ -264,6 +264,16 @@ describe("une panne de Gemini se dit, et n'est jamais une réponse", () => {
       const { appeler } = monter(reponse);
       await assert.rejects(appeler(REQUETE), (e: Error) => attendu.test(e.message));
     });
+
+  it("un refus se paie : ses jetons arrivent avant l'erreur", async () => {
+    const { client } = monter(() => sse(parties([], "SAFETY")));
+    const assembleur = new Assembleur();
+    await assert.rejects(async () => {
+      for await (const ev of client(REQUETE)) assembleur.recevoir(ev);
+    }, /refusé : SAFETY/);
+    const { usage, stopReason } = assembleur.message();
+    assert.deepEqual([usage.entree, usage.sortie, stopReason], [100, 27, "refusal"]);
+  });
 
   it("sans accès, rien ne part", async () => {
     let appels = 0;
