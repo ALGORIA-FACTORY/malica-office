@@ -6,7 +6,6 @@
  * montants déposés, son PDF, et se rectifie.
  */
 import type { DeclarationDeTva, Echeance } from "@malica/socle/ports/repositories";
-import { useQuery } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { useId, useState } from "react";
 
