@@ -161,6 +161,15 @@ describe("la comptabilité prend la TVA d'une pièce", { skip: !BASE_CONFIGUREE 
     assert.equal((await s.caseDe(achat))!.figee, M1);
     await refuse(s.prendre(achat, null), "refus.tva.piece_declaree");
 
+    // Un envoi rejoué ne revérifie pas une liste déjà reçue.
+    const rejoue = await essais.admin.query(
+      `insert into collab.depots_recus (depot_id, tenant_id)
+       select r.depot_id, r.tenant_id from collab.depots_recus r where r.tenant_id = $1
+       on conflict (depot_id) do nothing`,
+      [s.pme],
+    );
+    assert.equal(rejoue.rowCount, 0);
+
     const oublie = await s.inscrite("facture_achat", AVANT.le);
     assert.equal((await s.caseDe(oublie))!.defaut, M2);
     await refuse(s.prendre(oublie, M1), "refus.tva.mois_declare");

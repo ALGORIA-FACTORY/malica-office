@@ -704,6 +704,10 @@ declare
   v_mois   text;
   v_pieces uuid[];
 begin
+  -- Un envoi rejoué : la liste a été vérifiée à la première réception.
+  if exists (select 1 from collab.depots_recus r where r.depot_id = new.depot_id) then
+    return new;
+  end if;
   select e.period, array(select x.piece_id from schedule.declarations_tva_pieces x
                           where x.declaration_id = d.id)
     into v_mois, v_pieces
