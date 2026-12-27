@@ -50,8 +50,8 @@ export interface MessageDuFil {
   sources: SourceDeLAssistant[] | null;
   /** Les actions que la réponse proposait ; nul s'il n'y en avait aucune. */
   propositions: PropositionDAction[] | null;
-  /** Les clients d'une comptabilité dont la réponse tient quelque chose ; nul s'il n'y en a aucun. */
-  clients: string[] | null;
+  /** Les clients d'une comptabilité dont la réponse tient quelque chose ; absent s'il n'y en a aucun. */
+  clients?: string[];
   /** Les blocs que la réponse montrait ; nul s'il n'y en avait aucun. */
   blocs: BlocDeReponse[] | null;
 }
@@ -72,11 +72,12 @@ const estLaMarque = (s: unknown): s is MarqueDesClients =>
 const PLAFOND_LISTE = 60;
 
 function sourcesEtClients(rangees: unknown): Pick<MessageDuFil, "sources" | "clients"> {
-  if (!Array.isArray(rangees)) return { sources: null, clients: null };
+  if (!Array.isArray(rangees)) return { sources: null };
   const sources = rangees.filter((s) => !estLaMarque(s)) as SourceDeLAssistant[];
+  const marque = rangees.find(estLaMarque);
   return {
     sources: sources.length > 0 ? sources : null,
-    clients: rangees.find(estLaMarque)?.clients ?? null,
+    ...(marque ? { clients: marque.clients } : {}),
   };
 }
 
