@@ -14,9 +14,9 @@ import { createFileRoute, lazyRouteComponent, redirect } from "@tanstack/react-r
 import { COMMERCE } from "@/capabilities/coque";
 
 export const Route = createFileRoute("/_authenticated/pme/payer/$paiementId")({
+  staticData: { titre: "pme.payer.titre" },
   head: () => ({
     meta: [
-      { title: "Moyen de paiement — Malica Office" },
       { name: "description", content: "Choisir comment régler un paiement en ligne." },
       { property: "og:title", content: "Moyen de paiement — Malica Office" },
       { property: "og:type", content: "website" },

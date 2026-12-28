@@ -129,9 +129,9 @@ import { office } from "@/verticals/malica-office/composition";
 import { useRevenir } from "@/hooks/use-revenir";
 
 export const Route = createFileRoute("/_authenticated/pme/notifications")({
+  staticData: { titre: "pme.notifs.title" },
   head: () => ({
     meta: [
-      { title: "Notifications — Malica Office" },
       {
         name: "description",
         content:

@@ -40,9 +40,9 @@ import { office } from "@/verticals/malica-office/composition";
 import type { CollabRepository, PvChiffre, PvReunion } from "@malica/socle/ports/repositories";
 
 export const Route = createFileRoute("/_authenticated/cabinet/pv")({
+  staticData: { titre: "cab.nav.pv" },
   head: () => ({
     meta: [
-      { title: "PV de réunion — Malica Office" },
       {
         name: "description",
         content:

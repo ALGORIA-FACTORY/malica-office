@@ -952,6 +952,7 @@ export const fr = {
   "pme.vue.mois": "Mois",
   "pme.tva.source":
     "Chaque montant vient d'une pièce que votre comptable a prise en charge. Je ne calcule rien que je ne puisse citer.",
+  "titre.confidentialite": "Politique de confidentialité",
   "meta.pme.description":
     "Photographiez une facture, lisez-la avec citation de la zone source, envoyez-la à votre comptable et suivez la TVA de la période.",
   "meta.pme.titre": "Espace PME — Malica Office",
@@ -964,6 +965,7 @@ export const fr = {
     "Une pièce est partie avant que je note la date d'envoi : elle n'est dans aucun mois. À reprendre avec votre comptable.",
   "pme.tva.sansDate#other":
     "{count} pièces sont parties avant que je note la date d'envoi : elles ne sont dans aucun mois. À reprendre avec votre comptable.",
+  "pme.tva.titre": "Votre TVA",
   "pme.tva.period": "Période",
   "pme.tva.collectee": "TVA collectée",
   "pme.tva.deductible": "TVA déductible",

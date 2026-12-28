@@ -906,6 +906,7 @@ export const en: Dict = {
   "pme.vue.mois": "Month",
   "pme.tva.source":
     "Every amount comes from a document your accountant took in charge. I compute nothing I cannot cite.",
+  "titre.confidentialite": "Privacy policy",
   "meta.pme.description":
     "Photograph an invoice, read it with the source area cited, send it to your accountant and follow the period's VAT.",
   "meta.pme.titre": "SME space — Malica Office",
@@ -918,6 +919,7 @@ export const en: Dict = {
     "One document went out before I recorded the send date: it is in no month. To be sorted out with your accountant.",
   "pme.tva.sansDate#other":
     "{count} documents went out before I recorded the send date: they are in no month. To be sorted out with your accountant.",
+  "pme.tva.titre": "Your VAT",
   "pme.tva.period": "Period",
   "pme.tva.collectee": "Output VAT",
   "pme.tva.deductible": "Input VAT",

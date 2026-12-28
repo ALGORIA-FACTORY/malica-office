@@ -43,6 +43,7 @@ const ROLES_DE_L_EQUIPE: ReadonlyArray<readonly [string, MessageKey]> = [
 ];
 
 export const Route = createFileRoute("/_authenticated/cabinet/equipe")({
+  staticData: { titre: "cab.nav.equipe" },
   component: CabinetEquipe,
 });
 

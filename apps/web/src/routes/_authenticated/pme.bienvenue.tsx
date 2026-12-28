@@ -24,9 +24,9 @@ import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { office } from "@/verticals/malica-office/composition";
 
 export const Route = createFileRoute("/_authenticated/pme/bienvenue")({
+  staticData: { titre: "pme.bienvenue.barre" },
   head: () => ({
     meta: [
-      { title: "Votre société — Malica Office" },
       {
         name: "description",
         content: "Votre matricule fiscal, à confirmer avant qu'il ne bouge plus.",

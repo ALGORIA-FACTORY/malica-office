@@ -140,9 +140,9 @@ import {
 import { estUnIdentifiant } from "@/lib/identifiant";
 
 export const Route = createFileRoute("/_authenticated/pme/piece/$pieceId")({
+  staticData: { titre: "pme.piece.title" },
   head: () => ({
     meta: [
-      { title: "Ma pièce — Malica Office" },
       {
         name: "description",
         content:

@@ -50,9 +50,9 @@ import { office } from "@/verticals/malica-office/composition";
 import type { ClientSummary } from "@malica/socle/ports/repositories";
 
 export const Route = createFileRoute("/_authenticated/cabinet/clients")({
+  staticData: { titre: "cab.nav.clients" },
   head: () => ({
     meta: [
-      { title: "Clients de la comptabilité — Malica Office" },
       {
         name: "description",
         content:

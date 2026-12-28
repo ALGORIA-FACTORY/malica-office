@@ -51,9 +51,9 @@ import {
 } from "@malica/socle/engines/immo/amortissement";
 
 export const Route = createFileRoute("/_authenticated/cabinet/immobilisations")({
+  staticData: { titre: "cab.nav.immo" },
   head: () => ({
     meta: [
-      { title: "Immobilisations — Malica Office" },
       {
         name: "description",
         content:

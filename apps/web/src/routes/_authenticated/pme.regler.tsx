@@ -32,9 +32,9 @@ import { useMonCabinet } from "@/hooks/use-mon-cabinet";
 import { useRevenir } from "@/hooks/use-revenir";
 
 export const Route = createFileRoute("/_authenticated/pme/regler")({
+  staticData: { titre: "pme.regler.barre" },
   head: () => ({
     meta: [
-      { title: "Ma comptabilité — Malica Office" },
       {
         name: "description",
         content: "Ce que votre comptable vous a retourné, ce qu'il vous a répondu, et pourquoi.",

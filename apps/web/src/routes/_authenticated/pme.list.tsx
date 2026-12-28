@@ -58,9 +58,9 @@ import { useDestinationDeLEnvoi } from "@/hooks/use-destination-de-l-envoi";
 import { useEnvoyerEnLot } from "@/hooks/use-gestes-du-circuit";
 
 export const Route = createFileRoute("/_authenticated/pme/list")({
+  staticData: { titre: "pme.home.bibliotheque" },
   head: () => ({
     meta: [
-      { title: "Bibliothèque — Malica Office" },
       {
         name: "description",
         content: "Ce que Malica a lu et classé, par dossier, par siège et par mois.",

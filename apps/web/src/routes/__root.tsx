@@ -22,6 +22,8 @@ import { VerrouDeLApp } from "@/components/malica/verrou-de-l-app";
 import { LienDEvitement } from "@/components/malica/lien-d-evitement";
 import { useLienDApp } from "@/hooks/use-lien-d-app";
 import { I18nProvider } from "@/i18n";
+import { libelleHorsArbre } from "@/i18n/dictionnaires";
+import { titreDeLaPage, useTitreDeLaPage } from "@/i18n/titre-de-la-page";
 import { SECOURS, type LangueDeSecours } from "@/lib/error-page";
 import { installerJournalAtelier, noterAuJournal } from "@/lib/journal-atelier";
 import { rapporterPlantage } from "@/lib/rapport-plantage";
@@ -231,13 +233,13 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  head: () => ({
+  head: ({ matches }) => ({
     meta: [
       { charSet: "utf-8" },
       // `viewport-fit=cover` : l'écran va jusqu'aux bords, et la zone sûre —
       // la barre de gestes d'Android — se gère par `env(safe-area-inset-*)`.
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
-      { title: "Malica Office" },
+      { title: titreDeLaPage(matches, libelleHorsArbre) },
       {
         name: "description",
         content:
@@ -335,6 +337,12 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+/** Sous le fournisseur de traductions : le titre suit la langue affichée. */
+function TitreDeLOnglet() {
+  useTitreDeLaPage();
+  return null;
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
@@ -423,6 +431,7 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <I18nProvider>
+        <TitreDeLOnglet />
         {/* Le premier arrêt de chaque page : passer la navigation (recette H-10). */}
         <LienDEvitement />
         <GardeDeVersion>

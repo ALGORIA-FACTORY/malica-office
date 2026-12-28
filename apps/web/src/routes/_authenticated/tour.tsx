@@ -29,6 +29,7 @@ import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 
 export const Route = createFileRoute("/_authenticated/tour")({
+  staticData: { titre: "tour.titre" },
   // La tour est un poste de travail, et elle lit le commerce (abonnements,
   // factures) : pas dans l'application Android (`COMMERCE`). Une adresse
   // tapée dans la coque ramène au portail.

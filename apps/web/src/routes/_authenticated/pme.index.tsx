@@ -78,9 +78,9 @@ import { dossierDeLaPiece } from "@/lib/dossiers";
 import type { PieceLue } from "@malica/socle/ports/repositories";
 
 export const Route = createFileRoute("/_authenticated/pme/")({
+  staticData: { titre: "pme.nav.home" },
   head: () => ({
     meta: [
-      { title: "Espace société — Malica Office" },
       {
         name: "description",
         content: "Ce que Malica a préparé : la TVA récupérée, le résultat, ce qui attend.",

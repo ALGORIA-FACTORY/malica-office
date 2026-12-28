@@ -54,9 +54,9 @@ import {
 const SENS = { entree: "cab.stocks.sens.entree", sortie: "cab.stocks.sens.sortie" } as const;
 
 export const Route = createFileRoute("/_authenticated/cabinet/stocks")({
+  staticData: { titre: "cab.nav.stocks" },
   head: () => ({
     meta: [
-      { title: "Stocks — Malica Office" },
       {
         name: "description",
         content:

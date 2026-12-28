@@ -14,6 +14,7 @@ import { EnTeteDeLaTour } from "@/components/malica/tour/ui";
 import { useI18n } from "@/i18n";
 
 export const Route = createFileRoute("/_authenticated/tour/$section")({
+  staticData: { titre: "tour.titre" },
   beforeLoad: ({ params }) => {
     if (!estUneSection(params.section)) throw redirect({ to: "/tour/cabinets", replace: true });
   },

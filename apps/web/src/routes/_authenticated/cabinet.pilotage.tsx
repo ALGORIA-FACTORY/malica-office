@@ -41,6 +41,7 @@ import { santeDuMandat, tauxDeRetour } from "@/lib/pilotage";
 import { office } from "@/verticals/malica-office/composition";
 
 export const Route = createFileRoute("/_authenticated/cabinet/pilotage")({
+  staticData: { titre: "cab.nav.pilotage" },
   component: CabinetPilotage,
 });
 

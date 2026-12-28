@@ -78,9 +78,9 @@ import type {
 } from "@malica/socle/ports/repositories";
 
 export const Route = createFileRoute("/_authenticated/cabinet/lecteurs")({
+  staticData: { titre: "cab.nav.lecteurs" },
   head: () => ({
     meta: [
-      { title: "Lecteurs spécialisés — Malica Office" },
       {
         name: "description",
         content:

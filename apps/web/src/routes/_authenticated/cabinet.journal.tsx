@@ -25,9 +25,9 @@ import { office } from "@/verticals/malica-office/composition";
 import { estNul } from "@malica/socle/somme-decimale";
 
 export const Route = createFileRoute("/_authenticated/cabinet/journal")({
+  staticData: { titre: "cab.nav.journal" },
   head: () => ({
     meta: [
-      { title: "Journal du jour — Malica Office" },
       {
         name: "description",
         content: "Les écritures du jour d'un client, compte par compte, et leur équilibre.",

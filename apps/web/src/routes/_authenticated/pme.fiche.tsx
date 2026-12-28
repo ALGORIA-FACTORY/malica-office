@@ -40,9 +40,9 @@ import { visibiliteALaCapture } from "@/lib/visibilite-a-la-capture";
 import { codeDeLecture } from "@malica/socle/issue-de-lecture";
 
 export const Route = createFileRoute("/_authenticated/pme/fiche")({
+  staticData: { titre: "fiche.titre" },
   head: () => ({
     meta: [
-      { title: "Votre situation fiscale — Malica Office" },
       {
         name: "description",
         content:

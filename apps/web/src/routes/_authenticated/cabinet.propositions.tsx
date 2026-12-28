@@ -70,9 +70,9 @@ import type { CompteDuPlan, Ecriture, QueueItem } from "@malica/socle/ports/repo
 import { montantDeLaPiece, pileDe, totalDesPieces } from "@/lib/file-cabinet";
 
 export const Route = createFileRoute("/_authenticated/cabinet/propositions")({
+  staticData: { titre: "cab.nav.propositions" },
   head: () => ({
     meta: [
-      { title: "Propositions du Socle — Malica Office" },
       {
         name: "description",
         content:

@@ -33,9 +33,9 @@ import { computeChargesByFamille } from "@malica/socle/engines/charges/familles"
 import { useRevenir } from "@/hooks/use-revenir";
 
 export const Route = createFileRoute("/_authenticated/pme/charges")({
+  staticData: { titre: "pme.charges.title" },
   head: () => ({
     meta: [
-      { title: "Mes charges par famille — Malica Office" },
       {
         name: "description",
         content:

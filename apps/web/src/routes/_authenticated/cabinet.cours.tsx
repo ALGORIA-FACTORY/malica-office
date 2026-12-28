@@ -31,9 +31,9 @@ import { dateEnChiffres, montant } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 
 export const Route = createFileRoute("/_authenticated/cabinet/cours")({
+  staticData: { titre: "cab.cours.titre" },
   head: () => ({
     meta: [
-      { title: "Cours de change — comptabilité — Malica Office" },
       {
         name: "description",
         content: "Les cours de change que lisent les dossiers de la comptabilité.",

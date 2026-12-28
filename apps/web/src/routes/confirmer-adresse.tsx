@@ -17,6 +17,7 @@ import { EchecAuth } from "@malica/socle/ports/auth";
  * qu'une fois.
  */
 export const Route = createFileRoute("/confirmer-adresse")({
+  staticData: { titre: "adresse.page.titre" },
   // Le titre est celui de la racine (aucune langue figée) ; le secret ne part
   // jamais dans un Referer.
   head: () => ({

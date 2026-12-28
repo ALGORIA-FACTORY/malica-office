@@ -35,9 +35,9 @@ import { office } from "@/verticals/malica-office/composition";
 import type { Notification } from "@malica/socle/ports/repositories";
 
 export const Route = createFileRoute("/_authenticated/cabinet/notifications")({
+  staticData: { titre: "cab.nav.notifications" },
   head: () => ({
     meta: [
-      { title: "Notifications — comptabilité — Malica Office" },
       {
         name: "description",
         content: "Ce que les dossiers mandatés ont fait savoir à la comptabilité.",

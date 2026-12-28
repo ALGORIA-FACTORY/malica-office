@@ -18,9 +18,9 @@ import { useI18n } from "@/i18n";
  * `la-page-de-confidentialite.test.tsx` y veille.
  */
 export const Route = createFileRoute("/confidentialite")({
+  staticData: { titre: "titre.confidentialite" },
   head: () => ({
     meta: [
-      { title: "Politique de confidentialité — Malica Office" },
       {
         name: "description",
         content:

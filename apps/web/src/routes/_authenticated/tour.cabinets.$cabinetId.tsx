@@ -41,6 +41,7 @@ interface Recherche {
 }
 
 export const Route = createFileRoute("/_authenticated/tour/cabinets/$cabinetId")({
+  staticData: { titre: "tour.menu.cabinets" },
   validateSearch: (s: Record<string, unknown>): Recherche => ({
     ...(s["onglet"] === "bibliotheque" ? { onglet: "bibliotheque" as const } : {}),
     ...(s["vue"] === "cabinet" ? { vue: "cabinet" as const } : {}),

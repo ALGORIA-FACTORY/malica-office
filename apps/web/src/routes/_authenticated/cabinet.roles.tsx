@@ -30,6 +30,7 @@ import { roleDuCabinet } from "@/lib/role-lisible";
 import { office } from "@/verticals/malica-office/composition";
 
 export const Route = createFileRoute("/_authenticated/cabinet/roles")({
+  staticData: { titre: "cab.nav.roles" },
   component: CabinetRoles,
 });
 

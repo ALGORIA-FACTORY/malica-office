@@ -31,6 +31,7 @@ import { office } from "@/verticals/malica-office/composition";
 type Etape = "verifier" | "equipe" | "clients" | "pret";
 
 export const Route = createFileRoute("/_authenticated/cabinet/arrivee")({
+  staticData: { titre: "cab.mer.titre" },
   // « Inviter un collaborateur » (Mise en route d'Aujourd'hui) rouvre l'arrivée à l'étape Équipe,
   // comme le prototype.
   validateSearch: (s: Record<string, unknown>): { etape?: "equipe" } =>

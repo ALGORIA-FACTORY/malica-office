@@ -105,9 +105,9 @@ import type { ClientSummary, MonAcces, Organization } from "@malica/socle/ports/
 import { A_TRAITER } from "@malica/socle/statut-d-envoi";
 
 export const Route = createFileRoute("/_authenticated/cabinet")({
+  staticData: { titre: "espaces.comptabilite" },
   head: () => ({
     meta: [
-      { title: "Supervision comptabilité — Malica Office" },
       {
         name: "description",
         content:

@@ -24,9 +24,7 @@ import { usePiecesLues } from "@/hooks/use-pieces-lues";
 import { useRevenir } from "@/hooks/use-revenir";
 
 export const Route = createFileRoute("/_authenticated/pme/a-lire")({
-  head: () => ({
-    meta: [{ title: "À lire — Malica Office" }],
-  }),
+  staticData: { titre: "pme.aLire.titre" },
   component: ALire,
 });
 

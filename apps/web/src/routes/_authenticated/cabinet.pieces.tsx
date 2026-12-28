@@ -13,6 +13,7 @@ import { office } from "@/verticals/malica-office/composition";
 import { A_TRAITER } from "@malica/socle/statut-d-envoi";
 
 export const Route = createFileRoute("/_authenticated/cabinet/pieces")({
+  staticData: { titre: "cab.nav.pieces" },
   component: Pieces,
 });
 

@@ -323,10 +323,8 @@ describe("l'intégrité du code qui parle à la base", () => {
 
   it("aucun titre de page figé en français, hors de ceux qui restent nommés", () => {
     /*
-     * Le rendu serveur (TanStack Start) produit la tête de page avant que la
-     * langue choisie — rangée dans le navigateur — ne soit connue : un titre
-     * traduit dans `head()` différerait entre le serveur et l'hydratation.
-     * L'inventaire est tenu ici ; aucun titre figé de plus.
+     * Un titre se nomme par sa clé (`staticData: { titre }`), et se dit dans la
+     * langue choisie : `apps/web/src/i18n/titre-de-la-page.ts`.
      */
     const releve: string[] = [];
     for (const [fichier, texte] of TEXTES) {

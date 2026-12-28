@@ -53,13 +53,13 @@ const ONGLETS_DE_LA_FICHE: readonly OngletFiche[] = [
 ];
 
 export const Route = createFileRoute("/_authenticated/cabinet/dossier/$clientId")({
+  staticData: { titre: "cab.cli.onglet.dossier" },
   validateSearch: (s: Record<string, unknown>): { onglet?: OngletFiche } =>
     ONGLETS_DE_LA_FICHE.includes(s["onglet"] as OngletFiche)
       ? { onglet: s["onglet"] as OngletFiche }
       : {},
   head: () => ({
     meta: [
-      { title: "Dossier client — Malica Office" },
       {
         name: "description",
         content:

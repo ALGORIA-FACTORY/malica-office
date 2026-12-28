@@ -30,6 +30,7 @@ import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/tour/cabinets/")({
+  staticData: { titre: "tour.menu.cabinets" },
   component: LesCabinets,
 });
 

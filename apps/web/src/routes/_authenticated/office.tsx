@@ -34,9 +34,9 @@ import { compterLesMandatsActifs } from "@/lib/portefeuille-actif";
 import { office } from "@/verticals/malica-office/composition";
 
 export const Route = createFileRoute("/_authenticated/office")({
+  staticData: { titre: "espaces.vos" },
   head: () => ({
     meta: [
-      { title: "Vos espaces — Malica Office" },
       {
         name: "description",
         content: "Vos espaces Malica Office : votre société, votre comptabilité.",

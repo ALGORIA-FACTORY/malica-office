@@ -52,9 +52,9 @@ import type {
 } from "@malica/socle/ports/repositories";
 
 export const Route = createFileRoute("/_authenticated/cabinet/plan")({
+  staticData: { titre: "cab.nav.plan" },
   head: () => ({
     meta: [
-      { title: "Plan comptable — Malica Office" },
       {
         name: "description",
         content:

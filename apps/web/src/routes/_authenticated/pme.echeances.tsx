@@ -25,9 +25,9 @@ import { office } from "@/verticals/malica-office/composition";
 import { useRevenir } from "@/hooks/use-revenir";
 
 export const Route = createFileRoute("/_authenticated/pme/echeances")({
+  staticData: { titre: "pme.nav.echeances" },
   head: () => ({
     meta: [
-      { title: "Vos échéances — Malica Office" },
       {
         name: "description",
         content: "Les dates qui viennent, annoncées à l'avance, jamais à la dernière minute.",

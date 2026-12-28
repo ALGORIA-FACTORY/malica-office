@@ -35,9 +35,9 @@ import { ClasseurDesMois } from "@/components/malica/classeur-des-mois";
 import { useMoisDeLExercice } from "@/hooks/use-mois-de-l-exercice";
 
 export const Route = createFileRoute("/_authenticated/pme/tva")({
+  staticData: { titre: "pme.tva.titre" },
   head: () => ({
     meta: [
-      { title: "Votre TVA — Malica Office" },
       {
         name: "description",
         content: "Ce que vous encaissez, ce que vous récupérez, ce que vous reversez.",

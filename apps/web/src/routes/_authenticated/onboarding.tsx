@@ -42,9 +42,9 @@ import type { OrgKind, TelephoneExamine } from "@malica/socle/ports/repositories
 type Accueil = "email" | "google";
 
 export const Route = createFileRoute("/_authenticated/onboarding")({
+  staticData: { titre: "arrivee.societe.titre" },
   head: () => ({
     meta: [
-      { title: "Votre société — Malica Office" },
       {
         name: "description",
         content:
