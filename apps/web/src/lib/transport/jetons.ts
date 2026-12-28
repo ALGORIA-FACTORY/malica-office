@@ -1,8 +1,9 @@
 /**
  * Le coffre du jeton de rafraîchissement.
  *
- * Il ne garde qu'une chose : le jeton long, celui qui vaut trente jours et
- * qui tourne à chaque usage. Le jeton d'accès, lui, vit en mémoire dans le
+ * Il garde le jeton long, celui qui vaut trente jours et qui tourne à chaque
+ * usage, et le secret que l'appareil propose pour le tour suivant : la réponse
+ * du serveur peut se perdre. Le jeton d'accès, lui, vit en mémoire dans le
  * transport et n'atteint jamais un disque — au prochain démarrage, il se
  * réobtient en un aller-retour contre le jeton long.
  *
@@ -10,34 +11,62 @@
  * la page ne peut pas lire, et c'est mieux ainsi. Le coffre n'existe que dans
  * la coque, où le stockage appartient à l'application seule.
  *
- * Une interface, deux réalisations : la mémoire pour les épreuves et
- * l'aperçu dans Chrome, le stockage de la coque pour le téléphone. Le
- * transport ne sait pas laquelle il tient.
+ * Un coffre, posé sur un rangement : la mémoire pour les épreuves et le
+ * navigateur, le stockage de la page pour l'aperçu dans Chrome, celui de la
+ * coque pour le téléphone. Le transport ne sait pas lequel il tient.
  */
 
 export interface CoffreJetons {
   lire(): Promise<string | null>;
+  /** Un jeton neuf : le secret proposé pour l'obtenir n'a plus d'objet. */
   ecrire(jetonRafraichissement: string): Promise<void>;
+  /** Le secret proposé au serveur, tant que sa réponse n'est pas arrivée. */
+  lireProchain(): Promise<string | null>;
+  ecrireProchain(secret: string): Promise<void>;
   effacer(): Promise<void>;
 }
 
-/** Ne survit pas au rechargement : pour les épreuves, et pour l'aperçu. */
-export function coffreMemoire(initial: string | null = null): CoffreJetons {
-  let garde = initial;
+/** Où le coffre range : des chaînes, sous une clé. */
+interface Rangement {
+  lire(cle: string): Promise<string | null>;
+  ecrire(cle: string, valeur: string): Promise<void>;
+  effacer(cle: string): Promise<void>;
+}
+
+const CLE = "malica.jeton-long";
+const CLE_PROCHAIN = "malica.jeton-prochain";
+
+function coffreSur(rangement: Rangement): CoffreJetons {
   return {
-    async lire() {
-      return garde;
-    },
+    lire: () => rangement.lire(CLE),
     async ecrire(jeton) {
-      garde = jeton;
+      await rangement.ecrire(CLE, jeton);
+      await rangement.effacer(CLE_PROCHAIN);
     },
+    lireProchain: () => rangement.lire(CLE_PROCHAIN),
+    ecrireProchain: (secret) => rangement.ecrire(CLE_PROCHAIN, secret),
     async effacer() {
-      garde = null;
+      await rangement.effacer(CLE);
+      await rangement.effacer(CLE_PROCHAIN);
     },
   };
 }
 
-const CLE = "malica.jeton-long";
+/** Ne survit pas au rechargement : pour les épreuves, et pour le navigateur. */
+export function coffreMemoire(initial: string | null = null): CoffreJetons {
+  const garde = new Map<string, string>(initial === null ? [] : [[CLE, initial]]);
+  return coffreSur({
+    async lire(cle) {
+      return garde.get(cle) ?? null;
+    },
+    async ecrire(cle, valeur) {
+      garde.set(cle, valeur);
+    },
+    async effacer(cle) {
+      garde.delete(cle);
+    },
+  });
+}
 
 /**
  * Le stockage de l'application, sur l'appareil — ce que la coque garde pour
@@ -56,18 +85,18 @@ export function coffrePreferences(): CoffreJetons {
    * moment de s'en servir. `coffre-preferences.test.ts` tient ce piège.
    */
   const module = () => import("@capacitor/preferences");
-  return {
-    async lire() {
-      const { value } = await (await module()).Preferences.get({ key: CLE });
+  return coffreSur({
+    async lire(cle) {
+      const { value } = await (await module()).Preferences.get({ key: cle });
       return value;
     },
-    async ecrire(jeton) {
-      await (await module()).Preferences.set({ key: CLE, value: jeton });
+    async ecrire(cle, valeur) {
+      await (await module()).Preferences.set({ key: cle, value: valeur });
     },
-    async effacer() {
-      await (await module()).Preferences.remove({ key: CLE });
+    async effacer(cle) {
+      await (await module()).Preferences.remove({ key: cle });
     },
-  };
+  });
 }
 
 /**
@@ -78,27 +107,27 @@ export function coffrePreferences(): CoffreJetons {
  * portée du premier script serait une faute : ce coffre n'y est jamais monté.
  */
 export function coffreDuStockageLocal(): CoffreJetons {
-  return {
-    async lire() {
+  return coffreSur({
+    async lire(cle) {
       try {
-        return window.localStorage.getItem(CLE);
+        return window.localStorage.getItem(cle);
       } catch {
         return null;
       }
     },
-    async ecrire(jeton) {
+    async ecrire(cle, valeur) {
       try {
-        window.localStorage.setItem(CLE, jeton);
+        window.localStorage.setItem(cle, valeur);
       } catch {
         // Stockage inaccessible : la session vaudra le temps de la page.
       }
     },
-    async effacer() {
+    async effacer(cle) {
       try {
-        window.localStorage.removeItem(CLE);
+        window.localStorage.removeItem(cle);
       } catch {
         // Rien à effacer si rien ne s'écrit.
       }
     },
-  };
+  });
 }

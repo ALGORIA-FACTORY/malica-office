@@ -16,24 +16,28 @@ import { transport } from "@/lib/transport";
 import { ErreurReseau } from "@/lib/transport/erreurs";
 import { ecouterLaDeconnexion } from "@/lib/transport/etat";
 
-async function appeler(
+/**
+ * Le transport ne rejette que sur un échec réseau ou une version dépassée : ni
+ * l'un ni l'autre n'est un refus d'authentification.
+ */
+function direLEchec(erreur: unknown): never {
+  if (erreur instanceof ErreurReseau) {
+    throw new EchecAuth("reseau", "service d'authentification injoignable");
+  }
+  throw erreur;
+}
+
+function appeler(
   chemin: string,
   options: { methode: "GET" | "POST"; corps?: unknown },
 ): Promise<Response> {
-  try {
-    return await transport().appeler(chemin, {
+  return transport()
+    .appeler(chemin, {
       method: options.methode,
       headers: options.corps ? { "Content-Type": "application/json" } : {},
       ...(options.corps ? { body: JSON.stringify(options.corps) } : {}),
-    });
-  } catch (erreur) {
-    // Le transport ne rejette que sur un échec réseau ou une version dépassée :
-    // ni l'un ni l'autre n'est un refus d'authentification.
-    if (erreur instanceof ErreurReseau) {
-      throw new EchecAuth("reseau", "service d'authentification injoignable");
-    }
-    throw erreur;
-  }
+    })
+    .catch(direLEchec);
 }
 
 /**
@@ -105,7 +109,7 @@ async function lireLaSession(): Promise<Compte | null> {
   // réponse. Sans jeton long, il n'y a pas de session — inutile de demander.
   const t = transport();
   if (!t.porteUnJeton() && (await t.jetonLong())) {
-    return t.reprendreLaSession();
+    return t.reprendreLaSession().catch(direLEchec);
   }
   const reponse = await appeler("/auth/session", { methode: "GET" });
   if (reponse.status === 401) return null;

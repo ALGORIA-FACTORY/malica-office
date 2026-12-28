@@ -219,7 +219,7 @@ describe("reprendre une session au démarrage", () => {
   it("sans réseau : la session n'est pas finie, le coffre est gardé", async () => {
     const r = reseau(() => new TypeError("Failed to fetch"));
     const { t } = transportDe(true, r.fetch);
-    expect(await t.reprendreLaSession()).toBeNull();
+    await expect(t.reprendreLaSession()).rejects.toBeInstanceOf(ErreurReseau);
     expect(await t.jetonLong()).toBe("jeton-long-initial");
   });
 });

@@ -7,6 +7,15 @@
  * l'ancien, et le second, parti avec le même ancien, serait refusé — et
  * déconnecterait la personne sans raison. Une seule promesse partagée : les
  * autres l'attendent.
+ *
+ * Trois issues, et une seule finit la session : le refus du serveur (401), ou
+ * l'absence de jeton long. Un réseau coupé, une panne, trop de demandes, une
+ * réponse illisible disent « indisponible » : rien n'est perdu, on réessaiera.
+ *
+ * La réponse peut se perdre APRÈS que le serveur a tourné le jeton. L'appareil
+ * tire donc lui-même le secret suivant, le range, puis le propose avec la
+ * demande : si l'ancien est refusé ensuite, il présente celui-là, une fois,
+ * avant de conclure. L'ancien, lui, reste refusé.
  */
 import type { CoffreJetons } from "./jetons";
 
@@ -15,14 +24,28 @@ export interface Compte {
   email: string;
 }
 
-interface Rafraichissement {
-  jeton: string;
-  utilisateur: Compte;
-}
+type Reprise =
+  | { etat: "ouverte"; jeton: string; utilisateur: Compte }
+  /** Le serveur a refusé le jeton long, ou il n'y en a pas. */
+  | { etat: "finie" }
+  /** Le serveur n'a pas pu dire : la session tient, on réessaiera. */
+  | { etat: "indisponible" };
 
 export interface Rafraichisseur {
-  /** Un jeton d'accès neuf contre le jeton long du coffre, ou `null` si la session est finie. */
-  rafraichirUneFois(): Promise<Rafraichissement | null>;
+  /** Un jeton d'accès neuf contre le jeton long du coffre. */
+  rafraichirUneFois(): Promise<Reprise>;
+}
+
+const FINIE: Reprise = { etat: "finie" };
+const INDISPONIBLE: Reprise = { etat: "indisponible" };
+
+/** 32 octets en base64url : la forme des jetons longs du serveur. */
+function tirerUnSecret(): string {
+  const octets = crypto.getRandomValues(new Uint8Array(32));
+  return btoa(String.fromCharCode(...octets))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace("=", "");
 }
 
 export function creerRafraichisseur(deps: {
@@ -30,33 +53,48 @@ export function creerRafraichisseur(deps: {
   coffre: CoffreJetons;
   fetch: typeof fetch;
   versionClient: string;
+  /** Un 426 : demander la mise à jour, et lever. */
+  refuserLaVersion: (reponse: Response) => Promise<never>;
 }): Rafraichisseur {
-  let enVol: Promise<Rafraichissement | null> | null = null;
+  let enVol: Promise<Reprise> | null = null;
 
-  async function rafraichir(): Promise<Rafraichissement | null> {
-    const ancien = await deps.coffre.lire();
-    if (!ancien) return null;
-    let reponse: Response;
+  async function presenter(jeton: string, prochain: string): Promise<Response | null> {
     try {
-      reponse = await deps.fetch(`${deps.base}/auth/rafraichir`, {
+      return await deps.fetch(`${deps.base}/auth/rafraichir`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Malica-Client": deps.versionClient },
         credentials: "omit",
-        body: JSON.stringify({ jetonRafraichissement: ancien }),
+        body: JSON.stringify({ jetonRafraichissement: jeton, prochain }),
       });
     } catch {
-      // Réseau absent : la session n'est pas finie, elle est juste injoignable.
-      // On ne touche pas au coffre — au retour du réseau, on réessaiera.
       return null;
     }
-    if (!reponse.ok) return null;
-    const corps = (await reponse.json()) as {
+  }
+
+  async function rafraichir(dernierEssai = false): Promise<Reprise> {
+    const jeton = await deps.coffre.lire();
+    if (!jeton) return FINIE;
+    // Déjà proposé, sans réponse : le même repart, le serveur l'a peut-être pris.
+    const garde = await deps.coffre.lireProchain();
+    const prochain = garde && garde !== jeton ? garde : tirerUnSecret();
+    if (prochain !== garde) await deps.coffre.ecrireProchain(prochain);
+
+    const reponse = await presenter(jeton, prochain);
+    if (reponse?.status === 426) return deps.refuserLaVersion(reponse);
+    if (reponse?.status === 401) {
+      if (dernierEssai) return FINIE;
+      await deps.coffre.ecrire(prochain);
+      return rafraichir(true);
+    }
+    if (!reponse?.ok) return INDISPONIBLE;
+    const corps = (await reponse.json().catch(() => null)) as {
       jeton: string;
       jetonRafraichissement: string;
       utilisateur: Compte;
-    };
+    } | null;
+    if (!corps?.jeton || !corps.jetonRafraichissement) return INDISPONIBLE;
     await deps.coffre.ecrire(corps.jetonRafraichissement);
-    return { jeton: corps.jeton, utilisateur: corps.utilisateur };
+    return { etat: "ouverte", jeton: corps.jeton, utilisateur: corps.utilisateur };
   }
 
   return {

@@ -35,6 +35,7 @@ import {
   ouvrirUneSession,
   fermerLaSession,
   fermerToutesLesSessions,
+  FORME_DU_SECRET,
   organisations,
   rafraichir,
   reinitialiser,
@@ -493,12 +494,16 @@ app.post("/auth/google", limiteAuth, saisieValide(JetonGoogle), async (req, res,
 /**
  * Rafraîchir : un jeton long contre un jeton d'accès neuf — et un jeton long
  * neuf, l'ancien étant révoqué. Un jeton inconnu, expiré ou déjà tourné
- * reçoit le même 401, sans dire lequel.
+ * reçoit le même 401, sans dire lequel. `prochain`, facultatif : le secret
+ * suivant, tiré par l'appareil — une coque plus ancienne ne l'envoie pas.
  */
 app.post("/auth/rafraichir", limiteAuth, async (req, res, next) => {
   try {
     const saisie = z
-      .object({ jetonRafraichissement: z.string().min(16).max(200) })
+      .object({
+        jetonRafraichissement: z.string().min(16).max(200),
+        prochain: z.string().regex(FORME_DU_SECRET).optional(),
+      })
       .safeParse(req.body);
     if (!saisie.success) {
       res.status(400).json({ erreur: "saisie invalide" });
@@ -507,7 +512,11 @@ app.post("/auth/rafraichir", limiteAuth, async (req, res, next) => {
     const appareil = req.clientDeclare
       ? `${req.clientDeclare.nom}/${req.clientDeclare.version}`
       : null;
-    const tourne = await rafraichir(saisie.data.jetonRafraichissement, appareil);
+    const tourne = await rafraichir(
+      saisie.data.jetonRafraichissement,
+      appareil,
+      saisie.data.prochain,
+    );
     if (!tourne) {
       res.status(401).json({ erreur: "jeton de rafraîchissement invalide" });
       return;
