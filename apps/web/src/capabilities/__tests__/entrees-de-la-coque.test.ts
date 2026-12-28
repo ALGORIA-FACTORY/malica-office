@@ -77,6 +77,7 @@ vi.mock("@capacitor/app", () => ({
   },
 }));
 
+let memoire: Record<string, string> = {};
 const global = globalThis as { Capacitor?: unknown; fetch: typeof fetch };
 const attendre = () => new Promise((r) => setTimeout(r, 0));
 
@@ -95,9 +96,15 @@ describe("les entrées de la coque Android", () => {
     Object.assign(magasin, { info: null, etat: null, demarre: 0, termine: 0, pause: null });
     liens.lancement = undefined;
     liens.auditeur = null;
+    memoire = {};
+    vi.stubGlobal("sessionStorage", {
+      getItem: (cle: string) => memoire[cle] ?? null,
+      setItem: (cle: string, valeur: string) => void (memoire[cle] = valeur),
+    });
   });
   afterEach(() => {
     delete global.Capacitor;
+    vi.unstubAllGlobals();
     global.fetch = fetchDOrigine;
   });
 
@@ -199,6 +206,22 @@ describe("les entrées de la coque Android", () => {
     await attendre();
     liens.auditeur?.({ url: "https://pilote.example.test/pme/achats#haut" });
     expect(chemins).toEqual(["/invitation?jeton=abc", "/pme/achats#haut"]);
+    vi.unstubAllEnvs();
+  });
+
+  it("le lien qui a lancé l'app n'est pas relu quand la page se recharge", async () => {
+    vi.stubEnv("VITE_API_URL", "https://pilote.example.test");
+    liens.lancement = { url: "https://pilote.example.test/pme" };
+    const chemins: string[] = [];
+    // Deux chargements de la page dans la même ouverture : Android rend le même lien.
+    for (let i = 0; i < 2; i++) {
+      (await pontNatif()).entrees.surLien((c) => chemins.push(c));
+      await attendre();
+      await attendre();
+    }
+    expect(chemins).toEqual(["/pme"]);
+    // Il ne reste sur l'appareil qu'une marque : le lien peut porter un secret.
+    expect(JSON.stringify(Object.values(memoire))).not.toContain("pilote.example.test");
     vi.unstubAllEnvs();
   });
 

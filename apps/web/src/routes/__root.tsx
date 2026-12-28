@@ -19,6 +19,7 @@ import { COULEUR_DE_FOND, useApparence } from "@/components/malica/apparence";
 import { GardeDeVersion } from "@/components/malica/mise-a-jour-requise";
 import { VerrouDeLApp } from "@/components/malica/verrou-de-l-app";
 import { LienDEvitement } from "@/components/malica/lien-d-evitement";
+import { useLienDApp } from "@/hooks/use-lien-d-app";
 import { I18nProvider } from "@/i18n";
 import { SECOURS, type LangueDeSecours } from "@/lib/error-page";
 import { installerJournalAtelier, noterAuJournal } from "@/lib/journal-atelier";
@@ -388,27 +389,7 @@ function RootComponent() {
     [router],
   );
 
-  /*
-   * Les liens d'app (Android App Links) : un lien https vers un écran de
-   * Malica, touché dans un e-mail ou un message, ouvre la coque à cet écran
-   * au lieu du navigateur. Le chemin est déjà filtré par la coque
-   * (`liens-de-l-app.ts`) : jamais une autre origine.
-   */
-  useEffect(
-    () =>
-      coque().entrees.surLien((chemin) => {
-        // Même écran déjà ouvert : un nouveau lien (réinitialisation,
-        // invitation, confirmation) porte un nouveau secret dans l'ancre, que
-        // ces écrans ne lisent qu'au montage. On recharge pour le leur donner.
-        const cible = new URL(chemin, window.location.origin);
-        if (cible.pathname === router.state.location.pathname) {
-          window.location.replace(cible.href);
-          return;
-        }
-        router.history.push(chemin);
-      }),
-    [router],
-  );
+  useLienDApp();
 
   /*
    * Le clavier des tablettes et du bureau : `Échap` ferme ce qui est ouvert

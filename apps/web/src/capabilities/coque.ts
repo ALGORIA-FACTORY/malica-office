@@ -256,6 +256,22 @@ export function estUneAnnulation(e: unknown): boolean {
   return (e as { code?: unknown } | null)?.code === "USER_CANCELLED";
 }
 
+/**
+ * Vrai une fois par ouverture de l'application. La mémoire d'onglet survit au
+ * rechargement de la page et s'éteint avec la WebView, comme le lien de
+ * lancement. Elle ne garde pas le lien : il peut porter un secret.
+ */
+function premiereLectureDuLancement(): boolean {
+  const cle = "malica.lien-de-lancement.lu";
+  try {
+    if (sessionStorage.getItem(cle)) return false;
+    sessionStorage.setItem(cle, "1");
+  } catch {
+    // Mémoire refusée : le lien est remis de nouveau, et la page n'en bouge pas.
+  }
+  return true;
+}
+
 /** Un auditeur posé par un greffon dont l'import est différé. */
 function auditeurDiffere(
   poser: () => Promise<{ remove: () => Promise<void> } | { remove: () => void }>,
@@ -515,7 +531,9 @@ function pontNatif(): PontCoque {
             if (chemin) rappel(chemin);
           };
           const lancement = await App.getLaunchUrl().catch(() => undefined);
-          remettre(lancement?.url);
+          // Android garde ce lien tant que l'application vit : une page rechargée
+          // (mise à jour en vol) le relirait et ramènerait la personne en arrière.
+          if (lancement?.url && premiereLectureDuLancement()) remettre(lancement.url);
           return App.addListener("appUrlOpen", (evenement) => remettre(evenement.url));
         }),
       surRaccourci: (rappel) =>

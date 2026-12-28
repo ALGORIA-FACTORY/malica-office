@@ -26,6 +26,7 @@ vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({ options }),
   Link: ({ children }: { children: unknown }) => children,
   useNavigate: () => api.navigate,
+  useLocation: () => "",
 }));
 vi.mock("@/components/malica/cadre-connexion", () => ({
   CadreConnexion: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,

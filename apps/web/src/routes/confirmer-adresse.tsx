@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import { CadreConnexion } from "@/components/malica/cadre-connexion";
+import { useCleDuSecret } from "@/hooks/use-lien-d-app";
 import { useI18n } from "@/i18n";
 import { texteDeLEchecAuth } from "@/lib/echec-d-authentification";
 import { office } from "@/verticals/malica-office/composition";
@@ -24,10 +25,15 @@ export const Route = createFileRoute("/confirmer-adresse")({
       { name: "robots", content: "noindex" },
     ],
   }),
-  component: ConfirmerAdresse,
+  component: ConfirmerAdresseDuLien,
 });
 
 type Etat = "lecture" | "confirmee" | "expiree" | "erreur";
+
+/** Un autre lien reçu pendant que la page est ouverte la rouvre à neuf. */
+function ConfirmerAdresseDuLien() {
+  return <ConfirmerAdresse key={useCleDuSecret()} />;
+}
 
 function ConfirmerAdresse() {
   const { t, locale } = useI18n();
