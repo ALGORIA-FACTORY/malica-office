@@ -1697,7 +1697,7 @@ async function conseilFiscal(ctx: ContexteDesOutils, brut: unknown): Promise<Res
     texte: t.texte,
   }));
   // L'article qui répond le mieux n'a pas de version connue ce jour-là ; les autres textes, si.
-  if (r.refus && textes.length > 0) {
+  if (r.refus && r.horsCorpus && textes.length > 0) {
     return {
       ok: true,
       coutUsd: r.coutUsd,
@@ -1733,8 +1733,14 @@ async function conseilFiscal(ctx: ContexteDesOutils, brut: unknown): Promise<Res
           objetId: null,
           article: null,
           texte:
-            `Les textes du corpus fiscal tunisien ne répondent pas à cette question (à la date du ${r.enVigueurAu}). ` +
-            `Réponse du conseil cité : ${r.reponse}\n` +
+            (textes.length > 0
+              ? // Une première lecture n'a pas suffi : les textes trouvés suivent, à lire avant de conclure au silence.
+                `Une première lecture n'a pas trouvé la réponse à la date du ${r.enVigueurAu}. Les textes trouvés suivent : lis-les. ` +
+                "Si l'un d'eux porte la règle, réponds avec lui, en le citant, et n'écris pas que tu ne l'as pas trouvée. " +
+                "Si la question vise une autre date ou un autre sujet que ces textes, consulte de nouveau avec la bonne date ou d'autres mots. " +
+                "Si aucun ne répond : "
+              : `Les textes du corpus fiscal tunisien ne répondent pas à cette question (à la date du ${r.enVigueurAu}). ` +
+                `Réponse du conseil cité : ${r.reponse}\n`) +
             (ctx.repondreSansTexte
               ? "Réponds quand même à la personne, dans la langue de sa question, du premier au dernier mot. Dis d'abord, en une phrase, que tu n'as pas trouvé ce point dans les textes. " +
                 "Puis explique la règle telle que tu la connais de façon générale : le principe, à qui il s'applique, ce qu'il faut faire. " +
@@ -1743,6 +1749,7 @@ async function conseilFiscal(ctx: ContexteDesOutils, brut: unknown): Promise<Res
                 "N'écris pas toi-même la marque ni l'annonce de l'envoi au comptable : elles sont ajoutées pour toi."
               : "Rapporte-le honnêtement, sans ajouter de règle de mémoire."),
         },
+        ...textes,
       ],
     };
   }
