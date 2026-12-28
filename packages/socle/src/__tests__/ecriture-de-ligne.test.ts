@@ -5,8 +5,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  completerLeReste,
   comptesATaxer,
   composerLEcriture,
+  ecriturePrete,
+  ligneDeLaBanque,
   type LigneDeModele,
 } from "../engines/banque/ecriture-de-ligne.ts";
 import { reconnaitre } from "../engines/banque/frais-de-ligne.ts";
@@ -22,6 +25,7 @@ const taux = [
 const composer = (o: Partial<Parameters<typeof composerLEcriture>[0]>) =>
   composerLEcriture({
     ligneId: "l",
+    sens: "debit",
     montant: "15",
     modele: FRAIS,
     mariee: null,
@@ -120,5 +124,52 @@ describe("l'écriture d'une sortie du relevé", () => {
     });
     expect([...comptesATaxer("4366", interets)]).toEqual(["4366"]);
     expect([...comptesATaxer(null, interets)]).toEqual([]);
+  });
+
+  it("une entrée se compose de l'autre côté : le tiers au crédit, la banque au débit", () => {
+    const r = composer({
+      sens: "credit",
+      modele: [{ compte: "751", libelle: "Produits", grandeur: "montant" }],
+    });
+    expect(r.lignes.map((l) => [l.account_code, l.debit, l.credit])).toEqual([
+      ["751", "", "15.000"],
+    ]);
+    const banque = { compte: "532", libelle: "Banque" };
+    const cotes = (sens: "debit" | "credit") => {
+      const l = ligneDeLaBanque({ sens, banque }, "15.000");
+      return [l.debit, l.credit];
+    };
+    expect(cotes("credit")).toEqual(["15.000", ""]);
+    expect(cotes("debit")).toEqual(["", "15.000"]);
+  });
+
+  it("n'est prête qu'avec ses comptes, ses montants et sa taxe", () => {
+    const interets = (compte: string) =>
+      composer({ modele: [{ compte, libelle: "Intérêts", grandeur: "agios" }] });
+    expect(ecriturePrete({ ...interets("651"), taxe: null })).toBe(true);
+    expect(ecriturePrete({ ...interets(""), taxe: null })).toBe(false);
+    expect(ecriturePrete({ ...composer({}), taxe: null })).toBe(false);
+    expect(ecriturePrete({ ...composer({}), taxe: "TVA19" })).toBe(true);
+  });
+
+  it("le reste d'une échéance va à la seule ligne sans montant, jamais du mauvais côté", () => {
+    const { lignes } = composer({
+      montant: "100",
+      modele: [
+        { compte: "16", libelle: "Emprunts", grandeur: "part_principal" },
+        { compte: "651", libelle: "Intérêts", grandeur: "part_interets" },
+      ],
+    });
+    const banque = ligneDeLaBanque(
+      { sens: "debit", banque: { compte: "532", libelle: "Banque" } },
+      "100.000",
+    );
+    const reste = (principal: string) =>
+      completerLeReste([{ ...lignes[0]!, debit: principal }, lignes[1]!], banque, "debit", 3).map(
+        (l) => l.debit,
+      );
+    expect(completerLeReste(lignes, banque, "debit", 3)).toEqual(lignes);
+    expect(reste("80")).toEqual(["80", "20.000"]);
+    expect(reste("120")).toEqual(["120", ""]);
   });
 });

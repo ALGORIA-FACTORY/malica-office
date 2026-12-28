@@ -46,6 +46,12 @@ export function isoleEnLtr(fragment: string): string {
   return fragment === "" ? "" : `\u2066${fragment}\u2069`;
 }
 
+/** Le montant sans son signe : au relevé, la colonne dit déjà le sens. */
+export function sansSigne(valeur: string): string {
+  const propre = valeur.trim();
+  return propre.startsWith("-") ? propre.slice(1) : propre;
+}
+
 /** Un montant signé — le « + » d'une progression se lit autant que le « − ». */
 export function montantSigne(valeur: string, locale: string): string {
   const rendu = montant(valeur, locale);

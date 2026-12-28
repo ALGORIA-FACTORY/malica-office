@@ -1,49 +1,47 @@
 /**
- * Rapprochement bancaire — l'écran du cabinet.
+ * Rapprochement bancaire — l'écran du cabinet (maquette du 28 décembre 2026).
  *
- * ============================================================== POURQUOI
+ * Le relevé d'un mois, en trois groupes : ce que Malica a trouvé et que la comptabilité valide, ce
+ * qu'elle ne sait pas et qui attend une réponse, ce qui est terminé. Une ligne s'ouvre dans sa
+ * fenêtre (`FenetreDUneLigne`), où tout se change.
  *
- * L'appariement est déterministe et vient du Socle : montant, date,
- * référence, dans les tolérances du pack de juridiction. L'écran montre ce
- * que le moteur propose ; l'expert lettre, ignore ou délettre — avec un
- * motif gouverné — et chaque geste est consigné (R7).
- *
- * Aucun chiffre n'est produit ici. Les totaux affichés sont l'addition
- * exacte, en entiers, de montants que le Socle a déjà rendus ; le taux de
- * lignes rapprochées compte des lignes, il ne décide rien.
+ * L'appariement est déterministe et vient du Socle, dans les tolérances du pack ; les écritures
+ * viennent du serveur. Aucun chiffre n'est produit ici : les totaux affichés sont l'addition
+ * exacte de montants déjà rendus. Chaque geste est consigné (R7).
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 
 import { useMalicaPanel } from "@/components/malica/cabinet-context";
-import { EcritureDUneLigne, tvaInscriteAvec } from "@/components/malica/ecriture-d-une-ligne";
 import { EnteteDesLivres } from "@/components/malica/entete-des-livres";
+import { FenetreDUneLigne, type ContexteDuReleve } from "@/components/malica/fenetre-d-une-ligne";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
+import { nomDeLaFacture } from "@/components/malica/reglements-de-la-ligne";
 import { MalicaNote } from "@/components/malica/office-ui";
 import { RelevesLusDuDossier } from "@/components/malica/releves-lus-du-dossier";
 import {
   EtatDuLivre,
   TableauDuLivre,
   TuilesDuLivre,
-  type TonDuLivre,
+  type GroupeDuLivre,
 } from "@/components/malica/page-de-livre";
 import { useDossierDesLivres } from "@/hooks/use-dossier-des-livres";
 import { useMoisDuCabinet } from "@/hooks/use-mois-du-cabinet";
 import { monthBounds } from "@/hooks/use-tva";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
-import { dateEnChiffres, jourEtMois, montant } from "@/lib/lisible";
-import { pairesProposees } from "@/lib/paires-proposees";
-import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
+import { jourEtMois, montant, sansSigne } from "@/lib/lisible";
+import { joursAvecTolerance, pairesProposees } from "@/lib/paires-proposees";
+import { choixParCode, lignesARapprocher, type LigneARapprocher } from "@/lib/releve-a-rapprocher";
+import { lignesReglees, validerLaReponse } from "@/lib/valider-une-ligne";
 import { office } from "@/verticals/malica-office/composition";
-import type { BankBookLine, BankStatementLine } from "@malica/socle/ports/repositories";
-import type { LigneDEcritureBancaire } from "@malica/socle/engines/banque/ecriture-de-ligne";
-import {
-  lignesDuReglement,
-  reglementsDesLignes,
-} from "@malica/socle/engines/banque/reglement-de-ligne";
+import { sensDeLaLigne } from "@malica/socle/engines/banque/ecriture-de-ligne";
+import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
+import type { BankBookLine } from "@malica/socle/ports/repositories";
+
+import "@/styles-rapprochement.css";
 
 export const Route = createFileRoute("/_authenticated/cabinet/rapprochement")({
   head: () => ({
@@ -133,144 +131,26 @@ function parseCsv(
   return out;
 }
 
-/** L'opposé d'un montant décimal : on bascule le signe, on ne calcule pas. */
-function oppose(valeur: string): string {
-  const propre = valeur.trim();
-  return propre.startsWith("-") ? propre.slice(1) : `-${propre}`;
-}
-
-/** Le montant sans son signe — un écart se lit en valeur absolue. */
-function sansSigne(valeur: string): string {
-  const propre = valeur.trim();
-  return propre.startsWith("-") ? propre.slice(1) : propre;
+/** Le libellé d'une écriture : un lien vers sa pièce, quand elle en a une. */
+function EcritureRef({ book }: { book: BankBookLine }) {
+  const { t } = useI18n();
+  const libelle = <span dir="auto">{book.label || "—"}</span>;
+  return book.pieceId ? (
+    <Link
+      to="/cabinet/piece/$pieceId"
+      params={{ pieceId: book.pieceId }}
+      className="underline decoration-dotted underline-offset-4"
+      title={t("cab.banque.openpiece")}
+    >
+      {libelle}
+    </Link>
+  ) : (
+    libelle
+  );
 }
 
 /** La valeur du choix « ouvrir un compte », dans la liste des comptes de l'import. */
 const NOUVEAU = "__nouveau";
-
-type T = ReturnType<typeof useI18n>["t"];
-
-/** Le libellé d'une écriture — lien vers sa pièce quand elle en a une. */
-function EcritureRef({ book, titre }: { book: BankBookLine | undefined; titre: string }) {
-  if (!book) return <span>—</span>;
-  if (book.pieceId) {
-    return (
-      <Link
-        to="/cabinet/piece/$pieceId"
-        params={{ pieceId: book.pieceId }}
-        className="underline decoration-dotted underline-offset-4"
-        title={titre}
-      >
-        {book.label || "—"}
-      </Link>
-    );
-  }
-  return <span>{book.label || "—"}</span>;
-}
-
-/**
- * Une paire — proposée ou retenue : la ligne du relevé face à l'écriture, le score et l'écart
- * entre les deux, les gestes dessous.
- *
- * Défini hors du composant d'écran : les gestes portent des champs de saisie, et un composant
- * recréé à chaque rendu leur ferait perdre le focus.
- */
-function Paire({
-  bank,
-  book,
-  score,
-  ecartMontant,
-  ecartJours,
-  decimals,
-  actions,
-  t,
-  locale,
-}: {
-  bank: BankStatementLine | undefined;
-  book: BankBookLine | undefined;
-  score: number;
-  ecartMontant: string;
-  ecartJours: number;
-  decimals: number | undefined;
-  actions: ReactNode;
-  t: T;
-  locale: string;
-}) {
-  // Montant exact : le vert ; dans la tolérance sans être exact : l'ambre.
-  const exact = estNul(ecartMontant, decimals);
-  const largeur = Math.min(100, Math.max(0, score));
-  const pourcent = new Intl.NumberFormat(locale, {
-    style: "percent",
-    maximumFractionDigits: 0,
-  }).format(largeur / 100);
-  const cote = (titre: string, libelle: ReactNode, date: string | undefined, valeur?: string) => (
-    <div className="cb-paire-cote">
-      <span className="cb-paire-titre">{titre}</span>
-      <span className="cb-paire-libelle" dir="auto">
-        {libelle}
-      </span>
-      <span className="num cb-paire-date">{date ? dateEnChiffres(date, locale) : "—"}</span>
-      <strong className="num">{valeur ? montant(valeur, locale) : "—"}</strong>
-    </div>
-  );
-  return (
-    <li className="cb-paire">
-      <div className="cb-paire-face">
-        {cote(t("cab.banque.line"), bank?.label ?? "—", bank?.at, bank?.montant)}
-        {cote(
-          t("cab.banque.book"),
-          <EcritureRef book={book} titre={t("cab.banque.openpiece")} />,
-          book?.at,
-          book?.montant,
-        )}
-      </div>
-      <div className="cb-paire-score" data-ton={exact ? "ok" : "am"}>
-        <span className="num" title={t("cab.banque.score")}>
-          {pourcent}
-        </span>
-        <span aria-hidden className="cb-paire-jauge">
-          <span style={{ width: `${largeur}%` }} />
-        </span>
-        <span className="num">
-          {t("cab.banque.pair.ecart", {
-            days: Math.abs(ecartJours),
-            amount: montant(sansSigne(ecartMontant), locale),
-          })}
-        </span>
-      </div>
-      <div className="cb-paire-gestes">{actions}</div>
-    </li>
-  );
-}
-
-/** Les lignes d'une écriture : compte, libellé, sens, montant. */
-function LignesDeLEcriture({
-  lignes,
-  t,
-  locale,
-}: {
-  lignes: ReadonlyArray<{ account_code: string; libelle?: string; debit: string; credit: string }>;
-  t: T;
-  locale: string;
-}) {
-  return (
-    <ul className="cb-fen-liste">
-      {lignes.map((x, i) => (
-        <li key={i}>
-          <span>
-            <span className="num">{x.account_code}</span>
-            {x.libelle ? ` · ${x.libelle}` : ""}
-          </span>
-          <span className="num">
-            {estNul(x.debit)
-              ? `${t("cab.jdj.col.credit")} ${montant(x.credit, locale)}`
-              : `${t("cab.jdj.col.debit")} ${montant(x.debit, locale)}`}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
 
 function CabinetRapprochement() {
   const { t, locale } = useI18n();
@@ -281,21 +161,19 @@ function CabinetRapprochement() {
   const moisDuCabinet = useMoisDuCabinet();
   const [periodeChoisie, setPeriod] = useState<string | null>(null);
   const [csv, setCsv] = useState("");
-  // Le volet ouvert : l'import, les propositions, ou la fiche d'une ligne du relevé.
-  const [volet, setVolet] = useState<"import" | "rapprocher" | { ligneId: string } | null>(
+  // Ce qui est ouvert : l'import, la validation groupée, ou la fenêtre d'une ligne du relevé.
+  const [volet, setVolet] = useState<"import" | "valider" | { ligneId: string } | null>(
     demande.ligne ? { ligneId: demande.ligne } : null,
   );
   const [importInfo, setImportInfo] = useState<string | null>(null);
   /** D'où vient le relevé à importer : un relevé que Malica a lu, ou le fichier de la banque. */
   const [source, setSource] = useState<"lus" | "fichier">("lus");
   const [error, setError] = useState<string | null>(null);
-  /** La nature que le comptable a choisie pour la ligne ouverte ; sinon, celle reconnue. */
-  const [natureChoisie, setNatureChoisie] = useState<string | null>(null);
   /** Les lignes que le dernier geste a changées : elles s'éclairent un instant. */
   const [neuves, setNeuves] = useState<readonly string[]>([]);
-  const [unmatch, setUnmatch] = useState<{ ligneId: string; motifId: string; note: string } | null>(
-    null,
-  );
+
+  const enClair = (e: unknown) =>
+    texteDeLErreur(e, "routes/_authenticated/cabinet.rapprochement", t("common.error"));
 
   // Le dossier est celui de l'en-tête des livres : le même d'un onglet à l'autre.
   const { clients: rows, chargement: clientsEnCours, dossier } = useDossierDesLivres();
@@ -327,6 +205,11 @@ function CabinetRapprochement() {
     queryKey: ["banque-comptes", client?.tenantId],
     queryFn: () => office().banque.listAccounts(client!.tenantId),
     enabled: !!client,
+  });
+  const familles = useQuery({
+    queryKey: ["familles-bancaires", locale],
+    queryFn: () => office().banque.familles(locale),
+    staleTime: Infinity,
   });
   const compteRows = comptes.data ?? [];
   const compte = compteRows.find((c) => c.id === compteId) ?? compteRows[0] ?? null;
@@ -365,8 +248,7 @@ function CabinetRapprochement() {
       await qc.invalidateQueries({ queryKey: ["banque-comptes", client?.tenantId] });
       setCompteId(id);
     },
-    onError: (e: unknown) =>
-      setError(texteDeLErreur(e, "routes/_authenticated/cabinet.rapprochement", t("common.error"))),
+    onError: (e: unknown) => setError(enClair(e)),
   });
 
   const compteValide = nouveauLabel.trim().length > 0 && nouveauCode.trim().length > 0;
@@ -392,7 +274,13 @@ function CabinetRapprochement() {
   const moisDeLaLigneDemandee =
     (lignes.data ?? []).find((l) => l.id === demande.ligne)?.at.slice(0, 7) ?? null;
   const period = periodeChoisie ?? moisDeLaLigneDemandee ?? premierMoisOuvert ?? moisDuCabinet;
-  const { from, to } = monthBounds(period);
+  const bornes = monthBounds(period);
+  // Une écriture du 30 peut attendre une ligne du 2 : le livre se lit à la tolérance du pack près.
+  const { from, to } = joursAvecTolerance(
+    bornes.from,
+    bornes.to,
+    params.data?.rapprochementToleranceJours ?? 0,
+  );
   const bookLines = useQuery({
     queryKey: ["banque-book", client?.tenantId, compte?.accountCode, from, to],
     queryFn: () =>
@@ -436,24 +324,64 @@ function CabinetRapprochement() {
     );
   }, [params.data, client, compte, lignes.data, bookLines.data]);
 
+  /** Ce que chaque ligne ouverte du mois peut recevoir comme écriture. */
+  const propositions = useQuery({
+    queryKey: ["banque-propositions", compte?.id, period],
+    queryFn: () => office().banque.propositions({ compteId: compte!.id, ...bornes }),
+    enabled: !!compte,
+  });
+  const inscrites = useQuery({
+    queryKey: ["banque-inscrites", compte?.id],
+    queryFn: () => office().banque.inscrites(compte!.id),
+    enabled: !!compte,
+  });
+
   const refresh = () => {
-    void qc.invalidateQueries({ queryKey: ["banque-lignes", client?.tenantId] });
-    void qc.invalidateQueries({ queryKey: ["banque-book", client?.tenantId] });
-    void qc.invalidateQueries({ queryKey: ["banque-etat", client?.tenantId] });
-    void qc.invalidateQueries({ queryKey: ["banque-journal", client?.tenantId] });
-    // Une TVA se marie parmi les lignes ouvertes : un import, un lettrage changent l'écriture.
-    void qc.invalidateQueries({ queryKey: ["banque-ecriture"] });
+    // Un geste change le relevé, le livre, les factures et ce que les autres lignes attendent.
+    void qc.invalidateQueries({
+      predicate: ({ queryKey: [cle] }) => typeof cle === "string" && cle.startsWith("banque-"),
+    });
   };
 
-  /** Un geste fait : la fiche de la ligne se ferme, et le relevé montre ce qui a changé. */
-  const apresLeGeste = (ligneIds: readonly string[]) => {
-    setError(null);
-    setUnmatch(null);
-    setNeuves(ligneIds);
-    // La fenêtre « Rapprocher » reste ouverte : elle porte toutes les propositions.
-    setVolet((v) => (v === "rapprocher" ? v : null));
-    refresh();
-  };
+  /** Un geste sur une ligne : fait, sa fenêtre se ferme et le relevé montre ce qui a changé. */
+  const faire = useMutation({
+    mutationFn: ({ geste }: { ligneIds: readonly string[]; geste: () => Promise<unknown> }) =>
+      geste(),
+    onSuccess: (_r, { ligneIds }) => {
+      setError(null);
+      setNeuves(ligneIds);
+      setVolet(null);
+      refresh();
+    },
+    onError: (e: unknown) => setError(enClair(e)),
+  });
+
+  /** Valider ce que Malica a trouvé, une ligne après l'autre : un refus n'arrête pas les autres. */
+  const toutValider = useMutation({
+    mutationFn: async (vues: readonly LigneARapprocher[]) => {
+      const faites: string[] = [];
+      const refus: unknown[] = [];
+      for (const vue of vues) {
+        try {
+          await validerLaReponse(vue, pack.data?.id ?? null);
+          faites.push(...lignesReglees(vue));
+        } catch (e) {
+          refus.push(e);
+        }
+      }
+      return { faites, refus };
+    },
+    onSuccess: ({ faites, refus }) => {
+      setNeuves(faites);
+      if (refus.length === 0) setVolet(null);
+      setError(
+        refus.length === 0
+          ? null
+          : t("cab.banque.valider.refusees", { count: refus.length, motif: enClair(refus[0]) }),
+      );
+      refresh();
+    },
+  });
 
   const importer = useMutation({
     mutationFn: async () => {
@@ -480,63 +408,7 @@ function CabinetRapprochement() {
       setImportInfo(t("cab.banque.imported", { added: r.added, skipped: r.skipped }));
       refresh();
     },
-    onError: (e: unknown) =>
-      setError(texteDeLErreur(e, "routes/_authenticated/cabinet.rapprochement", t("common.error"))),
-  });
-
-  const lettrer = useMutation({
-    mutationFn: async (paire: {
-      bank_id: string;
-      book_id: string;
-      score: number;
-      ecart_montant: string;
-      ecart_jours: number;
-      reference_exacte: boolean;
-    }) => {
-      // Le bouton est inactif sans pack ; ceci ne sert qu'à ne jamais lettrer sans version.
-      if (!pack.data) throw new Error("pack.missing");
-      await office().banque.lettrer({
-        ligneId: paire.bank_id,
-        ecritureId: paire.book_id,
-        score: paire.score,
-        ecartMontant: paire.ecart_montant,
-        ecartJours: paire.ecart_jours,
-        referenceExacte: paire.reference_exacte,
-        packVersionId: pack.data.id,
-      });
-    },
-    onSuccess: (_r, paire) => apresLeGeste([paire.bank_id]),
-    onError: (e: unknown) =>
-      setError(texteDeLErreur(e, "routes/_authenticated/cabinet.rapprochement", t("common.error"))),
-  });
-
-  const delettrer = useMutation({
-    mutationFn: async (input: { ligneId: string; motifId: string; note: string }) => {
-      await office().banque.delettrer({
-        ligneId: input.ligneId,
-        motifId: input.motifId,
-        note: input.note.trim() ? input.note.trim() : null,
-      });
-    },
-    onSuccess: (_r, input) => apresLeGeste([input.ligneId]),
-    onError: (e: unknown) =>
-      setError(texteDeLErreur(e, "routes/_authenticated/cabinet.rapprochement", t("common.error"))),
-  });
-
-  const ignorer = useMutation({
-    mutationFn: (ligneId: string) => office().banque.setLineStatus(ligneId, "ignoree"),
-    onSuccess: (_r, ligneId) => apresLeGeste([ligneId]),
-    onError: (e: unknown) =>
-      setError(texteDeLErreur(e, "routes/_authenticated/cabinet.rapprochement", t("common.error"))),
-  });
-
-  const inscrire = useMutation({
-    mutationFn: (input: { ligneId: string; nature: string; lignes: LigneDEcritureBancaire[] }) =>
-      office().banque.inscrireLaLigne(input),
-    onSuccess: (_r, input) =>
-      apresLeGeste([...new Set([input.ligneId, ...input.lignes.map((l) => l.ligneId)])]),
-    onError: (e: unknown) =>
-      setError(texteDeLErreur(e, "routes/_authenticated/cabinet.rapprochement", t("common.error"))),
+    onError: (e: unknown) => setError(enClair(e)),
   });
 
   useMalicaPanel(<MalicaNote>{t("cab.banque.voice")}</MalicaNote>, [locale]);
@@ -544,16 +416,24 @@ function CabinetRapprochement() {
   /* ---- ce que l'écran lit */
   const lignesRows = lignes.data ?? [];
   const bookRows = bookLines.data ?? [];
-  const bookById = new Map(bookRows.map((b) => [b.id, b]));
-  const bankById = new Map(lignesRows.map((b) => [b.id, b]));
-  const motifRows = motifs.data ?? [];
-  const motifById = new Map([...(motifsDeRetour.data ?? []), ...motifRows].map((m) => [m.id, m]));
-  const actifs = (etat.data ?? []).filter((e) => e.active);
-  const actifParLigne = new Map(actifs.map((e) => [e.ligneId, e]));
-  const ouvertes = lignesRows.filter((l) => l.status === "ouverte");
-  const nonLettrees = bookRows.filter((b) => !b.lettree);
-  const decimals = params.data?.moneyDecimals;
+  const bookById = useMemo(
+    () => new Map((bookLines.data ?? []).map((b) => [b.id, b])),
+    [bookLines.data],
+  );
+  const lignesParId = useMemo(
+    () => new Map((lignes.data ?? []).map((l) => [l.id, l])),
+    [lignes.data],
+  );
+  const motifParId = new Map(
+    [...(motifsDeRetour.data ?? []), ...(motifs.data ?? [])].map((m) => [m.id, m]),
+  );
+  const motifsDesLignes = useMemo(
+    () => choixParCode(familles.data ?? [], "motif"),
+    [familles.data],
+  );
+  const operations = useMemo(() => choixParCode(familles.data ?? [], "operation"), [familles.data]);
   const devise = compte?.devise || client?.currency || "";
+  const decimales = params.data?.moneyDecimals;
   // Sans pack, la lecture des paramètres n'est jamais lancée : elle resterait
   // « en attente » pour toujours, et l'écran avec elle. On n'attend donc les
   // paramètres que lorsqu'un pack existe.
@@ -561,127 +441,94 @@ function CabinetRapprochement() {
     !!compte &&
     (lignes.isPending ||
       bookLines.isPending ||
+      propositions.isPending ||
+      facturesOuvertes.isPending ||
+      familles.isPending ||
       pack.isPending ||
       (!!pack.data && params.isPending));
-
-  /*
-   * Les totaux : l'addition exacte, en entiers, de ce que le Socle a rendu.
-   * Ce n'est pas un moteur — rien ici ne décide d'un appariement — et le
-   * chiffre se lit même quand un côté est vide, là où le moteur se tait.
-   */
-  const totaux =
-    decimals !== undefined && compte
-      ? (() => {
-          const bank = sommeDecimale(
-            ouvertes.map((l) => l.montant),
-            decimals,
-          );
-          const book = sommeDecimale(
-            nonLettrees.map((b) => b.montant),
-            decimals,
-          );
-          return { bank, book, ecart: sommeDecimale([bank, oppose(book)], decimals) };
-        })()
-      : null;
-
-  /* ---- les orphelines : ce que le moteur n'a pas su apparier */
-  const orphelinesBanque = result
-    ? result.bank_orphelines.flatMap((id) => {
-        const l = bankById.get(id);
-        return l ? [l] : [];
-      })
-    : ouvertes;
-  const orphelinesLivre = result
-    ? result.book_orphelines.flatMap((id) => {
-        const b = bookById.get(id);
-        return b ? [b] : [];
-      })
-    : nonLettrees;
-
-  /*
-   * Ce que le Socle propose pour une ligne sans vis-à-vis : la facture
-   * ouverte qu'elle règle, et l'écriture de règlement (tiers de la facture,
-   * compte de la banque). Aucun chiffre n'est produit ici.
-   */
-  const reglements = new Map(
-    reglementsDesLignes(orphelinesBanque, facturesOuvertes.data ?? []).map((r) => [r.ligneId, r]),
-  );
+  // Une lecture tombée laisserait croire que Malica n'a rien trouvé : on le dit.
+  const lectureTombee = [
+    lignes,
+    bookLines,
+    propositions,
+    facturesOuvertes,
+    familles,
+    etat,
+    inscrites,
+  ].find((q) => q.error)?.error;
 
   /* ---- le relevé de la période, du plus récent au plus ancien, comme la maquette */
-  const releve = lignesRows
-    .filter((l) => l.at.startsWith(period))
-    .sort((x, y) => (x.at < y.at ? 1 : x.at > y.at ? -1 : 0));
+  const releve = useMemo(
+    () =>
+      (lignes.data ?? [])
+        .filter((l) => l.at.startsWith(period))
+        .sort((x, y) => (x.at < y.at ? 1 : x.at > y.at ? -1 : 0)),
+    [lignes.data, period],
+  );
   // Les mois qu'on peut ouvrir : ceux du relevé, le mois du cabinet et le mois ouvert.
   const moisDuReleve = [
     ...new Set([period, moisDuCabinet, ...lignesRows.map((l) => l.at.slice(0, 7))]),
   ].sort((x, y) => (x < y ? 1 : x > y ? -1 : 0));
-  const pairParLigne = new Map((result?.paires ?? []).map((p) => [p.bank_id, p]));
-  const rapprocheesDuMois = releve.filter((l) => l.status === "rapprochee").length;
-  const aClasserDuMois = releve.filter((l) => l.status === "ouverte").length;
-  const ligneChoisie =
-    volet && typeof volet === "object" ? (bankById.get(volet.ligneId) ?? null) : null;
-  /** Une sortie sans vis-à-vis ni facture à régler : elle s'écrit d'ici. */
-  const sEcrit =
-    ligneChoisie?.status === "ouverte" &&
-    ligneChoisie.montant.trim().startsWith("-") &&
-    !pairParLigne.has(ligneChoisie.id) &&
-    !reglements.has(ligneChoisie.id);
-  const ecriture = useQuery({
-    queryKey: ["banque-ecriture", ligneChoisie?.id, locale],
-    queryFn: () => office().banque.ecritureDeLigne(ligneChoisie!.id, locale),
-    enabled: sEcrit,
-    staleTime: 0,
-  });
-  const aEcrire = sEcrit ? (ecriture.data ?? null) : null;
-  const nature =
-    aEcrire?.natures.find((n) => n.code === (natureChoisie ?? aEcrire.reconnue)) ?? null;
-  // La TVA d'une commission s'ouvre sur la commission : les deux s'inscrivent ensemble.
-  const ligneOuverte = (aEcrire && bankById.get(aEcrire.ligneId)) || ligneChoisie;
-  const tvaAvec = aEcrire && tvaInscriteAvec(aEcrire, nature);
-  const plan = useQuery({
-    queryKey: ["plan-du-dossier", client?.tenantId],
-    queryFn: () => office().parametrage.plan(client!.tenantId, null),
-    enabled: sEcrit && !!client,
-    staleTime: 5 * 60 * 1000,
-  });
-  const codesDeTaxe = useQuery({
-    queryKey: ["tax-rates", aEcrire?.packVersionId, locale],
-    queryFn: () =>
-      office().referential.taxRates(aEcrire!.packVersionId, client!.jurisdiction, locale),
-    enabled: !!aEcrire && !!client,
-    select: (taux) => [...new Map(taux.map((r) => [r.code, r])).values()],
-  });
-  /** L'écriture d'une ligne lettrée : sans pièce, ce sont ses lignes qui la disent. */
-  const ecritureLettree = ligneChoisie ? actifParLigne.get(ligneChoisie.id)?.ecritureId : undefined;
-  const inscrite = useQuery({
-    queryKey: ["banque-ecriture-inscrite", ecritureLettree],
-    queryFn: async () => (await office().office.ecrituresByIds([ecritureLettree!]))[0] ?? null,
-    enabled: !!ecritureLettree,
-  });
+  const vues = useMemo(
+    () =>
+      lignesARapprocher({
+        lignes: releve,
+        paires: result?.paires ?? [],
+        factures: facturesOuvertes.data ?? [],
+        propositions: propositions.data ?? [],
+        motifs: motifsDesLignes,
+        devise,
+        decimales: decimales ?? 0,
+      }),
+    [releve, result, facturesOuvertes.data, propositions.data, motifsDesLignes, devise, decimales],
+  );
+  const du = (groupe: LigneARapprocher["groupe"]) => vues.filter((v) => v.groupe === groupe);
+  const trouvees = du("trouvee");
+  const aValider = trouvees.filter((v) => v.porteuse === null);
+  const ouvertes = releve.filter((l) => l.status === "ouverte");
+  const rapprochees = releve.filter((l) => l.status === "rapprochee").length;
+  /** Ce qui reste à expliquer : les sorties et les entrées s'ajoutent, elles ne se compensent pas. */
+  const reste =
+    decimales === undefined
+      ? null
+      : sommeDecimale(
+          ouvertes.map((l) => sansSigne(l.montant)),
+          decimales,
+        );
+  /** Les écritures du mois que le relevé n'explique pas. */
+  const sansLigne = bookRows.filter(
+    (b) => !b.lettree && b.at.startsWith(period) && !result?.paires.some((p) => p.book_id === b.id),
+  );
+  const inscriteDe = new Map(
+    (inscrites.data ?? []).filter((e) => e.vivante).map((e) => [e.ligneId, e]),
+  );
 
-  const horodatage = (iso: string) =>
-    new Intl.DateTimeFormat(locale, {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    }).format(new Date(iso));
+  const vueOuverte =
+    volet && typeof volet === "object"
+      ? (vues.find((v) => v.ligne.id === volet.ligneId) ?? null)
+      : null;
+  const contexte: ContexteDuReleve | null =
+    client && compte && decimales !== undefined
+      ? {
+          tenantId: client.tenantId,
+          jurisdiction: client.jurisdiction,
+          compte,
+          devise,
+          decimales,
+          packVersionId: pack.data?.id ?? null,
+          familles: familles.data ?? [],
+          motifs: motifsDesLignes,
+          operations,
+          factures: facturesOuvertes.data ?? [],
+          lignes: lignesParId,
+          ecritures: bookById,
+        }
+      : null;
 
   const nomDuMois = (mois: string) =>
     new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(
       new Date(`${mois}-01T00:00:00Z`),
     );
-
-  /** L'état d'une ligne, dans les mots de la maquette : lettrée, à lettrer, à classer. */
-  const etatDe = (l: BankStatementLine): { ton: TonDuLivre; texte: string } =>
-    l.status === "rapprochee"
-      ? { ton: "ok", texte: t("cab.banque.action.lettre") }
-      : l.status === "ignoree"
-        ? { ton: "az", texte: t("cab.banque.status.ignoree") }
-        : pairParLigne.has(l.id)
-          ? { ton: "am", texte: t("cab.banque.geste.alettrer") }
-          : { ton: "am", texte: t("cab.banque.geste.aclasser") };
 
   const champ = "cb-champ-bloc";
   const erreurVisible = error ? (
@@ -689,63 +536,159 @@ function CabinetRapprochement() {
       {error}
     </p>
   ) : null;
-  const ignorerLa = (ligneId: string, enPied = false) => (
-    <button
-      type="button"
-      className="cb-bouton"
-      data-petit={enPied ? undefined : ""}
-      disabled={ignorer.isPending}
-      onClick={() => ignorer.mutate(ligneId)}
-    >
-      {t("cab.banque.ignore")}
-    </button>
-  );
-  const lettrerLa = (p: NonNullable<typeof result>["paires"][number]) => (
-    <button
-      type="button"
-      className="cb-bouton"
-      data-plein=""
-      data-petit=""
-      disabled={lettrer.isPending || !pack.data}
-      onClick={() => lettrer.mutate(p)}
-    >
-      {t("cab.banque.match")}
-    </button>
-  );
   const fermer = () => {
     setVolet(null);
-    setUnmatch(null);
     setError(null);
   };
+  /** La TVA d'une commission s'ouvre sur la commission : les deux se valident ensemble. */
+  const ouvrir = ({ ligne, porteuse }: LigneARapprocher) => {
+    setError(null);
+    setVolet({ ligneId: porteuse ?? ligne.id });
+  };
+
+  /** Ce que Malica dit d'une ligne, en quelques mots ; le libellé de la banque se lit dessous. */
+  const ditDe = (vue: LigneARapprocher): string => {
+    const { ligne, reponse, porteuse } = vue;
+    if (porteuse) return t("cab.banque.tva_de");
+    if (reponse?.type === "livre")
+      return t("cab.banque.deja", { libelle: bookById.get(reponse.paire.book_id)?.label ?? "" });
+    if (reponse?.type === "facture")
+      return t("cab.banque.reglement.propose", {
+        facture: nomDeLaFacture(reponse.facture, locale),
+      });
+    const code =
+      reponse?.type === "ecriture"
+        ? reponse.ecriture.nature?.code
+        : inscriteDe.get(ligne.id)?.nature;
+    const motif = code ? motifsDesLignes.get(code) : undefined;
+    if (motif) return `${motif.famille.libelle} › ${motif.libelle}`;
+    return vue.groupe === "question"
+      ? t(`cab.banque.pourquoi.${sensDeLaLigne(ligne.montant)}`)
+      : "";
+  };
+  const gesteDe = (vue: LigneARapprocher) => {
+    if (vue.groupe === "terminee")
+      return (
+        <EtatDuLivre ton={vue.ligne.status === "rapprochee" ? "ok" : "az"}>
+          {t(`cab.banque.status.${vue.ligne.status}`)}
+        </EtatDuLivre>
+      );
+    if (vue.porteuse) return null;
+    const question = vue.groupe === "question";
+    const nom = t(question ? "cab.banque.repondre" : "cab.banque.valider");
+    return (
+      <button
+        type="button"
+        className="cb-bouton"
+        data-petit=""
+        aria-label={`${nom} : ${vue.ligne.label}`}
+        disabled={faire.isPending || (vue.reponse?.type === "livre" && !pack.data)}
+        onClick={() =>
+          question
+            ? ouvrir(vue)
+            : faire.mutate({
+                ligneIds: lignesReglees(vue),
+                geste: () => validerLaReponse(vue, pack.data?.id ?? null),
+              })
+        }
+      >
+        {nom}
+      </button>
+    );
+  };
+  const montants = (valeur: string) => {
+    const sort = sensDeLaLigne(valeur) === "debit";
+    const lu = montant(sansSigne(valeur), locale);
+    return [sort ? lu : "", sort ? "" : lu];
+  };
+  const jour = (at: string) => (
+    <span key="d" className="num">
+      {jourEtMois(at, locale)}
+    </span>
+  );
+  const groupes: GroupeDuLivre[] = [
+    ...(
+      [
+        ["trouvee", "cab.banque.groupe.trouvees"],
+        ["question", "cab.banque.groupe.questions"],
+        ["terminee", "cab.banque.groupe.terminees"],
+      ] as const
+    ).map(([groupe, titre]): GroupeDuLivre => ({
+      cle: groupe,
+      titre: t(titre),
+      ...(groupe === "trouvee"
+        ? {
+            geste: (
+              <button
+                type="button"
+                className="cb-bouton"
+                data-plein=""
+                disabled={!pack.data}
+                onClick={() => {
+                  setError(null);
+                  setVolet("valider");
+                }}
+              >
+                {t("cab.banque.tout_valider")}
+              </button>
+            ),
+          }
+        : {}),
+      lignes: du(groupe).map((vue) => {
+        const dit = ditDe(vue);
+        return {
+          cle: vue.ligne.id,
+          onOuvrir: () => ouvrir(vue),
+          neuve: neuves.includes(vue.ligne.id),
+          cellules: [
+            jour(vue.ligne.at),
+            <span key="l" className="cb-livre-dit">
+              <span dir="auto">{dit || vue.ligne.label}</span>
+              {dit ? (
+                <small>
+                  <bdi>{vue.ligne.label}</bdi>
+                </small>
+              ) : null}
+              {vue.reponse?.type === "ecriture" && vue.reponse.ecriture.appris ? (
+                <span className="cb-etiq" data-ton="ok">
+                  {t("cab.banque.appris")}
+                </span>
+              ) : null}
+            </span>,
+            ...montants(vue.ligne.montant),
+            gesteDe(vue),
+          ],
+        };
+      }),
+    })),
+    {
+      cle: "sans-ligne",
+      titre: t("cab.banque.orphansbook"),
+      lignes: sansLigne.map((b) => ({
+        cle: b.id,
+        cellules: [jour(b.at), <EcritureRef key="l" book={b} />, ...montants(b.montant), null],
+      })),
+    },
+  ].filter((g) => g.lignes.length > 0);
 
   return (
     <div className="cb-page">
       <EnteteDesLivres
-        comptes={{ "/cabinet/rapprochement": aClasserDuMois }}
+        comptes={{ "/cabinet/rapprochement": ouvertes.length }}
         gestes={
-          <>
-            <button
-              type="button"
-              className="cb-bouton"
-              disabled={!compte}
-              onClick={() => setVolet("rapprocher")}
-            >
-              {t("cab.banque.rapprocher")}
-            </button>
-            <button
-              type="button"
-              className="cb-bouton"
-              data-plein=""
-              disabled={!client}
-              onClick={() => {
-                setSource("lus");
-                setVolet("import");
-              }}
-            >
-              <Plus className="h-4 w-4" aria-hidden />
-              {t("cab.banque.import")}
-            </button>
-          </>
+          <button
+            type="button"
+            className="cb-bouton"
+            data-plein=""
+            disabled={!client}
+            onClick={() => {
+              setSource("lus");
+              setVolet("import");
+            }}
+          >
+            <Plus className="h-4 w-4" aria-hidden />
+            {t("cab.banque.import")}
+          </button>
         }
       />
 
@@ -781,20 +724,20 @@ function CabinetRapprochement() {
           {
             cle: "rapprochees",
             intitule: t("cab.banque.kpi.rapprochees"),
-            valeur: compte ? rapprocheesDuMois : "—",
-            ton: rapprocheesDuMois > 0 ? "ok" : undefined,
+            valeur: compte ? rapprochees : "—",
+            ton: rapprochees > 0 ? "ok" : undefined,
           },
           {
-            cle: "aclasser",
-            intitule: t("cab.banque.geste.aclasser"),
-            valeur: compte ? aClasserDuMois : "—",
-            ton: aClasserDuMois > 0 ? "am" : undefined,
+            cle: "atraiter",
+            intitule: t("cab.banque.a_traiter"),
+            valeur: compte ? ouvertes.length : "—",
+            ton: ouvertes.length > 0 ? "am" : undefined,
           },
           {
-            cle: "ecart",
+            cle: "reste",
             intitule: (
               <label className="cb-tuile-choix">
-                {t("cab.banque.ecart")}
+                {t("cab.banque.reste")}
                 <span className="sr-only">{t("pme.tva.period")}</span>
                 <select value={period} onChange={(e) => setPeriod(e.target.value)}>
                   {moisDuReleve.map((m) => (
@@ -805,11 +748,18 @@ function CabinetRapprochement() {
                 </select>
               </label>
             ),
-            valeur: totaux ? montant(sansSigne(totaux.ecart), locale) : "—",
-            ton: totaux && !estNul(totaux.ecart, decimals) ? "am" : undefined,
+            valeur: compte && reste !== null ? montant(reste, locale) : "—",
+            ton: compte && reste !== null && !estNul(reste, decimales) ? "am" : undefined,
           },
         ]}
       />
+
+      {lectureTombee ? (
+        <p role="alert" className="cb-fen-alerte">
+          {enClair(lectureTombee)}
+        </p>
+      ) : null}
+      {error && volet === null ? erreurVisible : null}
 
       {clientsEnCours || (!!client && comptes.isPending) || chargement ? (
         <p role="status" className="text-[13px] text-muted-foreground">
@@ -819,7 +769,7 @@ function CabinetRapprochement() {
         <p className="cb-vide">{t("cab.clients.empty")}</p>
       ) : !compte ? (
         <p className="cb-vide">{t("cab.banque.noaccount")}</p>
-      ) : releve.length === 0 ? (
+      ) : groupes.length === 0 ? (
         <p className="cb-vide">{t("cab.banque.nolines")}</p>
       ) : (
         <TableauDuLivre
@@ -831,33 +781,7 @@ function CabinetRapprochement() {
             { titre: t("cab.jdj.col.credit"), largeur: "130px", fin: true, chiffres: true },
             { titre: t("cab.banque.action"), largeur: "140px", fin: true },
           ]}
-          lignes={releve.map((l) => {
-            const e = etatDe(l);
-            const sortie = l.montant.trim().startsWith("-");
-            return {
-              cle: l.id,
-              onOuvrir: () => {
-                setUnmatch(null);
-                setError(null);
-                setNatureChoisie(null);
-                setVolet({ ligneId: l.id });
-              },
-              neuve: neuves.includes(l.id),
-              cellules: [
-                <span key="d" className="num">
-                  {jourEtMois(l.at, locale)}
-                </span>,
-                <span key="l" dir="auto">
-                  {l.label}
-                </span>,
-                sortie ? montant(sansSigne(l.montant), locale) : "",
-                sortie ? "" : montant(l.montant, locale),
-                <EtatDuLivre key="e" ton={e.ton}>
-                  {e.texte}
-                </EtatDuLivre>,
-              ],
-            };
-          })}
+          groupes={groupes}
         />
       )}
 
@@ -990,317 +914,64 @@ function CabinetRapprochement() {
         </FenetreDuGeste>
       ) : null}
 
-      {/* ---- rapprocher : ce que le moteur propose, et ce qui reste sans vis-à-vis */}
-      {volet === "rapprocher" && compte ? (
+      {/* ---- valider d'un geste tout ce que Malica a trouvé */}
+      {volet === "valider" && compte ? (
         <FenetreDuGeste
-          large
-          titre={t("cab.banque.rapprocher")}
-          lede={
-            params.data
-              ? t("cab.banque.tolerances", {
-                  days: params.data.rapprochementToleranceJours,
-                  amount: montant(params.data.rapprochementToleranceMontant, locale),
-                  currency: devise,
-                })
-              : undefined
-          }
+          titre={t("cab.banque.valider.titre", { count: trouvees.length })}
+          sousTitre={`${compte.label} · ${nomDuMois(period)}`}
           onFermer={fermer}
         >
           <div className="flex flex-col gap-4">
-            <p className="cb-fen-rubrique">{t("cab.banque.suggest")}</p>
-            {!result || result.paires.length === 0 ? (
-              <p className="cb-fen-note">{t("cab.banque.nopair")}</p>
-            ) : (
-              <ul className="cb-paires">
-                {result.paires.map((p) => (
-                  <Paire
-                    key={`${p.bank_id}-${p.book_id}`}
-                    bank={bankById.get(p.bank_id)}
-                    book={bookById.get(p.book_id)}
-                    score={p.score}
-                    ecartMontant={p.ecart_montant}
-                    ecartJours={p.ecart_jours}
-                    decimals={decimals}
-                    t={t}
-                    locale={locale}
-                    actions={
-                      <>
-                        {ignorerLa(p.bank_id)}
-                        {lettrerLa(p)}
-                      </>
-                    }
-                  />
-                ))}
-              </ul>
-            )}
-            <p className="cb-fen-rubrique">{t("cab.banque.orphansbook")}</p>
-            {orphelinesLivre.length === 0 ? (
-              <p className="cb-fen-note">
-                {bookRows.length === 0 ? t("cab.banque.nobook") : t("cab.banque.noorphansbook")}
-              </p>
-            ) : (
-              <ul className="cb-fen-liste">
-                {orphelinesLivre.map((b) => (
-                  <li key={b.id}>
-                    <span className="min-w-0 truncate" dir="auto">
-                      <EcritureRef book={b} titre={t("cab.banque.openpiece")} />
-                    </span>
-                    <span className="num">
-                      {dateEnChiffres(b.at, locale)} · {montant(b.montant, locale)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <ul className="cb-fam-effets">
+              {(
+                [
+                  ["cab.banque.valider.lettrees", (v) => v.reponse?.type === "livre"],
+                  ["cab.banque.valider.inscrites", (v) => v.reponse?.type !== "livre"],
+                ] as const satisfies ReadonlyArray<[string, (v: LigneARapprocher) => boolean]>
+              ).map(([cle, est]) => {
+                const count = trouvees.filter(est).length;
+                return count > 0 ? <li key={cle}>{t(cle, { count })}</li> : null;
+              })}
+            </ul>
+            <div className="cb-saisie-pied">
+              <button type="button" className="cb-bouton" onClick={fermer}>
+                {t("common.cancel")}
+              </button>
+              <button
+                type="button"
+                className="cb-bouton"
+                data-plein=""
+                disabled={toutValider.isPending || aValider.length === 0}
+                onClick={() => toutValider.mutate(aValider)}
+              >
+                {t("cab.banque.valider")}
+              </button>
+            </div>
             {erreurVisible}
           </div>
         </FenetreDuGeste>
       ) : null}
 
-      {/* ---- la fiche d'une ligne du relevé : ce qu'elle attend, et ce qui a été fait */}
-      {ligneOuverte && compte ? (
-        <FenetreDuGeste
-          large
-          titre={ligneOuverte.label}
-          sousTitre={
-            <span className="num">
-              {[
-                dateEnChiffres(ligneOuverte.at, locale),
-                ligneOuverte.reference
-                  ? t("cab.banque.pair.ref", { ref: ligneOuverte.reference })
-                  : null,
-                `${montant(ligneOuverte.montant, locale)} ${devise}`,
-                tvaAvec
-                  ? t("cab.banque.avec_tva", { montant: montant(tvaAvec.montant, locale) })
-                  : null,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </span>
-          }
+      {/* ---- la fenêtre d'une ligne du relevé : ce qu'elle attend, et ce qui a été fait */}
+      {vueOuverte && contexte && !chargement ? (
+        <FenetreDUneLigne
+          key={vueOuverte.ligne.id}
+          vue={vueOuverte}
+          passe={{
+            lettrees: (etat.data ?? [])
+              .filter((e) => e.active && e.ligneId === vueOuverte.ligne.id)
+              .map((e) => e.ecritureId),
+            inscrites: (inscrites.data ?? []).filter((e) => e.ligneId === vueOuverte.ligne.id),
+            journal: (journal.data ?? []).filter((j) => j.ligneId === vueOuverte.ligne.id),
+          }}
+          contexte={contexte}
+          motifsDuDelettrage={motifs.data ?? []}
+          nomDuMotif={(id) => motifParId.get(id)?.label}
+          erreur={error}
+          enCours={faire.isPending}
+          onFaire={(ligneIds, geste) => faire.mutate({ ligneIds, geste })}
           onFermer={fermer}
-        >
-          <div className="flex flex-col gap-4">
-            {ligneOuverte.status === "ignoree" ? (
-              <div>
-                <EtatDuLivre ton={etatDe(ligneOuverte).ton}>
-                  {etatDe(ligneOuverte).texte}
-                </EtatDuLivre>
-              </div>
-            ) : null}
-            {ligneOuverte.status === "ouverte" ? (
-              pairParLigne.has(ligneOuverte.id) ? (
-                <ul className="cb-paires">
-                  <Paire
-                    bank={ligneOuverte}
-                    book={bookById.get(pairParLigne.get(ligneOuverte.id)!.book_id)}
-                    score={pairParLigne.get(ligneOuverte.id)!.score}
-                    ecartMontant={pairParLigne.get(ligneOuverte.id)!.ecart_montant}
-                    ecartJours={pairParLigne.get(ligneOuverte.id)!.ecart_jours}
-                    decimals={decimals}
-                    t={t}
-                    locale={locale}
-                    actions={
-                      <>
-                        {ignorerLa(ligneOuverte.id)}
-                        {lettrerLa(pairParLigne.get(ligneOuverte.id)!)}
-                      </>
-                    }
-                  />
-                </ul>
-              ) : reglements.has(ligneOuverte.id) ? (
-                <>
-                  <p className="cb-fen-rubrique">
-                    {t("cab.banque.reglement.propose", {
-                      facture:
-                        [
-                          reglements.get(ligneOuverte.id)!.facture.reference,
-                          reglements.get(ligneOuverte.id)!.facture.tiers,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ") ||
-                        dateEnChiffres(reglements.get(ligneOuverte.id)!.facture.date, locale),
-                    })}
-                  </p>
-                  <span className="sr-only">{t("cab.banque.reglement.ecriture")}</span>
-                  <LignesDeLEcriture
-                    lignes={lignesDuReglement(
-                      ligneOuverte,
-                      reglements.get(ligneOuverte.id)!.facture,
-                      compte.accountCode,
-                    )}
-                    t={t}
-                    locale={locale}
-                  />
-                  <div className="flex flex-wrap justify-end gap-2">
-                    {ignorerLa(ligneOuverte.id)}
-                    <Link
-                      to="/cabinet/piece/$pieceId"
-                      params={{ pieceId: reglements.get(ligneOuverte.id)!.facture.pieceId }}
-                      className="cb-bouton"
-                      data-plein=""
-                      data-petit=""
-                    >
-                      {t("cab.banque.reglement.ouvrir")}
-                    </Link>
-                  </div>
-                </>
-              ) : aEcrire ? (
-                <EcritureDUneLigne
-                  ecriture={aEcrire}
-                  montantDeLaLigne={sansSigne(ligneOuverte.montant)}
-                  nature={nature}
-                  onNature={setNatureChoisie}
-                  plan={plan.data ?? []}
-                  codesDeTaxe={codesDeTaxe.data ?? []}
-                  enCours={inscrire.isPending}
-                  onInscrire={(code, l) =>
-                    inscrire.mutate({ ligneId: aEcrire.ligneId, nature: code, lignes: l })
-                  }
-                  ignorer={ignorerLa(ligneOuverte.id, true)}
-                />
-              ) : sEcrit && ecriture.isPending ? (
-                <p role="status" className="cb-fen-note">
-                  {t("common.loading")}
-                </p>
-              ) : (
-                <>
-                  <p className="cb-fen-note">{t("cab.banque.nopair")}</p>
-                  <div className="flex justify-end">{ignorerLa(ligneOuverte.id)}</div>
-                </>
-              )
-            ) : ligneOuverte.status === "rapprochee" && actifParLigne.has(ligneOuverte.id) ? (
-              (() => {
-                const e = actifParLigne.get(ligneOuverte.id)!;
-                const open = unmatch?.ligneId === e.ligneId;
-                const motif = open ? motifById.get(unmatch!.motifId) : undefined;
-                const gestes = open ? (
-                  <div className="flex w-full flex-col gap-2.5">
-                    <label className={champ}>
-                      {t("cab.banque.motif")}
-                      <select
-                        value={unmatch!.motifId}
-                        onChange={(ev) => setUnmatch({ ...unmatch!, motifId: ev.target.value })}
-                      >
-                        <option value="">—</option>
-                        {motifRows.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    {motif?.requiresNote ? (
-                      <label className={champ}>
-                        {t("cab.banque.note")}
-                        <input
-                          aria-required="true"
-                          aria-describedby={`note-requise-${e.ligneId}`}
-                          value={unmatch!.note}
-                          onChange={(ev) => setUnmatch({ ...unmatch!, note: ev.target.value })}
-                        />
-                      </label>
-                    ) : null}
-                    {/* Le bouton reste inactif sans note : on dit pourquoi. */}
-                    {motif?.requiresNote && unmatch!.note.trim().length === 0 ? (
-                      <p id={`note-requise-${e.ligneId}`} className="cb-fen-note">
-                        {t("cab.banque.note.requise")}
-                      </p>
-                    ) : null}
-                    <div className="flex flex-wrap justify-end gap-2">
-                      <button
-                        type="button"
-                        className="cb-bouton"
-                        data-petit=""
-                        onClick={() => setUnmatch(null)}
-                      >
-                        {t("common.cancel")}
-                      </button>
-                      <button
-                        type="button"
-                        className="cb-bouton"
-                        data-plein=""
-                        data-petit=""
-                        disabled={
-                          delettrer.isPending ||
-                          !unmatch!.motifId ||
-                          (!!motif?.requiresNote && unmatch!.note.trim().length === 0)
-                        }
-                        onClick={() => delettrer.mutate(unmatch!)}
-                      >
-                        {t("cab.banque.unmatch")}
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    className="cb-bouton"
-                    data-petit=""
-                    onClick={() => setUnmatch({ ligneId: e.ligneId, motifId: "", note: "" })}
-                  >
-                    {t("cab.banque.unmatch")}
-                  </button>
-                );
-                // Une écriture sans pièce se lit à ses lignes : elle vient de ce relevé.
-                return inscrite.data && !inscrite.data.pieceId ? (
-                  <>
-                    <p className="cb-fen-rubrique">{t("cab.banque.ecriture")}</p>
-                    <LignesDeLEcriture
-                      lignes={inscrite.data.lines.map((l) => ({
-                        account_code: l.accountCode,
-                        libelle: l.libelle,
-                        debit: l.debit,
-                        credit: l.credit,
-                      }))}
-                      t={t}
-                      locale={locale}
-                    />
-                    <div className="cb-saisie-pied">{gestes}</div>
-                  </>
-                ) : (
-                  <ul className="cb-paires">
-                    <Paire
-                      bank={ligneOuverte}
-                      book={bookById.get(e.ecritureId)}
-                      score={e.score}
-                      ecartMontant={e.ecartMontant}
-                      ecartJours={e.ecartJours}
-                      decimals={decimals}
-                      t={t}
-                      locale={locale}
-                      actions={gestes}
-                    />
-                  </ul>
-                );
-              })()
-            ) : null}
-
-            {/* Le journal de la ligne : chaque lettrage et délettrage, avec son motif. */}
-            {(journal.data ?? []).some((j) => j.ligneId === ligneOuverte.id) ? (
-              <>
-                <p className="cb-fen-rubrique">{t("cab.banque.journal")}</p>
-                <ul className="cb-fen-liste">
-                  {(journal.data ?? [])
-                    .filter((j) => j.ligneId === ligneOuverte.id)
-                    .map((j) => (
-                      <li key={j.id}>
-                        <span className="min-w-0">
-                          {t(`cab.banque.action.${j.action}`)}
-                          {j.motifId && motifById.get(j.motifId)
-                            ? ` · ${motifById.get(j.motifId)!.label}`
-                            : ""}
-                          {j.note ? ` · ${j.note}` : ""}
-                        </span>
-                        <span className="num">{horodatage(j.createdAt)}</span>
-                      </li>
-                    ))}
-                </ul>
-              </>
-            ) : null}
-            {erreurVisible}
-          </div>
-        </FenetreDuGeste>
+        />
       ) : null}
     </div>
   );

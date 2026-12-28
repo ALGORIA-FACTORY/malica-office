@@ -8,7 +8,7 @@ import type { PieceAReevaluer, ReevaluationDeCloture } from "@malica/socle/ports
 import { D } from "@malica/socle/domain/decimal";
 
 import type { Requete } from "../db.ts";
-import { refusMetier } from "../depots/banque.ts";
+import { refusMetier } from "../depots/refus-metier.ts";
 
 /** La réévaluation que la dernière clôture demande, ou celle qui est inscrite ; null si rien à dire. */
 export async function reevaluationDeLaPiece(

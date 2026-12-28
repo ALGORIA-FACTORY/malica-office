@@ -124,26 +124,38 @@ export interface ColonneDuLivre {
   chiffres?: boolean;
 }
 
+interface LigneDuLivre {
+  cle: string;
+  cellules: readonly ReactNode[];
+  onOuvrir?: () => void;
+  /** Vient de changer : la ligne s'éclaire un instant, pour que l'œil la retrouve. */
+  neuve?: boolean;
+}
+
+/** Des lignes sous un même titre, avec leur nombre et le geste qui vaut pour toutes. */
+export interface GroupeDuLivre {
+  cle: string;
+  titre: string;
+  geste?: ReactNode;
+  lignes: readonly LigneDuLivre[];
+}
+
 /**
- * Le tableau d'un livre : un en-tête, des lignes. Une ligne qui s'ouvre l'est par un bouton dans sa
- * première cellule, étendu à toute la ligne : le clic et le clavier y mènent.
+ * Le tableau d'un livre : un en-tête, des lignes, en groupes quand la page en donne. Une ligne qui
+ * s'ouvre l'est par un bouton dans sa première cellule, étendu à toute la ligne : le clic et le
+ * clavier y mènent.
  */
 export function TableauDuLivre({
   legende,
   colonnes,
-  lignes,
+  ...contenu
 }: {
   legende: string;
   colonnes: readonly ColonneDuLivre[];
-  lignes: ReadonlyArray<{
-    cle: string;
-    cellules: readonly ReactNode[];
-    onOuvrir?: () => void;
-    /** Vient de changer : la ligne s'éclaire un instant, pour que l'œil la retrouve. */
-    neuve?: boolean;
-  }>;
-}) {
+} & ({ lignes: readonly LigneDuLivre[] } | { groupes: readonly GroupeDuLivre[] })) {
   const grille = { gridTemplateColumns: colonnes.map((c) => c.largeur).join(" ") };
+  const groupes: ReadonlyArray<Omit<GroupeDuLivre, "titre"> & { titre?: string }> =
+    "groupes" in contenu ? contenu.groupes : [{ cle: "", lignes: contenu.lignes }];
   return (
     <div className="cb-livre-tableau" role="table" aria-label={legende}>
       <div role="rowgroup">
@@ -155,36 +167,46 @@ export function TableauDuLivre({
           ))}
         </div>
       </div>
-      <div role="rowgroup">
-        {lignes.map((l) => (
-          <div
-            key={l.cle}
-            role="row"
-            className="cb-livre-ligne"
-            data-neuve={l.neuve ? "" : undefined}
-            style={grille}
-          >
-            {l.cellules.map((contenu, i) => (
-              <span
-                key={i}
-                role="cell"
-                data-fin={colonnes[i]?.fin ? "" : undefined}
-                data-chiffres={colonnes[i]?.chiffres ? "" : undefined}
-                data-premiere={i === 0 ? "" : undefined}
-              >
-                {/* La ligne s'ouvre par sa première cellule ; le bouton couvre toute la ligne. */}
-                {i === 0 && l.onOuvrir ? (
-                  <button type="button" className="cb-livre-ouvrir" onClick={l.onOuvrir}>
-                    {contenu}
-                  </button>
-                ) : (
-                  contenu
-                )}
-              </span>
-            ))}
-          </div>
-        ))}
-      </div>
+      {groupes.map((g) => (
+        <div key={g.cle} role="rowgroup">
+          {g.titre ? (
+            <div role="row" className="cb-livre-groupe">
+              <h2 role="cell" aria-colspan={colonnes.length - 1}>
+                {g.titre} <span className="num">{g.lignes.length}</span>
+              </h2>
+              <span role="cell">{g.geste}</span>
+            </div>
+          ) : null}
+          {g.lignes.map((l) => (
+            <div
+              key={l.cle}
+              role="row"
+              className="cb-livre-ligne"
+              data-neuve={l.neuve ? "" : undefined}
+              style={grille}
+            >
+              {l.cellules.map((cellule, i) => (
+                <span
+                  key={i}
+                  role="cell"
+                  data-fin={colonnes[i]?.fin ? "" : undefined}
+                  data-chiffres={colonnes[i]?.chiffres ? "" : undefined}
+                  data-premiere={i === 0 ? "" : undefined}
+                >
+                  {/* La ligne s'ouvre par sa première cellule ; le bouton couvre toute la ligne. */}
+                  {i === 0 && l.onOuvrir ? (
+                    <button type="button" className="cb-livre-ouvrir" onClick={l.onOuvrir}>
+                      {cellule}
+                    </button>
+                  ) : (
+                    cellule
+                  )}
+                </span>
+              ))}
+            </div>
+          ))}
+        </div>
+      ))}
     </div>
   );
 }

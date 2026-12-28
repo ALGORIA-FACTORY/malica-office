@@ -21,16 +21,20 @@
  *   - aucune facture n'est proposée à deux lignes, aucune ligne ne reçoit une
  *     proposition ambiguë : dans le doute, rien n'est proposé.
  */
-import { D } from "../../domain/decimal.ts";
+import { D, toFixedStr } from "../../domain/decimal.ts";
 import type { BankLine } from "../../contracts/rapprochement.v1.ts";
 import type { SensDeLaPiece } from "../../sens-de-la-piece.ts";
 
 /** Une facture inscrite dont le règlement n'est pas (entièrement) inscrit. */
 export interface FactureOuverte {
   pieceId: string;
+  /** Le règlement que la société a déclaré et que personne n'a inscrit ; `null` : la dette nue. */
+  paiementId: string | null;
   sens: SensDeLaPiece;
   /** Ce qui reste dû, dans la devise du dossier. */
   reste: string;
+  /** La devise de la facture : une autre que celle du compte se règle depuis la pièce. */
+  devise: string;
   /**
    * Le compte du tiers que l'écriture de la facture porte, et que son
    * règlement solde. `null` quand il n'est pas univoque : rien ne se propose.
@@ -40,7 +44,16 @@ export interface FactureOuverte {
   reference: string | null;
   tiers: string | null;
   date: string;
+  /**
+   * La facture atteint un seuil de retenue à la source : son règlement attend que la comptabilité
+   * dise si une retenue a été opérée.
+   */
+  retenueAConfirmer: boolean;
 }
+
+/** Ce qu'une ligne éteint une seule fois : un règlement déclaré, ou le reste d'une facture. */
+export const cleDeLaFacture = (f: Pick<FactureOuverte, "pieceId" | "paiementId">): string =>
+  f.paiementId ?? f.pieceId;
 
 export interface ReglementPropose {
   ligneId: string;
@@ -60,7 +73,7 @@ function normaliser(texte: string | null): string {
  * (revue de #361 — par sous-chaîne, deux factures étaient reconnues, et rien
  * n'était proposé).
  */
-function citeLaReference(texte: string, reference: string | null): boolean {
+export function citeLaReference(texte: string, reference: string | null): boolean {
   const signes = [...normaliser(reference)];
   if (signes.length === 0) return false;
   const motif = new RegExp(`(?<![A-Z0-9])${signes.join("[^A-Z0-9]*")}(?![A-Z0-9])`);
@@ -87,7 +100,7 @@ export function reglementsDesLignes(
   const prises = new Map<string, number>();
   const retenir = (l: BankLine, f: FactureOuverte, referenceExacte: boolean) => {
     parLigne.set(l.id, { ligneId: l.id, facture: f, referenceExacte });
-    prises.set(f.pieceId, (prises.get(f.pieceId) ?? 0) + 1);
+    prises.set(cleDeLaFacture(f), (prises.get(cleDeLaFacture(f)) ?? 0) + 1);
   };
 
   // D'abord la référence : la facture que la ligne nomme.
@@ -99,44 +112,41 @@ export function reglementsDesLignes(
   const nommees = new Set(prises.keys());
   for (const l of lignes) {
     if (parLigne.has(l.id)) continue;
-    const libres = candidates(l).filter((f) => !nommees.has(f.pieceId));
+    const libres = candidates(l).filter((f) => !nommees.has(cleDeLaFacture(f)));
     if (libres.length === 1) retenir(l, libres[0]!, false);
   }
   // Une facture désignée par deux lignes n'est proposée à aucune.
   return lignes.flatMap((l) => {
     const p = parLigne.get(l.id);
-    return p && prises.get(p.facture.pieceId) === 1 ? [p] : [];
+    return p && prises.get(cleDeLaFacture(p.facture)) === 1 ? [p] : [];
   });
 }
 
-export interface LigneDeReglement {
-  account_code: string;
-  debit: string;
-  credit: string;
+/** Un règlement à inscrire depuis une ligne : sa facture, et ce qu'elle en reçoit. */
+export interface PartDeLaLigne {
+  pieceId: string;
+  paiementId: string | null;
+  montant: string;
 }
 
 /**
- * L'écriture que le règlement inscrira, telle que la ligne la porte : le
- * tiers de la facture contre le compte de la banque, au montant de la ligne.
- * Une sortie solde un fournisseur (débit du tiers, crédit de la banque), une
- * entrée un client (l'inverse). Aucun compte n'est écrit ici : le tiers vient
- * de l'écriture de la facture, la banque du compte que la comptabilité a
- * ouvert (R4, R10).
+ * Le montant d'une ligne réparti sur les factures cochées, dans leur ordre : chacune reçoit son
+ * reste dû, la dernière ce qui reste de la ligne. `reste` non nul : les factures ne font pas la
+ * ligne, et rien ne s'inscrit (un trop-payé se refuse). `null` : une facture de trop, ou un
+ * règlement déclaré que la ligne ne couvre pas entier.
  */
-export function lignesDuReglement(
-  ligne: BankLine,
-  facture: FactureOuverte,
-  compteBanque: string,
-): LigneDeReglement[] {
-  const montant = D(ligne.montant).abs().toString();
-  const tiers = facture.compteTiers ?? "";
-  return D(ligne.montant).isNegative()
-    ? [
-        { account_code: tiers, debit: montant, credit: "0" },
-        { account_code: compteBanque, debit: "0", credit: montant },
-      ]
-    : [
-        { account_code: compteBanque, debit: montant, credit: "0" },
-        { account_code: tiers, debit: "0", credit: montant },
-      ];
+export function repartirSurFactures(
+  montant: string,
+  factures: ReadonlyArray<Pick<FactureOuverte, "pieceId" | "paiementId" | "reste">>,
+  decimales: number,
+): { reglements: PartDeLaLigne[]; reste: string } | null {
+  let reste = D(montant).abs();
+  const reglements: PartDeLaLigne[] = [];
+  for (const { pieceId, paiementId, reste: du } of factures) {
+    const part = D(du).lt(reste) ? D(du) : reste;
+    if (part.isZero() || (paiementId && part.lt(D(du)))) return null;
+    reglements.push({ pieceId, paiementId, montant: toFixedStr(part, decimales) });
+    reste = reste.minus(part);
+  }
+  return { reglements, reste: toFixedStr(reste, decimales) };
 }

@@ -391,6 +391,10 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
           <span className="lb">{libelle}</span>
           {cache ? (
             <MotDuChamp etat={etatDeLaValeur("signale")} />
+          ) : x.lignes ? (
+            <span className="rs">
+              {t(x.lignes > 1 ? "pme.vue.lignes" : "pme.vue.lignes.une", { n: x.lignes })}
+            </span>
           ) : rendu === null ? null : (
             <MotDuChamp etat={etatDeLaValeur(x.statut)} />
           )}
@@ -608,11 +612,17 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
   const panneauDe = (code: string) => {
     const o = onglets.find((x) => x.code === code);
     if (!o) return null;
-    if (o.groupe)
-      return panneauDesGroupes(
-        vue.groupes.filter((g) => g.code === o.groupe),
-        false,
+    if (o.groupe) {
+      const siens = vue.groupes.filter((g) => g.code === o.groupe);
+      // Des lignes lues, et aucune n'est un frais : c'est une réponse, pas un manque.
+      return siens.length === 0 ? (
+        <p className="fam-note">
+          {t(vue.rangees.length > 0 ? cle(`pme.vue.vide.${o.groupe}`) : "pme.capture.lu.nonLu")}
+        </p>
+      ) : (
+        panneauDesGroupes(siens, false)
       );
+    }
     if (o.code === "lecture")
       return panneauDesGroupes(groupesDeLaLecture(vue), ecran.echeancePosee);
     if (o.code === "rangees")

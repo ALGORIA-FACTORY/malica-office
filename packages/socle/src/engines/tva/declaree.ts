@@ -24,7 +24,7 @@ export interface TvaDuMois {
 const oppose = (v: string) => (v.startsWith("-") ? v.slice(1) : `-${v}`);
 
 /** Le calcul des pièces cochées, dans la forme que lit `tvaDuMois`. */
-export const tvaDuCalcul = (c: TvaADeclarer) => ({
+export const tvaDuCalcul = (c: Pick<TvaADeclarer, "collectee" | "deductible" | "decimales">) => ({
   collectee: c.collectee,
   deductible: c.deductible,
   solde: sommeDecimale([c.collectee, oppose(c.deductible)], c.decimales),

@@ -98,6 +98,23 @@ export async function compteDuRole(
   return rows.length === 1 ? rows[0]!.compte : AMBIGU;
 }
 
+/** Les comptes de plusieurs rôles, en une lecture : un rôle sans compte, ou à deux, n'y est pas. */
+export async function comptesDesRoles(
+  db: Requete,
+  tenantId: string,
+  roles: readonly string[],
+  packVersionId: string,
+): Promise<ReadonlyMap<string, string>> {
+  const { rows } = await db.query<{ role: string; compte: string }>(
+    `select r.role, min(c.compte) as compte
+       from (select distinct unnest($2::text[]) as role) r
+      cross join lateral app.comptes_du_role($1, r.role, $3, null) as c(compte)
+      group by r.role having count(*) = 1 and min(c.compte) is not null`,
+    [tenantId, [...roles], packVersionId],
+  );
+  return new Map(rows.map((r) => [r.role, r.compte]));
+}
+
 /** Un règlement en devise, dans les livres : ce que la base a calculé, et ce que l'écran montre. */
 interface ReglementConverti {
   ok: true;
@@ -255,6 +272,8 @@ export async function propositionDeReglement(
     est_tresorerie: boolean;
     journal_code: string | null;
     moyen_libelle: string;
+    /** Le compte de la banque où l'argent est passé, quand une ligne de relevé l'a dit. */
+    compte_de_la_banque: string | null;
   }>(
     `select p.piece_id, pi.id as piece_courante, pi.tenant_id, p.moyen_code, p.montant_mineur, p.devise,
             p.paye_le::text as paye_le, p.reference, p.eteint, p.pack_version_id,
@@ -266,12 +285,14 @@ export async function propositionDeReglement(
                        where r.code = case when pi.document_kind = 'facture_vente'
                                            then m.role_vente else m.role_achat end), false)
               as est_tresorerie,
-            m.journal_code, m.libelle as moyen_libelle
+            m.journal_code, m.libelle as moyen_libelle,
+            cb.account_code as compte_de_la_banque
        from paiements_v p
        join pieces_v pi on pi.id = app.version_courante(p.piece_id)
        left join ref_payment_means_v m
          on m.pack_version_id = p.pack_version_id and m.code = p.moyen_code
         and m.valid_from <= p.paye_le and (m.valid_to is null or m.valid_to >= p.paye_le)
+       left join banque_comptes_v cb on cb.id = p.compte_bancaire_id
       where p.id = $1`,
     [paiementId],
   );
@@ -290,8 +311,8 @@ export async function propositionDeReglement(
     };
   const sens = l.document_kind as "facture_achat" | "facture_vente";
 
-  let compteTresorerie = l.tresorerie_account;
-  if (l.role_tresorerie) {
+  let compteTresorerie = l.compte_de_la_banque ?? l.tresorerie_account;
+  if (l.role_tresorerie && !l.compte_de_la_banque) {
     const compte = await compteDuRole(
       db,
       l.tenant_id,

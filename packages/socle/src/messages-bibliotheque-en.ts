@@ -17,6 +17,7 @@ export const enBibliotheque: MessagesDeLaBibliotheque = {
   "cab.retenue.taxEvidence": "Certificate or tax justification",
   "cab.retenue.preview": "Check entry",
   "cab.retenue.lueSurLaFacture": "Read on the invoice: {montant}",
+  "cab.retenue.lueSurLaLigne": "Recognized on the statement line: {montant}",
   "cab.retenue.declarer": "Declare a withholding",
   "cab.retenue.edit": "Edit treatment",
   "cab.retenue.unconfirmed": "Tax treatment is not recorded for this entry: review required.",

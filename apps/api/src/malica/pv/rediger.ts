@@ -44,6 +44,7 @@ import type { Usage } from "../lecture/depense.ts";
 import { nombresEtrangers } from "../conseil/redaction.ts";
 import type {
   ClientSummary,
+  DeclarationDeTva,
   DeclarationTva,
   Echeance,
   JurisdictionPack,
@@ -61,6 +62,7 @@ import {
   tvaDesExtraits,
   type LigneDeLaTva,
 } from "@malica/socle/engines/tva/des-extraits";
+import { tvaDuCalcul, tvaDuMois } from "@malica/socle/engines/tva/declaree";
 import type { TvaV1 } from "@malica/socle/contracts/tva.v1";
 import type { Fait, RaisonDEchec, ResultatRedaction } from "@malica/socle/ports/malica";
 
@@ -93,30 +95,48 @@ interface FicheCourante {
  * (`EXTRAIT_ILLISIBLE`) ou reste dans une autre devise, faute de cours
  * (`EXTRAIT_EN_DEVISE`) : un refus du moteur sur une ligne ne retire pas la
  * pièce, et une ligne n'est pas une pièce.
+ *
+ * Une déclaration déposée donne ses montants, comme aux écrans (`tvaDuMois`) ; le crédit que le
+ * mois d'avant reporte s'écrit à part, puis le solde qui en tient compte.
  */
-export function chiffresDeLaTva(tva: TvaV1, extraits: number, devise: string): PvChiffre[] {
+export function chiffresDeLaTva(
+  tva: TvaV1,
+  extraits: number,
+  devise: string,
+  decimales: number,
+  declarations: readonly DeclarationDeTva[],
+): PvChiffre[] {
+  const duMois = tvaDuMois(tva.period, tva.totals, declarations, decimales);
   const horsCalcul = new Set(
     tva.refused
       .filter((r) => HORS_DU_CALCUL.some((motif) => r.reason.startsWith(`${motif}:`)))
       .flatMap((r) => (r.item_id ? [r.item_id] : [])),
   ).size;
   const chiffres: PvChiffre[] = [];
-  if (extraits - horsCalcul > 0) {
-    const montant = (label: string, valeur: string): PvChiffre => ({
+  if (duMois.declaration || extraits - horsCalcul > 0) {
+    const calcul = duMois.declaration ? "declaration" : "tva";
+    const montant = (label: string, valeur: string, source = "tva"): PvChiffre => ({
       label,
       valeur,
-      source: "tva",
+      source,
       genre: "montant",
       devise,
     });
+    const { collectee, deductible } = duMois.declaration ?? tva.totals;
     chiffres.push(
-      montant("tvaCollectee", tva.totals.collectee),
-      montant("tvaDeductible", tva.totals.deductible),
-      montant("tva", tva.totals.solde),
+      montant("tvaCollectee", collectee, calcul),
+      montant("tvaDeductible", deductible, calcul),
+      montant("tva", tvaDuCalcul({ collectee, deductible, decimales }).solde, calcul),
+      ...(duMois.credit && duMois.solde
+        ? [
+            montant("tvaCredit", duMois.credit, "declaration"),
+            montant("tvaApresCredit", duMois.solde, calcul),
+          ]
+        : []),
       ...(tva.tva_retenue ? [montant("tvaRetenue", tva.tva_retenue)] : []),
     );
   }
-  if (horsCalcul > 0)
+  if (horsCalcul > 0 && !duMois.declaration)
     chiffres.push({
       label: "tvaHorsCalcul",
       valeur: String(horsCalcul),
@@ -177,23 +197,25 @@ async function rassemblerLesChiffres(
   const fin = arreteDuCumul(periode, jourDuPv);
   const devise = client.currency;
 
-  const [fiche, pack, plan, extraits, file, echeances, retourneesDuMois] = await Promise.all([
-    api.rpc<FicheCourante | null>("identite", "ficheCourante", [client.tenantId]),
-    api.rpc<JurisdictionPack | null>("referentiel", "activePack", [client.jurisdiction]),
-    api.rpc<Array<{ code: string; libelle: string; parent: string | null }>>(
-      "parametrage",
-      "plan",
-      [client.tenantId, [6, 7]],
-    ),
-    api.rpc<LigneDeLaTva[]>("office", "bookedExtracts", [client.tenantId, `${periode}-01`, fin]),
-    api.rpc<QueueItem[]>("supervision", "queue", [cabinetTenantId, client.tenantId]),
-    api.rpc<Echeance[]>("collab", "echeances", [[client.tenantId]]),
-    api.rpc<number>("supervision", "piecesRetourneesEntre", [
-      client.tenantId,
-      `${periode}-01`,
-      jourDuPv.slice(0, 10),
-    ]),
-  ]);
+  const [fiche, pack, plan, extraits, declarations, file, echeances, retourneesDuMois] =
+    await Promise.all([
+      api.rpc<FicheCourante | null>("identite", "ficheCourante", [client.tenantId]),
+      api.rpc<JurisdictionPack | null>("referentiel", "activePack", [client.jurisdiction]),
+      api.rpc<Array<{ code: string; libelle: string; parent: string | null }>>(
+        "parametrage",
+        "plan",
+        [client.tenantId, [6, 7]],
+      ),
+      api.rpc<LigneDeLaTva[]>("office", "bookedExtracts", [client.tenantId, `${periode}-01`, fin]),
+      api.rpc<DeclarationDeTva[]>("office", "declarationsDeTva", [client.tenantId]),
+      api.rpc<QueueItem[]>("supervision", "queue", [cabinetTenantId, client.tenantId]),
+      api.rpc<Echeance[]>("collab", "echeances", [[client.tenantId]]),
+      api.rpc<number>("supervision", "piecesRetourneesEntre", [
+        client.tenantId,
+        `${periode}-01`,
+        jourDuPv.slice(0, 10),
+      ]),
+    ]);
 
   const debut = debutDExercice(fiche?.clotureExercice ?? null, periode);
   const [lignes, taux, declaration, params, classes] = await Promise.all([
@@ -276,6 +298,8 @@ async function rassemblerLesChiffres(
         }),
         piecesDeLaTva(extraits),
         devise,
+        decimales,
+        declarations,
       ),
     );
   }
