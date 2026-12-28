@@ -3,7 +3,8 @@
  *
  * Il garde le jeton long, celui qui vaut trente jours et qui tourne à chaque
  * usage, et le secret que l'appareil propose pour le tour suivant : la réponse
- * du serveur peut se perdre. Le jeton d'accès, lui, vit en mémoire dans le
+ * du serveur peut se perdre. Il retient aussi les sessions fermées ici, que le
+ * serveur ne sait pas encore. Le jeton d'accès, lui, vit en mémoire dans le
  * transport et n'atteint jamais un disque — au prochain démarrage, il se
  * réobtient en un aller-retour contre le jeton long.
  *
@@ -23,7 +24,11 @@ export interface CoffreJetons {
   /** Le secret proposé au serveur, tant que sa réponse n'est pas arrivée. */
   lireProchain(): Promise<string | null>;
   ecrireProchain(secret: string): Promise<void>;
+  /** Plus de session ici. Les fermetures en attente, elles, restent. */
   effacer(): Promise<void>;
+  /** Ce que le serveur doit encore fermer (`fermetures.ts`). */
+  lireFermetures(): Promise<string[]>;
+  ecrireFermetures(liste: readonly string[]): Promise<void>;
 }
 
 /** Où le coffre range : des chaînes, sous une clé. */
@@ -35,8 +40,9 @@ interface Rangement {
 
 const CLE = "malica.jeton-long";
 const CLE_PROCHAIN = "malica.jeton-prochain";
+const CLE_FERMETURES = "malica.sessions-a-fermer";
 
-function coffreSur(rangement: Rangement): CoffreJetons {
+function coffreSur(rangement: Rangement, rangementDesFermetures = rangement): CoffreJetons {
   return {
     lire: () => rangement.lire(CLE),
     async ecrire(jeton) {
@@ -49,13 +55,27 @@ function coffreSur(rangement: Rangement): CoffreJetons {
       await rangement.effacer(CLE);
       await rangement.effacer(CLE_PROCHAIN);
     },
+    async lireFermetures() {
+      try {
+        const liste: unknown = JSON.parse(
+          (await rangementDesFermetures.lire(CLE_FERMETURES)) ?? "[]",
+        );
+        return Array.isArray(liste) ? liste.map(String) : [];
+      } catch {
+        return [];
+      }
+    },
+    ecrireFermetures: (liste) =>
+      liste.length > 0
+        ? rangementDesFermetures.ecrire(CLE_FERMETURES, JSON.stringify(liste))
+        : rangementDesFermetures.effacer(CLE_FERMETURES),
   };
 }
 
-/** Ne survit pas au rechargement : pour les épreuves, et pour le navigateur. */
-export function coffreMemoire(initial: string | null = null): CoffreJetons {
+/** Ne survit pas au rechargement. */
+function enMemoire(initial: string | null = null): Rangement {
   const garde = new Map<string, string>(initial === null ? [] : [[CLE, initial]]);
-  return coffreSur({
+  return {
     async lire(cle) {
       return garde.get(cle) ?? null;
     },
@@ -65,7 +85,12 @@ export function coffreMemoire(initial: string | null = null): CoffreJetons {
     async effacer(cle) {
       garde.delete(cle);
     },
-  });
+  };
+}
+
+/** Pour les épreuves. */
+export function coffreMemoire(initial: string | null = null): CoffreJetons {
+  return coffreSur(enMemoire(initial));
 }
 
 /**
@@ -99,6 +124,31 @@ export function coffrePreferences(): CoffreJetons {
   });
 }
 
+/** Le stockage de la page. */
+const stockageDeLaPage: Rangement = {
+  async lire(cle) {
+    try {
+      return window.localStorage.getItem(cle);
+    } catch {
+      return null;
+    }
+  },
+  async ecrire(cle, valeur) {
+    try {
+      window.localStorage.setItem(cle, valeur);
+    } catch {
+      // Stockage inaccessible : la session vaudra le temps de la page.
+    }
+  },
+  async effacer(cle) {
+    try {
+      window.localStorage.removeItem(cle);
+    } catch {
+      // Rien à effacer si rien ne s'écrit.
+    }
+  },
+};
+
 /**
  * Le stockage de la page — réservé au bundle de la coque, où il appartient à
  * l'application seule. Il tient lieu de coffre tant que le stockage natif
@@ -107,27 +157,14 @@ export function coffrePreferences(): CoffreJetons {
  * portée du premier script serait une faute : ce coffre n'y est jamais monté.
  */
 export function coffreDuStockageLocal(): CoffreJetons {
-  return coffreSur({
-    async lire(cle) {
-      try {
-        return window.localStorage.getItem(cle);
-      } catch {
-        return null;
-      }
-    },
-    async ecrire(cle, valeur) {
-      try {
-        window.localStorage.setItem(cle, valeur);
-      } catch {
-        // Stockage inaccessible : la session vaudra le temps de la page.
-      }
-    },
-    async effacer(cle) {
-      try {
-        window.localStorage.removeItem(cle);
-      } catch {
-        // Rien à effacer si rien ne s'écrit.
-      }
-    },
-  });
+  return coffreSur(stockageDeLaPage);
+}
+
+/**
+ * Le navigateur : aucun jeton n'y touche le stockage de la page, sa session est
+ * un cookie. Seule y reste la marque d'une déconnexion que le serveur n'a pas
+ * encore confirmée, pour qu'un rechargement ne rouvre pas le compte.
+ */
+export function coffreDuNavigateur(): CoffreJetons {
+  return coffreSur(enMemoire(), stockageDeLaPage);
 }

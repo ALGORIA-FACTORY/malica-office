@@ -16,6 +16,9 @@
  * tire donc lui-même le secret suivant, le range, puis le propose avec la
  * demande : si l'ancien est refusé ensuite, il présente celui-là, une fois,
  * avant de conclure. L'ancien, lui, reste refusé.
+ *
+ * La session peut changer pendant l'attente : déconnexion, autre compte. Ce qui
+ * revient alors n'est plus rangé, et le jeton neuf est rendu au serveur.
  */
 import type { CoffreJetons } from "./jetons";
 
@@ -55,8 +58,12 @@ export function creerRafraichisseur(deps: {
   versionClient: string;
   /** Un 426 : demander la mise à jour, et lever. */
   refuserLaVersion: (reponse: Response) => Promise<never>;
+  /** Le numéro de la session en cours : il change quand elle se ferme ou qu'une autre s'ouvre. */
+  session: () => number;
+  /** Un jeton neuf dont la session est déjà fermée ici : à révoquer. */
+  surJetonTardif: (jeton: string) => void;
 }): Rafraichisseur {
-  let enVol: Promise<Reprise> | null = null;
+  let enVol: { session: number; reprise: Promise<Reprise> } | null = null;
 
   async function presenter(jeton: string, prochain: string): Promise<Response | null> {
     try {
@@ -71,20 +78,24 @@ export function creerRafraichisseur(deps: {
     }
   }
 
-  async function rafraichir(dernierEssai = false): Promise<Reprise> {
+  async function rafraichir(session: number, dernierEssai = false): Promise<Reprise> {
+    const autreSession = () => session !== deps.session();
     const jeton = await deps.coffre.lire();
     if (!jeton) return FINIE;
     // Déjà proposé, sans réponse : le même repart, le serveur l'a peut-être pris.
     const garde = await deps.coffre.lireProchain();
     const prochain = garde && garde !== jeton ? garde : tirerUnSecret();
+    if (autreSession()) return INDISPONIBLE;
     if (prochain !== garde) await deps.coffre.ecrireProchain(prochain);
+    if (autreSession()) return INDISPONIBLE;
 
     const reponse = await presenter(jeton, prochain);
     if (reponse?.status === 426) return deps.refuserLaVersion(reponse);
     if (reponse?.status === 401) {
+      if (autreSession()) return INDISPONIBLE;
       if (dernierEssai) return FINIE;
       await deps.coffre.ecrire(prochain);
-      return rafraichir(true);
+      return rafraichir(session, true);
     }
     if (!reponse?.ok) return INDISPONIBLE;
     const corps = (await reponse.json().catch(() => null)) as {
@@ -93,18 +104,27 @@ export function creerRafraichisseur(deps: {
       utilisateur: Compte;
     } | null;
     if (!corps?.jeton || !corps.jetonRafraichissement) return INDISPONIBLE;
+    if (autreSession()) {
+      deps.surJetonTardif(corps.jetonRafraichissement);
+      return INDISPONIBLE;
+    }
     await deps.coffre.ecrire(corps.jetonRafraichissement);
     return { etat: "ouverte", jeton: corps.jeton, utilisateur: corps.utilisateur };
   }
 
   return {
     rafraichirUneFois() {
-      if (!enVol) {
-        enVol = rafraichir().finally(() => {
-          enVol = null;
-        });
+      const session = deps.session();
+      if (enVol?.session !== session) {
+        const vol = {
+          session,
+          reprise: rafraichir(session).finally(() => {
+            if (enVol === vol) enVol = null;
+          }),
+        };
+        enVol = vol;
       }
-      return enVol;
+      return enVol!.reprise;
     },
   };
 }

@@ -26,7 +26,9 @@ import { installerJournalAtelier, noterAuJournal } from "@/lib/journal-atelier";
 import { rapporterPlantage } from "@/lib/rapport-plantage";
 import { fermerLaDerniereSuperposition } from "@/lib/superpositions";
 import { CANAL, demarrerLaTelemetrie, MISE_A_JOUR_EN_VOL } from "@/lib/telemetrie";
+import { auRetour } from "@/lib/au-retour";
 import { oublierLeCache } from "@/lib/cache-de-l-appareil";
+import { transport } from "@/lib/transport";
 import { ecouterLaDeconnexion } from "@/lib/transport/etat";
 
 /*
@@ -368,6 +370,9 @@ function RootComponent() {
       }),
     [queryClient, router],
   );
+
+  // Une déconnexion que le serveur n'a pas encore confirmée se redit d'elle-même.
+  useEffect(() => auRetour(() => void transport().reprendreLesFermetures()), []);
 
   /*
    * Le bouton retour d'Android : d'abord ce qui est ouvert par-dessus, puis

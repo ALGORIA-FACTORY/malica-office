@@ -4,7 +4,9 @@
  * transport, sur un réseau factice.
  *
  * Seul un refus du serveur finit une session. Une coupure, une panne ou trop
- * de demandes la laissent telle quelle, et une réponse perdue se rattrape.
+ * de demandes la laissent telle quelle, et une réponse perdue se rattrape. Se
+ * déconnecter, à l'inverse, vaut tout de suite sur l'appareil ; le serveur
+ * l'apprend dès qu'il répond, sans jamais toucher à la session suivante.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -189,5 +191,209 @@ describe("une réponse perdue après la rotation du jeton", () => {
     expect(await coffre.lireProchain()).toBeNull();
     expect(await t.reprendreLaSession()).toEqual(COMPTE);
     expect(appels).toHaveLength(2);
+  });
+});
+
+describe("se déconnecter", () => {
+  const PANNES: [string, () => Response | Error][] = [
+    ["réseau coupé", () => new TypeError("Failed to fetch")],
+    ["500", () => json(500, {})],
+  ];
+  const AUTRE = { id: "u2", email: "b@essai.local" };
+  const fermetures = () => appels.filter((a) => a.chemin === "/auth/deconnexion");
+  const jetonFerme = (a: { init: RequestInit }) => corpsDe(a.init)["jetonRafraichissement"];
+  const porteur = (a: { init: RequestInit }) => new Headers(a.init.headers).get("Authorization");
+  /** Laisse partir ce qui se fait sans que le geste l'attende. */
+  const souffler = () => new Promise((ok) => setTimeout(ok, 5));
+
+  describe("dans l'application", () => {
+    it.each(PANNES)("%s : l'appareil oublie, puis le serveur l'apprend", async (_nom, panne) => {
+      const t = monter(true, "long-A");
+      reseau = () => json(200, { jeton: "acces-A", utilisateur: COMPTE });
+      const auth = creerAuthHttp();
+      await auth.connexion("a@essai.local", "x");
+
+      reseau = panne;
+      await auth.deconnexion();
+      await souffler();
+      expect(await coffre.lire()).toBeNull();
+      expect(t.porteUnJeton()).toBe(false);
+      reseau = () => json(401, {});
+      expect(await auth.session()).toBeNull();
+
+      // Le réseau revient : la fermeture repart, puis plus rien.
+      reseau = () => new Response(null, { status: 204 });
+      appels = [];
+      await t.reprendreLesFermetures();
+      expect(fermetures().map(jetonFerme)).toEqual(["long-A"]);
+      await t.reprendreLesFermetures();
+      expect(fermetures()).toHaveLength(1);
+    });
+
+    it("en ligne, la session d'accès qui se ferme est dite au serveur, une fois", async () => {
+      const t = monter(true, "long-A");
+      await t.retenirLaSession("acces-A", "long-A");
+      reseau = () => new Response(null, { status: 204 });
+      await creerAuthHttp().deconnexion();
+      await souffler();
+      expect(fermetures().map(porteur)).toEqual(["Bearer acces-A"]);
+      await t.reprendreLesFermetures();
+      expect(fermetures()).toHaveLength(1);
+    });
+
+    it("la reprise ne porte ni le jeton ni le cookie du compte suivant", async () => {
+      const t = monter(true, "long-A");
+      await t.retenirLaSession("acces-A", "long-A");
+      reseau = () => new TypeError("x");
+      await creerAuthHttp().deconnexion();
+      await souffler();
+      await t.retenirLaSession("acces-B", "long-B");
+
+      appels = [];
+      reseau = () => new Response(null, { status: 204 });
+      await t.reprendreLesFermetures();
+      expect(fermetures().map(jetonFerme)).toEqual(["long-A"]);
+      expect(porteur(appels[0]!)).toBeNull();
+      expect(appels[0]!.init.credentials).toBe("omit");
+      expect(await coffre.lire()).toBe("long-B");
+      expect(t.porteUnJeton()).toBe(true);
+    });
+
+    it("plusieurs comptes fermés hors réseau : chacun est dit au serveur", async () => {
+      const t = monter(true, null);
+      reseau = () => new TypeError("x");
+      for (const jeton of ["long-A", "long-B"]) {
+        await t.retenirLaSession(`acces-${jeton}`, jeton);
+        await creerAuthHttp().deconnexion();
+      }
+      await souffler();
+      appels = [];
+      reseau = () => new Response(null, { status: 204 });
+      await t.reprendreLesFermetures();
+      expect(fermetures().map(jetonFerme)).toEqual(["long-A", "long-B"]);
+    });
+
+    it("un rafraîchissement en vol ne rouvre pas la session fermée", async () => {
+      const t = monter(true, "long-A");
+      let repondre!: (r: Response) => void;
+      const auth = creerAuthHttp();
+      reseau = (chemin) =>
+        chemin === "/auth/rafraichir"
+          ? new Promise<Response>((ok) => (repondre = ok))
+          : new Response(null, { status: 204 });
+      const lecture = auth.session();
+      await vi.waitFor(() => expect(repondre).toBeTypeOf("function"));
+      const propose = corpsDe(appels[0]!.init)["prochain"];
+
+      await auth.deconnexion();
+      // Un serveur plus ancien choisit son propre jeton : lui aussi se ferme.
+      repondre(
+        json(200, { jeton: "acces-A", jetonRafraichissement: "tardif", utilisateur: COMPTE }),
+      );
+      expect(await lecture).toBeNull();
+      await souffler();
+      expect(await coffre.lire()).toBeNull();
+      expect(t.porteUnJeton()).toBe(false);
+      expect(fermetures().map(jetonFerme)).toEqual(["long-A", propose, "tardif"]);
+    });
+
+    it("la réponse tardive d'un compte ne touche pas à la session du suivant", async () => {
+      const t = monter(true, "long-A");
+      await t.retenirLaSession("acces-A", "long-A");
+      let repondre!: (r: Response) => void;
+      reseau = (chemin) =>
+        chemin === "/rpc"
+          ? new Promise<Response>((ok) => (repondre = ok))
+          : new Response(null, { status: 204 });
+      const geste = t.appeler("/rpc", { method: "POST" });
+      await vi.waitFor(() => expect(repondre).toBeTypeOf("function"));
+      await creerAuthHttp().deconnexion();
+      await t.retenirLaSession("acces-B", "long-B");
+      await souffler();
+
+      appels = [];
+      repondre(json(401, {}));
+      // Ni rejouée sous l'autre compte, ni prise pour la fin de sa session.
+      expect((await geste).status).toBe(401);
+      expect(appels).toEqual([]);
+      expect(await coffre.lire()).toBe("long-B");
+      expect(fins).toBe(0);
+    });
+  });
+
+  describe("dans le navigateur", () => {
+    it.each(PANNES)("%s : le compte reste fermé jusqu'à la confirmation", async (_nom, panne) => {
+      const t = monter(false, null);
+      const auth = creerAuthHttp();
+      reseau = panne;
+      await auth.deconnexion();
+      await souffler();
+
+      // Le cookie est encore là : l'appareil, lui, sait que la session est close.
+      reseau = () => json(200, { utilisateur: COMPTE });
+      appels = [];
+      expect(await auth.session()).toBeNull();
+      expect(appels).toEqual([]);
+
+      reseau = () => new Response(null, { status: 204 });
+      await t.reprendreLesFermetures();
+      expect(fermetures().map((a) => a.init.credentials)).toEqual(["include"]);
+      reseau = () => json(200, { utilisateur: COMPTE });
+      expect(await auth.session()).toEqual(COMPTE);
+    });
+
+    it("une nouvelle connexion lève l'attente : elle n'est jamais refermée", async () => {
+      const t = monter(false, null);
+      const auth = creerAuthHttp();
+      reseau = () => new TypeError("x");
+      await auth.deconnexion();
+      await souffler();
+      reseau = () => json(200, { jeton: "x", utilisateur: AUTRE });
+      expect(await auth.connexion("b@essai.local", "x")).toEqual(AUTRE);
+      appels = [];
+      await t.reprendreLesFermetures();
+      expect(appels).toEqual([]);
+      expect(await auth.session()).toEqual(AUTRE);
+    });
+
+    it("la connexion attend une fermeture en vol, et la reprise attend la connexion", async () => {
+      const t = monter(false, null);
+      const auth = creerAuthHttp();
+      const ordre: string[] = [];
+      reseau = async (chemin) => {
+        ordre.push(`${chemin} part`);
+        await souffler();
+        ordre.push(`${chemin} revient`);
+        return chemin === "/auth/deconnexion"
+          ? json(500, {})
+          : json(200, { jeton: "x", utilisateur: AUTRE });
+      };
+      await auth.deconnexion();
+      const connexion = auth.connexion("b@essai.local", "x");
+      const reprise = t.reprendreLesFermetures();
+      await Promise.all([connexion, reprise]);
+      expect(ordre).toEqual([
+        "/auth/deconnexion part",
+        "/auth/deconnexion revient",
+        "/auth/connexion part",
+        "/auth/connexion revient",
+      ]);
+    });
+
+    it("une lecture de session en vol ne rouvre pas le compte fermé", async () => {
+      monter(false, null);
+      const auth = creerAuthHttp();
+      let repondre!: (r: Response) => void;
+      reseau = (chemin) =>
+        chemin === "/auth/session"
+          ? new Promise<Response>((ok) => (repondre = ok))
+          : new TypeError("x");
+      const lecture = auth.session();
+      await vi.waitFor(() => expect(repondre).toBeTypeOf("function"));
+      await auth.deconnexion();
+      repondre(json(200, { utilisateur: COMPTE }));
+      expect(await lecture).toBeNull();
+      expect(await auth.session()).toBeNull();
+    });
   });
 });

@@ -11,6 +11,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { clePiecesLues } from "@/hooks/use-pieces-lues";
+import { auRetour } from "@/lib/au-retour";
 import { rafraichirLApercu } from "@/lib/rafraichir-l-apercu";
 import type { FileDAttente } from "@/components/malica/pme-context";
 import { vidage } from "@/lib/hors-ligne";
@@ -71,13 +72,7 @@ export function useFileDAttente(tenantId: string | null): FileDAttente {
     void v.elements().then(recevoir);
     const desabonner = v.surChangement(recevoir);
     const relancer = () => void v.vider();
-    relancer();
-
-    window.addEventListener("online", relancer);
-    const surVisibilite = () => {
-      if (document.visibilityState === "visible") relancer();
-    };
-    document.addEventListener("visibilitychange", surVisibilite);
+    const arreter = auRetour(relancer);
     const minuteur = window.setInterval(() => {
       void v.elements().then((liste) => {
         if (liste.length > 0) relancer();
@@ -87,8 +82,7 @@ export function useFileDAttente(tenantId: string | null): FileDAttente {
     return () => {
       monte = false;
       desabonner();
-      window.removeEventListener("online", relancer);
-      document.removeEventListener("visibilitychange", surVisibilite);
+      arreter();
       window.clearInterval(minuteur);
     };
   }, [qc]);

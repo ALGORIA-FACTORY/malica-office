@@ -160,6 +160,23 @@ describe("le jeton de rafraîchissement", { skip: !BASE_CONFIGUREE }, () => {
     assert.equal(apres.status, 401);
   });
 
+  it("révoquer un jeton long, seul, ne ferme pas la session d'un autre compte", async () => {
+    const a = await inscrire("ferme-a", COQUE);
+    const b = await inscrire("ferme-b", COQUE);
+    // Redite par l'appareil après coup, deux fois : la seconde ne change rien.
+    for (let i = 0; i < 2; i++) {
+      const corps = { jetonRafraichissement: a.jetonRafraichissement };
+      const sortie = await fetch(`${base}/auth/deconnexion`, json(COQUE, corps));
+      assert.equal(sortie.status, 204);
+    }
+    assert.equal((await tourner(a.jetonRafraichissement)).status, 401);
+    const session = await fetch(`${base}/auth/session`, {
+      headers: { Authorization: `Bearer ${b.jeton}` },
+    });
+    assert.equal(session.status, 200);
+    assert.equal((await tourner(b.jetonRafraichissement)).status, 200);
+  });
+
   it("un jeton inventé ou mal formé ne dit rien de plus qu'un refus", async () => {
     const invente = await fetch(
       `${base}/auth/rafraichir`,

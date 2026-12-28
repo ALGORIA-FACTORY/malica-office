@@ -13,7 +13,8 @@ vi.mock("@/lib/transport", () => ({
   transport: () => ({
     porteUnJeton: () => true,
     jetonLong: async () => null,
-    oublierLaSession: async () => {},
+    sessionFermee: async () => false,
+    fermerLaSession: async () => {},
     retenirLaSession: async () => {},
     appeler: async (chemin: string) => {
       if (chemin === "/auth/session") reseau.appels += 1;
