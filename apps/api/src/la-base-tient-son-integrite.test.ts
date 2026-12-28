@@ -58,6 +58,8 @@ interface Verrou {
   cles_de_refus_composees: Record<string, string>;
   messages_bruts: Record<string, string[]>;
   refus_calcules: Record<string, string>;
+  messages_bruts_du_code: Record<string, string>;
+  refus_calcules_du_code: Record<string, string>;
   portes_que_personne_n_appelle: Record<string, string>;
   portes_sans_appel: Record<string, string>;
   fonctions_publiques_sans_appel: Record<string, string>;
@@ -134,6 +136,72 @@ function egalALInstantane(quoi: string, releve: string[], instantane: string[]) 
   );
 }
 
+/* ------------------------------------------------- les refus que lève le code de l'API */
+
+const LITTERAL = /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`/y;
+
+/** Ce qu'enferme la parenthèse ouverte juste avant `debut` ; un texte entre guillemets n'en ferme pas. */
+function entreParentheses(src: string, debut: number): string {
+  let profondeur = 1;
+  let i = debut;
+  while (i < src.length) {
+    LITTERAL.lastIndex = i;
+    const litteral = LITTERAL.exec(src)?.[0];
+    if (litteral) i += litteral.length;
+    else {
+      if (src[i] === "(") profondeur += 1;
+      if (src[i] === ")") profondeur -= 1;
+      if (profondeur === 0) break;
+      i += 1;
+    }
+  }
+  return src.slice(debut, i).trim().replace(/,$/, "");
+}
+
+/** Une fonction qui fait d'un message un refus : `(message) => Object.assign(new Error(message), { code })`. */
+const FABRIQUE_DE_REFUS =
+  /(?:function|const)\s+(\w+)\b[^;{}]*(?:\{\s*return|=>)\s*Object\.assign\(\s*new Error\((\w+)\),\s*\{\s*code:\s*"(\w{5})"/g;
+
+/**
+ * Les refus d'un fichier : ce qu'il lève avec un SQLSTATE, et que la frontière (`refus.ts`) juge
+ * comme ceux de la base. Une erreur sans code est une panne : elle n'est pas adressée à la personne.
+ */
+function refusDuCode(src: string): Array<{ dit: string; code: string }> {
+  const code = sansCommentaires(src);
+  const fabriques = new Map<string, string>(
+    /from "[./a-z]*refus-metier\.ts"/.test(code) ? [["refusMetier", "22023"]] : [],
+  );
+  const parametres = new Set<string>();
+  for (const m of code.matchAll(FABRIQUE_DE_REFUS)) {
+    fabriques.set(m[1]!, m[3]!);
+    parametres.add(m[2]!);
+  }
+  const leves: Array<{ dit: string; code: string }> = [];
+  for (const m of code.matchAll(/Object\.assign\(\s*new \w+\(/g)) {
+    const debut = m.index + m[0].length;
+    const dit = entreParentheses(code, debut);
+    const sqlstate = /^[\s,]*\),\s*\{\s*code:\s*"(\w{5})"/.exec(
+      code.slice(code.indexOf(dit, debut) + dit.length),
+    )?.[1];
+    if (sqlstate && !parametres.has(dit)) leves.push({ dit, code: sqlstate });
+  }
+  for (const m of code.matchAll(/(?<!function )\b(\w+)\(/g)) {
+    const sqlstate = fabriques.get(m[1]!);
+    if (sqlstate)
+      leves.push({ dit: entreParentheses(code, m.index + m[0].length), code: sqlstate });
+  }
+  return leves;
+}
+
+/** Les messages qu'une expression peut dire : ses textes, sans les valeurs qu'elle compare. */
+const messagesDe = (expression: string): string[] =>
+  [
+    ...expression
+      .replace(/[!=]==\s*"[^"]*"/g, "")
+      .replace(/refusAvecValeurs\(\s*("[^"]*")[\s\S]*/g, "$1")
+      .matchAll(new RegExp(LITTERAL.source, "g")),
+  ].map((m) => m[0].slice(1, -1).replace(/\$\{[^}]*\}/g, "…"));
+
 /* ------------------------------------------------------- ce qui se passe de la base */
 
 describe("l'intégrité du code qui parle à la base", () => {
@@ -142,6 +210,8 @@ describe("l'intégrité du code qui parle à la base", () => {
       ...Object.entries(VERROU.colonnes_sans_cle_etrangere),
       ...Object.entries(VERROU.cles_de_refus_composees),
       ...Object.entries(VERROU.refus_calcules),
+      ...Object.entries(VERROU.messages_bruts_du_code),
+      ...Object.entries(VERROU.refus_calcules_du_code),
       ...Object.entries(VERROU.portes_que_personne_n_appelle),
       ...Object.entries(VERROU.portes_sans_appel),
       ...Object.entries(VERROU.fonctions_publiques_sans_appel),
@@ -202,6 +272,53 @@ describe("l'intégrité du code qui parle à la base", () => {
       }
     }
     assert.deepEqual([...new Set(manques)], []);
+  });
+
+  it("aucun refus de l'API ne se lève en français brut", () => {
+    // La même frontière et la même règle que pour les fonctions de la base (plus bas).
+    const bruts = new Set<string>();
+    const calcules = new Set<string>();
+    for (const [fichier, texte] of TEXTES) {
+      if (!fichier.startsWith("apps/api/src/")) continue;
+      for (const { dit, code } of refusDuCode(texte)) {
+        const messages = messagesDe(dit);
+        if (messages.length === 0) calcules.add(`${fichier} :: ${dit.replace(/\s+/g, " ")}`);
+        for (const message of messages) {
+          if (message.startsWith("refus.")) continue;
+          const erreur = Object.assign(new Error(message), { code });
+          if (introuvableLisible(erreur) === null && refusLisible(erreur) === REFUS_SANS_CLE)
+            bruts.add(`${fichier} :: ${message}`);
+        }
+      }
+    }
+    egalALInstantane(
+      "refus de l'API en français brut (faites-en une clé refus.* dite en fr, en et ar)",
+      [...bruts],
+      Object.keys(VERROU.messages_bruts_du_code),
+    );
+    egalALInstantane(
+      "refus de l'API au message calculé (levez une clé, ou nommez la raison)",
+      [...calcules],
+      Object.keys(VERROU.refus_calcules_du_code),
+    );
+  });
+
+  it("le relevé des refus de l'API lit chaque forme, et laisse passer les clés", () => {
+    const leves = refusDuCode(`
+      const refus = (message: string) => Object.assign(new Error(message), { code: "22023" });
+      // throw refus("en commentaire")
+      throw refus(x.code === "a" ? "refus.a" : "Une phrase (brute).");
+      throw Object.assign(
+        new Error("Une autre : \\"citée\\"."),
+        { code: "42501" },
+      );
+      throw Object.assign(new Error(refusAvecValeurs("refus.b", { v: "non" })), { code: "22023" });
+      throw new Error("une panne");`);
+    assert.deepEqual(leves.map((l) => [l.code, messagesDe(l.dit)]).sort(), [
+      ["22023", ["refus.a", "Une phrase (brute)."]],
+      ["22023", ["refus.b"]],
+      ["42501", ['Une autre : \\"citée\\".']],
+    ]);
   });
 
   it("aucun titre de page figé en français, hors de ceux qui restent nommés", () => {

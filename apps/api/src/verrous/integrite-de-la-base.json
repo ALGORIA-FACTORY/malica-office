@@ -6,6 +6,8 @@
     "cles_de_refus_composees": "Les préfixes de clés refus.* composés à l'exécution ; chacun a des messages dans les trois langues.",
     "messages_bruts": "Réglée le 1er novembre 2026 : vide. Les fonctions lèvent une clé refus.* (migrations 20261110090000 à 20261110090400), que l'écran dit en fr, en et ar. Aucun message brut n'entre : l'audit échoue.",
     "refus_calcules": "Fonctions qui lèvent un message calculé (raise exception '%', <expression>) dont l'expression ne nomme pas de clé refus.* : chacune dit d'où vient sa clé.",
+    "messages_bruts_du_code": "Refus que le code de l'API lève (une erreur qui porte un SQLSTATE) sans clé refus.* : l'écran dit « refus.inattendu ». Ne reste ici que ce que la personne ne peut ni causer ni corriger : un réglage livré qui manque, une valeur du référentiel que le Socle ne connaît pas.",
+    "refus_calcules_du_code": "Refus de l'API dont le message est une expression sans texte : chacune dit d'où vient sa clé.",
     "portes_que_personne_n_appelle": "Fonctions security definer qu'aucun client ni l'API ne peut exécuter, et que rien n'appelle dans la base.",
     "portes_sans_appel": "Portes qu'un client peut exécuter, que ni la base, ni l'API, ni les outils n'appellent.",
     "fonctions_publiques_sans_appel": "Fonctions sans security definer, exécutables par PUBLIC, qu'aucune autre définition de la base ni le code n'appellent (audit du 6 novembre 2026, § 3.3).",
@@ -98,6 +100,24 @@
     "public.organisation_definir": "Lève v_refus, que rend public.identifiant_verifier : la clé refus.identifiant.invalide et ses valeurs, comme public.create_organization (migration 20261227100000).",
     "public.acces_proposer": "Lève v_refus, que rend facturation.refus_d_attribution : la clé refus.abonnement.societe_inscrite_seule, refus.abonnement.sans_mandat_accepte ou refus.mandat.hors_cabinet, une seule définition du droit d'attribuer (migration 20261231500400).",
     "public.acces_changer_offre": "Lève v_refus, que rend facturation.refus_d_attribution : la clé refus.abonnement.societe_inscrite_seule, refus.abonnement.sans_mandat_accepte ou refus.mandat.hors_cabinet, comme public.acces_proposer (migration 20261231500400)."
+  },
+  "messages_bruts_du_code": {
+    "apps/api/src/bibliotheque.ts :: fuseau horaire absent des préférences de la personne": "Chaque compte naît avec son fuseau : son absence est une panne de la base, pas un choix de la personne (R4, aucun fuseau supposé).",
+    "apps/api/src/depots/capture.ts :: suppression.accord_reserve_au_cabinet": "Un appel forgé, qu'aucun écran n'envoie : l'adaptateur ne passe jamais ce second argument.",
+    "apps/api/src/impression.ts :: réglage du volume d'impression absent": "Un réglage livré par la plateforme manque : une panne, que la personne ne peut ni causer ni corriger.",
+    "apps/api/src/scan/analyse.ts :: Paramètre « … » absent du paramétrage au ….": "Un paramètre livré avec le pack manque à cette date : une panne de paramétrage, pas une saisie.",
+    "apps/api/src/scan/cours-de-change.ts :: Règle de change incomplète au référentiel : « … » manque.": "Règle de change livrée au référentiel et lue par le Socle : une valeur manquante ou inconnue est une panne de paramétrage, que la personne ne peut ni causer ni corriger ; le détail reste au journal.",
+    "apps/api/src/scan/cours-de-change.ts :: Date de cours inconnue du Socle : « … ».": "Règle de change livrée au référentiel et lue par le Socle : une valeur manquante ou inconnue est une panne de paramétrage, que la personne ne peut ni causer ni corriger ; le détail reste au journal.",
+    "apps/api/src/scan/cours-de-change.ts :: Recul de cours invalide au référentiel : « … ».": "Règle de change livrée au référentiel et lue par le Socle : une valeur manquante ou inconnue est une panne de paramétrage, que la personne ne peut ni causer ni corriger ; le détail reste au journal.",
+    "apps/api/src/scan/cours-de-change.ts :: Règle d'écart de conversion inconnue du Socle : « … ».": "Règle de change livrée au référentiel et lue par le Socle : une valeur manquante ou inconnue est une panne de paramétrage, que la personne ne peut ni causer ni corriger ; le détail reste au journal."
+  },
+  "refus_calcules_du_code": {
+    "apps/api/src/bibliotheque.ts :: refusAvecValeurs(cle, { max: String(MAX_DOCUMENTS) })": "tropDeDocuments met sa borne sur la clé refus.bibliotheque.* que lui donne chaque appelant.",
+    "apps/api/src/depots/capture.ts :: refusAvecValeurs(cle, valeurs)": "corrigerLaRetenue : chaque appel donne sa clé refus.retenue.*, avec les valeurs qu'elle cite.",
+    "apps/api/src/depots/office.ts :: e.message": "RetenueNonQualifiee ne porte que des clés refus.retenue.* (@malica/socle/use-cases/retenue-au-reglement).",
+    "apps/api/src/depots/office.ts :: r.raison": "Le règlement (propositionDeReglement) rend une clé refus.ecriture.*. DETTE : la pièce (propositionDePiece) rend une phrase composée en français ; l'écran la montre avant le geste, traduite depuis « dites », mais un refus au moment de valider se dit encore « refus.inattendu ».",
+    "apps/api/src/depots/reglements-de-ligne.ts :: p.raison": "propositionDeReglement rend une clé refus.ecriture.* ou refus.retenue.*.",
+    "apps/api/src/scan/analyse.ts :: org.jurisdiction, dateRef": "PackUnavailable compose elle-même refus.referentiel.pack_absent_a_la_date et ses valeurs (@malica/socle/juridictions/tn)."
   },
   "portes_que_personne_n_appelle": {
     "app.enable_tenant_rls": "Outil de migration : chaque migration qui crée une table de tenant l'appelle (select app.enable_tenant_rls(...)), jamais l'exécution."

@@ -1337,7 +1337,7 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
     [pieceId],
   );
   const extraction = extractions[0];
-  if (!extraction) throw refus("Cette pièce n'a pas encore été lue : il n'y a rien à juger.");
+  if (!extraction) throw refus("refus.relecture.sans_lecture");
   /*
    * LE NOM DIT PAR LA PERSONNE L'EMPORTE SUR LE NOM LU (3 novembre 2026).
    *

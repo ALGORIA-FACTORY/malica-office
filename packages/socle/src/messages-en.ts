@@ -3028,6 +3028,8 @@ export const en: Dict = {
     "Net paid plus withholding does not equal the gross amount settled.",
   "refus.ecriture.reglement_hors_paiement":
     "This payment entry does not match its payment: journal, cash account, third party or amount.",
+  "refus.ecriture.reglement_perime":
+    "The payment changed since this entry was proposed. Propose the entry again.",
   "refus.ecriture.deja_inscrite":
     "This document already has a recorded entry: a second one would count it twice.",
   "cab.ecriture.malica_propose": "Malica suggests",
@@ -3328,6 +3330,12 @@ export const en: Dict = {
     "An export for this company is already being prepared. Try again in a moment.",
   "refus.export.originaux_absents":
     "None of these documents has a readable original: nothing was exported.",
+  "refus.bibliotheque.dossier_volumineux":
+    "This file has more than {max} documents. Choose a month.",
+  "refus.bibliotheque.mois_volumineux":
+    "This month has more than {max} documents for this client. Open a single client and choose fewer documents at a time.",
+  "refus.bibliotheque.choix_volumineux":
+    "With the linked documents, your selection exceeds {max} documents. Choose fewer documents.",
   "refus.export.reglage_absent":
     "The export limits are not set yet: exporting is not available for now.",
   "refus.place.offre_pleine":
@@ -3491,6 +3499,8 @@ export const en: Dict = {
     "The year-end date is not entered on the client’s tax record: enter it first.",
   "refus.journal.role_absent":
     "The reference data does not say which journal this operation goes to ({role}): complete the pack before recording it.",
+  "refus.immo.categorie_fermee":
+    "This fixed asset category is no longer in force. Choose another one.",
   "refus.immo.bien_constate":
     "Asset “{bien}” already has a recorded depreciation, impairment or disposal: its value, life, method and in-service date can no longer be changed. Only the label and condition remain open.",
   "refus.stocks.article_sans_categorie":

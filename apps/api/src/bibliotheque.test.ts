@@ -16,7 +16,7 @@ import { after, before, describe, it } from "node:test";
 import pg from "pg";
 import { creerCompte, type Utilisateur } from "./auth.ts";
 import { documents, documentsLies, controlesPiece, moisDuDossier } from "./bibliotheque.ts";
-import { fermerLePool, sousIdentite } from "./db.ts";
+import { fermerLePool, sousIdentite, type Requete } from "./db.ts";
 import { identite } from "./depots/identite.ts";
 import { matriculeDEssai } from "./matricule-d-essai.ts";
 
@@ -135,6 +135,7 @@ describe("bibliothèque comptable sous les rôles réels", { skip: !CONFIGUREE }
     assert.equal(dossier.documents.length, 2);
     await assert.rejects(
       sousIdentite(expert.id, (db) => documentsLies(db, cabinet, client, [privee])),
+      /^Error: refus\.introuvable\.piece$/,
     );
   });
 
@@ -147,7 +148,31 @@ describe("bibliothèque comptable sous les rôles réels", { skip: !CONFIGUREE }
 
   it("ne présente pas de contrôle fiscal lorsqu'aucune analyse n'existe", async () => {
     assert.equal(await sousIdentite(expert.id, (db) => controlesPiece(db, cabinet, facture)), null);
-    await assert.rejects(sousIdentite(expert.id, (db) => controlesPiece(db, cabinet, privee)));
+    await assert.rejects(
+      sousIdentite(expert.id, (db) => controlesPiece(db, cabinet, privee)),
+      /^Error: refus\.introuvable\.piece$/,
+    );
+  });
+
+  it("au-delà de la borne, le refus conseille ce qui reste à choisir", async () => {
+    // Une base simulée : le dossier s'ouvre, et rend une pièce de trop.
+    const db = {
+      query: async (sql: string) => ({
+        rows: sql.includes("notif.preferences")
+          ? [{ fuseau: "Africa/Tunis" }]
+          : sql.includes("app.mes_archives()")
+            ? [{ acces: "archive" }]
+            : Array.from({ length: 2001 }, () => ({ id: facture })),
+      }),
+    } as unknown as Requete;
+    const refus = (geste: Promise<unknown>, cle: string) =>
+      assert.rejects(geste, (e: Error & { code?: string }) => {
+        assert.deepEqual([e.message, e.code], [`refus.bibliotheque.${cle}?max=2000`, "22023"]);
+        return true;
+      });
+    await refus(documents(db, cabinet, client, null), "dossier_volumineux");
+    await refus(documents(db, cabinet, client, "2026-10"), "mois_volumineux");
+    await refus(documentsLies(db, cabinet, client, [facture]), "choix_volumineux");
   });
 
   it("filtre sur le mois de réception et refuse une période invalide", async () => {

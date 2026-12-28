@@ -2904,6 +2904,7 @@ export const ar: Dict = {
   "refus.retenue.net_et_retenues": "مجموع الصافي المدفوع والخصوم لا يساوي المبلغ الخام المسدَّد.",
   "refus.ecriture.reglement_hors_paiement":
     "قيد التسوية هذا لا يطابق دفعته: اليومية أو حساب الخزينة أو الطرف أو المبلغ.",
+  "refus.ecriture.reglement_perime": "تغيّرت الدفعة منذ اقتراح هذا القيد. اقترح القيد من جديد.",
   "refus.ecriture.deja_inscrite": "تحمل هذه الوثيقة قيدًا مسجَّلًا: قيد ثانٍ سيحتسبها مرتين.",
   "cab.ecriture.malica_propose": "ماليكا تقترح",
   "cab.ecriture.inscrite": "قيد مسجَّل",
@@ -3174,6 +3175,11 @@ export const ar: Dict = {
   "refus.licence.a_un_proprietaire": "لا تُنقل الرخصة إلا إلى مالك للشركة.",
   "refus.export.trop_de_demandes": "يجري بالفعل تحضير تصدير لهذه الشركة. أعد المحاولة بعد لحظة.",
   "refus.export.originaux_absents": "لا يوجد أصل مقروء لهذه الوثائق: لم يُصدَّر شيء.",
+  "refus.bibliotheque.dossier_volumineux": "يضم هذا الملف أكثر من {max} وثيقة. اختر شهرًا.",
+  "refus.bibliotheque.mois_volumineux":
+    "يضم هذا الشهر أكثر من {max} وثيقة لهذا الحريف. افتح حريفًا واحدًا واختر وثائق أقل في كل مرة.",
+  "refus.bibliotheque.choix_volumineux":
+    "مع الوثائق المرتبطة، يتجاوز اختيارك {max} وثيقة. اختر وثائق أقل.",
   "refus.export.reglage_absent": "لم تُضبط حدود التصدير بعد: التصدير غير متاح حاليًا.",
   "refus.place.offre_pleine":
     "كلّ مقاعد هذه الباقة مشغولة ({places} في المجموع). يمكن للمالك الرئيسي تغيير الباقة أو تحرير مقعد.",
@@ -3319,6 +3325,7 @@ export const ar: Dict = {
     "تاريخ ختم السنة المحاسبية غير مُدخل في البطاقة الجبائية للملف: أدخله أولًا.",
   "refus.journal.role_absent":
     "لا يحدّد المرجع الدفتر الذي تُسجَّل فيه هذه العملية ({role}): أكمل الحزمة قبل إثباتها.",
+  "refus.immo.categorie_fermee": "فئة الأصول الثابتة هذه لم تعد سارية. اختر فئة أخرى.",
   "refus.immo.bien_constate":
     "للأصل «{bien}» قسط أو تدنٍّ أو تفويت مُثبت مسبقًا: لم تعد قيمته ومدّته وطريقته وتاريخ دخوله الخدمة تُعدَّل. تبقى التسمية والحالة فقط مفتوحتين.",
   "refus.stocks.article_sans_categorie":

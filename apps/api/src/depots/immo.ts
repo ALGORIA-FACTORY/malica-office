@@ -105,7 +105,7 @@ export const immo = {
       [input.categoryId],
     );
     if (enVigueur(categorie as Record<string, unknown>[]).length === 0)
-      throw Object.assign(new Error("Cette catégorie d'immobilisation n'est plus en vigueur."), {
+      throw Object.assign(new Error("refus.immo.categorie_fermee"), {
         code: "22023",
       });
     const { rows } = await db.query<{ id: string }>(

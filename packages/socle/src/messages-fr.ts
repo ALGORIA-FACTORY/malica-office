@@ -3121,6 +3121,8 @@ export const fr = {
   "refus.retenue.net_et_retenues": "Le net payé et les retenues ne font pas la part brute réglée.",
   "refus.ecriture.reglement_hors_paiement":
     "Cette écriture de règlement ne correspond pas à son paiement : journal, trésorerie, tiers ou montant.",
+  "refus.ecriture.reglement_perime":
+    "Le règlement a changé depuis cette proposition. Proposez l’écriture à nouveau.",
   "refus.ecriture.deja_inscrite":
     "Cette pièce porte déjà une écriture inscrite : une seconde la compterait deux fois.",
   "cab.ecriture.malica_propose": "Malica propose",
@@ -3429,6 +3431,12 @@ export const fr = {
     "Un export de cette société est déjà en préparation. Réessayez dans un instant.",
   "refus.export.originaux_absents":
     "Aucun original de ces pièces n'est lisible : rien n'a été exporté.",
+  "refus.bibliotheque.dossier_volumineux":
+    "Ce dossier compte plus de {max} pièces. Choisissez un mois.",
+  "refus.bibliotheque.mois_volumineux":
+    "Ce mois compte plus de {max} pièces pour ce client. Ouvrez un seul client et choisissez moins de pièces à la fois.",
+  "refus.bibliotheque.choix_volumineux":
+    "Avec les pièces liées, votre choix dépasse {max} pièces. Choisissez moins de pièces.",
   "refus.export.reglage_absent":
     "Les limites d'un export ne sont pas encore réglées : l'export n'est pas disponible pour l'instant.",
   "refus.place.offre_pleine":
@@ -3601,6 +3609,8 @@ export const fr = {
     "La date de clôture de l’exercice n’est pas saisie sur la fiche fiscale du dossier : saisissez-la d’abord.",
   "refus.journal.role_absent":
     "Le référentiel ne dit pas dans quel journal passe cette opération ({role}) : complétez le pack avant de la constater.",
+  "refus.immo.categorie_fermee":
+    "Cette catégorie d’immobilisation n’est plus en vigueur. Choisissez-en une autre.",
   "refus.immo.bien_constate":
     "Le bien « {bien} » a déjà une dotation, une dépréciation ou une cession constatée : sa valeur, sa durée, sa méthode et sa date de mise en service ne se modifient plus. Seuls le libellé et l’état restent ouverts.",
   "refus.stocks.article_sans_categorie":

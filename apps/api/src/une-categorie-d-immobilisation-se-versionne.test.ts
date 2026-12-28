@@ -104,7 +104,7 @@ describe("une catégorie d'immobilisation se versionne", { skip: !BASE_CONFIGURE
           packVersionId: pack,
         }),
       ),
-      /plus en vigueur/,
+      /^Error: refus\.immo\.categorie_fermee$/,
     );
   });
 
