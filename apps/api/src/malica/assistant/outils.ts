@@ -36,11 +36,12 @@ import type {
   DeclarationDeTva,
   ContexteConseil,
   DeclarationTva,
+  Echeance as EcheanceDuDossier,
   ReglementDUneFacture,
   TaxRate,
 } from "@malica/socle/ports/repositories";
 import type { BlocDeReponse, PropositionDAction } from "@malica/socle/ports/assistant";
-import { tvaDuMois as chiffreDeTva } from "@malica/socle/engines/tva/declaree";
+import { attendUnGeste, tvaDuMois as chiffreDeTva } from "@malica/socle/engines/tva/declaree";
 import { achatsParFournisseur } from "@malica/socle/engines/achats/par-fournisseur";
 import { piecesParMois } from "@malica/socle/engines/pieces/par-mois";
 import { computePnl } from "@malica/socle/engines/pnl/snapshot";
@@ -57,6 +58,7 @@ import type { MessageKey } from "@malica/socle/messages";
 
 import type { AppelApi } from "../appel-local.ts";
 import {
+  LIBELLE_A_REVOIR,
   blocDeLaTva,
   blocDesAchats,
   blocDesEcheances,
@@ -196,7 +198,7 @@ export const DEFINITIONS: readonly DefinitionDOutil[] = [
     name: "echeances_fiscales",
     description:
       "Rend le calendrier fiscal du dossier : chaque obligation (déclaration, acompte, retenue…), " +
-      "sa période, sa date limite, son statut (à faire, faite), et le texte qui la fonde. " +
+      "sa période, sa date limite, son statut (à faire, faite, déposée mais à revoir), et le texte qui la fonde. " +
       "Par défaut, seulement ce qui reste à faire. À utiliser pour « qu'est-ce que je dois déclarer », " +
       "« quelle est ma prochaine échéance », « suis-je en retard ».",
     input_schema: {
@@ -990,22 +992,24 @@ async function tvaDuMois(ctx: ContexteDesOutils, brut: unknown): Promise<Resulta
     return reunirEcritesEtLues(ecrites, lues);
   };
   const transmises = regard !== "comptabilite" && contexte.cabinetId !== null;
-  const [{ lignes, estimation }, deposees, taux, declaration, params] = await Promise.all([
-    lireLesExtraits(),
-    ctx.api.rpc<DeclarationDeTva[]>("office", "declarationsDeTva", [ctx.tenantId]),
-    ctx.api.rpc<TaxRate[]>("referentiel", "taxRates", [
-      pack.id,
-      ctx.organisation.jurisdiction,
-      ctx.locale,
-    ]),
-    ctx.api.rpc<DeclarationTva>("referentiel", "declarationTva", [
-      pack.id,
-      ctx.tenantId,
-      fin,
-      ctx.locale,
-    ]),
-    ctx.api.rpc<{ moneyDecimals: number }>("referentiel", "socleParams", [pack.id]),
-  ]);
+  const [{ lignes, estimation }, deposees, echeances, taux, declaration, params] =
+    await Promise.all([
+      lireLesExtraits(),
+      ctx.api.rpc<DeclarationDeTva[]>("office", "declarationsDeTva", [ctx.tenantId]),
+      ctx.api.rpc<Echeance[]>("collab", "echeances", [[ctx.tenantId], ctx.locale]),
+      ctx.api.rpc<TaxRate[]>("referentiel", "taxRates", [
+        pack.id,
+        ctx.organisation.jurisdiction,
+        ctx.locale,
+      ]),
+      ctx.api.rpc<DeclarationTva>("referentiel", "declarationTva", [
+        pack.id,
+        ctx.tenantId,
+        fin,
+        ctx.locale,
+      ]),
+      ctx.api.rpc<{ moneyDecimals: number }>("referentiel", "socleParams", [pack.id]),
+    ]);
   const tva = tvaDesExtraits({
     period: mois.data,
     currency: { code: ctx.organisation.currency, decimals: params.moneyDecimals },
@@ -1031,6 +1035,13 @@ async function tvaDuMois(ctx: ContexteDesOutils, brut: unknown): Promise<Resulta
         `TVA retenue à un fournisseur étranger, à verser à l'État en plus du solde : ${ecrit(tva.tva_retenue)}.`,
       ]
     : [];
+  // Ce que le calendrier signale sur ce mois déjà déposé.
+  const signal = echeances.find((e) => e.period === tva.period && e.tvaARevoir)?.tvaARevoir;
+  const aRevoir = signal
+    ? [
+        `Cette déclaration déposée est à revoir : « ${message(ctx.locale, LIBELLE_A_REVOIR[signal])} ».`,
+      ]
+    : [];
   // Déposée, la déclaration donne le chiffre, comme à l'écran ; avant, le calcul est une estimation.
   const duMois = chiffreDeTva(tva.period, tva.totals, deposees, params.moneyDecimals);
   const d = duMois.declaration;
@@ -1046,6 +1057,7 @@ async function tvaDuMois(ctx: ContexteDesOutils, brut: unknown): Promise<Resulta
             `Crédit repris du mois précédent : ${ecrit(d.creditAnterieur)}.`,
             `TVA à payer : ${ecrit(d.aPayer)}.`,
             `Crédit reporté sur le mois suivant : ${ecrit(d.creditReporte)}.`,
+            ...aRevoir,
             ...retenue,
           ].join("\n"),
         ),
@@ -1092,6 +1104,7 @@ async function tvaDuMois(ctx: ContexteDesOutils, brut: unknown): Promise<Resulta
       ? [`Crédit repris de la déclaration du mois précédent : ${ecrit(duMois.credit)}.`]
       : []),
     `Solde : ${ecrit(solde)} (positif : TVA à payer ; négatif : crédit de TVA).`,
+    ...aRevoir,
     ...retenue,
     ...tva.collectee.map(
       (b) =>
@@ -1538,20 +1551,16 @@ async function resultatComptabilise(
   };
 }
 
-interface Echeance {
-  id: string;
-  label: string;
-  period: string | null;
-  dueDate: string;
-  status: string;
-  article?: string | null;
-  texteSource?: string | null;
-}
+type Echeance = Pick<
+  EcheanceDuDossier,
+  "id" | "label" | "period" | "dueDate" | "status" | "article" | "texteSource" | "tvaARevoir"
+>;
 
 /** Le détail montré, de chaque côté d'aujourd'hui. */
 const ECHEANCES_EN_RETARD = 8;
 const ECHEANCES_A_VENIR = 10;
 const ECHEANCES_FAITES = 6;
+const ECHEANCES_A_REVOIR = 6;
 
 /** « novembre 2026 (2026-11) » ; une année ou un trimestre reste tel quel. */
 const periodeEnClair = (periode: string, locale: string): string =>
@@ -1560,23 +1569,26 @@ const periodeEnClair = (periode: string, locale: string): string =>
 async function echeancesFiscales(ctx: ContexteDesOutils, brut: unknown): Promise<ResultatDOutil> {
   const toutes = (brut as { toutes?: unknown } | null)?.toutes === true;
   const liste = await ctx.api.rpc<Echeance[]>("collab", "echeances", [[ctx.tenantId], ctx.locale]);
-  const trouvees = liste.filter((e) => toutes || e.status !== "fait");
+  const trouvees = liste.filter((e) => toutes || attendUnGeste(e));
   // Les comptes portent sur TOUTES les échéances ; seul le détail est borné. Ce qui reste à faire
   // d'abord, la date la plus proche en tête : un détail coupé ne cache jamais l'échéance à venir
   // derrière celles déjà faites.
   const enRetard = trouvees.filter((e) => e.status !== "fait" && e.dueDate < ctx.aujourdhui);
   const aVenir = trouvees.filter((e) => e.status !== "fait" && e.dueDate >= ctx.aujourdhui);
-  const faites = trouvees.filter((e) => e.status === "fait");
+  // Déposée mais à revoir : elle reste à faire, sans être en retard.
+  const aRevoir = trouvees.filter((e) => e.status === "fait" && attendUnGeste(e));
+  const faites = trouvees.filter((e) => !attendUnGeste(e));
   const parDate = (a: Echeance, b: Echeance) => a.dueDate.localeCompare(b.dueDate);
   const retenues = [
     ...enRetard.sort((a, b) => parDate(b, a)).slice(0, ECHEANCES_EN_RETARD),
     ...aVenir.sort(parDate).slice(0, ECHEANCES_A_VENIR),
+    ...aRevoir.sort((a, b) => parDate(b, a)).slice(0, ECHEANCES_A_REVOIR),
     ...faites.sort((a, b) => parDate(b, a)).slice(0, ECHEANCES_FAITES),
   ].sort(parDate);
   const lignes = retenues.map(
     (e) =>
       `- ${e.label}${e.period ? ` (période ${periodeEnClair(e.period, ctx.locale)})` : ""} : date limite ${jourEnClair(e.dueDate, ctx.locale)} (${e.dueDate}), ` +
-      `${e.status === "fait" ? "faite" : e.dueDate < ctx.aujourdhui ? "EN RETARD" : "à faire"}` +
+      `${e.tvaARevoir ? `déposée, à revoir : « ${message(ctx.locale, LIBELLE_A_REVOIR[e.tvaARevoir])} »` : e.status === "fait" ? "faite" : e.dueDate < ctx.aujourdhui ? "EN RETARD" : "à faire"}` +
       (e.article || e.texteSource
         ? ` — fondement : ${[e.texteSource, e.article].filter(Boolean).join(", ")}`
         : ""),
@@ -1591,7 +1603,7 @@ async function echeancesFiscales(ctx: ContexteDesOutils, brut: unknown): Promise
         objetId: null,
         texte:
           `Aujourd'hui : ${ctx.aujourdhui}. Échéances ${toutes ? "du calendrier" : "restant à faire"} : ${trouvees.length}.\n` +
-          `En retard : ${enRetard.length}. À venir : ${aVenir.length}.${toutes ? ` Faites : ${faites.length}.` : ""}\n` +
+          `En retard : ${enRetard.length}. À venir : ${aVenir.length}.${aRevoir.length > 0 ? ` Déposées, à revoir : ${aRevoir.length}.` : ""}${toutes ? ` Faites : ${faites.length}.` : ""}\n` +
           (retenues.length < trouvees.length
             ? `Détaillées ci-dessous : ${retenues.length}, les plus proches d'aujourd'hui.\n`
             : "") +

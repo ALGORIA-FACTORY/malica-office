@@ -92,7 +92,42 @@ describe("la comptabilité prend la TVA d'une pièce", { skip: !BASE_CONFIGUREE 
       await s.valider(id);
       return id;
     };
-    return { ...s, caseDe, prendre, aDeclarer, registre, echeance, declarer, sceller, inscrite };
+    /** Ce que lit « Parler à Malica », par l'outil nommé. */
+    const outil = async (nom: string, entree: object = {}, qui: Utilisateur = s.dirigeant) => {
+      const comptabilite = qui === s.expert;
+      const r = await executerOutil(
+        {
+          api: creerAppelLocal((geste) => sousIdentite(qui.id, geste)),
+          tenantId: comptabilite ? s.cabinet : s.pme,
+          locale: "fr",
+          organisation: {
+            jurisdiction: "TN",
+            currency: "TND",
+            kind: comptabilite ? "cabinet" : "pme",
+          },
+          // Le mandat d'essai commence aujourd'hui.
+          aujourdhui: comptabilite ? new Date().toISOString().slice(0, 10) : JOUR_D_ESSAI,
+          conseil: () => assert.fail("aucun conseil ici"),
+          idProposition: randomUUID,
+        },
+        nom,
+        entree,
+      );
+      assert.ok(r.ok);
+      return r.sources[0]!.texte;
+    };
+    return {
+      ...s,
+      outil,
+      caseDe,
+      prendre,
+      aDeclarer,
+      registre,
+      echeance,
+      declarer,
+      sceller,
+      inscrite,
+    };
   };
 
   const refuse = (geste: Promise<unknown>, cle: string) =>
@@ -180,23 +215,7 @@ describe("la comptabilité prend la TVA d'une pièce", { skip: !BASE_CONFIGUREE 
     assert.deepEqual([c.credit, c.deductible], ["234.566", "234.566"]);
 
     // « Parler à Malica » dit la déclaration déposée, puis le crédit repris au mois suivant.
-    const dite = async (mois: string) => {
-      const r = await executerOutil(
-        {
-          api: creerAppelLocal((geste) => sousIdentite(s.dirigeant.id, geste)),
-          tenantId: s.pme,
-          locale: "fr",
-          organisation: { jurisdiction: "TN", currency: "TND" },
-          aujourdhui: JOUR_D_ESSAI,
-          conseil: () => assert.fail("aucun conseil ici"),
-          idProposition: randomUUID,
-        },
-        "tva_du_mois",
-        { mois },
-      );
-      assert.ok(r.ok);
-      return r.sources[0]!.texte;
-    };
+    const dite = (mois: string) => s.outil("tva_du_mois", { mois });
     assert.match(await dite(M1), /déposée le .*Crédit reporté sur le mois suivant : 234,566 TND/su);
     assert.match(await dite(M2), /Crédit repris .* : 234,566 TND\.\nSolde : -469,132 TND/u);
   });
@@ -245,6 +264,47 @@ describe("la comptabilité prend la TVA d'une pièce", { skip: !BASE_CONFIGUREE 
       [2, true, "234.566", "0.000"],
     );
     assert.deepEqual([premiere!.version, premiere!.derniere], [1, false]);
+  });
+
+  it("« Parler à Malica » dit la déclaration déposée à revoir, sans la dire en retard", async () => {
+    const s = await monter();
+    await s.prendre(await s.inscrite("facture_achat", AVANT.le), M1);
+    await s.sceller(await s.declarer(M1));
+    await s.sceller(await s.declarer(M2, { credit: "200.000", motif: "Report limité" }));
+    const vente = await s.inscrite("facture_vente", AVANT.le);
+    const lire = async () => ({
+      m1: await s.outil("tva_du_mois", { mois: M1 }),
+      m2: await s.outil("tva_du_mois", { mois: M2 }),
+      dossier: await s.outil("echeances_fiscales"),
+      tout: await s.outil("echeances_fiscales", { toutes: true }),
+      clients: await s.outil("echeances_des_clients", { jours: 90 }, s.expert),
+    });
+    const RECTIFICATIVE = "Rectificative à déposer";
+    const CREDIT = "Crédit repris à revoir";
+
+    const avant = await lire();
+    for (const t of Object.values(avant)) assert.doesNotMatch(t, /à revoir|Rectificative/u);
+    assert.match(avant.dossier, /restant à faire : 0\./u);
+
+    await s.prendre(vente, M1);
+    const apres = await lire();
+    assert.ok(apres.m1.includes(RECTIFICATIVE));
+    assert.doesNotMatch(apres.m2, /à revoir/u);
+    for (const t of [apres.dossier, apres.tout]) {
+      assert.match(t, /En retard : 0\. À venir : 0\. Déposées, à revoir : 1\./u);
+      assert.ok(t.includes(`déposée, à revoir : « ${RECTIFICATIVE} »`));
+      assert.doesNotMatch(t, /EN RETARD/u);
+    }
+    assert.match(apres.dossier, /restant à faire : 1\./u);
+    assert.match(apres.clients, /En retard : 0, .* : 0\./u);
+    assert.match(apres.clients, /Déjà déposées, à revoir : 1, chez 1 client/u);
+    assert.ok(apres.clients.includes(`« ${RECTIFICATIVE} »`));
+
+    // La rectificative déposée, c'est le crédit repris au mois suivant qui attend.
+    await s.sceller(await s.declarer(M1));
+    const enfin = await lire();
+    assert.doesNotMatch(enfin.m1, /à revoir/u);
+    for (const t of [enfin.m2, enfin.dossier, enfin.clients]) assert.ok(t.includes(CREDIT));
   });
 
   it("une prestation encaissée avant sa facture est due au mois de l'encaissement", async () => {

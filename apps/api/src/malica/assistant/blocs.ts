@@ -24,6 +24,8 @@ import type {
 import { texte } from "@malica/socle/conseil";
 import type { AchatsParFournisseur } from "@malica/socle/engines/achats/par-fournisseur";
 import type { PiecesParMois } from "@malica/socle/engines/pieces/par-mois";
+import type { MessageKey } from "@malica/socle/messages";
+import type { Echeance } from "@malica/socle/ports/repositories";
 import { sommeDecimale } from "@malica/socle/somme-decimale";
 
 /** Les nombres s'écrivent à l'occidentale en arabe aussi (usage tunisien). */
@@ -155,7 +157,14 @@ export interface EcheanceDuCalendrier {
   label: string;
   dueDate: string;
   status: string;
+  tvaARevoir?: Echeance["tvaARevoir"];
 }
+
+/** Ce qu'une déclaration de TVA déposée laisse à revoir, dans les mots du calendrier. */
+export const LIBELLE_A_REVOIR = {
+  rectificative: "cab.echeances.state.rectificative",
+  credit: "cab.echeances.state.credit",
+} as const satisfies Record<NonNullable<Echeance["tvaARevoir"]>, MessageKey>;
 
 /** Le calendrier fiscal d'un dossier : une ligne par échéance, l'état dit par le serveur. */
 export function blocDesEcheances(
@@ -165,11 +174,13 @@ export function blocDesEcheances(
   langue: string,
 ): BlocDeReponse {
   const etat = (e: EcheanceDuCalendrier) =>
-    e.status === "fait"
-      ? "pme.bloc.ech.faite"
-      : e.dueDate < aujourdhui
-        ? "pme.bloc.ech.retard"
-        : "pme.bloc.ech.afaire";
+    e.tvaARevoir
+      ? LIBELLE_A_REVOIR[e.tvaARevoir]
+      : e.status === "fait"
+        ? "pme.bloc.ech.faite"
+        : e.dueDate < aujourdhui
+          ? "pme.bloc.ech.retard"
+          : "pme.bloc.ech.afaire";
   return {
     type: "tableau",
     titre: texte(langue, "pme.bloc.ech.titre"),

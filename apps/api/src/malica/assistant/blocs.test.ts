@@ -96,4 +96,27 @@ describe("le bloc du calendrier fiscal", () => {
     );
     assert.equal(b.total, null);
   });
+  it("une déclaration déposée à revoir se dit dans les mots du calendrier", () => {
+    const deposee = { label: "TVA", dueDate: "2026-10-28", status: "fait" };
+    const b = blocDesEcheances(
+      [
+        { ...deposee, tvaARevoir: "rectificative" },
+        { ...deposee, tvaARevoir: "credit" },
+        { ...deposee, tvaARevoir: null },
+      ],
+      "2026-11-10",
+      null,
+      "fr",
+    );
+    if (b.type !== "tableau") throw new Error("type");
+    const etats = ["Rectificative à déposer", "Crédit repris à revoir", "Faite"];
+    assert.deepEqual(
+      b.lignes.map((l) => l["etat"]),
+      etats,
+    );
+    assert.deepEqual(
+      b.feuille?.lignes.map((l) => ("texte" in l[2]! ? l[2].texte : null)),
+      etats,
+    );
+  });
 });
