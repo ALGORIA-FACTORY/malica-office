@@ -90,16 +90,19 @@ const INTROUVABLE = {
     titre: "Cette page n'existe pas.",
     corps: "L'adresse est peut-être ancienne, ou mal recopiée.",
     accueil: "Revenir à l'accueil",
+    ouverture: "Ouverture de Malica Office…",
   },
   en: {
     titre: "This page does not exist.",
     corps: "The address may be old, or mistyped.",
     accueil: "Back home",
+    ouverture: "Opening Malica Office…",
   },
   ar: {
     titre: "هذه الصفحة غير موجودة.",
     corps: "ربما يكون العنوان قديمًا أو منسوخًا بشكل خاطئ.",
     accueil: "العودة إلى الرئيسية",
+    ouverture: "جارٍ فتح Malica Office…",
   },
 } as const;
 
@@ -115,7 +118,7 @@ function NotFoundComponent() {
   if (path === "/index") {
     return (
       <div className="grid min-h-screen place-items-center bg-background px-4 text-foreground">
-        <p className="text-sm text-muted-foreground">Ouverture de Malica Office…</p>
+        <p className="text-sm text-muted-foreground">{INTROUVABLE[langue].ouverture}</p>
       </div>
     );
   }
