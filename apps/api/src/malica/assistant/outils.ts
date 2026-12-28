@@ -131,6 +131,7 @@ export const DEFINITIONS: readonly DefinitionDOutil[] = [
       "son statut (photographiée, lue, proposée, comptabilisée, retournée par le cabinet) et si elle est partie au cabinet. " +
       "`a_traiter: true` ne rend que les pièces qui attendent un geste (pas encore lues, lues mais non transmises, retournées). " +
       "Le résultat commence par le décompte des pièces trouvées : donne-le tel quel. " +
+      'Ne compare jamais les montants toi-même : demande `tri: "montant"`, la première pièce est la plus grosse. ' +
       "Ne l'utilise pas pour le détail d'une pièce (prends piece_ouvrir) ni pour la TVA (prends tva_du_mois).",
     input_schema: {
       type: "object",
@@ -142,6 +143,18 @@ export const DEFINITIONS: readonly DefinitionDOutil[] = [
         },
         mois: { ...MOIS, description: "Le mois du document, AAAA-MM. Facultatif." },
         a_traiter: { type: "boolean", description: "Seulement ce qui attend un geste." },
+        envoyees: {
+          type: "boolean",
+          description:
+            "true : seulement les pièces envoyées au cabinet ; false : seulement les autres.",
+        },
+        tri: {
+          type: "string",
+          enum: ["date", "montant"],
+          description:
+            "« montant » : du plus gros au plus petit, pour « la plus grosse », « les plus chères ». " +
+            "« date », par défaut : de la plus récente à la plus ancienne.",
+        },
         limite: { type: "integer", minimum: 1, maximum: 20, description: "10 par défaut." },
       },
       additionalProperties: false,
@@ -697,6 +710,8 @@ const ChercherPieces = z.object({
     .regex(/^\d{4}-\d{2}$/)
     .optional(),
   a_traiter: z.boolean().optional(),
+  envoyees: z.boolean().optional(),
+  tri: z.enum(["date", "montant"]).optional(),
   limite: z.number().int().min(1).max(20).optional(),
 });
 
@@ -732,14 +747,31 @@ async function piecesChercher(ctx: ContexteDesOutils, brut: unknown): Promise<Re
     (p) =>
       (!mot || cherchable(p).includes(mot)) &&
       (!e.data.mois || (p.dateDocument ?? p.createdAt).startsWith(e.data.mois)) &&
-      (!e.data.a_traiter || aTraiter(p)),
+      (!e.data.a_traiter || aTraiter(p)) &&
+      (e.data.envoyees === undefined || Boolean(p.transmiseLe) === e.data.envoyees),
   );
+  // Le modèle compare mal des montants : la plus grosse pièce se cherche ici, sur toutes, pas sur les dix récentes.
+  const parMontant = e.data.tri === "montant";
+  if (parMontant)
+    trouvees.sort(
+      (a, b) =>
+        Number(b.total !== null) - Number(a.total !== null) ||
+        (a.devise ?? "").localeCompare(b.devise ?? "") ||
+        Number(b.total) - Number(a.total),
+    );
+  const devises = new Set(trouvees.filter((p) => p.total !== null).map((p) => p.devise ?? "?"));
   const limite = e.data.limite ?? 10;
   const rendues = trouvees.slice(0, limite);
   const critere = [
     e.data.texte ? `« ${e.data.texte} »` : null,
     e.data.mois ? `mois ${e.data.mois}` : null,
     e.data.a_traiter ? "à traiter" : null,
+    e.data.envoyees === undefined
+      ? null
+      : e.data.envoyees
+        ? "envoyées au cabinet"
+        : "pas envoyées au cabinet",
+    parMontant ? "du plus gros montant au plus petit" : null,
   ]
     .filter(Boolean)
     .join(", ");
@@ -751,9 +783,17 @@ async function piecesChercher(ctx: ContexteDesOutils, brut: unknown): Promise<Re
     texte:
       `Pièces trouvées : ${trouvees.length}` +
       (trouvees.length > rendues.length
-        ? ` (les ${rendues.length} plus récentes sont détaillées)`
+        ? ` (les ${rendues.length} ${parMontant ? "premières" : "plus récentes"} sont détaillées)`
         : "") +
       `.\nPièces dans le dossier : ${toutes.length}.` +
+      (trouvees.length > 0
+        ? `\nParmi les pièces trouvées : ${trouvees.filter((p) => p.transmiseLe).length} envoyées au cabinet, ` +
+          `${trouvees.filter((p) => !p.transmiseLe).length} pas envoyées, ` +
+          `${trouvees.filter((p) => p.total === null).length} sans total lu.`
+        : "") +
+      (parMontant && devises.size > 1
+        ? "\nPlusieurs devises : le classement se lit devise par devise, sans conversion."
+        : "") +
       (trouvees.length === 0 ? "\nAucune pièce ne correspond." : "") +
       (perimetreDesPieces(regard) ? `\n${perimetreDesPieces(regard)}` : ""),
   };

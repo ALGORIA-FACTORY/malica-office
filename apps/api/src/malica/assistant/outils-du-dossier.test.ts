@@ -847,6 +847,26 @@ describe("ventes_par_client", () => {
     assert.match(t, /Pièces trouvées : 1/);
     assert.match(t, /Client : Sigma/);
   });
+
+  it("pieces_chercher classe toutes les pièces par montant et ne garde que les envoyées", async () => {
+    const envoyee = { transmiseLe: "2026-10-06T08:00:00Z" };
+    const { ctx } = contexte({
+      "capture.listAvecLecture": [
+        piece("a", "facture_achat", "Petit", { total: "900.000", ...envoyee }),
+        piece("b", "facture_achat", "Gros", { total: "4999.000", ...envoyee }),
+        piece("c", "facture_achat", "Non lue", envoyee),
+        piece("d", "facture_achat", "Restée ici", { total: "9999.000" }),
+      ],
+    });
+    const t = await lire(ctx, "pieces_chercher", { envoyees: true, tri: "montant", limite: 1 });
+    assert.match(t, /Pièces trouvées : 3/);
+    assert.match(t, /3 envoyées au cabinet, 0 pas envoyées, 1 sans total lu/);
+    assert.match(t, /Émetteur : Gros/);
+    assert.doesNotMatch(t, /Petit|Restée ici/);
+    const reste = await lire(ctx, "pieces_chercher", { envoyees: false });
+    assert.match(reste, /Pièces trouvées : 1/);
+    assert.match(reste, /Restée ici/);
+  });
 });
 
 /* -------------------------------------------------------- pour une comptabilité -- */

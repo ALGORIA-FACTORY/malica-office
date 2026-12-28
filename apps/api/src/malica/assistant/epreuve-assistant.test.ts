@@ -2384,6 +2384,45 @@ describe("un modèle qui réfléchit conclut après sa réponse, pas dans le mê
     assert.equal(fin.mesure.nonVerifies, 0, "un chiffre lu dans le texte n'est pas de mémoire");
   });
 
+  it("deux consultations qui rendent le même article ne l'envoient qu'une fois, sans décaler les sources", async () => {
+    const { api } = dossierFictif({ relecture: "annoncer", sansTexte: "marquer" });
+    const requetes: RequeteVue[] = [];
+    const TEXTE = "La retenue sur les loyers est fixée à 12 %.";
+    const { fin } = await rejouer(
+      QUESTION,
+      {
+        claude: claudeSimule(
+          [
+            { outils: [{ nom: "conseil_fiscal", entree: { question: "retenue sur un loyer" } }] },
+            { outils: [{ nom: "conseil_fiscal", entree: { question: "taux sur les loyers" } }] },
+            { texte: "La retenue sur les loyers est de 12 %." },
+          ],
+          requetes,
+        ),
+        conseil: async (_question, jour) => ({
+          ...(await conseilFictif("taxe sur les piscines des hôtels", jour)),
+          horsCorpus: false,
+          textesRemis: [
+            {
+              corpus: "ESSAI",
+              numero: "77",
+              code: null,
+              validFrom: "2026-01-01",
+              titre: "Texte d'essai, article 77",
+              texte: TEXTE,
+            },
+          ],
+        }),
+        repli: sansRepli,
+      },
+      api,
+    );
+    const envoye = JSON.stringify(requetes.at(-1)!.messages);
+    assert.equal(envoye.split(TEXTE).length - 1, 1);
+    assert.equal(envoye.split("Texte d'essai, article 77").length - 1, 2, "sa place reste");
+    assert.ok(fin.reponse.includes("12 %"), fin.reponse);
+  });
+
   it("le modèle sans réflexion garde l'outil final dans son tour", async () => {
     const { api } = dossierFictif({ contexte: SOUS_MANDAT, relecture: "annoncer" });
     const requetes: RequeteVue[] = [];

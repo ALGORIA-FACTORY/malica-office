@@ -445,6 +445,15 @@ function versSourceAffichee(s: SourceConnue): SourceDeLAssistant {
   return { ...reste, extrait: lisibleParLaPersonne(texte).slice(0, 1500) };
 }
 
+/**
+ * UN TEXTE DE LOI NE SE PAIE PAS DEUX FOIS. Deux consultations de suite rendent
+ * souvent les mêmes articles : le second envoi renvoie au premier, à sa place
+ * dans la liste (l'index des citations ne bouge pas). La garde, elle, garde tout.
+ */
+const TEXTE_DEJA_REMIS =
+  "Texte déjà remis en entier plus haut dans cette réponse, sous le même titre : relis-le là.";
+const empreinteDUnTexte = (s: SourceConnue): string => `${s.cle}\n${s.texte}`;
+
 /** Un résultat d'outil en blocs citables (docs « Search results », 8 novembre 2026). */
 function blocDeRecherche(s: SourceConnue) {
   const paragraphes = s.texte
@@ -1023,6 +1032,7 @@ async function converser(
         });
         continue;
       }
+      const dejaRemis = new Set(garde.toutesLesSources().map(empreinteDUnTexte));
       for (const s of r.sources) garde.ajouterSource(s);
       // Le corpus, consulté, n'a pas répondu : Malica répond quand même, et ce
       // qu'elle chiffre de mémoire part marqué (M-9, choix du dirigeant).
@@ -1058,7 +1068,13 @@ async function converser(
       resultats.push({
         type: "tool_result",
         tool_use_id: appel.id,
-        content: r.sources.map(blocDeRecherche),
+        content: r.sources.map((s) =>
+          blocDeRecherche(
+            s.genre === "article" && s.article && dejaRemis.has(empreinteDUnTexte(s))
+              ? { ...s, texte: TEXTE_DEJA_REMIS }
+              : s,
+          ),
+        ),
       });
       for (const p of r.propositions ?? []) {
         propositions.push(p);
