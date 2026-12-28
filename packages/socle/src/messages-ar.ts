@@ -3292,9 +3292,11 @@ export const ar: Dict = {
   "refus.banque.ecriture_deja_lettree": "هذا القيد مطابَق مسبقًا مع سطر آخر.",
   "refus.banque.ecriture_impossible":
     "لا يُسجَّل أي قيد من هذا السطر: إمّا عولج مسبقًا، أو أن هذا الملف ليس في عهدتك.",
-  "refus.banque.ecriture_sur_une_sortie": "لا يُسجَّل من الكشف إلا سطر خروج.",
   "refus.banque.ecriture_nature": "نوع القيد هذا غير موجود في المرجع.",
-  "refus.banque.ecriture_lignes": "يجب أن يسوّي القيد الخروج على حساب البنك.",
+  "refus.banque.ecriture_lignes": "يجب أن يسوّي القيد سطر الكشف على حساب البنك.",
+  "refus.banque.choix_trop_general": "هذه التسمية عامة جدًا ولا يمكن حفظها.",
+  "refus.banque.factures_montant": "مجموع الفواتير المحددة لا يساوي مبلغ السطر.",
+  "refus.banque.rien_a_corriger": "القيد المصحَّح مطابق: لا شيء للتصحيح.",
   "refus.banque.ecriture_reservee": "تُسجَّل قيود الملف المُسنَد من قِبل محاسبه.",
   "refus.banque.releve_non_ferme":
     "هذا الكشف لا يتوازن كليًا عند القراءة، فلا تُستورد أسطره. صحّح القراءة أو استورد ملف البنك.",

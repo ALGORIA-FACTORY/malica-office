@@ -58,7 +58,7 @@ export interface FraisDeLigne {
 /** La grandeur qui, dans un modèle d'écriture, porte la TVA. */
 export const GRANDEUR_TVA = "tva";
 
-const sansAccents = (s: string): string => s.normalize("NFD").replace(/\p{M}/gu, "");
+export const sansAccents = (s: string): string => s.normalize("NFD").replace(/\p{M}/gu, "");
 
 /** Le premier motif, par l'ordre reçu, auquel le libellé répond ; un motif nul ne reconnaît rien. */
 export function reconnaitre<M extends { motif: string | null }>(

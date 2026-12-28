@@ -1,26 +1,35 @@
 /**
- * L'écriture qu'une sortie du relevé reçoit, selon sa nature — composition déterministe.
+ * L'écriture qu'une ligne du relevé reçoit, selon sa nature — composition déterministe.
  *
  * Décision du dirigeant (24 décembre 2026, maquette « Banque ») : une ligne sans vis-à-vis
- * s'inscrit depuis le relevé. Ce moteur répartit le montant de la sortie sur les lignes du modèle
- * d'écriture (`ref.entry_templates`), sans jamais deviner (R3) :
+ * s'inscrit depuis le relevé ; une entrée aussi depuis le 28 décembre 2026. Ce moteur répartit le
+ * montant de la ligne sur celles du modèle d'écriture (`ref.entry_templates`), sans jamais deviner (R3) :
  *
- *   - une seule ligne à débiter : elle prend tout le montant ;
+ *   - une seule ligne : elle prend tout le montant ;
  *   - plusieurs (une échéance : principal et intérêts) : leurs montants restent à saisir ;
  *   - une ligne de TVA au modèle : quand le relevé porte la TVA mariée à la commission, les deux
  *     montants imprimés font foi ; sinon le comptable choisit la taxe, et chaque code offert donne
  *     sa variante — le montant du relevé est TTC, la TVA est la différence avec le hors taxe
  *     arrondi à l'unité de la devise.
  *
- * La ligne de la banque n'est pas ici : c'est la sortie elle-même, que le serveur ajoute.
+ * Le sens est celui du relevé : au débit l'argent sort, et les lignes de l'écriture sont au débit
+ * face au crédit de la banque ; au crédit il entre, et c'est l'inverse.
+ *
+ * La ligne de la banque n'est pas ici : c'est la ligne du relevé elle-même, que le serveur ajoute.
  *
  * Module pur : aucune base, aucun réseau.
  */
 import { D, toFixedStr } from "../../domain/decimal.ts";
-import type { LigneSaisie } from "../../ecriture-saisie.ts";
+import { ecartDeLaSaisie, type LigneSaisie } from "../../ecriture-saisie.ts";
 import { GRANDEUR_TVA, type TauxDeTva } from "./frais-de-ligne.ts";
 
-/** Une ligne à débiter du modèle, son compte résolu ; vide : à choisir. */
+/** Le sens d'une ligne de relevé (`ref.sens_des_mouvements`) : au débit l'argent sort. */
+export type SensDuReleve = "debit" | "credit";
+
+export const sensDeLaLigne = (montant: string): SensDuReleve =>
+  D(montant).isNegative() ? "debit" : "credit";
+
+/** Une ligne du modèle, son compte résolu ; vide : à choisir. */
 export interface LigneDeModele {
   compte: string;
   libelle: string;
@@ -40,12 +49,13 @@ export interface EcritureComposee {
 
 export function composerLEcriture(entree: {
   ligneId: string;
-  /** Le montant de la sortie, positif. */
+  sens: SensDuReleve;
+  /** Le montant de la ligne du relevé, positif. */
   montant: string;
   modele: readonly LigneDeModele[];
-  /** La TVA mariée à cette sortie, que le relevé imprime sur sa propre ligne. */
+  /** La TVA mariée à cette ligne, que le relevé imprime sur sa propre ligne. */
   mariee: { ligneId: string; montant: string; taxCode: string } | null;
-  /** La sortie est elle-même une TVA, sans ses frais. */
+  /** La ligne est elle-même une TVA, sans ses frais. */
   estUneTva: boolean;
   /** Les codes de taxe offerts, avec leur taux, dans l'ordre de l'écran. */
   taux: readonly TauxDeTva[];
@@ -62,8 +72,9 @@ export function composerLEcriture(entree: {
     ligneId: pour,
     account_code: m.compte,
     libelle: m.libelle,
-    debit: montant ? toFixedStr(montant, decimales) : "",
+    debit: "",
     credit: "",
+    ...(montant ? { [entree.sens]: toFixedStr(montant, decimales) } : {}),
     tax_code: taxCode,
   });
 
@@ -104,6 +115,21 @@ export function composerLEcriture(entree: {
   };
 }
 
+/** La ligne de la banque : au crédit quand l'argent sort, au débit quand il entre. */
+export function ligneDeLaBanque(
+  { sens, banque }: { sens: SensDuReleve; banque: { compte: string; libelle: string } },
+  montant: string,
+): LigneSaisie {
+  const sort = sens === "debit";
+  return {
+    account_code: banque.compte,
+    libelle: banque.libelle,
+    debit: sort ? "" : montant,
+    credit: sort ? montant : "",
+    tax_code: null,
+  };
+}
+
 /**
  * Les comptes dont chaque ligne dit son code de taxe : celui de la TVA toujours, et ceux du modèle
  * quand la nature porte une taxe, choisie ou mariée. L'écran le demande, le serveur l'exige.
@@ -119,4 +145,41 @@ export function comptesATaxer(
       (c) => c || [],
     ),
   );
+}
+
+/** Les lignes de départ d'une nature : celles de la taxe déjà dite, sinon celles à compléter. */
+export function lignesDeDepart(
+  nature: EcritureComposee & { taxe: string | null },
+): LigneDEcritureBancaire[] {
+  return nature.variantes.find((v) => v.code === nature.taxe)?.lignes ?? nature.lignes;
+}
+
+/**
+ * L'écriture proposée s'inscrit-elle telle quelle ? Chaque ligne a son compte et son montant, la
+ * taxe attendue est dite. Sinon, une question reste à la comptabilité.
+ */
+export function ecriturePrete(nature: EcritureComposee & { taxe: string | null }): boolean {
+  const taxeDite =
+    nature.variantes.length === 0 || nature.variantes.some((v) => v.code === nature.taxe);
+  return (
+    taxeDite &&
+    lignesDeDepart(nature).every((l) => l.account_code !== "" && (l.debit || l.credit) !== "")
+  );
+}
+
+/**
+ * Le reste d'une écriture à plusieurs montants (une échéance) : quand une seule ligne n'en a pas,
+ * elle prend l'écart avec la ligne du relevé. Un écart de l'autre côté ne se corrige pas seul.
+ */
+export function completerLeReste<L extends LigneSaisie>(
+  lignes: readonly L[],
+  banque: LigneSaisie,
+  sens: SensDuReleve,
+  decimales: number,
+): L[] {
+  const vides = lignes.filter((l) => l.debit.trim() === "" && l.credit.trim() === "");
+  const reste = vides.length === 1 ? ecartDeLaSaisie([...lignes, banque], decimales) : null;
+  return reste?.cote === sens
+    ? lignes.map((l) => (l === vides[0] ? { ...l, [sens]: reste.montant } : l))
+    : [...lignes];
 }

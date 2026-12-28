@@ -3572,9 +3572,12 @@ export const fr = {
   "refus.banque.ecriture_deja_lettree": "Cette écriture est déjà lettrée à une autre ligne.",
   "refus.banque.ecriture_impossible":
     "Aucune écriture ne s'inscrit depuis cette ligne : elle est déjà traitée, ou ce dossier n'est pas tenu par vous.",
-  "refus.banque.ecriture_sur_une_sortie": "Seule une sortie s'inscrit depuis le relevé.",
   "refus.banque.ecriture_nature": "Cette nature d'écriture n'est pas au référentiel.",
-  "refus.banque.ecriture_lignes": "L'écriture doit solder la sortie sur le compte de la banque.",
+  "refus.banque.ecriture_lignes":
+    "L'écriture doit solder la ligne du relevé sur le compte de la banque.",
+  "refus.banque.choix_trop_general": "Ce libellé est trop général pour être retenu.",
+  "refus.banque.factures_montant": "Les factures cochées ne font pas le montant de la ligne.",
+  "refus.banque.rien_a_corriger": "L'écriture corrigée est la même : rien à corriger.",
   "refus.banque.ecriture_reservee":
     "Les écritures d'un dossier confié s'inscrivent par sa comptabilité.",
   "refus.banque.releve_non_ferme":

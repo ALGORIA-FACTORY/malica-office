@@ -3461,9 +3461,11 @@ export const en: Dict = {
   "refus.banque.ecriture_deja_lettree": "This entry is already matched to another line.",
   "refus.banque.ecriture_impossible":
     "No entry can be recorded from this line: it is already handled, or this file is not kept by you.",
-  "refus.banque.ecriture_sur_une_sortie": "Only an outflow can be recorded from the statement.",
   "refus.banque.ecriture_nature": "This entry type is not in the reference data.",
-  "refus.banque.ecriture_lignes": "The entry must settle the outflow on the bank account.",
+  "refus.banque.ecriture_lignes": "The entry must settle the statement line on the bank account.",
+  "refus.banque.choix_trop_general": "This label is too general to be remembered.",
+  "refus.banque.factures_montant": "The selected invoices do not add up to the line amount.",
+  "refus.banque.rien_a_corriger": "The corrected entry is the same: nothing to correct.",
   "refus.banque.ecriture_reservee": "Entries on an entrusted file are recorded by its accountant.",
   "refus.banque.releve_non_ferme":
     "This statement does not fully balance as read, so its lines cannot be imported. Correct the reading or import the bank's file.",
