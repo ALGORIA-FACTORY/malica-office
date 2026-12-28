@@ -15,6 +15,7 @@ import policesCss from "../polices.css?url";
 import appCss from "../styles.css?url";
 import { coque, estNatif, versionClient } from "@/capabilities/coque";
 import { ecouterLInvitationAInstaller } from "@/capabilities/installation-pwa";
+import { useBoutonRetour } from "@/hooks/use-bouton-retour";
 import { COULEUR_DE_FOND, useApparence } from "@/components/malica/apparence";
 import { GardeDeVersion } from "@/components/malica/mise-a-jour-requise";
 import { VerrouDeLApp } from "@/components/malica/verrou-de-l-app";
@@ -374,25 +375,7 @@ function RootComponent() {
   // Une déconnexion que le serveur n'a pas encore confirmée se redit d'elle-même.
   useEffect(() => auRetour(() => void transport().reprendreLesFermetures()), []);
 
-  /*
-   * Le bouton retour d'Android : d'abord ce qui est ouvert par-dessus, puis
-   * l'historique, puis — depuis un accueil — quitter. Sans cet auditeur, la
-   * coque reculait à travers les superpositions et sortait de la pièce.
-   */
-  useEffect(
-    () =>
-      coque().app.surBoutonRetour(() => {
-        if (fermerLaDerniereSuperposition()) return;
-        if (router.history.canGoBack()) {
-          router.history.back();
-          return;
-        }
-        const chemin = router.state.location.pathname;
-        if (chemin === "/pme" || chemin === "/office" || chemin === "/") coque().app.quitter();
-        else void router.navigate({ to: "/pme", replace: true });
-      }),
-    [router],
-  );
+  useBoutonRetour();
 
   useLienDApp();
 
