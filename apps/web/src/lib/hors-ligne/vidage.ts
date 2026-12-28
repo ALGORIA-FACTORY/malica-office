@@ -13,8 +13,9 @@
  *     déposer les octets (rejouer les mêmes est sans effet ; le contenu est
  *     scellé par son empreinte), demander la lecture (rejoindre
  *     celle qui tourne). Puis l'élément est purgé.
- *   — un réseau absent ou une panne serveur arrête la passe et recule
- *     l'élément (1 s, 2 s, 4 s… cinq minutes au plus) ; un refus lisible de
+ *   — un réseau absent, une panne serveur ou une réponse passagère (trop de
+ *     demandes, délai dépassé) arrête la passe et recule l'élément (1 s, 2 s,
+ *     4 s… cinq minutes au plus, ou le délai demandé) ; un refus lisible de
  *     l'API marque l'élément en échec définitif, montré, jamais jeté.
  *   — chaque élément est à un compte : la passe n'avance que ceux du compte
  *     ouvert, relu avant chaque pas. Ceux d'un autre restent, sans se montrer,
@@ -28,7 +29,7 @@
  */
 import type { EtapeDeLAppareil, SuiviDeTrace } from "@malica/socle/ports/repositories";
 
-import { ErreurApi, ErreurReseau, ErreurVersion } from "@/lib/transport/erreurs";
+import { ErreurApi, ErreurReseau, ErreurVersion, estPassagere } from "@/lib/transport/erreurs";
 import { lectureInterdite } from "@/lib/visibilite-a-la-capture";
 
 import type { DepotDeFile } from "./depot";
@@ -260,10 +261,16 @@ export function creerVidage(deps: {
     await publier();
   }
 
-  /** La panne est-elle de celles qui passent (réseau, 5xx) ? */
+  /** La panne est-elle de celles qui passent (réseau, 5xx, trop de demandes) ? */
   function passagere(erreur: unknown): boolean {
     const nature = natureDe(erreur);
-    return nature !== "arreter" && nature.type === "echec" && nature.nature !== "refus";
+    return nature !== "arreter" && nature.nature !== "refus";
+  }
+
+  /** Le serveur demande plus d'attente que le geste ne peut en tenir. */
+  function demandeDAttendre(erreur: unknown, delaiMs: number): boolean {
+    const nature = natureDe(erreur);
+    return nature !== "arreter" && (nature.attenteMs ?? 0) > delaiMs;
   }
 
   /**
@@ -280,8 +287,10 @@ export function creerVidage(deps: {
         await deps.ports.effacerLaPieceVide(pieceId);
         return;
       } catch (erreur) {
+        const delai = delaiAvantEssai(essai);
         if (!passagere(erreur) || essai >= ESSAIS_D_EFFACEMENT) throw erreur;
-        await patienter(delaiAvantEssai(essai));
+        if (demandeDAttendre(erreur, delai)) throw erreur;
+        await patienter(delai);
         if (!duCompte(e)) throw erreur;
       }
     }
@@ -323,7 +332,7 @@ export function creerVidage(deps: {
     return suivant;
   }
 
-  function natureDe(erreur: unknown): Evenement | "arreter" {
+  function natureDe(erreur: unknown): Extract<Evenement, { type: "echec" }> | "arreter" {
     if (erreur instanceof ErreurReseau) {
       return { type: "echec", nature: "reseau", message: erreur.message };
     }
@@ -331,8 +340,9 @@ export function creerVidage(deps: {
     if (erreur instanceof ErreurApi) {
       // 401 : la session est à refaire, pas l'envoi. Le transport a déjà signalé.
       if (erreur.statut === 401) return "arreter";
-      if (erreur.statut >= 500) {
-        return { type: "echec", nature: "serveur", message: erreur.message };
+      if (estPassagere(erreur)) {
+        const attenteMs = erreur.attenteSecondes ? erreur.attenteSecondes * 1000 : undefined;
+        return { type: "echec", nature: "serveur", message: erreur.message, attenteMs };
       }
       return { type: "echec", nature: "refus", message: erreur.message };
     }
@@ -431,7 +441,7 @@ export function creerVidage(deps: {
       if (evt === "arreter") return false;
       await appliquer(e, evt);
       // Un refus n'empêche pas les suivants de partir ; un réseau absent, si.
-      return evt.type === "echec" && evt.nature === "refus";
+      return evt.nature === "refus";
     }
   }
 

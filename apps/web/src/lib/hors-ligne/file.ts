@@ -141,7 +141,13 @@ export type Evenement =
   | { type: "enregistree"; pieceId: string }
   | { type: "deposee" }
   | { type: "lecture_demandee" }
-  | { type: "echec"; nature: "reseau" | "serveur" | "refus"; message: string }
+  /** `attenteMs` : le délai que le serveur a demandé, s'il l'a dit. */
+  | {
+      type: "echec";
+      nature: "reseau" | "serveur" | "refus";
+      message: string;
+      attenteMs?: number | undefined;
+    }
   | { type: "reessayer" }
   /** La personne abandonne l'élément ; reste à effacer sa pièce vide (H-24). */
   | { type: "abandonner" }
@@ -172,6 +178,15 @@ export const PLAFOND_OCTETS = 250 * 1024 * 1024;
 /** Le délai avant un nouvel essai : 1 s, 2 s, 4 s… plafonné à cinq minutes. */
 export function delaiAvantEssai(tentatives: number): number {
   return Math.min(2 ** Math.max(0, tentatives - 1) * 1000, 5 * 60 * 1000);
+}
+
+/** Le serveur peut demander plus que notre rythme ; au-delà d'une heure, on redemande. */
+const ATTENTE_MAX_MS = 60 * 60 * 1000;
+
+/** L'heure du prochain essai : notre rythme, ou le délai demandé par le serveur s'il est plus long. */
+function prochainEssai(tentatives: number, attenteMs: number | undefined, maintenant: number) {
+  const attente = Math.min(attenteMs ?? 0, ATTENTE_MAX_MS);
+  return new Date(maintenant + Math.max(delaiAvantEssai(tentatives), attente)).toISOString();
 }
 
 /**
@@ -238,7 +253,7 @@ export function transition(e: ElementDeFile, evt: Evenement, maintenant: number)
             ? (e.horsLigneLe ?? new Date(maintenant).toISOString())
             : (e.horsLigneLe ?? null),
         derniereErreur: evt.message,
-        prochainEssaiLe: new Date(maintenant + delaiAvantEssai(tentatives)).toISOString(),
+        prochainEssaiLe: prochainEssai(tentatives, evt.attenteMs, maintenant),
       };
     }
     case "recibler":
@@ -282,7 +297,7 @@ function transitionDeLAbandon(e: ElementDeFile, evt: Evenement, maintenant: numb
       return {
         ...e,
         tentatives,
-        prochainEssaiLe: new Date(maintenant + delaiAvantEssai(tentatives)).toISOString(),
+        prochainEssaiLe: prochainEssai(tentatives, evt.attenteMs, maintenant),
       };
     }
     default:

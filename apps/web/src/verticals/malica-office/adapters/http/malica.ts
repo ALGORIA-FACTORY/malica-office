@@ -34,7 +34,7 @@ import {
 
 import { entetesDuSuivi, suiviDesArguments } from "@/lib/parcours/traces";
 import { transport } from "@/lib/transport";
-import { ErreurApi, traceDeLaReponse } from "@/lib/transport/erreurs";
+import { ErreurApi, attenteDeLaReponse, traceDeLaReponse } from "@/lib/transport/erreurs";
 
 /**
  * Un appel à une route de Malica. Le corps est un JSON, ou des octets tels
@@ -67,6 +67,7 @@ async function appelerRoute<T>(
       corps?.erreur ?? `malica ${chemin} : ${reponse.status}`,
       reponse.status,
       traceDeLaReponse(reponse),
+      attenteDeLaReponse(reponse),
     );
   }
   return (await reponse.json()) as T;

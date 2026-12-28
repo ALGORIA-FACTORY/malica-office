@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { ErreurApi, ErreurReseau } from "@/lib/transport/erreurs";
+import { ErreurApi, ErreurReseau, REFUS_A_RECOMMENCER } from "@/lib/transport/erreurs";
 
 import { depotMemoire } from "../depot";
 import {
@@ -806,6 +806,107 @@ describe("les échecs pendant une passe", () => {
     await v.deposer({ ...ENTREE, cle: "k1" }, octets());
     await v.vider();
     expect((await depot.lister())[0]).toMatchObject({ etat: "a_envoyer", tentatives: 0 });
+  });
+});
+
+describe("une réponse passagère n'est pas un refus", () => {
+  const T0 = Date.parse("2026-09-05T20:00:00Z");
+  const essaiDans = (iso: string | null) => (Date.parse(iso!) - T0) / 1000;
+
+  it.each([
+    ["408", new ErreurApi("trop long", 408)],
+    ["425", new ErreurApi("trop tôt", 425)],
+    ["429", new ErreurApi("trop de demandes", 429)],
+    ["deux gestes simultanés en base", new ErreurApi(REFUS_A_RECOMMENCER, 400)],
+  ])("%s : la pièce attend, et repart seule", async (_nom, panne) => {
+    const depot = depotMemoire();
+    let heure = T0;
+    let enPanne = true;
+    const r = ports({ enregistrer: () => (enPanne ? panne : null) });
+    const v = creerVidage({
+      depot,
+      compte: () => "compte-1",
+      ports: r.ports,
+      enLigne: () => true,
+      maintenant: () => heure,
+    });
+    await v.deposer({ ...ENTREE, cle: "k" }, octets());
+    await v.vider();
+    expect(await depot.lister()).toMatchObject([{ etat: "a_envoyer", tentatives: 1 }]);
+    enPanne = false;
+    heure += 1000;
+    await v.vider();
+    expect(await depot.lister()).toEqual([]);
+  });
+
+  it("le délai demandé par le serveur est tenu, et la passe s'arrête", async () => {
+    const depot = depotMemoire();
+    const r = ports({ enregistrer: () => new ErreurApi("trop de demandes", 429, null, 60) });
+    const v = creerVidage({
+      depot,
+      compte: () => "compte-1",
+      ports: r.ports,
+      enLigne: () => false,
+      maintenant: () => T0,
+    });
+    for (const cle of ["k1", "k2", "k3"]) await v.deposer({ ...ENTREE, cle }, octets());
+    const enLigne = creerVidage({
+      depot,
+      compte: () => "compte-1",
+      ports: r.ports,
+      enLigne: () => true,
+      maintenant: () => T0,
+    });
+    await enLigne.vider();
+    expect(r.appels).toHaveLength(1);
+    const [premier, ...autres] = (await depot.lister()).sort((a, b) => a.cle.localeCompare(b.cle));
+    expect(essaiDans(premier!.prochainEssaiLe)).toBe(60);
+    expect(autres.map((e) => e.etat)).toEqual(["a_envoyer", "a_envoyer"]);
+  });
+
+  it("un délai démesuré se borne à une heure", async () => {
+    const depot = depotMemoire();
+    const r = ports({ enregistrer: () => new ErreurApi("plus tard", 429, null, 1e30) });
+    const v = creerVidage({
+      depot,
+      compte: () => "compte-1",
+      ports: r.ports,
+      enLigne: () => true,
+      maintenant: () => T0,
+    });
+    await v.deposer({ ...ENTREE, cle: "k" }, octets());
+    await v.vider();
+    expect(essaiDans((await depot.lister())[0]!.prochainEssaiLe)).toBe(3600);
+  });
+
+  it("à l'effacement d'un abandon, l'élément reste et l'heure demandée est tenue", async () => {
+    const depot = depotMemoire();
+    const r = ports({
+      deposerOctets: () => new ErreurApi("trop lourde", 413),
+      effacerLaPieceVide: () => new ErreurApi("trop de demandes", 429, null, 60),
+    });
+    const attentes: number[] = [];
+    const v = creerVidage({
+      depot,
+      compte: () => "compte-1",
+      ports: r.ports,
+      enLigne: () => true,
+      maintenant: () => T0,
+      patienter: async (ms) => void attentes.push(ms),
+    });
+    await v.deposer({ ...ENTREE, cle: "k" }, octets());
+    await v.vider();
+    // Le geste ne retient pas la personne une minute : la file reprendra.
+    await expect(v.abandonner("k")).rejects.toBeInstanceOf(EffacementReporte);
+    expect(attentes).toEqual([]);
+    const [reste] = await depot.lister();
+    expect(estAbandonne(reste!)).toBe(true);
+    expect(essaiDans(reste!.prochainEssaiLe)).toBe(60);
+
+    // Et la reprise, encore refusée pour un temps, ne retire pas l'élément.
+    await depot.ecrire({ ...reste!, prochainEssaiLe: null });
+    await v.vider();
+    expect(essaiDans((await depot.lister())[0]!.prochainEssaiLe)).toBe(60);
   });
 });
 

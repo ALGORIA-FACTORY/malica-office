@@ -13,7 +13,7 @@
 
 import { EchecAuth, type AuthPort, type Compte } from "@malica/socle/ports/auth";
 import { transport } from "@/lib/transport";
-import { ErreurReseau } from "@/lib/transport/erreurs";
+import { attenteDeLaReponse, ErreurReseau } from "@/lib/transport/erreurs";
 import { ecouterLaDeconnexion } from "@/lib/transport/etat";
 
 /**
@@ -41,17 +41,12 @@ function appeler(
 }
 
 /**
- * Trop d'essais (429) : ni une panne, ni des identifiants faux (A-02). Le délai
- * vient de `Retry-After`, en secondes ; illisible, il reste inconnu.
+ * Trop d'essais (429) : ni une panne, ni des identifiants faux (A-02), avec le
+ * délai que le serveur demande.
  */
 function refuserSiTropDEssais(reponse: Response): void {
   if (reponse.status !== 429) return;
-  const attente = Number.parseInt(reponse.headers.get("Retry-After") ?? "", 10);
-  throw new EchecAuth(
-    "trop_d_essais",
-    "trop d'essais",
-    Number.isFinite(attente) && attente > 0 ? attente : null,
-  );
+  throw new EchecAuth("trop_d_essais", "trop d'essais", attenteDeLaReponse(reponse));
 }
 
 interface SessionOuverte {
