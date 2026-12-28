@@ -91,13 +91,13 @@
   border-color: var(--acc);
   color: var(--on-acc);
 }
-[data-surface="pme"] button.bouton-enregistrer .cours {
+:is([data-surface="pme"], [data-surface="comptabilite"]) button.bouton-enregistrer .cours {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
   white-space: nowrap;
 }
-[data-surface="pme"] button.bouton-enregistrer .cours .anneau {
+:is([data-surface="pme"], [data-surface="comptabilite"]) button.bouton-enregistrer .cours .anneau {
   width: 16px;
   height: 16px;
 }
