@@ -257,7 +257,7 @@ function Dossier() {
           <span className="bar">
             <i style={{ width: `${part}%` }} />
           </span>
-          <span>{t("pme.dossier.avancement", { fait: faites, total: retenues.length })}</span>
+          <span>{t("pme.dossier.avancement", { fait: faites, count: retenues.length })}</span>
         </div>
       </div>
 

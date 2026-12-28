@@ -272,7 +272,7 @@ function Activite({
         <Tuile
           label={t("cab.ind.prouvees")}
           valeur={prouvees === null ? "—" : `${prouvees} %`}
-          ctx={t("cab.ind.prouvees.ctx", { n: tx.prouvees, total: tx.jugees })}
+          ctx={t("cab.ind.prouvees.ctx", { n: tx.prouvees, count: tx.jugees })}
           ton="ok"
         />
         <Tuile

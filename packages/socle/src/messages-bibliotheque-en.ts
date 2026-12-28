@@ -42,7 +42,7 @@ export const enBibliotheque: MessagesDeLaBibliotheque = {
   "cab.biblio.cancel": "Cancel",
   "cab.biblio.archiveHint":
     "The archive includes originals, an index and entries with their status. Proposed entries remain identified as proposed.",
-  "cab.biblio.progress": "Preparing: {n} / {total} documents",
+  "cab.biblio.progress": "Preparing documents: {n} / {total}",
   "cab.biblio.saved": "Archive downloaded.",
   "cab.biblio.error": "Download failed. No incomplete file was delivered.",
   "cab.biblio.tooLarge":
@@ -152,7 +152,7 @@ export const enBibliotheque: MessagesDeLaBibliotheque = {
   "cab.biblio.carte.tuile.validees": "Validated",
   "cab.biblio.carte.aCompleter": "To complete · {count}",
   "cab.biblio.carte.aValider": "To validate · {count}",
-  "cab.biblio.carte.trou": "Gap · {count} months",
+  "cab.biblio.carte.trou": "{count}-month gap",
   "cab.biblio.carte.archive": "Read only",
   "cab.biblio.carte.archiveOffre": "Archived",
   "cab.biblio.carte.aJour": "Up to date",
@@ -178,7 +178,7 @@ export const enBibliotheque: MessagesDeLaBibliotheque = {
   "cab.biblio.tout.periode": "Period",
   "cab.biblio.tout.compte": "{pieces} · {clients}",
   "cab.biblio.tout.vide": "No document for this period.",
-  "cab.biblio.tout.progression": "{n} / {total} clients",
+  "cab.biblio.tout.progression": "Clients: {n} / {total}",
   "cab.biblio.tout.zip": "Download the ZIP",
   "cab.biblio.tout.historique": "Software › History →",
   "cab.biblio.deposer": "File a document",

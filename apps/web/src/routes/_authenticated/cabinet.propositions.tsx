@@ -783,7 +783,7 @@ function GroupeClient({
                     ))}
                     <tr className="font-semibold">
                       <td className="px-3 py-2">
-                        {t("cab.prop.masse.equilibre", { n: retenuesOuToutes.length })}
+                        {t("cab.prop.masse.equilibre", { count: retenuesOuToutes.length })}
                       </td>
                       <td data-label={colMasse.pieces} className="num px-3 py-2 text-end">
                         {retenuesOuToutes.length}

@@ -226,7 +226,9 @@ function Tableau({ bloc, espace }: { bloc: BlocTableau; espace: Espace }) {
                         ))}
                         {Number(l["pieces"]) > pieces.length ? (
                           <li className="text-[0.6875rem] text-muted-foreground">
-                            {t("pme.bloc.pieces.plus", { n: Number(l["pieces"]) - pieces.length })}
+                            {t("pme.bloc.pieces.plus", {
+                              count: Number(l["pieces"]) - pieces.length,
+                            })}
                           </li>
                         ) : null}
                       </ul>

@@ -300,7 +300,9 @@ function CabinetClients() {
                       <span>
                         {t("cab.cli.groupe.detail", {
                           offre: libelleOffre(g.lignes[0]!.etat?.forfaitOffre ?? null),
-                          societes: g.lignes[0]!.etat?.organisations ?? g.lignes.length,
+                          societes: t("espaces.societes", {
+                            count: g.lignes[0]!.etat?.organisations ?? g.lignes.length,
+                          }),
                           places: `${g.lignes[0]!.etat?.siegesOccupes ?? 0} / ${g.lignes[0]!.etat?.siegesInclus ?? 0}`,
                         })}
                       </span>
