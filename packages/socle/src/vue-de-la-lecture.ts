@@ -25,6 +25,7 @@
  * Module pur : aucune base, aucun réseau. Les rôles qu'il connaît (`solde_initial`, `solde_final`,
  * `total_credits`, `total_debits`, `debit`, `credit`) sont le vocabulaire de `ref.grille_vue`.
  */
+import { totauxEnEcart } from "./engines/banque/totaux-du-releve.ts";
 
 export type StatutDuChamp = "prouve" | "conforme" | "signale" | "absent" | "deduit" | "coupe";
 
@@ -401,13 +402,15 @@ function fermer(
   const sCredits = somme("credit");
   const sDebits = somme("debit");
 
-  // Les totaux imprimés se retrouvent dans les lignes.
-  const tc = imprime("total_credits");
-  const td = imprime("total_debits");
-  if ((tc !== null && tc !== sCredits) || (td !== null && td !== sDebits))
-    return { statut: "signalee", rang: null, motif: "totaux" };
-
+  // Les totaux imprimés se retrouvent dans les lignes, ancien solde repris ou non.
   const depart = soldeDEnTete(champDuRole("solde_initial", "resume"), enTete);
+  const enEcart = totauxEnEcart({
+    imprimes: { credits: imprime("total_credits"), debits: imprime("total_debits") },
+    sommes: { credits: sCredits, debits: sDebits },
+    ancienSolde: depart,
+  });
+  if (enEcart.length > 0) return { statut: "signalee", rang: null, motif: "totaux" };
+
   const attendu = soldeDEnTete(final, enTete);
   if (depart === null || attendu === null)
     return { statut: "non_prouvee", rang: null, motif: null };
