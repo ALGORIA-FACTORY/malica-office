@@ -140,6 +140,7 @@ function CabinetEcheances() {
     (e) =>
       touchees.has(e.id) ||
       e.status === "en_retard" ||
+      e.tvaARevoir !== null ||
       (e.dueDate >= today && (jours(e.dueDate) <= 7 || e.dueDate === prochaine)),
   );
   const affichees = toutVoir ? rows : proches;
@@ -161,16 +162,25 @@ function CabinetEcheances() {
 
   /** L'état d'une échéance : son mot et son ton, comme les pastilles de la maquette. */
   const etatDe = (e: Echeance): { mot: string; ton: TonDuLivre } =>
-    e.status === "fait"
+    e.tvaARevoir
       ? {
-          mot: e.depotPieceId ? t("cab.echeances.state.deposee") : t("cab.echeances.state.fait"),
-          ton: "ok",
+          mot: t(
+            e.tvaARevoir === "credit"
+              ? "cab.echeances.state.credit"
+              : "cab.echeances.state.rectificative",
+          ),
+          ton: "am",
         }
-      : e.status === "en_retard"
-        ? { mot: t("cab.echeances.state.retard"), ton: "ko" }
-        : jours(e.dueDate) <= 7
-          ? { mot: t("cab.echeances.kpi.week"), ton: "am" }
-          : { mot: t("cab.echeances.state.avenir"), ton: "az" };
+      : e.status === "fait"
+        ? {
+            mot: e.depotPieceId ? t("cab.echeances.state.deposee") : t("cab.echeances.state.fait"),
+            ton: "ok",
+          }
+        : e.status === "en_retard"
+          ? { mot: t("cab.echeances.state.retard"), ton: "ko" }
+          : jours(e.dueDate) <= 7
+            ? { mot: t("cab.echeances.kpi.week"), ton: "am" }
+            : { mot: t("cab.echeances.state.avenir"), ton: "az" };
   const compteDe = (e: Echeance) => {
     const d = jours(e.dueDate);
     if (e.status === "fait") return e.faitLe ? dateCourte(e.faitLe) : "";
@@ -387,7 +397,7 @@ function CabinetEcheances() {
             ) : null}
           </dl>
           <div className="flex flex-wrap gap-2">
-            {ouverte.status !== "fait" ? (
+            {ouverte.status !== "fait" || ouverte.estTva ? (
               <button
                 type="button"
                 className="cb-bouton"
@@ -395,7 +405,7 @@ function CabinetEcheances() {
                 onClick={() => ouvrirLeDepot(ouverte.tenantId, ouverte.id)}
               >
                 <FileUp className="h-4 w-4" aria-hidden />
-                {t("cab.depot.deposer")}
+                {t(ouverte.status === "fait" ? "cab.tva.rectifier" : "cab.depot.deposer")}
               </button>
             ) : null}
             {ouverte.status === "fait" || !ouverte.documentType || ouverte.depotPieceId ? (

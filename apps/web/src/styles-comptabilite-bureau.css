@@ -4110,6 +4110,109 @@
   background: var(--cb-acc);
   color: var(--cb-on);
 }
+/* La case « Prendre dans la déclaration », sous le classement. */
+[data-surface="comptabilite"] .cb-tva-prise {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--cb-ln);
+}
+[data-surface="comptabilite"] .cb-tva-prise[data-seule] {
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+[data-surface="comptabilite"] .cb-tva-prise > label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+}
+[data-surface="comptabilite"] .cb-tva-prise input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--cb-acc);
+}
+[data-surface="comptabilite"] .cb-tva-prise > .cb-ecr-mois {
+  flex-wrap: wrap;
+}
+[data-surface="comptabilite"] .cb-tva-prise .cb-ecr-mois > button {
+  min-height: 44px;
+}
+[data-surface="comptabilite"]
+  .cb-tva-prise
+  .cb-ecr-mois
+  > button:disabled:not([aria-pressed="true"]) {
+  color: var(--cb-t2);
+  opacity: 1;
+}
+[data-surface="comptabilite"] .cb-tva-prise .num {
+  font-size: 11.5px;
+}
+[data-surface="comptabilite"] .cb-tva-prise > .cb-note {
+  flex-basis: 100%;
+}
+/* Les montants de la déclaration de TVA, dans la fenêtre du dépôt. */
+[data-surface="comptabilite"] .cb-tva-montants {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+[data-surface="comptabilite"] .cb-tva-montants :is(th, td) {
+  height: 48px;
+  padding: 0;
+  border-block-start: 1px solid var(--cb-ln);
+  font-weight: 500;
+  text-align: end;
+}
+[data-surface="comptabilite"] .cb-tva-montants thead :is(th, td) {
+  height: 28px;
+  border: 0;
+  color: var(--cb-t2);
+  font-size: 11.5px;
+}
+[data-surface="comptabilite"] .cb-tva-montants th[scope="row"] {
+  font-weight: 400;
+  text-align: start;
+}
+[data-surface="comptabilite"] .cb-tva-montants :is(th, td):nth-child(3) {
+  width: 126px;
+  padding-inline-start: 10px;
+}
+[data-surface="comptabilite"] .cb-tva-montants input {
+  width: 100%;
+  min-height: 44px;
+  padding-inline: 8px;
+  border: 1px solid var(--cb-ln);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  text-align: end;
+}
+[data-surface="comptabilite"] .cb-tva-montants tfoot :is(th, td) {
+  border-block-start-color: currentColor;
+  font-size: 15px;
+  font-weight: 600;
+}
+[data-surface="comptabilite"] .cb-tva-a-cocher > summary {
+  min-height: 24px;
+  color: var(--cb-t2);
+  font-size: 13px;
+  cursor: pointer;
+}
+[data-surface="comptabilite"] .cb-tva-a-cocher a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  border-block-end: 1px solid var(--cb-ln);
+  font-size: 13px;
+}
 [data-surface="comptabilite"] .cb-ecr-tete .num {
   font-size: 12px;
 }
@@ -5110,6 +5213,66 @@
   color: var(--cb-tx);
   font-size: 16px;
   font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-dos-tva-mois {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[data-surface="comptabilite"] .cb-dos-tva-mois > li + li {
+  border-top: 1px solid var(--cb-ln);
+}
+[data-surface="comptabilite"] .cb-dos-tva-mois > li > button,
+[data-surface="comptabilite"] .cb-dos-tva-mois > li > p {
+  display: flex;
+  width: 100%;
+  min-height: 48px;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--cb-tx);
+  font-size: 15px;
+  text-align: start;
+}
+[data-surface="comptabilite"] .cb-dos-tva-mois > li > :is(button, p) > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+[data-surface="comptabilite"] .cb-dos-tva-mois > li > :is(button, p) > :first-child::first-letter {
+  text-transform: uppercase;
+}
+[data-surface="comptabilite"] .cb-dos-tva-mois > li > p {
+  padding-inline-end: 26px;
+}
+[data-surface="comptabilite"] .cb-dos-tva-mois svg {
+  color: var(--cb-t2);
+}
+[data-surface="comptabilite"] .cb-dos-tva-mois > li > [aria-expanded="true"] {
+  font-weight: 500;
+}
+[data-surface="comptabilite"] .cb-dos-tva-mois > li > [aria-expanded="true"] > svg {
+  transform: rotate(180deg);
+}
+[data-surface="comptabilite"] .cb-dos-tva-corps {
+  display: grid;
+  gap: 12px;
+  padding-block: 2px 14px;
+}
+[data-surface="comptabilite"] .cb-dos-tva-gestes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+[data-surface="comptabilite"] .cb-dos-tva-gestes > .cb-bouton {
+  flex: 1;
+}
+[data-surface="comptabilite"] .cb-dos-tva-lignes {
+  align-self: flex-start;
+  min-height: 32px;
+  color: var(--cb-t2);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 [data-surface="comptabilite"] .cb-dos-briefing {
   width: 100%;

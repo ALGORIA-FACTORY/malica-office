@@ -248,7 +248,9 @@ describe("la chaîne de désignation, en base", { skip: !ADMIN }, () => {
       // La tour coupe Claude (plafond à zéro) : épuisé ; DeepSeek ne l'est pas.
       await sous(db, m.operateur);
       const claude = { modele: avant[0]!.modele, plafond: "0" };
-      await regler(db, claude, { modele: "deepseek-chat" });
+      // Au-dessus de ce que d'autres essais ont déjà dépensé dans la même base ce mois-ci.
+      const large = String(Math.ceil(depense("deepseek", apres)) + 5);
+      await regler(db, claude, { modele: "deepseek-chat", plafond: large });
       await sous(db, m.dirigeant, true);
       const coupe = await chaine(db);
       assert.equal(coupe[0]!.epuise, true);

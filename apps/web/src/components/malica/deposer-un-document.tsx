@@ -8,7 +8,8 @@
  *
  * Une déclaration fiscale (maquette du 27 décembre 2026) a un seul type, celui de son échéance, et
  * la société la voit : la fenêtre ne demande que le PDF et les autres impôts qu'il couvre, cochés
- * d'avance, que la comptabilité décoche. Rien n'est « Déposée » avant que le PDF soit enregistré.
+ * d'avance, que la comptabilité décoche. La TVA y porte aussi ses montants (`montants-de-tva.tsx`) ;
+ * déjà déposée, elle se rectifie. Rien n'est « Déposée » avant que le PDF soit enregistré.
  *
  * La pièce naît par la porte (`collab.deposerDocument`), puis ses octets suivent par la route
  * de dépôt, qui scelle leur empreinte. En « Écriture libre » sans justificatif externe (choix
@@ -20,10 +21,15 @@
 import type { Echeance } from "@malica/socle/ports/repositories";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 
 import { CHAMP, ETIQUETTE } from "@/components/malica/dessin-de-fenetre";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
+import {
+  MontantsDeLaDeclaration,
+  PiecesDeLaDeclaration,
+  useMontantsDeTva,
+} from "@/components/malica/montants-de-tva";
 import { useDossiers } from "@/hooks/use-dossiers";
 import { useNomDeLaPeriode } from "@/hooks/use-nom-de-la-piece";
 import { useI18n } from "@/i18n";
@@ -75,7 +81,7 @@ export function DeposerUnDocument({
   const noteProposee =
     aSaisir && typeDeNote && (!chemise || typeDeNote.dossier === chemise.code) ? typeDeNote : null;
   const ids = useId();
-  const [cle] = useState(() => crypto.randomUUID());
+  const tentative = useRef({ montants: "", cle: "" });
   const [clientId, setClientId] = useState(clientInitial);
   const [echeanceId, setEcheanceId] = useState<string | null>(echeanceInitiale);
   const [type, setType] = useState("");
@@ -110,6 +116,11 @@ export function DeposerUnDocument({
           e.status !== "fait",
       )
     : [];
+  const tvaDuPdf = declaration
+    ? [declaration, ...memeFormulaire.filter((e) => !horsDuPdf.has(e.id))].find((e) => e.estTva)
+    : undefined;
+  const tva = useMontantsDeTva(clientId, tvaDuPdf?.period ?? null);
+  const rectificative = Boolean(tvaDuPdf && declaration?.status === "fait");
   /** Ouverte sur sa ligne : la société et la période sont déjà dites. */
   const surSaLigne = declaration !== null && declaration.id === echeanceInitiale;
   const typeChoisi =
@@ -121,16 +132,21 @@ export function DeposerUnDocument({
 
   const deposer = useMutation({
     mutationFn: async () => {
+      // La même clé rend le même dépôt, avec ses montants : corrigés, ils en ouvrent un autre.
+      const montants = JSON.stringify(tvaDuPdf ? tva.aEnvoyer : null);
+      if (tentative.current.montants !== montants)
+        tentative.current = { montants, cle: crypto.randomUUID() };
       const { pieceId } = await office().collab.deposerDocument({
         clientId,
         type: typeChoisi,
         visible: aSaisir || declaration !== null || visible,
-        idempotencyKey: cle,
+        idempotencyKey: tentative.current.cle,
         echeanceId: aSaisir ? null : echeanceId,
         ...(aSaisir ? { aSaisir: true } : {}),
         ...(memeFormulaire.length > 0
           ? { couvre: memeFormulaire.map((e) => e.id).filter((id) => !horsDuPdf.has(id)) }
           : {}),
+        ...(tvaDuPdf ? { tva: tva.aEnvoyer } : {}),
       });
       if (note) await office().capture.etablirLaNote(pieceId, objet.trim(), locale);
       else await office().capture.deposerOctets(pieceId, fichier!, PDF);
@@ -140,6 +156,8 @@ export function DeposerUnDocument({
     onSuccess: async (pieceId) => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["cab-echeances"] }),
+        qc.invalidateQueries({ queryKey: ["tva-a-declarer"] }),
+        qc.invalidateQueries({ queryKey: ["declarations-de-tva"] }),
         qc.invalidateQueries({ queryKey: ["documents-deposes", clientId] }),
         ...(aSaisir ? [qc.invalidateQueries({ queryKey: ["cab-queue"] })] : []),
       ]);
@@ -164,7 +182,7 @@ export function DeposerUnDocument({
         aSaisir
           ? t("cab.depot.titre.libre")
           : declaration
-            ? t("cab.depot.declaration.deposee")
+            ? t(rectificative ? "cab.tva.rectificative.titre" : "cab.depot.declaration.deposee")
             : echeanceInitiale
               ? t("cab.depot.titre.declaration")
               : t("cab.depot.titre")
@@ -235,6 +253,7 @@ export function DeposerUnDocument({
             </select>
           </label>
         )}
+        {tva.calcul ? <PiecesDeLaDeclaration calcul={tva.calcul} /> : null}
         {noteProposee ? (
           <fieldset className="grid gap-2">
             <legend className={cn(ETIQUETTE, "mb-1")}>{t("cab.depot.justificatif")}</legend>
@@ -350,6 +369,7 @@ export function DeposerUnDocument({
             </div>
           </>
         )}
+        {tvaDuPdf ? <MontantsDeLaDeclaration tva={tva} /> : null}
         {memeFormulaire.length > 0 ? (
           <div role="group" aria-labelledby={`${ids}-couvre`}>
             <span id={`${ids}-couvre`} className={ETIQUETTE}>
@@ -427,7 +447,10 @@ export function DeposerUnDocument({
           <button
             type="submit"
             disabled={
-              (note ? !objetSuffit : !fichier || pdfRefuse) || !typeChoisi || deposer.isPending
+              (note ? !objetSuffit : !fichier || pdfRefuse) ||
+              !typeChoisi ||
+              (tvaDuPdf !== undefined && tva.aEnvoyer === null) ||
+              deposer.isPending
             }
             {...(chemise ? { "data-plein": "" } : {})}
             className={
@@ -443,7 +466,11 @@ export function DeposerUnDocument({
                 : aSaisir
                   ? t("cab.depot.deposer.libre")
                   : declaration
-                    ? t("cab.depot.declaration.deposee")
+                    ? t(
+                        rectificative
+                          ? "cab.tva.rectificative.deposee"
+                          : "cab.depot.declaration.deposee",
+                      )
                     : t("cab.depot.deposer")}
           </button>
         </div>

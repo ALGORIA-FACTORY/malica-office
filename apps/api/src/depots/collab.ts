@@ -8,6 +8,7 @@
  */
 
 import type {
+  MontantsDeTva,
   DemandeSurPiece,
   DocumentDepose,
   EtapeDeDemande,
@@ -16,6 +17,7 @@ import type {
 } from "@malica/socle/ports/repositories";
 
 import type { Requete } from "../db.ts";
+import { inscrireLaDeclaration } from "./tva-declaree.ts";
 
 /** Une invitation reçue, vue par la personne qui peut la rejoindre. */
 export interface InvitationRecue {
@@ -419,7 +421,8 @@ export const collab = {
       `select e.id, e.tenant_id, e.kind, coalesce(l.value, e.label) as label, e.period,
               e.due_date, e.status, e.fait_le, e.echeance_regle, e.texte_source, e.article,
               e.periodicite, e.date_legale, e.date_origine, e.report_motif, e.report_source,
-              e.depot_piece_id, e.document_type, e.grille_code, c.value as nom_court
+              e.depot_piece_id, e.document_type, e.grille_code, e.est_tva,
+              e.tva_a_revoir, c.value as nom_court
          from echeances_v e
          left join ref_labels_v l
                 on l.ns = 'fiscal_obligation' and l.key = e.kind and l.locale = $2
@@ -450,6 +453,8 @@ export const collab = {
       documentType: (e["document_type"] as string | null) ?? null,
       grille: (e["grille_code"] as string | null) ?? null,
       nomCourt: (e["nom_court"] as string | null) ?? null,
+      estTva: Boolean(e["est_tva"]),
+      tvaARevoir: (e["tva_a_revoir"] as "rectificative" | "credit" | null) ?? null,
     }));
   },
 
@@ -515,6 +520,7 @@ export const collab = {
       echeanceId?: string | null;
       aSaisir?: boolean;
       couvre?: string[];
+      tva?: MontantsDeTva | null;
     },
   ): Promise<{ pieceId: string; deja: boolean }> {
     const { rows } = await db.query<{ r: { piece: string; deja: boolean } }>(
@@ -530,6 +536,15 @@ export const collab = {
       ],
     );
     const r = rows[0]!.r;
+    // Une déclaration de TVA porte ses montants, dans la même transaction : jamais l'un sans l'autre.
+    if (!r.deja && input.echeanceId)
+      await inscrireLaDeclaration(
+        db,
+        input.clientId,
+        [input.echeanceId, ...(input.couvre ?? [])],
+        r.piece,
+        input.tva ?? null,
+      );
     return { pieceId: r.piece, deja: r.deja };
   },
 

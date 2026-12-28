@@ -111,6 +111,7 @@ import { droitsDeLaPiece } from "@/lib/droits-de-la-piece";
 import { depuisUniteMineure, enUnitesExactes } from "@malica/socle/somme-decimale";
 import { clePiecesLues, usePiecesLues } from "@/hooks/use-pieces-lues";
 import { useDossiers } from "@/hooks/use-dossiers";
+import { useTvaPrise } from "@/hooks/use-declarations-de-tva";
 import { useMonCabinet } from "@/hooks/use-mon-cabinet";
 import { aLeDroit, useMonAcces } from "@/hooks/use-mon-acces";
 import { useDestinationDeLEnvoi } from "@/hooks/use-destination-de-l-envoi";
@@ -408,6 +409,7 @@ function PieceScreen() {
   const navigateList = () => navigate({ to: "/pme/list" });
   const revenir = useRevenir();
 
+  const tvaPrise = useTvaPrise(pieceId);
   const dossier = useQuery({
     queryKey: ["piece", pieceId],
     queryFn: () => office().capture.dossier(pieceId),
@@ -2863,6 +2865,13 @@ function PieceScreen() {
                   <u>{e.le ? momentDeLEnvoi(e.le, locale).quand : t("pme.piece.ou.avenir")}</u>
                 </div>
               ))}
+              {tvaPrise ? (
+                <div className="faite">
+                  <i />
+                  <span>{tvaPrise.mot}</span>
+                  <u>{tvaPrise.le ? momentDeLEnvoi(tvaPrise.le, locale).quand : null}</u>
+                </div>
+              ) : null}
             </div>
           </div>
         ) : null}

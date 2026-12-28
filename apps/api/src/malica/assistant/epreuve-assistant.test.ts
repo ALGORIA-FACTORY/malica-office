@@ -455,6 +455,8 @@ function dossierFictif(
           return r(
             [ID.P_LOYER, ID.P_VENTE].map((pieceId) => ({ pieceId, extract: EXTRAITS[pieceId] })),
           );
+        case "office.declarationsDeTva":
+          return r([]);
         case "referentiel.taxRates":
           return r([
             {

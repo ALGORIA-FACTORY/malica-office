@@ -12,6 +12,22 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const collab = vi.hoisted(() => ({
   deposerDocument: vi.fn(async () => ({ pieceId: "p-1", deja: false })),
 }));
+/** Le calcul du mois, tel que le serveur le rend. */
+const depotOffice = vi.hoisted(() => ({
+  tvaADeclarer: vi.fn(),
+  calcul: {
+    periode: "2026-11",
+    devise: "TND",
+    decimales: 3,
+    collectee: "350.000",
+    deductible: "200.000",
+    credit: "100.000" as string | null,
+    tvaRetenue: null,
+    pieces: ["a", "b"],
+    aCocher: [{ pieceId: "c", libelle: "Facture Ksar", jour: "2026-11-04", montant: "119.000" }],
+    horsDuCalcul: 0,
+  },
+}));
 const capture = vi.hoisted(() => ({
   deposerOctets: vi.fn(async () => undefined),
   etablirLaNote: vi.fn(async () => undefined),
@@ -21,17 +37,27 @@ const referentiel = vi.hoisted(() => ({
   typeDeNote: null as null | { code: string; libelle: string; dossier: string },
   dansLaChemise: [] as Array<{ code: string; libelle: string; dossier: string }>,
 }));
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children, params }: { children: unknown; params: { pieceId: string } }) =>
+    createElement("a", { href: `/cabinet/piece/${params.pieceId}` }, children as never),
+}));
 vi.mock("@tanstack/react-query", () => ({
+  useQuery: ({ enabled }: { enabled: boolean }) => ({
+    data: enabled ? depotOffice.calcul : undefined,
+    isError: false,
+  }),
   useQueryClient: () => ({ invalidateQueries: vi.fn(async () => undefined) }),
   useMutation: ({
     mutationFn,
     onSuccess,
+    onError,
   }: {
     mutationFn: () => Promise<unknown>;
     onSuccess?: (r: unknown) => Promise<void> | void;
+    onError?: (e: unknown) => void;
   }) => ({
     isPending: false,
-    mutate: () => void mutationFn().then((r) => onSuccess?.(r)),
+    mutate: () => void mutationFn().then((r) => onSuccess?.(r), onError),
   }),
 }));
 vi.mock("@/hooks/use-dossiers", () => ({
@@ -59,7 +85,7 @@ vi.mock("@/hooks/use-dossiers", () => ({
   }),
 }));
 vi.mock("@/verticals/malica-office/composition", () => ({
-  office: () => ({ collab, capture }),
+  office: () => ({ collab, capture, office: depotOffice }),
 }));
 
 import { I18nProvider } from "@/i18n";
@@ -86,6 +112,8 @@ const echeance = (id: string, tenantId: string, status: string): Echeance => ({
   documentType: null,
   grille: null,
   nomCourt: null,
+  estTva: false,
+  tvaARevoir: null,
 });
 
 const fenetre = (props: Partial<Parameters<typeof DeposerUnDocument>[0]> = {}) => {
@@ -284,6 +312,126 @@ describe("déposer un document", () => {
         idempotencyKey: expect.any(String),
         echeanceId: "tva",
         couvre: ["tcl"],
+      });
+    });
+
+    describe("de TVA", () => {
+      const DE_TVA = [impot("tva", "TVA", { estTva: true }), impot("rs", "Retenues")];
+      const joindre = (dialogue: HTMLElement) =>
+        fireEvent.change(within(dialogue).getByLabelText("Déclaration et accusé"), {
+          target: { files: [new File(["%PDF-1.7"], "d.pdf", { type: "application/pdf" })] },
+        });
+      const saisir = (dialogue: HTMLElement, champ: string, value: string) =>
+        fireEvent.change(within(dialogue).getByRole("textbox", { name: champ }), {
+          target: { value },
+        });
+      const bouton = (dialogue: HTMLElement, name = "Déclaration déposée") =>
+        within(dialogue).getByRole("button", { name }) as HTMLButtonElement;
+
+      it("les montants du calcul se confirment ; un écart demande son motif", async () => {
+        const { dialogue, onDepose } = fenetre({ echeances: DE_TVA, echeanceId: "tva" });
+        expect(dialogue.textContent).toContain("2 pièces cochées · 1 non cochée");
+        expect(within(dialogue).getByRole("link").getAttribute("href")).toBe("/cabinet/piece/c");
+        expect(dialogue.textContent).toContain("TVA à payer50,00050,000");
+        expect(dialogue.textContent).toContain("Montants concordants");
+        expect(bouton(dialogue).disabled).toBe(true);
+        joindre(dialogue);
+        expect(bouton(dialogue).disabled).toBe(false);
+
+        saisir(dialogue, "TVA déductible", "180,5");
+        expect(dialogue.textContent).toContain("Le montant déposé diffère du calcul.");
+        expect(dialogue.textContent).toContain("TVA à payer50,00069,500");
+        expect(bouton(dialogue).disabled).toBe(true);
+        fireEvent.change(within(dialogue).getByLabelText("Motif"), {
+          target: { value: " TVA non déductible " },
+        });
+        fireEvent.change(within(dialogue).getByLabelText("Date de dépôt"), {
+          target: { value: "2026-12-15" },
+        });
+        fireEvent.click(bouton(dialogue));
+        await waitFor(() => expect(onDepose).toHaveBeenCalled());
+        expect(collab.deposerDocument).toHaveBeenCalledWith(
+          expect.objectContaining({
+            echeanceId: "tva",
+            couvre: ["rs"],
+            tva: {
+              collectee: "350.000",
+              deductible: "180.5",
+              credit: "100.000",
+              motif: "TVA non déductible",
+              deposeeLe: "2026-12-15",
+            },
+          }),
+        );
+      });
+
+      it("un autre mois repart de son calcul ; des montants corrigés ouvrent un autre dépôt", async () => {
+        const autre = impot("tva-10", "TVA", { estTva: true, period: "2026-10" });
+        const { dialogue, onDepose } = fenetre({ echeances: [...DE_TVA, autre] });
+        const choisir = (value: string) =>
+          fireEvent.change(within(dialogue).getAllByRole("combobox")[1]!, { target: { value } });
+        const deductible = () =>
+          within(dialogue).getByRole("textbox", { name: "TVA déductible" }) as HTMLInputElement;
+        choisir("tva");
+        const calculee = deductible().value;
+        saisir(dialogue, "TVA déductible", "180,5");
+        fireEvent.change(within(dialogue).getByLabelText("Motif"), {
+          target: { value: "Prorata" },
+        });
+        choisir("tva-10");
+        expect(deductible().value).toBe(calculee);
+        expect(within(dialogue).queryByLabelText("Motif")).toBeNull();
+
+        joindre(dialogue);
+        capture.deposerOctets.mockRejectedValueOnce(new Error("coupure"));
+        fireEvent.click(bouton(dialogue));
+        await waitFor(() => expect(within(dialogue).getByRole("alert")).toBeTruthy());
+        fireEvent.click(bouton(dialogue));
+        await waitFor(() => expect(onDepose).toHaveBeenCalled());
+        saisir(dialogue, "TVA déductible", "180,5");
+        fireEvent.change(within(dialogue).getByLabelText("Motif"), {
+          target: { value: "Prorata" },
+        });
+        fireEvent.click(bouton(dialogue));
+        await waitFor(() => expect(collab.deposerDocument).toHaveBeenCalledTimes(3));
+        const cles = collab.deposerDocument.mock.calls.map(
+          (appel) => (appel as unknown as [{ idempotencyKey: string }])[0].idempotencyKey,
+        );
+        expect(cles[1]).toBe(cles[0]);
+        expect(cles[2]).not.toBe(cles[0]);
+      });
+
+      it("un crédit inconnu se saisit, il n'est pas mis à zéro", () => {
+        const connu = depotOffice.calcul.credit;
+        depotOffice.calcul.credit = null;
+        try {
+          const { dialogue } = fenetre({ echeances: DE_TVA, echeanceId: "tva" });
+          joindre(dialogue);
+          expect(dialogue.textContent).toContain("Malica ne connaît pas la déclaration précédente");
+          expect(bouton(dialogue).disabled).toBe(true);
+          saisir(dialogue, "Crédit du mois précédent", "200");
+          expect(dialogue.textContent).toContain("Crédit à reporter—50,000");
+          expect(dialogue.textContent).not.toContain("Malica ne connaît pas");
+          expect(bouton(dialogue).disabled).toBe(false);
+        } finally {
+          depotOffice.calcul.credit = connu;
+        }
+      });
+
+      it("couverte par le PDF d'un autre impôt, elle demande ses montants ; décochée, non", () => {
+        const { dialogue } = fenetre({ echeances: DE_TVA, echeanceId: "rs" });
+        expect(within(dialogue).queryByRole("table")).not.toBeNull();
+        fireEvent.click(within(dialogue).getByRole("button", { name: "TVA" }));
+        expect(within(dialogue).queryByRole("table")).toBeNull();
+      });
+
+      it("déjà déposée, elle se rectifie", () => {
+        const { dialogue } = fenetre({
+          echeances: [impot("tva", "TVA", { estTva: true, status: "fait" })],
+          echeanceId: "tva",
+        });
+        expect(dialogue.getAttribute("aria-label")).toBe("Déclaration rectificative");
+        expect(bouton(dialogue, "Rectificative déposée").disabled).toBe(true);
       });
     });
 

@@ -81,6 +81,14 @@ const calendrier = async (db: pg.PoolClient, m: MondeDesNotes): Promise<Vue[]> =
   return vues;
 };
 
+/** Aucune pièce prise : la déclaration de TVA est à zéro, déposée ce jour. */
+const TVA_A_ZERO = {
+  collectee: "0",
+  deductible: "0",
+  credit: "0",
+  deposeeLe: new Date().toISOString().slice(0, 10),
+};
+
 const deposer = (db: pg.PoolClient, m: MondeDesNotes, reste: Record<string, unknown>) =>
   rpc<{ pieceId: string; deja: boolean }>(db, "collab", "deposerDocument", [
     {
@@ -88,6 +96,7 @@ const deposer = (db: pg.PoolClient, m: MondeDesNotes, reste: Record<string, unkn
       type: "declaration_impot",
       visible: true,
       idempotencyKey: randomUUID(),
+      tva: TVA_A_ZERO,
       ...reste,
     },
   ]);

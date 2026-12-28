@@ -28,6 +28,9 @@ import { useMemo } from "react";
 import { usePme } from "@/components/malica/pme-context";
 import { useI18n } from "@/i18n";
 import { useDecimales, useDecimalesEnEchec } from "./use-decimales";
+import { useDeclarationsDeTva } from "./use-declarations-de-tva";
+import { tvaDuMois } from "@malica/socle/engines/tva/declaree";
+import type { DeclarationDeTva } from "@malica/socle/ports/repositories";
 import { usePiecesLues } from "./use-pieces-lues";
 import { avancementDeLaListe } from "@/lib/lecture";
 import { office } from "@/verticals/malica-office/composition";
@@ -61,8 +64,12 @@ export interface MoisDeTva {
   recuperee: string | null;
   /** La TVA collectée du mois, ou null si le mois n'a rien à dire. */
   collectee: string | null;
-  /** Collectée moins déductible. Positif : à reverser. */
+  /** Collectée moins déductible et crédit repris. Positif : à reverser. */
   solde: string | null;
+  /** Le crédit repris du mois précédent ; nul : aucun, ou inconnu. */
+  credit: string | null;
+  /** La déclaration déposée du mois : ses montants remplacent l'estimation. */
+  declaration: DeclarationDeTva | null;
   /** Les pièces du mois hors du calcul — un extrait illisible, un taux inconnu. */
   horsDuCalcul: number;
   /**
@@ -200,8 +207,9 @@ export function useAccueil(periode: string): Accueil {
   const declarations = useDeclarationsTva(pme.packId, pme.tenantId, finsDeMois);
   // Une entrée du calcul en échec : la carte quitte son attente neutre.
   const declarationsEnEchec = useDeclarationsTvaEnEchec(pme.packId, pme.tenantId, finsDeMois);
+  const deposees = useDeclarationsDeTva(pme.tenantId);
   const decimalesEnEchec = useDecimalesEnEchec();
-  const entreeEnEchec = declarationsEnEchec || decimalesEnEchec;
+  const entreeEnEchec = declarationsEnEchec || decimalesEnEchec || deposees.isError;
 
   // La PME ne voit jamais les écritures (lot S2) : l'accueil lit des TOTAUX
   // par mois et par classe du plan, jamais une ligne ni un compte. C'est tout
@@ -232,9 +240,11 @@ export function useAccueil(periode: string): Accueil {
       recuperee: null,
       collectee: null,
       solde: null,
+      credit: null,
+      declaration: null,
       horsDuCalcul: 0,
     }));
-    if (!extraits.data || !taux.data || !declarations || decimalesDuPack === null)
+    if (!extraits.data || !taux.data || !declarations || !deposees.data || decimalesDuPack === null)
       return { serie: mois, lue: false };
     const decimales = decimalesDuPack;
     const tarifs = taux.data;
@@ -265,7 +275,14 @@ export function useAccueil(periode: string): Accueil {
     const calcules = mois.map((m) => {
       const dedans = parMois.get(m.periode);
       const declaration = declarations.get(monthBounds(m.periode).to);
-      if (!dedans || dedans.length === 0) return { ...m, aucunePiece: true };
+      const chiffre = (calcul: Parameters<typeof tvaDuMois>[1]) => {
+        const { deductible, ...reste } = tvaDuMois(m.periode, calcul, deposees.data, decimales);
+        return { ...m, ...reste, recuperee: deductible };
+      };
+      if (!dedans || dedans.length === 0) {
+        const vide = chiffre(null);
+        return vide.declaration ? vide : { ...vide, aucunePiece: true };
+      }
       if (!declaration) return m;
       // Le même calcul que l'écran de la TVA : un extrait illisible y est
       // refusé, et compté ici — jamais écarté en silence.
@@ -276,16 +293,11 @@ export function useAccueil(periode: string): Accueil {
         declaration,
         rows: dedans,
       });
-      return {
-        periode: m.periode,
-        recuperee: calcul.totals.deductible,
-        collectee: calcul.totals.collectee,
-        solde: calcul.totals.solde,
-        horsDuCalcul: calcul.refused.length,
-      };
+      const rendu = chiffre(calcul.totals);
+      return { ...rendu, horsDuCalcul: rendu.declaration ? 0 : calcul.refused.length };
     });
     return { serie: calcules, lue: true };
-  }, [extraits.data, taux.data, declarations, periode, devise, decimalesDuPack]);
+  }, [extraits.data, taux.data, declarations, deposees.data, periode, devise, decimalesDuPack]);
 
   const courant = serie[serie.length - 1]?.recuperee ?? null;
   const precedent = serie[serie.length - 2]?.recuperee ?? null;

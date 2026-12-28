@@ -98,6 +98,8 @@ export function blocDeLaTva(
   piecesPrisesEnCompte: number,
   perimetre: string | null,
   langue: string,
+  /** Le crédit repris de la déclaration du mois d'avant, déjà retiré du solde. */
+  credit: string | null = null,
 ): BlocDeReponse {
   const solde = Number(tva.totals.solde);
   const chiffre = (cle: Parameters<typeof texte>[1], v: string, ton: ChiffreDeBloc["ton"]) => ({
@@ -123,6 +125,7 @@ export function blocDeLaTva(
     details: [
       chiffre("pme.bloc.tva.collectee", tva.totals.collectee, "neutre"),
       chiffre("pme.bloc.tva.deductible", tva.totals.deductible, "neutre"),
+      ...(credit ? [chiffre("cab.tva.credit", credit, "neutre")] : []),
       ...(tva.tva_retenue ? [chiffre("tva.retenue.enPlus", tva.tva_retenue, "neutre")] : []),
     ],
     feuille: {
@@ -133,6 +136,7 @@ export function blocDeLaTva(
       lignes: [
         [{ texte: texte(langue, "pme.bloc.tva.collectee") }, { montant: tva.totals.collectee }],
         [{ texte: texte(langue, "pme.bloc.tva.deductible") }, { montant: tva.totals.deductible }],
+        ...(credit ? [[{ texte: texte(langue, "cab.tva.credit") }, { montant: credit }]] : []),
       ],
       totaux: [
         [
