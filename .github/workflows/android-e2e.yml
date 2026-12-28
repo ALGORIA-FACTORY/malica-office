@@ -36,6 +36,12 @@ on:
       - "apps/web/src/styles*.css"
       - "packages/socle/src/messages*.ts"
       - "android/maestro/**"
+      # Le code natif, le manifeste et Gradle ne se compilent nulle part ailleurs avant la publication.
+      - "android/app/**"
+      - "android/*.gradle"
+      - "android/gradle*"
+      - "android/gradle/**"
+      - "apps/web/package.json"
       # La configuration de la coque (greffons, mise à jour en vol) se prouve sur l'émulateur.
       - "apps/web/capacitor.config.ts"
       - ".github/workflows/android-e2e.yml"
