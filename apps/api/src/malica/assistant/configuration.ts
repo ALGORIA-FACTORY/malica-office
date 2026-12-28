@@ -163,7 +163,21 @@ export interface ChoixDuModele {
   effort: Effort;
   reflexion: Reflexion;
   difficile: boolean;
-  motif: "longueur" | "mot" | "pieces" | null;
+  motif: "longueur" | "mot" | "pieces" | "droit" | null;
+}
+
+/** Le modèle des questions difficiles, tel que la tour le règle. */
+export function leModeleDifficile(
+  reglage: ReglageDeLAssistant,
+  motif: NonNullable<ChoixDuModele["motif"]>,
+): ChoixDuModele {
+  return {
+    modele: reglage.modele_difficile,
+    effort: reglage.effort_difficile,
+    reflexion: reglage.reflexion_difficile,
+    difficile: true,
+    motif,
+  };
 }
 
 /**
@@ -185,12 +199,12 @@ export function choisirLeModele(
         : nbPiecesJointes > 1
           ? "pieces"
           : null;
-  const difficile = motif !== null;
+  if (motif !== null) return leModeleDifficile(reglage, motif);
   return {
-    modele: difficile ? reglage.modele_difficile : reglage.modele_courant,
-    effort: difficile ? reglage.effort_difficile : reglage.effort_courant,
-    reflexion: difficile ? reglage.reflexion_difficile : reglage.reflexion_courant,
-    difficile,
-    motif,
+    modele: reglage.modele_courant,
+    effort: reglage.effort_courant,
+    reflexion: reglage.reflexion_courant,
+    difficile: false,
+    motif: null,
   };
 }

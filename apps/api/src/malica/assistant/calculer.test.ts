@@ -37,6 +37,7 @@ describe("conseil_fiscal quand l'article n'a pas de version ce jour-là", () => 
         conseil: async () =>
           ({
             refus: true,
+            horsCorpus: true,
             reponse: "Je ne trouve pas le texte en vigueur.",
             enVigueurAu: "2024-06-30",
             coutUsd: 0,

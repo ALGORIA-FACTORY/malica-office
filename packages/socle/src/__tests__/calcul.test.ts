@@ -14,6 +14,7 @@ describe("le calcul de Malica", () => {
     expect(evaluerLeCalcul("2 450 * 17 / 100")).toEqual({
       valeur: "416.5",
       operandes: ["2450", "17", "100"],
+      etapes: ["41650", "416.5"],
     });
     expect(evaluerLeCalcul("17 % × 2450").valeur).toBe("416.5");
   });
@@ -35,7 +36,17 @@ describe("le calcul de Malica", () => {
     expect(evaluerLeCalcul("si(5 < 4 ; 1 ; max(2 ; 3))")).toEqual({
       valeur: "3",
       operandes: ["5", "4", "1", "2", "3"],
+      etapes: [],
     });
+  });
+
+  it("garde le résultat de chaque étape, sauf celles de la branche écartée", () => {
+    expect(evaluerLeCalcul("1,5 % * 3 + 2 %")).toMatchObject({
+      valeur: "0.065",
+      etapes: ["0.045", "0.065"],
+    });
+    expect(evaluerLeCalcul("si(70 > 60 ; 2 * 5 ; 7 * 9)").etapes).toEqual(["10"]);
+    expect(evaluerLeCalcul("si(50 > 60 ; 2 * 5 ; 7 * 9)").etapes).toEqual(["63"]);
   });
 
   it("refuse ce qui n'est pas une opération", () => {

@@ -262,6 +262,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.useRealTimers();
 });
 
 describe("la garde de la tour", () => {
@@ -464,6 +465,8 @@ describe("Tour › PME et leurs abonnements", () => {
   });
 
   it("donner un package : du… au…, les jours se lisent avant le geste, le motif est exigé", async () => {
+    // Un don ne commence pas dans le passé : l'horloge reste avant la date saisie plus bas.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-28T12:00:00Z") });
     adresse.search = { pme: "p1" };
     monter(ecran(Pme));
     const fiche = within(await screen.findByRole("dialog"));

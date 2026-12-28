@@ -71,8 +71,9 @@ export interface DependancesDuConseilCite {
    */
   agent?: string;
   /**
-   * Claude ne répond pas : rendre le dossier de droit au lieu d'échouer. Le modèle qui conduit la
-   * conversation (DeepSeek, ou un autre) lit alors les mêmes textes et répond à sa place.
+   * Claude ne répond pas, ou refuse : rendre le dossier de droit au lieu d'échouer ou de dire que
+   * le droit se tait. Le modèle qui conduit la conversation lit alors les mêmes textes, avec la
+   * question entière sous les yeux, et répond à sa place.
    */
   rendreLesPassages?: boolean;
 }
@@ -409,7 +410,8 @@ export async function conseilCite(
   let latence = appel.envoi.latencyMs;
   let usage = appel.usage;
   const vide = appel.lu.affirmations.length === 0;
-  if ((vide || appel.lu.refus) && modele !== reglage.modele_difficile) {
+  // Qui conduit la conversation relit lui-même les textes : une relecture ici les paierait deux fois.
+  if ((vide || appel.lu.refus) && modele !== reglage.modele_difficile && !deps.rendreLesPassages) {
     motifDEscalade = vide ? "reponse_vide" : "refus_relu";
     escalade = true;
     modele = reglage.modele_difficile;
@@ -447,6 +449,7 @@ export async function conseilCite(
     mention: lu.refus ? null : mentionDeVigueur(jour, sources, input.locale),
     refus: lu.refus,
     horsCorpus: false,
+    ...(lu.refus && deps.rendreLesPassages ? { textesRemis: textesRemis(blocs, index) } : {}),
     sources,
     affirmations: lu.affirmations.map((a) => ({
       texte: a.texte,

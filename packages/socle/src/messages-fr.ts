@@ -1654,10 +1654,14 @@ export const fr = {
   "cab.journal.conseil.ecarte": "Question de conseil écartée",
   "pme.conseil.relecture":
     "Votre comptable relit ma réponse : je vous la transmets dès qu’il l’a validée.",
+  "pme.conseil.douteNonVerifieAvecTextes":
+    "Les textes cités ne portent pas les chiffres marqués « non vérifié » : ils viennent de la mémoire du modèle.",
   "pme.conseil.douteNonVerifie":
     "Réponse donnée sans texte trouvé dans le corpus : les chiffres marqués « non vérifié » viennent de la mémoire du modèle.",
   "pme.conseil.aConfirmer":
     "À confirmer par votre comptabilité : je lui envoie cette réponse, elle la confirmera, la corrigera ou l’écartera.",
+  "pme.conseil.aConfirmerNonVerifieAvecTextes":
+    "Je n’ai pas trouvé dans les textes cités ce qui est marqué « non vérifié » : cela vient de mes connaissances générales. Le reste de la réponse repose sur ces textes. J’envoie cette réponse à votre comptabilité, qui la confirmera, la corrigera ou l’écartera.",
   "pme.conseil.aConfirmerNonVerifie":
     "Je n’ai pas trouvé ce point dans les textes : ce qui est marqué « non vérifié » vient de mes connaissances générales. J’envoie cette réponse à votre comptabilité, qui la confirmera, la corrigera ou l’écartera.",
   "pme.conseil.aConfirmerSansComptabilite":
@@ -1685,6 +1689,8 @@ export const fr = {
   "pme.assistant.reprise": "La connexion a été coupée : je récupère ma réponse…",
   "pme.assistant.indisponible": "Je n'ai pas pu répondre pour l'instant. Réessayez dans un moment.",
   "pme.assistant.nonVerifie": "_(non vérifié)_",
+  "pme.assistant.nonVerifieNoteAvecTextes":
+    "Je n’ai pas trouvé dans les textes cités ce qui est marqué « non vérifié » : cela vient de mes connaissances générales. Le reste de la réponse repose sur ces textes. Ne l’appliquez pas avant que votre comptabilité l’ait confirmé.",
   "pme.assistant.nonVerifieNote":
     "Je n’ai pas trouvé ce point dans les textes : ce qui est marqué « non vérifié » vient de mes connaissances générales. Ne l’appliquez pas avant que votre comptabilité l’ait confirmé.",
   "pme.assistant.vide":

@@ -91,12 +91,14 @@ import {
 } from "./claude-flux.ts";
 import {
   choisirLeModele,
+  leModeleDifficile,
   lireConfigurationAssistant,
   type ConfigurationDeLAssistant,
 } from "./configuration.ts";
 import {
   chiffresDe,
   chiffresDeLaSource,
+  extraitQuiProuve,
   GardeDesChiffres,
   type CitationRecue,
   type SourceConnue,
@@ -221,6 +223,10 @@ const SUITES_D_UNE_REPONSE: ReadonlySet<string> = new Set([CONCLURE_REPONSE.name
 const DEMANDE_DE_CONCLUSION =
   "Tu as répondu sans conclure. Appelle maintenant conclure_reponse pour la réponse que tu viens de donner, et rien d'autre.";
 
+/** Ce qu'on dit au modèle dont la réponse, suivie d'un outil, n'a pas été montrée. */
+const REPONSE_NON_RECUE =
+  "La personne n'a reçu aucun texte : ce qui précède un outil ne lui est pas montré. Écris maintenant ta réponse entière, dans la langue de sa question, sans outil et sans parler de ce message ni d'une réponse précédente.";
+
 const SANS_CONCLUSION: ConclusionDeLaReponse = {
   conseil: true,
   portee: "incertaine",
@@ -344,6 +350,7 @@ const LANGUES_DES_NOTES = ["fr", "en", "ar"] as const;
 const NOTES_DE_NON_VERIFICATION: readonly string[] = LANGUES_DES_NOTES.flatMap((l) => [
   message(l, "pme.assistant.webNote"),
   message(l, "pme.assistant.nonVerifieNote"),
+  message(l, "pme.assistant.nonVerifieNoteAvecTextes"),
   message(l, "pme.assistant.nonVerifie"),
 ]);
 
@@ -433,12 +440,21 @@ function suggestionsDeSuite(outils: readonly string[], locale: string): Suggesti
     .map((s) => ({ texte: message(locale, s.cle) }));
 }
 
-function versSourceAffichee(s: SourceConnue): SourceDeLAssistant {
+function versSourceAffichee(s: SourceConnue, reponse: string): SourceDeLAssistant {
   const { texte, clients: _clients, ...reste } = s;
   // Ce que la source a remis au modèle, que l'écran déplie au clic — sans les
   // identifiants techniques ni les consignes, qui ne regardent que lui.
-  return { ...reste, extrait: lisibleParLaPersonne(texte).slice(0, 1500) };
+  return { ...reste, extrait: extraitQuiProuve(s, lisibleParLaPersonne(texte), reponse) };
 }
+
+/**
+ * UN TEXTE DE LOI NE SE PAIE PAS DEUX FOIS. Deux consultations de suite rendent
+ * souvent les mêmes articles : le second envoi renvoie au premier, à sa place
+ * dans la liste (l'index des citations ne bouge pas). La garde, elle, garde tout.
+ */
+const TEXTE_DEJA_REMIS =
+  "Texte déjà remis en entier plus haut dans cette réponse, sous le même titre : relis-le là.";
+const empreinteDUnTexte = (s: SourceConnue): string => `${s.cle}\n${s.texte}`;
 
 /** Un résultat d'outil en blocs citables (docs « Search results », 8 novembre 2026). */
 function blocDeRecherche(s: SourceConnue) {
@@ -468,6 +484,22 @@ function tourARenvoyer(content: readonly BlocBrut[]): BlocBrut[] {
   return content
     .filter((b) => !(b.type === "text" && !(b as { text: string }).text))
     .map((b) => (b.type === "text" ? { type: "text", text: (b as { text: string }).text } : b));
+}
+
+const estUneReflexion = (b: BlocBrut): boolean =>
+  b.type === "thinking" || b.type === "redacted_thinking";
+
+/**
+ * Le fil sans ses réflexions, pour une demande aux outils différents : la signature
+ * d'une réflexion est liée aux outils du tour qui l'a produite, et l'API refuse
+ * toute la demande (400) si on la rejoue avec d'autres. Un tour vidé ne part pas.
+ */
+function sansReflexion<M extends { content: unknown }>(messages: readonly M[]): M[] {
+  return messages.flatMap((m) => {
+    if (!Array.isArray(m.content)) return [m];
+    const content = (m.content as BlocBrut[]).filter((b) => !estUneReflexion(b));
+    return content.length > 0 ? [{ ...m, content }] : [];
+  });
 }
 
 const USAGE_NUL: UsageDeLAppel = { entree: 0, sortie: 0, cacheLu: 0, cacheEcrit: 0 };
@@ -589,7 +621,7 @@ async function converser(
   const reglage = configuration.reglage;
   const choixClaude = choisirLeModele(q.question, q.pieceIds.length, reglage);
   // Le modèle d'un relais est celui que la chaîne règle (R8), jamais un nom en code.
-  const choix = remplacant ? { ...choixClaude, modele: remplacant.modele } : choixClaude;
+  let choix = remplacant ? { ...choixClaude, modele: remplacant.modele } : choixClaude;
 
   /*
    * La relecture du cabinet peut-elle retenir cette réponse ? Les conditions
@@ -674,24 +706,26 @@ async function converser(
    * final n'est donc pas offert pendant la réponse : il écrit, finit son tour,
    * et la conclusion lui est demandée ensuite (voir « LA CONCLUSION DEMANDÉE »).
    */
-  const conclutApres = choix.reflexion !== "disabled";
-  const definitions = [
+  const conclutApres = (): boolean => choix.reflexion !== "disabled";
+  const definitions = () => [
     // Une comptabilité nomme le client dont elle parle ; les autres n'ont qu'un dossier.
     ...(dossier.organisation.kind === COMPTABILITE
       ? DEFINITIONS_POUR_UNE_COMPTABILITE
       : DEFINITIONS),
     // Offert seulement quand il y a de quoi comparer : le modèle ne le voit pas autrement.
     ...(ctx.societes ? [COMPARER_LES_SOCIETES] : []),
-    ...(conclutApres ? [] : [CONCLURE_REPONSE]),
+    ...(conclutApres() ? [] : [CONCLURE_REPONSE]),
   ];
   // La recherche sur internet est un outil du fournisseur : offerte seulement
   // au modèle qui la sert, et seulement si la tour l'a laissée active.
   const web = remplacant ? null : configuration.web;
-  const outils: unknown[] = [
-    ...definitions.slice(0, -1),
+  const outilsOfferts = (): unknown[] => [
+    ...definitions().slice(0, -1),
     ...(web ? [outilDeRechercheWeb(web)] : []),
-    { ...definitions.at(-1)!, cache_control: { type: "ephemeral" as const } },
+    { ...definitions().at(-1)!, cache_control: { type: "ephemeral" as const } },
   ];
+  // Fixés pour tout l'échange : les réflexions renvoyées au modèle sont liées à ses outils.
+  let outils = outilsOfferts();
   const system = [
     { type: "text", text: configuration.consigne.texte, cache_control: { type: "ephemeral" } },
     {
@@ -908,7 +942,9 @@ async function converser(
       // tour coupé au milieu d'un outil ne se renvoie pas au modèle.
       const renvoi = tourARenvoyer(m.content);
       const propre =
-        m.stopReason === "end_turn" && renvoi.length > 0 && renvoi.every((b) => b.type === "text");
+        m.stopReason === "end_turn" &&
+        renvoi.some((b) => b.type === "text") &&
+        renvoi.every((b) => b.type === "text" || estUneReflexion(b));
       dernierTour = propre ? m.content : null;
       break;
     }
@@ -918,6 +954,28 @@ async function converser(
       name: string;
       input: unknown;
     }>;
+    /*
+     * LE DROIT VA AU MODÈLE DES QUESTIONS DIFFICILES. Constat du 28 décembre 2026 :
+     * la même question fiscale, écrite avec d'autres chiffres, tombait sur l'un ou
+     * l'autre modèle selon sa longueur, et le modèle courant se trompait. Aucune
+     * liste de mots ne reconnaît une question de droit ; le modèle qui la lit, si,
+     * puisqu'il demande le conseil fiscal. Il passe alors la main, avant que la
+     * lecture ne se paie : l'autre reprend le fil au même point, avec SES outils, et
+     * choisit lui-même ce qu'il demande et à quelle date.
+     */
+    if (
+      !remplacant &&
+      !choix.difficile &&
+      reglage.modele_difficile !== choix.modele &&
+      appels.some((a) => a.name === CONSEIL_FISCAL)
+    ) {
+      garde.oublierLeTour();
+      etape(CONSEIL_FISCAL, "fin");
+      choix = leModeleDifficile(reglage, "droit");
+      outils = outilsOfferts();
+      tour -= 1;
+      continue;
+    }
     // Le modèle demande une lecture : ce qu'il a écrit dans ce tour n'était pas
     // sa réponse. On l'oublie avant de poser quoi que ce soit d'autre.
     if (appels.some((a) => !SUITES_D_UNE_REPONSE.has(a.name))) garde.oublierLeTour();
@@ -976,6 +1034,7 @@ async function converser(
         });
         continue;
       }
+      const dejaRemis = new Set(garde.toutesLesSources().map(empreinteDUnTexte));
       for (const s of r.sources) garde.ajouterSource(s);
       // Le corpus, consulté, n'a pas répondu : Malica répond quand même, et ce
       // qu'elle chiffre de mémoire part marqué (M-9, choix du dirigeant).
@@ -1011,7 +1070,13 @@ async function converser(
       resultats.push({
         type: "tool_result",
         tool_use_id: appel.id,
-        content: r.sources.map(blocDeRecherche),
+        content: r.sources.map((s) =>
+          blocDeRecherche(
+            s.genre === "article" && s.article && dejaRemis.has(empreinteDUnTexte(s))
+              ? { ...s, texte: TEXTE_DEJA_REMIS }
+              : s,
+          ),
+        ),
       });
       for (const p of r.propositions ?? []) {
         propositions.push(p);
@@ -1024,8 +1089,37 @@ async function converser(
         coutTotal = coutTotal === null || r.coutUsd === null ? null : coutTotal + r.coutUsd;
       }
     }
-    // La conclusion seule, et lisible : la réponse est finie, rien à renvoyer.
-    if (appels.every((a) => a.name === CONCLURE_REPONSE.name) && !conclusionIllisible) break;
+    if (appels.every((a) => a.name === CONCLURE_REPONSE.name)) {
+      const reponseEcrite = garde.texteEmis().trim() !== "";
+      // La conclusion seule, et lisible : la réponse est finie, rien à renvoyer.
+      if (!conclusionIllisible && (reponseEcrite || !conclutApres())) break;
+      /*
+       * UNE RÉPONSE ÉCRITE NE SE REPREND PAS. Relancé pour une conclusion mal
+       * formée, le modèle qui réfléchit reparlait (« ma réponse est complète
+       * ci-dessus »). Sa conclusion lui est demandée à part, hors de l'écran.
+       */
+      if (reponseEcrite && conclutApres()) {
+        dernierTour = m.content.filter((b) => b.type !== "tool_use");
+        break;
+      }
+      /*
+       * RIEN N'EST ARRIVÉ À LA PERSONNE. Ce qu'un modèle qui réfléchit écrit avant
+       * un outil revient comme une réflexion : la réponse est perdue, et lui la
+       * croit donnée. On le lui dit, et il l'écrit.
+       */
+      if (!reponseEcrite && conclutApres()) {
+        conclusion = null;
+        resultats.length = 0;
+        for (const a of appels) {
+          resultats.push({
+            type: "tool_result",
+            tool_use_id: a.id,
+            content: REPONSE_NON_RECUE,
+            is_error: true,
+          });
+        }
+      }
+    }
     messages.push({ role: "assistant", content: tourARenvoyer(m.content) });
     messages.push({
       role: "user",
@@ -1052,7 +1146,9 @@ async function converser(
     // Un cabinet peut relire ; ou bien le modèle n'a pas pu conclure dans son
     // tour et vient de consulter le droit, pour une personne du dossier.
     (doitEtreRelue(SANS_CONCLUSION, contexte) ||
-      (conclutApres && contexte?.appelantMembre === true && outilsAppeles.includes(CONSEIL_FISCAL)))
+      (conclutApres() &&
+        contexte?.appelantMembre === true &&
+        outilsAppeles.includes(CONSEIL_FISCAL)))
   ) {
     const assembleur = new Assembleur();
     const debutAppel = maintenant();
@@ -1063,14 +1159,16 @@ async function converser(
         output_config: { effort: choix.effort },
         // Le modèle qui réfléchit n'accepte ni réflexion coupée ni outil imposé :
         // on ne lui offre que l'outil final, et la demande le nomme.
-        thinking: { type: conclutApres ? choix.reflexion : "disabled" },
+        thinking: { type: conclutApres() ? choix.reflexion : "disabled" },
         cache_control: { type: "ephemeral" },
-        tools: conclutApres ? [CONCLURE_REPONSE] : outils,
-        ...(conclutApres ? {} : { tool_choice: { type: "tool", name: CONCLURE_REPONSE.name } }),
+        tools: conclutApres() ? [CONCLURE_REPONSE] : outils,
+        ...(conclutApres() ? {} : { tool_choice: { type: "tool", name: CONCLURE_REPONSE.name } }),
         system,
         messages: [
-          ...messages,
-          { role: "assistant", content: tourARenvoyer(dernierTour) },
+          ...sansReflexion([
+            ...messages,
+            { role: "assistant", content: tourARenvoyer(dernierTour) },
+          ]),
           { role: "user", content: [{ type: "text", text: DEMANDE_DE_CONCLUSION }] },
         ],
       })) {
@@ -1145,6 +1243,8 @@ async function converser(
     (doitEtreRelue(conclusion ?? SANS_CONCLUSION, contexte) || (nonVerifie && cabinetPeutRelire));
   const retenue = enAttente && aRelire;
   const sourcesCitees = garde.sourcesCitees();
+  // « Je n'ai pas trouvé ce point dans les textes » ne se dit pas sous une réponse qui en cite.
+  const citeDesTextes = articlesCites(sourcesCitees).length > 0;
   const deposerAuCabinet = async (): Promise<void> => {
     const c = conclusion ?? SANS_CONCLUSION;
     const articles = articlesCites(sourcesCitees);
@@ -1166,7 +1266,15 @@ async function converser(
               ? 0
               : Math.round(c.certitude * 100) / 100,
         doute: nonVerifie
-          ? [c.conseil ? c.doute : null, message(q.locale, "pme.conseil.douteNonVerifie")]
+          ? [
+              c.conseil ? c.doute : null,
+              message(
+                q.locale,
+                citeDesTextes
+                  ? "pme.conseil.douteNonVerifieAvecTextes"
+                  : "pme.conseil.douteNonVerifie",
+              ),
+            ]
               .filter(Boolean)
               .join(" ")
           : c.conseil
@@ -1200,7 +1308,12 @@ async function converser(
         deposee = true;
         if (!nonVerifie) return message(q.locale, "pme.conseil.aConfirmer");
         noteNonVerifie = false;
-        return message(q.locale, "pme.conseil.aConfirmerNonVerifie");
+        return message(
+          q.locale,
+          citeDesTextes
+            ? "pme.conseil.aConfirmerNonVerifieAvecTextes"
+            : "pme.conseil.aConfirmerNonVerifie",
+        );
       },
       () => message(q.locale, "pme.conseil.aConfirmerSansEnvoi"),
     );
@@ -1233,7 +1346,13 @@ async function converser(
     reponse = message(q.locale, "pme.conseil.relecture");
     montrer(reponse);
   } else {
-    if (noteNonVerifie) ajouts.push(message(q.locale, "pme.assistant.nonVerifieNote"));
+    if (noteNonVerifie)
+      ajouts.push(
+        message(
+          q.locale,
+          citeDesTextes ? "pme.assistant.nonVerifieNoteAvecTextes" : "pme.assistant.nonVerifieNote",
+        ),
+      );
     if (annonce) ajouts.push(annonce);
     reponse = [dite, ...ajouts].filter(Boolean).join("\n\n");
     if (enAttente) {
@@ -1250,7 +1369,9 @@ async function converser(
   const latenceTotale = maintenant() - debut;
   const sourcesAffichees = retenue
     ? []
-    : sourcesCitees.filter((s) => !s.cle.startsWith("malica:proposition:")).map(versSourceAffichee);
+    : sourcesCitees
+        .filter((s) => !s.cle.startsWith("malica:proposition:"))
+        .map((s) => versSourceAffichee(s, dite));
   const propositionsAffichees = retenue ? [] : propositions;
   const blocsAffiches = retenue ? [] : blocs;
   await api.rpc<void>("conversations", "ajouter", [

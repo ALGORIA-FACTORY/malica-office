@@ -371,37 +371,42 @@ describe("le geste du conseil cité", () => {
     assert.match(texte, /Texte partiel/);
   });
 
-  it("la relecture en panne après une réponse vide : le dossier part, le premier appel reste payé", async () => {
-    const { api, trace } = baseSimulee(passageDuCas(cas));
-    let appels = 0;
-    const r = await conseilCite(
-      api,
-      { tenantId: TENANT, question: cas.question, locale: "fr", jour: cas.jour },
-      {
-        client: {
-          envoyer: async () => {
-            appels += 1;
-            if (appels > 1) throw new Error("Claude 529 : surcharge");
-            return {
-              reponse: {
-                model: "m",
-                content: [],
-                stop_reason: "max_tokens",
-                usage: { input_tokens: 900, output_tokens: 30 },
-              },
-              latencyMs: 5,
-            };
+  for (const [nom, content] of [
+    ["une réponse vide", []],
+    ["un refus", [{ type: "text", text: "Je ne trouve pas cela dans les textes." }]],
+  ] as const)
+    it(`l'assistant relit lui-même les textes après ${nom} : ils partent, sans second appel`, async () => {
+      const { api, trace } = baseSimulee(passageDuCas(cas));
+      let appels = 0;
+      const r = await conseilCite(
+        api,
+        { tenantId: TENANT, question: cas.question, locale: "fr", jour: cas.jour },
+        {
+          client: {
+            envoyer: async () => {
+              appels += 1;
+              return {
+                reponse: {
+                  model: "m",
+                  content: [...content],
+                  stop_reason: "end_turn",
+                  usage: { input_tokens: 900, output_tokens: 30 },
+                },
+                latencyMs: 5,
+              };
+            },
           },
+          empreinte: async () => [0.1],
+          rendreLesPassages: true,
         },
-        empreinte: async () => [0.1],
-        rendreLesPassages: true,
-      },
-    );
-    assert.equal(appels, 2);
-    assert.equal(trace.journal.length, 2);
-    assert.ok((r.textesRemis?.length ?? 0) > 0);
-    assert.equal(r.usage.entree, 900);
-  });
+      );
+      assert.equal(appels, 1);
+      assert.equal(trace.journal.length, 1);
+      assert.equal(r.refus, true);
+      assert.equal(r.horsCorpus, false);
+      assert.ok((r.textesRemis?.length ?? 0) > 0);
+      assert.equal(r.usage.entree, 900);
+    });
 
   it("un échec de Claude se journalise, puis remonte", async () => {
     const { api, trace } = baseSimulee(passageDuCas(cas));
