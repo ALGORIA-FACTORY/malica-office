@@ -43,7 +43,7 @@ on:
         type: string
         required: false
       corpus:
-        description: "Ou : le corpus légal — « etat », « charger », ou « encoder 2 » (PAYANT, 2 = plafond en dollars) — seulement si la version est vide"
+        description: "Ou : le corpus légal — « etat », « charger », « etalonner », ou « encoder 2 » (PAYANT, 2 = plafond en dollars) — seulement si la version est vide"
         type: string
         required: false
       remise_a_zero:
@@ -101,7 +101,7 @@ jobs:
           fi
           if [ -n "$CORPUS" ]; then
             [ -z "$VERSION$JOURNAL$LECTURES" ] || { echo "corpus : seul, sans version, journal ni lectures" >&2; exit 1; }
-            [[ "$CORPUS" =~ ^(etat|charger|encoder\ [1-9][0-9]?)$ ]] || { echo "corpus : « etat », « charger » ou « encoder <plafond> »" >&2; exit 1; }
+            [[ "$CORPUS" =~ ^(etat|charger|etalonner|encoder\ [1-9][0-9]?)$ ]] || { echo "corpus : « etat », « charger », « etalonner » ou « encoder <plafond> »" >&2; exit 1; }
             exit 0
           fi
           if [ -z "$VERSION" ]; then

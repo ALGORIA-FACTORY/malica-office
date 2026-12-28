@@ -12,6 +12,7 @@
  * a été ENVOYÉ — la consigne, le dossier, le fil, le ton.
  */
 
+import { oublierLeJeton } from "../lecture/acces-fournisseur.ts";
 import type { AppelApi } from "../appel-local.ts";
 import type { PassageTrouve } from "../../depots/corpus.ts";
 import type { FragmentDeDroit, ParametreFiscal } from "./corpus.ts";
@@ -51,14 +52,12 @@ export interface OptionsDeSimulation {
   encodeurEnPanne?: boolean;
 }
 
-const VARIABLES = ["DEEPSEEK_API_KEY", "QWEN_BASE_URL", "QWEN_API_KEY"] as const;
+const VARIABLES = ["DEEPSEEK_API_KEY"] as const;
 
 export function simulerLesFournisseurs(options: OptionsDeSimulation = {}): Simulation {
   const original = globalThis.fetch;
   const avant = Object.fromEntries(VARIABLES.map((v) => [v, process.env[v]]));
   process.env["DEEPSEEK_API_KEY"] = "cle-simulee";
-  process.env["QWEN_BASE_URL"] = "https://encodeur.simule.invalid";
-  process.env["QWEN_API_KEY"] = "cle-simulee";
 
   const sortants: AppelSortant[] = [];
 
@@ -67,7 +66,10 @@ export function simulerLesFournisseurs(options: OptionsDeSimulation = {}): Simul
       typeof entree === "string" ? entree : entree instanceof URL ? entree.href : entree.url;
     const hote = new URL(url).hostname;
     const estDeepSeek = hote === "api.deepseek.com";
-    const estEncodeur = url.endsWith("/embeddings");
+    const estEncodeur = url.endsWith(":predict");
+    // Le jeton de la machine, que le serveur de métadonnées de Google Cloud rendrait.
+    if (url.includes("/computeMetadata/"))
+      return new Response(JSON.stringify({ access_token: "jeton-simule", expires_in: 3600 }));
     if (!estDeepSeek && !estEncodeur) return original(entree, init);
 
     const corps = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
@@ -75,10 +77,12 @@ export function simulerLesFournisseurs(options: OptionsDeSimulation = {}): Simul
 
     if (estEncodeur) {
       if (options.encodeurEnPanne) return new Response("encodeur indisponible", { status: 503 });
-      const dimensions = Number(corps["dimensions"] ?? 1024);
-      const vecteur = Array.from({ length: dimensions }, (_, i) => (i === 0 ? 1 : 0));
+      const { outputDimensionality } = corps["parameters"] as { outputDimensionality: number };
+      const values = Array.from({ length: outputDimensionality }, (_, i) => (i === 0 ? 1 : 0));
       return new Response(
-        JSON.stringify({ data: [{ embedding: vecteur }], usage: { prompt_tokens: 40 } }),
+        JSON.stringify({
+          predictions: [{ embeddings: { values, statistics: { token_count: 40 } } }],
+        }),
         { status: 200 },
       );
     }
@@ -117,6 +121,7 @@ export function simulerLesFournisseurs(options: OptionsDeSimulation = {}): Simul
     },
     restaurer() {
       globalThis.fetch = original;
+      oublierLeJeton();
       for (const v of VARIABLES) {
         if (avant[v] === undefined) delete process.env[v];
         else process.env[v] = avant[v];
@@ -278,8 +283,13 @@ export function apiEnMemoire(scenario: ScenarioEnMemoire = {}): ApiEnMemoire {
             tiers: [],
             piece: null,
           });
-        case "corpus.modeleEmpreinte":
-          return rendre({ model: "encodeur-simule", dimensions: 4 });
+        case "corpus.encodeur":
+          return rendre({
+            model: "encodeur-simule",
+            dimensions: 4,
+            url: "https://encodeur-simule.googleapis.com/v1/encodeur-simule:predict",
+            delaiMs: 12_000,
+          });
         case "conseil.configurationCitee":
           return rendre(CONFIGURATION_SIMULEE);
         case "corpus.rechercherHybride":

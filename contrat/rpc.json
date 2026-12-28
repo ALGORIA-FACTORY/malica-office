@@ -147,13 +147,7 @@
     "renommer",
     "supprimer"
   ],
-  "corpus": [
-    "editionsPlusRecentes",
-    "modeleEmpreinte",
-    "ouvrirLeTexte",
-    "parametresPour",
-    "rechercherHybride"
-  ],
+  "corpus": ["editionsPlusRecentes", "ouvrirLeTexte", "parametresPour", "rechercherHybride"],
   "exports": [
     "apercuDuLot",
     "archiverFormatDImport",

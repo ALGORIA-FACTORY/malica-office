@@ -26,49 +26,12 @@
  * chose, et la seconde n'est pas la faute du corpus.
  */
 
-import { origineQwen } from "@malica/socle/origine-qwen";
 import type { LectureDUnArticle, LienDUnPassage, PassageTrouve } from "../../depots/corpus.ts";
 import type { AppelApi } from "../appel-local.ts";
 import { journaliserLEmpreinte } from "../journal-d-un-appel.ts";
-import { coupeEnRoute } from "../lecture/depense.ts";
 import { lireConfiguration, motsDeRecherche, type ReglageDuConseil } from "./cite.ts";
+import { EncodeurEnEchec, encoderUnTexte, type ReglageDeLEncodeur } from "./encodeur.ts";
 import { etatEnClair, reperesDe } from "./reperes.ts";
-
-/**
- * L'encodeur a échoué. `message` garde le détail pour le journal ; `diagnostic`
- * est la seule phrase qui peut sortir du serveur (vers le modèle, donc vers la
- * personne) : une cause et un réglage à vérifier, jamais la clé, l'adresse ni
- * le corps de la réponse du fournisseur.
- */
-export class EncodeurEnEchec extends Error {
-  readonly diagnostic: string;
-  /** La classe de cause, nommée au journal du serveur (voir `assistant/cause-de-la-panne.ts`). */
-  readonly classe: CauseDeLEncodeur;
-  /** Le statut HTTP du refus, seul morceau de la réponse du fournisseur que le journal garde. */
-  readonly statut: number | null;
-  /**
-   * Le NOM de l'erreur réseau sous-jacente (`TimeoutError` pour le délai,
-   * `TypeError` pour un hôte injoignable) : il sépare les deux sans rien citer.
-   */
-  readonly erreur: string | null;
-  constructor(
-    message: string,
-    diagnostic: string,
-    classe: CauseDeLEncodeur,
-    precision: { statut?: number; erreur?: string } = {},
-  ) {
-    super(message);
-    this.name = "EncodeurEnEchec";
-    this.diagnostic = diagnostic;
-    this.classe = classe;
-    this.statut = precision.statut ?? null;
-    this.erreur = precision.erreur ?? null;
-  }
-}
-
-/** Pourquoi l'encodeur a échoué : une classe par réglage ou par panne à vérifier. */
-export type CauseDeLEncodeur =
-  "encodeur_non_configure" | "encodeur_injoignable" | "encodeur_refus_http" | "encodeur_dimension";
 
 /** Un fragment de texte de loi, avec ce qui permet de le peser. */
 export interface FragmentDeDroit {
@@ -99,91 +62,6 @@ export interface PayeurDeLaQuestion {
   readonly agent: string;
 }
 
-interface ModeleEmpreinte {
-  model: string;
-  dimensions: number;
-}
-
-/**
- * L'empreinte de la question, par le modèle que la base désigne.
- *
- * On passe par le mode compatible du fournisseur — le même point d'entrée que
- * `db/corpus/vectoriser.mjs` a employé pour encoder les 22 762 fragments.
- */
-async function encoder(
-  question: string,
-  modele: ModeleEmpreinte,
-  surUsage: (jetons: number | null, latencyMs: number, coupe?: boolean) => Promise<void>,
-): Promise<number[]> {
-  const base = process.env["QWEN_BASE_URL"];
-  const cle = process.env["QWEN_API_KEY"];
-  if (!base || !cle) {
-    throw new EncodeurEnEchec(
-      "corpus : l'encodeur n'est pas configuré (QWEN_BASE_URL, QWEN_API_KEY) — " +
-        "je ne peux pas chercher dans le droit",
-      "encodeur du corpus non configuré : QWEN_BASE_URL ou QWEN_API_KEY absente du serveur",
-      "encodeur_non_configure",
-    );
-  }
-
-  const debut = Date.now();
-  let reponse: Response;
-  try {
-    reponse = await fetch(`${origineQwen(base)}/compatible-mode/v1/embeddings`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${cle}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: modele.model,
-        input: [question],
-        dimensions: modele.dimensions,
-      }),
-      // Une question de conversation ne peut pas attendre trente secondes. Passé
-      // ce délai, mieux vaut le dire que faire patienter.
-      signal: AbortSignal.timeout(12_000),
-    });
-  } catch (e) {
-    const cause = e instanceof Error ? e.name : "erreur";
-    if (coupeEnRoute(e)) await surUsage(null, Date.now() - debut, true);
-    throw new EncodeurEnEchec(
-      `corpus : encodeur injoignable (${cause})`,
-      "encodeur du corpus injoignable ou trop lent (12 s) : vérifier QWEN_BASE_URL et le réseau du serveur",
-      "encodeur_injoignable",
-      { erreur: cause },
-    );
-  }
-
-  if (!reponse.ok) {
-    // Le corps de la réponse ne part NULLE PART : un fournisseur peut y répéter
-    // la question posée (donnée client). Le statut dit l'essentiel.
-    throw new EncodeurEnEchec(
-      `corpus : encodage refusé (${reponse.status})`,
-      `encodeur du corpus : refusé (HTTP ${reponse.status}) : vérifier QWEN_BASE_URL (origine ou …/compatible-mode/v1) et QWEN_API_KEY`,
-      "encodeur_refus_http",
-      { statut: reponse.status },
-    );
-  }
-
-  const rendu = (await reponse.json()) as {
-    data?: Array<{ embedding?: unknown }>;
-    usage?: { prompt_tokens?: number; total_tokens?: number };
-  };
-  // Payée dès qu'elle est rendue, qu'elle serve ou non.
-  await surUsage(
-    rendu.usage?.prompt_tokens ?? rendu.usage?.total_tokens ?? null,
-    Date.now() - debut,
-  );
-  const vecteur = rendu.data?.[0]?.embedding;
-  if (!Array.isArray(vecteur) || vecteur.length !== modele.dimensions) {
-    throw new EncodeurEnEchec(
-      `corpus : empreinte de dimension ${Array.isArray(vecteur) ? vecteur.length : "?"} — ` +
-        `le corpus en attend ${modele.dimensions}`,
-      "encodeur du corpus : empreinte de dimension inattendue (modèle ou dimension à vérifier en base)",
-      "encodeur_dimension",
-    );
-  }
-  return vecteur as number[];
-}
-
 /**
  * L'empreinte d'une question, par le modèle que la base désigne pour le
  * corpus. Partagée par la recherche vectorielle et la recherche hybride du
@@ -196,9 +74,9 @@ export async function empreinteDeLaQuestion(
   payeur: PayeurDeLaQuestion,
   question: string,
 ): Promise<number[]> {
-  const modele = await api.rpc<ModeleEmpreinte>("corpus", "modeleEmpreinte", []);
-  return encoder(question, modele, (jetons, latencyMs, coupe = false) =>
-    journaliserLEmpreinte(api, { ...payeur, modele: modele.model, jetons, latencyMs, coupe }),
+  const encodeur = await api.rpc<ReglageDeLEncodeur>("corpus", "encodeur", []);
+  return encoderUnTexte(question, "question", encodeur, (jetons, latencyMs, coupe = false) =>
+    journaliserLEmpreinte(api, { ...payeur, modele: encodeur.model, jetons, latencyMs, coupe }),
   );
 }
 
