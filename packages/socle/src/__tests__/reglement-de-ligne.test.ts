@@ -7,8 +7,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  lignesDuReglement,
   reglementsDesLignes,
+  repartirSurFactures,
   type FactureOuverte,
 } from "../engines/banque/reglement-de-ligne.ts";
 
@@ -26,12 +26,15 @@ const facture = (
   sens: FactureOuverte["sens"] = "facture_achat",
 ): FactureOuverte => ({
   pieceId,
+  paiementId: null,
+  devise: "TND",
   sens,
   reste,
   reference,
   tiers: null,
   date: "2026-11-02",
   compteTiers: sens === "facture_achat" ? "401-essai" : "411-essai",
+  retenueAConfirmer: false,
 });
 
 describe("le règlement qu'une ligne de relevé éteint", () => {
@@ -121,18 +124,29 @@ describe("le règlement qu'une ligne de relevé éteint", () => {
     ).toEqual([]);
   });
 
-  it("l'écriture proposée solde le tiers de la facture contre le compte de la banque", () => {
-    const l = ligne("l1", "-358.000", "VIR FA-1");
-    expect(lignesDuReglement(l, facture("f1", "358.000", "FA-1"), "banque-essai")).toEqual([
-      { account_code: "401-essai", debit: "358", credit: "0" },
-      { account_code: "banque-essai", debit: "0", credit: "358" },
+  it("un règlement déclaré et le reste de la même facture se proposent chacun à sa ligne", () => {
+    const declare = { ...facture("f1", "100.000", "FA-1"), paiementId: "p1" };
+    const r = reglementsDesLignes(
+      [ligne("l1", "-100.000", "VIR A"), ligne("l2", "-258.000", "VIR B")],
+      [declare, facture("f1", "258.000", "FA-1")],
+    );
+    expect(r.map((p) => [p.ligneId, p.facture.paiementId])).toEqual([
+      ["l1", "p1"],
+      ["l2", null],
     ]);
-    const recu = ligne("l2", "120.500", "VIR RECU");
-    expect(
-      lignesDuReglement(recu, facture("f2", "120.500", null, "facture_vente"), "banque-essai"),
-    ).toEqual([
-      { account_code: "banque-essai", debit: "120.5", credit: "0" },
-      { account_code: "411-essai", debit: "0", credit: "120.5" },
-    ]);
+  });
+
+  it("la ligne se répartit sur les factures cochées, et dit ce qui reste", () => {
+    const factures = [facture("f1", "100.000", null), facture("f2", "50.000", null)];
+    const parts = (montant: string) => {
+      const r = repartirSurFactures(montant, factures, 3);
+      return r && [r.reglements.map((x) => x.montant), r.reste];
+    };
+    expect(parts("-150.000")).toEqual([["100.000", "50.000"], "0.000"]);
+    expect(parts("-120.000")).toEqual([["100.000", "20.000"], "0.000"]);
+    expect(parts("-200.000")).toEqual([["100.000", "50.000"], "50.000"]);
+    // Une facture de trop, ou un règlement déclaré que la ligne ne couvre pas entier.
+    expect(parts("-100.000")).toBeNull();
+    expect(repartirSurFactures("-80", [{ ...factures[0]!, paiementId: "p1" }], 3)).toBeNull();
   });
 });

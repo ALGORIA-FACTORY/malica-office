@@ -184,7 +184,7 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
           "notif.prevenir_les_abonnements()",
           "notif.propositions_traiter()",
           "offres_du_cabinet()",
-          "paiement_inscrire(uuid,text,uuid,bigint,text,date,uuid,text)",
+          "paiement_inscrire(uuid,text,uuid,bigint,text,date,uuid,text,uuid)",
           "plateforme.a_traiter_des_reglages_manquants()",
           "plateforme.a_traiter_du_dossier_ferme()",
           "plateforme.a_traiter_du_perimetre_coupe()",

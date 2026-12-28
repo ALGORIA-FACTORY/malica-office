@@ -4532,9 +4532,6 @@
 [data-surface="comptabilite"] .cb-ecr-ligne input[readonly] {
   opacity: 0.6;
 }
-[data-surface="comptabilite"] .cb-rubrique-nature {
-  margin-block-end: 10px;
-}
 @media (max-width: 640px) {
   [data-surface="comptabilite"] .cb-voile .cb-ecr-ligne {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 32px;
@@ -4894,14 +4891,6 @@
 }
 
 /* ───────────────────────────────────────────── Banque : une paire relevé ↔ écriture */
-[data-surface="comptabilite"] .cb-paires {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
 [data-surface="comptabilite"] .cb-paire {
   display: flex;
   flex-direction: column;
@@ -4938,37 +4927,6 @@
 [data-surface="comptabilite"] .cb-paire-cote strong {
   font-size: 18px;
   font-weight: 500;
-}
-[data-surface="comptabilite"] .cb-paire-score {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--cb-t2);
-  font-size: 12px;
-}
-[data-surface="comptabilite"] .cb-paire-score > span:first-child {
-  color: var(--cb-ton);
-  font-weight: 500;
-}
-[data-surface="comptabilite"] .cb-paire-jauge {
-  display: block;
-  overflow: hidden;
-  width: 80px;
-  height: 4px;
-  border-radius: 999px;
-  background: var(--cb-ln);
-}
-[data-surface="comptabilite"] .cb-paire-jauge > span {
-  display: block;
-  height: 100%;
-  border-radius: 999px;
-  background: var(--cb-ton);
-}
-[data-surface="comptabilite"] .cb-paire-gestes {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
 }
 
 /* ───────────────────────────────────────────── Réglages : une liste de réglages */

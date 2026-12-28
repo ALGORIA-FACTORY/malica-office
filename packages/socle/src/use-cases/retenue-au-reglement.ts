@@ -150,7 +150,7 @@ export type ConstatDeRetenue =
  * la nature de l'opération, que le règlement ne connaît pas : le comptable le
  * déclare s'il s'applique, rien ne le devine.
  */
-function unSeuilEstAtteint(e: EntreeRetenue, ttc: string): boolean {
+function unSeuilEstAtteint(e: Pick<EntreeRetenue, "taux" | "seuil">, ttc: string): boolean {
   return e.taux.some((t) => {
     const seuil = t.seuil !== undefined ? t.seuil : e.seuil;
     return seuil !== null && !D(ttc).lt(D(seuil));
@@ -166,23 +166,25 @@ function retenueSurAssiette(assiette: string | Decimal, taux: string, decimales:
   return toFixedStr(D(assiette).times(D(taux)), decimales);
 }
 
-export function constaterLaRetenue(e: EntreeRetenue): ConstatDeRetenue {
-  const q = e.qualification;
-  if (!q)
-    return unSeuilEstAtteint(e, e.ttcDuSeuil ?? e.ttc)
-      ? { cas: "a_confirmer" }
-      : { cas: "sans_objet" };
-  const refuse = (message: string): never => {
-    throw new RetenueNonQualifiee(message);
-  };
-  const decimal = (v: string) => {
-    if (typeof v !== "string" || !/^\d+(\.\d+)?$/.test(v))
-      return refuse("refus.retenue.montant_invalide");
-    const d = D(v);
-    if (!d.isFinite() || !d.eq(D(toFixedStr(d, e.decimales))))
-      return refuse("refus.retenue.precision");
-    return d;
-  };
+const refuse = (message: string): never => {
+  throw new RetenueNonQualifiee(message);
+};
+
+/** Un montant écrit aux décimales de la devise, ou un refus. */
+function montantExact(v: string, decimales: number): Decimal {
+  if (typeof v !== "string" || !/^\d+(\.\d+)?$/.test(v))
+    return refuse("refus.retenue.montant_invalide");
+  const d = D(v);
+  if (!d.isFinite() || !d.eq(D(toFixedStr(d, decimales)))) return refuse("refus.retenue.precision");
+  return d;
+}
+
+/** Les retenues qu'une qualification opère sur la part brute réglée, et leur total hors TVA due. */
+function retenuesQualifiees(
+  e: Omit<EntreeRetenue, "paye" | "qualification">,
+  q: QualificationDeRetenue,
+): { brut: Decimal; retenues: RetenueConstatee[]; total: Decimal } {
+  const decimal = (v: string) => montantExact(v, e.decimales);
   if (!Array.isArray(q.codes) || typeof q.justification !== "string")
     return refuse("refus.retenue.illisible");
   if (q.codes.length > 0 && !q.justification.trim()) return refuse("refus.retenue.justification");
@@ -195,9 +197,8 @@ export function constaterLaRetenue(e: EntreeRetenue): ConstatDeRetenue {
   )
     return refuse("refus.retenue.motif_sans_retenue");
   const ttc = decimal(e.ttc);
-  const paye = decimal(e.paye);
   const brut = decimal(q.baseReglee);
-  if (brut.lte(0) || brut.gt(ttc) || paye.lte(0)) return refuse("refus.retenue.part_brute");
+  if (brut.lte(0) || brut.gt(ttc)) return refuse("refus.retenue.part_brute");
   if (new Set(q.codes).size !== q.codes.length) return refuse("refus.retenue.en_double");
   const choisis = q.codes.map((code) => e.taux.find((t) => t.code === code));
   const tvaDue = choisis.some((t) => t?.base === "tva_due") ? decimal(q.tvaReglee ?? "") : D(0);
@@ -241,6 +242,27 @@ export function constaterLaRetenue(e: EntreeRetenue): ConstatDeRetenue {
   });
   // La TVA due à l'État pour le fournisseur ne s'ôte pas de ce qu'il reçoit.
   const total = retenues.reduce((a, r) => (r.tvaDue ? a : a.plus(r.montant)), D(0));
+  return { brut, retenues, total };
+}
+
+/** Ce que le tiers reçoit une fois les retenues ôtées de la part réglée. */
+export function netVerse(
+  e: Omit<EntreeRetenue, "paye" | "tva" | "qualification">,
+  q: QualificationDeRetenue,
+): string {
+  const { brut, total } = retenuesQualifiees({ ...e, tva: q.tvaReglee ?? null }, q);
+  return toFixedStr(brut.minus(total), e.decimales);
+}
+
+export function constaterLaRetenue(e: EntreeRetenue): ConstatDeRetenue {
+  const q = e.qualification;
+  if (!q)
+    return unSeuilEstAtteint(e, e.ttcDuSeuil ?? e.ttc)
+      ? { cas: "a_confirmer" }
+      : { cas: "sans_objet" };
+  const { brut, retenues, total } = retenuesQualifiees(e, q);
+  const paye = montantExact(e.paye, e.decimales);
+  if (paye.lte(0)) return refuse("refus.retenue.part_brute");
   // Aucun ajustement de taxe pour absorber un écart : cash + taxes = brut strictement.
   if (!paye.plus(total).eq(brut)) return refuse("refus.retenue.net_et_retenues");
   const premiere = retenues[0];

@@ -16,6 +16,7 @@ import {
   constaterLaRetenue,
   lireLaQualification,
   montantDeLaRetenueChoisie,
+  netVerse,
   reconnaitreLaRetenueImprimee,
   RetenueNonQualifiee,
 } from "../retenue-au-reglement.ts";
@@ -41,6 +42,21 @@ const q = {
   baseReglee: "2000.000",
   justification: "Certificat RS-1, opération qualifiée",
 };
+
+describe("le net versé", () => {
+  it("est la part réglée moins ses retenues, et le règlement de ce net se constate", () => {
+    const net = netVerse(BASE, { ...q, baseReglee: "2000.000" });
+    expect(net).toBe("1970.000");
+    expect(
+      constaterLaRetenue({ ...BASE, paye: net, qualification: { ...q, baseReglee: "2000.000" } }),
+    ).toMatchObject({ cas: "operee", montant: "30.000" });
+  });
+
+  it("sans retenue, est la part réglée ; une saisie illisible est refusée", () => {
+    expect(netVerse(BASE, { ...q, codes: [], baseReglee: "2000.000" })).toBe("2000.000");
+    expect(() => netVerse(BASE, { ...q, baseReglee: "2 000" })).toThrow(RetenueNonQualifiee);
+  });
+});
 
 describe("retenue explicitement qualifiée", () => {
   it("1970 sur 2000 ne prouve jamais une retenue de 30", () => {

@@ -14,10 +14,12 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
 import {
-  lignesDuReglement,
   reglementsDesLignes,
+  repartirSurFactures,
   type FactureOuverte,
 } from "@malica/socle/engines/banque/reglement-de-ligne";
+import type { PropositionDeReglement, ReglementAInscrire } from "@malica/socle/ports/repositories";
+import { reconnaitreLaRetenueImprimee } from "@malica/socle/use-cases/retenue-au-reglement";
 
 import { BASE_CONFIGUREE, monterUneSociete, type SocieteDEssai } from "./circuit-d-essai.ts";
 import { fermerLePool } from "./db.ts";
@@ -28,12 +30,74 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
   let ligne: string;
   let compte: { id: string; accountCode: string };
 
+  /** Une facture d'achat que la société envoie et que la comptabilité inscrit. */
+  const factureInscrite = async (millimes = 100_000) => {
+    const piece = await s.deposer("amel", "entite");
+    await s.lire("amel", piece);
+    // Ce que l'analyse a tranché : le total, sans TVA.
+    await s.admin.query(
+      `insert into capture.analyses
+         (tenant_id, piece_id, extraction_id, pack_version_id, normalisation, controles, verdict, motifs)
+       select x.tenant_id, x.piece_id, x.id, $2,
+              jsonb_build_object('etat', 'tranche',
+                'montants', jsonb_build_object('ttc', $3::bigint, 'tva', null)),
+              '[{"controle":"essai","ok":true}]'::jsonb, 'à comptabiliser', '[{"motif":"essai"}]'::jsonb
+         from capture.extractions x where x.piece_id = $1`,
+      [piece, s.pack, millimes],
+    );
+    await s.fait("amel", "collab.envoyer", piece);
+    const total = (millimes / 1000).toFixed(3);
+    await s.priseEnCharge(piece, [
+      { account_code: "601", libelle: "Achat", debit: total, credit: "0", tax_code: "EXO" },
+      { account_code: "401", libelle: "Fournisseur", debit: "0", credit: total, tax_code: null },
+    ]);
+    return piece;
+  };
+  /** Une ligne du relevé, déposée sur un compte. */
+  const ligneDuReleve = async (compteId: string, label: string, montant: string) => {
+    const cle = `l-${label}-${Date.now()}`;
+    await s.fait("expert", "banque.importLines", {
+      tenantId: s.pme,
+      compteId,
+      batchId: cle,
+      lines: [{ at: "2026-10-10", label, montant, reference: null, idempotencyKey: cle }],
+    });
+    const lignes = (await s.fait("expert", "banque.lines", s.pme, compteId)) as Array<{
+      id: string;
+      label: string;
+    }>;
+    return lignes.find((l) => l.label === label)!.id;
+  };
+  const ouvertesDe = async (pieces: string[]) =>
+    ((await s.fait("expert", "banque.facturesOuvertes", s.pme)) as FactureOuverte[]).filter((f) =>
+      pieces.includes(f.pieceId),
+    );
+  const regler = (ligneId: string, reglements: ReglementAInscrire[], corrige = false) =>
+    s.fait("expert", "banque.reglerLesFactures", { ligneId, operation: null, corrige, reglements });
+  const apercevoir = (ligneId: string, reglements: ReglementAInscrire[]) =>
+    s.fait("expert", "banque.apercuDesReglements", {
+      ligneId,
+      operation: null,
+      corrige: false,
+      reglements,
+    }) as Promise<PropositionDeReglement[]>;
+  /** Les écritures lettrées à une ligne : le tiers, la banque, le montant. */
+  const lettreesA = async (ligneId: string) => {
+    const { rows } = await s.admin.query<{ dit: string }>(
+      `select string_agg(l.account_code || ' ' || l.debit || '/' || l.credit, ' · '
+                         order by l.debit desc) as dit
+         from banque.lettrage_etat t
+         join banque.releve_lignes r on r.id = t.ligne_id and r.status = 'rapprochee'
+         join socle.ecriture_lignes l on l.ecriture_id = t.ecriture_id
+        where t.ligne_id = $1 and t.active group by t.ecriture_id`,
+      [ligneId],
+    );
+    return rows.map((x) => x.dit);
+  };
+
   before(async () => {
     s = await monterUneSociete(`releve-${Date.now()}`);
-    facture = await s.deposer("amel", "entite");
-    await s.lire("amel", facture);
-    await s.fait("amel", "collab.envoyer", facture);
-    await s.priseEnCharge(facture);
+    facture = await factureInscrite();
 
     // Le compte de la banque : celui où les moyens bancaires du pack règlent.
     const moyens = (await s.fait(
@@ -59,21 +123,7 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
       accountCode: bancaire.tresorerieAccount,
     })) as string;
     compte = { id, accountCode: bancaire.tresorerieAccount! };
-    await s.fait("expert", "banque.importLines", {
-      tenantId: s.pme,
-      compteId: id,
-      batchId: `releve-${Date.now()}`,
-      lines: [
-        {
-          at: "2026-10-10",
-          label: "VIR FOURNISSEUR ESSAI",
-          montant: "-100.000",
-          reference: null,
-          idempotencyKey: `l-${Date.now()}`,
-        },
-      ],
-    });
-    ligne = ((await s.fait("expert", "banque.lines", s.pme, id)) as Array<{ id: string }>)[0]!.id;
+    ligne = await ligneDuReleve(id, "VIR FOURNISSEUR ESSAI", "-100.000");
   });
   after(async () => {
     await s.fermer();
@@ -107,28 +157,216 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
     );
   });
 
-  it("l'écriture proposée solde le tiers de la facture contre la banque", async () => {
-    const ouvertes = (await s.fait("expert", "banque.facturesOuvertes", s.pme)) as FactureOuverte[];
-    const f = ouvertes.find((x) => x.pieceId === facture)!;
+  it("l'aperçu dit l'écriture du règlement : le tiers contre la banque, et n'écrit rien", async () => {
+    const [f] = await ouvertesDe([facture]);
     // Le tiers est celui que l'écriture de la facture a crédité.
-    assert.equal(f.compteTiers, "401");
-    const lignes = (await s.fait("expert", "banque.lines", s.pme, compte.id)) as Array<{
-      id: string;
-      at: string;
-      label: string;
-      montant: string;
-      reference: string | null;
-    }>;
+    assert.equal(f!.compteTiers, "401");
+    const [p] = await apercevoir(ligne, repartirSurFactures("-100.000", [f!], 3)!.reglements);
+    assert.ok(p?.ok);
     assert.deepEqual(
-      lignesDuReglement(lignes[0]!, f, compte.accountCode).map((l) => [
-        l.account_code,
-        Number(l.debit),
-        Number(l.credit),
-      ]),
+      p.ecriture.lignes.map((l) => [l.account_code, Number(l.debit), Number(l.credit)]),
       [
         ["401", 100, 0],
         [compte.accountCode, 0, 100],
       ],
+    );
+    assert.deepEqual(await ouvertesDe([facture]), [f]);
+    assert.deepEqual(await lettreesA(ligne), []);
+  });
+
+  it("la ligne règle la facture d'un geste : payée, inscrite, lettrée", async () => {
+    const [f] = await ouvertesDe([facture]);
+    await regler(ligne, repartirSurFactures("-100.000", [f!], 3)!.reglements);
+    assert.deepEqual(await lettreesA(ligne), [
+      `401 100.000/0.000 · ${compte.accountCode} 0.000/100.000`,
+    ]);
+    assert.deepEqual(await ouvertesDe([facture]), []);
+  });
+
+  it("un virement solde deux factures ; un montant qui ne tombe pas juste n'écrit rien", async () => {
+    const pieces = [await factureInscrite(), await factureInscrite()];
+    const ouvertes = await ouvertesDe(pieces);
+    assert.equal(ouvertes.length, 2);
+    const trop = await ligneDuReleve(compte.id, "VIR GROUPE TROP", "-250.000");
+    const repartis = repartirSurFactures("-250.000", ouvertes, 3)!;
+    assert.equal(repartis.reste, "50.000");
+    await assert.rejects(regler(trop, repartis.reglements), /factures_montant/);
+    assert.equal((await ouvertesDe(pieces)).length, 2);
+
+    const juste = await ligneDuReleve(compte.id, "VIR GROUPE", "-200.000");
+    await regler(juste, repartirSurFactures("-200.000", ouvertes, 3)!.reglements);
+    assert.equal((await lettreesA(juste)).length, 2);
+    assert.deepEqual(await ouvertesDe(pieces), []);
+  });
+
+  it("un règlement déclaré par la société se reprend, sur le compte de la bonne banque", async () => {
+    const piece = await factureInscrite();
+    const declare = (await s.fait("amel", "capture.enregistrerPaiement", {
+      pieceId: piece,
+      packId: s.pack,
+      moyenCode: "virement",
+      montantMineur: 100000,
+      devise: "TND",
+      payeLe: "2026-10-09",
+      reference: "VIR-77",
+    })) as string;
+    const ouvertes = await ouvertesDe([piece]);
+    assert.deepEqual(
+      ouvertes.map((f) => [f.paiementId, Number(f.reste)]),
+      [[declare, 100]],
+    );
+    const { rows } = await s.admin.query<{ code: string }>(
+      `select account_code as code from public.plan_comptable_v
+        where tenant_id is null and account_code like $1 || '%' and account_code <> $1
+        order by account_code limit 1`,
+      [compte.accountCode],
+    );
+    const autre = rows[0]!.code;
+    const second = (await s.fait("expert", "banque.createAccount", {
+      tenantId: s.pme,
+      entityId: null,
+      label: "Seconde banque",
+      devise: "TND",
+      accountCode: autre,
+    })) as string;
+    const passee = await ligneDuReleve(second, "VIR SECONDE BANQUE", "-100.000");
+    await regler(passee, repartirSurFactures("-100.000", ouvertes, 3)!.reglements);
+    assert.deepEqual(await lettreesA(passee), [`401 100.000/0.000 · ${autre} 0.000/100.000`]);
+    const { rows: vivants } = await s.admin.query<{ n: number; reference: string }>(
+      `select count(*)::int as n, min(reference) as reference from public.paiements_v
+        where piece_id = $1 and not eteint`,
+      [piece],
+    );
+    assert.deepEqual(vivants, [{ n: 1, reference: "VIR-77" }]);
+    assert.deepEqual(await ouvertesDe([piece]), []);
+  });
+
+  it("au-dessus du seuil, la retenue se qualifie depuis la ligne : le net et l'impôt soldent la facture", async () => {
+    const piece = await factureInscrite(2_000_000);
+    const [f] = await ouvertesDe([piece]);
+    assert.equal(f!.retenueAConfirmer, true);
+    const id = await ligneDuReleve(compte.id, "VIR NET DE RETENUE", "-1980.000");
+    const reglements = repartirSurFactures("-1980.000", [f!], 3)!.reglements;
+    const [nue] = await apercevoir(id, reglements);
+    assert.ok(nue?.ok);
+    assert.equal(nue.retenue.cas, "a_confirmer");
+    await assert.rejects(regler(id, reglements), /a_confirmer/);
+
+    // La retenue du référentiel dont le calcul tombe sur l'écart entre la facture et la ligne.
+    const reconnue = reconnaitreLaRetenueImprimee(
+      { retenue: "20.000", ttc: "2000.000", tva: null, decimales: 3 },
+      nue.tauxDisponibles,
+    );
+    assert.ok(reconnue);
+    const qualifies = reglements.map((r) => ({
+      ...r,
+      qualification: {
+        codes: [reconnue.code],
+        baseReglee: "2000.000",
+        justification: "Certificat d'essai",
+      },
+    }));
+    const [vue] = await apercevoir(id, qualifies);
+    assert.ok(vue?.ok && vue.retenue.cas === "operee");
+    assert.equal(vue.retenue.montant, "20.000");
+    await regler(id, qualifies);
+    assert.deepEqual(await ouvertesDe([piece]), []);
+    const [dit] = await lettreesA(id);
+    assert.match(dit!, /^401 2000\.000\/0\.000 · /);
+    assert.ok(dit!.includes(`${compte.accountCode} 0.000/1980.000`));
+  });
+
+  it("une avance inscrite par erreur se corrige en règlement de sa facture", async () => {
+    const piece = await factureInscrite();
+    const id = await ligneDuReleve(compte.id, "VIR AVANCE EN TROP", "-100.000");
+    await s.fait("expert", "banque.inscrireLaLigne", {
+      ligneId: id,
+      nature: "fournisseurs_avance",
+      operation: null,
+      lignes: [
+        {
+          ligneId: id,
+          account_code: "409",
+          libelle: "Avance",
+          debit: "100.000",
+          credit: "",
+          tax_code: null,
+        },
+      ],
+      retenir: false,
+    });
+    const factures = repartirSurFactures("-100.000", await ouvertesDe([piece]), 3)!.reglements;
+    await assert.rejects(regler(id, factures), /ecriture_impossible/);
+    await regler(id, factures, true);
+    assert.deepEqual(await lettreesA(id), [
+      `401 100.000/0.000 · ${compte.accountCode} 0.000/100.000`,
+    ]);
+    const inscrites = (await s.fait("expert", "banque.inscrites", compte.id)) as Array<{
+      ligneId: string;
+      vivante: boolean;
+    }>;
+    assert.deepEqual(
+      inscrites.filter((e) => e.ligneId === id).map((e) => e.vivante),
+      [false],
+    );
+  });
+
+  it("la société d'un dossier confié ne règle rien d'ici", async () => {
+    await assert.rejects(
+      s.fait("amel", "banque.reglerLesFactures", {
+        ligneId: ligne,
+        operation: null,
+        corrige: false,
+        reglements: [{ pieceId: facture, paiementId: null, montant: "100.000" }],
+      }),
+      /ecriture_impossible/,
+    );
+  });
+
+  it("sans relevé, la comptabilité ne déclare toujours pas un règlement de la société", async () => {
+    await assert.rejects(
+      s.fait("expert", "capture.enregistrerPaiement", {
+        pieceId: await factureInscrite(),
+        packId: s.pack,
+        moyenCode: "especes",
+        montantMineur: 100000,
+        devise: "TND",
+        payeLe: "2026-10-09",
+      }),
+      /row-level security/,
+    );
+  });
+
+  it("nommer un compte bancaire sans régler une ligne du relevé ne suffit pas", async () => {
+    await assert.rejects(
+      s.fait("expert", "capture.enregistrerPaiement", {
+        pieceId: await factureInscrite(),
+        packId: s.pack,
+        moyenCode: "virement",
+        montantMineur: 100000,
+        devise: "TND",
+        payeLe: "2026-10-09",
+        compteBancaireId: compte.id,
+      }),
+      /sans_ligne_de_releve/,
+    );
+  });
+
+  it("la comptabilité n'éteint pas un règlement de la société sans le remplacer", async () => {
+    const declare = (await s.fait("amel", "capture.enregistrerPaiement", {
+      pieceId: await factureInscrite(),
+      packId: s.pack,
+      moyenCode: "especes",
+      montantMineur: 100000,
+      devise: "TND",
+      payeLe: "2026-10-09",
+    })) as string;
+    const { rows } = await s.admin.query<{ id: string }>(
+      "select id from ref.paiement_motifs_annulation where code = 'autre_compte_bancaire'",
+    );
+    await assert.rejects(
+      s.fait("expert", "capture.annulerPaiement", declare, rows[0]!.id),
+      /sans_ligne_de_releve/,
     );
   });
 });

@@ -111,7 +111,8 @@ import {
   structureDuReleve,
 } from "./lecture-corrigee.ts";
 import { etatDeLaGrille, versEtatDeLaGrille } from "./etat-de-la-grille.ts";
-import { refusMetier } from "./banque.ts";
+import { corrigerPaiement, enregistrerPaiement } from "./paiements.ts";
+import { refusMetier } from "./refus-metier.ts";
 import {
   COLONNES_DU_CIRCUIT,
   COLONNES_DU_SUIVI,
@@ -881,6 +882,8 @@ interface RoleEnBase {
   devise: string;
   pack: string;
   montre_si_lu: boolean;
+  /** Le rôle est la somme des lignes de ces grandeurs de frais. */
+  grandeurs?: string[] | null;
   /** Le libellé du champ, quand aucun rôle de la vue ne le nomme. */
   libelle?: string | null;
 }
@@ -2328,7 +2331,8 @@ export const capture = {
     if (!grille) return vueSansChampLu(db, pieceId);
     const { rows: roles } = await db.query<RoleEnBase>(
       `select v.section, v.groupe, v.role, v.champ_code, v.sens_champ_code, v.ordre, gc.type,
-              v.masque, c.domaine, o.currency as devise, jp.id as pack, v.montre_si_lu
+              v.masque, c.domaine, o.currency as devise, jp.id as pack, v.montre_si_lu,
+              v.grandeurs
          from pieces_v pv
          join organizations_v o on o.id = pv.tenant_id
          join ref.jurisdiction_packs jp on jp.jurisdiction = o.jurisdiction
@@ -2426,6 +2430,7 @@ export const capture = {
           masque: r.masque === null ? null : Number(r.masque),
           domaine: r.domaine,
           libelle: r.libelle ?? null,
+          grandeurs: r.grandeurs ?? null,
         })),
       corriges.map((l) => ({
         ...l,
@@ -2434,6 +2439,13 @@ export const capture = {
       })),
       { montant },
       ecran,
+      roles.some((r) => r.grandeurs)
+        ? (
+            await db.query<{ motif: string; grandeur: string }>(
+              `select motif, grandeur from ref.libelles_de_frais_bancaires order by rang`,
+            )
+          ).rows
+        : [],
     );
   },
 
@@ -3558,66 +3570,7 @@ export const capture = {
     });
   },
 
-  /**
-   * Inscrire un paiement sur une pièce.
-   *
-   * ================================================================= POURQUOI
-   *
-   * Demandé le 10 octobre 2026 : après la lecture, le moyen de paiement, et
-   * la photo de son justificatif sauf en espèces.
-   *
-   * =========================================== UN PAIEMENT S'AJOUTE, IL NE SE CORRIGE PAS
-   *
-   * La table est append-only (R7). Un acompte puis un solde font DEUX lignes,
-   * et c'est la réalité : une colonne sur la pièce aurait dit « payée par
-   * chèque » là où il y a eu des espèces le 3 et un chèque le 28.
-   *
-   * Une erreur se corrige donc par un paiement d'annulation, daté, qui laisse
-   * l'histoire lisible — jamais en réécrivant celui d'avant.
-   *
-   * ============================================ CE QUE CETTE MÉTHODE VÉRIFIE
-   *
-   * Que le moyen existe AU PACK, à la date du paiement. Un code inventé
-   * passerait sinon sans bruit et l'écriture s'appuierait sur un compte de
-   * trésorerie qui n'existe pas — faute invisible jusqu'à la balance.
-   *
-   * Ce qu'elle NE vérifie PAS : la présence du justificatif. Un dirigeant qui
-   * n'a pas son talon sous la main doit pouvoir avancer, la pièce marquée
-   * comme il se doit. Un écran qui refuse se contourne en cochant
-   * « espèces », et l'information est perdue au lieu d'être gagnée.
-   */
-  async enregistrerPaiement(
-    db: Requete,
-    input: {
-      pieceId: string;
-      packId: string;
-      moyenCode: string;
-      /** En unités mineures. Nul quand rien n'a encore été payé. */
-      montantMineur?: number | null;
-      devise: string;
-      payeLe?: string | null;
-      justificatifPieceId?: string | null;
-      /** Le numero du cheque, de la traite, la reference du virement. */
-      reference?: string | null;
-    },
-  ): Promise<string> {
-    // La porte vérifie le moyen au paramétrage du pack, à la date du règlement
-    // (ou du jour), et tire dossier, établissement et visibilité de la pièce.
-    const { rows } = await db.query<{ id: string }>(
-      `select public.paiement_inscrire($1, $2, $3, $4::bigint, $5, $6::date, $7, $8) as id`,
-      [
-        input.pieceId,
-        input.moyenCode,
-        input.packId,
-        input.montantMineur ?? null,
-        input.devise,
-        input.payeLe ?? null,
-        input.justificatifPieceId ?? null,
-        input.reference ?? null,
-      ],
-    );
-    return rows[0]!.id;
-  },
+  enregistrerPaiement,
 
   /**
    * Les pièces ISSUES d'une pièce : son reçu, ses justificatifs.
@@ -3963,49 +3916,5 @@ export const capture = {
     }));
   },
 
-  /**
-   * Corriger un règlement d'un geste : l'ancien s'annule avec son motif et
-   * le nouveau s'inscrit, dans la même transaction (`paiement_corriger`). La
-   * pièce n'est jamais, même un instant, sans règlement ou réglée deux fois,
-   * et les règles de `un_reglement_dit_vrai` jugent le nouveau sans l'ancien.
-   */
-  async corrigerPaiement(
-    db: Requete,
-    input: {
-      paiementId: string;
-      motifId: string;
-      moyenCode: string;
-      montantMineur: number;
-      payeLe: string;
-      reference?: string | null;
-      devise?: string;
-    },
-  ): Promise<string> {
-    const { rows: moyen } = await db.query<{ code: string }>(
-      `select m.code from ref_payment_means_v m
-         join capture.paiements p on p.pack_version_id = m.pack_version_id
-        where p.id = $1 and m.code = $2 and m.code <> 'non_paye'
-          and m.valid_from <= $3::date and (m.valid_to is null or m.valid_to >= $3::date)`,
-      [input.paiementId, input.moyenCode, input.payeLe],
-    );
-    if (moyen.length === 0) {
-      throw Object.assign(
-        new Error(refusAvecValeurs("refus.paiement.moyen_inconnu", { moyen: input.moyenCode })),
-        { code: "22023" },
-      );
-    }
-    const { rows } = await db.query<{ id: string }>(
-      `select public.paiement_corriger($1, $2, $3, $4::bigint, $5::date, $6, $7) as id`,
-      [
-        input.paiementId,
-        input.motifId,
-        input.moyenCode,
-        input.montantMineur,
-        input.payeLe,
-        input.reference ?? null,
-        input.devise ?? null,
-      ],
-    );
-    return rows[0]!.id;
-  },
+  corrigerPaiement,
 };

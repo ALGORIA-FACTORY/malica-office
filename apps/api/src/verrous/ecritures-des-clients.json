@@ -52,6 +52,7 @@
       "privilege": "INSERT",
       "chemins": [
         "app.annulation_contre_passe_le_reglement",
+        "app.lettrage_consigner",
         "app.reglages_comptables_arreter",
         "capture.lecture_inscrire",
         "public.api_key_creer",
@@ -59,7 +60,6 @@
         "public.avoir_rattacher",
         "public.banque_delettrer",
         "public.banque_ecriture_inscrire",
-        "public.banque_lettrer",
         "public.cabinet_inviter",
         "public.cabinet_mise_en_route_terminer",
         "public.cabinet_obligation_definir",
@@ -129,24 +129,44 @@
       "chemins": ["public.journal_client_regler"]
     },
     {
+      "objet": "banque.choix_retenus",
+      "privilege": "DELETE",
+      "chemins": ["public.banque_choix_oublier"]
+    },
+    {
+      "objet": "banque.choix_retenus",
+      "privilege": "INSERT",
+      "chemins": ["public.banque_choix_retenir"]
+    },
+    {
+      "objet": "banque.choix_retenus",
+      "privilege": "UPDATE",
+      "chemins": ["public.banque_choix_retenir"]
+    },
+    {
       "objet": "banque.comptes",
       "privilege": "INSERT",
       "chemins": ["public.banque_compte_ouvrir"]
     },
     {
+      "objet": "banque.ecritures_de_ligne",
+      "privilege": "INSERT",
+      "chemins": ["public.banque_ecriture_inscrire"]
+    },
+    {
       "objet": "banque.lettrage_etat",
       "privilege": "INSERT",
-      "chemins": ["public.banque_lettrer"]
+      "chemins": ["app.lettrage_consigner"]
     },
     {
       "objet": "banque.lettrage_etat",
       "privilege": "UPDATE",
-      "chemins": ["public.banque_delettrer", "public.banque_lettrer"]
+      "chemins": ["app.lettrage_consigner", "public.banque_delettrer"]
     },
     {
       "objet": "banque.lettrages",
       "privilege": "INSERT",
-      "chemins": ["public.banque_delettrer", "public.banque_lettrer"]
+      "chemins": ["app.lettrage_consigner", "public.banque_delettrer"]
     },
     {
       "objet": "banque.releve_lignes",
@@ -156,7 +176,11 @@
     {
       "objet": "banque.releve_lignes",
       "privilege": "UPDATE",
-      "chemins": ["public.banque_delettrer", "public.banque_lettrer", "public.banque_ligne_classer"]
+      "chemins": [
+        "app.lettrage_consigner",
+        "public.banque_delettrer",
+        "public.banque_ligne_classer"
+      ]
     },
     {
       "objet": "capture.analyses",
