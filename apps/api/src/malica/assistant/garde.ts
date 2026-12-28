@@ -54,7 +54,7 @@ import { comparable } from "@malica/socle/mot-comparable";
 import type { SourceDeLAssistant } from "@malica/socle/ports/assistant";
 
 import { lecturesDesNombres } from "../conseil/cite.ts";
-import { decimalesIso } from "./outils-commun.ts";
+import { decimalesIso, lisibleParLaPersonne } from "./outils-commun.ts";
 
 /** Une source remise au modèle dans ce tour : ce qu'elle est, et tout son texte. */
 export interface SourceConnue extends SourceDeLAssistant {
@@ -213,7 +213,9 @@ const ECRITS_AILLEURS: ReadonlySet<string> = new Set(["article", "parametre", "w
 export function chiffresDeLaSource(
   s: Pick<SourceDeLAssistant, "genre" | "titre"> & { texte: string },
 ): string[] {
-  const texte = `${s.titre}\n${s.texte}`;
+  // L'identifiant et les consignes d'un outil ne sont pas des chiffres du dossier : les tirets d'un
+  // identifiant laissaient passer un « 6 » que la source ne dit nulle part.
+  const texte = `${s.titre}\n${lisibleParLaPersonne(s.texte)}`;
   if (ECRITS_AILLEURS.has(s.genre)) return chiffresDe(texte);
   // Une devise sans décimale s'écrit « 850,000 XOF » en anglais, et vaut huit cent cinquante mille.
   const sansAmbiguite = texte.replace(
@@ -226,6 +228,54 @@ export function chiffresDeLaSource(
 
 export const porte = (chiffre: ChiffreEcrit, connus: { includes(n: string): boolean }): boolean =>
   chiffre.some((n) => connus.includes(n));
+
+/** Le début d'une source que l'écran montre toujours, et ce qu'il montre en tout. */
+const DEBUT_MONTRE = 1500;
+const EXTRAIT_MAX = 6000;
+
+/**
+ * Ce que l'écran déplie d'une source : son début, puis chaque passage qui porte un chiffre de la
+ * réponse et que ce début ne montre pas. Coupé net, l'extrait d'un long article s'arrêtait avant le
+ * taux cité (essai réel du 28 décembre 2026) : la personne ouvrait la preuve et n'y trouvait rien.
+ */
+export function extraitQuiProuve(
+  source: Pick<SourceDeLAssistant, "genre">,
+  lisible: string,
+  reponse: string,
+): string {
+  if (lisible.length <= DEBUT_MONTRE) return lisible;
+  const nombres = (texte: string) => chiffresDeLaSource({ genre: source.genre, titre: "", texte });
+  const coupe = lisible.lastIndexOf("\n", DEBUT_MONTRE);
+  const debut = lisible.slice(0, coupe > 0 ? coupe : DEBUT_MONTRE);
+  const lignes = lisible
+    .slice(debut.length)
+    .split("\n")
+    .filter((l) => l.trim() !== "");
+  const montres = new Set(nombres(debut));
+  const portes = lignes.map(nombres);
+  const retenues = new Set<number>();
+  let taille = debut.length;
+  for (const lectures of chiffresEcrits(reponse)) {
+    if (lectures.some((n) => montres.has(n))) continue;
+    const i = portes.findIndex((p) => porte(lectures, p));
+    if (i < 0) continue;
+    // La ligne d'avant et celle d'après : un article mis en page coupe ses phrases.
+    for (const j of [i, i - 1, i + 1]) {
+      const ligne = lignes[j];
+      if (ligne === undefined || retenues.has(j) || taille + ligne.length > EXTRAIT_MAX) continue;
+      retenues.add(j);
+      taille += ligne.length + 1;
+      for (const n of portes[j]!) montres.add(n);
+    }
+  }
+  let extrait = debut;
+  let precedente = -1;
+  for (const j of [...retenues].sort((a, b) => a - b)) {
+    extrait += `${j === precedente + 1 ? "" : "\n[…]"}\n${lignes[j]}`;
+    precedente = j;
+  }
+  return precedente === lignes.length - 1 ? extrait : `${extrait}\n[…]`;
+}
 
 /**
  * Les phrases d'un texte, séparateurs compris (recollées, elles rendent le
@@ -717,7 +767,8 @@ export class GardeDesChiffres {
   /** Les sources effectivement citées ou portant un chiffre de la réponse. */
   sourcesCitees(): SourceConnue[] {
     const citees = [...this.citees.values()];
-    if (!this.internetConsulte || citees.some((s) => s.genre === "web")) return citees;
+    if (!this.internetConsulte) return [...citees, ...this.sourcesDesPetitsChiffres(citees)];
+    if (citees.some((s) => s.genre === "web")) return citees;
     /*
      * Une recherche a nourri la réponse, mais le modèle n'a posé aucune
      * citation (essai réel du 11 novembre 2026 : il écrivait les adresses
@@ -732,6 +783,44 @@ export class GardeDesChiffres {
     });
     const pages = nommees.length > 0 ? nommees : this.pagesTrouvees;
     return [...citees, ...pages.slice(0, PAGES_MONTREES)];
+  }
+
+  /**
+   * Un compte ou une date (« 6 pièces sur 8 », « le 12 décembre ») ne retient pas une phrase, donc ne
+   * désignait aucune source : la personne lisait un chiffre du dossier sans rien à ouvrir. On ajoute
+   * la source du dossier qui le porte, seulement si tous les chiffres de la phrase s'y retrouvent :
+   * un « 3 étapes » ne va pas chercher une pièce au hasard.
+   */
+  private sourcesDesPetitsChiffres(citees: readonly SourceConnue[]): SourceConnue[] {
+    const dossier = this.sources
+      .filter((s) => !ECRITS_AILLEURS.has(s.genre))
+      .map((source) => ({ source, nombres: chiffresDeLaSource(source) }));
+    if (dossier.length === 0) return [];
+    const connus = new Set(citees.flatMap(chiffresDeLaSource));
+    const cles = new Set(citees.map((s) => s.cle));
+    const ajoutees: SourceConnue[] = [];
+    for (const phrase of phrasesDe(this.emis)) {
+      let restent = chiffresEcrits(sansFormules(phrase)).filter(
+        (n) => !this.ditParLaPersonne(n) && !porte(n, { includes: (x) => connus.has(x) }),
+      );
+      const choisies: typeof dossier = [];
+      while (restent.length > 0) {
+        const portees = (d: (typeof dossier)[number]) =>
+          restent.filter((n) => porte(n, d.nombres)).length;
+        const meilleure = dossier.reduce((a, b) => (portees(b) > portees(a) ? b : a));
+        if (portees(meilleure) === 0) break;
+        choisies.push(meilleure);
+        restent = restent.filter((n) => !porte(n, meilleure.nombres));
+      }
+      if (restent.length > 0) continue;
+      for (const { source, nombres } of choisies) {
+        for (const n of nombres) connus.add(n);
+        if (cles.has(source.cle)) continue;
+        cles.add(source.cle);
+        ajoutees.push(source);
+      }
+    }
+    return ajoutees;
   }
 
   retirees(): string[] {

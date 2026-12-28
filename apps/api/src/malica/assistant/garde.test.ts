@@ -8,10 +8,12 @@ import { Assembleur, lireLeFluxSSE, type EvenementClaude } from "./claude-flux.t
 import {
   chiffresDe,
   chiffresDeLaSource,
+  extraitQuiProuve,
   GardeDesChiffres,
   phrasesDe,
   type SourceConnue,
 } from "./garde.ts";
+import { consigne, identifiant } from "./outils-commun.ts";
 
 const source = (cle: string, texte: string, titre = cle): SourceConnue => ({
   cle,
@@ -673,5 +675,61 @@ describe("la marque ne couvre qu'un taux ou une durée (revue de la PR #352)", (
     const g = new GardeDesChiffres("Bonjour");
     g.taire(["afficher_visuel"]);
     assert.equal(g.jugerTout("J'appelle afficher\\_visuel. Voici.").aEmettre, "Voici.");
+  });
+});
+
+describe("la preuve que la personne ouvre", () => {
+  const long = [
+    "Article d'essai.",
+    ...Array.from({ length: 80 }, () => "Un alinéa qui ne fixe aucun chiffre."),
+    "Pour les activités de la liste,",
+    "le taux est de 37 %,",
+    "sauf exception.",
+    ...Array.from({ length: 80 }, () => "Un autre alinéa sans chiffre."),
+    "Le minimum est de 640 dinars.",
+  ].join("\n");
+
+  it("montre le passage qui porte le chiffre, même loin dans le texte, avec ses voisins", () => {
+    const e = extraitQuiProuve(
+      { genre: "article" },
+      long,
+      "Le taux est de 37 %, au moins 640 dinars.",
+    );
+    assert.ok(e.startsWith("Article d'essai."));
+    assert.ok(
+      e.includes("[…]\nPour les activités de la liste,\nle taux est de 37 %,\nsauf exception."),
+      e,
+    );
+    assert.ok(e.endsWith("Le minimum est de 640 dinars."), e);
+    assert.ok(e.length < long.length);
+  });
+
+  it("n'invente rien : un chiffre absent du texte n'ajoute aucun passage", () => {
+    const e = extraitQuiProuve({ genre: "article" }, long, "Le taux est de 38 %.");
+    assert.ok(!e.includes("37") && !e.includes("640"));
+    assert.equal(extraitQuiProuve({ genre: "article" }, "Court : 5 %.", "9 %"), "Court : 5 %.");
+  });
+});
+
+describe("un compte ou une date montre aussi sa source", () => {
+  const dire = (phrase: string) => {
+    const g = new GardeDesChiffres("Combien ?", { marques_liantes: ["%"], entier_liant_des: 1000 });
+    g.ajouterSource(source("liste", "Pièces trouvées : 6. Dans le dossier : 8."));
+    g.ajouterSource(source("piece", "Date : 2026-12-12"));
+    g.ouvrirBloc();
+    const dit = g.recevoirTexte(phrase) + g.fermerBloc().aEmettre;
+    assert.equal(dit, phrase, "la phrase part telle quelle");
+    return g.sourcesCitees().map((s) => s.cle);
+  };
+  it("la source qui porte tous les chiffres de la phrase s'ouvre", () => {
+    assert.deepEqual(dire("6 pièces attendent, sur 8."), ["liste"]);
+    assert.deepEqual(dire("Il y en a 6, dont une du 12."), ["liste", "piece"]);
+  });
+  it("les chiffres d'un identifiant ou d'une consigne ne prouvent rien", () => {
+    const s = source("p", `${identifiant("6-41")}\n${consigne("dis-le en 3 mots.")}\nTotal : 8`);
+    assert.deepEqual(chiffresDeLaSource({ ...s, titre: "" }), ["8"]);
+  });
+  it("un chiffre que rien ne porte ne va chercher aucune source au hasard", () => {
+    assert.deepEqual(dire("Voici 3 conseils pour 8 personnes."), []);
   });
 });

@@ -21,6 +21,12 @@ export interface CalculRendu {
   valeur: string;
   /** Les nombres écrits dans l'opération, point décimal, sans zéro inutile. */
   operandes: string[];
+  /**
+   * Chaque opération élémentaire, dans l'ordre où le moteur l'a faite, avec son
+   * résultat exact. Une étape se dit à la personne (« 1,25 % × 3 = 3,75 % ») sans
+   * être recalculée de tête.
+   */
+  etapes: string[];
 }
 
 const LONGUEUR_MAX = 300;
@@ -38,6 +44,7 @@ export function evaluerLeCalcul(expression: string, decimales = 6): CalculRendu 
     .replace(/≤/g, "<=");
   const D = Decimal.clone({ precision: 40, rounding: Decimal.ROUND_HALF_UP });
   const operandes: string[] = [];
+  const etapes: string[] = [];
   let i = 0;
   const blancs = () => {
     while (i < texte.length && /\s/.test(texte[i]!)) i += 1;
@@ -63,14 +70,19 @@ export function evaluerLeCalcul(expression: string, decimales = 6): CalculRendu 
       i += signe.length;
       const ordre = a.cmp(somme());
       attendre(";");
+      const avantAlors = etapes.length;
       const alors = somme();
       attendre(";");
+      const avantSinon = etapes.length;
       const sinon = somme();
       attendre(")");
       const vrai =
         (ordre === 0 && signe.includes("=")) ||
         (ordre > 0 && signe.startsWith(">")) ||
         (ordre < 0 && signe.startsWith("<"));
+      // La branche écartée ne laisse aucune étape : ce qu'elle a calculé ne s'applique pas.
+      if (vrai) etapes.splice(avantSinon);
+      else etapes.splice(avantAlors, avantSinon - avantAlors);
       return vrai ? alors : sinon;
     }
     const valeurs = [somme()];
@@ -120,6 +132,7 @@ export function evaluerLeCalcul(expression: string, decimales = 6): CalculRendu 
       const d = facteur();
       if (c === "/" && d.isZero()) throw new Error("calcul.division_par_zero");
       v = c === "*" ? v.mul(d) : v.div(d);
+      etapes.push(v.toDecimalPlaces(decimales).toString());
     }
   };
   const somme = (): Decimal => {
@@ -131,6 +144,7 @@ export function evaluerLeCalcul(expression: string, decimales = 6): CalculRendu 
       i += 1;
       const d = produit();
       v = c === "+" ? v.add(d) : v.sub(d);
+      etapes.push(v.toDecimalPlaces(decimales).toString());
     }
   };
   const resultat = somme();
@@ -139,5 +153,6 @@ export function evaluerLeCalcul(expression: string, decimales = 6): CalculRendu 
   return {
     valeur: resultat.toDecimalPlaces(decimales).toString(),
     operandes: [...new Set(operandes)],
+    etapes: [...new Set(etapes)],
   };
 }

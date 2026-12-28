@@ -14,8 +14,8 @@
 # `conseil_fiscal` y cherche le droit par les mots et les liens : l'encodeur
 # s'appelle avec le jeton d'une machine de Google Cloud, que ce poste n'a pas.
 #
-# CE QU'ELLE COÛTE : PLAFOND 15 $ — l'épreuve s'arrête d'elle-même dès que la
-# dépense cumulée l'atteint (`--plafond 15`), au tarif d'`agents.model_pricing`.
+# CE QU'ELLE COÛTE : PLAFOND 3 $ — l'épreuve s'arrête d'elle-même dès que la
+# dépense cumulée l'atteint (`--plafond 3`), au tarif d'`agents.model_pricing`.
 
 name: Épreuve de l'assistant
 
@@ -130,7 +130,7 @@ jobs:
         shell: bash
         run: |
           node --experimental-strip-types apps/api/tests/real/assistant.ts \
-            --plafond 15 --sortie assistant.json --exiger | tee assistant.txt
+            --plafond 3 --sortie assistant.json --exiger | tee assistant.txt
           {
             echo "### Épreuve de l'assistant"
             echo '```'

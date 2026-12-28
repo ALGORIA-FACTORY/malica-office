@@ -131,6 +131,7 @@ export const DEFINITIONS: readonly DefinitionDOutil[] = [
       "son statut (photographiée, lue, proposée, comptabilisée, retournée par le cabinet) et si elle est partie au cabinet. " +
       "`a_traiter: true` ne rend que les pièces qui attendent un geste (pas encore lues, lues mais non transmises, retournées). " +
       "Le résultat commence par le décompte des pièces trouvées : donne-le tel quel. " +
+      'Ne compare jamais les montants toi-même : demande `tri: "montant"`, la première pièce est la plus grosse. ' +
       "Ne l'utilise pas pour le détail d'une pièce (prends piece_ouvrir) ni pour la TVA (prends tva_du_mois).",
     input_schema: {
       type: "object",
@@ -142,6 +143,18 @@ export const DEFINITIONS: readonly DefinitionDOutil[] = [
         },
         mois: { ...MOIS, description: "Le mois du document, AAAA-MM. Facultatif." },
         a_traiter: { type: "boolean", description: "Seulement ce qui attend un geste." },
+        envoyees: {
+          type: "boolean",
+          description:
+            "true : seulement les pièces envoyées au cabinet ; false : seulement les autres.",
+        },
+        tri: {
+          type: "string",
+          enum: ["date", "montant"],
+          description:
+            "« montant » : du plus gros au plus petit, pour « la plus grosse », « les plus chères ». " +
+            "« date », par défaut : de la plus récente à la plus ancienne.",
+        },
         limite: { type: "integer", minimum: 1, maximum: 20, description: "10 par défaut." },
       },
       additionalProperties: false,
@@ -280,6 +293,7 @@ export const DEFINITIONS: readonly DefinitionDOutil[] = [
     description:
       "Calcule une opération arithmétique, exactement : c'est le seul moyen de donner le résultat d'un " +
       "calcul (un pourcentage, une somme, une différence, un TTC à partir d'un HT et d'un taux DONNÉS). " +
+      "Un cumul de taux en est un, même quand aucun montant n'est connu : « 2 % * 4 + 5 % ». " +
       "Tu ne calcules jamais de tête. Écris l'opération avec des nombres et les signes + - * / ( ) % : " +
       "« 2450 * 17 / 100 », « 1200 * (1 + 19 %) ». Un plancher s'écrit max(a ; b), un plafond min(a ; b), " +
       "un seuil si(a >= b ; alors ; sinon), avec >, >=, < ou <= selon ce que dit le texte : « max(1000 ; 2 % * 30000) ». " +
@@ -666,17 +680,25 @@ function aTraiter(p: PieceDeLaListe): boolean {
   return p.status === "lue" && !p.transmiseLe;
 }
 
-function sourceDeLaPiece(p: PieceDeLaListe, r?: ReglementDUneFacture): SourceConnue {
+/** Le jour dans l'usage de la langue, puis tel que les outils l'attendent. */
+const dateLisible = (jour: string, locale: string): string =>
+  `${jourEnClair(jour, locale)} (${jour})`;
+
+function sourceDeLaPiece(
+  p: PieceDeLaListe,
+  locale: string,
+  r?: ReglementDUneFacture,
+): SourceConnue {
   const type = p.typeDeDocument ?? p.kind ?? "pièce";
-  const titre = `${p.emetteur ?? "Émetteur non lu"} — ${type}${p.dateDocument ? ` du ${p.dateDocument}` : ""}`;
+  const titre = `${p.emetteur ?? "Émetteur non lu"} — ${type}${p.dateDocument ? ` du ${jourEnClair(p.dateDocument, locale)}` : ""}`;
   const lignes = [
     identifiant(p.id),
     `Émetteur : ${p.emetteur ?? "non lu"}`,
     `Type : ${type}`,
-    `Date du document : ${p.dateDocument ?? "non lue"}`,
+    `Date du document : ${p.dateDocument ? dateLisible(p.dateDocument, locale) : "non lue"}`,
     `Total TTC lu : ${p.total ? `${p.total} ${p.devise ?? ""}`.trim() : "non lu"}`,
     `Statut : ${STATUTS[p.status] ?? p.status}`,
-    `Envoyée au cabinet : ${p.transmiseLe ? `oui, le ${p.transmiseLe.slice(0, 10)}` : "non"}`,
+    `Envoyée au cabinet : ${p.transmiseLe ? `oui, le ${dateLisible(p.transmiseLe.slice(0, 10), locale)}` : "non"}`,
   ];
   if (r?.numero) lignes.push(`Numéro : ${r.numero}`);
   if (r?.client) lignes.push(`Client : ${r.client}`);
@@ -697,6 +719,8 @@ const ChercherPieces = z.object({
     .regex(/^\d{4}-\d{2}$/)
     .optional(),
   a_traiter: z.boolean().optional(),
+  envoyees: z.boolean().optional(),
+  tri: z.enum(["date", "montant"]).optional(),
   limite: z.number().int().min(1).max(20).optional(),
 });
 
@@ -732,14 +756,31 @@ async function piecesChercher(ctx: ContexteDesOutils, brut: unknown): Promise<Re
     (p) =>
       (!mot || cherchable(p).includes(mot)) &&
       (!e.data.mois || (p.dateDocument ?? p.createdAt).startsWith(e.data.mois)) &&
-      (!e.data.a_traiter || aTraiter(p)),
+      (!e.data.a_traiter || aTraiter(p)) &&
+      (e.data.envoyees === undefined || Boolean(p.transmiseLe) === e.data.envoyees),
   );
+  // Le modèle compare mal des montants : la plus grosse pièce se cherche ici, sur toutes, pas sur les dix récentes.
+  const parMontant = e.data.tri === "montant";
+  if (parMontant)
+    trouvees.sort(
+      (a, b) =>
+        Number(b.total !== null) - Number(a.total !== null) ||
+        (a.devise ?? "").localeCompare(b.devise ?? "") ||
+        Number(b.total) - Number(a.total),
+    );
+  const devises = new Set(trouvees.filter((p) => p.total !== null).map((p) => p.devise ?? "?"));
   const limite = e.data.limite ?? 10;
   const rendues = trouvees.slice(0, limite);
   const critere = [
     e.data.texte ? `« ${e.data.texte} »` : null,
     e.data.mois ? `mois ${e.data.mois}` : null,
     e.data.a_traiter ? "à traiter" : null,
+    e.data.envoyees === undefined
+      ? null
+      : e.data.envoyees
+        ? "envoyées au cabinet"
+        : "pas envoyées au cabinet",
+    parMontant ? "du plus gros montant au plus petit" : null,
   ]
     .filter(Boolean)
     .join(", ");
@@ -751,15 +792,29 @@ async function piecesChercher(ctx: ContexteDesOutils, brut: unknown): Promise<Re
     texte:
       `Pièces trouvées : ${trouvees.length}` +
       (trouvees.length > rendues.length
-        ? ` (les ${rendues.length} plus récentes sont détaillées)`
+        ? ` (les ${rendues.length} ${parMontant ? "premières" : "plus récentes"} sont détaillées)`
         : "") +
       `.\nPièces dans le dossier : ${toutes.length}.` +
+      (trouvees.length > 0
+        ? `\nParmi les pièces trouvées : ${trouvees.filter((p) => p.transmiseLe).length} envoyées au cabinet, ` +
+          `${trouvees.filter((p) => !p.transmiseLe).length} pas envoyées, ` +
+          `${trouvees.filter((p) => p.total === null).length} sans total lu.`
+        : "") +
+      (parMontant && devises.size > 1
+        ? "\nPlusieurs devises : le classement se lit devise par devise, sans conversion."
+        : "") +
       (trouvees.length === 0 ? "\nAucune pièce ne correspond." : "") +
+      (trouvees.length === 0 && mot
+        ? `\n${consigne(
+            "ce mot n'a été cherché que dans l'émetteur, le client, le numéro et le type. Il peut figurer dans le libellé " +
+              "d'une écriture : lis ecritures_proposees avant de dire que rien n'existe.",
+          )}`
+        : "") +
       (perimetreDesPieces(regard) ? `\n${perimetreDesPieces(regard)}` : ""),
   };
   return {
     ok: true,
-    sources: [bilan, ...rendues.map((p) => sourceDeLaPiece(p, reperes.get(p.id)))],
+    sources: [bilan, ...rendues.map((p) => sourceDeLaPiece(p, ctx.locale, reperes.get(p.id)))],
   };
 }
 
@@ -798,6 +853,7 @@ async function pieceOuvrir(ctx: ContexteDesOutils, brut: unknown): Promise<Resul
     currency?: string;
     document_kind?: string;
     totals?: { base_ht?: string; vat?: string; ttc?: string };
+    other_charges?: Array<{ code?: string; label?: string; amount?: string }>;
     lines?: Array<{
       label?: string;
       tax_code?: string;
@@ -810,7 +866,7 @@ async function pieceOuvrir(ctx: ContexteDesOutils, brut: unknown): Promise<Resul
   const lignes: string[] = [
     identifiant(d.piece.id),
     `Statut : ${STATUTS[d.piece.status] ?? d.piece.status}`,
-    `Envoyée au cabinet : ${d.piece.transmiseLe ? `oui, le ${d.piece.transmiseLe.slice(0, 10)}` : "non"}`,
+    `Envoyée au cabinet : ${d.piece.transmiseLe ? `oui, le ${dateLisible(d.piece.transmiseLe.slice(0, 10), ctx.locale)}` : "non"}`,
   ];
   if (!x) {
     lignes.push(
@@ -822,7 +878,7 @@ async function pieceOuvrir(ctx: ContexteDesOutils, brut: unknown): Promise<Resul
     lignes.push(
       `Type : ${x.document_kind ?? d.piece.documentKind ?? "non établi"}`,
       `Émetteur lu : ${x.issuer ?? "non lu"}`,
-      `Date du document : ${x.document_date ?? "non lue"}`,
+      `Date du document : ${x.document_date ? dateLisible(x.document_date, ctx.locale) : "non lue"}`,
       `Devise : ${x.currency ?? "non lue"}`,
     );
     for (const [cle, valeur] of Object.entries(x.references ?? {}))
@@ -834,6 +890,19 @@ async function pieceOuvrir(ctx: ContexteDesOutils, brut: unknown): Promise<Resul
         `Total TTC : ${x.totals.ttc ?? "non lu"}`,
       );
     }
+    // Le timbre et les autres montants hors TVA : sans eux, le modèle voit un TTC qui ne
+    // tombe pas juste et explique l'écart de tête (essai réel du 28 décembre 2026).
+    const autres = x.other_charges ?? [];
+    for (const c of autres)
+      lignes.push(
+        `Autre montant compris dans le TTC, « ${c.label ?? c.code ?? "?"} » : ${c.amount ?? "non lu"}`,
+      );
+    lignes.push(
+      ...compositionDuTtc(
+        x.totals,
+        autres.map((c) => c.amount),
+      ),
+    );
     for (const l of x.lines ?? []) {
       lignes.push(
         `Ligne « ${l.label ?? ""} » — code ${l.tax_code ?? "?"} : HT ${l.base_ht ?? "?"}, TVA ${l.vat_amount ?? "?"}, TTC ${l.ttc ?? "?"}`,
@@ -852,6 +921,26 @@ async function pieceOuvrir(ctx: ContexteDesOutils, brut: unknown): Promise<Resul
       },
     ],
   };
+}
+
+/** De quoi le TTC est fait, vérifié par le moteur : le modèle n'a aucun écart à calculer. */
+function compositionDuTtc(
+  totaux: { base_ht?: string; vat?: string; ttc?: string } | undefined,
+  autres: ReadonlyArray<string | undefined>,
+): string[] {
+  const termes = [totaux?.base_ht, totaux?.vat, ...autres];
+  if (!totaux?.ttc || termes.some((t) => !t)) return [];
+  try {
+    const { valeur } = evaluerLeCalcul(`${totaux.ttc} - (${termes.join(" + ")})`);
+    const parts = autres.length > 0 ? "HT + TVA + autres montants" : "HT + TVA";
+    return [
+      valeur === "0"
+        ? `Composition du TTC : ${parts} = TTC, sans écart.`
+        : `Composition du TTC : écart de ${valeur} entre le TTC et ${parts}. La pièce lue ne l'explique pas : dis-le, n'en suppose pas la cause.`,
+    ];
+  } catch {
+    return [];
+  }
 }
 
 /** Un taux décimal écrit aussi en pourcentage : « 0.19 » se dit « 19 % ». */
@@ -1464,6 +1553,10 @@ const ECHEANCES_EN_RETARD = 8;
 const ECHEANCES_A_VENIR = 10;
 const ECHEANCES_FAITES = 6;
 
+/** « novembre 2026 (2026-11) » ; une année ou un trimestre reste tel quel. */
+const periodeEnClair = (periode: string, locale: string): string =>
+  /^\d{4}-\d{2}$/.test(periode) ? `${moisEnClair(periode, locale)} (${periode})` : periode;
+
 async function echeancesFiscales(ctx: ContexteDesOutils, brut: unknown): Promise<ResultatDOutil> {
   const toutes = (brut as { toutes?: unknown } | null)?.toutes === true;
   const liste = await ctx.api.rpc<Echeance[]>("collab", "echeances", [[ctx.tenantId], ctx.locale]);
@@ -1482,7 +1575,7 @@ async function echeancesFiscales(ctx: ContexteDesOutils, brut: unknown): Promise
   ].sort(parDate);
   const lignes = retenues.map(
     (e) =>
-      `- ${e.label}${e.period ? ` (période ${e.period})` : ""} : date limite ${e.dueDate}, ` +
+      `- ${e.label}${e.period ? ` (période ${periodeEnClair(e.period, ctx.locale)})` : ""} : date limite ${jourEnClair(e.dueDate, ctx.locale)} (${e.dueDate}), ` +
       `${e.status === "fait" ? "faite" : e.dueDate < ctx.aujourdhui ? "EN RETARD" : "à faire"}` +
       (e.article || e.texteSource
         ? ` — fondement : ${[e.texteSource, e.article].filter(Boolean).join(", ")}`
@@ -1697,7 +1790,7 @@ async function conseilFiscal(ctx: ContexteDesOutils, brut: unknown): Promise<Res
     texte: t.texte,
   }));
   // L'article qui répond le mieux n'a pas de version connue ce jour-là ; les autres textes, si.
-  if (r.refus && textes.length > 0) {
+  if (r.refus && r.horsCorpus && textes.length > 0) {
     return {
       ok: true,
       coutUsd: r.coutUsd,
@@ -1733,8 +1826,14 @@ async function conseilFiscal(ctx: ContexteDesOutils, brut: unknown): Promise<Res
           objetId: null,
           article: null,
           texte:
-            `Les textes du corpus fiscal tunisien ne répondent pas à cette question (à la date du ${r.enVigueurAu}). ` +
-            `Réponse du conseil cité : ${r.reponse}\n` +
+            (textes.length > 0
+              ? // Une première lecture n'a pas suffi : les textes trouvés suivent, à lire avant de conclure au silence.
+                `Une première lecture n'a pas trouvé la réponse à la date du ${r.enVigueurAu}. Les textes trouvés suivent : lis-les. ` +
+                "Si l'un d'eux porte la règle, réponds avec lui, en le citant, et n'écris pas que tu ne l'as pas trouvée. " +
+                "Si la question vise une autre date ou un autre sujet que ces textes, consulte de nouveau avec la bonne date ou d'autres mots. " +
+                "Si aucun ne répond : "
+              : `Les textes du corpus fiscal tunisien ne répondent pas à cette question (à la date du ${r.enVigueurAu}). ` +
+                `Réponse du conseil cité : ${r.reponse}\n`) +
             (ctx.repondreSansTexte
               ? "Réponds quand même à la personne, dans la langue de sa question, du premier au dernier mot. Dis d'abord, en une phrase, que tu n'as pas trouvé ce point dans les textes. " +
                 "Puis explique la règle telle que tu la connais de façon générale : le principe, à qui il s'applique, ce qu'il faut faire. " +
@@ -1743,6 +1842,7 @@ async function conseilFiscal(ctx: ContexteDesOutils, brut: unknown): Promise<Res
                 "N'écris pas toi-même la marque ni l'annonce de l'envoi au comptable : elles sont ajoutées pour toi."
               : "Rapporte-le honnêtement, sans ajouter de règle de mémoire."),
         },
+        ...textes,
       ],
     };
   }
@@ -1784,7 +1884,8 @@ async function conseilFiscal(ctx: ContexteDesOutils, brut: unknown): Promise<Res
     ok: true,
     coutUsd: r.coutUsd,
     mention: r.mention,
-    sources: [synthese, ...parTexte.values()],
+    // Les textes d'abord : le chiffre d'une réponse s'attache à l'article, pas à sa synthèse.
+    sources: [...parTexte.values(), synthese],
   };
 }
 
@@ -1873,7 +1974,7 @@ async function texteOuvrir(ctx: ContexteDesOutils, brut: unknown): Promise<Resul
   // Une date postérieure au jour demandé : le texte existe, il ne s'applique pas encore.
   const aVenir = p.validFrom !== null && p.validFrom > jour;
   const enTete =
-    `${p.corpus} art. ${p.numero}, version du ${p.validFrom ?? "?"}` +
+    `${p.corpus} art. ${p.numero}, version du ${p.validFrom ? `${jourEnClair(p.validFrom, ctx.locale)} (${p.validFrom})` : "?"}` +
     `${p.validTo ? ` au ${p.validTo}` : ""}, texte en ${p.langue}, lecture ${p.provenance}` +
     `${aVenir ? " — À VENIR : pas encore applicable au jour demandé" : ""}` +
     `${parties > 1 ? ` — partie ${rendue} sur ${parties}` : ""}`;
@@ -1948,6 +2049,13 @@ async function calculer(ctx: ContexteDesOutils, brut: unknown): Promise<Resultat
     );
   }
   const enClair = (n: string) => n.replace(".", ",");
+  // Une opération sur des pourcentages rend un taux : il se dit « 6,75 % », jamais « 0,0675 ».
+  const dit = (n: string) => {
+    const v = Number(n);
+    if (!expression.includes("%") || v === 0 || Math.abs(v) >= 1) return enClair(n);
+    return `${enClair(evaluerLeCalcul(`${n} * 100`).valeur)} % (${enClair(n)})`;
+  };
+  const etapes = rendu.etapes.filter((n) => n !== rendu.valeur);
   return {
     ok: true,
     sources: [
@@ -1956,8 +2064,10 @@ async function calculer(ctx: ContexteDesOutils, brut: unknown): Promise<Resultat
         genre: "calcul",
         titre: message(ctx.locale, "pme.assistant.source.calcul"),
         objetId: null,
-        texte: `Opération : ${expression}\nRésultat exact : ${enClair(rendu.valeur)}`,
-        extrait: `${expression} = ${enClair(rendu.valeur)}`,
+        texte:
+          `Opération : ${expression}\nRésultat exact : ${dit(rendu.valeur)}` +
+          (etapes.length > 0 ? `\nRésultats intermédiaires : ${etapes.map(dit).join(" ; ")}` : ""),
+        extrait: `${expression} = ${dit(rendu.valeur)}`,
       },
     ],
   };

@@ -471,6 +471,43 @@ describe("ce qui identifie une personne ne part pas au modèle", () => {
     assert.doesNotMatch(lisibleParLaPersonne(t), /Consigne|pour les outils/);
   });
 
+  it("une pièce ouverte dit de quoi son TTC est fait, et ne laisse aucun écart à deviner", async () => {
+    const ID = "aaaaaaaa-0000-4000-8000-000000000004";
+    const ouvrir = (ttc: string) =>
+      lire(
+        contexte({
+          "capture.dossier": {
+            piece: { id: ID, tenantId: SOCIETE, status: "lue", documentKind: null, vis: "entite" },
+            extraction: {
+              contract: "extract.v1",
+              payload: {
+                totals: { base_ht: "200.000", vat: "38.000", ttc },
+                other_charges: [{ code: "DROIT", label: "Droit d'essai", amount: "1.000" }],
+              },
+              flags: null,
+            },
+          },
+        }).ctx,
+        "piece_ouvrir",
+        { piece_id: ID },
+      );
+    const juste = await ouvrir("239.000");
+    assert.match(juste, /« Droit d'essai » : 1\.000/);
+    assert.match(juste, /HT \+ TVA \+ autres montants = TTC, sans écart/);
+    assert.match(await ouvrir("241.500"), /écart de 2\.5 entre le TTC/);
+  });
+
+  it("un mot introuvable parmi les pièces renvoie aux écritures avant de conclure", async () => {
+    const { ctx } = contexte({
+      "capture.listAvecLecture": [piece("a", "facture_achat", "Alpha")],
+      "capture.reglementsDesFactures": [],
+    });
+    const rien = await lire(ctx, "pieces_chercher", { texte: "gardiennage" });
+    assert.match(rien, /lis ecritures_proposees avant de dire/);
+    assert.doesNotMatch(lisibleParLaPersonne(rien), /ecritures_proposees/);
+    assert.doesNotMatch(await lire(ctx, "pieces_chercher", { texte: "alpha" }), /ecritures_pro/);
+  });
+
   it("une pièce de l'espace personnel ne s'ouvre pas, même par son propriétaire", async () => {
     const ID = "aaaaaaaa-0000-4000-8000-000000000003";
     const { ctx, appels } = contexte({
@@ -846,6 +883,26 @@ describe("ventes_par_client", () => {
     const t = await lire(contexte(VENTES).ctx, "pieces_chercher", { texte: "sigma" });
     assert.match(t, /Pièces trouvées : 1/);
     assert.match(t, /Client : Sigma/);
+  });
+
+  it("pieces_chercher classe toutes les pièces par montant et ne garde que les envoyées", async () => {
+    const envoyee = { transmiseLe: "2026-10-06T08:00:00Z" };
+    const { ctx } = contexte({
+      "capture.listAvecLecture": [
+        piece("a", "facture_achat", "Petit", { total: "900.000", ...envoyee }),
+        piece("b", "facture_achat", "Gros", { total: "4999.000", ...envoyee }),
+        piece("c", "facture_achat", "Non lue", envoyee),
+        piece("d", "facture_achat", "Restée ici", { total: "9999.000" }),
+      ],
+    });
+    const t = await lire(ctx, "pieces_chercher", { envoyees: true, tri: "montant", limite: 1 });
+    assert.match(t, /Pièces trouvées : 3/);
+    assert.match(t, /3 envoyées au cabinet, 0 pas envoyées, 1 sans total lu/);
+    assert.match(t, /Émetteur : Gros/);
+    assert.doesNotMatch(t, /Petit|Restée ici/);
+    const reste = await lire(ctx, "pieces_chercher", { envoyees: false });
+    assert.match(reste, /Pièces trouvées : 1/);
+    assert.match(reste, /Restée ici/);
   });
 });
 

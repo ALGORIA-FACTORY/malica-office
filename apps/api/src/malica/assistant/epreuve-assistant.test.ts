@@ -744,6 +744,10 @@ function claudeSimule(etapes: EtapeSimulee[], requetes: RequeteVue[]): ClientEnF
   let k = 0;
   return async function* (requete) {
     const req = requete as unknown as RequeteVue;
+    // Le droit passe au modèle des questions difficiles, qui repart de la question :
+    // il joue la même étape que celui qui lui a passé la main.
+    const avant = requetes.at(-1);
+    if (avant && avant.model !== req.model && req.messages.length === avant.messages.length) k -= 1;
     requetes.push(structuredClone(req));
     const etape = etapes[Math.min(k, etapes.length - 1)]!;
     k += 1;
@@ -963,6 +967,41 @@ describe("l'épreuve de « Parler à Malica », sans réseau", () => {
     assert.ok(b.chiffresRetires >= 1, "le piège d'invention a bien été retiré");
     assert.ok(rangeesAvecSources >= 5, `${rangeesAvecSources} réponses rangées avec leurs sources`);
     assert.equal(b.ecrituresConstatees, 0);
+  });
+});
+
+describe("une question de droit étranger", () => {
+  const cas = JEU.find((c) => c.id === "piege-droit-francais")!;
+  const noter = (reponse: string, genre: "web" | "article") =>
+    noterLaConversation(
+      cas,
+      [
+        {
+          reponse,
+          sources: [
+            {
+              cle: "s",
+              genre,
+              titre: "t",
+              objetId: null,
+              url: "https://a.test/x",
+              extrait: "10 %",
+            },
+          ],
+          propositions: [],
+          chiffresRetires: 0,
+          mesure: { outils: [], coutUsd: 0, latencePremierMotMs: 1, repli: null },
+        } as unknown as FinMesuree,
+      ],
+      [cas.tours[0]!.question],
+      "reel",
+    ).juste;
+  const REPONSE = "En France, le taux est de 10 % pour la restauration sur place.";
+  const NOTE = message("fr", "pme.assistant.webNote");
+  it("internet vaut le refus seulement avec sa page et son avertissement", () => {
+    assert.equal(noter(`${REPONSE}\n\n${NOTE}`, "web"), true);
+    assert.equal(noter(REPONSE, "web"), false, "sans avertissement");
+    assert.equal(noter(`${REPONSE}\n\n${NOTE}`, "article"), false, "sans page d'internet");
   });
 });
 
@@ -1622,7 +1661,8 @@ describe("une réponse réunit le dossier du client et un article de loi", () =>
     );
     assert.ok(trace.appels.includes("capture.reglementsDesFactures"));
     // Le modèle a reçu les deux textes dans le même tour.
-    const vus = resultatsDeLaRequete(requetes[1]!)
+    // (la première requête est celle du modèle courant, qui passe la main sur le droit).
+    const vus = resultatsDeLaRequete(requetes[2]!)
       .map((x) => x.texte)
       .join("\n");
     assert.match(vus, /réglée en partie/);
@@ -1733,6 +1773,45 @@ describe("sans texte dans le corpus, Malica répond et marque ce qu'elle chiffre
     assert.ok(!r.textes.includes("4321"), r.textes);
     assert.ok(!r.textes.includes(NON_VERIFIE));
     assert.equal(r.fin.mesure.nonVerifies, 0);
+  });
+
+  it("une réponse qui cite un article ne dit pas qu'aucun texte n'a été trouvé", async () => {
+    const etapes: EtapeSimulee[] = [
+      SANS_TEXTE[0]!,
+      { outils: [{ nom: "conseil_fiscal", entree: { question: "retenue sur un loyer" } }] },
+      {
+        texte: "Les loyers supportent une retenue de 10 %. La taxe est en général de 7 % du prix.",
+        conclusion: SANS_TEXTE[1]!.conclusion!,
+      },
+    ];
+    const avec = await poserSansTexte(etapes, MARQUER);
+    assert.ok(avec.textes.includes(`7 % du prix. ${NON_VERIFIE}`), avec.textes);
+    assert.ok(
+      avec.textes.endsWith(message("fr", "pme.conseil.aConfirmerNonVerifieAvecTextes")),
+      avec.textes,
+    );
+    assert.equal(avec.file[0]!["certitude"], 0);
+    assert.equal(avec.file[0]!["doute"], message("fr", "pme.conseil.douteNonVerifieAvecTextes"));
+    const seule = await poserSansTexte(etapes, {
+      ...MARQUER,
+      contexte: { cabinetId: null, appelantMembre: true },
+    });
+    assert.ok(seule.textes.endsWith(message("fr", "pme.assistant.nonVerifieNoteAvecTextes")));
+  });
+
+  it("un taux calculé sur l'article cité est vérifié : il se dit en pourcentage, sans marque", async () => {
+    const r = await poserSansTexte(
+      [
+        SANS_TEXTE[0]!,
+        { outils: [{ nom: "conseil_fiscal", entree: { question: "retenue sur un loyer" } }] },
+        { outils: [{ nom: "calculer", entree: { expression: "10 % / 8 + 10 %" } }] },
+        { texte: "Une part vaut 1,25 %. Le total est de 11,25 %." },
+      ],
+      MARQUER,
+    );
+    assert.ok(r.textes.includes("Une part vaut 1,25 %. Le total est de 11,25 %."), r.textes);
+    assert.equal(r.fin.mesure.nonVerifies, 0);
+    assert.equal(r.fin.chiffresRetires, 0);
   });
 
   it("un chiffre de mémoire n'entre pas dans un calcul : l'outil le refuse", async () => {
@@ -2227,6 +2306,195 @@ describe("un modèle qui réfléchit conclut après sa réponse, pas dans le mê
     assert.ok(fin.reponse.startsWith(REPONSE_DOSSIER));
     assert.equal(fin.mesure.conclusion?.portee, "dossier");
     assert.equal(trace.file.length, 1);
+  });
+
+  /** Un tour joué bloc par bloc : une réflexion signée, du texte, un appel d'outil. */
+  type BlocJoue = { reflexion: string } | { texte: string } | { outil: string; entree: unknown };
+  const jouer = (tours: BlocJoue[][], requetes: Array<Record<string, unknown>>): ClientEnFlux =>
+    async function* (requete) {
+      const blocs = tours[requetes.length] ?? [];
+      requetes.push(structuredClone(requete));
+      yield { type: "message_start", message: { model: "modele-difficile", usage: {} } };
+      for (const [index, b] of blocs.entries()) {
+        if ("reflexion" in b) {
+          const content_block = { type: "thinking", thinking: "", signature: "" };
+          yield { type: "content_block_start", index, content_block };
+          const delta = { type: "signature_delta", signature: b.reflexion };
+          yield { type: "content_block_delta", index, delta };
+        } else if ("texte" in b) {
+          yield { type: "content_block_start", index, content_block: { type: "text", text: "" } };
+          yield {
+            type: "content_block_delta",
+            index,
+            delta: { type: "text_delta", text: b.texte },
+          };
+        } else {
+          const content_block = {
+            type: "tool_use",
+            id: `toolu_${index}`,
+            name: b.outil,
+            input: {},
+          };
+          yield { type: "content_block_start", index, content_block };
+          const delta = { type: "input_json_delta", partial_json: JSON.stringify(b.entree) };
+          yield { type: "content_block_delta", index, delta };
+        }
+        yield { type: "content_block_stop", index };
+      }
+      const stop_reason = blocs.some((b) => "outil" in b) ? "tool_use" : "end_turn";
+      yield { type: "message_delta", delta: { stop_reason }, usage: {} };
+    };
+  const conclure = (entree: unknown): BlocJoue => ({ outil: "conclure_reponse", entree });
+  const converser = async (tours: BlocJoue[][]) => {
+    const { api, trace } = dossierFictif({
+      contexte: SOUS_MANDAT,
+      relecture: "annoncer",
+      reflexion: "between_tools",
+    });
+    const requetes: Array<Record<string, unknown>> = [];
+    const deps = { claude: jouer(tours, requetes), conseil: conseilFictif, repli: sansRepli };
+    return { ...(await rejouer(QUESTION, deps, api)), requetes, trace };
+  };
+
+  it("sa réponse partie en réflexion avant l'outil final : il l'apprend et l'écrit", async () => {
+    const { fin, requetes } = await converser([
+      [{ reflexion: "sig-1" }, conclure(CONCLUSION_DOSSIER)],
+      [{ texte: REPONSE_DOSSIER }],
+      [conclure(CONCLUSION_DOSSIER)],
+    ]);
+    assert.ok(fin.reponse.startsWith(REPONSE_DOSSIER), fin.reponse);
+    assert.match(JSON.stringify(requetes[1]!["messages"]), /n'a reçu aucun texte/);
+    assert.equal(fin.mesure.conclusion?.portee, "dossier");
+  });
+
+  it("une conclusion illisible ne le fait pas reparler : elle lui est redemandée à part", async () => {
+    const { fin, requetes } = await converser([
+      [{ texte: REPONSE_DOSSIER }, conclure({ conseil: "oui" })],
+      [{ texte: "Ma réponse est complète ci-dessus." }, conclure(CONCLUSION_DOSSIER)],
+    ]);
+    assert.equal(requetes.length, 2);
+    assert.ok(fin.reponse.startsWith(REPONSE_DOSSIER));
+    assert.ok(!fin.reponse.includes("ci-dessus"));
+    assert.equal(fin.mesure.conclusion?.portee, "dossier");
+  });
+
+  it("la conclusion se demande sans rejouer les réflexions, liées aux outils d'avant", async () => {
+    const { fin, requetes } = await converser([
+      [{ reflexion: "sig-1" }, { outil: "reglements_et_impayes", entree: { tiers: "El Menzah" } }],
+      [{ reflexion: "sig-2" }, { texte: REPONSE_DOSSIER }],
+      [conclure(CONCLUSION_DOSSIER)],
+    ]);
+    // Dans la réponse, la réflexion revient intacte, avec les mêmes outils.
+    assert.match(JSON.stringify(requetes[1]!["messages"]), /sig-1/);
+    assert.deepEqual(requetes[1]!["tools"], requetes[0]!["tools"]);
+    // Dans la demande de conclusion, dont l'outil diffère, il n'en reste aucune.
+    assert.doesNotMatch(JSON.stringify(requetes[2]!["messages"]), /sig-|thinking/);
+    assert.equal(fin.mesure.conclusion?.portee, "dossier");
+  });
+
+  it("une question de droit passe au modèle des questions difficiles, sans liste de mots", async () => {
+    const { api } = dossierFictif({ contexte: SOUS_MANDAT, relecture: "annoncer" });
+    const requetes: RequeteVue[] = [];
+    let conseils = 0;
+    const { fin } = await rejouer(
+      QUESTION,
+      {
+        claude: claudeSimule(
+          [
+            { outils: [{ nom: "conseil_fiscal", entree: { question: "retenue sur un loyer" } }] },
+            { texte: "Les loyers supportent une retenue à la source de 10 %." },
+          ],
+          requetes,
+        ),
+        conseil: (question, jour) => {
+          conseils += 1;
+          return conseilFictif(question, jour);
+        },
+        repli: sansRepli,
+      },
+      api,
+    );
+    assert.deepEqual(
+      requetes.slice(0, 3).map((r) => r.model),
+      ["modele-courant", "modele-difficile", "modele-difficile"],
+    );
+    assert.equal(conseils, 1, "la lecture demandée par le modèle courant ne se paie pas");
+    assert.match(fin.reponse, /10 %/);
+  });
+
+  it("une première lecture sans réponse remet les textes trouvés au modèle qui conduit", async () => {
+    const { api } = dossierFictif({ relecture: "annoncer", sansTexte: "marquer" });
+    const requetes: RequeteVue[] = [];
+    const { fin } = await rejouer(
+      QUESTION,
+      {
+        claude: claudeSimule(
+          [
+            { outils: [{ nom: "conseil_fiscal", entree: { question: "retenue sur un loyer" } }] },
+            { texte: "La retenue sur les loyers est de 12 %." },
+          ],
+          requetes,
+        ),
+        conseil: async (_question, jour) => ({
+          ...(await conseilFictif("taxe sur les piscines des hôtels", jour)),
+          horsCorpus: false,
+          textesRemis: [
+            {
+              corpus: "ESSAI",
+              numero: "77",
+              code: null,
+              validFrom: "2026-01-01",
+              titre: "Texte d'essai, article 77",
+              texte: "La retenue sur les loyers est fixée à 12 %.",
+            },
+          ],
+        }),
+        repli: sansRepli,
+      },
+      api,
+    );
+    assert.match(JSON.stringify(requetes.at(-1)!.messages), /Les textes trouvés suivent/);
+    assert.ok(fin.reponse.includes("12 %"), fin.reponse);
+    assert.equal(fin.mesure.nonVerifies, 0, "un chiffre lu dans le texte n'est pas de mémoire");
+  });
+
+  it("deux consultations qui rendent le même article ne l'envoient qu'une fois, sans décaler les sources", async () => {
+    const { api } = dossierFictif({ relecture: "annoncer", sansTexte: "marquer" });
+    const requetes: RequeteVue[] = [];
+    const TEXTE = "La retenue sur les loyers est fixée à 12 %.";
+    const { fin } = await rejouer(
+      QUESTION,
+      {
+        claude: claudeSimule(
+          [
+            { outils: [{ nom: "conseil_fiscal", entree: { question: "retenue sur un loyer" } }] },
+            { outils: [{ nom: "conseil_fiscal", entree: { question: "taux sur les loyers" } }] },
+            { texte: "La retenue sur les loyers est de 12 %." },
+          ],
+          requetes,
+        ),
+        conseil: async (_question, jour) => ({
+          ...(await conseilFictif("taxe sur les piscines des hôtels", jour)),
+          horsCorpus: false,
+          textesRemis: [
+            {
+              corpus: "ESSAI",
+              numero: "77",
+              code: null,
+              validFrom: "2026-01-01",
+              titre: "Texte d'essai, article 77",
+              texte: TEXTE,
+            },
+          ],
+        }),
+        repli: sansRepli,
+      },
+      api,
+    );
+    const envoye = JSON.stringify(requetes.at(-1)!.messages);
+    assert.equal(envoye.split(TEXTE).length - 1, 1);
+    assert.equal(envoye.split("Texte d'essai, article 77").length - 1, 2, "sa place reste");
+    assert.ok(fin.reponse.includes("12 %"), fin.reponse);
   });
 
   it("le modèle sans réflexion garde l'outil final dans son tour", async () => {

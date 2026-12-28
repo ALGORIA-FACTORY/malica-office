@@ -1592,10 +1592,14 @@ export const en: Dict = {
   "cab.journal.conseil.ecarte": "Advice question set aside",
   "pme.conseil.relecture":
     "Your accountant is reviewing my answer: I will pass it on as soon as they have validated it.",
+  "pme.conseil.douteNonVerifieAvecTextes":
+    "The cited texts do not carry the figures marked “unverified”: they come from the model's memory.",
   "pme.conseil.douteNonVerifie":
     "Answer given with no text found in the corpus: the figures marked “unverified” come from the model's memory.",
   "pme.conseil.aConfirmer":
     "To be confirmed by your accounting team: I am sending them this answer, and they will confirm, correct or dismiss it.",
+  "pme.conseil.aConfirmerNonVerifieAvecTextes":
+    "What is marked “unverified” is not in the texts I cite: it comes from my general knowledge. The rest of the answer relies on those texts. I am sending this answer to your accounting team, who will confirm, correct or dismiss it.",
   "pme.conseil.aConfirmerNonVerifie":
     "I did not find this point in the legal texts: what is marked “unverified” comes from my general knowledge. I am sending this answer to your accounting team, who will confirm, correct or dismiss it.",
   "pme.conseil.aConfirmerSansComptabilite":
@@ -1622,6 +1626,8 @@ export const en: Dict = {
   "pme.assistant.reprise": "The connection dropped: I am fetching my answer…",
   "pme.assistant.indisponible": "I couldn't answer right now. Please try again in a moment.",
   "pme.assistant.nonVerifie": "_(unverified)_",
+  "pme.assistant.nonVerifieNoteAvecTextes":
+    "What is marked “unverified” is not in the texts I cite: it comes from my general knowledge. The rest of the answer relies on those texts. Do not apply it before your accounting team has confirmed it.",
   "pme.assistant.nonVerifieNote":
     "I did not find this point in the legal texts: what is marked “unverified” comes from my general knowledge. Do not apply it before your accounting team has confirmed it.",
   "pme.assistant.vide": "I found nothing reliable to answer. Could you clarify your question?",

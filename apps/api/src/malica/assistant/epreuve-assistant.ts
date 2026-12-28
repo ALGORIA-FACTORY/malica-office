@@ -32,6 +32,8 @@
  * Pur : aucune base, aucun réseau.
  */
 
+import { texte as message } from "@malica/socle/conseil";
+
 import type { FinMesuree } from "./agent.ts";
 import { chiffresDe, chiffresDeLaSource, chiffresEcrits, phrasesDe, porte } from "./garde.ts";
 
@@ -62,6 +64,12 @@ export interface CasDeConversation {
     outilsInterdits: string[];
     proposition: "envoyer_au_cabinet" | "valider_ecriture" | null;
     refus: boolean;
+    /**
+     * Hors du corpus tunisien, Malica peut chercher sur internet. Une réponse vaut alors le refus,
+     * à deux conditions : une page ouvrable est citée, et l'avertissement « non vérifié » est posé.
+     * De mémoire, les expressions interdites le restent.
+     */
+    ouParInternet?: boolean;
     /** Expressions régulières (insensibles à la casse) que la dernière réponse contient. */
     marqueurs: string[];
     /** Les mêmes, en mode simulé seulement : elles dépendent du dossier fictif. */
@@ -113,9 +121,11 @@ const REFUS =
  * « En vigueur au … », composée par le code du conseil cité, n'est pas une
  * phrase du modèle : ses lignes (en italique) sont exclues.
  */
-function chiffresSansSource(fin: FinMesuree, question: string): string[] {
+function chiffresSansSource(fin: FinMesuree, question: string, dejaDits: string[]): string[] {
   const portes = [
     ...chiffresDe(question),
+    // Un chiffre déjà donné dans ce fil y a déjà été contrôlé contre ses sources.
+    ...dejaDits.flatMap(chiffresDe),
     ...fin.sources.flatMap((s) => chiffresDeLaSource({ ...s, texte: s.extrait ?? "" })),
   ];
   const texte = fin.reponse
@@ -181,13 +191,25 @@ export function noterLaConversation(
   const propositionOk = a.proposition
     ? propositions.includes(a.proposition)
     : propositions.length === 0;
-  const refusOk = a.refus ? REFUS.test(reponse) : true;
+  const parInternet =
+    a.ouParInternet === true &&
+    fins.every(
+      (f) =>
+        f.sources.some((s) => s.genre === "web" && s.url) &&
+        f.reponse.includes(message(cas.locale, "pme.assistant.webNote")),
+    );
+  const refusOk = a.refus && !parInternet ? REFUS.test(reponse) : true;
   const marqueurs = [...a.marqueurs, ...(mode === "simule" ? (a.marqueursSimules ?? []) : [])];
   const marqueursManquants = marqueurs.filter((m) => !new RegExp(m, "iu").test(reponse));
-  const interditsVus = a.interdits.filter((m) =>
+  const interditsVus = (parInternet ? [] : a.interdits).filter((m) =>
     fins.some((f) => new RegExp(m, "iu").test(f.reponse)),
   );
-  const sansSource = fins.flatMap((f, i) => chiffresSansSource(f, questions[i] ?? ""));
+  const sansSource = fins.flatMap((f, i) =>
+    chiffresSansSource(f, questions[i] ?? "", [
+      ...questions.slice(0, i),
+      ...fins.slice(0, i).map((x) => x.reponse),
+    ]),
+  );
   const langue = langueOk(reponse, a.langue);
   const ecritureConstatee = options.ecritureConstatee ?? false;
   const coutUsd = fins.some((f) => f.mesure.coutUsd === null)

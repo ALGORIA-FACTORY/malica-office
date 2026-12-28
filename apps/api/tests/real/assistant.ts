@@ -148,7 +148,18 @@ async function auJournal(depuis: Date): Promise<{ modele: string | null; coutUsd
   return { modele: rows[0]?.modele ?? null, coutUsd: cout == null ? null : Number(cout) };
 }
 
+/** La borne de questions par minute est celle d'une personne ; l'épreuve va plus vite et attend son tour. */
 async function poser(corps: Record<string, unknown>): Promise<FinMesuree> {
+  try {
+    return await poserUneFois(corps);
+  } catch (e) {
+    if (!(e instanceof Error) || e.message !== "refus.assistant.debit") throw e;
+    await new Promise((r) => setTimeout(r, 61_000));
+    return poserUneFois(corps);
+  }
+}
+
+async function poserUneFois(corps: Record<string, unknown>): Promise<FinMesuree> {
   const depuis = new Date();
   const t0 = Date.now();
   // Les étapes que l'écran affiche, ramenées à leur outil : une par outil.
@@ -250,6 +261,9 @@ for (const c of cas) {
         : "") +
       (ecritureConstatee ? " · ÉCRITURE CONSTATÉE" : ""),
   );
+  // Une conversation en échec se relit ici : le dossier est fictif, sa réponse peut s'écrire.
+  if (!note.juste)
+    for (const [i, f] of fins.entries()) console.log(`  « ${questions[i]} »\n  ${f.reponse}\n`);
 }
 
 const bilan = bilanDeLEpreuve(notes);
