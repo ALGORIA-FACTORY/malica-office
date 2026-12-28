@@ -107,6 +107,16 @@ describe("une date d'opération hors de la période (P07)", () => {
 });
 
 describe("un relevé corrigé se rejuge", () => {
+  it("des totaux qui reprennent l'ancien solde se retrouvent : le relevé corrigé reste prouvé", () => {
+    const r = rejugerLeReleve(
+      lu().map((x) => (x.champ === "total_credits" ? { ...x, valeur: "1300000" } : x)),
+      S,
+    );
+    expect(statut(r, "total_credits")).toBe("prouve");
+    expect(statut(r, "total_debits")).toBe("prouve");
+    expect(statut(r, "solde_final")).toBe("prouve");
+  });
+
   it("tout se ferme : soldes et montants prouvés, la ligne redevient conforme", () => {
     const r = rejugerLeReleve(lu(), S);
     expect(statut(r, "solde_final")).toBe("prouve");
