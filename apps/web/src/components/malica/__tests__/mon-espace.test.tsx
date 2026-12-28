@@ -137,9 +137,14 @@ describe("Mon espace", () => {
       return true;
     });
   });
-  afterEach(() => cleanup());
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
 
   it("range les seules pièces personnelles par mois, avec leur compte", async () => {
+    // Un mois de l'année en cours se nomme sans son année : l'horloge reste dans celle des pièces.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-10-15T12:00:00Z") });
     const { container } = monter();
     await screen.findByText("pme.coffre.compte:3");
     const mois = [...container.querySelectorAll(".mois h2")].map((h) => h.textContent);
