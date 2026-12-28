@@ -1959,7 +1959,7 @@ async function texteOuvrir(ctx: ContexteDesOutils, brut: unknown): Promise<Resul
   // Une date postérieure au jour demandé : le texte existe, il ne s'applique pas encore.
   const aVenir = p.validFrom !== null && p.validFrom > jour;
   const enTete =
-    `${p.corpus} art. ${p.numero}, version du ${p.validFrom ?? "?"}` +
+    `${p.corpus} art. ${p.numero}, version du ${p.validFrom ? `${jourEnClair(p.validFrom, ctx.locale)} (${p.validFrom})` : "?"}` +
     `${p.validTo ? ` au ${p.validTo}` : ""}, texte en ${p.langue}, lecture ${p.provenance}` +
     `${aVenir ? " — À VENIR : pas encore applicable au jour demandé" : ""}` +
     `${parties > 1 ? ` — partie ${rendue} sur ${parties}` : ""}`;
