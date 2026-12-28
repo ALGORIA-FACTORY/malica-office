@@ -36,10 +36,12 @@ interface Crayon {
 
 /**
  * La saisie d'un champ ; `null` : il ne se tape pas (une case cochée, un code du référentiel). La
- * société ne corrige que montants, dates et textes ; la revue, tout ce qui s'écrit.
+ * société ne corrige que montants, dates et textes (adresses comprises) ; la revue, tout ce qui s'écrit.
  */
 function genreDuChamp(x: ValeurDeLaVue, enRevue: boolean): CaseACorriger["genre"] | null {
   if (x.type === "montant" || x.type === "date" || x.type === "texte") return x.type;
+  // Une adresse est un texte libre : un mot mal lu s'y corrige comme dans un nom.
+  if (x.type === "adresse") return "texte";
   if (!enRevue) return null;
   if (x.type === "booleen" || (x.type === "liste" && x.domaine)) return null;
   return "texte";

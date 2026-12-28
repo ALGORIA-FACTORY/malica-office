@@ -42,6 +42,18 @@
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
+/* Le crayon du titre, au bout du nom : le même bouton que celui d'une ligne. */
+[data-surface="pme"] [data-ecran="dossier"].fam .fam-titre {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+[data-surface="pme"] [data-ecran="dossier"].fam .fam-titre .f-crayon {
+  margin: 0;
+  border: 1px solid var(--dl);
+  background: var(--d0);
+}
 [data-surface="pme"] [data-ecran="dossier"].fam .fam-sous {
   margin: 0;
   font-size: 0.875rem;

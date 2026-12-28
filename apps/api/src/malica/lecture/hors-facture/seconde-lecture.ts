@@ -94,3 +94,21 @@ export function affirmesParLaSecondeSeule(
       .map(([code]) => code),
   );
 }
+
+const separe = (c: string): boolean => !/[\p{L}\p{N}]/u.test(c);
+const lettres = (t: string): string[] => [...t.normalize("NFC")].filter((c) => !separe(c));
+
+/**
+ * Un nom lu sur une ligne de points (« ALPHA.B.ETA ») ou coupé, et celui de la fiche du dossier : si
+ * les LETTRES sont les mêmes, dans le même ordre, c'est le même nom. Les lettres rendues sont celles
+ * de la pièce ; seuls les séparateurs (points, espaces) viennent de la fiche. `null` : un autre nom,
+ * que rien ne corrige.
+ */
+export function nomSelonLaFiche(lu: string, fiche: string): string | null {
+  const lues = lettres(lu);
+  const connues = lettres(fiche);
+  if (lues.length === 0 || lues.length !== connues.length) return null;
+  if (!lues.every((c, i) => comparable(c) === comparable(connues[i]!))) return null;
+  let i = 0;
+  return [...fiche.normalize("NFC")].map((c) => (separe(c) ? c : lues[i++])).join("");
+}

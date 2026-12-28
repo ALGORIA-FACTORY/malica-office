@@ -117,6 +117,7 @@ vi.mock("@/hooks/use-mon-acces", () => ({
 vi.mock("@/hooks/use-destination-de-l-envoi", () => ({
   useDestinationDeLEnvoi: () => ({ quiPour: (x: string) => `qui:${x}` }),
 }));
+vi.mock("@/hooks/use-decimales", () => ({ useDecimales: () => 3 }));
 vi.mock("@/hooks/use-revenir", () => ({ useRevenir: () => vi.fn() }));
 vi.mock("@/components/malica/document-view", () => ({ DocumentView: () => null }));
 vi.mock("@/components/malica/apercu-de-piece", () => ({ ApercuDePiece: () => null }));
@@ -257,6 +258,27 @@ describe("l'écran d'une pièce selon sa famille", () => {
     const html = rendre();
     expect(html).toContain("pme.famille.controle.pasTrouve");
     expect(html).toContain("<bdi>fiche.mf.illisible</bdi>");
+  });
+
+  it("le nom et l'adresse de la carte se corrigent au crayon, tant qu'elle n'est pas engagée", () => {
+    etat.vue = {
+      ...CARTE,
+      groupes: [
+        {
+          code: "titre",
+          valeurs: [v("raison_sociale", "texte", "SOC.I.ETE FICTIVE", { champ: "raison_sociale" })],
+        },
+        CARTE.groupes[1]!,
+        {
+          code: "titulaire",
+          valeurs: [v("adresse", "adresse", "1 RUE FICTIVE", { champ: "adresse" })],
+        },
+      ],
+    };
+    const crayons = (html: string) => html.split('class="f-crayon"').length - 1;
+    expect(crayons(rendre())).toBe(2);
+    etat.dossier = dossierDe({ status: "engagee" });
+    expect(crayons(rendre())).toBe(0);
   });
 
   it("la carte conforme ne propose aucune correction", () => {

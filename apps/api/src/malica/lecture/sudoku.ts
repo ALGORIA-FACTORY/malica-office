@@ -45,6 +45,7 @@ import {
 import {
   affirmesParLaSecondeSeule,
   lectureTypeeEchouee,
+  nomSelonLaFiche,
   secondeTypeeRetenue,
   type LectureTypee,
 } from "./hors-facture/seconde-lecture.ts";
@@ -2122,6 +2123,38 @@ function champsLusDeLaPieceTypee(
   };
 }
 
+/**
+ * Ce que la fiche du dossier dit des champs lus : le nom, lettre pour lettre (`nomSelonLaFiche`), et
+ * le matricule entier. Un nom coupé par des points imprimés reprend les séparateurs de la fiche ; une
+ * valeur qui en diffère reste telle qu'elle a été lue, et rien n'en est confirmé.
+ */
+function selonLaFiche(
+  lue: PieceTypee,
+  fiche: { readonly matricule: string | null; readonly raisonSociale: string },
+  { grille, regles }: Pick<ContexteDuSudoku, "grille" | "regles">,
+): { piece: PieceTypee; confirmes: ReadonlySet<string> } {
+  const inscrit = normaliserMatricule(fiche.matricule, regles.matricule).complet;
+  const confirmes = new Set<string>();
+  const champs = { ...lue.champs };
+  for (const { code, type, format_code: format } of grille.champs) {
+    const c = champs[code];
+    if (!c) continue;
+    if (type === "texte") {
+      const nom = nomSelonLaFiche(c.valeur, fiche.raisonSociale);
+      if (nom === null) continue;
+      champs[code] = { ...c, valeur: nom };
+      confirmes.add(code);
+    } else if (
+      inscrit !== null &&
+      format &&
+      format === regles.codeDuMatricule &&
+      normaliserMatricule(c.valeur, regles.matricule).complet === inscrit
+    )
+      confirmes.add(code);
+  }
+  return { piece: { ...lue, champs }, confirmes };
+}
+
 /* ================================================ LE MODE, PAR UN RÉGLAGE === */
 
 /** Le réglage qui branche le sudoku, et ses deux options (`ref.reglages_comptables`). */
@@ -2553,7 +2586,13 @@ export function creerLeSudoku(
   /** Les pièces lues sous une grille hors facture ; `sansType` : aucune grille ne les a reconnues. */
   const typees = new WeakMap<
     VisionRead,
-    { lue: LectureTypee; estUnReleve: boolean; ctx: ContexteDuSudokuBranche }
+    {
+      lue: LectureTypee;
+      estUnReleve: boolean;
+      ctx: ContexteDuSudokuBranche;
+      /** Les champs que la fiche du dossier confirme : son nom, son matricule. */
+      confirmes: ReadonlySet<string>;
+    }
   >();
   const sansType = new WeakSet<VisionRead>();
   /** Le matricule composé des cases relues de cette pièce, tel que la première lecture l'a posé. */
@@ -3240,7 +3279,10 @@ export function creerLeSudoku(
       const inscrits = lus.get(seconde);
       if (!apres || !inscrits || (avant === null && !sansType.has(premiere))) return false;
       if (!secondeTypeeRetenue(avant, apres.lue, apres.estUnReleve)) return false;
-      const seuls = affirmesParLaSecondeSeule(avant, apres.lue);
+      // Ce que la fiche du dossier confirme n'est plus la parole d'une seule IA.
+      const seuls = new Set(
+        [...affirmesParLaSecondeSeule(avant, apres.lue)].filter((c) => !apres.confirmes.has(c)),
+      );
       lus.set(seconde, {
         ...inscrits,
         champs: inscrits.champs.map((c) =>
@@ -3320,14 +3362,15 @@ export function creerLeSudoku(
             lecture,
             grilleTypee,
           );
-          const lue = lireLaPieceTypee(
-            typee.sortie,
-            typee.jetons,
+          const { piece: lue, confirmes } = selonLaFiche(
+            lireLaPieceTypee(typee.sortie, typee.jetons, typee.ctx, piece.devise.decimales, {
+              tronque: (lecture.pagesNonLues ?? 0) > 0,
+            }),
+            piece.dossier,
             typee.ctx,
-            piece.devise.decimales,
-            { tronque: (lecture.pagesNonLues ?? 0) > 0 },
           );
           typees.set(lecture, {
+            confirmes,
             lue: {
               grille: grilleTypee,
               piece: lue,

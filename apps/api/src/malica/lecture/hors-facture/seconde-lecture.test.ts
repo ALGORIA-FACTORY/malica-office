@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import type { PieceTypee } from "./lecture-typee.ts";
-import { secondeTypeeRetenue, type LectureTypee } from "./seconde-lecture.ts";
+import { nomSelonLaFiche, secondeTypeeRetenue, type LectureTypee } from "./seconde-lecture.ts";
 
 type Statut = PieceTypee["champs"][string]["statut"];
 
@@ -48,5 +48,20 @@ describe("la seconde lecture trouve le champ manquant", () => {
     const avant = { ...lecture({ numero: "1" }), attendus: ["nom", "numero"] };
     assert.equal(secondeTypeeRetenue(avant, lecture({ nom: "ALPHA", numero: "2" }), false), false);
     assert.ok(secondeTypeeRetenue(avant, lecture({ nom: "ALPHA", numero: "1" }), false));
+  });
+});
+
+describe("un nom lu avec des points imprimés se compare à la fiche", () => {
+  it("les mêmes lettres : celles de la pièce, les séparateurs de la fiche", () => {
+    assert.equal(nomSelonLaFiche("SOC.I.ETE ALPHA", "Societe Alpha"), "SOCIETE ALPHA");
+    assert.equal(nomSelonLaFiche("SOCIETEALPHA", "Société Alpha"), "SOCIETE ALPHA");
+    assert.equal(nomSelonLaFiche("ALPHA SARL", "Alpha S.A.R.L"), "ALPHA S.A.R.L");
+  });
+
+  it("une lettre de plus, de moins ou d'autre : rien ne se corrige", () => {
+    assert.equal(nomSelonLaFiche("SOC.I.ETE ALPHB", "Societe Alpha"), null);
+    assert.equal(nomSelonLaFiche("SOCIETE ALPH", "Societe Alpha"), null);
+    assert.equal(nomSelonLaFiche("...", "Societe Alpha"), null);
+    assert.equal(nomSelonLaFiche("ALPHA", ""), null);
   });
 });
