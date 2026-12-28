@@ -16,6 +16,7 @@ import { useEffect, useState } from "react";
 
 import { CadreConnexion } from "@/components/malica/cadre-connexion";
 import { AdresseAConfirmer } from "@/components/malica/AdresseAConfirmer";
+import { useCleDuSecret } from "@/hooks/use-lien-d-app";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { office } from "@/verticals/malica-office/composition";
@@ -34,7 +35,7 @@ export const Route = createFileRoute("/invitation")({
       { name: "robots", content: "noindex" },
     ],
   }),
-  component: Invitation,
+  component: InvitationDuLien,
 });
 
 /** Le jeton, le temps d'une session d'onglet : il survit à la création d'accès. */
@@ -63,6 +64,12 @@ function recupererJeton(): string | null {
   }
 }
 
+/** Un autre lien d'invitation reçu pendant que la page est ouverte la rouvre à neuf. */
+function InvitationDuLien() {
+  const cle = useCleDuSecret();
+  return <Invitation key={cle} lien={cle} />;
+}
+
 /**
  * La page que le contact ouvre depuis son lien.
  *
@@ -71,7 +78,7 @@ function recupererJeton(): string | null {
  * et un seul bouton. Accepté, le contact arrive dans son espace — vide, avec
  * un seul geste proposé : photographier sa première facture.
  */
-function Invitation() {
+function Invitation({ lien }: { lien: number }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -88,7 +95,7 @@ function Invitation() {
 
   const compte = useQuery({ queryKey: ["compte"], queryFn: () => office().auth.session() });
   const lue = useQuery({
-    queryKey: ["invitation-lue"],
+    queryKey: ["invitation-lue", lien],
     queryFn: () => office().identity.lireInvitationParLien(jeton!),
     enabled: Boolean(jeton && compte.data),
     retry: false,

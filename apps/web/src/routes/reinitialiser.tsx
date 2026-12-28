@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import { CadreConnexion } from "@/components/malica/cadre-connexion";
+import { useCleDuSecret } from "@/hooks/use-lien-d-app";
 import { useI18n } from "@/i18n";
 import { texteDeLEchecAuth } from "@/lib/echec-d-authentification";
 import { office } from "@/verticals/malica-office/composition";
@@ -23,8 +24,13 @@ export const Route = createFileRoute("/reinitialiser")({
       { name: "robots", content: "noindex" },
     ],
   }),
-  component: Reinitialiser,
+  component: ReinitialiserDuLien,
 });
+
+/** Un autre lien reçu pendant que la page est ouverte la rouvre à neuf. */
+function ReinitialiserDuLien() {
+  return <Reinitialiser key={useCleDuSecret()} />;
+}
 
 function Reinitialiser() {
   const { t, locale } = useI18n();

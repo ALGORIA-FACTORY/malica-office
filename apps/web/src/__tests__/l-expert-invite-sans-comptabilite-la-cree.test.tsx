@@ -35,6 +35,7 @@ vi.mock("@tanstack/react-router", () => ({
     </a>
   ),
   useNavigate: () => api.navigate,
+  useLocation: () => "",
 }));
 vi.mock("@/components/malica/cadre-connexion", () => ({
   CadreConnexion: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
