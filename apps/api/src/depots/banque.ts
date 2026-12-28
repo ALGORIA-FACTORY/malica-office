@@ -671,24 +671,24 @@ export const banque = {
          select ns, key, coalesce(max(value) filter (where locale = $1),
                                   max(value) filter (where locale = 'fr')) as libelle
            from ref_labels_v
-          where ns in ('famille_bancaire', 'nature_d_ecriture_bancaire', 'operation_bancaire')
           group by ns, key),
        choix as (
-         select famille_code, 'nature_d_ecriture_bancaire' as ns, rang, code, sens, mots,
-                frequente_pour, regle_factures
-           from ref.natures_d_ecriture_bancaire
+         select n.famille_code, l.libelle, n.rang, n.code, n.sens, n.mots, n.frequente_pour,
+                n.regle_factures
+           from ref.natures_d_ecriture_bancaire n
+           left join libelles l on l.ns = 'nature_d_ecriture_bancaire' and l.key = n.code
          union all
-         select famille_code, 'operation_bancaire', rang, code, sens, null, null, false
-           from ref.operations_bancaires)
+         select o.famille_code, l.libelle, o.rang, o.code, o.sens, null, null, false
+           from ref.operations_bancaires o
+           left join libelles l on l.ns = 'operation_bancaire' and l.key = o.code)
        select f.code, f.axe, coalesce(l.libelle, f.code) as libelle, f.icone, f.mots,
               jsonb_agg(jsonb_build_object(
-                'code', c.code, 'libelle', coalesce(cl.libelle, c.code), 'sens', c.sens,
+                'code', c.code, 'libelle', coalesce(c.libelle, c.code), 'sens', c.sens,
                 'mots', c.mots, 'frequentePour', c.frequente_pour,
                 'regleFactures', c.regle_factures) order by c.rang) as choix
          from ref.familles_bancaires f
          join choix c on c.famille_code = f.code
          left join libelles l on l.ns = 'famille_bancaire' and l.key = f.code
-         left join libelles cl on cl.ns = c.ns and cl.key = c.code
         group by f.code, f.axe, l.libelle, f.icone, f.mots, f.rang
         order by f.axe, f.rang`,
       [locale],
