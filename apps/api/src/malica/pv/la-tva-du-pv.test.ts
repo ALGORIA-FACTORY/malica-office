@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { tvaDesExtraits } from "@malica/socle/engines/tva/des-extraits";
-import type { DeclarationTva } from "@malica/socle/ports/repositories";
+import type { DeclarationDeTva, DeclarationTva } from "@malica/socle/ports/repositories";
 
 import { chiffresDeLaTva } from "./rediger.ts";
 
@@ -46,7 +46,28 @@ const extrait = (code: string) => ({
   ],
   totals: { base_ht: "100.000", vat: "19.000", ttc: "119.000" },
 });
-const chiffres = (rows: Array<{ pieceId: string; extract: unknown }>) =>
+const deposee = (periode: string, reste: Partial<DeclarationDeTva>): DeclarationDeTva => ({
+  id: periode,
+  echeanceId: periode,
+  pieceId: "pdf",
+  periode,
+  echeance: "2026-11-20",
+  version: 1,
+  derniere: true,
+  collectee: "0.000",
+  deductible: "0.000",
+  creditAnterieur: "0.000",
+  aPayer: "0.000",
+  creditReporte: "0.000",
+  motif: null,
+  deposeeLe: "2026-11-15",
+  parNom: null,
+  ...reste,
+});
+const chiffres = (
+  rows: Array<{ pieceId: string; extract: unknown }>,
+  declarations: DeclarationDeTva[] = [],
+) =>
   chiffresDeLaTva(
     tvaDesExtraits({
       period: "2026-10",
@@ -57,6 +78,8 @@ const chiffres = (rows: Array<{ pieceId: string; extract: unknown }>) =>
     }),
     rows.length,
     "TND",
+    3,
+    declarations,
   ).map((c) => [c.label, c.valeur]);
 
 describe("la TVA du PV", () => {
@@ -91,6 +114,45 @@ describe("la TVA du PV", () => {
         ["tvaDeductible", "19.000"],
         ["tva", "-19.000"],
         ["tvaHorsCalcul", "1"],
+      ],
+    );
+  });
+
+  it("le crédit du mois d'avant s'écrit à part, puis le solde qui en tient compte", () => {
+    assert.deepEqual(
+      chiffres(
+        [{ pieceId: "a", extract: extrait("TVA19") }],
+        [deposee("2026-09", { creditReporte: "50.000" })],
+      ),
+      [
+        ["tvaCollectee", "0.000"],
+        ["tvaDeductible", "19.000"],
+        ["tva", "-19.000"],
+        ["tvaCredit", "50.000"],
+        ["tvaApresCredit", "-69.000"],
+      ],
+    );
+  });
+
+  it("une déclaration déposée donne ses montants, même sans pièce au calcul", () => {
+    assert.deepEqual(
+      chiffres(
+        [{ pieceId: "z", extract: { contract: "extract.v1" } }],
+        [
+          deposee("2026-10", {
+            collectee: "300.000",
+            deductible: "100.000",
+            creditAnterieur: "50.000",
+            aPayer: "150.000",
+          }),
+        ],
+      ),
+      [
+        ["tvaCollectee", "300.000"],
+        ["tvaDeductible", "100.000"],
+        ["tva", "200.000"],
+        ["tvaCredit", "50.000"],
+        ["tvaApresCredit", "150.000"],
       ],
     );
   });
