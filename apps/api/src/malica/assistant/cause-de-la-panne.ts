@@ -20,7 +20,7 @@
  */
 
 import { detailTechnique } from "../../refus.ts";
-import { EncodeurEnEchec, type CauseDeLEncodeur } from "../conseil/corpus.ts";
+import { EncodeurEnEchec, type CauseDeLEncodeur } from "../conseil/encodeur.ts";
 import { JURIDICTION_ABSENTE } from "../conseil/conseil-cite.ts";
 
 type CauseDuConseil = CauseDeLEncodeur | "plafond_du_mois" | "juridiction_absente" | "autre";

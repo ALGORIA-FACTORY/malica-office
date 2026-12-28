@@ -16,21 +16,23 @@
  * des questions qui ne doivent RIEN trouver, et on regarde ou les deux nuages
  * se separent.
  *
- *   node db/corpus/etalonner.mjs
+ *   node --experimental-strip-types db/corpus/etalonner.mjs
+ *   infra/deployer.sh --corpus etalonner      # sur le serveur, en lecture seule
  *
  * Le tirage est reproductible : les questions sont ecrites ici, pas tirees au
  * hasard. Quand le corpus grossit, on rejoue et on compare.
  */
 import pg from "pg";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { origineQwen } from "../../packages/socle/src/origine-qwen.ts";
+import { empreinteDe, modeleEnVigueur } from "./empreintes.mjs";
 
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 function env(fichier) {
   const o = {};
+  if (!existsSync(join(RACINE, fichier))) return o;
   for (const l of readFileSync(join(RACINE, fichier), "utf8").split("\n")) {
     const m = l.match(/^([A-Z0-9_]+)=(.*)$/);
     if (m) o[m[1]] = m[2].replace(/^["']|["']$/g, "");
@@ -38,8 +40,8 @@ function env(fichier) {
   return o;
 }
 
-const API = env("apps/api/.env");
-const WEB = env("apps/web/.env");
+// Dans l'image de l'API il n'y a pas de .env : compose pose les memes noms.
+const API = { ...process.env, ...env("apps/api/.env") };
 
 /**
  * Ce que le corpus DOIT savoir. Des questions qu'un dirigeant tunisien pose
@@ -92,29 +94,6 @@ const HORS_JURIDICTION = [
   "Quelles sont les regles de la Securite sociale belge ?",
 ];
 
-async function encoder(client, question) {
-  const tarif = await client.query(
-    `select model from agents.model_pricing
-      where role = 'embedding' and effective_from <= current_date
-        and (effective_to is null or effective_to > current_date)
-      order by effective_from desc limit 1`,
-  );
-  const modele = tarif.rows[0]?.model;
-  if (!modele) throw new Error("aucun modele d'empreinte en vigueur");
-
-  const rep = await fetch(`${origineQwen(WEB["QWEN_BASE_URL"])}/compatible-mode/v1/embeddings`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${WEB["QWEN_API_KEY"]}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ model: modele, input: [question], dimensions: 1024 }),
-    signal: AbortSignal.timeout(20000),
-  });
-  if (!rep.ok) throw new Error(`encodage : ${rep.status} ${await rep.text()}`);
-  return (await rep.json()).data[0].embedding;
-}
-
 /** La meme requete que le depot `corpus`, reduite a ce qu'on mesure. */
 async function plusProche(client, vecteur) {
   const { rows } = await client.query(
@@ -135,7 +114,7 @@ async function plusProche(client, vecteur) {
          join derniere d on d.id = c.article_version_id
          join legal.articles a on a.id = d.article_id
          left join legal.sources s on s.code = a.source_code
-        where c.embedding is not null
+        where c.pricing_id in (select app.espace_du_corpus())
         order by d.article_id, distance
      )
      select corpus, numero, round(distance::numeric, 4) as distance
@@ -151,6 +130,8 @@ const client = new pg.Client({
   connectionString: API["DATABASE_URL_ADMIN"] ?? API["DATABASE_URL"],
 });
 await client.connect();
+const modele = await modeleEnVigueur(client);
+console.log(`modele    ${modele.model}`);
 
 const mesures = { attendues: [], horsJuridiction: [], etrangeres: [] };
 
@@ -161,7 +142,7 @@ for (const [famille, questions] of [
 ]) {
   console.log(`\n===== ${famille.toUpperCase()} =====`);
   for (const q of questions) {
-    const v = await encoder(client, q);
+    const v = await empreinteDe(q, modele);
     const top = await plusProche(client, v);
     const d = Number(top[0]?.distance ?? 9);
     mesures[famille].push(d);

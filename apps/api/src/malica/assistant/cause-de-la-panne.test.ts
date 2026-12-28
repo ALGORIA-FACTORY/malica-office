@@ -11,37 +11,36 @@
  *   node --experimental-strip-types --test src/malica/assistant/cause-de-la-panne.test.ts
  */
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 
 import type { AppelApi } from "../appel-local.ts";
 import { conseilCite, type DependancesDuConseilCite } from "../conseil/conseil-cite.ts";
 import { empreinteDeLaQuestion } from "../conseil/corpus.ts";
+import { oublierLeJeton } from "../lecture/acces-fournisseur.ts";
 import { nommerLaCause } from "./cause-de-la-panne.ts";
 import { executerOutil, type ContexteDesOutils } from "./outils.ts";
 
-const CLE = "cle-secrete-xyz-123";
-const ADRESSE = "https://encodeur-prive.example.invalid";
+const CLE = "jeton-secret-xyz-123";
+const ADRESSE = "https://encodeur-prive.googleapis.com/v1/m:predict";
 const QUESTION = "mon client Société Dupont doit-il payer 12 345 dinars ?";
 
 const original = globalThis.fetch;
-const env = { base: process.env["QWEN_BASE_URL"], cle: process.env["QWEN_API_KEY"] };
 const apiDuCorpus = {
-  rpc: async () => ({ model: "text-embedding-v4", dimensions: 3 }),
+  rpc: async () => ({ model: "m", dimensions: 3, url: ADRESSE, delaiMs: 12_000 }),
 } as unknown as AppelApi;
 
-beforeEach(() => {
-  process.env["QWEN_BASE_URL"] = ADRESSE;
-  process.env["QWEN_API_KEY"] = CLE;
-});
+/** La machine rend son jeton (ou aucun), et l'encodeur répond ce que l'épreuve dit. */
+function simuler(encodeur: () => Promise<Response>, sansJeton = false) {
+  globalThis.fetch = (async (url: string) => {
+    if (!url.includes("/computeMetadata/")) return encodeur();
+    return sansJeton
+      ? new Response("absent", { status: 404 })
+      : new Response(JSON.stringify({ access_token: CLE, expires_in: 3600 }));
+  }) as typeof fetch;
+}
 afterEach(() => {
   globalThis.fetch = original;
-  for (const [nom, v] of [
-    ["QWEN_BASE_URL", env.base],
-    ["QWEN_API_KEY", env.cle],
-  ] as const) {
-    if (v === undefined) delete process.env[nom];
-    else process.env[nom] = v;
-  }
+  oublierLeJeton();
 });
 
 const encoder = () =>
@@ -69,18 +68,18 @@ function assertSansFuite(texte: string) {
 }
 
 describe("la cause d'une panne du conseil fiscal est nommée au journal", () => {
-  it("config absente : QWEN_BASE_URL ou QWEN_API_KEY manquante", async () => {
-    delete process.env["QWEN_API_KEY"];
+  it("config absente : la machine n'a pas de jeton Google", async () => {
+    simuler(() => assert.fail("rien ne part sans jeton"), true);
     const r = await passerParLOutil(() => encoder() as never);
     assert.match(r.journal, /outil conseil_fiscal en échec : cause=encodeur_non_configure/);
-    assert.match(r.rendu, /QWEN_BASE_URL ou QWEN_API_KEY absente/);
+    assert.match(r.rendu, /n'a pas de jeton Google/);
     assertSansFuite(r.journal + r.rendu);
   });
 
   it("encodeur injoignable : le réseau échoue", async () => {
-    globalThis.fetch = (async () => {
+    simuler(async () => {
       throw new TypeError(`fetch failed ${ADRESSE} ${CLE}`);
-    }) as typeof fetch;
+    });
     const r = await passerParLOutil(() => encoder() as never);
     assert.match(r.journal, /cause=encodeur_injoignable erreur=TypeError/);
     assert.match(r.rendu, /injoignable ou trop lent/);
@@ -88,17 +87,16 @@ describe("la cause d'une panne du conseil fiscal est nommée au journal", () => 
   });
 
   it("encodeur trop lent : le délai de douze secondes est dépassé", async () => {
-    globalThis.fetch = (async () => {
+    simuler(async () => {
       throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
-    }) as typeof fetch;
+    });
     const r = await passerParLOutil(() => encoder() as never);
     assert.match(r.journal, /cause=encodeur_injoignable erreur=TimeoutError/);
     assertSansFuite(r.journal + r.rendu);
   });
 
   it("refus HTTP : le statut est nommé, le corps du fournisseur ne sort jamais", async () => {
-    globalThis.fetch = (async () =>
-      new Response(`corps-du-fournisseur: ${QUESTION} ${CLE}`, { status: 401 })) as typeof fetch;
+    simuler(async () => new Response(`corps-du-fournisseur: ${QUESTION} ${CLE}`, { status: 401 }));
     const r = await passerParLOutil(() => encoder() as never);
     assert.match(r.journal, /cause=encodeur_refus_http http=401/);
     assert.match(r.rendu, /refusé \(HTTP 401\)/);
@@ -106,10 +104,10 @@ describe("la cause d'une panne du conseil fiscal est nommée au journal", () => 
   });
 
   it("dimension inattendue : l'empreinte n'a pas la taille du corpus", async () => {
-    globalThis.fetch = (async () =>
-      new Response(JSON.stringify({ data: [{ embedding: [1, 0] }] }), {
-        status: 200,
-      })) as typeof fetch;
+    simuler(
+      async () =>
+        new Response(JSON.stringify({ predictions: [{ embeddings: { values: [1, 0] } }] })),
+    );
     const r = await passerParLOutil(() => encoder() as never);
     assert.match(r.journal, /cause=encodeur_dimension/);
     assert.match(r.rendu, /dimension inattendue/);

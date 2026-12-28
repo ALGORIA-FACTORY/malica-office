@@ -21,18 +21,18 @@
  * Voir les trois cote a cote est tout l'interet : c'est ce qui dit si l'hybride
  * apporte quelque chose, au lieu de le supposer.
  *
- *   bun db/corpus/sonder.mjs [--echantillon 400] [--famille objet] [--nb 20]
- *   bun db/corpus/sonder.mjs --tout        # les 12 101 sondages, comptez une heure
+ *   node --experimental-strip-types db/corpus/sonder.mjs [--echantillon 400] [--famille objet] [--nb 20]
+ *   node --experimental-strip-types db/corpus/sonder.mjs --tout        # les 12 101 sondages, comptez une heure
  *
  * L'echantillon est TIRE DE FACON REPRODUCTIBLE : deux passes successives
  * interrogent les memes sondages, sinon la comparaison avant/apres ne vaut rien.
  *
- * BUN, PAS NODE : voir l'en-tete de vectoriser.mjs.
+ * L'encodage demande le jeton d'une machine de Google Cloud (empreintes.mjs).
  */
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { encoder, modeleEnVigueur } from "./empreintes.mjs";
+import { encoder, LOT, modeleEnVigueur } from "./empreintes.mjs";
 
 const ICI = dirname(fileURLToPath(import.meta.url));
 const DEPOT = join(ICI, "..", "..");
@@ -53,7 +53,6 @@ function env(fichier) {
   return v;
 }
 const API = env("apps/api/.env");
-const WEB = env("apps/web/.env");
 
 const PROFONDEUR = 150;
 const K_FUSION = 60;
@@ -83,7 +82,7 @@ par_le_sens as (
          row_number() over (order by c.embedding operator(extensions.<=>) $1::extensions.vector) as rang
     from legal.chunks c
     join legal.article_versions v on v.id = c.article_version_id
-   where c.embedding is not null
+   where c.pricing_id in (select app.espace_du_corpus())
    order by c.embedding operator(extensions.<=>) $1::extensions.vector
    limit ${PROFONDEUR}
 ),
@@ -161,7 +160,7 @@ async function main() {
 
   const client = new pg.Client({ connectionString: API["DATABASE_URL_ADMIN"] });
   await client.connect();
-  const { model: modele } = await modeleEnVigueur(client);
+  const modele = await modeleEnVigueur(client);
 
   // Tirage REPRODUCTIBLE : la meme graine rend le meme echantillon, sinon
   // comparer deux passes reviendrait a comparer deux jeux differents.
@@ -180,25 +179,25 @@ async function main() {
     parFamille.set(s.famille, liste);
   }
   const choisis = [...parFamille.values()].flat();
-  console.log(`modele    ${modele}`);
+  console.log(`modele    ${modele.model}`);
   console.log(
     `sondages  ${choisis.length} (${[...parFamille].map(([f, l]) => `${f} ${l.length}`).join(", ")})\n`,
   );
 
   const resultats = new Map();
-  const LOT = 10;
   const debut = Date.now();
   for (let i = 0; i < choisis.length; i += LOT) {
     const lot = choisis.slice(i, i + LOT);
-    const { vecteurs } = await encoder(
+    const rendus = await encoder(
       lot.map((s) => s.question),
-      "query",
-      { base: WEB["QWEN_BASE_URL"], cle: WEB["QWEN_API_KEY"], modele },
+      "question",
+      modele,
     );
     for (let j = 0; j < lot.length; j += 1) {
       const s = lot[j];
+      if (rendus[j].erreur) throw rendus[j].erreur;
       const { rows } = await client.query(REQUETE, [
-        `[${vecteurs[j].join(",")}]`,
+        `[${rendus[j].vecteur.join(",")}]`,
         s.question,
         s.corpus_attendu,
         s.numero_attendu,

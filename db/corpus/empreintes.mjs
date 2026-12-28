@@ -1,49 +1,22 @@
 /**
- * L'acces au modele d'empreintes — un seul endroit, pour les deux cotes.
+ * L'encodeur du corpus, pour les scripts : le modele en vigueur, et l'encodage par lots.
  *
- * ====================================================== POURQUOI CE FICHIER
- *
- * Le corpus et les questions doivent etre encodes par LE MEME modele, dans la
- * MEME dimension. Deux appels ecrits separement finissent toujours par diverger
- * — une dimension ici, un modele en dur la — et le resultat n'est pas degrade :
- * il n'a plus de sens, les vecteurs vivant dans deux espaces differents.
- *
- * ====================================================== LE TYPE DE TEXTE
- *
- * Une question et sa reponse ne se ressemblent pas. « Quel taux de TVA sur les
- * services exportes ? » et « Sont exonerees de la taxe sur la valeur ajoutee
- * les prestations de services rendues a l'etranger... » n'ont ni la meme forme
- * ni le meme vocabulaire. Le modele sait corriger cet ecart si on lui dit de
- * quel cote on est : `document` pour le corpus, `query` pour la question.
- *
- * Mesure faite sur ce couple, avec ce modele :
- *
- *   sans type      cosinus 0,5755
- *   avec les types cosinus 0,6507
- *
- * Le reglage n'existe QUE sur l'API native de DashScope. Le mode compatible
- * OpenAI — celui que ce depot utilisait — ne porte pas le champ et applique un
- * encodage symetrique. C'est la raison du changement de point d'entree.
- *
- * BUN, PAS NODE : dashscope-intl.aliyuncs.com ne se resout qu'en IPv6 depuis ce
- * poste ; le fetch de Node expire.
+ * L'appel lui-meme est celui du serveur (`apps/api/src/malica/conseil/encodeur.ts`) : le corpus et
+ * les questions passent par le meme code, le meme modele, la meme dimension. Les scripts payants
+ * ne tournent donc que sur une machine de Google Cloud, qui a le jeton (`infra/deployer.sh --corpus`).
  */
+import { encoderUnTexte } from "../../apps/api/src/malica/conseil/encodeur.ts";
 
-import { origineQwen } from "../../packages/socle/src/origine-qwen.ts";
+/** Les textes encodes en meme temps. Chacun est un appel. */
+export const LOT = 10;
 
-export const DIMENSION = 1024;
+/** Les refus passagers : trop d'appels, ou un service occupe. */
+const PASSAGERS = new Set([429, 500, 502, 503, 504]);
+const ESSAIS = 6;
 
-/** Le modele vient de la table qui le tarife. Jamais d'une constante. R8. */
+/** Le modele, son tarif et son adresse viennent de la base. Jamais d'une constante. R8. */
 export async function modeleEnVigueur(client) {
-  const { rows } = await client.query(
-    `select id, provider, model, price_in_per_mtok, currency, sovereign
-       from agents.model_pricing
-      where role = 'embedding'
-        and effective_from <= current_date
-        and (effective_to is null or effective_to > current_date)
-      order by effective_from desc
-      limit 1`,
-  );
+  const { rows } = await client.query("select * from app.encodeur_du_corpus()");
   if (rows.length === 0) {
     throw new Error(
       "aucun modele d'empreinte en vigueur dans agents.model_pricing (role='embedding'). " +
@@ -53,43 +26,48 @@ export async function modeleEnVigueur(client) {
   return rows[0];
 }
 
-/**
- * Encode un lot de textes. `type` vaut « document » ou « query », et rien
- * d'autre : une valeur inventee serait acceptee en silence par l'API et
- * produirait un espace vectoriel de plus.
- */
-export async function encoder(textes, type, { base, cle, modele }) {
-  if (type !== "document" && type !== "query") {
-    throw new Error(`type de texte inconnu : ${type} (attendu « document » ou « query »)`);
-  }
-  const adresse = origineQwen(base) + "/api/v1/services/embeddings/text-embedding/text-embedding";
-  const reponse = await fetch(adresse, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${cle}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: modele,
-      input: { texts: textes },
-      parameters: { dimension: DIMENSION, text_type: type },
-    }),
-  });
-  if (!reponse.ok) {
-    throw new Error(`empreintes ${reponse.status} : ${(await reponse.text()).slice(0, 400)}`);
-  }
-  const donnees = await reponse.json();
-  const vecteurs = (donnees.output?.embeddings ?? [])
-    .sort((a, b) => a.text_index - b.text_index)
-    .map((e) => e.embedding);
-  if (vecteurs.length !== textes.length) {
-    throw new Error(
-      `le fournisseur a rendu ${vecteurs.length} empreintes pour ${textes.length} textes`,
-    );
-  }
-  for (const v of vecteurs) {
-    if (v.length !== DIMENSION) {
-      throw new Error(
-        `dimension ${v.length} recue, ${DIMENSION} attendue — la colonne ne peut pas l'accueillir.`,
-      );
+async function encoderUn(texte, cote, reglage, attendre) {
+  for (let essai = 1; ; essai += 1) {
+    let jetons = null;
+    try {
+      const vecteur = await encoderUnTexte(texte, cote, reglage, (n) => {
+        jetons = n;
+      });
+      // Sans compte de jetons, aucun plafond ne mordrait.
+      if (!(jetons > 0)) throw new Error("le fournisseur n'a pas dit combien de jetons il facture");
+      return { vecteur, jetons };
+    } catch (e) {
+      if (essai === ESSAIS || !PASSAGERS.has(e?.statut)) throw e;
+      await attendre(1000 * 2 ** essai);
     }
   }
-  return { vecteurs, usage: donnees.usage ?? null };
+}
+
+/**
+ * Encode les textes d'un lot, cote « document » ou « question ». Rend un resultat PAR texte :
+ * `{ vecteur, jetons }`, ou `{ erreur }`. Un texte refuse ne perd pas ceux qui sont deja payes.
+ */
+export async function encoder(
+  textes,
+  cote,
+  modele,
+  attendre = (ms) => new Promise((fini) => setTimeout(fini, ms)),
+) {
+  const reglage = {
+    model: modele.model,
+    dimensions: modele.dimensions,
+    url: modele.url,
+    delaiMs: modele.delai_ms,
+  };
+  const rendus = await Promise.allSettled(
+    textes.map((texte) => encoderUn(texte, cote, reglage, attendre)),
+  );
+  return rendus.map((r) => (r.status === "fulfilled" ? r.value : { erreur: r.reason }));
+}
+
+/** L'empreinte d'une question, ou l'erreur. */
+export async function empreinteDe(question, modele) {
+  const [r] = await encoder([question], "question", modele);
+  if (r.erreur) throw r.erreur;
+  return r.vecteur;
 }
