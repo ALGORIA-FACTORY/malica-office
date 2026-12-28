@@ -471,6 +471,32 @@ describe("ce qui identifie une personne ne part pas au modèle", () => {
     assert.doesNotMatch(lisibleParLaPersonne(t), /Consigne|pour les outils/);
   });
 
+  it("une pièce ouverte dit de quoi son TTC est fait, et ne laisse aucun écart à deviner", async () => {
+    const ID = "aaaaaaaa-0000-4000-8000-000000000004";
+    const ouvrir = (ttc: string) =>
+      lire(
+        contexte({
+          "capture.dossier": {
+            piece: { id: ID, tenantId: SOCIETE, status: "lue", documentKind: null, vis: "entite" },
+            extraction: {
+              contract: "extract.v1",
+              payload: {
+                totals: { base_ht: "200.000", vat: "38.000", ttc },
+                other_charges: [{ code: "DROIT", label: "Droit d'essai", amount: "1.000" }],
+              },
+              flags: null,
+            },
+          },
+        }).ctx,
+        "piece_ouvrir",
+        { piece_id: ID },
+      );
+    const juste = await ouvrir("239.000");
+    assert.match(juste, /« Droit d'essai » : 1\.000/);
+    assert.match(juste, /HT \+ TVA \+ autres montants = TTC, sans écart/);
+    assert.match(await ouvrir("241.500"), /écart de 2\.5 entre le TTC/);
+  });
+
   it("une pièce de l'espace personnel ne s'ouvre pas, même par son propriétaire", async () => {
     const ID = "aaaaaaaa-0000-4000-8000-000000000003";
     const { ctx, appels } = contexte({

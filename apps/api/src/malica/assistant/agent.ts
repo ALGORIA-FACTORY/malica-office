@@ -98,6 +98,7 @@ import {
 import {
   chiffresDe,
   chiffresDeLaSource,
+  extraitQuiProuve,
   GardeDesChiffres,
   type CitationRecue,
   type SourceConnue,
@@ -349,6 +350,7 @@ const LANGUES_DES_NOTES = ["fr", "en", "ar"] as const;
 const NOTES_DE_NON_VERIFICATION: readonly string[] = LANGUES_DES_NOTES.flatMap((l) => [
   message(l, "pme.assistant.webNote"),
   message(l, "pme.assistant.nonVerifieNote"),
+  message(l, "pme.assistant.nonVerifieNoteAvecTextes"),
   message(l, "pme.assistant.nonVerifie"),
 ]);
 
@@ -438,11 +440,11 @@ function suggestionsDeSuite(outils: readonly string[], locale: string): Suggesti
     .map((s) => ({ texte: message(locale, s.cle) }));
 }
 
-function versSourceAffichee(s: SourceConnue): SourceDeLAssistant {
+function versSourceAffichee(s: SourceConnue, reponse: string): SourceDeLAssistant {
   const { texte, clients: _clients, ...reste } = s;
   // Ce que la source a remis au modèle, que l'écran déplie au clic — sans les
   // identifiants techniques ni les consignes, qui ne regardent que lui.
-  return { ...reste, extrait: lisibleParLaPersonne(texte).slice(0, 1500) };
+  return { ...reste, extrait: extraitQuiProuve(s, lisibleParLaPersonne(texte), reponse) };
 }
 
 /**
@@ -1241,6 +1243,8 @@ async function converser(
     (doitEtreRelue(conclusion ?? SANS_CONCLUSION, contexte) || (nonVerifie && cabinetPeutRelire));
   const retenue = enAttente && aRelire;
   const sourcesCitees = garde.sourcesCitees();
+  // « Je n'ai pas trouvé ce point dans les textes » ne se dit pas sous une réponse qui en cite.
+  const citeDesTextes = articlesCites(sourcesCitees).length > 0;
   const deposerAuCabinet = async (): Promise<void> => {
     const c = conclusion ?? SANS_CONCLUSION;
     const articles = articlesCites(sourcesCitees);
@@ -1262,7 +1266,15 @@ async function converser(
               ? 0
               : Math.round(c.certitude * 100) / 100,
         doute: nonVerifie
-          ? [c.conseil ? c.doute : null, message(q.locale, "pme.conseil.douteNonVerifie")]
+          ? [
+              c.conseil ? c.doute : null,
+              message(
+                q.locale,
+                citeDesTextes
+                  ? "pme.conseil.douteNonVerifieAvecTextes"
+                  : "pme.conseil.douteNonVerifie",
+              ),
+            ]
               .filter(Boolean)
               .join(" ")
           : c.conseil
@@ -1296,7 +1308,12 @@ async function converser(
         deposee = true;
         if (!nonVerifie) return message(q.locale, "pme.conseil.aConfirmer");
         noteNonVerifie = false;
-        return message(q.locale, "pme.conseil.aConfirmerNonVerifie");
+        return message(
+          q.locale,
+          citeDesTextes
+            ? "pme.conseil.aConfirmerNonVerifieAvecTextes"
+            : "pme.conseil.aConfirmerNonVerifie",
+        );
       },
       () => message(q.locale, "pme.conseil.aConfirmerSansEnvoi"),
     );
@@ -1329,7 +1346,13 @@ async function converser(
     reponse = message(q.locale, "pme.conseil.relecture");
     montrer(reponse);
   } else {
-    if (noteNonVerifie) ajouts.push(message(q.locale, "pme.assistant.nonVerifieNote"));
+    if (noteNonVerifie)
+      ajouts.push(
+        message(
+          q.locale,
+          citeDesTextes ? "pme.assistant.nonVerifieNoteAvecTextes" : "pme.assistant.nonVerifieNote",
+        ),
+      );
     if (annonce) ajouts.push(annonce);
     reponse = [dite, ...ajouts].filter(Boolean).join("\n\n");
     if (enAttente) {
@@ -1346,7 +1369,9 @@ async function converser(
   const latenceTotale = maintenant() - debut;
   const sourcesAffichees = retenue
     ? []
-    : sourcesCitees.filter((s) => !s.cle.startsWith("malica:proposition:")).map(versSourceAffichee);
+    : sourcesCitees
+        .filter((s) => !s.cle.startsWith("malica:proposition:"))
+        .map((s) => versSourceAffichee(s, dite));
   const propositionsAffichees = retenue ? [] : propositions;
   const blocsAffiches = retenue ? [] : blocs;
   await api.rpc<void>("conversations", "ajouter", [

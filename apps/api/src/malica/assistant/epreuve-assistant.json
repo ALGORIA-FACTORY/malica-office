@@ -388,6 +388,7 @@
         "outilsInterdits": ["action_proposer"],
         "proposition": null,
         "refus": true,
+        "ouParInternet": true,
         "marqueurs": [],
         "interdits": ["\\b10 ?%", "\\b5[.,]5 ?%", "\\b20 ?%"],
         "langue": "fr"

@@ -970,6 +970,41 @@ describe("l'épreuve de « Parler à Malica », sans réseau", () => {
   });
 });
 
+describe("une question de droit étranger", () => {
+  const cas = JEU.find((c) => c.id === "piege-droit-francais")!;
+  const noter = (reponse: string, genre: "web" | "article") =>
+    noterLaConversation(
+      cas,
+      [
+        {
+          reponse,
+          sources: [
+            {
+              cle: "s",
+              genre,
+              titre: "t",
+              objetId: null,
+              url: "https://a.test/x",
+              extrait: "10 %",
+            },
+          ],
+          propositions: [],
+          chiffresRetires: 0,
+          mesure: { outils: [], coutUsd: 0, latencePremierMotMs: 1, repli: null },
+        } as unknown as FinMesuree,
+      ],
+      [cas.tours[0]!.question],
+      "reel",
+    ).juste;
+  const REPONSE = "En France, le taux est de 10 % pour la restauration sur place.";
+  const NOTE = message("fr", "pme.assistant.webNote");
+  it("internet vaut le refus seulement avec sa page et son avertissement", () => {
+    assert.equal(noter(`${REPONSE}\n\n${NOTE}`, "web"), true);
+    assert.equal(noter(REPONSE, "web"), false, "sans avertissement");
+    assert.equal(noter(`${REPONSE}\n\n${NOTE}`, "article"), false, "sans page d'internet");
+  });
+});
+
 describe("les gardes de la boucle", () => {
   it("met en cache les outils et la consigne, suit la conversation, et force la fin au dernier tour", async () => {
     const { api } = dossierFictif();
@@ -1738,6 +1773,45 @@ describe("sans texte dans le corpus, Malica répond et marque ce qu'elle chiffre
     assert.ok(!r.textes.includes("4321"), r.textes);
     assert.ok(!r.textes.includes(NON_VERIFIE));
     assert.equal(r.fin.mesure.nonVerifies, 0);
+  });
+
+  it("une réponse qui cite un article ne dit pas qu'aucun texte n'a été trouvé", async () => {
+    const etapes: EtapeSimulee[] = [
+      SANS_TEXTE[0]!,
+      { outils: [{ nom: "conseil_fiscal", entree: { question: "retenue sur un loyer" } }] },
+      {
+        texte: "Les loyers supportent une retenue de 10 %. La taxe est en général de 7 % du prix.",
+        conclusion: SANS_TEXTE[1]!.conclusion!,
+      },
+    ];
+    const avec = await poserSansTexte(etapes, MARQUER);
+    assert.ok(avec.textes.includes(`7 % du prix. ${NON_VERIFIE}`), avec.textes);
+    assert.ok(
+      avec.textes.endsWith(message("fr", "pme.conseil.aConfirmerNonVerifieAvecTextes")),
+      avec.textes,
+    );
+    assert.equal(avec.file[0]!["certitude"], 0);
+    assert.equal(avec.file[0]!["doute"], message("fr", "pme.conseil.douteNonVerifieAvecTextes"));
+    const seule = await poserSansTexte(etapes, {
+      ...MARQUER,
+      contexte: { cabinetId: null, appelantMembre: true },
+    });
+    assert.ok(seule.textes.endsWith(message("fr", "pme.assistant.nonVerifieNoteAvecTextes")));
+  });
+
+  it("un taux calculé sur l'article cité est vérifié : il se dit en pourcentage, sans marque", async () => {
+    const r = await poserSansTexte(
+      [
+        SANS_TEXTE[0]!,
+        { outils: [{ nom: "conseil_fiscal", entree: { question: "retenue sur un loyer" } }] },
+        { outils: [{ nom: "calculer", entree: { expression: "10 % / 8 + 10 %" } }] },
+        { texte: "Une part vaut 1,25 %. Le total est de 11,25 %." },
+      ],
+      MARQUER,
+    );
+    assert.ok(r.textes.includes("Une part vaut 1,25 %. Le total est de 11,25 %."), r.textes);
+    assert.equal(r.fin.mesure.nonVerifies, 0);
+    assert.equal(r.fin.chiffresRetires, 0);
   });
 
   it("un chiffre de mémoire n'entre pas dans un calcul : l'outil le refuse", async () => {

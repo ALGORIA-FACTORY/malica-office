@@ -838,6 +838,7 @@ async function pieceOuvrir(ctx: ContexteDesOutils, brut: unknown): Promise<Resul
     currency?: string;
     document_kind?: string;
     totals?: { base_ht?: string; vat?: string; ttc?: string };
+    other_charges?: Array<{ code?: string; label?: string; amount?: string }>;
     lines?: Array<{
       label?: string;
       tax_code?: string;
@@ -874,6 +875,19 @@ async function pieceOuvrir(ctx: ContexteDesOutils, brut: unknown): Promise<Resul
         `Total TTC : ${x.totals.ttc ?? "non lu"}`,
       );
     }
+    // Le timbre et les autres montants hors TVA : sans eux, le modèle voit un TTC qui ne
+    // tombe pas juste et explique l'écart de tête (essai réel du 28 décembre 2026).
+    const autres = x.other_charges ?? [];
+    for (const c of autres)
+      lignes.push(
+        `Autre montant compris dans le TTC, « ${c.label ?? c.code ?? "?"} » : ${c.amount ?? "non lu"}`,
+      );
+    lignes.push(
+      ...compositionDuTtc(
+        x.totals,
+        autres.map((c) => c.amount),
+      ),
+    );
     for (const l of x.lines ?? []) {
       lignes.push(
         `Ligne « ${l.label ?? ""} » — code ${l.tax_code ?? "?"} : HT ${l.base_ht ?? "?"}, TVA ${l.vat_amount ?? "?"}, TTC ${l.ttc ?? "?"}`,
@@ -892,6 +906,26 @@ async function pieceOuvrir(ctx: ContexteDesOutils, brut: unknown): Promise<Resul
       },
     ],
   };
+}
+
+/** De quoi le TTC est fait, vérifié par le moteur : le modèle n'a aucun écart à calculer. */
+function compositionDuTtc(
+  totaux: { base_ht?: string; vat?: string; ttc?: string } | undefined,
+  autres: ReadonlyArray<string | undefined>,
+): string[] {
+  const termes = [totaux?.base_ht, totaux?.vat, ...autres];
+  if (!totaux?.ttc || termes.some((t) => !t)) return [];
+  try {
+    const { valeur } = evaluerLeCalcul(`${totaux.ttc} - (${termes.join(" + ")})`);
+    const parts = autres.length > 0 ? "HT + TVA + autres montants" : "HT + TVA";
+    return [
+      valeur === "0"
+        ? `Composition du TTC : ${parts} = TTC, sans écart.`
+        : `Composition du TTC : écart de ${valeur} entre le TTC et ${parts}. La pièce lue ne l'explique pas : dis-le, n'en suppose pas la cause.`,
+    ];
+  } catch {
+    return [];
+  }
 }
 
 /** Un taux décimal écrit aussi en pourcentage : « 0.19 » se dit « 19 % ». */
@@ -1504,6 +1538,10 @@ const ECHEANCES_EN_RETARD = 8;
 const ECHEANCES_A_VENIR = 10;
 const ECHEANCES_FAITES = 6;
 
+/** « novembre 2026 (2026-11) » ; une année ou un trimestre reste tel quel. */
+const periodeEnClair = (periode: string, locale: string): string =>
+  /^\d{4}-\d{2}$/.test(periode) ? `${moisEnClair(periode, locale)} (${periode})` : periode;
+
 async function echeancesFiscales(ctx: ContexteDesOutils, brut: unknown): Promise<ResultatDOutil> {
   const toutes = (brut as { toutes?: unknown } | null)?.toutes === true;
   const liste = await ctx.api.rpc<Echeance[]>("collab", "echeances", [[ctx.tenantId], ctx.locale]);
@@ -1522,7 +1560,7 @@ async function echeancesFiscales(ctx: ContexteDesOutils, brut: unknown): Promise
   ].sort(parDate);
   const lignes = retenues.map(
     (e) =>
-      `- ${e.label}${e.period ? ` (période ${e.period})` : ""} : date limite ${e.dueDate}, ` +
+      `- ${e.label}${e.period ? ` (période ${periodeEnClair(e.period, ctx.locale)})` : ""} : date limite ${jourEnClair(e.dueDate, ctx.locale)} (${e.dueDate}), ` +
       `${e.status === "fait" ? "faite" : e.dueDate < ctx.aujourdhui ? "EN RETARD" : "à faire"}` +
       (e.article || e.texteSource
         ? ` — fondement : ${[e.texteSource, e.article].filter(Boolean).join(", ")}`
@@ -1831,7 +1869,8 @@ async function conseilFiscal(ctx: ContexteDesOutils, brut: unknown): Promise<Res
     ok: true,
     coutUsd: r.coutUsd,
     mention: r.mention,
-    sources: [synthese, ...parTexte.values()],
+    // Les textes d'abord : le chiffre d'une réponse s'attache à l'article, pas à sa synthèse.
+    sources: [...parTexte.values(), synthese],
   };
 }
 
@@ -1995,6 +2034,13 @@ async function calculer(ctx: ContexteDesOutils, brut: unknown): Promise<Resultat
     );
   }
   const enClair = (n: string) => n.replace(".", ",");
+  // Une opération sur des pourcentages rend un taux : il se dit « 6,75 % », jamais « 0,0675 ».
+  const dit = (n: string) => {
+    const v = Number(n);
+    if (!expression.includes("%") || v === 0 || Math.abs(v) >= 1) return enClair(n);
+    return `${enClair(evaluerLeCalcul(`${n} * 100`).valeur)} % (${enClair(n)})`;
+  };
+  const etapes = rendu.etapes.filter((n) => n !== rendu.valeur);
   return {
     ok: true,
     sources: [
@@ -2003,8 +2049,10 @@ async function calculer(ctx: ContexteDesOutils, brut: unknown): Promise<Resultat
         genre: "calcul",
         titre: message(ctx.locale, "pme.assistant.source.calcul"),
         objetId: null,
-        texte: `Opération : ${expression}\nRésultat exact : ${enClair(rendu.valeur)}`,
-        extrait: `${expression} = ${enClair(rendu.valeur)}`,
+        texte:
+          `Opération : ${expression}\nRésultat exact : ${dit(rendu.valeur)}` +
+          (etapes.length > 0 ? `\nRésultats intermédiaires : ${etapes.map(dit).join(" ; ")}` : ""),
+        extrait: `${expression} = ${dit(rendu.valeur)}`,
       },
     ],
   };
