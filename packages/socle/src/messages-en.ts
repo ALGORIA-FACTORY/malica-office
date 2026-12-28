@@ -1623,6 +1623,8 @@ export const en: Dict = {
   "pme.assistant.arret":
     "I can't answer right now: this month's assistant budget has been reached. The Malica team has been notified; your documents and file remain available.",
   "pme.assistant.interrompue": "My answer was interrupted. Ask again if it seems incomplete.",
+  "pme.assistant.coupee":
+    "My answer was too long and stops here. Ask a narrower question, about one month or one supplier for example.",
   "pme.assistant.reprise": "The connection dropped: I am fetching my answer…",
   "pme.assistant.indisponible": "I couldn't answer right now. Please try again in a moment.",
   "pme.assistant.nonVerifie": "_(unverified)_",

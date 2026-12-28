@@ -1554,6 +1554,86 @@ describe("en mode « annoncer », la réponse à relire s'affiche et part au cab
   });
 });
 
+describe("une réponse arrêtée par sa longueur le dit", () => {
+  const COUPEE = message("fr", "pme.assistant.coupee");
+  const ENTAME = "Votre société doit retenir à la source sur ce loyer, puis conserver le certi";
+  const CONCLURE = { nom: "conclure_reponse", debut: '{"conseil": tr' };
+  /** Un Claude qui atteint sa limite, au milieu du texte ou d'un appel d'outil. */
+  const claudeCoupe = (
+    texte: string,
+    outil?: { nom: string; debut: string },
+    arret = "max_tokens",
+  ): ClientEnFlux =>
+    async function* () {
+      yield {
+        type: "message_start",
+        message: { model: "modele-courant", usage: { input_tokens: 10, output_tokens: 1 } },
+      };
+      if (texte) {
+        yield { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } };
+        yield { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: texte } };
+        yield { type: "content_block_stop", index: 0 };
+      }
+      if (outil) {
+        yield {
+          type: "content_block_start",
+          index: 1,
+          content_block: { type: "tool_use", id: "toolu_c", name: outil.nom, input: {} },
+        };
+        yield {
+          type: "content_block_delta",
+          index: 1,
+          delta: { type: "input_json_delta", partial_json: outil.debut },
+        };
+        yield { type: "content_block_stop", index: 1 };
+      }
+      yield {
+        type: "message_delta",
+        delta: { stop_reason: arret },
+        usage: { output_tokens: 2048 },
+      };
+      yield { type: "message_stop" };
+    };
+  const poser = (claude: ClientEnFlux, contexte = SOUS_MANDAT) =>
+    poserAuCabinet(contexte, "", null, { relecture: "annoncer", claude: () => claude });
+
+  it("la réponse coupée le dit à l'écran, au fil et à la comptabilité", async () => {
+    for (const arret of ["max_tokens", "model_context_window_exceeded"]) {
+      const r = await poser(claudeCoupe(ENTAME, undefined, arret));
+      assert.equal(r.textes, `${ENTAME}\n\n${COUPEE}\n\n${A_CONFIRMER}`);
+      assert.equal(r.range?.contenu, r.fin.reponse);
+      assert.equal(r.file.length, 1);
+      assert.equal(r.file[0]!["reponse"], `${ENTAME}\n\n${COUPEE}`);
+    }
+  });
+
+  it("coupée avant son premier mot : elle le dit, et rien ne part à la comptabilité", async () => {
+    const r = await poser(claudeCoupe(""));
+    assert.equal(r.fin.reponse, COUPEE);
+    assert.equal(r.file.length, 0);
+  });
+
+  it("coupée pendant l'appel d'une lecture : ce qui précède n'est pas une réponse", async () => {
+    const outil = { nom: "achats_par_fournisseur", debut: '{"mo' };
+    for (const annonce of ["Je regarde vos achats.", "Je regarde.\n\nVos achats d'abord."]) {
+      const r = await poser(claudeCoupe(annonce, outil));
+      assert.equal(r.fin.reponse, COUPEE);
+      assert.equal(r.file.length, 0);
+    }
+  });
+
+  it("coupée pendant sa conclusion : la réponse est entière, et relue faute de conclusion", async () => {
+    const r = await poser(claudeCoupe(REPONSE_DOSSIER, CONCLURE));
+    assert.equal(r.textes, `${REPONSE_DOSSIER}\n\n${A_CONFIRMER}`);
+    assert.equal(r.file[0]!["reponse"], REPONSE_DOSSIER);
+  });
+
+  it("une réponse finie ne change pas", async () => {
+    const r = await poser(claudeCoupe(REPONSE_DOSSIER, undefined, "end_turn"));
+    assert.equal(r.textes, `${REPONSE_DOSSIER}\n\n${A_CONFIRMER}`);
+  });
+});
+
 describe("ce qui part au navigateur", () => {
   it("ni modèle, ni mesure, ni nom d'outil, ni phrase retirée : des étiquettes et un compte", async () => {
     const { api } = dossierFictif({ contexte: { cabinetId: null, appelantMembre: true } });

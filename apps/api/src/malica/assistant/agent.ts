@@ -74,6 +74,7 @@ import type { AppelApi } from "../appel-local.ts";
 import { avantUnAppel, dossiersFermes, passeRemisAuModele } from "../avant-un-appel.ts";
 import { coutDeLAppel, type UsageDeLAppel } from "../conseil/cite.ts";
 import { journaliserClaude } from "../journal-d-un-appel.ts";
+import { ARRETS_QUI_COUPENT } from "../lecture/claude.ts";
 import { coupeEnRoute } from "../lecture/depense.ts";
 import type { ResultatDuConseilCite } from "../conseil/conseil-cite.ts";
 import { doitEtreRelue } from "../conseil/conseil.ts";
@@ -767,6 +768,8 @@ async function converser(
   let modeleRendu: string = choix.modele;
   let iterations = 0;
   let interrompue: string | null = null;
+  // La limite de sortie ou de contexte a arrêté la réponse avant sa fin.
+  let coupee = false;
   // Le dernier tour du modèle, s'il a fini sans appeler d'outil : ce qu'on lui
   // remet quand il faut lui demander sa conclusion.
   let dernierTour: Parameters<typeof tourARenvoyer>[0] | null = null;
@@ -936,6 +939,16 @@ async function converser(
     if (m.stopReason === "pause_turn") {
       messages.push({ role: "assistant", content: tourARenvoyer(m.content) });
       continue;
+    }
+    if (ARRETS_QUI_COUPENT.has(m.stopReason ?? "")) {
+      const entames = m.content
+        .filter((b) => b.type === "tool_use")
+        .map((b) => String((b as { name?: string }).name));
+      // Coupé pendant une lecture : ce qui la précède n'était pas une réponse.
+      if (entames.some((nom) => !SUITES_D_UNE_REPONSE.has(nom))) garde.oublierLeTour();
+      // Coupé pendant sa conclusion : la réponse, elle, est entière.
+      coupee = !entames.includes(CONCLURE_REPONSE.name) || garde.texteEmis() === "";
+      break;
     }
     if (m.stopReason !== "tool_use") {
       // Seulement un tour fini proprement et qui ne porte que du texte : un
@@ -1224,6 +1237,8 @@ async function converser(
     ajouts.push(
       message(q.locale, dite ? "pme.assistant.interrompue" : "pme.assistant.indisponible"),
     );
+  } else if (coupee) {
+    ajouts.push(message(q.locale, "pme.assistant.coupee"));
   } else if (!dite) {
     ajouts.push(message(q.locale, "pme.assistant.vide"));
   }

@@ -1686,6 +1686,8 @@ export const fr = {
     "Je ne peux pas répondre pour l'instant : le budget du mois pour l'assistant est atteint. L'équipe Malica en est informée ; vos pièces et votre dossier restent accessibles.",
   "pme.assistant.interrompue":
     "Ma réponse a été interrompue. Reposez la question si elle vous semble incomplète.",
+  "pme.assistant.coupee":
+    "Ma réponse était trop longue : elle s'arrête ici. Posez une question plus précise, sur un mois ou un fournisseur par exemple.",
   "pme.assistant.reprise": "La connexion a été coupée : je récupère ma réponse…",
   "pme.assistant.indisponible": "Je n'ai pas pu répondre pour l'instant. Réessayez dans un moment.",
   "pme.assistant.nonVerifie": "_(non vérifié)_",
