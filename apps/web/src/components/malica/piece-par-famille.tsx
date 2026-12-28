@@ -356,6 +356,30 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
         }
       : undefined;
 
+  const boutonDuCrayon = (role: string, libelle: string, ouvrir: () => void) => (
+    <button
+      key={role}
+      type="button"
+      className="f-crayon"
+      onClick={ouvrir}
+      aria-label={t("pme.crayon.modifier", { champ: libelle })}
+      title={t("pme.crayon.modifier", { champ: libelle })}
+    >
+      <svg viewBox="0 0 24 24" className="g" aria-hidden>
+        <path d="M4 20h4L19 9l-4-4L4 16z" />
+      </svg>
+    </button>
+  );
+
+  /** Les valeurs du titre se corrigent sur le titre : aucun onglet ne les redit. */
+  const crayonsDuTitre = typeDeLaPersonne
+    ? []
+    : valeursDuGroupe(vue, "titre").flatMap((x) => {
+        const libelle = t(cle(`pme.vue.role.${x.role}`));
+        const ouvrir = crayon.duChamp(x, libelle);
+        return ouvrir ? [boutonDuCrayon(x.role, libelle, ouvrir)] : [];
+      });
+
   const ligne = (x: ValeurDeLaVue) => {
     const cache = montantAVerifier(x);
     const rendu = cache ? null : rendreLaValeur(x, mise);
@@ -391,19 +415,7 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
       </>
     );
     const ouvrir = crayon.duChamp(x, libelle);
-    const leCrayon = ouvrir ? (
-      <button
-        type="button"
-        className="f-crayon"
-        onClick={ouvrir}
-        aria-label={t("pme.crayon.modifier", { champ: libelle })}
-        title={t("pme.crayon.modifier", { champ: libelle })}
-      >
-        <svg viewBox="0 0 24 24" className="g" aria-hidden>
-          <path d="M4 20h4L19 9l-4-4L4 16z" />
-        </svg>
-      </button>
-    ) : null;
+    const leCrayon = ouvrir ? boutonDuCrayon(x.role, libelle, ouvrir) : null;
     if (leCrayon)
       return (
         <div key={x.role} className="f-ligne" data-corrige={x.corrige ? "" : undefined}>
@@ -824,7 +836,10 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
                 <i />
                 {etat.count === undefined ? t(etat.cle) : t(etat.cle, { count: etat.count })}
               </span>
-              <h1>{typeDeLaPersonne ? motDuType : (tete.titre ?? motDeLaGrille)}</h1>
+              <div className="fam-titre">
+                <h1>{typeDeLaPersonne ? motDuType : (tete.titre ?? motDeLaGrille)}</h1>
+                {crayonsDuTitre}
+              </div>
               {tete.sous ? <p className="fam-sous">{tete.sous}</p> : null}
             </div>
           </div>

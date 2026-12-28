@@ -152,6 +152,8 @@ describe("les IA de secours suivent leur ordre", { skip: !(BASE && moteurDisponi
     claude?: "trouve" | "rien" | "panne" | "epuise";
     deepseek?: "trouve" | "rien" | "panne";
     premiere?: PageToken[];
+    /** La fiche du dossier, quand l'essai la compare à la carte. */
+    fiche?: { raisonSociale: string; identifiantFiscal: string };
   }) {
     n += 1;
     const { id } = (await sousIdentiteDuServeur(u.id, (db) =>
@@ -189,6 +191,7 @@ describe("les IA de secours suivent leur ordre", { skip: !(BASE && moteurDisponi
         if (m !== "contexteLecture") return r;
         return {
           ...(r as object),
+          ...(o.fiche ? { dossier: { ...(r as { dossier: object }).dossier, ...o.fiche } } : {}),
           envoi: "texte_et_image",
           google: o.google
             ? {
@@ -232,16 +235,22 @@ describe("les IA de secours suivent leur ordre", { skip: !(BASE && moteurDisponi
       },
     };
     await readPieceFlow(api, id, lecteurs);
-    const { rows } = await admin.query<{ valeur: string | null; statut: string }>(
-      `select valeur, statut from capture.champs_lus
-        where piece_id = $1 and champ_code = 'matricule_fiscal_complet' and valeur is not null`,
+    const { rows } = await admin.query<{ champ: string; valeur: string; statut: string }>(
+      `select champ_code as champ, valeur, statut from capture.champs_lus
+        where piece_id = $1 and valeur is not null`,
       [id],
     );
+    const lu = (champ: string) => rows.find((r) => r.champ === champ) ?? null;
     const journal = await admin.query<{ model: string; status: string; tokens_in: number | null }>(
       `select model, status, tokens_in from agents.agent_runs where piece_id = $1`,
       [id],
     );
-    return { appels, matricule: rows[0] ?? null, journal: journal.rows };
+    return {
+      appels,
+      matricule: lu("matricule_fiscal_complet"),
+      nom: lu("raison_sociale"),
+      journal: journal.rows,
+    };
   }
 
   it("Google en premier, et il trouve : aucun modèle n'est appelé, la valeur est à vérifier", async () => {
@@ -249,6 +258,21 @@ describe("les IA de secours suivent leur ordre", { skip: !(BASE && moteurDisponi
     assert.deepEqual(r.appels, ["notre lecteur", "google"]);
     assert.equal(r.matricule?.valeur, MF);
     assert.equal(r.matricule?.statut, "signale", "lue par Google seul : jamais affirmée");
+  });
+
+  it("la fiche du dossier confirme ce que Google a lu : le nom perd ses points, rien n'est à vérifier", async () => {
+    const lit = PAR_GOOGLE.map((t) => (t.text === "JEWELRY" ? { ...t, text: "JEW.E.LRY" } : t));
+    const fiche = { raisonSociale: "Hsb Jewelry Suarl", identifiantFiscal: MF };
+    const r = await lire({ google: { rang: 1, lit }, fiche });
+    assert.deepEqual([r.nom?.valeur, r.nom?.statut], ["HSB JEWELRY SUARL", "conforme"]);
+    assert.deepEqual([r.matricule?.valeur, r.matricule?.statut], [MF, "conforme"]);
+
+    const autre = await lire({
+      google: { rang: 1, lit },
+      fiche: { raisonSociale: "Une Autre Societe", identifiantFiscal: "0000001A/A/M/000" },
+    });
+    assert.deepEqual([autre.nom?.valeur, autre.nom?.statut], ["HSB JEW.E.LRY SUARL", "signale"]);
+    assert.deepEqual([autre.matricule?.valeur, autre.matricule?.statut], [MF, "signale"]);
   });
 
   it("Google en panne : Claude prend le relais, sa dépense est au journal", async () => {
