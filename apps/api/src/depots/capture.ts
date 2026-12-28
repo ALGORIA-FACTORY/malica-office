@@ -882,6 +882,8 @@ interface RoleEnBase {
   devise: string;
   pack: string;
   montre_si_lu: boolean;
+  /** Le rôle est la somme des lignes de ces grandeurs de frais. */
+  grandeurs?: string[] | null;
   /** Le libellé du champ, quand aucun rôle de la vue ne le nomme. */
   libelle?: string | null;
 }
@@ -2329,7 +2331,8 @@ export const capture = {
     if (!grille) return vueSansChampLu(db, pieceId);
     const { rows: roles } = await db.query<RoleEnBase>(
       `select v.section, v.groupe, v.role, v.champ_code, v.sens_champ_code, v.ordre, gc.type,
-              v.masque, c.domaine, o.currency as devise, jp.id as pack, v.montre_si_lu
+              v.masque, c.domaine, o.currency as devise, jp.id as pack, v.montre_si_lu,
+              v.grandeurs
          from pieces_v pv
          join organizations_v o on o.id = pv.tenant_id
          join ref.jurisdiction_packs jp on jp.jurisdiction = o.jurisdiction
@@ -2427,6 +2430,7 @@ export const capture = {
           masque: r.masque === null ? null : Number(r.masque),
           domaine: r.domaine,
           libelle: r.libelle ?? null,
+          grandeurs: r.grandeurs ?? null,
         })),
       corriges.map((l) => ({
         ...l,
@@ -2435,6 +2439,13 @@ export const capture = {
       })),
       { montant },
       ecran,
+      roles.some((r) => r.grandeurs)
+        ? (
+            await db.query<{ motif: string; grandeur: string }>(
+              `select motif, grandeur from ref.libelles_de_frais_bancaires order by rang`,
+            )
+          ).rows
+        : [],
     );
   },
 

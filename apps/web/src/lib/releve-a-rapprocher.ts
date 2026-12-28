@@ -13,7 +13,6 @@ import {
   reglementsDesLignes,
   repartirSurFactures,
   type FactureOuverte,
-  type ReglementAInscrire,
 } from "@malica/socle/engines/banque/reglement-de-ligne";
 import type { computeRapprochement } from "@malica/socle/engines/banque/rapprochement";
 import { enUnitesExactes } from "@malica/socle/somme-decimale";
@@ -22,12 +21,13 @@ import type {
   ChoixBancaire,
   EcritureDeLigne,
   FamilleBancaire,
+  ReglementAInscrire,
 } from "@malica/socle/ports/repositories";
 
 export type PaireProposee = ReturnType<typeof computeRapprochement>["paires"][number];
 
 /** La réponse de Malica à une ligne ; validée d'un geste quand la ligne est « trouvée ». */
-export type ReponseDeMalica =
+type ReponseDeMalica =
   | { type: "livre"; paire: PaireProposee }
   /** `reglements` vide : la facture est dans une autre devise, elle se règle depuis sa pièce. */
   | { type: "facture"; facture: FactureOuverte; reglements: ReglementAInscrire[] }

@@ -62,7 +62,7 @@ export const sansAccents = (s: string): string => s.normalize("NFD").replace(/\p
 
 /** Le premier motif, par l'ordre reçu, auquel le libellé répond ; un motif nul ne reconnaît rien. */
 export function reconnaitre<M extends { motif: string | null }>(
-  ligne: BankLine,
+  ligne: Pick<BankLine, "label" | "reference">,
   motifs: readonly M[],
 ): M | undefined {
   const texte = sansAccents(`${ligne.label} ${ligne.reference ?? ""}`);

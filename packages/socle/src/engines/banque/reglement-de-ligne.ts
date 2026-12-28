@@ -24,7 +24,6 @@
 import { D, toFixedStr } from "../../domain/decimal.ts";
 import type { BankLine } from "../../contracts/rapprochement.v1.ts";
 import type { SensDeLaPiece } from "../../sens-de-la-piece.ts";
-import type { QualificationDeRetenue } from "../../use-cases/retenue-au-reglement.ts";
 
 /** Une facture inscrite dont le règlement n'est pas (entièrement) inscrit. */
 export interface FactureOuverte {
@@ -124,12 +123,10 @@ export function reglementsDesLignes(
 }
 
 /** Un règlement à inscrire depuis une ligne : sa facture, et ce qu'elle en reçoit. */
-export interface ReglementAInscrire {
+export interface PartDeLaLigne {
   pieceId: string;
   paiementId: string | null;
   montant: string;
-  /** La retenue à la source qualifiée par la comptabilité ; absente, rien n'est déclaré. */
-  qualification?: QualificationDeRetenue;
 }
 
 /**
@@ -142,9 +139,9 @@ export function repartirSurFactures(
   montant: string,
   factures: ReadonlyArray<Pick<FactureOuverte, "pieceId" | "paiementId" | "reste">>,
   decimales: number,
-): { reglements: ReglementAInscrire[]; reste: string } | null {
+): { reglements: PartDeLaLigne[]; reste: string } | null {
   let reste = D(montant).abs();
-  const reglements: ReglementAInscrire[] = [];
+  const reglements: PartDeLaLigne[] = [];
   for (const { pieceId, paiementId, reste: du } of factures) {
     const part = D(du).lt(reste) ? D(du) : reste;
     if (part.isZero() || (paiementId && part.lt(D(du)))) return null;

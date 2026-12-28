@@ -3,6 +3,7 @@
  * serveur la composerait, et la retenue à la source quand la facture en demande une. « Valider »
  * n'ouvre que lorsque tout est dit et que les montants font exactement la ligne.
  */
+import type { ReglementAInscrire } from "@malica/socle/ports/repositories";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
@@ -24,7 +25,6 @@ import { office } from "@/verticals/malica-office/composition";
 import {
   cleDeLaFacture,
   type FactureOuverte,
-  type ReglementAInscrire,
 } from "@malica/socle/engines/banque/reglement-de-ligne";
 import type { QualificationDeRetenue } from "@malica/socle/use-cases/retenue-au-reglement";
 import { estNul } from "@malica/socle/somme-decimale";

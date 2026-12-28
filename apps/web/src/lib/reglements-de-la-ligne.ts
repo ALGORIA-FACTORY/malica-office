@@ -4,13 +4,13 @@
  * Une facture dont on retient une part ne reçoit que son net : la ligne se répartit donc sur ce que
  * chaque facture reçoit vraiment. Le calcul est celui du Socle ; le serveur le refait.
  */
+import type { ReglementAInscrire } from "@malica/socle/ports/repositories";
 import type { ReglementPropose } from "@/components/malica/retenue-du-reglement";
 import { D, toFixedStr } from "@malica/socle/domain/decimal";
 import {
   cleDeLaFacture,
   repartirSurFactures,
   type FactureOuverte,
-  type ReglementAInscrire,
 } from "@malica/socle/engines/banque/reglement-de-ligne";
 import {
   completerLaQualification,

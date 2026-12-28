@@ -17,9 +17,8 @@ import {
   reglementsDesLignes,
   repartirSurFactures,
   type FactureOuverte,
-  type ReglementAInscrire,
 } from "@malica/socle/engines/banque/reglement-de-ligne";
-import type { PropositionDeReglement } from "@malica/socle/ports/repositories";
+import type { PropositionDeReglement, ReglementAInscrire } from "@malica/socle/ports/repositories";
 import { reconnaitreLaRetenueImprimee } from "@malica/socle/use-cases/retenue-au-reglement";
 
 import { BASE_CONFIGUREE, monterUneSociete, type SocieteDEssai } from "./circuit-d-essai.ts";

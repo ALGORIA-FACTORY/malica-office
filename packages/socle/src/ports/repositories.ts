@@ -3,7 +3,7 @@ import type {
   LigneDEcritureBancaire,
   SensDuReleve,
 } from "../engines/banque/ecriture-de-ligne.ts";
-import type { FactureOuverte, ReglementAInscrire } from "../engines/banque/reglement-de-ligne.ts";
+import type { FactureOuverte, PartDeLaLigne } from "../engines/banque/reglement-de-ligne.ts";
 import type { ReleveLu } from "../engines/banque/releve-a-importer.ts";
 import type { ReglementAJuger } from "../engines/reglements/total.ts";
 import type { LigneDeLaTva } from "../engines/tva/des-extraits.ts";
@@ -5640,7 +5640,12 @@ export interface EtapeDeLAppareil {
   detail?: Readonly<Record<string, string | number | boolean | null>>;
 }
 
-/** Une panne inscrite au journal. */
+/** Un règlement à inscrire depuis une ligne du relevé, avec ce que la comptabilité en a qualifié. */
+export interface ReglementAInscrire extends PartDeLaLigne {
+  /** La retenue à la source ; absente, rien n'est déclaré. */
+  qualification?: QualificationDeRetenue;
+}
+
 /** Les factures qu'une ligne du relevé règle. */
 export interface ReglementsDUneLigne {
   ligneId: string;

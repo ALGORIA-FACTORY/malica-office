@@ -3,10 +3,10 @@
  * 28 décembre 2026) : une, plusieurs, ou une partie de la dernière. Rien de coché : la ligne
  * s'inscrit au compte de sa famille, sans facture.
  */
+import type { ReglementAInscrire } from "@malica/socle/ports/repositories";
 import {
   cleDeLaFacture,
   type FactureOuverte,
-  type ReglementAInscrire,
 } from "@malica/socle/engines/banque/reglement-de-ligne";
 import { useState, type ReactNode } from "react";
 

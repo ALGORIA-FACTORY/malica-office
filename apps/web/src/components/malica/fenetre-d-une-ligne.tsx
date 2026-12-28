@@ -31,10 +31,7 @@ import {
 import { lignesReglees, validerLaReponse } from "@/lib/valider-une-ligne";
 import { office } from "@/verticals/malica-office/composition";
 import { sensDeLaLigne } from "@malica/socle/engines/banque/ecriture-de-ligne";
-import {
-  type FactureOuverte,
-  type ReglementAInscrire,
-} from "@malica/socle/engines/banque/reglement-de-ligne";
+import { type FactureOuverte } from "@malica/socle/engines/banque/reglement-de-ligne";
 import type {
   BankBookLine,
   BankStatementLine,
@@ -42,6 +39,7 @@ import type {
   LettrageRow,
   LigneInscrite,
   RejetMotif,
+  ReglementAInscrire,
 } from "@malica/socle/ports/repositories";
 import { estNul } from "@malica/socle/somme-decimale";
 
