@@ -21,7 +21,7 @@
  * ============================================== POURQUOI L'EMPREINTE ARRIVE
  * ============================================== TOUTE FAITE
  *
- * La question est encodée côté web, là où vit la clé du fournisseur, et arrive
+ * La question est encodée par le serveur (`malica/conseil/encodeur.ts`), et arrive
  * ici en vecteur. Ce dépôt ne parle à aucun service extérieur : il interroge
  * la base, et c'est tout.
  *
@@ -32,10 +32,8 @@
  */
 
 import type { Requete } from "../db.ts";
+import type { ReglageDeLEncodeur } from "../malica/conseil/encodeur.ts";
 import { enDate } from "./dates.ts";
-
-/** Le rôle qui désigne le modèle d'empreinte, dans la table des tarifs. */
-const ROLE_EMPREINTE = "embedding";
 
 /** Une tranche de `ref.fiscal_scale_brackets` ; `max` nul : la tranche ouverte. */
 interface TrancheDeBareme {
@@ -233,34 +231,18 @@ const cleDe = (t: { corpus: string; numero: string }) => `${t.corpus}|${t.numero
 
 export const corpus = {
   /**
-   * Le modèle d'empreinte en vigueur aujourd'hui.
+   * L'encodeur en vigueur : modèle, dimension de la colonne, adresse, délai.
    *
-   * Le web le demande AVANT d'encoder : c'est ce qui garantit que la question
-   * et le corpus vivent dans le même espace.
+   * Le serveur le demande AVANT d'encoder : c'est ce qui garantit que la question
+   * et le corpus vivent dans le même espace. Réservé au serveur.
    */
-  async modeleEmpreinte(db: Requete): Promise<{ model: string; dimensions: number }> {
-    const { rows } = await db.query<{ model: string }>(
-      `select model from agents.model_pricing
-        where role = $1 and effective_from <= current_date
-          and (effective_to is null or effective_to > current_date)
-        order by effective_from desc limit 1`,
-      [ROLE_EMPREINTE],
+  async encodeur(db: Requete): Promise<ReglageDeLEncodeur> {
+    const { rows } = await db.query<{ e: ReglageDeLEncodeur | null }>(
+      "select public.corpus_encodeur() as e",
     );
-    const modele = rows[0]?.model;
-    if (!modele) throw new Error("corpus.aucun_modele_empreinte_en_vigueur");
-
-    // La dimension se lit sur la colonne, pas sur une constante : le jour où
-    // le corpus est réencodé, elle suit sans qu'on y pense.
-    const { rows: dims } = await db.query<{ dimensions: number }>(
-      `select a.atttypmod as dimensions
-         from pg_attribute a
-         join pg_class c on c.oid = a.attrelid
-         join pg_namespace n on n.oid = c.relnamespace
-        where n.nspname = 'legal' and c.relname = 'chunks' and a.attname = 'embedding'`,
-    );
-    const dimensions = dims[0]?.dimensions;
-    if (!dimensions || dimensions < 1) throw new Error("corpus.dimension_illisible");
-    return { model: modele, dimensions };
+    const encodeur = rows[0]?.e;
+    if (!encodeur) throw new Error("corpus.aucun_modele_empreinte_en_vigueur");
+    return encodeur;
   },
 
   /**
@@ -645,6 +627,16 @@ export const corpus = {
              or to_tsvector('simple'::regconfig, lower($2))
                 @@ plainto_tsquery('simple'::regconfig, lower(n.code))
        ),
+       /*
+        * UN SEUL ESPACE, OU LES MOTS. Une empreinte d'un autre modèle n'est pas « loin » : sa
+        * distance ne veut rien dire. Et un corpus à moitié réencodé classerait devant les autres
+        * les textes déjà refaits. Tant qu'il reste une empreinte d'avant, les mots cherchent seuls.
+        */
+       encodeur as (
+         select not exists (select 1 from legal.chunks c
+                             where c.pricing_id <> all (array(select app.espace_du_corpus())))
+                  as meme_espace
+       ),
        candidats as (
          select c.id, c.article_version_id, c.article_id, c.corpus, c.numero, c.valid_from,
                 c.valid_to, c.lacune, c.reprise,
@@ -663,7 +655,9 @@ export const corpus = {
                 -- Le numéro que la personne a écrit elle-même, et le texte qu'elle nomme.
                 c.numero = any($7::text[]) as ecrit,
                 exists (select 1 from nommes x where x.code = c.corpus) as nomme,
-                c.embedding operator(extensions.<=>) $1::extensions.vector as distance
+                case when (select meme_espace from encodeur)
+                     then c.embedding operator(extensions.<=>) $1::extensions.vector
+                end as distance
            from fragments c
            left join legal.sources s on s.code = c.source_code
            left join legal.corpus_noms n on n.code = c.corpus

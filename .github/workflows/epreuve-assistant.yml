@@ -10,9 +10,9 @@
 #
 # QUAND : à la demande seulement — l'étiquette `epreuve-assistant` sur une PR,
 # ou `workflow_dispatch`. ELLE NE S'EXÉCUTE QUE SI LE SECRET `ANTHROPIC_API_KEY`
-# EXISTE : sans lui, elle s'arrête en vert à sa première étape et le dit. Il
-# lui faut aussi `QWEN_API_KEY` et `QWEN_BASE_URL` (l'encodeur du corpus, pour
-# l'outil `conseil_fiscal`).
+# EXISTE : sans lui, elle s'arrête en vert à sa première étape et le dit. L'outil
+# `conseil_fiscal` y cherche le droit par les mots et les liens : l'encodeur
+# s'appelle avec le jeton d'une machine de Google Cloud, que ce poste n'a pas.
 #
 # CE QU'ELLE COÛTE : PLAFOND 15 $ — l'épreuve s'arrête d'elle-même dès que la
 # dépense cumulée l'atteint (`--plafond 15`), au tarif d'`agents.model_pricing`.
@@ -67,8 +67,6 @@ jobs:
       JOURNAL_ATTENTE: /tmp/malica-journal
       CORS_ORIGINS: http://localhost:8080
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-      QWEN_API_KEY: ${{ secrets.QWEN_API_KEY }}
-      QWEN_BASE_URL: ${{ secrets.QWEN_BASE_URL }}
 
     steps:
       - name: Les clés
@@ -78,13 +76,6 @@ jobs:
             echo "::notice title=Assistant non éprouvé::ANTHROPIC_API_KEY absente — l'épreuve s'exécutera dès que le secret sera posé."
             echo "pret=false" >> "$GITHUB_OUTPUT"
             exit 0
-          fi
-          manquantes=""
-          [ -n "$QWEN_API_KEY" ] || manquantes="$manquantes QWEN_API_KEY"
-          [ -n "$QWEN_BASE_URL" ] || manquantes="$manquantes QWEN_BASE_URL"
-          if [ -n "$manquantes" ]; then
-            echo "::error title=Assistant non éprouvé::encodeur du corpus non configuré :$manquantes"
-            exit 1
           fi
           echo "pret=true" >> "$GITHUB_OUTPUT"
 
@@ -96,9 +87,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
-
-      - uses: oven-sh/setup-bun@v2
-        if: steps.cles.outputs.pret == 'true'
 
       - name: Installer
         if: steps.cles.outputs.pret == 'true'
@@ -114,17 +102,11 @@ jobs:
         if: steps.cles.outputs.pret == 'true'
         run: node db/corpus/charger-depuis-l-archive.mjs "$DATABASE_URL_ADMIN"
 
-      # Les scripts du corpus lisent leurs adresses et leurs clés dans les .env
-      # du dépôt (ils tournent hors de tout bundler) : on les écrit ici, sur
-      # le poste jetable de la CI, et nulle part ailleurs.
-      - name: Fragmenter et encoder le corpus
+      # L'encodeur s'appelle avec le jeton d'une machine de Google Cloud, que ce poste n'a pas : le
+      # corpus est fragmenté sans être encodé, et la recherche se fait par les mots et les liens.
+      - name: Fragmenter le corpus
         if: steps.cles.outputs.pret == 'true'
-        run: |
-          umask 077
-          printf 'DATABASE_URL_ADMIN=%s\n' "$DATABASE_URL_ADMIN" > apps/api/.env
-          printf 'QWEN_BASE_URL=%s\nQWEN_API_KEY=%s\n' "$QWEN_BASE_URL" "$QWEN_API_KEY" > apps/web/.env
-          bun db/corpus/vectoriser.mjs
-          rm -f apps/api/.env apps/web/.env
+        run: node --experimental-strip-types db/corpus/vectoriser.mjs --fragmenter
 
       - name: Démarrer l'API et le site
         if: steps.cles.outputs.pret == 'true'

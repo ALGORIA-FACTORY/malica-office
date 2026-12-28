@@ -106,6 +106,47 @@ describe("la recherche dans le droit", { skip: !BASE_CONFIGUREE }, () => {
     }
   });
 
+  it("ne mesure aucune distance tant qu'il reste une empreinte d'un autre modèle", async () => {
+    if (!semee) return;
+    const { rows } = await admin.query<{ id: string }>(
+      `select p.id from agents.model_pricing p
+        where p.role = 'embedding' and p.id <> all (array(select app.espace_du_corpus())) limit 1`,
+    );
+    assert.ok(rows[0], "les tarifs gardent l'encodeur d'avant");
+    const poser = (tarif: string) =>
+      admin.query(
+        `update legal.chunks c set pricing_id = $1
+           from legal.article_versions v join legal.articles a on a.id = v.article_id
+          where v.id = c.article_version_id and a.corpus = $2`,
+        [tarif, CORPUS_CODE_D_ESSAI],
+      );
+    const trouves = () => sousAuthenticated((db) => chercher(db, aujourdhuiATunis()));
+    const { rows: actuel } = await admin.query<{ id: string }>(
+      "select pricing_id as id from app.encodeur_du_corpus()",
+    );
+    assert.ok((await trouves()).length > 0);
+    await poser(rows[0].id);
+    try {
+      // La note de doctrine, elle, est restée dans l'espace en vigueur : elle ne passe pas devant.
+      assert.deepEqual(await trouves(), []);
+    } finally {
+      await poser(actuel[0]!.id);
+    }
+  });
+
+  it("ne dit l'adresse de l'encodeur qu'au serveur", async () => {
+    await assert.rejects(
+      sousAuthenticated((db) => corpus.encodeur(db)),
+      /refus\.reserve\.serveur/,
+    );
+    const e = await sousAuthenticated(async (db) => {
+      await db.query("select set_config('malica.origine', 'serveur', true)");
+      return corpus.encodeur(db);
+    });
+    assert.equal(e.dimensions, VECTEUR_QUELCONQUE.length);
+    assert.ok(e.url.includes(`/${e.model}:`) && !e.url.includes("{"));
+  });
+
   it("ne rend aucune version future", async () => {
     const trouves = await sousAuthenticated((db) => chercher(db, aujourdhuiATunis()));
 

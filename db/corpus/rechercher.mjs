@@ -9,8 +9,8 @@
  * Chaque resultat pointe vers un fragment, donc vers une version d'article,
  * donc vers un texte que l'on peut relire. Rien n'est resume, rien n'est genere.
  *
- *   bun db/corpus/rechercher.mjs "taux de TVA applicable aux services" [--nb 20]
- *   bun db/corpus/rechercher.mjs "taux de TVA" --au 2024-12-31
+ *   node --experimental-strip-types db/corpus/rechercher.mjs "taux de TVA applicable aux services" [--nb 20]
+ *   node --experimental-strip-types db/corpus/rechercher.mjs "taux de TVA" --au 2024-12-31
  *
  * --au : l'etat du droit A CETTE DATE, et non le dernier. Un controle fiscal
  * porte sur un exercice clos : la regle qui s'y applique est celle qui etait en
@@ -24,7 +24,7 @@
  * qui l'a operee. La reponse est donc juste a l'edition pres, jamais au jour
  * pres, et le resultat affiche toujours ses bornes pour qu'on puisse le voir.
  *
- * BUN, PAS NODE : voir l'en-tete de vectoriser.mjs (resolution IPv6 seule).
+ * L'encodage demande le jeton d'une machine de Google Cloud (empreintes.mjs).
  */
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -35,7 +35,7 @@ const DEPOT = join(ICI, "..", "..");
 const { default: pg } = await import(
   pathToFileURL(join(DEPOT, "node_modules/pg/lib/index.js")).href
 );
-import { encoder, modeleEnVigueur } from "./empreintes.mjs";
+import { empreinteDe, modeleEnVigueur } from "./empreintes.mjs";
 
 function env(fichier) {
   const valeurs = {};
@@ -50,7 +50,6 @@ function env(fichier) {
   return valeurs;
 }
 const API = env("apps/api/.env");
-const WEB = env("apps/web/.env");
 
 /** Accepte AAAA-MM-JJ et JJ/MM/AAAA ; refuse le reste plutot que de l'interpreter. */
 function normaliserDate(v) {
@@ -106,23 +105,14 @@ async function main() {
   const question = mots.join(" ").trim();
   if (!question) {
     throw new Error(
-      'usage: bun db/corpus/rechercher.mjs "votre question" [--nb 20] [--au AAAA-MM-JJ] [--historique] [--doctrine]',
+      'usage: node --experimental-strip-types db/corpus/rechercher.mjs "votre question" [--nb 20] [--au AAAA-MM-JJ] [--historique] [--doctrine]',
     );
   }
 
   const client = new pg.Client({ connectionString: API["DATABASE_URL_ADMIN"] });
   await client.connect();
 
-  const { model: modele } = await modeleEnVigueur(client);
-  // La question s'encode cote « query », le corpus cote « document ». Voir
-  // db/corpus/empreintes.mjs : sur un couple question/article reel, le cosinus
-  // passe de 0,5755 a 0,6507 rien qu'en le disant au modele.
-  const { vecteurs } = await encoder([question], "query", {
-    base: WEB["QWEN_BASE_URL"],
-    cle: WEB["QWEN_API_KEY"],
-    modele,
-  });
-  const vecteur = vecteurs[0];
+  const vecteur = await empreinteDe(question, await modeleEnVigueur(client));
 
   // ------------------------------------------------------ la recherche hybride
   //
@@ -182,7 +172,7 @@ async function main() {
          join derniere d on d.id = c.article_version_id
          join legal.articles a on a.id = d.article_id
          left join legal.sources s on s.code = a.source_code
-        where c.embedding is not null
+        where c.pricing_id in (select app.espace_du_corpus())
      ),
      retenus as (
        -- Par defaut : le droit en vigueur, c'est-a-dire les codes consolides.
