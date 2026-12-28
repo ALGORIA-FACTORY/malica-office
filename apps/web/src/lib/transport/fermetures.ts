@@ -15,6 +15,8 @@
  * une nouvelle connexion, qui remplace le cookie, la lève. Connexion et
  * fermeture ne se croisent donc jamais : elles passent l'une après l'autre.
  */
+import { enSerie } from "@/lib/en-serie";
+
 import type { CoffreJetons } from "./jetons";
 
 /** Ce qui attend dans un navigateur : le cookie, qu'on ne sait pas nommer mieux. */
@@ -32,16 +34,6 @@ export interface Fermetures {
   reprendre(acces?: string | null): Promise<void>;
   /** Navigateur : une connexion. Réussie, elle remplace le cookie : plus rien à fermer. */
   pendantUneConnexion(connexion: () => Promise<Response>): Promise<Response>;
-}
-
-/** Des gestes l'un après l'autre, qu'ils aboutissent ou non. */
-function enSerie() {
-  let dernier: Promise<unknown> = Promise.resolve();
-  return <T>(geste: () => Promise<T>): Promise<T> => {
-    const suivant = dernier.then(geste);
-    dernier = suivant.catch(() => undefined);
-    return suivant;
-  };
 }
 
 export function creerFermetures(deps: {
