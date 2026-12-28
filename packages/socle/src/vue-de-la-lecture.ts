@@ -25,6 +25,7 @@
  * Module pur : aucune base, aucun réseau. Les rôles qu'il connaît (`solde_initial`, `solde_final`,
  * `total_credits`, `total_debits`, `debit`, `credit`) sont le vocabulaire de `ref.grille_vue`.
  */
+import { reconnaitre, type LibelleDeFrais } from "./engines/banque/frais-de-ligne.ts";
 import { totauxEnEcart } from "./engines/banque/totaux-du-releve.ts";
 
 export type StatutDuChamp = "prouve" | "conforme" | "signale" | "absent" | "deduit" | "coupe";
@@ -50,6 +51,8 @@ export interface RoleDeVue {
   readonly domaine?: string | null;
   /** Le libellé du champ au référentiel, quand aucun rôle de la vue ne le nomme. */
   readonly libelle?: string | null;
+  /** Le rôle est la somme des sorties de ces grandeurs de frais (`ref.grille_vue.grandeurs`). */
+  readonly grandeurs?: readonly string[] | null;
 }
 
 /** La zone de la pièce qui porte une valeur : l'union des jetons qu'elle cite, sur sa page. */
@@ -123,6 +126,8 @@ export interface ValeurDeLaVue {
   readonly masquee: boolean;
   readonly domaine: string | null;
   readonly citation: CitationDeLaVue | null;
+  /** La valeur est la somme de ces lignes : elle se corrige sur elles, pas ici. */
+  readonly lignes?: number;
 }
 
 export interface RangeeDeLaVue {
@@ -208,6 +213,8 @@ export function construireLaVue(
   lus: readonly ChampLuPourLaVue[],
   mise: MiseEnFormeDeLaVue,
   ecran: EcranDeLaFamille | null = null,
+  /** Les libellés de frais du référentiel, par rang : ils classent les lignes d'un relevé. */
+  libelles: readonly Pick<LibelleDeFrais, "motif" | "grandeur">[] = [],
 ): VueDeLaLecture {
   const parOrdre = [...roles].sort((a, b) => a.ordre - b.ordre);
   const enTete = new Map<string, ChampLuPourLaVue>();
@@ -257,10 +264,17 @@ export function construireLaVue(
 
   // Le résumé, par groupes dans l'ordre où ils apparaissent.
   const groupes: { code: string; valeurs: ValeurDeLaVue[] }[] = [];
+  const frais = fraisDesRangees(parOrdre, parRang, libelles);
   for (const role of parOrdre.filter((x) => x.section === "resume")) {
+    const somme = role.grandeurs ? sommeDesFrais(role, frais, mise) : null;
+    if (role.grandeurs && !somme) continue;
     const code = role.groupe ?? "";
     let g = groupes.find((x) => x.code === code);
     if (!g) groupes.push((g = { code, valeurs: [] }));
+    if (somme) {
+      g.valeurs.push(somme);
+      continue;
+    }
     const sensLu = role.sensChamp === null ? undefined : enTete.get(role.sensChamp);
     g.valeurs.push(valeurDe(role, enTete.get(role.champ), sensLu));
   }
@@ -306,6 +320,59 @@ const entier = (v: string | null | undefined): bigint | null => {
   const n = BigInt(v);
   return n < 0n ? -n : n;
 };
+
+interface FraisDUneRangee {
+  readonly grandeur: string;
+  readonly montant: bigint;
+  readonly statut: StatutDuChamp;
+}
+
+/** Les sorties d'un relevé dont le libellé répond au référentiel des frais. */
+function fraisDesRangees(
+  roles: readonly RoleDeVue[],
+  parRang: ReadonlyMap<number, ReadonlyMap<string, ChampLuPourLaVue>>,
+  libelles: readonly Pick<LibelleDeFrais, "motif" | "grandeur">[],
+): FraisDUneRangee[] {
+  const de = (role: string) => roles.find((x) => x.role === role && x.section === "rangee")?.champ;
+  const [champLibelle, champDebit] = [de("libelle"), de("debit")];
+  if (!champLibelle || !champDebit) return [];
+  return [...parRang.values()].flatMap((champs) => {
+    const debit = champs.get(champDebit);
+    const montant = entier(debit?.valeur);
+    const label = champs.get(champLibelle)?.valeur;
+    if (!debit || !montant || !label) return [];
+    const reconnu = reconnaitre({ label, reference: null }, libelles);
+    return reconnu ? [{ grandeur: reconnu.grandeur, montant, statut: debit.statut }] : [];
+  });
+}
+
+/** Une somme de lignes n'est pas plus sûre que la moins sûre d'entre elles. Nulle : aucune ligne. */
+function sommeDesFrais(
+  role: RoleDeVue,
+  frais: readonly FraisDUneRangee[],
+  mise: MiseEnFormeDeLaVue,
+): ValeurDeLaVue | null {
+  const siennes = frais.filter((f) => role.grandeurs?.includes(f.grandeur));
+  if (siennes.length === 0) return null;
+  const sures = siennes.every((f) => f.statut === "prouve" || f.statut === "conforme");
+  return {
+    role: role.role,
+    type: role.type,
+    valeur: mise.montant(siennes.reduce((s, f) => s + f.montant, 0n).toString()),
+    sens: null,
+    sensLibelle: null,
+    libelle: null,
+    statut: !sures
+      ? "signale"
+      : siennes.every((f) => f.statut === "prouve")
+        ? "prouve"
+        : "conforme",
+    masquee: false,
+    domaine: null,
+    citation: null,
+    lignes: siennes.length,
+  };
+}
 
 /** Un solde de l'en-tête, signé par son sens ; zéro n'en a pas besoin. Nul : illisible. */
 function soldeDEnTete(

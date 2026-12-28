@@ -1,8 +1,9 @@
 import type {
   EcritureComposee,
   LigneDEcritureBancaire,
+  SensDuReleve,
 } from "../engines/banque/ecriture-de-ligne.ts";
-import type { FactureOuverte } from "../engines/banque/reglement-de-ligne.ts";
+import type { FactureOuverte, PartDeLaLigne } from "../engines/banque/reglement-de-ligne.ts";
 import type { ReleveLu } from "../engines/banque/releve-a-importer.ts";
 import type { ReglementAJuger } from "../engines/reglements/total.ts";
 import type { LigneDeLaTva } from "../engines/tva/des-extraits.ts";
@@ -3860,7 +3861,10 @@ export interface BankBookLine {
   lettree: boolean;
 }
 
-/** État courant du lettrage d'une ligne : au plus un actif par ligne et par écriture. */
+/**
+ * État courant du lettrage d'une ligne : un actif au plus par écriture, plusieurs par ligne quand
+ * elle règle plusieurs factures.
+ */
 export interface LettrageEtat {
   ligneId: string;
   ecritureId: string;
@@ -3938,22 +3942,41 @@ export interface BanqueRepository {
   /** Journal d'audit des gestes bancaires du tenant. */
   audit(tenantId: string): Promise<AuditEntry[]>;
   setLineStatus(ligneId: string, status: "ouverte" | "rapprochee" | "ignoree"): Promise<void>;
-  /** Les factures inscrites dont le règlement reste à inscrire, ce qu'une ligne peut éteindre. */
-  facturesOuvertes(tenantId: string): Promise<FactureOuverte[]>;
   /**
-   * Ce qu'une sortie ouverte peut recevoir comme écriture, nature par nature ; `null` quand
-   * rien ne s'inscrit d'ici (une entrée, une ligne lettrée, une personne qui ne tient pas les livres).
+   * Ce qu'une ligne peut éteindre : les factures inscrites, pour ce qui leur reste dû, et les
+   * règlements déclarés sur la banque que personne n'a inscrits.
    */
-  ecritureDeLigne(ligneId: string, locale: string): Promise<EcritureDeLigne | null>;
+  facturesOuvertes(tenantId: string): Promise<FactureOuverte[]>;
+  /** Les familles, leurs sous-familles et les opérations bancaires, dans la langue demandée. */
+  familles(locale: string): Promise<FamilleBancaire[]>;
+  /**
+   * Ce que chaque ligne ouverte d'une période peut recevoir comme écriture. Une TVA que sa
+   * commission porte n'a pas la sienne. Vide pour qui ne tient pas les livres.
+   */
+  propositions(input: { compteId: string; from: string; to: string }): Promise<EcritureDeLigne[]>;
+  /** Les écritures inscrites depuis les lignes d'un compte, de la plus ancienne à la plus récente. */
+  inscrites(compteId: string): Promise<LigneInscrite[]>;
+  /**
+   * L'écriture d'une ligne sous la sous-famille `nature`, ou sous la sienne. Une ligne déjà
+   * inscrite se rouvre à qui peut la corriger. `null` : rien ne s'inscrit d'ici.
+   */
+  ecritureDeLigne(ligneId: string, nature: string | null): Promise<EcritureDeLigne | null>;
   /**
    * Inscrire l'écriture d'une ligne, et de la TVA qui lui est mariée, et les lettrer. La ligne
-   * de la banque n'est pas envoyée : c'est la sortie du relevé, que le serveur ajoute.
+   * de la banque n'est pas envoyée : c'est la ligne du relevé, que le serveur ajoute.
    */
-  inscrireLaLigne(input: {
-    ligneId: string;
-    nature: string;
-    lignes: LigneDEcritureBancaire[];
-  }): Promise<string[]>;
+  inscrireLaLigne(input: EcritureAInscrire): Promise<string[]>;
+  /** Contre-passer l'écriture d'une ligne et inscrire la nouvelle, d'un geste (R7). */
+  corrigerLaLigne(input: EcritureAInscrire): Promise<string[]>;
+  /**
+   * Régler des factures depuis une ligne : chaque règlement s'inscrit sur le compte de sa banque et
+   * se lettre à la ligne. Les montants font exactement la ligne, sinon rien n'est écrit.
+   */
+  reglerLesFactures(input: ReglementsDUneLigne): Promise<void>;
+  /** Ce que ces règlements inscriraient, dans leur ordre, retenue comprise ; rien n'est écrit. */
+  apercuDesReglements(input: ReglementsDUneLigne): Promise<PropositionDeReglement[]>;
+  /** Oublier le choix que Malica a retenu pour un libellé. */
+  oublierLeChoix(input: { tenantId: string; sens: SensDuReleve; cle: string }): Promise<void>;
   /**
    * Ce qu'un relevé LU propose à l'import (relevé fermé et prouvé seulement), le compte que son
    * RIB désigne, et ce qui en est déjà à la banque ; rien n'est écrit. `null` : la pièce n'est pas
@@ -3994,28 +4017,78 @@ export type ReleveDuDossier = ReleveDUnePiece & {
   pages: number | null;
 };
 
-/** L'écriture qu'une sortie du relevé peut recevoir (24 décembre 2026). */
+/** L'écriture qu'une ligne du relevé peut recevoir (24 et 28 décembre 2026). */
 export interface EcritureDeLigne {
   /** La ligne qui porte l'écriture : celle qu'on ouvre, ou les frais dont elle est la TVA. */
   ligneId: string;
+  sens: SensDuReleve;
   /** La TVA mariée, que le relevé imprime sur sa propre ligne : elle s'inscrit avec. */
   mariee: { ligneId: string; montant: string } | null;
   packVersionId: string;
   decimales: number;
-  /** Le compte comptable de la banque, et son nom : le crédit de l'écriture. */
+  /** Le compte comptable de la banque, et son nom. */
   banque: { compte: string; libelle: string };
   /** Le compte de la TVA déductible du dossier : une ligne qui le porte dit sa taxe. */
   compteDeTva: string | null;
-  /** La nature reconnue au libellé : une présélection ; `null` : au comptable de la dire. */
-  reconnue: string | null;
-  natures: NatureDEcriture[];
+  /** La sous-famille et son écriture ; `null` : à la comptabilité de la dire. */
+  nature: NatureDEcriture | null;
+  /** L'opération bancaire (`ref.operations_bancaires`) ; `null` : non reconnue. */
+  operation: string | null;
+  /** Le libellé auquel un choix se retient ; `null` : trop général, rien ne se retient. */
+  cle: string | null;
+  /** L'instant où le choix appliqué a été retenu ; `null` : rien d'appris ici. */
+  appris: string | null;
 }
 
 export interface NatureDEcriture extends EcritureComposee {
   code: string;
-  libelle: string;
   /** Le code de taxe déjà dit pour ce libellé par la comptabilité ; `null` : à choisir. */
   taxe: string | null;
+}
+
+/** Ce que l'écran envoie pour inscrire ou corriger l'écriture d'une ligne. */
+export interface EcritureAInscrire {
+  ligneId: string;
+  nature: string;
+  operation: string | null;
+  lignes: LigneDEcritureBancaire[];
+  /** Proposer ce choix aux prochaines lignes du même libellé. */
+  retenir: boolean;
+}
+
+/** Une écriture inscrite depuis une ligne du relevé. */
+export interface LigneInscrite {
+  ligneId: string;
+  ecritureId: string;
+  nature: string;
+  operation: string | null;
+  /** Fausse : contre-passée depuis. */
+  vivante: boolean;
+}
+
+/** Une famille : pourquoi l'argent bouge (`motif`), ou comment (`operation`). */
+export interface FamilleBancaire {
+  code: string;
+  axe: "motif" | "operation";
+  libelle: string;
+  /** Le nom de son icône (lucide). */
+  icone: string;
+  /** Les mots qui la trouvent à la recherche, en plus de son nom. */
+  mots: string | null;
+  choix: ChoixBancaire[];
+}
+
+/** Une sous-famille, ou une opération bancaire. */
+export interface ChoixBancaire {
+  code: string;
+  libelle: string;
+  /** Le seul sens où elle se choisit ; `null` : les deux. */
+  sens: SensDuReleve | null;
+  mots: string | null;
+  /** Le sens où elle se propose parmi les fréquentes. */
+  frequentePour: SensDuReleve | null;
+  /** Elle règle des factures : l'écran propose de les cocher. */
+  regleFactures: boolean;
 }
 
 // ------------------------------------------------------------- collaboration
@@ -5567,7 +5640,22 @@ export interface EtapeDeLAppareil {
   detail?: Readonly<Record<string, string | number | boolean | null>>;
 }
 
-/** Une panne inscrite au journal. */
+/** Un règlement à inscrire depuis une ligne du relevé, avec ce que la comptabilité en a qualifié. */
+export interface ReglementAInscrire extends PartDeLaLigne {
+  /** La retenue à la source ; absente, rien n'est déclaré. */
+  qualification?: QualificationDeRetenue;
+}
+
+/** Les factures qu'une ligne du relevé règle. */
+export interface ReglementsDUneLigne {
+  ligneId: string;
+  /** L'opération bancaire de la ligne : elle dit le moyen du règlement. */
+  operation: string | null;
+  /** La ligne portait une écriture : elle est contre-passée d'abord. */
+  corrige: boolean;
+  reglements: ReglementAInscrire[];
+}
+
 /** Une ligne de l'ecriture d'un reglement, telle que le Socle la rend. */
 export interface LigneDeReglementLue {
   account_code: string;

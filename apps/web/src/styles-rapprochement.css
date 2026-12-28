@@ -1,0 +1,344 @@
+/*
+ * Le rapprochement bancaire (maquette du 28 décembre 2026) : le relevé en groupes, la famille et
+ * l'opération en deux cases, et tout le référentiel en cartes. Les couleurs sont celles de l'espace
+ * comptabilité ; un ton ne dit qu'un état.
+ */
+
+/* ---- le relevé, en groupes */
+[data-surface="comptabilite"] .cb-livre-groupe {
+  display: flex;
+  min-height: 60px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--cb-ln);
+  background: var(--cb-bg);
+}
+[data-surface="comptabilite"] .cb-livre-groupe h2 {
+  margin: 0;
+  color: var(--cb-tx);
+  font-size: 15px;
+  font-weight: 600;
+}
+[data-surface="comptabilite"] .cb-livre-groupe h2 span {
+  margin-inline-start: 6px;
+  color: var(--cb-t2);
+  font-weight: 400;
+}
+[data-surface="comptabilite"] [role="rowgroup"]:not(:last-child) > .cb-livre-ligne:last-child {
+  border-bottom: 1px solid var(--cb-ln);
+}
+[data-surface="comptabilite"] .cb-livre-dit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding-block: 10px;
+  color: var(--cb-tx);
+}
+[data-surface="comptabilite"] .cb-livre-dit small {
+  flex-basis: 100%;
+  color: var(--cb-t2);
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-livre-dit > .cb-etiq {
+  order: 1;
+}
+/* Un geste posé sur une ligne qui s'ouvre passe au-dessus d'elle. */
+[data-surface="comptabilite"] .cb-livre-ligne :is(a, .cb-bouton) {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---- une ligne, dans sa fenêtre */
+[data-surface="comptabilite"] .cb-fam-question {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+[data-surface="comptabilite"] .cb-fam-icone {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+[data-surface="comptabilite"] .cb-fam-chevron {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--cb-t2);
+}
+[dir="rtl"] [data-surface="comptabilite"] .cb-fam-case .cb-fam-chevron {
+  transform: scaleX(-1);
+}
+[data-surface="comptabilite"] .cb-fam-cases {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+}
+[data-surface="comptabilite"] .cb-fam-case {
+  display: flex;
+  min-height: 76px;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--cb-ln);
+  border-radius: 16px;
+  background: var(--cb-bg);
+  color: var(--cb-tx);
+  text-align: start;
+  transition: border-color 0.15s;
+}
+[data-surface="comptabilite"] .cb-fam-case > span {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 1px;
+  color: var(--cb-t2);
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-fam-case small {
+  font-size: 12px;
+}
+[data-surface="comptabilite"] .cb-fam-case strong {
+  color: var(--cb-tx);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+/* À lire seulement : la case dit la famille, elle ne s'efface pas. */
+[data-surface="comptabilite"] .cb-fam-case:disabled {
+  opacity: 1;
+  cursor: default;
+}
+[data-surface="comptabilite"] :is(.cb-fam-case:not(:disabled), .cb-fam-carte, .cb-fam-puce) {
+  cursor: pointer;
+}
+[data-surface="comptabilite"] :is(.cb-fam-case:not(:disabled), .cb-fam-carte, .cb-fam-puce):hover {
+  border-color: var(--cb-t2);
+}
+[data-surface="comptabilite"] :is(.cb-fam-case, .cb-fam-carte, .cb-fam-puce):focus-visible {
+  outline: 2px solid var(--cb-acc);
+  outline-offset: 2px;
+}
+
+/* ---- le choix : toutes les familles sur un seul écran */
+[data-surface="comptabilite"] .cb-fam-choix {
+  display: grid;
+  gap: 10px;
+}
+[data-surface="comptabilite"] .cb-fam-haut {
+  position: sticky;
+  z-index: 2;
+  top: -20px;
+  padding-block: 6px 8px;
+  background: var(--cb-sf);
+}
+[data-surface="comptabilite"] .cb-fam-haut .cb-champ {
+  min-height: 48px;
+}
+[data-surface="comptabilite"] .cb-fam-cartes {
+  display: grid;
+  grid-auto-flow: dense;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+[data-surface="comptabilite"] .cb-fam-carte {
+  display: flex;
+  min-height: 54px;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--cb-ln);
+  border-radius: 14px;
+  background: var(--cb-bg);
+  color: var(--cb-tx);
+  font-size: 13px;
+  line-height: 1.25;
+  text-align: start;
+  transition: border-color 0.15s;
+}
+[data-surface="comptabilite"] .cb-fam-carte > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+[data-surface="comptabilite"]
+  :is(.cb-fam-carte[aria-expanded="true"], .cb-fam-puce[aria-pressed="true"]) {
+  border-color: var(--cb-tx);
+  background: var(--cb-tx);
+  color: var(--cb-bg);
+}
+[data-surface="comptabilite"] .cb-fam-sous {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  grid-column: 1 / -1;
+  padding: 12px;
+  border: 1px solid var(--cb-ln);
+  border-radius: 14px;
+  background: var(--cb-bg);
+  animation: cb-fam-ouvre 0.18s ease-out;
+  scroll-margin: 64px 12px 12px;
+}
+@keyframes cb-fam-ouvre {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+[data-surface="comptabilite"] .cb-fam-puces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+[data-surface="comptabilite"] .cb-fam-puce {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 14px;
+  border: 1px solid var(--cb-ln);
+  border-radius: 19px;
+  background: var(--cb-sf);
+  color: var(--cb-tx);
+  font-size: 13px;
+  text-align: start;
+}
+[data-surface="comptabilite"] .cb-fam-puce small {
+  color: var(--cb-t2);
+  font-size: 12px;
+}
+[data-surface="comptabilite"] .cb-fam-puce[aria-pressed="true"] small {
+  color: inherit;
+}
+
+/* ---- ce que Malica retient, ce qu'un geste fera */
+[data-surface="comptabilite"] .cb-fam-retenir {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-fam-retenir > span {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 1px;
+}
+[data-surface="comptabilite"] .cb-fam-retenir > button {
+  flex: none;
+}
+[data-surface="comptabilite"] .cb-fam-retenir strong {
+  font-weight: 600;
+}
+[data-surface="comptabilite"] .cb-fam-retenir small {
+  color: var(--cb-t2);
+  font-size: 13px;
+}
+[data-surface="comptabilite"] .cb-fam-effets {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  font-size: 15px;
+  line-height: 1.45;
+  list-style: none;
+}
+
+/* ---- les factures qu'une ligne règle */
+[data-surface="comptabilite"] .cb-fam-factures {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+[data-surface="comptabilite"] .cb-fam-factures > div {
+  display: grid;
+  max-height: 264px;
+  overflow: auto;
+  gap: 8px;
+  margin-block-start: 8px;
+}
+[data-surface="comptabilite"] .cb-fam-factures label {
+  display: flex;
+  min-height: 54px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  border: 1px solid var(--cb-ln);
+  border-radius: 14px;
+  background: var(--cb-bg);
+  cursor: pointer;
+  font-size: 14px;
+}
+[data-surface="comptabilite"] .cb-fam-factures label:has(:checked) {
+  border-color: var(--cb-tx);
+}
+[data-surface="comptabilite"] .cb-fam-factures input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  accent-color: var(--cb-tx);
+}
+[data-surface="comptabilite"] .cb-fam-factures label > span:first-of-type {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+[data-surface="comptabilite"] .cb-fam-factures strong {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+[data-surface="comptabilite"] .cb-fam-factures small {
+  color: var(--cb-t2);
+  font-size: 12px;
+}
+
+/* ---- les gestes d'une ligne : celui qui écarte au début, celui qui valide à la fin */
+[data-surface="comptabilite"] .cb-voile .cb-fen-geste .cb-saisie-pied {
+  flex-wrap: wrap;
+}
+[data-surface="comptabilite"]
+  .cb-voile
+  .cb-fen-geste
+  .cb-saisie-pied
+  > :first-child:not(:only-child) {
+  margin-inline-end: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-surface="comptabilite"] .cb-fam-sous {
+    animation: none;
+  }
+}
+@media (max-width: 640px) {
+  [data-surface="comptabilite"] .cb-fam-cartes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  [data-surface="comptabilite"] :is(.cb-fam-carte, .cb-fam-puce) {
+    min-height: 48px;
+  }
+  [data-surface="comptabilite"] .cb-fam-puce {
+    border-radius: 24px;
+  }
+  [data-surface="comptabilite"] .cb-livre-groupe {
+    padding-inline: 16px;
+  }
+  /* Le libellé sous la date, le montant dessous, le geste à droite de tout. */
+  [data-surface="comptabilite"] .cb-livre-ligne:has(.cb-livre-dit) > [data-fin]:last-child {
+    grid-area: 1 / 2 / 3 / 3;
+    align-self: center;
+  }
+  [data-surface="comptabilite"] .cb-livre-ligne:has(.cb-livre-dit) > [data-chiffres] {
+    grid-area: auto / 1;
+    justify-content: flex-start;
+    text-align: start;
+  }
+  [data-surface="comptabilite"] .cb-livre-ligne:has(.cb-livre-dit) > [data-chiffres]:empty {
+    display: none;
+  }
+  [data-surface="comptabilite"] .cb-livre-dit {
+    padding-block: 2px;
+  }
+}

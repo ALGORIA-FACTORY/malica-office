@@ -275,7 +275,7 @@ describe("revue d'une pièce", () => {
       await waitFor(() => expect(retenue.value).toBe("RAS"));
       expect(screen.getByText("cab.retenue.lueSurLaFacture")).toBeTruthy();
       expect((screen.getByLabelText("cab.retenue.irBase") as HTMLInputElement).value).toBe(
-        "1234.500",
+        "1234,500",
       );
       // Une proposition, pas une qualification : rien n'est envoyé sans le comptable.
       expect(api.reglement).not.toHaveBeenCalledWith("paiement", expect.anything());

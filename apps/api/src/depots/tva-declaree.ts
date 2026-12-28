@@ -15,7 +15,7 @@ import type {
 } from "@malica/socle/ports/repositories";
 
 import type { Requete } from "../db.ts";
-import { refusMetier } from "./banque.ts";
+import { refusMetier } from "./refus-metier.ts";
 import { moisDuDUneVente } from "../scan/mois-de-tva.ts";
 import { office } from "./office.ts";
 import { referentiel } from "./referentiel.ts";

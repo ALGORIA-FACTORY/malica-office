@@ -80,6 +80,48 @@ function releveQuiSeFerme(): ChampLuPourLaVue[] {
 const vue = (lus: ChampLuPourLaVue[], roles = ROLES_RELEVE, grille = "releve_bancaire") =>
   construireLaVue(grille, roles, lus, { montant });
 
+describe("les frais d'un relevé, additionnés depuis ses lignes", () => {
+  const roles: RoleDeVue[] = [
+    ...ROLES_RELEVE,
+    { ...r("resume", "frais", "lignes_commissions", "ligne_debit"), grandeurs: ["commission"] },
+    { ...r("resume", "frais", "lignes_tva", "ligne_debit"), grandeurs: ["tva"] },
+    { ...r("resume", "frais", "lignes_total", "ligne_debit"), grandeurs: ["commission", "tva"] },
+  ];
+  const libelles = [
+    { motif: "^TVA\\b", grandeur: "tva" },
+    { motif: "^COMMISSIONS?\\b", grandeur: "commission" },
+  ];
+  const ligne = (rang: number, libelle: string, sens: "debit" | "credit", v: string) => [
+    champ("ligne_libelle", libelle, rang),
+    champ(`ligne_${sens}`, v, rang, rang === 2 ? "conforme" : "prouve"),
+  ];
+  const frais = (lus: ChampLuPourLaVue[]) =>
+    construireLaVue("releve_bancaire", roles, lus, { montant }, null, libelles).groupes.find(
+      (g) => g.code === "frais",
+    )?.valeurs;
+
+  it("somme les sorties par grandeur, compte ses lignes et ne se dit pas plus sûre qu'elles", () => {
+    const vues = frais([
+      ...ligne(1, "Commission de tenue", "debit", "12000"),
+      ...ligne(2, "COMMISSIONS VIR", "debit", "8000"),
+      ...ligne(3, "TVA SUR COMMISSION", "debit", "2280"),
+      ...ligne(4, "COMMISSION REMBOURSEE", "credit", "5000"),
+      ...ligne(5, "VIR CLIENT", "credit", "300000"),
+    ]);
+    expect(vues?.map((x) => [x.role, x.valeur, x.lignes, x.statut])).toEqual([
+      ["lignes_commissions", "20.000", 2, "conforme"],
+      ["lignes_tva", "2.280", 1, "prouve"],
+      ["lignes_total", "22.280", 3, "conforme"],
+    ]);
+    // Une somme se corrige sur ses lignes.
+    expect(vues?.every((x) => !("champ" in x))).toBe(true);
+  });
+
+  it("sans aucun frais, ne montre rien : jamais zéro, jamais « non lu »", () => {
+    expect(frais(releveQuiSeFerme())).toBeUndefined();
+  });
+});
+
 describe("la vue d'un relevé : soldes, lignes, fermeture", () => {
   it("montre les soldes du résumé par rôle, montants en décimal, sens avec le solde", () => {
     const v = vue(releveQuiSeFerme());
