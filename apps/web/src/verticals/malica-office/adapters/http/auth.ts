@@ -107,6 +107,11 @@ ecouterLaDeconnexion(() => {
   changerDeCompte(null);
 });
 
+/** L'identifiant du compte ouvert, sans rien attendre : la file hors ligne le relit à chaque pas. */
+export function compteConnu(): string | null {
+  return connue?.compte.id ?? null;
+}
+
 /** La session a pris fin ailleurs : l'écran retourne à la connexion. */
 export const SESSION_PERDUE = "malica:session-perdue";
 

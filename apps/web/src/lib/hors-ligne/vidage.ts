@@ -16,6 +16,9 @@
  *   — un réseau absent ou une panne serveur arrête la passe et recule
  *     l'élément (1 s, 2 s, 4 s… cinq minutes au plus) ; un refus lisible de
  *     l'API marque l'élément en échec définitif, montré, jamais jeté.
+ *   — chaque élément est à un compte : la passe n'avance que ceux du compte
+ *     ouvert, relu avant chaque pas. Ceux d'un autre restent, sans se montrer,
+ *     jusqu'à son retour.
  *   — une trace naît au dépôt et suit l'élément : chaque pas la porte, avec
  *     sa clé (`<clé>.enregistrer`, `.octets`, `.lecture`) — un renvoi après
  *     reconnexion est le MÊME pas pour l'API, jamais un second. La capture,
@@ -34,6 +37,7 @@ import {
   ESSAIS_D_EFFACEMENT,
   estAbandonne,
   estADeclencher,
+  estAuCompte,
   nouvelElement,
   PLAFOND_ELEMENTS,
   PLAFOND_OCTETS,
@@ -102,7 +106,10 @@ export function suiviDuPas(
 
 export interface Vidage {
   /** Range l'élément et ses octets, puis lance une passe. Rend la clé. */
-  deposer(entree: Omit<NouvelElement, "taille" | "trace">, octets: Blob): Promise<string>;
+  deposer(
+    entree: Omit<NouvelElement, "taille" | "trace" | "compteId">,
+    octets: Blob,
+  ): Promise<string>;
   /** Une passe sur tout ce qui peut partir. Vol unique. */
   vider(): Promise<void>;
   /**
@@ -146,6 +153,8 @@ const NE_SE_RELIT_PAS: ReadonlySet<string> = new Set(["recu_de_paiement"]);
 export function creerVidage(deps: {
   depot: DepotDeFile;
   ports: PortsDuVidage;
+  /** Le compte ouvert maintenant, `null` s'il n'y en a pas. */
+  compte: () => string | null;
   enLigne: () => boolean;
   maintenant?: () => number;
   parcours?: ParcoursDeLaFile;
@@ -215,12 +224,17 @@ export function creerVidage(deps: {
     const elements = await elementsTries();
     // Ce qui vient de partir n'est plus dans le dépôt : on le montre une
     // dernière fois, avec son identifiant, pour qui l'attendait.
-    for (const cb of abonnes) cb(partie ? [...elements, partie] : elements);
+    const montree = partie && duCompte(partie);
+    for (const cb of abonnes) cb(montree ? [...elements, partie] : elements);
   }
 
+  /** Relu à chaque fois : la personne peut changer pendant une passe. */
+  const duCompte = (e: ElementDeFile) => estAuCompte(e, deps.compte());
+
+  /** Les éléments du compte ouvert, du plus ancien au plus récent. */
   async function elementsTries(): Promise<ElementDeFile[]> {
-    const tous = await deps.depot.lister();
-    return tous.sort((a, b) => a.creeLe.localeCompare(b.creeLe));
+    const siens = (await deps.depot.lister()).filter(duCompte);
+    return siens.sort((a, b) => a.creeLe.localeCompare(b.creeLe));
   }
 
   /**
@@ -237,7 +251,7 @@ export function creerVidage(deps: {
   const effacementsEnCours = new Set<string>();
 
   const aDeclencher = (e: ElementDeFile) =>
-    estADeclencher(e, maintenant()) && !effacementsEnCours.has(e.cle);
+    duCompte(e) && estADeclencher(e, maintenant()) && !effacementsEnCours.has(e.cle);
 
   /** Retire l'élément — lui, pas un nouveau dépôt rangé depuis sous la même clé. */
   async function retirer(e: ElementDeFile): Promise<void> {
@@ -257,9 +271,10 @@ export function creerVidage(deps: {
    * (réseau, 5xx) se reprend au rythme de la file, `ESSAIS_D_EFFACEMENT` fois
    * au plus (recette H-23 : un 502 juste après le refus laissait la pièce vide,
    * sans message ni reprise) ; un refus de la base, non. Reprises épuisées,
-   * l'erreur remonte : l'appelant le dit.
+   * l'erreur remonte : l'appelant le dit. Le compte a changé entre deux essais :
+   * on s'arrête aussi, la file de cette personne reprendra.
    */
-  async function effacerLaPieceVide(pieceId: string): Promise<void> {
+  async function effacerLaPieceVide(e: ElementDeFile, pieceId: string): Promise<void> {
     for (let essai = 1; ; essai += 1) {
       try {
         await deps.ports.effacerLaPieceVide(pieceId);
@@ -267,6 +282,7 @@ export function creerVidage(deps: {
       } catch (erreur) {
         if (!passagere(erreur) || essai >= ESSAIS_D_EFFACEMENT) throw erreur;
         await patienter(delaiAvantEssai(essai));
+        if (!duCompte(e)) throw erreur;
       }
     }
   }
@@ -282,7 +298,7 @@ export function creerVidage(deps: {
         const reprise = (await deps.depot.lister()).some((x) => x.cle === e.cle);
         // Personne n'attend ici de réponse : reprises épuisées, la pièce reste,
         // et la passe continue pour les autres.
-        if (!reprise) await effacerLaPieceVide(suivant.pieceId).catch(() => undefined);
+        if (!reprise) await effacerLaPieceVide(e, suivant.pieceId).catch(() => undefined);
       }
       return suivant;
     }
@@ -339,6 +355,8 @@ export function creerVidage(deps: {
           await appliquer(e, { type: "echec", nature: "refus", message: "file.octets_perdus" });
           return true;
         }
+        // La lecture des octets a pris du temps : ce n'est peut-être plus la même personne.
+        if (!duCompte(e)) return true;
         try {
           await deps.ports.deposerOctets(
             e.pieceId!,
@@ -459,6 +477,19 @@ export function creerVidage(deps: {
     }
   }
 
+  /** L'élément visé par un geste, s'il est au compte ouvert. */
+  async function trouver(cle: string): Promise<ElementDeFile | undefined> {
+    return (await elementsTries()).find((x) => x.cle === cle);
+  }
+
+  /** La personne relance l'élément : il est à elle, s'il n'était à personne. */
+  async function relancer(cle: string, evt: Evenement): Promise<void> {
+    const e = await trouver(cle);
+    if (!e) return;
+    await appliquer({ ...e, compteId: e.compteId ?? deps.compte() }, evt);
+    void vider();
+  }
+
   function vider(): Promise<void> {
     if (!passe) {
       passe = unePasse().finally(() => {
@@ -470,13 +501,16 @@ export function creerVidage(deps: {
 
   return {
     async deposer(entree, octets) {
-      const elements = await deps.depot.lister();
+      const elements = await elementsTries();
       const taille = await deps.depot.tailleTotale();
       if (elements.length >= PLAFOND_ELEMENTS || taille + octets.size > PLAFOND_OCTETS) {
         throw new FilePleine();
       }
       const trace = nouvelleTrace();
-      const neuf = nouvelElement({ ...entree, taille: octets.size, trace }, maintenant());
+      const neuf = nouvelElement(
+        { ...entree, compteId: deps.compte(), taille: octets.size, trace },
+        maintenant(),
+      );
       // Rangé hors ligne : il attend le réseau dès sa naissance, et on le dit.
       const element = deps.enLigne()
         ? neuf
@@ -526,24 +560,14 @@ export function creerVidage(deps: {
       });
     },
 
-    async reessayer(cle) {
-      const e = (await deps.depot.lister()).find((x) => x.cle === cle);
-      if (!e) return;
-      await appliquer(e, { type: "reessayer" });
-      void vider();
-    },
+    reessayer: (cle) => relancer(cle, { type: "reessayer" }),
 
-    async recibler(cle, remplace) {
-      const e = (await deps.depot.lister()).find((x) => x.cle === cle);
-      if (!e) return;
-      await appliquer(e, { type: "recibler", remplace });
-      void vider();
-    },
+    recibler: (cle, remplace) => relancer(cle, { type: "recibler", remplace }),
 
     async abandonner(cle) {
       // L'élément abandonné, pas sa clé : un nouveau dépôt sous la même clé
       // (un reçu regénéré pour les mêmes règlements) repart normalement.
-      const e = (await deps.depot.lister()).find((x) => x.cle === cle);
+      const e = await trouver(cle);
       if (!e) return null;
       abandonnees.add(`${cle}@${e.creeLe}`);
       /*
@@ -568,7 +592,7 @@ export function creerVidage(deps: {
       await publier();
       effacementsEnCours.add(cle);
       try {
-        await effacerLaPieceVide(e.pieceId);
+        await effacerLaPieceVide(e, e.pieceId);
       } catch (erreur) {
         const evt = natureDe(erreur);
         // Un refus de la base ne se reprend pas : l'élément s'en va, la pièce reste.

@@ -20,6 +20,7 @@ function element(etat: EtatElement, extra: Partial<ElementDeFile> = {}): Element
     ...nouvelElement(
       {
         cle: "k",
+        compteId: "compte-1",
         tenantId: "t",
         entityId: null,
         source: "photo",

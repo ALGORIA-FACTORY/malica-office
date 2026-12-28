@@ -79,6 +79,18 @@ describe("une reprise refusée dans la file", () => {
     expect(html).toContain("pme.file.reessayer");
     expect(html).not.toContain("pme.file.reprise.libre");
   });
+
+  it("une pièce privée rangée sans son compte se relance d'un geste ; les autres partent seules", () => {
+    const enAttente = {
+      ...refusee("", null),
+      etat: "a_envoyer" as const,
+      vis: "personnel" as const,
+    };
+    etat.elements = [enAttente];
+    expect(rendre()).toContain("pme.file.reessayer");
+    etat.elements = [{ ...enAttente, compteId: "u1" }];
+    expect(rendre()).not.toContain("pme.file.reessayer");
+  });
 });
 
 /*

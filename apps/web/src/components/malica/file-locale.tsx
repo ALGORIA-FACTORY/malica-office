@@ -16,6 +16,7 @@ import { useI18n, type MessageKey } from "@/i18n";
 import { direUnRefus, texteDeLErreur } from "@/lib/erreur-lisible";
 import {
   CODE_DEJA_REMPLACEE,
+  attendSonCompte,
   estAbandonne,
   repriseRefusee,
   type ElementDeFile,
@@ -167,7 +168,7 @@ function LigneDEnvoi({ e, abandonner }: { e: ElementDeFile; abandonner: Abandon 
         <span className="block truncate text-[14px] font-medium">{e.nomFichier}</span>
         <span className="mt-px block text-[11px] text-muted-foreground">{etat}</span>
       </span>
-      {e.etat === "echec_definitif" ? (
+      {e.etat === "echec_definitif" || attendSonCompte(e) ? (
         <span className="flex gap-2">
           <button
             type="button"

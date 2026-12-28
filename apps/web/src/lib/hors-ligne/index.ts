@@ -11,6 +11,7 @@ import { estNatif } from "@/capabilities/coque";
 import { effacerUnDepotAvorte } from "@/hooks/use-gestes-du-circuit";
 import { signaleur } from "@/lib/parcours";
 import { retenirLaTrace } from "@/lib/parcours/traces";
+import { compteConnu } from "@/verticals/malica-office/adapters/http/auth";
 import { office } from "@/verticals/malica-office/composition";
 
 import { depotMemoire } from "./depot";
@@ -55,6 +56,7 @@ export function vidage(): Vidage {
         },
         effacerLaPieceVide: effacerUnDepotAvorte,
       },
+      compte: compteConnu,
       enLigne: () => (typeof navigator === "undefined" ? true : navigator.onLine),
       parcours: {
         signaler: (etape) => signaleur().signaler(etape),
