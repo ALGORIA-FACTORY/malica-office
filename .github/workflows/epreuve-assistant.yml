@@ -14,8 +14,8 @@
 # lui faut aussi `QWEN_API_KEY` et `QWEN_BASE_URL` (l'encodeur du corpus, pour
 # l'outil `conseil_fiscal`).
 #
-# CE QU'ELLE COÛTE : PLAFOND 15 $ — l'épreuve s'arrête d'elle-même dès que la
-# dépense cumulée l'atteint (`--plafond 15`), au tarif d'`agents.model_pricing`.
+# CE QU'ELLE COÛTE : PLAFOND 3 $ — l'épreuve s'arrête d'elle-même dès que la
+# dépense cumulée l'atteint (`--plafond 3`), au tarif d'`agents.model_pricing`.
 
 name: Épreuve de l'assistant
 
@@ -123,8 +123,16 @@ jobs:
           umask 077
           printf 'DATABASE_URL_ADMIN=%s\n' "$DATABASE_URL_ADMIN" > apps/api/.env
           printf 'QWEN_BASE_URL=%s\nQWEN_API_KEY=%s\n' "$QWEN_BASE_URL" "$QWEN_API_KEY" > apps/web/.env
-          bun db/corpus/vectoriser.mjs
+          encode=oui
+          bun db/corpus/vectoriser.mjs || encode=non
           rm -f apps/api/.env apps/web/.env
+          # Encodeur en panne : l'assistant cherche alors par les mots seuls, comme
+          # en ligne. L'épreuve mesure ce cas et le dit ; sans fragments, elle s'arrête.
+          if [ "$encode" = non ]; then
+            fragments=$(psql "$DATABASE_URL_ADMIN" -Atc 'select count(*) from legal.chunks')
+            [ "$fragments" -gt 0 ] || { echo "::error::corpus non fragmenté"; exit 1; }
+            echo "::warning title=Encodeur en panne::épreuve menée par les mots seuls ($fragments fragments sans empreinte)"
+          fi
 
       - name: Démarrer l'API et le site
         if: steps.cles.outputs.pret == 'true'
@@ -148,7 +156,7 @@ jobs:
         shell: bash
         run: |
           node --experimental-strip-types apps/api/tests/real/assistant.ts \
-            --plafond 15 --sortie assistant.json --exiger | tee assistant.txt
+            --plafond 3 --sortie assistant.json --exiger | tee assistant.txt
           {
             echo "### Épreuve de l'assistant"
             echo '```'
