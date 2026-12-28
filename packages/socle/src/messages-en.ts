@@ -1350,7 +1350,6 @@ export const en: Dict = {
   "cab.banque.reglement.propose": "Settles invoice {facture}",
   "cab.banque.reglement.ouvrir": "Open the invoice",
   "cab.banque.ecriture": "Entry · Bank journal",
-  "cab.banque.inscrire": "Record and match",
   "cab.banque.avec_tva": "with its VAT of {montant}",
   "cab.banque.manque.taxe": "Choose the tax",
   "cab.banque.manque.montant": "Amount to enter",

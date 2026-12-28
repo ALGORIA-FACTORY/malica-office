@@ -1314,7 +1314,6 @@ export const ar: Dict = {
   "cab.banque.reglement.propose": "يسدّد الفاتورة {facture}",
   "cab.banque.reglement.ouvrir": "فتح الفاتورة",
   "cab.banque.ecriture": "القيد · يومية البنك",
-  "cab.banque.inscrire": "تسجيل ومطابقة",
   "cab.banque.avec_tva": "مع الأداء على القيمة المضافة {montant}",
   "cab.banque.manque.taxe": "اختر الأداء",
   "cab.banque.manque.montant": "مبلغ للإدخال",

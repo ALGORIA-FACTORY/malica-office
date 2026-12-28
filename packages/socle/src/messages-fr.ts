@@ -1409,7 +1409,6 @@ export const fr = {
   "cab.banque.reglement.propose": "Règle la facture {facture}",
   "cab.banque.reglement.ouvrir": "Ouvrir la facture",
   "cab.banque.ecriture": "Écriture · Journal de banque",
-  "cab.banque.inscrire": "Inscrire et lettrer",
   "cab.banque.avec_tva": "avec sa TVA de {montant}",
   "cab.banque.manque.taxe": "Choisissez la taxe",
   "cab.banque.manque.montant": "Montant à saisir",
