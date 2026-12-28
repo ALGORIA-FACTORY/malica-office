@@ -6,8 +6,9 @@
  * refait les mêmes sommes sur les valeurs corrigées, en entiers (unités mineures).
  *
  *   - tout se ferme (solde de départ + crédits − débits = solde final, totaux imprimés = sommes des
- *     lignes, un seul montant par ligne, soldes de ligne imprimés retrouvés) : les soldes et les
- *     montants deviennent « prouve », et le relevé peut partir au rapprochement ;
+ *     lignes, ancien solde repris ou non, un seul montant par ligne, soldes de ligne imprimés
+ *     retrouvés) : les soldes et les montants deviennent « prouve », et le relevé peut partir au
+ *     rapprochement ;
  *   - sinon, ce qui est en cause est « signale », le reste « conforme » ;
  *   - une date d'opération hors de la période du relevé (P07, bornes corrigées comprises) reste
  *     « signale », que les sommes ferment ou non : elle n'est pas un écart de ligne. Sans période
@@ -22,6 +23,7 @@
  * Module pur : aucune base, aucun réseau.
  */
 import { soldeSigne, type ChampLuDuReleve, type StructureDuReleve } from "./releve-a-importer.ts";
+import { totauxEnEcart } from "./totaux-du-releve.ts";
 
 const ENTIER = /^-?\d+$/u;
 const DATE_ISO = /^\d{4}-\d{2}-\d{2}$/u;
@@ -99,12 +101,17 @@ export function rejugerLeReleve<
     if (courant !== null && lu !== null && absolu(lu) !== absolu(courant) && !relue)
       enCause.add(cle(cSolde!, rang));
   }
-  const totalImprime = (c: string | undefined, somme: bigint) => {
+  const totalImprime = (c: string | undefined) => {
     const v = entier(tete(c)?.valeur);
-    if (c !== undefined && v !== null && absolu(v) !== somme) enCause.add(cle(c, null));
+    return v === null ? null : absolu(v);
   };
-  totalImprime(cTotalCredits, credits);
-  totalImprime(cTotalDebits, debits);
+  const enEcart = totauxEnEcart({
+    imprimes: { credits: totalImprime(cTotalCredits), debits: totalImprime(cTotalDebits) },
+    sommes: { credits, debits },
+    ancienSolde: depart,
+  });
+  for (const cote of enEcart)
+    enCause.add(cle((cote === "credits" ? cTotalCredits : cTotalDebits)!, null));
   if (depart !== null && final !== null && courant !== final) enCause.add(cle(cFinal, null));
 
   const ferme = enCause.size === 0 && rangs.length > 0 && depart !== null && final !== null;

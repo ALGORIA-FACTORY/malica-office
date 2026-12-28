@@ -174,6 +174,40 @@ describe("la vue d'un relevé : soldes, lignes, fermeture", () => {
     expect(vue(lus).fermeture).toMatchObject({ statut: "signalee", rang: null, motif: "totaux" });
   });
 
+  it("un relevé dont les totaux reprennent l'ancien solde ne signale aucun écart", () => {
+    // « TOTAUX » : 100,000 au débit ; 1 000,000 d'ancien solde + 300,000 au crédit.
+    const lus = releveQuiSeFerme().map((c) =>
+      c.champ === "total_credits" ? { ...c, valeur: "1300000" } : c,
+    );
+    expect(vue(lus).fermeture).toEqual({ statut: "prouvee", rang: null, motif: null });
+  });
+
+  it("un ancien solde débiteur se reprend au débit, jamais au crédit", () => {
+    // −500,000 + 300,000 − 100,000 = −300,000 (débiteur)
+    const lus = (debits: string, credits: string) =>
+      releveQuiSeFerme().map((c) => {
+        if (c.champ === "solde_initial") return { ...c, valeur: "500000" };
+        if (c.champ === "solde_initial_sens") return { ...c, valeur: "D" };
+        if (c.champ === "solde_final") return { ...c, valeur: "300000" };
+        if (c.champ === "solde_final_sens") return { ...c, valeur: "D" };
+        if (c.champ === "total_debits") return { ...c, valeur: debits };
+        if (c.champ === "total_credits") return { ...c, valeur: credits };
+        return c;
+      });
+    expect(vue(lus("600000", "300000")).fermeture?.statut).toBe("prouvee");
+    expect(vue(lus("100000", "800000")).fermeture).toMatchObject({ motif: "totaux" });
+  });
+
+  it("signale des totaux qui mêlent les deux lectures", () => {
+    // Le crédit reprend l'ancien solde, le débit n'est la somme de rien.
+    const lus = releveQuiSeFerme().map((c) => {
+      if (c.champ === "total_credits") return { ...c, valeur: "1300000" };
+      if (c.champ === "total_debits") return { ...c, valeur: "1100000" };
+      return c;
+    });
+    expect(vue(lus).fermeture).toMatchObject({ statut: "signalee", motif: "totaux" });
+  });
+
   it("signale un nouveau solde que les lignes ne donnent pas, avec l'attendu et le calculé", () => {
     const lus = releveQuiSeFerme().map((c) =>
       c.champ === "solde_final" ? { ...c, valeur: "1250000" } : c,
