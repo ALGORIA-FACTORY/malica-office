@@ -7,8 +7,9 @@
  *      « embedding », en vigueur ce jour) — le nom du modele n'est ecrit nulle
  *      part ici, R8 ;
  *   2. il fragmente les versions d'article qui n'ont pas encore de fragment ;
- *   3. il encode les fragments sans empreinte, par lots, et inscrit avec chaque
- *      empreinte la ligne de tarif qui l'a produite.
+ *   3. il encode les fragments sans empreinte, et ceux dont l'empreinte vient d'un
+ *      AUTRE modele, et inscrit avec chaque empreinte la ligne de tarif qui l'a
+ *      produite.
  *
  * Il est REPRENABLE : tout est fait par « ce qui manque ». Une interruption se
  * rattrape en relancant, sans doublon et sans repayer ce qui est deja encode.
@@ -19,16 +20,14 @@
  * `legal.article_versions`, avec ses bornes. La recherche remonte donc toujours
  * a un texte que l'on peut relire dans la version, jamais a un resume.
  *
- *   bun db/corpus/vectoriser.mjs [--limite N] [--plafond <montant>]
- *   bun db/corpus/vectoriser.mjs --etat     # compte, n'ecrit rien, ne paie rien
+ *   node --experimental-strip-types db/corpus/vectoriser.mjs [--limite N] [--plafond <montant>]
+ *     --etat         compte, n'ecrit rien, ne paie rien
+ *     --fragmenter   s'arrete avant l'encodage : ne paie rien
  *
  * Le plafond est dans la devise du tarif : le script s'arrete au premier lot qui
  * l'atteint, et la relance reprend la. Sur un serveur : `infra/deployer.sh --corpus`.
  *
- * BUN, PAS NODE. dashscope-intl.aliyuncs.com ne se resout qu'en IPv6 (NAT64)
- * depuis ce poste : le fetch de Node expire en ETIMEDOUT, celui de Bun passe.
- * Le meme piege existe avec `localhost` sur l'API locale, qui n'ecoute qu'en
- * IPv4. Ce n'est pas une preference de style, c'est la seule qui fonctionne.
+ * L'encodage demande le jeton d'une machine de Google Cloud (empreintes.mjs).
  */
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -40,7 +39,7 @@ const DEPOT = join(ICI, "..", "..");
 const { default: pg } = await import(
   pathToFileURL(join(DEPOT, "node_modules/pg/lib/index.js")).href
 );
-import { encoder, modeleEnVigueur } from "./empreintes.mjs";
+import { encoder, LOT, modeleEnVigueur } from "./empreintes.mjs";
 
 /** Lit un .env sans dependance : ce script tourne hors de tout bundler. */
 function env(fichier) {
@@ -61,7 +60,6 @@ function env(fichier) {
 
 // Dans l'image de l'API il n'y a pas de .env : compose pose les memes noms.
 const API = { ...process.env, ...env("apps/api/.env") };
-const WEB = { ...process.env, ...env("apps/web/.env") };
 
 function exiger(nom, valeur) {
   if (!valeur) throw new Error(`${nom} manquante — renseignez-la dans le .env correspondant.`);
@@ -109,6 +107,9 @@ function borne(args, option) {
   return n;
 }
 
+/** Sans empreinte, ou avec celle d'un autre modele : dans un autre espace, elle ne sert plus. */
+const A_ENCODER = `(embedding is null or pricing_id <> all (array(select app.espace_du_corpus())))`;
+
 /** Ce que le corpus porte, et ce que l'encodage couterait encore. Lecture seule. */
 async function etat(client, { prix, currency }) {
   const { rows } = await client.query(
@@ -119,15 +120,15 @@ async function etat(client, { prix, currency }) {
             (select count(*)::int from legal.articles where statut = 'indetermine') as sans_statut,
             (select count(*)::int from legal.sondages) as sondages,
             (select count(*)::int from legal.chunks) as fragments,
-            (select count(*)::int from legal.chunks where embedding is null) as a_encoder,
+            (select count(*)::int from legal.chunks where ${A_ENCODER}) as a_encoder,
             (select count(*)::int from legal.article_versions v
               where not exists (select 1 from legal.chunks c where c.article_version_id = v.id))
               as a_fragmenter,
             (select coalesce(sum(length(coalesce(v.texte_ar, v.texte_fr))), 0)::float8
                from legal.article_versions v
               where not exists (select 1 from legal.chunks c where c.article_version_id = v.id))
-              + (select coalesce(sum(caracteres), 0)::float8 from legal.chunks
-                  where embedding is null) as caracteres`,
+              + (select coalesce(sum(length(coalesce(entete, '')) + caracteres), 0)::float8 from legal.chunks
+                  where ${A_ENCODER}) as caracteres`,
   );
   const e = rows[0];
   for (const [nom, valeur] of Object.entries(e)) console.log(`${nom.padEnd(14)} ${valeur}`);
@@ -139,7 +140,7 @@ async function etat(client, { prix, currency }) {
   if (e.versions === 0) console.log("KO : corpus vide, le conseil n'a aucun texte a citer");
   else if (e.a_fragmenter + e.a_encoder > 0)
     console.log(
-      "KO : corpus charge mais pas entierement encode, la recherche ne voit pas le reste",
+      "KO : corpus charge mais pas entierement encode par ce modele : le reste ne se trouve que par les mots",
     );
   else console.log("OK : corpus charge et encode");
 }
@@ -155,14 +156,15 @@ async function main() {
   await client.connect();
 
   // 1. Le modele vient de la table qui le tarife. Jamais d'une constante.
+  const modele = await modeleEnVigueur(client);
   const {
-    id: pricingId,
+    pricing_id: pricingId,
     provider,
     model,
     price_in_per_mtok: prix,
     currency,
     sovereign,
-  } = await modeleEnVigueur(client);
+  } = modele;
   console.log(
     `modele    ${provider}/${model}  (${prix} ${currency}/Mjeton, souverain=${sovereign})`,
   );
@@ -172,9 +174,6 @@ async function main() {
     await client.end();
     return;
   }
-
-  const base = exiger("QWEN_BASE_URL", WEB["QWEN_BASE_URL"]);
-  const cle = exiger("QWEN_API_KEY", WEB["QWEN_API_KEY"]);
 
   // 2. Fragmenter ce qui ne l'est pas encore.
   const aFragmenter = await client.query(
@@ -213,13 +212,17 @@ async function main() {
   }
   console.log(`fragments crees       : ${fragments}`);
 
-  // 3. Encoder ce qui n'a pas d'empreinte.
+  if (args.includes("--fragmenter")) {
+    await client.end();
+    return;
+  }
+
+  // 3. Encoder ce qui n'a pas d'empreinte dans l'espace du modele en vigueur.
   const total = await client.query(
-    `select count(*)::int as n from legal.chunks where embedding is null`,
+    `select count(*)::int as n from legal.chunks where ${A_ENCODER}`,
   );
   console.log(`fragments a encoder   : ${total.rows[0].n}`);
 
-  const LOT = 10; // borne du fournisseur
   let faits = 0;
   let jetons = 0;
   const debut = Date.now();
@@ -232,40 +235,38 @@ async function main() {
     }
     const lot = await client.query(
       `select id, coalesce(entete || E'\n\n', '') || texte as a_encoder
-         from legal.chunks where embedding is null
+         from legal.chunks where ${A_ENCODER}
         order by article_version_id, ordinal limit $1`,
       [LOT],
     );
     if (lot.rowCount === 0) break;
 
-    let resultat;
-    try {
-      resultat = await encoder(
-        lot.rows.map((r) => r.a_encoder),
-        "document",
-        { base, cle, modele: model },
-      );
-    } catch (e) {
-      // Un echec de lot ne doit pas perdre le travail deja fait : on s'arrete
-      // bruyamment, et la relance reprend exactement ici.
-      console.error(
-        `\nechec sur un lot de ${lot.rowCount} : ${e instanceof Error ? e.message : e}`,
-      );
-      console.error(`${faits} fragments encodes avant l'arret. Relancez pour reprendre.`);
-      await client.end();
-      process.exit(1);
-    }
-
+    const rendus = await encoder(
+      lot.rows.map((r) => r.a_encoder),
+      "document",
+      modele,
+    );
     for (let i = 0; i < lot.rows.length; i += 1) {
+      if (rendus[i].erreur) continue;
       await client.query(
         `update legal.chunks
             set embedding = $1::extensions.vector, pricing_id = $2, encode_le = now()
           where id = $3`,
-        [`[${resultat.vecteurs[i].join(",")}]`, pricingId, lot.rows[i].id],
+        [`[${rendus[i].vecteur.join(",")}]`, pricingId, lot.rows[i].id],
       );
+      faits += 1;
+      jetons += rendus[i].jetons;
     }
-    faits += lot.rowCount;
-    jetons += resultat.usage?.total_tokens ?? 0;
+    const echec = rendus.find((r) => r.erreur)?.erreur;
+    if (echec) {
+      // Ce qui est paye est inscrit ; on s'arrete bruyamment, et la relance reprend ici.
+      console.error(`\nechec sur un lot de ${lot.rowCount} : ${echec.message ?? echec}`);
+      console.error(
+        `${faits} fragments encodes avant l'arret, ${jetons} jetons. Relancez pour reprendre.`,
+      );
+      await client.end();
+      process.exit(1);
+    }
     if (faits % 200 === 0 || lot.rowCount < LOT) {
       const s = Math.round((Date.now() - debut) / 1000);
       console.log(`  ${faits} encodes — ${jetons} jetons — ${s} s`);
@@ -278,9 +279,9 @@ async function main() {
   );
 
   const reste = await client.query(
-    `select count(*)::int as n from legal.chunks where embedding is null`,
+    `select count(*)::int as n from legal.chunks where ${A_ENCODER}`,
   );
-  console.log(`fragments sans empreinte restants : ${reste.rows[0].n}`);
+  console.log(`fragments a encoder restants : ${reste.rows[0].n}`);
   await client.end();
 }
 
