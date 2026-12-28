@@ -13,6 +13,7 @@ import {
   phrasesDe,
   type SourceConnue,
 } from "./garde.ts";
+import { consigne, identifiant } from "./outils-commun.ts";
 
 const source = (cle: string, texte: string, titre = cle): SourceConnue => ({
   cle,
@@ -723,6 +724,10 @@ describe("un compte ou une date montre aussi sa source", () => {
   it("la source qui porte tous les chiffres de la phrase s'ouvre", () => {
     assert.deepEqual(dire("6 pièces attendent, sur 8."), ["liste"]);
     assert.deepEqual(dire("Il y en a 6, dont une du 12."), ["liste", "piece"]);
+  });
+  it("les chiffres d'un identifiant ou d'une consigne ne prouvent rien", () => {
+    const s = source("p", `${identifiant("6-41")}\n${consigne("dis-le en 3 mots.")}\nTotal : 8`);
+    assert.deepEqual(chiffresDeLaSource({ ...s, titre: "" }), ["8"]);
   });
   it("un chiffre que rien ne porte ne va chercher aucune source au hasard", () => {
     assert.deepEqual(dire("Voici 3 conseils pour 8 personnes."), []);

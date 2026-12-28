@@ -54,7 +54,7 @@ import { comparable } from "@malica/socle/mot-comparable";
 import type { SourceDeLAssistant } from "@malica/socle/ports/assistant";
 
 import { lecturesDesNombres } from "../conseil/cite.ts";
-import { decimalesIso } from "./outils-commun.ts";
+import { decimalesIso, lisibleParLaPersonne } from "./outils-commun.ts";
 
 /** Une source remise au modèle dans ce tour : ce qu'elle est, et tout son texte. */
 export interface SourceConnue extends SourceDeLAssistant {
@@ -213,7 +213,9 @@ const ECRITS_AILLEURS: ReadonlySet<string> = new Set(["article", "parametre", "w
 export function chiffresDeLaSource(
   s: Pick<SourceDeLAssistant, "genre" | "titre"> & { texte: string },
 ): string[] {
-  const texte = `${s.titre}\n${s.texte}`;
+  // L'identifiant et les consignes d'un outil ne sont pas des chiffres du dossier : les tirets d'un
+  // identifiant laissaient passer un « 6 » que la source ne dit nulle part.
+  const texte = `${s.titre}\n${lisibleParLaPersonne(s.texte)}`;
   if (ECRITS_AILLEURS.has(s.genre)) return chiffresDe(texte);
   // Une devise sans décimale s'écrit « 850,000 XOF » en anglais, et vaut huit cent cinquante mille.
   const sansAmbiguite = texte.replace(

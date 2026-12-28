@@ -293,6 +293,7 @@ export const DEFINITIONS: readonly DefinitionDOutil[] = [
     description:
       "Calcule une opération arithmétique, exactement : c'est le seul moyen de donner le résultat d'un " +
       "calcul (un pourcentage, une somme, une différence, un TTC à partir d'un HT et d'un taux DONNÉS). " +
+      "Un cumul de taux en est un, même quand aucun montant n'est connu : « 2 % * 4 + 5 % ». " +
       "Tu ne calcules jamais de tête. Écris l'opération avec des nombres et les signes + - * / ( ) % : " +
       "« 2450 * 17 / 100 », « 1200 * (1 + 19 %) ». Un plancher s'écrit max(a ; b), un plafond min(a ; b), " +
       "un seuil si(a >= b ; alors ; sinon), avec >, >=, < ou <= selon ce que dit le texte : « max(1000 ; 2 % * 30000) ». " +
@@ -679,17 +680,25 @@ function aTraiter(p: PieceDeLaListe): boolean {
   return p.status === "lue" && !p.transmiseLe;
 }
 
-function sourceDeLaPiece(p: PieceDeLaListe, r?: ReglementDUneFacture): SourceConnue {
+/** Le jour dans l'usage de la langue, puis tel que les outils l'attendent. */
+const dateLisible = (jour: string, locale: string): string =>
+  `${jourEnClair(jour, locale)} (${jour})`;
+
+function sourceDeLaPiece(
+  p: PieceDeLaListe,
+  locale: string,
+  r?: ReglementDUneFacture,
+): SourceConnue {
   const type = p.typeDeDocument ?? p.kind ?? "pièce";
-  const titre = `${p.emetteur ?? "Émetteur non lu"} — ${type}${p.dateDocument ? ` du ${p.dateDocument}` : ""}`;
+  const titre = `${p.emetteur ?? "Émetteur non lu"} — ${type}${p.dateDocument ? ` du ${jourEnClair(p.dateDocument, locale)}` : ""}`;
   const lignes = [
     identifiant(p.id),
     `Émetteur : ${p.emetteur ?? "non lu"}`,
     `Type : ${type}`,
-    `Date du document : ${p.dateDocument ?? "non lue"}`,
+    `Date du document : ${p.dateDocument ? dateLisible(p.dateDocument, locale) : "non lue"}`,
     `Total TTC lu : ${p.total ? `${p.total} ${p.devise ?? ""}`.trim() : "non lu"}`,
     `Statut : ${STATUTS[p.status] ?? p.status}`,
-    `Envoyée au cabinet : ${p.transmiseLe ? `oui, le ${p.transmiseLe.slice(0, 10)}` : "non"}`,
+    `Envoyée au cabinet : ${p.transmiseLe ? `oui, le ${dateLisible(p.transmiseLe.slice(0, 10), locale)}` : "non"}`,
   ];
   if (r?.numero) lignes.push(`Numéro : ${r.numero}`);
   if (r?.client) lignes.push(`Client : ${r.client}`);
@@ -795,11 +804,17 @@ async function piecesChercher(ctx: ContexteDesOutils, brut: unknown): Promise<Re
         ? "\nPlusieurs devises : le classement se lit devise par devise, sans conversion."
         : "") +
       (trouvees.length === 0 ? "\nAucune pièce ne correspond." : "") +
+      (trouvees.length === 0 && mot
+        ? `\n${consigne(
+            "ce mot n'a été cherché que dans l'émetteur, le client, le numéro et le type. Il peut figurer dans le libellé " +
+              "d'une écriture : lis ecritures_proposees avant de dire que rien n'existe.",
+          )}`
+        : "") +
       (perimetreDesPieces(regard) ? `\n${perimetreDesPieces(regard)}` : ""),
   };
   return {
     ok: true,
-    sources: [bilan, ...rendues.map((p) => sourceDeLaPiece(p, reperes.get(p.id)))],
+    sources: [bilan, ...rendues.map((p) => sourceDeLaPiece(p, ctx.locale, reperes.get(p.id)))],
   };
 }
 
@@ -851,7 +866,7 @@ async function pieceOuvrir(ctx: ContexteDesOutils, brut: unknown): Promise<Resul
   const lignes: string[] = [
     identifiant(d.piece.id),
     `Statut : ${STATUTS[d.piece.status] ?? d.piece.status}`,
-    `Envoyée au cabinet : ${d.piece.transmiseLe ? `oui, le ${d.piece.transmiseLe.slice(0, 10)}` : "non"}`,
+    `Envoyée au cabinet : ${d.piece.transmiseLe ? `oui, le ${dateLisible(d.piece.transmiseLe.slice(0, 10), ctx.locale)}` : "non"}`,
   ];
   if (!x) {
     lignes.push(
@@ -863,7 +878,7 @@ async function pieceOuvrir(ctx: ContexteDesOutils, brut: unknown): Promise<Resul
     lignes.push(
       `Type : ${x.document_kind ?? d.piece.documentKind ?? "non établi"}`,
       `Émetteur lu : ${x.issuer ?? "non lu"}`,
-      `Date du document : ${x.document_date ?? "non lue"}`,
+      `Date du document : ${x.document_date ? dateLisible(x.document_date, ctx.locale) : "non lue"}`,
       `Devise : ${x.currency ?? "non lue"}`,
     );
     for (const [cle, valeur] of Object.entries(x.references ?? {}))

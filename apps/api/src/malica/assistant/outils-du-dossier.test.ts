@@ -497,6 +497,17 @@ describe("ce qui identifie une personne ne part pas au modèle", () => {
     assert.match(await ouvrir("241.500"), /écart de 2\.5 entre le TTC/);
   });
 
+  it("un mot introuvable parmi les pièces renvoie aux écritures avant de conclure", async () => {
+    const { ctx } = contexte({
+      "capture.listAvecLecture": [piece("a", "facture_achat", "Alpha")],
+      "capture.reglementsDesFactures": [],
+    });
+    const rien = await lire(ctx, "pieces_chercher", { texte: "gardiennage" });
+    assert.match(rien, /lis ecritures_proposees avant de dire/);
+    assert.doesNotMatch(lisibleParLaPersonne(rien), /ecritures_proposees/);
+    assert.doesNotMatch(await lire(ctx, "pieces_chercher", { texte: "alpha" }), /ecritures_pro/);
+  });
+
   it("une pièce de l'espace personnel ne s'ouvre pas, même par son propriétaire", async () => {
     const ID = "aaaaaaaa-0000-4000-8000-000000000003";
     const { ctx, appels } = contexte({
