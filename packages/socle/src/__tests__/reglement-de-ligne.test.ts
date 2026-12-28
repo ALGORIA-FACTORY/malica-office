@@ -7,7 +7,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  lignesDuReglement,
   reglementsDesLignes,
   repartirSurFactures,
   type FactureOuverte,
@@ -35,6 +34,7 @@ const facture = (
   tiers: null,
   date: "2026-11-02",
   compteTiers: sens === "facture_achat" ? "401-essai" : "411-essai",
+  retenueAConfirmer: false,
 });
 
 describe("le règlement qu'une ligne de relevé éteint", () => {
@@ -122,21 +122,6 @@ describe("le règlement qu'une ligne de relevé éteint", () => {
         [{ ...facture("f1", "358.000", "FA-1"), compteTiers: null }],
       ),
     ).toEqual([]);
-  });
-
-  it("l'écriture proposée solde le tiers de la facture contre le compte de la banque", () => {
-    const l = ligne("l1", "-358.000", "VIR FA-1");
-    expect(lignesDuReglement(l, facture("f1", "358.000", "FA-1"), "banque-essai")).toEqual([
-      { account_code: "401-essai", debit: "358", credit: "0" },
-      { account_code: "banque-essai", debit: "0", credit: "358" },
-    ]);
-    const recu = ligne("l2", "120.500", "VIR RECU");
-    expect(
-      lignesDuReglement(recu, facture("f2", "120.500", null, "facture_vente"), "banque-essai"),
-    ).toEqual([
-      { account_code: "banque-essai", debit: "120.5", credit: "0" },
-      { account_code: "411-essai", debit: "0", credit: "120.5" },
-    ]);
   });
 
   it("un règlement déclaré et le reste de la même facture se proposent chacun à sa ligne", () => {

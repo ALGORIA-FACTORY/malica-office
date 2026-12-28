@@ -34,6 +34,8 @@ import type {
   EcritureDeLigne,
   FamilleBancaire,
   LigneInscrite,
+  PropositionDeReglement,
+  ReglementsDUneLigne,
   ReleveDUnePiece,
   ReleveDuDossier,
 } from "@malica/socle/ports/repositories";
@@ -57,15 +59,9 @@ import {
   structureDuReleve,
 } from "./lecture-corrigee.ts";
 import { refusMetier } from "./refus-metier.ts";
-import { reglerLesFactures, type ReglementsDUneLigne } from "./reglements-de-ligne.ts";
+import { apercuDesReglements, reglerLesFactures, reprendreLaLigne } from "./reglements-de-ligne.ts";
 
 const FORME_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Les motifs d'une correction : l'écriture se délettre, puis se contre-passe (`ref.rejet_motifs`). */
-const MOTIFS_D_UNE_CORRECTION = {
-  delettrage: "ecriture_contre_passee",
-  contre_passation: "ligne_de_releve_corrigee",
-};
 
 /** Ce que l'écran envoie pour inscrire une ligne du relevé. */
 const INSCRIRE = z.object({
@@ -592,7 +588,15 @@ export const banque = {
                    from jsonb_each_text(coalesce(x.payload -> 'references', '{}'::jsonb)) as v(cle, valeur)
                   where length(btrim(v.valeur)) > 0
                   order by (v.cle ~* 'invoice|facture|numero|number') desc, v.cle
-                  limit 1) as reference
+                  limit 1) as reference,
+                -- La même question que le constat de la retenue posera au règlement.
+                exists (select 1
+                          from identity.organizations o
+                         cross join lateral ref.retenues_d_un_reglement(o.jurisdiction, current_date) s
+                         where o.id = e.tenant_id and s.seuil <= t.total
+                           and s.sens in ('tous', case when p.document_kind = 'facture_vente'
+                                                       then 'vente' else 'achat' end))
+                  as retenue_a_confirmer
            from ecritures_v e
            join pieces_v p on p.id = app.version_courante(e.piece_id)
            cross join lateral (
@@ -619,12 +623,13 @@ export const banque = {
           where e.tenant_id = $1 and e.nature = 'piece' and e.status = 'booked'
             and e.reverses_id is null and app.ecriture_vivante(e.id))
        select piece_id, null::uuid as paiement_id, document_kind, date_ecriture::text as date,
-              (total - eteint)::text as reste, devise, compte_tiers, tiers, reference
+              (total - eteint)::text as reste, devise, compte_tiers, tiers, reference,
+              retenue_a_confirmer
          from factures where total - eteint > 0
        union all
        select f.piece_id, pa.id, f.document_kind, pa.paye_le::text,
               (pa.montant_mineur / power(10::numeric, d.exposant))::text, pa.devise,
-              f.compte_tiers, f.tiers, f.reference
+              f.compte_tiers, f.tiers, f.reference, f.retenue_a_confirmer
          from factures f
          join paiements_v pa on pa.piece_id in (select app.versions_de_la_piece(f.piece_id))
                             and pa.devise = f.devise_des_livres
@@ -653,6 +658,7 @@ export const banque = {
           reference: (r["reference"] as string | null) ?? null,
           tiers: (r["tiers"] as string | null) ?? null,
           date: r["date"] as string,
+          retenueAConfirmer: r["retenue_a_confirmer"] === true,
         },
       ];
     });
@@ -802,22 +808,21 @@ export const banque = {
    * la nouvelle sous-famille ne porte pas redevient une question.
    */
   async corrigerLaLigne(db: Requete, input: EcritureAInscrire): Promise<string[]> {
-    const { rows } = await db.query<{ delettrage: string; contre_passation: string }>(
-      `select (select id from ref.rejet_motifs where code = $1) as delettrage,
-              (select id from ref.rejet_motifs where code = $2) as contre_passation`,
-      [MOTIFS_D_UNE_CORRECTION.delettrage, MOTIFS_D_UNE_CORRECTION.contre_passation],
-    );
-    await db.query(`select public.banque_ligne_reprendre($1, $2, $3)`, [
-      input.ligneId,
-      rows[0]!.delettrage,
-      rows[0]!.contre_passation,
-    ]);
+    await reprendreLaLigne(db, input.ligneId);
     return banque.inscrireLaLigne(db, input);
   },
 
   /** Régler des factures depuis une ligne, et l'y lettrer. */
   async reglerLesFactures(db: Requete, input: ReglementsDUneLigne): Promise<void> {
     await reglerLesFactures(db, input);
+  },
+
+  /** Les écritures que ces règlements inscriraient ; rien n'est écrit. */
+  async apercuDesReglements(
+    db: Requete,
+    input: ReglementsDUneLigne,
+  ): Promise<PropositionDeReglement[]> {
+    return apercuDesReglements(db, input);
   },
 
   /** Oublier le choix retenu pour un libellé. */

@@ -24,6 +24,7 @@
 import { D, toFixedStr } from "../../domain/decimal.ts";
 import type { BankLine } from "../../contracts/rapprochement.v1.ts";
 import type { SensDeLaPiece } from "../../sens-de-la-piece.ts";
+import type { QualificationDeRetenue } from "../../use-cases/retenue-au-reglement.ts";
 
 /** Une facture inscrite dont le règlement n'est pas (entièrement) inscrit. */
 export interface FactureOuverte {
@@ -44,6 +45,11 @@ export interface FactureOuverte {
   reference: string | null;
   tiers: string | null;
   date: string;
+  /**
+   * La facture atteint un seuil de retenue à la source : son règlement attend que la comptabilité
+   * dise si une retenue a été opérée.
+   */
+  retenueAConfirmer: boolean;
 }
 
 /** Ce qu'une ligne éteint une seule fois : un règlement déclaré, ou le reste d'une facture. */
@@ -68,7 +74,7 @@ function normaliser(texte: string | null): string {
  * (revue de #361 — par sous-chaîne, deux factures étaient reconnues, et rien
  * n'était proposé).
  */
-function citeLaReference(texte: string, reference: string | null): boolean {
+export function citeLaReference(texte: string, reference: string | null): boolean {
   const signes = [...normaliser(reference)];
   if (signes.length === 0) return false;
   const motif = new RegExp(`(?<![A-Z0-9])${signes.join("[^A-Z0-9]*")}(?![A-Z0-9])`);
@@ -117,43 +123,13 @@ export function reglementsDesLignes(
   });
 }
 
-export interface LigneDeReglement {
-  account_code: string;
-  debit: string;
-  credit: string;
-}
-
-/**
- * L'écriture que le règlement inscrira, telle que la ligne la porte : le
- * tiers de la facture contre le compte de la banque, au montant de la ligne.
- * Une sortie solde un fournisseur (débit du tiers, crédit de la banque), une
- * entrée un client (l'inverse). Aucun compte n'est écrit ici : le tiers vient
- * de l'écriture de la facture, la banque du compte que la comptabilité a
- * ouvert (R4, R10).
- */
-export function lignesDuReglement(
-  ligne: BankLine,
-  facture: FactureOuverte,
-  compteBanque: string,
-): LigneDeReglement[] {
-  const montant = D(ligne.montant).abs().toString();
-  const tiers = facture.compteTiers ?? "";
-  return D(ligne.montant).isNegative()
-    ? [
-        { account_code: tiers, debit: montant, credit: "0" },
-        { account_code: compteBanque, debit: "0", credit: montant },
-      ]
-    : [
-        { account_code: compteBanque, debit: montant, credit: "0" },
-        { account_code: tiers, debit: "0", credit: montant },
-      ];
-}
-
 /** Un règlement à inscrire depuis une ligne : sa facture, et ce qu'elle en reçoit. */
 export interface ReglementAInscrire {
   pieceId: string;
   paiementId: string | null;
   montant: string;
+  /** La retenue à la source qualifiée par la comptabilité ; absente, rien n'est déclaré. */
+  qualification?: QualificationDeRetenue;
 }
 
 /**

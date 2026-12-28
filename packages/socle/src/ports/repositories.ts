@@ -3972,12 +3972,9 @@ export interface BanqueRepository {
    * Régler des factures depuis une ligne : chaque règlement s'inscrit sur le compte de sa banque et
    * se lettre à la ligne. Les montants font exactement la ligne, sinon rien n'est écrit.
    */
-  reglerLesFactures(input: {
-    ligneId: string;
-    /** L'opération bancaire de la ligne : elle dit le moyen du règlement. */
-    operation: string | null;
-    reglements: ReglementAInscrire[];
-  }): Promise<void>;
+  reglerLesFactures(input: ReglementsDUneLigne): Promise<void>;
+  /** Ce que ces règlements inscriraient, dans leur ordre, retenue comprise ; rien n'est écrit. */
+  apercuDesReglements(input: ReglementsDUneLigne): Promise<PropositionDeReglement[]>;
   /** Oublier le choix que Malica a retenu pour un libellé. */
   oublierLeChoix(input: { tenantId: string; sens: SensDuReleve; cle: string }): Promise<void>;
   /**
@@ -5644,6 +5641,16 @@ export interface EtapeDeLAppareil {
 }
 
 /** Une panne inscrite au journal. */
+/** Les factures qu'une ligne du relevé règle. */
+export interface ReglementsDUneLigne {
+  ligneId: string;
+  /** L'opération bancaire de la ligne : elle dit le moyen du règlement. */
+  operation: string | null;
+  /** La ligne portait une écriture : elle est contre-passée d'abord. */
+  corrige: boolean;
+  reglements: ReglementAInscrire[];
+}
+
 /** Une ligne de l'ecriture d'un reglement, telle que le Socle la rend. */
 export interface LigneDeReglementLue {
   account_code: string;

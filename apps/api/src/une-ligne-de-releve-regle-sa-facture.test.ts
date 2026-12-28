@@ -14,12 +14,13 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
 import {
-  lignesDuReglement,
   reglementsDesLignes,
   repartirSurFactures,
   type FactureOuverte,
   type ReglementAInscrire,
 } from "@malica/socle/engines/banque/reglement-de-ligne";
+import type { PropositionDeReglement } from "@malica/socle/ports/repositories";
+import { reconnaitreLaRetenueImprimee } from "@malica/socle/use-cases/retenue-au-reglement";
 
 import { BASE_CONFIGUREE, monterUneSociete, type SocieteDEssai } from "./circuit-d-essai.ts";
 import { fermerLePool } from "./db.ts";
@@ -30,8 +31,8 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
   let ligne: string;
   let compte: { id: string; accountCode: string };
 
-  /** Une facture d'achat de 100 que la société envoie et que la comptabilité inscrit. */
-  const factureInscrite = async () => {
+  /** Une facture d'achat que la société envoie et que la comptabilité inscrit. */
+  const factureInscrite = async (millimes = 100_000) => {
     const piece = await s.deposer("amel", "entite");
     await s.lire("amel", piece);
     // Ce que l'analyse a tranché : le total, sans TVA.
@@ -39,13 +40,18 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
       `insert into capture.analyses
          (tenant_id, piece_id, extraction_id, pack_version_id, normalisation, controles, verdict, motifs)
        select x.tenant_id, x.piece_id, x.id, $2,
-              '{"etat":"tranche","montants":{"ttc":100000,"tva":null}}'::jsonb,
+              jsonb_build_object('etat', 'tranche',
+                'montants', jsonb_build_object('ttc', $3::bigint, 'tva', null)),
               '[{"controle":"essai","ok":true}]'::jsonb, 'à comptabiliser', '[{"motif":"essai"}]'::jsonb
          from capture.extractions x where x.piece_id = $1`,
-      [piece, s.pack],
+      [piece, s.pack, millimes],
     );
     await s.fait("amel", "collab.envoyer", piece);
-    await s.priseEnCharge(piece);
+    const total = (millimes / 1000).toFixed(3);
+    await s.priseEnCharge(piece, [
+      { account_code: "601", libelle: "Achat", debit: total, credit: "0", tax_code: "EXO" },
+      { account_code: "401", libelle: "Fournisseur", debit: "0", credit: total, tax_code: null },
+    ]);
     return piece;
   };
   /** Une ligne du relevé, déposée sur un compte. */
@@ -67,8 +73,15 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
     ((await s.fait("expert", "banque.facturesOuvertes", s.pme)) as FactureOuverte[]).filter((f) =>
       pieces.includes(f.pieceId),
     );
-  const regler = (ligneId: string, reglements: ReglementAInscrire[]) =>
-    s.fait("expert", "banque.reglerLesFactures", { ligneId, operation: null, reglements });
+  const regler = (ligneId: string, reglements: ReglementAInscrire[], corrige = false) =>
+    s.fait("expert", "banque.reglerLesFactures", { ligneId, operation: null, corrige, reglements });
+  const apercevoir = (ligneId: string, reglements: ReglementAInscrire[]) =>
+    s.fait("expert", "banque.apercuDesReglements", {
+      ligneId,
+      operation: null,
+      corrige: false,
+      reglements,
+    }) as Promise<PropositionDeReglement[]>;
   /** Les écritures lettrées à une ligne : le tiers, la banque, le montant. */
   const lettreesA = async (ligneId: string) => {
     const { rows } = await s.admin.query<{ dit: string }>(
@@ -145,29 +158,21 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
     );
   });
 
-  it("l'écriture proposée solde le tiers de la facture contre la banque", async () => {
-    const ouvertes = (await s.fait("expert", "banque.facturesOuvertes", s.pme)) as FactureOuverte[];
-    const f = ouvertes.find((x) => x.pieceId === facture)!;
+  it("l'aperçu dit l'écriture du règlement : le tiers contre la banque, et n'écrit rien", async () => {
+    const [f] = await ouvertesDe([facture]);
     // Le tiers est celui que l'écriture de la facture a crédité.
-    assert.equal(f.compteTiers, "401");
-    const lignes = (await s.fait("expert", "banque.lines", s.pme, compte.id)) as Array<{
-      id: string;
-      at: string;
-      label: string;
-      montant: string;
-      reference: string | null;
-    }>;
+    assert.equal(f!.compteTiers, "401");
+    const [p] = await apercevoir(ligne, repartirSurFactures("-100.000", [f!], 3)!.reglements);
+    assert.ok(p?.ok);
     assert.deepEqual(
-      lignesDuReglement(lignes[0]!, f, compte.accountCode).map((l) => [
-        l.account_code,
-        Number(l.debit),
-        Number(l.credit),
-      ]),
+      p.ecriture.lignes.map((l) => [l.account_code, Number(l.debit), Number(l.credit)]),
       [
         ["401", 100, 0],
         [compte.accountCode, 0, 100],
       ],
     );
+    assert.deepEqual(await ouvertesDe([facture]), [f]);
+    assert.deepEqual(await lettreesA(ligne), []);
   });
 
   it("la ligne règle la facture d'un geste : payée, inscrite, lettrée", async () => {
@@ -237,11 +242,82 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
     assert.deepEqual(await ouvertesDe([piece]), []);
   });
 
+  it("au-dessus du seuil, la retenue se qualifie depuis la ligne : le net et l'impôt soldent la facture", async () => {
+    const piece = await factureInscrite(2_000_000);
+    const [f] = await ouvertesDe([piece]);
+    assert.equal(f!.retenueAConfirmer, true);
+    const id = await ligneDuReleve(compte.id, "VIR NET DE RETENUE", "-1980.000");
+    const reglements = repartirSurFactures("-1980.000", [f!], 3)!.reglements;
+    const [nue] = await apercevoir(id, reglements);
+    assert.ok(nue?.ok);
+    assert.equal(nue.retenue.cas, "a_confirmer");
+    await assert.rejects(regler(id, reglements), /a_confirmer/);
+
+    // La retenue du référentiel dont le calcul tombe sur l'écart entre la facture et la ligne.
+    const reconnue = reconnaitreLaRetenueImprimee(
+      { retenue: "20.000", ttc: "2000.000", tva: null, decimales: 3 },
+      nue.tauxDisponibles,
+    );
+    assert.ok(reconnue);
+    const qualifies = reglements.map((r) => ({
+      ...r,
+      qualification: {
+        codes: [reconnue.code],
+        baseReglee: "2000.000",
+        justification: "Certificat d'essai",
+      },
+    }));
+    const [vue] = await apercevoir(id, qualifies);
+    assert.ok(vue?.ok && vue.retenue.cas === "operee");
+    assert.equal(vue.retenue.montant, "20.000");
+    await regler(id, qualifies);
+    assert.deepEqual(await ouvertesDe([piece]), []);
+    const [dit] = await lettreesA(id);
+    assert.match(dit!, /^401 2000\.000\/0\.000 · /);
+    assert.ok(dit!.includes(`${compte.accountCode} 0.000/1980.000`));
+  });
+
+  it("une avance inscrite par erreur se corrige en règlement de sa facture", async () => {
+    const piece = await factureInscrite();
+    const id = await ligneDuReleve(compte.id, "VIR AVANCE EN TROP", "-100.000");
+    await s.fait("expert", "banque.inscrireLaLigne", {
+      ligneId: id,
+      nature: "fournisseurs_avance",
+      operation: null,
+      lignes: [
+        {
+          ligneId: id,
+          account_code: "409",
+          libelle: "Avance",
+          debit: "100.000",
+          credit: "",
+          tax_code: null,
+        },
+      ],
+      retenir: false,
+    });
+    const factures = repartirSurFactures("-100.000", await ouvertesDe([piece]), 3)!.reglements;
+    await assert.rejects(regler(id, factures), /ecriture_impossible/);
+    await regler(id, factures, true);
+    assert.deepEqual(await lettreesA(id), [
+      `401 100.000/0.000 · ${compte.accountCode} 0.000/100.000`,
+    ]);
+    const inscrites = (await s.fait("expert", "banque.inscrites", compte.id)) as Array<{
+      ligneId: string;
+      vivante: boolean;
+    }>;
+    assert.deepEqual(
+      inscrites.filter((e) => e.ligneId === id).map((e) => e.vivante),
+      [false],
+    );
+  });
+
   it("la société d'un dossier confié ne règle rien d'ici", async () => {
     await assert.rejects(
       s.fait("amel", "banque.reglerLesFactures", {
         ligneId: ligne,
         operation: null,
+        corrige: false,
         reglements: [{ pieceId: facture, paiementId: null, montant: "100.000" }],
       }),
       /ecriture_impossible/,

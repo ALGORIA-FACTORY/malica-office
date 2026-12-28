@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
-/** L'écriture d'une sortie du relevé : préremplie, équilibrée, puis inscrite d'un geste. */
+/** L'écriture d'une ligne du relevé : préremplie, équilibrée, puis inscrite d'un geste. */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { LigneDEcritureBancaire } from "@malica/socle/engines/banque/ecriture-de-ligne";
@@ -30,7 +29,6 @@ const ligne = (p: Partial<LigneDEcritureBancaire>): LigneDEcritureBancaire => ({
   ...p,
 });
 const nature = (p: Partial<NatureDEcriture> & { code: string }): NatureDEcriture => ({
-  libelle: p.code,
   taxe: null,
   lignes: [],
   variantes: [],
@@ -63,43 +61,51 @@ const PLAN = ["16", "4366", "532", "627", "651"].map((code) => ({
 const inscrire = vi.fn();
 
 function Banc({
-  natures = [FRAIS, PRET, AUTRE],
-  reconnue = "frais",
+  nature: choisie = FRAIS,
   mariee = null,
+  sens = "debit",
+  corrige = false,
+  modifiee = false,
 }: {
-  natures?: NatureDEcriture[];
-  reconnue?: string | null;
+  nature?: NatureDEcriture;
   mariee?: EcritureDeLigne["mariee"];
+  sens?: EcritureDeLigne["sens"];
+  corrige?: boolean;
+  modifiee?: boolean;
 }) {
-  const [choisie, choisir] = useState(reconnue);
   return (
     <EcritureDUneLigne
       ecriture={{
         ligneId: "l1",
+        sens,
         mariee,
         packVersionId: "p1",
         decimales: 3,
         banque: { compte: "532", libelle: "Banque" },
         compteDeTva: "4366",
-        reconnue,
-        natures,
+        nature: choisie,
+        operation: null,
+        cle: "CION REMISE",
+        appris: null,
       }}
       montantDeLaLigne="15.000"
-      nature={natures.find((n) => n.code === choisie) ?? null}
-      onNature={choisir}
+      nature={choisie}
       plan={PLAN}
       codesDeTaxe={[
         { code: "TVA19", label: "TVA 19%" },
         { code: "TVA7", label: "TVA 7%" },
         { code: "EXO", label: "Exonéré" },
       ]}
+      modifiee={modifiee}
+      corrige={corrige}
       enCours={false}
-      onInscrire={inscrire}
-      ignorer={<button type="button">ignorer</button>}
+      onValider={inscrire}
+      autreGeste={<button type="button">ignorer</button>}
     />
   );
 }
-const bouton = () => screen.getByRole<HTMLButtonElement>("button", { name: "cab.banque.inscrire" });
+const bouton = (nom = "cab.banque.valider") =>
+  screen.getByRole<HTMLButtonElement>("button", { name: nom });
 
 afterEach(() => {
   cleanup();
@@ -109,7 +115,6 @@ afterEach(() => {
 describe("l'écriture d'une ligne du relevé", () => {
   it("attend la taxe d'une commission, puis pose la TVA sans jamais la recalculer ici", () => {
     render(<Banc />);
-    expect((screen.getByRole("radio", { name: "frais" }) as HTMLInputElement).checked).toBe(true);
     expect(bouton().disabled).toBe(true);
     expect(screen.getByText("cab.banque.manque.taxe")).toBeTruthy();
 
@@ -120,8 +125,7 @@ describe("l'écriture d'une ligne du relevé", () => {
     expect(bouton().disabled).toBe(false);
 
     fireEvent.click(bouton());
-    const [code, lignes] = inscrire.mock.calls[0]!;
-    expect(code).toBe("frais");
+    const [lignes] = inscrire.mock.calls[0]!;
     // La ligne de la banque ne part pas : le serveur la pose lui-même.
     expect(
       lignes.map((l: LigneDEcritureBancaire) => [l.account_code, l.debit, l.tax_code]),
@@ -132,23 +136,21 @@ describe("l'écriture d'une ligne du relevé", () => {
   });
 
   it("complète le capital quand les intérêts d'une échéance sont saisis", () => {
-    render(<Banc reconnue="pret" />);
+    render(<Banc nature={PRET} />);
     expect(bouton().disabled).toBe(true);
     expect(screen.getByText("cab.banque.manque.montant")).toBeTruthy();
     const debits = screen.getAllByRole("textbox", { name: /debit/ });
     fireEvent.change(debits[1]!, { target: { value: "2,500" } });
     expect(bouton().disabled).toBe(false);
     fireEvent.click(bouton());
-    expect(inscrire.mock.calls[0]![1].map((l: LigneDEcritureBancaire) => l.debit)).toEqual([
+    expect(inscrire.mock.calls[0]![0].map((l: LigneDEcritureBancaire) => l.debit)).toEqual([
       "12.500",
       "2.500",
     ]);
   });
 
-  it("n'écrit rien tant qu'aucune nature n'est choisie", () => {
-    render(<Banc reconnue={null} />);
-    expect(bouton().disabled).toBe(true);
-    fireEvent.click(screen.getByRole("radio", { name: "autre" }));
+  it("n'écrit rien tant que le compte n'est pas choisi", () => {
+    render(<Banc nature={AUTRE} />);
     expect(screen.getByText("cab.banque.manque.compte")).toBeTruthy();
     expect(bouton().disabled).toBe(true);
   });
@@ -156,8 +158,7 @@ describe("l'écriture d'une ligne du relevé", () => {
   it("dit l'écart et le pose sur la ligne ajoutée", () => {
     render(
       <Banc
-        natures={[nature({ code: "x", lignes: [ligne({ account_code: "627", debit: "10.000" })] })]}
-        reconnue="x"
+        nature={nature({ code: "x", lignes: [ligne({ account_code: "627", debit: "10.000" })] })}
       />,
     );
     expect(screen.getByText(/cab\.banque\.manque\.ecart/)).toBeTruthy();
@@ -168,32 +169,30 @@ describe("l'écriture d'une ligne du relevé", () => {
     fireEvent.change(comptes[1]!, { target: { value: "651" } });
     expect(bouton().disabled).toBe(false);
     fireEvent.click(bouton());
-    expect(inscrire.mock.calls[0]![1][1]).toMatchObject({
+    expect(inscrire.mock.calls[0]![0][1]).toMatchObject({
       account_code: "651",
       debit: "5.000",
       ligneId: "l1",
     });
-    expect(inscrire.mock.calls[0]![1][1]).not.toHaveProperty("ajoutee");
+    expect(inscrire.mock.calls[0]![0][1]).not.toHaveProperty("ajoutee");
   });
 
   it("équilibre la commission et sa TVA chacune de son côté", () => {
     render(
       <Banc
         mariee={{ ligneId: "l2", montant: "2.850" }}
-        natures={[
-          nature({
-            code: "frais",
-            lignes: [
-              ligne({ account_code: "627", debit: "15.000", tax_code: "TVA19" }),
-              ligne({
-                account_code: "4366",
-                debit: "2.850",
-                tax_code: "TVA19",
-                ligneId: "l2",
-              }),
-            ],
-          }),
-        ]}
+        nature={nature({
+          code: "frais",
+          lignes: [
+            ligne({ account_code: "627", debit: "15.000", tax_code: "TVA19" }),
+            ligne({
+              account_code: "4366",
+              debit: "2.850",
+              tax_code: "TVA19",
+              ligneId: "l2",
+            }),
+          ],
+        })}
       />,
     );
     expect(bouton().disabled).toBe(false);
@@ -222,7 +221,7 @@ describe("l'écriture d'une ligne du relevé", () => {
   });
 
   it("demande son code à une ligne du modèle portée au compte de TVA", () => {
-    render(<Banc reconnue="autre" />);
+    render(<Banc nature={AUTRE} />);
     const compte = () => screen.getAllByLabelText(/pme\.journal\.account/)[0]!;
     fireEvent.change(compte(), { target: { value: "4366" } });
     expect(bouton().disabled).toBe(true);
@@ -230,11 +229,51 @@ describe("l'écriture d'une ligne du relevé", () => {
     // Le choix reste visible, et modifiable.
     expect(screen.getByRole<HTMLSelectElement>("combobox", { name: /taxe/ }).value).toBe("TVA7");
     fireEvent.click(bouton());
-    expect(inscrire.mock.calls[0]![1]).toEqual([
+    expect(inscrire.mock.calls[0]![0]).toEqual([
       ligne({ account_code: "4366", libelle: "Compte 4366", debit: "15.000", tax_code: "TVA7" }),
     ]);
     fireEvent.change(compte(), { target: { value: "627" } });
     fireEvent.click(bouton());
-    expect(inscrire.mock.calls[1]![1][0].tax_code).toBeNull();
+    expect(inscrire.mock.calls[1]![0][0].tax_code).toBeNull();
+  });
+
+  it("met la banque au débit, et en tête, quand l'argent entre", () => {
+    render(
+      <Banc
+        sens="credit"
+        nature={nature({
+          code: "vente",
+          lignes: [ligne({ account_code: "16", credit: "15.000" })],
+        })}
+      />,
+    );
+    const comptes = screen.getAllByLabelText<HTMLInputElement>(/pme\.journal\.account/);
+    expect(comptes.map((c) => c.value)).toEqual(["532", "16"]);
+    fireEvent.change(comptes[1]!, { target: { value: "651" } });
+    fireEvent.click(bouton());
+    expect(inscrire.mock.calls[0]![0]).toMatchObject([{ account_code: "651", credit: "15.000" }]);
+  });
+
+  it("propose de retenir un choix changé, et le laisse décocher", () => {
+    render(<Banc nature={AUTRE} />);
+    expect(screen.queryByRole("switch")).toBeNull();
+    fireEvent.change(screen.getAllByLabelText(/pme\.journal\.account/)[0]!, {
+      target: { value: "651" },
+    });
+    fireEvent.click(bouton());
+    expect(inscrire.mock.calls[0]![1]).toBe(true);
+    fireEvent.click(screen.getByRole("switch"));
+    fireEvent.click(bouton());
+    expect(inscrire.mock.calls[1]![1]).toBe(false);
+  });
+
+  it("ne corrige une écriture que si elle change", () => {
+    const deja = nature({ code: "x", lignes: [ligne({ account_code: "627", debit: "15.000" })] });
+    render(<Banc corrige nature={deja} />);
+    expect(bouton("cab.banque.corriger").disabled).toBe(true);
+    fireEvent.change(screen.getAllByLabelText(/pme\.journal\.account/)[0]!, {
+      target: { value: "651" },
+    });
+    expect(bouton("cab.banque.corriger").disabled).toBe(false);
   });
 });
