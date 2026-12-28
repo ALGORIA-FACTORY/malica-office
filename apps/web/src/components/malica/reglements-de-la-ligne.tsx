@@ -17,6 +17,7 @@ import { direUnRefus, texteDeLErreur } from "@/lib/erreur-lisible";
 import { dateEnChiffres, montant } from "@/lib/lisible";
 import {
   qualifierLaFacture,
+  reglementsAQualifier,
   repartirAvecRetenues,
   retenueDeLaLigne,
   type FactureQualifiee,
@@ -87,12 +88,11 @@ export function ReglementsDeLaLigne({
     ligneId: ligne.id,
     operation,
     corrige,
-    reglements: parts?.reglements ?? [],
+    reglements: parts?.reglements ?? reglementsAQualifier(factures, qualifiees),
   };
   const apercu = useQuery({
     queryKey: ["apercu-des-reglements", demande],
     queryFn: () => office().banque.apercuDesReglements(demande),
-    enabled: parts !== null,
     staleTime: 0,
     retry: false,
   });
@@ -145,9 +145,9 @@ export function ReglementsDeLaLigne({
                         : "cab.retenue.manqueJustification",
                     )}
                   </p>
-                ) : (
+                ) : parts ? (
                   <LignesDeLEcriture lignes={p.ecriture.lignes} />
-                )}
+                ) : null}
               </>
             ) : (
               <p role="alert" className="cb-fen-alerte">

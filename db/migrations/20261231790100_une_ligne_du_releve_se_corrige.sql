@@ -721,6 +721,47 @@ create policy capture_paiement_justificatifs_ins_releve on capture.paiement_just
                                           (select m.id from ref.paiement_motifs_annulation m
                                             where m.pour = 'systeme' and m.remplace)))));
 
+-- Le compte nommé ne suffit pas : il vient de l'appelant. À la fin de la transaction, un règlement
+-- inscrit par la comptabilité est lettré à une ligne du relevé de ce compte, et un règlement qu'elle
+-- éteint est remplacé dans la même transaction. La société, elle, déclare ce qu'elle a payé.
+create function app.un_reglement_de_la_comptabilite_vient_du_releve()
+returns trigger
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+begin
+  if new.tenant_id in (select app.member_orgs()) or not app.tient_les_livres(new.tenant_id) then
+    return null;
+  end if;
+  if new.annule_paiement_id is null and exists (
+       select 1
+         from socle.ecritures e
+         join banque.lettrage_etat t on t.ecriture_id = e.id and t.active
+         join banque.releve_lignes l on l.id = t.ligne_id
+        where e.paiement_id = new.id and e.tenant_id = new.tenant_id
+          and l.compte_id = new.compte_bancaire_id) then
+    return null;
+  end if;
+  if new.annule_paiement_id is not null and exists (
+       select 1 from capture.paiements r
+        where r.tenant_id = new.tenant_id and r.annule_paiement_id is null
+          and r.compte_bancaire_id is not null and r.created_at = new.created_at
+          and r.piece_id in (select app.versions_de_la_piece(new.piece_id))) then
+    return null;
+  end if;
+  raise exception 'refus.paiement.sans_ligne_de_releve' using errcode = '42501';
+end
+$function$;
+comment on function app.un_reglement_de_la_comptabilite_vient_du_releve() is
+  'Fin de transaction : la comptabilité n''inscrit ou ne remplace un règlement que lettré à une '
+  'ligne du relevé. La société garde sa déclaration.';
+revoke all on function app.un_reglement_de_la_comptabilite_vient_du_releve() from public, anon, authenticated;
+create constraint trigger un_reglement_de_la_comptabilite_vient_du_releve
+  after insert on capture.paiements
+  deferrable initially deferred
+  for each row execute function app.un_reglement_de_la_comptabilite_vient_du_releve();
+
 -- Un règlement déclaré que la banque montre sur un autre compte : il se corrige en se lettrant.
 insert into ref.paiement_motifs_annulation (code, rang, valid_from, pour, remplace) values
   ('autre_compte_bancaire', 95, date '2026-01-01', 'systeme', true)

@@ -3511,6 +3511,8 @@ export const en: Dict = {
   "refus.banque.choix_trop_general": "This label is too general to be remembered.",
   "refus.banque.factures_montant": "The selected invoices do not add up to the line amount.",
   "refus.banque.rien_a_corriger": "The corrected entry is the same: nothing to correct.",
+  "refus.paiement.sans_ligne_de_releve":
+    "Without a statement line, only the company can declare a payment.",
   "refus.banque.ecriture_reservee": "Entries on an entrusted file are recorded by its accountant.",
   "refus.banque.releve_non_ferme":
     "This statement does not fully balance as read, so its lines cannot be imported. Correct the reading or import the bank's file.",

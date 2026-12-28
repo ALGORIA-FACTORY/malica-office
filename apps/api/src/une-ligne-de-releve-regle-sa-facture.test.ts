@@ -336,4 +336,37 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
       /row-level security/,
     );
   });
+
+  it("nommer un compte bancaire sans régler une ligne du relevé ne suffit pas", async () => {
+    await assert.rejects(
+      s.fait("expert", "capture.enregistrerPaiement", {
+        pieceId: await factureInscrite(),
+        packId: s.pack,
+        moyenCode: "virement",
+        montantMineur: 100000,
+        devise: "TND",
+        payeLe: "2026-10-09",
+        compteBancaireId: compte.id,
+      }),
+      /sans_ligne_de_releve/,
+    );
+  });
+
+  it("la comptabilité n'éteint pas un règlement de la société sans le remplacer", async () => {
+    const declare = (await s.fait("amel", "capture.enregistrerPaiement", {
+      pieceId: await factureInscrite(),
+      packId: s.pack,
+      moyenCode: "especes",
+      montantMineur: 100000,
+      devise: "TND",
+      payeLe: "2026-10-09",
+    })) as string;
+    const { rows } = await s.admin.query<{ id: string }>(
+      "select id from ref.paiement_motifs_annulation where code = 'autre_compte_bancaire'",
+    );
+    await assert.rejects(
+      s.fait("expert", "capture.annulerPaiement", declare, rows[0]!.id),
+      /sans_ligne_de_releve/,
+    );
+  });
 });

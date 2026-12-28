@@ -3336,6 +3336,7 @@ export const ar: Dict = {
   "refus.banque.choix_trop_general": "هذه التسمية عامة جدًا ولا يمكن حفظها.",
   "refus.banque.factures_montant": "مجموع الفواتير المحددة لا يساوي مبلغ السطر.",
   "refus.banque.rien_a_corriger": "القيد المصحَّح مطابق: لا شيء للتصحيح.",
+  "refus.paiement.sans_ligne_de_releve": "دون سطر من كشف الحساب، الشركة وحدها تصرّح بالدفع.",
   "refus.banque.ecriture_reservee": "تُسجَّل قيود الملف المُسنَد من قِبل محاسبه.",
   "refus.banque.releve_non_ferme":
     "هذا الكشف لا يتوازن كليًا عند القراءة، فلا تُستورد أسطره. صحّح القراءة أو استورد ملف البنك.",

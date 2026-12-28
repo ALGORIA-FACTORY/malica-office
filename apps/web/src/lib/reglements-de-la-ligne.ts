@@ -11,6 +11,7 @@ import {
   cleDeLaFacture,
   repartirSurFactures,
   type FactureOuverte,
+  type PartDeLaLigne,
 } from "@malica/socle/engines/banque/reglement-de-ligne";
 import {
   completerLaQualification,
@@ -54,26 +55,51 @@ export function repartirAvecRetenues(
   qualifiees: ReadonlyMap<string, FactureQualifiee>,
   decimales: number,
 ): { reglements: ReglementAInscrire[]; reste: string } | null {
-  const dites = factures.map((f) => qualifiees.get(cleDeLaFacture(f)));
-  const parts = repartirSurFactures(
-    montant,
-    // Un règlement déclaré a son montant : c'est lui, et non le net, que la ligne éteint.
-    factures.map((f, i) => ({ ...f, reste: (!f.paiementId && dites[i]?.net) || f.reste })),
-    decimales,
-  );
+  const parts = repartirSurFactures(montant, versees(factures, qualifiees), decimales);
   return (
-    parts && {
-      reste: parts.reste,
-      reglements: parts.reglements.map((r, i) => {
-        const q = dites[i]?.qualification;
-        // Sans retenue, la part réglée est l'argent passé.
-        return q
-          ? { ...r, qualification: q.codes.length > 0 ? q : { ...q, baseReglee: r.montant } }
-          : r;
-      }),
-    }
+    parts && { reste: parts.reste, reglements: avecQualification(parts.reglements, qualifiees) }
   );
 }
+
+/**
+ * Ce que chaque facture demande, quand la ligne ne les couvre pas encore : la comptabilité y
+ * qualifie la retenue qui explique l'écart. Pour l'aperçu seul, jamais pour inscrire.
+ */
+export function reglementsAQualifier(
+  factures: readonly FactureOuverte[],
+  qualifiees: ReadonlyMap<string, FactureQualifiee>,
+): ReglementAInscrire[] {
+  return avecQualification(
+    versees(factures, qualifiees).map(({ pieceId, paiementId, reste }) => ({
+      pieceId,
+      paiementId,
+      montant: reste,
+    })),
+    qualifiees,
+  );
+}
+
+/** Un règlement déclaré a son montant : c'est lui, et non le net, que la ligne éteint. */
+const versees = (
+  factures: readonly FactureOuverte[],
+  qualifiees: ReadonlyMap<string, FactureQualifiee>,
+) =>
+  factures.map((f) => ({
+    ...f,
+    reste: (!f.paiementId && qualifiees.get(cleDeLaFacture(f))?.net) || f.reste,
+  }));
+
+/** Sans retenue, la part réglée est l'argent passé. */
+const avecQualification = (
+  parts: readonly PartDeLaLigne[],
+  qualifiees: ReadonlyMap<string, FactureQualifiee>,
+): ReglementAInscrire[] =>
+  parts.map((r) => {
+    const q = qualifiees.get(cleDeLaFacture(r))?.qualification;
+    return q
+      ? { ...r, qualification: q.codes.length > 0 ? q : { ...q, baseReglee: r.montant } }
+      : r;
+  });
 
 /**
  * La retenue qui explique ce qui manque à la ligne pour solder la facture : un seul taux du

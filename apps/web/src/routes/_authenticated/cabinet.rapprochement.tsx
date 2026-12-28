@@ -32,7 +32,7 @@ import { useMoisDuCabinet } from "@/hooks/use-mois-du-cabinet";
 import { monthBounds } from "@/hooks/use-tva";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
-import { jourEtMois, montant, nomDeLaPeriode, sansSigne } from "@/lib/lisible";
+import { jourEtMois, montant, sansSigne } from "@/lib/lisible";
 import { joursAvecTolerance, pairesProposees } from "@/lib/paires-proposees";
 import { choixParCode, lignesARapprocher, type LigneARapprocher } from "@/lib/releve-a-rapprocher";
 import { lignesReglees, validerLaReponse } from "@/lib/valider-une-ligne";

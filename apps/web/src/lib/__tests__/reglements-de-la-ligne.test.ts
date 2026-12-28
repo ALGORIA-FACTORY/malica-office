@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { ReglementPropose } from "@/components/malica/retenue-du-reglement";
 import {
   qualifierLaFacture,
+  reglementsAQualifier,
   repartirAvecRetenues,
   retenueDeLaLigne,
 } from "@/lib/reglements-de-la-ligne";
@@ -98,5 +99,21 @@ describe("une ligne répartie sur ses factures", () => {
 
   it("laisse au serveur le refus d'une saisie que le Socle n'accepte pas", () => {
     expect(qualifierLaFacture(propose("1980.000"), retenir(["INCONNU"]), 3).net).toBeNull();
+  });
+});
+
+describe("une retenue sur deux factures payées ensemble", () => {
+  const factures = [facture("a", "2000.000"), facture("b", "10.000")];
+
+  it("se qualifie avant que la ligne ne se répartisse, puis tombe juste", () => {
+    expect(repartirAvecRetenues("-1990.000", factures, new Map(), 3)).toBeNull();
+    expect(reglementsAQualifier(factures, new Map()).map((r) => r.montant)).toEqual([
+      "2000.000",
+      "10.000",
+    ]);
+    const q = qualifierLaFacture(propose("2000.000"), retenir(["UN"]), 3);
+    const parts = repartirAvecRetenues("-1990.000", factures, new Map([["a", q]]), 3);
+    expect(parts?.reste).toBe("0.000");
+    expect(parts?.reglements.map((r) => r.montant)).toEqual(["1980.000", "10.000"]);
   });
 });

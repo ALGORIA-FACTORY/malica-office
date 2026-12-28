@@ -73,19 +73,10 @@ import {
 import { useLimiteDuMotif } from "@/hooks/use-limite-du-motif";
 import { useReevaluation } from "@/hooks/use-reevaluation";
 import { jourDeLEcriture } from "@/lib/jour-de-l-ecriture";
-import { useI18n, type Locale, type MessageKey } from "@/i18n";
+import { useI18n } from "@/i18n";
 import { sensDUneLigneDeReglement } from "@/lib/sens-d-un-reglement";
-import {
-  dateEnChiffres,
-  momentDeLEnvoi,
-  montant,
-  montantASaisir,
-  montantEtDevise,
-  quantite,
-} from "@/lib/lisible";
+import { dateEnChiffres, momentDeLEnvoi, montant, montantEtDevise, quantite } from "@/lib/lisible";
 import { reponsesAuDernierRetour } from "@/lib/retour-du-cabinet";
-import { D } from "@malica/socle/domain/decimal";
-import { saisieDecimale } from "@malica/socle/saisie-decimale";
 import { office } from "@/verticals/malica-office/composition";
 import { depuisUniteMineure } from "@malica/socle/somme-decimale";
 import type { CompteDuPlan, Ecriture } from "@malica/socle/ports/repositories";

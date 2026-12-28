@@ -3623,6 +3623,8 @@ export const fr = {
   "refus.banque.choix_trop_general": "Ce libellé est trop général pour être retenu.",
   "refus.banque.factures_montant": "Les factures cochées ne font pas le montant de la ligne.",
   "refus.banque.rien_a_corriger": "L'écriture corrigée est la même : rien à corriger.",
+  "refus.paiement.sans_ligne_de_releve":
+    "Sans ligne de relevé, seule la société déclare un règlement.",
   "refus.banque.ecriture_reservee":
     "Les écritures d'un dossier confié s'inscrivent par sa comptabilité.",
   "refus.banque.releve_non_ferme":
