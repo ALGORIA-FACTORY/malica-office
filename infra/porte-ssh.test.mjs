@@ -167,7 +167,7 @@ describe(
     });
 
     it("laisse passer « corpus <geste> », en un seul argument", () => {
-      for (const geste of ["etat", "charger", "encoder 2"]) {
+      for (const geste of ["etat", "charger", "etalonner", "encoder 2"]) {
         const r = demander(`corpus ${geste}`);
         assert.equal(r.code, 0, geste);
         assert.deepEqual(r.args, ["--corpus", geste]);
@@ -490,19 +490,13 @@ describe(
   () => {
     const DEPLOYEUR = fileURLToPath(new URL("./deployer.sh", import.meta.url));
 
-    /** Joue un geste avec un faux docker, qui écrit ses arguments et la clé qu'il reçoit. */
+    /** Joue un geste avec un faux docker, qui écrit ses arguments. */
     function jouer(geste) {
       const racine = mkdtempSync(join(tmpdir(), "corpus-"));
-      writeFileSync(
-        join(racine, ".env"),
-        "QWEN_API_KEY=cle-secrete\nQWEN_BASE_URL=https://e.test\n",
-      );
+      writeFileSync(join(racine, ".env"), "REGISTRE=r.test\n");
       const trace = join(racine, "docker.txt");
       const docker = join(racine, "docker");
-      writeFileSync(
-        docker,
-        `#!/usr/bin/env bash\nprintf '%s\\n' "$*" "cle=\${QWEN_API_KEY:-}" > "${trace}"\n`,
-      );
+      writeFileSync(docker, `#!/usr/bin/env bash\nprintf '%s\\n' "$*" > "${trace}"\n`);
       chmodSync(docker, 0o755);
       let code = 0;
       try {
@@ -522,11 +516,16 @@ describe(
       return { code, appel };
     }
 
-    it("se compte en lecture seule, sans la clé payante", () => {
+    it("se compte en lecture seule", () => {
       const { code, appel } = jouer("etat");
       assert.equal(code, 0);
       assert.match(appel, /default_transaction_read_only=on.* --etat/);
-      assert.match(appel, /cle=$/m);
+    });
+
+    it("mesure le seuil de pertinence en lecture seule", () => {
+      const { code, appel } = jouer("etalonner");
+      assert.equal(code, 0);
+      assert.match(appel, /default_transaction_read_only=on.*etalonner\.mjs$/m);
     });
 
     it("se charge depuis l'archive du dépôt, montée en lecture seule", () => {
@@ -536,13 +535,11 @@ describe(
       assert.doesNotMatch(appel, /--remplacer/);
     });
 
-    it("s'encode sous son plafond, la clé hors de la ligne de commande", () => {
+    it("s'encode sous son plafond, sans clé", () => {
       const { code, appel } = jouer("encoder 2");
       assert.equal(code, 0);
-      const [commande, cle] = appel.trim().split("\n");
-      assert.match(commande, /vectoriser\.mjs --plafond 2$/);
-      assert.doesNotMatch(commande, /cle-secrete/);
-      assert.equal(cle, "cle=cle-secrete");
+      assert.match(appel.trim(), /vectoriser\.mjs --plafond 2$/);
+      assert.doesNotMatch(appel, /API_KEY/);
     });
 
     it("refuse un geste inconnu sans appeler docker", () => {

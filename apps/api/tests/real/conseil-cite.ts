@@ -12,9 +12,9 @@
  *
  * ================================================================= CE QU'IL LUI FAUT
  *
- * Une API qui tourne avec `ANTHROPIC_API_KEY`, `QWEN_API_KEY`,
- * `QWEN_BASE_URL`, sur une base où le corpus est chargé ET encodé
- * (`db/corpus/charger-depuis-l-archive.mjs`, puis `db/corpus/vectoriser.mjs`),
+ * Une API qui tourne avec `ANTHROPIC_API_KEY`, sur une base où le corpus est
+ * chargé et fragmenté (`db/corpus/charger-depuis-l-archive.mjs`, puis
+ * `db/corpus/vectoriser.mjs`, qui n'encode que sur une machine de Google Cloud),
  * et un compte membre d'une organisation à juridiction renseignée. Par
  * défaut, le dirigeant des comptes de parcours.
  *

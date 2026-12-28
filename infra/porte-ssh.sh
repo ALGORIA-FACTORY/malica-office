@@ -19,7 +19,8 @@
 #                        21 novembre se lisait parfaitement hors du pilote.
 #   corpus <geste>       le corpus légal : « etat » le compte, « charger » le
 #                        prend dans l'archive du dépôt, « encoder <plafond> »
-#                        paie ses empreintes, sans dépasser le plafond.
+#                        paie ses empreintes, sans dépasser le plafond,
+#                        « etalonner » mesure le seuil de pertinence.
 #   remise-a-zero <confirmation>
 #                        remet le PILOTE à zéro — base vide, comptes compris,
 #                        pièces vidées, configuration gardée. La confirmation
@@ -87,8 +88,8 @@ lectures\ *)
   ;;
 corpus\ *)
   geste="${SSH_ORIGINAL_COMMAND#corpus }"
-  [[ "$geste" =~ ^(etat|charger|encoder\ [1-9][0-9]?)$ ]] || {
-    echo "refusé : « corpus » attend « etat », « charger » ou « encoder <plafond, de 1 à 99> »" >&2
+  [[ "$geste" =~ ^(etat|charger|etalonner|encoder\ [1-9][0-9]?)$ ]] || {
+    echo "refusé : « corpus » attend « etat », « charger », « etalonner » ou « encoder <plafond, de 1 à 99> »" >&2
     exit 1
   }
   exec "${DEPLOYEUR:-/srv/malica/depot/infra/deployer.sh}" --corpus "$geste"

@@ -469,9 +469,11 @@ lectures() {
 #   charger            l'archive, dans une base sans corpus (refus sinon)
 #   encoder <plafond>  l'appel PAYANT, arrêté au plafond (devise du tarif) ;
 #                      reprenable : une relance ne repaie rien
+#   etalonner          lecture seule : le seuil de pertinence que mesure l'encodeur
+#                      en vigueur, à régler ensuite dans la tour
 corpus() {
-  local geste="${1:?usage : deployer.sh --corpus etat|charger|encoder <plafond>}"
-  [[ "$geste" =~ ^(etat|charger|encoder\ [1-9][0-9]?)$ ]] || {
+  local geste="${1:?usage : deployer.sh --corpus etat|charger|encoder <plafond>|etalonner}"
+  [[ "$geste" =~ ^(etat|charger|etalonner|encoder\ [1-9][0-9]?)$ ]] || {
     echo "geste inconnu sur le corpus : $geste" >&2
     exit 2
   }
@@ -488,11 +490,15 @@ corpus() {
     compose run --rm --no-deps -T -v "$DEPOT/docs/Base de connaissance:/srv/docs/Base de connaissance:ro" \
       migrer node db/corpus/charger-depuis-l-archive.mjs
     ;;
+  etalonner)
+    # Dix-sept questions encodées, une fraction de centime ; la base reste en lecture seule.
+    compose run --rm --no-deps -T -e PGOPTIONS='-c default_transaction_read_only=on' migrer \
+      node --experimental-strip-types db/corpus/etalonner.mjs
+    ;;
   *)
     verrouiller
-    # Les noms seuls passent en argument ; compose lit les valeurs dans son environnement.
-    QWEN_API_KEY=$(valeur_env QWEN_API_KEY) QWEN_BASE_URL=$(valeur_env QWEN_BASE_URL) \
-      compose run --rm --no-deps -T -e QWEN_API_KEY -e QWEN_BASE_URL migrer \
+    # Aucune clé : l'encodeur s'appelle avec le jeton de la machine.
+    compose run --rm --no-deps -T migrer \
       node --experimental-strip-types db/corpus/vectoriser.mjs --plafond "${geste#encoder }"
     ;;
   esac
