@@ -52,7 +52,7 @@ export function texteDeLEchecAuth(
     case "identifiants":
       return t("auth.error.invalidCredentials");
     case "adresse_prise":
-      return t("auth.error.userExists");
+      return t("refus.inscription.adresse_prise");
     case "saisie":
       return t("auth.error.weakPassword", { n: LONGUEUR_MIN_DU_MOT_DE_PASSE });
     case "reseau":
@@ -69,5 +69,15 @@ export function texteDeLEchecAuth(
         : t("auth.error.tooMany.sansDelai");
     case "reinitialisation_requise":
       return t("refus.connexion.reinitialiser");
+    case "trop_de_comptes":
+      return t("refus.inscription.trop_de_comptes");
+    case "autre_compte":
+      return t("refus.adresse.autre_compte");
+    case "mot_de_passe":
+      return t("refus.adresse.mot_de_passe");
+    case "adresse_a_un_autre":
+      return t("refus.adresse.prise");
+    case "deja_prouvee":
+      return t("refus.adresse.deja_prouvee");
   }
 }

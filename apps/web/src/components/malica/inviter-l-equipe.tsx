@@ -7,6 +7,8 @@ import type { InvitationEnvoyee } from "@malica/socle/ports/repositories";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { AdresseAProuver } from "@/components/malica/adresse-du-compte";
+import { useAdresseDuCompte } from "@/hooks/use-adresse-du-compte";
 import { useCabinet } from "@/components/malica/cabinet-context";
 import { LienDInvitation } from "@/components/malica/lien-d-invitation";
 import { useI18n, type MessageKey } from "@/i18n";
@@ -26,6 +28,7 @@ export function InviterLEquipe({ fermer }: { fermer?: () => void }) {
   const { t } = useI18n();
   const { org } = useCabinet();
   const qc = useQueryClient();
+  const adresseDuCompte = useAdresseDuCompte({ attendre: true }).data;
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<(typeof ROLES_INVITABLES)[number]>("collaborateur");
   const [emise, setEmise] = useState<InvitationEnvoyee | null>(null);
@@ -83,13 +86,14 @@ export function InviterLEquipe({ fermer }: { fermer?: () => void }) {
         </label>
         <button
           type="submit"
-          disabled={inviter.isPending || !email.trim()}
+          disabled={inviter.isPending || !email.trim() || adresseDuCompte?.attendue}
           className="cab-button cab-button-primary"
         >
           {t("cab.onb.2.inviter")}
         </button>
       </div>
       <p className="text-[11.5px] text-muted-foreground">{t("cab.onb.2.email.hint")}</p>
+      <AdresseAProuver etat={adresseDuCompte} />
       {/* « Envoyée » ne se dit que si le courriel est parti ; sinon, le lien se transmet. */}
       {emise ? (
         <div role="status" className="space-y-2 text-[12.5px]">

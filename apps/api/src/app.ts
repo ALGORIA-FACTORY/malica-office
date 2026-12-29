@@ -25,10 +25,18 @@ import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 
 import {
-  adresseConfirmee,
+  adresseDeLaReprise,
+  arreterLesRappels,
+  changerDAdresse,
   confirmerAdresse,
-  creerCompte,
   demanderConfirmationAdresse,
+  emettreUneReprise,
+  etatDeLAdresse,
+  reprendre,
+} from "./adresse-du-compte.ts";
+import {
+  adressePrise,
+  creerCompte,
   demanderReinitialisation,
   emettreJeton,
   emettreJetonDeRafraichissement,
@@ -44,7 +52,6 @@ import {
   titulaireDuCompte,
   verifierCompte,
   type Utilisateur,
-  fermerToutesLesSessionsDans,
 } from "./auth.ts";
 import {
   compteParGoogle,
@@ -59,7 +66,13 @@ import {
   envoyerReinitialisation,
 } from "./courriel/liens-du-compte.ts";
 import { executerSousCle, exigerPorteeDepot, ouParCleApi, PorteeInsuffisante } from "./cles-api.ts";
-import { permettreUnEssai, reconnaitreLAppareil } from "./essais-de-connexion.ts";
+import {
+  naissancePermise,
+  permettreUnEssai,
+  porteurDe,
+  reconnaitreLAppareil,
+  type EssaiPermis,
+} from "./essais-de-connexion.ts";
 import { garderUnInstant } from "./garder-un-instant.ts";
 import { entierDeLEnvironnement, limiteParAppelant } from "./limite-par-appelant.ts";
 import { laSauvegardeEstALHeure, sonderLaBase, sousIdentite } from "./db.ts";
@@ -82,7 +95,6 @@ import { traceCourante } from "./observabilite/trace.ts";
 import { recevoirNotificationFlouci } from "./paiement/recevoir-notification.ts";
 import { executerRpc, origineDEssai, RpcIntrouvable } from "./rpc.ts";
 import {
-  demanderLaMiseAJour,
   estUneCoque,
   exigerIdentite,
   jetonPresente,
@@ -100,6 +112,7 @@ import {
   servirUnExport,
   sonderLeStockage,
 } from "./stockage.ts";
+import { refuserUnCorpsTropProfond } from "./profondeur-du-corps.ts";
 
 /** Le journal d'atelier, en fichier — relisible après coup, en développement seulement. */
 const JOURNAL_ATELIER = new URL("../journal-atelier.log", import.meta.url);
@@ -294,6 +307,7 @@ app.post(
 );
 
 app.use(express.json({ limit: "1mb" }));
+app.use(refuserUnCorpsTropProfond);
 
 /**
  * La note justificative : Malica compose et scelle la pièce d'une écriture sans justificatif
@@ -324,8 +338,6 @@ const Identifiants = z.object({
   nom: z.string().trim().min(1).max(120).optional(),
   // La langue de l'écran d'inscription : elle reste au compte, et ses courriels la suivent (A-04).
   langue: z.enum(LOCALES).optional(),
-  // L'écran d'inscription sait attendre le lien reçu (voir `/auth/inscription`).
-  attendLeLien: z.literal(true).optional(),
 });
 
 /**
@@ -402,7 +414,28 @@ const JetonGoogle = z.object({
   jeton: z.string().min(20).max(8192),
   langue: z.enum(LOCALES).optional(),
 });
-const limiteRenvoiParCompte = limiteDeCourrielParAdresse("renvoi", (req) => req.utilisateur!.id);
+const parCompte = (req: Request): string => req.utilisateur!.id;
+const limiteRenvoiParCompte = limiteDeCourrielParAdresse("renvoi", parCompte);
+
+const MotDePasseChoisi = Identifiants.shape.motDePasse;
+const NouvelleAdresse = z.object({
+  email: z.string().email(),
+  motDePasse: z.string().max(200).optional(),
+});
+const avantChangementDAdresse = [
+  limiteAuth,
+  exigerIdentite,
+  saisieValide(NouvelleAdresse),
+  limiteDeCourrielParAdresse("changement-compte", parCompte),
+  limiteDeCourrielParAdresse("changement", adresseSaisie),
+];
+const SecretRecu = z.object({ secret: z.string().min(16).max(200) });
+const Reprise = z.object({
+  jeton: z.string().min(20).max(4096),
+  choix: z.enum(["neuf", "mien"]),
+  motDePasse: MotDePasseChoisi.optional(),
+  langue: z.enum(LOCALES).optional(),
+});
 
 /**
  * Le jeton de rafraîchissement, pour la coque seulement.
@@ -431,53 +464,75 @@ function poserCookie(res: Response, jeton: string): void {
   });
 }
 
+/** Ouvre la session, et rend tout ce que l'écran ou la coque doit en garder. */
+async function rendreLaSession(
+  req: Request,
+  res: Response,
+  utilisateur: Utilisateur,
+  /** L'adresse par laquelle la personne entre : celle du compte, ou celle qu'il avait déclarée. */
+  adresse: string,
+  avec: { nouveau?: boolean; emisLe?: Date; essai?: EssaiPermis } = {},
+): Promise<void> {
+  const jeton = avec.emisLe
+    ? emettreJeton(utilisateur, avec.emisLe)
+    : await ouvrirUneSession(utilisateur);
+  poserCookie(res, jeton);
+  res.status(avec.nouveau ? 201 : 200).json({
+    utilisateur,
+    jeton,
+    ...(avec.nouveau === undefined ? {} : { nouveau: avec.nouveau }),
+    ...(await jetonPourLaCoque(req, utilisateur)),
+    ...(await reconnaitreLAppareil(req, res, utilisateur, adresse, avec.essai)),
+  });
+}
+
+/** Un compte attend sur l'adresse que la personne vient de prouver : à elle de choisir. */
+function proposerLaReprise(res: Response, preuve: Parameters<typeof emettreUneReprise>[0]): void {
+  res.status(409).json({
+    erreur: "refus.adresse.reprise",
+    reprise: { jeton: emettreUneReprise(preuve), adresse: preuve.adresse, google: !!preuve.google },
+  });
+}
+
 /**
- * L'inscription ne dit pas si l'adresse a déjà un accès. Quand le courrier est configuré, la réponse
- * est la même pour toutes (202), et le courriel dit la suite à qui le lit : confirmer un accès neuf,
- * ou se connecter à celui qui existe. Sans courrier (poste, CI), l'accès neuf s'ouvre aussitôt.
+ * On entre aussitôt : le compte s'ouvre, et un courriel de bienvenue prouvera l'adresse quand la
+ * personne touchera son bouton. D'ici là, ce qui touche les autres attend (`refus.adresse.a_prouver`).
  *
- * Un écran livré avant cette attente croirait la session ouverte, et ramènerait à la connexion sans
- * un mot. Il ne dit pas `attendLeLien` : il lui est demandé de se mettre à jour, avant de rien créer.
+ * L'adresse a déjà un compte : le bon mot de passe l'ouvre, compté comme une connexion ; sinon la
+ * personne lit qu'elle a déjà un accès, et le titulaire reçoit un courriel.
  */
 app.post("/auth/inscription", ...avantInscription, async (req, res, next) => {
   try {
-    const courrier = courrierConfigure("inscription");
     const saisie = res.locals["saisie"] as z.infer<typeof Identifiants>;
-    if (courrier && !saisie.attendLeLien) {
-      demanderLaMiseAJour(res, null);
+    const courrier = courrierConfigure("inscription") !== null;
+    if (!(await adressePrise(saisie.email))) {
+      if (courrier && !(await naissancePermise(req))) {
+        res.status(429).json({ erreur: "refus.inscription.trop_de_comptes" });
+        return;
+      }
+      const utilisateur = await creerCompte(
+        saisie.email,
+        saisie.motDePasse,
+        saisie.nom,
+        saisie.langue,
+        courrier,
+      );
+      if (utilisateur) {
+        await rendreLaSession(req, res, utilisateur, saisie.email, { nouveau: true });
+        // Après la réponse : personne n'attend un courriel pour entrer.
+        void envoyerLaConfirmation(utilisateur.id);
+        return;
+      }
+    }
+    const essai = await permettreUnEssai(req, res, saisie.email);
+    if (!essai) return;
+    const existant = await verifierCompte(saisie.email, saisie.motDePasse);
+    if (existant) {
+      await rendreLaSession(req, res, existant, saisie.email, { nouveau: false, essai });
       return;
     }
-    const utilisateur = await creerCompte(
-      saisie.email,
-      saisie.motDePasse,
-      saisie.nom,
-      saisie.langue,
-      courrier !== null,
-    );
-    if (courrier) {
-      res.status(202).json({ demande: "reçue" });
-      // Après la réponse : la durée de l'envoi ne dit rien non plus.
-      void (utilisateur
-        ? envoyerLaConfirmation(utilisateur.id)
-        : ecrireAuTitulaire("inscription", saisie.email, envoyerLAccesExistant));
-      return;
-    }
-    if (!utilisateur) {
-      // Personne ne lira un courriel : la réponse reste la seule façon de le dire, sans le nommer.
-      res.status(409).json({ erreur: "inscription impossible" });
-      return;
-    }
-    const jeton = await ouvrirUneSession(utilisateur);
-    poserCookie(res, jeton);
-    // L'adresse est déclarée, pas prouvée : le lien de confirmation part tout de
-    // suite. Elle n'ouvre aucune invitation avant d'être prouvée.
-    await envoyerLaConfirmation(utilisateur.id);
-    res.status(201).json({
-      utilisateur,
-      jeton,
-      ...(await jetonPourLaCoque(req, utilisateur)),
-      ...(await reconnaitreLAppareil(req, res, utilisateur.email)),
-    });
+    res.status(409).json({ erreur: "refus.inscription.adresse_prise" });
+    void ecrireAuTitulaire("inscription", saisie.email, envoyerLAccesExistant);
   } catch (erreur) {
     next(erreur);
   }
@@ -495,14 +550,7 @@ app.post("/auth/connexion", ...avantConnexion, async (req, res, next) => {
       if (essai.avertir) void ecrireAuTitulaire("essais", saisie.email, envoyerLEssaiManque);
       return;
     }
-    const jeton = await ouvrirUneSession(utilisateur);
-    poserCookie(res, jeton);
-    res.json({
-      utilisateur,
-      jeton,
-      ...(await jetonPourLaCoque(req, utilisateur)),
-      ...(await reconnaitreLAppareil(req, res, utilisateur.email, essai)),
-    });
+    await rendreLaSession(req, res, utilisateur, saisie.email, { essai });
   } catch (erreur) {
     next(erreur);
   }
@@ -535,19 +583,53 @@ app.post("/auth/google", limiteAuth, saisieValide(JetonGoogle), async (req, res,
       res.status(401).json({ erreur: "identifiants invalides" });
       return;
     }
-    const { utilisateur, nouveau } = await compteParGoogle(
-      profil,
-      saisie.langue,
-      fermerToutesLesSessionsDans,
-    );
-    const jeton = await ouvrirUneSession(utilisateur);
-    poserCookie(res, jeton);
-    res.status(nouveau ? 201 : 200).json({
-      utilisateur,
-      jeton,
+    const acces = await compteParGoogle(profil, saisie.langue, {
+      courrier: courrierConfigure("confirmation") !== null,
+      porteur: await porteurDe(req),
+    });
+    if (acces.issue === "mot_de_passe") {
+      // Google vient de montrer que l'adresse est la sienne : l'écran la remplit pour elle.
+      res.status(409).json({ erreur: "refus.inscription.adresse_prise", adresse: profil.email });
+      return;
+    }
+    if (acces.issue === "reprise") {
+      const { sujet, nom, email } = profil;
+      proposerLaReprise(res, { compte: acces.compte, adresse: email, google: { sujet, nom } });
+      return;
+    }
+    await rendreLaSession(req, res, acces.utilisateur, acces.utilisateur.email ?? profil.email, {
+      nouveau: acces.nouveau,
+    });
+    if (acces.nouveau && !profil.faitAutorite) void envoyerLaConfirmation(acces.utilisateur.id);
+  } catch (erreur) {
+    next(erreur);
+  }
+});
+
+/**
+ * Le choix de qui vient de prouver une adresse qu'un autre compte avait déclarée : « c'est le mien »
+ * avec son mot de passe, ou un espace neuf. Les essais de mot de passe se comptent comme une connexion.
+ */
+app.post("/auth/reprise", limiteAuth, saisieValide(Reprise), async (req, res, next) => {
+  try {
+    const { jeton, choix, motDePasse, langue } = res.locals["saisie"] as z.infer<typeof Reprise>;
+    const adresse = adresseDeLaReprise(jeton);
+    const essai =
+      adresse && choix === "mien" ? await permettreUnEssai(req, res, adresse) : undefined;
+    if (essai === null) return;
+    const repris = await reprendre(jeton, choix, motDePasse, langue);
+    if (repris.issue === "perime") {
+      res.status(410).json({ erreur: "lien expiré ou déjà utilisé" });
+      return;
+    }
+    if (repris.issue === "mot_de_passe") {
+      res.status(401).json({ erreur: "identifiants invalides" });
+      return;
+    }
+    const { utilisateur, nouveau } = repris;
+    await rendreLaSession(req, res, utilisateur, adresse!, {
       nouveau,
-      ...(await jetonPourLaCoque(req, utilisateur)),
-      ...(await reconnaitreLAppareil(req, res, utilisateur.email)),
+      ...(essai ? { essai } : {}),
     });
   } catch (erreur) {
     next(erreur);
@@ -619,28 +701,28 @@ app.post("/auth/reinitialiser", limiteAuth, async (req, res, next) => {
     const saisie = z
       .object({
         secret: z.string().min(16).max(200),
-        motDePasse: z
-          .string()
-          .min(LONGUEUR_MIN_DU_MOT_DE_PASSE, `${LONGUEUR_MIN_DU_MOT_DE_PASSE} caractères minimum`),
+        motDePasse: MotDePasseChoisi,
       })
       .safeParse(req.body);
     if (!saisie.success) {
       res.status(400).json({ erreur: saisie.error.issues[0]?.message ?? "saisie invalide" });
       return;
     }
-    const ouvert = await reinitialiser(saisie.data.secret, saisie.data.motDePasse);
-    if (!ouvert) {
+    const demande = await reinitialiser(
+      saisie.data.secret,
+      saisie.data.motDePasse,
+      await porteurDe(req),
+    );
+    if (demande.issue === "perime") {
       res.status(410).json({ erreur: "lien expiré ou déjà utilisé" });
       return;
     }
-    const { emisLe, ...utilisateur } = ouvert;
-    const jeton = emettreJeton(utilisateur, emisLe);
-    poserCookie(res, jeton);
-    res.json({
-      utilisateur,
-      jeton,
-      ...(await jetonPourLaCoque(req, utilisateur)),
-      ...(await reconnaitreLAppareil(req, res, utilisateur.email)),
+    if (demande.issue === "reprise") {
+      proposerLaReprise(res, { compte: demande.compte, adresse: demande.adresse });
+      return;
+    }
+    await rendreLaSession(req, res, demande.utilisateur, demande.adresse, {
+      emisLe: demande.emisLe,
     });
   } catch (erreur) {
     next(erreur);
@@ -730,13 +812,10 @@ app.post("/integrite/verdict", exigerIdentite, saisieValide(JetonPlay), async (r
   res.json({ etat: "observe" });
 });
 
-/**
- * L'adresse du compte : prouvée ou seulement déclarée (audit du 23 novembre
- * 2026, B4). Une adresse déclarée n'ouvre aucune invitation.
- */
+/** Où en est l'adresse du compte : prouvée, attendue, ou à redonner (`adresse-du-compte.ts`). */
 app.get("/auth/adresse", exigerIdentite, async (req, res, next) => {
   try {
-    res.json({ confirmee: await adresseConfirmee(req.utilisateur!.id) });
+    res.json(await etatDeLAdresse(req.utilisateur!.id));
   } catch (erreur) {
     next(erreur);
   }
@@ -758,19 +837,59 @@ app.post(
   },
 );
 
-/** Confirme l'adresse contre le secret du lien. 410 pour un lien inconnu, expiré ou déjà utilisé. */
-app.post("/auth/adresse/confirmer", limiteAuth, async (req, res, next) => {
+/**
+ * Prouve l'adresse du compte CONNECTÉ contre le secret reçu. 409 : le lien est celui d'un autre
+ * compte. 410 : inconnu, expiré, ou parti à une adresse que ce compte n'a plus.
+ */
+app.post(
+  "/auth/adresse/confirmer",
+  limiteAuth,
+  exigerIdentite,
+  saisieValide(SecretRecu),
+  async (req, res, next) => {
+    try {
+      const { secret } = res.locals["saisie"] as z.infer<typeof SecretRecu>;
+      const issue = await confirmerAdresse(secret, req.utilisateur!.id);
+      if (issue === "confirmee") res.json({ confirmee: true });
+      else if (issue === "autre_compte")
+        res.status(409).json({ erreur: "refus.adresse.autre_compte" });
+      else res.status(410).json({ erreur: "lien expiré ou déjà utilisé" });
+    } catch (erreur) {
+      next(erreur);
+    }
+  },
+);
+
+const REFUS_DU_CHANGEMENT = {
+  mot_de_passe: { statut: 403, erreur: "refus.adresse.mot_de_passe" },
+  prise: { statut: 409, erreur: "refus.adresse.prise" },
+  deja_prouvee: { statut: 409, erreur: "refus.adresse.deja_prouvee" },
+} as const;
+
+/** Corrige une adresse pas encore prouvée, ou en redonne une à un compte qui n'en a plus. */
+app.post("/auth/adresse/changer", ...avantChangementDAdresse, async (req, res, next) => {
   try {
-    const saisie = z.object({ secret: z.string().min(16).max(200) }).safeParse(req.body);
-    if (!saisie.success) {
-      res.status(400).json({ erreur: "saisie invalide" });
+    const { email, motDePasse } = res.locals["saisie"] as z.infer<typeof NouvelleAdresse>;
+    const { id } = req.utilisateur!;
+    const courrier = courrierConfigure("confirmation") !== null;
+    const issue = await changerDAdresse(id, email, motDePasse, courrier);
+    if (issue !== "changee") {
+      const { statut, erreur } = REFUS_DU_CHANGEMENT[issue];
+      res.status(statut).json({ erreur });
       return;
     }
-    if (!(await confirmerAdresse(saisie.data.secret))) {
-      res.status(410).json({ erreur: "lien expiré ou déjà utilisé" });
-      return;
-    }
-    res.json({ confirmee: true });
+    res.json(await etatDeLAdresse(id));
+    void envoyerLaConfirmation(id);
+  } catch (erreur) {
+    next(erreur);
+  }
+});
+
+/** « Ce n'est pas moi » : plus de rappel à cette adresse. Sans session, et sans jamais rien dire. */
+app.post("/auth/adresse/arreter", limiteAuth, saisieValide(SecretRecu), async (_req, res, next) => {
+  try {
+    await arreterLesRappels((res.locals["saisie"] as z.infer<typeof SecretRecu>).secret);
+    res.status(202).json({ demande: "reçue" });
   } catch (erreur) {
     next(erreur);
   }

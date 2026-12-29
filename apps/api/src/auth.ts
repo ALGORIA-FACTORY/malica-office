@@ -38,11 +38,13 @@ const DUREE_JETON = "12h";
 
 export interface Utilisateur {
   id: string;
-  email: string;
+  /** `null` : quelqu'un d'autre a prouvé l'adresse que ce compte avait déclarée. */
+  email: string | null;
 }
 
 /** Ce qu'un jeton bien signé dit de la session qu'il ouvre. */
-export interface JetonLu extends Utilisateur {
+export interface JetonLu {
+  id: string;
   /** L'identifiant de la session (`sid`) : ce que ferme la déconnexion d'un appareil. */
   session: string;
   /** Son émission, à la milliseconde : comparée à l'instant où tout a été fermé. */
@@ -69,6 +71,14 @@ export function cleDerivee(usage: string): Buffer {
   return createHmac("sha256", secret()).update(`malica:${usage}`).digest();
 }
 
+/**
+ * La signature qui accompagne le jeton d'une invitation dans son COURRIEL, et nulle part ailleurs :
+ * celui qui invite tient le jeton, jamais elle. La présenter montre qu'on a lu le courriel.
+ */
+export function preuveDInvitation(jeton: string): string {
+  return createHmac("sha256", cleDerivee("invitation")).update(jeton).digest("base64url");
+}
+
 /** L'empreinte à clé d'une adresse saisie : elle compte ses essais, qu'un compte existe ou non. */
 export function empreinteDuCompte(email: string): Buffer {
   return createHmac("sha256", cleDerivee("compte")).update(email.trim().toLowerCase()).digest();
@@ -87,7 +97,6 @@ export function emettreJeton(utilisateur: Utilisateur, emisLe: Date): string {
   return jwt.sign(
     {
       sub: utilisateur.id,
-      email: utilisateur.email,
       sid: randomUUID(),
       iat: emisLe.getTime() / 1000,
     },
@@ -125,16 +134,14 @@ export function lireJeton(jeton: string): JetonLu | null {
   try {
     const charge = jwt.verify(jeton, secret()) as {
       sub?: string;
-      email?: string;
       sid?: string;
       iat?: number;
       exp?: number;
     };
-    if (!charge.sub || !charge.email || !charge.sid || !charge.iat || !charge.exp) return null;
+    if (!charge.sub || !charge.sid || !charge.iat || !charge.exp) return null;
     if (!FORME_UUID.test(charge.sid) || !FORME_UUID.test(charge.sub)) return null;
     return {
       id: charge.sub,
-      email: charge.email,
       session: charge.sid,
       // Arrondi, pas tronqué : 1762430000.123 × 1000 peut valoir …122,9999.
       emisLe: new Date(Math.round(charge.iat * 1000)),
@@ -149,17 +156,17 @@ export function lireJeton(jeton: string): JetonLu | null {
 }
 
 /**
- * La session de ce jeton tient-elle encore ? Ni fermée une à une, ni émise
- * avant l'instant où toutes l'ont été. Une requête hors transaction, deux
- * sondes d'index : le prix de la révocation, payé à chaque requête
- * authentifiée.
+ * Le titulaire de ce jeton, si sa session tient encore : ni fermée une à une, ni émise avant
+ * l'instant où toutes l'ont été. Une requête hors transaction, trois sondes d'index : le prix de la
+ * révocation, payé à chaque requête authentifiée. L'adresse se lit ici, jamais dans le jeton : elle
+ * peut changer de main pendant qu'une session dure.
  */
-export async function sessionEnVigueur(jeton: JetonLu): Promise<boolean> {
-  const { rows } = await horsRlsAuthentificationEnUneRequete<{ tient: boolean }>(
-    "select auth.session_en_vigueur($1, $2, $3) as tient",
+export async function sessionEnVigueur(jeton: JetonLu): Promise<Utilisateur | null> {
+  const { rows } = await horsRlsAuthentificationEnUneRequete<Utilisateur>(
+    "select u.id, u.email from auth.users u where u.id = $1 and auth.session_en_vigueur($1, $2, $3)",
     [jeton.id, jeton.session, jeton.emisLe],
   );
-  return rows[0]?.tient === true;
+  return rows[0] ?? null;
 }
 
 /**
@@ -225,8 +232,8 @@ export async function fermerToutesLesSessions(userId: string): Promise<void> {
 }
 
 /**
- * Crée un compte. `null` si l'adresse en a déjà un : l'appelant n'en dira rien. `attendSaPreuve` :
- * son mot de passe ne l'ouvre qu'une fois l'adresse prouvée par le lien reçu (`auth.compte_creer`).
+ * Crée un compte. `null` si l'adresse en a déjà un. `preuveAttendue` : un courriel lui part, et ce qui
+ * touche les autres attend qu'il prouve son adresse (`app.adresse_prouvee_exiger`).
  */
 export async function creerCompte(
   email: string,
@@ -234,42 +241,69 @@ export async function creerCompte(
   nom?: string,
   /** La langue de l'inscription : le profil naît avec elle (`identity.profil_naissant`, A-04). */
   langue?: string,
-  attendSaPreuve = false,
+  preuveAttendue = false,
 ): Promise<Utilisateur | null> {
-  const empreinte = await bcrypt.hash(motDePasse, COUT_BCRYPT);
+  const empreinte = await hacher(motDePasse);
   const meta = { ...(nom ? { display_name: nom } : {}), ...(langue ? { locale: langue } : {}) };
   return horsRlsAuthentificationSeule(async (db) => {
     const { rows } = await db.query<Utilisateur>(
-      "select id, email from auth.compte_creer($1, $2, $3, $4)",
-      [email.toLowerCase(), empreinte, JSON.stringify(meta), attendSaPreuve],
+      `insert into auth.users (email, encrypted_password, raw_user_meta_data, preuve_attendue)
+       values ($1, $2, $3, $4) on conflict (email) do nothing
+       returning id, email`,
+      [email.toLowerCase(), empreinte, JSON.stringify(meta), preuveAttendue],
     );
     return rows[0] ?? null;
   });
 }
 
+/** Un compte existe-t-il à cette adresse ? */
+export async function adressePrise(email: string): Promise<boolean> {
+  const { rows } = await horsRlsAuthentificationEnUneRequete<{ prise: boolean }>(
+    "select exists (select 1 from auth.users where email = $1) as prise",
+    [email.toLowerCase()],
+  );
+  return rows[0]!.prise;
+}
+
+/** L'empreinte lente d'un mot de passe. */
+export function hacher(motDePasse: string): Promise<string> {
+  return bcrypt.hash(motDePasse, COUT_BCRYPT);
+}
+
+/**
+ * Le mot de passe est-il celui de cette empreinte ? Sans empreinte, la comparaison a lieu quand
+ * même, contre une factice : sans cela, l'écart de temps de réponse dirait quelles adresses existent.
+ */
+export function motDePasseJuste(motDePasse: string, empreinte: string | null): Promise<boolean> {
+  return bcrypt.compare(motDePasse, empreinte ?? `$2a$${COUT_BCRYPT}$${"x".repeat(53)}`);
+}
+
+/**
+ * Le compte que ce mot de passe ouvre à cette adresse. À défaut, le dernier compte qui l'avait
+ * déclarée sans la prouver : il garde ses données et son mot de passe, son adresse est vide.
+ */
 export async function verifierCompte(
   email: string,
   motDePasse: string,
 ): Promise<Utilisateur | null> {
-  return horsRlsAuthentificationSeule(async (db) => {
-    const { rows } = await db.query<
-      Utilisateur & { encrypted_password: string | null; attend_sa_preuve: boolean }
-    >(`select id, email, encrypted_password, attend_sa_preuve from auth.users where email = $1`, [
-      email.toLowerCase(),
-    ]);
-    const compte = rows[0];
-
-    // La comparaison est menée même sans compte, contre une empreinte factice :
-    // sans cela, l'écart de temps de réponse dirait à un attaquant quelles
-    // adresses existent.
-    const empreinte = compte?.encrypted_password ?? `$2a$${COUT_BCRYPT}$${"x".repeat(53)}`;
-    const valide = await bcrypt.compare(motDePasse, empreinte);
-
-    // Un accès qui attend la preuve de son adresse répond comme un mot de passe faux : le dire
-    // révélerait qu'il vient de naître, donc que les autres existaient.
-    if (!compte || !valide || compte.attend_sa_preuve) return null;
-    return { id: compte.id, email: compte.email };
-  });
+  const { rows } = await horsRlsAuthentificationEnUneRequete<
+    Utilisateur & { encrypted_password: string | null }
+  >(
+    `select id, email, encrypted_password from auth.users where email = $1
+     union all
+     (select id, null, encrypted_password from auth.users
+       where adresse_rendue = $1 order by adresse_posee_le desc limit 1)`,
+    [email.toLowerCase()],
+  );
+  const titulaire = rows.find((c) => c.email !== null);
+  const ancien = rows.find((c) => c.email === null);
+  // Deux comparaisons, qu'il y ait zéro, un ou deux comptes : le temps ne dit pas lequel.
+  const [duTitulaire, deLAncien] = await Promise.all([
+    motDePasseJuste(motDePasse, titulaire?.encrypted_password ?? null),
+    motDePasseJuste(motDePasse, ancien?.encrypted_password ?? null),
+  ]);
+  const compte = titulaire && duTitulaire ? titulaire : ancien && deLAncien ? ancien : null;
+  return compte && { id: compte.id, email: compte.email };
 }
 
 /**
@@ -308,7 +342,7 @@ export function empreinteDe(secret: string): string {
   return createHash("sha256").update(secret).digest("hex");
 }
 
-function nouveauSecret(): string {
+export function nouveauSecret(): string {
   return randomBytes(32).toString("base64url");
 }
 
@@ -428,8 +462,8 @@ export async function demanderReinitialisation(email: string): Promise<{
       libelles: Record<string, string>;
     }>(
       `with posee as (
-         insert into auth.reinitialisations (user_id, empreinte, expire_le)
-         select u.id, $2, $3 from auth.users u where u.email = $1
+         insert into auth.reinitialisations (user_id, adresse, empreinte, expire_le)
+         select u.id, u.email, $2, $3 from auth.users u where u.email = $1
          returning user_id)
        select $1::text as email, x.locale, notif.libelles_du_courriel(x.locale) as libelles
          from posee p
@@ -466,142 +500,92 @@ export async function titulaireDuCompte(email: string): Promise<{
   return rows[0] ?? null;
 }
 
+/** Ce qu'une requête montre d'elle-même : la session qu'elle tient, l'appareil qu'elle présente. */
+export interface Porteur {
+  session: string | null;
+  appareil: (adresse: string) => Buffer | null;
+}
+
+/** La personne tient-elle déjà ce compte ? Sa session, ou l'appareil où elle l'a ouvert, le montre. */
+export async function tientLeCompte(
+  db: Requete,
+  porteur: Porteur,
+  compte: { id: string; email: string },
+): Promise<boolean> {
+  if (porteur.session === compte.id) return true;
+  const appareil = porteur.appareil(compte.email);
+  if (!appareil) return false;
+  const { rows } = await db.query<{ sien: boolean }>(
+    "select auth.appareil_du_compte($1, $2) as sien",
+    [appareil, compte.id],
+  );
+  return rows[0]!.sien;
+}
+
+/** Ce que devient une demande de nouveau mot de passe. */
+export type IssueDeReinitialisation =
+  | { issue: "ouvert"; utilisateur: Utilisateur; adresse: string; emisLe: Date }
+  /** Un compte attend sur cette adresse, et rien ne dit qu'il est à la même personne. */
+  | { issue: "reprise"; compte: string; adresse: string }
+  | { issue: "perime" };
+
 /**
- * Change le mot de passe contre un secret valide. `null` si le secret est
- * inconnu, expiré ou déjà utilisé — sans dire lequel.
+ * Change le mot de passe contre un secret valide. `perime` si le secret est inconnu, expiré ou déjà
+ * utilisé, sans dire lequel.
+ *
+ * Le lien prouve l'adresse. Un compte qui l'attendait encore peut avoir été ouvert par quelqu'un
+ * d'autre (une faute de frappe). Si rien ne montre que la personne le tient (`tientLeCompte`), rien ne change et la personne choisit (`adresse-du-compte.ts`).
+ *
+ * Le compte se verrouille d'abord, comme dans tout geste qui touche son adresse.
  */
 export async function reinitialiser(
   secret: string,
   motDePasse: string,
-): Promise<(Utilisateur & { emisLe: Date }) | null> {
-  const empreinte = await bcrypt.hash(motDePasse, COUT_BCRYPT);
+  porteur: Porteur,
+): Promise<IssueDeReinitialisation> {
+  const empreinte = await hacher(motDePasse);
   return horsRlsAuthentificationSeule(async (db) => {
-    const { rows } = await db.query<{
-      id: string;
-      user_id: string;
-      email: string;
-      expire_le: Date;
-      utilise_le: Date | null;
-    }>(
-      `select r.id, r.user_id, u.email, r.expire_le, r.utilise_le
-         from auth.reinitialisations r
-         join auth.users u on u.id = r.user_id
-        where r.empreinte = $1
-        for update of r`,
+    const { rows: comptes } = await db.query<{ id: string; email: string; a_prouver: boolean }>(
+      `select u.id, u.email, u.preuve_attendue and u.adresse_confirmee_le is null as a_prouver
+         from auth.users u
+        where u.id = (select r.user_id from auth.reinitialisations r where r.empreinte = $1)
+        for update`,
       [empreinteDe(secret)],
     );
-    const demande = rows[0];
-    if (!demande || demande.utilise_le || demande.expire_le.getTime() < Date.now()) return null;
-    // Le lien prouve l'adresse : un accès qui n'attendait que cela s'ouvre.
+    const compte = comptes[0];
+    if (!compte) return { issue: "perime" };
+    const { rows } = await db.query(
+      `select 1 from auth.reinitialisations r
+        where r.empreinte = $1 and r.adresse = $2 and r.utilise_le is null and r.expire_le > now()`,
+      [empreinteDe(secret), compte.email],
+    );
+    if (!rows[0]) return { issue: "perime" };
+    if (compte.a_prouver && !(await tientLeCompte(db, porteur, compte)))
+      return { issue: "reprise", compte: compte.id, adresse: compte.email };
     await db.query(
       `update auth.users
-          set encrypted_password = $2,
-              adresse_confirmee_le = case when attend_sa_preuve then now() else adresse_confirmee_le end,
-              attend_sa_preuve = false
+          set encrypted_password = $2, adresse_confirmee_le = coalesce(adresse_confirmee_le, now())
         where id = $1`,
-      [demande.user_id, empreinte],
+      [compte.id, empreinte],
     );
     // Toutes les demandes du compte tombent avec celle-ci, et toutes ses
     // sessions : les jetons d'accès émis jusqu'ici, et les jetons longs.
     await db.query(
       `update auth.reinitialisations set utilise_le = now()
         where user_id = $1 and utilise_le is null`,
-      [demande.user_id],
+      [compte.id],
     );
-    await fermerToutesLesSessionsDans(db, demande.user_id);
+    await fermerToutesLesSessionsDans(db, compte.id);
     // Ses essais manqués s'effacent, et aucun appareil n'est plus connu.
-    await db.query("select auth.essais_oublier($1)", [empreinteDuCompte(demande.email)]);
+    await db.query("select auth.essais_oublier($1)", [empreinteDuCompte(compte.email)]);
     // La session qu'ouvre ce geste est datée de la fermeture même : elle tient.
     return {
-      id: demande.user_id,
-      email: demande.email,
-      emisLe: await instantDEmissionDans(db, demande.user_id),
+      issue: "ouvert",
+      utilisateur: { id: compte.id, email: compte.email },
+      adresse: compte.email,
+      emisLe: await instantDEmissionDans(db, compte.id),
     };
   });
-}
-
-/**
- * La confirmation de l'adresse d'un compte (audit du 23 novembre 2026, B4).
- *
- * Une adresse déclarée n'ouvre aucune invitation : seule une adresse PROUVÉE le
- * fait (`app.mon_email()`). Le lien part à l'inscription, et à la demande ; il
- * vaut trois jours, une seule fois, et seule son empreinte est gardée. C'est la
- * seule preuve : le lien d'une invitation n'en est pas une (celui qui invite le
- * reçoit aussi).
- */
-const DUREE_CONFIRMATION_MS = 3 * 24 * 60 * 60 * 1000;
-
-/** `null` si le compte est inconnu ou déjà confirmé : il n'y a rien à envoyer. */
-export async function demanderConfirmationAdresse(userId: string): Promise<{
-  email: string;
-  secret: string;
-  expireLe: Date;
-  locale: string;
-  libelles: Record<string, string>;
-} | null> {
-  const secret = nouveauSecret();
-  const expireLe = new Date(Date.now() + DUREE_CONFIRMATION_MS);
-  return horsRlsAuthentificationSeule(async (db) => {
-    const { rows } = await db.query<{
-      email: string;
-      locale: string;
-      libelles: Record<string, string>;
-    }>(
-      `with posee as (
-         insert into auth.confirmations_adresse (user_id, empreinte, expire_le)
-         select u.id, $2, $3 from auth.users u
-          where u.id = $1 and u.adresse_confirmee_le is null
-         returning user_id)
-       select u.email::text as email, x.locale, notif.libelles_du_courriel(x.locale) as libelles
-         from posee p
-         join auth.users u on u.id = p.user_id
-        cross join lateral (select notif.langue_de_la_personne(p.user_id) as locale) x`,
-      [userId, empreinteDe(secret), expireLe],
-    );
-    const ligne = rows[0];
-    return ligne
-      ? { email: ligne.email, secret, expireLe, locale: ligne.locale, libelles: ligne.libelles }
-      : null;
-  });
-}
-
-/**
- * Confirme l'adresse contre un secret valide. Faux si le secret est inconnu,
- * expiré ou déjà utilisé — sans dire lequel.
- */
-export async function confirmerAdresse(secret: string): Promise<boolean> {
-  return horsRlsAuthentificationSeule(async (db) => {
-    const { rows } = await db.query<{ user_id: string; expire_le: Date; utilise_le: Date | null }>(
-      `select c.user_id, c.expire_le, c.utilise_le
-         from auth.confirmations_adresse c
-        where c.empreinte = $1
-        for update`,
-      [empreinteDe(secret)],
-    );
-    const demande = rows[0];
-    if (!demande || demande.utilise_le || demande.expire_le.getTime() < Date.now()) return false;
-    await db.query(
-      `update auth.users
-          set adresse_confirmee_le = coalesce(adresse_confirmee_le, now()), attend_sa_preuve = false
-        where id = $1`,
-      [demande.user_id],
-    );
-    await db.query(
-      `update auth.confirmations_adresse set utilise_le = now()
-        where user_id = $1 and utilise_le is null`,
-      [demande.user_id],
-    );
-    return true;
-  });
-}
-
-/** L'adresse du compte est-elle prouvée ? */
-export async function adresseConfirmee(userId: string): Promise<boolean> {
-  const { rows } = await horsRlsAuthentificationEnUneRequete<{ ok: boolean }>(
-    `select adresse_confirmee_le is not null as ok from auth.users where id = $1`,
-    [userId],
-  );
-  return rows[0]?.ok ?? false;
 }
 
 /** Révoque un jeton — la déconnexion. Un jeton inconnu ou déjà révoqué ne dit rien. */

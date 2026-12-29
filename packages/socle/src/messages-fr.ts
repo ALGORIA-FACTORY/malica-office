@@ -67,7 +67,6 @@ export const fr = {
   "auth.error.weakPassword":
     "Vérifiez votre adresse e-mail, et choisissez un mot de passe d'au moins {n} caractères, non réutilisé ailleurs.",
   "auth.error.invalidCredentials": "E-mail ou mot de passe incorrect.",
-  "auth.error.userExists": "Un accès existe déjà pour cet e-mail. Utilisez « Se connecter ».",
   "auth.password.hint": "Au moins {n} caractères, non réutilisé ailleurs.",
   // A-02 / A-08 (recette du 3 décembre 2026) : trop d'essais, longueur contrôlée à la saisie.
   "auth.error.tooMany":
@@ -93,11 +92,6 @@ export const fr = {
   "auth.password.show": "Afficher le mot de passe",
   "auth.password.hide": "Masquer le mot de passe",
   "auth.caps": "Verrouillage majuscules activé",
-  "auth.signup.courrier":
-    "Regardez votre courrier : un message vient de partir vers {adresse}. Ouvrez le lien qu'il contient, puis continuez ici.",
-  "auth.signup.continuer": "J'ai ouvert le lien",
-  "auth.signup.pasEncore":
-    "L'accès ne s'ouvre pas encore. Ouvrez le lien reçu, puis réessayez. Si vous aviez déjà un accès, connectez-vous avec son mot de passe.",
   "auth.forgot.link": "Mot de passe oublié ?",
   "auth.forgot.hint":
     "Saisissez l'adresse de votre accès : un lien pour choisir un nouveau mot de passe vous sera envoyé.",
@@ -105,19 +99,65 @@ export const fr = {
   "auth.forgot.sent":
     "Si un accès existe pour cette adresse, un lien vient de lui être envoyé. Il vaut une heure.",
   "auth.reset.title": "Nouveau mot de passe",
-  "adresse.titre": "Adresse à confirmer",
-  "adresse.texte":
-    "L'adresse de votre compte n'est pas encore confirmée. Tant qu'elle ne l'est pas, aucune invitation d'une comptabilité ou d'une société ne s'ouvre ici. Le lien de confirmation s'ouvre depuis le courrier reçu à l'inscription ; vous pouvez le renvoyer.",
-  "adresse.renvoyer": "Renvoyer le lien",
-  "adresse.renvoye": "Lien renvoyé. Regardez aussi les courriers indésirables.",
+  "acces.deja.titre": "Vous avez déjà un accès",
+  "acces.deja.sous": "Connectez-vous avec cette adresse, ou choisissez un nouveau mot de passe.",
+  "adresse.modifier": "Modifier",
+  "adresse.indiquer": "Indiquer mon adresse",
+  "adresse.renvoyer": "Renvoyer l'e-mail",
+  "adresse.renvoye": "E-mail renvoyé. Regardez aussi les courriers indésirables.",
   "adresse.nonEnvoye":
-    "Aucun courrier n'est parti : l'envoi n'est pas disponible pour le moment. Réessayez plus tard ou contactez le support.",
-  "adresse.page.titre": "Confirmer l'adresse",
-  "adresse.page.confirmee":
-    "Votre adresse est confirmée. Votre accès est ouvert, et vos invitations aussi.",
-  "adresse.page.expiree":
-    "Ce lien est expiré ou a déjà servi. Connectez-vous ; si votre accès n'a jamais été ouvert, créez-le à nouveau pour recevoir un autre lien.",
+    "Aucun e-mail n'est parti : l'envoi n'est pas disponible pour le moment. Réessayez plus tard ou contactez le support.",
+  "adresse.geste.titre": "Un geste avant d'écrire en votre nom",
+  "adresse.geste.texte":
+    "Ouvrez l'e-mail envoyé à {adresse} et touchez « Ouvrir Malica ». Cette page continue toute seule.",
+  "adresse.geste.sansAdresse":
+    "Indiquez votre adresse e-mail : nous y envoyons un message pour sécuriser votre accès.",
+  "adresse.bandeau": "Ouvrez notre e-mail pour sécuriser votre accès.",
+  "adresse.bandeau.rendue":
+    "L'adresse {adresse} appartient à une autre personne, qui l'a confirmée. Vos données sont intactes : indiquez votre adresse pour garder votre accès.",
+  "adresse.changer.titre": "Votre adresse e-mail",
+  "adresse.changer.sous": "Nous y envoyons un message pour sécuriser votre accès.",
+  "adresse.changer.motDePasse": "Votre mot de passe",
+  "adresse.page.connexion":
+    "Connectez-vous au compte de cette adresse : c'est ce qui prouve qu'elle est la vôtre.",
+  "adresse.page.expiree": "Ce lien a expiré ou a déjà servi.",
+  "adresse.page.changerDeCompte": "Changer de compte",
   "adresse.page.continuer": "Continuer vers Malica Office",
+  "adresse.arret.titre": "Ce n'est pas vous ?",
+  "adresse.arret.texte":
+    "Quelqu'un a ouvert un compte avec votre adresse. D'un geste, nous arrêtons de vous écrire à ce sujet.",
+  "adresse.arret.bouton": "Ce n'est pas moi",
+  "adresse.arret.fait": "C'est noté",
+  "adresse.arret.fait.texte": "Vous ne recevrez plus de rappel pour ce compte.",
+  "adresse.reprise.titre": "Un espace existe déjà",
+  "adresse.reprise.sous":
+    "Il a été ouvert avec cette adresse, sans que personne ne l'ait confirmée.",
+  "adresse.reprise.note": "Vous ne verrez rien de cet espace, et il ne verra rien du vôtre.",
+  "adresse.reprise.note.lien":
+    "Vous ne verrez rien de cet espace, et il ne verra rien du vôtre. S'il est à vous, ne continuez pas ici : ouvrez l'e-mail reçu sur l'appareil où vous l'utilisez.",
+  "adresse.reprise.neuf": "Ce n'est pas moi : commencer le mien",
+  "adresse.reprise.mien": "C'est le mien",
+  "adresse.reprise.mien.sous": "Le mot de passe de cet espace montre qu'il est à vous.",
+  "refus.adresse.a_prouver":
+    "Ouvrez d'abord l'e-mail que nous vous avons envoyé et touchez « Ouvrir Malica » : votre adresse doit être confirmée avant d'écrire en votre nom.",
+  "refus.adresse.autre_compte":
+    "Ce lien est celui d'un autre compte. Connectez-vous à ce compte pour l'utiliser.",
+  "refus.adresse.mot_de_passe": "Ce mot de passe n'est pas le bon.",
+  "refus.adresse.prise":
+    "Un autre compte utilise déjà cette adresse. Si c'est le vôtre, connectez-vous avec elle.",
+  "refus.adresse.deja_prouvee": "Votre adresse est déjà confirmée : elle ne se change plus ici.",
+  "refus.adresse.reprise":
+    "Un espace existe déjà avec cette adresse, sans que personne ne l'ait confirmée.",
+  "refus.adresse.reglage":
+    "Donnez au plus cinq jours de rappel, croissants, à partir de 1, et au moins un compte par jour.",
+  "refus.inscription.adresse_prise":
+    "Vous avez déjà un accès avec cette adresse. Connectez-vous, ou choisissez un nouveau mot de passe.",
+  "refus.inscription.trop_de_comptes":
+    "Trop de comptes ont été ouverts depuis cette connexion aujourd'hui. Réessayez demain, ou continuez avec Google.",
+  "refus.courriel.adresse_rendue":
+    "L'adresse a été confirmée par une autre personne : le courriel n'est pas parti.",
+  "refus.courriel.adresse_changee":
+    "L'adresse a changé avant l'envoi : le courriel n'est pas parti.",
   "auth.reset.new": "Nouveau mot de passe",
   "auth.reset.confirm": "Confirmer le mot de passe",
   "auth.reset.submit": "Enregistrer et entrer",
@@ -126,7 +166,6 @@ export const fr = {
     "Ce lien a expiré ou a déjà servi. Demandez-en un nouveau depuis la page de connexion.",
   "auth.reset.back": "Retour à la connexion",
 
-  "onboarding.kind": "Nature",
   "onboarding.name": "Raison sociale",
   "plan.nct.empty": "Aucun compte pour cette recherche.",
   "plan.classe.1": "1 · Capitaux",
@@ -8458,13 +8497,6 @@ export const fr = {
   "tour.fiscalite.journal.source": "Source : {source}",
   "tour.fiscalite.journal.motif": "Motif : {motif}",
   "pme.capture.etapes": "Étapes de l'ajout",
-  "arrivee.etapes": "Étapes de l'arrivée",
-  "arrivee.etape.acces": "Accès",
-  "arrivee.etape.societe": "Société",
-  "arrivee.etape.offre": "Offre",
-  "arrivee.etape.comptabilite": "Comptabilité",
-  "arrivee.etape.telephone": "Téléphone",
-  "arrivee.etape.sur": "Étape {n} sur {total} · {nom}",
   "arrivee.langue.ar": "ع",
   "arrivee.apparence": "Apparence",
   "arrivee.apparence.clair": "Clair",
@@ -8479,16 +8511,27 @@ export const fr = {
   "arrivee.connexion.pasEncore": "Pas encore de compte ?",
   "arrivee.bienvenue.titre": "Bienvenue, {prenom}",
   "arrivee.bienvenue.titre.seul": "Bienvenue",
-  "arrivee.bienvenue.cree": "Votre compte est créé.",
-  "arrivee.bienvenue.lien": "Lien de confirmation envoyé",
-  "arrivee.reprise.titre": "Bon retour, {prenom}",
-  "arrivee.reprise.titre.seul": "Bon retour",
-  "arrivee.reprise.sous": "On reprend où vous étiez.",
-  "arrivee.reprise.reprendre": "Reprendre",
   "arrivee.societe.titre": "Votre société",
-  "arrivee.societe.pme": "Société",
-  "arrivee.societe.cabinet": "Comptabilité",
   "arrivee.societe.juridiction": "{pays} · {devise}",
+  "arrivee.bienvenue.sous":
+    "Photographiez votre carte fiscale. Je remplis votre société pour vous.",
+  "arrivee.bienvenue.lecture": "Je lis votre carte…",
+  "arrivee.bienvenue.photographier": "Photographier ma carte",
+  "arrivee.bienvenue.sansCarte": "Je n'ai pas ma carte",
+  "arrivee.bienvenue.importer": "Importer un fichier",
+  "arrivee.bienvenue.comptable": "Je suis comptable",
+  "arrivee.bienvenue.compte": "Votre compte :",
+  "arrivee.societe.lue": "C'est bien vous ?",
+  "arrivee.societe.lue.sous": "Lu sur votre carte. Corrigez si besoin.",
+  "arrivee.societe.confirmer": "C'est bien moi",
+  "arrivee.payer.facture": "Facture envoyée à",
+  "tour.adresse.titre": "Adresses à confirmer",
+  "tour.adresse.aide":
+    "Un compte neuf entre aussitôt. Ces e-mails lui rappellent de confirmer son adresse, puis l'application prend la suite.",
+  "tour.adresse.jours": "Jours des rappels, après l'ouverture du compte",
+  "tour.adresse.jours.aide": "Des jours croissants, séparés par des espaces ; vide : aucun rappel.",
+  "tour.adresse.comptes": "Comptes ouverts par jour depuis une même connexion, au plus",
+  "tour.adresse.depuis": "En vigueur depuis le {date}",
   "arrivee.offre.titre": "Votre offre",
   "arrivee.offre.bulle.essai": "Gardez l'essai gratuit, ou choisissez une offre.",
   "arrivee.offre.bulle": "Choisissez votre offre.",

@@ -18,9 +18,9 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { Request, Response } from "express";
 import { ipKeyGenerator } from "express-rate-limit";
 
-import { cleDerivee, empreinteDuCompte } from "./auth.ts";
-import { horsRlsAuthentificationEnUneRequete } from "./db.ts";
-import { estUneCoque } from "./session.ts";
+import { cleDerivee, empreinteDuCompte, type Porteur, type Utilisateur } from "./auth.ts";
+import { horsRlsAuthentificationEnUneRequete, horsRlsAuthentificationSeule } from "./db.ts";
+import { estUneCoque, titulaireDeLaSession } from "./session.ts";
 
 /** Les clés du refus, traduites en fr/en/ar dans `@malica/socle/messages`. */
 const REFUS_TROP_D_ESSAIS = "refus.connexion.trop_d_essais";
@@ -56,6 +56,30 @@ function appareilPresente(req: Request, compte: Buffer): Buffer | null {
   return empreinteDeLAppareil(lu[0]);
 }
 
+/** D'où vient cet essai sur ce compte : une empreinte à clé, jamais l'adresse IP. */
+const provenance = (req: Request, compte: Buffer) =>
+  hmac("provenance", compte, ipKeyGenerator(req.ip ?? "inconnue", PREFIXE_IPV6));
+
+/** Qui présente cette requête : sa session, si elle tient, et l'appareil qu'il présente pour une adresse. */
+export async function porteurDe(req: Request): Promise<Porteur> {
+  return {
+    session: (await titulaireDeLaSession(req))?.id ?? null,
+    appareil: (adresse) => appareilPresente(req, empreinteDuCompte(adresse)),
+  };
+}
+
+/**
+ * Compte un compte qui naît de cette provenance. Faux : elle en a trop ouvert aujourd'hui
+ * (`auth.reglages_de_l_adresse`). Elle n'entre pas en base : son empreinte à clé seulement.
+ */
+export async function naissancePermise(req: Request): Promise<boolean> {
+  const { rows } = await horsRlsAuthentificationEnUneRequete<{ permise: boolean }>(
+    "select auth.naissance_compter($1) as permise",
+    [hmac("naissance", ipKeyGenerator(req.ip ?? "inconnue", PREFIXE_IPV6))],
+  );
+  return rows[0]!.permise;
+}
+
 export interface EssaiPermis {
   connu: boolean;
   /** Si cet essai échoue, son titulaire reçoit un courriel. */
@@ -79,7 +103,7 @@ export async function permettreUnEssai(
     avertir: boolean;
   }>("select * from auth.essai_compter($1, $2, $3)", [
     compte,
-    hmac("provenance", compte, ipKeyGenerator(req.ip ?? "inconnue", PREFIXE_IPV6)),
+    provenance(req, compte),
     appareilPresente(req, compte),
   ]);
   const essai = rows[0]!;
@@ -95,27 +119,46 @@ export async function permettreUnEssai(
  * Une session s'ouvre sur cet appareil : il devient connu, sous un secret neuf. Rend ce que la coque
  * doit garder ; le navigateur, lui, reçoit un cookie. `essai` : celui que le mot de passe vient de
  * réussir ; absent quand la session s'ouvre autrement (Google, inscription, réinitialisation).
+ *
+ * Un compte sans adresse se connecte par celle qu'il avait déclarée. Elle est à quelqu'un d'autre :
+ * sa réussite rend son propre essai, et n'efface aucun de ceux qui protègent ce titulaire.
  */
 export async function reconnaitreLAppareil(
   req: Request,
   res: Response,
-  email: string,
+  utilisateur: Utilisateur,
+  adresse: string,
   essai: EssaiPermis | null = null,
 ): Promise<{ jetonAppareil?: string }> {
-  const compte = empreinteDuCompte(email);
+  const compte = empreinteDuCompte(adresse);
   const alea = randomBytes(32).toString("base64url");
   const secret = `${alea}.${signer(compte, alea).toString("base64url")}`;
-  const { rows } = await horsRlsAuthentificationEnUneRequete<{ secondes: number }>(
-    `select extract(epoch from auth.appareil_reconnaitre($1, $2, $3, $4))::integer as secondes`,
-    [compte, empreinteDeLAppareil(secret), appareilPresente(req, compte), essai?.connu ?? null],
-  );
+  const sansAdresse = utilisateur.email === null;
+  const secondes = await horsRlsAuthentificationSeule(async (db) => {
+    if (sansAdresse && essai && !essai.connu)
+      await db.query("select auth.essai_rendre($1, $2)", [compte, provenance(req, compte)]);
+    const { rows } = await db.query<{ secondes: number }>(
+      `select extract(epoch from auth.appareil_reconnaitre($1, $2, $3, $4))::integer as secondes`,
+      [
+        compte,
+        empreinteDeLAppareil(secret),
+        appareilPresente(req, compte),
+        sansAdresse ? essai?.connu || null : (essai?.connu ?? null),
+      ],
+    );
+    await db.query("select auth.appareil_rattacher($1, $2)", [
+      empreinteDeLAppareil(secret),
+      utilisateur.id,
+    ]);
+    return rows[0]!.secondes;
+  });
   if (estUneCoque(req)) return { jetonAppareil: secret };
   res.cookie(nomDuCookie(compte), secret, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env["NODE_ENV"] === "production",
     path: "/auth",
-    maxAge: rows[0]!.secondes * 1000,
+    maxAge: secondes * 1000,
   });
   return {};
 }

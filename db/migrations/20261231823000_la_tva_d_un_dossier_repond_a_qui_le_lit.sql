@@ -119,6 +119,7 @@ $function$;
 revoke execute on function app.derniere_cloture(uuid) from public, anon, authenticated;
 grant execute on function app.derniere_cloture(uuid) to portier;
 revoke execute on function app.mois_tva_declare(uuid, date) from public, anon, authenticated;
+grant execute on function app.mois_tva_declare(uuid, date) to portier;
 revoke execute on function app.date_de_contre_passation(uuid, date) from public, anon, authenticated;
 grant execute on function app.date_de_contre_passation(uuid, date) to portier;
 revoke execute on function app.tva_a_prendre_des(uuid) from public, anon, authenticated;

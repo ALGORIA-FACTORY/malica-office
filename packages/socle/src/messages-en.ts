@@ -66,7 +66,6 @@ export const en: Dict = {
   "auth.error.weakPassword":
     "Check your e-mail address, and choose a password of at least {n} characters, not reused elsewhere.",
   "auth.error.invalidCredentials": "Wrong email or password.",
-  "auth.error.userExists": "An access already exists for this email. Use “Sign in”.",
   "auth.password.hint": "At least {n} characters, not reused elsewhere.",
   // A-02 / A-08 (QA of 3 December 2026): too many attempts, length checked while typing.
   "auth.error.tooMany":
@@ -91,11 +90,6 @@ export const en: Dict = {
   "auth.password.show": "Show password",
   "auth.password.hide": "Hide password",
   "auth.caps": "Caps Lock is on",
-  "auth.signup.courrier":
-    "Check your e-mail: a message has just been sent to {adresse}. Open the link it contains, then continue here.",
-  "auth.signup.continuer": "I have opened the link",
-  "auth.signup.pasEncore":
-    "The access is not open yet. Open the link you received, then try again. If you already had an access, sign in with its password.",
   "auth.forgot.link": "Forgot your password?",
   "auth.forgot.hint":
     "Enter the address of your account: we will send you a link to choose a new password.",
@@ -103,19 +97,62 @@ export const en: Dict = {
   "auth.forgot.sent":
     "If an account exists for this address, a link has just been sent to it. It is valid for one hour.",
   "auth.reset.title": "New password",
-  "adresse.titre": "Address to confirm",
-  "adresse.texte":
-    "Your account's address is not confirmed yet. Until it is, no invitation from an accounting team or a company opens here. The confirmation link opens from the e-mail received at sign-up; you can send it again.",
-  "adresse.renvoyer": "Resend the link",
-  "adresse.renvoye": "Link sent again. Check your spam folder too.",
+  "acces.deja.titre": "You already have an access",
+  "acces.deja.sous": "Sign in with this address, or choose a new password.",
+  "adresse.modifier": "Edit",
+  "adresse.indiquer": "Enter my address",
+  "adresse.renvoyer": "Resend the e-mail",
+  "adresse.renvoye": "E-mail sent again. Check your spam folder too.",
   "adresse.nonEnvoye":
     "No e-mail was sent: sending is not available right now. Try again later or contact support.",
-  "adresse.page.titre": "Confirm the address",
-  "adresse.page.confirmee":
-    "Your address is confirmed. Your access is open, and so are your invitations.",
-  "adresse.page.expiree":
-    "This link has expired or has already been used. Sign in; if your access was never opened, create it again to receive another link.",
+  "adresse.geste.titre": "One step before we write on your behalf",
+  "adresse.geste.texte":
+    "Open the e-mail sent to {adresse} and tap “Open Malica”. This page carries on by itself.",
+  "adresse.geste.sansAdresse":
+    "Enter your e-mail address: we send a message there to secure your access.",
+  "adresse.bandeau": "Open our e-mail to secure your access.",
+  "adresse.bandeau.rendue":
+    "The address {adresse} belongs to someone else, who confirmed it. Your data is intact: enter your own address to keep your access.",
+  "adresse.changer.titre": "Your e-mail address",
+  "adresse.changer.sous": "We send a message there to secure your access.",
+  "adresse.changer.motDePasse": "Your password",
+  "adresse.page.connexion": "Sign in to this address's account: that is what proves it is yours.",
+  "adresse.page.expiree": "This link has expired or has already been used.",
+  "adresse.page.changerDeCompte": "Switch account",
   "adresse.page.continuer": "Continue to Malica Office",
+  "adresse.arret.titre": "Not you?",
+  "adresse.arret.texte":
+    "Someone opened an account with your address. One tap, and we stop writing to you about it.",
+  "adresse.arret.bouton": "It is not me",
+  "adresse.arret.fait": "Noted",
+  "adresse.arret.fait.texte": "You will not receive any more reminders for this account.",
+  "adresse.reprise.titre": "A space already exists",
+  "adresse.reprise.sous": "It was opened with this address, and nobody has confirmed it.",
+  "adresse.reprise.note": "You will see nothing of that space, and it will see nothing of yours.",
+  "adresse.reprise.note.lien":
+    "You will see nothing of that space, and it will see nothing of yours. If it is yours, do not continue here: open the e-mail you received on the device where you use it.",
+  "adresse.reprise.neuf": "It is not me: start my own",
+  "adresse.reprise.mien": "It is mine",
+  "adresse.reprise.mien.sous": "That space's password shows it is yours.",
+  "refus.adresse.a_prouver":
+    "First open the e-mail we sent you and tap “Open Malica”: your address must be confirmed before we write on your behalf.",
+  "refus.adresse.autre_compte":
+    "This link belongs to another account. Sign in to that account to use it.",
+  "refus.adresse.mot_de_passe": "This password is not correct.",
+  "refus.adresse.prise":
+    "Another account already uses this address. If it is yours, sign in with it.",
+  "refus.adresse.deja_prouvee":
+    "Your address is already confirmed: it can no longer be changed here.",
+  "refus.adresse.reprise": "A space already exists with this address, and nobody has confirmed it.",
+  "refus.adresse.reglage":
+    "Give at most five reminder days, in increasing order, from 1, and at least one account a day.",
+  "refus.inscription.adresse_prise":
+    "You already have an access with this address. Sign in, or choose a new password.",
+  "refus.inscription.trop_de_comptes":
+    "Too many accounts were opened from this connection today. Try again tomorrow, or continue with Google.",
+  "refus.courriel.adresse_rendue":
+    "The address was confirmed by someone else: the e-mail was not sent.",
+  "refus.courriel.adresse_changee": "The address changed before sending: the e-mail was not sent.",
   "auth.reset.new": "New password",
   "auth.reset.confirm": "Confirm password",
   "auth.reset.submit": "Save and sign in",
@@ -124,7 +161,6 @@ export const en: Dict = {
     "This link has expired or has already been used. Request a new one from the sign-in page.",
   "auth.reset.back": "Back to sign in",
 
-  "onboarding.kind": "Nature",
   "onboarding.name": "Legal name",
   "plan.nct.empty": "No account for this search.",
   "plan.classe.1": "1 · Equity",
@@ -8193,13 +8229,6 @@ export const en: Dict = {
   "tour.fiscalite.journal.source": "Source: {source}",
   "tour.fiscalite.journal.motif": "Reason: {motif}",
   "pme.capture.etapes": "Adding steps",
-  "arrivee.etapes": "Getting-started steps",
-  "arrivee.etape.acces": "Access",
-  "arrivee.etape.societe": "Company",
-  "arrivee.etape.offre": "Plan",
-  "arrivee.etape.comptabilite": "Accounting",
-  "arrivee.etape.telephone": "Phone",
-  "arrivee.etape.sur": "Step {n} of {total} · {nom}",
   "arrivee.langue.ar": "ع",
   "arrivee.apparence": "Appearance",
   "arrivee.apparence.clair": "Light",
@@ -8214,16 +8243,26 @@ export const en: Dict = {
   "arrivee.connexion.pasEncore": "No account yet?",
   "arrivee.bienvenue.titre": "Welcome, {prenom}",
   "arrivee.bienvenue.titre.seul": "Welcome",
-  "arrivee.bienvenue.cree": "Your account is created.",
-  "arrivee.bienvenue.lien": "Confirmation link sent",
-  "arrivee.reprise.titre": "Welcome back, {prenom}",
-  "arrivee.reprise.titre.seul": "Welcome back",
-  "arrivee.reprise.sous": "Let's pick up where you left off.",
-  "arrivee.reprise.reprendre": "Resume",
   "arrivee.societe.titre": "Your company",
-  "arrivee.societe.pme": "Company",
-  "arrivee.societe.cabinet": "Accounting team",
   "arrivee.societe.juridiction": "{pays} · {devise}",
+  "arrivee.bienvenue.sous": "Take a photo of your tax card. I fill in your company for you.",
+  "arrivee.bienvenue.lecture": "I am reading your card…",
+  "arrivee.bienvenue.photographier": "Photograph my card",
+  "arrivee.bienvenue.sansCarte": "I do not have my card",
+  "arrivee.bienvenue.importer": "Import a file",
+  "arrivee.bienvenue.comptable": "I am an accountant",
+  "arrivee.bienvenue.compte": "Your account:",
+  "arrivee.societe.lue": "Is this you?",
+  "arrivee.societe.lue.sous": "Read from your card. Correct it if needed.",
+  "arrivee.societe.confirmer": "Yes, it is me",
+  "arrivee.payer.facture": "Invoice sent to",
+  "tour.adresse.titre": "Addresses to confirm",
+  "tour.adresse.aide":
+    "A new account gets in right away. These e-mails remind it to confirm its address, then the application takes over.",
+  "tour.adresse.jours": "Reminder days, after the account opens",
+  "tour.adresse.jours.aide": "Increasing days, separated by spaces; empty: no reminder.",
+  "tour.adresse.comptes": "Accounts opened a day from one connection, at most",
+  "tour.adresse.depuis": "In force since {date}",
   "arrivee.offre.titre": "Your plan",
   "arrivee.offre.bulle.essai": "Keep the free trial, or choose a plan.",
   "arrivee.offre.bulle": "Choose your plan.",

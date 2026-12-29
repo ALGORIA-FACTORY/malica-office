@@ -9,10 +9,16 @@
  *   - l'adresse prouvée par Google (`email_verified`).
  *
  * Puis le compte : retrouvé par l'identifiant Google de la personne (`sub`, stable) ; à défaut
- * par l'adresse, et relié ; à défaut créé, sans mot de passe. Un compte dont l'adresse n'était
- * que DÉCLARÉE perd son mot de passe et ses sessions quand Google prouve l'adresse : sans cela,
- * celui qui aurait ouvert un compte sur l'adresse d'autrui garderait l'accès au compte que le
- * vrai titulaire vient de rejoindre (audit du 23 novembre 2026, B4).
+ * par l'adresse, et relié ; à défaut créé, sans mot de passe.
+ *
+ * Google ne fait AUTORITÉ que sur les adresses qu'il tient : `@gmail.com`, et celles d'un domaine
+ * Google Workspace (`hd`). Ailleurs, `email_verified` dit seulement que l'adresse a été vérifiée un
+ * jour (https://developers.google.com/identity/gsi/web/guides/verify-google-id-token) : elle ne
+ * prouve rien ici, et n'ouvre pas un compte qui existe déjà.
+ *
+ * Un compte dont l'adresse n'était que DÉCLARÉE perd son mot de passe et ses sessions quand Google
+ * prouve l'adresse. S'il attendait encore cette preuve et que rien ne montre que la personne est la
+ * même, elle choisit d'abord (`adresse-du-compte.ts`).
  *
  * Sans `GOOGLE_CLIENT_ID`, la connexion par Google n'existe pas : la route répond 404 et l'écran
  * ne montre pas le bouton (`/auth/fournisseurs`).
@@ -21,8 +27,14 @@ import { createPublicKey, type JsonWebKey, type KeyObject } from "node:crypto";
 
 import jwt from "jsonwebtoken";
 
-import { horsRlsAuthentificationSeule, type Requete } from "./db.ts";
-import type { Utilisateur } from "./auth.ts";
+import { naitre, relierAGoogle } from "./adresse-du-compte.ts";
+import {
+  fermerToutesLesSessionsDans,
+  tientLeCompte,
+  type Porteur,
+  type Utilisateur,
+} from "./auth.ts";
+import { horsRlsAuthentificationSeule } from "./db.ts";
 
 const EMETTEURS = ["accounts.google.com", "https://accounts.google.com"] as const;
 const CLES_DE_GOOGLE = "https://www.googleapis.com/oauth2/v3/certs";
@@ -40,7 +52,12 @@ export interface ProfilGoogle {
   sujet: string;
   email: string;
   nom: string | null;
+  /** Google tient lui-même cette adresse : ce qu'il en dit la prouve. */
+  faitAutorite: boolean;
 }
+
+/** Le domaine dont Google tient les adresses, hors Google Workspace. */
+const DOMAINE_DE_GOOGLE = "@gmail.com";
 
 type Cle = JsonWebKey & { kid?: string };
 type LireLesCles = () => Promise<{ cles: Cle[]; dureeMs: number }>;
@@ -96,7 +113,10 @@ export function verificateurGoogle(lire: LireLesCles = lireLesClesDeGoogle) {
     const email = typeof charge["email"] === "string" ? charge["email"].toLowerCase() : null;
     if (!charge.sub || !email || charge["email_verified"] !== true) return null;
     const nom = typeof charge["name"] === "string" && charge["name"].trim() ? charge["name"] : null;
-    return { sujet: charge.sub, email, nom };
+    const faitAutorite =
+      email.endsWith(DOMAINE_DE_GOOGLE) ||
+      (typeof charge["hd"] === "string" && charge["hd"].length > 0);
+    return { sujet: charge.sub, email, nom, faitAutorite };
   };
 }
 
@@ -107,15 +127,24 @@ export function verifierLeJetonGoogle(jeton: string, clientId: string) {
   return verifierParDefaut(jeton, clientId);
 }
 
-/**
- * Ouvre, rejoint ou crée le compte de la personne que Google prouve. `nouveau` dit qu'il vient
- * de naître : l'écran mène alors à la création de la société, comme après une inscription.
- */
+export type IssueParGoogle =
+  /** `nouveau` : il vient de naître, l'écran mène à la création de la société. */
+  | { issue: "ouvert"; utilisateur: Utilisateur; nouveau: boolean }
+  /** Un compte attend sur cette adresse, et rien ne dit qu'il est à la même personne. */
+  | { issue: "reprise"; compte: string }
+  /** L'adresse a un compte, et Google ne suffit pas à l'ouvrir : son mot de passe, si. */
+  | { issue: "mot_de_passe" };
+
+/** Ouvre, rejoint ou crée le compte de la personne que Google présente. */
 export async function compteParGoogle(
   profil: ProfilGoogle,
   langue: string | undefined,
-  fermerLesSessions: (db: Requete, userId: string) => Promise<void>,
-): Promise<{ utilisateur: Utilisateur; nouveau: boolean }> {
+  contexte: {
+    /** Un courriel peut partir : un compte que Google ne prouve pas attend sa preuve. */
+    courrier: boolean;
+    porteur: Porteur;
+  },
+): Promise<IssueParGoogle> {
   return horsRlsAuthentificationSeule(async (db) => {
     // 1. Déjà relié : l'identifiant Google mène au compte, même si l'adresse a changé chez Google.
     const relie = await db.query<Utilisateur>(
@@ -124,51 +153,49 @@ export async function compteParGoogle(
         where i.fournisseur = 'google' and i.sujet = $1`,
       [profil.sujet],
     );
-    if (relie.rows[0]) return { utilisateur: relie.rows[0], nouveau: false };
+    if (relie.rows[0]) return { issue: "ouvert", utilisateur: relie.rows[0], nouveau: false };
 
-    // 2. L'adresse existe : le compte est rejoint. Une adresse qui n'était que déclarée est
-    //    désormais prouvée ; le mot de passe posé par un inconnu tombe, ses sessions aussi.
-    const existant = await db.query<Utilisateur & { prouvee: boolean }>(
-      `select id, email, adresse_confirmee_le is not null as prouvee
+    // 2. L'adresse existe : le compte est rejoint, si Google fait autorité ou si la personne le tient déjà.
+    const { rows } = await db.query<{
+      id: string;
+      email: string;
+      prouvee: boolean;
+      preuve_attendue: boolean;
+    }>(
+      `select id, email, adresse_confirmee_le is not null as prouvee, preuve_attendue
          from auth.users where email = $1 for update`,
       [profil.email],
     );
-    const compte = existant.rows[0];
+    const compte = rows[0];
     if (compte) {
-      if (!compte.prouvee) {
+      const { id, email } = compte;
+      if (!profil.faitAutorite) {
+        if (!(await tientLeCompte(db, contexte.porteur, compte))) return { issue: "mot_de_passe" };
+      } else if (!compte.prouvee) {
+        if (compte.preuve_attendue && !(await tientLeCompte(db, contexte.porteur, compte)))
+          return { issue: "reprise", compte: id };
+        // Le mot de passe a pu être posé par un inconnu : il tombe, et ses sessions aussi.
         await db.query(
-          `update auth.users
-              set encrypted_password = null, adresse_confirmee_le = now(), attend_sa_preuve = false
+          `update auth.users set encrypted_password = null, adresse_confirmee_le = now()
             where id = $1`,
-          [compte.id],
+          [id],
         );
-        await fermerLesSessions(db, compte.id);
+        await fermerToutesLesSessionsDans(db, id);
       }
-      await db.query(
-        `insert into auth.identites_externes (user_id, fournisseur, sujet)
-         values ($1, 'google', $2)`,
-        [compte.id, profil.sujet],
-      );
-      return { utilisateur: { id: compte.id, email: compte.email }, nouveau: false };
+      await relierAGoogle(db, id, profil.sujet);
+      return { issue: "ouvert", utilisateur: { id, email }, nouveau: false };
     }
 
-    // 3. Personne : le compte naît, sans mot de passe, l'adresse prouvée par Google.
-    const meta = {
-      ...(profil.nom ? { display_name: profil.nom } : {}),
-      ...(langue ? { locale: langue } : {}),
-    };
-    const ne = await db.query<Utilisateur>(
-      `insert into auth.users (email, encrypted_password, raw_user_meta_data, adresse_confirmee_le)
-       values ($1, null, $2, now())
-       returning id, email`,
-      [profil.email, JSON.stringify(meta)],
-    );
-    const utilisateur = ne.rows[0]!;
-    await db.query(
-      `insert into auth.identites_externes (user_id, fournisseur, sujet)
-       values ($1, 'google', $2)`,
-      [utilisateur.id, profil.sujet],
-    );
-    return { utilisateur, nouveau: true };
+    // 3. Personne : le compte naît, sans mot de passe.
+    const utilisateur = await naitre(db, {
+      email: profil.email,
+      empreinte: null,
+      nom: profil.nom,
+      langue,
+      prouvee: profil.faitAutorite,
+      preuveAttendue: contexte.courrier,
+    });
+    await relierAGoogle(db, utilisateur.id, profil.sujet);
+    return { issue: "ouvert", utilisateur, nouveau: true };
   });
 }

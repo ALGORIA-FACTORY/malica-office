@@ -7148,6 +7148,13 @@ export interface InterventionDeLaTour {
   le: string;
 }
 
+/** Quand rappeler une adresse à prouver, et combien de comptes naissent d'une provenance par jour. */
+export interface ReglageDeLAdresse {
+  rappels_jours: number[];
+  comptes_par_jour: number;
+  decide_le: string;
+}
+
 /** Le réglage de la passe de nuit en vigueur (`plateforme.reglages_relecture_nuit`). */
 export interface ReglageRelectureNuit {
   actif: boolean;
@@ -7810,6 +7817,14 @@ export interface TourRepository {
   ): Promise<ResultatDUnAvantage[]>;
   /** Arrêter aujourd'hui une durée offerte, motivé (`plateforme.offert_arreter`). */
   offertArreter(licenceId: string, motif: string): Promise<unknown>;
+  /** Les rappels d'une adresse à prouver, et les comptes qui naissent d'une même provenance. */
+  reglageDeLAdresse(): Promise<ReglageDeLAdresse>;
+  /** `rappelsJours` : les jours après la déclaration de l'adresse, croissants, cinq au plus. */
+  reglerLAdresse(
+    rappelsJours: number[],
+    comptesParJour: number,
+    motif: string,
+  ): Promise<ReglageDeLAdresse>;
   /** La passe de nuit : son réglage et l'état du relecteur, libellé dans la langue demandée. */
   reglageRelectureNuit(
     locale: string,

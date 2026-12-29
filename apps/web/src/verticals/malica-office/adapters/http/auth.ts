@@ -11,7 +11,17 @@
  * demande de reprendre la session avant d'aller la vérifier.
  */
 
-import { EchecAuth, type AuthPort, type Compte } from "@malica/socle/ports/auth";
+import {
+  AdresseAReprendre,
+  EchecAuth,
+  type AuthPort,
+  type Compte,
+  type Entree,
+  type EtatDeLAdresse,
+  type MotifEchecAuth,
+  type Reprise,
+} from "@malica/socle/ports/auth";
+
 import { transport } from "@/lib/transport";
 import { appareilsConnus } from "@/lib/transport/appareils-connus";
 import { attenteDeLaReponse, ErreurReseau } from "@/lib/transport/erreurs";
@@ -50,15 +60,39 @@ function refuserSiTropDEssais(reponse: Response): void {
   throw new EchecAuth("trop_d_essais", "trop d'essais", attenteDeLaReponse(reponse));
 }
 
-/** Trop de mots de passe faux sur un compte : la clé du refus dit s'il faut attendre ou réinitialiser. */
+interface Refus {
+  erreur?: string;
+  adresse?: string;
+  reprise?: Reprise;
+}
+
+/** Ce qu'une réponse de refus dit, ou rien si elle ne dit rien de lisible. */
+async function lireLeRefus(reponse: Response): Promise<Refus> {
+  return ((await reponse.json().catch(() => null)) as Refus | null) ?? {};
+}
+
+/**
+ * Trop d'essais, par la clé du refus : sur ce compte (attendre, ou réinitialiser), trop de comptes
+ * ouverts d'ici, ou la porte entière.
+ */
 async function refuserSiLeCompteAttend(reponse: Response): Promise<void> {
   if (reponse.status !== 429) return;
-  const corps = (await reponse.json().catch(() => null)) as { erreur?: unknown } | null;
-  if (corps?.erreur === "refus.connexion.reinitialiser")
+  const { erreur } = await lireLeRefus(reponse);
+  if (erreur === "refus.connexion.reinitialiser")
     throw new EchecAuth("reinitialisation_requise", "réinitialisation requise");
-  if (corps?.erreur === "refus.connexion.trop_d_essais")
+  if (erreur === "refus.connexion.trop_d_essais")
     throw new EchecAuth("compte_ralenti", "trop d'essais", attenteDeLaReponse(reponse));
+  if (erreur === "refus.inscription.trop_de_comptes")
+    throw new EchecAuth("trop_de_comptes", "trop de comptes");
   refuserSiTropDEssais(reponse);
+}
+
+/** L'adresse est tenue : par un compte en attente (la personne choisit), ou par un compte prouvé. */
+async function refuserSiLAdresseEstTenue(reponse: Response): Promise<void> {
+  if (reponse.status !== 409) return;
+  const { reprise, adresse } = await lireLeRefus(reponse);
+  if (reprise) throw new AdresseAReprendre(reprise);
+  throw new EchecAuth("adresse_prise", "adresse déjà prise", null, adresse ?? null);
 }
 
 interface SessionOuverte {
@@ -68,15 +102,27 @@ interface SessionOuverte {
   jetonAppareil?: string;
 }
 
-async function retenir(reponse: Response): Promise<Compte> {
+/**
+ * L'appareil que cette adresse connaît déjà : le serveur le reconnaît à son jeton. Un navigateur n'a
+ * rien à lire : la demande part dans le même tour, et passe devant une fermeture à reprendre.
+ */
+function appareilDe(adresse: string): { appareil?: string } | Promise<{ appareil?: string }> {
+  const appareils = appareilsConnus();
+  if (!appareils) return {};
+  return appareils.lire(adresse).then((appareil) => (appareil ? { appareil } : {}));
+}
+
+/** `adresse` : celle par laquelle la personne entre, quand le compte n'en a plus. */
+async function retenir(reponse: Response, adresse?: string): Promise<Compte> {
   const session = (await reponse.json()) as SessionOuverte;
   await transport().retenirLaSession(
     session.jeton,
     session.jetonRafraichissement,
     session.utilisateur,
   );
-  if (session.jetonAppareil) {
-    await appareilsConnus()?.retenir(session.utilisateur.email, session.jetonAppareil);
+  const connue = session.utilisateur.email ?? adresse;
+  if (session.jetonAppareil && connue) {
+    await appareilsConnus()?.retenir(connue, session.jetonAppareil);
   }
   changerDeCompte(session.utilisateur);
   return session.utilisateur;
@@ -91,7 +137,7 @@ async function retenir(reponse: Response): Promise<Compte> {
  * navigation — et les données de l'écran ne partaient qu'à son retour. Un
  * aller-retour entier de plus par écran, trois de plus à l'ouverture.
  *
- * Le compte (`id`, `email`) ne change pas pendant une session : il est connu
+ * Le compte (`id`, `email`) ne change pas pendant une session, hors d'un changement d'adresse : il est connu
  * à la connexion, ou au premier appel, et rendu aussitôt ensuite. Il se
  * relit en arrière-plan quand il a plus de cinq minutes, sans retenir
  * l'écran ; si la session a pris fin ailleurs (révoquée, expirée), l'événement
@@ -172,6 +218,13 @@ function lireUneFois(): Promise<Compte | null> {
   return lecture;
 }
 
+/** Ce que le serveur refuse au changement d'adresse, et le motif que l'écran dit. */
+const REFUS_DE_L_ADRESSE: ReadonlyMap<string, MotifEchecAuth> = new Map([
+  ["refus.adresse.mot_de_passe", "mot_de_passe"],
+  ["refus.adresse.prise", "adresse_a_un_autre"],
+  ["refus.adresse.deja_prouvee", "deja_prouvee"],
+]);
+
 export function creerAuthHttp(): AuthPort {
   return {
     async session(): Promise<Compte | null> {
@@ -191,12 +244,8 @@ export function creerAuthHttp(): AuthPort {
       return compte;
     },
 
-    async inscription(
-      email: string,
-      motDePasse: string,
-      nom?: string,
-      langue?: string,
-    ): Promise<Compte | null> {
+    async inscription(email, motDePasse, nom, langue): Promise<Entree> {
+      const appareil = appareilDe(email);
       const reponse = await appeler("/auth/inscription", {
         methode: "POST",
         corps: {
@@ -204,31 +253,27 @@ export function creerAuthHttp(): AuthPort {
           motDePasse,
           ...(nom ? { nom } : {}),
           ...(langue ? { langue } : {}),
-          // Cet écran sait attendre le lien reçu ; un écran plus ancien ne le dit pas.
-          attendLeLien: true,
+          ...(appareil instanceof Promise ? await appareil : appareil),
         },
       });
-      refuserSiTropDEssais(reponse);
-      if (reponse.status === 409) throw new EchecAuth("adresse_prise", "inscription impossible");
+      await refuserSiLeCompteAttend(reponse);
+      await refuserSiLAdresseEstTenue(reponse);
       if (reponse.status === 400) throw new EchecAuth("saisie", "saisie invalide");
       if (!reponse.ok) throw new EchecAuth("reseau", "inscription impossible");
-      // Un courriel est parti : la session s'ouvrira une fois son lien suivi.
-      if (reponse.status === 202) return null;
-      return retenir(reponse);
+      return { compte: await retenir(reponse, email), nouveau: reponse.status === 201 };
     },
 
     async connexion(email: string, motDePasse: string): Promise<Compte> {
-      const appareils = appareilsConnus();
-      const appareil = appareils ? await appareils.lire(email) : null;
+      const appareil = appareilDe(email);
       const reponse = await appeler("/auth/connexion", {
         methode: "POST",
-        corps: { email, motDePasse, ...(appareil ? { appareil } : {}) },
+        corps: { email, motDePasse, ...(appareil instanceof Promise ? await appareil : appareil) },
       });
       await refuserSiLeCompteAttend(reponse);
       if (reponse.status === 401) throw new EchecAuth("identifiants", "identifiants invalides");
       if (reponse.status === 400) throw new EchecAuth("saisie", "saisie invalide");
       if (!reponse.ok) throw new EchecAuth("reseau", "connexion impossible");
-      return retenir(reponse);
+      return retenir(reponse, email);
     },
 
     async deconnexion(): Promise<void> {
@@ -254,17 +299,62 @@ export function creerAuthHttp(): AuthPort {
         corps: { secret, motDePasse },
       });
       refuserSiTropDEssais(reponse);
+      await refuserSiLAdresseEstTenue(reponse);
       if (reponse.status === 410) throw new EchecAuth("lien_expire", "lien expiré");
       if (reponse.status === 400) throw new EchecAuth("saisie", "saisie invalide");
       if (!reponse.ok) throw new EchecAuth("reseau", "réinitialisation impossible");
       return retenir(reponse);
     },
 
-    async adresseConfirmee(): Promise<boolean> {
+    async reprendre(jeton, choix, { motDePasse, langue } = {}): Promise<Entree> {
+      const reponse = await appeler("/auth/reprise", {
+        methode: "POST",
+        corps: {
+          jeton,
+          choix,
+          ...(motDePasse ? { motDePasse } : {}),
+          ...(langue ? { langue } : {}),
+        },
+      });
+      await refuserSiLeCompteAttend(reponse);
+      if (reponse.status === 401) throw new EchecAuth("identifiants", "identifiants invalides");
+      if (reponse.status === 410) throw new EchecAuth("lien_expire", "choix expiré");
+      if (reponse.status === 400) throw new EchecAuth("saisie", "saisie invalide");
+      if (!reponse.ok) throw new EchecAuth("reseau", "choix impossible");
+      return { compte: await retenir(reponse), nouveau: reponse.status === 201 };
+    },
+
+    async adresse(): Promise<EtatDeLAdresse> {
       const reponse = await appeler("/auth/adresse", { methode: "GET" });
       if (!reponse.ok) throw new EchecAuth("reseau", "lecture impossible");
-      const corps = (await reponse.json()) as { confirmee?: unknown };
-      return corps.confirmee === true;
+      return (await reponse.json()) as EtatDeLAdresse;
+    },
+
+    async changerDAdresse(email, motDePasse): Promise<EtatDeLAdresse> {
+      const reponse = await appeler("/auth/adresse/changer", {
+        methode: "POST",
+        corps: { email, ...(motDePasse ? { motDePasse } : {}) },
+      });
+      await refuserSiLeCompteAttend(reponse);
+      if (reponse.status === 400) throw new EchecAuth("saisie", "saisie invalide");
+      const motif = REFUS_DE_L_ADRESSE.get(
+        reponse.ok ? "" : ((await lireLeRefus(reponse)).erreur ?? ""),
+      );
+      if (motif) throw new EchecAuth(motif, "changement refusé");
+      if (!reponse.ok) throw new EchecAuth("reseau", "changement impossible");
+      const etat = (await reponse.json()) as EtatDeLAdresse;
+      // L'écran suivant lit la nouvelle adresse, pas celle que la connexion avait donnée.
+      if (connue) changerDeCompte({ ...connue.compte, email: etat.adresse });
+      return etat;
+    },
+
+    async arreterLesRappels(secret): Promise<void> {
+      const reponse = await appeler("/auth/adresse/arreter", {
+        methode: "POST",
+        corps: { secret },
+      });
+      refuserSiTropDEssais(reponse);
+      if (!reponse.ok) throw new EchecAuth("reseau", "demande impossible");
     },
 
     async confirmerAdresse(secret: string): Promise<void> {
@@ -273,6 +363,8 @@ export function creerAuthHttp(): AuthPort {
         corps: { secret },
       });
       refuserSiTropDEssais(reponse);
+      if (reponse.status === 401) throw new EchecAuth("identifiants", "session absente");
+      if (reponse.status === 409) throw new EchecAuth("autre_compte", "lien d'un autre compte");
       if (reponse.status === 410) throw new EchecAuth("lien_expire", "lien expiré");
       if (reponse.status === 400) throw new EchecAuth("saisie", "saisie invalide");
       if (!reponse.ok) throw new EchecAuth("reseau", "confirmation impossible");
@@ -293,19 +385,16 @@ export function creerAuthHttp(): AuthPort {
       return { google: typeof corps?.google === "string" ? corps.google : null };
     },
 
-    async connexionGoogle(
-      jeton: string,
-      langue?: string,
-    ): Promise<{ compte: Compte; nouveau: boolean }> {
+    async connexionGoogle(jeton, langue): Promise<Entree> {
       const reponse = await appeler("/auth/google", {
         methode: "POST",
         corps: { jeton, ...(langue ? { langue } : {}) },
       });
       refuserSiTropDEssais(reponse);
+      await refuserSiLAdresseEstTenue(reponse);
       if (reponse.status === 401) throw new EchecAuth("identifiants", "identifiants invalides");
       if (!reponse.ok) throw new EchecAuth("reseau", "connexion impossible");
-      const nouveau = reponse.status === 201;
-      return { compte: await retenir(reponse), nouveau };
+      return { compte: await retenir(reponse), nouveau: reponse.status === 201 };
     },
   };
 }

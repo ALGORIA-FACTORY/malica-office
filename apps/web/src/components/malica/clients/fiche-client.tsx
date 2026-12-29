@@ -23,6 +23,8 @@ import {
 import { Link } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { AdresseAProuver } from "@/components/malica/adresse-du-compte";
+import { useAdresseDuCompte } from "@/hooks/use-adresse-du-compte";
 import { ChampDuMatricule } from "@/components/malica/champ-du-matricule";
 import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
 import { useCabinet } from "@/components/malica/cabinet-context";
@@ -217,6 +219,7 @@ export function NouveauClient({
   const qc = useQueryClient();
   const [mf, setMf] = useState("");
   const [nom, setNom] = useState("");
+  const adresseDuCompte = useAdresseDuCompte({ attendre: true }).data;
   const [email, setEmail] = useState("");
   const [adresse, setAdresse] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
@@ -283,6 +286,8 @@ export function NouveauClient({
 
   // Une société archivée porte ce matricule (F-04) : elle se réactive par la Tour, ne se recrée pas.
   const archivee = vu?.societe === "archivee";
+  // Un e-mail partira au client, ou une demande de mandat à la société : l'adresse se prouve avant.
+  const ecrit = email.trim() !== "" || dejaDansMalica;
   const pret =
     mf.trim() !== "" &&
     nom.trim() !== "" &&
@@ -306,7 +311,7 @@ export function NouveauClient({
               <button
                 type="submit"
                 form="nouveau-client"
-                disabled={!pret || creer.isPending}
+                disabled={!pret || creer.isPending || (ecrit && adresseDuCompte?.attendue)}
                 className="cab-button cab-button-primary"
               >
                 {email.trim() ? t("cab.cli.nouveau.creer") : t("cab.cli.nouveau.creer.sans")}
@@ -396,13 +401,14 @@ export function NouveauClient({
             {t("cab.cli.nouveau.note")}
           </p>
         )}
+        {ecrit ? <AdresseAProuver etat={adresseDuCompte} /> : null}
         <Retour ok={false} texte={erreur} />
         {dejaDansMalica ? (
           <div className="rounded-lg border border-border p-3">
             <p className="text-[12.5px]">{t("cab.cli.nouveau.existant")}</p>
             <button
               type="button"
-              disabled={demander.isPending}
+              disabled={demander.isPending || adresseDuCompte?.attendue}
               onClick={() => demander.mutate()}
               className="cab-button cab-button-secondary mt-2"
             >
@@ -839,6 +845,7 @@ function OngletAcces({
   const { t, locale } = useI18n();
   const { org } = useCabinet();
   const qc = useQueryClient();
+  const adresseDuCompte = useAdresseDuCompte({ attendre: true }).data;
   const [email, setEmail] = useState(etat?.invitationEmail ?? "");
   const [place, setPlace] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
@@ -904,6 +911,7 @@ function OngletAcces({
                     })
                 : t("cab.cli.acces.personne")}
             </p>
+            {expert ? <AdresseAProuver etat={adresseDuCompte} /> : null}
             {expert ? (
               <form
                 className="mt-3 flex flex-wrap gap-2"
@@ -926,7 +934,7 @@ function OngletAcces({
                 />
                 <button
                   type="submit"
-                  disabled={inviter.isPending}
+                  disabled={inviter.isPending || adresseDuCompte?.attendue}
                   className="cab-button cab-button-secondary"
                 >
                   {etat?.invitationEmail ? t("cab.cli.relancer") : t("cab.cli.inviter")}

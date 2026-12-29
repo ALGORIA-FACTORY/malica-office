@@ -69,7 +69,17 @@ describe("le jeton de Google", () => {
       sujet: "1180000000001",
       email: "samia@exemple.tn",
       nom: "Samia Ben Ali",
+      faitAutorite: false,
     });
+  });
+
+  it("Google fait autorité sur ses propres adresses et sur celles d'un domaine qu'il tient, pas ailleurs", async () => {
+    const autorite = async (charge: Record<string, unknown>) =>
+      (await verifier(signer(a.privateKey, a.kid, charge), CLIENT))?.faitAutorite;
+    assert.equal(await autorite({ email: "samia@gmail.com" }), true);
+    assert.equal(await autorite({ email: "samia@exemple.tn", hd: "exemple.tn" }), true);
+    assert.equal(await autorite({ email: "samia@exemple.tn" }), false);
+    assert.equal(await autorite({ email: "samia@faux-gmail.com" }), false);
   });
 
   it("refuse un autre destinataire, un autre émetteur, un jeton expiré, une adresse non prouvée", async () => {
@@ -111,9 +121,15 @@ describe("le jeton de Google", () => {
 
 describe("le compte ouvert par Google", { skip: !BASE_CONFIGUREE }, () => {
   const admin = new pg.Pool({ connectionString: process.env["DATABASE_URL_ADMIN"] });
-  const fermees: string[] = [];
-  const fermer = async (_db: unknown, userId: string) => {
-    fermees.push(userId);
+  /** Google fait autorité, et rien ne dit que la personne tenait déjà le compte. */
+  const entrer = async (qui: { sujet?: string; email: string; nom?: string }, langue?: string) => {
+    const r = await compteParGoogle(
+      { sujet: randomUUID(), nom: null, faitAutorite: true, ...qui },
+      langue,
+      { courrier: false, porteur: { session: null, appareil: () => null } },
+    );
+    assert.ok(r.issue === "ouvert");
+    return r;
   };
 
   after(async () => {
@@ -125,9 +141,10 @@ describe("le compte ouvert par Google", { skip: !BASE_CONFIGUREE }, () => {
   const adresse = () => `google-${randomUUID()}@exemple.tn`;
   const lire = async (id: string) =>
     (
-      await admin.query<{ motdepasse: boolean; prouvee: boolean; liens: number }>(
+      await admin.query<{ motdepasse: boolean; prouvee: boolean; fermees: boolean; liens: number }>(
         `select u.encrypted_password is not null as motdepasse,
                 u.adresse_confirmee_le is not null as prouvee,
+                u.sessions_invalidees_le is not null as fermees,
                 (select count(*)::int from auth.identites_externes i where i.user_id = u.id) as liens
            from auth.users u where u.id = $1`,
         [id],
@@ -136,10 +153,15 @@ describe("le compte ouvert par Google", { skip: !BASE_CONFIGUREE }, () => {
 
   it("une adresse inconnue : le compte naît sans mot de passe, l'adresse prouvée", async () => {
     const email = adresse();
-    const r = await compteParGoogle({ sujet: randomUUID(), email, nom: "Sana" }, "fr", fermer);
+    const r = await entrer({ email, nom: "Sana" }, "fr");
     assert.equal(r.nouveau, true);
     assert.equal(r.utilisateur.email, email);
-    assert.deepEqual(await lire(r.utilisateur.id), { motdepasse: false, prouvee: true, liens: 1 });
+    assert.deepEqual(await lire(r.utilisateur.id), {
+      motdepasse: false,
+      prouvee: true,
+      fermees: false,
+      liens: 1,
+    });
   });
 
   it("une adresse prouvée : le compte est rejoint, son mot de passe reste", async () => {
@@ -149,11 +171,15 @@ describe("le compte ouvert par Google", { skip: !BASE_CONFIGUREE }, () => {
        values ($1, 'empreinte', now()) returning id`,
       [email],
     );
-    const r = await compteParGoogle({ sujet: randomUUID(), email, nom: null }, undefined, fermer);
+    const r = await entrer({ email });
     assert.equal(r.nouveau, false);
     assert.equal(r.utilisateur.id, rows[0]!.id);
-    assert.deepEqual(await lire(rows[0]!.id), { motdepasse: true, prouvee: true, liens: 1 });
-    assert.equal(fermees.includes(rows[0]!.id), false, "aucune session fermée");
+    assert.deepEqual(await lire(rows[0]!.id), {
+      motdepasse: true,
+      prouvee: true,
+      fermees: false,
+      liens: 1,
+    });
   });
 
   it("une adresse seulement déclarée : le mot de passe d'un inconnu tombe, ses sessions aussi", async () => {
@@ -162,16 +188,20 @@ describe("le compte ouvert par Google", { skip: !BASE_CONFIGUREE }, () => {
       `insert into auth.users (email, encrypted_password) values ($1, 'empreinte') returning id`,
       [email],
     );
-    const r = await compteParGoogle({ sujet: randomUUID(), email, nom: null }, undefined, fermer);
+    const r = await entrer({ email });
     assert.equal(r.utilisateur.id, rows[0]!.id);
-    assert.deepEqual(await lire(rows[0]!.id), { motdepasse: false, prouvee: true, liens: 1 });
-    assert.equal(fermees.includes(rows[0]!.id), true, "les sessions de l'inconnu sont fermées");
+    assert.deepEqual(await lire(rows[0]!.id), {
+      motdepasse: false,
+      prouvee: true,
+      fermees: true,
+      liens: 1,
+    });
   });
 
   it("l'identifiant Google retrouve le compte, même quand l'adresse a changé chez Google", async () => {
     const sujet = randomUUID();
-    const premier = await compteParGoogle({ sujet, email: adresse(), nom: null }, "fr", fermer);
-    const ensuite = await compteParGoogle({ sujet, email: adresse(), nom: null }, "fr", fermer);
+    const premier = await entrer({ sujet, email: adresse() }, "fr");
+    const ensuite = await entrer({ sujet, email: adresse() }, "fr");
     assert.equal(ensuite.nouveau, false);
     assert.equal(ensuite.utilisateur.id, premier.utilisateur.id);
     assert.equal((await lire(premier.utilisateur.id)).liens, 1);

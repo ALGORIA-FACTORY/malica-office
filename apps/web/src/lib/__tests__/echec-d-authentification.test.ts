@@ -70,9 +70,10 @@ describe("la longueur du mot de passe, pendant la saisie", () => {
 });
 
 describe("l'adresse déjà prise (A-05)", () => {
-  it("renvoie au bouton « Se connecter » sous son vrai nom, dans chaque langue", () => {
+  it("se dit dans chaque langue", () => {
     for (const m of [fr, en, ar] as Array<Record<string, string>>) {
-      expect(m["auth.error.userExists"]).toContain(m["arrivee.connexion.entrer"]);
+      expect(m["acces.deja.titre"]).toBeTruthy();
+      expect(m["refus.inscription.adresse_prise"]).toBeTruthy();
     }
   });
 });

@@ -15,6 +15,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 
+import { AdresseAProuver } from "@/components/malica/adresse-du-compte";
+import { useAdresseDuCompte } from "@/hooks/use-adresse-du-compte";
 import { useCabinet } from "@/components/malica/cabinet-context";
 import { CHAMP } from "@/components/malica/clients/fiche-client";
 import { useMonAcces } from "@/hooks/use-mon-acces";
@@ -62,6 +64,8 @@ export function ImportClients({
   const [lignes, setLignes] = useState<LigneImport[]>([]);
   const [verifs, setVerifs] = useState<LigneVerifiee[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
+  // Chaque ligne invite un client ou demande un mandat : l'adresse se prouve avant de créer.
+  const adresseDuCompte = useAdresseDuCompte({ attendre: true }).data;
   const [colle, setColle] = useState("");
   const [collaborateur, setCollaborateur] = useState("");
   const [forfait, setForfait] = useState("");
@@ -430,6 +434,7 @@ export function ImportClients({
           ) : etape === 3 ? (
             <div className="space-y-4 text-[13px]">
               <p className="text-text-2">{t("cab.cli.import.communs.lede")}</p>
+              <AdresseAProuver etat={adresseDuCompte} />
               <div className="grid gap-4 sm:grid-cols-3">
                 <label className="block">
                   <span className="text-[11px] font-semibold text-text-2">
@@ -618,7 +623,7 @@ export function ImportClients({
           ) : etape === 3 ? (
             <button
               type="button"
-              disabled={creer.isPending}
+              disabled={creer.isPending || adresseDuCompte?.attendue}
               onClick={() => creer.mutate()}
               className="cab-button cab-button-primary"
             >

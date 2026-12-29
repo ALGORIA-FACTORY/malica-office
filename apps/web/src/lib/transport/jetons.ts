@@ -18,10 +18,7 @@
  * coque pour le téléphone. Le transport ne sait pas lequel il tient.
  */
 
-export interface Compte {
-  id: string;
-  email: string;
-}
+import type { Compte } from "@malica/socle/ports/auth";
 
 export interface CoffreJetons {
   lire(): Promise<string | null>;
@@ -65,7 +62,9 @@ function coffreSur(rangement: Rangement, rangementDesFermetures = rangement): Co
       try {
         const garde: unknown = JSON.parse((await rangement.lire(CLE_COMPTE)) ?? "null");
         const { id, email } = (garde ?? {}) as Partial<Compte>;
-        return typeof id === "string" && typeof email === "string" ? { id, email } : null;
+        return typeof id === "string" && (typeof email === "string" || email === null)
+          ? { id, email }
+          : null;
       } catch {
         return null;
       }

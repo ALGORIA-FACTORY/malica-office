@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { randomBytes, randomInt } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import { after, before, describe, it } from "node:test";
+import { setTimeout as delai } from "node:timers/promises";
 
 import pg from "pg";
 
@@ -331,9 +332,15 @@ describe("les essais de connexion se comptent par provenance", { skip: !BASE_CON
       await creerCompte(email, BON, "Personne d'essai", "ar");
       const inconnue = `essais-non-prevenu-${marque}@essai.local`;
       const recus = () => partis.filter((c) => c.a === email || c.a === inconnue);
+      // L'envoi suit la réponse : on attend le courriel lui-même, dans un délai borné.
+      const attendreLeCourriel = async (n: number) => {
+        const fin = Date.now() + 10_000;
+        while (recus().length < n && Date.now() < fin) await delai(20);
+      };
       await echouerDePartout(email, 29);
       assert.equal(recus().length, 0);
       await echouerDePartout(email, 1);
+      await attendreLeCourriel(1);
       await echouerDePartout(inconnue, 30);
       await vieillir(email, 3_600);
       await echouerDePartout(email, 30);
@@ -345,9 +352,11 @@ describe("les essais de connexion se comptent par provenance", { skip: !BASE_CON
       assert.match(recus()[0]!.html, /https:\/\/essai\.local\/auth\?mode=forgot/);
       await vieillir(email, 24 * 3_600);
       await echouerDePartout(email, 30);
-      // L'envoi suit la réponse : un essai de plus laisse partir ce qui part.
-      await connecter(inconnue, FAUX);
-      assert.equal(recus().length, 2);
+      await attendreLeCourriel(2);
+      assert.deepEqual(
+        recus().map((c) => c.a),
+        [email, email],
+      );
     } finally {
       for (const cle of ["BREVO_API_KEY", "MALICA_COURRIEL_EXPEDITEUR", "MALICA_URL_PUBLIQUE"])
         delete process.env[cle];

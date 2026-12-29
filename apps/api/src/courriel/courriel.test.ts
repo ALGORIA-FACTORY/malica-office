@@ -172,6 +172,7 @@ describe("l'envoi d'une invitation", () => {
     pme: "ALGORIA FACTORY SARL",
     email: "contact@algoria-factory.com",
     jeton: "b".repeat(64),
+    preuve: "p".repeat(43),
     expireLe: new Date("2026-10-18T10:00:00Z"),
     libelles: libellesDEssai("fr"),
   };

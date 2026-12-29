@@ -90,7 +90,7 @@ describe("la société annule son invitation", { skip: !BASE_CONFIGUREE }, () =>
 
   for (const methode of ["inviterSiege", "inviterProprietaire"] as const)
     it(`${methode} : annulée, l'adresse ne peut plus rejoindre et la place revient`, async () => {
-      const id = await inviter(methode, invitee.email);
+      const id = await inviter(methode, invitee.email!);
       assert.equal(await enAttente(id), 1);
       const pourElle = (await fait(invitee, "collab.invitationsPourMoi")) as { id: string }[];
       assert.ok(pourElle.some((i) => i.id === id));
