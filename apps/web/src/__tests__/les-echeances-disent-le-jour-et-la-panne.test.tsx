@@ -50,6 +50,25 @@ afterEach(() => {
   ranger();
 });
 
+describe("le jour d'une échéance", () => {
+  it("le jour même, la ligne dit « Aujourd'hui », jamais « Dans un jour »", async () => {
+    simulerLeServeur({ ...SAIN, "collab.echeances": [echeance("2026-12-28")] });
+    monterLEcran(Route);
+    await waitFor(() => expect(ligne()).toContain("Déclaration de TVA"));
+    // La phrase du haut le dit déjà.
+    expect(document.querySelector(".trd")?.textContent).toMatch(/aujourd['’]hui/i);
+    expect(ligne()).toMatch(/aujourd['’]hui/i);
+    expect(ligne()).not.toMatch(/dans (un|0) jours?/i);
+  });
+
+  it("le lendemain et plus tard, la ligne ne dit pas « Aujourd'hui »", async () => {
+    simulerLeServeur({ ...SAIN, "collab.echeances": [echeance("2026-12-31")] });
+    monterLEcran(Route);
+    await waitFor(() => expect(ligne()).toMatch(/dans 3 jours/i));
+    expect(ligne()).not.toMatch(/aujourd['’]hui/i);
+  });
+});
+
 describe("les échéances qui ne se lisent pas", () => {
   it("l'écran dit la panne, sans « Aucune échéance », et relit", async () => {
     const serveur = simulerLeServeur({ ...SAIN, "collab.echeances": panne() });
