@@ -33,7 +33,7 @@ import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { finDuMois } from "@malica/socle/exercice";
-import { montant } from "@/lib/lisible";
+import { jourLocal, montant } from "@/lib/lisible";
 import { CHIFFRES_PV as CHIFFRES, SOURCES_PV as SOURCES } from "@/lib/pv-chiffres";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
@@ -89,7 +89,7 @@ function CabinetPv() {
   const { dossier } = useDossierDesLivres();
   const [form, setForm] = useState({
     clientTenantId: "",
-    at: new Date().toISOString().slice(0, 10),
+    at: jourLocal(new Date()),
     presents: "",
   });
   const [message, setMessage] = useState<string | null>(null);
@@ -124,6 +124,10 @@ function CabinetPv() {
   const signaler = (e: unknown) => {
     setMessage(null);
     setErreur(texteDeLErreur(e, "routes/_authenticated/cabinet.pv", t("common.error")));
+  };
+  const oublierLeRefus = () => {
+    setErreur(null);
+    setMessage(null);
   };
   const direLaRaison = (raison: string) => {
     setErreur(null);
@@ -239,8 +243,8 @@ function CabinetPv() {
         }
       />
 
-      {message ? <p className="text-[13px]">{message}</p> : null}
-      {erreur ? (
+      {message && !pv && !nouveau ? <p className="text-[13px]">{message}</p> : null}
+      {erreur && !pv && !nouveau ? (
         <p role="alert" className="text-[13px] text-signal-stop">
           {erreur}
         </p>
@@ -311,7 +315,15 @@ function CabinetPv() {
 
       {/* ---- le document et sa marge */}
       {pv ? (
-        <FenetreDuGeste titre={pv.titre} pleineLecture onFermer={() => setSelection(null)}>
+        <FenetreDuGeste
+          titre={pv.titre}
+          pleineLecture
+          refus={erreur ?? message}
+          onFermer={() => {
+            setSelection(null);
+            oublierLeRefus();
+          }}
+        >
           <DocumentPv
             pv={pv}
             client={nomDe(pv.clientTenantId)}
@@ -332,7 +344,11 @@ function CabinetPv() {
         <FenetreDuGeste
           titre={t("cab.pv.nouveau")}
           lede={t("cab.pv.rediger.lede")}
-          onFermer={() => setNouveau(false)}
+          refus={erreur ?? message}
+          onFermer={() => {
+            setNouveau(false);
+            oublierLeRefus();
+          }}
         >
           <div className="grid gap-4 sm:grid-cols-[1.4fr_1fr]">
             <label className="block">

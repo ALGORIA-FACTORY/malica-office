@@ -375,6 +375,7 @@ describe("le cabinet prend en charge sans le client", { skip: !BASE_CONFIGUREE }
     assert.equal(await vuParLeCabinet(id), "validee");
     assert.equal(await vuParLaPme(id), "prise_en_charge");
     assert.equal((await journal()).find((x) => x.id === ecriture)?.origine, "validee");
+    assert.equal(await notifications(id, "piece.validee"), 0, "sa pièce le dit, sans avis de plus");
     // Le type est établi au nom du cabinet (le verrou R2 garde son objet).
     const { rows } = await admin.query<{ par: string }>(
       `select decided_by::text as par from capture.precisions
@@ -415,6 +416,32 @@ describe("le cabinet prend en charge sans le client", { skip: !BASE_CONFIGUREE }
       "contre_passation",
       "la contre-passation est au journal du jour",
     );
+  });
+
+  it("la même saisie envoyée quatre fois à la fois ne laisse qu'une écriture", async () => {
+    const id = await transmise(false);
+    const saisir = (compte: string) =>
+      cabinetFait("office.forcer", {
+        pieceId: id,
+        journal: "ACH",
+        date: "2026-10-02",
+        libelle: "Facture saisie d'un double clic",
+        lignes: lignesSaisies(compte),
+      }) as Promise<string>;
+    const toutes = async () =>
+      (
+        await admin.query<{ n: number }>(
+          `select count(*)::int as n from socle.ecritures where piece_id = $1`,
+          [id],
+        )
+      ).rows[0]!.n;
+    const rendues = await Promise.all(["601", "601", "601", "601"].map(saisir));
+    assert.equal(new Set(rendues).size, 1, "les quatre envois rendent la même écriture");
+    assert.equal(await toutes(), 1, "aucune contre-passation sans raison");
+    // Une saisie différente, elle, corrige : l'erreur, son annulation, la correction.
+    const corrigee = await saisir("622");
+    assert.deepEqual(await ecrituresVivantes(id), [corrigee]);
+    assert.equal(await toutes(), 3);
   });
 
   it("retourner une pièce prise en charge : contre-passation, puis « Retour » chez la PME", async () => {

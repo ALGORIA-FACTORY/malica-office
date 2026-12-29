@@ -9,6 +9,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { enDebutDePhrase } from "@/lib/lisible";
@@ -30,7 +31,7 @@ export function PrendreLaTva({
   const { t, locale } = useI18n();
   const qc = useQueryClient();
   const cle = ["tva-de-la-piece", pieceId];
-  const { data: tva } = useQuery({
+  const lecture = useQuery({
     queryKey: cle,
     queryFn: () => office().office.tvaDeLaPiece(pieceId),
   });
@@ -43,7 +44,15 @@ export function PrendreLaTva({
         qc.invalidateQueries({ queryKey: ["cab-echeances"] }),
       ]),
   });
-  if (!tva) return classement ? <div className="cb-ecr-classement">{classement}</div> : null;
+  const tva = lecture.data;
+  // Le serveur rend nul quand la pièce ou la société n'a pas de case ; un échec, lui, se dit.
+  if (!tva)
+    return classement || lecture.isError ? (
+      <div className="cb-ecr-classement">
+        {classement}
+        <LectureEnEchec lectures={[lecture]} ou={OU} />
+      </div>
+    ) : null;
 
   const nomDuMois = (mois: string) =>
     new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" }).format(

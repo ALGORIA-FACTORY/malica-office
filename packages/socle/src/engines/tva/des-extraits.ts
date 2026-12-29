@@ -115,13 +115,18 @@ export interface LigneDeLaTva {
   /** La pièce est déjà écartée en amont, avec sa raison (`CONVERSION_REFUSEE:…`). */
   refus?: string;
   /**
-   * La taxe retenue à un fournisseur non établi (CTVA art. 19-1), due à l'État. `extract` en porte
+   * La taxe retenue à un fournisseur non établi (CTVA art. 19, § 1), due à l'État. `extract` en porte
    * alors la déduction, ou rien quand elle ne se déduit pas.
    */
   tvaRetenue?: string;
+  /** Aucune pièce : `pieceId` désigne l'écriture. Elle compte au mois, sans case à cocher. */
+  sansPiece?: true;
 }
 
-/** Combien de PIÈCES ces lignes portent : une facture et la taxe retenue à son règlement, une. */
+/**
+ * Combien de PIÈCES ces lignes portent : une facture et la taxe retenue à son règlement, une ; une
+ * écriture sans pièce, une.
+ */
 export const piecesDeLaTva = (rows: ReadonlyArray<{ pieceId: string }>): number =>
   new Set(rows.map((r) => r.pieceId.toLowerCase())).size;
 
@@ -189,7 +194,11 @@ export function tvaDesExtraits(args: {
     })),
     declaration: {
       nature_par_defaut: args.declaration.natureParDefaut,
-      lignes: args.declaration.lignes,
+      lignes: args.declaration.lignes.map(({ codeDeTaxe, taxeSupportee, ...l }) => ({
+        ...l,
+        tax_code: codeDeTaxe,
+        taxe_supportee: taxeSupportee,
+      })),
       affectations: args.declaration.affectations,
     },
     achats,

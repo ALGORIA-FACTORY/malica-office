@@ -12,9 +12,11 @@ import type { Ecriture } from "@malica/socle/ports/repositories";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { EcritureEnLectureSeule } from "@/components/malica/piece-en-archive";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { dateEnChiffres, jourLocal } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 
 export function EcritureDuConfrere({
@@ -26,13 +28,15 @@ export function EcritureDuConfrere({
   pieceId: string;
   inscritePar: string;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const qc = useQueryClient();
+  const [aConfirmer, setAConfirmer] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const contrePasser = useMutation({
     mutationFn: () => office().office.contrePasserLEcritureDuConfrere(ecriture.id),
+    onMutate: () => setErreur(null),
     onSuccess: async () => {
-      setErreur(null);
+      setAConfirmer(false);
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["ecritures", pieceId] }),
         qc.invalidateQueries({ queryKey: ["piece", pieceId] }),
@@ -53,16 +57,44 @@ export function EcritureDuConfrere({
       <p className="text-[13px] leading-snug text-muted-foreground">{t("cab.confrere.aide")}</p>
       <button
         type="button"
-        onClick={() => contrePasser.mutate()}
-        disabled={contrePasser.isPending}
+        onClick={() => {
+          setErreur(null);
+          setAConfirmer(true);
+        }}
         className="h-9 border border-border px-3 text-[13px] font-medium hover:bg-accent disabled:opacity-40"
       >
-        {contrePasser.isPending ? t("common.loading") : t("cab.confrere.contrePasser")}
+        {t("cab.confrere.contrePasser")}
       </button>
-      {erreur ? (
-        <p role="alert" className="text-[12px] text-signal-stop">
-          {erreur}
-        </p>
+      {aConfirmer ? (
+        <FenetreDuGeste
+          titre={t("cab.confrere.confirmer.titre")}
+          lede={t("cab.confrere.confirmer.lede", {
+            journal: ecriture.journal,
+            date: dateEnChiffres(jourLocal(new Date()), locale),
+            comptabilite: inscritePar,
+          })}
+          onFermer={() => setAConfirmer(false)}
+        >
+          {erreur ? (
+            <p role="alert" className="text-[12px] text-signal-stop">
+              {erreur}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" className="cb-geste" onClick={() => setAConfirmer(false)}>
+              {t("common.cancel")}
+            </button>
+            <button
+              type="button"
+              className="cb-geste"
+              data-plein=""
+              disabled={contrePasser.isPending}
+              onClick={() => contrePasser.mutate()}
+            >
+              {contrePasser.isPending ? t("common.loading") : t("cab.confrere.confirmer.valider")}
+            </button>
+          </div>
+        </FenetreDuGeste>
       ) : null}
     </section>
   );

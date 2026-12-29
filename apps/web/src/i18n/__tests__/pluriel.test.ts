@@ -327,8 +327,6 @@ describe("un seul élément se dit au singulier", () => {
     ],
     "l'écran choisit une autre phrase quand il n'y en a qu'un": [
       "cab.logiciel.historique.fichiersZip",
-      "cab.nature.lignes",
-      "cab.nature.memeNature",
       "jugement.c.immo_illisibles",
       "pme.accompagne.recu.atteste.plusieurs",
       "pme.essai.bandeau",

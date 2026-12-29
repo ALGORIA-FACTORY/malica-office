@@ -63,6 +63,8 @@ export const TITRES_DE_PIECE_D_ESSAI = RELEVE_D_ESSAI.titresDePiece;
 
 /** Les mots d'un bien susceptible d'être immobilisé (`ref.biens_immobilisables`). */
 export const BIENS_IMMOBILISABLES_D_ESSAI = RELEVE_D_ESSAI.biensImmobilisables;
+/** Les mots d'un service (`ref.charge_famille_rules.service`). */
+export const MOTS_DE_SERVICE_D_ESSAI = RELEVE_D_ESSAI.motsDeService;
 /** Les mots d'un achat dont la TVA peut être exclue (`ref.exclusions_de_deduction`). */
 export const EXCLUSIONS_DE_DEDUCTION_D_ESSAI = RELEVE_D_ESSAI.exclusionsDeDeduction;
 

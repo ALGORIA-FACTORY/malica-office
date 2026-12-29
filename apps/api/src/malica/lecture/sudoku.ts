@@ -651,7 +651,7 @@ export async function lireLeContexteDuSudoku(
     // la part exonérée d'une exonération partielle (`pack.taux_nuls`).
     db.query<{ code: string; rate: string }>(
       `select code, rate from ref_tva_rates_v
-        where pack_version_id = $1
+        where pack_version_id = $1 and sens = 'tous'
           and valid_from <= $2::date and (valid_to is null or valid_to >= $2::date)
         order by code`,
       [packId, jour],
@@ -709,7 +709,7 @@ export async function lireLeContexteDuSudoku(
     ),
     db.query<{ code: string }>(
       `select distinct code from ref.formes_juridiques
-        where pack_version_id = $1
+        where pack_version_id = $1 and dans_les_noms
           and valid_from <= $2::date and (valid_to is null or valid_to >= $2::date)
         order by code`,
       [packId, jour],

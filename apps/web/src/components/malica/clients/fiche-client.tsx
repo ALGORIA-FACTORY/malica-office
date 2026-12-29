@@ -10,7 +10,7 @@
  * Rien ne se décide ici : chaque geste passe par une porte de la base, qui
  * refuse ce que la règle refuse (A2, montée et descente, places).
  */
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import {
   Building2,
   CreditCard,
@@ -21,7 +21,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { AdresseAProuver } from "@/components/malica/adresse-du-compte";
 import { useAdresseDuCompte } from "@/hooks/use-adresse-du-compte";
@@ -31,6 +31,8 @@ import { useCabinet } from "@/components/malica/cabinet-context";
 import { estComptabiliteInterne } from "@/lib/comptabilite-interne";
 import { MandatDuClient } from "@/components/malica/honoraires-de-la-comptabilite";
 import { LettreAuConfrere } from "@/components/malica/lettre-au-confrere";
+import { JourEtMois } from "@/components/malica/jour-et-mois";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useMatriculeExamine } from "@/hooks/use-matricule-examine";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n, type MessageKey } from "@/i18n";
@@ -38,6 +40,15 @@ import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { ficheComplete } from "@/lib/etat-des-clients";
 import { montant } from "@/lib/lisible";
 import { useNotesDHonoraires } from "@/lib/notes-d-honoraires";
+import {
+  champsDeLaFiche,
+  choixDe,
+  ficheChangee,
+  PARTIEL,
+  questionsDeLaForme,
+  saisieDepuis,
+  type SaisieDeLaFiche,
+} from "@/lib/saisie-de-la-fiche";
 import { cn } from "@/lib/utils";
 import { libelleDuRegime } from "@/lib/libelle-du-regime";
 import { office } from "@/verticals/malica-office/composition";
@@ -530,13 +541,7 @@ export function ContenuDeLaFiche({
         ) : greyeExterne && onglet !== "societe" && onglet !== "acces" ? (
           <p className="text-[13px] text-muted-foreground">{t("cab.cli.grise.externe")}</p>
         ) : onglet === "societe" ? (
-          <OngletSociete
-            client={client}
-            etat={etat}
-            fiche={fiche.data ?? null}
-            ficheChargee={fiche.isSuccess}
-            expert={expert}
-          />
+          <OngletSociete client={client} etat={etat} fiche={fiche} expert={expert} />
         ) : (onglet === "acces" || onglet === "mandat") && client.engagementStatus === "propose" ? (
           // Un mandat seulement demandé : ni accès ni honoraires avant l'acceptation (D-08).
           <p className="text-[13px] text-muted-foreground">
@@ -584,19 +589,67 @@ export function ContenuDeLaFiche({
 
 /* --------------------------------------------------- 1. société et fiche */
 
-const AXES_FICHE = ["imposition", "tva"] as const;
+const AXES_FICHE = [
+  { axe: "imposition", champ: "regimeImposition", label: "fiche.champ.imposition" },
+  { axe: "tva", champ: "regimeTva", label: "fiche.champ.tva" },
+] as const;
+
+/** Une question de la fiche, répondue par un choix du référentiel ou par « à compléter ». */
+function Choix({
+  label,
+  valeur,
+  onChange,
+  vide,
+  options,
+  classe,
+  aide,
+}: {
+  label: string;
+  valeur: string;
+  onChange: (v: string) => void;
+  vide: string;
+  options: ReadonlyArray<{ code: string; libelle: string }>;
+  classe: string;
+  aide?: string | undefined;
+}) {
+  const id = useId();
+  return (
+    <div>
+      <label htmlFor={id} className={ETIQUETTE}>
+        {label}
+      </label>
+      <select
+        id={id}
+        value={valeur}
+        onChange={(e) => onChange(e.target.value)}
+        className={classe}
+        aria-describedby={aide ? `${id}-aide` : undefined}
+      >
+        <option value="">{vide}</option>
+        {options.map((o) => (
+          <option key={o.code} value={o.code}>
+            {o.libelle}
+          </option>
+        ))}
+      </select>
+      {aide ? (
+        <span id={`${id}-aide`} className={AIDE}>
+          {aide}
+        </span>
+      ) : null}
+    </div>
+  );
+}
 
 function OngletSociete({
   client,
   etat,
   fiche,
-  ficheChargee,
   expert,
 }: {
   client: ClientSummary;
   etat: EtatDuClient | undefined;
-  fiche: FicheCourante | null;
-  ficheChargee: boolean;
+  fiche: UseQueryResult<FicheCourante | null>;
   expert: boolean;
 }) {
   const { t } = useI18n();
@@ -605,13 +658,13 @@ function OngletSociete({
   const [nom, setNom] = useState(client.name);
   const [mf, setMf] = useState(client.legalId ?? "");
   const [adresse, setAdresse] = useState(etat?.adresse ?? "");
-  const [regimes, setRegimes] = useState({ imposition: "", tva: "" });
-  const [cloture, setCloture] = useState("");
-  const [forme, setForme] = useState("");
-  const [mode, setMode] = useState("");
-  const [secteur, setSecteur] = useState("");
+  // Ce que la personne change se pose par-dessus la fiche en place.
+  const [change, setChange] = useState<Partial<SaisieDeLaFiche>>({});
+  const saisie = { ...saisieDepuis(fiche.data), ...change };
+  const poser = (champs: Partial<SaisieDeLaFiche>) =>
+    setChange((avant) => ({ ...avant, ...champs }));
+  const idCloture = useId();
   const [erreur, setErreur] = useState<string | null>(null);
-  const [seme, setSeme] = useState(false);
   // Le matricule se fige à la première pièce reçue : la base le dit, par la
   // règle de sa porte. Tant qu'elle n'a pas répondu, le champ reste gris.
   const fige = useQuery({
@@ -622,16 +675,6 @@ function OngletSociete({
   });
   const matriculeFige = fige.data !== false;
 
-  useEffect(() => {
-    if (!ficheChargee || seme) return;
-    setRegimes({ imposition: fiche?.regimeImposition ?? "", tva: fiche?.regimeTva ?? "" });
-    setCloture(fiche?.clotureExercice ?? "");
-    setForme(fiche?.formeJuridique ?? "");
-    setMode(fiche?.modeDepot ?? "");
-    setSecteur(fiche?.secteur ?? "");
-    setSeme(true);
-  }, [ficheChargee, fiche, seme]);
-
   const listeRegimes = useQuery({
     queryKey: ["regimes", org.jurisdiction],
     queryFn: () => office().identity.regimesDisponibles(org.jurisdiction),
@@ -641,6 +684,8 @@ function OngletSociete({
     queryFn: () => office().identity.formesDisponibles(org.jurisdiction),
   });
 
+  const formes = listeFormes.data ?? [];
+
   // Figé, le matricule part tel qu'il est en base : il ne peut plus faire
   // refuser le reste de la fiche (recette du 11 novembre 2026, 5.1).
   const legalId = matriculeFige ? (client.legalId ?? "") : mf.trim();
@@ -648,13 +693,8 @@ function OngletSociete({
     nom.trim() !== client.name ||
     legalId.toUpperCase() !== (client.legalId ?? "").toUpperCase() ||
     (adresse.trim() || null) !== (etat?.adresse ?? null);
-  const ficheChange =
-    (regimes.imposition || null) !== (fiche?.regimeImposition ?? null) ||
-    (regimes.tva || null) !== (fiche?.regimeTva ?? null) ||
-    (cloture || null) !== (fiche?.clotureExercice ?? null) ||
-    (forme || null) !== (fiche?.formeJuridique ?? null) ||
-    (mode || null) !== (fiche?.modeDepot ?? null) ||
-    (secteur.trim() || null) !== (fiche?.secteur ?? null);
+  // Rien ne s'enregistre par-dessus une fiche qu'on n'a pas lue.
+  const ficheChange = fiche.isSuccess && ficheChangee(saisie, fiche.data);
 
   const enregistrer = useMutation({
     mutationFn: async () => {
@@ -670,16 +710,8 @@ function OngletSociete({
       if (ficheChange) {
         await office().identity.etablirFiche({
           tenantId: client.tenantId,
-          regimeImposition: regimes.imposition || null,
-          regimeTva: regimes.tva || null,
-          prorataTva: fiche?.prorataTva ? Number(fiche.prorataTva) : null,
-          secteur: secteur.trim() || null,
-          debutActivite: fiche?.debutActivite ?? null,
-          clotureExercice: cloture || null,
-          formeJuridique: forme || null,
-          modeDepot: mode || null,
+          ...champsDeLaFiche(saisie),
           source: "saisie",
-          validFrom: new Date().toISOString().slice(0, 10),
         });
       }
     },
@@ -693,15 +725,11 @@ function OngletSociete({
         qc.invalidateQueries({ queryKey: ["cab-clients", org.id] }),
         qc.invalidateQueries({ queryKey: ["cab-etat-clients", org.id] }),
       ]);
+      setChange({});
     },
     onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
   });
 
-  const libelleForme = (axe: "forme" | "mode", code: string) => {
-    const cle = `fiche.${axe}.${code}` as MessageKey;
-    const v = t(cle);
-    return v === cle ? code : v;
-  };
   const champ = (complet: boolean) => cn(CHAMP, !complet && "border-[#e9d3a6] bg-card");
 
   return (
@@ -742,73 +770,102 @@ function OngletSociete({
             className={champ(adresse.trim() !== "")}
           />
         </label>
-        {AXES_FICHE.map((axe) => (
-          <label key={axe} className="block">
-            <span className={ETIQUETTE}>
-              {t(axe === "imposition" ? "fiche.champ.imposition" : "fiche.champ.tva")}
-            </span>
-            <select
-              value={regimes[axe]}
-              onChange={(e) => setRegimes({ ...regimes, [axe]: e.target.value })}
-              className={champ(regimes[axe] !== "")}
-            >
-              <option value="">{t("cab.cli.a.completer")}</option>
-              {(listeRegimes.data ?? [])
-                .filter((r) => r.axe === axe)
-                .map((r) => (
-                  <option key={r.code} value={r.code}>
-                    {libelleDuRegime(r, t)}
-                  </option>
-                ))}
-            </select>
-          </label>
-        ))}
-        <label className="block">
-          <span className={ETIQUETTE}>{t("fiche.champ.forme")}</span>
-          <select
-            value={forme}
-            onChange={(e) => setForme(e.target.value)}
-            className={champ(forme !== "")}
-          >
-            <option value="">{t("cab.cli.a.completer")}</option>
-            {(listeFormes.data ?? [])
-              .filter((f) => f.axe === "forme")
-              .map((f) => (
-                <option key={f.code} value={f.code}>
-                  {libelleForme("forme", f.code)}
-                </option>
-              ))}
-          </select>
-        </label>
-        <label className="block">
-          <span className={ETIQUETTE}>{t("fiche.champ.cloture")}</span>
-          <input
-            value={cloture}
-            onChange={(e) => setCloture(e.target.value)}
-            placeholder="12-31"
-            pattern="(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])"
-            className={cn(champ(cloture !== ""), "num")}
-          />
-          <span className={AIDE}>{t("fiche.aide.cloture")}</span>
-        </label>
-        <label className="block">
-          <span className={ETIQUETTE}>{t("fiche.champ.mode")}</span>
-          <select value={mode} onChange={(e) => setMode(e.target.value)} className={CHAMP}>
-            <option value="">—</option>
-            {(listeFormes.data ?? [])
-              .filter((f) => f.axe === "mode")
-              .map((f) => (
-                <option key={f.code} value={f.code}>
-                  {libelleForme("mode", f.code)}
-                </option>
-              ))}
-          </select>
-        </label>
-        <label className="block">
-          <span className={ETIQUETTE}>{t("fiche.champ.secteur")}</span>
-          <input value={secteur} onChange={(e) => setSecteur(e.target.value)} className={CHAMP} />
-        </label>
+        {fiche.isSuccess ? (
+          <>
+            {AXES_FICHE.map(({ axe, champ: nomDuChamp, label }) => (
+              <Choix
+                key={axe}
+                label={t(label)}
+                valeur={saisie[nomDuChamp]}
+                onChange={(v) => poser({ [nomDuChamp]: v })}
+                vide={t("cab.cli.a.completer")}
+                classe={champ(saisie[nomDuChamp] !== "")}
+                options={(listeRegimes.data ?? [])
+                  .filter((r) => r.axe === axe)
+                  .map((r) => ({ code: r.code, libelle: libelleDuRegime(r, t) }))}
+              />
+            ))}
+            {/* Le prorata n'existe que pour une TVA partielle. */}
+            {saisie.regimeTva === PARTIEL ? (
+              <label className="block">
+                <span className={ETIQUETTE}>{t("fiche.champ.prorata")}</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  step="0.01"
+                  value={saisie.prorata}
+                  onChange={(e) => poser({ prorata: e.target.value })}
+                  className={cn(champ(saisie.prorata !== ""), "num")}
+                />
+                <span className={AIDE}>{t("fiche.aide.prorata")}</span>
+              </label>
+            ) : null}
+            <Choix
+              label={t("fiche.champ.forme")}
+              valeur={saisie.forme}
+              onChange={(forme) => poser({ forme })}
+              vide={t("cab.cli.a.completer")}
+              classe={champ(saisie.forme !== "")}
+              options={choixDe(formes, "forme", t)}
+            />
+            <div>
+              <span id={idCloture} className={ETIQUETTE}>
+                {t("fiche.champ.cloture")}
+              </span>
+              <JourEtMois
+                valeur={saisie.cloture}
+                onChange={(cloture) => poser({ cloture })}
+                nomme={idCloture}
+                classe={champ(saisie.cloture !== "")}
+                rangee="grid grid-cols-[2fr_3fr] gap-2"
+              />
+              <span className={AIDE}>{t("fiche.aide.clotureJourMois")}</span>
+            </div>
+            {/* Ce que la forme ouvre décide des échéances de l'année. */}
+            {questionsDeLaForme(saisie.forme, formes, t).map((q) => (
+              <Choix
+                key={q.champ}
+                label={q.label}
+                valeur={saisie[q.champ]}
+                onChange={(v) => poser({ [q.champ]: v })}
+                vide={t("cab.cli.a.completer")}
+                classe={champ(saisie[q.champ] !== "")}
+                options={q.options}
+                aide={q.aide}
+              />
+            ))}
+            <Choix
+              label={t("fiche.champ.mode")}
+              valeur={saisie.mode}
+              onChange={(mode) => poser({ mode })}
+              vide="—"
+              classe={CHAMP}
+              options={choixDe(formes, "mode", t)}
+            />
+            <label className="block">
+              <span className={ETIQUETTE}>{t("fiche.champ.secteur")}</span>
+              <input
+                value={saisie.secteur}
+                onChange={(e) => poser({ secteur: e.target.value })}
+                className={CHAMP}
+              />
+            </label>
+            <label className="block">
+              <span className={ETIQUETTE}>{t("fiche.champ.debut")}</span>
+              <input
+                type="date"
+                value={saisie.debut}
+                onChange={(e) => poser({ debut: e.target.value })}
+                className={cn(CHAMP, "num")}
+              />
+            </label>
+          </>
+        ) : fiche.isPending ? (
+          <p className="text-muted-foreground sm:col-span-2">{t("common.loading")}</p>
+        ) : null}
       </fieldset>
+      <LectureEnEchec lectures={[fiche, listeRegimes, listeFormes, fige]} ou={OU} />
       <p className="text-[12px] leading-[1.5] text-muted-foreground">{t("cab.cli.societe.note")}</p>
       <Retour ok={false} texte={erreur} />
       {expert ? (

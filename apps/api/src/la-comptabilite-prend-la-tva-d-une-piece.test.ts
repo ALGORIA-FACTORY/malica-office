@@ -220,6 +220,36 @@ describe("la comptabilité prend la TVA d'une pièce", { skip: !BASE_CONFIGUREE 
     assert.match(await dite(M2), /Crédit repris .* : 234,566 TND\.\nSolde : -469,132 TND/u);
   });
 
+  it("la TVA retenue à un fournisseur étranger se dépose à part, et son écart s'explique", async () => {
+    const s = await monter();
+    await refuse(s.declarer(M1, { tvaRetenue: "1900.000" }), "refus.tva.motif");
+    await refuse(s.declarer(M1, { tvaRetenue: "-1", motif: "Essai" }), "refus.tva.montants");
+    await s.sceller(await s.declarer(M1, { tvaRetenue: "1900.000", motif: "Payée à part" }));
+    const [d] = await s.registre();
+    // Elle ne change ni le solde ni le crédit reporté.
+    assert.deepEqual(
+      [d!.tvaRetenue, d!.aPayer, d!.creditReporte, d!.motif],
+      ["1900.000", "0.000", "0.000", "Payée à part"],
+    );
+  });
+
+  it("une pièce cochée que le dépôt n'a pas comptée revient à cocher", async () => {
+    const s = await monter();
+    const achat = await s.inscrite("facture_achat", AVANT.le);
+    const depot = await s.declarer(M1);
+    // Cochée entre le calcul du dépôt et l'arrivée de son PDF : elle n'est pas dans la liste.
+    await s.prendre(achat, M1);
+    await s.sceller(depot);
+    assert.equal((await s.caseDe(achat))!.figee, null);
+    assert.deepEqual(
+      (await s.aDeclarer(M2)).aCocher.map((p) => p.pieceId),
+      [achat],
+    );
+    await s.prendre(achat, M2);
+    const c = await s.aDeclarer(M2);
+    assert.deepEqual([c.deductible, c.aCocher], ["234.566", []]);
+  });
+
   it("une pièce passée ailleurs avant l'arrivée du PDF : le dépôt est refusé, puis se refait", async () => {
     const s = await monter();
     const achat = await s.inscrite("facture_achat", AVANT.le);

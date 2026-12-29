@@ -5,16 +5,19 @@
  *
  *   1 Quoi      les écritures à sortir et, si le logiciel les importe, leurs contacts ; les
  *               pièces (PDF) se téléchargent depuis la Bibliothèque.
- *   2 Période   le mois, le mois précédent, le trimestre, l'exercice.
+ *   2 Période   le mois, le mois précédent, le trimestre, chaque exercice, ou deux dates.
  *   3 Format    les formats d'import du logiciel du client ; sans logiciel, ceux de Malica.
  *
  * « Voir l'aperçu » montre les premières lignes dans les codes du logiciel et les contrôles
  * lus par le serveur (débit = crédit, codes traduits, numéros uniques). « Exporter le lot »
- * inscrit le lot ; « C'est prêt » remet ses fichiers en un ZIP. L'issue de l'import se
- * constate dans l'Historique.
+ * inscrit le lot ; « C'est prêt » remet ses fichiers en un ZIP. Si le fichier des contacts échoue,
+ * le lot reste remis et seul ce fichier se redemande. L'issue de l'import se constate dans
+ * l'Historique.
  */
 import type {
+  ConstatsDExport,
   EcritureALExporter,
+  ExerciceExportable,
   ExportGenere,
   FormatDeLot,
 } from "@malica/socle/ports/repositories";
@@ -26,6 +29,7 @@ import { useMemo, useState } from "react";
 
 import { enregistrerUnFichier } from "@/capabilities/enregistrer-un-fichier";
 import { FormatsDImport } from "@/components/malica/formats-d-import";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { EmptyState } from "@/components/malica/office-ui";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { codesAChoisir, usePlanDuLogiciel } from "@/hooks/use-plan-du-logiciel";
@@ -49,14 +53,17 @@ const FORMATS_DE_MALICA = [
 
 type Periode = { id: string; libelle: string; du: string; au: string };
 
+/** La période que la personne borne elle-même, à côté de celles qu'on lui propose. */
+const PERIODE_LIBRE = "libre";
+
 const iso = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-/** Les périodes proposées : le mois, le précédent, le trimestre, l'exercice en cours, entiers. */
+/** Les périodes proposées : le mois, le précédent, le trimestre et chaque exercice, entiers. */
 function periodes(
   locale: string,
   t: ReturnType<typeof useI18n>["t"],
-  exercice: { du: string; au: string; exercice: number } | null,
+  exercices: ReadonlyArray<ExerciceExportable>,
 ): Periode[] {
   const auj = new Date();
   const mois = (decalage: number): Periode => {
@@ -72,24 +79,25 @@ function periodes(
     };
   };
   const trimestre = Math.floor(auj.getMonth() / 3);
-  const liste = [
+  return [
     mois(0),
     mois(-1),
     {
       id: "trimestre",
-      libelle: t("cab.logiciel.periode.trimestre", { n: trimestre + 1 }),
+      libelle:
+        trimestre === 0
+          ? t("cab.logiciel.periode.trimestre.premier")
+          : t("cab.logiciel.periode.trimestre", { n: trimestre + 1 }),
       du: iso(new Date(auj.getFullYear(), trimestre * 3, 1)),
       au: iso(new Date(auj.getFullYear(), trimestre * 3 + 3, 0)),
     },
+    ...exercices.map((e) => ({
+      id: `exercice${e.exercice}`,
+      libelle: t("cab.logiciel.periode.exercice", { annee: e.exercice }),
+      du: e.du,
+      au: e.au,
+    })),
   ];
-  if (exercice)
-    liste.push({
-      id: "exercice",
-      libelle: t("cab.logiciel.periode.exercice", { annee: exercice.exercice }),
-      du: exercice.du,
-      au: exercice.au,
-    });
-  return liste;
 }
 
 function telecharger(e: Pick<ExportGenere, "contenu" | "base64" | "typeMime" | "nomDeFichier">) {
@@ -107,7 +115,12 @@ function telechargerLeZip(nom: string, fichiers: ReadonlyArray<ExportGenere>) {
 /** À exporter : jamais parties, ou rejetées à leur dernier import. */
 const aRenvoyer = (e: EcritureALExporter) => e.lot === null || e.acceptee === false;
 
-type Fait = { numero: number; fichiers: ExportGenere[]; ecritures: number; contacts: number };
+/** Le lot créé : son fichier est acquis, quoi qu'il advienne de celui de ses contacts. */
+type Fait = {
+  lot: Awaited<ReturnType<ReturnType<typeof office>["exports"]["genererLot"]>>;
+  ecritures: number;
+  avecContacts: boolean;
+};
 
 export function ExporterVersLeLogiciel({
   cabinetId,
@@ -134,11 +147,23 @@ export function ExporterVersLeLogiciel({
     queryKey: ["cab-export-exercices", cabinetId, clientId],
     queryFn: () => office().exports.exercices(cabinetId, clientId),
   });
-  const exercice = (exercices.data ?? []).find((e) => !e.clos) ?? null;
-  const liste = useMemo(() => periodes(locale, t, exercice), [locale, t, exercice]);
+  const liste = useMemo(
+    () => periodes(locale, t, exercices.data ?? []),
+    [locale, t, exercices.data],
+  );
 
   const [periodeId, setPeriodeId] = useState("mois0");
-  const periode = liste.find((p) => p.id === periodeId) ?? liste[0]!;
+  const [bornes, setBornes] = useState({ du: "", au: "" });
+  const proposee = liste.find((p) => p.id === periodeId) ?? liste[0]!;
+  const periode: Periode =
+    periodeId === PERIODE_LIBRE
+      ? {
+          id: PERIODE_LIBRE,
+          libelle: `${dateEnChiffres(bornes.du, locale)} – ${dateEnChiffres(bornes.au, locale)}`,
+          ...bornes,
+        }
+      : proposee;
+  const aLEnvers = periode.du > periode.au;
   // Le logiciel du dossier au dernier jour de la période : celui que la base applique au lot.
   const plan = usePlanDuLogiciel(cabinetId, clientId, periode.au);
   const logiciel = plan.data?.logiciel ?? null;
@@ -178,6 +203,12 @@ export function ExporterVersLeLogiciel({
     queryKey: ["cab-lots-ecritures", cabinetId, clientId, periode.du, periode.au],
     queryFn: () =>
       office().exports.ecrituresALexporter(cabinetId, clientId, periode.du, periode.au),
+    enabled: !aLEnvers,
+  });
+  const constats = useQuery({
+    queryKey: ["cab-export-constats", cabinetId, clientId, periode.du, periode.au],
+    queryFn: () => office().exports.constats(cabinetId, clientId, periode.du, periode.au),
+    enabled: !aLEnvers,
   });
   const aSortir = useMemo(() => (ecritures.data ?? []).filter(aRenvoyer), [ecritures.data]);
   const ids = aSortir.filter((e) => !exclues.has(e.id)).map((e) => e.id);
@@ -203,7 +234,7 @@ export function ExporterVersLeLogiciel({
         ids,
         formatDImportId,
       ),
-    enabled: formatDuLot !== null && ids.length > 0,
+    enabled: plan.isSuccess && formatDuLot !== null && ids.length > 0,
   });
   const a = apercu.data ?? null;
   // Des contacts quand le format choisi les décrit, ou que le logiciel en attend.
@@ -223,6 +254,9 @@ export function ExporterVersLeLogiciel({
     c!.planAbsent ||
     c!.autreLogiciel;
 
+  const contacts = useMutation({
+    mutationFn: (lot: string) => office().exports.contactsDuLot(cabinetId, lot),
+  });
   const exporter = useMutation({
     mutationFn: async (): Promise<Fait> => {
       const lot = formatDImportId
@@ -246,17 +280,11 @@ export function ExporterVersLeLogiciel({
             null,
             classeur,
           );
-      const contacts = avecContacts
-        ? await office().exports.contactsDuLot(cabinetId, lot.lot)
-        : null;
-      return {
-        numero: lot.numero,
-        fichiers: contacts ? [lot, contacts] : [lot],
-        ecritures: ids.length,
-        contacts: contacts?.lignes ?? 0,
-      };
+      return { lot, ecritures: ids.length, avecContacts };
     },
     onSuccess: (r) => {
+      contacts.reset();
+      if (r.avecContacts) contacts.mutate(r.lot.lot);
       setFait(r);
       setVue("fini");
       setExclues(new Set());
@@ -322,7 +350,9 @@ export function ExporterVersLeLogiciel({
 
   // ------------------------------------------------------------------ C'est prêt
   if (vue === "fini" && fait) {
-    const nom = `lot-${codeDuLot(fait.numero)}.zip`;
+    const nom = `lot-${codeDuLot(fait.lot.numero)}.zip`;
+    const lot = t("cab.logiciel.lot", { numero: codeDuLot(fait.lot.numero) });
+    const fichiersDuLot = contacts.data ? [fait.lot, contacts.data] : [fait.lot];
     return (
       <section className="cb-sortie" aria-label={t("cab.logiciel.onglet.exporter")}>
         <div className="cb-pret cb-sortie-pret" data-ton="ok" role="status">
@@ -333,9 +363,10 @@ export function ExporterVersLeLogiciel({
             <b>{t("cab.logiciel.sortie.pret")}</b>
             <span className="num">
               {t("cab.logiciel.sortie.resume", {
-                lot: t("cab.logiciel.lot", { numero: codeDuLot(fait.numero) }),
+                lot,
                 ecritures: nombre(fait.ecritures),
-                contacts: nombre(fait.contacts),
+                contacts:
+                  fait.avecContacts && !contacts.data ? "…" : nombre(contacts.data?.lignes ?? 0),
               })}
             </span>
           </div>
@@ -343,14 +374,15 @@ export function ExporterVersLeLogiciel({
             type="button"
             className="cb-bouton"
             data-plein
+            disabled={contacts.isPending}
             onClick={() =>
-              fait.fichiers.length === 1
-                ? telecharger(fait.fichiers[0]!)
-                : telechargerLeZip(nom, fait.fichiers)
+              fichiersDuLot.length === 1
+                ? telecharger(fait.lot)
+                : telechargerLeZip(nom, fichiersDuLot)
             }
           >
             <Download className="h-4 w-4" aria-hidden />
-            {fait.fichiers.length === 1
+            {fichiersDuLot.length === 1
               ? t("cab.logiciel.sortie.telecharger")
               : t("cab.logiciel.sortie.zip")}
           </button>
@@ -359,6 +391,24 @@ export function ExporterVersLeLogiciel({
             <ArrowRight className="h-4 w-4 rtl:-scale-x-100" aria-hidden />
           </button>
         </div>
+        {contacts.isError ? (
+          <div className="cb-formulaire">
+            <p className="cb-note" data-ton="am">
+              {t("cab.logiciel.sortie.sansContacts", { lot })}
+            </p>
+            <LectureEnEchec
+              ou={OU}
+              lectures={[
+                {
+                  isError: true,
+                  isFetching: false,
+                  error: contacts.error,
+                  refetch: () => contacts.mutate(fait.lot.lot),
+                },
+              ]}
+            />
+          </div>
+        ) : null}
         <button
           type="button"
           className="cb-bouton cb-sortie-encore"
@@ -397,9 +447,7 @@ export function ExporterVersLeLogiciel({
         {apercu.isPending ? (
           <p className="cb-note">{t("common.loading")}</p>
         ) : apercu.isError ? (
-          <p role="alert" className="cb-note" data-ton="ko">
-            {texteDeLErreur(apercu.error, OU, t("common.error"))}
-          </p>
+          <LectureEnEchec ou={OU} lectures={[apercu]} />
         ) : a ? (
           <>
             <div role="tablist" className="cb-sous-onglets">
@@ -532,6 +580,12 @@ export function ExporterVersLeLogiciel({
               </p>
             ) : null}
 
+            {a.nonRevues > 0 ? (
+              <p className="cb-note">
+                {t("cab.logiciel.constat.nonRevues", { count: a.nonRevues })}
+              </p>
+            ) : null}
+
             <div className="cb-sortie-pied">
               <span className="flex-1" />
               <button
@@ -561,6 +615,10 @@ export function ExporterVersLeLogiciel({
   // ------------------------------------------------------------------ Choix
   return (
     <section className="cb-sortie" aria-label={t("cab.logiciel.onglet.exporter")}>
+      <LectureEnEchec
+        ou={OU}
+        lectures={[ecritures, plan, formats, logiciels, exercices, constats]}
+      />
       <h2 className="cb-sortie-etape">
         <span className="cb-etape-rond num" aria-hidden>
           1
@@ -620,7 +678,7 @@ export function ExporterVersLeLogiciel({
                     })
                   }
                 />
-                <span className="num">{e.pieceRef ?? `${e.journal}-${e.numero}`}</span>
+                <span className="num">{e.pieceRef ?? e.numero}</span>
                 <span className="cb-sortie-liste-libelle">{e.libelle}</span>
                 {e.acceptee === false ? (
                   <small data-ton="ko">{t("cab.lots.rejetee", { motif: e.motif ?? "" })}</small>
@@ -640,18 +698,54 @@ export function ExporterVersLeLogiciel({
             </span>
             {t("cab.logiciel.periode")}
           </h2>
-          <div className="cb-biblio-outils" role="group" aria-label={t("cab.logiciel.periode")}>
-            {liste.map((p) => (
+          <div className="cb-formulaire">
+            <div className="cb-biblio-outils" role="group" aria-label={t("cab.logiciel.periode")}>
+              {liste.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="cb-puce"
+                  aria-pressed={p.id === periode.id}
+                  onClick={() => setPeriodeId(p.id)}
+                >
+                  {p.libelle}
+                </button>
+              ))}
               <button
-                key={p.id}
                 type="button"
                 className="cb-puce"
-                aria-pressed={p.id === periode.id}
-                onClick={() => setPeriodeId(p.id)}
+                aria-pressed={periode.id === PERIODE_LIBRE}
+                onClick={() => {
+                  // On part de la période qu'on regardait : il ne reste qu'à en déplacer les bornes.
+                  setBornes({ du: periode.du, au: periode.au });
+                  setPeriodeId(PERIODE_LIBRE);
+                }}
               >
-                {p.libelle}
+                {t("cab.logiciel.periode.libre")}
               </button>
-            ))}
+            </div>
+            {periode.id === PERIODE_LIBRE ? (
+              <div className="cb-biblio-outils">
+                {(["du", "au"] as const).map((borne) => (
+                  <label key={borne} className="cb-logiciel-effet">
+                    <span>{t(`cab.logiciel.periode.${borne}`)}</span>
+                    <input
+                      type="date"
+                      className="num"
+                      value={bornes[borne]}
+                      onChange={(e) =>
+                        setBornes((b) => ({ ...b, [borne]: e.target.value || b[borne] }))
+                      }
+                    />
+                  </label>
+                ))}
+              </div>
+            ) : null}
+            {aLEnvers ? (
+              <p role="alert" className="cb-note" data-ton="ko">
+                {t("refus.export.periode_a_l_envers")}
+              </p>
+            ) : null}
           </div>
         </div>
         <div>
@@ -661,7 +755,7 @@ export function ExporterVersLeLogiciel({
             </span>
             {t("cab.logiciel.format")}
           </h2>
-          {options.length > 0 ? (
+          {!plan.isSuccess || !formats.isSuccess ? null : options.length > 0 ? (
             <>
               {logiciel && options.length > 1 ? (
                 <div
@@ -727,6 +821,7 @@ export function ExporterVersLeLogiciel({
         </div>
       </div>
 
+      {constats.data ? <Constats constats={constats.data} /> : null}
       {ecritures.isSuccess && aSortir.length === 0 ? (
         <EmptyState>
           {(ecritures.data ?? []).length === 0 ? t("cab.lots.aucune") : t("cab.lots.toutExporte")}
@@ -751,7 +846,7 @@ export function ExporterVersLeLogiciel({
           type="button"
           className="cb-bouton"
           data-plein
-          disabled={!ecrituresVoulues || ids.length === 0 || !format}
+          disabled={!plan.isSuccess || !ecrituresVoulues || ids.length === 0 || !format || aLEnvers}
           onClick={() => {
             setFichierVu("ecritures");
             setVue("apercu");
@@ -766,6 +861,31 @@ export function ExporterVersLeLogiciel({
         <FormatsDImport cabinetId={cabinetId} onFermer={() => setGererLesFormats(false)} />
       ) : null}
     </section>
+  );
+}
+
+/** Ce que le fichier ne dit pas de lui-même : des numéros qui sautent, des dates à venir. */
+function Constats({ constats }: { constats: ConstatsDExport }) {
+  const { t, locale } = useI18n();
+  return (
+    <>
+      {constats.nonTransmises > 0 ? (
+        <p className="cb-note">
+          {t("cab.logiciel.constat.nonTransmises", { count: constats.nonTransmises })}
+        </p>
+      ) : null}
+      {constats.aVenir > 0 && constats.derniereDate ? (
+        <p className="cb-note" data-ton="am">
+          {t("cab.logiciel.constat.aVenir", {
+            count: constats.aVenir,
+            date: dateEnChiffres(constats.derniereDate, locale),
+          })}
+        </p>
+      ) : null}
+      {constats.clotureSaisie ? null : (
+        <p className="cb-note">{t("cab.logiciel.constat.anneeCivile")}</p>
+      )}
+    </>
   );
 }
 

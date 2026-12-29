@@ -45,6 +45,7 @@ import { CIBLE_DES_GESTES, EcritureDuCabinet } from "@/components/malica/ecritur
 import { EcritureDuConfrere } from "@/components/malica/ecriture-du-confrere";
 import { PanneauRetourne, type RetourEnvoye } from "@/components/malica/envoye";
 import { ImprimerLesPieces } from "@/components/malica/imprimer-les-pieces";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { MotifDeLaDemande } from "@/components/malica/motif-de-la-demande";
 import { PieceEnArchive } from "@/components/malica/piece-en-archive";
 import {
@@ -257,9 +258,10 @@ function CabinetReviewDeLaPiece() {
   });
   // Les codes de taxe du même pack, traduits : le taux d'une ligne se choisit là.
   const codesDeTaxe = useQuery({
-    queryKey: ["tax-rates", packPaiements.data?.id, locale],
+    queryKey: ["tax-rates", "traitements", packPaiements.data?.id, locale],
     enabled: Boolean(packPaiements.data),
-    queryFn: () => office().referential.taxRates(packPaiements.data!.id, org.jurisdiction, locale),
+    queryFn: () =>
+      office().referential.taxRates(packPaiements.data!.id, org.jurisdiction, locale, true),
     select: (taux) => [...new Map(taux.map((r) => [r.code, r])).values()],
   });
   // La date de la pièce quand elle a été lue ; à défaut aujourd'hui, et c'est
@@ -1433,7 +1435,7 @@ function CabinetReviewDeLaPiece() {
               aria-labelledby="revue-onglet-reglements"
               className="space-y-3"
             >
-              {nombreDeReglements === 0 && !reevaluation.data ? (
+              {nombreDeReglements === 0 && !reevaluation.data && !reevaluation.isError ? (
                 <EmptyState>{t("cab.review.reglements.vide")}</EmptyState>
               ) : null}
               {(paiements.data ?? []).length > 0 ? (
@@ -1562,6 +1564,7 @@ function CabinetReviewDeLaPiece() {
                 </>
               ) : null}
 
+              <LectureEnEchec lectures={[reevaluation]} ou={OU} />
               {reevaluation.data ? (
                 <ReevaluationALaCloture
                   pieceId={pieceId}

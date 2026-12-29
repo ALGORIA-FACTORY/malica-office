@@ -319,11 +319,10 @@ describe("une déclaration se dépose avec son PDF", { skip: !pool }, () => {
       await enPersonne(db, m.expert);
       const { pieceId } = await deposer(db, m, { echeanceId: tva.id });
       await sceller(db, pieceId);
-      await db.query("reset role");
-      await db.query(
-        "update identity.fiches_fiscales set mode_depot = 'papier' where tenant_id = $1",
-        [m.client],
-      );
+      // Une fiche ne se réécrit pas (R7) : la nouvelle ne change que ce qu'elle dit.
+      await rpc(db, "identite", "etablirFiche", [
+        { tenantId: m.client, modeDepot: "papier", source: "saisie" },
+      ]);
       const apres = await calendrier(db, m);
       const de = (famille: string) =>
         apres

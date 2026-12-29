@@ -90,7 +90,7 @@ import {
   type PageDuCabinet,
   type SectionDuCabinet,
 } from "@/lib/navigation-du-cabinet";
-import { compteDuBadge, montant } from "@/lib/lisible";
+import { compteDuBadge, jourLocal, montant } from "@/lib/lisible";
 import { plier } from "@/lib/mes-societes";
 import { roleDuCabinet } from "@/lib/role-lisible";
 import {
@@ -369,7 +369,7 @@ function Coquille({
     [clients.data],
   );
   const { echeances } = useEcheancesDuPortefeuille(org.id, idsDuPortefeuille);
-  const urgentes = echeancesUrgentes(echeances.data ?? [], new Date().toISOString().slice(0, 10));
+  const urgentes = echeancesUrgentes(echeances.data ?? [], jourLocal(new Date()));
   // Les demandes des sociétés : sur une pièce d'un mandat actif, ou un mandat proposé.
   const invitations = useQuery({
     queryKey: ["invitations-pour-moi"],

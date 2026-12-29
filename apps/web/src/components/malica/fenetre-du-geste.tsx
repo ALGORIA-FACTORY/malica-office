@@ -20,6 +20,7 @@ export function FenetreDuGeste({
   lede,
   large = false,
   pleineLecture = false,
+  refus,
   onFermer,
   children,
 }: {
@@ -31,6 +32,8 @@ export function FenetreDuGeste({
   large?: boolean;
   /** 880 px : un document à relire en entier (un procès-verbal). */
   pleineLecture?: boolean;
+  /** Ce que la base refuse, dit ici : la fenêtre couvre la page où il se lirait. */
+  refus?: string | null;
   onFermer: () => void;
   children: ReactNode;
 }) {
@@ -73,6 +76,11 @@ export function FenetreDuGeste({
             <X className="h-4 w-4" aria-hidden />
           </button>
         </div>
+        {refus ? (
+          <p role="alert" className="cb-fen-alerte cb-fen-refus">
+            {refus}
+          </p>
+        ) : null}
         <div className="cb-fen-corps">
           {lede ? <p className="cb-fen-note">{lede}</p> : null}
           {children}

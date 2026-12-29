@@ -9,10 +9,13 @@
 
 import { empreinteDe } from "../auth.ts";
 import type {
+  FicheCourante,
+  FormeDisponible,
   InvitationParLien,
   LettreAuConfrere,
   MatriculeExamine,
   MesAlertes,
+  NouvelleFiche,
   OrigineDuClient,
   PlacePourLeClient,
   StatutCourriel,
@@ -47,24 +50,23 @@ import {
 } from "./envoi-d-invitation.ts";
 import { idsDeSocietes } from "./societes.ts";
 
-/** Une fiche fiscale, telle que l'écran et Malica la lisent. */
-export interface FicheFiscale {
-  id: string;
-  regimeImposition: string | null;
-  regimeTva: string | null;
-  prorataTva: string | null;
-  secteur: string | null;
-  debutActivite: string | null;
-  clotureExercice: string | null;
-  /** physique | morale — la forme décide du délai de dépôt. */
-  formeJuridique: string | null;
-  /** papier | electronique — la télédéclaration réduit le délai. */
-  modeDepot: string | null;
-  source: string;
-  pieceId: string | null;
-  validFrom: string;
-  validTo: string | null;
-}
+/** Les champs de la fiche qu'une saisie peut changer, et leur colonne. */
+const COLONNES_DE_LA_FICHE = {
+  regimeImposition: "regime_imposition",
+  regimeTva: "regime_tva",
+  prorataTva: "prorata_tva",
+  secteur: "secteur",
+  debutActivite: "debut_activite",
+  clotureExercice: "cloture_exercice",
+  formeJuridique: "forme_juridique",
+  modeDepot: "mode_depot",
+  categorieIrpp: "categorie_irpp",
+  formeSociete: "forme_societe",
+  impositionSociete: "imposition_societe",
+  commissaireAuxComptes: "commissaire_aux_comptes",
+  prixDeTransfert: "prix_de_transfert",
+  optionForfait: "option_forfait",
+} as const satisfies Partial<Record<keyof NouvelleFiche, string>>;
 
 /** pg rend une date SQL à minuit locale : `toISOString` afficherait la veille. */
 
@@ -179,23 +181,36 @@ export const identite = {
   },
 
   /**
-   * Les formes juridiques et les modes de dépôt que le calendrier des
-   * obligations distingue. Ils viennent du référentiel : une forme qu'aucune
-   * obligation ne nomme n'aurait pas de sens ici.
+   * Les choix de la fiche que le calendrier des obligations distingue : la forme juridique, le mode
+   * de dépôt, la catégorie de revenus d'une personne physique, la forme et l'impôt d'une société.
+   * Ils viennent du référentiel.
    */
   async formesDisponibles(db: Requete, jurisdiction: string) {
-    const { rows } = await db.query<{ axe: string; code: string }>(
-      `select 'forme' as axe, forme_juridique as code
-         from ref.fiscal_obligations
-        where jurisdiction = $1 and forme_juridique is not null
-       union
-       select 'mode', mode_depot
-         from ref.fiscal_obligations
-        where jurisdiction = $1 and mode_depot is not null
-       order by 1, 2`,
+    const { rows } = await db.query<FormeDisponible>(
+      `select axe, code
+         from (select 'forme' as axe, forme_juridique as code, 0 as rang
+                 from ref.fiscal_obligations
+                where jurisdiction = $1 and forme_juridique is not null
+               union
+               select 'mode', mode_depot, 0
+                 from ref.fiscal_obligations
+                where jurisdiction = $1 and mode_depot is not null
+               union
+               select 'categorie', code, rang
+                 from ref.categories_irpp
+                where jurisdiction = $1 and valid_from <= current_date
+                  and (valid_to is null or valid_to > current_date)
+               union
+               select 'societe', f.code, 0
+                 from ref.formes_juridiques f
+                 join ref.jurisdiction_packs p on p.id = f.pack_version_id
+                where p.jurisdiction = $1
+                  and f.valid_from <= current_date
+                  and (f.valid_to is null or f.valid_to > current_date)) x
+        order by axe, rang, code`,
       [jurisdiction],
     );
-    return rows.map((r) => ({ axe: r.axe as "forme" | "mode", code: r.code }));
+    return rows;
   },
 
   /**
@@ -205,10 +220,12 @@ export const identite = {
    * régime réel par défaut. Supposer serait la faute que cette table existe
    * pour empêcher.
    */
-  async ficheCourante(db: Requete, tenantId: string): Promise<FicheFiscale | null> {
+  async ficheCourante(db: Requete, tenantId: string): Promise<FicheCourante | null> {
     const { rows } = await db.query<Record<string, unknown>>(
       `select id, regime_imposition, regime_tva, prorata_tva, secteur,
               debut_activite, cloture_exercice, forme_juridique, mode_depot,
+              categorie_irpp, forme_societe, imposition_societe, commissaire_aux_comptes,
+              prix_de_transfert, option_forfait,
               source, piece_id, valid_from, valid_to
          from identity.fiches_fiscales
         where tenant_id = $1 and valid_to is null
@@ -227,6 +244,12 @@ export const identite = {
       clotureExercice: (r["cloture_exercice"] as string | null) ?? null,
       formeJuridique: (r["forme_juridique"] as string | null) ?? null,
       modeDepot: (r["mode_depot"] as string | null) ?? null,
+      categorieIrpp: (r["categorie_irpp"] as string | null) ?? null,
+      formeSociete: (r["forme_societe"] as string | null) ?? null,
+      impositionSociete: (r["imposition_societe"] as string | null) ?? null,
+      commissaireAuxComptes: (r["commissaire_aux_comptes"] as boolean | null) ?? null,
+      prixDeTransfert: (r["prix_de_transfert"] as boolean | null) ?? null,
+      optionForfait: (r["option_forfait"] as boolean | null) ?? null,
       source: r["source"] as string,
       pieceId: (r["piece_id"] as string | null) ?? null,
       validFrom: enDate(r["valid_from"]) ?? "",
@@ -374,49 +397,26 @@ export const identite = {
   },
 
   /**
-   * Établir une fiche : clôturer celle qui court, en ouvrir une neuve.
+   * Établir une fiche : clôturer celle qui court, en ouvrir une neuve, dans la même transaction.
    *
-   * Les deux gestes dans la MÊME transaction. Séparés, une panne entre les
-   * deux laisserait le dossier sans fiche du tout — pire que l'ancienne, qui
-   * au moins disait quelque chose de vrai jusqu'à hier.
-   *
-   * La base refuse de réécrire une fiche (R7) et refuse deux fiches sur la
-   * même période. Ce dépôt n'a donc rien à vérifier : il enchaîne, et la base
-   * arbitre.
+   * Seuls les champs donnés partent : la base garde la valeur de ceux qui manquent, et vide ceux
+   * que l'appel donne à `null`. Sans `validFrom`, l'effet est le jour du dossier.
    */
-  async etablirFiche(
-    db: Requete,
-    input: {
-      tenantId: string;
-      regimeImposition?: string | null;
-      regimeTva?: string | null;
-      prorataTva?: number | null;
-      secteur?: string | null;
-      debutActivite?: string | null;
-      clotureExercice?: string | null;
-      formeJuridique?: string | null;
-      modeDepot?: string | null;
-      source: "carte" | "saisie";
-      pieceId?: string | null;
-      validFrom: string;
-    },
-  ): Promise<{ id: string }> {
+  async etablirFiche(db: Requete, input: NouvelleFiche): Promise<{ id: string }> {
+    const champs = Object.fromEntries(
+      Object.entries(COLONNES_DE_LA_FICHE).flatMap(([champ, colonne]) => {
+        const valeur = input[champ as keyof typeof COLONNES_DE_LA_FICHE];
+        return valeur === undefined ? [] : [[colonne, valeur]];
+      }),
+    );
     const { rows } = await db.query<{ id: string }>(
-      `select public.fiche_fiscale_etablir($1, $2, $3, $4, $5, $6::date, $7, $8, $9, $10, $11,
-                                           $12::date) as id`,
+      `select public.fiche_fiscale_etablir($1, $2::jsonb, $3, $4, $5::date) as id`,
       [
         input.tenantId,
-        input.regimeImposition ?? null,
-        input.regimeTva ?? null,
-        input.prorataTva ?? null,
-        input.secteur ?? null,
-        input.debutActivite ?? null,
-        input.clotureExercice ?? null,
-        input.formeJuridique ?? null,
-        input.modeDepot ?? null,
+        JSON.stringify(champs),
         input.source,
         input.pieceId ?? null,
-        input.validFrom,
+        input.validFrom ?? null,
       ],
     );
     const id = rows[0]?.id;

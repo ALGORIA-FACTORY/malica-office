@@ -101,8 +101,8 @@ export function useSyntheseClient(client: ClientSummary | null, periode: string)
   const decimales = params.data?.moneyDecimals ?? null;
 
   const taux = useQuery({
-    queryKey: ["tax-rates", pack.data?.id],
-    queryFn: () => office().referential.taxRates(pack.data!.id, client!.jurisdiction, locale),
+    queryKey: ["tax-rates", "traitements", pack.data?.id],
+    queryFn: () => office().referential.taxRates(pack.data!.id, client!.jurisdiction, locale, true),
     enabled: Boolean(pack.data) && client !== null,
   });
 

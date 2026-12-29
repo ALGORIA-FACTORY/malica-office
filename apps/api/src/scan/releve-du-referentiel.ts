@@ -20,6 +20,7 @@ import { lireLesReglesDeLecture } from "../malica/lecture/regles-de-lecture.ts";
 import {
   lireLesBiensImmobilisables,
   lireLesExclusionsDeDeduction,
+  lireLesMotsDeService,
   lireLesTitres,
   lireParametres,
 } from "./analyse.ts";
@@ -57,7 +58,8 @@ export async function releverLeReferentiel(db: Requete, juridiction: string) {
   }>(
     `select code, rate::text as rate, to_char(valid_from, 'YYYY-MM-DD') as "validFrom",
             to_char(valid_to, 'YYYY-MM-DD') as "validTo"
-       from ref_tva_rates_v where pack_version_id = $1 order by code collate "C", valid_from`,
+       from ref_tva_rates_v
+      where pack_version_id = $1 and sens = 'tous' order by code collate "C", valid_from`,
     [pack.id],
   );
   const imputations = (await referentiel.accountMappings(db, pack.id))
@@ -110,6 +112,7 @@ export async function releverLeReferentiel(db: Requete, juridiction: string) {
     // Les intitulés imprimés d'un document, que la mention du taux nul qualifie.
     titresDePiece: await lireLesTitresDePiece(db),
     biensImmobilisables: await lireLesBiensImmobilisables(db, pack.id, JOUR_DU_RELEVE),
+    motsDeService: await lireLesMotsDeService(db, pack.id, JOUR_DU_RELEVE),
     exclusionsDeDeduction: await lireLesExclusionsDeDeduction(db, pack.id, JOUR_DU_RELEVE),
     // Les natures d'un article vendu et leurs motifs ; leur compte, celui du pack.
     naturesDeVente: await lireLesNaturesDeVente(db, pack.id, JOUR_DU_RELEVE, null),

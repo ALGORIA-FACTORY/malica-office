@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const tvaADeclarer = vi.hoisted(() => vi.fn());
 vi.mock("@/verticals/malica-office/composition", () => ({
-  office: () => ({ office: { tvaADeclarer } }),
+  office: () => ({ office: { tvaADeclarer, anneesAuProrata: async () => [] } }),
 }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children?: unknown }) => <a>{children as never}</a>,
