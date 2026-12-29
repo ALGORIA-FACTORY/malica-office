@@ -138,7 +138,7 @@ function MandatsProposes({
                 />
               </>
             ) : null}
-            <div className="mt-2.5 flex flex-wrap gap-2">
+            <div className="mt-2.5 flex flex-wrap gap-2 doigt:gap-y-2.5">
               <button
                 type="button"
                 disabled={

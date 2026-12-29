@@ -326,7 +326,7 @@ export function ImportClients({
               </div>
               <div className="max-h-[360px] overflow-auto rounded-xl border border-border">
                 <table className="w-full text-start text-[12.5px]">
-                  <thead className="sticky top-0 bg-[#fafbfa] text-[11.5px] text-muted-foreground">
+                  <thead className="sticky top-0 z-[1] bg-[#fafbfa] text-[11.5px] text-muted-foreground">
                     <tr>
                       <th className="px-3 py-2 text-start font-medium">#</th>
                       <th className="px-3 py-2 text-start font-medium">{t("cab.cli.champ.mf")}</th>

@@ -87,7 +87,7 @@ export function MesAlertes() {
         </div>
       </div>
 
-      <div className="grid gap-3">
+      <div className="grid gap-3 doigt:gap-6">
         <Canal
           label={t("cab.alertes.push")}
           actif={saisie.push}

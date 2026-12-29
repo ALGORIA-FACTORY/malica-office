@@ -468,7 +468,7 @@ export function DocumentView({
       {/* La barre reste visible, sauf là où un bouton « Ajuster » la montre. */}
       <div
         hidden={!barre}
-        className="flex flex-wrap items-center gap-1 border border-border bg-card px-2 py-1.5"
+        className="flex flex-wrap items-center gap-1 doigt:gap-y-3 border border-border bg-card px-2 py-1.5"
       >
         <button
           type="button"
