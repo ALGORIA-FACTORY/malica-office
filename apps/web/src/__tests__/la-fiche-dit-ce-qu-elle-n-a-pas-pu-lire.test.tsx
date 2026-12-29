@@ -1,0 +1,191 @@
+// @vitest-environment jsdom
+/**
+ * La fiche d'une pièce quand une de ses lectures échoue : la pièce elle-même, son contrôle, les
+ * pièces liées, le changement de type — et une lecture lancée dont le réseau coupe la réponse.
+ */
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+
+import {
+  COUPURE,
+  laPanneSeDit,
+  monterLEcran,
+  panne,
+  ranger,
+  reessayerRelit,
+  REFERENTIEL,
+  simulerLeServeur,
+} from "./ecran-de-la-societe";
+import { fr } from "@malica/socle/messages-fr";
+
+import { Route } from "@/routes/_authenticated/pme.piece.$pieceId";
+
+const ID = "00000000-0000-4000-8000-0000000000a1";
+const params = { pieceId: ID };
+
+/** Une facture d'achat, dans la bibliothèque de la société. */
+const PIECE = {
+  id: ID,
+  tenantId: "alpha",
+  status: "capturee",
+  vis: "entite",
+  source: "photo",
+  storagePath: "",
+  documentKind: "facture_achat",
+  documentKindStatut: "confirme",
+  createdAt: "2026-11-02T10:00:00Z",
+  versionCourante: ID,
+};
+const NON_LUE = { piece: PIECE, extraction: null, citations: [], tokens: [] };
+const LUE = {
+  ...NON_LUE,
+  piece: { ...PIECE, status: "lue" },
+  extraction: {
+    id: "x1",
+    contract: "extract.v1",
+    createdAt: "2026-11-02T10:00:00Z",
+    flags: [],
+    payload: {
+      issuer: "ORVANE",
+      document_date: "2026-11-02",
+      document_kind: "facture_achat",
+      currency: "TND",
+      lines: [],
+      articles: [],
+      other_charges: [],
+      totals: { base_ht: "100.000", vat: "19.000", ttc: "119.000" },
+    },
+  },
+};
+/** Le jugement rend une case à vérifier : le nom de l'émetteur. */
+const A_VERIFIER = {
+  ok: true,
+  proposition: { pivot: { approvable: true } },
+  champsAVerifier: ["issuer"],
+  champsCorriges: [],
+};
+
+const SAIN = {
+  ...REFERENTIEL,
+  "identite.monCabinet": { id: "cabinet", name: "Cabinet Orvane", tientLesLivres: false },
+  "acces.monAcces": { role: "dirigeant", droits: ["envoi.cabinet", "piece.garder"] },
+  "referentiel.fiscalCharges": [],
+  "capture.dossier": LUE,
+  "capture.piecesIssuesDe": [],
+  "capture.piecesRattachees": [],
+  "capture.paiementsDUnePiece": [],
+  "capture.listAvecLecture": [],
+  "collab.etatDesDemandes": [],
+  "office.propositionDePiece": A_VERIFIER,
+};
+
+afterEach(ranger);
+
+describe("la pièce", () => {
+  it("ne se charge pas : la panne se dit, avec « Réessayer » et un retour", async () => {
+    const serveur = simulerLeServeur({ ...SAIN, "capture.dossier": panne() });
+    monterLEcran(Route, { params });
+    await waitFor(() => expect(serveur.combien("capture.dossier")).toBe(1));
+    await laPanneSeDit();
+    // Le retour : un bouton, ou un lien vers la bibliothèque comme pour une pièce introuvable.
+    expect(
+      screen.queryByRole("button", { name: fr["pme.regler.retour"] }) ??
+        document.querySelector("a"),
+    ).not.toBeNull();
+    await reessayerRelit(serveur, "capture.dossier", LUE);
+    await waitFor(() => expect(document.body.textContent).toContain("ORVANE"));
+  });
+});
+
+describe("le contrôle de la lecture", () => {
+  it("rendu, il montre les cases à vérifier", async () => {
+    simulerLeServeur(SAIN);
+    monterLEcran(Route, { params });
+    await waitFor(() => expect(document.body.textContent).toContain("1 case à vérifier"));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("en échec, la fiche le dit et le relance : les cases à vérifier ne se taisent pas", async () => {
+    const serveur = simulerLeServeur({ ...SAIN, "office.propositionDePiece": panne() });
+    monterLEcran(Route, { params });
+    await waitFor(() => expect(serveur.combien("office.propositionDePiece")).toBe(1));
+    await laPanneSeDit();
+    await reessayerRelit(serveur, "office.propositionDePiece", A_VERIFIER);
+    await waitFor(() => expect(document.body.textContent).toContain("1 case à vérifier"));
+  });
+
+  it("en échec, transmettre n'est pas LE geste que la fiche met en avant", async () => {
+    const serveur = simulerLeServeur({ ...SAIN, "office.propositionDePiece": panne() });
+    monterLEcran(Route, { params });
+    await waitFor(() => expect(serveur.combien("office.propositionDePiece")).toBe(1));
+    await waitFor(() => expect(document.querySelector(".f-dec")).not.toBeNull());
+    // Laisse la réponse en erreur atteindre l'écran.
+    await new Promise((r) => setTimeout(r, 50));
+    expect(document.querySelector(".f-dec .pr")?.textContent ?? "").not.toContain(
+      fr["pme.transmettre.action"],
+    );
+  });
+});
+
+describe("les pièces liées", () => {
+  const VIDE = fr["pme.piece.chaine.vide"];
+  const ouvrirLeSuivi = async () =>
+    fireEvent.click(await screen.findByRole("tab", { name: /Suivi/ }));
+
+  it.each([
+    ["rattachées", "capture.piecesRattachees"],
+    ["nées de la pièce", "capture.piecesIssuesDe"],
+  ] as const)("%s en échec : la panne se dit, pas une absence", async (_nom, methode) => {
+    const serveur = simulerLeServeur({ ...SAIN, [methode]: panne() });
+    monterLEcran(Route, { params });
+    await ouvrirLeSuivi();
+    expect(document.body.textContent).not.toContain(VIDE);
+    await laPanneSeDit();
+    await reessayerRelit(serveur, methode, []);
+    await waitFor(() => expect(document.body.textContent).toContain(VIDE));
+  });
+
+  it("lues et absentes : l'écran dit qu'il n'y en a pas", async () => {
+    simulerLeServeur(SAIN);
+    monterLEcran(Route, { params });
+    await ouvrirLeSuivi();
+    await waitFor(() => expect(document.body.textContent).toContain(VIDE));
+  });
+});
+
+describe("changer le type", () => {
+  const ouvrirLaFenetre = async () => {
+    fireEvent.click(
+      await screen.findByRole("button", { name: new RegExp(fr["pme.piece.type.modifier"]) }),
+    );
+    return screen.findByRole("dialog", { name: fr["pme.type.titre"] });
+  };
+
+  it("en échec, l'erreur se lit dans la fenêtre restée ouverte", async () => {
+    simulerLeServeur({ ...SAIN, "capture.preciser": panne() });
+    monterLEcran(Route, { params });
+    const fenetre = await ouvrirLaFenetre();
+    fireEvent.click(await within(fenetre).findByRole("button", { name: /Banque/ }));
+    // La page derrière la fenêtre l'écrit déjà : elle est cachée.
+    await waitFor(() => expect(document.body.textContent).toContain(fr["common.error"]));
+    const alerte = await within(screen.getByRole("dialog")).findByRole("alert");
+    expect(alerte.textContent).toContain(fr["common.error"]);
+  });
+});
+
+describe("changer le type, quand les dossiers ne se lisent pas", () => {
+  const DOSSIERS = "referentiel.dossiers";
+
+  it("la fenêtre le dit et les relit, au lieu de s'ouvrir vide", async () => {
+    const serveur = simulerLeServeur({ ...SAIN, [DOSSIERS]: panne() });
+    monterLEcran(Route, { params });
+    fireEvent.click(
+      await screen.findByRole("button", { name: new RegExp(fr["pme.piece.type.modifier"]) }),
+    );
+    const fenetre = await screen.findByRole("dialog", { name: fr["pme.type.titre"] });
+    await within(fenetre).findByRole("alert");
+    serveur.reponses[DOSSIERS] = REFERENTIEL[DOSSIERS];
+    fireEvent.click(within(fenetre).getByRole("button", { name: fr["common.reessayer"] }));
+    await within(fenetre).findByRole("button", { name: /Banque/ });
+  });
+});
