@@ -190,6 +190,22 @@ describe("la revue d'une pièce suit sa chemise", { skip: !BASE_CONFIGUREE }, ()
     ]);
   });
 
+  it("une ligne dont la date est impossible ou trop éloignée ne s'importe pas", async () => {
+    const compte = ((await s.fait("expert", "banque.listAccounts", s.pme)) as BankAccount[]).find(
+      (c) => c.label === "Banque de la revue",
+    )!;
+    const importer = (at: string) =>
+      s.fait("expert", "banque.importLines", {
+        tenantId: s.pme,
+        compteId: compte.id,
+        batchId: `date-${at}`,
+        lines: [{ at, label: "OPERATION", montant: "-3.000", reference: null }],
+      });
+    await assert.rejects(importer("2026-02-30"), { code: "22008" });
+    await assert.rejects(importer("2206-04-09"), /refus\.banque\.ligne_date/u);
+    await assert.rejects(importer("1926-04-09"), /refus\.banque\.ligne_date/u);
+  });
+
   it("les frais d'un relevé ne comptent pas la TVA payée à la recette des finances", async () => {
     const piece = await deposer("releve_bancaire");
     const operation = (rang: number, libelle: string, debit: string) => [
