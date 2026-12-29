@@ -641,32 +641,6 @@ export function CameraScanner({ onDone, onCancel, onFallback }: CameraScannerPro
         </div>
       ) : null}
 
-      <p className="absolute inset-x-6 bottom-[154px] text-center text-[13.5px] leading-[1.5] text-[#9A9AA0]">
-        {t("scan.pose.1")}
-        <br />
-        {t("scan.pose.2")}
-      </p>
-
-      {/* Le refus d'une prise, avec son motif. Jamais un échec muet. */}
-      {rejected ? (
-        <p
-          role="alert"
-          className="absolute inset-x-6 bottom-[118px] text-center text-[12.5px] text-[#E08163]"
-        >
-          {rejected === "blurry"
-            ? t("scan.reject.blurry")
-            : rejected === "too_dark"
-              ? t("scan.reject.dark")
-              : rejected === "oblique"
-                ? t("scan.reject.oblique")
-                : rejected === "attente"
-                  ? t("scan.reject.attente")
-                  : rejected === "image"
-                    ? t("scan.reject.image")
-                    : t("scan.reject.frame")}
-        </p>
-      ) : null}
-
       {/* L'éclair : bref, franc, et c'est tout ce qu'il faut pour que le
           geste se sente. */}
       {eclair ? (
@@ -674,22 +648,53 @@ export function CameraScanner({ onDone, onCancel, onFallback }: CameraScannerPro
       ) : null}
 
       {/*
-       * L'issue.
-       *
-       * Le verdict conseille ; après deux refus d'affilée il cesse de décider
-       * à la place de la personne. Elle voit son document — nous ne voyons
-       * qu'une mesure, et un papier mat sous une lumière rasante est jugé flou
-       * alors qu'il est net.
+       * Tout ce qui se lit au-dessus du déclencheur tient dans UNE colonne : posés chacun à sa
+       * hauteur, la consigne, l'issue et le motif du refus s'écrivaient l'un sur l'autre.
        */}
-      {refusDeSuite >= 2 && !camMotif ? (
-        <button
-          type="button"
-          onClick={() => void capture(true)}
-          className="absolute inset-x-6 bottom-[150px] border border-[#FAFAFA] py-2.5 text-[13px] font-medium text-[#FAFAFA]"
-        >
-          {t("scan.malgreTout")}
-        </button>
-      ) : null}
+      <div className="absolute inset-x-6 bottom-[118px] flex flex-col gap-2 text-center">
+        {autoClosed ? <p className="text-[11px] text-[#9A9AA0]">{t("scan.autoclosed")}</p> : null}
+        <p className="text-[13.5px] leading-[1.5] text-[#9A9AA0]">
+          {t("scan.pose.1")}
+          <br />
+          {t("scan.pose.2")}
+        </p>
+        {/*
+         * L'issue.
+         *
+         * Le verdict conseille ; après deux refus d'affilée il cesse de décider
+         * à la place de la personne. Elle voit son document — nous ne voyons
+         * qu'une mesure, et un papier mat sous une lumière rasante est jugé flou
+         * alors qu'il est net.
+         */}
+        {refusDeSuite >= 2 && !camMotif ? (
+          <button
+            type="button"
+            onClick={() => void capture(true)}
+            className="border border-[#FAFAFA] py-2.5 text-[13px] font-medium text-[#FAFAFA]"
+          >
+            {t("scan.malgreTout")}
+          </button>
+        ) : null}
+        {/* Le refus d'une prise, avec son motif. Jamais un échec muet. Sa place est gardée :
+            la consigne ne bouge pas quand il paraît. */}
+        <div className="flex min-h-[28px] items-end justify-center">
+          {rejected ? (
+            <p role="alert" className="text-[12.5px] text-[#E08163]">
+              {rejected === "blurry"
+                ? t("scan.reject.blurry")
+                : rejected === "too_dark"
+                  ? t("scan.reject.dark")
+                  : rejected === "oblique"
+                    ? t("scan.reject.oblique")
+                    : rejected === "attente"
+                      ? t("scan.reject.attente")
+                      : rejected === "image"
+                        ? t("scan.reject.image")
+                        : t("scan.reject.frame")}
+            </p>
+          ) : null}
+        </div>
+      </div>
 
       <div className="absolute inset-x-0 bottom-10 flex items-center justify-center">
         <button
@@ -730,12 +735,6 @@ export function CameraScanner({ onDone, onCancel, onFallback }: CameraScannerPro
           <Check className="h-4 w-4" aria-hidden />
           {t("scan.finish")} · {pages.length}
         </button>
-      ) : null}
-
-      {autoClosed ? (
-        <p className="absolute inset-x-6 bottom-[196px] text-center text-[11px] text-[#9A9AA0]">
-          {t("scan.autoclosed")}
-        </p>
       ) : null}
     </div>
   );
