@@ -6442,6 +6442,8 @@ export const ar: DictArabe = {
   "pme.reglages.profil.enregistre": "تم الحفظ.",
   "pme.reglages.photo.ajouter": "إضافة صورة",
   "pme.reglages.photo.changer": "تغيير الصورة",
+  "pme.reglages.photo.accord":
+    "بإضافة صورة، توافق على أن يراها أعضاء المؤسسات التي تنتمي إليها وإدارة المنصة. يمكنك إزالتها في أي وقت.",
   "pme.reglages.photo.retirer": "إزالة الصورة",
   "pme.reglages.photo.enregistree": "تم حفظ الصورة.",
   "pme.reglages.photo.retiree": "تمت إزالة الصورة.",

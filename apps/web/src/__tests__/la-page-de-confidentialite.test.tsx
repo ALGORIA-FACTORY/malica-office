@@ -93,7 +93,7 @@ describe("la page de confidentialité ne nomme aucun prestataire", () => {
     expect(texte).toContain("hello@algoria-factory.com");
     expect(texte).toContain("trente jours");
     expect(texte).toContain("dix ans");
-    expect(texte).toContain("Mise à jour : 29 décembre 2026");
+    expect(texte).toContain("Last updated: 29 December 2026");
     expect(texte).toContain("مناولين تقنيين");
   });
 });
@@ -137,14 +137,6 @@ describe("la page de confidentialité est complète dans les trois langues", () 
     expect(dessous?.textContent).toBe(mention);
   });
 
-  it.each([
-    ["fr", "photo de profil"],
-    ["ar", "صورة ملفك الشخصي"],
-    ["en", "profile photo"],
-  ])("%s : dit que la photo de profil est gardée, et qui la voit", (langue, photo) => {
-    expect(article(langue).querySelector("li")?.textContent).toContain(photo);
-  });
-
   it("l'anglais a son ancre de suppression, et son objet de courriel", () => {
     const suppression = article("en").querySelector("section#deletion");
     expect(suppression).not.toBeNull();
@@ -178,5 +170,96 @@ describe("la page de confidentialité a un chemin de retour", () => {
     expect(fleche.getAttribute("href")).toBe("/");
     fireEvent.click(fleche);
     expect(nav.retour).not.toHaveBeenCalled();
+  });
+});
+
+describe("les deux textes de la page disent la même chose", () => {
+  /** Le texte d'un article, ses blancs ramenés à un seul. */
+  const article = (langue: "fr" | "ar") => {
+    const { container } = render(<Page />);
+    const texte = container.querySelector(`article[lang="${langue}"]`)!;
+    return { texte: texte.textContent!.replace(/\s+/g, " "), noeud: texte };
+  };
+
+  it("en arabe aussi : la photo de profil, ce qu'on en fait, qui la voit, et comment la retirer", () => {
+    const { texte } = article("ar");
+    expect(texte).toContain("صورة لملفك الشخصي");
+    expect(texte).toContain("دون البيانات الوصفية للصورة الأصلية");
+    expect(texte).toContain("ولا يراها إلا أعضاء المؤسسات التي تنتمي إليها وإدارة المنصة");
+    expect(texte).toContain("يمكنك إزالتها في أي وقت من الإعدادات");
+  });
+
+  it("en arabe aussi : le mot de passe est une empreinte, et les documents sont gardés", () => {
+    const { texte } = article("ar");
+    expect(texte).toContain("محفوظة في شكل بصمة لا يمكن قراءتها أبدًا");
+    expect(texte).toContain("الفواتير والتذاكر والإيصالات والوثائق");
+  });
+
+  it("la photo de profil est parmi ce qui est supprimé, dans les deux langues", () => {
+    const supprime = (langue: "fr" | "ar", titre: string) =>
+      [...article(langue).noeud.querySelectorAll("p")]
+        .find((p) => p.querySelector("strong")?.textContent === titre)!
+        .textContent!.replace(/\s+/g, " ");
+    expect(supprime("fr", "Ce qui est supprimé")).toContain("photo de profil");
+    cleanup();
+    expect(supprime("ar", "ما يُحذف")).toContain("صورة ملفك الشخصي");
+  });
+
+  it("en arabe, le courriel de suppression porte l'objet que le texte annonce", () => {
+    const { noeud } = article("ar");
+    const lien = noeud.querySelector<HTMLAnchorElement>('a[href*="subject="]')!;
+    expect(new URL(lien.href).searchParams.get("subject")).toBe("حذف بياناتي");
+  });
+
+  it("chaque texte porte sa date de mise à jour, dans sa langue et avec les mois d'usage en Tunisie", () => {
+    const fr = /Mise à jour\s?: (\d{1,2}) (\p{L}+) (\d{4})/u.exec(article("fr").texte);
+    expect(fr, "la date du texte français").not.toBeNull();
+    cleanup();
+    const ar = /آخر تحديث: (\d{1,2}) (\p{L}+) (\d{4})/u.exec(article("ar").texte);
+    expect(ar, "la date du texte arabe").not.toBeNull();
+    // Le même jour dans les deux langues.
+    expect([ar![1], ar![3]]).toEqual([fr![1], fr![3]]);
+    const mois = Array.from({ length: 12 }, (_, m) =>
+      ["fr", "ar-TN"].map((l) =>
+        new Intl.DateTimeFormat(l, { month: "long", timeZone: "UTC" }).format(Date.UTC(2026, m, 1)),
+      ),
+    );
+    expect(mois).toContainEqual([fr![2], ar![2]]);
+  });
+});
+
+describe("la page dit à la personne ce qu'elle a le droit de savoir", () => {
+  const francais = () => {
+    const { container } = render(<Page />);
+    return container.querySelector('article[lang="fr"]')!.textContent!.replace(/\s+/g, " ");
+  };
+
+  it("ce qui est nécessaire, ce qui est facultatif", () => {
+    expect(francais()).toMatch(/photo est facultative/i);
+  });
+
+  it("qu'elle peut retirer son accord, et à qui s'adresser si la réponse ne la satisfait pas", () => {
+    const texte = francais();
+    expect(texte).toMatch(/retirer votre accord/i);
+    expect(texte).toContain("Instance nationale de protection des données personnelles");
+  });
+
+  it("que des sous-traitants envoient les courriels et reçoivent les paiements en ligne", () => {
+    const texte = francais();
+    expect(texte).toMatch(/envoi des courriels/i);
+    expect(texte).toMatch(/paiement en ligne/i);
+  });
+
+  it("qui décide du traitement de ses pièces, et qui répond de son compte", () => {
+    const texte = francais();
+    expect(texte).toMatch(/décide du traitement/i);
+    expect(texte).toMatch(/Algoria Factory est responsable/i);
+  });
+
+  it("que son compte se supprime à sa demande, et que les pièces se gardent au moins dix ans", () => {
+    const texte = francais();
+    expect(texte).not.toContain("Un compte fermé est supprimé");
+    expect(texte).toMatch(/à votre demande, nous supprimons votre compte/i);
+    expect(texte).toMatch(/au moins dix ans/i);
   });
 });

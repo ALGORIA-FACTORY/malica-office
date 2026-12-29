@@ -6251,6 +6251,8 @@ export const en: Dict = {
   "pme.reglages.profil.enregistre": "Saved.",
   "pme.reglages.photo.ajouter": "Add a photo",
   "pme.reglages.photo.changer": "Change photo",
+  "pme.reglages.photo.accord":
+    "By adding a photo, you agree that members of your organisations and the platform administration can see it. You can remove it at any time.",
   "pme.reglages.photo.retirer": "Remove photo",
   "pme.reglages.photo.enregistree": "Photo saved.",
   "pme.reglages.photo.retiree": "Photo removed.",

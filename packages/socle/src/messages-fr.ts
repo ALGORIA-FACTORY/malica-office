@@ -6409,6 +6409,8 @@ export const fr = {
   "pme.reglages.profil.enregistre": "Enregistré.",
   "pme.reglages.photo.ajouter": "Ajouter une photo",
   "pme.reglages.photo.changer": "Changer la photo",
+  "pme.reglages.photo.accord":
+    "En ajoutant une photo, vous acceptez que les membres de vos organisations et l'administration de la plateforme la voient. Vous pouvez la retirer à tout moment.",
   "pme.reglages.photo.retirer": "Retirer la photo",
   "pme.reglages.photo.enregistree": "Photo enregistrée.",
   "pme.reglages.photo.retiree": "Photo retirée.",
