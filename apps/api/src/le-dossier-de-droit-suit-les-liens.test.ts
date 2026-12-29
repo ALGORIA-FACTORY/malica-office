@@ -59,6 +59,35 @@ const TEXTES: Semis[] = [
     du: "2025-01-01",
     fr: "Le tiret est retiré : gruiterie.",
   },
+  // Une règle nationale qui porte toute la question ; un code dont chaque article n'en porte que la moitié ; et des
+  // conventions écrites sur un même modèle, qui la portent toutes.
+  {
+    corpus: "ESSAI-LF-2026",
+    numero: "8",
+    du: "2026-01-01",
+    fr: "Il est dû un droit de maltage sur la touraille.",
+  },
+  ...["31", "32", "33", "34", "35", "36", "37", "38", "39", "40"].map((numero) => ({
+    corpus: "ESSAI-CODE",
+    numero,
+    du: "2026-01-01",
+    fr: Number(numero) % 2 ? "La touraille se déclare." : "Le maltage se déclare.",
+  })),
+  ...["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L"].map((pays) => ({
+    corpus: `ESSAI-CONV-${pays}`,
+    numero: "2",
+    du: "2000-01-01",
+    fr: "La convention s'applique au droit de cuvage.",
+  })),
+  {
+    corpus: "ESSAI-LF-2026",
+    numero: "9",
+    du: "2026-01-01",
+    fr: "Le droit de cuvage est dû chaque année par les personnes qui y sont tenues.",
+  },
+  // Une édition du code qui porte encore ce que la loi du même jour abroge.
+  { corpus: "ESSAI-CODE", numero: "50", du: "2026-01-01", fr: "Le brochage est exclu." },
+  { corpus: "ESSAI-LF-2026", numero: "10", du: "2026-01-01", fr: "Est abrogée une exclusion." },
   // Des articles longs, qui remplissent le dossier à eux seuls, et l'article qu'ils visent.
   ...["1", "2", "3", "4", "5", "6", "7", "8"].map((numero) => ({
     corpus: "ESSAI-NC-2023",
@@ -85,9 +114,15 @@ describe("le dossier de droit", { skip: !ADRESSE }, () => {
     await db.connect();
     await db.query("begin");
     await db.query(
-      `insert into legal.corpus_noms (code, nom_fr, famille, porte_le_droit)
-       values ('ESSAI-CODE', 'Code des boissons fermentées', 'code', true)`,
+      `insert into legal.corpus_noms (code, nom_fr, famille, porte_le_droit, ordre_de_lecture)
+       values ('ESSAI-CODE', 'Code des boissons fermentées', 'code', true, 1)`,
     );
+    for (const c of new Set(TEXTES.map((t) => t.corpus).filter((c) => c.includes("-CONV-"))))
+      await db.query(
+        `insert into legal.corpus_noms (code, nom_fr, famille, porte_le_droit, ordre_de_lecture)
+         values ($1, 'convention d''essai avec le pays ' || $1, 'convention', true, 1)`,
+        [c],
+      );
     for (const t of TEXTES)
       await db.query(
         `with a as (
@@ -111,6 +146,7 @@ describe("le dossier de droit", { skip: !ADRESSE }, () => {
        values
          ('TN', 'ESSAI-LF-2027', '3', 'modifie', 'ESSAI-CODE', '7', '2027-01-01', 'Le taux devient 7 %.', 'essai'),
          ('TN', 'ESSAI-NC-2024', '5', 'interprete', 'ESSAI-CODE', '7', null, 'Commentaire de l''article 7.', 'essai'),
+         ('TN', 'ESSAI-LF-2026', '10', 'abroge', 'ESSAI-CODE', '50', '2026-01-01', 'Est abrogée une exclusion.', 'essai'),
          ('TN', 'ESSAI-LF-2018', '44', 'complete', 'ESSAI-CODE', '21', '2018-01-01', 'Est ajouté un tiret.', 'essai'),
          ('TN', 'ESSAI-LF-2020', '2', 'modifie', 'ESSAI-CODE', '21', '2020-01-01', 'Est modifié un tiret.', 'essai'),
          ('TN', 'ESSAI-LF-2025', '64', 'abroge', 'ESSAI-CODE', '21', '2025-01-01', 'Est abrogé le tiret.', 'essai')`,
@@ -268,6 +304,33 @@ describe("le dossier de droit", { skip: !ADRESSE }, () => {
     }
     await db.query("rollback to savepoint glossaire");
     await db.query("set local role authenticated");
+  });
+
+  it("la loi qui porte toute la question passe devant les codes qui n'en portent qu'une part", async () => {
+    const dossier = await chercher(["maltage", "touraille"], { liensMax: 0 });
+    assert.deepEqual([dossier[0]!.corpus, dossier[0]!.numero], ["ESSAI-LF-2026", "8"]);
+  });
+
+  it("des conventions d'un même modèle laissent entrer la loi nationale", async () => {
+    const dossier = await chercher(["droit", "cuvage"], { liensMax: 0 });
+    assert.ok(trouver(dossier, "ESSAI-LF-2026", "9"), dossier.map((p) => p.corpus).join(" "));
+    const conventions = dossier.filter((p) => p.corpus.includes("-CONV-"));
+    assert.ok(conventions.length > 0 && conventions.length <= 3, String(conventions.length));
+  });
+
+  it("la convention que la personne nomme entre, même si d'autres sont mieux placées", async () => {
+    const question = "la convention d'essai avec le pays ESSAI-CONV-L et le droit de cuvage";
+    const dossier = await chercher(["droit", "cuvage"], { question, liensMax: 0 });
+    assert.ok(trouver(dossier, "ESSAI-CONV-L", "2"));
+  });
+
+  it("l'édition qui a manqué la loi de son année le dit, sans donner sa place à cette loi", async () => {
+    const dossier = await chercher(["brochage"]);
+    const article = trouver(dossier, "ESSAI-CODE", "50");
+    const reperes = reperesDe(article!).join("\n");
+    assert.match(reperes, /Abrogé l'année même de cette édition par ESSAI-LF-2026 art. 10/);
+    assert.match(reperes, /L'édition peut avoir manqué ce changement/);
+    assert.equal(trouver(dossier, "ESSAI-LF-2026", "10"), undefined);
   });
 
   it("un alinéa abrogé n'abroge pas l'article : l'état prouvé l'emporte", async () => {

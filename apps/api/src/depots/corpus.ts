@@ -78,6 +78,8 @@ interface ChangementDUnArticle {
   /** L'effet est postérieur au jour demandé. */
   aVenir: boolean;
   phrase: string;
+  /** L'effet est de l'année de l'édition lue : elle peut l'avoir manqué. */
+  memeAnnee?: boolean;
 }
 
 /** Comment lire un article : son état prouvé, ce qui l'a changé, les notes qui le commentent. */
@@ -189,6 +191,8 @@ const PART_DES_MOTS_SANS_EMPREINTE = 0.5;
 /** Si aucun texte n'atteint cette part, ceux qui approchent le mieux placé, jamais sous ce plancher. */
 const PART_DU_MIEUX_PLACE = 0.8;
 const PART_PLANCHER = 0.3;
+/** Combien d'articles de conventions que la personne ne nomme pas entrent dans un dossier. */
+const CONVENTIONS_DU_MODELE = 3;
 /** L'ouverture d'un article pose sa règle ; la suite en détaille les cas. */
 const POIDS_DE_L_OUVERTURE = 1.25;
 /** Jusqu'où un texte déjà publié mais pas encore en vigueur entre dans la recherche. */
@@ -634,6 +638,20 @@ export const corpus = {
                 @@ plainto_tsquery('simple'::regconfig, nullif(legal.squelette_ar(n.nom_ar), ''))
              or to_tsvector('simple'::regconfig, lower($2))
                 @@ plainto_tsquery('simple'::regconfig, lower(n.code))
+             -- « la convention avec la France » : personne ne redit le nom de son propre pays.
+             or (n.famille = 'convention'
+                 and to_tsvector('french'::regconfig, $2)
+                     @@ plainto_tsquery('french'::regconfig,
+                          'convention ' || nullif(split_part(n.nom_fr, '–', 2), '')))
+       ),
+       /*
+        * LES CONVENTIONS SONT ÉCRITES SUR UN MÊME MODÈLE : la question que l'une touche, quarante
+        * la touchent, et la loi tunisienne n'entrait plus. Celles que la personne ne nomme pas
+        * n'ont donc que quelques places à elles toutes.
+        */
+       du_modele as (
+         select n.code from legal.corpus_noms n
+          where n.famille = 'convention' and not exists (select 1 from nommes x where x.code = n.code)
        ),
        /*
         * UN SEUL ESPACE, OU LES MOTS. Une empreinte d'un autre modèle n'est pas « loin » : sa
@@ -711,20 +729,29 @@ export const corpus = {
         * arrêté en base (le code consolidé), par distance, et ce classement
         * vote comme les deux autres. Aucun seuil n'est levé pour autant.
         * Sans distance (l'encodeur ne répond pas), les mots tiennent ce rang.
+        * Une convention ne se lit d'abord que si la personne la nomme : elle déroge à la loi pour
+        * qui relève de deux pays, elle ne la remplace pas.
         */
        par_ordre as (
          select k.id, row_number() over (order by k.distance, m.fin desc) as rang
            from candidats k left join en_tete m on m.id = k.id
           where (k.distance is not null or m.id is not null)
             and k.ordre_de_lecture = (select min(ordre_de_lecture) from candidats)
+            and not exists (select 1 from du_modele d where d.code = k.corpus)
           order by k.distance, m.fin desc limit ${CANDIDATS_PAR_CLASSEMENT}
        ),
        fusion as (
          select k.*, pm.rang is not null as par_les_mots,
                 coalesce(1.0 / (${RRF_K} + pv.rang), 0)
-                  + coalesce(1.0 / (${RRF_K} + pm.rang), 0)
-                  + coalesce(1.0 / (${RRF_K} + po.rang), 0)
-                  + case when k.consolide then 0.002 else 0 end
+                  /*
+                   * Les mots seuls, sans distance : une voix vaut ce que le passage couvre de la
+                   * question, et le rang de lecture ne s'ajoute qu'à qui répond. Un code qui n'en
+                   * portait que la moitié avait deux voix, et passait devant la loi qui la portait
+                   * entière et n'en avait qu'une.
+                   */
+                  + c.part * (coalesce(1.0 / (${RRF_K} + pm.rang), 0)
+                      + c.part * (coalesce(1.0 / (${RRF_K} + po.rang), 0)
+                          + case when k.consolide then 0.002 else 0 end))
                   -- Un numéro écrit par la personne départage à score voisin.
                   + case when k.ecrit then 0.01 else 0 end
                   -- Le numéro ET son texte : « l'article 13 bis du code de la TVA » se rend d'abord.
@@ -734,6 +761,12 @@ export const corpus = {
            left join par_vecteur pv on pv.id = k.id
            left join par_mots pm on pm.id = k.id
            left join par_ordre po on po.id = k.id
+           left join par_les_mots m on m.id = k.id
+          cross join lateral (
+            select case when k.distance is null
+                        then coalesce(m.part / (select max(part) from par_les_mots), 1)
+                        else 1 end as part
+          ) c
           where (pv.rang is not null or pm.rang is not null or po.rang is not null)
             and (k.distance is null
                  or k.distance <= $5
@@ -745,8 +778,15 @@ export const corpus = {
          select distinct on (article_id) *
            from fusion order by article_id, score desc, distance
        ),
+       places as (
+         select u.*, d.code is null as entre,
+                row_number() over (partition by d.code is null
+                                       order by u.score desc, u.distance, u.corpus, u.numero) as place
+           from un_par_article u left join du_modele d on d.code = u.corpus
+       ),
        retenus as (
-         select * from un_par_article order by score desc, distance limit $4
+         select * from places where entre or place <= ${CONVENTIONS_DU_MODELE}
+          order by score desc, distance limit $4
        )
        /*
         * LE TEXTE REMIS : le début de l'article (son fragment 1, qui porte
@@ -927,7 +967,7 @@ async function lireLesTextes(
 
 const anneeDe = (date: string | null) => (date ? Number(date.slice(0, 4)) : null);
 
-/** L'état, les changements et les notes de chaque article ; les changements d'après `depuis` seulement. */
+/** L'état, les changements et les notes de chaque article ; les changements depuis l'année `depuis`. */
 async function lectureDesArticles(
   db: Requete,
   articles: ReadonlyArray<{ corpus: string; numero: string; depuis: number | null }>,
@@ -1063,7 +1103,9 @@ function pousserLesChangements(
   force: number,
   pousser: (cible: LienASuivre["cible"], lien: LienDUnPassage, poids: number) => void,
 ) {
-  for (const c of p.lecture?.changements ?? [])
+  // Le changement de l'année même est d'ordinaire dans l'édition : ses repères le disent, sans lui
+  // donner la place d'un texte qui l'a changée depuis.
+  for (const c of (p.lecture?.changements ?? []).filter((x) => !x.memeAnnee))
     pousser(
       { corpus: c.corpus, numero: c.numero },
       { corpus: p.corpus, numero: p.numero, sens: "change", effetLe: c.effetLe, aVenir: c.aVenir },

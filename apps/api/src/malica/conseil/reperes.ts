@@ -110,9 +110,12 @@ export function reperesDe(p: AvecReperes): string[] {
     );
     for (const c of p.lecture.changements)
       lignes.push(
-        `${VERBES[c.type] ?? c.type}${c.portee === "partiel" ? " en partie" : ""} ensuite par ${c.corpus} art. ${c.numero}` +
+        `${VERBES[c.type] ?? c.type}${c.portee === "partiel" ? " en partie" : ""} ${c.memeAnnee ? "l'année même de cette édition" : "ensuite"} par ${c.corpus} art. ${c.numero}` +
           `${c.effetLe ? `, effet le ${c.effetLe}` : ", date d'effet non établie"}` +
-          `${c.aVenir ? " (À VENIR : pas encore applicable au jour demandé)" : ""} : « ${court(c.phrase)} »`,
+          `${c.aVenir ? " (À VENIR : pas encore applicable au jour demandé)" : ""} : « ${court(c.phrase)} »` +
+          (c.memeAnnee
+            ? ". L'édition peut avoir manqué ce changement : si son texte dit encore l'ancienne règle, ce changement l'emporte à partir de sa date d'effet."
+            : ""),
       );
     lignes.push(...suitesEnClair(p.lecture.suites ?? []));
     if (p.lecture.notes.length > 0)

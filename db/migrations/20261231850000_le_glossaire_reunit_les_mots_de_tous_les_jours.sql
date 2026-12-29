@@ -33,6 +33,7 @@ insert into legal.glossaire (jurisdiction, terme_fr, termes_fr, termes_ar) value
   ('TN', 'promoteur immobilier', array['promotion immobilière'], array['الباعثين العقاريين', 'الباعث العقاري', 'البعث العقاري']),
   ('TN', 'salarié', array['employé'], array['الأجراء']),
   ('TN', 'succession', array['héritage', 'mutation par décès'], array['التركة', 'الإرث']),
+  ('TN', 'impôt sur la fortune', array['impôt sur la fortune immobilière', 'impôt sur le patrimoine'], array['الضريبة على الثروة', 'الضريبة على الثروة العقارية']),
   ('TN', 'voiture de tourisme', array['véhicule de tourisme', 'voiture particulière'], array['السيارات السياحية']),
   ('TN', 'associé', array['actionnaire'], array['الشركاء', 'المساهمين']),
   ('TN', 'matricule fiscal', array['identifiant fiscal'], array['المعرف الجبائي']),
