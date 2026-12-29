@@ -19,6 +19,8 @@ import { fileURLToPath } from "node:url";
 
 import type pg from "pg";
 
+import { facturation } from "../depots/facturation.ts";
+
 import { ADMIN, aBlanc, enPersonne, passer, pool } from "./decor-d-avance.ts";
 import { enTour, refus, uneFactureEmise } from "./decor-d-un-avoir.ts";
 import { sansLaGarde } from "./decor-de-garde-levee.ts";
@@ -654,6 +656,25 @@ describe("un avoir se fait à la tour", { skip: !ADMIN }, () => {
             e.code === "23514" && e.constraint === "reglages_avoirs_double_validation_sans_ecran",
         );
       });
+    });
+  });
+
+  it("le client retrouve dans ses factures l'avoir émis à son nom", async () => {
+    await aBlanc(async (db) => {
+      const { s, pme, facture } = await uneFactureEmise(db);
+      const a = await emettre(db, s.operateur, facture.id, RAISON);
+      await enPersonne(db, pme.titulaire);
+      const miennes = await facturation.mesFactures(db);
+      const detail = await facturation.factureDetail(db, facture.id);
+      await db.query("reset role");
+      assert.ok(
+        miennes.some((f) => f["numero"] === facture.numero && f["etat"] === "annulee"),
+        "la facture se lit annulée",
+      );
+      assert.ok(
+        JSON.stringify([miennes, detail]).includes(a.numero),
+        "l'avoir qui l'annule se lit aussi, par son numéro",
+      );
     });
   });
 });
