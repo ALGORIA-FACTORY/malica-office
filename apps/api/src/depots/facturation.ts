@@ -797,12 +797,14 @@ export const facturation = {
     return rows[0]?.r ?? null;
   },
 
-  /** Ce qui est en pause pour l'appelant au terme d'un package offert : la société, sa place, ou rien. */
+  /**
+   * Ce qui est en pause pour l'appelant : la société ou sa place, au terme d'un package offert, ou parce
+   * qu'elle attend d'être payée (`*_a_payer`) ; `null` quand rien ne l'est.
+   */
   async maPause(db: Requete, tenantId: string) {
-    const { rows } = await db.query<{ r: "societe" | "place" | null }>(
-      `select public.ma_pause($1) as r`,
-      [tenantId],
-    );
+    const { rows } = await db.query<{ r: string | null }>(`select public.ma_pause($1) as r`, [
+      tenantId,
+    ]);
     return rows[0]?.r ?? null;
   },
 
@@ -1030,6 +1032,18 @@ export const facturation = {
       [licenceId],
     );
     return lirePaiement(db, rows[0]!.r.paiement_id);
+  },
+
+  /**
+   * Le paiement à montrer quand la page de paiement s'ouvre : le même, ou celui qui porte le prix du
+   * jour. Un lien encore ouvert et un paiement réglé ne bougent pas.
+   */
+  async paiementAJour(db: Requete, paiementId: string) {
+    const { rows } = await db.query<{ paiement_id: string }>(
+      `select public.paiement_a_jour($1) as paiement_id`,
+      [paiementId],
+    );
+    return rows[0]!;
   },
 
   async mesPaiements(db: Requete) {

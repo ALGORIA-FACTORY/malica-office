@@ -96,12 +96,12 @@ async function nbFactures(db: pg.PoolClient, licence: string): Promise<number> {
   );
 }
 
-/** Le robot passe `jour` (rien ne naît avant le paiement), puis la PME paie ce qu'il rend dû. */
+/** Le robot passe `jour` (rien ne naît avant le paiement), puis la PME paie ce jour-là ce qu'il rend dû. */
 async function tour(db: pg.PoolClient, licence: string, jour: string): Promise<void> {
   const avant = await nbFactures(db, licence);
   await passer(db, jour);
   assert.equal(await nbFactures(db, licence), avant, `[${jour}] aucune facture avant le paiement`);
-  await payerLesDus(db);
+  await auJourDeLaPlateforme(db, jour, () => payerLesDus(db));
 }
 
 interface Couverture {
