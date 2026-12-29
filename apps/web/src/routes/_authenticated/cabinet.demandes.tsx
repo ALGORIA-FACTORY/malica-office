@@ -25,6 +25,7 @@ import { prioriteDe } from "@/lib/file-cabinet";
 import { office } from "@/verticals/malica-office/composition";
 
 export const Route = createFileRoute("/_authenticated/cabinet/demandes")({
+  staticData: { titre: "cab.nav.demandes" },
   component: DemandesDesSocietes,
 });
 

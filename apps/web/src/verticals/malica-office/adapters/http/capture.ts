@@ -50,7 +50,12 @@ import type { CircuitInterne, SuiviDEnvoi } from "@malica/socle/statut-d-envoi";
 import type { VueDeLaLecture } from "@malica/socle/vue-de-la-lecture";
 import { entetesDuSuivi, suiviDesArguments } from "@/lib/parcours/traces";
 import { transport } from "@/lib/transport";
-import { ErreurApi, REFUS_PIECE_INTROUVABLE } from "@/lib/transport/erreurs";
+import {
+  attenteDeLaReponse,
+  ErreurApi,
+  REFUS_PIECE_INTROUVABLE,
+  traceDeLaReponse,
+} from "@/lib/transport/erreurs";
 import { appeler } from "./rpc";
 
 /** Le 404 des routes de pièce quand la pièce n'est pas (ou plus) visible — `apps/api/src/stockage.ts`. */
@@ -264,7 +269,12 @@ export function creerCaptureHttp(): CaptureRepository {
       });
       if (!depot.ok) {
         const corps = (await depot.json().catch(() => null)) as { erreur?: string } | null;
-        throw new ErreurApi(corps?.erreur ?? "dépôt du fichier impossible", depot.status);
+        throw new ErreurApi(
+          corps?.erreur ?? "dépôt du fichier impossible",
+          depot.status,
+          traceDeLaReponse(depot),
+          attenteDeLaReponse(depot),
+        );
       }
     },
 

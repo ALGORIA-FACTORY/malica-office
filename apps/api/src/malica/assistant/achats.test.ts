@@ -52,6 +52,7 @@ const TOTAUX = [
 function contexte(
   pieces = PIECES,
   totaux: typeof TOTAUX = TOTAUX,
+  horsDesSommes: Array<{ id: string; avoir: boolean; doublon: boolean }> = [],
 ): { ctx: ContexteDesOutils; appels: string[] } {
   const appels: string[] = [];
   const api: AppelApi = {
@@ -76,6 +77,7 @@ function contexte(
             ],
           },
         ] as T;
+      if (nom === "capture.piecesHorsDesSommes") return horsDesSommes as T;
       if (nom === "referentiel.classesDeComptes")
         return [
           { prefix: "6", nature: "charge" },
@@ -281,6 +283,53 @@ describe("evolution_mensuelle", () => {
     assert.match(r.sources[0]!.texte, /ne donne aucun montant/);
     assert.equal(r.visuels, undefined);
     assert.equal((await executerOutil(ctx, "evolution_mensuelle", { mois: 99 })).ok, false);
+  });
+});
+
+describe("l'avoir, le double et le reçu joint restent hors des sommes, et se disent", () => {
+  const facture = piece("Alpha", "1190.000", "2026-11-02");
+  const double = piece("Alpha", "1190.000", "2026-11-02");
+  const avoir = piece("Alpha", "119.000", "2026-11-03");
+  const recu = { ...piece("Alpha", "1190.000", "2026-11-04"), accompagne: true };
+  const dossier = () =>
+    contexte([facture, double, avoir, recu], TOTAUX, [
+      { id: double.id, avoir: false, doublon: true },
+      { id: avoir.id, avoir: true, doublon: false },
+    ]);
+  const ECARTS =
+    /1 avoir, ni compté ni retranché ici ; 1 en double ; 1 qui accompagne une autre pièce \(reçu, ticket\)/;
+
+  async function dire(ctx: ContexteDesOutils, outil: string): Promise<string> {
+    const r = await executerOutil(ctx, outil, {});
+    if (!r.ok) throw new Error(r.erreur);
+    return r.sources[0]!.texte.replace(/\s/g, " ");
+  }
+
+  it("par fournisseur", async () => {
+    const { ctx, appels } = dossier();
+    const t = await dire(ctx, "achats_par_fournisseur");
+    assert.match(t, /Factures d'achat comptées : 1\./);
+    assert.match(t, /Total des achats comptés : 1 190,000 TND/);
+    assert.match(t, ECARTS);
+    for (const a of appels)
+      assert.ok(LECTURES_DES_OUTILS.has(a), `${a} n'est pas une lecture déclarée`);
+  });
+
+  it("par mois", async () => {
+    const t = await dire(dossier().ctx, "evolution_mensuelle");
+    assert.match(t, /Total des achats : 1 190,000 TND/);
+    assert.match(t, ECARTS);
+  });
+
+  it("d'une société à l'autre", async () => {
+    const { ctx } = dossier();
+    ctx.societes = [
+      { id: SOC_A, name: "Première", currency: "TND" },
+      { id: SOC_B, name: "Seconde", currency: "TND" },
+    ];
+    const t = await dire(ctx, "comparer_les_societes");
+    assert.match(t, /- Première : ventes 0,000 TND, achats 1 190,000 TND/);
+    assert.match(t, ECARTS);
   });
 });
 

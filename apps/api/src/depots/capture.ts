@@ -3688,6 +3688,27 @@ export const capture = {
   },
 
   /**
+   * Les avoirs et les doubles de ces sociétés, en une requête et sans borne : ce que « Parler à
+   * Malica » laisse hors de ses sommes. Seules les pièces marquées reviennent ; la liste des pièces
+   * ne porte pas ce calcul. Les mêmes règles que `reglementsDesFactures`, sous la même identité.
+   */
+  async piecesHorsDesSommes(
+    db: Requete,
+    tenantIds: string[],
+  ): Promise<Array<{ id: string; avoir: boolean; doublon: boolean }>> {
+    const { rows } = await db.query<{ id: string; avoir: boolean; doublon: boolean }>(
+      `with marquees as materialized (
+         select p.id, app.est_un_avoir(p.id) as avoir, p.doublon_de is not null as doublon
+           from capture.pieces p
+          where p.tenant_id = any($1::uuid[])
+            and p.archivee_le is null and p.vis <> 'personnel')
+       select id, avoir, doublon from marquees where avoir or doublon`,
+      [idsDeSocietes(tenantIds)],
+    );
+    return rows;
+  },
+
+  /**
    * Où en est le règlement de PLUSIEURS factures, d'un seul appel : ce que « Parler à Malica » lit
    * pour dire les impayés. Pour chacune, le solde de la base (`app.solde_de_la_piece`, celui de la
    * fiche), ses règlements vivants, l'échéance et le client lus. Rien n'est jugé ici : l'état se

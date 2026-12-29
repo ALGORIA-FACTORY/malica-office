@@ -274,9 +274,14 @@ export const en: Dict = {
   "pme.home.ech.groupe": "{count} filings",
   "pme.home.ech.groupe#one": "One filing",
   "pme.home.ech.groupe#other": "{count} filings",
-  "pme.home.abo.ligne": "{reste} / {droit} reads left · {occupes} / {inclus} users",
+  "pme.home.abo.ligne": "{reste} / {droit} reads left · {utilisateurs}",
+  "pme.home.abo.utilisateurs": "{occupes} / {inclus} users",
+  "pme.home.abo.utilisateurs#one": "{occupes} / {inclus} user",
+  "pme.home.abo.utilisateurs#other": "{occupes} / {inclus} users",
   "pme.dossier.kicker": "Folder",
-  "pme.dossier.avancement": "{fait} / {total} taken in charge",
+  "pme.dossier.avancement": "{fait} / {count} taken in charge",
+  "pme.dossier.avancement#one": "{fait} / {count} taken in charge",
+  "pme.dossier.avancement#other": "{fait} / {count} taken in charge",
   "pme.dossier.verifier": "See the {count} documents waiting for you",
   "pme.dossier.verifier#one": "See the document waiting for you",
   "pme.dossier.verifier#other": "See the {count} documents waiting for you",
@@ -906,6 +911,7 @@ export const en: Dict = {
   "pme.vue.mois": "Month",
   "pme.tva.source":
     "Every amount comes from a document your accountant took in charge. I compute nothing I cannot cite.",
+  "titre.confidentialite": "Privacy policy",
   "meta.pme.description":
     "Photograph an invoice, read it with the source area cited, send it to your accountant and follow the period's VAT.",
   "meta.pme.titre": "SME space — Malica Office",
@@ -918,6 +924,7 @@ export const en: Dict = {
     "One document went out before I recorded the send date: it is in no month. To be sorted out with your accountant.",
   "pme.tva.sansDate#other":
     "{count} documents went out before I recorded the send date: they are in no month. To be sorted out with your accountant.",
+  "pme.tva.titre": "Your VAT",
   "pme.tva.period": "Period",
   "pme.tva.collectee": "Output VAT",
   "pme.tva.deductible": "Input VAT",
@@ -1623,6 +1630,8 @@ export const en: Dict = {
   "pme.assistant.arret":
     "I can't answer right now: this month's assistant budget has been reached. The Malica team has been notified; your documents and file remain available.",
   "pme.assistant.interrompue": "My answer was interrupted. Ask again if it seems incomplete.",
+  "pme.assistant.coupee":
+    "My answer was too long and stops here. Ask a narrower question, about one month or one supplier for example.",
   "pme.assistant.reprise": "The connection dropped: I am fetching my answer…",
   "pme.assistant.indisponible": "I couldn't answer right now. Please try again in a moment.",
   "pme.assistant.nonVerifie": "_(unverified)_",
@@ -1733,7 +1742,9 @@ export const en: Dict = {
   "pme.bloc.mois.source": "Totals incl. tax of invoices read · documents counted: {n}",
   "pme.bloc.trier": "Sort by {colonne}",
   "pme.bloc.pieces.voir": "See the documents of {ligne}",
-  "pme.bloc.pieces.plus": "… and {n} more",
+  "pme.bloc.pieces.plus": "… and {count} more",
+  "pme.bloc.pieces.plus#one": "… and 1 more",
+  "pme.bloc.pieces.plus#other": "… and {count} more",
   "pme.assistant.outil.achats_par_fournisseur": "Grouping your purchases by supplier…",
   "pme.bloc.achats.titre": "Purchases by supplier",
   "pme.bloc.achats.fournisseur": "Supplier",
@@ -2285,6 +2296,8 @@ export const en: Dict = {
   "cab.echeances.title": "Deadlines",
   "cab.echeances.empty": "No deadline derived from the pack yet.",
   "cab.echeances.voirSuite": "See the next {count} deadlines, through {date}",
+  "cab.echeances.voirSuite#one": "See the next deadline, on {date}",
+  "cab.echeances.voirSuite#other": "See the next {count} deadlines, through {date}",
   "cab.echeances.reduire": "Show only what is due soon",
   "cab.echeances.kpi.total": "Deadlines",
   "cab.echeances.kpi.late": "Overdue",
@@ -3026,6 +3039,8 @@ export const en: Dict = {
     "Net paid plus withholding does not equal the gross amount settled.",
   "refus.ecriture.reglement_hors_paiement":
     "This payment entry does not match its payment: journal, cash account, third party or amount.",
+  "refus.ecriture.reglement_perime":
+    "The payment changed since this entry was proposed. Propose the entry again.",
   "refus.ecriture.deja_inscrite":
     "This document already has a recorded entry: a second one would count it twice.",
   "cab.ecriture.malica_propose": "Malica suggests",
@@ -3044,6 +3059,8 @@ export const en: Dict = {
   "cab.ecriture.doublon.comparer": "See the other document",
   "cab.notif.a_traiter": "To handle",
   "cab.notif.infos.voir": "Show {count} updates",
+  "cab.notif.infos.voir#one": "Show the update",
+  "cab.notif.infos.voir#other": "Show {count} updates",
   "cab.notif.infos.masquer": "Hide updates",
   "cab.review.contenu": "What this document holds",
   "cab.review.contenu.articles": "Invoice detail",
@@ -3326,6 +3343,12 @@ export const en: Dict = {
     "An export for this company is already being prepared. Try again in a moment.",
   "refus.export.originaux_absents":
     "None of these documents has a readable original: nothing was exported.",
+  "refus.bibliotheque.dossier_volumineux":
+    "This file has more than {max} documents. Choose a month.",
+  "refus.bibliotheque.mois_volumineux":
+    "This month has more than {max} documents for this client. Open a single client and choose fewer documents at a time.",
+  "refus.bibliotheque.choix_volumineux":
+    "With the linked documents, your selection exceeds {max} documents. Choose fewer documents.",
   "refus.export.reglage_absent":
     "The export limits are not set yet: exporting is not available for now.",
   "refus.place.offre_pleine":
@@ -3489,6 +3512,8 @@ export const en: Dict = {
     "The year-end date is not entered on the client’s tax record: enter it first.",
   "refus.journal.role_absent":
     "The reference data does not say which journal this operation goes to ({role}): complete the pack before recording it.",
+  "refus.immo.categorie_fermee":
+    "This fixed asset category is no longer in force. Choose another one.",
   "refus.immo.bien_constate":
     "Asset “{bien}” already has a recorded depreciation, impairment or disposal: its value, life, method and in-service date can no longer be changed. Only the label and condition remain open.",
   "refus.stocks.article_sans_categorie":
@@ -4106,7 +4131,10 @@ export const en: Dict = {
   "pme.echeances.voice.late": "{count} overdue deadlines.",
   "pme.echeances.voice.late#one": "{count} overdue deadline.",
   "pme.echeances.voice.late#other": "{count} overdue deadlines.",
-  "pme.echeances.voice.next": "Next: {label}, in {days} days.",
+  "pme.echeances.voice.next": "Next: {label}, in {count} days.",
+  "pme.echeances.voice.next#one": "Next: {label}, tomorrow.",
+  "pme.echeances.voice.next#other": "Next: {label}, in {count} days.",
+  "pme.echeances.voice.next.aujourdhui": "Next: {label}, today.",
   "pme.echeances.empty": "No deadline to display.",
   "pme.echeances.sous.deposee": "Filed by your accountant.",
   "pme.echeances.sous.retard": "{count} days late. Action required.",
@@ -4464,7 +4492,9 @@ export const en: Dict = {
   "cab.prop.masse.pieces": "Documents",
   "cab.prop.masse.debit": "Debit",
   "cab.prop.masse.credit": "Credit",
-  "cab.prop.masse.equilibre": "Balance — {n} selected",
+  "cab.prop.masse.equilibre": "Balance — {count} selected",
+  "cab.prop.masse.equilibre#one": "Balance — {count} selected",
+  "cab.prop.masse.equilibre#other": "Balance — {count} selected",
   "cab.prop.masse.listeTitre": "Documents in the lot",
   "cab.prop.masse.voir": "View",
   "cab.prop.force.titre": "Force the lot’s posting",
@@ -4592,7 +4622,7 @@ export const en: Dict = {
   "cab.hono.ligne.forfait": "Fee retainer",
   "cab.hono.ligne.forfait.couvre": "Fee retainer — {couverture}",
   "cab.hono.nouvelle.mandat":
-    "{mode} mandate, {frequence} billing, payment at {delai} days: the retainer line comes from the mandate, keep it or not.",
+    "{mode} mandate, {frequence} billing, payment term in days: {delai}. The retainer line comes from the mandate, keep it or not.",
   "cab.hono.nouvelle.sansMandat":
     "This client has no fee mandate: the due date will be the issue date.",
   "cab.hono.nouvelle.creer": "Create the draft",
@@ -7535,7 +7565,7 @@ export const en: Dict = {
   "cab.cli.ouvrir": "Open",
   "cab.cli.choisir": "Select {client}",
   "cab.cli.groupe.proprietaire": "main owner",
-  "cab.cli.groupe.detail": "{offre} · {societes} companies · extra seats {places}",
+  "cab.cli.groupe.detail": "{offre} · {societes} · extra seats {places}",
   "cab.cli.mandat.demande": "mandate requested",
   "cab.cli.mandat.attenteSociete": "awaiting the company",
   "cab.cli.dir.present": "Joined",
@@ -7643,7 +7673,9 @@ export const en: Dict = {
   "cab.cli.abo.ton.gris": "None",
   "cab.cli.abo.choisir": "Choose the plan",
   "cab.cli.abo.prix": "{prix} excl. tax / month",
-  "cab.cli.abo.inclus": "+{places} seats · {lectures} reads",
+  "cab.cli.abo.inclus": "+{count} seats · {lectures} reads",
+  "cab.cli.abo.inclus#one": "+{count} seat · {lectures} reads",
+  "cab.cli.abo.inclus#other": "+{count} seats · {lectures} reads",
   "cab.cli.abo.effet.a_proposer":
     "Offered to the owner when they join; it then starts on its own. Nothing billed before.",
   "cab.cli.abo.effet.attente": "The owner hasn't joined yet: the plan waits, nothing is billed.",
@@ -8303,7 +8335,9 @@ export const en: Dict = {
   "cab.ind.desPropositions": "{pct}% of proposals",
   "cab.ind.delai.ctx": "from reading to booking",
   "cab.ind.prouvees": "Proven by the engine",
-  "cab.ind.prouvees.ctx": "{n} of {total} documents judged",
+  "cab.ind.prouvees.ctx": "{n} of {count} documents judged",
+  "cab.ind.prouvees.ctx#one": "{n} of {count} document judged",
+  "cab.ind.prouvees.ctx#other": "{n} of {count} documents judged",
   "cab.ind.demandes": "Pending requests",
   "cab.ind.demandes.ctx": "for you to decide",
   "cab.ind.recues": "Documents received",

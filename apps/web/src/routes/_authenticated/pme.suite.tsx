@@ -46,6 +46,7 @@ const OffreDeLArrivee = __COMMERCE__
   : null;
 
 export const Route = createFileRoute("/_authenticated/pme/suite")({
+  staticData: { titre: "pme.suite.telephone" },
   // L'étape vit dans l'adresse : la flèche y ramène à la même étape.
   validateSearch: (s: Record<string, unknown>): { etape: Etape } => ({
     etape: s["etape"] === "comptabilite" || s["etape"] === "telephone" ? s["etape"] : "forfait",

@@ -104,9 +104,9 @@ import { direUnRefus, texteDeLErreur } from "@/lib/erreur-lisible";
 import { estUnIdentifiant } from "@/lib/identifiant";
 
 export const Route = createFileRoute("/_authenticated/cabinet/piece/$pieceId")({
+  staticData: { titre: "cab.review.document" },
   head: () => ({
     meta: [
-      { title: "Revue d'une pièce — Malica Office" },
       {
         name: "description",
         content:

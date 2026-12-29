@@ -37,9 +37,9 @@ import type {
 import { LignesEditables } from "@/components/malica/lignes-d-honoraires";
 
 export const Route = createFileRoute("/_authenticated/cabinet/facture/$factureId")({
+  staticData: { titre: "cab.hono.facture.entete" },
   head: () => ({
     meta: [
-      { title: "Facture d'honoraires — Malica Office" },
       {
         name: "description",
         content:

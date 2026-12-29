@@ -93,9 +93,9 @@ const GardeDAbonnement = __COMMERCE__
   : null;
 
 export const Route = createFileRoute("/_authenticated/pme")({
+  staticData: { titre: "pme.nav.home" },
   head: () => ({
     meta: [
-      { title: libelleHorsArbre("meta.pme.titre") },
       { name: "description", content: libelleHorsArbre("meta.pme.description") },
       { property: "og:title", content: libelleHorsArbre("meta.pme.titre") },
       { property: "og:description", content: libelleHorsArbre("meta.pme.og") },

@@ -62,6 +62,12 @@ export function tvaDuMois(
   };
 }
 
+/** Une échéance attend un geste : elle n'est pas faite, ou sa déclaration déposée est à revoir. */
+export const attendUnGeste = (e: {
+  status: string;
+  tvaARevoir?: Echeance["tvaARevoir"];
+}): boolean => e.status !== "fait" || Boolean(e.tvaARevoir);
+
 /**
  * Les échéances de TVA à montrer, une par mois : celles de l'année, celles qui attendent encore un
  * geste, et le mois qui vient. Un mois au calendrier sous deux formes garde celle qui est déposée.
@@ -76,8 +82,7 @@ export function moisDeTva(
   for (const e of echeances) {
     const mois = e.period;
     if (!e.estTva || !mois || !/^\d{4}-\d{2}$/.test(mois) || mois > suivant) continue;
-    const attend = e.status !== "fait" || e.tvaARevoir !== null;
-    if (mois.slice(0, 4) !== periode.slice(0, 4) && !attend) continue;
+    if (mois.slice(0, 4) !== periode.slice(0, 4) && !attendUnGeste(e)) continue;
     if (parMois.get(mois)?.status !== "fait") parMois.set(mois, { ...e, period: mois });
   }
   return [...parMois.values()].sort((a, b) => a.period.localeCompare(b.period));

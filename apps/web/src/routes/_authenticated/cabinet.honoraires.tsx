@@ -35,6 +35,7 @@ const VUES: ReadonlyArray<{ cle: Vue; libelle: MessageKey }> = [
 ];
 
 export const Route = createFileRoute("/_authenticated/cabinet/honoraires")({
+  staticData: { titre: "cab.nav.honoraires" },
   validateSearch: (s: Record<string, unknown>): { vue?: Vue } =>
     VUES.some((v) => v.cle === s["vue"]) ? { vue: s["vue"] as Vue } : {},
   component: Honoraires,

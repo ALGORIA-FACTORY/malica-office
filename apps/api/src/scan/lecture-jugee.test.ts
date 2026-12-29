@@ -260,6 +260,9 @@ describe("3B — la lecture journalisée, la pièce jugée", { skip: !BASE_CONFI
       contentType: "application/pdf",
       pageCount: 1,
     })) as { id: string };
-    await assert.rejects(rpc("capture", "analyser", p.id), /pas encore été lue/);
+    await assert.rejects(
+      rpc("capture", "analyser", p.id),
+      /^Error: refus\.relecture\.sans_lecture$/,
+    );
   });
 });

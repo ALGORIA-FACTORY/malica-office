@@ -15,18 +15,23 @@ import policesCss from "../polices.css?url";
 import appCss from "../styles.css?url";
 import { coque, estNatif, versionClient } from "@/capabilities/coque";
 import { ecouterLInvitationAInstaller } from "@/capabilities/installation-pwa";
+import { useBoutonRetour } from "@/hooks/use-bouton-retour";
 import { COULEUR_DE_FOND, useApparence } from "@/components/malica/apparence";
 import { GardeDeVersion } from "@/components/malica/mise-a-jour-requise";
 import { VerrouDeLApp } from "@/components/malica/verrou-de-l-app";
 import { LienDEvitement } from "@/components/malica/lien-d-evitement";
 import { useLienDApp } from "@/hooks/use-lien-d-app";
 import { I18nProvider } from "@/i18n";
+import { libelleHorsArbre } from "@/i18n/dictionnaires";
+import { titreDeLaPage, useTitreDeLaPage } from "@/i18n/titre-de-la-page";
 import { SECOURS, type LangueDeSecours } from "@/lib/error-page";
 import { installerJournalAtelier, noterAuJournal } from "@/lib/journal-atelier";
 import { rapporterPlantage } from "@/lib/rapport-plantage";
 import { fermerLaDerniereSuperposition } from "@/lib/superpositions";
 import { CANAL, demarrerLaTelemetrie, MISE_A_JOUR_EN_VOL } from "@/lib/telemetrie";
+import { auRetour } from "@/lib/au-retour";
 import { oublierLeCache } from "@/lib/cache-de-l-appareil";
+import { transport } from "@/lib/transport";
 import { ecouterLaDeconnexion } from "@/lib/transport/etat";
 
 /*
@@ -87,16 +92,19 @@ const INTROUVABLE = {
     titre: "Cette page n'existe pas.",
     corps: "L'adresse est peut-être ancienne, ou mal recopiée.",
     accueil: "Revenir à l'accueil",
+    ouverture: "Ouverture de Malica Office…",
   },
   en: {
     titre: "This page does not exist.",
     corps: "The address may be old, or mistyped.",
     accueil: "Back home",
+    ouverture: "Opening Malica Office…",
   },
   ar: {
     titre: "هذه الصفحة غير موجودة.",
     corps: "ربما يكون العنوان قديمًا أو منسوخًا بشكل خاطئ.",
     accueil: "العودة إلى الرئيسية",
+    ouverture: "جارٍ فتح Malica Office…",
   },
 } as const;
 
@@ -112,7 +120,7 @@ function NotFoundComponent() {
   if (path === "/index") {
     return (
       <div className="grid min-h-screen place-items-center bg-background px-4 text-foreground">
-        <p className="text-sm text-muted-foreground">Ouverture de Malica Office…</p>
+        <p className="text-sm text-muted-foreground">{INTROUVABLE[langue].ouverture}</p>
       </div>
     );
   }
@@ -225,13 +233,13 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  head: () => ({
+  head: ({ matches }) => ({
     meta: [
       { charSet: "utf-8" },
       // `viewport-fit=cover` : l'écran va jusqu'aux bords, et la zone sûre —
       // la barre de gestes d'Android — se gère par `env(safe-area-inset-*)`.
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
-      { title: "Malica Office" },
+      { title: titreDeLaPage(matches, libelleHorsArbre) },
       {
         name: "description",
         content:
@@ -329,6 +337,12 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+/** Sous le fournisseur de traductions : le titre suit la langue affichée. */
+function TitreDeLOnglet() {
+  useTitreDeLaPage();
+  return null;
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
@@ -369,25 +383,10 @@ function RootComponent() {
     [queryClient, router],
   );
 
-  /*
-   * Le bouton retour d'Android : d'abord ce qui est ouvert par-dessus, puis
-   * l'historique, puis — depuis un accueil — quitter. Sans cet auditeur, la
-   * coque reculait à travers les superpositions et sortait de la pièce.
-   */
-  useEffect(
-    () =>
-      coque().app.surBoutonRetour(() => {
-        if (fermerLaDerniereSuperposition()) return;
-        if (router.history.canGoBack()) {
-          router.history.back();
-          return;
-        }
-        const chemin = router.state.location.pathname;
-        if (chemin === "/pme" || chemin === "/office" || chemin === "/") coque().app.quitter();
-        else void router.navigate({ to: "/pme", replace: true });
-      }),
-    [router],
-  );
+  // Une déconnexion que le serveur n'a pas encore confirmée se redit d'elle-même.
+  useEffect(() => auRetour(() => void transport().reprendreLesFermetures()), []);
+
+  useBoutonRetour();
 
   useLienDApp();
 
@@ -432,6 +431,7 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <I18nProvider>
+        <TitreDeLOnglet />
         {/* Le premier arrêt de chaque page : passer la navigation (recette H-10). */}
         <LienDEvitement />
         <GardeDeVersion>

@@ -264,7 +264,7 @@ export function OngletAbonnement({
                   </span>
                   <span className="text-[11px] text-muted-foreground">
                     {t("cab.cli.abo.inclus", {
-                      places: o.sieges_inclus,
+                      count: o.sieges_inclus,
                       lectures: o.lectures_par_organisation,
                     })}
                   </span>

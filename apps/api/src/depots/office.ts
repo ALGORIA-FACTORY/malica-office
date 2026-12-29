@@ -61,6 +61,7 @@ import { rejugerALOuverture, rejugerLesPieces, type BilanDuRejeu } from "../scan
 
 import { dec } from "./decimal.ts";
 import { extraitsEnDeviseDuDossier } from "./en-devise-du-dossier.ts";
+import { refusMetier } from "./refus-metier.ts";
 import { avecLesMontantsCorriges } from "./tva-des-montants-corriges.ts";
 import {
   declarationsDeTva,
@@ -109,11 +110,6 @@ function parEcriture(lignes: Record<string, unknown>[]): Map<string, Ligne[]> {
     carte.set(cle, liste);
   }
   return carte;
-}
-
-/** Un refus métier, rendu comme tel au client (22023), jamais comme une panne. */
-function refusMetier(message: string): Error {
-  return Object.assign(new Error(message), { code: "22023" });
 }
 
 /** La facture identique déjà prise en charge dans le dossier, s'il y en a une. */
@@ -1544,9 +1540,7 @@ export const office = {
           attendues,
         )
       )
-        throw refusMetier(
-          "Cette proposition de règlement ne correspond plus aux faits : proposez-la à nouveau.",
-        );
+        throw refusMetier("refus.ecriture.reglement_perime");
     }
     await db.query(`select public.socle_ecriture_book($1)`, [ecritureId]);
   },

@@ -13,41 +13,40 @@
 
 import { EchecAuth, type AuthPort, type Compte } from "@malica/socle/ports/auth";
 import { transport } from "@/lib/transport";
-import { ErreurReseau } from "@/lib/transport/erreurs";
+import { attenteDeLaReponse, ErreurReseau } from "@/lib/transport/erreurs";
 import { ecouterLaDeconnexion } from "@/lib/transport/etat";
 
-async function appeler(
+/**
+ * Le transport ne rejette que sur un échec réseau ou une version dépassée : ni
+ * l'un ni l'autre n'est un refus d'authentification.
+ */
+function direLEchec(erreur: unknown): never {
+  if (erreur instanceof ErreurReseau) {
+    throw new EchecAuth("reseau", "service d'authentification injoignable");
+  }
+  throw erreur;
+}
+
+function appeler(
   chemin: string,
   options: { methode: "GET" | "POST"; corps?: unknown },
 ): Promise<Response> {
-  try {
-    return await transport().appeler(chemin, {
+  return transport()
+    .appeler(chemin, {
       method: options.methode,
       headers: options.corps ? { "Content-Type": "application/json" } : {},
       ...(options.corps ? { body: JSON.stringify(options.corps) } : {}),
-    });
-  } catch (erreur) {
-    // Le transport ne rejette que sur un échec réseau ou une version dépassée :
-    // ni l'un ni l'autre n'est un refus d'authentification.
-    if (erreur instanceof ErreurReseau) {
-      throw new EchecAuth("reseau", "service d'authentification injoignable");
-    }
-    throw erreur;
-  }
+    })
+    .catch(direLEchec);
 }
 
 /**
- * Trop d'essais (429) : ni une panne, ni des identifiants faux (A-02). Le délai
- * vient de `Retry-After`, en secondes ; illisible, il reste inconnu.
+ * Trop d'essais (429) : ni une panne, ni des identifiants faux (A-02), avec le
+ * délai que le serveur demande.
  */
 function refuserSiTropDEssais(reponse: Response): void {
   if (reponse.status !== 429) return;
-  const attente = Number.parseInt(reponse.headers.get("Retry-After") ?? "", 10);
-  throw new EchecAuth(
-    "trop_d_essais",
-    "trop d'essais",
-    Number.isFinite(attente) && attente > 0 ? attente : null,
-  );
+  throw new EchecAuth("trop_d_essais", "trop d'essais", attenteDeLaReponse(reponse));
 }
 
 interface SessionOuverte {
@@ -59,7 +58,7 @@ interface SessionOuverte {
 async function retenir(reponse: Response): Promise<Compte> {
   const session = (await reponse.json()) as SessionOuverte;
   await transport().retenirLaSession(session.jeton, session.jetonRafraichissement);
-  connaitre(session.utilisateur);
+  changerDeCompte(session.utilisateur);
   return session.utilisateur;
 }
 
@@ -82,9 +81,17 @@ async function retenir(reponse: Response): Promise<Compte> {
 const FRAICHE_MS = 5 * 60_000;
 let connue: { compte: Compte; le: number } | null = null;
 let enVol: Promise<Compte | null> | null = null;
+/** Change à chaque connexion et déconnexion : une lecture partie avant ne dit plus rien. */
+let tour = 0;
 
 function connaitre(compte: Compte | null) {
   connue = compte ? { compte, le: Date.now() } : null;
+}
+
+function changerDeCompte(compte: Compte | null) {
+  tour += 1;
+  enVol = null;
+  connaitre(compte);
 }
 
 // Toute fin de session passe par le même signal — le bouton « Se
@@ -92,8 +99,13 @@ function connaitre(compte: Compte | null) {
 // le compte gardé en mémoire s'oublie avec elle, sans quoi la page de
 // connexion le reprendrait et renverrait à l'intérieur (relu par Codex, #309).
 ecouterLaDeconnexion(() => {
-  connaitre(null);
+  changerDeCompte(null);
 });
+
+/** L'identifiant du compte ouvert, sans rien attendre : la file hors ligne le relit à chaque pas. */
+export function compteConnu(): string | null {
+  return connue?.compte.id ?? null;
+}
 
 /** La session a pris fin ailleurs : l'écran retourne à la connexion. */
 export const SESSION_PERDUE = "malica:session-perdue";
@@ -104,8 +116,10 @@ async function lireLaSession(): Promise<Compte | null> {
   // réobtient contre le jeton long, en un aller-retour, et c'est déjà la
   // réponse. Sans jeton long, il n'y a pas de session — inutile de demander.
   const t = transport();
+  // Navigateur : la personne s'est déconnectée, le serveur ne l'a pas encore su.
+  if (await t.sessionFermee()) return null;
   if (!t.porteUnJeton() && (await t.jetonLong())) {
-    return t.reprendreLaSession();
+    return t.reprendreLaSession().catch(direLEchec);
   }
   const reponse = await appeler("/auth/session", { methode: "GET" });
   if (reponse.status === 401) return null;
@@ -114,40 +128,47 @@ async function lireLaSession(): Promise<Compte | null> {
   return utilisateur;
 }
 
+/** Plusieurs écrans qui demandent en même temps n'attendent qu'une réponse. */
+function lireUneFois(): Promise<Compte | null> {
+  if (enVol) return enVol;
+  const depart = tour;
+  const lecture = lireLaSession()
+    .then(
+      (compte) => {
+        // Une déconnexion ou une connexion pendant la lecture a le dernier mot.
+        if (depart !== tour) return connue?.compte ?? null;
+        connaitre(compte);
+        return compte;
+      },
+      (erreur: unknown) => {
+        if (depart !== tour) return connue?.compte ?? null;
+        throw erreur;
+      },
+    )
+    .finally(() => {
+      if (enVol === lecture) enVol = null;
+    });
+  enVol = lecture;
+  return lecture;
+}
+
 export function creerAuthHttp(): AuthPort {
   return {
     async session(): Promise<Compte | null> {
-      if (connue) {
-        if (Date.now() - connue.le > FRAICHE_MS && !enVol) {
-          const avant = connue.compte.id;
-          enVol = lireLaSession()
-            .then((compte) => {
-              // Une déconnexion pendant la relecture a déjà tout oublié.
-              if (connue?.compte.id !== avant) return compte;
-              connaitre(compte);
-              if (!compte && typeof window !== "undefined") {
-                window.dispatchEvent(new Event(SESSION_PERDUE));
-              }
-              return compte;
-            })
-            // Hors ligne : on garde ce qu'on sait, on relira plus tard.
-            .catch(() => connue?.compte ?? null)
-            .finally(() => {
-              enVol = null;
-            });
-        }
-        return connue.compte;
+      if (!connue) return lireUneFois();
+      const { compte, le } = connue;
+      if (Date.now() - le > FRAICHE_MS && !enVol) {
+        const depart = tour;
+        lireUneFois()
+          .then((relu) => {
+            if (!relu && depart === tour && typeof window !== "undefined") {
+              window.dispatchEvent(new Event(SESSION_PERDUE));
+            }
+          })
+          // Hors ligne : on garde ce qu'on sait, on relira plus tard.
+          .catch(() => undefined);
       }
-      // Plusieurs écrans qui demandent en même temps n'attendent qu'une réponse.
-      enVol ??= lireLaSession()
-        .then((compte) => {
-          connaitre(compte);
-          return compte;
-        })
-        .finally(() => {
-          enVol = null;
-        });
-      return enVol;
+      return compte;
     },
 
     async inscription(
@@ -180,15 +201,10 @@ export function creerAuthHttp(): AuthPort {
     },
 
     async deconnexion(): Promise<void> {
-      // Le jeton long part avec la demande : l'API le révoque, et une
-      // déconnexion sur un téléphone perdu compte alors pour quelque chose.
-      const jetonRafraichissement = await transport().jetonLong();
-      await appeler("/auth/deconnexion", {
-        methode: "POST",
-        ...(jetonRafraichissement ? { corps: { jetonRafraichissement } } : {}),
-      });
-      await transport().oublierLaSession();
-      connaitre(null);
+      // L'appareil oublie d'abord ; le serveur l'apprend dès qu'il répond, et
+      // une déconnexion sur un téléphone perdu compte alors pour quelque chose.
+      changerDeCompte(null);
+      await transport().fermerLaSession();
     },
 
     async motDePasseOublie(email: string): Promise<void> {

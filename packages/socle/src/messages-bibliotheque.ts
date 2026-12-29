@@ -43,7 +43,7 @@ export const frBibliotheque = {
   "cab.biblio.cancel": "Annuler",
   "cab.biblio.archiveHint":
     "L’archive contient les originaux, un index et les écritures avec leur statut. Les propositions restent identifiées comme telles.",
-  "cab.biblio.progress": "Préparation : {n} / {total} documents",
+  "cab.biblio.progress": "Préparation des documents : {n} / {total}",
   "cab.biblio.saved": "Archive téléchargée.",
   "cab.biblio.error": "Le téléchargement n’a pas abouti. Aucun dossier incomplet n’a été remis.",
   "cab.biblio.tooLarge":
@@ -183,7 +183,7 @@ export const frBibliotheque = {
   "cab.biblio.tout.periode": "Période",
   "cab.biblio.tout.compte": "{pieces} · {clients}",
   "cab.biblio.tout.vide": "Aucune pièce pour cette période.",
-  "cab.biblio.tout.progression": "{n} / {total} clients",
+  "cab.biblio.tout.progression": "Clients : {n} / {total}",
   "cab.biblio.tout.zip": "Télécharger le ZIP",
   "cab.biblio.tout.historique": "Logiciel › Historique →",
   "cab.biblio.deposer": "Déposer un document",

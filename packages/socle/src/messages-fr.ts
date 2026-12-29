@@ -275,9 +275,14 @@ export const fr = {
   "pme.home.ech.groupe": "{count} déclarations",
   "pme.home.ech.groupe#one": "Une déclaration",
   "pme.home.ech.groupe#other": "{count} déclarations",
-  "pme.home.abo.ligne": "{reste} / {droit} lectures restantes · {occupes} / {inclus} utilisateurs",
+  "pme.home.abo.ligne": "{reste} / {droit} lectures restantes · {utilisateurs}",
+  "pme.home.abo.utilisateurs": "{occupes} / {inclus} utilisateurs",
+  "pme.home.abo.utilisateurs#one": "{occupes} / {inclus} utilisateur",
+  "pme.home.abo.utilisateurs#other": "{occupes} / {inclus} utilisateurs",
   "pme.dossier.kicker": "Dossier",
-  "pme.dossier.avancement": "{fait} / {total} prises en charge",
+  "pme.dossier.avancement": "{fait} / {count} prises en charge",
+  "pme.dossier.avancement#one": "{fait} / {count} prise en charge",
+  "pme.dossier.avancement#other": "{fait} / {count} prises en charge",
   "pme.dossier.verifier": "Voir les {count} pièces qui vous attendent",
   "pme.dossier.verifier#one": "Voir la pièce qui vous attend",
   "pme.dossier.verifier#other": "Voir les {count} pièces qui vous attendent",
@@ -952,6 +957,7 @@ export const fr = {
   "pme.vue.mois": "Mois",
   "pme.tva.source":
     "Chaque montant vient d'une pièce que votre comptable a prise en charge. Je ne calcule rien que je ne puisse citer.",
+  "titre.confidentialite": "Politique de confidentialité",
   "meta.pme.description":
     "Photographiez une facture, lisez-la avec citation de la zone source, envoyez-la à votre comptable et suivez la TVA de la période.",
   "meta.pme.titre": "Espace PME — Malica Office",
@@ -964,6 +970,7 @@ export const fr = {
     "Une pièce est partie avant que je note la date d'envoi : elle n'est dans aucun mois. À reprendre avec votre comptable.",
   "pme.tva.sansDate#other":
     "{count} pièces sont parties avant que je note la date d'envoi : elles ne sont dans aucun mois. À reprendre avec votre comptable.",
+  "pme.tva.titre": "Votre TVA",
   "pme.tva.period": "Période",
   "pme.tva.collectee": "TVA collectée",
   "pme.tva.deductible": "TVA déductible",
@@ -1686,6 +1693,8 @@ export const fr = {
     "Je ne peux pas répondre pour l'instant : le budget du mois pour l'assistant est atteint. L'équipe Malica en est informée ; vos pièces et votre dossier restent accessibles.",
   "pme.assistant.interrompue":
     "Ma réponse a été interrompue. Reposez la question si elle vous semble incomplète.",
+  "pme.assistant.coupee":
+    "Ma réponse était trop longue : elle s'arrête ici. Posez une question plus précise, sur un mois ou un fournisseur par exemple.",
   "pme.assistant.reprise": "La connexion a été coupée : je récupère ma réponse…",
   "pme.assistant.indisponible": "Je n'ai pas pu répondre pour l'instant. Réessayez dans un moment.",
   "pme.assistant.nonVerifie": "_(non vérifié)_",
@@ -1797,7 +1806,9 @@ export const fr = {
   "pme.bloc.mois.source": "Totaux TTC des factures lues · pièces comptées : {n}",
   "pme.bloc.trier": "Trier par {colonne}",
   "pme.bloc.pieces.voir": "Voir les pièces de {ligne}",
-  "pme.bloc.pieces.plus": "… et {n} autres",
+  "pme.bloc.pieces.plus": "… et {count} autres",
+  "pme.bloc.pieces.plus#one": "… et une autre",
+  "pme.bloc.pieces.plus#other": "… et {count} autres",
   "pme.assistant.outil.achats_par_fournisseur": "Je regroupe vos achats par fournisseur…",
   "pme.bloc.achats.titre": "Achats par fournisseur",
   "pme.bloc.achats.fournisseur": "Fournisseur",
@@ -2359,6 +2370,8 @@ export const fr = {
   "cab.echeances.title": "Échéances",
   "cab.echeances.empty": "Aucune échéance dérivée du pack pour l'instant.",
   "cab.echeances.voirSuite": "Voir les {count} échéances suivantes, jusqu’au {date}",
+  "cab.echeances.voirSuite#one": "Voir l’échéance suivante, le {date}",
+  "cab.echeances.voirSuite#other": "Voir les {count} échéances suivantes, jusqu’au {date}",
   "cab.echeances.reduire": "Ne garder que ce qui presse",
   "cab.echeances.kpi.total": "Échéances",
   "cab.echeances.kpi.late": "En retard",
@@ -3119,6 +3132,8 @@ export const fr = {
   "refus.retenue.net_et_retenues": "Le net payé et les retenues ne font pas la part brute réglée.",
   "refus.ecriture.reglement_hors_paiement":
     "Cette écriture de règlement ne correspond pas à son paiement : journal, trésorerie, tiers ou montant.",
+  "refus.ecriture.reglement_perime":
+    "Le règlement a changé depuis cette proposition. Proposez l’écriture à nouveau.",
   "refus.ecriture.deja_inscrite":
     "Cette pièce porte déjà une écriture inscrite : une seconde la compterait deux fois.",
   "cab.ecriture.malica_propose": "Malica propose",
@@ -3137,6 +3152,8 @@ export const fr = {
   "cab.ecriture.doublon.comparer": "Voir l’autre pièce",
   "cab.notif.a_traiter": "À traiter",
   "cab.notif.infos.voir": "Voir les {count} informations",
+  "cab.notif.infos.voir#one": "Voir l’information",
+  "cab.notif.infos.voir#other": "Voir les {count} informations",
   "cab.notif.infos.masquer": "Masquer les informations",
   "cab.review.contenu": "Le dossier de cette pièce",
   "cab.review.contenu.articles": "Détail de la facture",
@@ -3427,6 +3444,12 @@ export const fr = {
     "Un export de cette société est déjà en préparation. Réessayez dans un instant.",
   "refus.export.originaux_absents":
     "Aucun original de ces pièces n'est lisible : rien n'a été exporté.",
+  "refus.bibliotheque.dossier_volumineux":
+    "Ce dossier compte plus de {max} pièces. Choisissez un mois.",
+  "refus.bibliotheque.mois_volumineux":
+    "Ce mois compte plus de {max} pièces pour ce client. Ouvrez un seul client et choisissez moins de pièces à la fois.",
+  "refus.bibliotheque.choix_volumineux":
+    "Avec les pièces liées, votre choix dépasse {max} pièces. Choisissez moins de pièces.",
   "refus.export.reglage_absent":
     "Les limites d'un export ne sont pas encore réglées : l'export n'est pas disponible pour l'instant.",
   "refus.place.offre_pleine":
@@ -3599,6 +3622,8 @@ export const fr = {
     "La date de clôture de l’exercice n’est pas saisie sur la fiche fiscale du dossier : saisissez-la d’abord.",
   "refus.journal.role_absent":
     "Le référentiel ne dit pas dans quel journal passe cette opération ({role}) : complétez le pack avant de la constater.",
+  "refus.immo.categorie_fermee":
+    "Cette catégorie d’immobilisation n’est plus en vigueur. Choisissez-en une autre.",
   "refus.immo.bien_constate":
     "Le bien « {bien} » a déjà une dotation, une dépréciation ou une cession constatée : sa valeur, sa durée, sa méthode et sa date de mise en service ne se modifient plus. Seuls le libellé et l’état restent ouverts.",
   "refus.stocks.article_sans_categorie":
@@ -4220,7 +4245,10 @@ export const fr = {
   "pme.echeances.voice.late": "{count} échéances dépassées.",
   "pme.echeances.voice.late#one": "{count} échéance dépassée.",
   "pme.echeances.voice.late#other": "{count} échéances dépassées.",
-  "pme.echeances.voice.next": "Prochaine : {label}, dans {days} jours.",
+  "pme.echeances.voice.next": "Prochaine : {label}, dans {count} jours.",
+  "pme.echeances.voice.next#one": "Prochaine : {label}, demain.",
+  "pme.echeances.voice.next#other": "Prochaine : {label}, dans {count} jours.",
+  "pme.echeances.voice.next.aujourdhui": "Prochaine : {label}, aujourd’hui.",
   "pme.echeances.empty": "Aucune échéance à afficher.",
   "pme.echeances.sous.deposee": "Déposée par votre comptable.",
   "pme.echeances.sous.retard": "En retard de {count} jours. À traiter.",
@@ -4583,7 +4611,9 @@ export const fr = {
   "cab.prop.masse.pieces": "Pièces",
   "cab.prop.masse.debit": "Débit",
   "cab.prop.masse.credit": "Crédit",
-  "cab.prop.masse.equilibre": "Équilibre — {n} retenues",
+  "cab.prop.masse.equilibre": "Équilibre — {count} retenues",
+  "cab.prop.masse.equilibre#one": "Équilibre — {count} retenue",
+  "cab.prop.masse.equilibre#other": "Équilibre — {count} retenues",
   "cab.prop.masse.listeTitre": "Les pièces du lot",
   "cab.prop.masse.voir": "Voir",
   "cab.prop.force.titre": "Forcer l’imputation du lot",
@@ -4711,7 +4741,7 @@ export const fr = {
   "cab.hono.ligne.forfait": "Forfait d’honoraires",
   "cab.hono.ligne.forfait.couvre": "Forfait d’honoraires — {couverture}",
   "cab.hono.nouvelle.mandat":
-    "Mandat {mode}, facturation {frequence}, paiement à {delai} jours : la ligne de forfait vient du mandat, vous la gardez ou non.",
+    "Mandat {mode}, facturation {frequence}, délai de paiement en jours : {delai}. La ligne de forfait vient du mandat, vous la gardez ou non.",
   "cab.hono.nouvelle.sansMandat":
     "Ce client n’a pas de mandat d’honoraires : l’échéance sera le jour de l’émission.",
   "cab.hono.nouvelle.creer": "Créer le brouillon",
@@ -7780,7 +7810,7 @@ export const fr = {
   "cab.cli.ouvrir": "Ouvrir",
   "cab.cli.choisir": "Choisir {client}",
   "cab.cli.groupe.proprietaire": "propriétaire principal",
-  "cab.cli.groupe.detail": "{offre} · {societes} sociétés · places en plus {places}",
+  "cab.cli.groupe.detail": "{offre} · {societes} · places en plus {places}",
   "cab.cli.mandat.demande": "mandat demandé",
   "cab.cli.mandat.attenteSociete": "en attente de la société",
   "cab.cli.dir.present": "A rejoint",
@@ -7892,7 +7922,9 @@ export const fr = {
   "cab.cli.abo.ton.gris": "Aucun",
   "cab.cli.abo.choisir": "Choisir l'offre",
   "cab.cli.abo.prix": "{prix} HT / mois",
-  "cab.cli.abo.inclus": "+{places} places · {lectures} lectures",
+  "cab.cli.abo.inclus": "+{count} places · {lectures} lectures",
+  "cab.cli.abo.inclus#one": "+{count} place · {lectures} lectures",
+  "cab.cli.abo.inclus#other": "+{count} places · {lectures} lectures",
   "cab.cli.abo.effet.a_proposer":
     "Proposée au dirigeant à son arrivée ; elle démarre alors d'elle-même. Rien n'est facturé avant.",
   "cab.cli.abo.effet.attente":
@@ -8566,7 +8598,9 @@ export const fr = {
   "cab.ind.desPropositions": "{pct} % des propositions",
   "cab.ind.delai.ctx": "de la lecture à la comptabilisation",
   "cab.ind.prouvees": "Prouvées par le moteur",
-  "cab.ind.prouvees.ctx": "{n} sur {total} pièces jugées",
+  "cab.ind.prouvees.ctx": "{n} sur {count} pièces jugées",
+  "cab.ind.prouvees.ctx#one": "{n} sur {count} pièce jugée",
+  "cab.ind.prouvees.ctx#other": "{n} sur {count} pièces jugées",
   "cab.ind.demandes": "Demandes en attente",
   "cab.ind.demandes.ctx": "à trancher par vous",
   "cab.ind.recues": "Pièces reçues",

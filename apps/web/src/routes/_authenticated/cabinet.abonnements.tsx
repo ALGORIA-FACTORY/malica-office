@@ -10,6 +10,7 @@ import { createFileRoute, lazyRouteComponent, redirect } from "@tanstack/react-r
 import { COMMERCE } from "@/capabilities/coque";
 
 export const Route = createFileRoute("/_authenticated/cabinet/abonnements")({
+  staticData: { titre: "cab.nav.abonnements" },
   beforeLoad: () => {
     if (!COMMERCE) throw redirect({ to: "/cabinet/clients" });
   },

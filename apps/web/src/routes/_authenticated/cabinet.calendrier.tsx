@@ -7,6 +7,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { CalendrierDuCabinet } from "@/components/malica/calendrier-du-cabinet";
 
 export const Route = createFileRoute("/_authenticated/cabinet/calendrier")({
+  staticData: { titre: "cab.echeances.calendrier" },
   component: Calendrier,
 });
 

@@ -50,9 +50,9 @@ import { office } from "@/verticals/malica-office/composition";
 import type { ParametrageRepository, ReglagesCabinet } from "@malica/socle/ports/repositories";
 
 export const Route = createFileRoute("/_authenticated/cabinet/reglages")({
+  staticData: { titre: "cab.nav.settings" },
   head: () => ({
     meta: [
-      { title: "Réglages de la comptabilité — Malica Office" },
       {
         name: "description",
         content:

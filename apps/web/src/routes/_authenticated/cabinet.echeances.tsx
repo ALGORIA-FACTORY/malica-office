@@ -47,9 +47,9 @@ import { office } from "@/verticals/malica-office/composition";
 import type { Echeance } from "@malica/socle/ports/repositories";
 
 export const Route = createFileRoute("/_authenticated/cabinet/echeances")({
+  staticData: { titre: "cab.nav.echeances" },
   head: () => ({
     meta: [
-      { title: "Échéances de la comptabilité — Malica Office" },
       {
         name: "description",
         content:

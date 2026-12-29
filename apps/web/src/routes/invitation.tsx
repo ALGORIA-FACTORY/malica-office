@@ -22,6 +22,7 @@ import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { office } from "@/verticals/malica-office/composition";
 
 export const Route = createFileRoute("/invitation")({
+  staticData: { titre: "invitation.kicker" },
   ssr: false,
   // Rendue sur l'appareil : le serveur n'en peint que l'attente, et le routeur
   // la retenait 500 ms de plus après l'hydratation (son minimum anti-
@@ -29,7 +30,6 @@ export const Route = createFileRoute("/invitation")({
   pendingMinMs: 0,
   head: () => ({
     meta: [
-      { title: "Invitation — Malica Office" },
       // Le jeton ne part jamais dans un Referer, même si la page charge une ressource.
       { name: "referrer", content: "no-referrer" },
       { name: "robots", content: "noindex" },

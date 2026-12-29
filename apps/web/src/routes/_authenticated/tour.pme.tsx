@@ -46,6 +46,7 @@ interface Recherche {
 }
 
 export const Route = createFileRoute("/_authenticated/tour/pme")({
+  staticData: { titre: "tour.menu.pme" },
   validateSearch: (s: Record<string, unknown>): Recherche => ({
     ...(filtreDeLAdresse(s["filtre"]) !== "tous" ? { filtre: filtreDeLAdresse(s["filtre"]) } : {}),
     ...(typeof s["cabinet"] === "string" ? { cabinet: s["cabinet"] } : {}),

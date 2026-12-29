@@ -47,9 +47,9 @@ import { office } from "@/verticals/malica-office/composition";
 import type { QueueItem } from "@malica/socle/ports/repositories";
 
 export const Route = createFileRoute("/_authenticated/cabinet/")({
+  staticData: { titre: "cab.nav.today" },
   head: () => ({
     meta: [
-      { title: "Aujourd'hui — comptabilité — Malica Office" },
       {
         name: "description",
         content:

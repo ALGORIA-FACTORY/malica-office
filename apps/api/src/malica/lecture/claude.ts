@@ -59,7 +59,7 @@ export interface ClaudeResult {
 }
 
 /** Les raisons d'arrêt qui laissent une réponse incomplète (API Messages, `stop_reason`). */
-const ARRETS_QUI_COUPENT: ReadonlySet<string> = new Set([
+export const ARRETS_QUI_COUPENT: ReadonlySet<string> = new Set([
   "max_tokens",
   "model_context_window_exceeded",
 ]);

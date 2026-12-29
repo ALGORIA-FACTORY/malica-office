@@ -25,9 +25,9 @@ import { office } from "@/verticals/malica-office/composition";
 import { useRevenir } from "@/hooks/use-revenir";
 
 export const Route = createFileRoute("/_authenticated/pme/echeances")({
+  staticData: { titre: "pme.nav.echeances" },
   head: () => ({
     meta: [
-      { title: "Vos échéances — Malica Office" },
       {
         name: "description",
         content: "Les dates qui viennent, annoncées à l'avance, jamais à la dernière minute.",
@@ -204,6 +204,12 @@ function PmeEcheances() {
       (new Date(`${iso}T00:00:00Z`).getTime() - new Date(`${today}T00:00:00Z`).getTime()) / JOUR_MS,
     );
 
+  /** Le jour même se dit avant l'accord : en français, zéro prendrait le singulier, « demain ». */
+  const direLaProchaine = (label: string, count: number) =>
+    count === 0
+      ? t("pme.echeances.voice.next.aujourdhui", { label })
+      : t("pme.echeances.voice.next", { label, count });
+
   /*
    * Rien ne se dit tant que les échéances ne sont pas lues : pilote, 24 novembre 2026,
    * « Aucune échéance dérivée du pack pour l'instant » pendant le chargement, avant
@@ -216,10 +222,7 @@ function PmeEcheances() {
       : enRetard.length > 0
         ? t("pme.echeances.voice.late", { count: enRetard.length })
         : prochaine
-          ? t("pme.echeances.voice.next", {
-              label: libelle(prochaine),
-              days: jours(prochaine.dueDate),
-            })
+          ? direLaProchaine(libelle(prochaine), jours(prochaine.dueDate))
           : t("pme.echeances.voice.empty");
 
   /** Le ton d'un jour : déposé, en retard, sous la semaine, ou rien. La liste et le calendrier le lisent. */

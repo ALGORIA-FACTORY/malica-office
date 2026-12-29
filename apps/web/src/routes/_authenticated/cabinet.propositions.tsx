@@ -70,9 +70,9 @@ import type { CompteDuPlan, Ecriture, QueueItem } from "@malica/socle/ports/repo
 import { montantDeLaPiece, pileDe, totalDesPieces } from "@/lib/file-cabinet";
 
 export const Route = createFileRoute("/_authenticated/cabinet/propositions")({
+  staticData: { titre: "cab.nav.propositions" },
   head: () => ({
     meta: [
-      { title: "Propositions du Socle — Malica Office" },
       {
         name: "description",
         content:
@@ -783,7 +783,7 @@ function GroupeClient({
                     ))}
                     <tr className="font-semibold">
                       <td className="px-3 py-2">
-                        {t("cab.prop.masse.equilibre", { n: retenuesOuToutes.length })}
+                        {t("cab.prop.masse.equilibre", { count: retenuesOuToutes.length })}
                       </td>
                       <td data-label={colMasse.pieces} className="num px-3 py-2 text-end">
                         {retenuesOuToutes.length}

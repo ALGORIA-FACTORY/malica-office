@@ -20,11 +20,19 @@ export class ErreurApi extends Error {
    * tirée, pour que le serveur retrouve sa requête (`erreur-lisible.ts`).
    */
   readonly trace: string | null;
-  constructor(message: string, statut: number, trace: string | null = null) {
+  /** Le délai que l'API demande avant un nouvel essai (`Retry-After`), en secondes, si elle l'a dit. */
+  readonly attenteSecondes: number | null;
+  constructor(
+    message: string,
+    statut: number,
+    trace: string | null = null,
+    attenteSecondes: number | null = null,
+  ) {
     super(message);
     this.name = "ErreurApi";
     this.statut = statut;
     this.trace = trace;
+    this.attenteSecondes = attenteSecondes;
   }
 }
 
@@ -40,6 +48,27 @@ export async function refusDeLaReponse(reponse: Response, repli: string): Promis
 export function traceDeLaReponse(reponse: Response): string | null {
   const trace = reponse.headers.get("x-malica-trace");
   return trace !== null && TRACE_BIEN_FORMEE.test(trace) ? trace.toLowerCase() : null;
+}
+
+/** Le délai demandé par `Retry-After`, en secondes ; absent ou illisible, il reste inconnu. */
+export function attenteDeLaReponse(reponse: Response): number | null {
+  const attente = Number.parseInt(reponse.headers.get("Retry-After") ?? "", 10);
+  return Number.isFinite(attente) && attente > 0 ? attente : null;
+}
+
+/** Deux gestes simultanés en base : la clé que l'API rend quand il suffit de recommencer. */
+export const REFUS_A_RECOMMENCER = "refus.moteur.recommencez";
+
+/** Trop long, trop tôt, trop de demandes : le même envoi passera plus tard. */
+const STATUTS_PASSAGERS: ReadonlySet<number> = new Set([408, 425, 429]);
+
+/** L'API a répondu, mais pas refusé pour de bon : une panne, ou une réponse qui invite à reprendre. */
+export function estPassagere(erreur: ErreurApi): boolean {
+  return (
+    erreur.statut >= 500 ||
+    STATUTS_PASSAGERS.has(erreur.statut) ||
+    erreur.message === REFUS_A_RECOMMENCER
+  );
 }
 
 export type NatureReseau = "hors_ligne" | "injoignable";

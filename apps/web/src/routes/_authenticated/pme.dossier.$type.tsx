@@ -41,9 +41,7 @@ import { montantDeLaPiece, totauxParDevise } from "@/lib/totaux-des-pieces";
 import { useRevenir } from "@/hooks/use-revenir";
 
 export const Route = createFileRoute("/_authenticated/pme/dossier/$type")({
-  head: () => ({
-    meta: [{ title: "Dossier — Malica Office" }],
-  }),
+  staticData: { titre: "pme.dossier.kicker" },
   /*
    * Une autre pièce, un autre écran : sans cela, le routeur garde le
    * composant et son état d'une pièce à l'autre (« Validée » affiché sur la
@@ -259,7 +257,7 @@ function Dossier() {
           <span className="bar">
             <i style={{ width: `${part}%` }} />
           </span>
-          <span>{t("pme.dossier.avancement", { fait: faites, total: retenues.length })}</span>
+          <span>{t("pme.dossier.avancement", { fait: faites, count: retenues.length })}</span>
         </div>
       </div>
 

@@ -126,7 +126,7 @@ async function preparer(db: Requete, demande: Demande): Promise<Plan> {
     `select public.export_reglages_lire() as r`,
   );
   if (!reglage[0]?.r)
-    throw Object.assign(new Error("réglage des limites d'export absent"), { code: "22023" });
+    throw Object.assign(new Error("refus.export.reglage_absent"), { code: "22023" });
 
   // Le contenu technique et le dossier de chaque pièce : le dossier est celui de
   // son type, ou celui de la vente quand la pièce est une vente — dite par une

@@ -16,9 +16,9 @@ import { LONGUEUR_MIN_DU_MOT_DE_PASSE } from "@malica/socle/ports/auth";
  * — un lien recopié depuis l'onglet ne doit pas le porter.
  */
 export const Route = createFileRoute("/reinitialiser")({
+  staticData: { titre: "auth.reset.title" },
   head: () => ({
     meta: [
-      { title: "Nouveau mot de passe — Malica Office" },
       // Le secret ne part jamais dans un Referer, et la page ne s'indexe pas.
       { name: "referrer", content: "no-referrer" },
       { name: "robots", content: "noindex" },

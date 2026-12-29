@@ -94,12 +94,12 @@ interface TuileDeLaLicence {
 }
 
 export const Route = createFileRoute("/_authenticated/pme/reglages")({
+  staticData: { titre: "pme.reglages.titre" },
   validateSearch: (s: Record<string, unknown>): { page?: PageDesReglages } => ({
     ...(PAGES.includes(s["page"] as PageDesReglages) ? { page: s["page"] as PageDesReglages } : {}),
   }),
   head: () => ({
     meta: [
-      { title: "Réglages — Malica Office" },
       { name: "description", content: "Langue, apparence, et ce dont Malica vous prévient." },
       { property: "og:title", content: "Réglages — Malica Office" },
       {

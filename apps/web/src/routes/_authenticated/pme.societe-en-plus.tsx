@@ -35,6 +35,7 @@ import { office } from "@/verticals/malica-office/composition";
 import type { TelephoneExamine } from "@malica/socle/ports/repositories";
 
 export const Route = createFileRoute("/_authenticated/pme/societe-en-plus")({
+  staticData: { titre: "pme.societe.titre" },
   component: SocieteEnPlus,
 });
 

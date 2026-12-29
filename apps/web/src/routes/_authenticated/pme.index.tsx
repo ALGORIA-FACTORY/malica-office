@@ -78,9 +78,9 @@ import { dossierDeLaPiece } from "@/lib/dossiers";
 import type { PieceLue } from "@malica/socle/ports/repositories";
 
 export const Route = createFileRoute("/_authenticated/pme/")({
+  staticData: { titre: "pme.nav.home" },
   head: () => ({
     meta: [
-      { title: "Espace société — Malica Office" },
       {
         name: "description",
         content: "Ce que Malica a préparé : la TVA récupérée, le résultat, ce qui attend.",
@@ -324,6 +324,7 @@ function PmeHome() {
    * façon. Une valeur de secours à 0 serait une affirmation.
    */
   const f = pme.forfait.ligne;
+  const utilisateurs = utilisateursInclus(f);
 
   /*
    * Ce que l'offre ouvre — décidé dans `lib/forfait.ts`, à un seul endroit.
@@ -958,8 +959,11 @@ function PmeHome() {
                 {t("pme.home.abo.ligne", {
                   reste: compte(f?.lectures_restantes),
                   droit: compte(f?.lectures_droit),
-                  occupes: compte(utilisateursInclus(f)?.occupes),
-                  inclus: compte(utilisateursInclus(f)?.inclus),
+                  utilisateurs: t("pme.home.abo.utilisateurs", {
+                    occupes: compte(utilisateurs?.occupes),
+                    inclus: compte(utilisateurs?.inclus),
+                    ...(utilisateurs ? { count: utilisateurs.inclus } : {}),
+                  }),
                 })}
               </span>
               <Chevron className="g ar" />

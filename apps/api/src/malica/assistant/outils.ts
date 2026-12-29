@@ -36,12 +36,14 @@ import type {
   DeclarationDeTva,
   ContexteConseil,
   DeclarationTva,
+  Echeance as EcheanceDuDossier,
   ReglementDUneFacture,
   TaxRate,
 } from "@malica/socle/ports/repositories";
 import type { BlocDeReponse, PropositionDAction } from "@malica/socle/ports/assistant";
-import { tvaDuMois as chiffreDeTva } from "@malica/socle/engines/tva/declaree";
+import { attendUnGeste, tvaDuMois as chiffreDeTva } from "@malica/socle/engines/tva/declaree";
 import { achatsParFournisseur } from "@malica/socle/engines/achats/par-fournisseur";
+import type { HorsDesSommes, MarquesDUnePiece } from "@malica/socle/engines/pieces/hors-des-sommes";
 import { piecesParMois } from "@malica/socle/engines/pieces/par-mois";
 import { computePnl } from "@malica/socle/engines/pnl/snapshot";
 import { finDuMois, moisGlissants } from "@malica/socle/exercice";
@@ -57,6 +59,7 @@ import type { MessageKey } from "@malica/socle/messages";
 
 import type { AppelApi } from "../appel-local.ts";
 import {
+  LIBELLE_A_REVOIR,
   blocDeLaTva,
   blocDesAchats,
   blocDesEcheances,
@@ -196,7 +199,7 @@ export const DEFINITIONS: readonly DefinitionDOutil[] = [
     name: "echeances_fiscales",
     description:
       "Rend le calendrier fiscal du dossier : chaque obligation (déclaration, acompte, retenue…), " +
-      "sa période, sa date limite, son statut (à faire, faite), et le texte qui la fonde. " +
+      "sa période, sa date limite, son statut (à faire, faite, déposée mais à revoir), et le texte qui la fonde. " +
       "Par défaut, seulement ce qui reste à faire. À utiliser pour « qu'est-ce que je dois déclarer », " +
       "« quelle est ma prochaine échéance », « suis-je en retard ».",
     input_schema: {
@@ -572,6 +575,7 @@ export const LECTURES_DES_OUTILS: ReadonlySet<string> = new Set([
   "conseil.exigerEnvoiDeTexte",
   "acces.monAcces",
   "capture.reglementsDesFactures",
+  "capture.piecesHorsDesSommes",
   "referentiel.moyensDePaiement",
   "banque.listAccounts",
   "banque.lines",
@@ -672,6 +676,36 @@ export interface PieceDeLaListe {
 async function piecesDuDossier(ctx: ContexteDesOutils): Promise<PieceDeLaListe[]> {
   const toutes = await ctx.api.rpc<PieceDeLaListe[]>("capture", "listAvecLecture", [ctx.tenantId]);
   return toutes.filter((p) => p.vis !== "personnel");
+}
+
+/** Ce que la base sait des avoirs et des doubles de ces sociétés, par pièce : à joindre avant de sommer. */
+async function marquesDesPieces(
+  ctx: ContexteDesOutils,
+  societes: readonly string[],
+): Promise<Map<string, MarquesDUnePiece>> {
+  const marquees = await ctx.api.rpc<Array<{ id: string; avoir: boolean; doublon: boolean }>>(
+    "capture",
+    "piecesHorsDesSommes",
+    [societes],
+  );
+  return new Map(marquees.map(({ id, avoir, doublon }) => [id, { avoir, doublon }]));
+}
+
+/** Les factures laissées hors d'une somme, chaque raison avec son nombre. */
+function ecartsDits(
+  e: HorsDesSommes & { sansTotal: number; autreDevise: number },
+  devise: string,
+): string[] {
+  const s = (n: number) => (n > 1 ? "s" : "");
+  return [
+    e.avoirs > 0 &&
+      `${e.avoirs} avoir${s(e.avoirs)}, ni compté${s(e.avoirs)} ni retranché${s(e.avoirs)} ici`,
+    e.doublons > 0 && `${e.doublons} en double`,
+    e.accompagnantes > 0 &&
+      `${e.accompagnantes} qui accompagne${e.accompagnantes > 1 ? "nt" : ""} une autre pièce (reçu, ticket)`,
+    e.sansTotal > 0 && `${e.sansTotal} sans total lisible`,
+    e.autreDevise > 0 && `${e.autreDevise} dans une autre devise que ${devise}`,
+  ].filter((x) => x !== false);
 }
 
 function aTraiter(p: PieceDeLaListe): boolean {
@@ -990,22 +1024,24 @@ async function tvaDuMois(ctx: ContexteDesOutils, brut: unknown): Promise<Resulta
     return reunirEcritesEtLues(ecrites, lues);
   };
   const transmises = regard !== "comptabilite" && contexte.cabinetId !== null;
-  const [{ lignes, estimation }, deposees, taux, declaration, params] = await Promise.all([
-    lireLesExtraits(),
-    ctx.api.rpc<DeclarationDeTva[]>("office", "declarationsDeTva", [ctx.tenantId]),
-    ctx.api.rpc<TaxRate[]>("referentiel", "taxRates", [
-      pack.id,
-      ctx.organisation.jurisdiction,
-      ctx.locale,
-    ]),
-    ctx.api.rpc<DeclarationTva>("referentiel", "declarationTva", [
-      pack.id,
-      ctx.tenantId,
-      fin,
-      ctx.locale,
-    ]),
-    ctx.api.rpc<{ moneyDecimals: number }>("referentiel", "socleParams", [pack.id]),
-  ]);
+  const [{ lignes, estimation }, deposees, echeances, taux, declaration, params] =
+    await Promise.all([
+      lireLesExtraits(),
+      ctx.api.rpc<DeclarationDeTva[]>("office", "declarationsDeTva", [ctx.tenantId]),
+      ctx.api.rpc<Echeance[]>("collab", "echeances", [[ctx.tenantId], ctx.locale]),
+      ctx.api.rpc<TaxRate[]>("referentiel", "taxRates", [
+        pack.id,
+        ctx.organisation.jurisdiction,
+        ctx.locale,
+      ]),
+      ctx.api.rpc<DeclarationTva>("referentiel", "declarationTva", [
+        pack.id,
+        ctx.tenantId,
+        fin,
+        ctx.locale,
+      ]),
+      ctx.api.rpc<{ moneyDecimals: number }>("referentiel", "socleParams", [pack.id]),
+    ]);
   const tva = tvaDesExtraits({
     period: mois.data,
     currency: { code: ctx.organisation.currency, decimals: params.moneyDecimals },
@@ -1031,6 +1067,13 @@ async function tvaDuMois(ctx: ContexteDesOutils, brut: unknown): Promise<Resulta
         `TVA retenue à un fournisseur étranger, à verser à l'État en plus du solde : ${ecrit(tva.tva_retenue)}.`,
       ]
     : [];
+  // Ce que le calendrier signale sur ce mois déjà déposé.
+  const signal = echeances.find((e) => e.period === tva.period && e.tvaARevoir)?.tvaARevoir;
+  const aRevoir = signal
+    ? [
+        `Cette déclaration déposée est à revoir : « ${message(ctx.locale, LIBELLE_A_REVOIR[signal])} ».`,
+      ]
+    : [];
   // Déposée, la déclaration donne le chiffre, comme à l'écran ; avant, le calcul est une estimation.
   const duMois = chiffreDeTva(tva.period, tva.totals, deposees, params.moneyDecimals);
   const d = duMois.declaration;
@@ -1046,6 +1089,7 @@ async function tvaDuMois(ctx: ContexteDesOutils, brut: unknown): Promise<Resulta
             `Crédit repris du mois précédent : ${ecrit(d.creditAnterieur)}.`,
             `TVA à payer : ${ecrit(d.aPayer)}.`,
             `Crédit reporté sur le mois suivant : ${ecrit(d.creditReporte)}.`,
+            ...aRevoir,
             ...retenue,
           ].join("\n"),
         ),
@@ -1092,6 +1136,7 @@ async function tvaDuMois(ctx: ContexteDesOutils, brut: unknown): Promise<Resulta
       ? [`Crédit repris de la déclaration du mois précédent : ${ecrit(duMois.credit)}.`]
       : []),
     `Solde : ${ecrit(solde)} (positif : TVA à payer ; négatif : crédit de TVA).`,
+    ...aRevoir,
     ...retenue,
     ...tva.collectee.map(
       (b) =>
@@ -1144,10 +1189,11 @@ async function achatsDuDossier(ctx: ContexteDesOutils, brut: unknown): Promise<R
     return erreur(
       "Le référentiel de la juridiction du dossier est introuvable : les achats ne se somment pas.",
     );
-  const [toutes, params, regard] = await Promise.all([
+  const [toutes, params, regard, marques] = await Promise.all([
     piecesDuDossier(ctx),
     ctx.api.rpc<{ moneyDecimals: number }>("referentiel", "socleParams", [pack.id]),
     regardDe(ctx),
+    marquesDesPieces(ctx, [ctx.tenantId]),
   ]);
   const perimetre = perimetreDesPieces(regard);
   const retenues = mois.data
@@ -1155,7 +1201,7 @@ async function achatsDuDossier(ctx: ContexteDesOutils, brut: unknown): Promise<R
     : toutes;
   const dev = ctx.organisation.currency;
   const achats = achatsParFournisseur(
-    retenues.map((p) => ({ ...p, ref: p.id })),
+    retenues.map((p) => ({ ...p, ...marques.get(p.id), ref: p.id })),
     dev,
     params.moneyDecimals,
   );
@@ -1174,10 +1220,9 @@ async function achatsDuDossier(ctx: ContexteDesOutils, brut: unknown): Promise<R
   const cle = `malica:achats:${mois.data ?? "toutes-dates"}`;
   const e = achats.ecartees;
   const ecartees = [
-    e.sansTotal > 0 ? `${e.sansTotal} sans total lisible` : null,
-    e.autreDevise > 0 ? `${e.autreDevise} dans une autre devise que ${dev}` : null,
-    e.sansEmetteur > 0 ? `${e.sansEmetteur} sans émetteur lu` : null,
-  ].filter(Boolean);
+    ...ecartsDits(e, dev),
+    ...(e.sansEmetteur > 0 ? [`${e.sansEmetteur} sans émetteur lu`] : []),
+  ];
   // Les montants s'écrivent ici comme la personne les lit (séparateurs, décimales de la
   // devise) : les moteurs les reprennent alors dans la même écriture que le bloc.
   const ecrit = (v: string) => `${montant(v, params.moneyDecimals, ctx.locale)} ${dev}`;
@@ -1247,15 +1292,16 @@ async function evolutionMensuelle(ctx: ContexteDesOutils, brut: unknown): Promis
     return erreur(
       "Le référentiel de la juridiction du dossier est introuvable : les pièces ne se somment pas.",
     );
-  const [toutes, params, regard] = await Promise.all([
+  const [toutes, params, regard, marques] = await Promise.all([
     piecesDuDossier(ctx),
     ctx.api.rpc<{ moneyDecimals: number }>("referentiel", "socleParams", [pack.id]),
     regardDe(ctx),
+    marquesDesPieces(ctx, [ctx.tenantId]),
   ]);
   const perimetre = perimetreDesPieces(regard);
   const dev = ctx.organisation.currency;
   const parMois = piecesParMois(
-    toutes,
+    toutes.map((p) => ({ ...p, ...marques.get(p.id) })),
     dev,
     params.moneyDecimals,
     ctx.aujourdhui.slice(0, 7),
@@ -1264,10 +1310,9 @@ async function evolutionMensuelle(ctx: ContexteDesOutils, brut: unknown): Promis
   const cle = `malica:mois:${parMois.mois[0]!.mois}:${parMois.mois.at(-1)!.mois}`;
   const e = parMois.ecartees;
   const ecartees = [
-    e.sansTotal > 0 ? `${e.sansTotal} sans total lisible` : null,
-    e.autreDevise > 0 ? `${e.autreDevise} dans une autre devise que ${dev}` : null,
-    e.sansDate > 0 ? `${e.sansDate} sans date lue (hors de tout mois)` : null,
-  ].filter(Boolean);
+    ...ecartsDits(e, dev),
+    ...(e.sansDate > 0 ? [`${e.sansDate} sans date lue (hors de tout mois)`] : []),
+  ];
   const comptees = parMois.mois.reduce((n, m) => n + m.piecesAchats + m.piecesVentes, 0);
   // Les montants s'écrivent ici comme la personne les lit (séparateurs, décimales de la
   // devise) : les moteurs les reprennent alors dans la même écriture que le bloc.
@@ -1346,21 +1391,30 @@ async function comparerLesSocietes(ctx: ContexteDesOutils, brut: unknown): Promi
   // Une seule devise par carte : aucun cours n'est appliqué ici. Les autres sont dites.
   const memeDevise = societes.filter((s) => s.currency === dev);
   const autres = societes.length - memeDevise.length;
-  const [lots, params] = await Promise.all([
+  const comparees = memeDevise.map((s) => s.id);
+  const [lots, params, marques] = await Promise.all([
     // La base filtre encore (RLS) : une société où la personne n'est pas membre revient vide.
     ctx.api.rpc<Array<{ tenantId: string; pieces: PieceDeLaListe[] }>>(
       "capture",
       "listAvecLectureDesSocietes",
-      [memeDevise.map((s) => s.id)],
+      [comparees],
     ),
     ctx.api.rpc<{ moneyDecimals: number }>("referentiel", "socleParams", [pack.id]),
+    marquesDesPieces(ctx, comparees),
   ]);
   const jusqua = ctx.aujourdhui.slice(0, 7);
   const parSociete = memeDevise.map((s) => {
     const pieces = lots.find((l) => l.tenantId.toLowerCase() === s.id.toLowerCase())?.pieces ?? [];
+    const marquees = pieces.map((p) => ({ ...p, ...marques.get(p.id) }));
     return {
       nom: s.name,
-      parMois: piecesParMois(pieces, dev, params.moneyDecimals, jusqua, nb.data ?? MOIS_PAR_DEFAUT),
+      parMois: piecesParMois(
+        marquees,
+        dev,
+        params.moneyDecimals,
+        jusqua,
+        nb.data ?? MOIS_PAR_DEFAUT,
+      ),
     };
   });
   const mois = parSociete[0]!.parMois.mois.map((m) => m.mois);
@@ -1380,6 +1434,12 @@ async function comparerLesSocietes(ctx: ContexteDesOutils, brut: unknown): Promi
           .map((m) => `${m.mois} ${m.ventes === null ? "aucune pièce lue" : ecrit(m.ventes)}`)
           .join(" ; ")}.`,
     ),
+    ...parSociete.flatMap((s) => {
+      const ecarts = ecartsDits(s.parMois.ecartees, dev);
+      return ecarts.length > 0
+        ? [`Factures de ${s.nom} écartées des sommes : ${ecarts.join(" ; ")}.`]
+        : [];
+    }),
     ...(autres > 0
       ? [
           `${autres} société${autres > 1 ? "s" : ""} dans une autre devise que ${dev} : hors de cette comparaison.`,
@@ -1538,20 +1598,16 @@ async function resultatComptabilise(
   };
 }
 
-interface Echeance {
-  id: string;
-  label: string;
-  period: string | null;
-  dueDate: string;
-  status: string;
-  article?: string | null;
-  texteSource?: string | null;
-}
+type Echeance = Pick<
+  EcheanceDuDossier,
+  "id" | "label" | "period" | "dueDate" | "status" | "article" | "texteSource" | "tvaARevoir"
+>;
 
 /** Le détail montré, de chaque côté d'aujourd'hui. */
 const ECHEANCES_EN_RETARD = 8;
 const ECHEANCES_A_VENIR = 10;
 const ECHEANCES_FAITES = 6;
+const ECHEANCES_A_REVOIR = 6;
 
 /** « novembre 2026 (2026-11) » ; une année ou un trimestre reste tel quel. */
 const periodeEnClair = (periode: string, locale: string): string =>
@@ -1560,23 +1616,26 @@ const periodeEnClair = (periode: string, locale: string): string =>
 async function echeancesFiscales(ctx: ContexteDesOutils, brut: unknown): Promise<ResultatDOutil> {
   const toutes = (brut as { toutes?: unknown } | null)?.toutes === true;
   const liste = await ctx.api.rpc<Echeance[]>("collab", "echeances", [[ctx.tenantId], ctx.locale]);
-  const trouvees = liste.filter((e) => toutes || e.status !== "fait");
+  const trouvees = liste.filter((e) => toutes || attendUnGeste(e));
   // Les comptes portent sur TOUTES les échéances ; seul le détail est borné. Ce qui reste à faire
   // d'abord, la date la plus proche en tête : un détail coupé ne cache jamais l'échéance à venir
   // derrière celles déjà faites.
   const enRetard = trouvees.filter((e) => e.status !== "fait" && e.dueDate < ctx.aujourdhui);
   const aVenir = trouvees.filter((e) => e.status !== "fait" && e.dueDate >= ctx.aujourdhui);
-  const faites = trouvees.filter((e) => e.status === "fait");
+  // Déposée mais à revoir : elle reste à faire, sans être en retard.
+  const aRevoir = trouvees.filter((e) => e.status === "fait" && attendUnGeste(e));
+  const faites = trouvees.filter((e) => !attendUnGeste(e));
   const parDate = (a: Echeance, b: Echeance) => a.dueDate.localeCompare(b.dueDate);
   const retenues = [
     ...enRetard.sort((a, b) => parDate(b, a)).slice(0, ECHEANCES_EN_RETARD),
     ...aVenir.sort(parDate).slice(0, ECHEANCES_A_VENIR),
+    ...aRevoir.sort((a, b) => parDate(b, a)).slice(0, ECHEANCES_A_REVOIR),
     ...faites.sort((a, b) => parDate(b, a)).slice(0, ECHEANCES_FAITES),
   ].sort(parDate);
   const lignes = retenues.map(
     (e) =>
       `- ${e.label}${e.period ? ` (période ${periodeEnClair(e.period, ctx.locale)})` : ""} : date limite ${jourEnClair(e.dueDate, ctx.locale)} (${e.dueDate}), ` +
-      `${e.status === "fait" ? "faite" : e.dueDate < ctx.aujourdhui ? "EN RETARD" : "à faire"}` +
+      `${e.tvaARevoir ? `déposée, à revoir : « ${message(ctx.locale, LIBELLE_A_REVOIR[e.tvaARevoir])} »` : e.status === "fait" ? "faite" : e.dueDate < ctx.aujourdhui ? "EN RETARD" : "à faire"}` +
       (e.article || e.texteSource
         ? ` — fondement : ${[e.texteSource, e.article].filter(Boolean).join(", ")}`
         : ""),
@@ -1591,7 +1650,7 @@ async function echeancesFiscales(ctx: ContexteDesOutils, brut: unknown): Promise
         objetId: null,
         texte:
           `Aujourd'hui : ${ctx.aujourdhui}. Échéances ${toutes ? "du calendrier" : "restant à faire"} : ${trouvees.length}.\n` +
-          `En retard : ${enRetard.length}. À venir : ${aVenir.length}.${toutes ? ` Faites : ${faites.length}.` : ""}\n` +
+          `En retard : ${enRetard.length}. À venir : ${aVenir.length}.${aRevoir.length > 0 ? ` Déposées, à revoir : ${aRevoir.length}.` : ""}${toutes ? ` Faites : ${faites.length}.` : ""}\n` +
           (retenues.length < trouvees.length
             ? `Détaillées ci-dessous : ${retenues.length}, les plus proches d'aujourd'hui.\n`
             : "") +

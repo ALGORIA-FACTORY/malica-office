@@ -44,9 +44,9 @@ import type { BankBookLine } from "@malica/socle/ports/repositories";
 import "@/styles-rapprochement.css";
 
 export const Route = createFileRoute("/_authenticated/cabinet/rapprochement")({
+  staticData: { titre: "cab.nav.banque" },
   head: () => ({
     meta: [
-      { title: "Rapprochement bancaire — Malica Office" },
       {
         name: "description",
         content:

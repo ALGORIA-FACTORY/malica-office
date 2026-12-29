@@ -307,6 +307,9 @@ function nouveauSecret(): string {
   return randomBytes(32).toString("base64url");
 }
 
+/** La forme d'un secret : 32 octets en base64url. Celle qu'un appareil propose doit la tenir. */
+export const FORME_DU_SECRET = /^[A-Za-z0-9_-]{43}$/;
+
 /** Émet un jeton de rafraîchissement pour cet utilisateur. Rend le secret, une seule fois. */
 export async function emettreJetonDeRafraichissement(
   utilisateur: Utilisateur,
@@ -337,12 +340,18 @@ export async function emettreJetonDeRafraichissement(
  * Le compte est verrouillé AVANT le jeton long, dans l'ordre de « partout »
  * (`fermerToutesLesSessionsDans`) : les deux gestes se suivent, ils ne se
  * croisent pas. L'instant d'émission est lu sous ce verrou.
+ *
+ * `prochain` : le secret suivant, tiré et déjà rangé par l'appareil. Si notre
+ * réponse se perd, il le présente et la session continue. L'ancien n'en vaut
+ * pas plus : tourné, il est refusé, quel que soit le secret qui l'accompagne.
+ * Un secret déjà pris ne tourne rien.
  */
 export async function rafraichir(
   secret: string,
   appareil: string | null,
+  prochain?: string,
 ): Promise<{ utilisateur: Utilisateur; jetonRafraichissement: string; emisLe: Date } | null> {
-  const nouveau = nouveauSecret();
+  const nouveau = prochain ?? nouveauSecret();
   const empreinte = empreinteDe(secret);
   return horsRlsAuthentificationSeule(async (db) => {
     const { rows: comptes } = await db.query<Utilisateur>(
@@ -368,12 +377,14 @@ export async function rafraichir(
     const { rows: emis } = await db.query<{ id: string }>(
       `insert into auth.refresh_tokens (user_id, empreinte, appareil, expire_le)
          values ($1, $2, $3, $4)
+       on conflict (empreinte) do nothing
        returning id`,
       [compte.id, empreinteDe(nouveau), appareil, new Date(Date.now() + DUREE_RAFRAICHISSEMENT_MS)],
     );
+    if (!emis[0]) return null;
     await db.query(
       `update auth.refresh_tokens set revoque_le = now(), remplace_par = $2 where id = $1`,
-      [ancien.id, emis[0]!.id],
+      [ancien.id, emis[0].id],
     );
     return {
       utilisateur: { id: compte.id, email: compte.email },

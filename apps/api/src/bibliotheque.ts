@@ -8,10 +8,12 @@ import type {
   MoisDuDossier,
 } from "@malica/socle/ports/repositories";
 import type { Dit } from "@malica/socle/phrase";
+import { refusAvecValeurs } from "@malica/socle/refus-a-dire";
 import { sensRetenuDeLaPiece } from "@malica/socle/sens-de-la-piece";
 import { depuisUniteMineure } from "@malica/socle/somme-decimale";
 import type { Requete } from "./db.ts";
 import { JOINTURE_DE_LA_DECLARATION } from "./depots/declaration.ts";
+import { refusMetier } from "./depots/refus-metier.ts";
 import {
   COLONNES_DU_SUIVI,
   EST_ACCOMPAGNANTE,
@@ -28,6 +30,8 @@ const Choix = z.array(Id).min(1).max(2000);
 
 /** Une borne de restitution, pas une troncature silencieuse. */
 const MAX_DOCUMENTS = 2000;
+const tropDeDocuments = (cle: string) =>
+  refusMetier(refusAvecValeurs(cle, { max: String(MAX_DOCUMENTS) }));
 
 /*
  * ======================================== LE MOIS D'UN DOCUMENT, ET SON FUSEAU
@@ -363,9 +367,10 @@ export async function documents(
     [clientId, periode, fuseau, MAX_DOCUMENTS + 1],
   );
   if (rows.length > MAX_DOCUMENTS)
-    throw Object.assign(
-      new Error("Ce dossier est volumineux : choisissez un mois pour le consulter."),
-      { code: "22023" },
+    throw tropDeDocuments(
+      periode === null
+        ? "refus.bibliotheque.dossier_volumineux"
+        : "refus.bibliotheque.mois_volumineux",
     );
   return avecStatuts(db, cabinetId, avecMontants(rows));
 }
@@ -459,13 +464,10 @@ export async function documentsLies(
     ) select id from parcours limit $3`,
     [clientId, pieces, MAX_DOCUMENTS + 1],
   );
-  if (ids.length > MAX_DOCUMENTS)
-    throw Object.assign(new Error("Le dossier lié est trop volumineux : réduisez la sélection."), {
-      code: "22023",
-    });
+  if (ids.length > MAX_DOCUMENTS) throw tropDeDocuments("refus.bibliotheque.choix_volumineux");
   const selection = new Set(ids.map((p) => p.id));
   if (pieces.some((id) => !selection.has(id)))
-    throw Object.assign(new Error("document introuvable ou non transmis"), { code: "42501" });
+    throw Object.assign(new Error("refus.introuvable.piece"), { code: "42501" });
   const tous = [...selection];
   const fuseau = await fuseauDeLaPersonne(db);
   const { rows: lignes } = await db.query<LigneDocument>(
@@ -608,8 +610,7 @@ export async function controlesPiece(
     `select tenant_id from pieces_v where id = $1 and vis = 'partage'`,
     [pieceId],
   );
-  if (!pieces[0])
-    throw Object.assign(new Error("document introuvable ou non transmis"), { code: "42501" });
+  if (!pieces[0]) throw Object.assign(new Error("refus.introuvable.piece"), { code: "42501" });
   await exigerMandat(db, cabinetId, pieces[0].tenant_id);
   return (await lireControles(db, [pieceId]))[0] ?? null;
 }

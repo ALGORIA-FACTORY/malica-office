@@ -33,9 +33,9 @@ import { cabinetsDesSocietes } from "@/lib/votre-comptabilite";
 import { office } from "@/verticals/malica-office/composition";
 
 export const Route = createFileRoute("/_authenticated/pme/malica")({
+  staticData: { titre: "malica.chat.her" },
   head: () => ({
     meta: [
-      { title: "Malica — Malica Office" },
       {
         name: "description",
         content:

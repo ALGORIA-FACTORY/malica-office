@@ -79,6 +79,8 @@ export function useReglageDuVerrou() {
     if (voulu && !(await coque().verrou.verifier(textes))) return;
     rangerLeVerrou(voulu);
     setActif(voulu);
+    // L'écran suit tout de suite, sans attendre la prochaine ouverture.
+    await coque().verrou.proteger(voulu);
   }, []);
 
   return { disponible, actif, choisir };

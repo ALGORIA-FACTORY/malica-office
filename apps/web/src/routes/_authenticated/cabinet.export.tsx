@@ -37,6 +37,7 @@ const ONGLETS = [
 type Onglet = (typeof ONGLETS)[number]["id"];
 
 export const Route = createFileRoute("/_authenticated/cabinet/export")({
+  staticData: { titre: "cab.nav.export" },
   // Un lien peut ouvrir un onglet et un client (Bibliothèque › pièce › « Voir le lot dans
   // Logiciel › Historique »), comme le prototype.
   validateSearch: (s: Record<string, unknown>): { onglet?: Onglet; client?: string } => ({
@@ -45,7 +46,6 @@ export const Route = createFileRoute("/_authenticated/cabinet/export")({
   }),
   head: () => ({
     meta: [
-      { title: "Logiciel — Malica Office" },
       {
         name: "description",
         content:

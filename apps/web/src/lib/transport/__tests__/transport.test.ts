@@ -192,6 +192,18 @@ describe("quand le jeton d'accès expire", () => {
   });
 });
 
+describe("le délai que le serveur demande", () => {
+  it.each([
+    ["60", 60],
+    ["Wed, 21 Oct 2026 07:28:00 GMT", null],
+    ["0", null],
+  ])("Retry-After « %s » arrive avec le refus", async (entete, attendu) => {
+    const r = reseau(() => new Response("{}", { status: 429, headers: { "Retry-After": entete } }));
+    const { t } = transportDe(true, r.fetch);
+    await expect(t.json("/rpc")).rejects.toMatchObject({ statut: 429, attenteSecondes: attendu });
+  });
+});
+
 describe("reprendre une session au démarrage", () => {
   it("en natif : un jeton d'accès contre le jeton long, et l'identité rendue", async () => {
     const r = reseau(() =>
@@ -219,7 +231,7 @@ describe("reprendre une session au démarrage", () => {
   it("sans réseau : la session n'est pas finie, le coffre est gardé", async () => {
     const r = reseau(() => new TypeError("Failed to fetch"));
     const { t } = transportDe(true, r.fetch);
-    expect(await t.reprendreLaSession()).toBeNull();
+    await expect(t.reprendreLaSession()).rejects.toBeInstanceOf(ErreurReseau);
     expect(await t.jetonLong()).toBe("jeton-long-initial");
   });
 });

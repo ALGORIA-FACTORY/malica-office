@@ -12,7 +12,8 @@ vi.mock("@/lib/transport", () => ({
   transport: () => ({
     porteUnJeton: () => true,
     jetonLong: async () => null,
-    oublierLaSession: async () => {},
+    sessionFermee: async () => false,
+    fermerLaSession: async () => {},
     retenirLaSession: async () => {},
     appeler: async () =>
       new Response(JSON.stringify({ erreur: "trop d'essais" }), {

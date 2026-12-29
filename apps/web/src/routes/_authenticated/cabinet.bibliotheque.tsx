@@ -30,6 +30,7 @@ import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { office } from "@/verticals/malica-office/composition";
 
 export const Route = createFileRoute("/_authenticated/cabinet/bibliotheque")({
+  staticData: { titre: "cab.biblio.title" },
   /*
    * Chaque état a son adresse — client, mois, dossier, pièce — pour que le retour du
    * navigateur, le geste retour du téléphone et un lien partagé ramènent au

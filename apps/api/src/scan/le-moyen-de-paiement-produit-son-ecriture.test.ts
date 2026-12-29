@@ -518,6 +518,29 @@ describe("le moyen de paiement produit son écriture", { skip: !BASE_CONFIGUREE 
     assert.deepEqual(rows, []);
   });
 
+  it("une proposition dont le règlement a changé se refuse, et dit de la proposer à nouveau", async () => {
+    const f = await piece("proposition-changee", "facture_achat");
+    const p = await payer(f, "virement", 100_000, "CHANGEE-1");
+    const e = await rpc("office", "proposerLeReglement", p, sansRetenue());
+    // Une proposition d'avant : ses montants ne sont plus ceux du règlement.
+    await admin(async (pool) => {
+      const db = await pool.connect();
+      try {
+        await db.query("begin");
+        await db.query("set local session_replication_role = replica");
+        await db.query(
+          `update socle.ecriture_lignes set debit = debit * 2, credit = credit * 2
+            where ecriture_id = $1`,
+          [e],
+        );
+        await db.query("commit");
+      } finally {
+        db.release();
+      }
+    });
+    await assert.rejects(rpc("office", "book", e), /^Error: refus\.ecriture\.reglement_perime$/);
+  });
+
   it("redemander la proposition rend la même, sans en empiler une seconde", async () => {
     const f = await piece("idempotence", "facture_achat");
     const p = await payer(f, "virement", 100_000, "VIR-IDEM");

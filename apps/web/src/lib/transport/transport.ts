@@ -21,14 +21,23 @@
  *   5. 401 en natif, hors des routes d'authentification → rafraîchir, en vol
  *      unique, puis rejouer UNE fois la même requête. Un second 401, ou un
  *      rafraîchissement refusé, c'est la fin de la session : le coffre est
- *      vidé, l'écran renvoyé à la connexion.
+ *      vidé, l'écran renvoyé à la connexion. Un rafraîchissement qui n'aboutit
+ *      pas est une erreur de réseau : la session, elle, tient. Une requête dont
+ *      la session a changé entre-temps ne se rejoue pas sous la suivante.
  *   6. Sinon, la réponse — refus compris. Ce qu'on en fait appartient à
  *      l'adaptateur.
  *
  * Le corps d'une requête rejouée doit être rejouable : une chaîne ou un Blob,
  * jamais un flux.
  */
-import { ErreurApi, ErreurReseau, ErreurVersion, traceDeLaReponse } from "./erreurs";
+import {
+  attenteDeLaReponse,
+  ErreurApi,
+  ErreurReseau,
+  ErreurVersion,
+  traceDeLaReponse,
+} from "./erreurs";
+import { creerFermetures } from "./fermetures";
 import type { CoffreJetons } from "./jetons";
 import { creerRafraichisseur, type Compte } from "./rafraichir";
 
@@ -39,14 +48,21 @@ export interface Transport {
   json<T>(chemin: string, init?: RequestInit): Promise<T>;
   /** Natif : garder ce que la connexion a rendu — le jeton d'accès en mémoire, le long au coffre. */
   retenirLaSession(jetonAcces: string, jetonRafraichissement: string | undefined): Promise<void>;
-  /** Natif, au démarrage : un jeton d'accès neuf contre le jeton long du coffre. */
+  /**
+   * Natif, au démarrage : un jeton d'accès neuf contre le jeton long du coffre.
+   * `null` si la session est finie ; lève ErreurReseau si le serveur n'a pas pu dire.
+   */
   reprendreLaSession(): Promise<Compte | null>;
   /** Vrai si un jeton d'accès est porté — c'est-à-dire si le natif a une session. */
   porteUnJeton(): boolean;
-  /** Natif : le jeton long, pour le révoquer à la déconnexion. */
+  /** Natif : le jeton long, s'il y a une session à reprendre. */
   jetonLong(): Promise<string | null>;
-  /** Natif : plus de jeton, ni en mémoire ni au coffre. */
-  oublierLaSession(): Promise<void>;
+  /** Se déconnecter : l'appareil oublie la session, puis le serveur l'apprend — sans l'attendre. */
+  fermerLaSession(): Promise<void>;
+  /** Redit au serveur les sessions fermées ici qu'il n'a pas encore confirmées. */
+  reprendreLesFermetures(): Promise<void>;
+  /** Navigateur : le compte s'est déconnecté, et le cookie attend encore d'être fermé. */
+  sessionFermee(): Promise<boolean>;
 }
 
 export interface DependancesTransport {
@@ -65,21 +81,60 @@ function estUneRouteDAuthentification(chemin: string): boolean {
   return chemin === "/auth" || chemin.startsWith("/auth/");
 }
 
+/** Celles qui ouvrent une session : dans un navigateur, elles remplacent le cookie. */
+const OUVRENT_UNE_SESSION: ReadonlySet<string> = new Set([
+  "/auth/connexion",
+  "/auth/inscription",
+  "/auth/reinitialiser",
+  "/auth/google",
+]);
+
 export function creerTransport(deps: DependancesTransport): Transport {
   const appelerReseau = deps.fetch ?? ((entree, init) => fetch(entree, init));
   const enLigne =
     deps.enLigne ?? (() => (typeof navigator === "undefined" ? true : navigator.onLine));
+  const fermetures = creerFermetures({
+    base: deps.base,
+    natif: deps.natif,
+    coffre: deps.coffre,
+    fetch: appelerReseau,
+    versionClient: deps.versionClient,
+  });
   const rafraichisseur = creerRafraichisseur({
     base: deps.base,
     coffre: deps.coffre,
     fetch: appelerReseau,
     versionClient: deps.versionClient,
+    refuserLaVersion,
+    session: () => session,
+    surJetonTardif: (jeton) => void fermer([jeton]),
   });
   let jetonAcces: string | null = null;
+  /** Le numéro de la session en cours : ce qui revient d'une autre ne la touche pas. */
+  let session = 0;
+
+  function changerDeSession(acces: string | null): void {
+    jetonAcces = acces;
+    session += 1;
+  }
 
   async function oublier(): Promise<void> {
-    jetonAcces = null;
+    changerDeSession(null);
     await deps.coffre.effacer();
+  }
+
+  async function fermer(jetons: readonly string[], acces: string | null = null): Promise<void> {
+    await fermetures.ajouter(jetons);
+    void fermetures.reprendre(acces);
+  }
+
+  const sansReponse = () => new ErreurReseau(enLigne() ? "injoignable" : "hors_ligne");
+
+  async function refuserLaVersion(reponse: Response): Promise<never> {
+    const corps = (await reponse.json().catch(() => null)) as { versionMinimale?: string } | null;
+    const minimale = corps?.versionMinimale ?? null;
+    deps.surMiseAJourRequise(minimale);
+    throw new ErreurVersion(minimale);
   }
 
   async function envoyer(chemin: string, init: RequestInit): Promise<Response> {
@@ -93,30 +148,40 @@ export function creerTransport(deps: DependancesTransport): Transport {
         credentials: deps.natif ? "omit" : "include",
       });
     } catch {
-      throw new ErreurReseau(enLigne() ? "injoignable" : "hors_ligne");
+      throw sansReponse();
     }
   }
 
-  async function appeler(chemin: string, init: RequestInit = {}): Promise<Response> {
+  function appeler(chemin: string, init: RequestInit = {}): Promise<Response> {
+    if (!deps.natif && OUVRENT_UNE_SESSION.has(chemin)) {
+      return fermetures.pendantUneConnexion(() => conduire(chemin, init));
+    }
+    return conduire(chemin, init);
+  }
+
+  async function conduire(chemin: string, init: RequestInit): Promise<Response> {
+    const depart = session;
     let reponse = await envoyer(chemin, init);
 
-    if (reponse.status === 426) {
-      const corps = (await reponse.json().catch(() => null)) as { versionMinimale?: string } | null;
-      const minimale = corps?.versionMinimale ?? null;
-      deps.surMiseAJourRequise(minimale);
-      throw new ErreurVersion(minimale);
-    }
+    if (reponse.status === 426) return refuserLaVersion(reponse);
 
-    if (reponse.status === 401 && deps.natif && !estUneRouteDAuthentification(chemin)) {
-      const tourne = await rafraichisseur.rafraichirUneFois();
-      if (!tourne) {
+    if (
+      reponse.status === 401 &&
+      deps.natif &&
+      depart === session &&
+      !estUneRouteDAuthentification(chemin)
+    ) {
+      const reprise = await rafraichisseur.rafraichirUneFois();
+      if (depart !== session) return reponse;
+      if (reprise.etat === "indisponible") throw sansReponse();
+      if (reprise.etat === "finie") {
         await oublier();
         deps.surDeconnexion();
         return reponse;
       }
-      jetonAcces = tourne.jeton;
+      jetonAcces = reprise.jeton;
       reponse = await envoyer(chemin, init);
-      if (reponse.status === 401) {
+      if (reponse.status === 401 && depart === session) {
         await oublier();
         deps.surDeconnexion();
       }
@@ -136,6 +201,7 @@ export function creerTransport(deps: DependancesTransport): Transport {
           corps?.erreur ?? `${chemin} : ${reponse.status}`,
           reponse.status,
           traceDeLaReponse(reponse),
+          attenteDeLaReponse(reponse),
         );
       }
       return (await reponse.json()) as T;
@@ -143,16 +209,21 @@ export function creerTransport(deps: DependancesTransport): Transport {
 
     async retenirLaSession(acces, long) {
       if (!deps.natif) return;
-      jetonAcces = acces;
+      changerDeSession(acces);
       if (long) await deps.coffre.ecrire(long);
     },
 
     async reprendreLaSession() {
       if (!deps.natif) return null;
-      const tourne = await rafraichisseur.rafraichirUneFois();
-      if (!tourne) return null;
-      jetonAcces = tourne.jeton;
-      return tourne.utilisateur;
+      const depart = session;
+      const reprise = await rafraichisseur.rafraichirUneFois();
+      if (reprise.etat === "indisponible" || depart !== session) throw sansReponse();
+      if (reprise.etat === "finie") {
+        await oublier();
+        return null;
+      }
+      jetonAcces = reprise.jeton;
+      return reprise.utilisateur;
     },
 
     porteUnJeton() {
@@ -163,6 +234,22 @@ export function creerTransport(deps: DependancesTransport): Transport {
       return deps.coffre.lire();
     },
 
-    oublierLaSession: oublier,
+    async fermerLaSession() {
+      const acces = jetonAcces;
+      // Dès maintenant : ce qui est en vol n'appartient plus à la session en cours.
+      changerDeSession(null);
+      const jetons = [await deps.coffre.lire(), await deps.coffre.lireProchain()];
+      await deps.coffre.effacer();
+      await fermer(
+        jetons.filter((jeton) => jeton !== null),
+        acces,
+      );
+    },
+
+    reprendreLesFermetures: () => fermetures.reprendre(),
+
+    async sessionFermee() {
+      return !deps.natif && (await fermetures.enAttente());
+    },
   };
 }

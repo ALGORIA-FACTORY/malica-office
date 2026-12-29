@@ -138,9 +138,9 @@ import { fusionnerLEnvoi, partieLeVers, type EtatDeLEnvoi } from "@/lib/envoi";
  * masquées. Rien ici ne bascule de forfait.
  */
 export const Route = createFileRoute("/_authenticated/pme/capturer")({
+  staticData: { titre: "pme.nav.add" },
   head: () => ({
     meta: [
-      { title: "Capturer — Malica Office" },
       {
         name: "description",
         content:

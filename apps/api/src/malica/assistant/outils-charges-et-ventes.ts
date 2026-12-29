@@ -12,9 +12,15 @@ import { achatsParFournisseur } from "@malica/socle/engines/achats/par-fournisse
 import { computeChargesByFamille } from "@malica/socle/engines/charges/familles";
 import { avecLesNaturesLibres } from "@malica/socle/engines/charges/natures-libres";
 import { moisGlissants } from "@malica/socle/exercice";
-import type { PieceArticle, ReglementDUneFacture } from "@malica/socle/ports/repositories";
+import { texte as message } from "@malica/socle/conseil";
+import { attendUnGeste } from "@malica/socle/engines/tva/declaree";
+import type {
+  Echeance,
+  PieceArticle,
+  ReglementDUneFacture,
+} from "@malica/socle/ports/repositories";
 
-import { moisEnClair } from "./blocs.ts";
+import { LIBELLE_A_REVOIR, moisEnClair } from "./blocs.ts";
 import {
   SANS_REFERENTIEL,
   consigne,
@@ -87,8 +93,8 @@ export const DEFINITIONS_CHARGES_ET_VENTES: readonly DefinitionDOutil[] = [
 export const ECHEANCES_DES_CLIENTS: DefinitionDOutil = {
   name: "echeances_des_clients",
   description:
-    "Rend les échéances fiscales et sociales de TOUS les clients suivis à la fois : celles en retard et celles des " +
-    "prochains jours, avec le nom du client. À utiliser pour « quelles déclarations je dois déposer cette semaine », " +
+    "Rend les échéances fiscales et sociales de TOUS les clients suivis à la fois : celles en retard, celles des " +
+    "prochains jours et les déclarations déposées à revoir, avec le nom du client. À utiliser pour « quelles déclarations je dois déposer cette semaine », " +
     "« quels clients sont en retard ». Pour le calendrier d'UN client, prends echeances_fiscales avec `client`.",
   input_schema: {
     type: "object",
@@ -272,15 +278,15 @@ async function ventesParClient(ctx: ContexteDesOutils, brut: unknown): Promise<R
       return r ? [{ p, r }] : [];
     })
     .filter((x) => !mot || plat(x.r.client).includes(mot));
-  const avoirs = connues.filter((x) => x.r.avoir).length;
-  const doublons = connues.filter((x) => !x.r.avoir && x.r.doublon).length;
   const classement = achatsParFournisseur(
-    connues
-      .filter((x) => !x.r.avoir && !x.r.doublon)
-      .map(({ p, r }) => {
-        const total = totalDeLEcran(p, r);
-        return { emetteur: r.client ?? SANS_CLIENT, kind: p.kind, total, devise: r.devise };
-      }),
+    connues.map(({ p, r }) => ({
+      emetteur: r.client ?? SANS_CLIENT,
+      kind: p.kind,
+      total: totalDeLEcran(p, r),
+      devise: r.devise,
+      avoir: r.avoir,
+      doublon: r.doublon,
+    })),
     ctx.organisation.currency,
     ref.params.moneyDecimals,
     "facture_vente",
@@ -311,8 +317,8 @@ async function ventesParClient(ctx: ContexteDesOutils, brut: unknown): Promise<R
             ),
           classement.lignes.length > CLIENTS_CLASSES &&
             `Clients non détaillés, comptés dans le total : ${classement.lignes.length - CLIENTS_CLASSES}.`,
-          avoirs > 0 && `Avoirs, ni comptés ni retranchés ici : ${avoirs}.`,
-          doublons > 0 && `Pièces en double, non comptées : ${doublons}.`,
+          e.avoirs > 0 && `Avoirs, ni comptés ni retranchés ici : ${e.avoirs}.`,
+          e.doublons > 0 && `Pièces en double, non comptées : ${e.doublons}.`,
           e.sansTotal > 0 && `Factures sans total lisible, non comptées : ${e.sansTotal}.`,
           e.autreDevise > 0 &&
             `Factures dans une autre devise que ${ctx.organisation.currency}, non comptées : ${e.autreDevise}.`,
@@ -330,13 +336,10 @@ async function ventesParClient(ctx: ContexteDesOutils, brut: unknown): Promise<R
 const JOURS_DEVANT = 30;
 const ECHEANCES_DITES = 40;
 
-interface EcheanceDUnClient {
-  tenantId: string;
-  label: string;
-  period: string | null;
-  dueDate: string;
-  status: string;
-}
+type EcheanceDUnClient = Pick<
+  Echeance,
+  "tenantId" | "label" | "period" | "dueDate" | "status" | "tvaARevoir"
+>;
 
 async function echeancesDesClients(ctx: ContexteDesOutils, brut: unknown): Promise<ResultatDOutil> {
   const lu = z.object({ jours: z.number().int().min(1).max(90).optional() }).safeParse(brut);
@@ -353,16 +356,21 @@ async function echeancesDesClients(ctx: ContexteDesOutils, brut: unknown): Promi
           ctx.locale,
         ]);
   const aFaire = toutes
-    .filter((e) => e.status !== "fait" && noms.has(e.tenantId))
+    .filter((e) => attendUnGeste(e) && noms.has(e.tenantId))
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   const fin = new Date(Date.parse(ctx.aujourdhui) + jours * 86_400_000).toISOString().slice(0, 10);
-  const enRetard = aFaire.filter((e) => e.dueDate < ctx.aujourdhui);
-  const proches = aFaire.filter((e) => e.dueDate >= ctx.aujourdhui && e.dueDate <= fin);
+  // Déposée mais à revoir : elle reste à faire, sans être en retard.
+  const aRevoir = aFaire.filter((e) => e.status === "fait");
+  const aDeposer = aFaire.filter((e) => e.status !== "fait");
+  const enRetard = aDeposer.filter((e) => e.dueDate < ctx.aujourdhui);
+  const proches = aDeposer.filter((e) => e.dueDate >= ctx.aujourdhui && e.dueDate <= fin);
   const ligne = (e: EcheanceDUnClient) =>
-    `- ${noms.get(e.tenantId)} : ${e.label}${e.period ? ` (période ${e.period})` : ""}, date limite ${e.dueDate}`;
+    `- ${noms.get(e.tenantId)} : ${e.label}${e.period ? ` (période ${e.period})` : ""}, date limite ${e.dueDate}` +
+    (e.tvaARevoir ? ` : « ${message(ctx.locale, LIBELLE_A_REVOIR[e.tvaARevoir])} »` : "");
   const sansCalendrier = clients.filter((c) => !toutes.some((e) => e.tenantId === c.tenantId));
   // Les retards les plus récents d'abord : ce sont ceux qui se rattrapent.
   const retardsDits = [...enRetard].reverse().slice(0, ECHEANCES_DITES);
+  const revuesDites = [...aRevoir].reverse().slice(0, ECHEANCES_DITES);
   return {
     ok: true,
     sources: [
@@ -382,6 +390,11 @@ async function echeancesDesClients(ctx: ContexteDesOutils, brut: unknown): Promi
           ...retardsDits.map(ligne),
           enRetard.length > ECHEANCES_DITES &&
             `Autres retards, non détaillés : ${enRetard.length - ECHEANCES_DITES}.`,
+          aRevoir.length > 0 &&
+            `Déjà déposées, à revoir : ${aRevoir.length}, chez ${new Set(aRevoir.map((e) => e.tenantId)).size} client(s). Ce ne sont pas des retards.`,
+          ...revuesDites.map(ligne),
+          aRevoir.length > ECHEANCES_DITES &&
+            `Autres déclarations à revoir, non détaillées : ${aRevoir.length - ECHEANCES_DITES}.`,
           sansCalendrier.length > 0 &&
             `Clients sans aucune échéance au calendrier (${sansCalendrier.length}), ce qui ne veut pas dire qu'ils n'ont rien à déposer : ${sansCalendrier
               .slice(0, 20)

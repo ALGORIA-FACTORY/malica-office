@@ -31,9 +31,9 @@ import { office } from "@/verticals/malica-office/composition";
 import { LONGUEUR_MIN_DU_MOT_DE_PASSE } from "@malica/socle/ports/auth";
 
 export const Route = createFileRoute("/auth")({
+  staticData: { titre: "arrivee.connexion.entrer" },
   head: () => ({
     meta: [
-      { title: "Connexion — Malica Office" },
       {
         name: "description",
         content:
