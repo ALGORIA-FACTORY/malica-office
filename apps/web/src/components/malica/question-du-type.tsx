@@ -33,12 +33,15 @@
 import { ChevronLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { usePiegeDeFocus } from "@/hooks/use-superposition";
 
 import { useDossiers } from "@/hooks/use-dossiers";
 import { useI18n } from "@/i18n";
 import { choixPrecisDuDossier, dossierDeLaPiece, typePourLeDossier } from "@/lib/dossiers";
 import { titreDeLaGrille } from "@/lib/ecran-de-la-famille";
+
+const OU = "components/malica/question-du-type";
 
 /**
  * Le côté d'un type précis choisi sous une porte : un type rangé des deux côtés
@@ -78,6 +81,7 @@ export function QuestionDuType({
   actuel = null,
   sensAuCabinet = false,
   avis = null,
+  erreur = null,
   ...sortie
 }: {
   documents: readonly string[];
@@ -113,6 +117,8 @@ export function QuestionDuType({
    * lit au-dessus des dossiers ; il n'empêche rien.
    */
   avis?: string | null;
+  /** Le refus de la réponse donnée : il se lit ici, la feuille cache la page. */
+  erreur?: string | null;
 } & Sortie) {
   const { t, locale } = useI18n();
   /*
@@ -148,7 +154,7 @@ export function QuestionDuType({
    * son type par défaut ; la lecture précise ensuite. En correction, choisir
    * le dossier où la pièce est déjà garde son type précis.
    */
-  const { dossiers, types, grilles, inconnu } = useDossiers();
+  const { dossiers, types, grilles, inconnu, lectures } = useDossiers();
   const dossierActuel = actuel ? dossierDeLaPiece(actuel, types, inconnu?.code ?? null) : null;
   /*
    * LE SECOND NIVEAU vient du référentiel (9 décembre 2026) :
@@ -232,6 +238,16 @@ export function QuestionDuType({
             {avis}
           </p>
         ) : null}
+
+        {erreur ? (
+          <p
+            role="alert"
+            className="mt-3 rounded-[14px] border border-border bg-card p-3 text-[13.5px] leading-[1.5]"
+          >
+            {erreur}
+          </p>
+        ) : null}
+        <LectureEnEchec lectures={lectures} ou={OU} surface="societe" />
 
         {aLaCapture ? (
           <div className="mb-4 mt-5 flex flex-wrap gap-2.5">

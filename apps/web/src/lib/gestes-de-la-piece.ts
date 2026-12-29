@@ -30,6 +30,8 @@ export interface DecisionDeLaPiece {
   sous?: string;
   /** Ce que le moteur vient d'établir, en une ligne verte (« La facture tombe juste »). */
   constat?: string;
+  /** Ce que la carte dit est une panne : le lecteur d'écran l'annonce. */
+  alerte?: boolean;
   gestes: GesteDeLaDecision[];
 }
 
@@ -120,6 +122,40 @@ export function decisionDuCircuit(
       ],
     };
   return null;
+}
+
+/**
+ * La même décision tant que le contrôle de la lecture n'est pas rendu — la règle de « Vérifier la
+ * lecture » (`GardeDuBon`) : en cours, l'envoi attend ; en échec, la carte le dit et le relance,
+ * et la pièce peut encore être gardée ou retournée, jamais envoyée sans contrôle.
+ */
+export function decisionSelonLeJugement(
+  decision: DecisionDeLaPiece | null,
+  jugement: {
+    illisible: boolean;
+    enCours: boolean;
+    titre: string;
+    reessayer: Omit<GesteDeLaDecision, "principal">;
+  },
+): DecisionDeLaPiece | null {
+  const envoie = (geste: GesteDeLaDecision) => Boolean(geste.principal && geste.envoi);
+  if (jugement.illisible)
+    return {
+      ton: "am",
+      titre: jugement.titre,
+      alerte: true,
+      gestes: [
+        { ...jugement.reessayer, principal: true },
+        ...(decision?.gestes ?? [])
+          .filter((geste) => !envoie(geste))
+          .map((geste) => ({ ...geste, principal: false })),
+      ],
+    };
+  if (!decision || !jugement.enCours) return decision;
+  return {
+    ...decision,
+    gestes: decision.gestes.map((geste) => (envoie(geste) ? { ...geste, eteint: true } : geste)),
+  };
 }
 
 /**

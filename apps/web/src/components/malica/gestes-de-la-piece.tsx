@@ -98,7 +98,7 @@ export function CarteDeDecision({
   sansSous?: boolean;
 }) {
   return (
-    <div className={`f-dec ${decision.ton}`}>
+    <div className={`f-dec ${decision.ton}`} role={decision.alerte ? "alert" : undefined}>
       <div className="f-dec-tete">
         <MalicaAvatar size={44} alt="Malica" rond />
         <div>
