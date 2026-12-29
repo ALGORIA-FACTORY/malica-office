@@ -18,6 +18,7 @@ import { after, afterEach, beforeEach, describe, it } from "node:test";
 import pg from "pg";
 
 import { facturation } from "../depots/facturation.ts";
+import { refusLisible } from "../refus.ts";
 import { changerDOffre, decor, enPersonne, type Decor, commeLApi } from "./decor-de-facture.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
@@ -275,6 +276,37 @@ describe("un lien ancien se réconcilie avec le prestataire", { skip: !ADMIN }, 
       assert.deepEqual(appels, ["getOrderStatusExtended.do"], "rien n'a été créé");
     });
   });
+  it("ce que le client lit d'une panne du prestataire ou d'un paiement remplacé est la phrase prévue", async () => {
+    await aBlanc(async (db) => {
+      const { d, paiement } = await unLienOuvert(db, (await ttl(db)) + 5);
+      /** La clé que l'API rend à l'écran ; `null` : une erreur interne, sans phrase. */
+      const dit = async (geste: () => Promise<unknown>) => {
+        const erreur = await geste().then(
+          () => assert.fail("le geste devait être refusé"),
+          (e: unknown) => e,
+        );
+        return refusLisible(erreur);
+      };
+      enPanne = true;
+      const payerEnPanne = await dit(() => payer(db, d, paiement));
+      const verifierEnPanne = await dit(() =>
+        enPersonne(db, d.titulaire, () => facturation.verifierPaiement(db, paiement)),
+      );
+      enPanne = false;
+      statutDeLaCommande = 0;
+      assert.ok(await changerDOffre(db, d, "premium"), "un autre changement d'offre le remplace");
+      const remplace = await dit(() => payer(db, d, paiement));
+      assert.deepEqual(
+        { payerEnPanne, verifierEnPanne, remplace },
+        {
+          payerEnPanne: "refus.paiement.prestataire_indisponible",
+          verifierEnPanne: "refus.paiement.prestataire_indisponible",
+          remplace: "refus.paiement.remplace",
+        },
+      );
+    });
+  });
+
   it("la notification ne désigne le payeur que pour un lien de ce prestataire, sous cette référence, encore à constater", async () => {
     await aBlanc(async (db) => {
       const { d, paiement } = await unLienOuvert(db, 1);
