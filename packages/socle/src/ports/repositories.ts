@@ -3712,6 +3712,23 @@ export interface Asset {
   devise: string;
   status: "en_service" | "cede" | "rebute";
   pieceId: string | null;
+  /** Bien de faible valeur : doté en entier l'année de sa mise en service. */
+  amortiEnUneFois: boolean;
+  /** Le seul constat qui s'annule maintenant : le dernier. */
+  dernierConstatId: string | null;
+  createdAt: string;
+}
+
+/** Un constat annulé : son motif, et ses écritures (l'original, puis sa contre-passation). */
+export interface AnnulationDeConstat {
+  id: string;
+  assetId: string;
+  nature: "dotation" | "depreciation" | "sortie";
+  /** L'exercice d'une dotation, la date des autres constats. */
+  exercice: number | null;
+  at: string | null;
+  motif: string;
+  ecritures: string[];
   createdAt: string;
 }
 
@@ -3852,6 +3869,17 @@ export interface ImmoRepository {
     vnc: string;
     resultat: string;
   }>;
+  /** Geste indivisible : le constat s'annule, ses écritures se contre-passent (`immo_constat_annuler`). */
+  annulerLeConstat(input: { constatId: string; motif: string }): Promise<void>;
+  annulations(tenantId: string): Promise<AnnulationDeConstat[]>;
+  /** Le seuil qui range cette valeur parmi celles de faible valeur ; null : elle est au-dessus. */
+  seuilDeFaibleValeur(input: {
+    tenantId: string;
+    packVersionId: string;
+    miseEnService: string;
+    valeurBrute: string;
+    devise: string;
+  }): Promise<string | null>;
 }
 
 // -------------------------------------------------------------------- stocks

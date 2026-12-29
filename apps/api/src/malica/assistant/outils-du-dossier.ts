@@ -1042,6 +1042,7 @@ interface Bien {
   dureeAnnees: number;
   coefficient: string;
   devise: string;
+  amortiEnUneFois: boolean;
   status: string;
 }
 
@@ -1080,6 +1081,7 @@ async function immobilisations(ctx: ContexteDesOutils, brut: unknown): Promise<R
         valeurBrute: b.valeurBrute,
         valeurResiduelle: b.valeurResiduelle,
         miseEnService: b.miseEnService,
+        enUneFois: b.amortiEnUneFois,
         depreciations: depreciations.filter((d) => d.assetId === b.id),
       });
       return { b, calcule: true, s: situationDuPlan(plan, exercice) };
@@ -1122,7 +1124,9 @@ async function immobilisations(ctx: ContexteDesOutils, brut: unknown): Promise<R
             const sortie = cessions.find((c) => c.assetId === b.id);
             return (
               `- ${b.label} : valeur d'origine ${ref.ecrire(b.valeurBrute, b.devise)}, en service le ${b.miseEnService}, ` +
-              `${b.method === "lineaire" ? "linéaire" : "dégressif"} sur ${b.dureeAnnees} ans` +
+              (b.amortiEnUneFois
+                ? "bien de faible valeur, amorti en entier l'année de sa mise en service"
+                : `${b.method === "lineaire" ? "linéaire" : "dégressif"} sur ${b.dureeAnnees} ans`) +
               (sortie
                 ? `, ${sortie.motif === "cede" ? `cédé le ${sortie.at} pour ${ref.ecrire(sortie.prix, b.devise)}` : `mis au rebut le ${sortie.at}`}, résultat de la sortie ${ref.ecrire(sortie.resultat, b.devise)}`
                 : !calcule

@@ -57,7 +57,7 @@ export const immo = {
     const { rows } = await db.query(
       `select id, tenant_id, category_id, label, mise_en_service, valeur_brute,
               valeur_residuelle, method, duree_annees, coefficient, devise, status,
-              piece_id, created_at
+              piece_id, amorti_en_une_fois, dernier_constat_id, created_at
          from immo_assets_v where tenant_id = $1 order by mise_en_service desc`,
       [tenantId],
     );
@@ -75,6 +75,8 @@ export const immo = {
       devise: r["devise"] as string,
       status: r["status"] as string,
       pieceId: (r["piece_id"] as string | null) ?? null,
+      amortiEnUneFois: r["amorti_en_une_fois"] as boolean,
+      dernierConstatId: (r["dernier_constat_id"] as string | null) ?? null,
       createdAt: r["created_at"] as string,
     }));
   },
@@ -373,5 +375,49 @@ export const immo = {
       vnc: dec(r["vnc"]),
       resultat: dec(r["resultat"]),
     };
+  },
+
+  /**
+   * Annuler le dernier constat d'un bien (`immo_constat_annuler`) : la contre-passation à la date de
+   * l'écriture, l'annulation au registre et l'état du bien, dans une transaction.
+   */
+  async annulerLeConstat(db: Requete, input: { constatId: string; motif: string }): Promise<void> {
+    await db.query(`select public.immo_constat_annuler($1, $2)`, [input.constatId, input.motif]);
+  },
+
+  async annulations(db: Requete, tenantId: string) {
+    const { rows } = await db.query<Record<string, unknown>>(
+      `select id, asset_id, nature, exercice, at, motif, ecritures, created_at
+         from immo_annulations_v where tenant_id = $1 order by created_at`,
+      [tenantId],
+    );
+    return rows.map((r) => ({
+      id: r["id"] as string,
+      assetId: r["asset_id"] as string,
+      nature: r["nature"] as "dotation" | "depreciation" | "sortie",
+      exercice: (r["exercice"] as number | null) ?? null,
+      at: (r["at"] as string | null) ?? null,
+      motif: r["motif"] as string,
+      ecritures: r["ecritures"] as string[],
+      createdAt: r["created_at"] as string,
+    }));
+  },
+
+  /** Le seuil qui range cette valeur parmi celles de faible valeur : la base le lit et compare. */
+  async seuilDeFaibleValeur(
+    db: Requete,
+    input: {
+      tenantId: string;
+      packVersionId: string;
+      miseEnService: string;
+      valeurBrute: string;
+      devise: string;
+    },
+  ): Promise<string | null> {
+    const { rows } = await db.query<{ seuil: string | null }>(
+      `select public.immo_seuil_de_faible_valeur($1, $2, $3, $4::numeric, $5) as seuil`,
+      [input.tenantId, input.packVersionId, input.miseEnService, input.valeurBrute, input.devise],
+    );
+    return rows[0]?.seuil == null ? null : dec(rows[0].seuil);
   },
 };
