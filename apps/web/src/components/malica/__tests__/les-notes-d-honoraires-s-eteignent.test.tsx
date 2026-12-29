@@ -45,6 +45,7 @@ vi.mock("@tanstack/react-router", () => ({
     useParams: () => ({ factureId: "f1" }),
   }),
   useNavigate: () => vi.fn(),
+  useBlocker: () => ({ status: "idle" }),
   Link: ({ children }: { children?: ReactNode }) => <a>{children}</a>,
   Navigate: ({ to }: { to: string }) => <p data-redirige={to} />,
 }));
@@ -145,8 +146,12 @@ describe("les chiffres du mois", () => {
     factureHt: "0.000",
     factureTtc: "0.000",
     nbFactures: 0,
+    nbAvoirs: 0,
     encaisse: "0.000",
     nbEncaissements: 0,
+    retenu: "0.000",
+    aRendre: "0.000",
+    nbARendre: 0,
     resteDu: "0.000",
     nbOuvertes: 0,
     enRetard: "0.000",
@@ -169,6 +174,40 @@ describe("les chiffres du mois", () => {
 
   it("avec une facture émise, fût-elle annulée, jamais « Rien n'a été facturé »", async () => {
     expect(await lire(1)).toBeNull();
+  });
+});
+
+describe("les avoirs, les retenues et l'argent à rendre du mois", () => {
+  const Page = composant(RouteHonoraires);
+
+  it("se lisent à part des factures et de l'argent reçu", async () => {
+    monde.ouvertes = true;
+    monde.recherche = { vue: "facturation" };
+    appels.synthese.mockResolvedValueOnce({
+      mois: "2026-11",
+      devise: "TND",
+      factureHt: "500.000",
+      factureTtc: "596.000",
+      nbFactures: 2,
+      nbAvoirs: 1,
+      encaisse: "578.150",
+      nbEncaissements: 1,
+      retenu: "17.850",
+      aRendre: "120.000",
+      nbARendre: 1,
+      resteDu: "0.000",
+      nbOuvertes: 0,
+      enRetard: "0.000",
+      nbRetard: 0,
+      tauxEncaissement: "0.9701",
+      nbBrouillons: 0,
+    } satisfies SyntheseHonoraires);
+    rendre(<Page />);
+    expect(
+      await screen.findByText(/kpi\.facture\.ctx.*"count":2.*kpi\.avoirs.*"count":1/),
+    ).toBeTruthy();
+    expect(screen.getByText(/kpi\.encaisse\.ctx.*kpi\.retenu.*17,850/)).toBeTruthy();
+    expect(screen.getByText(/aRendre\.mois.*120,000/)).toBeTruthy();
   });
 });
 

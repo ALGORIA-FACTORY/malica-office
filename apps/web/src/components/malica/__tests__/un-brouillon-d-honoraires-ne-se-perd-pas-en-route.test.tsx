@@ -17,7 +17,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import type { AnyRoute } from "@tanstack/react-router";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/i18n", () => ({
@@ -46,6 +46,10 @@ const BROUILLON = {
   droitsLibelle: null,
   totalTtc: "714.000",
   encaisse: "0.000",
+  retenu: "0.000",
+  reste: "714.000",
+  aRendre: "0.000",
+  certificatAttendu: false,
   devise: "TND",
   emiseLe: null,
   echeanceLe: null,
@@ -53,8 +57,10 @@ const BROUILLON = {
   annuleeLe: null,
   avoirDe: null,
   createdAt: "2026-12-03T00:00:00.000Z",
-  cabinet: { name: "Cabinet d'essai", legalId: null },
-  client: { name: "Atelier Samia", legalId: null },
+  cabinet: { name: "Cabinet d'essai", legalId: null, adresse: null },
+  client: { name: "Atelier Samia", legalId: null, adresse: null, statut: "professionnel" },
+  origine: null,
+  manques: [],
   mandat: null,
   lignes: [
     {
@@ -67,6 +73,7 @@ const BROUILLON = {
     },
   ],
   encaissements: [],
+  remboursements: [],
   mentions: [],
 };
 
@@ -77,12 +84,18 @@ vi.mock("@/verticals/malica-office/composition", () => ({
     new Proxy(
       {
         honoraires: depot({ notesOuvertes: async () => true, facture: async () => BROUILLON }),
+        supervision: depot({
+          listClients: async () => [
+            { tenantId: "pme-1", name: "Atelier Samia", engagementStatus: "actif" },
+          ],
+        }),
         referential: depot({ activePack: async () => null }),
       } as Record<string, unknown>,
       { get: (c, n: string) => c[n] ?? depot({}) },
     ),
 }));
 
+import { HonorairesDeLaComptabilite } from "@/components/malica/honoraires-de-la-comptabilite";
 import { Route as RouteFacture } from "@/routes/_authenticated/cabinet.facture.$factureId";
 
 /** L'arbre de l'application, réduit au chemin de la note et à la page où mène la flèche. */
@@ -161,6 +174,77 @@ describe("quitter un brouillon d'honoraires", () => {
       expect(screen.queryByText("page des honoraires")).toBeNull();
       expect(page.ou()).toBe("/cabinet/facture/f1");
       expect(screen.getByDisplayValue("Mission de conseil")).toBeTruthy();
+      // Rester garde la saisie ; partir la laisse, une fois la question répondue.
+      await act(async () => void fireEvent.click(screen.getByText("cab.hono.quitter.rester")));
+      expect(screen.getByDisplayValue("Mission de conseil")).toBeTruthy();
+      expect(screen.queryByText("cab.hono.quitter.lede")).toBeNull();
+      await page[sortie]();
+      const bandeau = screen.getByRole("group", { name: "cab.hono.quitter.titre" });
+      await act(
+        async () =>
+          void fireEvent.click(
+            within(bandeau).getByRole("button", { name: "cab.hono.quitter.titre" }),
+          ),
+      );
+      expect(await screen.findByText("page des honoraires")).toBeTruthy();
     },
   );
+
+  it("supprimé, le brouillon modifié se quitte sans seconde question", async () => {
+    const page = await ouvrir();
+    fireEvent.change(page.intitule, { target: { value: "Mission de conseil" } });
+    fireEvent.click(screen.getByText("cab.hono.facture.supprimer"));
+    const bandeau = screen.getByRole("group", { name: "cab.hono.facture.supprimer" });
+    await act(
+      async () =>
+        void fireEvent.click(
+          within(bandeau).getByRole("button", { name: "cab.hono.facture.supprimer" }),
+        ),
+    );
+    expect(await screen.findByText("page des honoraires")).toBeTruthy();
+  });
+});
+
+describe("quitter une facture en cours de création", () => {
+  const ouvrirLaCreation = async () => {
+    const racine = createRootRoute({ component: Outlet });
+    const ici = createRoute({
+      path: "/",
+      getParentRoute: () => racine,
+      component: () => <HonorairesDeLaComptabilite vue="facturation" />,
+    });
+    const ailleurs = createRoute({
+      path: "/ailleurs",
+      getParentRoute: () => racine,
+      component: () => <p>ailleurs</p>,
+    });
+    const router = createRouter({
+      routeTree: racine.addChildren([ici, ailleurs]),
+      history: createMemoryHistory({ initialEntries: ["/"] }),
+    });
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <RouterProvider router={router as never} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByText("cab.hono.nouvelle"));
+    await screen.findByRole("option", { name: "Atelier Samia" });
+    return () => act(async () => void router.navigate({ to: "/ailleurs" } as never));
+  };
+
+  it("rien de saisi : elle se quitte librement", async () => {
+    const partir = await ouvrirLaCreation();
+    await partir();
+    expect(await screen.findByText("ailleurs")).toBeTruthy();
+  });
+
+  it("un client choisi : la page demande avant", async () => {
+    const partir = await ouvrirLaCreation();
+    fireEvent.change(screen.getByLabelText("cab.queue.client"), { target: { value: "pme-1" } });
+    await partir();
+    expect(screen.queryByText("ailleurs")).toBeNull();
+    expect(screen.getByText("cab.hono.quitter.lede")).toBeTruthy();
+  });
 });
