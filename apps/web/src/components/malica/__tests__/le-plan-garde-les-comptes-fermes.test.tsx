@@ -109,7 +109,8 @@ describe("le plan garde les comptes fermés", () => {
     page();
     fireEvent.click(screen.getByRole("button", { name: "Comptes par rôle" }));
     fireEvent.click(screen.getByRole("button", { name: "Changer" }));
-    const choix = screen.getByRole("combobox");
+    // La liste dit la colonne et le rôle : « Compte · Achats » (lecteur d'écran).
+    const choix = screen.getByRole("combobox", { name: "Compte · Achats" });
     const codes = within(choix)
       .getAllByRole("option")
       .map((o) => (o as HTMLOptionElement).value);
