@@ -1050,4 +1050,34 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
     ]);
     assert.deepEqual(await ouvertesDe([piece]), []);
   });
+
+  it("défaire un règlement né de la ligne : qui n'en a pas le droit lit à qui le demander", async () => {
+    const piece = await factureInscrite(91_000);
+    const id = await ligneDuReleve(compte.id, "VIR A DEFAIRE", "-91.000");
+    await regler(id, repartirSurFactures("-91.000", await ouvertesDe([piece]), 3)!.reglements);
+    // Un assistant du cabinet, affecté au dossier, sans le droit de le tenir.
+    await s.admin.query(
+      "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'assistant')",
+      [s.cabinet, s.gens.bilel.id],
+    );
+    await s.admin.query(
+      `insert into collab.assignments (cabinet_tenant_id, client_tenant_id, collaborator_id)
+       values ($1, $2, $3)`,
+      [s.cabinet, s.pme, s.gens.bilel.id],
+    );
+    const motifs = (await s.fait(
+      "expert",
+      "supervision.motifs",
+      "fr",
+      "delettrage",
+    )) as RejetMotif[];
+    await assert.rejects(
+      s.fait("bilel", "banque.delettrer", {
+        ligneId: id,
+        motifId: motifs.find((m) => !m.requiresNote)!.id,
+      }),
+      /refus\.banque\.reprise_reservee/u,
+    );
+    assert.equal((await statutDe(id)).status, "rapprochee");
+  });
 });
