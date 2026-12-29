@@ -7939,7 +7939,8 @@ export const fr = {
     "Cette société est déjà dans vos clients, ou attend votre demande de mandat.",
   "cab.cli.matricule.lettre":
     "La lettre de contrôle ne correspond pas aux chiffres de ce matricule : vérifiez qu’il n’a pas été mal recopié.",
-  "cab.cli.nouveau.mandat.ok": "Demande de mandat envoyée à {client}",
+  "cab.cli.nouveau.mandat.ok":
+    "Demande de mandat envoyée à la société. Son nom s'affiche quand elle accepte.",
   "cab.cli.champ.mf": "Matricule fiscal",
   "cab.cli.champ.mf.aide": "Sept chiffres, une lettre, puis A/M/000 — comme sur la carte fiscale.",
   "cab.cli.champ.mf.figeDepuis":
