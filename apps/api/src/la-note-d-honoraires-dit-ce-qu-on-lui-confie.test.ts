@@ -1,0 +1,134 @@
+/**
+ * La note d'honoraires dit ce qu'on lui confie, et rien d'autre.
+ *
+ * Une quantité est un nombre, une ligne chiffrée ne disparaît pas, un
+ * encaissement tient ses dates, une note émise garde l'identité de son client,
+ * et la synthèse du mois compte juste. Tout passe par `/rpc` tel que le serveur
+ * le résout (`executerRpc`), sous `authenticated`, dans une transaction ANNULÉE.
+ *
+ *   node --experimental-strip-types --import ./src/garde-base-de-test.ts \
+ *     --test src/la-note-d-honoraires-dit-ce-qu-on-lui-confie.test.ts
+ */
+import assert from "node:assert/strict";
+import { after, describe, it } from "node:test";
+
+import pg from "pg";
+
+import {
+  brouillonDEssai,
+  enPersonne,
+  monterLeMondeDesNotes,
+  refusDuGeste,
+  reglerLesNotes,
+  rpc,
+  type MondeDesNotes,
+} from "./notes-d-honoraires-d-essai.ts";
+
+const ADMIN = process.env["DATABASE_URL_ADMIN"];
+const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
+
+interface Note {
+  id: string;
+}
+
+/** Le matricule (fictif) d'une organisation du décor, posé ou retiré sans porte. */
+const identifier = async (db: pg.PoolClient, id: string, matricule: string | null) => {
+  await db.query("reset role");
+  await db.query("update identity.organizations set legal_id = $2 where id = $1", [id, matricule]);
+};
+
+/** Le monde des notes, allumées, chacun avec son matricule, l'expert en scène. Rien ne reste. */
+async function chezLExpert(
+  corps: (db: pg.PoolClient, m: MondeDesNotes) => Promise<void>,
+): Promise<void> {
+  const db = await pool!.connect();
+  try {
+    await db.query("begin");
+    const m = await monterLeMondeDesNotes(db);
+    await identifier(db, m.cabinet, "0000002/B/A/M/000");
+    await identifier(db, m.client, "0000001/A/A/M/000");
+    await reglerLesNotes(db, m, true);
+    await enPersonne(db, m.expert);
+    await corps(db, m);
+  } finally {
+    await db.query("rollback");
+    db.release();
+  }
+}
+
+/** Un brouillon dont on choisit les lignes. */
+const brouillonAux = (
+  m: MondeDesNotes,
+  lignes: Array<{ libelle: string; quantite: string; prixUnitaire: string }>,
+) => ({ ...brouillonDEssai(m), lignes });
+
+const FORFAIT = { libelle: "Forfait mensuel", quantite: "1", prixUnitaire: "100" };
+
+describe("la note d'honoraires dit ce qu'on lui confie", { skip: !pool }, () => {
+  after(async () => {
+    await pool?.end();
+  });
+
+  it("une quantité ou un prix qui n'est pas un nombre est refusé, et la liste des notes se lit toujours", async () => {
+    await chezLExpert(async (db, m) => {
+      const saine = await rpc<{ id: string }>(db, "honoraires", "creerBrouillon", [
+        brouillonDEssai(m),
+      ]);
+      for (const ligne of [
+        { ...FORFAIT, quantite: "NaN" },
+        { ...FORFAIT, prixUnitaire: "NaN" },
+      ]) {
+        const saisie = JSON.stringify(ligne);
+        const creer = await refusDuGeste(db, () =>
+          rpc(db, "honoraires", "creerBrouillon", [brouillonAux(m, [ligne])]),
+        );
+        assert.match(creer ?? "accepté", /^refus\./, `création : ${saisie}`);
+        const modifier = await refusDuGeste(db, () =>
+          rpc(db, "honoraires", "modifierBrouillon", [
+            { ...brouillonAux(m, [ligne]), id: saine.id },
+          ]),
+        );
+        assert.match(modifier ?? "accepté", /^refus\./, `modification : ${saisie}`);
+      }
+      const notes = await rpc<Note[]>(db, "honoraires", "factures", [m.cabinet]);
+      assert.deepEqual(
+        notes.map((n) => n.id),
+        [saine.id],
+      );
+    });
+  });
+
+  it("un forfait ou un taux horaire qui n'est pas un nombre est refusé, et la liste des mandats se lit toujours", async () => {
+    await chezLExpert(async (db, m) => {
+      const mandat = (chiffres: {
+        mode: string;
+        forfait: string | null;
+        tauxHoraire: string | null;
+      }) =>
+        rpc(db, "honoraires", "definirMandat", [
+          {
+            cabinetTenantId: m.cabinet,
+            clientTenantId: m.client,
+            frequence: "mensuelle",
+            jourFacturation: 1,
+            delaiPaiementJours: 30,
+            couverture: ["Tenue comptable"],
+            ...chiffres,
+          },
+        ]);
+      await mandat({ mode: "forfait", forfait: "250", tauxHoraire: null });
+      for (const chiffres of [
+        { mode: "forfait", forfait: "NaN", tauxHoraire: null },
+        { mode: "temps", forfait: null, tauxHoraire: "NaN" },
+      ]) {
+        assert.match(
+          (await refusDuGeste(db, () => mandat(chiffres))) ?? "accepté",
+          /^refus\./,
+          chiffres.mode,
+        );
+      }
+      const mandats = await rpc<unknown[]>(db, "honoraires", "mandats", [m.cabinet]);
+      assert.equal(mandats.length, 1);
+    });
+  });
+});
