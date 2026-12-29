@@ -195,7 +195,7 @@ export function QuestionDuType({
     documents.length === 1 ? documents[0] : t("pme.type.lot", { count: documents.length });
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col justify-end bg-foreground/40">
+    <div className="fixed inset-0 z-50 flex flex-col justify-end bg-voile">
       <div
         ref={feuille}
         role="dialog"

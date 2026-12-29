@@ -77,7 +77,7 @@ export function FeuillePourQui({
   // Un abonnement arrêté n'empêche pas de ranger, il empêche de lire : dit avant de continuer.
   const sansLecture = !licenceOuverte(useForfait(choisie ?? undefined).data?.statut);
   return (
-    <div className="fixed inset-0 z-50 flex flex-col justify-end bg-foreground/40">
+    <div className="fixed inset-0 z-50 flex flex-col justify-end bg-voile">
       <div
         ref={feuille}
         role="dialog"
