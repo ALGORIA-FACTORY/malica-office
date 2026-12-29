@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /** La bibliothèque du cabinet : client › mois › pièces par dossier du référentiel, papier compris. */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentType, ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DocumentComptable } from "@malica/socle/ports/repositories";
 
 /** L'adresse du niveau ouvert : chaque épreuve la pose. */
@@ -88,6 +88,9 @@ let joints: DocumentComptable[] = [];
 /** La borne de l'API : au-delà, la bibliothèque ne charge que le mois ouvert. */
 let plafond = 2000;
 const appels: Array<string | null> = [];
+/** Le client dont le sommaire ne se lit pas ; `null` : tous se lisent. */
+let sommaireEnEchec: string | null = null;
+const lireLeSommaire = vi.fn();
 
 vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({
@@ -112,15 +115,19 @@ vi.mock("@/verticals/malica-office/composition", () => ({
           (d) => !periode || d.dateDeClassement.startsWith(periode),
         );
       },
-      moisDuDossier: async () => ({
-        plafond,
-        mois: dossier.map((d) => ({
-          mois: d.dateDeClassement.slice(0, 7),
-          type: d.type,
-          n: 1,
-          documents: 1,
-        })),
-      }),
+      moisDuDossier: async (_c: string, tenantId: string) => {
+        lireLeSommaire(tenantId);
+        if (tenantId === sommaireEnEchec) throw new Error("panne");
+        return {
+          plafond,
+          mois: dossier.map((d) => ({
+            mois: d.dateDeClassement.slice(0, 7),
+            type: d.type,
+            n: 1,
+            documents: 1,
+          })),
+        };
+      },
     },
     referential: {
       dossiers: async () => [
@@ -200,7 +207,9 @@ vi.mock("@/verticals/malica-office/composition", () => ({
   }),
 }));
 
+import { douzeMois } from "@/components/malica/bibliotheque/chiffres-des-cartes";
 import { Route } from "../routes/_authenticated/cabinet.bibliotheque";
+import { boutonDeRelecture, relireApresLEchec } from "./lecture-en-echec-d-essai";
 
 const Ecran = (Route as unknown as { options: { component: ComponentType } }).options.component;
 
@@ -208,7 +217,9 @@ afterEach(cleanup);
 
 const ouvrir = () =>
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
       <Ecran />
     </QueryClientProvider>,
   );
@@ -398,5 +409,63 @@ describe("bibliothèque du cabinet", () => {
     await screen.findAllByText("F-1", { exact: false });
     expect(appels).toEqual(["2026-01"]);
     plafond = 2000;
+  });
+});
+
+describe("un client dont le sommaire ne se lit pas", () => {
+  /** Une pièce dans le mois que « Tout exporter » propose d'abord. */
+  const duMoisCourant = unDocument(
+    "mc",
+    "facture_achat",
+    "MC-1",
+    `${douzeMois(new Date())[11]}-01`,
+  );
+  const ouvrirLExport = async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "cab.biblio.toutExporter" }));
+    const fenetre = await screen.findByRole("dialog");
+    return { fenetre, zip: within(fenetre).getByRole("button", { name: "cab.biblio.tout.zip" }) };
+  };
+  beforeEach(() => {
+    niveau = {};
+    appels.length = 0;
+    dossier.push(duMoisCourant);
+    lireLeSommaire.mockClear();
+  });
+  afterEach(() => {
+    dossier.splice(dossier.indexOf(duMoisCourant), 1);
+    sommaireEnEchec = null;
+  });
+
+  it("tous lus : aucune alerte, et l'export part d'un geste", async () => {
+    ouvrir();
+    await screen.findByText("Ancien client");
+    await waitFor(() => expect(lireLeSommaire).toHaveBeenCalledTimes(2));
+    const { zip } = await ouvrirLExport();
+    await waitFor(() => expect((zip as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(zip);
+    await waitFor(() => expect(appels.length).toBeGreaterThan(0));
+  });
+
+  it("l'écran le nomme et le relit, au lieu de le compter pour zéro", async () => {
+    sommaireEnEchec = "ancien";
+    ouvrir();
+    await screen.findByText("Ancien client");
+    const alerte = (await boutonDeRelecture()).closest('[role="alert"]')!;
+    expect(alerte.textContent).toContain("Ancien client");
+    lireLeSommaire.mockClear();
+    await relireApresLEchec(lireLeSommaire);
+    expect(lireLeSommaire).toHaveBeenCalledWith("ancien");
+  });
+
+  it("« Tout exporter » le nomme, et ne part pas sans lui d'un seul geste", async () => {
+    sommaireEnEchec = "ancien";
+    ouvrir();
+    await screen.findByText("Ancien client");
+    const { fenetre, zip } = await ouvrirLExport();
+    expect(fenetre.textContent).toContain("Ancien client");
+    fireEvent.click(zip);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(appels).toEqual([]);
   });
 });
