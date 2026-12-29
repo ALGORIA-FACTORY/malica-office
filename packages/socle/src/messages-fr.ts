@@ -3,6 +3,7 @@
  * qu'une autre langue n'aurait pas. Il définit les clés (`MessageKey`).
  */
 
+import type { FormesArabes } from "./messages-langues.ts";
 import { frBibliotheque } from "./messages-bibliotheque.ts";
 import { frJugement } from "./messages-jugement.ts";
 
@@ -8674,3 +8675,6 @@ export const fr = {
 
 export type MessageKey = keyof typeof fr;
 export type Dict = Record<MessageKey, string>;
+
+/** Le dictionnaire arabe : les clés du français, et les formes de nombre en plus. */
+export type DictArabe = Dict & FormesArabes<MessageKey>;

@@ -75,7 +75,11 @@ describe("le vocabulaire est le même partout (UX-07)", () => {
   it("les dictionnaires sont lus en entier, et les trois langues ont les mêmes clés", () => {
     for (const l of LANGUES) expect(Object.keys(dict(l)).length).toBeGreaterThan(5000);
     expect(Object.keys(dict("en")).sort()).toEqual(Object.keys(dict("fr")).sort());
-    expect(Object.keys(dict("ar")).sort()).toEqual(Object.keys(dict("fr")).sort());
+    // L'arabe a des formes de nombre que le français n'a pas : `pluriel.test.ts` les exige, une par une.
+    const sansFormesArabes = Object.keys(dict("ar")).filter(
+      (k) => !/#(?:zero|two|few|many)$/.test(k),
+    );
+    expect(sansFormesArabes.sort()).toEqual(Object.keys(dict("fr")).sort());
   });
 
   it("les motifs du glossaire reconnaissent ce qu'ils interdisent (l'audit n'est pas muet)", () => {
@@ -136,7 +140,8 @@ describe("le vocabulaire est le même partout (UX-07)", () => {
   });
 
   it("mandat — ar : trois mots recensés (تكليف, وكالة, تفويض), et rien de plus dispersé qu'aujourd'hui", () => {
-    const MOTS = ["تكليف", "وكالة", "تفويض"] as const;
+    // « وكال » : le singulier وكالة et le pluriel وكالات sont le même mot ; selon le nombre, la phrase dit l'un ou l'autre.
+    const MOTS = ["تكليف", "وكال", "تفويض"] as const;
     const portent = Object.keys(dict("fr")).filter((k) =>
       MANDAT_FR.test(SANS_VARIABLES(dict("fr")[k]!)),
     );
@@ -157,9 +162,9 @@ describe("le vocabulaire est le même partout (UX-07)", () => {
     // 47 depuis le 03/12/2026 : la règle du comptable interne sous mandat externe se dit
     // avant l'invitation (pme.inviterCompta.interneSousMandat), avec ce même mot.
     expect(parMot["تكليف"]).toBeLessThanOrEqual(47);
-    expect(parMot["وكالة"]).toBeLessThanOrEqual(49);
+    expect(parMot["وكال"]).toBeLessThanOrEqual(58);
     expect(parMot["تفويض"]).toBeLessThanOrEqual(7);
-    expect(sansAucun).toBeLessThanOrEqual(29);
+    expect(sansAucun).toBeLessThanOrEqual(20);
     expect(portent.length).toBeGreaterThanOrEqual(1);
   });
 
