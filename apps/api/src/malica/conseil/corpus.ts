@@ -27,6 +27,7 @@
  */
 
 import type { LectureDUnArticle, LienDUnPassage, PassageTrouve } from "../../depots/corpus.ts";
+import { jourDeLaPlateforme } from "../../horloge.ts";
 import type { AppelApi } from "../appel-local.ts";
 import { journaliserLEmpreinte } from "../journal-d-un-appel.ts";
 import { lireConfiguration, motsDeRecherche, type ReglageDuConseil } from "./cite.ts";
@@ -78,16 +79,6 @@ export async function empreinteDeLaQuestion(
   return encoderUnTexte(question, "question", encodeur, (jetons, latencyMs, coupe = false) =>
     journaliserLEmpreinte(api, { ...payeur, modele: encodeur.model, jetons, latencyMs, coupe }),
   );
-}
-
-/** Aujourd'hui à Tunis, AAAA-MM-JJ : la date d'effet par défaut. */
-export function aujourdhuiATunis(maintenant: Date = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Africa/Tunis",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(maintenant);
 }
 
 /**
@@ -158,7 +149,7 @@ export async function chercherDansLeDroit(
   );
   const passages = await dossierDeDroit(api, {
     question: propre,
-    jour: aujourdhuiATunis(),
+    jour: jourDeLaPlateforme(),
     jurisdiction,
     reglage,
     empreinte: (q) => empreinteDeLaQuestion(api, payeur, q),
