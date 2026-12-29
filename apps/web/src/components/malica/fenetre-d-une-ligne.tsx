@@ -492,6 +492,10 @@ export function FenetreDUneLigne({
               ))}
             </select>
           </label>
+          {/* Un règlement né de la ligne ne tient que par elle. */}
+          {inscrite && motifs.get(inscrite.nature)?.regleFactures ? (
+            <p className="cb-fen-note">{t("cab.banque.delettrer.reglement")}</p>
+          ) : null}
           {motifDuDelettrage?.requiresNote ? (
             <label className="cb-champ-bloc">
               {t("cab.banque.note")}
