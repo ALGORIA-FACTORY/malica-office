@@ -30,6 +30,9 @@ import { estUnRefusParCle, refusAvecValeurs } from "@malica/socle/refus-a-dire";
  */
 export const REFUS_SANS_CLE = "refus.inattendu";
 
+/** Ce que l'appelant a envoyé n'a pas la forme attendue. */
+const REFUS_DE_SAISIE = "refus.saisie.mal_formee";
+
 /** L'objet demandé n'existe pas, ou pas pour l'appelant : `refus.introuvable[.<objet>]`. */
 const CLE_D_INTROUVABLE = /^refus\.introuvable(\.[a-z_]+)?$/;
 
@@ -58,6 +61,18 @@ const CODES_DE_REFUS_PAR_CLE = new Set(["MLM05", "P0003"]);
 const REGLES_NOMMEES: Readonly<Record<string, string>> = {
   chk_ecr_4eyes: "refus.supervision.second_regard",
 };
+
+/**
+ * Les codes dont un dépôt dit qu'une saisie n'a pas la forme attendue. Ils se lèvent sans SQLSTATE,
+ * comme « piece.not_found » ; les deux sortaient en « erreur interne ».
+ */
+const SAISIES_HORS_FORME: ReadonlySet<string> = new Set([
+  REFUS_DE_SAISIE,
+  "corpus.jour_invalide",
+  "notifications.invalides",
+  "profil.cote_invalide",
+  "rangement.invalide",
+]);
 
 interface ErreurPostgres {
   code?: string;
@@ -130,6 +145,7 @@ export function refusLisible(erreur: unknown): string | null {
   if (typeof erreur !== "object" || erreur === null) return null;
   const e = erreur as ErreurPostgres;
 
+  if (erreur instanceof Error && SAISIES_HORS_FORME.has(erreur.message)) return REFUS_DE_SAISIE;
   if (!e.code) return null;
 
   // Traduit avant tout filtre : on ne répète jamais la phrase du moteur, donc
