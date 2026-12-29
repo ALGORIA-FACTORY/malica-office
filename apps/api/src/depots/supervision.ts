@@ -24,7 +24,7 @@ import {
   tiersDeLaPiece,
 } from "../bibliotheque.ts";
 
-import { lignesDesReleves, relevesDesPieces } from "./banque.ts";
+import { lignesDejaAuCompte, lignesDesReleves, relevesDesPieces } from "./banque.ts";
 import { ventesANatureInconnue } from "../scan/nature-de-vente.ts";
 import { achatsANatureInconnue } from "../scan/proposition.ts";
 import { dec } from "./decimal.ts";
@@ -454,12 +454,12 @@ export const supervision = {
       db,
       releves.map((p) => p["piece_id"] as string),
     );
-    const lus = await relevesDesPieces(
-      db,
-      releves
-        .map((p) => ({ id: p["piece_id"] as string, tenantId: p["tenant_id"] as string }))
-        .filter((p) => !aLaBanque.has(p.id)),
-    );
+    const restants = releves
+      .map((p) => ({ id: p["piece_id"] as string, tenantId: p["tenant_id"] as string }))
+      .filter((p) => !aLaBanque.has(p.id));
+    const lus = await relevesDesPieces(db, restants);
+    for (const [id, lignes] of await lignesDejaAuCompte(db, restants, lus))
+      aLaBanque.set(id, lignes);
 
     /*
      * « Doublon probable » (staging, 30 octobre 2026) : deux pièces du même

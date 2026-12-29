@@ -190,6 +190,43 @@ describe("la revue d'une pièce suit sa chemise", { skip: !BASE_CONFIGUREE }, ()
     ]);
   });
 
+  it("un relevé lu après l'import du fichier est déjà au compte", async () => {
+    const compte = ((await s.fait("expert", "banque.listAccounts", s.pme)) as BankAccount[]).find(
+      (c) => c.label === "Banque de la revue",
+    )!;
+    const importer = (at: string, label: string, montant: string) =>
+      s.fait("expert", "banque.importLines", {
+        tenantId: s.pme,
+        compteId: compte.id,
+        batchId: `fichier-${at}`,
+        lines: [{ at, label, montant, reference: null }],
+      });
+    assert.equal(await importer("2026-06-03", "RETRAIT", "-40.000"), 1);
+    const piece = await deposer("releve_bancaire");
+    await corriger(piece, [
+      { champ: "solde_initial", rang: null, valeur: "500,000" },
+      { champ: "solde_initial_sens", rang: null, valeur: "credit" },
+      { champ: "solde_final", rang: null, valeur: "460,000" },
+      { champ: "solde_final_sens", rang: null, valeur: "credit" },
+      { champ: "ligne_date_operation", rang: 1, valeur: "2026-06-03" },
+      { champ: "ligne_libelle", rang: 1, valeur: "RETRAIT" },
+      { champ: "ligne_debit", rang: 1, valeur: "40,000" },
+      { champ: "ligne_credit", rang: 1, valeur: null },
+    ]);
+    assert.deepEqual(
+      (await releve(piece)).importees.map((l) => [l.at, l.montant]),
+      [["2026-06-03", "-40.000"]],
+    );
+    assert.deepEqual(
+      await s.fait("expert", "banque.importerLeReleveLu", {
+        tenantId: s.pme,
+        pieceId: piece,
+        compteId: compte.id,
+      }),
+      { added: 0, skipped: 1 },
+    );
+  });
+
   it("une ligne dont la date est impossible ou trop éloignée ne s'importe pas", async () => {
     const compte = ((await s.fait("expert", "banque.listAccounts", s.pme)) as BankAccount[]).find(
       (c) => c.label === "Banque de la revue",

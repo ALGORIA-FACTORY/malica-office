@@ -15,6 +15,7 @@
  *   node --experimental-strip-types --import ./src/garde-base-de-test.ts \
  *     --test src/scan/une-piece-typee-a-son-titulaire-et-sa-vue.test.ts
  */
+import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
@@ -545,6 +546,8 @@ describe(
       const lu = (ecart: boolean): Champ[] => [["compte_rib", rib, "conforme"], ...releve(ecart)];
       let compte = "";
       let autre = "";
+      /** Un compte de plus, sans IBAN : le même relevé fictif n'entre qu'une fois par compte. */
+      let compteNeuf: () => Promise<string>;
       before(async () => {
         const moyens = (await rpc(
           dirigeant,
@@ -570,6 +573,7 @@ describe(
           }) as Promise<string>;
         compte = await ouvrir(`Banque lue ${marque}`, iban);
         autre = await ouvrir(`Autre banque ${marque}`, null);
+        compteNeuf = () => ouvrir(`Banque ${randomUUID()}`, null);
       });
 
       it("fermé et prouvé : ses lignes se proposent sur le compte que son RIB désigne", async () => {
@@ -705,7 +709,7 @@ describe(
         await rpc(dirigeant, "banque.importerLeReleveLu", {
           tenantId: societe,
           pieceId: importe,
-          compteId: autre,
+          compteId: await compteNeuf(),
         });
         type Lu = {
           pieceId: string;
@@ -785,7 +789,7 @@ describe(
             await rpc(dirigeant, "banque.importerLeReleveLu", {
               tenantId: societe,
               pieceId: id,
-              compteId: autre,
+              compteId: await compteNeuf(),
             }),
             { added: 2, skipped: 0 },
           );

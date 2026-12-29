@@ -20,11 +20,16 @@ import {
 import { comptesATaxer, ligneDeLaBanque } from "@malica/socle/engines/banque/ecriture-de-ligne";
 import type { FactureOuverte } from "@malica/socle/engines/banque/reglement-de-ligne";
 import {
+  operationsDejaAuCompte,
+  rangsDesNouvelles,
+} from "@malica/socle/engines/banque/operations-du-releve";
+import {
   cleDeLaLigneLue,
   releveAImporter,
   ribDuCompte,
   enTeteDuReleve,
   type ChampLuDuReleve,
+  type LigneAImporter,
   type ReleveLu,
 } from "@malica/socle/engines/banque/releve-a-importer";
 import { D, toFixedStr } from "@malica/socle/domain/decimal";
@@ -212,6 +217,44 @@ export async function lignesDesReleves(
   return parPiece;
 }
 
+/**
+ * Les lignes du compte qu'un relevé lu porte déjà, quand elles y sont venues autrement : le fichier
+ * de la banque, ou une autre photo du même relevé. Toutes ses opérations y sont, ou rien n'est dit.
+ */
+export async function lignesDejaAuCompte(
+  db: Requete,
+  pieces: ReadonlyArray<{ id: string; tenantId: string }>,
+  lus: ReadonlyMap<string, ReleveLu>,
+): Promise<Map<string, BankStatementLine[]>> {
+  const parPiece = new Map<string, BankStatementLine[]>();
+  const fermes = pieces.flatMap(({ id, tenantId }) => {
+    const releve = lus.get(id);
+    return releve?.importable ? [{ id, tenantId, lignes: releve.lignes }] : [];
+  });
+  if (fermes.length === 0) return parPiece;
+  const { rows } = await db.query<Record<string, unknown> & { tenant_id: string }>(
+    `select tenant_id, id, compte_id, at::text as at, label, montant, reference, status
+       from banque_lignes_v where tenant_id = any($1::uuid[]) and at = any($2::date[])
+      order by at, id`,
+    [
+      [...new Set(fermes.map((f) => f.tenantId))],
+      [...new Set(fermes.flatMap((f) => f.lignes.map((l) => l.at)))],
+    ],
+  );
+  for (const { id, tenantId, lignes } of fermes) {
+    const parCompte = new Map<string, BankStatementLine[]>();
+    for (const r of rows.filter((x) => x.tenant_id === tenantId)) {
+      const l = versLigne(r);
+      parCompte.set(l.compteId, [...(parCompte.get(l.compteId) ?? []), l]);
+    }
+    for (const auCompte of parCompte.values()) {
+      const deja = operationsDejaAuCompte(lignes, auCompte).filter((l) => l !== null);
+      if (deja.length === lignes.length) parPiece.set(id, deja);
+    }
+  }
+  return parPiece;
+}
+
 const versLigne = (r: Record<string, unknown>): BankStatementLine => ({
   id: r["id"] as string,
   compteId: r["compte_id"] as string,
@@ -235,6 +278,49 @@ async function compteDeLaBanque(
   if (!rows[0]?.pack) return null;
   const code = await compteDuRole(db, tenantId, ROLE_DE_LA_BANQUE, rows[0].pack, null);
   return !code || code === AMBIGU ? null : { code, libelle: rows[0].libelle };
+}
+
+type LigneADeposer = Pick<LigneAImporter, "at" | "label" | "montant" | "reference">;
+
+/**
+ * Déposer les lignes d'un relevé au compte. Les deux chemins — le relevé lu et le fichier — passent
+ * ici : une opération déjà au compte n'y revient pas, deux opérations identiques y restent deux. La
+ * clé, unique dans le dossier, ferme la course entre deux envois. `montant` reste une chaîne
+ * décimale jusqu'au type `numeric` (R1).
+ */
+async function deposerLesLignes<L extends LigneADeposer>(
+  db: Requete,
+  input: { tenantId: string; compteId: string; batchId: string; lines: readonly L[] },
+  cleDe: (ligne: L, rang: number) => string,
+): Promise<number> {
+  if (input.lines.length === 0) return 0;
+  // Un import à la fois par compte : le second compare aux lignes du premier.
+  await db.query(`select pg_advisory_xact_lock(hashtextextended($1, 0))`, [input.compteId]);
+  const { rows: auCompte } = await db.query<LigneADeposer>(
+    `select at::text as at, label, montant::text as montant, reference
+       from banque_lignes_v where tenant_id = $1 and compte_id = $2 and at = any($3::date[])
+      order by at, id`,
+    [input.tenantId, input.compteId, [...new Set(input.lines.map((l) => l.at))]],
+  );
+  const deja = operationsDejaAuCompte(input.lines, auCompte);
+  const nouvelles = input.lines.filter((_l, i) => deja[i] === null);
+  if (nouvelles.length === 0) return 0;
+  const rangs = rangsDesNouvelles(nouvelles, auCompte);
+  const { rows } = await db.query<{ n: number }>(
+    `select public.banque_lignes_importer($1, $2, $3, $4::date[], $5::text[], $6::numeric[],
+                                          $7::text[], $8::text[]) as n`,
+    [
+      input.tenantId,
+      input.compteId,
+      lotEnUuid(input.batchId),
+      nouvelles.map((l) => l.at),
+      nouvelles.map((l) => l.label),
+      nouvelles.map((l) => l.montant),
+      nouvelles.map((l) => l.reference),
+      nouvelles.map((l, i) => createHash("sha256").update(cleDe(l, rangs[i]!)).digest("hex")),
+    ],
+  );
+  return Number(rows[0]!.n);
 }
 
 export const banque = {
@@ -300,42 +386,19 @@ export const banque = {
     return (rows as Record<string, unknown>[]).map(versLigne);
   },
 
+  /** Les lignes du fichier de la banque. */
   async importLines(
     db: Requete,
     input: {
       tenantId: string;
       compteId: string;
       batchId: string;
-      lines: Array<{
-        at: string;
-        label: string;
-        montant: string;
-        reference: string | null;
-        idempotencyKey: string;
-      }>;
+      lines: Array<{ at: string; label: string; montant: string; reference: string | null }>;
     },
   ): Promise<number> {
-    if (input.lines.length === 0) return 0;
-
-    // La porte insère le lot en une seule instruction, et la clé
-    // d'idempotence écarte les lignes déjà importées : réimporter le même
-    // relevé n'en duplique aucune. `montant` reste une chaîne décimale jusqu'au
-    // type `numeric` — aucun flottant sur le chemin (R1).
-    const { rows } = await db.query<{ n: number }>(
-      `select public.banque_lignes_importer($1, $2, $3, $4::date[], $5::text[], $6::numeric[],
-                                            $7::text[], $8::text[]) as n`,
-      [
-        input.tenantId,
-        input.compteId,
-        lotEnUuid(input.batchId),
-        input.lines.map((l) => l.at),
-        input.lines.map((l) => l.label),
-        input.lines.map((l) => l.montant),
-        input.lines.map((l) => l.reference),
-        input.lines.map((l) => l.idempotencyKey),
-      ],
+    return deposerLesLignes(db, input, (l, rang) =>
+      cleDeLaLigneLue(input.compteId, { ...l, rang }),
     );
-    return Number(rows[0]!.n);
   },
 
   /**
@@ -381,6 +444,11 @@ export const banque = {
       ids.map((id) => ({ id, tenantId })),
     );
     const aLaBanque = await lignesDesReleves(db, ids);
+    const venuesAutrement = await lignesDejaAuCompte(
+      db,
+      ids.filter((id) => !aLaBanque.has(id)).map((id) => ({ id, tenantId })),
+      lus,
+    );
     const comptes = (await banque.listAccounts(db, tenantId)).filter((c) => c.active);
     const compteAOuvrir = await compteDeLaBanque(db, tenantId);
     return rows.flatMap((r) => {
@@ -395,7 +463,7 @@ export const banque = {
           source: r.source,
           pages: r.page_count === null ? null : Number(r.page_count),
           compteId: designes.length === 1 ? designes[0]!.id : null,
-          importees: aLaBanque.get(r.id) ?? [],
+          importees: aLaBanque.get(r.id) ?? venuesAutrement.get(r.id) ?? [],
           compteAOuvrir,
         },
       ];
@@ -407,10 +475,16 @@ export const banque = {
     if (!releve) return null;
     const comptes = (await banque.listAccounts(db, tenantId)).filter((c) => c.active);
     const designes = comptes.filter((c) => ribDuCompte(releve.rib, c.iban) === true);
+    const importees =
+      (await lignesDesReleves(db, [pieceId])).get(pieceId) ??
+      (await lignesDejaAuCompte(db, [{ id: pieceId, tenantId }], new Map([[pieceId, releve]]))).get(
+        pieceId,
+      ) ??
+      [];
     return {
       ...releve,
       compteId: designes.length === 1 ? designes[0]!.id : null,
-      importees: (await lignesDesReleves(db, [pieceId])).get(pieceId) ?? [],
+      importees,
       compteAOuvrir: await compteDeLaBanque(db, tenantId),
     };
   },
@@ -440,18 +514,16 @@ export const banque = {
     // Le RIB lu, sinon la pièce elle-même : un même relevé ne s'importe qu'une fois, quel que soit
     // le compte choisi ensuite.
     const titulaire = releve.rib ?? `piece:${input.pieceId}`;
-    const added = await banque.importLines(db, {
-      tenantId: input.tenantId,
-      compteId: compte.id,
-      batchId: lotDuReleveLu(input.pieceId),
-      lines: releve.lignes.map((l) => ({
-        at: l.at,
-        label: l.label,
-        montant: l.montant,
-        reference: l.reference,
-        idempotencyKey: createHash("sha256").update(cleDeLaLigneLue(titulaire, l)).digest("hex"),
-      })),
-    });
+    const added = await deposerLesLignes(
+      db,
+      {
+        tenantId: input.tenantId,
+        compteId: compte.id,
+        batchId: lotDuReleveLu(input.pieceId),
+        lines: releve.lignes,
+      },
+      (l) => cleDeLaLigneLue(titulaire, l),
+    );
     return { added, skipped: releve.lignes.length - added };
   },
 
