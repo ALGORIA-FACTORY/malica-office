@@ -4306,6 +4306,10 @@
   color: var(--cb-t2);
   font-size: 11px;
 }
+/* Le motif et son conseil ont leur ligne : ils se lisent en entier. */
+[data-surface="comptabilite"] .cb-ecr-taxe ~ .cb-ecr-taxe {
+  grid-column: 1 / -1;
+}
 [data-surface="comptabilite"] .cb-ecr-devise {
   grid-column: 3 / 5;
   color: var(--cb-t2);
