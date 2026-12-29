@@ -239,8 +239,11 @@ describe("la revue d'une pièce suit sa chemise", { skip: !BASE_CONFIGUREE }, ()
         lines: [{ at, label: "OPERATION", montant: "-3.000", reference: null }],
       });
     await assert.rejects(importer("2026-02-30"), { code: "22008" });
-    await assert.rejects(importer("2206-04-09"), /refus\.banque\.ligne_date/u);
-    await assert.rejects(importer("1926-04-09"), /refus\.banque\.ligne_date/u);
+    await assert.rejects(importer("2206-04-09"), /refus\.date\.trop_tardive\?date=09%2F04%2F2206/u);
+    await assert.rejects(
+      importer("1826-04-09"),
+      /refus\.date\.trop_ancienne\?date=09%2F04%2F1826/u,
+    );
   });
 
   it("les frais d'un relevé ne comptent pas la TVA payée à la recette des finances", async () => {
