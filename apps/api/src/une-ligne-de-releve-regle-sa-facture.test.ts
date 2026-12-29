@@ -25,6 +25,7 @@ import type {
   FamilleBancaire,
   PropositionDeReglement,
   ReglementAInscrire,
+  RejetMotif,
   SocleParams,
 } from "@malica/socle/ports/repositories";
 import { reconnaitreLaRetenueImprimee } from "@malica/socle/use-cases/retenue-au-reglement";
@@ -136,6 +137,28 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
       referenceExacte: false,
       packVersionId: s.pack,
     });
+  const delettrer = async (ligneId: string) => {
+    const motifs = (await s.fait(
+      "expert",
+      "supervision.motifs",
+      "fr",
+      "delettrage",
+    )) as RejetMotif[];
+    await s.fait("expert", "banque.delettrer", {
+      ligneId,
+      motifId: motifs.find((m) => !m.requiresNote)!.id,
+    });
+  };
+  /** Ce que les livres disent être passé par la banque : débits moins crédits de son compte. */
+  const auCompteDeLaBanque = async () => {
+    const { rows } = await s.admin.query<{ solde: string }>(
+      `select coalesce(sum(l.debit - l.credit), 0)::text as solde
+         from socle.ecritures e join socle.ecriture_lignes l on l.ecriture_id = e.id
+        where e.tenant_id = $1 and e.status = 'booked' and l.account_code = $2`,
+      [s.pme, compte.accountCode],
+    );
+    return Number(rows[0]!.solde);
+  };
   const ecrituresDe = async (ligneId: string) => {
     const { rows } = await s.admin.query<{ id: string; vivante: boolean }>(
       `select ecriture_id as id, app.ecriture_vivante(ecriture_id) as vivante
@@ -513,5 +536,53 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
     const autre = await ligneDuReleve(compte.id, "PRLV AUTRE SORTIE", "-55.000");
     await assert.rejects(lettrer(autre, annulee!), /refus\./);
     assert.deepEqual(await ecrituresDe(autre), []);
+  });
+
+  it("un virement réglé sur la mauvaise facture se corrige vers la bonne", async () => {
+    const [mauvaise, bonne] = [await factureInscrite(500_000), await factureInscrite(500_000)];
+    const id = await ligneDuReleve(compte.id, "VIR A CORRIGER", "-500.000");
+    const avant = await auCompteDeLaBanque();
+    const regle = async (piece: string, corrige = false) =>
+      regler(
+        id,
+        repartirSurFactures("-500.000", await ouvertesDe([piece]), 3)!.reglements,
+        corrige,
+      );
+    await regle(mauvaise);
+    await regle(bonne, true);
+    assert.deepEqual(
+      (await ouvertesDe([mauvaise, bonne])).map((f) => [f.pieceId, Number(f.reste)]),
+      [[mauvaise, 500]],
+    );
+    assert.equal((await auCompteDeLaBanque()) - avant, -500);
+    assert.deepEqual(
+      (await ecrituresDe(id)).map((e) => e.vivante),
+      [true],
+    );
+  });
+
+  it("une ligne délettrée puis refaite ne sort l'argent qu'une fois", async () => {
+    // Refuser la seconde écriture, ou défaire la première : les deux tiennent la banque juste.
+    const refaire = async (geste: Promise<unknown>) =>
+      geste.catch((e: unknown) => assert.match(String(e), /refus\./));
+    const [une, autre] = [await factureInscrite(300_000), await factureInscrite(300_000)];
+    const facture = await ligneDuReleve(compte.id, "VIR REFAIT", "-300.000");
+    const simple = await ligneDuReleve(compte.id, "AGIOS REFAITS", "-65.000");
+    const regle = async (piece: string) =>
+      regler(facture, repartirSurFactures("-300.000", await ouvertesDe([piece]), 3)!.reglements);
+
+    const avant = await auCompteDeLaBanque();
+    await regle(une);
+    await delettrer(facture);
+    await refaire(regle(autre));
+    const apresLaFacture = await auCompteDeLaBanque();
+    await inscrire(simple, "interets");
+    await delettrer(simple);
+    await refaire(inscrire(simple, "interets"));
+    const apresLaSimple = await auCompteDeLaBanque();
+    assert.deepEqual(
+      { facture: apresLaFacture - avant, simple: apresLaSimple - apresLaFacture },
+      { facture: -300, simple: -65 },
+    );
   });
 });
