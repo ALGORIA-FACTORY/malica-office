@@ -646,4 +646,27 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
       [],
     );
   });
+
+  it("un compte bancaire s'ouvre sur un compte de trésorerie du plan, et aucun autre", async () => {
+    const ouvrir = (accountCode: string) =>
+      s.fait("expert", "banque.createAccount", {
+        tenantId: s.pme,
+        entityId: null,
+        label: `Compte ${accountCode}`,
+        devise: "TND",
+        accountCode,
+      });
+    const { rows } = await s.admin.query<{ code: string }>(
+      `select account_code as code from ref.role_bindings
+        where role_code = 'AUTRES_FRAIS_BANCAIRES' and pack_version_id = $1`,
+      [s.pack],
+    );
+    const refuses: Record<string, boolean> = {};
+    for (const code of ["999999", rows[0]!.code])
+      refuses[code] = await ouvrir(code).then(
+        () => false,
+        (e: unknown) => /refus\./.test(String(e)),
+      );
+    assert.deepEqual(refuses, { "999999": true, [rows[0]!.code]: true });
+  });
 });
