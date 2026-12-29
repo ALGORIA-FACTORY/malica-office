@@ -59,6 +59,7 @@ import {
 } from "./courriel/liens-du-compte.ts";
 import { executerSousCle, exigerPorteeDepot, ouParCleApi, PorteeInsuffisante } from "./cles-api.ts";
 import { permettreUnEssai, reconnaitreLAppareil } from "./essais-de-connexion.ts";
+import { garderUnInstant } from "./garder-un-instant.ts";
 import { entierDeLEnvironnement, limiteParAppelant } from "./limite-par-appelant.ts";
 import { laSauvegardeEstALHeure, sonderLaBase, sousIdentite } from "./db.ts";
 import { detailTechnique, introuvableLisible, REFUS_SANS_CLE, refusLisible } from "./refus.ts";
@@ -183,22 +184,50 @@ app.use(presenterLeClient);
  */
 const exigerAppelant = ouParCleApi(exigerIdentite);
 
+/*
+ * Les limites par appelant des routes qui ne passent pas par `/rpc`, posées après l'identité. Elles
+ * bornent un script, pas un écran :
+ *   - lire (originaux, miniatures, photos, logos, exports) : l'archive d'un dossier demande jusqu'à
+ *     2 000 originaux d'affilée, quatre à la fois, et une lecture refusée l'arrêterait. La borne en
+ *     laisse trois par minute ;
+ *   - déposer : la file en envoie un à la fois, chacun après un appel à `/rpc`. Même borne que lui ;
+ *   - composer un PDF ou un export : un geste de la personne à chaque fois.
+ */
+const limiteDeLecture = limiteParAppelant({
+  porte: "lecture",
+  parMinute: entierDeLEnvironnement("LECTURES_PAR_MINUTE", 6000),
+});
+const limiteDeDepot = limiteParAppelant({
+  porte: "depot",
+  parMinute: entierDeLEnvironnement("DEPOTS_PAR_MINUTE", 1200),
+});
+const limiteDeComposition = limiteParAppelant({
+  porte: "composition",
+  parMinute: entierDeLEnvironnement("COMPOSITIONS_PAR_MINUTE", 60),
+});
+
 /**
  * Les octets d'une pièce.
  *
  * Ces deux routes sont montées AVANT `express.json` : un dépôt se lit comme un
  * flux, et un intergiciel qui aurait déjà consommé le corps le rendrait vide.
  */
-app.post("/pieces/:id/contenu", exigerAppelant, exigerPorteeDepot, (req, res, next) => {
-  deposerContenu(req, res).catch(next);
-});
+app.post(
+  "/pieces/:id/contenu",
+  exigerAppelant,
+  exigerPorteeDepot,
+  limiteDeDepot,
+  (req, res, next) => {
+    deposerContenu(req, res).catch(next);
+  },
+);
 
-app.get("/pieces/:id/contenu", exigerIdentite, (req, res, next) => {
+app.get("/pieces/:id/contenu", exigerIdentite, limiteDeLecture, (req, res, next) => {
   servirContenu(req, res).catch(next);
 });
 
 /** Sa miniature, pour les listes — voir `miniature.ts`. Même garde, même RLS. */
-app.get("/pieces/:id/miniature", exigerIdentite, (req, res, next) => {
+app.get("/pieces/:id/miniature", exigerIdentite, limiteDeLecture, (req, res, next) => {
   servirMiniature(req, res).catch(next);
 });
 
@@ -207,37 +236,37 @@ app.get("/pieces/:id/miniature", exigerIdentite, (req, res, next) => {
  * base me laisse voir se lit — voir `photo-de-profil.ts`. Montées avant
  * `express.json`, comme les pièces : un dépôt se lit comme un flux.
  */
-app.put("/moi/photo", exigerIdentite, (req, res, next) => {
+app.put("/moi/photo", exigerIdentite, limiteDeDepot, (req, res, next) => {
   poserMaPhoto(req, res).catch(next);
 });
-app.delete("/moi/photo", exigerIdentite, (req, res, next) => {
+app.delete("/moi/photo", exigerIdentite, limiteDeDepot, (req, res, next) => {
   oterMaPhoto(req, res).catch(next);
 });
-app.get("/moi/photos/:id", exigerIdentite, (req, res, next) => {
+app.get("/moi/photos/:id", exigerIdentite, limiteDeLecture, (req, res, next) => {
   servirUnePhoto(req, res).catch(next);
 });
 
 /** Le logo d'une organisation : même discipline que la photo — voir `logo-de-l-organisation.ts`. */
-app.put("/organisations/:id/logo", exigerIdentite, (req, res, next) => {
+app.put("/organisations/:id/logo", exigerIdentite, limiteDeDepot, (req, res, next) => {
   poserLeLogo(req, res).catch(next);
 });
-app.delete("/organisations/:id/logo", exigerIdentite, (req, res, next) => {
+app.delete("/organisations/:id/logo", exigerIdentite, limiteDeDepot, (req, res, next) => {
   oterLeLogo(req, res).catch(next);
 });
-app.get("/organisations/:id/logo", exigerIdentite, (req, res, next) => {
+app.get("/organisations/:id/logo", exigerIdentite, limiteDeLecture, (req, res, next) => {
   servirLeLogo(req, res).catch(next);
 });
 
 /** Une capture du guide d'export d'un logiciel, déposée hors du dépôt — voir `captures-du-guide.ts`. */
-app.get("/guides/:logiciel/:image", exigerIdentite, (req, res, next) => {
+app.get("/guides/:logiciel/:image", exigerIdentite, limiteDeLecture, (req, res, next) => {
   servirUneCapture(req, res).catch(next);
 });
-app.put("/guides/:logiciel/:image", exigerIdentite, (req, res, next) => {
+app.put("/guides/:logiciel/:image", exigerIdentite, limiteDeDepot, (req, res, next) => {
   deposerUneCapture(req, res).catch(next);
 });
 
 /** Un export numéroté du journal du jour, gardé — voir `stockage.ts`. Même garde, même RLS. */
-app.get("/exports/:id/contenu", exigerIdentite, (req, res, next) => {
+app.get("/exports/:id/contenu", exigerIdentite, limiteDeLecture, (req, res, next) => {
   servirUnExport(req, res).catch(next);
 });
 
@@ -269,9 +298,14 @@ app.use(express.json({ limit: "1mb" }));
  * externe. Après `express.json` : la demande est un objet, pas un flux — voir
  * `note-justificative.ts`.
  */
-app.post("/pieces/:id/note-justificative", exigerIdentite, (req, res, next) => {
-  etablirLaNote(req, res).catch(next);
-});
+app.post(
+  "/pieces/:id/note-justificative",
+  exigerIdentite,
+  limiteDeComposition,
+  (req, res, next) => {
+    etablirLaNote(req, res).catch(next);
+  },
+);
 
 /*
  * Malica — tout ce qui fait parler un modèle. Hors de `/rpc`, parce que
@@ -748,7 +782,7 @@ app.post("/auth/deconnexion", async (req, res, next) => {
   }
 });
 
-app.get("/moi", exigerIdentite, async (req, res, next) => {
+app.get("/moi", exigerIdentite, limiteDeLecture, async (req, res, next) => {
   try {
     const utilisateur = req.utilisateur!;
     res.json({ utilisateur, organisations: await organisations(utilisateur) });
@@ -764,7 +798,7 @@ app.get("/moi", exigerIdentite, async (req, res, next) => {
  * démonstration : ce que rend cet appel est exactement ce que les politiques
  * RLS autorisent, ni plus ni moins.
  */
-app.get("/pieces", exigerIdentite, async (req, res, next) => {
+app.get("/pieces", exigerIdentite, limiteDeLecture, async (req, res, next) => {
   try {
     const lignes = await sousIdentite(req.utilisateur!.id, async (db) => {
       const { rows } = await db.query(
@@ -935,7 +969,7 @@ app.post("/rpc", exigerAppelant, limiteRpc, async (req, res, next) => {
  * à la demande, jamais gardé — voir `impression.ts`. Hors de `/rpc`, parce
  * qu'il rend des octets et dure plus qu'une transaction.
  */
-app.post("/impressions", exigerIdentite, (req, res, next) => {
+app.post("/impressions", exigerIdentite, limiteDeComposition, (req, res, next) => {
   imprimer(req, res).catch(next);
 });
 
@@ -943,7 +977,7 @@ app.post("/impressions", exigerIdentite, (req, res, next) => {
  * L'export d'une bibliothèque (un ZIP des originaux, un Excel d'une ligne par
  * pièce), gardé et relu par `/exports/:id/contenu` — voir `export-bibliotheque.ts`.
  */
-app.post("/exports/bibliotheque", exigerIdentite, (req, res, next) => {
+app.post("/exports/bibliotheque", exigerIdentite, limiteDeComposition, (req, res, next) => {
   exporterLaBibliotheque(req, res).catch(next);
 });
 
@@ -959,24 +993,31 @@ app.get("/sante", (_req, res) => {
  * base injoignable se voient ici, avant la première pièce d'un client. Elle
  * ne révèle rien d'autre que « ok » ou « hs », et la version servie.
  */
-app.get("/sante/profonde", async (_req, res) => {
-  const verdict = {
-    etat: "ok",
-    version: VERSION_LIVREE,
-    base: "ok",
-    stockage: "ok",
-    // Le moteur du second lecteur : dit, jamais exigé (il peut être éteint).
-    ocr: await moteurDuSecondLecteur(),
-  };
-  await sonderLaBase().catch(() => {
-    verdict.base = "hs";
-  });
-  await sonderLeStockage().catch(() => {
-    verdict.stockage = "hs";
-  });
-  const sain = verdict.base === "ok" && verdict.stockage === "ok";
-  verdict.etat = sain ? "ok" : "degrade";
-  res.status(sain ? 200 : 503).json(verdict);
+const sonderEnProfondeur = garderUnInstant(
+  async () => {
+    const verdict = {
+      etat: "ok",
+      version: VERSION_LIVREE,
+      base: "ok",
+      stockage: "ok",
+      // Le moteur du second lecteur : dit, jamais exigé (il peut être éteint).
+      ocr: await moteurDuSecondLecteur(),
+    };
+    await sonderLaBase().catch(() => {
+      verdict.base = "hs";
+    });
+    await sonderLeStockage().catch(() => {
+      verdict.stockage = "hs";
+    });
+    if (verdict.base !== "ok" || verdict.stockage !== "ok") verdict.etat = "degrade";
+    return verdict;
+  },
+  entierDeLEnvironnement("SANTE_GARDEE_MS", 5_000),
+);
+app.get("/sante/profonde", (_req, res, next) => {
+  sonderEnProfondeur()
+    .then((verdict) => res.status(verdict.etat === "ok" ? 200 : 503).json(verdict))
+    .catch(next);
 });
 
 /**
@@ -988,7 +1029,11 @@ app.get("/sante/profonde", async (_req, res) => {
  * déploiements attendent : une sauvegarde en retard ne bloque pas un
  * déploiement, elle prévient.
  */
-app.get("/sante/sauvegarde", async (_req, res) => {
+const limiteDeSonde = limiteParAppelant({
+  porte: "sonde",
+  parMinute: entierDeLEnvironnement("SONDES_PAR_MINUTE", 120),
+});
+app.get("/sante/sauvegarde", limiteDeSonde, async (_req, res) => {
   const etat = await laSauvegardeEstALHeure().then(
     (aLHeure) => (aLHeure ? "ok" : "en_retard"),
     () => "hs",
