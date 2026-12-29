@@ -4208,6 +4208,8 @@ export const fr = {
     "Un code de taxe n'existe pas dans le référentiel à cette date : choisissez un taux du référentiel, ou laissez la ligne sans taxe.",
   "refus.ecriture.saisie":
     "La saisie est incomplète : chaque ligne demande un compte, un libellé, un débit et un crédit, et l'écriture une date et un journal. Complétez-la, puis recommencez.",
+  "refus.proposition.absente":
+    "Aucune écriture ne se propose pour cette pièce. Ouvrez-la : la raison y est écrite.",
   "refus.proposition.changee":
     "La proposition a changé depuis que vous l'avez ouverte (nouvelle lecture ou correction du client). Relisez-la, puis validez.",
   "refus.ecriture.journal": "Choisissez le journal de l’écriture.",

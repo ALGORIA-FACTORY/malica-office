@@ -90,8 +90,8 @@ describe("les captures du guide d'un logiciel", { skip: !BASE_CONFIGUREE }, () =
     assert.equal((await lire("/guides/odoo/etape-1.jpg", null)).status, 401);
   });
 
-  it("une capture absente : 404", async () => {
-    assert.equal((await lire("/guides/odoo/etape-1.jpg")).status, 404);
+  it("une capture pas encore déposée : rien à montrer, sans erreur", async () => {
+    assert.equal((await lire("/guides/odoo/etape-1.jpg")).status, 204);
   });
 
   it("une capture déposée se lit, telle quelle", async () => {
@@ -148,12 +148,12 @@ describe("les captures du guide d'un logiciel", { skip: !BASE_CONFIGUREE }, () =
 
   it("un membre ordinaire ne dépose rien, et rien n'est écrit", async () => {
     assert.equal((await deposer("/guides/odoo/etape-5.jpg", membre, unPng())).status, 404);
-    assert.equal((await lire("/guides/odoo/etape-5.jpg")).status, 404);
+    assert.equal((await lire("/guides/odoo/etape-5.jpg")).status, 204);
   });
 
   it("ni un fichier qui n'est pas une image, ni un logiciel inconnu, ni un nom hors du motif", async () => {
     assert.equal((await deposer("/guides/odoo/etape-4.jpg", operateur, OCTETS)).status, 415);
-    assert.equal((await lire("/guides/odoo/etape-4.jpg")).status, 404);
+    assert.equal((await lire("/guides/odoo/etape-4.jpg")).status, 204);
     assert.equal((await deposer("/guides/inconnu/etape-1.jpg", operateur, unPng())).status, 404);
     assert.equal((await deposer("/guides/odoo/etape-1.svg", operateur, unPng())).status, 404);
   });
