@@ -46,8 +46,9 @@ export const DEFINITIONS_DE_L_ACTIVITE: readonly DefinitionDOutil[] = [
     name: "regles_de_l_activite",
     description:
       "Rend les règles fiscales et sociales tunisiennes qui dépendent de l'activité, avec leur taux daté et leur article : " +
-      "impôt sur les sociétés, exonérations, TFP, FOPROLOS, TCL, TVA des services et de l'export, régime forfaitaire, " +
-      "accidents du travail. À utiliser pour « à quels avantages ai-je droit », « quelles sont mes obligations », « quel " +
+      "impôt sur les sociétés, avantages des entreprises nouvelles, développement régional (déduction, prime, charges " +
+      "sociales), TFP, FOPROLOS, TCL, FODEC, droit de consommation, TVA des services et de l'export, régime " +
+      "forfaitaire, accidents du travail. À utiliser pour « à quels avantages ai-je droit », « quelles sont mes obligations », « quel " +
       "taux pour mon activité ». Une règle est retenue, ou en attente d'un fait à demander. `faits` : seulement ce que la " +
       "personne ou le dossier établit, sous les noms que l'outil a rendus.",
     input_schema: {
@@ -66,6 +67,11 @@ export const DEFINITIONS_DE_L_ACTIVITE: readonly DefinitionDOutil[] = [
           type: "object",
           additionalProperties: { type: "string" },
           description: "oui, non, un nombre ou une date AAAA-MM-JJ, par nom de fait.",
+        },
+        delegation: {
+          type: "string",
+          description:
+            "La délégation où l'investissement est réalisé, en lettres latines, si la personne ou le dossier la dit.",
         },
         origine: {
           type: "string",
@@ -159,12 +165,35 @@ const articles = (r: RegleDite): string =>
     ? r.textes.map((t) => `corpus ${t.corpus}, numero ${t.numero}`).join(" ; ")
     : "absent du corpus : cite la source telle qu'elle est écrite";
 
+/** Ce que l'annexe du décret dit de la délégation, ou comment la redemander. */
+function laZone(zone: NonNullable<DroitDeLActivite["zone"]>, dite: string): string[] {
+  if (zone.trouvee) {
+    const { delegation, gouvernorat, groupe } = zone.trouvee;
+    return [
+      `${delegation} (${gouvernorat}) est dans le ${groupe === 1 ? "premier" : "deuxième"} groupe des zones de développement régional.`,
+    ];
+  }
+  if (zone.proches.length > 0)
+    return [
+      consigne(
+        `« ${dite} » n'est pas une délégation de la liste. Demande laquelle parmi : ${zone.proches.map((z) => z.delegation).join(", ")}, ou une autre.`,
+      ),
+    ];
+  return [
+    `« ${dite} » ne figure pas dans l'annexe des zones de développement régional.`,
+    consigne(
+      "si la personne confirme ce nom, rappelle l'outil avec le fait zone_developpement_groupe à 0.",
+    ),
+  ];
+}
+
 async function reglesDeLActivite(ctx: ContexteDesOutils, brut: unknown): Promise<ResultatDOutil> {
   const e = z
     .object({
       activite: z.string().trim().min(1).max(10),
       date_effet: Jour.optional(),
       faits: z.record(z.string(), z.string()).optional(),
+      delegation: z.string().trim().min(2).max(80).optional(),
       origine: z.enum(["carte", "discussion", "hypothese"]),
       mots: z.string().trim().min(2).max(200).optional(),
     })
@@ -174,12 +203,19 @@ async function reglesDeLActivite(ctx: ContexteDesOutils, brut: unknown): Promise
       "activite (un code rendu par activite_de_la_societe) et origine (carte, discussion, hypothese) sont " +
         "obligatoires ; date_effet au format AAAA-MM-JJ ; faits : oui, non, un nombre ou une date.",
     );
-  const { activite, date_effet, faits, origine, mots } = e.data;
+  const { activite, date_effet, faits, delegation, origine, mots } = e.data;
   const jour = date_effet ?? ctx.aujourdhui;
   let droit: DroitDeLActivite;
   try {
     droit = await ctx.api.rpc<DroitDeLActivite>("activites", "droit", [
-      { tenantId: ctx.tenantId, activite, jour, faits: faits ?? {}, langue: ctx.locale },
+      {
+        tenantId: ctx.tenantId,
+        activite,
+        jour,
+        faits: faits ?? {},
+        delegation,
+        langue: ctx.locale,
+      },
     ]);
   } catch (cause) {
     const cle = String(cause);
@@ -193,13 +229,20 @@ async function reglesDeLActivite(ctx: ContexteDesOutils, brut: unknown): Promise
       );
     throw cause;
   }
-  const tranches = droit.groupes.filter((g) => g.retenue !== null || g.enAttente.length > 0);
+  const tranches = droit.groupes.filter(
+    (g) => g.retenue !== null || g.enAttente.length > 0 || g.exclusion !== null,
+  );
   const sources: SourceConnue[] = tranches.map((g) => ({
-    cle: `malica:regle:${activite}:${g.groupe}@${jour}:${JSON.stringify(faits ?? {})}`,
+    cle: `malica:regle:${activite}:${g.groupe}@${jour}:${JSON.stringify({ ...faits, delegation })}`,
     genre: "parametre",
     titre: `${g.libelle} — ${droit.activite.libelle}`,
     objetId: null,
     texte: [
+      ...(g.exclusion
+        ? [
+            `Activité exclue par le texte : ${g.exclusion.phrase}. Source : ${g.exclusion.reference}.`,
+          ]
+        : []),
       ...(g.retenue
         ? [
             g.enAttente.length > 0
@@ -212,12 +255,12 @@ async function reglesDeLActivite(ctx: ContexteDesOutils, brut: unknown): Promise
         `En attente d'une information : ${dite(a.regle)}`,
         ...a.faits.map((f) => `À demander : ${f.question}`),
         consigne(
-          `suis « UN FAIT MANQUE » ; noms des faits : ${a.faits.map((f) => f.code).join(", ")} ; article : ${articles(a.regle)}.`,
+          `suis « UN FAIT MANQUE »${a.faits.some((f) => f.code === "zone_developpement_groupe") ? " ; la délégation se donne dans `delegation`" : ""} ; noms des faits : ${a.faits.map((f) => f.code).join(", ")} ; article : ${articles(a.regle)}.`,
         ),
       ]),
     ].join("\n"),
   }));
-  const muets = droit.groupes.filter((g) => g.retenue === null && g.enAttente.length === 0);
+  const muets = droit.groupes.filter((g) => !tranches.includes(g));
   return {
     ok: true,
     sources: [
@@ -227,13 +270,16 @@ async function reglesDeLActivite(ctx: ContexteDesOutils, brut: unknown): Promise
         genre: "parametre",
         titre: droit.activite.libelle,
         objetId: null,
-        texte: consigne(
-          `activité ${droit.activite.code} ${droit.activite.libelle}, au ${jour}. ` +
-            (muets.length > 0
-              ? `Cet outil ne tranche pas : ${muets.map((g) => g.libelle).join(", ")}. N'en conclus rien ; consulte conseil_fiscal si la question porte dessus. `
-              : "") +
-            "Il ne couvre ni le FODEC, ni le droit de consommation, ni les zones de développement régional.",
-        ),
+        texte: [
+          ...(droit.zone ? laZone(droit.zone, delegation!) : []),
+          consigne(
+            `activité ${droit.activite.code} ${droit.activite.libelle}, au ${jour}. ` +
+              (muets.length > 0
+                ? `Cet outil ne tranche pas : ${muets.map((g) => g.libelle).join(", ")}. N'en conclus rien ; consulte conseil_fiscal si la question porte dessus. `
+                : "") +
+              "FODEC sur un service : le décret qui fixe la liste des services n'est pas au corpus ; dis-le, sans conclure.",
+          ),
+        ].join("\n"),
       },
     ],
     ...(origine === "carte" || (origine === "discussion" && mots)

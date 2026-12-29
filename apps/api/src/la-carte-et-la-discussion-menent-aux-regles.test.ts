@@ -197,6 +197,9 @@ describe("la carte et la discussion mènent aux règles", { skip: !BASE_CONFIGUR
     assert.doesNotMatch(lisibleParLaPersonne(tfp.texte), /totalement_exportatrice|LF-1989/);
     const at = r.sources.find((x) => x.cle.includes("CNSS_ATMP"))!;
     assert.match(at.texte, /1,6 %/);
+    // La boulangerie est exclue du développement régional : le texte le dit, l'outil aussi.
+    const regional = r.sources.find((x) => x.cle.includes("IS_DEVELOPPEMENT_REGIONAL"))!;
+    assert.match(regional.texte, /exclue par le texte : Les industries de boulangerie/);
   });
 
   it("un fait dit tranche ; un fait mal nommé ou une classe large revient en erreur claire", async () => {
@@ -225,13 +228,29 @@ describe("la carte et la discussion mènent aux règles", { skip: !BASE_CONFIGUR
     );
   });
 
-  it("chaque règle fiscale nomme son article ; celles d'accidents du travail disent qu'il manque au corpus", async () => {
+  it("la délégation dite place la société dans son groupe de zones ; introuvable, l'outil le dit", async () => {
+    const pour = async (delegation: string) =>
+      (
+        await outil("regles_de_l_activite", { activite: "62.01", origine: "carte", delegation })
+      ).sources
+        .map((x) => x.texte)
+        .join("\n");
+    assert.match(await pour("Agareb"), /Agareb \(Sfax\) est dans le premier groupe/);
+    assert.match(await pour("Kairouan"), /Kairouan Nord/);
+    assert.match(await pour("La Marsa"), /ne figure pas dans l'annexe/);
+  });
+
+  it("chaque règle nomme son article ; accidents du travail et primes régionales disent qu'il manque au corpus", async () => {
     const { rows } = await s.admin.query<{ groupe: string }>(
       `select distinct r.groupe from legal.regles_d_activite r
         where not exists (select 1 from legal.textes_de_regle t
-                           where t.jurisdiction = r.jurisdiction and t.regle = r.code)`,
+                           where t.jurisdiction = r.jurisdiction and t.regle = r.code)
+        order by r.groupe`,
     );
-    assert.deepEqual(rows, [{ groupe: "CNSS_ATMP" }]);
+    assert.deepEqual(
+      rows.map((r) => r.groupe),
+      ["CNSS_ATMP", "CNSS_REGIONALE", "PRIME_REGIONALE"],
+    );
   });
 
   it("la consigne en vigueur garde « UN FAIT MANQUE » et ajoute l'activité, une seule fois", async () => {

@@ -100,7 +100,12 @@ describe("reglesApplicables", () => {
       "exoneration",
     );
     expect(juger([exoneration], ELECTRICITE, { renouvelable: "non" })).toEqual([
-      { groupe: "tfp", retenue: null, enAttente: [] },
+      {
+        groupe: "tfp",
+        retenue: null,
+        enAttente: [],
+        exclusion: { regle: "exoneration", activite: "35" },
+      },
     ]);
   });
 
@@ -145,6 +150,19 @@ describe("reglesApplicables", () => {
       ],
     });
     expect(juger([r], LOGICIEL, { societe: "non" })[0]!.enAttente).toEqual([]);
+  });
+
+  it("says which criterion excludes the activity, and stays silent when none names it", () => {
+    const criteres = [
+      { activite: "10.71", sens: "exclu", niveau: "B", fait: null, attendu: null },
+    ] as const;
+    const avantage = regle("avantage", { toutesActivites: true, criteres });
+    expect(juger([avantage], BOULANGERIE)[0]!.exclusion).toEqual({
+      regle: "avantage",
+      activite: "10.71",
+    });
+    expect(juger([avantage], LOGICIEL)[0]!.exclusion).toBeUndefined();
+    expect(juger([REDUIT], LOGICIEL)[0]!).toEqual({ groupe: "tfp", retenue: null, enAttente: [] });
   });
 
   it("applies the rule of the day of the operation", () => {

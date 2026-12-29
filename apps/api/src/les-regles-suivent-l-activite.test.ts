@@ -42,7 +42,9 @@ describe("les règles suivent l'activité", { skip: !BASE_CONFIGUREE }, () => {
     return (groupe: string) => r.groupes.find((g) => g.groupe === groupe)!;
   };
   const taux = (g: GroupeDeDroit) => g.retenue?.parametre?.valeur ?? null;
-  const demandes = (g: GroupeDeDroit) => g.enAttente.flatMap((e) => e.faits.map((f) => f.code));
+  const demandes = (g: GroupeDeDroit) => [
+    ...new Set(g.enAttente.flatMap((e) => e.faits.map((f) => f.code))),
+  ];
 
   /** Ce qu'une carte fiscale ou une personne écrit, et le code qu'elle doit pouvoir choisir. */
   const ECRITS: readonly (readonly [string, string])[] = [
@@ -172,7 +174,7 @@ describe("les règles suivent l'activité", { skip: !BASE_CONFIGUREE }, () => {
     assert.match(connu.retenue!.effet, /exportation/);
   });
 
-  it("l'exonération de quatre ans suit la date de l'attestation : 2025, 2027, jamais 2026", async () => {
+  it("l'exonération de quatre ans suit l'attestation, 2025 ou 2027 ; sinon la déduction dégressive de l'article 71", async () => {
     const pour = async (activite: string, le: string) =>
       (
         await droit(
@@ -181,13 +183,14 @@ describe("les règles suivent l'activité", { skip: !BASE_CONFIGUREE }, () => {
             creation_sans_reprise: "oui",
             comptabilite_conforme: "oui",
             entree_en_activite_dans_les_deux_ans: "oui",
+            quatre_premieres_annees: "oui",
             attestation_investissement_le: le,
           },
           "2027-06-01",
         )
       )("IS_EXONERATION").retenue?.code ?? null;
     assert.equal(await pour("62.01", "2025-05-01"), "IS_EXONERATION_LF2024");
-    assert.equal(await pour("62.01", "2026-05-01"), null);
+    assert.equal(await pour("62.01", "2026-05-01"), "IS_DEDUCTION_DEGRESSIVE");
     assert.equal(await pour("62.01", "2027-05-01"), "IS_EXONERATION_LF2027");
     assert.equal(await pour("47.71", "2027-05-01"), null);
   });
@@ -238,6 +241,133 @@ describe("les règles suivent l'activité", { skip: !BASE_CONFIGUREE }, () => {
       null,
     );
     assert.deepEqual(demandes(await forfait("56.31", { personne_morale: "oui" })), []);
+  });
+
+  const codeRetenu = async (
+    activite: string,
+    groupe: string,
+    faits: Record<string, string> = {},
+    jour?: string,
+  ) => (await droit(activite, faits, jour))(groupe).retenue?.code ?? null;
+
+  it("le FODEC suit la liste des produits : nommé, à demander, jamais dû sur la revente", async () => {
+    const meubles = (await droit("31.09"))("FODEC");
+    assert.deepEqual([meubles.retenue?.code, taux(meubles)], ["FODEC_FABRICANT", "0.01"]);
+    const plastique = (await droit("22.22"))("FODEC");
+    assert.equal(plastique.retenue, null);
+    assert.deepEqual(demandes(plastique), ["produit_de_la_liste_fodec"]);
+    assert.equal(await codeRetenu("47.59", "FODEC"), "FODEC_REVENTE");
+    // La liste ne porte que des produits : aucune règle inventée pour un service ni un aliment.
+    for (const code of ["62.01", "10.71"]) {
+      const g = (await droit(code))("FODEC");
+      assert.deepEqual([g.retenue, g.enAttente], [null, []], code);
+    }
+  });
+
+  it("le droit de consommation suit le tableau ; le marbre local en sort de 2027 à 2031", async () => {
+    const pour = (code: string, faits = {}, jour?: string) =>
+      codeRetenu(code, "DROIT_DE_CONSOMMATION", faits, jour);
+    assert.equal(await pour("11.05"), "DC_FABRICANT");
+    // 19.05 est sorti du tableau (loi de finances 2019, art. 69).
+    assert.equal(await pour("10.71"), null);
+    assert.deepEqual(demandes((await droit("20.42"))("DROIT_DE_CONSOMMATION")), [
+      "produit_du_tableau_du_droit_de_consommation",
+    ]);
+    assert.equal(await pour("23.70", {}, "2026-12-29"), "DC_PIERRE_AVANT_LF_DE_2027");
+    assert.equal(await pour("23.70", {}, "2027-01-01"), "DC_PIERRE_LOCALE_RETIREE");
+    assert.equal(await pour("23.70", {}, "2032-01-01"), "DC_FABRICANT");
+  });
+
+  it("le développement régional suit la délégation et la liste des activités exclues", async () => {
+    const investi = { investissement_direct: "oui", comptabilite_conforme: "oui" };
+    const pour = (code: string, zone: string, groupe = "IS_DEVELOPPEMENT_REGIONAL", faits = {}) =>
+      codeRetenu(code, groupe, { ...investi, zone_developpement_groupe: zone, ...faits });
+    assert.equal(await pour("62.01", "1"), "IS_REGIONAL_PREMIER_GROUPE");
+    assert.equal(await pour("62.01", "2"), "IS_REGIONAL_DEUXIEME_GROUPE");
+    assert.equal(await pour("62.01", "0"), null);
+    for (const exclue of ["47.11", "10.71", "49.41", "41.10", "96.02", "86.91", "01.13"])
+      assert.equal(await pour(exclue, "2"), null, exclue);
+    const prime = (
+      await droit("13.21", {
+        ...investi,
+        zone_developpement_groupe: "2",
+        artisanat_de_moins_de_cinq_employes: "non",
+      })
+    )("PRIME_REGIONALE");
+    assert.equal(Number(taux(prime)), 0.3);
+    // Le décret de 2024 rouvre les primes, pas la déduction, à quatre services agricoles.
+    const cereales = { service_agricole_admis_aux_primes: "oui" };
+    assert.equal(
+      await pour("46.21", "2", "PRIME_REGIONALE", cereales),
+      "PRIME_REGIONALE_DEUXIEME_GROUPE",
+    );
+    assert.equal(await pour("46.21", "2", "IS_DEVELOPPEMENT_REGIONAL", cereales), null);
+  });
+
+  it("la délégation se lit dans l'annexe du décret ; inconnue, elle rend les noms proches", async () => {
+    const zone = async (delegation: string, jour = "2026-12-29") =>
+      (await s.fait("expert", "activites.droit", {
+        tenantId: s.pme,
+        activite: "62.01",
+        jour,
+        faits: { investissement_direct: "oui", comptabilite_conforme: "oui" },
+        delegation,
+      })) as DroitDeLActivite;
+    const skhira = await zone("skhira");
+    assert.deepEqual(skhira.zone?.trouvee, {
+      delegation: "Skhira",
+      gouvernorat: "Sfax",
+      groupe: 1,
+    });
+    assert.equal(
+      skhira.groupes.find((g) => g.groupe === "IS_DEVELOPPEMENT_REGIONAL")!.retenue?.code,
+      "IS_REGIONAL_PREMIER_GROUPE",
+    );
+    assert.equal((await zone("Béja nord")).zone?.trouvee?.groupe, 2);
+    assert.equal((await zone("beja NORD")).zone?.trouvee?.groupe, 2);
+    // Ajoutée par le décret n° 2024-182.
+    assert.equal((await zone("El Hamma Ouest")).zone?.trouvee?.groupe, 2);
+    assert.equal((await zone("El Hamma Ouest", "2024-01-01")).zone?.trouvee, null);
+    const kairouan = (await zone("Kairouan")).zone!;
+    assert.equal(kairouan.trouvee, null);
+    assert.ok(kairouan.proches.some((p) => p.delegation === "Kairouan Nord"));
+    const marsa = await zone("La Marsa");
+    assert.deepEqual(marsa.zone, { trouvee: null, proches: [] });
+    assert.deepEqual(
+      demandes(marsa.groupes.find((g) => g.groupe === "IS_DEVELOPPEMENT_REGIONAL")!),
+      ["zone_developpement_groupe"],
+    );
+  });
+
+  it("ce que la relecture des textes a corrigé", async () => {
+    const societe = { personne_morale: "oui" };
+    const is = (code: string, faits = {}) => codeRetenu(code, "IS_TAUX", { ...societe, ...faits });
+    // Art. 49 : le taux réduit ne s'arrête pas à l'agriculture et à l'artisanat.
+    assert.equal(await is("38.11", { investissement_de_soutien: "oui" }), "IS_TAUX_10_SOUTIEN");
+    assert.equal(await is("62.01", { statut_du_taux_reduit: "oui" }), "IS_TAUX_10_STATUT");
+    // Code de la fiscalité locale, art. 37 et 38.
+    const homologues = (
+      await droit("47.30", { produits_a_prix_homologues: "oui", tcl_sur_l_impot: "non" })
+    )("TCL_TAUX");
+    assert.deepEqual(
+      [homologues.retenue?.code, taux(homologues)],
+      ["TCL_PRIX_HOMOLOGUES", "0.001"],
+    );
+    const forfait = (await droit("96.02", { tcl_sur_l_impot: "oui" }))("TCL_TAUX");
+    assert.deepEqual([forfait.retenue?.code, taux(forfait)], ["TCL_SUR_IMPOT", "0.25"]);
+    // Décret n° 99-1010 : lignes de l'agriculture et de la chimie.
+    const at = async (code: string, faits = {}) =>
+      taux((await droit(code, { entreprise_artisanale: "non", ...faits }))("CNSS_ATMP"));
+    assert.equal(await at("01.13", { regime_agricole_ameliore: "oui" }), "0.006");
+    assert.equal(await at("20.15"), "0.035");
+    assert.equal(await at("20.14"), "0.03");
+    assert.equal(await at("20.59"), "0.021");
+    // La sylviculture n'est pas une exploitation agricole d'office : on demande.
+    assert.ok(
+      demandes((await droit("02.10", { personne_morale: "non" }))("REGIME_FORFAITAIRE")).includes(
+        "activite_agricole",
+      ),
+    );
   });
 
   it("chacune des 662 classes se juge, faits inconnus, tous vrais ou tous faux, sans deux règles qui se contredisent", async () => {

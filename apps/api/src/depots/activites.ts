@@ -63,10 +63,20 @@ export interface GroupeDeDroit {
   retenue: RegleDite | null;
   /** Les règles qui passeraient devant, et ce qu'il faut demander pour le savoir. */
   enAttente: { regle: RegleDite; faits: { code: string; question: string }[] }[];
+  /** Rien n'est retenu parce que le texte exclut lui-même l'activité : ses mots et sa référence. */
+  exclusion: { phrase: string; reference: string } | null;
+}
+
+interface ZoneDeDeveloppement {
+  delegation: string;
+  gouvernorat: string;
+  groupe: number;
 }
 
 export interface DroitDeLActivite {
   activite: Activite;
+  /** La délégation dite, lue dans l'annexe du décret ; nulle : la personne n'en a pas dit. */
+  zone: { trouvee: ZoneDeDeveloppement | null; proches: ZoneDeDeveloppement[] } | null;
   groupes: GroupeDeDroit[];
 }
 
@@ -79,6 +89,10 @@ const FORMES: Readonly<Record<string, RegExp>> = {
   date: /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/,
 };
 
+interface CritereEnBase extends CritereDActivite {
+  phrase: string;
+}
+
 interface RegleEnBase extends RegleDActivite {
   effet: string;
   reference: string;
@@ -86,6 +100,7 @@ interface RegleEnBase extends RegleDActivite {
   parametre: string | null;
   valeur: string | null;
   textes: RegleDite["textes"];
+  criteres: CritereEnBase[];
 }
 
 /** La classe, dans l'édition en vigueur au jour dit, avec ses parents jusqu'à la section. */
@@ -130,6 +145,38 @@ async function juridictionDe(db: Requete, tenantId: string): Promise<string> {
   return rows[0].jurisdiction;
 }
 
+/** Un nom de lieu sans accent, sans casse et sans ponctuation : « Béja Nord » se lit « beja nord ». */
+const nomDeLieu = (texte: string): string =>
+  texte
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
+/** Le même nom, ou rien : un nom approchant se montre à la personne, il ne décide pas. */
+async function zoneAu(
+  db: Requete,
+  jurisdiction: string,
+  delegation: string,
+  jour: string,
+): Promise<NonNullable<DroitDeLActivite["zone"]>> {
+  const { rows } = await db.query<ZoneDeDeveloppement>(
+    `select delegation, gouvernorat, groupe from ref.zones_de_developpement_regional
+      where jurisdiction = $1 and valid_from <= $2::date and (valid_to is null or valid_to > $2::date)
+      order by gouvernorat, delegation`,
+    [jurisdiction, jour],
+  );
+  const dit = nomDeLieu(delegation);
+  const trouvee = rows.find((z) => nomDeLieu(z.delegation) === dit) ?? null;
+  const contient = (nom: string) => ` ${nomDeLieu(nom)} `.includes(` ${dit} `);
+  const proches =
+    trouvee || dit === ""
+      ? []
+      : rows.filter((z) => contient(z.delegation) || contient(z.gouvernorat));
+  return { trouvee, proches };
+}
+
 async function reglesAu(db: Requete, jurisdiction: string, jour: string): Promise<RegleEnBase[]> {
   const { rows } = await db.query<
     Omit<RegleEnBase, "validFrom" | "validTo"> & { valid_from: unknown; valid_to: unknown }
@@ -141,7 +188,7 @@ async function reglesAu(db: Requete, jurisdiction: string, jour: string): Promis
             r.phrase, r.parametre, p.valeur, r.valid_from, r.valid_to,
             coalesce((select jsonb_agg(jsonb_build_object(
                         'activite', c.activite_code, 'sens', c.sens, 'niveau', c.niveau,
-                        'fait', c.fait, 'attendu', c.attendu))
+                        'fait', c.fait, 'attendu', c.attendu, 'phrase', c.phrase))
                         from legal.criteres_d_activite c
                        where c.jurisdiction = r.jurisdiction
                          and c.regle = coalesce(r.criteres_de, r.code)), '[]') as criteres,
@@ -167,7 +214,7 @@ async function reglesAu(db: Requete, jurisdiction: string, jour: string): Promis
     rows
       .map(({ valid_from, valid_to, ...r }) => ({
         ...r,
-        criteres: r.criteres as CritereDActivite[],
+        criteres: r.criteres,
         conditions: r.conditions as ConditionDeRegle[],
         validFrom: enDate(valid_from) ?? "",
         validTo: enDate(valid_to),
@@ -276,6 +323,8 @@ export const activites = {
       activite: string;
       jour: string;
       faits: Record<string, string>;
+      /** La délégation de l'investissement ; trouvée dans l'annexe, elle établit le groupe de zones. */
+      delegation?: string;
       langue?: Locale;
     },
   ): Promise<DroitDeLActivite> {
@@ -294,15 +343,26 @@ export const activites = {
     const fiche = await identite.ficheCourante(db, input.tenantId);
     const regles = await reglesAu(db, jurisdiction, input.jour);
     const { questions, noms } = await libelles(db, langue);
+    const zone =
+      input.delegation === undefined
+        ? null
+        : await zoneAu(db, jurisdiction, input.delegation, input.jour);
     const faits = {
       ...(fiche?.formeJuridique
         ? { personne_morale: fiche.formeJuridique === "morale" ? "oui" : "non" }
         : {}),
       ...input.faits,
+      ...(zone?.trouvee ? { zone_developpement_groupe: String(zone.trouvee.groupe) } : {}),
     };
     const parCode = new Map(regles.map((r) => [r.code, dite(r)]));
+    const motsQuiExcluent = (x: { regle: string; activite: string }) => {
+      const r = regles.find((y) => y.code === x.regle)!;
+      const critere = r.criteres.find((c) => c.activite === x.activite && c.sens === "exclu")!;
+      return { phrase: critere.phrase, reference: r.reference };
+    };
     return {
       activite: classe.activite,
+      zone,
       groupes: reglesApplicables({ regles, chaine: classe.chaine, faits, jour: input.jour }).map(
         (c) => ({
           groupe: c.groupe,
@@ -312,6 +372,7 @@ export const activites = {
             regle: parCode.get(e.regle)!,
             faits: e.faits.map((code) => ({ code, question: questions.get(code) ?? code })),
           })),
+          exclusion: c.exclusion ? motsQuiExcluent(c.exclusion) : null,
         }),
       ),
     };

@@ -45,6 +45,8 @@ export interface Conclusion {
   readonly groupe: string;
   readonly retenue: string | null;
   readonly enAttente: readonly { readonly regle: string; readonly faits: readonly string[] }[];
+  /** Present when nothing is met or pending because the text itself excludes the activity. */
+  readonly exclusion?: { readonly regle: string; readonly activite: string };
 }
 
 /** Known facts; an absent key is an unknown fact, never a "no". */
@@ -68,17 +70,20 @@ function conditionTenue(c: ConditionDeRegle, valeur: string): boolean {
   }
 }
 
-function selonLActivite(r: RegleDActivite, chaine: readonly string[], faits: Faits): Verdict {
-  const touches = r.criteres
+/** The criteria that touch the activity, the most precise code first. */
+const touchesDe = (r: RegleDActivite, chaine: readonly string[]): CritereDActivite[] =>
+  r.criteres
     .filter((c) => chaine.includes(c.activite))
     .sort(
       (a, b) =>
         chaine.indexOf(a.activite) - chaine.indexOf(b.activite) ||
         Number(a.sens === "inclus") - Number(b.sens === "inclus"),
     );
+
+function selonLActivite(r: RegleDActivite, chaine: readonly string[], faits: Faits): Verdict {
   const attend: string[] = [];
   const possibles = new Set<boolean>();
-  for (const c of touches) {
+  for (const c of touchesDe(r, chaine)) {
     if (c.fait === null) {
       if (c.niveau === "C") {
         throw new Error(`activite.ressemblance_sans_fait: ${r.code}, ${c.activite}`);
@@ -117,6 +122,21 @@ function verdictDe(r: RegleDActivite, chaine: readonly string[], faits: Faits): 
   return attend.length === 0 ? "remplie" : { attend: [...new Set(attend)] };
 }
 
+/** The rule and the code by which the text excludes the activity, once every fact it needs is known. */
+function exclusionDe(
+  regles: readonly RegleDActivite[],
+  chaine: readonly string[],
+  faits: Faits,
+): Conclusion["exclusion"] {
+  for (const r of regles) {
+    const decisif = touchesDe(r, chaine).find(
+      (c) => c.fait === null || faits[c.fait] === c.attendu,
+    );
+    if (decisif?.sens === "exclu") return { regle: r.code, activite: decisif.activite };
+  }
+  return undefined;
+}
+
 /**
  * @param chaine the activity's code, then its parents up to the section.
  * @param jour the day of the operation, never the day of the question by default.
@@ -142,14 +162,18 @@ export function reglesApplicables(entree: {
     if (egales.length > 1) {
       throw new Error(`activite.regles_en_conflit: ${egales.map((j) => j.r.code).join(", ")}`);
     }
+    const enAttente = jugees.flatMap((j) =>
+      typeof j.verdict === "object" && (!premiere || j.r.rang < premiere.rang)
+        ? [{ regle: j.r.code, faits: j.verdict.attend }]
+        : [],
+    );
+    const exclusion =
+      premiere || enAttente.length > 0 ? undefined : exclusionDe(regles, chaine, faits);
     return {
       groupe,
       retenue: premiere?.code ?? null,
-      enAttente: jugees.flatMap((j) =>
-        typeof j.verdict === "object" && (!premiere || j.r.rang < premiere.rang)
-          ? [{ regle: j.r.code, faits: j.verdict.attend }]
-          : [],
-      ),
+      enAttente,
+      ...(exclusion ? { exclusion } : {}),
     };
   });
 }
