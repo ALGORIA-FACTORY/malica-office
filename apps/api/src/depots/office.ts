@@ -70,6 +70,7 @@ import {
   tvaDeLaPiece,
 } from "./tva-declaree.ts";
 import { tvaRetenueAuReglement } from "./tva-retenue-au-reglement.ts";
+import { tvaDesEcrituresSansPiece } from "./tva-sans-piece.ts";
 
 interface Ligne {
   ordinal: number;
@@ -1762,7 +1763,8 @@ export const office = {
     );
     // La TVA retenue à un fournisseur non établi, au mois du paiement.
     const retenues = await tvaRetenueAuReglement(db, tenantId, from, to);
-    return [...pieces, ...retenues.map(({ jour: _, ...r }) => r)];
+    const sansPiece = await tvaDesEcrituresSansPiece(db, tenantId, from, to);
+    return [...pieces, ...retenues.map(({ jour: _, ...r }) => r), ...sansPiece.map((e) => e.ligne)];
   },
 
   /**
@@ -1891,9 +1893,11 @@ export const office = {
     );
     // La TVA retenue à un fournisseur non établi, au mois du paiement.
     const retenues = await tvaRetenueAuReglement(db, tenantId, from, to);
+    const sansPiece = await tvaDesEcrituresSansPiece(db, tenantId, from, to);
     return [
       ...pieces,
       ...retenues.map(({ jour, ...r }) => ({ ...r, transmiseLe: jour, imputeeLe: jour })),
+      ...sansPiece.map(({ jour, ligne }) => ({ ...ligne, transmiseLe: jour, imputeeLe: jour })),
     ];
   },
 

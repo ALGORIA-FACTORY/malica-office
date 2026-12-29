@@ -5,7 +5,11 @@
  * pris, la comptabilité confirme les montants déposés avec le PDF. Le calcul est celui de tous les
  * écrans (`tvaDesExtraits`) ; les règles et les écritures sont en base (`public.tva_*`).
  */
-import { tvaDesExtraits, type LigneDeLaTva } from "@malica/socle/engines/tva/des-extraits";
+import {
+  HORS_DU_CALCUL,
+  tvaDesExtraits,
+  type LigneDeLaTva,
+} from "@malica/socle/engines/tva/des-extraits";
 import { finDuMois, moisDecale } from "@malica/socle/exercice";
 import type {
   DeclarationDeTva,
@@ -19,6 +23,7 @@ import { refusMetier } from "./refus-metier.ts";
 import { moisDuDUneVente } from "../scan/mois-de-tva.ts";
 import { office } from "./office.ts";
 import { referentiel } from "./referentiel.ts";
+import { tvaDesEcrituresSansPiece } from "./tva-sans-piece.ts";
 
 export async function tvaDeLaPiece(db: Requete, pieceId: string): Promise<TvaDeLaPiece | null> {
   const { rows } = await db.query<{ r: (TvaDeLaPiece & { encaisseeAvant: boolean }) | null }>(
@@ -62,7 +67,8 @@ export async function tvaADeclarer(
   const fin = finDuMois(periode);
   const extraits: LigneDeLaTva[] = await office.bookedExtracts(db, tenantId, `${periode}-01`, fin);
   // La taxe retenue au règlement suit le mois du paiement : elle n'attend aucune case.
-  const factures = extraits.filter((l) => !l.tvaRetenue).map((l) => l.pieceId);
+  // L'écriture sans pièce non plus.
+  const factures = extraits.filter((l) => !l.tvaRetenue && !l.sansPiece).map((l) => l.pieceId);
   const { rows: prises } = await db.query<{ id: string }>(
     `select x as id from app.tva_pieces_prises($1, $2, $3::uuid[]) x`,
     [tenantId, periode, factures],
@@ -73,8 +79,38 @@ export async function tvaADeclarer(
     currency: { code: societe.currency, decimals: societe.exposant },
     taux: await referentiel.taxRates(db, pack.id, societe.jurisdiction),
     declaration: await referentiel.declarationTva(db, pack.id, tenantId, fin),
-    rows: extraits.filter((l) => l.tvaRetenue || dedans.has(l.pieceId)),
+    rows: extraits.filter((l) => l.tvaRetenue || l.sansPiece || dedans.has(l.pieceId)),
   });
+  const idsRefuses = (motifs: readonly string[] | null) =>
+    new Set(
+      calcul.refused.flatMap((r) =>
+        r.item_id && (!motifs || motifs.includes(r.reason.split(":")[0]!)) ? [r.item_id] : [],
+      ),
+    );
+  const refusees = idsRefuses(null);
+  // Une pièce que le calcul écarte n'entre pas dans la liste du dépôt : figée sans être comptée,
+  // sa TVA serait perdue.
+  const ecartees = idsRefuses(HORS_DU_CALCUL);
+  const comptees = [...dedans].filter((id) => !ecartees.has(id));
+  const sansPiece = (await tvaDesEcrituresSansPiece(db, tenantId, `${periode}-01`, fin)).map(
+    ({ ligne: _, ...e }) => ({ ...e, horsDuCalcul: refusees.has(e.ecritureId) }),
+  );
+  const { rows: manquantes } = await db.query<{
+    piece_id: string;
+    libelle: string;
+    jour: string;
+    montant: string | null;
+  }>(
+    `select piece_id, libelle, jour::text as jour, round(montant, $5)::text as montant
+       from app.tva_hors_du_calcul($1, $2, $3::uuid[], $4::uuid[])`,
+    [
+      tenantId,
+      periode,
+      comptees,
+      extraits.filter((l) => !l.sansPiece && refusees.has(l.pieceId)).map((l) => l.pieceId),
+      societe.exposant,
+    ],
+  );
 
   const { rows: credit } = await db.query<{ c: string | null }>(
     `select round(app.tva_credit_reporte($1, $2), $3)::text as c`,
@@ -98,14 +134,21 @@ export async function tvaADeclarer(
     deductible: calcul.totals.deductible,
     credit: credit[0]!.c,
     tvaRetenue: calcul.tva_retenue ?? null,
-    pieces: [...dedans],
+    pieces: comptees,
     aCocher: aCocher.map((p) => ({
       pieceId: p.piece_id,
       libelle: p.libelle,
       jour: p.jour,
       montant: p.montant,
     })),
-    horsDuCalcul: calcul.refused.length,
+    horsDuCalcul: manquantes.length + sansPiece.filter((e) => e.horsDuCalcul).length,
+    manquantes: manquantes.map((p) => ({
+      pieceId: p.piece_id,
+      libelle: p.libelle,
+      jour: p.jour,
+      montant: p.montant,
+    })),
+    sansPiece,
   };
 }
 

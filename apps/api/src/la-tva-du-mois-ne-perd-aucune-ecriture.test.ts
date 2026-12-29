@@ -9,9 +9,10 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 
-import type { TvaADeclarer } from "@malica/socle/ports/repositories";
+import { computeAmortissement, sortieDuPlan } from "@malica/socle";
+import type { EcritureDeLigne, TvaADeclarer } from "@malica/socle/ports/repositories";
 
-import { sousIdentiteDuServeur } from "./db.ts";
+import { sousIdentite, sousIdentiteDuServeur } from "./db.ts";
 import { AVANT, BASE_CONFIGUREE, ouvrirLesDossiersATva } from "./dossier-a-tva-d-essai.ts";
 import { lireLaPieceDEssai } from "./lecture-d-essai.ts";
 
@@ -158,6 +159,136 @@ describe("la TVA du mois ne perd aucune écriture", { skip: !BASE_CONFIGUREE }, 
       );
     });
   }
+
+  it("la TVA d'une immobilisation vendue est comptée au mois de la vente, ou nommée", async () => {
+    const s = await monter();
+    const { admin, packId, rpc } = essais;
+    const exercice = Number(MOIS.slice(0, 4));
+    // En service au 1er janvier de l'exercice de la vente : aucune dotation antérieure à constater.
+    const bien = {
+      miseEnService: `${exercice}-01-01`,
+      valeurBrute: "12000.000",
+      valeurResiduelle: "0.000",
+      method: "lineaire" as const,
+      dureeAnnees: 4,
+      coefficient: "1",
+    };
+    await admin.query(
+      `insert into identity.fiches_fiscales (tenant_id, cloture_exercice, source, valid_from, created_by)
+       values ($1, '12-31', 'saisie', date '2020-01-01', $2)`,
+      [s.pme, s.dirigeant.id],
+    );
+    const { rows } = await admin.query<{ id: string }>(
+      `select id from ref.immo_categories
+        where pack_version_id = $1 and valid_to is null order by code limit 1`,
+      [packId],
+    );
+    const assetId = (await rpc(s.dirigeant, "immo.createAsset", {
+      tenantId: s.pme,
+      entityId: null,
+      vis: "partage",
+      categoryId: rows[0]!.id,
+      label: "Véhicule d'essai",
+      devise: "TND",
+      packVersionId: packId,
+      ...bien,
+    })) as string;
+    const vide = await s.aDeclarer();
+    const sortie = sortieDuPlan(
+      computeAmortissement({ currency: "TND", decimals: 3, ...bien }),
+      AVANT.le,
+      3,
+    );
+    await rpc(s.expert, "immo.sortir", {
+      assetId,
+      motif: "cede",
+      at: AVANT.le,
+      ...sortie,
+      prixHt: "8000.000",
+      tva: "1520.000",
+      packVersionId: packId,
+    });
+    assert.equal(await s.collecteeAuJournal(), "1520.000");
+    assert.notDeepEqual(
+      await s.aDeclarer(),
+      vide,
+      "1 520,000 de TVA collectée au journal, et la déclaration est celle d'un mois vide",
+    );
+  });
+
+  it("la TVA d'une commission inscrite depuis le relevé est comptée, ou nommée", async () => {
+    const s = await monter();
+    const { packId, rpc } = essais;
+    const vide = await s.aDeclarer();
+    const moyens = (await rpc(
+      s.expert,
+      "referentiel.moyensDePaiement",
+      packId,
+      "fr",
+      AVANT.le,
+    )) as Array<{ code: string; tresorerieAccount: string | null }>;
+    const compteId = (await rpc(s.expert, "banque.createAccount", {
+      tenantId: s.pme,
+      entityId: null,
+      label: "Banque d'essai",
+      devise: "TND",
+      accountCode: moyens.find((m) => m.code === "virement")!.tresorerieAccount!,
+    })) as string;
+    await rpc(s.expert, "banque.importLines", {
+      tenantId: s.pme,
+      compteId,
+      batchId: randomUUID(),
+      lines: [
+        {
+          at: AVANT.le,
+          label: "COMMISSION SMS",
+          montant: "-119.000",
+          reference: null,
+          idempotencyKey: randomUUID(),
+        },
+      ],
+    });
+    const [ligne] = (await rpc(s.expert, "banque.lines", s.pme, compteId)) as Array<{ id: string }>;
+    const e = (await rpc(s.expert, "banque.ecritureDeLigne", ligne!.id, null)) as EcritureDeLigne;
+    const taxee = e.nature!.variantes.find((v) => v.code === "TVA19")!;
+    assert.ok(
+      taxee.lignes.some((l) => l.account_code === e.compteDeTva && l.debit === "19.000"),
+      "l'écriture proposée porte 19,000 de TVA déductible",
+    );
+    await rpc(s.expert, "banque.inscrireLaLigne", {
+      ligneId: e.ligneId,
+      nature: e.nature!.code,
+      operation: null,
+      lignes: taxee.lignes,
+      retenir: false,
+    });
+    assert.notDeepEqual(
+      await s.aDeclarer(),
+      vide,
+      "19,000 de TVA déductible au journal, et la déclaration est celle d'un mois vide",
+    );
+  });
+
+  it("cochée, puis son écriture annulée : la pièce est nommée, et sa TVA ne compte plus", async () => {
+    const s = await monter();
+    const id = await s.justificatif("facture_vente");
+    const ecriture = await s.saisir(id, "facture_vente", VENTE);
+    await s.prendre(id);
+    assert.deepEqual((await s.aDeclarer()).manquantes, []);
+    await sousIdentite(s.expert.id, (db) =>
+      db.query(
+        `select public.socle_ecriture_contre_passer(
+                  $1, (select m.id from ref_rejet_motifs_v m where m.code = 'ecriture_forcee'))`,
+        [ecriture],
+      ),
+    );
+    const c = await s.aDeclarer();
+    assert.deepEqual(
+      [c.collectee, c.pieces, c.horsDuCalcul, c.manquantes!.map((m) => [m.pieceId, m.montant])],
+      ["0.000", [], 1, [[id, null]]],
+    );
+    assert.ok(c.manquantes![0]!.libelle);
+  });
 
   it("un ticket saisi avec sa TVA a sa case, et compte une fois coché", async () => {
     const s = await monter();

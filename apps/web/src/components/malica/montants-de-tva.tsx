@@ -5,11 +5,15 @@
  * Le calcul vient du serveur, sur les seules pièces cochées. La comptabilité confirme ou corrige ;
  * un écart s'explique. Un crédit que Malica ne connaît pas se saisit : aucun zéro n'est inventé.
  */
-import type { MontantsDeTva, TvaADeclarer } from "@malica/socle/ports/repositories";
+import type {
+  MontantsDeTva,
+  PieceHorsDuCalcul,
+  TvaADeclarer,
+} from "@malica/socle/ports/repositories";
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
 import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
 import { Link } from "@tanstack/react-router";
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 import { CHAMP, ETIQUETTE } from "@/components/malica/dessin-de-fenetre";
 import { useTvaADeclarer } from "@/hooks/use-declarations-de-tva";
@@ -100,30 +104,96 @@ export function useMontantsDeTva(clientId: string, periode: string | null) {
   };
 }
 
-/** Les pièces de la déclaration : combien sont cochées, et lesquelles ne le sont pas. */
-export function PiecesDeLaDeclaration({ calcul }: { calcul: TvaADeclarer }) {
-  const { t, locale } = useI18n();
-  const cochees = t("cab.tva.cochees", { count: calcul.pieces.length });
-  if (calcul.aCocher.length === 0) return <p className="cb-note">{cochees}</p>;
+/** Des pièces à ouvrir, repliées sous ce qu'elles ont en commun. */
+function PiecesAOuvrir({
+  resume,
+  pieces,
+}: {
+  resume: ReactNode;
+  pieces: readonly PieceHorsDuCalcul[];
+}) {
+  const { locale } = useI18n();
   return (
     <details className="cb-tva-a-cocher">
-      <summary>
-        {cochees} · {t("cab.tva.nonCochees", { count: calcul.aCocher.length })}
-      </summary>
+      <summary>{resume}</summary>
       <ul>
-        {calcul.aCocher.map((p) => (
+        {pieces.map((p) => (
           <li key={p.pieceId}>
             <Link to="/cabinet/piece/$pieceId" params={{ pieceId: p.pieceId }}>
               <span className="min-w-0 truncate" dir="auto">
                 {p.libelle}
               </span>
               <span className="num">{dateEnChiffres(p.jour, locale)}</span>
-              <span className="num">{montant(p.montant, locale)}</span>
+              <span className="num">{p.montant === null ? "—" : montant(p.montant, locale)}</span>
             </Link>
           </li>
         ))}
       </ul>
     </details>
+  );
+}
+
+/** Les pièces de la déclaration : combien sont cochées, et lesquelles ne le sont pas. */
+export function PiecesDeLaDeclaration({ calcul }: { calcul: TvaADeclarer }) {
+  const { t } = useI18n();
+  const cochees = t("cab.tva.cochees", { count: calcul.pieces.length });
+  return (
+    <>
+      {calcul.aCocher.length === 0 ? (
+        <p className="cb-note">{cochees}</p>
+      ) : (
+        <PiecesAOuvrir
+          resume={`${cochees} · ${t("cab.tva.nonCochees", { count: calcul.aCocher.length })}`}
+          pieces={calcul.aCocher}
+        />
+      )}
+      <EcrituresSansPiece ecritures={calcul.sansPiece ?? []} />
+    </>
+  );
+}
+
+/** La TVA du mois qu'aucune pièce ne porte : elle compte sans case, l'écran la nomme. */
+function EcrituresSansPiece({ ecritures }: { ecritures: NonNullable<TvaADeclarer["sansPiece"]> }) {
+  const { t, locale } = useI18n();
+  if (ecritures.length === 0) return null;
+  const comptees = ecritures.filter((e) => !e.horsDuCalcul).length;
+  return (
+    <details className="cb-tva-a-cocher">
+      <summary>{t("cab.tva.sansPiece", { count: comptees })}</summary>
+      <ul>
+        {ecritures.map((e) => (
+          <li key={`${e.ecritureId}-${e.sens}`}>
+            <p>
+              <span className="min-w-0 truncate" dir="auto">
+                {e.libelle ?? t("cab.tva.sansPiece.nom")}
+              </span>
+              <span className="num">{dateEnChiffres(e.jour, locale)}</span>
+              <span className="num">
+                {e.horsDuCalcul
+                  ? t("cab.tva.sansPiece.horsDuCalcul")
+                  : `${t(e.sens === "collectee" ? "pme.tva.collectee" : "pme.tva.deductible")} ${montant(e.montant, locale)}`}
+              </span>
+            </p>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/** Ce que le calcul ne porte pas : combien, et de quoi ouvrir chaque pièce. */
+export function HorsDuCalcul({ calcul }: { calcul: TvaADeclarer }) {
+  const { t } = useI18n();
+  if (calcul.horsDuCalcul === 0) return null;
+  const mot = (
+    <span className="cb-note" data-ton="am">
+      {t("cab.tva.horsDuCalcul", { count: calcul.horsDuCalcul })}
+    </span>
+  );
+  return calcul.manquantes?.length ? (
+    <PiecesAOuvrir resume={mot} pieces={calcul.manquantes} />
+  ) : (
+    <p>{mot}</p>
   );
 }
 
@@ -182,11 +252,7 @@ export function MontantsDeLaDeclaration({ tva }: { tva: ReturnType<typeof useMon
           </tr>
         </tfoot>
       </table>
-      {calcul.horsDuCalcul > 0 ? (
-        <p className="cb-note" data-ton="am">
-          {t("cab.tva.horsDuCalcul", { count: calcul.horsDuCalcul })}
-        </p>
-      ) : null}
+      <HorsDuCalcul calcul={calcul} />
       {calcul.credit === null && tva.affiche("credit") === "" ? (
         <p className="cb-note" data-ton="am">
           {t("cab.tva.creditInconnu")}

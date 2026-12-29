@@ -12,7 +12,7 @@ import { useId, useState } from "react";
 import { DeposerUnDocument } from "@/components/malica/deposer-un-document";
 import { DocumentDUnePiece } from "@/components/malica/document-d-une-piece";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
-import { PiecesDeLaDeclaration } from "@/components/malica/montants-de-tva";
+import { HorsDuCalcul, PiecesDeLaDeclaration } from "@/components/malica/montants-de-tva";
 import { EtatDuLivre, type TonDuLivre } from "@/components/malica/page-de-livre";
 import { useTvaADeclarer } from "@/hooks/use-declarations-de-tva";
 import { useI18n } from "@/i18n";
@@ -238,11 +238,7 @@ function MoisDeTva({
         </p>
       ) : null}
       {depose ? null : <PiecesDeLaDeclaration calcul={calcul} />}
-      {!depose && calcul.horsDuCalcul > 0 ? (
-        <p className="cb-note" data-ton="am">
-          {t("cab.tva.horsDuCalcul", { count: calcul.horsDuCalcul })}
-        </p>
-      ) : null}
+      {depose ? null : <HorsDuCalcul calcul={calcul} />}
       <div className="cb-dos-tva-gestes">
         {depose && echeance.depotPieceId ? (
           <button type="button" className="cb-bouton" onClick={() => onPdf(echeance.depotPieceId!)}>

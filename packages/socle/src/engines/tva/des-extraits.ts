@@ -119,9 +119,14 @@ export interface LigneDeLaTva {
    * alors la déduction, ou rien quand elle ne se déduit pas.
    */
   tvaRetenue?: string;
+  /** Aucune pièce : `pieceId` désigne l'écriture. Elle compte au mois, sans case à cocher. */
+  sansPiece?: true;
 }
 
-/** Combien de PIÈCES ces lignes portent : une facture et la taxe retenue à son règlement, une. */
+/**
+ * Combien de PIÈCES ces lignes portent : une facture et la taxe retenue à son règlement, une ; une
+ * écriture sans pièce, une.
+ */
 export const piecesDeLaTva = (rows: ReadonlyArray<{ pieceId: string }>): number =>
   new Set(rows.map((r) => r.pieceId.toLowerCase())).size;
 
