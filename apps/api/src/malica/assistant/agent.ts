@@ -100,6 +100,7 @@ import {
   chiffresDe,
   chiffresDeLaSource,
   extraitQuiProuve,
+  nombresEnLettres,
   GardeDesChiffres,
   type CitationRecue,
   type PhraseAReprendre,
@@ -716,6 +717,9 @@ async function converser(
       new Set([
         ...chiffresDe(q.question),
         ...dejaDit.flatMap(chiffresDe),
+        ...[q.question, ...deLaPersonne].flatMap((t) =>
+          nombresEnLettres(t, configuration.nombresEnLettres),
+        ),
         ...garde.toutesLesSources().flatMap(chiffresDeLaSource),
       ]),
     // Le périmètre élargi : seulement si la personne le regarde, et sur SES sociétés.
@@ -778,10 +782,14 @@ async function converser(
     { role: "user", content: `${q.question}${jointes}` },
   ];
 
-  // Ce que Malica a déjà dit dans ce fil, garde passée, peut se redire et se
-  // recalculer — sauf ce qu'elle n'avait pas vérifié : une réponse nourrie par
-  // internet ou donnée de mémoire ne devient pas une source au tour suivant.
-  const dejaDit = historique.filter(estUneReponseVerifiee).map((m) => m.contenu);
+  // Ce que la personne a écrit plus haut dans ce fil, et ce que Malica y a déjà dit, garde passée,
+  // peut se redire et se recalculer — sauf ce que Malica n'avait pas vérifié : une réponse nourrie
+  // par internet ou donnée de mémoire ne devient pas une source au tour suivant.
+  const deLaPersonne = historique.filter((m) => m.role === "user").map((m) => m.contenu);
+  const dejaDit = [
+    ...deLaPersonne,
+    ...historique.filter(estUneReponseVerifiee).map((m) => m.contenu),
+  ];
   garde.admettreDuFil(dejaDit);
   const outilsAppeles: string[] = [];
   const appelsFaits = new Set<string>();

@@ -50,6 +50,7 @@
  * Pur : aucun réseau, aucune base. `garde.test.ts` l'éprouve phrase par phrase.
  */
 
+import { lireLeNombreEnLettres, type MotDeNombre } from "@malica/socle/montant-en-lettres";
 import { comparable } from "@malica/socle/mot-comparable";
 import type { SourceDeLAssistant } from "@malica/socle/ports/assistant";
 
@@ -178,6 +179,43 @@ const MULTIPLES: ReadonlyArray<[RegExp, number]> = [
 
 const lus = (texte: string): ChiffreEcrit[] =>
   lecturesDesNombres(texte).map((l) => l.map(canonique));
+
+/**
+ * La mécanique racontée sans nom d'outil : « l'outil de calcul refuse le nombre sept », « le résultat
+ * de l'outil est surprenant », « je vérifie ». L'« outil de production » d'une entreprise n'en est pas ; une phrase
+ * qui porte un chiffre dit peut-être le résultat, elle reste.
+ */
+const MECANIQUE_RACONTEE = [
+  /(?<!\p{L})(?:outils? de (?:calcul|recherche)|(?:résultat|réponse|message|refus) de l['’]outil|l['’]outil (?:m['’]a |a )?(?:refus|rend|renvoi|répond|retourn))/iu,
+  /^\W*je (?:re)?(?:vérifie|calcule|consulte|relance)(?!\p{L})/iu,
+  /\b(?:calculation|calculator|search) tool\b|\btool(?:'s)? (?:result|response|error|refus|return)/iu,
+  /^\W*let me (?:re-?)?(?:check|verify|calculate|compute)\b/iu,
+  /أداة (?:الحساب|البحث)|نتيجة الأداة/u,
+];
+
+/** Le plus long nombre en lettres tient en moins de jetons que cela. */
+const JETONS_D_UN_NOMBRE = 16;
+
+/**
+ * Les nombres qu'une personne a écrits EN LETTRES : « sept mois », « سبعة أشهر ». Pour le calcul
+ * seulement, jamais pour admettre un chiffre dans la réponse : « neuf » est aussi un adjectif, et
+ * « un logement neuf » ne donne pas un taux de 9 %. L'opération, elle, se montre à la personne.
+ */
+export function nombresEnLettres(texte: string, mots: readonly MotDeNombre[]): string[] {
+  if (mots.length === 0) return [];
+  const lexique = { mots, unites: [] };
+  const rendus = new Set<string>();
+  // Une ponctuation sépare deux nombres : « trois, quatre » n'est pas sept.
+  for (const morceau of texte.split(/[,،;؛:.!?؟()«»"\n]/u)) {
+    const jetons = morceau.split(/[\s'’]+/u).filter((j) => j !== "");
+    for (let i = 0; i < jetons.length;) {
+      const nombre = lireLeNombreEnLettres(jetons.slice(i, i + JETONS_D_UN_NOMBRE), lexique);
+      if (nombre) rendus.add(String(nombre.valeur));
+      i += nombre?.mots ?? 1;
+    }
+  }
+  return [...rendus];
+}
 
 /** Les chiffres d'une phrase, un par écriture, sous leur forme comparable. */
 export function chiffresEcrits(phrase: string): ChiffreEcrit[] {
@@ -462,15 +500,16 @@ export class GardeDesChiffres {
   }
 
   /**
-   * Ce que Malica a déjà dit dans ce fil peut se redire. Chaque chiffre d'une
+   * Ce que la personne et Malica ont déjà dit dans ce fil peut se redire. La personne qui répond à
+   * une question de Malica ne réécrit pas le montant de son premier message. Et chaque chiffre d'une
    * réponse rangée au fil a passé cette même garde, avec sa source, quand elle
    * a été écrite. Relevé à l'écran le 11 novembre 2026 : à « Et le deuxième ? »,
    * posé juste après le classement des fournisseurs, le modèle reprenait le
    * montant sans rappeler l'outil, la phrase tombait, et la personne lisait
    * « je n'ai rien trouvé de sûr à vous répondre ».
    */
-  admettreDuFil(reponses: readonly string[]): void {
-    for (const r of reponses) for (const n of chiffresDe(r)) this.chiffresDeLaQuestion.add(n);
+  admettreDuFil(messages: readonly string[]): void {
+    for (const r of messages) for (const n of chiffresDe(r)) this.chiffresDeLaQuestion.add(n);
   }
 
   /**
@@ -489,7 +528,12 @@ export class GardeDesChiffres {
     if (this.tus.length === 0) return false;
     // « afficher\_visuel » : le soulignement échappé du markdown ne cache pas le nom.
     const p = phrase.toLowerCase().replaceAll("\\", "");
-    if (!this.tus.some((n) => p.includes(n))) return false;
+    const dite = phrase.trim();
+    if (
+      !this.tus.some((n) => p.includes(n)) &&
+      (/\d/.test(dite) || !MECANIQUE_RACONTEE.some((m) => m.test(dite)))
+    )
+      return false;
     this.tuesDuTour.push(phrase.replace(/\s+/g, " ").trim());
     return true;
   }

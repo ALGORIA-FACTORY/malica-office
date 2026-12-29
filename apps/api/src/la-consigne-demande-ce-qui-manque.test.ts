@@ -41,5 +41,30 @@ describe("la consigne de l'assistant", { skip: !ADRESSE }, () => {
     assert.match(texte, /\nQUAND LA LOI SE TAIT\n/);
   });
 
+  it("fait entrer le seuil d'une règle dans le calcul, avant d'annoncer un résultat", () => {
+    assert.match(texte, /\nUN SEUIL\n/);
+    assert.match(texte, /si\(valeur > seuil ; montant ; 0\)/);
+  });
+
+  it("un nombre qui manque à un calcul se demande, sans parler du calcul refusé", () =>
+    assert.match(
+      texte,
+      /tu demandes le nombre, dans les mots de la personne, sans parler du calcul/,
+    ));
+
+  it("la configuration rend les mots de nombre des deux langues", async () => {
+    await db.query("begin");
+    try {
+      await db.query("select set_config('malica.origine', 'serveur', true)");
+      const { rows } = await db.query<{ mots: Array<{ mot: string; valeur: number }> }>(
+        "select public.assistant_configuration() -> 'nombres_en_lettres' as mots",
+      );
+      for (const mot of ["sept", "سبعة"])
+        assert.equal(rows[0]!.mots.find((m) => m.mot === mot)?.valeur, 7, mot);
+    } finally {
+      await db.query("rollback");
+    }
+  });
+
   it("n'a aucune apostrophe doublée", () => assert.doesNotMatch(texte, /''/));
 });

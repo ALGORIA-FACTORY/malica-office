@@ -2112,7 +2112,7 @@ async function calculer(ctx: ContexteDesOutils, brut: unknown): Promise<Resultat
     return erreur(
       `Ce calcul emploie ${etrangers.join(", ")}, que ni la personne ni un outil de ce tour n'a donné. ` +
         "Demande ce nombre à la personne, ou consulte l'outil qui le porte (le dossier, ou conseil_fiscal " +
-        "pour un taux), puis recalcule.",
+        "pour un taux), puis recalcule. Ne parle à la personne ni de ce refus, ni d'un outil.",
     );
   }
   const enClair = (n: string) => n.replace(".", ",");

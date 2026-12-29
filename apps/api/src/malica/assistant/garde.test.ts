@@ -11,6 +11,7 @@ import {
   extraitQuiProuve,
   GardeDesChiffres,
   motCasse,
+  nombresEnLettres,
   phrasesDe,
   type SourceConnue,
 } from "./garde.ts";
@@ -672,6 +673,25 @@ describe("la marque ne couvre qu'un taux ou une durée (revue de la PR #352)", (
     assert.equal(g.jugerTout("Le taux est de 19 %.").aEmettre, "");
   });
 
+  it("la mécanique racontée sans nom d'outil est tue, l'outil de travail d'une entreprise passe", () => {
+    const g = new GardeDesChiffres("J'ai 2 étapes");
+    g.taire(["afficher_visuel"]);
+    for (const phrase of [
+      "L'outil de calcul refuse ce nombre.",
+      "Le résultat de l'outil est surprenant.",
+      "Je vérifie.",
+      "The calculation tool returned an error.",
+      "أداة الحساب ترفض هذا العدد.",
+    ])
+      assert.equal(g.jugerTout(`${phrase} Voici.`).aEmettre, "Voici.", phrase);
+    for (const phrase of [
+      "L'outil de production s'amortit sur sa durée de vie.",
+      "Vérifiez la facture.",
+      "Je calcule 2 étapes à part.",
+    ])
+      assert.match(g.jugerTout(phrase).aEmettre, /\S/, phrase);
+  });
+
   it("un nom d'outil au soulignement échappé est tu aussi", () => {
     const g = new GardeDesChiffres("Bonjour");
     g.taire(["afficher_visuel"]);
@@ -756,5 +776,38 @@ describe("un mot où deux écritures se mêlent", () => {
       "تَصْرِيح",
     ])
       assert.equal(motCasse(phrase), null, phrase);
+  });
+});
+
+describe("les nombres que la personne écrit en lettres", () => {
+  const MOTS = [
+    { mot: "sept", nature: "nombre", valeur: 7 },
+    { mot: "trois", nature: "nombre", valeur: 3 },
+    { mot: "vingt", nature: "nombre", valeur: 20 },
+    { mot: "neuf", nature: "nombre", valeur: 9 },
+    { mot: "mille", nature: "multiplicateur", valeur: 1000 },
+    { mot: "et", nature: "liaison", valeur: 0 },
+    { mot: "سبعة", nature: "nombre", valeur: 7 },
+  ] as const;
+
+  it("se lisent avec les mots de la base, en français comme en arabe", () => {
+    assert.deepEqual(nombresEnLettres("J'ai sept mois de retard sur vingt-trois mille.", MOTS), [
+      "7",
+      "23000",
+    ]);
+    assert.deepEqual(nombresEnLettres("تأخرت سبعة أشهر", MOTS), ["7"]);
+  });
+
+  it("une ponctuation ou un autre mot sépare deux nombres", () => {
+    assert.deepEqual(nombresEnLettres("trois, sept ou vingt", MOTS), ["3", "7", "20"]);
+  });
+
+  it("sans mots en base, rien ne se devine", () => {
+    assert.deepEqual(nombresEnLettres("sept mois", []), []);
+  });
+
+  it("n'admettent aucun chiffre dans la réponse : « neuf » est aussi un adjectif", () => {
+    const g = new GardeDesChiffres("Quelle TVA pour un logement neuf ?");
+    assert.equal(g.jugerTout("Le taux est de 9 %.").aEmettre, "");
   });
 });

@@ -211,6 +211,10 @@ const CONFIGURATION = {
     { model: "modele-difficile", role: "cache_ecriture", in: 2.5, out: 0 },
   ],
   plafond: { plafond: 150, periode: "mois", depense: 0, epuise: false },
+  nombres_en_lettres: [
+    { mot: "sept", nature: "nombre", valeur: 7 },
+    { mot: "cent", nature: "centaine", valeur: 100 },
+  ],
 };
 
 const chaine = (anthropicEpuise: boolean, deepseekEpuise: boolean) => [
@@ -1639,16 +1643,21 @@ describe("une réponse arrêtée par sa longueur le dit", () => {
 describe("une phrase perdue se dit au modèle, qui récrit sa réponse", () => {
   const poser = async (
     etapes: EtapeSimulee[],
-    options: { locale?: "fr" | "ar"; question?: string } = {},
+    options: {
+      locale?: "fr" | "ar";
+      question?: string;
+      avant?: Array<{ role: "user" | "assistant"; contenu: string }>;
+    } = {},
   ) => {
     const { api, fils } = dossierFictif();
+    if (options.avant) fils.set("fil-en-cours", options.avant);
     const requetes: RequeteVue[] = [];
     const { fin, evenements } = await rejouer(
       {
         tenantId: TENANT,
         question: options.question ?? "Combien me coûtent 3 palettes à 250 dinars pièce ?",
         locale: options.locale ?? "fr",
-        conversationId: null,
+        conversationId: options.avant ? "fil-en-cours" : null,
         pieceIds: [],
       },
       { claude: claudeSimule(etapes, requetes), conseil: conseilFictif, repli: sansRepli },
@@ -1686,6 +1695,42 @@ describe("une phrase perdue se dit au modèle, qui récrit sa réponse", () => {
       { question: "J'ai versé 250 dinars sur 250, que reste-t-il ?" },
     );
     assert.equal(fin.reponse, zero);
+  });
+
+  it("un nombre écrit en lettres par la personne se calcule comme un autre", async () => {
+    const { fin } = await poser(
+      [
+        { outils: [{ nom: "calculer", entree: { expression: "7 * 100" } }] },
+        { texte: "Vous devez 700 dinars." },
+      ],
+      { question: "J'ai sept mois de retard à cent dinars par mois, combien je dois ?" },
+    );
+    assert.equal(fin.reponse, "Vous devez 700 dinars.");
+    assert.equal(fin.chiffresRetires, 0);
+  });
+
+  it("la personne répond à une question de Malica : son premier message compte encore", async () => {
+    const { fin } = await poser(
+      [
+        { outils: [{ nom: "calculer", entree: { expression: "4321 * 2" } }] },
+        { texte: "Pour 4 321 dinars par mois, vous devez 8 642 dinars." },
+      ],
+      {
+        question: "Depuis 2 mois.",
+        avant: [
+          { role: "user", contenu: "Je dois 4321 dinars par mois, combien en tout ?" },
+          { role: "assistant", contenu: "Cela dépend de la durée : depuis combien de mois ?" },
+        ],
+      },
+    );
+    assert.equal(fin.reponse, "Pour 4 321 dinars par mois, vous devez 8 642 dinars.");
+  });
+
+  it("le premier point d'une liste, perdu, revient avec elle", async () => {
+    const liste =
+      "- Première palette : 250 dinars.\n- Les trois ensemble : 750 dinars.\n- Rien d'autre à payer.";
+    const { fin } = await poser([{ texte: liste }, CALCUL, { texte: liste }]);
+    assert.equal(fin.reponse, liste);
   });
 
   it("la seconde version ne s'affiche pas à la suite de la première", async () => {
