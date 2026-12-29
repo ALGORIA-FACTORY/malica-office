@@ -728,7 +728,7 @@ function PageAbonnement() {
                 />
               </h2>
             </div>
-            <MesRecharges />
+            <MesRecharges key={pme.tenantId} />
             <LigneDesFactures />
             {/* Résilier : en dernier, discret, toujours confirmé (CGV, art. 8). */}
             <Resilier />

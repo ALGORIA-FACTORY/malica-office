@@ -1337,13 +1337,15 @@ export const facturation = {
     return rows;
   },
 
-  /** Les recharges de la licence de l'appelant, et ce qu'il en reste. */
-  async mesRecharges(db: Requete) {
+  /** Les recharges de la licence de cette société, et ce qu'il en reste. */
+  async mesRecharges(db: Requete, tenantId: string) {
     const { rows } = await db.query(
       `select recharge_id, recharge_code, lectures, prix_ht, achetee_le, expire_le,
               origine, restantes, utilisable, gelee, expiree, payee
-         from facturation.recharges_v where not retiree
+         from facturation.recharges_v
+        where not retiree and licence_id = facturation.ma_licence($1)
         order by expire_le, achetee_le, recharge_id`,
+      [tenantId],
     );
     return rows;
   },
@@ -1386,8 +1388,8 @@ export const facturation = {
     return { ...r, paiement: p[0]?.p ?? null };
   },
 
-  /** Le dernier réglage de la recharge automatique, ou `null`. */
-  async maRechargeAutomatique(db: Requete) {
+  /** Le dernier réglage de la recharge automatique, pour la licence de cette société. */
+  async maRechargeAutomatique(db: Requete, tenantId: string) {
     // Toujours une réponse : sans réglage, la recharge est inactive ; `disponible` dit si
     // un débit automatique permet de la payer d'avance (D4).
     // `inoperante` : la cause nommée d'une recharge « active » qui ne peut pas s'acheter (S21), sinon null.
@@ -1399,8 +1401,11 @@ export const facturation = {
          from (select 1) un
          left join lateral (
            select active, recharge_code, plafond_mois_ht, decide_le, licence_id
-             from facturation.recharge_automatique order by decide_le desc, id desc limit 1) a
+             from facturation.recharge_automatique
+            where licence_id = facturation.ma_licence($1)
+            order by decide_le desc, id desc limit 1) a
            on true`,
+      [tenantId],
     );
     return rows[0]!;
   },

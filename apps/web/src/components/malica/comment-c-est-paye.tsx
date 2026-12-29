@@ -561,9 +561,24 @@ export function CommentCEstPaye({
   const referenceExigee = moyenChoisi !== null && exigeUneReference(moyenChoisi);
   /** Un achat payé ainsi expose-t-il à une amende ? La base dit pour quel moyen, et combien. */
   const amende = useQuery({
-    queryKey: ["paiements", pieceId, "amende", moyenChoisi, dateDuPaiement],
-    queryFn: () => office().capture.amendePourEspeces(pieceId, moyenChoisi!, dateDuPaiement),
-    enabled: ajoutOuvert && sens === "depense" && moyenChoisi !== null,
+    queryKey: [
+      "paiements",
+      pieceId,
+      "amende",
+      moyenChoisi,
+      dateDuPaiement,
+      montantAInscrire,
+      enCorrection,
+    ],
+    queryFn: () =>
+      office().capture.amendePourEspeces(
+        pieceId,
+        moyenChoisi!,
+        dateDuPaiement,
+        montantAInscrire!,
+        enCorrection,
+      ),
+    enabled: ajoutOuvert && sens === "depense" && moyenChoisi !== null && montantAInscrire !== null,
   });
   /** Le motif choisi retire le règlement sans le remplacer (référentiel). */
   const motifQuiRetire =
