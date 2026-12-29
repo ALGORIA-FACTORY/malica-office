@@ -97,7 +97,11 @@ describe("l'invitation d'une comptabilité", () => {
   beforeEach(() =>
     serveur.repond({
       "identity.lireInvitationParLien": { ...INVITATION, pourLaComptabilite: true },
-      "identity.accepterInvitationDeLaSociete": { pmeTenantId: "beta" },
+      "identity.accepterInvitationDeLaSociete": (m: { cabinetTenantId: string }) => ({
+        engagementId: "m-1",
+        pmeTenantId: "beta",
+        cabinetTenantId: m.cabinetTenantId,
+      }),
     }),
   );
 
