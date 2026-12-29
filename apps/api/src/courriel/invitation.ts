@@ -9,6 +9,8 @@
  * qui s'en méfient. Tout ce que le cabinet a saisi est échappé.
  */
 
+import type { StatutCourriel } from "@malica/socle/ports/repositories";
+
 import { envoyerParBrevo, type ConfigurationCourriel } from "./brevo.ts";
 import { cadreDeCourriel } from "./cadre.ts";
 import { echapper } from "./charte.ts";
@@ -27,6 +29,8 @@ export interface CarteDInvitation {
   comptabiliteInvitee: string | null;
 }
 
+export type DestinataireDInvitation = "dirigeant" | "comptabilite" | "membre";
+
 export interface InvitationCourriel {
   cabinet: string;
   pme: string;
@@ -37,10 +41,11 @@ export interface InvitationCourriel {
   carte?: CarteDInvitation | null;
   /**
    * À qui l'invitation s'adresse : le dirigeant que sa comptabilité invite
-   * (par défaut), ou la comptabilité que la société invite (7.1). Le texte
-   * d'un comptable ne lui parle pas comme à un dirigeant.
+   * (par défaut), la comptabilité que la société invite (7.1), ou le membre
+   * qu'une équipe invite. Le texte d'un comptable ne lui parle pas comme à un
+   * dirigeant.
    */
-  pour?: "dirigeant" | "comptabilite";
+  pour?: DestinataireDInvitation;
 }
 
 /** La langue des invitations : celle de l'invité n'est pas encore connue. */
@@ -66,9 +71,10 @@ export function courrielInvitation(i: InvitationCourriel): {
 
   const l = i.libelles;
   const carte = i.carte ?? null;
-  const pourLaComptabilite = i.pour === "comptabilite";
-  const t = (cle: string) =>
-    libelle(l, `invitation.${pourLaComptabilite ? "comptabilite" : "dirigeant"}.${cle}`);
+  const pour = i.pour ?? "dirigeant";
+  const pourLaComptabilite = pour === "comptabilite";
+  const pourUnMembre = pour === "membre";
+  const t = (cle: string) => libelle(l, `invitation.${pour}.${cle}`);
   const invitant = carte?.invitant ?? null;
   const jetons = {
     cabinet: i.cabinet,
@@ -76,7 +82,7 @@ export function courrielInvitation(i: InvitationCourriel): {
     date: dateLisible(i.expireLe, true),
     ...(invitant ? { invitant } : {}),
   };
-  const corpsCle = pourLaComptabilite && !invitant ? "corpsSansInvitant" : "corps";
+  const corpsCle = pour !== "dirigeant" && !invitant ? "corpsSansInvitant" : "corps";
   // La société paie : on le dit à la comptabilité, qui n'aura rien à régler.
   const societePaie = carte?.payeur === "societe";
   const complement = pourLaComptabilite && societePaie ? t("chargeSociete") : null;
@@ -91,20 +97,25 @@ export function courrielInvitation(i: InvitationCourriel): {
         )}`
       : carte.offre
     : null;
-  const donnees = pourLaComptabilite
-    ? [
-        ...(invitant ? [{ libelle: libelle(l, "donnee.dirigeant"), valeur: invitant }] : []),
-        ...(offre ? [{ libelle: libelle(l, "donnee.offre"), valeur: offre }] : []),
-        { libelle: libelle(l, "donnee.mandat"), valeur: libelle(l, "mandat.actifDesAccord") },
-      ]
-    : [
-        { libelle: libelle(l, "donnee.comptabilite"), valeur: i.cabinet },
-        ...(offre ? [{ libelle: libelle(l, "donnee.offre"), valeur: offre }] : []),
-      ];
+  // Un membre rejoint une équipe : l'offre et son payeur ne le regardent pas.
+  const donnees = pourUnMembre
+    ? [{ libelle: libelle(l, "donnee.valableJusqua"), valeur: jetons.date }]
+    : pourLaComptabilite
+      ? [
+          ...(invitant ? [{ libelle: libelle(l, "donnee.dirigeant"), valeur: invitant }] : []),
+          ...(offre ? [{ libelle: libelle(l, "donnee.offre"), valeur: offre }] : []),
+          { libelle: libelle(l, "donnee.mandat"), valeur: libelle(l, "mandat.actifDesAccord") },
+        ]
+      : [
+          { libelle: libelle(l, "donnee.comptabilite"), valeur: i.cabinet },
+          ...(offre ? [{ libelle: libelle(l, "donnee.offre"), valeur: offre }] : []),
+        ];
 
   const corps = remplir(t(corpsCle), jetons);
-  const note = remplir(t("note"), jetons);
-  const demandeur = pourLaComptabilite ? i.pme : i.cabinet;
+  // Le lien d'un membre est celui d'un dirigeant : personnel, daté, une fois.
+  const noteCle = pourLaComptabilite ? t("note") : libelle(l, "invitation.dirigeant.note");
+  const note = remplir(noteCle, jetons);
+  const demandeur = pour === "dirigeant" ? i.cabinet : i.pme;
   const raison = remplir(libelle(l, "invitation.raison"), { demandeur });
   const apercu = pourLaComptabilite
     ? t(societePaie ? "apercuSansFrais" : "apercu")
@@ -147,14 +158,12 @@ export function courrielInvitation(i: InvitationCourriel): {
     entite: { nom: i.pme, matricule: carte?.matricule ?? null },
     donnees,
     action: { libelle: t("bouton"), url: i.lien },
-    noteHtml: remplir(echapper(t("note")), jetons, gras),
+    noteHtml: remplir(echapper(noteCle), jetons, gras),
     raison,
   });
 
   return { sujet: remplir(t("sujet"), jetons), html, texte };
 }
-
-export type StatutCourriel = "envoye" | "non_configure" | "echec";
 
 /**
  * Envoie l'invitation si Brevo est configuré. Ne lève jamais : l'invitation
@@ -174,7 +183,7 @@ export async function envoyerInvitation(
     email: string;
     jeton: string;
     expireLe: Date;
-    pour?: "dirigeant" | "comptabilite";
+    pour?: DestinataireDInvitation;
     libelles: Libelles;
     carte?: CarteDInvitation | null;
   },
