@@ -821,7 +821,7 @@ function Rail({
             type="button"
             aria-label={t("malica.panneau.fermer")}
             onClick={fermerTiroir}
-            className="flex-1 bg-foreground/30"
+            className="flex-1 bg-voile"
           />
           <nav
             aria-label={t("cab.brand")}
