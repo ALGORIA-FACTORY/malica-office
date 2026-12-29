@@ -22,6 +22,7 @@ import type {
   ChoixBancaire,
   EcritureDeLigne,
   FamilleBancaire,
+  NatureDEcriture,
   ReglementAInscrire,
 } from "@malica/socle/ports/repositories";
 
@@ -214,4 +215,12 @@ export function facturesACocher(
   return factures
     .filter((f) => f.sens === sens && f.devise === devise && f.compteTiers !== null)
     .sort((a, b) => rang(a) - rang(b) || (a.date < b.date ? 1 : -1));
+}
+
+/** La TVA mariée à la ligne, quand la nature choisie l'inscrit avec elle. */
+export function tvaInscriteAvec(
+  { mariee }: EcritureDeLigne,
+  nature: NatureDEcriture | null,
+): EcritureDeLigne["mariee"] {
+  return mariee && nature?.lignes.some((l) => l.ligneId === mariee.ligneId) ? mariee : null;
 }

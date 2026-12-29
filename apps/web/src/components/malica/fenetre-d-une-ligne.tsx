@@ -12,7 +12,7 @@ import { Link } from "@tanstack/react-router";
 import { useState, type ComponentProps, type ReactNode } from "react";
 
 import { CasesDeLaLigne, ChoixDeFamille } from "@/components/malica/choix-de-famille";
-import { EcritureDUneLigne, tvaInscriteAvec } from "@/components/malica/ecriture-d-une-ligne";
+import { EcritureDUneLigne } from "@/components/malica/ecriture-d-une-ligne";
 import {
   EcrituresDuJournal,
   RapprocherDeLEcriture,
@@ -28,6 +28,7 @@ import {
   facturesACocher,
   type ChoixDansSaFamille,
   type LigneARapprocher,
+  tvaInscriteAvec,
 } from "@/lib/releve-a-rapprocher";
 import { ceQueLaLigneRegle } from "@/lib/reglements-de-la-ligne";
 import { office } from "@/verticals/malica-office/composition";

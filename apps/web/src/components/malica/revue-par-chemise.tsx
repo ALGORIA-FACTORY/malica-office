@@ -50,6 +50,7 @@ import {
 } from "@/lib/revue-par-chemise";
 import { zoneDeLaLigne, zoneDeLaValeur } from "@/lib/zone-de-la-valeur";
 import { office } from "@/verticals/malica-office/composition";
+import type { useEnvoiAuRapprochement } from "@/hooks/use-envoi-au-rapprochement";
 
 const OU = "components/malica/revue-par-chemise";
 
@@ -429,36 +430,6 @@ function Rangees({
   );
 }
 
-/** Envoyer les lignes d'un relevé au compte choisi, ou à celui qu'on ouvre d'abord. */
-export function useEnvoiAuRapprochement({
-  pieceId,
-  client,
-  onEnvoye,
-}: {
-  pieceId: string;
-  client: ClientSummary | null;
-  onEnvoye: () => void;
-}) {
-  const { t } = useI18n();
-  const qc = useQueryClient();
-  const relire = () =>
-    Promise.all(
-      [["releve-lu", pieceId], ["banque-comptes"], ["banque-lignes"], ["cab-queue"]].map(
-        (queryKey) => qc.invalidateQueries({ queryKey }),
-      ),
-    );
-  const envoi = useMutation({
-    mutationFn: (vers: CompteDuDepot) => deposerUnReleveLu(client!.tenantId, pieceId, vers),
-    onSuccess: onEnvoye,
-    // Un compte ouvert dont l'envoi échoue se relit : la reprise ne l'ouvre pas deux fois.
-    onSettled: relire,
-  });
-  return {
-    envoyer: envoi.mutate,
-    enCours: envoi.isPending,
-    erreur: envoi.error ? texteDeLErreur(envoi.error, OU, t("common.error")) : null,
-  };
-}
 type Envoi = ReturnType<typeof useEnvoiAuRapprochement>;
 
 /** L'onglet « Rapprochement » d'un relevé. */

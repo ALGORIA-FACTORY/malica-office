@@ -38,20 +38,13 @@ import { Interrupteur } from "@/components/malica/interrupteur";
 import { useI18n } from "@/i18n";
 import { changerUneLigne, compteHorsPlan, LIGNE_VIDE, relue } from "@/lib/ecriture-du-cabinet";
 import { montant } from "@/lib/lisible";
+import { tvaInscriteAvec } from "@/lib/releve-a-rapprocher";
 
 /**
  * Une ligne en saisie : `ajoutee` par le comptable, sa taxe `taxeDite` par lui, son montant le
  * `reste` des autres, ou venue telle quelle du modèle.
  */
 type LigneEnSaisie = LigneDEcritureBancaire & { ajoutee?: true; taxeDite?: true; reste?: true };
-
-/** La TVA mariée à la ligne, quand la nature choisie l'inscrit avec elle. */
-export function tvaInscriteAvec(
-  { mariee }: EcritureDeLigne,
-  nature: NatureDEcriture | null,
-): EcritureDeLigne["mariee"] {
-  return mariee && nature?.lignes.some((l) => l.ligneId === mariee.ligneId) ? mariee : null;
-}
 
 /** Une nature dont chaque montant reste à saisir : une échéance, son capital et ses intérêts. */
 const montantsASaisir = (n: NatureDEcriture) =>

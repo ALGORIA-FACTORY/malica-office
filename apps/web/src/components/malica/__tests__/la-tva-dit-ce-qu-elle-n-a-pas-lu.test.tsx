@@ -67,11 +67,12 @@ vi.mock("@/verticals/malica-office/composition", () => {
   };
 });
 
-import { MontantsDeLaDeclaration, useMontantsDeTva } from "@/components/malica/montants-de-tva";
+import { MontantsDeLaDeclaration } from "@/components/malica/montants-de-tva";
 import { PrendreLaTva } from "@/components/malica/prendre-la-tva";
 import { TvaMoisParMois } from "@/components/malica/tva-mois-par-mois";
 import { I18nProvider } from "@/i18n";
 import { Route } from "@/routes/_authenticated/cabinet.dossier.$clientId";
+import { useMontantsDeTva } from "@/hooks/use-montants-de-tva";
 
 const Dossier = (Route as unknown as { options: { component: () => ReactNode } }).options.component;
 
