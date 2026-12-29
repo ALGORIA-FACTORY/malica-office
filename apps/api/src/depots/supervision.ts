@@ -11,7 +11,11 @@
  */
 
 import type { Requete } from "../db.ts";
-import type { GesteDeRetour, SortieDeBibliotheque } from "@malica/socle/ports/repositories";
+import type {
+  GesteDeRetour,
+  SortieDeBibliotheque,
+  UsageDuMotif,
+} from "@malica/socle/ports/repositories";
 import { alerteDeLecture } from "@malica/socle/alerte-de-lecture";
 import { etatDeLaRevue } from "@malica/socle/etat-de-la-revue";
 import { CLE_CONFIANCE_GLOBALE } from "@malica/socle/contracts/extract.v1";
@@ -794,10 +798,11 @@ export const supervision = {
   },
 
   /**
-   * Les motifs d'un usage : rendre une pièce au client (`retour`, le défaut)
-   * ou défaire un rapprochement bancaire (`delettrage`, 5 novembre 2026).
+   * Les motifs d'un usage : rendre une pièce au client (`retour`, le défaut),
+   * défaire un rapprochement bancaire (`delettrage`, 5 novembre 2026) ou ignorer
+   * une ligne du relevé (`ligne_ignoree`).
    */
-  async motifs(db: Requete, locale: string, usage: "retour" | "delettrage" = "retour") {
+  async motifs(db: Requete, locale: string, usage: UsageDuMotif = "retour") {
     // Le libellé vient du référentiel, jamais du code (R4). Le repli sur le
     // français est explicite : un motif sans traduction s'affiche, il ne
     // disparaît pas.

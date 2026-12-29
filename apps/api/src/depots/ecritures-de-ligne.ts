@@ -357,7 +357,10 @@ export async function ecritureDUneLigne(
   if (nature || !e.nature || inscrites.length === 0) return e;
 
   const { rows: auJournal } = await db.query<Record<string, string>>(
-    `select l.ecriture_id, l.account_code, l.libelle, l.debit, l.credit, l.tax_code
+    // Un compte en devise se relit comme il a été saisi : dans sa devise.
+    `select l.ecriture_id, l.account_code, l.libelle, l.tax_code,
+            case when l.debit > 0 then coalesce(l.montant_origine, l.debit) else 0 end as debit,
+            case when l.credit > 0 then coalesce(l.montant_origine, l.credit) else 0 end as credit
        from ecriture_lignes_v l
       where l.ecriture_id = any($1::uuid[]) and l.account_code <> $2
       order by array_position($1::uuid[], l.ecriture_id), l.ordinal`,

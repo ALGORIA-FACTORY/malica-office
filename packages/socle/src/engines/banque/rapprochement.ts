@@ -37,7 +37,7 @@ const sansMontant = (l: { montant: string }) => D(l.montant).isZero();
  * tolérance), + 20 pour une référence identique.
  */
 export function paireDe(
-  params: RapprochementParams,
+  params: Omit<RapprochementParams, "currency">,
   b: BankLine,
   k: BookLine,
 ): RapprochementPaire | null {

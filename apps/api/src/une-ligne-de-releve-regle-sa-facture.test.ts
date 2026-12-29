@@ -14,6 +14,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
 import {
+  facturesDuCompte,
   reglementsDesLignes,
   repartirSurFactures,
   type FactureOuverte,
@@ -24,6 +25,7 @@ import type {
   BankStatementLine,
   EcritureDeLigne,
   FamilleBancaire,
+  LettrageRow,
   PropositionDeReglement,
   ReglementAInscrire,
   RejetMotif,
@@ -32,7 +34,7 @@ import type {
 import { reconnaitreLaRetenueImprimee } from "@malica/socle/use-cases/retenue-au-reglement";
 
 // Ce que l'écran déduit des lectures du serveur : la même fonction, sur les vraies lectures.
-import { pairesProposees } from "../../web/src/lib/paires-proposees.ts";
+import { ecrituresALaMain, pairesProposees } from "../../web/src/lib/paires-proposees.ts";
 import { choixParCode, lignesARapprocher } from "../../web/src/lib/releve-a-rapprocher.ts";
 import { BASE_CONFIGUREE, monterUneSociete, type SocieteDEssai } from "./circuit-d-essai.ts";
 import { fermerLePool, sousIdentiteDuServeur } from "./db.ts";
@@ -44,10 +46,20 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
   let ligne: string;
   let compte: { id: string; accountCode: string };
 
+  /** Une lecture qui a relevé des numéros sur le document. */
+  const lireAvec = (piece: string, document_kind: string, references: Record<string, string>) =>
+    sousIdentiteDuServeur(s.gens.amel.id, (db) =>
+      lireLaPieceDEssai(db, piece, { document_kind, references }),
+    );
   /** Une facture d'achat que la société envoie et que la comptabilité inscrit. */
-  const factureInscrite = async (millimes = 100_000, charge = "601") => {
+  const factureInscrite = async (
+    millimes = 100_000,
+    charge = "601",
+    references?: Record<string, string>,
+  ) => {
     const piece = await s.deposer("amel", "entite");
-    await s.lire("amel", piece);
+    if (references) await lireAvec(piece, "facture_achat", references);
+    else await s.lire("amel", piece);
     // Ce que l'analyse a tranché : le total, sans TVA.
     await s.admin.query(
       `insert into capture.analyses
@@ -129,16 +141,38 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
       retenir: false,
     })) as string[];
   };
-  const lettrer = (ligneId: string, ecritureId: string) =>
-    s.fait("expert", "banque.lettrer", {
-      ligneId,
-      ecritureId,
-      score: 100,
-      ecartMontant: "0.000",
-      ecartJours: 0,
-      referenceExacte: false,
-      packVersionId: s.pack,
-    });
+  const lettrer = (ligneId: string, ecritureId: string, note?: string) =>
+    s.fait("expert", "banque.lettrer", { ligneId, ecritureId, note });
+  /** Une écriture passée au journal hors du relevé : la banque face à un autre compte. */
+  const auJournal = async (montant: number, date = "2026-10-10", face = "651") => {
+    const cote = (v: number) => ({ debit: Math.max(v, 0), credit: Math.max(-v, 0) });
+    const { rows } = await s.admin.query<{ id: string }>(
+      `insert into socle.ecritures (tenant_id, vis, journal, date_ecriture, devise, libelle,
+                                    pack_version_id, status, created_by)
+       values ($1, 'partage', 'BQ', $2, 'TND', 'Écriture d''essai', $3, 'proposee', $4)
+       returning id`,
+      [s.pme, date, s.pack, s.gens.expert.id],
+    );
+    const lignes = [
+      { compte: compte.accountCode, ...cote(montant) },
+      { compte: face, ...cote(-montant) },
+    ];
+    // Les deux lignes d'un seul ordre : la base refuse une écriture qui ne s'équilibre pas.
+    await s.admin.query(
+      `insert into socle.ecriture_lignes (tenant_id, ecriture_id, ordinal, account_code, libelle,
+                                          debit, credit)
+       select $1, $2, x.n, x.l ->> 'compte', 'Essai', (x.l ->> 'debit')::numeric,
+              (x.l ->> 'credit')::numeric
+         from jsonb_array_elements($3::jsonb) with ordinality as x(l, n)`,
+      [s.pme, rows[0]!.id, JSON.stringify(lignes)],
+    );
+    await s.fait("expert", "office.book", rows[0]!.id);
+    return rows[0]!.id;
+  };
+  const statutDe = async (ligneId: string) =>
+    ((await s.fait("expert", "banque.lines", s.pme, compte.id)) as BankStatementLine[]).find(
+      (l) => l.id === ligneId,
+    )!;
   const delettrer = async (ligneId: string) => {
     const motifs = (await s.fait(
       "expert",
@@ -177,14 +211,19 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
     const livre = (await lire("banque.bookLines", {
       tenantId: s.pme,
       accountCode: compte.accountCode,
-      ...mois,
+      from: null,
+      to: null,
+      aLettrer: true,
     })) as BankBookLine[];
     const params = (await lire("referentiel.socleParams", s.pack)) as SocleParams;
-    const paires = pairesProposees(lignes, livre, "TND", params)?.paires ?? [];
+    const appariement = pairesProposees(lignes, livre, "TND", params);
+    const paires = appariement?.paires ?? [];
     const familles = (await lire("banque.familles", "fr")) as FamilleBancaire[];
     const vues = lignesARapprocher({
       lignes,
       paires,
+      ambigues: appariement?.ambigues ?? [],
+      auJournal: ecrituresALaMain(lignes, livre, "TND", params),
       factures: (await lire("banque.facturesOuvertes", s.pme)) as FactureOuverte[],
       propositions: (await lire("banque.propositions", {
         compteId: compte.id,
@@ -396,6 +435,7 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
         },
       ],
       retenir: false,
+      sansFacture: true,
     });
     const factures = repartirSurFactures("-100.000", await ouvertesDe([piece]), 3)!.reglements;
     await assert.rejects(regler(id, factures), /ecriture_impossible/);
@@ -636,7 +676,7 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
     assert.equal((await auCompteDeLaBanque()) - avant, -140);
   });
 
-  it("un règlement que la société annule rouvre sa ligne du relevé", async () => {
+  it("un règlement passé en banque ne s'annule qu'une fois son rapprochement défait", async () => {
     const piece = await factureInscrite(150_000);
     const declare = (await s.fait("amel", "capture.enregistrerPaiement", {
       pieceId: piece,
@@ -651,22 +691,33 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
     const { rows: motif } = await s.admin.query<{ id: string }>(
       "select id from ref.paiement_motifs_annulation where code = 'inscrit_en_double'",
     );
-    await s.fait("amel", "capture.annulerPaiement", declare, motif[0]!.id);
-    const { rows: proposee } = await s.admin.query<{ id: string }>(
-      `select e.id from socle.ecritures e
-        where e.paiement_id = $1 and e.reverses_id is not null and e.status = 'proposee'`,
-      [declare],
+    const annuler = () => s.fait("amel", "capture.annulerPaiement", declare, motif[0]!.id);
+    // La banque dit l'argent passé : la facture ne redevient pas à payer.
+    await assert.rejects(annuler(), /refus\.paiement\.passe_en_banque/u);
+    assert.deepEqual(await ouvertesDe([piece]), []);
+    assert.equal((await statutDe(id)).status, "rapprochee");
+
+    await delettrer(id);
+    await annuler();
+    assert.equal((await statutDe(id)).status, "ouverte");
+    assert.deepEqual(
+      (await ouvertesDe([piece])).map((f) => [f.paiementId, Number(f.reste)]),
+      [[null, 150]],
     );
-    assert.equal(proposee.length, 1);
-    await s.fait("expert", "office.book", proposee[0]!.id);
+  });
+
+  it("une écriture contre-passée par la comptabilité rouvre sa ligne du relevé", async () => {
+    const ecriture = await auJournal(-61);
+    const id = await ligneDuReleve(compte.id, "PRLV CONTRE-PASSE", "-61.000");
+    await lettrer(id, ecriture);
+    const { rows } = await s.admin.query<{ id: string }>(
+      "select id from ref.rejet_motifs where code = 'ligne_de_releve_corrigee'",
+    );
+    await sousIdentiteDuServeur(s.gens.expert.id, (db) =>
+      db.query("select public.socle_ecriture_contre_passer($1, $2)", [ecriture, rows[0]!.id]),
+    );
     assert.deepEqual(await ecrituresDe(id), []);
-    const lignes = (await s.fait(
-      "expert",
-      "banque.lines",
-      s.pme,
-      compte.id,
-    )) as BankStatementLine[];
-    assert.equal(lignes.find((l) => l.id === id)!.status, "ouverte");
+    assert.equal((await statutDe(id)).status, "ouverte");
   });
 
   it("une vente à encaisser nomme son client, jamais la société qui l'a émise", async () => {
@@ -764,5 +815,239 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
     await regler(l, repartirSurFactures("-100.000", ouvertes, 3)!.reglements);
     await assert.rejects(corriger(premier), /refus\.banque\.compte_deja_utilise/u);
     assert.equal(await numero(), juste);
+  });
+
+  it("une ligne ne se lettre qu'à une écriture de sa banque, dans le même sens", async () => {
+    const achat = await factureInscrite(55_000);
+    const { rows } = await s.admin.query<{ id: string }>(
+      "select id from socle.ecritures where piece_id = $1 and nature = 'piece'",
+      [achat],
+    );
+    const id = await ligneDuReleve(compte.id, "PRLV SANS RAPPORT", "-55.000");
+    await assert.rejects(lettrer(id, rows[0]!.id), /refus\.banque\.ecriture_autre_compte/u);
+    await assert.rejects(lettrer(id, await auJournal(55)), /refus\.banque\.ecriture_autre_sens/u);
+    await assert.rejects(lettrer(id, await auJournal(-9999)), /refus\.banque\.ecart_trop_grand/u);
+    assert.equal((await statutDe(id)).status, "ouverte");
+  });
+
+  it("un écart se calcule au serveur, s'explique, et se garde avec son explication", async () => {
+    const ecriture = await auJournal(-700, "2026-10-08");
+    const id = await ligneDuReleve(compte.id, "PRLV AVEC ECART", "-700.900");
+    assert.equal((await auRapprochement()).vueDe(id).groupe, "question");
+    await assert.rejects(lettrer(id, ecriture), /refus\.banque\.ecart_sans_explication/u);
+    await lettrer(id, ecriture, "Frais retenus par la banque");
+    const journal = (await s.fait("expert", "banque.lettrages", s.pme)) as LettrageRow[];
+    const { score, ecartMontant, ecartJours, note } = journal.find((x) => x.ligneId === id)!;
+    assert.deepEqual(
+      { score, ecart: Number(ecartMontant), ecartJours, note },
+      { score: 52, ecart: -0.9, ecartJours: 2, note: "Frais retenus par la banque" },
+    );
+  });
+
+  it("une écriture d'un autre mois se retrouve et se lettre à la main", async () => {
+    const ecriture = await auJournal(-612, "2026-08-20");
+    const id = await ligneDuReleve(compte.id, "LOYER RETROUVE", "-612.000");
+    const vue = (await auRapprochement()).vueDe(id);
+    assert.deepEqual(
+      { groupe: vue.groupe, doute: vue.doute, possibles: vue.auJournal.map((p) => p.book_id) },
+      { groupe: "question", doute: "au_journal", possibles: [ecriture] },
+    );
+    await lettrer(id, ecriture);
+    assert.equal((await statutDe(id)).status, "rapprochee");
+  });
+
+  it("ignorer une ligne demande un motif, et laisse sa trace", async () => {
+    const id = await ligneDuReleve(compte.id, "LIGNE A IGNORER", "-5000.000");
+    const classer = (...a: unknown[]) => s.fait("expert", "banque.setLineStatus", id, ...a);
+    await assert.rejects(classer("ignoree"), /refus\.motif\.requis/u);
+    const motifs = (await s.fait(
+      "expert",
+      "supervision.motifs",
+      "fr",
+      "ligne_ignoree",
+    )) as RejetMotif[];
+    const libre = motifs.find((m) => m.requiresNote)!.id;
+    await assert.rejects(classer("ignoree", { motifId: libre }), /refus\.motif\.note_requise/u);
+    await assert.rejects(
+      s.fait("amel", "banque.setLineStatus", id, "ignoree", { motifId: libre, note: "Moi" }),
+      /refus\./u,
+    );
+    await classer("ignoree", { motifId: libre, note: "Écran de test de la banque" });
+    const { status, motifId, note } = await statutDe(id);
+    assert.deepEqual(
+      { status, motifId, note },
+      { status: "ignoree", motifId: libre, note: "Écran de test de la banque" },
+    );
+    await classer("ouverte");
+    const rouverte = await statutDe(id);
+    assert.deepEqual([rouverte.status, rouverte.motifId ?? null], ["ouverte", null]);
+    const { rows } = await s.admin.query<{ action: string; motif_id: string; note: string }>(
+      `select action, motif_id, payload ->> 'note' as note from audit.event_log
+        where object_id = $1 order by at`,
+      [id],
+    );
+    assert.deepEqual(
+      rows.map((r) => [r.action, r.motif_id, r.note]),
+      [
+        ["banque.ligne_ignoree", libre, "Écran de test de la banque"],
+        ["banque.ligne_rouverte", libre, "Écran de test de la banque"],
+      ],
+    );
+    // Une ligne rapprochée ne se rouvre pas par ce chemin.
+    await lettrer(id, await auJournal(-5000));
+    await assert.rejects(classer("ouverte"), /refus\.banque\.ligne_deja_lettree/u);
+  });
+
+  it("une charge que porte une facture ouverte ne s'inscrit que si la personne le confirme", async () => {
+    const piece = await factureInscrite(77_000, "651");
+    const id = await ligneDuReleve(compte.id, "AGIOS OU FACTURE", "-77.000");
+    const e = (await s.fait("expert", "banque.ecritureDeLigne", id, "interets")) as EcritureDeLigne;
+    const passer = (sansFacture?: boolean) =>
+      s.fait("expert", "banque.inscrireLaLigne", {
+        ligneId: id,
+        nature: "interets",
+        operation: null,
+        lignes: e.nature!.lignes,
+        retenir: false,
+        sansFacture,
+      });
+    await assert.rejects(passer(), /refus\.banque\.facture_ouverte/u);
+    assert.equal((await statutDe(id)).status, "ouverte");
+    await passer(true);
+    assert.equal((await statutDe(id)).status, "rapprochee");
+    assert.equal((await ouvertesDe([piece])).length, 1);
+  });
+
+  it("une pièce qui cite une autre facture se nomme par son propre numéro", async () => {
+    const numeros = { document_no: "AV-7", facture_d_origine: "FA-1" };
+    const facture = await factureInscrite(88_000, "601", numeros);
+    assert.deepEqual(
+      (await ouvertesDe([facture])).map((f) => f.reference),
+      ["AV-7"],
+    );
+    const avoir = await s.deposer("amel", "entite");
+    await lireAvec(avoir, "avoir", numeros);
+    await s.fait("amel", "collab.envoyer", avoir);
+    await s.priseEnCharge(avoir, [
+      {
+        account_code: compte.accountCode,
+        libelle: "Banque",
+        debit: "40.000",
+        credit: "0",
+        tax_code: null,
+      },
+      { account_code: "601", libelle: "Achat", debit: "0", credit: "40.000", tax_code: "EXO" },
+    ]);
+    const livre = (await s.fait("expert", "banque.bookLines", {
+      tenantId: s.pme,
+      accountCode: compte.accountCode,
+      from: null,
+      to: null,
+    })) as BankBookLine[];
+    assert.equal(livre.find((b) => b.pieceId === avoir)!.reference, "AV-7");
+  });
+
+  it("une ligne en devise s'inscrit au cours de son jour, jamais un pour un", async () => {
+    const { rows } = await s.admin.query<{ code: string }>(
+      `select account_code as code from public.plan_comptable_v
+        where tenant_id is null and account_code like left($1, -1) || '%' and account_code <> $1
+        order by length(account_code) desc, account_code desc limit 1`,
+      [compte.accountCode],
+    );
+    const enEuros = {
+      code: rows[0]!.code,
+      id: (await s.fait("expert", "banque.createAccount", {
+        tenantId: s.pme,
+        entityId: null,
+        label: "Banque en euros",
+        devise: "EUR",
+        accountCode: rows[0]!.code,
+      })) as string,
+    };
+    const id = await ligneDuReleve(enEuros.id, "AGIOS EN EUROS", "-100.00");
+    await assert.rejects(inscrire(id, "interets"), /refus\.banque\.cours_a_saisir/u);
+    await s.fait("expert", "office.saisirUnCours", {
+      orgId: s.cabinet,
+      devise: "EUR",
+      versDevise: "TND",
+      date: "2026-10-09",
+      taux: "3.4",
+      unite: 1,
+      source: "BCT",
+    });
+    const [ecriture] = await inscrire(id, "interets");
+    const { rows: passee } = await s.admin.query<Record<string, string>>(
+      `select e.devise, l.account_code, l.debit::text, l.credit::text, l.devise_origine,
+              l.montant_origine::float8 as origine
+         from socle.ecritures e join socle.ecriture_lignes l on l.ecriture_id = e.id
+        where e.id = $1 order by l.debit desc`,
+      [ecriture],
+    );
+    assert.deepEqual(
+      passee.map((l) => [l["devise"], l["debit"], l["credit"], l["devise_origine"], l["origine"]]),
+      [
+        ["TND", "340.000", "0.000", "EUR", 100],
+        ["TND", "0.000", "340.000", "EUR", 100],
+      ],
+    );
+    assert.equal(passee[1]!["account_code"], enEuros.code);
+    // Le livre de cette banque se lit dans sa devise ; une correction repart des montants saisis.
+    const livre = (await s.fait("expert", "banque.bookLines", {
+      tenantId: s.pme,
+      accountCode: enEuros.code,
+      from: null,
+      to: null,
+    })) as BankBookLine[];
+    assert.deepEqual(
+      livre.map((b) => [b.id, Number(b.montant)]),
+      [[ecriture, -100]],
+    );
+    const relue = (await s.fait("expert", "banque.ecritureDeLigne", id, null)) as EcritureDeLigne;
+    assert.equal(Number(relue.nature!.lignes[0]!.debit), 100);
+
+    // Une facture en euros se règle depuis ce compte, à ce qui reste dû en euros.
+    const piece = await s.deposer("amel", "entite");
+    await s.lire("amel", piece);
+    await s.admin.query(
+      `insert into capture.analyses
+         (tenant_id, piece_id, extraction_id, pack_version_id, normalisation, controles, verdict, motifs)
+       select x.tenant_id, x.piece_id, x.id, $2,
+              '{"etat":"tranche","devise":"EUR","montants":{"ttc":20000,"tva":null}}'::jsonb,
+              '[{"controle":"essai","ok":true}]'::jsonb, 'à comptabiliser', '[{"motif":"essai"}]'::jsonb
+         from capture.extractions x where x.piece_id = $1`,
+      [piece, s.pack],
+    );
+    await s.fait("amel", "collab.envoyer", piece);
+    await s.priseEnCharge(
+      piece,
+      [
+        {
+          account_code: "601",
+          libelle: "Achat",
+          debit: "680.000",
+          credit: "0",
+          tax_code: "EXO",
+        },
+        {
+          account_code: "401",
+          libelle: "Tiers",
+          debit: "0",
+          credit: "680.000",
+          tax_code: null,
+        },
+      ],
+      "2026-10-10",
+    );
+    const vues = facturesDuCompte(await ouvertesDe([piece]), "EUR", "TND");
+    assert.deepEqual(
+      vues.map((f) => Number(f.reste)),
+      [200],
+    );
+    const virement = await ligneDuReleve(enEuros.id, "VIR FOURNISSEUR EUROS", "-200.00");
+    await regler(virement, repartirSurFactures("-200.00", vues, 2)!.reglements);
+    assert.deepEqual(await lettreesA(virement), [
+      `401 680.000/0.000 · ${enEuros.code} 0.000/680.000`,
+    ]);
+    assert.deepEqual(await ouvertesDe([piece]), []);
   });
 });

@@ -33,6 +33,8 @@ export interface FactureOuverte {
   sens: SensDeLaPiece;
   /** Ce qui reste dû, dans la devise du dossier. */
   reste: string;
+  /** Ce qui reste dû dans la devise de la facture, quand elle n'est pas celle du dossier. */
+  resteEnDevise?: string;
   /** La devise de la facture : une autre que celle du compte se règle depuis la pièce. */
   devise: string;
   /**
@@ -51,6 +53,21 @@ export interface FactureOuverte {
   retenueAConfirmer: boolean;
   /** Les comptes que l'écriture de la facture porte en face du tiers : sa charge, ou son produit. */
   comptes: readonly string[];
+}
+
+/**
+ * Les factures telles qu'un compte bancaire les règle : un compte en devise ne paie que les factures
+ * de sa devise, au reste dû dans cette devise.
+ */
+export function facturesDuCompte(
+  factures: readonly FactureOuverte[],
+  devise: string,
+  deviseDuDossier: string,
+): readonly FactureOuverte[] {
+  if (devise === deviseDuDossier) return factures;
+  return factures
+    .filter((f) => f.devise === devise)
+    .map((f) => ({ ...f, reste: f.resteEnDevise ?? f.reste }));
 }
 
 /** Ce qu'une ligne éteint une seule fois : un règlement déclaré, ou le reste d'une facture. */

@@ -18,7 +18,11 @@ import {
   type LigneSaisie,
 } from "@malica/socle/ecriture-saisie";
 import { comptesATaxer, ligneDeLaBanque } from "@malica/socle/engines/banque/ecriture-de-ligne";
-import type { FactureOuverte } from "@malica/socle/engines/banque/reglement-de-ligne";
+import {
+  facturesDuCompte,
+  facturesQueLaLigneRegle,
+  type FactureOuverte,
+} from "@malica/socle/engines/banque/reglement-de-ligne";
 import {
   operationsDejaAuCompte,
   rangsDesNouvelles,
@@ -32,7 +36,9 @@ import {
   type LigneAImporter,
   type ReleveLu,
 } from "@malica/socle/engines/banque/releve-a-importer";
+import { paireDe } from "@malica/socle/engines/banque/rapprochement";
 import { D, toFixedStr } from "@malica/socle/domain/decimal";
+import type { BankLine, RapprochementPaire } from "@malica/socle/contracts/rapprochement.v1";
 import type {
   BankStatementLine,
   EcritureAInscrire,
@@ -44,6 +50,7 @@ import type {
   ReleveDUnePiece,
   ReleveDuDossier,
 } from "@malica/socle/ports/repositories";
+import { refusAvecValeurs } from "@malica/socle/refus-a-dire";
 import { estUnSensDeFacture } from "@malica/socle/sens-de-la-piece";
 
 import { z } from "zod";
@@ -63,6 +70,7 @@ import {
   lectureCorrigee,
   structureDuReleve,
 } from "./lecture-corrigee.ts";
+import { referentiel } from "./referentiel.ts";
 import { refusMetier } from "./refus-metier.ts";
 import { apercuDesReglements, reglerLesFactures, reprendreLaLigne } from "./reglements-de-ligne.ts";
 
@@ -74,6 +82,7 @@ const INSCRIRE = z.object({
   nature: z.string().min(1),
   operation: z.string().nullable(),
   retenir: z.boolean(),
+  sansFacture: z.boolean().optional(),
   lignes: z.array(
     z.object({
       ligneId: z.string().regex(FORME_UUID),
@@ -108,6 +117,38 @@ export function lotDuReleveLu(pieceId: string): string {
 
 /** Les relevés lus que l'écran d'import propose, au plus : les plus récents d'un dossier. */
 const RELEVES_LUS_MAX = 50;
+
+/** Les factures ouvertes que l'écriture d'une ligne, portée à ces comptes, inscrirait à nouveau. */
+async function facturesQueLEcritureDouble(
+  db: Requete,
+  ligneId: string,
+  comptes: readonly string[],
+): Promise<FactureOuverte[]> {
+  const { rows } = await db.query<{
+    tenant_id: string;
+    label: string;
+    montant: string;
+    reference: string | null;
+    devise: string;
+    livres: string;
+  }>(
+    `select l.tenant_id, l.label, l.montant::text as montant, l.reference, c.devise,
+            o.currency as livres
+       from banque_lignes_v l
+       join banque_comptes_v c on c.id = l.compte_id
+       join organizations_v o on o.id = l.tenant_id
+      where l.id = $1`,
+    [ligneId],
+  );
+  const ligne = rows[0];
+  if (!ligne) return [];
+  const ouvertes = await banque.facturesOuvertes(db, ligne.tenant_id);
+  return facturesQueLaLigneRegle(
+    ligne,
+    comptes,
+    facturesDuCompte(ouvertes, ligne.devise, ligne.livres),
+  );
+}
 
 /**
  * Le relevé que la dernière lecture d'une pièce a lu, et s'il se propose à l'import
@@ -263,6 +304,9 @@ const versLigne = (r: Record<string, unknown>): BankStatementLine => ({
   montant: dec(r["montant"]),
   reference: (r["reference"] as string | null) ?? null,
   status: r["status"] as BankStatementLine["status"],
+  ...(r["motif_id"]
+    ? { motifId: r["motif_id"] as string, note: (r["note"] as string | null) ?? null }
+    : {}),
 });
 
 /** Le compte que le dossier donne à la banque : ce qu'un compte à ouvrir propose. */
@@ -379,7 +423,7 @@ export const banque = {
 
   async lines(db: Requete, tenantId: string, compteId: string) {
     const { rows } = await db.query(
-      `select id, compte_id, at, label, montant, reference, status
+      `select id, compte_id, at, label, montant, reference, status, motif_id, note
          from banque_lignes_v where tenant_id = $1 and compte_id = $2 order by at`,
       [tenantId, compteId],
     );
@@ -529,13 +573,20 @@ export const banque = {
 
   async bookLines(
     db: Requete,
-    input: { tenantId: string; accountCode: string; from: string; to: string },
+    input: {
+      tenantId: string;
+      accountCode: string;
+      from: string | null;
+      to: string | null;
+      aLettrer?: boolean;
+    },
   ) {
-    const { rows } = await db.query(`select * from public.banque_book_lignes($1, $2, $3, $4)`, [
+    const { rows } = await db.query(`select * from public.banque_book_lignes($1, $2, $3, $4, $5)`, [
       input.tenantId,
       input.accountCode,
       input.from,
       input.to,
+      input.aLettrer === true,
     ]);
     return (rows as Record<string, unknown>[]).map((r) => ({
       id: r["ecriture_id"] as string,
@@ -593,29 +644,50 @@ export const banque = {
     }));
   },
 
+  /** L'écart et le score se calculent ici, sur ce que la base porte : l'écran ne les envoie pas. */
   async lettrer(
     db: Requete,
-    input: {
-      ligneId: string;
-      ecritureId: string;
-      score: number;
-      ecartMontant: string;
-      ecartJours: number;
-      referenceExacte: boolean;
-      packVersionId: string;
-    },
+    input: { ligneId: string; ecritureId: string; note?: string | null },
   ): Promise<string> {
+    const { rows: faces } = await db.query<{
+      pack: string | null;
+      ligne: BankLine;
+      ecriture: BankLine | null;
+    }>(
+      `select app.pack_du_dossier(l.tenant_id, l.at) as pack,
+              jsonb_build_object('id', l.id, 'at', l.at, 'label', l.label,
+                                 'montant', l.montant::text, 'reference', l.reference) as ligne,
+              (select jsonb_build_object('id', b.ecriture_id, 'at', b.date_ecriture,
+                        'label', b.libelle, 'montant', b.montant::text, 'reference', b.reference)
+                 from public.banque_book_lignes(l.tenant_id, c.account_code, null, null) b
+                where b.ecriture_id = $2) as ecriture
+         from banque_lignes_v l join banque_comptes_v c on c.id = l.compte_id
+        where l.id = $1`,
+      [input.ligneId, input.ecritureId],
+    );
+    const { pack, ligne, ecriture } = faces[0] ?? {};
+    // Sans paire possible, la porte dit pourquoi : autre banque, autre sens, écart trop grand.
+    let paire: RapprochementPaire | null = null;
+    if (pack && ligne && ecriture) {
+      const reglages = await referentiel.socleParams(db, pack);
+      paire = paireDe(
+        {
+          decimals: reglages.moneyDecimals,
+          toleranceJours: reglages.rapprochementToleranceJours,
+          toleranceMontant: reglages.rapprochementToleranceMontant,
+        },
+        ligne,
+        ecriture,
+      );
+    }
     const { rows } = await db.query<{ id: string | null }>(
-      `select public.banque_lettrer($1, $2, $3::smallint, $4::numeric, $5::smallint, $6, $7)
-                ->> 'lettrage_id' as id`,
+      `select public.banque_lettrer($1, $2, $3::smallint, $4, $5) ->> 'lettrage_id' as id`,
       [
         input.ligneId,
         input.ecritureId,
-        input.score,
-        input.ecartMontant,
-        input.ecartJours,
-        input.referenceExacte,
-        input.packVersionId,
+        paire?.score ?? 0,
+        paire?.reference_exacte ?? false,
+        input.note ?? null,
       ],
     );
     return rows[0]?.id ?? "";
@@ -662,6 +734,7 @@ export const banque = {
       `with factures as (
          select p.id as piece_id, p.document_kind, e.date_ecriture, e.devise as devise_des_livres,
                 t.total, coalesce(r.eteint, 0) as eteint, coalesce(r.devise, e.devise) as devise,
+                r.reste_en_devise,
                 -- Le compte du tiers que l'écriture de la facture a crédité (achat)
                 -- ou débité (vente) : celui que son règlement solde. Vide s'il
                 -- n'est pas univoque — alors rien ne se propose.
@@ -678,11 +751,7 @@ export const banque = {
                        where l.ecriture_id = e.id
                          and case when p.document_kind = 'facture_vente' then l.credit else l.debit end > 0
                        order by 1) as comptes,
-                (select v.valeur
-                   from jsonb_each_text(coalesce(x.payload -> 'references', '{}'::jsonb)) as v(cle, valeur)
-                  where length(btrim(v.valeur)) > 0
-                  order by (v.cle ~* 'invoice|facture|numero|number') desc, v.cle
-                  limit 1) as reference,
+                app.numero_de_la_piece(p.id) as reference,
                 -- La même question que le constat de la retenue posera au règlement.
                 exists (select 1
                           from identity.organizations o
@@ -700,6 +769,9 @@ export const banque = {
              -- Les règlements et les avoirs rattachés ; une facture en devise dit ce que sa dette
              -- vaut encore dans les livres, réévaluée si une clôture est passée.
              select s.devise,
+                    case when s.devise <> e.devise
+                         then trim_scale((s.total_mineur - s.eteint_mineur - s.avoirs_mineur)
+                                / power(10::numeric, ds.exposant)) end as reste_en_devise,
                     coalesce(
                       (select t.total - (v.valeur_ouverte - v.valeur_avoirs)
                          from app.dette_en_devise(p.id) v where s.devise <> e.devise),
@@ -709,6 +781,7 @@ export const banque = {
                                else t.total / nullif(s.total_mineur, 0) end, d.exposant)) as eteint
                from app.solde_de_la_piece(p.id) s
                join ref.devises d on d.code = e.devise
+               join ref.devises ds on ds.code = s.devise
            ) r on true
            left join lateral (
              select payload from extractions_v x2 where x2.piece_id = p.id
@@ -717,12 +790,12 @@ export const banque = {
           where e.tenant_id = $1 and e.nature = 'piece' and e.status = 'booked'
             and e.reverses_id is null and app.ecriture_vivante(e.id))
        select piece_id, null::uuid as paiement_id, document_kind, date_ecriture::text as date,
-              (total - eteint)::text as reste, devise, compte_tiers, tiers, reference,
+              (total - eteint)::text as reste, reste_en_devise::text, devise, compte_tiers, tiers, reference,
               retenue_a_confirmer, comptes
          from factures where total - eteint > 0
        union all
        select f.piece_id, pa.id, f.document_kind, pa.paye_le::text,
-              (pa.montant_mineur / power(10::numeric, d.exposant))::text, pa.devise,
+              (pa.montant_mineur / power(10::numeric, d.exposant))::text, null, pa.devise,
               f.compte_tiers, f.tiers, f.reference, f.retenue_a_confirmer, f.comptes
          from factures f
          join paiements_v pa on pa.piece_id in (select app.versions_de_la_piece(f.piece_id))
@@ -747,6 +820,7 @@ export const banque = {
           paiementId: (r["paiement_id"] as string | null) ?? null,
           sens,
           reste: dec(r["reste"]),
+          ...(r["reste_en_devise"] ? { resteEnDevise: dec(r["reste_en_devise"]) } : {}),
           devise: r["devise"] as string,
           compteTiers: (r["compte_tiers"] as string | null) ?? null,
           reference: (r["reference"] as string | null) ?? null,
@@ -832,7 +906,7 @@ export const banque = {
   async inscrireLaLigne(db: Requete, brut: EcritureAInscrire): Promise<string[]> {
     const lu = INSCRIRE.safeParse(brut);
     if (!lu.success) throw refusMetier("refus.ecriture.saisie");
-    const { ligneId, nature, operation, lignes, retenir } = lu.data;
+    const { ligneId, nature, operation, lignes, retenir, sansFacture } = lu.data;
     const e = await ecritureDUneLigne(db, ligneId, nature);
     if (!e || e.ligneId !== ligneId) throw refusMetier("refus.banque.ecriture_impossible");
     if (!e.nature) throw refusMetier("refus.banque.ecriture_nature");
@@ -856,6 +930,22 @@ export const banque = {
         [e.packVersionId, codes, e.at],
       );
       if (rows.length !== codes.length) throw refusMetier("refus.ecriture.taxe");
+    }
+
+    // Une charge que porte une facture ouverte ne s'inscrit pas une seconde fois, à moins que la
+    // personne ait dit que cette ligne ne la règle pas.
+    if (!sansFacture) {
+      const comptes = lignes
+        .filter((l) => l.ligneId === ligneId)
+        .map((l) => l.account_code.trim())
+        .filter((c) => c !== e.compteDeTva);
+      const [facture] = await facturesQueLEcritureDouble(db, ligneId, comptes);
+      if (facture)
+        throw refusMetier(
+          refusAvecValeurs("refus.banque.facture_ouverte", {
+            facture: [facture.reference, facture.tiers].filter(Boolean).join(" · ") || facture.date,
+          }),
+        );
     }
 
     const ids: string[] = [];
@@ -932,7 +1022,18 @@ export const banque = {
     ]);
   },
 
-  async setLineStatus(db: Requete, ligneId: string, status: string): Promise<void> {
-    await db.query(`select public.banque_ligne_classer($1, $2)`, [ligneId, status]);
+  /** Ignorer une ligne, avec son motif, ou la remettre à traiter. */
+  async setLineStatus(
+    db: Requete,
+    ligneId: string,
+    status: string,
+    motif?: { motifId: string; note?: string | null },
+  ): Promise<void> {
+    await db.query(`select public.banque_ligne_classer($1, $2, $3, $4)`, [
+      ligneId,
+      status,
+      motif?.motifId ?? null,
+      motif?.note ?? null,
+    ]);
   },
 };
