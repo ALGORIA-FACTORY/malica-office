@@ -5970,6 +5970,17 @@ export interface MonForfait {
   titulaire: boolean | null;
   /** Le nom de la comptabilité qui a choisi l'abonnement ; `null` si la société paie seule. */
   pris_en_charge_par: string | null;
+  /** Ce que Malica Office offre en ce moment, ou bientôt ; `null` sinon, et à qui n'est pas propriétaire. */
+  offert?: OffertAuClient | null;
+}
+
+/** Un don de la plateforme : l'offre donnée (`null` : la sienne) et ses dates, comprises. */
+export interface OffertAuClient {
+  offre: string | null;
+  nature: "duree" | "package" | "essai";
+  du: string;
+  au: string;
+  commence: boolean;
 }
 
 /** Un siège occupé — une personne, sur une organisation de la licence. */

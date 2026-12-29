@@ -6191,6 +6191,11 @@ export const en: Dict = {
     "The cancellation is undone: your subscription continues.",
   "notif.kind.abonnement.resilie": "Your subscription is cancelled.",
   "notif.kind.grille.changement": "Malica Office prices are about to change.",
+  "pme.reglages.abo.offertJusquau": "{offre} is on us until {au}.",
+  "pme.reglages.abo.offertDuAu": "{offre} is on us from {du} to {au}.",
+  "notif.kind.abonnement.offert": "Your subscription is on us for a while.",
+  "notif.kind.abonnement.offre_offerte": "A higher plan is on us for a while.",
+  "notif.kind.abonnement.lectures_offertes": "Extra readings are on us.",
   "notif.kind.licence.rattachee": "One more company is attached to your subscription.",
   "notif.kind.licence.suspendue_sans_societe":
     "Your subscription is suspended: no active company is attached to it any more.",

@@ -6350,6 +6350,12 @@ export const fr = {
     "La résiliation est annulée : votre abonnement continue.",
   "notif.kind.abonnement.resilie": "Votre abonnement est résilié.",
   "notif.kind.grille.changement": "Les tarifs de Malica Office vont changer.",
+  "pme.reglages.abo.offertJusquau": "{offre} vous est offert jusqu'au {au}.",
+  "pme.reglages.abo.offertDuAu": "{offre} vous est offert du {du} au {au}.",
+  "notif.kind.abonnement.offert": "Votre abonnement vous est offert pour quelque temps.",
+  "notif.kind.abonnement.offre_offerte":
+    "Une offre plus haute vous est offerte pour quelque temps.",
+  "notif.kind.abonnement.lectures_offertes": "Des lectures en plus vous sont offertes.",
   "notif.kind.licence.rattachee": "Une société de plus est rattachée à votre abonnement.",
   "notif.kind.licence.suspendue_sans_societe":
     "Votre abonnement est suspendu : plus aucune société active n'y est rattachée.",

@@ -5887,6 +5887,11 @@ export const ar: Dict = {
   "notif.kind.abonnement.resiliation_annulee": "أُلغي الإنهاء: يستمر اشتراككم.",
   "notif.kind.abonnement.resilie": "تمّ إنهاء اشتراككم.",
   "notif.kind.grille.changement": "ستتغيّر أسعار Malica Office.",
+  "pme.reglages.abo.offertJusquau": "العرض {offre} مهدى إليكم إلى غاية {au}.",
+  "pme.reglages.abo.offertDuAu": "العرض {offre} مهدى إليكم من {du} إلى {au}.",
+  "notif.kind.abonnement.offert": "اشتراككم مهدى إليكم لفترة.",
+  "notif.kind.abonnement.offre_offerte": "عرض أعلى مهدى إليكم لفترة.",
+  "notif.kind.abonnement.lectures_offertes": "قراءات إضافية مهداة إليكم.",
   "notif.kind.licence.rattachee": "أصبحت شركة إضافية مرتبطة باشتراككم.",
   "notif.kind.licence.suspendue_sans_societe": "تم تعليق اشتراككم: لم تعد أي شركة نشطة مرتبطة به.",
   "notif.kind.licence.reprise_societe_retablie":
