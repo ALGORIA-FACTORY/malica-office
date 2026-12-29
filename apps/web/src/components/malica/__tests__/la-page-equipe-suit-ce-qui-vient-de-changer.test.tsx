@@ -25,6 +25,8 @@ const serveur = vi.hoisted(() => ({
   clients: 0,
   courriel: "envoye",
   lu: { affectations: 0 },
+  /** La porte qui ne répond pas, tant qu'elle porte un nom. */
+  panne: "",
 }));
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({ options }),
@@ -43,18 +45,35 @@ vi.mock("@/components/malica/cabinet-context", () => ({
 vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({
     acces: {
-      monAcces: async () => ({ role: serveur.role, droits: [] }),
-      droitsDuCabinet: async () => ({ droits: [], roles: [], membres: [] }),
+      monAcces: async () => {
+        repondre("monAcces");
+        return { role: serveur.role, droits: [] };
+      },
+      droitsDuCabinet: async () => {
+        repondre("droitsDuCabinet");
+        return {
+          droits: ["dossier.tenir"],
+          roles: [
+            { role: "collaborateur", droits: { "dossier.tenir": { defaut: true, regle: null } } },
+          ],
+          membres: [],
+        };
+      },
     },
     supervision: {
-      statistiques: async () => ({ socle: { delaiMedianHeures: null } }),
-      listClients: async () =>
-        Array.from({ length: serveur.clients }, (_, i) => ({
+      statistiques: async () => {
+        repondre("statistiques");
+        return { socle: { delaiMedianHeures: null } };
+      },
+      listClients: async () => {
+        repondre("listClients");
+        return Array.from({ length: serveur.clients }, (_, i) => ({
           tenantId: `c${i}`,
           name: `Société ${i}`,
           engagementStatus: "actif",
           aTraiter: 0,
-        })),
+        }));
+      },
     },
     collab: {
       members: async () => [...serveur.membres],
@@ -63,7 +82,10 @@ vi.mock("@/verticals/malica-office/composition", () => ({
         return serveur.affectations.map((a) => ({ ...a }));
       },
       stats: async () => [],
-      invitations: async () => [...serveur.invitations],
+      invitations: async () => {
+        repondre("invitations");
+        return [...serveur.invitations];
+      },
       inviter: async (i: { email: string; role: string }) => {
         const deja = serveur.invitations.some((x) => x["email"] === i.email);
         serveur.invitations = [
@@ -89,6 +111,10 @@ vi.mock("@/verticals/malica-office/composition", () => ({
   }),
 }));
 
+/** La base ne répond pas à cette porte : la lecture échoue. */
+const repondre = (porte: string) => {
+  if (serveur.panne === porte) throw new Error("panne");
+};
 const ENVOI = { jeton: "d".repeat(64), lien: null };
 const invitation = (email: string, role: string) => ({
   id: `i-${email}`,
@@ -137,6 +163,7 @@ beforeEach(() => {
     clients: 0,
     courriel: "envoye",
     lu: { affectations: 0 },
+    panne: "",
   });
 });
 afterEach(cleanup);
@@ -224,5 +251,22 @@ describe("la page Équipe suit ce qui vient de changer", () => {
     monter();
     await screen.findAllByText("Dora");
     expect(chiffre("cab.pil.kpi.ecart").textContent).toBe("0");
+  });
+
+  it.each([
+    ["droitsDuCabinet", "les gestes de chacun", () => screen.findAllByText("cab.equipe.gestes")],
+    ["monAcces", "mon rôle", () => screen.findByRole("button", { name: "cab.equipe.inviter" })],
+    ["statistiques", "les délais", () => screen.findByText("cab.equipe.kpi.delai")],
+    ["listClients", "les dossiers", () => screen.findByText("cab.pil.kpi.sans")],
+    ["invitations", "les invitations", () => screen.findByText("n@x.tn")],
+  ])("%s ne répond pas : la page le dit, et « Réessayer » relit %s", async (porte, _quoi, lu) => {
+    serveur.panne = porte;
+    serveur.invitations = [invitation("n@x.tn", "assistant")];
+    monter();
+    const alerte = await screen.findByRole("alert");
+    serveur.panne = "";
+    fireEvent.click(within(alerte).getByRole("button", { name: "common.reessayer" }));
+    await lu();
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   });
 });

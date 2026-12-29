@@ -24,6 +24,7 @@ import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context"
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { InvitationsDeLEquipe } from "@/components/malica/invitations-de-l-equipe";
 import { InviterLEquipe } from "@/components/malica/inviter-l-equipe";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { MalicaNote } from "@/components/malica/office-ui";
 import { RetirerDeLEquipe } from "@/components/malica/retirer-de-l-equipe";
 import { useChargeDuCabinet, type ChargeDUnMembre } from "@/hooks/use-charge-du-cabinet";
@@ -102,9 +103,10 @@ function CabinetEquipe() {
 
   if (charge.panne) {
     return (
-      <p role="alert" className="cb-note" data-ton="ko">
-        {texteDeLErreur(charge.panne, OU, t("common.error"))}
-      </p>
+      <LectureEnEchec
+        lectures={[charge.clients, charge.membres, charge.affectations, charge.reglages]}
+        ou={OU}
+      />
     );
   }
   if (charge.enCours) {
@@ -151,11 +153,8 @@ function CabinetEquipe() {
         </p>
       ) : null}
 
-      {statistiques.error || charge.stats.error ? (
-        <p role="alert" className="cb-note" data-ton="ko">
-          {texteDeLErreur(statistiques.error ?? charge.stats.error, OU, t("common.error"))}
-        </p>
-      ) : null}
+      {/* Le rôle ou les gestes non lus se disent : sans eux, la page montrerait moins sans dire pourquoi. */}
+      <LectureEnEchec lectures={[acces, droits, statistiques, charge.stats]} ou={OU} />
 
       <div className="cb-kpis">
         <Chiffre

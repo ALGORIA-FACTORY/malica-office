@@ -10,6 +10,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { useCabinet } from "@/components/malica/cabinet-context";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
@@ -45,16 +46,16 @@ export function InvitationsDeLEquipe({
     },
   });
 
-  const erreur = annuler.error ?? invitations.error;
   const attendent = invitations.data ?? [];
-  if (attendent.length === 0 && !erreur) return null;
+  if (attendent.length === 0 && !annuler.error && !invitations.isError) return null;
 
   return (
     <section className="cb-carte cb-affectations" aria-labelledby="invitations-en-attente">
       <h2 id="invitations-en-attente">{t("cab.equipe.attente.titre")}</h2>
-      {erreur ? (
+      <LectureEnEchec lectures={[invitations]} ou={OU} />
+      {annuler.error ? (
         <p role="alert" className="cb-note" data-ton="ko">
-          {texteDeLErreur(erreur, OU, t("common.error"))}
+          {texteDeLErreur(annuler.error, OU, t("common.error"))}
         </p>
       ) : null}
       <ul>
