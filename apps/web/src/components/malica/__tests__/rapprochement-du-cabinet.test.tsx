@@ -26,6 +26,7 @@ const api = vi.hoisted(() => ({
   etat: vi.fn(),
   inscrire: vi.fn(),
   lettrer: vi.fn(),
+  classer: vi.fn(),
   importer: vi.fn(),
   pack: vi.fn(),
   reglages: vi.fn(),
@@ -61,6 +62,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
       etat: api.etat,
       inscrireLaLigne: api.inscrire,
       lettrer: api.lettrer,
+      setLineStatus: api.classer,
       importLines: api.importer,
       familles: async () => FAMILLES,
       facturesOuvertes: api.factures,
@@ -204,6 +206,7 @@ beforeEach(() => {
   api.etat.mockResolvedValue([]);
   api.inscrire.mockResolvedValue(["e2"]);
   api.lettrer.mockResolvedValue("t1");
+  api.classer.mockResolvedValue(undefined);
   api.importer.mockImplementation(async (p: { lines: unknown[] }) => p.lines.length);
   api.pack.mockResolvedValue({ id: "p1" });
   api.reglages.mockResolvedValue(REGLAGES);
@@ -371,15 +374,16 @@ describe("le mois ouvert reste ouvert", () => {
   });
 });
 
+const ouvrirLaLigne = async () => {
+  monter();
+  await screen.findAllByText("PRLV LOYER");
+  // La première cellule porte le bouton qui ouvre la ligne.
+  fireEvent.click(document.querySelector(".cb-livre-ouvrir")!);
+  return screen.findByRole("dialog");
+};
+
 describe("la fenêtre d'une ligne distingue une panne d'une absence", () => {
   const REFUS = "refus.banque.ecriture_impossible";
-  const ouvrirLaLigne = async () => {
-    monter();
-    await screen.findAllByText("PRLV LOYER");
-    // La première cellule porte le bouton qui ouvre la ligne.
-    fireEvent.click(document.querySelector(".cb-livre-ouvrir")!);
-    return screen.findByRole("dialog");
-  };
   const rapprochee = () => {
     api.lignes.mockResolvedValue([ligne({ status: "rapprochee" })]);
     api.etat.mockResolvedValue([{ ligneId: "l1", ecritureId: "e1", active: true }]);
@@ -416,5 +420,76 @@ describe("la fenêtre d'une ligne distingue une panne d'une absence", () => {
     fireEvent.click(await within(fenetre).findByRole("button", { name: "cab.banque.unmatch" }));
     expect(within(fenetre).getByRole("combobox").querySelectorAll("option").length).toBe(1);
     expect(screen.queryAllByRole("alert").length).toBeGreaterThan(0);
+  });
+});
+
+describe("une ligne et son écriture du journal", () => {
+  const TOLERANCE = { ...REGLAGES, rapprochementToleranceMontant: "1.000" };
+  const valider = (fenetre: HTMLElement) =>
+    within(fenetre).getByRole<HTMLButtonElement>("button", { name: "cab.banque.valider" });
+
+  it("un écart ne se valide pas d'un geste : il s'explique dans la fenêtre", async () => {
+    api.reglages.mockResolvedValue(TOLERANCE);
+    api.lignes.mockResolvedValue([ligne({ montant: "-900.900" })]);
+    const fenetre = await ouvrirLaLigne();
+    expect(screen.queryByRole("button", { name: "cab.banque.tout_valider" })).toBeNull();
+    expect(valider(fenetre).disabled).toBe(true);
+    fireEvent.change(within(fenetre).getByRole("textbox", { name: /ecart\.expliquer/u }), {
+      target: { value: "Frais retenus par la banque" },
+    });
+    fireEvent.click(valider(fenetre));
+    await waitFor(() =>
+      expect(api.lettrer).toHaveBeenCalledWith({
+        ligneId: "l1",
+        ecritureId: "e1",
+        note: "Frais retenus par la banque",
+      }),
+    );
+  });
+
+  it("une écriture d'une autre date se choisit à la main, sans s'inscrire une seconde fois", async () => {
+    api.livre.mockResolvedValue([{ ...AU_JOURNAL, at: "2026-11-02" }]);
+    const fenetre = await ouvrirLaLigne();
+    fireEvent.click(within(fenetre).getByRole("checkbox", { name: /Loyer de décembre/u }));
+    fireEvent.click(valider(fenetre));
+    await waitFor(() =>
+      expect(api.lettrer).toHaveBeenCalledWith({ ligneId: "l1", ecritureId: "e1" }),
+    );
+    expect(api.inscrire).not.toHaveBeenCalled();
+  });
+
+  it("deux écritures aussi probables : la ligne est une question et montre les deux", async () => {
+    api.livre.mockResolvedValue([AU_JOURNAL, { ...AU_JOURNAL, id: "e3", label: "Autre loyer" }]);
+    const fenetre = await ouvrirLaLigne();
+    expect(within(fenetre).getAllByRole("checkbox")).toHaveLength(2);
+    expect(screen.getByText("cab.banque.pourquoi.ambigue")).toBeTruthy();
+  });
+
+  it("ignorer une ligne demande pourquoi, et la garde à part", async () => {
+    api.livre.mockResolvedValue([]);
+    api.motifs.mockImplementation(async (_l: string, usage: string) =>
+      usage === "ligne_ignoree"
+        ? [
+            { id: "m1", code: "a", label: "Déjà sur une autre ligne", requiresNote: false },
+            { id: "m2", code: "b", label: "Autre", requiresNote: true },
+          ]
+        : [],
+    );
+    const fenetre = await ouvrirLaLigne();
+    const ignorer = () =>
+      within(fenetre).getByRole<HTMLButtonElement>("button", { name: "cab.banque.ignore" });
+    fireEvent.click(ignorer());
+    expect(api.classer).not.toHaveBeenCalled();
+    expect(ignorer().disabled).toBe(true);
+    fireEvent.change(within(fenetre).getByRole("combobox"), { target: { value: "m2" } });
+    expect(ignorer().disabled).toBe(true);
+    fireEvent.change(within(fenetre).getByRole("combobox"), { target: { value: "m1" } });
+    api.lignes.mockResolvedValue([ligne({ status: "ignoree", motifId: "m1" })]);
+    fireEvent.click(ignorer());
+    await waitFor(() =>
+      expect(api.classer).toHaveBeenCalledWith("l1", "ignoree", { motifId: "m1", note: null }),
+    );
+    expect(await screen.findByText("cab.banque.groupe.ignorees")).toBeTruthy();
+    expect(screen.queryByText("cab.banque.groupe.terminees")).toBeNull();
   });
 });

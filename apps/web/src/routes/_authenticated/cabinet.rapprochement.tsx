@@ -34,11 +34,12 @@ import { monthBounds } from "@/hooks/use-tva";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { jourEtMois, montant, sansSigne } from "@/lib/lisible";
-import { joursAvecTolerance, pairesProposees } from "@/lib/paires-proposees";
+import { ecrituresALaMain, pairesProposees } from "@/lib/paires-proposees";
 import { choixParCode, lignesARapprocher, type LigneARapprocher } from "@/lib/releve-a-rapprocher";
 import { lignesReglees, validerLaReponse } from "@/lib/valider-une-ligne";
 import { office } from "@/verticals/malica-office/composition";
 import { sensDeLaLigne } from "@malica/socle/engines/banque/ecriture-de-ligne";
+import { facturesDuCompte } from "@malica/socle/engines/banque/reglement-de-ligne";
 import { operationsDejaAuCompte } from "@malica/socle/engines/banque/operations-du-releve";
 import {
   lireLeReleveColle,
@@ -255,6 +256,10 @@ function CabinetRapprochement() {
   // Le journal et l'audit nomment aussi les délettrages d'avant le
   // 5 novembre 2026, faits avec un motif de retour : leurs libellés restent
   // lisibles, même si ces motifs ne se proposent plus (revue de #254).
+  const motifsPourIgnorer = useQuery({
+    queryKey: ["motifs", locale, "ligne_ignoree"],
+    queryFn: () => office().supervision.motifs(locale, "ligne_ignoree"),
+  });
   const motifsDeRetour = useQuery({
     queryKey: ["motifs", locale, "retour"],
     queryFn: () => office().supervision.motifs(locale, "retour"),
@@ -357,20 +362,17 @@ function CabinetRapprochement() {
   if (compte && period !== tenu && aDesLignes(period))
     setMoisTenu({ compteId: compte.id, mois: period });
   const bornes = monthBounds(period);
-  // Une écriture du 30 peut attendre une ligne du 2 : le livre se lit à la tolérance du pack près.
-  const { from, to } = joursAvecTolerance(
-    bornes.from,
-    bornes.to,
-    params.data?.rapprochementToleranceJours ?? 0,
-  );
+  // Toutes les écritures sans ligne de relevé, quelle que soit leur date : un loyer inscrit il y a un
+  // mois doit se voir avant d'être inscrit une seconde fois.
   const bookLines = useQuery({
-    queryKey: ["banque-book", client?.tenantId, compte?.accountCode, from, to],
+    queryKey: ["banque-book", client?.tenantId, compte?.accountCode],
     queryFn: () =>
       office().banque.bookLines({
         tenantId: client!.tenantId,
         accountCode: compte!.accountCode,
-        from,
-        to,
+        from: null,
+        to: null,
+        aLettrer: true,
       }),
     enabled: !!client && !!compte,
   });
@@ -445,7 +447,7 @@ function CabinetRapprochement() {
       const refus: unknown[] = [];
       for (const vue of vues) {
         try {
-          await validerLaReponse(vue, pack.data?.id ?? null);
+          await validerLaReponse(vue);
           faites.push(...lignesReglees(vue));
         } catch (e) {
           refus.push(e);
@@ -509,7 +511,9 @@ function CabinetRapprochement() {
     [lignes.data],
   );
   const motifParId = new Map(
-    [...(motifsDeRetour.data ?? []), ...(motifs.data ?? [])].map((m) => [m.id, m]),
+    [...(motifsDeRetour.data ?? []), ...(motifsPourIgnorer.data ?? []), ...(motifs.data ?? [])].map(
+      (m) => [m.id, m],
+    ),
   );
   const motifsDesLignes = useMemo(
     () => choixParCode(familles.data ?? [], "motif"),
@@ -569,12 +573,21 @@ function CabinetRapprochement() {
   const moisDuReleve = [
     ...new Set([period, moisDuCabinet, ...lignesRows.map((l) => l.at.slice(0, 7))]),
   ].sort((x, y) => (x < y ? 1 : x > y ? -1 : 0));
+  const factures = useMemo(
+    () => facturesDuCompte(facturesOuvertes.data ?? [], devise, client?.currency ?? devise),
+    [facturesOuvertes.data, devise, client?.currency],
+  );
   const vues = useMemo(
     () =>
       lignesARapprocher({
         lignes: releve,
         paires: toutEstLu ? (result?.paires ?? []) : [],
-        factures: facturesOuvertes.data ?? [],
+        ambigues: toutEstLu ? (result?.ambigues ?? []) : [],
+        auJournal:
+          toutEstLu && params.data
+            ? ecrituresALaMain(releve, bookLines.data ?? [], devise, params.data)
+            : new Map(),
+        factures,
         propositions: toutEstLu ? (propositions.data ?? []) : [],
         motifs: motifsDesLignes,
         devise,
@@ -584,14 +597,18 @@ function CabinetRapprochement() {
       releve,
       toutEstLu,
       result,
-      facturesOuvertes.data,
+      bookLines.data,
+      params.data,
+      factures,
       propositions.data,
       motifsDesLignes,
       devise,
       decimales,
     ],
   );
-  const du = (groupe: LigneARapprocher["groupe"]) => vues.filter((v) => v.groupe === groupe);
+  /** Ce qui est ignoré se compte à part de ce qui est rapproché. */
+  const du = (groupe: LigneARapprocher["groupe"] | "ignoree") =>
+    vues.filter((v) => (v.ligne.status === "ignoree" ? "ignoree" : v.groupe) === groupe);
   const trouvees = du("trouvee");
   const aValider = trouvees.filter((v) => v.porteuse === null);
   const ouvertes = releve.filter((l) => l.status === "ouverte");
@@ -632,7 +649,7 @@ function CabinetRapprochement() {
           familles: familles.data ?? [],
           motifs: motifsDesLignes,
           operations,
-          factures: facturesOuvertes.data ?? [],
+          factures,
           lignes: lignesParId,
           ecritures: bookById,
         }
@@ -663,8 +680,13 @@ function CabinetRapprochement() {
 
   /** Ce que Malica dit d'une ligne, en quelques mots ; le libellé de la banque se lit dessous. */
   const ditDe = (vue: LigneARapprocher): string => {
-    const { ligne, reponse, porteuse } = vue;
+    const { ligne, reponse, doute, porteuse } = vue;
     if (porteuse) return t("cab.banque.tva_de");
+    if (doute === "ecart" && reponse?.type === "livre")
+      return t("cab.banque.pourquoi.ecart", {
+        montant: montant(sansSigne(reponse.paire.ecart_montant), locale),
+      });
+    if (doute === "ambigue" || doute === "au_journal") return t(`cab.banque.pourquoi.${doute}`);
     if (reponse?.type === "livre")
       return t("cab.banque.deja", { libelle: bookById.get(reponse.paire.book_id)?.label ?? "" });
     if (reponse?.type === "facture")
@@ -703,7 +725,7 @@ function CabinetRapprochement() {
             ? ouvrir(vue)
             : faire.mutate({
                 ligneIds: lignesReglees(vue),
-                geste: () => validerLaReponse(vue, pack.data?.id ?? null),
+                geste: () => validerLaReponse(vue),
               })
         }
       >
@@ -727,6 +749,7 @@ function CabinetRapprochement() {
         ["trouvee", "cab.banque.groupe.trouvees"],
         ["question", "cab.banque.groupe.questions"],
         ["terminee", "cab.banque.groupe.terminees"],
+        ["ignoree", "cab.banque.groupe.ignorees"],
       ] as const
     ).map(([groupe, titre]): GroupeDuLivre => ({
       cle: groupe,
@@ -1094,8 +1117,9 @@ function CabinetRapprochement() {
             journal: (journal.data ?? []).filter((j) => j.ligneId === vueOuverte.ligne.id),
           }}
           contexte={contexte}
-          lectures={[etat, inscrites, journal, motifs, motifsDeRetour]}
+          lectures={[etat, inscrites, journal, motifs, motifsDeRetour, motifsPourIgnorer]}
           motifsDuDelettrage={motifs.data ?? []}
+          motifsPourIgnorer={motifsPourIgnorer.data ?? []}
           nomDuMotif={(id) => motifParId.get(id)?.label}
           erreur={error}
           enCours={faire.isPending}

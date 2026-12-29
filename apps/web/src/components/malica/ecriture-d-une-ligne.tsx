@@ -64,6 +64,7 @@ export function EcritureDUneLigne({
   corrige = false,
   enCours,
   onValider,
+  doubleUneFacture,
   autreGeste,
 }: {
   ecriture: EcritureDeLigne;
@@ -78,7 +79,9 @@ export function EcritureDUneLigne({
   corrige?: boolean;
   enCours: boolean;
   /** `retenir` : proposer ce choix aux prochaines lignes du même libellé. */
-  onValider: (lignes: LigneDEcritureBancaire[], retenir: boolean) => void;
+  onValider: (lignes: LigneDEcritureBancaire[], retenir: boolean, sansFacture: boolean) => void;
+  /** Une facture ouverte porte-t-elle déjà ce que l'écriture mettrait à ces comptes ? */
+  doubleUneFacture: (comptes: readonly string[]) => boolean;
   autreGeste: ReactNode;
 }) {
   const { t, locale } = useI18n();
@@ -86,6 +89,8 @@ export function EcritureDUneLigne({
   const mariee = tvaInscriteAvec(ecriture, nature);
   const [saisies, setSaisies] = useState<LigneEnSaisie[]>(() => lignesDeDepart(nature));
   const [retenir, setRetenir] = useState(true);
+  /** La personne a dit que la ligne ne règle aucune facture ouverte. */
+  const [sansFacture, setSansFacture] = useState(false);
   // L'argent entre : la banque est au débit, et se lit la première.
   const decalage = sens === "credit" ? 1 : 0;
   /** La ligne ajoutée qui attend son compte : le champ prend la main. */
@@ -224,6 +229,12 @@ export function EcritureDUneLigne({
     relues.some((l, i) => sert(l) && champs.some((c) => l[c] !== depart[i]![c]));
   /** Un compte ou une taxe n'est plus celui de départ : Malica peut le retenir. */
   const comptesChanges = differe("account_code", "tax_code");
+  const attendUneFacture = doubleUneFacture(
+    lignes
+      .filter((l) => l.ligneId === ecriture.ligneId)
+      .map((l) => l.account_code.trim())
+      .filter((c) => c !== compteDeTva),
+  );
   const aRetenir = ecriture.cle !== null && (modifiee || comptesChanges);
 
   return (
@@ -258,6 +269,19 @@ export function EcritureDUneLigne({
           <AjouterUneLigne onAjouter={ajouter} />
         </div>
       </div>
+      {attendUneFacture ? (
+        <div className="cb-fam-retenir">
+          <Interrupteur
+            actif={sansFacture}
+            label={t("cab.banque.sans_facture")}
+            onChange={setSansFacture}
+          />
+          <span>
+            <strong>{t("cab.banque.sans_facture")}</strong>
+            <small>{t("cab.banque.sans_facture.effet")}</small>
+          </span>
+        </div>
+      ) : null}
       {aRetenir ? (
         <div className="cb-fam-retenir">
           <Interrupteur actif={retenir} label={t("cab.banque.retenir")} onChange={setRetenir} />
@@ -282,12 +306,14 @@ export function EcritureDUneLigne({
           disabled={
             manque !== null ||
             enCours ||
+            (attendUneFacture && !sansFacture) ||
             (corrige && !modifiee && !comptesChanges && !differe("libelle", "debit", "credit"))
           }
           onClick={() =>
             onValider(
               lignes.map(({ ajoutee: _ajoutee, taxeDite: _taxeDite, reste: _reste, ...l }) => l),
               aRetenir && retenir,
+              attendUneFacture && sansFacture,
             )
           }
         >

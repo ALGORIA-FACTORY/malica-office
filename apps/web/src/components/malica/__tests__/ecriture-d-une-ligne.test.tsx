@@ -66,12 +66,15 @@ function Banc({
   sens = "debit",
   corrige = false,
   modifiee = false,
+  compteFacture = null,
 }: {
   nature?: NatureDEcriture;
   mariee?: EcritureDeLigne["mariee"];
   sens?: EcritureDeLigne["sens"];
   corrige?: boolean;
   modifiee?: boolean;
+  /** Le compte de charge d'une facture encore ouverte. */
+  compteFacture?: string | null;
 }) {
   return (
     <EcritureDUneLigne
@@ -99,7 +102,10 @@ function Banc({
       modifiee={modifiee}
       corrige={corrige}
       enCours={false}
-      onValider={inscrire}
+      onValider={(lignes, retenir, sansFacture) =>
+        sansFacture ? inscrire(lignes, retenir, sansFacture) : inscrire(lignes, retenir)
+      }
+      doubleUneFacture={(comptes) => comptes.some((c) => c === compteFacture)}
       autreGeste={<button type="button">ignorer</button>}
     />
   );
@@ -275,5 +281,15 @@ describe("l'écriture d'une ligne du relevé", () => {
       target: { value: "651" },
     });
     expect(bouton("cab.banque.corriger").disabled).toBe(false);
+  });
+
+  it("une charge que porte une facture ouverte attend qu'on dise que la ligne ne la règle pas", () => {
+    render(<Banc nature={AUTRE} compteFacture="651" />);
+    const compte = () => screen.getAllByLabelText(/pme\.journal\.account/)[0]!;
+    fireEvent.change(compte(), { target: { value: "651" } });
+    expect(bouton().disabled).toBe(true);
+    fireEvent.click(screen.getByRole("switch", { name: "cab.banque.sans_facture" }));
+    fireEvent.click(bouton());
+    expect(inscrire.mock.calls[0]![2]).toBe(true);
   });
 });
