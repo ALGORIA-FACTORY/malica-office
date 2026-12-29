@@ -10,6 +10,7 @@ import {
   chiffresDeLaSource,
   extraitQuiProuve,
   GardeDesChiffres,
+  motCasse,
   phrasesDe,
   type SourceConnue,
 } from "./garde.ts";
@@ -731,5 +732,29 @@ describe("un compte ou une date montre aussi sa source", () => {
   });
   it("un chiffre que rien ne porte ne va chercher aucune source au hasard", () => {
     assert.deepEqual(dire("Voici 3 conseils pour 8 personnes."), []);
+  });
+});
+
+describe("un mot où deux écritures se mêlent", () => {
+  it("se reconnaît, où que soient les lettres étrangères", () => {
+    for (const [phrase, mot] of [
+      ["أودع التصalريح غدا", "التصalريح"],
+      ["المحاسba", "المحاسba"],
+      ["alمحاسب", "alمحاسب"],
+    ] as const)
+      assert.equal(motCasse(phrase), mot);
+  });
+
+  it("laisse les sigles, les noms étrangers précédés d'une particule, et les textes d'une seule écriture", () => {
+    for (const phrase of [
+      "الـTVA على الكراء",
+      "والIRPP وIS وبالTVA",
+      "ملفاتPDF",
+      "لـFlouci والGoogle",
+      "Malica تجيب، art. 7",
+      "La déclaration de l'été",
+      "تَصْرِيح",
+    ])
+      assert.equal(motCasse(phrase), null, phrase);
   });
 });

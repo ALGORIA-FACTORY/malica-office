@@ -1636,6 +1636,96 @@ describe("une réponse arrêtée par sa longueur le dit", () => {
   });
 });
 
+describe("une phrase perdue se dit au modèle, qui récrit sa réponse", () => {
+  const poser = async (
+    etapes: EtapeSimulee[],
+    options: { locale?: "fr" | "ar"; question?: string } = {},
+  ) => {
+    const { api, fils } = dossierFictif();
+    const requetes: RequeteVue[] = [];
+    const { fin, evenements } = await rejouer(
+      {
+        tenantId: TENANT,
+        question: options.question ?? "Combien me coûtent 3 palettes à 250 dinars pièce ?",
+        locale: options.locale ?? "fr",
+        conversationId: null,
+        pieceIds: [],
+      },
+      { claude: claudeSimule(etapes, requetes), conseil: conseilFictif, repli: sansRepli },
+      api,
+    );
+    const textes = evenements.flatMap((e) => (e.type === "texte" ? [e.texte] : [])).join("");
+    return { fin, requetes, evenements, textes, range: fils.get(fin.conversationId)?.at(-1) };
+  };
+  const DE_TETE =
+    "Vos palettes vous coûtent 750 dinars. Ce montant reste modeste, et il se règle à la livraison.";
+  const CALCUL = { outils: [{ nom: "calculer", entree: { expression: "3 * 250" } }] };
+
+  it("la conclusion calculée de tête revient, vérifiée par le moteur et avec sa source", async () => {
+    const { fin, requetes, range } = await poser([{ texte: DE_TETE }, CALCUL, { texte: DE_TETE }]);
+    assert.match(fin.reponse, /^Vos palettes vous coûtent 750 dinars\./);
+    assert.equal(fin.chiffresRetires, 0);
+    assert.ok(fin.sources.some((s) => s.genre === "calcul"));
+    assert.equal(range?.contenu, fin.reponse);
+    // La réponse ne se lit qu'une fois, longue phrase répétée comprise.
+    assert.equal(fin.reponse.split("il se règle à la livraison").length, 2);
+    // Le modèle a su quelle phrase manquait, et quel chiffre.
+    const demande = JSON.stringify(requetes[1]!.messages.at(-1));
+    assert.match(demande, /Vos palettes vous coûtent 750 dinars/);
+    assert.match(demande, /aucune source ne porte 750/);
+  });
+
+  it("un résultat de zéro se calcule comme un autre", async () => {
+    const zero = "Il ne vous reste rien à payer : 0 dinar.";
+    const { fin } = await poser(
+      [
+        { texte: zero },
+        { outils: [{ nom: "calculer", entree: { expression: "250 - 250" } }] },
+        { texte: zero },
+      ],
+      { question: "J'ai versé 250 dinars sur 250, que reste-t-il ?" },
+    );
+    assert.equal(fin.reponse, zero);
+  });
+
+  it("la seconde version ne s'affiche pas à la suite de la première", async () => {
+    const { textes } = await poser([{ texte: DE_TETE }, CALCUL, { texte: DE_TETE }]);
+    assert.equal(textes.split("il se règle à la livraison").length, 2);
+  });
+
+  it("si la première était vide, la seconde s'affiche", async () => {
+    const seule = "Vos palettes vous coûtent 750 dinars.";
+    const { textes } = await poser([{ texte: seule }, CALCUL, { texte: seule }]);
+    assert.equal(textes, seule);
+  });
+
+  it("le modèle s'entête : la première version reste, amputée mais vraie, et un seul essai", async () => {
+    const { fin, requetes, evenements } = await poser([{ texte: DE_TETE }]);
+    assert.doesNotMatch(fin.reponse, /750/);
+    assert.match(fin.reponse, /^Ce montant reste modeste/);
+    assert.equal(fin.chiffresRetires, 1);
+    assert.equal(requetes.length, 2);
+    assert.deepEqual(
+      evenements.filter((e) => e.type === "retire"),
+      [{ type: "retire", nombre: 1 }],
+    );
+  });
+
+  it("sans phrase perdue, aucun appel de plus", async () => {
+    const { requetes } = await poser([{ texte: "Le total dépend du transport." }]);
+    assert.equal(requetes.length, 1);
+  });
+
+  it("un mot arabe cassé par des lettres latines se récrit", async () => {
+    const { fin, requetes } = await poser(
+      [{ texte: "يجب إيداع التصalريح في الأجل." }, { texte: "يجب إيداع التصريح في الأجل." }],
+      { locale: "ar", question: "متى أودع التصريح ؟" },
+    );
+    assert.equal(fin.reponse, "يجب إيداع التصريح في الأجل.");
+    assert.match(JSON.stringify(requetes[1]!.messages), /التصalريح/);
+  });
+});
+
 describe("ce qui part au navigateur", () => {
   it("ni modèle, ni mesure, ni nom d'outil, ni phrase retirée : des étiquettes et un compte", async () => {
     const { api } = dossierFictif({ contexte: { cabinetId: null, appelantMembre: true } });
@@ -2538,6 +2628,71 @@ describe("un modèle qui réfléchit conclut après sa réponse, pas dans le mê
     assert.match(JSON.stringify(requetes.at(-1)!.messages), /Les textes trouvés suivent/);
     assert.ok(fin.reponse.includes("12 %"), fin.reponse);
     assert.equal(fin.mesure.nonVerifies, 0, "un chiffre lu dans le texte n'est pas de mémoire");
+  });
+
+  it("une consigne au modèle ne s'affiche jamais comme une source", async () => {
+    const montrees = async (texte: string, textesRemis: boolean) => {
+      const { api } = dossierFictif({ relecture: "annoncer", sansTexte: "marquer" });
+      const { fin } = await rejouer(
+        QUESTION,
+        {
+          // Le modèle cite la source « refus », comme il l'a fait pour de vrai.
+          claude: async function* (requete) {
+            const vus = resultatsDeLaRequete(requete as unknown as RequeteVue);
+            const etapes = claudeSimule(
+              vus.length === 0
+                ? [{ outils: [{ nom: "conseil_fiscal", entree: { question: "piscines" } }] }]
+                : [{ texte }],
+              [],
+            );
+            for await (const ev of etapes(requete)) {
+              yield ev;
+              if (vus.length > 0 && ev.type === "content_block_start" && ev.index === 0)
+                yield {
+                  type: "content_block_delta",
+                  index: 0,
+                  delta: {
+                    type: "citations_delta",
+                    citation: {
+                      type: "search_result_location",
+                      source: vus[0]!.source,
+                      cited_text: "",
+                      search_result_index: 0,
+                    },
+                  },
+                };
+            }
+          },
+          conseil: async (_question, jour) => ({
+            ...(await conseilFictif("taxe sur les piscines des hôtels", jour)),
+            horsCorpus: false,
+            ...(textesRemis
+              ? {
+                  textesRemis: [
+                    {
+                      corpus: "ESSAI",
+                      numero: "77",
+                      code: null,
+                      validFrom: "2026-01-01",
+                      titre: "Texte d'essai",
+                      texte: "La retenue est fixée.",
+                    },
+                  ],
+                }
+              : {}),
+          }),
+          repli: sansRepli,
+        },
+        api,
+      );
+      return fin.sources;
+    };
+    const avecTextes = await montrees("La règle est simple.", true);
+    assert.ok(!avecTextes.some((s) => s.cle.includes("refus")), JSON.stringify(avecTextes));
+    const sansTextes = await montrees("Les textes ne le disent pas.", false);
+    const refusee = sansTextes.find((s) => s.cle.includes("refus"));
+    assert.match(refusee?.extrait ?? "", /ne répondent pas à cette question/);
+    assert.doesNotMatch(refusee?.extrait ?? "", /Réponds quand même|N'écris pas/);
   });
 
   it("deux consultations qui rendent le même article ne l'envoient qu'une fois, sans décaler les sources", async () => {

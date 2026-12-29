@@ -327,6 +327,45 @@ function chercheurDeMarquables(unites: readonly string[]): RegExp | null {
   );
 }
 
+/** Une particule arabe devant un mot étranger : « الـTVA », « والIRPP ». Un usage, pas une faute. */
+const PARTICULE_ARABE = /^[وف]?(?:[بك]?ال|لل|[بكل])?ـ*$/u;
+
+/**
+ * UN MOT CASSÉ. Le modèle glisse parfois des lettres latines au milieu d'un mot arabe : le mot ne se
+ * lit plus, et personne ne peut deviner la lettre perdue. Un sigle en capitales (« TVA ») accolé à une
+ * particule ou à une terminaison arabe, lui, est juste.
+ */
+export function motCasse(phrase: string): string | null {
+  for (const [mot] of phrase.matchAll(/[\p{L}\p{M}]+/gu)) {
+    if (!/\p{Script=Arabic}/u.test(mot)) continue;
+    const etranger = /[^\p{Script=Arabic}\p{M}ـ]+/u.exec(mot);
+    if (!etranger || /^\p{Lu}+$/u.test(etranger[0])) continue;
+    const finit = etranger.index + etranger[0].length === mot.length;
+    if (finit && PARTICULE_ARABE.test(mot.slice(0, etranger.index))) continue;
+    return mot;
+  }
+  return null;
+}
+
+/** Une phrase que la personne n'a pas lue, ou pas pu lire, et ce qui lui manque. */
+export interface PhraseAReprendre {
+  phrase: string;
+  /** Les chiffres qu'aucune source ne porte. */
+  chiffres: string[];
+  /** Le mot où deux écritures se mêlent. */
+  mot: string | null;
+}
+
+/** Ce que la garde a retenu d'une première réponse, le temps d'en lire une meilleure. */
+export interface VersionDeLaReponse {
+  emis: string;
+  citees: SourceConnue[];
+  dites: string[];
+  retirees: string[];
+  marquees: string[];
+  aReprendre: PhraseAReprendre[];
+}
+
 export interface Jugement {
   /** Ce qui part à l'écran maintenant. */
   aEmettre: string;
@@ -348,6 +387,7 @@ export class GardeDesChiffres {
   /** Les noms de la mécanique (outils) : une phrase qui en porte un ne part pas. */
   private tus: string[] = [];
   private readonly tuesDuTour: string[] = [];
+  private readonly aReprendreDuTour: PhraseAReprendre[] = [];
   private emis = "";
   /** Une recherche sur internet a rendu des résultats dans cette réponse. */
   private internetConsulte = false;
@@ -359,6 +399,8 @@ export class GardeDesChiffres {
   private debutDuTour = 0;
   private ditesAvantLeTour = new Set<string>();
   private marqueesAvantLeTour = 0;
+  private retireesAvantLeTour = 0;
+  private aReprendreAvantLeTour = 0;
   /** La réponse a donné une formule de tableur. */
   private tableur = false;
   /** Les longues phrases déjà parties dans cette réponse. */
@@ -587,7 +629,10 @@ export class GardeDesChiffres {
         this.retenu = true;
         break;
       }
-      if (!this.estTue(phrase)) sortie += phrase;
+      if (!this.estTue(phrase)) {
+        this.releverLeMotCasse(phrase);
+        sortie += phrase;
+      }
       position += phrase.length;
     }
     this.emisDuBloc = position;
@@ -630,6 +675,7 @@ export class GardeDesChiffres {
     let sautsATaire = false;
     let puceEnAttente = "";
     const garder = (phrase: string): void => {
+      this.releverLeMotCasse(phrase);
       // Une longue phrase déjà dite dans cette réponse ne se redit pas : le modèle
       // répète parfois son texte après avoir posé un visuel.
       const cle = phrase.replace(/\s+/g, " ").trim();
@@ -662,7 +708,7 @@ export class GardeDesChiffres {
         continue;
       }
       const porteuses = new Map<string, SourceConnue>();
-      let toutPorte = true;
+      const sansSource: string[] = [];
       for (const n of chiffres) {
         if (this.ditParLaPersonne(n)) continue;
         // D'abord ce que le bloc cite : la source la plus précise.
@@ -701,10 +747,9 @@ export class GardeDesChiffres {
          * outils : rien ne se calcule dessus (point M-13).
          */
         if (this.internetConsulte) continue;
-        toutPorte = false;
-        break;
+        sansSource.push(n.at(-1)!);
       }
-      if (toutPorte) {
+      if (sansSource.length === 0) {
         garder(phrase);
         for (const s of porteuses.values()) this.citees.set(s.cle, s);
       } else if (this.marque && this.peutPartirMarquee(phrase)) {
@@ -717,6 +762,11 @@ export class GardeDesChiffres {
         this.marqueesDuTour.push(corps.replace(/\s+/g, " ").trim());
       } else {
         retirer(phrase);
+        this.aReprendreDuTour.push({
+          phrase: phrase.replace(/\s+/g, " ").trim(),
+          chiffres: sansSource,
+          mot: null,
+        });
       }
     }
     this.retireesDuTour.push(...retirees);
@@ -733,6 +783,8 @@ export class GardeDesChiffres {
     this.debutDuTour = this.emis.length;
     this.ditesAvantLeTour = new Set(this.dites);
     this.marqueesAvantLeTour = this.marqueesDuTour.length;
+    this.retireesAvantLeTour = this.retireesDuTour.length;
+    this.aReprendreAvantLeTour = this.aReprendreDuTour.length;
   }
 
   /**
@@ -747,6 +799,51 @@ export class GardeDesChiffres {
     this.dites.clear();
     for (const d of this.ditesAvantLeTour) this.dites.add(d);
     this.marqueesDuTour.length = this.marqueesAvantLeTour;
+    // Une phrase retirée d'un texte oublié ne manque à personne.
+    this.retireesDuTour.length = this.retireesAvantLeTour;
+    this.aReprendreDuTour.length = this.aReprendreAvantLeTour;
+    this.aSeparer = false;
+  }
+
+  private releverLeMotCasse(phrase: string): void {
+    const mot = motCasse(phrase);
+    if (mot)
+      this.aReprendreDuTour.push({
+        phrase: phrase.replace(/\s+/g, " ").trim(),
+        chiffres: [],
+        mot,
+      });
+  }
+
+  /** Les phrases retirées ou cassées de la réponse en cours : le modèle doit les savoir perdues. */
+  aReprendre(): PhraseAReprendre[] {
+    return [...this.aReprendreDuTour];
+  }
+
+  /** Met la réponse de côté et repart d'une page blanche ; les sources reçues, elles, restent. */
+  mettreDeCote(): VersionDeLaReponse {
+    const version: VersionDeLaReponse = {
+      emis: this.emis,
+      citees: [...this.citees.values()],
+      dites: [...this.dites],
+      retirees: [...this.retireesDuTour],
+      marquees: [...this.marqueesDuTour],
+      aReprendre: [...this.aReprendreDuTour],
+    };
+    this.rendre({ emis: "", citees: [], dites: [], retirees: [], marquees: [], aReprendre: [] });
+    return version;
+  }
+
+  /** Rend la réponse mise de côté : la nouvelle ne valait pas mieux. */
+  rendre(version: VersionDeLaReponse): void {
+    this.emis = version.emis;
+    this.citees.clear();
+    for (const s of version.citees) this.citees.set(s.cle, s);
+    this.dites.clear();
+    for (const d of version.dites) this.dites.add(d);
+    this.retireesDuTour.splice(0, Infinity, ...version.retirees);
+    this.marqueesDuTour.splice(0, Infinity, ...version.marquees);
+    this.aReprendreDuTour.splice(0, Infinity, ...version.aReprendre);
     this.aSeparer = false;
   }
 
