@@ -4449,6 +4449,8 @@ export interface Echeance {
   label: string;
   period: string | null;
   dueDate: string;
+  /** Le dernier jour où elle n'est pas en retard : `dueDate`, ou la date fixe d'une date prudente. */
+  enRetardApres: string;
   /** a_venir | fait | en_retard — le retard se constate, il ne se saisit pas. */
   status: string;
   faitLe: string | null;

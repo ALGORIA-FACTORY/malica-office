@@ -68,6 +68,12 @@ export const attendUnGeste = (e: {
   tvaARevoir?: Echeance["tvaARevoir"];
 }): boolean => e.status !== "fait" || Boolean(e.tvaARevoir);
 
+/** Pas faite, et le dernier jour où elle n'était pas en retard est passé. */
+export const estEnRetard = (
+  e: Pick<Echeance, "status" | "enRetardApres">,
+  aujourdhui: string,
+): boolean => e.status !== "fait" && e.enRetardApres < aujourdhui;
+
 /**
  * Les échéances de TVA à montrer, une par mois : celles de l'année, celles qui attendent encore un
  * geste, et le mois qui vient. Un mois au calendrier sous deux formes garde celle qui est déposée.
