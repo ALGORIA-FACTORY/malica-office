@@ -386,6 +386,11 @@ export function ChangerDOffre({
           >
             {t("pme.reglages.offres.descenteAnnuler")}
           </button>
+          {annuler.isError ? (
+            <p className="warn" role="alert">
+              {refus(annuler.error, t)}
+            </p>
+          ) : null}
         </div>
       ) : null}
       {comptabilite ? (
