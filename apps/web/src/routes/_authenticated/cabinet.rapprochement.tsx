@@ -342,7 +342,18 @@ function CabinetRapprochement() {
   );
   const moisDeLaLigneDemandee =
     (lignes.data ?? []).find((l) => l.id === demande.ligne)?.at.slice(0, 7) ?? null;
-  const period = periodeChoisie ?? moisDeLaLigneDemandee ?? premierMoisOuvert ?? moisDuCabinet;
+  // Le mois ouvert le reste tant qu'il a des lignes : la dernière validée ne l'emporte pas.
+  const [moisTenu, setMoisTenu] = useState<{ compteId: string; mois: string } | null>(null);
+  const aDesLignes = (mois: string) => (lignes.data ?? []).some((l) => l.at.startsWith(mois));
+  const tenu = moisTenu && moisTenu.compteId === compte?.id ? moisTenu.mois : null;
+  const period =
+    periodeChoisie ??
+    (tenu && aDesLignes(tenu) ? tenu : null) ??
+    moisDeLaLigneDemandee ??
+    premierMoisOuvert ??
+    moisDuCabinet;
+  if (compte && period !== tenu && aDesLignes(period))
+    setMoisTenu({ compteId: compte.id, mois: period });
   const bornes = monthBounds(period);
   // Une écriture du 30 peut attendre une ligne du 2 : le livre se lit à la tolérance du pack près.
   const { from, to } = joursAvecTolerance(
