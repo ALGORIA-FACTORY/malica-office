@@ -20,6 +20,7 @@ const monde = vi.hoisted(() => ({
   ouvertes: false,
   recherche: {} as Record<string, string>,
   fonctions: {} as Record<string, unknown>,
+  droits: ["cabinet.abonnements"],
 }));
 const appels = vi.hoisted(() => ({
   facture: vi.fn(async () => null),
@@ -48,7 +49,9 @@ vi.mock("@/components/malica/cabinet-context", () => ({
   useMalicaPanel: vi.fn(),
 }));
 vi.mock("@/hooks/use-mon-acces", () => ({
-  useMonAcces: () => ({ data: { role: "expert", droits: ["cabinet.abonnements"] } }),
+  useMonAcces: () => ({
+    data: { role: "expert", droits: monde.droits },
+  }),
   aLeDroit: (a: { droits?: string[] } | undefined, d: string) => a?.droits?.includes(d) ?? false,
 }));
 
@@ -160,6 +163,36 @@ describe("la fiche d'un client", () => {
     monde.ouvertes = true;
     rendre(fiche("societe"));
     expect(await screen.findByRole("tab", { name: "cab.cli.onglet.factures" })).toBeTruthy();
+  });
+});
+
+describe("la facture neuve, depuis la fiche d'un client", () => {
+  const auxFactures = async () => {
+    monde.ouvertes = true;
+    rendre(
+      <FicheEnOnglets
+        client={CLIENT}
+        etat={undefined}
+        mandat={undefined}
+        offres={[]}
+        expert
+        ongletInitial="factures"
+        annoncer={() => undefined}
+        societesDeLaLicence={[]}
+      />,
+    );
+    await screen.findByText("cab.cli.factures.vide");
+    return screen.queryByText("cab.hono.nouvelle");
+  };
+
+  it("se propose à qui peut facturer, et à lui seul", async () => {
+    expect(await auxFactures()).toBeNull();
+    cleanup();
+    const sans = monde.droits;
+    monde.droits = [...sans, "honoraires.facturer"];
+    const lien = await auxFactures();
+    monde.droits = sans;
+    expect(lien).toBeTruthy();
   });
 });
 
