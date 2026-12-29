@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
 
-import { LOCALES } from "@malica/socle/messages";
+import { LOCALES, MESSAGES } from "@malica/socle/messages";
 import pg from "pg";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
@@ -58,7 +58,7 @@ describe("les textes de notification et de courriel", { skip: !ADMIN }, () => {
   it("chaque traduction de l'invitation et des quatre gabarits porte les jetons du français", async () => {
     const textes = await textesEnVigueur();
     const suivis = [...textes].filter(([ou]) =>
-      /^(invitation\.|mandat\.|cabinet\.a_repondu\/push|echeance\.approche\/push|piece\.a_valider\/push)/.test(
+      /^(invitation\.|mandat\.|piece\.recue_du_siege|cabinet\.a_repondu\/push|echeance\.approche\/push|piece\.a_valider\/push)/.test(
         ou,
       ),
     );
@@ -78,5 +78,14 @@ describe("les textes de notification et de courriel", { skip: !ADMIN }, () => {
   it("le mandat est « ساري المفعول » dès l'accord", async () => {
     const textes = await textesEnVigueur();
     assert.equal(textes.get("mandat.actifDesAccord")!.get("ar"), "ساري المفعول فور موافقتكم");
+  });
+
+  it("une pièce reçue dit la phrase de l'écran", async () => {
+    const gabarit = (await textesEnVigueur()).get("piece.recue_du_siege/email")!;
+    for (const l of LOCALES)
+      assert.ok(
+        gabarit.get(l)!.includes(MESSAGES[l]["cab.notif.kind.piece.recue_du_siege"]),
+        `${l} : ${gabarit.get(l)}`,
+      );
   });
 });
