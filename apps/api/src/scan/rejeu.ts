@@ -54,7 +54,8 @@ const OU = "api/scan/rejeu";
  * Le périmètre, sur une pièce `p` : ce que l'appelant supervise, version
  * courante, non archivée, lue, sans écriture de pièce proposée ni vivante —
  * sur toute la chaîne des versions, comme toutes les gardes depuis le
- * 29 octobre 2026.
+ * 29 octobre 2026. La question part des versions de la pièce, jamais des
+ * écritures : « piece_id in (versions) » relisait toutes celles du cabinet.
  */
 const DANS_LE_PERIMETRE = `
       app.peut_superviser(p.tenant_id)
@@ -62,9 +63,9 @@ const DANS_LE_PERIMETRE = `
   and not exists (select 1 from capture.remplacements r where r.piece_id = p.id)
   and exists (select 1 from extractions_v x where x.piece_id = p.id)
   and not exists (
-        select 1 from ecritures_v e
-         where e.piece_id in (select app.versions_de_la_piece(p.id))
-           and e.nature = 'piece'
+        select 1 from app.versions_de_la_piece(p.id) v (id)
+          join ecritures_v e on e.piece_id = v.id
+         where e.nature = 'piece'
            and (app.ecriture_vivante(e.id) or (e.status = 'proposee' and e.reverses_id is null)))`;
 
 /**
