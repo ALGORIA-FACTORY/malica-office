@@ -34,6 +34,7 @@ import { usePme } from "@/components/malica/pme-context";
 import { SeDeconnecter } from "@/components/malica/se-deconnecter";
 import { LienMonEspaceParti } from "@/components/malica/mon-espace-parti";
 import { MaPhoto } from "@/components/malica/ma-photo";
+import { requeteDuForfait } from "@/hooks/use-forfait";
 import { usePhotosDeProfil } from "@/hooks/use-photos-de-profil";
 import { usePrix } from "@/hooks/use-decimales";
 import { usePrixEnPlus } from "@/hooks/use-prix-en-plus";
@@ -1366,11 +1367,8 @@ function Organisation({
    * le nom et les lectures, pas le prix (`mon_forfait`, branche du membre).
    */
   const forfait = useQuery({
-    queryKey: [CLE_FORFAIT, org.tenantId],
-    queryFn: () => office().facturation.monForfait(org.tenantId),
+    ...requeteDuForfait(org.tenantId),
     enabled: dossier !== undefined,
-    retry: false,
-    staleTime: 5 * 60 * 1000,
   });
   const catalogue = useCatalogueDesOffres().data;
 

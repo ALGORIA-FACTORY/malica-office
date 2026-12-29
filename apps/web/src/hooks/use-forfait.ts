@@ -9,12 +9,14 @@ import { useQuery } from "@tanstack/react-query";
 
 import { office } from "@/verticals/malica-office/composition";
 
+export const requeteDuForfait = (tenantId: string | undefined) => ({
+  queryKey: ["mon-forfait", tenantId] as const,
+  queryFn: () => office().facturation.monForfait(tenantId!),
+  enabled: !!tenantId,
+  retry: false,
+  staleTime: 5 * 60 * 1000,
+});
+
 export function useForfait(tenantId: string | undefined) {
-  return useQuery({
-    queryKey: ["mon-forfait", tenantId],
-    queryFn: () => office().facturation.monForfait(tenantId!),
-    enabled: !!tenantId,
-    retry: false,
-    staleTime: 5 * 60 * 1000,
-  });
+  return useQuery(requeteDuForfait(tenantId));
 }
