@@ -4,7 +4,7 @@
  * lit cet effet et le confirme avant que la réponse parte. Une pièce sans écriture se rend
  * d'un seul geste.
  */
-import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { QueueItem } from "@malica/socle/ports/repositories";
 
@@ -63,7 +63,19 @@ describe("accorder la demande d'une société sur sa pièce", () => {
     async (objet) => {
       await accorder({ ...PRISE, demandeEnAttente: objet } as Partial<QueueItem>);
       expect(reponses()).toEqual([]);
-      expect(document.body.textContent).toMatch(/contre-pass|écriture|journal/i);
+      const fenetre = within(screen.getByRole("dialog"));
+      expect(screen.getByRole("dialog").textContent).toMatch(/Atelier Samia.*contre-passation/);
+      // Un règlement peut s'inscrire pendant qu'une suppression attend, jamais sous un rappel.
+      if (objet === "suppression")
+        expect(screen.getByRole("dialog").textContent).toMatch(/règlement.*refusé/);
+      else expect(screen.getByRole("dialog").textContent).not.toMatch(/règlement/);
+      fireEvent.click(fenetre.getByRole("button", { name: "Annuler" }));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(reponses()).toEqual([]);
+
+      fireEvent.click(screen.getByRole("button", { name: "Accorder" }));
+      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Accorder" }));
+      await waitFor(() => expect(reponses()).toEqual([["p1", objet, true, null]]));
     },
   );
 });

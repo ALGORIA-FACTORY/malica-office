@@ -2207,6 +2207,12 @@ export const fr = {
   "cab.demande.refuser": "Refuser",
   "cab.demande.motif": "Pourquoi vous refusez — le client le lira",
   "cab.demande.motifDuClient": "Motif du client :",
+  "cab.demande.effet.rappel.titre": "Rendre cette pièce ?",
+  "cab.demande.effet.rappel":
+    "Elle est au journal de {client}. L’accord annule son écriture par une contre-passation, puis rend la pièce à la société.",
+  "cab.demande.effet.suppression.titre": "Retirer cette pièce ?",
+  "cab.demande.effet.suppression":
+    "Elle est au journal de {client}. L’accord annule son écriture par une contre-passation, puis archive la pièce. Si un règlement de la pièce est aussi au journal, l’accord sera refusé et rien ne changera.",
   "cab.code.derive": "Calculé par Malica à partir des valeurs citées.",
   "cab.code.sansCitation": "Cette valeur ne se retrouve nulle part sur la pièce.",
   "cab.code.jetonIntrouvable": "L'endroit désigné n'existe pas sur la page.",

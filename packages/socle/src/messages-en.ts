@@ -2133,6 +2133,12 @@ export const en: Dict = {
   "cab.demande.refuser": "Decline",
   "cab.demande.motif": "Why you decline — the client will read it",
   "cab.demande.motifDuClient": "Client's reason:",
+  "cab.demande.effet.rappel.titre": "Return this document?",
+  "cab.demande.effet.rappel":
+    "It is in {client}'s journal. Granting cancels its entry with a reversing entry, then returns the document to the company.",
+  "cab.demande.effet.suppression.titre": "Withdraw this document?",
+  "cab.demande.effet.suppression":
+    "It is in {client}'s journal. Granting cancels its entry with a reversing entry, then archives the document. If a payment for this document is also in the journal, the request will be refused and nothing will change.",
   "cab.code.derive": "Computed by Malica from the cited values.",
   "cab.code.sansCitation": "This value is found nowhere on the document.",
   "cab.code.jetonIntrouvable": "The designated place is not on the page.",

@@ -12,6 +12,7 @@ import { Link } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 
+import { AccorderUneDemande } from "@/components/malica/accorder-une-demande";
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
 import { MotifDeLaDemande } from "@/components/malica/motif-de-la-demande";
 import { PastilleDAlerte, PastilleDeRevue } from "@/components/malica/pastille-d-alerte";
@@ -31,6 +32,8 @@ import { montant } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 
 /** L'heure d'arrivée d'une pièce du jour, ou son jour pour une pièce plus ancienne. */
+const OU = "components/malica/journee-du-cabinet";
+
 function arrivee(
   p: QueueItem,
   duJour: boolean,
@@ -168,8 +171,7 @@ export function DemandeSurLaPiece({ piece, cabinetId }: { piece: QueueItem; cabi
       ),
     onMutate: () => setErreur(null),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["cab-queue", cabinetId] }),
-    onError: (e: unknown) =>
-      setErreur(texteDeLErreur(e, "components/malica/journee-du-cabinet", t("common.error"))),
+    onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
   });
   return (
     <div className="flex flex-col gap-2">
@@ -203,15 +205,13 @@ export function DemandeSurLaPiece({ piece, cabinetId }: { piece: QueueItem; cabi
         >
           {t("cab.demande.refuser")}
         </button>
-        <button
-          type="button"
+        <AccorderUneDemande
+          objet={objet}
+          piece={piece}
           className="cb-bouton flex-1"
-          data-plein=""
-          disabled={repondre.isPending}
-          onClick={() => repondre.mutate(true)}
-        >
-          {t("cab.demande.accorder")}
-        </button>
+          enCours={repondre.isPending}
+          onAccorder={() => repondre.mutate(true)}
+        />
       </div>
       {erreur ? (
         <p role="alert" className="text-[12.5px] text-signal-stop">

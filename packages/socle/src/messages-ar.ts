@@ -2315,6 +2315,12 @@ export const ar: DictArabe = {
   "cab.demande.accorder": "الموافقة",
   "cab.demande.refuser": "الرفض",
   "cab.demande.motif": "سبب الرفض — سيقرأه الحريف",
+  "cab.demande.effet.rappel.titre": "إرجاع هذه الوثيقة؟",
+  "cab.demande.effet.rappel":
+    "هي مسجّلة في دفتر يومية {client}. الموافقة تلغي قيدها بقيد عكسي، ثم تُرجع الوثيقة إلى الشركة.",
+  "cab.demande.effet.suppression.titre": "سحب هذه الوثيقة؟",
+  "cab.demande.effet.suppression":
+    "هي مسجّلة في دفتر يومية {client}. الموافقة تلغي قيدها بقيد عكسي، ثم تُؤرشف الوثيقة. إذا كان خلاص هذه الوثيقة مسجّلاً أيضاً في اليومية، تُرفض الموافقة ولا يتغيّر شيء.",
   "cab.demande.motifDuClient": "سبب الحريف:",
   "cab.code.derive": "حسبته Malica انطلاقًا من القيم المستشهد بها.",
   "cab.code.sansCitation": "لا توجد هذه القيمة في أي موضع من الوثيقة.",
