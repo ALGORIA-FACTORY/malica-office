@@ -646,7 +646,8 @@ export function EcritureDuCabinet({
         proposition &&
         !proposition.ok &&
         proposition.raisonCode !== "taux_de_change" &&
-        proposition.raisonCode !== "facture_d_origine" &&
+        // La facture d'un avoir à rattacher : sa carte dit déjà le geste.
+        proposition.avoir?.facture !== null &&
         tauxOfferts(proposition).length === 0 ? (
         proposition.raisonCode === "date_hors_referentiel" ? (
           /*

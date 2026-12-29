@@ -305,4 +305,23 @@ describe("un avoir diminue ce qu'il corrige", { skip: !BASE_CONFIGUREE }, () => 
       );
     });
   }
+
+  it("les factures à rattacher disent leur devise", async () => {
+    const s = await monter();
+    const euros = await s.lue({ numero: "EU-1", devise: "EUR", montants: TOTAL_EN_EUROS });
+    await s.cabinetFait("office.saisirLeCoursDeLaPiece", euros, "3.4000", 1);
+    await s.valider(euros);
+    const dinars = await s.lue({ numero: "DT-1" });
+    await s.valider(dinars);
+    const avoir = await s.lue({
+      numero: "AV-1",
+      titre: "FACTURE D'AVOIR",
+      devise: "EUR",
+      montants: TOTAL_EN_EUROS,
+    });
+    const liste = await s.cabinetFait<FactureARattacher[]>("office.facturesARattacher", avoir);
+    const dit = (id: string, devise: string) =>
+      Object.values(liste.find((f) => f.id === id)!).includes(devise);
+    assert.deepEqual([dit(euros, "EUR"), dit(dinars, "TND")], [true, true], JSON.stringify(liste));
+  });
 });

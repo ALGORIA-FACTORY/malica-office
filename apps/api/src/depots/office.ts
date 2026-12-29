@@ -894,15 +894,11 @@ export const office = {
     const { rows } = await db.query<FactureARattacher>(
       `select f.id, x.payload -> 'references' ->> 'numero' as numero,
               x.payload ->> 'document_date' as date, coalesce(app.emetteur_dit(f.id), x.payload ->> 'issuer') as emetteur,
-              x.payload -> 'totals' ->> 'ttc' as ttc
+              x.payload -> 'totals' ->> 'ttc' as ttc, app.devise_de_la_piece(f.id) as devise
          from pieces_v a
-         -- Le côté de l'avoir (13 décembre 2026) : dit, proposé, lu, sinon déclaré ; jamais « avoir ».
          join pieces_v f on f.tenant_id = a.tenant_id
-          and f.document_kind = coalesce(
-                app.cote_dit(a.id),
-                (select e.payload ->> 'document_kind' from capture.extractions e
-                  where e.piece_id = a.id order by e.created_at desc limit 1),
-                a.cote_declare, a.document_kind)
+          and f.document_kind = app.cote_de_la_piece(a.id)
+          and not app.est_un_avoir(f.id)
          join lateral (select e.payload from capture.extractions e
                         where e.piece_id = f.id order by e.created_at desc limit 1) x on true
         where a.id = app.version_courante($1)
