@@ -61,7 +61,7 @@ const A_LA_PORTE: ReadonlyArray<[RegExp, string]> = [
   ],
   [/\.\s*capture\s*\.\s*supprimer\s*\(/, "capture.supprimer"],
   [/\.\s*capture\s*\.\s*renvoyer\s*\(/, "capture.renvoyer"],
-  [/piece_envoyer/, "piece_envoyer / piece_envoyer_en_lot"],
+  [/pieces?_envoyer/, "piece_envoyer / piece_envoyer_en_lot / pieces_envoyer_en_lot"],
   [
     /["']collab["']\s*,\s*["'](envoyer|transmettreLesPieces|garderPiece|demanderSurPiece)["']/,
     "un appel RPC direct du circuit",
