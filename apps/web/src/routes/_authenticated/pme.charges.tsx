@@ -19,8 +19,10 @@ import portraitMalica from "@/assets/malica.webp";
 import { usePme } from "@/components/malica/pme-context";
 import { ChargesAClasser } from "@/components/malica/charges-a-classer";
 import { ClasseurDesMois } from "@/components/malica/classeur-des-mois";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useMoisDeLExercice } from "@/hooks/use-mois-de-l-exercice";
 import { useMonCabinet } from "@/hooks/use-mon-cabinet";
+import { usePackDuPays } from "@/hooks/use-pack-du-pays";
 import { currentPeriod } from "@/hooks/use-tva";
 import { UneSocieteALaFois } from "@/components/malica/societes-a-la-ligne";
 import { useI18n } from "@/i18n";
@@ -150,6 +152,7 @@ function ChargesScreen() {
   // exercice, et deux autres écrans en montraient douze et quatre.
   const periods = useMoisDeLExercice(period);
 
+  const pack = usePackDuPays();
   const refs = useQuery({
     // La langue entre dans la clé : les noms des familles sont traduits.
     queryKey: ["charges-refs", pme.packId, locale],
@@ -313,7 +316,8 @@ function ChargesScreen() {
    */
   const part = (v: string) => `${Math.round(Number(v) * 100)}\u00a0%`;
 
-  if (refs.isPending || articles.isPending) {
+  // Sans le pack, les familles ne partent pas : son échec met fin à l'attente.
+  if ((refs.isPending && !pack.isError) || articles.isPending) {
     return <p className="text-sm text-muted-foreground">{t("common.loading")}</p>;
   }
 
@@ -397,7 +401,7 @@ function ChargesScreen() {
   );
 
   /* ─────────────────────────────── l'écran d'une classe ─────────────────── */
-  if (openFamille !== null) {
+  if (openFamille !== null && result) {
     return (
       <div data-ecran="charges" className="-mx-4 -my-5">
         <div className="top">
@@ -595,7 +599,9 @@ function ChargesScreen() {
             </div>
           ) : null}
 
-          <div className="mta">{`${t("pme.doc.compte", { count: piecesDuMois })} · ${t("pme.charges.nbClasses", { count: familles.length })}`}</div>
+          {result ? (
+            <div className="mta">{`${t("pme.doc.compte", { count: piecesDuMois })} · ${t("pme.charges.nbClasses", { count: familles.length })}`}</div>
+          ) : null}
         </div>
 
         {/* ── le plafond de lectures ─────────────────────────────────────── */}
@@ -628,6 +634,11 @@ function ChargesScreen() {
          * (`styles-pme-bureau-chiffres.css`).
          */}
         <div className="ch-familles">
+          <LectureEnEchec
+            lectures={[pack, refs, articles, questions, sansDate, sansCours]}
+            ou="routes/_authenticated/pme.charges"
+            surface="societe"
+          />
           {codeFourreTout ? (
             <ChargesAClasser
               key={period}
@@ -640,7 +651,7 @@ function ChargesScreen() {
 
           <div className="sec">
             <h2>{t("pme.charges.byFamille")}</h2>
-            <span>{t("pme.charges.classes", { count: familles.length })}</span>
+            {result ? <span>{t("pme.charges.classes", { count: familles.length })}</span> : null}
           </div>
 
           {familles.length > 0 ? (
@@ -672,9 +683,9 @@ function ChargesScreen() {
                 <u>{pme.currency}</u>
               </div>
             </>
-          ) : (
+          ) : result ? (
             <p className="foot">{t("pme.charges.empty")}</p>
-          )}
+          ) : null}
         </div>
 
         <div className="ch-cote">
@@ -692,7 +703,8 @@ function ChargesScreen() {
            * ferait de l'écran un conseil déguisé. Les deux portent donc la même
            * pastille accent.
            */}
-          {(result?.anomalies ?? []).map((a) => {
+          {/* Sans les réponses déjà données, on ne repose pas la question. */}
+          {(questions.data ? (result?.anomalies ?? []) : []).map((a) => {
             const faite = repondue.get(`${a.period}|${a.familleCode}`) ?? null;
             return (
               <div key={a.familleCode} className="note">

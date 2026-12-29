@@ -8,7 +8,14 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { fr } from "@malica/socle/messages-fr";
 
-import { monterLEcran, ranger, simulerLeServeur } from "./ecran-de-la-societe";
+import {
+  laPanneSeDit,
+  monterLEcran,
+  panne,
+  ranger,
+  reessayerRelit,
+  simulerLeServeur,
+} from "./ecran-de-la-societe";
 import { useI18n, type Locale } from "@/i18n";
 import { Route } from "../routes/_authenticated/pme.charges";
 
@@ -28,6 +35,60 @@ const LECTURES = {
 };
 
 afterEach(ranger);
+
+describe("les charges du mois", () => {
+  it("lues et vides, il n'y a pas de charge, et rien n'alerte", async () => {
+    simulerLeServeur(LECTURES);
+    monterLEcran(Route);
+    expect(await screen.findByText(VIDE)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  for (const [quoi, methode] of [
+    ["les lignes de charge", "charges.articles"],
+    ["les familles", "charges.familles"],
+  ] as const) {
+    it(`${quoi} en échec : la page le dit et relit, sans mois vide ni compte à zéro`, async () => {
+      const serveur = simulerLeServeur({ ...LECTURES, [methode]: () => panne() });
+      const { container } = monterLEcran(Route);
+      await laPanneSeDit();
+      expect(screen.queryByText(VIDE)).toBeNull();
+      expect(screen.queryByText(fr["common.loading"])).toBeNull();
+      expect(container.textContent).not.toMatch(/\b0 (pièce|classe|famille)/);
+      await reessayerRelit(serveur, methode, LECTURES[methode]);
+      expect(await screen.findByText(VIDE)).toBeTruthy();
+    });
+  }
+
+  for (const methode of [
+    "charges.questions",
+    "charges.enAttenteDeDate",
+    "charges.enAttenteDeCours",
+  ] as const) {
+    it(`${methode} en échec se dit, sans cacher le reste`, async () => {
+      const serveur = simulerLeServeur({ ...LECTURES, [methode]: () => panne() });
+      monterLEcran(Route);
+      expect(await screen.findByText(VIDE)).toBeTruthy();
+      await reessayerRelit(serveur, methode, LECTURES[methode]);
+    });
+  }
+
+  it("les règles du pays non lues : la page le dit et relit, sans attendre sans fin", async () => {
+    const serveur = simulerLeServeur({ ...LECTURES, "referentiel.activePack": () => panne() });
+    monterLEcran(Route, { societe: { packId: null } });
+    await laPanneSeDit();
+    expect(screen.queryByText(fr["common.loading"])).toBeNull();
+    expect(screen.queryByText(VIDE)).toBeNull();
+    await reessayerRelit(serveur, "referentiel.activePack", LECTURES["referentiel.activePack"]);
+  });
+
+  it("en cours de lecture, elles se chargent", async () => {
+    simulerLeServeur({ ...LECTURES, "charges.articles": () => new Promise(() => undefined) });
+    monterLEcran(Route);
+    expect(await screen.findByText(fr["common.loading"])).toBeTruthy();
+    expect(screen.queryByText(VIDE)).toBeNull();
+  });
+});
 
 describe("la langue des familles", () => {
   it("un changement de langue relit leurs noms", async () => {
