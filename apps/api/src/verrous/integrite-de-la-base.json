@@ -109,7 +109,6 @@
   },
   "messages_bruts_du_code": {
     "apps/api/src/bibliotheque.ts :: fuseau horaire absent des préférences de la personne": "Chaque compte naît avec son fuseau : son absence est une panne de la base, pas un choix de la personne (R4, aucun fuseau supposé).",
-    "apps/api/src/depots/capture.ts :: suppression.accord_reserve_au_cabinet": "Un appel forgé, qu'aucun écran n'envoie : l'adaptateur ne passe jamais ce second argument.",
     "apps/api/src/impression.ts :: réglage du volume d'impression absent": "Un réglage livré par la plateforme manque : une panne, que la personne ne peut ni causer ni corriger.",
     "apps/api/src/scan/analyse.ts :: Paramètre « … » absent du paramétrage au ….": "Un paramètre livré avec le pack manque à cette date : une panne de paramétrage, pas une saisie.",
     "apps/api/src/scan/cours-de-change.ts :: Règle de change incomplète au référentiel : « … » manque.": "Règle de change livrée au référentiel et lue par le Socle : une valeur manquante ou inconnue est une panne de paramétrage, que la personne ne peut ni causer ni corriger ; le détail reste au journal.",
@@ -121,7 +120,7 @@
     "apps/api/src/bibliotheque.ts :: refusAvecValeurs(cle, { max: String(MAX_DOCUMENTS) })": "tropDeDocuments met sa borne sur la clé refus.bibliotheque.* que lui donne chaque appelant.",
     "apps/api/src/depots/capture.ts :: refusAvecValeurs(cle, valeurs)": "corrigerLaRetenue : chaque appel donne sa clé refus.retenue.*, avec les valeurs qu'elle cite.",
     "apps/api/src/depots/office.ts :: e.message": "RetenueNonQualifiee ne porte que des clés refus.retenue.* (@malica/socle/use-cases/retenue-au-reglement).",
-    "apps/api/src/depots/office.ts :: r.raison": "Le règlement (propositionDeReglement) rend une clé refus.ecriture.*. DETTE : la pièce (propositionDePiece) rend une phrase composée en français ; l'écran la montre avant le geste, traduite depuis « dites », mais un refus au moment de valider se dit encore « refus.inattendu ».",
+    "apps/api/src/depots/office.ts :: r.raison": "Le règlement (propositionDeReglement) rend une clé refus.ecriture.*.",
     "apps/api/src/depots/reglements-de-ligne.ts :: p.raison": "propositionDeReglement rend une clé refus.ecriture.* ou refus.retenue.*.",
     "apps/api/src/scan/analyse.ts :: org.jurisdiction, dateRef": "PackUnavailable compose elle-même refus.referentiel.pack_absent_a_la_date et ses valeurs (@malica/socle/juridictions/tn)."
   },

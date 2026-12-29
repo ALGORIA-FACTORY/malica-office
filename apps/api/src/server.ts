@@ -53,13 +53,16 @@ setDefaultAutoSelectFamilyAttemptTimeout(Number(process.env["RESEAU_DELAI_FAMILL
 // l'API de démarrer, comme le fait un secret de jetons manquant.
 racine();
 // De même pour le fichier d'attente du journal : sans lui, une panne de base
-// ferait perdre les traces en silence. Ce qui y attend se rejoue maintenant.
+// ferait perdre les traces en silence.
 exigerLeFichierDAttente();
-demarrerLeJournal();
 
 // Le calcul lourd d'un module (les lexiques de lecture) se fait maintenant, avant d'écouter :
 // la première requête n'a pas à l'attendre dans sa transaction.
 faireLesPreparatifs();
+
+// Après ce calcul, jamais avant : il occupe le processus plus longtemps que le délai d'une connexion,
+// et la purge du démarrage échouait. Ce qui attend sur disque se rejoue maintenant.
+demarrerLeJournal();
 
 // Les relances d'impayé : rien ne part tant que la tour ne les a pas ouvertes.
 demarrerLesRelances();

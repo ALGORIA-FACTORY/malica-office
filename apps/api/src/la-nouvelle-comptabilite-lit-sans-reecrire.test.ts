@@ -32,7 +32,9 @@ describe("la nouvelle comptabilité lit sans réécrire", { skip: !BASE_CONFIGUR
   let traitee = "";
   let ecritureDeLAncienne = "";
   let enAttente = "";
+  /** Le jour du mandat (celui de la base), et celui de l'écriture (celui du dossier) : ils diffèrent après minuit. */
   let jour = "";
+  let jourDuDossier = "";
 
   const chezLeComptable = async () => {
     const id = await s.deposer("sami", "entite");
@@ -79,7 +81,12 @@ describe("la nouvelle comptabilité lit sans réécrire", { skip: !BASE_CONFIGUR
     await sousIdentiteDuServeur(s.gens.amel.id, (db) =>
       identite.repondreAuMandat(db, propose!.id, true),
     );
-    jour = (await s.admin.query<{ j: string }>(`select current_date::text as j`)).rows[0]!.j;
+    const { rows } = await s.admin.query<{ base: string; dossier: string }>(
+      `select current_date::text as base, public.jour_du_dossier($1)::text as dossier`,
+      [s.pme],
+    );
+    jour = rows[0]!.base;
+    jourDuDossier = rows[0]!.dossier;
   });
 
   after(async () => {
@@ -187,7 +194,7 @@ describe("la nouvelle comptabilité lit sans réécrire", { skip: !BASE_CONFIGUR
         where e.id = $1`,
       [rev],
     );
-    assert.equal(rows[0]?.date, jour, "jamais dans la période de l'ancienne");
+    assert.equal(rows[0]?.date, jourDuDossier, "jamais dans la période de l'ancienne");
     assert.equal(rows[0]?.booked_by, confrere.id);
     assert.equal(rows[0]?.motif, "contre_passation_du_confrere");
     // Une seconde fois : il n'y a plus rien de vivant à contre-passer.
@@ -199,7 +206,7 @@ describe("la nouvelle comptabilité lit sans réécrire", { skip: !BASE_CONFIGUR
       const id = await office.propose(db, {
         pieceId: traitee,
         journal: "ACH",
-        date: jour,
+        date: jourDuDossier,
         libelle: "Régularisation",
         packVersionId: s.pack,
         devise: "TND",
@@ -232,7 +239,7 @@ describe("la nouvelle comptabilité lit sans réécrire", { skip: !BASE_CONFIGUR
       const id = await office.propose(db, {
         pieceId: piece,
         journal: "ACH",
-        date: jour,
+        date: jourDuDossier,
         libelle: "Facture essai",
         packVersionId: s.pack,
         devise: "TND",

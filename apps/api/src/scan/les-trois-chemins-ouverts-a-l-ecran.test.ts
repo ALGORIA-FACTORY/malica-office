@@ -182,7 +182,7 @@ describe("les trois chemins ouverts à l'écran", { skip: !BASE_CONFIGUREE }, ()
       await assert.rejects(
         rpc("capture", "supprimer", id, true),
         (e: { code?: string; message?: string }) =>
-          e.code === "42501" && e.message === "suppression.accord_reserve_au_cabinet",
+          e.code === "42501" && e.message === "refus.geste.non_permis",
       );
       assert.ok(await existe(id), "le dépôt refuse avant toute écriture");
     }

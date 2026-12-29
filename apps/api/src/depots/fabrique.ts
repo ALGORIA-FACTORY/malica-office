@@ -726,7 +726,8 @@ export const fabrique = {
       `select jurisdiction from organizations_v where id = $1`,
       [tenantId],
     );
-    const juridiction = orgs[0]?.jurisdiction;
+    if (!orgs[0]) throw new Error("refus.introuvable.dossier");
+    const juridiction = orgs[0].jurisdiction;
     if (!juridiction) {
       throw new Error(
         `fabrique : organisation sans juridiction (${tenantId}) — aucun pack ne s'en déduit, ` +

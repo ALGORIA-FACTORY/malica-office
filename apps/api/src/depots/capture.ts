@@ -3430,7 +3430,7 @@ export const capture = {
    */
   async supprimer(db: Requete, pieceId: string, parAccord: false = false): Promise<boolean> {
     if (parAccord !== false) {
-      throw Object.assign(new Error("suppression.accord_reserve_au_cabinet"), { code: "42501" });
+      throw Object.assign(new Error("refus.geste.non_permis"), { code: "42501" });
     }
     // La base efface, ou archive une pièce qu'une écriture contre-passée
     // retient : celle-là garde ses octets.

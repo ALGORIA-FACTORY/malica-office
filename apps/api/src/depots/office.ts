@@ -69,6 +69,7 @@ import { rejugerALOuverture, rejugerLesPieces, type BilanDuRejeu } from "../scan
 
 import { dec } from "./decimal.ts";
 import { extraitsEnDeviseDuDossier } from "./en-devise-du-dossier.ts";
+import { estUnRefusParCle } from "@malica/socle/refus-a-dire";
 import { refusMetier } from "./refus-metier.ts";
 import { avecLesMontantsCorriges } from "./tva-des-montants-corriges.ts";
 import {
@@ -253,6 +254,14 @@ function memesLignes(
  * L'écriture VIVANTE de la pièce (toutes ses versions), son pack, sa devise,
  * et si un cabinet l'a prise en charge — `null` si la pièce n'en porte pas.
  */
+/**
+ * Rien ne se propose pour cette pièce. L'écran en montre déjà la raison, traduite, avant le geste ;
+ * le refus y renvoie par sa clé, sans la phrase : elle peut citer une valeur de la pièce.
+ */
+function refusSansEcriture(raison: string): Error {
+  return refusMetier(estUnRefusParCle(raison) ? raison : "refus.proposition.absente");
+}
+
 /**
  * L'ACCORD DU CABINET APPREND À LA LECTURE (9 décembre 2026) : la pièce validée devient un
  * exemple de son format (`fabrique/apprendre-de-l-accord.ts`). Apprendre ne bloque jamais la
@@ -716,7 +725,7 @@ export const office = {
   ): Promise<string> {
     await rejugerALOuverture(db, pieceId);
     const r = await propositionDePiece(db, pieceId, dateSaisie);
-    if (!r.ok) throw Object.assign(new Error(r.raison), { code: "22023" });
+    if (!r.ok) throw refusSansEcriture(r.raison);
     exigerLaNature(r);
     return office.propose(db, {
       pieceId,
@@ -759,7 +768,7 @@ export const office = {
     // corrigé depuis l'affichage le rejuge, et l'empreinte ne tient plus.
     await rejugerALOuverture(db, pieceId);
     const r = await propositionDePiece(db, pieceId, null);
-    if (!r.ok) throw refusMetier(r.raison);
+    if (!r.ok) throw refusSansEcriture(r.raison);
     if (empreinte === null || empreinteDe(r) !== empreinte)
       throw refusMetier("refus.proposition.changee");
     // La nature d'un achat ou d'une vente se choisit : la comptabilité ne valide pas un compte
