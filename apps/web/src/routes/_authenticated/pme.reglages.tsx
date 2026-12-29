@@ -1127,7 +1127,7 @@ interface Verrou {
  * |---------|----------------------------------------------------------------|
  * | Basic   | pas de bloc sièges ouvert ; « Mes sièges » et « Mes sociétés » en cartes verrouillées |
  * | Solo    | idem : seul le volume de lectures change                        |
- * | Team    | les sièges s'ouvrent — invitation et reprise de place          |
+ * | Team    | les sièges s'ouvrent — invitation et retrait d'accès           |
  * | Premium | les sociétés s'ouvrent, et la vue par société avec elles        |
  *
  * Cette fonction décidait elle-même, et l'accueil décidait autrement : ici
@@ -1630,7 +1630,7 @@ function Sieges({ abo, verrou }: { abo: LAbonnement; verrou: Verrou }) {
   /*
    * PAR PERSONNE (planche 4, 7 novembre 2026) : « une ligne par personne, pas
    * par société ». Un propriétaire de cent sociétés se voyait cent fois. Ses
-   * places, société par société — et « Reprendre la place » — s'ouvrent dans
+   * places, société par société — et « Retirer l'accès » — s'ouvrent dans
    * sa fiche, en feuille.
    */
   const personnes = grouperParPersonne(abo.sieges, locale);
@@ -1784,7 +1784,7 @@ function Sieges({ abo, verrou }: { abo: LAbonnement; verrou: Verrou }) {
 /**
  * Une personne sur une place.
  *
- * « Reprendre la place » appelle `facturation.libererPlace`. La base peut
+ * « Retirer l'accès » appelle `facturation.libererPlace`. La base peut
  * refuser : tant qu'il reste des pièces personnelles à trancher, elle rend
  * `{ libere: false, motif, pieces }` — et c'est cette phrase-là qui s'affiche,
  * avec le nombre. Le refus n'est pas une panne : c'est la règle, et elle se
@@ -1869,7 +1869,7 @@ function Siege({
          */
         aConfirmer ? (
           <>
-            <p className="t-body">
+            <p className="t-body my-3">
               {t("pme.reglages.siege.confirmation", {
                 nom: personne,
                 societe: siege.organisation,
@@ -1899,7 +1899,7 @@ function Siege({
             style={{ width: "auto" }}
             onClick={() => (setRetour(null), setAConfirmer(true))}
           >
-            {t("pme.reglages.siege.reprendre")}
+            {t("pme.reglages.siege.confirmer")}
           </button>
         )
       ) : null}

@@ -6508,7 +6508,6 @@ export const en: Dict = {
     "Online payment is not yet open for your company.",
   "pme.reglages.org.voirMandat": "View the mandate",
   "pme.reglages.org.revoquer": "Revoke",
-  "pme.reglages.siege.reprendre": "Take the seat back",
   "pme.reglages.siege.confirmation": "{nom} will no longer have access to {societe}.",
   "pme.reglages.siege.confirmer": "Remove access",
   "pme.reglages.siege.liberee":

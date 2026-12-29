@@ -65,7 +65,7 @@ describe("retirer l'accès d'une personne", () => {
     entrer("utilisateurs");
     fireEvent.click(await screen.findByRole("button", { name: /Sami Gharbi/ }));
     return within(await screen.findByRole("dialog")).getByRole("button", {
-      name: fr["pme.reglages.siege.reprendre"],
+      name: fr["pme.reglages.siege.confirmer"],
     });
   };
 

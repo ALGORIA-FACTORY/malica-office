@@ -6676,7 +6676,6 @@ export const fr = {
     "Le paiement en ligne n'est pas encore ouvert pour votre société.",
   "pme.reglages.org.voirMandat": "Voir le mandat",
   "pme.reglages.org.revoquer": "Révoquer",
-  "pme.reglages.siege.reprendre": "Reprendre la place",
   "pme.reglages.siege.confirmation": "{nom} n’aura plus accès à {societe}.",
   "pme.reglages.siege.confirmer": "Retirer l’accès",
   "pme.reglages.siege.liberee":

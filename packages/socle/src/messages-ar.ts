@@ -6698,7 +6698,6 @@ export const ar: DictArabe = {
   "pme.reglages.annuel.ferme.paiement_indisponible": "الدفع عبر الإنترنت غير متاح بعد لشركتك.",
   "pme.reglages.org.voirMandat": "الاطّلاع على التكليف",
   "pme.reglages.org.revoquer": "سحب التكليف",
-  "pme.reglages.siege.reprendre": "استرجاع المقعد",
   "pme.reglages.siege.confirmation": "لن يعود بإمكان {nom} الدخول إلى {societe}.",
   "pme.reglages.siege.confirmer": "سحب الدخول",
   "pme.reglages.siege.liberee":
