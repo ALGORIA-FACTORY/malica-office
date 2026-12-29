@@ -6225,7 +6225,12 @@ export interface FactureDuCabinet {
   organisations: number;
   /** Le reste dû et l'état, déduits des encaissements (`facturation.encours_v`). */
   reste_du: string;
-  etat: EtatDeFacture;
+  /** `null` pour un avoir. */
+  etat: EtatDeFacture | null;
+  /** Le numéro de la facture qu'un avoir corrige ; `null` pour une facture. */
+  origine_numero: string | null;
+  /** Les avoirs qui corrigent cette facture. */
+  avoirs: string[];
 }
 
 export interface LigneDeFacture {
@@ -6566,6 +6571,15 @@ export interface FormesDuNomDeDevise {
 
 /** Ce que la facture imprime au-delà de ses lignes (`facturation.entete_de_facture`). */
 export interface EnteteDeFacture {
+  /** Un avoir dit la facture qu'il corrige, pourquoi, et le timbre que l'émetteur paie pour lui. */
+  avoir?: {
+    origine_numero: string;
+    origine_le: string;
+    raison: string;
+    intitule: string;
+    mention: string;
+    timbre_declare: string;
+  } | null;
   /** L'émetteur en vigueur au jour de l'émission ; `null` si aucun ne l'était. */
   emetteur: {
     nom: string;
@@ -6695,6 +6709,19 @@ export interface FactureDeLaTour {
   decimales: number;
   /** Le hors-taxe qu'un avoir peut encore créditer ; `null` pour un avoir. */
   reste_a_crediter: string | null;
+  /** La période de cette facture court encore : les jours où elle peut s'arrêter ; `null` sinon. */
+  en_cours_du: string | null;
+  en_cours_au: string | null;
+}
+
+/** Les réponses que la tour donne en émettant un avoir. */
+export interface ChoixDeLAvoir {
+  /** L'erreur est la nôtre : le timbre de la facture annulée revient au client. */
+  erreur_de_notre_part: boolean;
+  /** Ce que devient l'abonnement quand la période court encore ; `null` quand elle est finie. */
+  suite: "geste" | "arret" | null;
+  /** Le premier jour non servi, si l'abonnement s'arrête. */
+  arret_le: string | null;
 }
 
 /**
@@ -6712,6 +6739,8 @@ export interface AvoirEmis {
   mois_tva?: string;
   en_attente: boolean;
   demande_id?: string;
+  /** Ce que la période arrêtée devait à la facture d'avant : à créditer sur celle-là. */
+  a_crediter_aussi?: { numero: string; montant_ht: string } | null;
 }
 
 /** L'annonce d'un changement de prix : ce qui reste à dire aux utilisateurs avant la date d'effet. */
@@ -8162,13 +8191,23 @@ export interface TourRepository {
   /**
    * Émettre un avoir MANUEL sur une facture émise : la raison est obligatoire, le montant HT par
    * défaut est tout ce qui reste à créditer. La base refuse l'avoir sans raison, au-delà du
-   * reste, ou un second pour le même motif. Rien n'est envoyé au client ni à TTN.
+   * reste, ou un second pour le même motif. Le client est prévenu une fois ; rien ne part à TTN.
    */
   emettreAvoir(
     factureId: string,
     raison: string,
-    montantHt?: string | number | null,
+    montantHt: string | number | null,
+    choix: ChoixDeLAvoir,
   ): Promise<AvoirEmis>;
+  /** Le hors-taxe des jours non servis si la période de cette facture s'arrête ce jour-là. */
+  creditALArret(factureId: string, arretLe: string): Promise<string>;
+  /** Dire si l'abonnement continue ou s'arrête, pour un avoir émis sans ce choix sur une période en cours. */
+  avoirSuiteDire(
+    avoirId: string,
+    suite: "geste" | "arret",
+    arretLe: string | null,
+    motif: string,
+  ): Promise<unknown>;
   /** Valider la demande d'avoir d'une autre personne (double validation, si elle est ouverte). */
   validerAvoir(demandeId: string): Promise<AvoirEmis>;
   /** Les annonces de changement de prix : celles faites, celles qui restent à faire. */

@@ -3527,6 +3527,14 @@ export const fr = {
     "Le montant de l’avoir doit être strictement positif, avec les décimales de la devise.",
   "refus.avoir.depasse_le_reste":
     "L’avoir dépasse ce qui reste à créditer sur cette facture : {reste} {devise} HT au plus.",
+  "refus.avoir.erreur_non_dite": "Dites à qui est l’erreur : à nous, ou non.",
+  "refus.avoir.suite_non_choisie":
+    "La période de cette facture court encore : dites si l’abonnement continue ou s’arrête.",
+  "refus.avoir.arret_hors_periode": "Choisissez un jour entre le {du} et le {au}.",
+  "refus.avoir.depasse_les_jours_non_servis":
+    "Les jours déjà servis restent facturés : {max} {devise} HT au plus.",
+  "refus.avoir.periode_terminee":
+    "La période de cette facture est finie : il n’y a rien à arrêter.",
   "refus.avoir.creation_directe":
     "Un avoir ne naît que par la porte de la tour : aucune création directe, aucun avoir automatique.",
   "refus.avoir.societe_introuvable":
@@ -5827,7 +5835,18 @@ export const fr = {
   "tour.factures.avoir.raison": "Raison de l’avoir",
   "tour.factures.avoir.montant": "Montant HT (vide : tout ce qui reste)",
   "tour.factures.avoir.reste": "Reste à créditer : {montant} HT.",
-  "tour.factures.avoir.emis": "L’avoir {numero} est émis. Rien n’est envoyé au client.",
+  "tour.factures.avoir.montant.arret": "Montant HT (vide : les jours non servis)",
+  "tour.factures.avoir.erreur": "À qui est l’erreur ?",
+  "tour.factures.avoir.erreur.oui": "À nous : si la facture est annulée, son timbre est rendu",
+  "tour.factures.avoir.erreur.non": "Pas à nous : le timbre n’est pas rendu",
+  "tour.factures.avoir.suite": "Que devient l’abonnement ?",
+  "tour.factures.avoir.suite.geste": "Il continue",
+  "tour.factures.avoir.suite.arret": "Il s’arrête",
+  "tour.factures.avoir.arret_le": "Premier jour non servi",
+  "tour.factures.avoir.jours_non_servis": "Jours non servis : {montant} HT.",
+  "tour.factures.avoir.aussi":
+    "Créditez aussi {montant} HT sur la facture {numero} : cette somme en avait été déduite.",
+  "tour.factures.avoir.emis": "L’avoir {numero} est émis. Le client est prévenu.",
   "tour.factures.avoir.attente": "La demande d’avoir attend la validation d’une seconde personne.",
   "tour.factures.est_un_avoir": "Avoir",
   "tour.annonces": "Annonces de changement de prix",
@@ -6044,6 +6063,7 @@ export const fr = {
   "tour.atraiter.geste.prolonger": "Prolonger le délai",
   "tour.atraiter.montant": "Montant reçu",
   "tour.atraiter.date": "Date de réception",
+  "tour.atraiter.arret_le": "Premier jour non servi",
   "tour.atraiter.jusqu_au": "Dernier jour ouvert",
   "refus.abonnement.releve_impaye":
     "Un relevé reste à régler : les nouvelles attributions sont fermées jusqu'à son paiement.",
@@ -6419,11 +6439,19 @@ export const fr = {
   "facture.pdf.encodage_impossible": "La facture n’a pas pu être mise en PDF.",
   "facture.pdf.note.surtitre": "NOTE D’HONORAIRES · ORIGINAL",
   "facture.pdf.note.titre": "Note d’honoraires",
+  "facture.pdf.avoir.net": "TOTAL DE L’AVOIR",
+  "facture.pdf.avoir.total": "Total de l’avoir ({devise})",
+  "facture.pdf.avoir.arretee": "Arrêté le présent avoir à la somme de : {lettres}.",
+  "facture.pdf.avoir.objet": "Corrige la facture {numero} du {date}. Motif : {raison}",
+  "facture.pdf.avoir.mentions": "MENTIONS",
+  "facture.pdf.avoir.timbre":
+    "Droit de timbre payé sur déclaration : {montant} {devise}, à la charge de l’émetteur.",
   "facture.pdf.note.avoir.surtitre": "AVOIR · ORIGINAL",
   "facture.pdf.note.avoir.titre": "Avoir",
   "facture.pdf.note.objet": "Honoraires du {du} au {au}.",
   "facture.pdf.note.non_emise": "Seule une note émise se télécharge.",
   "pme.reglages.factures.etat.avoir": "Avoir",
+  "cab.abo.fac.corrige": "Corrige la facture {numero}",
   "pme.reglages.factures.corrige": "Corrige la facture {numero} du {date} : {motif}",
   "pme.reglages.factures.corrigee_par": "Corrigée par l’avoir {numeros}",
   "pme.reglages.factures.etat.a_echoir": "À échoir",
@@ -8230,6 +8258,7 @@ export const fr = {
     "Indiquez la date de la version et l'adresse https:// des conditions générales de vente.",
   "notif.kind.abonnement.descente_refusee":
     "Votre changement d'offre n'a pas pu se faire : vous restez sur votre offre actuelle.",
+  "notif.kind.facture.avoir": "Un avoir corrige votre facture.",
   "notif.kind.paiement.rembourse": "Votre remboursement est fait.",
   "notif.kind.paiement.recu": "Votre paiement est bien reçu.",
   "notif.kind.facture.reglee.pme": "Votre facture d’abonnement est réglée.",
@@ -8315,6 +8344,7 @@ export const fr = {
   "tour.atraiter.famille.passage_en_erreur": "Licence en erreur au passage du jour",
   "tour.atraiter.famille.lien_non_constate": "Lien de paiement non constaté",
   "tour.atraiter.famille.releve_non_regle": "Relevé non réglé",
+  "tour.atraiter.famille.periode_creditee": "Facture annulée, abonnement toujours ouvert",
   "tour.atraiter.famille.descente_refusee": "Descente d’offre refusée",
   "tour.atraiter.famille.licence_sans_tarif": "Licence sans tarif",
   "tour.atraiter.famille.solde_crediteur": "Solde créditeur",
@@ -8332,6 +8362,8 @@ export const fr = {
   "tour.atraiter.famille.notification_paiement_rejetee": "Notifications de paiement rejetées",
   "tour.atraiter.geste.clore": "Clore par une décision signée",
   "tour.atraiter.geste.reprogrammer": "Reprogrammer la descente",
+  "tour.atraiter.geste.garder_l_abonnement": "Garder l’abonnement",
+  "tour.atraiter.geste.arreter_l_abonnement": "Arrêter l’abonnement",
   "tour.atraiter.geste.clore_descente": "Clore la descente",
   "tour.atraiter.geste.reposter": "Reposter le courriel",
   "tour.atraiter.porte_ailleurs":
@@ -8513,6 +8545,10 @@ export const fr = {
   "tour.atraiter.effet.retirer_demande":
     "Le paiement passe à « remplacé ». Aucune facture ne change.",
   "tour.atraiter.effet.suspendre": "Plus rien n'est servi. Les demandes restent.",
+  "tour.atraiter.effet.garder_l_abonnement":
+    "Le dossier reste ouvert jusqu’à la fin de la période. Le client est prévenu.",
+  "tour.atraiter.effet.arreter_l_abonnement":
+    "Le dossier se ferme ce jour-là. Le client est prévenu.",
   "tour.atraiter.effet.resilier":
     "Fin à la dernière période payée. Ses demandes impayées sont retirées.",
   "tour.atraiter.effet.reactiver_societe":

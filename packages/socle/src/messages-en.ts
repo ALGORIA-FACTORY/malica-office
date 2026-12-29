@@ -3423,6 +3423,13 @@ export const en: Dict = {
     "The credit note amount must be strictly positive, with the currency’s decimals.",
   "refus.avoir.depasse_le_reste":
     "The credit note exceeds what is left to credit on this invoice: {reste} {devise} excl. VAT at most.",
+  "refus.avoir.erreur_non_dite": "Say whose mistake it is: ours or not.",
+  "refus.avoir.suite_non_choisie":
+    "The period of this invoice is still running: say whether the subscription continues or stops.",
+  "refus.avoir.arret_hors_periode": "Choose a day between {du} and {au}.",
+  "refus.avoir.depasse_les_jours_non_servis":
+    "The days already served stay invoiced: {max} {devise} excl. VAT at most.",
+  "refus.avoir.periode_terminee": "The period of this invoice is over: there is nothing to stop.",
   "refus.avoir.creation_directe":
     "A credit note is only created through the control tower’s door: no direct creation, no automatic credit note.",
   "refus.avoir.societe_introuvable":
@@ -5681,7 +5688,18 @@ export const en: Dict = {
   "tour.factures.avoir.raison": "Reason for the credit note",
   "tour.factures.avoir.montant": "Amount excl. VAT (empty: everything left)",
   "tour.factures.avoir.reste": "Left to credit: {montant} excl. VAT.",
-  "tour.factures.avoir.emis": "Credit note {numero} is issued. Nothing is sent to the customer.",
+  "tour.factures.avoir.montant.arret": "Amount excl. VAT (empty: the days not served)",
+  "tour.factures.avoir.erreur": "Whose mistake is it?",
+  "tour.factures.avoir.erreur.oui": "Ours: if the invoice is cancelled, its stamp duty is returned",
+  "tour.factures.avoir.erreur.non": "Not ours: the stamp duty is not returned",
+  "tour.factures.avoir.suite": "What happens to the subscription?",
+  "tour.factures.avoir.suite.geste": "It continues",
+  "tour.factures.avoir.suite.arret": "It stops",
+  "tour.factures.avoir.arret_le": "First day not served",
+  "tour.factures.avoir.jours_non_servis": "Days not served: {montant} excl. VAT.",
+  "tour.factures.avoir.aussi":
+    "Also credit {montant} excl. VAT on invoice {numero}: this sum had been deducted from it.",
+  "tour.factures.avoir.emis": "Credit note {numero} is issued. The customer is told.",
   "tour.factures.avoir.attente":
     "The credit note request is waiting for a second person to validate it.",
   "tour.factures.est_un_avoir": "Credit note",
@@ -5893,6 +5911,7 @@ export const en: Dict = {
   "tour.atraiter.geste.prolonger": "Extend the deadline",
   "tour.atraiter.montant": "Amount received",
   "tour.atraiter.date": "Date received",
+  "tour.atraiter.arret_le": "First day not served",
   "tour.atraiter.jusqu_au": "Last open day",
   "refus.abonnement.releve_impaye":
     "A statement is still unpaid: new assignments are closed until it is paid.",
@@ -6264,11 +6283,19 @@ export const en: Dict = {
   "facture.pdf.encodage_impossible": "The invoice could not be turned into a PDF.",
   "facture.pdf.note.surtitre": "FEE NOTE · ORIGINAL",
   "facture.pdf.note.titre": "Fee note",
+  "facture.pdf.avoir.net": "CREDIT NOTE TOTAL",
+  "facture.pdf.avoir.total": "Credit note total ({devise})",
+  "facture.pdf.avoir.arretee": "This credit note amounts to: {lettres}.",
+  "facture.pdf.avoir.objet": "Corrects invoice {numero} of {date}. Reason: {raison}",
+  "facture.pdf.avoir.mentions": "NOTES",
+  "facture.pdf.avoir.timbre":
+    "Stamp duty paid on declaration: {montant} {devise}, borne by the issuer.",
   "facture.pdf.note.avoir.surtitre": "CREDIT NOTE · ORIGINAL",
   "facture.pdf.note.avoir.titre": "Credit note",
   "facture.pdf.note.objet": "Fees from {du} to {au}.",
   "facture.pdf.note.non_emise": "Only an issued note can be downloaded.",
   "pme.reglages.factures.etat.avoir": "Credit note",
+  "cab.abo.fac.corrige": "Corrects invoice {numero}",
   "pme.reglages.factures.corrige": "Corrects invoice {numero} of {date}: {motif}",
   "pme.reglages.factures.corrigee_par": "Corrected by credit note {numeros}",
   "pme.reglages.factures.etat.a_echoir": "Not yet due",
@@ -7973,6 +8000,7 @@ export const en: Dict = {
   "refus.cgv.mal_formees": "Enter the version date and the https:// address of the terms of sale.",
   "notif.kind.abonnement.descente_refusee":
     "Your plan change could not be made: you stay on your current plan.",
+  "notif.kind.facture.avoir": "A credit note corrects your invoice.",
   "notif.kind.paiement.rembourse": "Your refund has been made.",
   "notif.kind.paiement.recu": "Your payment has been received.",
   "notif.kind.facture.reglee.pme": "Your subscription invoice is paid.",
@@ -8056,6 +8084,7 @@ export const en: Dict = {
   "tour.atraiter.famille.passage_en_erreur": "Licence in error at the daily run",
   "tour.atraiter.famille.lien_non_constate": "Payment link not recorded",
   "tour.atraiter.famille.releve_non_regle": "Unpaid statement",
+  "tour.atraiter.famille.periode_creditee": "Invoice cancelled, subscription still open",
   "tour.atraiter.famille.descente_refusee": "Refused downgrade",
   "tour.atraiter.famille.licence_sans_tarif": "Licence without a price",
   "tour.atraiter.famille.solde_crediteur": "Credit balance",
@@ -8072,6 +8101,8 @@ export const en: Dict = {
   "tour.atraiter.famille.notification_paiement_rejetee": "Rejected payment notifications",
   "tour.atraiter.geste.clore": "Close with a signed decision",
   "tour.atraiter.geste.reprogrammer": "Reschedule the downgrade",
+  "tour.atraiter.geste.garder_l_abonnement": "Keep the subscription",
+  "tour.atraiter.geste.arreter_l_abonnement": "Stop the subscription",
   "tour.atraiter.geste.clore_descente": "Close the downgrade",
   "tour.atraiter.geste.reposter": "Post the email again",
   "tour.atraiter.porte_ailleurs":
@@ -8251,6 +8282,9 @@ export const en: Dict = {
   "tour.atraiter.geste.reactiver_societe": "Reactivate the company",
   "tour.atraiter.effet.retirer_demande": "The payment becomes “replaced”. No invoice changes.",
   "tour.atraiter.effet.suspendre": "Nothing is served any more. Requests stay open.",
+  "tour.atraiter.effet.garder_l_abonnement":
+    "The file stays open until the end of the period. The customer is told.",
+  "tour.atraiter.effet.arreter_l_abonnement": "The file closes on that day. The customer is told.",
   "tour.atraiter.effet.resilier":
     "Ends with the last paid period. Its unpaid requests are withdrawn.",
   "tour.atraiter.effet.reactiver_societe": "The company counts again: the licence is served again.",
