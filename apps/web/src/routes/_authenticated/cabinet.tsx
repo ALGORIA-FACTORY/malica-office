@@ -24,6 +24,7 @@ import {
   Outlet,
   retainSearchParams,
   useNavigate,
+  useParams,
   useRouterState,
 } from "@tanstack/react-router";
 import {
@@ -56,6 +57,7 @@ import { CabinetProvider } from "@/components/malica/cabinet-context";
 import { DeposerUnDocument } from "@/components/malica/deposer-un-document";
 import { EcritureLibre } from "@/components/malica/ecriture-libre";
 import { estComptabiliteInterne } from "@/lib/comptabilite-interne";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useDossierCourant } from "@/components/malica/dossier-courant";
 import { ONGLETS_DES_LIVRES } from "@/hooks/use-dossier-des-livres";
 import { LanguageSwitcher } from "@/components/malica/LanguageSwitcher";
@@ -90,7 +92,7 @@ import {
   type PageDuCabinet,
   type SectionDuCabinet,
 } from "@/lib/navigation-du-cabinet";
-import { compteDuBadge, montant } from "@/lib/lisible";
+import { compteDuBadge, jourLocal, montant } from "@/lib/lisible";
 import { plier } from "@/lib/mes-societes";
 import { roleDuCabinet } from "@/lib/role-lisible";
 import {
@@ -195,14 +197,14 @@ function CabinetLayout() {
   const malica = usePanneauMalica("cabinet");
   const path = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useNavigate();
+  const surUneFiche = Object.keys(useParams({ strict: false })).length > 0;
 
   const cabinets = useQuery({
     queryKey: ["my-cabinets"],
     queryFn: () => office().supervision.listMyCabinets(),
   });
-  // Les sociétés de la comptabilité interne, parmi celles que le serveur a listées.
+  // Ses comptabilités, et les sociétés dont elle tient la comptabilité interne.
   const listees = cabinets.data ?? [];
-  const sociétésInternes = listees.filter(estComptabiliteInterne);
   // La société demandée par l'adresse ne compte que si le serveur l'a listée.
   const adresse = useRouterState({ select: (s) => s.location.search }) as unknown;
   const demandee =
@@ -218,15 +220,32 @@ function CabinetLayout() {
   const hasPme = (orgsQuery.data ?? []).some((o) => o.kind === "pme");
 
   useEffect(() => {
-    if (cabinets.isPending) return;
+    // Une liste qui n'a pas pu être lue ne dit pas qu'elle n'en a aucune.
+    if (!cabinets.isSuccess) return;
     if (!org && hasPme) void navigate({ to: "/office" });
-  }, [cabinets.isPending, org, hasPme, navigate]);
+  }, [cabinets.isSuccess, org, hasPme, navigate]);
 
   if (cabinets.isPending) {
     return (
       <main className="w-full px-4 py-8 sm:px-6 lg:px-9 lg:py-12">
         <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
       </main>
+    );
+  }
+
+  const listeEnEchec = (
+    <LectureEnEchec
+      lectures={[cabinets]}
+      ou="routes/_authenticated/cabinet"
+      surface="comptabilite"
+    />
+  );
+
+  if (!org && cabinets.isError) {
+    return (
+      <SurfaceComptabilite>
+        <main className="w-full px-4 py-8 sm:px-6 lg:px-9 lg:py-12">{listeEnEchec}</main>
+      </SurfaceComptabilite>
     );
   }
 
@@ -247,18 +266,28 @@ function CabinetLayout() {
 
   return (
     <>
-      {sociétésInternes.length > 1 ? (
+      {listees.length > 1 ? (
         <div className="flex items-center gap-3 border-b border-border bg-card px-4 py-2 text-[13px]">
           <label htmlFor="choix-de-la-societe" className="text-muted-foreground">
-            {t("cab.societes.choisir")}
+            {t(
+              listees.every(estComptabiliteInterne)
+                ? "cab.societes.choisir"
+                : "espaces.comptabilite",
+            )}
           </label>
           <select
             id="choix-de-la-societe"
             value={org.id}
-            onChange={(e) => void navigate({ to: ".", search: { societe: e.target.value } })}
+            onChange={(e) =>
+              // Une pièce ou un dossier ouverts sont à l'autre : on repart de son accueil.
+              void navigate({
+                to: surUneFiche ? "/cabinet" : ".",
+                search: { societe: e.target.value },
+              })
+            }
             className="border border-border bg-background px-2 py-1"
           >
-            {sociétésInternes.map((o) => (
+            {listees.map((o) => (
               <option key={o.id} value={o.id}>
                 {o.name}
               </option>
@@ -271,6 +300,7 @@ function CabinetLayout() {
         render={({ panel }) => (
           <Coquille
             org={org}
+            avis={listeEnEchec}
             hasPme={hasPme}
             path={path}
             panneauOuvert={malica.ouvert}
@@ -286,6 +316,7 @@ function CabinetLayout() {
 
 function Coquille({
   org,
+  avis,
   hasPme,
   path,
   panneauOuvert,
@@ -294,6 +325,8 @@ function Coquille({
   panel,
 }: {
   org: Organization;
+  /** Ce qui n'a pas pu être relu de ses comptabilités, au-dessus de l'écran. */
+  avis: React.ReactNode;
   hasPme: boolean;
   path: string;
   panneauOuvert: boolean;
@@ -369,7 +402,7 @@ function Coquille({
     [clients.data],
   );
   const { echeances } = useEcheancesDuPortefeuille(org.id, idsDuPortefeuille);
-  const urgentes = echeancesUrgentes(echeances.data ?? [], new Date().toISOString().slice(0, 10));
+  const urgentes = echeancesUrgentes(echeances.data ?? [], jourLocal(new Date()));
   // Les demandes des sociétés : sur une pièce d'un mandat actif, ou un mandat proposé.
   const invitations = useQuery({
     queryKey: ["invitations-pour-moi"],
@@ -383,7 +416,7 @@ function Coquille({
       ?.pieceId ?? null;
   // Un mandat révoqué ou refusé reste lisible dans la liste, mais il ne compte
   // plus parmi les dossiers tenus (ANO-013, 21 octobre 2026).
-  const nbClients = compterLesMandatsActifs(clients.data ?? []);
+  const nbClients = clients.data ? compterLesMandatsActifs(clients.data) : null;
 
   const compte = useQuery({ queryKey: ["compte"], queryFn: () => office().auth.session() });
   // Le nom donné à l'inscription ou dans les Réglages : l'en-tête le montre
@@ -420,7 +453,7 @@ function Coquille({
     demandes,
     conseil: conseil.data?.totaux.enAttente ?? 0,
     nonLues,
-    clients: nbClients,
+    clients: nbClients ?? 0,
     echeances: urgentes.enRetard.length + urgentes.sousSept.length,
   };
   const ici = pageDeLAdresse(path);
@@ -486,6 +519,7 @@ function Coquille({
             de 44 px du téléphone ne couvraient que neuf écrans sur vingt et un
             (mesure du 5 novembre 2026). Le bureau ne change pas (< 640 px). */}
         <div className="cab-content cab-lisible px-4 py-6 sm:px-6 lg:px-10 lg:py-7">
+          {avis}
           {horsDuRole ? <PageHorsDuRole /> : <Outlet />}
           {panneauOuvert ? (
             <section className="mt-8 border border-border bg-card lg:hidden">
@@ -565,7 +599,8 @@ function Rail({
   ecrans: Ecran[];
   replie: boolean;
   basculer: () => void;
-  nbClients: number;
+  /** `null` : ses clients ne sont pas lus, et un compte inconnu ne se dit pas « 0 ». */
+  nbClients: number | null;
   clients: ClientSummary[];
   email: string | null;
   nom: string | null;
@@ -635,7 +670,7 @@ function Rail({
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[14px] font-semibold">{org.name}</span>
               <span className="block truncate text-[12px] text-muted-foreground">
-                {estComptabiliteInterne(org)
+                {estComptabiliteInterne(org) || nbClients === null
                   ? org.jurisdiction
                   : t("cab.rail.societes", { count: nbClients })}
               </span>
