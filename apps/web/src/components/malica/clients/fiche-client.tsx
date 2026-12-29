@@ -558,7 +558,9 @@ export function ContenuDeLaFiche({
       />
       <div className="pt-6">
         {onglet !== "dossier" && lectureDeLEtat ? (
-          <LectureEnEchec lectures={[lectureDeLEtat]} ou={OU} />
+          <div className="mb-5 empty:hidden">
+            <LectureEnEchec lectures={[lectureDeLEtat]} ou={OU} />
+          </div>
         ) : null}
         {onglet === "dossier" ? (
           dossier
@@ -1044,6 +1046,11 @@ function OngletAcces({
                 </button>
               </form>
             ) : null}
+            {erreur ? (
+              <div className="mt-2">
+                <Retour ok={false} texte={erreur} />
+              </div>
+            ) : null}
             {lien ? (
               <div className="mt-2 flex items-center gap-2">
                 <input
@@ -1147,8 +1154,12 @@ function OngletAcces({
             />
           </div>
         ) : null}
+        {etat?.dirigeantPresent && erreur ? (
+          <div className="mt-2">
+            <Retour ok={false} texte={erreur} />
+          </div>
+        ) : null}
       </section>
-      <Retour ok={false} texte={erreur} />
     </div>
   );
 }

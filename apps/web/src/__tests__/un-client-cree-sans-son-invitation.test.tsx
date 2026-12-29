@@ -128,6 +128,8 @@ describe("un client créé, son invitation refusée", () => {
     expect(alerte.textContent).toMatch(/invitation/i);
     expect(alerte.textContent).toContain("ne ressemble pas à une adresse e-mail");
     expect(screen.queryByText(EXISTE_DEJA)).toBeNull();
+    // À côté du champ à corriger, pas au pied de la page.
+    expect(alerte.closest("section")?.contains(screen.getByDisplayValue(FAUSSE))).toBe(true);
   });
 
   it("l'adresse corrigée renvoie l'invitation, sans recréer le client", async () => {
