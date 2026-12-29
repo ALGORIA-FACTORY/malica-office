@@ -488,4 +488,45 @@ describe("les recharges de lectures", { skip: !ADMIN }, () => {
       assert.equal(liens.rows.length, 1, "la recharge est rattachée à sa facture, une seule fois");
     });
   });
+
+  it("deux recharges payées séparément le même jour ont chacune leur facture réglée, sans solde", async () => {
+    await dansUneTransaction(async (db) => {
+      const s = await societe(db, "solo");
+      const achats = [await acheter(db, s), await acheter(db, s)];
+      assert.ok(
+        achats.every((r) => r["utilisable"] === true),
+        "les deux servent",
+      );
+      const { rows } = await db.query<{ recharge_id: string; facture_id: string; reste: string }>(
+        `select fr.recharge_id, fr.facture_id, e.reste_du::text as reste
+           from facturation.facture_recharges fr
+           join facturation.encours_v e on e.facture_id = fr.facture_id
+           join facturation.recharges r on r.id = fr.recharge_id
+          where r.licence_id = $1`,
+        [s.licence],
+      );
+      assert.deepEqual(
+        rows.map((f) => f.recharge_id).sort(),
+        achats.map((r) => String(r["recharge_id"])).sort(),
+        "chaque recharge payée est sur une facture",
+      );
+      assert.equal(new Set(rows.map((f) => f.facture_id)).size, 2, "une facture par paiement");
+      assert.ok(
+        rows.every((f) => Number(f.reste) === 0),
+        "nées réglées",
+      );
+      assert.equal(
+        await sous(db, s.principal, () => facturation.monSolde(db)),
+        null,
+        "l'argent facturé n'est pas aussi un solde",
+      );
+      const { rows: aRegulariser } = await db.query(
+        `select 1 from facturation.paiements_a_regulariser x
+           join facturation.paiements_en_ligne p on p.id = x.paiement_id
+          where p.licence_id = $1`,
+        [s.licence],
+      );
+      assert.equal(aRegulariser.length, 0, "rien à régulariser");
+    });
+  });
 });
