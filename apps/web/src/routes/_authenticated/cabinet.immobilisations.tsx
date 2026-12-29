@@ -19,8 +19,10 @@ import { Plus } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
+import { ConfirmerLEcriture } from "@/components/malica/confirmer-l-ecriture";
 import { EnteteDesLivres } from "@/components/malica/entete-des-livres";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { TableauDuLivre, TuilesDuLivre } from "@/components/malica/page-de-livre";
 import {
   ActionButton,
@@ -34,21 +36,29 @@ import {
 } from "@/components/malica/office-ui";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
-import { montant, montantSigne } from "@/lib/lisible";
+import { jourLocal, montant, montantSigne } from "@/lib/lisible";
+import { phraseDuRefus } from "@/lib/refus-de-saisie";
 import { useDossierDesLivres } from "@/hooks/use-dossier-des-livres";
+import { finDuMois } from "@malica/socle/exercice";
+import { saisieDecimale } from "@malica/socle/saisie-decimale";
 import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
 import { office } from "@/verticals/malica-office/composition";
-import type { Asset } from "@malica/socle/ports/repositories";
+import type { Asset, SocleParams } from "@malica/socle/ports/repositories";
 import type { AmortissementV1 } from "@malica/socle/contracts/amortissement.v1";
 import {
   computeAmortissement,
   computeCession,
   computeDepreciation,
-  cumulAt,
   situationDuPlan,
   sortieDuPlan,
   vncNette,
+  type AmortissementParams,
 } from "@malica/socle/engines/immo/amortissement";
+import {
+  ecritureDeDepreciation,
+  ecritureDeDotation,
+  ecritureDeSortie,
+} from "@malica/socle/engines/immo/ecritures";
 
 export const Route = createFileRoute("/_authenticated/cabinet/immobilisations")({
   staticData: { titre: "cab.nav.immo" },
@@ -72,6 +82,7 @@ export const Route = createFileRoute("/_authenticated/cabinet/immobilisations")(
   component: CabinetImmobilisations,
 });
 
+const OU = "routes/_authenticated/cabinet.immobilisations";
 const FIELD = "border border-border bg-background px-2 py-1 text-[13px] outline-none";
 const LABEL = "block text-[10px] uppercase tracking-wide text-muted-foreground";
 
@@ -101,7 +112,7 @@ function emptyForm(): AssetForm {
     id: null,
     categoryId: "",
     label: "",
-    miseEnService: new Date().toISOString().slice(0, 10),
+    miseEnService: jourLocal(new Date()),
     valeurBrute: "",
     valeurResiduelle: "0",
     regles: null,
@@ -122,18 +133,38 @@ function fromAsset(a: Asset): AssetForm {
   };
 }
 
-/**
- * La valeur nette comptable amortie à une date : la valeur brute diminuée du
- * cumul des dotations à cette date. Les deux nombres sortent du plan du Socle,
- * et la soustraction est celle du Socle (`vncNette`) — rien n'est calculé ici.
- */
-function vncAmortieAu(plan: AmortissementV1, at: string, decimals: number): string {
-  return vncNette({
-    decimals,
-    vncAmortie: plan.valeur_brute,
-    cumulDepreciation: cumulAt(plan, at),
-  });
+/** Une perte se constate à une fin de mois : celle du mois en cours si elle est arrivée, sinon la précédente. */
+function derniereFinDeMois(jour: string): string {
+  const fin = finDuMois(jour.slice(0, 7));
+  if (jour === fin) return fin;
+  const premier = new Date(`${jour.slice(0, 7)}-01T00:00:00Z`);
+  premier.setUTCDate(0);
+  return premier.toISOString().slice(0, 10);
 }
+
+/** Un montant saisi, ou null tant qu'il ne peut pas partir : vide, illisible, trop précis. */
+function montantSaisi(texte: string, decimals: number | undefined): string | null {
+  return decimals === undefined || phraseDuRefus(texte, decimals) !== null
+    ? null
+    : saisieDecimale(texte);
+}
+
+/** Le plan d'un bien, sans ses dépréciations. */
+function parametresDuPlan(a: Asset, currency: string, params: SocleParams): AmortissementParams {
+  return {
+    currency,
+    decimals: params.moneyDecimals,
+    method: a.method,
+    dureeAnnees: a.dureeAnnees,
+    coefficient: a.coefficient,
+    valeurBrute: a.valeurBrute,
+    valeurResiduelle: a.valeurResiduelle,
+    miseEnService: a.miseEnService,
+  };
+}
+
+/** L'écriture à relire avant qu'elle ne parte. */
+type AConfirmer = { quoi: "dotation"; exercice: number } | { quoi: "sortie" | "depreciation" };
 
 function CabinetImmobilisations() {
   const { t, locale } = useI18n();
@@ -149,6 +180,8 @@ function CabinetImmobilisations() {
     dep: false,
     ecritures: false,
   });
+  const [aConfirmer, setAConfirmer] = useState<AConfirmer | null>(null);
+  const aujourdhui = jourLocal(new Date());
   const basculer = (v: Volet) => setVolets((s) => ({ ...s, [v]: !s[v] }));
 
   // Le dossier est celui de l'en-tête des livres : le même d'un onglet à l'autre.
@@ -193,6 +226,18 @@ function CabinetImmobilisations() {
     enabled: !!client,
   });
 
+  // Une fiche, un nouveau bien : le début d'activité n'est lu que pour avertir.
+  const fiche = useQuery({
+    queryKey: ["fiche", client?.tenantId],
+    queryFn: () => office().identity.ficheCourante(client!.tenantId),
+    enabled: !!client && form !== null,
+  });
+  const comptes = useQuery({
+    queryKey: ["immo-comptes", assetId, pack.data?.id],
+    queryFn: () => office().immo.comptesDuBien(assetId!, pack.data!.id),
+    enabled: !!assetId && !!pack.data && aConfirmer !== null,
+  });
+
   const assetRows = useMemo(() => assets.data ?? [], [assets.data]);
   const asset = assetRows.find((a) => a.id === assetId) ?? null;
   // Les décimales viennent du pack, sans repli : tant qu'elles ne sont pas
@@ -203,20 +248,15 @@ function CabinetImmobilisations() {
   // Les plans sortent du Socle : durée, coefficient et décimales viennent du pack.
   const plans = useMemo(() => {
     const m = new Map<string, AmortissementV1>();
-    if (!params.data || !client) return m;
+    // Sans les dépréciations, le plan serait celui d'origine : rien ne se calcule à leur place.
+    if (!params.data || !client || !depreciations.data) return m;
     for (const a of assetRows) {
       try {
         m.set(
           a.id,
           computeAmortissement({
-            currency: client.currency,
-            decimals: params.data.moneyDecimals,
-            method: a.method,
-            dureeAnnees: a.dureeAnnees,
-            coefficient: a.coefficient,
-            valeurBrute: a.valeurBrute,
-            valeurResiduelle: a.valeurResiduelle,
-            miseEnService: a.miseEnService,
+            ...parametresDuPlan(a, client.currency, params.data),
+            depreciations: depreciations.data.filter((d) => d.assetId === a.id),
           }),
         );
       } catch {
@@ -224,7 +264,7 @@ function CabinetImmobilisations() {
       }
     }
     return m;
-  }, [assetRows, params.data, client]);
+  }, [assetRows, params.data, client, depreciations.data]);
   const plan = asset ? (plans.get(asset.id) ?? null) : null;
 
   // L'exercice lu : l'année en cours, ou l'une de celles que les plans touchent.
@@ -249,53 +289,91 @@ function CabinetImmobilisations() {
       a,
       plan: p,
       s: p ? situationDuPlan(p, exercice) : null,
+      // La valeur nette d'un exercice retire les dépréciations constatées jusqu'à sa fin.
+      deprecie: sommeDecimale(
+        (depreciations.data ?? [])
+          .filter((d) => d.assetId === a.id && Number(d.at.slice(0, 4)) <= exercice)
+          .map((d) => d.mouvement),
+        decimals,
+      ),
       constatee: constatees.has(`${a.id}:${exercice}`),
     };
   });
+  const netDe = (r: (typeof registre)[number]) =>
+    r.s && decimals !== undefined
+      ? vncNette({ decimals, vncAmortie: r.s.vnc, cumulDepreciation: r.deprecie })
+      : null;
   const enService = registre.filter((r) => r.a.status === "en_service");
   const situations = enService.flatMap((r) => (r.s ? [r.s] : []));
   const dotationsExercice = situations.flatMap((s) => (s.ligne ? [s.ligne.dotation] : []));
   // L'addition exacte de chaînes du Socle — ou rien tant que les décimales
   // du pack ou les biens ne sont pas lus.
   const total = (valeurs: string[]) =>
-    decimals !== undefined && !assets.isPending ? sommeDecimale(valeurs, decimals) : null;
+    decimals !== undefined && assets.isSuccess && depreciations.isSuccess
+      ? sommeDecimale(valeurs, decimals)
+      : null;
   // Les tuiles : la valeur brute, la dotation de l'exercice et la valeur nette des biens en service.
   const kpis = {
     vb: total(enService.map((r) => r.a.valeurBrute)),
     dotations: total(dotationsExercice),
-    vnc: total(situations.map((sit) => sit.vnc)),
+    vnc: total(enService.flatMap((r) => netDe(r) ?? [])),
   };
 
   const assetDotations = (dotations.data ?? []).filter((d) => d.assetId === asset?.id);
   const assetDepreciations = (depreciations.data ?? []).filter((d) => d.assetId === asset?.id);
   const assetCessions = (cessions.data ?? []).filter((c) => c.assetId === asset?.id);
-  const cumulDepreciation =
-    assetDepreciations.length > 0 ? assetDepreciations[assetDepreciations.length - 1]!.cumul : "0";
+  const cumulDepreciation = sommeDecimale(
+    assetDepreciations.map((d) => d.mouvement),
+    decimals,
+  );
+  const derniereDepreciation =
+    assetDepreciations
+      .map((d) => d.at)
+      .sort()
+      .at(-1) ?? null;
+  // Un geste se décide sur ce que les livres portent : une lecture manquée le ferme.
+  const livresDuBien = [dotations, depreciations, cessions];
+  const livresLus = livresDuBien.every((l) => l.isSuccess);
 
   // ------------------------------------------------------------ dépréciation
-  const [depAt, setDepAt] = useState(() => new Date().toISOString().slice(0, 10));
+  const [depAt, setDepAt] = useState(() => derniereFinDeMois(jourLocal(new Date())));
   const [recouvrable, setRecouvrable] = useState("");
   const [depNote, setDepNote] = useState("");
 
-  // VNC à la date de dépréciation, nette des dépréciations déjà constatées.
-  const vncNetteValue =
-    plan && decimals !== undefined
-      ? vncNette({
-          decimals,
-          vncAmortie: vncAmortieAu(plan, depAt, decimals),
-          cumulDepreciation,
-        })
+  // La valeur nette au jour de la dépréciation : l'amortissement de l'année compte jusqu'à elle.
+  const depPlan =
+    plan && decimals !== undefined && depAt >= plan.mise_en_service
+      ? sortieDuPlan(plan, depAt, decimals)
       : null;
+  const vncNetteValue =
+    depPlan && decimals !== undefined
+      ? vncNette({ decimals, vncAmortie: depPlan.vncAmortie, cumulDepreciation })
+      : null;
+  // Le plafond d'une reprise : la valeur nette du plan d'origine, sans aucune dépréciation.
+  const vncSansDepreciation =
+    asset && params.data && client && depPlan
+      ? sortieDuPlan(
+          computeAmortissement(parametresDuPlan(asset, client.currency, params.data)),
+          depAt,
+          params.data.moneyDecimals,
+        ).vncAmortie
+      : null;
+  const recouvrableSaisie = montantSaisi(recouvrable, decimals);
 
   const depreciation =
-    plan && client && decimals !== undefined && vncNetteValue !== null && recouvrable.trim() !== ""
+    client &&
+    decimals !== undefined &&
+    vncNetteValue !== null &&
+    vncSansDepreciation !== null &&
+    recouvrableSaisie !== null
       ? computeDepreciation({
           currency: client.currency,
           decimals,
           at: depAt,
           vnc: vncNetteValue,
-          valeurRecouvrable: recouvrable,
+          valeurRecouvrable: recouvrableSaisie,
           cumulAvant: cumulDepreciation,
+          vncSansDepreciation,
         })
       : null;
 
@@ -313,6 +391,12 @@ function CabinetImmobilisations() {
   });
 
   // ------------------------------------------------------------- mutations
+  const reussi = () => {
+    setError(null);
+    setAConfirmer(null);
+    invalidate();
+  };
+  const refuse = (e: unknown) => setError(texteDeLErreur(e, OU, t("common.error")));
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["immo-cessions", client?.tenantId] });
     qc.invalidateQueries({ queryKey: ["immo-assets", client?.tenantId] });
@@ -331,7 +415,7 @@ function CabinetImmobilisations() {
    * sur ses livres et passe les écritures (`immo_sortir`, 20261130140000).
    */
   const [sortMotif, setSortMotif] = useState<"cede" | "rebute">("cede");
-  const [cessAt, setCessAt] = useState(() => new Date().toISOString().slice(0, 10));
+  const [cessAt, setCessAt] = useState(() => jourLocal(new Date()));
   const [cessPrix, setCessPrix] = useState("");
   const [cessTva, setCessTva] = useState("");
 
@@ -343,9 +427,11 @@ function CabinetImmobilisations() {
     sortiePlan && decimals !== undefined
       ? vncNette({ decimals, vncAmortie: sortiePlan.vncAmortie, cumulDepreciation })
       : null;
-  const prixSaisi = sortMotif === "rebute" ? "0" : cessPrix.trim();
+  const prixSaisi = sortMotif === "rebute" ? "0" : montantSaisi(cessPrix, decimals);
+  const tvaSaisie =
+    sortMotif === "rebute" || cessTva.trim() === "" ? "0" : montantSaisi(cessTva, decimals);
   const cession =
-    client && decimals !== undefined && vncACession !== null && prixSaisi !== ""
+    client && decimals !== undefined && vncACession !== null && prixSaisi !== null
       ? computeCession({
           currency: client.currency,
           decimals,
@@ -357,7 +443,8 @@ function CabinetImmobilisations() {
 
   const sortir = useMutation({
     mutationFn: async () => {
-      if (!asset || !cession || !sortiePlan || !pack.data) throw new Error("cession.missing");
+      if (!asset || !cession || !sortiePlan || !pack.data || tvaSaisie === null)
+        throw new Error("cession.missing");
       return office().immo.sortir({
         assetId: asset.id,
         motif: sortMotif,
@@ -367,20 +454,16 @@ function CabinetImmobilisations() {
         dotation: sortiePlan.dotation,
         cumul: sortiePlan.cumul,
         prixHt: cession.prix,
-        tva: sortMotif === "rebute" || cessTva.trim() === "" ? "0" : cessTva.trim(),
+        tva: tvaSaisie,
         packVersionId: pack.data.id,
       });
     },
     onSuccess: () => {
       setCessPrix("");
       setCessTva("");
-      setError(null);
-      invalidate();
+      reussi();
     },
-    onError: (e: unknown) =>
-      setError(
-        texteDeLErreur(e, "routes/_authenticated/cabinet.immobilisations", t("common.error")),
-      ),
+    onError: refuse,
   });
 
   const saveAsset = useMutation({
@@ -418,10 +501,7 @@ function CabinetImmobilisations() {
       setAssetId(id);
       invalidate();
     },
-    onError: (e: unknown) =>
-      setError(
-        texteDeLErreur(e, "routes/_authenticated/cabinet.immobilisations", t("common.error")),
-      ),
+    onError: refuse,
   });
 
   const record = useMutation({
@@ -438,14 +518,8 @@ function CabinetImmobilisations() {
         packVersionId: pack.data.id,
       });
     },
-    onSuccess: () => {
-      setError(null);
-      invalidate();
-    },
-    onError: (e: unknown) =>
-      setError(
-        texteDeLErreur(e, "routes/_authenticated/cabinet.immobilisations", t("common.error")),
-      ),
+    onSuccess: reussi,
+    onError: refuse,
   });
 
   const recordDep = useMutation({
@@ -465,13 +539,9 @@ function CabinetImmobilisations() {
     onSuccess: () => {
       setRecouvrable("");
       setDepNote("");
-      setError(null);
-      invalidate();
+      reussi();
     },
-    onError: (e: unknown) =>
-      setError(
-        texteDeLErreur(e, "routes/_authenticated/cabinet.immobilisations", t("common.error")),
-      ),
+    onError: refuse,
   });
 
   useMalicaPanel(<MalicaNote>{t("cab.immo.voice")}</MalicaNote>, [locale]);
@@ -479,11 +549,24 @@ function CabinetImmobilisations() {
   useEffect(() => {
     setForm(null);
     setError(null);
+    setAConfirmer(null);
   }, [client?.tenantId]);
 
   // Mandat terminé : l'archive se relit, rien ne s'y ajoute (règle 10, F-05 ; la base refuse aussi).
   const lectureSeule = client !== null && client.engagementStatus !== "actif";
-  const canEdit = assetDotations.length === 0 && !lectureSeule;
+  const constate = assetDotations.length + assetDepreciations.length + assetCessions.length > 0;
+  const canEdit = livresLus && !constate && !lectureSeule;
+  const dotationAConfirmer =
+    aConfirmer?.quoi === "dotation"
+      ? (plan?.lignes.find((l) => l.exercice === aConfirmer.exercice) ?? null)
+      : null;
+  const depreciationPrete =
+    livresLus &&
+    !lectureSeule &&
+    depNote.trim() !== "" &&
+    depreciation !== null &&
+    !estNul(depreciation.mouvement, decimals);
+  const sortiePrete = livresLus && !lectureSeule && cession !== null && tvaSaisie !== null;
   /** La mise en service, au mois : « 03/2024 ». */
   const moisLisible = (iso: string) =>
     new Intl.DateTimeFormat(locale, { month: "2-digit", year: "numeric", timeZone: "UTC" }).format(
@@ -501,12 +584,35 @@ function CabinetImmobilisations() {
   const categorieDe = (a: Asset) => categoryRows.find((c) => c.id === a.categoryId)?.label ?? null;
 
   /* ---- le formulaire du bien : nouveau sous le masthead, modifié dans la fiche */
+  const formValeurs = form
+    ? {
+        brute: montantSaisi(form.valeurBrute, decimals),
+        residuelle: montantSaisi(form.valeurResiduelle, decimals),
+      }
+    : null;
+  const refusDuChamp = (texte: string) => {
+    const cle = decimals === undefined ? null : phraseDuRefus(texte, decimals);
+    return cle ? (
+      <span role="alert" className="block text-[12.5px] text-signal-warn">
+        {t(cle)}
+      </span>
+    ) : null;
+  };
+  const avantLeDebut =
+    !!form?.miseEnService &&
+    !!fiche.data?.debutActivite &&
+    form.miseEnService < fiche.data.debutActivite;
   const formulaire = form ? (
     <form
       className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
-        saveAsset.mutate(form);
+        if (formValeurs?.brute && formValeurs.residuelle)
+          saveAsset.mutate({
+            ...form,
+            valeurBrute: formValeurs.brute,
+            valeurResiduelle: formValeurs.residuelle,
+          });
       }}
     >
       {form.id ? <SectionTitle>{t("cab.immo.edit")}</SectionTitle> : null}
@@ -557,9 +663,15 @@ function CabinetImmobilisations() {
             type="date"
             className={`${FIELD} num w-full`}
             value={form.miseEnService}
+            max={aujourdhui}
             required
             onChange={(e) => setForm({ ...form, miseEnService: e.target.value })}
           />
+          {avantLeDebut ? (
+            <span role="status" className="block text-[12.5px] text-signal-warn">
+              {t("cab.immo.mes.avant")}
+            </span>
+          ) : null}
         </label>
         <label className="space-y-1">
           <span className={LABEL}>{t("cab.immo.vb")}</span>
@@ -570,6 +682,7 @@ function CabinetImmobilisations() {
             required
             onChange={(e) => setForm({ ...form, valeurBrute: e.target.value })}
           />
+          {refusDuChamp(form.valeurBrute)}
         </label>
         <label className="space-y-1">
           <span className={LABEL}>{t("cab.immo.vr")}</span>
@@ -580,6 +693,7 @@ function CabinetImmobilisations() {
             required
             onChange={(e) => setForm({ ...form, valeurResiduelle: e.target.value })}
           />
+          {refusDuChamp(form.valeurResiduelle)}
         </label>
         {/* L'état ne se choisit pas : un bien sort par une cession ou une mise au
             rebut, avec son écriture (volet « Sortie »). */}
@@ -605,7 +719,13 @@ function CabinetImmobilisations() {
         <ActionButton
           type="submit"
           variant="ink"
-          disabled={saveAsset.isPending || !form.regles || !pack.data}
+          disabled={
+            saveAsset.isPending ||
+            !form.regles ||
+            !pack.data ||
+            !formValeurs?.brute ||
+            !formValeurs.residuelle
+          }
         >
           {t("cab.immo.save")}
         </ActionButton>
@@ -615,8 +735,13 @@ function CabinetImmobilisations() {
   ) : null;
 
   const enServiceTries = registre.filter((r) => r.a.status === "en_service");
-  const fermerLaFiche = () => {
+  const fermerLeFormulaire = () => {
     setForm(null);
+    setError(null);
+  };
+  const fermerLaFiche = () => {
+    fermerLeFormulaire();
+    setAConfirmer(null);
     setAssetId(null);
   };
 
@@ -660,7 +785,8 @@ function CabinetImmobilisations() {
         <p className="cb-vide">{t("cab.clients.empty")}</p>
       ) : (
         <>
-          {error ? (
+          <LectureEnEchec lectures={[pack, params, assets, ...livresDuBien]} ou={OU} />
+          {error && !asset && !form ? (
             <p className="text-[13px] text-signal-stop" role="alert">
               {error}
             </p>
@@ -706,7 +832,7 @@ function CabinetImmobilisations() {
             ]}
           />
 
-          {assets.isPending ? (
+          {assets.isError ? null : assets.isPending ? (
             <p role="status" className="text-[13px] text-muted-foreground">
               {t("common.loading")}
             </p>
@@ -727,7 +853,9 @@ function CabinetImmobilisations() {
                 },
                 { titre: t("cab.immo.net"), largeur: "130px", fin: true, chiffres: true },
               ]}
-              lignes={registre.map(({ a, plan: p, s: sit }) => {
+              lignes={registre.map((ligne) => {
+                const { a, plan: p, s: sit } = ligne;
+                const net = netDe(ligne);
                 const enServiceLigne = a.status === "en_service";
                 return {
                   cle: a.id,
@@ -738,7 +866,7 @@ function CabinetImmobilisations() {
                   cellules: [
                     <span key="b">
                       {a.label}
-                      {!p ? (
+                      {!p && params.isSuccess && depreciations.isSuccess ? (
                         <span className="block text-[11px] font-normal text-signal-stop">
                           {t("cab.immo.calcul.illisible")}
                         </span>
@@ -753,7 +881,7 @@ function CabinetImmobilisations() {
                     </span>,
                     montant(a.valeurBrute, locale),
                     enServiceLigne && sit?.ligne ? montant(sit.ligne.dotation, locale) : "—",
-                    enServiceLigne && sit ? montant(sit.vnc, locale) : "—",
+                    enServiceLigne && net !== null ? montant(net, locale) : "—",
                   ],
                 };
               })}
@@ -762,7 +890,7 @@ function CabinetImmobilisations() {
 
           {/* ---- le nouveau bien */}
           {form && !form.id ? (
-            <FenetreDuGeste titre={t("cab.immo.new")} onFermer={() => setForm(null)}>
+            <FenetreDuGeste titre={t("cab.immo.new")} refus={error} onFermer={fermerLeFormulaire}>
               {formulaire}
             </FenetreDuGeste>
           ) : null}
@@ -803,6 +931,7 @@ function CabinetImmobilisations() {
                 .filter((x): x is string => !!x)
                 .join(" · ")}
               large
+              refus={error}
               onFermer={fermerLaFiche}
             >
               <section>
@@ -815,90 +944,110 @@ function CabinetImmobilisations() {
                     >
                       {t("cab.immo.edit")}
                     </button>
-                  ) : (
+                  ) : constate ? (
                     <span className="cb-surtitre">{t("cab.immo.locked")}</span>
-                  )}
+                  ) : null}
                 </div>
 
                 <div className="mt-5 space-y-6">
+                  <LectureEnEchec lectures={livresDuBien} ou={OU} />
                   {form && form.id === asset.id ? formulaire : null}
 
-                  {!plan ? (
+                  {!plan && params.isSuccess && depreciations.isSuccess ? (
                     <EmptyState>{t("cab.immo.calcul.illisible")}</EmptyState>
                   ) : (
                     <>
                       {/* ---- le plan complet */}
-                      <SectionRepliable
-                        titre={t("cab.immo.plan")}
-                        ouvert={volets.plan}
-                        onBascule={() => basculer("plan")}
-                        resume={t("cab.immo.plan.resume", { count: plan.lignes.length })}
-                      >
-                        <InkTable
-                          caption={t("cab.immo.plan")}
-                          head={[
-                            t("cab.immo.exercice"),
-                            t("cab.immo.months"),
-                            t("cab.immo.base"),
-                            t("cab.immo.dotation"),
-                            t("cab.immo.cumul"),
-                            t("cab.immo.vnc"),
-                            "",
-                          ]}
-                          empile
+                      {plan ? (
+                        <SectionRepliable
+                          titre={t("cab.immo.plan")}
+                          ouvert={volets.plan}
+                          onBascule={() => basculer("plan")}
+                          resume={t("cab.immo.plan.resume", { count: plan.lignes.length })}
                         >
-                          {plan.lignes.map((l) => (
-                            <InkTableRow key={l.exercice}>
-                              <InkCell numeric>{l.exercice}</InkCell>
-                              <InkCell numeric label={t("cab.immo.months")}>
-                                {l.months}
-                              </InkCell>
-                              <InkCell numeric label={t("cab.immo.base")}>
-                                {montant(l.base, locale)}
-                              </InkCell>
-                              <InkCell numeric label={t("cab.immo.dotation")}>
-                                {montant(l.dotation, locale)}
-                              </InkCell>
-                              <InkCell numeric label={t("cab.immo.cumul")}>
-                                {montant(l.cumul, locale)}
-                              </InkCell>
-                              <InkCell numeric label={t("cab.immo.vnc")}>
-                                {montant(l.vnc, locale)}
-                              </InkCell>
-                              <InkCell className="text-end">
-                                {constatees.has(`${asset.id}:${l.exercice}`) ? (
-                                  <span className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-signal-ok">
-                                    {t("cab.immo.recorded")}
-                                  </span>
-                                ) : l.exercice > anneeCourante ? (
-                                  // Un exercice qui n'est pas ouvert ne se constate pas (ANO-CAB-002).
-                                  <span className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                                    {t("cab.immo.aVenir")}
-                                  </span>
-                                ) : asset.status === "en_service" ? (
-                                  <button
-                                    type="button"
-                                    disabled={record.isPending || lectureSeule}
-                                    onClick={() =>
-                                      record.mutate({ assetId: asset.id, exercice: l.exercice })
-                                    }
-                                    className="border border-foreground bg-foreground px-2.5 py-1.5 text-[9.5px] font-semibold uppercase tracking-[0.12em] text-background hover:bg-background hover:text-foreground disabled:opacity-40"
-                                  >
-                                    {t("cab.immo.record")}
-                                  </button>
-                                ) : null}
-                              </InkCell>
-                            </InkTableRow>
-                          ))}
-                        </InkTable>
-                        <p className="num text-[11px] text-muted-foreground">
-                          {t("cab.immo.totals", {
-                            dotations: montant(plan.totals.dotations, locale),
-                            vnc: montant(plan.totals.vnc_finale, locale),
-                            currency: plan.currency,
-                          })}
-                        </p>
-                      </SectionRepliable>
+                          <InkTable
+                            caption={t("cab.immo.plan")}
+                            head={[
+                              t("cab.immo.exercice"),
+                              t("cab.immo.months"),
+                              t("cab.immo.base"),
+                              t("cab.immo.dotation"),
+                              t("cab.immo.cumul"),
+                              t("cab.immo.vnc"),
+                              "",
+                            ]}
+                            empile
+                          >
+                            {plan.lignes.map((l) => (
+                              <InkTableRow key={l.exercice}>
+                                <InkCell numeric>{l.exercice}</InkCell>
+                                <InkCell numeric label={t("cab.immo.months")}>
+                                  {l.months}
+                                </InkCell>
+                                <InkCell numeric label={t("cab.immo.base")}>
+                                  {montant(l.base, locale)}
+                                </InkCell>
+                                <InkCell numeric label={t("cab.immo.dotation")}>
+                                  {montant(l.dotation, locale)}
+                                </InkCell>
+                                <InkCell numeric label={t("cab.immo.cumul")}>
+                                  {montant(l.cumul, locale)}
+                                </InkCell>
+                                <InkCell numeric label={t("cab.immo.vnc")}>
+                                  {montant(l.vnc, locale)}
+                                </InkCell>
+                                <InkCell className="text-end">
+                                  {constatees.has(`${asset.id}:${l.exercice}`) ? (
+                                    <span className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-signal-ok">
+                                      {t("cab.immo.recorded")}
+                                    </span>
+                                  ) : l.exercice > anneeCourante ? (
+                                    // Un exercice qui n'est pas ouvert ne se constate pas (ANO-CAB-002).
+                                    <span className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                                      {t("cab.immo.aVenir")}
+                                    </span>
+                                  ) : asset.status === "en_service" &&
+                                    !estNul(l.dotation, decimals) ? (
+                                    <button
+                                      type="button"
+                                      disabled={record.isPending || lectureSeule || !livresLus}
+                                      onClick={() =>
+                                        setAConfirmer({ quoi: "dotation", exercice: l.exercice })
+                                      }
+                                      className="border border-foreground bg-foreground px-2.5 py-1.5 text-[9.5px] font-semibold uppercase tracking-[0.12em] text-background hover:bg-background hover:text-foreground disabled:opacity-40"
+                                    >
+                                      {t("cab.immo.record")}
+                                    </button>
+                                  ) : null}
+                                </InkCell>
+                              </InkTableRow>
+                            ))}
+                          </InkTable>
+                          <p className="num text-[11px] text-muted-foreground">
+                            {t("cab.immo.totals", {
+                              dotations: montant(plan.totals.dotations, locale),
+                              vnc: montant(plan.totals.vnc_finale, locale),
+                              currency: plan.currency,
+                            })}
+                          </p>
+                          {dotationAConfirmer ? (
+                            <ConfirmerLEcriture
+                              key={dotationAConfirmer.exercice}
+                              titre={`${t("cab.immo.dotation")} ${dotationAConfirmer.exercice}`}
+                              lignes={ecritureDeDotation(dotationAConfirmer.dotation)}
+                              comptes={comptes.data}
+                              enCours={record.isPending}
+                              onConfirmer={() =>
+                                record.mutate({
+                                  assetId: asset.id,
+                                  exercice: dotationAConfirmer.exercice,
+                                })
+                              }
+                              onAnnuler={() => setAConfirmer(null)}
+                            />
+                          ) : null}
+                        </SectionRepliable>
+                      ) : null}
 
                       {/* ---- la sortie : cession ou mise au rebut */}
                       <SectionRepliable
@@ -939,6 +1088,7 @@ function CabinetImmobilisations() {
                                   type="date"
                                   className={`${FIELD} num`}
                                   value={cessAt}
+                                  max={aujourdhui}
                                   onChange={(e) => setCessAt(e.target.value)}
                                 />
                               </label>
@@ -952,6 +1102,7 @@ function CabinetImmobilisations() {
                                       value={cessPrix}
                                       onChange={(e) => setCessPrix(e.target.value)}
                                     />
+                                    {refusDuChamp(cessPrix)}
                                   </label>
                                   <label className="space-y-1">
                                     <span className={LABEL}>{t("cab.immo.cession.tva")}</span>
@@ -961,6 +1112,7 @@ function CabinetImmobilisations() {
                                       value={cessTva}
                                       onChange={(e) => setCessTva(e.target.value)}
                                     />
+                                    {refusDuChamp(cessTva)}
                                   </label>
                                 </>
                               ) : null}
@@ -987,11 +1139,37 @@ function CabinetImmobilisations() {
                             </dl>
                             <ActionButton
                               variant="ink"
-                              onClick={() => sortir.mutate()}
-                              disabled={!cession || sortir.isPending || lectureSeule}
+                              onClick={() => setAConfirmer({ quoi: "sortie" })}
+                              disabled={!sortiePrete || sortir.isPending}
                             >
                               {t(`cab.immo.cession.record.${sortMotif}`)}
                             </ActionButton>
+                            {aConfirmer?.quoi === "sortie" &&
+                            sortiePrete &&
+                            cession &&
+                            sortiePlan &&
+                            decimals !== undefined ? (
+                              <ConfirmerLEcriture
+                                titre={t(`cab.immo.cession.motif.${sortMotif}`)}
+                                lignes={ecritureDeSortie({
+                                  decimals,
+                                  valeurBrute: asset.valeurBrute,
+                                  dotation: sortiePlan.dotation,
+                                  dejaDote:
+                                    assetDotations.find((d) => d.exercice === sortiePlan.exercice)
+                                      ?.dotation ?? "0",
+                                  cumul: sortiePlan.cumul,
+                                  cumulDepreciation,
+                                  vnc: cession.vnc,
+                                  prix: cession.prix,
+                                  tva: tvaSaisie,
+                                })}
+                                comptes={comptes.data}
+                                enCours={sortir.isPending}
+                                onConfirmer={() => sortir.mutate()}
+                                onAnnuler={() => setAConfirmer(null)}
+                              />
+                            ) : null}
                           </div>
                         )}
                         {assetCessions.length > 0 ? (
@@ -1034,63 +1212,83 @@ function CabinetImmobilisations() {
                         onBascule={() => basculer("dep")}
                         resume={t("cab.immo.dep.resume", { count: assetDepreciations.length })}
                       >
-                        <div className="flex flex-wrap items-end gap-3 border border-border p-4">
-                          <label className="space-y-1">
-                            <span className={LABEL}>{t("cab.immo.dep.at")}</span>
-                            <input
-                              type="date"
-                              className={`${FIELD} num`}
-                              value={depAt}
-                              onChange={(e) => setDepAt(e.target.value)}
-                            />
-                          </label>
-                          <label className="space-y-1">
-                            <span className={LABEL}>{t("cab.immo.dep.vnc")}</span>
-                            <span className={`${FIELD} num block bg-muted`}>
-                              {vncNetteValue === null ? "—" : montant(vncNetteValue, locale)}
-                            </span>
-                          </label>
-                          <label className="space-y-1">
-                            <span className={LABEL}>{t("cab.immo.dep.recouvrable")}</span>
-                            <input
-                              inputMode="decimal"
-                              className={`${FIELD} num`}
-                              value={recouvrable}
-                              onChange={(e) => setRecouvrable(e.target.value)}
-                            />
-                          </label>
-                          <label className="grow space-y-1">
-                            <span className={LABEL}>{t("cab.immo.dep.note")}</span>
-                            <input
-                              className={`${FIELD} w-full`}
-                              value={depNote}
-                              onChange={(e) => setDepNote(e.target.value)}
-                            />
-                          </label>
-                          <ActionButton
-                            variant="ink"
-                            onClick={() => recordDep.mutate()}
-                            disabled={
-                              !depreciation ||
-                              estNul(depreciation.mouvement, decimals) ||
-                              recordDep.isPending ||
-                              lectureSeule
-                            }
-                          >
-                            {/* Le signe se lit sur la chaîne : aucun flottant sur un montant. */}
-                            {depreciation?.mouvement.startsWith("-")
-                              ? t("cab.immo.dep.reprise")
-                              : t("cab.immo.dep.record")}
-                          </ActionButton>
-                        </div>
-                        {depreciation ? (
-                          <p className="num text-[11px] text-muted-foreground">
-                            {t("cab.immo.dep.result", {
-                              mouvement: montant(depreciation.mouvement, locale),
-                              cumul: montant(depreciation.cumul_apres, locale),
-                              currency: depreciation.currency,
-                            })}
-                          </p>
+                        {asset.status === "en_service" ? (
+                          <>
+                            <div className="flex flex-wrap items-end gap-3 border border-border p-4">
+                              <label className="space-y-1">
+                                <span className={LABEL}>{t("cab.immo.dep.at")}</span>
+                                <input
+                                  type="date"
+                                  className={`${FIELD} num`}
+                                  value={depAt}
+                                  min={derniereDepreciation ?? asset.miseEnService}
+                                  max={aujourdhui}
+                                  onChange={(e) => setDepAt(e.target.value)}
+                                />
+                              </label>
+                              <label className="space-y-1">
+                                <span className={LABEL}>{t("cab.immo.dep.vnc")}</span>
+                                <span className={`${FIELD} num block bg-muted`}>
+                                  {vncNetteValue === null ? "—" : montant(vncNetteValue, locale)}
+                                </span>
+                              </label>
+                              <label className="space-y-1">
+                                <span className={LABEL}>{t("cab.immo.dep.recouvrable")}</span>
+                                <input
+                                  inputMode="decimal"
+                                  className={`${FIELD} num`}
+                                  value={recouvrable}
+                                  onChange={(e) => setRecouvrable(e.target.value)}
+                                />
+                                {refusDuChamp(recouvrable)}
+                              </label>
+                              <label className="grow space-y-1">
+                                <span className={LABEL}>{t("cab.immo.dep.note")}</span>
+                                <input
+                                  className={`${FIELD} w-full`}
+                                  value={depNote}
+                                  required
+                                  onChange={(e) => setDepNote(e.target.value)}
+                                />
+                              </label>
+                              <ActionButton
+                                variant="ink"
+                                onClick={() => setAConfirmer({ quoi: "depreciation" })}
+                                disabled={!depreciationPrete || recordDep.isPending}
+                              >
+                                {/* Le signe se lit sur la chaîne : aucun flottant sur un montant. */}
+                                {depreciation?.mouvement.startsWith("-")
+                                  ? t("cab.immo.dep.reprise")
+                                  : t("cab.immo.dep.record")}
+                              </ActionButton>
+                            </div>
+                            {depreciation ? (
+                              <p className="num text-[11px] text-muted-foreground">
+                                {t("cab.immo.dep.result", {
+                                  mouvement: montant(depreciation.mouvement, locale),
+                                  cumul: montant(depreciation.cumul_apres, locale),
+                                  currency: depreciation.currency,
+                                })}
+                              </p>
+                            ) : null}
+                            <p className="text-[12px] text-muted-foreground">
+                              {t("cab.immo.dep.fiscal")}
+                            </p>
+                            {aConfirmer?.quoi === "depreciation" && depreciationPrete ? (
+                              <ConfirmerLEcriture
+                                titre={t(
+                                  depreciation.mouvement.startsWith("-")
+                                    ? "cab.immo.ligne.reprise"
+                                    : "cab.immo.ligne.deprec",
+                                )}
+                                lignes={ecritureDeDepreciation(depreciation.mouvement)}
+                                comptes={comptes.data}
+                                enCours={recordDep.isPending}
+                                onConfirmer={() => recordDep.mutate()}
+                                onAnnuler={() => setAConfirmer(null)}
+                              />
+                            ) : null}
+                          </>
                         ) : null}
                         {assetDepreciations.length > 0 ? (
                           <InkTable

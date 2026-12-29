@@ -1,0 +1,158 @@
+/**
+ * Le plan d'amortissement se calcule deux fois, au Socle pour l'écran et dans la base pour les
+ * portes : les deux disent le même chiffre, au millime, quels que soient le bien, sa durée, sa
+ * méthode et ses dépréciations.
+ *
+ *   node --experimental-strip-types --import ./src/garde-base-de-test.ts \
+ *     --test src/les-deux-plans-disent-le-meme-chiffre.test.ts
+ */
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+
+import { computeAmortissement, sortieDuPlan, type AmortissementParams } from "@malica/socle";
+
+import { BASE_CONFIGUREE, monterUneSociete, type SocieteDEssai } from "./circuit-d-essai.ts";
+import { fermerLePool } from "./db.ts";
+
+/** Un tirage qui se rejoue : la même suite de biens à chaque passage. */
+function tirage(graine: number) {
+  let etat = graine;
+  return (max: number) => {
+    etat = (etat * 48271) % 2147483647;
+    return etat % max;
+  };
+}
+
+const jour = (annee: number, mois: number, j: number) =>
+  `${annee}-${String(mois).padStart(2, "0")}-${String(j).padStart(2, "0")}`;
+
+type Bien = Omit<AmortissementParams, "currency" | "decimals">;
+
+describe("le plan du Socle et celui de la base", { skip: !BASE_CONFIGUREE }, () => {
+  let s: SocieteDEssai;
+  let categorie: string;
+
+  before(async () => {
+    s = await monterUneSociete(`deux-plans-${Date.now()}`);
+    const { rows } = await s.admin.query<{ id: string }>(
+      `select id from ref.immo_categories
+        where pack_version_id = $1 and code = 'vehicules' and valid_to is null`,
+      [s.pack],
+    );
+    categorie = rows[0]!.id;
+  });
+
+  after(async () => {
+    try {
+      await s?.fermer();
+    } finally {
+      await fermerLePool();
+    }
+  });
+
+  const inscrire = async (bien: Bien) => {
+    const { rows } = await s.admin.query<{ id: string }>(
+      `insert into immo.assets (tenant_id, category_id, label, mise_en_service, valeur_brute,
+                                valeur_residuelle, method, duree_annees, coefficient, devise,
+                                pack_version_id)
+       values ($1, $2, 'Bien', $3, $4, $5, $6, $7, $8, 'TND', $9) returning id`,
+      [
+        s.pme,
+        categorie,
+        bien.miseEnService,
+        bien.valeurBrute,
+        bien.valeurResiduelle,
+        bien.method,
+        bien.dureeAnnees,
+        bien.coefficient,
+        s.pack,
+      ],
+    );
+    for (const d of bien.depreciations ?? [])
+      await s.admin.query(
+        `insert into immo.depreciations (tenant_id, asset_id, at, vnc, valeur_recouvrable,
+                                         mouvement, cumul)
+         values ($1, $2, $3, 0, 0, $4, 0)`,
+        [s.pme, rows[0]!.id, d.at, d.mouvement],
+      );
+    return rows[0]!.id;
+  };
+
+  /** Les deux plans, à la date demandée : la dotation et le cumul de l'exercice, et ses mois. */
+  const comparer = async (id: string, bien: Bien, at: string) => {
+    const attendu = sortieDuPlan(
+      computeAmortissement({ ...bien, currency: "TND", decimals: 3 }),
+      at,
+      3,
+    );
+    const { rows } = await s.admin.query<{
+      exercice: number;
+      mois: number;
+      dotation: string;
+      cumul: string;
+    }>(
+      `select exercice, mois, dotation::numeric(38,3)::text as dotation,
+              cumul::numeric(38,3)::text as cumul
+         from app.plan_d_amortissement_au($1, $2) order by exercice`,
+      [id, at],
+    );
+    const du = rows.find((r) => r.exercice === attendu.exercice);
+    assert.deepEqual(
+      {
+        mois: du?.mois ?? 0,
+        dotation: du?.dotation ?? "0.000",
+        cumul: rows.at(-1)?.cumul ?? "0.000",
+      },
+      { mois: attendu.mois, dotation: attendu.dotation, cumul: attendu.cumul },
+      `au ${at} : ${JSON.stringify(bien)}`,
+    );
+  };
+
+  it("au millime près, pour quatre-vingts biens et chaque fin d'exercice", async () => {
+    const au = tirage(20261229);
+    for (let n = 0; n < 80; n += 1) {
+      const dureeAnnees = 1 + au(12);
+      const depart = 2010 + au(8);
+      const mois = 1 + au(12);
+      const brute = 1000 + au(90_000_000);
+      const evenements = Array.from({ length: au(4) }, () => au(dureeAnnees * 12 + 6)).sort(
+        (a, b) => a - b,
+      );
+      const bien: Bien = {
+        method: au(3) === 0 ? "degressif" : "lineaire",
+        dureeAnnees,
+        coefficient: ["1", "1.5", "2", "2.5"][au(4)]!,
+        valeurBrute: (brute / 1000).toFixed(3),
+        valeurResiduelle: (au(3) === 0 ? au(Math.floor(brute / 5)) / 1000 : 0).toFixed(3),
+        miseEnService: jour(depart, mois, 1 + au(28)),
+        // Des pertes, et parfois une reprise.
+        depreciations: evenements.map((k, i) => ({
+          at: jour(depart + Math.floor((mois - 1 + k) / 12), ((mois - 1 + k) % 12) + 1, 28),
+          mouvement: (((i === 2 ? -1 : 1) * (1 + au(Math.floor(brute / 12)))) / 1000).toFixed(3),
+        })),
+      };
+      const id = await inscrire(bien);
+      for (let annee = depart; annee <= depart + dureeAnnees + 1; annee += 1)
+        await comparer(id, bien, jour(annee, 12, 31));
+      for (let k = 0; k < 4; k += 1)
+        await comparer(id, bien, jour(depart + 1 + au(dureeAnnees), 1 + au(12), 1 + au(28)));
+    }
+  });
+
+  it("au millime près quand une annuité tombe sur la moitié d'un millime", async () => {
+    for (const dureeAnnees of [3, 6, 7, 9, 11])
+      for (let millimes = 1000; millimes < 1040; millimes += 1) {
+        const bien: Bien = {
+          method: millimes % 2 ? "lineaire" : "degressif",
+          dureeAnnees,
+          coefficient: "1.5",
+          valeurBrute: (millimes / 1000).toFixed(3),
+          valeurResiduelle: "0",
+          miseEnService: "2020-07-01",
+          depreciations: [{ at: "2021-04-30", mouvement: "0.100" }],
+        };
+        const id = await inscrire(bien);
+        for (const annee of [2020, 2021, 2022]) await comparer(id, bien, jour(annee, 12, 31));
+      }
+  });
+});

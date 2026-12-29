@@ -25,6 +25,17 @@ export const AmortissementLigne = z.object({
   dotation: decimalString,
   cumul: decimalString,
   vnc: decimalString,
+  /**
+   * Ce dont la dotation est faite : une part, ou deux quand une dépréciation change le plan en
+   * cours d'exercice. Chaque part se répartit sur ses propres mois.
+   */
+  parts: z.array(
+    z.object({
+      from: isoDate,
+      months: z.number().int().min(1).max(12),
+      dotation: decimalString,
+    }),
+  ),
 });
 export type AmortissementLigne = z.infer<typeof AmortissementLigne>;
 

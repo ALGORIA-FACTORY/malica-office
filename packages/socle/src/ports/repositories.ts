@@ -3693,6 +3693,20 @@ export interface Cession {
   createdAt: string;
 }
 
+/** Les comptes d'un bien : ceux de sa catégorie, et ceux de sa sortie (null : rôle sans compte). */
+export interface ComptesDuBien {
+  immo: string;
+  amort: string;
+  dotation: string;
+  deprec: string;
+  deprecDotation: string;
+  deprecReprise: string;
+  charge: string | null;
+  produit: string | null;
+  debiteur: string | null;
+  tva: string | null;
+}
+
 export interface ImmoRepository {
   categories(packVersionId: string, locale?: string): Promise<ImmoCategory[]>;
   listAssets(tenantId: string): Promise<Asset[]>;
@@ -3734,6 +3748,8 @@ export interface ImmoRepository {
     note?: string | null;
   }): Promise<{ depreciationId: string; ecritureId: string }>;
   cessions(tenantId: string): Promise<Cession[]>;
+  /** Les comptes que ses écritures touchent, pour les montrer avant de comptabiliser. */
+  comptesDuBien(assetId: string, packVersionId: string): Promise<ComptesDuBien | null>;
   /**
    * Geste indivisible : dotation de l'exercice de sortie, écriture de sortie,
    * écriture du prix, sortie et état du bien (`immo_sortir`).

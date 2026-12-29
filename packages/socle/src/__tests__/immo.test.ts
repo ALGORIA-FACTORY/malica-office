@@ -91,6 +91,7 @@ describe("dépréciation et cession", () => {
       vnc: "9000.000",
       valeurRecouvrable: "7500.000",
       cumulAvant: "0.000",
+      vncSansDepreciation: "9000.000",
     });
     expect(dep.mouvement).toBe("1500.000");
     expect(dep.cumul_apres).toBe("1500.000");
@@ -104,6 +105,7 @@ describe("dépréciation et cession", () => {
       vnc: "7000.000",
       valeurRecouvrable: "9000.000",
       cumulAvant: "1500.000",
+      vncSansDepreciation: "8500.000",
     });
     expect(dep.mouvement).toBe("-1500.000");
     expect(dep.cumul_apres).toBe("0.000");
@@ -221,5 +223,139 @@ describe("la situation d'un bien pour un exercice", () => {
       vnc: "0.000",
     });
     expect(situationDuPlan(plan, 2025)).toBeNull();
+  });
+});
+
+describe("le plan après une dépréciation", () => {
+  // 12 000 sur 5 ans depuis le 1er janvier 2025 : 2 400 par an.
+  const bien = {
+    ...base,
+    dureeAnnees: 5,
+    method: "lineaire",
+    miseEnService: "2025-01-01",
+  } as const;
+  const origine = computeAmortissement(bien);
+  const constater = (
+    depreciations: Array<{ at: string; mouvement: string }>,
+    at: string,
+    recouvrable: string,
+  ) => {
+    const cumul = D_SOMME(depreciations.map((d) => d.mouvement));
+    return computeDepreciation({
+      currency: "TND",
+      decimals: 3,
+      at,
+      vnc: vncNette({
+        decimals: 3,
+        vncAmortie: sortieDuPlan(computeAmortissement({ ...bien, depreciations }), at, 3)
+          .vncAmortie,
+        cumulDepreciation: cumul,
+      }),
+      valeurRecouvrable: recouvrable,
+      cumulAvant: cumul,
+      vncSansDepreciation: sortieDuPlan(origine, at, 3).vncAmortie,
+    });
+  };
+  const perte = { at: "2027-03-31", mouvement: "1600.000" };
+  const revise = computeAmortissement({ ...bien, depreciations: [perte] });
+
+  it("mesure la perte sur la valeur nette du jour, amortissement de l'année compris", () => {
+    expect(constater([], "2027-03-31", "5000")).toMatchObject({
+      vnc: "6600.000",
+      mouvement: "1600.000",
+      cumul_apres: "1600.000",
+    });
+    // Le mois entamé compte : le 15 mars vaut le 31.
+    expect(constater([], "2027-03-15", "5000").vnc).toBe("6600.000");
+  });
+
+  it("répartit la valeur qui reste sur les mois qui restent, dans une seule dotation par exercice", () => {
+    expect(revise.lignes.map((l) => [l.exercice, l.dotation])).toEqual([
+      [2025, "2400.000"],
+      [2026, "2400.000"],
+      [2027, "1963.636"],
+      [2028, "1818.182"],
+      [2029, "1818.182"],
+    ]);
+    expect(revise.lignes[2]!.parts).toEqual([
+      { from: "2027-01-01", months: 3, dotation: "600.000" },
+      { from: "2027-04-01", months: 9, dotation: "1363.636" },
+    ]);
+    // Amortissements et dépréciation font la valeur du bien, pas plus.
+    expect(Number(revise.totals.dotations) + 1600).toBe(12000);
+  });
+
+  it("sort le bien au cumul du plan révisé", () => {
+    expect(sortieDuPlan(revise, "2028-06-30", 3)).toMatchObject({
+      mois: 6,
+      dotation: "909.091",
+      cumul: "7672.727",
+    });
+    // L'exercice même de la dépréciation : l'ancienne part entière, la nouvelle au prorata.
+    expect(sortieDuPlan(revise, "2027-10-15", 3)).toMatchObject({ mois: 10, dotation: "1660.606" });
+    expect(sortieDuPlan(revise, "2027-02-15", 3)).toMatchObject({ mois: 2, dotation: "400.000" });
+  });
+
+  it("plafonne la reprise à la valeur nette que le bien aurait eue sans dépréciation", () => {
+    expect(constater([perte], "2027-12-31", "4700").mouvement).toBe("-1063.636");
+    expect(constater([perte], "2027-12-31", "6000").mouvement).toBe("-1163.636");
+    const repris = computeAmortissement({
+      ...bien,
+      depreciations: [perte, { at: "2027-12-31", mouvement: "-1063.636" }],
+    });
+    expect(repris.lignes.slice(3).map((l) => l.dotation)).toEqual(["2350.000", "2350.000"]);
+  });
+
+  it("deux dépréciations le même mois ne comptent ce mois qu'une fois", () => {
+    const plan = computeAmortissement({
+      ...bien,
+      depreciations: [
+        { at: "2027-03-10", mouvement: "600.000" },
+        { at: "2027-03-31", mouvement: "1000.000" },
+      ],
+    });
+    expect(plan.lignes.map((l) => l.dotation)).toEqual(revise.lignes.map((l) => l.dotation));
+  });
+
+  it("un bien entièrement déprécié n'a plus rien à doter, et ce n'est pas une erreur", () => {
+    const plan = computeAmortissement({
+      ...bien,
+      depreciations: [{ at: "2026-12-31", mouvement: "7200.000" }],
+    });
+    expect(plan.lignes.map((l) => l.dotation)).toEqual(["2400.000", "2400.000"]);
+    expect(sortieDuPlan(plan, "2028-06-30", 3).cumul).toBe("4800.000");
+    // Constatée après la fin de la durée, une perte n'ouvre aucun plan.
+    expect(
+      computeAmortissement({
+        ...bien,
+        valeurResiduelle: "2000.000",
+        depreciations: [{ at: "2031-01-31", mouvement: "500.000" }],
+      }).totals.dotations,
+    ).toBe("10000.000");
+  });
+
+  it("garde le dégressif, son coefficient et sa bascule sur les mois qui restent", () => {
+    const plan = computeAmortissement({
+      ...bien,
+      method: "degressif",
+      coefficient: "2",
+      depreciations: [{ at: "2025-12-31", mouvement: "3200.000" }],
+    });
+    // 12 000 × 40 % = 4 800 ; restent 4 000 sur 48 mois, à 50 % puis en linéaire.
+    expect(plan.lignes.map((l) => l.dotation)).toEqual([
+      "4800.000",
+      "2000.000",
+      "1000.000",
+      "500.000",
+      "500.000",
+    ]);
+  });
+
+  it("le dernier exercice d'un bien entré en cours d'année s'arrête à la fin de sa durée", () => {
+    const tardif = computeAmortissement({ ...bien, dureeAnnees: 2, miseEnService: "2025-07-01" });
+    expect(tardif.lignes.at(-1)).toMatchObject({ months: 6, to: "2027-06-30" });
+    // Au 31 mars 2027, trois des six derniers mois : la moitié de la dernière dotation.
+    expect(sortieDuPlan(tardif, "2027-03-31", 3).dotation).toBe("1500.000");
+    expect(sortieDuPlan(tardif, "2027-09-30", 3).vncAmortie).toBe("0.000");
   });
 });

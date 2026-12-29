@@ -1056,7 +1056,11 @@ async function immobilisations(ctx: ContexteDesOutils, brut: unknown): Promise<R
     referentielDe(ctx),
     ctx.api.rpc<Bien[]>("immo", "listAssets", [ctx.tenantId]),
     ctx.api.rpc<Array<{ assetId: string; exercice: number }>>("immo", "dotations", [ctx.tenantId]),
-    ctx.api.rpc<Array<{ assetId: string; cumul: string }>>("immo", "depreciations", [ctx.tenantId]),
+    ctx.api.rpc<Array<{ assetId: string; at: string; mouvement: string }>>(
+      "immo",
+      "depreciations",
+      [ctx.tenantId],
+    ),
     ctx.api.rpc<
       Array<{ assetId: string; at: string; prix: string; resultat: string; motif: string }>
     >("immo", "cessions", [ctx.tenantId]),
@@ -1076,6 +1080,7 @@ async function immobilisations(ctx: ContexteDesOutils, brut: unknown): Promise<R
         valeurBrute: b.valeurBrute,
         valeurResiduelle: b.valeurResiduelle,
         miseEnService: b.miseEnService,
+        depreciations: depreciations.filter((d) => d.assetId === b.id),
       });
       return { b, calcule: true, s: situationDuPlan(plan, exercice) };
     } catch {
@@ -1110,7 +1115,10 @@ async function immobilisations(ctx: ContexteDesOutils, brut: unknown): Promise<R
             "Un bien au moins ne se calcule pas : il n'est pas dans l'amortissement ni dans la valeur nette.",
           ...lus.slice(0, BIENS_DETAILLES).map(({ b, s, calcule }) => {
             const constatee = dotations.some((d) => d.assetId === b.id && d.exercice === exercice);
-            const depreciation = depreciations.filter((d) => d.assetId === b.id).at(-1)?.cumul;
+            const depreciation = sommeDecimale(
+              depreciations.filter((d) => d.assetId === b.id).map((d) => d.mouvement),
+              ref.decimales(b.devise),
+            );
             const sortie = cessions.find((c) => c.assetId === b.id);
             return (
               `- ${b.label} : valeur d'origine ${ref.ecrire(b.valeurBrute, b.devise)}, en service le ${b.miseEnService}, ` +
@@ -1124,7 +1132,7 @@ async function immobilisations(ctx: ContexteDesOutils, brut: unknown): Promise<R
                     : s.ligne
                       ? `, amortissement ${exercice} ${ref.ecrire(s.ligne.dotation, b.devise)} (${constatee ? "déjà constaté dans les livres" : "prévu, pas encore constaté dans les livres"}), cumul ${ref.ecrire(s.cumul, b.devise)}, valeur nette ${ref.ecrire(s.vnc, b.devise)}`
                       : `, totalement amorti, valeur nette ${ref.ecrire(s.vnc, b.devise)}`) +
-              (depreciation && !estNul(depreciation)
+              (!estNul(depreciation)
                 ? `, dépréciation constatée ${ref.ecrire(depreciation, b.devise)}`
                 : "")
             );

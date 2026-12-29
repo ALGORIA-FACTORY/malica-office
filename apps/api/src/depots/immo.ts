@@ -18,6 +18,7 @@
  */
 
 import type { Requete } from "../db.ts";
+import { comptesDesRoles } from "../scan/reglement.ts";
 import { dec, enVigueur } from "./decimal.ts";
 
 export const immo = {
@@ -288,6 +289,42 @@ export const immo = {
       ecriturePrixId: (r["ecriture_prix_id"] as string | null) ?? null,
       createdAt: r["created_at"] as string,
     }));
+  },
+
+  /** Les comptes d'un bien, tels que ses portes les prennent (`compte_du_role`, sa catégorie). */
+  async comptesDuBien(db: Requete, assetId: string, packVersionId: string) {
+    const { rows } = await db.query<Record<string, string>>(
+      `select a.tenant_id, c.account_immo, c.account_amort, c.account_dotation, c.account_deprec,
+              c.account_deprec_dotation, c.account_deprec_reprise
+         from immo_assets_v a join ref_immo_categories_v c on c.id = a.category_id
+        where a.id = $1`,
+      [assetId],
+    );
+    const c = rows[0];
+    if (!c) return null;
+    const roles = await comptesDesRoles(
+      db,
+      c["tenant_id"]!,
+      [
+        "CHARGE_CESSION_IMMO",
+        "PRODUIT_CESSION_IMMO",
+        "DIVERS_DEBITEURS_CREDITEURS",
+        "TVA_COLLECTEE",
+      ],
+      packVersionId,
+    );
+    return {
+      immo: c["account_immo"]!,
+      amort: c["account_amort"]!,
+      dotation: c["account_dotation"]!,
+      deprec: c["account_deprec"]!,
+      deprecDotation: c["account_deprec_dotation"]!,
+      deprecReprise: c["account_deprec_reprise"]!,
+      charge: roles.get("CHARGE_CESSION_IMMO") ?? null,
+      produit: roles.get("PRODUIT_CESSION_IMMO") ?? null,
+      debiteur: roles.get("DIVERS_DEBITEURS_CREDITEURS") ?? null,
+      tva: roles.get("TVA_COLLECTEE") ?? null,
+    };
   },
 
   /**
