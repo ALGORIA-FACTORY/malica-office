@@ -344,3 +344,29 @@ describe("le relevé collé ne perd aucune ligne", () => {
     expect(new Set(cles).size).toBe(cles.length);
   });
 });
+
+describe("le mois ouvert reste ouvert", () => {
+  it("après la dernière validation du mois, le relevé que l'on vient de finir est toujours là", async () => {
+    let etat: BankStatementLine["status"] = "ouverte";
+    api.lignes.mockImplementation(async () => [ligne({ at: "2026-10-10", status: etat })]);
+    api.livre.mockResolvedValue([]);
+    api.inscrire.mockImplementation(async () => {
+      etat = "rapprochee";
+      return ["e2"];
+    });
+    monter();
+    const mois = () =>
+      screen.getByRole<HTMLSelectElement>("combobox", { name: /pme\.tva\.period/u });
+    await screen.findByText("PRLV LOYER");
+    expect(mois().value).toBe("2026-10");
+    fireEvent.click(screen.getByRole("button", { name: /^cab\.banque\.valider :/u }));
+    await waitFor(() => expect(api.inscrire).toHaveBeenCalled());
+    await waitFor(() => expect(api.lignes.mock.calls.length).toBeGreaterThan(1));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /^cab\.banque\.valider :/u })).toBeNull(),
+    );
+    await lu();
+    expect(mois().value).toBe("2026-10");
+    expect(screen.queryByText("PRLV LOYER")).toBeTruthy();
+  });
+});
