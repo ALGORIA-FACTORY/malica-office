@@ -16,7 +16,13 @@ import { after, describe, it } from "node:test";
 import pg from "pg";
 import { matriculeDEssai, ADRESSE_D_ESSAI } from "../matricule-d-essai.ts";
 import { personnesDEssai } from "../personne-d-essai.ts";
-import { payerEnLigne } from "./decor-de-facture.ts";
+import {
+  decor,
+  ouvrirLePerimetrePme,
+  passerEtPayer,
+  payerEnLigne,
+  souscrireLAnnee,
+} from "./decor-de-facture.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
@@ -220,6 +226,45 @@ describe("l'abonnement annuel", { skip: !ADMIN }, () => {
         [s.licence, jour],
       );
       assert.equal(due[0]!.d, null, "l'année couvre ce jour-là");
+    });
+  });
+
+  /** Le premier mois payé, puis l'année par-dessus, le même jour : le mois payé se déduit. */
+  async function uneAnneePayee(db: pg.PoolClient) {
+    const d = await decor(db, "solo");
+    await ouvrirLePerimetrePme(db, d);
+    await passerEtPayer(db, d.jour);
+    const paiement = await souscrireLAnnee(db, d);
+    const { rows: f } = await db.query<{ id: string }>(
+      `select facture_id as id from facturation.periodes_payees
+        where licence_id = $1 and annuelle order by cree_le desc limit 1`,
+      [d.licence],
+    );
+    return { d, paiement, facture: f[0]!.id };
+  }
+
+  const lAnneeEnCours = (db: pg.PoolClient, d: { titulaire: string; tenant: string }) =>
+    sous(db, d.titulaire, async () => {
+      const { rows } = await db.query<{
+        r: { en_cours: { ttc: string; du: string; au: string } | null } | null;
+      }>("select public.mon_annuel($1) as r", [d.tenant]);
+      return rows[0]!.r?.en_cours ?? null;
+    });
+
+  it("souscrite en cours de mois payé, l'année en cours dit le TTC payé, déduction faite", async () => {
+    await aBlanc(async (db) => {
+      const { d, paiement } = await uneAnneePayee(db);
+      const { rows } = await db.query<{ paye: string; deduit: string }>(
+        `select p.montant_ttc::text as paye,
+                (select pp.deduction_ht::text from facturation.periodes_payees pp
+                  where pp.licence_id = p.licence_id and pp.annuelle) as deduit
+           from facturation.paiements_en_ligne p where p.id = $1`,
+        [paiement],
+      );
+      assert.ok(Number(rows[0]!.deduit) > 0, "le mois déjà payé s'est déduit");
+      const enCours = await lAnneeEnCours(db, d);
+      assert.ok(enCours, "l'année court");
+      assert.equal(Number(enCours.ttc), Number(rows[0]!.paye), "ce que le client a payé");
     });
   });
 
