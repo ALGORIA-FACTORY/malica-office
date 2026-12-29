@@ -22,6 +22,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const appels = vi.hoisted(() => ({
   encaisser: vi.fn((_: unknown) => new Promise<never>(() => undefined)),
+  pdf: vi.fn((_: unknown) => undefined),
   enregistrer: vi.fn(async (_: Blob, nom: string) => ({ chemin: nom })),
   avoir: vi.fn((_: unknown) => new Promise<never>(() => undefined)),
   emettre: vi.fn((_: unknown) => new Promise<never>(() => undefined)),
@@ -38,10 +39,10 @@ vi.mock("@/i18n", () => ({
   }),
 }));
 vi.mock("@/capabilities/facture-pdf", () => ({
-  rendreFactureEnPdf: async (f: { fichier: string }) => ({
-    blob: new Blob(["%PDF"]),
-    name: f.fichier,
-  }),
+  rendreFactureEnPdf: async (f: { fichier: string }) => {
+    appels.pdf(f);
+    return { blob: new Blob(["%PDF"]), name: f.fichier };
+  },
 }));
 vi.mock("@/capabilities/enregistrer-un-fichier", () => ({
   enregistrerUnFichier: appels.enregistrer,
@@ -130,14 +131,28 @@ function noteDuMonde(): FactureHonorairesDossier {
   if (monde.statut === "brouillon")
     return { ...FACTURE, statut: "brouillon", numero: null, emiseLe: null, lignes: [LIGNE] };
   if (monde.statut === "avoir")
-    return { ...FACTURE, numero: "H-2026-0008", avoirDe: "f0", totalTtc: "-849.470" };
+    return {
+      ...FACTURE,
+      numero: "H-2026-0008",
+      emiseLe: "2026-12-20",
+      avoirDe: "f0",
+      totalTtc: "-849.470",
+    };
   return FACTURE;
 }
+
+/** La note que l'avoir annule, telle que la même porte la rend. */
+const ANNULEE: FactureHonorairesDossier = {
+  ...FACTURE,
+  id: "f0",
+  statut: "annulee",
+  annuleeLe: "2026-12-20",
+};
 
 const Page = (Route as unknown as { options: { component: () => ReactNode } }).options.component;
 
 function rendre() {
-  appels.facture.mockImplementation(async () => noteDuMonde());
+  appels.facture.mockImplementation(async (id) => (id === "f0" ? ANNULEE : noteDuMonde()));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -276,5 +291,25 @@ describe("un geste définitif sur un brouillon se confirme", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("un avoir nomme la note qu'il annule", () => {
+  it("le PDF porte son numéro et sa date", async () => {
+    monde.statut = "avoir";
+    rendre();
+    fireEvent.click(await screen.findByText("cab.hono.facture.pdf"));
+    await waitFor(() => expect(appels.pdf).toHaveBeenCalledTimes(1));
+    const imprime = JSON.stringify(appels.pdf.mock.calls[0]![0]);
+    expect(imprime).toContain("H-2026-0008");
+    expect(imprime).toContain(ANNULEE.numero);
+    expect(imprime).toContain("03/12/2026");
+  });
+
+  it("l'écran porte son numéro", async () => {
+    monde.statut = "avoir";
+    rendre();
+    await screen.findByText("H-2026-0008");
+    await waitFor(() => expect(document.body.textContent).toContain(ANNULEE.numero));
   });
 });
