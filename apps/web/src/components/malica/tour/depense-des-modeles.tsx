@@ -32,7 +32,7 @@ import { Squelette, Tableau } from "./ui";
 
 export function LaDepenseDuMois() {
   const { t, locale } = useI18n();
-  const { data } = useQuery({
+  const { data, isPending } = useQuery({
     queryKey: ["tour-depense-ia"],
     queryFn: () => office().tour.depenseIaDuMois(),
   });
@@ -54,7 +54,7 @@ export function LaDepenseDuMois() {
           </p>
         ) : null}
       </div>
-      {!data ? <Squelette lignes={3} /> : null}
+      {isPending ? <Squelette lignes={3} /> : null}
       {part !== null ? (
         <div
           role="meter"

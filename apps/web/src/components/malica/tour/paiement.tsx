@@ -114,7 +114,7 @@ export function ReglerLePaiement() {
         <button
           type="button"
           className={BOUTON}
-          disabled={regler.isPending || motif.trim() === ""}
+          disabled={regler.isPending || !reglage.isSuccess || !choisi || motif.trim() === ""}
           onClick={() => regler.mutate()}
         >
           {t("tour.enregistrer")}

@@ -467,7 +467,7 @@ function SeuilsDe({ organisation }: { organisation: string }) {
     onError: echec,
     onSettled: () => seuils.refetch(),
   });
-  if (!seuils.data) return <Squelette lignes={3} />;
+  if (!seuils.data) return seuils.isPending ? <Squelette lignes={3} /> : null;
   return (
     <form
       className={CARTE}

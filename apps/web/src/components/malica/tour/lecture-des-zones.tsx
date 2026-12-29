@@ -68,7 +68,8 @@ export function LaLectureDesZones() {
           </li>
         ))}
       </ul>
-      <BrancherUnFournisseur fournisseurs={etat.data?.fournisseurs ?? []} />
+      {/* Un code connu se préremplit : sans la liste lue, on écraserait un réglage sans le voir. */}
+      {etat.data ? <BrancherUnFournisseur fournisseurs={etat.data.fournisseurs} /> : null}
       <h3 className="pt-2 text-[13px] font-semibold">{t("tour.zones.pannes")}</h3>
       {etat.data && etat.data.pannes.length === 0 ? (
         <p className={TEXTE}>{t("tour.zones.aucunePanne")}</p>

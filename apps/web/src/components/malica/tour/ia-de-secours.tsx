@@ -51,12 +51,12 @@ const limiteValide = (s: Saisie) =>
 
 export function LesIaDeSecours() {
   const { t } = useI18n();
-  const { data } = useQuery({ queryKey: CLE, queryFn: () => office().tour.secours() });
+  const { data, isPending } = useQuery({ queryKey: CLE, queryFn: () => office().tour.secours() });
   return (
     <section className={CARTE} data-ia-de-secours>
       <h2 className={TITRE}>{t("tour.secours.titre")}</h2>
       <p className={TEXTE}>{t("tour.secours.aide")}</p>
-      {data ? <LeReglage etat={data} /> : <Squelette lignes={6} />}
+      {data ? <LeReglage etat={data} /> : isPending ? <Squelette lignes={6} /> : null}
     </section>
   );
 }

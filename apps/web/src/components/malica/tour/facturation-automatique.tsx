@@ -216,7 +216,9 @@ function UnPerimetre({
       <h4 className={`${TITRE} mt-4`}>
         {dernier
           ? t("tour.facturation.dernier", { date: date(dernier.passee_le) })
-          : t("tour.facturation.dernier.aucun")}
+          : charge
+            ? t("tour.facturation.dernier.aucun")
+            : null}
       </h4>
       {dernier ? (
         <>

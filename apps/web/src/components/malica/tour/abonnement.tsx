@@ -27,13 +27,14 @@ export function ReglerLAbonnement() {
     queryKey: ["tour-abonnement"],
     queryFn: () => office().tour.reglageAbonnement(),
   });
-  const [report, setReport] = useState<0 | 1>(1);
-  const [annuel, setAnnuel] = useState(true);
-  const [offerts, setOfferts] = useState("2");
-  const [essai, setEssai] = useState("0");
-  const [delai, setDelai] = useState("14");
-  const [blocage, setBlocage] = useState("14");
-  const [suspension, setSuspension] = useState("30");
+  // Rien n'est proposé avant d'être lu : un réglage que la base ne porte pas encore se saisit.
+  const [report, setReport] = useState<0 | 1 | null>(null);
+  const [annuel, setAnnuel] = useState<boolean | null>(null);
+  const [offerts, setOfferts] = useState("");
+  const [essai, setEssai] = useState("");
+  const [delai, setDelai] = useState("");
+  const [blocage, setBlocage] = useState("");
+  const [suspension, setSuspension] = useState("");
   const [motif, setMotif] = useState("");
 
   useEffect(() => {
@@ -43,7 +44,7 @@ export function ReglerLAbonnement() {
     setOfferts(String(reglage.data.annuel_mois_offerts));
     setEssai(String(reglage.data.essai_jours));
     setDelai(String(reglage.data.renouvellement_delai_jours));
-    // Sans réglage encore, la base ne rend rien : le champ garde son point de départ.
+    // Sans réglage encore, la base ne rend rien : le champ reste à remplir.
     if (reglage.data.releve_blocage_jours != null)
       setBlocage(String(reglage.data.releve_blocage_jours));
     if (reglage.data.releve_suspension_jours != null)
@@ -68,10 +69,10 @@ export function ReglerLAbonnement() {
     nSuspension <= 180;
 
   const regler = useMutation({
-    mutationFn: () =>
+    mutationFn: (choix: { report: 0 | 1; annuel: boolean }) =>
       office().tour.reglerAbonnement(
-        report,
-        annuel,
+        choix.report,
+        choix.annuel,
         nOfferts,
         nEssai,
         nDelai,
@@ -105,108 +106,115 @@ export function ReglerLAbonnement() {
           )}
         </p>
       ) : null}
-      <div className="mt-2 flex flex-col gap-2">
-        <select
-          value={report}
-          onChange={(e) => setReport(e.target.value === "1" ? 1 : 0)}
-          aria-label={t("tour.abonnement.report")}
-          className={CHAMP}
-        >
-          <option value="1">{t("tour.abonnement.report.un")}</option>
-          <option value="0">{t("tour.abonnement.report.aucun")}</option>
-        </select>
-        <p className={TEXTE}>{t("tour.abonnement.annuel.aide")}</p>
-        <select
-          value={annuel ? "1" : "0"}
-          onChange={(e) => setAnnuel(e.target.value === "1")}
-          aria-label={t("tour.abonnement.annuel")}
-          className={CHAMP}
-        >
-          <option value="1">{t("tour.abonnement.annuel.ouvert")}</option>
-          <option value="0">{t("tour.abonnement.annuel.ferme")}</option>
-        </select>
-        <label className={TEXTE}>
-          {t("tour.abonnement.annuel.offerts")}
+      {reglage.isPending ? <p className={TEXTE}>{t("common.loading")}</p> : null}
+      {reglage.isSuccess ? (
+        <div className="mt-2 flex flex-col gap-2">
+          <select
+            value={report ?? ""}
+            onChange={(e) => setReport(e.target.value === "1" ? 1 : 0)}
+            aria-label={t("tour.abonnement.report")}
+            className={CHAMP}
+          >
+            {report === null ? <option value="" disabled /> : null}
+            <option value="1">{t("tour.abonnement.report.un")}</option>
+            <option value="0">{t("tour.abonnement.report.aucun")}</option>
+          </select>
+          <p className={TEXTE}>{t("tour.abonnement.annuel.aide")}</p>
+          <select
+            value={annuel === null ? "" : annuel ? "1" : "0"}
+            onChange={(e) => setAnnuel(e.target.value === "1")}
+            aria-label={t("tour.abonnement.annuel")}
+            className={CHAMP}
+          >
+            {annuel === null ? <option value="" disabled /> : null}
+            <option value="1">{t("tour.abonnement.annuel.ouvert")}</option>
+            <option value="0">{t("tour.abonnement.annuel.ferme")}</option>
+          </select>
+          <label className={TEXTE}>
+            {t("tour.abonnement.annuel.offerts")}
+            <input
+              value={offerts}
+              onChange={(e) => setOfferts(e.target.value)}
+              inputMode="numeric"
+              aria-label={t("tour.abonnement.annuel.offerts")}
+              className={`${CHAMP} mt-1 w-full`}
+            />
+          </label>
+          {!offertsValide ? (
+            <p className={ALERTE}>{t("tour.abonnement.annuel.offerts.borne")}</p>
+          ) : null}
+          <p className={TEXTE}>{t("tour.abonnement.essai.aide")}</p>
+          <label className={TEXTE}>
+            {t("tour.abonnement.essai")}
+            <input
+              value={essai}
+              onChange={(e) => setEssai(e.target.value)}
+              inputMode="numeric"
+              aria-label={t("tour.abonnement.essai")}
+              className={`${CHAMP} mt-1 w-full`}
+            />
+          </label>
+          {!essaiValide ? <p className={ALERTE}>{t("tour.abonnement.essai.borne")}</p> : null}
+          <p className={TEXTE}>{t("tour.abonnement.delai.aide")}</p>
+          <label className={TEXTE}>
+            {t("tour.abonnement.delai")}
+            <input
+              value={delai}
+              onChange={(e) => setDelai(e.target.value)}
+              inputMode="numeric"
+              aria-label={t("tour.abonnement.delai")}
+              className={`${CHAMP} mt-1 w-full`}
+            />
+          </label>
+          {!delaiValide ? <p className={ALERTE}>{t("tour.abonnement.delai.borne")}</p> : null}
+          <p className={TEXTE}>{t("tour.abonnement.releve.aide")}</p>
+          <label className={TEXTE}>
+            {t("tour.abonnement.releve.blocage")}
+            <input
+              value={blocage}
+              onChange={(e) => setBlocage(e.target.value)}
+              inputMode="numeric"
+              aria-label={t("tour.abonnement.releve.blocage")}
+              className={`${CHAMP} mt-1 w-full`}
+            />
+          </label>
+          <label className={TEXTE}>
+            {t("tour.abonnement.releve.suspension")}
+            <input
+              value={suspension}
+              onChange={(e) => setSuspension(e.target.value)}
+              inputMode="numeric"
+              aria-label={t("tour.abonnement.releve.suspension")}
+              className={`${CHAMP} mt-1 w-full`}
+            />
+          </label>
+          {!releveValide ? <p className={ALERTE}>{t("tour.abonnement.releve.borne")}</p> : null}
           <input
-            value={offerts}
-            onChange={(e) => setOfferts(e.target.value)}
-            inputMode="numeric"
-            aria-label={t("tour.abonnement.annuel.offerts")}
-            className={`${CHAMP} mt-1 w-full`}
+            value={motif}
+            onChange={(e) => setMotif(e.target.value)}
+            placeholder={t("common.motif")}
+            aria-label={t("common.motif")}
+            className={CHAMP}
           />
-        </label>
-        {!offertsValide ? (
-          <p className={ALERTE}>{t("tour.abonnement.annuel.offerts.borne")}</p>
-        ) : null}
-        <p className={TEXTE}>{t("tour.abonnement.essai.aide")}</p>
-        <label className={TEXTE}>
-          {t("tour.abonnement.essai")}
-          <input
-            value={essai}
-            onChange={(e) => setEssai(e.target.value)}
-            inputMode="numeric"
-            aria-label={t("tour.abonnement.essai")}
-            className={`${CHAMP} mt-1 w-full`}
-          />
-        </label>
-        {!essaiValide ? <p className={ALERTE}>{t("tour.abonnement.essai.borne")}</p> : null}
-        <p className={TEXTE}>{t("tour.abonnement.delai.aide")}</p>
-        <label className={TEXTE}>
-          {t("tour.abonnement.delai")}
-          <input
-            value={delai}
-            onChange={(e) => setDelai(e.target.value)}
-            inputMode="numeric"
-            aria-label={t("tour.abonnement.delai")}
-            className={`${CHAMP} mt-1 w-full`}
-          />
-        </label>
-        {!delaiValide ? <p className={ALERTE}>{t("tour.abonnement.delai.borne")}</p> : null}
-        <p className={TEXTE}>{t("tour.abonnement.releve.aide")}</p>
-        <label className={TEXTE}>
-          {t("tour.abonnement.releve.blocage")}
-          <input
-            value={blocage}
-            onChange={(e) => setBlocage(e.target.value)}
-            inputMode="numeric"
-            aria-label={t("tour.abonnement.releve.blocage")}
-            className={`${CHAMP} mt-1 w-full`}
-          />
-        </label>
-        <label className={TEXTE}>
-          {t("tour.abonnement.releve.suspension")}
-          <input
-            value={suspension}
-            onChange={(e) => setSuspension(e.target.value)}
-            inputMode="numeric"
-            aria-label={t("tour.abonnement.releve.suspension")}
-            className={`${CHAMP} mt-1 w-full`}
-          />
-        </label>
-        {!releveValide ? <p className={ALERTE}>{t("tour.abonnement.releve.borne")}</p> : null}
-        <input
-          value={motif}
-          onChange={(e) => setMotif(e.target.value)}
-          placeholder={t("common.motif")}
-          aria-label={t("common.motif")}
-          className={CHAMP}
-        />
-        <button
-          type="button"
-          className={BOUTON}
-          disabled={
-            regler.isPending ||
-            motif.trim() === "" ||
-            !offertsValide ||
-            !essaiValide ||
-            !delaiValide ||
-            !releveValide
-          }
-          onClick={() => regler.mutate()}
-        >
-          {t("tour.enregistrer")}
-        </button>
-      </div>
+          <button
+            type="button"
+            className={BOUTON}
+            disabled={
+              regler.isPending ||
+              report === null ||
+              annuel === null ||
+              motif.trim() === "" ||
+              !offertsValide ||
+              !essaiValide ||
+              !delaiValide ||
+              !releveValide
+            }
+            onClick={() => report !== null && annuel !== null && regler.mutate({ report, annuel })}
+          >
+            {t("tour.enregistrer")}
+          </button>
+        </div>
+      ) : null}
       {retour ? (
         <p className={classe} role={role}>
           {retour}

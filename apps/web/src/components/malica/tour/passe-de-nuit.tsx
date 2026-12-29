@@ -215,7 +215,7 @@ export function LaPasseDeNuit() {
           <button
             type="button"
             className={BOUTON}
-            disabled={regler.isPending || motif.trim() === "" || !valide}
+            disabled={regler.isPending || !reglage.isSuccess || motif.trim() === "" || !valide}
             onClick={() => regler.mutate()}
           >
             {t("tour.enregistrer")}
@@ -229,7 +229,8 @@ export function LaPasseDeNuit() {
       ) : null}
 
       <h3 className={`${TITRE} mt-4`}>{t("tour.nuit.passages")}</h3>
-      {(bilan.data?.passages ?? []).length === 0 ? (
+      {bilan.isPending ? <p className={TEXTE}>{t("common.loading")}</p> : null}
+      {bilan.isSuccess && bilan.data.passages.length === 0 ? (
         <p className={TEXTE}>{t("tour.nuit.passages.vide")}</p>
       ) : (
         <ul className="grid gap-1">
@@ -378,9 +379,9 @@ export function LeCompteDeService() {
         </>
       ) : reglage.isPending ? (
         <p className={TEXTE}>{t("common.loading")}</p>
-      ) : (
+      ) : reglage.isSuccess ? (
         <p className={TEXTE}>{t("tour.compte.aucun")}</p>
-      )}
+      ) : null}
       {retour ? (
         <p className={classe} role={role}>
           {retour}

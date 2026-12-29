@@ -114,7 +114,13 @@ function LaGrilleProposee() {
     onError: echec,
   });
 
-  if (!grille) return null;
+  if (!grille)
+    return (
+      <div className={CARTE}>
+        <h2 className={TITRE}>{t("tour.grille")}</h2>
+        {enVigueur.isPending ? <p className={TEXTE}>{t("common.loading")}</p> : null}
+      </div>
+    );
 
   const changerOffre = (i: number, cle: string, valeur: string | boolean | null) => {
     const g = structuredClone(grille);

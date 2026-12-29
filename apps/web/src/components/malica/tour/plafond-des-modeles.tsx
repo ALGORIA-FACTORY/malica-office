@@ -66,7 +66,9 @@ export function ReglerLePlafondIa() {
             className={`${CHAMP} mt-1 w-full`}
           />
         </label>
-        {lu === null ? <p className={ALERTE}>{t("tour.ia.plafond.borne")}</p> : null}
+        {reglage.isSuccess && lu === null ? (
+          <p className={ALERTE}>{t("tour.ia.plafond.borne")}</p>
+        ) : null}
         <input
           value={motif}
           onChange={(e) => setMotif(e.target.value)}
@@ -77,7 +79,7 @@ export function ReglerLePlafondIa() {
         <button
           type="button"
           className={BOUTON}
-          disabled={regler.isPending || motif.trim() === "" || lu === null}
+          disabled={regler.isPending || !reglage.isSuccess || motif.trim() === "" || lu === null}
           onClick={() => regler.mutate()}
         >
           {t("tour.enregistrer")}
