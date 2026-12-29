@@ -3,10 +3,11 @@ import { useEffect, useState } from "react";
 
 import type { FournisseurIa, MaillonDesZones } from "@malica/socle/ports/repositories";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n, type MessageKey } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 
-import { BOUTON, CARTE, CHAMP, TEXTE, TITRE, ltr, useRetour } from "./commun";
+import { BOUTON, CARTE, CHAMP, TEXTE, TITRE, OU, ltr, useRetour } from "./commun";
 import { MaillonReglable } from "./maillon-reglable";
 
 /**
@@ -45,6 +46,7 @@ export function LaLectureDesZones() {
     <div className={CARTE} data-lecture-des-zones>
       <h2 className={TITRE}>{t("tour.zones")}</h2>
       <p className={TEXTE}>{t("tour.zones.aide")}</p>
+      <LectureEnEchec lectures={[etat]} ou={`${OU}/lecture-des-zones`} />
       {(etat.data?.maillons ?? []).map((m) => (
         <UnMaillon key={m.rang} maillon={m} modeles={etat.data?.modeles ?? []} />
       ))}

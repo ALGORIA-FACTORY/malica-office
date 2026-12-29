@@ -11,10 +11,11 @@ import type { AccesTotalEnVigueur } from "@malica/socle/ports/repositories";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 
-import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
+import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, OU, useRetour } from "./commun";
 
 const CLE = ["tour-acces-total"] as const;
 
@@ -48,6 +49,7 @@ export function LAccesTotal() {
     <div className={CARTE} data-acces-total>
       <h2 className={TITRE}>{t("tour.menu.acces")}</h2>
       <p className={TEXTE}>{t("tour.acces.aide")}</p>
+      <LectureEnEchec lectures={[liste]} ou={`${OU}/acces-total`} />
       {liste.isPending ? <p className={TEXTE}>{t("common.loading")}</p> : null}
       {liste.isSuccess && liste.data.length === 0 ? (
         <p className={TEXTE} data-aucun>

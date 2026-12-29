@@ -11,6 +11,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n, type MessageKey } from "@/i18n";
 import { montant, montantEtDevise, quantite } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
@@ -29,6 +30,7 @@ import {
   SECONDAIRE,
   TEXTE,
   TITRE,
+  OU,
   dateLisible,
   ltr,
   useRetour,
@@ -107,11 +109,7 @@ export function LaFiscaliteEnVigueur() {
     <div className={CARTE} data-fiscalite-vigueur>
       <h2 className={TITRE}>{t("tour.fiscalite.vigueur.titre")}</h2>
       <p className={TEXTE}>{t("tour.fiscalite.vigueur.aide")}</p>
-      {releve.isError ? (
-        <p className={ALERTE} role="alert">
-          {t("common.error")}
-        </p>
-      ) : null}
+      <LectureEnEchec lectures={[releve]} ou={`${OU}/fiscalite`} />
       {d && vigueur ? (
         <>
           <p className={TEXTE}>
@@ -422,6 +420,7 @@ export function ControlerLaFiscalite() {
     <div className={CARTE} data-fiscalite-controle>
       <h2 className={TITRE}>{t("tour.fiscalite.controle.titre")}</h2>
       <p className={TEXTE}>{t("tour.fiscalite.controle.aide")}</p>
+      <LectureEnEchec lectures={[releve]} ou={`${OU}/fiscalite`} />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Champ
           libelle={t("tour.fiscalite.controle.du")}
@@ -552,6 +551,7 @@ export function LeJournalDeLaFiscalite() {
   return (
     <div className={CARTE} data-fiscalite-journal>
       <h2 className={TITRE}>{t("tour.fiscalite.journal.titre")}</h2>
+      <LectureEnEchec lectures={[releve]} ou={`${OU}/fiscalite`} />
       {releve.isSuccess && journal.length === 0 ? (
         <p className={TEXTE} role="status">
           {t("tour.fiscalite.journal.aucun")}

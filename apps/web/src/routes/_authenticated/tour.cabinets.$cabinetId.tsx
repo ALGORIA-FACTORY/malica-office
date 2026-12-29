@@ -13,6 +13,7 @@ import { ArrowLeft } from "lucide-react";
 import { useMemo } from "react";
 
 import { AbonnementsDuCabinet } from "@/components/malica/abonnements-du-cabinet";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { SurfaceComptabilite } from "@/components/malica/surface-comptabilite";
 import { dateCourte, useClientsDeLaTour } from "@/components/malica/tour/donnees";
 import { TableDesPme } from "@/components/malica/tour/table-des-pme";
@@ -27,7 +28,6 @@ import {
 import { useNomDeLaPeriode } from "@/hooks/use-nom-de-la-piece";
 import { useI18n } from "@/i18n";
 import { cabinetsEtLeursPme, etatDuCabinet, offresEnUneLigne } from "@/lib/clients-de-la-tour";
-import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { montant } from "@/lib/lisible";
 import { ETAT_DE_FACTURE } from "@/lib/paiement";
 import { cn } from "@/lib/utils";
@@ -84,12 +84,7 @@ function UnCabinet() {
   );
 
   if (clients.isPending) return <Squelette />;
-  if (clients.isError)
-    return (
-      <p role="alert" className="text-[13px] text-etat-stop">
-        {texteDeLErreur(clients.error, OU, t("common.error"))}
-      </p>
-    );
+  if (clients.isError) return <LectureEnEchec lectures={[clients]} ou={OU} />;
   if (!fiche)
     return (
       <div className="space-y-4">
@@ -252,9 +247,7 @@ function Abonnements({ fiche }: { fiche: Fiche }) {
         {factures.isPending ? (
           <Squelette lignes={3} />
         ) : factures.isError ? (
-          <p role="alert" className="text-[13px] text-etat-stop">
-            {texteDeLErreur(factures.error, OU, t("common.error"))}
-          </p>
+          <LectureEnEchec lectures={[factures]} ou={OU} />
         ) : (factures.data ?? []).length === 0 ? (
           <Vide titre={t("cab.abo.factures.vide")} texte={t("tour.cabinet.factures.vide")} />
         ) : (

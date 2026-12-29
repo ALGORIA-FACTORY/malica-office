@@ -12,6 +12,7 @@ import { useCallback, useMemo, useState } from "react";
 
 import type { PmeDeLaTour } from "@malica/socle/ports/repositories";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { PanneauDAvantage } from "@/components/malica/tour/avantage";
 import { FicheDeLaPme } from "@/components/malica/tour/fiche-pme";
 import { useClientsDeLaTour } from "@/components/malica/tour/donnees";
@@ -35,7 +36,6 @@ import {
   pmeRetenues,
   type FiltrePme,
 } from "@/lib/clients-de-la-tour";
-import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { cn } from "@/lib/utils";
 
 interface Recherche {
@@ -111,11 +111,7 @@ function LesPmeDeLaTour() {
     <div data-tour-pme className={cn("space-y-6", choisies.length > 0 && "pb-20")}>
       <EnTeteDeLaTour surtitre={t("tour.menu.clients")} titre={t("tour.menu.pme")} />
 
-      {clients.isError ? (
-        <p role="alert" className="text-[13px] text-etat-stop">
-          {texteDeLErreur(clients.error, "routes/_authenticated/tour.pme", t("common.error"))}
-        </p>
-      ) : null}
+      <LectureEnEchec lectures={[clients]} ou="routes/_authenticated/tour.pme" />
 
       {echoue ? null : (
         <BandeauDeChiffres

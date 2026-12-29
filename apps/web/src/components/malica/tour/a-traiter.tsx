@@ -14,6 +14,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n, type MessageKey } from "@/i18n";
 import { jourOuInstant, montant, montantEtDevise } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
@@ -25,13 +26,13 @@ import type { CleDeSection } from "./cles-des-sections";
 import { CLE_DU_COMPTEUR } from "./compteur-a-traiter";
 import { CLE_LICENCES } from "./donnees";
 import {
-  ALERTE,
   BOUTON,
   CARTE,
   CHAMP,
   SECONDAIRE,
   TEXTE,
   TITRE,
+  OU,
   useRetour,
   montantTape,
 } from "./commun";
@@ -371,11 +372,7 @@ export function LesChosesATraiter() {
     <div className={CARTE} data-a-traiter>
       <h2 className={TITRE}>{t("tour.atraiter.titre")}</h2>
       <p className={TEXTE}>{t("tour.atraiter.aide")}</p>
-      {liste.isError ? (
-        <p className={ALERTE} role="alert">
-          {t("common.error")}
-        </p>
-      ) : null}
+      <LectureEnEchec lectures={[liste]} ou={`${OU}/a-traiter`} />
       {liste.isSuccess && lignes.length === 0 ? (
         <p className={TEXTE} role="status">
           {t("tour.atraiter.aucun")}

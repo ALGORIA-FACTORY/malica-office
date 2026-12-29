@@ -10,6 +10,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useI18n } from "@/i18n";
 import { montant, quantite } from "@/lib/lisible";
@@ -17,7 +18,18 @@ import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 import type { EtatDesSecours, IaDeSecours } from "@malica/socle/ports/repositories";
 
-import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, ltr, useRetour, montantTape } from "./commun";
+import {
+  ALERTE,
+  BOUTON,
+  CARTE,
+  CHAMP,
+  TEXTE,
+  TITRE,
+  OU,
+  ltr,
+  useRetour,
+  montantTape,
+} from "./commun";
 import { Squelette } from "./ui";
 
 const CLE = ["tour-secours"] as const;
@@ -51,11 +63,13 @@ const limiteValide = (s: Saisie) =>
 
 export function LesIaDeSecours() {
   const { t } = useI18n();
-  const { data, isPending } = useQuery({ queryKey: CLE, queryFn: () => office().tour.secours() });
+  const secours = useQuery({ queryKey: CLE, queryFn: () => office().tour.secours() });
+  const { data, isPending } = secours;
   return (
     <section className={CARTE} data-ia-de-secours>
       <h2 className={TITRE}>{t("tour.secours.titre")}</h2>
       <p className={TEXTE}>{t("tour.secours.aide")}</p>
+      <LectureEnEchec lectures={[secours]} ou={`${OU}/ia-de-secours`} />
       {data ? <LeReglage etat={data} /> : isPending ? <Squelette lignes={6} /> : null}
     </section>
   );

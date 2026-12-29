@@ -2,13 +2,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 import { Fleche } from "@/components/malica/fleche";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useNomDeLaPeriode } from "@/hooks/use-nom-de-la-piece";
 import { useI18n } from "@/i18n";
-import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { dateEnChiffres } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 
-import { ALERTE, BOUTON, CARTE, CHAMP, OU, TEXTE, TITRE, useRetour } from "./commun";
+import { BOUTON, CARTE, CHAMP, OU, TEXTE, TITRE, useRetour } from "./commun";
 
 /** Le nom d'un jour ISO (1 = lundi), dans la langue du lecteur. Le 1er janvier 2024 est un lundi. */
 function nomDuJour(isodow: number, locale: string): string {
@@ -137,9 +137,7 @@ export function LeCalendrierFiscal() {
         ))}
       </select>
 
-      {calendrier.isError ? (
-        <p className={ALERTE}>{texteDeLErreur(calendrier.error, OU, t("common.error"))}</p>
-      ) : null}
+      <LectureEnEchec lectures={[juridictions, calendrier]} ou={`${OU}/calendrier-fiscal`} />
       {c ? (
         <>
           <p className={TEXTE}>

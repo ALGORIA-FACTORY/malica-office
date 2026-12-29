@@ -8,11 +8,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n } from "@/i18n";
 import { deposerUneCapture, lireUneCapture } from "@/lib/capture-du-guide";
 import { ETAPES_EN_IMAGES, type EtapeEnImage } from "@/lib/etapes-du-guide";
 
-import { CARTE, SECONDAIRE, TEXTE, TITRE, useRetour } from "./commun";
+import { CARTE, SECONDAIRE, TEXTE, TITRE, OU, useRetour } from "./commun";
 
 const TYPES_ACCEPTES = "image/jpeg,image/png,image/webp";
 
@@ -70,6 +71,7 @@ function UneEtape({
         <p className={SECONDAIRE} dir="ltr">
           {etape.image}
         </p>
+        <LectureEnEchec lectures={[image]} ou={`${OU}/captures-des-guides`} />
         {retour ? (
           <p role={role} className={classe}>
             {retour}

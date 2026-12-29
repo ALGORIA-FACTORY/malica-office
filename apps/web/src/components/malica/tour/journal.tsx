@@ -7,8 +7,8 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n } from "@/i18n";
-import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { office } from "@/verticals/malica-office/composition";
 import type { RepereDeLaTour } from "@malica/socle/ports/repositories";
 
@@ -32,7 +32,6 @@ export function LeJournalDAudit() {
     },
   });
   const lignes = journal.data?.pages.flat() ?? [];
-  const panne = journal.isError ? texteDeLErreur(journal.error, OU, t("common.error")) : null;
 
   return (
     <div className={CARTE}>
@@ -47,10 +46,8 @@ export function LeJournalDAudit() {
         className={`${CHAMP} w-full`}
         dir="ltr"
       />
-      {panne !== null ? (
-        <p role="alert" className="text-[12.5px] text-signal-stop">
-          {panne}
-        </p>
+      {journal.isError ? (
+        <LectureEnEchec lectures={[journal]} ou={`${OU}/journal`} />
       ) : journal.isPending ? (
         <Squelette lignes={4} />
       ) : lignes.length === 0 ? (

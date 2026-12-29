@@ -12,9 +12,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n } from "@/i18n";
 
-import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
+import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, OU, useRetour } from "./commun";
 
 /** Le préfixe des clés de messages d'un écran. */
 type Prefixe = "tour.assistant" | "tour.conseilCite";
@@ -118,6 +119,7 @@ export function LaConsigne<R>({
     <div className={CARTE}>
       <h2 className={TITRE}>{t(messages["consigne"])}</h2>
       <p className={TEXTE}>{t(messages["consigne.aide"])}</p>
+      <LectureEnEchec lectures={[etat]} ou={`${OU}/consigne-et-modeles`} />
       {enVigueur ? (
         <p className={TEXTE}>
           {t(messages["consigne.enVigueur"], {
@@ -241,6 +243,7 @@ export function LeReglageDesModeles<R extends ReglageLu, K extends string>({
     return (
       <div className={CARTE}>
         <h2 className={TITRE}>{t(messages["reglage"])}</h2>
+        <LectureEnEchec lectures={[etat]} ou={`${OU}/consigne-et-modeles`} />
       </div>
     );
   }
@@ -281,6 +284,7 @@ export function LeReglageDesModeles<R extends ReglageLu, K extends string>({
     <div className={CARTE}>
       <h2 className={TITRE}>{t(messages["reglage"])}</h2>
       <p className={TEXTE}>{t(messages["reglage.aide"])}</p>
+      <LectureEnEchec lectures={[etat]} ou={`${OU}/consigne-et-modeles`} />
       {etat.data?.mois ? (
         <p className={TEXTE}>
           {t(messages["mois"], {

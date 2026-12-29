@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 
-import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
+import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, OU, useRetour } from "./commun";
 
 /**
  * L'abonnement, réglé par la tour (19 octobre 2026) : le report d'un mois, et
@@ -106,6 +107,7 @@ export function ReglerLAbonnement() {
           )}
         </p>
       ) : null}
+      <LectureEnEchec lectures={[reglage]} ou={`${OU}/abonnement`} />
       {reglage.isPending ? <p className={TEXTE}>{t("common.loading")}</p> : null}
       {reglage.isSuccess ? (
         <div className="mt-2 flex flex-col gap-2">

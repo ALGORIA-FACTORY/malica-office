@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n, type MessageKey } from "@/i18n";
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
 import { office } from "@/verticals/malica-office/composition";
@@ -18,6 +19,7 @@ import {
   SECONDAIRE,
   TEXTE,
   TITRE,
+  OU,
   useRetour,
   dateLisible,
   ltr,
@@ -118,6 +120,7 @@ function LaGrilleProposee() {
     return (
       <div className={CARTE}>
         <h2 className={TITRE}>{t("tour.grille")}</h2>
+        <LectureEnEchec lectures={[enVigueur]} ou={`${OU}/grille`} />
         {enVigueur.isPending ? <p className={TEXTE}>{t("common.loading")}</p> : null}
       </div>
     );
@@ -138,6 +141,7 @@ function LaGrilleProposee() {
   return (
     <div className={CARTE}>
       <h2 className={TITRE}>{t("tour.grille")}</h2>
+      <LectureEnEchec lectures={[enVigueur]} ou={`${OU}/grille`} />
       <label className={`${TEXTE} block`}>
         {t("tour.grille.date")}{" "}
         <input
@@ -182,7 +186,7 @@ function LaGrilleProposee() {
                           : (saisieDecimale(e.target.value) ?? e.target.value),
                       )
                     }
-                    className={CHAMP}
+                    className={`${CHAMP} mt-auto flex-none`}
                   />
                 </label>
               ),
@@ -215,7 +219,7 @@ function LaGrilleProposee() {
                   onChange={(e) =>
                     changerRecharge(i, cle, saisieDecimale(e.target.value) ?? e.target.value)
                   }
-                  className={CHAMP}
+                  className={`${CHAMP} mt-auto flex-none`}
                 />
               </label>
             ))}
@@ -289,6 +293,7 @@ function LesAnnoncesDePrix() {
     <div className={CARTE}>
       <h2 className={TITRE}>{t("tour.annonces")}</h2>
       <p className={TEXTE}>{t("tour.annonces.aide")}</p>
+      <LectureEnEchec lectures={[annonces]} ou={`${OU}/grille`} />
       {annonces.isSuccess && liste.length === 0 ? (
         <p className={TEXTE}>{t("tour.annonces.aucune")}</p>
       ) : null}

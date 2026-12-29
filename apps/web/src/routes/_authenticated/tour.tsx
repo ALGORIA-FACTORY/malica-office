@@ -19,13 +19,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { COMMERCE } from "@/capabilities/coque";
 import { LanguageSwitcher } from "@/components/malica/LanguageSwitcher";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { MarqueRg } from "@/components/malica/office-ui";
 import { PastilleATraiter } from "@/components/malica/tour/pastille-a-traiter";
 import { entreeActive, MENU, type EntreeDuMenu } from "@/components/malica/tour/sections";
 import { FOCUS, Squelette } from "@/components/malica/tour/ui";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n } from "@/i18n";
-import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 
@@ -59,20 +59,9 @@ function LaTour() {
     return (
       <main data-tour-en-echec className="mx-auto max-w-xl px-4 py-16 text-center">
         <h1 className="text-[20px] font-semibold">{t("tour.titre")}</h1>
-        <p role="alert" className="mt-2 text-[13px] text-etat-stop">
-          {texteDeLErreur(plateforme.error, "routes/_authenticated/tour", t("common.error"))}
-        </p>
-        <button
-          type="button"
-          disabled={plateforme.isFetching}
-          onClick={() => void plateforme.refetch()}
-          className={cn(
-            "mt-8 inline-flex h-11 items-center border border-border px-4 text-[13px] hover:bg-accent disabled:opacity-40",
-            FOCUS,
-          )}
-        >
-          {t("common.reessayer")}
-        </button>
+        <div className="mt-2">
+          <LectureEnEchec lectures={[plateforme]} ou="routes/_authenticated/tour" />
+        </div>
       </main>
     );
   }

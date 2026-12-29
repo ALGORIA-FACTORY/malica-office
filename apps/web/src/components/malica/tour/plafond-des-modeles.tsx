@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 
-import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour, montantTape } from "./commun";
+import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, OU, useRetour, montantTape } from "./commun";
 
 /**
  * Le plafond de dépense des modèles, par organisation et par mois (ANO-029).
@@ -38,6 +39,7 @@ export function ReglerLePlafondIa() {
     <div className={CARTE}>
       <h2 className={TITRE}>{t("tour.ia")}</h2>
       <p className={TEXTE}>{t("tour.ia.aide")}</p>
+      <LectureEnEchec lectures={[reglage]} ou={`${OU}/plafond-des-modeles`} />
       {reglage.data?.decide_le ? (
         <p className={TEXTE}>
           {t("tour.ia.enVigueur", {

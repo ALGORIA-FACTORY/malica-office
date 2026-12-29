@@ -8,8 +8,8 @@
 import { useQuery } from "@tanstack/react-query";
 import type { VerdictDIntegriteDeLaTour } from "@malica/socle/ports/repositories";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n, type MessageKey } from "@/i18n";
-import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { quantite } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 
@@ -83,9 +83,7 @@ export function LIntegriteDeLApplication() {
     <div className={CARTE} data-carte="integrite">
       <h2 className={TITRE}>{t("tour.integrite")}</h2>
       {q.isError ? (
-        <p role="alert" className="text-[12.5px] text-signal-stop">
-          {texteDeLErreur(q.error, OU, t("common.error"))}
-        </p>
+        <LectureEnEchec lectures={[q]} ou={`${OU}/integrite-de-l-application`} />
       ) : q.isPending ? (
         <Squelette lignes={3} />
       ) : (

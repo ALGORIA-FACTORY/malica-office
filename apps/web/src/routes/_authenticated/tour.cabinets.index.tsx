@@ -9,6 +9,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { useMemo, useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useClientsDeLaTour } from "@/components/malica/tour/donnees";
 import {
   BandeauDeChiffres,
@@ -26,7 +27,6 @@ import {
   etatDuCabinet,
   offresEnUneLigne,
 } from "@/lib/clients-de-la-tour";
-import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/tour/cabinets/")({
@@ -56,11 +56,7 @@ function LesCabinets() {
     <div data-tour-cabinets className="space-y-6">
       <EnTeteDeLaTour surtitre={t("tour.menu.clients")} titre={t("tour.menu.cabinets")} />
 
-      {clients.isError ? (
-        <p role="alert" className="text-[13px] text-etat-stop">
-          {texteDeLErreur(clients.error, "routes/_authenticated/tour.cabinets", t("common.error"))}
-        </p>
-      ) : null}
+      <LectureEnEchec lectures={[clients]} ou="routes/_authenticated/tour.cabinets" />
 
       {echoue ? null : (
         <BandeauDeChiffres

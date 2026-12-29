@@ -7,8 +7,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n } from "@/i18n";
-import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { office } from "@/verticals/malica-office/composition";
 import type { GabaritDeLaTour } from "@malica/socle/ports/repositories";
 
@@ -73,9 +73,7 @@ export function LesGabaritsDeCourriel() {
         dir="ltr"
       />
       {q.isError ? (
-        <p role="alert" className="text-[12.5px] text-signal-stop">
-          {texteDeLErreur(q.error, OU, t("common.error"))}
-        </p>
+        <LectureEnEchec lectures={[q]} ou={`${OU}/gabarits`} />
       ) : q.isPending ? (
         <Squelette lignes={3} />
       ) : cles.length === 0 ? (

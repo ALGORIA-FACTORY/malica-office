@@ -8,6 +8,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useI18n } from "@/i18n";
 import { montant, quantite } from "@/lib/lisible";
@@ -22,6 +23,7 @@ import {
   SECONDAIRE,
   TEXTE,
   TITRE,
+  OU,
   dateLisible,
   ltr,
   useRetour,
@@ -32,10 +34,11 @@ import { Squelette, Tableau } from "./ui";
 
 export function LaDepenseDuMois() {
   const { t, locale } = useI18n();
-  const { data, isPending } = useQuery({
+  const depense = useQuery({
     queryKey: ["tour-depense-ia"],
     queryFn: () => office().tour.depenseIaDuMois(),
   });
+  const { data, isPending } = depense;
   const n = (v: number) => quantite(String(v), locale);
   const usd = (v: number) => montant(Number(v).toFixed(2), locale);
   const part = data?.plafond ? Math.min(100, (data.total / data.plafond) * 100) : null;
@@ -54,6 +57,7 @@ export function LaDepenseDuMois() {
           </p>
         ) : null}
       </div>
+      <LectureEnEchec lectures={[depense]} ou={`${OU}/depense-des-modeles`} />
       {isPending ? <Squelette lignes={3} /> : null}
       {part !== null ? (
         <div
@@ -135,6 +139,7 @@ export function LesPlafondsPropres() {
     <section className={CARTE}>
       <h2 className={TITRE}>{t("tour.plafondPropre.titre")}</h2>
       <p className={TEXTE}>{t("tour.plafondPropre.aide")}</p>
+      <LectureEnEchec lectures={[plafonds]} ou={`${OU}/depense-des-modeles`} />
       <form
         className="grid items-end gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,2fr)_auto]"
         onSubmit={(e) => {

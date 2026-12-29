@@ -12,10 +12,11 @@ import { useEffect, useState } from "react";
 
 import type { EtatDeLAssistant, ReglageDeLAssistant } from "@malica/socle/ports/repositories";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 
-import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour, montantTape } from "./commun";
+import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, OU, useRetour, montantTape } from "./commun";
 import { ENTIER, LaConsigne, LeReglageDesModeles, type Messages } from "./consigne-et-modeles";
 
 const MESSAGES: Messages<"tour.assistant"> = {
@@ -152,6 +153,7 @@ export function LePlafondDeLAssistant() {
     <div className={CARTE}>
       <h2 className={TITRE}>{t("tour.assistant.plafond")}</h2>
       <p className={TEXTE}>{t("tour.assistant.plafond.aide")}</p>
+      <LectureEnEchec lectures={[etat]} ou={`${OU}/assistant`} />
       {enVigueur ? (
         <p className={TEXTE}>
           {t(
@@ -266,6 +268,7 @@ export function LaRelectureDeLAssistant() {
     <div className={CARTE}>
       <h2 className={TITRE}>{t("tour.assistant.relecture")}</h2>
       <p className={TEXTE}>{t("tour.assistant.relecture.aide")}</p>
+      <LectureEnEchec lectures={[etat]} ou={`${OU}/assistant`} />
       {enVigueur ? (
         <p className={TEXTE}>
           {t("tour.assistant.relecture.enVigueur", {

@@ -13,11 +13,12 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 import type { PanneDeLaTour, RepereDeLaTour } from "@malica/socle/ports/repositories";
 
-import { BOUTON, CARTE, SECONDAIRE, TEXTE, TITRE, dateLisible, ltr, useRetour } from "./commun";
+import { BOUTON, CARTE, SECONDAIRE, TEXTE, TITRE, OU, dateLisible, ltr, useRetour } from "./commun";
 
 const CLE = ["tour-pannes"] as const;
 /** La taille d'une page du journal : une constante d'affichage, pas une règle métier. */
@@ -68,6 +69,7 @@ export function LeJournalDesPannes() {
     <div className={CARTE}>
       <h2 className={TITRE}>{t("tour.pannes")}</h2>
       <p className={TEXTE}>{t("tour.pannes.sous")}</p>
+      <LectureEnEchec lectures={[pannes]} ou={`${OU}/journal-des-pannes`} />
       {pannes.isSuccess && lignes.length === 0 ? (
         <p className={TEXTE}>{t("tour.pannes.aucune")}</p>
       ) : null}

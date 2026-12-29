@@ -10,12 +10,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 import type { OrganisationEmettrice } from "@malica/socle/ports/repositories";
 
-import { BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
+import { BOUTON, CARTE, CHAMP, TEXTE, TITRE, OU, useRetour } from "./commun";
 
 export function DesignerLEmetteur() {
   const { t, locale } = useI18n();
@@ -77,6 +78,7 @@ export function DesignerLEmetteur() {
               ? t("tour.emetteur.aucun")
               : null}
       </p>
+      <LectureEnEchec lectures={[emetteur, trouvees]} ou={`${OU}/emetteur`} />
       <div className="mt-2 flex flex-col gap-2">
         <input
           value={texte}

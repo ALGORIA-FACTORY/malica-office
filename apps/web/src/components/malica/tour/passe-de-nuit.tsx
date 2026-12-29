@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n, type MessageKey } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 import type { PassageDeNuit } from "@malica/socle/ports/repositories";
@@ -12,6 +13,7 @@ import {
   CHAMP,
   TEXTE,
   TITRE,
+  OU,
   useRetour,
   montantTape,
   dateLisible,
@@ -158,6 +160,7 @@ export function LaPasseDeNuit() {
     <div className={CARTE} data-passe-de-nuit>
       <h2 className={TITRE}>{t("tour.nuit")}</h2>
       <p className={TEXTE}>{t("tour.nuit.aide")}</p>
+      <LectureEnEchec lectures={[reglage]} ou={`${OU}/passe-de-nuit`} />
       {etat ? (
         <p className={`${TEXTE} ${r?.actif ? "text-signal-ok" : ""}`} data-etat>
           {etat}
@@ -229,6 +232,7 @@ export function LaPasseDeNuit() {
       ) : null}
 
       <h3 className={`${TITRE} mt-4`}>{t("tour.nuit.passages")}</h3>
+      <LectureEnEchec lectures={[bilan]} ou={`${OU}/passe-de-nuit`} />
       {bilan.isPending ? <p className={TEXTE}>{t("common.loading")}</p> : null}
       {bilan.isSuccess && bilan.data.passages.length === 0 ? (
         <p className={TEXTE}>{t("tour.nuit.passages.vide")}</p>
@@ -351,6 +355,7 @@ export function LeCompteDeService() {
   return (
     <div className={CARTE} data-compte-de-service>
       <h2 className={TITRE}>{t("tour.menu.compte")}</h2>
+      <LectureEnEchec lectures={[reglage]} ou={`${OU}/passe-de-nuit`} />
       {compte ? (
         <>
           <p className={`${TEXTE} ${compte.actif ? "" : "text-signal-stop"}`} data-compte>

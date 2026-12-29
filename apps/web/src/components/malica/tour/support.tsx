@@ -8,6 +8,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { libelleDOffre, useCatalogueDesOffres } from "@/hooks/use-offres";
 import { useI18n, type MessageKey } from "@/i18n";
 import { quantite } from "@/lib/lisible";
@@ -16,7 +17,7 @@ import { office } from "@/verticals/malica-office/composition";
 import type { ClientVuParLeSupport, OrganisationEmettrice } from "@malica/socle/ports/repositories";
 
 import { ChoisirUneOrganisation } from "./choisir-une-organisation";
-import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, dateLisible, useRetour } from "./commun";
+import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, OU, dateLisible, useRetour } from "./commun";
 
 export function LeSupport() {
   const { t, locale } = useI18n();
@@ -33,7 +34,7 @@ export function LeSupport() {
   });
   const n = (v: number) => quantite(String(v), locale);
   // Le nom de l'offre et celui du rôle, jamais leur code : une comptabilité a ses propres rôles.
-  const catalogue = useCatalogueDesOffres().data;
+  const catalogue = useCatalogueDesOffres();
   const roleDe = (code: string) =>
     vue?.organisation.kind === "cabinet" ? roleDuCabinet(code, t) : roleLisible(code, t);
   const prete = choisie !== null && motif.trim() !== "" && !consulter.isPending;
@@ -80,6 +81,7 @@ export function LeSupport() {
       {vue !== null ? (
         <section data-support-vue className="space-y-2 border border-border p-3 text-[12.5px]">
           <p className="font-medium">{t("tour.support.lectureSeule")}</p>
+          <LectureEnEchec lectures={[catalogue]} ou={`${OU}/support`} />
           <p>
             {vue.organisation.nom}
             <span className="ms-2 text-muted-foreground" dir="ltr">
@@ -90,7 +92,7 @@ export function LeSupport() {
           <p className="text-muted-foreground">
             {vue.licence
               ? t("tour.support.licence", {
-                  offre: libelleDOffre(catalogue, vue.licence.offre_code),
+                  offre: libelleDOffre(catalogue.data, vue.licence.offre_code),
                   statut: t(`tour.licences.statut.${vue.licence.statut}` as MessageKey),
                 })
               : t("tour.support.sansLicence")}

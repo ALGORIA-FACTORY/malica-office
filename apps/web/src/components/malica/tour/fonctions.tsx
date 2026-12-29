@@ -12,11 +12,12 @@ import type { EtatDUneFonction, FonctionDuProduit } from "@malica/socle/ports/re
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n, type MessageKey } from "@/i18n";
 import { CLE_DES_NOTES_D_HONORAIRES } from "@/lib/notes-d-honoraires";
 import { office } from "@/verticals/malica-office/composition";
 
-import { BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
+import { BOUTON, CARTE, CHAMP, TEXTE, TITRE, OU, useRetour } from "./commun";
 
 /** Ce que chaque fonction dit d'elle-même, et la lecture de l'écran qu'elle commande. */
 const FONCTIONS: ReadonlyArray<{
@@ -44,6 +45,7 @@ export function LesFonctionsDuProduit() {
     <div className={CARTE} data-fonctions>
       <h2 className={TITRE}>{t("tour.fonctions")}</h2>
       <p className={TEXTE}>{t("tour.fonctions.aide")}</p>
+      <LectureEnEchec lectures={[etat]} ou={`${OU}/fonctions`} />
       {etat.isPending ? <p className={TEXTE}>{t("common.loading")}</p> : null}
       {FONCTIONS.map((f) => (
         <UneFonction

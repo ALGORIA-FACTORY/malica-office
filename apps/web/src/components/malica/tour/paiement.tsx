@@ -11,10 +11,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 
-import { BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
+import { BOUTON, CARTE, CHAMP, TEXTE, TITRE, OU, useRetour } from "./commun";
 import { dateCourte } from "./donnees";
 
 export function ReglerLePaiement() {
@@ -61,6 +62,7 @@ export function ReglerLePaiement() {
   return (
     <div className={CARTE}>
       <h2 className={TITRE}>{t("tour.paiement")}</h2>
+      <LectureEnEchec lectures={[reglage, prestataires]} ou={`${OU}/paiement`} />
       {reglage.data ? (
         <p className={TEXTE}>
           {t("tour.paiement.actuel", { prestataire: libelleDe(reglage.data.prestataire) })}
@@ -158,6 +160,7 @@ export function ReglerLesCgv() {
   return (
     <div className={CARTE}>
       <h2 className={TITRE}>{t("tour.cgv.titre")}</h2>
+      <LectureEnEchec lectures={[cgv]} ou={`${OU}/paiement`} />
       {cgv.data ? (
         <p className={TEXTE}>
           {t("tour.cgv.enVigueur", {

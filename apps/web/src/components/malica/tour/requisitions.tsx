@@ -9,6 +9,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { enregistrerUnFichier } from "@/capabilities/enregistrer-un-fichier";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useI18n } from "@/i18n";
 import { classeurXlsx, type Ligne } from "@/lib/classeur-xlsx";
@@ -23,7 +24,17 @@ import type {
 } from "@malica/socle/ports/repositories";
 
 import { ChoisirUneOrganisation } from "./choisir-une-organisation";
-import { BOUTON, CARTE, CHAMP, SECONDAIRE, TEXTE, TITRE, dateLisible, useRetour } from "./commun";
+import {
+  BOUTON,
+  CARTE,
+  CHAMP,
+  SECONDAIRE,
+  TEXTE,
+  TITRE,
+  OU,
+  dateLisible,
+  useRetour,
+} from "./commun";
 import { Marque } from "./ui";
 
 const CLE = ["tour-requisitions"] as const;
@@ -43,7 +54,8 @@ const PORTEES = [
 export function LesRequisitions() {
   const { t } = useI18n();
   const qc = useQueryClient();
-  const { data } = useQuery({ queryKey: CLE, queryFn: () => office().tour.requisitions() });
+  const requisitions = useQuery({ queryKey: CLE, queryFn: () => office().tour.requisitions() });
+  const { data } = requisitions;
   const [nouvelle, setNouvelle] = useState(false);
   const poser = (liste: RequisitionDeLaTour[]) => qc.setQueryData(CLE, liste);
   return (
@@ -61,6 +73,7 @@ export function LesRequisitions() {
           {t(nouvelle ? "common.cancel" : "tour.requisitions.nouvelle")}
         </button>
       </div>
+      <LectureEnEchec lectures={[requisitions]} ou={`${OU}/requisitions`} />
       {nouvelle ? (
         <NouvelleRequisition
           surDepot={(liste) => {
