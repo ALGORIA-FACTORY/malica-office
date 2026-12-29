@@ -647,6 +647,20 @@ export const office = {
   },
 
   /**
+   * « J'ai contrôlé cette pièce » : le contrôle automatique n'a pas tourné sur sa dernière lecture
+   * (`app.piece_non_controlee`), et une personne qui supervise le dossier a comparé chaque valeur à
+   * la pièce. Un fait daté, à son nom ; la base refuse l'inscription sans lui
+   * (`refus.ecriture.piece_non_controlee`). Une pièce à la fois, jamais un lot.
+   */
+  async confirmerLeControle(db: Requete, pieceId: string): Promise<void> {
+    if (!ID.safeParse(pieceId).success) throw refusMetier("refus.saisie.mal_formee");
+    await db.query(
+      `select public.fait_consigner('piece.controlee', app.version_courante($1), '{}'::jsonb)`,
+      [pieceId],
+    );
+  },
+
+  /**
    * QUALIFIER LE TIMBRE d'un avoir (décision du dirigeant, 13 décembre 2026) : le cabinet qui
    * supervise le dossier dit ce qu'est le timbre imprimé (`ref.qualifications_du_timbre_d_avoir`).
    * Un fait daté, à son nom, gardé dans la piste d'audit ; le plus récent fait foi. Puis la
