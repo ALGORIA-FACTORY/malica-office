@@ -1754,6 +1754,8 @@ export const ar: DictArabe = {
   "fiche.aide.prorata": "بالنسبة المئوية، من 0 إلى 100.",
   "fiche.cloture.jour": "اليوم",
   "fiche.cloture.mois": "الشهر",
+  "fiche.cloture.manque.jour": "اختاروا أيضًا يوم الختم.",
+  "fiche.cloture.manque.mois": "اختاروا أيضًا شهر الختم.",
   "fiche.aide.clotureJourMois": "31 ديسمبر إذا كانت السنة المالية هي السنة المدنية.",
   "fiche.enregistrer": "حفظ وضعيتي",
   "fiche.promesse": "الحقل الفارغ يبقى فارغًا: أفضّل الجهل على الافتراض.",

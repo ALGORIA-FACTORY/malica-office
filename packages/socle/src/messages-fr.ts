@@ -1650,6 +1650,8 @@ export const fr = {
   "fiche.aide.prorata": "En pourcentage, de 0 à 100.",
   "fiche.cloture.jour": "Jour",
   "fiche.cloture.mois": "Mois",
+  "fiche.cloture.manque.jour": "Choisissez aussi le jour de clôture.",
+  "fiche.cloture.manque.mois": "Choisissez aussi le mois de clôture.",
   "fiche.aide.clotureJourMois": "Le 31 décembre si l'exercice suit l'année civile.",
   "fiche.enregistrer": "Enregistrer ma situation",
   "fiche.promesse": "Un champ vide reste vide : je préfère l'ignorer que le supposer.",

@@ -695,6 +695,7 @@ function OngletSociete({
   const poser = (champs: Partial<SaisieDeLaFiche>) =>
     setChange((avant) => ({ ...avant, ...champs }));
   const idCloture = useId();
+  const [clotureIncomplete, setClotureIncomplete] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   // Le matricule se fige à la première pièce reçue : la base le dit, par la
   // règle de sa porte. Tant qu'elle n'a pas répondu, le champ reste gris.
@@ -727,6 +728,7 @@ function OngletSociete({
       (adresse.trim() || null) !== etat.adresse);
   // Rien ne s'enregistre par-dessus une fiche qu'on n'a pas lue.
   const ficheChange = fiche.isSuccess && ficheChangee(saisie, fiche.data);
+  const aEnregistrer = (societeChange || ficheChange) && !clotureIncomplete;
 
   const enregistrer = useMutation({
     mutationFn: async () => {
@@ -769,8 +771,7 @@ function OngletSociete({
       className="space-y-5"
       onSubmit={(e) => {
         e.preventDefault();
-        if (expert && !enregistrer.isPending && (societeChange || ficheChange))
-          enregistrer.mutate();
+        if (expert && !enregistrer.isPending && aEnregistrer) enregistrer.mutate();
       }}
     >
       <fieldset disabled={!expert} className="grid gap-4 sm:grid-cols-2">
@@ -848,7 +849,10 @@ function OngletSociete({
               </span>
               <JourEtMois
                 valeur={saisie.cloture}
-                onChange={(cloture) => poser({ cloture })}
+                onChange={(cloture, incomplete) => {
+                  poser({ cloture });
+                  setClotureIncomplete(incomplete);
+                }}
                 nomme={idCloture}
                 classe={champ(saisie.cloture !== "")}
                 rangee="grid grid-cols-[2fr_3fr] gap-2"
@@ -907,7 +911,7 @@ function OngletSociete({
           fait={t("cab.cli.enregistre")}
           enCours={enregistrer.isPending}
           faitLe={enregistrer.isSuccess ? enregistrer.submittedAt : 0}
-          inchange={!societeChange && !ficheChange}
+          inchange={!aEnregistrer}
           classe="cab-button cab-button-primary"
         />
       ) : (

@@ -1585,6 +1585,8 @@ export const en: Dict = {
   "fiche.aide.prorata": "As a percentage, 0 to 100.",
   "fiche.cloture.jour": "Day",
   "fiche.cloture.mois": "Month",
+  "fiche.cloture.manque.jour": "Choose the closing day too.",
+  "fiche.cloture.manque.mois": "Choose the closing month too.",
   "fiche.aide.clotureJourMois": "31 December if the financial year is the calendar year.",
   "fiche.enregistrer": "Save my profile",
   "fiche.promesse": "An empty field stays empty: I would rather not know than assume.",

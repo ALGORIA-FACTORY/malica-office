@@ -1,7 +1,8 @@
 /**
  * La clôture de l'exercice en jour et en mois, dans la langue du lecteur. La fiche la garde « MM-JJ »
  * (`lib/jour-de-cloture`) : rien ne change dans la donnée. Tant qu'un des deux manque, la valeur
- * rendue est vide. Un mois n'offre que ses jours : un 31 février ne se saisit pas.
+ * rendue est vide et `incomplete` le dit : l'écran demande l'autre, et la fiche ne s'enregistre pas,
+ * sinon elle effacerait la clôture en place. Un mois n'offre que ses jours : un 31 février ne se saisit pas.
  */
 import { useEffect, useState } from "react";
 
@@ -16,7 +17,7 @@ export function JourEtMois({
   rangee,
 }: {
   valeur: string;
-  onChange: (v: string) => void;
+  onChange: (v: string, incomplete: boolean) => void;
   /** L'identifiant du titre qui nomme les deux listes ensemble. */
   nomme: string;
   /** L'habillage des listes, celui des champs de l'espace. */
@@ -47,39 +48,51 @@ export function JourEtMois({
     const jj = m !== null && j !== null ? Math.min(j, joursDuMois(m)) : j;
     setMois(m);
     setJour(jj);
-    onChange(m !== null && jj !== null ? ecrireJourEtMois(m, jj) : "");
+    onChange(
+      m !== null && jj !== null ? ecrireJourEtMois(m, jj) : "",
+      (m === null) !== (jj === null),
+    );
   };
   const nomDuMois = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" });
   const nombre = new Intl.NumberFormat(locale);
   const jours = Array.from({ length: mois === null ? 31 : joursDuMois(mois) }, (_, i) => i + 1);
+  const manque =
+    mois !== null && jour === null ? "jour" : jour !== null && mois === null ? "mois" : null;
   return (
-    <div className={rangee} role="group" aria-labelledby={nomme}>
-      <select
-        className={classe}
-        aria-label={t("fiche.cloture.jour")}
-        value={jour ?? ""}
-        onChange={(e) => choisir(mois, e.target.value === "" ? null : Number(e.target.value))}
-      >
-        <option value="">{t("fiche.cloture.jour")}</option>
-        {jours.map((j) => (
-          <option key={j} value={j}>
-            {nombre.format(j)}
-          </option>
-        ))}
-      </select>
-      <select
-        className={classe}
-        aria-label={t("fiche.cloture.mois")}
-        value={mois ?? ""}
-        onChange={(e) => choisir(e.target.value === "" ? null : Number(e.target.value), jour)}
-      >
-        <option value="">{t("fiche.cloture.mois")}</option>
-        {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
-          <option key={m} value={m}>
-            {nomDuMois.format(new Date(Date.UTC(2000, m - 1, 1)))}
-          </option>
-        ))}
-      </select>
-    </div>
+    <>
+      <div className={rangee} role="group" aria-labelledby={nomme}>
+        <select
+          className={classe}
+          aria-label={t("fiche.cloture.jour")}
+          value={jour ?? ""}
+          onChange={(e) => choisir(mois, e.target.value === "" ? null : Number(e.target.value))}
+        >
+          <option value="">{t("fiche.cloture.jour")}</option>
+          {jours.map((j) => (
+            <option key={j} value={j}>
+              {nombre.format(j)}
+            </option>
+          ))}
+        </select>
+        <select
+          className={classe}
+          aria-label={t("fiche.cloture.mois")}
+          value={mois ?? ""}
+          onChange={(e) => choisir(e.target.value === "" ? null : Number(e.target.value), jour)}
+        >
+          <option value="">{t("fiche.cloture.mois")}</option>
+          {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+            <option key={m} value={m}>
+              {nomDuMois.format(new Date(Date.UTC(2000, m - 1, 1)))}
+            </option>
+          ))}
+        </select>
+      </div>
+      {manque ? (
+        <p role="status" className="mt-1 text-[12px] text-signal-warn">
+          {t(`fiche.cloture.manque.${manque}`)}
+        </p>
+      ) : null}
+    </>
   );
 }
