@@ -40,6 +40,9 @@ import {
   ADMIN,
   pool,
   aBlanc,
+  auJourDeLaPlateforme,
+  demander,
+  payer,
   socle,
   regler,
   unePme,
@@ -446,6 +449,50 @@ describe("un jour non servi ne se facture jamais", { skip: !ADMIN }, () => {
           [reprise, d.joursDuMois - 15],
         ],
         "cinq jours suspendus ne sont pas facturés au cabinet",
+      );
+    });
+  });
+
+  it("une montée demandée avant une résiliation se refuse, ou chaque jour qu'elle fait payer est servi", async () => {
+    await aBlanc(async (db) => {
+      const s = await socle(db);
+      await regler(db, s, "pme", true);
+      const ancre = await jourDe(db);
+      const p = await unePme(db, ancre, "solo");
+      await passerEtPayer(db, ancre);
+      const jour = await jourDe(db, 10);
+      await auJourDeLaPlateforme(db, jour, async () => {
+        const montee = await demander(db, p, "premium");
+        assert.ok(montee.paiement, "la montée se paie");
+        await enPersonne(db, p.titulaire);
+        await db.query("select public.abonnement_resilier($1)", [p.tenant]);
+        await db.query("reset role");
+
+        // L'ordre inverse est déjà refusé ; le lien resté ouvert ne doit pas dire autre chose.
+        await db.query("savepoint payer_la_montee");
+        try {
+          await enPersonne(db, p.titulaire);
+          await db.query("select public.paiement_encore_du($1)", [montee.paiement!.paiement_id]);
+          await payer(db, p, montee.paiement!.paiement_id);
+        } catch (e) {
+          await db.query("rollback to savepoint payer_la_montee");
+          await db.query("reset role");
+          assert.match((e as Error).message, /^refus\./, "un refus nommé, avant l'argent");
+        }
+      });
+      await db.query("reset role");
+      const { rows } = await db.query<{ arret: string | null; paye: string; solde: string }>(
+        `select (select min(r.effet_le) from facturation.resiliations r
+                  where r.licence_id = $1 and r.statut in ('programmee', 'appliquee'))::text as arret,
+                (select max(f.couvre_au) from facturation.factures f
+                  where f.licence_id = $1 and f.payeur_type = 'titulaire' and f.avoir_de is null)::text as paye,
+                facturation.solde_crediteur($1)::text as solde`,
+        [p.licence],
+      );
+      const { arret, paye, solde } = rows[0]!;
+      assert.ok(
+        arret === null || arret >= paye || Number(solde) > 0,
+        `payé jusqu'au ${paye}, service arrêté le ${arret} : des jours payés ne sont ni servis ni rendus`,
       );
     });
   });
