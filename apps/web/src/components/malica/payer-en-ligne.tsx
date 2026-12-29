@@ -14,9 +14,8 @@ import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import malicaRepos from "@/assets/malica-repos.jpg";
-import malicaSourire from "@/assets/malica-sourire.webp";
 import { LigneDeLAdresse } from "@/components/malica/adresse-du-compte";
-import { CadreArrivee } from "@/components/malica/cadre-arrivee";
+import { CadreArrivee, MalicaSourit } from "@/components/malica/cadre-arrivee";
 import { EnTeteCabinet } from "@/components/malica/office-ui";
 import { usePme } from "@/components/malica/pme-context";
 import { RecapDuPaiement } from "@/components/malica/recap-du-paiement";
@@ -447,7 +446,7 @@ export function PayerEnLigneSociete() {
                   lancer();
                 }}
               >
-                <img src={malicaSourire} alt="" width={208} height={208} />
+                <MalicaSourit cote={208} />
               </a>
             ) : (
               <span className="arv-malica-portrait" data-repos>

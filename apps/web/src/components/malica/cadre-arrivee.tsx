@@ -12,7 +12,7 @@
  */
 import type { ReactNode } from "react";
 
-import malicaSourire from "@/assets/malica-sourire.webp";
+import malicaSourire from "@/assets/malica-sourire.avif";
 import portraitMalica from "@/assets/malica.webp";
 import { MarqueRg } from "@/components/malica/office-ui";
 import { useApparence } from "@/components/malica/apparence";
@@ -20,16 +20,25 @@ import { LOCALES, LOCALE_NAMES, useI18n, type Locale } from "@/i18n";
 import "@/styles-arrivee.css";
 
 /**
- * Malica en grand, en tête d'un écran qui accueille ou qui rassure. Elle s'anime, sauf pour qui a
- * demandé moins de mouvement.
+ * Malica qui sourit. Elle s'anime, sauf pour qui a demandé moins de mouvement ; un navigateur qui
+ * ne lit pas l'AVIF montre son portrait. Ce format pèse cinq fois moins que le WebP animé, et le
+ * poids de l'application est compté (`scripts/budget-bundle.mjs`).
  */
+export function MalicaSourit({ cote }: { cote: number }) {
+  return (
+    <picture>
+      <source srcSet={portraitMalica} media="(prefers-reduced-motion: reduce)" />
+      <source srcSet={malicaSourire} type="image/avif" />
+      <img src={portraitMalica} alt="" width={cote} height={cote} />
+    </picture>
+  );
+}
+
+/** Malica en grand, en tête d'un écran qui accueille ou qui rassure. */
 export function PortraitDeMalica() {
   return (
     <span className="arv-malica-portrait" data-grand>
-      <picture>
-        <source srcSet={portraitMalica} media="(prefers-reduced-motion: reduce)" />
-        <img src={malicaSourire} alt="" width={132} height={132} />
-      </picture>
+      <MalicaSourit cote={132} />
     </span>
   );
 }
