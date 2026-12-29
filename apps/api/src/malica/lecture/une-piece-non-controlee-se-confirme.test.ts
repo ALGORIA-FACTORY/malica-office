@@ -65,6 +65,12 @@ describe("une pièce non contrôlée se confirme", { skip: !BASE_CONFIGUREE }, (
         alerte: AlerteDeLecture | null;
       }>
     ).find((r) => r.pieceId === piece)?.alerte?.code ?? null;
+  const aControler = async (piece: string) =>
+    (
+      (await s.fait("expert", "office.propositionDePiece", piece)) as {
+        aControler?: boolean;
+      }
+    ).aControler === true;
   const aLaTour = async (piece: string) =>
     (
       await s.admin.query<{ ou: string; message: string; acteur: string }>(
@@ -101,6 +107,7 @@ describe("une pièce non contrôlée se confirme", { skip: !BASE_CONFIGUREE }, (
     const piece = await lueEnPanne();
     assert.equal(await drapeau(piece), true, "écrit avec la lecture");
     assert.equal(await alerte(piece), "non_controlee");
+    assert.equal(await aControler(piece), true, "la fiche de la comptabilité le demande");
     const pannes = await aLaTour(piece);
     assert.equal(pannes.length, 1, "une ligne par lecture");
     assert.equal(pannes[0]!.ou, "lecture/moteur");
@@ -128,6 +135,7 @@ describe("une pièce non contrôlée se confirme", { skip: !BASE_CONFIGUREE }, (
 
     await s.fait("expert", "office.confirmerLeControle", piece);
     assert.equal(await alerte(piece), null, "l'alerte est levée");
+    assert.equal(await aControler(piece), false);
     await s.fait("expert", "office.book", await ecriture(piece));
     const faits = await s.admin.query<{ actor: string }>(
       `select actor::text from audit.event_log where object_id = $1 and action = 'piece.controlee'`,

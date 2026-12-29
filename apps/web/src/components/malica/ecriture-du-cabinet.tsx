@@ -294,6 +294,9 @@ export function EcritureDuCabinet({
   };
   const telleQuelle = decimales !== null && inchangee({ ...saisie, lignes }, depart, decimales);
   const prise = statut === "validee" || statut === "forcee";
+  /** Le moteur n'a pas contrôlé la lecture : la comptabilité dit l'avoir fait, pièce par pièce. */
+  const aControler = !prise && proposition?.aControler === true;
+  const [controlee, setControlee] = useState(false);
   const deja = useQuery({
     queryKey: ["deja-comptabilisee", pieceId],
     queryFn: () => office().office.dejaComptabilisee(pieceId),
@@ -354,17 +357,19 @@ export function EcritureDuCabinet({
                 ? t("cab.ecriture.date.manque")
                 : !saisie.libelle.trim()
                   ? t("cab.ecriture.libelle.manque")
-                  : typeAEtablir && !type
-                    ? t("refus.inscription.type_inconnu")
-                    : compteAChoisir
-                      ? t(
-                          reserveDeNature?.code === "nature_de_vente"
-                            ? "refus.ecriture.nature_de_vente_a_choisir"
-                            : "refus.ecriture.nature_a_choisir",
-                        )
-                      : controle.defaut
-                        ? t(`refus.ecriture.${controle.defaut}`)
-                        : null;
+                  : aControler && !controlee
+                    ? t("refus.ecriture.piece_non_controlee")
+                    : typeAEtablir && !type
+                      ? t("refus.inscription.type_inconnu")
+                      : compteAChoisir
+                        ? t(
+                            reserveDeNature?.code === "nature_de_vente"
+                              ? "refus.ecriture.nature_de_vente_a_choisir"
+                              : "refus.ecriture.nature_a_choisir",
+                          )
+                        : controle.defaut
+                          ? t(`refus.ecriture.${controle.defaut}`)
+                          : null;
 
   /*
    * Une saisie encore vierge (une écriture libre qui s'ouvre) : ce qui manque se lit comme un
@@ -394,8 +399,9 @@ export function EcritureDuCabinet({
   const validation =
     telleQuelle && (depart.depart === "proposee" || (depart.depart === "inscrite" && !prise));
   const inscrire = useMutation({
-    mutationFn: () =>
-      validation
+    mutationFn: async () => {
+      if (aControler) await office().office.confirmerLeControle(pieceId);
+      return validation
         ? // L'empreinte de la proposition affichée : le serveur inscrit celle-là,
           // ou refuse si elle a changé depuis (`refus.proposition.changee`).
           office().office.valider(
@@ -411,7 +417,8 @@ export function EcritureDuCabinet({
             libelle: saisie.libelle.trim(),
             lignes,
             typeDeDocument: libre ? libre.type : typeAEtablir ? type : null,
-          }),
+          });
+    },
     onMutate: () => setErreur(null),
     onSuccess: async () => {
       setTampon(true);
@@ -1185,6 +1192,18 @@ export function EcritureDuCabinet({
           ) : null}
         </div>
       )}
+
+      {aControler && !libreFermee ? (
+        <label className="flex min-h-[40px] items-center gap-2 text-[13px] font-semibold">
+          <input
+            type="checkbox"
+            checked={controlee}
+            disabled={inscrire.isPending || tampon}
+            onChange={(e) => setControlee(e.target.checked)}
+          />
+          {t("cab.ecriture.controlee")}
+        </label>
+      ) : null}
 
       {/*
        * La barre des gestes, comme la maquette : retourner au client à gauche, en rouge ; puis
