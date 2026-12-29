@@ -192,7 +192,7 @@ export function creerAuthHttp(): AuthPort {
       motDePasse: string,
       nom?: string,
       langue?: string,
-    ): Promise<Compte> {
+    ): Promise<Compte | null> {
       const reponse = await appeler("/auth/inscription", {
         methode: "POST",
         corps: { email, motDePasse, ...(nom ? { nom } : {}), ...(langue ? { langue } : {}) },
@@ -201,6 +201,8 @@ export function creerAuthHttp(): AuthPort {
       if (reponse.status === 409) throw new EchecAuth("adresse_prise", "inscription impossible");
       if (reponse.status === 400) throw new EchecAuth("saisie", "saisie invalide");
       if (!reponse.ok) throw new EchecAuth("reseau", "inscription impossible");
+      // Un courriel est parti : la session s'ouvrira une fois son lien suivi.
+      if (reponse.status === 202) return null;
       return retenir(reponse);
     },
 
