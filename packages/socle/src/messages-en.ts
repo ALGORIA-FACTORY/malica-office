@@ -447,6 +447,11 @@ export const en: Dict = {
   "pme.membres.role.collaborateur": "User",
   "pme.membres.adresse": "email address",
   "pme.membres.envoyee": "Invitation sent to {email}.",
+  "pme.inviter.annuler": "Cancel the invitation",
+  "pme.inviter.annuler.confirmation":
+    "{email} will no longer be able to join {societe} with this invitation.",
+  "pme.inviter.garder": "Keep the invitation",
+  "pme.inviter.annulee": "The invitation for {email} is cancelled.",
   "pme.membres.attend": "pending",
   "pme.inviter.titreRole": "Their role",
   "pme.inviter.titreSociete": "The company",
@@ -6503,6 +6508,8 @@ export const en: Dict = {
   "pme.reglages.org.voirMandat": "View the mandate",
   "pme.reglages.org.revoquer": "Revoke",
   "pme.reglages.siege.reprendre": "Take the seat back",
+  "pme.reglages.siege.confirmation": "{nom} will no longer have access to {societe}.",
+  "pme.reglages.siege.confirmer": "Remove access",
   "pme.reglages.siege.liberee":
     "Seat released. The company documents stay; the ones in that person's private space follow them.",
   "pme.reglages.siege.nonLiberee": "Seat not released: {count} personal documents to settle first.",

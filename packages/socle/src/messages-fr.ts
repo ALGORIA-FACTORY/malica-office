@@ -485,6 +485,11 @@ export const fr = {
   "pme.membres.role.collaborateur": "Utilisateur",
   "pme.membres.adresse": "adresse e-mail",
   "pme.membres.envoyee": "Invitation envoyée à {email}.",
+  "pme.inviter.annuler": "Annuler l’invitation",
+  "pme.inviter.annuler.confirmation":
+    "{email} ne pourra plus rejoindre {societe} avec cette invitation.",
+  "pme.inviter.garder": "Garder l’invitation",
+  "pme.inviter.annulee": "L’invitation de {email} est annulée.",
   "pme.membres.attend": "en attente",
   "pme.inviter.titreRole": "Son rôle",
   "pme.inviter.titreSociete": "La société",
@@ -6671,6 +6676,8 @@ export const fr = {
   "pme.reglages.org.voirMandat": "Voir le mandat",
   "pme.reglages.org.revoquer": "Révoquer",
   "pme.reglages.siege.reprendre": "Reprendre la place",
+  "pme.reglages.siege.confirmation": "{nom} n’aura plus accès à {societe}.",
+  "pme.reglages.siege.confirmer": "Retirer l’accès",
   "pme.reglages.siege.liberee":
     "Place libérée. Les pièces de la société restent ; celles de son espace privé le suivent.",
   "pme.reglages.siege.nonLiberee":

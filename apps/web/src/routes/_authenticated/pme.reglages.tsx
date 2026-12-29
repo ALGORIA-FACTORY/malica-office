@@ -17,6 +17,7 @@ import {
   Resilier,
 } from "@/components/malica/abonnement-pilote";
 import { useApparence, type Apparence } from "@/components/malica/apparence";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { MonNom } from "@/components/malica/mon-nom";
 import { TelephoneDeLaSociete } from "@/components/malica/telephone-de-la-societe";
 import { Aide, type ParagrapheDAide } from "@/components/malica/aide";
@@ -61,6 +62,8 @@ import type {
   OffreAuCatalogue,
   SiegeDeLaLicence,
 } from "@malica/socle/ports/repositories";
+
+const OU = "routes/_authenticated/pme.reglages";
 
 /**
  * Les écrans des Réglages, chacun derrière un bouton de l'accueil (maquette du
@@ -1069,7 +1072,7 @@ function useLAbonnement(): LAbonnement {
   const ennui = forfait.illisible
     ? t("pme.reglages.verrou.nonLu")
     : panne
-      ? texteDeLErreur(panne, "routes/_authenticated/pme.reglages", t("common.error"))
+      ? texteDeLErreur(panne, OU, t("common.error"))
       : forfait.enCours
         ? null
         : forfait.ligne === null
@@ -1391,10 +1394,15 @@ function Organisation({
         {matricule ?? ABSENT}
       </span>
       {/* L'origine du matricule et son immuabilité : dans le ⓘ de « Sociétés ». */}
-      <p className="mn">
-        {t("pme.reglages.org.cabinet")}{" "}
-        <b>{cabinet.data?.name ?? t("pme.reglages.org.cabinet.aucun")}</b>
-      </p>
+      {cabinet.data !== undefined ? (
+        <p className="mn">
+          {t("pme.reglages.org.cabinet")}{" "}
+          <b>{cabinet.data?.name ?? t("pme.reglages.org.cabinet.aucun")}</b>
+        </p>
+      ) : cabinet.isPending ? (
+        <p className="mn">{t("common.loading")}</p>
+      ) : null}
+      <LectureEnEchec lectures={[cabinet]} ou={OU} surface="societe" />
       {forfait.data?.offre ? (
         <p className="mn">
           {t("pme.reglages.org.offre")} <b>{libelleDOffre(catalogue, forfait.data.offre)}</b>
@@ -1408,8 +1416,9 @@ function Organisation({
       ) : null}
       {/* La place « Comptable interne », comprise dans toute offre (7.2). */}
       <ComptableInterne tenantId={org.tenantId} />
-      {/* Le propriétaire invite sa comptabilité, externe ou interne (7.1, 7.2). */}
-      {dossier?.role === "dirigeant" ? (
+      {/* Le propriétaire invite sa comptabilité, externe ou interne (7.1, 7.2) — une fois lu
+          s'il en a déjà une : on n'en invite pas une seconde sur une panne. */}
+      {dossier?.role === "dirigeant" && cabinet.data !== undefined ? (
         <InviterMaComptabilite tenantId={org.tenantId} aUnMandat={Boolean(cabinet.data)} />
       ) : null}
       {cabinet.data ? <LeMandat tenantId={org.tenantId} onRevoque={setRevoque} /> : null}
@@ -1511,7 +1520,7 @@ export function LeMandat({
       ]);
     },
     onError: (e: unknown) => {
-      setRetour(texteDeLErreur(e, "routes/_authenticated/pme.reglages", t("common.error")));
+      setRetour(texteDeLErreur(e, OU, t("common.error")));
     },
   });
 
@@ -1535,7 +1544,8 @@ export function LeMandat({
         ) : null}
       </div>
 
-      {ouvert ? (
+      {ouvert ? <LectureEnEchec lectures={[mandat]} ou={OU} surface="societe" /> : null}
+      {ouvert && (mandat.data !== undefined || mandat.isPending) ? (
         <p className="mn" aria-live="polite">
           {mandat.isPending
             ? t("common.loading")
@@ -1799,9 +1809,12 @@ function Siege({
   const { t } = useI18n();
   const qc = useQueryClient();
   const [retour, setRetour] = useState<string | null>(null);
+  const [aConfirmer, setAConfirmer] = useState(false);
+  const personne = siege.nom ?? siege.email ?? ABSENT;
 
   const liberer = useMutation({
     mutationFn: () => office().facturation.libererPlace(siege.tenant_id, siege.user_id),
+    onSettled: () => setAConfirmer(false),
     onSuccess: async (r) => {
       if (r.libere) {
         setRetour(t("pme.reglages.siege.liberee"));
@@ -1825,8 +1838,7 @@ function Siege({
         setRetour(t("pme.reglages.siege.nonLiberee", { count: r.pieces }));
       }
     },
-    onError: (e: unknown) =>
-      setRetour(texteDeLErreur(e, "routes/_authenticated/pme.reglages", t("common.error"))),
+    onError: (e: unknown) => setRetour(texteDeLErreur(e, OU, t("common.error"))),
   });
 
   return (
@@ -1840,7 +1852,7 @@ function Siege({
            * (recette du 21 octobre 2026). Avec un nom, l'adresse se lit
            * dessous.
            */}
-          <b>{siege.nom ?? siege.email ?? ABSENT}</b>
+          <b>{personne}</b>
           {siege.nom && siege.email ? <span className="ml">{siege.email}</span> : null}
           <span className={cn("ro", siege.role === "dirigeant" && "pr")}>
             <i />
@@ -1854,17 +1866,44 @@ function Siege({
         /*
          * `.acts` n'existe que sous `.org` dans la feuille : ici, c'est le
          * bouton secondaire commun qui sert, avec le survol vermillon des
-         * gestes qui retirent quelque chose.
+         * gestes qui retirent quelque chose. Deux touches : la première dit de
+         * qui et de quelle société il s'agit, la seconde agit.
          */
-        <button
-          type="button"
-          className="btn btn-sec btn-sup"
-          style={{ width: "auto" }}
-          disabled={liberer.isPending}
-          onClick={() => liberer.mutate()}
-        >
-          {t("pme.reglages.siege.reprendre")}
-        </button>
+        aConfirmer ? (
+          <>
+            <p className="t-body">
+              {t("pme.reglages.siege.confirmation", {
+                nom: personne,
+                societe: siege.organisation,
+              })}
+            </p>
+            <button
+              type="button"
+              className="btn btn-sec btn-sup"
+              disabled={liberer.isPending}
+              onClick={() => liberer.mutate()}
+            >
+              {t("pme.reglages.siege.confirmer")}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sec mt-2"
+              disabled={liberer.isPending}
+              onClick={() => setAConfirmer(false)}
+            >
+              {t("common.cancel")}
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-sec btn-sup"
+            style={{ width: "auto" }}
+            onClick={() => (setRetour(null), setAConfirmer(true))}
+          >
+            {t("pme.reglages.siege.reprendre")}
+          </button>
+        )
       ) : null}
       {retour ? (
         <p className="t-body" aria-live="polite">
@@ -1957,7 +1996,7 @@ function Signalement() {
   const retour = envoi.isSuccess
     ? t("pme.reglages.signaler.merci")
     : envoi.isError
-      ? texteDeLErreur(envoi.error, "routes/_authenticated/pme.reglages", t("common.error"))
+      ? texteDeLErreur(envoi.error, OU, t("common.error"))
       : "";
 
   return (
