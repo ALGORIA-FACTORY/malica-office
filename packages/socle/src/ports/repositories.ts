@@ -413,11 +413,7 @@ export interface IdentityRepository {
   verificationsRestantes(cabinetId: string): Promise<number | null>;
   etatDesClients(cabinetId: string): Promise<EtatDuClient[]>;
   /** Donnée si la comptabilité paie l'abonnement, suggérée au propriétaire sinon. */
-  placePourLeClient(
-    cabinetId: string,
-    pmeId: string,
-    email: string,
-  ): Promise<{ mode: "donnee" | "suggeree" }>;
+  placePourLeClient(cabinetId: string, pmeId: string, email: string): Promise<PlacePourLeClient>;
   /** Le prénom salue, le nom complet facture. `null` tant que rien n'est écrit. */
   monProfil(): Promise<MonProfil | null>;
   /**
@@ -473,6 +469,9 @@ export interface InvitationEnvoyee {
   courriel: StatutCourriel;
   lien: string | null;
 }
+
+/** Une place donnée est une invitation émise, avec le sort de son courriel ; suggérée, un avis. */
+export type PlacePourLeClient = { mode: "suggeree" } | ({ mode: "donnee" } & InvitationEnvoyee);
 
 /** Ce que le lien d'une invitation fait rejoindre. */
 export interface InvitationParLien {
