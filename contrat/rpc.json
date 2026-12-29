@@ -6,11 +6,7 @@
     "peutSuperviser",
     "reglerUnDroit"
   ],
-  "activites": [
-    "droit",
-    "duDossier",
-    "proposer"
-  ],
+  "activites": ["droit", "duDossier", "proposer"],
   "banque": [
     "apercuDesReglements",
     "audit",
@@ -148,12 +144,7 @@
     "renommer",
     "supprimer"
   ],
-  "corpus": [
-    "editionsPlusRecentes",
-    "ouvrirLeTexte",
-    "parametresPour",
-    "rechercherHybride"
-  ],
+  "corpus": ["editionsPlusRecentes", "ouvrirLeTexte", "parametresPour", "rechercherHybride"],
   "exports": [
     "apercuDuLot",
     "archiverFormatDImport",
@@ -333,21 +324,9 @@
     "sortir",
     "updateAsset"
   ],
-  "integrations": [
-    "cles",
-    "creerCle",
-    "etat",
-    "revoquerCle"
-  ],
-  "journal": [
-    "consigner",
-    "consignerHorsDossier",
-    "etapes"
-  ],
-  "journalDuJour": [
-    "exporter",
-    "lire"
-  ],
+  "integrations": ["cles", "creerCle", "etat", "revoquerCle"],
+  "journal": ["consigner", "consignerHorsDossier", "etapes"],
+  "journalDuJour": ["exporter", "lire"],
   "office": [
     "annulerLaReevaluation",
     "book",
@@ -438,9 +417,7 @@
     "taxRates",
     "typesDeDocument"
   ],
-  "signalements": [
-    "deposer"
-  ],
+  "signalements": ["deposer"],
   "stocks": [
     "addMouvement",
     "categories",
