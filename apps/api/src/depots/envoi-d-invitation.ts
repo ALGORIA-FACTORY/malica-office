@@ -70,7 +70,7 @@ export async function envoyerLInvitation(
 }
 
 /** Une invitation d'équipe telle que la base l'émet : le jeton n'est rendu qu'ici, une fois. */
-type Emise = Omit<InvitationEnvoyee, "courriel" | "lien">;
+export type InvitationDEquipeEmise = Omit<InvitationEnvoyee, "courriel" | "lien">;
 
 /** Émet par la porte `sql` l'invitation d'un membre d'équipe, puis l'envoie. */
 export async function inviterUnMembre(
@@ -78,8 +78,20 @@ export async function inviterUnMembre(
   sql: string,
   args: unknown[],
 ): Promise<InvitationEnvoyee> {
-  const { rows } = await db.query<{ r: Emise }>(sql, args);
+  const { rows } = await db.query<{ r: InvitationDEquipeEmise }>(sql, args);
   const r = rows[0]?.r;
   if (!r) throw new Error("invitation.non_creee");
-  return { ...r, deja: Boolean(r.deja), ...(await envoyerLInvitation(db, r, "membre")) };
+  return envoyerAUnMembre(db, r);
+}
+
+/** Envoie l'invitation d'équipe qu'une porte vient d'émettre. */
+export async function envoyerAUnMembre(
+  db: Requete,
+  emise: InvitationDEquipeEmise,
+): Promise<InvitationEnvoyee> {
+  return {
+    ...emise,
+    deja: Boolean(emise.deja),
+    ...(await envoyerLInvitation(db, emise, "membre")),
+  };
 }
