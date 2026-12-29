@@ -44,7 +44,7 @@ export interface RolesDesConstats {
 }
 
 /** Les totaux que la somme des lignes peut faire, tels que les preuves de la grille les nomment. */
-export interface RolesDesLignes {
+interface RolesDesLignes {
   /** La grille attend des lignes sur toute pièce de son type (`ref.grille_champs.obligatoire`). */
   readonly attendues: boolean;
   /** Le total avant remise globale. */
