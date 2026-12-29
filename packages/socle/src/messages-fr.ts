@@ -6033,6 +6033,13 @@ export const fr = {
     "Elle arrivera avec le prélèvement automatique. D'ici là, une recharge s'achète et se paie d'avance, en un clic.",
   "pme.reglages.recharges.auto.inoperante":
     "Votre recharge automatique est active mais ne peut pas s'acheter : {cause}",
+  "pme.reglages.recharges.retirer": "Retirer",
+  "pme.reglages.recharges.retirer.laquelle": "Retirer la recharge de {n} lectures",
+  "pme.reglages.recharges.retiree": "La recharge est retirée.",
+  "refus.recharge.deja_payee":
+    "Cette recharge est déjà payée ou facturée : elle ne se retire plus.",
+  "refus.recharge.retiree":
+    "Cette recharge a été retirée : son paiement ne l'ouvre plus. L'argent reste à votre solde.",
   "refus.recharge.deja_facturee":
     "Cette recharge est déjà facturée : elle ne peut plus être refacturée.",
   "refus.introuvable.recharge": "Recharge introuvable, ou vous n’y avez pas accès.",

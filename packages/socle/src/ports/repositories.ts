@@ -6057,6 +6057,11 @@ export interface FacturationRepository {
     tenantId?: string,
   ): Promise<RechargeDeLaLicence & { paiement: PaiementEnLigne | null }>;
 
+  /**
+   * Retirer une recharge réservée et jamais payée. `retiree: false` : elle venait d'être payée, elle
+   * reste et ses lectures sont là.
+   */
+  retirerRecharge(rechargeId: string): Promise<{ retiree: boolean }>;
   /** Les paiements en ligne de la licence (montées, recharges), et leur état. */
   mesPaiements(): Promise<PaiementEnLigne[]>;
   /**

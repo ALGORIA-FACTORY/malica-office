@@ -5882,6 +5882,13 @@ export const en: Dict = {
     "It will come with automatic debit. Until then, a top-up is bought and paid in advance, in one click.",
   "pme.reglages.recharges.auto.inoperante":
     "Your automatic top-up is on but cannot be bought: {cause}",
+  "pme.reglages.recharges.retirer": "Remove",
+  "pme.reglages.recharges.retirer.laquelle": "Remove the top-up of {n} readings",
+  "pme.reglages.recharges.retiree": "The top-up is removed.",
+  "refus.recharge.deja_payee":
+    "This top-up is already paid or invoiced: it can no longer be removed.",
+  "refus.recharge.retiree":
+    "This top-up was removed: its payment no longer opens it. The money stays on your balance.",
   "refus.recharge.deja_facturee": "This top-up is already invoiced: it cannot be invoiced again.",
   "refus.introuvable.recharge": "Top-up not found, or you do not have access to it.",
   "refus.recharge.paiement_indisponible":

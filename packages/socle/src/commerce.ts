@@ -34,6 +34,7 @@ export const METHODES_COMMERCIALES: ReadonlySet<string> = new Set([
   "paliersDeRecharge",
   "mesRecharges",
   "acheterRecharge",
+  "retirerRecharge",
   "maRechargeAutomatique",
   "reglerRechargeAutomatique",
   "abonnementsPourMoi",

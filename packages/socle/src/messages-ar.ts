@@ -5601,6 +5601,11 @@ export const ar: Dict = {
     "سيأتي مع الاقتطاع الآلي. إلى ذلك الحين، يُشترى الشحن ويُدفع مسبقاً بنقرة واحدة.",
   "pme.reglages.recharges.auto.inoperante":
     "الرصيد الإضافي التلقائي مفعّل لكن لا يمكن شراؤه: {cause}",
+  "pme.reglages.recharges.retirer": "إزالة",
+  "pme.reglages.recharges.retirer.laquelle": "إزالة رصيد {n} قراءة",
+  "pme.reglages.recharges.retiree": "أُزيل الرصيد.",
+  "refus.recharge.deja_payee": "هذا الرصيد مدفوع أو مفوتر: لم تعد إزالته ممكنة.",
+  "refus.recharge.retiree": "أُزيل هذا الرصيد: لم يعد دفعه يفتحه. يبقى المبلغ في رصيدك.",
   "refus.recharge.deja_facturee":
     "هذا الرصيد الإضافي صدرت له فاتورة بالفعل ولا يمكن إصدار فاتورة ثانية.",
   "refus.introuvable.recharge": "الرصيد الإضافي غير موجود أو لا يمكنك الوصول إليه.",
