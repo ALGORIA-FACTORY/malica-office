@@ -41,6 +41,10 @@ describe("ce qu'une notification dit, et ce qu'elle demande", () => {
     expect(gesteDeLaQuestion("licence.rattachee")).toBe("abonnement");
   });
 
+  it("un changement de tarif, annoncé aussi aux sociétés, a sa phrase", () => {
+    expect(cleDuGenre("grille.changement")).not.toBe("cab.notif.kind.autre");
+  });
+
   it("un genre inconnu a sa phrase par défaut", () => {
     expect(cleDuGenre("genre.inconnu")).toBe("cab.notif.kind.autre");
     expect(cleDuGenre("piece.retournee")).toBe("notif.kind.piece.retournee");

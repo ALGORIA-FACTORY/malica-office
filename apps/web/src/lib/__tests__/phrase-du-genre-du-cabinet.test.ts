@@ -20,8 +20,23 @@ const GENRES_D_ABONNEMENT = [
   "acces.descente_refusee",
 ] as const;
 
-describe("chaque genre d'abonnement a sa phrase chez le cabinet (UX-23)", () => {
-  it.each(GENRES_D_ABONNEMENT)("%s : une phrase propre, en fr, en et ar", (genre) => {
+/** Ce que la base adresse au cabinet sur ses factures, ses relevés et les tarifs. */
+const GENRES_DE_SA_FACTURATION = [
+  "facture.emise.cabinet",
+  "facture.reglee.cabinet",
+  "paiement.recu.cabinet",
+  "releve.cabinet",
+  "releve.bloque",
+  "releve.suspension_proche",
+  "releve.suspendu",
+  "grille.changement",
+] as const;
+
+describe.each([
+  ["d'abonnement a sa phrase chez le cabinet (UX-23)", GENRES_D_ABONNEMENT],
+  ["de sa facturation a sa phrase chez le cabinet", GENRES_DE_SA_FACTURATION],
+] as const)("chaque genre %s", (_titre, genres) => {
+  it.each(genres)("%s : une phrase propre, en fr, en et ar", (genre) => {
     const cle = PHRASE_DU_GENRE_DU_CABINET[genre];
     expect(cle, `genre ${genre} sans phrase`).toBeDefined();
     expect(cle).not.toBe("cab.notif.kind.autre");
