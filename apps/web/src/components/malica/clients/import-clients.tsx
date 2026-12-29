@@ -89,6 +89,13 @@ export function ImportClients({
     onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
   });
 
+  // Ce qui reste à vérifier aujourd'hui, relu après chaque vérification ; nul tant qu'il en reste assez.
+  const restantes = useQuery({
+    queryKey: ["cab-verifications-restantes", org.id, verifier.submittedAt],
+    enabled: etape === 2,
+    queryFn: () => office().identity.verificationsRestantes(org.id),
+  });
+
   const charger = (tableau: string[][]) => {
     const { lignes: l } = lignesDuTableur(tableau, offres);
     if (l.length === 0) {
@@ -382,7 +389,7 @@ export function ImportClients({
                             {v.statut === "pret"
                               ? t("cab.cli.import.r.pret")
                               : v.statut === "existant"
-                                ? t("cab.cli.import.r.existant", { nom: v.organisation ?? "" })
+                                ? t("cab.cli.import.r.existant")
                                 : v.statut === "deja_client"
                                   ? t("cab.cli.import.r.deja")
                                   : motif(v.motif)}
@@ -401,6 +408,11 @@ export function ImportClients({
               </div>
               {aCorriger ? (
                 <p className="text-muted-foreground">{t("cab.cli.import.corriger.aide")}</p>
+              ) : null}
+              {typeof restantes.data === "number" ? (
+                <p role="status" className="text-muted-foreground">
+                  {t("cab.cli.import.restantes", { count: restantes.data })}
+                </p>
               ) : null}
             </div>
           ) : etape === 3 ? (

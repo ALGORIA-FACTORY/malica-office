@@ -18,6 +18,7 @@ import { useI18n, type MessageKey } from "@/i18n";
 import { jourOuInstant, montant, montantEtDevise } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 import type { LigneATraiter } from "@malica/socle/ports/repositories";
+import { lireUnRefus } from "@malica/socle/refus-a-dire";
 
 import type { CleDeSection } from "./cles-des-sections";
 
@@ -36,6 +37,7 @@ const FAMILLES: Record<string, MessageKey> = {
   descente_refusee: "tour.atraiter.famille.descente_refusee",
   licence_sans_tarif: "tour.atraiter.famille.licence_sans_tarif",
   courriel_en_echec: "tour.atraiter.famille.courriel_en_echec",
+  verification_depassee: "tour.atraiter.famille.verification_depassee",
   solde_crediteur: "tour.atraiter.famille.solde_crediteur",
   dossier_ferme_impaye: "tour.atraiter.famille.dossier_ferme_impaye",
   releve_partiel: "tour.atraiter.famille.releve_partiel",
@@ -109,11 +111,24 @@ type Geste =
   | "retirer_demande"
   | "suspendre"
   | "resilier"
-  | "reactiver_societe";
+  | "reactiver_societe"
+  | "regler_verification";
 
 /** Ce que la porte prend en plus du motif : chaque champ a son libellé (`tour.atraiter.<champ>`). */
 type Champ =
-  "reference" | "unites" | "montant" | "date" | "jusqu_au" | "societe" | "titulaire" | "rattrapage";
+  | "reference"
+  | "unites"
+  | "montant"
+  | "date"
+  | "jusqu_au"
+  | "societe"
+  | "titulaire"
+  | "rattrapage"
+  | "par_jour"
+  | "decouvertes";
+
+/** Les champs qui ne prennent que des chiffres. */
+const ENTIERS: ReadonlySet<Champ> = new Set(["unites", "rattrapage", "par_jour", "decouvertes"]);
 
 const CHAMPS_DU_GESTE: Partial<Record<Geste, readonly Champ[]>> = {
   rembourser: ["reference"],
@@ -123,6 +138,7 @@ const CHAMPS_DU_GESTE: Partial<Record<Geste, readonly Champ[]>> = {
   rattacher: ["societe"],
   designer_titulaire: ["titulaire"],
   rouvrir: ["rattrapage"],
+  regler_verification: ["par_jour", "decouvertes"],
 };
 
 /**
@@ -135,6 +151,7 @@ const EFFET: Partial<Record<Geste, MessageKey>> = {
   resilier: "tour.atraiter.effet.resilier",
   reactiver_societe: "tour.atraiter.effet.reactiver_societe",
   rattacher: "tour.atraiter.effet.rattacher",
+  regler_verification: "tour.atraiter.effet.regler_verification",
 };
 
 /**
@@ -192,6 +209,8 @@ function gestesDeLaPorte(l: LigneATraiter): Geste[] {
     case "plateforme.descente_reprogrammer":
       // La reprise et la clôture sont deux gestes d'une même ligne : le choix est celui de la tour.
       return ["reprogrammer", "clore_descente"];
+    case "plateforme.verification_matricules_regler":
+      return ["regler_verification"];
     default:
       return [];
   }
@@ -214,6 +233,8 @@ const VIDES: Valeurs = {
   societe: "",
   titulaire: "",
   rattrapage: "",
+  par_jour: "",
+  decouvertes: "",
 };
 
 export function LesChosesATraiter() {
@@ -295,6 +316,8 @@ export function LesChosesATraiter() {
           return tour.licenceResilier(id, m);
         case "reactiver_societe":
           return tour.reactiverOrganisation(a.l.societe ?? "", m);
+        case "regler_verification":
+          return tour.reglerVerifications(id, Number(v.par_jour), Number(v.decouvertes), m);
       }
     },
     onSuccess: async () => {
@@ -310,6 +333,11 @@ export function LesChosesATraiter() {
   });
 
   const lignes = liste.data ?? [];
+  // La cause est une clé ; une clé qui cite des valeurs se lit avec elles.
+  const dire = (cle: string) => {
+    const lu = lireUnRefus(cle);
+    return t(lu.cle as MessageKey, lu.valeurs);
+  };
   return (
     <div className={CARTE} data-a-traiter>
       <h2 className={TITRE}>{t("tour.atraiter.titre")}</h2>
@@ -339,7 +367,7 @@ export function LesChosesATraiter() {
                   </span>
                   {l.cle_du_refus ? (
                     <span className={`${TEXTE} block`}>
-                      {t("tour.atraiter.cause")} : {t(l.cle_du_refus as MessageKey)}
+                      {t("tour.atraiter.cause")} : {dire(l.cle_du_refus)}
                     </span>
                   ) : null}
                   {l.depuis ? (
@@ -407,14 +435,13 @@ export function LesChosesATraiter() {
                         onChange={(e) =>
                           setV({
                             ...v,
-                            [c]:
-                              c === "unites" || c === "rattrapage"
-                                ? e.target.value.replace(/\D/g, "")
-                                : e.target.value,
+                            [c]: ENTIERS.has(c)
+                              ? e.target.value.replace(/\D/g, "")
+                              : e.target.value,
                           })
                         }
                         type={c === "date" || c === "jusqu_au" ? "date" : "text"}
-                        inputMode={c === "unites" || c === "rattrapage" ? "numeric" : undefined}
+                        inputMode={ENTIERS.has(c) ? "numeric" : undefined}
                         className={`${CHAMP} mt-1 min-h-11 w-full`}
                         dir="ltr"
                       />
