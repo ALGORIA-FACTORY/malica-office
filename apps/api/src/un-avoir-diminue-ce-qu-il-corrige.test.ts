@@ -7,6 +7,7 @@
  *     --test src/un-avoir-diminue-ce-qu-il-corrige.test.ts
  */
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 
 import type {
@@ -14,6 +15,7 @@ import type {
   PropositionDePiece,
   PropositionDeReglement,
   SoldeDUnePiece,
+  TvaADeclarer,
 } from "@malica/socle/ports/repositories";
 import { sommeDecimale } from "@malica/socle/somme-decimale";
 
@@ -99,12 +101,16 @@ describe("un avoir diminue ce qu'il corrige", { skip: !BASE_CONFIGUREE }, () => 
         ).flatMap((a) => (a.totalHt === null ? [] : [a.totalHt])),
         3,
       );
+    /** Le premier cours d'une devise se tape deux fois : la seconde saisie le confirme. */
+    const coursDuJour = (piece: string, taux: string) =>
+      cabinet("office.saisirLeCoursDeLaPiece", piece, taux, 1, null, taux);
     /** Un règlement en euros, inscrit au cours du jour payé. */
     const reglerEnEuros = async (
       pieceId: string,
       centimes: number,
       payeLe: string,
       cours: string,
+      retenue: { codes: string[]; codeTva?: string } = { codes: [] },
     ) => {
       const paiement = await societe<string>("capture.enregistrerPaiement", {
         pieceId,
@@ -115,12 +121,12 @@ describe("un avoir diminue ce qu'il corrige", { skip: !BASE_CONFIGUREE }, () => 
         payeLe,
       });
       await cabinet("office.saisirLeCoursDuReglement", paiement, cours, 1);
-      const sansRetenue = {
-        codes: [],
+      const qualification = {
+        ...retenue,
         baseReglee: (centimes / 100).toFixed(2),
         justification: "Essai",
       };
-      await cabinet("office.inscrireLeReglement", paiement, sansRetenue);
+      await cabinet("office.inscrireLeReglement", paiement, qualification);
     };
     /** Les lignes de l'écriture vivante d'une pièce : compte, débit, crédit, montant d'origine, taux. */
     const lignesDe = async (nature: "piece" | "reglement", pieceId: string) =>
@@ -138,6 +144,7 @@ describe("un avoir diminue ce qu'il corrige", { skip: !BASE_CONFIGUREE }, () => 
       ).rows.map((r) => r.l.join(" "));
     return {
       ...s,
+      coursDuJour,
       reglerEnEuros,
       lignesDe,
       cabinetFait: cabinet,
@@ -211,7 +218,7 @@ describe("un avoir diminue ce qu'il corrige", { skip: !BASE_CONFIGUREE }, () => 
   it("les factures à rattacher disent leur devise", async () => {
     const s = await monter();
     const euros = await s.lue({ numero: "EU-1", devise: "EUR", montants: TOTAL_EN_EUROS });
-    await s.cabinetFait("office.saisirLeCoursDeLaPiece", euros, "3.4000", 1);
+    await s.coursDuJour(euros, "3.4000");
     await s.valider(euros);
     const dinars = await s.lue({ numero: "DT-1" });
     await s.valider(dinars);
@@ -230,7 +237,7 @@ describe("un avoir diminue ce qu'il corrige", { skip: !BASE_CONFIGUREE }, () => 
   it("un avoir en euros sans numéro de facture se rattache, et le reste dû de la facture baisse", async () => {
     const s = await monter();
     const facture = await s.lue({ numero: "EU-1", devise: "EUR", montants: TOTAL_EN_EUROS });
-    await s.cabinetFait("office.saisirLeCoursDeLaPiece", facture, "3.4000", 1);
+    await s.coursDuJour(facture, "3.4000");
     await s.valider(facture);
     const avoir = await s.lue({
       numero: "AV-1",
@@ -264,7 +271,7 @@ describe("un avoir diminue ce qu'il corrige", { skip: !BASE_CONFIGUREE }, () => 
       devise: "EUR",
       montants: TOTAL_EN_EUROS,
     });
-    await s.cabinetFait("office.saisirLeCoursDeLaPiece", facture, "3.4", 1);
+    await s.coursDuJour(facture, "3.4");
     await s.valider(facture);
     const avoir = (montants: Montants = AVOIR_EN_EUROS, le = JOUR_DE_L_AVOIR) =>
       s.lue({
@@ -380,7 +387,7 @@ describe("un avoir diminue ce qu'il corrige", { skip: !BASE_CONFIGUREE }, () => 
       [false, "taux_de_change", facture],
       "le cours du jour de l'avoir manque",
     );
-    await s.cabinetFait("office.saisirLeCoursDeLaPiece", id, "3.6", 1);
+    await s.coursDuJour(id, "3.6");
     await proposee(id);
     await s.valider(id);
     const lignes = await s.lignesDe("piece", id);
@@ -406,7 +413,7 @@ describe("un avoir diminue ce qu'il corrige", { skip: !BASE_CONFIGUREE }, () => 
     const { s, facture, avoir, proposee } = await factureEnEuros();
     await s.reglerEnEuros(facture, 107_100, AVANT.le, "3.4");
     const id = await avoir();
-    await s.cabinetFait("office.saisirLeCoursDeLaPiece", id, "3.6", 1);
+    await s.coursDuJour(id, "3.6");
     const p = await proposee(id);
     assert.deepEqual(
       [p.avoir?.enDevise?.partDue, p.avoir?.enDevise?.partRendue],
@@ -426,6 +433,94 @@ describe("un avoir diminue ce qu'il corrige", { skip: !BASE_CONFIGUREE }, () => 
       s.reglerEnEuros(id, 23_800, JOUR_DU_REGLEMENT, "3.7"),
       /refus\.ecriture\.reglement_trop_regle/,
     );
+  });
+
+  /** La TVA due pour un fournisseur non établi, retenue au paiement. */
+  const NON_ETABLI = { codes: ["rs_tva_non_etabli"], codeTva: "TVA19" };
+  /** Ce que la proposition de l'avoir dit à demander en restitution ; nul sans la réserve. */
+  const aRestituer = (p: PropositionDePiece) => {
+    const r = p.ok ? p.reserves?.find((x) => x.code === "tva_retenue_a_regulariser") : undefined;
+    return r?.code === "tva_retenue_a_regulariser" ? r.restitution : null;
+  };
+
+  it("l'avoir après paiement : la TVA retenue en trop se demande en restitution, la date limite suit le dépôt", async () => {
+    const { s, facture, avoir, proposee } = await factureEnEuros();
+    await s.reglerEnEuros(facture, 119_000, AVANT.le, "3.4", NON_ETABLI);
+    const id = await avoir();
+    await s.coursDuJour(id, "3.6");
+    // 19 % de 238,00 € payés de trop, au cours du paiement : 773,262 × 238 / 1 190, au millime.
+    const attendu = {
+      payeLe: AVANT.le,
+      montant: "153.748",
+      devise: "TND",
+      deductible: true,
+      annees: 3,
+    };
+    const avant = await proposee(id);
+    assert.deepEqual(aRestituer(avant), [{ ...attendu, deposeeLe: null, limite: null }]);
+
+    // La déclaration du mois se dépose : son jour fait courir les trois ans.
+    const { rows } = await essais.admin.query<{ id: string }>(
+      `insert into schedule.echeances (tenant_id, kind, label, period, due_date, pack_version_id)
+       select $1, o.code, 'TVA', $2,
+              (to_date($2 || '-20', 'YYYY-MM-DD') + interval '1 month')::date, $3
+         from ref.fiscal_obligations o
+        where o.jurisdiction = 'TN' and o.exige_assujettissement_tva
+          and o.document_type is not null
+        order by o.code limit 1
+       returning id`,
+      [s.pme, MOIS, essais.packId],
+    );
+    const calcul = await s.cabinetFait<TvaADeclarer>("office.tvaADeclarer", s.pme, MOIS);
+    const deposeeLe = AVANT.au;
+    await s.cabinetFait("collab.deposerDocument", {
+      clientId: s.pme,
+      type: "declaration_impot",
+      echeanceId: rows[0]!.id,
+      visible: true,
+      idempotencyKey: randomUUID(),
+      tva: {
+        collectee: calcul.collectee,
+        deductible: calcul.deductible,
+        credit: calcul.credit ?? "0",
+        tvaRetenue: calcul.tvaRetenue,
+        deposeeLe,
+      },
+    });
+    const apres = await proposee(id);
+    const limite = `${Number(deposeeLe.slice(0, 4)) + 3}${deposeeLe.slice(4)}`;
+    assert.deepEqual(aRestituer(apres), [{ ...attendu, deposeeLe, limite }]);
+    // Rien ne se compense : l'écriture de l'avoir reste la même.
+    assert.deepEqual(apres.ok && apres.proposition.lignes, avant.ok && avant.proposition.lignes);
+    // L'avoir inscrit, la demande reste à faire : elle se lit toujours.
+    await s.valider(id);
+    assert.deepEqual(aRestituer(await proposee(id)), [{ ...attendu, deposeeLe, limite }]);
+  });
+
+  it("deux paiements : le dernier est rendu d'abord, le premier pour ce qui dépasse", async () => {
+    const { s, facture, avoir, proposee } = await factureEnEuros("facture_achat", AVANT.du);
+    await s.reglerEnEuros(facture, 101_150, AVANT.du, "3.4", NON_ETABLI);
+    await s.reglerEnEuros(facture, 17_850, AVANT.le, "3.4", NON_ETABLI);
+    const id = await avoir();
+    await s.coursDuJour(id, "3.6");
+    const rendus = aRestituer(await proposee(id))!.map((r) => [r.payeLe, r.montant]);
+    // Le second paiement en entier (178,50 € : 33,92 € retenus, 115,328 dinars), puis 59,50 € des
+    // 1 011,50 € du premier (192,18 € retenus, 653,412 dinars).
+    assert.deepEqual(rendus, [
+      [AVANT.du, "38.436"],
+      [AVANT.le, "115.328"],
+    ]);
+  });
+
+  it("sans TVA retenue, ou sur une facture encore due, rien n'est à demander", async () => {
+    const payee = await factureEnEuros();
+    await payee.s.reglerEnEuros(payee.facture, 119_000, AVANT.le, "3.4");
+    const a = await payee.avoir();
+    await payee.s.coursDuJour(a, "3.6");
+    assert.equal(aRestituer(await payee.proposee(a)), null);
+    const due = await factureEnEuros();
+    await due.s.reglerEnEuros(due.facture, 50_000, AVANT.le, "3.4", NON_ETABLI);
+    assert.equal(aRestituer(await due.proposee(await due.avoir())), null);
   });
 
   it("les charges du mois suivent les mêmes cours que l'écriture", async () => {

@@ -2840,7 +2840,25 @@ export type ReserveDeProposition =
   /** Une part de l'achat ne se déduit pas, et les montants lus ne disent pas laquelle. */
   | { code: "tva_exclue_a_repartir" }
   /** L'avoir réduit une base dont la TVA a déjà été retenue et déclarée au paiement. */
-  | { code: "tva_retenue_a_regulariser" };
+  | { code: "tva_retenue_a_regulariser"; restitution: TvaARestituer[] };
+
+/**
+ * La TVA retenue en trop sur un paiement, que l'avoir rend à demander en restitution
+ * (`app.tva_retenue_a_restituer`). Rien ne se compense : la comptabilité fait la demande.
+ */
+export interface TvaARestituer {
+  payeLe: string;
+  montant: string;
+  devise: string;
+  /** Déduite au même moment : le même montant sort de la TVA déductible. */
+  deductible: boolean;
+  /** Le jour du dépôt de la déclaration du mois du paiement ; nul : la comptabilité ne l'a pas inscrit. */
+  deposeeLe: string | null;
+  /** Le dernier jour pour demander, si la taxe a été versée au dépôt. */
+  limite: string | null;
+  /** Le délai du référentiel, en années ; nul : le référentiel n'en a pas pour ce pays. */
+  annees: number | null;
+}
 
 /**
  * L'avoir en devise d'une facture : ce qu'il annule de ce qu'elle doit encore, au cours de la

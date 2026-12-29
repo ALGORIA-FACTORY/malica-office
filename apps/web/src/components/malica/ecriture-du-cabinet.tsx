@@ -68,6 +68,7 @@ import { AffichageSignale } from "@/components/malica/affichage-signale";
 import { DeviseDeLaPiece } from "@/components/malica/devise-de-la-piece";
 import { TimbreAQualifier } from "@/components/malica/timbre-a-qualifier";
 import { VehiculeADire } from "@/components/malica/vehicule-a-dire";
+import { TvaARestituer } from "@/components/malica/tva-a-restituer";
 import { CLE_DE_LA_BIBLIOTHEQUE } from "@/hooks/use-impression";
 import { usePeutSuperviser } from "@/hooks/use-mon-acces";
 import { deviseAConfirmer } from "@/lib/devise-de-la-piece";
@@ -782,6 +783,14 @@ export function EcritureDuCabinet({
             ))
         : null}
       {vivante === null && proposition?.ok && proposition.avoir?.traitement ? (
+      {/* La demande se fait après l'écriture de l'avoir : elle reste à l'écran une fois inscrit. */}
+      {proposition?.ok
+        ? (proposition.reserves ?? []).map((r) =>
+            r.code === "tva_retenue_a_regulariser" ? (
+              <TvaARestituer key={r.code} restitution={r.restitution} />
+            ) : null,
+          )
+        : null}
         <p role="status" className="flex items-center text-[12.5px] font-medium">
           {t(`cab.avoir.${proposition.avoir.traitement}`)}
           <Aide titre={t("cab.avoir.titre")} paragraphes={[{ texte: t("cab.avoir.aide") }]} />

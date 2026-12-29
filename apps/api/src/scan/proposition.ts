@@ -33,6 +33,7 @@ import type {
   PropositionDePiece,
   RaisonSansEcriture,
   ReserveDeProposition,
+  TvaARestituer,
   TaxRate,
 } from "@malica/socle/ports/repositories";
 import { ConversionRefusee, tauxUnitaire } from "@malica/socle/engines/fx/convertir-l-extrait";
@@ -711,7 +712,8 @@ interface AvoirAProposer {
       facture: CoursDUnePart & { date: string | null };
       comptes: ComptesDeLAvoir;
       comptesDeTva: ReadonlySet<string>;
-      tvaRetenue: boolean;
+      /** Nul : aucune TVA retenue au paiement. */
+      tvaRetenue: TvaARestituer[] | null;
     } | null;
   } | null;
   /** L'extourne, le rabais, ou selon l'avoir (`avoirs.ecriture`). */
@@ -1516,7 +1518,7 @@ function proposerLAvoir(
   const reserves: ReserveDeProposition[] = [
     ...ecriture.reserves,
     ...(change?.tvaRetenue && D(change.faits.partRendue).gt(0)
-      ? [{ code: "tva_retenue_a_regulariser" as const }]
+      ? [{ code: "tva_retenue_a_regulariser" as const, restitution: change.tvaRetenue }]
       : []),
   ];
   return {
@@ -1866,6 +1868,16 @@ async function lireLeChangeDeLAvoir(
   );
   if (!rows[0]) return null;
   const { taux, cours, date, retenue, ...faits } = rows[0];
+  const restitution = retenue
+    ? (
+        await db.query<TvaARestituer>(
+          `select r.paye_le::text as "payeLe", r.montant::text as montant, r.devise, r.deductible,
+                  r.deposee_le::text as "deposeeLe", r.limite::text as limite, r.annees
+             from app.tva_retenue_a_restituer($1, $2) r`,
+          [p.pieceId, factureId],
+        )
+      ).rows
+    : null;
   const ROLES = ["PERTE_CHANGE", "GAIN_CHANGE", "FOURNISSEUR_IMMOBILISATIONS"] as const;
   const AUTRES = {
     vente: "CLIENT_AUTRES_AVOIRS",
@@ -1906,7 +1918,7 @@ async function lireLeChangeDeLAvoir(
       perte: change("PERTE_CHANGE"),
       gain: change("GAIN_CHANGE"),
     },
-    tvaRetenue: retenue,
+    tvaRetenue: restitution,
   };
 }
 
