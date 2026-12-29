@@ -231,8 +231,8 @@ describe("les autres indications de la déclaration", () => {
     },
   });
 
-  it("reçoivent les achats sans droit à déduction, hors TVA ; la ligne déductible ne gonfle plus", () => {
-    const r = computeTva({
+  const calculer = (achats: ReturnType<typeof achat>[]) =>
+    computeTva({
       period: "2026-09",
       currency: { code: "TND", decimals: 3 },
       tax_rates: TAUX.map((t) => ({
@@ -244,14 +244,17 @@ describe("les autres indications de la déclaration", () => {
         jurisdiction: t.jurisdiction,
       })),
       declaration: DECLARATION,
-      achats: [
-        achat("T19", "1000.000", "190.000"),
-        achat("ND", "238.000", "0.000", "38.000"),
-        achat("ND", "100.000", "0.000"),
-        achat("EX", "50.000", "0.000"),
-      ],
+      achats,
       ventes: [],
     });
+
+  it("reçoivent les achats sans droit à déduction, hors TVA ; la ligne déductible ne gonfle plus", () => {
+    const r = calculer([
+      achat("T19", "1000.000", "190.000"),
+      achat("ND", "238.000", "0.000", "38.000"),
+      achat("ND", "100.000", "0.000"),
+      achat("EX", "50.000", "0.000"),
+    ]);
     expect(r.declaration.map((l) => [l.code, l.base, l.vat, l.a_completer])).toEqual([
       ["DED", "1000.000", "190.000", undefined],
       ["SANS_DROIT", "300.000", "0.000", 1],
@@ -259,5 +262,13 @@ describe("les autres indications de la déclaration", () => {
     ]);
     expect(r.totals.deductible).toBe("190.000");
     expect([r.sans_ligne, r.par_defaut, r.refused]).toEqual([[], [], []]);
+  });
+
+  it("un achat daté d'avant le taux est refusé en entier : sa taxe ne se retranche pas seule", () => {
+    const vieux = achat("ND", "1520.000", "0.000", "1520.000");
+    vieux.extract.document_date = "2001-01-01";
+    const r = calculer([achat("ND", "238.000", "0.000", "38.000"), vieux]);
+    expect(r.declaration.find((l) => l.code === "SANS_DROIT")?.base).toBe("200.000");
+    expect(r.refused.map((x) => x.reason)).toEqual(["MISSING_TAX_RATE:ND@2001-01-01"]);
   });
 });

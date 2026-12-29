@@ -98,6 +98,7 @@ function remplirLaDeclaration(
   declaration: DeclarationInput,
   seaux: Record<SensDeTva, Seau[]>,
   items: Record<SensDeTva, ReadonlyArray<{ item_id: string | null; extract: ExtractV1 }>>,
+  rates: TvaInput["tax_rates"],
   parDefaut: TvaV1["par_defaut"],
   sansLigne: TvaV1["sans_ligne"],
   dec: number,
@@ -119,8 +120,11 @@ function remplirLaDeclaration(
   const informationDe = (code: string) =>
     lignes.find((l) => l.sens === "information" && l.tax_code === code);
   for (const ligne of lignes.filter((l) => l.sens === "information")) {
-    const siens = items.deductible.filter((x) =>
-      x.extract.lines.some((l) => l.tax_code === ligne.tax_code),
+    // Une ligne refusée faute de taux à sa date n'a pas de base ici : sa taxe ne s'en retranche pas.
+    const siens = items.deductible.filter(
+      ({ extract }) =>
+        extract.lines.some((l) => l.tax_code === ligne.tax_code) &&
+        resolveTaxRate(rates, ligne.tax_code!, extract.document_date),
     );
     const c = cumul.get(ligne.code)!;
     for (const { extract } of siens) {
@@ -201,6 +205,7 @@ export function computeTva(input: TvaInput): TvaV1 {
     input.declaration,
     { collectee, deductible },
     { collectee: input.ventes, deductible: input.achats },
+    input.tax_rates,
     parDefaut,
     sansLigne,
     dec,
