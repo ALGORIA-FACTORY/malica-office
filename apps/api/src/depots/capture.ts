@@ -673,7 +673,8 @@ async function piecesLuesDe(
               (select o.currency from organizations_v o where o.id = p.tenant_id) as devise_dossier,
               -- Ce que la dernière lecture a laissé sous la grille du type : la fiche dit le même état.
               ${etatDeLaGrille("p.id")} as etat_de_la_grille,
-              app.piece_non_controlee(p.id) as non_controlee,
+              -- Une fois pour la liste, à partir des seules lectures signalées : jamais par pièce.
+              p.id in (select app.pieces_non_controlees($1::uuid[])) as non_controlee,
               case when h.a_une_lecture then null else ${REFUS_DE_LECTURE} end as lecture_refusee,
               w.etat as lecture_etat, w.dernier_motif as lecture_motif,
               w.prenable_a as lecture_reessaie_le, w.demande_le as lecture_demande_le,
