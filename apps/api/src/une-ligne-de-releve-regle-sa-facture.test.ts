@@ -126,6 +126,24 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
       retenir: false,
     })) as string[];
   };
+  const lettrer = (ligneId: string, ecritureId: string) =>
+    s.fait("expert", "banque.lettrer", {
+      ligneId,
+      ecritureId,
+      score: 100,
+      ecartMontant: "0.000",
+      ecartJours: 0,
+      referenceExacte: false,
+      packVersionId: s.pack,
+    });
+  const ecrituresDe = async (ligneId: string) => {
+    const { rows } = await s.admin.query<{ id: string; vivante: boolean }>(
+      `select ecriture_id as id, app.ecriture_vivante(ecriture_id) as vivante
+         from banque.lettrage_etat where ligne_id = $1 and active`,
+      [ligneId],
+    );
+    return rows;
+  };
   /** Ce que l'écran du rapprochement montre pour chaque ligne d'octobre, et ses paires. */
   const auRapprochement = async () => {
     const mois = { from: "2026-10-01", to: "2026-10-31" };
@@ -462,5 +480,38 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
       "question",
       `deux factures sont ouvertes, et la ligne se valide en « ${vue.reponse?.type} »`,
     );
+  });
+
+  it("une écriture annulée, et celle qui l'annule, ne se proposent ni ne se lettrent plus", async () => {
+    const commission = await ligneDuReleve(compte.id, "COMMISSION SUR EFFETS REMIS", "-10.000");
+    const taxe = await ligneDuReleve(compte.id, "TVA SUR COMMISSIONS", "-1.900");
+    const annulees = await inscrire(commission);
+    assert.equal(annulees.length, 2, "la commission et sa TVA s'inscrivent ensemble");
+    await inscrire(commission, "interets", "corrigerLaLigne");
+    assert.deepEqual(await ecrituresDe(taxe), []);
+    const { rows } = await s.admin.query<{ id: string }>(
+      `select id from socle.ecritures where reverses_id = any($1::uuid[])`,
+      [annulees],
+    );
+    const contrePassations = rows.map((r) => r.id);
+    assert.equal(contrePassations.length, 2);
+
+    const { paires } = await auRapprochement();
+    const mortes = [...annulees, ...contrePassations];
+    assert.deepEqual(
+      paires.filter((p) => mortes.includes(p.book_id)),
+      [],
+      "une écriture annulée est proposée comme déjà au journal",
+    );
+  });
+
+  it("une ligne ne se lettre pas à une écriture annulée", async () => {
+    const id = await ligneDuReleve(compte.id, "AGIOS DEBITEURS", "-55.000");
+    const [annulee] = await inscrire(id);
+    await inscrire(id, "pret_interets", "corrigerLaLigne");
+    assert.equal((await ecrituresDe(id)).length, 1);
+    const autre = await ligneDuReleve(compte.id, "PRLV AUTRE SORTIE", "-55.000");
+    await assert.rejects(lettrer(autre, annulee!), /refus\./);
+    assert.deepEqual(await ecrituresDe(autre), []);
   });
 });
