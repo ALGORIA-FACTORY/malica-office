@@ -7664,6 +7664,38 @@ export interface EtatDesZones {
   pannes: Array<{ le: string; modele: string; erreur: string }>;
 }
 
+/**
+ * Un verdict Play Integrity de l'application Android, tel que le journal le garde
+ * (`apps/api/src/integrite-play.ts`) : jamais un jeton, jamais l'acteur.
+ */
+export interface VerdictDIntegriteDeLaTour {
+  id: number;
+  le: string;
+  issue: "ok" | "refus" | "erreur";
+  societe: string | null;
+  version: string | null;
+  /** Une clé absente n'a pas été consignée : un verdict ancien n'en porte que six. */
+  detail: {
+    concorde?: boolean;
+    motif?: string;
+    appareil?: string;
+    application?: string;
+    licence?: string;
+    activite?: string;
+    android?: number;
+    play_protect?: string;
+    risque_d_acces?: string;
+    erreur?: string;
+  };
+}
+
+/** L'intégrité de l'application vue de la tour, sur les jours que le journal conserve. */
+export interface IntegriteDeLaTour {
+  jours: number;
+  compte: { ok: number; refus: number; erreur: number };
+  derniers: VerdictDIntegriteDeLaTour[];
+}
+
 /** Le réglage du conseil cité, tel que la tour le saisit. */
 export interface ReglageDuConseilCite {
   modeleCourant: string;
@@ -7999,6 +8031,11 @@ export interface TourRepository {
    * désignation, et les fournisseurs d'IA branchés — « plug and play », sans code.
    */
   zones(): Promise<EtatDesZones>;
+  /**
+   * Les contrôles Play Integrity de l'application Android : le compte par issue et les derniers
+   * verdicts, en observation — rien n'est jamais refusé à l'appareil.
+   */
+  integrite(): Promise<IntegriteDeLaTour>;
   /** La tour règle un rang de la chaîne des zones : fournisseur, modèle, période, plafond. */
   reglerZones(
     rang: 1 | 2,
