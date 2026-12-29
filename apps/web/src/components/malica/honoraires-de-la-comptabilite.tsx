@@ -26,7 +26,7 @@ import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { finDuMois } from "@malica/socle/exercice";
-import { montant } from "@/lib/lisible";
+import { jourLocal, montant } from "@/lib/lisible";
 import { sommeDecimale } from "@malica/socle/somme-decimale";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
@@ -92,7 +92,7 @@ function tonDuStatut(f: FactureHonoraires, today: string): string {
 export function HonorairesDeLaComptabilite({ vue }: { vue?: Onglet } = {}) {
   const { t, locale } = useI18n();
   const { org } = useCabinet();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = jourLocal(new Date());
   const [mois, setMois] = useState(today.slice(0, 7));
   const [ongletChoisi, setOnglet] = useState<Onglet>("facturation");
   const onglet = vue ?? ongletChoisi;
@@ -445,7 +445,7 @@ function NouvelleFacture({ mois, onCree }: { mois: string; onCree: () => void })
   const { org } = useCabinet();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = jourLocal(new Date());
 
   // Seul un mandat actif se facture : la base refuse les autres, autant ne pas les proposer.
   const clients = useQuery({
@@ -831,7 +831,7 @@ export function MandatDuClient({
 }) {
   const { t, locale } = useI18n();
   const { org } = useCabinet();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = jourLocal(new Date());
   // L'instant du dernier enregistrement vit ici, pas dans le formulaire :
   // enregistrer ouvre un mandat NOUVEAU, le formulaire renaît sur lui (sa clé),
   // et le retour mourait avec l'ancien (recette du 11 novembre 2026). Le bouton

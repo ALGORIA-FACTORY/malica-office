@@ -44,7 +44,7 @@ import { FeuilleDuJustificatif } from "@/components/malica/feuille-du-justificat
 import { usePme } from "@/components/malica/pme-context";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n } from "@/i18n";
-import { jourEtMois, montant } from "@/lib/lisible";
+import { jourEtMois, jourLocal, montant } from "@/lib/lisible";
 import { totalDesPaiements } from "@malica/socle/engines/reglements/total";
 import { useSoldeDeLaPiece } from "@/lib/use-solde-de-la-piece";
 import {
@@ -179,7 +179,7 @@ export function CommentCEstPaye({
     setErreurDe(null);
   };
 
-  const au = dateDeLaPiece ?? new Date().toISOString().slice(0, 10);
+  const au = dateDeLaPiece ?? jourLocal(new Date());
 
   const moyens = useQuery({
     queryKey: ["moyens-paiement", pme.packId, locale, au],
@@ -259,7 +259,7 @@ export function CommentCEstPaye({
    * une date juste à chaque paiement coûterait plus que ça ne rapporte. Mais
    * c'est un défaut VISIBLE et modifiable, pas une valeur invisible (R10-2).
    */
-  const aujourdHui = new Date().toISOString().slice(0, 10);
+  const aujourdHui = jourLocal(new Date());
   const [dateDuPaiement, setDateDuPaiement] = useState(aujourdHui);
 
   /**
@@ -450,7 +450,7 @@ export function CommentCEstPaye({
     mutationFn: async () => {
       if (sens === null || decimales === null || !pme.packId) return null;
       const mentions = await office().referential.mentionsDuPack(pme.packId, locale);
-      const emisLe = new Date().toISOString().slice(0, 10);
+      const emisLe = jourLocal(new Date());
       /*
        * Seuls les paiements QUI ONT EU LIEU. « Pas encore payé » est une
        * réponse valable sur une facture à trente jours, et ce n'est pas un

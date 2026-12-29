@@ -16,6 +16,7 @@ import { CLE_DES_SORTIES } from "@/hooks/use-impression";
 import { useI18n, type MessageKey } from "@/i18n";
 import { archiverUnClient, nomDArchive } from "@/lib/archive-d-un-client";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { jourLocal } from "@/lib/lisible";
 
 export function TelechargerDossierComptable({
   cabinetId,
@@ -56,10 +57,7 @@ export function TelechargerDossierComptable({
       );
       const nom = nomDArchive(nomClient, clientId);
       // L'archive est déjà un Blob construit en flux : on la remet telle quelle.
-      const { chemin } = await enregistrerUnFichier(
-        archive,
-        `${nom}_${new Date().toISOString().slice(0, 10)}.zip`,
-      );
+      const { chemin } = await enregistrerUnFichier(archive, `${nom}_${jourLocal(new Date())}.zip`);
       return { chemin, reference };
     },
     onSuccess: ({ chemin, reference }) => {
