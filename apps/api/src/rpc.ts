@@ -17,6 +17,7 @@
 
 import type { Requete } from "./db.ts";
 import { acces } from "./depots/acces.ts";
+import { activites } from "./depots/activites.ts";
 import { banque } from "./depots/banque.ts";
 import { capture } from "./depots/capture.ts";
 import { charges } from "./depots/charges.ts";
@@ -51,6 +52,7 @@ import { noterLesAudits, traceCourante } from "./observabilite/trace.ts";
  */
 const DEPOTS = {
   acces,
+  activites,
   banque,
   capture,
   charges,

@@ -3651,6 +3651,10 @@ export const fr = {
   "refus.banque.ecriture_nature": "Cette nature d'écriture n'est pas au référentiel.",
   "refus.banque.ecriture_lignes":
     "L'écriture doit solder la ligne du relevé sur le compte de la banque.",
+  "refus.activite.classe_attendue":
+    "Choisissez un code d'activité à quatre chiffres de la nomenclature.",
+  "refus.activite.fait_inconnu": "Cette information sur l'activité n'est pas reconnue.",
+  "refus.activite.societe_introuvable": "Société introuvable ou non autorisée.",
   "refus.banque.choix_trop_general": "Ce libellé est trop général pour être retenu.",
   "refus.banque.factures_montant": "Les factures cochées ne font pas le montant de la ligne.",
   "refus.banque.rien_a_corriger": "L'écriture corrigée est la même : rien à corriger.",
