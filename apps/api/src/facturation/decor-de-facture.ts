@@ -532,16 +532,17 @@ async function passer(db: pg.PoolClient, jour: string): Promise<void> {
 /**
  * Le titulaire paie ce qui est dû (D7, 25 novembre 2026) : la base ne facture plus avant
  * l'encaissement, elle pose une demande à payer. Chaque demande due encore ouverte d'une
- * licence née dans CETTE transaction se paie par un prestataire qui fait entrer l'argent ;
- * ses factures naissent alors, réglées. Rend les paiements réglés.
+ * licence née dans CETTE transaction se paie par un prestataire qui fait entrer l'argent, comme
+ * celle d'une place ou d'une société en plus, qui attend sans être une dette ; ses factures
+ * naissent alors, réglées. Rend les paiements réglés.
  */
 export async function payerLesDus(db: pg.PoolClient): Promise<string[]> {
   await db.query("reset role");
   const { rows } = await db.query<{ paiement: string; titulaire: string }>(
     `select d.paiement_id as paiement, l.titulaire
        from facturation.licences l
-       cross join lateral facturation.demande_due_ouverte(l.id) d
-      where l.created_at = now()
+       cross join lateral facturation.demande_ouverte(l.id) d
+      where l.created_at = now() and (d.due_depuis is not null or d.devis ? 'capacite')
       order by l.id`,
   );
   for (const r of rows) await payerEnLigne(db, r.titulaire, r.paiement);
