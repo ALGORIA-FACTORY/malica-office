@@ -98,6 +98,7 @@ const echeance = (id: string, tenantId: string, status: string): Echeance => ({
   label: "TVA mensuelle",
   period: "2026-11",
   dueDate: "2026-12-28",
+  enRetardApres: "2026-12-28",
   status,
   faitLe: null,
   regle: null,

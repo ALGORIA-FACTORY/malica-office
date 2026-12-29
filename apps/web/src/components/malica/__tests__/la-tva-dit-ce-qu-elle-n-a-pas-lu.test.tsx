@@ -94,6 +94,7 @@ const echeance = (reste: Partial<Echeance> = {}) =>
     label: "TVA",
     period: MOIS,
     dueDate: "2026-12-21",
+    enRetardApres: "2026-12-21",
     status: "a_venir",
     depotPieceId: null,
     estTva: true,
