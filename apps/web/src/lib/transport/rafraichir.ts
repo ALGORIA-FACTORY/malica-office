@@ -20,12 +20,7 @@
  * La session peut changer pendant l'attente : déconnexion, autre compte. Ce qui
  * revient alors n'est plus rangé, et le jeton neuf est rendu au serveur.
  */
-import type { CoffreJetons } from "./jetons";
-
-export interface Compte {
-  id: string;
-  email: string;
-}
+import type { Compte, CoffreJetons } from "./jetons";
 
 type Reprise =
   | { etat: "ouverte"; jeton: string; utilisateur: Compte }
@@ -109,6 +104,7 @@ export function creerRafraichisseur(deps: {
       return INDISPONIBLE;
     }
     await deps.coffre.ecrire(corps.jetonRafraichissement);
+    await deps.coffre.ecrireCompte(corps.utilisateur);
     return { etat: "ouverte", jeton: corps.jeton, utilisateur: corps.utilisateur };
   }
 

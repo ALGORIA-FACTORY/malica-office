@@ -4,7 +4,8 @@
  * Il garde le jeton long, celui qui vaut trente jours et qui tourne à chaque
  * usage, et le secret que l'appareil propose pour le tour suivant : la réponse
  * du serveur peut se perdre. Il retient aussi les sessions fermées ici, que le
- * serveur ne sait pas encore. Le jeton d'accès, lui, vit en mémoire dans le
+ * serveur ne sait pas encore, et le compte de la session (identifiant, adresse)
+ * pour rouvrir l'application quand le réseau manque. Le jeton d'accès, lui, vit en mémoire dans le
  * transport et n'atteint jamais un disque — au prochain démarrage, il se
  * réobtient en un aller-retour contre le jeton long.
  *
@@ -17,6 +18,11 @@
  * coque pour le téléphone. Le transport ne sait pas lequel il tient.
  */
 
+export interface Compte {
+  id: string;
+  email: string;
+}
+
 export interface CoffreJetons {
   lire(): Promise<string | null>;
   /** Un jeton neuf : le secret proposé pour l'obtenir n'a plus d'objet. */
@@ -24,6 +30,9 @@ export interface CoffreJetons {
   /** Le secret proposé au serveur, tant que sa réponse n'est pas arrivée. */
   lireProchain(): Promise<string | null>;
   ecrireProchain(secret: string): Promise<void>;
+  /** Le compte de la session gardée : le dernier que le serveur a confirmé. */
+  lireCompte(): Promise<Compte | null>;
+  ecrireCompte(compte: Compte): Promise<void>;
   /** Plus de session ici. Les fermetures en attente, elles, restent. */
   effacer(): Promise<void>;
   /** Ce que le serveur doit encore fermer (`fermetures.ts`). */
@@ -40,6 +49,7 @@ interface Rangement {
 
 const CLE = "malica.jeton-long";
 const CLE_PROCHAIN = "malica.jeton-prochain";
+const CLE_COMPTE = "malica.compte";
 const CLE_FERMETURES = "malica.sessions-a-fermer";
 
 function coffreSur(rangement: Rangement, rangementDesFermetures = rangement): CoffreJetons {
@@ -51,9 +61,20 @@ function coffreSur(rangement: Rangement, rangementDesFermetures = rangement): Co
     },
     lireProchain: () => rangement.lire(CLE_PROCHAIN),
     ecrireProchain: (secret) => rangement.ecrire(CLE_PROCHAIN, secret),
+    async lireCompte() {
+      try {
+        const garde: unknown = JSON.parse((await rangement.lire(CLE_COMPTE)) ?? "null");
+        const { id, email } = (garde ?? {}) as Partial<Compte>;
+        return typeof id === "string" && typeof email === "string" ? { id, email } : null;
+      } catch {
+        return null;
+      }
+    },
+    ecrireCompte: ({ id, email }) => rangement.ecrire(CLE_COMPTE, JSON.stringify({ id, email })),
     async effacer() {
       await rangement.effacer(CLE);
       await rangement.effacer(CLE_PROCHAIN);
+      await rangement.effacer(CLE_COMPTE);
     },
     async lireFermetures() {
       try {
