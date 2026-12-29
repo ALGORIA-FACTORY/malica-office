@@ -3,21 +3,30 @@
  * Les honoraires montrent à chacun les gestes que son droit ouvre : préparer et émettre une note,
  * l'encaisser, l'annuler par un avoir. La note, elle, se lit toujours en entier.
  */
-import type { Droit, FactureHonorairesDossier } from "@malica/socle/ports/repositories";
+import type {
+  ClientSummary,
+  Droit,
+  FactureHonorairesDossier,
+} from "@malica/socle/ports/repositories";
 import { cleanup, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fr } from "@malica/socle/messages-fr";
 
+vi.mock("@/components/malica/cabinet-context", async (importer) => ({
+  ...(await importer<object>()),
+  useCabinet: () => ({ org: { id: "cabinet", name: "Cabinet d'essai", jurisdiction: "TN" } }),
+}));
 vi.mock("@/verticals/malica-office/composition", async () => ({
   office: (await import("./ecran-et-serveur-simules")).officeSimule,
 }));
 
+import { FicheEnOnglets } from "@/components/malica/__tests__/fiche-en-onglets";
 import { Route as Facture } from "@/routes/_authenticated/cabinet.facture.$factureId";
 import { Route as Honoraires } from "@/routes/_authenticated/cabinet.honoraires";
 
 import { ouvrirLEcran } from "./ecran-du-cabinet-d-essai";
-import { laisserArriver, serveur } from "./ecran-et-serveur-simules";
+import { laisserArriver, monter, serveur } from "./ecran-et-serveur-simules";
 
 const NOTE = {
   id: "f1",
@@ -123,6 +132,42 @@ describe("une note d'honoraires", () => {
     expect(offerts()).toEqual([]);
     expect(screen.getByText("Forfait d'essai")).toBeTruthy();
     expect(document.querySelectorAll("input, select")).toHaveLength(0);
+  });
+});
+
+describe("le mandat, dans la fiche d'un client", () => {
+  const ouvrir = async () => {
+    monter(
+      <FicheEnOnglets
+        client={
+          { tenantId: "pme-1", name: "Atelier Samia", engagementStatus: "actif" } as ClientSummary
+        }
+        etat={undefined}
+        mandat={undefined}
+        offres={[]}
+        expert={false}
+        ongletInitial="mandat"
+        annoncer={() => undefined}
+        societesDeLaLicence={[]}
+      />,
+    );
+    await screen.findByRole("tab", { name: fr["cab.cli.onglet.mandat"] });
+    await laisserArriver();
+  };
+  const mandatsLus = () => serveur.demandes("honoraires.mandats").length;
+
+  it("s'ouvre à qui tient le droit de le fixer", async () => {
+    avecLesDroits("honoraires.mandat");
+    await ouvrir();
+    expect(mandatsLus()).toBe(1);
+    expect(screen.queryByText(fr["cab.cli.reserve.expert"])).toBeNull();
+  });
+
+  it("reste réservé aux autres, fût-ce à qui facture", async () => {
+    avecLesDroits("honoraires.facturer");
+    await ouvrir();
+    expect(mandatsLus()).toBe(0);
+    expect(screen.getByText(fr["cab.cli.reserve.expert"])).toBeTruthy();
   });
 });
 

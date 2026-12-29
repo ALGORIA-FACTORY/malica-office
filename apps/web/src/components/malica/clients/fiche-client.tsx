@@ -36,6 +36,7 @@ import { LettreAuConfrere } from "@/components/malica/lettre-au-confrere";
 import { JourEtMois } from "@/components/malica/jour-et-mois";
 import { LectureEnEchec, type LectureSuivie } from "@/components/malica/lecture-en-echec";
 import { useMatriculeExamine } from "@/hooks/use-matricule-examine";
+import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
@@ -487,6 +488,8 @@ export function ContenuDeLaFiche({
   const etatInconnu = !etat && lectureDeLEtat?.isSuccess === false;
   const { t } = useI18n();
   const { org } = useCabinet();
+  // Le mandat se fixe avec son droit ; la base refuse les autres.
+  const droits = useMonAcces(org.id).data?.droits ?? [];
   // L'onglet « Factures » est celui des notes d'honoraires : éteintes à la
   // tour, il disparaît, et une adresse qui le demandait ouvre la société.
   const notes = useNotesDHonoraires();
@@ -587,7 +590,7 @@ export function ContenuDeLaFiche({
             societes={societesDeLaLicence}
           />
         ) : onglet === "mandat" ? (
-          expert ? (
+          droits.includes("honoraires.mandat") ? (
             <>
               <LettreAuConfrere cabinetId={org.id} clientTenantId={client.tenantId} />
               <MandatDuClient clientTenantId={client.tenantId} clientName={client.name} />

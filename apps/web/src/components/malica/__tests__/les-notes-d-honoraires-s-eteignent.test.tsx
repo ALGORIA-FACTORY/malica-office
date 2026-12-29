@@ -54,7 +54,9 @@ vi.mock("@/components/malica/cabinet-context", () => ({
   useMalicaPanel: vi.fn(),
 }));
 vi.mock("@/hooks/use-mon-acces", () => ({
-  useMonAcces: () => ({ data: { role: "expert", droits: ["cabinet.abonnements"] } }),
+  useMonAcces: () => ({
+    data: { role: "expert", droits: ["cabinet.abonnements", "honoraires.mandat"] },
+  }),
   aLeDroit: (a: { droits?: string[] } | undefined, d: string) => a?.droits?.includes(d) ?? false,
 }));
 
