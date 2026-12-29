@@ -1004,14 +1004,36 @@ export const en: Dict = {
   "cab.nature_vente.garder": "Suggest this nature for this item",
   "cab.nature.piece": "The whole document",
   "cab.nature.ligne": "“{designation}”",
+  "cab.nature.lignes#one": "One line to specify",
   "cab.nature.lignes": "{count} lines to specify",
+  "cab.nature.lignes#other": "{count} lines to specify",
+  "cab.nature.memeNature#one": "Same nature for the line",
   "cab.nature.memeNature": "Same nature for all {count} lines",
+  "cab.nature.memeNature#other": "Same nature for all {count} lines",
   "cab.nature.motsDeLaSociete": "The company says: “{texte}”",
   "cab.nature.question": "Is this item kept for the business, resold, or is it a service?",
   "cab.nature.motif": "Why expense it?",
   "cab.nature.motif.aide": "This item is above the threshold: expensing it needs a written reason.",
   "cab.nature.motif.valider": "Expense it",
   "cab.nature.motif.dit": "Reason: {texte}",
+  "cab.nature.lot.titre": "One record per item, or one for the batch?",
+  "cab.nature.lot.aide":
+    "Each item is worth less than the low-value threshold, the batch more. With one record per item, each is depreciated at once. With a single record, the batch is depreciated over the life of its category.",
+  "cab.nature.lot.parBien": "One record per item, depreciated at once",
+  "cab.nature.lot.unique": "A single record for the batch, depreciated over its life",
+  "cab.nature.fiches.titre": "Fixed asset records",
+  "cab.nature.fiches.aide":
+    "The purchase is booked as an asset. Say when the item was put into service: depreciation starts on that date.",
+  "cab.nature.fiches.valeur": "{categorie} · {montant} {devise}",
+  "cab.nature.fiches.sansValeur":
+    "The entry does not show this item’s share. Create its record by hand, in Fixed assets.",
+  "cab.nature.fiches.miseEnService": "In service since",
+  "cab.nature.fiches.creer": "Create the {count} records",
+  "cab.nature.fiches.creer#other": "Create the {count} records",
+  "cab.nature.fiches.creer#one": "Create the record",
+  "cab.nature.fiches.creees": "{count} records created",
+  "cab.nature.fiches.creees#other": "{count} records created",
+  "cab.nature.fiches.creees#one": "Record created",
   "pme.charges.classer": "Classify this expense",
   "refus.charge.classee_par_le_cabinet": "Your accountant has already chosen this nature.",
   "refus.charge.famille_inconnue": "This family does not exist in the document's reference data.",
@@ -3625,6 +3647,10 @@ export const en: Dict = {
     "The reference data does not say which journal this operation goes to ({role}): complete it before recording the operation.",
   "refus.immo.categorie_fermee":
     "This fixed asset category is no longer in force. Choose another one.",
+  "refus.immo.mise_en_service": "Give the date the item was put into service.",
+  "refus.immo.achat_sans_valeur":
+    "The entry does not show this item’s value. Create its record by hand.",
+  "refus.immo.fiches_deja_creees": "The records for this item already exist.",
   "refus.immo.bien_constate":
     "Asset “{bien}” already has a recorded depreciation, impairment or disposal: its value, life, method and in-service date can no longer be changed. Only the label and condition remain open.",
   "refus.stocks.article_sans_categorie":
@@ -4143,11 +4169,22 @@ export const en: Dict = {
     "The net printed on the credit note does not match the chosen qualification: refunded or reversed, the stamp is included in the net; a new stamp is deducted from it. Choose the matching qualification.",
   "cab.ecriture.reserve.tva_retenue_a_regulariser": "Withheld VAT to adjust",
   "cab.ecriture.reserve.tva_retenue_a_regulariser.aide":
-    "The invoice was paid with VAT withheld. The credit note lowers its base afterwards. This entry does not correct the VAT already declared: check the month of the payment.",
+    "The invoice was paid with VAT withheld. The credit note lowers its base afterwards. This entry corrects neither the VAT already declared nor the VAT deducted: nothing is offset automatically.",
+  "cab.avoir.restitution.montant":
+    "VAT withheld in excess on the payment of {date}: {montant} {devise}, to be claimed back.",
+  "cab.avoir.restitution.limite":
+    "Return filed on {date}. If the VAT was paid that day, claim it by {limite} at the latest.",
+  "cab.avoir.restitution.versement":
+    "The date the VAT was paid is not known. The claim must be made within {count} years of it (CDPF, art. 28).",
+  "cab.avoir.restitution.versement#other":
+    "The date the VAT was paid is not known. The claim must be made within {count} years of it (CDPF, art. 28).",
+  "cab.avoir.restitution.versement#one":
+    "The date the VAT was paid is not known. The claim must be made within one year of it (CDPF, art. 28).",
+  "cab.avoir.restitution.deductible": "Remove the same amount from deductible VAT.",
   "cab.timbre.titre": "The stamp duty printed on the credit note",
   "cab.ecriture.reserve.vehicule_a_dire": "Vehicle to specify",
   "cab.ecriture.reserve.vehicule_a_dire.aide":
-    "VAT on a passenger car is not deductible: purchase, rental, fuel, upkeep (VAT Code, art. 10-1). VAT on a commercial vehicle is, and so is VAT on a car that is the business itself (rental, taxi). Without an answer, the VAT stays in the cost.",
+    "VAT on a passenger car is not deductible: purchase, rental, fuel, upkeep (VAT Code, art. 10-1). VAT on a commercial vehicle is, and so is VAT on a car that is the business itself (rental, taxi). Without an answer, the VAT stays in the cost. The account of a purchased vehicle follows the same answer.",
   "cab.ecriture.reserve.tva_exclue_a_repartir": "Non-deductible VAT to split",
   "cab.ecriture.reserve.tva_exclue_a_repartir.aide":
     "Part of the invoice gives no right to deduct, and the amounts read do not say which. Split the lines and choose the tax code of each one.",

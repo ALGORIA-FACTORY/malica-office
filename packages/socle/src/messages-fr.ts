@@ -1059,14 +1059,36 @@ export const fr = {
   "cab.nature_vente.garder": "Proposer cette nature pour cet article",
   "cab.nature.piece": "Toute la pièce",
   "cab.nature.ligne": "« {designation} »",
+  "cab.nature.lignes#one": "Une ligne à préciser",
   "cab.nature.lignes": "{count} lignes à préciser",
+  "cab.nature.lignes#other": "{count} lignes à préciser",
+  "cab.nature.memeNature#one": "La même nature pour la ligne",
   "cab.nature.memeNature": "La même nature pour les {count} lignes",
+  "cab.nature.memeNature#other": "La même nature pour les {count} lignes",
   "cab.nature.motsDeLaSociete": "La société indique : « {texte} »",
   "cab.nature.question": "Ce bien est-il gardé pour l’entreprise, revendu, ou est-ce un service ?",
   "cab.nature.motif": "Pourquoi le passer en charge ?",
   "cab.nature.motif.aide": "Ce bien dépasse le seuil : la charge demande un motif écrit.",
   "cab.nature.motif.valider": "Passer en charge",
   "cab.nature.motif.dit": "Motif : {texte}",
+  "cab.nature.lot.titre": "Une fiche par bien, ou une pour le lot ?",
+  "cab.nature.lot.aide":
+    "Chaque bien vaut moins que le seuil de faible valeur, le lot plus. Avec une fiche par bien, chacun s’amortit en une fois. Avec une seule fiche, le lot s’amortit sur la durée de sa catégorie.",
+  "cab.nature.lot.parBien": "Une fiche par bien, amortie en une fois",
+  "cab.nature.lot.unique": "Une seule fiche pour le lot, amortie sur sa durée",
+  "cab.nature.fiches.titre": "Fiches d’immobilisation",
+  "cab.nature.fiches.aide":
+    "L’achat est inscrit à l’actif. Dites quand le bien a été mis en service : l’amortissement part de cette date.",
+  "cab.nature.fiches.valeur": "{categorie} · {montant} {devise}",
+  "cab.nature.fiches.sansValeur":
+    "L’écriture ne dit pas la part de ce bien. Créez sa fiche à la main, dans Immobilisations.",
+  "cab.nature.fiches.miseEnService": "Mis en service le",
+  "cab.nature.fiches.creer": "Créer les {count} fiches",
+  "cab.nature.fiches.creer#other": "Créer les {count} fiches",
+  "cab.nature.fiches.creer#one": "Créer la fiche",
+  "cab.nature.fiches.creees": "{count} fiches créées",
+  "cab.nature.fiches.creees#other": "{count} fiches créées",
+  "cab.nature.fiches.creees#one": "Fiche créée",
   "pme.charges.classer": "Classer cette charge",
   "refus.charge.classee_par_le_cabinet": "Votre comptabilité a déjà choisi cette nature.",
   "refus.charge.famille_inconnue": "Cette famille n'existe pas dans le référentiel de la pièce.",
@@ -3740,6 +3762,10 @@ export const fr = {
     "Le référentiel ne dit pas dans quel journal passe cette opération ({role}) : complétez-le avant de la constater.",
   "refus.immo.categorie_fermee":
     "Cette catégorie d’immobilisation n’est plus en vigueur. Choisissez-en une autre.",
+  "refus.immo.mise_en_service": "Dites la date de mise en service du bien.",
+  "refus.immo.achat_sans_valeur":
+    "L’écriture ne dit pas la valeur de ce bien. Créez sa fiche à la main.",
+  "refus.immo.fiches_deja_creees": "Les fiches de ce bien sont déjà créées.",
   "refus.immo.bien_constate":
     "Le bien « {bien} » a déjà une dotation, une dépréciation ou une cession constatée : sa valeur, sa durée, sa méthode et sa date de mise en service ne se modifient plus. Seuls le libellé et l’état restent ouverts.",
   "refus.stocks.article_sans_categorie":
@@ -4264,11 +4290,22 @@ export const fr = {
     "Le net imprimé sur l’avoir ne correspond pas à la qualification choisie : remboursé ou extourné, le timbre est compris dans le net ; nouveau timbre, il en est retranché. Choisissez la qualification qui concorde.",
   "cab.ecriture.reserve.tva_retenue_a_regulariser": "TVA retenue à régulariser",
   "cab.ecriture.reserve.tva_retenue_a_regulariser.aide":
-    "La facture a été payée avec une TVA retenue. L’avoir en réduit la base après coup. Cette écriture ne corrige pas la TVA déjà déclarée : vérifiez le mois du paiement.",
+    "La facture a été payée avec une TVA retenue. L’avoir en réduit la base après coup. Cette écriture ne corrige ni la TVA déjà déclarée ni la TVA déduite : rien ne se compense tout seul.",
+  "cab.avoir.restitution.montant":
+    "TVA retenue en trop sur le paiement du {date} : {montant} {devise}, à demander en restitution.",
+  "cab.avoir.restitution.limite":
+    "Déclaration déposée le {date}. Si la TVA a été versée ce jour-là, demandez-la au plus tard le {limite}.",
+  "cab.avoir.restitution.versement":
+    "La date du versement n’est pas connue. La demande se fait dans les {count} ans qui la suivent (CDPF, art. 28).",
+  "cab.avoir.restitution.versement#other":
+    "La date du versement n’est pas connue. La demande se fait dans les {count} ans qui la suivent (CDPF, art. 28).",
+  "cab.avoir.restitution.versement#one":
+    "La date du versement n’est pas connue. La demande se fait dans l’année qui la suit (CDPF, art. 28).",
+  "cab.avoir.restitution.deductible": "Retirez le même montant de la TVA déductible.",
   "cab.timbre.titre": "Le timbre imprimé sur l’avoir",
   "cab.ecriture.reserve.vehicule_a_dire": "Véhicule à préciser",
   "cab.ecriture.reserve.vehicule_a_dire.aide":
-    "La TVA d’une voiture de tourisme ne se déduit pas : achat, location, carburant, entretien (Code de la TVA, art. 10-1). Celle d’un utilitaire se déduit, comme celle d’une voiture qui est l’objet de l’activité (loueur, taxi). Sans réponse, la TVA reste dans le coût.",
+    "La TVA d’une voiture de tourisme ne se déduit pas : achat, location, carburant, entretien (Code de la TVA, art. 10-1). Celle d’un utilitaire se déduit, comme celle d’une voiture qui est l’objet de l’activité (loueur, taxi). Sans réponse, la TVA reste dans le coût. Le compte du véhicule acheté suit la même réponse.",
   "cab.ecriture.reserve.tva_exclue_a_repartir": "TVA non déductible à répartir",
   "cab.ecriture.reserve.tva_exclue_a_repartir.aide":
     "Une partie de la facture ne donne pas droit à déduction, et les montants lus ne disent pas laquelle. Séparez les lignes et choisissez le code de taxe de chacune.",

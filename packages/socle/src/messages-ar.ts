@@ -1092,13 +1092,47 @@ export const ar: DictArabe = {
   "cab.nature.piece": "الوثيقة كاملة",
   "cab.nature.ligne": "« {designation} »",
   "cab.nature.lignes": "{count} أسطر يجب تحديدها",
+  "cab.nature.lignes#one": "سطر يجب تحديده",
+  "cab.nature.lignes#two": "سطران يجب تحديدهما",
+  "cab.nature.lignes#few": "{count} أسطر يجب تحديدها",
+  "cab.nature.lignes#many": "{count} سطرا يجب تحديدها",
+  "cab.nature.lignes#other": "{count} سطر يجب تحديدها",
   "cab.nature.memeNature": "نفس الطبيعة لـ {count} أسطر",
+  "cab.nature.memeNature#one": "نفس الطبيعة للسطر",
+  "cab.nature.memeNature#two": "نفس الطبيعة للسطرين",
+  "cab.nature.memeNature#few": "نفس الطبيعة لـ {count} أسطر",
+  "cab.nature.memeNature#many": "نفس الطبيعة لـ {count} سطرا",
+  "cab.nature.memeNature#other": "نفس الطبيعة لـ {count} سطر",
   "cab.nature.motsDeLaSociete": "أشارت الشركة إلى: « {texte} »",
   "cab.nature.question": "هل تحتفظ المؤسسة بهذا الشيء، أم تعيد بيعه، أم هي خدمة؟",
   "cab.nature.motif": "لماذا يُسجل في الأعباء؟",
   "cab.nature.motif.aide": "قيمة هذا الأصل تتجاوز العتبة: تسجيله في الأعباء يتطلب سببا مكتوبا.",
   "cab.nature.motif.valider": "تسجيل في الأعباء",
   "cab.nature.motif.dit": "السبب: {texte}",
+  "cab.nature.lot.titre": "بطاقة لكل أصل، أم بطاقة واحدة للمجموعة؟",
+  "cab.nature.lot.aide":
+    "قيمة كل أصل دون عتبة القيمة الضعيفة، وقيمة المجموعة فوقها. مع بطاقة لكل أصل، يُستهلك كل أصل دفعة واحدة. مع بطاقة واحدة، تُستهلك المجموعة على مدة فئتها.",
+  "cab.nature.lot.parBien": "بطاقة لكل أصل، تُستهلك دفعة واحدة",
+  "cab.nature.lot.unique": "بطاقة واحدة للمجموعة، تُستهلك على مدتها",
+  "cab.nature.fiches.titre": "بطاقات الأصول الثابتة",
+  "cab.nature.fiches.aide":
+    "سُجّل الشراء ضمن الأصول. حدّد تاريخ بدء استعمال الأصل: يبدأ الاستهلاك من هذا التاريخ.",
+  "cab.nature.fiches.valeur": "{categorie} · {montant} {devise}",
+  "cab.nature.fiches.sansValeur":
+    "لا يبيّن القيد حصة هذا الأصل. أنشئ بطاقته يدويا في الأصول الثابتة.",
+  "cab.nature.fiches.miseEnService": "بدأ استعماله في",
+  "cab.nature.fiches.creer": "إنشاء {count} بطاقة",
+  "cab.nature.fiches.creer#one": "إنشاء البطاقة",
+  "cab.nature.fiches.creer#two": "إنشاء البطاقتين",
+  "cab.nature.fiches.creer#few": "إنشاء {count} بطاقات",
+  "cab.nature.fiches.creer#many": "إنشاء {count} بطاقة",
+  "cab.nature.fiches.creer#other": "إنشاء {count} بطاقة",
+  "cab.nature.fiches.creees": "أُنشئت {count} بطاقة",
+  "cab.nature.fiches.creees#one": "أُنشئت البطاقة",
+  "cab.nature.fiches.creees#two": "أُنشئت بطاقتان",
+  "cab.nature.fiches.creees#few": "أُنشئت {count} بطاقات",
+  "cab.nature.fiches.creees#many": "أُنشئت {count} بطاقة",
+  "cab.nature.fiches.creees#other": "أُنشئت {count} بطاقة",
   "pme.charges.classer": "تصنيف هذا المصروف",
   "refus.charge.classee_par_le_cabinet": "محاسبتك اختارت هذه الطبيعة بالفعل.",
   "refus.charge.famille_inconnue": "هذه الفئة غير موجودة في مرجع الوثيقة.",
@@ -3771,6 +3805,9 @@ export const ar: DictArabe = {
   "refus.journal.role_absent":
     "لا يحدّد المرجع الدفتر الذي تُسجَّل فيه هذه العملية ({role}): أكمله قبل إثباتها.",
   "refus.immo.categorie_fermee": "فئة الأصول الثابتة هذه لم تعد سارية. اختر فئة أخرى.",
+  "refus.immo.mise_en_service": "حدّد تاريخ بدء استعمال الأصل.",
+  "refus.immo.achat_sans_valeur": "لا يبيّن القيد قيمة هذا الأصل. أنشئ بطاقته يدويا.",
+  "refus.immo.fiches_deja_creees": "أُنشئت بطاقات هذا الأصل من قبل.",
   "refus.immo.bien_constate":
     "للأصل «{bien}» قسط أو تدنٍّ أو تفويت مُثبت مسبقًا: لم تعد قيمته ومدّته وطريقته وتاريخ دخوله الخدمة تُعدَّل. تبقى التسمية والحالة فقط مفتوحتين.",
   "refus.stocks.article_sans_categorie":
@@ -4246,11 +4283,28 @@ export const ar: DictArabe = {
     "الصافي المطبوع على الإشعار الدائن لا يطابق التصنيف المختار: إن استُرجع الطابع أو عُكس فهو داخل في الصافي، وإن كان طابعا جديدا فهو مطروح منه. اختر التصنيف المطابق.",
   "cab.ecriture.reserve.tva_retenue_a_regulariser": "أداء على القيمة المضافة مخصوم للتسوية",
   "cab.ecriture.reserve.tva_retenue_a_regulariser.aide":
-    "دُفعت الفاتورة مع خصم الأداء على القيمة المضافة. الإشعار الدائن يخفّض أساسه لاحقا. هذا القيد لا يصحّح الأداء المصرّح به: راجع شهر الدفع.",
+    "دُفعت الفاتورة مع خصم الأداء على القيمة المضافة. الإشعار الدائن يخفّض أساسه لاحقا. هذا القيد لا يصحّح الأداء المصرّح به ولا الأداء المطروح: لا تتم أي مقاصة تلقائيا.",
+  "cab.avoir.restitution.montant":
+    "أداء على القيمة المضافة مخصوم بالزيادة على دفعة {date}: {montant} {devise}، يُطلب استرجاعه.",
+  "cab.avoir.restitution.limite":
+    "أودع التصريح في {date}. إن دُفع الأداء في ذلك اليوم، اطلب استرجاعه في أجل أقصاه {limite}.",
+  "cab.avoir.restitution.versement":
+    "تاريخ دفع الأداء غير معروف. يُقدَّم الطلب خلال {count} سنة من ذلك التاريخ (مجلة الحقوق والإجراءات الجبائية، الفصل 28).",
+  "cab.avoir.restitution.versement#one":
+    "تاريخ دفع الأداء غير معروف. يُقدَّم الطلب خلال سنة من ذلك التاريخ (مجلة الحقوق والإجراءات الجبائية، الفصل 28).",
+  "cab.avoir.restitution.versement#two":
+    "تاريخ دفع الأداء غير معروف. يُقدَّم الطلب خلال سنتين من ذلك التاريخ (مجلة الحقوق والإجراءات الجبائية، الفصل 28).",
+  "cab.avoir.restitution.versement#few":
+    "تاريخ دفع الأداء غير معروف. يُقدَّم الطلب خلال {count} سنوات من ذلك التاريخ (مجلة الحقوق والإجراءات الجبائية، الفصل 28).",
+  "cab.avoir.restitution.versement#many":
+    "تاريخ دفع الأداء غير معروف. يُقدَّم الطلب خلال {count} سنة من ذلك التاريخ (مجلة الحقوق والإجراءات الجبائية، الفصل 28).",
+  "cab.avoir.restitution.versement#other":
+    "تاريخ دفع الأداء غير معروف. يُقدَّم الطلب خلال {count} سنة من ذلك التاريخ (مجلة الحقوق والإجراءات الجبائية، الفصل 28).",
+  "cab.avoir.restitution.deductible": "اطرح نفس المبلغ من الأداء القابل للطرح.",
   "cab.timbre.titre": "معلوم الطابع المطبوع على الإشعار الدائن",
   "cab.ecriture.reserve.vehicule_a_dire": "سيارة يجب تحديد استعمالها",
   "cab.ecriture.reserve.vehicule_a_dire.aide":
-    "الأداء على السيارة السياحية لا يُطرح: الشراء والكراء والوقود والصيانة (مجلة الأداء على القيمة المضافة، الفصل 10-1). ويُطرح الأداء على السيارة النفعية، وعلى السيارة التي هي موضوع النشاط (كراء السيارات، التاكسي). دون إجابة، يبقى الأداء في الكلفة.",
+    "الأداء على السيارة السياحية لا يُطرح: الشراء والكراء والوقود والصيانة (مجلة الأداء على القيمة المضافة، الفصل 10-1). ويُطرح الأداء على السيارة النفعية، وعلى السيارة التي هي موضوع النشاط (كراء السيارات، التاكسي). دون إجابة، يبقى الأداء في الكلفة. ويتبع حساب السيارة المشتراة الإجابة نفسها.",
   "cab.ecriture.reserve.tva_exclue_a_repartir": "أداء غير قابل للطرح يجب توزيعه",
   "cab.ecriture.reserve.tva_exclue_a_repartir.aide":
     "جزء من الفاتورة لا يخوّل الطرح، والمبالغ المقروءة لا تبيّنه. افصل الأسطر واختر رمز الأداء لكل سطر.",
