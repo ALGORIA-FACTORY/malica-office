@@ -4,7 +4,7 @@
  * lieu de « Rien en attente » ; les informations ouvertes sont celles que le bouton compte ; un
  * avis se range au jour de la comptabilité, pas au jour universel.
  */
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock(
@@ -31,8 +31,18 @@ import {
 
 const RIEN = "Rien en attente";
 const AUCUNE = "Aucune notification pour l’instant.";
+const RECUE = "Pièce reçue du client.";
+const ACCEPTE = "Le dossier a accepté le mandat de la comptabilité.";
 
 const lireLesClients = async () => [clientDEssai("c1", "Atelier Samia")];
+const avis = (id: string, kind: string, createdAt: string) => ({
+  id,
+  tenantId: "c1",
+  kind,
+  payload: {},
+  readAt: null,
+  createdAt,
+});
 
 const fuseauDuPoste = process.env["TZ"];
 beforeAll(() => {
@@ -74,5 +84,21 @@ describe("les notifications de la comptabilité", () => {
     expect(screen.queryByText(AUCUNE)).toBeNull();
     await laPanneSeDitEtSeReprend(methode, guerie);
     expect(screen.getByText(AUCUNE)).toBeTruthy();
+  });
+
+  it("les informations ouvertes sont celles que le bouton compte, sans ce qui est à traiter", async () => {
+    serveur.repond("collab.notifications", async () => [
+      avis("a1", "piece.partagee", "2026-11-04T08:00:00Z"),
+      avis("a2", "piece.partagee", "2026-11-04T08:01:00Z"),
+      avis("i1", "mandat.accepte", "2026-11-04T08:02:00Z"),
+      avis("i2", "mandat.accepte", "2026-11-04T08:03:00Z"),
+      avis("i3", "mandat.accepte", "2026-11-03T08:04:00Z"),
+    ]);
+    monterLaRoute(Route);
+    fireEvent.click(await screen.findByRole("button", { name: "Voir les 3 informations" }));
+    // Les groupes « À traiter » restent fermés : les lignes ouvertes sont les informations.
+    const lignes = screen.getAllByRole("listitem").map((li) => li.textContent ?? "");
+    expect(lignes.filter((l) => l.includes(RECUE))).toEqual([]);
+    expect(lignes.filter((l) => l.includes(ACCEPTE))).toHaveLength(3);
   });
 });
