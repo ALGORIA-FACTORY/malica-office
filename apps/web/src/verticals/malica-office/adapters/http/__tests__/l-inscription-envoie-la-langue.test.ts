@@ -30,7 +30,12 @@ import { creerAuthHttp } from "../auth";
 describe("l'inscription envoie la langue", () => {
   it("la langue choisie part avec le compte", async () => {
     await creerAuthHttp().inscription("a@b.tn", "MotDePasseLong2026", "Amel", "ar");
-    expect(envoye.corps).toMatchObject({ email: "a@b.tn", nom: "Amel", langue: "ar" });
+    expect(envoye.corps).toMatchObject({
+      email: "a@b.tn",
+      nom: "Amel",
+      langue: "ar",
+      attendLeLien: true,
+    });
   });
 
   it("quand un courriel dit la suite, aucune session ne s'ouvre", async () => {

@@ -80,7 +80,12 @@ describe("l'inscription répond pareil pour toute adresse", { skip: !BASE_CONFIG
   /** Inscrit, et attend le courriel : il part après la réponse. */
   async function inscrire(email: string, motDePasse: string) {
     const parti = new Promise<void>((dire) => attendus.push(dire));
-    const reponse = await poster("/auth/inscription", { email, motDePasse, nom: "Personne" });
+    const reponse = await poster("/auth/inscription", {
+      email,
+      motDePasse,
+      nom: "Personne",
+      attendLeLien: true,
+    });
     await parti;
     return reponse;
   }
@@ -149,6 +154,25 @@ describe("l'inscription répond pareil pour toute adresse", { skip: !BASE_CONFIG
     assert.equal(rows[0]!.ok, true);
   });
 
+  it("un écran qui ne sait pas attendre le lien est prié de se mettre à jour, rien n'est créé", async () => {
+    const { creerCompte } = await import("./auth.ts");
+    const [existante, neuve] = [adresse("ancienne"), adresse("ancienne-neuve")];
+    await creerCompte(existante, MIEN);
+    // Le corps qu'envoient les écrans livrés avant l'attente.
+    const demander = (email: string) =>
+      poster("/auth/inscription", { email, motDePasse: AUTRE, nom: "Personne", langue: "fr" });
+    const reponse = await demander(neuve);
+    assert.deepEqual(reponse, {
+      statut: 426,
+      corps: '{"erreur":"mise à jour requise","versionMinimale":null}',
+      cookies: [],
+    });
+    assert.deepEqual(await demander(existante), reponse);
+    const { rowCount } = await admin.query("select 1 from auth.users where email = $1", [neuve]);
+    assert.equal(rowCount, 0);
+    assert.equal(partis.length, 0);
+  });
+
   it("un envoi lent ne retient aucune réponse : ni l'inscription, ni le mot de passe oublié", async () => {
     const { creerCompte } = await import("./auth.ts");
     const email = adresse("lente");
@@ -161,7 +185,11 @@ describe("l'inscription répond pareil pour toute adresse", { skip: !BASE_CONFIG
       return intercepte(entree, init);
     };
     try {
-      assert.equal((await poster("/auth/inscription", { email, motDePasse: AUTRE })).statut, 202);
+      assert.equal(
+        (await poster("/auth/inscription", { email, motDePasse: AUTRE, attendLeLien: true }))
+          .statut,
+        202,
+      );
       assert.equal((await poster("/auth/mot-de-passe-oublie", { email })).statut, 202);
       assert.equal(partis.length, 0, "les réponses sont parties avant les courriels");
     } finally {
