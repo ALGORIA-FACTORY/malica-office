@@ -54,6 +54,7 @@ import {
 import { configurationCourriel } from "./courriel/brevo.ts";
 import {
   envoyerConfirmationAdresse,
+  envoyerLAccesExistant,
   envoyerLEssaiManque,
   envoyerReinitialisation,
 } from "./courriel/liens-du-compte.ts";
@@ -427,18 +428,32 @@ function poserCookie(res: Response, jeton: string): void {
   });
 }
 
+/**
+ * L'inscription ne dit pas si l'adresse a déjà un accès. Quand le courrier est configuré, la réponse
+ * est la même pour toutes (202), et le courriel dit la suite à qui le lit : confirmer un accès neuf,
+ * ou se connecter à celui qui existe. Sans courrier (poste, CI), l'accès neuf s'ouvre aussitôt.
+ */
 app.post("/auth/inscription", ...avantInscription, async (req, res, next) => {
   try {
+    const courrier = courrierConfigure("inscription");
     const saisie = res.locals["saisie"] as z.infer<typeof Identifiants>;
     const utilisateur = await creerCompte(
       saisie.email,
       saisie.motDePasse,
       saisie.nom,
       saisie.langue,
+      courrier !== null,
     );
+    if (courrier) {
+      res.status(202).json({ demande: "reçue" });
+      // Après la réponse : la durée de l'envoi ne dit rien non plus.
+      void (utilisateur
+        ? envoyerLaConfirmation(utilisateur.id)
+        : ecrireAuTitulaire("inscription", saisie.email, envoyerLAccesExistant));
+      return;
+    }
     if (!utilisateur) {
-      // Même réponse que pour un mot de passe faux : dire « cette adresse
-      // existe » livrerait la liste de vos clients à qui la demande.
+      // Personne ne lira un courriel : la réponse reste la seule façon de le dire, sans le nommer.
       res.status(409).json({ erreur: "inscription impossible" });
       return;
     }
@@ -467,7 +482,7 @@ app.post("/auth/connexion", ...avantConnexion, async (req, res, next) => {
     if (!utilisateur) {
       res.status(401).json({ erreur: "identifiants invalides" });
       // Après la réponse, et sans la retenir : sa durée ne dit pas si un titulaire existe.
-      if (essai.avertir) void avertirLeTitulaire(saisie.email);
+      if (essai.avertir) void ecrireAuTitulaire("essais", saisie.email, envoyerLEssaiManque);
       return;
     }
     const jeton = await ouvrirUneSession(utilisateur);
@@ -580,10 +595,9 @@ app.post("/auth/mot-de-passe-oublie", ...avantOubli, async (_req, res, next) => 
   try {
     const { email } = res.locals["saisie"] as z.infer<typeof AdresseSeule>;
     const demande = await demanderReinitialisation(email);
-    if (demande) {
-      await envoyerReinitialisation(demande, courrierConfigure("reinitialisation"));
-    }
     res.status(202).json({ demande: "reçue" });
+    // Après la réponse : la durée de l'envoi dirait qu'un compte existe. L'envoi ne lève jamais.
+    if (demande) void envoyerReinitialisation(demande, courrierConfigure("reinitialisation"));
   } catch (erreur) {
     next(erreur);
   }
@@ -633,13 +647,17 @@ function courrierConfigure(famille: string): ReturnType<typeof configurationCour
   }
 }
 
-/** Dit au titulaire, s'il existe, que des connexions à son compte ont échoué. Ne lève jamais. */
-async function avertirLeTitulaire(email: string): Promise<void> {
+/** Écrit au titulaire d'une adresse, s'il existe, un courriel sans secret. Ne lève jamais. */
+async function ecrireAuTitulaire(
+  famille: string,
+  email: string,
+  envoyer: typeof envoyerLEssaiManque,
+): Promise<void> {
   try {
     const titulaire = await titulaireDuCompte(email);
-    if (titulaire) await envoyerLEssaiManque(titulaire, courrierConfigure("essais"));
+    if (titulaire) await envoyer(titulaire, courrierConfigure(famille));
   } catch (e) {
-    console.error(`[essais] ${(e as Error).name} ${(e as Error).message}`);
+    console.error(`[${famille}] ${(e as Error).name} ${(e as Error).message}`);
   }
 }
 
