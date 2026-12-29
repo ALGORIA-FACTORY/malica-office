@@ -17,6 +17,10 @@ const decimalString = z.string().regex(/^-?\d+(\.\d+)?$/);
 export const SensDeTva = z.enum(["collectee", "deductible"]);
 export type SensDeTva = z.infer<typeof SensDeTva>;
 
+/** Le sens d'une LIGNE : celui d'une TVA, ou une simple information (« Autres indications »). */
+export const SensDUneLigneDeTva = z.enum([...SensDeTva.options, "information"]);
+export type SensDUneLigneDeTva = z.infer<typeof SensDUneLigneDeTva>;
+
 export const TvaBucket = z.object({
   tax_code: z.string(),
   /**
@@ -40,10 +44,15 @@ export const TvaBucket = z.object({
 export const LigneDeDeclarationTva = z.object({
   code: z.string(),
   label: z.string(),
-  sens: SensDeTva,
+  sens: SensDUneLigneDeTva,
   nature: z.string().nullable(),
   base: decimalString,
   vat: decimalString,
+  /**
+   * Une ligne d'information : le nombre de pièces qui ne disent pas la TVA qu'elles portent. Leur
+   * montant compte toutes taxes comprises, et l'écran demande de le compléter.
+   */
+  a_completer: z.number().int().positive().optional(),
   /** R10 : un défaut livré que l'expert-comptable doit confirmer (`ref`). */
   incertain: z.boolean(),
 });
@@ -61,7 +70,7 @@ export const TvaV1 = z.object({
     solde: decimalString, // collectée - déductible ; >0 = à payer
   }),
   /**
-   * La TVA retenue à des fournisseurs non établis, payés dans le mois (CTVA art. 19-1) : due à
+   * La TVA retenue à des fournisseurs non établis, payés dans le mois (CTVA art. 19, § 1) : due à
    * l'État EN PLUS du solde, dans la case des retenues de la déclaration. Celle qui se déduit est
    * déjà dans `deductible`. Absente quand rien n'est retenu.
    */

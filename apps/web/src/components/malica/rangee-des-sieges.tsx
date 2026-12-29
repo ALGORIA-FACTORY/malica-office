@@ -1,14 +1,14 @@
 /**
  * La rangée des sièges d'un dossier — un choix, pas une liste (10 novembre 2026).
  *
- * Les cartes « Sièges » grandissaient avec l'organisation et poussaient les
+ * Les cartes par utilisateur grandissaient avec l'organisation et poussaient les
  * mois hors de l'écran. À leur place : une rangée de pastilles empilées, haute
  * comme une seule carte, qui s'ouvre en feuille (`FeuilleDeChoix`, la même que
  * le sélecteur de société) pour chercher et choisir. Un siège choisi reste
  * seul devant, les autres repliés derrière lui ; la croix revient à tous.
  *
  * Les sièges montrés sont ceux des pièces de ce que l'en-tête montre : une
- * société, ou toutes (chaque siège dit alors sa société). « Tous les sièges »
+ * société, ou toutes (chaque siège dit alors sa société). « Tous les utilisateurs »
  * ne va jamais plus loin que l'en-tête.
  *
  * L'anneau d'une pastille est fonctionnel : Amber, une pièce de ce siège

@@ -177,10 +177,10 @@ export const en: Dict = {
   "plan.origin.cabinet": "Your accountant",
   "plan.origin.dossier": "This file",
   "plan.origin.aucun": "Undecided",
-  "plan.wasDefault": "The pack proposed {compte}.",
+  "plan.wasDefault": "Malica proposed {compte}.",
   "plan.change": "Change",
   "plan.cancel": "Cancel",
-  "plan.restore": "Restore default",
+  "plan.restore": "Restore Malica’s default",
   "plan.choose": "Choose an account",
   "plan.open": "Open",
   "plan.ferme": "Closed",
@@ -205,7 +205,7 @@ export const en: Dict = {
   "plan.field.libelle": "Label",
   "plan.malica.kicker": "Parameters",
   "cab.plan.principe":
-    "The chart shipped with the pack, the extensions Malica opened, and the subdivisions your accountant has set. What the accountant sets prevails over the pack default.",
+    "The chart shipped with Malica, the extensions Malica opened, and the subdivisions your accountant has set. What the accountant sets prevails over the shipped default.",
   "cab.plan.comptes": "{count} accounts",
   "cab.plan.comptes#one": "{count} account",
   "cab.plan.comptes#other": "{count} accounts",
@@ -287,18 +287,18 @@ export const en: Dict = {
   "pme.dossier.verifier#other": "See the {count} documents waiting for you",
   "pme.dossier.vide": "No document in this folder yet.",
   "pme.societes.toutes": "All companies",
-  "pme.dossier.sieges": "Seats",
-  "pme.sieges.un": "Seat",
-  "pme.sieges.tous": "All seats",
-  "pme.sieges.changer": "Choose a seat",
-  "pme.sieges.chercher": "Seat name…",
-  "pme.sieges.aucun": "No seat matches.",
-  "pme.sieges.choisirParmi": "Choose a seat · {count} seats, all shown",
-  "pme.sieges.choisirParmi#one": "Choose a seat · {count} seat",
-  "pme.sieges.choisirParmi#other": "Choose a seat · {count} seats, all shown",
-  "pme.sieges.vueDEnsemble": "overview · {count} seats",
-  "pme.sieges.vueDEnsemble#one": "overview · {count} seat",
-  "pme.sieges.vueDEnsemble#other": "overview · {count} seats",
+  "pme.dossier.sieges": "Users",
+  "pme.sieges.un": "User",
+  "pme.sieges.tous": "All users",
+  "pme.sieges.changer": "Choose a user",
+  "pme.sieges.chercher": "User name…",
+  "pme.sieges.aucun": "No user matches.",
+  "pme.sieges.choisirParmi": "Choose a user · {count} users, all shown",
+  "pme.sieges.choisirParmi#one": "Choose a user · {count} user",
+  "pme.sieges.choisirParmi#other": "Choose a user · {count} users, all shown",
+  "pme.sieges.vueDEnsemble": "overview · {count} users",
+  "pme.sieges.vueDEnsemble#one": "overview · {count} user",
+  "pme.sieges.vueDEnsemble#other": "overview · {count} users",
   "pme.sieges.enAttenteDAbord": "Waiting first",
   "pme.sieges.attend": "{count} waiting",
   "pme.sieges.attend#one": "{count} waiting",
@@ -395,6 +395,8 @@ export const en: Dict = {
     "This PDF is too heavy to read. Send a photo of the document, or a simpler PDF.",
   "pme.lire.pdfIllisible":
     "This PDF won’t open: it is damaged or password-protected. Upload a copy without a password, or the original PDF.",
+  "pme.lire.fichierAbsent":
+    "I did not receive the file for this document. Retake the photo, or upload the original file.",
   "pme.lire.inattendue":
     "An error on our side interrupted the reading: it isn’t your document. Run the reading again; if it fails again, report it and we will look into it.",
   "pme.piece.introuvable": "This document is not, or is no longer, among your documents.",
@@ -480,6 +482,7 @@ export const en: Dict = {
   "pme.lecture.court.pageMuette": "No words found on the page",
   "pme.lecture.court.pdfTropLourd": "PDF too heavy",
   "pme.lecture.court.pdfIllisible": "Damaged or protected PDF",
+  "pme.lecture.court.fichierAbsent": "File not received",
   "pme.lecture.court.inattendue": "Error on our side",
   "pme.lecture.court.echec": "The reading did not complete",
   "pme.lecture.court.attente": "Reader busy · I’ll retry on my own",
@@ -972,6 +975,9 @@ export const en: Dict = {
   "refus.charge.deja_comptabilisee":
     "This document is already booked: its nature can no longer be changed here.",
   "refus.charge.nature_illisible": "Write the nature in a few words, from 2 to 80 characters.",
+  "refus.charge.motif_exige":
+    "This item is above the low-value threshold. To expense it, write why.",
+  "refus.charge.motif_illisible": "Write the reason in a few words, from 5 to 300 characters.",
   "pme.charges.aClasser": "To classify",
   "pme.charges.autreNature": "Other nature",
   "pme.charges.choisirNature": "Choose the nature",
@@ -998,9 +1004,36 @@ export const en: Dict = {
   "cab.nature_vente.garder": "Suggest this nature for this item",
   "cab.nature.piece": "The whole document",
   "cab.nature.ligne": "“{designation}”",
+  "cab.nature.lignes#one": "One line to specify",
   "cab.nature.lignes": "{count} lines to specify",
+  "cab.nature.lignes#other": "{count} lines to specify",
+  "cab.nature.memeNature#one": "Same nature for the line",
   "cab.nature.memeNature": "Same nature for all {count} lines",
+  "cab.nature.memeNature#other": "Same nature for all {count} lines",
   "cab.nature.motsDeLaSociete": "The company says: “{texte}”",
+  "cab.nature.question": "Is this item kept for the business, resold, or is it a service?",
+  "cab.nature.motif": "Why expense it?",
+  "cab.nature.motif.aide": "This item is above the threshold: expensing it needs a written reason.",
+  "cab.nature.motif.valider": "Expense it",
+  "cab.nature.motif.dit": "Reason: {texte}",
+  "cab.nature.lot.titre": "One record per item, or one for the batch?",
+  "cab.nature.lot.aide":
+    "Each item is worth less than the low-value threshold, the batch more. With one record per item, each is depreciated at once. With a single record, the batch is depreciated over the life of its category.",
+  "cab.nature.lot.parBien": "One record per item, depreciated at once",
+  "cab.nature.lot.unique": "A single record for the batch, depreciated over its life",
+  "cab.nature.fiches.titre": "Fixed asset records",
+  "cab.nature.fiches.aide":
+    "The purchase is booked as an asset. Say when the item was put into service: depreciation starts on that date.",
+  "cab.nature.fiches.valeur": "{categorie} · {montant} {devise}",
+  "cab.nature.fiches.sansValeur":
+    "The entry does not show this item’s share. Create its record by hand, in Fixed assets.",
+  "cab.nature.fiches.miseEnService": "In service since",
+  "cab.nature.fiches.creer": "Create the {count} records",
+  "cab.nature.fiches.creer#other": "Create the {count} records",
+  "cab.nature.fiches.creer#one": "Create the record",
+  "cab.nature.fiches.creees": "{count} records created",
+  "cab.nature.fiches.creees#other": "{count} records created",
+  "cab.nature.fiches.creees#one": "Record created",
   "pme.charges.classer": "Classify this expense",
   "refus.charge.classee_par_le_cabinet": "Your accountant has already chosen this nature.",
   "refus.charge.famille_inconnue": "This family does not exist in the document's reference data.",
@@ -1098,11 +1131,13 @@ export const en: Dict = {
   "cab.nav.stocks": "Inventory",
   "cab.nav.banque": "Bank",
   "cab.immo.voice":
-    "The schedule comes from the Socle: useful life and coefficient come from the pack, never from a constant.",
+    "Malica computes the schedule: useful life and coefficient come from the rules in force, never from an invented value.",
   "cab.immo.assets": "Registered assets",
   "cab.immo.empty": "No asset for this client.",
   "cab.immo.asset": "Asset",
   "cab.immo.mes": "In service",
+  "cab.immo.mes.avant":
+    "This date is before the business started: keep it only for a contributed or second-hand asset.",
   "cab.immo.method.lineaire": "Straight-line",
   "cab.immo.method.degressif": "Declining",
   "cab.immo.vb": "Gross value",
@@ -1128,18 +1163,23 @@ export const en: Dict = {
   "cab.immo.edit": "Edit",
   "cab.immo.save": "Save",
   "cab.immo.cancel": "Cancel",
-  "cab.immo.category": "Pack category",
+  "cab.immo.category": "Asset category",
   "cab.immo.vr": "Residual value",
   "cab.immo.status": "Status",
   "cab.immo.status.en_service": "In service",
   "cab.immo.status.cede": "Disposed",
   "cab.immo.status.rebute": "Scrapped",
-  "cab.immo.fromPack": "From the pack: {method}, {duree} years, coefficient {coefficient}",
-  "cab.immo.locked": "Charges have been recorded: the schedule base is now locked.",
+  "cab.immo.faible":
+    "Low-value asset ({seuil} {currency} or less): fully depreciated in the year it is put into service, with no residual value.",
+  "cab.immo.faible.court": "Low value, depreciated at once",
+  "cab.immo.fromPack":
+    "Under the rules in force: {method}, {duree} years, coefficient {coefficient}",
+  "cab.immo.locked":
+    "Entries have been recorded for this asset: its value and schedule can no longer be changed.",
   "cab.immo.sansPack":
-    "No active pack for this client’s jurisdiction: categories and useful lives cannot be read.",
+    "No tax rules in force for this client’s country: categories and useful lives cannot be read.",
   "cab.banque.sansPack":
-    "No active pack for this client's jurisdiction: reconciliation tolerances cannot be read, matching is suspended.",
+    "No rules in force for this client's country: reconciliation tolerances cannot be read, matching is suspended.",
   "cab.immo.duree.ans": "{count} years",
   "cab.immo.duree.ans#one": "{count} year",
   "cab.immo.duree.ans#other": "{count} years",
@@ -1177,7 +1217,24 @@ export const en: Dict = {
   "cab.immo.dep.reprise": "Record reversal",
   "cab.immo.dep.empty": "No impairment recorded.",
   "cab.immo.dep.result": "Movement {mouvement} \u2014 accumulated {cumul} {currency}",
-  "cab.immo.ecritures": "Entries produced by the Socle",
+  "cab.immo.dep.fiscal":
+    "This loss is not deductible in the year it is recorded: add it back to taxable income. It becomes deductible on reversal or when the asset leaves the books.",
+  "cab.immo.annuler": "Cancel this record",
+  "cab.immo.annuler.lede":
+    "The entry is reversed on its original date, and the asset goes back to where it was before this record. Nothing is erased: the cancelled record and its reason stay in the register.",
+  "cab.immo.annuler.motif": "Why cancel it?",
+  "cab.immo.annuler.confirmer": "Reverse and cancel",
+  "cab.immo.annulations": "Cancelled records",
+  "cab.immo.annulations.le": "Cancelled on",
+  "cab.immo.annulations.constat": "Record",
+  "cab.immo.confirmer.lede": "Check the entry: once booked, it can no longer be changed.",
+  "cab.immo.confirmer": "Book the entry",
+  "cab.immo.ligne.amort": "Accumulated depreciation",
+  "cab.immo.ligne.perte": "Impairment charge",
+  "cab.immo.ligne.reprise": "Impairment reversal",
+  "cab.immo.ligne.deprec": "Asset impairment",
+  "cab.immo.ligne.acheteur": "Due from the buyer",
+  "cab.immo.ecritures": "Entries produced by Malica",
   "cab.immo.ecritures.empty": "No entry for this asset.",
   "cab.immo.ecriture.account": "Account",
   "cab.immo.ecriture.libelle": "Description",
@@ -1187,7 +1244,7 @@ export const en: Dict = {
   "cab.immo.ecriture.proposee": "Proposed",
   "cab.immo.ecriture.supervisee": "Reviewed",
   "cab.stocks.voice":
-    "Weighted average or FIFO: the method comes from the pack, the valuation is computed, never estimated.",
+    "Weighted average or FIFO: the method comes from the rules in force, the valuation is computed, never estimated.",
   "cab.stocks.items": "Items",
   "cab.stocks.empty": "No item for this client.",
   "cab.stocks.reference": "Reference",
@@ -1220,7 +1277,7 @@ export const en: Dict = {
   "cab.stocks.compte": "Counted",
   "cab.stocks.new": "New item",
   "cab.stocks.edit": "Edit",
-  "cab.stocks.category": "Pack category",
+  "cab.stocks.category": "Inventory category",
   "cab.stocks.active": "Active",
   "cab.stocks.inactif": "Inactive",
   "cab.stocks.yes": "Yes",
@@ -1250,8 +1307,10 @@ export const en: Dict = {
   "cab.stocks.cost": "Inventory cost",
   "cab.stocks.cumul": "Accumulated write-down",
   "cab.stocks.cumulafter": "Accumulated after",
+  "cab.stocks.dep.fiscal":
+    "This loss is deductible only for stock held for sale, within the limits set by law. Add the rest back to taxable income.",
   "cab.stocks.reprise": "Record reversal",
-  "cab.stocks.ecritures": "Entries produced by the Socle",
+  "cab.stocks.ecritures": "Entries produced by Malica",
   "cab.stocks.account": "Account",
   "cab.stocks.debit": "Debit",
   "cab.stocks.credit": "Credit",
@@ -1264,7 +1323,7 @@ export const en: Dict = {
   "cab.stocks.constater.periode": "Record the period",
   "cab.stocks.historique": "Recorded periods",
   "cab.stocks.comptes":
-    "Pack accounts — inventory {stock} · variation {variation} · provision {provision}",
+    "Accounts shipped with Malica — inventory {stock} · variation {variation} · provision {provision}",
   "cab.stocks.articles.count": "{count} items",
   "cab.stocks.articles.count#one": "{count} item",
   "cab.stocks.articles.count#other": "{count} items",
@@ -1497,7 +1556,7 @@ export const en: Dict = {
   "cab.search": "Search everything",
   "cab.malica.status": "present",
   "malica.chat.intro":
-    "Ask about this file. I never compute: I restate what the Socle produced, with its origin.",
+    "Ask about this file. I never compute from memory: I restate what is computed in the file, with its origin.",
   "malica.juge.invite": "Is this answer right?",
   "malica.juge.juste": "Right",
   "malica.juge.faux": "Wrong",
@@ -1539,7 +1598,6 @@ export const en: Dict = {
   "fiche.champ.debut": "Start of activity",
   "fiche.champ.cloture": "Financial year end",
   "fiche.aide.prorata": "As a percentage, 0 to 100.",
-  "fiche.aide.cloture": "MM-DD — 12-31 if calendar.",
   "fiche.cloture.jour": "Day",
   "fiche.cloture.mois": "Month",
   "fiche.aide.clotureJourMois": "31 December if the financial year is the calendar year.",
@@ -1575,7 +1633,7 @@ export const en: Dict = {
   "cab.nav.pilotage": "Indicators",
   "cab.conseil.title": "Advice",
   "cab.conseil.tab.questions": "Client questions",
-  "cab.conseil.tab.corpus": "Corpus",
+  "cab.conseil.tab.corpus": "Texts in force",
   "cab.conseil.h1": "Tax advice",
   "cab.conseil.panel":
     "I hand you what I dare not send alone: each question carries my answer, its articles and my certainty. Your thumbs up or your correction goes to the client, in their language.",
@@ -1622,7 +1680,7 @@ export const en: Dict = {
   "cab.conseil.doute.seule": "Why I sent it alone — ",
   "cab.conseil.doute.absent": "nothing in particular: your threshold made me hold it.",
   "cab.conseil.doute.auDessus": "my certainty is above your threshold.",
-  "cab.conseil.sources.aucune": "no article of the corpus answered",
+  "cab.conseil.sources.aucune": "no article of the texts in force answered",
   "cab.conseil.approuver": "Approve and send",
   "cab.conseil.approuver.apres": "Approve",
   "cab.conseil.corriger": "Correct",
@@ -1640,18 +1698,19 @@ export const en: Dict = {
   "cab.conseil.regle.ecartee": "Set aside — the client is invited to talk it over in person.",
   "cab.conseil.regle.repondue": "Sent alone, above your threshold. You can still correct it.",
   "cab.conseil.regle.le": "on {date}",
-  "cab.conseil.corpus.placeholder": "Ask the corpus a question of law…",
+  "cab.conseil.corpus.placeholder": "Ask a question of law…",
   "cab.conseil.corpus.demander": "Ask",
   "cab.conseil.corpus.reponse": "Cited answer",
-  "cab.conseil.corpus.attente": "Malica is reading the corpus…",
+  "cab.conseil.corpus.attente": "Malica is reading the texts in force…",
   "cab.conseil.corpus.vide": "Ask a question: the answer comes with its articles.",
-  "cab.conseil.corpus.sansSource": "No article of the corpus answers: Malica does not settle it.",
+  "cab.conseil.corpus.sansSource":
+    "No article of the texts in force answers: Malica does not settle it.",
   "cab.conseil.corpus.article": "art. {numero}",
   "cab.conseil.corpus.version.depuis": "since {date}",
   "cab.conseil.corpus.version.entre": "from {debut} to {fin}",
   "cab.conseil.corpus.version.inconnue": "effective date unknown",
-  "cab.conseil.veille.titre": "Tax pack watch",
-  "cab.conseil.veille.vide": "No corpus edition for this jurisdiction.",
+  "cab.conseil.veille.titre": "Tax texts watch",
+  "cab.conseil.veille.vide": "No text recorded for this country.",
   "cab.conseil.veille.edition": "{corpus} — {count} articles",
   "cab.conseil.veille.edition#one": "{corpus} — {count} article",
   "cab.conseil.veille.edition#other": "{corpus} — {count} articles",
@@ -1660,7 +1719,7 @@ export const en: Dict = {
   "cab.conseil.veille.note.avenir": "Upcoming — takes effect on {date}.",
   "cab.conseil.veille.note.envigueur": "In force since {date}.",
   "cab.conseil.refus.texte":
-    "She produces neither a figure nor an opinion without an article. Without a source in the corpus, she answers that she does not know — and says so.",
+    "She produces neither a figure nor an opinion without an article. Without a source in the texts in force, she answers that she does not know — and says so.",
   "cab.notif.kind.conseil.arbitrage":
     "A client asked an advice question: Malica hands you her answer.",
   "cab.notif.kind.conseil.repondu": "Malica answered an advice question alone, with her citations.",
@@ -1675,7 +1734,7 @@ export const en: Dict = {
   "pme.conseil.douteNonVerifieAvecTextes":
     "The cited texts do not carry the figures marked “unverified”: they come from the model's memory.",
   "pme.conseil.douteNonVerifie":
-    "Answer given with no text found in the corpus: the figures marked “unverified” come from the model's memory.",
+    "Answer given with no text in force found: the figures marked “unverified” come from the model's memory.",
   "pme.conseil.aConfirmer":
     "To be confirmed by your accounting team: I am sending them this answer, and they will confirm, correct or dismiss it.",
   "pme.conseil.aConfirmerNonVerifieAvecTextes":
@@ -1693,7 +1752,7 @@ export const en: Dict = {
   "pme.conseil.relu": "Reviewed and validated by your accountant.",
   "pme.conseil.sources": "Sources: {liste}",
   "pme.conseil.cite.lacune":
-    "I cannot find the text in force on {date}: the corpus holds {texte}, art. {numero}, until {fin}, and again from {reprise}, but no version in between.",
+    "I cannot find the text in force on {date}: I know {texte}, art. {numero}, until {fin}, and again from {reprise}, but no version in between.",
   "pme.conseil.cite.horsCorpus": "I cannot find this in the texts I have in front of me.",
   "pme.assistant.suite.aTraiter": "Which documents still need action?",
   "pme.assistant.suite.tva": "Where does my VAT stand this month?",
@@ -1733,6 +1792,8 @@ export const en: Dict = {
   "pme.assistant.outil.balance_comptable": "Reading the accounts…",
   "pme.assistant.outil.immobilisations": "Checking your assets and their depreciation…",
   "pme.assistant.outil.retenues_du_mois": "Looking up the withholding tax…",
+  "pme.assistant.outil.activite_de_la_societe": "Looking up the company's activity…",
+  "pme.assistant.outil.regles_de_l_activite": "Reading the rules for this activity…",
   "pme.assistant.outil.fiche_du_dossier": "Reading the company profile…",
   "pme.assistant.outil.documents_de_la_comptabilite":
     "Checking the documents from the accountants…",
@@ -1749,6 +1810,7 @@ export const en: Dict = {
   "pme.assistant.source.grandLivre": "General ledger",
   "pme.assistant.source.immobilisations": "Fixed assets",
   "pme.assistant.source.retenues": "Withholding tax",
+  "pme.assistant.source.activite": "Company activity",
   "pme.assistant.source.fiche": "Company profile",
   "pme.assistant.source.documents": "Documents from the accountants",
   "pme.assistant.source.pv": "Meeting minutes",
@@ -1782,6 +1844,7 @@ export const en: Dict = {
   "pme.assistant.retire": "A sentence with a figure was removed: its figure had no source.",
   "pme.assistant.sources": "Sources",
   "pme.assistant.joindre": "Attach a photo or a PDF",
+  "pme.assistant.jointe.echec": "“{nom}” was not attached.",
   "pme.assistant.jointe.envoi": "Uploading the document…",
   "pme.assistant.jointe.lecture": "Malica is reading the document…",
   "pme.assistant.jointe.prete": "Attached document",
@@ -1911,7 +1974,7 @@ export const en: Dict = {
   "notif.kind.conseil.decide": "Your accountant answered your question.",
   "cab.rail.reduce": "Collapse navigation",
   "cab.rail.expand": "Expand navigation",
-  "cab.rail.pack": "Jurisdiction pack",
+  "cab.rail.pack": "Tax rules",
   "cab.rail.societes": "{count} client companies",
   "cab.rail.societes#one": "{count} client company",
   "cab.rail.societes#other": "{count} client companies",
@@ -2000,7 +2063,7 @@ export const en: Dict = {
   "cab.malica.plusTard": "Later",
   "cab.malica.agents": "Agents at work",
   "cab.malica.promesse":
-    "She invents no figure: every amount comes from a Socle engine, with its citation.",
+    "She invents no figure: every amount comes from a verifiable calculation, with its citation.",
   "cab.malica.lede.file": "{n} documents await a gesture; the oldest has waited {jours} days.",
   "cab.malica.lede.file#one": "{n} document awaits a gesture, for {jours} days.",
   "cab.malica.lede.file#other":
@@ -2014,7 +2077,7 @@ export const en: Dict = {
     "{count} document above the confidence threshold awaits a gesture. The batch is ready.",
   "cab.malica.prop.lot#other":
     "{count} documents above the confidence threshold await a gesture. The batch is ready.",
-  "cab.malica.prop.lot.source": "prioritised queue · Socle",
+  "cab.malica.prop.lot.source": "document queue, by priority",
   "cab.malica.prop.lot.cta": "Open the batch",
   "cab.malica.prop.doublon":
     "{client}: two documents with the same amount in the same month. Possible duplicate.",
@@ -2024,7 +2087,7 @@ export const en: Dict = {
   "cab.malica.prop.echeances#one": "{count} deadline is within its reminder window or overdue.",
   "cab.malica.prop.echeances#other":
     "{count} deadlines are within their reminder window or overdue.",
-  "cab.malica.prop.echeances.source": "deadlines engine · pack {pack}",
+  "cab.malica.prop.echeances.source": "tax calendar · {pack}",
   "cab.malica.prop.echeances.cta": "See the deadlines",
   "cab.malica.prop.sansMain": "{count} mandates have no staff member.",
   "cab.malica.prop.sansMain#one": "{count} mandate has no staff member.",
@@ -2103,7 +2166,7 @@ export const en: Dict = {
   "cab.notif.kind.piece.precisee": "The client corrected a document.",
   "cab.notif.kind.piece.vis_changed": "A document moved to another space.",
   "cab.notif.kind.piece.articles_projected": "A document’s line items were projected.",
-  "cab.notif.kind.ecriture.proposed": "The Socle proposed an entry.",
+  "cab.notif.kind.ecriture.proposed": "Malica proposed an entry.",
   "cab.notif.kind.ecriture.booked": "An entry was recorded.",
   "cab.notif.kind.ecriture.validee": "An entry was approved.",
   "cab.notif.kind.ecriture.retournee": "An entry was returned.",
@@ -2163,7 +2226,7 @@ export const en: Dict = {
     "A subscription downgrade was requested from the client: they must answer.",
   "cab.notif.kind.acces.repris": "The client's subscription is back at their own charge.",
   "cab.notif.kind.acces.refuse": "The client declined the take-over of its subscription.",
-  "cab.notif.kind.piece.recue_du_siege": "A document was received from head office.",
+  "cab.notif.kind.piece.recue_du_siege": "A document was received from a user of the company.",
   "cab.notif.kind.piece.retournee_par_le_proprietaire":
     "The owner of the file returned a document.",
   "cab.notif.kind.piece.supprimee_par_le_proprietaire": "The owner of the file removed a document.",
@@ -2180,9 +2243,9 @@ export const en: Dict = {
   "cab.demande.refuser": "Decline",
   "cab.demande.motif": "Why you decline — the client will read it",
   "cab.demande.motifDuClient": "Client's reason:",
-  "cab.code.derive": "Computed by the Socle from the cited values.",
-  "cab.code.sansCitation": "No token on the document carries this value.",
-  "cab.code.jetonIntrouvable": "The designated token is not in the page plan.",
+  "cab.code.derive": "Computed by Malica from the cited values.",
+  "cab.code.sansCitation": "This value is found nowhere on the document.",
+  "cab.code.jetonIntrouvable": "The designated place is not on the page.",
   "cab.code.pasUnNombre": "The designated value is not a number.",
   "cab.code.dateIllisible": "The date could not be read on the document.",
   "cab.code.sensAConfirmer": "Purchase or sale: to be confirmed.",
@@ -2365,9 +2428,9 @@ export const en: Dict = {
   "cab.malica.queue":
     "I order the queue: what awaits you first, returned stays visible. I decide no compliance.",
   "cab.malica.review":
-    "Every displayed amount opens its source zone. I transcribed no figure: the engine produced the entry, the pack sets the accounts.",
+    "Every displayed amount opens its source zone. I transcribed no figure: the entry is computed from the document, and the rules in force set the accounts.",
   "cab.echeances.title": "Deadlines",
-  "cab.echeances.empty": "No deadline derived from the pack yet.",
+  "cab.echeances.empty": "No deadline in the tax calendar yet.",
   "cab.echeances.voirSuite": "See the next {count} deadlines, through {date}",
   "cab.echeances.voirSuite#one": "See the next deadline, on {date}",
   "cab.echeances.voirSuite#other": "See the next {count} deadlines, through {date}",
@@ -2390,6 +2453,8 @@ export const en: Dict = {
   "cab.lots.rejetee": "Rejected at import: {motif}",
   "cab.lots.retelecharge.identique":
     "Same file downloaded again · fingerprint {empreinte} · no new batch.",
+  "cab.lots.retelecharge.ancienne":
+    "This batch used the former numbering. The rebuilt file carries the final numbers (fingerprint {empreinte}). No new batch.",
   "cab.lots.retelecharge.change":
     "The rebuilt file differs from the original (fingerprint {empreinte}): an entry or a label changed since. No new batch.",
   "cab.lots.liste": "Batches",
@@ -2444,6 +2509,30 @@ export const en: Dict = {
   "cab.logiciel.onglet.plan": "Chart and codes",
   "cab.logiciel.surtitre": "Folders",
   "cab.logiciel.aucunClient": "No client followed yet.",
+  "cab.logiciel.periode.trimestre.premier": "Quarter 1",
+  "cab.logiciel.periode.libre": "Other dates",
+  "cab.logiciel.periode.du": "From",
+  "cab.logiciel.periode.au": "To",
+  "cab.logiciel.constat.nonTransmises":
+    "{count} entries of this period are not shared with you: the numbers may skip.",
+  "cab.logiciel.constat.nonTransmises#one":
+    "{count} entry of this period is not shared with you: the numbers may skip.",
+  "cab.logiciel.constat.nonTransmises#other":
+    "{count} entries of this period are not shared with you: the numbers may skip.",
+  "cab.logiciel.constat.aVenir":
+    "{count} entries carry a future date (up to {date}). Reverse them, then record them again on the right date.",
+  "cab.logiciel.constat.aVenir#one":
+    "{count} entry carries a future date ({date}). Reverse it, then record it again on the right date.",
+  "cab.logiciel.constat.aVenir#other":
+    "{count} entries carry a future date (up to {date}). Reverse them, then record them again on the right date.",
+  "cab.logiciel.constat.anneeCivile":
+    "The year-end is not set on the tax profile: numbers follow the calendar year.",
+  "cab.logiciel.constat.nonRevues":
+    "{count} entries are not reviewed yet: their validation date stays empty.",
+  "cab.logiciel.constat.nonRevues#one":
+    "{count} entry is not reviewed yet: its validation date stays empty.",
+  "cab.logiciel.constat.nonRevues#other":
+    "{count} entries are not reviewed yet: their validation date stays empty.",
   "cab.logiciel.periode.trimestre": "Quarter {n}",
   "cab.logiciel.periode.exercice": "Year {annee}",
   "cab.logiciel.sortie.pret": "It’s ready",
@@ -2451,6 +2540,7 @@ export const en: Dict = {
   "cab.logiciel.lot": "L{numero}",
   "cab.logiciel.sortie.telecharger": "Download",
   "cab.logiciel.sortie.zip": "Download the ZIP",
+  "cab.logiciel.sortie.sansContacts": "Batch {lot} is created. Only the contacts file is missing.",
   "cab.logiciel.sortie.encore": "Another export",
   "cab.logiciel.apercu.titre": "Preview",
   "cab.logiciel.apercu.de": "Preview · {periode} · {format}",
@@ -2561,6 +2651,8 @@ export const en: Dict = {
   "cab.lots.confirmer.rejeter": "Rejected: {ecriture}",
   "cab.lots.confirmer.motif": "Reason for rejection",
   "cab.lots.confirmer.valider": "Confirm",
+  "cab.lots.toutImporte.lede":
+    "All entries of this batch will be marked “imported” ({count}). This cannot be changed afterwards.",
   "cab.lots.annuler": "Cancel",
   "cab.lots.confirme.tout": "Import of batch {numero} confirmed: everything is accepted.",
   "cab.lots.confirme.partiel": "Partial import of batch {numero}: {count} entries to correct.",
@@ -2616,9 +2708,9 @@ export const en: Dict = {
   "cab.export.generer.enCours": "Generating…",
   "cab.export.panel.kicker": "What I guarantee",
   "cab.export.panel":
-    "I invent no row: the file carries the booked entries exactly as the Socle holds them, with the precision and currency of pack {pack}. Every export is timestamped, measured and fingerprinted in the accounting log — and nobody can erase it.",
+    "I invent no row: the file carries the booked entries exactly as recorded, with the precision and currency of the rules in force ({pack}). Every export is timestamped, measured and fingerprinted in the accounting log — and nobody can erase it.",
   "cab.export.panel.sansPack":
-    "No pack in force for this jurisdiction: I cannot produce a file until the monetary precision is known.",
+    "No rules in force for this country: I cannot produce a file until the monetary precision is known.",
   "cab.nav.journal": "Daily journal",
   "cab.journal.ecriture.forcee": "The accountant forced the entry.",
   "cab.journal.piece.type_etabli": "Document type set by the accountant.",
@@ -2665,13 +2757,13 @@ export const en: Dict = {
   "reglages.compta.portee": "View and set for",
   "reglages.compta.portee.cabinet": "The whole accounting team",
   "reglages.compta.aConfirmer": "Default to be confirmed by a chartered accountant",
-  "reglages.compta.nonApplique": "Saved — not yet applied by the engine",
+  "reglages.compta.nonApplique": "Saved — not yet applied by Malica",
   "reglages.compta.aide.texte": "What the text says",
   "reglages.compta.aide.pratique": "Accountants’ practice",
   "reglages.compta.aide.risque": "Risk in a tax audit",
   "reglages.compta.aide.incertain": "UNCERTAIN",
-  "reglages.compta.aide.defaut": "Pack default",
-  "reglages.compta.aide.imputation": "What the pack posts today",
+  "reglages.compta.aide.defaut": "Malica’s default",
+  "reglages.compta.aide.imputation": "What Malica posts today",
   "reglages.compta.aide.sources": "Sources",
   "reglages.compta.source": "{titre}, consulted on {date}",
   "reglages.compta.source.datee": "{titre} ({datee}), consulted on {date}",
@@ -2689,9 +2781,9 @@ export const en: Dict = {
     "account of every sale when the accountant chooses a single account",
   "reglages.compta.depuis.champ": "Decisions apply from",
   "reglages.compta.depuis": "From {date}",
-  "reglages.compta.option.nonAppliquee": "not yet applied by the engine",
+  "reglages.compta.option.nonAppliquee": "not yet applied by Malica",
   "reglages.compta.arrete": "Setting saved.",
-  "reglages.compta.vide": "No accounting setting for this pack.",
+  "reglages.compta.vide": "No accounting setting for this country.",
   "cab.integ.lede": "Keys reserved for the head of accounting; revoked when a member leaves.",
   "cab.integ.cle.nouvelle":
     "Here is your key. It will never be shown again: copy it now and store it in the tool that will use it.",
@@ -2705,9 +2797,9 @@ export const en: Dict = {
   "cab.integ.cle.usage": "last call on {date}",
   "cab.integ.cle.jamais": "never called",
   "cab.integ.cle.revoquee": "revoked on {date}",
-  "cab.integ.cle.revoquee.faite": "Key revoked. The tools that used it no longer reach the Socle.",
+  "cab.integ.cle.revoquee.faite": "Key revoked. The tools that used it no longer reach Malica.",
   "cab.integ.cle.revoquer": "Revoke",
-  "cab.integ.cle.revoquer.sur": "Revoke this key? The tools using it will stop reaching the Socle.",
+  "cab.integ.cle.revoquer.sur": "Revoke this key? The tools using it will stop reaching Malica.",
   "cab.integ.cle.revoquer.oui": "Yes, revoke",
   "cab.integ.cle.revoquer.non": "Keep",
   "cab.integ.cle.creer.titre": "Create an API key",
@@ -2727,17 +2819,17 @@ export const en: Dict = {
   "cab.integ.cle.revoquer.titre": "Revoke the key “{libelle}”",
   "cab.settings.g.supervision": "Supervision",
   "cab.settings.g.supervision.lede":
-    "What the accountant delegates to the Socle, and what they keep by hand.",
+    "What the accountant delegates to Malica, and what they keep by hand.",
   "cab.settings.seuilLot": "Batch validation above",
   "cab.settings.seuilLot.hint":
     "Reading confidence above which a batch is validated in one gesture.",
   "cab.settings.seuilRevue": "One-by-one review below",
   "cab.settings.seuilRevue.hint":
     "Below, each document opens alone. In between: a proposal to confirm.",
-  "cab.settings.g.pack": "Jurisdiction pack",
+  "cab.settings.g.pack": "Country tax rules",
   "cab.settings.g.pack.lede": "The tax reference applied to the accountant’s files.",
-  "cab.settings.packActif": "Active pack",
-  "cab.settings.packActif.absent": "no pack in force",
+  "cab.settings.packActif": "Rules in force",
+  "cab.settings.packActif.absent": "no rules in force",
   "cab.settings.extensions": "Accounting extensions",
   "cab.settings.g.malica": "Malica",
   "cab.settings.g.malica.lede": "She perceives, reminds and explains. She never computes.",
@@ -2762,9 +2854,9 @@ export const en: Dict = {
   "cab.settings.logo.ajouter": "Add",
   "cab.settings.logo.remplacer": "Replace",
   "cab.settings.regler": "Adjust",
-  "cab.settings.defauts": "These are the Socle defaults: the accountant has not set anything yet.",
+  "cab.settings.defauts": "These are Malica’s defaults: the accountant has not set anything yet.",
   "cab.settings.cal.lede":
-    "Dates come from the jurisdiction pack. This table says which apply to which sector, and for which year — it feeds the Deadlines tab of every file.",
+    "Dates come from the tax calendar. This table says which apply to which sector, and for which year — it feeds the Deadlines tab of every file.",
   "cab.settings.lectureSeule":
     "The settings and the team are managed by the chartered accountant. You can consult them; for a change, ask them.",
   "cab.settings.cal.lectureSeule":
@@ -2779,10 +2871,19 @@ export const en: Dict = {
   "cab.settings.cal.col.jour": "Due day",
   "cab.settings.cal.col.rappel": "Reminder",
   "cab.settings.cal.col.mandats": "Mandates",
+  "cab.settings.cal.col.seuil": "Turnover threshold",
+  "cab.settings.cal.aPreciser": "To be specified in the record",
+  "cab.settings.cal.aPreciser.detail#one": "{count} client · missing: {champs}",
+  "cab.settings.cal.aPreciser.detail#other": "{count} clients · missing: {champs}",
+  "cab.settings.cal.aPreciser.detail": "{count} clients · missing: {champs}",
+  "cab.settings.cal.jour.dernier": "last day",
+  "cab.settings.cal.jour.apresCloture": "{jour}, month after closing: {mois}",
   "cab.settings.cal.scope.propre": "Accountant-specific",
   "cab.settings.cal.periodicite.mensuelle": "Monthly",
   "cab.settings.cal.periodicite.trimestrielle": "Quarterly",
   "cab.settings.cal.periodicite.annuelle": "Yearly",
+  "cab.settings.cal.periodicite.acomptes": "In instalments",
+  "cab.settings.cal.periodicite.tranches": "In two parts",
   "cab.settings.cal.vise.physique": "Individuals",
   "cab.settings.cal.vise.morale": "Legal entities",
   "cab.settings.cal.vise.papier": "paper filing",
@@ -2793,17 +2894,19 @@ export const en: Dict = {
   "cab.settings.cal.resume": "{actives} active obligations out of {total} · year {exercice}",
   "cab.settings.cal.resume#one": "{actives} active obligation out of {total} · year {exercice}",
   "cab.settings.cal.resume#other": "{actives} active obligations out of {total} · year {exercice}",
-  "cab.settings.cal.vide": "No periodic obligation in the pack for this year.",
+  "cab.settings.cal.vide": "No periodic obligation in the tax calendar for this year.",
   "cab.settings.cal.ajouter": "Add a deadline",
   "cab.settings.cal.inactive": "Suspended",
   "cab.settings.cal.origine.propre": "Own",
-  "cab.settings.cal.origine.pack": "Pack",
+  "cab.settings.cal.origine.pack": "Tax calendar",
   "cab.settings.cal.voir": "View",
   "cab.settings.cal.propre.titre": "Accountant-specific obligation",
-  "cab.settings.cal.propre.lede": "It will exist only for your mandates, never in the pack.",
+  "cab.settings.cal.propre.lede":
+    "It will exist only for your mandates, never in the tax calendar.",
   "cab.settings.cal.propre.libelle": "Label",
   "cab.settings.cal.propre.regle": "Rule, in plain words",
   "cab.settings.cal.propre.jour": "Due day",
+  "cab.settings.cal.propre.jour.aide": "From 1 to 31. A shorter month uses its last day.",
   "cab.settings.cal.propre.mois": "Month",
   "cab.settings.cal.propre.ajouter": "Add the obligation",
   "cab.settings.cal.reports.titre": "Exceptional extensions",
@@ -2824,7 +2927,7 @@ export const en: Dict = {
   "cab.settings.cal.propre.ajoutee":
     "Obligation added: it enters the calendar of the mandates concerned.",
   "cab.settings.panel":
-    "I read the accountant’s thresholds from the database; absent, I show the Socle defaults. The calendar counts the mandates concerned from their records, never from memory.",
+    "I read the thresholds the accountant has set; absent, I show Malica’s defaults. The calendar counts the mandates concerned from their records, never from memory.",
   "cab.journal.cabinet.reglages": "Accounting settings changed",
   "cab.journal.cabinet.obligation_reglee": "Calendar obligation set",
   "cab.journal.cabinet.obligation_propre": "Accountant-specific obligation added",
@@ -3002,6 +3105,8 @@ export const en: Dict = {
     "Supervision belongs to the accounting team’s expert or staff member.",
   "refus.ecriture.contre_passee":
     "This entry has already been reversed: it can no longer be supervised.",
+  "refus.ecriture.d_une_immobilisation":
+    "This entry comes from a fixed asset: cancel the record on the asset’s page and the entry will follow.",
   "refus.ecriture.d_un_confrere":
     "This entry was recorded by the previous accountant: it is read-only. Reverse it as of today, then record the adjustment.",
   "refus.conversation.auteur_fixe": "A conversation keeps its author.",
@@ -3014,6 +3119,7 @@ export const en: Dict = {
   "refus.assistant.debit_absent": "Malica is not set up to answer yet. Try again in a moment.",
   "refus.conseil.plafond":
     "Malica’s advice has reached its monthly cap for this file; it resumes next month.",
+  "refus.conseil.indisponible": "Malica cannot answer right now. Try again in a moment.",
   "refus.conseil.sans_cabinet": "This file has no mandated accountant: no one to arbitrate.",
   "refus.arbitrage.etat_initial": "An arbitration starts pending, or already answered.",
   "refus.arbitrage.decision_inconnue": "This decision does not exist: approve, correct or dismiss.",
@@ -3112,6 +3218,8 @@ export const en: Dict = {
     "Net paid plus withholding does not equal the gross amount settled.",
   "refus.ecriture.reglement_hors_paiement":
     "This payment entry does not match its payment: journal, cash account, third party or amount.",
+  "refus.ecriture.date_a_venir":
+    "This date is in the future: {date}. The entry can be recorded on that day.",
   "refus.ecriture.reglement_perime":
     "The payment changed since this entry was proposed. Propose the entry again.",
   "refus.ecriture.deja_inscrite":
@@ -3204,11 +3312,21 @@ export const en: Dict = {
     "{count} ticked document is left out of the calculation: check the amounts.",
   "cab.tva.horsDuCalcul#other":
     "{count} ticked documents are left out of the calculation: check the amounts.",
+  "cab.tva.sansPiece": "{count} entries without a document, included",
+  "cab.tva.sansPiece#one": "{count} entry without a document, included",
+  "cab.tva.sansPiece#other": "{count} entries without a document, included",
+  "cab.tva.sansPiece.nom": "Entry without a document",
+  "cab.tva.sansPiece.horsDuCalcul": "Unknown VAT rate: not included",
   "cab.tva.col.calcul": "Malica's figures",
   "cab.tva.col.declaration": "Return",
   "cab.tva.credit": "Previous month's credit",
   "cab.tva.aPayer": "VAT to pay",
   "cab.tva.aReporter": "Credit to carry forward",
+  "cab.tva.dontRetenue": "including VAT withheld from a foreign supplier: {montant}",
+  "cab.tva.totalAVerser": "Total VAT and withheld VAT to pay",
+  "cab.tva.autresImpots":
+    "The PDF total may also include withholding tax, payroll taxes, stamp duty and the TCL.",
+  "cab.tva.certificatTej": "Issue the certificate on TEJ before deducting this VAT.",
   "cab.tva.concordants": "Amounts match",
   "cab.tva.ecart": "The filed amount differs from the calculation.",
   "cab.tva.creditInconnu":
@@ -3292,7 +3410,7 @@ export const en: Dict = {
   "refus.referentiel.manquant":
     "The reference data does not yet hold what this action needs. The platform must complete it.",
   "refus.referentiel.famille_absente":
-    "No family of the pack matches “{designation}”: the reference data is incomplete.",
+    "No family of the rules in force matches “{designation}”: the reference data is incomplete.",
   "refus.referentiel.gabarit_absent": "No message template {code} for channel {canal}.",
   "refus.referentiel.parametre_fiscal_absent":
     "Tax parameter not found: {code} ({juridiction}) on {date}. No default value is applied.",
@@ -3300,16 +3418,29 @@ export const en: Dict = {
     "Tax parameter {code} is not established on an official source: it cannot be used in a calculation. {note}",
   "refus.referentiel.bareme_absent":
     "Scale {code} not found on {date} for jurisdiction {juridiction}.",
-  "refus.referentiel.pack_absent": "No pack is in force for this jurisdiction.",
+  "refus.referentiel.pack_absent": "No tax rules are in force for this country.",
   "refus.referentiel.pack_absent_a_la_date":
-    "No pack is in force for {juridiction} on {date}: check the document’s date.",
+    "No tax rules are in force for {juridiction} on {date}: check the document’s date.",
   "refus.referentiel.regime_inconnu":
     "This regime does not exist for jurisdiction {juridiction} on {date}: {regime}.",
   "refus.referentiel.type_de_document":
     "This document type does not exist in the reference data: {type}.",
   "refus.referentiel.devise_inconnue":
     "This currency does not exist in the reference data: {devise}.",
-  "refus.referentiel.taux_tva_hors_pack": "This VAT rate does not exist in the pack in force.",
+  "refus.referentiel.taux_tva_hors_pack": "This VAT rate does not exist in the rules in force.",
+  "refus.date.infinie": "This date is not in the calendar: choose a day.",
+  "refus.date.trop_ancienne": "{date} is too early: {borne} at the earliest.",
+  "refus.date.trop_tardive": "{date} is too late: {borne} at the latest.",
+  "refus.fiche.valeur_inconnue":
+    "This choice is not in the reference data: {valeur}. Reload the page.",
+  "refus.fiche.prorata_sans_partiel":
+    "A deduction rate only applies to a partially liable VAT payer.",
+  "refus.fiche.champ_de_l_autre_forme":
+    "An answer does not match the legal form: an individual has neither company form nor auditor, a company has no income category.",
+  "refus.fiche.cloture_inexistante":
+    "The closing day {cloture} is not in the calendar: choose the day and the month.",
+  "refus.fiche.effet_avant_la_courante":
+    "The current record takes effect on {date}: a new one cannot take effect earlier.",
   "refus.fuseau.non_defini":
     "The accounting time zone is not set: set it in the accounting settings.",
   "refus.fuseau.dossier_non_defini":
@@ -3322,10 +3453,13 @@ export const en: Dict = {
   "refus.reglages.capacite": "Capacity per staff member is a number of files: at least one.",
   "refus.reglages.ton": "The tone of reports is “sober” or “warm”.",
   "refus.report.date_requise": "Enter the new date.",
+  "refus.obligation.jour_hors_bornes":
+    "The due day goes from 1 to 31. A shorter month uses its last day.",
+  "refus.obligation.mois_a_dire": "A yearly deadline has a month: from 1 to 12.",
   "refus.motif.a_dire": "Say why: a reason is required.",
   "refus.report.periode_illisible": "Unreadable period: YYYY-MM, YYYY-Qn or YYYY.",
   "refus.report.obligation_inconnue": "This obligation does not exist for this accountant.",
-  "refus.report.obligation_hors_pack": "This obligation does not exist in the pack.",
+  "refus.report.obligation_hors_pack": "This obligation does not exist in the tax calendar.",
   "refus.report.avant_l_echeance":
     "A deferral pushes the deadline back: {date} is before its legal date, {legale}.",
   "refus.report.source_et_motif": "A published deferral needs a reason and a source.",
@@ -3351,6 +3485,8 @@ export const en: Dict = {
   "refus.societe.archivee":
     "This company is archived: its data can be read but no longer changed. To reactivate it, contact Malica support.",
   "refus.dossier.a_son_dirigeant": "This file already has its manager.",
+  "refus.avis.adresse": "This phone's address cannot be read. Try again.",
+  "refus.avis.session": "Your session was renewed. Reopen Malica, then turn alerts on.",
   "refus.invitation.adresse": "This does not look like an e-mail address.",
   "refus.invitation.deja_membre": "This person is already a member of this organisation.",
   "refus.invitation.revocation": "Only a pending invitation can be revoked.",
@@ -3584,13 +3720,17 @@ export const en: Dict = {
   "refus.exercice.cloture_inconnue":
     "The year-end date is not entered on the client’s tax record: enter it first.",
   "refus.journal.role_absent":
-    "The reference data does not say which journal this operation goes to ({role}): complete the pack before recording it.",
+    "The reference data does not say which journal this operation goes to ({role}): complete it before recording the operation.",
   "refus.immo.categorie_fermee":
     "This fixed asset category is no longer in force. Choose another one.",
+  "refus.immo.mise_en_service": "Give the date the item was put into service.",
+  "refus.immo.achat_sans_valeur":
+    "The entry does not show this item’s value. Create its record by hand.",
+  "refus.immo.fiches_deja_creees": "The records for this item already exist.",
   "refus.immo.bien_constate":
     "Asset “{bien}” already has a recorded depreciation, impairment or disposal: its value, life, method and in-service date can no longer be changed. Only the label and condition remain open.",
   "refus.stocks.article_sans_categorie":
-    "This item is not found, has no pack category, or you do not have access to it.",
+    "This item is not found, has no inventory category, or you do not have access to it.",
   "refus.stocks.stock_insuffisant":
     "This issue exceeds the stock available on that date: record the receipt first.",
   "refus.immo.sortie.deja_sortie": "This asset is already off the balance sheet.",
@@ -3602,7 +3742,32 @@ export const en: Dict = {
     "An account of the disposal is missing or defined twice: check the accountant's chart of accounts.",
   "refus.immo.statut_par_la_sortie":
     "An asset's status is not changed here: dispose of it by a sale or by scrapping.",
+  "refus.livres.calcul_perime":
+    "The books have changed since you opened this screen: reload the page, then try again.",
+  "refus.immo.plan_non_recalcule":
+    "Depreciation was recorded without taking the impairment of {date} into account. Cancel it starting from the latest, then record it again.",
+  "refus.immo.depreciation.sans_note":
+    "Write in the note what explains the impairment or its reversal.",
+  "refus.immo.depreciation.avant_mise_en_service":
+    "The impairment date is before the asset was put into service.",
+  "refus.immo.depreciation.anterieure":
+    "An impairment is already recorded on {date}: choose that date or a later one.",
+  "refus.immo.depreciation.exercice_dote":
+    "The {exercice} depreciation charge is already recorded in full: date the impairment {cloture}.",
+  "refus.immo.annulation.deja": "This record is already cancelled.",
+  "refus.immo.annulation.dernier_d_abord": "First cancel the asset’s latest record, dated {date}.",
+  "refus.immo.annulation.exercice_arrete":
+    "Year {exercice} is closed: its result is declared, or its accounts are approved or filed. This record can no longer be cancelled.",
+  "refus.immo.annulation.mois_declare":
+    "VAT for {mois} is already filed with this disposal: it can no longer be cancelled.",
+  "refus.immo.sortie.exercice_ulterieur":
+    "The {exercice} depreciation charge is already recorded: the disposal cannot be dated earlier.",
   "refus.stocks.inventaire_deja": "This period is already recorded for this item.",
+  "refus.stocks.periode_anterieure":
+    "The period {periode} is already recorded: an earlier period can no longer be recorded.",
+  "refus.stocks.date_hors_periode": "The entry date must fall within the period {periode}.",
+  "refus.stocks.depreciation_anterieure":
+    "An impairment is already recorded on {date}: choose a later date.",
   "refus.banque.aucun_lettrage": "No active match on this line.",
   "refus.banque.ecriture_non_lettrable":
     "This entry is not found, not posted, or outside this file.",
@@ -3630,6 +3795,11 @@ export const en: Dict = {
     "No entry can be recorded from this line: it is already handled, or this file is not kept by you.",
   "refus.banque.ecriture_nature": "This entry type is not in the reference data.",
   "refus.banque.ecriture_lignes": "The entry must settle the statement line on the bank account.",
+  "refus.activite.classe_attendue": "Choose a four-digit activity code from the classification.",
+  "refus.activite.fait_inconnu": "This piece of information about the activity is not recognised.",
+  "refus.activite.ne_se_reecrit_pas":
+    "A recorded activity cannot be rewritten: a new one is added.",
+  "refus.activite.societe_introuvable": "Company not found or not authorised.",
   "refus.banque.choix_trop_general": "This label is too general to be remembered.",
   "refus.banque.factures_montant": "The selected invoices do not add up to the line amount.",
   "refus.banque.rien_a_corriger": "The corrected entry is the same: nothing to correct.",
@@ -3800,7 +3970,9 @@ export const en: Dict = {
   "refus.ecriture.taxe_base":
     "The invoice has several rates: choose the tax code of each base line.",
   "refus.ecriture.taxe_sans_tva":
-    "No VAT line: choose the tax code of each base line (exempt, export…).",
+    "No VAT line: choose the tax code of each base line (non-deductible, no VAT, exempt, export…).",
+  "refus.ecriture.taxe_sens": "This tax code is for purchases only: choose one for a sale.",
+  "refus.ecriture.taxe_motif": "Say why the VAT on this line is not deductible.",
   "refus.cours.supervision": "A rate is entered by the accountant who supervises the file.",
   "refus.cours.correction_sans_motif":
     "This rate already exists with another value: a correction states why. Enter the reason.",
@@ -3818,8 +3990,16 @@ export const en: Dict = {
     "Only the chartered accountant sets a setting for the whole accounting team; for a file, whoever supervises it in the accounting team that holds it.",
   "refus.reglage_comptable.saisie":
     "A chosen value is not in the reference data (a threshold is a positive number): reload the page and choose again.",
+  "refus.reglage_comptable.plafond":
+    "This threshold is above the legal maximum ({plafond}). Choose an equal or lower value.",
   "refus.cours.invalide":
     "A rate is a positive number, for a unit (1, 10, 100…), in a currency and a source of the reference data.",
+  "refus.cours.a_retaper": "No recent rate can check this one: type the rate again.",
+  "refus.cours.confirmation_differente": "The two rates differ: type the same one again.",
+  "refus.cours.ecart_a_confirmer":
+    "This rate is {ecart}% away from the last known rate ({cours}, {date}). Check the unit. If it is right, say why and type the rate again.",
+  "refus.cours.erreur_d_unite":
+    "This rate is out of proportion with the last known rate ({cours}, {date}): check the unit and the decimal point.",
   "refus.cours.sans_objet":
     "This document awaits no rate: it is in the file’s currency, or its date is missing.",
   "refus.cours.ecriture_vivante":
@@ -3837,6 +4017,16 @@ export const en: Dict = {
     "The entry for this credit note is already recorded: return it first (reversal), then qualify the stamp duty.",
   "refus.timbre.qualification_immuable":
     "A stamp duty qualification cannot be changed: qualify again, the latest one applies.",
+  "refus.prorata.deja":
+    "This year's pro rata is already confirmed. Cancel its adjustment to redo it.",
+  "refus.prorata.trop_tot": "The year's pro rata can be confirmed from {date}.",
+  "refus.prorata.a_dire": "Classify all receipts first: the pro rata is not known yet.",
+  "refus.vehicule.saisie":
+    "The vehicle choice is not recognised: reload the page and choose again.",
+  "refus.vehicule.droits":
+    "Only the accountant who supervises this file says what the vehicle is used for.",
+  "refus.vehicule.ecriture_vivante":
+    "The entry for this document is already recorded: correct it, or return it first.",
   "refus.avoir.droits":
     "Only the accountant who supervises this file links a credit note to its invoice.",
   "refus.avoir.facture":
@@ -3934,6 +4124,10 @@ export const en: Dict = {
   "cab.confrere.aide":
     "Books are kept without alteration: this entry is neither edited nor returned. To correct it, reverse it as of today, in your name, then record the adjustment.",
   "cab.confrere.contrePasser": "Reverse as of today",
+  "cab.confrere.confirmer.titre": "Reverse this entry?",
+  "cab.confrere.confirmer.lede":
+    "The reverse entry is recorded in journal {journal}, on {date}, in your name. The entry by {comptabilite} stays in the journal, unchanged. This cannot be undone.",
+  "cab.confrere.confirmer.valider": "Reverse",
   "cab.confrere.lettre.titre": "Letter informing your colleague",
   "cab.confrere.lettre.aide":
     "The OECT code of professional duties (art. 12) requires informing the replaced colleague by registered letter with acknowledgement of receipt. Here is a template to adapt: Malica does not send it for you.",
@@ -3941,14 +4135,14 @@ export const en: Dict = {
     "For the attention of {confrere}\n\nSubject: {client} file (tax ID {matricule})\n\nDear colleague,\n\n{client} has entrusted us with keeping its accounts as of {depuis}. In accordance with article 12 of the OECT code of professional duties, we hereby inform you of this appointment.\n\nPlease let us know whether any professional reason stands in the way of this handover, and how you will send us the documents of the file that you hold.\n\nYours sincerely,\n\n{comptabilite}",
   "cab.confrere.lettre.copier": "Copy the template",
   "cab.confrere.lettre.copie": "Template copied.",
-  "cab.ecriture.rien": "The Socle proposes nothing: enter the entry, it will be “forced”.",
+  "cab.ecriture.rien": "Malica proposes nothing: enter the entry, it will be “forced”.",
   "cab.ecriture.taux_a_choisir": "VAT rate to choose",
   "cab.ecriture.rien.valeurDonnee":
     "A person gave the value in question: it is kept. The entry you write has the final word.",
   "cab.ecriture.rien.pourquoi": "Why nothing is proposed",
   "cab.ecriture.date_hors_referentiel": "Document date outside the reference data: to check.",
   "cab.ecriture.date_hors_referentiel.aide":
-    "No pack is in force on {date}: the date was probably misread. Check it; if it is right, enter the entry, it will be “forced”.",
+    "No tax rules are in force on {date}: the date was probably misread. Check it; if it is right, enter the entry, it will be “forced”.",
   "cab.doute.liste": "Reading doubts",
   "cab.doute.corriger": "Correct",
   "cab.doute.confirmer": "Confirm",
@@ -4020,6 +4214,7 @@ export const en: Dict = {
   "cab.cours.enregistre": "Rate saved.",
   "cab.cours.motif": "Reason for an override (optional)",
   "cab.cours.motif.exige": "Reason for the correction",
+  "cab.cours.retaper": "Type the rate again",
   "cab.cours.portee": "The override applies",
   "change.regle.titre": "Exchange rule set by the accountant",
   "change.regle.aide":
@@ -4029,6 +4224,7 @@ export const en: Dict = {
   "cab.ecriture.ligne.libelle": "Label",
   "cab.ecriture.ligne.champ": "{champ}, line {n}",
   "cab.ecriture.ligne.taxe": "Tax",
+  "cab.ecriture.ligne.motif_tva": "Why not deductible",
   "cab.ecriture.illisible": "The client still sees the reading",
   "cab.ecriture.aRevoir": "Malica flags a point to review before validating",
   "cab.ecriture.illisible.aide":
@@ -4048,9 +4244,9 @@ export const en: Dict = {
     "The credit note is posted at its own amounts, as the reversal of what an invoice on its side would carry. Its original invoice is not linked or posted yet: the third party’s balance may be negative for a while. Once linked, the credit note reverses its invoice.",
   "cab.ecriture.reserve.mois_de_tva": "VAT month to check",
   "cab.ecriture.reserve.mois_de_tva.aide":
-    "The month in which this document counts for VAT follows when VAT becomes due (setting “VAT month of a document”): goods on delivery, a service on performance or on earlier collection. The engine kept the invoice date.",
+    "The month in which this document counts for VAT follows when VAT becomes due (setting “VAT month of a document”): goods on delivery, a service on performance or on earlier collection. Malica kept the invoice date.",
   "cab.ecriture.reserve.mois_de_tva.nature_indecidable":
-    "A payment precedes the invoice month, but the engine cannot tell whether the document is for goods or a service: check the declaration month.",
+    "A payment precedes the invoice month, but Malica cannot tell whether the document is for goods or a service: check the declaration month.",
   "cab.ecriture.reserve.mois_de_tva.encaissement_partiel":
     "Only part of the price was paid before the invoice month: the VAT on that part may be due earlier. Check the declaration month.",
   "cab.ecriture.reserve.mois_de_tva.exigibilite_anterieure":
@@ -4069,7 +4265,28 @@ export const en: Dict = {
   "cab.ecriture.reserve.timbre_discordant": "Stamp duty does not match the printed net",
   "cab.ecriture.reserve.timbre_discordant.aide":
     "The net printed on the credit note does not match the chosen qualification: refunded or reversed, the stamp is included in the net; a new stamp is deducted from it. Choose the matching qualification.",
+  "cab.ecriture.reserve.tva_retenue_a_regulariser": "Withheld VAT to adjust",
+  "cab.ecriture.reserve.tva_retenue_a_regulariser.aide":
+    "The invoice was paid with VAT withheld. The credit note lowers its base afterwards. This entry corrects neither the VAT already declared nor the VAT deducted: nothing is offset automatically.",
+  "cab.avoir.restitution.montant":
+    "VAT withheld in excess on the payment of {date}: {montant} {devise}, to be claimed back.",
+  "cab.avoir.restitution.limite":
+    "Return filed on {date}. If the VAT was paid that day, claim it by {limite} at the latest.",
+  "cab.avoir.restitution.versement":
+    "The date the VAT was paid is not known. The claim must be made within {count} years of it (CDPF, art. 28).",
+  "cab.avoir.restitution.versement#other":
+    "The date the VAT was paid is not known. The claim must be made within {count} years of it (CDPF, art. 28).",
+  "cab.avoir.restitution.versement#one":
+    "The date the VAT was paid is not known. The claim must be made within one year of it (CDPF, art. 28).",
+  "cab.avoir.restitution.deductible": "Remove the same amount from deductible VAT.",
   "cab.timbre.titre": "The stamp duty printed on the credit note",
+  "cab.ecriture.reserve.vehicule_a_dire": "Vehicle to specify",
+  "cab.ecriture.reserve.vehicule_a_dire.aide":
+    "VAT on a passenger car is not deductible: purchase, rental, fuel, upkeep (VAT Code, art. 10-1). VAT on a commercial vehicle is, and so is VAT on a car that is the business itself (rental, taxi). Without an answer, the VAT stays in the cost. The account of a purchased vehicle follows the same answer.",
+  "cab.ecriture.reserve.tva_exclue_a_repartir": "Non-deductible VAT to split",
+  "cab.ecriture.reserve.tva_exclue_a_repartir.aide":
+    "Part of the invoice gives no right to deduct, and the amounts read do not say which. Split the lines and choose the tax code of each one.",
+  "cab.vehicule.titre": "What is the vehicle used for?",
   "cab.avoir.titre": "Original invoice to link",
   "cab.avoir.non_comptabilisee": "Original invoice not yet recorded",
   "cab.avoir.aide":
@@ -4082,9 +4299,23 @@ export const en: Dict = {
   "cab.avoir.rattacher": "Link",
   "cab.avoir.aucune":
     "No recorded invoice in this file, in the same direction: record the original invoice first.",
-  "cab.avoir.option": "{numero} of {date} — {emetteur} — {ttc}",
+  "cab.avoir.option": "{numero} of {date} — {emetteur} — {ttc} {devise}",
   "cab.avoir.extourne": "Credit note: reversal of the original invoice",
   "cab.avoir.rabais": "Credit note: to the rebates, discounts and refunds account",
+  "cab.avoir.cours_de_la_facture": "At the invoice rate: 1 {devise} = {cours} {vers}",
+  "cab.avoir.a_recevoir":
+    "Invoice already paid: {montant} {devise} to receive from the supplier, at the rate of the credit note date",
+  "cab.avoir.a_rendre":
+    "Invoice already paid: {montant} {devise} to return to the customer, at the rate of the credit note date",
+  "cab.avoir.autre_cours.fournisseur":
+    "This credit note cancels an invoice at the rate of {facture}. At the rate of {saisi}, it leaves {reste} on the supplier account.",
+  "cab.avoir.autre_cours.client":
+    "This credit note cancels an invoice at the rate of {facture}. At the rate of {saisi}, it leaves {reste} on the customer account.",
+  "cab.avoir.autre_cours.reprendre": "Use {cours} again",
+  "cab.avoir.autre_cours.garder": "Keep {cours}, difference to {compte}",
+  "cab.avoir.solde_en_devise": "Invoice settled in {devise}, not in the books",
+  "cab.avoir.solde_en_devise.aide":
+    "{montant} {vers} remains on account {compte}. A credit note or a payment was recorded at another rate: reverse it, then record it again at the proposed rate.",
   "cab.ecriture.ligne.retirer": "Remove the line",
   "cab.ecriture.sans": "No entry",
   "cab.ecriture.sans.type": "File the document as",
@@ -4197,6 +4428,18 @@ export const en: Dict = {
   "pme.reglages.verrou.oui": "Fingerprint or PIN",
   "pme.reglages.verrou.note":
     "Malica Office locks when it opens and after two minutes in the background. Your fingerprint, face or phone PIN opens it again.",
+  "pme.avis.reglage": "Alerts on this phone",
+  "pme.avis.reglage.note":
+    "Malica tells you when a document, a reply or a deadline is waiting for you. The alert shows no amount and no client name. Nothing sounds at night.",
+  "pme.avis.oui": "On",
+  "pme.avis.non": "Off",
+  "pme.avis.coupe": "Malica alerts are turned off in the phone settings.",
+  "pme.avis.coupe.geste": "Open the phone settings",
+  "pme.avis.carte.titre": "Get alerts on this phone",
+  "pme.avis.carte.texte":
+    "A document is returned to you, your accountant replies, a deadline is near: your phone tells you. The alert shows no amount and no client name.",
+  "pme.avis.carte.activer": "Turn on",
+  "pme.avis.carte.plusTard": "Later",
   "verrou.titre": "Malica Office is locked",
   "verrou.detail": "Confirm it's you.",
   "verrou.deverrouiller": "Unlock",
@@ -4218,7 +4461,7 @@ export const en: Dict = {
   "pme.coffre.wall":
     "The wall is enforced by the database: your private space is invisible to the accountant, not merely hidden.",
   "pme.echeances.title": "Deadlines",
-  "pme.echeances.voice.empty": "No deadline derived from the pack yet.",
+  "pme.echeances.voice.empty": "No deadline in the tax calendar yet.",
   "pme.echeances.voice.late": "{count} overdue deadlines.",
   "pme.echeances.voice.late#one": "{count} overdue deadline.",
   "pme.echeances.voice.late#other": "{count} overdue deadlines.",
@@ -4236,9 +4479,17 @@ export const en: Dict = {
   "pme.echeances.sous.avenir#other": "In {count} days. I will remind you in time.",
   "pme.echeances.reglee": "Filed",
   "pme.echeances.deposees": "Filed",
-  "pme.echeances.source": "Dates derived from the active jurisdiction pack.",
+  "pme.echeances.source": "Dates taken from the tax calendar in force.",
   "fiche.champ.forme": "Legal form",
   "fiche.champ.mode": "Filing mode",
+  "fiche.champ.categorie": "Income category",
+  "fiche.champ.optionForfait": "Option for the flat-rate tax",
+  "fiche.champ.societe": "Company form",
+  "fiche.champ.impositionSociete": "Who pays the tax",
+  "fiche.champ.commissaire": "Statutory auditor required",
+  "fiche.champ.prixDeTransfert": "Transfer pricing declaration",
+  "fiche.reponse.oui": "Yes",
+  "fiche.reponse.non": "No",
   "fiche.regime.imposition.reel": "Actual-profit regime",
   "fiche.regime.imposition.forfaitaire": "Flat-rate regime",
   "fiche.regime.tva.assujetti": "Liable to VAT",
@@ -4248,14 +4499,39 @@ export const en: Dict = {
   "fiche.forme.morale": "Legal entity",
   "fiche.mode.papier": "Paper filing",
   "fiche.mode.electronique": "Online filing",
+  "fiche.categorie.commerce": "Trade only",
+  "fiche.categorie.services_industrie_bnc": "Services, industry or profession",
+  "fiche.categorie.plusieurs": "Several activities or incomes",
+  "fiche.categorie.artisanat": "Craft",
+  "fiche.categorie.agriculture_peche": "Farming or fishing",
+  "fiche.categorie.salaires_pensions": "Salaries or pensions",
+  "fiche.categorie.capitaux_foncier": "Investments, rents or foreign income only",
+  "fiche.societe.SA": "Public limited company (SA)",
+  "fiche.societe.SARL": "Limited liability company (SARL)",
+  "fiche.societe.SUARL": "Single-member limited company (SUARL)",
+  "fiche.societe.SNC": "General partnership (SNC)",
+  "fiche.societe.SCS": "Limited partnership (SCS)",
+  "fiche.societe.SCA": "Partnership limited by shares (SCA)",
+  "fiche.societe.GIE": "Economic interest group (GIE)",
+  "fiche.societe.AUTRE": "Other form (civil or de facto company…)",
+  "fiche.impositionSociete.is": "The company (corporate tax)",
+  "fiche.impositionSociete.transparence": "The partners, each for their share",
   "fiche.aide.forme":
-    "Legal form and filing mode decide the deadlines: your deadlines derive from the pack once both are known.",
+    "Legal form and filing mode decide the deadlines: your deadlines come from the tax calendar once both are known.",
+  "fiche.aide.impositionSociete":
+    "Without an answer, an SA, SARL, SUARL or a company whose form is not given pays its own tax.",
+  "fiche.aide.prixDeTransfert":
+    "Yes if turnover reaches the legal threshold and the business is linked to a business abroad.",
   "pme.echeances.fiche.absente": "I cannot derive your deadlines: your tax record is not set up.",
   "pme.echeances.fiche.incomplete":
     "I cannot derive your deadlines: the legal form or filing mode is missing from your record.",
+  "pme.echeances.fiche.clotureAbsente":
+    "I am not tracking your yearly deadlines: the closing day is missing from your record.",
+  "pme.echeances.fiche.categorieAbsente":
+    "I am not tracking your yearly return: the income category is missing from your record.",
   "pme.echeances.fiche.lien": "Complete the record",
   "pme.echeances.pack.absent":
-    "No jurisdiction pack is in force for your file; your accountant has been informed.",
+    "No tax calendar is in force for your file; your accountant has been informed.",
   "cab.echeances.calendrier": "Calendar",
   "cab.echeances.calendrier.fait": "Calendar exported · {count} deadlines",
   "cab.echeances.calendrier.fait#one": "Calendar exported · {count} deadline",
@@ -4321,12 +4597,15 @@ export const en: Dict = {
   "cab.echeances.marquer": "Mark done",
   "cab.echeances.rouvrir": "Reopen",
   "cab.echeances.dossier": "File",
-  "cab.echeances.manques.titre": "Files without a calendar",
+  "cab.echeances.manques.titre": "Records to complete",
   "cab.echeances.manques.lede":
-    "Malica derives nothing until the record states the legal form and the filing mode.",
+    "An incomplete record leaves the file without all or some of its deadlines: Malica assumes nothing.",
   "cab.echeances.raison.fiche.absente": "tax record not set up",
   "cab.echeances.raison.fiche.incomplete": "legal form or filing mode missing",
-  "cab.echeances.raison.pack.absent": "no pack in force",
+  "cab.echeances.raison.fiche.clotureAbsente": "closing day missing: yearly deadlines not tracked",
+  "cab.echeances.raison.fiche.categorieAbsente":
+    "income category missing: yearly return not tracked",
+  "cab.echeances.raison.pack.absent": "no tax calendar in force",
   "cab.echeances.periode": "period {period}",
   "cab.journal.echeance.faite": "Deadline marked done",
   "cab.journal.document.depose": "Document filed in the client file",
@@ -4401,14 +4680,14 @@ export const en: Dict = {
   "cab.pv.titre.defaut": "Minutes of the review meeting — {client}",
   "cab.pv.rediger": "Write minutes",
   "cab.pv.rediger.lede":
-    "Pick the client, the meeting date and the attendees. Malica gathers the figures from the Socle, then writes the text — never writing an amount herself.",
+    "Pick the client, the meeting date and the attendees. Malica gathers the booked figures, then writes the text — never writing an amount herself.",
   "cab.pv.presents": "Attendees",
   "cab.pv.presents.hint": "Names and roles, separated by a middle dot or a comma.",
   "cab.pv.rediger.action": "Write with Malica",
   "cab.pv.rediger.encours": "Malica is writing…",
   "cab.pv.rediger.sansClient": "Choose a client: the minutes report their figures.",
   "cab.pv.rediger.refuse":
-    "Malica could not write a text that sticks to the Socle’s figures. The minutes are saved without text; try again in a moment.",
+    "Malica could not write a text that sticks to the booked figures. The minutes are saved without text; try again in a moment.",
   "cab.pv.rediger.indisponible":
     "Malica is not answering right now. The minutes are saved without text; try again later.",
   "cab.pv.malica.kicker": "Written by Malica",
@@ -4416,7 +4695,7 @@ export const en: Dict = {
     "The text is hers; every figure comes from the engine that produced it, and the check rejects any number that is not among them.",
   "cab.pv.cabinet.kicker": "Revised by the accountant",
   "cab.pv.cabinet.corps":
-    "The text was reread and revised by the accountant. The figures remain the Socle’s.",
+    "The text was reread and revised by the accountant. The figures remain those of the booked entries.",
   "cab.pv.envoyer": "Send to the client",
   "cab.pv.envoye": "Sent to the client on {date}",
   "cab.pv.exporter": "Export PDF",
@@ -4429,7 +4708,7 @@ export const en: Dict = {
   "cab.pv.decisions.enregistrer": "Record",
   "cab.pv.decisions.vide": "No decision recorded.",
   "cab.pv.chiffres.titre": "The figures",
-  "cab.pv.chiffres.vide": "No figure: the Socle had nothing booked over the period.",
+  "cab.pv.chiffres.vide": "No figure: nothing was booked over the period.",
   "cab.pv.col.chiffre": "Figure",
   "cab.pv.col.valeur": "Value",
   "cab.pv.col.source": "Source",
@@ -4448,11 +4727,11 @@ export const en: Dict = {
   "cab.pv.chiffre.retournees": "Documents returned, still with the client",
   "cab.pv.chiffre.retourneesDuMois": "Documents returned to the client this month",
   "cab.pv.chiffre.echeances": "Deadlines within thirty days",
-  "cab.pv.source.pnl": "P&L engine · Socle",
-  "cab.pv.source.tva": "VAT engine · Socle",
+  "cab.pv.source.pnl": "income statement · computed by Malica",
+  "cab.pv.source.tva": "VAT · computed by Malica",
   "cab.pv.source.declaration": "filed return",
   "cab.pv.source.file": "review queue",
-  "cab.pv.source.calendrier": "calendar · pack",
+  "cab.pv.source.calendrier": "tax calendar",
   "cab.pv.statut.brouillon": "Draft",
   "cab.pv.statut.envoye": "Sent",
   "cab.pv.liste.titre": "The minutes",
@@ -4543,7 +4822,7 @@ export const en: Dict = {
   "cab.prop.panel#one": "{count} entry awaiting your approval.",
   "cab.prop.panel#other": "{count} entries awaiting your approval.",
   "cab.prop.kicker": "Bulk generation",
-  "cab.prop.titre": "Socle proposals",
+  "cab.prop.titre": "Malica’s proposals",
   "cab.prop.doctrine":
     "Posted entries for active mandates are grouped by client and reading method. Review documents and checks before approval. Reading confidence is not evidence of accounting compliance.",
   "cab.prop.lot.haut": "Confidence ≥ {seuil} %",
@@ -4556,7 +4835,7 @@ export const en: Dict = {
   "cab.prop.lot.sans.note": "Read before confidence was measured.",
   "cab.prop.lot.recette": "Read by a specialised reader",
   "cab.prop.lot.recette.note":
-    "No percentage: every field it points at is read back from the token plan.",
+    "No percentage: every field it points at is read back from the document.",
   "cab.prop.lot.retenir": "Select the lot",
   "cab.prop.lot.revoir": "Review one by one",
   "cab.prop.lot.ouvrir": "Open the first",
@@ -4609,7 +4888,7 @@ export const en: Dict = {
   "cab.prop.confiance.parRecette": "read by a reader",
   "cab.prop.confiance.parRecette.lot": "read by a reader",
   "cab.prop.confiance.parRecette.pourquoi":
-    "Read by a specialised reader: every field it pointed at was read back from the document’s token plan, and the pointing comes from a recipe tested against examples of that layout. A recipe produces no score — so there is no percentage to read, and these documents are not approved in one move on the strength of a confidence that does not exist.",
+    "Read by a specialised reader: every field it pointed at was read back from the document, and the pointing comes from a recipe tested against examples of that layout. A recipe produces no score — so there is no percentage to read, and these documents are not approved in one move on the strength of a confidence that does not exist.",
   "cab.prop.forces": "{count} documents re-posted.",
   "cab.prop.forces#one": "{count} document re-posted.",
   "cab.prop.forces#other": "{count} documents re-posted.",
@@ -4706,7 +4985,7 @@ export const en: Dict = {
   "cab.hono.statut.annulee": "Cancelled",
   "cab.hono.statut.retard": "Overdue",
   "cab.hono.avoir.de": "Credit note",
-  "cab.hono.nouvelle.titre": "A draft: the client, the period, the pack’s rate, the lines",
+  "cab.hono.nouvelle.titre": "A draft: the client, the period, the rate in force, the lines",
   "cab.hono.periode.du": "Period from",
   "cab.hono.periode.au": "to",
   "cab.hono.tva": "VAT rate",
@@ -4812,7 +5091,7 @@ export const en: Dict = {
   "cab.hono.total.ttc": "Total incl. tax",
   "cab.hono.facture.totaux.note": "Totals of the last saved version.",
   "cab.hono.facture.encaissements": "Payments received",
-  "cab.hono.facture.mentions": "Statements required by the jurisdiction pack",
+  "cab.hono.facture.mentions": "Statements required by the texts in force",
   "cab.hono.facture.parametres": "Invoice settings",
   "cab.hono.facture.ajouterForfait": "Add the mandate’s retainer ({montant})",
   "cab.hono.verif.titre": "What I check",
@@ -4839,8 +5118,8 @@ export const en: Dict = {
   "cab.journal.honoraires.encaissement": "Payment recorded",
   "cab.journal.honoraires.avoir": "Credit note issued",
   "cab.dos.kicker": "Overview as of {date}",
-  "cab.dos.sous": "Year end {cloture} · mandate since {depuis} · pack {pack}",
-  "cab.dos.sous.sansCloture": "Year end not set · mandate since {depuis} · pack {pack}",
+  "cab.dos.sous": "Year end {cloture} · mandate since {depuis} · tax rules {pack}",
+  "cab.dos.sous.sansCloture": "Year end not set · mandate since {depuis} · tax rules {pack}",
   "cab.dos.depuis.inconnu": "unknown date",
   "cab.dos.pack.inconnu": "not found",
   "cab.dos.superviser": "Supervise ({n})",
@@ -4857,6 +5136,58 @@ export const en: Dict = {
   "cab.dos.conformite.vide": "No obligation fell due in the last forty-five days.",
   "cab.dos.echeances.titre": "Deadlines · 30 days",
   "cab.dos.echeances.vide": "No deadline in the next thirty days.",
+  "cab.prorata.titre": "VAT pro rata {annee}",
+  "cab.prorata.aConfirmer": "To confirm",
+  "cab.prorata.enCours": "Year in progress",
+  "cab.prorata.lede": "Malica does the calculation. Nothing changes until you confirm.",
+  "cab.prorata.provisoire": "Applied during the year",
+  "cab.prorata.definitif": "Final",
+  "cab.prorata.recettes": "Receipts for the year",
+  "cab.prorata.recettes.regle":
+    "Receipts subject to VAT, tax included, divided by all receipts (VAT Code, art. 9).",
+  "cab.prorata.recettes.soumises": "Receipts subject to VAT",
+  "cab.prorata.recettes.toutes": "All receipts",
+  "cab.prorata.recettes.vide": "No receipts recorded this year.",
+  "cab.prorata.recette.sansTaux": "Account {compte}, no VAT rate",
+  "cab.prorata.recette.classer": "Type of receipt",
+  "cab.prorata.recette.choisir": "Choose",
+  "cab.prorata.recette.taux": "VAT rate of these sales in Tunisia",
+  "cab.prorata.aDire": "{count} amounts to classify before the calculation.",
+  "cab.prorata.aDire#one": "{count} amount to classify before the calculation.",
+  "cab.prorata.aDire#other": "{count} amounts to classify before the calculation.",
+  "cab.prorata.nonInscrites": "{count} sales for the year are not recorded yet.",
+  "cab.prorata.nonInscrites#one": "{count} sale for the year is not recorded yet.",
+  "cab.prorata.nonInscrites#other": "{count} sales for the year are not recorded yet.",
+  "cab.prorata.achats": "VAT on purchases",
+  "cab.prorata.biens": "Depreciable assets",
+  "cab.prorata.charges": "Expenses",
+  "cab.prorata.groupe": "{nature} · {taux} · pro rata {prorata}%",
+  "cab.prorata.supportee": "VAT paid",
+  "cab.prorata.deduite": "Already deducted",
+  "cab.prorata.due": "Deductible at the final pro rata",
+  "cab.prorata.ecart.plus": "Extra to deduct",
+  "cab.prorata.ecart.moins": "To pay back",
+  "cab.prorata.ecart.nul": "Difference",
+  "cab.prorata.biens.sousSeuil": "Gap of {seuil} points or less: nothing to adjust.",
+  "cab.prorata.biens.regle": "The law adjusts these assets when the gap exceeds {seuil} points.",
+  "cab.prorata.charges.regle": "Article 9 does not mention expenses: you decide.",
+  "cab.prorata.enEntier": "{count} entries deducted all their VAT ({montant}): left out.",
+  "cab.prorata.enEntier#one": "{count} entry deducted all its VAT ({montant}): left out.",
+  "cab.prorata.enEntier#other": "{count} entries deducted all their VAT ({montant}): left out.",
+  "cab.prorata.sansTaux": "{count} entries have no VAT rate ({montant}): left out.",
+  "cab.prorata.sansTaux#one": "{count} entry has no VAT rate ({montant}): left out.",
+  "cab.prorata.sansTaux#other": "{count} entries have no VAT rate ({montant}): left out.",
+  "cab.prorata.regulariser.biens": "Adjust depreciable assets",
+  "cab.prorata.regulariser.charges": "Adjust expenses",
+  "cab.prorata.reporter": "Apply {prorata}% to {annee} purchases",
+  "cab.prorata.ecriture": "Entry for {mois}",
+  "cab.prorata.rien": "No entry to record.",
+  "cab.prorata.confirmer": "Confirm the pro rata",
+  "cab.prorata.confirmeLe": "Confirmed on {date}.",
+  "cab.prorata.annuler": "Cancel the adjustment",
+  "cab.prorata.annulerNote":
+    "Malica records the reverse entry. The pro rata on the company record stays the same.",
+  "cab.prorata.tropTot": "Can be confirmed from {date}.",
   "cab.dos.tva.titre": "VAT month by month",
   "cab.dos.tva.vide": "No VAT return on this file's calendar.",
   "cab.dos.tva.avant": "Before {date}",
@@ -4892,7 +5223,7 @@ export const en: Dict = {
   "cab.dos.journal.vide": "Nothing in the log yet.",
   "cab.dos.mois": "Month",
   "cab.dos.panel":
-    "I read this file through its booked entries: the income statement and VAT come from the Socle engines, with their period. I compute nothing myself.",
+    "I read this file through its booked entries: the income statement and VAT are computed from them, with their period. I compute nothing from memory.",
   "cab.dos.horsPerimetre":
     "This file is not assigned to you, or is not a client of your accounting team.",
   "cab.pil.panel":
@@ -4964,11 +5295,25 @@ export const en: Dict = {
   "common.periode": "Period",
   "common.date": "Date",
   "common.reessayer": "Try again",
-  "pme.horsLigne.bandeau": "Offline — your photos will be sent once the network is back.",
+  "pme.horsLigne.bandeau": "Offline — your photos will be sent when the app is open and connected.",
+  "pme.horsLigne.bandeau.seul":
+    "Offline — your photos will be sent once you are back online, even with the app closed.",
   "pme.file.titre": "To send",
   "pme.file.pastille": "{count} to send",
   "pme.file.pastille#one": "{count} item to send",
   "pme.file.pastille#other": "{count} items to send",
+  "pme.file.attend":
+    "{count} items are waiting on this device. Open the app with a connection to send them.",
+  "pme.file.attend#one":
+    "{count} item is waiting on this device. Open the app with a connection to send it.",
+  "pme.file.attend#other":
+    "{count} items are waiting on this device. Open the app with a connection to send them.",
+  "pme.file.attend.seul":
+    "{count} items are waiting for a connection. They will be sent on their own, even with the app closed.",
+  "pme.file.attend.seul#one":
+    "{count} item is waiting for a connection. It will be sent on its own, even with the app closed.",
+  "pme.file.attend.seul#other":
+    "{count} items are waiting for a connection. They will be sent on their own, even with the app closed.",
   "pme.file.etat.a_envoyer": "Waiting for the network",
   "pme.file.etat.enregistree": "Sending…",
   "pme.file.etat.deposee": "Sending…",
@@ -4996,6 +5341,13 @@ export const en: Dict = {
   "coque.raccourci.photo.detail": "Snap a document",
   "coque.raccourci.pdf.titre": "Add a PDF",
   "coque.raccourci.pdf.detail": "Add an invoice as a PDF",
+  "coque.lien.titre": "This page is not available in the app.",
+  "coque.lien.navigateur": "Open your link from a browser.",
+  "coque.lien.copier": "Press and hold the link to copy it.",
+  "coque.partage.illisible": "{count} shared files could not be read.",
+  "coque.partage.illisible#one": "{count} shared file could not be read.",
+  "coque.partage.illisible#other": "{count} shared files could not be read.",
+  "coque.partage.refaire": "Go back to the other app and share again.",
   "pme.file.pasUnPdf":
     "This file is not a PDF: {noms}. Choose the invoice PDF, or take a photo of it.",
   "pme.capture.preparation": "Preparing your document…",
@@ -5057,7 +5409,7 @@ export const en: Dict = {
 
   /* ─────────────────────────────────── home: the remaining-reads tile */
   "pme.home.lectures": "Reads left",
-  "pme.home.sieges": "My seats",
+  "pme.home.sieges": "My users",
   "pme.home.societes": "My companies",
 
   /* ──────────────────────────────────────────── settings: my space */
@@ -6326,6 +6678,8 @@ export const en: Dict = {
   "pme.reglages.profil.enregistre": "Saved.",
   "pme.reglages.photo.ajouter": "Add a photo",
   "pme.reglages.photo.changer": "Change photo",
+  "pme.reglages.photo.accord":
+    "By adding a photo, you agree that members of your organisations and the platform administration can see it. You can remove it at any time.",
   "pme.reglages.photo.retirer": "Remove photo",
   "pme.reglages.photo.enregistree": "Photo saved.",
   "pme.reglages.photo.retiree": "Photo removed.",
@@ -6403,9 +6757,9 @@ export const en: Dict = {
   "pme.reglages.proprietaires.inviter": "Invite an owner",
   "pme.reglages.sieges": "Users",
   "pme.reglages.sieges.sous":
-    "A seat is a licence for one person in one organisation — never a branch. Each seat sees only its own documents; you see everything.",
+    "A seat is a licence for one person in one organisation. Each user sees only their own documents; you see everything.",
   "pme.reglages.sieges.verrou":
-    "Isolated seats — each one sees only its own documents — and you confirm before anything reaches the accountant.",
+    "Isolated users — each one sees only their own documents — and you confirm before anything reaches the accountant.",
   "pme.reglages.sieges.aucun": "No seat has come back for this licence yet, not even yours.",
   "pme.reglages.org.surLicence": "On the licence",
   "pme.reglages.org.principal": "Principal owner",
@@ -6522,12 +6876,6 @@ export const en: Dict = {
   "pme.capture.menu.vous": "For you",
   "pme.capture.menu.ouvrir": "Open",
   "pme.capture.galerie": "Import images",
-  "pme.capture.file.attente":
-    "{count} documents are waiting for the network. They will go on their own: the photo never has to be taken again.",
-  "pme.capture.file.attente#one":
-    "{count} document is waiting for the network. It will go on its own: the photo never has to be taken again.",
-  "pme.capture.file.attente#other":
-    "{count} documents are waiting for the network. They will go on their own: the photo never has to be taken again.",
   "pme.capture.repondre": "Next ({count})",
   "pme.capture.continuer": "Continue",
   "pme.compta.voirPlus": "{count} more",
@@ -7080,7 +7428,6 @@ export const en: Dict = {
   "cab.alertes.cadence.echeance": "When due",
   "cab.alertes.cadence.matin": "Every morning",
   "cab.alertes.cadence.jamais": "Never",
-  "cab.alertes.push": "Notifications",
   "cab.alertes.email": "Emails",
   "cab.alertes.silenceDe": "Quiet from",
   "cab.alertes.silenceA": "Until",
@@ -7096,7 +7443,7 @@ export const en: Dict = {
   "cab.settings.capacite.valeur#one": "{count} file",
   "cab.settings.capacite.valeur#other": "{count} files",
   "cab.lecteurs.lede":
-    "A specialised reader points at the fields of a layout it knows, instead of calling a model. It never reads an amount itself: it points, and the value is read back from the token plan, as always.",
+    "A specialised reader points at the fields of a layout it knows, instead of calling a model. It never reads an amount itself: it points, and the value is read back from the document, as always.",
   "cab.lecteurs.details": "Details",
   "cab.lecteurs.panel.kicker": "What I know about them",
   "cab.lecteurs.panel":
@@ -7117,7 +7464,7 @@ export const en: Dict = {
   "cab.lecteurs.etat.observation.note":
     "It runs and is compared. Nothing is taken for granted until it is put into service.",
   "cab.lecteurs.etat.active.note":
-    "It points, and what it points at is read back from the token plan.",
+    "It points, and what it points at is read back from the document.",
 
   "cab.lecteurs.version": "Version {rang}",
   "cab.lecteurs.exemples": "{count} training examples",
@@ -7229,7 +7576,7 @@ export const en: Dict = {
   "cab.lecteurs.exemple.champs": "Fields pointed at",
   "cab.lecteurs.exemple.quand": "Qualified on",
   "cab.lecteurs.exemple.caption":
-    "The examples of this layout, one by one. An example carries no value: it points at a page and a token rank, and the amount is read back from the plan.",
+    "The examples of this layout, one by one. An example carries no value: it points at a page and the rank of a word, and the amount is read back from the document.",
   "cab.lecteurs.exemple.nenourritpas": "feeds no recipe",
   "cab.lecteurs.usage.apprentissage": "Training",
   "cab.lecteurs.usage.evaluation": "Evaluation",
@@ -7389,9 +7736,9 @@ export const en: Dict = {
   "pme.tva.col.collectee": "Collected",
   "pme.tva.col.deductible": "Deductible",
   "pme.tva.nonRecuperable": "Non-recoverable",
-  "pme.tva.refusees": "{count} lines with no governed rate at their date",
-  "pme.tva.refusees#one": "{count} line with no governed rate at its date",
-  "pme.tva.refusees#other": "{count} lines with no governed rate at their date",
+  "pme.tva.refusees": "{count} lines with no rate in force at their date",
+  "pme.tva.refusees#one": "{count} line with no rate in force at its date",
+  "pme.tva.refusees#other": "{count} lines with no rate in force at their date",
   "pme.tva.ceQuiChange": "To check",
   "pme.tva.parSociete": "By company",
   "pme.tva.enAttenteDeCours": "Awaiting exchange rate",
@@ -7410,6 +7757,11 @@ export const en: Dict = {
     "Each line of the monthly return takes the VAT of its kind: VAT on fixed assets (an asset booked in class 2) is declared apart from VAT on other goods and services. The kind is read from the accountant's entry, or from the invoice items mapped to the chart of accounts.",
   "tva.declaration.aConfirmer":
     "These lines are a Malica default: how exactly they match the form in force is to be confirmed by a chartered accountant.",
+  "tva.declaration.indications": "Other information",
+  "tva.declaration.indications.aide":
+    "These purchases do not change the VAT to pay. The return asks for their amount before VAT.",
+  "tva.declaration.aCompleter":
+    "Amount before VAT to complete (documents that do not state their VAT: {count}).",
   "tva.declaration.parDefaut": "{count} lines placed by default",
   "tva.declaration.parDefaut#one": "{count} line placed by default",
   "tva.declaration.parDefaut#other": "{count} lines placed by default",
@@ -7463,7 +7815,7 @@ export const en: Dict = {
     "You have {count} read left out of {droit} this month. Beyond that, your {mois} expenses will be incomplete.",
   "pme.charges.plafond#other":
     "You have {count} reads left out of {droit} this month. Beyond that, your {mois} expenses will be incomplete.",
-  "pme.charges.siegesTitre": "By seat",
+  "pme.charges.siegesTitre": "By user",
   "pme.charges.siegesSous": "Who spent what in your team",
   "pme.charges.groupeTitre": "The group",
   "pme.charges.groupeSous": "The consolidated expenses of your companies",
@@ -8440,7 +8792,7 @@ export const en: Dict = {
   "cab.ind.abonnements.ctx#one": "out of {count} company",
   "cab.ind.abonnements.ctx#other": "out of {count} companies",
   "cab.ind.mois.total": "{n} over {mois} months",
-  "cab.ind.socle": "What the Socle produced · {fenetre}",
+  "cab.ind.socle": "What Malica produced · {fenetre}",
   "cab.ind.motifs": "Return reasons · top five",
   "cab.ind.retours": "{count} returns",
   "cab.ind.retours#one": "{count} return",

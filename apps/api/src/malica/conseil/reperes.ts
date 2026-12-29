@@ -9,7 +9,7 @@
  * remis ne dépend pas de qui répond. Elles s'annoncent hors du texte officiel, pour qu'aucune
  * réponse ne les cite comme la loi.
  */
-import type { LectureDUnArticle, LienDUnPassage } from "../../depots/corpus.ts";
+import type { LectureDUnArticle, LienDUnPassage, SuiteDUnTexte } from "../../depots/corpus.ts";
 
 const ANNONCE = "[Repères de Malica, hors du texte officiel]";
 /** Au-delà, la phrase officielle se lit dans l'article lui-même. */
@@ -62,6 +62,32 @@ export function etatEnClair(lecture: LectureDUnArticle | null | undefined): stri
   return lecture?.etatDepuis ? `${etat} depuis le ${lecture.etatDepuis}` : etat;
 }
 
+/** Un article changé vingt fois : les derniers changements suffisent à dire que la règle a bougé. */
+const SUITES_MAX = 6;
+
+/** Une ligne par article visé : ce texte dit la règle d'un jour, et l'article a changé depuis. */
+function suitesEnClair(suites: readonly SuiteDUnTexte[]): string[] {
+  const parArticle = new Map<string, SuiteDUnTexte[]>();
+  for (const s of suites) {
+    const article = `${s.cible.corpus} art. ${s.cible.numero}`;
+    parArticle.set(article, [...(parArticle.get(article) ?? []), s]);
+  }
+  return [...parArticle].map(([article, siennes]) => {
+    const dites = siennes
+      .slice(0, SUITES_MAX)
+      .map(
+        (s) =>
+          `${s.corpus} art. ${s.numero} (${(VERBES[s.type] ?? s.type).toLowerCase()}${s.portee === "partiel" ? " en partie" : ""}` +
+          `${s.effetLe ? `, effet le ${s.effetLe}` : ""}${s.aVenir ? ", À VENIR" : ""})`,
+      );
+    const reste = siennes.length > dites.length ? " ; et d'autres avant" : "";
+    return (
+      `ATTENTION, texte d'époque : ${article}, qu'il vise, a changé depuis par ${dites.join(" ; ")}${reste}. ` +
+      "Lis-les avant d'appliquer la règle de ce texte à une date postérieure."
+    );
+  });
+}
+
 /** Les repères d'un texte, une ligne chacun ; vide quand la base n'a rien à en dire. */
 export function reperesDe(p: AvecReperes): string[] {
   const lignes: string[] = [];
@@ -84,10 +110,14 @@ export function reperesDe(p: AvecReperes): string[] {
     );
     for (const c of p.lecture.changements)
       lignes.push(
-        `${VERBES[c.type] ?? c.type}${c.portee === "partiel" ? " en partie" : ""} ensuite par ${c.corpus} art. ${c.numero}` +
+        `${VERBES[c.type] ?? c.type}${c.portee === "partiel" ? " en partie" : ""} ${c.memeAnnee ? "l'année même de cette édition" : "ensuite"} par ${c.corpus} art. ${c.numero}` +
           `${c.effetLe ? `, effet le ${c.effetLe}` : ", date d'effet non établie"}` +
-          `${c.aVenir ? " (À VENIR : pas encore applicable au jour demandé)" : ""} : « ${court(c.phrase)} »`,
+          `${c.aVenir ? " (À VENIR : pas encore applicable au jour demandé)" : ""} : « ${court(c.phrase)} »` +
+          (c.memeAnnee
+            ? ". L'édition peut avoir manqué ce changement : si son texte dit encore l'ancienne règle, ce changement l'emporte à partir de sa date d'effet."
+            : ""),
       );
+    lignes.push(...suitesEnClair(p.lecture.suites ?? []));
     if (p.lecture.notes.length > 0)
       lignes.push(
         `Notes communes qui le commentent : ${p.lecture.notes

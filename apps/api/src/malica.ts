@@ -92,7 +92,7 @@ malica.use(
 /** Une saisie que la route refuse avant tout travail — un refus, pas une panne. */
 class SaisieInvalide extends Error {}
 
-const Uuid = z.string().uuid();
+const Uuid = z.string().guid();
 const Locale = z.enum(["fr", "en", "ar"]).default("fr");
 
 /** L'API vue de l'intérieur, sous l'identité de la requête. */

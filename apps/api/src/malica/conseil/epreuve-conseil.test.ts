@@ -529,7 +529,7 @@ describe("le geste du conseil cité", () => {
     assert.equal(r.refus, true);
     assert.match(
       r.reponse,
-      /Je ne trouve pas le texte en vigueur au 30 juin 2024 : le corpus connaît CIRPPIS, art\. 52, jusqu’au 1 janvier 2024, puis de nouveau à partir du 1 janvier 2025/,
+      /Je ne trouve pas le texte en vigueur au 30 juin 2024 : je connais CIRPPIS, art\. 52, jusqu’au 1 janvier 2024, puis de nouveau à partir du 1 janvier 2025/,
     );
     assert.deepEqual(r.lacunes, [
       { corpus: "CIRPPIS", numero: "52", jusquAu: "2024-01-01", reprise: "2025-01-01" },

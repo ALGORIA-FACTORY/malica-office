@@ -6,7 +6,11 @@
  * lire le seuil d'un autre exercice.
  */
 
-import type { NatureDUneLigne, NaturesDeLAchat } from "@malica/socle/ports/repositories";
+import type {
+  BienDeLAchat,
+  NatureDUneLigne,
+  NaturesDeLAchat,
+} from "@malica/socle/ports/repositories";
 import { sommeDecimale } from "@malica/socle/somme-decimale";
 
 import type { Requete } from "../db.ts";
@@ -36,12 +40,26 @@ import { conversionsDesPieces, montantConverti } from "./en-devise-du-dossier.ts
  * l'index du dossier redevient un choix possible.
  */
 const CHARGES_LUES = `with comptent as materialized (
-         select q.id, q.document_kind, q.source
+         select q.id, case when t.signe < 0 then app.cote_de_la_piece(q.id)
+                           else q.document_kind end as document_kind,
+                q.source,
+                -- Un avoir retranche. Celui qui imprime ses montants en négatif le dit déjà.
+                case when app.est_un_avoir(q.id) and x.total is distinct from 'negatif'
+                     then -1 else 1 end as signe
            from pieces_qui_comptent_v q
-          where q.tenant_id = $1 and q.document_kind <> 'facture_vente'
+           join ref.document_types t on t.code = q.document_kind
+           left join lateral (
+             select case when coalesce(z.payload #>> '{totals,ttc}', z.payload #>> '{totals,base_ht}')
+                              like '-%' then 'negatif' end as total
+               from extractions_v z where z.piece_id = q.id
+              order by z.created_at desc limit 1) x on true
+          where q.tenant_id = $1
+            -- Une vente n'est pas une charge ; un avoir ne l'est que du côté des achats, établi.
+            and case when t.signe < 0 then app.cote_de_la_piece(q.id) = 'facture_achat'
+                     else q.document_kind <> 'facture_vente' end
        ),
        lus as (
-         select a.*, q.document_kind as kind,
+         select a.*, q.document_kind as kind, q.signe * a.total_ht as retenu_ht,
                 coalesce(a.document_date,
                          (select v.recue_le from pieces_v v where v.id = q.id)) as jour,
                 -- La devise de la pièce, telle que son jugement l'a décidée
@@ -108,6 +126,7 @@ async function enDeviseDuDossier<
   const conversions = await conversionsDesPieces(
     db,
     enDevise.map((l) => l.piece_id),
+    "base",
   );
   const converties: T[] = [];
   const sansCours: T[] = [];
@@ -181,24 +200,36 @@ export const charges = {
     pieceId: string,
     ordinal: number,
     famille: string | null,
-    options: { libre?: string; pourLeFournisseur?: boolean } = {},
+    options: { libre?: string; pourLeFournisseur?: boolean; motif?: string; enLot?: boolean } = {},
   ) {
     const { rows } = await db.query<{ id: string }>(
-      "select public.charge_classer($1, $2, $3, $4, $5) as id",
-      [pieceId, ordinal, famille, options?.libre ?? null, options?.pourLeFournisseur === true],
+      "select public.charge_classer($1, $2, $3, $4, $5, $6, $7) as id",
+      [
+        pieceId,
+        ordinal,
+        famille,
+        options?.libre ?? null,
+        options?.pourLeFournisseur === true,
+        options?.motif ?? null,
+        options?.enLot === true,
+      ],
     );
     return { id: rows[0]!.id };
   },
 
   /**
    * La nature de chaque ligne d'un achat (24 décembre 2026) : ce qui est retenu, d'où cela vient,
-   * et trois propositions au plus quand personne ne sait. Tout vient de la base, daté de la
+   * et trois propositions au plus quand personne ne sait (quatre pour un bien). Tout vient de la base, daté de la
    * pièce : ni liste ni compte écrits ici (R4).
    */
   async naturesDeLAchat(db: Requete, pieceId: string, locale = "fr"): Promise<NaturesDeLAchat> {
     const { rows: lignes } = await db.query<NatureDUneLigne>(
       `select n.ordinal::int as ordinal, n.designation, n.famille_code as famille, n.source,
               n.origine, n.nature_libre as libre, n.pour_le_fournisseur as "pourLeFournisseur",
+              n.motif, case when n.bien is not null then jsonb_build_object(
+                'auDessus', coalesce((n.bien ->> 'auDessus')::boolean, false),
+                'lot', coalesce((n.bien ->> 'lot')::boolean, false)) end as bien,
+              n.en_lot as "enLot",
               case when n.source = 'repli' or n.nature_libre is not null then coalesce(
                 (select jsonb_agg(jsonb_build_object('famille', p.famille_code, 'raison', p.raison)
                                   order by p.rang)
@@ -211,9 +242,14 @@ export const charges = {
     if (lignes.length === 0 || lignes[0]!.famille === null)
       throw Object.assign(new Error("refus.introuvable.piece"), { code: "42501" });
     const { rows: natures } = await db.query<NaturesDeLAchat["natures"][number]>(
-      `select f.code, coalesce(d.value, fr.value, f.label) as libelle, f.main_account as compte
+      `select f.code, coalesce(d.value, fr.value, f.label) as libelle,
+              -- Le compte d'un véhicule suit l'usage que la comptabilité a dit.
+              coalesce(case when not c.usage_a_dire then c.compte end, f.main_account) as compte,
+              coalesce(f.nature_d_un_bien = 'charge', false) as "bienEnCharge",
+              f.bien is not null as "bienALActif"
          from ref_charge_familles_v f
          cross join (select app.jour_de_la_nature($1) as jour) j
+         left join lateral app.categorie_du_bien($1, f.pack_version_id, f.code, null) c on true
          left join ref_labels_v d on d.ns = 'charge_famille' and d.key = f.code and d.locale = $2
          left join ref_labels_v fr on fr.ns = 'charge_famille' and fr.key = f.code
                                   and fr.locale = 'fr'
@@ -229,6 +265,31 @@ export const charges = {
       [pieceId],
     );
     return { fournisseur: emetteurs[0]?.nom ?? null, lignes, natures };
+  },
+
+  async biensDeLAchat(db: Requete, pieceId: string, locale = "fr"): Promise<BienDeLAchat[]> {
+    const { rows } = await db.query<BienDeLAchat>(
+      `select b.ordinal::int as ordinal, b.designation, coalesce(d.value, c.label) as categorie,
+              b.nombre, round(b.valeur, v.exposant)::text as valeur, v.code as devise,
+              b.en_lot as "enLot", b.fiches
+         from public.biens_de_l_achat($1) b
+         join capture.pieces p on p.id = $1
+         join identity.organizations o on o.id = p.tenant_id
+         join ref.devises v on v.code = o.currency
+         join ref_immo_categories_v c on c.id = b.categorie_id
+         left join ref_labels_v d on d.ns = 'immo_categorie' and d.key = c.code and d.locale = $2
+        order by b.ordinal`,
+      [pieceId, locale],
+    );
+    return rows;
+  },
+
+  async immobiliserLAchat(db: Requete, pieceId: string, ordinal: number, miseEnService: string) {
+    const { rows } = await db.query<{ fiches: number }>(
+      "select public.immobiliser_l_achat($1, $2, $3) as fiches",
+      [pieceId, ordinal, miseEnService],
+    );
+    return rows[0]!.fiches;
   },
 
   async anomalyThreshold(db: Requete, packId: string, code: string) {
@@ -267,7 +328,7 @@ export const charges = {
       total_ht: string | null;
     }>(
       `${CHARGES_LUES}
-       select a.piece_id, a.devise, a.total_ht::text as total_ht
+       select a.piece_id, a.devise, a.retenu_ht::text as total_ht
          from charges_lues a
         where a.period is null`,
       [tenantId],
@@ -329,7 +390,7 @@ export const charges = {
       `${CHARGES_LUES}
        select * from (
          select a.piece_id, a.ordinal, a.designation, a.quantity, a.unit_price_ht::text,
-                a.unit_price_ttc::text, a.total_ht::text, a.devise, a.famille_code,
+                a.unit_price_ttc::text, a.retenu_ht::text as total_ht, a.devise, a.famille_code,
                 a.famille_source,
                 a.nature_libre, a.period,
                 a.document_date, a.citation_field, a.citation_quantity,
@@ -355,12 +416,12 @@ export const charges = {
           * UNE PIÈCE LUE SANS ARTICLES COMPTE QUAND MÊME (pilote, 22 novembre 2026) :
           * « Vos charges » disait 0,000 en septembre au-dessus d'une facture d'achat
           * de 150,000 HT, faute de lignes lues une par une. Son HT entre au total, dans
-          * la famille de repli du pack — « à classer » —, signé selon son type (un avoir
-          * retranche, ref.document_types.signe), au HT corrigé s'il l'a été.
+          * la famille de repli du pack — « à classer » —, signé comme les
+          * autres (un avoir retranche), au HT corrigé s'il l'a été.
           */
          select q.id, 0::smallint, coalesce(app.emetteur_dit(q.id), x.payload ->> 'issuer', ''),
                 null::numeric, null::text, null::text,
-                (t.signe * coalesce(ht.valeur, x.payload #>> '{totals,base_ht}')::numeric)::text,
+                (q.signe * coalesce(ht.valeur, x.payload #>> '{totals,base_ht}')::numeric)::text,
                 coalesce((select y.normalisation ->> 'devise' from capture.analyses y
                            where y.piece_id = q.id order by y.created_at desc limit 1),
                          x.payload ->> 'currency'),
@@ -374,7 +435,6 @@ export const charges = {
                 'totals.base_ht', null, null, null, 'totals.base_ht', 'lecture'
            from comptent q
            join pieces_v v on v.id = q.id
-           join ref.document_types t on t.code = q.document_kind
            join lateral (select z.payload from extractions_v z where z.piece_id = q.id
                           order by z.created_at desc limit 1) x on true
            left join lateral (select d.valeur from precisions_v d

@@ -299,6 +299,10 @@ export function useJointe(tenantId: string | null | undefined) {
     (id: string) => setJointes((prec) => prec.filter((j) => j.id !== id)),
     [],
   );
-  const vider = useCallback(() => setJointes([]), []);
+  const oublierLEchec = deposer.reset;
+  const vider = useCallback(() => {
+    setJointes([]);
+    oublierLEchec();
+  }, [oublierLEchec]);
   return { jointes, deposer, retirer, vider };
 }

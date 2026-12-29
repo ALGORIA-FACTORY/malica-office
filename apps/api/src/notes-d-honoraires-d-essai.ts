@@ -11,6 +11,7 @@ import { randomUUID } from "node:crypto";
 
 import type pg from "pg";
 
+import type { Requete } from "./db.ts";
 import { personnesDEssai } from "./personne-d-essai.ts";
 import { refusLisible } from "./refus.ts";
 import { executerRpc } from "./rpc.ts";
@@ -39,6 +40,13 @@ export const rpc = <T = unknown>(
   methode: string,
   args: unknown[] = [],
 ) => executerRpc(db, { depot, methode, args }) as Promise<T>;
+
+/** Le fichier d'un dépôt arrive : son empreinte, propre à la pièce, est scellée. */
+export const sceller = (db: Requete, piece: string) =>
+  db.query("select public.capture_sceller_empreinte($1, $2)", [
+    piece,
+    piece.replaceAll("-", "").padEnd(64, "0"),
+  ]);
 
 export async function monterLeMondeDesNotes(db: pg.PoolClient): Promise<MondeDesNotes> {
   const [operateur, expert, intrus] = [1, 2, 3].map(() => randomUUID()) as [string, string, string];

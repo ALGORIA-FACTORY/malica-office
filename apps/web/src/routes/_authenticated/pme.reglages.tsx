@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { coque, COMMERCE, estNatif, versionClient } from "@/capabilities/coque";
 import { lireLOffreDuSite, oublierLOffreDuSite } from "@/lib/offre-du-site";
 import { useReglageDuVerrou } from "@/capabilities/verrou-de-l-app";
+import { ReglageDesAvis } from "@/components/malica/avis-sur-ce-telephone";
 import {
   ARegler,
   MesFactures,
@@ -451,6 +452,7 @@ function AccueilDesReglages() {
           </div>
 
           <ReglageDuVerrou />
+          <ReglageDesAvis />
 
           <div className="rows rg-lignes">
             {/* Planche 5 : le côté du bouton d'ajout, pour la main qui tient le téléphone. */}
@@ -1752,7 +1754,7 @@ function Sieges({ abo, verrou }: { abo: LAbonnement; verrou: Verrou }) {
 
       {/*
        * Fermée, c'est la carte verrouillée, qui nomme l'offre et ne disparaît
-       * pas — « Mes sièges · Team » est la seule chose qui apprenne à un
+       * pas — « Mes utilisateurs · Team » est la seule chose qui apprenne à un
        * dirigeant en Basic que l'offre existe. Ouverte, l'invitation unique
        * suit, sous ce bloc.
        */}

@@ -22,6 +22,7 @@ import { Fleche } from "@/components/malica/fleche";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { EnteteDesLivres } from "@/components/malica/entete-des-livres";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { TableauDuLivre, TuilesDuLivre } from "@/components/malica/page-de-livre";
 import { useDossierDesLivres } from "@/hooks/use-dossier-des-livres";
 import {
@@ -37,7 +38,8 @@ import {
 } from "@/components/malica/office-ui";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
-import { montant, montantSigne, quantite } from "@/lib/lisible";
+import { jourLocal, montant, montantSigne, quantite } from "@/lib/lisible";
+import { finDuMois } from "@malica/socle/exercice";
 import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
 import { phraseDuRefus } from "@/lib/refus-de-saisie";
@@ -80,6 +82,9 @@ const OU = "routes/_authenticated/cabinet.stocks";
 const FIELD = "border border-border bg-card px-2.5 py-1.5 text-[12.5px] outline-none";
 const LABEL = "block text-[9px] font-semibold uppercase tracking-[0.18em] text-muted-foreground";
 const KICKER = "text-[9.5px] font-semibold uppercase tracking-[0.2em] text-muted-foreground";
+
+/** Le formulaire s'ouvre en tête de la fiche : on y amène qui a cliqué plus bas. */
+const montrer = (formulaire: HTMLFormElement | null) => formulaire?.scrollIntoView?.();
 
 interface ItemForm {
   id: string | null;
@@ -126,7 +131,7 @@ interface MouvementForm {
 function emptyMouvementForm(): MouvementForm {
   return {
     sens: "entree",
-    at: new Date().toISOString().slice(0, 10),
+    at: jourLocal(new Date()),
     quantite: "",
     coutUnitaire: "",
     reference: "",
@@ -141,6 +146,7 @@ function CabinetStocks() {
   const [form, setForm] = useState<ItemForm | null>(null);
   const [mouvement, setMouvement] = useState<MouvementForm>(emptyMouvementForm);
   const [error, setError] = useState<string | null>(null);
+  const aujourdhui = jourLocal(new Date());
   const [mouvOuvert, setMouvOuvert] = useState(false);
   const [articlesOuvert, setArticlesOuvert] = useState(false);
   const [depOuvert, setDepOuvert] = useState(false);
@@ -290,11 +296,15 @@ function CabinetStocks() {
           ),
         })
       : null;
-  const [invDate, setInvDate] = useState(() => new Date().toISOString().slice(0, 10));
+  // L'écriture d'un mois tombe dans ce mois : son dernier jour, ou aujourd'hui quand il court.
+  const finDeLaPeriode = [finDuMois(period), aujourdhui].sort()[0]!;
+  const [dateChoisie, setInvDate] = useState<string | null>(null);
+  const invDate = dateChoisie?.slice(0, 7) === period ? dateChoisie : finDeLaPeriode;
 
-  // Le stock initial de la période est le final de la dernière période constatée
-  // AVANT elle — pas de la dernière constatée tout court, qui peut lui être
-  // postérieure si l'expert revient sur un mois ancien.
+  // Le stock de départ est le final du dernier mois constaté : les mois se constatent dans l'ordre.
+  const dernierInventaire =
+    inventaireRows.find((i) => inventaireRows.every((j) => j.period <= i.period)) ?? null;
+  const periodeAnterieure = dernierInventaire !== null && period < dernierInventaire.period;
   const inventairePrecedent = inventaireRows.filter((i) => i.period < period).at(-1) ?? null;
   const stockInitial = inventairePrecedent?.final ?? "0";
 
@@ -317,7 +327,13 @@ function CabinetStocks() {
 
   const periodeDejaConstatee = inventaireRows.some((i) => i.period === period);
   const inventaireConstatable =
-    !!lecture && !!variation && !estNul(variation.variation, lecture.decimals);
+    inventaires.isSuccess &&
+    !periodeDejaConstatee &&
+    !periodeAnterieure &&
+    period <= aujourdhui.slice(0, 7) &&
+    !!lecture &&
+    !!variation &&
+    !estNul(variation.variation, lecture.decimals);
 
   // Les entrées et sorties du mois : la somme exacte des lignes du moteur, en entiers.
   const duMois = useMemo(() => {
@@ -332,12 +348,14 @@ function CabinetStocks() {
   }, [lecture, period]);
 
   // ------------------------------------------------------------- dépréciation
-  const [depAt, setDepAt] = useState(() => new Date().toISOString().slice(0, 10));
+  const [depAt, setDepAt] = useState(() => jourLocal(new Date()));
   const [valeurNette, setValeurNette] = useState("");
   const [depNote, setDepNote] = useState("");
 
-  const cumulDepreciation =
-    depreciationRows.length > 0 ? depreciationRows[depreciationRows.length - 1]!.cumul : "0";
+  const cumulDepreciation = sommeDecimale(
+    depreciationRows.map((d) => d.mouvement),
+    params.data?.moneyDecimals,
+  );
 
   // Le coût du stock à la date de la dépréciation, pas à la fin de tous les mouvements.
   const coutAuJour = valo
@@ -368,7 +386,31 @@ function CabinetStocks() {
         })
       : null;
   const depreciationConstatable =
-    !!lecture && !!depreciation && !estNul(depreciation.mouvement, lecture.decimals);
+    depreciations.isSuccess &&
+    refusDeLaValeurNette === null &&
+    !!lecture &&
+    !!depreciation &&
+    !estNul(depreciation.mouvement, lecture.decimals);
+
+  // Une quantité et un coût se tapent à la française ; ce qui ne se lit pas ne part pas.
+  const quantiteSaisie = saisieDecimale(mouvement.quantite);
+  const coutSaisi = saisieDecimale(mouvement.coutUnitaire);
+  const refusDuMouvement = params.data
+    ? {
+        quantite: phraseDuRefus(mouvement.quantite, params.data.stockQuantiteDecimals),
+        cout:
+          mouvement.sens === "entree"
+            ? phraseDuRefus(mouvement.coutUnitaire, params.data.moneyDecimals)
+            : null,
+      }
+    : null;
+  const mouvementPret =
+    quantiteSaisie !== null &&
+    !estNul(quantiteSaisie, params.data?.stockQuantiteDecimals) &&
+    (mouvement.sens === "sortie" || coutSaisi !== null) &&
+    refusDuMouvement !== null &&
+    !refusDuMouvement.quantite &&
+    !refusDuMouvement.cout;
 
   // ---------------------------------------------------- écritures du Socle
   const ecritureIds = [
@@ -432,14 +474,14 @@ function CabinetStocks() {
 
   const addMouvement = useMutation({
     mutationFn: async (input: MouvementForm) => {
-      if (!client || !item) throw new Error("item.missing");
+      if (!client || !item || quantiteSaisie === null) throw new Error("item.missing");
       return office().stocks.addMouvement({
         tenantId: client.tenantId,
         itemId: item.id,
         sens: input.sens,
         at: input.at,
-        quantite: input.quantite,
-        coutUnitaire: input.sens === "entree" ? input.coutUnitaire : null,
+        quantite: quantiteSaisie,
+        coutUnitaire: input.sens === "entree" ? coutSaisi : null,
         reference: input.reference.trim() || null,
       });
     },
@@ -548,8 +590,20 @@ function CabinetStocks() {
     cout: t("cab.stocks.cu.apres"),
   };
 
+  const fermerLeFormulaire = () => {
+    setForm(null);
+    setError(null);
+  };
+  const refusDuChamp = (cle: ReturnType<typeof phraseDuRefus> | undefined) =>
+    cle ? (
+      <span role="alert" className="block text-[12.5px] text-signal-warn">
+        {t(cle)}
+      </span>
+    ) : null;
   const formulaire = form ? (
     <form
+      key={form.id}
+      ref={montrer}
       className="space-y-4 border border-border bg-card p-4"
       onSubmit={(e) => {
         e.preventDefault();
@@ -684,7 +738,8 @@ function CabinetStocks() {
         }
       />
 
-      {[lecture?.erreur, error]
+      <LectureEnEchec lectures={[pack, params, items, ...mouvementsDesArticles]} ou={OU} />
+      {(item || form ? [] : [lecture?.erreur, error])
         .filter((m): m is string => !!m)
         .map((m) => (
           <p key={m} role="alert" className="text-[13px] text-signal-stop">
@@ -770,7 +825,7 @@ function CabinetStocks() {
 
           {/* ---- l'article, à créer ou à corriger */}
           {form && !form.id ? (
-            <FenetreDuGeste titre={t("cab.stocks.new")} onFermer={() => setForm(null)}>
+            <FenetreDuGeste titre={t("cab.stocks.new")} refus={error} onFermer={fermerLeFormulaire}>
               {formulaire}
             </FenetreDuGeste>
           ) : null}
@@ -825,11 +880,13 @@ function CabinetStocks() {
                 </>
               }
               large
+              refus={error ?? lecture?.erreur ?? null}
               onFermer={() => {
-                setForm(null);
+                fermerLeFormulaire();
                 setItemId(null);
               }}
             >
+              <LectureEnEchec lectures={[inventaires, depreciations]} ou={OU} />
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
@@ -876,6 +933,7 @@ function CabinetStocks() {
                         type="date"
                         className={`${FIELD} num w-full`}
                         value={mouvement.at}
+                        max={aujourdhui}
                         required
                         onChange={(e) => setMouvement({ ...mouvement, at: e.target.value })}
                       />
@@ -889,6 +947,7 @@ function CabinetStocks() {
                         required
                         onChange={(e) => setMouvement({ ...mouvement, quantite: e.target.value })}
                       />
+                      {refusDuChamp(refusDuMouvement?.quantite)}
                     </label>
                     <label className="space-y-1">
                       <span className={LABEL}>{t("cab.stocks.cu")}</span>
@@ -902,6 +961,7 @@ function CabinetStocks() {
                           setMouvement({ ...mouvement, coutUnitaire: e.target.value })
                         }
                       />
+                      {refusDuChamp(refusDuMouvement?.cout)}
                     </label>
                     <label className="space-y-1">
                       <span className={LABEL}>{t("cab.stocks.ref")}</span>
@@ -912,7 +972,11 @@ function CabinetStocks() {
                       />
                     </label>
                     <div className="flex items-end">
-                      <ActionButton variant="ink" type="submit" disabled={addMouvement.isPending}>
+                      <ActionButton
+                        variant="ink"
+                        type="submit"
+                        disabled={!mouvementPret || addMouvement.isPending}
+                      >
                         {t("cab.stocks.addmouv")}
                       </ActionButton>
                     </div>
@@ -1042,6 +1106,8 @@ function CabinetStocks() {
                             type="month"
                             className={`${FIELD} num w-full`}
                             value={period}
+                            min={dernierInventaire?.period}
+                            max={aujourdhui.slice(0, 7)}
                             onChange={(e) => e.target.value && setPeriod(e.target.value)}
                           />
                         </label>
@@ -1051,6 +1117,8 @@ function CabinetStocks() {
                             type="date"
                             className={`${FIELD} num w-full`}
                             value={invDate}
+                            min={`${period}-01`}
+                            max={finDeLaPeriode}
                             onChange={(e) => e.target.value && setInvDate(e.target.value)}
                           />
                         </label>
@@ -1120,13 +1188,16 @@ function CabinetStocks() {
                           </li>
                         ))}
                       </ul>
+                      {periodeAnterieure && !periodeDejaConstatee ? (
+                        <p role="status" className="mt-4 text-[12.5px] text-signal-warn">
+                          {t("refus.stocks.periode_anterieure", {
+                            periode: moisLong(dernierInventaire.period),
+                          })}
+                        </p>
+                      ) : null}
                       <button
                         type="button"
-                        disabled={
-                          !inventaireConstatable ||
-                          periodeDejaConstatee ||
-                          constaterInventaire.isPending
-                        }
+                        disabled={!inventaireConstatable || constaterInventaire.isPending}
                         onClick={() => constaterInventaire.mutate()}
                         className="mt-5 w-full border border-foreground bg-foreground px-4 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-background transition-colors hover:border-marigold hover:bg-marigold hover:text-foreground disabled:opacity-40 disabled:hover:border-foreground disabled:hover:bg-foreground disabled:hover:text-background"
                       >
@@ -1212,7 +1283,10 @@ function CabinetStocks() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => setForm(fromItem(i))}
+                              onClick={() => {
+                                setItemId(i.id);
+                                setForm(fromItem(i));
+                              }}
                               className="border border-border px-2 py-1 text-[9.5px] font-semibold uppercase tracking-[0.14em] hover:bg-foreground hover:text-background"
                             >
                               {t("cab.stocks.edit")}
@@ -1243,6 +1317,7 @@ function CabinetStocks() {
                           type="date"
                           className={`${FIELD} num w-full`}
                           value={depAt}
+                          max={aujourdhui}
                           onChange={(e) => e.target.value && setDepAt(e.target.value)}
                         />
                       </label>
@@ -1254,11 +1329,7 @@ function CabinetStocks() {
                           value={valeurNette}
                           onChange={(e) => setValeurNette(e.target.value)}
                         />
-                        {refusDeLaValeurNette ? (
-                          <span role="alert" className="block text-[12.5px] text-signal-warn">
-                            {t(refusDeLaValeurNette)}
-                          </span>
-                        ) : null}
+                        {refusDuChamp(refusDeLaValeurNette)}
                       </label>
                       <label className="space-y-1 lg:col-span-2">
                         <span className={LABEL}>{t("cab.stocks.note")}</span>
@@ -1298,6 +1369,9 @@ function CabinetStocks() {
                         </span>
                       </li>
                     </ul>
+                    <p className="text-[12px] text-muted-foreground">
+                      {t("cab.stocks.dep.fiscal")}
+                    </p>
                     <ActionButton
                       variant="ink"
                       disabled={!depreciationConstatable || constaterDepreciation.isPending}

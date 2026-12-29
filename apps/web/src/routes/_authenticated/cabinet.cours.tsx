@@ -27,7 +27,7 @@ import { MalicaNote } from "@/components/malica/office-ui";
 import { TableauDuLivre, TuilesDuLivre } from "@/components/malica/page-de-livre";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
-import { dateEnChiffres, montant } from "@/lib/lisible";
+import { dateEnChiffres, jourLocal, montant } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 
 export const Route = createFileRoute("/_authenticated/cabinet/cours")({
@@ -76,6 +76,7 @@ function CabinetCours() {
         // Depuis cet écran, une dérogation vaut pour tout le cabinet ; celle
         // d'un seul dossier se fait depuis sa pièce.
         motif: c.derogation?.motif ?? null,
+        ...(c.tauxConfirme ? { tauxConfirme: c.tauxConfirme } : {}),
       }),
     onMutate: () => setErreur(null),
     onSuccess: async () => {
@@ -213,6 +214,7 @@ function CabinetCours() {
                 <input
                   type="date"
                   value={date}
+                  max={jourLocal(new Date())}
                   onChange={(e) => choisir(setDate, e.target.value)}
                   className={`num ${champ}`}
                 />
@@ -240,6 +242,7 @@ function CabinetCours() {
                 enCours={saisir.isPending}
                 portees={["cabinet"]}
                 faitLe={saisir.isSuccess ? saisir.submittedAt : 0}
+                refus={saisir.error}
                 onEnregistrer={(c) => saisir.mutate(c)}
               />
             ) : null}

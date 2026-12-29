@@ -23,7 +23,7 @@ import { useSoldeDeLaPiece } from "@/lib/use-solde-de-la-piece";
 import { useSuperposition } from "@/hooks/use-superposition";
 
 import { BandeauSocieteDeLaPiece } from "@/components/malica/societes-a-la-ligne";
-import { useNomDeLaDeclaration } from "@/hooks/use-nom-de-la-piece";
+import { useNomDeLaDeclaration, useNomDeLaPiece } from "@/hooks/use-nom-de-la-piece";
 import { useI18n, type MessageKey } from "@/i18n";
 import { AffichageSignale } from "@/components/malica/affichage-signale";
 import { CommentCEstPaye } from "@/components/malica/comment-c-est-paye";
@@ -116,7 +116,7 @@ import { useMonCabinet } from "@/hooks/use-mon-cabinet";
 import { aLeDroit, useMonAcces } from "@/hooks/use-mon-acces";
 import { useDestinationDeLEnvoi } from "@/hooks/use-destination-de-l-envoi";
 import { dossierDeLaPiece } from "@/lib/dossiers";
-import { RAISON_LONGUE } from "@/lib/lecture";
+import { RAISON_LONGUE, typeDeLaPiece } from "@/lib/lecture";
 import {
   CHAMP_DE_LA_RETENUE,
   dateAEnregistrer,
@@ -124,10 +124,16 @@ import {
   type FaitsDeLecture,
   lectureGlobalementPeuSure,
   ouEnEstLaPiece,
+  type EtapeDuSuivi,
   retenueDeduite,
 } from "@/lib/fiche-de-la-piece";
 import { motDuStatut as motDeStatut } from "@/lib/statut";
-import { statutDuCircuit, TON_PME, type StatutDuCircuit } from "@malica/socle/statut-d-envoi";
+import {
+  statutDuCircuit,
+  TON_PME,
+  type StatutDuCircuit,
+  type StatutPme,
+} from "@malica/socle/statut-d-envoi";
 import { codeDeLecture, demandeUnGeste, issueDeLecture } from "@malica/socle/issue-de-lecture";
 import { controlesNonTranches } from "@malica/socle/lecture-par-champ";
 import { useRevenir } from "@/hooks/use-revenir";
@@ -343,6 +349,7 @@ function PieceScreen() {
   const { pieceId } = Route.useParams();
   const { t, locale } = useI18n();
   const nomDeLaDeclaration = useNomDeLaDeclaration();
+  const nomDeLaPiece = useNomDeLaPiece();
   const pme = usePme();
   const qc = useQueryClient();
   const [zoom, setZoom] = useState<Citation | null>(null);
@@ -1976,9 +1983,30 @@ function PieceScreen() {
     </button>
   );
 
+  /*
+   * Retournée par la comptabilité : la carte du retour remplace la décision. Une pièce retournée
+   * n'est jamais prise en charge (son écriture est contre-passée), et rien ne s'y confirme ; elle
+   * est RENDUE au client, qui la supprime ou la garde sans rien demander (`gestesDuCircuit`).
+   */
+  const { seLit: retourSeLit, enCours: retourEnCours } = retourDuCircuit(g);
+  // Le siège envoie au propriétaire : le référentiel le dit, pas un nom de rôle.
+  const siege = aLeDroit(acces.data, "envoi.proprietaire");
+  /** Où elle en est chez le cabinet. Le siège suit SON passage, au propriétaire. */
+  const ouElleEnEst =
+    piece.vis === "partage" && !siege ? (
+      <OuEnEstLaPiece
+        etapes={ouEnEstLaPiece(dossier.data.suivi, retourEnCours?.le ?? null)}
+        statut={statut}
+        tva={tvaPrise}
+        motDuStatut={motDuStatut}
+      />
+    ) : null;
+
   if (!extraction) {
     /** Une déclaration que la comptabilité a déposée : elle se consulte, rien à lire ni à reprendre. */
     const deposee = nomDeLaDeclaration(cettePiece);
+    /** Le fichier n'est jamais arrivé : lire ne peut qu'échouer, il n'y a qu'à l'envoyer de nouveau. */
+    const sansFichier = dossier.data.fichierAbsent;
     /** La page telle qu'elle sera lue : à gauche au bureau, dans la colonne sur téléphone. */
     const apercuAvantLecture =
       pagesScan.length > 0 && !scanIllisible ? (
@@ -2004,7 +2032,13 @@ function PieceScreen() {
         <DocumentView contenu={contenu} highlight={null} label={t("pme.piece.title")} />
       ) : (
         <p className="rounded-[var(--r-md)] bg-card p-4 text-xs text-muted-foreground">
-          {t("pme.doc.error")}
+          {t(
+            !sansFichier
+              ? "pme.doc.error"
+              : retourEnCours || deposee
+                ? "pme.lire.fichierAbsent"
+                : "pme.lecture.court.fichierAbsent",
+          )}
         </p>
       );
     return (
@@ -2014,16 +2048,25 @@ function PieceScreen() {
       // et une colonne de gestes à mesure humaine à droite, jamais une barre pleine largeur.
       <div data-ecran="dossier" className="fam rg-rise">
         <CoteACote document={bureau ? apercuAvantLecture : null}>
-          <div className="flex flex-col gap-4 px-1 pt-2">
+          <div className="f-avant">
+            {/* Où elle en est, en un mot : le même que la liste, comme sur une pièce lue. */}
+            {vis === "partage" && !cettePiece?.declaration?.recue ? (
+              <span className={`f-etat ${TON_PME[statut]} self-start`}>
+                <i aria-hidden />
+                {motDuStatut(statutComplet)}
+              </span>
+            ) : null}
             <p className="text-[24px] font-semibold leading-[1.15] tracking-[-0.025em]">
-              {deposee ?? t("pme.piece.title")}
+              {cettePiece && (deposee || typeDeLaPiece(cettePiece))
+                ? nomDeLaPiece(cettePiece)
+                : t("pme.piece.title")}
             </p>
             {cettePiece?.declaration?.recue ? (
               <span className="f-etat ok self-start">
                 <i aria-hidden />
                 {t("cab.echeances.state.deposee")}
               </span>
-            ) : deposee ? null : (
+            ) : deposee || sansFichier || retourEnCours ? null : (
               <p className="text-[13.5px] leading-[1.55] text-text-2">{t("pme.scan.final")}</p>
             )}
             {/*
@@ -2050,7 +2093,26 @@ function PieceScreen() {
                 }
               />
             )}
-            {echecDeLecture ? (
+            {/* Retournée : le motif et ses sorties, comme sur une pièce lue. */}
+            {retourSeLit ? (
+              <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
+            ) : retourEnCours ? (
+              <CarteDuRetourDuCircuit
+                g={g}
+                retour={retourEnCours}
+                onGeste={null}
+                onReprendreLaPhoto={reprendreLaPhoto}
+                onVoirLeFait={null}
+              />
+            ) : null}
+            {/* Retournée, la page à côté dit que le fichier manque, et la carte offre le geste. */}
+            {sansFichier && !retourEnCours && !deposee ? (
+              <div className="echec-lecture" role="alert">
+                <p className="tt">{t("pme.lecture.court.fichierAbsent")}</p>
+                <p>{t("pme.lire.fichierAbsent")}</p>
+                {reprendreEnEchec("pr")}
+              </div>
+            ) : echecDeLecture ? (
               <div className="echec-lecture" role="alert">
                 <p className="tt">{t("pme.lecture.echec.titre")}</p>
                 <p>
@@ -2079,7 +2141,8 @@ function PieceScreen() {
                 )}
               </div>
             ) : null}
-            {bureau ? null : apercuAvantLecture}
+            {/* Sans fichier, la carte au-dessus le dit déjà. */}
+            {bureau || (sansFichier && !retourEnCours && !deposee) ? null : apercuAvantLecture}
             {/*
              * ================================== LA SORTIE DE L'ESPACE PRIVÉ, SANS CABINET
              *
@@ -2123,7 +2186,7 @@ function PieceScreen() {
              * dit maintenant où elle est, garde la lecture, et offre la seule
              * sortie qui existe : la demander au cabinet.
              */}
-            {chezLeCabinetNonLue && !deposee ? (
+            {chezLeCabinetNonLue && !deposee && !sansFichier ? (
               <div className="manque" data-k="attente">
                 <p className="t-body font-semibold">
                   {t("pme.piece.partieNonLue", { cabinet: envoiVers.quiPour("cabinet") })}
@@ -2134,20 +2197,23 @@ function PieceScreen() {
               </div>
             ) : null}
             {/* Après un échec, ses deux gestes sont dans la carte d'échec, au-dessus. */}
-            {echecDeLecture || deposee ? null : (
+            {echecDeLecture || deposee || sansFichier || retourSeLit ? null : (
               <div className="f-dec-sobre en-ligne">
                 <div className="f-dec-gestes pile">
                   <button
                     type="button"
                     onClick={() => read.mutate()}
-                    className={vis === "personnel" ? undefined : "pr"}
+                    className={vis === "personnel" || retourEnCours ? undefined : "pr"}
                   >
                     {t("pme.read.run")}
                   </button>
-                  <button type="button" onClick={reprendreLaPhoto}>
-                    {t("pme.verifie.corriger")}
-                  </button>
-                  {supprimer && !confirmerSuppression ? (
+                  {/* Retournée : reprendre et supprimer sont dans la carte du retour. */}
+                  {retourEnCours ? null : (
+                    <button type="button" onClick={reprendreLaPhoto}>
+                      {t("pme.verifie.corriger")}
+                    </button>
+                  )}
+                  {supprimer && !confirmerSuppression && !retourEnCours ? (
                     <button
                       type="button"
                       className="sup"
@@ -2183,7 +2249,10 @@ function PieceScreen() {
               />
             ) : null}
             {/* Après un échec, « Supprimer » garde sa place sous la carte d'échec. */}
-            {supprimer && echecDeLecture && !confirmerSuppression ? (
+            {supprimer &&
+            (echecDeLecture || (sansFichier && !deposee)) &&
+            !retourEnCours &&
+            !confirmerSuppression ? (
               <div className="f-dec-sobre en-ligne">
                 <div className="f-dec-gestes pile">
                   <button
@@ -2197,6 +2266,7 @@ function PieceScreen() {
               </div>
             ) : null}
             {error ? <p className="text-xs text-signal-warn">{error}</p> : null}
+            {ouElleEnEst}
           </div>
         </CoteACote>
       </div>
@@ -2223,8 +2293,6 @@ function PieceScreen() {
    * valeurs depuis le 19 octobre, et l'écran de capture y met les pièces
    * destinées à la société avant de les faire lire.
    */
-  // Le siège envoie au propriétaire : le référentiel le dit, pas un nom de rôle.
-  const siege = aLeDroit(acces.data, "envoi.proprietaire");
 
   /**
    * Le mois de la pièce, pour la pastille du haut. Rien si la date manque.
@@ -2365,15 +2433,6 @@ function PieceScreen() {
    * n'en voit aucune (« Malica sans blocage », 28 octobre 2026). Aucun geste
    * n'est perdu : chacun a aussi sa place dans un onglet.
    */
-  /*
-   * Retournée par la comptabilité : la carte du retour remplace la décision. Une pièce retournée
-   * n'est jamais prise en charge (son écriture est contre-passée), et rien ne s'y confirme ; elle
-   * est RENDUE au client, qui la supprime ou la garde sans rien demander (`gestesDuCircuit`).
-   */
-  const { seLit: retourSeLit, enCours: retourEnCours } = retourDuCircuit(g);
-  // Où elle en est chez le cabinet : envoyée, vue, prise en charge.
-  const ouEnEst = ouEnEstLaPiece(dossier.data.suivi);
-  const derniereFaite = ouEnEst.map((e) => e.le !== null).lastIndexOf(true);
   /** La décision d'envoyer, et « Garder » à côté : ceux du circuit (`useGestesDeLaPiece`). */
   const { envoyerIci, auProprietaire, garderIci } = g;
   const resteAPayer = resteMineur !== null && resteMineur > 0;
@@ -2844,37 +2903,7 @@ function PieceScreen() {
         ) : null}
 
         {/* ── 3 · où elle en est : envoyée, vue, prise en charge — aucune écriture ── */}
-        {/* Le siège suit SON passage, au propriétaire : pas le chemin du cabinet. */}
-        {piece.vis === "partage" && !siege ? (
-          <div className="f-ou">
-            <span>{t("pme.piece.ou")}</span>
-            <div className="f-carte f-jr">
-              {ouEnEst.map((e, i) => (
-                <div
-                  key={e.cle}
-                  className={
-                    i === derniereFaite
-                      ? `courante ${TON_PME[statut]}`
-                      : e.le !== null
-                        ? "faite"
-                        : "attente"
-                  }
-                >
-                  <i />
-                  <span>{motDuStatut({ statut: e.cle, chez: "cabinet", qui: null })}</span>
-                  <u>{e.le ? momentDeLEnvoi(e.le, locale).quand : t("pme.piece.ou.avenir")}</u>
-                </div>
-              ))}
-              {tvaPrise ? (
-                <div className="faite">
-                  <i />
-                  <span>{tvaPrise.mot}</span>
-                  <u>{tvaPrise.le ? momentDeLEnvoi(tvaPrise.le, locale).quand : null}</u>
-                </div>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
+        {ouElleEnEst}
 
         <RefusDuRappel g={g} />
 
@@ -3425,7 +3454,7 @@ function PieceScreen() {
              * sur la pièce où l'on est revenu (revue de #286).
              */}
             {pme.captureError ? (
-              <p role="alert" className="mt-3 text-[13px] leading-snug text-signal-warn">
+              <p role="alert" className="mt-3 text-[13px] leading-snug text-signal-stop">
                 {pme.captureError}
               </p>
             ) : null}
@@ -3519,6 +3548,52 @@ function PieceScreen() {
       {feuilleDuNom}
       {feuilleDeLIdentifiant}
       {regionDuRetour}
+    </div>
+  );
+}
+
+/** « Où elle en est » chez le cabinet : chaque étape avec son heure, ou à venir. */
+function OuEnEstLaPiece({
+  etapes,
+  statut,
+  tva,
+  motDuStatut,
+}: {
+  etapes: readonly EtapeDuSuivi[];
+  statut: StatutPme;
+  tva: { mot: string; le: string | null } | null;
+  motDuStatut: (s: StatutDuCircuit) => string;
+}) {
+  const { t, locale } = useI18n();
+  const derniereFaite = etapes.map((e) => e.le !== null).lastIndexOf(true);
+  return (
+    <div className="f-ou">
+      <span>{t("pme.piece.ou")}</span>
+      <div className="f-carte f-jr">
+        {etapes.map((e, i) => (
+          <div
+            key={e.cle}
+            className={
+              i === derniereFaite
+                ? `courante ${TON_PME[statut]}`
+                : e.le !== null
+                  ? "faite"
+                  : "attente"
+            }
+          >
+            <i />
+            <span>{motDuStatut({ statut: e.cle, chez: "cabinet", qui: null })}</span>
+            <u>{e.le ? momentDeLEnvoi(e.le, locale).quand : t("pme.piece.ou.avenir")}</u>
+          </div>
+        ))}
+        {tva ? (
+          <div className="faite">
+            <i />
+            <span>{tva.mot}</span>
+            <u>{tva.le ? momentDeLEnvoi(tva.le, locale).quand : null}</u>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

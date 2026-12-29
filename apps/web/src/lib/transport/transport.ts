@@ -38,8 +38,8 @@ import {
   traceDeLaReponse,
 } from "./erreurs";
 import { creerFermetures } from "./fermetures";
-import type { CoffreJetons } from "./jetons";
-import { creerRafraichisseur, type Compte } from "./rafraichir";
+import type { Compte, CoffreJetons } from "./jetons";
+import { creerRafraichisseur } from "./rafraichir";
 
 export interface Transport {
   /** Un appel, avec la politique. Rend la réponse telle quelle, refus compris. */
@@ -47,10 +47,16 @@ export interface Transport {
   /** Le corps JSON d'un appel réussi ; lève ErreurApi sinon, avec le message de l'API. */
   json<T>(chemin: string, init?: RequestInit): Promise<T>;
   /** Natif : garder ce que la connexion a rendu — le jeton d'accès en mémoire, le long au coffre. */
-  retenirLaSession(jetonAcces: string, jetonRafraichissement: string | undefined): Promise<void>;
+  retenirLaSession(
+    jetonAcces: string,
+    jetonRafraichissement: string | undefined,
+    compte: Compte,
+  ): Promise<void>;
   /**
    * Natif, au démarrage : un jeton d'accès neuf contre le jeton long du coffre.
-   * `null` si la session est finie ; lève ErreurReseau si le serveur n'a pas pu dire.
+   * `null` si la session est finie. Si le serveur n'a pas pu dire, le compte de la session
+   * gardée ici : l'application s'ouvre, la capture et la file marchent hors réseau, et le
+   * premier appel qui aboutit redemande le jeton. Lève ErreurReseau si aucun compte n'est gardé.
    */
   reprendreLaSession(): Promise<Compte | null>;
   /** Vrai si un jeton d'accès est porté — c'est-à-dire si le natif a une session. */
@@ -72,6 +78,8 @@ export interface DependancesTransport {
   versionClient: string;
   fetch?: typeof fetch;
   enLigne?: () => boolean;
+  /** Le tour du jeton long, seul (voir `rafraichir.ts`). */
+  seul?: <T>(geste: () => Promise<T>) => Promise<T>;
   surDeconnexion: () => void;
   surMiseAJourRequise: (versionMinimale: string | null) => void;
 }
@@ -105,6 +113,7 @@ export function creerTransport(deps: DependancesTransport): Transport {
     coffre: deps.coffre,
     fetch: appelerReseau,
     versionClient: deps.versionClient,
+    ...(deps.seul ? { seul: deps.seul } : {}),
     refuserLaVersion,
     session: () => session,
     surJetonTardif: (jeton) => void fermer([jeton]),
@@ -207,17 +216,23 @@ export function creerTransport(deps: DependancesTransport): Transport {
       return (await reponse.json()) as T;
     },
 
-    async retenirLaSession(acces, long) {
+    async retenirLaSession(acces, long, compte) {
       if (!deps.natif) return;
       changerDeSession(acces);
       if (long) await deps.coffre.ecrire(long);
+      await deps.coffre.ecrireCompte(compte);
     },
 
     async reprendreLaSession() {
       if (!deps.natif) return null;
       const depart = session;
       const reprise = await rafraichisseur.rafraichirUneFois();
-      if (reprise.etat === "indisponible" || depart !== session) throw sansReponse();
+      if (depart !== session) throw sansReponse();
+      if (reprise.etat === "indisponible") {
+        const garde = await deps.coffre.lireCompte();
+        if (!garde || depart !== session) throw sansReponse();
+        return garde;
+      }
       if (reprise.etat === "finie") {
         await oublier();
         return null;

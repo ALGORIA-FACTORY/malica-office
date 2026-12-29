@@ -7,8 +7,9 @@
  *   2. le dictionnaire porte réellement ces formes, dans les trois langues.
  *
  * La seconde se casse silencieusement : ajouter `clé#one` en français et
- * l'oublier en arabe ne fait échouer aucun rendu — la chaîne de repli le
- * masque. Le test, lui, le voit.
+ * oublier l'arabe ne fait échouer aucun rendu — la chaîne de repli le masque.
+ * Le test, lui, le voit, et il demande à chaque langue SES formes : deux en
+ * français et en anglais, six en arabe.
  */
 import { describe, expect, it } from "vitest";
 
@@ -56,24 +57,124 @@ describe("le moteur choisit la forme selon la langue", () => {
     expect(rendu("en", "pme.doc.compte", 7)).toBe("7 items");
   });
 
-  it("une forme absente retombe sur le pluriel, jamais sur la parenthèse", () => {
-    // L'arabe compte six formes ; le dictionnaire en porte deux. Les quatre
-    // autres doivent rendre un pluriel correct, pas « وثيقة(s) ».
-    for (const n of [0, 2, 3, 11, 100]) {
-      expect(rendu("ar", "pme.doc.compte", n)).not.toContain("(s)");
-    }
+  it("l'arabe distingue un, deux, quelques-uns, beaucoup et la centaine", () => {
+    const attendu: [number, string][] = [
+      [0, "0 وثيقة"],
+      [1, "وثيقة واحدة"],
+      [2, "وثيقتان"],
+      [3, "3 وثائق"],
+      [10, "10 وثائق"],
+      [11, "11 وثيقة"],
+      [99, "99 وثيقة"],
+      [100, "100 وثيقة"],
+      [103, "103 وثائق"],
+    ];
+    for (const [n, texte] of attendu) expect(rendu("ar", "pme.doc.compte", n), `${n}`).toBe(texte);
+  });
+
+  it("un nom masculin prend l'accusatif de 11 à 99, et le perd à 100", () => {
+    const attendu: [number, string][] = [
+      [0, "0 سطر"],
+      [1, "سطر واحد"],
+      [2, "سطران"],
+      [3, "3 أسطر"],
+      [10, "10 أسطر"],
+      [11, "11 سطرًا"],
+      [99, "99 سطرًا"],
+      [100, "100 سطر"],
+    ];
+    for (const [n, texte] of attendu)
+      expect(rendu("ar", "cab.ecriture.lignes", n), `${n}`).toBe(texte);
+  });
+
+  it("le duel suit sa fonction : sujet, complément, et le verbe avec lui", () => {
+    expect(rendu("ar", "pme.capture.lire.q", 2)).toBe("أقرأ وثيقتين…");
+    expect(rendu("ar", "pme.home.voix.attendent", 2)).toBe("فاتورتان تنتظران ردّك.");
+  });
+
+  it("zéro a sa phrase là où « il en reste 0 » ne se dit pas", () => {
+    expect(rendu("ar", "pme.capture.fin.reste", 0)).toBe("لم تبقَ لك أي قراءة هذا الشهر.");
+    expect(rendu("ar", "pme.capture.fin.reste", 5)).toBe("بقيت لك 5 قراءات هذا الشهر.");
   });
 });
+
+/**
+ * Les formes qu'un nombre affiché appelle dans cette langue. Calculées, jamais
+ * récitées : « many » existe aussi en français, mais seulement à partir du
+ * million, qu'aucun compte d'écran n'atteint.
+ */
+const COMPTES_AFFICHES = Array.from({ length: 10_000 }, (_, n) => n);
+const FORMES: Record<Locale, readonly string[]> = Object.fromEntries(
+  LOCALES.map((locale) => {
+    const regles = new Intl.PluralRules(locale);
+    return [locale, [...new Set(COMPTES_AFFICHES.map((n) => regles.select(n)))].sort()];
+  }),
+) as Record<Locale, string[]>;
+/** Une forme qui a le droit de manquer : « 0 وثيقة » est la forme générale. */
+const FACULTATIVES: Partial<Record<Locale, readonly string[]>> = { ar: ["zero"] };
+
+const variables = (texte: string) => new Set(texte.match(/\{\w+\}/g) ?? []);
 
 describe("le dictionnaire porte ses formes dans les trois langues", () => {
   it("déclare au moins une clé plurielle", () => {
     expect(CLES_PLURIELLES.length).toBeGreaterThan(0);
   });
 
-  it.each(LOCALES)("« %s » porte les mêmes formes que le français", (locale) => {
-    const attendues = Object.keys(MESSAGES.fr).filter((k) => k.includes("#"));
-    const presentes = Object.keys(MESSAGES[locale]).filter((k) => k.includes("#"));
-    expect(presentes.sort()).toEqual(attendues.sort());
+  it("les formes de chaque langue sont celles d'Intl.PluralRules", () => {
+    expect(FORMES.fr).toEqual(["one", "other"]);
+    expect(FORMES.en).toEqual(["one", "other"]);
+    expect(FORMES.ar).toEqual(["few", "many", "one", "other", "two", "zero"]);
+  });
+
+  it.each(LOCALES)("« %s » porte toutes ses formes, et aucune autre", (locale) => {
+    const dict = MESSAGES[locale] as Record<string, string>;
+    const permises = new Set(
+      CLES_PLURIELLES.flatMap((c) => FORMES[locale].map((f) => `${c}#${f}`)),
+    );
+    const exigees = [...permises].filter(
+      (k) => !FACULTATIVES[locale]?.some((f) => k.endsWith(`#${f}`)),
+    );
+    expect(exigees.filter((k) => !dict[k])).toEqual([]);
+    expect(Object.keys(dict).filter((k) => k.includes("#") && !permises.has(k))).toEqual([]);
+  });
+
+  it("aucune forme arabe ne perd une variable, hors le nombre qu'elle écrit en lettres", () => {
+    // Le nombre sous son nom d'écran, quand il arrive déjà mis en forme.
+    const NOMBRES = new Set(["{count}", "{n}", "{actives}"]);
+    /** Le nombre n'est pas le compte : « 3 sur 12 » le garde dans toutes ses formes. */
+    const N_EST_PAS_LE_COMPTE = new Set(["cab.ind.prouvees.ctx"]);
+    /** La phrase au singulier nomme la pièce au lieu de la compter. */
+    const EN_PLUS: Record<string, string> = { "pme.coffre.mis.quoi#one": "{piece}" };
+    const dict = MESSAGES.ar as Record<string, string>;
+    const fautes: string[] = [];
+    for (const cle of CLES_PLURIELLES) {
+      const general = variables(dict[`${cle}#other`]!);
+      for (const forme of FORMES.ar) {
+        const nom = `${cle}#${forme}`;
+        const texte = dict[nom];
+        if (texte === undefined) continue;
+        const ici = variables(texte);
+        for (const v of general) {
+          const nombre = NOMBRES.has(v) && !(v === "{n}" && N_EST_PAS_LE_COMPTE.has(cle));
+          if (!ici.has(v) && !(nombre && ["zero", "one", "two"].includes(forme)))
+            fautes.push(`${nom} perd ${v}`);
+        }
+        for (const v of ici)
+          if (!general.has(v) && EN_PLUS[nom] !== v) fautes.push(`${nom} invente ${v}`);
+      }
+    }
+    expect(fautes).toEqual([]);
+  });
+
+  it("l'arabe accorde le nom : l'accusatif de 11 à 99 ne se lit ni avant, ni après", () => {
+    const dict = MESSAGES.ar as Record<string, string>;
+    const TANWIN_APRES_LE_NOMBRE = /\{(?:count|n|actives)\} \p{L}+ً/u;
+    const fautes = CLES_PLURIELLES.flatMap((cle) =>
+      ["few", "other"]
+        .map((forme) => `${cle}#${forme}`)
+        .filter((k) => TANWIN_APRES_LE_NOMBRE.test(dict[k]!)),
+    );
+    expect(fautes).toEqual([]);
   });
 
   it.each(LOCALES)("« %s » ne laisse aucun pluriel entre parenthèses", (locale) => {
@@ -226,8 +327,6 @@ describe("un seul élément se dit au singulier", () => {
     ],
     "l'écran choisit une autre phrase quand il n'y en a qu'un": [
       "cab.logiciel.historique.fichiersZip",
-      "cab.nature.lignes",
-      "cab.nature.memeNature",
       "jugement.c.immo_illisibles",
       "pme.accompagne.recu.atteste.plusieurs",
       "pme.essai.bandeau",

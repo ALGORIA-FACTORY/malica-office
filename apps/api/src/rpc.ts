@@ -17,6 +17,7 @@
 
 import type { Requete } from "./db.ts";
 import { acces } from "./depots/acces.ts";
+import { activites } from "./depots/activites.ts";
 import { banque } from "./depots/banque.ts";
 import { capture } from "./depots/capture.ts";
 import { charges } from "./depots/charges.ts";
@@ -52,6 +53,7 @@ import { noterLesAudits, traceCourante } from "./observabilite/trace.ts";
  */
 const DEPOTS = {
   acces,
+  activites,
   banque,
   capture,
   charges,
@@ -129,6 +131,8 @@ const RESERVEES_AU_SERVEUR: Readonly<Partial<Record<NomDepot, ReadonlySet<string
   conseil: new Set(["configurationAssistant", "chaineDeLAssistant", "exigerEnvoiDeTexte"]),
   corpus: new Set(["encodeur"]),
   conversations: new Set(["ajouter", "journaliserControles"]),
+  // Le lien entre les mots et la nomenclature : écrit après la réponse, jamais par un écran.
+  activites: new Set(["relever"]),
   office: new Set(["derniersCours"]),
   // Le jeu d'essai sur base locale : ouvrir une offre sans paiement possible.
   facturation: new Set(["ouvrirForfaitDEssai"]),

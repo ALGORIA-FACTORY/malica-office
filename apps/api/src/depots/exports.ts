@@ -6,7 +6,7 @@
  * Un cabinet qui ne peut pas partir n'est pas un client, c'est un otage. Ce
  * dépôt sort les écritures COMPTABILISÉES telles que la base les tient : la
  * fonction `export_lignes_lire` porte la définition de « comptabilisé », le
- * numéro d'écriture, les libellés de journal et de compte. Ici on ne décide
+ * numéro définitif de l'écriture, les libellés de journal et de compte. Ici on ne décide
  * rien : on met en forme, on mesure, on empreint, on journalise.
  *
  * Les trois formats sont des affaires de fichier, pas de droit : le fichier
@@ -27,6 +27,7 @@ import type {
   ApercuDeLot,
   ChampDImport,
   CodeDuLogiciel,
+  ConstatsDExport,
   EcritureALExporter,
   ExportRecent,
   FormatDeLot,
@@ -103,7 +104,8 @@ export interface LigneExport {
   clientNom: string;
   clientLegalId: string | null;
   ecritureId: string;
-  numero: number;
+  /** Le numéro définitif, complet : « ACH-2026-000147 ». */
+  numero: string;
   journal: string;
   journalLibelle: string;
   dateEcriture: string;
@@ -126,6 +128,9 @@ export interface LigneExport {
    */
   comptabiliseeLe: string | null;
   devise: string;
+  /** La devise de la pièce et le montant qu'elle imprime, quand l'écriture en est convertie. */
+  deviseOrigine?: string | null;
+  montantOrigine?: string | null;
   /**
    * Le compte auxiliaire du tiers — son matricule — et son nom, sur la seule
    * ligne de contrepartie (401, 411…). Lus sur la pièce : `null` quand la
@@ -140,8 +145,7 @@ export interface LigneExport {
   lettrage?: { code: string; le: string } | null;
   /**
    * Le numéro de l'écriture dans un lot traduit pour un logiciel : « 042-0001 », le lot puis
-   * le rang de l'écriture. Il ne change pas d'un lot à l'autre, à la différence du rang de la
-   * période (`numero`).
+   * le rang de l'écriture.
    */
   cle?: string;
 }
@@ -195,9 +199,10 @@ function champCsv(v: string | null | undefined): string {
 /**
  * Le FEC, dix-huit colonnes séparées par des barres.
  *
- * Le montant en devise et son code ne sont renseignés que si l'écriture est
- * tenue dans une autre devise que celle du pack : sinon les deux colonnes
- * restent vides, comme le format le demande. Le tiers (`CompAuxNum`,
+ * Le montant en devise et son code ne sont renseignés que si la pièce est
+ * dans une autre devise (son montant d'origine, aux décimales de cette devise),
+ * ou si l'écriture elle-même est tenue dans une autre devise que celle du
+ * pack : sinon les deux colonnes restent vides, comme le format le demande. Le tiers (`CompAuxNum`,
  * `CompAuxLib`) est porté sur la ligne de contrepartie depuis le 20 octobre
  * 2026, lu sur la pièce ; sans matricule lu, il reste vide. Le code et la date de
  * lettrage (`EcritureLet`, `DateLet`) sont ceux du compte de tiers ; une ligne
@@ -224,12 +229,12 @@ export function formaterFec(
       [
         champFec(l.journal),
         champFec(l.journalLibelle),
-        String(l.numero),
+        champFec(l.numero),
         dateFec(l.dateEcriture),
         champFec(l.compte),
         champFec(l.compteLibelle),
         champFec(l.tiersNum),
-        champFec(l.tiersNum ? l.tiersLib || l.tiersNum : ""),
+        champFec(l.tiersNum ? l.tiersLib : ""),
         champFec(l.pieceRef),
         dateFec(l.pieceDate),
         champFec(libelleDEcriture(l)),
@@ -238,8 +243,8 @@ export function formaterFec(
         champFec(l.lettrage?.code),
         l.lettrage ? dateFec(l.lettrage.le) : "",
         l.valideLe ? dateFec(l.valideLe) : "",
-        autreDevise ? dec(montant, decimales) : "",
-        autreDevise ? champFec(l.devise) : "",
+        l.montantOrigine ?? (autreDevise ? dec(montant, decimales) : ""),
+        champFec(l.deviseOrigine ?? (autreDevise ? l.devise : "")),
       ].join(SEPARATEUR_FEC),
     );
   }
@@ -260,7 +265,7 @@ function rangeesDesEcritures(lignes: LigneExport[], decimales: number): Cellule[
     t(l.clientNom),
     t(l.journal),
     t(l.journalLibelle),
-    t(String(l.numero)),
+    t(l.numero),
     t(l.dateEcriture),
     t(l.compte),
     t(l.compteLibelle),
@@ -332,7 +337,7 @@ export function tableauSelonLeFormat(
       case "journal_libelle":
         return texte(l.journalLibelle);
       case "numero":
-        return texte(l.cle ?? String(l.numero));
+        return texte(l.cle ?? l.numero);
       case "date":
         return texte(dateSelon(l.dateEcriture, def.formatDate));
       case "piece":
@@ -348,7 +353,7 @@ export function tableauSelonLeFormat(
       case "tiers_num":
         return texte(l.tiersNum ?? "");
       case "tiers_lib":
-        return texte(l.tiersNum ? l.tiersLib || l.tiersNum : "");
+        return texte((l.tiersNum && l.tiersLib) || "");
       case "libelle_ligne":
         return texte(l.ligneLibelle);
       case "debit":
@@ -437,7 +442,7 @@ function versLigne(r: Record<string, unknown>): LigneExport {
     clientNom: (r["client_nom"] as string) ?? "",
     clientLegalId: (r["client_legal_id"] as string | null) ?? null,
     ecritureId: r["ecriture_id"] as string,
-    numero: Number(r["numero"]),
+    numero: r["numero"] as string,
     journal: r["journal"] as string,
     journalLibelle: (r["journal_libelle"] as string) ?? "",
     dateEcriture: r["date_ecriture"] as string,
@@ -454,6 +459,8 @@ function versLigne(r: Record<string, unknown>): LigneExport {
     valideLe: (r["valide_le"] as string | null) ?? null,
     comptabiliseeLe: (r["comptabilisee_le"] as string | null) ?? null,
     devise: r["devise"] as string,
+    deviseOrigine: (r["devise_origine"] as string | null) ?? null,
+    montantOrigine: r["montant_origine"] == null ? null : String(r["montant_origine"]),
     tiersNum: (r["tiers_num"] as string | null) ?? null,
     tiersLib: (r["tiers_lib"] as string | null) ?? null,
   };
@@ -480,7 +487,7 @@ async function lignesDe(
     `select client_tenant_id, client_nom, client_legal_id, ecriture_id, numero, journal,
             journal_libelle, date_ecriture, ordinal, compte, compte_libelle, piece_ref,
             piece_date, ecriture_libelle, ligne_libelle, debit, credit, tax_code, valide_le,
-            devise, tiers_num, tiers_lib, comptabilisee_le
+            devise, tiers_num, tiers_lib, comptabilisee_le, devise_origine, montant_origine
        from public.export_lignes_lire($1, $2, $3, $4)`,
     [cabinetTenantId, clientTenantId, du, au],
   );
@@ -893,9 +900,15 @@ export async function contactsDesLignes(
   if (colonnes.length === 0) return null;
   const tiers = new Map<string, { nom: string; matricule: string; compte: string }>();
   for (const l of lignes) {
-    if (!l.tiersNum || tiers.has(l.tiersNum)) continue;
+    if (!l.tiersNum) continue;
+    const connu = tiers.get(l.tiersNum);
+    if (connu) {
+      // Une autre pièce du même tiers peut dire le nom que la première taisait.
+      connu.nom ||= l.tiersLib ?? "";
+      continue;
+    }
     tiers.set(l.tiersNum, {
-      nom: l.tiersLib || l.tiersNum,
+      nom: l.tiersLib ?? "",
       matricule: l.tiersNum,
       compte: l.compte,
     });
@@ -922,7 +935,7 @@ export async function contactsDesLignes(
         ? []
         : colonnes.map((c) => c.entete),
     lignes: [...tiers.values()]
-      .sort((a, b) => a.nom.localeCompare(b.nom))
+      .sort((a, b) => a.nom.localeCompare(b.nom) || a.matricule.localeCompare(b.matricule))
       .map((t) => colonnes.map((c) => valeur(t, c))),
   };
 }
@@ -1090,6 +1103,21 @@ export const exports = {
     });
   },
 
+  async constats(
+    db: Requete,
+    cabinetTenantId: string,
+    clientTenantId: string,
+    du: string,
+    au: string,
+  ): Promise<ConstatsDExport> {
+    if (du > au) throw new RefusExport("refus.export.periode_a_l_envers");
+    const { rows } = await db.query<{ r: ConstatsDExport }>(
+      `select public.export_constats_lire($1, $2, $3, $4) as r`,
+      [cabinetTenantId, clientTenantId, du, au],
+    );
+    return rows[0]!.r;
+  },
+
   async genererLot(
     db: Requete,
     cabinetTenantId: string,
@@ -1246,7 +1274,7 @@ export const exports = {
       lignes.map((l) => dec(l.credit, ctx.decimales)),
       ctx.decimales,
     );
-    const cles = traduites.map((l) => l.cle ?? `${l.journal}-${l.numero}`);
+    const cles = traduites.map((l) => l.cle ?? l.numero);
     const parEcriture = new Map<string, string>();
     for (const [i, l] of traduites.entries()) parEcriture.set(l.ecritureId, cles[i]!);
     const contacts = await contactsDesLignes(db, logiciel, format_?.definition ?? null, traduites);
@@ -1282,6 +1310,7 @@ export const exports = {
         // Un numéro par écriture, aucun deux fois : ce que le logiciel exige à l'import.
         uniques: new Set(parEcriture.values()).size === parEcriture.size,
       },
+      nonRevues: new Set(lignes.filter((l) => !l.valideLe).map((l) => l.ecritureId)).size,
     };
   },
 
@@ -1340,9 +1369,10 @@ export const exports = {
       definition: Record<string, unknown> | null;
       traductions: Traductions | null;
       nom_de_fichier: string | null;
+      numeros_definitifs: boolean;
     }>(
       `select client_tenant_id, numero, format, du::text as du, au::text as au, ecritures,
-              empreinte, export_id, definition, traductions, nom_de_fichier
+              empreinte, export_id, definition, traductions, nom_de_fichier, numeros_definitifs
          from lots_d_ecritures_v where id = $1 and tenant_id = $2`,
       [lotId, cabinetTenantId],
     );
@@ -1379,6 +1409,8 @@ export const exports = {
       lignes: c.lignes,
       empreinte: sha,
       identique: sha === lot.empreinte,
+      // Un lot dans les codes d'un logiciel numérote ses écritures lui-même (« 042-0001 »).
+      ancienneNumerotation: !lot.numeros_definitifs && lot.traductions === null,
     };
   },
 

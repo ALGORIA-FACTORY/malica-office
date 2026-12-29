@@ -1045,3 +1045,33 @@ describe("la trace suit la pièce, de la capture à la synchronisation", () => {
     });
   });
 });
+
+describe("ce que l'appareil a envoyé, l'application fermée", () => {
+  it("se retire de la file, sans rien renvoyer, et l'arrivée se dit", async () => {
+    const depot = depotMemoire();
+    const r = ports();
+    const arrivees: string[] = [];
+    await depot.ecrire(
+      {
+        ...nouvelElement({ ...ENTREE, cle: "k", taille: 3 }, 0),
+        etat: "lecture_demandee",
+        pieceId: "p1",
+      },
+      octets(3),
+    );
+    const v = creerVidage({
+      depot,
+      ports: r.ports,
+      compte: () => null,
+      enLigne: () => false,
+      surPieceArrivee: () => arrivees.push("arrivee"),
+    });
+    const vus: (string | null)[] = [];
+    v.surChangement((liste) => vus.push(...liste.map((e) => e.pieceId)));
+    await v.vider();
+    expect(r.appels).toEqual([]);
+    expect(await depot.lister()).toEqual([]);
+    expect(arrivees).toEqual(["arrivee"]);
+    expect(vus).toContain("p1");
+  });
+});

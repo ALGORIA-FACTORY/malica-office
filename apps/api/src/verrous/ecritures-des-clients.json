@@ -84,6 +84,7 @@
         "public.fait_consigner",
         "public.format_d_import_archiver",
         "public.format_d_import_enregistrer",
+        "public.immo_constat_annuler",
         "public.immo_depreciation_constater",
         "public.immo_dotation_constater",
         "public.immo_sortir",
@@ -104,6 +105,7 @@
         "public.paiement_rattacher_justificatif",
         "public.piece_note_ecrire",
         "public.piece_renvoyer",
+        "public.prorata_confirmer",
         "public.pv_envoyer",
         "public.recu_attester_paiements",
         "public.reevaluation_annuler",
@@ -116,7 +118,8 @@
         "public.stocks_inventaire_constater",
         "public.timbre_d_avoir_qualifier",
         "public.tva_declarer",
-        "public.tva_prendre"
+        "public.tva_prendre",
+        "public.usage_du_vehicule_dire"
       ]
     },
     {
@@ -321,7 +324,11 @@
     {
       "objet": "capture.precisions",
       "privilege": "INSERT",
-      "chemins": ["public.capture_lecture_corriger", "public.capture_precision_persist"]
+      "chemins": [
+        "public.capture_lecture_corriger",
+        "public.capture_precision_persist",
+        "public.usage_du_vehicule_dire"
+      ]
     },
     {
       "objet": "capture.rangements_prives",
@@ -533,6 +540,16 @@
       "chemins": ["public.forfait_changer"]
     },
     {
+      "objet": "identity.activites_du_dossier",
+      "privilege": "INSERT",
+      "chemins": ["public.activite_du_dossier_relever"]
+    },
+    {
+      "objet": "identity.activites_du_dossier",
+      "privilege": "UPDATE",
+      "chemins": ["public.activite_du_dossier_relever"]
+    },
+    {
       "objet": "identity.api_keys",
       "privilege": "INSERT",
       "chemins": ["public.api_key_creer"]
@@ -621,6 +638,11 @@
       ]
     },
     {
+      "objet": "immo.annulations",
+      "privilege": "INSERT",
+      "chemins": ["public.immo_constat_annuler"]
+    },
+    {
       "objet": "immo.assets",
       "privilege": "INSERT",
       "chemins": ["public.immo_bien_creer"]
@@ -628,7 +650,12 @@
     {
       "objet": "immo.assets",
       "privilege": "UPDATE",
-      "chemins": ["public.immo_bien_modifier", "public.immo_sortir"]
+      "chemins": ["public.immo_bien_modifier", "public.immo_constat_annuler", "public.immo_sortir"]
+    },
+    {
+      "objet": "immo.biens_de_l_achat",
+      "privilege": "INSERT",
+      "chemins": ["public.immobiliser_l_achat"]
     },
     {
       "objet": "immo.cessions",
@@ -727,6 +754,11 @@
       "chemins": ["public.tva_declarer"]
     },
     {
+      "objet": "schedule.proratas_de_l_annee",
+      "privilege": "INSERT",
+      "chemins": ["public.prorata_confirmer"]
+    },
+    {
       "objet": "schedule.tva_choix",
       "privilege": "INSERT",
       "chemins": ["public.tva_prendre"]
@@ -740,9 +772,9 @@
         "public.immo_depreciation_constater",
         "public.immo_dotation_constater",
         "public.immo_sortir",
+        "public.prorata_confirmer",
         "public.reevaluation_annuler",
         "public.reevaluation_constater",
-        "public.socle_ecriture_contre_passer",
         "public.socle_ecriture_propose",
         "public.stocks_depreciation_constater",
         "public.stocks_inventaire_constater"
@@ -762,9 +794,9 @@
         "public.immo_depreciation_constater",
         "public.immo_dotation_constater",
         "public.immo_sortir",
+        "public.prorata_confirmer",
         "public.reevaluation_annuler",
         "public.reevaluation_constater",
-        "public.socle_ecriture_contre_passer",
         "public.socle_ecriture_propose",
         "public.stocks_depreciation_constater",
         "public.stocks_inventaire_constater"
@@ -778,10 +810,10 @@
         "public.immo_depreciation_constater",
         "public.immo_dotation_constater",
         "public.immo_sortir",
+        "public.prorata_confirmer",
         "public.reevaluation_annuler",
         "public.reevaluation_constater",
         "public.socle_ecriture_book",
-        "public.socle_ecriture_contre_passer",
         "public.socle_ecriture_review",
         "public.stocks_depreciation_constater",
         "public.stocks_inventaire_constater"

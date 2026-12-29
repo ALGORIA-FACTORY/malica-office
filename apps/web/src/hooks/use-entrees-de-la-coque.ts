@@ -1,6 +1,10 @@
+/**
+ * L'écoute de ce que la coque Android fait entrer dans l'application : partages reçus et raccourcis de l'icône.
+ */
 import { useEffect, useRef } from "react";
 
 import { coque, type Raccourci } from "@/capabilities/coque";
+import { donnerLAvis } from "@/lib/avis-de-la-coque";
 
 type Libelles = Record<Raccourci, { titre: string; detail: string }>;
 
@@ -10,6 +14,7 @@ type Libelles = Record<Raccourci, { titre: string; detail: string }>;
  *   · « Partager vers Malica » depuis WhatsApp, Gmail ou la Galerie — les
  *     fichiers prennent le MÊME chemin que ceux glissés au poste de bureau
  *     (`files.deposer`) : mêmes contrôles, même question du type, même file ;
+ *     ceux qui n'ont pas pu être lus se comptent, et la personne l'apprend ;
  *   · les raccourcis de l'icône (appui long) : photographier, déposer un PDF.
  *
  * Tant que `actif` est faux (le dossier n'est pas encore connu), rien n'est
@@ -30,7 +35,10 @@ export function useEntreesDeLaCoque(options: {
 
   useEffect(() => {
     if (!options.actif) return;
-    const sansPartage = coque().entrees.surPartage((fichiers) => surFichiers.current(fichiers));
+    const sansPartage = coque().entrees.surPartage(({ fichiers, illisibles }) => {
+      if (illisibles > 0) donnerLAvis({ genre: "partage_illisible", nombre: illisibles });
+      if (fichiers.length > 0) surFichiers.current(fichiers);
+    });
     const sansRaccourci = coque().entrees.surRaccourci((r) => surRaccourci.current(r));
     return () => {
       sansPartage();

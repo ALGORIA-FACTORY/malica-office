@@ -262,7 +262,9 @@ describe("le crayon corrige les lignes de la facture", { skip: !BASE_CONFIGUREE 
     const { rows } = await admin.query<{ code: string }>(
       `select distinct t.code from ref.tva_rates t
         where t.pack_version_id = $1 and t.valid_from <= current_date
-          and (t.valid_to is null or t.valid_to >= current_date)`,
+          and (t.valid_to is null or t.valid_to >= current_date)
+          -- Un code réservé à un côté est un choix de la comptabilité, jamais un taux lu.
+          and t.sens = 'tous'`,
       [packId],
     );
     assert.deepEqual(

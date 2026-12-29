@@ -43,7 +43,7 @@ import { nouvelleTrace, traceCourante } from "../observabilite/trace.ts";
 /** Un lot borné : cinquante étapes, des scalaires courts, ni photo ni texte. */
 const LOT_MAX = 50;
 const EtapeDeLAppareil = z.object({
-  trace: z.string().uuid(),
+  trace: z.string().guid(),
   etape: z.string().regex(/^[a-z][a-z_]{1,39}$/),
   issue: z.enum(["ok", "refus", "erreur", "ignore"]),
   cle: z.string().regex(/^[\w.:|-]{1,100}$/),
@@ -54,7 +54,7 @@ const EtapeDeLAppareil = z.object({
     .min(0)
     .max(30 * 24 * 3600 * 1000)
     .nullish(),
-  piece: z.string().uuid().nullish(),
+  piece: z.string().guid().nullish(),
   detail: z
     .record(
       z.string().regex(/^[a-z][a-z0-9_]{0,39}$/),

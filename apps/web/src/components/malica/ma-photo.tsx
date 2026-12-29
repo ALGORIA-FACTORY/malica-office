@@ -81,6 +81,7 @@ export function MaPhoto({ aUnePhoto }: { aUnePhoto: boolean }) {
           {t("pme.reglages.photo.retirer")}
         </button>
       ) : null}
+      {aUnePhoto ? null : <p className="t-sub">{t("pme.reglages.photo.accord")}</p>}
       {retour ? (
         <p className="t-body" role={retour.erreur ? "alert" : "status"} aria-live="polite">
           {retour.texte}

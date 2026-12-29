@@ -11,6 +11,12 @@ import type {
   DepreciationV1,
 } from "../../contracts/amortissement.v1.ts";
 
+/** Une perte de valeur (ou sa reprise, négative) inscrite sur le bien. */
+export interface DepreciationInscrite {
+  at: string;
+  mouvement: string;
+}
+
 export interface AmortissementParams {
   currency: string;
   decimals: number;
@@ -23,6 +29,16 @@ export interface AmortissementParams {
   valeurResiduelle: string;
   /** Date de mise en service — prorata au mois entamé. */
   miseEnService: string;
+  /**
+   * Les dépréciations et reprises inscrites. Chacune ouvre, le mois suivant, un nouveau plan sur la
+   * valeur qui reste et les mois qui restent (NC 05, §62 et §70).
+   */
+  depreciations?: readonly DepreciationInscrite[];
+  /**
+   * Un bien de faible valeur : tout, l'année de sa mise en service, sans prorata. La base le décide,
+   * au seuil du jour (`app.seuil_de_faible_valeur`) ; le moteur ne connaît aucun seuil.
+   */
+  enUneFois?: boolean;
 }
 
 export class AmortissementParamsInvalid extends Error {}
@@ -41,10 +57,21 @@ function lastDay(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
 
+/** Le rang d'un mois, compté depuis l'an zéro : la durée d'un plan se mesure en mois. */
+function rangDuMois(iso: string): number {
+  const { year, month } = parseDate(iso);
+  return year * 12 + month - 1;
+}
+
 /**
  * Plan d'amortissement annuel, prorata temporis au mois.
+ *
  * Le dégressif bascule en linéaire sur la durée restante dès que celui-ci
  * devient plus favorable — règle de calcul, pas règle fiscale.
+ *
+ * Une dépréciation coupe le plan à la fin de son mois : l'exercice porte alors deux parts
+ * (`parts`), celle de l'ancien plan et celle du nouveau, dans une seule dotation. La base tient le
+ * même calcul (`app.plan_d_amortissement_au`) ; une épreuve compare les deux au millime.
  */
 export function computeAmortissement(params: AmortissementParams): AmortissementV1 {
   const { decimals, dureeAnnees } = params;
@@ -59,65 +86,20 @@ export function computeAmortissement(params: AmortissementParams): Amortissement
 
   const amortissable = brute.minus(residuelle);
   const start = parseDate(params.miseEnService);
+  const debut = rangDuMois(params.miseEnService);
+  const fin = debut + dureeAnnees * 12;
   const tauxLineaire = D(1).div(dureeAnnees);
   const coefficient = D(params.coefficient);
-
-  const lignes: AmortissementLigne[] = [];
-  let cumul = D(0);
-  let restant = amortissable;
+  const depreciations = [...(params.depreciations ?? [])]
+    .map((d) => ({ apres: Math.max(rangDuMois(d.at) + 1, debut), mouvement: D(d.mouvement) }))
+    .sort((x, y) => x.apres - y.apres);
+  const arrondi = (v: Decimal) => D(toFixedStr(v, decimals));
 
   // Nombre d'exercices touchés : durée + 1 si la mise en service est en cours d'année.
   const exercices = start.month === 1 ? dureeAnnees : dureeAnnees + 1;
 
-  for (let i = 0; i < exercices; i += 1) {
-    const year = start.year + i;
-    const firstMonth = i === 0 ? start.month : 1;
-    const months = 12 - firstMonth + 1;
-    const prorata = D(months).div(12);
-
-    const anneesRestantes = Math.max(1, exercices - i - (start.month === 1 ? 0 : 1));
-    const tauxDegressif = tauxLineaire.times(coefficient);
-    const tauxRattrapage = D(1).div(anneesRestantes);
-
-    let base: Decimal;
-    let taux: Decimal;
-    if (params.method === "degressif") {
-      base = amortissable.minus(cumul);
-      taux = tauxDegressif.gte(tauxRattrapage) ? tauxDegressif : tauxRattrapage;
-    } else {
-      base = amortissable;
-      taux = tauxLineaire;
-    }
-
-    // Chaque annuité est ARRONDIE à l'unité de la devise, comme elle sera
-    // passée en écriture ; le cumul est la somme des annuités arrondies, et
-    // la dernière solde ce qui reste. Arrondies une à une, trois annuités de
-    // 33,333 faisaient 99,999 pour une base de 100 : un millime jamais amorti,
-    // et une VNC finale non nulle (6 novembre 2026).
-    let dotation = D(toFixedStr(base.times(taux).times(prorata), decimals));
-    if (dotation.gt(restant)) dotation = restant;
-    if (i === exercices - 1) dotation = restant;
-    if (dotation.lt(0)) dotation = D(0);
-
-    cumul = cumul.plus(dotation);
-    restant = amortissable.minus(cumul);
-
-    lignes.push({
-      exercice: year,
-      from: `${year}-${pad(firstMonth)}-01`,
-      to: `${year}-12-${pad(lastDay(year, 12))}`,
-      months,
-      base: toFixedStr(base, decimals),
-      taux: toFixedStr(taux, 6),
-      dotation: toFixedStr(dotation, decimals),
-      cumul: toFixedStr(cumul, decimals),
-      vnc: toFixedStr(brute.minus(cumul), decimals),
-    });
-
-    if (restant.lte(0)) break;
-  }
-
-  return {
+  const lignes: AmortissementLigne[] = [];
+  const plan = (): AmortissementV1 => ({
     contract: "amortissement.v1",
     currency: params.currency,
     method: params.method,
@@ -126,22 +108,125 @@ export function computeAmortissement(params: AmortissementParams): Amortissement
     valeur_brute: toFixedStr(brute, decimals),
     valeur_residuelle: toFixedStr(residuelle, decimals),
     mise_en_service: params.miseEnService,
+    en_une_fois: params.enUneFois ?? false,
     lignes,
     totals: {
       dotations: toFixedStr(cumul, decimals),
       vnc_finale: toFixedStr(brute.minus(cumul), decimals),
     },
-  };
-}
+  });
+  let cumul = D(0);
+  let depreciee = D(0);
+  // Le plan en cours : celui d'origine, puis celui que chaque dépréciation ouvre.
+  let segment = { debut, origine: true, base: amortissable, dote: D(0) };
 
-/** Cumul des dotations jusqu'à une date incluse. */
-export function cumulAt(plan: AmortissementV1, at: string): string {
-  const target = parseDate(at);
-  let cumul = "0";
-  for (const l of plan.lignes) {
-    if (l.exercice <= target.year) cumul = l.cumul;
+  /** La dotation du plan en cours pour les mois `[de, a[` d'un même exercice, avant tout prorata. */
+  const dotationDu = (de: number, a: number, rang: number) => {
+    const restant = segment.base.minus(segment.dote);
+    const base = params.method === "degressif" ? restant : segment.base;
+    let taux: Decimal;
+    let due: Decimal;
+    if (segment.origine) {
+      taux = tauxLineaire;
+      if (params.method === "degressif") {
+        const anneesRestantes = Math.max(1, exercices - rang - (start.month === 1 ? 0 : 1));
+        taux = Decimal.max(tauxLineaire.times(coefficient), D(1).div(anneesRestantes));
+      }
+      due = base.times(taux).times(D(a - de).div(12));
+    } else {
+      const moisDuPlan = fin - segment.debut;
+      const mois = base.times(a - de);
+      taux = D(12).div(moisDuPlan);
+      due = mois.div(moisDuPlan);
+      if (params.method === "degressif") {
+        taux = Decimal.max(taux.times(coefficient), D(12).div(fin - de));
+        // Multiplier avant de diviser : la moitié d'un millime reste exacte.
+        due = Decimal.max(mois.times(coefficient).div(moisDuPlan), mois.div(fin - de));
+      }
+    }
+    // Chaque annuité est ARRONDIE à l'unité de la devise, comme elle sera
+    // passée en écriture ; le cumul est la somme des annuités arrondies, et
+    // la dernière solde ce qui reste. Arrondies une à une, trois annuités de
+    // 33,333 faisaient 99,999 pour une base de 100 : un millime jamais amorti,
+    // et une VNC finale non nulle (6 novembre 2026).
+    const dotation = a === fin ? restant : Decimal.min(arrondi(due), restant);
+    return { base, taux, dotation: Decimal.max(dotation, D(0)) };
+  };
+
+  if (params.enUneFois) {
+    cumul = amortissable;
+    const dotation = toFixedStr(amortissable, decimals);
+    const from = `${start.year}-01-01`;
+    lignes.push({
+      exercice: start.year,
+      from,
+      to: `${start.year}-12-31`,
+      months: 12,
+      base: dotation,
+      taux: toFixedStr(D(1), 6),
+      dotation,
+      cumul: dotation,
+      vnc: toFixedStr(residuelle, decimals),
+      parts: [{ from, months: 12, dotation }],
+    });
+    return plan();
   }
-  return cumul;
+
+  for (let i = 0; i < exercices; i += 1) {
+    const year = start.year + i;
+    const finDeLExercice = Math.min(fin, (year + 1) * 12);
+    let de = Math.max(debut, year * 12);
+    const premierMois = (de % 12) + 1;
+    const parts: AmortissementLigne["parts"] = [];
+    let due = dotationDu(de, finDeLExercice, i);
+    const inscrire = (jusque: number, dotation: Decimal) => {
+      if (jusque > de) {
+        parts.push({
+          from: `${year}-${pad((de % 12) + 1)}-01`,
+          months: jusque - de,
+          dotation: toFixedStr(dotation, decimals),
+        });
+      }
+      cumul = cumul.plus(dotation);
+      segment.dote = segment.dote.plus(dotation);
+    };
+
+    while (depreciations[0] && depreciations[0].apres <= finDeLExercice) {
+      const { apres, mouvement } = depreciations.shift()!;
+      // Le mois entamé compte : l'ancien plan court jusqu'à la fin du mois de la dépréciation.
+      const mois = finDeLExercice - de;
+      inscrire(apres, mois === 0 ? D(0) : arrondi(due.dotation.times(apres - de).div(mois)));
+      depreciee = depreciee.plus(mouvement);
+      segment = {
+        debut: apres,
+        origine: false,
+        base: Decimal.max(brute.minus(cumul).minus(depreciee).minus(residuelle), D(0)),
+        dote: D(0),
+      };
+      de = apres;
+      if (de < finDeLExercice) due = dotationDu(de, finDeLExercice, i);
+    }
+    if (de < finDeLExercice) inscrire(finDeLExercice, due.dotation);
+
+    const dotation = parts.reduce((t, p) => t.plus(D(p.dotation)), D(0));
+    const dernierMois = ((finDeLExercice - 1) % 12) + 1;
+    lignes.push({
+      exercice: year,
+      from: `${year}-${pad(premierMois)}-01`,
+      to: `${year}-${pad(dernierMois)}-${pad(lastDay(year, dernierMois))}`,
+      months: dernierMois - premierMois + 1,
+      base: toFixedStr(due.base, decimals),
+      taux: toFixedStr(due.taux, 6),
+      dotation: toFixedStr(dotation, decimals),
+      cumul: toFixedStr(cumul, decimals),
+      vnc: toFixedStr(brute.minus(cumul), decimals),
+      parts,
+    });
+
+    if (segment.base.lte(segment.dote) && depreciations.length === 0) break;
+  }
+
+  return plan();
 }
 
 /**
@@ -171,6 +256,7 @@ export function situationDuPlan(
  * le mois entamé compte, comme à la mise en service (`computeAmortissement`).
  * Elle est la part de la dotation annuelle du plan, au prorata des mois :
  * aucun taux n'est recalculé, la règle de l'exercice reste celle du plan.
+ * La valeur nette d'une dépréciation en cours d'année se lit de même.
  * Après la fin du plan, le bien est amorti : rien à doter. Avant la mise en
  * service, il n'existe pas.
  *
@@ -178,8 +264,8 @@ export function situationDuPlan(
  * arrondi — la porte `immo_sortir` le compare à ce que les livres portent, et
  * refuse si un exercice manque.
  *
- * INCERTAIN (à confirmer par un expert-comptable) : le mois de sortie inclus.
- * Certains cabinets dotent au jour près.
+ * Le mois entamé compte à l'entrée comme à la sortie : c'est l'usage retenu. Aucun texte ne fixe le
+ * prorata au mois ou au jour ; à la vente, le résultat total de l'exercice est le même.
  */
 export function sortieDuPlan(
   plan: AmortissementV1,
@@ -207,10 +293,19 @@ export function sortieDuPlan(
       vncAmortie: toFixedStr(brute.minus(cumulAvant), decimals),
     };
   }
-  const premierMois = parseDate(ligne.from).month;
-  const mois = Math.min(ligne.months, sortie.month - premierMois + 1);
-  const dotation = D(ligne.dotation).times(mois).div(ligne.months);
-  const cumul = cumulAvant.plus(D(toFixedStr(dotation, decimals)));
+  // Chaque part de l'exercice court pour elle-même : celles d'avant la dépréciation, celle d'après.
+  let mois = 0;
+  let dotation = D(0);
+  for (const part of ligne.parts) {
+    // Sans prorata, l'exercice entier est dû dès le premier jour.
+    const courus = plan.en_une_fois
+      ? part.months
+      : Math.min(part.months, sortie.month - parseDate(part.from).month + 1);
+    if (courus <= 0) continue;
+    mois += courus;
+    dotation = dotation.plus(toFixedStr(D(part.dotation).times(courus).div(part.months), decimals));
+  }
+  const cumul = cumulAvant.plus(dotation);
   return {
     exercice: sortie.year,
     mois,
@@ -220,7 +315,13 @@ export function sortieDuPlan(
   };
 }
 
-/** Dépréciation ou reprise : la VNC est comparée à la valeur recouvrable. */
+/**
+ * Dépréciation ou reprise : la VNC est comparée à la valeur recouvrable.
+ *
+ * Une reprise a deux plafonds : ce qui a été déprécié, et la valeur nette que le bien aurait eue
+ * sans aucune dépréciation (`vncSansDepreciation`, NC 05 §66). Après un plan révisé, le second est
+ * le plus bas : les dotations réduites ne se rendent pas.
+ */
 export function computeDepreciation(input: {
   currency: string;
   decimals: number;
@@ -228,13 +329,19 @@ export function computeDepreciation(input: {
   vnc: string;
   valeurRecouvrable: string;
   cumulAvant: string;
+  vncSansDepreciation: string;
 }): DepreciationV1 {
   const vnc = D(input.vnc);
   const recouvrable = D(input.valeurRecouvrable);
   const cumulAvant = D(input.cumulAvant);
   const perte = vnc.minus(recouvrable);
-  // Une reprise ne peut excéder la dépréciation déjà constatée.
-  const mouvement = perte.lt(0) && perte.abs().gt(cumulAvant) ? cumulAvant.negated() : perte;
+  const mouvement = perte.lt(0)
+    ? Decimal.min(
+        perte.abs(),
+        cumulAvant,
+        Decimal.max(D(input.vncSansDepreciation).minus(vnc), D(0)),
+      ).negated()
+    : perte;
 
   return {
     contract: "depreciation.v1",
@@ -242,7 +349,8 @@ export function computeDepreciation(input: {
     at: input.at,
     vnc: toFixedStr(vnc, input.decimals),
     valeur_recouvrable: toFixedStr(recouvrable, input.decimals),
-    mouvement: toFixedStr(mouvement, input.decimals),
+    // `plus(0)` : une reprise nulle s'écrit « 0 », pas « -0 ».
+    mouvement: toFixedStr(mouvement.plus(0), input.decimals),
     cumul_apres: toFixedStr(cumulAvant.plus(mouvement), input.decimals),
   };
 }

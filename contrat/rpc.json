@@ -6,6 +6,11 @@
     "peutSuperviser",
     "reglerUnDroit"
   ],
+  "activites": [
+    "droit",
+    "duDossier",
+    "proposer"
+  ],
   "banque": [
     "apercuDesReglements",
     "audit",
@@ -78,10 +83,12 @@
     "anomalyThreshold",
     "answer",
     "articles",
+    "biensDeLAchat",
     "classer",
     "enAttenteDeCours",
     "enAttenteDeDate",
     "familles",
+    "immobiliserLAchat",
     "naturesDeLAchat",
     "questions"
   ],
@@ -147,7 +154,12 @@
     "renommer",
     "supprimer"
   ],
-  "corpus": ["editionsPlusRecentes", "ouvrirLeTexte", "parametresPour", "rechercherHybride"],
+  "corpus": [
+    "editionsPlusRecentes",
+    "ouvrirLeTexte",
+    "parametresPour",
+    "rechercherHybride"
+  ],
   "exports": [
     "apercuDuLot",
     "archiverFormatDImport",
@@ -156,6 +168,7 @@
     "choisirUnCode",
     "codesDuLogiciel",
     "confirmerImport",
+    "constats",
     "contactsDuLot",
     "ecrituresALexporter",
     "enregistrerFormatDImport",
@@ -284,6 +297,7 @@
     "ficheCourante",
     "formatDuMatricule",
     "formesDisponibles",
+    "inscrireMonAppareil",
     "invitationDeMaComptabilite",
     "invitationsDuDossier",
     "inviterContact",
@@ -311,34 +325,55 @@
     "regimesDisponibles",
     "reglerMesAlertes",
     "repondreAuMandat",
+    "retirerMonAppareil",
     "revoquerInvitation",
     "revoquerMandat",
     "verifierDossiers"
   ],
   "immo": [
+    "annulations",
+    "annulerLeConstat",
     "categories",
     "cessions",
+    "comptesDuBien",
     "constaterDepreciation",
     "constaterDotation",
     "createAsset",
     "depreciations",
     "dotations",
     "listAssets",
+    "seuilDeFaibleValeur",
     "sortir",
     "updateAsset"
   ],
-  "integrations": ["cles", "creerCle", "etat", "revoquerCle"],
-  "journal": ["consigner", "consignerHorsDossier", "etapes"],
-  "journalDuJour": ["exporter", "lire"],
+  "integrations": [
+    "cles",
+    "creerCle",
+    "etat",
+    "revoquerCle"
+  ],
+  "journal": [
+    "consigner",
+    "consignerHorsDossier",
+    "etapes"
+  ],
+  "journalDuJour": [
+    "exporter",
+    "lire"
+  ],
   "office": [
+    "anneesAuProrata",
     "annulerLaReevaluation",
+    "annulerLeProrata",
     "book",
     "bookedExtracts",
     "choisirLaNatureDeVente",
+    "confirmerLeProrata",
     "contrePasserLEcritureDuConfrere",
     "coursDeChange",
     "declarationsDeTva",
     "dejaComptabilisee",
+    "direLUsageDuVehicule",
     "ecrituresByIds",
     "ecrituresForPiece",
     "extraitsTransmis",
@@ -346,6 +381,7 @@
     "forcer",
     "inscrireLaReevaluation",
     "inscrireLeReglement",
+    "motifsDeTvaNonDeductible",
     "naturesDeLaVente",
     "periodeLignes",
     "piecesAReevaluer",
@@ -355,6 +391,7 @@
     "proposerLeReglement",
     "propositionDePiece",
     "propositionDeReglement",
+    "prorataDeLAnnee",
     "qualificationsDuTimbre",
     "qualifierLeTimbre",
     "rattacherLaFacture",
@@ -371,6 +408,7 @@
     "transmisesSansDate",
     "tvaADeclarer",
     "tvaDeLaPiece",
+    "usagesDuVehicule",
     "valider"
   ],
   "parametrage": [
@@ -420,7 +458,9 @@
     "taxRates",
     "typesDeDocument"
   ],
-  "signalements": ["deposer"],
+  "signalements": [
+    "deposer"
+  ],
   "stocks": [
     "addMouvement",
     "categories",

@@ -29,6 +29,8 @@ const lire = (f: string) => readFileSync(join(SRC, f), "utf8");
 const STYLES = lire("styles.css");
 const PME = lire("styles-pme.css");
 const CABINET = lire("styles-comptabilite.css");
+const BUREAU = lire("styles-comptabilite-bureau.css");
+const ARRIVEE = lire("styles-arrivee.css");
 
 type Rgb = [number, number, number];
 
@@ -244,6 +246,85 @@ describe("un texte en transparence sur un bloc d'encre tient 7:1", () => {
   });
 });
 
+// ---- les encres sur leur propre fond teinté ---------------------------------------------------------
+
+describe("une étiquette tient 7:1 : l'encre d'un état sur son fond sourd", () => {
+  const cabinetSombre = {
+    ...sombre,
+    ...cabinet,
+    ...jetons(CABINET, '.dark .cabinet-workspace[data-surface="comptabilite"]'),
+  };
+  const PME_COUPLES = [
+    ["--acc", "--accs"],
+    ["--am", "--am-d"],
+    ["--az", "--az-d"],
+    ["--me-tx", "--me"],
+    ["--on-acc", "--acc"],
+    ["--bg", "--am"],
+  ] as const;
+  const CABINET_COUPLES = [
+    ["--cb-ok", "--cb-accs"],
+    ["--cb-am", "--cb-ams"],
+    ["--cb-az", "--cb-azs"],
+    ["--cb-ko", "--cb-kos"],
+    ["--cb-on", "--cb-acc"],
+    ["--cb-acc", "--secondary"],
+    ["--etat-warn", "--signal-soft"],
+    ["--etat-info", "--secondary"],
+    ["--signal-stop", "--secondary"],
+    ["--background", "--signal-stop"],
+    ["--background", "--foreground"],
+  ] as const;
+  const CAS = [
+    ["PME clair", { ...racine, ...pme }, PME_COUPLES],
+    ["PME sombre", { ...sombre, ...pme, ...pmeSombre }, PME_COUPLES],
+    ["comptabilité claire", { ...racine, ...cabinet }, CABINET_COUPLES],
+    ["comptabilité sombre", cabinetSombre, CABINET_COUPLES],
+  ] as const;
+  it.each(CAS)("%s", (_nom, portee, couples) => {
+    const fautes = couples.flatMap(([encre, fond]) => {
+      const [e, f] = [valeur(portee, encre), valeur(portee, fond)];
+      if (e === null || f === null) return [`${encre} sur ${fond} : jeton illisible`];
+      const r = rapport(e, f);
+      return r < 7 ? [`${encre} sur ${fond} : ${r.toFixed(2)}:1`] : [];
+    });
+    expect(fautes).toEqual([]);
+  });
+
+  it("les pastilles de la tour : l'encre sur sa teinte à 8 %, posée sur la carte", () => {
+    const table = /export const PASTILLE = \{([\s\S]*?)\} as const/.exec(
+      lire("components/malica/tour/ui.tsx"),
+    )![1]!;
+    const pastilles = [
+      ...table.matchAll(
+        /text-(etat-\w+) bg-\[color-mix\(in_srgb,var\(--(etat-\w+)\)_(\d+)%,var\(--card\)\)\]/g,
+      ),
+    ];
+    expect(pastilles.length).toBe(4);
+    for (const portee of [racine, sombre])
+      for (const [, encre, teinte, part] of pastilles) {
+        const fond = melange(
+          valeur(portee, `--${teinte}`)!,
+          valeur(portee, "--card")!,
+          Number(part) / 100,
+        );
+        expect(rapport(valeur(portee, `--${encre}`)!, fond), encre).toBeGreaterThanOrEqual(7);
+      }
+  });
+
+  it("la coche d'un rang fait est une icône : 3:1 sur son aplat (WCAG 1.4.11)", () => {
+    expect(BUREAU).toMatch(/border-color: #3a8f54;\s*background: #3a8f54;/);
+    expect(rapport([1, 1, 1], couleur("#3a8f54")!)).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("le Marigold n'écrit aucun texte", () => {
+  it("les feuilles de style n'écrivent rien en `var(--mg)`", () => {
+    for (const source of [PME, CABINET, BUREAU, ARRIVEE])
+      expect(source.match(/(?<![\w-])color:\s*var\(--(?:mg|marigold)\)/g)).toBeNull();
+  });
+});
+
 // ---- les couleurs écrites en dur dans les feuilles --------------------------------------------------
 
 describe("une couleur de texte écrite en dur tient 7:1 sur le plan le plus clair (ou le plus sombre)", () => {
@@ -261,6 +342,8 @@ describe("une couleur de texte écrite en dur tient 7:1 sur le plan le plus clai
   for (const [nom, source] of [
     ["styles-comptabilite.css", CABINET],
     ["styles-pme.css", PME],
+    ["styles-comptabilite-bureau.css", BUREAU],
+    ["styles-arrivee.css", ARRIVEE],
   ] as const) {
     it(`${nom}`, () => {
       const fautes: string[] = [];

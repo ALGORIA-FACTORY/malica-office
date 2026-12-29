@@ -20,13 +20,24 @@ import { cn } from "@/lib/utils";
 export const FOCUS =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
 
+/**
+ * Les pastilles d'état : l'encre de la fonction sur sa teinte à 8 %, posée sur la carte. Le fond est opaque :
+ * en transparence, il suivait la ligne survolée et le texte passait sous 7:1.
+ */
+export const PASTILLE = {
+  ok: "text-etat-ok bg-[color-mix(in_srgb,var(--etat-ok)_8%,var(--card))]",
+  warn: "text-etat-warn bg-[color-mix(in_srgb,var(--etat-warn)_8%,var(--card))]",
+  stop: "text-etat-stop bg-[color-mix(in_srgb,var(--etat-stop)_8%,var(--card))]",
+  info: "text-etat-info bg-[color-mix(in_srgb,var(--etat-info)_8%,var(--card))]",
+} as const;
+
 const TONS: Record<EtatDuClient, { cle: MessageKey; ton: string }> = {
-  paye: { cle: "tour.etat.paye", ton: "text-etat-ok bg-etat-ok/10" },
-  a_echoir: { cle: "tour.etat.a_echoir", ton: "text-etat-warn bg-etat-warn/10" },
-  partiel: { cle: "tour.etat.partiel", ton: "text-etat-warn bg-etat-warn/10" },
-  impaye: { cle: "tour.etat.impaye", ton: "text-etat-stop bg-etat-stop/10" },
-  irrecouvrable: { cle: "tour.etat.irrecouvrable", ton: "text-etat-stop bg-etat-stop/10" },
-  offert: { cle: "tour.etat.offert", ton: "text-etat-info bg-etat-info/10" },
+  paye: { cle: "tour.etat.paye", ton: PASTILLE.ok },
+  a_echoir: { cle: "tour.etat.a_echoir", ton: PASTILLE.warn },
+  partiel: { cle: "tour.etat.partiel", ton: PASTILLE.warn },
+  impaye: { cle: "tour.etat.impaye", ton: PASTILLE.stop },
+  irrecouvrable: { cle: "tour.etat.irrecouvrable", ton: PASTILLE.stop },
+  offert: { cle: "tour.etat.offert", ton: PASTILLE.info },
   suspendu: { cle: "tour.etat.suspendu", ton: "bg-foreground text-background" },
   sans_facture: { cle: "tour.etat.sans_facture", ton: "text-muted-foreground bg-muted" },
   sans_licence: { cle: "tour.etat.sans_licence", ton: "text-muted-foreground bg-muted" },

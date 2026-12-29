@@ -62,7 +62,7 @@ export async function redigerLeBriefing(
     {
       label: `Montant total des pièces à superviser (${client.currency})`,
       valeur: sommeDecimale(aSuperviser.map((p) => p.montant ?? "0")),
-      source: "Socle · écritures",
+      source: "Malica · écritures",
     },
     {
       label: "Pièces retournées au client",
@@ -80,7 +80,7 @@ export async function redigerLeBriefing(
           {
             label: "Prochaine échéance",
             valeur: `${prochaine.label} le ${prochaine.dueDate}`,
-            source: "moteur échéances · pack",
+            source: "calendrier fiscal",
           },
         ]
       : []),

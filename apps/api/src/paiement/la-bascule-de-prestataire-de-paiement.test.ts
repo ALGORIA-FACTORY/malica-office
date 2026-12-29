@@ -85,7 +85,7 @@ async function refus(db: pg.PoolClient, appel: () => Promise<unknown>): Promise<
 /**
  * Une bascule, par la tour, puis le temps qui passe : dans une transaction, `now()` ne bouge pas, et deux choix
  * du même instant ne s'ordonnent pas. En production chaque geste est sa propre transaction ; ici on décale
- * la date du choix qui vient d'être inscrit (la garde « ne se réécrit pas » est levée le temps du décalage, dans
+ * la date du choix qui vient d'être inscrit, le seul encore daté de `now()` (la garde « ne se réécrit pas » est levée le temps du décalage, dans
  * la transaction annulée).
  */
 let pas = 0;
@@ -105,8 +105,8 @@ async function basculer(
   );
   await db.query(
     `update plateforme.reglages_paiement set decide_le = now() + make_interval(mins => $1)
-      where id = (select id from plateforme.reglages_paiement order by ctid desc limit 1)`,
-    [pas],
+      where decide_le = now() and decide_par = $2`,
+    [pas, m.operateur],
   );
   await db.query(
     "alter table plateforme.reglages_paiement enable trigger reglages_paiement_ne_se_reecrivent_pas",

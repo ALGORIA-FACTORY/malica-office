@@ -31,6 +31,7 @@ import {
   SEGMENT,
   SEGMENT_ACTIF,
   SEGMENT_REPOS,
+  SEGMENTS,
 } from "@/components/malica/dessin-de-fenetre";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { ListeDeReglages } from "@/components/malica/liste-de-reglages";
@@ -61,7 +62,7 @@ export const Route = createFileRoute("/_authenticated/cabinet/reglages")({
       { property: "og:title", content: "Réglages de la comptabilité — Malica Office" },
       {
         property: "og:description",
-        content: "Identité, seuils, pack et équipe de la comptabilité.",
+        content: "Identité, seuils, règles fiscales et équipe de la comptabilité.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -248,7 +249,7 @@ function FenetreDIdentite({ onFermer }: { onFermer: () => void }) {
               />
               <span role="status" className="mt-1 block text-[11.5px]">
                 {vu?.lettre === "discordante" ? (
-                  <span className="text-marigold">{t("cab.cli.matricule.lettre")}</span>
+                  <span className="text-etat-warn">{t("cab.cli.matricule.lettre")}</span>
                 ) : vu ? (
                   <span className="text-signal-ok">{t("cab.identite.matricule.conforme")}</span>
                 ) : incomplet ? (
@@ -678,7 +679,7 @@ function FenetreSecondRegard({ courant, titre, onFermer }: FenetreProps) {
       inchange={voulu === courant.doubleValidationAuDela}
       onEnregistrer={() => enregistrer.mutate({ doubleValidationAuDela: voulu })}
     >
-      <div role="radiogroup" aria-label={titre} className="inline-flex border border-border">
+      <div role="radiogroup" aria-label={titre} className={SEGMENTS}>
         {[false, true].map((v) => (
           <button
             key={String(v)}

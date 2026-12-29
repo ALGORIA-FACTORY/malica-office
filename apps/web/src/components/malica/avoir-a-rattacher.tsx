@@ -14,6 +14,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { Aide } from "@/components/malica/aide";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { montant } from "@/lib/lisible";
@@ -34,13 +35,9 @@ export function AvoirARattacher({
   const { t, locale } = useI18n();
   const [choisie, setChoisie] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
-  // Refusé faute de facture, ou écrit sans elle en solde provisoire (13 décembre 2026) : le
-  // lien reste à poser dans les deux cas.
-  const aRattacher =
-    proposition !== undefined &&
-    (proposition.ok
-      ? proposition.avoir !== undefined && proposition.avoir.facture === null
-      : proposition.raisonCode === "facture_d_origine");
+  // Refusé faute de facture ou pour une autre raison (un cours à saisir), ou écrit sans elle en
+  // solde provisoire : tant que sa facture manque, le lien reste à poser.
+  const aRattacher = proposition?.avoir !== undefined && proposition.avoir.facture === null;
   const factures = useQuery({
     queryKey: ["factures-a-rattacher", pieceId],
     queryFn: () => office().office.facturesARattacher(pieceId),
@@ -69,7 +66,9 @@ export function AvoirARattacher({
           paragraphes={[{ texte: t("cab.avoir.aide") }, { texte: t(`cab.avoir.manque.${manque}`) }]}
         />
       </p>
-      {factures.isSuccess && liste.length === 0 ? (
+      {factures.isError ? (
+        <LectureEnEchec lectures={[factures]} ou={OU} />
+      ) : factures.isSuccess && liste.length === 0 ? (
         <p className="text-[13px] text-muted-foreground">{t("cab.avoir.aucune")}</p>
       ) : (
         <div className="grid grid-cols-2 gap-2.5" role="group" aria-labelledby="avoir-a-rattacher">
@@ -87,6 +86,7 @@ export function AvoirARattacher({
                   date: f.date ?? "—",
                   emetteur: f.emetteur ?? "—",
                   ttc: f.ttc ? montant(f.ttc, locale) : "—",
+                  devise: f.devise,
                 })}
               </option>
             ))}

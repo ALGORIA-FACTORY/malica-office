@@ -56,6 +56,7 @@ import { Route as AuthenticatedCabinetStocksRouteImport } from './routes/_authen
 import { Route as AuthenticatedCabinetTiersRouteImport } from './routes/_authenticated/cabinet.tiers'
 import { Route as AuthenticatedPmeIndexRouteImport } from './routes/_authenticated/pme.index'
 import { Route as AuthenticatedPmeALireRouteImport } from './routes/_authenticated/pme.a-lire'
+import { Route as AuthenticatedPmeAbonnementRouteImport } from './routes/_authenticated/pme.abonnement'
 import { Route as AuthenticatedPmeBienvenueRouteImport } from './routes/_authenticated/pme.bienvenue'
 import { Route as AuthenticatedPmeBoutonPlusRouteImport } from './routes/_authenticated/pme.bouton-plus'
 import { Route as AuthenticatedPmeCapturerRouteImport } from './routes/_authenticated/pme.capturer'
@@ -352,6 +353,12 @@ const AuthenticatedPmeALireRoute = AuthenticatedPmeALireRouteImport.update({
   path: '/a-lire',
   getParentRoute: () => AuthenticatedPmeRoute,
 } as any)
+const AuthenticatedPmeAbonnementRoute =
+  AuthenticatedPmeAbonnementRouteImport.update({
+    id: '/abonnement',
+    path: '/abonnement',
+    getParentRoute: () => AuthenticatedPmeRoute,
+  } as any)
 const AuthenticatedPmeBienvenueRoute =
   AuthenticatedPmeBienvenueRouteImport.update({
     id: '/bienvenue',
@@ -568,6 +575,7 @@ export interface FileRoutesByFullPath {
   '/cabinet/stocks': typeof AuthenticatedCabinetStocksRoute
   '/cabinet/tiers': typeof AuthenticatedCabinetTiersRoute
   '/pme/a-lire': typeof AuthenticatedPmeALireRoute
+  '/pme/abonnement': typeof AuthenticatedPmeAbonnementRoute
   '/pme/bienvenue': typeof AuthenticatedPmeBienvenueRoute
   '/pme/bouton-plus': typeof AuthenticatedPmeBoutonPlusRoute
   '/pme/capturer': typeof AuthenticatedPmeCapturerRoute
@@ -643,6 +651,7 @@ export interface FileRoutesByTo {
   '/cabinet/stocks': typeof AuthenticatedCabinetStocksRoute
   '/cabinet/tiers': typeof AuthenticatedCabinetTiersRoute
   '/pme/a-lire': typeof AuthenticatedPmeALireRoute
+  '/pme/abonnement': typeof AuthenticatedPmeAbonnementRoute
   '/pme/bienvenue': typeof AuthenticatedPmeBienvenueRoute
   '/pme/bouton-plus': typeof AuthenticatedPmeBoutonPlusRoute
   '/pme/capturer': typeof AuthenticatedPmeCapturerRoute
@@ -723,6 +732,7 @@ export interface FileRoutesById {
   '/_authenticated/cabinet/stocks': typeof AuthenticatedCabinetStocksRoute
   '/_authenticated/cabinet/tiers': typeof AuthenticatedCabinetTiersRoute
   '/_authenticated/pme/a-lire': typeof AuthenticatedPmeALireRoute
+  '/_authenticated/pme/abonnement': typeof AuthenticatedPmeAbonnementRoute
   '/_authenticated/pme/bienvenue': typeof AuthenticatedPmeBienvenueRoute
   '/_authenticated/pme/bouton-plus': typeof AuthenticatedPmeBoutonPlusRoute
   '/_authenticated/pme/capturer': typeof AuthenticatedPmeCapturerRoute
@@ -803,6 +813,7 @@ export interface FileRouteTypes {
     | '/cabinet/stocks'
     | '/cabinet/tiers'
     | '/pme/a-lire'
+    | '/pme/abonnement'
     | '/pme/bienvenue'
     | '/pme/bouton-plus'
     | '/pme/capturer'
@@ -878,6 +889,7 @@ export interface FileRouteTypes {
     | '/cabinet/stocks'
     | '/cabinet/tiers'
     | '/pme/a-lire'
+    | '/pme/abonnement'
     | '/pme/bienvenue'
     | '/pme/bouton-plus'
     | '/pme/capturer'
@@ -957,6 +969,7 @@ export interface FileRouteTypes {
     | '/_authenticated/cabinet/stocks'
     | '/_authenticated/cabinet/tiers'
     | '/_authenticated/pme/a-lire'
+    | '/_authenticated/pme/abonnement'
     | '/_authenticated/pme/bienvenue'
     | '/_authenticated/pme/bouton-plus'
     | '/_authenticated/pme/capturer'
@@ -1332,6 +1345,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPmeALireRouteImport
       parentRoute: typeof AuthenticatedPmeRoute
     }
+    '/_authenticated/pme/abonnement': {
+      id: '/_authenticated/pme/abonnement'
+      path: '/abonnement'
+      fullPath: '/pme/abonnement'
+      preLoaderRoute: typeof AuthenticatedPmeAbonnementRouteImport
+      parentRoute: typeof AuthenticatedPmeRoute
+    }
     '/_authenticated/pme/bienvenue': {
       id: '/_authenticated/pme/bienvenue'
       path: '/bienvenue'
@@ -1638,6 +1658,7 @@ const AuthenticatedCabinetRouteWithChildren =
 
 interface AuthenticatedPmeRouteChildren {
   AuthenticatedPmeALireRoute: typeof AuthenticatedPmeALireRoute
+  AuthenticatedPmeAbonnementRoute: typeof AuthenticatedPmeAbonnementRoute
   AuthenticatedPmeBienvenueRoute: typeof AuthenticatedPmeBienvenueRoute
   AuthenticatedPmeBoutonPlusRoute: typeof AuthenticatedPmeBoutonPlusRoute
   AuthenticatedPmeCapturerRoute: typeof AuthenticatedPmeCapturerRoute
@@ -1663,6 +1684,7 @@ interface AuthenticatedPmeRouteChildren {
 
 const AuthenticatedPmeRouteChildren: AuthenticatedPmeRouteChildren = {
   AuthenticatedPmeALireRoute: AuthenticatedPmeALireRoute,
+  AuthenticatedPmeAbonnementRoute: AuthenticatedPmeAbonnementRoute,
   AuthenticatedPmeBienvenueRoute: AuthenticatedPmeBienvenueRoute,
   AuthenticatedPmeBoutonPlusRoute: AuthenticatedPmeBoutonPlusRoute,
   AuthenticatedPmeCapturerRoute: AuthenticatedPmeCapturerRoute,

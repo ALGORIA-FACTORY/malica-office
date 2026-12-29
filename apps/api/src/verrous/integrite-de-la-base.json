@@ -43,10 +43,12 @@
     "document_type": "select code from ref.document_types",
     "dossier": "select code from ref.dossiers",
     "export_bibliotheque": "select code from ref.mentions_d_export",
+    "fait_d_activite": "select code from ref.faits_d_activite",
     "famille_bancaire": "select code from ref.familles_bancaires",
     "fiscal_charge": "select code from ref.fiscal_charges",
     "fiscal_obligation": "select code from ref.fiscal_obligations",
     "fiscal_obligation_court": "select code from ref.fiscal_obligations where document_type is not null",
+    "groupe_de_regles": "select code from ref.groupes_de_regles",
     "immo_categorie": "select code from ref.immo_categories",
     "journal": "select code from ref.journals",
     "justificatif_du_moyen": "select code from ref.payment_means where role_achat is not null",
@@ -55,6 +57,8 @@
     "logiciel_comptable": "select code from ref.logiciels_comptables",
     "mention": "select code from ref.mentions",
     "mention_d_impression": "select code from ref.mentions_d_impression",
+    "motif_tva_non_deductible": "select code from ref.motifs_de_tva_non_deductible",
+    "motif_tva_non_deductible_aide": "select code from ref.motifs_de_tva_non_deductible where code = 'PIECE_NON_CONFORME'",
     "moyen_en_ligne": "select code from facturation.moyens_paiement",
     "moyen_paiement": "select code from ref.payment_means",
     "moyen_paiement_par": "select code from ref.payment_means where role_achat is not null",
@@ -68,6 +72,7 @@
     "paiement_motif_annulation": "select code from ref.paiement_motifs_annulation",
     "prestataire_paiement": "select code from facturation.prestataires_paiement",
     "qualification_timbre_avoir": "select code from ref.qualifications_du_timbre_d_avoir",
+    "recette_du_prorata": "select code from ref.recettes_du_prorata",
     "reglage_comptable": "select code from ref.reglages_comptables",
     "reglage_comptable_option": "select reglage || ':' || code from ref.reglages_comptables_options",
     "reglage_sujet": "select code from ref.reglages_comptables_sujets",
@@ -81,7 +86,8 @@
     "stock_categorie": "select code from ref.stock_categories",
     "tva_declaration_ligne": "select code from ref.tva_declaration_lignes",
     "tva_nature": "select code from ref.tva_natures",
-    "tva_rate": "select code from ref.tva_rates"
+    "tva_rate": "select code from ref.tva_rates",
+    "usage_du_vehicule": "select code from ref.usages_du_vehicule"
   },
   "cles_de_refus_composees": {
     "refus.ecriture.": "office.ts lève refus.ecriture.<défaut> de controlerLaSaisie (@malica/socle/ecriture-saisie) ; l'écran le dit de même.",
@@ -148,7 +154,8 @@
     "plateforme.reclamation_messages": "Ni fonction, ni vue, ni code ne la lit. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
     "plateforme.reclamations_v": "Seule une épreuve d'isolation la lit. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
     "public.memberships_v": "Seul un test la lit. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
-    "public.reglages_cabinet_v": "Seul le test du registre la nomme. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table."
+    "public.reglages_cabinet_v": "Seul le test du registre la nomme. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
+    "socle.compteurs_d_ecritures": "Le compteur des numéros d'écriture : le déclencheur d'inscription l'avance et lit le numéro dans le même ordre (`returning`), sous verrou."
   },
   "cascades_sans_index": {},
   "lecteurs_du_parametrage": {
@@ -264,7 +271,8 @@
         "compte 707": 4,
         "compte 705": 2,
         "journal ACH": 19,
-        "journal VEN": 6
+        "journal VEN": 6,
+        "compte 394": 2
       }
     }
   },

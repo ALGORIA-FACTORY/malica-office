@@ -19,6 +19,7 @@ import {
   monterLeMondeDesNotes,
   refusDuGeste,
   rpc,
+  sceller,
   type MondeDesNotes,
 } from "./notes-d-honoraires-d-essai.ts";
 import { personnesDEssai } from "./personne-d-essai.ts";
@@ -101,12 +102,6 @@ const deposer = (db: pg.PoolClient, m: MondeDesNotes, reste: Record<string, unkn
     },
   ]);
 
-const sceller = (db: pg.PoolClient, piece: string) =>
-  db.query("select public.capture_sceller_empreinte($1, $2)", [
-    piece,
-    piece.replaceAll("-", "").padEnd(64, "0"),
-  ]);
-
 describe("une déclaration se dépose avec son PDF", { skip: !pool }, () => {
   after(async () => {
     await pool?.end();
@@ -164,7 +159,7 @@ describe("une déclaration se dépose avec son PDF", { skip: !pool }, () => {
         return pieces.find((p) => p.id === pieceId)?.declaration;
       };
       const nommee = { periode: tva.period, mois: tva.period, grille: "declaration_mensuelle" };
-      assert.deepEqual(await chezLaSociete(), { ...nommee, recue: false }, "pas encore déposée");
+      assert.equal(await chezLaSociete(), undefined, "sans son PDF, elle ne se montre pas");
       await enPersonne(db, m.expert);
       assert.equal(
         await refus(() => marquer(tva.id)),
@@ -323,11 +318,10 @@ describe("une déclaration se dépose avec son PDF", { skip: !pool }, () => {
       await enPersonne(db, m.expert);
       const { pieceId } = await deposer(db, m, { echeanceId: tva.id });
       await sceller(db, pieceId);
-      await db.query("reset role");
-      await db.query(
-        "update identity.fiches_fiscales set mode_depot = 'papier' where tenant_id = $1",
-        [m.client],
-      );
+      // Une fiche ne se réécrit pas (R7) : la nouvelle ne change que ce qu'elle dit.
+      await rpc(db, "identite", "etablirFiche", [
+        { tenantId: m.client, modeDepot: "papier", source: "saisie" },
+      ]);
       const apres = await calendrier(db, m);
       const de = (famille: string) =>
         apres

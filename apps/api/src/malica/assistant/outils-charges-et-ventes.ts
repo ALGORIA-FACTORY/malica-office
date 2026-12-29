@@ -168,6 +168,8 @@ async function chargesParFamille(ctx: ContexteDesOutils, brut: unknown): Promise
       ? deLaFamille
       : articles.filter((a) => porte(a.designation));
   const rendu = somme(choisis);
+  // Dit seulement quand c'est vrai : un montant du total y entre en moins.
+  const avoirRetranche = choisis.some((a) => a.totalHt?.startsWith("-"));
   const pourCent = (part: string) =>
     new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 }).format(Number(part) * 100);
   const enClair =
@@ -183,7 +185,7 @@ async function chargesParFamille(ctx: ContexteDesOutils, brut: unknown): Promise
         `malica:charges:${du}:${au}${mot ? `:${mot}` : ""}`,
         "pme.assistant.source.charges",
         [
-          `Charges de ${enClair} (${du} à ${au})${mot ? `, « ${lu.data.famille} »` : ""}, sommées par le moteur de Malica, en ${ctx.organisation.currency} HORS TAXES. Avoirs déjà retranchés ; ventes et pièces en double exclues.`,
+          `Charges de ${enClair} (${du} à ${au})${mot ? `, « ${lu.data.famille} »` : ""}, sommées par le moteur de Malica, en ${ctx.organisation.currency} HORS TAXES. ${avoirRetranche ? "Avoirs déjà retranchés ; ventes" : "Ventes"} et pièces en double exclues.`,
           perimetreDesPieces(regard),
           mot !== "" &&
             deLaFamille.length === 0 &&

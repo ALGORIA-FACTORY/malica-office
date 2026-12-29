@@ -16,17 +16,27 @@
  * greffon d'Android retire l'ancienne avant de renommer : coupé là, il ne reste
  * que le `.tmp`, entier, et c'est lui qu'on lit.
  *
+ * La fiche porte aussi ce qui reste à envoyer, en requêtes prêtes : l'appareil
+ * les fait partir quand l'application est fermée (`FileDEnvoi.java`). Il ne
+ * touche jamais la fiche ; il note où il en est dans `<cle>.avance`, et la fiche
+ * le reprend à la lecture. Toute écriture d'ici le rend caduc.
+ *
  * Une photo sans fiche lisible n'est jamais effacée d'office : c'est peut-être
  * le seul exemplaire. Un retrait efface donc les octets en premier.
  */
 import { enSerie } from "@/lib/en-serie";
 
 import type { DepotDeFile } from "./depot";
-import type { ElementDeFile } from "./file";
+import type { Etape } from "./envoi";
+import { avancePar, type Avance, type ElementDeFile } from "./file";
 
 const DOSSIER = "file-d-attente";
 const FICHE = ".json";
 const FICHE_PROVISOIRE = ".json.tmp";
+const AVANCE = ".avance";
+
+/** La fiche sur l'appareil : l'élément, et ce qui reste à envoyer de lui. */
+type Fiche = ElementDeFile & { envoi?: Etape[] };
 
 async function greffon() {
   const { Filesystem, Directory, Encoding } = await import("@capacitor/filesystem");
@@ -52,10 +62,17 @@ function depuisBase64(base64: string, type: string): Blob {
   return new Blob([octets], { type });
 }
 
-export function creerDepotFichiers(): DepotDeFile {
+export function creerDepotFichiers(options: {
+  /** Ce qui reste à envoyer d'un élément. */
+  requetesRestantes: (e: ElementDeFile) => Etape[];
+  /** Un élément vient d'être rangé avec un reste à envoyer. */
+  surRangement: () => void;
+}): DepotDeFile {
   let pret: Promise<void> | null = null;
   // Deux écritures de la même fiche partageraient le même fichier provisoire.
   const aLEcriture = enSerie();
+  /** Les éléments dont l'appareil a noté l'avance : la plupart n'en ont jamais. */
+  const avances = new Set<string>();
 
   async function preparer(): Promise<void> {
     if (!pret) {
@@ -69,7 +86,7 @@ export function creerDepotFichiers(): DepotDeFile {
     return pret;
   }
 
-  async function lireMeta(nom: string): Promise<ElementDeFile | null> {
+  async function lireJson<T>(nom: string): Promise<T | null> {
     const { Filesystem, Directory, Encoding } = await greffon();
     try {
       const { data } = await Filesystem.readFile({
@@ -77,19 +94,21 @@ export function creerDepotFichiers(): DepotDeFile {
         directory: Directory.Data,
         encoding: Encoding.UTF8,
       });
-      return JSON.parse(String(data)) as ElementDeFile;
+      return JSON.parse(String(data)) as T;
     } catch {
       return null;
     }
   }
 
   /** La fiche, ou la provisoire ; puis la fiche encore, si elle vient d'être remplacée. */
-  async function lireFiche(cle: string): Promise<ElementDeFile | null> {
-    return (
-      (await lireMeta(cle + FICHE)) ??
-      (await lireMeta(cle + FICHE_PROVISOIRE)) ??
-      (await lireMeta(cle + FICHE))
-    );
+  async function lireFiche(cle: string, avancee = true): Promise<ElementDeFile | null> {
+    const fiche =
+      (await lireJson<Fiche>(cle + FICHE)) ??
+      (await lireJson<Fiche>(cle + FICHE_PROVISOIRE)) ??
+      (await lireJson<Fiche>(cle + FICHE));
+    if (!fiche) return null;
+    const { envoi: _envoi, ...element } = fiche;
+    return avancee ? avancePar(element, await lireJson<Avance>(cle + AVANCE)) : element;
   }
 
   async function effacer(nom: string): Promise<void> {
@@ -102,11 +121,12 @@ export function creerDepotFichiers(): DepotDeFile {
 
   async function ecrireLaFiche(element: ElementDeFile): Promise<void> {
     const { Filesystem, Directory, Encoding } = await greffon();
+    const envoi = options.requetesRestantes(element);
     const provisoire = `${DOSSIER}/${element.cle}${FICHE_PROVISOIRE}`;
     await Filesystem.writeFile({
       path: provisoire,
       directory: Directory.Data,
-      data: JSON.stringify(element),
+      data: JSON.stringify({ ...element, envoi } satisfies Fiche),
       encoding: Encoding.UTF8,
     });
     await Filesystem.rename({
@@ -114,6 +134,8 @@ export function creerDepotFichiers(): DepotDeFile {
       to: `${DOSSIER}/${element.cle}${FICHE}`,
       directory: Directory.Data,
     });
+    if (avances.delete(element.cle)) await effacer(element.cle + AVANCE);
+    if (envoi.length > 0) options.surRangement();
   }
 
   return {
@@ -127,7 +149,11 @@ export function creerDepotFichiers(): DepotDeFile {
           return extension ? [name.slice(0, -extension.length)] : [];
         }),
       );
-      const metas = await Promise.all([...cles].map(lireFiche));
+      avances.clear();
+      for (const { name } of files) {
+        if (name.endsWith(AVANCE)) avances.add(name.slice(0, -AVANCE.length));
+      }
+      const metas = await Promise.all([...cles].map((cle) => lireFiche(cle, avances.has(cle))));
       return metas.filter((m): m is ElementDeFile => m !== null);
     },
 
@@ -174,7 +200,8 @@ export function creerDepotFichiers(): DepotDeFile {
     supprimer: (cle) =>
       aLEcriture(async () => {
         await preparer();
-        for (const extension of [".pdf", FICHE_PROVISOIRE, FICHE]) await effacer(cle + extension);
+        for (const extension of [".pdf", FICHE_PROVISOIRE, FICHE, AVANCE])
+          await effacer(cle + extension);
       }),
 
     async tailleTotale() {
