@@ -197,6 +197,7 @@ async function saisirAuNomDuDossier(
     taux: string;
     unite: number;
     derogation: DerogationDeCours | null;
+    tauxConfirme: string | null;
   },
 ): Promise<void> {
   await db.query(
@@ -205,7 +206,7 @@ async function saisirAuNomDuDossier(
                          where g.pme_org_id = $1 and g.status = 'actif'
                            and g.cabinet_org_id in (select app.member_orgs())
                          order by g.cabinet_org_id limit 1), $1),
-              $2, $3, $4::date, $5, $6, $7, $8, $9)`,
+              $2, $3, $4::date, $5, $6, $7, $8, $9, $10)`,
     [
       c.dossier,
       c.devise,
@@ -216,6 +217,7 @@ async function saisirAuNomDuDossier(
       c.source,
       c.derogation?.motif ?? null,
       c.derogation?.portee === "dossier" ? c.dossier : null,
+      c.tauxConfirme,
     ],
   );
 }
@@ -399,6 +401,12 @@ const COURS = z.object({
     .int()
     .positive()
     .refine((u) => /^10*$/.test(String(u))),
+  /** Le taux retapé, quand la base demande de le confirmer. */
+  tauxConfirme: z
+    .string()
+    .regex(/^\d+(\.\d+)?$/)
+    .nullable()
+    .optional(),
 });
 const SAISIE_DE_COURS = COURS.extend({
   orgId: z.string().uuid(),
@@ -851,8 +859,10 @@ export const office = {
     taux: string,
     unite: number,
     derogation?: DerogationDeCours | null,
+    tauxConfirme?: string | null,
   ): Promise<PropositionDePiece> {
-    if (!COURS.safeParse({ taux, unite }).success) throw refusMetier("refus.cours.invalide");
+    if (!COURS.safeParse({ taux, unite, tauxConfirme }).success)
+      throw refusMetier("refus.cours.invalide");
     const d = DEROGATION.safeParse(derogation);
     if (!d.success) throw refusMetier("refus.cours.invalide");
     if (await ecritureVivante(db, pieceId)) throw refusMetier("refus.cours.ecriture_vivante");
@@ -885,6 +895,7 @@ export const office = {
       taux,
       unite,
       derogation: d.data ?? null,
+      tauxConfirme: tauxConfirme ?? null,
     });
     await rejugerLaPiece(db, pieceId);
     return office.propositionDePiece(db, pieceId);
@@ -1036,13 +1047,14 @@ export const office = {
       source: string;
       motif?: string | null;
       dossierId?: string | null;
+      tauxConfirme?: string | null;
     },
   ): Promise<string> {
     const lu = SAISIE_DE_COURS.safeParse(brut);
     if (!lu.success) throw refusMetier("refus.cours.invalide");
     const c = lu.data;
     const { rows } = await db.query<{ id: string }>(
-      `select public.cours_de_change_saisir($1, $2, $3, $4::date, $5, $6, $7, $8, $9) as id`,
+      `select public.cours_de_change_saisir($1, $2, $3, $4::date, $5, $6, $7, $8, $9, $10) as id`,
       [
         c.orgId,
         c.devise,
@@ -1053,6 +1065,7 @@ export const office = {
         c.source,
         c.motif ?? null,
         c.dossierId ?? null,
+        c.tauxConfirme ?? null,
       ],
     );
     return rows[0]!.id;
@@ -1286,8 +1299,12 @@ export const office = {
     taux: string,
     unite: number,
     derogation?: DerogationDeCours | null,
+    tauxConfirme?: string | null,
   ) {
-    if (!ID.safeParse(paiementId).success || !COURS.safeParse({ taux, unite }).success)
+    if (
+      !ID.safeParse(paiementId).success ||
+      !COURS.safeParse({ taux, unite, tauxConfirme }).success
+    )
       throw refusMetier("refus.cours.invalide");
     const d = DEROGATION.safeParse(derogation);
     if (!d.success) throw refusMetier("refus.cours.invalide");
@@ -1320,6 +1337,7 @@ export const office = {
       taux,
       unite,
       derogation: d.data ?? null,
+      tauxConfirme: tauxConfirme ?? null,
     });
     return office.propositionDeReglement(db, paiementId);
   },
@@ -1336,9 +1354,10 @@ export const office = {
     taux: string,
     unite: number,
     derogation?: DerogationDeCours | null,
+    tauxConfirme?: string | null,
   ) {
     const d = DEROGATION.safeParse(derogation);
-    if (!COURS.safeParse({ taux, unite }).success || !d.success)
+    if (!COURS.safeParse({ taux, unite, tauxConfirme }).success || !d.success)
       throw refusMetier("refus.cours.invalide");
     const r = await reevaluationDeLaPiece(db, pieceId);
     const source = r?.coursASaisir?.source ?? r?.cours?.source;
@@ -1353,6 +1372,7 @@ export const office = {
       taux,
       unite,
       derogation: d.data ?? null,
+      tauxConfirme: tauxConfirme ?? null,
     });
     return reevaluationDeLaPiece(db, pieceId);
   },

@@ -25,7 +25,8 @@ import type {
 } from "@malica/socle/ports/repositories";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { lireUnRefus } from "@malica/socle/refus-a-dire";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { Aide } from "@/components/malica/aide";
 import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
@@ -43,7 +44,13 @@ export interface CoursAEnregistrer {
   taux: string;
   unite: number;
   derogation: DerogationDeCours | null;
+  /** Le taux retapé, quand la base l'a demandé. */
+  tauxConfirme?: string;
 }
+
+/** Les refus qui se lèvent en retapant le taux ; un écart demande aussi un motif. */
+const ECART = "refus.cours.ecart_a_confirmer";
+const A_RETAPER = ["refus.cours.a_retaper", "refus.cours.confirmation_differente", ECART];
 
 /**
  * Le formulaire d'un cours : le taux, pour une unité de la devise, et le
@@ -51,7 +58,8 @@ export interface CoursAEnregistrer {
  * valoir ici (ce dossier n'existe que depuis une pièce) ; `motifExige` : une
  * correction dit toujours pourquoi. `faitLe` : l'instant du dernier cours
  * enregistré, que le bouton confirme lui-même ; depuis la pièce, le formulaire
- * se referme sur le cours appliqué, qui le dit mieux qu'une coche.
+ * se referme sur le cours appliqué, qui le dit mieux qu'une coche. `refus` : ce que
+ * la base a répondu au dernier essai ; quand elle doute du taux, il se retape ici.
  */
 export function FormulaireDuCours({
   devise,
@@ -60,6 +68,7 @@ export function FormulaireDuCours({
   portees,
   motifExige = false,
   faitLe = 0,
+  refus = null,
   onEnregistrer,
 }: {
   devise: string;
@@ -68,6 +77,7 @@ export function FormulaireDuCours({
   portees: ReadonlyArray<DerogationDeCours["portee"]>;
   motifExige?: boolean;
   faitLe?: number;
+  refus?: unknown;
   onEnregistrer: (c: CoursAEnregistrer) => void;
 }) {
   const { t } = useI18n();
@@ -75,9 +85,27 @@ export function FormulaireDuCours({
   const [unite, setUnite] = useState("1");
   const [motif, setMotif] = useState("");
   const [portee, setPortee] = useState<DerogationDeCours["portee"]>(portees[0] ?? "cabinet");
+  const [retape, setRetape] = useState("");
   const cours = coursSaisi(taux, unite);
+  const cle = refus instanceof Error ? lireUnRefus(refus.message).cle : null;
+  // Une fois demandée, la seconde frappe reste offerte tant que ce cours n'est pas enregistré.
+  const [aRetaper, setARetaper] = useState(false);
+  const [motifDemande, setMotifDemande] = useState(false);
+  useEffect(() => {
+    if (cle !== null && A_RETAPER.includes(cle)) setARetaper(true);
+    if (cle === ECART) setMotifDemande(true);
+  }, [cle]);
+  useEffect(() => {
+    if (faitLe === 0) return;
+    setARetaper(false);
+    setMotifDemande(false);
+    setRetape("");
+  }, [faitLe]);
+  const confirme = aRetaper ? coursSaisi(retape, unite) : null;
+  const motifRequis = motifExige || motifDemande;
   const motifEcrit = motif.trim();
-  const pret = cours !== null && (!motifExige || motifEcrit.length > 0);
+  const pret =
+    cours !== null && (!motifRequis || motifEcrit.length > 0) && (!aRetaper || confirme !== null);
   return (
     <form
       className="grid grid-cols-2 gap-2.5"
@@ -87,6 +115,7 @@ export function FormulaireDuCours({
           onEnregistrer({
             ...cours,
             derogation: motifEcrit ? { motif: motifEcrit, portee } : null,
+            ...(confirme ? { tauxConfirme: confirme.taux } : {}),
           });
       }}
     >
@@ -114,12 +143,27 @@ export function FormulaireDuCours({
           className="num h-[48px] border border-border bg-background px-2 text-end text-[14px] font-normal text-foreground"
         />
       </label>
+      {aRetaper ? (
+        <label className="col-span-2 flex flex-col gap-1 text-[11px] font-semibold text-muted-foreground">
+          {t("cab.cours.retaper")}
+          <input
+            type="text"
+            inputMode="decimal"
+            dir="ltr"
+            required
+            autoComplete="off"
+            value={retape}
+            onChange={(e) => setRetape(e.target.value)}
+            className="num h-[48px] border border-border bg-background px-2 text-end text-[14px] font-normal text-foreground"
+          />
+        </label>
+      ) : null}
       <label className="col-span-2 flex flex-col gap-1 text-[11px] font-semibold text-muted-foreground">
-        {motifExige ? t("cab.cours.motif.exige") : t("cab.cours.motif")}
+        {motifRequis ? t("cab.cours.motif.exige") : t("cab.cours.motif")}
         <input
           type="text"
           dir="auto"
-          required={motifExige}
+          required={motifRequis}
           value={motif}
           onChange={(e) => setMotif(e.target.value)}
           className="h-[48px] border border-border bg-background px-2 text-[14px] font-normal text-foreground"
@@ -153,6 +197,13 @@ export function FormulaireDuCours({
       />
     </form>
   );
+}
+
+/** Ce qui part à la base, dans l'ordre de ses trois gestes ; la seconde frappe, si elle a eu lieu. */
+function argumentsDuCours(
+  c: CoursAEnregistrer,
+): [string, number, DerogationDeCours | null, ...string[]] {
+  return [c.taux, c.unite, c.derogation, ...(c.tauxConfirme ? [c.tauxConfirme] : [])];
 }
 
 /** Un cours appliqué : ce qu'il vaut, d'où il vient. */
@@ -198,7 +249,7 @@ export function CoursDeLaPiece({
           : null
       }
       onSaisir={async (c) => {
-        await office().office.saisirLeCoursDeLaPiece(pieceId, c.taux, c.unite, c.derogation);
+        await office().office.saisirLeCoursDeLaPiece(pieceId, ...argumentsDuCours(c));
         await onRejugee();
       }}
     />
@@ -242,7 +293,7 @@ export function CoursDuReglement({
         ) : null
       }
       onSaisir={async (c) => {
-        await office().office.saisirLeCoursDuReglement(paiementId, c.taux, c.unite, c.derogation);
+        await office().office.saisirLeCoursDuReglement(paiementId, ...argumentsDuCours(c));
         await onRelu();
       }}
     />
@@ -267,7 +318,7 @@ export function CoursDeCloture({
       // Une écriture inscrite porte son cours : il ne se corrige plus ici.
       corrigeable={!r.ecritureId}
       onSaisir={async (c) => {
-        await office().office.saisirLeCoursDeCloture(pieceId, c.taux, c.unite, c.derogation);
+        await office().office.saisirLeCoursDeCloture(pieceId, ...argumentsDuCours(c));
         await onRelu();
       }}
     />
@@ -369,6 +420,7 @@ function CarteDuCours({
           portees={["dossier", "cabinet"]}
           // Un cours appliqué se corrige : la correction dit pourquoi.
           motifExige={!aSaisir}
+          refus={saisir.error}
           onEnregistrer={(c) => saisir.mutate(c)}
         />
       ) : null}
