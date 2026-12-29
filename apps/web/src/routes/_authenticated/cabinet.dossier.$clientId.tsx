@@ -24,6 +24,7 @@ import { ArreterLaDeclaration } from "@/components/malica/arreter-la-declaration
 import { ArreterLaRegleDeChange } from "@/components/malica/arreter-la-regle-de-change";
 import { DocumentsDeposes } from "@/components/malica/documents-deposes";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { PiecesAReevaluer } from "@/components/malica/reevaluation-a-la-cloture";
 import { EtatDuLivre, type TonDuLivre } from "@/components/malica/page-de-livre";
 import { TvaMoisParMois } from "@/components/malica/tva-mois-par-mois";
@@ -180,7 +181,7 @@ function CabinetClient() {
         baseline: q.baseline,
         deviationRatio: q.deviationRatio,
         thresholdCode: q.thresholdCode,
-        packVersionId: packQuestions.data?.id ?? "",
+        packVersionId: packQuestions.data!.id,
         answer: reponse,
       }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["cab-questions", clientId] }),
@@ -416,11 +417,20 @@ function CabinetClient() {
               <EtatDuLivre ton="am">{String(questionsOuvertes)}</EtatDuLivre>
             ) : null}
           </header>
-          {(questions.data ?? []).length === 0 ? (
+          <LectureEnEchec lectures={[questions, packQuestions]} ou={OU} />
+          {/* Une réponse se range sous le pack du dossier : sans pack, elle ne part pas. */}
+          {packQuestions.data === null && questionsOuvertes > 0 ? (
+            <p className="cb-note">{t("pack.none")}</p>
+          ) : null}
+          {!questions.data ? (
+            questions.isError ? null : (
+              <p className="cb-note">{t("common.loading")}</p>
+            )
+          ) : questions.data.length === 0 ? (
             <p className="cb-note">{t("cab.dos.questions.vide")}</p>
           ) : (
             <ul className="cb-dos-questions">
-              {(questions.data ?? []).map((q) => (
+              {questions.data.map((q) => (
                 <li key={q.id}>
                   <p>
                     {t("cab.dos.questions.ligne", {
@@ -447,7 +457,7 @@ function CabinetClient() {
                           key={reponse}
                           type="button"
                           className="cb-puce"
-                          disabled={repondreQuestion.isPending}
+                          disabled={repondreQuestion.isPending || !packQuestions.data}
                           onClick={() => repondreQuestion.mutate({ q, reponse })}
                         >
                           {t(`cab.dos.questions.${reponse}`)}
@@ -455,6 +465,11 @@ function CabinetClient() {
                       ))}
                     </div>
                   )}
+                  {repondreQuestion.isError && repondreQuestion.variables.q.id === q.id ? (
+                    <p role="alert" className="cb-fen-alerte">
+                      {texteDeLErreur(repondreQuestion.error, OU, t("common.error"))}
+                    </p>
+                  ) : null}
                 </li>
               ))}
             </ul>
