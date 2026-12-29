@@ -4322,6 +4322,8 @@ export interface MontantsDeTva {
   deductible: string;
   /** Le crédit repris du mois précédent. */
   credit: string;
+  /** La TVA retenue à un fournisseur étranger, déposée en plus ; absente : aucune. */
+  tvaRetenue?: string;
   /** Pourquoi le déposé s'écarte du calcul ; exigé dès qu'il s'en écarte. */
   motif?: string | null;
   /** Le jour du dépôt chez l'administration (`AAAA-MM-JJ`). */
@@ -4343,6 +4345,8 @@ export interface DeclarationDeTva {
   creditAnterieur: string;
   aPayer: string;
   creditReporte: string;
+  /** La TVA retenue à un fournisseur étranger, déposée en plus ; absente d'un serveur d'avant. */
+  tvaRetenue?: string;
   motif: string | null;
   deposeeLe: string;
   parNom: string | null;
@@ -4384,6 +4388,8 @@ export interface TvaADeclarer {
   credit: string | null;
   /** La TVA retenue au règlement d'un fournisseur non établi, due en plus ; nulle : aucune. */
   tvaRetenue: string | null;
+  /** Ce qui s'en déduit, déjà compté dans `deductible` ; nulle ou absente : rien. */
+  tvaRetenueDeduite?: string | null;
   /** Les pièces prises dans ce mois. */
   pieces: string[];
   aCocher: PieceACocher[];

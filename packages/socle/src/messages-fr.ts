@@ -3303,6 +3303,11 @@ export const fr = {
   "cab.tva.credit": "Crédit du mois précédent",
   "cab.tva.aPayer": "TVA à payer",
   "cab.tva.aReporter": "Crédit à reporter",
+  "cab.tva.dontRetenue": "dont TVA retenue à un fournisseur étranger : {montant}",
+  "cab.tva.totalAVerser": "Total TVA et TVA retenue à verser",
+  "cab.tva.autresImpots":
+    "Le total du PDF peut aussi comprendre la retenue d’impôt, les taxes sur salaires, le timbre et la TCL.",
+  "cab.tva.certificatTej": "Établissez le certificat sur TEJ avant de déduire cette TVA.",
   "cab.tva.concordants": "Montants concordants",
   "cab.tva.ecart": "Le montant déposé diffère du calcul.",
   "cab.tva.creditInconnu":

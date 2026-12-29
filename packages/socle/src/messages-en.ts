@@ -3205,6 +3205,11 @@ export const en: Dict = {
   "cab.tva.credit": "Previous month's credit",
   "cab.tva.aPayer": "VAT to pay",
   "cab.tva.aReporter": "Credit to carry forward",
+  "cab.tva.dontRetenue": "including VAT withheld from a foreign supplier: {montant}",
+  "cab.tva.totalAVerser": "Total VAT and withheld VAT to pay",
+  "cab.tva.autresImpots":
+    "The PDF total may also include withholding tax, payroll taxes, stamp duty and the TCL.",
+  "cab.tva.certificatTej": "Issue the certificate on TEJ before deducting this VAT.",
   "cab.tva.concordants": "Amounts match",
   "cab.tva.ecart": "The filed amount differs from the calculation.",
   "cab.tva.creditInconnu":

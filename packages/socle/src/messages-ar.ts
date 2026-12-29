@@ -3374,6 +3374,11 @@ export const ar: DictArabe = {
   "cab.tva.credit": "رصيد الشهر السابق",
   "cab.tva.aPayer": "الأداء الواجب دفعه",
   "cab.tva.aReporter": "رصيد للترحيل",
+  "cab.tva.dontRetenue": "منها أداء مخصوم من مزود أجنبي: {montant}",
+  "cab.tva.totalAVerser": "مجموع الأداء والأداء المخصوم الواجب دفعه",
+  "cab.tva.autresImpots":
+    "قد يشمل مجموع ملف PDF أيضا الخصم من المورد والأداءات على الأجور والطابع الجبائي والمعلوم على المؤسسات.",
+  "cab.tva.certificatTej": "أصدر الشهادة على منصة TEJ قبل طرح هذا الأداء.",
   "cab.tva.concordants": "المبالغ متطابقة",
   "cab.tva.ecart": "يختلف المبلغ المودَع عن الحساب.",
   "cab.tva.creditInconnu": "لا تعرف مليكة التصريح السابق: أدخل الرصيد المكتوب في الملف، أو 0.",
