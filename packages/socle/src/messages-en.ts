@@ -6244,6 +6244,7 @@ export const en: Dict = {
   "pme.payer.indisponible": "Not available here",
   "pme.payer.securise": "Secure payment by {prestataire}",
   "pme.payer.rienARegler": "This payment is no longer due.",
+  "pme.payer.verifierANouveau": "Check again",
   "pme.payer.carteBientot": "Card payment coming soon.",
   "refus.paiement.moyen_indisponible": "This payment method is not available.",
   "refus.compte.adresse_non_confirmee":

@@ -6403,6 +6403,7 @@ export const fr = {
   "pme.payer.indisponible": "Indisponible ici",
   "pme.payer.securise": "Paiement sécurisé par {prestataire}",
   "pme.payer.rienARegler": "Ce paiement n'est plus à régler.",
+  "pme.payer.verifierANouveau": "Vérifier à nouveau",
   "pme.payer.carteBientot": "Paiement par carte bientôt disponible.",
   "refus.paiement.moyen_indisponible": "Ce moyen de paiement n'est pas disponible.",
   "refus.compte.adresse_non_confirmee":

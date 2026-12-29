@@ -5940,6 +5940,7 @@ export const ar: Dict = {
   "pme.payer.indisponible": "غير متاحة هنا",
   "pme.payer.securise": "دفع آمن عبر {prestataire}",
   "pme.payer.rienARegler": "لم يعد هذا الدفع مستحقًا.",
+  "pme.payer.verifierANouveau": "تحقّق من جديد",
   "pme.payer.carteBientot": "الدفع بالبطاقة متاح قريبًا.",
   "refus.paiement.moyen_indisponible": "وسيلة الدفع هذه غير متاحة.",
   "refus.compte.adresse_non_confirmee":
