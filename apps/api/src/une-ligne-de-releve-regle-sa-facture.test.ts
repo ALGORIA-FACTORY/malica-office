@@ -408,7 +408,7 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
     }>;
     assert.deepEqual(
       inscrites.filter((e) => e.ligneId === id).map((e) => e.vivante),
-      [false],
+      [false, true],
     );
   });
 
@@ -463,12 +463,14 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
       payeLe: "2026-10-09",
     })) as string;
     const { rows } = await s.admin.query<{ id: string }>(
-      "select id from ref.paiement_motifs_annulation where code = 'autre_compte_bancaire'",
+      "select id from ref.paiement_motifs_annulation where pour = 'systeme'",
     );
-    await assert.rejects(
-      s.fait("expert", "capture.annulerPaiement", declare, rows[0]!.id),
-      /sans_ligne_de_releve/,
-    );
+    assert.ok(rows.length > 1);
+    for (const { id } of rows)
+      await assert.rejects(
+        s.fait("expert", "capture.annulerPaiement", declare, id),
+        /sans_ligne_de_releve/,
+      );
   });
 
   it("un loyer payé net attend sa facture ouverte : rien ne s'inscrit en charge d'un simple « Tout valider »", async () => {
@@ -606,6 +608,64 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
     );
     assert.deepEqual(await ouvertesDe(pieces), []);
     assert.equal((await auCompteDeLaBanque()) - avant, -300);
+  });
+
+  it("un règlement que la société a déclaré reste déclaré quand la ligne se délettre", async () => {
+    const piece = await factureInscrite(140_000);
+    const declare = (await s.fait("amel", "capture.enregistrerPaiement", {
+      pieceId: piece,
+      packId: s.pack,
+      moyenCode: "virement",
+      montantMineur: 140_000,
+      devise: "TND",
+      payeLe: "2026-10-10",
+    })) as string;
+    const id = await ligneDuReleve(compte.id, "VIR DECLARE", "-140.000");
+    const avant = await auCompteDeLaBanque();
+    const regle = async () =>
+      regler(id, repartirSurFactures("-140.000", await ouvertesDe([piece]), 3)!.reglements);
+    await regle();
+    await delettrer(id);
+    assert.equal(await auCompteDeLaBanque(), avant);
+    assert.deepEqual(
+      (await ouvertesDe([piece])).map((f) => f.paiementId),
+      [declare],
+    );
+    await regle();
+    assert.equal((await auCompteDeLaBanque()) - avant, -140);
+  });
+
+  it("un règlement que la société annule rouvre sa ligne du relevé", async () => {
+    const piece = await factureInscrite(150_000);
+    const declare = (await s.fait("amel", "capture.enregistrerPaiement", {
+      pieceId: piece,
+      packId: s.pack,
+      moyenCode: "virement",
+      montantMineur: 150_000,
+      devise: "TND",
+      payeLe: "2026-10-10",
+    })) as string;
+    const id = await ligneDuReleve(compte.id, "VIR ANNULE PAR LA SOCIETE", "-150.000");
+    await regler(id, repartirSurFactures("-150.000", await ouvertesDe([piece]), 3)!.reglements);
+    const { rows: motif } = await s.admin.query<{ id: string }>(
+      "select id from ref.paiement_motifs_annulation where code = 'inscrit_en_double'",
+    );
+    await s.fait("amel", "capture.annulerPaiement", declare, motif[0]!.id);
+    const { rows: proposee } = await s.admin.query<{ id: string }>(
+      `select e.id from socle.ecritures e
+        where e.paiement_id = $1 and e.reverses_id is not null and e.status = 'proposee'`,
+      [declare],
+    );
+    assert.equal(proposee.length, 1);
+    await s.fait("expert", "office.book", proposee[0]!.id);
+    assert.deepEqual(await ecrituresDe(id), []);
+    const lignes = (await s.fait(
+      "expert",
+      "banque.lines",
+      s.pme,
+      compte.id,
+    )) as BankStatementLine[];
+    assert.equal(lignes.find((l) => l.id === id)!.status, "ouverte");
   });
 
   it("une vente à encaisser nomme son client, jamais la société qui l'a émise", async () => {
