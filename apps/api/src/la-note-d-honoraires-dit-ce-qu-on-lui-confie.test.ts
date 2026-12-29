@@ -31,6 +31,7 @@ const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
 interface Note {
   id: string;
   totalHt: string;
+  emiseLe: string;
   lignes: Array<{ libelle: string }>;
 }
 
@@ -64,6 +65,13 @@ const brouillonAux = (
   m: MondeDesNotes,
   lignes: Array<{ libelle: string; quantite: string; prixUnitaire: string }>,
 ) => ({ ...brouillonDEssai(m), lignes });
+
+/** Un brouillon créé puis émis par ses portes, et la note telle qu'elle se lit. */
+async function emettre(db: pg.PoolClient, saisie: unknown): Promise<Note> {
+  const { id } = await rpc<{ id: string }>(db, "honoraires", "creerBrouillon", [saisie]);
+  await rpc(db, "honoraires", "emettre", [id]);
+  return rpc<Note>(db, "honoraires", "facture", [id]);
+}
 
 const FORFAIT = { libelle: "Forfait mensuel", quantite: "1", prixUnitaire: "100" };
 
@@ -162,6 +170,26 @@ describe("la note d'honoraires dit ce qu'on lui confie", { skip: !pool }, () => 
           `${methode} : ${note.lignes.length} ligne(s) gardée(s) sur ${lignes.length}, total HT ${note.totalHt}`,
         );
       }
+    });
+  });
+
+  it("un encaissement se date entre le jour de l'émission et aujourd'hui", async () => {
+    await chezLExpert(async (db, m) => {
+      const note = await emettre(db, brouillonDEssai(m));
+      // Émise aujourd'hui. Deux jours d'écart : le fuseau de la comptabilité n'y change rien.
+      const { rows } = await db.query<{ avant: string; apres: string }>(
+        "select ($1::date - 2)::text as avant, ($1::date + 2)::text as apres",
+        [note.emiseLe],
+      );
+      const encaisser = (encaisseLe: string) =>
+        refusDuGeste(db, () =>
+          rpc(db, "honoraires", "encaisser", [
+            { factureId: note.id, montant: "10", encaisseLe, moyen: "virement", reference: null },
+          ]),
+        );
+      assert.equal(await encaisser(note.emiseLe), null, "le jour même est admis");
+      assert.match((await encaisser(rows[0]!.apres)) ?? "accepté", /^refus\./, "après aujourd'hui");
+      assert.match((await encaisser(rows[0]!.avant)) ?? "accepté", /^refus\./, "avant l'émission");
     });
   });
 });
