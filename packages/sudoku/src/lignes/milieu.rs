@@ -287,6 +287,36 @@ fn centre_y(j: &Jeton) -> f64 {
     (j.y0 + j.y1) / 2.0
 }
 
+impl<'a> Lecture<'a> {
+    /// La lecture d'un plan, avec les repères de la grille.
+    fn nouvelle(
+        ctx: &'a Contexte<'a>,
+        op: &OpLignes,
+        grille: &Grille,
+        rangs: &'a [Vec<usize>],
+    ) -> Self {
+        let champs_lignes: BTreeSet<String> = op.champs_lignes.iter().cloned().collect();
+        let reperes = |code: Option<&String>| {
+            code.and_then(|r| grille.champs.iter().find(|c| &c.code == r))
+                .map(reperes_de)
+                .unwrap_or_default()
+        };
+        Lecture {
+            ctx,
+            rangs,
+            arret: reperes_d_arret(op, grille, &champs_lignes),
+            remise: reperes(op.remise.as_ref()),
+            etiquettes: [
+                reperes(Some(&op.colonnes[Q])),
+                reperes(Some(&op.colonnes[P])),
+                reperes(Some(&op.colonnes[M])),
+            ],
+            remise_globale: reperes(op.remise_globale.as_ref()),
+            brut: reperes(op.total_brut.as_ref()),
+        }
+    }
+}
+
 impl Lecture<'_> {
     fn jeton(&self, k: usize) -> &Jeton {
         &self.ctx.jetons[k]
@@ -1254,25 +1284,7 @@ pub(super) fn prouver(
     rangs: &[Vec<usize>],
     cibles: &[i64],
 ) -> Option<Lu> {
-    let champs_lignes: BTreeSet<String> = op.champs_lignes.iter().cloned().collect();
-    let reperes = |code: Option<&String>| {
-        code.and_then(|r| grille.champs.iter().find(|c| &c.code == r))
-            .map(reperes_de)
-            .unwrap_or_default()
-    };
-    let lecture = Lecture {
-        ctx,
-        rangs,
-        arret: reperes_d_arret(op, grille, &champs_lignes),
-        remise: reperes(op.remise.as_ref()),
-        etiquettes: [
-            reperes(Some(&op.colonnes[Q])),
-            reperes(Some(&op.colonnes[P])),
-            reperes(Some(&op.colonnes[M])),
-        ],
-        remise_globale: reperes(op.remise_globale.as_ref()),
-        brut: reperes(op.total_brut.as_ref()),
-    };
+    let lecture = Lecture::nouvelle(ctx, op, grille, rangs);
 
     // Par page : les graines (lues, sinon ancrées par l'en-tête), du milieu vers les bords,
     // et les segments distincts qu'elles lisent.
@@ -1547,5 +1559,297 @@ fn sortie(
         montant: cellule(c.m, M).expect("le montant d'une ligne est lu ou déduit"),
         taux,
         prix_ttc: c.ttc.is_some() && c.p != Cellule::Inconnue,
+        non_fermee: false,
     }
+}
+
+/// Une colonne que rien ne situe sur la page : aucun jeton n'y tombe.
+const SANS_COLONNE: Colonne = Colonne {
+    x0: f64::NEG_INFINITY,
+    x1: f64::NEG_INFINITY,
+    marge_g: 0.0,
+    marge_d: 0.0,
+};
+
+impl Lecture<'_> {
+    /// Les étiquettes d'un en-tête, par colonne : la dernière étendue lue de chacune. Un en-tête
+    /// nomme au moins deux colonnes du tableau, la désignation comprise, et ne porte aucun montant.
+    fn en_tete(&self, rang: &[usize], designation: &[String]) -> Option<[Option<(f64, f64)>; 3]> {
+        if rang
+            .iter()
+            .any(|&k| self.jeton(k).montants.iter().any(|m| m.forte))
+        {
+            return None;
+        }
+        let e = [Q, P, M].map(|c| self.etendues(rang, &self.etiquettes[c]).last().copied());
+        let nommees = e.iter().flatten().count() + usize::from(self.porte(rang, designation));
+        (nommees >= 2).then_some(e)
+    }
+
+    /// La règle d'une page : ses rangées fermées d'une seule façon, sinon les étiquettes de son
+    /// en-tête. Une colonne que l'en-tête ne nomme pas reste sans place.
+    fn regle_de_la_page(
+        &self,
+        fermees: &[(usize, &Triplet)],
+        entete: Option<(usize, [Option<(f64, f64)>; 3])>,
+    ) -> Option<Regle> {
+        if let Some(((i, t), suite)) = fermees.split_first() {
+            let mut regle = Self::regle(&self.graine_lue(*i, t));
+            for (i, t) in suite {
+                let rang = &self.rangs[*i];
+                for (c, k) in [(Q, t.q.0), (P, t.p.0), (M, t.m.0)] {
+                    regle.cols[c].affiner(self.jeton(rang[k]));
+                }
+                regle.centres.push(centre_y(self.jeton(rang[t.m.0])));
+            }
+            return Some(regle);
+        }
+        let (h, etendues) = entete?;
+        etendues[M]?;
+        let j = self.jeton(self.rangs[h][0]);
+        let nommees: Vec<usize> = [Q, P, M]
+            .into_iter()
+            .filter(|&c| etendues[c].is_some())
+            .collect();
+        let hauteur = (j.y1 - j.y0).max(f64::EPSILON);
+        // les marges se partagent entre les colonnes nommées ; les autres n'ont pas de place
+        let cols = [Q, P, M].map(|c| {
+            let Some((x0, x1)) = etendues[c] else {
+                return SANS_COLONNE;
+            };
+            let large = (x1 - x0).max(hauteur);
+            let entre = |a: (f64, f64), b: (f64, f64)| ((b.0 - a.1) / 2.0).max(0.0);
+            let voisines = || {
+                nommees
+                    .iter()
+                    .filter(move |&&o| o != c)
+                    .filter_map(|&o| etendues[o])
+            };
+            let marge = |ecart: Option<f64>| ecart.map_or(large, |e| e.min(large));
+            Colonne {
+                x0,
+                x1,
+                marge_g: marge(
+                    voisines()
+                        .filter(|v| v.0 < x0)
+                        .map(|v| entre(v, (x0, x1)))
+                        .min_by(f64::total_cmp),
+                ),
+                marge_d: marge(
+                    voisines()
+                        .filter(|v| v.0 > x0)
+                        .map(|v| entre((x0, x1), v))
+                        .min_by(f64::total_cmp),
+                ),
+            }
+        });
+        Some(Regle {
+            page: j.page,
+            cols,
+            centres: vec![centre_y(j)],
+            hauteur,
+        })
+    }
+
+    /// La rangée telle que ses colonnes la montrent : son montant, un seul, lu fort ; sa quantité
+    /// et son prix quand une seule lecture s'y trouve ; sa désignation. `None` : rien n'y dit une
+    /// ligne. Le second membre : elle ne porte qu'un montant (un forfait, un port, ou un report).
+    fn ligne_non_fermee(
+        &self,
+        regle: &Regle,
+        rang: &[usize],
+        avec_taux: bool,
+    ) -> Option<(LigneSortie, i64, bool)> {
+        let ctx = self.ctx;
+        let seule = |c: usize, garder: &dyn Fn(i64, bool) -> bool| -> Option<(usize, i64)> {
+            let mut v: Vec<(usize, i64)> = rang
+                .iter()
+                .copied()
+                .filter(|&k| regle.colonne(self.jeton(k)) == Some(c))
+                .flat_map(|k| {
+                    self.jeton(k)
+                        .montants
+                        .iter()
+                        .filter(|l| garder(l.v, l.forte))
+                        .map(move |l| (k, l.v))
+                })
+                .collect();
+            v.sort();
+            v.dedup();
+            match v.as_slice() {
+                [un] => Some(*un),
+                _ => None,
+            }
+        };
+        let m = seule(M, &|_, forte| forte)?;
+        let q = seule(Q, &|v, _| v != 0);
+        let p = seule(P, &|v, forte| forte && v > 0);
+        let centre = |k: usize| (self.jeton(k).x0 + self.jeton(k).x1) / 2.0;
+        let lettres = |k: usize| self.jeton(k).texte.chars().any(char::is_alphabetic);
+        let places: Vec<&Colonne> = regle.cols.iter().filter(|c| c.x0.is_finite()).collect();
+        // La désignation est du côté des lettres, au-delà de toutes les colonnes chiffrées ; dans
+        // un tableau de droite à gauche, à leur droite.
+        let cote = |droite: bool| -> Vec<usize> {
+            rang.iter()
+                .copied()
+                .filter(|&k| {
+                    places.iter().all(|c| {
+                        if droite {
+                            centre(k) > c.x1 + c.marge_d
+                        } else {
+                            centre(k) < c.x0 - c.marge_g
+                        }
+                    })
+                })
+                .collect()
+        };
+        let (gauche, droite) = (cote(false), cote(true));
+        let designation = [gauche, droite]
+            .into_iter()
+            .find(|x| x.iter().any(|&k| lettres(k)))
+            .unwrap_or_default();
+        if designation.is_empty() && q.is_none() && p.is_none() {
+            return None;
+        }
+        let montant_seul = !rang.iter().any(|&k| {
+            !self.jeton(k).montants.is_empty()
+                && matches!(regle.colonne(self.jeton(k)), Some(Q) | Some(P))
+        });
+        let un = |(k, v): (usize, i64)| Cite {
+            statut: Some("lu"),
+            ..Cite::lue(v.to_string(), vec![ctx.cite(k)])
+        };
+        let chiffres: Vec<usize> = [q, p, Some(m)].iter().flatten().map(|x| x.0).collect();
+        let taux = avec_taux
+            .then(|| {
+                ctx.taux_parmi(
+                    rang.iter()
+                        .copied()
+                        .filter(|k| !chiffres.contains(k) && !designation.contains(k)),
+                )
+            })
+            .flatten();
+        let ligne = LigneSortie {
+            designation: (!designation.is_empty())
+                .then(|| ctx.designation(&designation, chiffres.first().copied(), &chiffres))
+                .flatten(),
+            quantite: q.map(un),
+            prix: p.map(un),
+            remise: None,
+            montant: un(m),
+            taux,
+            prix_ttc: false,
+            non_fermee: true,
+        };
+        Some((ligne, m.1, montant_seul))
+    }
+}
+
+/// Les rangées du tableau qu'aucune équation de ligne ne ferme (une remise que rien ne nomme, un
+/// forfait sans quantité ni prix, une cellule fausse), et qui portent pourtant un montant sous sa
+/// colonne : elles se montrent, à vérifier. Elles se cherchent entre l'en-tête (ou la première
+/// ligne fermée) et le premier repère du centre, ou la première rangée que le centre cite toute
+/// (`du_centre`). Une rangée qui ne porte que la somme courante est
+/// un report ; elle n'est une ligne que si le total prouvé l'exige.
+pub(super) fn rangees_non_fermees(
+    ctx: &Contexte,
+    op: &OpLignes,
+    grille: &Grille,
+    rangs: &[Vec<usize>],
+    candidates: &[(usize, Vec<Triplet>)],
+    cibles: &[i64],
+    du_centre: &BTreeSet<(u32, u32)>,
+) -> Vec<(usize, LigneSortie)> {
+    let lecture = Lecture::nouvelle(ctx, op, grille, rangs);
+    // Une rangée dont chaque montant est déjà un champ du centre (la ventilation de la TVA, un
+    // total au libellé mal lu) est au-dessous du tableau.
+    let est_un_total = |r: &[usize]| {
+        let mut montants = r
+            .iter()
+            .map(|&k| lecture.jeton(k))
+            .filter(|j| j.montants.iter().any(|m| m.forte))
+            .peekable();
+        montants.peek().is_some() && montants.all(|j| du_centre.contains(&(j.page, j.ordinal)))
+    };
+    let designation: Vec<String> = grille
+        .champs
+        .iter()
+        .filter(|c| c.code == op.designation)
+        .flat_map(reperes_de)
+        .collect();
+    let fermees: BTreeMap<usize, &Triplet> = candidates
+        .iter()
+        .filter_map(|(i, ts)| match ts.as_slice() {
+            [t] => Some((*i, t)),
+            _ => None,
+        })
+        .collect();
+    let mut trouvees: Vec<(usize, LigneSortie, i64, bool)> = Vec::new();
+    let pages: BTreeSet<u32> = (0..rangs.len()).map(|i| lecture.page(i)).collect();
+    for page in pages {
+        let ici: Vec<(usize, &Triplet)> = fermees
+            .iter()
+            .filter(|(i, _)| {
+                lecture.page(**i) == page && !lecture.porte(&rangs[**i], &lecture.arret)
+            })
+            .map(|(i, t)| (*i, *t))
+            .collect();
+        let entete = (0..rangs.len())
+            .filter(|&i| lecture.page(i) == page && ici.first().is_none_or(|f| i < f.0))
+            .filter_map(|i| lecture.en_tete(&rangs[i], &designation).map(|e| (i, e)))
+            .next_back();
+        let Some(debut) = entete.map(|e| e.0 + 1).or(ici.first().map(|f| f.0)) else {
+            continue;
+        };
+        let Some(mut regle) = lecture.regle_de_la_page(&ici, entete) else {
+            continue;
+        };
+        let mut dernier: Option<f64> = None;
+        for (i, r) in rangs.iter().enumerate().skip(debut) {
+            if lecture.page(i) != page || lecture.porte(r, &lecture.arret) {
+                break;
+            }
+            let (y0, y1) = lecture.bande(r);
+            let y = (y0 + y1) / 2.0;
+            if dernier.is_some_and(|d| y - d > LIMITE_PAS * regle.pas()) {
+                break;
+            }
+            if fermees.contains_key(&i) {
+                dernier = Some(y);
+                continue;
+            }
+            if est_un_total(r) {
+                break;
+            }
+            if let Some((l, m, seul)) = lecture.ligne_non_fermee(&regle, r, op.avec_taux) {
+                regle.centres.push(y);
+                dernier = Some(y);
+                trouvees.push((i, l, m, seul));
+            }
+        }
+    }
+    // La somme, dans l'ordre du tableau, un report compté ou non.
+    let montants: BTreeMap<usize, (i64, bool)> = fermees
+        .iter()
+        .map(|(i, t)| (*i, (t.m.1, false)))
+        .chain(trouvees.iter().map(|(i, _, m, seul)| (*i, (*m, *seul))))
+        .collect();
+    let mut courante: i64 = 0;
+    let mut reports: BTreeSet<usize> = BTreeSet::new();
+    for (i, (m, seul)) in &montants {
+        if *seul && *m != 0 && *m == courante {
+            reports.insert(*i);
+        } else {
+            courante = courante.saturating_add(*m);
+        }
+    }
+    let toutes: i64 = montants.values().fold(0, |s, x| s.saturating_add(x.0));
+    if !cibles.contains(&courante) && cibles.contains(&toutes) {
+        reports.clear();
+    }
+    trouvees
+        .into_iter()
+        .filter(|(i, ..)| !reports.contains(i))
+        .map(|(i, l, ..)| (i, l))
+        .collect()
 }
