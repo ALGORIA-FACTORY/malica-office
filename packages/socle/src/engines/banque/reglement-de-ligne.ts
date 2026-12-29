@@ -13,7 +13,7 @@
  * paramétrage de la comptabilité — R4, R10). Aucun modèle ne décide (R3).
  *
  *   - le SENS : une sortie règle une facture d'achat, une entrée une facture
- *     de vente ;
+ *     de vente ; l'argent d'un avoir va à l'inverse, et son sens est déjà dit ;
  *   - le MONTANT : exactement le reste dû, sans tolérance — un écart est une
  *     autre opération (escompte, frais) que l'expert inscrit lui-même ;
  *   - la RÉFÉRENCE : le numéro de la facture lu dans le libellé ou la
@@ -25,12 +25,15 @@ import { D, toFixedStr } from "../../domain/decimal.ts";
 import type { BankLine } from "../../contracts/rapprochement.v1.ts";
 import type { SensDeLaPiece } from "../../sens-de-la-piece.ts";
 
-/** Une facture inscrite dont le règlement n'est pas (entièrement) inscrit. */
+/** Une facture à régler, ou un avoir à rembourser, dont le règlement n'est pas entièrement inscrit. */
 export interface FactureOuverte {
   pieceId: string;
   /** Le règlement que la société a déclaré et que personne n'a inscrit ; `null` : la dette nue. */
   paiementId: string | null;
+  /** Où va l'argent : il sort comme pour un achat, ou entre comme pour une vente. */
   sens: SensDeLaPiece;
+  /** Vrai : un avoir, que l'autre partie rembourse ou que la société rend. */
+  avoir?: boolean;
   /** Ce qui reste dû, dans la devise du dossier. */
   reste: string;
   /** Ce qui reste dû dans la devise de la facture, quand elle n'est pas celle du dossier. */

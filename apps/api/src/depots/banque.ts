@@ -732,16 +732,20 @@ export const banque = {
   async facturesOuvertes(db: Requete, tenantId: string): Promise<FactureOuverte[]> {
     const { rows } = await db.query(
       `with factures as (
-         select p.id as piece_id, p.document_kind, e.date_ecriture, e.devise as devise_des_livres,
-                t.total, coalesce(r.eteint, 0) as eteint, coalesce(r.devise, e.devise) as devise,
-                r.reste_en_devise,
+         select p.id as piece_id, c.sens, c.avoir, e.date_ecriture, e.devise as devise_des_livres,
+                case when c.avoir then coalesce(a.reste, 0) else t.total - coalesce(r.eteint, 0) end
+                  as reste,
+                coalesce(r.devise, e.devise) as devise,
+                case when c.avoir then a.reste_en_devise else r.reste_en_devise end as reste_en_devise,
                 -- Le compte du tiers que l'écriture de la facture a crédité (achat)
                 -- ou débité (vente) : celui que son règlement solde. Vide s'il
                 -- n'est pas univoque — alors rien ne se propose.
-                nullif(app.compte_du_tiers_inscrit(p.id, p.document_kind, t.total), '') as compte_tiers,
+                case when c.avoir then a.compte_tiers
+                     else nullif(app.compte_du_tiers_inscrit(p.id, c.cote, t.total), '') end
+                  as compte_tiers,
                 -- L'autre partie : le client d'une vente, le fournisseur d'un achat. La société
                 -- ne se nomme jamais elle-même : un client inconnu reste vide.
-                case when p.document_kind = 'facture_vente'
+                case when c.cote = 'facture_vente'
                      then coalesce(app.client_dit(p.id),
                                    (select l.valeur from capture.champs_lus l
                                      where l.id = app.champ_client_lu(p.id)))
@@ -749,7 +753,7 @@ export const banque = {
                 -- Les comptes de l'opération : ceux que l'écriture porte en face du tiers.
                 array(select distinct l.account_code from ecriture_lignes_v l
                        where l.ecriture_id = e.id
-                         and case when p.document_kind = 'facture_vente' then l.credit else l.debit end > 0
+                         and case when c.sens = 'facture_vente' then l.credit else l.debit end > 0
                        order by 1) as comptes,
                 app.numero_de_la_piece(p.id) as reference,
                 -- La même question que le constat de la retenue posera au règlement.
@@ -757,11 +761,18 @@ export const banque = {
                           from identity.organizations o
                          cross join lateral ref.retenues_d_un_reglement(o.jurisdiction, current_date) s
                          where o.id = e.tenant_id and s.seuil <= t.total
-                           and s.sens in ('tous', case when p.document_kind = 'facture_vente'
+                           -- La TVA due à l'État se retient sur ce qu'on paie, jamais sur ce qu'on rend.
+                           and not (c.avoir and s.base = 'tva_due')
+                           and s.sens in ('tous', case when c.cote = 'facture_vente'
                                                        then 'vente' else 'achat' end))
                   as retenue_a_confirmer
            from ecritures_v e
            join pieces_v p on p.id = app.version_courante(e.piece_id)
+           -- Le côté dit le tiers ; le sens dit où va l'argent, à l'inverse pour un avoir.
+           cross join lateral (
+             select app.cote_de_la_piece(p.id) as cote, app.sens_du_reglement(p.id) as sens,
+                    app.est_un_avoir(p.id) as avoir
+           ) c
            cross join lateral (
              select sum(l.debit) as total from ecriture_lignes_v l where l.ecriture_id = e.id
            ) t
@@ -783,18 +794,19 @@ export const banque = {
                join ref.devises d on d.code = e.devise
                join ref.devises ds on ds.code = s.devise
            ) r on true
+           left join lateral app.reste_a_rendre(p.id) a on c.avoir
            left join lateral (
              select payload from extractions_v x2 where x2.piece_id = p.id
               order by x2.created_at desc limit 1
            ) x on true
           where e.tenant_id = $1 and e.nature = 'piece' and e.status = 'booked'
             and e.reverses_id is null and app.ecriture_vivante(e.id))
-       select piece_id, null::uuid as paiement_id, document_kind, date_ecriture::text as date,
-              (total - eteint)::text as reste, reste_en_devise::text, devise, compte_tiers, tiers, reference,
+       select piece_id, null::uuid as paiement_id, sens, avoir, date_ecriture::text as date,
+              reste::text as reste, reste_en_devise::text, devise, compte_tiers, tiers, reference,
               retenue_a_confirmer, comptes
-         from factures where total - eteint > 0
+         from factures where reste > 0
        union all
-       select f.piece_id, pa.id, f.document_kind, pa.paye_le::text,
+       select f.piece_id, pa.id, f.sens, f.avoir, pa.paye_le::text,
               (pa.montant_mineur / power(10::numeric, d.exposant))::text, null, pa.devise,
               f.compte_tiers, f.tiers, f.reference, f.retenue_a_confirmer, f.comptes
          from factures f
@@ -804,7 +816,7 @@ export const banque = {
          join ref_payment_means_v m
            on m.pack_version_id = pa.pack_version_id and m.code = pa.moyen_code
           and m.valid_from <= pa.paye_le and (m.valid_to is null or m.valid_to >= pa.paye_le)
-          and case when f.document_kind = 'facture_vente' then m.role_vente else m.role_achat end = $2
+          and case when f.sens = 'facture_vente' then m.role_vente else m.role_achat end = $2
         where not pa.eteint and pa.montant_mineur > 0
           and not exists (select 1 from ecritures_v r
                            where r.paiement_id = pa.id and app.ecriture_vivante(r.id))
@@ -812,13 +824,14 @@ export const banque = {
       [tenantId, ROLE_DE_LA_BANQUE],
     );
     return (rows as Record<string, unknown>[]).flatMap((r) => {
-      const sens = r["document_kind"] as string | null;
+      const sens = r["sens"] as string | null;
       if (!estUnSensDeFacture(sens)) return [];
       return [
         {
           pieceId: r["piece_id"] as string,
           paiementId: (r["paiement_id"] as string | null) ?? null,
           sens,
+          avoir: r["avoir"] === true,
           reste: dec(r["reste"]),
           ...(r["reste_en_devise"] ? { resteEnDevise: dec(r["reste_en_devise"]) } : {}),
           devise: r["devise"] as string,
@@ -843,7 +856,7 @@ export const banque = {
           group by ns, key),
        choix as (
          select n.famille_code, l.libelle, n.rang, n.code, n.sens, n.mots, n.frequente_pour,
-                n.regle_factures
+                n.regle_factures or n.rembourse_avoirs as regle_factures
            from ref.natures_d_ecriture_bancaire n
            left join libelles l on l.ns = 'nature_d_ecriture_bancaire' and l.key = n.code
          union all
