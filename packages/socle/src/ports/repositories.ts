@@ -313,12 +313,19 @@ export interface IdentityRepository {
   }>;
   /**
    * Proposer un mandat à une PME inscrite, par son identifiant fiscal. Le
-   * mandat naît « proposé » ; c'est la PME qui l'active.
+   * mandat naît « proposé » ; c'est la PME qui l'active. `pmeName` : vide tant qu'elle ne l'a pas
+   * fait.
    */
   proposerMandat(
     cabinetTenantId: string,
     legalId: string,
-  ): Promise<{ id: string; pmeTenantId: string; pmeName: string; status: string; deja: boolean }>;
+  ): Promise<{
+    id: string;
+    pmeTenantId: string;
+    pmeName: string;
+    status: string;
+    deja: boolean;
+  }>;
   /**
    * Le cabinet ouvre le dossier d'une PME qui n'existe pas encore : la PME, son
    * établissement principal et un mandat actif. Un matricule qui a déjà un
