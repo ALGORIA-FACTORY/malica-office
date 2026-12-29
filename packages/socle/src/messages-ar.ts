@@ -1588,6 +1588,7 @@ export const ar: DictArabe = {
   "cab.banque.action.delettre": "\u0645\u0644\u063a\u0649",
   "cab.banque.openpiece": "\u0641\u062a\u062d \u0627\u0644\u0645\u0633\u062a\u0646\u062f",
   "cab.banque.reglement.propose": "يسدّد الفاتورة {facture}",
+  "cab.banque.reglement.rembourse": "يُرجع مبلغ إشعار الدائن {avoir}",
   "cab.banque.reglement.ouvrir": "فتح الفاتورة",
   "cab.banque.ecriture": "القيد · يومية البنك",
   "cab.banque.avec_tva": "مع الأداء على القيمة المضافة {montant}",
@@ -1655,6 +1656,7 @@ export const ar: DictArabe = {
   "cab.banque.tva_de": "الأداء على القيمة المضافة لهذه العمولة",
   "cab.banque.factures": "أي فواتير؟",
   "cab.banque.factures.declare": "دفعة مصرَّح بها",
+  "cab.banque.factures.avoir": "إشعار دائن للاسترجاع",
   "cab.banque.factures.juste": "المبلغ مطابق",
   "cab.banque.factures.deja":
     "فاتورة مفتوحة تحمل هذا العبء. حدّدها: يسوّيها السطر دون احتساب العبء مرتين.",

@@ -1491,6 +1491,7 @@ export const fr = {
   "cab.banque.action.delettre": "D\u00e9lettr\u00e9",
   "cab.banque.openpiece": "Ouvrir la pi\u00e8ce",
   "cab.banque.reglement.propose": "Règle la facture {facture}",
+  "cab.banque.reglement.rembourse": "Rembourse l'avoir {avoir}",
   "cab.banque.reglement.ouvrir": "Ouvrir la facture",
   "cab.banque.ecriture": "Écriture · Journal de banque",
   "cab.banque.avec_tva": "avec sa TVA de {montant}",
@@ -1546,6 +1547,7 @@ export const fr = {
   "cab.banque.tva_de": "TVA de cette commission",
   "cab.banque.factures": "Quelles factures ?",
   "cab.banque.factures.declare": "règlement déclaré",
+  "cab.banque.factures.avoir": "avoir à rembourser",
   "cab.banque.factures.juste": "Le compte est bon",
   "cab.banque.factures.deja":
     "Une facture ouverte porte déjà cette charge. Cochez-la : la ligne la règle, sans compter la charge deux fois.",

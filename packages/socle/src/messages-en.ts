@@ -1430,6 +1430,7 @@ export const en: Dict = {
   "cab.banque.action.delettre": "Unmatched",
   "cab.banque.openpiece": "Open document",
   "cab.banque.reglement.propose": "Settles invoice {facture}",
+  "cab.banque.reglement.rembourse": "Refunds credit note {avoir}",
   "cab.banque.reglement.ouvrir": "Open the invoice",
   "cab.banque.ecriture": "Entry · Bank journal",
   "cab.banque.avec_tva": "with its VAT of {montant}",
@@ -1485,6 +1486,7 @@ export const en: Dict = {
   "cab.banque.tva_de": "VAT on this fee",
   "cab.banque.factures": "Which invoices?",
   "cab.banque.factures.declare": "payment declared",
+  "cab.banque.factures.avoir": "credit note to refund",
   "cab.banque.factures.juste": "The amounts match",
   "cab.banque.factures.deja":
     "An open invoice already carries this expense. Tick it: the line settles it, and the expense is not counted twice.",
