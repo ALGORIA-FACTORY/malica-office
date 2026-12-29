@@ -2400,6 +2400,8 @@ export const fr = {
   "cab.lots.rejetee": "Rejetée à l’import : {motif}",
   "cab.lots.retelecharge.identique":
     "Même fichier retéléchargé · empreinte {empreinte} · aucun nouveau lot.",
+  "cab.lots.retelecharge.ancienne":
+    "Ce lot portait l’ancienne numérotation. Le fichier reconstruit porte les numéros définitifs (empreinte {empreinte}). Aucun nouveau lot.",
   "cab.lots.retelecharge.change":
     "Le fichier reconstruit diffère de l’original (empreinte {empreinte}) : une écriture ou un libellé a changé depuis. Aucun nouveau lot.",
   "cab.lots.liste": "Lots",
@@ -2455,6 +2457,30 @@ export const fr = {
   "cab.logiciel.onglet.plan": "Plan et codes",
   "cab.logiciel.surtitre": "Dossiers",
   "cab.logiciel.aucunClient": "Aucun client suivi pour l’instant.",
+  "cab.logiciel.periode.trimestre.premier": "1er trimestre",
+  "cab.logiciel.periode.libre": "Autres dates",
+  "cab.logiciel.periode.du": "Du",
+  "cab.logiciel.periode.au": "Au",
+  "cab.logiciel.constat.nonTransmises":
+    "{count} écritures de cette période ne vous sont pas transmises : la suite des numéros peut sauter.",
+  "cab.logiciel.constat.nonTransmises#one":
+    "{count} écriture de cette période ne vous est pas transmise : la suite des numéros peut sauter.",
+  "cab.logiciel.constat.nonTransmises#other":
+    "{count} écritures de cette période ne vous sont pas transmises : la suite des numéros peut sauter.",
+  "cab.logiciel.constat.aVenir":
+    "{count} écritures portent une date à venir (jusqu’au {date}). Contre-passez-les, puis réinscrivez-les à la bonne date.",
+  "cab.logiciel.constat.aVenir#one":
+    "{count} écriture porte une date à venir ({date}). Contre-passez-la, puis réinscrivez-la à la bonne date.",
+  "cab.logiciel.constat.aVenir#other":
+    "{count} écritures portent une date à venir (jusqu’au {date}). Contre-passez-les, puis réinscrivez-les à la bonne date.",
+  "cab.logiciel.constat.anneeCivile":
+    "La clôture n’est pas saisie sur la fiche fiscale : les numéros suivent l’année civile.",
+  "cab.logiciel.constat.nonRevues":
+    "{count} écritures n’ont pas encore été revues : leur date de validation reste vide.",
+  "cab.logiciel.constat.nonRevues#one":
+    "{count} écriture n’a pas encore été revue : sa date de validation reste vide.",
+  "cab.logiciel.constat.nonRevues#other":
+    "{count} écritures n’ont pas encore été revues : leur date de validation reste vide.",
   "cab.logiciel.periode.trimestre": "{n}e trimestre",
   "cab.logiciel.periode.exercice": "Année {annee}",
   "cab.logiciel.sortie.pret": "C’est prêt",
@@ -2462,6 +2488,8 @@ export const fr = {
   "cab.logiciel.lot": "L{numero}",
   "cab.logiciel.sortie.telecharger": "Télécharger",
   "cab.logiciel.sortie.zip": "Télécharger le ZIP",
+  "cab.logiciel.sortie.sansContacts":
+    "Le lot {lot} est créé. Il ne manque que le fichier des contacts.",
   "cab.logiciel.sortie.encore": "Un autre export",
   "cab.logiciel.apercu.titre": "Aperçu",
   "cab.logiciel.apercu.de": "Aperçu · {periode} · {format}",
@@ -2572,6 +2600,8 @@ export const fr = {
   "cab.lots.confirmer.rejeter": "Rejetée : {ecriture}",
   "cab.lots.confirmer.motif": "Motif du rejet",
   "cab.lots.confirmer.valider": "Confirmer",
+  "cab.lots.toutImporte.lede":
+    "Toutes les écritures de ce lot seront notées « importées » ({count}). Cela ne se change plus ensuite.",
   "cab.lots.annuler": "Annuler",
   "cab.lots.confirme.tout": "Import du lot {numero} confirmé : tout est accepté.",
   "cab.lots.confirme.partiel": "Import partiel du lot {numero} : {count} écritures à corriger.",
@@ -3143,6 +3173,8 @@ export const fr = {
   "refus.retenue.net_et_retenues": "Le net payé et les retenues ne font pas la part brute réglée.",
   "refus.ecriture.reglement_hors_paiement":
     "Cette écriture de règlement ne correspond pas à son paiement : journal, trésorerie, tiers ou montant.",
+  "refus.ecriture.date_a_venir":
+    "Cette date est à venir : {date}. L’écriture pourra être comptabilisée ce jour-là.",
   "refus.ecriture.reglement_perime":
     "Le règlement a changé depuis cette proposition. Proposez l’écriture à nouveau.",
   "refus.ecriture.deja_inscrite":

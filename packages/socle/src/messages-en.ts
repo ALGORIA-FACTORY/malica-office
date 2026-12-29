@@ -2325,6 +2325,8 @@ export const en: Dict = {
   "cab.lots.rejetee": "Rejected at import: {motif}",
   "cab.lots.retelecharge.identique":
     "Same file downloaded again · fingerprint {empreinte} · no new batch.",
+  "cab.lots.retelecharge.ancienne":
+    "This batch used the former numbering. The rebuilt file carries the final numbers (fingerprint {empreinte}). No new batch.",
   "cab.lots.retelecharge.change":
     "The rebuilt file differs from the original (fingerprint {empreinte}): an entry or a label changed since. No new batch.",
   "cab.lots.liste": "Batches",
@@ -2379,6 +2381,30 @@ export const en: Dict = {
   "cab.logiciel.onglet.plan": "Chart and codes",
   "cab.logiciel.surtitre": "Folders",
   "cab.logiciel.aucunClient": "No client followed yet.",
+  "cab.logiciel.periode.trimestre.premier": "Quarter 1",
+  "cab.logiciel.periode.libre": "Other dates",
+  "cab.logiciel.periode.du": "From",
+  "cab.logiciel.periode.au": "To",
+  "cab.logiciel.constat.nonTransmises":
+    "{count} entries of this period are not shared with you: the numbers may skip.",
+  "cab.logiciel.constat.nonTransmises#one":
+    "{count} entry of this period is not shared with you: the numbers may skip.",
+  "cab.logiciel.constat.nonTransmises#other":
+    "{count} entries of this period are not shared with you: the numbers may skip.",
+  "cab.logiciel.constat.aVenir":
+    "{count} entries carry a future date (up to {date}). Reverse them, then record them again on the right date.",
+  "cab.logiciel.constat.aVenir#one":
+    "{count} entry carries a future date ({date}). Reverse it, then record it again on the right date.",
+  "cab.logiciel.constat.aVenir#other":
+    "{count} entries carry a future date (up to {date}). Reverse them, then record them again on the right date.",
+  "cab.logiciel.constat.anneeCivile":
+    "The year-end is not set on the tax profile: numbers follow the calendar year.",
+  "cab.logiciel.constat.nonRevues":
+    "{count} entries are not reviewed yet: their validation date stays empty.",
+  "cab.logiciel.constat.nonRevues#one":
+    "{count} entry is not reviewed yet: its validation date stays empty.",
+  "cab.logiciel.constat.nonRevues#other":
+    "{count} entries are not reviewed yet: their validation date stays empty.",
   "cab.logiciel.periode.trimestre": "Quarter {n}",
   "cab.logiciel.periode.exercice": "Year {annee}",
   "cab.logiciel.sortie.pret": "It’s ready",
@@ -2386,6 +2412,7 @@ export const en: Dict = {
   "cab.logiciel.lot": "L{numero}",
   "cab.logiciel.sortie.telecharger": "Download",
   "cab.logiciel.sortie.zip": "Download the ZIP",
+  "cab.logiciel.sortie.sansContacts": "Batch {lot} is created. Only the contacts file is missing.",
   "cab.logiciel.sortie.encore": "Another export",
   "cab.logiciel.apercu.titre": "Preview",
   "cab.logiciel.apercu.de": "Preview · {periode} · {format}",
@@ -2496,6 +2523,8 @@ export const en: Dict = {
   "cab.lots.confirmer.rejeter": "Rejected: {ecriture}",
   "cab.lots.confirmer.motif": "Reason for rejection",
   "cab.lots.confirmer.valider": "Confirm",
+  "cab.lots.toutImporte.lede":
+    "All entries of this batch will be marked “imported” ({count}). This cannot be changed afterwards.",
   "cab.lots.annuler": "Cancel",
   "cab.lots.confirme.tout": "Import of batch {numero} confirmed: everything is accepted.",
   "cab.lots.confirme.partiel": "Partial import of batch {numero}: {count} entries to correct.",
@@ -3048,6 +3077,8 @@ export const en: Dict = {
     "Net paid plus withholding does not equal the gross amount settled.",
   "refus.ecriture.reglement_hors_paiement":
     "This payment entry does not match its payment: journal, cash account, third party or amount.",
+  "refus.ecriture.date_a_venir":
+    "This date is in the future: {date}. The entry can be recorded on that day.",
   "refus.ecriture.reglement_perime":
     "The payment changed since this entry was proposed. Propose the entry again.",
   "refus.ecriture.deja_inscrite":

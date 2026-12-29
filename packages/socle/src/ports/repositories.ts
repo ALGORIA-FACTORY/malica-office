@@ -4635,7 +4635,8 @@ export interface ChampDImport {
 export interface EcritureALExporter {
   id: string;
   journal: string;
-  numero: number;
+  /** Son numéro définitif, complet : journal, exercice, rang (« ACH-2026-000147 »). */
+  numero: string;
   date: string;
   libelle: string;
   pieceRef: string | null;
@@ -4765,6 +4766,20 @@ export interface ApercuDeLot {
     autreLogiciel: boolean;
     uniques: boolean;
   };
+  /** Les écritures que personne n'a encore revues : leur date de validation sort vide. */
+  nonRevues: number;
+}
+
+/** Ce qu'un export doit dire de sa période : des nombres, jamais un contenu. */
+export interface ConstatsDExport {
+  /** Les écritures de la période que la société n'a pas transmises : la suite des numéros saute. */
+  nonTransmises: number;
+  /** Les écritures encore en place dont la date n'est pas arrivée, toutes périodes confondues. */
+  aVenir: number;
+  /** La plus lointaine de ces dates. */
+  derniereDate: string | null;
+  /** Faux : sans clôture sur la fiche fiscale, les numéros suivent l'année civile. */
+  clotureSaisie: boolean;
 }
 
 export interface PlanDuLogiciel {
@@ -4986,6 +5001,12 @@ export interface ExportsRepository {
     du: string,
     au: string,
   ): Promise<EcritureALExporter[]>;
+  constats(
+    cabinetTenantId: string,
+    clientTenantId: string,
+    du: string,
+    au: string,
+  ): Promise<ConstatsDExport>;
   /** Le fichier des écritures cochées, inscrit sous le numéro de lot suivant. */
   genererLot(
     cabinetTenantId: string,
@@ -5021,12 +5042,13 @@ export interface ExportsRepository {
   lots(cabinetTenantId: string, clientTenantId: string): Promise<LotDEcritures[]>;
   /**
    * Le fichier d'un lot, reconstruit : aucun lot nouveau. `identique` dit s'il a la même
-   * empreinte que le fichier d'origine.
+   * empreinte que le fichier d'origine ; `ancienneNumerotation`, s'il portait encore le rang de
+   * chaque écriture dans sa période.
    */
   retelechargerLot(
     cabinetTenantId: string,
     lotId: string,
-  ): Promise<ExportGenere & { identique: boolean }>;
+  ): Promise<ExportGenere & { identique: boolean; ancienneNumerotation: boolean }>;
   /** L'issue de l'import : tout accepté, sauf les écritures rejetées, avec leur motif. */
   confirmerImport(
     lotId: string,

@@ -2505,6 +2505,8 @@ export const ar: DictArabe = {
   "cab.lots.toutExporte": "صُدّر كل شيء لهذا الحريف في هذه الفترة.",
   "cab.lots.rejetee": "رُفض عند الاستيراد: {motif}",
   "cab.lots.retelecharge.identique": "أُعيد تنزيل الملف نفسه · البصمة {empreinte} · لا دفعة جديدة.",
+  "cab.lots.retelecharge.ancienne":
+    "كانت هذه الدفعة تحمل الترقيم القديم. الملف المعاد بناؤه يحمل الأرقام النهائية (البصمة {empreinte}). لا دفعة جديدة.",
   "cab.lots.retelecharge.change":
     "الملف المعاد بناؤه يختلف عن الأصل (البصمة {empreinte}): تغيّر قيد أو تسمية منذ ذلك الحين. لا دفعة جديدة.",
   "cab.lots.liste": "الدفعات",
@@ -2563,6 +2565,27 @@ export const ar: DictArabe = {
   "cab.logiciel.onglet.plan": "المخطط والرموز",
   "cab.logiciel.surtitre": "الملفات",
   "cab.logiciel.aucunClient": "لا يوجد حريف متابَع بعد.",
+  "cab.logiciel.periode.trimestre.premier": "الثلاثي الأول",
+  "cab.logiciel.periode.libre": "تواريخ أخرى",
+  "cab.logiciel.periode.du": "من",
+  "cab.logiciel.periode.au": "إلى",
+  "cab.logiciel.constat.nonTransmises":
+    "{count} قيد من هذه الفترة لم يُرسل إليكم: قد يكون في تسلسل الأرقام انقطاع.",
+  "cab.logiciel.constat.nonTransmises#one":
+    "قيد واحد من هذه الفترة لم يُرسل إليكم: قد يكون في تسلسل الأرقام انقطاع.",
+  "cab.logiciel.constat.nonTransmises#other":
+    "{count} قيد من هذه الفترة لم يُرسل إليكم: قد يكون في تسلسل الأرقام انقطاع.",
+  "cab.logiciel.constat.aVenir":
+    "{count} قيد يحمل تاريخًا لم يحن بعد (إلى {date}). اعكسوها ثم أعيدوا تسجيلها بالتاريخ الصحيح.",
+  "cab.logiciel.constat.aVenir#one":
+    "قيد واحد يحمل تاريخًا لم يحن بعد ({date}). اعكسوه ثم أعيدوا تسجيله بالتاريخ الصحيح.",
+  "cab.logiciel.constat.aVenir#other":
+    "{count} قيد يحمل تاريخًا لم يحن بعد (إلى {date}). اعكسوها ثم أعيدوا تسجيلها بالتاريخ الصحيح.",
+  "cab.logiciel.constat.anneeCivile":
+    "تاريخ ختم السنة المحاسبية غير مُدخل في البطاقة الجبائية: تتبع الأرقام السنة المدنية.",
+  "cab.logiciel.constat.nonRevues": "{count} قيد لم يُراجع بعد: يبقى تاريخ المصادقة فارغًا.",
+  "cab.logiciel.constat.nonRevues#one": "قيد واحد لم يُراجع بعد: يبقى تاريخ المصادقة فارغًا.",
+  "cab.logiciel.constat.nonRevues#other": "{count} قيد لم يُراجع بعد: يبقى تاريخ المصادقة فارغًا.",
   "cab.logiciel.periode.trimestre": "الثلاثي {n}",
   "cab.logiciel.periode.exercice": "سنة {annee}",
   "cab.logiciel.sortie.pret": "جاهز",
@@ -2570,6 +2593,7 @@ export const ar: DictArabe = {
   "cab.logiciel.lot": "L{numero}",
   "cab.logiciel.sortie.telecharger": "تنزيل",
   "cab.logiciel.sortie.zip": "تنزيل ملف ZIP",
+  "cab.logiciel.sortie.sansContacts": "أُنشئت الدفعة {lot}. لا ينقص سوى ملف جهات الاتصال.",
   "cab.logiciel.sortie.encore": "تصدير آخر",
   "cab.logiciel.apercu.titre": "معاينة",
   "cab.logiciel.apercu.de": "معاينة · {periode} · {format}",
@@ -2686,6 +2710,8 @@ export const ar: DictArabe = {
   "cab.lots.confirmer.rejeter": "مرفوض: {ecriture}",
   "cab.lots.confirmer.motif": "سبب الرفض",
   "cab.lots.confirmer.valider": "تأكيد",
+  "cab.lots.toutImporte.lede":
+    "ستُسجَّل كل قيود هذه الدفعة «مستوردة» ({count}). لا يمكن تغيير ذلك بعدها.",
   "cab.lots.annuler": "إلغاء",
   "cab.lots.confirme.tout": "تأكّد استيراد الدفعة {numero}: قُبل كل شيء.",
   "cab.lots.confirme.partiel": "استيراد جزئي للدفعة {numero}: {count} قيد للتصحيح.",
@@ -3220,6 +3246,7 @@ export const ar: DictArabe = {
   "refus.retenue.net_et_retenues": "مجموع الصافي المدفوع والخصوم لا يساوي المبلغ الخام المسدَّد.",
   "refus.ecriture.reglement_hors_paiement":
     "قيد التسوية هذا لا يطابق دفعته: اليومية أو حساب الخزينة أو الطرف أو المبلغ.",
+  "refus.ecriture.date_a_venir": "هذا التاريخ لم يحن بعد: {date}. يمكن تسجيل القيد في ذلك اليوم.",
   "refus.ecriture.reglement_perime": "تغيّرت الدفعة منذ اقتراح هذا القيد. اقترح القيد من جديد.",
   "refus.ecriture.deja_inscrite": "تحمل هذه الوثيقة قيدًا مسجَّلًا: قيد ثانٍ سيحتسبها مرتين.",
   "cab.ecriture.malica_propose": "ماليكا تقترح",
