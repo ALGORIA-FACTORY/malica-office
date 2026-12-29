@@ -166,6 +166,7 @@
     "choisirUnCode",
     "codesDuLogiciel",
     "confirmerImport",
+    "constats",
     "contactsDuLot",
     "ecrituresALexporter",
     "enregistrerFormatDImport",
@@ -328,6 +329,7 @@
   "immo": [
     "categories",
     "cessions",
+    "comptesDuBien",
     "constaterDepreciation",
     "constaterDotation",
     "createAsset",
@@ -361,6 +363,7 @@
     "coursDeChange",
     "declarationsDeTva",
     "dejaComptabilisee",
+    "direLUsageDuVehicule",
     "ecrituresByIds",
     "ecrituresForPiece",
     "extraitsTransmis",
@@ -368,6 +371,7 @@
     "forcer",
     "inscrireLaReevaluation",
     "inscrireLeReglement",
+    "motifsDeTvaNonDeductible",
     "naturesDeLaVente",
     "periodeLignes",
     "piecesAReevaluer",
@@ -393,6 +397,7 @@
     "transmisesSansDate",
     "tvaADeclarer",
     "tvaDeLaPiece",
+    "usagesDuVehicule",
     "valider"
   ],
   "parametrage": [
