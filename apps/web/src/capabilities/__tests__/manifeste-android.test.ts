@@ -59,4 +59,12 @@ describe("le manifeste Android", () => {
     );
     expect(reglage?.getAttributeNS(ANDROID, "value")).toBe("false");
   });
+
+  it("un seul service reçoit les avis : celui qui pose le portrait de Malica", () => {
+    const services = [...application.querySelectorAll("service")].filter(
+      (s) => s.getAttributeNS("http://schemas.android.com/tools", "node") !== "remove",
+    );
+    const reception = services.filter((s) => s.innerHTML.includes("MESSAGING_EVENT"));
+    expect(reception.map((s) => s.getAttributeNS(ANDROID, "name"))).toEqual([".AvisDeMalica"]);
+  });
 });
