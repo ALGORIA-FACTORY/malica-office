@@ -20,6 +20,8 @@
  * import différé, au moment où l'on en a besoin, et jamais dans un navigateur.
  */
 
+import { versionInferieure } from "@malica/socle/version";
+
 import { baseApi } from "../lib/transport/base";
 import { cheminDuLienDApp, type LienRecu } from "./liens-de-l-app";
 
@@ -158,6 +160,17 @@ export interface PontCoque {
      * CI, téléphone dégooglisé), rien ne se passe.
      */
     proposerLaVersionDuMagasin(): Promise<void>;
+    /**
+     * Prend tout de suite la mise à jour en vol, si elle atteint la version que
+     * l'API exige ; la page redémarre alors sur elle. Faux si aucune ne suffit
+     * ou si elle ne s'installe pas : il reste le magasin.
+     */
+    prendreEnVol(versionMinimale: string | null): Promise<boolean>;
+    /**
+     * La fiche de CETTE application sur Google Play : l'identifiant est celui
+     * que l'appareil fait tourner. Lève si rien ne sait l'ouvrir.
+     */
+    ouvrirLeMagasin(): Promise<void>;
   };
   entrees: {
     /**
@@ -421,6 +434,36 @@ function pontNatif(): PontCoque {
         // Téléchargée pendant cette session : elle attend le prochain démarrage.
         await AppUpdate.startFlexibleUpdate().catch(() => undefined);
       },
+      async prendreEnVol(versionMinimale) {
+        const { CapacitorUpdater } = await import("@capgo/capacitor-updater");
+        try {
+          const { url, version, sessionKey, checksum, manifest } =
+            await CapacitorUpdater.getLatest();
+          if (!url || !version) return false;
+          if (versionMinimale && versionInferieure(version, versionMinimale)) return false;
+          const { id } = await CapacitorUpdater.download({
+            url,
+            version,
+            // Un envoi signé porte sa clé de session et sa somme : sans elles, il est refusé.
+            ...(sessionKey ? { sessionKey } : {}),
+            ...(checksum ? { checksum } : {}),
+            ...(manifest ? { manifest } : {}),
+          });
+          await CapacitorUpdater.set({ id });
+          return true;
+        } catch {
+          // Réseau coupé, contrôle refusé : le magasin reste ouvert.
+          return false;
+        }
+      },
+      async ouvrirLeMagasin() {
+        const [{ App }, { AppUpdate }] = await Promise.all([
+          import("@capacitor/app"),
+          import("@capawesome/capacitor-app-update"),
+        ]);
+        const { id } = await App.getInfo();
+        await AppUpdate.openAppStore({ androidPackageName: id });
+      },
     },
     identite: {
       google: {
@@ -605,6 +648,8 @@ function pontNavigateur(): PontCoque {
     misesAJour: {
       suivreLeCanal: async () => undefined,
       proposerLaVersionDuMagasin: async () => undefined,
+      prendreEnVol: async () => false,
+      ouvrirLeMagasin: async () => window.location.reload(),
     },
     // Ni partage entrant ni icône de lanceur : le glisser-déposer du poste suffit.
     entrees: {

@@ -9,7 +9,9 @@ import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { after, before, describe, it } from "node:test";
 
-import { clientDepasse, lireClient, versionInferieure } from "./session.ts";
+import { versionInferieure } from "@malica/socle/version";
+
+import { clientDepasse, lireClient } from "./session.ts";
 
 describe("ce que le client dit de lui", () => {
   it("lit « nom/version », et ignore l'empreinte du bundle après le +", () => {
