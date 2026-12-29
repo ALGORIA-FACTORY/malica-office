@@ -172,9 +172,10 @@ export function courrielInvitation(i: InvitationCourriel): {
  * `lien` est l'adresse absolue quand l'adresse publique est connue ; sinon
  * l'écran la compose depuis sa propre origine.
  *
- * Le jeton est dans le FRAGMENT (`/invitation#<jeton>`) : un fragment n'est
+ * Le jeton est dans le FRAGMENT (`/invitation#<jeton>.<preuve>`) : un fragment n'est
  * jamais envoyé à un serveur — ni au journal d'accès du relais, ni dans un
- * en-tête Referer.
+ * en-tête Referer. La `preuve` n'est que dans le courriel : le `lien` rendu à celui qui
+ * invite ne la porte pas, il ne prouve donc pas l'adresse de l'invité.
  */
 export async function envoyerInvitation(
   i: {
@@ -182,6 +183,7 @@ export async function envoyerInvitation(
     pme: string;
     email: string;
     jeton: string;
+    preuve: string;
     expireLe: Date;
     pour?: DestinataireDInvitation;
     libelles: Libelles;
@@ -196,7 +198,7 @@ export async function envoyerInvitation(
     const c = courrielInvitation({
       cabinet: i.cabinet,
       pme: i.pme,
-      lien,
+      lien: `${lien}.${i.preuve}`,
       expireLe: i.expireLe,
       pour: i.pour ?? "dirigeant",
       libelles: i.libelles,

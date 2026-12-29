@@ -1,7 +1,7 @@
 /**
- * Les courriels du compte. Deux portent un lien secret : rendre l'accès à un
- * compte dont le mot de passe est perdu (`reinitialisation`), confirmer
- * l'adresse d'un compte (`confirmation`, audit du 23 novembre 2026). Les autres
+ * Les courriels du compte. Trois portent un lien secret : rendre l'accès à un
+ * compte dont le mot de passe est perdu (`reinitialisation`), souhaiter la bienvenue
+ * et la rappeler (`confirmation`, `rappel` : leur bouton prouve l'adresse). Les autres
  * mènent à une page ouverte à tous : des connexions ont échoué (`essais`), une
  * inscription a été demandée pour une adresse qui a déjà un accès (`inscription`).
  *
@@ -39,10 +39,21 @@ function heure(d: Date, avecJour: boolean, locale: Locale): string {
 const FAMILLES = {
   reinitialisation: "/reinitialiser",
   confirmation: "/confirmer-adresse",
+  rappel: "/confirmer-adresse",
   essais: "/auth?mode=forgot",
   inscription: "/auth",
 } as const;
 type Famille = keyof typeof FAMILLES;
+
+/** Les courriels qui accueillent. Leur bouton ouvre Malica, et prouve l'adresse au passage. */
+const ACCUEIL: ReadonlySet<Famille> = new Set(["confirmation", "rappel"]);
+
+/** « Ce n'est pas moi » : la même page, avec le même secret, mais elle n'arrête que les rappels. */
+function lienPasMoi(lienBrut: string): string {
+  const lien = new URL(lienBrut);
+  lien.searchParams.set("arret", "1");
+  return lien.toString();
+}
 
 /**
  * `quand` : quand la demande a été faite et jusqu'à quand le lien vaut
@@ -73,6 +84,9 @@ function courrielALien(
   const loc: Locale = (LOCALES as readonly string[]).includes(locale) ? (locale as Locale) : "fr";
   const l = libelles;
   const t = (cle: string) => libelle(l, `${famille}.${cle}`);
+  const pasMoi = ACCUEIL.has(famille)
+    ? { libelle: libelle(l, "adresse.pasMoi"), url: lienPasMoi(lienBrut) }
+    : null;
 
   const texte = [
     libelle(l, "cadre.bonjour"),
@@ -83,6 +97,7 @@ function courrielALien(
     lienBrut,
     "",
     t("note"),
+    ...(pasMoi ? [`${pasMoi.libelle}\n${pasMoi.url}`] : []),
     "",
     libelle(l, "cadre.signatureTexte"),
   ].join("\n");
@@ -116,7 +131,11 @@ function courrielALien(
         ]
       : [],
     action: { libelle: t("bouton"), url: lienBrut },
-    noteHtml: echapper(t("note")),
+    noteHtml:
+      echapper(t("note")) +
+      (pasMoi
+        ? ` <a class="m-t2" href="${echapper(pasMoi.url)}" style="color:inherit;text-decoration:underline;">${echapper(pasMoi.libelle)}</a>`
+        : ""),
     raison: t("raison"),
   });
 
@@ -132,13 +151,22 @@ export function envoyerReinitialisation(
   return envoyerUnLien("reinitialisation", i, config, fetchImpl);
 }
 
-/** Envoie le lien de confirmation de l'adresse si Brevo est configuré. Ne lève jamais. */
+/** Souhaite la bienvenue ; le bouton prouve l'adresse. Ne lève jamais. */
 export function envoyerConfirmationAdresse(
-  i: { email: string; secret: string; expireLe?: Date; locale: string; libelles: Libelles },
+  i: { email: string; secret: string; locale: string; libelles: Libelles },
   config: ConfigurationCourriel | null,
   fetchImpl: typeof fetch = fetch,
 ) {
   return envoyerUnLien("confirmation", i, config, fetchImpl);
+}
+
+/** Rappelle un espace dont l'adresse attend encore sa preuve. Ne lève jamais. */
+export function envoyerLeRappel(
+  i: { email: string; secret: string; locale: string; libelles: Libelles },
+  config: ConfigurationCourriel | null,
+  fetchImpl: typeof fetch = fetch,
+) {
+  return envoyerUnLien("rappel", i, config, fetchImpl);
 }
 
 /** Dit au titulaire que des connexions à son compte ont échoué. Aucun secret. Ne lève jamais. */

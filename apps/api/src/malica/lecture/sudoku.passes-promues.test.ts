@@ -9,6 +9,7 @@ import { after, before, describe, it } from "node:test";
 import pg from "pg";
 
 import type { EntreeDuSudoku, Grille, SortieDuSudoku } from "@malica/sudoku";
+import { ClientEnFile } from "../../client-en-file.ts";
 import { PASSES_PROMOUVABLES } from "./ombre-promue.ts";
 import { lireLeContexteDuSudoku, resoudreLaPiece, type ContexteDuSudoku } from "./sudoku.ts";
 
@@ -111,7 +112,7 @@ describe("les passes promues, lues en base", { skip: !BASE }, () => {
   let packId: string;
 
   before(async () => {
-    pool = new pg.Pool({ connectionString: BASE });
+    pool = new pg.Pool({ Client: ClientEnFile, connectionString: BASE });
     const { rows } = await pool.query<{ id: string }>(
       `select id from ref_packs_v where jurisdiction = 'TN'
         and effective_from <= $1::date order by effective_from desc limit 1`,

@@ -1342,6 +1342,21 @@ export const tour = {
     return rows[0]!.r;
   },
 
+  /** Les rappels d'adresse et le plafond de comptes par provenance (`auth.reglages_de_l_adresse`). */
+  async reglageDeLAdresse(db: Requete) {
+    const { rows } = await db.query<{ r: unknown }>("select plateforme.adresse_reglage() as r");
+    return rows[0]!.r;
+  },
+
+  /** La tour les règle : daté, motivé, en ajout seul. */
+  async reglerLAdresse(db: Requete, rappelsJours: number[], comptesParJour: number, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      "select plateforme.adresse_regler($1::integer[], $2, $3) as r",
+      [rappelsJours, comptesParJour, motif],
+    );
+    return rows[0]!.r;
+  },
+
   /**
    * La passe de nuit : le réglage en vigueur, et l'état du relecteur de nuit
    * avec son libellé dans la langue demandée (le français à défaut).

@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { randomBytes, randomInt } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import { after, before, describe, it } from "node:test";
+import { setTimeout as delai } from "node:timers/promises";
 
 import pg from "pg";
 
@@ -312,11 +313,28 @@ describe("les essais de connexion se comptent par provenance", { skip: !BASE_CON
 
   it("des essais simultanés ne passent pas entre les compteurs", async () => {
     const { email } = await inscrire("rafale");
-    const statuts = await Promise.all(
-      Array.from({ length: 25 }, async () => (await connecter(email, FAUX)).statut),
-    );
-    assert.equal(statuts.filter((s) => s === 401).length, 5, "quatre libres, le cinquième attend");
-    assert.equal(statuts.filter((s) => s === 429).length, 20);
+    const ensemble = (n: number) =>
+      Promise.all(Array.from({ length: n }, async () => (await connecter(email, FAUX)).statut));
+    const comptes = async () =>
+      (
+        await admin.query<{ echecs: number }>(
+          "select echecs from auth.essais_par_compte where compte = $1",
+          [empreinte(email)],
+        )
+      ).rows[0]!.echecs;
+
+    assert.deepEqual(await ensemble(4), [401, 401, 401, 401], "quatre essais libres");
+    assert.equal(await comptes(), 4, "chacun est compté");
+
+    // L'attente qui suit est la plus longue du réglage : sur une machine lente, la rafale dure plus
+    // que l'attente du cinquième échec, et un essai de plus y serait permis à bon droit.
+    await admin.query("update auth.essais_par_compte set echecs = 8 where compte = $1", [
+      empreinte(email),
+    ]);
+    const statuts = await ensemble(25);
+    assert.equal(statuts.filter((s) => s === 401).length, 1, "un seul passe, puis l'attente");
+    assert.equal(statuts.filter((s) => s === 429).length, 24);
+    assert.equal(await comptes(), 9);
   });
 
   it("le titulaire est prévenu quand son compte est visé, une fois par jour au plus", async () => {
@@ -331,9 +349,15 @@ describe("les essais de connexion se comptent par provenance", { skip: !BASE_CON
       await creerCompte(email, BON, "Personne d'essai", "ar");
       const inconnue = `essais-non-prevenu-${marque}@essai.local`;
       const recus = () => partis.filter((c) => c.a === email || c.a === inconnue);
+      // L'envoi suit la réponse : on attend le courriel lui-même, dans un délai borné.
+      const attendreLeCourriel = async (n: number) => {
+        const fin = Date.now() + 10_000;
+        while (recus().length < n && Date.now() < fin) await delai(20);
+      };
       await echouerDePartout(email, 29);
       assert.equal(recus().length, 0);
       await echouerDePartout(email, 1);
+      await attendreLeCourriel(1);
       await echouerDePartout(inconnue, 30);
       await vieillir(email, 3_600);
       await echouerDePartout(email, 30);
@@ -345,12 +369,11 @@ describe("les essais de connexion se comptent par provenance", { skip: !BASE_CON
       assert.match(recus()[0]!.html, /https:\/\/essai\.local\/auth\?mode=forgot/);
       await vieillir(email, 24 * 3_600);
       await echouerDePartout(email, 30);
-      await connecter(inconnue, FAUX);
-      // L'envoi suit la réponse, sans la retenir : on attend qu'il parte, au plus une minute.
-      const limite = performance.now() + 60_000;
-      while (recus().length < 2 && performance.now() < limite)
-        await new Promise((r) => setTimeout(r, 20));
-      assert.equal(recus().length, 2);
+      await attendreLeCourriel(2);
+      assert.deepEqual(
+        recus().map((c) => c.a),
+        [email, email],
+      );
     } finally {
       for (const cle of ["BREVO_API_KEY", "MALICA_COURRIEL_EXPEDITEUR", "MALICA_URL_PUBLIQUE"])
         delete process.env[cle];

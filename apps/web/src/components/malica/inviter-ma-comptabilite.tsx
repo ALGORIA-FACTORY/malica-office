@@ -24,6 +24,8 @@ import type { StatutCourriel } from "@malica/socle/ports/repositories";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { AdresseAProuver } from "@/components/malica/adresse-du-compte";
+import { useAdresseDuCompte } from "@/hooks/use-adresse-du-compte";
 import { LienDInvitation, type LienEmis } from "@/components/malica/lien-d-invitation";
 import { clePlaceComptable, usePlaceComptable } from "@/hooks/use-comptable-interne";
 import {
@@ -49,6 +51,7 @@ export function InviterMaComptabilite({
   const qc = useQueryClient();
   const place = usePlaceComptable(tenantId).data;
   const derniere = useInvitationDeMaComptabilite(tenantId);
+  const adresseDuCompte = useAdresseDuCompte({ attendre: true }).data;
   const [email, setEmail] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
   /** La dernière émission : son lien ne se relit pas, il se copie maintenant. */
@@ -183,11 +186,12 @@ export function InviterMaComptabilite({
               placeholder={t("pme.membres.adresse")}
             />
           </label>
+          <AdresseAProuver etat={adresseDuCompte} />
           <button
             type="button"
             className="btn"
             onClick={() => (choix === "externe" ? externe : interne).mutate(email.trim())}
-            disabled={occupe || email.trim().length === 0}
+            disabled={occupe || email.trim().length === 0 || adresseDuCompte?.attendue}
           >
             {t("pme.inviterCompta.envoyer")}
           </button>

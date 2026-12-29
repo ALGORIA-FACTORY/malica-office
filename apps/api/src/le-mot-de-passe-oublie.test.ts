@@ -29,6 +29,8 @@ describe("le mot de passe oublié", { skip: !BASE_CONFIGUREE }, () => {
   const email = `oubli-${Date.now()}@essai.local`;
   const ancien = "AncienMotDePasse2026!";
   const nouveau = "NouveauMotDePasse2026!";
+  /** Personne : ni session, ni appareil connu. */
+  const inconnu = { session: null, appareil: () => null };
 
   after(async () => {
     const admin = process.env["DATABASE_URL_ADMIN"];
@@ -56,17 +58,19 @@ describe("le mot de passe oublié", { skip: !BASE_CONFIGUREE }, () => {
     assert.ok(demande);
     assert.equal(demande.email, email);
 
-    const ouvert = await reinitialiser(demande.secret, nouveau);
-    assert.equal(ouvert?.id, compte.id);
+    const ouvert = await reinitialiser(demande.secret, nouveau, inconnu);
+    assert.ok(ouvert.issue === "ouvert");
+    assert.equal(ouvert.utilisateur.id, compte.id);
 
     assert.equal(await verifierCompte(email, ancien), null, "l'ancien mot de passe n'ouvre plus");
     assert.equal((await verifierCompte(email, nouveau))?.id, compte.id);
     assert.equal(await rafraichir(long, "essai/1"), null, "la session longue est tombée");
-    assert.equal(await reinitialiser(demande.secret, "EncoreUnAutre2026!"), null, "une seule fois");
+    const encore = await reinitialiser(demande.secret, "EncoreUnAutre2026!", inconnu);
+    assert.deepEqual(encore, { issue: "perime" }, "une seule fois");
   });
 
   it("un secret inconnu ne change rien", async () => {
-    assert.equal(await reinitialiser("x".repeat(43), nouveau), null);
+    assert.deepEqual(await reinitialiser("x".repeat(43), nouveau, inconnu), { issue: "perime" });
   });
 });
 

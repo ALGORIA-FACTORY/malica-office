@@ -48,6 +48,15 @@ const api = vi.hoisted(() => ({
     impute: true,
   })),
   essai: null as null | { etat: string },
+  /** L'adresse du compte, comme le serveur la dit. */
+  adresse: {
+    confirmee: true,
+    adresse: "samia@essai.test",
+    rendue: null,
+    attendue: false,
+    bandeau: false,
+    mot_de_passe: true,
+  },
   /** Le prestataire en service ; `null` : le paiement en ligne est fermé. */
   prestataire: { code: "flouci", libelle: "Flouci", logo: null } as null | {
     code: string;
@@ -59,6 +68,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({
+    auth: { adresse: async () => api.adresse },
     facturation: {
       mesPaiements: async () => [
         {
@@ -186,6 +196,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   api.essai = null;
+  api.adresse = { ...api.adresse, confirmee: true, attendue: false };
   api.prestataire = { code: "flouci", libelle: "Flouci", logo: null };
   api.virement = null;
   nav.paiementId = "p-1";
@@ -241,6 +252,20 @@ describe("la page de paiement de la société (maquette D)", () => {
     expect(payeur.querySelector("[data-adresse]")?.textContent).toBe(
       "1 rue de l'Essai\n1000 Tunis",
     );
+  });
+
+  it("une adresse encore à confirmer se dit et se corrige ici, sans jamais bloquer le paiement", async () => {
+    const { container } = rendre();
+    await screen.findByText("arrivee.payer.slogan1");
+    expect(container.querySelector("[data-facture-envoyee-a]")).toBeNull();
+    cleanup();
+    api.adresse = { ...api.adresse, confirmee: false, attendue: true };
+    rendre();
+    expect(await screen.findByText("samia@essai.test")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "adresse.modifier" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(bouton());
+    await waitFor(() => expect(api.payer).toHaveBeenCalledTimes(1));
   });
 
   it("un seul bouton, et la ligne des moyens que le prestataire propose", async () => {

@@ -2,7 +2,7 @@
  * La suite de l'arrivée : l'offre, la comptabilité, puis le téléphone (maquettes C, F et H,
  * 6 décembre 2026).
  *
- * Trois étapes, dans le cadre de l'arrivée (étapes 3, 4 et 5 sur 5) :
+ * Trois écrans, dans le cadre de l'arrivée :
  *
  *   — **Votre offre** : garder l'essai gratuit, ou choisir une offre et la payer d'un geste
  *     (`OffreDeLArrivee`). La coque Android, qui ne vend rien, garde « Continuer » seul.
@@ -19,6 +19,8 @@ import { lazy, Suspense, useEffect, useState } from "react";
 
 import { estInstallee, estNatif } from "@/capabilities/coque";
 import { useInstallerLApplication } from "@/capabilities/installation-pwa";
+import { AdresseAProuver } from "@/components/malica/adresse-du-compte";
+import { useAdresseDuCompte } from "@/hooks/use-adresse-du-compte";
 import { HorsDeLArchive } from "@/components/malica/bandeau-societe-archivee";
 import { CadreArrivee } from "@/components/malica/cadre-arrivee";
 import { usePme } from "@/components/malica/pme-context";
@@ -89,7 +91,6 @@ function Suite() {
     return (
       <CadreArrivee
         titre={titre}
-        etape="comptabilite"
         retour={() => void navigate({ to: "/pme/suite", search: { etape: "forfait" } })}
       >
         <VotreComptable tenantId={tenantId} onSuite={() => void navigate(apresLaComptabilite)} />
@@ -101,7 +102,6 @@ function Suite() {
     return (
       <CadreArrivee
         titre={t("pme.suite.telephone")}
-        etape="telephone"
         retour={() =>
           void navigate(
             dejaInvitee
@@ -122,7 +122,7 @@ function Suite() {
 
   const titre = t("arrivee.offre.titre");
   return (
-    <CadreArrivee titre={titre} etape="offre" retour={() => void navigate({ to: "/pme" })}>
+    <CadreArrivee titre={titre} retour={() => void navigate({ to: "/pme" })}>
       <h1 className="arv-titre-pc">{titre}</h1>
       {OffreDeLArrivee ? (
         <Suspense fallback={null}>
@@ -148,6 +148,8 @@ function Suite() {
 function VotreComptable({ tenantId, onSuite }: { tenantId: string; onSuite: () => void }) {
   const { t } = useI18n();
   const qc = useQueryClient();
+  // L'e-mail part au nom de la personne : son adresse se prouve d'abord, sans quitter l'écran.
+  const adresse = useAdresseDuCompte({ attendre: true }).data;
   const [email, setEmail] = useState("");
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -183,13 +185,18 @@ function VotreComptable({ tenantId, onSuite }: { tenantId: string; onSuite: () =
           aria-invalid={erreur ? true : undefined}
         />
       </label>
+      <AdresseAProuver etat={adresse} variante="arrivee" />
       {erreur ? (
         <p role="alert" className="arv-msg" data-ton="erreur">
           {erreur}
         </p>
       ) : null}
       <span className="arv-espace" />
-      <button type="submit" className="arv-bouton" disabled={envoi || email.trim() === ""}>
+      <button
+        type="submit"
+        className="arv-bouton"
+        disabled={envoi || email.trim() === "" || adresse?.attendue}
+      >
         {envoi ? t("auth.pending") : t("arrivee.compta.envoyer")}
       </button>
       <button type="button" className="arv-bouton" data-genre="second" onClick={onSuite}>

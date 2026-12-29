@@ -35,6 +35,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useImperativeHandle, useRef, useState, type Ref } from "react";
 
+import { AdresseAProuver } from "@/components/malica/adresse-du-compte";
+import { useAdresseDuCompte } from "@/hooks/use-adresse-du-compte";
 import { COMMERCE } from "@/capabilities/coque";
 import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { LienDInvitation } from "@/components/malica/lien-d-invitation";
@@ -109,6 +111,7 @@ export function InviterDansMonDossier({
   const [choisie, setChoisie] = useState<string | null>(null);
   const cible = pme.dossiers.length > 1 ? choisie : pme.tenantId;
   const grille = usePrixEnPlus(cible ?? pme.tenantId);
+  const adresseDuCompte = useAdresseDuCompte({ attendre: true }).data;
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("utilisateur");
   const [erreur, setErreur] = useState<string | null>(null);
@@ -254,11 +257,17 @@ export function InviterDansMonDossier({
       </label>
 
       {cout ? <p className="cout">{cout}</p> : null}
+      <AdresseAProuver etat={adresseDuCompte} />
       <button
         type="button"
         className="btn"
         onClick={() => inviter.mutate()}
-        disabled={inviter.isPending || email.trim().length === 0 || cible === null}
+        disabled={
+          inviter.isPending ||
+          email.trim().length === 0 ||
+          cible === null ||
+          adresseDuCompte?.attendue
+        }
       >
         {t("pme.inviter.envoyer")}
       </button>

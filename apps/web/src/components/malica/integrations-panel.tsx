@@ -10,6 +10,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 
+import { AdresseAProuver } from "@/components/malica/adresse-du-compte";
+import { useAdresseDuCompte } from "@/hooks/use-adresse-du-compte";
 import { useCabinet } from "@/components/malica/cabinet-context";
 import { EnteteDesReglages } from "@/components/malica/entete-des-reglages";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
@@ -48,6 +50,7 @@ export function IntegrationsEtApi() {
     queryFn: () => office().integrations.cles(org.id),
   });
 
+  const adresseDuCompte = useAdresseDuCompte({ attendre: true }).data;
   const [volet, setVolet] = useState<"creer" | { revoquer: CleApi } | null>(null);
   const [libelle, setLibelle] = useState("");
   const [droits, setDroits] = useState("lire");
@@ -223,6 +226,7 @@ export function IntegrationsEtApi() {
                 </select>
               </label>
               <p className="cb-fen-note">{t("cab.integ.cle.depart")}</p>
+              <AdresseAProuver etat={adresseDuCompte} />
               {erreur ? (
                 <p role="alert" className="cb-fen-alerte">
                   {erreur}
@@ -233,7 +237,7 @@ export function IntegrationsEtApi() {
                   type="button"
                   className="cb-bouton"
                   data-plein=""
-                  disabled={creer.isPending || libelle.trim() === ""}
+                  disabled={creer.isPending || libelle.trim() === "" || adresseDuCompte?.attendue}
                   onClick={() => creer.mutate()}
                 >
                   {t("cab.integ.cle.creer.valider")}

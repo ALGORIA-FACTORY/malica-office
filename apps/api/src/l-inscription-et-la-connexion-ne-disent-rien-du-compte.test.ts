@@ -4,8 +4,8 @@
  *
  * Par le réseau, contre la vraie application :
  *   ONB-04 — s'inscrire avec une adresse déjà inscrite ne crée rien (le mot de passe d'origine vaut
- *            toujours, l'autre ne vaut pas), n'ouvre aucune session, et la réponse ne nomme ni
- *            l'adresse ni le fait qu'elle existe.
+ *            toujours, l'autre ne vaut pas) et n'ouvre aucune session. La réponse invite à se
+ *            connecter (décision du 29 décembre 2026) ; les essais s'y comptent.
  *   ONB-08 — un mauvais mot de passe reçoit la même réponse pour un compte qui existe et pour une
  *            adresse inconnue ; après trop d'échecs, le compte ralentit de la même façon dans les
  *            deux cas, et le bon mot de passe n'y passe plus le temps de l'attente.
@@ -61,7 +61,7 @@ describe(
       assert.equal(r.status, 201);
     }
 
-    it("ONB-04 : une adresse déjà inscrite ne crée rien et ne se dit pas", async () => {
+    it("ONB-04 : une adresse déjà inscrite ne crée rien et n'ouvre rien à un autre mot de passe", async () => {
       const email = adresse("doublon");
       await inscrire(email);
 
@@ -71,11 +71,6 @@ describe(
       const corps = await encore.text();
       assert.doesNotMatch(corps, /jeton|utilisateur/);
       assert.doesNotMatch(corps, new RegExp(marque), "l'adresse n'est pas répétée");
-      assert.doesNotMatch(
-        corps,
-        /existe|déjà|already|exist/i,
-        "la réponse ne dit pas que le compte existe",
-      );
 
       // La majuscule ne contourne pas : c'est la même adresse.
       const majuscule = await poster("/auth/inscription", {
@@ -171,7 +166,7 @@ describe(
           (await poster("/auth/inscription", { email, motDePasse: MOT_DE_PASSE })).status,
         );
       }
-      assert.deepEqual(statuts, [201, 409, 409, 429]);
+      assert.deepEqual(statuts, [201, 200, 200, 429], "le bon mot de passe ouvre le compte");
     });
 
     it("F-07 : le renvoi du lien de confirmation est limité par compte", async () => {

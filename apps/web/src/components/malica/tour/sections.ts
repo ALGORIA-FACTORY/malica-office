@@ -85,6 +85,7 @@ import { LesOperateurs } from "./operateurs";
 import { ReglerLePaiement, ReglerLesCgv } from "./paiement";
 import { LaPasseDeNuit, LeCompteDeService } from "./passe-de-nuit";
 import { ReglerLePlafondIa } from "./plafond-des-modeles";
+import { LesRappelsDAdresse } from "./rappels-d-adresse";
 import { LeSupport } from "./support";
 import { LesRequisitions } from "./requisitions";
 import { LeSuiviDesLectures } from "./suivi-des-lectures";
@@ -188,7 +189,11 @@ export const SECTIONS = {
     icone: Smartphone,
     cartes: [LIntegriteDeLApplication],
   },
-  gabarits: { libelle: "tour.menu.gabarits", icone: Mail, cartes: [LesGabaritsDeCourriel] },
+  gabarits: {
+    libelle: "tour.menu.gabarits",
+    icone: Mail,
+    cartes: [LesGabaritsDeCourriel, LesRappelsDAdresse],
+  },
   operateurs: { libelle: "tour.menu.operateurs", icone: UsersRound, cartes: [LesOperateurs] },
   support: { libelle: "tour.menu.support", icone: LifeBuoy, cartes: [LeSupport, LesRequisitions] },
   catalogue: {

@@ -692,7 +692,7 @@ function PmeLayout() {
     staleTime: 10 * 60 * 1000,
   });
   const initiale = (
-    (nomDeLaPersonne(profil.data) ?? user.email).trim().charAt(0) || "·"
+    (nomDeLaPersonne(profil.data) ?? user.email ?? "").trim().charAt(0) || "·"
   ).toLocaleUpperCase(locale);
 
   // Le même compte que les réglages (`["compte"]`) : une seule requête.

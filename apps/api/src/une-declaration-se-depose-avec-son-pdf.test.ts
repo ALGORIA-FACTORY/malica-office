@@ -13,6 +13,7 @@ import { after, describe, it } from "node:test";
 
 import pg from "pg";
 
+import { ClientEnFile } from "./client-en-file.ts";
 import { documents, moisDuDossier } from "./bibliotheque.ts";
 import {
   enPersonne,
@@ -25,7 +26,7 @@ import {
 import { personnesDEssai } from "./personne-d-essai.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
-const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
+const pool = ADMIN ? new pg.Pool({ Client: ClientEnFile, connectionString: ADMIN, max: 1 }) : null;
 
 interface Vue {
   id: string;

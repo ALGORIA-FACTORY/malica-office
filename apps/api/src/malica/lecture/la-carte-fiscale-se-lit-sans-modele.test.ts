@@ -20,6 +20,7 @@ import pg from "pg";
 import { moteurDisponible } from "@malica/sudoku";
 import type { PageToken } from "@malica/socle/ports/malica";
 
+import { ClientEnFile } from "../../client-en-file.ts";
 import { executerRpc } from "../../rpc.ts";
 import { lireParLesMotifs } from "./hors-facture/lecture-par-motifs.ts";
 import { jetonsDuSudoku } from "./sudoku.ts";
@@ -175,7 +176,7 @@ describe(
     let contexte: ContexteDeLaCarte;
     let regimes: RegimeDisponible[];
     before(async () => {
-      pool = new pg.Pool({ connectionString: BASE });
+      pool = new pg.Pool({ Client: ClientEnFile, connectionString: BASE });
       const c = await pool.connect();
       try {
         // Par la porte du serveur, comme la route : la méthode est réservée au serveur.

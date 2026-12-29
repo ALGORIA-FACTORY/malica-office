@@ -631,8 +631,8 @@ export const banque = {
               (pa.montant_mineur / power(10::numeric, d.exposant))::text, pa.devise,
               f.compte_tiers, f.tiers, f.reference, f.retenue_a_confirmer
          from factures f
-         join paiements_v pa on pa.piece_id in (select app.versions_de_la_piece(f.piece_id))
-                            and pa.devise = f.devise_des_livres
+        cross join lateral app.versions_de_la_piece(f.piece_id) v (id)
+         join paiements_v pa on pa.piece_id = v.id and pa.devise = f.devise_des_livres
          join ref.devises d on d.code = pa.devise
          join ref_payment_means_v m
            on m.pack_version_id = pa.pack_version_id and m.code = pa.moyen_code

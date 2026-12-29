@@ -30,6 +30,7 @@ import { after, before, describe, it } from "node:test";
 
 import pg from "pg";
 
+import { ClientEnFile } from "../../client-en-file.ts";
 import { creerCompte, type Utilisateur } from "../../auth.ts";
 import { ouvrirLaRelectureDeNuitALaTour } from "../../circuit-d-essai.ts";
 import { fermerLePool, sousIdentite, sousIdentiteDuServeur } from "../../db.ts";
@@ -63,7 +64,11 @@ const BASE_CONFIGUREE = Boolean(
 describe("la relecture de nuit", { skip: !BASE_CONFIGUREE }, () => {
   const marque = `relecture-${Date.now()}`;
   const mdp = "MotDePasseTresLong2026!";
-  const admin = new pg.Pool({ connectionString: process.env["DATABASE_URL_ADMIN"], max: 2 });
+  const admin = new pg.Pool({
+    Client: ClientEnFile,
+    connectionString: process.env["DATABASE_URL_ADMIN"],
+    max: 2,
+  });
   const archiver: string[] = [];
   let expert: Utilisateur;
   let cabinet = "";

@@ -8,6 +8,7 @@
  */
 import type { InvitationEnvoyee, InvitationParLien } from "@malica/socle/ports/repositories";
 
+import { preuveDInvitation } from "../auth.ts";
 import { configurationCourriel } from "../courriel/brevo.ts";
 import {
   envoyerInvitation,
@@ -60,6 +61,7 @@ export async function envoyerLInvitation(
       pme: noms?.pme ?? "",
       email: emise.email,
       jeton: emise.jeton,
+      preuve: preuveDInvitation(emise.jeton),
       expireLe: new Date(emise.expiresAt),
       pour,
       libelles,
