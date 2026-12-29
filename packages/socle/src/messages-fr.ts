@@ -1481,6 +1481,7 @@ export const fr = {
   "cab.banque.import.refus.date": "la date n'est pas lisible.",
   "cab.banque.import.refus.montant": "le montant n'est pas lisible.",
   "cab.banque.import.refus.montant_ambigu": "le montant peut se lire de deux façons.",
+  "cab.banque.import.refus.montant_nul": "le montant est nul : il n'y a rien à rapprocher.",
   "cab.banque.import.autrement":
     "Déjà au compte sous un autre libellé, donc pas importées. Si l'une est une autre opération, importez le relevé du jour entier :",
   "cab.banque.unmatch": "D\u00e9lettrer",

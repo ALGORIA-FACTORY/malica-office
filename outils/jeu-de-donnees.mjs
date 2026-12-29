@@ -922,7 +922,7 @@ async function lire(pieceId, piece) {
  */
 async function comptabiliser(pieceId, piece) {
   const existantes = await rpc("office", "ecrituresForPiece", [pieceId]);
-  const gravee = existantes.find((x) => x.status === "booked");
+  const gravee = existantes.find((x) => x.status === "booked" && x.journal !== "BQ");
   if (gravee) return { id: gravee.id, detail: "déjà prise en charge" };
   // La nature qu'aucune règle ne reconnaît se choisit, comme l'experte le ferait à l'écran ; elle
   // la garde pour le fournisseur, et ses prochaines factures arrivent prêtes à valider.

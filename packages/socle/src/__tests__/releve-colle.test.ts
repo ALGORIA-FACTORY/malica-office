@@ -64,6 +64,10 @@ describe("un relevé collé se lit, ou se rend", () => {
     expect(montants(["1.200.000"])).toEqual(["montant_ambigu"]);
   });
 
+  it("une ligne sans argent se refuse : rien ne la rapprocherait jamais", () => {
+    expect(montants(["0", "-0,000", "0.500"])).toEqual(["montant_nul", "montant_nul", "0.500"]);
+  });
+
   it("dans une devise à deux décimales, trois chiffres sont des milliers", () => {
     expect(montants(["1.200", "3,50"], 2)).toEqual(["1200", "3.50"]);
     expect(montants(["3,5055"], 2)).toEqual(["montant"]);

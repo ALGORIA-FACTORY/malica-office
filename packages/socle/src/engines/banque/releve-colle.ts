@@ -22,7 +22,8 @@ export interface LigneCollee {
   reference: string | null;
 }
 
-export type MotifDeLigneRefusee = "colonnes" | "date" | "montant" | "montant_ambigu";
+export type MotifDeLigneRefusee =
+  "colonnes" | "date" | "montant" | "montant_ambigu" | "montant_nul";
 
 export interface LigneRefusee {
   /** La ligne telle que collée. */
@@ -155,6 +156,11 @@ export function lireLeReleveColle(
     }
     if ((montant.split(".")[1] ?? "").replace(/0+$/u, "").length > decimales) {
       refuser("montant");
+      continue;
+    }
+    // Une ligne sans argent ne se rapproche ni ne s'écrit : elle resterait à traiter sans fin.
+    if (!/[1-9]/u.test(montant)) {
+      refuser("montant_nul");
       continue;
     }
     lignes.push({ at, label: label ?? "", montant, reference: reference || null });

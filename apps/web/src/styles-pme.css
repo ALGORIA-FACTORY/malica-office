@@ -3321,12 +3321,13 @@ html.dark:has([data-surface="pme"]),
 [data-surface="pme"] [data-ecran="parametres"] .tuile-offre em[data-du-site]{color:var(--t2)}
 [data-surface="pme"] [data-ecran="parametres"] .tuile-offre[data-courant="true"],[data-surface="pme"] [data-ecran="parametres"] .tuile-offre[aria-pressed="true"]{border-color:var(--acc)}
 [data-surface="pme"] [data-ecran="parametres"] .tuile-offre[aria-disabled="true"]:not([data-courant="true"]){opacity:.45;cursor:default}
-/* Les paliers : deux par rangée sur toute la largeur au téléphone (le prix tient sur une ligne),
+/* Les paliers : deux par rangée sur toute la largeur au téléphone (un prix plus long que la case
+ * passe à la ligne, il n'en sort pas),
  * quatre dès la tablette. */
 [data-surface="pme"] [data-ecran="parametres"] .paliers{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
 @media (min-width: 640px){[data-surface="pme"] [data-ecran="parametres"] .paliers{grid-template-columns:repeat(4,minmax(0,1fr))}}
 [data-surface="pme"] [data-ecran="parametres"] .paliers button{align-items:center;min-height:88px;padding:.75rem .5rem;text-align:center}
-[data-surface="pme"] [data-ecran="parametres"] .paliers button em{white-space:nowrap}
+[data-surface="pme"] [data-ecran="parametres"] .paliers button em{text-wrap:balance}
 /* La recharge automatique : le palier et le plafond côte à côte quand la place le permet, le
  * bouton dessous, la consigne sur toute la largeur. */
 [data-surface="pme"] [data-ecran="parametres"] .rg-auto{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));align-items:end;gap:.5rem}

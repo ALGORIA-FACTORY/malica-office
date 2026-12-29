@@ -1577,6 +1577,7 @@ export const ar: DictArabe = {
   "cab.banque.import.refus.date": "التاريخ غير مقروء.",
   "cab.banque.import.refus.montant": "المبلغ غير مقروء.",
   "cab.banque.import.refus.montant_ambigu": "يمكن قراءة المبلغ بطريقتين.",
+  "cab.banque.import.refus.montant_nul": "المبلغ يساوي صفرًا: لا شيء للمطابقة.",
   "cab.banque.import.autrement":
     "موجودة في الحساب ببيان آخر، فلم تُستورد. إن كانت إحداها عملية أخرى، فاستورد كشف ذلك اليوم كاملًا:",
   "cab.banque.unmatch":

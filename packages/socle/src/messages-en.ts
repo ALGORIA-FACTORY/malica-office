@@ -1420,6 +1420,7 @@ export const en: Dict = {
   "cab.banque.import.refus.date": "the date is not readable.",
   "cab.banque.import.refus.montant": "the amount is not readable.",
   "cab.banque.import.refus.montant_ambigu": "the amount can be read two ways.",
+  "cab.banque.import.refus.montant_nul": "the amount is zero: there is nothing to match.",
   "cab.banque.import.autrement":
     "Already on the account under another label, so not imported. If one is a different operation, import that whole day's statement:",
   "cab.banque.unmatch": "Unmatch",
