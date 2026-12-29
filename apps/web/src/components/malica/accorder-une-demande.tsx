@@ -49,6 +49,7 @@ export function AccorderUneDemande({
             client: piece?.clientName ?? "",
           })}
           confirmer={t("cab.demande.accorder")}
+          retire={!rappel}
           onConfirmer={onAccorder}
           onFermer={() => setAConfirmer(false)}
         />

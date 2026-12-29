@@ -129,6 +129,7 @@ export function DemandesDeMandat({ cabinetId }: { cabinetId: string }) {
           titre={t("cab.demandes.refuser.titre", { pme: aRefuser.pme })}
           effet={t("cab.demandes.refuser.effet", { pme: aRefuser.pme })}
           confirmer={t("cab.demandes.refuser")}
+          retire
           onConfirmer={() => repondre.mutate({ ...aRefuser, accepte: false })}
           onFermer={() => setARefuser(null)}
         />

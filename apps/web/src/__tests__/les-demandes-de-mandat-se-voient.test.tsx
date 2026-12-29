@@ -94,9 +94,13 @@ describe("la carte « Demandes de mandat »", () => {
     rendre();
     fireEvent.click(await screen.findByText("cab.demandes.refuser"));
     expect(appels.repondre).not.toHaveBeenCalled();
-    fireEvent.click(
-      within(screen.getByRole("dialog")).getByRole("button", { name: "cab.demandes.refuser" }),
-    );
+    const refuser = within(screen.getByRole("dialog")).getByRole("button", {
+      name: "cab.demandes.refuser",
+    });
+    // Refuser ne se présente pas comme une acceptation.
+    expect(refuser.hasAttribute("data-plein")).toBe(false);
+    expect(refuser.hasAttribute("data-refus")).toBe(true);
+    fireEvent.click(refuser);
     await waitFor(() => expect(appels.repondre).toHaveBeenCalledWith("inv-1", false));
     expect(appels.accepter).not.toHaveBeenCalled();
   });

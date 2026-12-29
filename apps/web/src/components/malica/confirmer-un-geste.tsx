@@ -11,6 +11,7 @@ export function ConfirmerUnGeste({
   titre,
   effet,
   confirmer,
+  retire = false,
   onConfirmer,
   onFermer,
 }: {
@@ -18,6 +19,8 @@ export function ConfirmerUnGeste({
   effet: ReactNode;
   /** Le mot du geste, le même que sur le bouton qui a ouvert la fenêtre. */
   confirmer: string;
+  /** Le geste refuse ou supprime : son bouton ne se présente pas comme une acceptation. */
+  retire?: boolean;
   onConfirmer: () => void;
   onFermer: () => void;
 }) {
@@ -31,7 +34,8 @@ export function ConfirmerUnGeste({
         <button
           type="button"
           className="cb-bouton"
-          data-plein=""
+          data-plein={retire ? undefined : ""}
+          data-refus={retire ? "" : undefined}
           onClick={() => {
             onFermer();
             onConfirmer();
