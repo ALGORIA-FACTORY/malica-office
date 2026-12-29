@@ -5685,6 +5685,7 @@ export const ar: Dict = {
   "refus.avantage.essai_ne_se_raccourcit_pas": "لا تُقصَّر تجربة مُدِّدت: تستمر إلى نهايتها.",
   "refus.avantage.rien_a_arreter": "لا مدة مجانية لإيقافها.",
   "refus.avantage.debut_passe": "اليوم الأول قد مضى.",
+  "refus.avantage.mois_passe": "انقضى هذا الشهر: اختر الشهر الحالي أو شهرًا لاحقًا.",
   "refus.avantage.fin_avant_debut": "النهاية قبل البداية.",
   "refus.avantage.offre_plus_haute": "عرضه {offre} أعلى بالفعل.",
   "refus.avantage.deja_cette_offre": "لديه {offre} بالفعل.",

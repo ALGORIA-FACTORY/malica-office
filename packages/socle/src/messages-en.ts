@@ -5964,6 +5964,7 @@ export const en: Dict = {
     "An extended trial cannot be shortened: it runs to its end.",
   "refus.avantage.rien_a_arreter": "No free period to stop.",
   "refus.avantage.debut_passe": "The first day is already past.",
+  "refus.avantage.mois_passe": "That month is over: choose the current month or a later one.",
   "refus.avantage.fin_avant_debut": "The end comes before the start.",
   "refus.avantage.offre_plus_haute": "Their plan, {offre}, is already higher.",
   "refus.avantage.deja_cette_offre": "Already on {offre}.",

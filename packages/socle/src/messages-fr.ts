@@ -6116,6 +6116,8 @@ export const fr = {
     "Un essai prolongé ne se raccourcit pas : il va jusqu'à son terme.",
   "refus.avantage.rien_a_arreter": "Aucune durée offerte à arrêter.",
   "refus.avantage.debut_passe": "Le premier jour est déjà passé.",
+  "refus.avantage.mois_passe":
+    "Ce mois est écoulé : choisissez le mois en cours ou un mois à venir.",
   "refus.avantage.fin_avant_debut": "La fin vient avant le début.",
   "refus.avantage.offre_plus_haute": "Son offre, {offre}, est déjà plus haute.",
   "refus.avantage.deja_cette_offre": "Déjà en {offre}.",
