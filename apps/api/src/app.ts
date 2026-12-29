@@ -918,6 +918,9 @@ app.post("/rpc", exigerAppelant, limiteRpc, async (req, res, next) => {
         // reste au serveur, et l'étape `rpc` en garde le code.
         res.locals["panne"] = detailTechnique(erreur);
         console.error("[api] refus sans clé", erreur);
+      } else if (erreur instanceof Error && erreur.cause) {
+        // La saisie a fait trébucher le code : le serveur garde où, l'appelant sait quoi corriger.
+        console.warn("[api] saisie refusée", erreur.cause);
       }
       res.status(400).json({ erreur: refus });
       return;
