@@ -5496,8 +5496,15 @@ export interface NatureDUneLigne {
   libre: string | null;
   /** La comptabilité la retient pour les prochaines factures de ce fournisseur. */
   pourLeFournisseur: boolean;
-  /** Trois familles au plus, la plus probable d'abord ; vide quand la nature est connue. */
-  proposees: Array<{ famille: string; raison: "fournisseur" | "mots" | "dossier" }>;
+  /** Pourquoi un bien au-dessus du seuil passe en charge, tel qu'une personne l'a écrit. */
+  motif?: string | null;
+  /** La ligne nomme un bien ; au-dessus du seuil, le passer en charge demande un motif. */
+  bien?: { auDessus: boolean } | null;
+  /**
+   * Trois familles au plus, la plus probable d'abord ; les quatre natures possibles d'un bien.
+   * Vide quand la nature est connue.
+   */
+  proposees: Array<{ famille: string; raison: "fournisseur" | "bien" | "mots" | "dossier" }>;
 }
 
 /** La nature d'un article vendu ; `designation` nulle : la pièce entière, lue sans articles. */
@@ -5522,7 +5529,13 @@ export interface NaturesDeLAchat {
   fournisseur: string | null;
   lignes: NatureDUneLigne[];
   /** Les natures du pack en vigueur à la date de la pièce, avec leur compte. */
-  natures: Array<{ code: string; libelle: string; compte: string | null }>;
+  natures: Array<{
+    code: string;
+    libelle: string;
+    compte: string | null;
+    /** La nature qui passe un bien en charge. */
+    bienEnCharge?: boolean;
+  }>;
 }
 
 export interface ChargesRepository {
@@ -5540,7 +5553,7 @@ export interface ChargesRepository {
     pieceId: string,
     ordinal: number,
     famille: string | null,
-    options?: { libre?: string; pourLeFournisseur?: boolean },
+    options?: { libre?: string; pourLeFournisseur?: boolean; motif?: string },
   ): Promise<{ id: string }>;
   /** Ce qui est retenu pour chaque ligne d'un achat, et ce que Malica propose quand rien ne l'est. */
   naturesDeLAchat(pieceId: string, locale?: string): Promise<NaturesDeLAchat>;

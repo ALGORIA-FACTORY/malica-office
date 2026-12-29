@@ -203,20 +203,24 @@ export const frJugement = {
   "jugement.c.tva_exclue":
     "TVA peut-être non déductible ({bases}) : {articles}. L'écriture proposée la garde au coût ; la comptabilité dit à quoi sert le véhicule.",
   "jugement.c.immo_susceptible": "Bien susceptible d'être immobilisé : {articles}.",
+  "jugement.c.immo_lot":
+    "Lot de biens identiques : chacun est au plus à {seuil}, le total le dépasse : {articles}.",
   "jugement.c.immo_illisible":
     "Désignation illisible (texte perdu) : un article dont la nature ne se vérifie pas.",
   "jugement.c.immo_illisibles":
     "Désignation illisible (texte perdu) : {n} articles dont la nature ne se vérifie pas.",
   "jugement.c.immo_a_trancher":
-    "L'écriture proposée l'impute au compte du paramétrage (une charge) : immobilisation ou charge, la comptabilité tranche.",
+    "La nature ne se devine pas : gardé pour l'entreprise, revendu ou service. À préciser dans « Nature de l'achat » ; aucun compte n'est proposé avant.",
   "jugement.c.immo_actif_ht":
-    "Bien de faible valeur (au plus {seuil} HT) : {articles}. Le réglage de la comptabilité l'inscrit à l'actif et l'amortit à 100 % l'année d'utilisation ; l'écriture proposée l'impute au compte du paramétrage.",
+    "Bien de faible valeur (au plus {seuil} HT) : {articles}. Il s'inscrit à l'actif et s'amortit à 100 % l'année d'utilisation.",
   "jugement.c.immo_charge_ht":
     "Bien de faible valeur (au plus {seuil} HT) : {articles}. Le réglage de la comptabilité le passe en charge.",
   "jugement.c.immo_actif_ttc":
-    "Bien de faible valeur (au plus {seuil} TTC) : {articles}. Le réglage de la comptabilité l'inscrit à l'actif et l'amortit à 100 % l'année d'utilisation ; l'écriture proposée l'impute au compte du paramétrage.",
+    "Bien de faible valeur (au plus {seuil} TTC) : {articles}. Il s'inscrit à l'actif et s'amortit à 100 % l'année d'utilisation.",
   "jugement.c.immo_charge_ttc":
     "Bien de faible valeur (au plus {seuil} TTC) : {articles}. Le réglage de la comptabilité le passe en charge.",
+  "jugement.c.immo_charge_condition":
+    "L'administration admet la déduction totale à condition que le bien soit inscrit à l'actif.",
 
   /* Le verdict, tel qu'une phrase le cite. */
   "jugement.v.comptabilisable": "à comptabiliser",

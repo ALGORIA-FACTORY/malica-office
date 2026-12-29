@@ -1030,6 +1030,9 @@ export const fr = {
   "refus.charge.deja_comptabilisee":
     "Cette pièce est déjà comptabilisée : sa nature ne se change plus ici.",
   "refus.charge.nature_illisible": "Écrivez la nature en quelques mots, de 2 à 80 caractères.",
+  "refus.charge.motif_exige":
+    "Ce bien dépasse le seuil des biens de faible valeur. Pour le passer en charge, écrivez pourquoi.",
+  "refus.charge.motif_illisible": "Écrivez le motif en quelques mots, de 5 à 300 caractères.",
   "pme.charges.aClasser": "À classer",
   "pme.charges.autreNature": "Autre nature",
   "pme.charges.choisirNature": "Choisir la nature",
@@ -1059,6 +1062,11 @@ export const fr = {
   "cab.nature.lignes": "{count} lignes à préciser",
   "cab.nature.memeNature": "La même nature pour les {count} lignes",
   "cab.nature.motsDeLaSociete": "La société indique : « {texte} »",
+  "cab.nature.question": "Ce bien est-il gardé pour l’entreprise, revendu, ou est-ce un service ?",
+  "cab.nature.motif": "Pourquoi le passer en charge ?",
+  "cab.nature.motif.aide": "Ce bien dépasse le seuil : la charge demande un motif écrit.",
+  "cab.nature.motif.valider": "Passer en charge",
+  "cab.nature.motif.dit": "Motif : {texte}",
   "pme.charges.classer": "Classer cette charge",
   "refus.charge.classee_par_le_cabinet": "Votre comptabilité a déjà choisi cette nature.",
   "refus.charge.famille_inconnue": "Cette famille n'existe pas dans le référentiel de la pièce.",
@@ -3964,6 +3972,8 @@ export const fr = {
     "Seul l’expert-comptable arrête un réglage pour toute la comptabilité ; pour un dossier, qui le supervise dans la comptabilité qui le tient.",
   "refus.reglage_comptable.saisie":
     "Une valeur choisie n’est pas au référentiel (un seuil est un nombre positif) : rechargez la page et choisissez à nouveau.",
+  "refus.reglage_comptable.plafond":
+    "Ce seuil dépasse le maximum prévu par la loi ({plafond}). Choisissez une valeur égale ou plus basse.",
   "refus.cours.invalide":
     "Un cours est un taux positif, pour une unité (1, 10, 100…), dans une devise et une source du référentiel.",
   "refus.cours.a_retaper": "Aucun cours récent ne permet de vérifier celui-ci : retapez le taux.",

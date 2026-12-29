@@ -196,20 +196,24 @@ export const enJugement: MessagesDuJugement = {
   "jugement.c.tva_exclue":
     "VAT possibly not deductible ({bases}): {articles}. The proposed entry keeps it in the cost; the accountant says what the vehicle is used for.",
   "jugement.c.immo_susceptible": "Item that may be a fixed asset: {articles}.",
+  "jugement.c.immo_lot":
+    "Batch of identical items: each is {seuil} or less, the total is above it: {articles}.",
   "jugement.c.immo_illisible":
     "Unreadable description (text lost): one item whose nature cannot be checked.",
   "jugement.c.immo_illisibles":
     "Unreadable description (text lost): {n} items whose nature cannot be checked.",
   "jugement.c.immo_a_trancher":
-    "The proposed entry posts it to the account set in the parameters (an expense): fixed asset or expense, the accountant decides.",
+    "Its nature is not guessed: kept for the business, resold, or a service. Specify it in “Nature of the purchase”; no account is suggested before that.",
   "jugement.c.immo_actif_ht":
-    "Low-value item (at most {seuil} before tax): {articles}. The accountant's setting records it as an asset and depreciates it 100% in the year of use; the proposed entry posts it to the account set in the parameters.",
+    "Low-value item (at most {seuil} before tax): {articles}. It is recorded as an asset and depreciated 100% in the year of use.",
   "jugement.c.immo_charge_ht":
     "Low-value item (at most {seuil} before tax): {articles}. The accountant's setting records it as an expense.",
   "jugement.c.immo_actif_ttc":
-    "Low-value item (at most {seuil} tax included): {articles}. The accountant's setting records it as an asset and depreciates it 100% in the year of use; the proposed entry posts it to the account set in the parameters.",
+    "Low-value item (at most {seuil} tax included): {articles}. It is recorded as an asset and depreciated 100% in the year of use.",
   "jugement.c.immo_charge_ttc":
     "Low-value item (at most {seuil} tax included): {articles}. The accountant's setting records it as an expense.",
+  "jugement.c.immo_charge_condition":
+    "The tax authority accepts full deduction provided the item is recorded as an asset.",
   "jugement.v.comptabilisable": "to be recorded",
   "jugement.v.reserve": "to be recorded with a reservation",
   "jugement.v.rapprocher": "to be compared",

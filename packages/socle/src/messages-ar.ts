@@ -1062,6 +1062,9 @@ export const ar: DictArabe = {
   "refus.vente.nature_inconnue": "طبيعة البيع هذه غير موجودة في مرجع الوثيقة.",
   "refus.charge.deja_comptabilisee": "هذه الوثيقة مسجلة محاسبيا: لا يمكن تغيير طبيعتها هنا.",
   "refus.charge.nature_illisible": "اكتب الطبيعة في بضع كلمات، من 2 إلى 80 حرفا.",
+  "refus.charge.motif_exige":
+    "قيمة هذا الأصل تتجاوز عتبة الأصول ضعيفة القيمة. لتسجيله في الأعباء، اكتب السبب.",
+  "refus.charge.motif_illisible": "اكتب السبب في بضع كلمات، من 5 إلى 300 حرف.",
   "pme.charges.aClasser": "للتصنيف",
   "pme.charges.autreNature": "طبيعة أخرى",
   "pme.charges.choisirNature": "اختيار الطبيعة",
@@ -1091,6 +1094,11 @@ export const ar: DictArabe = {
   "cab.nature.lignes": "{count} أسطر يجب تحديدها",
   "cab.nature.memeNature": "نفس الطبيعة لـ {count} أسطر",
   "cab.nature.motsDeLaSociete": "أشارت الشركة إلى: « {texte} »",
+  "cab.nature.question": "هل تحتفظ المؤسسة بهذا الشيء، أم تعيد بيعه، أم هي خدمة؟",
+  "cab.nature.motif": "لماذا يُسجل في الأعباء؟",
+  "cab.nature.motif.aide": "قيمة هذا الأصل تتجاوز العتبة: تسجيله في الأعباء يتطلب سببا مكتوبا.",
+  "cab.nature.motif.valider": "تسجيل في الأعباء",
+  "cab.nature.motif.dit": "السبب: {texte}",
   "pme.charges.classer": "تصنيف هذا المصروف",
   "refus.charge.classee_par_le_cabinet": "محاسبتك اختارت هذه الطبيعة بالفعل.",
   "refus.charge.famille_inconnue": "هذه الفئة غير موجودة في مرجع الوثيقة.",
@@ -3927,6 +3935,8 @@ export const ar: DictArabe = {
     "الخبير المحاسب وحده يضبط إعدادا للمحاسبة كلها؛ ولملف، من يشرف عليه في المحاسبة التي تتولاه.",
   "refus.reglage_comptable.saisie":
     "قيمة مختارة غير موجودة في المرجع (العتبة عدد موجب): أعد تحميل الصفحة واختر من جديد.",
+  "refus.reglage_comptable.plafond":
+    "هذه العتبة تتجاوز الحد الأقصى القانوني ({plafond}). اختر قيمة مساوية أو أقل.",
   "refus.cours.invalide": "سعر الصرف عدد موجب، لوحدة (1، 10، 100…)، بعملة ومصدر من المرجع.",
   "refus.cours.a_retaper": "لا يوجد سعر حديث للتحقق من هذا السعر: أعد كتابة السعر.",
   "refus.cours.confirmation_differente": "السعران مختلفان: أعد كتابة نفس السعر.",

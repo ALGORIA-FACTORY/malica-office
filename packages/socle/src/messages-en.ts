@@ -975,6 +975,9 @@ export const en: Dict = {
   "refus.charge.deja_comptabilisee":
     "This document is already booked: its nature can no longer be changed here.",
   "refus.charge.nature_illisible": "Write the nature in a few words, from 2 to 80 characters.",
+  "refus.charge.motif_exige":
+    "This item is above the low-value threshold. To expense it, write why.",
+  "refus.charge.motif_illisible": "Write the reason in a few words, from 5 to 300 characters.",
   "pme.charges.aClasser": "To classify",
   "pme.charges.autreNature": "Other nature",
   "pme.charges.choisirNature": "Choose the nature",
@@ -1004,6 +1007,11 @@ export const en: Dict = {
   "cab.nature.lignes": "{count} lines to specify",
   "cab.nature.memeNature": "Same nature for all {count} lines",
   "cab.nature.motsDeLaSociete": "The company says: “{texte}”",
+  "cab.nature.question": "Is this item kept for the business, resold, or is it a service?",
+  "cab.nature.motif": "Why expense it?",
+  "cab.nature.motif.aide": "This item is above the threshold: expensing it needs a written reason.",
+  "cab.nature.motif.valider": "Expense it",
+  "cab.nature.motif.dit": "Reason: {texte}",
   "pme.charges.classer": "Classify this expense",
   "refus.charge.classee_par_le_cabinet": "Your accountant has already chosen this nature.",
   "refus.charge.famille_inconnue": "This family does not exist in the document's reference data.",
@@ -3843,6 +3851,8 @@ export const en: Dict = {
     "Only the chartered accountant sets a setting for the whole accounting team; for a file, whoever supervises it in the accounting team that holds it.",
   "refus.reglage_comptable.saisie":
     "A chosen value is not in the reference data (a threshold is a positive number): reload the page and choose again.",
+  "refus.reglage_comptable.plafond":
+    "This threshold is above the legal maximum ({plafond}). Choose an equal or lower value.",
   "refus.cours.invalide":
     "A rate is a positive number, for a unit (1, 10, 100…), in a currency and a source of the reference data.",
   "refus.cours.a_retaper": "No recent rate can check this one: type the rate again.",
