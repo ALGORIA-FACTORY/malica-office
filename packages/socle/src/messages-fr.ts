@@ -3303,6 +3303,8 @@ export const fr = {
   "refus.echeance.pdf":
     "Déposez d’abord le PDF de la déclaration : sans lui, elle n’est pas faite.",
   "refus.depot.cle": "Le dépôt n’a pas de clé : rouvrez la fenêtre et recommencez.",
+  "refus.depot.cle_reprise":
+    "Ce dépôt a changé depuis le premier essai : rouvrez la fenêtre et recommencez.",
   "refus.introuvable.lot": "Lot introuvable, ou vous n’y avez pas accès.",
   "refus.lot.motif":
     "Dites pourquoi ces écritures ont été rejetées : le motif guide leur correction.",

@@ -3206,6 +3206,8 @@ export const en: Dict = {
   "refus.echeance.reserve": "Only the accounting team of this file can confirm a deadline.",
   "refus.echeance.pdf": "File the PDF of the return first: without it, the return is not done.",
   "refus.depot.cle": "The filing has no key: reopen the window and try again.",
+  "refus.depot.cle_reprise":
+    "This filing has changed since the first try: reopen the window and try again.",
   "refus.introuvable.lot": "Batch not found, or you do not have access to it.",
   "refus.lot.motif": "Say why these entries were rejected: the reason guides their correction.",
   "refus.lot.numero_pris": "Another batch just took this number: generate the batch again.",

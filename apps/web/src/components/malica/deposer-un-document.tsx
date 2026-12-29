@@ -81,7 +81,7 @@ export function DeposerUnDocument({
   const noteProposee =
     aSaisir && typeDeNote && (!chemise || typeDeNote.dossier === chemise.code) ? typeDeNote : null;
   const ids = useId();
-  const tentative = useRef({ montants: "", cle: "" });
+  const tentative = useRef({ empreinte: "", cle: "" });
   const [clientId, setClientId] = useState(clientInitial);
   const [echeanceId, setEcheanceId] = useState<string | null>(echeanceInitiale);
   const [type, setType] = useState("");
@@ -132,21 +132,24 @@ export function DeposerUnDocument({
 
   const deposer = useMutation({
     mutationFn: async () => {
-      // La même clé rend le même dépôt, avec ses montants : corrigés, ils en ouvrent un autre.
-      const montants = JSON.stringify(tvaDuPdf ? tva.aEnvoyer : null);
-      if (tentative.current.montants !== montants)
-        tentative.current = { montants, cle: crypto.randomUUID() };
-      const { pieceId } = await office().collab.deposerDocument({
+      const contenu = {
         clientId,
         type: typeChoisi,
         visible: aSaisir || declaration !== null || visible,
-        idempotencyKey: tentative.current.cle,
         echeanceId: aSaisir ? null : echeanceId,
         ...(aSaisir ? { aSaisir: true } : {}),
         ...(memeFormulaire.length > 0
           ? { couvre: memeFormulaire.map((e) => e.id).filter((id) => !horsDuPdf.has(id)) }
           : {}),
         ...(tvaDuPdf ? { tva: tva.aEnvoyer } : {}),
+      };
+      // La même clé rend le même dépôt : dès qu'un choix ou un montant change, il en faut une autre.
+      const empreinte = JSON.stringify(contenu);
+      if (tentative.current.empreinte !== empreinte)
+        tentative.current = { empreinte, cle: crypto.randomUUID() };
+      const { pieceId } = await office().collab.deposerDocument({
+        ...contenu,
+        idempotencyKey: tentative.current.cle,
       });
       if (note) await office().capture.etablirLaNote(pieceId, objet.trim(), locale);
       else await office().capture.deposerOctets(pieceId, fichier!, PDF);
