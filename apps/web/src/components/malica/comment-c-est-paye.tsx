@@ -902,7 +902,8 @@ export function CommentCEstPaye({
           {nonPaye && vivants.length === 0 ? (
             <button
               type="button"
-              onClick={() => inscrire.mutate(nonPaye.code)}
+              // Ce constat ne passe pas par la feuille : sa réussite ne doit pas y rester affichée.
+              onClick={() => inscrire.mutate(nonPaye.code, { onSuccess: () => inscrire.reset() })}
               disabled={inscrire.isPending || !historiquePret}
               className="h-[48px] w-full rounded-full border border-border text-[14px] font-medium hover:bg-accent disabled:opacity-40"
             >
