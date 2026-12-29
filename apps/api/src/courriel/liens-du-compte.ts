@@ -2,7 +2,8 @@
  * Les courriels du compte. Deux portent un lien secret : rendre l'accès à un
  * compte dont le mot de passe est perdu (`reinitialisation`), confirmer
  * l'adresse d'un compte (`confirmation`, audit du 23 novembre 2026). Les autres
- * mènent à une page ouverte à tous : des connexions ont échoué (`essais`).
+ * mènent à une page ouverte à tous : des connexions ont échoué (`essais`), une
+ * inscription a été demandée pour une adresse qui a déjà un accès (`inscription`).
  *
  * Le cadre commun (`cadre.ts`, maquette E03 du 13 novembre 2026), une version
  * texte qui dit la même chose. Le lien porte le secret dans le FRAGMENT
@@ -39,6 +40,7 @@ const FAMILLES = {
   reinitialisation: "/reinitialiser",
   confirmation: "/confirmer-adresse",
   essais: "/auth?mode=forgot",
+  inscription: "/auth",
 } as const;
 type Famille = keyof typeof FAMILLES;
 
@@ -146,6 +148,15 @@ export function envoyerLEssaiManque(
   fetchImpl: typeof fetch = fetch,
 ) {
   return envoyerUnLien("essais", i, config, fetchImpl);
+}
+
+/** Dit à une personne qui a déjà un accès qu'une inscription a été demandée. Ne lève jamais. */
+export function envoyerLAccesExistant(
+  i: { email: string; locale: string; libelles: Libelles },
+  config: ConfigurationCourriel | null,
+  fetchImpl: typeof fetch = fetch,
+) {
+  return envoyerUnLien("inscription", i, config, fetchImpl);
 }
 
 /** Envoie le lien si Brevo est configuré. Ne lève jamais : la réponse de l'API ne doit rien trahir. */

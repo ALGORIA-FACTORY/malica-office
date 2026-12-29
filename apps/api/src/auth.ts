@@ -224,28 +224,25 @@ export async function fermerToutesLesSessions(userId: string): Promise<void> {
   await horsRlsAuthentificationSeule((db) => fermerToutesLesSessionsDans(db, userId));
 }
 
+/**
+ * Crée un compte. `null` si l'adresse en a déjà un : l'appelant n'en dira rien. `attendSaPreuve` :
+ * son mot de passe ne l'ouvre qu'une fois l'adresse prouvée par le lien reçu (`auth.compte_creer`).
+ */
 export async function creerCompte(
   email: string,
   motDePasse: string,
   nom?: string,
   /** La langue de l'inscription : le profil naît avec elle (`identity.profil_naissant`, A-04). */
   langue?: string,
+  attendSaPreuve = false,
 ): Promise<Utilisateur | null> {
   const empreinte = await bcrypt.hash(motDePasse, COUT_BCRYPT);
   const meta = { ...(nom ? { display_name: nom } : {}), ...(langue ? { locale: langue } : {}) };
   return horsRlsAuthentificationSeule(async (db) => {
     const { rows } = await db.query<Utilisateur>(
-      // Pas de colonne de confirmation : il n'existe pas de flux de
-      // vérification par courriel dans ce produit. En inventer une serait
-      // prétendre à une garantie qui n'est pas tenue.
-      `insert into auth.users (email, encrypted_password, raw_user_meta_data)
-         values ($1, $2, $3)
-         on conflict (email) do nothing
-       returning id, email`,
-      [email.toLowerCase(), empreinte, JSON.stringify(meta)],
+      "select id, email from auth.compte_creer($1, $2, $3, $4)",
+      [email.toLowerCase(), empreinte, JSON.stringify(meta), attendSaPreuve],
     );
-    // Aucune ligne : l'adresse existe déjà. L'appelant décidera quoi en dire —
-    // et il dira la même chose que pour un mot de passe faux.
     return rows[0] ?? null;
   });
 }
@@ -255,10 +252,11 @@ export async function verifierCompte(
   motDePasse: string,
 ): Promise<Utilisateur | null> {
   return horsRlsAuthentificationSeule(async (db) => {
-    const { rows } = await db.query<Utilisateur & { encrypted_password: string | null }>(
-      `select id, email, encrypted_password from auth.users where email = $1`,
-      [email.toLowerCase()],
-    );
+    const { rows } = await db.query<
+      Utilisateur & { encrypted_password: string | null; attend_sa_preuve: boolean }
+    >(`select id, email, encrypted_password, attend_sa_preuve from auth.users where email = $1`, [
+      email.toLowerCase(),
+    ]);
     const compte = rows[0];
 
     // La comparaison est menée même sans compte, contre une empreinte factice :
@@ -267,7 +265,9 @@ export async function verifierCompte(
     const empreinte = compte?.encrypted_password ?? `$2a$${COUT_BCRYPT}$${"x".repeat(53)}`;
     const valide = await bcrypt.compare(motDePasse, empreinte);
 
-    if (!compte || !valide) return null;
+    // Un accès qui attend la preuve de son adresse répond comme un mot de passe faux : le dire
+    // révélerait qu'il vient de naître, donc que les autres existaient.
+    if (!compte || !valide || compte.attend_sa_preuve) return null;
     return { id: compte.id, email: compte.email };
   });
 }
@@ -492,10 +492,15 @@ export async function reinitialiser(
     );
     const demande = rows[0];
     if (!demande || demande.utilise_le || demande.expire_le.getTime() < Date.now()) return null;
-    await db.query(`update auth.users set encrypted_password = $2 where id = $1`, [
-      demande.user_id,
-      empreinte,
-    ]);
+    // Le lien prouve l'adresse : un accès qui n'attendait que cela s'ouvre.
+    await db.query(
+      `update auth.users
+          set encrypted_password = $2,
+              adresse_confirmee_le = case when attend_sa_preuve then now() else adresse_confirmee_le end,
+              attend_sa_preuve = false
+        where id = $1`,
+      [demande.user_id, empreinte],
+    );
     // Toutes les demandes du compte tombent avec celle-ci, et toutes ses
     // sessions : les jetons d'accès émis jusqu'ici, et les jetons longs.
     await db.query(
@@ -576,7 +581,8 @@ export async function confirmerAdresse(secret: string): Promise<boolean> {
     const demande = rows[0];
     if (!demande || demande.utilise_le || demande.expire_le.getTime() < Date.now()) return false;
     await db.query(
-      `update auth.users set adresse_confirmee_le = coalesce(adresse_confirmee_le, now())
+      `update auth.users
+          set adresse_confirmee_le = coalesce(adresse_confirmee_le, now()), attend_sa_preuve = false
         where id = $1`,
       [demande.user_id],
     );
