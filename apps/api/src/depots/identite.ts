@@ -21,7 +21,7 @@ import type {
   MesAlertes,
   OrigineDuClient,
 } from "@malica/socle/ports/repositories";
-import type { Requete } from "../db.ts";
+import { inscrireLaVerificationDepassee, type Requete } from "../db.ts";
 import { lireLesReglesDeLecture } from "../malica/lecture/regles-de-lecture.ts";
 
 /** Un mandat proposé, vu depuis la PME qui doit y répondre. */
@@ -76,6 +76,24 @@ async function carteDInvitation(db: Requete, jeton: string): Promise<CarteDInvit
 }
 
 /** Les règles de lecture du pack en vigueur de la juridiction, au jour dit (aujourd'hui sinon). */
+/**
+ * Une vérification de matricules que le plafond du jour peut refuser. La personne lit le même refus
+ * pour les deux plafonds ; la tour, elle, sait lequel (le détail de l'erreur ne sort pas de l'API).
+ */
+async function sousLePlafondDuJour<T>(cabinetId: string, verifier: () => Promise<T>): Promise<T> {
+  try {
+    return await verifier();
+  } catch (erreur) {
+    const { message, detail } = erreur as { message?: string; detail?: string };
+    if (message === "refus.verification.plafond_du_jour" && detail) {
+      await inscrireLaVerificationDepassee(cabinetId, detail).catch((e: unknown) => {
+        console.error("[verification] plafond atteint, non inscrit :", (e as Error).message);
+      });
+    }
+    throw erreur;
+  }
+}
+
 async function reglesDuPack(db: Requete, jurisdiction: string, jour: string | null) {
   const { rows } = await db.query<{ id: string; jour: string }>(
     `select id, to_char(coalesce($2::date, current_date), 'YYYY-MM-DD') as jour
@@ -253,9 +271,11 @@ export const identite = {
     cabinetId: string,
     valeur: string,
   ): Promise<MatriculeExamine> {
-    const { rows } = await db.query<{ r: MatriculeExamine }>(
-      `select public.matricule_examiner($1, $2) as r`,
-      [cabinetId, valeur],
+    const { rows } = await sousLePlafondDuJour(cabinetId, () =>
+      db.query<{ r: MatriculeExamine }>(`select public.matricule_examiner($1, $2) as r`, [
+        cabinetId,
+        valeur,
+      ]),
     );
     return rows[0]!.r;
   },
@@ -274,12 +294,23 @@ export const identite = {
       avertissement: string | null;
     }>
   > {
-    const { rows } = await db.query(
-      `select ligne, statut, motif, organisation, avertissement
-         from public.dossiers_verifier($1, $2::jsonb)`,
-      [cabinetId, JSON.stringify(lignes)],
+    const { rows } = await sousLePlafondDuJour(cabinetId, () =>
+      db.query(
+        `select ligne, statut, motif, organisation, avertissement
+           from public.dossiers_verifier($1, $2::jsonb)`,
+        [cabinetId, JSON.stringify(lignes)],
+      ),
     );
     return rows as never;
+  },
+
+  /** Les vérifications qui restent aujourd'hui, à partir du reste annoncé ; `null` avant. */
+  async verificationsRestantes(db: Requete, cabinetId: string): Promise<number | null> {
+    const { rows } = await db.query<{ n: number | null }>(
+      `select public.verifications_restantes($1) as n`,
+      [cabinetId],
+    );
+    return rows[0]!.n;
   },
 
   /** L'état de chaque client : dirigeant, invitation, abonnement, licence et places. */
