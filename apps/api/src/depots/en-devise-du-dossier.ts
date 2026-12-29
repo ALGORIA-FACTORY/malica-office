@@ -26,6 +26,8 @@ import {
 } from "@malica/socle/engines/fx/convertir-l-extrait";
 import { CONVERSION_REFUSEE } from "@malica/socle/engines/tva/des-extraits";
 
+import { conversionDUnAvoir } from "@malica/socle/use-cases/avoir-en-devise";
+
 import type { Requete } from "../db.ts";
 import { lireLesDevises } from "../scan/analyse.ts";
 
@@ -49,9 +51,43 @@ interface CoursDuJugement {
  *   — pas encore inscrite : le cours de son DERNIER jugement, s'il est À JOUR ;
  *     un jugement périmé attend d'être rejugé, la pièce attend son cours.
  *
- * Une pièce sans cours n'y est pas.
+ * Un avoir suit sa facture (`conversionDUnAvoir`) : `pour` dit si c'est sa TVA ou ce qu'il reprend
+ * qui se convertit. Une pièce sans cours n'y est pas.
  */
 export async function conversionsDesPieces(
+  db: Requete,
+  pieceIds: readonly string[],
+  pour: "tva" | "base",
+): Promise<Map<string, ConversionDemandee>> {
+  const propres = await conversionsPropres(db, pieceIds);
+  if (pieceIds.length === 0) return propres;
+  const { rows: avoirs } = await db.query<{
+    avoir: string;
+    facture: string;
+    due: string;
+    rendue: string;
+  }>(
+    `select x.id as avoir, a.facture_id as facture, a.part_due::text as due,
+            a.part_rendue::text as rendue
+       from unnest($1::uuid[]) as x(id)
+      cross join lateral app.avoir_en_devise(x.id) a`,
+    [[...new Set(pieceIds)]],
+  );
+  if (avoirs.length === 0) return propres;
+  const factures = await conversionsPropres(
+    db,
+    avoirs.map((a) => a.facture),
+  );
+  for (const a of avoirs) {
+    const c = conversionDUnAvoir(a, factures.get(a.facture), propres.get(a.avoir), pour);
+    if (c) propres.set(a.avoir, c);
+    else propres.delete(a.avoir);
+  }
+  return propres;
+}
+
+/** La conversion de chaque pièce à SON cours, sans regarder si elle en corrige une autre. */
+async function conversionsPropres(
   db: Requete,
   pieceIds: readonly string[],
 ): Promise<Map<string, ConversionDemandee>> {
@@ -135,6 +171,7 @@ export async function extraitsEnDeviseDuDossier<T extends { pieceId: string; ext
   const conversions = await conversionsDesPieces(
     db,
     enDevise.map((l) => l.pieceId),
+    "tva",
   );
   return lignes.map((l) => {
     const c = conversions.get(l.pieceId);

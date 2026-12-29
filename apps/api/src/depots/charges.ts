@@ -122,6 +122,7 @@ async function enDeviseDuDossier<
   const conversions = await conversionsDesPieces(
     db,
     enDevise.map((l) => l.piece_id),
+    "base",
   );
   const converties: T[] = [];
   const sansCours: T[] = [];

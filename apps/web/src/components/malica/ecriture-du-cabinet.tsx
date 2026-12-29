@@ -44,6 +44,7 @@ import portraitMalica from "@/assets/malica.webp";
 import { Aide } from "@/components/malica/aide";
 import { TauxAChoisir } from "@/components/malica/taux-a-choisir";
 import { AvoirARattacher } from "@/components/malica/avoir-a-rattacher";
+import { AvoirEnDevise } from "@/components/malica/avoir-en-devise";
 import { CoursDeLaPiece } from "@/components/malica/cours-de-change";
 import { AjouterUneLigne, GrilleDEcriture } from "@/components/malica/grille-d-ecriture";
 import type { RetourEnvoye } from "@/components/malica/envoye";
@@ -785,6 +786,16 @@ export function EcritureDuCabinet({
           {t(`cab.avoir.${proposition.avoir.traitement}`)}
           <Aide titre={t("cab.avoir.titre")} paragraphes={[{ texte: t("cab.avoir.aide") }]} />
         </p>
+      ) : null}
+      {decimales !== null ? (
+        <AvoirEnDevise
+          proposition={proposition}
+          lignes={lignes}
+          decimales={decimales}
+          modifiable={vivante === null}
+          onReprendre={() => setSaisie(saisieDeDepart())}
+          onLignes={(nouvelles) => setSaisie((s) => ({ ...s, lignes: nouvelles }))}
+        />
       ) : null}
 
       {vivante === null &&

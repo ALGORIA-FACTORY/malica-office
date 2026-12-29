@@ -332,6 +332,20 @@ function versEcriture(r: Record<string, unknown>, lignes: Map<string, Ligne[]>) 
 
 type Proposee = Awaited<ReturnType<typeof propositionDePiece>>;
 
+/**
+ * Un avoir que le numéro imprimé a lié à sa facture : le lien devient un FAIT au moment où
+ * l'écriture le prend pour acquis (`avoirs_rattaches`). Une facture du même numéro arrivée ensuite
+ * ne le déplace plus.
+ */
+async function lierLAvoirASaFacture(
+  db: Requete,
+  pieceId: string,
+  avoir: NonNullable<PropositionDePiece["avoir"]>,
+): Promise<void> {
+  if (avoir.facture && !avoir.lie)
+    await db.query(`select public.avoir_rattacher($1, $2, 'numero')`, [pieceId, avoir.facture]);
+}
+
 /** Une ligne attend son compte : la nature de l'achat ou de la vente n'est pas choisie. */
 const exigerLaNature = (r: Extract<PropositionDePiece, { ok: true }>): void => {
   if (!r.proposition.lignes.some((l) => l.account_code === COMPTE_A_CHOISIR)) return;
@@ -708,13 +722,7 @@ export const office = {
     // La nature d'un achat ou d'une vente se choisit : la comptabilité ne valide pas un compte
     // que personne n'a dit (24 et 25 décembre 2026).
     exigerLaNature(r);
-    /*
-     * Un avoir que le numéro imprimé a lié à sa facture : le lien devient un
-     * FAIT au moment où l'écriture le prend pour acquis (`avoirs_rattaches`).
-     * Une facture du même numéro arrivée ensuite ne le déplace plus.
-     */
-    if (r.avoir?.facture && !r.avoir.lie)
-      await db.query(`select public.avoir_rattacher($1, $2, 'numero')`, [pieceId, r.avoir.facture]);
+    if (r.avoir) await lierLAvoirASaFacture(db, pieceId, r.avoir);
     const id = await office.propose(db, {
       pieceId,
       journal: r.proposition.journal,
@@ -1341,6 +1349,18 @@ export const office = {
                   $1, (select m.id from ref_rejet_motifs_v m where m.code = 'ecriture_forcee'))`,
         [vivante.id],
       );
+    }
+    // Saisi par le cabinet, l'avoir que son numéro lie à une facture la suit aussi : ses règlements
+    // et ses chiffres le déduisent.
+    const { rows: lien } = await db.query<{ a_lier: boolean }>(
+      `select app.est_un_avoir(p.id) and app.facture_de_l_avoir(p.id) is null
+              and app.supervise_le_dossier(p.tenant_id) as a_lier
+         from pieces_v p where p.id = app.version_courante($1)`,
+      [input.pieceId],
+    );
+    if (lien[0]?.a_lier) {
+      const { avoir } = await propositionDePiece(db, input.pieceId, null);
+      if (avoir) await lierLAvoirASaFacture(db, input.pieceId, avoir);
     }
     const id = await office.propose(db, {
       pieceId: input.pieceId,

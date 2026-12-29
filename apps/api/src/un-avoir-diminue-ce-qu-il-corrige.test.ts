@@ -324,4 +324,212 @@ describe("un avoir diminue ce qu'il corrige", { skip: !BASE_CONFIGUREE }, () => 
       Object.values(liste.find((f) => f.id === id)!).includes(devise);
     assert.deepEqual([dit(euros, "EUR"), dit(dinars, "TND")], [true, true], JSON.stringify(liste));
   });
+
+  it("un avoir en euros sans numéro de facture se rattache, et le reste dû de la facture baisse", async () => {
+    const s = await monter();
+    const facture = await s.lue({ numero: "EU-1", devise: "EUR", montants: TOTAL_EN_EUROS });
+    await s.cabinetFait("office.saisirLeCoursDeLaPiece", facture, "3.4000", 1);
+    await s.valider(facture);
+    const avoir = await s.lue({
+      numero: "AV-1",
+      titre: "FACTURE D'AVOIR",
+      devise: "EUR",
+      montants: ["200.00", "38.00", "238.00"],
+    });
+    const deduits = async () =>
+      (await s.cabinetFait<SoldeDUnePiece>("capture.soldeDUnePiece", facture)).avoirs.map((a) => [
+        a.pieceId,
+        a.montantMineur,
+      ]);
+    assert.deepEqual(await deduits(), []);
+    const p = await s.cabinetFait<PropositionDePiece>("office.propositionDePiece", avoir);
+    assert.deepEqual(
+      [p.ok, !p.ok && p.raisonCode, p.avoir?.facture ?? null],
+      [false, "devise", null],
+      "l'écriture se saisit à la main ; la facture d'origine manque",
+    );
+    await s.cabinetFait("office.rattacherLaFacture", avoir, facture);
+    assert.deepEqual(await deduits(), [[avoir, 23_800]]);
+  });
+
+  /** Une facture de 1 190,00 € inscrite au cours de 3,4, et un avoir de 238,00 € le jour dit. */
+  const factureEnEuros = async (sens: Sens = "facture_achat", le = AVANT.le) => {
+    const s = await monter();
+    const facture = await s.lue({
+      sens,
+      le,
+      numero: "EU-1",
+      devise: "EUR",
+      montants: TOTAL_EN_EUROS,
+    });
+    await s.cabinetFait("office.saisirLeCoursDeLaPiece", facture, "3.4", 1);
+    await s.valider(facture);
+    const avoir = (montants: Montants = AVOIR_EN_EUROS, le = JOUR_DE_L_AVOIR) =>
+      s.lue({
+        sens,
+        numero: "AV-1",
+        titre: "FACTURE D'AVOIR",
+        corrige: "EU-1",
+        devise: "EUR",
+        montants,
+        le,
+      });
+    const proposee = async (id: string) => {
+      const p = await s.cabinetFait<PropositionDePiece>("office.propositionDePiece", id);
+      assert.ok(p.ok, `rien ne se propose : ${"raison" in p ? p.raison : ""}`);
+      return p;
+    };
+    return { s, facture, avoir, proposee };
+  };
+
+  for (const [sens, tiers] of [
+    ["facture_achat", "401"],
+    ["facture_vente", "411"],
+  ] as const) {
+    it(`l'avoir d'une facture en euros encore due prend son cours, sans cours à saisir (${tiers})`, async () => {
+      const { s, facture, avoir, proposee } = await factureEnEuros(sens);
+      const id = await avoir();
+      const p = await proposee(id);
+      assert.equal(p.avoir?.enDevise?.coursDeLaFacture.taux, "3.4");
+      assert.deepEqual(p.avoir?.enDevise?.attendu?.montant, "809.200");
+      await s.valider(id);
+      const lignes = await s.lignesDe("piece", id);
+      assert.ok(
+        lignes.some(
+          (l) => l.startsWith(tiers) && l.endsWith("238.00 3.4") && l.includes("809.200"),
+        ),
+        lignes.join(" | "),
+      );
+      assert.ok(
+        !lignes.some((l) => /^(655|756)/.test(l)),
+        "rien n'est payé : aucun écart de change",
+      );
+      assert.equal(
+        await s.soldeDuTiers(tiers),
+        sens === "facture_achat" ? "-3236.800" : "3236.800",
+      );
+      await s.reglerEnEuros(facture, 95_200, JOUR_DU_REGLEMENT, "3.5");
+      assert.equal(await s.soldeDuTiers(tiers), "0.000");
+      const change = (await s.lignesDe("reglement", facture)).filter((l) => /^(655|756)/.test(l));
+      assert.deepEqual(change, [
+        sens === "facture_achat" ? "655 95.200 0.000 - -" : "756 0.000 95.200 - -",
+      ]);
+    });
+  }
+
+  /** La personne saisit 3,6 sans porter l'écart : 856,800 au tiers au lieu de 809,200. */
+  const forcerATroisSix = (
+    s: Awaited<ReturnType<typeof monter>>,
+    id: string,
+    p: Extract<PropositionDePiece, { ok: true }>,
+  ) => {
+    const aTroisSix: Record<string, string> = {
+      "809.200": "856.800",
+      "680.000": "720.000",
+      "129.200": "136.800",
+    };
+    return s.cabinetFait("office.forcer", {
+      pieceId: id,
+      journal: p.proposition.journal,
+      date: p.proposition.pivot.entry_date,
+      libelle: p.proposition.libelle,
+      lignes: p.proposition.lignes.map((l) => ({
+        account_code: l.account_code,
+        libelle: l.libelle,
+        debit: aTroisSix[l.debit] ?? "",
+        credit: aTroisSix[l.credit] ?? "",
+        tax_code: l.tax_code,
+      })),
+    });
+  };
+
+  it("un avoir saisi à un autre cours : le règlement qui solde éteint le vrai reste du compte", async () => {
+    const { s, facture, avoir, proposee } = await factureEnEuros();
+    const id = await avoir();
+    const p = await proposee(id);
+    await forcerATroisSix(s, id, p);
+    assert.equal(await s.soldeDuTiers("401"), "-3189.200");
+    await s.reglerEnEuros(facture, 95_200, JOUR_DU_REGLEMENT, "3.5");
+    assert.equal(await s.soldeDuTiers("401"), "0.000");
+  });
+
+  it("une facture soldée en euros mais pas dans les livres : la revue le dit", async () => {
+    const { s, facture, avoir, proposee } = await factureEnEuros();
+    const id = await avoir();
+    const p = await proposee(id);
+    assert.equal(p.soldeEnDevise, undefined);
+    // Payée du reste d'abord, au prorata ; l'avoir est ensuite saisi à 3,6.
+    await s.reglerEnEuros(facture, 95_200, JOUR_DU_REGLEMENT, "3.5");
+    await forcerATroisSix(s, id, p);
+    for (const piece of [facture, id])
+      assert.deepEqual(
+        (await s.cabinetFait<PropositionDePiece>("office.propositionDePiece", piece)).soldeEnDevise,
+        { compte: "401", montant: "47.600", devise: "EUR", versDevise: "TND" },
+      );
+  });
+
+  it("l'avoir reçu après le paiement va aux autres avoirs, au cours de son jour, et son remboursement porte l'écart", async () => {
+    const { s, facture, avoir, proposee } = await factureEnEuros("facture_achat", AVANT.du);
+    await s.reglerEnEuros(facture, 119_000, AVANT.du, "3.4");
+    const id = await avoir();
+    const sansCours = await s.cabinetFait<PropositionDePiece>("office.propositionDePiece", id);
+    assert.deepEqual(
+      [sansCours.ok, !sansCours.ok && sansCours.raisonCode, sansCours.avoir?.facture],
+      [false, "taux_de_change", facture],
+      "le cours du jour de l'avoir manque",
+    );
+    await s.cabinetFait("office.saisirLeCoursDeLaPiece", id, "3.6", 1);
+    await proposee(id);
+    await s.valider(id);
+    const lignes = await s.lignesDe("piece", id);
+    assert.ok(lignes.includes("40971 856.800 0.000 238.00 3.6"), lignes.join(" | "));
+    // La TVA annule ce qui a été déduit, au cours de la facture : la différence est du change.
+    assert.ok(
+      lignes.some((l) => l.endsWith("0.000 129.200 38.00 3.4")),
+      lignes.join(" | "),
+    );
+    assert.ok(lignes.includes("756 0.000 7.600 - -"), lignes.join(" | "));
+    assert.equal(await s.soldeDuTiers("401"), "0.000");
+    await s.reglerEnEuros(id, 23_800, JOUR_DU_REGLEMENT, "3.7");
+    assert.equal(await s.soldeDuTiers("40971"), "0.000");
+    const recu = await s.lignesDe("reglement", id);
+    assert.ok(recu.includes("756 0.000 23.800 - -"), recu.join(" | "));
+    assert.ok(
+      recu.some((l) => l.includes(" 880.600 0.000 238.00 3.7")),
+      recu.join(" | "),
+    );
+  });
+
+  it("un avoir plus grand que le reste dû se partage : la dette au cours de la facture, l'excédent à rendre", async () => {
+    const { s, facture, avoir, proposee } = await factureEnEuros();
+    await s.reglerEnEuros(facture, 107_100, AVANT.le, "3.4");
+    const id = await avoir();
+    await s.cabinetFait("office.saisirLeCoursDeLaPiece", id, "3.6", 1);
+    const p = await proposee(id);
+    assert.deepEqual(
+      [p.avoir?.enDevise?.partDue, p.avoir?.enDevise?.partRendue],
+      ["119.00", "119.00"],
+    );
+    await s.valider(id);
+    assert.equal(await s.soldeDuTiers("4011"), "0.000");
+    const lignes = await s.lignesDe("piece", id);
+    assert.ok(
+      lignes.some((l) => l.startsWith("401") && l.endsWith("404.600 0.000 119.00 3.4")),
+      lignes.join(" | "),
+    );
+    assert.ok(lignes.includes("40971 428.400 0.000 119.00 3.6"), lignes.join(" | "));
+    assert.equal(await s.soldeDuTiers("40971"), "428.400");
+    // Le remboursement ne dépasse pas ce qui reste à rendre.
+    await assert.rejects(
+      s.reglerEnEuros(id, 23_800, JOUR_DU_REGLEMENT, "3.7"),
+      /refus\.ecriture\.reglement_trop_regle/,
+    );
+  });
+
+  it("les charges du mois suivent les mêmes cours que l'écriture", async () => {
+    const { s, avoir } = await factureEnEuros();
+    await avoir();
+    // 1 000,00 € et 200,00 € au cours de la facture : 3 400,000 moins 680,000.
+    assert.equal(await s.chargesDuMois(), "2720.000");
+  });
 });
