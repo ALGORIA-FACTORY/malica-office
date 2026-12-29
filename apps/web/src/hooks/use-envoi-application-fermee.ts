@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 
 import { envoieApplicationFermee } from "@/capabilities/envoi-application-fermee";
 
+import type { MessageKey } from "@/i18n";
+
 export function useEnvoiApplicationFermee(): boolean {
   const [seul, setSeul] = useState(false);
   useEffect(() => {
@@ -15,4 +17,9 @@ export function useEnvoiApplicationFermee(): boolean {
     };
   }, []);
   return seul;
+}
+
+/** Comment ce qui attend partira, selon ce que l'appareil sait faire. */
+export function usePhraseDAttente(): MessageKey {
+  return useEnvoiApplicationFermee() ? "pme.file.attend.seul" : "pme.file.attend";
 }

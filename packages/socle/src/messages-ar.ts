@@ -6671,18 +6671,6 @@ export const ar: DictArabe = {
   "pme.capture.menu.vous": "لك",
   "pme.capture.menu.ouvrir": "فتح",
   "pme.capture.galerie": "استيراد صور",
-  "pme.capture.file.attente":
-    "{count} وثيقة تنتظر الشبكة. ستُرسل من تلقاء نفسها: لا حاجة لإعادة الصورة أبدًا.",
-  "pme.capture.file.attente#one":
-    "وثيقة واحدة تنتظر الشبكة. ستُرسل من تلقاء نفسها: لا حاجة لإعادة الصورة أبدًا.",
-  "pme.capture.file.attente#two":
-    "وثيقتان تنتظران الشبكة. ستُرسلان من تلقاء نفسيهما: لا حاجة لإعادة الصورة أبدًا.",
-  "pme.capture.file.attente#few":
-    "{count} وثائق تنتظر الشبكة. ستُرسل من تلقاء نفسها: لا حاجة لإعادة الصورة أبدًا.",
-  "pme.capture.file.attente#many":
-    "{count} وثيقة تنتظر الشبكة. ستُرسل من تلقاء نفسها: لا حاجة لإعادة الصورة أبدًا.",
-  "pme.capture.file.attente#other":
-    "{count} وثيقة تنتظر الشبكة. ستُرسل من تلقاء نفسها: لا حاجة لإعادة الصورة أبدًا.",
   "pme.capture.repondre": "التالي ({count})",
   "pme.capture.continuer": "متابعة",
   "pme.compta.voirPlus": "{count} أخرى",

@@ -17,6 +17,15 @@ androidWebViewHierarchy: devtools
     visible: "facture-hors-ligne.pdf"
     timeout: 20000
 - tapOn: "facture-hors-ligne.pdf"
+# Le type se dit avant l'envoi : la famille, puis la pièce.
+- extendedWaitUntil:
+    visible: "Qu'est-ce que c'est ?.*"
+    timeout: 20000
+- tapOn: "(?i)facture achat.*"
+- extendedWaitUntil:
+    visible: "Bon de livraison"
+    timeout: 10000
+- tapOn: "(?i)facture achat"
 - extendedWaitUntil:
     visible: ".*attend le réseau.*"
     timeout: 20000

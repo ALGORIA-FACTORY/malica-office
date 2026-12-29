@@ -6636,12 +6636,6 @@ export const fr = {
   "pme.capture.menu.vous": "Pour vous",
   "pme.capture.menu.ouvrir": "Ouvrir",
   "pme.capture.galerie": "Importer des images",
-  "pme.capture.file.attente":
-    "{count} pièces attendent le réseau. Elles partiront seules : la photo n’est jamais à refaire.",
-  "pme.capture.file.attente#one":
-    "{count} pièce attend le réseau. Elle partira seule : la photo n’est jamais à refaire.",
-  "pme.capture.file.attente#other":
-    "{count} pièces attendent le réseau. Elles partiront seules : la photo n’est jamais à refaire.",
   "pme.capture.repondre": "Suivant ({count})",
   "pme.capture.continuer": "Continuer",
   "pme.compta.voirPlus": "Encore {count}",

@@ -16,7 +16,7 @@ import { useState } from "react";
 import { Fleche } from "@/components/malica/fleche";
 import { Aide } from "@/components/malica/aide";
 import { usePme } from "@/components/malica/pme-context";
-import { useEnvoiApplicationFermee } from "@/hooks/use-envoi-application-fermee";
+import { usePhraseDAttente } from "@/hooks/use-envoi-application-fermee";
 import { useI18n, type MessageKey } from "@/i18n";
 import { direUnRefus, texteDeLErreur } from "@/lib/erreur-lisible";
 import {
@@ -29,11 +29,6 @@ import {
 } from "@/lib/hors-ligne/file";
 import { EffacementReporte } from "@/lib/hors-ligne/vidage";
 import { office } from "@/verticals/malica-office/composition";
-
-/** Comment ce qui attend partira, selon ce que l'appareil sait faire. */
-function usePhraseDAttente(): MessageKey {
-  return useEnvoiApplicationFermee() ? "pme.file.attend.seul" : "pme.file.attend";
-}
 
 /** « Abandonner » un élément : la section porte le geste, et ce qu'il en advient. */
 type Abandon = (cle: string) => void;

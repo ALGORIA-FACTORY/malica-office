@@ -6469,12 +6469,6 @@ export const en: Dict = {
   "pme.capture.menu.vous": "For you",
   "pme.capture.menu.ouvrir": "Open",
   "pme.capture.galerie": "Import images",
-  "pme.capture.file.attente":
-    "{count} documents are waiting for the network. They will go on their own: the photo never has to be taken again.",
-  "pme.capture.file.attente#one":
-    "{count} document is waiting for the network. It will go on its own: the photo never has to be taken again.",
-  "pme.capture.file.attente#other":
-    "{count} documents are waiting for the network. They will go on their own: the photo never has to be taken again.",
   "pme.capture.repondre": "Next ({count})",
   "pme.capture.continuer": "Continue",
   "pme.compta.voirPlus": "{count} more",
