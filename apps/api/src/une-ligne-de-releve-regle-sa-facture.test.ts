@@ -972,6 +972,7 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
       versDevise: "TND",
       date: "2026-10-09",
       taux: "3.4",
+      tauxConfirme: "3.4",
       unite: 1,
       source: "BCT",
     });
