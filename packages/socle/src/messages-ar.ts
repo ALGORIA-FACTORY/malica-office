@@ -7410,8 +7410,11 @@ export const ar: Dict = {
   "cab.cli.import.corriger.aide": "صحّحوا الأسطر الحمراء هنا ثم أعيدوا التحقّق — أو تابعوا دونها.",
   "cab.cli.import.resultat": "النتيجة",
   "cab.cli.import.r.pret": "جاهزة",
-  "cab.cli.import.r.existant": "موجودة في Malica ({nom}) ← طلب تكليف",
+  "cab.cli.import.r.existant": "هذه المؤسسة مسجّلة بالفعل في ماليكا.",
   "cab.cli.import.r.deja": "من عملائكم أصلاً · مُتجاهَلة",
+  "cab.cli.import.restantes": "عدد عمليات التحقق المتبقية اليوم: {count}.",
+  "cab.cli.import.restantes#one": "عدد عمليات التحقق المتبقية اليوم: {count}.",
+  "cab.cli.import.restantes#other": "عدد عمليات التحقق المتبقية اليوم: {count}.",
   "cab.cli.import.ligne.fausse": "سطر للتصحيح",
   "cab.cli.import.reverifier": "إعادة التحقّق",
   "cab.cli.import.sans": "المتابعة دونها ({count})",
@@ -7480,6 +7483,12 @@ export const ar: Dict = {
   "refus.dossier.dirigeant_attendu": "تُفتح المقاعد بعد انضمام المسيّر.",
   "refus.import.trop_de_lignes": "تُراجع القائمة بـ500 سطر على الأكثر: قسّموها.",
   "refus.import.matricule_en_double": "هذا المعرّف موجود أعلى القائمة.",
+  "refus.verification.plafond_du_jour":
+    "بلغتم حدّ عمليات التحقق لهذا اليوم. واصلوا غدًا أو راسلونا لرفعه.",
+  "refus.verification.decouvertes_depassees":
+    "تحقّق مكتب {cabinet} في يوم واحد من مؤسسات مسجّلة بعدد يفوق حدّه. الحدّ الساري يوميًا: {decouvertes} للمؤسسات المسجّلة و{par_jour} للمعرّفات الجبائية.",
+  "refus.verification.par_jour_depasse":
+    "بلغ مكتب {cabinet} حدّه اليومي للمعرّفات الجبائية التي يتحقّق منها. الحدّ الساري يوميًا: {par_jour} للمعرّفات الجبائية و{decouvertes} للمؤسسات المسجّلة.",
   "notif.kind.acces.monte": "رقّت محاسبتكم اشتراككم",
   "notif.kind.acces.arrete": "لم تعد محاسبتكم تغطّي اشتراككم: يستمرّ على حسابكم",
   "notif.kind.acces.descente_demandee": "تقترح محاسبتكم عرضاً أخفّ: القرار لكم",
@@ -7614,6 +7623,12 @@ export const ar: Dict = {
   "tour.atraiter.geste.reprogrammer": "إعادة جدولة التخفيض",
   "tour.atraiter.geste.clore_descente": "إغلاق التخفيض",
   "tour.atraiter.geste.reposter": "إعادة إرسال البريد الإلكتروني",
+  "tour.atraiter.famille.verification_depassee": "بلوغ حدّ التحقّق من المعرّفات الجبائية",
+  "tour.atraiter.geste.regler_verification": "ضبط الحدّ",
+  "tour.atraiter.effet.regler_verification":
+    "يسري الحدّ على هذه المحاسبة وحدها ابتداءً من الآن. إدخال القيم السارية يُنهي التنبيه دون تغيير.",
+  "tour.atraiter.par_jour": "عدد المعرّفات الجبائية في اليوم",
+  "tour.atraiter.decouvertes": "عدد المؤسسات المسجّلة في اليوم",
   "tour.atraiter.porte_ailleurs":
     "الباب في مكان آخر: يحدّد المكتب منطقته الزمنية، أو يصحّح المشغّل المفتاح أو الساعة.",
   "refus.notification.sans_destinataire": "لا أحد يستطيع استلام هذا الإشعار: الشركة بلا مستلم.",

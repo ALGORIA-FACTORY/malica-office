@@ -8006,8 +8006,11 @@ export const fr = {
     "Corrigez les lignes en rouge ici même, puis revérifiez — ou continuez sans elles.",
   "cab.cli.import.resultat": "Résultat",
   "cab.cli.import.r.pret": "Prête",
-  "cab.cli.import.r.existant": "Déjà dans Malica ({nom}) → demande de mandat",
+  "cab.cli.import.r.existant": "Cette société est déjà inscrite dans Malica.",
   "cab.cli.import.r.deja": "Déjà votre client · ignorée",
+  "cab.cli.import.restantes": "{count} vérifications restantes aujourd'hui.",
+  "cab.cli.import.restantes#one": "{count} vérification restante aujourd'hui.",
+  "cab.cli.import.restantes#other": "{count} vérifications restantes aujourd'hui.",
   "cab.cli.import.ligne.fausse": "Ligne à corriger",
   "cab.cli.import.reverifier": "Revérifier",
   "cab.cli.import.sans": "Continuer sans elles ({count})",
@@ -8078,6 +8081,12 @@ export const fr = {
   "refus.dossier.dirigeant_attendu": "Les places s'ouvrent quand le dirigeant a rejoint.",
   "refus.import.trop_de_lignes": "Une liste se vérifie par 500 lignes au plus : découpez-la.",
   "refus.import.matricule_en_double": "Ce matricule figure déjà plus haut dans la liste.",
+  "refus.verification.plafond_du_jour":
+    "La limite de vérifications du jour est atteinte. Reprenez demain, ou écrivez-nous pour la relever.",
+  "refus.verification.decouvertes_depassees":
+    "{cabinet} a vérifié en un jour plus de sociétés déjà inscrites que sa limite ne le permet. En vigueur : {decouvertes} sociétés inscrites et {par_jour} matricules par jour.",
+  "refus.verification.par_jour_depasse":
+    "{cabinet} a atteint sa limite de matricules vérifiés en un jour. En vigueur : {par_jour} matricules et {decouvertes} sociétés inscrites par jour.",
   "notif.kind.acces.monte": "Votre comptabilité a monté votre abonnement",
   "notif.kind.acces.arrete":
     "Votre comptabilité ne prend plus votre abonnement en charge : il continue, à votre charge",
@@ -8222,6 +8231,12 @@ export const fr = {
   "tour.atraiter.geste.reprogrammer": "Reprogrammer la descente",
   "tour.atraiter.geste.clore_descente": "Clore la descente",
   "tour.atraiter.geste.reposter": "Reposter le courriel",
+  "tour.atraiter.famille.verification_depassee": "Limite de vérifications de matricules atteinte",
+  "tour.atraiter.geste.regler_verification": "Régler la limite",
+  "tour.atraiter.effet.regler_verification":
+    "La limite vaut pour cette comptabilité seule, dès maintenant. Reprendre les valeurs en vigueur solde l’alerte sans rien changer.",
+  "tour.atraiter.par_jour": "Matricules par jour",
+  "tour.atraiter.decouvertes": "Sociétés déjà inscrites par jour",
   "tour.atraiter.porte_ailleurs":
     "La porte est ailleurs : la comptabilité définit son fuseau, ou l’exploitant corrige la clé ou l’horloge.",
   "refus.notification.sans_destinataire":

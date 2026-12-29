@@ -402,6 +402,8 @@ export interface IdentityRepository {
     cabinetId: string,
     lignes: Array<{ matricule: string; raison_sociale: string; email: string }>,
   ): Promise<LigneVerifiee[]>;
+  /** Les vérifications qui restent aujourd'hui, à partir du reste annoncé ; `null` avant. */
+  verificationsRestantes(cabinetId: string): Promise<number | null>;
   etatDesClients(cabinetId: string): Promise<EtatDuClient[]>;
   /** Donnée si la comptabilité paie l'abonnement, suggérée au propriétaire sinon. */
   placePourLeClient(
@@ -537,6 +539,13 @@ export type OrigineDuClient =
   | "interne";
 
 /** Le résultat de la vérification d'une ligne à importer. */
+/** Les vérifications de matricules d'un cabinet, par jour (`plateforme.reglages_verification_matricules`). */
+export interface PlafondsDeVerification {
+  par_jour: number;
+  decouvertes_par_jour: number;
+  reste_annonce: number;
+}
+
 export interface LigneVerifiee {
   ligne: number;
   statut: "pret" | "existant" | "deja_client" | "a_corriger";
@@ -7846,6 +7855,13 @@ export interface TourRepository {
     niveau: NiveauDEnvoi | null,
     motif: string,
   ): Promise<NiveauDEnvoi>;
+  /** `cabinetId` nul règle le défaut ; des plafonds nuls rendent un cabinet à ce défaut. */
+  reglerVerifications(
+    cabinetId: string | null,
+    parJour: number | null,
+    decouvertes: number | null,
+    motif: string,
+  ): Promise<PlafondsDeVerification>;
   plafondsPropres(): Promise<PlafondPropre[]>;
   /** Baisser le plafond de dépense d'une organisation, jamais au-dessus du général. */
   reglerPlafondPropre(

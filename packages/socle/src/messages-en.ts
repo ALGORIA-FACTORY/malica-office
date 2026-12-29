@@ -7753,8 +7753,11 @@ export const en: Dict = {
     "Fix the red rows right here, then check again — or continue without them.",
   "cab.cli.import.resultat": "Result",
   "cab.cli.import.r.pret": "Ready",
-  "cab.cli.import.r.existant": "Already in Malica ({nom}) → mandate request",
+  "cab.cli.import.r.existant": "This company is already registered in Malica.",
   "cab.cli.import.r.deja": "Already your client · skipped",
+  "cab.cli.import.restantes": "{count} checks left today.",
+  "cab.cli.import.restantes#one": "{count} check left today.",
+  "cab.cli.import.restantes#other": "{count} checks left today.",
   "cab.cli.import.ligne.fausse": "Row to fix",
   "cab.cli.import.reverifier": "Check again",
   "cab.cli.import.sans": "Continue without them ({count})",
@@ -7824,6 +7827,12 @@ export const en: Dict = {
   "refus.dossier.dirigeant_attendu": "Seats open once the owner has joined.",
   "refus.import.trop_de_lignes": "A list is checked 500 rows at most: split it.",
   "refus.import.matricule_en_double": "This tax ID already appears higher in the list.",
+  "refus.verification.plafond_du_jour":
+    "Today's check limit is reached. Try again tomorrow, or write to us to raise it.",
+  "refus.verification.decouvertes_depassees":
+    "{cabinet} checked more already registered companies in one day than its limit allows. In force: {decouvertes} registered companies and {par_jour} tax IDs a day.",
+  "refus.verification.par_jour_depasse":
+    "{cabinet} reached its daily limit of checked tax IDs. In force: {par_jour} tax IDs and {decouvertes} registered companies a day.",
   "notif.kind.acces.monte": "Your accounting team upgraded your subscription",
   "notif.kind.acces.arrete":
     "Your accounting team no longer covers your subscription: it continues at your cost",
@@ -7963,6 +7972,12 @@ export const en: Dict = {
   "tour.atraiter.geste.reprogrammer": "Reschedule the downgrade",
   "tour.atraiter.geste.clore_descente": "Close the downgrade",
   "tour.atraiter.geste.reposter": "Post the email again",
+  "tour.atraiter.famille.verification_depassee": "Tax ID check limit reached",
+  "tour.atraiter.geste.regler_verification": "Set the limit",
+  "tour.atraiter.effet.regler_verification":
+    "The limit applies to this accounting team only, from now on. Entering the values in force settles the alert and changes nothing.",
+  "tour.atraiter.par_jour": "Tax IDs a day",
+  "tour.atraiter.decouvertes": "Already registered companies a day",
   "tour.atraiter.porte_ailleurs":
     "The door is elsewhere: the accounting team sets its time zone, or the operator fixes the key or the clock.",
   "refus.notification.sans_destinataire":

@@ -308,6 +308,7 @@
     "repondreAuMandat",
     "revoquerInvitation",
     "revoquerMandat",
+    "verificationsRestantes",
     "verifierDossiers"
   ],
   "immo": [
@@ -561,6 +562,7 @@
     "reglerSecours",
     "reglerSeuilDeLecture",
     "reglerTransactionnel",
+    "reglerVerifications",
     "reglerZones",
     "relectureDeLAssistant",
     "relecturesDeNuit",
