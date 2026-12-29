@@ -86,6 +86,11 @@ export const ExtractV1 = z.object({
     vat: decimalString,
     ttc: decimalString,
   }),
+  /**
+   * La part de la base qui est une TVA payée et non déduite, par code de taxe : elle est au coût,
+   * et la déclaration demande le montant hors TVA. Absente quand l'écriture ne la dit pas.
+   */
+  vat_non_deductible: z.record(z.string(), decimalString).optional(),
   references: z.record(z.string(), z.string()).default({}),
   field_confidence: z.record(z.string(), confidence).default({}),
   // Type métier : facture d'achat, de vente, note de frais, etc.

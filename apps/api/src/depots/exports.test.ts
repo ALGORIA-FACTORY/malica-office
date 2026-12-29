@@ -36,7 +36,7 @@ function ligne(partiel: Partial<LigneExport> = {}): LigneExport {
     clientNom: "Dossier d'essai",
     clientLegalId: null,
     ecritureId: "00000000-0000-4000-8000-000000000002",
-    numero: 1,
+    numero: "J-2026-000001",
     journal: "J",
     journalLibelle: "Journal d'essai",
     dateEcriture: "2026-03-05",
@@ -70,6 +70,7 @@ describe("le FEC", () => {
   it("écrit les dates en AAAAMMJJ et les montants à la précision demandée", () => {
     assert.equal(dateFec("2026-03-05"), "20260305");
     const champs = formaterFec([ligne()], 3, DEVISE_DU_PACK).split("\r\n")[1]!.split("|");
+    assert.equal(champs[2], "J-2026-000001");
     assert.equal(champs[3], "20260305");
     assert.equal(champs[9], "20260301");
     assert.equal(champs[15], "20260306");
@@ -89,6 +90,14 @@ describe("le FEC", () => {
       .split("|");
     assert.equal(autre[16], "10.500");
     assert.equal(autre[17], "YYY");
+  });
+
+  it("porte la devise de la pièce et le montant qu'elle imprime, à ses décimales", () => {
+    const convertie = ligne({ deviseOrigine: "EUR", montantOrigine: "100.00", debit: "340.5" });
+    const champs = formaterFec([convertie], 3, DEVISE_DU_PACK).split("\r\n")[1]!.split("|");
+    assert.equal(champs[11], "340.500");
+    assert.equal(champs[16], "100.00");
+    assert.equal(champs[17], "EUR");
   });
 
   it("ne laisse jamais une barre dans un champ décaler la ligne", () => {
@@ -119,7 +128,7 @@ describe("le FEC", () => {
       .split("|");
     assert.equal(fournisseur[6], "0914089J/A/M/000");
     assert.equal(fournisseur[7], "PAPETERIE NOUR");
-    // Un client lu sans nom : le libellé reprend le matricule plutôt que de rester vide.
+    // Un client lu sans nom : la colonne reste vide, un matricule n'est pas un nom.
     const client = formaterFec(
       [ligne({ compte: "411", tiersNum: "1234567A/A/M/000" })],
       3,
@@ -127,7 +136,8 @@ describe("le FEC", () => {
     )
       .split("\r\n")[1]!
       .split("|");
-    assert.equal(client[7], "1234567A/A/M/000");
+    assert.equal(client[6], "1234567A/A/M/000");
+    assert.equal(client[7], "");
     const charge = formaterFec([ligne()], 3, DEVISE_DU_PACK).split("\r\n")[1]!.split("|");
     assert.equal(charge[6], "");
     assert.equal(charge[7], "");
@@ -289,12 +299,16 @@ describe("le format d'import décrit par le cabinet", () => {
         ligne({ ordinal: 2, compte: "401100", tiersNum: "1234567A", tiersLib: "Zitouna SA" }),
         ligne({ ordinal: 3, compte: "401100", tiersNum: "1234567A", tiersLib: "Zitouna SA" }),
         ligne({ ordinal: 4, compte: "401200", tiersNum: "7654321B", tiersLib: "" }),
+        // Le nom que la première pièce d'un tiers taisait, une autre le dit.
+        ligne({ ordinal: 5, compte: "401300", tiersNum: "5555555C", tiersLib: null }),
+        ligne({ ordinal: 6, compte: "401300", tiersNum: "5555555C", tiersLib: "Carthage SARL" }),
       ],
     );
     assert.deepEqual(tableau, {
       entete: ["Numéro", "Intitulé", "Compte collectif", ""],
       lignes: [
-        ["7654321B", "7654321B", "401200", ""],
+        ["7654321B", "", "401200", ""],
+        ["5555555C", "Carthage SARL", "401300", ""],
         ["1234567A", "Zitouna SA", "401100", ""],
       ],
     });

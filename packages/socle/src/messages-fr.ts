@@ -1030,6 +1030,9 @@ export const fr = {
   "refus.charge.deja_comptabilisee":
     "Cette pièce est déjà comptabilisée : sa nature ne se change plus ici.",
   "refus.charge.nature_illisible": "Écrivez la nature en quelques mots, de 2 à 80 caractères.",
+  "refus.charge.motif_exige":
+    "Ce bien dépasse le seuil des biens de faible valeur. Pour le passer en charge, écrivez pourquoi.",
+  "refus.charge.motif_illisible": "Écrivez le motif en quelques mots, de 5 à 300 caractères.",
   "pme.charges.aClasser": "À classer",
   "pme.charges.autreNature": "Autre nature",
   "pme.charges.choisirNature": "Choisir la nature",
@@ -1056,9 +1059,36 @@ export const fr = {
   "cab.nature_vente.garder": "Proposer cette nature pour cet article",
   "cab.nature.piece": "Toute la pièce",
   "cab.nature.ligne": "« {designation} »",
+  "cab.nature.lignes#one": "Une ligne à préciser",
   "cab.nature.lignes": "{count} lignes à préciser",
+  "cab.nature.lignes#other": "{count} lignes à préciser",
+  "cab.nature.memeNature#one": "La même nature pour la ligne",
   "cab.nature.memeNature": "La même nature pour les {count} lignes",
+  "cab.nature.memeNature#other": "La même nature pour les {count} lignes",
   "cab.nature.motsDeLaSociete": "La société indique : « {texte} »",
+  "cab.nature.question": "Ce bien est-il gardé par la société, revendu, ou est-ce un service ?",
+  "cab.nature.motif": "Pourquoi le passer en charge ?",
+  "cab.nature.motif.aide": "Ce bien dépasse le seuil : la charge demande un motif écrit.",
+  "cab.nature.motif.valider": "Passer en charge",
+  "cab.nature.motif.dit": "Motif : {texte}",
+  "cab.nature.lot.titre": "Une fiche par bien, ou une pour le lot ?",
+  "cab.nature.lot.aide":
+    "Chaque bien vaut moins que le seuil de faible valeur, le lot plus. Avec une fiche par bien, chacun s’amortit en une fois. Avec une seule fiche, le lot s’amortit sur la durée de sa catégorie.",
+  "cab.nature.lot.parBien": "Une fiche par bien, amortie en une fois",
+  "cab.nature.lot.unique": "Une seule fiche pour le lot, amortie sur sa durée",
+  "cab.nature.fiches.titre": "Fiches d’immobilisation",
+  "cab.nature.fiches.aide":
+    "L’achat est inscrit à l’actif. Dites quand le bien a été mis en service : l’amortissement part de cette date.",
+  "cab.nature.fiches.valeur": "{categorie} · {montant} {devise}",
+  "cab.nature.fiches.sansValeur":
+    "L’écriture ne dit pas la part de ce bien. Créez sa fiche à la main, dans Immobilisations.",
+  "cab.nature.fiches.miseEnService": "Mis en service le",
+  "cab.nature.fiches.creer": "Créer les {count} fiches",
+  "cab.nature.fiches.creer#other": "Créer les {count} fiches",
+  "cab.nature.fiches.creer#one": "Créer la fiche",
+  "cab.nature.fiches.creees": "{count} fiches créées",
+  "cab.nature.fiches.creees#other": "{count} fiches créées",
+  "cab.nature.fiches.creees#one": "Fiche créée",
   "pme.charges.classer": "Classer cette charge",
   "refus.charge.classee_par_le_cabinet": "Votre comptabilité a déjà choisi cette nature.",
   "refus.charge.famille_inconnue": "Cette famille n'existe pas dans le référentiel de la pièce.",
@@ -1162,6 +1192,8 @@ export const fr = {
   "cab.immo.empty": "Aucune immobilisation pour ce client.",
   "cab.immo.asset": "Bien",
   "cab.immo.mes": "Mise en service",
+  "cab.immo.mes.avant":
+    "Cette date précède le début d’activité : gardez-la seulement pour un bien apporté ou acheté d’occasion.",
   "cab.immo.method.lineaire": "Lin\u00e9aire",
   "cab.immo.method.degressif": "D\u00e9gressif",
   "cab.immo.vb": "Valeur brute",
@@ -1192,9 +1224,13 @@ export const fr = {
   "cab.immo.status.en_service": "En service",
   "cab.immo.status.cede": "Cédé",
   "cab.immo.status.rebute": "Rebuté",
+  "cab.immo.faible":
+    "Bien de faible valeur (au plus {seuil} {currency}) : amorti en entier l’année de sa mise en service, sans valeur résiduelle.",
+  "cab.immo.faible.court": "Faible valeur, amorti en une fois",
   "cab.immo.fromPack":
     "Selon les règles en vigueur : {method}, {duree} ans, coefficient {coefficient}",
-  "cab.immo.locked": "Des dotations sont constatées : la base du plan n'est plus modifiable.",
+  "cab.immo.locked":
+    "Des opérations sont constatées sur ce bien : sa valeur et son plan ne se modifient plus.",
   "cab.immo.sansPack":
     "Aucune règle fiscale en vigueur pour le pays de ce client : les catégories et les durées ne peuvent pas être lues.",
   "cab.banque.sansPack":
@@ -1236,6 +1272,24 @@ export const fr = {
   "cab.immo.dep.reprise": "Constater la reprise",
   "cab.immo.dep.empty": "Aucune dépréciation constatée.",
   "cab.immo.dep.result": "Mouvement {mouvement} — cumul {cumul} {currency}",
+  "cab.immo.dep.fiscal":
+    "Cette perte n’est pas déductible l’année du constat : réintégrez-la au résultat fiscal. Elle se déduit à la reprise ou à la sortie du bien.",
+  "cab.immo.annuler": "Annuler le constat",
+  "cab.immo.annuler.lede":
+    "L’écriture est contre-passée à sa date d’origine, et le bien repart comme avant ce constat. Rien ne s’efface : le constat annulé et son motif restent au registre.",
+  "cab.immo.annuler.motif": "Pourquoi l’annuler ?",
+  "cab.immo.annuler.confirmer": "Contre-passer et annuler",
+  "cab.immo.annulations": "Constats annulés",
+  "cab.immo.annulations.le": "Annulé le",
+  "cab.immo.annulations.constat": "Constat",
+  "cab.immo.confirmer.lede":
+    "Relisez l’écriture : une fois comptabilisée, elle ne se modifie plus.",
+  "cab.immo.confirmer": "Comptabiliser",
+  "cab.immo.ligne.amort": "Amortissements",
+  "cab.immo.ligne.perte": "Dotation pour dépréciation",
+  "cab.immo.ligne.reprise": "Reprise de dépréciation",
+  "cab.immo.ligne.deprec": "Dépréciation du bien",
+  "cab.immo.ligne.acheteur": "Dû par l’acheteur",
   "cab.immo.ecritures": "Écritures produites par Malica",
   "cab.immo.ecritures.empty": "Aucune écriture pour ce bien.",
   "cab.immo.ecriture.account": "Compte",
@@ -1309,6 +1363,8 @@ export const fr = {
   "cab.stocks.cost": "Coût du stock",
   "cab.stocks.cumul": "Cumul déprécié",
   "cab.stocks.cumulafter": "Cumul après",
+  "cab.stocks.dep.fiscal":
+    "Cette perte ne se déduit que pour un stock destiné à la vente, dans les limites de la loi. Réintégrez le reste au résultat fiscal.",
   "cab.stocks.reprise": "Constater la reprise",
   "cab.stocks.ecritures": "Écritures produites par Malica",
   "cab.stocks.account": "Compte",
@@ -1530,7 +1586,6 @@ export const fr = {
   "fiche.champ.debut": "Début d'activité",
   "fiche.champ.cloture": "Clôture de l'exercice",
   "fiche.aide.prorata": "En pourcentage, de 0 à 100.",
-  "fiche.aide.cloture": "MM-JJ — 12-31 si civil.",
   "fiche.cloture.jour": "Jour",
   "fiche.cloture.mois": "Mois",
   "fiche.aide.clotureJourMois": "Le 31 décembre si l'exercice suit l'année civile.",
@@ -2401,6 +2456,8 @@ export const fr = {
   "cab.lots.rejetee": "Rejetée à l’import : {motif}",
   "cab.lots.retelecharge.identique":
     "Même fichier retéléchargé · empreinte {empreinte} · aucun nouveau lot.",
+  "cab.lots.retelecharge.ancienne":
+    "Ce lot portait l’ancienne numérotation. Le fichier reconstruit porte les numéros définitifs (empreinte {empreinte}). Aucun nouveau lot.",
   "cab.lots.retelecharge.change":
     "Le fichier reconstruit diffère de l’original (empreinte {empreinte}) : une écriture ou un libellé a changé depuis. Aucun nouveau lot.",
   "cab.lots.liste": "Lots",
@@ -2456,6 +2513,30 @@ export const fr = {
   "cab.logiciel.onglet.plan": "Plan et codes",
   "cab.logiciel.surtitre": "Dossiers",
   "cab.logiciel.aucunClient": "Aucun client suivi pour l’instant.",
+  "cab.logiciel.periode.trimestre.premier": "1er trimestre",
+  "cab.logiciel.periode.libre": "Autres dates",
+  "cab.logiciel.periode.du": "Du",
+  "cab.logiciel.periode.au": "Au",
+  "cab.logiciel.constat.nonTransmises":
+    "{count} écritures de cette période ne vous sont pas transmises : la suite des numéros peut sauter.",
+  "cab.logiciel.constat.nonTransmises#one":
+    "{count} écriture de cette période ne vous est pas transmise : la suite des numéros peut sauter.",
+  "cab.logiciel.constat.nonTransmises#other":
+    "{count} écritures de cette période ne vous sont pas transmises : la suite des numéros peut sauter.",
+  "cab.logiciel.constat.aVenir":
+    "{count} écritures portent une date à venir (jusqu’au {date}). Contre-passez-les, puis réinscrivez-les à la bonne date.",
+  "cab.logiciel.constat.aVenir#one":
+    "{count} écriture porte une date à venir ({date}). Contre-passez-la, puis réinscrivez-la à la bonne date.",
+  "cab.logiciel.constat.aVenir#other":
+    "{count} écritures portent une date à venir (jusqu’au {date}). Contre-passez-les, puis réinscrivez-les à la bonne date.",
+  "cab.logiciel.constat.anneeCivile":
+    "La clôture n’est pas saisie sur la fiche fiscale : les numéros suivent l’année civile.",
+  "cab.logiciel.constat.nonRevues":
+    "{count} écritures n’ont pas encore été revues : leur date de validation reste vide.",
+  "cab.logiciel.constat.nonRevues#one":
+    "{count} écriture n’a pas encore été revue : sa date de validation reste vide.",
+  "cab.logiciel.constat.nonRevues#other":
+    "{count} écritures n’ont pas encore été revues : leur date de validation reste vide.",
   "cab.logiciel.periode.trimestre": "{n}e trimestre",
   "cab.logiciel.periode.exercice": "Année {annee}",
   "cab.logiciel.sortie.pret": "C’est prêt",
@@ -2463,6 +2544,8 @@ export const fr = {
   "cab.logiciel.lot": "L{numero}",
   "cab.logiciel.sortie.telecharger": "Télécharger",
   "cab.logiciel.sortie.zip": "Télécharger le ZIP",
+  "cab.logiciel.sortie.sansContacts":
+    "Le lot {lot} est créé. Il ne manque que le fichier des contacts.",
   "cab.logiciel.sortie.encore": "Un autre export",
   "cab.logiciel.apercu.titre": "Aperçu",
   "cab.logiciel.apercu.de": "Aperçu · {periode} · {format}",
@@ -2573,6 +2656,8 @@ export const fr = {
   "cab.lots.confirmer.rejeter": "Rejetée : {ecriture}",
   "cab.lots.confirmer.motif": "Motif du rejet",
   "cab.lots.confirmer.valider": "Confirmer",
+  "cab.lots.toutImporte.lede":
+    "Toutes les écritures de ce lot seront notées « importées » ({count}). Cela ne se change plus ensuite.",
   "cab.lots.annuler": "Annuler",
   "cab.lots.confirme.tout": "Import du lot {numero} confirmé : tout est accepté.",
   "cab.lots.confirme.partiel": "Import partiel du lot {numero} : {count} écritures à corriger.",
@@ -2794,10 +2879,19 @@ export const fr = {
   "cab.settings.cal.col.jour": "Jour limite",
   "cab.settings.cal.col.rappel": "Rappel",
   "cab.settings.cal.col.mandats": "Mandats",
+  "cab.settings.cal.col.seuil": "Seuil de chiffre d’affaires",
+  "cab.settings.cal.aPreciser": "À préciser dans la fiche",
+  "cab.settings.cal.aPreciser.detail#one": "{count} mandat · il manque : {champs}",
+  "cab.settings.cal.aPreciser.detail#other": "{count} mandats · il manque : {champs}",
+  "cab.settings.cal.aPreciser.detail": "{count} mandats · il manque : {champs}",
+  "cab.settings.cal.jour.dernier": "dernier jour",
+  "cab.settings.cal.jour.apresCloture": "{jour}, mois suivant la clôture : {mois}",
   "cab.settings.cal.scope.propre": "Propre à la comptabilité",
   "cab.settings.cal.periodicite.mensuelle": "Mensuelle",
   "cab.settings.cal.periodicite.trimestrielle": "Trimestrielle",
   "cab.settings.cal.periodicite.annuelle": "Annuelle",
+  "cab.settings.cal.periodicite.acomptes": "Par acomptes",
+  "cab.settings.cal.periodicite.tranches": "En deux tranches",
   "cab.settings.cal.vise.physique": "Personnes physiques",
   "cab.settings.cal.vise.morale": "Personnes morales",
   "cab.settings.cal.vise.papier": "dépôt papier",
@@ -2821,6 +2915,7 @@ export const fr = {
   "cab.settings.cal.propre.libelle": "Libellé",
   "cab.settings.cal.propre.regle": "Règle, en toutes lettres",
   "cab.settings.cal.propre.jour": "Jour limite",
+  "cab.settings.cal.propre.jour.aide": "De 1 à 31. Un mois plus court prend son dernier jour.",
   "cab.settings.cal.propre.mois": "Mois",
   "cab.settings.cal.propre.ajouter": "Ajouter l’obligation",
   "cab.settings.cal.reports.titre": "Reports exceptionnels",
@@ -3021,6 +3116,8 @@ export const fr = {
     "La supervision revient à l’expert ou au collaborateur de la comptabilité.",
   "refus.ecriture.contre_passee":
     "Cette écriture est déjà contre-passée : elle ne se supervise plus.",
+  "refus.ecriture.d_une_immobilisation":
+    "Cette écriture vient d’une immobilisation : annulez le constat dans la fiche du bien, l’écriture suivra.",
   "refus.ecriture.d_un_confrere":
     "Cette écriture a été inscrite par la comptabilité précédente : elle se lit seulement. Contre-passez-la à la date du jour, puis régularisez.",
   "refus.conversation.auteur_fixe": "Une conversation garde son auteur.",
@@ -3036,6 +3133,8 @@ export const fr = {
     "Malica n'est pas encore réglée pour répondre. Réessayez dans un moment.",
   "refus.conseil.plafond":
     "Le conseil de Malica a atteint son plafond du mois pour ce dossier ; il reprend le mois prochain.",
+  "refus.conseil.indisponible":
+    "Malica ne peut pas répondre pour l’instant. Réessayez dans un moment.",
   "refus.conseil.sans_cabinet":
     "Ce dossier n’a pas de comptabilité mandatée : personne pour arbitrer.",
   "refus.arbitrage.etat_initial": "Un arbitrage naît en attente, ou déjà répondu.",
@@ -3144,6 +3243,8 @@ export const fr = {
   "refus.retenue.net_et_retenues": "Le net payé et les retenues ne font pas la part brute réglée.",
   "refus.ecriture.reglement_hors_paiement":
     "Cette écriture de règlement ne correspond pas à son paiement : journal, trésorerie, tiers ou montant.",
+  "refus.ecriture.date_a_venir":
+    "Cette date est à venir : {date}. L’écriture pourra être comptabilisée ce jour-là.",
   "refus.ecriture.reglement_perime":
     "Le règlement a changé depuis cette proposition. Proposez l’écriture à nouveau.",
   "refus.ecriture.deja_inscrite":
@@ -3236,11 +3337,21 @@ export const fr = {
   "cab.tva.horsDuCalcul#one": "{count} pièce cochée reste hors du calcul : vérifiez les montants.",
   "cab.tva.horsDuCalcul#other":
     "{count} pièces cochées restent hors du calcul : vérifiez les montants.",
+  "cab.tva.sansPiece": "{count} écritures sans pièce comptées",
+  "cab.tva.sansPiece#one": "{count} écriture sans pièce comptée",
+  "cab.tva.sansPiece#other": "{count} écritures sans pièce comptées",
+  "cab.tva.sansPiece.nom": "Écriture sans pièce",
+  "cab.tva.sansPiece.horsDuCalcul": "Taux de TVA inconnu : non comptée",
   "cab.tva.col.calcul": "Calcul Malica",
   "cab.tva.col.declaration": "Déclaration",
   "cab.tva.credit": "Crédit du mois précédent",
   "cab.tva.aPayer": "TVA à payer",
   "cab.tva.aReporter": "Crédit à reporter",
+  "cab.tva.dontRetenue": "dont TVA retenue à un fournisseur étranger : {montant}",
+  "cab.tva.totalAVerser": "Total TVA et TVA retenue à verser",
+  "cab.tva.autresImpots":
+    "Le total du PDF peut aussi comprendre la retenue d’impôt, les taxes sur salaires, le timbre et la TCL.",
+  "cab.tva.certificatTej": "Établissez le certificat sur TEJ avant de déduire cette TVA.",
   "cab.tva.concordants": "Montants concordants",
   "cab.tva.ecart": "Le montant déposé diffère du calcul.",
   "cab.tva.creditInconnu":
@@ -3343,6 +3454,19 @@ export const fr = {
   "refus.referentiel.type_de_document": "Ce type de document n’existe pas au référentiel : {type}.",
   "refus.referentiel.devise_inconnue": "Cette devise n’existe pas au référentiel : {devise}.",
   "refus.referentiel.taux_tva_hors_pack": "Ce taux de TVA n’existe pas dans les règles en vigueur.",
+  "refus.date.infinie": "Cette date n’existe pas dans le calendrier : choisissez un jour.",
+  "refus.date.trop_ancienne": "Le {date} est trop ancien : au plus tôt le {borne}.",
+  "refus.date.trop_tardive": "Le {date} est trop tard : au plus tard le {borne}.",
+  "refus.fiche.valeur_inconnue":
+    "Ce choix n’existe pas au référentiel : {valeur}. Rechargez la page.",
+  "refus.fiche.prorata_sans_partiel":
+    "Un prorata de déduction ne va qu’avec un assujetti partiel à la TVA.",
+  "refus.fiche.champ_de_l_autre_forme":
+    "Une réponse ne va pas avec la forme juridique : une personne physique n’a ni statuts ni commissaire aux comptes, une société n’a pas de catégorie de revenus.",
+  "refus.fiche.cloture_inexistante":
+    "La clôture {cloture} n’existe pas dans le calendrier : choisissez le jour et le mois.",
+  "refus.fiche.effet_avant_la_courante":
+    "La fiche en place prend effet le {date} : une nouvelle fiche ne peut pas prendre effet avant.",
   "refus.fuseau.non_defini":
     "Le fuseau horaire de la comptabilité n’est pas défini : réglez-le dans les réglages de la comptabilité.",
   "refus.fuseau.dossier_non_defini":
@@ -3356,6 +3480,9 @@ export const fr = {
     "La capacité par collaborateur est un nombre de dossiers : au moins un.",
   "refus.reglages.ton": "Le ton des restitutions est « sobre » ou « chaleureux ».",
   "refus.report.date_requise": "Indiquez la nouvelle date.",
+  "refus.obligation.jour_hors_bornes":
+    "Le jour limite va de 1 à 31. Un mois plus court prend son dernier jour.",
+  "refus.obligation.mois_a_dire": "Une échéance annuelle a un mois : de 1 à 12.",
   "refus.motif.a_dire": "Dites pourquoi : un motif est requis.",
   "refus.report.periode_illisible": "Période illisible : AAAA-MM, AAAA-Tn ou AAAA.",
   "refus.report.obligation_inconnue": "Cette obligation n’existe pas pour cette comptabilité.",
@@ -3638,6 +3765,10 @@ export const fr = {
     "Le référentiel ne dit pas dans quel journal passe cette opération ({role}) : complétez-le avant de la constater.",
   "refus.immo.categorie_fermee":
     "Cette catégorie d’immobilisation n’est plus en vigueur. Choisissez-en une autre.",
+  "refus.immo.mise_en_service": "Dites la date de mise en service du bien.",
+  "refus.immo.achat_sans_valeur":
+    "L’écriture ne dit pas la valeur de ce bien. Créez sa fiche à la main.",
+  "refus.immo.fiches_deja_creees": "Les fiches de ce bien sont déjà créées.",
   "refus.immo.bien_constate":
     "Le bien « {bien} » a déjà une dotation, une dépréciation ou une cession constatée : sa valeur, sa durée, sa méthode et sa date de mise en service ne se modifient plus. Seuls le libellé et l’état restent ouverts.",
   "refus.stocks.article_sans_categorie":
@@ -3654,7 +3785,33 @@ export const fr = {
     "Un compte de la sortie n’est pas défini, ou l’est deux fois : vérifiez le plan comptable de la comptabilité.",
   "refus.immo.statut_par_la_sortie":
     "L’état d’un bien ne se change pas ici : faites-le sortir par une cession ou une mise au rebut.",
+  "refus.livres.calcul_perime":
+    "Les livres ont changé depuis l’ouverture de cet écran : rechargez la page, puis recommencez.",
+  "refus.immo.plan_non_recalcule":
+    "Des amortissements ont été constatés sans tenir compte de la dépréciation du {date}. Annulez-les en partant du dernier, puis constatez-les à nouveau.",
+  "refus.immo.depreciation.sans_note":
+    "Écrivez dans la note ce qui explique la perte de valeur ou sa reprise.",
+  "refus.immo.depreciation.avant_mise_en_service":
+    "La date de la dépréciation précède la mise en service du bien.",
+  "refus.immo.depreciation.anterieure":
+    "Une dépréciation est déjà constatée au {date} : choisissez cette date ou une date plus récente.",
+  "refus.immo.depreciation.exercice_dote":
+    "L’amortissement de l’exercice {exercice} est déjà constaté en entier : datez la dépréciation du {cloture}.",
+  "refus.immo.annulation.deja": "Ce constat est déjà annulé.",
+  "refus.immo.annulation.dernier_d_abord":
+    "Annulez d’abord le dernier constat du bien, celui du {date}.",
+  "refus.immo.annulation.exercice_arrete":
+    "L’exercice {exercice} est clos : son résultat est déclaré, ou ses comptes sont approuvés ou déposés. Ce constat ne s’annule plus.",
+  "refus.immo.annulation.mois_declare":
+    "La TVA du mois {mois} est déjà déclarée avec cette cession : elle ne s’annule plus.",
+  "refus.immo.sortie.exercice_ulterieur":
+    "L’amortissement de l’exercice {exercice} est déjà constaté : la sortie ne peut pas être datée avant.",
   "refus.stocks.inventaire_deja": "Cette période est déjà constatée pour cet article.",
+  "refus.stocks.periode_anterieure":
+    "La période {periode} est déjà constatée : une période plus ancienne ne se constate plus.",
+  "refus.stocks.date_hors_periode": "La date de l’écriture doit tomber dans la période {periode}.",
+  "refus.stocks.depreciation_anterieure":
+    "Une dépréciation est déjà constatée au {date} : choisissez une date plus récente.",
   "refus.banque.aucun_lettrage": "Aucun lettrage actif sur cette ligne.",
   "refus.banque.ecriture_non_lettrable":
     "Cette écriture est introuvable, non comptabilisée, ou hors de ce dossier.",
@@ -3843,7 +4000,10 @@ export const fr = {
   "refus.ecriture.taxe_base":
     "La facture porte plusieurs taux : choisissez le code de taxe de chaque ligne de base.",
   "refus.ecriture.taxe_sans_tva":
-    "Aucune ligne de TVA : choisissez le code de taxe de chaque ligne de base (exonérée, export…).",
+    "Aucune ligne de TVA : choisissez le code de taxe de chaque ligne de base (non déductible, sans TVA, exonérée, export…).",
+  "refus.ecriture.taxe_sens":
+    "Ce code de taxe est réservé aux achats : choisissez celui d’une vente.",
+  "refus.ecriture.taxe_motif": "Dites pourquoi la TVA de cette ligne ne se déduit pas.",
   "refus.cours.supervision": "Un cours se saisit par la comptabilité qui supervise le dossier.",
   "refus.cours.correction_sans_motif":
     "Ce cours existe déjà, avec un autre taux : une correction dit pourquoi. Indiquez le motif.",
@@ -3861,8 +4021,16 @@ export const fr = {
     "Seul l’expert-comptable arrête un réglage pour toute la comptabilité ; pour un dossier, qui le supervise dans la comptabilité qui le tient.",
   "refus.reglage_comptable.saisie":
     "Une valeur choisie n’est pas au référentiel (un seuil est un nombre positif) : rechargez la page et choisissez à nouveau.",
+  "refus.reglage_comptable.plafond":
+    "Ce seuil dépasse le maximum prévu par la loi ({plafond}). Choisissez une valeur égale ou plus basse.",
   "refus.cours.invalide":
     "Un cours est un taux positif, pour une unité (1, 10, 100…), dans une devise et une source du référentiel.",
+  "refus.cours.a_retaper": "Aucun cours récent ne permet de vérifier celui-ci : retapez le taux.",
+  "refus.cours.confirmation_differente": "Les deux taux sont différents : retapez le même.",
+  "refus.cours.ecart_a_confirmer":
+    "Ce cours s’écarte de {ecart} % du dernier cours connu ({cours}, {date}). Vérifiez l’unité. S’il est juste, dites pourquoi et retapez le taux.",
+  "refus.cours.erreur_d_unite":
+    "Ce cours est sans rapport avec le dernier cours connu ({cours}, {date}) : vérifiez l’unité et la virgule.",
   "refus.cours.sans_objet":
     "Cette pièce n’attend aucun cours : elle est dans la devise du dossier, ou sa date manque.",
   "refus.cours.ecriture_vivante":
@@ -3880,6 +4048,17 @@ export const fr = {
     "L’écriture de cet avoir est déjà inscrite : retournez-la d’abord (contre-passation), puis qualifiez le timbre.",
   "refus.timbre.qualification_immuable":
     "Une qualification du timbre ne se modifie pas : qualifiez à nouveau, la plus récente fait foi.",
+  "refus.prorata.deja":
+    "Le prorata de cette année est déjà confirmé. Annulez sa régularisation pour le refaire.",
+  "refus.prorata.trop_tot": "Le prorata de l'année se confirme à partir du {date}.",
+  "refus.prorata.a_dire":
+    "Classez d'abord toutes les recettes : le prorata n'est pas encore connu.",
+  "refus.vehicule.saisie":
+    "Le choix du véhicule n’est pas reconnu : rechargez la page et choisissez à nouveau.",
+  "refus.vehicule.droits":
+    "Seule la comptabilité qui supervise ce dossier dit à quoi sert le véhicule.",
+  "refus.vehicule.ecriture_vivante":
+    "L’écriture de cette pièce est déjà inscrite : corrigez-la, ou retournez-la d’abord.",
   "refus.avoir.droits":
     "Seule la comptabilité qui supervise ce dossier rattache un avoir à sa facture.",
   "refus.avoir.facture":
@@ -3977,6 +4156,10 @@ export const fr = {
   "cab.confrere.aide":
     "Les livres se tiennent sans altération : cette écriture n’est ni modifiée ni retournée. Pour la corriger, contre-passez-la à la date du jour, à votre nom, puis inscrivez la régularisation.",
   "cab.confrere.contrePasser": "Contre-passer à la date du jour",
+  "cab.confrere.confirmer.titre": "Contre-passer cette écriture ?",
+  "cab.confrere.confirmer.lede":
+    "L’écriture inverse s’inscrit au journal {journal}, le {date}, à votre nom. L’écriture de {comptabilite} reste au journal, sans changement. Ce geste ne s’efface pas.",
+  "cab.confrere.confirmer.valider": "Contre-passer",
   "cab.confrere.lettre.titre": "Lettre d’information au confrère",
   "cab.confrere.lettre.aide":
     "Le code des devoirs professionnels de l’OECT (art. 12) demande d’informer le confrère remplacé par lettre recommandée avec accusé de réception. Voici un modèle à adapter : Malica ne l’envoie pas à votre place.",
@@ -4063,6 +4246,7 @@ export const fr = {
   "cab.cours.enregistre": "Cours enregistré.",
   "cab.cours.motif": "Motif d’une dérogation (facultatif)",
   "cab.cours.motif.exige": "Motif de la correction",
+  "cab.cours.retaper": "Retapez le taux",
   "cab.cours.portee": "La dérogation vaut",
   "change.regle.titre": "Règle de change arrêtée par la comptabilité",
   "change.regle.aide":
@@ -4072,6 +4256,7 @@ export const fr = {
   "cab.ecriture.ligne.libelle": "Libellé",
   "cab.ecriture.ligne.champ": "{champ}, ligne {n}",
   "cab.ecriture.ligne.taxe": "Taxe",
+  "cab.ecriture.ligne.motif_tva": "Pourquoi non déductible",
   "cab.ecriture.illisible": "Le client voit encore la lecture",
   "cab.ecriture.aRevoir": "Malica signale un point à revoir avant de valider",
   "cab.ecriture.illisible.aide":
@@ -4111,7 +4296,28 @@ export const fr = {
   "cab.ecriture.reserve.timbre_discordant": "Timbre discordant avec le net imprimé",
   "cab.ecriture.reserve.timbre_discordant.aide":
     "Le net imprimé sur l’avoir ne correspond pas à la qualification choisie : remboursé ou extourné, le timbre est compris dans le net ; nouveau timbre, il en est retranché. Choisissez la qualification qui concorde.",
+  "cab.ecriture.reserve.tva_retenue_a_regulariser": "TVA retenue à régulariser",
+  "cab.ecriture.reserve.tva_retenue_a_regulariser.aide":
+    "La facture a été payée avec une TVA retenue. L’avoir en réduit la base après coup. Cette écriture ne corrige ni la TVA déjà déclarée ni la TVA déduite : rien ne se compense tout seul.",
+  "cab.avoir.restitution.montant":
+    "TVA retenue en trop sur le paiement du {date} : {montant} {devise}, à demander en restitution.",
+  "cab.avoir.restitution.limite":
+    "Déclaration déposée le {date}. Si la TVA a été versée ce jour-là, demandez-la au plus tard le {limite}.",
+  "cab.avoir.restitution.versement":
+    "La date du versement n’est pas connue. La demande se fait dans les {count} ans qui la suivent (CDPF, art. 28).",
+  "cab.avoir.restitution.versement#other":
+    "La date du versement n’est pas connue. La demande se fait dans les {count} ans qui la suivent (CDPF, art. 28).",
+  "cab.avoir.restitution.versement#one":
+    "La date du versement n’est pas connue. La demande se fait dans l’année qui la suit (CDPF, art. 28).",
+  "cab.avoir.restitution.deductible": "Retirez le même montant de la TVA déductible.",
   "cab.timbre.titre": "Le timbre imprimé sur l’avoir",
+  "cab.ecriture.reserve.vehicule_a_dire": "Véhicule à préciser",
+  "cab.ecriture.reserve.vehicule_a_dire.aide":
+    "La TVA d’une voiture de tourisme ne se déduit pas : achat, location, carburant, entretien (Code de la TVA, art. 10-1). Celle d’un utilitaire se déduit, comme celle d’une voiture qui est l’objet de l’activité (loueur, taxi). Sans réponse, la TVA reste dans le coût. Le compte du véhicule acheté suit la même réponse.",
+  "cab.ecriture.reserve.tva_exclue_a_repartir": "TVA non déductible à répartir",
+  "cab.ecriture.reserve.tva_exclue_a_repartir.aide":
+    "Une partie de la facture ne donne pas droit à déduction, et les montants lus ne disent pas laquelle. Séparez les lignes et choisissez le code de taxe de chacune.",
+  "cab.vehicule.titre": "À quoi sert le véhicule ?",
   "cab.avoir.titre": "Facture d’origine à rattacher",
   "cab.avoir.non_comptabilisee": "Facture d’origine pas encore comptabilisée",
   "cab.avoir.aide":
@@ -4124,9 +4330,23 @@ export const fr = {
   "cab.avoir.rattacher": "Rattacher",
   "cab.avoir.aucune":
     "Aucune facture comptabilisée de ce dossier, du même sens : comptabilisez d’abord la facture d’origine.",
-  "cab.avoir.option": "{numero} du {date} — {emetteur} — {ttc}",
+  "cab.avoir.option": "{numero} du {date} — {emetteur} — {ttc} {devise}",
   "cab.avoir.extourne": "Avoir : extourne de la facture d’origine",
   "cab.avoir.rabais": "Avoir : au compte des rabais, remises et ristournes",
+  "cab.avoir.cours_de_la_facture": "Au cours de la facture : 1 {devise} = {cours} {vers}",
+  "cab.avoir.a_recevoir":
+    "Facture déjà payée : {montant} {devise} à recevoir du fournisseur, au cours du jour de l’avoir",
+  "cab.avoir.a_rendre":
+    "Facture déjà payée : {montant} {devise} à rendre au client, au cours du jour de l’avoir",
+  "cab.avoir.autre_cours.fournisseur":
+    "Cet avoir annule une facture au cours de {facture}. Au cours de {saisi}, il laisse {reste} au compte du fournisseur.",
+  "cab.avoir.autre_cours.client":
+    "Cet avoir annule une facture au cours de {facture}. Au cours de {saisi}, il laisse {reste} au compte du client.",
+  "cab.avoir.autre_cours.reprendre": "Reprendre {cours}",
+  "cab.avoir.autre_cours.garder": "Garder {cours}, l’écart au {compte}",
+  "cab.avoir.solde_en_devise": "Facture soldée en {devise}, pas dans les livres",
+  "cab.avoir.solde_en_devise.aide":
+    "Il reste {montant} {vers} au compte {compte}. Un avoir ou un règlement a été inscrit à un autre cours : contre-passez-le, puis réinscrivez-le au cours proposé.",
   "cab.ecriture.ligne.retirer": "Retirer la ligne",
   "cab.ecriture.sans": "Pas d’écriture",
   "cab.ecriture.sans.type": "Classer le document comme",
@@ -4294,6 +4514,14 @@ export const fr = {
   "pme.echeances.source": "Dates tirées du calendrier fiscal en vigueur.",
   "fiche.champ.forme": "Forme juridique",
   "fiche.champ.mode": "Mode de dépôt",
+  "fiche.champ.categorie": "Catégorie de revenus",
+  "fiche.champ.optionForfait": "Option pour l’impôt forfaitaire",
+  "fiche.champ.societe": "Forme de la société",
+  "fiche.champ.impositionSociete": "Qui paie l’impôt",
+  "fiche.champ.commissaire": "Commissaire aux comptes obligatoire",
+  "fiche.champ.prixDeTransfert": "Déclaration des prix de transfert",
+  "fiche.reponse.oui": "Oui",
+  "fiche.reponse.non": "Non",
   "fiche.regime.imposition.reel": "Régime réel",
   "fiche.regime.imposition.forfaitaire": "Régime forfaitaire",
   "fiche.regime.tva.assujetti": "Assujetti à la TVA",
@@ -4303,12 +4531,37 @@ export const fr = {
   "fiche.forme.morale": "Personne morale",
   "fiche.mode.papier": "Dépôt papier",
   "fiche.mode.electronique": "Télédéclaration",
+  "fiche.categorie.commerce": "Commerce seul",
+  "fiche.categorie.services_industrie_bnc": "Services, industrie ou profession libérale",
+  "fiche.categorie.plusieurs": "Plusieurs activités ou plusieurs revenus",
+  "fiche.categorie.artisanat": "Artisanat",
+  "fiche.categorie.agriculture_peche": "Agriculture ou pêche",
+  "fiche.categorie.salaires_pensions": "Salaires ou pensions",
+  "fiche.categorie.capitaux_foncier": "Placements, loyers ou revenus de l’étranger seuls",
+  "fiche.societe.SA": "Société anonyme (SA)",
+  "fiche.societe.SARL": "Société à responsabilité limitée (SARL)",
+  "fiche.societe.SUARL": "Société unipersonnelle (SUARL)",
+  "fiche.societe.SNC": "Société en nom collectif (SNC)",
+  "fiche.societe.SCS": "Société en commandite simple (SCS)",
+  "fiche.societe.SCA": "Société en commandite par actions (SCA)",
+  "fiche.societe.GIE": "Groupement d’intérêt économique (GIE)",
+  "fiche.societe.AUTRE": "Autre forme (société civile, de fait…)",
+  "fiche.impositionSociete.is": "La société (impôt sur les sociétés)",
+  "fiche.impositionSociete.transparence": "Les associés, chacun pour sa part",
   "fiche.aide.forme":
     "La forme et le mode de dépôt décident des délais : vos échéances viennent du calendrier fiscal quand les deux sont connus.",
+  "fiche.aide.impositionSociete":
+    "Sans réponse, une SA, une SARL, une SUARL ou une société dont la forme n’est pas dite paie elle-même son impôt.",
+  "fiche.aide.prixDeTransfert":
+    "Oui si le chiffre d’affaires atteint le seuil légal et si la société est liée à une autre à l’étranger.",
   "pme.echeances.fiche.absente":
     "Je ne peux pas dériver vos échéances : votre fiche fiscale n’est pas établie.",
   "pme.echeances.fiche.incomplete":
     "Je ne peux pas dériver vos échéances : la forme juridique ou le mode de dépôt manque à votre fiche.",
+  "pme.echeances.fiche.clotureAbsente":
+    "Je ne suis pas vos échéances annuelles : la clôture de l’exercice manque à votre fiche.",
+  "pme.echeances.fiche.categorieAbsente":
+    "Je ne suis pas votre déclaration annuelle : la catégorie de revenus manque à votre fiche.",
   "pme.echeances.fiche.lien": "Compléter la fiche",
   "pme.echeances.pack.absent":
     "Aucun calendrier fiscal n’est en vigueur pour votre dossier ; votre comptable en est informé.",
@@ -4377,11 +4630,15 @@ export const fr = {
   "cab.echeances.marquer": "Marquer faite",
   "cab.echeances.rouvrir": "Rouvrir",
   "cab.echeances.dossier": "Dossier",
-  "cab.echeances.manques.titre": "Dossiers sans calendrier",
+  "cab.echeances.manques.titre": "Fiches à compléter",
   "cab.echeances.manques.lede":
-    "Malica ne dérive rien tant que la fiche ne dit pas la forme juridique et le mode de dépôt.",
+    "Une fiche incomplète prive le dossier de tout ou partie de ses échéances : Malica ne suppose rien.",
   "cab.echeances.raison.fiche.absente": "fiche fiscale non établie",
   "cab.echeances.raison.fiche.incomplete": "forme juridique ou mode de dépôt manquant",
+  "cab.echeances.raison.fiche.clotureAbsente":
+    "clôture de l’exercice manquante : échéances annuelles non suivies",
+  "cab.echeances.raison.fiche.categorieAbsente":
+    "catégorie de revenus manquante : déclaration annuelle non suivie",
   "cab.echeances.raison.pack.absent": "aucun calendrier fiscal en vigueur",
   "cab.echeances.periode": "période {period}",
   "cab.journal.echeance.faite": "Échéance marquée faite",
@@ -4919,6 +5176,64 @@ export const fr = {
   "cab.dos.conformite.vide": "Aucune obligation échue ces quarante-cinq derniers jours.",
   "cab.dos.echeances.titre": "Échéances · 30 jours",
   "cab.dos.echeances.vide": "Aucune échéance dans les trente jours.",
+  "cab.prorata.titre": "Prorata de TVA {annee}",
+  "cab.prorata.aConfirmer": "À confirmer",
+  "cab.prorata.enCours": "Année en cours",
+  "cab.prorata.lede": "Malica calcule. Rien ne change sans votre confirmation.",
+  "cab.prorata.provisoire": "Appliqué dans l'année",
+  "cab.prorata.definitif": "Définitif",
+  "cab.prorata.recettes": "Recettes de l'année",
+  "cab.prorata.recettes.regle":
+    "Recettes soumises à la TVA, taxe comprise, divisées par toutes les recettes (Code de la TVA, art. 9).",
+  "cab.prorata.recettes.soumises": "Recettes soumises à la TVA",
+  "cab.prorata.recettes.toutes": "Toutes les recettes",
+  "cab.prorata.recettes.vide": "Aucune recette inscrite cette année.",
+  "cab.prorata.recette.sansTaux": "Compte {compte}, sans taux de TVA",
+  "cab.prorata.recette.classer": "Nature de cette recette",
+  "cab.prorata.recette.choisir": "Choisir",
+  "cab.prorata.recette.taux": "Taux de TVA de ces ventes en Tunisie",
+  "cab.prorata.aDire": "{count} montants à classer avant le calcul.",
+  "cab.prorata.aDire#one": "{count} montant à classer avant le calcul.",
+  "cab.prorata.aDire#other": "{count} montants à classer avant le calcul.",
+  "cab.prorata.nonInscrites": "{count} ventes de l'année ne sont pas encore inscrites.",
+  "cab.prorata.nonInscrites#one": "{count} vente de l'année n'est pas encore inscrite.",
+  "cab.prorata.nonInscrites#other": "{count} ventes de l'année ne sont pas encore inscrites.",
+  "cab.prorata.achats": "TVA des achats",
+  "cab.prorata.biens": "Biens amortissables",
+  "cab.prorata.charges": "Charges",
+  "cab.prorata.groupe": "{nature} · {taux} · prorata {prorata} %",
+  "cab.prorata.supportee": "TVA payée",
+  "cab.prorata.deduite": "Déjà déduite",
+  "cab.prorata.due": "À déduire au prorata définitif",
+  "cab.prorata.ecart.plus": "À déduire en plus",
+  "cab.prorata.ecart.moins": "À reverser",
+  "cab.prorata.ecart.nul": "Différence",
+  "cab.prorata.biens.sousSeuil": "Écart de {seuil} points ou moins : rien à régulariser.",
+  "cab.prorata.biens.regle": "La loi régularise ces biens quand l'écart dépasse {seuil} points.",
+  "cab.prorata.charges.regle": "L'article 9 ne parle pas des charges : à vous de décider.",
+  "cab.prorata.enEntier":
+    "{count} écritures ont déduit toute leur TVA ({montant}) : laissées à part.",
+  "cab.prorata.enEntier#one":
+    "{count} écriture a déduit toute sa TVA ({montant}) : laissée à part.",
+  "cab.prorata.enEntier#other":
+    "{count} écritures ont déduit toute leur TVA ({montant}) : laissées à part.",
+  "cab.prorata.sansTaux":
+    "{count} écritures n'ont pas de taux de TVA ({montant}) : laissées à part.",
+  "cab.prorata.sansTaux#one":
+    "{count} écriture n'a pas de taux de TVA ({montant}) : laissée à part.",
+  "cab.prorata.sansTaux#other":
+    "{count} écritures n'ont pas de taux de TVA ({montant}) : laissées à part.",
+  "cab.prorata.regulariser.biens": "Régulariser les biens amortissables",
+  "cab.prorata.regulariser.charges": "Régulariser les charges",
+  "cab.prorata.reporter": "Appliquer {prorata} % aux achats de {annee}",
+  "cab.prorata.ecriture": "Écriture de {mois}",
+  "cab.prorata.rien": "Aucune écriture à inscrire.",
+  "cab.prorata.confirmer": "Confirmer le prorata",
+  "cab.prorata.confirmeLe": "Confirmé le {date}.",
+  "cab.prorata.annuler": "Annuler la régularisation",
+  "cab.prorata.annulerNote":
+    "Malica inscrit l'écriture inverse. Le prorata de la fiche ne change pas.",
+  "cab.prorata.tropTot": "À confirmer à partir du {date}.",
   "cab.dos.tva.titre": "TVA mois par mois",
   "cab.dos.tva.vide": "Aucune déclaration de TVA au calendrier de ce dossier.",
   "cab.dos.tva.avant": "Avant le {date}",
@@ -7596,6 +7911,11 @@ export const fr = {
     "Chaque ligne de la déclaration mensuelle reçoit la TVA de sa nature : celle des immobilisations (un bien porté en classe 2) se déclare à part de celle des autres biens et services. La nature se lit sur l'écriture de la comptabilité, ou sur les articles de la facture rangés au plan comptable.",
   "tva.declaration.aConfirmer":
     "Ces lignes sont un défaut de Malica : leur correspondance exacte avec le formulaire en vigueur est à confirmer par un expert-comptable.",
+  "tva.declaration.indications": "Autres indications",
+  "tva.declaration.indications.aide":
+    "Ces achats ne changent pas la TVA à payer. La déclaration demande leur montant hors TVA.",
+  "tva.declaration.aCompleter":
+    "Montant hors TVA à compléter (pièces dont la TVA n’est pas dite : {count}).",
   "tva.declaration.parDefaut": "{count} lignes rangées par défaut",
   "tva.declaration.parDefaut#one": "{count} ligne rangée par défaut",
   "tva.declaration.parDefaut#other": "{count} lignes rangées par défaut",

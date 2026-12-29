@@ -192,6 +192,59 @@ describe("un acheteur non assujetti ne déduit pas la TVA (ANO-LIVE-001)", () =>
   });
 });
 
+describe("un bien inscrit à l'actif : sa TVA et son fournisseur ont leurs comptes", () => {
+  const immobilisation = { comptes: ["2282"], compteTva: "43662", compteTiers: "4041" };
+  const acheter = (plus: Partial<Parameters<typeof buildProposal>[0]>) =>
+    buildProposal({
+      pieceId: "11111111-1111-1111-1111-111111111111",
+      payload: factureAchatSimple(),
+      taxRates,
+      mappings,
+      currency: "TND",
+      parametres: { decimals: 3, confianceReserve: 0.7, confianceBloquante: 0.4 },
+      immobilisation,
+      ...plus,
+    }).lignes.map((l) => [l.account_code, l.debit, l.credit]);
+
+  it("tout l'achat : 2282, TVA 43662, fournisseur 4041", () => {
+    expect(acheter({ compteDeNature: "2282" })).toEqual([
+      ["2282", "1000.000", "0"],
+      ["43662", "190.000", "0"],
+      ["4041", "0", "1190.000"],
+    ]);
+  });
+
+  it("une facture mêlée : la TVA se partage au prorata, au millime près, le fournisseur reste un", () => {
+    expect(
+      acheter({
+        ventilationDesBases: [
+          [
+            { account_code: "2282", montant: "333.333" },
+            { account_code: "606", montant: "666.667" },
+          ],
+        ],
+      }),
+    ).toEqual([
+      ["2282", "333.333", "0"],
+      ["606", "666.667", "0"],
+      ["43662", "63.333", "0"],
+      ["43661", "126.667", "0"],
+      ["4011", "0", "1190.000"],
+    ]);
+  });
+
+  it("sans TVA déductible, elle est dans le coût du bien", () => {
+    expect(acheter({ compteDeNature: "2282", tvaNonDeductible: true })).toEqual([
+      ["2282", "1190.000", "0"],
+      ["4041", "0", "1190.000"],
+    ]);
+  });
+
+  it("un achat sans bien à l'actif ne bouge pas", () => {
+    expect(acheter({}).map(([compte]) => compte)).toEqual(["6071", "43661", "4011"]);
+  });
+});
+
 describe("les paramètres viennent du paramétrage daté, quand l'appelant les donne (3B-6)", () => {
   const parametres = { decimals: 3, confianceReserve: 0.7, confianceBloquante: 0.4 };
 

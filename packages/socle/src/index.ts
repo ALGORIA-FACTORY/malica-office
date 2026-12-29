@@ -11,7 +11,6 @@ export {
   computeAmortissement,
   computeDepreciation,
   computeCession,
-  cumulAt,
   sortieDuPlan,
   AmortissementParamsInvalid,
 } from "./engines/immo/amortissement.ts";

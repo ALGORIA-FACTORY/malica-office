@@ -96,7 +96,12 @@ export function TuilesDuLivre({
       {tuiles.map((k) => (
         <div key={k.cle} className="cb-livre-tuile">
           <span>{k.intitule}</span>
-          <strong className="num" data-ton={k.ton}>
+          <strong
+            className="num"
+            data-ton={k.ton}
+            // Un montant de plusieurs millions se resserre au lieu de sortir de sa tuile.
+            data-long={typeof k.valeur === "string" && k.valeur.length > 10 ? "" : undefined}
+          >
             {k.valeur}
           </strong>
         </div>
@@ -154,6 +159,8 @@ export function TableauDuLivre({
   colonnes: readonly ColonneDuLivre[];
 } & ({ lignes: readonly LigneDuLivre[] } | { groupes: readonly GroupeDuLivre[] })) {
   const grille = { gridTemplateColumns: colonnes.map((c) => c.largeur).join(" ") };
+  // Plusieurs montants : au téléphone, chacun prend sa ligne et dit son nom.
+  const nommes = colonnes.filter((c) => c.fin).length > 1;
   const groupes: ReadonlyArray<Omit<GroupeDuLivre, "titre"> & { titre?: string }> =
     "groupes" in contenu ? contenu.groupes : [{ cle: "", lignes: contenu.lignes }];
   return (
@@ -183,6 +190,7 @@ export function TableauDuLivre({
               role="row"
               className="cb-livre-ligne"
               data-neuve={l.neuve ? "" : undefined}
+              data-nommes={nommes ? "" : undefined}
               style={grille}
             >
               {l.cellules.map((cellule, i) => (
@@ -190,6 +198,7 @@ export function TableauDuLivre({
                   key={i}
                   role="cell"
                   data-fin={colonnes[i]?.fin ? "" : undefined}
+                  data-nom={nommes && colonnes[i]?.fin ? colonnes[i].titre : undefined}
                   data-chiffres={colonnes[i]?.chiffres ? "" : undefined}
                   data-premiere={i === 0 ? "" : undefined}
                 >

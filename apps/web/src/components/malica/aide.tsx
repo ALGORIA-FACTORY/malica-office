@@ -86,7 +86,9 @@ export function Aide({
                   {paragraphes.map((p, i) => (
                     <div key={i}>
                       {p.titre ? <p className="text-[14px] font-semibold">{p.titre}</p> : null}
-                      <p className="text-[14px] leading-[1.5] text-muted-foreground">{p.texte}</p>
+                      <div className="text-[14px] leading-[1.5] text-muted-foreground">
+                        {p.texte}
+                      </div>
                     </div>
                   ))}
                 </div>

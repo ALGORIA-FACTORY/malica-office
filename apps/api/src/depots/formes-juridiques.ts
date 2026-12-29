@@ -13,7 +13,7 @@ const EN_VIGUEUR = `valid_from <= current_date and (valid_to is null or valid_to
 export async function motsDesFormesJuridiques(db: Requete, packId: string): Promise<Set<string>> {
   const { rows } = await db.query<{ code: string; libelle: string }>(
     `select code, libelle from ref.formes_juridiques
-      where pack_version_id = $1 and ${EN_VIGUEUR}`,
+      where pack_version_id = $1 and dans_les_noms and ${EN_VIGUEUR}`,
     [packId],
   );
   const mots = new Set<string>();

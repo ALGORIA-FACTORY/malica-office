@@ -530,7 +530,8 @@ function CabinetClient() {
             key={periode}
             client={{ id: client.tenantId, nom: client.name }}
             echeances={echeances.data ?? []}
-            declarations={deposees.data ?? []}
+            declarations={deposees.data ?? null}
+            lectureDesDeclarations={deposees}
             periode={periode}
             moisCourant={moisDuCabinet}
             enArchive={enArchive}
@@ -598,12 +599,14 @@ function CabinetClient() {
         >
           {tva ? (
             <ul className="cb-fen-liste">
-              {tva.declaration.map((l) => (
-                <li key={l.code}>
-                  <span>{l.label}</span>
-                  <span className="num">{montant(l.vat, locale)}</span>
-                </li>
-              ))}
+              {tva.declaration
+                .filter((l) => l.sens !== "information")
+                .map((l) => (
+                  <li key={l.code}>
+                    <span>{l.label}</span>
+                    <span className="num">{montant(l.vat, locale)}</span>
+                  </li>
+                ))}
               {tva.tva_retenue ? (
                 <li>
                   <span>{t("tva.retenue.enPlus")}</span>
@@ -611,6 +614,28 @@ function CabinetClient() {
                 </li>
               ) : null}
             </ul>
+          ) : null}
+          {tva?.declaration.some((l) => l.sens === "information") ? (
+            <>
+              <p className="cb-fen-note">
+                {t("tva.declaration.indications")}. {t("tva.declaration.indications.aide")}
+              </p>
+              <ul className="cb-fen-liste">
+                {tva.declaration
+                  .filter((l) => l.sens === "information")
+                  .map((l) => (
+                    <li key={l.code}>
+                      <span>
+                        {l.label}
+                        {l.a_completer ? (
+                          <> · {t("tva.declaration.aCompleter", { count: l.a_completer })}</>
+                        ) : null}
+                      </span>
+                      <span className="num">{montant(l.base, locale)}</span>
+                    </li>
+                  ))}
+              </ul>
+            </>
           ) : null}
           {synthese.declaration.lignes.some((l) => l.incertain) ? (
             <p className="cb-fen-note">{t("tva.declaration.aConfirmer")}</p>

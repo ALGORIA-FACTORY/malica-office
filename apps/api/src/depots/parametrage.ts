@@ -13,7 +13,11 @@
  * refuser.
  */
 
-import type { OrigineDuParametrage, ReglagesComptables } from "@malica/socle/ports/repositories";
+import type {
+  ManqueDeLaFiche,
+  OrigineDuParametrage,
+  ReglagesComptables,
+} from "@malica/socle/ports/repositories";
 
 import { debutDExercice } from "@malica/socle/exercice";
 
@@ -39,16 +43,20 @@ interface ObligationBrute {
   libelle: string;
   periodicite: string;
   echeanceJour: number | string;
-  echeanceMois: number | string | null;
+  echeanceMois: number[] | null;
+  moisApresCloture: number[] | null;
   regle: string;
   texteSource: string | null;
   article: string | null;
+  seuil: number | string | null;
   propre: boolean;
   secteur: string;
   formeJuridique: string | null;
   modeDepot: string | null;
   regime: string | null;
   mandats: number | string;
+  aPreciser: number | string;
+  manque: ManqueDeLaFiche[];
   active: boolean;
   rappelJours: number | string;
   regle_par_le_cabinet: boolean;
@@ -188,16 +196,20 @@ export const parametrage = {
       libelle: o.libelle,
       periodicite: o.periodicite,
       echeanceJour: Number(o.echeanceJour),
-      echeanceMois: o.echeanceMois == null ? null : Number(o.echeanceMois),
+      echeanceMois: o.echeanceMois ?? null,
+      moisApresCloture: o.moisApresCloture ?? null,
       regle: o.regle,
       texteSource: o.texteSource ?? null,
       article: o.article ?? null,
+      seuil: o.seuil == null ? null : String(o.seuil),
       propre: Boolean(o.propre),
       secteur: o.secteur,
       formeJuridique: o.formeJuridique ?? null,
       modeDepot: o.modeDepot ?? null,
       regime: o.regime ?? null,
       mandats: Number(o.mandats),
+      aPreciser: Number(o.aPreciser),
+      manque: o.manque,
       active: Boolean(o.active),
       rappelJours: Number(o.rappelJours),
       regleParLeCabinet: Boolean(o.regle_par_le_cabinet),

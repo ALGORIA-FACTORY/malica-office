@@ -741,7 +741,8 @@ export const fabrique = {
         [pack.id],
       ),
       db.query<{ code: string }>(
-        `select distinct code from ref_tva_rates_v where pack_version_id = $1 order by code`,
+        `select distinct code from ref_tva_rates_v
+          where pack_version_id = $1 and sens = 'tous' order by code`,
         [pack.id],
       ),
     ]);

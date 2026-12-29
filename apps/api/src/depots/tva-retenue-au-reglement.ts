@@ -3,7 +3,7 @@
  *
  * ================================================================= LA RÈGLE
  *
- * Code de la TVA, art. 19-1 (édition 2023, dernière lue en français) et note commune 24/2014
+ * Code de la TVA, art. 19, § 1 (édition 2023, dernière lue en français) et note commune 24/2014
  * (jibaya.tn, § I et II) : le client retient toute la taxe au PAIEMENT et la porte dans la case
  * « retenue à la source de la TVA au taux de 100 % » de sa déclaration ; assujetti, il la déduit
  * « de la TVA due sur son chiffre d'affaires au titre du même mois ». Elle n'est donc jamais une

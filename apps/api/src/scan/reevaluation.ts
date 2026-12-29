@@ -121,11 +121,7 @@ export async function piecesAReevaluer(db: Requete, tenantId: string): Promise<P
   }>(
     `select r.piece_id, r.cloture::text, r.devise, round(r.montant_origine, d.exposant)::text as montant,
             coalesce(app.emetteur_dit(r.piece_id), x.payload ->> 'issuer') as tiers,
-            (select v.valeur
-               from jsonb_each_text(coalesce(x.payload -> 'references', '{}'::jsonb)) as v(cle, valeur)
-              where length(btrim(v.valeur)) > 0
-              order by (v.cle ~* 'invoice|facture|numero|number') desc, v.cle
-              limit 1) as reference
+            app.numero_de_la_piece(r.piece_id) as reference
        from app.reevaluations_a_faire($1) r
        join ref.devises d on d.code = r.devise
        left join lateral (

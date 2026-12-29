@@ -34,13 +34,14 @@ const ECRITURE_D_AVOIR = "avoirs.ecriture";
  * Trois d'entre elles décrivent ce que le Socle fait déjà sans rien lire : le
  * plan des immobilisations (`ref.immo_categories`), le timbre au seul droit
  * standard (`ref.fiscal_charges`) et l'avoir que le cabinet saisit
- * (`ref.titres_de_piece`). « actif_amorti » n'y est PAS : la réserve le dit,
- * mais l'écriture proposée reste au compte du paramétrage. « par_facture »
+ * (`ref.titres_de_piece`). « par_facture »
  * y est : le Socle lit le FODEC imprimé, il ne le calcule ni par article ni
  * par facture, et l'incorpore au coût de la même façon.
  */
 export const OPTIONS_APPLIQUEES: Readonly<Record<string, readonly string[]>> = {
-  [TRAITEMENT]: ["charge"],
+  // Sous le seuil : au compte de la catégorie d'immobilisation, ou en petit équipement
+  // (`controles.ts` juge, `app.bien_de_l_article` en tire la nature).
+  [TRAITEMENT]: ["actif_amorti", "charge"],
   "comptes_immo.plan": ["selon_categorie"],
   [FODEC]: ["par_article_au_cout", "par_facture", "charge_non_recuperable"],
   // Le barème daté, par catégorie d'émetteur (`bareme-du-timbre.ts`, que
@@ -119,8 +120,8 @@ export interface ReglageDImmobilisation {
   /** Sous le seuil : à l'actif et amorti à 100 %, ou en charge. */
   traitement: "actif_amorti" | "charge";
   /**
-   * La base de la comparaison : HT ; TTC pour un dossier non assujetti, dont
-   * la TVA est un coût (INCERTAIN, à confirmer par un expert-comptable).
+   * La base de la comparaison, hors TVA récupérable : HT ; TTC pour un dossier non assujetti,
+   * dont la TVA est un coût.
    */
   base: "ht" | "ttc";
   /**

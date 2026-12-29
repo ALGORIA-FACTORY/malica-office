@@ -12,6 +12,7 @@ const exports = vi.hoisted(() => ({
   logicielsComptables: vi.fn(),
   formatsDImport: vi.fn(),
   exercices: vi.fn(),
+  constats: vi.fn(),
   ecrituresALexporter: vi.fn(),
   apercuDuLot: vi.fn(),
   genererLot: vi.fn(),
@@ -61,6 +62,7 @@ const apercuVert = {
       credit: "",
     },
   ],
+  nonRevues: 0,
   contacts: { entete: ["name", "vat", "is_company"], apercu: [["X", "1", "1"]], total: 1 },
   controles: {
     equilibre: true,
@@ -106,11 +108,17 @@ beforeEach(() => {
     },
   ]);
   exports.exercices.mockResolvedValue([]);
+  exports.constats.mockResolvedValue({
+    nonTransmises: 0,
+    aVenir: 0,
+    derniereDate: null,
+    clotureSaisie: true,
+  });
   exports.ecrituresALexporter.mockResolvedValue([
     {
       id: "e1",
       journal: "ACH",
-      numero: 1,
+      numero: "ACH-2026-000001",
       date: "2026-12-31",
       libelle: "Achats",
       pieceRef: null,

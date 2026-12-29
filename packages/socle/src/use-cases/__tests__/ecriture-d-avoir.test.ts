@@ -542,6 +542,50 @@ describe("l'écriture d'un avoir lié à sa facture", () => {
       ).toBe("avoir_hors_facture");
     });
   });
+
+  it("une TVA laissée au coût s'y reprend, sous son code et son motif, jamais en déductible", () => {
+    const auCout = (motif: string, taxe: boolean, codeLu: string | null = "TVA19") => ({
+      auCout: { motif, taxe, codeLu },
+    });
+    const voiture = (codeLu: string | null) => [
+      { ...ligne("615", "base", "200.000", "0", "ND"), ...auCout("VOITURE", false, codeLu) },
+      {
+        ...ligne("615", "base", "38.000", "0", "ND"),
+        libelle: "TVA",
+        ...auCout("VOITURE", true, codeLu),
+      },
+      ligne("401", "tiers", "0", "238.000"),
+    ];
+    const demi = [{ code: "TVA19", ht: "100.000", tva: "19.000" }];
+    const reprise = (r: ReturnType<typeof avoir>) =>
+      r.ok ? r.lignes.map((l) => [l.credit, l.tax_code, l.motif_tva, l.code_lu]) : r.refus;
+    // Saisie par la comptabilité, l'écriture ne dit pas le code imprimé : l'avoir le dit.
+    for (const codeLu of ["TVA19", null])
+      expect(reprise(avoir(demi, "119.000", "extourne", voiture(codeLu)))).toEqual([
+        ["100.000", "ND", "VOITURE", "TVA19"],
+        ["19.000", "ND", "VOITURE", "TVA19"],
+        ["0", null, undefined, undefined],
+      ]);
+    // Déjà repris par un autre avoir : la taxe et le hors taxe sortent chacun de leur ligne.
+    const repris = voiture("TVA19").map((l) => ({ ...l, debit: l.credit, credit: l.debit }));
+    expect(reprise(avoir(demi, "119.000", "extourne", voiture("TVA19"), [], [], repris))).toBe(
+      "avoir_excede_la_facture",
+    );
+
+    // Un assujetti partiel à 60 % : la TVA de l'avoir se reprend dans la même proportion.
+    const partiel = [
+      ligne("606", "base", "1000.000", "0", "TVA19"),
+      { ...ligne("606", "base", "76.000", "0", "ND"), libelle: "TVA", ...auCout("PRORATA", true) },
+      ligne("4366", "tva", "114.000", "0", "TVA19"),
+      ligne("401", "tiers", "0", "1190.000"),
+    ];
+    expect(lignes(avoir(demi, "119.000", "extourne", partiel))).toEqual([
+      ["606", "0", "100.000", "TVA19"],
+      ["4366", "0", "11.400", "TVA19"],
+      ["606", "0", "7.600", "ND"],
+      ["401", "119.000", "0", null],
+    ]);
+  });
 });
 
 /*

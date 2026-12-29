@@ -9,7 +9,7 @@
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CompteDuPlan, PropositionDePiece } from "@malica/socle/ports/repositories";
@@ -28,6 +28,7 @@ const api = vi.hoisted(() => ({
   reglerUnDouteDeLecture: vi.fn(),
   naturesDeLAchat: vi.fn(),
   naturesDeLaVente: vi.fn(),
+  motifsDeTvaNonDeductible: vi.fn(),
 }));
 vi.mock("@/i18n", () => ({
   useI18n: () => ({
@@ -50,6 +51,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
       facturesARattacher: api.facturesARattacher,
       reglerUnDouteDeLecture: api.reglerUnDouteDeLecture,
       naturesDeLaVente: api.naturesDeLaVente,
+      motifsDeTvaNonDeductible: api.motifsDeTvaNonDeductible,
       choisirLaNatureDeVente: vi.fn(),
     },
     referential: {
@@ -75,6 +77,8 @@ vi.mock("@/verticals/malica-office/composition", () => ({
     acces: { peutSuperviser: api.peutSuperviser },
   }),
 }));
+
+import { jourLocal } from "@/lib/lisible";
 
 import { EcritureDuCabinet } from "../ecriture-du-cabinet";
 
@@ -190,6 +194,24 @@ const AVOIR_A_RATTACHER = {
   avoir: { facture: null, origine: null, lie: false, manque: "introuvable" },
 } as PropositionDePiece;
 
+/** La même, sa charge portant le code de son taux. */
+const A_19 = {
+  ...PROPOSITION,
+  proposition: {
+    ...(PROPOSITION as unknown as { proposition: Record<string, unknown> }).proposition,
+    lignes: [
+      { account_code: "601", libelle: "Achats", debit: "1000", credit: "0", tax_code: "TVA19" },
+      {
+        account_code: "401",
+        libelle: "Fournisseurs",
+        debit: "0",
+        credit: "1000",
+        tax_code: null,
+      },
+    ],
+  },
+} as unknown as PropositionDePiece;
+
 const TAUX = [
   { code: "TVA07", label: "TVA 7 %" },
   { code: "TVA19", label: "TVA 19 %" },
@@ -200,6 +222,7 @@ function monter(
   sens: { lu: string | null } | null = null,
   illisible = false,
   articlesLus = 0,
+  codesDeTaxe: ComponentProps<typeof EcritureDuCabinet>["codesDeTaxe"] = TAUX,
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const ecran = (p: PropositionDePiece) => (
@@ -218,7 +241,7 @@ function monter(
         plan={PLAN}
         decimales={3}
         motifs={[]}
-        codesDeTaxe={TAUX}
+        codesDeTaxe={codesDeTaxe}
         illisible={illisible}
         articlesLus={articlesLus}
         onRetournee={vi.fn()}
@@ -525,6 +548,26 @@ describe("la pièce côté comptable", () => {
     expect(api.valider).not.toHaveBeenCalled();
   });
 
+  it("une date à venir se dit avant l'envoi, et la saisie reste à l'écran", async () => {
+    monter(RIEN);
+    await screen.findByRole("option", { name: "ACH — Journal des achats" });
+    fireEvent.change(screen.getByRole("combobox", { name: /^cab\.ecriture\.journal/ }), {
+      target: { value: "ACH" },
+    });
+    saisir("pme.journal.account", "601", 0);
+    saisir("pme.journal.account", "401", 1);
+    saisir("pme.journal.debit", "10", 0);
+    saisir("pme.journal.credit", "10", 1);
+    const bouton = screen.getByRole("button", { name: "cab.ecriture.saisir" });
+    expect(bouton).toHaveProperty("disabled", false);
+    const date = screen.getByLabelText("cab.ecriture.date") as HTMLInputElement;
+    expect(date.max).toBe(jourLocal(new Date()));
+    fireEvent.change(date, { target: { value: "2062-12-04" } });
+    expect(screen.getByText(/^refus\.ecriture\.date_a_venir .*2062/)).toBeTruthy();
+    expect(bouton).toHaveProperty("disabled", true);
+    expect(screen.getAllByDisplayValue("601")).toHaveLength(1);
+  });
+
   it("+ Débit, + Crédit préremplis de l'écart, le compteur, et Équilibrer", () => {
     monter(RIEN);
     const valeur = (champ: string, rang: number) =>
@@ -632,23 +675,7 @@ describe("la pièce côté comptable", () => {
    */
   it("le taux d'une ligne : pré-rempli par la proposition, choisi au référentiel, il part", async () => {
     api.forcer.mockResolvedValue("e1");
-    const proposition = {
-      ...PROPOSITION,
-      proposition: {
-        ...(PROPOSITION as unknown as { proposition: Record<string, unknown> }).proposition,
-        lignes: [
-          { account_code: "601", libelle: "Achats", debit: "1000", credit: "0", tax_code: "TVA19" },
-          {
-            account_code: "401",
-            libelle: "Fournisseurs",
-            debit: "0",
-            credit: "1000",
-            tax_code: null,
-          },
-        ],
-      },
-    } as unknown as PropositionDePiece;
-    monter(proposition);
+    monter(A_19);
     const taux = screen.getByRole("combobox", { name: nomDuChamp("cab.ecriture.ligne.taxe", 0) });
     expect((taux as HTMLSelectElement).value).toBe("TVA19");
     expect(screen.getAllByRole("option", { name: "TVA 7 %" })).toHaveLength(1);
@@ -656,6 +683,45 @@ describe("la pièce côté comptable", () => {
     fireEvent.click(screen.getByRole("button", { name: "cab.ecriture.forcer" }));
     await waitFor(() => expect(api.forcer).toHaveBeenCalledTimes(1));
     expect(api.forcer.mock.calls[0]![0].lignes[0]).toMatchObject({ tax_code: "TVA07" });
+  });
+
+  it("une TVA non déductible : son motif se choisit sous le code, et l'écriture l'attend", async () => {
+    api.forcer.mockResolvedValue("e1");
+    api.motifsDeTvaNonDeductible.mockResolvedValue([
+      {
+        code: "PIECE_NON_CONFORME",
+        libelle: "Pièce non conforme",
+        aide: "Une facture suffit.",
+        typesDePiece: ["ticket_caisse"],
+      },
+      { code: "VOITURE_TOURISME", libelle: "Voiture de tourisme", aide: null, typesDePiece: [] },
+    ]);
+    monter(A_19, null, false, 0, [
+      ...TAUX,
+      { code: "TVAND", label: "TVA non déductible", sens: "achat", motifRequis: true },
+      { code: "VENTE", label: "Réservé aux ventes", sens: "vente" },
+    ]);
+    expect(screen.queryAllByRole("option", { name: "Réservé aux ventes" })).toHaveLength(0);
+    const champ = { name: nomDuChamp("cab.ecriture.ligne.motif_tva", 0) };
+    expect(screen.queryByRole("combobox", champ)).toBeNull();
+    saisir("cab.ecriture.ligne.taxe", "TVAND", 0);
+    await screen.findByRole("option", { name: "Voiture de tourisme" });
+    const forcer = () => screen.getByRole("button", { name: "cab.ecriture.forcer" });
+    fireEvent.click(forcer());
+    expect(api.forcer).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole("combobox", champ), {
+      target: { value: "PIECE_NON_CONFORME" },
+    });
+    expect(screen.getByText("Une facture suffit.")).toBeTruthy();
+    fireEvent.click(forcer());
+    await waitFor(() => expect(api.forcer).toHaveBeenCalledTimes(1));
+    expect(api.forcer.mock.calls[0]![0].lignes[0]).toMatchObject({
+      tax_code: "TVAND",
+      motif_tva: "PIECE_NON_CONFORME",
+    });
+    // Un autre code : le motif ne le suit pas.
+    saisir("cab.ecriture.ligne.taxe", "TVA07", 0);
+    expect(screen.queryByRole("combobox", champ)).toBeNull();
   });
 
   it("une écriture prise en charge qui ne se lit pas comme une facture se signale au cabinet", () => {

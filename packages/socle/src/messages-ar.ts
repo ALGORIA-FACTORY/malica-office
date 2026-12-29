@@ -1062,6 +1062,9 @@ export const ar: DictArabe = {
   "refus.vente.nature_inconnue": "طبيعة البيع هذه غير موجودة في مرجع الوثيقة.",
   "refus.charge.deja_comptabilisee": "هذه الوثيقة مسجلة محاسبيا: لا يمكن تغيير طبيعتها هنا.",
   "refus.charge.nature_illisible": "اكتب الطبيعة في بضع كلمات، من 2 إلى 80 حرفا.",
+  "refus.charge.motif_exige":
+    "قيمة هذا الأصل تتجاوز عتبة الأصول ضعيفة القيمة. لتسجيله في الأعباء، اكتب السبب.",
+  "refus.charge.motif_illisible": "اكتب السبب في بضع كلمات، من 5 إلى 300 حرف.",
   "pme.charges.aClasser": "للتصنيف",
   "pme.charges.autreNature": "طبيعة أخرى",
   "pme.charges.choisirNature": "اختيار الطبيعة",
@@ -1089,8 +1092,47 @@ export const ar: DictArabe = {
   "cab.nature.piece": "الوثيقة كاملة",
   "cab.nature.ligne": "« {designation} »",
   "cab.nature.lignes": "{count} أسطر يجب تحديدها",
+  "cab.nature.lignes#one": "سطر يجب تحديده",
+  "cab.nature.lignes#two": "سطران يجب تحديدهما",
+  "cab.nature.lignes#few": "{count} أسطر يجب تحديدها",
+  "cab.nature.lignes#many": "{count} سطرا يجب تحديدها",
+  "cab.nature.lignes#other": "{count} سطر يجب تحديدها",
   "cab.nature.memeNature": "نفس الطبيعة لـ {count} أسطر",
+  "cab.nature.memeNature#one": "نفس الطبيعة للسطر",
+  "cab.nature.memeNature#two": "نفس الطبيعة للسطرين",
+  "cab.nature.memeNature#few": "نفس الطبيعة لـ {count} أسطر",
+  "cab.nature.memeNature#many": "نفس الطبيعة لـ {count} سطرا",
+  "cab.nature.memeNature#other": "نفس الطبيعة لـ {count} سطر",
   "cab.nature.motsDeLaSociete": "أشارت الشركة إلى: « {texte} »",
+  "cab.nature.question": "هل تحتفظ المؤسسة بهذا الشيء، أم تعيد بيعه، أم هي خدمة؟",
+  "cab.nature.motif": "لماذا يُسجل في الأعباء؟",
+  "cab.nature.motif.aide": "قيمة هذا الأصل تتجاوز العتبة: تسجيله في الأعباء يتطلب سببا مكتوبا.",
+  "cab.nature.motif.valider": "تسجيل في الأعباء",
+  "cab.nature.motif.dit": "السبب: {texte}",
+  "cab.nature.lot.titre": "بطاقة لكل أصل، أم بطاقة واحدة للمجموعة؟",
+  "cab.nature.lot.aide":
+    "قيمة كل أصل دون عتبة القيمة الضعيفة، وقيمة المجموعة فوقها. مع بطاقة لكل أصل، يُستهلك كل أصل دفعة واحدة. مع بطاقة واحدة، تُستهلك المجموعة على مدة فئتها.",
+  "cab.nature.lot.parBien": "بطاقة لكل أصل، تُستهلك دفعة واحدة",
+  "cab.nature.lot.unique": "بطاقة واحدة للمجموعة، تُستهلك على مدتها",
+  "cab.nature.fiches.titre": "بطاقات الأصول الثابتة",
+  "cab.nature.fiches.aide":
+    "سُجّل الشراء ضمن الأصول. حدّد تاريخ بدء استعمال الأصل: يبدأ الاستهلاك من هذا التاريخ.",
+  "cab.nature.fiches.valeur": "{categorie} · {montant} {devise}",
+  "cab.nature.fiches.sansValeur":
+    "لا يبيّن القيد حصة هذا الأصل. أنشئ بطاقته يدويا في الأصول الثابتة.",
+  "cab.nature.fiches.miseEnService": "بدأ استعماله في",
+  "cab.nature.fiches.creer": "إنشاء {count} بطاقة",
+  "cab.nature.fiches.creer#one": "إنشاء البطاقة",
+  "cab.nature.fiches.creer#two": "إنشاء البطاقتين",
+  "cab.nature.fiches.creer#few": "إنشاء {count} بطاقات",
+  "cab.nature.fiches.creer#many": "إنشاء {count} بطاقة",
+  "cab.nature.fiches.creer#other": "إنشاء {count} بطاقة",
+  "cab.nature.fiches.creees": "أُنشئت {count} بطاقة",
+  "cab.nature.fiches.creees#one": "أُنشئت البطاقة",
+  "cab.nature.fiches.creees#two": "أُنشئت بطاقتان",
+  "cab.nature.fiches.creees#few": "أُنشئت {count} بطاقات",
+  "cab.nature.fiches.creees#many": "أُنشئت {count} بطاقة",
+  "cab.nature.fiches.creees#other": "أُنشئت {count} بطاقة",
   "pme.charges.classer": "تصنيف هذا المصروف",
   "refus.charge.classee_par_le_cabinet": "محاسبتك اختارت هذه الطبيعة بالفعل.",
   "refus.charge.famille_inconnue": "هذه الفئة غير موجودة في مرجع الوثيقة.",
@@ -1218,6 +1260,8 @@ export const ar: DictArabe = {
   "cab.immo.asset": "\u0627\u0644\u0623\u0635\u0644",
   "cab.immo.mes":
     "\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0627\u0633\u062a\u063a\u0644\u0627\u0644",
+  "cab.immo.mes.avant":
+    "هذا التاريخ سابق لبداية النشاط: احتفظ به فقط لأصل مُقدَّم كحصة أو مُشترى مستعملًا.",
   "cab.immo.method.lineaire": "\u062e\u0637\u064a",
   "cab.immo.method.degressif": "\u0645\u062a\u0646\u0627\u0642\u0635",
   "cab.immo.vb": "\u0627\u0644\u0642\u064a\u0645\u0629 \u0627\u0644\u0623\u0635\u0644\u064a\u0629",
@@ -1250,8 +1294,11 @@ export const ar: DictArabe = {
   "cab.immo.status.en_service": "في الخدمة",
   "cab.immo.status.cede": "مُفوّت",
   "cab.immo.status.rebute": "مُتلَف",
+  "cab.immo.faible":
+    "أصل ضعيف القيمة (لا يتجاوز {seuil} {currency}): يُستهلك كليًا في سنة دخوله حيّز الاستعمال، دون قيمة متبقية.",
+  "cab.immo.faible.court": "قيمة ضعيفة، يُستهلك دفعة واحدة",
   "cab.immo.fromPack": "حسب القواعد السارية: {method}، عدد السنوات {duree}، معامل {coefficient}",
-  "cab.immo.locked": "تم إثبات أقساط: قاعدة الجدول لم تعد قابلة للتعديل.",
+  "cab.immo.locked": "أُثبتت عمليات على هذا الأصل: لم يعد بالإمكان تعديل قيمته وجدوله.",
   "cab.immo.sansPack": "لا قواعد جبائية سارية لبلد هذا الحريف: لا يمكن قراءة الفئات والمدد.",
   "cab.banque.sansPack":
     "لا قواعد سارية لبلد هذا الحريف: لا يمكن قراءة هوامش المطابقة، والمطابقة معلّقة.",
@@ -1304,6 +1351,23 @@ export const ar: DictArabe = {
   "cab.immo.dep.reprise": "إثبات الاسترجاع",
   "cab.immo.dep.empty": "لا يوجد تدنٍّ مُثبت.",
   "cab.immo.dep.result": "الحركة {mouvement} \u2014 المجموع {cumul} {currency}",
+  "cab.immo.dep.fiscal":
+    "لا يُطرح تدنّي القيمة هذا في سنة إثباته: أعد إدماجه في النتيجة الجبائية. ويُطرح عند استرجاعه أو عند خروج الأصل.",
+  "cab.immo.annuler": "إلغاء الإثبات",
+  "cab.immo.annuler.lede":
+    "يُعكس القيد بتاريخه الأصلي، ويعود الأصل كما كان قبل هذا الإثبات. لا شيء يُمحى: يبقى الإثبات الملغى وسببه في السجل.",
+  "cab.immo.annuler.motif": "لماذا تلغيه؟",
+  "cab.immo.annuler.confirmer": "عكس القيد وإلغاء الإثبات",
+  "cab.immo.annulations": "إثباتات ملغاة",
+  "cab.immo.annulations.le": "أُلغي في",
+  "cab.immo.annulations.constat": "الإثبات",
+  "cab.immo.confirmer.lede": "راجع القيد: بعد تسجيله لا يمكن تعديله.",
+  "cab.immo.confirmer": "سجّل القيد",
+  "cab.immo.ligne.amort": "الاستهلاكات",
+  "cab.immo.ligne.perte": "مخصص تدنّي القيمة",
+  "cab.immo.ligne.reprise": "استرجاع تدنّي القيمة",
+  "cab.immo.ligne.deprec": "تدنّي قيمة الأصل",
+  "cab.immo.ligne.acheteur": "المستحق على المشتري",
   "cab.immo.ecritures": "القيود التي أعدّتها Malica",
   "cab.immo.ecritures.empty": "لا قيد لهذا الأصل.",
   "cab.immo.ecriture.account": "الحساب",
@@ -1378,6 +1442,8 @@ export const ar: DictArabe = {
   "cab.stocks.cost": "كلفة المخزون",
   "cab.stocks.cumul": "مجموع التدني",
   "cab.stocks.cumulafter": "المجموع بعد",
+  "cab.stocks.dep.fiscal":
+    "لا يُطرح تدنّي القيمة هذا إلا بالنسبة إلى مخزون معدّ للبيع وفي الحدود التي يضبطها القانون. أعد إدماج الباقي في النتيجة الجبائية.",
   "cab.stocks.reprise": "إثبات الاسترجاع",
   "cab.stocks.ecritures": "القيود التي أعدّتها Malica",
   "cab.stocks.account": "الحساب",
@@ -1633,7 +1699,6 @@ export const ar: DictArabe = {
   "fiche.champ.debut": "بداية النشاط",
   "fiche.champ.cloture": "ختم السنة المحاسبية",
   "fiche.aide.prorata": "بالنسبة المئوية، من 0 إلى 100.",
-  "fiche.aide.cloture": "شهر-يوم — 12-31 للمدنية.",
   "fiche.cloture.jour": "اليوم",
   "fiche.cloture.mois": "الشهر",
   "fiche.aide.clotureJourMois": "31 ديسمبر إذا كانت السنة المالية هي السنة المدنية.",
@@ -2506,6 +2571,8 @@ export const ar: DictArabe = {
   "cab.lots.toutExporte": "صُدّر كل شيء لهذا الحريف في هذه الفترة.",
   "cab.lots.rejetee": "رُفض عند الاستيراد: {motif}",
   "cab.lots.retelecharge.identique": "أُعيد تنزيل الملف نفسه · البصمة {empreinte} · لا دفعة جديدة.",
+  "cab.lots.retelecharge.ancienne":
+    "كانت هذه الدفعة تحمل الترقيم القديم. الملف المعاد بناؤه يحمل الأرقام النهائية (البصمة {empreinte}). لا دفعة جديدة.",
   "cab.lots.retelecharge.change":
     "الملف المعاد بناؤه يختلف عن الأصل (البصمة {empreinte}): تغيّر قيد أو تسمية منذ ذلك الحين. لا دفعة جديدة.",
   "cab.lots.liste": "الدفعات",
@@ -2564,6 +2631,42 @@ export const ar: DictArabe = {
   "cab.logiciel.onglet.plan": "المخطط والرموز",
   "cab.logiciel.surtitre": "الملفات",
   "cab.logiciel.aucunClient": "لا يوجد حريف متابَع بعد.",
+  "cab.logiciel.periode.trimestre.premier": "الثلاثي الأول",
+  "cab.logiciel.periode.libre": "تواريخ أخرى",
+  "cab.logiciel.periode.du": "من",
+  "cab.logiciel.periode.au": "إلى",
+  "cab.logiciel.constat.nonTransmises":
+    "{count} قيد من هذه الفترة لم يُرسل إليكم: قد يكون في تسلسل الأرقام انقطاع.",
+  "cab.logiciel.constat.nonTransmises#one":
+    "قيد واحد من هذه الفترة لم يُرسل إليكم: قد يكون في تسلسل الأرقام انقطاع.",
+  "cab.logiciel.constat.nonTransmises#two":
+    "قيدان من هذه الفترة لم يُرسلا إليكم: قد يكون في تسلسل الأرقام انقطاع.",
+  "cab.logiciel.constat.nonTransmises#few":
+    "{count} قيود من هذه الفترة لم تُرسل إليكم: قد يكون في تسلسل الأرقام انقطاع.",
+  "cab.logiciel.constat.nonTransmises#many":
+    "{count} قيدًا من هذه الفترة لم يُرسل إليكم: قد يكون في تسلسل الأرقام انقطاع.",
+  "cab.logiciel.constat.nonTransmises#other":
+    "{count} قيد من هذه الفترة لم يُرسل إليكم: قد يكون في تسلسل الأرقام انقطاع.",
+  "cab.logiciel.constat.aVenir":
+    "{count} قيد يحمل تاريخًا لم يحن بعد (إلى {date}). اعكسوها ثم أعيدوا تسجيلها بالتاريخ الصحيح.",
+  "cab.logiciel.constat.aVenir#one":
+    "قيد واحد يحمل تاريخًا لم يحن بعد ({date}). اعكسوه ثم أعيدوا تسجيله بالتاريخ الصحيح.",
+  "cab.logiciel.constat.aVenir#two":
+    "قيدان يحملان تاريخًا لم يحن بعد (إلى {date}). اعكسوهما ثم أعيدوا تسجيلهما بالتاريخ الصحيح.",
+  "cab.logiciel.constat.aVenir#few":
+    "{count} قيود تحمل تاريخًا لم يحن بعد (إلى {date}). اعكسوها ثم أعيدوا تسجيلها بالتاريخ الصحيح.",
+  "cab.logiciel.constat.aVenir#many":
+    "{count} قيدًا يحمل تاريخًا لم يحن بعد (إلى {date}). اعكسوها ثم أعيدوا تسجيلها بالتاريخ الصحيح.",
+  "cab.logiciel.constat.aVenir#other":
+    "{count} قيد يحمل تاريخًا لم يحن بعد (إلى {date}). اعكسوها ثم أعيدوا تسجيلها بالتاريخ الصحيح.",
+  "cab.logiciel.constat.anneeCivile":
+    "تاريخ ختم السنة المحاسبية غير مُدخل في البطاقة الجبائية: تتبع الأرقام السنة المدنية.",
+  "cab.logiciel.constat.nonRevues": "{count} قيد لم يُراجع بعد: يبقى تاريخ المصادقة فارغًا.",
+  "cab.logiciel.constat.nonRevues#one": "قيد واحد لم يُراجع بعد: يبقى تاريخ المصادقة فارغًا.",
+  "cab.logiciel.constat.nonRevues#two": "قيدان لم يُراجعا بعد: يبقى تاريخ المصادقة فارغًا.",
+  "cab.logiciel.constat.nonRevues#few": "{count} قيود لم تُراجع بعد: يبقى تاريخ المصادقة فارغًا.",
+  "cab.logiciel.constat.nonRevues#many": "{count} قيدًا لم يُراجع بعد: يبقى تاريخ المصادقة فارغًا.",
+  "cab.logiciel.constat.nonRevues#other": "{count} قيد لم يُراجع بعد: يبقى تاريخ المصادقة فارغًا.",
   "cab.logiciel.periode.trimestre": "الثلاثي {n}",
   "cab.logiciel.periode.exercice": "سنة {annee}",
   "cab.logiciel.sortie.pret": "جاهز",
@@ -2571,6 +2674,7 @@ export const ar: DictArabe = {
   "cab.logiciel.lot": "L{numero}",
   "cab.logiciel.sortie.telecharger": "تنزيل",
   "cab.logiciel.sortie.zip": "تنزيل ملف ZIP",
+  "cab.logiciel.sortie.sansContacts": "أُنشئت الدفعة {lot}. لا ينقص سوى ملف جهات الاتصال.",
   "cab.logiciel.sortie.encore": "تصدير آخر",
   "cab.logiciel.apercu.titre": "معاينة",
   "cab.logiciel.apercu.de": "معاينة · {periode} · {format}",
@@ -2687,6 +2791,8 @@ export const ar: DictArabe = {
   "cab.lots.confirmer.rejeter": "مرفوض: {ecriture}",
   "cab.lots.confirmer.motif": "سبب الرفض",
   "cab.lots.confirmer.valider": "تأكيد",
+  "cab.lots.toutImporte.lede":
+    "ستُسجَّل كل قيود هذه الدفعة «مستوردة» ({count}). لا يمكن تغيير ذلك بعدها.",
   "cab.lots.annuler": "إلغاء",
   "cab.lots.confirme.tout": "تأكّد استيراد الدفعة {numero}: قُبل كل شيء.",
   "cab.lots.confirme.partiel": "استيراد جزئي للدفعة {numero}: {count} قيد للتصحيح.",
@@ -2904,10 +3010,22 @@ export const ar: DictArabe = {
   "cab.settings.cal.col.jour": "اليوم الأقصى",
   "cab.settings.cal.col.rappel": "تذكير",
   "cab.settings.cal.col.mandats": "الوكالات",
+  "cab.settings.cal.col.seuil": "حد رقم المعاملات",
+  "cab.settings.cal.aPreciser": "يحدد في الجذاذة",
+  "cab.settings.cal.aPreciser.detail#one": "ملف واحد · ينقص: {champs}",
+  "cab.settings.cal.aPreciser.detail#two": "ملفان · ينقص: {champs}",
+  "cab.settings.cal.aPreciser.detail#few": "{count} ملفات · ينقص: {champs}",
+  "cab.settings.cal.aPreciser.detail#many": "{count} ملفًا · ينقص: {champs}",
+  "cab.settings.cal.aPreciser.detail#other": "{count} ملف · ينقص: {champs}",
+  "cab.settings.cal.aPreciser.detail": "{count} ملف · ينقص: {champs}",
+  "cab.settings.cal.jour.dernier": "آخر يوم",
+  "cab.settings.cal.jour.apresCloture": "{jour}، الشهر بعد الختم: {mois}",
   "cab.settings.cal.scope.propre": "خاص بالمحاسبة",
   "cab.settings.cal.periodicite.mensuelle": "شهرية",
   "cab.settings.cal.periodicite.trimestrielle": "ثلاثية",
   "cab.settings.cal.periodicite.annuelle": "سنوية",
+  "cab.settings.cal.periodicite.acomptes": "على تسبقات",
+  "cab.settings.cal.periodicite.tranches": "على قسطين",
   "cab.settings.cal.vise.physique": "الأشخاص الطبيعيون",
   "cab.settings.cal.vise.morale": "الأشخاص المعنويون",
   "cab.settings.cal.vise.papier": "إيداع ورقي",
@@ -2932,6 +3050,7 @@ export const ar: DictArabe = {
   "cab.settings.cal.propre.libelle": "التسمية",
   "cab.settings.cal.propre.regle": "القاعدة، بكلمات واضحة",
   "cab.settings.cal.propre.jour": "اليوم الأقصى",
+  "cab.settings.cal.propre.jour.aide": "من 1 إلى 31. الشهر الأقصر يأخذ آخر يوم فيه.",
   "cab.settings.cal.propre.mois": "الشهر",
   "cab.settings.cal.propre.ajouter": "إضافة الالتزام",
   "cab.settings.cal.reports.titre": "التمديدات الاستثنائية",
@@ -3125,6 +3244,8 @@ export const ar: DictArabe = {
   "refus.reserve.cabinet_mandate": "وحدها المحاسبة المكلَّفة بهذا الملف تبتّ في طلب يخصّ وثيقة.",
   "refus.supervision.reservee": "المراجعة من صلاحية الخبير أو المتعاون في المحاسبة.",
   "refus.ecriture.contre_passee": "هذا القيد عُكس مسبقًا: لم يعد يخضع للمراجعة.",
+  "refus.ecriture.d_une_immobilisation":
+    "هذا القيد متأتٍّ من أصل ثابت: ألغِ الإثبات من بطاقة الأصل، والقيد يتبعه.",
   "refus.ecriture.d_un_confrere":
     "سجّلت المحاسبة السابقة هذا القيد: يُقرأ فقط. ألغوه بتاريخ اليوم ثم سجّلوا التسوية.",
   "refus.conversation.auteur_fixe": "تحتفظ المحادثة بصاحبها.",
@@ -3135,6 +3256,7 @@ export const ar: DictArabe = {
   "refus.assistant.quota_du_jour": "بلغتم عدد أسئلة اليوم. تستأنف ماليكا غدا.",
   "refus.assistant.debit_absent": "لم تُضبط ماليكا للإجابة بعد. أعيدوا المحاولة بعد قليل.",
   "refus.conseil.plafond": "بلغ إرشاد Malica سقفه الشهري لهذا الملف؛ يستأنف الشهر القادم.",
+  "refus.conseil.indisponible": "لا يمكن لماليكا الإجابة الآن. أعيدوا المحاولة بعد قليل.",
   "refus.conseil.sans_cabinet": "ليست لهذا الملف محاسبة مكلَّفة: لا أحد للتحكيم.",
   "refus.arbitrage.etat_initial": "يبدأ التحكيم معلّقًا، أو مُجابًا عنه مسبقًا.",
   "refus.arbitrage.decision_inconnue": "هذا القرار غير موجود: وافق أو صحّح أو استبعد.",
@@ -3221,6 +3343,7 @@ export const ar: DictArabe = {
   "refus.retenue.net_et_retenues": "مجموع الصافي المدفوع والخصوم لا يساوي المبلغ الخام المسدَّد.",
   "refus.ecriture.reglement_hors_paiement":
     "قيد التسوية هذا لا يطابق دفعته: اليومية أو حساب الخزينة أو الطرف أو المبلغ.",
+  "refus.ecriture.date_a_venir": "هذا التاريخ لم يحن بعد: {date}. يمكن تسجيل القيد في ذلك اليوم.",
   "refus.ecriture.reglement_perime": "تغيّرت الدفعة منذ اقتراح هذا القيد. اقترح القيد من جديد.",
   "refus.ecriture.deja_inscrite": "تحمل هذه الوثيقة قيدًا مسجَّلًا: قيد ثانٍ سيحتسبها مرتين.",
   "cab.ecriture.malica_propose": "ماليكا تقترح",
@@ -3315,11 +3438,24 @@ export const ar: DictArabe = {
   "cab.tva.horsDuCalcul#few": "{count} وثائق محددة خارج الحساب: تحقق من المبالغ.",
   "cab.tva.horsDuCalcul#many": "{count} وثيقة محددة خارج الحساب: تحقق من المبالغ.",
   "cab.tva.horsDuCalcul#other": "{count} وثيقة محددة خارج الحساب: تحقق من المبالغ.",
+  "cab.tva.sansPiece": "قيود بلا وثيقة محتسبة: {count}",
+  "cab.tva.sansPiece#one": "قيد بلا وثيقة محتسب",
+  "cab.tva.sansPiece#two": "قيدان بلا وثيقة محتسبان",
+  "cab.tva.sansPiece#few": "{count} قيود بلا وثيقة محتسبة",
+  "cab.tva.sansPiece#many": "{count} قيدًا بلا وثيقة محتسبًا",
+  "cab.tva.sansPiece#other": "قيود بلا وثيقة محتسبة: {count}",
+  "cab.tva.sansPiece.nom": "قيد بلا وثيقة",
+  "cab.tva.sansPiece.horsDuCalcul": "نسبة الأداء غير معروفة: لم يُحتسب",
   "cab.tva.col.calcul": "حساب مليكة",
   "cab.tva.col.declaration": "التصريح",
   "cab.tva.credit": "رصيد الشهر السابق",
   "cab.tva.aPayer": "الأداء الواجب دفعه",
   "cab.tva.aReporter": "رصيد للترحيل",
+  "cab.tva.dontRetenue": "منها أداء مخصوم من مزود أجنبي: {montant}",
+  "cab.tva.totalAVerser": "مجموع الأداء والأداء المخصوم الواجب دفعه",
+  "cab.tva.autresImpots":
+    "قد يشمل مجموع ملف PDF أيضا الخصم من المورد والأداءات على الأجور والطابع الجبائي والمعلوم على المؤسسات.",
+  "cab.tva.certificatTej": "أصدر الشهادة على منصة TEJ قبل طرح هذا الأداء.",
   "cab.tva.concordants": "المبالغ متطابقة",
   "cab.tva.ecart": "يختلف المبلغ المودَع عن الحساب.",
   "cab.tva.creditInconnu": "لا تعرف مليكة التصريح السابق: أدخل الرصيد المكتوب في الملف، أو 0.",
@@ -3411,6 +3547,17 @@ export const ar: DictArabe = {
   "refus.referentiel.devise_inconnue": "هذه العملة غير موجودة في المرجع: {devise}.",
   "refus.referentiel.taux_tva_hors_pack":
     "نسبة الأداء على القيمة المضافة هذه غير موجودة في القواعد السارية.",
+  "refus.date.infinie": "هذا التاريخ غير موجود في التقويم: اختر يوما.",
+  "refus.date.trop_ancienne": "تاريخ {date} قديم جدا: أقدم تاريخ مقبول هو {borne}.",
+  "refus.date.trop_tardive": "تاريخ {date} متأخر جدا: آخر تاريخ مقبول هو {borne}.",
+  "refus.fiche.valeur_inconnue": "هذا الاختيار غير موجود في المرجع: {valeur}. أعد تحميل الصفحة.",
+  "refus.fiche.prorata_sans_partiel": "نسبة الطرح تخص الخاضع جزئيا للأداء على القيمة المضافة فقط.",
+  "refus.fiche.champ_de_l_autre_forme":
+    "إجابة لا تتوافق مع الشكل القانوني: ليس للشخص الطبيعي شكل شركة ولا مراقب حسابات، وليس للشركة صنف مداخيل.",
+  "refus.fiche.cloture_inexistante":
+    "تاريخ الختم {cloture} غير موجود في التقويم: اختر اليوم والشهر.",
+  "refus.fiche.effet_avant_la_courante":
+    "تسري الجذاذة الحالية منذ {date}: لا يمكن لجذاذة جديدة أن تسري قبل ذلك.",
   "refus.fuseau.non_defini": "المنطقة الزمنية للمحاسبة غير محدّدة: اضبطها في إعدادات المحاسبة.",
   "refus.fuseau.dossier_non_defini":
     "المنطقة الزمنية لهذا الملف غير محدّدة، لا من الملف ولا من ولايته القضائية: لا يمكن قراءة يوم استلام وثائقه. أبلغ الدعم بذلك.",
@@ -3422,6 +3569,8 @@ export const ar: DictArabe = {
   "refus.reglages.capacite": "طاقة المتعاون عدد من الملفات: واحد على الأقل.",
   "refus.reglages.ton": "نبرة التقارير «رصينة» أو «ودّية».",
   "refus.report.date_requise": "أدخل التاريخ الجديد.",
+  "refus.obligation.jour_hors_bornes": "اليوم الأقصى من 1 إلى 31. الشهر الأقصر يأخذ آخر يوم فيه.",
+  "refus.obligation.mois_a_dire": "الأجل السنوي له شهر: من 1 إلى 12.",
   "refus.motif.a_dire": "اذكر السبب: التعليل مطلوب.",
   "refus.report.periode_illisible": "فترة غير مقروءة: YYYY-MM أو YYYY-Tn أو YYYY.",
   "refus.report.obligation_inconnue": "هذا الالتزام غير موجود لهذه المحاسبة.",
@@ -3659,6 +3808,9 @@ export const ar: DictArabe = {
   "refus.journal.role_absent":
     "لا يحدّد المرجع الدفتر الذي تُسجَّل فيه هذه العملية ({role}): أكمله قبل إثباتها.",
   "refus.immo.categorie_fermee": "فئة الأصول الثابتة هذه لم تعد سارية. اختر فئة أخرى.",
+  "refus.immo.mise_en_service": "حدّد تاريخ بدء استعمال الأصل.",
+  "refus.immo.achat_sans_valeur": "لا يبيّن القيد قيمة هذا الأصل. أنشئ بطاقته يدويا.",
+  "refus.immo.fiches_deja_creees": "أُنشئت بطاقات هذا الأصل من قبل.",
   "refus.immo.bien_constate":
     "للأصل «{bien}» قسط أو تدنٍّ أو تفويت مُثبت مسبقًا: لم تعد قيمته ومدّته وطريقته وتاريخ دخوله الخدمة تُعدَّل. تبقى التسمية والحالة فقط مفتوحتين.",
   "refus.stocks.article_sans_categorie":
@@ -3672,7 +3824,29 @@ export const ar: DictArabe = {
   "refus.immo.sortie.compte_du_role":
     "حساب من حسابات الخروج غير محدّد أو محدّد مرّتين: راجع المخطط المحاسبي للمحاسبة.",
   "refus.immo.statut_par_la_sortie": "لا تُغيَّر حالة الأصل من هنا: أخرجه بالتفويت أو بالإتلاف.",
+  "refus.livres.calcul_perime":
+    "تغيّرت الدفاتر منذ فتح هذه الشاشة: أعد تحميل الصفحة ثم أعد المحاولة.",
+  "refus.immo.plan_non_recalcule":
+    "أُثبتت استهلاكات دون مراعاة تدنّي القيمة المؤرّخ في {date}. ألغِها بدءًا من الأخير، ثم أثبتها من جديد.",
+  "refus.immo.depreciation.sans_note": "اكتب في الملاحظة ما يفسّر تدنّي القيمة أو استرجاعه.",
+  "refus.immo.depreciation.avant_mise_en_service":
+    "تاريخ تدنّي القيمة سابق لتاريخ دخول الأصل حيّز الاستعمال.",
+  "refus.immo.depreciation.anterieure":
+    "سبق إثبات تدنّي قيمة بتاريخ {date}: اختر هذا التاريخ أو تاريخًا بعده.",
+  "refus.immo.depreciation.exercice_dote":
+    "قسط استهلاك السنة المحاسبية {exercice} مُثبت كاملًا: أرّخ تدنّي القيمة بـ {cloture}.",
+  "refus.immo.annulation.deja": "هذا الإثبات ملغى مسبقًا.",
+  "refus.immo.annulation.dernier_d_abord": "ألغِ أوّلًا آخر إثبات لهذا الأصل، المؤرّخ في {date}.",
+  "refus.immo.annulation.exercice_arrete":
+    "السنة المحاسبية {exercice} مختومة: صُرّح بنتيجتها أو صودق على حساباتها أو أُودعت. لم يعد هذا الإثبات قابلًا للإلغاء.",
+  "refus.immo.annulation.mois_declare":
+    "سبق التصريح بالأداء على القيمة المضافة لشهر {mois} وفيه هذا التفويت: لم يعد قابلًا للإلغاء.",
+  "refus.immo.sortie.exercice_ulterieur":
+    "قسط استهلاك السنة المحاسبية {exercice} مُثبت مسبقًا: لا يمكن تأريخ الخروج قبلها.",
   "refus.stocks.inventaire_deja": "هذه الفترة مثبتة سابقا لهذه المادة.",
+  "refus.stocks.periode_anterieure": "الفترة {periode} مثبتة سابقا: لا يمكن إثبات فترة أقدم منها.",
+  "refus.stocks.date_hors_periode": "يجب أن يقع تاريخ القيد داخل الفترة {periode}.",
+  "refus.stocks.depreciation_anterieure": "سبق إثبات تدنّي قيمة بتاريخ {date}: اختر تاريخًا بعده.",
   "refus.banque.aucun_lettrage": "لا مطابقة سارية على هذا السطر.",
   "refus.banque.ecriture_non_lettrable": "هذا القيد غير موجود، أو غير مُرحَّل، أو خارج هذا الملف.",
   "refus.banque.ligne_deja_lettree": "هذا السطر مطابَق مسبقًا.",
@@ -3823,7 +3997,9 @@ export const ar: DictArabe = {
   "refus.ecriture.taxe_tva": "سطر أداء على القيمة المضافة بلا نسبة: اختر رمز الأداء.",
   "refus.ecriture.taxe_base": "الفاتورة بعدّة نسب: اختر رمز الأداء لكل سطر من الأساس.",
   "refus.ecriture.taxe_sans_tva":
-    "لا سطر للأداء على القيمة المضافة: اختر رمز الأداء لكل سطر من الأساس (معفى، تصدير…).",
+    "لا سطر للأداء على القيمة المضافة: اختر رمز الأداء لكل سطر من الأساس (غير قابل للطرح، دون أداء، معفى، تصدير…).",
+  "refus.ecriture.taxe_sens": "رمز الأداء هذا خاص بالشراءات: اختر رمزا يناسب البيع.",
+  "refus.ecriture.taxe_motif": "حدّد لماذا لا يُطرح الأداء على هذا السطر.",
   "refus.cours.supervision": "تُدخل سعرَ الصرف المحاسبةُ التي تشرف على الملف.",
   "refus.cours.correction_sans_motif": "هذا السعر موجود بقيمة أخرى: التصحيح يذكر سببه. أدخل السبب.",
   "refus.cours.derogation_sans_motif": "الاستثناء من السعر الرسمي يذكر سببه: أدخل السبب.",
@@ -3839,7 +4015,15 @@ export const ar: DictArabe = {
     "الخبير المحاسب وحده يضبط إعدادا للمحاسبة كلها؛ ولملف، من يشرف عليه في المحاسبة التي تتولاه.",
   "refus.reglage_comptable.saisie":
     "قيمة مختارة غير موجودة في المرجع (العتبة عدد موجب): أعد تحميل الصفحة واختر من جديد.",
+  "refus.reglage_comptable.plafond":
+    "هذه العتبة تتجاوز الحد الأقصى القانوني ({plafond}). اختر قيمة مساوية أو أقل.",
   "refus.cours.invalide": "سعر الصرف عدد موجب، لوحدة (1، 10، 100…)، بعملة ومصدر من المرجع.",
+  "refus.cours.a_retaper": "لا يوجد سعر حديث للتحقق من هذا السعر: أعد كتابة السعر.",
+  "refus.cours.confirmation_differente": "السعران مختلفان: أعد كتابة نفس السعر.",
+  "refus.cours.ecart_a_confirmer":
+    "يبتعد هذا السعر بنسبة {ecart}٪ عن آخر سعر معروف ({cours}، {date}). تحقق من الوحدة. إن كان صحيحا، اذكر السبب وأعد كتابة السعر.",
+  "refus.cours.erreur_d_unite":
+    "هذا السعر بعيد جدا عن آخر سعر معروف ({cours}، {date}): تحقق من الوحدة والفاصلة.",
   "refus.cours.sans_objet": "هذه الوثيقة لا تنتظر أي سعر صرف: هي بعملة الملف، أو ينقصها تاريخها.",
   "refus.cours.ecriture_vivante":
     "قيد هذه الوثيقة مسجّل بسعره: أرجعها أولًا (قيد عكسي)، ثم أدخل السعر.",
@@ -3855,6 +4039,12 @@ export const ar: DictArabe = {
     "قيد هذا الإشعار الدائن مسجل بالفعل: أرجعه أولا (قيد عكسي)، ثم صنّف معلوم الطابع.",
   "refus.timbre.qualification_immuable":
     "لا يُعدَّل تصنيف معلوم الطابع: صنّفه من جديد، والأحدث هو المعتمد.",
+  "refus.prorata.deja": "تم تأكيد نسبة هذه السنة. ألغ تسويتها لإعادتها.",
+  "refus.prorata.trop_tot": "تُؤكد نسبة السنة ابتداءً من {date}.",
+  "refus.prorata.a_dire": "صنّف كل المقابيض أولًا: النسبة غير معروفة بعد.",
+  "refus.vehicule.saisie": "اختيار السيارة غير معروف: أعد تحميل الصفحة واختر من جديد.",
+  "refus.vehicule.droits": "وحدها المحاسبة التي تشرف على هذا الملف تحدّد استعمال السيارة.",
+  "refus.vehicule.ecriture_vivante": "قيد هذه الوثيقة مسجل بالفعل: صحّحه، أو أرجعه أولا.",
   "refus.avoir.droits": "وحدها المحاسبة التي تشرف على هذا الملف تربط الإشعار الدائن بفاتورته.",
   "refus.avoir.facture":
     "هذه الفاتورة ليست من نفس الملف، أو ليست في نفس اتجاه الإشعار الدائن: اختر فاتورة أخرى.",
@@ -3957,6 +4147,10 @@ export const ar: DictArabe = {
   "cab.confrere.aide":
     "تُمسك الدفاتر دون تحريف: لا يُعدَّل هذا القيد ولا يُرجَع. لتصحيحه، ألغوه بتاريخ اليوم باسمكم ثم سجّلوا التسوية.",
   "cab.confrere.contrePasser": "إلغاء بتاريخ اليوم",
+  "cab.confrere.confirmer.titre": "إلغاء هذا القيد؟",
+  "cab.confrere.confirmer.lede":
+    "يُسجَّل القيد المعاكس في الدفتر {journal} بتاريخ {date} باسمكم. يبقى قيد {comptabilite} في الدفتر دون تغيير. لا يمكن محو هذا الإجراء.",
+  "cab.confrere.confirmer.valider": "تأكيد الإلغاء",
   "cab.confrere.lettre.titre": "رسالة إعلام الزميل",
   "cab.confrere.lettre.aide":
     "تقتضي مدونة الواجبات المهنية لهيئة الخبراء المحاسبين (الفصل 12) إعلام الزميل المُعوَّض برسالة مضمونة الوصول مع الإعلام بالبلوغ. هذا نموذج للتكييف: لا ترسله Malica نيابة عنكم.",
@@ -4044,6 +4238,7 @@ export const ar: DictArabe = {
   "cab.cours.enregistre": "تم حفظ السعر.",
   "cab.cours.motif": "سبب الاستثناء (اختياري)",
   "cab.cours.motif.exige": "سبب التصحيح",
+  "cab.cours.retaper": "أعد كتابة السعر",
   "cab.cours.portee": "يسري الاستثناء",
   "change.regle.titre": "قاعدة الصرف التي ضبطتها المحاسبة",
   "change.regle.aide":
@@ -4053,6 +4248,7 @@ export const ar: DictArabe = {
   "cab.ecriture.ligne.libelle": "البيان",
   "cab.ecriture.ligne.champ": "{champ}، السطر {n}",
   "cab.ecriture.ligne.taxe": "الأداء",
+  "cab.ecriture.ligne.motif_tva": "سبب عدم الطرح",
   "cab.ecriture.illisible": "الحريف ما زال يرى القراءة",
   "cab.ecriture.aRevoir": "تشير ماليكا إلى نقطة تجب مراجعتها قبل المصادقة",
   "cab.ecriture.illisible.aide":
@@ -4091,7 +4287,34 @@ export const ar: DictArabe = {
   "cab.ecriture.reserve.timbre_discordant": "معلوم الطابع لا يطابق الصافي المطبوع",
   "cab.ecriture.reserve.timbre_discordant.aide":
     "الصافي المطبوع على الإشعار الدائن لا يطابق التصنيف المختار: إن استُرجع الطابع أو عُكس فهو داخل في الصافي، وإن كان طابعا جديدا فهو مطروح منه. اختر التصنيف المطابق.",
+  "cab.ecriture.reserve.tva_retenue_a_regulariser": "أداء على القيمة المضافة مخصوم للتسوية",
+  "cab.ecriture.reserve.tva_retenue_a_regulariser.aide":
+    "دُفعت الفاتورة مع خصم الأداء على القيمة المضافة. الإشعار الدائن يخفّض أساسه لاحقا. هذا القيد لا يصحّح الأداء المصرّح به ولا الأداء المطروح: لا تتم أي مقاصة تلقائيا.",
+  "cab.avoir.restitution.montant":
+    "أداء على القيمة المضافة مخصوم بالزيادة على دفعة {date}: {montant} {devise}، يُطلب استرجاعه.",
+  "cab.avoir.restitution.limite":
+    "أودع التصريح في {date}. إن دُفع الأداء في ذلك اليوم، اطلب استرجاعه في أجل أقصاه {limite}.",
+  "cab.avoir.restitution.versement":
+    "تاريخ دفع الأداء غير معروف. يُقدَّم الطلب خلال {count} سنة من ذلك التاريخ (مجلة الحقوق والإجراءات الجبائية، الفصل 28).",
+  "cab.avoir.restitution.versement#one":
+    "تاريخ دفع الأداء غير معروف. يُقدَّم الطلب خلال سنة من ذلك التاريخ (مجلة الحقوق والإجراءات الجبائية، الفصل 28).",
+  "cab.avoir.restitution.versement#two":
+    "تاريخ دفع الأداء غير معروف. يُقدَّم الطلب خلال سنتين من ذلك التاريخ (مجلة الحقوق والإجراءات الجبائية، الفصل 28).",
+  "cab.avoir.restitution.versement#few":
+    "تاريخ دفع الأداء غير معروف. يُقدَّم الطلب خلال {count} سنوات من ذلك التاريخ (مجلة الحقوق والإجراءات الجبائية، الفصل 28).",
+  "cab.avoir.restitution.versement#many":
+    "تاريخ دفع الأداء غير معروف. يُقدَّم الطلب خلال {count} سنة من ذلك التاريخ (مجلة الحقوق والإجراءات الجبائية، الفصل 28).",
+  "cab.avoir.restitution.versement#other":
+    "تاريخ دفع الأداء غير معروف. يُقدَّم الطلب خلال {count} سنة من ذلك التاريخ (مجلة الحقوق والإجراءات الجبائية، الفصل 28).",
+  "cab.avoir.restitution.deductible": "اطرح نفس المبلغ من الأداء القابل للطرح.",
   "cab.timbre.titre": "معلوم الطابع المطبوع على الإشعار الدائن",
+  "cab.ecriture.reserve.vehicule_a_dire": "سيارة يجب تحديد استعمالها",
+  "cab.ecriture.reserve.vehicule_a_dire.aide":
+    "الأداء على السيارة السياحية لا يُطرح: الشراء والكراء والوقود والصيانة (مجلة الأداء على القيمة المضافة، الفصل 10-1). ويُطرح الأداء على السيارة النفعية، وعلى السيارة التي هي موضوع النشاط (كراء السيارات، التاكسي). دون إجابة، يبقى الأداء في الكلفة. ويتبع حساب السيارة المشتراة الإجابة نفسها.",
+  "cab.ecriture.reserve.tva_exclue_a_repartir": "أداء غير قابل للطرح يجب توزيعه",
+  "cab.ecriture.reserve.tva_exclue_a_repartir.aide":
+    "جزء من الفاتورة لا يخوّل الطرح، والمبالغ المقروءة لا تبيّنه. افصل الأسطر واختر رمز الأداء لكل سطر.",
+  "cab.vehicule.titre": "فيمَ تُستعمل السيارة؟",
   "cab.avoir.titre": "الفاتورة الأصلية للربط",
   "cab.avoir.non_comptabilisee": "الفاتورة الأصلية لم تُسجَّل بعد",
   "cab.avoir.aide":
@@ -4104,9 +4327,23 @@ export const ar: DictArabe = {
   "cab.avoir.rattacher": "ربط",
   "cab.avoir.aucune":
     "لا توجد فاتورة مسجلة في هذا الملف، في نفس الاتجاه: سجّل الفاتورة الأصلية أولا.",
-  "cab.avoir.option": "{numero} بتاريخ {date} — {emetteur} — {ttc}",
+  "cab.avoir.option": "{numero} بتاريخ {date} — {emetteur} — {ttc} {devise}",
   "cab.avoir.extourne": "إشعار دائن: عكس قيد الفاتورة الأصلية",
   "cab.avoir.rabais": "إشعار دائن: في حساب التخفيضات والحطائط والمرتجعات",
+  "cab.avoir.cours_de_la_facture": "بسعر صرف الفاتورة: 1 {devise} = {cours} {vers}",
+  "cab.avoir.a_recevoir":
+    "الفاتورة مدفوعة: {montant} {devise} تُسترجع من المورّد، بسعر الصرف يوم الإشعار الدائن",
+  "cab.avoir.a_rendre":
+    "الفاتورة مدفوعة: {montant} {devise} تُرجع إلى الحريف، بسعر الصرف يوم الإشعار الدائن",
+  "cab.avoir.autre_cours.fournisseur":
+    "هذا الإشعار الدائن يلغي فاتورة بسعر صرف {facture}. بسعر {saisi}، يترك {reste} في حساب المورّد.",
+  "cab.avoir.autre_cours.client":
+    "هذا الإشعار الدائن يلغي فاتورة بسعر صرف {facture}. بسعر {saisi}، يترك {reste} في حساب الحريف.",
+  "cab.avoir.autre_cours.reprendre": "العودة إلى {cours}",
+  "cab.avoir.autre_cours.garder": "الإبقاء على {cours}، والفارق في الحساب {compte}",
+  "cab.avoir.solde_en_devise": "الفاتورة خالصة بعملة {devise}، وليست كذلك في الدفاتر",
+  "cab.avoir.solde_en_devise.aide":
+    "يبقى {montant} {vers} في الحساب {compte}. سُجّل إشعار دائن أو دفع بسعر صرف آخر: اعكس قيده، ثم أعد تسجيله بالسعر المقترح.",
   "cab.ecriture.ligne.retirer": "حذف السطر",
   "cab.ecriture.sans": "دون قيد",
   "cab.ecriture.sans.type": "تصنيف المستند على أنه",
@@ -4286,6 +4523,14 @@ export const ar: DictArabe = {
   "pme.echeances.source": "تواريخ مأخوذة من الرزنامة الجبائية السارية.",
   "fiche.champ.forme": "الشكل القانوني",
   "fiche.champ.mode": "طريقة الإيداع",
+  "fiche.champ.categorie": "صنف المداخيل",
+  "fiche.champ.optionForfait": "اختيار الضريبة التقديرية",
+  "fiche.champ.societe": "شكل الشركة",
+  "fiche.champ.impositionSociete": "من يدفع الضريبة",
+  "fiche.champ.commissaire": "مراقب حسابات إجباري",
+  "fiche.champ.prixDeTransfert": "التصريح بأسعار التحويل",
+  "fiche.reponse.oui": "نعم",
+  "fiche.reponse.non": "لا",
   "fiche.regime.imposition.reel": "النظام الحقيقي",
   "fiche.regime.imposition.forfaitaire": "النظام التقديري",
   "fiche.regime.tva.assujetti": "خاضع للأداء على القيمة المضافة",
@@ -4295,11 +4540,35 @@ export const ar: DictArabe = {
   "fiche.forme.morale": "شخص معنوي",
   "fiche.mode.papier": "إيداع ورقي",
   "fiche.mode.electronique": "تصريح عن بُعد",
+  "fiche.categorie.commerce": "تجارة فقط",
+  "fiche.categorie.services_industrie_bnc": "خدمات أو صناعة أو مهنة حرة",
+  "fiche.categorie.plusieurs": "عدة أنشطة أو عدة مداخيل",
+  "fiche.categorie.artisanat": "نشاط حرفي",
+  "fiche.categorie.agriculture_peche": "فلاحة أو صيد بحري",
+  "fiche.categorie.salaires_pensions": "أجور أو جرايات",
+  "fiche.categorie.capitaux_foncier": "توظيفات أو كراءات أو مداخيل من الخارج فقط",
+  "fiche.societe.SA": "شركة خفية الاسم",
+  "fiche.societe.SARL": "شركة ذات مسؤولية محدودة",
+  "fiche.societe.SUARL": "شركة الشخص الواحد ذات المسؤولية المحدودة",
+  "fiche.societe.SNC": "شركة المفاوضة",
+  "fiche.societe.SCS": "شركة المقارضة البسيطة",
+  "fiche.societe.SCA": "شركة المقارضة بالأسهم",
+  "fiche.societe.GIE": "مجمع المصالح الاقتصادية",
+  "fiche.societe.AUTRE": "شكل آخر (شركة مدنية أو فعلية…)",
+  "fiche.impositionSociete.is": "الشركة (الضريبة على الشركات)",
+  "fiche.impositionSociete.transparence": "الشركاء، كل حسب نصيبه",
   "fiche.aide.forme":
     "الشكل القانوني وطريقة الإيداع يحددان الآجال: تأتي آجالك من الرزنامة الجبائية متى عُرف الاثنان.",
+  "fiche.aide.impositionSociete":
+    "دون إجابة، تدفع الشركة ضريبتها بنفسها إن كانت خفية الاسم أو ذات مسؤولية محدودة أو لم يُذكر شكلها.",
+  "fiche.aide.prixDeTransfert":
+    "نعم إذا بلغ رقم المعاملات الحد القانوني وكانت المؤسسة مرتبطة بمؤسسة في الخارج.",
   "pme.echeances.fiche.absente": "لا أستطيع اشتقاق آجالك: بطاقتك الجبائية غير مُعدّة.",
   "pme.echeances.fiche.incomplete":
     "لا أستطيع اشتقاق آجالك: الشكل القانوني أو طريقة الإيداع ناقصان في بطاقتك.",
+  "pme.echeances.fiche.clotureAbsente":
+    "لا أتابع آجالك السنوية: تاريخ ختم السنة المالية ناقص في جذاذتك.",
+  "pme.echeances.fiche.categorieAbsente": "لا أتابع تصريحك السنوي: صنف المداخيل ناقص في جذاذتك.",
   "pme.echeances.fiche.lien": "استكمال البطاقة",
   "pme.echeances.pack.absent": "لا توجد رزنامة جبائية سارية لملفّكم؛ وقد أُبلغ محاسبكم بذلك.",
   "cab.echeances.calendrier": "الرزنامة",
@@ -4367,11 +4636,14 @@ export const ar: DictArabe = {
   "cab.echeances.marquer": "تعليم كمنجز",
   "cab.echeances.rouvrir": "إعادة فتح",
   "cab.echeances.dossier": "الملف",
-  "cab.echeances.manques.titre": "ملفات بلا رزنامة",
+  "cab.echeances.manques.titre": "جذاذات للإكمال",
   "cab.echeances.manques.lede":
-    "لا تشتق ماليكا شيئًا ما لم تذكر البطاقة الشكل القانوني وطريقة الإيداع.",
+    "الجذاذة الناقصة تحرم الملف من كل آجاله أو بعضها: مليكة لا تفترض شيئا.",
   "cab.echeances.raison.fiche.absente": "بطاقة جبائية غير مُعدّة",
   "cab.echeances.raison.fiche.incomplete": "شكل قانوني أو طريقة إيداع ناقصان",
+  "cab.echeances.raison.fiche.clotureAbsente":
+    "تاريخ ختم السنة المالية ناقص: الآجال السنوية غير متابعة",
+  "cab.echeances.raison.fiche.categorieAbsente": "صنف المداخيل ناقص: التصريح السنوي غير متابع",
   "cab.echeances.raison.pack.absent": "لا رزنامة جبائية سارية",
   "cab.echeances.periode": "الفترة {period}",
   "cab.journal.echeance.faite": "أجل عُلِّم كمنجز",
@@ -4955,6 +5227,69 @@ export const ar: DictArabe = {
   "cab.dos.conformite.vide": "لا التزام حلّ أجله خلال الخمسة والأربعين يومًا الأخيرة.",
   "cab.dos.echeances.titre": "الآجال · 30 يومًا",
   "cab.dos.echeances.vide": "لا أجل خلال الثلاثين يومًا القادمة.",
+  "cab.prorata.titre": "نسبة طرح الأداء {annee}",
+  "cab.prorata.aConfirmer": "في انتظار التأكيد",
+  "cab.prorata.enCours": "السنة الجارية",
+  "cab.prorata.lede": "مليكة تحسب. لا يتغير شيء دون تأكيدك.",
+  "cab.prorata.provisoire": "المطبقة خلال السنة",
+  "cab.prorata.definitif": "النهائية",
+  "cab.prorata.recettes": "مقابيض السنة",
+  "cab.prorata.recettes.regle":
+    "المقابيض الخاضعة للأداء، باعتبار الأداء، مقسومة على كل المقابيض (مجلة الأداء على القيمة المضافة، الفصل 9).",
+  "cab.prorata.recettes.soumises": "المقابيض الخاضعة للأداء",
+  "cab.prorata.recettes.toutes": "كل المقابيض",
+  "cab.prorata.recettes.vide": "لا توجد مقابيض مسجلة هذه السنة.",
+  "cab.prorata.recette.sansTaux": "الحساب {compte}، دون نسبة أداء",
+  "cab.prorata.recette.classer": "طبيعة هذا المقبوض",
+  "cab.prorata.recette.choisir": "اختر",
+  "cab.prorata.recette.taux": "نسبة الأداء على هذه المبيعات في تونس",
+  "cab.prorata.aDire": "{count} مبلغ للتصنيف قبل الحساب.",
+  "cab.prorata.aDire#one": "مبلغ واحد للتصنيف قبل الحساب.",
+  "cab.prorata.aDire#two": "مبلغان للتصنيف قبل الحساب.",
+  "cab.prorata.aDire#few": "{count} مبالغ للتصنيف قبل الحساب.",
+  "cab.prorata.aDire#many": "{count} مبلغًا للتصنيف قبل الحساب.",
+  "cab.prorata.aDire#other": "{count} مبلغ للتصنيف قبل الحساب.",
+  "cab.prorata.nonInscrites": "{count} عملية بيع لهذه السنة لم تُسجل بعد.",
+  "cab.prorata.nonInscrites#one": "عملية بيع واحدة لهذه السنة لم تُسجل بعد.",
+  "cab.prorata.nonInscrites#two": "عمليتا بيع لهذه السنة لم تُسجلا بعد.",
+  "cab.prorata.nonInscrites#few": "{count} عمليات بيع لهذه السنة لم تُسجل بعد.",
+  "cab.prorata.nonInscrites#many": "{count} عملية بيع لهذه السنة لم تُسجل بعد.",
+  "cab.prorata.nonInscrites#other": "{count} عملية بيع لهذه السنة لم تُسجل بعد.",
+  "cab.prorata.achats": "الأداء على المشتريات",
+  "cab.prorata.biens": "الأصول القابلة للاستهلاك",
+  "cab.prorata.charges": "الأعباء",
+  "cab.prorata.groupe": "{nature} · {taux} · نسبة الطرح {prorata} %",
+  "cab.prorata.supportee": "الأداء المدفوع",
+  "cab.prorata.deduite": "المطروح سابقًا",
+  "cab.prorata.due": "القابل للطرح بالنسبة النهائية",
+  "cab.prorata.ecart.plus": "للطرح الإضافي",
+  "cab.prorata.ecart.moins": "للإرجاع",
+  "cab.prorata.ecart.nul": "الفارق",
+  "cab.prorata.biens.sousSeuil": "فارق لا يتجاوز {seuil} نقاط: لا تسوية.",
+  "cab.prorata.biens.regle": "يفرض القانون تسوية هذه الأصول إذا تجاوز الفارق {seuil} نقاط.",
+  "cab.prorata.charges.regle": "الفصل 9 لا يذكر الأعباء: القرار لك.",
+  "cab.prorata.enEntier": "{count} قيد طُرح أداؤها كاملًا ({montant}): تُركت جانبًا.",
+  "cab.prorata.enEntier#one": "قيد واحد طُرح أداؤه كاملًا ({montant}): تُرك جانبًا.",
+  "cab.prorata.enEntier#two": "قيدان طُرح أداؤهما كاملًا ({montant}): تُركا جانبًا.",
+  "cab.prorata.enEntier#few": "{count} قيود طُرح أداؤها كاملًا ({montant}): تُركت جانبًا.",
+  "cab.prorata.enEntier#many": "{count} قيدًا طُرح أداؤها كاملًا ({montant}): تُركت جانبًا.",
+  "cab.prorata.enEntier#other": "{count} قيد طُرح أداؤها كاملًا ({montant}): تُركت جانبًا.",
+  "cab.prorata.sansTaux": "{count} قيد دون نسبة أداء ({montant}): تُركت جانبًا.",
+  "cab.prorata.sansTaux#one": "قيد واحد دون نسبة أداء ({montant}): تُرك جانبًا.",
+  "cab.prorata.sansTaux#two": "قيدان دون نسبة أداء ({montant}): تُركا جانبًا.",
+  "cab.prorata.sansTaux#few": "{count} قيود دون نسبة أداء ({montant}): تُركت جانبًا.",
+  "cab.prorata.sansTaux#many": "{count} قيدًا دون نسبة أداء ({montant}): تُركت جانبًا.",
+  "cab.prorata.sansTaux#other": "{count} قيد دون نسبة أداء ({montant}): تُركت جانبًا.",
+  "cab.prorata.regulariser.biens": "تسوية الأصول القابلة للاستهلاك",
+  "cab.prorata.regulariser.charges": "تسوية الأعباء",
+  "cab.prorata.reporter": "تطبيق {prorata} % على مشتريات {annee}",
+  "cab.prorata.ecriture": "قيد {mois}",
+  "cab.prorata.rien": "لا قيد للتسجيل.",
+  "cab.prorata.confirmer": "تأكيد النسبة",
+  "cab.prorata.confirmeLe": "تم التأكيد في {date}.",
+  "cab.prorata.annuler": "إلغاء التسوية",
+  "cab.prorata.annulerNote": "تسجل مليكة القيد العكسي. لا تتغير النسبة المسجلة في البطاقة.",
+  "cab.prorata.tropTot": "يمكن التأكيد ابتداءً من {date}.",
   "cab.dos.tva.titre": "الأداء على القيمة المضافة شهرًا بشهر",
   "cab.dos.tva.vide": "لا يوجد تصريح بالأداء على القيمة المضافة في رزنامة هذا الملف.",
   "cab.dos.tva.avant": "قبل {date}",
@@ -7670,6 +8005,10 @@ export const ar: DictArabe = {
     "يتلقى كل سطر من التصريح الشهري الأداء على القيمة المضافة حسب طبيعته: يُصرَّح بأداء الأصول الثابتة (أصل مُقيَّد في الصنف 2) بمعزل عن أداء السلع والخدمات الأخرى. تُقرأ الطبيعة من قيد المحاسبة، أو من بنود الفاتورة المرتبة حسب المخطط المحاسبي.",
   "tva.declaration.aConfirmer":
     "هذه الأسطر إعداد افتراضي من Malica: يجب أن يؤكد خبير محاسب مطابقتها الدقيقة للنموذج الجاري به العمل.",
+  "tva.declaration.indications": "إرشادات أخرى",
+  "tva.declaration.indications.aide":
+    "هذه الشراءات لا تغيّر الأداء المستوجب دفعه. يطلب التصريح مبلغها دون أداء.",
+  "tva.declaration.aCompleter": "المبلغ دون أداء يجب إتمامه (وثائق لا تذكر أداءها: {count}).",
   "tva.declaration.parDefaut": "{count} سطر مرتب افتراضيًا",
   "tva.declaration.parDefaut#one": "سطر واحد مرتب افتراضيًا",
   "tva.declaration.parDefaut#two": "سطران مرتبان افتراضيًا",

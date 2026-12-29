@@ -219,6 +219,9 @@ function PmeTva() {
    * la lit. Un dossier non assujetti n'en dépose pas.
    */
   const declaration = nonAssujetti ? [] : (tva?.declaration ?? []);
+  /** Les lignes de TVA, puis les achats que la déclaration demande pour information. */
+  const lignesDeTva = declaration.filter((l) => l.sens !== "information");
+  const indications = declaration.filter((l) => l.sens === "information");
   /** La ligne de la déclaration qui a reçu un seau : son libellé nomme la nature. */
   const ligneDuSeau = (code: string | null) => declaration.find((l) => l.code === code);
   const parDefaut = tva?.par_defaut.length ?? 0;
@@ -580,7 +583,7 @@ function PmeTva() {
                       />
                     </h2>
                   </div>
-                  {declaration.map((l) => (
+                  {lignesDeTva.map((l) => (
                     <div className="rw" key={l.code}>
                       <i aria-hidden>
                         <IconePiece />
@@ -636,6 +639,33 @@ function PmeTva() {
                       </span>
                     </div>
                   ) : null}
+                  {indications.length > 0 ? (
+                    <div className="sec">
+                      <h2>
+                        {t("tva.declaration.indications")}
+                        <Aide
+                          titre={t("tva.declaration.indications")}
+                          paragraphes={[{ texte: t("tva.declaration.indications.aide") }]}
+                        />
+                      </h2>
+                    </div>
+                  ) : null}
+                  {indications.map((l) => (
+                    <div className="rw" key={l.code}>
+                      <i aria-hidden>
+                        <IconePiece />
+                      </i>
+                      <span className="bd">
+                        <b>{l.label}</b>
+                        {l.a_completer ? (
+                          <span>{t("tva.declaration.aCompleter", { count: l.a_completer })}</span>
+                        ) : null}
+                      </span>
+                      <span className="rt">
+                        <span className="vl">{montant(l.base, locale)}</span>
+                      </span>
+                    </div>
+                  ))}
                 </>
               ) : null}
             </>

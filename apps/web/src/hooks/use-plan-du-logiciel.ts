@@ -5,13 +5,11 @@
 import type { PlanDuLogiciel } from "@malica/socle/ports/repositories";
 import { useQuery } from "@tanstack/react-query";
 
+import { jourLocal } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 
 /** Le jour du poste, en AAAA-MM-JJ : la date d'effet proposée. */
-export function aujourdHui(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
+export const aujourdHui = () => jourLocal(new Date());
 
 /** La clé de la requête du plan d'une portée : une par portée et par jour. */
 const clePlanDuLogiciel = (cabinetId: string, clientId: string | null, jour: string) =>
