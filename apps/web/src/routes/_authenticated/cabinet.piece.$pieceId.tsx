@@ -45,6 +45,7 @@ import { CIBLE_DES_GESTES, EcritureDuCabinet } from "@/components/malica/ecritur
 import { EcritureDuConfrere } from "@/components/malica/ecriture-du-confrere";
 import { PanneauRetourne, type RetourEnvoye } from "@/components/malica/envoye";
 import { ImprimerLesPieces } from "@/components/malica/imprimer-les-pieces";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { MotifDeLaDemande } from "@/components/malica/motif-de-la-demande";
 import { PieceEnArchive } from "@/components/malica/piece-en-archive";
 import {
@@ -1433,7 +1434,7 @@ function CabinetReviewDeLaPiece() {
               aria-labelledby="revue-onglet-reglements"
               className="space-y-3"
             >
-              {nombreDeReglements === 0 && !reevaluation.data ? (
+              {nombreDeReglements === 0 && !reevaluation.data && !reevaluation.isError ? (
                 <EmptyState>{t("cab.review.reglements.vide")}</EmptyState>
               ) : null}
               {(paiements.data ?? []).length > 0 ? (
@@ -1562,6 +1563,7 @@ function CabinetReviewDeLaPiece() {
                 </>
               ) : null}
 
+              <LectureEnEchec lectures={[reevaluation]} ou={OU} />
               {reevaluation.data ? (
                 <ReevaluationALaCloture
                   pieceId={pieceId}

@@ -46,6 +46,7 @@ import { AvoirARattacher } from "@/components/malica/avoir-a-rattacher";
 import { CoursDeLaPiece } from "@/components/malica/cours-de-change";
 import { AjouterUneLigne, GrilleDEcriture } from "@/components/malica/grille-d-ecriture";
 import type { RetourEnvoye } from "@/components/malica/envoye";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { NatureDeLAchat } from "@/components/malica/nature-de-l-achat";
 import { NatureDeLaVente } from "@/components/malica/nature-de-la-vente";
 import { RetournerAuClient } from "@/components/malica/retourner-au-client";
@@ -505,6 +506,15 @@ export function EcritureDuCabinet({
         ? t("cab.ecriture.valider")
         : t("cab.ecriture.forcer");
 
+  /*
+   * Les types portent le sens, le type à établir et « Pas d'écriture » : leur lecture en échec se
+   * dit là où l'un d'eux se montre, une fois.
+   */
+  const typesNonLus = <LectureEnEchec lectures={[types]} ou={OU} />;
+  const sensMontre =
+    (vivante === null && Boolean(proposition?.sensOrigine)) ||
+    Boolean(sens && proposition && !proposition.ok);
+
   return (
     <section className="space-y-3" aria-labelledby="ecriture-du-cabinet">
       {/*
@@ -528,6 +538,7 @@ export function EcritureDuCabinet({
               </button>
             ))}
           </div>
+          {typesNonLus}
           <span className="cb-ecr-sens-note">{t(CLE_DE_L_ORIGINE[proposition.sensOrigine])}</span>
         </div>
       ) : null}
@@ -547,6 +558,7 @@ export function EcritureDuCabinet({
               ]}
             />
           </p>
+          {typesNonLus}
           <div className="grid grid-cols-2 gap-2.5" role="group" aria-labelledby="sens-a-trancher">
             {sensPossibles.map((d, i) => (
               <button
@@ -1043,6 +1055,7 @@ export function EcritureDuCabinet({
             </p>
           ) : null}
           {/* Le journal, la date et le libellé se posent à la main quand rien n'est proposé. */}
+          {depart.depart === "rien" ? <LectureEnEchec lectures={[journaux]} ou={OU} /> : null}
           {depart.depart === "rien" ? (
             <div className="cb-ecr-champs">
               <label>
@@ -1291,6 +1304,7 @@ export function EcritureDuCabinet({
           )}
         </div>,
       )}
+      {libre === null && !prise && statut !== "classee" && !sensMontre ? typesNonLus : null}
       {sansEcriture ? (
         <form
           onSubmit={(e) => {

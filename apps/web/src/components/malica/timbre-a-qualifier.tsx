@@ -15,6 +15,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { Aide } from "@/components/malica/aide";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { office } from "@/verticals/malica-office/composition";
@@ -66,6 +67,7 @@ export function TimbreAQualifier({
           {t("cab.ecriture.reserve.timbre_discordant")}
         </p>
       ) : null}
+      <LectureEnEchec lectures={[choix]} ou={OU} />
       <div
         className="grid gap-2.5 sm:grid-cols-3"
         role="group"
