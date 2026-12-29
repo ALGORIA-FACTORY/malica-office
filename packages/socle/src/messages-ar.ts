@@ -3327,6 +3327,8 @@ export const ar: Dict = {
   "refus.catalogue.confiance_inconnue":
     "مستوى الثقة هذا غير موجود: اختاروا مؤكد أو قيد التأكيد أو غير موجود.",
   "refus.facturation.devise_inconnue": "هذه العملة غير موجودة في المرجع.",
+  "refus.facturation.renvoi_annulee":
+    "لا شيء يُعاد إرساله: هذه الفاتورة ألغاها إشعار دائن، أو هي إشعار دائن.",
   "refus.facturation.renvoi_pme_seulement": "لا تُعاد بالبريد إلا فاتورة شركة.",
   "refus.paiement.encaissement_requis": "تُفعَّل وسيلة الدفع مع وسيلة تحصيلها.",
   "refus.paiement.adresse_de_retour": "للدفعة المفتوحة عنوان رجوع.",

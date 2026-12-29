@@ -3614,6 +3614,8 @@ export const fr = {
   "refus.catalogue.confiance_inconnue":
     "Ce niveau de confiance n’existe pas : choisissez confirmé, à confirmer ou non trouvé.",
   "refus.facturation.devise_inconnue": "Cette devise n’existe pas au référentiel.",
+  "refus.facturation.renvoi_annulee":
+    "Rien à renvoyer : cette facture est annulée par un avoir, ou c’est un avoir.",
   "refus.facturation.renvoi_pme_seulement":
     "Seule la facture d’une société se renvoie par courriel.",
   "refus.paiement.encaissement_requis":

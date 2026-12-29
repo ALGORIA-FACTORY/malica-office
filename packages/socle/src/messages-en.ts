@@ -3506,6 +3506,8 @@ export const en: Dict = {
   "refus.catalogue.confiance_inconnue":
     "This confidence level does not exist: choose confirmed, to be confirmed or not found.",
   "refus.facturation.devise_inconnue": "This currency does not exist in the reference data.",
+  "refus.facturation.renvoi_annulee":
+    "Nothing to re-send: this invoice was cancelled by a credit note, or it is a credit note.",
   "refus.facturation.renvoi_pme_seulement": "Only a company’s invoice can be re-sent by email.",
   "refus.paiement.encaissement_requis": "A payment method is activated with its collection method.",
   "refus.paiement.adresse_de_retour": "An open payment has a return address.",
