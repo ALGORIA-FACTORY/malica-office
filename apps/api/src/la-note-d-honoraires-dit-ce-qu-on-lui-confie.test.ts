@@ -33,7 +33,10 @@ const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
 interface Note {
   id: string;
   totalHt: string;
+  numero: string | null;
   emiseLe: string;
+  cabinet: { legalId: string | null };
+  mentions: Array<{ code: string; mandatory: boolean }>;
   clientName: string;
   client: { name: string; legalId: string | null };
   lignes: Array<{ libelle: string }>;
@@ -228,6 +231,31 @@ describe("la note d'honoraires dit ce qu'on lui confie", { skip: !pool }, () => 
 
       await enPersonne(db, m.expert);
       assert.deepEqual(await lire(), avant);
+    });
+  });
+
+  it("sans l'identifiant fiscal de l'émetteur, que le référentiel exige, la note ne prend pas de numéro", async () => {
+    await chezLExpert(async (db, m) => {
+      await identifier(db, m.cabinet, null);
+      await enPersonne(db, m.expert);
+      const { id } = await rpc<{ id: string }>(db, "honoraires", "creerBrouillon", [
+        brouillonDEssai(m),
+      ]);
+      const brouillon = await rpc<Note>(db, "honoraires", "facture", [id]);
+      assert.equal(brouillon.cabinet.legalId, null);
+      // L'exigence est lue dans le pack que la note porte, elle ne s'écrit pas ici (R4).
+      assert.equal(
+        brouillon.mentions.find((x) => x.code === "IDENT_FISCAL_EMETTEUR")?.mandatory,
+        true,
+      );
+      const refus = await refusDuGeste(db, () => rpc(db, "honoraires", "emettre", [id]));
+      assert.match(refus ?? "émise", /^refus\./);
+      assert.equal((await rpc<Note>(db, "honoraires", "facture", [id])).numero, null);
+
+      // L'identifiant renseigné, la même note s'émet.
+      await identifier(db, m.cabinet, "0000002/B/A/M/000");
+      await enPersonne(db, m.expert);
+      assert.equal(await refusDuGeste(db, () => rpc(db, "honoraires", "emettre", [id])), null);
     });
   });
 });
