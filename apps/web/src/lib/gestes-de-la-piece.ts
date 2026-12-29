@@ -124,6 +124,14 @@ export function decisionDuCircuit(
   return null;
 }
 
+/** Où en est le contrôle de la lecture, et comment le relancer. */
+export interface JugementDeLaLecture {
+  illisible: boolean;
+  enCours: boolean;
+  titre: string;
+  reessayer: Omit<GesteDeLaDecision, "principal">;
+}
+
 /**
  * La même décision tant que le contrôle de la lecture n'est pas rendu — la règle de « Vérifier la
  * lecture » (`GardeDuBon`) : en cours, l'envoi attend ; en échec, la carte le dit et le relance,
@@ -131,12 +139,7 @@ export function decisionDuCircuit(
  */
 export function decisionSelonLeJugement(
   decision: DecisionDeLaPiece | null,
-  jugement: {
-    illisible: boolean;
-    enCours: boolean;
-    titre: string;
-    reessayer: Omit<GesteDeLaDecision, "principal">;
-  },
+  jugement: JugementDeLaLecture,
 ): DecisionDeLaPiece | null {
   const envoie = (geste: GesteDeLaDecision) => Boolean(geste.principal && geste.envoi);
   if (jugement.illisible)

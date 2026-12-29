@@ -127,6 +127,55 @@ describe("le contrôle de la lecture", () => {
   });
 });
 
+describe("une pièce retournée", () => {
+  const RETOURNEE = {
+    ...SAIN,
+    "capture.dossier": { ...LUE, piece: { ...LUE.piece, vis: "partage", status: "retournee" } },
+    "capture.retourDeLaPiece": {
+      le: "2026-11-05T10:00:00Z",
+      note: null,
+      motif: "illisible",
+      motifLibelle: "Photo illisible",
+      geste: "reprendre_photo",
+      chez: "cabinet",
+      qui: "Cabinet Orvane",
+      fait: false,
+    },
+  };
+  const renvoyer = () =>
+    screen.findByRole<HTMLButtonElement>("button", { name: fr["pme.retour.renvoyer"] });
+
+  it("se renvoie quand son contrôle est lu", async () => {
+    simulerLeServeur(RETOURNEE);
+    monterLEcran(Route, { params });
+    await waitFor(async () => expect((await renvoyer()).disabled).toBe(false));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("ne se renvoie pas tant que son contrôle se lit ; ses autres sorties restent", async () => {
+    simulerLeServeur({
+      ...RETOURNEE,
+      "office.propositionDePiece": () => new Promise(() => {}),
+    });
+    monterLEcran(Route, { params });
+    expect((await renvoyer()).disabled).toBe(true);
+    const garder = screen.getByRole<HTMLButtonElement>("button", { name: fr["pme.retour.garder"] });
+    expect(garder.disabled).toBe(false);
+  });
+
+  it("ne se renvoie pas sans contrôle : la panne se dit, et relue la pièce repart", async () => {
+    const serveur = simulerLeServeur({ ...RETOURNEE, "office.propositionDePiece": panne() });
+    monterLEcran(Route, { params });
+    await renvoyer();
+    await waitFor(() =>
+      expect(screen.queryByRole("alert")?.textContent).toContain(fr["pme.verif.jugementEchec"]),
+    );
+    expect((await renvoyer()).disabled).toBe(true);
+    await reessayerRelit(serveur, "office.propositionDePiece", A_VERIFIER);
+    await waitFor(async () => expect((await renvoyer()).disabled).toBe(false));
+  });
+});
+
 describe("les pièces liées", () => {
   const VIDE = fr["pme.piece.chaine.vide"];
   const ouvrirLeSuivi = async () =>

@@ -46,6 +46,8 @@ const OU = "components/malica/retour-du-cabinet";
 interface Geste {
   action: () => void;
   enCours: boolean;
+  /** Le geste attend autre chose que lui-même (le contrôle de la lecture) : il reste visible. */
+  eteint?: boolean;
 }
 
 /** Ce que dit le ⓘ de chaque sortie : son nom, puis ce qu'elle fait. */
@@ -111,18 +113,20 @@ export function CarteDuRetour({
   const enCours = Boolean(renvoyer?.enCours || garder?.enCours || supprimer?.enCours);
   const sansGeste = { action: () => undefined, enCours: false };
 
-  const bouton: Record<SortieDuRetour, { libelle: string; action: () => void; enCours?: boolean }> =
-    {
-      geste: { libelle: t(LIBELLE_DU_GESTE[retour.geste]), action: onGeste ?? sansGeste.action },
-      renvoyer: { libelle: t("pme.retour.renvoyer"), ...(renvoyer ?? sansGeste) },
-      reprendre_photo: {
-        libelle: t("pme.retour.geste.reprendre_photo"),
-        action: onReprendreLaPhoto,
-      },
-      repondre: { libelle: t("pme.retour.geste.repondre"), action: () => setReponseOuverte(true) },
-      garder: { libelle: t("pme.retour.garder"), ...(garder ?? sansGeste) },
-      supprimer: { libelle: t("pme.retour.supprimer"), action: () => setAConfirmer(true) },
-    };
+  const bouton: Record<
+    SortieDuRetour,
+    { libelle: string } & Pick<Geste, "action"> & Partial<Geste>
+  > = {
+    geste: { libelle: t(LIBELLE_DU_GESTE[retour.geste]), action: onGeste ?? sansGeste.action },
+    renvoyer: { libelle: t("pme.retour.renvoyer"), ...(renvoyer ?? sansGeste) },
+    reprendre_photo: {
+      libelle: t("pme.retour.geste.reprendre_photo"),
+      action: onReprendreLaPhoto,
+    },
+    repondre: { libelle: t("pme.retour.geste.repondre"), action: () => setReponseOuverte(true) },
+    garder: { libelle: t("pme.retour.garder"), ...(garder ?? sansGeste) },
+    supprimer: { libelle: t("pme.retour.supprimer"), action: () => setAConfirmer(true) },
+  };
 
   return (
     <div className="f-ret">
@@ -188,7 +192,7 @@ export function CarteDuRetour({
               key={s}
               type="button"
               className={i === 0 ? "pr" : s === "supprimer" ? "sup" : undefined}
-              disabled={enCours}
+              disabled={enCours || bouton[s].eteint}
               onClick={bouton[s].action}
             >
               {bouton[s].enCours ? t("common.loading") : bouton[s].libelle}

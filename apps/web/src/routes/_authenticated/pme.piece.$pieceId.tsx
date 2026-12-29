@@ -78,6 +78,7 @@ import {
   gestesSobres,
   retourDuCircuit,
   type DecisionDeLaPiece,
+  type JugementDeLaLecture,
 } from "@/lib/gestes-de-la-piece";
 import { RattacherUnDocument } from "@/components/malica/rattacher-un-document";
 import { EcranEnvoye } from "@/components/malica/envoye";
@@ -2517,6 +2518,19 @@ function PieceScreen() {
     else allerA("lecture");
   };
 
+  /** Où en est le contrôle : l'envoi l'attend, sur la décision comme sur la carte d'un retour. */
+  const jugement: JugementDeLaLecture = {
+    // Une pièce déjà engagée ne se vérifie plus : rien à redemander.
+    illisible: jugementIllisible && STATUTS_PRECISABLES.has(piece.status),
+    enCours: propositionServeur.isLoading,
+    titre: t("pme.verif.jugementEchec"),
+    reessayer: {
+      libelle: t("common.reessayer"),
+      action: () => void propositionServeur.refetch(),
+      eteint: propositionServeur.isFetching,
+    },
+  };
+
   /*
    * La carte du circuit (envoyer au propriétaire, la pièce reçue d'un siège, la transmettre). Des
    * cases à vérifier passent devant la TRANSMISSION, jamais devant l'envoi au propriétaire ni la
@@ -2531,17 +2545,7 @@ function PieceScreen() {
         ? t("pme.decision.tombeJuste")
         : undefined,
     ),
-    {
-      // Une pièce déjà engagée ne se vérifie plus : rien à redemander.
-      illisible: jugementIllisible && STATUTS_PRECISABLES.has(piece.status),
-      enCours: propositionServeur.isLoading,
-      titre: t("pme.verif.jugementEchec"),
-      reessayer: {
-        libelle: t("common.reessayer"),
-        action: () => void propositionServeur.refetch(),
-        eteint: propositionServeur.isFetching,
-      },
-    },
+    jugement,
   );
   const transmissionSeule = !auProprietaire && !(g.recu && g.statut);
   const decision: DecisionDeLaPiece =
@@ -2924,6 +2928,7 @@ function PieceScreen() {
           <CarteDuRetourDuCircuit
             g={g}
             retour={retourEnCours}
+            jugement={jugement}
             onGeste={() => faireLeGesteDuRetour(retourEnCours.geste)}
             onReprendreLaPhoto={reprendreLaPhoto}
             onVoirLeFait={() => allerA("suivi")}
