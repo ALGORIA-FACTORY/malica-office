@@ -59,9 +59,9 @@ function UneEtape({
       <div className="flex h-[60px] w-[96px] shrink-0 items-center justify-center overflow-hidden border border-border bg-muted">
         {url ? (
           <img src={url} alt="" className="h-full w-full object-cover" />
-        ) : (
+        ) : image.isSuccess ? (
           <span className={SECONDAIRE}>{t("tour.guides.absente")}</span>
-        )}
+        ) : null}
       </div>
       <div className="min-w-0 flex-1">
         <p className="text-[13px] font-medium">

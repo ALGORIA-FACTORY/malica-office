@@ -20,7 +20,7 @@ import { dateCourte } from "./donnees";
 export function ReglerLePaiement() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const reglage = useQuery({
     queryKey: ["tour-paiement"],
     queryFn: () => office().tour.reglagePaiement(),
@@ -114,14 +114,14 @@ export function ReglerLePaiement() {
         <button
           type="button"
           className={BOUTON}
-          disabled={regler.isPending || motif.trim() === ""}
+          disabled={regler.isPending || !reglage.isSuccess || !choisi || motif.trim() === ""}
           onClick={() => regler.mutate()}
         >
           {t("tour.enregistrer")}
         </button>
       </div>
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}
@@ -138,7 +138,7 @@ export function ReglerLePaiement() {
 export function ReglerLesCgv() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const cgv = useQuery({ queryKey: ["tour-cgv"], queryFn: () => office().tour.cgvEnVigueur() });
   const [version, setVersion] = useState("");
   const [url, setUrl] = useState("");
@@ -213,7 +213,7 @@ export function ReglerLesCgv() {
         </button>
       </div>
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}

@@ -6133,6 +6133,8 @@ export const fr = {
     "Un essai prolongé ne se raccourcit pas : il va jusqu'à son terme.",
   "refus.avantage.rien_a_arreter": "Aucune durée offerte à arrêter.",
   "refus.avantage.debut_passe": "Le premier jour est déjà passé.",
+  "refus.avantage.mois_passe":
+    "Ce mois est écoulé : choisissez le mois en cours ou un mois à venir.",
   "refus.avantage.fin_avant_debut": "La fin vient avant le début.",
   "refus.avantage.offre_plus_haute": "Son offre, {offre}, est déjà plus haute.",
   "refus.avantage.deja_cette_offre": "Déjà en {offre}.",
@@ -6174,10 +6176,15 @@ export const fr = {
   "tour.abonnement.annuel.offerts.borne": "Entre 0 et 11.",
   "tour.pannes": "Le journal des pannes",
   "tour.pannes.sous":
-    "Ce qui a échoué chez tous les utilisateurs, du plus récent : les pannes d'un dossier, et hors dossier les pannes d'écran, les plantages et les signalements. Rien ne s'efface : « Tout est réglé » masque ce qui précède pour ce dossier.",
+    "Ce qui a échoué chez tous les utilisateurs, du plus récent : les pannes d'un dossier, et hors dossier les pannes d'écran, les plantages et les signalements. Rien ne s'efface : « Tout est réglé » masque ce qui précède pour ce dossier, « Clore » retire la ligne traitée.",
   "tour.pannes.aucune": "Aucune panne à relire.",
   "tour.pannes.horsDossier": "hors dossier",
   "tour.pannes.regler": "Tout est réglé pour {societe}",
+  "tour.pannes.clore": "Clore",
+  "tour.pannes.effet.dossier":
+    "Toutes les pannes de {societe} jusqu'à maintenant quittent la liste. Elles restent en base.",
+  "tour.pannes.effet.signalement": "Cette ligne quitte la liste. Elle reste en base.",
+  "tour.pannes.plusAncien": "Pannes plus anciennes",
   "tour.pannes.source.dossier": "Panne",
   "tour.pannes.source.panne": "Panne d'écran",
   "tour.pannes.source.plantage": "Plantage",

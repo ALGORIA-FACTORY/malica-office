@@ -15,7 +15,7 @@ import type { EtatDeLAssistant, ReglageDeLAssistant } from "@malica/socle/ports/
 import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 
-import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
+import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour, montantTape } from "./commun";
 import { ENTIER, LaConsigne, LeReglageDesModeles, type Messages } from "./consigne-et-modeles";
 
 const MESSAGES: Messages<"tour.assistant"> = {
@@ -124,7 +124,7 @@ export function LeReglageDeLAssistant() {
 export function LePlafondDeLAssistant() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const etat = useQuery({ queryKey: ECRAN.cle, queryFn: ECRAN.lire });
   const enVigueur = etat.data?.plafond ?? null;
   const [plafond, setPlafond] = useState("");
@@ -137,9 +137,9 @@ export function LePlafondDeLAssistant() {
     setPeriode(enVigueur.periode);
   }, [enVigueur]);
 
-  const valide = /^\d+(\.\d{1,2})?$/.test(plafond.trim());
+  const lu = montantTape(plafond, 2);
   const regler = useMutation({
-    mutationFn: () => office().tour.reglerPlafondDeLAssistant(plafond.trim(), periode, motif),
+    mutationFn: () => office().tour.reglerPlafondDeLAssistant(lu ?? "", periode, motif),
     onSuccess: async () => {
       setRetour(t("tour.fait"));
       setMotif("");
@@ -192,7 +192,9 @@ export function LePlafondDeLAssistant() {
             <option value="jour">{t("tour.assistant.plafond.parJour")}</option>
           </select>
         </label>
-        {!valide ? <p className={ALERTE}>{t("tour.assistant.plafond.borne")}</p> : null}
+        {etat.isSuccess && lu === null ? (
+          <p className={ALERTE}>{t("tour.assistant.plafond.borne")}</p>
+        ) : null}
         <input
           value={motif}
           onChange={(e) => setMotif(e.target.value)}
@@ -203,14 +205,14 @@ export function LePlafondDeLAssistant() {
         <button
           type="button"
           className={BOUTON}
-          disabled={regler.isPending || motif.trim() === "" || !valide}
+          disabled={regler.isPending || !etat.isSuccess || motif.trim() === "" || lu === null}
           onClick={() => regler.mutate()}
         >
           {t("tour.enregistrer")}
         </button>
       </div>
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}
@@ -227,15 +229,16 @@ const CLE_RELECTURE = ["tour-assistant-relecture"];
 export function LaRelectureDeLAssistant() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const etat = useQuery({
     queryKey: CLE_RELECTURE,
     queryFn: () => office().tour.relectureDeLAssistant(),
   });
   const enVigueur = etat.data ?? null;
-  const [mode, setMode] = useState<"annoncer" | "retenir">("retenir");
-  const [sansTexte, setSansTexte] = useState<"marquer" | "retirer">("retirer");
-  const [web, setWeb] = useState<"active" | "coupee">("coupee");
+  // Rien n'est choisi d'avance : sans réglage en base, chaque choix se fait ici.
+  const [mode, setMode] = useState<"annoncer" | "retenir" | null>(null);
+  const [sansTexte, setSansTexte] = useState<"marquer" | "retirer" | null>(null);
+  const [web, setWeb] = useState<"active" | "coupee" | null>(null);
   const [motif, setMotif] = useState("");
 
   useEffect(() => {
@@ -246,7 +249,11 @@ export function LaRelectureDeLAssistant() {
   }, [enVigueur]);
 
   const regler = useMutation({
-    mutationFn: () => office().tour.reglerRelectureDeLAssistant(mode, sansTexte, web, motif),
+    mutationFn: (c: {
+      mode: "annoncer" | "retenir";
+      sansTexte: "marquer" | "retirer";
+      web: "active" | "coupee";
+    }) => office().tour.reglerRelectureDeLAssistant(c.mode, c.sansTexte, c.web, motif),
     onSuccess: async () => {
       setRetour(t("tour.fait"));
       setMotif("");
@@ -268,64 +275,82 @@ export function LaRelectureDeLAssistant() {
             motif: enVigueur.motif,
           })}
         </p>
-      ) : (
+      ) : etat.isPending ? (
+        <p className={TEXTE}>{t("common.loading")}</p>
+      ) : etat.isSuccess ? (
         <p className={ALERTE}>{t("tour.assistant.relecture.absente")}</p>
-      )}
-      <div className="mt-2 flex flex-col gap-2">
-        <label className={TEXTE}>
-          {t("tour.assistant.relecture.mode")}
-          <select
-            value={mode}
-            onChange={(e) => setMode(e.target.value === "annoncer" ? "annoncer" : "retenir")}
-            aria-label={t("tour.assistant.relecture.mode")}
-            className={`${CHAMP} mt-1 w-full`}
+      ) : null}
+      {etat.isSuccess ? (
+        <div className="mt-2 flex flex-col gap-2">
+          <label className={TEXTE}>
+            {t("tour.assistant.relecture.mode")}
+            <select
+              value={mode ?? ""}
+              onChange={(e) => setMode(e.target.value === "annoncer" ? "annoncer" : "retenir")}
+              aria-label={t("tour.assistant.relecture.mode")}
+              className={`${CHAMP} mt-1 w-full`}
+            >
+              {mode === null ? <option value="" disabled /> : null}
+              <option value="annoncer">{t("tour.assistant.relecture.annoncer")}</option>
+              <option value="retenir">{t("tour.assistant.relecture.retenir")}</option>
+            </select>
+          </label>
+          <label className={TEXTE}>
+            {t("tour.assistant.relecture.sansTexte")}
+            <select
+              value={sansTexte ?? ""}
+              onChange={(e) => setSansTexte(e.target.value === "marquer" ? "marquer" : "retirer")}
+              aria-label={t("tour.assistant.relecture.sansTexte")}
+              className={`${CHAMP} mt-1 w-full`}
+            >
+              {sansTexte === null ? <option value="" disabled /> : null}
+              <option value="marquer">{t("tour.assistant.relecture.marquer")}</option>
+              <option value="retirer">{t("tour.assistant.relecture.retirer")}</option>
+            </select>
+          </label>
+          <label className={TEXTE}>
+            {t("tour.assistant.relecture.web")}
+            <select
+              value={web ?? ""}
+              onChange={(e) => setWeb(e.target.value === "active" ? "active" : "coupee")}
+              aria-label={t("tour.assistant.relecture.web")}
+              className={`${CHAMP} mt-1 w-full`}
+            >
+              {web === null ? <option value="" disabled /> : null}
+              <option value="active">{t("tour.assistant.relecture.web.active")}</option>
+              <option value="coupee">{t("tour.assistant.relecture.web.coupee")}</option>
+            </select>
+          </label>
+          <input
+            value={motif}
+            onChange={(e) => setMotif(e.target.value)}
+            placeholder={t("common.motif")}
+            aria-label={t("common.motif")}
+            className={CHAMP}
+          />
+          <button
+            type="button"
+            className={BOUTON}
+            disabled={
+              regler.isPending ||
+              motif.trim() === "" ||
+              mode === null ||
+              sansTexte === null ||
+              web === null
+            }
+            onClick={() =>
+              mode !== null &&
+              sansTexte !== null &&
+              web !== null &&
+              regler.mutate({ mode, sansTexte, web })
+            }
           >
-            <option value="annoncer">{t("tour.assistant.relecture.annoncer")}</option>
-            <option value="retenir">{t("tour.assistant.relecture.retenir")}</option>
-          </select>
-        </label>
-        <label className={TEXTE}>
-          {t("tour.assistant.relecture.sansTexte")}
-          <select
-            value={sansTexte}
-            onChange={(e) => setSansTexte(e.target.value === "marquer" ? "marquer" : "retirer")}
-            aria-label={t("tour.assistant.relecture.sansTexte")}
-            className={`${CHAMP} mt-1 w-full`}
-          >
-            <option value="marquer">{t("tour.assistant.relecture.marquer")}</option>
-            <option value="retirer">{t("tour.assistant.relecture.retirer")}</option>
-          </select>
-        </label>
-        <label className={TEXTE}>
-          {t("tour.assistant.relecture.web")}
-          <select
-            value={web}
-            onChange={(e) => setWeb(e.target.value === "active" ? "active" : "coupee")}
-            aria-label={t("tour.assistant.relecture.web")}
-            className={`${CHAMP} mt-1 w-full`}
-          >
-            <option value="active">{t("tour.assistant.relecture.web.active")}</option>
-            <option value="coupee">{t("tour.assistant.relecture.web.coupee")}</option>
-          </select>
-        </label>
-        <input
-          value={motif}
-          onChange={(e) => setMotif(e.target.value)}
-          placeholder={t("common.motif")}
-          aria-label={t("common.motif")}
-          className={CHAMP}
-        />
-        <button
-          type="button"
-          className={BOUTON}
-          disabled={regler.isPending || motif.trim() === ""}
-          onClick={() => regler.mutate()}
-        >
-          {t("tour.enregistrer")}
-        </button>
-      </div>
+            {t("tour.enregistrer")}
+          </button>
+        </div>
+      ) : null}
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}

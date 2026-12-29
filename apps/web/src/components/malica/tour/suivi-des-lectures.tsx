@@ -22,7 +22,17 @@ import type {
 } from "@malica/socle/ports/repositories";
 
 import { ChoisirUneOrganisation } from "./choisir-une-organisation";
-import { BOUTON, CARTE, CHAMP, TEXTE, TITRE, dateLisible, ltr, useRetour } from "./commun";
+import {
+  BOUTON,
+  CARTE,
+  CHAMP,
+  TEXTE,
+  TITRE,
+  dateLisible,
+  ltr,
+  useRetour,
+  montantTape,
+} from "./commun";
 import { duree } from "./duree";
 import { BandeauDeChiffres, Marque, PuceDeFiltre, Squelette, Tableau, Vide } from "./ui";
 
@@ -182,7 +192,10 @@ function Parcours() {
       setRetour(null);
       setVu(null);
     },
-    onSuccess: setVu,
+    onSuccess: (p) => {
+      setVu(p);
+      setMotif("");
+    },
     onError: echec,
   });
   const prete = reference.trim().length >= 8 && motif.trim() !== "" && !consulter.isPending;
@@ -401,9 +414,8 @@ const MESURES: Record<string, MessageKey> = {
 const enPourCent = (part: number) => String(Math.round(part * 1_000_000) / 10_000);
 /** Un pour cent saisi (« 99,5 »), rendu en part décimale exacte ; `null` si ce n'est pas un nombre. */
 function enPart(saisi: string): string | null {
-  const s = saisi.trim().replace(",", ".");
-  if (!/^\d{1,3}(\.\d{1,4})?$/.test(s) || Number(s) > 100) return null;
-  return (Number(s) / 100).toFixed(6);
+  const lu = montantTape(saisi, 4);
+  return lu === null || Number(lu) > 100 ? null : (Number(lu) / 100).toFixed(6);
 }
 
 function Seuils() {
@@ -455,7 +467,7 @@ function SeuilsDe({ organisation }: { organisation: string }) {
     onError: echec,
     onSettled: () => seuils.refetch(),
   });
-  if (!seuils.data) return <Squelette lignes={3} />;
+  if (!seuils.data) return seuils.isPending ? <Squelette lignes={3} /> : null;
   return (
     <form
       className={CARTE}

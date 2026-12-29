@@ -104,6 +104,8 @@ function LesPmeDeLaTour() {
   );
   const fermer = useCallback(() => changer({ pme: undefined }), [changer]);
   const n = new Intl.NumberFormat(locale);
+  // Une liste jamais lue ne se compte pas : ni zéro, ni « aucune ».
+  const echoue = clients.isError && !clients.data;
 
   return (
     <div data-tour-pme className={cn("space-y-6", choisies.length > 0 && "pb-20")}>
@@ -115,16 +117,18 @@ function LesPmeDeLaTour() {
         </p>
       ) : null}
 
-      <BandeauDeChiffres
-        chiffres={FILTRES_PME.map((f) => ({
-          cle: f,
-          libelle: t(LIBELLE_DU_FILTRE[f]),
-          valeur: clients.isPending ? "—" : n.format(comptes[f]),
-          ton: f === "impayes" ? "stop" : f === "au_quota" ? "warn" : undefined,
-          actif: filtre === f,
-          onClick: () => changer({ filtre: f === "tous" || filtre === f ? undefined : f }),
-        }))}
-      />
+      {echoue ? null : (
+        <BandeauDeChiffres
+          chiffres={FILTRES_PME.map((f) => ({
+            cle: f,
+            libelle: t(LIBELLE_DU_FILTRE[f]),
+            valeur: clients.isPending ? "—" : n.format(comptes[f]),
+            ton: f === "impayes" ? "stop" : f === "au_quota" ? "warn" : undefined,
+            actif: filtre === f,
+            onClick: () => changer({ filtre: f === "tous" || filtre === f ? undefined : f }),
+          }))}
+        />
+      )}
 
       <div>
         <BarreCollante
@@ -173,7 +177,7 @@ function LesPmeDeLaTour() {
         <div className="pt-2">
           {clients.isPending ? (
             <Squelette />
-          ) : toutes.length === 0 ? (
+          ) : echoue ? null : toutes.length === 0 ? (
             <Vide titre={t("tour.pme.vide.titre")} texte={t("tour.pme.vide.texte")} />
           ) : lignes.length === 0 ? (
             <Vide titre={t("tour.filtre.rien.titre")} texte={t("tour.filtre.rien.texte")} />

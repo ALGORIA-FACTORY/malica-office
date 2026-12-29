@@ -36,6 +36,7 @@ import type {
   PlafondPropre,
   PlafondsDeVerification,
   PmeDeLaTour,
+  RepereDeLaTour,
   QualiteDeLAssistant,
   ReglageDUneIaDeSecours,
   RequisitionDeLaTour,
@@ -44,6 +45,7 @@ import type {
   SeuilDeLecture,
   SocieteArchiveeDeLaTour,
 } from "@malica/socle/ports/repositories";
+import { saisieDecimale } from "@malica/socle/saisie-decimale";
 
 import type { Requete } from "../db.ts";
 import { secretsPoses } from "../paiement/prestataires.ts";
@@ -86,7 +88,11 @@ const Id = z.string().uuid();
 const Motif = z.string().trim().min(1);
 const Mois = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const Jour = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-const Montant = z.string().regex(/^\d{1,12}(\.\d{1,3})?$/);
+/** Un montant tapé (« 1 500,5 ») : la règle de saisie du Socle, puis ce que la porte admet. */
+const Montant = z
+  .string()
+  .transform((texte) => saisieDecimale(texte) ?? texte)
+  .pipe(z.string().regex(/^\d{1,12}(\.\d{1,3})?$/));
 /** Un taux de TVA : une fraction décimale de 0 à 1, six décimales au plus (`numeric(9,6)`). */
 const Taux = z.string().regex(/^(0(\.\d{1,6})?|1(\.0{1,6})?)$/);
 /** Un texte libre court (référence légale, motif) ; son vide est refusé par la porte, par une clé nommée. */
@@ -163,6 +169,13 @@ const DemandeDeRequisition = z.object({
   motif: Motif,
   closeLe: Jour,
 });
+
+/** La dernière ligne lue d'une liste : son instant, à la microseconde, et son identifiant. */
+const Repere = z.object({ le: z.string().datetime({ offset: true }), id: Id }).nullable();
+const TailleDePage = z.number().int().min(1).max(200);
+/** Un instant de la base en ISO 8601, à la microseconde : une date JavaScript s'arrête à la milliseconde. */
+const instantExact = (colonne: string) =>
+  `to_char(${colonne} at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 
 export const tour = {
   /**
@@ -317,11 +330,18 @@ export const tour = {
    * 2026 : « sur la tour uniquement »). Deux sources : les pannes consignées dans un dossier
    * (`audit.journal_client`), après la dernière marque « tout est réglé » de ce dossier, et
    * les traces hors dossier (`app.signalements` : panne, plantage, signalement d'une
-   * personne). La base ne les rend qu'à l'opérateur (RLS, `app.is_platform()`).
+   * personne) que la tour n'a pas closes. La base ne les rend qu'à l'opérateur (RLS,
+   * `app.is_platform()`). `avant` : la dernière ligne lue, d'où la page suivante reprend.
    */
-  async pannes(db: Requete): Promise<PanneDeLaTour[]> {
-    const { rows } = await db.query<Omit<PanneDeLaTour, "at"> & { at: Date }>(
-      `select x.source, x.id, x.tenant_id, x.societe, x.ou, x.message, x.version, x.plateforme, x.at
+  async pannes(
+    db: Requete,
+    avant: RepereDeLaTour | null = null,
+    limite = 200,
+  ): Promise<PanneDeLaTour[]> {
+    const repere = saisie(Repere, avant);
+    const { rows } = await db.query<PanneDeLaTour>(
+      `select x.source, x.id, x.tenant_id, x.societe, x.ou, x.message, x.version, x.plateforme,
+              ${instantExact("x.at")} as at
          from (select 'dossier'::text as source, j.id, j.tenant_id, o.name as societe, j.ou,
                       j.message, j.version, j.plateforme, j.at
                  from public.journal_client_v j
@@ -332,12 +352,24 @@ export const tour = {
                select s.origine, s.id, s.tenant_id, o.name, coalesce(s.ou, 'inconnu'),
                       s.message, s.version_client, s.appareil, s.cree_le
                  from app.signalements s
-                 left join identity.organizations o on o.id = s.tenant_id) x
+                 left join identity.organizations o on o.id = s.tenant_id
+                where not exists (select 1 from app.signalements_reglements r
+                                   where r.signalement_id = s.id)) x
         where (select app.is_platform())
-        order by x.at desc, x.id
-        limit 200`,
+          and ($1::timestamptz is null or (x.at, x.id) < ($1::timestamptz, $2::uuid))
+        order by x.at desc, x.id desc
+        limit $3::int`,
+      [repere?.le ?? null, repere?.id ?? null, saisie(TailleDePage, limite)],
     );
-    return rows.map((r) => ({ ...r, at: r.at.toISOString() }));
+    return rows;
+  },
+
+  /** Clore un signalement ou une panne hors dossier : une marque datée (R7), rien n'est effacé. */
+  async cloreLeSignalement(db: Requete, id: string): Promise<{ le: string }> {
+    const { rows } = await db.query<{ le: Date }>(`select plateforme.signalement_clore($1) as le`, [
+      saisie(Id, id),
+    ]);
+    return { le: rows[0]!.le.toISOString() };
   },
 
   /** « Tout est réglé » sur le journal d'un dossier, depuis la tour : une marque datée (R7). */
@@ -605,7 +637,7 @@ export const tour = {
   ) {
     const { rows } = await db.query<{ r: { facture_id: string; numero: string } }>(
       `select plateforme.virement_encaisser($1, $2::numeric, $3::date, $4) as r`,
-      [releveId, montant, le, reference],
+      [saisie(Id, releveId), saisie(Montant, montant), saisie(Jour, le), reference],
     );
     return rows[0]!.r;
   },
@@ -1490,17 +1522,22 @@ export const tour = {
   /** Le journal d'audit de la tour : les trois journaux de la plateforme, lus ensemble, du plus récent. */
   async journal(
     db: Requete,
-    avant: string | null,
+    avant: RepereDeLaTour | null,
     limite: number,
     prefixe: string | null,
   ): Promise<LigneDuJournalDeLaTour[]> {
+    const repere = saisie(Repere, avant);
     const { rows } = await db.query<LigneDuJournalDeLaTour>(
-      `select le, source, action, par_email, par_nom, objet, motif, detail
-         from plateforme.journal_lire($1::timestamptz, $2::int, $3::text)`,
+      `select ${instantExact("j.le")} as le, j.id, j.source, j.action, j.par_email, j.par_nom,
+              j.objet, j.motif, j.detail
+         from plateforme.journal_lire($1::timestamptz, $2::int, $3::text, $4::uuid)
+              with ordinality j
+        order by j.ordinality`,
       [
-        avant === null ? null : saisie(z.string().datetime({ offset: true }), avant),
-        saisie(z.number().int().min(1).max(200), limite),
+        repere?.le ?? null,
+        saisie(TailleDePage, limite),
         prefixe === null ? null : saisie(z.string().trim().max(80), prefixe),
+        repere?.id ?? null,
       ],
     );
     return rows;

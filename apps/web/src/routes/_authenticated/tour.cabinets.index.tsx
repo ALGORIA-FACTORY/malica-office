@@ -49,6 +49,8 @@ function LesCabinets() {
   const n = new Intl.NumberFormat(locale);
   const somme = (f: (c: (typeof tous)[number]) => number) => tous.reduce((s, c) => s + f(c), 0);
   const vide = clients.isPending ? "—" : null;
+  // Une liste jamais lue ne se compte pas : ni zéro, ni « aucun ».
+  const echoue = clients.isError && !clients.data;
 
   return (
     <div data-tour-cabinets className="space-y-6">
@@ -60,37 +62,39 @@ function LesCabinets() {
         </p>
       ) : null}
 
-      <BandeauDeChiffres
-        chiffres={[
-          {
-            cle: "cabinets",
-            libelle: t("tour.menu.cabinets"),
-            valeur: vide ?? n.format(tous.length),
-          },
-          {
-            cle: "pme",
-            libelle: t("tour.kpi.pme"),
-            valeur: vide ?? n.format(somme((c) => c.pme.length)),
-          },
-          {
-            cle: "actifs",
-            libelle: t("tour.kpi.actifs"),
-            valeur: vide ?? n.format(somme((c) => c.actifs)),
-          },
-          {
-            cle: "mois",
-            libelle: t("tour.kpi.transmisMois"),
-            valeur: vide ?? n.format(somme((c) => c.transmisMois)),
-          },
-          {
-            cle: "impayes",
-            libelle: t("tour.filtre.impayes"),
-            valeur:
-              vide ?? n.format(tous.filter((c) => etatDuCabinet(c.cabinet) === "impaye").length),
-            ton: "stop",
-          },
-        ]}
-      />
+      {echoue ? null : (
+        <BandeauDeChiffres
+          chiffres={[
+            {
+              cle: "cabinets",
+              libelle: t("tour.menu.cabinets"),
+              valeur: vide ?? n.format(tous.length),
+            },
+            {
+              cle: "pme",
+              libelle: t("tour.kpi.pme"),
+              valeur: vide ?? n.format(somme((c) => c.pme.length)),
+            },
+            {
+              cle: "actifs",
+              libelle: t("tour.kpi.actifs"),
+              valeur: vide ?? n.format(somme((c) => c.actifs)),
+            },
+            {
+              cle: "mois",
+              libelle: t("tour.kpi.transmisMois"),
+              valeur: vide ?? n.format(somme((c) => c.transmisMois)),
+            },
+            {
+              cle: "impayes",
+              libelle: t("tour.filtre.impayes"),
+              valeur:
+                vide ?? n.format(tous.filter((c) => etatDuCabinet(c.cabinet) === "impaye").length),
+              ton: "stop",
+            },
+          ]}
+        />
+      )}
 
       <div>
         <BarreCollante
@@ -101,7 +105,7 @@ function LesCabinets() {
         <div className="pt-2">
           {clients.isPending ? (
             <Squelette />
-          ) : tous.length === 0 ? (
+          ) : echoue ? null : tous.length === 0 ? (
             <Vide titre={t("tour.cabinets.vide.titre")} texte={t("tour.cabinets.vide.texte")} />
           ) : lignes.length === 0 ? (
             <Vide titre={t("tour.filtre.rien.titre")} texte={t("tour.filtre.rien.texte")} />

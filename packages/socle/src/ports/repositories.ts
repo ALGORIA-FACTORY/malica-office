@@ -7197,13 +7197,20 @@ export interface AccesTotalEnVigueur {
   operateur: boolean;
 }
 
+/** La dernière ligne lue d'une liste de la tour, d'où la page suivante reprend : son instant et son identifiant. */
+export interface RepereDeLaTour {
+  le: string;
+  id: string;
+}
+
 /**
  * Une ligne du journal d'audit de la tour (TOU-10) : les gestes de la plateforme (`tour`), les gestes sur une
  * licence (`licence`) et les actes sans tenant (`plateforme`), lus ensemble, du plus récent. En lecture seule.
  */
 export interface LigneDuJournalDeLaTour {
-  /** L'instant, ISO 8601. */
+  /** L'instant, ISO 8601, à la microseconde : la page suivante reprend exactement là. */
   le: string;
+  id: string;
   source: "tour" | "licence" | "plateforme";
   action: string;
   par_email: string | null;
@@ -7745,13 +7752,16 @@ export interface PanneDeLaTour {
   version: string | null;
   /** La plateforme ou l'appareil. */
   plateforme: string | null;
+  /** L'instant, ISO 8601, à la microseconde : la page suivante reprend exactement là. */
   at: string;
 }
 
 export interface TourRepository {
   suisJePlateforme(): Promise<boolean>;
-  /** Le journal des pannes de tous les utilisateurs, du plus récent (200 au plus). */
-  pannes(): Promise<PanneDeLaTour[]>;
+  /** Le journal des pannes de tous les utilisateurs, du plus récent : `avant`, la dernière ligne lue. */
+  pannes(avant?: RepereDeLaTour | null, limite?: number): Promise<PanneDeLaTour[]>;
+  /** Clore un signalement ou une panne hors dossier : une marque datée, rien n'est effacé. */
+  cloreLeSignalement(id: string): Promise<{ le: string }>;
   /** « Tout est réglé » sur le journal d'un dossier : une marque datée, rien n'est effacé. */
   reglerLesPannes(tenantId: string): Promise<{ le: string }>;
   /** Tous les cabinets et toutes les PME, avec ou sans cabinet : des compteurs et des états. */
@@ -7881,9 +7891,9 @@ export interface TourRepository {
   designerEmetteur(organisationId: string, valideDes: string, motif: string): Promise<unknown>;
   /** Les comptes qui ont l'accès total à toutes les organisations (plateforme, lecture). */
   accesTotal(): Promise<AccesTotalEnVigueur[]>;
-  /** Le journal d'audit de la tour, du plus récent : `avant` (ISO) pour la page suivante, `prefixe` pour filtrer. */
+  /** Le journal d'audit de la tour, du plus récent : `avant`, la dernière ligne lue ; `prefixe` pour filtrer. */
   journal(
-    avant: string | null,
+    avant: RepereDeLaTour | null,
     limite: number,
     prefixe: string | null,
   ): Promise<LigneDuJournalDeLaTour[]>;

@@ -19,6 +19,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 import { useGesteUnique } from "@/hooks/use-geste-unique";
+import { useNomDeLaPeriode } from "@/hooks/use-nom-de-la-piece";
 import { useTelechargerLaFacture } from "@/hooks/use-telecharger-la-facture";
 import { useI18n, type MessageKey } from "@/i18n";
 import { jourOuInstant, montant, montantEtDevise } from "@/lib/lisible";
@@ -30,7 +31,17 @@ import type {
   SaisieDesFactures,
 } from "@malica/socle/ports/repositories";
 
-import { ALERTE, BOUTON, CARTE, CHAMP, SECONDAIRE, TEXTE, TITRE, useRetour } from "./commun";
+import {
+  ALERTE,
+  BOUTON,
+  CARTE,
+  CHAMP,
+  SECONDAIRE,
+  TEXTE,
+  TITRE,
+  useRetour,
+  montantTape,
+} from "./commun";
 
 const VIDE: SaisieDesFactures = {
   serie: "",
@@ -265,7 +276,7 @@ export function ReglerLesFactures() {
         ) : null}
       </div>
       {retour ? (
-        <p className={classe} role={role} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}
@@ -293,7 +304,8 @@ interface DemandeAvoir {
 
 export function LesFacturesEmises() {
   const { t, locale } = useI18n();
-  const { retour, setRetour, echec } = useRetour();
+  const qc = useQueryClient();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const emises = useQuery({
     queryKey: ["tour-factures-emises"],
     queryFn: () => office().tour.facturesEmises(),
@@ -304,16 +316,17 @@ export function LesFacturesEmises() {
 
   const emettre = useMutation({
     mutationFn: (d: DemandeAvoir) => {
-      const ht = d.montant.trim() === "" ? null : Number(d.montant.replace(",", "."));
+      const ht = d.montant.trim() === "" ? null : Number(montantTape(d.montant, 3));
       return office().tour.emettreAvoir(d.facture.facture_id, d.raison.trim(), ht);
     },
-    onSuccess: (r) => {
+    onSuccess: async (r) => {
       setAvoir(null);
       setRetour(
         r.en_attente
           ? t("tour.factures.avoir.attente")
           : t("tour.factures.avoir.emis", { numero: r.numero ?? "" }),
       );
+      await qc.invalidateQueries({ queryKey: ["tour-factures-emises"] });
     },
     onError: echec,
   });
@@ -334,6 +347,9 @@ export function LesFacturesEmises() {
   });
 
   const factures = emises.data ?? [];
+  // Vide, l'avoir porte sur tout le reste ; écrit et illisible, il ne part pas.
+  const montantIllisible =
+    avoir !== null && avoir.montant.trim() !== "" && montantTape(avoir.montant, 3) === null;
   return (
     <div className={CARTE}>
       <h2 className={TITRE}>{t("tour.factures.emises")}</h2>
@@ -381,7 +397,10 @@ export function LesFacturesEmises() {
                   type="button"
                   className={SECONDAIRE}
                   disabled={renvoyer.isPending}
-                  onClick={() => setRenvoi({ facture: f, motif: "" })}
+                  onClick={() => {
+                    setRenvoi({ facture: f, motif: "" });
+                    setRetour(null);
+                  }}
                 >
                   {t("tour.factures.renvoyer")}
                 </button>
@@ -391,7 +410,10 @@ export function LesFacturesEmises() {
                   type="button"
                   className={SECONDAIRE}
                   disabled={emettre.isPending}
-                  onClick={() => setAvoir({ facture: f, raison: "", montant: "" })}
+                  onClick={() => {
+                    setAvoir({ facture: f, raison: "", montant: "" });
+                    setRetour(null);
+                  }}
                 >
                   {t("tour.factures.avoir")}
                 </button>
@@ -451,13 +473,14 @@ export function LesFacturesEmises() {
             onChange={(ev) => setAvoir({ ...avoir, montant: ev.target.value })}
             placeholder={t("tour.factures.avoir.montant")}
             aria-label={t("tour.factures.avoir.montant")}
+            aria-invalid={montantIllisible}
             className={CHAMP}
           />
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               className={BOUTON}
-              disabled={emettre.isPending || avoir.raison.trim() === ""}
+              disabled={emettre.isPending || avoir.raison.trim() === "" || montantIllisible}
               onClick={() => emettre.mutate(avoir)}
             >
               {t("tour.factures.avoir")}
@@ -474,7 +497,7 @@ export function LesFacturesEmises() {
         </div>
       ) : null}
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}
@@ -495,7 +518,7 @@ export function LesFacturesEmises() {
 export function LesSoldesCrediteurs() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const soldes = useQuery({
     queryKey: ["tour-soldes-crediteurs"],
     queryFn: () => office().tour.soldesCrediteurs(),
@@ -517,6 +540,18 @@ export function LesSoldesCrediteurs() {
     },
     onError: echec,
   });
+  const phrase = retour ? (
+    <p className={classe} role={role}>
+      {retour}
+    </p>
+  ) : null;
+  /** Une ligne s'ouvre toujours vide : rien ne passe d'un client à l'autre. */
+  const ouvrir = (cle: string | null) => {
+    setOuvert(cle);
+    setReference("");
+    setMotif("");
+    setRetour(null);
+  };
   const lignes = soldes.data ?? [];
   return (
     <div className={CARTE} data-soldes-crediteurs>
@@ -559,7 +594,7 @@ export function LesSoldesCrediteurs() {
                   type="button"
                   className={BOUTON}
                   aria-expanded={ouvert === cle}
-                  onClick={() => setOuvert(ouvert === cle ? null : cle)}
+                  onClick={() => ouvrir(ouvert === cle ? null : cle)}
                 >
                   {t("tour.soldes.rembourser")}
                 </button>
@@ -591,17 +626,14 @@ export function LesSoldesCrediteurs() {
                   >
                     {t("tour.soldes.inscrire")}
                   </button>
+                  {phrase}
                 </div>
               ) : null}
             </li>
           );
         })}
       </ul>
-      {retour ? (
-        <p className={TEXTE} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      {ouvert === null ? phrase : null}
     </div>
   );
 }
@@ -614,7 +646,8 @@ export function LesSoldesCrediteurs() {
 export function LesRelevesAEncaisser() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const nomDeLaPeriode = useNomDeLaPeriode();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const releves = useQuery({
     queryKey: ["tour-releves"],
     queryFn: () => office().tour.relevesAEncaisser(),
@@ -624,8 +657,8 @@ export function LesRelevesAEncaisser() {
   const [le, setLe] = useState("");
   const [reference, setReference] = useState("");
   const encaisser = useMutation({
-    mutationFn: (releveId: string) =>
-      office().tour.encaisserVirement(releveId, montantRecu.trim(), le, reference.trim()),
+    mutationFn: (v: { releveId: string; montant: string }) =>
+      office().tour.encaisserVirement(v.releveId, v.montant, le, reference.trim()),
     onSuccess: async (r) => {
       setRetour(t("tour.releves.fait", { numero: r.numero }));
       setOuvert(null);
@@ -639,9 +672,23 @@ export function LesRelevesAEncaisser() {
     },
     onError: echec,
   });
+  const phrase = retour ? (
+    <p className={classe} role={role}>
+      {retour}
+    </p>
+  ) : null;
+  /** Une ligne s'ouvre toujours vide : rien ne passe d'un relevé à l'autre. */
+  const ouvrir = (releveId: string | null) => {
+    setOuvert(releveId);
+    setMontantRecu("");
+    setLe("");
+    setReference("");
+    setRetour(null);
+  };
   const jour = (iso: string) =>
     jourOuInstant(iso, locale, { day: "2-digit", month: "2-digit", year: "numeric" });
   const aujourdHui = new Date().toISOString().slice(0, 10);
+  const montantLu = montantTape(montantRecu, 3);
   const lignes = releves.data ?? [];
   return (
     <div className={CARTE} data-releves>
@@ -660,7 +707,7 @@ export function LesRelevesAEncaisser() {
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                 <span className="min-w-[200px] flex-1">
                   <span className="block text-foreground">
-                    {r.cabinet} · <span className="num">{r.periode.slice(0, 7)}</span>
+                    {r.cabinet} · <span>{nomDeLaPeriode(r.periode.slice(0, 7))}</span>
                   </span>
                   <span
                     className={`${TEXTE} block ${suspendu ? "text-signal-stop" : bloque ? "text-signal-warn" : ""}`}
@@ -680,7 +727,7 @@ export function LesRelevesAEncaisser() {
                   type="button"
                   className={BOUTON}
                   aria-expanded={ouvert === r.releve_id}
-                  onClick={() => setOuvert(ouvert === r.releve_id ? null : r.releve_id)}
+                  onClick={() => ouvrir(ouvert === r.releve_id ? null : r.releve_id)}
                 >
                   {t("tour.releves.virement")}
                 </button>
@@ -720,25 +767,25 @@ export function LesRelevesAEncaisser() {
                     className={BOUTON}
                     disabled={
                       encaisser.isPending ||
-                      !/^\d+([.,]\d+)?$/.test(montantRecu.trim()) ||
+                      montantLu === null ||
                       le === "" ||
                       reference.trim() === ""
                     }
-                    onClick={() => encaisser.mutate(r.releve_id)}
+                    onClick={() =>
+                      montantLu !== null &&
+                      encaisser.mutate({ releveId: r.releve_id, montant: montantLu })
+                    }
                   >
                     {t("tour.releves.encaisser")}
                   </button>
+                  {phrase}
                 </div>
               ) : null}
             </li>
           );
         })}
       </ul>
-      {retour ? (
-        <p className={TEXTE} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      {ouvert === null ? phrase : null}
     </div>
   );
 }

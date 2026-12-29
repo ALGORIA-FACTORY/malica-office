@@ -214,6 +214,7 @@ function Gerer({ pme, licence }: { pme: PmeDeLaTour; licence: string }) {
   });
 
   const choisir = (g: Geste) => {
+    if (g !== geste) setMotif("");
     setGeste(g);
     setRetour(null);
   };
@@ -325,7 +326,7 @@ function Gerer({ pme, licence }: { pme: PmeDeLaTour; licence: string }) {
           <p role="status" className="text-[12px] text-muted-foreground">
             {t("common.loading")}
           </p>
-        ) : (historique.data ?? []).length === 0 ? (
+        ) : historique.isSuccess && historique.data.length === 0 ? (
           <p className="text-[12px] text-muted-foreground">{t("tour.historique.vide")}</p>
         ) : (
           <ol className="divide-y divide-border border-y border-border">

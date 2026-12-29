@@ -68,7 +68,7 @@ function UneFonction({
 }) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const [motif, setMotif] = useState("");
 
   const allumee = etat?.actif === true;
@@ -130,7 +130,7 @@ function UneFonction({
         </div>
       </div>
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}

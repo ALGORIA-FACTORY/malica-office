@@ -53,7 +53,8 @@ export function DesignerLEmetteur() {
   });
 
   const e = emetteur.data;
-  const candidates = (trouvees.data ?? []).filter(
+  // Tant que l'émetteur en vigueur n'est pas lu, aucun autre ne se propose.
+  const candidates = (emetteur.isSuccess ? (trouvees.data ?? []) : []).filter(
     (o) => !e || o.organisation_id !== e.organisation_id,
   );
   return (
@@ -70,7 +71,11 @@ export function DesignerLEmetteur() {
                   )
                 : "—",
             })
-          : t("tour.emetteur.aucun")}
+          : emetteur.isPending
+            ? t("common.loading")
+            : emetteur.isSuccess
+              ? t("tour.emetteur.aucun")
+              : null}
       </p>
       <div className="mt-2 flex flex-col gap-2">
         <input
@@ -138,7 +143,7 @@ export function DesignerLEmetteur() {
         ) : null}
       </div>
       {retour ? (
-        <p className={classe} role={role} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}

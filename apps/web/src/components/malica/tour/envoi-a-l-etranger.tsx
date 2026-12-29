@@ -121,9 +121,9 @@ export function LEnvoiPourTous() {
       <p className={TEXTE}>{t("tour.envoi.aide")}</p>
       {niveau ? (
         <ChoisirLeNiveau niveau={niveau} choisir={setChoix} libelle={t("tour.envoi.tous")} />
-      ) : (
+      ) : envois.isPending ? (
         <Squelette lignes={2} />
-      )}
+      ) : null}
       {change ? (
         <form
           className="flex flex-wrap items-end gap-3"
@@ -184,7 +184,14 @@ export function LesEnvoisPropres() {
           if (prete) regler.mutate(organisation);
         }}
       >
-        <ChoisirUneOrganisation choisie={organisation} choisir={setOrganisation} />
+        <ChoisirUneOrganisation
+          choisie={organisation}
+          choisir={(o) => {
+            setOrganisation(o);
+            setMotif("");
+            setRetour(null);
+          }}
+        />
         {organisation ? (
           <>
             <ChoisirLeNiveau niveau={niveau} choisir={setNiveau} libelle={organisation.nom} />

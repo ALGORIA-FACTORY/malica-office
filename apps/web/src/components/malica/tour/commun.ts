@@ -12,6 +12,9 @@ import { useState } from "react";
 
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { saisieDecimale } from "@malica/socle/saisie-decimale";
+
+import { nombreDeDecimales } from "./fiscalite-lisible";
 
 export const OU = "components/malica/tour";
 export const CHAMP = "h-[38px] min-w-0 flex-1 border border-border bg-background px-2 text-[13px]";
@@ -72,6 +75,15 @@ export function dateLisible(iso: string, avecHeure = false): string {
     hour12: false,
   }).format(new Date(iso));
   return (avecHeure ? f : f.slice(0, 10)).replace(",", "");
+}
+
+/**
+ * Un montant tapé dans la tour (« 1 500,5 »), au point de la base : la règle de saisie du Socle, bornée aux
+ * décimales que la porte admet. `null` s'il ne se lit pas : le geste reste fermé, rien n'est deviné.
+ */
+export function montantTape(texte: string, decimales: number): string | null {
+  const lu = saisieDecimale(texte);
+  return lu !== null && nombreDeDecimales(lu) <= decimales ? lu : null;
 }
 
 /** Un fragment de gauche à droite dans une phrase écrite de droite à gauche : une date, un montant, un taux. */

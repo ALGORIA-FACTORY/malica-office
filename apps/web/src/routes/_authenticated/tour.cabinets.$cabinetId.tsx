@@ -24,6 +24,7 @@ import {
   Squelette,
   Vide,
 } from "@/components/malica/tour/ui";
+import { useNomDeLaPeriode } from "@/hooks/use-nom-de-la-piece";
 import { useI18n } from "@/i18n";
 import { cabinetsEtLeursPme, etatDuCabinet, offresEnUneLigne } from "@/lib/clients-de-la-tour";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
@@ -216,6 +217,7 @@ type Fiche = NonNullable<ReturnType<typeof cabinetsEtLeursPme>[number]>;
 /** Les PME du cabinet et ses factures consolidées. */
 function Abonnements({ fiche }: { fiche: Fiche }) {
   const { t, locale } = useI18n();
+  const nomDeLaPeriode = useNomDeLaPeriode();
   const navigate = Route.useNavigate();
   const factures = useQuery({
     queryKey: ["cab-abo-factures", fiche.cabinet.id],
@@ -264,8 +266,9 @@ function Abonnements({ fiche }: { fiche: Fiche }) {
               >
                 <span className="min-w-0">
                   <span className="num block truncate text-[13px] font-medium">{f.numero}</span>
-                  <span className="num block text-[11px] text-muted-foreground">
-                    {f.periode.slice(0, 7)} · {t("tour.cabinet.societes", { n: f.organisations })}
+                  <span className="block text-[11px] text-muted-foreground">
+                    {nomDeLaPeriode(f.periode.slice(0, 7))} ·{" "}
+                    {t("tour.cabinet.societes", { n: f.organisations })}
                   </span>
                 </span>
                 <span className="num hidden text-[12px] text-muted-foreground sm:block">

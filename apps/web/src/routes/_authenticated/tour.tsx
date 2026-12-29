@@ -10,7 +10,7 @@
  * La garde est celle de la base : `tour.suisJePlateforme` lit
  * `app.is_platform()`, la route RPC refuse tout dépôt `tour` à qui n'est pas
  * opérateur, et chaque lecture porte en plus le prédicat de plateforme. À un
- * autre compte, l'écran dit que la tour est réservée, et ne montre rien.
+ * autre compte, l'écran dit que la tour est réservée, et ne montre rien ; une panne n'est pas ce refus.
  */
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, Outlet, redirect, useRouterState } from "@tanstack/react-router";
@@ -25,6 +25,7 @@ import { entreeActive, MENU, type EntreeDuMenu } from "@/components/malica/tour/
 import { FOCUS, Squelette } from "@/components/malica/tour/ui";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n } from "@/i18n";
+import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 
@@ -50,6 +51,28 @@ function LaTour() {
     return (
       <main className="w-full px-4 py-8 sm:px-6 lg:px-9 lg:py-12">
         <Squelette lignes={4} />
+      </main>
+    );
+  }
+  // Une vérification qui échoue n'est pas un refus : elle se dit, et se reprend.
+  if (plateforme.isError) {
+    return (
+      <main data-tour-en-echec className="mx-auto max-w-xl px-4 py-16 text-center">
+        <h1 className="text-[20px] font-semibold">{t("tour.titre")}</h1>
+        <p role="alert" className="mt-2 text-[13px] text-etat-stop">
+          {texteDeLErreur(plateforme.error, "routes/_authenticated/tour", t("common.error"))}
+        </p>
+        <button
+          type="button"
+          disabled={plateforme.isFetching}
+          onClick={() => void plateforme.refetch()}
+          className={cn(
+            "mt-8 inline-flex h-11 items-center border border-border px-4 text-[13px] hover:bg-accent disabled:opacity-40",
+            FOCUS,
+          )}
+        >
+          {t("common.reessayer")}
+        </button>
       </main>
     );
   }

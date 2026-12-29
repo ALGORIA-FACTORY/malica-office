@@ -127,6 +127,20 @@ export function LesLicences() {
   const date = (iso: string) =>
     ltr(jourOuInstant(iso, locale, { day: "2-digit", month: "2-digit", year: "numeric" }));
 
+  const phrase = retour ? (
+    <p className={classe} role={role}>
+      {retour}
+    </p>
+  ) : null;
+  /** Un geste s'ouvre toujours vide : rien ne passe d'une ligne à l'autre. */
+  const ouvrir = (g: Geste | null) => {
+    setOuvert(g);
+    setMotif("");
+    setSociete("");
+    setJusquAu("");
+    setRetour(null);
+  };
+
   /** Le bouton d'un geste, puis, ouvert, son effet en une ligne et sa confirmation motivée. */
   const bouton = (g: Geste) => (
     <button
@@ -134,10 +148,7 @@ export function LesLicences() {
       type="button"
       className={`${SECONDAIRE} min-h-11`}
       aria-expanded={ouvert !== null && cleDe(ouvert) === cleDe(g)}
-      onClick={() => {
-        setOuvert(ouvert && cleDe(ouvert) === cleDe(g) ? null : g);
-        setRetour(null);
-      }}
+      onClick={() => ouvrir(ouvert && cleDe(ouvert) === cleDe(g) ? null : g)}
     >
       {t(LIBELLE[g.quoi])}
     </button>
@@ -191,14 +202,11 @@ export function LesLicences() {
           >
             {t("tour.licences.confirmer")}
           </button>
-          <button
-            type="button"
-            className={`${SECONDAIRE} min-h-11`}
-            onClick={() => setOuvert(null)}
-          >
+          <button type="button" className={`${SECONDAIRE} min-h-11`} onClick={() => ouvrir(null)}>
             {t("common.cancel")}
           </button>
         </span>
+        {phrase}
       </div>
     );
   };
@@ -317,11 +325,7 @@ export function LesLicences() {
           );
         })}
       </ul>
-      {retour ? (
-        <p className={classe} role={role} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      {ouvert === null ? phrase : null}
     </div>
   );
 }

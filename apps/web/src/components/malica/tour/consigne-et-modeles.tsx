@@ -88,7 +88,7 @@ export function LaConsigne<R>({
 }) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const etat = useQuery({ queryKey: cle, queryFn: lire });
   const enVigueur = etat.data?.consignes[0] ?? null;
   const [texte, setTexte] = useState("");
@@ -133,7 +133,9 @@ export function LaConsigne<R>({
         aria-label={t(messages["consigne"])}
         className="w-full border border-border bg-background p-2 font-mono text-[12.5px] leading-[1.5]"
       />
-      {!assezLongue ? <p className={ALERTE}>{t(messages["consigne.borne"])}</p> : null}
+      {etat.isSuccess && !assezLongue ? (
+        <p className={ALERTE}>{t(messages["consigne.borne"])}</p>
+      ) : null}
       <div className="flex flex-col gap-2">
         <input
           value={motif}
@@ -147,6 +149,7 @@ export function LaConsigne<R>({
           className={BOUTON}
           disabled={
             publier.isPending ||
+            !etat.isSuccess ||
             motif.trim() === "" ||
             !assezLongue ||
             texte.trim() === enVigueur?.texte.trim()
@@ -157,7 +160,7 @@ export function LaConsigne<R>({
         </button>
       </div>
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}
@@ -194,7 +197,7 @@ export function LeReglageDesModeles<R extends ReglageLu, K extends string>({
 }) {
   const { t } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const etat = useQuery({ queryKey: cle, queryFn: lire });
   const [s, setS] = useState<Saisie<K> | null>(null);
   const [motif, setMotif] = useState("");
@@ -310,7 +313,7 @@ export function LeReglageDesModeles<R extends ReglageLu, K extends string>({
         </button>
       </div>
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}

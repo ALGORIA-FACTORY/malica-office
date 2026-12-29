@@ -206,6 +206,72 @@ describe("une panne laisse une trace en base", { skip: !BASE_CONFIGUREE }, () =>
     );
   });
 
+  it("un signalement se clôt depuis la tour sans s'effacer, et une seule fois", async () => {
+    const [signale] = await admin(async (p) => {
+      const { rows } = await p.query<{ id: string }>(
+        `insert into app.signalements (user_id, version_client, message, origine)
+         values ($1, '0', $2, 'personne') returning id`,
+        [u.id, `${marque}-signalement`],
+      );
+      return rows;
+    });
+    const vus = async () => ((await tour("pannes")) as Panne[]).map((p) => p.id);
+    assert.ok((await vus()).includes(signale!.id));
+
+    // À l'opérateur seul, par la tour comme par la porte de la base.
+    await assert.rejects(() => rpc("tour", "cloreLeSignalement", signale!.id));
+    await assert.rejects(
+      () =>
+        sousIdentite(u.id, (db) =>
+          db.query(`select plateforme.signalement_clore($1)`, [signale!.id]),
+        ),
+      /refus\.reserve\.plateforme/,
+    );
+
+    const premiere = await tour("cloreLeSignalement", signale!.id);
+    assert.ok(!(await vus()).includes(signale!.id), "clos, il quitte la liste");
+    assert.deepEqual(await tour("cloreLeSignalement", signale!.id), premiere);
+    await assert.rejects(() => tour("cloreLeSignalement", org), /refus\.introuvable/);
+
+    const marques = await admin(async (p) => {
+      const { rows } = await p.query<{ acteur: string; present: boolean }>(
+        `select r.acteur, true as present from app.signalements_reglements r
+           join app.signalements s on s.id = r.signalement_id where s.id = $1`,
+        [signale!.id],
+      );
+      await assert.rejects(
+        () =>
+          p.query(`delete from app.signalements_reglements where signalement_id = $1`, [
+            signale!.id,
+          ]),
+        "la marque ne s'efface pas",
+      );
+      return rows;
+    });
+    assert.deepEqual(marques, [{ acteur: operateur.id, present: true }]);
+  });
+
+  it("le journal des pannes se lit page après page, sans rien cacher", async () => {
+    await admin((p) =>
+      p.query(
+        `insert into app.signalements (user_id, version_client, message, origine, cree_le)
+         select $1, '0', $2, 'panne', timestamptz '2020-01-01 00:00:00Z' from generate_series(1, 205)`,
+        [u.id, `${marque}-page`],
+      ),
+    );
+    type Ligne = Panne & { at: string };
+    const lus: Ligne[] = [];
+    let page = (await tour("pannes")) as Ligne[];
+    while (page.length > 0) {
+      const deja = new Set(lus.map((p) => p.id));
+      assert.ok(!page.some((p) => deja.has(p.id)), "aucune ligne ne revient");
+      lus.push(...page);
+      const { at: le, id } = page.at(-1)!;
+      page = (await tour("pannes", { le, id }, 50)) as Ligne[];
+    }
+    assert.equal(lus.filter((p) => p.message === `${marque}-page`).length, 205);
+  });
+
   it("on ne règle pas le journal d'un autre dossier", async () => {
     const autre = await admin(async (p) => {
       const { rows } = await p.query<{ id: string }>(

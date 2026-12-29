@@ -68,7 +68,8 @@ export function LaLectureDesZones() {
           </li>
         ))}
       </ul>
-      <BrancherUnFournisseur fournisseurs={etat.data?.fournisseurs ?? []} />
+      {/* Un code connu se préremplit : sans la liste lue, on écraserait un réglage sans le voir. */}
+      {etat.data ? <BrancherUnFournisseur fournisseurs={etat.data.fournisseurs} /> : null}
       <h3 className="pt-2 text-[13px] font-semibold">{t("tour.zones.pannes")}</h3>
       {etat.data && etat.data.pannes.length === 0 ? (
         <p className={TEXTE}>{t("tour.zones.aucunePanne")}</p>
@@ -121,7 +122,7 @@ function UnMaillon({
 function BrancherUnFournisseur({ fournisseurs }: { fournisseurs: readonly FournisseurIa[] }) {
   const { t } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const [code, setCode] = useState("");
   const [protocole, setProtocole] = useState<FournisseurIa["protocole"]>("openai");
   const [url, setUrl] = useState("");
@@ -266,7 +267,7 @@ function BrancherUnFournisseur({ fournisseurs }: { fournisseurs: readonly Fourni
         </button>
       </div>
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}
