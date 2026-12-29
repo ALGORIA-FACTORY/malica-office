@@ -3266,6 +3266,19 @@ export interface OfficeRepository {
   tvaADeclarer(tenantId: string, periode: string): Promise<TvaADeclarer>;
   /** Les déclarations de TVA déposées d'une société, toutes versions, de la plus récente. */
   declarationsDeTva(tenantId: string): Promise<DeclarationDeTva[]>;
+  /** Les années où la société déduit au prorata, parmi celle-ci et la précédente. */
+  anneesAuProrata(tenantId: string, annee: number): Promise<AnneeAuProrata[]>;
+  /** Le prorata définitif d'une année civile et ce qu'il change ; confirmé, le calcul retenu. */
+  prorataDeLAnnee(
+    tenantId: string,
+    annee: number,
+    reponses: ReponsesDuProrata,
+    locale: string,
+  ): Promise<ProrataDeLAnnee>;
+  /** La comptabilité confirme : l'écriture de janvier, et le prorata provisoire de l'année nouvelle. */
+  confirmerLeProrata(tenantId: string, annee: number, c: ConfirmationDuProrata): Promise<void>;
+  /** L'écriture inverse de la régularisation : l'année redevient à confirmer. */
+  annulerLeProrata(tenantId: string, annee: number): Promise<void>;
   /** Les pièces parties au cabinet sans qu'on sache quand. Voir `extraitsTransmis`. */
   transmisesSansDate(tenantId: string): Promise<number>;
 }
@@ -4525,6 +4538,103 @@ export interface TvaADeclarer {
   manquantes?: PieceHorsDuCalcul[];
   /** Les écritures sans pièce du mois ; absentes d'un serveur d'avant. */
   sansPiece?: TvaSansPiece[];
+}
+
+/** Une année où la société déduit au prorata ; `prorata` nul : le définitif n'est pas confirmé. */
+export interface AnneeAuProrata {
+  annee: number;
+  prorata: string | null;
+}
+
+/** Une classe de recettes du prorata, au référentiel. */
+export interface RecetteDuProrata {
+  code: string;
+  libelle: string;
+  /** La TVA n'est pas exigée, mais elle compte : il faut dire à quel taux. */
+  tvaNonExigee: boolean;
+}
+
+/** Ce que la comptabilité dit des recettes que les livres ne classent pas, par `cle`. */
+export type ReponsesDuProrata = Record<string, { recette?: string; taux?: string }>;
+
+/** La TVA supportée au prorata, par taux, par prorata provisoire, charges et biens à part. */
+export type AchatsAuProrata = {
+  /** Biens amortissables ; sinon, charges. */
+  biens: boolean;
+  provisoire: string;
+  code: string;
+  supportee: string;
+  deduite: string;
+  /** Nuls tant que le prorata définitif n'est pas connu. */
+  due: string | null;
+  ecart: string | null;
+  /** Un bien ne se régularise qu'au-delà du seuil de la loi. */
+  regularisable: boolean | null;
+};
+
+export interface LigneDuProrata {
+  compte: string;
+  code: string | null;
+  biens: boolean;
+  debit: string;
+  credit: string;
+}
+
+/** Le prorata de TVA d'une année civile (CTVA art. 9), calculé par la base. */
+export interface ProrataDeLAnnee {
+  annee: number;
+  devise: string;
+  decimales: number;
+  /** Les prorata que la fiche a portés dans l'année. */
+  provisoires: string[];
+  recettes: Array<{
+    cle: string;
+    code: string | null;
+    compte: string | null;
+    libelle: string | null;
+    ht: string;
+    tva: string;
+    /** La comptabilité répond, ou peut changer la réponse. */
+    demandee: boolean;
+    aDire: boolean;
+    recette: string | null;
+    taux: string | null;
+    tvaNonExigee: string | null;
+    numerateur: string | null;
+    denominateur: string | null;
+  }>;
+  /** Combien de recettes attendent une réponse ; sans elles, aucun pourcentage. */
+  aDire: number;
+  numerateur: string | null;
+  denominateur: string | null;
+  prorata: string | null;
+  /** En points : au-delà, un bien amortissable se régularise. */
+  seuil: string;
+  achats: AchatsAuProrata[];
+  /** La TVA que ce calcul laisse de côté, et pourquoi. */
+  aPart: Array<{ raison: "en_entier" | "sans_taux"; ecritures: number; tva: string }>;
+  /** Les ventes de l'année que personne n'a encore inscrites. */
+  ventesNonInscrites: number;
+  /** Le premier jour du mois où la régularisation se porte. */
+  regularisation: string;
+  lignes: LigneDuProrata[];
+  confirme: { le: string; ecritureId: string | null } | null;
+  /** Le mois de la régularisation est arrivé. */
+  ouvert: boolean;
+  classes: RecetteDuProrata[];
+  /** Les codes de taxe et leurs mots ; `positif` : un taux au-dessus de zéro. */
+  codes: Array<{ code: string; libelle: string; positif: boolean }>;
+}
+
+export interface ConfirmationDuProrata {
+  reponses: ReponsesDuProrata;
+  /** Ce que l'écran a montré : la base le recalcule, et refuse s'il a changé. */
+  prorata: string;
+  achats: AchatsAuProrata[];
+  charges: boolean;
+  biens: boolean;
+  /** Le définitif devient le provisoire de l'année nouvelle, sur la fiche. */
+  reporter: boolean;
 }
 
 /** La case « Prendre dans la déclaration » d'une pièce. */

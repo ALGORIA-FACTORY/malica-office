@@ -4045,6 +4045,11 @@ export const fr = {
     "L’écriture de cet avoir est déjà inscrite : retournez-la d’abord (contre-passation), puis qualifiez le timbre.",
   "refus.timbre.qualification_immuable":
     "Une qualification du timbre ne se modifie pas : qualifiez à nouveau, la plus récente fait foi.",
+  "refus.prorata.deja":
+    "Le prorata de cette année est déjà confirmé. Annulez sa régularisation pour le refaire.",
+  "refus.prorata.trop_tot": "Le prorata de l'année se confirme à partir du {date}.",
+  "refus.prorata.a_dire":
+    "Classez d'abord toutes les recettes : le prorata n'est pas encore connu.",
   "refus.vehicule.saisie":
     "Le choix du véhicule n’est pas reconnu : rechargez la page et choisissez à nouveau.",
   "refus.vehicule.droits":
@@ -5156,6 +5161,64 @@ export const fr = {
   "cab.dos.conformite.vide": "Aucune obligation échue ces quarante-cinq derniers jours.",
   "cab.dos.echeances.titre": "Échéances · 30 jours",
   "cab.dos.echeances.vide": "Aucune échéance dans les trente jours.",
+  "cab.prorata.titre": "Prorata de TVA {annee}",
+  "cab.prorata.aConfirmer": "À confirmer",
+  "cab.prorata.enCours": "Année en cours",
+  "cab.prorata.lede": "Malica calcule. Rien ne change sans votre confirmation.",
+  "cab.prorata.provisoire": "Appliqué dans l'année",
+  "cab.prorata.definitif": "Définitif",
+  "cab.prorata.recettes": "Recettes de l'année",
+  "cab.prorata.recettes.regle":
+    "Recettes soumises à la TVA, taxe comprise, divisées par toutes les recettes (Code de la TVA, art. 9).",
+  "cab.prorata.recettes.soumises": "Recettes soumises à la TVA",
+  "cab.prorata.recettes.toutes": "Toutes les recettes",
+  "cab.prorata.recettes.vide": "Aucune recette inscrite cette année.",
+  "cab.prorata.recette.sansTaux": "Compte {compte}, sans taux de TVA",
+  "cab.prorata.recette.classer": "Nature de cette recette",
+  "cab.prorata.recette.choisir": "Choisir",
+  "cab.prorata.recette.taux": "Taux de TVA de ces ventes en Tunisie",
+  "cab.prorata.aDire": "{count} montants à classer avant le calcul.",
+  "cab.prorata.aDire#one": "{count} montant à classer avant le calcul.",
+  "cab.prorata.aDire#other": "{count} montants à classer avant le calcul.",
+  "cab.prorata.nonInscrites": "{count} ventes de l'année ne sont pas encore inscrites.",
+  "cab.prorata.nonInscrites#one": "{count} vente de l'année n'est pas encore inscrite.",
+  "cab.prorata.nonInscrites#other": "{count} ventes de l'année ne sont pas encore inscrites.",
+  "cab.prorata.achats": "TVA des achats",
+  "cab.prorata.biens": "Biens amortissables",
+  "cab.prorata.charges": "Charges",
+  "cab.prorata.groupe": "{nature} · {taux} · prorata {prorata} %",
+  "cab.prorata.supportee": "TVA payée",
+  "cab.prorata.deduite": "Déjà déduite",
+  "cab.prorata.due": "À déduire au prorata définitif",
+  "cab.prorata.ecart.plus": "À déduire en plus",
+  "cab.prorata.ecart.moins": "À reverser",
+  "cab.prorata.ecart.nul": "Différence",
+  "cab.prorata.biens.sousSeuil": "Écart de {seuil} points ou moins : rien à régulariser.",
+  "cab.prorata.biens.regle": "La loi régularise ces biens quand l'écart dépasse {seuil} points.",
+  "cab.prorata.charges.regle": "L'article 9 ne parle pas des charges : à vous de décider.",
+  "cab.prorata.enEntier":
+    "{count} écritures ont déduit toute leur TVA ({montant}) : laissées à part.",
+  "cab.prorata.enEntier#one":
+    "{count} écriture a déduit toute sa TVA ({montant}) : laissée à part.",
+  "cab.prorata.enEntier#other":
+    "{count} écritures ont déduit toute leur TVA ({montant}) : laissées à part.",
+  "cab.prorata.sansTaux":
+    "{count} écritures n'ont pas de taux de TVA ({montant}) : laissées à part.",
+  "cab.prorata.sansTaux#one":
+    "{count} écriture n'a pas de taux de TVA ({montant}) : laissée à part.",
+  "cab.prorata.sansTaux#other":
+    "{count} écritures n'ont pas de taux de TVA ({montant}) : laissées à part.",
+  "cab.prorata.regulariser.biens": "Régulariser les biens amortissables",
+  "cab.prorata.regulariser.charges": "Régulariser les charges",
+  "cab.prorata.reporter": "Appliquer {prorata} % aux achats de {annee}",
+  "cab.prorata.ecriture": "Écriture de {mois}",
+  "cab.prorata.rien": "Aucune écriture à inscrire.",
+  "cab.prorata.confirmer": "Confirmer le prorata",
+  "cab.prorata.confirmeLe": "Confirmé le {date}.",
+  "cab.prorata.annuler": "Annuler la régularisation",
+  "cab.prorata.annulerNote":
+    "Malica inscrit l'écriture inverse. Le prorata de la fiche ne change pas.",
+  "cab.prorata.tropTot": "À confirmer à partir du {date}.",
   "cab.dos.tva.titre": "TVA mois par mois",
   "cab.dos.tva.vide": "Aucune déclaration de TVA au calendrier de ce dossier.",
   "cab.dos.tva.avant": "Avant le {date}",
