@@ -37,13 +37,14 @@ import { useImperativeHandle, useRef, useState, type Ref } from "react";
 
 import { COMMERCE } from "@/capabilities/coque";
 import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
+import { LienDInvitation } from "@/components/malica/lien-d-invitation";
 import { usePme } from "@/components/malica/pme-context";
 import { usePrix } from "@/hooks/use-decimales";
 import { usePrixEnPlus } from "@/hooks/use-prix-en-plus";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { office } from "@/verticals/malica-office/composition";
-import type { Invitation } from "@malica/socle/ports/repositories";
+import type { Invitation, InvitationEnvoyee } from "@malica/socle/ports/repositories";
 
 const OU = "components/malica/inviter-dans-mon-dossier";
 
@@ -111,7 +112,7 @@ export function InviterDansMonDossier({
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("utilisateur");
   const [erreur, setErreur] = useState<string | null>(null);
-  const [envoyee, setEnvoyee] = useState<string | null>(null);
+  const [emise, setEmise] = useState<InvitationEnvoyee | null>(null);
   const [annulee, setAnnulee] = useState<string | null>(null);
   const carte = useRef<HTMLDivElement>(null);
   const adresse = useRef<HTMLInputElement>(null);
@@ -144,14 +145,14 @@ export function InviterDansMonDossier({
     onSuccess: async (r) => {
       setErreur(null);
       setAnnulee(null);
-      setEnvoyee(r.email);
+      setEmise(r);
       setEmail("");
       await qc.invalidateQueries({ queryKey: ["invitations-du-dossier", cible] });
       await qc.invalidateQueries({ queryKey: ["forfait-sieges"] });
       await qc.invalidateQueries({ queryKey: ["mon-forfait"] });
     },
     onError: (e: unknown) => {
-      setEnvoyee(null);
+      setEmise(null);
       setErreur(texteDeLErreur(e, OU, t("common.error")));
     },
   });
@@ -267,10 +268,18 @@ export function InviterDansMonDossier({
        * un mot laisse croire qu'on a mal cliqué, et on la renvoie trois fois.
        */}
       {erreur ? <p className="warn">{erreur}</p> : null}
-      {envoyee ? (
+      {/* « Envoyée » ne se dit que si le courriel est parti ; sinon, le lien se transmet. */}
+      {emise?.courriel === "envoye" ? (
         <p className="ok" aria-live="polite">
-          {t("pme.membres.envoyee", { email: envoyee })}
+          {t("pme.membres.envoyee", { email: emise.email })}
         </p>
+      ) : emise ? (
+        <>
+          <p className="warn" aria-live="polite">
+            {t("pme.inviterCompta.nonPartie", { email: emise.email })}
+          </p>
+          <LienDInvitation key={emise.jeton} emis={emise} className="btn btn-sec" />
+        </>
       ) : null}
 
       <LectureEnEchec lectures={[invitations]} ou={OU} surface="societe" />

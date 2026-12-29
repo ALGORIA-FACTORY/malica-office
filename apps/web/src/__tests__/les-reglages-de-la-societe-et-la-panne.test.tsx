@@ -125,6 +125,39 @@ describe("une invitation en attente", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  const inviterQuelquUn = async (courriel: string) => {
+    serveur.repond({
+      "collab.invitations": [],
+      "facturation.inviterSiege": (email: string) => ({
+        id: "inv-4",
+        email,
+        courriel,
+        jeton: "jeton-d-essai",
+        lien: "https://essai.local/invitation#jeton-d-essai",
+      }),
+    });
+    monter(<InviterDansMonDossier occupes={null} />);
+    fireEvent.change(await screen.findByRole("textbox"), { target: { value: "sami@essai.local" } });
+    fireEvent.click(screen.getByRole("button", { name: fr["pme.inviter.envoyer"] }));
+    await waitFor(() => expect(serveur.demandes("facturation.inviterSiege")).toHaveLength(1));
+  };
+
+  it("se dit envoyée quand le courriel est parti", async () => {
+    await inviterQuelquUn("envoye");
+    expect(await screen.findByText("Invitation envoyée à sami@essai.local.")).toBeTruthy();
+  });
+
+  it("dont le courriel n'est pas parti le dit, et donne son lien à copier", async () => {
+    await inviterQuelquUn("echec");
+    expect(
+      await screen.findByRole("button", { name: fr["pme.inviterCompta.copier"] }),
+    ).toBeTruthy();
+    expect(screen.queryByText("Invitation envoyée à sami@essai.local.")).toBeNull();
+    expect(
+      screen.getByText(fr["pme.inviterCompta.nonPartie"].replace("{email}", "sami@essai.local")),
+    ).toBeTruthy();
+  });
+
   it("n'est plus listée une fois annulée ou expirée", async () => {
     serveur.repond({
       "collab.invitations": [
