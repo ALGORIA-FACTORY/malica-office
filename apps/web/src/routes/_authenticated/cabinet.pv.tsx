@@ -19,8 +19,10 @@ import { useEffect, useState } from "react";
 
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { ConfirmerUnGeste } from "@/components/malica/confirmer-un-geste";
+import { ecrireDossierCourant } from "@/components/malica/dossier-courant";
 import { EnteteDesLivres } from "@/components/malica/entete-des-livres";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { MalicaNote } from "@/components/malica/office-ui";
 import {
   EtatDuLivre,
@@ -87,7 +89,7 @@ function CabinetPv() {
 
   const [selection, setSelection] = useState<string | null>(null);
   const [nouveau, setNouveau] = useState(false);
-  const { dossier } = useDossierDesLivres();
+  const { dossier, lecture: clients } = useDossierDesLivres();
   const [form, setForm] = useState({
     clientTenantId: "",
     at: jourLocal(new Date()),
@@ -96,16 +98,17 @@ function CabinetPv() {
   const [message, setMessage] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
 
-  const clients = useQuery({
-    queryKey: ["cab-clients", org.id],
-    queryFn: () => office().supervision.listClients(org.id),
-  });
   const pvs = useQuery({
     queryKey: ["cab-pv", org.id],
     queryFn: () => office().collab.pvList(org.id),
   });
 
   const pv = (pvs.data ?? []).find((p) => p.id === selection) ?? null;
+  // La page suit le client de l'en-tête : liste, compteurs et état vide ne parlent que de lui.
+  const lus = pvs.data !== undefined && clients.data !== undefined;
+  const duClient = lus
+    ? pvs.data.filter((p) => dossier === null || p.clientTenantId === dossier.id)
+    : [];
 
   const nomDe = (id: string | null) =>
     id ? ((clients.data ?? []).find((c) => c.tenantId === id)?.name ?? "") : "";
@@ -156,6 +159,9 @@ function CabinetPv() {
       setMessage(null);
       setForm((f) => ({ ...f, presents: "" }));
       setNouveau(false);
+      // Rédigé pour un autre client que celui de l'en-tête : la page le suit, pour qu'il s'y retrouve.
+      const redige = clients.data?.find((c) => c.tenantId === form.clientTenantId);
+      if (redige) ecrireDossierCourant({ id: redige.tenantId, name: redige.name });
       await rafraichir();
       setSelection(id);
       if (resultat.ok) return;
@@ -205,18 +211,17 @@ function CabinetPv() {
     <MalicaNote kicker={t("cab.pv.panel.kicker")}>
       {pv?.redigeParMalica
         ? t("cab.pv.panel.doc")
-        : t("cab.pv.panel", { count: pvs.data?.length ?? 0 })}
+        : lus
+          ? t("cab.pv.panel", { count: duClient.length })
+          : null}
     </MalicaNote>,
-    [pvs.data?.length, pv?.redigeParMalica, locale],
+    [lus, duClient.length, pv?.redigeParMalica, locale],
   );
 
   const enCours =
     creer.isPending || rerediger.isPending || envoyer.isPending || enregistrer.isPending;
-  // Une liste illisible n'est pas une liste vide : la panne se dit.
-  const panne = pvs.error ?? clients.error;
-
   // L'accusé du client, pour chaque PV envoyé (le même cache que le document ouvert).
-  const envoyes = (pvs.data ?? []).filter((p) => p.statut === "envoye");
+  const envoyes = duClient.filter((p) => p.statut === "envoye");
   const accuses = useQueries({
     queries: envoyes.map((p) => ({
       queryKey: ["pv-receptions", p.id],
@@ -230,9 +235,8 @@ function CabinetPv() {
       : recu.get(p.id)?.length
         ? { ton: "ok", mot: t("cab.pv.accuse.recu") }
         : { ton: "am", mot: t("cab.pv.accuse.attente") };
-  const tous = pvs.data ?? [];
   const nbRecus = envoyes.filter((p) => (recu.get(p.id)?.length ?? 0) > 0).length;
-  const accusesLus = accuses.every((q) => q.isSuccess);
+  const accusesLus = lus && accuses.every((q) => q.isSuccess);
 
   return (
     <div className="cb-page">
@@ -243,7 +247,7 @@ function CabinetPv() {
             className="cb-bouton"
             data-plein=""
             onClick={() => {
-              setForm((f) => ({ ...f, clientTenantId: f.clientTenantId || dossier?.id || "" }));
+              setForm((f) => ({ ...f, clientTenantId: dossier?.id ?? "" }));
               setNouveau(true);
             }}
           >
@@ -259,15 +263,11 @@ function CabinetPv() {
           {erreur}
         </p>
       ) : null}
-      {panne ? (
-        <p role="alert" className="text-[13px] text-signal-stop">
-          {texteDeLErreur(panne, "routes/_authenticated/cabinet.pv", t("common.error"))}
-        </p>
-      ) : null}
+      <LectureEnEchec lectures={[clients, pvs]} ou="routes/_authenticated/cabinet.pv" />
 
       <TuilesDuLivre
         tuiles={[
-          { cle: "pv", intitule: t("cab.pv.kpi.total"), valeur: pvs.isSuccess ? tous.length : "—" },
+          { cle: "pv", intitule: t("cab.pv.kpi.total"), valeur: lus ? duClient.length : "—" },
           {
             cle: "attente",
             intitule: t("cab.pv.kpi.attente"),
@@ -283,17 +283,17 @@ function CabinetPv() {
           {
             cle: "brouillons",
             intitule: t("cab.pv.kpi.brouillons"),
-            valeur: pvs.isSuccess ? tous.length - envoyes.length : "—",
+            valeur: lus ? duClient.length - envoyes.length : "—",
           },
         ]}
       />
 
-      {pvs.isPending ? (
+      {pvs.isPending || clients.isPending ? (
         <p role="status" className="text-[13px] text-muted-foreground">
           {t("common.loading")}
         </p>
-      ) : pvs.isError ? null : tous.length === 0 ? (
-        <p className="cb-vide">{t("cab.pv.empty")}</p>
+      ) : !lus ? null : duClient.length === 0 ? (
+        <p className="cb-vide">{t(dossier ? "cab.pv.vide.client" : "cab.pv.empty")}</p>
       ) : (
         <TableauDuLivre
           legende={t("cab.pv.liste.titre")}
@@ -303,7 +303,7 @@ function CabinetPv() {
             { titre: t("cab.pv.client"), largeur: "160px" },
             { titre: t("cab.pv.col.accuse"), largeur: "160px", fin: true },
           ]}
-          lignes={tous.map((row) => {
+          lignes={duClient.map((row) => {
             const etat = etatDe(row);
             return {
               cle: row.id,

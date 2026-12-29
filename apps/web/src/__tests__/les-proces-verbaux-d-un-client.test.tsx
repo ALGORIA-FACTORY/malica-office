@@ -98,6 +98,39 @@ const confirmation = async () => {
 const tuile = (intitule: string) =>
   screen.getByText(intitule, { selector: ".cb-livre-tuile span" }).parentElement!.textContent;
 
+describe("les procès-verbaux du client choisi", () => {
+  it("la liste et les compteurs portent sur lui seul", async () => {
+    ouvrir();
+    expect(await screen.findByText("Réunion atlas")).toBeTruthy();
+    expect(screen.queryByText("Réunion badia")).toBeNull();
+    expect(tuile("PV")).toBe("PV2");
+    await choisir("Badia");
+    expect(await screen.findByText("Réunion badia")).toBeTruthy();
+    expect(screen.queryByText("Réunion atlas")).toBeNull();
+    expect(tuile("PV")).toBe("PV1");
+  });
+
+  it("sans procès-verbal pour lui, la page le dit", async () => {
+    ouvrir();
+    await choisir("Cirta");
+    expect(await screen.findByText("Aucun procès-verbal pour ce client.")).toBeTruthy();
+  });
+
+  it("la liste des clients en échec se dit et se relit, sans liste vide", async () => {
+    serveur.tombe("supervision.listClients");
+    ouvrir();
+    await laPanneSeDitEtSeRelit("supervision.listClients");
+    expect(screen.queryByText(/^Aucun/)).toBeNull();
+  });
+
+  it("la liste des procès-verbaux en échec se dit et se relit", async () => {
+    serveur.tombe("collab.pvList");
+    ouvrir();
+    await laPanneSeDitEtSeRelit("collab.pvList");
+    expect(screen.queryByText(/^Aucun/)).toBeNull();
+  });
+});
+
 describe("envoyer un procès-verbal", () => {
   it("le premier clic n'envoie rien : la fenêtre nomme le client ; annuler ne change rien", async () => {
     ouvrir();
@@ -215,5 +248,20 @@ describe("rédiger un procès-verbal", () => {
       .demandes("malica.redigerLePv")
       .map(([envoi]) => (envoi as { pvId: string }).pvId);
     expect(second).toBe(premier);
+  });
+
+  it("se propose pour le client affiché, même après un changement de client", async () => {
+    ouvrir();
+    await screen.findByText("Réunion atlas");
+    const clientPropose = async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Nouveau PV" }));
+      const fenetre = await screen.findByRole("dialog");
+      const choix = within(fenetre).getByRole<HTMLSelectElement>("combobox").value;
+      fireEvent.click(within(fenetre).getByRole("button", { name: "Fermer" }));
+      return choix;
+    };
+    expect(await clientPropose()).toBe("a");
+    await choisir("Badia");
+    expect(await clientPropose()).toBe("b");
   });
 });
