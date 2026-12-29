@@ -9,12 +9,13 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 
 import { CasesDeLaLigne, ChoixDeFamille } from "@/components/malica/choix-de-famille";
 import { EcritureDUneLigne, tvaInscriteAvec } from "@/components/malica/ecriture-d-une-ligne";
 import { FacturesACocher } from "@/components/malica/factures-a-cocher";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import {
   LignesDeLEcriture,
   nomDeLaFacture,
@@ -141,6 +142,7 @@ export function FenetreDUneLigne({
   vue,
   passe,
   contexte,
+  lectures,
   motifsDuDelettrage,
   nomDuMotif,
   erreur,
@@ -151,6 +153,8 @@ export function FenetreDUneLigne({
   vue: LigneARapprocher;
   passe: PasseDeLaLigne;
   contexte: ContexteDuReleve;
+  /** Ce que l'écran a lu du passé de la ligne : une panne se dit ici aussi. */
+  lectures: ComponentProps<typeof LectureEnEchec>["lectures"];
   motifsDuDelettrage: readonly RejetMotif[];
   /** Le nom d'un motif du journal, ceux d'avant compris. */
   nomDuMotif: (id: string) => string | undefined;
@@ -310,6 +314,7 @@ export function FenetreDUneLigne({
 
   const saisie = () => {
     if (seRelit && relue.isPending) return chargement;
+    if (seRelit && relue.isError) return <div className="cb-saisie-pied">{autreGeste}</div>;
     if (!ecriture)
       return (
         <>
@@ -577,6 +582,10 @@ export function FenetreDUneLigne({
       onFermer={onFermer}
     >
       <div className="flex flex-col gap-4">
+        <LectureEnEchec
+          lectures={[relue, plan, codesDeTaxe, lettrees, ...(ouverte ? [] : lectures)]}
+          ou="components/malica/fenetre-d-une-ligne"
+        />
         {saSaisie ? saisie() : ouverte ? reponseALire() : terminee()}
         {!saSaisie && passe.journal.length > 0 ? (
           <>

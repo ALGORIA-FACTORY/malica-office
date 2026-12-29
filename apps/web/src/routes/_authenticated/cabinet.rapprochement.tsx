@@ -18,6 +18,7 @@ import { useMalicaPanel } from "@/components/malica/cabinet-context";
 import { EnteteDesLivres } from "@/components/malica/entete-des-livres";
 import { FenetreDUneLigne, type ContexteDuReleve } from "@/components/malica/fenetre-d-une-ligne";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { nomDeLaFacture } from "@/components/malica/reglements-de-la-ligne";
 import { MalicaNote } from "@/components/malica/office-ui";
 import { RelevesLusDuDossier } from "@/components/malica/releves-lus-du-dossier";
@@ -205,6 +206,8 @@ function CompteComptable({
   );
 }
 
+const OU = "routes/_authenticated/cabinet.rapprochement";
+
 /** La valeur du choix « ouvrir un compte », dans la liste des comptes de l'import. */
 const NOUVEAU = "__nouveau";
 
@@ -228,8 +231,7 @@ function CabinetRapprochement() {
   /** Les lignes que le dernier geste a changées : elles s'éclairent un instant. */
   const [neuves, setNeuves] = useState<readonly string[]>([]);
 
-  const enClair = (e: unknown) =>
-    texteDeLErreur(e, "routes/_authenticated/cabinet.rapprochement", t("common.error"));
+  const enClair = (e: unknown) => texteDeLErreur(e, OU, t("common.error"));
 
   // Le dossier est celui de l'en-tête des livres : le même d'un onglet à l'autre.
   const { clients: rows, chargement: clientsEnCours, dossier } = useDossierDesLivres();
@@ -529,7 +531,8 @@ function CabinetRapprochement() {
       pack.isPending ||
       (!!pack.data && params.isPending));
   // Une lecture tombée laisserait croire que Malica n'a rien trouvé : on le dit.
-  const lectureTombee = [
+  const lectures = [
+    comptes,
     lignes,
     bookLines,
     propositions,
@@ -539,7 +542,7 @@ function CabinetRapprochement() {
     inscrites,
     pack,
     params,
-  ].find((q) => q.error)?.error;
+  ];
   /**
    * Malica ne propose que ce qu'elle a pu comparer à tout : sans le journal, les factures ou les
    * réglages, une opération déjà inscrite passerait pour nouvelle.
@@ -831,18 +834,18 @@ function CabinetRapprochement() {
               ) : (
                 t("cab.banque.lines")
               ),
-            valeur: compte ? releve.length : "—",
+            valeur: compte && lignes.isSuccess ? releve.length : "—",
           },
           {
             cle: "rapprochees",
             intitule: t("cab.banque.kpi.rapprochees"),
-            valeur: compte ? rapprochees : "—",
+            valeur: compte && lignes.isSuccess ? rapprochees : "—",
             ton: rapprochees > 0 ? "ok" : undefined,
           },
           {
             cle: "atraiter",
             intitule: t("cab.banque.a_traiter"),
-            valeur: compte ? ouvertes.length : "—",
+            valeur: compte && lignes.isSuccess ? ouvertes.length : "—",
             ton: ouvertes.length > 0 ? "am" : undefined,
           },
           {
@@ -860,17 +863,13 @@ function CabinetRapprochement() {
                 </select>
               </label>
             ),
-            valeur: compte && reste !== null ? montant(reste, locale) : "—",
+            valeur: compte && lignes.isSuccess && reste !== null ? montant(reste, locale) : "—",
             ton: compte && reste !== null && !estNul(reste, decimales) ? "am" : undefined,
           },
         ]}
       />
 
-      {lectureTombee ? (
-        <p role="alert" className="cb-fen-alerte">
-          {enClair(lectureTombee)}
-        </p>
-      ) : null}
+      <LectureEnEchec lectures={lectures} ou={OU} />
       {error && volet === null ? erreurVisible : null}
 
       {clientsEnCours || (!!client && comptes.isPending) || chargement ? (
@@ -879,7 +878,7 @@ function CabinetRapprochement() {
         </p>
       ) : !client ? (
         <p className="cb-vide">{t("cab.clients.empty")}</p>
-      ) : !compte ? (
+      ) : comptes.isError || (lignes.isError && groupes.length === 0) ? null : !compte ? (
         <p className="cb-vide">{t("cab.banque.noaccount")}</p>
       ) : groupes.length === 0 ? (
         <p className="cb-vide">{t("cab.banque.nolines")}</p>
@@ -918,7 +917,9 @@ function CabinetRapprochement() {
               </button>
             ))}
           </div>
-          {source === "lus" ? (
+          {comptes.isError ? (
+            <LectureEnEchec lectures={[comptes]} ou={OU} />
+          ) : source === "lus" ? (
             <RelevesLusDuDossier
               tenantId={client.tenantId}
               devise={client.currency}
@@ -1093,6 +1094,7 @@ function CabinetRapprochement() {
             journal: (journal.data ?? []).filter((j) => j.ligneId === vueOuverte.ligne.id),
           }}
           contexte={contexte}
+          lectures={[etat, inscrites, journal, motifs, motifsDeRetour]}
           motifsDuDelettrage={motifs.data ?? []}
           nomDuMotif={(id) => motifParId.get(id)?.label}
           erreur={error}
