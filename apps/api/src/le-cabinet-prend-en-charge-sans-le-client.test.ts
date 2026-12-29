@@ -375,6 +375,7 @@ describe("le cabinet prend en charge sans le client", { skip: !BASE_CONFIGUREE }
     assert.equal(await vuParLeCabinet(id), "validee");
     assert.equal(await vuParLaPme(id), "prise_en_charge");
     assert.equal((await journal()).find((x) => x.id === ecriture)?.origine, "validee");
+    assert.equal(await notifications(id, "piece.validee"), 0, "sa pièce le dit, sans avis de plus");
     // Le type est établi au nom du cabinet (le verrou R2 garde son objet).
     const { rows } = await admin.query<{ par: string }>(
       `select decided_by::text as par from capture.precisions
