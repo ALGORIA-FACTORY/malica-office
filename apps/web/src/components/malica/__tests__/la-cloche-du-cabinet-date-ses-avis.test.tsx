@@ -3,6 +3,7 @@
  * La cloche de la comptabilité : un avis d'un autre jour porte son jour, pas seulement son
  * heure ; des notifications non lues par l'écran ne se disent pas « aucune notification ».
  */
+import { useQuery } from "@tanstack/react-query";
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -19,6 +20,7 @@ vi.mock("@/verticals/malica-office/composition", async () => ({
 }));
 
 import { ClocheDuCabinet } from "@/components/malica/cloche-du-cabinet";
+import { office } from "@/verticals/malica-office/composition";
 
 import {
   CABINET,
@@ -31,6 +33,7 @@ import {
 
 const AUCUNE = "Aucune notification pour l’instant.";
 const CLIENTS = [clientDEssai("c1", "Atelier Samia")];
+const LISTE = "supervision.listClients";
 const avisDu = (instant: string) => async () => [
   {
     id: "n1",
@@ -42,8 +45,17 @@ const avisDu = (instant: string) => async () => [
   },
 ];
 
+/** La liste des clients vient de la coque, qui la lit. */
+function Cloche() {
+  const clients = useQuery({
+    queryKey: ["cab-clients", CABINET.id],
+    queryFn: () => office().supervision.listClients(CABINET.id),
+  });
+  return <ClocheDuCabinet cabinetId={CABINET.id} clients={clients} actif={false} />;
+}
+
 const ouvrir = async () => {
-  monter(<ClocheDuCabinet cabinetId={CABINET.id} clients={CLIENTS} actif={false} />);
+  monter(<Cloche />);
   await laisserLire();
   fireEvent.click(screen.getByRole("button", { name: /^Notifications/ }));
 };
@@ -51,6 +63,7 @@ const lireLAvis = () => screen.getByRole("listitem").textContent ?? "";
 
 beforeEach(() => {
   serveur.remettreANeuf();
+  serveur.repond(LISTE, async () => CLIENTS);
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-10T12:00:00Z") });
 });
 afterEach(() => {
@@ -82,5 +95,21 @@ describe("la cloche de la comptabilité", () => {
     expect(screen.queryByText(AUCUNE)).toBeNull();
     await laPanneSeDitEtSeReprend("collab.notifications", async () => []);
     expect(screen.getByText(AUCUNE)).toBeTruthy();
+  });
+
+  it("tant que ses clients se lisent, elle ne se dit pas vide", async () => {
+    serveur.repond(LISTE, () => new Promise(() => {}));
+    await ouvrir();
+    expect(screen.queryByText(AUCUNE)).toBeNull();
+    expect(screen.getByRole("status")).toBeTruthy();
+  });
+
+  it("quand ses clients ne se lisent pas, elle le dit et se reprend", async () => {
+    serveur.repond("collab.notifications", avisDu("2026-11-10T10:32:00Z"));
+    serveur.tombe(LISTE);
+    await ouvrir();
+    expect(screen.queryByText(AUCUNE)).toBeNull();
+    await laPanneSeDitEtSeReprend(LISTE, async () => CLIENTS);
+    expect(lireLAvis()).toContain("Atelier Samia");
   });
 });

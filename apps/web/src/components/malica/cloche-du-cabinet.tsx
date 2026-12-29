@@ -3,7 +3,7 @@
  * les dernières notifications, « Choisir mes alertes » et « Tout marquer comme lu ». La page des
  * notifications reste, ouverte par « Toutes les notifications » : rien ne s'y perd.
  */
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Bell } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
@@ -34,7 +34,8 @@ export function ClocheDuCabinet({
   actif,
 }: {
   cabinetId: string;
-  clients: ClientSummary[];
+  /** La lecture de la coque, pas une liste : sans elle, la fenêtre ne dit pas « aucune ». */
+  clients: UseQueryResult<ClientSummary[]>;
   /** La page des notifications est ouverte. */
   actif: boolean;
 }) {
@@ -46,7 +47,10 @@ export function ClocheDuCabinet({
   const fermer = useCallback(() => setOuverte(false), []);
   useSuperposition(ouverte, fermer, fenetre);
 
-  const notifications = useNotificationsDuCabinet(cabinetId, clients);
+  // Lus à chaque rendu, fenêtre fermée comprise : la coque n'est prévenue que de ce qui a été lu.
+  const { data: societes, isLoading, isError, isFetching, error, refetch } = clients;
+  const lectureDesClients = { isError, isFetching, error, refetch };
+  const notifications = useNotificationsDuCabinet(cabinetId, societes);
   const liste = [...(notifications.data ?? [])].sort((a, b) =>
     b.createdAt.localeCompare(a.createdAt),
   );
@@ -64,7 +68,7 @@ export function ClocheDuCabinet({
       ? t("cab.top.notifications.nonLues", { count: nonLues.length })
       : t("cab.top.notifications");
   const nomDuClient = (n: Notification) =>
-    clients.find((c) => c.tenantId === n.tenantId)?.name ?? texteDuPayload(n, "client") ?? "—";
+    societes?.find((c) => c.tenantId === n.tenantId)?.name ?? texteDuPayload(n, "client") ?? "—";
   const horloge = useHorlogeDuCabinet(cabinetId);
   /** L'heure d'un avis du jour ; son jour devant, dès qu'il n'est pas d'aujourd'hui. */
   const quand = (iso: string) => {
@@ -113,11 +117,11 @@ export function ClocheDuCabinet({
         >
           <p className="px-3 pb-1 pt-2 text-[15px] font-medium">{t("cab.top.notifications")}</p>
           <LectureEnEchec
-            lectures={[notifications]}
+            lectures={[lectureDesClients, notifications]}
             ou="components/malica/cloche-du-cabinet"
             surface="comptabilite"
           />
-          {notifications.isLoading ? (
+          {isLoading || notifications.isLoading ? (
             <p role="status" className="px-3 py-3 text-[13px] text-muted-foreground">
               {t("common.loading")}
             </p>

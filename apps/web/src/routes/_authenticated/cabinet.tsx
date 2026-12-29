@@ -17,7 +17,7 @@
  *
  * Rien ici ne décide de comptabilité : la coquille situe, elle ne juge pas.
  */
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import {
   createFileRoute,
   Link,
@@ -510,6 +510,7 @@ function Coquille({
           basculerPanneau={panneauOuvert ? fermerParGeste : ouvrirParGeste}
           ouvrirTiroir={() => setTiroir(true)}
           clients={clients.data ?? []}
+          lectureDesClients={clients}
           ecrans={ecrans}
           cabinetId={org.id}
           dossierAffiche={dossierAffiche}
@@ -978,6 +979,7 @@ function BarreDuHaut({
   basculerPanneau,
   ouvrirTiroir,
   clients,
+  lectureDesClients,
   ecrans,
   cabinetId,
   dossierAffiche,
@@ -993,6 +995,8 @@ function BarreDuHaut({
   basculerPanneau: () => void;
   ouvrirTiroir: () => void;
   clients: ClientSummary[];
+  /** La même liste, avec l'état de sa lecture : la cloche en dépend. */
+  lectureDesClients: UseQueryResult<ClientSummary[]>;
   ecrans: Ecran[];
 }) {
   const { t } = useI18n();
@@ -1096,7 +1100,7 @@ function BarreDuHaut({
       </Link>
       <ClocheDuCabinet
         cabinetId={cabinetId}
-        clients={clients}
+        clients={lectureDesClients}
         actif={pageActive === "/cabinet/notifications"}
       />
       <button
