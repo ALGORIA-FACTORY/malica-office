@@ -5037,6 +5037,10 @@ export const fr = {
   "coque.lien.titre": "Cette page n’est pas disponible dans l’application.",
   "coque.lien.navigateur": "Ouvrez votre lien depuis un navigateur.",
   "coque.lien.copier": "Appuyez longuement sur le lien pour le copier.",
+  "coque.partage.illisible": "{count} fichiers partagés n’ont pas pu être lus.",
+  "coque.partage.illisible#one": "{count} fichier partagé n’a pas pu être lu.",
+  "coque.partage.illisible#other": "{count} fichiers partagés n’ont pas pu être lus.",
+  "coque.partage.refaire": "Revenez dans l’autre application et partagez de nouveau.",
   "pme.file.pasUnPdf":
     "Ce fichier n'est pas un PDF : {noms}. Choisissez le PDF de la facture, ou prenez-la en photo.",
   "pme.capture.preparation": "Je prépare votre pièce…",

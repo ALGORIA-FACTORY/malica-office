@@ -4911,6 +4911,10 @@ export const en: Dict = {
   "coque.lien.titre": "This page is not available in the app.",
   "coque.lien.navigateur": "Open your link from a browser.",
   "coque.lien.copier": "Press and hold the link to copy it.",
+  "coque.partage.illisible": "{count} shared files could not be read.",
+  "coque.partage.illisible#one": "{count} shared file could not be read.",
+  "coque.partage.illisible#other": "{count} shared files could not be read.",
+  "coque.partage.refaire": "Go back to the other app and share again.",
   "pme.file.pasUnPdf":
     "This file is not a PDF: {noms}. Choose the invoice PDF, or take a photo of it.",
   "pme.capture.preparation": "Preparing your document…",

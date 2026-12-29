@@ -6,6 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { PartageRecu } from "../coque";
 import type { LienRecu } from "../liens-de-l-app";
 
 const partage = vi.hoisted(() => ({ auditeur: null as null | ((e: unknown) => void) }));
@@ -110,14 +111,14 @@ describe("les entrées de la coque Android", () => {
     global.fetch = fetchDOrigine;
   });
 
-  it("un partage devient des fichiers nommés et typés ; un fichier illisible n'emporte pas les autres", async () => {
+  it("un partage devient des fichiers nommés et typés ; un fichier illisible se compte sans emporter les autres", async () => {
     global.fetch = vi.fn(async (url: string | URL | Request) =>
       String(url).includes("perdu")
         ? new Response(null, { status: 404 })
         : new Response(new Blob(["%PDF-"]), { status: 200 }),
     ) as typeof fetch;
     const pont = await pontNatif();
-    const recus: File[][] = [];
+    const recus: PartageRecu[] = [];
     pont.entrees.surPartage((f) => recus.push(f));
     await attendre();
     partage.auditeur?.({
@@ -135,7 +136,20 @@ describe("les entrées de la coque Android", () => {
     await attendre();
     await attendre();
     expect(recus).toHaveLength(1);
-    expect(recus[0]!.map((f) => [f.name, f.type])).toEqual([["facture.pdf", "application/pdf"]]);
+    expect(recus[0]!.fichiers.map((f) => [f.name, f.type])).toEqual([
+      ["facture.pdf", "application/pdf"],
+    ]);
+    expect(recus[0]!.illisibles).toBe(1);
+
+    // Seul et illisible : le partage arrive quand même, pour être dit.
+    partage.auditeur?.({
+      title: "",
+      texts: [],
+      files: [{ uri: "/cache/shared_files/perdu.jpg", name: "perdu.jpg", mimeType: "image/jpeg" }],
+    });
+    await attendre();
+    await attendre();
+    expect(recus[1]).toEqual({ fichiers: [], illisibles: 1 });
   });
 
   it("un partage sans fichier (du texte seul) ne dérange personne", async () => {

@@ -21,10 +21,13 @@ export function AvisDeLaCoque() {
   useSuperposition(avis !== null, fermer, feuille);
   if (!avis) return null;
 
-  const lignes = [t("coque.lien.navigateur"), t("coque.lien.copier")];
+  const [titre, ...lignes] =
+    avis.genre === "lien_du_web"
+      ? [t("coque.lien.titre"), t("coque.lien.navigateur"), t("coque.lien.copier")]
+      : [t("coque.partage.illisible", { count: avis.nombre }), t("coque.partage.refaire")];
   return (
     <FeuilleDuBas
-      titre={t("coque.lien.titre")}
+      titre={titre!}
       onFermer={fermer}
       feuilleRef={feuille}
       disposition="flex flex-col gap-4"

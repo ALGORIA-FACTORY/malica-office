@@ -93,26 +93,34 @@ function estUnRaccourci(id: string): id is Raccourci {
   return (RACCOURCIS as readonly string[]).includes(id);
 }
 
+/** Un partage reçu : ce qui a pu être lu, et combien de fichiers ne l'ont pas été. */
+export interface PartageRecu {
+  fichiers: File[];
+  illisibles: number;
+}
+
 /**
  * Un fichier partagé, tel que le greffon le remet : une copie dans le cache
  * de l'application, lue par le serveur local de la WebView. Un fichier
- * illisible est écarté, sans faire tomber les autres du lot.
+ * illisible est écarté sans faire tomber les autres du lot, et compté : la
+ * personne croirait sinon l'avoir déposé.
  */
 export async function fichiersPartages(
   recus: readonly { uri: string; name: string; mimeType: string }[],
   lire: (uri: string) => Promise<Blob>,
-): Promise<File[]> {
+): Promise<PartageRecu> {
   const fichiers: File[] = [];
+  let illisibles = 0;
   for (const recu of recus) {
     try {
       const blob = await lire(recu.uri);
       const type = recu.mimeType || blob.type;
       fichiers.push(new File([blob], recu.name || "piece", { type }));
     } catch {
-      // Un fichier que la coque n'a pas pu copier : les autres partent quand même.
+      illisibles += 1;
     }
   }
-  return fichiers;
+  return { fichiers, illisibles };
 }
 
 /** Ce que l'application demande à la coque, et rien de plus. */
@@ -158,7 +166,7 @@ export interface PontCoque {
      * page n'écoute — l'app était fermée — est gardé par la coque et remis au
      * premier auditeur.
      */
-    surPartage(rappel: (fichiers: File[]) => void): () => void;
+    surPartage(rappel: (recu: PartageRecu) => void): () => void;
     /**
      * Un lien d'app (Android App Links) : un lien https vers l'app web ouvert
      * sur le téléphone, rendu en chemin d'écran, ou reconnu pour une page qui
@@ -517,8 +525,8 @@ function pontNatif(): PontCoque {
               const reponse = await fetch(Capacitor.convertFileSrc(uri));
               if (!reponse.ok) throw new Error(`partage illisible (${reponse.status})`);
               return reponse.blob();
-            }).then((fichiers) => {
-              if (fichiers.length > 0) rappel(fichiers);
+            }).then((lu) => {
+              if (lu.fichiers.length > 0 || lu.illisibles > 0) rappel(lu);
             });
           });
         }),
