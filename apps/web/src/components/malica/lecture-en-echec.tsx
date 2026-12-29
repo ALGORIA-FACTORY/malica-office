@@ -33,13 +33,13 @@ export function LectureEnEchec({
   if (!panne) return null;
   const societe = surface === "societe";
   return (
-    <div role="alert" className={societe ? "card" : "cb-lecture-en-echec"}>
+    <div role="alert" className={societe ? "card lecture-en-echec" : "cb-lecture-en-echec"}>
       <p className={societe ? undefined : "cb-note"} data-ton={societe ? undefined : "ko"}>
         {panne.isError ? texteDeLErreur(panne.error, ou, t("common.error")) : null}
       </p>
       <button
         type="button"
-        className={societe ? "btn" : "cb-geste"}
+        className={societe ? "btn btn-sec" : "cb-geste"}
         disabled={echouees.some((lecture) => lecture.isFetching)}
         onClick={() => {
           for (const lecture of echouees) void lecture.refetch();

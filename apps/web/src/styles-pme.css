@@ -356,6 +356,14 @@
   color: var(--t3);
 }
 
+/* Une lecture en échec (`lecture-en-echec.tsx`) : la phrase, puis « Réessayer » dessous. */
+[data-surface="pme"] .card.lecture-en-echec {
+  display: grid;
+  gap: .75rem;
+  margin-block: .75rem;
+}
+[data-surface="pme"] .card.lecture-en-echec p { margin: 0 }
+
 /* --- le sélecteur en pilules (plans, axes, onglets) ---------------------- */
 [data-surface="pme"] .seg {
   display: flex; gap: .375rem; flex-wrap: wrap;
