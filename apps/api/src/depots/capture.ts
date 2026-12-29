@@ -1441,9 +1441,9 @@ export const capture = {
     nom: string | null,
   ): Promise<RangementPrive> {
     if (typeof rayon !== "string" || rayon.trim().length === 0 || rayon.length > 40)
-      throw new Error("rangement.invalide");
+      throw refusMetier("refus.saisie.mal_formee");
     if (nom !== null && (typeof nom !== "string" || nom.length > 80))
-      throw new Error("rangement.invalide");
+      throw refusMetier("refus.saisie.mal_formee");
     const { rows } = await db.query<{ r: { piece_id: string; rayon: string; nom: string | null } }>(
       `select public.piece_privee_ranger($1, $2, $3) as r`,
       [pieceId, rayon, nom],
@@ -1464,7 +1464,7 @@ export const capture = {
   ): Promise<{ renommes: number }> {
     for (const mot of [ancien, nouveau])
       if (typeof mot !== "string" || mot.trim().length === 0 || mot.length > 40)
-        throw new Error("rangement.invalide");
+        throw refusMetier("refus.saisie.mal_formee");
     const { rows } = await db.query<{ r: { renommes: number } }>(
       `select public.rayon_renommer($1, $2, $3) as r`,
       [tenantId, ancien, nouveau],
