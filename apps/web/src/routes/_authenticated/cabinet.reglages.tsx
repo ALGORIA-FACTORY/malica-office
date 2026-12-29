@@ -21,6 +21,7 @@ import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useTelephoneDeLaSociete } from "@/hooks/use-telephone-de-la-societe";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { ChampDuMatricule } from "@/components/malica/champ-du-matricule";
+import { VerificationsDuJour } from "@/components/malica/verifications-du-jour";
 import { ChampDuTelephone } from "@/components/malica/champ-du-telephone";
 import { EnteteDesReglages } from "@/components/malica/entete-des-reglages";
 import {
@@ -170,7 +171,7 @@ function FenetreDIdentite({ onFermer }: { onFermer: () => void }) {
   const [nom, setNom] = useState(org.name);
   const [matricule, setMatricule] = useState(org.legalId ?? "");
   const [adresse, setAdresse] = useState(org.adresse ?? "");
-  const { vu, incomplet } = useMatriculeExamine(org.id, matricule, !fige);
+  const { vu, incomplet, refus, restantes } = useMatriculeExamine(org.id, matricule, !fige);
   const tel = useTelephoneDeLaSociete(
     org.telephone,
     org.telephonePays,
@@ -260,6 +261,7 @@ function FenetreDIdentite({ onFermer }: { onFermer: () => void }) {
             </>
           )}
         </label>
+        <VerificationsDuJour refus={refus} restantes={restantes} ou={OU} />
         <label className="block">
           <span className={ETIQUETTE}>{t("cab.identite.adresse")}</span>
           <textarea

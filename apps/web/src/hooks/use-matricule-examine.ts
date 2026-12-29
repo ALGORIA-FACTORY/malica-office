@@ -21,6 +21,10 @@ export function useMatriculeExamine(
   vu: Extract<MatriculeExamine, { complet: true }> | null;
   /** L'examen a porté sur la saisie courante et la dit incomplète. */
   incomplet: boolean;
+  /** L'erreur de l'examen de la saisie courante : la limite du jour atteinte, ou une panne. */
+  refus: Error | null;
+  /** Les vérifications qui restent aujourd'hui, quand il en reste peu ; `null` sinon. */
+  restantes: number | null;
 } {
   const [examinee, setExaminee] = useState("");
   useEffect(() => {
@@ -32,9 +36,17 @@ export function useMatriculeExamine(
     enabled: actif && examinee !== "",
     queryFn: () => office().identity.examinerMatricule(cabinetId, examinee),
   });
-  const courant = examinee === saisie.trim() ? examen.data : undefined;
+  const aJour = examinee === saisie.trim();
+  const courant = aJour ? examen.data : undefined;
+  const restantes = useQuery({
+    queryKey: ["cab-verifications-restantes", cabinetId, examinee],
+    enabled: actif && examen.data?.complet === true,
+    queryFn: () => office().identity.verificationsRestantes(cabinetId),
+  });
   return {
     vu: courant?.complet ? courant : null,
     incomplet: courant?.complet === false,
+    refus: aJour ? examen.error : null,
+    restantes: (aJour ? restantes.data : null) ?? null,
   };
 }

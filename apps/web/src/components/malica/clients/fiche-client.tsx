@@ -26,6 +26,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "rea
 import { ChampDuMatricule } from "@/components/malica/champ-du-matricule";
 import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
 import { useCabinet } from "@/components/malica/cabinet-context";
+import { VerificationsDuJour } from "@/components/malica/verifications-du-jour";
 import { estComptabiliteInterne } from "@/lib/comptabilite-interne";
 import { MandatDuClient } from "@/components/malica/honoraires-de-la-comptabilite";
 import { LettreAuConfrere } from "@/components/malica/lettre-au-confrere";
@@ -228,7 +229,7 @@ export function NouveauClient({
   const [existant, setExistant] = useState(false);
   // Le matricule s'examine en base dès la frappe (3.8) : une société déjà dans Malica se
   // reconnaît sans attendre la raison sociale ni un clic.
-  const { vu } = useMatriculeExamine(org.id, mf);
+  const { vu, refus, restantes } = useMatriculeExamine(org.id, mf);
   const dejaDansMalica = existant || vu?.societe === "existante";
 
   const rafraichir = async () => {
@@ -286,9 +287,9 @@ export function NouveauClient({
 
   const demander = useMutation({
     mutationFn: () => office().identity.proposerMandat(org.id, mf.trim()),
-    onSuccess: async (r) => {
+    onSuccess: async () => {
       await rafraichir();
-      annoncer(t("cab.cli.nouveau.mandat.ok", { client: r.pmeName }));
+      annoncer(t("cab.cli.nouveau.mandat.ok"));
       fermer();
     },
     onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
@@ -352,6 +353,7 @@ export function NouveauClient({
             />
             <span className={AIDE}>{t("cab.cli.champ.mf.aide")}</span>
           </label>
+          <VerificationsDuJour refus={refus} restantes={restantes} ou={OU} />
           {vu?.lettre === "discordante" ? (
             <p role="status" className="text-[12px] text-marigold sm:col-span-2">
               {t("cab.cli.matricule.lettre")}
