@@ -4986,6 +4986,7 @@ export const fr = {
   "cab.pv.source.declaration": "déclaration déposée",
   "cab.pv.source.file": "file de supervision",
   "cab.pv.source.calendrier": "calendrier fiscal",
+  "cab.pv.source.dossier": "chiffres du dossier",
   "cab.pv.statut.brouillon": "Brouillon",
   "cab.pv.statut.envoye": "Envoyé",
   "cab.pv.liste.titre": "Les procès-verbaux",

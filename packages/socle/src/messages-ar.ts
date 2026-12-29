@@ -4975,6 +4975,7 @@ export const ar: DictArabe = {
   "cab.pv.source.declaration": "التصريح المودع",
   "cab.pv.source.file": "طابور الإشراف",
   "cab.pv.source.calendrier": "الرزنامة الجبائية",
+  "cab.pv.source.dossier": "أرقام الملف",
   "cab.pv.statut.brouillon": "مسودّة",
   "cab.pv.statut.envoye": "مُرسل",
   "cab.pv.liste.titre": "المحاضر",

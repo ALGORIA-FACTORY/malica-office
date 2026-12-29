@@ -4849,6 +4849,7 @@ export const en: Dict = {
   "cab.pv.source.declaration": "filed return",
   "cab.pv.source.file": "review queue",
   "cab.pv.source.calendrier": "tax calendar",
+  "cab.pv.source.dossier": "client file figures",
   "cab.pv.statut.brouillon": "Draft",
   "cab.pv.statut.envoye": "Sent",
   "cab.pv.liste.titre": "The minutes",

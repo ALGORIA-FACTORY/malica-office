@@ -37,7 +37,7 @@ import type { MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { finDuMois } from "@malica/socle/exercice";
 import { jourLocal, montant } from "@/lib/lisible";
-import { CHIFFRES_PV as CHIFFRES, SOURCES_PV as SOURCES } from "@/lib/pv-chiffres";
+import { CHIFFRES_PV as CHIFFRES, sourceDuChiffre } from "@/lib/pv-chiffres";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 import type { CollabRepository, PvChiffre, PvReunion } from "@malica/socle/ports/repositories";
@@ -526,7 +526,6 @@ function DocumentPv({
   const valeurDe = (c: PvChiffre) =>
     c.genre === "montant" ? `${montant(c.valeur, locale)} ${c.devise ?? ""}`.trim() : c.valeur;
   const libelleDe = (c: PvChiffre) => (CHIFFRES[c.label] ? t(CHIFFRES[c.label]!) : c.label);
-  const sourceDe = (c: PvChiffre) => (SOURCES[c.source] ? t(SOURCES[c.source]!) : c.source);
 
   return (
     <div className="grid gap-6 xl:grid-cols-[1.7fr_1fr]">
@@ -642,7 +641,7 @@ function DocumentPv({
                     <td className="py-1.5 pe-3 text-text-2">{libelleDe(c)}</td>
                     <td className="num py-1.5 text-end font-medium">{valeurDe(c)}</td>
                     <td className="whitespace-nowrap py-1.5 ps-3.5 text-end text-[9px] font-semibold uppercase tracking-[0.14em] text-signal-info">
-                      {sourceDe(c)}
+                      {t(sourceDuChiffre(c.source))}
                     </td>
                   </tr>
                 ))}
