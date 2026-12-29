@@ -18,6 +18,7 @@ import { after, before, describe, it } from "node:test";
 import pg from "pg";
 import { moteurDisponible } from "@malica/sudoku";
 
+import { ClientEnFile } from "../../client-en-file.ts";
 import { contexteDeLaGrille, lireAvecLaGrille } from "./hors-facture/jeu.ts";
 import { planDUneFacture } from "./hors-facture/pieces-juridiques.ts";
 import type { ContexteDuSudoku } from "./sudoku.ts";
@@ -42,7 +43,7 @@ describe("les lignes d'un tableau à remise", { skip: !(moteurDisponible() && BA
   let pool: pg.Pool;
   let contexte: ContexteDuSudoku;
   before(async () => {
-    pool = new pg.Pool({ connectionString: BASE });
+    pool = new pg.Pool({ Client: ClientEnFile, connectionString: BASE });
     ({ contexte } = await contexteDeLaGrille(pool, "facture"));
   });
   after(async () => pool.end());

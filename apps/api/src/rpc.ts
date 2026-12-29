@@ -166,7 +166,10 @@ const DEPOTS_DE_LA_PLATEFORME: ReadonlySet<string> = new Set<NomDepot>(["tour"])
 const QUESTIONS_OUVERTES_DE_LA_PLATEFORME: ReadonlySet<string> = new Set(["tour.suisJePlateforme"]);
 
 function reserveeAuServeur(depot: string, methode: string): boolean {
-  return RESERVEES_AU_SERVEUR[depot as NomDepot]?.has(methode) ?? false;
+  return (
+    Object.hasOwn(RESERVEES_AU_SERVEUR, depot) &&
+    RESERVEES_AU_SERVEUR[depot as NomDepot]!.has(methode)
+  );
 }
 
 /**

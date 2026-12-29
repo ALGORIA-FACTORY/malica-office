@@ -15,6 +15,7 @@ import { after, before, describe, it } from "node:test";
 import pg from "pg";
 import { moteurDisponible } from "@malica/sudoku";
 
+import { ClientEnFile } from "../../client-en-file.ts";
 import { deviseDEssai } from "../../scan/devise-d-essai.ts";
 import { contexteDeLaGrille, DOSSIER_FICTIF } from "./hors-facture/jeu.ts";
 import { planDUneFacture } from "./hors-facture/pieces-juridiques.ts";
@@ -47,7 +48,7 @@ describe(
   () => {
     let pool: pg.Pool;
     before(() => {
-      pool = new pg.Pool({ connectionString: BASE });
+      pool = new pg.Pool({ Client: ClientEnFile, connectionString: BASE });
     });
     after(async () => pool.end());
 

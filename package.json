@@ -50,7 +50,7 @@
     "typescript-eslint": "^8.56.1"
   },
   "dependencies": {
-    "pg": "^8.13.1"
+    "pg": "^8.23.1"
   },
   "overrides": {
     "proxy-addr": "2.0.8"

@@ -11,7 +11,7 @@ import { after, describe, it } from "node:test";
 
 import { creerCompte } from "./auth.ts";
 import { fermerLePool, sousIdentite } from "./db.ts";
-import { executerRpc, RpcIntrouvable } from "./rpc.ts";
+import { executerRpc, origineDEssai, RpcIntrouvable } from "./rpc.ts";
 
 const BASE_CONFIGUREE = Boolean(process.env["DATABASE_URL"] && process.env["JWT_SECRET"]);
 
@@ -64,13 +64,17 @@ describe("transport RPC et référentiel", { skip: !BASE_CONFIGUREE }, () => {
     assert.ok(["cump", "fifo"].includes(params.stockMethode));
   });
 
-  it("refuse un dépôt inconnu", async () => {
-    await assert.rejects(
-      sousIdentite(identite || "00000000-0000-4000-8000-000000000000", (db) =>
-        executerRpc(db, { depot: "inexistant", methode: "activePack", args: [] }),
-      ),
-      RpcIntrouvable,
-    );
+  it("refuse un dépôt inconnu, ou hérité du prototype", async () => {
+    for (const depot of ["inexistant", "constructor", "__proto__"]) {
+      // La porte `/rpc` demande d'abord l'origine de l'appel : elle répond, elle ne trébuche pas.
+      assert.equal(origineDEssai(depot, "activePack"), "client");
+      await assert.rejects(
+        sousIdentite(identite || "00000000-0000-4000-8000-000000000000", (db) =>
+          executerRpc(db, { depot, methode: "activePack", args: [] }),
+        ),
+        RpcIntrouvable,
+      );
+    }
   });
 
   it("refuse une méthode héritée du prototype", async () => {

@@ -12,6 +12,7 @@ import pg from "pg";
 
 import { moteurDisponible } from "@malica/sudoku";
 
+import { ClientEnFile } from "../../client-en-file.ts";
 import { contexteDeLaGrille, DOSSIER_FICTIF, lireAvecLaGrille } from "./hors-facture/jeu.ts";
 import { planDesLignes } from "./hors-facture/pieces-juridiques.ts";
 import { recollerLesMilliers } from "./recoller-les-milliers.ts";
@@ -23,7 +24,7 @@ describe("le registre de commerce", { skip: !(BASE && moteurDisponible()) }, () 
   let pool: pg.Pool;
   let contexte: ContexteDuSudoku;
   before(async () => {
-    pool = new pg.Pool({ connectionString: BASE });
+    pool = new pg.Pool({ Client: ClientEnFile, connectionString: BASE });
     contexte = (await contexteDeLaGrille(pool, "facture")).contexte;
   });
   after(async () => {

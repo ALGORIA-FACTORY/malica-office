@@ -22,6 +22,7 @@ import pg from "pg";
 import type { PoolClient } from "pg";
 
 import { faireLesPreparatifs } from "./avant-la-premiere-transaction.ts";
+import { ClientEnFile } from "./client-en-file.ts";
 import { ATTENTE_MAX_EN_TRANSACTION_MS } from "./delais.ts";
 
 /*
@@ -46,6 +47,7 @@ export type Requete = PoolClient;
  * RLS et rendraient les politiques décoratives.
  */
 const pool = new Pool({
+  Client: ClientEnFile,
   connectionString: url(),
   statement_timeout: 30_000,
   idle_in_transaction_session_timeout: ATTENTE_MAX_EN_TRANSACTION_MS,
