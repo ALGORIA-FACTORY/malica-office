@@ -98,9 +98,9 @@ import {
   ReglerLesFactures,
 } from "../factures";
 
-function monter(Ecran: ComponentType) {
+function monter(Ecran: ComponentType, factures = FACTURES) {
   tour.reglageFactures.mockResolvedValue({ en_vigueur: EN_VIGUEUR, a_venir: [] });
-  tour.facturesEmises.mockResolvedValue(FACTURES);
+  tour.facturesEmises.mockResolvedValue(factures);
   return render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
@@ -195,6 +195,26 @@ describe("Tour › Factures émises", () => {
       expect(tour.renvoyerFacture).toHaveBeenCalledWith("f-pme", "Courriel manqué"),
     );
     expect(await screen.findByText(/tour\.factures\.renvoyee/)).toBeTruthy();
+  });
+});
+
+describe("Tour › Factures émises, une facture annulée et son avoir", () => {
+  it("ne se renvoient pas et ne se créditent plus ; elles se téléchargent", async () => {
+    monter(LesFacturesEmises, [
+      { ...FACTURES[0]!, etat: "annulee", reste_a_crediter: "0.000" },
+      {
+        ...FACTURES[0]!,
+        facture_id: "f-avoir",
+        numero: "AV-1",
+        etat: null,
+        avoir_de: "f-pme",
+        reste_a_crediter: null,
+      },
+    ]);
+    expect(await screen.findByText("AV-1")).toBeTruthy();
+    expect(screen.getAllByText("tour.factures.telecharger")).toHaveLength(2);
+    expect(screen.queryByText("tour.factures.renvoyer")).toBeNull();
+    expect(screen.queryByText("tour.factures.avoir")).toBeNull();
   });
 });
 

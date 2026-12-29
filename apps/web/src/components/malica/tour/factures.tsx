@@ -386,7 +386,7 @@ export function LesFacturesEmises() {
               >
                 {t("tour.factures.telecharger")}
               </button>
-              {f.payeur_type === "titulaire" ? (
+              {f.payeur_type === "titulaire" && !f.avoir_de && f.etat !== "annulee" ? (
                 <button
                   type="button"
                   className={SECONDAIRE}
@@ -396,7 +396,7 @@ export function LesFacturesEmises() {
                   {t("tour.factures.renvoyer")}
                 </button>
               ) : null}
-              {f.avoir_de ? null : (
+              {f.avoir_de || f.etat === "annulee" ? null : (
                 <button
                   type="button"
                   className={SECONDAIRE}
