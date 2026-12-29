@@ -78,6 +78,17 @@ describe("le jour du journal", () => {
     fireEvent.click(geste(/jour suivant|lendemain/i));
     await waitFor(() => expect(jourDemande()).toBe("2026-10-01"));
   });
+
+  it("ne va pas au-delà du jour du cabinet, ni au bouton ni à la date", async () => {
+    ouvrirLEcran(Route, "/cabinet/journal");
+    await screen.findByText(VIDE);
+    expect(screen.getByRole("heading", { name: "28 octobre 2026" })).toBeTruthy();
+    expect((geste(/jour suivant|lendemain/i) as HTMLButtonElement).disabled).toBe(true);
+    const avant = lire.mock.calls.length;
+    fireEvent.change(await champDuJour(), { target: { value: "2026-10-29" } });
+    fireEvent.change(await champDuJour(), { target: { value: "0202-10-01" } });
+    expect(lire.mock.calls.length).toBe(avant);
+  });
 });
 
 describe("le journal sans client, ou en échec", () => {
