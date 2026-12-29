@@ -6060,6 +6060,7 @@ export const fr = {
   "tour.soldes.aide":
     "L'argent reçu et pas encore imputé à une facture : un paiement plus grand que sa facture, un lien payé deux fois, un acompte d'avant. Celui d'une société se déduit de lui-même de sa facture suivante. Un solde que rien n'attend se rembourse à la banque ou chez le prestataire, puis s'inscrit ici.",
   "tour.soldes.aucun": "Aucun solde : tout l'argent reçu est sur une facture.",
+  "tour.soldes.avoirs": "avoir {numeros}",
   "tour.soldes.doubles": "{count} liens payés deux fois",
   "tour.soldes.doubles#one": "un lien payé deux fois",
   "tour.soldes.doubles#other": "{count} liens payés deux fois",
@@ -6343,6 +6344,7 @@ export const fr = {
   "pme.reglages.factures.reste": "Reste à payer : {montant} {devise} TTC",
   "pme.reglages.factures.solde":
     "Solde créditeur : {montant} {devise}. Il règle votre prochaine période, ou vous est rendu sur demande.",
+  "pme.reglages.factures.solde.avoirs": "Il vient de l’avoir {numeros}.",
   "pme.reglages.factures.pdf": "PDF",
   "pme.reglages.factures.telecharger": "Télécharger la facture {numero} en PDF",
   "pme.reglages.factures.enregistree": "Facture enregistrée : {chemin}",
@@ -6395,6 +6397,7 @@ export const fr = {
   "facture.pdf.reglee": "Réglée le {date} par {moyen}.",
   "facture.pdf.reglee.ref": "Réglée le {date} par {moyen}, réf. {reference}.",
   "facture.pdf.moyen.carte": "carte bancaire",
+  "facture.pdf.moyen.compensation": "compensation avec un avoir",
   "facture.pdf.moyen.virement": "virement",
   "facture.pdf.moyen.cheque": "chèque",
   "facture.pdf.moyen.especes": "espèces",
@@ -6420,6 +6423,9 @@ export const fr = {
   "facture.pdf.note.avoir.titre": "Avoir",
   "facture.pdf.note.objet": "Honoraires du {du} au {au}.",
   "facture.pdf.note.non_emise": "Seule une note émise se télécharge.",
+  "pme.reglages.factures.etat.avoir": "Avoir",
+  "pme.reglages.factures.corrige": "Corrige la facture {numero} du {date} : {motif}",
+  "pme.reglages.factures.corrigee_par": "Corrigée par l’avoir {numeros}",
   "pme.reglages.factures.etat.a_echoir": "À échoir",
   "pme.reglages.factures.etat.en_retard": "En retard",
   "refus.paiement.facture_rien_a_regler": "Cette facture n'a plus rien à régler.",
@@ -8224,6 +8230,7 @@ export const fr = {
     "Indiquez la date de la version et l'adresse https:// des conditions générales de vente.",
   "notif.kind.abonnement.descente_refusee":
     "Votre changement d'offre n'a pas pu se faire : vous restez sur votre offre actuelle.",
+  "notif.kind.paiement.rembourse": "Votre remboursement est fait.",
   "notif.kind.paiement.recu": "Votre paiement est bien reçu.",
   "notif.kind.facture.reglee.pme": "Votre facture d’abonnement est réglée.",
   "notif.kind.facture.recharge.pme": "Votre recharge est réglée, sa facture est prête.",

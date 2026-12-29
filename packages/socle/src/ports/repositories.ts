@@ -6433,6 +6433,8 @@ export interface MonSolde {
   devise: string | null;
   /** Le jour où le plus ancien paiement de ce solde est entré. */
   depuis: string | null;
+  /** Les numéros des avoirs qui l'alimentent. */
+  avoirs: string[];
 }
 
 /** L'année, telle que `public.mon_annuel()` la rend. */
@@ -6530,8 +6532,8 @@ export interface FactureDuTitulaire {
   montant_ttc: string;
   reste_du: string;
   devise: string;
-  /** L'état déduit des encaissements (`facturation.encours_v`). */
-  etat: EtatDeFacture;
+  /** L'état déduit des encaissements (`facturation.encours_v`) ; `null` pour un avoir. */
+  etat: EtatDeFacture | null;
   /**
    * La société facturée, où la facture entre à la lecture comme une charge ; `null` si
    * l'appelant n'en est pas membre (il ne pourrait pas y déposer).
@@ -6545,6 +6547,13 @@ export interface FactureDuTitulaire {
   offre_code: string | null;
   /** La première ligne figée de la facture : le titre quand l'offre manque. */
   objet: string | null;
+  /** Un avoir (montant négatif) : la facture qu'il corrige, et pourquoi. `null` pour une facture. */
+  avoir_de: string | null;
+  origine_numero: string | null;
+  origine_le: string | null;
+  motif: string | null;
+  /** Une facture : les numéros des avoirs qui la corrigent. */
+  avoirs: string[];
 }
 
 /** Les formes d'un nom compté, pour écrire un montant en lettres (`ref.devises_ecrites`). */
@@ -8262,6 +8271,8 @@ export interface SoldeCrediteur {
   /** Combien de liens payés deux fois l'alimentent (8.3). */
   doubles: number;
   depuis: string | null;
+  /** Les numéros des avoirs qui l'alimentent. */
+  avoirs: string[];
 }
 
 /* ============================================================================

@@ -5909,6 +5909,7 @@ export const en: Dict = {
   "tour.soldes.aide":
     "Money received and not yet applied to an invoice: a payment larger than its invoice, a link paid twice, an earlier deposit. A company's balance is deducted automatically from its next invoice. A balance nothing is waiting for is refunded at the bank or the provider, then recorded here.",
   "tour.soldes.aucun": "No balance: all money received is on an invoice.",
+  "tour.soldes.avoirs": "credit note {numeros}",
   "tour.soldes.doubles": "{count} links paid twice",
   "tour.soldes.doubles#one": "one link paid twice",
   "tour.soldes.doubles#other": "{count} links paid twice",
@@ -6188,6 +6189,7 @@ export const en: Dict = {
   "pme.reglages.factures.reste": "Left to pay: {montant} {devise} incl. VAT",
   "pme.reglages.factures.solde":
     "Credit balance: {montant} {devise}. It pays your next period, or is refunded on request.",
+  "pme.reglages.factures.solde.avoirs": "It comes from credit note {numeros}.",
   "pme.reglages.factures.pdf": "PDF",
   "pme.reglages.factures.telecharger": "Download invoice {numero} as PDF",
   "pme.reglages.factures.enregistree": "Invoice saved: {chemin}",
@@ -6240,6 +6242,7 @@ export const en: Dict = {
   "facture.pdf.reglee": "Paid on {date} by {moyen}.",
   "facture.pdf.reglee.ref": "Paid on {date} by {moyen}, ref. {reference}.",
   "facture.pdf.moyen.carte": "bank card",
+  "facture.pdf.moyen.compensation": "offset against a credit note",
   "facture.pdf.moyen.virement": "bank transfer",
   "facture.pdf.moyen.cheque": "cheque",
   "facture.pdf.moyen.especes": "cash",
@@ -6265,6 +6268,9 @@ export const en: Dict = {
   "facture.pdf.note.avoir.titre": "Credit note",
   "facture.pdf.note.objet": "Fees from {du} to {au}.",
   "facture.pdf.note.non_emise": "Only an issued note can be downloaded.",
+  "pme.reglages.factures.etat.avoir": "Credit note",
+  "pme.reglages.factures.corrige": "Corrects invoice {numero} of {date}: {motif}",
+  "pme.reglages.factures.corrigee_par": "Corrected by credit note {numeros}",
   "pme.reglages.factures.etat.a_echoir": "Not yet due",
   "pme.reglages.factures.etat.en_retard": "Overdue",
   "refus.paiement.facture_rien_a_regler": "Nothing is left to pay on this invoice.",
@@ -7967,6 +7973,7 @@ export const en: Dict = {
   "refus.cgv.mal_formees": "Enter the version date and the https:// address of the terms of sale.",
   "notif.kind.abonnement.descente_refusee":
     "Your plan change could not be made: you stay on your current plan.",
+  "notif.kind.paiement.rembourse": "Your refund has been made.",
   "notif.kind.paiement.recu": "Your payment has been received.",
   "notif.kind.facture.reglee.pme": "Your subscription invoice is paid.",
   "notif.kind.facture.recharge.pme": "Your top-up is paid; its invoice is ready.",
