@@ -219,6 +219,35 @@ describe("la déclaration d'un règlement", () => {
     expect(api.paiements).toHaveBeenCalledTimes(2);
   });
 
+  /** Le total entier, réglé d'un virement. */
+  const toutRegle = [
+    {
+      id: "virement",
+      moyenCode: "virement",
+      montantMineur: 119000,
+      devise: "TND",
+      decimales: 3,
+      eteint: false,
+      justificatifPieceId: null,
+      annulePaiementId: null,
+      reference: null,
+    } as PaiementDUnePiece,
+  ];
+
+  it("dit « rien ne reste à payer » quand le solde de la pièce est lu et le confirme", async () => {
+    api.paiements.mockResolvedValue(toutRegle);
+    monter();
+    expect(await screen.findByText("pme.paiement.phrase.paye")).toBeTruthy();
+  });
+
+  it("ne conclut pas « rien ne reste à payer » quand le solde de la pièce ne se lit pas", async () => {
+    api.paiements.mockResolvedValue(toutRegle);
+    api.solde.mockRejectedValue(new Error("Solde indisponible"));
+    monter();
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.queryByText("pme.paiement.phrase.paye")).toBeNull();
+  });
+
   it("ne remplace pas un règlement de montant inconnu par zéro", async () => {
     api.paiements.mockResolvedValue([
       {
