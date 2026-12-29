@@ -10,6 +10,7 @@
  *     --test src/la-note-d-honoraires-dit-ce-qu-on-lui-confie.test.ts
  */
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, describe, it } from "node:test";
 
 import { sommeDecimale } from "@malica/socle/somme-decimale";
@@ -24,6 +25,7 @@ import {
   rpc,
   type MondeDesNotes,
 } from "./notes-d-honoraires-d-essai.ts";
+import { personnesDEssai } from "./personne-d-essai.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
@@ -32,6 +34,8 @@ interface Note {
   id: string;
   totalHt: string;
   emiseLe: string;
+  clientName: string;
+  client: { name: string; legalId: string | null };
   lignes: Array<{ libelle: string }>;
 }
 
@@ -190,6 +194,40 @@ describe("la note d'honoraires dit ce qu'on lui confie", { skip: !pool }, () => 
       assert.equal(await encaisser(note.emiseLe), null, "le jour même est admis");
       assert.match((await encaisser(rows[0]!.apres)) ?? "accepté", /^refus\./, "après aujourd'hui");
       assert.match((await encaisser(rows[0]!.avant)) ?? "accepté", /^refus\./, "avant l'émission");
+    });
+  });
+
+  it("le mandat terminé, une note émise garde le nom et le matricule de son client", async () => {
+    await chezLExpert(async (db, m) => {
+      const { id, emiseLe } = await emettre(db, brouillonDEssai(m));
+      await rpc(db, "honoraires", "encaisser", [
+        { factureId: id, montant: "10", encaisseLe: emiseLe, moyen: "virement", reference: null },
+      ]);
+      const lire = async () => {
+        const note = await rpc<Note>(db, "honoraires", "facture", [id]);
+        const [ligne] = await rpc<Note[]>(db, "honoraires", "factures", [m.cabinet]);
+        const [recu] = await rpc<Array<{ clientName: string }>>(db, "honoraires", "encaissements", [
+          m.cabinet,
+          emiseLe.slice(0, 7),
+        ]);
+        return { client: note.client, liste: ligne?.clientName, recu: recu?.clientName };
+      };
+      const avant = await lire();
+      assert.equal(avant.client.legalId, "0000001/A/A/M/000");
+
+      // Le dirigeant de la société met fin au mandat, par sa porte.
+      const dirigeant = randomUUID();
+      await db.query("reset role");
+      await personnesDEssai(db, dirigeant);
+      await db.query(
+        "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'dirigeant')",
+        [m.client, dirigeant],
+      );
+      await enPersonne(db, dirigeant);
+      await rpc(db, "identite", "revoquerMandat", [m.client, "Je change de comptable"]);
+
+      await enPersonne(db, m.expert);
+      assert.deepEqual(await lire(), avant);
     });
   });
 });
