@@ -1,7 +1,8 @@
 /**
- * Les courriels du compte qui portent un lien secret : rendre l'accès à un
+ * Les courriels du compte. Deux portent un lien secret : rendre l'accès à un
  * compte dont le mot de passe est perdu (`reinitialisation`), confirmer
- * l'adresse d'un compte (`confirmation`, audit du 23 novembre 2026).
+ * l'adresse d'un compte (`confirmation`, audit du 23 novembre 2026). Les autres
+ * mènent à une page ouverte à tous : des connexions ont échoué (`essais`).
  *
  * Le cadre commun (`cadre.ts`, maquette E03 du 13 novembre 2026), une version
  * texte qui dit la même chose. Le lien porte le secret dans le FRAGMENT
@@ -33,10 +34,11 @@ function heure(d: Date, avecJour: boolean, locale: Locale): string {
   return avecJour ? `${v("day")} ${v("month")} ${v("year")} · ${hm}` : hm;
 }
 
-/** Les familles de courriel à lien, et le chemin de la page qui reçoit le secret. */
+/** Les familles de courriel, et le chemin de la page où mène leur bouton. */
 const FAMILLES = {
   reinitialisation: "/reinitialiser",
   confirmation: "/confirmer-adresse",
+  essais: "/auth?mode=forgot",
 } as const;
 type Famille = keyof typeof FAMILLES;
 
@@ -137,10 +139,19 @@ export function envoyerConfirmationAdresse(
   return envoyerUnLien("confirmation", i, config, fetchImpl);
 }
 
+/** Dit au titulaire que des connexions à son compte ont échoué. Aucun secret. Ne lève jamais. */
+export function envoyerLEssaiManque(
+  i: { email: string; locale: string; libelles: Libelles },
+  config: ConfigurationCourriel | null,
+  fetchImpl: typeof fetch = fetch,
+) {
+  return envoyerUnLien("essais", i, config, fetchImpl);
+}
+
 /** Envoie le lien si Brevo est configuré. Ne lève jamais : la réponse de l'API ne doit rien trahir. */
 async function envoyerUnLien(
   famille: Famille,
-  i: { email: string; secret: string; expireLe?: Date; locale: string; libelles: Libelles },
+  i: { email: string; secret?: string; expireLe?: Date; locale: string; libelles: Libelles },
   config: ConfigurationCourriel | null,
   fetchImpl: typeof fetch,
 ): Promise<"envoye" | "non_configure" | "echec"> {
@@ -151,7 +162,7 @@ async function envoyerUnLien(
   try {
     const c = courrielALien(
       famille,
-      `${config.urlPublique}${FAMILLES[famille]}#${i.secret}`,
+      `${config.urlPublique}${FAMILLES[famille]}${i.secret ? `#${i.secret}` : ""}`,
       i.libelles,
       i.locale,
       i.expireLe ? { demandeLe: new Date(), expireLe: i.expireLe } : undefined,

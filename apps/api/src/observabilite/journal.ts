@@ -30,7 +30,12 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { createInterface } from "node:readline";
 
-import { consignerEnBase, purgerLeJournal, purgerLesVerifications } from "../db.ts";
+import {
+  consignerEnBase,
+  purgerLeJournal,
+  purgerLesEssais,
+  purgerLesVerifications,
+} from "../db.ts";
 import { introuvableLisible, refusLisible } from "../refus.ts";
 import {
   identifiantDerive,
@@ -662,7 +667,7 @@ export function demarrerLeJournal(): void {
   journal().demarrer();
   const purger = async () => {
     // Chaque purge va au bout de la sienne : l'échec de l'une n'arrête pas les autres.
-    for (const purgerUnPaquet of [purgerLeJournal, purgerLesVerifications]) {
+    for (const purgerUnPaquet of [purgerLeJournal, purgerLesVerifications, purgerLesEssais]) {
       try {
         // Par paquets : la porte en purge un nombre borné à chaque appel.
         while ((await purgerUnPaquet()) > 0);

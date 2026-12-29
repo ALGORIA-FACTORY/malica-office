@@ -69,6 +69,11 @@ export function cleDerivee(usage: string): Buffer {
   return createHmac("sha256", secret()).update(`malica:${usage}`).digest();
 }
 
+/** L'empreinte à clé d'une adresse saisie : elle compte ses essais, qu'un compte existe ou non. */
+export function empreinteDuCompte(email: string): Buffer {
+  return createHmac("sha256", cleDerivee("compte")).update(email.trim().toLowerCase()).digest();
+}
+
 /**
  * Signe un jeton émis à `emisLe`. L'instant vient de la BASE
  * (`auth.instant_d_emission`), jamais de l'horloge de l'API : c'est l'horloge
@@ -439,6 +444,29 @@ export async function demanderReinitialisation(email: string): Promise<{
 }
 
 /**
+ * À qui et dans quelle langue écrire, quand un courriel du compte ne porte aucun secret. `null` si
+ * l'adresse n'a pas de compte : rien ne part, et l'appelant n'en dit rien.
+ */
+export async function titulaireDuCompte(email: string): Promise<{
+  email: string;
+  locale: string;
+  libelles: Record<string, string>;
+} | null> {
+  const { rows } = await horsRlsAuthentificationEnUneRequete<{
+    email: string;
+    locale: string;
+    libelles: Record<string, string>;
+  }>(
+    `select u.email, x.locale, notif.libelles_du_courriel(x.locale) as libelles
+       from auth.users u
+      cross join lateral (select notif.langue_de_la_personne(u.id) as locale) x
+      where u.email = $1`,
+    [email.toLowerCase()],
+  );
+  return rows[0] ?? null;
+}
+
+/**
  * Change le mot de passe contre un secret valide. `null` si le secret est
  * inconnu, expiré ou déjà utilisé — sans dire lequel.
  */
@@ -476,6 +504,8 @@ export async function reinitialiser(
       [demande.user_id],
     );
     await fermerToutesLesSessionsDans(db, demande.user_id);
+    // Ses essais manqués s'effacent, et aucun appareil n'est plus connu.
+    await db.query("select auth.essais_oublier($1)", [empreinteDuCompte(demande.email)]);
     // La session qu'ouvre ce geste est datée de la fermeture même : elle tient.
     return {
       id: demande.user_id,

@@ -339,6 +339,12 @@ export async function purgerLesVerifications(): Promise<number> {
   return rows[0]!.n;
 }
 
+/** Purge un paquet des essais de connexion et des appareils connus qui ne servent plus. */
+export async function purgerLesEssais(): Promise<number> {
+  const { rows } = await poolDuJournal.query<{ n: number }>("select auth.essais_purger() as n");
+  return rows[0]!.n;
+}
+
 /**
  * Le plafond de vérification qu'un cabinet vient d'atteindre, pour « À traiter » de la tour. Par la
  * connexion du journal : le refus annule la transaction de l'appel, et ce fait doit lui survivre.
