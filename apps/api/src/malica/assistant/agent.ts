@@ -108,6 +108,7 @@ import {
   type VersionDeLaReponse,
 } from "./garde.ts";
 import { clientsDuFil } from "./clients-du-fil.ts";
+import { nommerLaCause } from "./cause-de-la-panne.ts";
 import { lisibleParLaPersonne } from "./outils-commun.ts";
 import { FiltreDeMecanique } from "./sans-mecanique.ts";
 import {
@@ -122,6 +123,7 @@ import {
   executerOutil,
   lireLaConclusion,
   type ConclusionDeLaReponse,
+  type ActiviteRelevee,
   type ContexteDesOutils,
 } from "./outils.ts";
 
@@ -794,6 +796,7 @@ async function converser(
   const outilsAppeles: string[] = [];
   const appelsFaits = new Set<string>();
   const propositions: PropositionDAction[] = [];
+  const activites = new Map<string, ActiviteRelevee>();
   // Les visuels que les outils ont composés, posés dans l'ordre, une fois chacun.
   const blocs: BlocDeReponse[] = [];
   const montres = new Set<string>();
@@ -1148,6 +1151,11 @@ async function converser(
         // retenue ne montre rien d'autre que son message de relecture.
         if (!enAttente) emettre({ type: "proposition", proposition: p });
       }
+      if (r.activite)
+        activites.set(
+          `${r.activite.tenantId}:${r.activite.origine}:${r.activite.code}`,
+          r.activite,
+        );
       if (r.mention) mentions.push(r.mention);
       if (r.coutUsd !== undefined) {
         coutTotal = coutTotal === null || r.coutUsd === null ? null : coutTotal + r.coutUsd;
@@ -1500,6 +1508,14 @@ async function converser(
   const dernierMessage = await api
     .rpc<{ id: string } | null>("conversations", "dernierMessage", [conversationId])
     .catch(() => null);
+  // La question est rangée : la base y retrouve les mots qui disent l'activité. Un lien manqué ne coûte
+  // rien à la réponse, déjà partie.
+  for (const a of activites.values())
+    await api
+      .rpc<boolean>("activites", "relever", [{ ...a, conversationId }])
+      .catch((e: unknown) =>
+        console.error(`[assistant] activité non reliée : ${nommerLaCause(e).journal}`),
+      );
   let titre: string | null = null;
   if (range.length === 0) {
     titre = titreDuFil(q.question);

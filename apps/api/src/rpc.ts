@@ -129,6 +129,8 @@ const RESERVEES_AU_SERVEUR: Readonly<Partial<Record<NomDepot, ReadonlySet<string
   conseil: new Set(["configurationAssistant", "chaineDeLAssistant", "exigerEnvoiDeTexte"]),
   corpus: new Set(["encodeur"]),
   conversations: new Set(["ajouter", "journaliserControles"]),
+  // Le lien entre les mots et la nomenclature : écrit après la réponse, jamais par un écran.
+  activites: new Set(["relever"]),
   office: new Set(["derniersCours"]),
   // Le jeu d'essai sur base locale : ouvrir une offre sans paiement possible.
   facturation: new Set(["ouvrirForfaitDEssai"]),

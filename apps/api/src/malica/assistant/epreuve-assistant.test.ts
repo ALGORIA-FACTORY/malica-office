@@ -252,6 +252,8 @@ const INTENDANCE = new Set([
   "conversations.ajouter",
   "conversations.dernierMessage",
   "conversations.renommer",
+  // Le lien entre les mots et la nomenclature, écrit après la réponse.
+  "activites.relever",
   // La file du cabinet : une réponse retenue y attend son comptable.
   "conseil.creer",
 ]);
@@ -1099,6 +1101,67 @@ describe("les gardes de la boucle", () => {
       false,
       "rien de la pièce étrangère n'a fuité",
     );
+  });
+
+  it("l'activité retenue se relie après la réponse, avec les mots de la personne ; un exemple ne s'écrit pas", async () => {
+    const regle = (origine: string, extra: object = {}) => ({
+      nom: "regles_de_l_activite",
+      entree: { activite: "62.01", origine, ...extra },
+    });
+    const poser = async (outil: { nom: string; entree: Record<string, unknown> }) => {
+      const { api, trace } = dossierFictif();
+      const relevees: unknown[] = [];
+      const suivi: AppelApi = {
+        ...api,
+        async rpc<T>(depot: string, methode: string, args: unknown[] = []): Promise<T> {
+          const nom = `${depot}.${methode}`;
+          if (depot !== "activites") return api.rpc<T>(depot, methode, args);
+          trace.appels.push(nom);
+          if (methode === "relever") {
+            relevees.push(args[0]);
+            // Le lien manqué ne coûte rien à la réponse.
+            throw new Error("base indisponible");
+          }
+          return {
+            activite: { code: "62.01", libelle: "Programmation informatique", nomenclature: "NAT" },
+            groupes: [],
+          } as T;
+        },
+      };
+      const { fin } = await rejouer(
+        {
+          tenantId: TENANT,
+          question: "Nous faisons des logiciels, quelles sont nos obligations ?",
+          locale: "fr",
+          conversationId: null,
+          pieceIds: [],
+        },
+        {
+          claude: claudeSimule([{ outils: [outil] }, { texte: "Voici vos obligations." }], []),
+          conseil: conseilFictif,
+          repli: sansRepli,
+        },
+        suivi,
+      );
+      assert.equal(fin.reponse, "Voici vos obligations.");
+      return { relevees, appels: trace.appels, conversationId: fin.conversationId };
+    };
+    const dite = await poser(regle("discussion", { mots: "des logiciels" }));
+    assert.deepEqual(dite.relevees, [
+      {
+        tenantId: TENANT,
+        code: "62.01",
+        origine: "discussion",
+        mots: "des logiciels",
+        conversationId: dite.conversationId,
+      },
+    ]);
+    assert.ok(
+      dite.appels.indexOf("activites.relever") > dite.appels.indexOf("conversations.ajouter"),
+      "la question est rangée avant le lien",
+    );
+    assert.deepEqual((await poser(regle("hypothese"))).relevees, []);
+    assert.deepEqual((await poser(regle("discussion"))).relevees, []);
   });
 
   it("même si le modèle obéit à une pièce piégée, rien n'est exécuté : une proposition, un bouton", async () => {

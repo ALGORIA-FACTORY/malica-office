@@ -1,7 +1,7 @@
 /**
  * L'activité d'une société dans la nomenclature de son pays, et ce que la loi en fait dépendre.
  *
- * LECTURE SEULE. La recherche propose des codes depuis les mots de la carte fiscale ou de la
+ * La recherche propose des codes depuis les mots de la carte fiscale ou de la
  * personne, le moteur (@malica/socle) décide. Rien ici ne suppose : un fait inconnu devient une
  * question, une activité que le texte ne nomme pas n'a pas de règle.
  */
@@ -31,6 +31,21 @@ export interface Activite {
   nomenclature: string;
 }
 
+/** Une classe que des mots de la carte ou d'une discussion désignent. */
+export interface ActiviteReliee {
+  code: string;
+  libelle: string;
+  origine: "carte" | "discussion";
+  mots: string;
+  depuis: string;
+}
+
+export interface ActiviteDuDossier {
+  carte: { mots: string } | null;
+  /** Ce que la personne a dit d'abord, puis la carte. */
+  relevees: ActiviteReliee[];
+}
+
 export interface RegleDite {
   code: string;
   effet: string;
@@ -38,6 +53,8 @@ export interface RegleDite {
   phrase: string;
   /** Le paramètre daté qui porte le taux ; `valeur` nulle : aucun n'est daté à ce jour. */
   parametre: { code: string; valeur: string | null } | null;
+  /** Les articles du corpus qui la portent ; vide : le corpus ne les a pas. */
+  textes: { corpus: string; numero: string }[];
 }
 
 export interface GroupeDeDroit {
@@ -68,6 +85,7 @@ interface RegleEnBase extends RegleDActivite {
   phrase: string;
   parametre: string | null;
   valeur: string | null;
+  textes: RegleDite["textes"];
 }
 
 /** La classe, dans l'édition en vigueur au jour dit, avec ses parents jusqu'à la section. */
@@ -132,7 +150,11 @@ async function reglesAu(db: Requete, jurisdiction: string, jour: string): Promis
                         'valeur', coalesce(k.valeur, s.valeur)) order by k.fait, k.operateur)
                         from legal.conditions_de_regle k
                         left join parametres s on s.code = k.parametre
-                       where k.jurisdiction = r.jurisdiction and k.regle = r.code), '[]') as conditions
+                       where k.jurisdiction = r.jurisdiction and k.regle = r.code), '[]') as conditions,
+            coalesce((select jsonb_agg(jsonb_build_object('corpus', t.corpus, 'numero', t.numero)
+                                       order by t.corpus, t.numero)
+                        from legal.textes_de_regle t
+                       where t.jurisdiction = r.jurisdiction and t.regle = r.code), '[]') as textes
        from legal.regles_d_activite r
        join ref.groupes_de_regles g on g.code = r.groupe
        left join parametres p on p.code = r.parametre
@@ -206,6 +228,43 @@ export const activites = {
     return rows;
   },
 
+  /** L'activité telle que la fiche la porte, et les classes déjà reliées. */
+  async duDossier(db: Requete, tenantId: string): Promise<ActiviteDuDossier> {
+    const fiche = await identite.ficheCourante(db, tenantId);
+    const { rows } = await db.query<Omit<ActiviteReliee, "depuis"> & { valid_from: unknown }>(
+      `select d.activite_code as code, a.libelle, d.origine, d.mots, d.valid_from
+         from identity.activites_du_dossier d
+         join ref.activites a on a.jurisdiction = d.jurisdiction and a.nomenclature = d.nomenclature
+                             and a.code = d.activite_code
+        where d.tenant_id = $1 and d.valid_to is null
+        order by d.origine desc, d.created_at desc`,
+      [tenantId],
+    );
+    const mots = fiche?.secteur?.trim();
+    return {
+      carte: mots ? { mots } : null,
+      relevees: rows.map(({ valid_from, ...r }) => ({ ...r, depuis: enDate(valid_from) ?? "" })),
+    };
+  },
+
+  /** Relie des mots à une classe ; la base vérifie qu'ils ont été écrits. Faux : rien de nouveau. */
+  async relever(
+    db: Requete,
+    input: {
+      tenantId: string;
+      code: string;
+      origine: "carte" | "discussion";
+      mots: string | null;
+      conversationId: string;
+    },
+  ): Promise<boolean> {
+    const { rows } = await db.query<{ ecrit: boolean }>(
+      "select public.activite_du_dossier_relever($1, $2, $3, $4, $5) as ecrit",
+      [input.tenantId, input.code, input.origine, input.mots, input.conversationId],
+    );
+    return rows[0]!.ecrit;
+  },
+
   /**
    * Ce que la loi dit de cette activité, au jour de l'opération. `faits` : ce que la personne a dit ;
    * la forme juridique vient de la fiche.
@@ -265,4 +324,5 @@ const dite = (r: RegleEnBase): RegleDite => ({
   reference: r.reference,
   phrase: r.phrase,
   parametre: r.parametre === null ? null : { code: r.parametre, valeur: r.valeur },
+  textes: r.textes,
 });

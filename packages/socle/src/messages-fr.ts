@@ -1724,6 +1724,8 @@ export const fr = {
   "pme.assistant.outil.balance_comptable": "Je lis les comptes…",
   "pme.assistant.outil.immobilisations": "Je regarde vos biens et leur amortissement…",
   "pme.assistant.outil.retenues_du_mois": "Je relève les retenues à la source…",
+  "pme.assistant.outil.activite_de_la_societe": "Je cherche l'activité de la société…",
+  "pme.assistant.outil.regles_de_l_activite": "Je lis les règles de cette activité…",
   "pme.assistant.outil.fiche_du_dossier": "Je lis la fiche de la société…",
   "pme.assistant.outil.documents_de_la_comptabilite":
     "Je regarde les documents de la comptabilité…",
@@ -1740,6 +1742,7 @@ export const fr = {
   "pme.assistant.source.grandLivre": "Grand livre",
   "pme.assistant.source.immobilisations": "Immobilisations",
   "pme.assistant.source.retenues": "Retenues à la source",
+  "pme.assistant.source.activite": "Activité de la société",
   "pme.assistant.source.fiche": "Fiche de la société",
   "pme.assistant.source.documents": "Documents de la comptabilité",
   "pme.assistant.source.pv": "Procès-verbal de réunion",
@@ -3654,6 +3657,8 @@ export const fr = {
   "refus.activite.classe_attendue":
     "Choisissez un code d'activité à quatre chiffres de la nomenclature.",
   "refus.activite.fait_inconnu": "Cette information sur l'activité n'est pas reconnue.",
+  "refus.activite.ne_se_reecrit_pas":
+    "L'activité relevée ne se réécrit pas : une nouvelle s'ajoute.",
   "refus.activite.societe_introuvable": "Société introuvable ou non autorisée.",
   "refus.banque.choix_trop_general": "Ce libellé est trop général pour être retenu.",
   "refus.banque.factures_montant": "Les factures cochées ne font pas le montant de la ligne.",

@@ -96,6 +96,7 @@ import {
   sansDonneePersonnelle,
   sansNumeroDeCompte,
 } from "./outils-commun.ts";
+import { DEFINITIONS_DE_L_ACTIVITE, EXECUTANTS_DE_L_ACTIVITE } from "./outils-de-l-activite.ts";
 import {
   DEFINITIONS_DE_LA_COMPTABILITE,
   DEFINITIONS_DU_DOSSIER,
@@ -378,6 +379,7 @@ export const DEFINITIONS: readonly DefinitionDOutil[] = [
   },
   ...DEFINITIONS_DU_DOSSIER,
   ...DEFINITIONS_CHARGES_ET_VENTES,
+  ...DEFINITIONS_DE_L_ACTIVITE,
 ];
 
 /**
@@ -470,6 +472,8 @@ const ETAPES: Readonly<Record<string, MessageKey>> = {
   immobilisations: "pme.assistant.outil.immobilisations",
   retenues_du_mois: "pme.assistant.outil.retenues_du_mois",
   fiche_du_dossier: "pme.assistant.outil.fiche_du_dossier",
+  activite_de_la_societe: "pme.assistant.outil.activite_de_la_societe",
+  regles_de_l_activite: "pme.assistant.outil.regles_de_l_activite",
   documents_de_la_comptabilite: "pme.assistant.outil.documents_de_la_comptabilite",
   cours_de_change: "pme.assistant.outil.cours_de_change",
   clients_de_la_comptabilite: "pme.assistant.outil.clients_de_la_comptabilite",
@@ -601,6 +605,9 @@ export const LECTURES_DES_OUTILS: ReadonlySet<string> = new Set([
   "charges.familles",
   "charges.enAttenteDeDate",
   "charges.enAttenteDeCours",
+  "activites.duDossier",
+  "activites.proposer",
+  "activites.droit",
 ]);
 
 /* ------------------------------------------------------------ l'exécution -- */
@@ -632,6 +639,13 @@ export interface ContexteDesOutils {
   repondreSansTexte?: boolean;
 }
 
+export interface ActiviteRelevee {
+  tenantId: string;
+  code: string;
+  origine: "carte" | "discussion";
+  mots: string | null;
+}
+
 export type ResultatDOutil =
   | {
       ok: true;
@@ -642,6 +656,8 @@ export type ResultatDOutil =
       mention?: string | null;
       /** Les visuels que le serveur a composés pour ces sources, par clé de source. */
       visuels?: Array<{ cle: string; bloc: BlocDeReponse }>;
+      /** La classe retenue pour une société, et les mots d'où elle vient (`activites.relever`). */
+      activite?: ActiviteRelevee;
     }
   | { ok: false; erreur: string };
 
@@ -2081,6 +2097,7 @@ const EXECUTANTS: Record<
   action_proposer: actionProposer,
   ...EXECUTANTS_DU_DOSSIER,
   ...EXECUTANTS_CHARGES_ET_VENTES,
+  ...EXECUTANTS_DE_L_ACTIVITE,
 };
 
 /* ---------------------------------------------------------------- le calcul -- */
