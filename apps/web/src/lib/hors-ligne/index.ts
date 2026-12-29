@@ -11,6 +11,7 @@ import { estNatif } from "@/capabilities/coque";
 import { programmerLEnvoi, seulSurLaFile } from "@/capabilities/envoi-application-fermee";
 import { effacerUnDepotAvorte } from "@/hooks/use-gestes-du-circuit";
 import { signaleur } from "@/lib/parcours";
+import { files } from "@/capabilities/files";
 import { retenirLaTrace } from "@/lib/parcours/traces";
 import { compteConnu } from "@/verticals/malica-office/adapters/http/auth";
 import { office } from "@/verticals/malica-office/composition";
@@ -19,6 +20,7 @@ import { depotMemoire } from "./depot";
 import { creerDepotFichiers } from "./depot-fichiers";
 import { creerDepotIdb } from "./depot-idb";
 import { pieceDeLElement, requetesRestantes } from "./envoi";
+import { creerPhotosEnAttente, verrousDeLaPage, type PhotosEnAttente } from "./photos-en-attente";
 import { creerVidage, suiviDuPas, type Vidage } from "./vidage";
 
 let instance: Vidage | null = null;
@@ -27,10 +29,14 @@ export function vidage(): Vidage {
   if (!instance) {
     instance = creerVidage({
       depot: estNatif()
-        ? creerDepotFichiers({ requetesRestantes, surRangement: programmerLEnvoi })
+        ? creerDepotFichiers({
+            dossier: "file-d-attente",
+            requetesRestantes,
+            surRangement: programmerLEnvoi,
+          })
         : typeof indexedDB === "undefined"
           ? depotMemoire()
-          : creerDepotIdb(),
+          : creerDepotIdb("malica-file"),
       ports: {
         enregistrer: (e) =>
           office().capture.enregistrer(pieceDeLElement(e), suiviDuPas(e, "enregistrer")),
@@ -55,4 +61,27 @@ export function vidage(): Vidage {
     });
   }
   return instance;
+}
+
+let attente: PhotosEnAttente | null = null;
+
+/** Les photos prises dont la question attend sa réponse : gardées à part, jamais envoyées. */
+export function photosEnAttente(): PhotosEnAttente {
+  attente ??= creerPhotosEnAttente({
+    depot: estNatif()
+      ? creerDepotFichiers({
+          dossier: "photos-en-attente",
+          requetesRestantes: () => [],
+          surRangement: () => undefined,
+        })
+      : typeof indexedDB === "undefined"
+        ? depotMemoire()
+        : creerDepotIdb("malica-photos-en-attente"),
+    nouvelleCle: files.newIdempotencyKey,
+    compte: compteConnu,
+    dansLaFile: async () => (await vidage().elements()).map((e) => e.cle),
+    surPanne: (erreur) => globalThis.reportError(erreur),
+    ...verrousDeLaPage("malica-photo-en-attente"),
+  });
+  return attente;
 }

@@ -56,7 +56,7 @@ import {
   writeVueConsolidee,
 } from "@/lib/active-org";
 import { vueSousToutes } from "@/lib/toutes-les-societes";
-import { vidage } from "@/lib/hors-ligne";
+import { photosEnAttente, vidage } from "@/lib/hors-ligne";
 import { deposerUnPapier } from "@/lib/deposer-un-papier";
 import { FilePleine } from "@/lib/hors-ligne/vidage";
 import { nomDeLaPersonne } from "@/lib/nom-de-la-personne";
@@ -315,7 +315,7 @@ function PmeLayout() {
   const societesQuiRecoivent = pmeOrgs.filter((o) => !o.archiveeLe);
 
   /** La société est sue : le lot entre dans son dossier, dans l'espace privé, ou dit son type. */
-  const rangerChez = (lot: PickedFile[], societe: string) => {
+  const rangerChez = (lot: readonly PickedFile[], societe: string) => {
     // Ouvert depuis un dossier (planche 9) : la pièce y entre, sans que la
     // question du type se repose. La lecture aura le dernier mot.
     const dossier = dossierParCode(contexteDeCapture?.dossier);
@@ -326,6 +326,32 @@ function PmeLayout() {
       capture.mutate({ lot, societe, documentKind: null });
     else setATyper((deja) => ({ lot: [...(deja?.lot ?? []), ...lot], societe }));
   };
+  /** Demander ce qui manque pour ranger ce lot. Un second lot s'ajoute au premier, il ne le remplace pas. */
+  const demanderPour = (lot: readonly PickedFile[]) => {
+    if (societesQuiRecoivent.some((o) => o.id !== org?.id)) setASituer((deja) => [...deja, ...lot]);
+    else if (org) rangerChez(lot, org.id);
+  };
+
+  /*
+   * LES PHOTOS RESTÉES SANS RÉPONSE : l'application fermée pendant la question les a gardées sur
+   * l'appareil. On repose la question dès que les sociétés sont connues, une fois par ouverture.
+   */
+  const reprises = useRef(false);
+  const peutRecevoir = societesQuiRecoivent.length > 0;
+  const demander = useRef(demanderPour);
+  useEffect(() => {
+    demander.current = demanderPour;
+  });
+  useEffect(() => {
+    if (!peutRecevoir || reprises.current) return;
+    reprises.current = true;
+    void photosEnAttente()
+      .reprendre()
+      .then((lot) => {
+        if (lot.length > 0) demander.current(lot);
+      })
+      .catch((erreur: unknown) => globalThis.reportError(erreur));
+  }, [peutRecevoir]);
 
   /*
    * ================================== LA PHOTO QUI EN REMPLACE UNE AUTRE
@@ -378,10 +404,8 @@ function PmeLayout() {
         capture.mutate({ lot: choisis, documentKind: null, remplace });
         return;
       }
-      // Un second lot déposé pendant la question s'ajoute au premier, il ne le remplace pas.
-      if (societesQuiRecoivent.some((o) => o.id !== org?.id))
-        setASituer((deja) => [...deja, ...choisis]);
-      else if (org) rangerChez(choisis, org.id);
+      // Gardées sur l'appareil avant de demander : fermée ici, l'application reposera la question.
+      demanderPour(photosEnAttente().garder(choisis));
     },
     onError: (e: unknown) => {
       aRemplacer.current = null;
@@ -420,6 +444,7 @@ function PmeLayout() {
       joindre?: { id: string; vis: string };
     }) => {
       if (!org) return [];
+      photosEnAttente().repondre(input.lot);
       const societe = input.societe ?? org.id;
       // L'établissement d'une autre société que l'ouverte n'est pas demandé : aucun appel réseau ne
       // passe avant le rangement, et la base lui donne celui par défaut.
@@ -525,7 +550,8 @@ function PmeLayout() {
         search: suiteDuPassage(identifiants, contexteDeCapture),
       });
     },
-    onError: async (e: unknown) => {
+    onError: async (e: unknown, input) => {
+      photosEnAttente().redemander(input.lot);
       setCaptureError(
         e instanceof FilePleine
           ? t("pme.file.pleine")
@@ -585,6 +611,7 @@ function PmeLayout() {
       coteDeclare,
       remplace: remplace?.id ?? null,
     });
+    await photosEnAttente().lacher(picked);
     // Hors ligne, rien ne viendra dans les 4 s : la pièce attend dans la file,
     // et l'écran le dit (bandeau, « Vos documents ») sans écran d'attente (H-26).
     if (!reseauPresent()) return null;

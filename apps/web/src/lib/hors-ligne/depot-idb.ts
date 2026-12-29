@@ -19,14 +19,13 @@ interface SchemaDeFile extends DBSchema {
   };
 }
 
-const NOM = "malica-file";
-
-export function creerDepotIdb(): DepotDeFile {
+/** `nom` : la base du navigateur, une par rangement (la file, les photos en attente de réponse). */
+export function creerDepotIdb(nom: string): DepotDeFile {
   let base: Promise<IDBPDatabase<SchemaDeFile>> | null = null;
 
   function ouvrir(): Promise<IDBPDatabase<SchemaDeFile>> {
     if (!base) {
-      base = openDB<SchemaDeFile>(NOM, 1, {
+      base = openDB<SchemaDeFile>(nom, 1, {
         upgrade(db) {
           db.createObjectStore("elements", { keyPath: "meta.cle" });
         },
