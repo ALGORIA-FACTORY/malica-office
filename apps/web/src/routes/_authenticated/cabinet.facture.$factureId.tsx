@@ -21,6 +21,7 @@ import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context"
 import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useTelechargerLaNoteDHonoraires } from "@/hooks/use-telecharger-la-facture";
 import { EmptyState, MalicaNote } from "@/components/malica/office-ui";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
@@ -75,6 +76,7 @@ function LaFactureSiLesNotesSontAllumees() {
   if (notes.chargement) {
     return <p className="text-sm text-muted-foreground">{t("common.loading")}</p>;
   }
+  if (notes.lecture.isError) return <LectureEnEchec lectures={[notes.lecture]} ou={OU} />;
   if (!notes.ouvertes) return <Navigate to="/cabinet/honoraires" replace />;
   return <CabinetFacture />;
 }
@@ -232,6 +234,7 @@ function CabinetFacture() {
   if (facture.isPending) {
     return <p className="text-sm text-muted-foreground">{t("common.loading")}</p>;
   }
+  if (facture.isError) return <LectureEnEchec lectures={[facture]} ou={OU} />;
   if (!f) {
     return <EmptyState>{t("cab.hono.facture.introuvable")}</EmptyState>;
   }

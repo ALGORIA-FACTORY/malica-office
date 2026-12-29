@@ -31,6 +31,7 @@ import { MandatDuClient } from "@/components/malica/honoraires-de-la-comptabilit
 import { LettreAuConfrere } from "@/components/malica/lettre-au-confrere";
 import { useMatriculeExamine } from "@/hooks/use-matricule-examine";
 import { useSuperposition } from "@/hooks/use-superposition";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { ficheComplete } from "@/lib/etat-des-clients";
@@ -495,9 +496,9 @@ export function ContenuDeLaFiche({
             titre: t("cab.cli.onglet.mandat"),
             icone: FileSignature,
             alerte: !mandat,
-            grise: greyeExterne,
+            grise: greyeExterne ?? (notes.lecture.isError ? t("common.error") : undefined),
             // Le mandat facture les honoraires : tant que la tour ne les ouvre pas, « Bientôt ».
-            bientot: !notes.ouvertes,
+            bientot: !notes.ouvertes && !notes.lecture.isError,
           },
           {
             id: "abo",
@@ -518,6 +519,7 @@ export function ContenuDeLaFiche({
             : []),
         ]}
       />
+      <LectureEnEchec lectures={[notes.lecture]} ou="components/malica/clients/fiche-client" />
       <div className="pt-6">
         {onglet === "dossier" ? (
           dossier
