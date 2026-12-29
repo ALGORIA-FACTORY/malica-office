@@ -91,6 +91,13 @@ const appels: Array<string | null> = [];
 /** Le client dont le sommaire ne se lit pas ; `null` : tous se lisent. */
 let sommaireEnEchec: string | null = null;
 const lireLeSommaire = vi.fn();
+/** Les autres lectures du panneau d'un client ; celle que `enPanne` nomme échoue. */
+const lire = vi.fn();
+let enPanne: string | null = null;
+const lecture = (nom: string) => {
+  lire(nom);
+  if (nom === enPanne) throw new Error("panne");
+};
 
 vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({
@@ -108,8 +115,12 @@ vi.mock("@/verticals/malica-office/composition", () => ({
         // Mandat terminé sans rien pris en charge : rien à garder.
         { tenantId: "parti", name: "Parti", engagementStatus: "termine", legalId: null },
       ],
-      sorties: async () => [],
+      sorties: async () => {
+        lecture("sorties");
+        return [];
+      },
       documents: async (_c: string, _t: string, periode: string | null) => {
+        lecture("documents");
         appels.push(periode);
         return [...dossier, ...joints].filter(
           (d) => !periode || d.dateDeClassement.startsWith(periode),
@@ -132,78 +143,84 @@ vi.mock("@/verticals/malica-office/composition", () => ({
     identity: { etatDesClients: async () => [] },
     facturation: { catalogueDesOffres: async () => [] },
     referential: {
-      dossiers: async () => [
-        {
-          code: "achats",
-          libelle: "Achats",
-          teinte: "",
-          periode: "mois",
-          typeParDefaut: "facture_achat",
-        },
-        {
-          code: "ventes",
-          libelle: "Ventes",
-          teinte: "",
-          periode: "mois",
-          typeParDefaut: "facture_vente",
-        },
-        {
-          code: "banque",
-          libelle: "Banque",
-          teinte: "",
-          periode: "mois",
-          typeParDefaut: "releve",
-          gesteComptable: "rapprochement",
-        },
-        {
-          code: "gouvernance",
-          libelle: "Gouvernance",
-          teinte: "",
-          periode: "annee",
-          typeParDefaut: "extrait",
-          gesteComptable: "ecriture_libre",
-        },
-        {
-          code: "autres",
-          libelle: "Autres",
-          teinte: "",
-          periode: "mois",
-          typeParDefaut: "autre",
-          recoitLInconnu: true,
-        },
-      ],
-      typesDeDocument: async () => [
-        {
-          code: "facture_achat",
-          libelle: "Facture d'achat",
-          dossier: "achats",
-          dossierSiVente: null,
-        },
-        { code: "avoir", libelle: "Avoir", dossier: "achats", dossierSiVente: null },
-        {
-          code: "facture_vente",
-          libelle: "Facture de vente",
-          dossier: "ventes",
-          dossierSiVente: null,
-        },
-        { code: "releve", libelle: "Relevé bancaire", dossier: "banque", dossierSiVente: null },
-        {
-          code: "pv",
-          libelle: "PV d'assemblée",
-          dossier: "gouvernance",
-          dossierSiVente: null,
-          famille: "juridique",
-          issue: "libre",
-        },
-        {
-          code: "extrait",
-          libelle: "Extrait",
-          dossier: "gouvernance",
-          dossierSiVente: null,
-          famille: "juridique",
-          issue: "jamais",
-        },
-      ],
+      dossiers: async () => (
+        lecture("dossiers"),
+        [
+          {
+            code: "achats",
+            libelle: "Achats",
+            teinte: "",
+            periode: "mois",
+            typeParDefaut: "facture_achat",
+          },
+          {
+            code: "ventes",
+            libelle: "Ventes",
+            teinte: "",
+            periode: "mois",
+            typeParDefaut: "facture_vente",
+          },
+          {
+            code: "banque",
+            libelle: "Banque",
+            teinte: "",
+            periode: "mois",
+            typeParDefaut: "releve",
+            gesteComptable: "rapprochement",
+          },
+          {
+            code: "gouvernance",
+            libelle: "Gouvernance",
+            teinte: "",
+            periode: "annee",
+            typeParDefaut: "extrait",
+            gesteComptable: "ecriture_libre",
+          },
+          {
+            code: "autres",
+            libelle: "Autres",
+            teinte: "",
+            periode: "mois",
+            typeParDefaut: "autre",
+            recoitLInconnu: true,
+          },
+        ]
+      ),
+      typesDeDocument: async () => (
+        lecture("types"),
+        [
+          {
+            code: "facture_achat",
+            libelle: "Facture d'achat",
+            dossier: "achats",
+            dossierSiVente: null,
+          },
+          { code: "avoir", libelle: "Avoir", dossier: "achats", dossierSiVente: null },
+          {
+            code: "facture_vente",
+            libelle: "Facture de vente",
+            dossier: "ventes",
+            dossierSiVente: null,
+          },
+          { code: "releve", libelle: "Relevé bancaire", dossier: "banque", dossierSiVente: null },
+          {
+            code: "pv",
+            libelle: "PV d'assemblée",
+            dossier: "gouvernance",
+            dossierSiVente: null,
+            famille: "juridique",
+            issue: "libre",
+          },
+          {
+            code: "extrait",
+            libelle: "Extrait",
+            dossier: "gouvernance",
+            dossierSiVente: null,
+            famille: "juridique",
+            issue: "jamais",
+          },
+        ]
+      ),
       grillesAuCrayon: async () => [],
     },
   }),
@@ -228,6 +245,59 @@ const ouvrir = () =>
 const mois = () => [...document.querySelectorAll(".cb-mois-carte-titre")].map((a) => a.textContent);
 const rubriques = () =>
   [...document.querySelectorAll(".cb-mois-rubrique > span:first-child")].map((e) => e.textContent);
+
+describe("le panneau d'un client quand une lecture échoue", () => {
+  afterEach(() => {
+    enPanne = null;
+    sommaireEnEchec = null;
+  });
+
+  it("tout se lit : aucune alerte", async () => {
+    niveau = { client: "client", mois: "2026-01" };
+    ouvrir();
+    await screen.findAllByText("F-1", { exact: false });
+    expect(screen.queryAllByRole("alert")).toEqual([]);
+  });
+
+  it("son sommaire : la panne se dit dans le panneau, et se relit", async () => {
+    niveau = { client: "client" };
+    sommaireEnEchec = "client";
+    ouvrir();
+    await waitFor(() =>
+      expect(document.querySelector(".cb-panneau-corps [role=alert] button")?.textContent).toBe(
+        "common.reessayer",
+      ),
+    );
+    expect(mois()).toEqual([]);
+    sommaireEnEchec = null;
+    fireEvent.click(document.querySelector(".cb-panneau-corps [role=alert] button")!);
+    await screen.findByText("Janvier 2026");
+  });
+
+  it.each(["documents", "dossiers", "types"])(
+    "%s : un mois ne perd pas ses pièces en silence",
+    async (nom) => {
+      niveau = { client: "client", mois: "2026-01" };
+      enPanne = nom;
+      ouvrir();
+      await boutonDeRelecture();
+      expect(screen.queryByText("cab.biblio.mois.aucunePour")).toBeNull();
+      expect(document.querySelector(".cb-mois-liste")).toBeNull();
+      enPanne = null;
+      await relireApresLEchec(lire);
+      await screen.findAllByText("F-1", { exact: false });
+      expect(rubriques()).toEqual(["Achats", "Autres"]);
+    },
+  );
+
+  it("le journal des sorties : la panne se dit, les mois restent", async () => {
+    niveau = { client: "client" };
+    enPanne = "sorties";
+    ouvrir();
+    await screen.findByText("Janvier 2026");
+    await relireApresLEchec(lire);
+  });
+});
 
 describe("bibliothèque du cabinet", () => {
   it("range le dossier par mois, du plus récent, chaque mois vide dit le sien", async () => {
