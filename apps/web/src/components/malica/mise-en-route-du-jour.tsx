@@ -38,10 +38,7 @@ export function MiseEnRouteDuJour() {
   if (membres.isPending || invitations.isPending || etats.isPending) return null;
   if (membres.isError || invitations.isError || etats.isError) return null;
 
-  const enAttente = (invitations.data ?? []).filter(
-    (i) => !i.acceptedAt && i.expiresAt > new Date().toISOString(),
-  ).length;
-  const equipe = (membres.data ?? []).length > 1 || enAttente > 0;
+  const equipe = (membres.data ?? []).length > 1 || (invitations.data ?? []).length > 0;
   const clients = etats.data ?? [];
   const abonnements = clients.some((c) => c.accesStatut);
   if (equipe && clients.length > 0) return null;

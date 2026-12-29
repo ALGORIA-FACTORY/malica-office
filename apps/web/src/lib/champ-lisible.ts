@@ -456,6 +456,7 @@ export function libelleDeLAction(action: string, t: T, payload?: unknown): strin
     "engagement.refuse": "cab.journal.engagement.refuse",
     "membre.rejoint": "cab.journal.membre.rejoint",
     "membre.decline": "cab.journal.membre.decline",
+    "membre.invitation_annulee": "cab.journal.membre.invitation_annulee",
     "cabinet.obligation_reglee": "cab.journal.cabinet.obligation_reglee",
     "cabinet.obligation_propre": "cab.journal.cabinet.obligation_propre",
     "honoraires.mandat_defini": "cab.journal.honoraires.mandat_defini",

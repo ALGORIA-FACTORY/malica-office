@@ -112,7 +112,13 @@ describe("les droits du cabinet se règlent", { skip: !pool }, () => {
         }>;
         membres: Array<{ userId: string; droits: Record<string, boolean | null> }>;
       }>(m.expert, "droitsDuCabinet", [m.cabinet]);
-      assert.deepEqual(lu.droits, ["cabinet.indicateurs", "cabinet.parametrer", "dossier.tenir"]);
+      assert.deepEqual(lu.droits, [
+        "cabinet.indicateurs",
+        "cabinet.parametrer",
+        "dossier.tenir",
+        "honoraires.facturer",
+        "honoraires.encaisser",
+      ]);
       assert.deepEqual(
         lu.roles.map((r) => r.role),
         ["collaborateur", "assistant"],

@@ -18,6 +18,7 @@
 import type {
   CoordonneesDeVirement,
   DetailDuPaiement,
+  InvitationEnvoyee,
   ReglementAPayer,
   EtatDeFacture,
   PayeurDuPaiement,
@@ -35,6 +36,7 @@ import {
   type ReglagePaiement,
 } from "../paiement/prestataires.ts";
 import { adresseDeNotification } from "../paiement/notification-flouci.ts";
+import { inviterUnMembre } from "./envoi-d-invitation.ts";
 import { idsDeSocietes } from "./societes.ts";
 
 /** Un paiement en ligne, tel que `facturation.paiements_en_ligne_v` le rend. */
@@ -640,13 +642,8 @@ export const facturation = {
    * La base refuse si la licence est au complet, et si l'appelant n'est pas le
    * dirigeant de l'organisation. Rend l'invitation, comme `collab.inviter`.
    */
-  async inviterSiege(db: Requete, email: string, tenantId: string) {
-    const { rows } = await db.query<{
-      r: { id: string; email: string; role: string; expiresAt: string; deja: boolean };
-    }>(`select public.siege_inviter($1, $2) as r`, [tenantId, email]);
-    const r = rows[0]?.r;
-    if (!r) throw new Error("invitation.non_creee");
-    return { ...r, deja: Boolean(r.deja) };
+  inviterSiege(db: Requete, email: string, tenantId: string): Promise<InvitationEnvoyee> {
+    return inviterUnMembre(db, `select public.siege_inviter($1, $2) as r`, [tenantId, email]);
   },
 
   /**
@@ -654,13 +651,15 @@ export const facturation = {
    * comprise dans l'offre (7.2) : jamais une place payante. La base refuse
    * la place de trop, et l'appelant qui n'est pas le propriétaire.
    */
-  async inviterComptableInterne(db: Requete, email: string, tenantId: string) {
-    const { rows } = await db.query<{
-      r: { id: string; email: string; role: string; expiresAt: string; deja: boolean };
-    }>(`select public.comptable_interne_inviter($1, $2) as r`, [tenantId, email]);
-    const r = rows[0]?.r;
-    if (!r) throw new Error("invitation.non_creee");
-    return { ...r, deja: Boolean(r.deja) };
+  inviterComptableInterne(
+    db: Requete,
+    email: string,
+    tenantId: string,
+  ): Promise<InvitationEnvoyee> {
+    return inviterUnMembre(db, `select public.comptable_interne_inviter($1, $2) as r`, [
+      tenantId,
+      email,
+    ]);
   },
 
   /** La place « comptable » de la société : comprise, prise, attendue. Jamais un prix. */
@@ -1291,13 +1290,11 @@ export const facturation = {
   /* --------------------------------------------- propriétaires, et le principal */
 
   /** Inviter un propriétaire : un dirigeant de plus, sur une place payée. */
-  async inviterProprietaire(db: Requete, email: string, tenantId: string) {
-    const { rows } = await db.query<{
-      r: { id: string; email: string; role: string; expiresAt: string; deja: boolean };
-    }>(`select public.proprietaire_inviter($1, $2) as r`, [tenantId, email]);
-    const r = rows[0]?.r;
-    if (!r) throw new Error("invitation.non_creee");
-    return { ...r, deja: Boolean(r.deja) };
+  inviterProprietaire(db: Requete, email: string, tenantId: string): Promise<InvitationEnvoyee> {
+    return inviterUnMembre(db, `select public.proprietaire_inviter($1, $2) as r`, [
+      tenantId,
+      email,
+    ]);
   },
 
   /** Transmettre le rôle de propriétaire principal à un propriétaire de la société. */

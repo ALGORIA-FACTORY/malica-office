@@ -7,19 +7,13 @@
  * en une requête au lieu de deux, et l'appartenance n'a pas à transiter.
  */
 
-import { configurationCourriel } from "../courriel/brevo.ts";
-import {
-  envoyerInvitation,
-  LANGUE_DES_INVITATIONS,
-  type CarteDInvitation,
-  type StatutCourriel,
-} from "../courriel/invitation.ts";
-import { libelle, libellesDuCourriel } from "../courriel/libelles.ts";
 import type {
+  InvitationParLien,
   LettreAuConfrere,
   MatriculeExamine,
   MesAlertes,
   OrigineDuClient,
+  StatutCourriel,
 } from "@malica/socle/ports/repositories";
 import type { Requete } from "../db.ts";
 import { lireLesReglesDeLecture } from "../malica/lecture/regles-de-lecture.ts";
@@ -43,6 +37,7 @@ export interface MonMandat {
   revocable: boolean;
 }
 import { enDate } from "./dates.ts";
+import { envoyerLInvitation, lireInvitationParLien } from "./envoi-d-invitation.ts";
 import { idsDeSocietes } from "./societes.ts";
 
 /** Une fiche fiscale, telle que l'écran et Malica la lisent. */
@@ -65,15 +60,6 @@ export interface FicheFiscale {
 }
 
 /** pg rend une date SQL à minuit locale : `toISOString` afficherait la veille. */
-
-/** La carte de l'invitation que l'on vient d'émettre (maquettes E06, E07). */
-async function carteDInvitation(db: Requete, jeton: string): Promise<CarteDInvitation | null> {
-  const { rows } = await db.query<{ c: CarteDInvitation | null }>(
-    "select notif.carte_d_invitation($1) as c",
-    [jeton],
-  );
-  return rows[0]?.c ?? null;
-}
 
 /** Les règles de lecture du pack en vigueur de la juridiction, au jour dit (aujourd'hui sinon). */
 async function reglesDuPack(db: Requete, jurisdiction: string, jour: string | null) {
@@ -637,29 +623,7 @@ export const identite = {
     const r = rows[0]?.r;
     if (!r) throw new Error("invitation.non_emise");
 
-    let config: ReturnType<typeof configurationCourriel>;
-    try {
-      config = configurationCourriel(process.env);
-    } catch (e) {
-      console.error(`[invitation] configuration du courriel : ${(e as Error).message}`);
-      return { ...r, courriel: "echec", lien: null };
-    }
-    const noms = config ? await identite.lireInvitationParLien(db, r.jeton) : null;
-    const libelles = config ? await libellesDuCourriel(db, LANGUE_DES_INVITATIONS) : {};
-    const carte = config ? await carteDInvitation(db, r.jeton) : null;
-    const envoi = await envoyerInvitation(
-      {
-        cabinet: noms?.cabinet ?? (config ? libelle(libelles, "invitation.cabinetInconnu") : ""),
-        pme: noms?.pme ?? "",
-        email: r.email,
-        jeton: r.jeton,
-        expireLe: new Date(r.expiresAt),
-        libelles,
-        carte,
-      },
-      config,
-    );
-    return { ...r, ...envoi };
+    return { ...r, ...(await envoyerLInvitation(db, r, "dirigeant")) };
   },
 
   /**
@@ -687,30 +651,11 @@ export const identite = {
     const r = rows[0]?.r;
     if (!r) throw new Error("invitation.non_emise");
 
-    let config: ReturnType<typeof configurationCourriel>;
-    try {
-      config = configurationCourriel(process.env);
-    } catch (e) {
-      console.error(`[invitation] configuration du courriel : ${(e as Error).message}`);
-      return { ...r, relance: Boolean(r.relance), courriel: "echec", lien: null };
-    }
-    const noms = config ? await identite.lireInvitationParLien(db, r.jeton) : null;
-    const libelles = config ? await libellesDuCourriel(db, LANGUE_DES_INVITATIONS) : {};
-    const carte = config ? await carteDInvitation(db, r.jeton) : null;
-    const envoi = await envoyerInvitation(
-      {
-        cabinet: "",
-        libelles,
-        carte,
-        pme: noms?.pme ?? "",
-        email: r.email,
-        jeton: r.jeton,
-        expireLe: new Date(r.expiresAt),
-        pour: "comptabilite",
-      },
-      config,
-    );
-    return { ...r, relance: Boolean(r.relance), ...envoi };
+    return {
+      ...r,
+      relance: Boolean(r.relance),
+      ...(await envoyerLInvitation(db, r, "comptabilite")),
+    };
   },
 
   /** La dernière invitation de la comptabilité, pour le propriétaire. Jamais le jeton. */
@@ -794,28 +739,8 @@ export const identite = {
   },
 
   /** Ce que le lien fait rejoindre ; null pour un jeton inconnu. */
-  async lireInvitationParLien(
-    db: Requete,
-    jeton: string,
-  ): Promise<{
-    pme: string;
-    cabinet: string | null;
-    email: string;
-    statut: "en_attente" | "acceptee" | "expiree" | "revoquee";
-    valable: boolean;
-    pourLaComptabilite?: boolean;
-  } | null> {
-    const { rows } = await db.query<{
-      r: {
-        pme: string;
-        cabinet: string | null;
-        email: string;
-        statut: "en_attente" | "acceptee" | "expiree" | "revoquee";
-        valable: boolean;
-        pourLaComptabilite?: boolean;
-      } | null;
-    }>(`select public.invitation_par_lien_lire($1) as r`, [jeton]);
-    return rows[0]?.r ?? null;
+  lireInvitationParLien(db: Requete, jeton: string): Promise<InvitationParLien | null> {
+    return lireInvitationParLien(db, jeton);
   },
 
   /** Le contact rejoint le dossier ; son compte doit porter l'adresse invitée. */
