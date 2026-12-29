@@ -3154,6 +3154,7 @@ export const ar: Dict = {
   "refus.invitation.adresse": "هذا العنوان لا يشبه عنوان بريد إلكتروني.",
   "refus.invitation.deja_membre": "هذا الشخص عضو بالفعل في هذه المؤسسة.",
   "refus.invitation.revocation": "لا تُلغى إلا الدعوة المعلّقة.",
+  "refus.invitation.autre_role": "لهذا الشخص دعوة من الشركة بدور آخر. الشركة وحدها يمكنها تغييرها.",
   "refus.invitation.expiree": "هذه الدعوة لم تعد صالحة.",
   "refus.organisation.type_inconnu": "نوع المؤسسة هذا غير موجود.",
   "refus.organisation.offre_multisociete_requise": "عرضك لا يشمل إلا شركة واحدة.",

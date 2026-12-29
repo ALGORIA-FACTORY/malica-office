@@ -3301,6 +3301,8 @@ export const en: Dict = {
   "refus.invitation.adresse": "This does not look like an e-mail address.",
   "refus.invitation.deja_membre": "This person is already a member of this organisation.",
   "refus.invitation.revocation": "Only a pending invitation can be revoked.",
+  "refus.invitation.autre_role":
+    "This person already has an invitation from the company, for another role. Only the company can change it.",
   "refus.invitation.expiree": "This invitation is no longer valid.",
   "refus.organisation.type_inconnu": "This type of organisation does not exist.",
   "refus.organisation.offre_multisociete_requise": "Your plan covers a single company.",
