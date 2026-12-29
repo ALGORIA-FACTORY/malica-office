@@ -18,6 +18,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const monde = vi.hoisted(() => ({
   ouvertes: false,
+  panne: false,
   recherche: {} as Record<string, string>,
   fonctions: {} as Record<string, unknown>,
 }));
@@ -68,7 +69,10 @@ vi.mock("@/verticals/malica-office/composition", () => ({
     new Proxy(
       {
         honoraires: depot({
-          notesOuvertes: async () => monde.ouvertes,
+          notesOuvertes: async () => {
+            if (monde.panne) throw new Error("réseau coupé");
+            return monde.ouvertes;
+          },
           facture: appels.facture,
           synthese: appels.synthese,
         }),
@@ -100,7 +104,7 @@ function rendre(noeud: ReactNode) {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
-  Object.assign(monde, { ouvertes: false, recherche: {}, fonctions: {} });
+  Object.assign(monde, { ouvertes: false, panne: false, recherche: {}, fonctions: {} });
 });
 
 describe("la page Honoraires", () => {
@@ -126,6 +130,28 @@ describe("la page Honoraires", () => {
     await waitFor(() => expect(bouton("cab.hono.tab.tresorerie").disabled).toBe(false));
     expect(bouton("cab.hono.tab.facturation").disabled).toBe(false);
     expect(screen.queryByText("cab.hono.bientot")).toBeNull();
+  });
+});
+
+describe("l'interrupteur illisible", () => {
+  const attendreLaLecture = (page: ReactNode) => {
+    monde.panne = true;
+    rendre(page);
+    return waitFor(() => expect(screen.queryByText("common.loading")).toBeNull());
+  };
+
+  it("la page Honoraires ne dit pas « Bientôt » : elle n'en sait rien", async () => {
+    monde.recherche = { vue: "facturation" };
+    const Page = composant(RouteHonoraires);
+    await attendreLaLecture(<Page />);
+    await waitFor(() => expect(screen.queryAllByText("cab.hono.bientot")).toHaveLength(0));
+  });
+
+  it("l'adresse d'une facture ne ramène pas ailleurs", async () => {
+    const Page = composant(RouteFacture);
+    await attendreLaLecture(<Page />);
+    expect(document.querySelector("[data-redirige]")).toBeNull();
+    expect(document.body.textContent).not.toBe("");
   });
 });
 

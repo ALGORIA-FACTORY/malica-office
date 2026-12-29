@@ -166,6 +166,10 @@ const Page = (Route as unknown as { options: { component: () => ReactNode } }).o
 
 function rendre() {
   appels.facture.mockImplementation(async (id) => (id === "f0" ? ANNULEE : noteDuMonde()));
+  afficher();
+}
+
+function afficher() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -345,5 +349,22 @@ describe("annuler une note déjà réglée", () => {
     rendre();
     await screen.findByText("cab.hono.statut.annulee");
     expect(sommesDites()).toBeGreaterThan(0);
+  });
+});
+
+describe("la note qui ne se lit pas", () => {
+  it("absente : l'écran le dit", async () => {
+    appels.facture.mockImplementation(async () => null);
+    afficher();
+    expect(await screen.findByText("cab.hono.facture.introuvable")).toBeTruthy();
+  });
+
+  it("en panne : l'écran dit la panne, jamais que la note n'existe pas", async () => {
+    appels.facture.mockImplementation(async () => Promise.reject(new Error("réseau coupé")));
+    afficher();
+    await waitFor(() => expect(appels.facture).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByText("common.loading")).toBeNull());
+    expect(screen.queryByText("cab.hono.facture.introuvable")).toBeNull();
+    expect(document.body.textContent).not.toBe("");
   });
 });
