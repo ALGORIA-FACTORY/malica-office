@@ -246,6 +246,9 @@ describe("la déclaration d'un règlement", () => {
     monter();
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.queryByText("pme.paiement.phrase.paye")).toBeNull();
+    // Rien ne s'inscrit non plus sur un reste inconnu : le geste attend, visible.
+    const ajouter = screen.getByRole("button", { name: "pme.paiement.ajouterUn" });
+    expect((ajouter as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("ne remplace pas un règlement de montant inconnu par zéro", async () => {

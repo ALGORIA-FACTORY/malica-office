@@ -339,8 +339,11 @@ export function CommentCEstPaye({
   const retenueAVerifier = soldeDeLaPiece.data?.retenueAVerifier === true;
   const suivie = soldeDeLaPiece.data?.suivieParLaComptabilite === true;
   const payeMineur = paiements.isSuccess ? totalDesPaiements(deja, devise) : null;
+  // Les avoirs et la retenue n'ont pas pu être lus : le reste ne se déduit pas du seul total.
   const restantMineur =
-    du.net === null || payeMineur === null ? null : Math.max(0, du.net - payeMineur);
+    du.net === null || payeMineur === null || soldeDeLaPiece.isError
+      ? null
+      : Math.max(0, du.net - payeMineur);
   const solde =
     restantMineur !== null && restantMineur === 0 && (vivants.length > 0 || du.avoirs > 0);
   /*
@@ -592,7 +595,7 @@ export function CommentCEstPaye({
       (enCorrection === null || motifChoisi !== null));
 
   const etat =
-    paiements.isSuccess && !soldeDeLaPiece.isPending ? etatDuReglement(du, deja, devise) : null;
+    paiements.isSuccess && soldeDeLaPiece.isSuccess ? etatDuReglement(du, deja, devise) : null;
   const historique = historiqueDuReglement(deja);
   const vente = sens === "revenu";
   const libelleDuMotif = (id: string | null) =>
