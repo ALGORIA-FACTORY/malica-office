@@ -475,6 +475,13 @@ const AVEC_LEURS_EXTRAITS = "with choisies as (";
 const avecLeSigneDeLAvoir = <T extends { extract: unknown }>(lignes: readonly T[]): T[] =>
   lignes.map((l) => ({ ...l, extract: extraitSigne(l.extract) }));
 
+/** La dernière lecture d'une pièce, si elle en a une. */
+const DERNIERE_LECTURE = (piece: string) => `
+             left join lateral (
+               select l.payload from extractions_v l
+                where l.piece_id = ${piece} and l.contract = 'extract.v1'
+                order by l.created_at desc limit 1) x on true`;
+
 /**
  * Les hypothèses du jour d'imputation d'une pièce (`app.jour_d_imputation_tva`,
  * une par exigibilité), et si l'une tombe dans la fenêtre ($2, $3). L'option
@@ -1165,7 +1172,8 @@ export const office = {
            (select g.cabinet_org_id from engagements_v g
               join mes_adhesions_v m on m.tenant_id = g.cabinet_org_id
              where g.pme_org_id = p.tenant_id and g.status = 'actif' limit 1),
-           p.tenant_id, $2::uuid, p.document_kind, $3::date, $4::text[]) n
+           p.tenant_id, $2::uuid, coalesce(app.cote_de_la_piece(p.id), p.document_kind),
+           $3::date, $4::text[]) n
         where p.id = app.version_courante($1)`,
       [input.pieceId, contexte.pack, input.date, [...new Set(lignes.map((l) => l.account_code))]],
     );
@@ -1686,10 +1694,6 @@ export const office = {
   },
 
   async bookedExtracts(db: Requete, tenantId: string, from: string, to: string) {
-    // Une seule requête là où l'adaptateur en faisait deux puis dédoublonnait
-    // en JavaScript : `distinct on` rend la dernière extraction de chaque pièce,
-    // ce que la boucle précédente reconstituait à la main.
-    //
     // 20 octobre 2026, recette : une facture CONTRE-PASSÉE restait comptée
     // dans la TVA du mois — son écriture d'origine est toujours « booked ».
     // On ne retient que les écritures vivantes : ni contre-passation, ni
@@ -1708,11 +1712,15 @@ export const office = {
       `${AVEC_LEURS_EXTRAITS}
        select d.piece_id, d.payload, i.hypotheses, i.jour_de_la_facture
          from (
-           select distinct on (x.piece_id) x.piece_id, x.payload, e.tenant_id,
+           -- L'écriture d'abord, la lecture si elle existe : une pièce saisie par la
+           -- comptabilité sans avoir été lue compte de ce qui est inscrit.
+           select distinct on (e.piece_id) e.piece_id, x.payload, e.tenant_id,
                   e.date_ecriture, e.booked_at::date as inscrite_le
-             from extractions_v x
-             join ecritures_v e on e.piece_id = x.piece_id
+             from ecritures_v e
+             ${DERNIERE_LECTURE("e.piece_id")}
             where e.tenant_id = $1
+              and (x.payload is not null
+                   or e.piece_id in (select app.pieces_a_taux_du_dossier($1)))
               -- L'écriture de la FACTURE : un règlement inscrit ne fait pas compter
               -- une facture contre-passée (ANO-006, 21 octobre 2026).
               and e.nature = 'piece'
@@ -1722,13 +1730,12 @@ export const office = {
                 select 1 from ecritures_v r
                  where r.reverses_id = e.id and r.status = 'booked'
               )
-              and x.contract = 'extract.v1'
               -- Une paie, une cotisation, un impôt n'entrent pas dans la TVA du mois.
               and not exists (
                 select 1 from pieces_v p join ref.document_types t on t.code = p.document_kind
-                 where p.id = x.piece_id and t.hors_tva
+                 where p.id = e.piece_id and t.hors_tva
               )
-            order by x.piece_id, x.created_at desc
+            order by e.piece_id, e.booked_at desc
          ) d
          -- Le jour d'imputation, la même règle que côté PME
          -- (app.jour_d_imputation_tva) : la date de l'écriture, ou celle où la
@@ -1819,8 +1826,7 @@ export const office = {
       `${AVEC_LEURS_EXTRAITS}
        select d.piece_id, d.payload, d.transmise_le, i.hypotheses, i.jour_de_la_facture
          from (
-           select distinct on (x.piece_id)
-                  x.piece_id, x.payload, p.tenant_id, p.transmise_le,
+           select p.id as piece_id, x.payload, p.tenant_id, p.transmise_le,
                   -- Son écriture vivante, si le cabinet l'a déjà inscrite : sa
                   -- date est la date de la facture. Pas encore inscrite
                   -- (confirmée, chez le cabinet), c'est la date du document.
@@ -1830,20 +1836,21 @@ export const office = {
                            case when x.payload ->> 'document_date' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
                                 then (x.payload ->> 'document_date')::date end,
                            p.transmise_le::date) as jour
-             from extractions_v x
              -- La pièce qui compte (ANO-005) : confirmée, dans la société, sans
              -- doublon, d'un type qui porte écriture. Retournée par le cabinet,
              -- elle n'y est pas tant qu'elle n'est pas reprise ; transmise sans
              -- avoir été confirmée, non plus.
-             join pieces_qui_comptent_v p on p.id = x.piece_id
+             from pieces_qui_comptent_v p
              left join app.jours_des_ecritures_du_dossier($1) j on j.piece_id = p.id
+             ${DERNIERE_LECTURE("p.id")}
             where p.tenant_id = $1
+              -- Lue, ou inscrite avec un taux : comme au cabinet (bookedExtracts).
+              and (x.payload is not null
+                   or p.id in (select app.pieces_a_taux_du_dossier($1)))
               -- Sans comptabilité, rien ne part au cabinet : la pièce qui tient compte en
               -- estimation (pieces_qui_comptent_v.estimation, 22 novembre 2026), au mois de
               -- sa facture. La carte de TVA d'une telle société restait vide pour toujours.
               and (p.transmise_le is not null or p.estimation)
-              and x.contract = 'extract.v1'
-            order by x.piece_id, x.created_at desc
          ) d
          -- 25 octobre 2026 : le mois de l'ÉCRITURE (la date de la facture),
          -- et non plus celui de la transmission — sauf mois déjà déclaré, où
