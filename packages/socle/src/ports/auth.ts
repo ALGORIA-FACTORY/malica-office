@@ -19,10 +19,17 @@ export interface AuthPort {
   session(): Promise<Compte | null>;
 
   /**
-   * Crée un compte et ouvre la session dans le même geste. `langue` : celle de l'écran, gardée
-   * par le compte pour ses courriels (A-04).
+   * Crée un compte. `null` : un courriel dit la suite, la même réponse que l'adresse ait déjà un
+   * accès ou non ; l'accès neuf s'ouvre une fois le lien suivi. Sans courrier sur le serveur, la
+   * session s'ouvre dans le même geste. `langue` : celle de l'écran, gardée par le compte pour ses
+   * courriels (A-04).
    */
-  inscription(email: string, motDePasse: string, nom?: string, langue?: string): Promise<Compte>;
+  inscription(
+    email: string,
+    motDePasse: string,
+    nom?: string,
+    langue?: string,
+  ): Promise<Compte | null>;
 
   connexion(email: string, motDePasse: string): Promise<Compte>;
 
