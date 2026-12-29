@@ -5,7 +5,9 @@
 -- dépôt, et le PDF se rangeait sous le premier choix.
 --
 -- Ce que ce fichier pose : la même clé avec le même contenu rend le même dépôt ; avec un autre
--- client, type, visibilité, échéance ou couverture, elle est refusée. Le reste est inchangé.
+-- client, type, visibilité, échéance ou couverture, elle est refusée. Deux envois de la même clé au
+-- même instant passent l'un après l'autre : le second reçoit la pièce du premier, au lieu d'une
+-- erreur. Le reste est inchangé.
 
 begin;
 
@@ -42,6 +44,9 @@ begin
    limit 1;
   v_cabinet := coalesce(v_cabinet, p_client);
   v_tenant := case when p_visible then p_client else v_cabinet end;
+
+  -- Une clé, un dépôt à la fois : un envoi simultané attend ici, puis lit ce que le premier a validé.
+  perform pg_advisory_xact_lock(hashtextextended('collab.documents_deposes:' || p_cle, 0));
 
   -- Rejouable : la même clé rend le même dépôt, avant tout contrôle d'un dépôt neuf : le PDF
   -- peut être arrivé et ses échéances déjà faites quand l'écran reprend après une coupure. La même

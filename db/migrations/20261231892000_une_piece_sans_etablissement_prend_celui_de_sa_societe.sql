@@ -5,8 +5,9 @@
 -- la pièce entrait sans établissement.
 --
 -- Ce que ce fichier pose : `capture_piece_register` donne à une pièce dont l'établissement n'est pas
--- dit celui par défaut de SA société, parmi ceux qui ne sont pas fermés. Dit, il est gardé. Le reste
--- est inchangé.
+-- dit celui par défaut de SA société, parmi ceux qui ne sont pas fermés. Dit, il est gardé.
+-- Un envoi qui présente la même clé au même instant rend la même pièce : l'inscription et la
+-- reprise sont deux instructions. Le reste est inchangé.
 
 begin;
 
@@ -71,9 +72,21 @@ begin
           -- Le type que la personne déclare à l'import d'une pièce autonome : gardé tel
           -- quel, jamais écrasé par une lecture (23 décembre 2026).
           case when v_source is null then p_document_kind end)
-  on conflict (tenant_id, idempotency_key) do update
-     set updated_at = now()
-  returning id, (xmax = 0) into v_id, v_nouvelle;
+  on conflict (tenant_id, idempotency_key) do nothing
+  returning id into v_id;
+  v_nouvelle := v_id is not null;
+
+  -- La clé a déjà sa pièce. Elle se retrouve par une instruction à part : celle-ci voit la pièce
+  -- qu'un autre envoi vient de valider, et les règles de lecture s'y appliquent comme ailleurs.
+  if not v_nouvelle then
+    update capture.pieces
+       set updated_at = now()
+     where tenant_id = p_tenant and idempotency_key = p_idempotency_key
+    returning id into v_id;
+    if v_id is null then
+      raise exception 'refus.geste.non_permis' using errcode = '42501';
+    end if;
+  end if;
 
   -- Un renvoi (même clé) rend la même pièce, et n'est pas une capture de plus.
   if v_nouvelle then
