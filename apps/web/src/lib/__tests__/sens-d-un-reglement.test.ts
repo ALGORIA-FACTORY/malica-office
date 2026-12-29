@@ -1,3 +1,6 @@
+/**
+ * Le sens d'une ligne de règlement : dette payée, créance réglée, argent qui entre ou qui sort.
+ */
 import { expect, it } from "vitest";
 
 import { sensDUneLigneDeReglement as sens } from "../sens-d-un-reglement";

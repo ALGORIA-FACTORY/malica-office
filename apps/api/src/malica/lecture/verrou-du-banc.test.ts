@@ -1,3 +1,6 @@
+/**
+ * Le verrou du banc de lecture : une faute nouvelle ou une pièce perdue bloque, un gain se constate.
+ */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 

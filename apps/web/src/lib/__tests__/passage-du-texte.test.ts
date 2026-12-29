@@ -1,3 +1,6 @@
+/**
+ * Le défilement d'un texte trop long : son aller-retour, et sa fin sous cinq secondes (WCAG 2.2.2).
+ */
 import { describe, expect, it } from "vitest";
 
 import {

@@ -1,3 +1,6 @@
+/**
+ * L'écoute de ce que la coque Android fait entrer dans l'application : partages reçus et raccourcis de l'icône.
+ */
 import { useEffect, useRef } from "react";
 
 import { coque, type Raccourci } from "@/capabilities/coque";
