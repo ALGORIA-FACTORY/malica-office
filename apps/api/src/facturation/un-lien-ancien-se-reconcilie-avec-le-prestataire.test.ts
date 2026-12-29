@@ -164,6 +164,25 @@ describe("un lien ancien se réconcilie avec le prestataire", { skip: !ADMIN }, 
     });
   });
 
+  it("deux commandes ouvertes pour un même paiement portent chacune leur numéro", async () => {
+    await aBlanc(async (db) => {
+      const { d, paiement } = await unLienOuvert(db, (await ttl(db)) + 5);
+      const numeros: (string | null)[] = [];
+      const repondre = globalThis.fetch;
+      globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+        if (String(url).endsWith("register.do"))
+          numeros.push(new URLSearchParams(String(init?.body ?? "")).get("orderNumber"));
+        return repondre(url, init);
+      }) as typeof fetch;
+      statutDeLaCommande = 6; // refusée par la banque
+      await payer(db, d, paiement);
+      await payer(db, d, paiement); // la seconde est refusée aussi : le client recommence
+      assert.equal(numeros.length, 2, "deux commandes ont été ouvertes");
+      assert.ok(numeros.every(Boolean), "chacune a un numéro");
+      assert.notEqual(numeros[1], numeros[0], "la seconde ne reprend pas le numéro de la première");
+    });
+  });
+
   it("un lien encore dans sa durée et en attente chez le prestataire : le même lien sert, rien n'est créé", async () => {
     await aBlanc(async (db) => {
       const { d, paiement } = await unLienOuvert(db, 1);
