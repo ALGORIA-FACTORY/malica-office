@@ -749,11 +749,13 @@ function PageAbonnement() {
  */
 function OffresAuMoisOuALAnnee({ offreDuSite }: { offreDuSite: string | null }) {
   const { t } = useI18n();
-  const annuel = useMonAnnuel().data ?? null;
+  const lectureDeLAnnee = useMonAnnuel();
+  const annuel = lectureDeLAnnee.data ?? null;
   const [rythme, setRythme] = useState<"mois" | "annee">("mois");
   const proposition = annuel && !annuel.en_cours ? annuel.proposition : null;
   return (
     <>
+      <LectureEnEchec lectures={[lectureDeLAnnee]} ou={OU} surface="societe" />
       {annuel?.en_cours ? <PayerALAnnee /> : null}
       {proposition ? (
         <div className="seg rg-rythme" role="group" aria-label={t("pme.reglages.offres")}>
