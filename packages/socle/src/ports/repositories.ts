@@ -2821,6 +2821,11 @@ export type PropositionDePiece = (
     }
 ) & {
   /**
+   * Le contrôle automatique n'a pas tourné sur la lecture : l'écriture ne s'inscrit qu'après
+   * `confirmerLeControle`, dit par la personne qui a comparé la pièce.
+   */
+  aControler?: boolean;
+  /**
    * Les champs que le contrôle `confiance_lecture` du dernier jugement de la
    * dernière lecture dit réellement à vérifier (`issuer`, `document_date`…) :
    * ceux qu'aucun calcul, recoupement ni source bien lue ne prouve. Un champ
