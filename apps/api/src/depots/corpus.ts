@@ -1294,8 +1294,13 @@ async function suivreLesLiens(
     passages.flatMap((p) => p.lecture?.suites ?? []),
     input,
   );
+  /*
+   * Le rang seul ne dit pas l'écart : l'article que la personne a désigné compte sept fois plus que
+   * le suivant, et la note qui le commente cédait sa place aux textes liés à des voisins de hasard.
+   */
+  const meilleur = Math.max(...passages.map((p) => p.score));
   passages.forEach((p, rang) => {
-    const force = 1 / (rang + AMORTI_DU_RANG);
+    const force = p.score / meilleur / (rang + AMORTI_DU_RANG);
     const de = { corpus: p.corpus, numero: p.numero };
     pousserLesChangements(p, force, pousser);
     const suites = lesSuitesDuSujet(p.lecture?.suites ?? [], partsDesSuites);
