@@ -10,7 +10,11 @@
  * Allumées, tout revient. La tour, elle, montre l'interrupteur et ne le
  * bascule jamais sans motif.
  */
-import type { ClientSummary, EtatDesFonctions } from "@malica/socle/ports/repositories";
+import type {
+  ClientSummary,
+  EtatDesFonctions,
+  SyntheseHonoraires,
+} from "@malica/socle/ports/repositories";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -24,7 +28,7 @@ const monde = vi.hoisted(() => ({
 }));
 const appels = vi.hoisted(() => ({
   facture: vi.fn(async () => null),
-  synthese: vi.fn(() => new Promise(() => undefined)),
+  synthese: vi.fn((): Promise<unknown> => new Promise(() => undefined)),
   reglerFonction: vi.fn(async () => ({})),
 }));
 
@@ -130,6 +134,41 @@ describe("la page Honoraires", () => {
     await waitFor(() => expect(bouton("cab.hono.tab.tresorerie").disabled).toBe(false));
     expect(bouton("cab.hono.tab.facturation").disabled).toBe(false);
     expect(screen.queryByText("cab.hono.bientot")).toBeNull();
+  });
+});
+
+describe("les chiffres du mois", () => {
+  const Page = composant(RouteHonoraires);
+  const SYNTHESE: SyntheseHonoraires = {
+    mois: "2026-11",
+    devise: "TND",
+    factureHt: "0.000",
+    factureTtc: "0.000",
+    nbFactures: 0,
+    encaisse: "0.000",
+    nbEncaissements: 0,
+    resteDu: "0.000",
+    nbOuvertes: 0,
+    enRetard: "0.000",
+    nbRetard: 0,
+    tauxEncaissement: null,
+    nbBrouillons: 0,
+  };
+  const lire = async (nbFactures: number) => {
+    monde.ouvertes = true;
+    monde.recherche = { vue: "facturation" };
+    appels.synthese.mockResolvedValueOnce({ ...SYNTHESE, nbFactures });
+    rendre(<Page />);
+    await screen.findByText(new RegExp(`cab.hono.kpi.facture.ctx.*"count":${nbFactures}`));
+    return screen.queryByText(/cab\.hono\.taux\.aucun/);
+  };
+
+  it("sans facture émise, « Rien n'a été facturé »", async () => {
+    expect(await lire(0)).toBeTruthy();
+  });
+
+  it("avec une facture émise, fût-elle annulée, jamais « Rien n'a été facturé »", async () => {
+    expect(await lire(1)).toBeNull();
   });
 });
 
