@@ -2,7 +2,7 @@
 /**
  * L'abonnement ne dit que ce qu'il a lu, et un geste refusé se dit là où il a été fait.
  */
-import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fr } from "@malica/socle/messages-fr";
@@ -19,6 +19,7 @@ import {
   MesProprietaires,
   MesRecharges,
   OffreDeLArrivee,
+  PayerALAnnee,
   Resilier,
 } from "@/components/malica/abonnement-pilote";
 
@@ -264,6 +265,49 @@ describe("l'abonnement que la comptabilité propose", () => {
     serveur.tombe(lecture);
     monter(<AbonnementDeLaComptabilite tenantId="alpha" />);
     await laPanneSeDitEtSeRelit(lecture);
+  });
+});
+
+describe("les montants", () => {
+  it("de l'offre à l'année suivent la langue et la devise", async () => {
+    serveur.repond({
+      "facturation.monAnnuel": {
+        en_cours: null,
+        ferme: null,
+        proposition: {
+          offre: "solo",
+          prix_mensuel_ht: "1250.5",
+          montant_ht: "12505",
+          ttc: null,
+          mois_offerts: 2,
+          du: "2027-01-01",
+          au: "2027-12-31",
+        },
+      },
+    });
+    monter(<PayerALAnnee />);
+    const detail = await screen.findByText(/vous payez 10 mois/);
+    await waitFor(() => expect(detail.textContent).toMatch(/\b1\s250,500 TND/));
+  });
+
+  it("du plafond de la recharge automatique aussi, à la lecture comme à la saisie", async () => {
+    serveur.repond({
+      "facturation.paliersDeRecharge": [],
+      "facturation.mesRecharges": [],
+      "facturation.maRechargeAutomatique": {
+        ...sansRecharge,
+        active: true,
+        recharge_code: "recharge_20",
+        plafond_mois_ht: "1250.5",
+      },
+    });
+    monter(<MesRecharges />);
+    const ligne = await screen.findByText(/^Active :/);
+    await waitFor(() => expect(ligne.textContent).toMatch(/\b1\s250,500 TND/));
+    const champ = screen.getByLabelText<HTMLInputElement>(
+      fr["pme.reglages.recharges.auto.plafond"],
+    );
+    expect(champ.value).toBe("1250,5");
   });
 });
 

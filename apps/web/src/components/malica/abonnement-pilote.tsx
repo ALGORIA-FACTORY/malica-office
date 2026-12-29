@@ -37,6 +37,7 @@ import {
   isoleEnLtr,
   jourOuInstant,
   montant,
+  montantASaisir,
   montantEtDevise,
   quantite,
 } from "@/lib/lisible";
@@ -930,7 +931,7 @@ export function PayerALAnnee() {
       <p>
         {t("pme.reglages.annuel.detail", {
           offre: libelleDOffre(catalogue, p.offre),
-          prix: p.prix_mensuel_ht,
+          prix: aLEchelle(p.prix_mensuel_ht),
           payes: 12 - p.mois_offerts,
           offerts: p.mois_offerts,
           devise: pme.currency,
@@ -1061,9 +1062,9 @@ export function MesRecharges() {
   useEffect(() => {
     if (auto.data?.active) {
       setPalierAuto(auto.data.recharge_code ?? "");
-      setPlafond(auto.data.plafond_mois_ht ?? "");
+      setPlafond(montantASaisir(auto.data.plafond_mois_ht ?? "", locale));
     }
-  }, [auto.data]);
+  }, [auto.data, locale]);
 
   const acheter = useMutation({
     mutationFn: (code: string) => office().facturation.acheterRecharge(code, pme.tenantId),
@@ -1244,7 +1245,7 @@ export function MesRecharges() {
                 {auto.data.active
                   ? t("pme.reglages.recharges.auto.active", {
                       palier: libelleDu(auto.data.recharge_code),
-                      plafond: auto.data.plafond_mois_ht ?? "",
+                      plafond: aLEchelle(auto.data.plafond_mois_ht),
                       devise: pme.currency,
                     })
                   : t("pme.reglages.recharges.auto.inactive")}
