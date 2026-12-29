@@ -8065,6 +8065,7 @@ export const ar: DictArabe = {
   "cab.cli.nouveau.ok": "أُضيف الحريف · أُرسلت الدعوة للمسيّر",
   "cab.cli.nouveau.ok.lien": "أُضيف الحريف · انسخوا رابط الدعوة من تبويب المالك والمقاعد",
   "cab.cli.nouveau.ok.sans": "أُضيف الحريف · ادعوا مسيّره متى شئتم",
+  "cab.cli.nouveau.sansInvitation": "أُضيف الحريف، لكن الدعوة لم تُرسل. {raison}",
   "cab.cli.nouveau.existant":
     "هذه الشركة موجودة في Malica. أرسلوا لها طلب تكليف: عند قبوله ينضمّ ملفها إليكم.",
   "cab.cli.nouveau.demander": "إرسال طلب تكليف",

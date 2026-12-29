@@ -62,6 +62,11 @@ const OngletAbonnement = __COMMERCE__
  * de la session, pour que la fiche le montre juste après l'ajout du client.
  */
 const liensRecents = new Map<string, string>();
+/**
+ * L'invitation refusée à la création d'un client : le client existe, son invitation reste à
+ * renvoyer. Gardée ici, elle aussi, pour que sa fiche dise la raison et reprenne l'adresse tapée.
+ */
+const invitationsARenvoyer = new Map<string, { email: string; raison: string }>();
 const lienDe = (r: { lien: string | null; jeton: string }) =>
   r.lien ?? `${window.location.origin}/invitation#${r.jeton}`;
 
@@ -241,16 +246,24 @@ export function NouveauClient({
         legalId: mf.trim(),
         adresse: adresse.trim() || null,
       });
-      let courriel: string | null = null;
-      if (email.trim()) {
+      if (!email.trim()) return { id: d.id, courriel: null };
+      try {
         const inv = await office().identity.inviterContact(d.id, email.trim());
-        courriel = inv.courriel;
         liensRecents.set(d.id, lienDe(inv));
+        return { id: d.id, courriel: inv.courriel };
+      } catch (e) {
+        // Le client est créé : le redire par un échec ferait recommencer, et buter sur lui-même.
+        invitationsARenvoyer.set(d.id, {
+          email: email.trim(),
+          raison: texteDeLErreur(e, OU, t("common.error")),
+        });
+        return { id: d.id, courriel: null };
       }
-      return { id: d.id, courriel };
     },
     onSuccess: async (r) => {
       await rafraichir();
+      // L'invitation refusée se dit dans la fiche, à côté de l'adresse à corriger.
+      if (invitationsARenvoyer.has(r.id)) return ouvrir(r.id, "acces");
       annoncer(
         r.courriel === null
           ? t("cab.cli.nouveau.ok.sans")
@@ -839,9 +852,12 @@ function OngletAcces({
   const { t, locale } = useI18n();
   const { org } = useCabinet();
   const qc = useQueryClient();
-  const [email, setEmail] = useState(etat?.invitationEmail ?? "");
+  const aRenvoyer = invitationsARenvoyer.get(client.tenantId);
+  const [email, setEmail] = useState(aRenvoyer?.email ?? etat?.invitationEmail ?? "");
   const [place, setPlace] = useState("");
-  const [erreur, setErreur] = useState<string | null>(null);
+  const [erreur, setErreur] = useState<string | null>(
+    aRenvoyer ? t("cab.cli.nouveau.sansInvitation", { raison: aRenvoyer.raison }) : null,
+  );
   const [lien, setLien] = useState<string | null>(liensRecents.get(client.tenantId) ?? null);
   const paye = etat?.accesStatut === "actif";
 
@@ -851,6 +867,7 @@ function OngletAcces({
     mutationFn: () => office().identity.inviterContact(client.tenantId, email.trim()),
     onSuccess: async (r) => {
       setErreur(null);
+      invitationsARenvoyer.delete(client.tenantId);
       const l = lienDe(r);
       liensRecents.set(client.tenantId, l);
       setLien(l);

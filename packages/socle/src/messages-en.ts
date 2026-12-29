@@ -7743,6 +7743,7 @@ export const en: Dict = {
   "cab.cli.nouveau.ok": "Client added · invitation sent to the owner",
   "cab.cli.nouveau.ok.lien": "Client added · copy the invitation link in the Owner and seats tab",
   "cab.cli.nouveau.ok.sans": "Client added · invite its owner whenever you like",
+  "cab.cli.nouveau.sansInvitation": "Client added, but the invitation was not sent. {raison}",
   "cab.cli.nouveau.existant":
     "This company is already in Malica. Send it a mandate request: once accepted, its file joins you.",
   "cab.cli.nouveau.demander": "Send a mandate request",

@@ -7995,6 +7995,7 @@ export const fr = {
   "cab.cli.nouveau.ok.lien":
     "Client ajouté · copiez le lien d'invitation dans l'onglet Propriétaire et places",
   "cab.cli.nouveau.ok.sans": "Client ajouté · invitez son dirigeant quand vous voulez",
+  "cab.cli.nouveau.sansInvitation": "Client ajouté, mais l'invitation n'est pas partie. {raison}",
   "cab.cli.nouveau.existant":
     "Cette société est déjà dans Malica. Envoyez-lui une demande de mandat : elle l'accepte, et son dossier vous rejoint.",
   "cab.cli.nouveau.demander": "Envoyer une demande de mandat",
