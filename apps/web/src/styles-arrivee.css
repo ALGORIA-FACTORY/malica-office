@@ -203,6 +203,23 @@
   padding: 0;
 }
 
+/*
+ * Au doigt, 44 px sans prendre chez la voisine accolée : la première et la
+ * dernière débordent vers le dehors, où il y a de la place ; les autres
+ * langues, elles, s'élargissent.
+ */
+@media (max-width: 640px), (pointer: coarse) {
+  .arv-groupe button:first-child::after {
+    inset-inline: min(0px, calc(100% - 44px)) 0;
+  }
+  .arv-groupe[data-bascule] button:last-child::after {
+    inset-inline: 0 min(0px, calc(100% - 44px));
+  }
+  .arv-groupe:not([data-bascule]) button:not(:first-child) {
+    min-width: 44px;
+  }
+}
+
 .arv-groupe svg {
   width: 16px;
   height: 16px;

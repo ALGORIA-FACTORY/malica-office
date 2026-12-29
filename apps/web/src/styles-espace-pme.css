@@ -32,3 +32,65 @@
 :lang(ar) {
   font-family: "Noto Kufi Arabic", "Inter", ui-sans-serif, system-ui, sans-serif;
 }
+
+/*
+ * Au doigt, la marge invisible de 44 px (`styles.css`, couche de base) sert toutes
+ * les commandes de la PME. Restent les endroits où une boîte la coupait, et les
+ * rangées trop serrées pour que deux zones voisines tiennent sans se recouvrir.
+ */
+@media (max-width: 640px), (pointer: coarse) {
+  /* Une rangée qui défile de côté coupe ce qui dépasse en hauteur : elle s'ouvre de 5 px, repris dehors. */
+  [data-surface="pme"] :is([data-ecran="charges"], [data-ecran="tva"]) .mths {
+    margin-block: calc(1.375rem - 5px) -5px;
+    padding-block: 5px;
+  }
+  [data-surface="pme"] [data-ecran="notifications"] .seg.ong {
+    margin-block: calc(0.25rem - 5px) -5px;
+    padding-block: 5px;
+  }
+  [data-surface="pme"] [data-ecran="comptabilite"] .puces,
+  [data-surface="pme"] [data-ecran="parametres"] :is(.societes, [data-mes-factures]) .puces {
+    margin-block-end: -5px;
+    padding-block: 5px;
+  }
+  [data-surface="pme"] [data-ecran="comptabilite"] .puces,
+  [data-surface="pme"] [data-ecran="parametres"] .societes .puces {
+    margin-block-start: -5px;
+  }
+  [data-surface="pme"] [data-ecran="bibliotheque"] .fil {
+    margin-block: calc(0.625rem - 5px) -5px;
+    padding-block: 5px;
+  }
+  /* L'épingle touche le bord de sa liste : la marge invisible y a sa place, sans défilement de côté. */
+  [data-surface="pme"] .selsoc .defile {
+    margin-inline-end: -4px;
+    padding-inline-end: 4px;
+  }
+  /* L'index des lettres est serré : la marge grandit de côté, jamais sur la lettre voisine. */
+  [data-surface="pme"] [data-ecran="parametres"] .societes .az a::after {
+    inset-block: 0;
+  }
+  /* Les trois langues de la barre sont accolées, comme à l'arrivée. */
+  [data-surface="pme"] .nav .compte button[aria-pressed] {
+    min-width: 44px;
+  }
+  /* La puce coupe son texte de côté, plus sa zone de toucher. */
+  [data-surface="pme"] [data-ecran="chat"] .chip {
+    overflow: clip visible;
+  }
+  [data-surface="pme"] [data-ecran="chat"] .chip.ico {
+    overflow: visible;
+  }
+  /* Le champ prend 44 px dans la barre, qui garde sa hauteur. */
+  [data-surface="pme"] [data-ecran="chat"] .comp input {
+    min-height: 44px;
+    margin-block: -4px;
+  }
+  /* Deux rangées de pastilles : 44 px d'un centre à l'autre. */
+  [data-surface="pme"] [data-ecran="chat"] .srcs {
+    row-gap: 0.875rem;
+  }
+  [data-surface="pme"] .seg {
+    row-gap: 0.625rem;
+  }
+}

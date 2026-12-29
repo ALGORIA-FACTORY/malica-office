@@ -124,6 +124,7 @@
 [data-surface="comptabilite"] .rl-lignes th {
   position: sticky;
   top: 0;
+  z-index: 1;
   background: var(--card);
   font-weight: 600;
   font-size: 12px;
