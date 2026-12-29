@@ -73,4 +73,22 @@ describe("les courriels d'un geste", { skip: !BASE_CONFIGUREE }, () => {
       "l'auteur du retour n'a rien à apprendre de son propre geste",
     );
   });
+
+  it("quatre pièces envoyées d'un geste : l'expert ne reçoit pas deux fois le même courriel", async () => {
+    const pieces: string[] = [];
+    for (const rang of [11, 12, 13, 14]) pieces.push(await pieceLue(rang));
+    const { transmises } = (await s.fait("amel", "collab.transmettreLesPieces", pieces)) as {
+      transmises: number;
+    };
+    assert.equal(transmises, 4);
+    const textes = (await courriels("piece.partagee", pieces))
+      .filter((c) => c.qui === s.gens.expert.id)
+      .map((c) => c.texte);
+    assert.ok(textes.length > 0, "l'expert est prévenu");
+    assert.equal(
+      textes.length,
+      new Set(textes).size,
+      `${textes.length} courriels, et le même texte : « ${textes[0]} »`,
+    );
+  });
 });
