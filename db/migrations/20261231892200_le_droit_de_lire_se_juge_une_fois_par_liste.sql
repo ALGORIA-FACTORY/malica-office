@@ -536,28 +536,74 @@ $$;
 
 -- 5. Les faits du suivi suivent l'index de la pièce. « in (select versions) » faisait parcourir toutes
 -- les précisions, et toutes les prises en charge, pour CHAQUE pièce.
--- Les versions d'une pièce se lisent en PL/pgSQL, comme sa version courante : une fonction SQL appelée
--- depuis une autre fonction refait son plan à chaque appel, soit les trois quarts de son temps.
+--
+-- La chaîne des reprises d'une photo se remonte de lien en lien, par l'index de chaque bout : écrite
+-- en récursion, elle parcourait toutes les reprises de TOUTES les sociétés, jusqu'à dix-neuf fois
+-- par pièce lue. En PL/pgSQL, son plan se garde.
+create or replace function app.reprises_ouvertes(p_piece uuid)
+returns boolean
+language plpgsql
+stable security definer
+set search_path to ''
+as $$
+declare
+  v_tenant uuid;
+  v_auteur uuid;
+begin
+  -- Le lien le plus ancien juge : une pièce est une reprise avant d'être reprise à son tour.
+  select r.tenant_id, r.auteur into v_tenant, v_auteur
+    from capture.remplacements r where r.remplacee_par = p_piece;
+  if not found then
+    select r.tenant_id, r.auteur into v_tenant, v_auteur
+      from capture.remplacements r where r.piece_id = p_piece;
+  end if;
+  return found and app.chaine_ouverte(v_tenant, v_auteur);
+end
+$$;
+revoke all on function app.reprises_ouvertes(uuid) from public;
+
+create or replace function app.version_courante(p_piece uuid)
+returns uuid
+language plpgsql
+stable security definer
+set search_path to ''
+as $$
+declare
+  v_id uuid := p_piece;
+  v_suivante uuid;
+begin
+  if app.reprises_ouvertes(p_piece) then
+    loop
+      select r.remplacee_par into v_suivante from capture.remplacements r where r.piece_id = v_id;
+      exit when not found;
+      v_id := v_suivante;
+    end loop;
+  end if;
+  return v_id;
+end
+$$;
+
 create or replace function app.versions_de_la_piece(p_piece uuid)
 returns setof uuid
 language plpgsql
 stable security definer rows 2
 set search_path to ''
 as $$
-#variable_conflict use_column
+declare
+  v_id uuid;
+  v_precedente uuid;
 begin
-  return query
-  with recursive versions(id) as (
-    select app.version_courante(p_piece)
-    union
-    select r.piece_id from capture.remplacements r join versions v on r.remplacee_par = v.id
-  )
-  select versions.id from versions
-   where versions.id = p_piece
-      or (select app.chaine_ouverte(r.tenant_id, r.auteur)
-            from capture.remplacements r
-           where r.piece_id = p_piece or r.remplacee_par = p_piece
-           limit 1);
+  if not app.reprises_ouvertes(p_piece) then
+    return next p_piece;
+    return;
+  end if;
+  v_id := app.version_courante(p_piece);
+  loop
+    return next v_id;
+    select r.piece_id into v_precedente from capture.remplacements r where r.remplacee_par = v_id;
+    exit when not found;
+    v_id := v_precedente;
+  end loop;
 end
 $$;
 

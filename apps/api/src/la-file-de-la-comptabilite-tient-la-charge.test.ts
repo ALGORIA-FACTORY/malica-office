@@ -32,7 +32,11 @@ const PEU = 100;
 const BEAUCOUP = 400;
 /** Les pièces dont une personne a déjà choisi la nature : l'habitude du fournisseur en vient. */
 const DEJA_CHOISIES = 60;
-const BUDGET_PAGES_PAR_PIECE = 80;
+/**
+ * Une cinquantaine de lectures par l'index de la pièce, deux ou trois pages chacune. Mesuré : 130, sur
+ * une base de 13 000 pièces d'autres sociétés, dont les photos reprises se parcouraient toutes.
+ */
+const BUDGET_PAGES_PAR_PIECE = 170;
 
 /** Les tables dont la lecture suit la pièce, et que la file lit. */
 const TABLES = [

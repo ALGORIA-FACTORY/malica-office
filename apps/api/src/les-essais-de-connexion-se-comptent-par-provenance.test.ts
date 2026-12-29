@@ -345,8 +345,11 @@ describe("les essais de connexion se comptent par provenance", { skip: !BASE_CON
       assert.match(recus()[0]!.html, /https:\/\/essai\.local\/auth\?mode=forgot/);
       await vieillir(email, 24 * 3_600);
       await echouerDePartout(email, 30);
-      // L'envoi suit la réponse : un essai de plus laisse partir ce qui part.
       await connecter(inconnue, FAUX);
+      // L'envoi suit la réponse, sans la retenir : on attend qu'il parte, au plus une minute.
+      const limite = performance.now() + 60_000;
+      while (recus().length < 2 && performance.now() < limite)
+        await new Promise((r) => setTimeout(r, 20));
       assert.equal(recus().length, 2);
     } finally {
       for (const cle of ["BREVO_API_KEY", "MALICA_COURRIEL_EXPEDITEUR", "MALICA_URL_PUBLIQUE"])
