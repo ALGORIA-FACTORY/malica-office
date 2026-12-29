@@ -652,8 +652,13 @@ export function CameraScanner({ onDone, onCancel, onFallback }: CameraScannerPro
        * hauteur, la consigne, l'issue et le motif du refus s'écrivaient l'un sur l'autre.
        */}
       <div className="absolute inset-x-6 bottom-[118px] flex flex-col gap-2 text-center">
-        {autoClosed ? <p className="text-[11px] text-[#9A9AA0]">{t("scan.autoclosed")}</p> : null}
-        <p className="text-[13.5px] leading-[1.5] text-[#9A9AA0]">
+        {autoClosed ? (
+          <p className="self-center bg-[#161618] px-[13px] py-1 text-[11px]">
+            {t("scan.autoclosed")}
+          </p>
+        ) : null}
+        {/* Sur un fond, comme le verdict : une feuille blanche sous la caméra effaçait le texte. */}
+        <p className="self-center bg-[#161618] px-[13px] py-2 text-[13.5px] leading-[1.5]">
           {t("scan.pose.1")}
           <br />
           {t("scan.pose.2")}
@@ -670,7 +675,7 @@ export function CameraScanner({ onDone, onCancel, onFallback }: CameraScannerPro
           <button
             type="button"
             onClick={() => void capture(true)}
-            className="border border-[#FAFAFA] py-2.5 text-[13px] font-medium text-[#FAFAFA]"
+            className="border border-[#FAFAFA] bg-[#161618] py-2.5 text-[13px] font-medium text-[#FAFAFA]"
           >
             {t("scan.malgreTout")}
           </button>
@@ -679,7 +684,7 @@ export function CameraScanner({ onDone, onCancel, onFallback }: CameraScannerPro
             la consigne ne bouge pas quand il paraît. */}
         <div className="flex min-h-[28px] items-end justify-center">
           {rejected ? (
-            <p role="alert" className="text-[12.5px] text-[#E08163]">
+            <p role="alert" className="bg-[#161618] px-[13px] py-1 text-[12.5px] text-[#F2A48E]">
               {rejected === "blurry"
                 ? t("scan.reject.blurry")
                 : rejected === "too_dark"
