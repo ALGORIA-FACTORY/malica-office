@@ -105,10 +105,14 @@ import type { ReglageDuLecteurGoogle } from "../malica/lecture/google-docai.ts";
 import { idsDeSocietes } from "./societes.ts";
 import {
   correctionsDeLaPiece,
+  correctionsDesPieces,
+  enTetesDesPieces,
+  typesDeDocumentAEnTete,
   grilleChoisie,
   grilleDuTypeSansLecture,
   lectureCorrigee,
   structureDuReleve,
+  type EnTeteDeLaPiece,
 } from "./lecture-corrigee.ts";
 import { etatDeLaGrille, versEtatDeLaGrille } from "./etat-de-la-grille.ts";
 import { corrigerPaiement, enregistrerPaiement } from "./paiements.ts";
@@ -650,18 +654,16 @@ async function piecesLuesDe(
               -- reste telle quelle), que la liste préfère au nom lu.
               h.emetteur_dit,
               -- L'en-tête d'une pièce d'un type HORS FACTURE (procès-verbal, relevé, quittance) :
-              -- les champs que le sudoku a lus sous la grille de son type, par le rôle que
-              -- ref.grille_en_tete leur donne (émetteur, date, total). Une facture n'en a pas.
-              (select jsonb_object_agg(t.role, t.valeur)
-                 from (select distinct on (e.role) e.role, l.valeur
-                         from capture.champs_lus l
-                         join ref.grille_en_tete e
-                           on e.grille_code = l.grille_code and e.champ_code = l.champ_code
-                        where l.piece_id = p.id and l.valeur is not null and l.rang is null
-                          and l.lecture_id = (select x.lecture_id from capture.champs_lus x
-                                               where x.piece_id = p.id
-                                               order by x.created_at desc limit 1)
-                        order by e.role, e.ordre) t) as en_tete,
+              -- les champs d'en-tête (ref.grille_en_tete) que le sudoku a lus sous la grille de son
+              -- type. Leur rôle et le crayon se posent après (enTetesDesPieces). Une facture n'en a pas.
+              (select jsonb_agg(jsonb_build_object('champ', l.champ_code, 'valeur', l.valeur))
+                 from capture.champs_lus l
+                where l.piece_id = p.id and l.valeur is not null and l.rang is null
+                  and exists (select 1 from ref.grille_en_tete e
+                               where e.grille_code = l.grille_code and e.champ_code = l.champ_code)
+                  and l.lecture_id = (select x.lecture_id from capture.champs_lus x
+                                       where x.piece_id = p.id
+                                       order by x.created_at desc limit 1)) as en_tete,
               (select x.grille_code from capture.champs_lus x
                 where x.piece_id = p.id order by x.created_at desc limit 1) as grille_lue,
               -- La dernière lecture du sudoku n'a désigné AUCUNE grille : le type de la pièce
@@ -812,7 +814,32 @@ async function piecesLuesDe(
   const typees = (rows as Record<string, unknown>[])
     .filter((r) => r["grille_lue"] !== null && r["grille_lue"] !== "facture")
     .map((r) => r["id"] as string);
-  const titulaires = await auNomDeLaSocieteParPiece(db, typees);
+  /*
+   * CE QUE LA PERSONNE A CORRIGÉ D'UNE PIÈCE TYPÉE VAUT DANS TOUTES LES LISTES : l'en-tête se compose
+   * de la lecture et du crayon par la règle de la fiche (`lecture-corrigee.ts`), une seule fois ici.
+   */
+  const typesAEnTete = await typesDeDocumentAEnTete(db);
+  const corrections = await correctionsDesPieces(
+    db,
+    (rows as Record<string, unknown>[])
+      .filter(
+        (r) =>
+          (r["grille_lue"] !== null && r["grille_lue"] !== "facture") ||
+          typesAEnTete.has(String(r["document_kind"])),
+      )
+      .map((r) => r["id"] as string),
+  );
+  const enTetes = await enTetesDesPieces(
+    db,
+    (rows as Record<string, unknown>[]).map((r) => ({
+      id: r["id"] as string,
+      tenantId: r["tenant_id"] as string,
+      grilleLue: (r["grille_lue"] as string | null) ?? null,
+      lus: (r["en_tete"] ?? []) as Array<{ champ: string; valeur: string }>,
+    })),
+    corrections,
+  );
+  const titulaires = await auNomDeLaSocieteParPiece(db, typees, corrections);
   /*
    * LE TYPE LU, PAR SON CODE DE TYPE DE DOCUMENT (recu_quittance -> recu_de_paiement) : le référentiel
    * le nomme en fr, en et ar (`referentiel.typesDeDocument`). Une requête pour la liste, seulement
@@ -859,6 +886,7 @@ async function piecesLuesDe(
           typesDeDocument.get(
             `${String(r["tenant_id"]).toLowerCase()}/${String(r["grille_lue"])}`,
           ) ?? null,
+          enTetes.get(id) ?? null,
         ),
       );
   }
@@ -1053,6 +1081,8 @@ function versPieceLue(
   auNomDeLaSociete: boolean | null = null,
   /** Le code de type de document de la grille lue (le référentiel le nomme dans la langue de l'écran). */
   typeLuDocument: string | null = null,
+  /** L'en-tête d'une pièce typée, corrections comprises (`enTetesDesPieces`) ; nul : une facture. */
+  enTete: EnTeteDeLaPiece | null = null,
 ) {
   /*
    * CE QUE LA PERSONNE A CORRIGÉ VAUT DANS LA LISTE COMME SUR LA FICHE (pilote, 22 novembre
@@ -1074,29 +1104,42 @@ function versPieceLue(
   /*
    * UN TYPE HORS FACTURE (OCR-26, OCR-27, OCR-38). L'en-tête d'un procès-verbal, d'un relevé, d'une
    * quittance se lit dans les champs de sa grille (`ref.grille_en_tete`), pas dans la désignation
-   * d'une facture. Il ne passe qu'APRÈS ce que la lecture de facture et la personne ont dit : il
-   * ne remplace jamais une valeur, il remplit un vide. Le total d'une quittance est son net reçu,
+   * d'une facture. Lu, il ne passe qu'APRÈS ce que la lecture de facture et la personne ont dit : il
+   * remplit un vide. Corrigé au crayon, il est la parole de la personne : il passe avant toute
+   * lecture, et une case vidée reste vide. Le total d'une quittance est son net reçu,
    * en unités mineures dans le champ : il se rend à la précision de la devise du dossier.
    */
   const grilleLue = (r["grille_lue"] as string | null) ?? null;
   const typee = grilleLue !== null && grilleLue !== "facture";
   const etatTypee = versEtatDeLaGrille(r["etat_de_la_grille"]);
-  const enTete = typee
-    ? ((r["en_tete"] ?? {}) as { emetteur?: string; date?: string; total?: string })
-    : {};
+  const roleLu = (role: string) => enTete?.roles.get(role) ?? null;
   const deviseDossier = (r["devise_dossier"] as string | null) ?? null;
   const decimalesDossier = deviseDossier === null ? undefined : exposants.get(deviseDossier);
+  const totalInscrit = roleLu("total")?.valeur ?? null;
   const totalTypee =
-    enTete.total !== undefined && /^\d+$/u.test(enTete.total) && decimalesDossier !== undefined
-      ? depuisUniteMineure(Number(enTete.total), decimalesDossier)
+    totalInscrit !== null && /^\d+$/u.test(totalInscrit) && decimalesDossier !== undefined
+      ? depuisUniteMineure(Number(totalInscrit), decimalesDossier)
       : null;
+  /** Le crayon d'abord (une case vidée vaut « rien »), puis la lecture de facture, puis celle du type. */
+  const selonLeCrayon = (role: string, facture: string | null | undefined, type: string | null) =>
+    roleLu(role)?.corrige ? type : (facture ?? type);
   // La devise que le jugement a retenue (dite par une personne, sinon lue), à défaut la lecture.
   const deviseRetenue = (juge?.["devise"] as string | null | undefined) ?? lu?.currency ?? null;
   const retenue = netDeLaRetenue(juge, exposants.get(deviseRetenue ?? ""));
-  const total = cab?.ttc ?? retenue?.netAPayer ?? dit.ttc ?? lu?.totals?.ttc ?? totalTypee ?? null;
-  const emetteur = (r["emetteur_dit"] as string | null) ?? lu?.issuer ?? enTete.emetteur ?? null;
+  const total =
+    cab?.ttc ??
+    retenue?.netAPayer ??
+    dit.ttc ??
+    selonLeCrayon("total", lu?.totals?.ttc, totalTypee);
+  const emetteur =
+    (r["emetteur_dit"] as string | null) ??
+    selonLeCrayon("emetteur", lu?.issuer, roleLu("emetteur")?.valeur ?? null);
   const dateDocument =
-    cab?.dateEcriture ?? dateDeLaPiece(lu?.document_date ?? enTete.date ?? null, dit.date);
+    cab?.dateEcriture ??
+    dateDeLaPiece(
+      selonLeCrayon("date", lu?.document_date, roleLu("date")?.valeur ?? null),
+      dit.date,
+    );
   /*
    * CE QUE LA PIÈCE DOIT DIRE AVANT DE PARTIR (audit du 1er décembre 2026 : OCR-34, CAB-42).
    * La même règle du Socle pour l'écran de vérification et la file du cabinet. Une pièce qui
@@ -1110,7 +1153,10 @@ function versPieceLue(
           emetteur,
           dateDocument,
           // Le total dit à la main, ou tranché par le cabinet : une personne l'a vu sur la pièce.
-          totalDitParLaPersonne: dit.ttc !== null || cab?.ttc != null,
+          totalDitParLaPersonne:
+            dit.ttc !== null ||
+            cab?.ttc != null ||
+            (roleLu("total")?.corrige === true && totalTypee !== null),
           priseEnCharge: versSuivi(r)?.prise != null,
           // Lue sans grille : ni titre ni déclaration n'a reconnu son type.
           ...(r["sans_grille"] === true ? { typeNonReconnu: true } : {}),

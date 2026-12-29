@@ -265,5 +265,45 @@ describe("un type hors facture a son en-tête", { skip: !BASE_CONFIGUREE }, () =
       assert.equal(p.total, "777.000");
       assert.notEqual(p.alerte?.code, "total_absent");
     });
+
+    it("une case vidée se vide dans la liste, et le total redevient réclamé", async () => {
+      const id = await quittanceLue();
+      await corriger(id, "montant_recu", null);
+      const p = await dansLaListe(id);
+      assert.equal(p.total, null);
+      assert.equal(p.alerte?.code, "total_absent");
+    });
+
+    it("une pièce lue au nom d'une autre société, corrigée au nom de la sienne, ne se dit plus « autre société »", async () => {
+      const id = await pieceVideDeFacture();
+      await inscrire(id, "pv_ago", [
+        ["denomination", AILLEURS, "conforme"],
+        ["date_assemblee", "2026-06-23", "conforme"],
+        ["resultat_a_affecter", "49658681", "conforme"],
+      ]);
+      assert.equal((await dansLaListe(id)).alerte?.code, "autre_societe");
+      await corriger(id, "denomination", nomDuDossier);
+      const p = await dansLaListe(id);
+      assert.equal(p.emetteur, nomDuDossier);
+      assert.equal(p.alerte ?? null, null);
+    });
+
+    it("une pièce jamais lue, remplie au crayon, montre son en-tête dans la liste", async () => {
+      n += 1;
+      const { id } = (await rpc(dirigeant, "capture.enregistrer", {
+        tenantId: societe,
+        source: "pdf",
+        vis: "entite",
+        idempotencyKey: `${marque}-${n}`,
+        contentType: "application/pdf",
+        pageCount: 1,
+      })) as { id: string };
+      await rpc(dirigeant, "capture.preciser", id, "grille", "recu_quittance");
+      await corriger(id, "nom_creancier", AILLEURS);
+      await corriger(id, "date_paiement", "2026-03-04");
+      await corriger(id, "montant_recu", "777,000");
+      const p = await dansLaListe(id);
+      assert.deepEqual([p.emetteur, p.dateDocument, p.total], [AILLEURS, "2026-03-04", "777.000"]);
+    });
   });
 });
