@@ -16,6 +16,7 @@ import { after, describe, it } from "node:test";
 import pg from "pg";
 import { matriculeDEssai, ADRESSE_D_ESSAI } from "../matricule-d-essai.ts";
 import { personnesDEssai } from "../personne-d-essai.ts";
+import { laTour } from "./decor-des-silences.ts";
 import {
   decor,
   ouvrirLePerimetrePme,
@@ -265,6 +266,31 @@ describe("l'abonnement annuel", { skip: !ADMIN }, () => {
       const enCours = await lAnneeEnCours(db, d);
       assert.ok(enCours, "l'année court");
       assert.equal(Number(enCours.ttc), Number(rows[0]!.paye), "ce que le client a payé");
+    });
+  });
+
+  it("un avoir de toute la facture annuelle arrête l'année, ou se signale à la tour", async () => {
+    await aBlanc(async (db) => {
+      const { d, facture } = await uneAnneePayee(db);
+      const lignes = async () =>
+        (await laTour(db, d.operateur)).map((l) => `${l.famille}:${l.objet_id}`);
+      const avant = new Set(await lignes());
+      await sous(db, d.operateur, () =>
+        db.query("select plateforme.avoir_emettre($1, 'Année facturée par erreur au client')", [
+          facture,
+        ]),
+      );
+      const { rows } = await db.query<{ etat: string }>(
+        "select etat from facturation.encours_v where facture_id = $1",
+        [facture],
+      );
+      assert.equal(rows[0]!.etat, "annulee", "la facture annuelle est créditée en entier");
+      const signalees = (await lignes()).filter((l) => !avant.has(l));
+      const enCours = await lAnneeEnCours(db, d);
+      assert.ok(
+        enCours === null || signalees.length > 0,
+        `l'année court toujours jusqu'au ${enCours?.au}, et rien n'attend la tour`,
+      );
     });
   });
 
