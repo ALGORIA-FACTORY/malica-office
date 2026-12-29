@@ -46,6 +46,10 @@ const NOTE = {
   droitsLibelle: null,
   totalTtc: "714.000",
   encaisse: "0.000",
+  retenu: "0.000",
+  reste: "714.000",
+  aRendre: "0.000",
+  certificatAttendu: false,
   devise: "TND",
   emiseLe: "2026-12-03",
   echeanceLe: "2099-01-02",
@@ -53,8 +57,10 @@ const NOTE = {
   annuleeLe: null,
   avoirDe: null,
   createdAt: "2026-12-03T00:00:00.000Z",
-  cabinet: { name: "Cabinet d'essai", legalId: null },
-  client: { name: "Atelier Samia", legalId: null },
+  cabinet: { name: "Cabinet d'essai", legalId: null, adresse: null },
+  client: { name: "Atelier Samia", legalId: null, adresse: null, statut: "professionnel" },
+  origine: null,
+  manques: [],
   mandat: null,
   lignes: [
     {
@@ -67,6 +73,7 @@ const NOTE = {
     },
   ],
   encaissements: [],
+  remboursements: [],
   mentions: [],
 } as FactureHonorairesDossier;
 const BROUILLON = { ...NOTE, statut: "brouillon", numero: null, emiseLe: null, echeanceLe: null };
