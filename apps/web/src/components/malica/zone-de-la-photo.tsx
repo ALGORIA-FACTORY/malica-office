@@ -118,6 +118,7 @@ export function ZoneDeLaPhoto({
       >
         {page ? (
           <>
+            {/* La zone se mesure depuis la gauche de la photo, dans toutes les langues. */}
             <img
               src={url}
               alt=""
@@ -125,7 +126,7 @@ export function ZoneDeLaPhoto({
               className="absolute max-w-none"
               style={{
                 width: `${100 / l}%`,
-                insetInlineStart: `${(-x / l) * 100}%`,
+                left: `${(-x / l) * 100}%`,
                 top: `${(-y / h) * 100}%`,
               }}
             />
@@ -133,7 +134,7 @@ export function ZoneDeLaPhoto({
               aria-hidden
               className="absolute border-2 border-signal-warn"
               style={{
-                insetInlineStart: `${((b.x0 - x) / l) * 100}%`,
+                left: `${((b.x0 - x) / l) * 100}%`,
                 top: `${((b.y0 - y) / h) * 100}%`,
                 width: `${(Math.max(b.x1 - b.x0, 0.012) / l) * 100}%`,
                 height: `${(Math.max(b.y1 - b.y0, 0.012) / h) * 100}%`,
