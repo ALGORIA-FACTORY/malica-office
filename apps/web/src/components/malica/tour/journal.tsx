@@ -10,6 +10,7 @@ import { useState } from "react";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { office } from "@/verticals/malica-office/composition";
+import type { RepereDeLaTour } from "@malica/socle/ports/repositories";
 
 import { BOUTON, CARTE, CHAMP, OU, TEXTE, TITRE, dateLisible } from "./commun";
 import { Squelette, Vide } from "./ui";
@@ -23,10 +24,12 @@ export function LeJournalDAudit() {
   const filtre = prefixe.trim() === "" ? null : prefixe.trim();
   const journal = useInfiniteQuery({
     queryKey: ["tour-journal", filtre],
-    initialPageParam: null as string | null,
+    initialPageParam: null as RepereDeLaTour | null,
     queryFn: ({ pageParam }) => office().tour.journal(pageParam, PAGE, filtre),
-    getNextPageParam: (derniere) =>
-      derniere.length === PAGE ? (derniere[derniere.length - 1]?.le ?? null) : null,
+    getNextPageParam: (derniere) => {
+      const fin = derniere.length === PAGE ? derniere.at(-1) : undefined;
+      return fin ? { le: fin.le, id: fin.id } : null;
+    },
   });
   const lignes = journal.data?.pages.flat() ?? [];
   const panne = journal.isError ? texteDeLErreur(journal.error, OU, t("common.error")) : null;
@@ -54,9 +57,9 @@ export function LeJournalDAudit() {
         <Vide titre={t("tour.journal.vide")} texte={t("tour.journal.videAide")} />
       ) : (
         <ol className="divide-y divide-border border border-border">
-          {lignes.map((l, i) => (
+          {lignes.map((l) => (
             <li
-              key={`${l.le}-${l.action}-${i}`}
+              key={l.id}
               data-journal-ligne
               className="grid gap-x-4 gap-y-1 px-3 py-3 text-[12.5px] sm:grid-cols-[10rem_7rem_1fr]"
             >

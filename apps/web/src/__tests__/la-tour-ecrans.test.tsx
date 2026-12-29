@@ -177,6 +177,7 @@ const gestes = vi.hoisted(() => ({
     }),
   ),
   reglerLesPannes: vi.fn(async () => ({ le: "2026-11-23T12:00:00.000Z" })),
+  cloreLeSignalement: vi.fn(async () => ({ le: "2026-11-23T12:00:00.000Z" })),
 }));
 const PANNES = vi.hoisted(() => [
   {
@@ -213,6 +214,7 @@ const PANNES = vi.hoisted(() => [
     at: "2026-11-23T09:00:00.000Z",
   },
 ]);
+const lirePannes = vi.hoisted(() => vi.fn());
 
 vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({
@@ -224,7 +226,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
       clients: async () => donnees.clients,
       societesArchivees: async () => donnees.archivees,
       interventions: async () => [],
-      pannes: async () => PANNES,
+      pannes: lirePannes,
       ...gestes,
     },
     identity: { listMyOrganizations: async () => [{ id: "org-1", kind: "pme", name: "PME" }] },
@@ -258,6 +260,7 @@ beforeEach(() => {
   donnees.archivees = [];
   adresse.search = {};
   adresse.params = {};
+  lirePannes.mockResolvedValue(PANNES);
 });
 afterEach(() => {
   cleanup();
@@ -782,7 +785,7 @@ describe("Tour › Réactiver : les messages disent ce que la facturation fait, 
 
 // Le dirigeant, 23 novembre 2026 : le journal des pannes se lit dans la tour, pour tous.
 describe("Tour › Journal des pannes", () => {
-  it("montre les pannes de tous, d'un dossier ou non, et règle un dossier en un geste", async () => {
+  it("montre les pannes de tous, d'un dossier ou non, et règle un dossier après confirmation", async () => {
     monter(LeJournalDesPannes);
     expect(await screen.findByText("lecture impossible")).toBeTruthy();
     expect(screen.getByText("classement refusé")).toBeTruthy();
@@ -792,6 +795,40 @@ describe("Tour › Journal des pannes", () => {
     const regler = screen.getAllByRole("button", { name: /tour\.pannes\.regler/ });
     expect(regler).toHaveLength(1);
     fireEvent.click(regler[0]!);
+    expect(screen.getByText(/tour\.pannes\.effet\.dossier .*Atelier Samia/)).toBeTruthy();
+    expect(gestes.reglerLesPannes).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "common.cancel" }));
+    expect(screen.queryByText(/tour\.pannes\.effet/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /tour\.pannes\.regler/ }));
+    fireEvent.click(screen.getByRole("button", { name: "tour.licences.confirmer" }));
     await waitFor(() => expect(gestes.reglerLesPannes).toHaveBeenCalledWith("pme-1"));
+    expect((await screen.findByRole("status")).textContent).toBe("tour.fait");
+  });
+
+  it("clôt un signalement hors dossier, et dit l'échec sous sa ligne", async () => {
+    gestes.cloreLeSignalement.mockRejectedValueOnce(new Error("panne"));
+    monter(LeJournalDesPannes);
+    await screen.findByText("le bouton ne répond pas");
+    const ligne = document.querySelector('[data-panne="s-1"]') as HTMLElement;
+    const clore = () => {
+      fireEvent.click(within(ligne).getByRole("button", { name: "tour.pannes.clore" }));
+      fireEvent.click(within(ligne).getByRole("button", { name: "tour.licences.confirmer" }));
+    };
+    clore();
+    expect((await within(ligne).findByRole("alert")).className).toContain("text-etat-stop");
+    fireEvent.click(within(ligne).getByRole("button", { name: "tour.licences.confirmer" }));
+    await waitFor(() => expect(gestes.cloreLeSignalement).toHaveBeenLastCalledWith("s-1"));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(gestes.reglerLesPannes).not.toHaveBeenCalled();
+  });
+
+  it("lit la suite d'une longue liste à partir de la dernière panne montrée", async () => {
+    const page = Array.from({ length: 50 }, (_, i) => ({ ...PANNES[2]!, id: `s-${i}` }));
+    lirePannes.mockResolvedValueOnce(page).mockResolvedValue([{ ...PANNES[2]!, id: "s-50" }]);
+    monter(LeJournalDesPannes);
+    fireEvent.click(await screen.findByRole("button", { name: "tour.pannes.plusAncien" }));
+    await waitFor(() => expect(document.querySelector('[data-panne="s-50"]')).toBeTruthy());
+    expect(lirePannes).toHaveBeenLastCalledWith({ le: PANNES[2]!.at, id: "s-49" }, 50);
+    expect(screen.queryByRole("button", { name: "tour.pannes.plusAncien" })).toBeNull();
   });
 });
