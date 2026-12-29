@@ -189,3 +189,41 @@ describe("changer le type, quand les dossiers ne se lisent pas", () => {
     await within(fenetre).findByRole("button", { name: /Banque/ });
   });
 });
+
+describe("une lecture lancée, puis le réseau coupé", () => {
+  const LANCER = `POST /malica/lectures/${ID}`;
+  const OU_EN_EST = `GET /malica/lectures/${ID}`;
+
+  /** La réponse prend le temps d'un aller-retour : l'écran se redessine avant elle. */
+  const ouEnEst = (enCours: boolean) => async () => {
+    await new Promise((r) => setTimeout(r, 40));
+    return { enCours };
+  };
+
+  it("l'écran attend le résultat, et le montre : le serveur, lui, n'a pas arrêté", async () => {
+    const serveur = simulerLeServeur({
+      ...SAIN,
+      "capture.dossier": NON_LUE,
+      [LANCER]: COUPURE,
+      [OU_EN_EST]: ouEnEst(false),
+    });
+    monterLEcran(Route, { params });
+    const lire = await screen.findByRole("button", { name: fr["pme.read.run"] });
+    await waitFor(() => expect(serveur.combien(OU_EN_EST)).toBe(1));
+    // La réponse se perd ; la lecture, reçue par le serveur, tourne encore.
+    serveur.reponses[OU_EN_EST] = ouEnEst(true);
+    fireEvent.click(lire);
+    await waitFor(() => expect(serveur.combien(LANCER)).toBe(1));
+    await waitFor(() => expect(serveur.combien(OU_EN_EST)).toBeGreaterThan(1));
+    expect(document.body.textContent).not.toContain(fr["common.horsLigne"]);
+    // Elle dure : l'écran redemande où elle en est, tant qu'elle n'a pas fini.
+    const deja = serveur.combien(OU_EN_EST);
+    await waitFor(() => expect(serveur.combien(OU_EN_EST)).toBeGreaterThan(deja), {
+      timeout: 8_000,
+    });
+    // Elle aboutit : la fiche la montre sans que la personne ne touche rien.
+    serveur.reponses[OU_EN_EST] = ouEnEst(false);
+    serveur.reponses["capture.dossier"] = LUE;
+    await waitFor(() => expect(document.body.textContent).toContain("ORVANE"), { timeout: 8_000 });
+  }, 25_000);
+});
