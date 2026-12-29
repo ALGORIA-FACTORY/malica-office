@@ -526,7 +526,22 @@ function CabinetRapprochement() {
     familles,
     etat,
     inscrites,
+    pack,
+    params,
   ].find((q) => q.error)?.error;
+  /**
+   * Malica ne propose que ce qu'elle a pu comparer à tout : sans le journal, les factures ou les
+   * réglages, une opération déjà inscrite passerait pour nouvelle.
+   */
+  const toutEstLu = [
+    lignes,
+    bookLines,
+    propositions,
+    facturesOuvertes,
+    familles,
+    pack,
+    params,
+  ].every((q) => q.isSuccess);
 
   /* ---- le relevé de la période, du plus récent au plus ancien, comme la maquette */
   const releve = useMemo(
@@ -544,14 +559,23 @@ function CabinetRapprochement() {
     () =>
       lignesARapprocher({
         lignes: releve,
-        paires: result?.paires ?? [],
+        paires: toutEstLu ? (result?.paires ?? []) : [],
         factures: facturesOuvertes.data ?? [],
-        propositions: propositions.data ?? [],
+        propositions: toutEstLu ? (propositions.data ?? []) : [],
         motifs: motifsDesLignes,
         devise,
         decimales: decimales ?? 0,
       }),
-    [releve, result, facturesOuvertes.data, propositions.data, motifsDesLignes, devise, decimales],
+    [
+      releve,
+      toutEstLu,
+      result,
+      facturesOuvertes.data,
+      propositions.data,
+      motifsDesLignes,
+      devise,
+      decimales,
+    ],
   );
   const du = (groupe: LigneARapprocher["groupe"]) => vues.filter((v) => v.groupe === groupe);
   const trouvees = du("trouvee");
@@ -568,7 +592,11 @@ function CabinetRapprochement() {
         );
   /** Les écritures du mois que le relevé n'explique pas. */
   const sansLigne = bookRows.filter(
-    (b) => !b.lettree && b.at.startsWith(period) && !result?.paires.some((p) => p.book_id === b.id),
+    (b) =>
+      toutEstLu &&
+      !b.lettree &&
+      b.at.startsWith(period) &&
+      !result?.paires.some((p) => p.book_id === b.id),
   );
   const inscriteDe = new Map(
     (inscrites.data ?? []).filter((e) => e.vivante).map((e) => [e.ligneId, e]),
@@ -611,6 +639,8 @@ function CabinetRapprochement() {
     setVolet(null);
     setError(null);
   };
+  /** Une ligne qui attend une réponse ne s'ouvre que lorsque tout est lu ; une ligne finie se relit. */
+  const sOuvre = ({ groupe }: LigneARapprocher) => toutEstLu || groupe === "terminee";
   /** La TVA d'une commission s'ouvre sur la commission : les deux se valident ensemble. */
   const ouvrir = ({ ligne, porteuse }: LigneARapprocher) => {
     setError(null);
@@ -653,7 +683,7 @@ function CabinetRapprochement() {
         className="cb-bouton"
         data-petit=""
         aria-label={`${nom} : ${vue.ligne.label}`}
-        disabled={faire.isPending || (vue.reponse?.type === "livre" && !pack.data)}
+        disabled={faire.isPending || !toutEstLu}
         onClick={() =>
           question
             ? ouvrir(vue)
@@ -694,7 +724,7 @@ function CabinetRapprochement() {
                 type="button"
                 className="cb-bouton"
                 data-plein=""
-                disabled={!pack.data}
+                disabled={!toutEstLu}
                 onClick={() => {
                   setError(null);
                   setVolet("valider");
@@ -709,7 +739,7 @@ function CabinetRapprochement() {
         const dit = ditDe(vue);
         return {
           cle: vue.ligne.id,
-          onOuvrir: () => ouvrir(vue),
+          ...(sOuvre(vue) ? { onOuvrir: () => ouvrir(vue) } : {}),
           neuve: neuves.includes(vue.ligne.id),
           cellules: [
             jour(vue.ligne.at),
@@ -1027,7 +1057,7 @@ function CabinetRapprochement() {
                 type="button"
                 className="cb-bouton"
                 data-plein=""
-                disabled={toutValider.isPending || aValider.length === 0}
+                disabled={toutValider.isPending || !toutEstLu || aValider.length === 0}
                 onClick={() => toutValider.mutate(aValider)}
               >
                 {t("cab.banque.valider")}
@@ -1039,7 +1069,7 @@ function CabinetRapprochement() {
       ) : null}
 
       {/* ---- la fenêtre d'une ligne du relevé : ce qu'elle attend, et ce qui a été fait */}
-      {vueOuverte && contexte && !chargement ? (
+      {vueOuverte && contexte && !chargement && sOuvre(vueOuverte) ? (
         <FenetreDUneLigne
           key={vueOuverte.ligne.id}
           vue={vueOuverte}
