@@ -196,8 +196,9 @@ as $function$
      and e.piece_id in (select app.versions_de_la_piece(app.facture_de_l_avoir(p_avoir)))
      and e.nature = 'piece' and app.ecriture_vivante(e.id)
 $function$;
-revoke all on function app.cours_de_la_facture_de_l_avoir(uuid) from public, anon;
-grant execute on function app.cours_de_la_facture_de_l_avoir(uuid) to authenticated;
+-- Seule la proposition d'écriture la demande : une session ne l'appelle pas d'elle-même.
+revoke all on function app.cours_de_la_facture_de_l_avoir(uuid) from public, anon, authenticated;
+grant execute on function app.cours_de_la_facture_de_l_avoir(uuid) to portier;
 
 -- --- 3. La dette en devise, avoirs compris ----------------------------------------------------------
 

@@ -57,7 +57,7 @@ set search_path = ''
 as $$
 declare
   v_id      uuid;
-  v_jour    date := public.jour_du_dossier(coalesce(p_dossier, p_org));
+  v_jour    date;
   v_motif   text := nullif(btrim(coalesce(p_motif, '')), '');
   v_origine text;
   v_garde   ref.garde_des_cours%rowtype;
@@ -87,6 +87,8 @@ begin
     raise exception 'refus.cours.derogation_sans_motif' using errcode = '22023';
   end if;
 
+  -- Le jour de ce dossier se lit une fois le droit vérifié.
+  v_jour := public.jour_du_dossier(coalesce(p_dossier, p_org));
   select * into v_garde from ref.garde_des_cours g
    where g.valid_from <= v_jour
      and (g.valid_to is null or g.valid_to > v_jour)
