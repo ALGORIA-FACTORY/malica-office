@@ -1917,6 +1917,7 @@ export const office = {
     // Les montants corrigés au crayon, comme sur la fiche (`tva-des-montants-corriges.ts`).
     const pieces = await extraitsEnDeviseDuDossier(
       db,
+      tenantId,
       avecLeSigneDeLAvoir(
         await avecLesMontantsCorriges(
           db,
@@ -2033,6 +2034,7 @@ export const office = {
     // Les montants corrigés au crayon, comme sur la fiche (`tva-des-montants-corriges.ts`).
     const pieces = await extraitsEnDeviseDuDossier(
       db,
+      tenantId,
       avecLeSigneDeLAvoir(
         await avecLesMontantsCorriges(
           db,

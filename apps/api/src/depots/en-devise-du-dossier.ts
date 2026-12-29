@@ -162,11 +162,17 @@ async function conversionsPropres(
  */
 export async function extraitsEnDeviseDuDossier<T extends { pieceId: string; extract: unknown }>(
   db: Requete,
+  tenantId: string,
   lignes: readonly T[],
 ): Promise<Array<T & { refus?: string }>> {
+  const { rows } = await db.query<{ currency: string }>(
+    `select currency from identity.organizations where id = $1`,
+    [tenantId],
+  );
+  // Chercher un cours coûte à chaque pièce : seules celles d'une autre devise le demandent.
   const enDevise = lignes.filter((l) => {
     const devise = (l.extract as { currency?: unknown } | null)?.currency;
-    return typeof devise === "string";
+    return typeof devise === "string" && devise !== rows[0]?.currency;
   });
   const conversions = await conversionsDesPieces(
     db,
