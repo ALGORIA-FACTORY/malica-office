@@ -24,6 +24,8 @@ const appels = vi.hoisted(() => ({
   encaisser: vi.fn((_: unknown) => new Promise<never>(() => undefined)),
   enregistrer: vi.fn(async (_: Blob, nom: string) => ({ chemin: nom })),
   avoir: vi.fn((_: unknown) => new Promise<never>(() => undefined)),
+  emettre: vi.fn((_: unknown) => new Promise<never>(() => undefined)),
+  supprimerBrouillon: vi.fn((_: unknown) => new Promise<never>(() => undefined)),
   facture: vi.fn(async (_: unknown) => null as unknown),
 }));
 const monde = vi.hoisted(() => ({ statut: "emise" }));
@@ -91,6 +93,15 @@ const FACTURE: FactureHonorairesDossier = {
   mentions: [],
 };
 
+const LIGNE = {
+  id: "l1",
+  ordre: 1,
+  libelle: "Forfait d'essai",
+  quantite: "1.000",
+  prixUnitaire: "713.000",
+  montantHt: "713.000",
+};
+
 const vide = async () => [];
 const depot = (methodes: Record<string, unknown>) =>
   new Proxy(methodes, { get: (cible, nom: string) => cible[nom] ?? vide });
@@ -103,6 +114,8 @@ vi.mock("@/verticals/malica-office/composition", () => ({
           facture: appels.facture,
           encaisser: appels.encaisser,
           avoir: appels.avoir,
+          emettre: appels.emettre,
+          supprimerBrouillon: appels.supprimerBrouillon,
         }),
         referential: depot({ activePack: async () => null }),
       } as Record<string, unknown>,
@@ -115,7 +128,7 @@ import { Route } from "@/routes/_authenticated/cabinet.facture.$factureId";
 /** La note telle que la base la rend, selon l'état du monde. */
 function noteDuMonde(): FactureHonorairesDossier {
   if (monde.statut === "brouillon")
-    return { ...FACTURE, statut: "brouillon", numero: null, emiseLe: null };
+    return { ...FACTURE, statut: "brouillon", numero: null, emiseLe: null, lignes: [LIGNE] };
   if (monde.statut === "avoir")
     return { ...FACTURE, numero: "H-2026-0008", avoirDe: "f0", totalTtc: "-849.470" };
   return FACTURE;
@@ -239,5 +252,29 @@ describe("après la recette du 4 décembre", () => {
     rendre();
     expect(await screen.findByText(/cab\.hono\.facture\.titre\.avoir/)).toBeTruthy();
     expect(screen.queryByText(/cab\.hono\.facture\.echeance/)).toBeNull();
+  });
+});
+
+describe("un geste définitif sur un brouillon se confirme", () => {
+  it.each([
+    ["cab.hono.facture.emettre", "emettre"],
+    ["cab.hono.facture.supprimer", "supprimerBrouillon"],
+  ] as const)("%s : le premier clic demande, il ne fait pas", async (libelle, porte) => {
+    monde.statut = "brouillon";
+    // Une boîte du navigateur vaudrait confirmation : la personne y répond « non ».
+    const boite = vi.fn(() => false);
+    vi.stubGlobal("confirm", boite);
+    try {
+      rendre();
+      const bouton = (await screen.findByText(libelle)).closest("button")!;
+      expect(bouton.disabled).toBe(false);
+      const avant = screen.getAllByRole("button").length;
+      await act(async () => void fireEvent.click(bouton));
+      expect(appels[porte]).not.toHaveBeenCalled();
+      // Et la question est posée : une boîte, ou de nouveaux boutons à l'écran.
+      expect(boite.mock.calls.length + screen.getAllByRole("button").length).toBeGreaterThan(avant);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
