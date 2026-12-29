@@ -234,22 +234,22 @@ describe("une adresse se prouve avant d'ouvrir une invitation", { skip: !BASE_CO
     assert.equal(r.status, 410);
   });
 
-  it("dix mots de passe faux pour un même compte : le onzième essai est refusé, quelle que soit l'adresse IP", async () => {
+  it("des mots de passe faux pour un même compte : changer d'adresse IP n'y change rien", async () => {
     const email = `${marque}-cible@essai.local`;
     await compteDEssai(email, MDP);
-    const essai = (mdp: string) =>
+    const essai = (mdp: string, ip: number) =>
       fetch(`${base}/auth/connexion`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", "x-forwarded-for": `192.0.2.${ip}` },
         body: JSON.stringify({ email, motDePasse: mdp }),
       });
     const statuts: number[] = [];
-    for (let i = 0; i < 10; i += 1) statuts.push((await essai(`Faux-mot-de-passe-${i}!`)).status);
-    assert.ok(
-      statuts.every((s) => s === 401),
-      `dix refus ordinaires : ${statuts.join(",")}`,
-    );
-    assert.equal((await essai("Faux-mot-de-passe-11!")).status, 429);
-    assert.equal((await essai(MDP)).status, 429, "le compte est tenu un quart d'heure");
+    for (let i = 1; i <= 5; i += 1)
+      statuts.push((await essai(`Faux-mot-de-passe-${i}!`, i)).status);
+    assert.deepEqual(statuts, [401, 401, 401, 401, 401]);
+    // Le compte ralentit pour toute provenance inconnue, même avec le bon mot de passe. Le détail
+    // des compteurs : `les-essais-de-connexion-se-comptent-par-provenance.test.ts`.
+    assert.equal((await essai("Faux-mot-de-passe-6!", 6)).status, 429);
+    assert.equal((await essai(MDP, 7)).status, 429);
   });
 });

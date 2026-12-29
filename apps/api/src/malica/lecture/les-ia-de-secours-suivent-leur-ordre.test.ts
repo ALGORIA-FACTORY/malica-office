@@ -21,8 +21,10 @@ import { creerCompte, type Utilisateur } from "../../auth.ts";
 import { fermerLePool, sousIdentite, sousIdentiteDuServeur } from "../../db.ts";
 import { matriculeDEssai } from "../../matricule-d-essai.ts";
 import { executerRpc } from "../../rpc.ts";
+import { attendreLeJournal } from "../../observabilite/attendre-le-journal.ts";
 import { creerAppelLocal, type AppelApi } from "../appel-local.ts";
 
+import { complete, partielle, TOKENS } from "./lectures-d-essai.ts";
 import { readPieceFlow } from "./read-flow.ts";
 import type { PageToken } from "./token-plan.ts";
 import type { VisionRead } from "./vision.ts";
@@ -148,10 +150,10 @@ describe("les IA de secours suivent leur ordre", { skip: !(BASE && moteurDisponi
   let n = 0;
   /** Lire la carte ; rend qui a été appelé, dans l'ordre, et ce que la base a gardé. */
   async function lire(o: {
-    google?: { rang: number; lit?: PageToken[] | null; restantes?: number };
+    google?: { rang: number; lit?: PageToken[] | VisionRead | null; restantes?: number };
     claude?: "trouve" | "rien" | "panne" | "epuise";
     deepseek?: "trouve" | "rien" | "panne";
-    premiere?: PageToken[];
+    premiere?: PageToken[] | VisionRead;
     /** La fiche du dossier, quand l'essai la compare à la carte. */
     fiche?: { raisonSociale: string; identifiantFiscal: string };
   }) {
@@ -177,6 +179,9 @@ describe("les IA de secours suivent leur ordre", { skip: !(BASE && moteurDisponi
       ),
     )) as { id: string };
     const appels: string[] = [];
+    const persistees: string[] = [];
+    const enLecture = (lu: PageToken[] | VisionRead, lecteur: "paddle" | "google") =>
+      Array.isArray(lu) ? lecture(lu, lecteur) : { ...lu, lecteur };
     const reelle = creerAppelLocal((t) => sousIdentite(u.id, t));
     const api: AppelApi = {
       ...reelle,
@@ -187,6 +192,7 @@ describe("les IA de secours suivent leur ordre", { skip: !(BASE && moteurDisponi
             maillon(1, chaine[0]!.fournisseur, chaine[0]!.modele, o.claude === "epuise"),
             maillon(2, chaine[1]!.fournisseur, chaine[1]!.modele),
           ] as T;
+        if (m === "persisterLecture") persistees.push((args![0] as { mode: string }).mode);
         const r = await reelle.rpc<T>(depot, m, args);
         if (m !== "contexteLecture") return r;
         return {
@@ -211,11 +217,14 @@ describe("les IA de secours suivent leur ordre", { skip: !(BASE && moteurDisponi
       lire: async (p) => {
         if (!p.sansPaddle) {
           appels.push("notre lecteur");
-          return lecture(o.premiere ?? NOTRE, "paddle");
+          const premiere = enLecture(o.premiere ?? NOTRE, "paddle");
+          // Une facture sans preuve : la chaîne donne son tour à Google (`vision.ts`).
+          if (o.premiere && !Array.isArray(o.premiere)) await p.autreLecteur?.relire(premiere);
+          return premiere;
         }
         appels.push("google");
         if (!o.google?.lit) throw new Error("Google en panne");
-        return lecture(o.google.lit, "google");
+        return enLecture(o.google.lit, "google");
       },
       designer: async (m, invite) => {
         const qui = m.modele === chaine[0]!.modele ? "claude" : "deepseek";
@@ -250,6 +259,18 @@ describe("les IA de secours suivent leur ordre", { skip: !(BASE && moteurDisponi
       matricule: lu("matricule_fiscal_complet"),
       nom: lu("raison_sociale"),
       journal: journal.rows,
+      persistees,
+      /** Ce que le journal dit de la comparaison des deux lectures. */
+      comparaison: async () => {
+        const { detail } = await attendreLeJournal(async () => {
+          const { rows: etapes } = await admin.query<{ detail: Record<string, unknown> }>(
+            `select detail from observabilite.diagnostic_piece($1) where etape = 'rattrapage'`,
+            [id],
+          );
+          return etapes.find((e) => e.detail["declenche"] === true);
+        }, "la comparaison des deux lectures");
+        return detail;
+      },
     };
   }
 
@@ -333,5 +354,69 @@ describe("les IA de secours suivent leur ordre", { skip: !(BASE && moteurDisponi
     });
     assert.deepEqual(r.appels, ["notre lecteur"]);
     assert.equal(r.matricule?.valeur, MF);
+  });
+
+  /* La même facture : prouvée par ses totaux, ou non (une TVA mal relevée, un HT sans libellé). */
+  const autrement = (texte: string, par: string) =>
+    TOKENS.map((t) => (t.text === texte ? { ...t, text: par } : t));
+  const TVA_FAUSSE = autrement("190.000", "195.25");
+  const SANS_LIBELLE = autrement("Total HT", "Divers");
+  const COMPARAISONS = [
+    {
+      quoi: "prouvée, mais moins complète que la première : écartée",
+      premiere: complete("PP-OCR", TVA_FAUSSE),
+      lit: partielle("google-ocr"),
+      gardee: false,
+      qualites: [2, 1],
+    },
+    {
+      quoi: "prouvée, à qualité égale : gardée",
+      premiere: partielle("PP-OCR", SANS_LIBELLE),
+      lit: partielle("google-ocr"),
+      gardee: true,
+      qualites: [1, 1],
+    },
+    {
+      quoi: "bien plus complète, mais non prouvée : écartée",
+      premiere: partielle("PP-OCR", TVA_FAUSSE),
+      lit: complete("google-ocr", SANS_LIBELLE),
+      gardee: false,
+      qualites: [0, 3],
+    },
+  ];
+  for (const { quoi, premiere, lit, gardee, qualites } of COMPARAISONS)
+    it(`une facture relue par Google, ${quoi}`, async () => {
+      const r = await lire({ premiere, google: { rang: 1, lit } });
+      assert.deepEqual(r.appels, ["notre lecteur", "google"]);
+      assert.deepEqual(r.persistees, [gardee ? "google-ocr" : "PP-OCR"]);
+      const c = await r.comparaison();
+      assert.deepEqual(
+        [c["qualite_avant"], c["qualite_apres"], c["retenue"]],
+        [...qualites, gardee],
+      );
+    });
+
+  it("un type reconnu ne cède pas à une facture prouvée : ce qu'il a lu reste", async () => {
+    const r = await lire({
+      google: { rang: 1, lit: complete("google-ocr") },
+      claude: "rien",
+      deepseek: "rien",
+    });
+    assert.deepEqual(r.persistees, ["PP-OCR"]);
+    assert.equal(r.nom?.valeur, "HSB JEWELRY SUARL");
+    assert.equal((await r.comparaison())["retenue"], false);
+  });
+
+  it("Google en panne sur une facture : la première lecture est gardée", async () => {
+    const premiere = complete("PP-OCR", TVA_FAUSSE);
+    const r = await lire({ premiere, google: { rang: 1, lit: null } });
+    assert.deepEqual(r.persistees, ["PP-OCR"]);
+    assert.equal((await r.comparaison())["qualite_avant"], 2);
+  });
+
+  it("Google éteint : une facture non prouvée ne l'appelle jamais", async () => {
+    const r = await lire({ premiere: complete("PP-OCR", TVA_FAUSSE) });
+    assert.deepEqual(r.appels, ["notre lecteur"]);
+    assert.deepEqual(r.persistees, ["PP-OCR"]);
   });
 });

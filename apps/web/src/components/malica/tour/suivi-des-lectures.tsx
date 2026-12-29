@@ -8,6 +8,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useI18n, type MessageKey } from "@/i18n";
 import { quantite } from "@/lib/lisible";
@@ -22,7 +23,18 @@ import type {
 } from "@malica/socle/ports/repositories";
 
 import { ChoisirUneOrganisation } from "./choisir-une-organisation";
-import { BOUTON, CARTE, CHAMP, TEXTE, TITRE, dateLisible, ltr, useRetour } from "./commun";
+import {
+  BOUTON,
+  CARTE,
+  CHAMP,
+  TEXTE,
+  TITRE,
+  OU,
+  dateLisible,
+  ltr,
+  useRetour,
+  montantTape,
+} from "./commun";
 import { duree } from "./duree";
 import { BandeauDeChiffres, Marque, PuceDeFiltre, Squelette, Tableau, Vide } from "./ui";
 
@@ -64,15 +76,22 @@ const ETATS: Record<string, { libelle: MessageKey; ton: "stop" | "warn" | "info"
 
 function EnAttente() {
   const { t, locale } = useI18n();
-  const { data, isPending, isError } = useQuery({
+  const attente = useQuery({
     queryKey: ["tour-lectures-en-attente"],
     queryFn: () => office().tour.lecturesEnAttente(),
     refetchInterval: 60_000,
   });
+  const { data, isPending } = attente;
+  const panne = <LectureEnEchec lectures={[attente]} ou={`${OU}/suivi-des-lectures`} />;
   if (isPending) return <Squelette />;
-  if (isError) return <Vide titre={t("common.error")} texte={t("tour.suivi.vide.texte")} />;
+  if (!data) return panne;
   if (data.length === 0)
-    return <Vide titre={t("tour.suivi.vide")} texte={t("tour.suivi.vide.texte")} />;
+    return (
+      <>
+        {panne}
+        <Vide titre={t("tour.suivi.vide")} texte={t("tour.suivi.vide.texte")} />
+      </>
+    );
   const alertes = data.filter((l) => l.alerte);
   const pieces = data.reduce((n, l) => n + l.pieces, 0);
   const dossiers = new Set(alertes.map((l) => l.tenant_id)).size;
@@ -80,6 +99,7 @@ function EnAttente() {
   const n = (v: number) => quantite(String(v), locale);
   return (
     <>
+      {panne}
       <BandeauDeChiffres
         chiffres={[
           { cle: "pieces", libelle: t("tour.suivi.pieces"), valeur: n(pieces) },
@@ -182,7 +202,10 @@ function Parcours() {
       setRetour(null);
       setVu(null);
     },
-    onSuccess: setVu,
+    onSuccess: (p) => {
+      setVu(p);
+      setMotif("");
+    },
     onError: echec,
   });
   const prete = reference.trim().length >= 8 && motif.trim() !== "" && !consulter.isPending;
@@ -306,6 +329,7 @@ function LeParcours({ parcours: { piece, etapes, controle } }: { parcours: Parco
   const arret = etapes.filter((e) => e.issue === "refus" || e.issue === "erreur").at(-1);
   return (
     <>
+      <LectureEnEchec lectures={[types]} ou={`${OU}/suivi-des-lectures`} />
       <p className="text-[13px]">
         {[
           piece.societe,
@@ -401,9 +425,8 @@ const MESURES: Record<string, MessageKey> = {
 const enPourCent = (part: number) => String(Math.round(part * 1_000_000) / 10_000);
 /** Un pour cent saisi (« 99,5 »), rendu en part décimale exacte ; `null` si ce n'est pas un nombre. */
 function enPart(saisi: string): string | null {
-  const s = saisi.trim().replace(",", ".");
-  if (!/^\d{1,3}(\.\d{1,4})?$/.test(s) || Number(s) > 100) return null;
-  return (Number(s) / 100).toFixed(6);
+  const lu = montantTape(saisi, 4);
+  return lu === null || Number(lu) > 100 ? null : (Number(lu) / 100).toFixed(6);
 }
 
 function Seuils() {
@@ -455,7 +478,8 @@ function SeuilsDe({ organisation }: { organisation: string }) {
     onError: echec,
     onSettled: () => seuils.refetch(),
   });
-  if (!seuils.data) return <Squelette lignes={3} />;
+  if (seuils.isPending) return <Squelette lignes={3} />;
+  if (!seuils.data) return <LectureEnEchec lectures={[seuils]} ou={`${OU}/suivi-des-lectures`} />;
   return (
     <form
       className={CARTE}
@@ -466,6 +490,7 @@ function SeuilsDe({ organisation }: { organisation: string }) {
     >
       <h2 className={TITRE}>{t("tour.suivi.seuils")}</h2>
       <p className={TEXTE}>{t("tour.suivi.seuils.aide")}</p>
+      <LectureEnEchec lectures={[seuils]} ou={`${OU}/suivi-des-lectures`} />
       <ul className="divide-y divide-border">
         {seuils.data.map((s) => {
           const cle = MESURES[s.mesure];

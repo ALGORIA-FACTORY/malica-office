@@ -446,12 +446,13 @@ describe("le cabinet tient seul les livres qu'il tient", { skip: !BASE_CONFIGURE
   it("T9 un collaborateur n'agit que sur les dossiers qui lui sont affectés", async () => {
     const id = await transmise();
     const motif = motifs["montant_incoherent"];
+    // Une pièce qu'il ne lit pas est introuvable, quel que soit le geste : le refus n'en dit pas plus.
     await assert.rejects(collabFait("supervision.voir", id), /refus\.introuvable\.piece$/);
-    await assert.rejects(valider(collaborateur, id), /refus\.supervision\.reservee$/);
-    await assert.rejects(forcer(collaborateur, id), /refus\.supervision\.reservee$/);
+    await assert.rejects(valider(collaborateur, id), /refus\.introuvable\.piece$/);
+    await assert.rejects(forcer(collaborateur, id), /refus\.introuvable\.piece$/);
     await assert.rejects(
       collabFait("supervision.retourner", { pieceId: id, motifId: motif, note: "x" }),
-      /refus\.supervision\.reservee$/,
+      /refus\.introuvable\.piece$/,
     );
     await cabinetFait("collab.assign", {
       cabinetTenantId: cabinet,

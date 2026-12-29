@@ -3,8 +3,9 @@
  *
  * Route `/auth`, ouverte à tous. `?suite=` dit où revenir après la connexion (par défaut
  * `/office`), par exemple la page d'invitation. Une session déjà ouverte y renvoie aussitôt.
- * L'inscription ouvre la session dans le même geste ; le lien de confirmation de l'adresse part
- * en même temps (`AdresseAConfirmer`). « Continuer avec Google » ouvre la session par le compte
+ * L'inscription répond pareil que l'adresse ait déjà un accès ou non : un courriel dit la suite, et
+ * l'écran attend que son lien soit suivi pour ouvrir la session. Sans courrier sur le serveur, elle
+ * l'ouvre dans le même geste. « Continuer avec Google » ouvre la session par le compte
  * Google (`ContinuerAvecGoogle`), quand le serveur l'a ouvert.
  * Le mot de passe oublié répond pareil que l'adresse existe ou non.
  *
@@ -28,7 +29,7 @@ import { caracteresManquants } from "@/lib/longueur-du-mot-de-passe";
 import { garderLOffreDuSite } from "@/lib/offre-du-site";
 import { lireSuite, type SuiteApresConnexion } from "@/lib/suite-apres-connexion";
 import { office } from "@/verticals/malica-office/composition";
-import { LONGUEUR_MIN_DU_MOT_DE_PASSE } from "@malica/socle/ports/auth";
+import { EchecAuth, LONGUEUR_MIN_DU_MOT_DE_PASSE } from "@malica/socle/ports/auth";
 
 export const Route = createFileRoute("/auth")({
   staticData: { titre: "arrivee.connexion.entrer" },
@@ -92,6 +93,8 @@ function AuthPage() {
   // Le champ en cause : un mot de passe trop court ne met pas l'adresse en erreur (A-08).
   const [motDePasseSeul, setMotDePasseSeul] = useState(false);
   const [lienDemande, setLienDemande] = useState(false);
+  // L'inscription est partie par courriel : l'écran garde la saisie, et entre une fois le lien suivi.
+  const [courrierParti, setCourrierParti] = useState(false);
   const [voir, setVoir] = useState(false);
   const [majuscules, setMajuscules] = useState(false);
 
@@ -151,6 +154,7 @@ function AuthPage() {
     setError(null);
     setMotDePasseSeul(false);
     setLienDemande(false);
+    setCourrierParti(false);
   }
 
   async function onSubmit(event: React.FormEvent) {
@@ -175,14 +179,22 @@ function AuthPage() {
       }
       if (mode === "signup") {
         // La langue de l'écran reste au compte : ses courriels la suivront (A-04).
-        await office().auth.inscription(email, password, displayName || undefined, locale);
-        await entrer("email");
+        const compte = courrierParti
+          ? await office().auth.connexion(email, password)
+          : await office().auth.inscription(email, password, displayName || undefined, locale);
+        if (compte) await entrer("email");
+        else setCourrierParti(true);
       } else {
         await office().auth.connexion(email, password);
         await entrer(null);
       }
     } catch (err) {
-      setError(texteDeLEchecAuth(err, t, locale));
+      // Le lien n'est pas encore suivi, ou l'adresse avait déjà un accès : la réponse est la même.
+      setError(
+        courrierParti && err instanceof EchecAuth && err.motif === "identifiants"
+          ? t("auth.signup.pasEncore")
+          : texteDeLEchecAuth(err, t, locale),
+      );
     } finally {
       setPending(false);
     }
@@ -204,7 +216,7 @@ function AuthPage() {
         <h1>{titre}</h1>
         {mode === "forgot" ? <p className="arv-sous">{t("auth.forgot.hint")}</p> : null}
 
-        {mode !== "forgot" ? (
+        {mode !== "forgot" && !courrierParti ? (
           <ContinuerAvecGoogle
             inscription={mode === "signup"}
             onConnecte={(nouveau) => void entrer(nouveau ? "google" : null)}
@@ -217,7 +229,13 @@ function AuthPage() {
           </p>
         ) : null}
 
-        {mode === "signup" ? (
+        {courrierParti ? (
+          <p role="status" className="arv-msg" data-ton="ok">
+            {t("auth.signup.courrier", { adresse: email })}
+          </p>
+        ) : null}
+
+        {mode === "signup" && !courrierParti ? (
           <label className="arv-champ">
             {t("auth.displayName")}
             <input
@@ -229,21 +247,23 @@ function AuthPage() {
           </label>
         ) : null}
 
-        <label className="arv-champ">
-          {t("auth.email")}
-          <input
-            type="email"
-            value={email}
-            required
-            autoComplete="email"
-            inputMode="email"
-            aria-invalid={adresseInvalide}
-            aria-describedby={adresseInvalide ? "arv-erreur" : undefined}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </label>
+        {courrierParti ? null : (
+          <label className="arv-champ">
+            {t("auth.email")}
+            <input
+              type="email"
+              value={email}
+              required
+              autoComplete="email"
+              inputMode="email"
+              aria-invalid={adresseInvalide}
+              aria-describedby={adresseInvalide ? "arv-erreur" : undefined}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </label>
+        )}
 
-        {mode !== "forgot" ? (
+        {mode !== "forgot" && !courrierParti ? (
           <div className="arv-champ">
             <span className="arv-champ-ligne">
               <label htmlFor="arv-mdp">{t("auth.password")}</label>
@@ -321,7 +341,9 @@ function AuthPage() {
               ? t("arrivee.connexion.entrer")
               : mode === "forgot"
                 ? t("auth.forgot.submit")
-                : t("auth.submit.signup")}
+                : courrierParti
+                  ? t("auth.signup.continuer")
+                  : t("auth.submit.signup")}
         </button>
 
         {mode === "forgot" ? (

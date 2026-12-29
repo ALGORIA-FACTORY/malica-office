@@ -8,6 +8,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useI18n } from "@/i18n";
 import { montant, quantite } from "@/lib/lisible";
@@ -22,19 +23,22 @@ import {
   SECONDAIRE,
   TEXTE,
   TITRE,
+  OU,
   dateLisible,
   ltr,
   useRetour,
+  montantTape,
 } from "./commun";
 import { duree } from "./duree";
 import { Squelette, Tableau } from "./ui";
 
 export function LaDepenseDuMois() {
   const { t, locale } = useI18n();
-  const { data } = useQuery({
+  const depense = useQuery({
     queryKey: ["tour-depense-ia"],
     queryFn: () => office().tour.depenseIaDuMois(),
   });
+  const { data, isPending } = depense;
   const n = (v: number) => quantite(String(v), locale);
   const usd = (v: number) => montant(Number(v).toFixed(2), locale);
   const part = data?.plafond ? Math.min(100, (data.total / data.plafond) * 100) : null;
@@ -53,7 +57,8 @@ export function LaDepenseDuMois() {
           </p>
         ) : null}
       </div>
-      {!data ? <Squelette lignes={3} /> : null}
+      <LectureEnEchec lectures={[depense]} ou={`${OU}/depense-des-modeles`} />
+      {isPending ? <Squelette lignes={3} /> : null}
       {part !== null ? (
         <div
           role="meter"
@@ -101,6 +106,8 @@ export function LaDepenseDuMois() {
 }
 
 const CLE = ["tour-plafonds-propres"] as const;
+/** Huit chiffres avant la virgule, au plus : ce que l'écran laisse partir. */
+const PLAFOND_LISIBLE = 1e8;
 
 export function LesPlafondsPropres() {
   const { t } = useI18n();
@@ -110,15 +117,15 @@ export function LesPlafondsPropres() {
   const [organisation, setOrganisation] = useState<OrganisationEmettrice | null>(null);
   const [plafond, setPlafond] = useState("");
   const [motif, setMotif] = useState("");
-  const propre = plafond.trim().replace(",", ".");
-  const valide = /^\d{1,8}(\.\d{1,2})?$/.test(propre) && Number(propre) > 0;
+  const propre = montantTape(plafond, 2);
+  const valide = propre !== null && Number(propre) > 0 && Number(propre) < PLAFOND_LISIBLE;
   const poser = (liste: PlafondPropre[]) => {
     qc.setQueryData(CLE, liste);
     setRetour(t("tour.fait"));
   };
   const regler = useGesteUnique({
     mutationFn: (o: OrganisationEmettrice) =>
-      office().tour.reglerPlafondPropre(o.organisation_id, propre, motif.trim()),
+      office().tour.reglerPlafondPropre(o.organisation_id, propre ?? "", motif.trim()),
     onSuccess: (liste) => {
       poser(liste);
       setOrganisation(null);
@@ -132,6 +139,7 @@ export function LesPlafondsPropres() {
     <section className={CARTE}>
       <h2 className={TITRE}>{t("tour.plafondPropre.titre")}</h2>
       <p className={TEXTE}>{t("tour.plafondPropre.aide")}</p>
+      <LectureEnEchec lectures={[plafonds]} ou={`${OU}/depense-des-modeles`} />
       <form
         className="grid items-end gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,2fr)_auto]"
         onSubmit={(e) => {
@@ -139,7 +147,15 @@ export function LesPlafondsPropres() {
           if (prete) regler.mutate(organisation);
         }}
       >
-        <ChoisirUneOrganisation choisie={organisation} choisir={setOrganisation} />
+        <ChoisirUneOrganisation
+          choisie={organisation}
+          choisir={(o) => {
+            setOrganisation(o);
+            setPlafond("");
+            setMotif("");
+            setRetour(null);
+          }}
+        />
         <label className="min-w-0 space-y-1 text-[12.5px]">
           <span>{t("tour.plafondPropre.plafond")}</span>
           <input

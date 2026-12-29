@@ -7,8 +7,8 @@
  *            toujours, l'autre ne vaut pas), n'ouvre aucune session, et la réponse ne nomme ni
  *            l'adresse ni le fait qu'elle existe.
  *   ONB-08 — un mauvais mot de passe reçoit la même réponse pour un compte qui existe et pour une
- *            adresse inconnue ; après trop d'échecs, le compte est limité de la même façon dans les
- *            deux cas, et le bon mot de passe n'y passe plus le temps de la fenêtre.
+ *            adresse inconnue ; après trop d'échecs, le compte ralentit de la même façon dans les
+ *            deux cas, et le bon mot de passe n'y passe plus le temps de l'attente.
  *   F-07   — les portes qui envoient un courriel (mot de passe oublié, inscription) sont aussi limitées
  *            PAR ADRESSE : on ne peut pas inonder une boîte tierce en changeant d'adresse IP.
  *
@@ -19,7 +19,6 @@ import type { AddressInfo } from "node:net";
 import { after, before, describe, it } from "node:test";
 
 process.env["AUTH_ESSAIS_PAR_MINUTE"] = "1000";
-process.env["AUTH_ECHECS_PAR_COMPTE"] = "3";
 process.env["AUTH_COURRIELS_PAR_ADRESSE"] = "3";
 
 const BASE_CONFIGUREE = Boolean(process.env["DATABASE_URL"] && process.env["JWT_SECRET"]);
@@ -112,7 +111,7 @@ describe(
       assert.equal(a.headers.get("set-cookie"), null);
     });
 
-    it("ONB-08 : après trop d'échecs, le compte est limité — de même pour une adresse inconnue", async () => {
+    it("ONB-08 : après trop d'échecs, le compte ralentit — de même pour une adresse inconnue", async () => {
       const existant = adresse("force-brute");
       await inscrire(existant);
       const inconnu = adresse("force-brute-inconnu");
@@ -124,17 +123,16 @@ describe(
 
       const derniers: Array<{ statut: number; corps: string }> = [];
       for (const email of [existant, inconnu]) {
-        for (let i = 0; i < 3; i++)
+        for (let i = 0; i < 5; i++)
           assert.equal((await essayer(email, AUTRE_MOT_DE_PASSE)).statut, 401);
         derniers.push(await essayer(email, AUTRE_MOT_DE_PASSE));
+        // Le bon mot de passe n'y passe pas non plus le temps de l'attente : l'attaquant n'apprend
+        // pas quel essai était le bon.
+        assert.equal((await essayer(email, MOT_DE_PASSE)).statut, 429);
       }
       assert.equal(derniers[0]!.statut, 429);
       assert.equal(derniers[1]!.statut, 429);
       assert.equal(derniers[1]!.corps, derniers[0]!.corps, "le même message pour les deux");
-
-      // Le bon mot de passe n'y passe plus le temps de la fenêtre : la limite ne se contourne pas en
-      // devinant juste, et l'attaquant n'apprend pas quel essai était le bon.
-      assert.equal((await essayer(existant, MOT_DE_PASSE)).statut, 429);
     });
 
     it("F-07 : le mot de passe oublié est limité par adresse, la même réponse pour toute adresse", async () => {

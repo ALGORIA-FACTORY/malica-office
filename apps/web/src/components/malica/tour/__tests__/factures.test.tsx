@@ -93,8 +93,14 @@ import {
   ReglerLesFactures,
 } from "../factures";
 
-function monter(Ecran: ComponentType) {
-  tour.reglageFactures.mockResolvedValue({ en_vigueur: EN_VIGUEUR, a_venir: [] });
+function monter(
+  Ecran: ComponentType,
+  reglage: { en_vigueur: ReglageDesFactures | null; a_venir: ReglageDesFactures[] } = {
+    en_vigueur: EN_VIGUEUR,
+    a_venir: [],
+  },
+) {
+  tour.reglageFactures.mockResolvedValue(reglage);
   tour.facturesEmises.mockResolvedValue(FACTURES);
   return render(
     <QueryClientProvider
@@ -141,6 +147,28 @@ describe("Tour › Factures, le réglage", () => {
     expect(saisie.banque_iban).toBeNull();
     expect(motif).toBe("Coordonnées d'essai");
     expect(await screen.findByText("tour.fait")).toBeTruthy();
+  });
+});
+
+describe("Tour › Factures, sans réglage en base", () => {
+  it("le nombre de chiffres ne se devine pas : le champ est vide, et rien ne s'enregistre sans lui", async () => {
+    monter(ReglerLesFactures, { en_vigueur: null, a_venir: [] });
+    await waitFor(() => expect(tour.reglageFactures).toHaveBeenCalled());
+    const chiffres = screen.getByLabelText("tour.factures.chiffres") as HTMLInputElement;
+    expect(chiffres.value).toBe("");
+    fireEvent.change(screen.getByLabelText("tour.factures.serie"), { target: { value: "ES" } });
+    fireEvent.change(screen.getByLabelText("common.motif"), { target: { value: "Série d'essai" } });
+    const enregistrer = screen.getByText("tour.enregistrer") as HTMLButtonElement;
+    expect(enregistrer.disabled).toBe(true);
+    // Un numéro d'exemple ne se montre pas avant d'être connu.
+    expect(screen.queryByText(/^ES-\d{4}-/)).toBeNull();
+
+    fireEvent.change(chiffres, { target: { value: "5" } });
+    expect(screen.getByText(/^ES-\d{4}-00001$/)).toBeTruthy();
+    expect(enregistrer.disabled).toBe(false);
+    fireEvent.change(chiffres, { target: { value: "" } });
+    expect(chiffres.value).toBe("");
+    expect(enregistrer.disabled).toBe(true);
   });
 });
 

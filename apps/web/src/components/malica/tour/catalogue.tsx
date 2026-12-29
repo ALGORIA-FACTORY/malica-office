@@ -9,8 +9,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { Fleche } from "@/components/malica/fleche";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n } from "@/i18n";
-import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { office } from "@/verticals/malica-office/composition";
 import type { ConfianceDeReference } from "@malica/socle/ports/repositories";
 
@@ -84,9 +84,7 @@ export function LeCatalogueDeReferences() {
         />
       </div>
       {q.isError ? (
-        <p role="alert" className="text-[12.5px] text-signal-stop">
-          {texteDeLErreur(q.error, OU, t("common.error"))}
-        </p>
+        <LectureEnEchec lectures={[q]} ou={`${OU}/catalogue`} />
       ) : !c ? (
         <Squelette lignes={4} />
       ) : (

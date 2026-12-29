@@ -6,11 +6,7 @@
     "peutSuperviser",
     "reglerUnDroit"
   ],
-  "activites": [
-    "droit",
-    "duDossier",
-    "proposer"
-  ],
+  "activites": ["droit", "duDossier", "proposer"],
   "banque": [
     "apercuDesReglements",
     "audit",
@@ -129,16 +125,12 @@
     "transmettreLesPieces"
   ],
   "conseil": [
-    "configurationCitee",
     "contexte",
     "creer",
     "decider",
-    "exigerBudget",
-    "exigerDebit",
     "file",
     "lire",
     "nomsDesCorpus",
-    "relecture",
     "statistiques",
     "veille"
   ],
@@ -152,12 +144,7 @@
     "renommer",
     "supprimer"
   ],
-  "corpus": [
-    "editionsPlusRecentes",
-    "ouvrirLeTexte",
-    "parametresPour",
-    "rechercherHybride"
-  ],
+  "corpus": ["editionsPlusRecentes", "ouvrirLeTexte", "parametresPour", "rechercherHybride"],
   "exports": [
     "apercuDuLot",
     "archiverFormatDImport",
@@ -185,7 +172,6 @@
   ],
   "fabrique": [
     "codesDuReferentiel",
-    "contexteDeDesignation",
     "decisions",
     "derives",
     "etatDUneVersion",
@@ -323,6 +309,7 @@
     "repondreAuMandat",
     "revoquerInvitation",
     "revoquerMandat",
+    "verificationsRestantes",
     "verifierDossiers"
   ],
   "immo": [
@@ -337,26 +324,15 @@
     "sortir",
     "updateAsset"
   ],
-  "integrations": [
-    "cles",
-    "creerCle",
-    "etat",
-    "revoquerCle"
-  ],
-  "journal": [
-    "consigner",
-    "consignerHorsDossier",
-    "etapes"
-  ],
-  "journalDuJour": [
-    "exporter",
-    "lire"
-  ],
+  "integrations": ["cles", "creerCle", "etat", "revoquerCle"],
+  "journal": ["consigner", "consignerHorsDossier", "etapes"],
+  "journalDuJour": ["exporter", "lire"],
   "office": [
     "annulerLaReevaluation",
     "book",
     "bookedExtracts",
     "choisirLaNatureDeVente",
+    "confirmerLeControle",
     "contrePasserLEcritureDuConfrere",
     "coursDeChange",
     "declarationsDeTva",
@@ -441,9 +417,7 @@
     "taxRates",
     "typesDeDocument"
   ],
-  "signalements": [
-    "deposer"
-  ],
+  "signalements": ["deposer"],
   "stocks": [
     "addMouvement",
     "categories",
@@ -505,6 +479,7 @@
     "cgvEnVigueur",
     "chercherOrganisations",
     "clients",
+    "cloreLeSignalement",
     "confierOrganisation",
     "conseilCiteEtat",
     "consulterUnClient",
@@ -536,6 +511,7 @@
     "fonctions",
     "gabarits",
     "grilleEnVigueur",
+    "integrite",
     "interventions",
     "journal",
     "lecturesEnAttente",
@@ -590,6 +566,7 @@
     "reglerSecours",
     "reglerSeuilDeLecture",
     "reglerTransactionnel",
+    "reglerVerifications",
     "reglerZones",
     "relectureDeLAssistant",
     "relecturesDeNuit",

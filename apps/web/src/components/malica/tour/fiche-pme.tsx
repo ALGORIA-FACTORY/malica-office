@@ -18,6 +18,7 @@ import { useEffect, useState } from "react";
 
 import type { PmeDeLaTour } from "@malica/socle/ports/repositories";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useI18n, type MessageKey } from "@/i18n";
 import { GESTES_D_AVANTAGE, type GesteDAvantage } from "@/lib/avantages-de-la-tour";
@@ -220,6 +221,7 @@ function Gerer({ pme, licence }: { pme: PmeDeLaTour; licence: string }) {
   });
 
   const choisir = (g: Geste) => {
+    if (g !== geste) setMotif("");
     setGeste(g);
     setRetour(null);
   };
@@ -327,15 +329,16 @@ function Gerer({ pme, licence }: { pme: PmeDeLaTour; licence: string }) {
         <h3 id="historique-titre" className="text-[13px] font-semibold">
           {t("tour.historique")}
         </h3>
+        <LectureEnEchec lectures={[historique]} ou={OU} />
         {historique.isPending ? (
           <p role="status" className="text-[12px] text-muted-foreground">
             {t("common.loading")}
           </p>
-        ) : (historique.data ?? []).length === 0 ? (
+        ) : !historique.data ? null : historique.data.length === 0 ? (
           <p className="text-[12px] text-muted-foreground">{t("tour.historique.vide")}</p>
         ) : (
           <ol className="divide-y divide-border border-y border-border">
-            {(historique.data ?? []).map((g) => (
+            {historique.data.map((g) => (
               <li key={g.id} className="py-2.5">
                 <p className="flex items-baseline justify-between gap-3 text-[12.5px]">
                   <span className="font-medium">

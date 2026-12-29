@@ -15,6 +15,14 @@ const LIBELLES: Partial<Record<Droit, { nom: MessageKey; aide: MessageKey }>> = 
     nom: "cab.droit.cabinet.parametrer",
     aide: "cab.droit.cabinet.parametrer.aide",
   },
+  "honoraires.facturer": {
+    nom: "cab.droit.honoraires.facturer",
+    aide: "cab.droit.honoraires.facturer.aide",
+  },
+  "honoraires.encaisser": {
+    nom: "cab.droit.honoraires.encaisser",
+    aide: "cab.droit.honoraires.encaisser.aide",
+  },
 };
 
 export function nomDuDroit(d: Droit, t: (k: MessageKey) => string): string {

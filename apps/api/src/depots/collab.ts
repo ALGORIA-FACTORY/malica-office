@@ -14,9 +14,11 @@ import type {
   EtapeDeDemande,
   EtatDeDemande,
   FaitDeDemande,
+  InvitationEnvoyee,
 } from "@malica/socle/ports/repositories";
 
 import type { Requete } from "../db.ts";
+import { inviterUnMembre } from "./envoi-d-invitation.ts";
 import { inscrireLaDeclaration } from "./tva-declaree.ts";
 
 /** Une invitation reçue, vue par la personne qui peut la rejoindre. */
@@ -269,10 +271,13 @@ export const collab = {
     return { id: r.id, statut: r.statut, envoyeLe: r.envoyeLe ?? null };
   },
 
+  /** Les invitations qui attendent encore : ni acceptées, ni remplacées, ni annulées, ni expirées. */
   async invitations(db: Requete, cabinetTenantId: string) {
     const { rows } = await db.query(
       `select id, tenant_id, email, role, expires_at, accepted_at, created_at
-         from invitations_v where tenant_id = $1 order by created_at desc`,
+         from invitations_v
+        where tenant_id = $1 and accepted_at is null and revoked_at is null and expires_at > now()
+        order by created_at desc`,
       [cabinetTenantId],
     );
     return (rows as Record<string, unknown>[]).map((i) => ({
@@ -308,14 +313,16 @@ export const collab = {
     return { ...r, rejoint: Boolean(r.rejoint) };
   },
 
-  /** Consigne une invitation ; la base refuse une adresse déjà membre. */
-  async inviter(db: Requete, input: { tenantId: string; email: string; role: string }) {
-    const { rows } = await db.query<{
-      r: { id: string; email: string; role: string; expiresAt: string; deja: boolean };
-    }>(`select public.cabinet_inviter($1, $2, $3) as r`, [input.tenantId, input.email, input.role]);
-    const r = rows[0]?.r;
-    if (!r) throw new Error("invitation.non_creee");
-    return { ...r, deja: Boolean(r.deja) };
+  /** Invite dans l'équipe, au rôle dit ; la base refuse une adresse déjà membre. */
+  inviter(
+    db: Requete,
+    input: { tenantId: string; email: string; role: string },
+  ): Promise<InvitationEnvoyee> {
+    return inviterUnMembre(db, `select public.cabinet_inviter($1, $2, $3) as r`, [
+      input.tenantId,
+      input.email,
+      input.role,
+    ]);
   },
 
   async addPv(

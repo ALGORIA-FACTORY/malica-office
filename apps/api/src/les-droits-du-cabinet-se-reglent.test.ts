@@ -15,7 +15,12 @@ import { after, describe, it } from "node:test";
 
 import pg from "pg";
 
-import { enPersonne, monterLeMondeDesNotes, rpc } from "./notes-d-honoraires-d-essai.ts";
+import {
+  enPersonne,
+  monterLeMondeDesNotes,
+  reglerLesNotes,
+  rpc,
+} from "./notes-d-honoraires-d-essai.ts";
 import { personnesDEssai } from "./personne-d-essai.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
@@ -122,6 +127,24 @@ describe("les droits du cabinet se règlent", { skip: !pool }, () => {
       assert.deepEqual(roleAssistant.droits["dossier.tenir"], { defaut: false, regle: null });
       const membre = lu.membres.find((x) => x.userId === assistante)!;
       assert.equal(membre.droits["cabinet.indicateurs"], true);
+
+      // Les droits d'une fonction éteinte ne se proposent pas ; ils viennent quand la tour l'allume.
+      const proposes = async () =>
+        (await sous<{ droits: string[] }>(m.expert, "droitsDuCabinet", [m.cabinet])).droits;
+      const DES_NOTES = ["honoraires.facturer", "honoraires.encaisser"];
+      const parmi = (liste: string[]) => DES_NOTES.filter((d) => liste.includes(d));
+      for (const [allumees, attendus] of [
+        [false, []],
+        [true, DES_NOTES],
+        [false, []],
+      ] as const) {
+        await reglerLesNotes(db, m, allumees);
+        await db.query("reset role");
+        assert.deepEqual(parmi(await proposes()), attendus, `proposés, notes ${allumees}`);
+        assert.deepEqual(parmi(await droits(m.expert)), attendus, `accès, notes ${allumees}`);
+        // Le mandat et son forfait ne s'éteignent pas avec les notes.
+        assert.ok((await droits(m.expert)).includes("honoraires.mandat"));
+      }
 
       // Les refus de la porte.
       await refuse(

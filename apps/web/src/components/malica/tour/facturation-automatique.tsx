@@ -16,10 +16,23 @@ import type {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n, type MessageKey } from "@/i18n";
+import { direUnRefus } from "@/lib/erreur-lisible";
 import { office } from "@/verticals/malica-office/composition";
 
-import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
+import {
+  ALERTE,
+  BOUTON,
+  CARTE,
+  CHAMP,
+  TEXTE,
+  TITRE,
+  OU,
+  useRetour,
+  dateLisible,
+  ltr,
+} from "./commun";
 
 const ENTIER = /^\d+$/;
 
@@ -67,6 +80,7 @@ export function LaFacturationAutomatique() {
     <div className={CARTE} data-facturation-auto>
       <h2 className={TITRE}>{t("tour.facturation")}</h2>
       <p className={TEXTE}>{t("tour.facturation.aide")}</p>
+      <LectureEnEchec lectures={[etat]} ou={`${OU}/facturation-automatique`} />
       {etat.isPending ? <p className={TEXTE}>{t("common.loading")}</p> : null}
       {PERIMETRES.map((p) => (
         <UnPerimetre
@@ -91,7 +105,7 @@ function UnPerimetre({
 }) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const [rattrapage, setRattrapage] = useState("");
   const [motif, setMotif] = useState("");
 
@@ -207,7 +221,7 @@ function UnPerimetre({
         </div>
       </div>
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}
@@ -215,7 +229,9 @@ function UnPerimetre({
       <h4 className={`${TITRE} mt-4`}>
         {dernier
           ? t("tour.facturation.dernier", { date: date(dernier.passee_le) })
-          : t("tour.facturation.dernier.aucun")}
+          : charge
+            ? t("tour.facturation.dernier.aucun")
+            : null}
       </h4>
       {dernier ? (
         <>
@@ -234,7 +250,7 @@ function UnPerimetre({
                   className={`${TEXTE} text-signal-stop`}
                   data-erreur
                 >
-                  <span className="num">{e.periode}</span> · <span className="num">{e.cle}</span>
+                  <span className="num">{ltr(dateLisible(e.periode))}</span> · {direUnRefus(e.cle)}
                 </li>
               ))}
             </ul>

@@ -117,6 +117,63 @@ async function aBlanc(corps: (db: pg.PoolClient, m: Monde) => Promise<void>): Pr
 
 const MOIS = () => new Date().toISOString().slice(0, 7);
 
+/** Ce que la porte répond, sans garder l'effet : chaque geste repart du même état. */
+async function refusSansEffet(
+  db: pg.PoolClient,
+  methode: string,
+  args: unknown[],
+): Promise<string | null> {
+  await db.query("savepoint essai");
+  const refus = await refusDuGeste(db, () => rpc(db, "honoraires", methode, args));
+  await db.query("rollback to savepoint essai");
+  return refus;
+}
+
+/** Un brouillon posé par l'expert pour ce client. */
+async function enBrouillon(db: pg.PoolClient, m: Monde, client: string): Promise<string> {
+  await enPersonne(db, m.expert);
+  const { id } = await rpc<{ id: string }>(db, "honoraires", "creerBrouillon", [
+    { ...brouillonDEssai(m), clientTenantId: client },
+  ]);
+  return id;
+}
+
+/** Préparer, corriger, émettre et retirer une note : les gestes qui se délèguent. */
+function gestesDeFacturation(m: Monde, brouillon: string): Record<string, unknown[]> {
+  const { periodeDu, periodeAu, tauxTvaCode, lignes } = brouillonDEssai(m);
+  return {
+    creerBrouillon: [brouillonDEssai(m)],
+    modifierBrouillon: [{ id: brouillon, periodeDu, periodeAu, tauxTvaCode, lignes }],
+    emettre: [brouillon],
+    supprimerBrouillon: [brouillon],
+  };
+}
+
+const encaissement = (factureId: string): unknown[] => [
+  { factureId, montant: "1", encaisseLe: "2026-12-03", moyen: "virement", reference: null },
+];
+
+/** Le mandat et l'avoir engagent la signature de l'expert-comptable. */
+function gestesDuResponsable(m: Monde, mandat: string): Record<string, unknown[]> {
+  return {
+    avoir: [m.noteConfiee],
+    definirMandat: [
+      {
+        cabinetTenantId: m.cabinet,
+        clientTenantId: m.client,
+        mode: "forfait",
+        frequence: "mensuelle",
+        jourFacturation: 1,
+        forfait: "1",
+        tauxHoraire: null,
+        delaiPaiementJours: 30,
+        couverture: ["Tenue comptable"],
+      },
+    ],
+    cloreMandat: [mandat],
+  };
+}
+
 describe("les honoraires suivent le périmètre du dossier", { skip: !pool }, () => {
   after(async () => {
     await pool?.end();
@@ -216,11 +273,97 @@ describe("les honoraires suivent le périmètre du dossier", { skip: !pool }, ()
           methode,
         );
       }
-      // Sur le client qui lui est confié, le geste reste permis.
+    });
+  });
+
+  it("sur le client confié, l'assistante lit mais n'écrit rien sans délégation, et le refus le dit", async () => {
+    await aBlanc(async (db, m) => {
+      const brouillon = await enBrouillon(db, m, m.client);
+      await enPersonne(db, m.assistante);
+      const mandat = (
+        await rpc<Array<{ id: string }>>(db, "honoraires", "mandats", [m.cabinet])
+      )[0]!.id;
+      for (const [methode, args] of Object.entries({
+        ...gestesDeFacturation(m, brouillon),
+        encaisser: encaissement(m.noteConfiee),
+        ...gestesDuResponsable(m, mandat),
+      })) {
+        assert.equal(await refusSansEffet(db, methode, args), "refus.geste.non_permis", methode);
+      }
+    });
+  });
+
+  it("l'expert délègue la facturation ou l'encaissement, chacun à part, jamais le mandat ni l'avoir", async () => {
+    await aBlanc(async (db, m) => {
+      const brouillon = await enBrouillon(db, m, m.client);
+      const horsPerimetre = await enBrouillon(db, m, m.autre);
+      const regler = async (droit: string, accorde: boolean | null) => {
+        await enPersonne(db, m.expert);
+        await rpc(db, "acces", "reglerUnDroit", [
+          m.cabinet,
+          { membre: m.assistante },
+          droit,
+          accorde,
+        ]);
+        await enPersonne(db, m.assistante);
+      };
+      const refus = (methode: string, args: unknown[]) => refusSansEffet(db, methode, args);
+      const facturation = Object.entries(gestesDeFacturation(m, brouillon));
+
+      await regler("honoraires.facturer", true);
+      for (const [methode, args] of facturation)
+        assert.equal(await refus(methode, args), null, methode);
       assert.equal(
-        await refusDuGeste(db, () => rpc(db, "honoraires", "creerBrouillon", [brouillonDEssai(m)])),
-        null,
+        await refus("encaisser", encaissement(m.noteConfiee)),
+        "refus.geste.non_permis",
+        "facturer n'ouvre pas l'encaissement",
       );
+      // Le droit ne remplace pas le périmètre : les deux sont exigés.
+      assert.equal(await refus("emettre", [horsPerimetre]), "refus.introuvable.facture");
+      assert.equal(
+        await refus("creerBrouillon", [{ ...brouillonDEssai(m), clientTenantId: m.autre }]),
+        "refus.geste.non_permis",
+      );
+
+      await regler("honoraires.encaisser", true);
+      assert.equal(await refus("encaisser", encaissement(m.noteConfiee)), null);
+      assert.equal(await refus("encaisser", encaissement(m.noteHors)), "refus.introuvable.facture");
+
+      const mandat = (
+        await rpc<Array<{ id: string }>>(db, "honoraires", "mandats", [m.cabinet])
+      )[0]!.id;
+      for (const [methode, args] of Object.entries(gestesDuResponsable(m, mandat)))
+        assert.equal(await refus(methode, args), "refus.geste.non_permis", methode);
+      await enPersonne(db, m.expert);
+      for (const droit of ["honoraires.mandat", "honoraires.avoir"])
+        assert.equal(
+          await refusDuGeste(db, () =>
+            rpc(db, "acces", "reglerUnDroit", [m.cabinet, { membre: m.assistante }, droit, true]),
+          ),
+          "refus.droits.verrouille",
+          droit,
+        );
+
+      // La délégation reprise, le geste se referme.
+      await regler("honoraires.facturer", null);
+      for (const [methode, args] of facturation)
+        assert.equal(await refus(methode, args), "refus.geste.non_permis", methode);
+    });
+  });
+
+  it("l'expert garde tous les gestes sur les honoraires de ses clients", async () => {
+    await aBlanc(async (db, m) => {
+      const brouillon = await enBrouillon(db, m, m.client);
+      const mandat = (
+        await rpc<Array<{ id: string }>>(db, "honoraires", "mandats", [m.cabinet])
+      )[0]!.id;
+      for (const [methode, args] of Object.entries({
+        ...gestesDeFacturation(m, brouillon),
+        encaisser: encaissement(m.noteConfiee),
+        ...gestesDuResponsable(m, mandat),
+      })) {
+        assert.equal(await refusSansEffet(db, methode, args), null, methode);
+      }
     });
   });
 });

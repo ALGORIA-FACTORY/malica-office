@@ -40,6 +40,17 @@ describe("le délai d'attente", () => {
     expect(texte).not.toContain("unreachable");
   });
 
+  it("un compte ralenti dit son délai et l'autre chemin ; au plafond, le seul chemin", () => {
+    const ralenti = new EchecAuth("compte_ralenti", "trop d'essais", 8);
+    expect(texteDeLEchecAuth(ralenti, t as never, "fr").replace(/\s/gu, " ")).toBe(
+      'refus.connexion.trop_d_essais{"duree":"8 secondes"}',
+    );
+    const ferme = new EchecAuth("reinitialisation_requise", "réinitialisation requise");
+    expect(texteDeLEchecAuth(ferme, t as never, "fr")).toBe("refus.connexion.reinitialiser");
+    for (const m of [fr, en, ar] as Array<Record<string, string>>)
+      expect(m["refus.connexion.trop_d_essais"]).toContain("{duree}");
+  });
+
   it("existe en français, en anglais et en arabe, sans parler de panne", () => {
     for (const m of [fr, en, ar] as Array<Record<string, string>>) {
       expect(m["auth.error.tooMany"]).toContain("{delai}");

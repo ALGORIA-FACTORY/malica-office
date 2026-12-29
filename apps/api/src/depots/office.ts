@@ -536,15 +536,21 @@ export const office = {
     // Ouvrir une pièce jugée sous des règles plus anciennes la rejuge, si
     // l'appelant la supervise : quelques requêtes, et aucune ligne si rien ne
     // change (`scan/rejeu.ts`).
+    let r: Proposee;
     try {
       await rejugerALOuverture(db, pieceId);
+      r = await propositionDePiece(db, pieceId, dateSaisie);
     } catch (e) {
       // Datée hors de tout pack, elle ne se juge pas : la proposition le dit.
-      if (e instanceof PackUnavailable) return propositionHorsDuReferentiel(db, pieceId, e);
-      throw e;
+      if (!(e instanceof PackUnavailable)) throw e;
+      r = await propositionHorsDuReferentiel(db, pieceId, e);
     }
-    const r = await propositionDePiece(db, pieceId, dateSaisie);
-    return r.ok ? { ...r, empreinte: empreinteDe(r)! } : r;
+    const { rows } = await db.query<{ a_controler: boolean }>(
+      "select app.piece_non_controlee($1) as a_controler",
+      [pieceId],
+    );
+    const dite = rows[0]?.a_controler ? { ...r, aControler: true } : r;
+    return dite.ok ? { ...dite, empreinte: empreinteDe(dite)! } : dite;
   },
 
   /**
@@ -644,6 +650,20 @@ export const office = {
     if (etaitEnRetour) await closLeRetour(db, pieceId, id);
     await apprendreALAccord(db, pieceId);
     return id;
+  },
+
+  /**
+   * « J'ai contrôlé cette pièce » : le contrôle automatique n'a pas tourné sur sa dernière lecture
+   * (`app.piece_non_controlee`), et une personne qui supervise le dossier a comparé chaque valeur à
+   * la pièce. Un fait daté, à son nom ; la base refuse l'inscription sans lui
+   * (`refus.ecriture.piece_non_controlee`). Une pièce à la fois, jamais un lot.
+   */
+  async confirmerLeControle(db: Requete, pieceId: string): Promise<void> {
+    if (!ID.safeParse(pieceId).success) throw refusMetier("refus.saisie.mal_formee");
+    await db.query(
+      `select public.fait_consigner('piece.controlee', app.version_courante($1), '{}'::jsonb)`,
+      [pieceId],
+    );
   },
 
   /**

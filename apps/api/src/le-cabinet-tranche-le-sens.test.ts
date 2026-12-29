@@ -270,9 +270,10 @@ describe("le cabinet tranche le sens d'une pièce", { skip: !BASE_CONFIGUREE }, 
 
   it("un collaborateur non affecté au dossier ne tranche pas", async () => {
     const id = await contredite("mandat");
+    // Il ne lit pas la pièce : elle est introuvable pour lui, et le refus n'en dit pas plus.
     await assert.rejects(
       collaborateurFait("office.trancherLeSens", id, "facture_achat"),
-      /supervision/,
+      /refus\.introuvable\.piece$/,
     );
     assert.deepEqual(await precisionsDuSens(id), []);
   });

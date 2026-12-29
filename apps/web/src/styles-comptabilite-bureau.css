@@ -4499,6 +4499,13 @@
   background: var(--cb-sf);
   color: var(--cb-tx);
 }
+/* Une lecture en échec : la phrase et « Réessayer », sur une ligne, l'un sous l'autre à l'étroit. */
+[data-surface="comptabilite"] .cb-lecture-en-echec {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
 [data-surface="comptabilite"] .cb-geste[data-petit] {
   height: 34px;
   padding-inline: 14px;

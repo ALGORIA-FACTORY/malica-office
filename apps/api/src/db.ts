@@ -331,6 +331,50 @@ export async function purgerLeJournal(): Promise<number> {
   return rows[0]!.n;
 }
 
+/** Purge un paquet du compteur des vérifications de matricules, au-delà de sa conservation. */
+export async function purgerLesVerifications(): Promise<number> {
+  const { rows } = await poolDuJournal.query<{ n: number }>(
+    "select plateforme.verifications_purger() as n",
+  );
+  return rows[0]!.n;
+}
+
+/** Purge un paquet des essais de connexion et des appareils connus qui ne servent plus. */
+export async function purgerLesEssais(): Promise<number> {
+  const { rows } = await poolDuJournal.query<{ n: number }>("select auth.essais_purger() as n");
+  return rows[0]!.n;
+}
+
+/**
+ * Le plafond de vérification qu'un cabinet vient d'atteindre, pour « À traiter » de la tour. Par la
+ * connexion du journal : le refus annule la transaction de l'appel, et ce fait doit lui survivre.
+ */
+export async function inscrireLaVerificationDepassee(
+  cabinetId: string,
+  plafond: string,
+): Promise<void> {
+  await poolDuJournal.query("select plateforme.verification_depassee_inscrire($1, $2)", [
+    cabinetId,
+    plafond,
+  ]);
+}
+
+/**
+ * Compte un matricule avant la porte qui en répond, ou lève le refus du plafond. Par la connexion du
+ * journal : un refus de la porte annule sa transaction, pas ce compte.
+ */
+export async function compterUnMatricule(
+  acteurId: string,
+  cabinetId: string,
+  matricule: string,
+): Promise<void> {
+  await poolDuJournal.query("select plateforme.matricule_compter($1, $2, $3)", [
+    acteurId,
+    cabinetId,
+    matricule,
+  ]);
+}
+
 /**
  * La trace d'origine d'une pièce (sa capture, son dépôt), ou rien : la parente
  * d'un travail différé. Par la connexion du journal, qui n'en lit rien d'autre.

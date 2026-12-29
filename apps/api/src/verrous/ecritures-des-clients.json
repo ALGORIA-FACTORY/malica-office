@@ -585,7 +585,11 @@
       "objet": "identity.invitations",
       "privilege": "UPDATE",
       "colonnes": ["accepted_at", "accepted_by", "revoked_at", "revoked_by"],
-      "chemins": ["public.comptabilite_invitation_accepter", "public.comptabilite_inviter"]
+      "chemins": [
+        "public.cabinet_inviter",
+        "public.comptabilite_invitation_accepter",
+        "public.comptabilite_inviter"
+      ]
     },
     {
       "objet": "identity.memberships",

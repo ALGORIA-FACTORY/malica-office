@@ -14,16 +14,28 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n, type MessageKey } from "@/i18n";
 import { jourOuInstant, montant, montantEtDevise } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 import type { LigneATraiter } from "@malica/socle/ports/repositories";
+import { lireUnRefus } from "@malica/socle/refus-a-dire";
 
 import type { CleDeSection } from "./cles-des-sections";
 
 import { CLE_DU_COMPTEUR } from "./compteur-a-traiter";
 import { CLE_LICENCES } from "./donnees";
-import { ALERTE, BOUTON, CARTE, CHAMP, SECONDAIRE, TEXTE, TITRE, useRetour } from "./commun";
+import {
+  BOUTON,
+  CARTE,
+  CHAMP,
+  SECONDAIRE,
+  TEXTE,
+  TITRE,
+  OU,
+  useRetour,
+  montantTape,
+} from "./commun";
 
 export const CLE_DE_LA_LISTE = ["tour-a-traiter"] as const;
 
@@ -36,6 +48,7 @@ const FAMILLES: Record<string, MessageKey> = {
   descente_refusee: "tour.atraiter.famille.descente_refusee",
   licence_sans_tarif: "tour.atraiter.famille.licence_sans_tarif",
   courriel_en_echec: "tour.atraiter.famille.courriel_en_echec",
+  verification_depassee: "tour.atraiter.famille.verification_depassee",
   solde_crediteur: "tour.atraiter.famille.solde_crediteur",
   dossier_ferme_impaye: "tour.atraiter.famille.dossier_ferme_impaye",
   releve_partiel: "tour.atraiter.famille.releve_partiel",
@@ -109,11 +122,24 @@ type Geste =
   | "retirer_demande"
   | "suspendre"
   | "resilier"
-  | "reactiver_societe";
+  | "reactiver_societe"
+  | "regler_verification";
 
 /** Ce que la porte prend en plus du motif : chaque champ a son libellé (`tour.atraiter.<champ>`). */
 type Champ =
-  "reference" | "unites" | "montant" | "date" | "jusqu_au" | "societe" | "titulaire" | "rattrapage";
+  | "reference"
+  | "unites"
+  | "montant"
+  | "date"
+  | "jusqu_au"
+  | "societe"
+  | "titulaire"
+  | "rattrapage"
+  | "par_jour"
+  | "decouvertes";
+
+/** Les champs qui ne prennent que des chiffres. */
+const ENTIERS: ReadonlySet<Champ> = new Set(["unites", "rattrapage", "par_jour", "decouvertes"]);
 
 const CHAMPS_DU_GESTE: Partial<Record<Geste, readonly Champ[]>> = {
   rembourser: ["reference"],
@@ -123,6 +149,7 @@ const CHAMPS_DU_GESTE: Partial<Record<Geste, readonly Champ[]>> = {
   rattacher: ["societe"],
   designer_titulaire: ["titulaire"],
   rouvrir: ["rattrapage"],
+  regler_verification: ["par_jour", "decouvertes"],
 };
 
 /**
@@ -135,6 +162,7 @@ const EFFET: Partial<Record<Geste, MessageKey>> = {
   resilier: "tour.atraiter.effet.resilier",
   reactiver_societe: "tour.atraiter.effet.reactiver_societe",
   rattacher: "tour.atraiter.effet.rattacher",
+  regler_verification: "tour.atraiter.effet.regler_verification",
 };
 
 /**
@@ -192,6 +220,8 @@ function gestesDeLaPorte(l: LigneATraiter): Geste[] {
     case "plateforme.descente_reprogrammer":
       // La reprise et la clôture sont deux gestes d'une même ligne : le choix est celui de la tour.
       return ["reprogrammer", "clore_descente"];
+    case "plateforme.verification_matricules_regler":
+      return ["regler_verification"];
     default:
       return [];
   }
@@ -214,12 +244,14 @@ const VIDES: Valeurs = {
   societe: "",
   titulaire: "",
   rattrapage: "",
+  par_jour: "",
+  decouvertes: "",
 };
 
 export function LesChosesATraiter() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const liste = useQuery({
     queryKey: CLE_DE_LA_LISTE,
     queryFn: () => office().tour.aTraiter(),
@@ -262,7 +294,13 @@ export function LesChosesATraiter() {
         case "prolonger":
           return tour.demandeProlonger(id, v.jusqu_au, m);
         case "constater_virement":
-          return tour.virementConstater(id, v.montant.trim(), v.date, v.reference.trim(), m);
+          return tour.virementConstater(
+            id,
+            montantTape(v.montant, 3) ?? "",
+            v.date,
+            v.reference.trim(),
+            m,
+          );
         case "rattacher":
           return tour.licenceRattacher(id, v.societe.trim(), m);
         case "ouvrir_licence":
@@ -295,6 +333,8 @@ export function LesChosesATraiter() {
           return tour.licenceResilier(id, m);
         case "reactiver_societe":
           return tour.reactiverOrganisation(a.l.societe ?? "", m);
+        case "regler_verification":
+          return tour.reglerVerifications(id, Number(v.par_jour), Number(v.decouvertes), m);
       }
     },
     onSuccess: async () => {
@@ -309,16 +349,30 @@ export function LesChosesATraiter() {
     onError: echec,
   });
 
+  const phrase = retour ? (
+    <p className={classe} role={role}>
+      {retour}
+    </p>
+  ) : null;
+  /** Un geste s'ouvre toujours vide : rien ne passe d'une ligne, ni d'un geste, à l'autre. */
+  const ouvrir = (suite: { cle: string; geste: Geste } | null) => {
+    setOuvert(suite);
+    setMotif("");
+    setV(VIDES);
+    setRetour(null);
+  };
+
   const lignes = liste.data ?? [];
+  // La cause est une clé ; une clé qui cite des valeurs se lit avec elles.
+  const dire = (cle: string) => {
+    const lu = lireUnRefus(cle);
+    return t(lu.cle as MessageKey, lu.valeurs);
+  };
   return (
     <div className={CARTE} data-a-traiter>
       <h2 className={TITRE}>{t("tour.atraiter.titre")}</h2>
       <p className={TEXTE}>{t("tour.atraiter.aide")}</p>
-      {liste.isError ? (
-        <p className={ALERTE} role="alert">
-          {t("common.error")}
-        </p>
-      ) : null}
+      <LectureEnEchec lectures={[liste]} ou={`${OU}/a-traiter`} />
       {liste.isSuccess && lignes.length === 0 ? (
         <p className={TEXTE} role="status">
           {t("tour.atraiter.aucun")}
@@ -339,7 +393,7 @@ export function LesChosesATraiter() {
                   </span>
                   {l.cle_du_refus ? (
                     <span className={`${TEXTE} block`}>
-                      {t("tour.atraiter.cause")} : {t(l.cle_du_refus as MessageKey)}
+                      {t("tour.atraiter.cause")} : {dire(l.cle_du_refus)}
                     </span>
                   ) : null}
                   {l.depuis ? (
@@ -384,7 +438,7 @@ export function LesChosesATraiter() {
                         type="button"
                         className={`${SECONDAIRE} min-h-11`}
                         aria-expanded={geste === g}
-                        onClick={() => setOuvert(geste === g ? null : { cle, geste: g })}
+                        onClick={() => ouvrir(geste === g ? null : { cle, geste: g })}
                       >
                         {t(`tour.atraiter.geste.${g}` as MessageKey)}
                       </button>
@@ -407,14 +461,15 @@ export function LesChosesATraiter() {
                         onChange={(e) =>
                           setV({
                             ...v,
-                            [c]:
-                              c === "unites" || c === "rattrapage"
-                                ? e.target.value.replace(/\D/g, "")
-                                : e.target.value,
+                            [c]: ENTIERS.has(c)
+                              ? e.target.value.replace(/\D/g, "")
+                              : e.target.value,
                           })
                         }
                         type={c === "date" || c === "jusqu_au" ? "date" : "text"}
-                        inputMode={c === "unites" || c === "rattrapage" ? "numeric" : undefined}
+                        inputMode={
+                          ENTIERS.has(c) ? "numeric" : c === "montant" ? "decimal" : undefined
+                        }
                         className={`${CHAMP} mt-1 min-h-11 w-full`}
                         dir="ltr"
                       />
@@ -433,23 +488,22 @@ export function LesChosesATraiter() {
                     disabled={
                       agir.isPending ||
                       motif.trim() === "" ||
-                      (CHAMPS_DU_GESTE[geste] ?? []).some((c) => v[c].trim() === "")
+                      (CHAMPS_DU_GESTE[geste] ?? []).some((c) =>
+                        c === "montant" ? montantTape(v[c], 3) === null : v[c].trim() === "",
+                      )
                     }
                     onClick={() => agir.mutate({ l, geste })}
                   >
                     {t("tour.atraiter.valider")}
                   </button>
+                  {phrase}
                 </div>
               ) : null}
             </li>
           );
         })}
       </ul>
-      {retour ? (
-        <p className={TEXTE} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      {ouvert === null ? phrase : null}
     </div>
   );
 }

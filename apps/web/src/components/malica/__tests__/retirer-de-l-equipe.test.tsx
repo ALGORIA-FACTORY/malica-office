@@ -24,7 +24,11 @@ vi.mock("@/verticals/malica-office/composition", () => ({
 
 import { RetirerDeLEquipe } from "../retirer-de-l-equipe";
 
-afterEach(cleanup);
+const onRetire = vi.fn();
+afterEach(() => {
+  cleanup();
+  onRetire.mockClear();
+});
 
 const membres = [
   { tenantId: "cabinet", userId: "e", role: "expert", email: "e@x.tn", nom: "Kamel" },
@@ -36,7 +40,7 @@ describe("retirer quelqu'un de l'équipe", () => {
   it("propose le collaborateur, pas l'expert, et retire après confirmation", async () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <RetirerDeLEquipe membres={membres} />
+        <RetirerDeLEquipe membres={membres} onRetire={onRetire} />
       </QueryClientProvider>,
     );
     expect(screen.queryByText("Kamel")).toBeNull();
@@ -45,7 +49,8 @@ describe("retirer quelqu'un de l'équipe", () => {
     expect(retirer).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "cab.equipe.retirer.confirmer" }));
     await waitFor(() => expect(retirer).toHaveBeenCalledWith("cabinet", "c"));
-    expect(await screen.findByText("cab.equipe.retire|Sami")).toBeTruthy();
+    // La page ferme la fenêtre et dit la confirmation.
+    await waitFor(() => expect(onRetire).toHaveBeenCalledWith("cab.equipe.retire|Sami"));
   });
 
   it("dit le rôle avec les mots du cabinet, et un assistant n'a pas son code brut (F-16)", () => {
@@ -56,6 +61,7 @@ describe("retirer quelqu'un de l'équipe", () => {
             ...membres,
             { tenantId: "cabinet", userId: "a", role: "assistant", email: "a@x.tn", nom: "Amel" },
           ]}
+          onRetire={onRetire}
         />
       </QueryClientProvider>,
     );
@@ -64,7 +70,7 @@ describe("retirer quelqu'un de l'équipe", () => {
     expect(screen.queryByText(/pme\.membres\.role/)).toBeNull();
   });
 
-  it("un double clic n'envoie qu'un retrait, et la confirmation reste quand la liste se vide (F-17)", async () => {
+  it("un double clic n'envoie qu'un retrait, et une seule confirmation (F-17)", async () => {
     retirer.mockClear();
     retirer.mockImplementation(
       () =>
@@ -72,9 +78,9 @@ describe("retirer quelqu'un de l'équipe", () => {
           resoudre = r;
         }),
     );
-    const { rerender } = render(
+    render(
       <QueryClientProvider client={new QueryClient()}>
-        <RetirerDeLEquipe membres={membres} />
+        <RetirerDeLEquipe membres={membres} onRetire={onRetire} />
       </QueryClientProvider>,
     );
     fireEvent.click(screen.getByRole("button", { name: "cab.equipe.retirer" }));
@@ -83,12 +89,6 @@ describe("retirer quelqu'un de l'équipe", () => {
     fireEvent.click(confirmer);
     await waitFor(() => expect(retirer).toHaveBeenCalledTimes(1));
     resoudre({ retire: true, affectations: 0 });
-    expect(await screen.findByText("cab.equipe.retire|Sami")).toBeTruthy();
-    rerender(
-      <QueryClientProvider client={new QueryClient()}>
-        <RetirerDeLEquipe membres={membres.filter((m) => m.role === "expert")} />
-      </QueryClientProvider>,
-    );
-    expect(screen.getByText("cab.equipe.retire|Sami")).toBeTruthy();
+    await waitFor(() => expect(onRetire).toHaveBeenCalledTimes(1));
   });
 });

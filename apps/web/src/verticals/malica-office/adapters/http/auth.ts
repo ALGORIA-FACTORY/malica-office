@@ -13,6 +13,7 @@
 
 import { EchecAuth, type AuthPort, type Compte } from "@malica/socle/ports/auth";
 import { transport } from "@/lib/transport";
+import { appareilsConnus } from "@/lib/transport/appareils-connus";
 import { attenteDeLaReponse, ErreurReseau } from "@/lib/transport/erreurs";
 import { ecouterLaDeconnexion } from "@/lib/transport/etat";
 
@@ -49,10 +50,22 @@ function refuserSiTropDEssais(reponse: Response): void {
   throw new EchecAuth("trop_d_essais", "trop d'essais", attenteDeLaReponse(reponse));
 }
 
+/** Trop de mots de passe faux sur un compte : la clé du refus dit s'il faut attendre ou réinitialiser. */
+async function refuserSiLeCompteAttend(reponse: Response): Promise<void> {
+  if (reponse.status !== 429) return;
+  const corps = (await reponse.json().catch(() => null)) as { erreur?: unknown } | null;
+  if (corps?.erreur === "refus.connexion.reinitialiser")
+    throw new EchecAuth("reinitialisation_requise", "réinitialisation requise");
+  if (corps?.erreur === "refus.connexion.trop_d_essais")
+    throw new EchecAuth("compte_ralenti", "trop d'essais", attenteDeLaReponse(reponse));
+  refuserSiTropDEssais(reponse);
+}
+
 interface SessionOuverte {
   utilisateur: Compte;
   jeton: string;
   jetonRafraichissement?: string;
+  jetonAppareil?: string;
 }
 
 async function retenir(reponse: Response): Promise<Compte> {
@@ -62,6 +75,9 @@ async function retenir(reponse: Response): Promise<Compte> {
     session.jetonRafraichissement,
     session.utilisateur,
   );
+  if (session.jetonAppareil) {
+    await appareilsConnus()?.retenir(session.utilisateur.email, session.jetonAppareil);
+  }
   changerDeCompte(session.utilisateur);
   return session.utilisateur;
 }
@@ -180,24 +196,35 @@ export function creerAuthHttp(): AuthPort {
       motDePasse: string,
       nom?: string,
       langue?: string,
-    ): Promise<Compte> {
+    ): Promise<Compte | null> {
       const reponse = await appeler("/auth/inscription", {
         methode: "POST",
-        corps: { email, motDePasse, ...(nom ? { nom } : {}), ...(langue ? { langue } : {}) },
+        corps: {
+          email,
+          motDePasse,
+          ...(nom ? { nom } : {}),
+          ...(langue ? { langue } : {}),
+          // Cet écran sait attendre le lien reçu ; un écran plus ancien ne le dit pas.
+          attendLeLien: true,
+        },
       });
       refuserSiTropDEssais(reponse);
       if (reponse.status === 409) throw new EchecAuth("adresse_prise", "inscription impossible");
       if (reponse.status === 400) throw new EchecAuth("saisie", "saisie invalide");
       if (!reponse.ok) throw new EchecAuth("reseau", "inscription impossible");
+      // Un courriel est parti : la session s'ouvrira une fois son lien suivi.
+      if (reponse.status === 202) return null;
       return retenir(reponse);
     },
 
     async connexion(email: string, motDePasse: string): Promise<Compte> {
+      const appareils = appareilsConnus();
+      const appareil = appareils ? await appareils.lire(email) : null;
       const reponse = await appeler("/auth/connexion", {
         methode: "POST",
-        corps: { email, motDePasse },
+        corps: { email, motDePasse, ...(appareil ? { appareil } : {}) },
       });
-      refuserSiTropDEssais(reponse);
+      await refuserSiLeCompteAttend(reponse);
       if (reponse.status === 401) throw new EchecAuth("identifiants", "identifiants invalides");
       if (reponse.status === 400) throw new EchecAuth("saisie", "saisie invalide");
       if (!reponse.ok) throw new EchecAuth("reseau", "connexion impossible");

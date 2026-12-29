@@ -19,7 +19,7 @@ import { after, before, describe, it } from "node:test";
 import pg from "pg";
 
 import { creerCompte, emettreJeton, type Utilisateur } from "./auth.ts";
-import { fermerLePool, sousIdentite } from "./db.ts";
+import { fermerLePool, sousIdentite, sousIdentiteDuServeur } from "./db.ts";
 import { collab } from "./depots/collab.ts";
 import { conseil } from "./depots/conseil.ts";
 import { identite } from "./depots/identite.ts";
@@ -561,7 +561,9 @@ describe("la carte et le PV ont un débit", { skip: !BASE_CONFIGUREE }, () => {
 
     // Le refus de la base garde son hint à travers le pool : le journal du conseil
     // peut donc le nommer (AST-01, classe « plafond du mois »).
-    const erreur = await sousIdentite(expert.id, (db) => conseil.exigerBudget(db, cabinet)).then(
+    const erreur = await sousIdentiteDuServeur(expert.id, (db) =>
+      conseil.exigerBudget(db, cabinet),
+    ).then(
       () => null,
       (e: unknown) => e,
     );
