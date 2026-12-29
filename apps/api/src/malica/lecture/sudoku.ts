@@ -2435,6 +2435,8 @@ export interface Sudoku {
    * (`read-flow.ts`).
    */
   typeeEchouee(lecture: VisionRead): boolean;
+  /** La lecture est-elle celle d'un type hors facture reconnu, complète ou non ? */
+  estTypee(lecture: VisionRead): boolean;
   /** Aucune grille n'a reconnu la pièce : ni une facture, ni un autre type. */
   sansType(lecture: VisionRead): boolean;
   /** La grille de la pièce typée, et ce qu'elle attend sans que rien ne soit lu : à désigner. */
@@ -3252,6 +3254,10 @@ export function creerLeSudoku(
     typeeEchouee(lecture) {
       const t = typees.get(lecture);
       return t !== undefined && lectureTypeeEchouee(t.lue, t.estUnReleve);
+    },
+
+    estTypee(lecture) {
+      return typees.has(lecture);
     },
 
     sansType(lecture) {

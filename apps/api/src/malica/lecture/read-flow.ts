@@ -475,6 +475,25 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
    * texte lu. Une pièce se relit par Google UNE fois.
    */
   let googleEssaye = false;
+  /**
+   * La seconde lecture prend-elle la place de la première ? `premiere` a passé le moteur, comme la
+   * seconde. Un type hors facture reconnu ne cède à Google qu'à la même grille, sans rien perdre
+   * de sûr (`secondeTypeeRetenue`) : la preuve d'une facture n'y change rien.
+   */
+  const garderLaSeconde = (
+    premiere: VisionRead,
+    seconde: VisionRead,
+    avant: number,
+    apres: number,
+  ): boolean => {
+    const deGoogle = seconde.lecteur === "google";
+    const prouvee = sudoku.prouvee(seconde) || seconde.prouveeSansIa === true;
+    return (
+      (!(deGoogle && sudoku.estTypee(premiere)) &&
+        secondeRetenue(seconde, prouvee, avant, apres)) ||
+      (deGoogle && sudoku.retenirLaSecondeTypee(premiere, seconde))
+    );
+  };
   const googlePret = () =>
     google !== null && !googleEssaye && google.disponible() && envoi.permet("image");
   const relireParGoogle = async (
@@ -482,8 +501,18 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
     raison: "grille_incomplete" | "sans_preuve_du_moteur",
   ): Promise<Lue | null> => {
     googleEssaye = true;
-    const rattrapage = { declenche: true, raison, differe: false, qualiteAvant: null };
+    const rattrapage = {
+      declenche: true,
+      raison,
+      differe: false,
+      qualiteAvant: null as number | null,
+    };
     try {
+      // La première passe par les mêmes étapes que la seconde, avant toute comparaison : jamais une
+      // lecture brute contre une lecture que le moteur a relue.
+      const premiereRelue = raison === "grille_incomplete" ? premiere : await sudoku.lire(premiere);
+      const avant = qualiteDeLecture(construire(premiereRelue, await sudoku.reperesDuClient()));
+      rattrapage.qualiteAvant = avant;
       const seconde = await lire(
         {
           ...parametres,
@@ -496,15 +525,10 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
         "rattrapage",
         false,
       );
-      const retenue =
-        sudoku.prouvee(seconde.lecture) ||
-        seconde.lecture.prouveeSansIa === true ||
-        sudoku.retenirLaSecondeTypee(
-          raison === "grille_incomplete" ? premiere : await sudoku.lire(premiere),
-          seconde.lecture,
-        );
+      const apres = qualiteDeLecture(seconde.construite);
+      const retenue = garderLaSeconde(premiereRelue, seconde.lecture, avant, apres);
       tracerLeRattrapage(pieceId, "rattrapage", rattrapage, {
-        qualiteApres: qualiteDeLecture(seconde.construite),
+        qualiteApres: apres,
         retenue,
         lecteur: seconde.lecture.lecteur,
       });
@@ -681,6 +705,7 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
     decimalesDe,
     visionLa,
     parGoogle: google !== null,
+    garderLaSeconde,
     googleARelu: () => googleEssaye,
     inscrireLaDepense,
     enComptant,
@@ -755,6 +780,7 @@ async function lireEtRendre(
     decimalesDe,
     visionLa,
     parGoogle,
+    garderLaSeconde,
     googleARelu,
     inscrireLaDepense,
   } = prete;
@@ -874,16 +900,7 @@ async function lireEtRendre(
     try {
       const seconde = await lire({ ...parametres, ...autre, appui: premiereLecture }, "rattrapage");
       const qualiteApres = qualiteDeLecture(seconde.construite);
-      const retenue =
-        secondeRetenue(
-          seconde.lecture,
-          sudoku.prouvee(seconde.lecture),
-          qualiteAvant,
-          qualiteApres,
-        ) ||
-        (sansTypeARelire &&
-          seconde.lecture.lecteur === "google" &&
-          sudoku.retenirLaSecondeTypee(premiereLecture, seconde.lecture));
+      const retenue = garderLaSeconde(premiereLecture, seconde.lecture, qualiteAvant, qualiteApres);
       tracerLeRattrapage(pieceId, "rattrapage", rattrapage, {
         qualiteApres,
         retenue,
