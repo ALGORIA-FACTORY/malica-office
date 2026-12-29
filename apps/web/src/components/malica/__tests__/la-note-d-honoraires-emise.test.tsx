@@ -29,7 +29,7 @@ const appels = vi.hoisted(() => ({
   supprimerBrouillon: vi.fn((_: unknown) => new Promise<never>(() => undefined)),
   facture: vi.fn(async (_: unknown) => null as unknown),
 }));
-const monde = vi.hoisted(() => ({ statut: "emise" }));
+const monde = vi.hoisted(() => ({ statut: "emise", reglee: false }));
 
 vi.mock("@/i18n", () => ({
   useI18n: () => ({
@@ -138,8 +138,21 @@ function noteDuMonde(): FactureHonorairesDossier {
       avoirDe: "f0",
       totalTtc: "-849.470",
     };
-  return FACTURE;
+  if (monde.statut === "annulee") return { ...ANNULEE, id: "f1", ...(monde.reglee ? REGLEE : {}) };
+  return { ...FACTURE, ...(monde.reglee ? REGLEE : {}) };
 }
+
+/** Deux règlements reçus : leur somme (300,000) ne se lit sur aucune de leurs lignes. */
+const REGLEE = {
+  encaisse: "300.000",
+  encaissements: ["100.000", "200.000"].map((montant, i) => ({
+    id: `e${i}`,
+    montant,
+    encaisseLe: "2026-12-10",
+    moyen: "virement",
+    reference: null,
+  })),
+};
 
 /** La note que l'avoir annule, telle que la même porte la rend. */
 const ANNULEE: FactureHonorairesDossier = {
@@ -170,7 +183,7 @@ async function ouvrirLeFormulaire() {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
-  monde.statut = "emise";
+  Object.assign(monde, { statut: "emise", reglee: false });
 });
 
 describe("le formulaire d'encaissement", () => {
@@ -311,5 +324,26 @@ describe("un avoir nomme la note qu'il annule", () => {
     rendre();
     await screen.findByText("H-2026-0008");
     await waitFor(() => expect(document.body.textContent).toContain(ANNULEE.numero));
+  });
+});
+
+describe("annuler une note déjà réglée", () => {
+  const sommesDites = () => (document.body.textContent ?? "").split("300,000").length - 1;
+
+  it("avant l'avoir, l'avertissement dit la somme déjà encaissée", async () => {
+    monde.reglee = true;
+    rendre();
+    const bouton = await screen.findByText("cab.hono.facture.avoir");
+    const avant = sommesDites();
+    fireEvent.click(bouton);
+    await screen.findByText("cab.hono.facture.avoir.confirmer");
+    expect(sommesDites()).toBeGreaterThan(avant);
+  });
+
+  it("après l'avoir, la note annulée dit encore la somme reçue du client", async () => {
+    Object.assign(monde, { statut: "annulee", reglee: true });
+    rendre();
+    await screen.findByText("cab.hono.statut.annulee");
+    expect(sommesDites()).toBeGreaterThan(0);
   });
 });
