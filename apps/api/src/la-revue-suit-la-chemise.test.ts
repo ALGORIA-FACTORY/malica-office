@@ -13,6 +13,8 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
 import type {
+  BankAccount,
+  BankStatementLine,
   PropositionDePiece,
   QueueItem,
   ReleveDUnePiece,
@@ -154,6 +156,38 @@ describe("la revue d'une pièce suit sa chemise", { skip: !BASE_CONFIGUREE }, ()
       corriger(piece, [{ champ: "solde_final", rang: null, valeur: "1300,000" }]),
       /refus\.precision\.releve_importe/u,
     );
+  });
+
+  it("le même relevé, importé ensuite depuis le fichier de la banque, n'ajoute aucune ligne", async () => {
+    const compte = ((await s.fait("expert", "banque.listAccounts", s.pme)) as BankAccount[]).find(
+      (c) => c.label === "Banque de la revue",
+    )!;
+    const lignes = async () =>
+      (await s.fait("expert", "banque.lines", s.pme, compte.id)) as BankStatementLine[];
+    const importees = await lignes();
+    assert.equal(importees.length, 2);
+    // Ce que l'écran envoie d'un fichier : les mêmes opérations, sous la clé qu'il leur forme.
+    const duFichier = (l: Pick<BankStatementLine, "at" | "label" | "montant">) => ({
+      at: l.at,
+      label: l.label,
+      montant: l.montant,
+      reference: null,
+      idempotencyKey: [compte.id, l.at, l.label, l.montant, ""].join("|"),
+    });
+    const importer = (lines: ReturnType<typeof duFichier>[]) =>
+      s.fait("expert", "banque.importLines", {
+        tenantId: s.pme,
+        compteId: compte.id,
+        batchId: `fichier-${s.pme}`,
+        lines,
+      });
+    const nouvelle = { at: "2026-04-15", label: "AUTRE OPERATION", montant: "-7.000" };
+    assert.equal(await importer([...importees, nouvelle].map(duFichier)), 1);
+    assert.deepEqual((await lignes()).map((l) => l.label).sort(), [
+      "AUTRE OPERATION",
+      "PRELEVEMENT",
+      "VERSEMENT",
+    ]);
   });
 
   it("une pièce sans écriture proposée se dit à classer ; une facture garde ses règles", async () => {
