@@ -33,7 +33,7 @@ import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { finDuMois } from "@malica/socle/exercice";
-import { montant } from "@/lib/lisible";
+import { jourLocal, montant } from "@/lib/lisible";
 import { CHIFFRES_PV as CHIFFRES, SOURCES_PV as SOURCES } from "@/lib/pv-chiffres";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
@@ -89,7 +89,7 @@ function CabinetPv() {
   const { dossier } = useDossierDesLivres();
   const [form, setForm] = useState({
     clientTenantId: "",
-    at: new Date().toISOString().slice(0, 10),
+    at: jourLocal(new Date()),
     presents: "",
   });
   const [message, setMessage] = useState<string | null>(null);
