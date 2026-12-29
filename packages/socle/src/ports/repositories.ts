@@ -3134,6 +3134,11 @@ export type GesteDeRetour =
   | "demander_suppression"
   | "voir_reglement";
 
+/**
+ * À quoi un motif sert : retourner une pièce, défaire un rapprochement, ignorer une ligne du relevé.
+ */
+export type UsageDuMotif = "retour" | "delettrage" | "ligne_ignoree";
+
 export interface RejetMotif {
   id: string;
   code: string;
@@ -3402,7 +3407,7 @@ export interface SupervisionRepository {
   chercher(cabinetTenantId: string, texte: string): Promise<ResultatsDeRecherche>;
   /** File priorisée : corrigée, reçue, vue d'abord ; retournée ; prise en charge. */
   queue(cabinetTenantId: string, tenantId?: string): Promise<QueueItem[]>;
-  motifs(locale: string, usage?: "retour" | "delettrage"): Promise<RejetMotif[]>;
+  motifs(locale: string, usage?: UsageDuMotif): Promise<RejetMotif[]>;
   review(input: {
     ecritureId: string;
     outcome: ReviewOutcome;
@@ -3847,6 +3852,9 @@ export interface BankStatementLine {
   montant: string;
   reference: string | null;
   status: "ouverte" | "rapprochee" | "ignoree";
+  /** Pourquoi une ligne est ignorée ; absent d'une ligne ignorée avant que le motif soit demandé. */
+  motifId?: string | null;
+  note?: string | null;
 }
 
 /** Écriture comptabilisée candidate au lettrage, avec sa pièce d'origine. */
@@ -3917,32 +3925,36 @@ export interface BanqueRepository {
       reference: string | null;
     }>;
   }): Promise<number>;
-  /** Lignes comptables du compte bancaire, candidates au lettrage. */
+  /**
+   * Lignes comptables du compte bancaire, dans sa devise. Bornes nulles : toutes les dates.
+   * `aLettrer` : celles seulement qui n'ont pas encore leur ligne de relevé.
+   */
   bookLines(input: {
     tenantId: string;
     accountCode: string;
-    from: string;
-    to: string;
+    from: string | null;
+    to: string | null;
+    aLettrer?: boolean;
   }): Promise<BankBookLine[]>;
   /** État courant des appariements du tenant. */
   etat(tenantId: string): Promise<LettrageEtat[]>;
   /** Journal append-only des décisions d'appariement. */
   lettrages(tenantId: string): Promise<LettrageRow[]>;
-  /** L'appariement retenu vient du Socle ; ici on ne fait que le consigner. */
-  lettrer(input: {
-    ligneId: string;
-    ecritureId: string;
-    score: number;
-    ecartMontant: string;
-    ecartJours: number;
-    referenceExacte: boolean;
-    packVersionId: string;
-  }): Promise<string>;
+  /**
+   * Rapprocher une ligne d'une écriture de sa banque. Le serveur calcule l'écart et le score ; un
+   * écart demande une explication (`note`).
+   */
+  lettrer(input: { ligneId: string; ecritureId: string; note?: string | null }): Promise<string>;
   /** Contre-passation du lettrage : motif gouverné obligatoire. */
   delettrer(input: { ligneId: string; motifId: string; note?: string | null }): Promise<string>;
   /** Journal d'audit des gestes bancaires du tenant. */
   audit(tenantId: string): Promise<AuditEntry[]>;
-  setLineStatus(ligneId: string, status: "ouverte" | "rapprochee" | "ignoree"): Promise<void>;
+  /** Ignorer une ligne demande un motif ; la remettre à traiter, non. */
+  setLineStatus(
+    ligneId: string,
+    status: "ouverte" | "ignoree",
+    motif?: { motifId: string; note?: string | null },
+  ): Promise<void>;
   /**
    * Ce qu'une ligne peut éteindre : les factures inscrites, pour ce qui leur reste dû, et les
    * règlements déclarés sur la banque que personne n'a inscrits.
@@ -4055,6 +4067,11 @@ export interface EcritureAInscrire {
   lignes: LigneDEcritureBancaire[];
   /** Proposer ce choix aux prochaines lignes du même libellé. */
   retenir: boolean;
+  /**
+   * La personne a dit que la ligne ne règle aucune facture ouverte. Sans ce mot, une charge que
+   * porte déjà une facture ouverte est refusée.
+   */
+  sansFacture?: boolean;
 }
 
 /** Une écriture inscrite depuis une ligne du relevé. */
