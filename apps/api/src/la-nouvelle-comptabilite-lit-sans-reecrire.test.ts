@@ -181,13 +181,19 @@ describe("la nouvelle comptabilité lit sans réécrire", { skip: !BASE_CONFIGUR
     const rev = await parLaNouvelle((db) =>
       office.contrePasserLEcritureDuConfrere(db, ecritureDeLAncienne),
     );
-    const { rows } = await s.admin.query<{ date: string; booked_by: string; motif: string }>(
-      `select e.date_ecriture::text as date, e.booked_by, m.code as motif
+    const { rows } = await s.admin.query<{
+      date: string;
+      booked_by: string;
+      motif: string;
+      jour_du_dossier: string;
+    }>(
+      `select e.date_ecriture::text as date, e.booked_by, m.code as motif,
+              public.jour_du_dossier(e.tenant_id)::text as jour_du_dossier
          from socle.ecritures e join ref.rejet_motifs m on m.id = e.reversal_reason_id
         where e.id = $1`,
       [rev],
     );
-    assert.equal(rows[0]?.date, jour, "jamais dans la période de l'ancienne");
+    assert.equal(rows[0]?.date, rows[0]?.jour_du_dossier, "jamais dans la période de l'ancienne");
     assert.equal(rows[0]?.booked_by, confrere.id);
     assert.equal(rows[0]?.motif, "contre_passation_du_confrere");
     // Une seconde fois : il n'y a plus rien de vivant à contre-passer.
