@@ -33,7 +33,7 @@ export const Route = createFileRoute("/confidentialite")({
   component: Confidentialite,
 });
 
-const MISE_A_JOUR = "6 décembre 2026";
+const MISE_A_JOUR = "29 décembre 2026";
 const CONTACT = "hello@algoria-factory.com";
 
 function Confidentialite() {
@@ -221,10 +221,12 @@ function Confidentialite() {
             <ul className="list-disc space-y-2 ps-6">
               <li>
                 <strong>حسابك</strong>: البريد الإلكتروني، الاسم المعروض، كلمة المرور (مشفّرة، لا
-                تُقرأ أبدًا)، والمؤسسات التي تنتمي إليها. إذا اخترت{" "}
-                <strong>«المتابعة باستخدام Google»</strong>، يرسل إلينا Google بريدك الإلكتروني
-                واسمك ومعرّف حسابك على Google فقط (لا جهات اتصال ولا ملفات)، ولا نستعملها إلا لفتح
-                جلستك.
+                تُقرأ أبدًا)، والمؤسسات التي تنتمي إليها. إذا أضفت <strong>صورة ملفك الشخصي</strong>
+                ، فإنها تُقصّ مربّعة وتُصغَّر على خوادمنا، دون البيانات الوصفية للصورة الأصلية، ولا
+                يراها إلا أعضاء مؤسساتك وإدارة المنصة. يمكنك إزالتها في أي وقت من الإعدادات. إذا
+                اخترت <strong>«المتابعة باستخدام Google»</strong>، يرسل إلينا Google بريدك
+                الإلكتروني واسمك ومعرّف حسابك على Google فقط (لا جهات اتصال ولا ملفات)، ولا نستعملها
+                إلا لفتح جلستك.
               </li>
               <li>
                 <strong>وثائقك</strong>: الفواتير والتذاكر والإيصالات التي تصوّرها أو تودعها، وما

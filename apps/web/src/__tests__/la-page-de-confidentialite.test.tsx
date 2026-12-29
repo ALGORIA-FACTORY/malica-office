@@ -93,7 +93,7 @@ describe("la page de confidentialité ne nomme aucun prestataire", () => {
     expect(texte).toContain("hello@algoria-factory.com");
     expect(texte).toContain("trente jours");
     expect(texte).toContain("dix ans");
-    expect(texte).toContain("Mise à jour : 6 décembre 2026");
+    expect(texte).toContain("Mise à jour : 29 décembre 2026");
     expect(texte).toContain("مناولين تقنيين");
   });
 });
@@ -135,6 +135,14 @@ describe("la page de confidentialité est complète dans les trois langues", () 
   ])("%s : dit quelle langue fait foi, juste sous le titre", (langue, mention) => {
     const dessous = article(langue).querySelector("h1")?.nextElementSibling;
     expect(dessous?.textContent).toBe(mention);
+  });
+
+  it.each([
+    ["fr", "photo de profil"],
+    ["ar", "صورة ملفك الشخصي"],
+    ["en", "profile photo"],
+  ])("%s : dit que la photo de profil est gardée, et qui la voit", (langue, photo) => {
+    expect(article(langue).querySelector("li")?.textContent).toContain(photo);
   });
 
   it("l'anglais a son ancre de suppression, et son objet de courriel", () => {
