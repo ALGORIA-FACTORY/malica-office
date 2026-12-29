@@ -85,6 +85,67 @@ create policy etats_de_rapprochement_ins on banque.etats_de_rapprochement for in
   with check (app.tient_les_livres(tenant_id) and arrete_par = (select auth.uid()));
 grant insert on table banque.etats_de_rapprochement to portier;
 
+-- --- 2. Ce qu'une banque porte au journal -------------------------------------------------------------
+
+-- Le livre d'une banque et son état lisent le même périmètre : le compte, ses sous-comptes, sauf ceux
+-- d'une autre banque du dossier, dans la devise du compte. Le livre ne garde que les écritures
+-- vivantes ; l'état les lit toutes, car une écriture annulée après la date y figurait encore ce jour-là.
+create function app.mouvements_de_la_banque(p_tenant uuid, p_compte text, p_du date, p_au date)
+returns table (ecriture_id uuid, montant numeric)
+language sql
+stable
+set search_path to ''
+as $function$
+  select e.id, sum(a.montant)
+    from socle.ecritures e
+    join socle.ecriture_lignes l on l.ecriture_id = e.id
+    -- Dans la devise du compte : un compte en devise montre le montant d'origine de ses lignes. Ce
+    -- qui n'en a pas (un écart de change) n'est pas un mouvement de la banque.
+   cross join lateral (
+     select case when l.devise_origine in (select c.devise from banque.comptes c
+                                            where c.tenant_id = p_tenant and c.account_code = p_compte)
+                 then l.montant_origine * sign(l.debit - l.credit)
+                 when not exists (select 1 from banque.comptes c
+                                   where c.tenant_id = p_tenant and c.account_code = p_compte
+                                     and c.devise <> e.devise)
+                 then (l.debit - l.credit)::numeric end as montant) a
+   where e.tenant_id = p_tenant and e.status = 'booked'
+     and a.montant is not null
+     and (p_du is null or e.date_ecriture >= p_du)
+     and (p_au is null or e.date_ecriture <= p_au)
+     and l.account_code like p_compte || '%'
+     -- Une autre banque du dossier, au numéro plus long, garde ses écritures pour elle.
+     and not exists (select 1 from banque.comptes c
+                      where c.tenant_id = p_tenant and c.account_code <> p_compte
+                        and c.account_code like p_compte || '%'
+                        and l.account_code like c.account_code || '%')
+   group by e.id
+$function$;
+comment on function app.mouvements_de_la_banque(uuid, text, date, date) is
+  'Ce que chaque écriture comptabilisée porte sur un compte de banque, annulées comprises. Bornes '
+  'nulles : toutes.';
+revoke all on function app.mouvements_de_la_banque(uuid, text, date, date) from public, anon;
+grant execute on function app.mouvements_de_la_banque(uuid, text, date, date) to authenticated, portier;
+
+create or replace function public.banque_book_lignes(
+  p_tenant uuid, p_prefix text, p_from date, p_to date, p_a_lettrer boolean default false)
+returns table (ecriture_id uuid, piece_id uuid, date_ecriture date, journal text, libelle text,
+               montant numeric, reference text, lettree boolean)
+language sql
+stable
+set search_path to ''
+as $function$
+  select e.id, e.piece_id, e.date_ecriture, e.journal, e.libelle, m.montant,
+         app.numero_de_la_piece(app.version_courante(e.piece_id)),
+         x.lettree
+    from app.mouvements_de_la_banque(p_tenant, p_prefix, p_from, p_to) m
+    join socle.ecritures e on e.id = m.ecriture_id
+   cross join lateral (select exists (select 1 from banque.lettrage_etat t
+                                       where t.ecriture_id = e.id and t.active) as lettree) x
+   where app.ecriture_vivante(e.id) and not (p_a_lettrer and x.lettree)
+   order by e.date_ecriture, e.id
+$function$;
+
 create function public.banque_etat_lire(
   p_compte uuid, p_au date, p_depart date, p_solde_depart numeric, p_solde_banque numeric)
 returns jsonb
@@ -115,11 +176,9 @@ begin
 
   with ecr as (
     select e.id, e.piece_id, e.reverses_id, e.date_ecriture as at, e.libelle, e.journal, e.nature,
-           e.pack_version_id, sum(l.debit - l.credit)::numeric as net
-      from socle.ecritures e
-      join socle.ecriture_lignes l on l.ecriture_id = e.id and l.account_code = v_c.account_code
-     where e.tenant_id = v_c.tenant_id and e.status = 'booked' and e.date_ecriture <= p_au
-     group by e.id
+           e.pack_version_id, m.montant as net
+      from app.mouvements_de_la_banque(v_c.tenant_id, v_c.account_code, null, p_au) m
+      join socle.ecritures e on e.id = m.ecriture_id
   ), lig as (
     select l.id, l.at, l.label, l.montant::numeric as montant, l.status
       from banque.releve_lignes l where l.compte_id = v_c.id and l.at <= p_au

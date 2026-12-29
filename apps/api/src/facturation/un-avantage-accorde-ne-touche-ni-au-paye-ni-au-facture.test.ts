@@ -18,6 +18,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, describe, it } from "node:test";
 
+import { facturation } from "../depots/facturation.ts";
 import { personnesDEssai } from "../personne-d-essai.ts";
 
 import {
@@ -244,6 +245,64 @@ describe("un avantage accordé par la tour", { skip: !ADMIN }, () => {
         offre: "basic",
       });
       assert.equal(basse!.effet!.lectures, null);
+    });
+  });
+
+  it("ce que la tour offre se dit au client : un avis, et le forfait offert dans ses réglages", async () => {
+    await aBlanc(async (db) => {
+      const { s, pme } = await unePmeAJour(db);
+      const avis = () =>
+        compter(db, "select count(*) as n from notif.envois where destinataire = $1", [
+          pme.titulaire,
+        ]);
+      const avant = await avis();
+      const e = await offrir(db, s.operateur, pme.licence, { mois: 1, offre: "premium" });
+      assert.equal(e.offerte, "Premium", "un forfait au-dessus du sien est offert");
+      const recus = (await avis()) - avant;
+
+      // Le jour où le don commence, ses réglages le nomment, avec la fin.
+      const reglages = await auJourDeLaPlateforme(db, e.du, () =>
+        enTour(db, pme.titulaire, () => facturation.monForfait(db, pme.tenant)),
+      );
+      const lu = JSON.stringify(reglages);
+      assert.deepEqual(
+        {
+          avis: recus > 0,
+          forfait_offert: /premium/i.test(lu),
+          fin: lu.includes(e.au) || lu.includes(await plus(db, e.au, "1 day")),
+        },
+        { avis: true, forfait_offert: true, fin: true },
+        lu,
+      );
+
+      // Des lectures offertes se disent aussi ; un aperçu, jamais ; et le motif reste à la tour.
+      const lectures = (essai: boolean) =>
+        accorder(
+          db,
+          s.operateur,
+          [pme.licence],
+          "lectures",
+          { nombre: 10, mois: e.du.slice(0, 7) },
+          essai,
+        );
+      const avantLectures = await avis();
+      await lectures(true);
+      assert.equal(await avis(), avantLectures, "l'aperçu n'annonce rien");
+      const [donnees] = await lectures(false);
+      assert.equal(donnees!.ok, true, donnees!.refus);
+      const { rows } = await db.query<{ canal: string; texte: string }>(
+        `select canal, coalesce(titre_rendu, donnees ->> 'titre') || ' ' ||
+                coalesce(corps_rendu, donnees ->> 'corps') || donnees::text as texte
+           from notif.envois
+          where destinataire = $1 and code in ('abonnement.offert', 'abonnement.lectures_offertes')
+          order by code, canal`,
+        [pme.titulaire],
+      );
+      assert.deepEqual(
+        rows.map((r) => r.canal),
+        ["app", "email", "app", "email"],
+      );
+      assert.ok(rows.every((r) => !r.texte.includes("{{") && !r.texte.includes("motif")));
     });
   });
 

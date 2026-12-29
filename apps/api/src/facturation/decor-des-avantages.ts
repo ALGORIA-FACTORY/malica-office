@@ -79,6 +79,17 @@ export const due = async (db: pg.PoolClient, licence: string) => {
   return rows[0] ?? null;
 };
 
+/** La demande de paiement d'une place ou d'une société en plus : ouverte, sans être une dette. */
+export const enPlus = async (db: pg.PoolClient, licence: string) => {
+  await db.query("reset role");
+  const { rows } = await db.query<{ paiement: string; ttc: string; ht: string }>(
+    `select paiement_id as paiement, montant_ttc::text as ttc, devis ->> 'ht' as ht
+       from facturation.demande_ouverte($1) where due_depuis is null and devis ? 'capacite'`,
+    [licence],
+  );
+  return rows[0] ?? null;
+};
+
 export const plus = async (db: pg.PoolClient, jour: string, intervalle: string) =>
   (
     await db.query<{ j: string }>("select ($1::date + $2::interval)::date::text as j", [

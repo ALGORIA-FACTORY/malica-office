@@ -9,12 +9,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (cle: string) => cle, locale: "fr" }) }));
 
-import {
-  RetenueDuReglement,
-  SAISIE_DE_RETENUE_VIDE,
-  type ReglementPropose,
-  type SaisieDeRetenue,
-} from "../retenue-du-reglement";
+import { RetenueDuReglement, type ReglementPropose } from "../retenue-du-reglement";
+import { SAISIE_DE_RETENUE_VIDE, type SaisieDeRetenue } from "@/lib/saisie-de-retenue";
 
 const REGLEMENT = {
   ok: true,

@@ -26,7 +26,7 @@ import type {
   FactureDetaillee,
   FactureHonorairesDossier,
 } from "@malica/socle/ports/repositories";
-import { enUnitesExactes, sommeDecimale } from "@malica/socle/somme-decimale";
+import { enUnitesExactes, estNul, sommeDecimale } from "@malica/socle/somme-decimale";
 
 type Traduire = (cle: MessageKey, valeurs?: Record<string, string | number>) => string;
 
@@ -72,6 +72,7 @@ const MOYEN: Record<string, MessageKey> = {
   virement: "facture.pdf.moyen.virement",
   cheque: "facture.pdf.moyen.cheque",
   especes: "facture.pdf.moyen.especes",
+  compensation: "facture.pdf.moyen.compensation",
   autre: "facture.pdf.moyen.autre",
 };
 
@@ -133,7 +134,13 @@ export function factureImprimable(
   let lettres: string | null = null;
   if (noms) {
     try {
-      lettres = ecrireLeMontantEnLettres(d.montant_ttc, exposant, langueDesLettres(locale), noms);
+      // La somme d'un avoir s'écrit sans son signe : le document dit déjà qu'il est un avoir.
+      lettres = ecrireLeMontantEnLettres(
+        d.montant_ttc.replace(/^-/, ""),
+        exposant,
+        langueDesLettres(locale),
+        noms,
+      );
     } catch {
       lettres = null;
     }
@@ -141,6 +148,8 @@ export function factureImprimable(
 
   // Réglée : chaque encaissement se dit (« Réglée le … par carte bancaire, réf. … ») et la facture
   // n'imprime pas de coordonnées bancaires — il n'y a rien à virer. À régler : l'échéance et le RIB.
+  // Un avoir n'attend aucun règlement : ni échéance, ni RIB, ni « net à payer ».
+  const avoir = d.entete.avoir ?? null;
   const reglee = d.etat === "payee";
   const reglements = (d.reglements ?? []).map((r) =>
     t(r.reference ? "facture.pdf.reglee.ref" : "facture.pdf.reglee", {
@@ -149,7 +158,7 @@ export function factureImprimable(
       ...(r.reference ? { reference: r.reference } : {}),
     }),
   );
-  const banque = reglee ? null : d.entete.banque;
+  const banque = reglee || avoir ? null : d.entete.banque;
   const ligneBanque = (libelle: MessageKey, valeur: string | null) =>
     valeur ? { libelle: t(libelle), valeur } : null;
 
@@ -157,12 +166,16 @@ export function factureImprimable(
     numero: d.numero,
     signal: d.etat ? SIGNAL[d.etat] : "neutre",
     marque: t("facture.pdf.marque"),
-    surtitre: t("facture.pdf.surtitre"),
-    titre: t("facture.pdf.titre"),
-    net: { libelle: t("facture.pdf.net"), montant: somme(d.montant_ttc), devise: d.devise },
+    surtitre: t(avoir ? "facture.pdf.note.avoir.surtitre" : "facture.pdf.surtitre"),
+    titre: t(avoir ? "facture.pdf.note.avoir.titre" : "facture.pdf.titre"),
+    net: {
+      libelle: t(avoir ? "facture.pdf.avoir.net" : "facture.pdf.net"),
+      montant: somme(d.montant_ttc),
+      devise: d.devise,
+    },
     meta: [
       { libelle: t("facture.pdf.date"), valeur: jour(d.emise_le) },
-      { libelle: t("facture.pdf.echeance"), valeur: jour(d.echeance_le) },
+      ...(avoir ? [] : [{ libelle: t("facture.pdf.echeance"), valeur: jour(d.echeance_le) }]),
       { libelle: t("facture.pdf.ref"), valeur: d.reference_abonne ?? "—" },
       { libelle: t("facture.pdf.devise"), valeur: d.devise },
     ],
@@ -208,19 +221,31 @@ export function factureImprimable(
         libelle: t("facture.pdf.totalTtc"),
         valeur: somme(sommeDecimale([d.montant_ht, d.montant_tva], exposant)),
       },
-      { libelle: t("facture.pdf.timbre"), valeur: somme(d.timbre) },
+      // Le timbre d'un avoir n'est pas dans son total : la mention du pied le dit.
+      ...(avoir && enUnitesExactes(d.timbre, exposant) === 0n
+        ? []
+        : [{ libelle: t("facture.pdf.timbre"), valeur: somme(d.timbre) }]),
       {
-        libelle: t("facture.pdf.netAPayer", { devise: d.devise }),
+        libelle: t(avoir ? "facture.pdf.avoir.total" : "facture.pdf.netAPayer", {
+          devise: d.devise,
+        }),
         valeur: somme(d.montant_ttc),
         fort: true,
       },
     ],
-    arretee: lettres ? t("facture.pdf.arretee", { lettres }) : null,
+    arretee: lettres
+      ? t(avoir ? "facture.pdf.avoir.arretee" : "facture.pdf.arretee", { lettres })
+      : null,
     objet: {
       titre: t("facture.pdf.objet"),
       // La facture du mois d'une comptabilité n'a pas UNE période : chaque ligne porte la sienne.
-      texte:
-        d.couvre_du && d.couvre_au
+      texte: avoir
+        ? t("facture.pdf.avoir.objet", {
+            numero: isole(avoir.origine_numero),
+            date: jour(avoir.origine_le),
+            raison: avoir.raison,
+          })
+        : d.couvre_du && d.couvre_au
           ? t("facture.pdf.objet.texte", {
               offre: d.offre_libelle ?? d.offre_code ?? "",
               du: jour(d.couvre_du),
@@ -232,14 +257,26 @@ export function factureImprimable(
             }),
     },
     conditions: {
-      titre: t("facture.pdf.conditions"),
-      lignes: reglee
-        ? reglements
-        : [
-            ...nonVides((d.entete.conditions_paiement ?? "").split("\n")),
-            ...reglements,
-            t("facture.pdf.conditions.echeance", { date: jour(d.echeance_le) }),
-          ],
+      titre: t(avoir ? "facture.pdf.avoir.mentions" : "facture.pdf.conditions"),
+      lignes: avoir
+        ? [
+            avoir.mention,
+            ...(enUnitesExactes(avoir.timbre_declare, exposant) > 0n
+              ? [
+                  t("facture.pdf.avoir.timbre", {
+                    montant: somme(avoir.timbre_declare),
+                    devise: d.devise,
+                  }),
+                ]
+              : []),
+          ]
+        : reglee
+          ? reglements
+          : [
+              ...nonVides((d.entete.conditions_paiement ?? "").split("\n")),
+              ...reglements,
+              t("facture.pdf.conditions.echeance", { date: jour(d.echeance_le) }),
+            ],
     },
     banque: banque
       ? {
@@ -301,8 +338,12 @@ export function noteDHonorairesImprimable(
       ...(r.reference ? { reference: r.reference } : {}),
     }),
   );
-  const identite = (legalId: string | null) =>
-    legalId ? [t("facture.pdf.mf", { mf: isole(legalId) })] : [];
+  const identite = (p: { adresse: string | null; legalId: string | null }) => [
+    ...nonVides((p.adresse ?? "").split("\n")),
+    ...(p.legalId ? [t("facture.pdf.mf", { mf: isole(p.legalId) })] : []),
+  ];
+  // Un client non établi facturé sans TVA : la note en dit la raison.
+  const exportation = f.client.statut === "non_etabli" && estNul(f.totalTva);
 
   return {
     numero: f.numero,
@@ -313,11 +354,14 @@ export function noteDHonorairesImprimable(
     net: { libelle: t("facture.pdf.net"), montant: somme(f.totalTtc), devise: f.devise },
     meta: [
       { libelle: t("facture.pdf.date"), valeur: jour(f.emiseLe) },
-      { libelle: t("facture.pdf.echeance"), valeur: f.echeanceLe ? jour(f.echeanceLe) : "—" },
+      {
+        libelle: t("facture.pdf.echeance"),
+        valeur: f.echeanceLe && !avoir ? jour(f.echeanceLe) : "—",
+      },
       { libelle: t("facture.pdf.devise"), valeur: f.devise },
     ],
-    de: { titre: t("facture.pdf.de"), nom: f.cabinet.name, lignes: identite(f.cabinet.legalId) },
-    a: { titre: t("facture.pdf.a"), nom: f.client.name, lignes: identite(f.client.legalId) },
+    de: { titre: t("facture.pdf.de"), nom: f.cabinet.name, lignes: identite(f.cabinet) },
+    a: { titre: t("facture.pdf.a"), nom: f.client.name, lignes: identite(f.client) },
     colonnes: {
       designation: t("facture.pdf.designation"),
       quantite: t("facture.pdf.qte"),
@@ -351,7 +395,13 @@ export function noteDHonorairesImprimable(
     arretee: null,
     objet: {
       titre: t("facture.pdf.objet"),
-      texte: t("facture.pdf.note.objet", { du: jour(f.periodeDu), au: jour(f.periodeAu) }),
+      texte: nonVides([
+        f.origine
+          ? `${t("cab.hono.avoir.origine", { numero: isole(f.origine.numero), date: jour(f.origine.emiseLe) })}.`
+          : null,
+        t("facture.pdf.note.objet", { du: jour(f.periodeDu), au: jour(f.periodeAu) }),
+        exportation ? `${t("cab.hono.exportation")}.` : null,
+      ]).join(" "),
     },
     conditions: {
       titre: t("facture.pdf.conditions"),

@@ -34,6 +34,10 @@ const NOTE: FactureHonorairesDossier = {
   droitsLibelle: "Droit d'essai",
   totalTtc: "849.470",
   encaisse: "0.000",
+  retenu: "0.000",
+  reste: "849.470",
+  aRendre: "0.000",
+  certificatAttendu: false,
   devise: "TND",
   emiseLe: "2026-12-03",
   echeanceLe: "2027-01-02",
@@ -41,8 +45,19 @@ const NOTE: FactureHonorairesDossier = {
   annuleeLe: null,
   avoirDe: null,
   createdAt: "2026-12-03T00:00:00.000Z",
-  cabinet: { name: "Cabinet d'essai", legalId: "0000000/X/A/M/000" },
-  client: { name: "Cliente d'essai", legalId: "1111111/Y/A/M/000" },
+  cabinet: {
+    name: "Cabinet d'essai",
+    legalId: "0000000/X/A/M/000",
+    adresse: "1 rue de l'Essai\n1000 Ville",
+  },
+  client: {
+    name: "Cliente d'essai",
+    legalId: "1111111/Y/A/M/000",
+    adresse: "2 avenue Fictive",
+    statut: "professionnel",
+  },
+  origine: null,
+  manques: [],
   mandat: null,
   lignes: [
     {
@@ -55,6 +70,7 @@ const NOTE: FactureHonorairesDossier = {
     },
   ],
   encaissements: [],
+  remboursements: [],
   mentions: [],
 };
 
@@ -131,6 +147,27 @@ describe("la note d'honoraires prête à dessiner", () => {
         "2026-12-03",
       ),
     ).toThrow("facture.pdf.note.non_emise");
+  });
+
+  it("porte l'adresse et le matricule des deux parties", () => {
+    const n = noteDHonorairesImprimable(NOTE, t as never, "fr", "2026-12-03");
+    expect(n.de.lignes.slice(0, 2)).toEqual(["1 rue de l'Essai", "1000 Ville"]);
+    expect(n.de.lignes[2]).toContain("0000000/X/A/M/000");
+    expect(n.a.lignes[0]).toBe("2 avenue Fictive");
+    expect(n.a.lignes[1]).toContain("1111111/Y/A/M/000");
+  });
+
+  it("dit « services à l'exportation » au client étranger facturé sans TVA, à lui seul", () => {
+    const objet = (statut: string, totalTva: string) =>
+      noteDHonorairesImprimable(
+        { ...NOTE, totalTva, client: { ...NOTE.client, statut } },
+        t as never,
+        "fr",
+        "2026-12-03",
+      ).objet.texte;
+    expect(objet("non_etabli", "0.000")).toContain("cab.hono.exportation");
+    expect(objet("non_etabli", "135.470")).not.toContain("cab.hono.exportation");
+    expect(objet("professionnel", "0.000")).not.toContain("cab.hono.exportation");
   });
 
   it("se dessine par la mise en page de la facture, au nom de son numéro", async () => {

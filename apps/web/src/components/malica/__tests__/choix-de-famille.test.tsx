@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (cle: string) => cle, locale: "fr" }) }));
 
-import { ChoixDeFamille, chercherUnChoix } from "../choix-de-famille";
+import { ChoixDeFamille } from "../choix-de-famille";
+import { chercherUnChoix } from "@/lib/chercher-un-choix";
 
 const choix = (
   code: string,

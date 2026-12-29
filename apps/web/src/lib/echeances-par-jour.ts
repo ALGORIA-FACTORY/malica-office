@@ -15,6 +15,7 @@ import { trancheDEcheance } from "@/lib/portefeuille-actif";
 export interface EcheanceAPlat {
   id: string;
   dueDate: string;
+  enRetardApres: string;
   label: string;
   status: string;
   tenantId: string;
@@ -31,7 +32,18 @@ export interface JourDEcheances {
   seule: string | null;
   /** Jours restants : négatif en retard, 0 aujourd'hui. */
   jours: number;
+  /** Constaté en base, à la dérivation : l'écran le lit. */
+  enRetard: boolean;
 }
+
+/**
+ * Le jour jusqu'auquel compter : la date retenue ou, une fois passée sans retard (une date
+ * prudente), le dernier jour où l'échéance n'est pas en retard.
+ */
+export const jourACompter = (
+  e: Pick<EcheanceAPlat, "dueDate" | "enRetardApres" | "status">,
+  aujourdhui: string,
+): string => (e.status === "a_venir" && e.dueDate < aujourdhui ? e.enRetardApres : e.dueDate);
 
 /** Un jour d'échéances, avec ce que l'écran des échéances en montre. */
 export interface JourDEcheancesLu<E extends EcheanceAPlat> extends JourDEcheances {
@@ -53,7 +65,8 @@ export function regrouperParJour<E extends EcheanceAPlat>(
   const jours = new Map<string, JourDEcheancesLu<E>>();
   for (const e of echeances) {
     const faites = e.status === "fait";
-    const cle = `${e.dueDate}|${e.tenantId}|${faites ? "faites" : "a_faire"}`;
+    const enRetard = e.status === "en_retard";
+    const cle = `${e.dueDate}|${e.tenantId}|${faites ? "faites" : enRetard ? "en_retard" : "a_faire"}`;
     const deja = jours.get(cle);
     if (deja) {
       deja.n += 1;
@@ -66,7 +79,10 @@ export function regrouperParJour<E extends EcheanceAPlat>(
       tenantId: e.tenantId,
       n: 1,
       seule: e.label,
-      jours: Math.round((Date.parse(`${e.dueDate}T00:00:00Z`) - origine) / 86_400_000),
+      jours: Math.round(
+        (Date.parse(`${jourACompter(e, aujourdhui)}T00:00:00Z`) - origine) / 86_400_000,
+      ),
+      enRetard,
       faites,
       premiere: e,
     });
@@ -107,7 +123,9 @@ export function tranchesDesEcheances<E extends EcheanceAPlat>(
     Array<JourDEcheancesLu<E>>
   >;
   for (const j of jours) {
-    t[j.faites ? "deposees" : trancheDEcheance(j.dueDate, aujourdhui)].push(j);
+    t[
+      j.faites ? "deposees" : trancheDEcheance(jourACompter(j.premiere, aujourdhui), aujourdhui)
+    ].push(j);
   }
   return t;
 }

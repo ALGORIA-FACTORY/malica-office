@@ -19,6 +19,9 @@ import { fileURLToPath } from "node:url";
 
 import type pg from "pg";
 
+import { facturation } from "../depots/facturation.ts";
+import { tour } from "../depots/tour.ts";
+
 import { ADMIN, aBlanc, enPersonne, passer, pool } from "./decor-d-avance.ts";
 import { enTour, refus, uneFactureEmise } from "./decor-d-un-avoir.ts";
 import { sansLaGarde } from "./decor-de-garde-levee.ts";
@@ -39,6 +42,7 @@ interface Avoir {
 }
 
 const RAISON = "Erreur de facturation : la période n'a pas été servie";
+const GESTE = { erreur_de_notre_part: true, suite: "geste", arret_le: null };
 
 async function origine(db: pg.PoolClient, id: string) {
   await db.query("reset role");
@@ -71,7 +75,7 @@ async function emettre(
 ): Promise<Avoir> {
   return enTour(db, operateur, async () => {
     const { rows } = await db.query<{ r: Avoir }>(
-      "select plateforme.avoir_emettre($1, $2, $3::numeric) as r",
+      "select plateforme.avoir_emettre($1, $2, $3::numeric, true, 'geste') as r",
       [facture, raison, montant],
     );
     return rows[0]!.r;
@@ -86,7 +90,7 @@ async function refuseEnTour(
   montant: number | null = null,
 ): Promise<string> {
   await enPersonne(db, operateur);
-  const r = await refus(db, "select plateforme.avoir_emettre($1, $2, $3::numeric)", [
+  const r = await refus(db, "select plateforme.avoir_emettre($1, $2, $3::numeric, true, 'geste')", [
     facture,
     raison,
     montant,
@@ -169,7 +173,11 @@ describe("un avoir se fait à la tour", { skip: !ADMIN }, () => {
       assert.equal(r.nature, "avoir");
       assert.equal(Number(r.montant_ht), -Number(o.ht));
       assert.equal(r.taux_tva, o.taux, "le taux de la facture d'origine, pas celui du jour");
-      assert.equal(Number(r.timbre), 0, "timbre : aucun par défaut (INCERTAIN, D11)");
+      assert.equal(
+        Number(r.timbre),
+        0,
+        "le timbre de l'avoir reste à notre charge, hors du document",
+      );
       assert.equal(Number(r.montant_ttc), Number(r.montant_ht) + Number(r.montant_tva));
       assert.equal(r.statut, "emise");
       assert.equal(r.lignes, o.lignes, "un avoir total reprend les lignes de la facture");
@@ -191,18 +199,26 @@ describe("un avoir se fait à la tour", { skip: !ADMIN }, () => {
       );
       assert.equal(v[0]!.v, false);
 
-      // Rien n'est transmis à TTN ni envoyé au client.
+      // Rien n'est transmis à TTN ; le client est prévenu une fois, sans qu'on lui demande de payer.
       const { rows: m } = await db.query<{ transmission_ttn: string; intitule: string }>(
         "select transmission_ttn, intitule from facturation.avoirs_manuels where avoir_id = $1",
         [a.avoir_id],
       );
       assert.equal(m[0]!.transmission_ttn, "non_requise");
       assert.equal(m[0]!.intitule, "Facture d'avoir");
-      const { rows: envois } = await db.query(
-        "select 1 from notif.envois where code like 'facture.%' and sujet_cle like '%' || $1",
+      const { rows: envois } = await db.query<{ code: string; canal: string; texte: string }>(
+        `select code, canal, coalesce(corps_rendu, donnees ->> 'corps') as texte
+           from notif.envois where code like 'facture.%' and sujet_cle like '%' || $1 order by canal`,
         [a.avoir_id],
       );
-      assert.equal(envois.length, 0, "aucun courriel ne part avec un avoir");
+      assert.deepEqual(
+        envois.map((e) => [e.code, e.canal]),
+        [
+          ["facture.avoir.pme", "app"],
+          ["facture.avoir.pme", "email"],
+        ],
+      );
+      for (const e of envois) assert.doesNotMatch(e.texte, /à régler|à payer|\{\{/);
     });
   });
 
@@ -231,6 +247,75 @@ describe("un avoir se fait à la tour", { skip: !ADMIN }, () => {
         false,
         "un avoir n'est jamais une facture vivante",
       );
+    });
+  });
+
+  it("renvoyer une facture annulée, ou son avoir, ne dit jamais au client qu'il lui reste à régler", async () => {
+    await aBlanc(async (db) => {
+      const { s, pme, facture } = await uneFactureEmise(db);
+      // Le renvoi se juge hors de la fenêtre du doublon : l'avis de naissance date d'une semaine.
+      // Aucune porte ne vieillit un avis : la garde se lève le temps de cette fixture, annulée après.
+      await db.query("alter table notif.envois disable trigger notif_envois_no_upd");
+      await db.query(
+        "update notif.envois set cree_le = cree_le - interval '7 days' where destinataire = $1",
+        [pme.titulaire],
+      );
+      await db.query("alter table notif.envois enable trigger notif_envois_no_upd");
+
+      /** Ce que le client lit de plus après un renvoi, qu'il soit admis ou refusé. */
+      const luApresRenvoi = async (id: string): Promise<string[]> => {
+        const envois = async () =>
+          (
+            await db.query<{ id: string; texte: string }>(
+              `select e.id, concat_ws(' ', e.donnees ->> 'titre', e.donnees ->> 'corps',
+                                      e.titre_rendu, e.corps_rendu) as texte
+                 from notif.envois e where e.destinataire = $1 and e.sujet_cle = $2`,
+              [pme.titulaire, `facture:${id}`],
+            )
+          ).rows;
+        const avant = new Set((await envois()).map((e) => e.id));
+        await enPersonne(db, s.operateur);
+        await db.query("savepoint renvoi");
+        try {
+          await db.query("select plateforme.facture_renvoyer($1, 'Le client ne la trouve plus')", [
+            id,
+          ]);
+        } catch {
+          await db.query("rollback to savepoint renvoi");
+        }
+        await db.query("reset role");
+        return (await envois()).filter((e) => !avant.has(e.id)).map((e) => e.texte);
+      };
+      const demandeDePayer = async (id: string) =>
+        (await luApresRenvoi(id)).filter((texte) => /à régler/.test(texte));
+
+      const avoir = await emettre(db, s.operateur, facture.id, RAISON);
+      assert.deepEqual(
+        {
+          facture_annulee: await demandeDePayer(facture.id),
+          avoir: await demandeDePayer(avoir.avoir_id),
+        },
+        { facture_annulee: [], avoir: [] },
+        "rien n'est dû, ni sur l'une ni sur l'autre",
+      );
+    });
+  });
+
+  it("un montant illisible ne crédite rien ; seul un montant lu s'émet", async () => {
+    await aBlanc(async (db) => {
+      const { s, facture } = await uneFactureEmise(db);
+      await enPersonne(db, s.operateur);
+      for (const montant of ["abc", "12 abc", Number.NaN]) {
+        await db.query("savepoint saisie");
+        await assert.rejects(
+          tour.emettreAvoir(db, facture.id, RAISON, montant as number, GESTE),
+          `« ${montant} » n'est pas un montant`,
+        );
+        await db.query("rollback to savepoint saisie");
+      }
+      const lu = (await tour.emettreAvoir(db, facture.id, RAISON, 1, GESTE)) as Avoir;
+      assert.equal(lu.montant_ht, -1);
+      await db.query("reset role");
     });
   });
 
@@ -472,8 +557,8 @@ describe("un avoir se fait à la tour", { skip: !ADMIN }, () => {
 
       // La porte de création n'est pas appelable par un client.
       const { rows: x } = await db.query<{ a: boolean; b: boolean }>(
-        `select has_function_privilege('authenticated', 'facturation.avoir_creer(uuid,text,numeric,uuid,uuid,uuid)', 'EXECUTE') as a,
-                has_function_privilege('malica_api', 'facturation.avoir_creer(uuid,text,numeric,uuid,uuid,uuid)', 'EXECUTE') as b`,
+        `select has_function_privilege('authenticated', 'facturation.avoir_creer(uuid,text,numeric,uuid,uuid,uuid,boolean,text,date)', 'EXECUTE') as a,
+                has_function_privilege('malica_api', 'facturation.avoir_creer(uuid,text,numeric,uuid,uuid,uuid,boolean,text,date)', 'EXECUTE') as b`,
       );
       assert.deepEqual(x[0], { a: false, b: false });
     });
@@ -581,7 +666,7 @@ describe("un avoir se fait à la tour", { skip: !ADMIN }, () => {
     });
   });
 
-  it("le timbre d'un avoir est un paramètre : aucun par défaut ; identique ou extourné sur demande, une fois", async () => {
+  it("le timbre d'un avoir est un paramètre : identique ou extourné sur demande, une fois", async () => {
     await aBlanc(async (db) => {
       const { s, facture } = await uneFactureEmise(db);
       const o = await origine(db, facture.id);
@@ -654,6 +739,25 @@ describe("un avoir se fait à la tour", { skip: !ADMIN }, () => {
             e.code === "23514" && e.constraint === "reglages_avoirs_double_validation_sans_ecran",
         );
       });
+    });
+  });
+
+  it("le client retrouve dans ses factures l'avoir émis à son nom", async () => {
+    await aBlanc(async (db) => {
+      const { s, pme, facture } = await uneFactureEmise(db);
+      const a = await emettre(db, s.operateur, facture.id, RAISON);
+      await enPersonne(db, pme.titulaire);
+      const miennes = await facturation.mesFactures(db);
+      const detail = await facturation.factureDetail(db, facture.id);
+      await db.query("reset role");
+      assert.ok(
+        miennes.some((f) => f["numero"] === facture.numero && f["etat"] === "annulee"),
+        "la facture se lit annulée",
+      );
+      assert.ok(
+        JSON.stringify([miennes, detail]).includes(a.numero),
+        "l'avoir qui l'annule se lit aussi, par son numéro",
+      );
     });
   });
 });

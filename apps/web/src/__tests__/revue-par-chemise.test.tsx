@@ -15,6 +15,7 @@ const api = vi.hoisted(() => ({
   vue: vi.fn(),
   releveLu: vi.fn(),
   corriger: vi.fn(),
+  comptes: vi.fn(),
   ouvrirCompte: vi.fn(),
   importer: vi.fn(),
 }));
@@ -70,7 +71,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
     },
     banque: {
       releveLu: api.releveLu,
-      listAccounts: async () => [],
+      listAccounts: api.comptes,
       createAccount: api.ouvrirCompte,
       importerLeReleveLu: api.importer,
     },
@@ -167,6 +168,7 @@ describe("la revue d'un relevé", () => {
     api.vue.mockResolvedValue(vueDe(LUS));
     api.releveLu.mockResolvedValue(releve());
     api.corriger.mockResolvedValue({ corrigees: 2 });
+    api.comptes.mockResolvedValue([]);
     api.ouvrirCompte.mockResolvedValue("compte-1");
     api.importer.mockResolvedValue({ added: 1, skipped: 0 });
   });
@@ -229,6 +231,18 @@ describe("la revue d'un relevé", () => {
     expect(api.ouvrirCompte).toHaveBeenCalledWith(
       expect.objectContaining({ label: "BANQUE FICTIVE", accountCode: "5321", devise: "TND" }),
     );
+  });
+
+  it("des comptes bancaires qui ne se chargent pas se disent, sans proposer d'en ouvrir un", async () => {
+    api.comptes.mockRejectedValue(new Error("lecture coupée"));
+    monter();
+    fireEvent.click(await screen.findByRole("tab", { name: /^cab\.revue\.rappro/ }));
+    await waitFor(() => expect(screen.queryByText("common.loading")).toBeNull());
+    expect({
+      alerte: screen.queryAllByRole("alert").length > 0,
+      ouverture:
+        screen.queryByRole("button", { name: "cab.revue.rappro.ouvrirEtEnvoyer" }) !== null,
+    }).toEqual({ alerte: true, ouverture: false });
   });
 
   it("tant qu'il ne se ferme pas, le rapprochement attend", async () => {

@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
-import type { RapprochementDuCompte } from "@malica/socle/ports/repositories";
+import type { RejetMotif, RapprochementDuCompte } from "@malica/socle/ports/repositories";
 import { sommeDecimale } from "@malica/socle/somme-decimale";
 
 import { BASE_CONFIGUREE, monterUneSociete, type SocieteDEssai } from "./circuit-d-essai.ts";
@@ -24,7 +24,7 @@ describe("l'état de rapprochement se prouve", { skip: !BASE_CONFIGUREE }, () =>
   let n = 0;
 
   /** Une écriture inscrite qui mouvemente la banque : positif, l'argent entre. */
-  const ecriture = async (montant: string, date: string) => {
+  const ecriture = async (montant: string, date: string, compte = banqueDuPlan) => {
     const piece = await s.deposer("amel", "entite");
     await s.lire("amel", piece);
     await s.fait("amel", "collab.envoyer", piece);
@@ -34,7 +34,7 @@ describe("l'état de rapprochement se prouve", { skip: !BASE_CONFIGUREE }, () =>
       piece,
       [
         {
-          account_code: banqueDuPlan,
+          account_code: compte,
           libelle: "Banque",
           debit: sort ? "0" : m,
           credit: sort ? m : "0",
@@ -67,15 +67,7 @@ describe("l'état de rapprochement se prouve", { skip: !BASE_CONFIGUREE }, () =>
     return lignes.find((l) => l.label === cle)!.id;
   };
   const lettrer = (ligneId: string, ecritureId: string) =>
-    s.fait("expert", "banque.lettrer", {
-      ligneId,
-      ecritureId,
-      score: 100,
-      ecartMontant: "0",
-      ecartJours: 0,
-      referenceExacte: true,
-      packVersionId: s.pack,
-    });
+    s.fait("expert", "banque.lettrer", { ligneId, ecritureId });
   const entree = (saisi: Saisi, au: string | null = AU) => ({
     tenantId: s.pme,
     compteId,
@@ -165,13 +157,22 @@ describe("l'état de rapprochement se prouve", { skip: !BASE_CONFIGUREE }, () =>
 
   it("une ligne ignorée reste visible dans l'état", async () => {
     const id = await ligne("-4.000", "2026-10-13");
-    await s.fait("expert", "banque.setLineStatus", id, "ignoree");
+    const [motif] = (await s.fait(
+      "expert",
+      "supervision.motifs",
+      "fr",
+      "ligne_ignoree",
+    )) as RejetMotif[];
+    await s.fait("expert", "banque.setLineStatus", id, "ignoree", {
+      motifId: motif!.id,
+      note: "Essai",
+    });
     const etat = seProuve(await lire(releve("781.000")));
     assert.equal(Number(etat.nonExplique), 0);
     assert.equal(etat.operations.find((o) => o.ligneId === id)?.ignoree, true);
   });
 
-  it("une écriture annulée ne se liste pas ; encore rapprochée, sa contre-passation se voit", async () => {
+  it("une écriture annulée ne se liste pas, et la ligne qu'elle tenait redevient à expliquer", async () => {
     const contrePasser = (id: string) =>
       sousIdentiteDuServeur(s.gens.expert.id, async (db) => {
         const { rows } = await db.query<{ id: string }>(
@@ -186,11 +187,13 @@ describe("l'état de rapprochement se prouve", { skip: !BASE_CONFIGUREE }, () =>
     assert.equal(seProuve(await lire(releve("781.000"))).operations.length, avant);
 
     const e = await ecriture("-7.000", "2026-10-21");
-    await lettrer(await ligne("-7.000", "2026-10-21"), e);
+    const tenue = await ligne("-7.000", "2026-10-21");
+    await lettrer(tenue, e);
     const annule = await contrePasser(e);
     const etat = seProuve(await lire(releve("774.000")));
     assert.equal(Number(etat.nonExplique), 0);
-    assert.equal(Number(etat.operations.find((o) => o.ecritureId === annule)?.effet), 7);
+    assert.ok(!etat.operations.some((o) => o.ecritureId === annule || o.ecritureId === e));
+    assert.equal(Number(etat.operations.find((o) => o.ligneId === tenue)?.effet), 7);
   });
 
   it("une paire à cheval sur la date est une opération en cours", async () => {
@@ -291,23 +294,41 @@ describe("l'état de rapprochement se prouve", { skip: !BASE_CONFIGUREE }, () =>
     assert.deepEqual(await cite(), [null, null]);
   });
 
-  it("deux banques sur un même compte du plan, ou une autre devise : l'état se refuse", async () => {
-    const autre = (accountCode: string, devise: string) =>
-      s.fait("expert", "banque.createAccount", {
-        tenantId: s.pme,
-        entityId: null,
-        label: `Banque ${accountCode} ${devise}`,
-        devise,
-        accountCode,
-      }) as Promise<string>;
-    const enEuros = await autre(`${banqueDuPlan}9`, "EUR").catch(() => null);
-    if (enEuros !== null) {
-      await assert.rejects(
-        s.fait("expert", "rapprochement.lire", { ...entree(releve("774.000")), compteId: enEuros }),
-        /refus\.banque\.etat_devise/,
-      );
-    }
-    await autre(banqueDuPlan, "TND");
+  it("l'état lit les sous-comptes de sa banque, jamais ceux d'une autre banque du dossier", async () => {
+    const { rows } = await s.admin.query<{ sous: string }>(
+      `select account_code as sous from ref.accounts
+        where pack_version_id = $1 and parent_code = $2 order by account_code desc limit 1`,
+      [s.pack, banqueDuPlan],
+    );
+    const sous = rows[0]!.sous;
+    const comptable = async () => Number(seProuve(await lire(releve("774.000"))).soldeComptable);
+    const avant = await comptable();
+    await ecriture("-11.000", "2026-10-15", sous);
+    assert.equal(await comptable(), avant - 11);
+
+    // Le sous-compte devient une banque à part : ses écritures sont à elle, et sa devise se refuse ici.
+    const enEuros = (await s.fait("expert", "banque.createAccount", {
+      tenantId: s.pme,
+      entityId: null,
+      label: "Banque en euros",
+      devise: "EUR",
+      accountCode: sous,
+    })) as string;
+    assert.equal(await comptable(), avant);
+    await assert.rejects(
+      s.fait("expert", "rapprochement.lire", { ...entree(releve("774.000")), compteId: enEuros }),
+      /refus\.banque\.etat_devise/,
+    );
+  });
+
+  it("deux banques sur un même compte du plan : l'état se refuse", async () => {
+    await s.fait("expert", "banque.createAccount", {
+      tenantId: s.pme,
+      entityId: null,
+      label: "Seconde banque",
+      devise: "TND",
+      accountCode: banqueDuPlan,
+    });
     await assert.rejects(lire(releve("774.000")), /refus\.banque\.etat_compte_partage/);
   });
 });

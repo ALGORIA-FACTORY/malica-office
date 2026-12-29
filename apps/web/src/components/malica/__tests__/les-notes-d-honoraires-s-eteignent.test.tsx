@@ -10,7 +10,11 @@
  * Allumées, tout revient. La tour, elle, montre l'interrupteur et ne le
  * bascule jamais sans motif.
  */
-import type { ClientSummary, EtatDesFonctions } from "@malica/socle/ports/repositories";
+import type {
+  ClientSummary,
+  EtatDesFonctions,
+  SyntheseHonoraires,
+} from "@malica/socle/ports/repositories";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -18,12 +22,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const monde = vi.hoisted(() => ({
   ouvertes: false,
+  panne: false,
   recherche: {} as Record<string, string>,
   fonctions: {} as Record<string, unknown>,
 }));
 const appels = vi.hoisted(() => ({
   facture: vi.fn(async () => null),
-  synthese: vi.fn(() => new Promise(() => undefined)),
+  synthese: vi.fn((): Promise<unknown> => new Promise(() => undefined)),
   reglerFonction: vi.fn(async () => ({})),
 }));
 
@@ -40,6 +45,7 @@ vi.mock("@tanstack/react-router", () => ({
     useParams: () => ({ factureId: "f1" }),
   }),
   useNavigate: () => vi.fn(),
+  useBlocker: () => ({ status: "idle" }),
   Link: ({ children }: { children?: ReactNode }) => <a>{children}</a>,
   Navigate: ({ to }: { to: string }) => <p data-redirige={to} />,
 }));
@@ -68,7 +74,10 @@ vi.mock("@/verticals/malica-office/composition", () => ({
     new Proxy(
       {
         honoraires: depot({
-          notesOuvertes: async () => monde.ouvertes,
+          notesOuvertes: async () => {
+            if (monde.panne) throw new Error("réseau coupé");
+            return monde.ouvertes;
+          },
           facture: appels.facture,
           synthese: appels.synthese,
         }),
@@ -100,7 +109,7 @@ function rendre(noeud: ReactNode) {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
-  Object.assign(monde, { ouvertes: false, recherche: {}, fonctions: {} });
+  Object.assign(monde, { ouvertes: false, panne: false, recherche: {}, fonctions: {} });
 });
 
 describe("la page Honoraires", () => {
@@ -126,6 +135,101 @@ describe("la page Honoraires", () => {
     await waitFor(() => expect(bouton("cab.hono.tab.tresorerie").disabled).toBe(false));
     expect(bouton("cab.hono.tab.facturation").disabled).toBe(false);
     expect(screen.queryByText("cab.hono.bientot")).toBeNull();
+  });
+});
+
+describe("les chiffres du mois", () => {
+  const Page = composant(RouteHonoraires);
+  const SYNTHESE: SyntheseHonoraires = {
+    mois: "2026-11",
+    devise: "TND",
+    factureHt: "0.000",
+    factureTtc: "0.000",
+    nbFactures: 0,
+    nbAvoirs: 0,
+    encaisse: "0.000",
+    nbEncaissements: 0,
+    retenu: "0.000",
+    aRendre: "0.000",
+    nbARendre: 0,
+    resteDu: "0.000",
+    nbOuvertes: 0,
+    enRetard: "0.000",
+    nbRetard: 0,
+    tauxEncaissement: null,
+    nbBrouillons: 0,
+  };
+  const lire = async (nbFactures: number) => {
+    monde.ouvertes = true;
+    monde.recherche = { vue: "facturation" };
+    appels.synthese.mockResolvedValueOnce({ ...SYNTHESE, nbFactures });
+    rendre(<Page />);
+    await screen.findByText(new RegExp(`cab.hono.kpi.facture.ctx.*"count":${nbFactures}`));
+    return screen.queryByText(/cab\.hono\.taux\.aucun/);
+  };
+
+  it("sans facture émise, « Rien n'a été facturé »", async () => {
+    expect(await lire(0)).toBeTruthy();
+  });
+
+  it("avec une facture émise, fût-elle annulée, jamais « Rien n'a été facturé »", async () => {
+    expect(await lire(1)).toBeNull();
+  });
+});
+
+describe("les avoirs, les retenues et l'argent à rendre du mois", () => {
+  const Page = composant(RouteHonoraires);
+
+  it("se lisent à part des factures et de l'argent reçu", async () => {
+    monde.ouvertes = true;
+    monde.recherche = { vue: "facturation" };
+    appels.synthese.mockResolvedValueOnce({
+      mois: "2026-11",
+      devise: "TND",
+      factureHt: "500.000",
+      factureTtc: "596.000",
+      nbFactures: 2,
+      nbAvoirs: 1,
+      encaisse: "578.150",
+      nbEncaissements: 1,
+      retenu: "17.850",
+      aRendre: "120.000",
+      nbARendre: 1,
+      resteDu: "0.000",
+      nbOuvertes: 0,
+      enRetard: "0.000",
+      nbRetard: 0,
+      tauxEncaissement: "0.9701",
+      nbBrouillons: 0,
+    } satisfies SyntheseHonoraires);
+    rendre(<Page />);
+    expect(
+      await screen.findByText(/kpi\.facture\.ctx.*"count":2.*kpi\.avoirs.*"count":1/),
+    ).toBeTruthy();
+    expect(screen.getByText(/kpi\.encaisse\.ctx.*kpi\.retenu.*17,850/)).toBeTruthy();
+    expect(screen.getByText(/aRendre\.mois.*120,000/)).toBeTruthy();
+  });
+});
+
+describe("l'interrupteur illisible", () => {
+  const attendreLaLecture = (page: ReactNode) => {
+    monde.panne = true;
+    rendre(page);
+    return waitFor(() => expect(screen.queryByText("common.loading")).toBeNull());
+  };
+
+  it("la page Honoraires ne dit pas « Bientôt » : elle n'en sait rien", async () => {
+    monde.recherche = { vue: "facturation" };
+    const Page = composant(RouteHonoraires);
+    await attendreLaLecture(<Page />);
+    await waitFor(() => expect(screen.queryAllByText("cab.hono.bientot")).toHaveLength(0));
+  });
+
+  it("l'adresse d'une facture ne ramène pas ailleurs", async () => {
+    const Page = composant(RouteFacture);
+    await attendreLaLecture(<Page />);
+    expect(document.querySelector("[data-redirige]")).toBeNull();
+    expect(document.body.textContent).not.toBe("");
   });
 });
 

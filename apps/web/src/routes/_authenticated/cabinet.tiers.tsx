@@ -11,7 +11,7 @@ import { useState } from "react";
 
 import { EnteteDesLivres } from "@/components/malica/entete-des-livres";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
-import { MotifDuDelettrage } from "@/components/malica/motif-du-delettrage";
+import { ChoixDuMotif } from "@/components/malica/choix-du-motif";
 import {
   EtatDuLivre,
   TableauDuLivre,
@@ -30,7 +30,7 @@ import {
   type SensDeTiers,
 } from "@/lib/lettrage-des-tiers";
 import { jourCourt, isoleEnLtr, montant, montantSigne, sansSigne } from "@/lib/lisible";
-import { noteDuDelettrageManquante, type DelettrageSaisi } from "@/lib/motif-du-delettrage";
+import { motifComplet, type MotifChoisi } from "@/lib/motif-choisi";
 import { office } from "@/verticals/malica-office/composition";
 import type { LigneDeTiers } from "@malica/socle/ports/repositories";
 import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
@@ -51,7 +51,7 @@ const SENS = [
 
 type Volet =
   | { type: "lettrer"; groupe: GroupeDeTiers; cochees: ReadonlySet<string> }
-  | { type: "delettrer"; groupe: GroupeDeTiers; saisi: DelettrageSaisi };
+  | { type: "delettrer"; groupe: GroupeDeTiers; saisi: MotifChoisi };
 
 function ComptesDeTiers() {
   const { t, locale } = useI18n();
@@ -368,10 +368,11 @@ function ComptesDeTiers() {
                 </p>
               </>
             ) : (
-              <MotifDuDelettrage
+              <ChoixDuMotif
                 motifs={motifs.data ?? []}
-                saisi={volet.saisi}
-                onChange={(saisi) => setVolet({ ...volet, saisi })}
+                choix={volet.saisi}
+                noteRequise={t("cab.banque.note.requise")}
+                onChoix={(saisi) => setVolet({ ...volet, saisi })}
               />
             )}
             {error ? (
@@ -405,11 +406,7 @@ function ComptesDeTiers() {
                   type="button"
                   className="cb-bouton"
                   data-plein=""
-                  disabled={
-                    faire.isPending ||
-                    !volet.saisi.motifId ||
-                    noteDuDelettrageManquante(motifs.data ?? [], volet.saisi)
-                  }
+                  disabled={faire.isPending || !motifComplet(motifs.data ?? [], volet.saisi)}
                   onClick={() =>
                     faire.mutate(() =>
                       office().tiers.delettrer({

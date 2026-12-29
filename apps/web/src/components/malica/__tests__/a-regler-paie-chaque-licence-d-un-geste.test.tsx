@@ -6,13 +6,16 @@
  * restent listées, sans bouton chacune ; le bouton prépare le règlement et mène à la page de paiement.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
   mesPaiements: vi.fn(),
   reglementsAPayer: vi.fn(),
   payerLaLicence: vi.fn(),
+  paliersDeRecharge: vi.fn(),
+  mesRecharges: vi.fn(),
+  maRechargeAutomatique: vi.fn(),
 }));
 const naviguer = vi.hoisted(() => vi.fn());
 vi.mock("@/i18n", () => ({
@@ -43,7 +46,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({ facturation: api }),
 }));
 
-import { ARegler } from "../abonnement-pilote";
+import { ARegler, MesRecharges } from "../abonnement-pilote";
 
 function paiement(id: string, objet: string, libelle: string, ttc: string) {
   return {
@@ -66,14 +69,10 @@ function paiement(id: string, objet: string, libelle: string, ttc: string) {
   };
 }
 
-function monter() {
+function monter(ecran = <ARegler />) {
   window.history.pushState({}, "", "/pme/reglages?page=abonnement");
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <ARegler />
-    </QueryClientProvider>,
-  );
+  render(<QueryClientProvider client={client}>{ecran}</QueryClientProvider>);
 }
 
 describe("« À régler » : un geste par licence", () => {
@@ -146,5 +145,49 @@ describe("« À régler » : un geste par licence", () => {
     monter();
     await waitFor(() => expect(api.reglementsAPayer).toHaveBeenCalled());
     expect(document.querySelector("[data-licence]")).toBeNull();
+  });
+
+  it("une recharge réservée et pas encore payée se retire", async () => {
+    const reservee = (id: string) => ({
+      recharge_id: id,
+      recharge_code: "recharge_50",
+      lectures: 50,
+      prix_ht: "10.000",
+      achetee_le: "2026-12-06",
+      expire_le: null,
+      origine: "achat",
+      restantes: 50,
+      utilisable: false,
+      gelee: false,
+      payee: false,
+      expiree: false,
+    });
+    api.mesRecharges.mockResolvedValue([reservee("rc-2"), reservee("rc-3")]);
+    api.paliersDeRecharge.mockResolvedValue([]);
+    api.maRechargeAutomatique.mockResolvedValue({
+      active: false,
+      recharge_code: null,
+      plafond_mois_ht: null,
+      decide_le: null,
+      disponible: false,
+      inoperante: null,
+    });
+    // Le geste peut vivre dans la carte « À régler » ou dans la réserve : les deux sont à l'écran.
+    monter(
+      <>
+        <ARegler />
+        <MesRecharges />
+      </>,
+    );
+    await waitFor(() => {
+      expect(document.querySelectorAll("[data-paiement]")).toHaveLength(3);
+      expect(document.querySelectorAll("[data-recharge]")).toHaveLength(2);
+    });
+    const retraits = screen
+      .getAllByRole("button")
+      .filter((b) =>
+        /retir|annul|supprim|enlev/i.test(`${b.getAttribute("aria-label") ?? ""} ${b.textContent}`),
+      );
+    expect(retraits.length).toBeGreaterThan(0);
   });
 });

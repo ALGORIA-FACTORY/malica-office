@@ -9,31 +9,36 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 
 import { CasesDeLaLigne, ChoixDeFamille } from "@/components/malica/choix-de-famille";
-import { EcritureDUneLigne, tvaInscriteAvec } from "@/components/malica/ecriture-d-une-ligne";
+import { ChoixDuMotif } from "@/components/malica/choix-du-motif";
+import { EcritureDUneLigne } from "@/components/malica/ecriture-d-une-ligne";
+import {
+  EcrituresDuJournal,
+  RapprocherDeLEcriture,
+} from "@/components/malica/ecritures-du-journal";
 import { FacturesACocher } from "@/components/malica/factures-a-cocher";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
-import { MotifDuDelettrage } from "@/components/malica/motif-du-delettrage";
-import {
-  LignesDeLEcriture,
-  nomDeLaFacture,
-  ReglementsDeLaLigne,
-} from "@/components/malica/reglements-de-la-ligne";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
+import { LignesDeLEcriture, ReglementsDeLaLigne } from "@/components/malica/reglements-de-la-ligne";
 import { EtatDuLivre } from "@/components/malica/page-de-livre";
 import { useI18n } from "@/i18n";
+import { motifComplet, type MotifChoisi } from "@/lib/motif-choisi";
 import { dateEnChiffres, montant, sansSigne } from "@/lib/lisible";
 import {
   facturesACocher,
   type ChoixDansSaFamille,
   type LigneARapprocher,
+  tvaInscriteAvec,
 } from "@/lib/releve-a-rapprocher";
-import { lignesReglees, validerLaReponse } from "@/lib/valider-une-ligne";
-import { noteDuDelettrageManquante } from "@/lib/motif-du-delettrage";
+import { ceQueLaLigneRegle } from "@/lib/reglements-de-la-ligne";
 import { office } from "@/verticals/malica-office/composition";
 import { sensDeLaLigne } from "@malica/socle/engines/banque/ecriture-de-ligne";
-import { type FactureOuverte } from "@malica/socle/engines/banque/reglement-de-ligne";
+import {
+  facturesQueLaLigneRegle,
+  type FactureOuverte,
+} from "@malica/socle/engines/banque/reglement-de-ligne";
 import type {
   BankBookLine,
   BankStatementLine,
@@ -43,73 +48,13 @@ import type {
   RejetMotif,
   ReglementAInscrire,
 } from "@malica/socle/ports/repositories";
-import { estNul } from "@malica/socle/somme-decimale";
-
-/** La ligne du relevé face à l'écriture du journal, et ce qui les sépare. */
-function Paire({
-  ligne,
-  ecriture,
-  ecartMontant,
-  ecartJours,
-  decimales,
-}: {
-  ligne: BankStatementLine;
-  ecriture: BankBookLine;
-  ecartMontant: string;
-  ecartJours: number;
-  decimales: number;
-}) {
-  const { t, locale } = useI18n();
-  const cote = (titre: string, libelle: ReactNode, date: string, valeur: string) => (
-    <div className="cb-paire-cote">
-      <span className="cb-paire-titre">{titre}</span>
-      <span className="cb-paire-libelle" dir="auto">
-        {libelle || "—"}
-      </span>
-      <span className="num cb-paire-date">{dateEnChiffres(date, locale)}</span>
-      <strong className="num">{montant(valeur, locale)}</strong>
-    </div>
-  );
-  return (
-    <div className="cb-paire">
-      <div className="cb-paire-face">
-        {cote(t("cab.banque.line"), ligne.label, ligne.at, ligne.montant)}
-        {cote(
-          t("cab.banque.book"),
-          ecriture.pieceId ? (
-            <Link
-              to="/cabinet/piece/$pieceId"
-              params={{ pieceId: ecriture.pieceId }}
-              className="underline decoration-dotted underline-offset-4"
-              title={t("cab.banque.openpiece")}
-            >
-              {ecriture.label || "—"}
-            </Link>
-          ) : (
-            ecriture.label
-          ),
-          ecriture.at,
-          ecriture.montant,
-        )}
-      </div>
-      {estNul(ecartMontant, decimales) && ecartJours === 0 ? null : (
-        <p className="num cb-paire-date">
-          {t("cab.banque.pair.ecart", {
-            days: Math.abs(ecartJours),
-            amount: montant(sansSigne(ecartMontant), locale),
-          })}
-        </p>
-      )}
-    </div>
-  );
-}
 
 /** Le lien vers une facture : ce qui ne se règle pas d'ici se règle depuis sa pièce. */
-function OuvrirLaFacture({ pieceId }: { pieceId: string }) {
+function OuvrirLaFacture({ facture: { pieceId, avoir } }: { facture: FactureOuverte }) {
   const { t } = useI18n();
   return (
     <Link to="/cabinet/piece/$pieceId" params={{ pieceId }} className="cb-bouton">
-      {t("cab.banque.reglement.ouvrir")}
+      {t(avoir ? "cab.jdj.ouvrirLaPiece" : "cab.banque.reglement.ouvrir")}
     </Link>
   );
 }
@@ -143,7 +88,9 @@ export function FenetreDUneLigne({
   vue,
   passe,
   contexte,
+  lectures,
   motifsDuDelettrage,
+  motifsPourIgnorer,
   nomDuMotif,
   erreur,
   enCours,
@@ -153,7 +100,10 @@ export function FenetreDUneLigne({
   vue: LigneARapprocher;
   passe: PasseDeLaLigne;
   contexte: ContexteDuReleve;
+  /** Ce que l'écran a lu du passé de la ligne : une panne se dit ici aussi. */
+  lectures: ComponentProps<typeof LectureEnEchec>["lectures"];
   motifsDuDelettrage: readonly RejetMotif[];
+  motifsPourIgnorer: readonly RejetMotif[];
   /** Le nom d'un motif du journal, ceux d'avant compris. */
   nomDuMotif: (id: string) => string | undefined;
   erreur: string | null;
@@ -174,7 +124,9 @@ export function FenetreDUneLigne({
   const [natureDite, setNatureDite] = useState<string | null>(null);
   const [operationDite, setOperationDite] = useState<string | null>(null);
   const [axeOuvert, setAxeOuvert] = useState<FamilleBancaire["axe"] | null>(null);
-  const [delettrage, setDelettrage] = useState<{ motifId: string; note: string } | null>(null);
+  /** Le motif qu'on choisit pour délettrer la ligne, ou pour l'ignorer. */
+  const [delettrage, setDelettrage] = useState<MotifChoisi | null>(null);
+  const [mise, setMise] = useState<MotifChoisi | null>(null);
 
   const saSaisie =
     corrige || (ouverte && (ecartee || reponse === null || reponse.type === "ecriture"));
@@ -198,11 +150,16 @@ export function FenetreDUneLigne({
     staleTime: 5 * 60 * 1000,
   });
   const codesDeTaxe = useQuery({
-    queryKey: ["tax-rates", ecriture?.packVersionId, locale],
+    queryKey: ["tax-rates", "traitements", ecriture?.packVersionId, locale],
     queryFn: () =>
-      office().referential.taxRates(ecriture!.packVersionId, contexte.jurisdiction, locale),
+      office().referential.taxRates(ecriture!.packVersionId, contexte.jurisdiction, locale, true),
     enabled: saSaisie && !!ecriture,
     select: (taux) => [...new Map(taux.map((r) => [r.code, r])).values()],
+  });
+  const motifsDeTva = useQuery({
+    queryKey: ["motifs-de-tva-non-deductible", locale],
+    queryFn: () => office().office.motifsDeTvaNonDeductible(locale),
+    enabled: codesDeTaxe.data?.some((c) => c.motifRequis) ?? false,
   });
   const lettrees = useQuery({
     queryKey: ["banque-ecritures-lettrees", ...passe.lettrees],
@@ -245,17 +202,17 @@ export function FenetreDUneLigne({
         setNatureDite(null);
         setOperationDite(null);
       })
-    : bouton(t("cab.banque.ignore"), () =>
-        onFaire([ligne.id], () => office().banque.setLineStatus(ligne.id, "ignoree")),
-      );
+    : bouton(t("cab.banque.ignore"), () => setMise({ motifId: "", note: "" }));
   const chargement = (
     <p role="status" className="cb-fen-note">
       {t("common.loading")}
     </p>
   );
 
-  const valider = () =>
-    onFaire(lignesReglees(vue), () => validerLaReponse(vue, contexte.packVersionId));
+  const rapprocher = (ecritureId: string, note: string | null) =>
+    onFaire([ligne.id], () =>
+      office().banque.lettrer({ ligneId: ligne.id, ecritureId, ...(note ? { note } : {}) }),
+    );
   const reponseALire = () => {
     if (reponse?.type === "livre") {
       const { paire } = reponse;
@@ -264,18 +221,18 @@ export function FenetreDUneLigne({
         <>
           <p className="cb-fam-question">{t("cab.banque.deja.question")}</p>
           {auJournal ? (
-            <Paire
+            <RapprocherDeLEcriture
               ligne={ligne}
               ecriture={auJournal}
-              ecartMontant={paire.ecart_montant}
-              ecartJours={paire.ecart_jours}
+              paire={paire}
               decimales={decimales}
+              enCours={enCours || contexte.packVersionId === null}
+              autreGeste={pasCa}
+              onRapprocher={(note) => rapprocher(auJournal.id, note)}
             />
-          ) : null}
-          <div className="cb-saisie-pied">
-            {pasCa}
-            {bouton(t("cab.banque.valider"), valider, true, contexte.packVersionId === null)}
-          </div>
+          ) : (
+            <div className="cb-saisie-pied">{pasCa}</div>
+          )}
         </>
       );
     }
@@ -284,14 +241,12 @@ export function FenetreDUneLigne({
     const gestes = (
       <>
         {pasCa}
-        <OuvrirLaFacture pieceId={facture.pieceId} />
+        <OuvrirLaFacture facture={facture} />
       </>
     );
     return (
       <>
-        <p className="cb-fam-question">
-          {t("cab.banque.reglement.propose", { facture: nomDeLaFacture(facture, locale) })}
-        </p>
+        <p className="cb-fam-question">{ceQueLaLigneRegle(facture, locale, t)}</p>
         {reglements.length > 0 ? (
           <ReglementsDeLaLigne
             ligne={ligne}
@@ -310,8 +265,13 @@ export function FenetreDUneLigne({
     );
   };
 
+  const inscrite = [...passe.inscrites]
+    .reverse()
+    .find((e) => passe.lettrees.includes(e.ecritureId));
+
   const saisie = () => {
     if (seRelit && relue.isPending) return chargement;
+    if (seRelit && relue.isError) return <div className="cb-saisie-pied">{autreGeste}</div>;
     if (!ecriture)
       return (
         <>
@@ -338,9 +298,11 @@ export function FenetreDUneLigne({
         </>
       );
     }
-    const aCocher = motif?.regleFactures
-      ? facturesACocher(ligne, contexte.factures, devise, decimales)
-      : [];
+    // Une facture ouverte que cette charge doublerait se montre, quelle que soit la famille.
+    const aCocher =
+      motif?.regleFactures || (!corrige && vue.factures.length > 0)
+        ? facturesACocher(ligne, contexte.factures, devise, decimales, vue.factures)
+        : [];
     const modifiee =
       (natureDite !== null && natureDite !== vue.ecriture?.nature?.code) || operationDite !== null;
     const grille = (
@@ -351,11 +313,17 @@ export function FenetreDUneLigne({
         montantDeLaLigne={sansSigne(ligneDeLEcriture.montant)}
         plan={plan.data ?? []}
         codesDeTaxe={codesDeTaxe.data ?? []}
+        motifsDeTva={motifsDeTva.data ?? []}
         modifiee={modifiee}
         corrige={corrige}
         enCours={enCours}
         autreGeste={autreGeste}
-        onValider={(lignes, retenir) =>
+        doubleUneFacture={(comptes) =>
+          // Corriger un règlement rouvre sa facture : elle porte peut-être cette charge.
+          (corrige && !!inscrite && !!motifs.get(inscrite.nature)?.regleFactures) ||
+          facturesQueLaLigneRegle(ligneDeLEcriture, comptes, contexte.factures).length > 0
+        }
+        onValider={(lignes, retenir, sansFacture) =>
           onFaire([ecriture.ligneId, ...(mariee ? [mariee.ligneId] : [])], () =>
             office().banque[corrige ? "corrigerLaLigne" : "inscrireLaLigne"]({
               ligneId: ecriture.ligneId,
@@ -363,6 +331,7 @@ export function FenetreDUneLigne({
               operation,
               lignes,
               retenir,
+              sansFacture,
             }),
           )
         }
@@ -375,6 +344,9 @@ export function FenetreDUneLigne({
           operation={operation ? operations.get(operation) : undefined}
           onChoisir={setAxeOuvert}
         />
+        {!corrige && vue.factures.length > 0 ? (
+          <p className="cb-fen-note">{t("cab.banque.factures.deja")}</p>
+        ) : null}
         {aCocher.length > 0 ? (
           <FacturesACocher
             factures={aCocher}
@@ -415,10 +387,51 @@ export function FenetreDUneLigne({
     );
   };
 
-  const inscrite = [...passe.inscrites]
-    .reverse()
-    .find((e) => passe.lettrees.includes(e.ecritureId));
-  const noteManquante = noteDuDelettrageManquante(motifsDuDelettrage, delettrage);
+  /** Pourquoi la ligne est ignorée : le motif reste avec elle. */
+  const miseDeCote = (choix: MotifChoisi) => (
+    <>
+      <p className="cb-fam-question">{t("cab.banque.ignorer.pourquoi")}</p>
+      <ChoixDuMotif
+        motifs={motifsPourIgnorer}
+        choix={choix}
+        noteRequise={t("refus.motif.note_requise")}
+        onChoix={setMise}
+      />
+      <div className="cb-saisie-pied">
+        {bouton(t("common.cancel"), () => setMise(null))}
+        {bouton(
+          t("cab.banque.ignore"),
+          () =>
+            onFaire([ligne.id], () =>
+              office().banque.setLineStatus(ligne.id, "ignoree", {
+                motifId: choix.motifId,
+                note: choix.note.trim() || null,
+              }),
+            ),
+          true,
+          !motifComplet(motifsPourIgnorer, choix),
+        )}
+      </div>
+    </>
+  );
+  /** Une ligne ouverte, et les écritures du journal qui la disent peut-être déjà. */
+  const faceAuJournal = (suite: ReactNode) =>
+    vue.auJournal.length === 0 ? (
+      suite
+    ) : (
+      <EcrituresDuJournal
+        ligne={ligne}
+        paires={vue.auJournal}
+        ecritures={contexte.ecritures}
+        ouvertes={vue.doute !== null}
+        decimales={decimales}
+        enCours={enCours}
+        autreGeste={autreGeste}
+        onRapprocher={rapprocher}
+      >
+        {suite}
+      </EcrituresDuJournal>
+    );
   const terminee = () => (
     <>
       <div>
@@ -426,6 +439,15 @@ export function FenetreDUneLigne({
           {t(`cab.banque.status.${ligne.status}`)}
         </EtatDuLivre>
       </div>
+      {ligne.status === "ignoree" ? (
+        <p className="cb-fen-note">
+          {ligne.motifId
+            ? t("cab.banque.ignoree.motif", {
+                motif: [nomDuMotif(ligne.motifId), ligne.note].filter(Boolean).join(" · "),
+              })
+            : t("cab.banque.ignoree.sans_motif")}
+        </p>
+      ) : null}
       {inscrite ? (
         <CasesDeLaLigne
           motif={motifs.get(inscrite.nature)}
@@ -473,11 +495,18 @@ export function FenetreDUneLigne({
         </>
       ) : null}
       {delettrage ? (
-        <MotifDuDelettrage
-          motifs={motifsDuDelettrage}
-          saisi={delettrage}
-          onChange={setDelettrage}
-        />
+        <>
+          {/* Un règlement né de la ligne ne tient que par elle. */}
+          {inscrite && motifs.get(inscrite.nature)?.regleFactures ? (
+            <p className="cb-fen-note">{t("cab.banque.delettrer.reglement")}</p>
+          ) : null}
+          <ChoixDuMotif
+            motifs={motifsDuDelettrage}
+            choix={delettrage}
+            noteRequise={t("cab.banque.note.requise")}
+            onChoix={setDelettrage}
+          />
+        </>
       ) : null}
       <div className="cb-saisie-pied">
         {ligne.status === "ignoree" ? (
@@ -500,7 +529,7 @@ export function FenetreDUneLigne({
                   }),
                 ),
               true,
-              !delettrage.motifId || noteManquante,
+              !motifComplet(motifsDuDelettrage, delettrage),
             )}
           </>
         ) : passe.lettrees.length > 0 ? (
@@ -541,7 +570,26 @@ export function FenetreDUneLigne({
       onFermer={onFermer}
     >
       <div className="flex flex-col gap-4">
-        {saSaisie ? saisie() : ouverte ? reponseALire() : terminee()}
+        <LectureEnEchec
+          lectures={[
+            relue,
+            plan,
+            codesDeTaxe,
+            motifsDeTva,
+            lettrees,
+            ...(ouverte && !mise ? [] : lectures),
+          ]}
+          ou="components/malica/fenetre-d-une-ligne"
+        />
+        {mise
+          ? miseDeCote(mise)
+          : !ouverte
+            ? corrige
+              ? saisie()
+              : terminee()
+            : reponse?.type === "livre" && !ecartee
+              ? reponseALire()
+              : faceAuJournal(saSaisie ? saisie() : reponseALire())}
         {!saSaisie && passe.journal.length > 0 ? (
           <>
             <p className="cb-fen-rubrique">{t("cab.banque.journal")}</p>

@@ -22,6 +22,7 @@ import { MonNom } from "@/components/malica/mon-nom";
 import { TelephoneDeLaSociete } from "@/components/malica/telephone-de-la-societe";
 import { Aide, type ParagrapheDAide } from "@/components/malica/aide";
 import { AbonnementDeLaComptabilite } from "@/components/malica/abonnement-pilote";
+import { CeQuiEstOffert } from "@/components/malica/ce-qui-est-offert";
 import { ComptableInterne } from "@/components/malica/comptable-interne";
 import { IconeDuPlus } from "@/components/malica/icone-du-plus";
 import { InviterMaComptabilite } from "@/components/malica/inviter-ma-comptabilite";
@@ -634,6 +635,8 @@ function PageAbonnement() {
               </span>
             ) : null}
           </div>
+          {/* Ce que Malica Office offre, avec sa fin : l'offre au-dessus reste la sienne. */}
+          {f && !resiliee ? <CeQuiEstOffert forfait={f} /> : null}
           {prixAffiche ? (
             <p className="px">
               {f?.prix_mensuel_ht ? aLEchelle(f.prix_mensuel_ht) : ABSENT}{" "}

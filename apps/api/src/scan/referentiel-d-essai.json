@@ -154,6 +154,7 @@
     }
   ],
   "mentions": [
+    "ADRESSE_CLIENT",
     "BASE_HT",
     "DATE_FACTURE",
     "DESIGNATION",

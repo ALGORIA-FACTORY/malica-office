@@ -6,16 +6,13 @@
     "peutSuperviser",
     "reglerUnDroit"
   ],
-  "activites": [
-    "droit",
-    "duDossier",
-    "proposer"
-  ],
+  "activites": ["droit", "duDossier", "proposer"],
   "banque": [
     "apercuDesReglements",
     "audit",
     "bookLines",
     "corrigerLaLigne",
+    "corrigerLeCompte",
     "createAccount",
     "delettrer",
     "ecritureDeLigne",
@@ -38,6 +35,7 @@
     "setLineStatus"
   ],
   "capture": [
+    "amendePourEspeces",
     "analyser",
     "annulerPaiement",
     "codesDeTva",
@@ -154,12 +152,7 @@
     "renommer",
     "supprimer"
   ],
-  "corpus": [
-    "editionsPlusRecentes",
-    "ouvrirLeTexte",
-    "parametresPour",
-    "rechercherHybride"
-  ],
+  "corpus": ["editionsPlusRecentes", "ouvrirLeTexte", "parametresPour", "rechercherHybride"],
   "exports": [
     "apercuDuLot",
     "archiverFormatDImport",
@@ -237,11 +230,13 @@
     "monForfait",
     "monReport",
     "monSolde",
+    "monTermeAnnuel",
     "monteeDevis",
     "moyensDePaiementEnLigne",
     "offresDuCabinet",
     "organisations",
     "organisationsDesSocietes",
+    "paiementAJour",
     "paliersDeRecharge",
     "payerEnLigne",
     "payerFacture",
@@ -254,9 +249,11 @@
     "reglementsAPayer",
     "reglerRechargeAutomatique",
     "relevesDuCabinet",
+    "repartirPourUnAn",
     "repondreAbonnement",
     "repondreDescente",
     "resilierAbonnement",
+    "retirerRecharge",
     "sieges",
     "siegesDesSocietes",
     "simulerPaiement",
@@ -267,6 +264,7 @@
   ],
   "honoraires": [
     "avoir",
+    "calculerReglement",
     "cloreMandat",
     "creerBrouillon",
     "definirMandat",
@@ -278,6 +276,9 @@
     "mandats",
     "modifierBrouillon",
     "notesOuvertes",
+    "qualifierLeClient",
+    "recevoirCertificat",
+    "rendre",
     "supprimerBrouillon",
     "synthese"
   ],
@@ -346,21 +347,9 @@
     "sortir",
     "updateAsset"
   ],
-  "integrations": [
-    "cles",
-    "creerCle",
-    "etat",
-    "revoquerCle"
-  ],
-  "journal": [
-    "consigner",
-    "consignerHorsDossier",
-    "etapes"
-  ],
-  "journalDuJour": [
-    "exporter",
-    "lire"
-  ],
+  "integrations": ["cles", "creerCle", "etat", "revoquerCle"],
+  "journal": ["consigner", "consignerHorsDossier", "etapes"],
+  "journalDuJour": ["exporter", "lire"],
   "office": [
     "anneesAuProrata",
     "annulerLaReevaluation",
@@ -458,9 +447,7 @@
     "taxRates",
     "typesDeDocument"
   ],
-  "signalements": [
-    "deposer"
-  ],
+  "signalements": ["deposer"],
   "stocks": [
     "addMouvement",
     "categories",
@@ -519,6 +506,7 @@
     "assistantEtat",
     "avantagesAccorder",
     "avantagesApercu",
+    "avoirSuiteDire",
     "blocageClore",
     "calendrier",
     "catalogue",
@@ -529,6 +517,7 @@
     "conseilCiteEtat",
     "consulterUnClient",
     "courrielTransmettre",
+    "creditALArret",
     "demandeProlonger",
     "demandeReposer",
     "demandeRetirer",
@@ -615,6 +604,7 @@
     "relecturesDeNuit",
     "relevesAEncaisser",
     "rembourserSolde",
+    "remplacementLire",
     "renvoyerFacture",
     "reprendre",
     "reprendreAnnonceDePrix",

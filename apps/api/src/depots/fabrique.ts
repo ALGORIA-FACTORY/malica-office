@@ -42,6 +42,7 @@ import { enregistrerTravail, etatDuTravail, proposerUneGeneration } from "../fab
 import type { PageToken } from "../malica/lecture/token-plan.ts";
 
 import { referentiel } from "./referentiel.ts";
+import { refusMetier } from "./refus-metier.ts";
 
 /**
  * Les états sous lesquels une version S'EXÉCUTE.
@@ -628,7 +629,7 @@ export const fabrique = {
               and app.relectures_du_jour_atteintes($1) as atteinte`,
       [pieceId],
     );
-    if (borne[0]?.atteinte) throw new Error("refus.lecture.relectures_du_jour");
+    if (borne[0]?.atteinte) throw refusMetier("refus.lecture.relectures_du_jour");
     return enregistrerTravail(db, {
       tenantId,
       pieceId,
