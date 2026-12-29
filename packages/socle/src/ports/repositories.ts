@@ -2838,7 +2838,35 @@ export type ReserveDeProposition =
   /** L'achat touche un véhicule : sa TVA reste au coût tant que la comptabilité n'a rien dit. */
   | { code: "vehicule_a_dire" }
   /** Une part de l'achat ne se déduit pas, et les montants lus ne disent pas laquelle. */
-  | { code: "tva_exclue_a_repartir" };
+  | { code: "tva_exclue_a_repartir" }
+  /** L'avoir réduit une base dont la TVA a déjà été retenue et déclarée au paiement. */
+  | { code: "tva_retenue_a_regulariser" };
+
+/**
+ * L'avoir en devise d'une facture : ce qu'il annule de ce qu'elle doit encore, au cours de la
+ * facture, et ce qu'il laisse à rendre, au cours de son jour.
+ */
+export interface AvoirEnDevise {
+  /** Le côté de la facture : son fournisseur, ou son client. */
+  sens: "facture_achat" | "facture_vente";
+  devise: string;
+  versDevise: string;
+  /** Pour une unité de la devise. */
+  coursDeLaFacture: { taux: string; date: string | null };
+  /** Dans la devise de la facture. */
+  partDue: string;
+  partRendue: string;
+  /** Ce que l'écriture doit porter au compte du tiers pour solder la part annulée ; nul sans elle. */
+  attendu: {
+    compte: string;
+    /** Dans la devise du dossier. */
+    montant: string;
+    /** Dans la devise de la facture. */
+    origine: string;
+    perte: { compte: string; libelle: string };
+    gain: { compte: string; libelle: string };
+  } | null;
+}
 
 /** Pourquoi le mois de TVA d'une pièce est à vérifier (`app.jour_d_imputation_tva`). */
 export type RaisonDuMoisDeTva =
@@ -2856,6 +2884,8 @@ export interface FactureDOrigine {
   manque?: "introuvable" | "non_comptabilisee";
   /** L'extourne ou le rabais, quand l'écriture se propose. */
   traitement?: "extourne" | "rabais";
+  /** Dans une autre devise que celle du dossier : le cours de la facture, et ce qu'il annule. */
+  enDevise?: AvoirEnDevise;
 }
 
 export type PropositionDePiece = (
@@ -2929,6 +2959,11 @@ export type PropositionDePiece = (
    */
   devise?: DeviseDeLaProposition;
   /**
+   * Une facture en devise soldée dans sa devise, mais pas dans les livres : ce que le compte du
+   * tiers garde à tort. Absent : les deux se soldent, ou la facture doit encore.
+   */
+  soldeEnDevise?: { compte: string; montant: string; devise: string; versDevise: string };
+  /**
    * Les champs qu'une personne a corrigés (une précision, R7) : le nom, la date donnée, le type,
    * un montant du pied, une ligne. L'écran les dit « corrigé par vous » (ou par qui) ; le jugement
    * dit encore s'ils sont à revoir (`champsAVerifier`).
@@ -2975,6 +3010,8 @@ export interface FactureARattacher {
   date: string | null;
   emetteur: string | null;
   ttc: string | null;
+  /** La devise du total : celle de la facture, qui n'est pas toujours celle du dossier. */
+  devise: string;
 }
 
 export interface OfficeRepository {

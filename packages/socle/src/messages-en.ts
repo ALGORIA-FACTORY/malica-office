@@ -4112,6 +4112,9 @@ export const en: Dict = {
   "cab.ecriture.reserve.timbre_discordant": "Stamp duty does not match the printed net",
   "cab.ecriture.reserve.timbre_discordant.aide":
     "The net printed on the credit note does not match the chosen qualification: refunded or reversed, the stamp is included in the net; a new stamp is deducted from it. Choose the matching qualification.",
+  "cab.ecriture.reserve.tva_retenue_a_regulariser": "Withheld VAT to adjust",
+  "cab.ecriture.reserve.tva_retenue_a_regulariser.aide":
+    "The invoice was paid with VAT withheld. The credit note lowers its base afterwards. This entry does not correct the VAT already declared: check the month of the payment.",
   "cab.timbre.titre": "The stamp duty printed on the credit note",
   "cab.ecriture.reserve.vehicule_a_dire": "Vehicle to specify",
   "cab.ecriture.reserve.vehicule_a_dire.aide":
@@ -4132,9 +4135,23 @@ export const en: Dict = {
   "cab.avoir.rattacher": "Link",
   "cab.avoir.aucune":
     "No recorded invoice in this file, in the same direction: record the original invoice first.",
-  "cab.avoir.option": "{numero} of {date} — {emetteur} — {ttc}",
+  "cab.avoir.option": "{numero} of {date} — {emetteur} — {ttc} {devise}",
   "cab.avoir.extourne": "Credit note: reversal of the original invoice",
   "cab.avoir.rabais": "Credit note: to the rebates, discounts and refunds account",
+  "cab.avoir.cours_de_la_facture": "At the invoice rate: 1 {devise} = {cours} {vers}",
+  "cab.avoir.a_recevoir":
+    "Invoice already paid: {montant} {devise} to receive from the supplier, at the rate of the credit note date",
+  "cab.avoir.a_rendre":
+    "Invoice already paid: {montant} {devise} to return to the customer, at the rate of the credit note date",
+  "cab.avoir.autre_cours.fournisseur":
+    "This credit note cancels an invoice at the rate of {facture}. At the rate of {saisi}, it leaves {reste} on the supplier account.",
+  "cab.avoir.autre_cours.client":
+    "This credit note cancels an invoice at the rate of {facture}. At the rate of {saisi}, it leaves {reste} on the customer account.",
+  "cab.avoir.autre_cours.reprendre": "Use {cours} again",
+  "cab.avoir.autre_cours.garder": "Keep {cours}, difference to {compte}",
+  "cab.avoir.solde_en_devise": "Invoice settled in {devise}, not in the books",
+  "cab.avoir.solde_en_devise.aide":
+    "{montant} {vers} remains on account {compte}. A credit note or a payment was recorded at another rate: reverse it, then record it again at the proposed rate.",
   "cab.ecriture.ligne.retirer": "Remove the line",
   "cab.ecriture.sans": "No entry",
   "cab.ecriture.sans.type": "File the document as",

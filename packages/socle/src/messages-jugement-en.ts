@@ -238,7 +238,7 @@ export const enJugement: MessagesDuJugement = {
   "jugement.r.comptes_tva":
     "Two accounting teams designate different VAT accounts for this file: settle it at file level.",
   "jugement.r.avoir_en_devise":
-    "a credit note in a foreign currency must be entered by hand, its conversion is not applied yet",
+    "a credit note in a foreign currency takes the rate of its invoice: link the invoice, in the same currency",
   "jugement.r.avoir_sans_facture": "original invoice to be linked or recorded",
   "jugement.r.avoir_incomplet": "the reading of the credit note is incomplete",
   "jugement.r.avoir_excede_la_facture":

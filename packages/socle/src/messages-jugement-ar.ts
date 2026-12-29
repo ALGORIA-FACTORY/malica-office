@@ -208,7 +208,8 @@ export const arJugement: MessagesDuJugement = {
   "jugement.r.devise_inconnue": "عملة غير معروفة «{devise}»",
   "jugement.r.comptes_tva":
     "محاسبتان تحددان حسابي أداء مختلفين لهذا الملف: احسموا الأمر على مستوى الملف.",
-  "jugement.r.avoir_en_devise": "الإشعار الدائن بعملة أجنبية يُدخل يدويًا، تحويله غير مطبّق بعد",
+  "jugement.r.avoir_en_devise":
+    "الإشعار الدائن بعملة أجنبية يأخذ سعر صرف فاتورته: اربط الفاتورة، بنفس العملة",
   "jugement.r.avoir_sans_facture": "الفاتورة الأصلية للربط أو للتسجيل",
   "jugement.r.avoir_incomplet": "قراءة الإشعار الدائن غير مكتملة",
   "jugement.r.avoir_excede_la_facture":

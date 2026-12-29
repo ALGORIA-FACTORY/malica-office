@@ -250,7 +250,7 @@ export const frJugement = {
   "jugement.r.comptes_tva":
     "Deux comptabilités désignent des comptes de TVA différents pour ce dossier : arrêtez-le au niveau du dossier.",
   "jugement.r.avoir_en_devise":
-    "un avoir en devise se saisit, sa conversion n'est pas encore appliquée",
+    "un avoir en devise prend le cours de sa facture : rattachez-la, dans la même devise",
   "jugement.r.avoir_sans_facture": "facture d'origine à rattacher ou à comptabiliser",
   "jugement.r.avoir_incomplet": "la lecture de l'avoir est incomplète",
   "jugement.r.avoir_excede_la_facture":

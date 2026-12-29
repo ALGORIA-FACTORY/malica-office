@@ -4194,6 +4194,9 @@ export const ar: DictArabe = {
   "cab.ecriture.reserve.timbre_discordant": "معلوم الطابع لا يطابق الصافي المطبوع",
   "cab.ecriture.reserve.timbre_discordant.aide":
     "الصافي المطبوع على الإشعار الدائن لا يطابق التصنيف المختار: إن استُرجع الطابع أو عُكس فهو داخل في الصافي، وإن كان طابعا جديدا فهو مطروح منه. اختر التصنيف المطابق.",
+  "cab.ecriture.reserve.tva_retenue_a_regulariser": "أداء على القيمة المضافة مخصوم للتسوية",
+  "cab.ecriture.reserve.tva_retenue_a_regulariser.aide":
+    "دُفعت الفاتورة مع خصم الأداء على القيمة المضافة. الإشعار الدائن يخفّض أساسه لاحقا. هذا القيد لا يصحّح الأداء المصرّح به: راجع شهر الدفع.",
   "cab.timbre.titre": "معلوم الطابع المطبوع على الإشعار الدائن",
   "cab.ecriture.reserve.vehicule_a_dire": "سيارة يجب تحديد استعمالها",
   "cab.ecriture.reserve.vehicule_a_dire.aide":
@@ -4214,9 +4217,23 @@ export const ar: DictArabe = {
   "cab.avoir.rattacher": "ربط",
   "cab.avoir.aucune":
     "لا توجد فاتورة مسجلة في هذا الملف، في نفس الاتجاه: سجّل الفاتورة الأصلية أولا.",
-  "cab.avoir.option": "{numero} بتاريخ {date} — {emetteur} — {ttc}",
+  "cab.avoir.option": "{numero} بتاريخ {date} — {emetteur} — {ttc} {devise}",
   "cab.avoir.extourne": "إشعار دائن: عكس قيد الفاتورة الأصلية",
   "cab.avoir.rabais": "إشعار دائن: في حساب التخفيضات والحطائط والمرتجعات",
+  "cab.avoir.cours_de_la_facture": "بسعر صرف الفاتورة: 1 {devise} = {cours} {vers}",
+  "cab.avoir.a_recevoir":
+    "الفاتورة مدفوعة: {montant} {devise} تُسترجع من المورّد، بسعر الصرف يوم الإشعار الدائن",
+  "cab.avoir.a_rendre":
+    "الفاتورة مدفوعة: {montant} {devise} تُرجع إلى الحريف، بسعر الصرف يوم الإشعار الدائن",
+  "cab.avoir.autre_cours.fournisseur":
+    "هذا الإشعار الدائن يلغي فاتورة بسعر صرف {facture}. بسعر {saisi}، يترك {reste} في حساب المورّد.",
+  "cab.avoir.autre_cours.client":
+    "هذا الإشعار الدائن يلغي فاتورة بسعر صرف {facture}. بسعر {saisi}، يترك {reste} في حساب الحريف.",
+  "cab.avoir.autre_cours.reprendre": "العودة إلى {cours}",
+  "cab.avoir.autre_cours.garder": "الإبقاء على {cours}، والفارق في الحساب {compte}",
+  "cab.avoir.solde_en_devise": "الفاتورة خالصة بعملة {devise}، وليست كذلك في الدفاتر",
+  "cab.avoir.solde_en_devise.aide":
+    "يبقى {montant} {vers} في الحساب {compte}. سُجّل إشعار دائن أو دفع بسعر صرف آخر: اعكس قيده، ثم أعد تسجيله بالسعر المقترح.",
   "cab.ecriture.ligne.retirer": "حذف السطر",
   "cab.ecriture.sans": "دون قيد",
   "cab.ecriture.sans.type": "تصنيف المستند على أنه",

@@ -4232,6 +4232,9 @@ export const fr = {
   "cab.ecriture.reserve.timbre_discordant": "Timbre discordant avec le net imprimé",
   "cab.ecriture.reserve.timbre_discordant.aide":
     "Le net imprimé sur l’avoir ne correspond pas à la qualification choisie : remboursé ou extourné, le timbre est compris dans le net ; nouveau timbre, il en est retranché. Choisissez la qualification qui concorde.",
+  "cab.ecriture.reserve.tva_retenue_a_regulariser": "TVA retenue à régulariser",
+  "cab.ecriture.reserve.tva_retenue_a_regulariser.aide":
+    "La facture a été payée avec une TVA retenue. L’avoir en réduit la base après coup. Cette écriture ne corrige pas la TVA déjà déclarée : vérifiez le mois du paiement.",
   "cab.timbre.titre": "Le timbre imprimé sur l’avoir",
   "cab.ecriture.reserve.vehicule_a_dire": "Véhicule à préciser",
   "cab.ecriture.reserve.vehicule_a_dire.aide":
@@ -4252,9 +4255,23 @@ export const fr = {
   "cab.avoir.rattacher": "Rattacher",
   "cab.avoir.aucune":
     "Aucune facture comptabilisée de ce dossier, du même sens : comptabilisez d’abord la facture d’origine.",
-  "cab.avoir.option": "{numero} du {date} — {emetteur} — {ttc}",
+  "cab.avoir.option": "{numero} du {date} — {emetteur} — {ttc} {devise}",
   "cab.avoir.extourne": "Avoir : extourne de la facture d’origine",
   "cab.avoir.rabais": "Avoir : au compte des rabais, remises et ristournes",
+  "cab.avoir.cours_de_la_facture": "Au cours de la facture : 1 {devise} = {cours} {vers}",
+  "cab.avoir.a_recevoir":
+    "Facture déjà payée : {montant} {devise} à recevoir du fournisseur, au cours du jour de l’avoir",
+  "cab.avoir.a_rendre":
+    "Facture déjà payée : {montant} {devise} à rendre au client, au cours du jour de l’avoir",
+  "cab.avoir.autre_cours.fournisseur":
+    "Cet avoir annule une facture au cours de {facture}. Au cours de {saisi}, il laisse {reste} au compte du fournisseur.",
+  "cab.avoir.autre_cours.client":
+    "Cet avoir annule une facture au cours de {facture}. Au cours de {saisi}, il laisse {reste} au compte du client.",
+  "cab.avoir.autre_cours.reprendre": "Reprendre {cours}",
+  "cab.avoir.autre_cours.garder": "Garder {cours}, l’écart au {compte}",
+  "cab.avoir.solde_en_devise": "Facture soldée en {devise}, pas dans les livres",
+  "cab.avoir.solde_en_devise.aide":
+    "Il reste {montant} {vers} au compte {compte}. Un avoir ou un règlement a été inscrit à un autre cours : contre-passez-le, puis réinscrivez-le au cours proposé.",
   "cab.ecriture.ligne.retirer": "Retirer la ligne",
   "cab.ecriture.sans": "Pas d’écriture",
   "cab.ecriture.sans.type": "Classer le document comme",
