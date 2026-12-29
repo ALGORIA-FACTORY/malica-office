@@ -23,12 +23,14 @@ import { useTelechargerLaFacture } from "@/hooks/use-telecharger-la-facture";
 import { useI18n, type MessageKey } from "@/i18n";
 import { jourOuInstant, montant, montantEtDevise } from "@/lib/lisible";
 import { ETAT_DE_FACTURE } from "@/lib/paiement";
+import { phraseDuRefus } from "@/lib/refus-de-saisie";
 import { office } from "@/verticals/malica-office/composition";
 import type {
   EnteteDeFacture,
   FactureDeLaTour,
   SaisieDesFactures,
 } from "@malica/socle/ports/repositories";
+import { saisieDecimale } from "@malica/socle/saisie-decimale";
 
 import { ALERTE, BOUTON, CARTE, CHAMP, SECONDAIRE, TEXTE, TITRE, useRetour } from "./commun";
 
@@ -293,7 +295,8 @@ interface DemandeAvoir {
 
 export function LesFacturesEmises() {
   const { t, locale } = useI18n();
-  const { retour, setRetour, echec } = useRetour();
+  const qc = useQueryClient();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const emises = useQuery({
     queryKey: ["tour-factures-emises"],
     queryFn: () => office().tour.facturesEmises(),
@@ -304,16 +307,22 @@ export function LesFacturesEmises() {
 
   const emettre = useMutation({
     mutationFn: (d: DemandeAvoir) => {
-      const ht = d.montant.trim() === "" ? null : Number(d.montant.replace(",", "."));
+      // Un champ vide dit « tout ce qui reste » ; un texte qui ne se lit pas ne part jamais.
+      const ht = d.montant.trim() === "" ? null : saisieDecimale(d.montant);
+      if (ht === null && d.montant.trim() !== "") throw new Error("refus.saisie.mal_formee");
       return office().tour.emettreAvoir(d.facture.facture_id, d.raison.trim(), ht);
     },
-    onSuccess: (r) => {
+    onSuccess: async (r) => {
       setAvoir(null);
       setRetour(
         r.en_attente
           ? t("tour.factures.avoir.attente")
           : t("tour.factures.avoir.emis", { numero: r.numero ?? "" }),
       );
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["tour-factures-emises"] }),
+        qc.invalidateQueries({ queryKey: ["tour-soldes-crediteurs"] }),
+      ]);
     },
     onError: echec,
   });
@@ -334,6 +343,7 @@ export function LesFacturesEmises() {
   });
 
   const factures = emises.data ?? [];
+  const refusDuMontant = avoir ? phraseDuRefus(avoir.montant, avoir.facture.decimales) : null;
   return (
     <div className={CARTE}>
       <h2 className={TITRE}>{t("tour.factures.emises")}</h2>
@@ -453,11 +463,25 @@ export function LesFacturesEmises() {
             aria-label={t("tour.factures.avoir.montant")}
             className={CHAMP}
           />
+          {refusDuMontant ? (
+            <p className={ALERTE} role="alert">
+              {t(refusDuMontant)}
+            </p>
+          ) : avoir.facture.reste_a_crediter ? (
+            <p className={TEXTE}>
+              {t("tour.factures.avoir.reste", {
+                montant: montantEtDevise(
+                  montant(avoir.facture.reste_a_crediter, locale),
+                  avoir.facture.devise,
+                ),
+              })}
+            </p>
+          ) : null}
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               className={BOUTON}
-              disabled={emettre.isPending || avoir.raison.trim() === ""}
+              disabled={emettre.isPending || avoir.raison.trim() === "" || refusDuMontant !== null}
               onClick={() => emettre.mutate(avoir)}
             >
               {t("tour.factures.avoir")}
@@ -474,7 +498,7 @@ export function LesFacturesEmises() {
         </div>
       ) : null}
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role} aria-live="polite">
           {retour}
         </p>
       ) : null}

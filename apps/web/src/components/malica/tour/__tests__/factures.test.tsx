@@ -53,6 +53,8 @@ const FACTURES: FactureDeLaTour[] = [
     devise: "TND",
     etat: "a_echoir",
     avoir_de: null,
+    decimales: 3,
+    reste_a_crediter: "100.000",
   },
   {
     facture_id: "f-cab",
@@ -64,6 +66,8 @@ const FACTURES: FactureDeLaTour[] = [
     devise: "TND",
     etat: "a_echoir",
     avoir_de: null,
+    decimales: 3,
+    reste_a_crediter: "100.000",
   },
 ];
 

@@ -873,8 +873,10 @@ export const tour = {
     const { rows } = await db.query(
       `select f.id as facture_id, f.numero, f.emise_le::text, f.payeur_type,
               f.destinataire_nom as destinataire, f.montant_ttc::text, f.devise, e.etat,
-              f.avoir_de
+              f.avoir_de, d.exposant::integer as decimales,
+              facturation.credit_restant(f.id)::text as reste_a_crediter
          from facturation.factures f
+         join ref.devises d on d.code = f.devise
          left join facturation.encours_v e on e.facture_id = f.id
         where (select app.is_platform())
         order by f.created_at desc, f.numero desc
@@ -1206,12 +1208,22 @@ export const tour = {
 
   /**
    * Un avoir MANUEL sur une facture émise : la base refuse sans raison, au-delà du reste, pour
-   * un motif déjà crédité. Aucun autre chemin n'en émet.
+   * un motif déjà crédité. Aucun autre chemin n'en émet. Un montant absent vaut tout ce qui reste ;
+   * un montant qui ne se lit pas se refuse, il ne devient jamais « tout ce qui reste ».
    */
-  async emettreAvoir(db: Requete, factureId: string, raison: string, montantHt?: number | null) {
+  async emettreAvoir(
+    db: Requete,
+    factureId: string,
+    raison: string,
+    montantHt?: string | number | null,
+  ) {
     const { rows } = await db.query<{ r: unknown }>(
       `select plateforme.avoir_emettre($1, $2, $3::numeric) as r`,
-      [saisie(Id, factureId), saisie(Motif, raison), montantHt ?? null],
+      [
+        saisie(Id, factureId),
+        saisie(Motif, raison),
+        montantHt == null ? null : saisie(Montant, String(montantHt)),
+      ],
     );
     return rows[0]!.r;
   },
