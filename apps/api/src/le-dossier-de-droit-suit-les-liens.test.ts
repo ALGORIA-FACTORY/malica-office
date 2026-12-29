@@ -427,6 +427,21 @@ describe("le dossier de droit", { skip: !ADRESSE }, () => {
     assert.equal(`${un?.passage.texte}${deux?.passage.texte}`, `Champ fermenté. ${LONG}`);
   });
 
+  it("le décret-loi de novembre 2022 et le recueil portent leur nom, sous le code de leurs articles", async () => {
+    const { rows } = await db.query<{ code: string; nom_fr: string | null }>(
+      `select code, nom_fr from legal.corpus_noms
+        where code in ('DECRET_LOI_FINANCES_NOV', 'DECRET_LOI_FINANCES_NOV-2022', 'RECUEIL') order by code`,
+    );
+    assert.deepEqual(rows, [
+      { code: "DECRET_LOI_FINANCES_NOV-2022", nom_fr: "décret-loi n° 2022-69 du 22 novembre 2022" },
+      {
+        code: "RECUEIL",
+        nom_fr:
+          "recueil des textes relatifs aux droits et taxes non incorporés dans les codes fiscaux",
+      },
+    ]);
+  });
+
   it("un texte inconnu ne s'invente pas", async () => {
     const rien = await corpus.ouvrirLeTexte(
       db as unknown as Parameters<typeof corpus.ouvrirLeTexte>[0],
