@@ -819,6 +819,7 @@ function Roles({
                 {enEdition === r.code ? (
                   <select
                     autoFocus
+                    aria-label={`${t("plan.col.compte")} · ${r.libelle}`}
                     defaultValue={r.compte ?? ""}
                     onChange={(e) =>
                       e.target.value && relier.mutate({ roleCode: r.code, compte: e.target.value })

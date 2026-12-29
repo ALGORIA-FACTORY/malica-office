@@ -474,6 +474,7 @@ export function DocumentView({
           type="button"
           onClick={() => zoomer(-1)}
           className={outil}
+          aria-label={t("doc.zoom.out")}
           title={t("doc.zoom.out")}
         >
           −
@@ -481,7 +482,13 @@ export function DocumentView({
         <span className="num min-w-[3.5rem] text-center text-[11px] text-muted-foreground">
           {Math.round(echelle * 100)}%
         </span>
-        <button type="button" onClick={() => zoomer(1)} className={outil} title={t("doc.zoom.in")}>
+        <button
+          type="button"
+          onClick={() => zoomer(1)}
+          className={outil}
+          aria-label={t("doc.zoom.in")}
+          title={t("doc.zoom.in")}
+        >
           +
         </button>
 
@@ -510,6 +517,7 @@ export function DocumentView({
           type="button"
           onClick={() => setRotation((r) => ((r + 90) % 360) as Rotation)}
           className={outil}
+          aria-label={t("doc.rotate")}
           title={t("doc.rotate")}
         >
           ↻

@@ -67,6 +67,9 @@ const INTERDITS = [
   "ألمانيا",
   "سنغافورة",
   "الاتحاد الأوروبي",
+  "Germany",
+  "Singapore",
+  "European Union",
 ];
 
 beforeEach(() => {
@@ -90,8 +93,65 @@ describe("la page de confidentialité ne nomme aucun prestataire", () => {
     expect(texte).toContain("hello@algoria-factory.com");
     expect(texte).toContain("trente jours");
     expect(texte).toContain("dix ans");
-    expect(texte).toContain("Mise à jour : 6 décembre 2026");
+    expect(texte).toContain("Mise à jour : 29 décembre 2026");
     expect(texte).toContain("مناولين تقنيين");
+  });
+});
+
+describe("la page de confidentialité est complète dans les trois langues", () => {
+  const article = (langue: string) => {
+    const { container } = render(<Page />);
+    const a = container.querySelector<HTMLElement>(`article[lang="${langue}"]`);
+    expect(a, langue).not.toBeNull();
+    return a!;
+  };
+
+  it("français, arabe, puis anglais, avec les mêmes rubriques", () => {
+    const { container } = render(<Page />);
+    const articles = [...container.querySelectorAll("article")];
+    expect(articles.map((a) => a.lang)).toEqual(["fr", "ar", "en"]);
+    const forme = (a: Element) => [
+      a.querySelectorAll("section").length,
+      a.querySelectorAll("li").length,
+      a.querySelectorAll('a[href^="mailto:"]').length,
+    ];
+    expect(forme(articles[2]!)).toEqual(forme(articles[0]!));
+    expect(forme(articles[1]!)).toEqual(forme(articles[0]!));
+  });
+
+  it.each([
+    [
+      "fr",
+      "Cette page est publiée en français et en arabe, avec la même valeur. En cas d'écart entre les deux, le sens le plus favorable à la personne concernée s'applique. La version anglaise est une traduction d'information.",
+    ],
+    [
+      "ar",
+      "تُنشر هذه الصفحة بالفرنسية والعربية بالقيمة نفسها. عند وجود اختلاف بينهما، يُعتمد المعنى الأكثر فائدة للشخص المعني. النسخة الإنجليزية ترجمة للإعلام فقط.",
+    ],
+    [
+      "en",
+      "This page is published in French and Arabic, which carry equal weight. If they differ, the meaning more favourable to the person concerned applies. This English version is a translation for information only.",
+    ],
+  ])("%s : dit quelle langue fait foi, juste sous le titre", (langue, mention) => {
+    const dessous = article(langue).querySelector("h1")?.nextElementSibling;
+    expect(dessous?.textContent).toBe(mention);
+  });
+
+  it.each([
+    ["fr", "photo de profil"],
+    ["ar", "صورة ملفك الشخصي"],
+    ["en", "profile photo"],
+  ])("%s : dit que la photo de profil est gardée, et qui la voit", (langue, photo) => {
+    expect(article(langue).querySelector("li")?.textContent).toContain(photo);
+  });
+
+  it("l'anglais a son ancre de suppression, et son objet de courriel", () => {
+    const suppression = article("en").querySelector("section#deletion");
+    expect(suppression).not.toBeNull();
+    expect(suppression!.querySelector("a")?.getAttribute("href")).toBe(
+      "mailto:hello@algoria-factory.com?subject=Deletion%20of%20my%20data",
+    );
+    expect(document.querySelectorAll("#deletion")).toHaveLength(1);
   });
 });
 

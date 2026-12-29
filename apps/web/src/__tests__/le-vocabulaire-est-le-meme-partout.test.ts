@@ -10,6 +10,7 @@
  *     « cabinet », « firm », « accounting practice » (côté PME, en arabe, jamais « المكتب » : voir
  *     `vocabulaire-de-la-pme.test.ts`) ;
  *   - la société cliente : « société » / « company » — jamais « entreprise », « my/your business » ;
+ *   - le client : en arabe « حريف », jamais « عميل » ;
  *   - le mandat : « mandat » / « mandate » — jamais « engagement », « assignment », « appointed » à sa place
  *     (l'« engagement annuel » d'un abonnement est une autre chose, il n'est pas touché : on ne juge que les
  *     clés dont le français dit « mandat ») ;
@@ -50,6 +51,11 @@ const REGLES: readonly Regle[] = [
   },
   { notion: "société cliente", langue: "fr", interdit: mot("entreprises?") },
   { notion: "société cliente", langue: "en", interdit: mot("(?:my|your|our)\\s+business(?:es)?") },
+  {
+    notion: "client",
+    langue: "ar",
+    interdit: mot("\\p{L}{0,3}عميل\\p{L}*|\\p{L}{0,3}عملا[ءئ]\\p{L}*"),
+  },
   {
     notion: "jargon d'ingénierie",
     langue: "fr",
