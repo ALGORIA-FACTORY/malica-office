@@ -15,6 +15,8 @@ import type {
 
 const nav = vi.hoisted(() => ({ peutRevenir: false, retour: vi.fn(), naviguer: vi.fn() }));
 const api = vi.hoisted(() => ({
+  dossier: vi.fn(),
+  audit: vi.fn(),
   ecritures: vi.fn(),
   reglement: vi.fn(),
   paiements: vi.fn(),
@@ -76,18 +78,7 @@ vi.mock("@/components/malica/telecharger-dossier-comptable", () => ({
 vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({
     capture: {
-      dossier: async () => ({
-        piece: {
-          id: "00000000-0000-4000-8000-000000000001",
-          tenantId: "client",
-          status: "lue",
-          documentKind: "facture_achat",
-        },
-        contenu: { type: "pdf" },
-        extraction: null,
-        citations: [],
-        corrections: [],
-      }),
+      dossier: api.dossier,
       piecesIssuesDe: async () => [],
       paiementsDUnePiece: api.paiements,
     },
@@ -105,7 +96,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
     supervision: {
       listClients: async () => [],
       motifs: async () => [],
-      auditForPiece: async () => [],
+      auditForPiece: api.audit,
       queue: async () => [],
     },
     referential: {
@@ -123,6 +114,21 @@ vi.mock("@/verticals/malica-office/composition", () => ({
 }));
 
 import { Route } from "../routes/_authenticated/cabinet.piece.$pieceId";
+import { relireApresLEchec } from "./lecture-en-echec-d-essai";
+
+/** Le dossier de la pièce tel que le serveur le rend : lue, sans extraction ni correction. */
+const DOSSIER = {
+  piece: {
+    id: "00000000-0000-4000-8000-000000000001",
+    tenantId: "client",
+    status: "lue",
+    documentKind: "facture_achat",
+  },
+  contenu: { type: "pdf" },
+  extraction: null,
+  citations: [],
+  corrections: [],
+};
 
 const Ecran = (Route as unknown as { options: { component: ComponentType } }).options.component;
 
@@ -166,6 +172,8 @@ const reglement = (
 beforeEach(() => {
   nav.peutRevenir = false;
   nav.retour.mockReset();
+  api.dossier.mockResolvedValue(DOSSIER);
+  api.audit.mockResolvedValue([]);
   api.ecritures.mockResolvedValue([]);
   api.paiements.mockResolvedValue([]);
   api.reglement.mockReset();
@@ -621,5 +629,81 @@ describe("revue d'une pièce", () => {
     expect(
       premiere.compareDocumentPosition(lignes[0]!) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+});
+
+describe("une lecture qui échoue dans la revue", () => {
+  const panne = () => new Error("panne");
+  const ouvrirLOnglet = async (nom: RegExp) =>
+    fireEvent.click(await screen.findByRole("tab", { name: nom }));
+
+  it("une pièce absente se dit absente, sans alerte", async () => {
+    api.dossier.mockResolvedValue(null);
+    monter();
+    expect(await screen.findByText("cab.review.nodoc")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("le dossier en échec n'est pas une pièce absente : il se relit et la revue s'ouvre", async () => {
+    api.dossier.mockRejectedValueOnce(panne());
+    monter();
+    await relireApresLEchec(api.dossier);
+    expect(
+      await screen.findByRole("tab", { name: /cab\.review\.contenu\.paiements/ }),
+    ).toBeTruthy();
+    expect(screen.queryByText("cab.review.nodoc")).toBeNull();
+  });
+
+  it("les règlements lus et vides le disent ; en échec, ils se relisent", async () => {
+    monter();
+    await ouvrirLesReglements();
+    expect(await screen.findByText("cab.review.reglements.vide")).toBeTruthy();
+    cleanup();
+
+    api.paiements.mockRejectedValue(panne());
+    monter();
+    await ouvrirLesReglements();
+    await relireApresLEchec(api.paiements);
+    expect(screen.queryByText("cab.review.reglements.vide")).toBeNull();
+  });
+
+  it("l'historique lu et vide le dit ; en échec, il se relit", async () => {
+    monter();
+    await ouvrirLOnglet(/cab\.review\.audit/);
+    expect(await screen.findByText("cab.review.audit.empty")).toBeTruthy();
+    cleanup();
+
+    api.audit.mockRejectedValue(panne());
+    monter();
+    await ouvrirLOnglet(/cab\.review\.audit/);
+    await relireApresLEchec(api.audit);
+    expect(screen.queryByText("cab.review.audit.empty")).toBeNull();
+  });
+
+  it("l'écriture d'un règlement en échec se relit, au lieu de disparaître", async () => {
+    api.paiements.mockResolvedValue([
+      {
+        id: "paiement",
+        moyenCode: "virement",
+        montantMineur: 100000,
+        devise: "TND",
+        payeLe: "2026-10-20",
+        reference: null,
+        justificatifPieceId: null,
+        eteint: false,
+        annulationAInscrire: null,
+      },
+    ]);
+    api.reglement.mockRejectedValue(panne());
+    monter();
+    await ouvrirLesReglements();
+    await relireApresLEchec(api.reglement);
+  });
+
+  it("les écritures en échec se relisent, au lieu d'ouvrir une saisie sur une pièce sans écriture", async () => {
+    api.ecritures.mockRejectedValue(panne());
+    monter();
+    await relireApresLEchec(api.ecritures);
+    expect(document.querySelector("#ecriture-du-cabinet")).toBeNull();
   });
 });
