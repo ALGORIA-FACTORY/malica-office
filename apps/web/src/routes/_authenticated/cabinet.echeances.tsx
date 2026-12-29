@@ -42,7 +42,7 @@ import {
   joursEntre,
   useEcheancesDuPortefeuille,
 } from "@/lib/echeances-du-portefeuille";
-import { dateEnChiffres } from "@/lib/lisible";
+import { dateEnChiffres, jourLocal } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 import type { Echeance } from "@malica/socle/ports/repositories";
 
@@ -71,6 +71,8 @@ export const Route = createFileRoute("/_authenticated/cabinet/echeances")({
 const RAISONS: Record<string, MessageKey> = {
   "fiche.absente": "cab.echeances.raison.fiche.absente",
   "fiche.incomplete": "cab.echeances.raison.fiche.incomplete",
+  "fiche.cloture_absente": "cab.echeances.raison.fiche.clotureAbsente",
+  "fiche.categorie_irpp_absente": "cab.echeances.raison.fiche.categorieAbsente",
   "pack.absent": "cab.echeances.raison.pack.absent",
 };
 const OU = "routes/_authenticated/cabinet.echeances";
@@ -108,7 +110,7 @@ function CabinetEcheances() {
   });
 
   const nomDe = (id: string) => noms.get(id) ?? "";
-  const today = new Date().toISOString().slice(0, 10);
+  const today = jourLocal(new Date());
   const jours = (iso: string) => joursEntre(today, iso);
   const dateCourte = (iso: string) =>
     new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit", timeZone: "UTC" }).format(
@@ -141,7 +143,7 @@ function CabinetEcheances() {
       touchees.has(e.id) ||
       e.status === "en_retard" ||
       e.tvaARevoir !== null ||
-      (e.dueDate >= today && (jours(e.dueDate) <= 7 || e.dueDate === prochaine)),
+      (e.status === "a_venir" && (jours(e.dueDate) <= 7 || e.dueDate === prochaine)),
   );
   const affichees = toutVoir ? rows : proches;
   const derniere = rows.at(-1)?.dueDate ?? null;
@@ -298,11 +300,6 @@ function CabinetEcheances() {
           {annonce}
         </p>
       ) : null}
-      {marquer.isError ? (
-        <p role="alert" className="cb-note" data-ton="ko">
-          {texteDeLErreur(marquer.error, OU, t("common.error"))}
-        </p>
-      ) : null}
 
       {chargement ? (
         <p className="cb-note">{t("common.loading")}</p>
@@ -361,7 +358,11 @@ function CabinetEcheances() {
               {ouverte.period ? ` · ${t("cab.echeances.periode", { period: ouverte.period })}` : ""}
             </>
           }
-          onFermer={() => setOuverte(null)}
+          refus={marquer.isError ? texteDeLErreur(marquer.error, OU, t("common.error")) : null}
+          onFermer={() => {
+            setOuverte(null);
+            marquer.reset();
+          }}
         >
           <dl className="cb-fiche-echeance">
             <div>
@@ -477,7 +478,7 @@ function CabinetEcheances() {
   );
 }
 
-/** La raison pour laquelle rien n'a été dérivé, dans la langue de la personne. */
+/** La raison pour laquelle rien, ou pas tout, n'a été dérivé, dans la langue de la personne. */
 function libelleDeLaRaison(raison: string | null, t: (k: MessageKey) => string): string {
   const cle = raison ? RAISONS[raison] : undefined;
   return cle ? t(cle) : "";

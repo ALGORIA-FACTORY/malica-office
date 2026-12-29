@@ -16,6 +16,7 @@ import { deviseDEssai } from "./devise-d-essai.ts";
 import { normaliserMontants } from "./normaliser-montants.ts";
 import {
   BIENS_IMMOBILISABLES_D_ESSAI,
+  MOTS_DE_SERVICE_D_ESSAI,
   DEVISE_D_ESSAI,
   EXCLUSIONS_DE_DEDUCTION_D_ESSAI,
   REGLES_DE_LECTURE_D_ESSAI,
@@ -53,6 +54,7 @@ const CONTEXTE: ContexteControle = {
   ],
   titres: TITRES_D_ESSAI,
   biensImmobilisables: BIENS_IMMOBILISABLES_D_ESSAI,
+  motsDeService: MOTS_DE_SERVICE_D_ESSAI,
   exclusionsDeDeduction: EXCLUSIONS_DE_DEDUCTION_D_ESSAI,
   immobilisation: null,
   avoirs: null,

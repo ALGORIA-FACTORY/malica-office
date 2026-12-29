@@ -130,6 +130,7 @@ export function inchangee(
         l.account_code.trim() === d.account_code.trim() &&
         l.libelle.trim() === d.libelle.trim() &&
         (l.tax_code ?? null) === (d.tax_code ?? null) &&
+        (l.motif_tva ?? null) === (d.motif_tva ?? null) &&
         memeMontant(l.debit, d.debit, decimales) &&
         memeMontant(l.credit, d.credit, decimales)
       );

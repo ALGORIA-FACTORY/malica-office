@@ -1989,9 +1989,11 @@ export const capture = {
     const devises = await lireLesDevises(db);
 
     const [{ rows: taux }, { rows: charges }, { rows: tiers }] = await Promise.all([
-      db.query(`select code, label, rate from ref_tva_rates_v where pack_version_id = $1`, [
-        packId,
-      ]),
+      db.query(
+        // Un code réservé à un côté dit un traitement : aucune pièce ne l'imprime.
+        `select code, label, rate from ref_tva_rates_v where pack_version_id = $1 and sens = 'tous'`,
+        [packId],
+      ),
       db.query(`select code, label from ref_fiscal_charges_v where pack_version_id = $1`, [packId]),
       // Les tiers déjà connus du dossier. Sans eux, l'œil relit « DREAM OPTIC »
       // comme un inconnu à chaque facture, alors qu'il porte un code auxiliaire
@@ -2720,6 +2722,7 @@ export const capture = {
         where t.pack_version_id = (select j.id from ref.jurisdiction_packs j
                                     where j.jurisdiction = $1 and j.effective_from <= $2::date
                                     order by j.effective_from desc limit 1)
+          and t.sens = 'tous'
           and t.valid_from <= $2::date and (t.valid_to is null or t.valid_to >= $2::date)
         order by t.code, t.valid_from desc`,
       [piece.jurisdiction, piece.jour, locale],

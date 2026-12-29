@@ -1073,7 +1073,6 @@ function useEcheancesDeLAccueil() {
     enabled: derivation.isFetched,
   });
   const ajd = jourLocal(new Date());
-  const aujourdhui = Date.parse(`${ajd}T00:00:00Z`);
   // Une ligne par jour : le jour et le nombre, pas la composition (22 novembre 2026).
   const prochaines = echeancesParJour(echeances.data ?? [], ajd, RANGEE);
   /*
@@ -1083,7 +1082,8 @@ function useEcheancesDeLAccueil() {
    */
   const enRetard = echeances.isSuccess
     ? echeancesParJour(
-        echeances.data.filter((e) => Date.parse(`${e.dueDate}T00:00:00Z`) < aujourdhui),
+        // Le retard se constate en base, à la dérivation : l'écran le lit.
+        echeances.data.filter((e) => e.status === "en_retard"),
         ajd,
         Number.POSITIVE_INFINITY,
       ).length

@@ -383,7 +383,8 @@ $$;
 create or replace function public.natures_des_achats(p_pieces uuid[])
 returns table (piece_id uuid, ordinal smallint, designation text, total_ht numeric,
                pack_version_id uuid, famille_code text, source text, origine text,
-               nature_libre text, pour_le_fournisseur boolean)
+               nature_libre text, pour_le_fournisseur boolean, bien jsonb, motif text,
+               en_lot boolean)
 language sql
 stable
 set search_path to ''
@@ -391,15 +392,17 @@ as $$
   with demandees as materialized (
     select distinct u.id from unnest(p_pieces) u (id)),
   articles as materialized (
-    select a.piece_id, a.ordinal, a.designation, a.total_ht, a.pack_version_id, a.famille_code
+    select a.piece_id, a.ordinal, a.designation, a.total_ht, a.pack_version_id, a.famille_code,
+           a.bien
       from public.piece_articles_v a where a.piece_id = any(p_pieces)),
   sans_article as materialized (
     select d.id from demandees d where not exists (select 1 from articles a where a.piece_id = d.id)),
   lues as (
-    select a.piece_id, a.ordinal, a.designation, a.total_ht, a.pack_version_id, a.famille_code
+    select a.piece_id, a.ordinal, a.designation, a.total_ht, a.pack_version_id, a.famille_code,
+           a.bien
       from articles a
     union all
-    select s.id, 0::smallint, null, null, k.pack_version_id, null
+    select s.id, 0::smallint, null, null, k.pack_version_id, null, null
       from sans_article s
       left join app.packs_des_pieces(array(select x.id from sans_article x)) k
              on k.piece_id = s.id),
@@ -410,37 +413,49 @@ as $$
     select r.pack_version_id, r.jour, app.famille_de_repli(r.pack_version_id, r.jour) as code
       from (select distinct d.pack_version_id, d.jour from datees d) r),
   lignes as materialized (
-    select l.piece_id, l.ordinal, l.designation, l.total_ht, l.pack_version_id, r.code as repli,
+    select l.piece_id, l.ordinal, l.designation, l.total_ht, l.pack_version_id, l.bien, r.code as repli,
            c.famille_code as choisie, c.origine, c.nature_libre, c.pour_le_fournisseur,
+           c.motif, c.en_lot,
            case when l.famille_code is distinct from r.code then l.famille_code end as reconnue
       from datees l
       left join replis r on r.pack_version_id is not distinct from l.pack_version_id
                         and r.jour is not distinct from l.jour
       left join lateral (
-        select fc.famille_code, fc.origine, fc.nature_libre, fc.pour_le_fournisseur
+        select fc.famille_code, fc.origine, fc.nature_libre, fc.pour_le_fournisseur,
+               fc.motif, fc.en_lot
           from capture.familles_choisies fc
          where fc.piece_id = l.piece_id and fc.ordinal in (0, l.ordinal)
          order by fc.decided_at desc limit 1) d on true
       -- Un choix défait (la famille de repli, sans un mot) ne retient plus rien.
       left join lateral (
-        select d.famille_code, d.origine, d.nature_libre, d.pour_le_fournisseur
+        select d.famille_code, d.origine, d.nature_libre, d.pour_le_fournisseur,
+               d.motif, d.en_lot
          where d.famille_code is distinct from r.code or d.nature_libre is not null) c on true),
+  -- Pour un bien, ce qu'une personne a retenu pour ce fournisseur passe avant ce que sa valeur
+  -- propose ; pour le reste, l'habitude ne parle que si aucune règle ne reconnaît la ligne.
   a_demander as materialized (
-    select l.piece_id, l.ordinal, l.designation, row_number() over () as rang
-      from lignes l where l.choisie is null and l.reconnue is null),
+    select l.piece_id, l.ordinal, l.designation, l.pack_version_id, l.bien,
+           row_number() over () as rang
+      from lignes l where l.choisie is null and (l.bien is not null or l.reconnue is null)),
   habitudes as materialized (
     select q.piece_id, q.ordinal, n.famille_code
       from app.natures_du_fournisseur(
              array(select x.piece_id from a_demander x order by x.rang),
              array(select x.designation from a_demander x order by x.rang), true) n
-      join a_demander q on q.rang = n.rang)
+      join a_demander q on q.rang = n.rang
+     -- Au-dessus du seuil, la charge exige son motif à chaque fois : elle ne s'hérite pas.
+     where not (coalesce((q.bien ->> 'auDessus')::boolean, false)
+                and exists (select 1 from ref.charge_familles f
+                             where f.pack_version_id = q.pack_version_id
+                               and f.code = n.famille_code and f.nature_d_un_bien = 'charge')))
   select l.piece_id, l.ordinal, l.designation, l.total_ht, l.pack_version_id,
-         coalesce(l.choisie, l.reconnue, h.famille_code, l.repli),
+         coalesce(l.choisie, h.famille_code, l.reconnue, l.repli),
          case when l.choisie is not null then 'personne'
-              when l.reconnue is not null then 'regle'
               when h.famille_code is not null then 'habitude'
+              when l.reconnue is not null then 'regle'
               else 'repli' end,
-         l.origine, l.nature_libre, coalesce(l.pour_le_fournisseur, false)
+         l.origine, l.nature_libre, coalesce(l.pour_le_fournisseur, false),
+         l.bien, l.motif, coalesce(l.en_lot, false)
     from lignes l
     left join habitudes h on h.piece_id = l.piece_id and h.ordinal = l.ordinal
    order by l.piece_id, l.ordinal
@@ -451,13 +466,13 @@ grant execute on function public.natures_des_achats(uuid[]) to authenticated;
 create or replace function public.natures_de_l_achat(p_piece uuid)
 returns table (ordinal smallint, designation text, total_ht numeric, pack_version_id uuid,
                famille_code text, source text, origine text, nature_libre text,
-               pour_le_fournisseur boolean)
+               pour_le_fournisseur boolean, bien jsonb, motif text, en_lot boolean)
 language sql
 stable
 set search_path to ''
 as $$
   select n.ordinal, n.designation, n.total_ht, n.pack_version_id, n.famille_code, n.source,
-         n.origine, n.nature_libre, n.pour_le_fournisseur
+         n.origine, n.nature_libre, n.pour_le_fournisseur, n.bien, n.motif, n.en_lot
     from public.natures_des_achats(array[p_piece]) n
 $$;
 

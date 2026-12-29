@@ -22,9 +22,11 @@ export type ReglementPropose = Extract<PropositionDeReglement, { ok: true }>;
 
 export interface SaisieDeRetenue {
   codes: string[];
-  base: string;
+  /** Rien tant que la personne n'a pas touché le champ : le montant proposé se montre. */
+  base: string | null;
   tva: string;
-  assietteIR: string;
+  /** Rien tant que la personne n'a pas touché le champ : le montant proposé se montre. */
+  assietteIR: string | null;
   convention: string;
   codeTva: string;
   justification: string;
@@ -39,9 +41,9 @@ export interface SaisieDeRetenue {
 
 export const SAISIE_DE_RETENUE_VIDE: SaisieDeRetenue = {
   codes: [],
-  base: "",
+  base: null,
   tva: "",
-  assietteIR: "",
+  assietteIR: null,
   convention: "",
   codeTva: "",
   justification: "",
@@ -73,7 +75,8 @@ export function RetenueDuReglement({
   onQualifier: (q: QualificationDeRetenue | undefined) => void;
 }) {
   const { t, locale } = useI18n();
-  const { codes, base, tva, assietteIR, convention, codeTva, justification } = saisie;
+  const { codes, tva, assietteIR, convention, codeTva, justification } = saisie;
+  const base = saisie.base ?? baseInitiale;
   const changer = (champs: Partial<SaisieDeRetenue>) => onSaisie({ ...saisie, ...champs });
   useEffect(() => {
     if (!lue || saisie.preremplie) return;
@@ -94,7 +97,7 @@ export function RetenueDuReglement({
   const deviseReglee = r.change?.devise ?? r.ecriture.devise;
   const lu = qualificationSaisie({
     codes,
-    base: base || baseInitiale,
+    base,
     tva,
     assietteIR,
     convention: choisis.some((x) => x.conventionnable) ? convention : "",
@@ -106,7 +109,7 @@ export function RetenueDuReglement({
   });
 
   // La base que le Socle propose avec la TVA due : le même calcul que le sien, montré avant.
-  let baseProposee = base || baseInitiale;
+  let baseProposee = base;
   if (tvaDue && !tauxDeTvaManque && lu.qualification) {
     try {
       const q = completerLaQualification(
@@ -236,7 +239,7 @@ export function RetenueDuReglement({
                 <input
                   inputMode="decimal"
                   className="mt-1 w-full border border-border bg-background p-2"
-                  value={base || montantASaisir(baseInitiale, locale)}
+                  value={saisie.base ?? montantASaisir(baseInitiale, locale)}
                   onChange={(e) => changer({ base: e.target.value })}
                 />
               </label>
@@ -248,7 +251,7 @@ export function RetenueDuReglement({
                   <input
                     inputMode="decimal"
                     className="mt-1 w-full border border-border bg-background p-2"
-                    value={assietteIR || montantASaisir(baseProposee, locale)}
+                    value={assietteIR ?? montantASaisir(baseProposee, locale)}
                     onChange={(e) => changer({ assietteIR: e.target.value })}
                   />
                   {tvaDue && !tauxDeTvaManque ? (
@@ -379,7 +382,8 @@ function qualificationSaisie(s: {
   codes: string[];
   base: string;
   tva: string;
-  assietteIR: string;
+  /** Rien : le montant proposé vaut. Vide : effacé, il manque. */
+  assietteIR: string | null;
   justification: string;
   /** Le taux d'une convention fiscale, en pour cent. */
   convention: string;
@@ -394,14 +398,14 @@ function qualificationSaisie(s: {
   const facultatif = (v: string) => (v.trim() ? saisieDecimale(v) : null);
   const baseReglee = avecRetenue ? saisieDecimale(s.base) : s.paye;
   const tvaReglee = facultatif(s.tva);
-  const assietteIR = facultatif(s.assietteIR);
+  const assietteIR = s.assietteIR === null ? null : saisieDecimale(s.assietteIR);
   const convention = facultatif(s.convention);
   const illisible =
     avecRetenue &&
     (baseReglee === null ||
       (s.convention.trim() !== "" && convention === null) ||
       (s.tva.trim() !== "" && tvaReglee === null) ||
-      (s.assietteIR.trim() !== "" && assietteIR === null));
+      (s.assietteIR !== null && assietteIR === null));
   const justification = s.justification.trim();
   const pret =
     !illisible &&

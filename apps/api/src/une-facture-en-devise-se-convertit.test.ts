@@ -51,6 +51,7 @@ import { REGLES_D_ECART } from "@malica/socle/engines/fx/convertir-l-extrait";
 import { tvaDesExtraits, type LigneDeLaTva } from "@malica/socle/engines/tva/des-extraits";
 import type {
   DeclarationTva,
+  DerogationDeCours,
   JournalDuJour,
   PieceAReevaluer,
   PropositionDePiece,
@@ -106,7 +107,12 @@ describe("une facture en devise se convertit", { skip: !BASE_CONFIGUREE }, () =>
     return sousIdentite(u.id, (db) => executerRpc(db, { depot, methode: nom, args }));
   };
   const pmeFait = (methode: string, ...args: unknown[]) => rpc(dirigeant, methode, ...args);
-  const cabinetFait = (methode: string, ...args: unknown[]) => rpc(expert, methode, ...args);
+  /** La comptabilité agit ; un cours qu'elle saisit se retape, comme l'écran le demande. */
+  const cabinetFait = (methode: string, ...args: unknown[]) => {
+    if (!methode.startsWith("office.saisirLeCours")) return rpc(expert, methode, ...args);
+    const [cible, taux, unite, derogation = null] = args;
+    return rpc(expert, methode, cible, taux, unite, derogation, taux);
+  };
 
   let n = 0;
   /**
@@ -242,6 +248,7 @@ describe("une facture en devise se convertit", { skip: !BASE_CONFIGUREE }, () =>
       versDevise: "TND",
       unite: 1,
       source,
+      tauxConfirme: c["taux"],
       ...c,
     });
   const transmisDe = async (id: string, jourDeLaPiece: string) => {
@@ -1211,9 +1218,15 @@ describe("une facture en devise se convertit", { skip: !BASE_CONFIGUREE }, () =>
 
   // --- La retenue d'un fournisseur étranger, et la clôture (25 décembre 2026) ---------------------
 
-  const payee = async (id: string, montantMineur: number | null, jour: string, cours: string) => {
+  const payee = async (
+    id: string,
+    montantMineur: number | null,
+    jour: string,
+    cours: string,
+    derogation: DerogationDeCours | null = null,
+  ) => {
     const paiement = await regler(id, montantMineur, jour);
-    await cabinetFait("office.saisirLeCoursDuReglement", paiement, cours, 1);
+    await cabinetFait("office.saisirLeCoursDuReglement", paiement, cours, 1, derogation);
     return paiement;
   };
   const proposerAvec = (paiement: string, q: Record<string, unknown>) =>
@@ -1258,7 +1271,11 @@ describe("une facture en devise se convertit", { skip: !BASE_CONFIGUREE }, () =>
 
   it("la retenue et la TVA d'un non-résident se convertissent au cours du règlement", async () => {
     const id = await auJournal("2026-10-08", "3.3000");
-    const paiement = await payee(id, 97_758, "2026-10-15", "3.4200");
+    // À plus de dix pour cent du dernier cours connu : la saisie dit pourquoi.
+    const paiement = await payee(id, 97_758, "2026-10-15", "3.4200", {
+      motif: "Cours de la banque",
+      portee: "dossier",
+    });
     const q = { codes: ["RAS_NON_RESIDENTS_GENERAL", "rs_tva_non_etabli"], codeTva: "TVA19" };
     const r = (await proposerAvec(paiement, q)) as ReglementOk;
     assert.equal(r.ok, true, JSON.stringify(r));

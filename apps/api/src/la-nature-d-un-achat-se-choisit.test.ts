@@ -224,6 +224,17 @@ describe("la nature d'un achat se choisit", { skip: !BASE_CONFIGUREE }, () => {
     assert.equal(compte(await proposition(await facture(INCONNUE))), "613");
   });
 
+  it("retenue pour le fournisseur, elle vaut aussi pour une facture lue sans article", async () => {
+    const premiere = await facture([]);
+    await s.fait("expert", "charges.classer", premiere, 0, "ENTRETIEN", {
+      pourLeFournisseur: true,
+    });
+    const suivante = await facture([]);
+    assert.equal((await natures("expert", suivante)).lignes[0]!.source, "habitude");
+    assert.equal(compte(await proposition(suivante)), "615");
+    assert.equal(await aChoisirDansLaFile(suivante), false, "elle arrive prête à valider");
+  });
+
   it("une personne étrangère au dossier ne choisit rien", async () => {
     const piece = await facture(INCONNUE);
     const autre = await monterUneSociete(`nature-autre-${Date.now()}`);

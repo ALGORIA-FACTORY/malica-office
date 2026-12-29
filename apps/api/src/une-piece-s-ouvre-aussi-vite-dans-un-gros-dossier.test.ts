@@ -67,7 +67,8 @@ describe("une pièce dans un gros dossier", { skip: !BASE_CONFIGUREE }, () => {
       await c.query(
         `insert into socle.ecritures
          select (jsonb_populate_record(null::socle.ecritures, to_jsonb(e) || jsonb_build_object(
-                   'id', ${id("ecriture")}, 'piece_id', ${id("piece")}))).*
+                   'id', ${id("ecriture")}, 'piece_id', ${id("piece")},
+                   'numero', e.numero + g))).*
            from socle.ecritures e, generate_series(1, $2::int) g where e.piece_id = $1::uuid`,
         [inscrite, ECRITURES],
       );

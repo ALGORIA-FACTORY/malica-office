@@ -18,12 +18,13 @@ import { CalendrierDesEcheances } from "@/components/malica/calendrier-des-echea
 import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { OrigineDEcheance } from "@/components/malica/origine-d-echeance";
 import { usePme } from "@/components/malica/pme-context";
-import { useI18n } from "@/i18n";
+import { useI18n, type MessageKey } from "@/i18n";
 import { regrouperParJour, tranchesDesEcheances } from "@/lib/echeances-par-jour";
 import { jourLocal } from "@/lib/lisible";
 import { societesMontrees } from "@/lib/mes-societes";
 import { office } from "@/verticals/malica-office/composition";
 import { useRevenir } from "@/hooks/use-revenir";
+import { jourLocal } from "@/lib/lisible";
 
 export const Route = createFileRoute("/_authenticated/pme/echeances")({
   staticData: { titre: "pme.nav.echeances" },
@@ -47,6 +48,14 @@ export const Route = createFileRoute("/_authenticated/pme/echeances")({
 
 const JOUR_MS = 86_400_000;
 const BORNE_SEMAINE = 7;
+/** Ce que la dérivation reproche à la fiche, et la phrase qui le dit. */
+const FICHE_A_COMPLETER: Record<string, MessageKey> = {
+  "fiche.absente": "pme.echeances.fiche.absente",
+  "fiche.incomplete": "pme.echeances.fiche.incomplete",
+  "fiche.cloture_absente": "pme.echeances.fiche.clotureAbsente",
+  "fiche.categorie_irpp_absente": "pme.echeances.fiche.categorieAbsente",
+};
+
 const OU = "routes/_authenticated/pme.echeances";
 
 /* ===========================================================================
@@ -318,15 +327,9 @@ function PmeEcheances() {
 
         <LectureEnEchec lectures={[preparation, echeances]} ou={OU} surface="societe" />
 
-        {raison === "fiche.absente" || raison === "fiche.incomplete" ? (
+        {raison && FICHE_A_COMPLETER[raison] ? (
           <div className="card">
-            <p>
-              {t(
-                raison === "fiche.absente"
-                  ? "pme.echeances.fiche.absente"
-                  : "pme.echeances.fiche.incomplete",
-              )}
-            </p>
+            <p>{t(FICHE_A_COMPLETER[raison])}</p>
             <div className="b">
               <button
                 type="button"

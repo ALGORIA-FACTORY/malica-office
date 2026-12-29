@@ -871,7 +871,7 @@ describe("la matrice des droits", { skip: !BASE_CONFIGUREE }, () => {
   const inventorier = (qui: Personne, article: string) =>
     sous(
       qui,
-      `select public.stocks_inventaire_constater($1, '2025', 0, 100, 100, $2, '2025-12-31')`,
+      `select public.stocks_inventaire_constater($1, '2025-12', 0, 100, 100, $2, '2025-12-31')`,
       [article, s.pack],
     );
   const modeDuDossier = (mode: "autonome" | "mandate") =>

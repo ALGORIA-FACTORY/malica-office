@@ -50,6 +50,7 @@ import { after, before, describe, it } from "node:test";
 import pg from "pg";
 
 import { fermerLePool } from "../db.ts";
+import { lireLesBiensImmobilisables } from "./analyse.ts";
 
 const BASE_CONFIGUREE = Boolean(process.env["DATABASE_URL"] && process.env["JWT_SECRET"]);
 
@@ -86,10 +87,6 @@ describe("la famille d'une désignation réelle", { skip: !BASE_CONFIGUREE }, ()
    * factures que le commanditaire a photographiées lui-même.
    */
   const ATTENDUES: Array<[string, string]> = [
-    ["Bureau opérateur 160x80 plateau mélaminé chêne", "PETIT_EQUIPEMENT"],
-    ["Fauteuil de direction cuir, mécanisme synchrone", "PETIT_EQUIPEMENT"],
-    ["Station d'accueil USB-C", "PETIT_EQUIPEMENT"],
-    ["DK-USBC Station d'accueil USB-C", "PETIT_EQUIPEMENT"],
     ["GAR-3A Extension de garantie 3 ans sur site", "ENTRETIEN"],
     ["Boite app 2 module", "FOURNITURES"],
     ["Cable souple 3*2.5 extra cable", "FOURNITURES"],
@@ -105,6 +102,29 @@ describe("la famille d'une désignation réelle", { skip: !BASE_CONFIGUREE }, ()
         `relevé « ${f.famille_code} » (${f.famille_source}) — le repli n'est pas un classement`,
       );
       assert.notEqual(f.famille_source, "fallback");
+    });
+  }
+
+  /*
+   * Un meuble, un appareil : le nom reconnaît le BIEN, et ne le classe plus. Sa valeur ou une
+   * personne dit s'il est gardé, revendu ou passé en charge.
+   */
+  const BIENS: Array<[string, string]> = [
+    ["Bureau opérateur 160x80 plateau mélaminé chêne", "MOBILIER"],
+    ["Fauteuil de direction cuir, mécanisme synchrone", "MOBILIER"],
+    ["Station d'accueil USB-C", "INFORMATIQUE"],
+    ["DK-USBC Station d'accueil USB-C", "INFORMATIQUE"],
+  ];
+
+  for (const [designation, attendue] of BIENS) {
+    it(`« ${designation} » est un bien (${attendue}), pas une charge`, async () => {
+      const client = await pool.connect();
+      const biens = await lireLesBiensImmobilisables(client, packId, "2026-10-01").finally(() =>
+        client.release(),
+      );
+      const reconnus = biens.filter((b) => new RegExp(b.motif, "iu").test(designation));
+      assert.deepEqual([...new Set(reconnus.map((b) => b.famille))], [attendue]);
+      assert.equal((await famille(designation)).famille_source, "fallback");
     });
   }
 

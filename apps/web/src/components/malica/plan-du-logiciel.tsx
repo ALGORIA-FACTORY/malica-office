@@ -26,6 +26,7 @@ import { ArrowRight, Check, Eye, FileUp } from "lucide-react";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { EmptyState } from "@/components/malica/office-ui";
 import { PasAPasDuLogiciel } from "@/components/malica/pas-a-pas-du-logiciel";
 import { ETAPES_EN_IMAGES } from "@/lib/etapes-du-guide";
@@ -209,12 +210,7 @@ export function PlanEtCodes({
   const exercice = (exercices.data ?? []).find((e) => !e.clos) ?? null;
 
   if (plan.isPending) return <p className="cb-note">{t("common.loading")}</p>;
-  if (plan.isError || !p)
-    return (
-      <p role="alert" className="cb-note" data-ton="ko">
-        {texteDeLErreur(plan.error, OU, t("common.error"))}
-      </p>
-    );
+  if (plan.isError || !p) return <LectureEnEchec lectures={[plan]} ou={OU} />;
 
   // Le plan d'un dossier, quand il est le même pour tous : il se règle dans Réglages.
   if (clientId !== null && p.mode === "un") {
@@ -418,6 +414,7 @@ export function PlanEtCodes({
               <Check className="h-3.5 w-3.5" aria-hidden />
               {t("cab.logiciel.codes.autoTraduits")}
             </span>
+            <CodesNonLus referentielId={ref.id} />
             {aChoisir.map((c) => (
               <div key={`${c.nature}:${c.code}`} className="cb-code-a-choisir">
                 <span>
@@ -503,7 +500,11 @@ export function PlanEtCodes({
               </Etape>
             );
           if (d.cle === "logiciel")
-            return <Etape key={d.cle} {...commun} options={optionsDuLogiciel} />;
+            return (
+              <Etape key={d.cle} {...commun} options={optionsDuLogiciel}>
+                <LectureEnEchec lectures={[logiciels]} ou={OU} />
+              </Etape>
+            );
           if (d.cle === "depuis")
             return (
               <Etape
@@ -540,6 +541,7 @@ export function PlanEtCodes({
                   </>
                 }
               >
+                <LectureEnEchec lectures={[exercices]} ou={OU} />
                 {autreDate ? (
                   <div className="cb-biblio-outils">
                     <label className="cb-logiciel-effet">
@@ -646,6 +648,7 @@ export function CodesDuPlan({ cabinetId }: { cabinetId: string }) {
   const parametre = (acces.data?.droits ?? []).includes("cabinet.parametrer");
   const plan = usePlanDuLogiciel(cabinetId, null);
   const [dit, setDit] = useState<{ ok: boolean; texte: string } | null>(null);
+  if (plan.isError) return <LectureEnEchec lectures={[plan]} ou={OU} />;
   if (!plan.data?.referentiel) return null;
   return (
     <>
@@ -833,6 +836,7 @@ function TableDesCodes({
           </button>
         </div>
       </div>
+      <CodesNonLus referentielId={referentiel.id} />
       {montres.length === 0 ? (
         <EmptyState>{t("cab.logiciel.codes.vide")}</EmptyState>
       ) : (
@@ -885,6 +889,22 @@ function TableDesCodes({
   );
 }
 
+/** Les codes d'une nature dans le plan importé ; `lire` à faux suit la lecture sans la lancer. */
+function useCodesDuLogiciel(referentielId: string, nature: CodeTraduit["nature"], lire: boolean) {
+  return useQuery({
+    queryKey: ["cab-codes-du-logiciel", referentielId, nature],
+    queryFn: () => office().exports.codesDuLogiciel(referentielId, nature),
+    enabled: lire,
+  });
+}
+
+/** Les listes de codes qui n'ont pas pu se lire, dites une fois au-dessus des lignes. */
+function CodesNonLus({ referentielId }: { referentielId: string }) {
+  const comptes = useCodesDuLogiciel(referentielId, "compte", false);
+  const journaux = useCodesDuLogiciel(referentielId, "journal", false);
+  return <LectureEnEchec lectures={[comptes, journaux]} ou={OU} />;
+}
+
 /**
  * La liste où l'on choisit : les candidats de la base d'abord ; sans candidat, tous les codes
  * de cette nature dans le plan importé.
@@ -905,11 +925,11 @@ function ChoixDuCode({
 }) {
   const { t } = useI18n();
   const [ouvert, setOuvert] = useState(toujoursTous);
-  const tous = useQuery({
-    queryKey: ["cab-codes-du-logiciel", referentielId, code.nature],
-    queryFn: () => office().exports.codesDuLogiciel(referentielId, code.nature),
-    enabled: ouvert || code.candidats.length === 0,
-  });
+  const tous = useCodesDuLogiciel(
+    referentielId,
+    code.nature,
+    ouvert || code.candidats.length === 0,
+  );
   const options =
     code.candidats.length > 0 && !ouvert
       ? code.candidats
