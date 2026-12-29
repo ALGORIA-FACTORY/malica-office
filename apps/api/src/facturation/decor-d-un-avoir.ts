@@ -51,6 +51,35 @@ export async function enTour<T>(
   }
 }
 
+/** Ce que la porte de l'avoir rend. */
+export interface AvoirRendu {
+  avoir_id: string;
+  numero: string;
+  montant_ht: number;
+  montant_tva: number;
+  montant_ttc: number;
+}
+
+/** Un avoir par la porte de la tour ; `montantHt` absent : tout ce qui reste. */
+export const unAvoir = (
+  db: pg.PoolClient,
+  operateur: string,
+  facture: string,
+  raison: string,
+  montantHt: number | null = null,
+): Promise<AvoirRendu> =>
+  enTour(
+    db,
+    operateur,
+    async () =>
+      (
+        await db.query<{ r: AvoirRendu }>(
+          "select plateforme.avoir_emettre($1, $2, $3::numeric) as r",
+          [facture, raison, montantHt],
+        )
+      ).rows[0]!.r,
+  );
+
 /** Le code SQLSTATE et le message d'un refus, ou `null` si la requête a réussi (annulée). */
 export async function refus(
   db: pg.PoolClient,

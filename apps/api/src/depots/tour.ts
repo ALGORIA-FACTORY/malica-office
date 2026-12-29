@@ -888,7 +888,8 @@ export const tour = {
   /** L'argent reçu et pas encore imputé, licence par licence (le solde créditeur). */
   async soldesCrediteurs(db: Requete) {
     const { rows } = await db.query(
-      `select licence_id, cabinet_id, societe, titulaire, solde::text, devise, doubles, depuis
+      `select licence_id, cabinet_id, societe, titulaire, solde::text, devise, doubles, depuis,
+              avoirs
          from plateforme.soldes_crediteurs()`,
     );
     return rows;

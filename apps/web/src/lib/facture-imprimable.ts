@@ -72,6 +72,7 @@ const MOYEN: Record<string, MessageKey> = {
   virement: "facture.pdf.moyen.virement",
   cheque: "facture.pdf.moyen.cheque",
   especes: "facture.pdf.moyen.especes",
+  compensation: "facture.pdf.moyen.compensation",
   autre: "facture.pdf.moyen.autre",
 };
 

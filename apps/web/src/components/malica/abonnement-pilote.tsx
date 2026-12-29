@@ -30,7 +30,14 @@ import {
   useCatalogueDesOffres,
 } from "@/hooks/use-offres";
 import { useI18n, type MessageKey } from "@/i18n";
-import { dateEnLettres, isoleEnLtr, montant, montantEtDevise, quantite } from "@/lib/lisible";
+import {
+  dateEnLettres,
+  isoleEnLtr,
+  jourOuInstant,
+  montant,
+  montantEtDevise,
+  quantite,
+} from "@/lib/lisible";
 import {
   compterLesFactures,
   estAPayer,
@@ -1605,6 +1612,7 @@ export function ARegler() {
  *
  * Rangées (le CEO, 6 décembre 2026) : la plus récente devant, par année (avec son total TTC)
  * puis par mois ; deux rangées de pilules filtrent le paiement et la lecture (`lib/mes-factures`).
+ * Un avoir a sa carte, négative, qui dit la facture qu'il corrige ; le total de l'année est net.
  * Chaque carte : la miniature, l'offre ou l'objet, la pastille d'état, le montant TTC, le
  * numéro, puis « Lecture » et « PDF » — et « Payer » tant qu'il reste dû.
  */
@@ -1667,6 +1675,11 @@ export function MesFactures() {
             montant: montant(solde.data.solde, locale),
             devise: solde.data.devise ?? "",
           })}
+          {solde.data.avoirs.length > 0
+            ? ` ${t("pme.reglages.factures.solde.avoirs", {
+                numeros: solde.data.avoirs.map(isoleEnLtr).join(", "),
+              })}`
+            : ""}
         </p>
       ) : null}
       {toutes.length > 0 ? (
@@ -1753,13 +1766,36 @@ export function MesFactures() {
                         {f.offre_code || f.objet ? (
                           <b>{f.offre_code ? libelleDOffre(catalogue, f.offre_code) : f.objet}</b>
                         ) : null}
-                        <span className="pastille" data-ton={TON_DE_L_ETAT[f.etat]}>
-                          {t(ETAT_DE_FACTURE[f.etat])}
+                        <span
+                          className="pastille"
+                          data-ton={f.etat ? TON_DE_L_ETAT[f.etat] : "neutre"}
+                        >
+                          {t(f.etat ? ETAT_DE_FACTURE[f.etat] : "pme.reglages.factures.etat.avoir")}
                         </span>
                         <span className="mt gros" dir="ltr">
                           {montantEtDevise(montant(f.montant_ttc, locale), f.devise)}
                         </span>
                         <span className="no">{f.numero}</span>
+                        {f.origine_numero && f.origine_le ? (
+                          <span data-corrige>
+                            {t("pme.reglages.factures.corrige", {
+                              numero: isoleEnLtr(f.origine_numero),
+                              date: jourOuInstant(f.origine_le, locale, {
+                                day: "2-digit",
+                                month: "2-digit",
+                                year: "numeric",
+                              }),
+                              motif: f.motif ?? "",
+                            })}
+                          </span>
+                        ) : null}
+                        {f.avoirs.length > 0 ? (
+                          <span data-corrigee-par>
+                            {t("pme.reglages.factures.corrigee_par", {
+                              numeros: f.avoirs.map(isoleEnLtr).join(", "),
+                            })}
+                          </span>
+                        ) : null}
                       </span>
                       <span className="acts">
                         {due ? (

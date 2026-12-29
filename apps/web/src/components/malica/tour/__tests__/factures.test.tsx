@@ -270,11 +270,12 @@ describe("Tour › Soldes créditeurs", () => {
         devise: "TND",
         doubles: 1,
         depuis: "2026-11-25T10:00:00.000Z",
+        avoirs: ["AV-9"],
       },
     ]);
     monter(LesSoldesCrediteurs);
     expect(await screen.findByText("Atelier d'essai")).toBeTruthy();
-    expect(screen.getByText(/tour\.soldes\.doubles/)).toBeTruthy();
+    expect(screen.getByText(/tour\.soldes\.doubles/).textContent).toContain("AV-9");
 
     // Un solde que rien n'attend se rembourse : la référence et le motif, puis il s'inscrit.
     tour.rembourserSolde.mockResolvedValue({ montant: "6.950", devise: "TND" });

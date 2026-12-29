@@ -66,6 +66,13 @@ describe("ce qu'une notification dit, et ce qu'elle demande", () => {
     expect(seMontreIci(kind, true)).toBe(!kind.startsWith("abonnement."));
   });
 
+  it.each(["paiement.rembourse"])("%s a sa phrase et mène à l'abonnement", (kind) => {
+    expect(cleDuGenre(kind)).not.toBe("cab.notif.kind.autre");
+    expect(cleDuGenre(`${kind}.cabinet`)).toBe(cleDuGenre(kind));
+    expect(gesteDeLaQuestion(kind)).toBe("abonnement");
+    expect(seMontreIci(kind, true)).toBe(false);
+  });
+
   it("un changement de tarif, annoncé aussi aux sociétés, a sa phrase", () => {
     expect(cleDuGenre("grille.changement")).not.toBe("cab.notif.kind.autre");
   });

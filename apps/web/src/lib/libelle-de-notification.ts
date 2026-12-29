@@ -61,6 +61,9 @@ const GENRES: Record<string, MessageKey> = {
   "facture.recharge.pme": "notif.kind.facture.recharge.pme",
   "paiement.recu": "notif.kind.paiement.recu",
   "paiement.recu.cabinet": "notif.kind.paiement.recu",
+  // L'argent rendu se dit à celui qui le reçoit.
+  "paiement.rembourse": "notif.kind.paiement.rembourse",
+  "paiement.rembourse.cabinet": "notif.kind.paiement.rembourse",
   // Une descente programmée que l'échéance refuse se dit (revue du 24 novembre 2026, T6).
   "abonnement.descente_refusee": "notif.kind.abonnement.descente_refusee",
   // L'essai gratuit : sa fin proche, et sa fin (25 novembre 2026).
@@ -241,6 +244,7 @@ const DE_L_ABONNEMENT: ReadonlySet<string> = new Set([
   "facture.reglee.pme",
   "facture.recharge.pme",
   "paiement.recu",
+  "paiement.rembourse",
   "abonnement.descente_refusee",
   "essai.fin_proche",
   "essai.termine",

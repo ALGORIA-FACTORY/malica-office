@@ -32,7 +32,7 @@ import type {
 } from "@malica/socle/ports/repositories";
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
 
-import { ALERTE, BOUTON, CARTE, CHAMP, SECONDAIRE, TEXTE, TITRE, useRetour } from "./commun";
+import { ALERTE, BOUTON, CARTE, CHAMP, SECONDAIRE, TEXTE, TITRE, ltr, useRetour } from "./commun";
 
 const VIDE: SaisieDesFactures = {
   serie: "",
@@ -513,13 +513,14 @@ export function LesFacturesEmises() {
 
 /**
  * L'argent qui attend : reçu, pas encore imputé à une facture (un acompte d'avant D7, un
- * paiement plus grand que sa facture, un lien payé deux fois). Il s'applique de lui-même à
+ * paiement plus grand que sa facture, un lien payé deux fois, une facture payée puis corrigée par
+ * un avoir). Il s'applique de lui-même à
  * la facture suivante de la licence ; la tour le voit, et le rembourse au besoin (lot B).
  */
 export function LesSoldesCrediteurs() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const soldes = useQuery({
     queryKey: ["tour-soldes-crediteurs"],
     queryFn: () => office().tour.soldesCrediteurs(),
@@ -562,6 +563,9 @@ export function LesSoldesCrediteurs() {
                     {[
                       l.titulaire,
                       l.doubles > 0 ? t("tour.soldes.doubles", { count: l.doubles }) : "",
+                      l.avoirs.length > 0
+                        ? t("tour.soldes.avoirs", { numeros: l.avoirs.map(ltr).join(", ") })
+                        : "",
                       l.depuis
                         ? t("tour.soldes.depuis", {
                             date: jourOuInstant(l.depuis, locale, {
@@ -622,7 +626,7 @@ export function LesSoldesCrediteurs() {
         })}
       </ul>
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role} aria-live="polite">
           {retour}
         </p>
       ) : null}
@@ -638,7 +642,7 @@ export function LesSoldesCrediteurs() {
 export function LesRelevesAEncaisser() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const releves = useQuery({
     queryKey: ["tour-releves"],
     queryFn: () => office().tour.relevesAEncaisser(),
@@ -759,7 +763,7 @@ export function LesRelevesAEncaisser() {
         })}
       </ul>
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role} aria-live="polite">
           {retour}
         </p>
       ) : null}

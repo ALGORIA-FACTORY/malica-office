@@ -20,6 +20,7 @@ import type {
   DetailDuPaiement,
   ReglementAPayer,
   EtatDeFacture,
+  MonSolde,
   PayeurDuPaiement,
   PlaceComptable,
 } from "@malica/socle/ports/repositories";
@@ -833,11 +834,11 @@ export const facturation = {
   },
 
   /**
-   * Le solde créditeur de l'appelant : l'argent d'un second paiement, gardé pour la période
+   * Le solde créditeur de l'appelant : l'argent d'un second paiement ou d'un avoir, gardé pour la période
    * suivante (elle naît réglée par lui) ou rendu par la tour. `null` quand il n'y en a pas.
    */
   async monSolde(db: Requete) {
-    const { rows } = await db.query<{ r: unknown }>(`select public.mon_solde() as r`);
+    const { rows } = await db.query<{ r: MonSolde | null }>(`select public.mon_solde() as r`);
     return rows[0]?.r ?? null;
   },
 
@@ -950,13 +951,15 @@ export const facturation = {
    * (`facturation.encours_v`), sans rien recalculer. Et, pour les envoyer à la
    * lecture comme une charge : la société facturée, la clé de la pièce qu'elles
    * deviennent, et cette pièce si elle est déjà née ; l'offre et l'objet qui
-   * titrent sa carte (20261231660100).
+   * titrent sa carte (20261231660100). Un avoir s'y lit aussi, négatif, avec la facture qu'il
+   * corrige et son motif ; une facture dit les avoirs qui la corrigent.
    */
   async mesFactures(db: Requete) {
     const { rows } = await db.query(
       `select facture_id, numero, periode::text, emise_le::text, echeance_le::text,
               montant_ttc::text, reste_du::text, devise, etat,
-              societe_id, cle_de_lecture, piece_id, offre_code, objet
+              societe_id, cle_de_lecture, piece_id, offre_code, objet,
+              avoir_de, origine_numero, origine_le::text, motif, avoirs
          from public.mes_factures()`,
     );
     return rows;

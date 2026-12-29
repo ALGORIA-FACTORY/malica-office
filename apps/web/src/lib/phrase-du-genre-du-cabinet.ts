@@ -55,6 +55,8 @@ export const PHRASE_DU_GENRE_DU_CABINET: Record<string, MessageKey> = {
   "abonnement.resilie.cabinet": "cab.notif.kind.abonnement.resilie",
   "paiement.retenue_a_verifier": "cab.notif.kind.paiement.retenue_a_verifier",
   "facture.emise": "cab.notif.kind.facture.emise",
+  // L'argent rendu au cabinet : la même phrase que chez la société.
+  "paiement.rembourse.cabinet": "notif.kind.paiement.rembourse",
   // Le circuit siège → propriétaire : le cabinet est l'auteur ou le siège.
   "piece.recue_du_siege": "cab.notif.kind.piece.recue_du_siege",
   "piece.retournee_par_le_proprietaire": "cab.notif.kind.piece.retournee_par_le_proprietaire",
