@@ -190,6 +190,26 @@ describe("la revue d'une pièce suit sa chemise", { skip: !BASE_CONFIGUREE }, ()
     ]);
   });
 
+  it("les frais d'un relevé ne comptent pas la TVA payée à la recette des finances", async () => {
+    const piece = await deposer("releve_bancaire");
+    const operation = (rang: number, libelle: string, debit: string) => [
+      { champ: "ligne_date_operation", rang, valeur: "2026-04-09" },
+      { champ: "ligne_libelle", rang, valeur: libelle },
+      { champ: "ligne_debit", rang, valeur: debit },
+      { champ: "ligne_credit", rang, valeur: null },
+    ];
+    await corriger(piece, [
+      ...operation(1, "COMMISSION DE TENUE DE COMPTE", "5,000"),
+      ...operation(2, "TVA MARS 2026 RECETTE DES FINANCES", "12450,000"),
+    ]);
+    const frais = (await vue(piece)).groupes.find((g) => g.code === "frais");
+    assert.deepEqual(
+      [...new Set(frais?.valeurs.map((v) => Number(v.valeur)))],
+      [5],
+      "seule la commission est un frais",
+    );
+  });
+
   it("une pièce sans écriture proposée se dit à classer ; une facture garde ses règles", async () => {
     assert.equal((await dansLaFile(await deposer("statuts"))).revue, "a_classer");
     assert.equal((await dansLaFile(await deposer("facture_achat"))).revue ?? null, null);

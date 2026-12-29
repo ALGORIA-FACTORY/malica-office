@@ -43,6 +43,7 @@ const RELEVE = {
   loyerSuivant: ["2026-10-18", "PRLV IMMOBILIERE NORVALINE 11/2026", "-900.000"],
   general: ["2026-10-17", "VIR RECU", "500.000"],
   effets: ["2026-10-21", "COMMISSION SUR EFFETS REMIS", "-9.000"],
+  tvaDuMois: ["2026-10-16", "TVA SEPTEMBRE 2026 RECETTE DES FINANCES", "-12450.000"],
   coffre: ["2026-10-20", "FRAIS LOCATION COFFRE", "-60.000"],
 } as const;
 type Cle = keyof typeof RELEVE;
@@ -170,6 +171,22 @@ describe("une ligne du relevé s'écrit et se lettre", { skip: !BASE_CONFIGUREE 
     assert.deepEqual(
       (await lire("pret"))!.nature!.lignes.map((l) => l.debit),
       ["", "", ""],
+    );
+  });
+
+  it("la TVA payée à la recette des finances n'est pas une TVA sur commissions", async () => {
+    const familles = (await s.fait("expert", "banque.familles", "fr")) as FamilleBancaire[];
+    const familleDe = async (cle: Cle) => {
+      const code = (await lire(cle))!.nature?.code;
+      return familles.find((f) => f.axe === "motif" && f.choix.some((c) => c.code === code))?.code;
+    };
+    assert.equal(await familleDe("tvaSeule"), await familleDe("frais"));
+    assert.notEqual(await familleDe("tvaDuMois"), await familleDe("frais"));
+    const e = await lire("tvaDuMois");
+    assert.equal(
+      e!.nature?.lignes.some((l) => l.account_code === e!.compteDeTva) ?? false,
+      false,
+      "la TVA due à l'État ne se porte pas en TVA déductible",
     );
   });
 
