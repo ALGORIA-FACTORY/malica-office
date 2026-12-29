@@ -16,6 +16,8 @@ import { after, describe, it } from "node:test";
 import pg from "pg";
 import { matriculeDEssai, ADRESSE_D_ESSAI } from "../matricule-d-essai.ts";
 import { personnesDEssai } from "../personne-d-essai.ts";
+import { auJourDeLaPlateforme } from "./decor-d-avance.ts";
+import { due, passerLe, plus } from "./decor-des-avantages.ts";
 import { laTour } from "./decor-des-silences.ts";
 import {
   decor,
@@ -291,6 +293,39 @@ describe("l'abonnement annuel", { skip: !ADMIN }, () => {
         enCours === null || signalees.length > 0,
         `l'année court toujours jusqu'au ${enCours?.au}, et rien n'attend la tour`,
       );
+    });
+  });
+
+  it("avant la fin de l'année payée, son titulaire est prévenu", async () => {
+    await aBlanc(async (db) => {
+      const { d } = await uneAnneePayee(db);
+      const { rows } = await db.query<{ terme: string }>(
+        `select max(au_exclu)::text as terme from facturation.periodes_payees
+          where licence_id = $1 and annuelle`,
+        [d.licence],
+      );
+      const terme = rows[0]!.terme;
+      const avis = async () =>
+        (
+          await db.query<{ code: string }>(
+            "select code from notif.envois where destinataire = $1 order by cree_le, id",
+            [d.titulaire],
+          )
+        ).rows.map((r) => r.code);
+      const dejaLus = (await avis()).length;
+      // Les deux passages de l'API qui préviennent, chaque jour du dernier trimestre.
+      for (let j = 90; j > 0; j--) {
+        const jour = await plus(db, terme, `-${j} days`);
+        await passerLe(db, jour);
+        await auJourDeLaPlateforme(db, jour, () =>
+          db.query("select notif.prevenir_les_abonnements()"),
+        );
+      }
+      assert.equal(await due(db, d.licence), null, "rien n'est dû avant le terme");
+      const avantLeTerme = (await avis()).slice(dejaLus);
+      await passerLe(db, terme);
+      assert.equal((await due(db, d.licence))?.du, terme, "au terme, le mois se demande");
+      assert.notDeepEqual(avantLeTerme, [], "aucun avis dans les 90 jours avant le terme");
     });
   });
 
