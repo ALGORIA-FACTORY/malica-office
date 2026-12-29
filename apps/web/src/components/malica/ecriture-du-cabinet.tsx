@@ -357,18 +357,18 @@ export function EcritureDuCabinet({
                 ? t("cab.ecriture.date.manque")
                 : !saisie.libelle.trim()
                   ? t("cab.ecriture.libelle.manque")
-                  : aControler && !controlee
-                    ? t("refus.ecriture.piece_non_controlee")
-                    : typeAEtablir && !type
-                      ? t("refus.inscription.type_inconnu")
-                      : compteAChoisir
-                        ? t(
-                            reserveDeNature?.code === "nature_de_vente"
-                              ? "refus.ecriture.nature_de_vente_a_choisir"
-                              : "refus.ecriture.nature_a_choisir",
-                          )
-                        : controle.defaut
-                          ? t(`refus.ecriture.${controle.defaut}`)
+                  : typeAEtablir && !type
+                    ? t("refus.inscription.type_inconnu")
+                    : compteAChoisir
+                      ? t(
+                          reserveDeNature?.code === "nature_de_vente"
+                            ? "refus.ecriture.nature_de_vente_a_choisir"
+                            : "refus.ecriture.nature_a_choisir",
+                        )
+                      : controle.defaut
+                        ? t(`refus.ecriture.${controle.defaut}`)
+                        : aControler && !controlee
+                          ? t("cab.file.alerte.non_controlee")
                           : null;
 
   /*
@@ -1145,7 +1145,14 @@ export function EcritureDuCabinet({
             totalCredit={controle?.totalCredit ?? ""}
             etat={{
               id: RAISON_DU_BOUTON,
-              ton: manque === null ? "ok" : compteAChoisir ? "am" : vierge ? "nu" : "ko",
+              ton:
+                manque === null
+                  ? "ok"
+                  : compteAChoisir || (aControler && !controlee && !controle?.defaut)
+                    ? "am"
+                    : vierge
+                      ? "nu"
+                      : "ko",
               texte: manque ?? t("cab.ecriture.debit_egal_credit"),
             }}
           />
@@ -1194,15 +1201,20 @@ export function EcritureDuCabinet({
       )}
 
       {aControler && !libreFermee ? (
-        <label className="flex min-h-[40px] items-center gap-2 text-[13px] font-semibold">
-          <input
-            type="checkbox"
-            checked={controlee}
-            disabled={inscrire.isPending || tampon}
-            onChange={(e) => setControlee(e.target.checked)}
-          />
-          {t("cab.ecriture.controlee")}
-        </label>
+        <div className="grid gap-1">
+          <p className="text-[12.5px] text-muted-foreground">
+            {t("refus.ecriture.piece_non_controlee")}
+          </p>
+          <label className="flex min-h-[40px] items-center gap-2 text-[13px] font-semibold">
+            <input
+              type="checkbox"
+              checked={controlee}
+              disabled={inscrire.isPending || tampon}
+              onChange={(e) => setControlee(e.target.checked)}
+            />
+            {t("cab.ecriture.controlee")}
+          </label>
+        </div>
       ) : null}
 
       {/*
