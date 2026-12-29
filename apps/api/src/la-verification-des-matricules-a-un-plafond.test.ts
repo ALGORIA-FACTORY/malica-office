@@ -2,7 +2,7 @@
  * La vérification des matricules a un plafond par cabinet et par jour, et ne dit pas le nom d'une
  * société qui n'est pas sa cliente.
  *
- *   - les deux portes (à la frappe, par liste) partagent le compteur ;
+ *   - les portes (à la frappe, par liste, proposer un mandat, ouvrir un dossier) partagent le compteur ;
  *   - un matricule mal formé, un client du cabinet ou un matricule revu le même jour ne comptent pas ;
  *   - l'appel qui dépasserait un plafond est refusé en entier, avant toute réponse ;
  *   - la tour voit le dépassement et le règle par une décision datée.
@@ -149,6 +149,78 @@ describe("la vérification des matricules a un plafond", { skip: !BASE_CONFIGURE
     assert.equal((await comptes()).total, avant.total + 2);
     await examiner(autre);
     assert.equal((await comptes()).total, avant.total + 3);
+  });
+
+  const proposer = (mf: string) =>
+    sousIdentite(expert.id, (db) => identite.proposerMandat(db, cabinet, mf));
+  const ouvrir = (mf: string, u = expert) =>
+    sousIdentite(u.id, async (db) => {
+      const ouvert = await identite.ouvrirDossier(db, {
+        cabinetTenantId: cabinet,
+        name: `Ouverte ${marque}`,
+        legalId: mf,
+        adresse: null,
+      });
+      organisationsCreees.push(ouvert.id);
+      return ouvert;
+    });
+
+  it("proposer un mandat ne nomme la société qu'une fois cliente", async () => {
+    const mf = await inscrite("Société sollicitée");
+    const proposition = await proposer(mf.toLowerCase());
+    assert.deepEqual(
+      [proposition.status, proposition.deja, proposition.pmeName],
+      ["propose", false, ""],
+    );
+    assert.equal((await proposer(mf)).pmeName, "", "redemandée, toujours pas cliente");
+    // Et le cabinet ne lit rien d'elle tant qu'elle n'a pas répondu.
+    const lue = () =>
+      sousIdentite(expert.id, async (db) => {
+        const { rows } = await db.query("select name from identity.organizations where id = $1", [
+          proposition.pmeTenantId,
+        ]);
+        return rows.length;
+      });
+    assert.equal(await lue(), 0);
+    await admin.query("update identity.engagements set status = 'actif' where id = $1", [
+      proposition.id,
+    ]);
+    assert.equal((await proposer(mf)).pmeName, `Société sollicitée ${marque}`);
+  });
+
+  it("vérifier puis proposer ou ouvrir coûte un ; un refus de ces portes compte aussi", async () => {
+    const avant = await comptes();
+    const [connue, libre] = [await inscrite("Suivie"), matriculeDEssai()];
+    await examiner(connue);
+    await proposer(connue);
+    await examiner(libre);
+    await ouvrir(libre);
+    assert.deepEqual(await comptes(), {
+      total: avant.total + 2,
+      decouvertes: avant.decouvertes + 1,
+    });
+    // Sans vérification préalable : la réponse apprend la même chose, donc elle compte.
+    const [tierce, inconnue] = [await inscrite("Tierce"), matriculeDEssai()];
+    await assert.rejects(ouvrir(tierce), /refus\.dossier\.matricule_existant$/);
+    await assert.rejects(proposer(inconnue), /refus\.mandat\.pme_inconnue$/);
+    await assert.rejects(ouvrir("123"), /refus\.identifiant/);
+    await assert.rejects(ouvrir(matriculeDEssai(), dirigeant), /refus\.reserve\.expert$/);
+    assert.deepEqual(await comptes(), {
+      total: avant.total + 4,
+      decouvertes: avant.decouvertes + 2,
+    });
+  });
+
+  it("au-delà du plafond, ces portes ne disent plus rien", async () => {
+    const { total, decouvertes } = await comptes();
+    const [une, autre] = [await inscrite("Une"), await inscrite("Autre")];
+    await regler(total + 100, decouvertes + 1);
+    await assert.rejects(ouvrir(une), /refus\.dossier\.matricule_existant$/);
+    await assert.rejects(ouvrir(autre), PLAFOND);
+    await assert.rejects(proposer(autre), PLAFOND);
+    assert.equal((await proposer(une)).status, "propose", "celle déjà comptée se propose encore");
+    assert.equal((await aTraiter()).length, 1, "la tour le voit");
+    await regler(null, null);
   });
 
   it("le compteur ne garde ni le matricule ni le nom", async () => {
