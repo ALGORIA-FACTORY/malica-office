@@ -30,6 +30,7 @@ import { achatsANatureInconnue } from "../scan/proposition.ts";
 import { dec } from "./decimal.ts";
 import { etatDeLaGrille, versEtatDeLaGrille } from "./etat-de-la-grille.ts";
 import { retenirPourLaFile } from "./fenetre-de-la-file.ts";
+import { refusMetier } from "./refus-metier.ts";
 import { COLONNES_DU_SUIVI, EST_JOINTE, statutAuCabinet, versSuivi } from "./suivi.ts";
 
 /** Chaque statut compte, même à zéro : un client sans pièce doit s'afficher. */
@@ -679,7 +680,7 @@ export const supervision = {
    */
   async indicateurs(db: Requete, cabinetTenantId: string, fenetre: number) {
     if (!FENETRES_DES_INDICATEURS.includes(fenetre as FenetreDesIndicateurs)) {
-      throw new Error("refus.saisie.mal_formee");
+      throw refusMetier("refus.saisie.mal_formee");
     }
     const pas = fenetre === 365 ? "month" : "day";
     const debut =

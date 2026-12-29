@@ -73,6 +73,10 @@ export const fr = {
     "Trop d'essais. Par sécurité, l'accès est suspendu : réessayez dans {delai}.",
   "auth.error.tooMany.sansDelai":
     "Trop d'essais. Par sécurité, l'accès est suspendu : réessayez un peu plus tard.",
+  "refus.connexion.trop_d_essais":
+    "Trop d'essais. Réessayez dans {duree}, ou réinitialisez votre mot de passe.",
+  "refus.connexion.reinitialiser":
+    "Pour protéger ce compte, réinitialisez le mot de passe par courriel.",
   "auth.error.passwordTooShort": "Le mot de passe doit compter au moins {n} caractères.",
   "auth.password.remaining#one": "Encore {count} caractère.",
   "auth.password.remaining#other": "Encore {count} caractères.",
@@ -88,6 +92,11 @@ export const fr = {
   "auth.password.show": "Afficher le mot de passe",
   "auth.password.hide": "Masquer le mot de passe",
   "auth.caps": "Verrouillage majuscules activé",
+  "auth.signup.courrier":
+    "Regardez votre courrier : un message vient de partir vers {adresse}. Ouvrez le lien qu'il contient, puis continuez ici.",
+  "auth.signup.continuer": "J'ai ouvert le lien",
+  "auth.signup.pasEncore":
+    "L'accès ne s'ouvre pas encore. Ouvrez le lien reçu, puis réessayez. Si vous aviez déjà un accès, connectez-vous avec son mot de passe.",
   "auth.forgot.link": "Mot de passe oublié ?",
   "auth.forgot.hint":
     "Saisissez l'adresse de votre accès : un lien pour choisir un nouveau mot de passe vous sera envoyé.",
@@ -104,9 +113,9 @@ export const fr = {
     "Aucun courrier n'est parti : l'envoi n'est pas disponible pour le moment. Réessayez plus tard ou contactez le support.",
   "adresse.page.titre": "Confirmer l'adresse",
   "adresse.page.confirmee":
-    "Votre adresse est confirmée. Vos invitations peuvent maintenant s'ouvrir.",
+    "Votre adresse est confirmée. Votre accès est ouvert, et vos invitations aussi.",
   "adresse.page.expiree":
-    "Ce lien est expiré ou a déjà servi. Connectez-vous pour en recevoir un nouveau.",
+    "Ce lien est expiré ou a déjà servi. Connectez-vous ; si votre accès n'a jamais été ouvert, créez-le à nouveau pour recevoir un autre lien.",
   "adresse.page.continuer": "Continuer vers Malica Office",
   "auth.reset.new": "Nouveau mot de passe",
   "auth.reset.confirm": "Confirmer le mot de passe",
@@ -8013,8 +8022,11 @@ export const fr = {
     "Corrigez les lignes en rouge ici même, puis revérifiez — ou continuez sans elles.",
   "cab.cli.import.resultat": "Résultat",
   "cab.cli.import.r.pret": "Prête",
-  "cab.cli.import.r.existant": "Déjà dans Malica ({nom}) → demande de mandat",
+  "cab.cli.import.r.existant": "Cette société est déjà inscrite dans Malica.",
   "cab.cli.import.r.deja": "Déjà votre client · ignorée",
+  "cab.cli.import.restantes": "{count} vérifications restantes aujourd'hui.",
+  "cab.cli.import.restantes#one": "{count} vérification restante aujourd'hui.",
+  "cab.cli.import.restantes#other": "{count} vérifications restantes aujourd'hui.",
   "cab.cli.import.ligne.fausse": "Ligne à corriger",
   "cab.cli.import.reverifier": "Revérifier",
   "cab.cli.import.sans": "Continuer sans elles ({count})",
@@ -8086,6 +8098,12 @@ export const fr = {
   "refus.dossier.dirigeant_attendu": "Les places s'ouvrent quand le dirigeant a rejoint.",
   "refus.import.trop_de_lignes": "Une liste se vérifie par 500 lignes au plus : découpez-la.",
   "refus.import.matricule_en_double": "Ce matricule figure déjà plus haut dans la liste.",
+  "refus.verification.plafond_du_jour":
+    "La limite de vérifications du jour est atteinte. Reprenez demain, ou écrivez-nous pour la relever.",
+  "refus.verification.decouvertes_depassees":
+    "{cabinet} a vérifié en un jour plus de sociétés déjà inscrites que sa limite ne le permet. En vigueur : {decouvertes} sociétés inscrites et {par_jour} matricules par jour.",
+  "refus.verification.par_jour_depasse":
+    "{cabinet} a atteint sa limite de matricules vérifiés en un jour. En vigueur : {par_jour} matricules et {decouvertes} sociétés inscrites par jour.",
   "notif.kind.acces.monte": "Votre comptabilité a monté votre abonnement",
   "notif.kind.acces.arrete":
     "Votre comptabilité ne prend plus votre abonnement en charge : il continue, à votre charge",
@@ -8230,6 +8248,12 @@ export const fr = {
   "tour.atraiter.geste.reprogrammer": "Reprogrammer la descente",
   "tour.atraiter.geste.clore_descente": "Clore la descente",
   "tour.atraiter.geste.reposter": "Reposter le courriel",
+  "tour.atraiter.famille.verification_depassee": "Limite de vérifications de matricules atteinte",
+  "tour.atraiter.geste.regler_verification": "Régler la limite",
+  "tour.atraiter.effet.regler_verification":
+    "La limite vaut pour cette comptabilité seule, dès maintenant. Reprendre les valeurs en vigueur solde l’alerte sans rien changer.",
+  "tour.atraiter.par_jour": "Matricules par jour",
+  "tour.atraiter.decouvertes": "Sociétés déjà inscrites par jour",
   "tour.atraiter.porte_ailleurs":
     "La porte est ailleurs : la comptabilité définit son fuseau, ou l’exploitant corrige la clé ou l’horloge.",
   "refus.notification.sans_destinataire":

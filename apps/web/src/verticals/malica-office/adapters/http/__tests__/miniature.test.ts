@@ -43,8 +43,8 @@ describe("la miniature, vue par l'adaptateur", () => {
     expect(await capture.miniature("p")).toBeNull();
   });
 
-  it("404 et 503 : des erreurs, jamais un null qui se garderait", async () => {
-    for (const statut of [404, 503]) {
+  it("404, 429 et 503 : des erreurs, jamais un null qui se garderait", async () => {
+    for (const statut of [404, 429, 503]) {
       reseau.statut = statut;
       const erreur = await capture.miniature("p").catch((e: unknown) => e);
       expect(erreur).toBeInstanceOf(ErreurApi);

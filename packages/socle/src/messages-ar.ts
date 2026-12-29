@@ -71,6 +71,10 @@ export const ar: Dict = {
     "محاولات كثيرة. حمايةً لحسابك، الدخول متوقف مؤقتًا: أعد المحاولة بعد {delai}.",
   "auth.error.tooMany.sansDelai":
     "محاولات كثيرة. حمايةً لحسابك، الدخول متوقف مؤقتًا: أعد المحاولة بعد قليل.",
+  "refus.connexion.trop_d_essais":
+    "محاولات كثيرة. أعيدوا المحاولة بعد {duree} أو أعيدوا تعيين كلمة المرور.",
+  "refus.connexion.reinitialiser":
+    "لحماية هذا الحساب، أعيدوا تعيين كلمة المرور عبر البريد الإلكتروني.",
   "auth.error.passwordTooShort": "يجب أن تتكون كلمة السر من {n} حرفًا على الأقل.",
   "auth.password.remaining#one": "بقي حرف واحد.",
   "auth.password.remaining#other": "الأحرف المتبقية: {count}.",
@@ -85,6 +89,11 @@ export const ar: Dict = {
   "auth.password.show": "إظهار كلمة المرور",
   "auth.password.hide": "إخفاء كلمة المرور",
   "auth.caps": "مفتاح الأحرف الكبيرة مفعّل",
+  "auth.signup.courrier":
+    "تحقّقوا من بريدكم: أُرسلت رسالة للتوّ إلى {adresse}. افتحوا الرابط الذي تتضمّنه ثم تابعوا هنا.",
+  "auth.signup.continuer": "فتحتُ الرابط",
+  "auth.signup.pasEncore":
+    "لم يُفتح الحساب بعد. افتحوا الرابط الذي وصلكم ثم أعيدوا المحاولة. وإن كان لديكم حساب من قبل فسجّلوا الدخول بكلمة مروره.",
   "auth.forgot.link": "نسيت كلمة المرور؟",
   "auth.forgot.hint": "أدخل عنوان حسابك: سنرسل إليك رابطًا لاختيار كلمة مرور جديدة.",
   "auth.forgot.submit": "أرسل لي الرابط",
@@ -99,9 +108,9 @@ export const ar: Dict = {
   "adresse.nonEnvoye":
     "لم تُرسَل أي رسالة: الإرسال غير متاح حاليًا. أعيدوا المحاولة لاحقًا أو تواصلوا مع الدعم.",
   "adresse.page.titre": "تأكيد العنوان",
-  "adresse.page.confirmee": "تم تأكيد عنوانكم. يمكن لدعواتكم أن تُفتح الآن.",
+  "adresse.page.confirmee": "تم تأكيد عنوانكم. حسابكم مفتوح، ويمكن لدعواتكم أن تُفتح.",
   "adresse.page.expiree":
-    "انتهت صلاحية هذا الرابط أو سبق استخدامه. سجّلوا الدخول لتلقّي رابط جديد.",
+    "انتهت صلاحية هذا الرابط أو سبق استخدامه. سجّلوا الدخول، وإن لم يُفتح حسابكم من قبل فأنشئوه من جديد لتلقّي رابط آخر.",
   "adresse.page.continuer": "المتابعة إلى Malica Office",
   "auth.reset.new": "كلمة المرور الجديدة",
   "auth.reset.confirm": "تأكيد كلمة المرور",
@@ -7416,8 +7425,11 @@ export const ar: Dict = {
   "cab.cli.import.corriger.aide": "صحّحوا الأسطر الحمراء هنا ثم أعيدوا التحقّق — أو تابعوا دونها.",
   "cab.cli.import.resultat": "النتيجة",
   "cab.cli.import.r.pret": "جاهزة",
-  "cab.cli.import.r.existant": "موجودة في Malica ({nom}) ← طلب تكليف",
+  "cab.cli.import.r.existant": "هذه المؤسسة مسجّلة بالفعل في ماليكا.",
   "cab.cli.import.r.deja": "من عملائكم أصلاً · مُتجاهَلة",
+  "cab.cli.import.restantes": "عدد عمليات التحقق المتبقية اليوم: {count}.",
+  "cab.cli.import.restantes#one": "عدد عمليات التحقق المتبقية اليوم: {count}.",
+  "cab.cli.import.restantes#other": "عدد عمليات التحقق المتبقية اليوم: {count}.",
   "cab.cli.import.ligne.fausse": "سطر للتصحيح",
   "cab.cli.import.reverifier": "إعادة التحقّق",
   "cab.cli.import.sans": "المتابعة دونها ({count})",
@@ -7487,6 +7499,12 @@ export const ar: Dict = {
   "refus.dossier.dirigeant_attendu": "تُفتح المقاعد بعد انضمام المسيّر.",
   "refus.import.trop_de_lignes": "تُراجع القائمة بـ500 سطر على الأكثر: قسّموها.",
   "refus.import.matricule_en_double": "هذا المعرّف موجود أعلى القائمة.",
+  "refus.verification.plafond_du_jour":
+    "بلغتم حدّ عمليات التحقق لهذا اليوم. واصلوا غدًا أو راسلونا لرفعه.",
+  "refus.verification.decouvertes_depassees":
+    "تحقّق مكتب {cabinet} في يوم واحد من مؤسسات مسجّلة بعدد يفوق حدّه. الحدّ الساري يوميًا: {decouvertes} للمؤسسات المسجّلة و{par_jour} للمعرّفات الجبائية.",
+  "refus.verification.par_jour_depasse":
+    "بلغ مكتب {cabinet} حدّه اليومي للمعرّفات الجبائية التي يتحقّق منها. الحدّ الساري يوميًا: {par_jour} للمعرّفات الجبائية و{decouvertes} للمؤسسات المسجّلة.",
   "notif.kind.acces.monte": "رقّت محاسبتكم اشتراككم",
   "notif.kind.acces.arrete": "لم تعد محاسبتكم تغطّي اشتراككم: يستمرّ على حسابكم",
   "notif.kind.acces.descente_demandee": "تقترح محاسبتكم عرضاً أخفّ: القرار لكم",
@@ -7621,6 +7639,12 @@ export const ar: Dict = {
   "tour.atraiter.geste.reprogrammer": "إعادة جدولة التخفيض",
   "tour.atraiter.geste.clore_descente": "إغلاق التخفيض",
   "tour.atraiter.geste.reposter": "إعادة إرسال البريد الإلكتروني",
+  "tour.atraiter.famille.verification_depassee": "بلوغ حدّ التحقّق من المعرّفات الجبائية",
+  "tour.atraiter.geste.regler_verification": "ضبط الحدّ",
+  "tour.atraiter.effet.regler_verification":
+    "يسري الحدّ على هذه المحاسبة وحدها ابتداءً من الآن. إدخال القيم السارية يُنهي التنبيه دون تغيير.",
+  "tour.atraiter.par_jour": "عدد المعرّفات الجبائية في اليوم",
+  "tour.atraiter.decouvertes": "عدد المؤسسات المسجّلة في اليوم",
   "tour.atraiter.porte_ailleurs":
     "الباب في مكان آخر: يحدّد المكتب منطقته الزمنية، أو يصحّح المشغّل المفتاح أو الساعة.",
   "refus.notification.sans_destinataire": "لا أحد يستطيع استلام هذا الإشعار: الشركة بلا مستلم.",

@@ -27,6 +27,7 @@ import { fermerLePool, sousIdentite, sousIdentiteDuServeur } from "../../db.ts";
 import { fabrique } from "../../depots/fabrique.ts";
 import { inscrireIssue, prendreUnTravail } from "../../fabrique/travaux.ts";
 import { matriculeDEssai } from "../../matricule-d-essai.ts";
+import { refusLisible } from "../../refus.ts";
 import { executerRpc } from "../../rpc.ts";
 import { creerAppelLocal, type AppelApi } from "../appel-local.ts";
 
@@ -216,7 +217,11 @@ describe("une lecture vide se relit", { skip: !BASE_CONFIGUREE }, () => {
       await demander(piece);
       await lireParLaFile(piece, vide);
     }
-    await assert.rejects(demander(piece), /refus\.lecture\.relectures_du_jour/);
+    // Un refus que l'écran sait dire, pas une panne : il porte sa clé jusqu'à la personne.
+    await assert.rejects(
+      demander(piece),
+      (e: unknown) => refusLisible(e) === "refus.lecture.relectures_du_jour",
+    );
     // La porte directe refuse aussi, avant tout lecteur.
     await assert.rejects(
       readPieceFlow(api(), piece, lecteurs([])),

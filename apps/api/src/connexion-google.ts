@@ -137,7 +137,8 @@ export async function compteParGoogle(
     if (compte) {
       if (!compte.prouvee) {
         await db.query(
-          `update auth.users set encrypted_password = null, adresse_confirmee_le = now()
+          `update auth.users
+              set encrypted_password = null, adresse_confirmee_le = now(), attend_sa_preuve = false
             where id = $1`,
           [compte.id],
         );

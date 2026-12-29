@@ -124,16 +124,12 @@
     "transmettreLesPieces"
   ],
   "conseil": [
-    "configurationCitee",
     "contexte",
     "creer",
     "decider",
-    "exigerBudget",
-    "exigerDebit",
     "file",
     "lire",
     "nomsDesCorpus",
-    "relecture",
     "statistiques",
     "veille"
   ],
@@ -175,7 +171,6 @@
   ],
   "fabrique": [
     "codesDuReferentiel",
-    "contexteDeDesignation",
     "decisions",
     "derives",
     "etatDUneVersion",
@@ -313,6 +308,7 @@
     "repondreAuMandat",
     "revoquerInvitation",
     "revoquerMandat",
+    "verificationsRestantes",
     "verifierDossiers"
   ],
   "immo": [
@@ -566,6 +562,7 @@
     "reglerSecours",
     "reglerSeuilDeLecture",
     "reglerTransactionnel",
+    "reglerVerifications",
     "reglerZones",
     "relectureDeLAssistant",
     "relecturesDeNuit",

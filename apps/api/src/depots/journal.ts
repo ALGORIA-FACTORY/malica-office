@@ -39,6 +39,7 @@ import type { Requete } from "../db.ts";
 import { referentielDuJournal } from "../observabilite/gestes.ts";
 import { consigner } from "../observabilite/journal.ts";
 import { nouvelleTrace, traceCourante } from "../observabilite/trace.ts";
+import { lireLaSaisie } from "./refus-metier.ts";
 
 /** Un lot borné : cinquante étapes, des scalaires courts, ni photo ni texte. */
 const LOT_MAX = 50;
@@ -194,7 +195,7 @@ export const journal = {
    * signaler une panne ne doit pas en créer une seconde.
    */
   async consignerHorsDossier(db: Requete, saisie: unknown): Promise<{ inscrite: boolean }> {
-    const s = PanneHorsDossier.parse(saisie);
+    const s = lireLaSaisie(PanneHorsDossier, saisie);
     const { rows } = await db.query<{ inscrite: boolean }>(
       `select public.journal_hors_dossier_consigner($1, $2, $3, $4, $5) as inscrite`,
       [s.ou, s.code, s.detail ?? null, s.version ?? null, s.plateforme ?? null],

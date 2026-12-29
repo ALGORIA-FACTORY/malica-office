@@ -19,10 +19,17 @@ export interface AuthPort {
   session(): Promise<Compte | null>;
 
   /**
-   * Crée un compte et ouvre la session dans le même geste. `langue` : celle de l'écran, gardée
-   * par le compte pour ses courriels (A-04).
+   * Crée un compte. `null` : un courriel dit la suite, la même réponse que l'adresse ait déjà un
+   * accès ou non ; l'accès neuf s'ouvre une fois le lien suivi. Sans courrier sur le serveur, la
+   * session s'ouvre dans le même geste. `langue` : celle de l'écran, gardée par le compte pour ses
+   * courriels (A-04).
    */
-  inscription(email: string, motDePasse: string, nom?: string, langue?: string): Promise<Compte>;
+  inscription(
+    email: string,
+    motDePasse: string,
+    nom?: string,
+    langue?: string,
+  ): Promise<Compte | null>;
 
   connexion(email: string, motDePasse: string): Promise<Compte>;
 
@@ -72,13 +79,17 @@ export type MotifEchecAuth =
    * Trop d'essais : la porte est fermée pour un temps (A-02). Ni une panne, ni
    * des identifiants faux — l'écran le dit, avec le délai quand il est connu.
    */
-  | "trop_d_essais";
+  | "trop_d_essais"
+  /** Trop de mots de passe faux sur ce compte : attendre, ou en choisir un nouveau. */
+  | "compte_ralenti"
+  /** Le mot de passe ne sert plus ici tant qu'il n'est pas réinitialisé par courriel. */
+  | "reinitialisation_requise";
 
 export class EchecAuth extends Error {
   // Champs déclarés puis affectés : Node décape les types sans compiler, et une
   // propriété de paramètre est la seule syntaxe qu'il ne sait pas effacer.
   readonly motif: MotifEchecAuth;
-  /** Pour `trop_d_essais` : les secondes à attendre, quand le serveur les dit. */
+  /** Pour `trop_d_essais` et `compte_ralenti` : les secondes à attendre, quand le serveur les dit. */
   readonly attenteSecondes: number | null;
   constructor(motif: MotifEchecAuth, message: string, attenteSecondes: number | null = null) {
     super(message);

@@ -73,6 +73,9 @@ export const en: Dict = {
     "Too many attempts. For your security, access is paused: try again in {delai}.",
   "auth.error.tooMany.sansDelai":
     "Too many attempts. For your security, access is paused: try again a little later.",
+  "refus.connexion.trop_d_essais":
+    "Too many attempts. Try again in {duree}, or reset your password.",
+  "refus.connexion.reinitialiser": "To protect this account, reset the password by email.",
   "auth.error.passwordTooShort": "The password must be at least {n} characters long.",
   "auth.password.remaining#one": "{count} more character.",
   "auth.password.remaining#other": "{count} more characters.",
@@ -88,6 +91,11 @@ export const en: Dict = {
   "auth.password.show": "Show password",
   "auth.password.hide": "Hide password",
   "auth.caps": "Caps Lock is on",
+  "auth.signup.courrier":
+    "Check your e-mail: a message has just been sent to {adresse}. Open the link it contains, then continue here.",
+  "auth.signup.continuer": "I have opened the link",
+  "auth.signup.pasEncore":
+    "The access is not open yet. Open the link you received, then try again. If you already had an access, sign in with its password.",
   "auth.forgot.link": "Forgot your password?",
   "auth.forgot.hint":
     "Enter the address of your account: we will send you a link to choose a new password.",
@@ -103,9 +111,10 @@ export const en: Dict = {
   "adresse.nonEnvoye":
     "No e-mail was sent: sending is not available right now. Try again later or contact support.",
   "adresse.page.titre": "Confirm the address",
-  "adresse.page.confirmee": "Your address is confirmed. Your invitations can now open.",
+  "adresse.page.confirmee":
+    "Your address is confirmed. Your access is open, and so are your invitations.",
   "adresse.page.expiree":
-    "This link has expired or has already been used. Sign in to receive a new one.",
+    "This link has expired or has already been used. Sign in; if your access was never opened, create it again to receive another link.",
   "adresse.page.continuer": "Continue to Malica Office",
   "auth.reset.new": "New password",
   "auth.reset.confirm": "Confirm password",
@@ -7759,8 +7768,11 @@ export const en: Dict = {
     "Fix the red rows right here, then check again — or continue without them.",
   "cab.cli.import.resultat": "Result",
   "cab.cli.import.r.pret": "Ready",
-  "cab.cli.import.r.existant": "Already in Malica ({nom}) → mandate request",
+  "cab.cli.import.r.existant": "This company is already registered in Malica.",
   "cab.cli.import.r.deja": "Already your client · skipped",
+  "cab.cli.import.restantes": "{count} checks left today.",
+  "cab.cli.import.restantes#one": "{count} check left today.",
+  "cab.cli.import.restantes#other": "{count} checks left today.",
   "cab.cli.import.ligne.fausse": "Row to fix",
   "cab.cli.import.reverifier": "Check again",
   "cab.cli.import.sans": "Continue without them ({count})",
@@ -7831,6 +7843,12 @@ export const en: Dict = {
   "refus.dossier.dirigeant_attendu": "Seats open once the owner has joined.",
   "refus.import.trop_de_lignes": "A list is checked 500 rows at most: split it.",
   "refus.import.matricule_en_double": "This tax ID already appears higher in the list.",
+  "refus.verification.plafond_du_jour":
+    "Today's check limit is reached. Try again tomorrow, or write to us to raise it.",
+  "refus.verification.decouvertes_depassees":
+    "{cabinet} checked more already registered companies in one day than its limit allows. In force: {decouvertes} registered companies and {par_jour} tax IDs a day.",
+  "refus.verification.par_jour_depasse":
+    "{cabinet} reached its daily limit of checked tax IDs. In force: {par_jour} tax IDs and {decouvertes} registered companies a day.",
   "notif.kind.acces.monte": "Your accounting team upgraded your subscription",
   "notif.kind.acces.arrete":
     "Your accounting team no longer covers your subscription: it continues at your cost",
@@ -7970,6 +7988,12 @@ export const en: Dict = {
   "tour.atraiter.geste.reprogrammer": "Reschedule the downgrade",
   "tour.atraiter.geste.clore_descente": "Close the downgrade",
   "tour.atraiter.geste.reposter": "Post the email again",
+  "tour.atraiter.famille.verification_depassee": "Tax ID check limit reached",
+  "tour.atraiter.geste.regler_verification": "Set the limit",
+  "tour.atraiter.effet.regler_verification":
+    "The limit applies to this accounting team only, from now on. Entering the values in force settles the alert and changes nothing.",
+  "tour.atraiter.par_jour": "Tax IDs a day",
+  "tour.atraiter.decouvertes": "Already registered companies a day",
   "tour.atraiter.porte_ailleurs":
     "The door is elsewhere: the accounting team sets its time zone, or the operator fixes the key or the clock.",
   "refus.notification.sans_destinataire":

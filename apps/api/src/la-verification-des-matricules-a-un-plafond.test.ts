@@ -1,0 +1,264 @@
+/**
+ * La vérification des matricules a un plafond par cabinet et par jour, et ne dit pas le nom d'une
+ * société qui n'est pas sa cliente.
+ *
+ *   - les deux portes (à la frappe, par liste) partagent le compteur ;
+ *   - un matricule mal formé, un client du cabinet ou un matricule revu le même jour ne comptent pas ;
+ *   - l'appel qui dépasserait un plafond est refusé en entier, avant toute réponse ;
+ *   - la tour voit le dépassement et le règle par une décision datée.
+ *
+ * Les plafonds de l'épreuve viennent de la porte de la tour, jamais d'une écriture directe.
+ */
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+
+import pg from "pg";
+
+import { creerCompte, type Utilisateur } from "./auth.ts";
+import { fermerLePool, purgerLesVerifications, sousIdentite } from "./db.ts";
+import { identite } from "./depots/identite.ts";
+import { tour } from "./depots/tour.ts";
+import { matriculeDEssai } from "./matricule-d-essai.ts";
+
+const BASE_CONFIGUREE = Boolean(
+  process.env["DATABASE_URL"] && process.env["JWT_SECRET"] && process.env["DATABASE_URL_ADMIN"],
+);
+const PLAFOND = /refus\.verification\.plafond_du_jour$/;
+
+describe("la vérification des matricules a un plafond", { skip: !BASE_CONFIGUREE }, () => {
+  const marque = `verif-${Date.now()}`;
+  const admin = new pg.Pool({ connectionString: process.env["DATABASE_URL_ADMIN"] });
+  const organisationsCreees: string[] = [];
+  let expert: Utilisateur;
+  let dirigeant: Utilisateur;
+  let operateur: Utilisateur;
+  let cabinet = "";
+
+  const compte = async (nom: string) => {
+    const u = await creerCompte(`${nom}-${marque}@essai.local`, "MotDePasseTresLong2026!");
+    assert.ok(u);
+    return u;
+  };
+  const organisation = async (u: Utilisateur, kind: string, nom: string, mf: string | null) => {
+    const id = await sousIdentite(u.id, async (db) => {
+      const { rows } = await db.query<{ id: string }>(
+        `select public.create_organization($1, $2, 'autonome', $3, 'TN', 'TND') as id`,
+        [kind, nom, mf],
+      );
+      return rows[0]!.id;
+    });
+    organisationsCreees.push(id);
+    return id;
+  };
+  // Une personne ouvre une société : chacune a donc son dirigeant.
+  let dirigeants = 0;
+  const inscrite = async (nom: string) => {
+    const mf = matriculeDEssai();
+    await organisation(await compte(`dirigeant-${++dirigeants}`), "pme", `${nom} ${marque}`, mf);
+    return mf;
+  };
+  const verifier = (matricules: string[], pour = cabinet) =>
+    sousIdentite(expert.id, (db) =>
+      identite.verifierDossiers(
+        db,
+        pour,
+        matricules.map((matricule) => ({ matricule, raison_sociale: "Essai", email: "a@b.tn" })),
+      ),
+    );
+  const examiner = (mf: string) =>
+    sousIdentite(expert.id, (db) => identite.examinerMatricule(db, cabinet, mf));
+  const regler = (parJour: number | null, decouvertes: number | null) =>
+    sousIdentite(operateur.id, (db) =>
+      tour.reglerVerifications(db, cabinet, parJour, decouvertes, "Réglage de l'épreuve"),
+    );
+  const comptes = async () =>
+    (
+      await admin.query<{ total: number; decouvertes: number }>(
+        `select count(*)::int as total, count(*) filter (where decouverte)::int as decouvertes
+           from plateforme.matricules_verifies where tenant_id = $1`,
+        [cabinet],
+      )
+    ).rows[0]!;
+  // La famille que « À traiter » réunit (`plateforme.a_traiter_suite`), lue seule : une base neuve n'a
+  // pas encore l'émetteur que la liste entière exige.
+  const aTraiter = async () =>
+    (
+      await admin.query<{ objet_id: string; cle_du_refus: string; porte: string }>(
+        `select objet_id, cle_du_refus, porte from plateforme.a_traiter_des_verifications()
+          where objet_id = $1`,
+        [cabinet],
+      )
+    ).rows;
+
+  before(async () => {
+    [expert, dirigeant, operateur] = await Promise.all([
+      compte("expert"),
+      compte("dirigeant"),
+      compte("operateur"),
+    ]);
+    await admin.query("insert into app.platform_operators (user_id) values ($1)", [operateur.id]);
+    cabinet = await organisation(expert, "cabinet", `COMPTA ${marque}`, null);
+  });
+
+  after(async () => {
+    try {
+      await admin.query("delete from app.platform_operators where user_id = $1", [operateur.id]);
+      await admin.query(
+        `update identity.organizations set archived_at = now(),
+                archived_reason = 'fixture de test automatisé'
+          where id = any($1::uuid[]) and archived_at is null`,
+        [organisationsCreees],
+      );
+    } finally {
+      await admin.end();
+      await fermerLePool();
+    }
+  });
+
+  it("le nom d'une société inscrite ne sort que pour un client du cabinet", async () => {
+    const mf = await inscrite("Société discrète");
+    const [avant] = await verifier([mf]);
+    assert.equal(avant?.statut, "existant");
+    assert.equal(avant?.organisation, null);
+    // Demandée et sans réponse : elle n'est pas encore cliente.
+    await sousIdentite(expert.id, (db) => identite.proposerMandat(db, cabinet, mf));
+    const [demandee] = await verifier([mf]);
+    assert.equal(demandee?.statut, "deja_client");
+    assert.equal(demandee?.organisation, null);
+    await admin.query(
+      `update identity.engagements set status = 'actif'
+        where cabinet_org_id = $1 and status = 'propose'`,
+      [cabinet],
+    );
+    const [cliente] = await verifier([mf]);
+    assert.equal(cliente?.organisation, `Société discrète ${marque}`);
+  });
+
+  it("les deux portes comptent ensemble, un matricule une fois, ni client ni saisie fausse", async () => {
+    const avant = await comptes();
+    const [libre, autre, connue] = [matriculeDEssai(), matriculeDEssai(), await inscrite("Connue")];
+    await verifier([libre, "123", "", libre, connue]);
+    assert.deepEqual(await comptes(), {
+      total: avant.total + 2,
+      decouvertes: avant.decouvertes + 1,
+    });
+    // Revus par l'autre porte, en minuscules : rien de plus.
+    await examiner(libre.toLowerCase());
+    await examiner(connue);
+    await examiner("123");
+    assert.equal((await comptes()).total, avant.total + 2);
+    await examiner(autre);
+    assert.equal((await comptes()).total, avant.total + 3);
+  });
+
+  it("le compteur ne garde ni le matricule ni le nom", async () => {
+    const mf = matriculeDEssai();
+    await examiner(mf);
+    const { rows } = await admin.query<{ ligne: string }>(
+      "select to_jsonb(v)::text as ligne from plateforme.matricules_verifies v where tenant_id = $1",
+      [cabinet],
+    );
+    assert.ok(rows.length > 0);
+    assert.ok(rows.every((r) => !r.ligne.includes(mf)));
+    for (const table of ["matricules_verifies", "cle_des_empreintes", "verifications_depassees"]) {
+      await assert.rejects(
+        sousIdentite(expert.id, (db) => db.query(`select * from plateforme.${table}`)),
+        /permission denied/,
+      );
+    }
+  });
+
+  it("au-delà du plafond, l'appel est refusé en entier et ne compte rien ; la tour relève la limite", async () => {
+    const { total, decouvertes } = await comptes();
+    await regler(total + 2, decouvertes + 50);
+    const [un, deux, trois] = [matriculeDEssai(), matriculeDEssai(), matriculeDEssai()];
+    await assert.rejects(verifier([un, deux, trois]), PLAFOND);
+    assert.equal((await comptes()).total, total);
+    assert.equal((await verifier([un, deux])).length, 2);
+    await assert.rejects(examiner(trois), PLAFOND, "l'autre porte partage le compteur");
+    assert.equal((await verifier([un, deux])).length, 2, "un renvoi du même fichier ne coûte rien");
+
+    const [ligne] = await aTraiter();
+    assert.match(ligne!.cle_du_refus, /^refus\.verification\.par_jour_depasse\?cabinet=/);
+    assert.equal(ligne!.porte, "plateforme.verification_matricules_regler");
+    await regler(total + 100, decouvertes + 50);
+    assert.deepEqual(await aTraiter(), [], "la décision de la tour solde la ligne");
+    await examiner(trois);
+  });
+
+  it("trop de sociétés inscrites : même refus pour la personne, la cause pour la tour", async () => {
+    const { total, decouvertes } = await comptes();
+    await regler(total + 100, decouvertes + 1);
+    const [une, deux] = [await inscrite("Première"), await inscrite("Seconde")];
+    await assert.rejects(verifier([une, deux]), PLAFOND);
+    assert.equal((await comptes()).decouvertes, decouvertes);
+    const [ligne] = await aTraiter();
+    assert.match(ligne!.cle_du_refus, /^refus\.verification\.decouvertes_depassees\?cabinet=/);
+    // Le compte n'est pas bloqué : une société inscrite de moins, et la liste passe.
+    assert.equal((await verifier([une]))[0]?.statut, "existant");
+    await regler(null, null);
+    const { rows } = await admin.query<{ p: { par_jour: number; decouvertes_par_jour: number } }>(
+      "select to_jsonb(p) as p from app.plafonds_de_verification($1) p",
+      [cabinet],
+    );
+    assert.deepEqual(
+      [rows[0]!.p.par_jour, rows[0]!.p.decouvertes_par_jour],
+      [1000, 50],
+      "le cabinet revient au défaut livré",
+    );
+  });
+
+  it("deux appels simultanés ne passent pas ensemble sous le plafond", async () => {
+    const { total, decouvertes } = await comptes();
+    await regler(total + 3, decouvertes + 50);
+    const lot = () => [matriculeDEssai(), matriculeDEssai()];
+    const issues = await Promise.allSettled([verifier(lot()), verifier(lot()), verifier(lot())]);
+    assert.equal(issues.filter((i) => i.status === "fulfilled").length, 1);
+    assert.equal((await comptes()).total, total + 2);
+  });
+
+  it("le reste s'annonce à l'approche du plafond, à l'expert seul", async () => {
+    const restantes = (u: Utilisateur) =>
+      sousIdentite(u.id, (db) => identite.verificationsRestantes(db, cabinet));
+    const { total, decouvertes } = await comptes();
+    await regler(total + 201, decouvertes + 50);
+    assert.equal(await restantes(expert), null);
+    await examiner(matriculeDEssai());
+    assert.equal(await restantes(expert), 200);
+    await assert.rejects(restantes(dirigeant), /refus\.reserve\.expert$/);
+  });
+
+  it("seule la tour règle les plafonds, et la décision s'audite", async () => {
+    await assert.rejects(
+      sousIdentite(expert.id, (db) => tour.reglerVerifications(db, cabinet, 5000, 5000, "Moi")),
+      /refus\.reserve\.plateforme$/,
+    );
+    await assert.rejects(
+      sousIdentite(expert.id, (db) =>
+        db.query("select plateforme.verification_depassee_inscrire($1, 'par_jour')", [cabinet]),
+      ),
+      /permission denied/,
+    );
+    const { rows } = await admin.query(
+      `select 1 from audit.event_log
+        where tenant_id = $1 and action = 'verification.plafonds_regles' and actor = $2`,
+      [cabinet, operateur.id],
+    );
+    assert.ok(rows.length > 0);
+  });
+
+  it("le compteur se purge au-delà de sa conservation", async () => {
+    await admin.query(
+      `insert into plateforme.matricules_verifies (tenant_id, jour, empreinte, decouverte)
+       values ($1, current_date - 91, '\\x01', false), ($1, current_date - 90, '\\x01', false)`,
+      [cabinet],
+    );
+    assert.ok((await purgerLesVerifications()) >= 1);
+    const { rows } = await admin.query<{ jour: string }>(
+      `select (current_date - jour)::int as jour from plateforme.matricules_verifies
+        where tenant_id = $1 and empreinte = '\\x01'`,
+      [cabinet],
+    );
+    assert.deepEqual(rows, [{ jour: 90 }]);
+  });
+});
