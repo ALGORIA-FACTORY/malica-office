@@ -47,7 +47,36 @@ describe("un numéro qui contient des tirets bas", () => {
   });
 });
 
+describe("ce qui n'est pas de la mise en forme", () => {
+  it.each([
+    "Le total est 3*4*5, puis 2**3**4.",
+    "Écrivez à amel_ben_ali@essai.local ou à _compta_@essai.local.",
+    "Voir https://essai.local/_guide_/fac_2026_001 pour la suite.",
+  ])("se recopie tel quel : « %s »", async (phrase) => {
+    const reponse = await ecrit(phrase);
+    expect(reponse.textContent).toBe(phrase);
+    expect(reponse.querySelector("em, strong")).toBeNull();
+  });
+});
+
 describe("la mise en forme de Malica", () => {
+  it("garde un numéro et un courriel entiers dans le gras et l'italique", async () => {
+    const reponse = await ecrit(
+      "**FAC_2026_001**, _la pièce FAC_2026_002_ et **a_b_c@essai.local**",
+    );
+    expect([...reponse.querySelectorAll("em, strong")].map((e) => e.textContent)).toEqual([
+      "FAC_2026_001",
+      "la pièce FAC_2026_002",
+      "a_b_c@essai.local",
+    ]);
+  });
+
+  it("met en gras un mot arabe collé à sa particule", async () => {
+    const reponse = await ecrit("الأداء و**الضريبة** معًا");
+    expect(reponse.querySelector("strong")!.textContent).toBe("الضريبة");
+    expect(reponse.textContent).toBe("الأداء والضريبة معًا");
+  });
+
   it("garde l'italique, le gras et le code", async () => {
     const reponse = await ecrit("Un _mot_, (_deux_), **trois** et `FAC_2026_001`.");
     expect([...reponse.querySelectorAll("em")].map((e) => e.textContent)).toEqual(["mot", "deux"]);
