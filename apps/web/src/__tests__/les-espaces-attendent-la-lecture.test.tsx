@@ -187,6 +187,30 @@ describe("la création de société quand les sociétés n'ont pas pu être lues
   });
 });
 
+describe("la bienvenue d'un compte neuf", () => {
+  const photographier = () =>
+    screen.queryByRole<HTMLButtonElement>("button", {
+      name: fr["arrivee.bienvenue.photographier"],
+    });
+
+  it("dit pourquoi la carte ne se photographie pas encore, et « Réessayer » rouvre le geste", async () => {
+    let essais = 0;
+    serveur.repond({
+      "referential.juridictions": () => {
+        essais += 1;
+        if (essais === 1) throw new Error("service indisponible");
+        return [{ jurisdiction: "TN", currency: "TND" }];
+      },
+    });
+    creation();
+    await waitFor(() => expect(photographier()).not.toBeNull());
+    expect(photographier()!.disabled).toBe(true);
+    await laPanneSeDitEtSeRelit("referential.juridictions");
+    await waitFor(() => expect(photographier()!.disabled).toBe(false));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
 describe("le pays de la société", () => {
   // Un compte qui a déjà une société vient en ajouter une : le formulaire s'ouvre aussitôt.
   beforeEach(() =>

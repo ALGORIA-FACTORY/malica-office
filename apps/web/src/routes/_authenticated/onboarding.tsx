@@ -106,13 +106,14 @@ function Onboarding() {
   if (premiere && nature !== "cabinet" && !fiche)
     return (
       <Bienvenue
-        juridictions={juridictions.data ?? []}
+        lecture={juridictions}
         onFiche={(carte, jurisdiction) => setFiche({ carte, jurisdiction })}
       />
     );
   return (
     <VotreSociete
       key={nature ?? "pme"}
+      juridictions={juridictions}
       carte={fiche?.carte ?? null}
       jurisdictionChoisie={fiche?.jurisdiction ?? ""}
       retour={() => {
@@ -123,6 +124,8 @@ function Onboarding() {
     />
   );
 }
+
+type LectureDesJuridictions = ReturnType<typeof useJuridictions>;
 
 /** Les juridictions en vigueur : une option s'affiche parce qu'un pack l'est, jamais par le code. */
 function useJuridictions() {
@@ -164,13 +167,14 @@ function ChoixDeLaJuridiction({
 }
 
 function Bienvenue({
-  juridictions,
+  lecture: lues,
   onFiche,
 }: {
-  juridictions: readonly { jurisdiction: string; currency: string }[];
+  lecture: LectureDesJuridictions;
   onFiche: (carte: CarteLue | null, jurisdiction: string) => void;
 }) {
   const { t } = useI18n();
+  const juridictions = lues.data ?? [];
   const profil = useQuery({
     queryKey: ["mon-profil"],
     queryFn: () => office().identity.monProfil(),
@@ -245,6 +249,8 @@ function Bienvenue({
       <p className="arv-sous arv-centre" role="status">
         {t(lecture.isPending ? "arrivee.bienvenue.lecture" : "arrivee.bienvenue.sous")}
       </p>
+      {/* Sans elles, la carte ne se lit pas : on dit pourquoi les gestes attendent. */}
+      <LectureEnEchec lectures={[lues]} ou={OU} surface="societe" />
       {juridictions.length > 1 ? (
         <ChoixDeLaJuridiction
           juridictions={juridictions}
@@ -310,10 +316,12 @@ function Bienvenue({
 
 /** La société ou la comptabilité, à confirmer ou à remplir. */
 function VotreSociete({
+  juridictions,
   carte,
   jurisdictionChoisie,
   retour,
 }: {
+  juridictions: LectureDesJuridictions;
   carte: CarteLue | null;
   jurisdictionChoisie: string;
   retour: () => void;
@@ -333,8 +341,6 @@ function VotreSociete({
   const [essaye, setEssaye] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const juridictions = useJuridictions();
 
   // Une seule juridiction disponible : elle est choisie d'office. Ce n'est pas
   // un défaut en dur — c'est le référentiel qui n'en propose qu'une.
