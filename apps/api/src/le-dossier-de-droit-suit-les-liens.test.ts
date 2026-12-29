@@ -11,6 +11,7 @@ import { after, before, describe, it } from "node:test";
 import pg from "pg";
 
 import { corpus, type PassageTrouve } from "./depots/corpus.ts";
+import { motsDeRecherche } from "./malica/conseil/cite.ts";
 import { reperesDe } from "./malica/conseil/reperes.ts";
 
 const ADRESSE = process.env["DATABASE_URL_ADMIN"];
@@ -88,6 +89,22 @@ const TEXTES: Semis[] = [
   // Une édition du code qui porte encore ce que la loi du même jour abroge.
   { corpus: "ESSAI-CODE", numero: "50", du: "2026-01-01", fr: "Le brochage est exclu." },
   { corpus: "ESSAI-LF-2026", numero: "10", du: "2026-01-01", fr: "Est abrogée une exclusion." },
+  // La loi arabe dit « impôt sur les biens des personnes » ; la question dit « impôt sur la fortune ».
+  {
+    corpus: "ESSAI-LF-2026",
+    numero: "11",
+    du: "2026-01-01",
+    ar: "تستوجب في 1 جانفي ضريبة على مكاسب الأشخاص الطبيعيين",
+  },
+  // Un article désigné et sa note, qui ne redit pas ses mots ; des notes voisines visent d'autres articles.
+  { corpus: "ESSAI-LF-2022", numero: "14", du: "2022-01-01", fr: "Le soutirage est allégé." },
+  { corpus: "ESSAI-NC-2022", numero: "1", du: "2022-01-01", fr: "Commentaire de la mesure." },
+  ...["1", "2", "3"].map((numero) => ({
+    corpus: "ESSAI-NC-2021",
+    numero,
+    du: "2021-01-01",
+    fr: "Commentaire du soutirage.",
+  })),
   // Des articles longs, qui remplissent le dossier à eux seuls, et l'article qu'ils visent.
   ...["1", "2", "3", "4", "5", "6", "7", "8"].map((numero) => ({
     corpus: "ESSAI-NC-2023",
@@ -116,6 +133,10 @@ describe("le dossier de droit", { skip: !ADRESSE }, () => {
     await db.query(
       `insert into legal.corpus_noms (code, nom_fr, famille, porte_le_droit, ordre_de_lecture)
        values ('ESSAI-CODE', 'Code des boissons fermentées', 'code', true, 1)`,
+    );
+    await db.query(
+      `insert into legal.corpus_noms (code, nom_fr, famille, porte_le_droit, ordre_de_lecture)
+       values ('ESSAI-LF-2022', 'loi du houblon', 'loi', false, 2)`,
     );
     for (const c of new Set(TEXTES.map((t) => t.corpus).filter((c) => c.includes("-CONV-"))))
       await db.query(
@@ -147,6 +168,10 @@ describe("le dossier de droit", { skip: !ADRESSE }, () => {
          ('TN', 'ESSAI-LF-2027', '3', 'modifie', 'ESSAI-CODE', '7', '2027-01-01', 'Le taux devient 7 %.', 'essai'),
          ('TN', 'ESSAI-NC-2024', '5', 'interprete', 'ESSAI-CODE', '7', null, 'Commentaire de l''article 7.', 'essai'),
          ('TN', 'ESSAI-LF-2026', '10', 'abroge', 'ESSAI-CODE', '50', '2026-01-01', 'Est abrogée une exclusion.', 'essai'),
+         ('TN', 'ESSAI-NC-2022', '1', 'interprete', 'ESSAI-LF-2022', '14', null, 'Commentaire de l''article 14.', 'essai'),
+         ('TN', 'ESSAI-NC-2021', '1', 'interprete', 'ESSAI-CODE', '9', null, 'Commentaire.', 'essai'),
+         ('TN', 'ESSAI-NC-2021', '2', 'interprete', 'ESSAI-CODE', '13 bis', null, 'Commentaire.', 'essai'),
+         ('TN', 'ESSAI-NC-2021', '3', 'interprete', 'ESSAI-CODE', '88', null, 'Commentaire.', 'essai'),
          ('TN', 'ESSAI-LF-2018', '44', 'complete', 'ESSAI-CODE', '21', '2018-01-01', 'Est ajouté un tiret.', 'essai'),
          ('TN', 'ESSAI-LF-2020', '2', 'modifie', 'ESSAI-CODE', '21', '2020-01-01', 'Est modifié un tiret.', 'essai'),
          ('TN', 'ESSAI-LF-2025', '64', 'abroge', 'ESSAI-CODE', '21', '2025-01-01', 'Est abrogé le tiret.', 'essai')`,
@@ -440,6 +465,27 @@ describe("le dossier de droit", { skip: !ADRESSE }, () => {
           "recueil des textes relatifs aux droits et taxes non incorporés dans les codes fiscaux",
       },
     ]);
+  });
+
+  it("la note de l'article désigné passe devant les liens de ses voisins", async () => {
+    const dossier = await chercher(["soutirage"], {
+      question: "Que change l'article 14 de la loi du houblon pour le soutirage ?",
+      numeros: ["14"],
+      liensMax: 1,
+    });
+    assert.equal(dossier[0]?.corpus, "ESSAI-LF-2022");
+    assert.ok(trouver(dossier, "ESSAI-NC-2021", "3"), "les notes voisines sont bien trouvées");
+    assert.deepEqual(
+      dossier.filter((p) => p.lien).map((p) => `${p.corpus} ${p.numero}`),
+      ["ESSAI-NC-2022 1"],
+    );
+  });
+
+  it("l'impôt sur la fortune se trouve en arabe sous le mot de la loi", async () => {
+    const question = "هل توجد ضريبة على الثروة في تونس؟";
+    const dossier = await chercher(motsDeRecherche(question), { question });
+    assert.equal(dossier[0]?.corpus, "ESSAI-LF-2026");
+    assert.equal(dossier[0]?.numero, "11");
   });
 
   it("un texte inconnu ne s'invente pas", async () => {

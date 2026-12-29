@@ -103,6 +103,7 @@ describe("les mots de la recherche", () => {
     assert.ok(mots.includes("الضريبة"));
     assert.ok(mots.includes("الشركات"));
     assert.ok(!mots.includes("على"));
+    assert.deepEqual(motsDeRecherche("هل توجد ضريبة على الثروة في تونس؟"), ["ضريبة", "الثروة"]);
   });
 });
 
