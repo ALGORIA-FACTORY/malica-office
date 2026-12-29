@@ -92,6 +92,11 @@ export const fr = {
   "auth.password.show": "Afficher le mot de passe",
   "auth.password.hide": "Masquer le mot de passe",
   "auth.caps": "Verrouillage majuscules activé",
+  "auth.signup.courrier":
+    "Regardez votre courrier : un message vient de partir vers {adresse}. Ouvrez le lien qu'il contient, puis continuez ici.",
+  "auth.signup.continuer": "J'ai ouvert le lien",
+  "auth.signup.pasEncore":
+    "L'accès ne s'ouvre pas encore. Ouvrez le lien reçu, puis réessayez. Si vous aviez déjà un accès, connectez-vous avec son mot de passe.",
   "auth.forgot.link": "Mot de passe oublié ?",
   "auth.forgot.hint":
     "Saisissez l'adresse de votre accès : un lien pour choisir un nouveau mot de passe vous sera envoyé.",
@@ -108,9 +113,9 @@ export const fr = {
     "Aucun courrier n'est parti : l'envoi n'est pas disponible pour le moment. Réessayez plus tard ou contactez le support.",
   "adresse.page.titre": "Confirmer l'adresse",
   "adresse.page.confirmee":
-    "Votre adresse est confirmée. Vos invitations peuvent maintenant s'ouvrir.",
+    "Votre adresse est confirmée. Votre accès est ouvert, et vos invitations aussi.",
   "adresse.page.expiree":
-    "Ce lien est expiré ou a déjà servi. Connectez-vous pour en recevoir un nouveau.",
+    "Ce lien est expiré ou a déjà servi. Connectez-vous ; si votre accès n'a jamais été ouvert, créez-le à nouveau pour recevoir un autre lien.",
   "adresse.page.continuer": "Continuer vers Malica Office",
   "auth.reset.new": "Nouveau mot de passe",
   "auth.reset.confirm": "Confirmer le mot de passe",
