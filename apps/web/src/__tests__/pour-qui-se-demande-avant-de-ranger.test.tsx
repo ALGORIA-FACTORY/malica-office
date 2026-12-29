@@ -33,7 +33,7 @@ vi.mock("@/lib/hors-ligne", async (original) => ({
   ...(await original<typeof import("@/lib/hors-ligne")>()),
   vidage: () => ({
     attendre: async (cle: string) => ({ pieceId: `piece-${cle}` }),
-    lister: async () => [],
+    elements: async () => [],
     abonner: () => () => undefined,
     ecouter: () => () => undefined,
   }),
@@ -49,6 +49,7 @@ vi.mock("@/hooks/use-file-d-attente", () => ({
 
 import { usePme } from "@/components/malica/pme-context";
 import { readActiveOrgId, writeActiveOrgId } from "@/lib/active-org";
+import { photosEnAttente } from "@/lib/hors-ligne";
 import { createRoute } from "@tanstack/react-router";
 import { Route as Coque } from "@/routes/_authenticated/pme";
 
@@ -64,11 +65,7 @@ function Ajout() {
   );
 }
 
-const demarrer = async (
-  societes: unknown[],
-  recherche = "",
-  plus: Record<string, unknown> = {},
-) => {
+const rouvrir = async (societes: unknown[], recherche = "", plus: Record<string, unknown> = {}) => {
   serveur.repond({
     "identity.listMyOrganizations": societes,
     "identity.listEntities": (id: string) => [{ id: `entite-${id}`, isDefault: true }],
@@ -84,10 +81,14 @@ const demarrer = async (
     path: "/capturer",
     component: Ajout,
   } as never);
-  const vue = ouvrir(
+  return ouvrir(
     { route: page, chemin: "/capturer", sous: "/_authenticated/pme", coque: Coque },
     `/pme/capturer${recherche}`,
   );
+};
+/** Ouvrir l'écran d'ajout et y choisir deux photos. */
+const demarrer = async (...ecran: Parameters<typeof rouvrir>) => {
+  const vue = await rouvrir(...ecran);
   fireEvent.click(await screen.findByRole("button", { name: "Importer" }));
   return vue;
 };
@@ -110,8 +111,9 @@ beforeEach(() => {
   serveur.remettreAZero();
   writeActiveOrgId("alpha");
 });
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  for (const photo of await photosEnAttente().reprendre()) await photosEnAttente().lacher(photo);
   window.localStorage.clear();
 });
 
@@ -224,6 +226,43 @@ describe("avec plusieurs sociétés", () => {
     const feuille = within(await question());
     fireEvent.change(feuille.getByRole("searchbox"), { target: { value: "gam" } });
     feuille.getByText(fr["pme.societes.aucune"]);
+  });
+});
+
+describe("l'application fermée pendant la question", () => {
+  const compte = (n: number) => fr["pme.capture.lot.nonLues#other"].replace("{count}", `${n}`);
+
+  it("les photos sont gardées, et la question se repose à la réouverture", async () => {
+    await demarrer([ALPHA, BETA]);
+    await question();
+    cleanup();
+    await rouvrir([ALPHA, BETA]);
+    within(await question()).getByText(compte(2));
+    expect(rangees).toEqual([]);
+    await continuer();
+    await passerLeType();
+    await waitFor(() => expect(rangees).toHaveLength(2));
+  });
+
+  it("fermée à la question du type, rien n'est perdu non plus", async () => {
+    await demarrer([ALPHA]);
+    await type();
+    cleanup();
+    await rouvrir([ALPHA]);
+    await passerLeType();
+    await waitFor(() => expect(rangees).toHaveLength(2));
+  });
+
+  it("la réponse donnée, elles ne se redemandent plus", async () => {
+    await demarrer([ALPHA, BETA]);
+    await continuer();
+    await passerLeType();
+    await waitFor(() => expect(rangees).toHaveLength(2));
+    cleanup();
+    await rouvrir([ALPHA, BETA]);
+    await screen.findByRole("button", { name: "Importer" });
+    expect(await photosEnAttente().reprendre()).toEqual([]);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
 
