@@ -15,9 +15,9 @@
  *     clés dont le français dit « mandat ») ;
  *   - le jargon technique d'ingénierie (tenant, RLS, JWT…) : nulle part.
  *
- * Mots techniques tolérés, parce qu'ils NOMMENT l'objet d'un écran de spécialiste et non une panne : « API »
- * (l'intégration s'appelle ainsi), « jeton » / « token » (plan de jetons de la page, côté lecteurs ; longueur de
- * réponse de l'assistant, côté tour). Les remplacer est un choix de rédaction, laissé au dirigeant.
+ * Mot technique toléré, parce qu'il NOMME l'objet d'un écran de spécialiste et non une panne : « API »
+ * (l'intégration s'appelle ainsi). Les mots de fabrication (« socle », « pack », « corpus », « jeton ») sont
+ * tenus à part, avec leurs exceptions : `packages/socle/src/__tests__/les-mots-de-fabrication.test.ts`.
  *
  * Reste ouvert, dit (un `it.todo`, visible à chaque exécution, et deux épreuves d'inventaire qui plafonnent la dérive) : côté PME l'arabe est déjà tenu par
  * `vocabulaire-de-la-pme.test.ts`, mais la tour et l'adresse disent encore « مكتب محاسبة » ; et l'arabe de « mandat » porte trois mots (التكليف, الوكالة, التفويض) — choix du mot et accords à
