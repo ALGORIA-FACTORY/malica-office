@@ -38,6 +38,12 @@ import { choixParCode, lignesARapprocher, type LigneARapprocher } from "@/lib/re
 import { lignesReglees, validerLaReponse } from "@/lib/valider-une-ligne";
 import { office } from "@/verticals/malica-office/composition";
 import { sensDeLaLigne } from "@malica/socle/engines/banque/ecriture-de-ligne";
+import { operationsDejaAuCompte } from "@malica/socle/engines/banque/operations-du-releve";
+import {
+  lireLeReleveColle,
+  type LigneCollee,
+  type LigneRefusee,
+} from "@malica/socle/engines/banque/releve-colle";
 import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
 import type { BankBookLine } from "@malica/socle/ports/repositories";
 
@@ -73,62 +79,12 @@ export const Route = createFileRoute("/_authenticated/cabinet/rapprochement")({
   component: CabinetRapprochement,
 });
 
-/** Clé d'idempotence d'une ligne de relevé : zéro doublon à l'import. */
-function importKey(
-  compteId: string,
-  at: string,
-  label: string,
-  montant: string,
-  reference: string | null,
-) {
-  return [
-    compteId,
-    at,
-    label.trim().toUpperCase(),
-    montant,
-    (reference ?? "").trim().toUpperCase(),
-  ].join("|");
-}
-
-function parseCsv(
-  compteId: string,
-  raw: string,
-): Array<{
-  at: string;
-  label: string;
-  montant: string;
-  reference: string | null;
-  idempotencyKey: string;
-}> {
-  const out: Array<{
-    at: string;
-    label: string;
-    montant: string;
-    reference: string | null;
-    idempotencyKey: string;
-  }> = [];
-  for (const line of raw.split(/\r?\n/)) {
-    const row = line.trim();
-    if (!row) continue;
-    const cols = row.split(/[;\t]/).map((c) => c.trim());
-    if (cols.length < 3) continue;
-    const at = cols[0] ?? "";
-    const label = cols[1] ?? "";
-    const reference = cols[3] ?? "";
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(at)) continue;
-    // Le montant reste une chaîne : aucun calcul monétaire hors du Socle.
-    const amount = (cols[2] ?? "").replace(/\s/g, "").replace(",", ".");
-    if (!/^-?\d+(\.\d+)?$/.test(amount)) continue;
-    const ref = reference.length > 0 ? reference : null;
-    out.push({
-      at,
-      label,
-      montant: amount,
-      reference: ref,
-      idempotencyKey: importKey(compteId, at, label, amount, ref),
-    });
-  }
-  return out;
+/** Ce qu'un import a fait : comptes, lignes rendues à la personne, lignes déjà là autrement. */
+interface BilanDeLImport {
+  added: number;
+  skipped: number;
+  refusees: readonly LigneRefusee[];
+  autrement: readonly LigneCollee[];
 }
 
 /** Le libellé d'une écriture : un lien vers sa pièce, quand elle en a une. */
@@ -146,6 +102,45 @@ function EcritureRef({ book }: { book: BankBookLine }) {
     </Link>
   ) : (
     libelle
+  );
+}
+
+/** Ce que l'import a fait, et ce qui revient à la personne. */
+function Bilan({ bilan }: { bilan: BilanDeLImport }) {
+  const { t } = useI18n();
+  const { added, skipped, refusees, autrement } = bilan;
+  return (
+    <>
+      {added + skipped > 0 ? (
+        <p role="status" className="cb-fen-note num">
+          {t("cab.banque.imported", { added, skipped })}
+        </p>
+      ) : null}
+      {autrement.length > 0 ? (
+        <div role="status" className="cb-fen-note">
+          <p>{t("cab.banque.import.autrement")}</p>
+          <ul>
+            {autrement.map((l, i) => (
+              <li key={i} dir="auto">
+                {[l.at, l.label, l.montant].join(" · ")}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {refusees.length > 0 ? (
+        <div role="alert" className="cb-fen-alerte">
+          <p>{t("cab.banque.import.refusees", { count: refusees.length })}</p>
+          <ul>
+            {refusees.map((l, i) => (
+              <li key={i}>
+                <bdi>{l.texte}</bdi> : {t(`cab.banque.import.refus.${l.motif}`)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </>
   );
 }
 
@@ -226,7 +221,7 @@ function CabinetRapprochement() {
   const [volet, setVolet] = useState<"import" | "valider" | { ligneId: string } | null>(
     demande.ligne ? { ligneId: demande.ligne } : null,
   );
-  const [importInfo, setImportInfo] = useState<string | null>(null);
+  const [importInfo, setImportInfo] = useState<BilanDeLImport | null>(null);
   /** D'où vient le relevé à importer : un relevé que Malica a lu, ou le fichier de la banque. */
   const [source, setSource] = useState<"lus" | "fichier">("lus");
   const [error, setError] = useState<string | null>(null);
@@ -458,29 +453,31 @@ function CabinetRapprochement() {
   });
 
   const importer = useMutation({
-    mutationFn: async () => {
-      if (!client || !compte) return { added: 0, skipped: 0 };
-      const parsed = parseCsv(compte.id, csv);
-      // Dédoublonnage local puis clé d'idempotence en base : deux murs, zéro doublon.
-      const seen = new Set<string>();
-      const unique = parsed.filter((l) => {
-        if (seen.has(l.idempotencyKey)) return false;
-        seen.add(l.idempotencyKey);
-        return true;
-      });
+    mutationFn: async (): Promise<BilanDeLImport> => {
+      const { lignes: lues, refusees } = lireLeReleveColle(csv, decimales!);
+      if (!client || !compte || lues.length === 0)
+        return { added: 0, skipped: 0, refusees, autrement: [] };
+      // Le serveur écarte ce qui est déjà au compte ; ce qui y est sous un autre libellé se dit.
+      const deja = operationsDejaAuCompte(lues, lignes.data ?? []);
       const added = await office().banque.importLines({
         tenantId: client.tenantId,
         compteId: compte.id,
         batchId: crypto.randomUUID(),
-        lines: unique,
+        lines: lues,
       });
-      return { added, skipped: parsed.length - added };
+      return {
+        added,
+        skipped: lues.length - added,
+        refusees,
+        autrement: lues.filter((l, i) => deja[i] && deja[i].label !== l.label),
+      };
     },
     onSuccess: (r) => {
       setError(null);
-      setCsv("");
-      setImportInfo(t("cab.banque.imported", { added: r.added, skipped: r.skipped }));
-      refresh();
+      // Une ligne qui n'a pas été lue reste à l'écran, telle que la personne l'a collée.
+      setCsv(r.refusees.map((l) => l.texte).join("\n"));
+      setImportInfo(r);
+      if (r.added > 0) refresh();
     },
     onError: (e: unknown) => setError(enClair(e)),
   });
@@ -889,7 +886,9 @@ function CabinetRapprochement() {
             />
           ) : (
             <div className="flex flex-col gap-4">
-              <p className="cb-fen-note">{t("cab.banque.csvhint")}</p>
+              <p className="cb-fen-note">
+                {t("cab.banque.csvhint")}. {t("cab.banque.csvhint.format")}
+              </p>
               <label className={champ}>
                 {t("cab.banque.account")}
                 <select
@@ -976,13 +975,18 @@ function CabinetRapprochement() {
                       className="num"
                     />
                   </label>
-                  {importInfo ? <p className="cb-fen-note num">{importInfo}</p> : null}
+                  {importInfo ? <Bilan bilan={importInfo} /> : null}
                   <div className="flex justify-end">
                     <button
                       type="button"
                       className="cb-bouton"
                       data-plein=""
-                      disabled={importer.isPending || csv.trim().length === 0}
+                      disabled={
+                        importer.isPending ||
+                        csv.trim().length === 0 ||
+                        decimales === undefined ||
+                        !lignes.isSuccess
+                      }
                       onClick={() => importer.mutate()}
                     >
                       {t("cab.banque.importrun")}
