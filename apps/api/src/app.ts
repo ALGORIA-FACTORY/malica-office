@@ -82,6 +82,7 @@ import { traceCourante } from "./observabilite/trace.ts";
 import { recevoirNotificationFlouci } from "./paiement/recevoir-notification.ts";
 import { executerRpc, origineDEssai, RpcIntrouvable } from "./rpc.ts";
 import {
+  demanderLaMiseAJour,
   estUneCoque,
   exigerIdentite,
   jetonPresente,
@@ -323,6 +324,8 @@ const Identifiants = z.object({
   nom: z.string().trim().min(1).max(120).optional(),
   // La langue de l'écran d'inscription : elle reste au compte, et ses courriels la suivent (A-04).
   langue: z.enum(LOCALES).optional(),
+  // L'écran d'inscription sait attendre le lien reçu (voir `/auth/inscription`).
+  attendLeLien: z.literal(true).optional(),
 });
 
 /**
@@ -432,11 +435,18 @@ function poserCookie(res: Response, jeton: string): void {
  * L'inscription ne dit pas si l'adresse a déjà un accès. Quand le courrier est configuré, la réponse
  * est la même pour toutes (202), et le courriel dit la suite à qui le lit : confirmer un accès neuf,
  * ou se connecter à celui qui existe. Sans courrier (poste, CI), l'accès neuf s'ouvre aussitôt.
+ *
+ * Un écran livré avant cette attente croirait la session ouverte, et ramènerait à la connexion sans
+ * un mot. Il ne dit pas `attendLeLien` : il lui est demandé de se mettre à jour, avant de rien créer.
  */
 app.post("/auth/inscription", ...avantInscription, async (req, res, next) => {
   try {
     const courrier = courrierConfigure("inscription");
     const saisie = res.locals["saisie"] as z.infer<typeof Identifiants>;
+    if (courrier && !saisie.attendLeLien) {
+      demanderLaMiseAJour(res, null);
+      return;
+    }
     const utilisateur = await creerCompte(
       saisie.email,
       saisie.motDePasse,
