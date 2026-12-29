@@ -120,6 +120,25 @@ describe("les relevés lus du dossier", () => {
     expect((bouton as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("un relevé sans compte ouvert nomme le compte bancaire à ouvrir", async () => {
+    api.lus.mockResolvedValue([
+      {
+        ...ferme,
+        rib: "99002000000098765432",
+        compteId: null,
+        compteAOuvrir: { code: "5321", libelle: "Comptes en dinars" },
+      },
+    ]);
+    montrer();
+    fireEvent.click((await screen.findAllByRole("button", { pressed: false }))[0]!);
+    expect(await screen.findByRole("combobox")).toBeTruthy();
+    const dit = [
+      document.body.textContent,
+      ...screen.queryAllByRole<HTMLInputElement>("textbox").map((x) => x.value),
+    ].join(" ");
+    expect(dit).toContain("5321");
+  });
+
   it("un relevé qui ne se ferme pas mène à sa lecture ou au fichier de la banque", async () => {
     montrer();
     fireEvent.click((await screen.findAllByRole("button", { pressed: false }))[1]!);
