@@ -36,6 +36,7 @@ import { LettreAuConfrere } from "@/components/malica/lettre-au-confrere";
 import { JourEtMois } from "@/components/malica/jour-et-mois";
 import { LectureEnEchec, type LectureSuivie } from "@/components/malica/lecture-en-echec";
 import { useMatriculeExamine } from "@/hooks/use-matricule-examine";
+import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
