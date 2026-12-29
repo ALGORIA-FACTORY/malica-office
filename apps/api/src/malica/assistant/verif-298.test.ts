@@ -169,7 +169,7 @@ describe("verif #298 — tools under RLS, route, browser payload", { skip: !BASE
 
   it("every tool, as amel (A, under mandate), never reach company B", async () => {
     // A new tool must be added to the attempts below before this count moves.
-    assert.equal(DEFINITIONS.length, 24);
+    assert.equal(DEFINITIONS.length, 26);
     const c = ctx(appelDe(s.gens.amel.id), s.pme);
     const appels: Array<[string, unknown]> = [
       ["pieces_chercher", { texte: "SECRET" }],
@@ -194,6 +194,8 @@ describe("verif #298 — tools under RLS, route, browser payload", { skip: !BASE
       ["immobilisations", { tenantId: orgB }],
       ["retenues_du_mois", { mois: "2026-10", tenantId: orgB }],
       ["fiche_du_dossier", { tenantId: orgB, client: "SOCIETE B" }],
+      ["activite_de_la_societe", { mots: "commerce", tenantId: orgB }],
+      ["regles_de_l_activite", { activite: "47.11", origine: "carte", tenantId: orgB }],
       ["documents_de_la_comptabilite", { tenantId: orgB }],
       ["cours_de_change", { devise: "EUR", tenantId: orgB }],
       ["clients_de_la_comptabilite", { tenantId: orgB }],

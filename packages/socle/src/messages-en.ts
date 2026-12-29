@@ -1660,6 +1660,8 @@ export const en: Dict = {
   "pme.assistant.outil.balance_comptable": "Reading the accounts…",
   "pme.assistant.outil.immobilisations": "Checking your assets and their depreciation…",
   "pme.assistant.outil.retenues_du_mois": "Looking up the withholding tax…",
+  "pme.assistant.outil.activite_de_la_societe": "Looking up the company's activity…",
+  "pme.assistant.outil.regles_de_l_activite": "Reading the rules for this activity…",
   "pme.assistant.outil.fiche_du_dossier": "Reading the company profile…",
   "pme.assistant.outil.documents_de_la_comptabilite":
     "Checking the documents from the accountants…",
@@ -1676,6 +1678,7 @@ export const en: Dict = {
   "pme.assistant.source.grandLivre": "General ledger",
   "pme.assistant.source.immobilisations": "Fixed assets",
   "pme.assistant.source.retenues": "Withholding tax",
+  "pme.assistant.source.activite": "Company activity",
   "pme.assistant.source.fiche": "Company profile",
   "pme.assistant.source.documents": "Documents from the accountants",
   "pme.assistant.source.pv": "Meeting minutes",
@@ -3539,6 +3542,11 @@ export const en: Dict = {
     "No entry can be recorded from this line: it is already handled, or this file is not kept by you.",
   "refus.banque.ecriture_nature": "This entry type is not in the reference data.",
   "refus.banque.ecriture_lignes": "The entry must settle the statement line on the bank account.",
+  "refus.activite.classe_attendue": "Choose a four-digit activity code from the classification.",
+  "refus.activite.fait_inconnu": "This piece of information about the activity is not recognised.",
+  "refus.activite.ne_se_reecrit_pas":
+    "A recorded activity cannot be rewritten: a new one is added.",
+  "refus.activite.societe_introuvable": "Company not found or not authorised.",
   "refus.banque.choix_trop_general": "This label is too general to be remembered.",
   "refus.banque.factures_montant": "The selected invoices do not add up to the line amount.",
   "refus.banque.rien_a_corriger": "The corrected entry is the same: nothing to correct.",
