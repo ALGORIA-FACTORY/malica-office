@@ -5002,11 +5002,18 @@ export const fr = {
   "common.periode": "Période",
   "common.date": "Date",
   "common.reessayer": "Réessayer",
-  "pme.horsLigne.bandeau": "Hors ligne — vos photos partiront au retour du réseau.",
+  "pme.horsLigne.bandeau":
+    "Hors ligne — vos photos partiront quand l’application sera ouverte avec du réseau.",
   "pme.file.titre": "À envoyer",
   "pme.file.pastille": "{count} à envoyer",
   "pme.file.pastille#one": "{count} pièce à envoyer",
   "pme.file.pastille#other": "{count} pièces à envoyer",
+  "pme.file.attend":
+    "{count} pièces attendent sur cet appareil. Ouvrez l’application avec du réseau pour les envoyer.",
+  "pme.file.attend#one":
+    "{count} pièce attend sur cet appareil. Ouvrez l’application avec du réseau pour l’envoyer.",
+  "pme.file.attend#other":
+    "{count} pièces attendent sur cet appareil. Ouvrez l’application avec du réseau pour les envoyer.",
   "pme.file.etat.a_envoyer": "En attente du réseau",
   "pme.file.etat.enregistree": "Envoi…",
   "pme.file.etat.deposee": "Envoi…",

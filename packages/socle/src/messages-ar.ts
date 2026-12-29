@@ -5037,7 +5037,7 @@ export const ar: DictArabe = {
   "common.periode": "الفترة",
   "common.date": "التاريخ",
   "common.reessayer": "أعد المحاولة",
-  "pme.horsLigne.bandeau": "غير متصل — ستُرسل صورك عند عودة الشبكة.",
+  "pme.horsLigne.bandeau": "غير متصل — ستُرسل صورك عندما يكون التطبيق مفتوحًا والشبكة متوفرة.",
   "pme.file.titre": "للإرسال",
   "pme.file.pastille": "{count} وثيقة للإرسال",
   "pme.file.pastille#one": "وثيقة واحدة للإرسال",
@@ -5045,6 +5045,16 @@ export const ar: DictArabe = {
   "pme.file.pastille#few": "{count} وثائق للإرسال",
   "pme.file.pastille#many": "{count} وثيقة للإرسال",
   "pme.file.pastille#other": "{count} وثيقة للإرسال",
+  "pme.file.attend": "{count} وثيقة تنتظر على هذا الجهاز. افتح التطبيق والشبكة متوفرة لإرسالها.",
+  "pme.file.attend#zero": "لا توجد وثائق تنتظر على هذا الجهاز.",
+  "pme.file.attend#one": "وثيقة واحدة تنتظر على هذا الجهاز. افتح التطبيق والشبكة متوفرة لإرسالها.",
+  "pme.file.attend#two": "وثيقتان تنتظران على هذا الجهاز. افتح التطبيق والشبكة متوفرة لإرسالهما.",
+  "pme.file.attend#few":
+    "{count} وثائق تنتظر على هذا الجهاز. افتح التطبيق والشبكة متوفرة لإرسالها.",
+  "pme.file.attend#many":
+    "{count} وثيقة تنتظر على هذا الجهاز. افتح التطبيق والشبكة متوفرة لإرسالها.",
+  "pme.file.attend#other":
+    "{count} وثيقة تنتظر على هذا الجهاز. افتح التطبيق والشبكة متوفرة لإرسالها.",
   "pme.file.etat.a_envoyer": "في انتظار الشبكة",
   "pme.file.etat.enregistree": "جارٍ الإرسال…",
   "pme.file.etat.deposee": "جارٍ الإرسال…",

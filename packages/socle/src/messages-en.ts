@@ -4876,11 +4876,17 @@ export const en: Dict = {
   "common.periode": "Period",
   "common.date": "Date",
   "common.reessayer": "Try again",
-  "pme.horsLigne.bandeau": "Offline — your photos will be sent once the network is back.",
+  "pme.horsLigne.bandeau": "Offline — your photos will be sent when the app is open and connected.",
   "pme.file.titre": "To send",
   "pme.file.pastille": "{count} to send",
   "pme.file.pastille#one": "{count} item to send",
   "pme.file.pastille#other": "{count} items to send",
+  "pme.file.attend":
+    "{count} items are waiting on this device. Open the app with a connection to send them.",
+  "pme.file.attend#one":
+    "{count} item is waiting on this device. Open the app with a connection to send it.",
+  "pme.file.attend#other":
+    "{count} items are waiting on this device. Open the app with a connection to send them.",
   "pme.file.etat.a_envoyer": "Waiting for the network",
   "pme.file.etat.enregistree": "Sending…",
   "pme.file.etat.deposee": "Sending…",
