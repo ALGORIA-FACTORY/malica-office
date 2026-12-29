@@ -42,9 +42,31 @@ create index etats_de_rapprochement_arrete_par_idx on banque.etats_de_rapprochem
 comment on table banque.etats_de_rapprochement is
   'Un état de rapprochement arrêté : ses deux soldes, ses opérations, qui l''a arrêté. En ajout seul '
   '(R7) ; un état repris à la même date s''ajoute, le dernier fait foi.';
+/* L'état survit au relevé qu'il cite : la pièce effacée, seule sa référence part, le reste ne bouge pas. */
+create function banque.etat_de_rapprochement_ne_se_reecrit_pas()
+returns trigger
+language plpgsql
+set search_path to ''
+as $function$
+begin
+  if tg_op = 'UPDATE'
+     and old.source_piece_id is not null
+     and app.effacement_en_cours(old.source_piece_id)
+     and new.source_piece_id is null
+     and to_jsonb(new) - 'source_piece_id' = to_jsonb(old) - 'source_piece_id'
+  then
+    return new;
+  end if;
+  raise exception
+    'R7 : % interdit sur %.% — une correction est une ecriture nouvelle',
+    tg_op, tg_table_schema, tg_table_name
+    using errcode = 'restrict_violation';
+end
+$function$;
+revoke all on function banque.etat_de_rapprochement_ne_se_reecrit_pas() from public;
 create trigger etats_de_rapprochement_ajout_seulement
   before update or delete on banque.etats_de_rapprochement
-  for each row execute function app.deny_mutation();
+  for each row execute function banque.etat_de_rapprochement_ne_se_reecrit_pas();
 create trigger service_hors_perimetre before insert or update or delete on banque.etats_de_rapprochement
   for each statement execute function app.service_hors_perimetre();
 create trigger une_societe_archivee_ne_s_ecrit_plus

@@ -259,6 +259,38 @@ describe("l'état de rapprochement se prouve", { skip: !BASE_CONFIGUREE }, () =>
     );
   });
 
+  it("le relevé supprimé ensuite n'emporte pas l'état arrêté", async () => {
+    const piece = await s.deposer("amel", "entite");
+    const id = await sousIdentiteDuServeur(s.gens.expert.id, async (db) => {
+      const { rows } = await db.query<{ id: string }>(
+        `select public.banque_etat_arreter($1, '2026-10-01', '2026-10-01', 1000, 1000, null, null) as id`,
+        [compteId],
+      );
+      return rows[0]!.id;
+    });
+    // Le relevé qui le prouve, puis sa suppression par la PME, avant tout envoi.
+    await s.admin.query(
+      `insert into banque.etats_de_rapprochement
+         (tenant_id, compte_id, au, depart_le, solde_depart, solde_banque, solde_comptable,
+          source_piece_id, detail, arrete_par)
+       select tenant_id, compte_id, au, depart_le, solde_depart, solde_banque, solde_comptable,
+              $2, detail, arrete_par
+         from banque.etats_de_rapprochement where id = $1`,
+      [id, piece],
+    );
+    const cite = async () =>
+      (
+        await s.admin.query(
+          `select source_piece_id from banque.etats_de_rapprochement
+            where tenant_id = $1 and au = '2026-10-01' order by created_at desc`,
+          [s.pme],
+        )
+      ).rows.map((r: { source_piece_id: string | null }) => r.source_piece_id);
+    assert.deepEqual(await cite(), [piece, null]);
+    await s.fait("amel", "capture.supprimer", piece);
+    assert.deepEqual(await cite(), [null, null]);
+  });
+
   it("deux banques sur un même compte du plan, ou une autre devise : l'état se refuse", async () => {
     const autre = (accountCode: string, devise: string) =>
       s.fait("expert", "banque.createAccount", {
