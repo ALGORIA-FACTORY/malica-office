@@ -53,6 +53,22 @@ describe("rangerLesFactures", () => {
     expect(a2025!.totaux).toEqual([{ devise: "TND", total: "71.21" }]);
   });
 
+  it("une facture annulée reste dans la liste, mais ne compte pas dans le total de l'année", () => {
+    const [annee] = rangerLesFactures(
+      [
+        f("payee", "2026-11-01", { montant_ttc: "10.000" }),
+        f("annulee", "2026-12-01", { montant_ttc: "23.610", etat: "annulee" }),
+      ],
+      "toutes",
+      null,
+    );
+    expect(annee!.mois.flatMap((m) => m.factures.map((x) => x.facture_id))).toEqual([
+      "annulee",
+      "payee",
+    ]);
+    expect(annee!.totaux).toEqual([{ devise: "TND", total: "10.000" }]);
+  });
+
   it("les deux rangées de filtres se combinent, et une année vide disparaît", () => {
     expect(
       rangerLesFactures(LOT, "a_payer", null).flatMap((a) =>
