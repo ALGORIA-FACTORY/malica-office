@@ -46,6 +46,7 @@ import type {
 
 import type { Requete } from "../db.ts";
 import { secretsPoses } from "../paiement/prestataires.ts";
+import { lireLaSaisie as saisie } from "./refus-metier.ts";
 import { versReport } from "./report-d-echeance.ts";
 
 /**
@@ -161,13 +162,6 @@ const DemandeDeRequisition = z.object({
   motif: Motif,
   closeLe: Jour,
 });
-
-/** Une saisie que la porte refuserait : dite par une clé, jamais par une phrase brute. */
-function saisie<T>(schema: z.ZodType<T>, valeur: unknown): T {
-  const r = schema.safeParse(valeur);
-  if (!r.success) throw Object.assign(new Error("refus.saisie.mal_formee"), { code: "22023" });
-  return r.data;
-}
 
 export const tour = {
   /**
