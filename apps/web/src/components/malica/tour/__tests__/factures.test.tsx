@@ -75,6 +75,7 @@ const tour = vi.hoisted(() => ({
   relevesAEncaisser: vi.fn(),
   encaisserVirement: vi.fn(),
   rembourserSolde: vi.fn(),
+  emettreAvoir: vi.fn(async (..._a: unknown[]) => ({ en_attente: false, numero: "AV-1" })),
   renvoyerFacture: vi.fn(async () => ({
     numero: "MO-TN-I11-2026-000001",
     deja: false,
@@ -191,6 +192,46 @@ describe("Tour › Factures émises", () => {
     );
     expect(await screen.findByText(/tour\.factures\.renvoyee/)).toBeTruthy();
   });
+});
+
+describe("Tour › Factures émises, le montant d'un avoir", () => {
+  /** Ouvre l'avoir de la première facture, saisit raison et montant, valide. */
+  async function emettreUnAvoir(montant: string) {
+    monter(LesFacturesEmises);
+    fireEvent.click((await screen.findAllByText("tour.factures.avoir"))[0]!);
+    fireEvent.change(screen.getByLabelText("tour.factures.avoir.raison"), {
+      target: { value: "Remise accordée après coup" },
+    });
+    fireEvent.change(screen.getByLabelText("tour.factures.avoir.montant"), {
+      target: { value: montant },
+    });
+    fireEvent.click(screen.getAllByText("tour.factures.avoir").at(-1)!);
+    // La mutation part au tour d'après : on lui en laisse le temps avant de juger.
+    await new Promise((r) => setTimeout(r, 30));
+    // Ce que le serveur reçoit, après le transport en JSON (un NaN y devient une case vide).
+    return tour.emettreAvoir.mock.calls.map(
+      (args) => (JSON.parse(JSON.stringify(args)) as unknown[])[2],
+    );
+  }
+
+  it("un montant lisible part tel qu'il est saisi", async () => {
+    expect((await emettreUnAvoir("12,500")).map(Number)).toEqual([12.5]);
+  });
+
+  it.each(["douze", "12 dinars", "1.2.3"])(
+    "« %s » n'est pas un montant : aucun avoir ne part",
+    async (saisie) => {
+      expect(await emettreUnAvoir(saisie)).toEqual([]);
+    },
+  );
+
+  it.each(["1 500", "1\u00a0500", "1\u202f500"])(
+    "« %s » vaut mille cinq cents ou se refuse, jamais toute la facture",
+    async (saisie) => {
+      const envois = await emettreUnAvoir(saisie);
+      expect(envois.filter((v) => v === null || Number(v) !== 1500)).toEqual([]);
+    },
+  );
 });
 
 describe("Tour › Soldes créditeurs", () => {

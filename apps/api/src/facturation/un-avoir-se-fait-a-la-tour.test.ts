@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url";
 import type pg from "pg";
 
 import { facturation } from "../depots/facturation.ts";
+import { tour } from "../depots/tour.ts";
 
 import { ADMIN, aBlanc, enPersonne, passer, pool } from "./decor-d-avance.ts";
 import { enTour, refus, uneFactureEmise } from "./decor-d-un-avoir.ts";
@@ -233,6 +234,24 @@ describe("un avoir se fait à la tour", { skip: !ADMIN }, () => {
         false,
         "un avoir n'est jamais une facture vivante",
       );
+    });
+  });
+
+  it("un montant illisible ne crédite rien ; seul un montant lu s'émet", async () => {
+    await aBlanc(async (db) => {
+      const { s, facture } = await uneFactureEmise(db);
+      await enPersonne(db, s.operateur);
+      for (const montant of ["abc", "12 abc", Number.NaN]) {
+        await db.query("savepoint saisie");
+        await assert.rejects(
+          tour.emettreAvoir(db, facture.id, RAISON, montant as number),
+          `« ${montant} » n'est pas un montant`,
+        );
+        await db.query("rollback to savepoint saisie");
+      }
+      const lu = (await tour.emettreAvoir(db, facture.id, RAISON, 1)) as Avoir;
+      assert.equal(lu.montant_ht, -1);
+      await db.query("reset role");
     });
   });
 
