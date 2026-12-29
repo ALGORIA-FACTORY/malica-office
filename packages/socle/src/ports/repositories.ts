@@ -329,22 +329,15 @@ export interface IdentityRepository {
     email: string;
     jeton: string;
     expiresAt: string;
-    courriel: "envoye" | "non_configure" | "echec";
+    courriel: StatutCourriel;
     lien: string | null;
   }>;
   /** Les invitations d'un dossier et leur état. Jamais le jeton. */
   invitationsDuDossier(pmeTenantId: string): Promise<InvitationDuDossier[]>;
+  /** L'annuler : par l'expert mandaté pour un dossier, par le responsable pour son équipe. */
   revoquerInvitation(invitationId: string): Promise<{ id: string; statut: "revoquee" }>;
   /** Ce que le lien fait rejoindre ; null pour un jeton inconnu. */
-  lireInvitationParLien(jeton: string): Promise<{
-    pme: string;
-    cabinet: string | null;
-    email: string;
-    statut: StatutInvitation;
-    valable: boolean;
-    /** La société invite sa comptabilité (7.1) : on choisit la comptabilité, on ne rejoint pas. */
-    pourLaComptabilite?: boolean;
-  } | null>;
+  lireInvitationParLien(jeton: string): Promise<InvitationParLien | null>;
   /** Le contact rejoint le dossier ; son compte doit porter l'adresse invitée. */
   accepterInvitationParLien(jeton: string): Promise<{ tenantId: string; role: string }>;
   /**
@@ -360,7 +353,7 @@ export interface IdentityRepository {
     jeton: string;
     expiresAt: string;
     relance: boolean;
-    courriel: "envoye" | "non_configure" | "echec";
+    courriel: StatutCourriel;
     lien: string | null;
   }>;
   /** La dernière invitation de la comptabilité, pour le propriétaire. */
@@ -444,6 +437,39 @@ export interface MonProfil {
   cote_du_plus: CoteDuPlus;
   /** L'écran d'arrivée a déjà été vu sur ce compte (UX-06 / ONB-30). */
   arrivee_vue: boolean;
+}
+
+/** Ce qu'est devenu le courriel d'une invitation : « envoyée » ne se dit que sur `envoye`. */
+export type StatutCourriel = "envoye" | "non_configure" | "echec";
+
+/**
+ * Une invitation à rejoindre une équipe, telle qu'elle vient d'être émise. Le jeton n'est rendu
+ * qu'ici ; `lien` est absolu quand l'adresse publique est connue. `deja` : elle en remplace une
+ * qui attendait, dont le lien ne sert plus.
+ */
+export interface InvitationEnvoyee {
+  id: string;
+  email: string;
+  role: string;
+  expiresAt: string;
+  deja: boolean;
+  jeton: string;
+  courriel: StatutCourriel;
+  lien: string | null;
+}
+
+/** Ce que le lien d'une invitation fait rejoindre. */
+export interface InvitationParLien {
+  pme: string;
+  /** Qui invite : la comptabilité qui a ouvert le dossier, ou la personne qui invite dans son équipe. */
+  cabinet: string | null;
+  email: string;
+  statut: StatutInvitation;
+  valable: boolean;
+  /** La société invite sa comptabilité (7.1) : on choisit la comptabilité, on ne rejoint pas. */
+  pourLaComptabilite?: boolean;
+  /** On rejoint l'équipe de `pme`, comme collègue ou salarié : personne n'ouvre de dossier. */
+  pourUneEquipe?: boolean;
 }
 
 export type StatutInvitation = "en_attente" | "acceptee" | "expiree" | "revoquee";
@@ -4442,6 +4468,7 @@ export interface CollabRepository {
   }): Promise<PvReunion>;
   /** Fige le PV, le journalise et prévient le client. */
   pvEnvoyer(id: string): Promise<{ id: string; statut: string; envoyeLe: string | null }>;
+  /** Les invitations qui attendent encore : ni acceptées, ni remplacées, ni annulées, ni expirées. */
   invitations(cabinetTenantId: string): Promise<Invitation[]>;
   /** Les invitations adressées à mon adresse, encore valables. */
   invitationsPourMoi(): Promise<InvitationRecue[]>;
@@ -4449,11 +4476,7 @@ export interface CollabRepository {
     id: string,
     accepte: boolean,
   ): Promise<{ id: string; tenantId: string; role: string; rejoint: boolean }>;
-  inviter(input: {
-    tenantId: string;
-    email: string;
-    role: string;
-  }): Promise<{ id: string; email: string; role: string; expiresAt: string; deja: boolean }>;
+  inviter(input: { tenantId: string; email: string; role: string }): Promise<InvitationEnvoyee>;
   stats(tenantIds: string[]): Promise<ClientStats[]>;
   notifications(tenantIds: string[]): Promise<Notification[]>;
   markRead(id: string): Promise<void>;
@@ -5953,18 +5976,12 @@ export interface FacturationRepository {
   siegesDesSocietes(tenantIds: readonly string[]): Promise<SiegeDeLaLicence[]>;
   /** L'offre et le cabinet de chaque société, en un appel (planche 4). Ni prix ni paiement. */
   fichesDesSocietes(tenantIds: readonly string[]): Promise<FicheDeSociete[]>;
-  inviterSiege(
-    email: string,
-    tenantId: string,
-  ): Promise<{ id: string; email: string; role: string; expiresAt: string; deja: boolean }>;
+  inviterSiege(email: string, tenantId: string): Promise<InvitationEnvoyee>;
   /**
    * Le propriétaire invite le comptable interne de sa société, sur la place
    * « comptable » comprise dans l'offre (7.2). La base refuse la place de trop.
    */
-  inviterComptableInterne(
-    email: string,
-    tenantId: string,
-  ): Promise<{ id: string; email: string; role: string; expiresAt: string; deja: boolean }>;
+  inviterComptableInterne(email: string, tenantId: string): Promise<InvitationEnvoyee>;
   /** La place « comptable » de la société, et qui l'occupe ou l'attend. */
   placeComptable(tenantId: string): Promise<PlaceComptable>;
   /** `{ libere: false, motif }` tant qu'il reste des pièces à trancher. */
@@ -6101,10 +6118,7 @@ export interface FacturationRepository {
   ): Promise<{ active: boolean; palier: string | null; plafond_mois_ht: string | null } | null>;
 
   /** Un propriétaire : un dirigeant de plus, sur une place payée. */
-  inviterProprietaire(
-    email: string,
-    tenantId: string,
-  ): Promise<{ id: string; email: string; role: string; expiresAt: string; deja: boolean }>;
+  inviterProprietaire(email: string, tenantId: string): Promise<InvitationEnvoyee>;
   /** Le rôle de propriétaire principal passe à un propriétaire de la société. */
   transmettreLicence(tenantId: string, nouveau: string): Promise<{ licence: string | null }>;
 
