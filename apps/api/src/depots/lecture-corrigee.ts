@@ -27,6 +27,7 @@ export async function correctionsDesPieces(
   db: Requete,
   pieceIds: readonly string[],
 ): Promise<Map<string, CorrectionDeChamp[]>> {
+  if (pieceIds.length === 0) return new Map();
   const { rows } = await db.query<{ piece_id: string; champ: string; valeur: string }>(
     `select distinct on (p.piece_id, p.champ) p.piece_id, p.champ, p.valeur
        from precisions_v p
