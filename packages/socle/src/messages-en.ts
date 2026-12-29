@@ -773,7 +773,7 @@ export const en: Dict = {
     "The total read on this document is zero or negative: there is no payment to record on it. If that total is wrong, retake the photo.",
   "pme.paiement.avantFacture": "Before the invoice date: a deposit?",
   "pme.paiement.amendeEspeces":
-    "Paid in cash, an invoice of {seuil} or more risks a fine: {amende} here ({reference}).",
+    "Paying {seuil} or more in cash on one invoice risks a fine: {amende} here ({reference}).",
   "pme.type.titre": "What is it?",
   "pme.photo.avis.too_small":
     "The page is small in the photo: the reading may be incomplete. You can retake it closer.",

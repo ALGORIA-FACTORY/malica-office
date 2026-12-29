@@ -218,13 +218,22 @@ describe("la déclaration d'un règlement", () => {
     expect(phrase).toContain("Texte, art. 1");
     expect(phrase.replace(/\s/g, " ")).toMatch(/2 380,000 TND/);
     expect(phrase.replace(/\s/g, " ")).toMatch(/5 000,000 TND/);
-    expect(api.amende).toHaveBeenCalledWith("piece", "especes", expect.any(String));
+    expect(api.amende).toHaveBeenCalledWith(
+      "piece",
+      "especes",
+      expect.any(String),
+      11_900_000,
+      null,
+    );
     expect(enregistrer().disabled).toBe(false);
   });
 
   it("ne dit rien d'une amende quand la base n'en rend pas, ni pour une vente", async () => {
     const { demonter } = monter(11_900_000);
-    fireEvent.click((await ouvrirLaFeuille()).especes);
+    const { especes } = await ouvrirLaFeuille();
+    fireEvent.click(especes);
+    expect(api.amende).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "pme.paiement.tout" }));
     await waitFor(() => expect(api.amende).toHaveBeenCalled());
     expect(screen.queryByText(/amendeEspeces/)).toBeNull();
     demonter();

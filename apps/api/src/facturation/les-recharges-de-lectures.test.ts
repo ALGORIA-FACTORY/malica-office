@@ -248,7 +248,7 @@ describe("les recharges de lectures", { skip: !ADMIN }, () => {
       const achat = await acheter(db, s);
       assert.equal(achat["expire_le"], null, "l'achat rend une recharge sans échéance");
 
-      const miennes = await sous(db, s.principal, () => facturation.mesRecharges(db));
+      const miennes = await sous(db, s.principal, () => facturation.mesRecharges(db, s.tenant));
       assert.equal(miennes.length, 1);
       assert.equal(miennes[0]!["expire_le"], null);
       assert.equal(miennes[0]!["recharge_id"], achat["recharge_id"]);
@@ -388,8 +388,51 @@ describe("les recharges de lectures", { skip: !ADMIN }, () => {
         ),
         /refus\.recharge\.automatique_sans_debit$/,
       );
-      const lu = await sous(db, s.principal, () => facturation.maRechargeAutomatique(db));
+      const lu = await sous(db, s.principal, () => facturation.maRechargeAutomatique(db, s.tenant));
       assert.deepEqual([lu.active, lu.disponible], [false, false]);
+    });
+  });
+
+  it("deux sociétés, deux licences : chacune lit ses recharges et son réglage", async () => {
+    await dansUneTransaction(async (db) => {
+      await db.query(
+        "update facturation.prestataires_paiement set debit_automatique = true where code = 'flouci'",
+      );
+      const s = await societe(db, "solo");
+      const autre = await uneOrganisation(db, "pme", "Seconde société d'essai");
+      await db.query(
+        "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'dirigeant')",
+        [autre, s.principal],
+      );
+      const l = await db.query<{ id: string }>(
+        `insert into facturation.licences (titulaire, offre_code, offre_depuis)
+         values ($1, 'solo', current_date) returning id`,
+        [s.principal],
+      );
+      await db.query(
+        "insert into facturation.licence_organisations (licence_id, tenant_id) values ($1, $2)",
+        [l.rows[0]!.id, autre],
+      );
+      await db.query(
+        `insert into facturation.recharges
+           (licence_id, recharge_code, lectures, prix_ht, achetee_le, expire_le, origine, achetee_par)
+         values ($1, $2, 5, 0, current_date, current_date + 365, 'plateforme', $3)`,
+        [s.licence, PALIER.code, s.principal],
+      );
+      await sous(db, s.principal, () =>
+        db.query("select public.recharge_automatique_regler(true, $1, $2, $3)", [
+          PALIER.code,
+          PALIER.prix,
+          s.tenant,
+        ]),
+      );
+      const lire = (tenant: string) =>
+        sous(db, s.principal, async () => ({
+          recharges: (await facturation.mesRecharges(db, tenant)).length,
+          active: (await facturation.maRechargeAutomatique(db, tenant)).active,
+        }));
+      assert.deepEqual(await lire(s.tenant), { recharges: 1, active: true });
+      assert.deepEqual(await lire(autre), { recharges: 0, active: false });
     });
   });
 
@@ -545,7 +588,7 @@ describe("les recharges de lectures", { skip: !ADMIN }, () => {
         /refus\.reserve\.proprietaire_principal/,
       );
       await sous(db, s.principal, () => facturation.retirerRecharge(db, id));
-      const lues = await sous(db, s.principal, () => facturation.mesRecharges(db));
+      const lues = await sous(db, s.principal, () => facturation.mesRecharges(db, s.tenant));
       assert.equal(lues.length, 0, "elle quitte la réserve");
       const aRegler = await sous(db, s.principal, () => facturation.reglementsAPayer(db));
       assert.equal(aRegler.length, 0, "et la carte « À régler »");
