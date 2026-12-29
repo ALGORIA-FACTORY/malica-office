@@ -4819,6 +4819,8 @@ export const fr = {
   "cab.pv.cabinet.corps":
     "Le texte a été relu et repris par la comptabilité. Les chiffres restent ceux des écritures comptabilisées.",
   "cab.pv.envoyer": "Envoyer au client",
+  "cab.pv.envoyer.effet":
+    "{client} reçoit ce procès-verbal, avec le texte et les décisions affichés ici. Une fois envoyé, il ne se modifie plus.",
   "cab.pv.envoye": "Envoyé au client le {date}",
   "cab.pv.exporter": "Exporter PDF",
   "cab.pv.reprendre": "Reprendre le texte",

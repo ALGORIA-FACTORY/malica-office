@@ -4688,6 +4688,8 @@ export const en: Dict = {
   "cab.pv.cabinet.corps":
     "The text was reread and revised by the accountant. The figures remain those of the booked entries.",
   "cab.pv.envoyer": "Send to the client",
+  "cab.pv.envoyer.effet":
+    "{client} receives these minutes, with the text and decisions shown here. Once sent, they can no longer be changed.",
   "cab.pv.envoye": "Sent to the client on {date}",
   "cab.pv.exporter": "Export PDF",
   "cab.pv.reprendre": "Revise the text",

@@ -4825,6 +4825,8 @@ export const ar: DictArabe = {
   "cab.pv.cabinet.corps":
     "أُعيدت قراءة النصّ وتعديله من طرف المحاسبة. الأرقام تبقى أرقام القيود المسجّلة.",
   "cab.pv.envoyer": "إرسال إلى الحريف",
+  "cab.pv.envoyer.effet":
+    "يستلم {client} هذا المحضر بالنص والقرارات المعروضة هنا. بعد إرساله، لا يمكن تعديله.",
   "cab.pv.envoye": "أُرسل إلى الحريف بتاريخ {date}",
   "cab.pv.exporter": "تصدير PDF",
   "cab.pv.reprendre": "مراجعة النصّ",

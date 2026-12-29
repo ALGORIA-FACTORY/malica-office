@@ -18,6 +18,7 @@ import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
+import { ConfirmerUnGeste } from "@/components/malica/confirmer-un-geste";
 import { EnteteDesLivres } from "@/components/malica/entete-des-livres";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { MalicaNote } from "@/components/malica/office-ui";
@@ -171,13 +172,17 @@ function CabinetPv() {
   });
 
   const envoyer = useMutation({
-    mutationFn: (id: string) => office().collab.pvEnvoyer(id),
-    onSuccess: async () => {
+    // Envoyé, il est figé : ce qui est encore en saisie s'enregistre d'abord, ou rien ne part.
+    mutationFn: async ({ id, saisie }: { id: string; saisie: SaisieDuPv | null }) => {
+      if (saisie) await office().collab.pvEnregistrer({ id, ...saisie });
+      return office().collab.pvEnvoyer(id);
+    },
+    onSuccess: () => {
       setErreur(null);
       setMessage(null);
-      await rafraichir();
     },
     onError: signaler,
+    onSettled: rafraichir,
   });
 
   const enregistrer = useMutation({
@@ -332,7 +337,7 @@ function CabinetPv() {
             redaction={rerediger.isPending || creer.isPending}
             dateCourte={dateCourte}
             dateLongue={dateLongue}
-            onEnvoyer={() => envoyer.mutate(pv.id)}
+            onEnvoyer={(saisie) => envoyer.mutate({ id: pv.id, saisie })}
             onRerediger={() => rerediger.mutate(pv.id)}
             onEnregistrer={(input) => enregistrer.mutate({ id: pv.id, ...input })}
           />
@@ -410,6 +415,12 @@ function CabinetPv() {
 
 /* ================================================================ document */
 
+/** Ce qui se saisit sur un brouillon : son texte repris, ses décisions. */
+type SaisieDuPv = Pick<
+  Parameters<CollabRepository["pvEnregistrer"]>[0],
+  "sections" | "decisions" | "redigeParMalica"
+>;
+
 function ReceptionPv({ id }: { id: string }) {
   const { t } = useI18n();
   const receptions = useQuery({
@@ -451,26 +462,39 @@ function DocumentPv({
   redaction: boolean;
   dateCourte: (iso: string) => string;
   dateLongue: (iso: string) => string;
-  onEnvoyer: () => void;
+  /** Avec ce qui n'est pas encore enregistré ; `null` quand tout l'est. */
+  onEnvoyer: (saisie: SaisieDuPv | null) => void;
   onRerediger: () => void;
-  onEnregistrer: (input: {
-    sections?: PvReunion["sections"];
-    decisions?: string | null;
-    redigeParMalica?: boolean;
-  }) => void;
+  onEnregistrer: (input: SaisieDuPv) => void;
 }) {
   const { t, locale } = useI18n();
   const brouillon = pv.statut !== "envoye";
   const [reprise, setReprise] = useState(false);
   const [sections, setSections] = useState(pv.sections);
   const [decisions, setDecisions] = useState(pv.decisions ?? "");
+  const [aConfirmer, setAConfirmer] = useState(false);
 
-  // Le document affiché change : ce qu'on éditait ne le concerne plus.
+  // Le document affiché change : ce qu'on éditait ne le concerne plus. Le texte et les décisions
+  // s'enregistrent chacun de leur côté : l'un ne vide pas la saisie de l'autre.
   useEffect(() => {
     setReprise(false);
     setSections(pv.sections);
-    setDecisions(pv.decisions ?? "");
-  }, [pv.id, pv.sections, pv.decisions]);
+  }, [pv.id, pv.sections]);
+  useEffect(() => setDecisions(pv.decisions ?? ""), [pv.id, pv.decisions]);
+
+  const texteIncomplet = reprise && sections.some((s) => !s.kicker.trim() || !s.corps.trim());
+  const texteRepris: SaisieDuPv = {
+    sections: sections.map((s) => ({ kicker: s.kicker.trim(), corps: s.corps.trim() })),
+    redigeParMalica: false,
+  };
+  const decisionsSaisies: SaisieDuPv = { decisions: decisions.trim() || null };
+  const decisionsChangees = decisions !== (pv.decisions ?? "");
+  const texteChange =
+    reprise && JSON.stringify(texteRepris.sections) !== JSON.stringify(pv.sections);
+  const enSaisie =
+    texteChange || decisionsChangees
+      ? { ...(texteChange ? texteRepris : {}), ...(decisionsChangees ? decisionsSaisies : {}) }
+      : null;
 
   // Le jour du cumul, gardé avec les chiffres ; un PV rédigé avant le 5
   // novembre 2026 est arrêté à la fin de son mois, comme quand il a été rédigé.
@@ -541,15 +565,9 @@ function DocumentPv({
               <button
                 type="button"
                 className={BOUTON_ENCRE}
-                disabled={enCours || sections.some((s) => !s.kicker.trim() || !s.corps.trim())}
+                disabled={enCours || texteIncomplet}
                 onClick={() => {
-                  onEnregistrer({
-                    sections: sections.map((s) => ({
-                      kicker: s.kicker.trim(),
-                      corps: s.corps.trim(),
-                    })),
-                    redigeParMalica: false,
-                  });
+                  onEnregistrer(texteRepris);
                   setReprise(false);
                 }}
               >
@@ -638,8 +656,8 @@ function DocumentPv({
             <button
               type="button"
               className={BOUTON_ENCRE}
-              disabled={enCours || pv.sections.length === 0 || !pv.clientTenantId}
-              onClick={onEnvoyer}
+              disabled={enCours || pv.sections.length === 0 || !pv.clientTenantId || texteIncomplet}
+              onClick={() => setAConfirmer(true)}
             >
               {t("cab.pv.envoyer")}
             </button>
@@ -698,8 +716,8 @@ function DocumentPv({
                 <button
                   type="button"
                   className={BOUTON_PIERRE}
-                  disabled={enCours || decisions === (pv.decisions ?? "")}
-                  onClick={() => onEnregistrer({ decisions: decisions.trim() || null })}
+                  disabled={enCours || !decisionsChangees}
+                  onClick={() => onEnregistrer(decisionsSaisies)}
                 >
                   {t("cab.pv.decisions.enregistrer")}
                 </button>
@@ -725,6 +743,15 @@ function DocumentPv({
           )}
         </div>
       </aside>
+      {aConfirmer ? (
+        <ConfirmerUnGeste
+          titre={t("cab.pv.envoyer")}
+          effet={t("cab.pv.envoyer.effet", { client })}
+          confirmer={t("cab.pv.envoyer")}
+          onConfirmer={() => onEnvoyer(enSaisie)}
+          onFermer={() => setAConfirmer(false)}
+        />
+      ) : null}
     </div>
   );
 }
