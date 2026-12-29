@@ -624,4 +624,26 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
     assert.equal(f.sens, "facture_vente");
     assert.equal(f.tiers, "CLIENT D'ESSAI");
   });
+
+  it("le livre d'une banque ne montre pas les écritures d'une autre au numéro plus long", async () => {
+    const { rows } = await s.admin.query<{ code: string }>(
+      `select c.account_code as code from banque.comptes c
+        where c.tenant_id = $1 and c.account_code like $2 || '_%' limit 1`,
+      [s.pme, compte.accountCode],
+    );
+    const autre = rows[0]!.code;
+    const livreDe = async (accountCode: string) =>
+      (await s.fait("expert", "banque.bookLines", {
+        tenantId: s.pme,
+        accountCode,
+        from: "2026-10-01",
+        to: "2026-10-31",
+      })) as BankBookLine[];
+    const siennes = (await livreDe(autre)).map((e) => e.id);
+    assert.ok(siennes.length > 0, "la seconde banque a ses écritures");
+    assert.deepEqual(
+      (await livreDe(compte.accountCode)).filter((e) => siennes.includes(e.id)),
+      [],
+    );
+  });
 });
