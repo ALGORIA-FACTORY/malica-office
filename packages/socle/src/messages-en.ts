@@ -5678,6 +5678,7 @@ export const en: Dict = {
     "Credit note on invoice {numero}: say why. An issued invoice does not change, the credit note corrects it.",
   "tour.factures.avoir.raison": "Reason for the credit note",
   "tour.factures.avoir.montant": "Amount excl. VAT (empty: everything left)",
+  "tour.factures.avoir.reste": "Left to credit: {montant} excl. VAT.",
   "tour.factures.avoir.emis": "Credit note {numero} is issued. Nothing is sent to the customer.",
   "tour.factures.avoir.attente":
     "The credit note request is waiting for a second person to validate it.",

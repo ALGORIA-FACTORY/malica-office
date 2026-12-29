@@ -6682,6 +6682,10 @@ export interface FactureDeLaTour {
   etat: EtatDeFacture | null;
   /** La facture d'origine, si cette ligne est un avoir (ses montants sont négatifs). */
   avoir_de: string | null;
+  /** Les décimales de sa devise. */
+  decimales: number;
+  /** Le hors-taxe qu'un avoir peut encore créditer ; `null` pour un avoir. */
+  reste_a_crediter: string | null;
 }
 
 /**
@@ -8151,7 +8155,11 @@ export interface TourRepository {
    * défaut est tout ce qui reste à créditer. La base refuse l'avoir sans raison, au-delà du
    * reste, ou un second pour le même motif. Rien n'est envoyé au client ni à TTN.
    */
-  emettreAvoir(factureId: string, raison: string, montantHt?: number | null): Promise<AvoirEmis>;
+  emettreAvoir(
+    factureId: string,
+    raison: string,
+    montantHt?: string | number | null,
+  ): Promise<AvoirEmis>;
   /** Valider la demande d'avoir d'une autre personne (double validation, si elle est ouverte). */
   validerAvoir(demandeId: string): Promise<AvoirEmis>;
   /** Les annonces de changement de prix : celles faites, celles qui restent à faire. */

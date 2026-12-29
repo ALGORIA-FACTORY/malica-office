@@ -5400,6 +5400,7 @@ export const ar: Dict = {
     "إشعار دائن على الفاتورة {numero}: اذكر السبب. الفاتورة الصادرة لا تتغيّر، والإشعار الدائن يصحّحها.",
   "tour.factures.avoir.raison": "سبب الإشعار الدائن",
   "tour.factures.avoir.montant": "المبلغ دون احتساب الأداء (فارغ: كل ما تبقّى)",
+  "tour.factures.avoir.reste": "المتبقّي للخصم: {montant} دون احتساب الأداء.",
   "tour.factures.avoir.emis": "صدر الإشعار الدائن {numero}. لا يُرسَل شيء إلى الحريف.",
   "tour.factures.avoir.attente": "طلب الإشعار الدائن ينتظر مصادقة شخص ثانٍ.",
   "tour.factures.est_un_avoir": "إشعار دائن",

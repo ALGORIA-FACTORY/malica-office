@@ -5824,6 +5824,7 @@ export const fr = {
     "Avoir sur la facture {numero} : dites pourquoi. Une facture émise ne change pas, l’avoir la corrige.",
   "tour.factures.avoir.raison": "Raison de l’avoir",
   "tour.factures.avoir.montant": "Montant HT (vide : tout ce qui reste)",
+  "tour.factures.avoir.reste": "Reste à créditer : {montant} HT.",
   "tour.factures.avoir.emis": "L’avoir {numero} est émis. Rien n’est envoyé au client.",
   "tour.factures.avoir.attente": "La demande d’avoir attend la validation d’une seconde personne.",
   "tour.factures.est_un_avoir": "Avoir",
