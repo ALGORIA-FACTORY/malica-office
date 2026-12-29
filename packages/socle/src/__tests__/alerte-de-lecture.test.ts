@@ -25,6 +25,22 @@ describe("l'alerte de lecture d'une pièce", () => {
     expect(alerteDeLecture(lue())).toBeNull();
   });
 
+  it("demande de contrôler une pièce que le moteur n'a pas pu contrôler, même au total dit", () => {
+    const seule = { code: "non_controlee", niveau: "confirmer" };
+    expect(alerteDeLecture(lue({ nonControlee: true }))).toEqual(seule);
+    expect(alerteDeLecture(lue({ nonControlee: true, jugement: null }))).toEqual(seule);
+    expect(alerteDeLecture(lue({ nonControlee: true, totalDitParLaPersonne: true }))).toEqual(
+      seule,
+    );
+    expect(alerteDeLecture(lue({ nonControlee: true, typeSansTotal: true }))).toEqual(seule);
+    // Une alerte plus précise, ou qui bloque, passe devant ; une prise en charge la lève.
+    expect(alerteDeLecture(lue({ nonControlee: true, total: null }))?.niveau).toBe("bloque");
+    expect(
+      alerteDeLecture(lue({ nonControlee: true, jugement: { etat: "incoherent", avoir: false } })),
+    ).toEqual({ code: "total_en_ecart", niveau: "confirmer" });
+    expect(alerteDeLecture(lue({ nonControlee: true, priseEnCharge: true }))).toBeNull();
+  });
+
   it("bloque une pièce où rien n'a été lu : elle ne se dit pas « lue »", () => {
     expect(
       alerteDeLecture(lue({ total: null, emetteur: null, dateDocument: null, jugement: null })),

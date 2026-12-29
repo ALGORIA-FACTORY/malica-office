@@ -232,7 +232,13 @@ export interface ReadFlag {
     | "LETTRES_CONTREDITES"
     | "LIGNES_EN_ECART"
     | "LIGNES_NON_LUES"
-    | "MONTANT_NON_REPRIS";
+    | "MONTANT_NON_REPRIS"
+    /**
+     * Le moteur est tombé deux fois sur cette lecture, qu'un modèle avait désignée : rien n'y est
+     * contrôlé. Une réserve, une alerte à confirmer, et aucune écriture ne s'inscrit sans qu'une
+     * personne dise l'avoir contrôlée (`app.lecture_a_controler`). `detail` nomme la panne.
+     */
+    | "moteur.non_execute";
   detail?: string;
 }
 

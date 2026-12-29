@@ -354,6 +354,7 @@ export const supervision = {
               exists (select 1 from capture.precisions q
                        where q.piece_id = p.id and q.champ = 'totals.ttc') as ttc_dit,
               ${etatDeLaGrille("p.id")} as etat_de_la_grille,
+              app.piece_non_controlee(p.id) as non_controlee,
               ${tiersDeLaPiece("p", "cf.payload")} as tiers, ${COLONNES_DU_SUIVI}
          from ${PIECES_DU_CABINET}
          left join organizations_v o on o.id = p.tenant_id
@@ -544,6 +545,7 @@ export const supervision = {
                   dateDocument: (p["date_lue"] as string | null) ?? null,
                   totalDitParLaPersonne: p["ttc_dit"] === true,
                   priseEnCharge: suivi?.prise != null,
+                  nonControlee: p["non_controlee"] === true,
                   // Un relevé, une carte, un procès-verbal : la file dit l'état que dit leur fiche.
                   ...(etatTypee ? { typeSansTotal: etatTypee.sansTotal, grille: etatTypee } : {}),
                   jugement:

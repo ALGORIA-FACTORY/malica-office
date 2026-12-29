@@ -25,6 +25,7 @@ const MOTIFS = {
   LIGNES_EN_ECART: "jugement.constat.lignes",
   LIGNES_NON_LUES: "jugement.constat.lignes_non_lues",
   MONTANT_NON_REPRIS: "jugement.constat.non_repris",
+  "moteur.non_execute": "jugement.constat.non_controle",
 } as const satisfies Partial<Record<ReadFlag["code"], MessageKey>>;
 
 type Drapeau = { readonly field?: unknown; readonly code?: unknown; readonly detail?: unknown };

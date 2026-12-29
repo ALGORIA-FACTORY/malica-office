@@ -192,12 +192,12 @@ describe("la relecture de nuit", { skip: !BASE_CONFIGUREE }, () => {
   }
 
   /** Ce que fait le coureur : prendre la relecture due du dossier, l'exécuter, inscrire son issue. */
-  function executer(u: Utilisateur, pme: string, modele: Lecteurs) {
+  function executer(u: Utilisateur, pme: string, modele: Lecteurs, api = apiDe(u)) {
     return executerUnTravail(
       (travail) => sousIdentiteDuServeur(u.id, travail),
       pme,
       ["relecture_piece"],
-      (t) => relirePiece(apiDe(u), { travailId: t.travailId, pieceId: t.pieceId }, modele),
+      (t) => relirePiece(api, { travailId: t.travailId, pieceId: t.pieceId }, modele),
     );
   }
 
@@ -467,6 +467,43 @@ describe("la relecture de nuit", { skip: !BASE_CONFIGUREE }, () => {
 
       assert.equal(fait?.motif, "relecture.retenue");
       assert.equal(await articles(), 0, "la lecture qui fait foi n'en a lu aucun");
+    });
+
+    /** L'API de la personne, pendant que les règles du moteur ne se lisent pas. */
+    const moteurEnPanne = (): AppelApi => {
+      const reelle = apiDe(u);
+      return {
+        ...reelle,
+        rpc: async (depot, methode, args) => {
+          if (methode === "contexteSudoku") throw new TypeError("connexion coupée");
+          return reelle.rpc(depot, methode, args);
+        },
+      };
+    };
+
+    it("le moteur tombe pendant la relecture : elle ne remplace rien, et le travail le dit", async () => {
+      const piece = await luePartielle("moteur-tombe");
+      const meilleure = lecteurs([() => complete("PP-OCR", TOKENS_DE_L_AUTRE)]);
+      const fait = await executer(u, pme, meilleure, moteurEnPanne());
+      assert.equal(fait?.issue, "erreur_technique");
+      assert.match(fait?.motif ?? "", /moteur est tombé deux fois/);
+      assert.equal(await compter("capture.extractions", piece), 1, "la lecture d'avant reste");
+    });
+
+    it("une première lecture non contrôlée : la relecture contrôlée la remplace à qualité égale", async () => {
+      const piece = await deposer(u, pme, "non-controlee");
+      await readPieceFlow(moteurEnPanne(), piece, lecteurs([() => partielle("qwen-vl-ocr")]));
+      const fait = await executer(u, pme, lecteurs([() => partielle("PP-OCR")]));
+      assert.equal(fait?.motif, "relecture.retenue");
+      const { rows } = await admin.query<{ panne: boolean }>(
+        `select flags @> '[{"code": "moteur.non_execute"}]' as panne from capture.extractions
+          where piece_id = $1 order by created_at`,
+        [piece],
+      );
+      assert.deepEqual(
+        rows.map((r) => r.panne),
+        [true, false],
+      );
     });
 
     it("pas strictement meilleure : la lecture d'avant reste, et le coût se journalise quand même", async () => {

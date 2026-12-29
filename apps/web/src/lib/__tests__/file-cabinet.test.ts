@@ -92,6 +92,7 @@ describe("les piles de la file", () => {
       "total_absent",
       "total_en_ecart",
       "total_non_verifie",
+      "non_controlee",
       "avoir",
       "non_lue",
     ] as const) {
