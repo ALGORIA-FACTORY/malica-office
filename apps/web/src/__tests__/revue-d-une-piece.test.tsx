@@ -80,6 +80,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
     capture: {
       dossier: api.dossier,
       piecesIssuesDe: async () => [],
+      piecesRattachees: async () => [],
       paiementsDUnePiece: api.paiements,
     },
     office: {
@@ -104,6 +105,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
       socleParams: async () => ({ moneyDecimals: 3 }),
       moyensDePaiement: async () => [],
       typesDeDocument: async () => [],
+      taxRates: async () => [],
     },
     parametrage: {
       plan: async (): Promise<CompteDuPlan[]> => [
