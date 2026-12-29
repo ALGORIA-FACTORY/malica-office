@@ -3961,8 +3961,6 @@ export const fr = {
     "Reprendre cette ligne annule une écriture : demandez à l'expert, ou à un collaborateur qui a le droit de tenir ce dossier.",
   "refus.paiement.passe_en_banque":
     "Votre comptabilité a déjà retrouvé ce règlement sur le relevé de la banque. Demandez-lui de défaire ce rapprochement, puis annulez.",
-  "refus.banque.ligne_date":
-    "La date {date} est trop éloignée pour une ligne de relevé. Rien n'a été importé.",
   "refus.piece.transmise_au_cabinet":
     "Cette pièce a été transmise à votre comptabilité : elle ne revient que par son accord.",
   "refus.piece.comptabilisee_dans_la_societe": "Une pièce comptabilisée reste dans la société.",

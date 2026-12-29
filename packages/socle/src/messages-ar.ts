@@ -3973,7 +3973,6 @@ export const ar: DictArabe = {
     "الرجوع عن هذا السطر يلغي قيداً: اطلب ذلك من الخبير، أو من متعاون له حق مسك هذا الملف.",
   "refus.paiement.passe_en_banque":
     "وجد محاسبك هذا الدفع في كشف البنك. اطلب منه فك هذه المطابقة، ثم ألغِ الدفع.",
-  "refus.banque.ligne_date": "التاريخ {date} بعيد جدًا عن سطر كشف. لم يُستورد شيء.",
   "refus.piece.transmise_au_cabinet": "أُرسلت هذه الوثيقة إلى محاسبك: لا تعود إلا بموافقته.",
   "refus.piece.comptabilisee_dans_la_societe": "الوثيقة المُرحَّلة تبقى في الشركة.",
   "refus.piece.comptabilisee_partagee": "الوثيقة المُرحَّلة تبقى مشتركة.",

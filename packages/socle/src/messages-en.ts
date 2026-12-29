@@ -3835,8 +3835,6 @@ export const en: Dict = {
     "Undoing this line cancels an entry: ask the expert, or a team member who is allowed to keep these books.",
   "refus.paiement.passe_en_banque":
     "Your accountant has already found this payment on the bank statement. Ask them to undo that match, then cancel.",
-  "refus.banque.ligne_date":
-    "The date {date} is too far away for a statement line. Nothing was imported.",
   "refus.piece.transmise_au_cabinet":
     "This document was sent to your accountant: it only comes back with their agreement.",
   "refus.piece.comptabilisee_dans_la_societe": "A posted document stays in the company.",
