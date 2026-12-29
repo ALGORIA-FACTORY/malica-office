@@ -1759,10 +1759,12 @@ export interface PieceDossier {
    * autre origine ni une règle CSS `url()` n'emporteraient ce cookie. On
    * transporte donc le contenu, et la visionneuse en fabrique ce qu'il lui faut.
    *
-   * `null` dit que la ligne existe mais pas ses octets — un dépôt interrompu.
-   * C'est une information, pas une erreur à masquer.
+   * `null` : les octets n'ont pas été rendus. `fichierAbsent` dit pourquoi : `true`, la ligne
+   * existe et son fichier n'est jamais arrivé (un dépôt interrompu) ; `false`, une panne du
+   * moment. C'est une information, pas une erreur à masquer.
    */
   contenu: ArrayBuffer | null;
+  fichierAbsent: boolean;
   extraction: Extraction | null;
   /**
    * Les précisions posées par la personne, par champ, la dernière faisant

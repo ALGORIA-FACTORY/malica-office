@@ -10,7 +10,7 @@
  * champ par champ, à ce que rend la liste.
  *
  * Elle joue d'abord tous les chemins (privée, en société, lue, envoyée par le
- * siège, vue, retournée, précisée, prise en charge), puis balaie aussi toutes
+ * siège, vue, retournée, précisée, prise en charge, classée), puis balaie aussi toutes
  * les pièces que la base de test porte à ce moment.
  *
  *   node --experimental-strip-types --test src/la-liste-des-pieces-dit-la-meme-chose.test.ts
@@ -144,6 +144,26 @@ describe("la liste des pièces dit la même chose, d'un trait", { skip: !BASE_CO
     await s.lire("amel", priseEnCharge);
     await s.fait("amel", "collab.envoyer", priseEnCharge);
     await s.priseEnCharge(priseEnCharge);
+
+    // Classée sans écriture, sans autre histoire ; puis classée et retournée ensuite.
+    const { rows: types } = await s.admin.query<{ code: string }>(
+      `select code from ref.document_types
+        where not porte_ecriture and (propose_a_la_capture or propose_en_correction)
+        order by code limit 1`,
+    );
+    for (const retour of [false, true]) {
+      const classee = await s.deposer("amel", "entite");
+      await s.lire("amel", classee);
+      await s.fait("amel", "collab.envoyer", classee);
+      await s.fait("expert", "supervision.classerSansEcriture", classee, types[0]!.code);
+      if (retour) {
+        await s.fait("expert", "supervision.retourner", {
+          pieceId: classee,
+          motifId: s.motifs["hors_exercice"],
+          note: "La date ?",
+        });
+      }
+    }
   });
 
   after(async () => {
