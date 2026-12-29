@@ -56,10 +56,25 @@ import {
   REFUS_PIECE_INTROUVABLE,
   traceDeLaReponse,
 } from "@/lib/transport/erreurs";
-import { appeler } from "./rpc";
+import { appeler, type Requete } from "./rpc";
 
 /** Le 404 des routes de pièce quand la pièce n'est pas (ou plus) visible — `apps/api/src/stockage.ts`. */
 const PIECE_INTROUVABLE_DU_STOCKAGE = "pièce introuvable";
+
+/** Le dépôt des octets d'une pièce, sans les octets : ils voyagent dans le corps. */
+export function requeteDuDepot(
+  pieceId: string,
+  contentType: string,
+  suivi?: SuiviDeTrace | null,
+): Requete {
+  return {
+    chemin: `/pieces/${pieceId}/contenu`,
+    entetes: {
+      ...(contentType ? { "Content-Type": contentType } : {}),
+      ...entetesDuSuivi(suivi ?? suiviDesArguments([pieceId])),
+    },
+  };
+}
 
 /**
  * Le même appel que le mandataire générique, typé.
@@ -259,12 +274,10 @@ export function creerCaptureHttp(): CaptureRepository {
       contentType: string,
       suivi?: SuiviDeTrace | null,
     ): Promise<void> {
-      const depot = await transport().appeler(`/pieces/${pieceId}/contenu`, {
+      const { chemin, entetes } = requeteDuDepot(pieceId, contentType, suivi);
+      const depot = await transport().appeler(chemin, {
         method: "POST",
-        headers: {
-          ...(contentType ? { "Content-Type": contentType } : {}),
-          ...entetesDuSuivi(suivi ?? suiviDesArguments([pieceId])),
-        },
+        headers: entetes,
         body: octets,
       });
       if (!depot.ok) {

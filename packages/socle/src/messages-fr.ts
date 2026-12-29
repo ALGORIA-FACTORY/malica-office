@@ -5017,6 +5017,8 @@ export const fr = {
   "common.reessayer": "Réessayer",
   "pme.horsLigne.bandeau":
     "Hors ligne — vos photos partiront quand l’application sera ouverte avec du réseau.",
+  "pme.horsLigne.bandeau.seul":
+    "Hors ligne — vos photos partiront seules au retour du réseau, même application fermée.",
   "pme.file.titre": "À envoyer",
   "pme.file.pastille": "{count} à envoyer",
   "pme.file.pastille#one": "{count} pièce à envoyer",
@@ -5027,6 +5029,12 @@ export const fr = {
     "{count} pièce attend sur cet appareil. Ouvrez l’application avec du réseau pour l’envoyer.",
   "pme.file.attend#other":
     "{count} pièces attendent sur cet appareil. Ouvrez l’application avec du réseau pour les envoyer.",
+  "pme.file.attend.seul":
+    "{count} pièces attendent le réseau. Elles partiront seules, même application fermée.",
+  "pme.file.attend.seul#one":
+    "{count} pièce attend le réseau. Elle partira seule, même application fermée.",
+  "pme.file.attend.seul#other":
+    "{count} pièces attendent le réseau. Elles partiront seules, même application fermée.",
   "pme.file.etat.a_envoyer": "En attente du réseau",
   "pme.file.etat.enregistree": "Envoi…",
   "pme.file.etat.deposee": "Envoi…",
@@ -6628,12 +6636,6 @@ export const fr = {
   "pme.capture.menu.vous": "Pour vous",
   "pme.capture.menu.ouvrir": "Ouvrir",
   "pme.capture.galerie": "Importer des images",
-  "pme.capture.file.attente":
-    "{count} pièces attendent le réseau. Elles partiront seules : la photo n’est jamais à refaire.",
-  "pme.capture.file.attente#one":
-    "{count} pièce attend le réseau. Elle partira seule : la photo n’est jamais à refaire.",
-  "pme.capture.file.attente#other":
-    "{count} pièces attendent le réseau. Elles partiront seules : la photo n’est jamais à refaire.",
   "pme.capture.repondre": "Suivant ({count})",
   "pme.capture.continuer": "Continuer",
   "pme.compta.voirPlus": "Encore {count}",

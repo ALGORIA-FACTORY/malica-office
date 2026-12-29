@@ -43,6 +43,7 @@ import { libelleDuRefus } from "@/lib/champ-lisible";
 import { direUnRefus, texteDeLErreur } from "@/lib/erreur-lisible";
 import { ErreurApi } from "@/lib/transport/erreurs";
 import { LotInterrompu } from "@/lib/un-par-un";
+import { usePhraseDAttente } from "@/hooks/use-envoi-application-fermee";
 import { estAbandonne, estRefuse, repriseRefusee } from "@/lib/hors-ligne/file";
 import { EffacementReporte } from "@/lib/hors-ligne/vidage";
 import { nombre } from "@/lib/forfait";
@@ -511,6 +512,7 @@ function PmeCapturer() {
    * (`refus.societe.archivee`). Le bandeau ne compte que ce qui partira ; un refus se dit,
    * traduit, avec le geste d'abandonner. Une reprise refusée garde ses choix dans la liste.
    */
+  const phraseDAttente = usePhraseDAttente();
   const enAttente = enFile.filter((e) => !estRefuse(e) && !estAbandonne(e));
   const refusees = enFile.filter(estRefuse);
   /* Abandonnées, leur pièce vide attend son effacement (H-24) : elles se disent, sans compter. */
@@ -1538,7 +1540,7 @@ function PmeCapturer() {
                   {enAttente.length > 0 ? (
                     <div className="flag">
                       <i />
-                      <span>{t("pme.capture.file.attente", { count: enAttente.length })}</span>
+                      <span>{t(phraseDAttente, { count: enAttente.length })}</span>
                     </div>
                   ) : null}
                   {abandons.map((e) => (

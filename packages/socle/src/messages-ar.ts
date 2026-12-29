@@ -5048,6 +5048,8 @@ export const ar: DictArabe = {
   "common.date": "التاريخ",
   "common.reessayer": "أعد المحاولة",
   "pme.horsLigne.bandeau": "غير متصل — ستُرسل صورك عندما يكون التطبيق مفتوحًا والشبكة متوفرة.",
+  "pme.horsLigne.bandeau.seul":
+    "غير متصل — ستُرسل صورك تلقائيًا عند عودة الشبكة، حتى والتطبيق مغلق.",
   "pme.file.titre": "للإرسال",
   "pme.file.pastille": "{count} وثيقة للإرسال",
   "pme.file.pastille#one": "وثيقة واحدة للإرسال",
@@ -5065,6 +5067,13 @@ export const ar: DictArabe = {
     "{count} وثيقة تنتظر على هذا الجهاز. افتح التطبيق والشبكة متوفرة لإرسالها.",
   "pme.file.attend#other":
     "{count} وثيقة تنتظر على هذا الجهاز. افتح التطبيق والشبكة متوفرة لإرسالها.",
+  "pme.file.attend.seul": "{count} وثيقة تنتظر الشبكة. ستُرسل تلقائيًا، حتى والتطبيق مغلق.",
+  "pme.file.attend.seul#zero": "لا توجد وثائق تنتظر على هذا الجهاز.",
+  "pme.file.attend.seul#one": "وثيقة واحدة تنتظر الشبكة. ستُرسل تلقائيًا، حتى والتطبيق مغلق.",
+  "pme.file.attend.seul#two": "وثيقتان تنتظران الشبكة. ستُرسلان تلقائيًا، حتى والتطبيق مغلق.",
+  "pme.file.attend.seul#few": "{count} وثائق تنتظر الشبكة. ستُرسل تلقائيًا، حتى والتطبيق مغلق.",
+  "pme.file.attend.seul#many": "{count} وثيقة تنتظر الشبكة. ستُرسل تلقائيًا، حتى والتطبيق مغلق.",
+  "pme.file.attend.seul#other": "{count} وثيقة تنتظر الشبكة. ستُرسل تلقائيًا، حتى والتطبيق مغلق.",
   "pme.file.etat.a_envoyer": "في انتظار الشبكة",
   "pme.file.etat.enregistree": "جارٍ الإرسال…",
   "pme.file.etat.deposee": "جارٍ الإرسال…",
@@ -6662,18 +6671,6 @@ export const ar: DictArabe = {
   "pme.capture.menu.vous": "لك",
   "pme.capture.menu.ouvrir": "فتح",
   "pme.capture.galerie": "استيراد صور",
-  "pme.capture.file.attente":
-    "{count} وثيقة تنتظر الشبكة. ستُرسل من تلقاء نفسها: لا حاجة لإعادة الصورة أبدًا.",
-  "pme.capture.file.attente#one":
-    "وثيقة واحدة تنتظر الشبكة. ستُرسل من تلقاء نفسها: لا حاجة لإعادة الصورة أبدًا.",
-  "pme.capture.file.attente#two":
-    "وثيقتان تنتظران الشبكة. ستُرسلان من تلقاء نفسيهما: لا حاجة لإعادة الصورة أبدًا.",
-  "pme.capture.file.attente#few":
-    "{count} وثائق تنتظر الشبكة. ستُرسل من تلقاء نفسها: لا حاجة لإعادة الصورة أبدًا.",
-  "pme.capture.file.attente#many":
-    "{count} وثيقة تنتظر الشبكة. ستُرسل من تلقاء نفسها: لا حاجة لإعادة الصورة أبدًا.",
-  "pme.capture.file.attente#other":
-    "{count} وثيقة تنتظر الشبكة. ستُرسل من تلقاء نفسها: لا حاجة لإعادة الصورة أبدًا.",
   "pme.capture.repondre": "التالي ({count})",
   "pme.capture.continuer": "متابعة",
   "pme.compta.voirPlus": "{count} أخرى",
