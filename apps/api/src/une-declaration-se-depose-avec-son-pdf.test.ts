@@ -218,6 +218,48 @@ describe("une déclaration se dépose avec son PDF", { skip: !pool }, () => {
     });
   });
 
+  it("une clé rend le dépôt qu'elle a ouvert, et refuse un autre contenu", async () => {
+    await dansUnMonde(async (db, m) => {
+      const vues = await calendrier(db, m);
+      const tva = vues.find((e) => e.kind.startsWith("TVA"))!;
+      const duMois = (impot: string) =>
+        vues.find((e) => e.kind.startsWith(impot) && e.period === tva.period)!.id;
+      const autreMois = vues.find((e) => e.kind === tva.kind && e.period !== tva.period)!;
+      const depot = {
+        echeanceId: tva.id,
+        couvre: [duMois("TFP"), duMois("TCL")],
+        idempotencyKey: randomUUID(),
+      };
+      await enPersonne(db, m.expert);
+      const { pieceId } = await deposer(db, m, depot);
+
+      const reprises: Array<[string, Record<string, unknown>]> = [
+        ["un autre type", { type: "statuts", echeanceId: null, couvre: [] }],
+        ["une autre échéance", { echeanceId: autreMois.id, couvre: [] }],
+        ["d'autres impôts couverts", { couvre: [duMois("TFP")] }],
+      ];
+      for (const [quoi, change] of reprises) {
+        assert.match(
+          String(await refusDuGeste(db, () => deposer(db, m, { ...depot, ...change }))),
+          /^refus\./,
+          `la même clé avec ${quoi} ne rend pas l'ancien dépôt en silence`,
+        );
+      }
+
+      assert.deepEqual(
+        await deposer(db, m, { ...depot, couvre: [...depot.couvre].reverse() }),
+        { pieceId, deja: true },
+        "le même contenu, dans un autre ordre, reste le même dépôt",
+      );
+      await db.query("reset role");
+      const { rows } = await db.query(
+        "select document_kind, echeance_id from collab.documents_deposes where tenant_id = $1",
+        [m.client],
+      );
+      assert.deepEqual(rows, [{ document_kind: "declaration_impot", echeance_id: tva.id }]);
+    });
+  });
+
   it("un PDF déjà tenu par une version remplacée : l'envoi rejoué passe, et ne compte qu'une fois", async () => {
     await dansUnMonde(async (db, m) => {
       const tva = (await calendrier(db, m)).find((e) => e.kind.startsWith("TVA"))!;
