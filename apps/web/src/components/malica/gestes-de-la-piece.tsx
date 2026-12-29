@@ -252,9 +252,9 @@ export function CarteDuRetourDuCircuit({
 }: {
   g: GestesDeLaPiece;
   retour: RetourDuCabinet;
-  onGeste: () => void;
+  onGeste: (() => void) | null;
   onReprendreLaPhoto: () => void;
-  onVoirLeFait: () => void;
+  onVoirLeFait: (() => void) | null;
 }) {
   const { renvoyer, garderLeRetour, supprimer } = g;
   return (

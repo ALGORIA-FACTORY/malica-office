@@ -404,6 +404,8 @@ export const en: Dict = {
     "This PDF is too heavy to read. Send a photo of the document, or a simpler PDF.",
   "pme.lire.pdfIllisible":
     "This PDF won’t open: it is damaged or password-protected. Upload a copy without a password, or the original PDF.",
+  "pme.lire.fichierAbsent":
+    "I did not receive the file for this document. Retake the photo, or upload the original file.",
   "pme.lire.inattendue":
     "An error on our side interrupted the reading: it isn’t your document. Run the reading again; if it fails again, report it and we will look into it.",
   "pme.piece.introuvable": "This document is not, or is no longer, among your documents.",
@@ -492,6 +494,7 @@ export const en: Dict = {
   "pme.lecture.court.pageMuette": "No words found on the page",
   "pme.lecture.court.pdfTropLourd": "PDF too heavy",
   "pme.lecture.court.pdfIllisible": "Damaged or protected PDF",
+  "pme.lecture.court.fichierAbsent": "File not received",
   "pme.lecture.court.inattendue": "Error on our side",
   "pme.lecture.court.echec": "The reading did not complete",
   "pme.lecture.court.attente": "Reader busy · I’ll retry on my own",

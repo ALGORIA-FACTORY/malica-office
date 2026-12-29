@@ -28,7 +28,7 @@ import { ImprimerDepuisLaPme } from "@/components/malica/imprimer-les-pieces";
 import { EtatDeLecture } from "@/components/malica/lecture-refusee";
 import { usePme } from "@/components/malica/pme-context";
 import { RailDesDossiers } from "@/components/malica/rail-des-dossiers";
-import { useNomDeLaDeclaration } from "@/hooks/use-nom-de-la-piece";
+import { useNomDeLaPiece } from "@/hooks/use-nom-de-la-piece";
 import { useI18n } from "@/i18n";
 import { motifDeLEtat, refusDuPlafond } from "@/lib/champ-lisible";
 import { piecesALire, statutDeLaPieceLue } from "@/lib/lecture";
@@ -253,7 +253,7 @@ function TransmettreCeQuiReste({ pieces }: { pieces: readonly PieceLue[] }) {
  */
 function Bibliotheque() {
   const { t, locale } = useI18n();
-  const nomDeLaDeclaration = useNomDeLaDeclaration();
+  const nomDeLaPiece = useNomDeLaPiece();
   const pme = usePme();
   const sept = useDossiers();
   // Le cabinet, nommé dans le statut quand il a ouvert la pièce.
@@ -396,9 +396,9 @@ function Bibliotheque() {
 
   /** Le titre ne ment pas : sans émetteur, une pièce LUE dit « sans émetteur », pas « pas encore lue ». */
   const nomDe = (p: PieceLue) =>
-    nomDeLaDeclaration(p) ??
-    p.emetteur ??
-    (p.status === "capturee" ? t("pme.list.nonLue") : t("pme.list.sansEmetteur"));
+    p.status === "capturee" && !p.declaration && !p.emetteur
+      ? t("pme.list.nonLue")
+      : nomDeLaPiece(p);
 
   /*
    * Une pièce non lue n'est pas une pièce qui attend : au plafond, elle dit
@@ -636,7 +636,7 @@ function Bibliotheque() {
                       type="checkbox"
                       checked={choix.has(p.id)}
                       aria-label={t("cab.biblio.imprimer.cocher", {
-                        nom: p.emetteur ?? t("pme.list.sansEmetteur"),
+                        nom: nomDe(p),
                       })}
                       onChange={(e) =>
                         setChoix((c) => {

@@ -427,6 +427,8 @@ export const fr = {
     "Ce PDF est trop lourd pour être lu. Envoyez une photo de la pièce, ou un PDF plus simple.",
   "pme.lire.pdfIllisible":
     "Ce PDF ne s’ouvre pas : il est endommagé ou protégé par un mot de passe. Déposez une copie sans mot de passe, ou le PDF d’origine.",
+  "pme.lire.fichierAbsent":
+    "Je n’ai pas reçu le fichier de cette pièce. Reprenez la photo, ou déposez le fichier d’origine.",
   "pme.lire.inattendue":
     "Une erreur de notre côté a interrompu la lecture : ce n’est pas votre pièce. Relancez la lecture ; si elle échoue encore, signalez-la, nous la regarderons.",
   "pme.piece.introuvable": "Cette pièce n'est pas, ou plus, dans vos documents.",
@@ -530,6 +532,7 @@ export const fr = {
   "pme.lecture.court.pageMuette": "Aucun mot trouvé sur la page",
   "pme.lecture.court.pdfTropLourd": "PDF trop lourd",
   "pme.lecture.court.pdfIllisible": "PDF endommagé ou protégé",
+  "pme.lecture.court.fichierAbsent": "Fichier non reçu",
   "pme.lecture.court.inattendue": "Erreur de notre côté",
   "pme.lecture.court.echec": "La lecture n’a pas abouti",
   "pme.lecture.court.attente": "Lecteur occupé · je réessaie seule",

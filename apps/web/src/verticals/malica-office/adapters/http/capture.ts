@@ -349,6 +349,8 @@ export function creerCaptureHttp(): CaptureRepository {
       return {
         piece: versPiece(brut.piece),
         contenu,
+        // La pièce vient d'être lue : un 404 ici ne parle que de ses octets (`stockage.ts`).
+        fichierAbsent: reponse.status === 404,
         extraction: brut.extraction,
         precisions: brut.precisions ?? {},
         corrections: brut.corrections ?? [],
