@@ -17,7 +17,7 @@ begin;
 create function facturation.capacite_payee(p_licence uuid)
  returns table(places integer, societes integer)
  language plpgsql
- stable rows 1
+ stable security definer rows 1
  set search_path to ''
 as $function$
 declare
@@ -65,10 +65,27 @@ begin
   return next;
 end
 $function$;
-revoke all on function facturation.capacite_payee(uuid) from public, anon;
-grant execute on function facturation.capacite_payee(uuid) to authenticated;
+revoke all on function facturation.capacite_payee(uuid) from public, anon, authenticated;
 comment on function facturation.capacite_payee(uuid) is
   'Les places et les sociétés que la licence a payées (ou que son offre comprend). Aucune ligne : aucune limite.';
+
+-- La même lecture pour une session : le titulaire de la licence, ou la plateforme.
+create function facturation.ma_capacite_payee(p_licence uuid)
+ returns table(places integer, societes integer)
+ language sql
+ stable security definer rows 1
+ set search_path to ''
+as $function$
+  select c.places, c.societes
+    from facturation.licences l
+   cross join lateral facturation.capacite_payee(l.id) c
+   where l.id = p_licence
+     and (l.titulaire = auth.uid() or app.is_platform())
+$function$;
+revoke all on function facturation.ma_capacite_payee(uuid) from public, anon;
+grant execute on function facturation.ma_capacite_payee(uuid) to authenticated;
+comment on function facturation.ma_capacite_payee(uuid) is
+  'La capacité payée, pour qui lit la licence : son titulaire ou la plateforme (facturation_licences_sel).';
 
 -- Ce que la licence a payé se lit une fois, puis se compare aux entrées dans l'ordre d'ajout. Sous les
 -- droits de l'appelant, comme les vues qui la lisent.
@@ -99,7 +116,12 @@ begin
   if v_places = 0 and coalesce(cardinality(v_societes), 0) <= 1 then
     return;
   end if;
-  select x.places, x.societes into c from facturation.capacite_payee(p_licence) x;
+  -- Une session lit sous les politiques, donc par sa porte gardée ; le serveur lit la capacité elle-même.
+  if row_security_active('facturation.licences') then
+    select x.places, x.societes into c from facturation.ma_capacite_payee(p_licence) x;
+  else
+    select x.places, x.societes into c from facturation.capacite_payee(p_licence) x;
+  end if;
   if c.places is null then
     return;
   end if;

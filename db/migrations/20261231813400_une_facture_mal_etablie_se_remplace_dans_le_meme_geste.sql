@@ -92,7 +92,7 @@ begin
   end if;
   select a.le into v_arret from facturation.periodes_arretees a where a.periode_id = p.id;
   if v_arret is not null then
-    v_u := power(10::numeric, facturation.exposant_de_la_devise(p.devise));
+    v_u := power(10::numeric, (select d.exposant from ref.devises d where d.code = p.devise));
     v_utilise := round(p.prix_cycle_ht::numeric * v_u * (v_arret - p.du) / (p.au_exclu - p.du)) / v_u;
   elsif s.id is not null then
     v_utilise := p.prix_cycle_ht::numeric - s.deduction_ht::numeric + facturation.deduction_consommee(s.id);

@@ -106,6 +106,52 @@ describe("une place en plus attend son paiement", { skip: !ADMIN }, () => {
     });
   });
 
+  it("le titulaire et la tour lisent la place qui attend ; une autre personne ne lit rien", async () => {
+    await aBlanc(async (db) => {
+      const { pme, inclus } = await uneEquipeComplete(db);
+      const nouvelle = await entrer(db, pme.tenant);
+      const [operateur, etranger] = [randomUUID(), randomUUID()];
+      await db.query("reset role");
+      await personnesDEssai(db, operateur, etranger);
+      await db.query("insert into app.platform_operators (user_id) values ($1)", [operateur]);
+      const lire = (qui: string) =>
+        enTour(db, qui, async () => ({
+          places: (
+            await db.query(
+              "select sieges_payes::int as p, sieges_en_attente::int as a from facturation.places_v where licence_id = $1",
+              [pme.licence],
+            )
+          ).rows,
+          attendent: (
+            await db.query<{ u: string }>(
+              "select user_id as u from facturation.places_en_attente_v where licence_id = $1",
+              [pme.licence],
+            )
+          ).rows.map((r) => r.u),
+          societes: (
+            await db.query(
+              "select 1 from facturation.societes_en_attente_v where licence_id = $1",
+              [pme.licence],
+            )
+          ).rows.length,
+          capacite: (
+            await db.query("select places from facturation.ma_capacite_payee($1)", [pme.licence])
+          ).rows,
+        }));
+      const attendu = {
+        places: [{ p: inclus, a: 1 }],
+        attendent: [nouvelle],
+        societes: 0,
+        capacite: [{ places: inclus }],
+      };
+      assert.deepEqual(await lire(pme.titulaire), attendu, "le titulaire");
+      assert.deepEqual(await lire(operateur), attendu, "la tour");
+      const rien = { places: [], attendent: [], societes: 0, capacite: [] };
+      assert.deepEqual(await lire(nouvelle), rien, "la personne en plus");
+      assert.deepEqual(await lire(etranger), rien, "une personne d'ailleurs");
+    });
+  });
+
   it("la nuit ne repose ni la demande ni l'avis ; un seul rappel avant le terme", async () => {
     await aBlanc(async (db) => {
       const { pme } = await uneEquipeComplete(db);
