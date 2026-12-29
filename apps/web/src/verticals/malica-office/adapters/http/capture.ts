@@ -302,7 +302,13 @@ export function creerCaptureHttp(): CaptureRepository {
         idempotencyKey: input.idempotencyKey,
         contentType: input.file.type || null,
       });
-      await this.deposerOctets(id, input.file, input.file.type);
+      try {
+        await this.deposerOctets(id, input.file, input.file.type);
+      } catch (erreur) {
+        // Sans son fichier, la pièce resterait vide : elle s'en va, et l'échec se dit tel quel.
+        await this.supprimer(id).catch(() => undefined);
+        throw erreur;
+      }
       return id;
     },
 
