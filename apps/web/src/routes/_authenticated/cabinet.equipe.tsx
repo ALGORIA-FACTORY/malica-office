@@ -25,6 +25,7 @@ import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { InvitationsDeLEquipe } from "@/components/malica/invitations-de-l-equipe";
 import { InviterLEquipe } from "@/components/malica/inviter-l-equipe";
 import { MalicaNote } from "@/components/malica/office-ui";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { RetirerDeLEquipe } from "@/components/malica/retirer-de-l-equipe";
 import { useChargeDuCabinet, type ChargeDUnMembre } from "@/hooks/use-charge-du-cabinet";
 import { useMonAcces } from "@/hooks/use-mon-acces";
@@ -188,6 +189,9 @@ function CabinetEquipe() {
           ctx={t("cab.pil.kpi.delai.ctx")}
         />
       </div>
+
+      {/* Les gestes de chaque carte viennent de cette lecture : sans elle, ils manqueraient sans un mot. */}
+      <LectureEnEchec lectures={[droits]} ou={OU} />
 
       {membres.length === 0 ? (
         <p className="cb-carte cb-bloc">{t("cab.pil.charge.aucun")}</p>

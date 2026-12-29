@@ -24,6 +24,7 @@ const serveur = vi.hoisted(() => ({
   invitations: [] as Array<Record<string, unknown>>,
   clients: 0,
   courriel: "envoye",
+  droitsEnPanne: false,
   lu: { affectations: 0 },
 }));
 vi.mock("@tanstack/react-router", () => ({
@@ -44,7 +45,10 @@ vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({
     acces: {
       monAcces: async () => ({ role: serveur.role, droits: [] }),
-      droitsDuCabinet: async () => ({ droits: [], roles: [], membres: [] }),
+      droitsDuCabinet: async () => {
+        if (serveur.droitsEnPanne) throw new Error("Service indisponible");
+        return { droits: ["dossier.tenir"], roles: [], membres: [] };
+      },
     },
     supervision: {
       statistiques: async () => ({ socle: { delaiMedianHeures: null } }),
@@ -224,5 +228,16 @@ describe("la page Équipe suit ce qui vient de changer", () => {
     monter();
     await screen.findAllByText("Dora");
     expect(chiffre("cab.pil.kpi.ecart").textContent).toBe("0");
+  });
+
+  it("les gestes de l'équipe qui ne se lisent pas le disent une fois, et se relisent", async () => {
+    serveur.droitsEnPanne = true;
+    monter();
+    const alerte = await screen.findByRole("alert");
+    expect(screen.queryByText("cab.equipe.gestes")).toBeNull();
+    serveur.droitsEnPanne = false;
+    fireEvent.click(within(alerte).getByRole("button", { name: "common.reessayer" }));
+    expect((await screen.findAllByText("cab.equipe.gestes")).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
