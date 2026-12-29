@@ -34,6 +34,11 @@ export interface AmortissementParams {
    * valeur qui reste et les mois qui restent (NC 05, §62 et §70).
    */
   depreciations?: readonly DepreciationInscrite[];
+  /**
+   * Un bien de faible valeur : tout, l'année de sa mise en service, sans prorata. La base le décide,
+   * au seuil du jour (`app.seuil_de_faible_valeur`) ; le moteur ne connaît aucun seuil.
+   */
+  enUneFois?: boolean;
 }
 
 export class AmortissementParamsInvalid extends Error {}
@@ -94,6 +99,22 @@ export function computeAmortissement(params: AmortissementParams): Amortissement
   const exercices = start.month === 1 ? dureeAnnees : dureeAnnees + 1;
 
   const lignes: AmortissementLigne[] = [];
+  const plan = (): AmortissementV1 => ({
+    contract: "amortissement.v1",
+    currency: params.currency,
+    method: params.method,
+    duree_annees: dureeAnnees,
+    coefficient: toFixedStr(coefficient, 6),
+    valeur_brute: toFixedStr(brute, decimals),
+    valeur_residuelle: toFixedStr(residuelle, decimals),
+    mise_en_service: params.miseEnService,
+    en_une_fois: params.enUneFois ?? false,
+    lignes,
+    totals: {
+      dotations: toFixedStr(cumul, decimals),
+      vnc_finale: toFixedStr(brute.minus(cumul), decimals),
+    },
+  });
   let cumul = D(0);
   let depreciee = D(0);
   // Le plan en cours : celui d'origine, puis celui que chaque dépréciation ouvre.
@@ -131,6 +152,25 @@ export function computeAmortissement(params: AmortissementParams): Amortissement
     const dotation = a === fin ? restant : Decimal.min(arrondi(due), restant);
     return { base, taux, dotation: Decimal.max(dotation, D(0)) };
   };
+
+  if (params.enUneFois) {
+    cumul = amortissable;
+    const dotation = toFixedStr(amortissable, decimals);
+    const from = `${start.year}-01-01`;
+    lignes.push({
+      exercice: start.year,
+      from,
+      to: `${start.year}-12-31`,
+      months: 12,
+      base: dotation,
+      taux: toFixedStr(D(1), 6),
+      dotation,
+      cumul: dotation,
+      vnc: toFixedStr(residuelle, decimals),
+      parts: [{ from, months: 12, dotation }],
+    });
+    return plan();
+  }
 
   for (let i = 0; i < exercices; i += 1) {
     const year = start.year + i;
@@ -186,21 +226,7 @@ export function computeAmortissement(params: AmortissementParams): Amortissement
     if (segment.base.lte(segment.dote) && depreciations.length === 0) break;
   }
 
-  return {
-    contract: "amortissement.v1",
-    currency: params.currency,
-    method: params.method,
-    duree_annees: dureeAnnees,
-    coefficient: toFixedStr(coefficient, 6),
-    valeur_brute: toFixedStr(brute, decimals),
-    valeur_residuelle: toFixedStr(residuelle, decimals),
-    mise_en_service: params.miseEnService,
-    lignes,
-    totals: {
-      dotations: toFixedStr(cumul, decimals),
-      vnc_finale: toFixedStr(brute.minus(cumul), decimals),
-    },
-  };
+  return plan();
 }
 
 /**
@@ -271,7 +297,10 @@ export function sortieDuPlan(
   let mois = 0;
   let dotation = D(0);
   for (const part of ligne.parts) {
-    const courus = Math.min(part.months, sortie.month - parseDate(part.from).month + 1);
+    // Sans prorata, l'exercice entier est dû dès le premier jour.
+    const courus = plan.en_une_fois
+      ? part.months
+      : Math.min(part.months, sortie.month - parseDate(part.from).month + 1);
     if (courus <= 0) continue;
     mois += courus;
     dotation = dotation.plus(toFixedStr(D(part.dotation).times(courus).div(part.months), decimals));

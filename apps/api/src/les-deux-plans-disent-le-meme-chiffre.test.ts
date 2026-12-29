@@ -155,4 +155,31 @@ describe("le plan du Socle et celui de la base", { skip: !BASE_CONFIGUREE }, () 
         for (const annee of [2020, 2021, 2022]) await comparer(id, bien, jour(annee, 12, 31));
       }
   });
+
+  it("un bien de faible valeur : tout l'année de sa mise en service, au seuil près", async () => {
+    // Le seuil du jour vient du référentiel : au plus le seuil, jamais un millime de plus.
+    const { rows } = await s.admin.query<{ seuil: string }>(
+      `select valeur_num::numeric(38,3)::text as seuil from ref.fiscal_parameters
+        where code = 'AMORT_ACTIFS_FAIBLE_VALEUR' and valid_to is null`,
+    );
+    const seuil = Number(rows[0]!.seuil);
+    for (const [valeurBrute, enUneFois] of [
+      [seuil, true],
+      [seuil + 0.001, false],
+      [seuil / 3, true],
+    ] as const)
+      for (const miseEnService of ["2026-01-01", "2026-10-15"]) {
+        const bien: Bien = {
+          method: "degressif",
+          dureeAnnees: 3,
+          coefficient: "1.5",
+          valeurBrute: valeurBrute.toFixed(3),
+          valeurResiduelle: "0",
+          miseEnService,
+          enUneFois,
+        };
+        const id = await inscrire(bien);
+        for (const at of ["2026-10-31", "2026-12-31", "2027-12-31"]) await comparer(id, bien, at);
+      }
+  });
 });

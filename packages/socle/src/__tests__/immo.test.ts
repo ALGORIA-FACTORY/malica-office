@@ -359,3 +359,35 @@ describe("le plan après une dépréciation", () => {
     expect(sortieDuPlan(tardif, "2027-09-30", 3).vncAmortie).toBe("0.000");
   });
 });
+
+describe("un bien de faible valeur", () => {
+  const plan = computeAmortissement({
+    ...base,
+    valeurBrute: "480.000",
+    method: "degressif",
+    coefficient: "1.5",
+    miseEnService: "2026-10-15",
+    enUneFois: true,
+  });
+
+  it("se dote en entier l'année de sa mise en service, sans prorata", () => {
+    expect(plan.lignes).toHaveLength(1);
+    expect(plan.lignes[0]).toMatchObject({
+      exercice: 2026,
+      months: 12,
+      dotation: "480.000",
+      vnc: "0.000",
+    });
+    expect(situationDuPlan(plan, 2027)).toMatchObject({ ligne: null, vnc: "0.000" });
+  });
+
+  it("sorti la même année, il est déjà amorti en entier", () => {
+    expect(sortieDuPlan(plan, "2026-11-02", 3)).toEqual({
+      exercice: 2026,
+      mois: 12,
+      dotation: "480.000",
+      cumul: "480.000",
+      vncAmortie: "0.000",
+    });
+  });
+});
