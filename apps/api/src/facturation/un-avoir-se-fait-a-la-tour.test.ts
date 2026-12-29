@@ -237,6 +237,57 @@ describe("un avoir se fait à la tour", { skip: !ADMIN }, () => {
     });
   });
 
+  it("renvoyer une facture annulée, ou son avoir, ne dit jamais au client qu'il lui reste à régler", async () => {
+    await aBlanc(async (db) => {
+      const { s, pme, facture } = await uneFactureEmise(db);
+      // Le renvoi se juge hors de la fenêtre du doublon : l'avis de naissance date d'une semaine.
+      // Aucune porte ne vieillit un avis : la garde se lève le temps de cette fixture, annulée après.
+      await db.query("alter table notif.envois disable trigger notif_envois_no_upd");
+      await db.query(
+        "update notif.envois set cree_le = cree_le - interval '7 days' where destinataire = $1",
+        [pme.titulaire],
+      );
+      await db.query("alter table notif.envois enable trigger notif_envois_no_upd");
+
+      /** Ce que le client lit de plus après un renvoi, qu'il soit admis ou refusé. */
+      const luApresRenvoi = async (id: string): Promise<string[]> => {
+        const envois = async () =>
+          (
+            await db.query<{ id: string; texte: string }>(
+              `select e.id, concat_ws(' ', e.donnees ->> 'titre', e.donnees ->> 'corps',
+                                      e.titre_rendu, e.corps_rendu) as texte
+                 from notif.envois e where e.destinataire = $1 and e.sujet_cle = $2`,
+              [pme.titulaire, `facture:${id}`],
+            )
+          ).rows;
+        const avant = new Set((await envois()).map((e) => e.id));
+        await enPersonne(db, s.operateur);
+        await db.query("savepoint renvoi");
+        try {
+          await db.query("select plateforme.facture_renvoyer($1, 'Le client ne la trouve plus')", [
+            id,
+          ]);
+        } catch {
+          await db.query("rollback to savepoint renvoi");
+        }
+        await db.query("reset role");
+        return (await envois()).filter((e) => !avant.has(e.id)).map((e) => e.texte);
+      };
+      const demandeDePayer = async (id: string) =>
+        (await luApresRenvoi(id)).filter((texte) => /à régler/.test(texte));
+
+      const avoir = await emettre(db, s.operateur, facture.id, RAISON);
+      assert.deepEqual(
+        {
+          facture_annulee: await demandeDePayer(facture.id),
+          avoir: await demandeDePayer(avoir.avoir_id),
+        },
+        { facture_annulee: [], avoir: [] },
+        "rien n'est dû, ni sur l'une ni sur l'autre",
+      );
+    });
+  });
+
   it("un montant illisible ne crédite rien ; seul un montant lu s'émet", async () => {
     await aBlanc(async (db) => {
       const { s, facture } = await uneFactureEmise(db);
