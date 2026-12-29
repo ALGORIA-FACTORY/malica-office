@@ -764,10 +764,13 @@ function BarreDeLot({
       return true;
     }
     if (geste === "abo") {
-      if (l.etat?.accesStatut || !__COMMERCE__) return false;
-      const { proposerAbonnement } = await import("@/components/malica/clients/proposer");
-      await proposerAbonnement(org.id, id, valeur);
-      return true;
+      // L'import tient dans un bloc `__COMMERCE__` : un retour anticipé le laisserait dans la coque.
+      if (__COMMERCE__ && !l.etat?.accesStatut) {
+        const { proposerAbonnement } = await import("@/components/malica/clients/proposer");
+        await proposerAbonnement(org.id, id, valeur);
+        return true;
+      }
+      return false;
     }
     if (l.etat?.dirigeantPresent || !l.etat?.invitationEmail) return false;
     await office().identity.inviterContact(id, l.etat.invitationEmail);
