@@ -3567,6 +3567,8 @@ export const ar: DictArabe = {
   "refus.forfait.periode_ouverte": "فترة باقة لا تزال سارية على هذه الرخصة: أغلقها قبل فتح أخرى.",
   "refus.forfait.sans_trou": "تبدأ فترة الباقة يوم انتهاء السابقة ({fin})، لا يوم {debut}.",
   "refus.forfait.empeche": "تغيير الباقة هذا غير ممكن لهذه الشركة.",
+  "refus.forfait.facture_a_corriger":
+    "فاتورة من هذا الاشتراك قيد التصحيح: ادفعوا أولًا ما تبقّى ثم غيّروا الباقة.",
   "refus.resiliation.deja_effective": "سرى مفعول الإلغاء بالفعل: أعد تفعيل الاشتراك لاستئنافه.",
   "refus.resiliation.pas_resiliee": "هذا الاشتراك غير ملغى: لا شيء لإعادة تفعيله.",
   "refus.annuel.ferme": "الاشتراك السنوي غير متاح لهذه الشركة.",
@@ -3586,7 +3588,7 @@ export const ar: DictArabe = {
     "يتجاوز الإشعار الدائن ما تبقّى للتصحيح في هذه الفاتورة: {reste} {devise} دون احتساب الأداء كحدّ أقصى.",
   "refus.avoir.erreur_non_dite": "اذكروا لمن يعود الخطأ: لنا أم لا.",
   "refus.avoir.suite_non_choisie":
-    "فترة هذه الفاتورة ما زالت جارية: اذكروا إن كان الاشتراك يستمر أو يتوقف.",
+    "فترة هذه الفاتورة ما زالت جارية: اذكروا إن كان الاشتراك يستمر أو يتوقف أو يستمر على فاتورة مصحّحة.",
   "refus.avoir.arret_hors_periode": "اختاروا يومًا بين {du} و{au}.",
   "refus.avoir.depasse_les_jours_non_servis":
     "الأيام التي قُدّمت فيها الخدمة تبقى مفوترة: {max} {devise} دون احتساب الأداء كحدّ أقصى.",
@@ -3598,6 +3600,25 @@ export const ar: DictArabe = {
   "refus.avoir.demande_deja_validee": "طلب الإشعار الدائن هذا تمّت المصادقة عليه بالفعل.",
   "refus.avoir.validation_par_un_autre":
     "المصادقة المزدوجة تتطلّب شخصًا ثانيًا: لا يمكنك المصادقة على طلبك.",
+  "refus.remplacement.sans_periode":
+    "هذه الفاتورة لا تغطي أي فترة اشتراك: تُصحَّح بإشعار دائن فقط.",
+  "refus.remplacement.deja_fait": "هذه الفاتورة عوّضتها الفاتورة {numero} بالفعل.",
+  "refus.remplacement.deja_montee":
+    "تغيير باقة أخذ مكان هذه الفاتورة: صحّحوا الفاتورة {numero} بدلًا منها.",
+  "refus.remplacement.periode_terminee":
+    "انتهت فترة هذه الفاتورة: لم تبقَ أيام تُفوتَر من جديد. أصدروا إشعارًا دائنًا فقط.",
+  "refus.remplacement.deja_credite":
+    "إشعار دائن يصحّح هذه الفاتورة بالفعل: لم يعد ممكنًا تعويضها كاملة.",
+  "refus.remplacement.recharges":
+    "هذه الفاتورة تتضمّن أيضًا قراءات مشتراة: تُصحَّح بإشعار دائن جزئي.",
+  "refus.remplacement.titulaire_change":
+    "تغيّر صاحب الاشتراك منذ هذه الفاتورة: تُصحَّح بإشعار دائن فقط.",
+  "refus.remplacement.hors_offre": "هذه الباقة لا تسمح بهذا العدد من المقاعد أو الشركات.",
+  "refus.remplacement.nulle": "ستكون الفاتورة المصحّحة بمبلغ صفر: أصدروا إشعارًا دائنًا فقط.",
+  "refus.remplacement.rien_a_corriger":
+    "ستكون الفاتورة المصحّحة مطابقة. صحّحوا أولًا ملف الحريف أو الباقة أو المقاعد أو الشركات.",
+  "refus.avoir.correction_en_attente":
+    "فاتورة مصحّحة تنتظر دفع الحريف: اسحبوا هذا الطلب قبل إصدار إشعار دائن آخر.",
   "refus.annonce.introuvable": "إعلان تغيير الأسعار هذا غير موجود.",
   "refus.lecture.relectures_du_jour":
     "قُرئت عدّة مرّات اليوم دون نتيجة: أعيدوا التقاط الصورة، أو أعيدوا المحاولة غدًا.",
@@ -6011,6 +6032,21 @@ export const ar: DictArabe = {
     "اخصموا أيضًا {montant} دون احتساب الأداء على الفاتورة {numero}: كان هذا المبلغ قد طُرح منها.",
   "tour.factures.avoir.emis": "صدر الإشعار الدائن {numero}. أُعلِم الحريف.",
   "tour.factures.avoir.attente": "طلب الإشعار الدائن ينتظر مصادقة شخص ثانٍ.",
+  "tour.factures.avoir.suite.remplacee": "يستمر على فاتورة مصحّحة",
+  "tour.factures.avoir.places": "المقاعد المحتسبة",
+  "tour.factures.avoir.societes": "الشركات المحتسبة",
+  "tour.factures.avoir.dossier":
+    "الاسم والمعرّف الجبائي والعنوان مأخوذة من ملف الحريف. إذا كانت خاطئة، يصحّحها الحريف أو محاسبه أولًا في الملف.",
+  "tour.factures.avoir.avant": "الفاتورة الحالية: {identite}",
+  "tour.factures.avoir.apres": "الفاتورة المصحّحة: {identite}",
+  "tour.factures.avoir.corrige": "مبلغ الفاتورة المصحّحة: {montant} باعتبار كل الأداءات.",
+  "tour.factures.avoir.corrige.reste":
+    "ما زال على الحريف دفع {montant}. إلى ذلك الحين تبقى فاتورته الحالية صالحة وملفه مفتوحًا.",
+  "tour.factures.avoir.corrige.credit": "سيبقى للحريف رصيد دائن قدره {montant}.",
+  "tour.factures.avoir.remplacee":
+    "الفاتورة {nouvelle} تعوّض القديمة التي ألغاها الإشعار الدائن {numero}. أُعلِم الحريف.",
+  "tour.factures.avoir.a_regler":
+    "يتلقّى الحريف رابطًا لدفع {montant}. يصدر الإشعار الدائن والفاتورة المصحّحة عند الدفع.",
   "tour.factures.est_un_avoir": "إشعار دائن",
   "tour.annonces": "إعلانات تغيير الأسعار",
   "tour.annonces.aide":
@@ -8453,6 +8489,8 @@ export const ar: DictArabe = {
   "refus.cgv.mal_formees": "أدخلوا تاريخ النسخة وعنوان https:// للشروط العامة للبيع.",
   "notif.kind.abonnement.descente_refusee": "تعذّر تغيير عرضكم: تبقون على عرضكم الحالي.",
   "notif.kind.facture.avoir": "إشعار دائن يصحّح فاتورتكم.",
+  "notif.kind.facture.remplacee": "فاتورة مصحّحة تعوّض السابقة.",
+  "notif.kind.facture.a_remplacer": "ستُصحَّح فاتورتكم: بقي مبلغ للدفع.",
   "notif.kind.paiement.rembourse": "تم رد المبلغ إليكم.",
   "notif.kind.paiement.recu": "تم استلام دفعتكم.",
   "notif.kind.facture.reglee.pme": "فاتورة اشتراككم مدفوعة.",
@@ -8535,6 +8573,7 @@ export const ar: DictArabe = {
   "tour.atraiter.famille.lien_non_constate": "رابط دفع لم يُثبَت",
   "tour.atraiter.famille.releve_non_regle": "كشف غير مسدّد",
   "tour.atraiter.famille.periode_creditee": "فاتورة ملغاة والاشتراك ما زال مفتوحًا",
+  "tour.atraiter.famille.facture_a_corriger": "فاتورة للتصحيح في انتظار الدفع",
   "tour.atraiter.famille.descente_refusee": "تخفيض عرض مرفوض",
   "tour.atraiter.famille.licence_sans_tarif": "رخصة بلا تعرفة",
   "tour.atraiter.famille.solde_crediteur": "رصيد دائن",

@@ -525,16 +525,6 @@
       ]
     },
     {
-      "objet": "facturation.forfait_historique",
-      "privilege": "INSERT",
-      "chemins": ["public.forfait_changer"]
-    },
-    {
-      "objet": "facturation.forfait_historique",
-      "privilege": "UPDATE",
-      "chemins": ["public.forfait_changer"]
-    },
-    {
       "objet": "identity.activites_du_dossier",
       "privilege": "INSERT",
       "chemins": ["public.activite_du_dossier_relever"]

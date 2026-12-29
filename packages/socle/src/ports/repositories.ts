@@ -6823,9 +6823,44 @@ export interface ChoixDeLAvoir {
   /** L'erreur est la nôtre : le timbre de la facture annulée revient au client. */
   erreur_de_notre_part: boolean;
   /** Ce que devient l'abonnement quand la période court encore ; `null` quand elle est finie. */
-  suite: "geste" | "arret" | null;
+  suite: "geste" | "arret" | "remplacee" | null;
   /** Le premier jour non servi, si l'abonnement s'arrête. */
   arret_le: string | null;
+  /** `remplacee` : ce que la facture neuve dit autrement ; un champ absent garde la valeur d'avant. */
+  correction?: CorrectionDeFacture | null;
+}
+
+/** Ce qu'une facture mal établie doit compter à la place. L'identité, elle, se relit du dossier. */
+export interface CorrectionDeFacture {
+  offre?: string;
+  places?: number;
+  societes?: number;
+}
+
+/** L'identité qu'une facture imprime. */
+export interface IdentiteFacturee {
+  nom: string | null;
+  matricule: string | null;
+  adresse: string | null;
+  a_l_attention: string | null;
+}
+
+/** La facture neuve telle qu'elle serait, avant d'émettre ; rien n'est écrit. */
+export interface RemplacementLu {
+  offre: string;
+  places: number;
+  societes: number;
+  avant: IdentiteFacturee;
+  apres: IdentiteFacturee;
+  /** Faux : la facture neuve serait identique, il n'y a rien à corriger. */
+  change: boolean;
+  montant_ttc: string;
+  /** Ce que le client doit encore régler ; la facture neuve ne naît qu'après. */
+  reste: string;
+  /** Ce qui lui resterait en crédit. */
+  credit: string;
+  devise: string;
+  offres: { code: string; libelle: string }[];
 }
 
 /**
@@ -6845,6 +6880,10 @@ export interface AvoirEmis {
   demande_id?: string;
   /** Ce que la période arrêtée devait à la facture d'avant : à créditer sur celle-là. */
   a_crediter_aussi?: { numero: string; montant_ht: string } | null;
+  /** `remplacee` : la facture corrigée, née avec l'avoir. */
+  nouvelle?: { facture_id: string; numero: string; montant_ttc: string };
+  /** `remplacee` : ce que le client doit régler d'abord ; ni l'avoir ni la facture neuve n'existent encore. */
+  a_regler?: string;
 }
 
 /** L'annonce d'un changement de prix : ce qui reste à dire aux utilisateurs avant la date d'effet. */
@@ -8303,6 +8342,12 @@ export interface TourRepository {
     montantHt: string | number | null,
     choix: ChoixDeLAvoir,
   ): Promise<AvoirEmis>;
+  /** La facture corrigée telle qu'elle serait : identité, montant, reste à régler. */
+  remplacementLire(
+    factureId: string,
+    erreurDeNotrePart: boolean,
+    correction: CorrectionDeFacture | null,
+  ): Promise<RemplacementLu>;
   /** Le hors-taxe des jours non servis si la période de cette facture s'arrête ce jour-là. */
   creditALArret(factureId: string, arretLe: string): Promise<string>;
   /** Dire si l'abonnement continue ou s'arrête, pour un avoir émis sans ce choix sur une période en cours. */

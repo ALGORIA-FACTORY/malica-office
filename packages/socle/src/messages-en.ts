@@ -3424,6 +3424,8 @@ export const en: Dict = {
   "refus.forfait.sans_trou":
     "A plan period resumes on the day the previous one ends ({fin}), not on {debut}.",
   "refus.forfait.empeche": "This plan change is not possible for this company.",
+  "refus.forfait.facture_a_corriger":
+    "An invoice of this subscription is being corrected: first pay what is left, then change plan.",
   "refus.resiliation.deja_effective":
     "The cancellation has already taken effect: reactivate the subscription to resume it.",
   "refus.resiliation.pas_resiliee":
@@ -3447,7 +3449,7 @@ export const en: Dict = {
     "The credit note exceeds what is left to credit on this invoice: {reste} {devise} excl. VAT at most.",
   "refus.avoir.erreur_non_dite": "Say whose mistake it is: ours or not.",
   "refus.avoir.suite_non_choisie":
-    "The period of this invoice is still running: say whether the subscription continues or stops.",
+    "The period of this invoice is still running: say whether the subscription continues, stops or continues on a corrected invoice.",
   "refus.avoir.arret_hors_periode": "Choose a day between {du} and {au}.",
   "refus.avoir.depasse_les_jours_non_servis":
     "The days already served stay invoiced: {max} {devise} excl. VAT at most.",
@@ -3460,6 +3462,25 @@ export const en: Dict = {
   "refus.avoir.demande_deja_validee": "This credit note request is already validated.",
   "refus.avoir.validation_par_un_autre":
     "Double validation needs a second person: you cannot validate your own request.",
+  "refus.remplacement.sans_periode":
+    "This invoice covers no subscription period: a credit note alone corrects it.",
+  "refus.remplacement.deja_fait": "This invoice is already replaced by invoice {numero}.",
+  "refus.remplacement.deja_montee":
+    "A plan change already follows this invoice: correct invoice {numero} instead.",
+  "refus.remplacement.periode_terminee":
+    "The period of this invoice is over: there are no days left to invoice again. Issue a credit note alone.",
+  "refus.remplacement.deja_credite":
+    "A credit note already corrects this invoice: it can no longer be replaced as a whole.",
+  "refus.remplacement.recharges":
+    "This invoice also carries purchased readings: a partial credit note corrects it.",
+  "refus.remplacement.titulaire_change":
+    "The subscription has changed holder since this invoice: a credit note alone corrects it.",
+  "refus.remplacement.hors_offre": "This plan does not allow this number of seats or companies.",
+  "refus.remplacement.nulle": "The corrected invoice would be zero: issue a credit note alone.",
+  "refus.remplacement.rien_a_corriger":
+    "The corrected invoice would be identical. First correct the customer’s file, the plan, the seats or the companies.",
+  "refus.avoir.correction_en_attente":
+    "A corrected invoice is already waiting for the customer’s payment: withdraw that request before issuing another credit note.",
   "refus.annonce.introuvable": "This price change notice cannot be found.",
   "refus.lecture.relectures_du_jour":
     "Read several times today without result: take the photo again, or try again tomorrow.",
@@ -5832,6 +5853,21 @@ export const en: Dict = {
   "tour.factures.avoir.emis": "Credit note {numero} is issued. The customer is told.",
   "tour.factures.avoir.attente":
     "The credit note request is waiting for a second person to validate it.",
+  "tour.factures.avoir.suite.remplacee": "It continues, on a corrected invoice",
+  "tour.factures.avoir.places": "Seats counted",
+  "tour.factures.avoir.societes": "Companies counted",
+  "tour.factures.avoir.dossier":
+    "The name, tax ID and address come from the customer’s file. If they are wrong, the customer or their accountant first corrects them in the file.",
+  "tour.factures.avoir.avant": "Current invoice: {identite}",
+  "tour.factures.avoir.apres": "Corrected invoice: {identite}",
+  "tour.factures.avoir.corrige": "Amount of the corrected invoice: {montant} incl. VAT.",
+  "tour.factures.avoir.corrige.reste":
+    "The customer still has to pay {montant}. Until then, the current invoice stays valid and the file stays open.",
+  "tour.factures.avoir.corrige.credit": "The customer will have {montant} left in credit.",
+  "tour.factures.avoir.remplacee":
+    "Invoice {nouvelle} replaces the old one, cancelled by credit note {numero}. The customer is told.",
+  "tour.factures.avoir.a_regler":
+    "The customer receives a link to pay {montant}. The credit note and the corrected invoice will be issued on payment.",
   "tour.factures.est_un_avoir": "Credit note",
   "tour.annonces": "Price change notices",
   "tour.annonces.aide":
@@ -8133,6 +8169,9 @@ export const en: Dict = {
   "notif.kind.abonnement.descente_refusee":
     "Your plan change could not be made: you stay on your current plan.",
   "notif.kind.facture.avoir": "A credit note corrects your invoice.",
+  "notif.kind.facture.remplacee": "A corrected invoice replaces the previous one.",
+  "notif.kind.facture.a_remplacer":
+    "Your invoice will be corrected: there is an amount left to pay.",
   "notif.kind.paiement.rembourse": "Your refund has been made.",
   "notif.kind.paiement.recu": "Your payment has been received.",
   "notif.kind.facture.reglee.pme": "Your subscription invoice is paid.",
@@ -8217,6 +8256,7 @@ export const en: Dict = {
   "tour.atraiter.famille.lien_non_constate": "Payment link not recorded",
   "tour.atraiter.famille.releve_non_regle": "Unpaid statement",
   "tour.atraiter.famille.periode_creditee": "Invoice cancelled, subscription still open",
+  "tour.atraiter.famille.facture_a_corriger": "Invoice to correct, payment awaited",
   "tour.atraiter.famille.descente_refusee": "Refused downgrade",
   "tour.atraiter.famille.licence_sans_tarif": "Licence without a price",
   "tour.atraiter.famille.solde_crediteur": "Credit balance",

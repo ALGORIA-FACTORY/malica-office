@@ -3529,6 +3529,8 @@ export const fr = {
   "refus.forfait.sans_trou":
     "Une période de forfait reprend le jour où la précédente s’arrête ({fin}), et non le {debut}.",
   "refus.forfait.empeche": "Ce changement d’offre n’est pas possible pour cette société.",
+  "refus.forfait.facture_a_corriger":
+    "Une facture de cet abonnement est en cours de correction : réglez d’abord ce qu’il reste, puis changez d’offre.",
   "refus.resiliation.deja_effective":
     "La résiliation a déjà pris effet : réactivez l’abonnement pour le reprendre.",
   "refus.resiliation.pas_resiliee": "Cet abonnement n’est pas résilié : il n’y a rien à réactiver.",
@@ -3554,7 +3556,7 @@ export const fr = {
     "L’avoir dépasse ce qui reste à créditer sur cette facture : {reste} {devise} HT au plus.",
   "refus.avoir.erreur_non_dite": "Dites à qui est l’erreur : à nous, ou non.",
   "refus.avoir.suite_non_choisie":
-    "La période de cette facture court encore : dites si l’abonnement continue ou s’arrête.",
+    "La période de cette facture court encore : dites si l’abonnement continue, s’arrête ou continue sur une facture corrigée.",
   "refus.avoir.arret_hors_periode": "Choisissez un jour entre le {du} et le {au}.",
   "refus.avoir.depasse_les_jours_non_servis":
     "Les jours déjà servis restent facturés : {max} {devise} HT au plus.",
@@ -3568,6 +3570,25 @@ export const fr = {
   "refus.avoir.demande_deja_validee": "Cette demande d’avoir est déjà validée.",
   "refus.avoir.validation_par_un_autre":
     "La double validation demande une seconde personne : vous ne pouvez pas valider votre propre demande.",
+  "refus.remplacement.sans_periode":
+    "Cette facture ne couvre aucune période d’abonnement : elle se corrige par un avoir seul.",
+  "refus.remplacement.deja_fait": "Cette facture est déjà remplacée par la facture {numero}.",
+  "refus.remplacement.deja_montee":
+    "Un changement d’offre a déjà pris la suite de cette facture : corrigez plutôt la facture {numero}.",
+  "refus.remplacement.periode_terminee":
+    "La période de cette facture est finie : il n’y a plus de jours à refacturer. Émettez un avoir seul.",
+  "refus.remplacement.deja_credite":
+    "Un avoir corrige déjà cette facture : elle ne peut plus être remplacée en entier.",
+  "refus.remplacement.recharges":
+    "Cette facture porte aussi des lectures achetées : elle se corrige par un avoir partiel.",
+  "refus.remplacement.titulaire_change":
+    "L’abonnement a changé de titulaire depuis cette facture : elle se corrige par un avoir seul.",
+  "refus.remplacement.hors_offre": "Cette offre ne permet pas ce nombre de places ou de sociétés.",
+  "refus.remplacement.nulle": "La facture corrigée serait à zéro : émettez un avoir seul.",
+  "refus.remplacement.rien_a_corriger":
+    "La facture corrigée serait identique. Corrigez d’abord le dossier du client, l’offre, les places ou les sociétés.",
+  "refus.avoir.correction_en_attente":
+    "Une facture corrigée attend déjà le règlement du client : retirez cette demande avant d’émettre un autre avoir.",
   "refus.annonce.introuvable": "Cette annonce de changement de prix est introuvable.",
   "refus.lecture.relectures_du_jour":
     "Lue plusieurs fois aujourd'hui sans résultat : reprenez la photo, ou réessayez demain.",
@@ -5986,6 +6007,21 @@ export const fr = {
     "Créditez aussi {montant} HT sur la facture {numero} : cette somme en avait été déduite.",
   "tour.factures.avoir.emis": "L’avoir {numero} est émis. Le client est prévenu.",
   "tour.factures.avoir.attente": "La demande d’avoir attend la validation d’une seconde personne.",
+  "tour.factures.avoir.suite.remplacee": "Il continue, sur une facture corrigée",
+  "tour.factures.avoir.places": "Places comptées",
+  "tour.factures.avoir.societes": "Sociétés comptées",
+  "tour.factures.avoir.dossier":
+    "Le nom, le matricule et l’adresse viennent du dossier du client. S’ils sont faux, le client ou son comptable les corrige d’abord dans le dossier.",
+  "tour.factures.avoir.avant": "Facture actuelle : {identite}",
+  "tour.factures.avoir.apres": "Facture corrigée : {identite}",
+  "tour.factures.avoir.corrige": "Montant de la facture corrigée : {montant} TTC.",
+  "tour.factures.avoir.corrige.reste":
+    "Le client doit encore régler {montant}. D’ici là, sa facture actuelle reste valable et son dossier reste ouvert.",
+  "tour.factures.avoir.corrige.credit": "Il restera {montant} au crédit du client.",
+  "tour.factures.avoir.remplacee":
+    "La facture {nouvelle} remplace l’ancienne, annulée par l’avoir {numero}. Le client est prévenu.",
+  "tour.factures.avoir.a_regler":
+    "Le client reçoit un lien pour régler {montant}. L’avoir et la facture corrigée seront émis au paiement.",
   "tour.factures.est_un_avoir": "Avoir",
   "tour.annonces": "Annonces de changement de prix",
   "tour.annonces.aide":
@@ -8399,6 +8435,8 @@ export const fr = {
   "notif.kind.abonnement.descente_refusee":
     "Votre changement d'offre n'a pas pu se faire : vous restez sur votre offre actuelle.",
   "notif.kind.facture.avoir": "Un avoir corrige votre facture.",
+  "notif.kind.facture.remplacee": "Une facture corrigée remplace la précédente.",
+  "notif.kind.facture.a_remplacer": "Votre facture va être corrigée : il reste une somme à régler.",
   "notif.kind.paiement.rembourse": "Votre remboursement est fait.",
   "notif.kind.paiement.recu": "Votre paiement est bien reçu.",
   "notif.kind.facture.reglee.pme": "Votre facture d’abonnement est réglée.",
@@ -8485,6 +8523,7 @@ export const fr = {
   "tour.atraiter.famille.lien_non_constate": "Lien de paiement non constaté",
   "tour.atraiter.famille.releve_non_regle": "Relevé non réglé",
   "tour.atraiter.famille.periode_creditee": "Facture annulée, abonnement toujours ouvert",
+  "tour.atraiter.famille.facture_a_corriger": "Facture à corriger, règlement attendu",
   "tour.atraiter.famille.descente_refusee": "Descente d’offre refusée",
   "tour.atraiter.famille.licence_sans_tarif": "Licence sans tarif",
   "tour.atraiter.famille.solde_crediteur": "Solde créditeur",
