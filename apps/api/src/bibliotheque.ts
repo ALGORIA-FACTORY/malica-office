@@ -21,7 +21,7 @@ import {
   statutAuCabinet,
 } from "./depots/suivi.ts";
 
-const Id = z.string().uuid();
+const Id = z.string().guid();
 const Periode = z
   .string()
   .regex(/^\d{4}-(0[1-9]|1[0-2])$/)

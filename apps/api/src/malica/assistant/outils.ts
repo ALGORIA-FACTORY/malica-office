@@ -868,7 +868,7 @@ async function piecesChercher(ctx: ContexteDesOutils, brut: unknown): Promise<Re
   };
 }
 
-const Uuid = z.string().uuid();
+const Uuid = z.string().guid();
 
 interface DossierDeLaPiece {
   piece: {
@@ -1976,7 +1976,7 @@ async function actionProposer(ctx: ContexteDesOutils, brut: unknown): Promise<Re
   const e = z
     .object({
       action: z.enum(["envoyer_au_cabinet", "valider_ecriture"]),
-      piece_id: z.string().uuid(),
+      piece_id: z.string().guid(),
       raison: z.string().trim().min(1).max(400),
     })
     .safeParse(brut);

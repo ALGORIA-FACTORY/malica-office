@@ -374,10 +374,10 @@ const LIGNE_FORCEE = z.object({
   tax_code: z.string().nullable().optional(),
 });
 /** Un identifiant de pièce, relu avant tout usage. */
-const ID = z.string().uuid();
+const ID = z.string().guid();
 
 const FORCER = z.object({
-  pieceId: z.string().uuid(),
+  pieceId: z.string().guid(),
   journal: z.string().min(1),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   libelle: z.string(),
@@ -401,13 +401,13 @@ const COURS = z.object({
     .refine((u) => /^10*$/.test(String(u))),
 });
 const SAISIE_DE_COURS = COURS.extend({
-  orgId: z.string().uuid(),
+  orgId: z.string().guid(),
   devise: z.string().regex(/^[A-Z]{3}$/),
   versDevise: z.string().regex(/^[A-Z]{3}$/),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   source: z.string().min(1),
   motif: z.string().nullable().optional(),
-  dossierId: z.string().uuid().nullable().optional(),
+  dossierId: z.string().guid().nullable().optional(),
 });
 const DEROGATION = z
   .object({ motif: z.string(), portee: z.enum(["dossier", "cabinet"]) })
