@@ -26,7 +26,7 @@ import type {
   FactureDetaillee,
   FactureHonorairesDossier,
 } from "@malica/socle/ports/repositories";
-import { enUnitesExactes, sommeDecimale } from "@malica/socle/somme-decimale";
+import { enUnitesExactes, estNul, sommeDecimale } from "@malica/socle/somme-decimale";
 
 type Traduire = (cle: MessageKey, valeurs?: Record<string, string | number>) => string;
 
@@ -338,8 +338,12 @@ export function noteDHonorairesImprimable(
       ...(r.reference ? { reference: r.reference } : {}),
     }),
   );
-  const identite = (legalId: string | null) =>
-    legalId ? [t("facture.pdf.mf", { mf: isole(legalId) })] : [];
+  const identite = (p: { adresse: string | null; legalId: string | null }) => [
+    ...nonVides((p.adresse ?? "").split("\n")),
+    ...(p.legalId ? [t("facture.pdf.mf", { mf: isole(p.legalId) })] : []),
+  ];
+  // Un client non établi facturé sans TVA : la note en dit la raison.
+  const exportation = f.client.statut === "non_etabli" && estNul(f.totalTva);
 
   return {
     numero: f.numero,
@@ -350,11 +354,14 @@ export function noteDHonorairesImprimable(
     net: { libelle: t("facture.pdf.net"), montant: somme(f.totalTtc), devise: f.devise },
     meta: [
       { libelle: t("facture.pdf.date"), valeur: jour(f.emiseLe) },
-      { libelle: t("facture.pdf.echeance"), valeur: f.echeanceLe ? jour(f.echeanceLe) : "—" },
+      {
+        libelle: t("facture.pdf.echeance"),
+        valeur: f.echeanceLe && !avoir ? jour(f.echeanceLe) : "—",
+      },
       { libelle: t("facture.pdf.devise"), valeur: f.devise },
     ],
-    de: { titre: t("facture.pdf.de"), nom: f.cabinet.name, lignes: identite(f.cabinet.legalId) },
-    a: { titre: t("facture.pdf.a"), nom: f.client.name, lignes: identite(f.client.legalId) },
+    de: { titre: t("facture.pdf.de"), nom: f.cabinet.name, lignes: identite(f.cabinet) },
+    a: { titre: t("facture.pdf.a"), nom: f.client.name, lignes: identite(f.client) },
     colonnes: {
       designation: t("facture.pdf.designation"),
       quantite: t("facture.pdf.qte"),
@@ -388,7 +395,13 @@ export function noteDHonorairesImprimable(
     arretee: null,
     objet: {
       titre: t("facture.pdf.objet"),
-      texte: t("facture.pdf.note.objet", { du: jour(f.periodeDu), au: jour(f.periodeAu) }),
+      texte: nonVides([
+        f.origine
+          ? `${t("cab.hono.avoir.origine", { numero: isole(f.origine.numero), date: jour(f.origine.emiseLe) })}.`
+          : null,
+        t("facture.pdf.note.objet", { du: jour(f.periodeDu), au: jour(f.periodeAu) }),
+        exportation ? `${t("cab.hono.exportation")}.` : null,
+      ]).join(" "),
     },
     conditions: {
       titre: t("facture.pdf.conditions"),
