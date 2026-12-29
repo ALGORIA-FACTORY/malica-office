@@ -33,6 +33,7 @@ import { Route as AuthenticatedCabinetCoursRouteImport } from './routes/_authent
 import { Route as AuthenticatedCabinetDemandesRouteImport } from './routes/_authenticated/cabinet.demandes'
 import { Route as AuthenticatedCabinetEcheancesRouteImport } from './routes/_authenticated/cabinet.echeances'
 import { Route as AuthenticatedCabinetEquipeRouteImport } from './routes/_authenticated/cabinet.equipe'
+import { Route as AuthenticatedCabinetEtatDeRapprochementRouteImport } from './routes/_authenticated/cabinet.etat-de-rapprochement'
 import { Route as AuthenticatedCabinetExportRouteImport } from './routes/_authenticated/cabinet.export'
 import { Route as AuthenticatedCabinetHonorairesRouteImport } from './routes/_authenticated/cabinet.honoraires'
 import { Route as AuthenticatedCabinetImmobilisationsRouteImport } from './routes/_authenticated/cabinet.immobilisations'
@@ -52,6 +53,7 @@ import { Route as AuthenticatedCabinetReglagesRouteImport } from './routes/_auth
 import { Route as AuthenticatedCabinetReglesRouteImport } from './routes/_authenticated/cabinet.regles'
 import { Route as AuthenticatedCabinetRolesRouteImport } from './routes/_authenticated/cabinet.roles'
 import { Route as AuthenticatedCabinetStocksRouteImport } from './routes/_authenticated/cabinet.stocks'
+import { Route as AuthenticatedCabinetTiersRouteImport } from './routes/_authenticated/cabinet.tiers'
 import { Route as AuthenticatedPmeIndexRouteImport } from './routes/_authenticated/pme.index'
 import { Route as AuthenticatedPmeALireRouteImport } from './routes/_authenticated/pme.a-lire'
 import { Route as AuthenticatedPmeBienvenueRouteImport } from './routes/_authenticated/pme.bienvenue'
@@ -215,6 +217,12 @@ const AuthenticatedCabinetEquipeRoute =
     path: '/equipe',
     getParentRoute: () => AuthenticatedCabinetRoute,
   } as any)
+const AuthenticatedCabinetEtatDeRapprochementRoute =
+  AuthenticatedCabinetEtatDeRapprochementRouteImport.update({
+    id: '/etat-de-rapprochement',
+    path: '/etat-de-rapprochement',
+    getParentRoute: () => AuthenticatedCabinetRoute,
+  } as any)
 const AuthenticatedCabinetExportRoute =
   AuthenticatedCabinetExportRouteImport.update({
     id: '/export',
@@ -326,6 +334,12 @@ const AuthenticatedCabinetStocksRoute =
   AuthenticatedCabinetStocksRouteImport.update({
     id: '/stocks',
     path: '/stocks',
+    getParentRoute: () => AuthenticatedCabinetRoute,
+  } as any)
+const AuthenticatedCabinetTiersRoute =
+  AuthenticatedCabinetTiersRouteImport.update({
+    id: '/tiers',
+    path: '/tiers',
     getParentRoute: () => AuthenticatedCabinetRoute,
   } as any)
 const AuthenticatedPmeIndexRoute = AuthenticatedPmeIndexRouteImport.update({
@@ -532,6 +546,7 @@ export interface FileRoutesByFullPath {
   '/cabinet/demandes': typeof AuthenticatedCabinetDemandesRoute
   '/cabinet/echeances': typeof AuthenticatedCabinetEcheancesRoute
   '/cabinet/equipe': typeof AuthenticatedCabinetEquipeRoute
+  '/cabinet/etat-de-rapprochement': typeof AuthenticatedCabinetEtatDeRapprochementRoute
   '/cabinet/export': typeof AuthenticatedCabinetExportRoute
   '/cabinet/honoraires': typeof AuthenticatedCabinetHonorairesRoute
   '/cabinet/immobilisations': typeof AuthenticatedCabinetImmobilisationsRoute
@@ -551,6 +566,7 @@ export interface FileRoutesByFullPath {
   '/cabinet/regles': typeof AuthenticatedCabinetReglesRoute
   '/cabinet/roles': typeof AuthenticatedCabinetRolesRoute
   '/cabinet/stocks': typeof AuthenticatedCabinetStocksRoute
+  '/cabinet/tiers': typeof AuthenticatedCabinetTiersRoute
   '/pme/a-lire': typeof AuthenticatedPmeALireRoute
   '/pme/bienvenue': typeof AuthenticatedPmeBienvenueRoute
   '/pme/bouton-plus': typeof AuthenticatedPmeBoutonPlusRoute
@@ -605,6 +621,7 @@ export interface FileRoutesByTo {
   '/cabinet/demandes': typeof AuthenticatedCabinetDemandesRoute
   '/cabinet/echeances': typeof AuthenticatedCabinetEcheancesRoute
   '/cabinet/equipe': typeof AuthenticatedCabinetEquipeRoute
+  '/cabinet/etat-de-rapprochement': typeof AuthenticatedCabinetEtatDeRapprochementRoute
   '/cabinet/export': typeof AuthenticatedCabinetExportRoute
   '/cabinet/honoraires': typeof AuthenticatedCabinetHonorairesRoute
   '/cabinet/immobilisations': typeof AuthenticatedCabinetImmobilisationsRoute
@@ -624,6 +641,7 @@ export interface FileRoutesByTo {
   '/cabinet/regles': typeof AuthenticatedCabinetReglesRoute
   '/cabinet/roles': typeof AuthenticatedCabinetRolesRoute
   '/cabinet/stocks': typeof AuthenticatedCabinetStocksRoute
+  '/cabinet/tiers': typeof AuthenticatedCabinetTiersRoute
   '/pme/a-lire': typeof AuthenticatedPmeALireRoute
   '/pme/bienvenue': typeof AuthenticatedPmeBienvenueRoute
   '/pme/bouton-plus': typeof AuthenticatedPmeBoutonPlusRoute
@@ -683,6 +701,7 @@ export interface FileRoutesById {
   '/_authenticated/cabinet/demandes': typeof AuthenticatedCabinetDemandesRoute
   '/_authenticated/cabinet/echeances': typeof AuthenticatedCabinetEcheancesRoute
   '/_authenticated/cabinet/equipe': typeof AuthenticatedCabinetEquipeRoute
+  '/_authenticated/cabinet/etat-de-rapprochement': typeof AuthenticatedCabinetEtatDeRapprochementRoute
   '/_authenticated/cabinet/export': typeof AuthenticatedCabinetExportRoute
   '/_authenticated/cabinet/honoraires': typeof AuthenticatedCabinetHonorairesRoute
   '/_authenticated/cabinet/immobilisations': typeof AuthenticatedCabinetImmobilisationsRoute
@@ -702,6 +721,7 @@ export interface FileRoutesById {
   '/_authenticated/cabinet/regles': typeof AuthenticatedCabinetReglesRoute
   '/_authenticated/cabinet/roles': typeof AuthenticatedCabinetRolesRoute
   '/_authenticated/cabinet/stocks': typeof AuthenticatedCabinetStocksRoute
+  '/_authenticated/cabinet/tiers': typeof AuthenticatedCabinetTiersRoute
   '/_authenticated/pme/a-lire': typeof AuthenticatedPmeALireRoute
   '/_authenticated/pme/bienvenue': typeof AuthenticatedPmeBienvenueRoute
   '/_authenticated/pme/bouton-plus': typeof AuthenticatedPmeBoutonPlusRoute
@@ -761,6 +781,7 @@ export interface FileRouteTypes {
     | '/cabinet/demandes'
     | '/cabinet/echeances'
     | '/cabinet/equipe'
+    | '/cabinet/etat-de-rapprochement'
     | '/cabinet/export'
     | '/cabinet/honoraires'
     | '/cabinet/immobilisations'
@@ -780,6 +801,7 @@ export interface FileRouteTypes {
     | '/cabinet/regles'
     | '/cabinet/roles'
     | '/cabinet/stocks'
+    | '/cabinet/tiers'
     | '/pme/a-lire'
     | '/pme/bienvenue'
     | '/pme/bouton-plus'
@@ -834,6 +856,7 @@ export interface FileRouteTypes {
     | '/cabinet/demandes'
     | '/cabinet/echeances'
     | '/cabinet/equipe'
+    | '/cabinet/etat-de-rapprochement'
     | '/cabinet/export'
     | '/cabinet/honoraires'
     | '/cabinet/immobilisations'
@@ -853,6 +876,7 @@ export interface FileRouteTypes {
     | '/cabinet/regles'
     | '/cabinet/roles'
     | '/cabinet/stocks'
+    | '/cabinet/tiers'
     | '/pme/a-lire'
     | '/pme/bienvenue'
     | '/pme/bouton-plus'
@@ -911,6 +935,7 @@ export interface FileRouteTypes {
     | '/_authenticated/cabinet/demandes'
     | '/_authenticated/cabinet/echeances'
     | '/_authenticated/cabinet/equipe'
+    | '/_authenticated/cabinet/etat-de-rapprochement'
     | '/_authenticated/cabinet/export'
     | '/_authenticated/cabinet/honoraires'
     | '/_authenticated/cabinet/immobilisations'
@@ -930,6 +955,7 @@ export interface FileRouteTypes {
     | '/_authenticated/cabinet/regles'
     | '/_authenticated/cabinet/roles'
     | '/_authenticated/cabinet/stocks'
+    | '/_authenticated/cabinet/tiers'
     | '/_authenticated/pme/a-lire'
     | '/_authenticated/pme/bienvenue'
     | '/_authenticated/pme/bouton-plus'
@@ -1145,6 +1171,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedCabinetEquipeRouteImport
       parentRoute: typeof AuthenticatedCabinetRoute
     }
+    '/_authenticated/cabinet/etat-de-rapprochement': {
+      id: '/_authenticated/cabinet/etat-de-rapprochement'
+      path: '/etat-de-rapprochement'
+      fullPath: '/cabinet/etat-de-rapprochement'
+      preLoaderRoute: typeof AuthenticatedCabinetEtatDeRapprochementRouteImport
+      parentRoute: typeof AuthenticatedCabinetRoute
+    }
     '/_authenticated/cabinet/export': {
       id: '/_authenticated/cabinet/export'
       path: '/export'
@@ -1276,6 +1309,13 @@ declare module '@tanstack/react-router' {
       path: '/stocks'
       fullPath: '/cabinet/stocks'
       preLoaderRoute: typeof AuthenticatedCabinetStocksRouteImport
+      parentRoute: typeof AuthenticatedCabinetRoute
+    }
+    '/_authenticated/cabinet/tiers': {
+      id: '/_authenticated/cabinet/tiers'
+      path: '/tiers'
+      fullPath: '/cabinet/tiers'
+      preLoaderRoute: typeof AuthenticatedCabinetTiersRouteImport
       parentRoute: typeof AuthenticatedCabinetRoute
     }
     '/_authenticated/pme/': {
@@ -1516,6 +1556,7 @@ interface AuthenticatedCabinetRouteChildren {
   AuthenticatedCabinetDemandesRoute: typeof AuthenticatedCabinetDemandesRoute
   AuthenticatedCabinetEcheancesRoute: typeof AuthenticatedCabinetEcheancesRoute
   AuthenticatedCabinetEquipeRoute: typeof AuthenticatedCabinetEquipeRoute
+  AuthenticatedCabinetEtatDeRapprochementRoute: typeof AuthenticatedCabinetEtatDeRapprochementRoute
   AuthenticatedCabinetExportRoute: typeof AuthenticatedCabinetExportRoute
   AuthenticatedCabinetHonorairesRoute: typeof AuthenticatedCabinetHonorairesRoute
   AuthenticatedCabinetImmobilisationsRoute: typeof AuthenticatedCabinetImmobilisationsRoute
@@ -1535,6 +1576,7 @@ interface AuthenticatedCabinetRouteChildren {
   AuthenticatedCabinetReglesRoute: typeof AuthenticatedCabinetReglesRoute
   AuthenticatedCabinetRolesRoute: typeof AuthenticatedCabinetRolesRoute
   AuthenticatedCabinetStocksRoute: typeof AuthenticatedCabinetStocksRoute
+  AuthenticatedCabinetTiersRoute: typeof AuthenticatedCabinetTiersRoute
   AuthenticatedCabinetIndexRoute: typeof AuthenticatedCabinetIndexRoute
   AuthenticatedCabinetDossierClientIdRoute: typeof AuthenticatedCabinetDossierClientIdRoute
   AuthenticatedCabinetFactureFactureIdRoute: typeof AuthenticatedCabinetFactureFactureIdRoute
@@ -1554,6 +1596,8 @@ const AuthenticatedCabinetRouteChildren: AuthenticatedCabinetRouteChildren = {
   AuthenticatedCabinetDemandesRoute: AuthenticatedCabinetDemandesRoute,
   AuthenticatedCabinetEcheancesRoute: AuthenticatedCabinetEcheancesRoute,
   AuthenticatedCabinetEquipeRoute: AuthenticatedCabinetEquipeRoute,
+  AuthenticatedCabinetEtatDeRapprochementRoute:
+    AuthenticatedCabinetEtatDeRapprochementRoute,
   AuthenticatedCabinetExportRoute: AuthenticatedCabinetExportRoute,
   AuthenticatedCabinetHonorairesRoute: AuthenticatedCabinetHonorairesRoute,
   AuthenticatedCabinetImmobilisationsRoute:
@@ -1576,6 +1620,7 @@ const AuthenticatedCabinetRouteChildren: AuthenticatedCabinetRouteChildren = {
   AuthenticatedCabinetReglesRoute: AuthenticatedCabinetReglesRoute,
   AuthenticatedCabinetRolesRoute: AuthenticatedCabinetRolesRoute,
   AuthenticatedCabinetStocksRoute: AuthenticatedCabinetStocksRoute,
+  AuthenticatedCabinetTiersRoute: AuthenticatedCabinetTiersRoute,
   AuthenticatedCabinetIndexRoute: AuthenticatedCabinetIndexRoute,
   AuthenticatedCabinetDossierClientIdRoute:
     AuthenticatedCabinetDossierClientIdRoute,

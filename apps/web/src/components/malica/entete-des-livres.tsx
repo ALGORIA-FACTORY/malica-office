@@ -17,11 +17,14 @@ import { useI18n } from "@/i18n";
 export function EnteteDesLivres({
   gestes,
   comptes,
+  actif,
 }: {
   /** Les gestes de l'onglet, le secondaire d'abord, le principal ensuite. */
   gestes?: ReactNode;
   /** Un nombre à montrer à côté d'un onglet (ce qui attend), par adresse. */
   comptes?: Partial<Record<string, number>>;
+  /** L'onglet dont l'écran dépend, quand il n'est pas lui-même un onglet. */
+  actif?: string;
 }) {
   const { t } = useI18n();
   const { clients, dossier } = useDossierDesLivres();
@@ -50,6 +53,7 @@ export function EnteteDesLivres({
               to={o.to}
               className="cb-puce cb-onglet-livre"
               activeProps={{ "aria-current": "page" }}
+              {...(o.to === actif ? { "aria-current": "page" as const } : {})}
             >
               {t(o.label)}
               {n > 0 ? <span className="cb-compte num">{n}</span> : null}

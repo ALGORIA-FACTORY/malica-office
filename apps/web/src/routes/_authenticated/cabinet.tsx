@@ -165,10 +165,11 @@ function badgeDeLaSection(section: SectionDuCabinet, comptes: Comptes) {
  * jour, les immobilisations, les stocks, la banque, les PV et les cours. Les échéances et le
  * logiciel ont leur propre entrée ; les propositions s'ouvrent depuis Aujourd'hui et la banque.
  */
-/** Les écrans des livres : les onglets, et les propositions, qui en suivent le dossier. */
+/** Les écrans des livres : les onglets, et ceux qui en suivent le dossier. */
 const ECRANS_DES_LIVRES: ReadonlyArray<{ to: string; label: MessageKey }> = [
   ...ONGLETS_DES_LIVRES,
   { to: "/cabinet/propositions", label: "cab.nav.propositions" },
+  { to: "/cabinet/etat-de-rapprochement", label: "cab.etat.titre" },
 ];
 
 const CLE_RAIL = "cabinet.rail.replie";

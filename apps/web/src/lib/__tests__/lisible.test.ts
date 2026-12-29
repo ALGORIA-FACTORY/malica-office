@@ -18,6 +18,7 @@ import {
   enDebutDePhrase,
   dateEnLettres,
   deMois,
+  jourCourt,
   jourEtMois,
   jourOuInstant,
   moisLocal,
@@ -186,6 +187,12 @@ describe("un instant se lit à l'heure du lecteur, une date telle quelle", () =>
 
   it("une date du Socle n'a pas de fuseau : elle reste son jour", () => {
     expect(jourEtMois("2026-10-29", "fr")).toBe("29/10");
+  });
+
+  it("dans une liste, l'année ne se dit que si ce n'est pas la nôtre", () => {
+    const auj = new Date("2026-12-29T09:00:00Z");
+    expect(jourCourt("2026-10-29", "fr", auj)).toBe("29/10");
+    expect(jourCourt("2025-10-29", "fr", auj)).toBe("29/10/2025");
   });
 
   it("le mois d'un instant, à l'heure du lecteur", () => {

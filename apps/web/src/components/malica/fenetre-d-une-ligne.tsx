@@ -15,6 +15,7 @@ import { CasesDeLaLigne, ChoixDeFamille } from "@/components/malica/choix-de-fam
 import { EcritureDUneLigne, tvaInscriteAvec } from "@/components/malica/ecriture-d-une-ligne";
 import { FacturesACocher } from "@/components/malica/factures-a-cocher";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
+import { MotifDuDelettrage } from "@/components/malica/motif-du-delettrage";
 import {
   LignesDeLEcriture,
   nomDeLaFacture,
@@ -29,6 +30,7 @@ import {
   type LigneARapprocher,
 } from "@/lib/releve-a-rapprocher";
 import { lignesReglees, validerLaReponse } from "@/lib/valider-une-ligne";
+import { noteDuDelettrageManquante } from "@/lib/motif-du-delettrage";
 import { office } from "@/verticals/malica-office/composition";
 import { sensDeLaLigne } from "@malica/socle/engines/banque/ecriture-de-ligne";
 import { type FactureOuverte } from "@malica/socle/engines/banque/reglement-de-ligne";
@@ -416,8 +418,7 @@ export function FenetreDUneLigne({
   const inscrite = [...passe.inscrites]
     .reverse()
     .find((e) => passe.lettrees.includes(e.ecritureId));
-  const motifDuDelettrage = motifsDuDelettrage.find((m) => m.id === delettrage?.motifId);
-  const noteManquante = !!motifDuDelettrage?.requiresNote && !delettrage?.note.trim();
+  const noteManquante = noteDuDelettrageManquante(motifsDuDelettrage, delettrage);
   const terminee = () => (
     <>
       <div>
@@ -472,39 +473,11 @@ export function FenetreDUneLigne({
         </>
       ) : null}
       {delettrage ? (
-        <>
-          <label className="cb-champ-bloc">
-            {t("cab.banque.motif")}
-            <select
-              value={delettrage.motifId}
-              onChange={(ev) => setDelettrage({ ...delettrage, motifId: ev.target.value })}
-            >
-              <option value="">—</option>
-              {motifsDuDelettrage.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          {motifDuDelettrage?.requiresNote ? (
-            <label className="cb-champ-bloc">
-              {t("cab.banque.note")}
-              <input
-                aria-required="true"
-                aria-describedby="note-requise"
-                value={delettrage.note}
-                onChange={(ev) => setDelettrage({ ...delettrage, note: ev.target.value })}
-              />
-            </label>
-          ) : null}
-          {/* Le bouton reste inactif sans note : on dit pourquoi. */}
-          {noteManquante ? (
-            <p id="note-requise" className="cb-fen-note">
-              {t("cab.banque.note.requise")}
-            </p>
-          ) : null}
-        </>
+        <MotifDuDelettrage
+          motifs={motifsDuDelettrage}
+          saisi={delettrage}
+          onChange={setDelettrage}
+        />
       ) : null}
       <div className="cb-saisie-pied">
         {ligne.status === "ignoree" ? (

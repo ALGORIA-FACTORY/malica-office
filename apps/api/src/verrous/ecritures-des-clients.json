@@ -60,6 +60,7 @@
         "public.avoir_rattacher",
         "public.banque_delettrer",
         "public.banque_ecriture_inscrire",
+        "public.banque_etat_arreter",
         "public.cabinet_inviter",
         "public.cabinet_mise_en_route_terminer",
         "public.cabinet_obligation_definir",
@@ -152,6 +153,11 @@
       "objet": "banque.ecritures_de_ligne",
       "privilege": "INSERT",
       "chemins": ["public.banque_ecriture_inscrire"]
+    },
+    {
+      "objet": "banque.etats_de_rapprochement",
+      "privilege": "INSERT",
+      "chemins": ["public.banque_etat_arreter"]
     },
     {
       "objet": "banque.lettrage_etat",

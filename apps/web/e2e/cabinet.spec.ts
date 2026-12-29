@@ -97,6 +97,8 @@ for (const largeur of [390, 1440]) {
     "reglages",
     "plan",
     "rapprochement",
+    "etat-de-rapprochement",
+    "tiers",
     "immobilisations",
     "stocks",
     "pv",
@@ -126,6 +128,26 @@ for (const largeur of [390, 1440]) {
     });
   }
 }
+
+test("de la banque à son état de rapprochement, puis aux comptes de tiers", async ({ page }) => {
+  await page.goto("/cabinet/rapprochement");
+  await page.getByRole("link", { name: "État de rapprochement", exact: true }).click();
+  await expect(page).toHaveURL(/\/cabinet\/etat-de-rapprochement\?compte=/);
+  // L'état se lit sous l'onglet Banque, et ramène aux lignes du relevé.
+  const onglets = page.getByRole("navigation", { name: "Livres", exact: true });
+  await expect(onglets.locator('[aria-current="page"]')).toHaveText(/^Banque/);
+  await expect(page.getByRole("link", { name: "Lignes du relevé", exact: true })).toBeVisible();
+  await expect(page.getByText("Écart non expliqué", { exact: true })).toBeVisible();
+
+  await onglets.getByRole("link", { name: "Tiers", exact: true }).click();
+  await expect(page).toHaveURL(/\/cabinet\/tiers$/);
+  await expect(page.getByRole("button", { name: /^Fournisseurs/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByRole("button", { name: /^Clients/ }).click();
+  await expect(page.getByText("Lignes à lettrer", { exact: true })).toBeVisible();
+});
 
 /*
  * Réglages comptabilité (décisions du CEO du 31 octobre 2026) : douze sujets,
