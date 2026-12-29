@@ -1000,7 +1000,6 @@ export const fr = {
   "pme.tva.collectee": "TVA collectée",
   "pme.tva.deductible": "TVA déductible",
   "pme.tva.solde": "Solde",
-  "pme.tva.empty": "Aucune pièce prise en charge sur cette période.",
   "pme.charges.title": "Vos charges",
   "pme.charges.trend.down": "En baisse de {value} — beau travail.",
   "pme.charges.trend.up": "En hausse de {value}.",

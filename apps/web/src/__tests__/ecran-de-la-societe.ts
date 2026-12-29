@@ -15,6 +15,7 @@ import { expect, vi } from "vitest";
 import { PmeProvider, type PmeContextValue } from "@/components/malica/pme-context";
 import { I18nProvider } from "@/i18n";
 import { ouverturesDuForfait } from "@/lib/forfait";
+import { office } from "@/verticals/malica-office/composition";
 
 /** L'adresse que l'écran lit : ses paramètres et sa recherche. */
 const adresse = vi.hoisted(() => ({
@@ -186,6 +187,11 @@ export function monterDansLaSociete(enfant: ReactNode, plus: Partial<PmeContextV
   // Sans second essai : l'épreuve n'attend pas. Le reste est celui de `router.tsx`.
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, networkMode: "offlineFirst" } },
+  });
+  // La coque lit les règles du pays pour tous ses écrans (`pme.tsx`, même clé).
+  void client.prefetchQuery({
+    queryKey: ["ref-pack", "TN"],
+    queryFn: () => office().referential.activePack("TN"),
   });
   const dansLaSociete = createElement(PmeProvider, {
     value: societeOuverte(plus),

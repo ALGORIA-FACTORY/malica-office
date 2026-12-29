@@ -952,7 +952,6 @@ export const en: Dict = {
   "pme.tva.collectee": "Output VAT",
   "pme.tva.deductible": "Input VAT",
   "pme.tva.solde": "Balance",
-  "pme.tva.empty": "No document taken up for this period.",
   "pme.charges.title": "Your expenses",
   "pme.charges.trend.down": "Down {value} — nice work.",
   "pme.charges.trend.up": "Up {value}.",

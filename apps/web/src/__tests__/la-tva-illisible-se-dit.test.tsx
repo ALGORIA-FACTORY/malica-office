@@ -53,7 +53,7 @@ describe("la TVA du mois", () => {
     monterLEcran(Route);
     await waitFor(() => expect(serveur.combien(methode)).toBe(1));
     await laPanneSeDit();
-    expect(document.body.textContent).not.toContain(fr["pme.tva.empty"]);
+    expect(document.body.textContent).not.toContain("Aucune pièce prise en charge");
     await reessayerRelit(serveur, methode, SAIN[methode]);
     await waitFor(() => expect(document.querySelector(".chiffre")?.textContent).toMatch(/0,000/));
   });
@@ -62,7 +62,7 @@ describe("la TVA du mois", () => {
     simulerLeServeur({ ...SAIN, "office.extraitsTransmis": panne() });
     monterLEcran(Route);
     await waitFor(() => expect(screen.queryByText(fr["common.loading"])).toBeNull());
-    expect(document.body.textContent).not.toContain(fr["pme.tva.empty"]);
+    expect(document.body.textContent).not.toContain("Aucune pièce prise en charge");
   });
 
   it("les règles du pays ne se lisent pas : l'écran le dit au lieu de charger sans fin", async () => {

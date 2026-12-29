@@ -1032,7 +1032,6 @@ export const ar: DictArabe = {
   "pme.tva.collectee": "الأداء المحصَّل",
   "pme.tva.deductible": "الأداء القابل للطرح",
   "pme.tva.solde": "الرصيد",
-  "pme.tva.empty": "لا توجد وثيقة تمّ التكفّل بها في هذه الفترة.",
   "pme.charges.title": "مصاريفك",
   "pme.charges.trend.down": "انخفاض بنسبة {value} — عمل جيد.",
   "pme.charges.trend.up": "ارتفاع بنسبة {value}.",
