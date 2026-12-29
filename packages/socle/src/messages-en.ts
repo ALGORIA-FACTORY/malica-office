@@ -7790,7 +7790,7 @@ export const en: Dict = {
   "cab.cli.import.fin.mandats": "{count} companies received your mandate request.",
   "cab.cli.import.fin.mandats#one": "{count} company received your mandate request.",
   "cab.cli.import.fin.mandats#other": "{count} companies received your mandate request.",
-  "cab.cli.import.mandatParLExpert": "Engagement to be set by the chartered accountant.",
+  "cab.cli.import.mandatParLExpert": "Mandate to be set by the chartered accountant.",
   "cab.cli.import.fin.suite": "You'll see each switch to “joined” in the list.",
   "cab.cli.import.voir": "See my clients",
   "cab.cli.lot.choisis": "{count} selected",
