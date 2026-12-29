@@ -1282,6 +1282,7 @@ export const en: Dict = {
   "cab.banque.newaccount.code": "Ledger account",
   "cab.banque.newaccount.iban": "IBAN (optional)",
   "cab.banque.newaccount.create": "Open",
+  "cab.banque.compte.corriger": "Correct the ledger account",
   "cab.banque.line": "Statement line",
   "cab.banque.book": "Entry",
   "cab.banque.match": "Match",
@@ -1325,6 +1326,7 @@ export const en: Dict = {
   "cab.banque.lus.compte.designe": "Designated by the RIB read.",
   "cab.banque.lus.compte.confirmer":
     "No RIB decides: you confirm this statement belongs to this account.",
+  "cab.banque.lus.compte.nouveau": "The account opens with this statement.",
   "cab.banque.lus.soldeInitial": "Opening balance",
   "cab.banque.lus.mouvements": "Movements",
   "cab.banque.lus.soldeFinal": "Closing balance",
@@ -1340,11 +1342,25 @@ export const en: Dict = {
   "cab.banque.lus.importe#other": "{count} lines imported into {compte}, {skipped} already there.",
   "cab.banque.import": "Import a statement",
   "cab.banque.csvhint": "One line per operation: date;label;amount;reference",
+  "cab.banque.csvhint.format":
+    "Date: 2026-10-31 or 31/10/2026. Amount: -1 200,500, money out as negative.",
   "cab.banque.importrun": "Import",
   "cab.banque.geste.aclasser": "To classify",
   "cab.banque.geste.alettrer": "To match",
   "cab.banque.rapprocher": "Reconcile",
   "cab.banque.imported": "Lines imported: {added} · duplicates ignored: {skipped}",
+  "cab.banque.import.refusees":
+    "{count} lines could not be read. Correct them above, then import them.",
+  "cab.banque.import.refusees#one":
+    "{count} line could not be read. Correct it above, then import it.",
+  "cab.banque.import.refusees#other":
+    "{count} lines could not be read. Correct them above, then import them.",
+  "cab.banque.import.refus.colonnes": "the date, label or amount is missing.",
+  "cab.banque.import.refus.date": "the date is not readable.",
+  "cab.banque.import.refus.montant": "the amount is not readable.",
+  "cab.banque.import.refus.montant_ambigu": "the amount can be read two ways.",
+  "cab.banque.import.autrement":
+    "Already on the account under another label, so not imported. If one is a different operation, import that whole day's statement:",
   "cab.banque.unmatch": "Unmatch",
   "cab.banque.motif": "Reason",
   "cab.banque.note": "Note",
@@ -1411,6 +1427,10 @@ export const en: Dict = {
   "cab.banque.factures": "Which invoices?",
   "cab.banque.factures.declare": "payment declared",
   "cab.banque.factures.juste": "The amounts match",
+  "cab.banque.factures.deja":
+    "An open invoice already carries this expense. Tick it: the line settles it, and the expense is not counted twice.",
+  "cab.banque.delettrer.reglement":
+    "The payment created from this line is cancelled too: the invoice is due again.",
   "cab.banque.historique": "History",
   "cab.banque.historique.inscrite": "{famille}: posted and matched",
   "cab.banque.historique.annulee": "{famille}: reversed",
@@ -3548,6 +3568,12 @@ export const en: Dict = {
   "refus.banque.releve_non_ferme":
     "This statement does not fully balance as read, so its lines cannot be imported. Correct the reading or import the bank's file.",
   "refus.banque.releve_autre_compte": "The RIB read on this statement is not this account's.",
+  "refus.banque.compte_hors_tresorerie":
+    "This number is not a bank account in the chart of accounts.",
+  "refus.banque.compte_deja_utilise":
+    "This account already has entries or matched lines: its number can no longer change.",
+  "refus.banque.ligne_date":
+    "The date {date} is too far away for a statement line. Nothing was imported.",
   "refus.piece.transmise_au_cabinet":
     "This document was sent to your accountant: it only comes back with their agreement.",
   "refus.piece.comptabilisee_dans_la_societe": "A posted document stays in the company.",
@@ -6647,6 +6673,8 @@ export const en: Dict = {
   "pme.vue.role.lignes_total": "Total charges",
   "pme.vue.lignes": "{n} statement lines",
   "pme.vue.lignes.une": "1 statement line",
+  "pme.vue.lignes.manquantes": "{n} charge amounts were not read.",
+  "pme.vue.lignes.manquantes.une": "1 charge amount was not read.",
   "pme.vue.vide.frais": "No charges on this statement.",
   "pme.vue.groupe.titre": "Heading",
   "pme.vue.groupe.sous_titre": "Identification",

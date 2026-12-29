@@ -1247,6 +1247,7 @@ export const ar: Dict = {
   "cab.banque.newaccount.code": "الحساب المحاسبي",
   "cab.banque.newaccount.iban": "IBAN (اختياري)",
   "cab.banque.newaccount.create": "فتح",
+  "cab.banque.compte.corriger": "تصحيح الحساب المحاسبي",
   "cab.banque.line": "\u0633\u0637\u0631 \u0627\u0644\u0643\u0634\u0641",
   "cab.banque.book": "\u0627\u0644\u0642\u064a\u062f",
   "cab.banque.match": "\u0645\u0637\u0627\u0628\u0642\u0629",
@@ -1287,6 +1288,7 @@ export const ar: Dict = {
   "cab.banque.lus.compte.autre": "المعرف البنكي المقروء ليس لهذا الحساب: لا يُستورد شيء هنا.",
   "cab.banque.lus.compte.designe": "يحدده المعرف البنكي المقروء.",
   "cab.banque.lus.compte.confirmer": "لا معرف بنكي يحسم: تؤكد أن هذا الكشف لهذا الحساب.",
+  "cab.banque.lus.compte.nouveau": "يُفتح الحساب مع هذا الكشف.",
   "cab.banque.lus.soldeInitial": "الرصيد الأول",
   "cab.banque.lus.mouvements": "الحركات",
   "cab.banque.lus.soldeFinal": "الرصيد الأخير",
@@ -1303,11 +1305,22 @@ export const ar: Dict = {
   "cab.banque.import": "استيراد كشف",
   "cab.banque.csvhint":
     "\u0633\u0637\u0631 \u0644\u0643\u0644 \u0639\u0645\u0644\u064a\u0629: \u0627\u0644\u062a\u0627\u0631\u064a\u062e;\u0627\u0644\u0628\u064a\u0627\u0646;\u0627\u0644\u0645\u0628\u0644\u063a;\u0627\u0644\u0645\u0631\u062c\u0639",
+  "cab.banque.csvhint.format":
+    "التاريخ: 2026-10-31 أو 31/10/2026. المبلغ: ‎-1 200,500، والمبالغ الخارجة بالسالب.",
   "cab.banque.importrun": "\u0627\u0633\u062a\u064a\u0631\u0627\u062f",
   "cab.banque.geste.aclasser": "للتصنيف",
   "cab.banque.geste.alettrer": "للمطابقة",
   "cab.banque.rapprocher": "مطابقة",
   "cab.banque.imported": "أسطر مستوردة: {added} · مكرّرات متجاهَلة: {skipped}",
+  "cab.banque.import.refusees": "أسطر لم تُقرأ: {count}. صحّحها أعلاه ثم استوردها.",
+  "cab.banque.import.refusees#one": "سطر واحد لم يُقرأ. صحّحه أعلاه ثم استورده.",
+  "cab.banque.import.refusees#other": "أسطر لم تُقرأ: {count}. صحّحها أعلاه ثم استوردها.",
+  "cab.banque.import.refus.colonnes": "ينقص التاريخ أو البيان أو المبلغ.",
+  "cab.banque.import.refus.date": "التاريخ غير مقروء.",
+  "cab.banque.import.refus.montant": "المبلغ غير مقروء.",
+  "cab.banque.import.refus.montant_ambigu": "يمكن قراءة المبلغ بطريقتين.",
+  "cab.banque.import.autrement":
+    "موجودة في الحساب ببيان آخر، فلم تُستورد. إن كانت إحداها عملية أخرى، فاستورد كشف ذلك اليوم كاملًا:",
   "cab.banque.unmatch":
     "\u0625\u0644\u063a\u0627\u0621 \u0627\u0644\u0645\u0637\u0627\u0628\u0642\u0629",
   "cab.banque.motif": "\u0627\u0644\u0633\u0628\u0628",
@@ -1372,6 +1385,10 @@ export const ar: Dict = {
   "cab.banque.factures": "أي فواتير؟",
   "cab.banque.factures.declare": "دفعة مصرَّح بها",
   "cab.banque.factures.juste": "المبلغ مطابق",
+  "cab.banque.factures.deja":
+    "فاتورة مفتوحة تحمل هذا العبء. حدّدها: يسوّيها السطر دون احتساب العبء مرتين.",
+  "cab.banque.delettrer.reglement":
+    "تُلغى أيضًا الدفعة الناشئة عن هذا السطر: تعود الفاتورة مستحقة الدفع.",
   "cab.banque.historique": "السجل",
   "cab.banque.historique.inscrite": "{famille}: مسجَّل ومطابَق",
   "cab.banque.historique.annulee": "{famille}: معكوس",
@@ -3369,6 +3386,9 @@ export const ar: Dict = {
   "refus.banque.releve_non_ferme":
     "هذا الكشف لا يتوازن كليًا عند القراءة، فلا تُستورد أسطره. صحّح القراءة أو استورد ملف البنك.",
   "refus.banque.releve_autre_compte": "رقم الحساب البنكي المقروء في هذا الكشف ليس رقم هذا الحساب.",
+  "refus.banque.compte_hors_tresorerie": "هذا الرقم ليس حسابًا بنكيًا في مخطط الحسابات.",
+  "refus.banque.compte_deja_utilise": "لهذا الحساب قيود أو أسطر مطابَقة: لم يعد رقمه يتغير.",
+  "refus.banque.ligne_date": "التاريخ {date} بعيد جدًا عن سطر كشف. لم يُستورد شيء.",
   "refus.piece.transmise_au_cabinet": "أُرسلت هذه الوثيقة إلى محاسبك: لا تعود إلا بموافقته.",
   "refus.piece.comptabilisee_dans_la_societe": "الوثيقة المُرحَّلة تبقى في الشركة.",
   "refus.piece.comptabilisee_partagee": "الوثيقة المُرحَّلة تبقى مشتركة.",
@@ -6341,6 +6361,8 @@ export const ar: Dict = {
   "pme.vue.role.lignes_total": "مجموع المصاريف",
   "pme.vue.lignes": "{n} من أسطر الكشف",
   "pme.vue.lignes.une": "سطر واحد من الكشف",
+  "pme.vue.lignes.manquantes": "مبالغ مصاريف لم تُقرأ: {n}.",
+  "pme.vue.lignes.manquantes.une": "مبلغ مصاريف واحد لم يُقرأ.",
   "pme.vue.vide.frais": "لا مصاريف في هذا الكشف.",
   "pme.vue.groupe.titre": "العنوان",
   "pme.vue.groupe.sous_titre": "التعريف",

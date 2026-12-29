@@ -1337,6 +1337,7 @@ export const fr = {
   "cab.banque.newaccount.code": "Compte comptable",
   "cab.banque.newaccount.iban": "IBAN (facultatif)",
   "cab.banque.newaccount.create": "Ouvrir",
+  "cab.banque.compte.corriger": "Corriger le compte comptable",
   "cab.banque.line": "Ligne de relev\u00e9",
   "cab.banque.book": "\u00c9criture",
   "cab.banque.match": "Lettrer",
@@ -1382,6 +1383,7 @@ export const fr = {
   "cab.banque.lus.compte.designe": "Désigné par le RIB lu.",
   "cab.banque.lus.compte.confirmer":
     "Aucun RIB ne départage : vous confirmez que ce relevé est celui de ce compte.",
+  "cab.banque.lus.compte.nouveau": "Le compte s'ouvre avec ce relevé.",
   "cab.banque.lus.soldeInitial": "Solde initial",
   "cab.banque.lus.mouvements": "Mouvements",
   "cab.banque.lus.soldeFinal": "Solde final",
@@ -1399,11 +1401,25 @@ export const fr = {
   "cab.banque.import": "Importer un relevé",
   "cab.banque.csvhint":
     "Une ligne par op\u00e9ration : date;libell\u00e9;montant;r\u00e9f\u00e9rence",
+  "cab.banque.csvhint.format":
+    "Date : 2026-10-31 ou 31/10/2026. Montant : -1 200,500, les sorties en négatif.",
   "cab.banque.importrun": "Importer",
   "cab.banque.geste.aclasser": "À classer",
   "cab.banque.geste.alettrer": "À lettrer",
   "cab.banque.rapprocher": "Rapprocher",
   "cab.banque.imported": "Lignes importées : {added} · doublons ignorés : {skipped}",
+  "cab.banque.import.refusees":
+    "{count} lignes n'ont pas été lues. Corrigez-les ci-dessus, puis importez-les.",
+  "cab.banque.import.refusees#one":
+    "{count} ligne n'a pas été lue. Corrigez-la ci-dessus, puis importez-la.",
+  "cab.banque.import.refusees#other":
+    "{count} lignes n'ont pas été lues. Corrigez-les ci-dessus, puis importez-les.",
+  "cab.banque.import.refus.colonnes": "il manque la date, le libellé ou le montant.",
+  "cab.banque.import.refus.date": "la date n'est pas lisible.",
+  "cab.banque.import.refus.montant": "le montant n'est pas lisible.",
+  "cab.banque.import.refus.montant_ambigu": "le montant peut se lire de deux façons.",
+  "cab.banque.import.autrement":
+    "Déjà au compte sous un autre libellé, donc pas importées. Si l'une est une autre opération, importez le relevé du jour entier :",
   "cab.banque.unmatch": "D\u00e9lettrer",
   "cab.banque.motif": "Motif",
   "cab.banque.note": "Note",
@@ -1470,6 +1486,10 @@ export const fr = {
   "cab.banque.factures": "Quelles factures ?",
   "cab.banque.factures.declare": "règlement déclaré",
   "cab.banque.factures.juste": "Le compte est bon",
+  "cab.banque.factures.deja":
+    "Une facture ouverte porte déjà cette charge. Cochez-la : la ligne la règle, sans compter la charge deux fois.",
+  "cab.banque.delettrer.reglement":
+    "Le règlement né de cette ligne s'annule aussi : la facture redevient à payer.",
   "cab.banque.historique": "Historique",
   "cab.banque.historique.inscrite": "{famille} : inscrite et lettrée",
   "cab.banque.historique.annulee": "{famille} : contre-passée",
@@ -3661,6 +3681,12 @@ export const fr = {
   "refus.banque.releve_non_ferme":
     "Ce relevé ne se ferme pas entièrement à la lecture : ses lignes ne s'importent pas. Corrigez la lecture ou importez le fichier de la banque.",
   "refus.banque.releve_autre_compte": "Le RIB lu sur ce relevé n'est pas celui de ce compte.",
+  "refus.banque.compte_hors_tresorerie":
+    "Ce numéro n'est pas un compte de banque du plan comptable.",
+  "refus.banque.compte_deja_utilise":
+    "Ce compte porte déjà des écritures ou des lignes rapprochées : son numéro ne change plus.",
+  "refus.banque.ligne_date":
+    "La date {date} est trop éloignée pour une ligne de relevé. Rien n'a été importé.",
   "refus.piece.transmise_au_cabinet":
     "Cette pièce a été transmise à votre comptabilité : elle ne revient que par son accord.",
   "refus.piece.comptabilisee_dans_la_societe": "Une pièce comptabilisée reste dans la société.",
@@ -6812,6 +6838,8 @@ export const fr = {
   "pme.vue.role.lignes_total": "Total des frais",
   "pme.vue.lignes": "{n} lignes du relevé",
   "pme.vue.lignes.une": "1 ligne du relevé",
+  "pme.vue.lignes.manquantes": "{n} montants de frais n'ont pas été lus.",
+  "pme.vue.lignes.manquantes.une": "1 montant de frais n'a pas été lu.",
   "pme.vue.vide.frais": "Aucun frais sur ce relevé.",
   "pme.vue.groupe.titre": "En-tête",
   "pme.vue.groupe.sous_titre": "Identification",
