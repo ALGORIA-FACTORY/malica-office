@@ -2039,6 +2039,10 @@ export const ar: Dict = {
   "cab.notif.kind.acces.descente_demandee": "طُلب من الحريف خفض اشتراكه: عليه أن يردّ.",
   "cab.notif.kind.acces.repris": "عاد اشتراك الحريف على عاتقه.",
   "cab.notif.kind.acces.refuse": "رفض الحريف التكفّل باشتراكه.",
+  "cab.notif.kind.abonnement.resiliation_programmee":
+    "الحريف ينهي اشتراكه. يبقى ملفه مفتوحًا إلى التاريخ المقرّر.",
+  "cab.notif.kind.abonnement.resiliation_annulee": "الحريف يحتفظ باشتراكه: أُلغي الإنهاء.",
+  "cab.notif.kind.abonnement.resilie": "تمّ إنهاء اشتراك الحريف: ملفه مغلق.",
   "cab.notif.kind.piece.recue_du_siege": "وصل مستند من المقر.",
   "cab.notif.kind.piece.retournee_par_le_proprietaire": "أعاد مالك الملف مستنداً.",
   "cab.notif.kind.piece.supprimee_par_le_proprietaire": "أزال مالك الملف مستنداً.",
@@ -3225,6 +3229,7 @@ export const ar: Dict = {
   "refus.resiliation.pas_resiliee": "هذا الاشتراك غير ملغى: لا شيء لإعادة تفعيله.",
   "refus.annuel.ferme": "الاشتراك السنوي غير متاح لهذه الشركة.",
   "refus.annuel.resiliation_programmee": "هناك إلغاء مبرمج: ألغِه قبل الاشتراك السنوي.",
+  "refus.annuel.rien_a_repartir": "لا توجد سنة جارية لتجديدها.",
   "refus.recharge.palier_inconnu": "مستوى الرصيد الإضافي هذا غير موجود.",
   "refus.recharge.offre_sans_recharge": "باقة هذه الشركة لا تشمل رصيدًا إضافيًا من القراءات.",
   "refus.grille.trous": "قائمة الأسعار تترك فجوات: {trous}.",
@@ -5724,6 +5729,13 @@ export const ar: Dict = {
   "pme.abonnement.pause.place.corps":
     "انتهى العرض الذي كان يشمل مقعدكم. لا يُحذف شيء: يمكن للمالك الرئيسي إعادة فتح وصولكم باختيار عرض بمقاعد أكثر.",
   "pme.abonnement.pause.offres": "عرض العروض",
+  "pme.abonnement.pause.payer": "عرض ما يجب دفعه",
+  "pme.abonnement.pause.societe_a_payer": "شركة في انتظار الدفع",
+  "pme.abonnement.pause.societe_a_payer.corps":
+    "هذه الشركة تتجاوز ما يشمله اشتراككم. تُفتح فور أن يدفعها المالك الرئيسي. تبقى شركاتكم الأخرى مفتوحة.",
+  "pme.abonnement.pause.place_a_payer": "مقعدكم لم يُفتح بعد",
+  "pme.abonnement.pause.place_a_payer.corps":
+    "على مالك الملف أن يدفعه. يمكنكم الدخول مباشرة بعد ذلك.",
   "pme.abonnement.resiliee.titre": "تمّ إنهاء اشتراككم",
   "pme.abonnement.resiliee.corps":
     "انتهى يوم {date}. تُحفظ بياناتكم ووثائقكم: تبقى إعداداتكم وفواتيركم متاحة للاطّلاع، لكن لا تُضاف أي وثيقة ولا تُقرأ.",
@@ -5736,6 +5748,10 @@ export const ar: Dict = {
   "pme.abonnement.ferme.titre": "أُغلق ملفكم",
   "pme.abonnement.ferme.corps":
     "لم يُدفع تجديدكم في أجل أقصاه {date}. بياناتكم ووثائقكم محفوظة، ولم تُنشأ أي فاتورة أو دين: دفع {montant} باعتبار كل الأداءات يعيد فتح ملفكم.",
+  "pme.abonnement.retour.offerts":
+    "كان ملفكم مفتوحًا من {du} إلى {au} دون دفع. هذه الأيام مهداة لكم.",
+  "pme.abonnement.retour.periode":
+    "يُعاد فتح ملفكم فور الدفع. تمتد فترتكم من {du} إلى {au}. الأيام التي كان فيها مغلقًا لا تُفوتر.",
   "tour.abonnement.delai": "الأيام قبل إغلاق ملف غير مجدَّد",
   "tour.abonnement.delai.aide":
     "لا تصدر أي فاتورة قبل الدفع. بعد هذا الأجل دون دفع، يُغلق ملف الشركة دون دين؛ والدفع يعيد فتحه.",
@@ -5743,6 +5759,15 @@ export const ar: Dict = {
   "notif.kind.abonnement.a_payer": "اشتراككم مستحق الدفع.",
   "notif.kind.abonnement.fermeture_proche": "يُغلق ملفكم قريبًا دون دفع.",
   "notif.kind.abonnement.ferme": "أُغلق ملفكم: الدفع يعيد فتحه.",
+  "notif.kind.abonnement.place_en_attente": "مقعد إضافي في انتظار دفعكم. ملفكم يبقى مفتوحًا.",
+  "notif.kind.abonnement.societe_en_attente": "شركة إضافية في انتظار دفعكم. ملفكم يبقى مفتوحًا.",
+  "notif.kind.abonnement.place_rappel": "ما أضفتموه لا يزال في انتظار الدفع.",
+  "notif.kind.place.en_attente": "مقعدكم لم يُفتح بعد. على مالك الملف أن يدفعه.",
+  "notif.kind.abonnement.terme": "سنتكم تنتهي قريبًا. يمكنكم التجديد لسنة.",
+  "notif.kind.abonnement.terme_au_mois": "سنتكم تنتهي قريبًا. بعدها تنتقلون إلى الدفع الشهري.",
+  "notif.kind.abonnement.resiliation_programmee": "تم تسجيل إنهاء اشتراككم.",
+  "notif.kind.abonnement.resiliation_annulee": "أُلغي الإنهاء: يستمر اشتراككم.",
+  "notif.kind.abonnement.resilie": "تمّ إنهاء اشتراككم.",
   "notif.kind.licence.rattachee": "أصبحت شركة إضافية مرتبطة باشتراككم.",
   "notif.kind.licence.suspendue_sans_societe": "تم تعليق اشتراككم: لم تعد أي شركة نشطة مرتبطة به.",
   "notif.kind.licence.reprise_societe_retablie":
@@ -6096,6 +6121,15 @@ export const ar: Dict = {
   "pme.reglages.annuel.ferme.licence_inactive": "ترخيصك غير نشط.",
   "pme.reglages.annuel.ferme.deja_engage": "أنت ملتزم سنويًا بالفعل.",
   "pme.reglages.annuel.ferme.paiement_indisponible": "الدفع عبر الإنترنت غير متاح بعد لشركتك.",
+  "pme.reglages.annuel.terme.titre": "نهاية سنتكم",
+  "pme.reglages.annuel.terme.choix":
+    "تنتهي سنتكم {offre} في {fin}. بعدها تنتقلون إلى الدفع الشهري: {mensuel} {devise} باعتبار الأداءات. للاحتفاظ بالسنة بسعر {annuel} {devise} باعتبار الأداءات، اختاروا التجديد لسنة.",
+  "pme.reglages.annuel.terme.mois":
+    "تنتهي سنتكم {offre} في {fin}. بعدها تنتقلون إلى الدفع الشهري: {mensuel} {devise} باعتبار الأداءات.",
+  "pme.reglages.annuel.terme.choisi":
+    "تجدّدون لسنة بعد {fin}: {annuel} {devise} باعتبار الأداءات، تُدفع حينها. لا يُخصم شيء قبل ذلك. يمكنكم تغيير رأيكم إلى {fin}.",
+  "pme.reglages.annuel.terme.repartir": "التجديد لسنة",
+  "pme.reglages.annuel.terme.revenir": "الانتقال إلى الدفع الشهري",
   "pme.reglages.org.voirMandat": "الاطّلاع على التكليف",
   "pme.reglages.org.revoquer": "سحب التكليف",
   "pme.reglages.siege.reprendre": "استرجاع المقعد",

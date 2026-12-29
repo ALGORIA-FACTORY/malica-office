@@ -2110,6 +2110,12 @@ export const en: Dict = {
     "A subscription downgrade was requested from the client: they must answer.",
   "cab.notif.kind.acces.repris": "The client's subscription is back at their own charge.",
   "cab.notif.kind.acces.refuse": "The client declined the take-over of its subscription.",
+  "cab.notif.kind.abonnement.resiliation_programmee":
+    "The client is cancelling its subscription. Its file stays open until the planned date.",
+  "cab.notif.kind.abonnement.resiliation_annulee":
+    "The client keeps its subscription: the cancellation is undone.",
+  "cab.notif.kind.abonnement.resilie":
+    "The client's subscription is cancelled: its file is closed.",
   "cab.notif.kind.piece.recue_du_siege": "A document was received from head office.",
   "cab.notif.kind.piece.retournee_par_le_proprietaire":
     "The owner of the file returned a document.",
@@ -3391,6 +3397,7 @@ export const en: Dict = {
   "refus.annuel.ferme": "The yearly subscription is not open for this company.",
   "refus.annuel.resiliation_programmee":
     "A cancellation is scheduled: cancel it before subscribing yearly.",
+  "refus.annuel.rien_a_repartir": "There is no current year to extend.",
   "refus.recharge.palier_inconnu": "This top-up tier does not exist.",
   "refus.recharge.offre_sans_recharge": "This company’s plan does not include read top-ups.",
   "refus.grille.trous": "The price list leaves gaps: {trous}.",
@@ -6011,6 +6018,13 @@ export const en: Dict = {
   "pme.abonnement.pause.place.corps":
     "The plan that included your seat has ended. Nothing is deleted: the principal owner can reopen your access by choosing a plan with more seats.",
   "pme.abonnement.pause.offres": "See the plans",
+  "pme.abonnement.pause.payer": "See what is to be paid",
+  "pme.abonnement.pause.societe_a_payer": "Company waiting for payment",
+  "pme.abonnement.pause.societe_a_payer.corps":
+    "This company goes beyond what your subscription includes. It opens as soon as the principal owner pays for it. Your other companies stay open.",
+  "pme.abonnement.pause.place_a_payer": "Your seat is not open yet",
+  "pme.abonnement.pause.place_a_payer.corps":
+    "The owner of the file must pay for it. You can come in right after.",
   "pme.abonnement.resiliee.titre": "Your subscription is cancelled",
   "pme.abonnement.resiliee.corps":
     "It ended on {date}. Your data and documents are kept: your settings and invoices remain available, but no document can be added or read.",
@@ -6023,6 +6037,10 @@ export const en: Dict = {
   "pme.abonnement.ferme.titre": "Your file is closed",
   "pme.abonnement.ferme.corps":
     "Your renewal was not paid by {date}. Your data and documents are kept, and no invoice or debt was created: a payment of {montant} incl. VAT reopens your file.",
+  "pme.abonnement.retour.offerts":
+    "Your file was open from {du} to {au} without being paid. Those days are free.",
+  "pme.abonnement.retour.periode":
+    "Your file reopens as soon as you pay. Your period will run from {du} to {au}. The days it was closed are not billed.",
   "tour.abonnement.delai": "Days before an unrenewed file closes",
   "tour.abonnement.delai.aide":
     "Nothing is invoiced before payment. After this delay without payment, the company's file is closed, without debt; payment reopens it.",
@@ -6030,6 +6048,19 @@ export const en: Dict = {
   "notif.kind.abonnement.a_payer": "Your subscription is due.",
   "notif.kind.abonnement.fermeture_proche": "Your file closes soon without payment.",
   "notif.kind.abonnement.ferme": "Your file is closed: a payment reopens it.",
+  "notif.kind.abonnement.place_en_attente":
+    "One more seat is waiting for your payment. Your file stays open.",
+  "notif.kind.abonnement.societe_en_attente":
+    "One more company is waiting for your payment. Your file stays open.",
+  "notif.kind.abonnement.place_rappel": "What you added is still waiting for payment.",
+  "notif.kind.place.en_attente":
+    "Your seat is not open yet. The owner of the file must pay for it.",
+  "notif.kind.abonnement.terme": "Your year ends soon. You can go for another year.",
+  "notif.kind.abonnement.terme_au_mois": "Your year ends soon. After that you go monthly.",
+  "notif.kind.abonnement.resiliation_programmee": "Your cancellation is recorded.",
+  "notif.kind.abonnement.resiliation_annulee":
+    "The cancellation is undone: your subscription continues.",
+  "notif.kind.abonnement.resilie": "Your subscription is cancelled.",
   "notif.kind.licence.rattachee": "One more company is attached to your subscription.",
   "notif.kind.licence.suspendue_sans_societe":
     "Your subscription is suspended: no active company is attached to it any more.",
@@ -6403,6 +6434,15 @@ export const en: Dict = {
   "pme.reglages.annuel.ferme.deja_engage": "You are already committed yearly.",
   "pme.reglages.annuel.ferme.paiement_indisponible":
     "Online payment is not yet open for your company.",
+  "pme.reglages.annuel.terme.titre": "The end of your year",
+  "pme.reglages.annuel.terme.choix":
+    "Your {offre} year ends on {fin}. After that you go monthly: {mensuel} {devise} incl. tax. To keep the year at {annuel} {devise} incl. tax, choose Go for another year.",
+  "pme.reglages.annuel.terme.mois":
+    "Your {offre} year ends on {fin}. After that you go monthly: {mensuel} {devise} incl. tax.",
+  "pme.reglages.annuel.terme.choisi":
+    "You go for another year after {fin}: {annuel} {devise} incl. tax, to be paid then. Nothing is charged before. You can change your mind until {fin}.",
+  "pme.reglages.annuel.terme.repartir": "Go for another year",
+  "pme.reglages.annuel.terme.revenir": "Go monthly",
   "pme.reglages.org.voirMandat": "View the mandate",
   "pme.reglages.org.revoquer": "Revoke",
   "pme.reglages.siege.reprendre": "Take the seat back",

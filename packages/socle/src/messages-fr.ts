@@ -2181,6 +2181,12 @@ export const fr = {
     "Une descente d'abonnement a été demandée au client : il doit répondre.",
   "cab.notif.kind.acces.repris": "L'abonnement du client repasse à sa charge.",
   "cab.notif.kind.acces.refuse": "Le client a refusé la prise en charge de son abonnement.",
+  "cab.notif.kind.abonnement.resiliation_programmee":
+    "Le client résilie son abonnement. Son dossier reste ouvert jusqu'à la date prévue.",
+  "cab.notif.kind.abonnement.resiliation_annulee":
+    "Le client garde son abonnement : la résiliation est annulée.",
+  "cab.notif.kind.abonnement.resilie":
+    "L'abonnement du client est résilié : son dossier est fermé.",
   "cab.notif.kind.piece.recue_du_siege": "Une pièce a été reçue du siège.",
   "cab.notif.kind.piece.retournee_par_le_proprietaire":
     "Le propriétaire du dossier a retourné une pièce.",
@@ -3492,6 +3498,7 @@ export const fr = {
   "refus.annuel.ferme": "L’abonnement à l’année n’est pas ouvert pour cette société.",
   "refus.annuel.resiliation_programmee":
     "Une résiliation est programmée : annulez-la avant de souscrire à l'année.",
+  "refus.annuel.rien_a_repartir": "Aucune année en cours à prolonger.",
   "refus.recharge.palier_inconnu": "Ce palier de recharge n’existe pas.",
   "refus.recharge.offre_sans_recharge":
     "L’offre de cette société ne porte pas de recharge de lectures.",
@@ -6163,6 +6170,13 @@ export const fr = {
   "pme.abonnement.pause.place.corps":
     "L'offre qui comprenait votre place est terminée. Rien n'est effacé : le propriétaire principal peut vous rouvrir l'accès en choisissant une offre avec plus de places.",
   "pme.abonnement.pause.offres": "Voir les offres",
+  "pme.abonnement.pause.payer": "Voir ce qui est à payer",
+  "pme.abonnement.pause.societe_a_payer": "Société en attente de paiement",
+  "pme.abonnement.pause.societe_a_payer.corps":
+    "Cette société dépasse ce que votre abonnement comprend. Elle s'ouvre dès que le propriétaire principal la règle. Vos autres sociétés restent ouvertes.",
+  "pme.abonnement.pause.place_a_payer": "Votre place n'est pas encore ouverte",
+  "pme.abonnement.pause.place_a_payer.corps":
+    "Le propriétaire du dossier doit la régler. Vous pourrez entrer aussitôt après.",
   "pme.abonnement.resiliee.titre": "Votre abonnement est résilié",
   "pme.abonnement.resiliee.corps":
     "Il a pris fin le {date}. Vos données et vos pièces sont conservées : vos réglages et vos factures restent consultables, mais aucune pièce ne s'ajoute ni ne se lit.",
@@ -6175,6 +6189,10 @@ export const fr = {
   "pme.abonnement.ferme.titre": "Votre dossier est fermé",
   "pme.abonnement.ferme.corps":
     "Votre renouvellement n'a pas été réglé au plus tard le {date}. Vos données et vos pièces sont conservées, et aucune facture ni dette n'a été créée : un paiement de {montant} TTC rouvre votre dossier.",
+  "pme.abonnement.retour.offerts":
+    "Votre dossier était ouvert du {du} au {au} sans être payé. Ces jours vous sont offerts.",
+  "pme.abonnement.retour.periode":
+    "Votre dossier rouvre dès le paiement. Votre période ira du {du} au {au}. Les jours où il était fermé ne sont pas facturés.",
   "tour.abonnement.delai": "Jours avant la fermeture d'un dossier non renouvelé",
   "tour.abonnement.delai.aide":
     "Rien n'est facturé avant le paiement. Passé ce délai sans paiement, le dossier de la société est fermé, sans dette ; le paiement le rouvre.",
@@ -6182,6 +6200,20 @@ export const fr = {
   "notif.kind.abonnement.a_payer": "Votre abonnement est à régler.",
   "notif.kind.abonnement.fermeture_proche": "Votre dossier ferme bientôt sans paiement.",
   "notif.kind.abonnement.ferme": "Votre dossier est fermé : un paiement le rouvre.",
+  "notif.kind.abonnement.place_en_attente":
+    "Une place en plus attend votre paiement. Votre dossier reste ouvert.",
+  "notif.kind.abonnement.societe_en_attente":
+    "Une société en plus attend votre paiement. Votre dossier reste ouvert.",
+  "notif.kind.abonnement.place_rappel": "Ce que vous avez ajouté attend toujours son paiement.",
+  "notif.kind.place.en_attente":
+    "Votre place n'est pas encore ouverte. Le propriétaire du dossier doit la régler.",
+  "notif.kind.abonnement.terme": "Votre année se termine bientôt. Vous pouvez repartir pour un an.",
+  "notif.kind.abonnement.terme_au_mois":
+    "Votre année se termine bientôt. Ensuite, vous passez au mois.",
+  "notif.kind.abonnement.resiliation_programmee": "Votre résiliation est enregistrée.",
+  "notif.kind.abonnement.resiliation_annulee":
+    "La résiliation est annulée : votre abonnement continue.",
+  "notif.kind.abonnement.resilie": "Votre abonnement est résilié.",
   "notif.kind.licence.rattachee": "Une société de plus est rattachée à votre abonnement.",
   "notif.kind.licence.suspendue_sans_societe":
     "Votre abonnement est suspendu : plus aucune société active n'y est rattachée.",
@@ -6565,6 +6597,15 @@ export const fr = {
   "pme.reglages.annuel.ferme.deja_engage": "Vous êtes déjà engagé à l'année.",
   "pme.reglages.annuel.ferme.paiement_indisponible":
     "Le paiement en ligne n'est pas encore ouvert pour votre société.",
+  "pme.reglages.annuel.terme.titre": "La fin de votre année",
+  "pme.reglages.annuel.terme.choix":
+    "Votre année {offre} se termine le {fin}. Ensuite, vous passez au mois : {mensuel} {devise} TTC. Pour garder l'année à {annuel} {devise} TTC, choisissez Repartir pour un an.",
+  "pme.reglages.annuel.terme.mois":
+    "Votre année {offre} se termine le {fin}. Ensuite, vous passez au mois : {mensuel} {devise} TTC.",
+  "pme.reglages.annuel.terme.choisi":
+    "Vous repartez pour un an après le {fin} : {annuel} {devise} TTC, à payer à ce moment-là. Rien n'est débité avant. Vous pouvez changer d'avis jusqu'au {fin}.",
+  "pme.reglages.annuel.terme.repartir": "Repartir pour un an",
+  "pme.reglages.annuel.terme.revenir": "Passer au mois",
   "pme.reglages.org.voirMandat": "Voir le mandat",
   "pme.reglages.org.revoquer": "Révoquer",
   "pme.reglages.siege.reprendre": "Reprendre la place",

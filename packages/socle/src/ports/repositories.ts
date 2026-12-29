@@ -5993,10 +5993,13 @@ export interface FacturationRepository {
   /** Ce que la société doit et n'a pas encore payé, ou `null` (D7, D12). */
   monEcheance(tenantId: string): Promise<MonEcheance | null>;
   /**
-   * Ce qui est en pause au terme d'un package offert par la tour : la société au-delà de l'offre, la
-   * place de l'appelant, ou `null`. Tout reste gardé et reprend quand l'offre le comprend.
+   * Ce qui est en pause : la société au-delà de l'offre ou la place de l'appelant, au terme d'un
+   * package offert par la tour, ou parce qu'elle attend d'être payée (`*_a_payer`) ; `null` sinon.
+   * Tout reste gardé et reprend quand l'offre le comprend, ou au paiement.
    */
-  maPause(tenantId: string): Promise<"societe" | "place" | null>;
+  maPause(
+    tenantId: string,
+  ): Promise<"societe" | "place" | "societe_a_payer" | "place_a_payer" | null>;
   /**
    * Le solde créditeur de l'appelant : de l'argent reçu en trop (un second paiement), gardé pour la
    * période suivante ou rendu par la tour ; `null` quand il n'y en a pas.
@@ -6009,6 +6012,10 @@ export interface FacturationRepository {
    * à la souscription : l'année se paie à son début (`du`), avec le renouvellement (D7).
    */
   souscrireAnnuel(tenantId?: string): Promise<{ engagement: string; du: string }>;
+  /** La fin de l'année en cours et le choix qu'elle ouvre ; `null` quand il n'y a rien à choisir. */
+  monTermeAnnuel(tenantId?: string): Promise<MonTermeAnnuel | null>;
+  /** Repartir pour un an au terme de l'année, ou revenir sur ce choix. Rien n'est débité. */
+  repartirPourUnAn(oui: boolean, tenantId?: string): Promise<{ choisi: boolean; le: string }>;
   /**
    * Propriétaire principal seul ; un refus revient en `refus.forfait.empeche?motif=<code>&…`.
    * Une descente pendant une période payée d'avance ne change rien aujourd'hui : elle se
@@ -6064,6 +6071,8 @@ export interface FacturationRepository {
   retirerRecharge(rechargeId: string): Promise<{ retiree: boolean }>;
   /** Les paiements en ligne de la licence (montées, recharges), et leur état. */
   mesPaiements(): Promise<PaiementEnLigne[]>;
+  /** À l'ouverture de la page de paiement : le même paiement, ou celui qui porte le prix du jour. */
+  paiementAJour(paiementId: string): Promise<{ paiement_id: string }>;
   /**
    * Tout ce que la licence a d'ouvert, payé d'un geste : le paiement à régler (le seul ouvert, ou le
    * règlement qui les porte tous — une facture, un timbre). Le propriétaire principal seul.
@@ -6374,6 +6383,8 @@ export interface MonEssai {
   preavis: boolean;
   /** L'appelant est le propriétaire principal : lui seul passe à l'abonnement. */
   titulaire: boolean;
+  /** L'essai est fini : ce que payer aujourd'hui ouvre. */
+  retour?: RetourDuDossier | null;
 }
 
 /** Ce qui est dû, tel que `public.mon_echeance()` le rend (25 novembre 2026). */
@@ -6390,6 +6401,8 @@ export interface MonEcheance {
   devise: string;
   /** L'appelant est le propriétaire principal : lui seul paie. */
   titulaire: boolean;
+  /** Le dossier est fermé : ce que payer aujourd'hui ouvre. */
+  retour?: RetourDuDossier | null;
   /**
    * Aucune facture du titulaire n'est encore née : c'est son PREMIER paiement, pas un
    * renouvellement (27 novembre 2026, ONB-01).
@@ -6427,6 +6440,30 @@ export interface MonAnnuel {
     montant_ht: string;
     ttc: string | null;
   } | null;
+}
+
+/** La fin de l'année en cours, telle que `public.mon_terme_annuel()` la rend. */
+export interface MonTermeAnnuel {
+  /** Le dernier jour de l'année payée. */
+  fin: string;
+  offre: string;
+  /** « Repartir pour un an » est choisi : la demande du terme portera sur l'année. */
+  choisi: boolean;
+  /** La tour propose l'année : sans cela, le mois suit, sans choix. */
+  ouvert: boolean;
+  /** Le préavis réglé en base est atteint. */
+  annoncer: boolean;
+  /** Ce que le terme demandera, TTC, timbre compris. */
+  mensuel: string;
+  annuel: string;
+  devise: string;
+}
+
+/** Ce que payer un dossier fermé ouvre : la période, et les jours servis sans être payés. */
+export interface RetourDuDossier {
+  du: string;
+  au: string;
+  offerts: { nombre: number; du: string; au: string } | null;
 }
 
 /** Le TTC d'un montant HT, tel que `public.prix_ttc()` le rend. */
