@@ -91,6 +91,11 @@ function Confidentialite() {
                 réponses, et les messages avec votre cabinet.
               </li>
               <li>
+                <strong>Les alertes sur le téléphone</strong> : seulement si vous les activez dans
+                l'application Android, une adresse technique de votre téléphone, fournie par Google.
+                Elle est oubliée quand vous coupez les alertes ou fermez votre session.
+              </li>
+              <li>
                 <strong>Le fonctionnement</strong> : les signalements que vous envoyez depuis les
                 réglages (écran, version, appareil) et, lorsque la télémétrie est activée, les
                 rapports de plantage — sans contenu de pièce, sans adresse IP.
@@ -128,7 +133,8 @@ function Confidentialite() {
               conditions. Les questions posées à Malica passent aussi par un modèle de langage.
               Lorsque la télémétrie est activée, les rapports de plantage passent par un
               sous-traitant technique ; les mises à jour de l'application passent par un
-              sous-traitant technique et par la boutique d'applications. D'autres sous-traitants
+              sous-traitant technique et par la boutique d'applications. Les alertes sur le
+              téléphone passent par Google, sans montant ni nom de client. D'autres sous-traitants
               techniques assurent l'envoi des courriels et, si vous réglez un abonnement en ligne,
               le paiement en ligne. Aucune donnée n'est vendue ni cédée à des fins publicitaires.
             </p>
@@ -254,6 +260,10 @@ function Confidentialite() {
                 <strong>مراسلاتك</strong>: أسئلتك لماليكا عن ملفك، والأجوبة، والرسائل مع مكتبك.
               </li>
               <li>
+                <strong>التنبيهات على الهاتف</strong>: فقط إذا فعّلتها في تطبيق أندرويد، عنوان تقني
+                لهاتفك يوفّره Google. ننساه عندما توقف التنبيهات أو تغلق جلستك.
+              </li>
+              <li>
                 <strong>التشغيل</strong>: البلاغات التي ترسلها من الإعدادات (الشاشة، الإصدار،
                 الجهاز)، وعند تفعيل القياس عن بُعد، تقارير الأعطال — بلا محتوى وثيقة وبلا عنوان IP.
               </li>
@@ -283,9 +293,10 @@ function Confidentialite() {
               نسخها الاحتياطية مشفّرة. لقراءة وثيقة، تُرسل صورتها إلى مناولين تقنيين: خدمة تعرّف على
               النص، ثم نموذج لغوي يهيكل محتواها. يعالجونها وفق شروطهم الخاصة. وتمرّ أسئلتك لماليكا
               أيضًا عبر نموذج لغوي. عند تفعيل القياس عن بُعد تمرّ تقارير الأعطال عبر مناول تقني؛
-              وتمرّ تحديثات التطبيق عبر مناول تقني وعبر متجر التطبيقات. ويتولّى مناولون تقنيون آخرون
-              إرسال الرسائل الإلكترونية، وإذا دفعت اشتراكًا عبر الإنترنت، الدفع الإلكتروني. لا تُباع
-              أي بيانات ولا تُمنح لأغراض إعلانية.
+              وتمرّ تحديثات التطبيق عبر مناول تقني وعبر متجر التطبيقات. وتمرّ التنبيهات على الهاتف
+              عبر Google، بلا مبلغ وبلا اسم حريف. ويتولّى مناولون تقنيون آخرون إرسال الرسائل
+              الإلكترونية، وإذا دفعت اشتراكًا عبر الإنترنت، الدفع الإلكتروني. لا تُباع أي بيانات ولا
+              تُمنح لأغراض إعلانية.
             </p>
           </Section>
 
@@ -401,6 +412,11 @@ function Confidentialite() {
                 answers, and your messages with your accounting firm.
               </li>
               <li>
+                <strong>Alerts on your phone</strong>: only if you turn them on in the Android
+                application, a technical address for your phone, provided by Google. It is forgotten
+                when you turn alerts off or sign out.
+              </li>
+              <li>
                 <strong>How the application runs</strong>: the reports you send from the settings
                 (screen, version, device) and, when telemetry is enabled, crash reports, with no
                 document content and no IP address.
@@ -435,8 +451,9 @@ function Confidentialite() {
               content. They process them under their own terms. The questions you ask Malica also
               pass through a language model. When telemetry is enabled, crash reports pass through a
               technical subprocessor; application updates pass through a technical subprocessor and
-              through the app store. Other technical subprocessors send the emails and, if you pay
-              for a subscription online, handle the online payment. No data is sold or passed on for
+              through the app store. Alerts on your phone pass through Google, with no amount and no
+              client name. Other technical subprocessors send the emails and, if you pay for a
+              subscription online, handle the online payment. No data is sold or passed on for
               advertising purposes.
             </p>
           </Section>

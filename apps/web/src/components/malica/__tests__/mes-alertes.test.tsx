@@ -55,10 +55,10 @@ describe("mes alertes", () => {
     );
   });
 
-  it("n'offre pas de notification sur le téléphone tant que rien ne peut en recevoir", async () => {
-    // Un avis poussé va à un appareil inscrit. Le contrat n'a aucune porte pour en inscrire
-    // un : aucun ne partirait. Le jour où elle existe, cette épreuve tombe, et le réglage revient.
-    expect(contrat).not.toMatch(/push|appareil|device/i);
+  it("le téléphone se règle sur le téléphone : ici, le courriel seul", async () => {
+    // Un appareil s'inscrit lui-même (`avis-sur-ce-telephone.tsx`) : un second réglage, au
+    // compte, dirait autre chose que le premier.
+    expect(contrat).toMatch(/inscrireMonAppareil/);
     monter();
     const reglages = await screen.findAllByRole("switch");
     expect(reglages.map((r) => r.getAttribute("aria-label"))).toEqual(["cab.alertes.email"]);

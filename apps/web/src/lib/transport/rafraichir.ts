@@ -55,9 +55,12 @@ export function creerRafraichisseur(deps: {
   refuserLaVersion: (reponse: Response) => Promise<never>;
   /** Le numéro de la session en cours : il change quand elle se ferme ou qu'une autre s'ouvre. */
   session: () => number;
+  /** Le tour du jeton long, seul : l'envoi application fermée le tourne aussi. */
+  seul?: <T>(geste: () => Promise<T>) => Promise<T>;
   /** Un jeton neuf dont la session est déjà fermée ici : à révoquer. */
   surJetonTardif: (jeton: string) => void;
 }): Rafraichisseur {
+  const seul = deps.seul ?? (<T>(geste: () => Promise<T>) => geste());
   let enVol: { session: number; reprise: Promise<Reprise> } | null = null;
 
   async function presenter(jeton: string, prochain: string): Promise<Response | null> {
@@ -114,7 +117,7 @@ export function creerRafraichisseur(deps: {
       if (enVol?.session !== session) {
         const vol = {
           session,
-          reprise: rafraichir(session).finally(() => {
+          reprise: seul(() => rafraichir(session)).finally(() => {
             if (enVol === vol) enVol = null;
           }),
         };

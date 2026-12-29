@@ -78,6 +78,8 @@ export interface DependancesTransport {
   versionClient: string;
   fetch?: typeof fetch;
   enLigne?: () => boolean;
+  /** Le tour du jeton long, seul (voir `rafraichir.ts`). */
+  seul?: <T>(geste: () => Promise<T>) => Promise<T>;
   surDeconnexion: () => void;
   surMiseAJourRequise: (versionMinimale: string | null) => void;
 }
@@ -111,6 +113,7 @@ export function creerTransport(deps: DependancesTransport): Transport {
     coffre: deps.coffre,
     fetch: appelerReseau,
     versionClient: deps.versionClient,
+    ...(deps.seul ? { seul: deps.seul } : {}),
     refuserLaVersion,
     session: () => session,
     surJetonTardif: (jeton) => void fermer([jeton]),

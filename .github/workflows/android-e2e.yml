@@ -33,6 +33,8 @@ on:
       - "apps/web/src/routes/_authenticated/pme*.tsx"
       - "apps/web/src/components/malica/pme-context.tsx"
       - "apps/web/src/capabilities/**"
+      # Ce qui attend le réseau part de l'appareil, l'application fermée.
+      - "apps/web/src/lib/hors-ligne/**"
       - "apps/web/src/styles*.css"
       - "packages/socle/src/messages*.ts"
       - "android/maestro/**"
@@ -194,7 +196,7 @@ jobs:
         run: |
           npm run build:coque:emulateur -w @malica/web
           MALICA_COQUE_EMULATEUR=1 npm run coque:sync -w @malica/web
-          cd android && ./gradlew assembleEmulateurRecette -PversionName=0.0.0 --no-daemon
+          cd android && ./gradlew testEmulateurRecetteUnitTest assembleEmulateurRecette -PversionName=0.0.0 --no-daemon
           # --no-daemon ne couvre pas le démon Kotlin : il survit à la
           # construction et garde sa mémoire pendant tout l'émulateur.
           ./gradlew --stop || true
@@ -320,4 +322,5 @@ jobs:
             ~/.maestro/tests
             panneau-*.png
             bibliotheque-*.png
+            envoi-ferme-*.png
           retention-days: 7

@@ -12,6 +12,7 @@ import { useCabinet } from "@/components/malica/cabinet-context";
 import { EnteteDesReglages } from "@/components/malica/entete-des-reglages";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { ListeDeReglages } from "@/components/malica/liste-de-reglages";
+import { CanalDuTelephone } from "@/components/malica/avis-sur-ce-telephone";
 import { MesAlertes } from "@/components/malica/mes-alertes";
 import { MonNom } from "@/components/malica/mon-nom";
 import { useMonAcces } from "@/hooks/use-mon-acces";
@@ -112,6 +113,7 @@ function MonProfil() {
       ) : null}
       {volet === "alertes" ? (
         <FenetreDuGeste titre={t("cab.alertes.titre")} onFermer={fermer}>
+          <CanalDuTelephone />
           <MesAlertes />
         </FenetreDuGeste>
       ) : null}

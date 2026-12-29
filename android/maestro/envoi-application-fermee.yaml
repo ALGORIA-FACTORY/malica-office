@@ -1,0 +1,57 @@
+# Une pièce ajoutée en mode avion, l'application fermée, le réseau qui revient :
+# la pièce arrive au serveur, une fois, sans que personne ne rouvre l'application.
+# Le PDF est posé dans les téléchargements par .github/actions/emulateur-et-flux.
+appId: com.algoriafactory.malica.emulateur
+androidWebViewHierarchy: devtools
+---
+- launchApp
+- runFlow: connexion.yaml
+- runScript: scripts/pieces-recues.js
+- setAirplaneMode: enabled
+- extendedWaitUntil:
+    visible: "Hors ligne — .*même application fermée."
+    timeout: 10000
+- tapOn: "Ajouter une pièce"
+- tapOn: "Importer des PDF"
+- extendedWaitUntil:
+    visible: "facture-hors-ligne.pdf"
+    timeout: 20000
+- tapOn: "facture-hors-ligne.pdf"
+# Le type se dit avant l'envoi : la famille, puis la pièce.
+- extendedWaitUntil:
+    visible: "Qu'est-ce que c'est ?.*"
+    timeout: 20000
+- tapOn: "(?i)facture achat.*"
+- extendedWaitUntil:
+    visible: "Bon de livraison"
+    timeout: 10000
+- tapOn: "(?i)facture achat"
+- extendedWaitUntil:
+    visible: ".*attend le réseau.*"
+    timeout: 20000
+- takeScreenshot: envoi-ferme-1-en-attente
+# L'accueil du téléphone d'abord : Android ne tue que ce qui n'est plus devant.
+- pressKey: home
+- killApp
+- setAirplaneMode: disabled
+- repeat:
+    times: 40
+    while:
+      true: ${output.arrivees < 1}
+    commands:
+      # Rien à attendre à l'écran : c'est une pause de cinq secondes.
+      - extendedWaitUntil:
+          visible: "aucun-texte-de-ce-nom"
+          timeout: 5000
+          optional: true
+      - runScript: scripts/pieces-recues.js
+- assertTrue: ${output.arrivees == 1}
+# Rouverte, l'application retire la pièce de ce qui attend et ne la renvoie pas.
+- launchApp
+- extendedWaitUntil:
+    visible: "TVA · .*"
+    timeout: 30000
+- assertNotVisible: ".*attend le réseau.*"
+- takeScreenshot: envoi-ferme-2-arrivee
+- runScript: scripts/pieces-recues.js
+- assertTrue: ${output.arrivees == 1}
