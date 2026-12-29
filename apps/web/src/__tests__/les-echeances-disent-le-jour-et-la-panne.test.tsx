@@ -75,6 +75,7 @@ describe("les échéances qui ne se lisent pas", () => {
     monterLEcran(Route);
     await screen.findByRole("alert");
     expect(document.body.textContent).not.toContain(fr["pme.echeances.empty"]);
+    expect(document.body.textContent).not.toContain(fr["pme.echeances.sansMontant"]);
     await laPanneSeDit();
     await reessayerRelit(serveur, "collab.echeances", []);
     await screen.findByText(fr["pme.echeances.empty"]);

@@ -203,6 +203,7 @@ function PmeEcheances() {
   };
   /** Préparées et lues : sans cela, l'écran ne conclut ni « aucune » ni « la prochaine ». */
   const completes = derivation.isSuccess && echeances.isSuccess;
+  const enPanne = derivation.isError || echeances.isError;
 
   const jour = (iso: string) =>
     new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short", timeZone: "UTC" }).format(
@@ -292,9 +293,11 @@ function PmeEcheances() {
          * Le grand chiffre du dessin somme des dinars. Aucun montant n'est au
          * contrat : le chiffre est un `—` assumé, et le `<u>` le nomme.
          */}
-        <div className="chiffre">
-          —<u>{t("pme.echeances.sansMontant")}</u>
-        </div>
+        {enPanne ? null : (
+          <div className="chiffre">
+            —<u>{t("pme.echeances.sansMontant")}</u>
+          </div>
+        )}
 
         {/* Sa parole, dans la tranche. `.am` seulement si c'est vraiment dépassé. */}
         {phrase ? (
