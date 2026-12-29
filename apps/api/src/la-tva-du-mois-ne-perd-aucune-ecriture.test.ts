@@ -10,11 +10,13 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 
 import { computeAmortissement, sortieDuPlan } from "@malica/socle";
-import type { EcritureDeLigne, TvaADeclarer } from "@malica/socle/ports/repositories";
+import type { EcritureDeLigne, PvReunion, TvaADeclarer } from "@malica/socle/ports/repositories";
 
 import { sousIdentite, sousIdentiteDuServeur } from "./db.ts";
 import { AVANT, BASE_CONFIGUREE, ouvrirLesDossiersATva } from "./dossier-a-tva-d-essai.ts";
 import { lireLaPieceDEssai } from "./lecture-d-essai.ts";
+import { creerAppelLocal } from "./malica/appel-local.ts";
+import { redigerLePv } from "./malica/pv/rediger.ts";
 
 const MOIS = AVANT.du.slice(0, 7);
 
@@ -321,4 +323,39 @@ describe("la TVA du mois ne perd aucune écriture", { skip: !BASE_CONFIGUREE }, 
       assert.deepEqual([c[champ], c.horsDuCalcul], ["0.000", 0], "la facture et son avoir total");
     });
   }
+
+  it("le procès-verbal annonce la TVA de la déclaration : les seules pièces cochées", async () => {
+    const s = await monter();
+    const { rpc } = essais;
+    const pris = await s.piece("facture_achat", "Ramettes de papier", AVANT.le);
+    await s.valider(pris);
+    await s.valider(await s.piece("facture_achat", "Ramettes de papier", AVANT.le));
+    await s.prendre(pris);
+    const ecran = await s.aDeclarer();
+    assert.deepEqual([ecran.deductible, ecran.aCocher.length], ["234.566", 1]);
+
+    const pvId = (await rpc(s.expert, "collab.addPv", {
+      cabinetTenantId: s.cabinet,
+      clientTenantId: s.pme,
+      at: AVANT.au,
+      titre: "Réunion d'essai",
+    })) as string;
+    // Sans modèle, le procès-verbal garde ses chiffres : ce sont eux que l'on compare.
+    const cle = process.env["DEEPSEEK_API_KEY"];
+    delete process.env["DEEPSEEK_API_KEY"];
+    let pv: PvReunion | null;
+    try {
+      ({ pv } = await redigerLePv(
+        creerAppelLocal((geste) => sousIdentite(s.expert.id, geste)),
+        { pvId, locale: "fr" },
+      ));
+    } finally {
+      if (cle !== undefined) process.env["DEEPSEEK_API_KEY"] = cle;
+    }
+    const chiffre = (label: string) => pv!.chiffres.find((c) => c.label === label)?.valeur;
+    assert.deepEqual(
+      [chiffre("tvaCollectee"), chiffre("tvaDeductible")],
+      [ecran.collectee, ecran.deductible],
+    );
+  });
 });
