@@ -585,4 +585,25 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
       { facture: -300, simple: -65 },
     );
   });
+
+  it("un virement qui réglait deux factures, une fois délettré, retrouve ses deux règlements", async () => {
+    const pieces = [await factureInscrite(100_000), await factureInscrite(200_000)];
+    const id = await ligneDuReleve(compte.id, "VIR GROUPE A REPRENDRE", "-300.000");
+    const avant = await auCompteDeLaBanque();
+    const solder = async () =>
+      regler(id, repartirSurFactures("-300.000", await ouvertesDe(pieces), 3)!.reglements);
+    await solder();
+    const ecritures = (await ecrituresDe(id)).map((e) => e.id);
+    assert.equal(ecritures.length, 2);
+    await delettrer(id);
+    // Les factures se rouvrent et se règlent de nouveau, ou leurs règlements se rattachent.
+    if ((await ouvertesDe(pieces)).length === 2) await solder();
+    else for (const e of ecritures) await lettrer(id, e);
+    assert.deepEqual(
+      (await ecrituresDe(id)).map((e) => e.vivante),
+      [true, true],
+    );
+    assert.deepEqual(await ouvertesDe(pieces), []);
+    assert.equal((await auCompteDeLaBanque()) - avant, -300);
+  });
 });
