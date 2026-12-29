@@ -101,4 +101,16 @@ describe("les notifications de la comptabilité", () => {
     expect(lignes.filter((l) => l.includes(RECUE))).toEqual([]);
     expect(lignes.filter((l) => l.includes(ACCEPTE))).toHaveLength(3);
   });
+
+  it("un avis arrivé à 0 h 30 se range au jour qui commence", async () => {
+    serveur.repond("collab.notifications", async () => [
+      avis("i1", "mandat.accepte", "2026-11-03T23:30:00Z"),
+      avis("i2", "mandat.accepte", "2026-11-04T09:00:00Z"),
+    ]);
+    monterLaRoute(Route);
+    fireEvent.click(await screen.findByRole("button", { name: "Voir les 2 informations" }));
+    expect(screen.getByText(/00:30/)).toBeTruthy();
+    expect(screen.getAllByText("Mercredi 4 novembre")).toHaveLength(1);
+    expect(screen.queryByText("Mardi 3 novembre")).toBeNull();
+  });
 });
