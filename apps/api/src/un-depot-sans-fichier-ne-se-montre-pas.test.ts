@@ -80,6 +80,19 @@ describe("un dépôt sans fichier ne se montre pas", { skip: !pool }, () => {
       assert.equal(await chezLeClient(), false, "le client ne voit pas une pièce vide");
       assert.deepEqual(await auCabinet(), [false, false, false], "le cabinet non plus");
 
+      // La fonction qui le dit ne répond qu'à qui lit le dépôt : rien à qui n'y a pas affaire.
+      const enAttente = async (qui: string) => {
+        await enPersonne(db, qui);
+        const { rows } = await db.query<{ r: boolean }>("select app.depot_sans_fichier($1) as r", [
+          pieceId,
+        ]);
+        return rows[0]!.r;
+      };
+      const etranger = randomUUID();
+      await db.query("reset role");
+      await personnesDEssai(db, etranger);
+      assert.deepEqual([await enAttente(m.expert), await enAttente(etranger)], [true, false]);
+
       // La fenêtre reprend après la coupure : la même clé, la même pièce.
       assert.deepEqual(await deposer(), { pieceId, deja: true });
       await db.query("select public.capture_sceller_empreinte($1, $2)", [pieceId, "c".repeat(64)]);

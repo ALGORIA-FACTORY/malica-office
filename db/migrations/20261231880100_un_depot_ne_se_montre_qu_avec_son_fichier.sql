@@ -26,12 +26,17 @@ as $function$
                    join capture.pieces p on p.id = d.piece_id
                   where d.piece_id = p_piece
                     and p.vis = 'personnel'::app.vis_t
-                    and not exists (select 1 from collab.depots_recus r where r.depot_id = d.id))
+                    and not exists (select 1 from collab.depots_recus r where r.depot_id = d.id)
+                    -- Ne répond qu'à qui dépose et à qui lit le dépôt (`documents_deposes_sel`).
+                    and (d.depose_par = auth.uid()
+                         or d.cabinet_org_id in (select app.member_orgs())
+                         or (d.visible_au_client and d.tenant_id in (select app.member_orgs()))
+                         or app.is_platform()))
 $function$;
 
 comment on function app.depot_sans_fichier(uuid) is
   'Un dépôt de la comptabilité dont le fichier n''est pas encore enregistré : aucune liste ne le '
-  'montre (29 décembre 2026).';
+  'montre. Faux pour qui ne lit pas ce dépôt (29 décembre 2026).';
 
 revoke all on function app.depot_sans_fichier(uuid) from public, anon;
 grant execute on function app.depot_sans_fichier(uuid) to authenticated;
