@@ -41,6 +41,7 @@ import {
   reinitialiser,
   revoquerJetonDeRafraichissement,
   sessionEnVigueur,
+  titulaireDuCompte,
   verifierCompte,
   type Utilisateur,
   fermerToutesLesSessionsDans,
@@ -51,8 +52,13 @@ import {
   verifierLeJetonGoogle,
 } from "./connexion-google.ts";
 import { configurationCourriel } from "./courriel/brevo.ts";
-import { envoyerConfirmationAdresse, envoyerReinitialisation } from "./courriel/liens-du-compte.ts";
+import {
+  envoyerConfirmationAdresse,
+  envoyerLEssaiManque,
+  envoyerReinitialisation,
+} from "./courriel/liens-du-compte.ts";
 import { executerSousCle, exigerPorteeDepot, ouParCleApi, PorteeInsuffisante } from "./cles-api.ts";
+import { permettreUnEssai, reconnaitreLAppareil } from "./essais-de-connexion.ts";
 import { entierDeLEnvironnement, limiteParAppelant } from "./limite-par-appelant.ts";
 import { laSauvegardeEstALHeure, sonderLaBase, sousIdentite } from "./db.ts";
 import { detailTechnique, introuvableLisible, REFUS_SANS_CLE, refusLisible } from "./refus.ts";
@@ -299,26 +305,6 @@ const limiteAuth = rateLimit({
 });
 
 /**
- * Dix mots de passe faux par quart d'heure et par COMPTE (audit du 23 novembre
- * 2026, F4) : la limite par adresse IP se contourne en changeant d'adresse, pas
- * celle-ci. Une connexion réussie ne compte pas. La clé est l'adresse saisie,
- * en minuscules — elle ne dit pas si le compte existe : une adresse inconnue
- * s'épuise de la même façon.
- */
-const limiteParCompte = rateLimit({
-  windowMs: 15 * 60_000,
-  limit: Number(process.env["AUTH_ECHECS_PAR_COMPTE"] ?? 10),
-  skipSuccessfulRequests: true,
-  standardHeaders: "draft-8",
-  legacyHeaders: false,
-  keyGenerator: (req) => {
-    const email = (req.body as { email?: unknown } | undefined)?.email;
-    return typeof email === "string" ? `compte:${email.trim().toLowerCase()}` : "compte:?";
-  },
-  message: { erreur: "trop d'essais pour ce compte : réessayez dans un quart d'heure" },
-});
-
-/**
  * Les portes qui envoient un courriel (inscription, mot de passe oublié, renvoi du lien) sont limitées
  * PAR ADRESSE, en plus de l'adresse IP (audit F-07) : changer d'adresse IP ne suffit plus à inonder
  * la boîte d'un tiers ni à consommer le quota d'envoi. La clé est l'adresse saisie, en minuscules ; elle
@@ -345,7 +331,7 @@ const limiteInscriptionParAdresse = limiteDeCourrielParAdresse("inscription", ad
 const limiteOubliParAdresse = limiteDeCourrielParAdresse("oubli", adresseSaisie);
 
 /**
- * La saisie se valide AVANT les limiteurs par adresse et par compte (recette du 3 décembre 2026,
+ * La saisie se valide AVANT que l'adresse ou le compte soit compté (recette du 3 décembre 2026,
  * A-02). Un mot de passe trop court consommait un des cinq essais de l'heure : au sixième, un mot de
  * passe valable était refusé. Un refus de saisie ne vérifie aucun mot de passe et n'envoie aucun
  * courriel — il n'apprend rien à qui force, et ne coûte rien. La limite par adresse IP reste devant :
@@ -371,7 +357,7 @@ const avantInscription = [
   saisieValide(Identifiants, premierProbleme),
   limiteInscriptionParAdresse,
 ];
-const avantConnexion = [limiteAuth, saisieValide(Identifiants), limiteParCompte];
+const avantConnexion = [limiteAuth, saisieValide(Identifiants)];
 const avantOubli = [limiteAuth, saisieValide(AdresseSeule), limiteOubliParAdresse];
 /** Le jeton d'identité que Google a remis au navigateur, et la langue de l'écran. */
 const JetonGoogle = z.object({
@@ -427,7 +413,12 @@ app.post("/auth/inscription", ...avantInscription, async (req, res, next) => {
     // L'adresse est déclarée, pas prouvée : le lien de confirmation part tout de
     // suite. Elle n'ouvre aucune invitation avant d'être prouvée.
     await envoyerLaConfirmation(utilisateur.id);
-    res.status(201).json({ utilisateur, jeton, ...(await jetonPourLaCoque(req, utilisateur)) });
+    res.status(201).json({
+      utilisateur,
+      jeton,
+      ...(await jetonPourLaCoque(req, utilisateur)),
+      ...(await reconnaitreLAppareil(req, res, utilisateur.email)),
+    });
   } catch (erreur) {
     next(erreur);
   }
@@ -436,14 +427,23 @@ app.post("/auth/inscription", ...avantInscription, async (req, res, next) => {
 app.post("/auth/connexion", ...avantConnexion, async (req, res, next) => {
   try {
     const saisie = res.locals["saisie"] as z.infer<typeof Identifiants>;
+    const essai = await permettreUnEssai(req, res, saisie.email);
+    if (!essai) return;
     const utilisateur = await verifierCompte(saisie.email, saisie.motDePasse);
     if (!utilisateur) {
       res.status(401).json({ erreur: "identifiants invalides" });
+      // Après la réponse, et sans la retenir : sa durée ne dit pas si un titulaire existe.
+      if (essai.avertir) void avertirLeTitulaire(saisie.email);
       return;
     }
     const jeton = await ouvrirUneSession(utilisateur);
     poserCookie(res, jeton);
-    res.json({ utilisateur, jeton, ...(await jetonPourLaCoque(req, utilisateur)) });
+    res.json({
+      utilisateur,
+      jeton,
+      ...(await jetonPourLaCoque(req, utilisateur)),
+      ...(await reconnaitreLAppareil(req, res, utilisateur.email, essai)),
+    });
   } catch (erreur) {
     next(erreur);
   }
@@ -483,9 +483,13 @@ app.post("/auth/google", limiteAuth, saisieValide(JetonGoogle), async (req, res,
     );
     const jeton = await ouvrirUneSession(utilisateur);
     poserCookie(res, jeton);
-    res
-      .status(nouveau ? 201 : 200)
-      .json({ utilisateur, jeton, nouveau, ...(await jetonPourLaCoque(req, utilisateur)) });
+    res.status(nouveau ? 201 : 200).json({
+      utilisateur,
+      jeton,
+      nouveau,
+      ...(await jetonPourLaCoque(req, utilisateur)),
+      ...(await reconnaitreLAppareil(req, res, utilisateur.email)),
+    });
   } catch (erreur) {
     next(erreur);
   }
@@ -543,13 +547,7 @@ app.post("/auth/mot-de-passe-oublie", ...avantOubli, async (_req, res, next) => 
     const { email } = res.locals["saisie"] as z.infer<typeof AdresseSeule>;
     const demande = await demanderReinitialisation(email);
     if (demande) {
-      let config: ReturnType<typeof configurationCourriel> = null;
-      try {
-        config = configurationCourriel(process.env);
-      } catch (e) {
-        console.error(`[reinitialisation] ${(e as Error).message}`);
-      }
-      await envoyerReinitialisation(demande, config);
+      await envoyerReinitialisation(demande, courrierConfigure("reinitialisation"));
     }
     res.status(202).json({ demande: "reçue" });
   } catch (erreur) {
@@ -580,11 +578,36 @@ app.post("/auth/reinitialiser", limiteAuth, async (req, res, next) => {
     const { emisLe, ...utilisateur } = ouvert;
     const jeton = emettreJeton(utilisateur, emisLe);
     poserCookie(res, jeton);
-    res.json({ utilisateur, jeton, ...(await jetonPourLaCoque(req, utilisateur)) });
+    res.json({
+      utilisateur,
+      jeton,
+      ...(await jetonPourLaCoque(req, utilisateur)),
+      ...(await reconnaitreLAppareil(req, res, utilisateur.email)),
+    });
   } catch (erreur) {
     next(erreur);
   }
 });
+
+/** La configuration du courrier, ou `null` : une configuration incomplète se dit au journal du serveur. */
+function courrierConfigure(famille: string): ReturnType<typeof configurationCourriel> {
+  try {
+    return configurationCourriel(process.env);
+  } catch (e) {
+    console.error(`[${famille}] ${(e as Error).message}`);
+    return null;
+  }
+}
+
+/** Dit au titulaire, s'il existe, que des connexions à son compte ont échoué. Ne lève jamais. */
+async function avertirLeTitulaire(email: string): Promise<void> {
+  try {
+    const titulaire = await titulaireDuCompte(email);
+    if (titulaire) await envoyerLEssaiManque(titulaire, courrierConfigure("essais"));
+  } catch (e) {
+    console.error(`[essais] ${(e as Error).name} ${(e as Error).message}`);
+  }
+}
 
 /**
  * Envoie le lien de confirmation d'une adresse encore déclarée. Ne lève jamais.
@@ -595,13 +618,9 @@ async function envoyerLaConfirmation(userId: string): Promise<boolean> {
   try {
     const demande = await demanderConfirmationAdresse(userId);
     if (!demande) return false;
-    let config: ReturnType<typeof configurationCourriel> = null;
-    try {
-      config = configurationCourriel(process.env);
-    } catch (e) {
-      console.error(`[confirmation] ${(e as Error).message}`);
-    }
-    return (await envoyerConfirmationAdresse(demande, config)) === "envoye";
+    return (
+      (await envoyerConfirmationAdresse(demande, courrierConfigure("confirmation"))) === "envoye"
+    );
   } catch (e) {
     console.error(`[confirmation] ${(e as Error).name} ${(e as Error).message}`);
     return false;
