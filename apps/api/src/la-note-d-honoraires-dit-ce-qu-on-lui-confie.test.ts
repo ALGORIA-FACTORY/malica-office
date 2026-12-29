@@ -303,4 +303,20 @@ describe("la note d'honoraires dit ce qu'on lui confie", { skip: !pool }, () => 
       );
     });
   });
+
+  it("un avoir n'est pas compté comme une facture émise de plus", async () => {
+    await chezLExpert(async (db, m) => {
+      const { id, emiseLe } = await emettre(db, brouillonDEssai(m));
+      const lire = () =>
+        rpc<Synthese>(db, "honoraires", "synthese", [m.cabinet, emiseLe.slice(0, 7)]);
+      const avant = await lire();
+      assert.equal(avant.nbFactures, 1);
+      await rpc(db, "honoraires", "avoir", [id]);
+      const apres = await lire();
+      assert.ok(
+        apres.nbFactures <= avant.nbFactures,
+        `${apres.nbFactures} factures comptées pour une note et son avoir`,
+      );
+    });
+  });
 });
