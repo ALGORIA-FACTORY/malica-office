@@ -149,6 +149,23 @@ revoke all on function
   app.lettrage_consigner(uuid, uuid, uuid, smallint, numeric, smallint, boolean, uuid, text)
   from public, anon, authenticated;
 
+create or replace function app.tolerance_de_rapprochement(p_pack uuid, p_jour date)
+returns numeric
+language sql
+stable security definer
+set search_path to ''
+as $function$
+  select coalesce(
+    (select s.value_num from ref.socle_params s
+      where s.pack_version_id = p_pack and s.code = 'rapprochement.tolerance_montant'
+        and s.valid_from <= p_jour and (s.valid_to is null or s.valid_to >= p_jour)
+      order by s.valid_from desc limit 1), 0)
+$function$;
+comment on function app.tolerance_de_rapprochement(uuid, date) is
+  'L''écart de montant qu''un rapprochement admet ce jour-là, expliqué. Sans réglage : aucun.';
+revoke all on function app.tolerance_de_rapprochement(uuid, date) from public, anon, authenticated;
+grant execute on function app.tolerance_de_rapprochement(uuid, date) to portier;
+
 create or replace function public.banque_lettrer(p_ligne uuid, p_ecriture uuid, p_score smallint,
   p_reference_exacte boolean, p_note text default null)
 returns jsonb
@@ -157,11 +174,10 @@ security definer
 set search_path to ''
 as $function$
 declare
-  v_tenant    uuid := app.ligne_a_lettrer(p_ligne);
-  v_note      text := nullif(btrim(p_note), '');
-  v_ligne     record;
-  v_ecriture  record;
-  v_tolerance numeric;
+  v_tenant   uuid := app.ligne_a_lettrer(p_ligne);
+  v_note     text := nullif(btrim(p_note), '');
+  v_ligne    record;
+  v_ecriture record;
 begin
   select l.montant, l.at, app.pack_du_dossier(v_tenant, l.at) as pack into v_ligne
     from banque.releve_lignes l where l.id = p_ligne;
@@ -179,11 +195,7 @@ begin
     raise exception 'refus.banque.ecriture_autre_sens' using errcode = 'check_violation';
   end if;
   if v_ecriture.ecart <> 0 then
-    select s.value_num into v_tolerance from ref.socle_params s
-     where s.pack_version_id = v_ligne.pack and s.code = 'rapprochement.tolerance_montant'
-       and s.valid_from <= v_ligne.at and (s.valid_to is null or s.valid_to >= v_ligne.at)
-     order by s.valid_from desc limit 1;
-    if abs(v_ecriture.ecart) > coalesce(v_tolerance, 0) then
+    if abs(v_ecriture.ecart) > app.tolerance_de_rapprochement(v_ligne.pack, v_ligne.at) then
       raise exception 'refus.banque.ecart_trop_grand' using errcode = 'check_violation';
     end if;
     if v_note is null then
