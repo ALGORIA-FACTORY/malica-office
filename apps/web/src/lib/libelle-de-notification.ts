@@ -88,6 +88,8 @@ const GENRES: Record<string, MessageKey> = {
   "abonnement.resiliation_programmee": "notif.kind.abonnement.resiliation_programmee",
   "abonnement.resiliation_annulee": "notif.kind.abonnement.resiliation_annulee",
   "abonnement.resilie": "notif.kind.abonnement.resilie",
+  // Un changement de tarif annoncé par Malica Office.
+  "grille.changement": "notif.kind.grille.changement",
   // Une société rattachée à la licence de son dirigeant (R-15, 3 décembre 2026).
   "licence.rattachee": "notif.kind.licence.rattachee",
   // La licence suspendue faute de société vivante, puis reprise (décision du CEO du 6 décembre 2026).
@@ -223,6 +225,10 @@ const ATTENDENT_UN_GESTE: ReadonlySet<string> = new Set([
   "acces.propose",
   "acces.descente_demandee",
   "place.suggeree",
+  // Payer est un geste. La base tranche ces avis dès que la somme est réglée.
+  "abonnement.a_payer",
+  "abonnement.fermeture_proche",
+  "abonnement.ferme",
 ]);
 
 export function attendUnGeste(n: { kind: string; readAt: string | null }): boolean {
@@ -242,6 +248,7 @@ export function seMontreIci(kind: string, coque: boolean): boolean {
 
 /** Les factures, les paiements et les changements d'offre d'une société : ils mènent à l'abonnement. */
 const DE_L_ABONNEMENT: ReadonlySet<string> = new Set([
+  "grille.changement",
   "facture.emise.pme",
   "facture.reglee.pme",
   "facture.recharge.pme",

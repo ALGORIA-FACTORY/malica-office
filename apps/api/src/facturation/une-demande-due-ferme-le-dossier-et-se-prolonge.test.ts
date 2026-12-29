@@ -293,6 +293,24 @@ describe("une demande due qui ferme le dossier", { skip: !ADMIN }, () => {
       assert.equal(await avis("abonnement.fermeture_proche", "app"), 1, "« ferme bientôt » : une");
       assert.equal(await avis("abonnement.ferme", "app"), 1, "« fermé » : une fois");
       assert.equal(await avis("abonnement.ferme", "email"), 1, "et un seul courriel");
+
+      // Tant que rien n'est payé, l'avis attend ; payé, il se tait de lui-même.
+      const attendent = async () => {
+        await db.query("set constraints all immediate");
+        await db.query("set constraints all deferred");
+        return compter(
+          db,
+          `select count(*) as n from notif.envois e
+            where e.tenant_id = $1 and e.canal = 'app' and e.destinataire = $2
+              and e.code in ('abonnement.a_payer', 'abonnement.fermeture_proche', 'abonnement.ferme')
+              and not exists (select 1 from notif.suites x where x.envoi_id = e.id)`,
+          [pme.tenant, pme.titulaire],
+        );
+      };
+      assert.equal(await attendent(), 3, "l'échéance impayée : ses trois avis attendent");
+      const dernier = await jourDe(db, jours + 24);
+      await auJourDeLaPlateforme(db, dernier, () => passerEtPayer(db, dernier));
+      assert.equal(await attendent(), 0, "le dû réglé : plus aucun avis n'attend");
     });
   });
 });
