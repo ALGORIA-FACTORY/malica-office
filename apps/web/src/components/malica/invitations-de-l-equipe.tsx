@@ -62,8 +62,9 @@ export function InvitationsDeLEquipe({
           <li key={i.id}>
             <span className="num-cb text-[var(--cb-t2)]">{jour(i.createdAt)}</span>
             <span className="min-w-0">
-              <span dir="ltr" className="block truncate text-start font-medium">
-                {i.email}
+              {/* L'adresse entière, même sur un téléphone : une faute de frappe se voit ici. */}
+              <span className="block font-medium [overflow-wrap:anywhere]">
+                <bdi>{i.email}</bdi>
               </span>
               <span className="block truncate text-[var(--cb-t2)]">{roleDuCabinet(i.role, t)}</span>
             </span>
