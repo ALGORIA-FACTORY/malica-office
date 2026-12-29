@@ -4,6 +4,7 @@
  * jamais d'une constante TypeScript.
  */
 import { D, Decimal, toFixedStr } from "../../domain/decimal.ts";
+import { finDuMois, moisDuRang, rangDansLExercice } from "../../exercice.ts";
 import type {
   AmortissementLigne,
   AmortissementV1,
@@ -30,6 +31,11 @@ export interface AmortissementParams {
   /** Date de mise en service — prorata au mois entamé. */
   miseEnService: string;
   /**
+   * Le mois où l'exercice du dossier se clôt (1 à 12) : le plan se découpe par exercice, et
+   * l'exercice N est celui qui se clôt en N. Décembre à défaut : l'année civile.
+   */
+  moisDeCloture?: number;
+  /**
    * Les dépréciations et reprises inscrites. Chacune ouvre, le mois suivant, un nouveau plan sur la
    * valeur qui reste et les mois qui restent (NC 05, §62 et §70).
    */
@@ -49,22 +55,14 @@ function parseDate(iso: string): { year: number; month: number; day: number } {
   return { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]) };
 }
 
-function pad(n: number): string {
-  return n.toString().padStart(2, "0");
-}
-
-function lastDay(year: number, month: number): number {
-  return new Date(Date.UTC(year, month, 0)).getUTCDate();
-}
-
-/** Le rang d'un mois, compté depuis l'an zéro : la durée d'un plan se mesure en mois. */
-function rangDuMois(iso: string): number {
-  const { year, month } = parseDate(iso);
-  return year * 12 + month - 1;
+/** Le rang d'un mois dans les exercices : la durée d'un plan se mesure en mois. */
+function rangDuMois(moisDeCloture: number, iso: string): number {
+  parseDate(iso);
+  return rangDansLExercice(moisDeCloture, iso);
 }
 
 /**
- * Plan d'amortissement annuel, prorata temporis au mois.
+ * Plan d'amortissement par exercice, prorata temporis au mois.
  *
  * Le dégressif bascule en linéaire sur la durée restante dès que celui-ci
  * devient plus favorable — règle de calcul, pas règle fiscale.
@@ -85,18 +83,28 @@ export function computeAmortissement(params: AmortissementParams): Amortissement
   }
 
   const amortissable = brute.minus(residuelle);
-  const start = parseDate(params.miseEnService);
-  const debut = rangDuMois(params.miseEnService);
+  const cloture = params.moisDeCloture ?? 12;
+  if (!Number.isInteger(cloture) || cloture < 1 || cloture > 12)
+    throw new AmortissementParamsInvalid("Mois de clôture invalide");
+  const debut = rangDuMois(cloture, params.miseEnService);
+  const premier = Math.floor(debut / 12);
+  // Mis en service au premier mois de l'exercice, le bien n'a que des exercices entiers.
+  const entiere = debut % 12 === 0;
+  const jourDu = (rang: number) => `${moisDuRang(cloture, rang)}-01`;
+  const finDu = (rang: number) => finDuMois(moisDuRang(cloture, rang));
   const fin = debut + dureeAnnees * 12;
   const tauxLineaire = D(1).div(dureeAnnees);
   const coefficient = D(params.coefficient);
   const depreciations = [...(params.depreciations ?? [])]
-    .map((d) => ({ apres: Math.max(rangDuMois(d.at) + 1, debut), mouvement: D(d.mouvement) }))
+    .map((d) => ({
+      apres: Math.max(rangDuMois(cloture, d.at) + 1, debut),
+      mouvement: D(d.mouvement),
+    }))
     .sort((x, y) => x.apres - y.apres);
   const arrondi = (v: Decimal) => D(toFixedStr(v, decimals));
 
-  // Nombre d'exercices touchés : durée + 1 si la mise en service est en cours d'année.
-  const exercices = start.month === 1 ? dureeAnnees : dureeAnnees + 1;
+  // Nombre d'exercices touchés : durée + 1 si la mise en service est en cours d'exercice.
+  const exercices = entiere ? dureeAnnees : dureeAnnees + 1;
 
   const lignes: AmortissementLigne[] = [];
   const plan = (): AmortissementV1 => ({
@@ -108,6 +116,7 @@ export function computeAmortissement(params: AmortissementParams): Amortissement
     valeur_brute: toFixedStr(brute, decimals),
     valeur_residuelle: toFixedStr(residuelle, decimals),
     mise_en_service: params.miseEnService,
+    mois_de_cloture: cloture,
     en_une_fois: params.enUneFois ?? false,
     lignes,
     totals: {
@@ -129,7 +138,7 @@ export function computeAmortissement(params: AmortissementParams): Amortissement
     if (segment.origine) {
       taux = tauxLineaire;
       if (params.method === "degressif") {
-        const anneesRestantes = Math.max(1, exercices - rang - (start.month === 1 ? 0 : 1));
+        const anneesRestantes = Math.max(1, exercices - rang - (entiere ? 0 : 1));
         taux = Decimal.max(tauxLineaire.times(coefficient), D(1).div(anneesRestantes));
       }
       due = base.times(taux).times(D(a - de).div(12));
@@ -156,11 +165,11 @@ export function computeAmortissement(params: AmortissementParams): Amortissement
   if (params.enUneFois) {
     cumul = amortissable;
     const dotation = toFixedStr(amortissable, decimals);
-    const from = `${start.year}-01-01`;
+    const from = jourDu(premier * 12);
     lignes.push({
-      exercice: start.year,
+      exercice: premier,
       from,
-      to: `${start.year}-12-31`,
+      to: finDu(premier * 12 + 11),
       months: 12,
       base: dotation,
       taux: toFixedStr(D(1), 6),
@@ -173,16 +182,16 @@ export function computeAmortissement(params: AmortissementParams): Amortissement
   }
 
   for (let i = 0; i < exercices; i += 1) {
-    const year = start.year + i;
+    const year = premier + i;
     const finDeLExercice = Math.min(fin, (year + 1) * 12);
     let de = Math.max(debut, year * 12);
-    const premierMois = (de % 12) + 1;
+    const premierMois = de;
     const parts: AmortissementLigne["parts"] = [];
     let due = dotationDu(de, finDeLExercice, i);
     const inscrire = (jusque: number, dotation: Decimal) => {
       if (jusque > de) {
         parts.push({
-          from: `${year}-${pad((de % 12) + 1)}-01`,
+          from: jourDu(de),
           months: jusque - de,
           dotation: toFixedStr(dotation, decimals),
         });
@@ -209,12 +218,11 @@ export function computeAmortissement(params: AmortissementParams): Amortissement
     if (de < finDeLExercice) inscrire(finDeLExercice, due.dotation);
 
     const dotation = parts.reduce((t, p) => t.plus(D(p.dotation)), D(0));
-    const dernierMois = ((finDeLExercice - 1) % 12) + 1;
     lignes.push({
       exercice: year,
-      from: `${year}-${pad(premierMois)}-01`,
-      to: `${year}-${pad(dernierMois)}-${pad(lastDay(year, dernierMois))}`,
-      months: dernierMois - premierMois + 1,
+      from: jourDu(premierMois),
+      to: finDu(finDeLExercice - 1),
+      months: finDeLExercice - premierMois,
       base: toFixedStr(due.base, decimals),
       taux: toFixedStr(due.taux, 6),
       dotation: toFixedStr(dotation, decimals),
@@ -272,21 +280,22 @@ export function sortieDuPlan(
   at: string,
   decimals: number,
 ): { exercice: number; mois: number; dotation: string; cumul: string; vncAmortie: string } {
-  const sortie = parseDate(at);
+  const sortie = rangDuMois(plan.mois_de_cloture, at);
+  const exercice = Math.floor(sortie / 12);
   if (at < plan.mise_en_service) {
     throw new AmortissementParamsInvalid("Sortie avant la mise en service");
   }
   const brute = D(plan.valeur_brute);
-  const ligne = plan.lignes.find((l) => l.exercice === sortie.year);
+  const ligne = plan.lignes.find((l) => l.exercice === exercice);
   // Le cumul des dotations ARRONDIES de chaque exercice — ce que les livres
   // portent —, pas le cumul du plan, arrondi à part : 33,333 + 33,333 font
   // 66,666 au grand livre quand le plan dit 66,667 (revue de #249).
   const cumulAvant = plan.lignes
-    .filter((l) => l.exercice < sortie.year)
+    .filter((l) => l.exercice < exercice)
     .reduce((t, l) => t.plus(D(l.dotation)), D(0));
   if (!ligne) {
     return {
-      exercice: sortie.year,
+      exercice,
       mois: 0,
       dotation: toFixedStr(D(0), decimals),
       cumul: toFixedStr(cumulAvant, decimals),
@@ -300,14 +309,14 @@ export function sortieDuPlan(
     // Sans prorata, l'exercice entier est dû dès le premier jour.
     const courus = plan.en_une_fois
       ? part.months
-      : Math.min(part.months, sortie.month - parseDate(part.from).month + 1);
+      : Math.min(part.months, sortie - rangDuMois(plan.mois_de_cloture, part.from) + 1);
     if (courus <= 0) continue;
     mois += courus;
     dotation = dotation.plus(toFixedStr(D(part.dotation).times(courus).div(part.months), decimals));
   }
   const cumul = cumulAvant.plus(dotation);
   return {
-    exercice: sortie.year,
+    exercice,
     mois,
     dotation: toFixedStr(dotation, decimals),
     cumul: toFixedStr(cumul, decimals),

@@ -390,4 +390,31 @@ describe("un bien de faible valeur", () => {
       vncAmortie: "0.000",
     });
   });
+
+  it("un exercice décalé : les mêmes mois, découpés à la clôture du dossier", () => {
+    const juin = computeAmortissement({
+      currency: "TND",
+      decimals: 3,
+      method: "lineaire",
+      dureeAnnees: 2,
+      coefficient: "1",
+      valeurBrute: "2400.000",
+      valeurResiduelle: "0.000",
+      miseEnService: "2025-10-12",
+      moisDeCloture: 6,
+    });
+    expect(juin.lignes.map((l) => [l.exercice, l.from, l.to, l.months, l.dotation])).toEqual([
+      [2026, "2025-10-01", "2026-06-30", 9, "900.000"],
+      [2027, "2026-07-01", "2027-06-30", 12, "1200.000"],
+      [2028, "2027-07-01", "2027-09-30", 3, "300.000"],
+    ]);
+    expect(juin.totals).toEqual({ dotations: "2400.000", vnc_finale: "0.000" });
+    // Vendu en janvier 2027 : sept mois de l'exercice qui se clôt en 2027.
+    expect(sortieDuPlan(juin, "2027-01-20", 3)).toMatchObject({
+      exercice: 2027,
+      mois: 7,
+      dotation: "700.000",
+      cumul: "1600.000",
+    });
+  });
 });

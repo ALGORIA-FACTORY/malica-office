@@ -3749,6 +3749,8 @@ export interface Asset {
   pieceId: string | null;
   /** Bien de faible valeur : doté en entier l'année de sa mise en service. */
   amortiEnUneFois: boolean;
+  /** Le mois où se clôt l'exercice que son plan suit. */
+  moisDeCloture: number;
   /** Le seul constat qui s'annule maintenant : le dernier. */
   dernierConstatId: string | null;
   createdAt: string;
