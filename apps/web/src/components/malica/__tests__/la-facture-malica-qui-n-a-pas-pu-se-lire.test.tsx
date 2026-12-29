@@ -116,6 +116,18 @@ describe("la facture Malica de la comptabilité", () => {
     },
   );
 
+  it("sans relevé, une offre absente du catalogue ne fait pas un total partiel", async () => {
+    serveur.repond("facturation.relevesDuCabinet", async () => ({ banque: null, releves: [] }));
+    serveur.repond("facturation.abonnementsDuCabinet", async () => [
+      ...(await lireLesAbonnements()),
+      { ...(await lireLesAbonnements())[0], acces_id: "a2", offre_code: "retiree" },
+    ]);
+    await monterLaFacture();
+    expect(carte()).not.toContain("58,000");
+    expect(carte()).toContain("—");
+    expect(carte()).toContain("2 abonnements");
+  });
+
   it("sans relevé, un prix non lu ne fait pas une facture à zéro", async () => {
     serveur.repond("facturation.relevesDuCabinet", async () => ({ banque: null, releves: [] }));
     serveur.tombe("facturation.offresDuCabinet");

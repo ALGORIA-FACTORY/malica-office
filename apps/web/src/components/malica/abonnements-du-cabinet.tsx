@@ -26,6 +26,7 @@ import { useState } from "react";
 import { Users } from "lucide-react";
 
 import { Fleche } from "@/components/malica/fleche";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { VirementALEmetteur } from "@/components/malica/virement-a-l-emetteur";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import {
@@ -37,7 +38,7 @@ import {
 } from "@/components/malica/office-ui";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
-import { montant as montantDuSocle, montantEtDevise } from "@/lib/lisible";
+import { jourLocal, montant as montantDuSocle, montantEtDevise } from "@/lib/lisible";
 import { ETAT_DE_FACTURE } from "@/lib/paiement";
 import { cn } from "@/lib/utils";
 import { sommeDecimale } from "@malica/socle/somme-decimale";
@@ -166,7 +167,7 @@ export function AbonnementsDuCabinet({
       a.client_nom.toLocaleLowerCase(locale).includes(recherche.toLocaleLowerCase(locale)),
   );
 
-  const aujourdHui = new Date().toISOString().slice(0, 10);
+  const aujourdHui = jourLocal(new Date());
   const aRegler = (releves.data?.releves ?? []).filter((r) => r.facture_id === null);
   const banque = releves.data?.banque ?? null;
   // Dans Honoraires, le premier relevé à régler se paie depuis la carte de la facture : un seul bouton.
@@ -174,6 +175,10 @@ export function AbonnementsDuCabinet({
   /* Ce que la comptabilité doit, puis les factures nées de ses paiements. */
   const sectionFactures = (
     <section className="space-y-3">
+      {/* Dans Honoraires, la carte de la facture dit déjà ces lectures-là. */}
+      {facturesSeules ? null : (
+        <LectureEnEchec lectures={[releves]} ou={OU} surface="comptabilite" />
+      )}
       {aRegler.map((r) => {
         const suspendu = r.suspendu_le !== null && r.suspendu_le <= aujourdHui;
         const bloque = r.bloque_le !== null && r.bloque_le <= aujourdHui;
@@ -255,10 +260,8 @@ export function AbonnementsDuCabinet({
       ) : null}
       {factures.isPending ? (
         <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
-      ) : factures.isError ? (
-        <p role="alert" className="text-signal-stop">
-          {texteDeLErreur(factures.error, OU, t("common.error"))}
-        </p>
+      ) : factures.isError && !factures.data ? (
+        <LectureEnEchec lectures={[factures]} ou={OU} surface="comptabilite" />
       ) : (factures.data ?? []).length === 0 ? (
         <EmptyState>{t("cab.abo.factures.vide")}</EmptyState>
       ) : (
@@ -331,16 +334,25 @@ export function AbonnementsDuCabinet({
     const facturees = lignes.filter((a) => a.statut !== "termine");
     const prixDe = (code: string) =>
       (offres.data ?? []).find((o) => o.code === code)?.prix_mensuel_ht ?? null;
-    const prixCouverts = facturees
-      .filter((a) => a.statut === "actif")
+    const actives = facturees.filter((a) => a.statut === "actif");
+    const prixCouverts = actives
       .map((a) => prixDe(a.offre_code))
       .filter((p): p is string => p !== null);
     const releve = aRegler[0] ?? null;
+    // La facture du mois : `null` tant qu'une lecture ou le prix d'un seul abonnement manque.
+    const abonnementsLus = releves.data !== undefined && attribues.data !== undefined;
+    const totalDuMois =
+      releve?.montant_ht ??
+      (abonnementsLus && prixCouverts.length === actives.length
+        ? sommeDecimale(prixCouverts)
+        : null);
+    const abonnementsDuMois = releve?.abonnements ?? (abonnementsLus ? actives.length : null);
     const mois = new Intl.DateTimeFormat(locale, { month: "long" }).format(
       new Date(`${(releve?.periode ?? aujourdHui).slice(0, 7)}-15T12:00:00`),
     );
     return (
       <div className="space-y-6">
+        <LectureEnEchec lectures={[attribues, offres, releves]} ou={OU} surface="comptabilite" />
         <div className="cb-hono-malica">
           <div className="cb-hono-table" role="table" aria-label={t("cab.hono.malica.titre")}>
             <div className="cb-hono-ligne" role="row" data-tete="">
@@ -353,6 +365,8 @@ export function AbonnementsDuCabinet({
               <p role="status" className="cb-hono-vide">
                 {t("common.loading")}
               </p>
+            ) : attribues.data === undefined ? (
+              <p className="cb-hono-vide">—</p>
             ) : facturees.length === 0 ? (
               <p className="cb-hono-vide">{t("cab.abo.liste.vide")}</p>
             ) : (
@@ -378,14 +392,16 @@ export function AbonnementsDuCabinet({
           <aside className="cb-hono-facture" aria-label={t("cab.hono.malica.carte", { mois })}>
             <span className="cb-hono-facture-sur">{t("cab.hono.malica.carte", { mois })}</span>
             <b className="num">
-              {montantDuSocle(releve?.montant_ht ?? sommeDecimale(prixCouverts), locale)}
+              {totalDuMois === null ? "—" : montantDuSocle(totalDuMois, locale)}
             </b>
-            <span>
-              {t("cab.hono.malica.resume", {
-                count: releve?.abonnements ?? prixCouverts.length,
-                devise: releve?.devise ?? org.currency,
-              })}
-            </span>
+            {abonnementsDuMois === null ? null : (
+              <span>
+                {t("cab.hono.malica.resume", {
+                  count: abonnementsDuMois,
+                  devise: releve?.devise ?? org.currency,
+                })}
+              </span>
+            )}
             <span className="cb-hono-facture-vide" />
             {peutPayer && releve?.paiement_id ? (
               <Link to="/cabinet/payer/$paiementId" params={{ paiementId: releve.paiement_id }}>
@@ -601,19 +617,19 @@ export function AbonnementsDuCabinet({
         <section className="space-y-3">
           <SectionTitle
             action={
-              <span className="num text-[11px] text-muted-foreground">
-                {t("cab.abo.liste.count", { count: lignes.length })}
-              </span>
+              attribues.data ? (
+                <span className="num text-[11px] text-muted-foreground">
+                  {t("cab.abo.liste.count", { count: lignes.length })}
+                </span>
+              ) : undefined
             }
           >
             {t("cab.abo.liste.titre")}
           </SectionTitle>
           {attribues.isPending ? (
             <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
-          ) : attribues.error ? (
-            <p role="alert" className="text-[12.5px] text-signal-stop">
-              {texteDeLErreur(attribues.error, OU, t("common.error"))}
-            </p>
+          ) : attribues.isError && !attribues.data ? (
+            <LectureEnEchec lectures={[attribues]} ou={OU} surface="comptabilite" />
           ) : lignes.length === 0 ? (
             <div className="cab-start-panel">
               <span className="cab-start-icon" aria-hidden>
