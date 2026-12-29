@@ -2038,6 +2038,8 @@ export const ar: DictArabe = {
   "cab.demandes.invitation": "دعوة من المسيّر",
   "cab.demandes.accepter": "قبول",
   "cab.demandes.refuser": "رفض",
+  "cab.demandes.refuser.titre": "رفض تكليف {pme}؟",
+  "cab.demandes.refuser.effet": "ستُغلق دعوتها. للعمل معكم، على {pme} إرسال دعوة جديدة.",
   "cab.demandes.reserve": "وحده خبير المحاسبة يمكنه قبول طلب التكليف.",
   "cab.demandes.accepte": "تم قبول التكليف: {pme} من حرفائكم الآن.",
   "cab.demandes.refusee": "تم رفض الطلب.",

@@ -1941,6 +1941,9 @@ export const fr = {
   "cab.demandes.invitation": "Invitation du dirigeant",
   "cab.demandes.accepter": "Accepter",
   "cab.demandes.refuser": "Refuser",
+  "cab.demandes.refuser.titre": "Refuser le mandat de {pme} ?",
+  "cab.demandes.refuser.effet":
+    "Son invitation sera close. Pour travailler avec vous, {pme} devra en envoyer une nouvelle.",
   "cab.demandes.reserve": "Seul l’expert de la comptabilité peut accepter une demande de mandat.",
   "cab.demandes.accepte": "Mandat accepté : {pme} fait partie de vos clients.",
   "cab.demandes.refusee": "Demande refusée.",

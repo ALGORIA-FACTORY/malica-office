@@ -1870,6 +1870,9 @@ export const en: Dict = {
   "cab.demandes.invitation": "Invited by the owner",
   "cab.demandes.accepter": "Accept",
   "cab.demandes.refuser": "Decline",
+  "cab.demandes.refuser.titre": "Decline the mandate from {pme}?",
+  "cab.demandes.refuser.effet":
+    "Its invitation will be closed. To work with you, {pme} will have to send a new one.",
   "cab.demandes.reserve": "Only the accounting lead can accept a mandate request.",
   "cab.demandes.accepte": "Mandate accepted: {pme} is now one of your clients.",
   "cab.demandes.refusee": "Request declined.",
