@@ -63,7 +63,7 @@ describe("Demandes des sociétés", () => {
       </QueryClientProvider>,
     );
     expect(await screen.findByTestId("mandats")).toBeTruthy();
-    expect(screen.getByTestId("demande-piece").textContent).toBe("STEG");
+    expect((await screen.findByTestId("demande-piece")).textContent).toBe("STEG");
 
     fireEvent.click(screen.getByRole("button", { name: /cab.demandes.filtre.suppressions/ }));
     expect(screen.queryByTestId("mandats")).toBeNull();

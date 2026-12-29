@@ -255,7 +255,14 @@ export function DemandesDesClients({
 }
 
 /** Les pièces retournées aux sociétés : le complément attendu, depuis quand. */
-export function ComplementsEnAttente({ pieces }: { pieces: QueueItem[] }) {
+export function ComplementsEnAttente({
+  pieces,
+  limite,
+}: {
+  pieces: QueueItem[];
+  /** Combien en montrer au plus ; toutes sinon. Le compte du titre reste entier. */
+  limite?: number;
+}) {
   const { t, locale } = useI18n();
   if (pieces.length === 0) return null;
   return (
@@ -264,7 +271,7 @@ export function ComplementsEnAttente({ pieces }: { pieces: QueueItem[] }) {
         <h2>{t("cab.jour.complements")}</h2>
         <span className="num text-[13px] text-muted-foreground">{pieces.length}</span>
       </header>
-      {pieces.slice(0, 4).map((p) => (
+      {pieces.slice(0, limite).map((p) => (
         <div key={p.pieceId} className="flex items-center gap-2.5">
           <span className="cb-point text-[var(--cb-az)]" aria-hidden />
           <span className="min-w-0 flex-1">

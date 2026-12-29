@@ -44,17 +44,22 @@ describe("la page Demandes", () => {
   });
 
   it.each([
-    ["supervision.queue", async () => []],
-    ["collab.invitationsPourMoi", async () => []],
-    ["supervision.listClients", lireLesClients],
-  ] as const)("%s en échec : la page le dit et se reprend", async (methode, guerie) => {
+    ["supervision.queue", async () => [], ["Mandats"]],
+    ["collab.invitationsPourMoi", async () => [], ["Suppressions", "Rappels", "Retours"]],
+    ["supervision.listClients", lireLesClients, ["Mandats"]],
+  ] as const)("%s en échec : la page le dit et se reprend", async (methode, guerie, lus) => {
     serveur.tombe(methode);
     monterLaRoute(Route);
     await laisserLire();
     expect(screen.queryByText("Chargement…")).toBeNull();
-    const familles = screen.queryByRole("group", { name: "Demandes" });
-    for (const famille of familles ? within(familles).getAllByRole("button") : [])
-      expect(famille.textContent, "un compte qui n'a pas été lu").not.toMatch(/\b0\b/);
+    // Seules les familles dont toutes les lectures ont réussi donnent leur compte.
+    const familles = within(screen.getByRole("group", { name: "Demandes" }));
+    expect(
+      familles
+        .getAllByRole("button")
+        .map((famille) => famille.textContent?.trim())
+        .filter((texte) => /\d/.test(texte ?? "")),
+    ).toEqual(lus.map((famille) => `${famille} 0`));
     await laPanneSeDitEtSeReprend(methode, guerie);
     expect(screen.getByText("Aucune demande pour vos clients")).toBeTruthy();
   });
