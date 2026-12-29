@@ -57,6 +57,21 @@ const RETOURNEE = {
 
 afterEach(ranger);
 
+describe("une nouvelle photo demandée par la comptabilité", () => {
+  it("« Reprendre la photo » remplace la pièce demandée", async () => {
+    simulerLeServeur(RETOURNEE);
+    const reprendreLaPhoto = vi.fn();
+    const ouvrirScanner = vi.fn();
+    monterLEcran(Route, { societe: { reprendreLaPhoto, ouvrirScanner } });
+    fireEvent.click(await screen.findByRole("button", { name: fr["pme.regler.reprendre"] }));
+    // Le scanner sans lien ajouterait une pièce de plus, et la demande resterait ouverte.
+    expect(ouvrirScanner).not.toHaveBeenCalled();
+    expect(reprendreLaPhoto).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "floue", vis: "partage" }),
+    );
+  });
+});
+
 describe("les demandes qui ne se lisent pas", () => {
   it.each([
     ["les demandes", "collab.notifications"],
