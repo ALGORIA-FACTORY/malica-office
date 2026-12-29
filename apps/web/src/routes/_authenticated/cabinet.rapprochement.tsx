@@ -921,6 +921,7 @@ function CabinetRapprochement() {
           {source === "lus" ? (
             <RelevesLusDuDossier
               tenantId={client.tenantId}
+              devise={client.currency}
               comptes={compteRows.filter((c) => c.active)}
               onImporte={refresh}
               onFichier={() => setSource("fichier")}

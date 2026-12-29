@@ -34,6 +34,7 @@ import type { RetourEnvoye } from "@/components/malica/envoye";
 import { RetournerAuClient } from "@/components/malica/retourner-au-client";
 import { ValeurSituee, type Reperage } from "@/components/malica/valeur-situee";
 import { useI18n, type MessageKey } from "@/i18n";
+import { deposerUnReleveLu, type CompteDuDepot } from "@/lib/deposer-un-releve-lu";
 import { montantAVerifier, rendreLaValeur, type MiseEnForme } from "@/lib/ecran-de-la-famille";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { dateEnChiffres, montant } from "@/lib/lisible";
@@ -446,24 +447,7 @@ export function useEnvoiAuRapprochement({
       ),
     );
   const envoi = useMutation({
-    mutationFn: async (
-      vers:
-        { compteId: string } | { label: string; iban: string | null; devise: string; code: string },
-    ) => {
-      const tenantId = client!.tenantId;
-      const compteId =
-        "compteId" in vers
-          ? vers.compteId
-          : await office().banque.createAccount({
-              tenantId,
-              entityId: null,
-              label: vers.label,
-              iban: vers.iban,
-              devise: vers.devise,
-              accountCode: vers.code,
-            });
-      await office().banque.importerLeReleveLu({ tenantId, pieceId, compteId });
-    },
+    mutationFn: (vers: CompteDuDepot) => deposerUnReleveLu(client!.tenantId, pieceId, vers),
     onSuccess: onEnvoye,
     // Un compte ouvert dont l'envoi échoue se relit : la reprise ne l'ouvre pas deux fois.
     onSettled: relire,
