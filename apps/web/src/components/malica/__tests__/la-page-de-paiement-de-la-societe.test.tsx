@@ -170,6 +170,8 @@ vi.mock("@/verticals/malica-office/composition", () => ({
         complet: true,
       }),
       payerEnLigne: api.payer,
+      // La base dit quel paiement montrer : la demande d'hier est remplacée par celle du jour.
+      paiementAJour: async (id: string) => ({ paiement_id: id === "p-0" ? "p-1" : id }),
       verifierPaiement: api.verifier,
       monEssai: async () => api.essai,
       monEcheance: async () => ({
@@ -192,7 +194,7 @@ import { fr } from "@malica/socle/messages-fr";
 import { en } from "@malica/socle/messages-en";
 import { ar } from "@malica/socle/messages-ar";
 
-import { PayerEnLigneSociete } from "../payer-en-ligne";
+import { PayerAuPrixDuJour } from "../payer-au-prix-du-jour";
 
 const BANQUE_D_ESSAI = {
   titulaire: "TITULAIRE D'ESSAI",
@@ -208,7 +210,7 @@ function rendre() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <PayerEnLigneSociete />
+      <PayerAuPrixDuJour />
     </QueryClientProvider>,
   );
 }
@@ -338,6 +340,14 @@ describe("la page de paiement de la société (maquette D)", () => {
         .map((e) => e.textContent?.trim())
         .filter(Boolean);
     await waitFor(() => expect(annonces()).not.toEqual([]));
+    // La page redemande l'état du paiement, avant de proposer de payer.
+    const redemander = screen.getByRole("button", { name: "pme.payer.verifierANouveau" });
+    expect(
+      redemander.compareDocumentPosition(bouton()) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    fireEvent.click(redemander);
+    expect(await screen.findByText("arrivee.paye.titre")).toBeTruthy();
+    expect(api.verifier).toHaveBeenCalledTimes(2);
   });
 
   it("paiement fermé : la carte arrive bientôt ; ni banque ni bouton, la case des CGV reste", async () => {

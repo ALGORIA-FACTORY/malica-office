@@ -28,7 +28,7 @@ import { useI18n } from "@/i18n";
 import { lArriveeEstEnCours } from "@/lib/arrivee-en-cours";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { dateEnLettres, montant } from "@/lib/lisible";
-import { libelleDuPaiement } from "@/lib/paiement";
+import { libelleDuPaiement, releveARegler } from "@/lib/paiement";
 import { useRevenir } from "@/hooks/use-revenir";
 import { office } from "@/verticals/malica-office/composition";
 
@@ -324,6 +324,16 @@ export function PayerEnLigneSociete() {
     staleTime: 5 * 60 * 1000,
   });
 
+  // Remplacée pendant que la page était ouverte : on redemande laquelle payer, et la page qui nous
+  // porte (`payer-au-prix-du-jour`) y conduit. Aucune : plus rien n'est dû, et on le dit.
+  const suite = useQuery({
+    queryKey: ["paiement-a-jour", paiementId],
+    queryFn: () => office().facturation.paiementAJour(paiementId),
+    enabled: paiement?.etat === "remplace",
+    retry: false,
+    gcTime: 0,
+  });
+
   const revenuIci = retour.revenu === paiementId;
   const etape = apres.enArrivee ? ("offre" as const) : undefined;
   const titre = t("arrivee.payer.titre");
@@ -415,7 +425,7 @@ export function PayerEnLigneSociete() {
   return (
     <CadreArrivee titre={titre} etape={etape} retour={() => revenir("/pme/reglages")}>
       <h1 className="arv-titre-pc">{titre}</h1>
-      {attente ? (
+      {attente || (paiement?.etat === "remplace" && suite.isFetching) ? (
         <p className="arv-msg" aria-busy>
           {t("common.loading")}
         </p>
@@ -490,7 +500,7 @@ export function PayerEnLigneSociete() {
             </p>
           )}
 
-          {retour.simulateur && revenuIci && !retour.verdict ? (
+          {retour.simulateur && revenuIci && (!retour.verdict || retour.verdict === "erreur") ? (
             <div className="arv-colonne" data-simulateur>
               <p className="arv-msg">{t("pme.reglages.paiement.simulateur")}</p>
               {(["paye", "refuse"] as const).map((decision) => (
@@ -510,6 +520,27 @@ export function PayerEnLigneSociete() {
                 </button>
               ))}
             </div>
+          ) : null}
+
+          {/* L'état du paiement n'a pas pu être lu : on le dit, et on le redemande avant de payer. */}
+          {revenuIci && retour.verdict === "erreur" ? (
+            <>
+              <p className="arv-msg" data-ton="erreur" role="alert">
+                {retour.retour}
+              </p>
+              {retour.verifierANouveau ? (
+                <button
+                  type="button"
+                  className="arv-bouton"
+                  data-genre="contour"
+                  disabled={retour.verifier.isPending}
+                  aria-busy={retour.verifier.isPending || undefined}
+                  onClick={retour.verifierANouveau}
+                >
+                  {t("pme.payer.verifierANouveau")}
+                </button>
+              ) : null}
+            </>
           ) : null}
 
           {retour.verdict === "attente" || message ? (
@@ -601,6 +632,9 @@ export function PayerEnLigneCabinet() {
     await qc.invalidateQueries({ queryKey: ["cab-abo-factures"] });
   });
 
+  // Le relevé de ce lien n'est plus dû : celui qui l'est encore, s'il y en a un, se paie d'ici.
+  const encoreDu = releveARegler(paiements.data ?? [], paiementId);
+
   return (
     <div className="space-y-6">
       <EnTeteCabinet
@@ -633,7 +667,37 @@ export function PayerEnLigneCabinet() {
           {texteDeLErreur(paiements.error ?? choix.error, OU_CABINET, t("common.error"))}
         </p>
       ) : !paiement || paiement.etat === "paye" || paiement.etat === "remplace" ? (
-        <p className="text-sm text-muted-foreground">{t("pme.payer.rienARegler")}</p>
+        <div className="space-y-3">
+          <p className="text-sm text-muted-foreground">{t("pme.payer.rienARegler")}</p>
+          {encoreDu ? (
+            <div className="rounded-lg border border-border p-4" data-encore-du>
+              <p className="font-medium">{libelleDuPaiement(encoreDu, t, locale)}</p>
+              <p className="num text-sm text-muted-foreground">
+                {t("pme.reglages.paiement.montant", {
+                  ttc: montant(encoreDu.montant_ttc, locale),
+                  devise: encoreDu.devise,
+                })}
+              </p>
+              <Link
+                to="/cabinet/payer/$paiementId"
+                params={{ paiementId: encoreDu.paiement_id }}
+                className="mt-3 inline-block rounded-md border border-foreground px-3 py-1.5 text-sm font-medium"
+              >
+                {t("arrivee.payer.bouton", {
+                  montant: montant(encoreDu.montant_ttc, locale),
+                  devise: encoreDu.devise,
+                })}
+              </Link>
+            </div>
+          ) : null}
+          <Link
+            to="/cabinet/honoraires"
+            search={{ vue: "malica" }}
+            className="inline-block rounded-md border border-foreground px-3 py-1.5 text-sm font-medium"
+          >
+            {t("cab.regler.voir")}
+          </Link>
+        </div>
       ) : (
         <div className="w-full space-y-4">
           <div className="rounded-lg border border-border p-4">
@@ -711,7 +775,9 @@ export function PayerEnLigneCabinet() {
           ) : null}
         </div>
       )}
-      {retour.simulateur && retour.revenu === paiementId && !retour.retour ? (
+      {retour.simulateur &&
+      retour.revenu === paiementId &&
+      (!retour.retour || retour.verdict === "erreur") ? (
         <div className="w-full space-y-2 rounded-lg border border-border p-3">
           <p className="text-sm">{t("pme.reglages.paiement.simulateur")}</p>
           <div className="flex flex-wrap gap-2">
@@ -737,6 +803,17 @@ export function PayerEnLigneCabinet() {
         <p className="text-sm" aria-live="polite">
           {retour.retour ?? message}
         </p>
+      ) : null}
+      {retour.verifierANouveau ? (
+        <button
+          type="button"
+          className="rounded-md border border-foreground px-3 py-1.5 text-sm font-medium disabled:opacity-40"
+          disabled={retour.verifier.isPending}
+          aria-busy={retour.verifier.isPending || undefined}
+          onClick={retour.verifierANouveau}
+        >
+          {t("pme.payer.verifierANouveau")}
+        </button>
       ) : null}
     </div>
   );
