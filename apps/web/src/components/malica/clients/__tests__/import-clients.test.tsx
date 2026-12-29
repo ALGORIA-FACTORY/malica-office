@@ -26,6 +26,8 @@ vi.mock("@/i18n", () => ({
   }),
 }));
 
+import { ErreurApi } from "@/lib/transport/erreurs";
+
 import { ImportClients } from "../import-clients";
 
 function deposer() {
@@ -67,7 +69,9 @@ describe("l'import de clients", () => {
   });
 
   it("un refus de la base se lit, et l'écran reste sur le fichier", async () => {
-    identity.verifierDossiers.mockRejectedValue(new Error("refus.verification.plafond_du_jour"));
+    identity.verifierDossiers.mockRejectedValue(
+      new ErreurApi("refus.verification.plafond_du_jour", 400),
+    );
     deposer();
     expect((await screen.findByRole("alert")).textContent).toBe(
       MESSAGES.fr["refus.verification.plafond_du_jour"],
