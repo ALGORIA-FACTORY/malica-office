@@ -15,6 +15,7 @@ import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { HorsDuCalcul, PiecesDeLaDeclaration } from "@/components/malica/montants-de-tva";
 import { EtatDuLivre, type TonDuLivre } from "@/components/malica/page-de-livre";
+import { ProratasDuDossier } from "@/components/malica/prorata-de-l-annee";
 import { useTvaADeclarer } from "@/hooks/use-declarations-de-tva";
 import { useI18n } from "@/i18n";
 import { jourEtMois, montant } from "@/lib/lisible";
@@ -89,6 +90,7 @@ export function TvaMoisParMois({
         <h2>{t("cab.dos.tva.titre")}</h2>
         <span className="num cb-note">{annee}</span>
       </header>
+      {enArchive ? null : <ProratasDuDossier clientId={client.id} annee={Number(annee)} />}
       {mois.length === 0 ? (
         <p className="cb-note">{t("cab.dos.tva.vide")}</p>
       ) : (

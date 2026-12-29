@@ -78,6 +78,12 @@ import {
   tvaDeLaPiece,
 } from "./tva-declaree.ts";
 import { tvaRetenueAuReglement } from "./tva-retenue-au-reglement.ts";
+import {
+  annulerLeProrata,
+  anneesAuProrata,
+  confirmerLeProrata,
+  prorataDeLAnnee,
+} from "./prorata.ts";
 import { tvaDesEcrituresSansPiece } from "./tva-sans-piece.ts";
 
 interface Ligne {
@@ -2072,6 +2078,10 @@ export const office = {
   prendreDansLaDeclaration,
   tvaADeclarer,
   declarationsDeTva,
+  anneesAuProrata,
+  prorataDeLAnnee,
+  confirmerLeProrata,
+  annulerLeProrata,
 
   /**
    * Combien de pièces sont parties au cabinet sans qu'on sache quand.
