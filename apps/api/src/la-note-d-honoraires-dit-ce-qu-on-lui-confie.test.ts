@@ -63,8 +63,6 @@ async function chezLExpert(
   try {
     await db.query("begin");
     const m = await monterLeMondeDesNotes(db);
-    await identifier(db, m.cabinet, "0000002/B/A/M/000");
-    await identifier(db, m.client, "0000001/A/A/M/000");
     await reglerLesNotes(db, m, true);
     await enPersonne(db, m.expert);
     await corps(db, m);
@@ -223,7 +221,7 @@ describe("la note d'honoraires dit ce qu'on lui confie", { skip: !pool }, () => 
         return { client: note.client, liste: ligne?.clientName, recu: recu?.clientName };
       };
       const avant = await lire();
-      assert.equal(avant.client.legalId, "0000001/A/A/M/000");
+      assert.ok(avant.client.legalId);
 
       // Le dirigeant de la société met fin au mandat, par sa porte.
       const dirigeant = randomUUID();
@@ -260,7 +258,7 @@ describe("la note d'honoraires dit ce qu'on lui confie", { skip: !pool }, () => 
       assert.equal((await rpc<Note>(db, "honoraires", "facture", [id])).numero, null);
 
       // L'identifiant renseigné, la même note s'émet.
-      await identifier(db, m.cabinet, "0000002/B/A/M/000");
+      await identifier(db, m.cabinet, "0000002B/A/M/000");
       await enPersonne(db, m.expert);
       assert.equal(await refusDuGeste(db, () => rpc(db, "honoraires", "emettre", [id])), null);
     });

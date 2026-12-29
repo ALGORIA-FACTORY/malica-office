@@ -11,6 +11,7 @@ import { randomUUID } from "node:crypto";
 
 import type pg from "pg";
 
+import { matriculeDEssai } from "./matricule-d-essai.ts";
 import { personnesDEssai } from "./personne-d-essai.ts";
 import { refusLisible } from "./refus.ts";
 import { executerRpc } from "./rpc.ts";
@@ -40,6 +41,20 @@ export const rpc = <T = unknown>(
   args: unknown[] = [],
 ) => executerRpc(db, { depot, methode, args }) as Promise<T>;
 
+/**
+ * Le matricule (fictif) et l'adresse d'une organisation du décor : une note ne se numérote pas
+ * sans eux.
+ */
+export async function identifierPourUneNote(db: pg.PoolClient, ...ids: string[]): Promise<void> {
+  for (const id of ids) {
+    await db.query("update identity.organizations set legal_id = $2, adresse = $3 where id = $1", [
+      id,
+      matriculeDEssai(),
+      "1 rue de l'Essai, Tunis",
+    ]);
+  }
+}
+
 export async function monterLeMondeDesNotes(db: pg.PoolClient): Promise<MondeDesNotes> {
   const [operateur, expert, intrus] = [1, 2, 3].map(() => randomUUID()) as [string, string, string];
   await personnesDEssai(db, operateur, expert, intrus);
@@ -59,6 +74,7 @@ export async function monterLeMondeDesNotes(db: pg.PoolClient): Promise<MondeDes
     ).rows[0]!.id;
   const cabinet = await org("cabinet", "Comptabilité aux notes d'essai");
   const client = await org("pme", "Cliente aux notes d'essai");
+  await identifierPourUneNote(db, cabinet, client);
   // Le jour de la plateforme se lit chez l'émetteur désigné : une note naît ce jour-là (R4, I2).
   const { rows: designe } = await db.query(
     "select 1 from facturation.emetteurs where valide_des = date '2026-01-01'",
