@@ -50,8 +50,10 @@ import { enUnitesExactes, sommeDecimale } from "../somme-decimale.ts";
 export type SensDuReglement = "facture_achat" | "facture_vente";
 
 export interface EntreeReglement {
-  /** Le sens de la pièce réglée. */
+  /** Le sens de l'argent : il sort (achat) ou il entre (vente). */
   sens: SensDuReglement;
+  /** L'argent d'un avoir : il va à l'inverse du côté de la pièce. */
+  remboursement?: boolean;
   /** Le montant réglé, tel que le Socle le rend — jamais recalculé ici. */
   montant: string;
   devise: string;
@@ -156,7 +158,14 @@ function montantPositif(montant: string): boolean {
  * fournisseur le même mois doivent rester discernables en balance.
  */
 function composerLibelle(e: EntreeReglement): string {
-  const nature = e.sens === "facture_achat" ? "Règlement fournisseur" : "Encaissement client";
+  const nature = e.remboursement
+    ? // L'argent d'un avoir revient : du fournisseur chez nous, ou de chez nous au client.
+      e.sens === "facture_vente"
+      ? "Remboursement fournisseur"
+      : "Remboursement client"
+    : e.sens === "facture_achat"
+      ? "Règlement fournisseur"
+      : "Encaissement client";
   const morceaux = [nature];
   if (e.tiers !== null && e.tiers.trim() !== "") morceaux.push(e.tiers.trim());
   morceaux.push(e.moyenLibelle);
