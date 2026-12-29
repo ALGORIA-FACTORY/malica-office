@@ -115,6 +115,11 @@ pub struct LigneSortie {
     /// Le prix lu est TTC : la rangée ferme par q × p ÷ (1 + taux) = montant HT.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub prix_ttc: bool,
+    /// Aucune équation de ligne ne la ferme : elle est montrée telle que lue sous ses colonnes
+    /// (`milieu::rangees_non_fermees`), jamais prouvée. Jamais écrit dans la sortie : les passes
+    /// qui rejouent le pied sur la somme des lignes ne comptent que les lignes fermées.
+    #[serde(skip)]
+    pub non_fermee: bool,
 }
 
 #[derive(Serialize, Clone)]
@@ -137,7 +142,8 @@ pub struct LignesSortie {
     pub complet: Option<bool>,
     /// Pourquoi les lignes ne sont pas prouvées (trace, Lot 1 du 14 décembre 2026) :
     /// `attend_un_total_prouve` (elles ferment seules, aucun total n'est prouvé),
-    /// `somme_en_ecart` (aucune combinaison ne vaut le total prouvé), `plusieurs_sommes`
+    /// `somme_en_ecart` (aucune combinaison ne vaut le total prouvé), `lignes_non_fermees` (la
+    /// somme des lignes fait le total, mais une ligne ne ferme pas seule), `plusieurs_sommes`
     /// (plusieurs combinaisons le valent), `hors_budget` (plafond atteint) ou
     /// `aucune_rangee` (aucune rangée q × p = m, et la lecture du milieu ne prouve rien).
     /// Une trace : elle ne change aucune décision. Dans les passes d'ombre des
@@ -1409,6 +1415,7 @@ impl Contexte<'_> {
             montant: un(t.m),
             taux,
             prix_ttc: t.ttc.is_some(),
+            non_fermee: false,
         }
     }
 }
@@ -1599,7 +1606,11 @@ fn colonnes_de_remise(op: &OpLignes, entree: &Entree, lex: &Lexique) -> Vec<(f64
     let mut colonnes = Vec::new();
     for rang in rangees_selon(&entree.jetons, f64::min) {
         let cles: Vec<String> = rang.iter().map(|&i| cle(&entree.jetons[i].texte)).collect();
-        if !cles.iter().any(|k| de_la_remise.contains(k)) {
+        if !cles.iter().any(|k| de_la_remise.contains(k))
+            && !rang
+                .iter()
+                .any(|&i| lex.marque_seule(&entree.jetons[i].texte))
+        {
             continue;
         }
         // Un intitulé tient souvent en plusieurs mots (« Prix unitaire », « Montant HT ») :
@@ -1638,14 +1649,33 @@ fn colonnes_de_remise(op: &OpLignes, entree: &Entree, lex: &Lexique) -> Vec<(f64
                 .filter_map(|q| rang.get(q))
                 .any(|&i| lex.marque(&entree.jetons[i].texte))
         };
+        // Le voisin de l'intitulé, à un blanc près : « R % », « Rem. % » en deux mots.
+        let accole = |p: usize, q: Option<usize>| -> Option<&Jeton> {
+            let (j, v) = (&entree.jetons[rang[p]], &entree.jetons[*rang.get(q?)?]);
+            ((v.x0 - j.x1).max(j.x0 - v.x1) <= j.y1 - j.y0).then_some(v)
+        };
         let seuls = cles.iter().filter(|k| des_lignes.contains(k)).count();
         let deux = seuls.max(intitules(&des_lignes)) >= 2;
         let un_prix = sans_chiffre && intitules(&des_prix) >= 1;
         for (p, (&i, k)) in rang.iter().zip(&cles).enumerate() {
-            if de_la_remise.contains(k) && (deux || un_prix || sans_chiffre && en_pourcent(p)) {
-                let j = &entree.jetons[i];
-                let w = j.x1 - j.x0;
-                colonnes.push((j.x0 - w, j.x1 + w, j.y1));
+            let j = &entree.jetons[i];
+            let voisins = [accole(p, p.checked_sub(1)), accole(p, Some(p + 1))];
+            // Un « % » seul dans sa colonne, sous un en-tête d'articles, est une remise possible :
+            // l'équation de la ligne la confirme, ou la ligne reste sans elle.
+            let pourcent_seul =
+                deux && lex.marque_seule(&j.texte) && voisins.iter().all(Option::is_none);
+            if pourcent_seul
+                || de_la_remise.contains(k) && (deux || un_prix || sans_chiffre && en_pourcent(p))
+            {
+                // le « % » accolé fait partie de l'intitulé : la colonne s'étend sous les deux
+                let (x0, x1) = voisins
+                    .into_iter()
+                    .flatten()
+                    .filter(|v| lex.marque_seule(&v.texte))
+                    .fold((j.x0, j.x1), |(a, b), v| (a.min(v.x0), b.max(v.x1)));
+                // au moins la hauteur du texte : un nombre dépasse un intitulé d'un seul signe
+                let w = (x1 - x0).max(j.y1 - j.y0);
+                colonnes.push((x0 - w, x1 + w, j.y1));
             }
         }
     }
@@ -1756,15 +1786,51 @@ pub fn prouver(
     // du dirigeant (5 novembre 2026) : les lignes qu'aucune somme ne prouve se montrent
     // telles que l'OCR rapide les lit, SIGNALÉES (« lu, non vérifié ») ; la lecture de nuit
     // les reprend. Rien n'en est affirmé.
+    // Les jetons que le centre cite déjà.
+    let du_centre: BTreeSet<(u32, u32)> = champs
+        .values()
+        .flat_map(|c| {
+            let des_instances = c.instances.iter().flatten().flat_map(|i| i.refs.iter());
+            c.refs.iter().chain(des_instances)
+        })
+        .map(|r| (r.page, r.ordinal))
+        .collect();
+    // Une rangée du tableau que rien ne ferme (une remise que l'en-tête ne nomme pas) se montre
+    // avec elles : une ligne lue ne se perd pas.
     let lues_sans_preuve = |candidates: &[(usize, Vec<Triplet>)]| -> milieu::Lu {
+        let mut lignes: Vec<(usize, LigneSortie)> = candidates
+            .iter()
+            .filter(|(_, ts)| ts.len() == 1)
+            .map(|(ri, ts)| (*ri, ctx.sortie(&rangs[*ri], &ts[0], op.avec_taux)))
+            .collect();
+        lignes.extend(milieu::rangees_non_fermees(
+            &ctx,
+            op,
+            &entree.grille,
+            &rangs,
+            candidates,
+            &cibles,
+            &du_centre,
+        ));
+        lignes.sort_by_key(|(ri, _)| *ri);
         milieu::Lu {
-            instances: candidates
-                .iter()
-                .filter(|(_, ts)| ts.len() == 1)
-                .map(|(ri, ts)| ctx.sortie(&rangs[*ri], &ts[0], op.avec_taux))
-                .collect(),
+            instances: lignes.into_iter().map(|(_, l)| l).collect(),
             deduites: 0,
             remise_globale: None,
+        }
+    };
+    // Des rangées non fermées dont la somme fait le total : elles restent à vérifier une à une,
+    // mais il n'en manque aucune.
+    let en_echec = |lues: &milieu::Lu| -> &'static str {
+        let somme: Option<i64> = lues
+            .instances
+            .iter()
+            .map(|l| l.montant.valeur.parse::<i64>().ok())
+            .sum();
+        if somme.is_some_and(|s| cibles.contains(&s)) {
+            "lignes_non_fermees"
+        } else {
+            "somme_en_ecart"
         }
     };
     let mut verdict = "verifiee";
@@ -1776,7 +1842,18 @@ pub fn prouver(
         } else {
             milieu::prouver(&ctx, op, &entree.grille, &rangs, &cibles)
         };
-        match r {
+        let lues = match r {
+            None if !cibles.is_empty() => {
+                Some(lues_sans_preuve(&[])).filter(|l| !l.instances.is_empty())
+            }
+            _ => None,
+        };
+        match r.or_else(|| {
+            let l = lues?;
+            verdict = "echec";
+            pourquoi = Some(en_echec(&l));
+            Some(l)
+        }) {
             Some(r) => r,
             None => {
                 let mut l = vide("absent");
@@ -1804,7 +1881,7 @@ pub fn prouver(
                 None => {
                     verdict = st;
                     pourquoi = Some(match st {
-                        "echec" => "somme_en_ecart",
+                        "echec" => en_echec(&lues),
                         "indeterminee" => "plusieurs_sommes",
                         _ => "hors_budget",
                     });
@@ -1819,14 +1896,31 @@ pub fn prouver(
         deduites,
         remise_globale,
     } = lu;
-    colonnes::affiner(
-        &mut instances,
-        &droits,
-        &rangs,
-        &entree.grille,
-        &op.designation,
-        &ctx.lex,
-    );
+    let affiner = |instances: &mut Vec<LigneSortie>| {
+        colonnes::affiner(
+            instances,
+            &droits,
+            &rangs,
+            &entree.grille,
+            &op.designation,
+            &ctx.lex,
+        );
+    };
+    // Une ligne montrée sans équation situe la colonne avec les autres, sans jamais faire taire
+    // la désignation qu'une ligne fermée porte seule.
+    let mut fermees: Vec<LigneSortie> = instances
+        .iter()
+        .filter(|l| !l.non_fermee)
+        .cloned()
+        .collect();
+    let mixtes = fermees.len() < instances.len();
+    affiner(&mut instances);
+    if mixtes {
+        affiner(&mut fermees);
+        for (l, seule) in instances.iter_mut().filter(|l| !l.non_fermee).zip(fermees) {
+            l.designation = l.designation.take().or(seule.designation);
+        }
+    }
     // Les chiffres d'une ligne sont prouvés par le calcul ; sa désignation ne l'est par
     // rien. Un mot que l'OCR lit sans assurance (« كاء » pour « كراء ») ferait une
     // désignation fausse : elle est tue, la ligne reste.

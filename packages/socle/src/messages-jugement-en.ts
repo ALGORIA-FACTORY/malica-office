@@ -7,8 +7,12 @@ export const enJugement: MessagesDuJugement = {
     "The amount in words contradicts the total in figures: {detail}. To be checked.",
   "jugement.constat.lignes":
     "The lines read do not add up to the total before tax: {detail}. To be checked.",
+  "jugement.constat.lignes_non_lues":
+    "No item line was read, for a total before tax of {detail}. To be checked.",
   "jugement.constat.non_repris":
     "Amount printed below the total, not carried into the entry: {detail}. To be checked.",
+  "jugement.constat.non_controle":
+    "The automatic check could not run: compare each value with the document.",
   "jugement.m.base_du_pied":
     "the line's base “{ligne}” cannot be read, the one at the foot of the invoice is used",
   "jugement.m.ht_absent": "an amount before tax is missing: the invoice cannot be checked",

@@ -764,12 +764,18 @@ fn middle_out_graine_ancree_par_l_en_tete() {
         .collect();
     assert_eq!(q, ["1000", "1000", "2000", "2000"]);
 
-    // sans l'étiquette des quantités dans l'en-tête, pas de graine déduite
+    // sans l'étiquette des quantités dans l'en-tête, pas de graine déduite : les rangées se
+    // montrent telles que lues, à vérifier, sans quantité
     let l = a02(|j| {
         let k = ordinal_de(j, "Qté", 0.247);
         j[k]["texte"] = json!("Nb");
     });
-    assert_eq!(l["statut"], "absent", "{l}");
+    assert_eq!(l["statut"], "signale", "{l}");
+    assert_eq!(l["pourquoi"], "lignes_non_fermees");
+    assert!(l["deduites"].is_null(), "{l}");
+    let lues = l["instances"].as_array().unwrap();
+    assert_eq!(lues.len(), 4);
+    assert!(lues.iter().all(|i| i["quantite"].is_null()), "{l}");
 }
 
 /// Une pièce de l'OCR rapide, jouée avec une retouche de ses jetons : (sortie, vérité).

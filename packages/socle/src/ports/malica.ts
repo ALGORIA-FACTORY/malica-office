@@ -225,13 +225,20 @@ export interface ReadFlag {
     | "lecture_tronquee"
     /**
      * Ce que le moteur a vu contredire les montants retenus (`scan/constats-du-moteur.ts`) : un
-     * autre total imprimé, le montant en lettres, la somme des lignes, un montant libellé sous le
-     * total que rien ne reprend. `detail` porte les montants. Une réserve, jamais un refus.
+     * autre total imprimé, le montant en lettres, la somme des lignes, aucune ligne lue, un montant
+     * libellé sous le total que rien ne reprend. `detail` porte les montants. Une réserve, jamais un refus.
      */
     | "TOTAL_CONTREDIT"
     | "LETTRES_CONTREDITES"
     | "LIGNES_EN_ECART"
-    | "MONTANT_NON_REPRIS";
+    | "LIGNES_NON_LUES"
+    | "MONTANT_NON_REPRIS"
+    /**
+     * Le moteur est tombé deux fois sur cette lecture, qu'un modèle avait désignée : rien n'y est
+     * contrôlé. Une réserve, une alerte à confirmer, et aucune écriture ne s'inscrit sans qu'une
+     * personne dise l'avoir contrôlée (`app.lecture_a_controler`). `detail` nomme la panne.
+     */
+    | "moteur.non_execute";
   detail?: string;
 }
 

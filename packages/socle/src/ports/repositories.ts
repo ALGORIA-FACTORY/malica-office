@@ -2870,6 +2870,11 @@ export type PropositionDePiece = (
     }
 ) & {
   /**
+   * Le contrôle automatique n'a pas tourné sur la lecture : l'écriture ne s'inscrit qu'après
+   * `confirmerLeControle`, dit par la personne qui a comparé la pièce.
+   */
+  aControler?: boolean;
+  /**
    * Les champs que le contrôle `confiance_lecture` du dernier jugement de la
    * dernière lecture dit réellement à vérifier (`issuer`, `document_date`…) :
    * ceux qu'aucun calcul, recoupement ni source bien lue ne prouve. Un champ
@@ -2990,6 +2995,12 @@ export interface OfficeRepository {
    * `refus.avoir.*` (droits, facture d'un autre dossier ou d'un autre sens).
    */
   rattacherLaFacture(pieceId: string, factureId: string): Promise<PropositionDePiece>;
+  /**
+   * « J'ai contrôlé cette pièce » : lève, pour cette lecture, le refus
+   * `refus.ecriture.piece_non_controlee` (alerte `non_controlee`). Un fait daté, au nom de qui
+   * supervise le dossier ; l'écriture s'inscrit ensuite par le geste habituel.
+   */
+  confirmerLeControle(pieceId: string): Promise<void>;
   /**
    * QUALIFIER LE TIMBRE imprimé sur un avoir (13 décembre 2026) : un code de
    * `ref.qualifications_du_timbre_d_avoir`, un fait daté, puis la proposition relue.

@@ -17,6 +17,7 @@ import type { CompteDuPlan, PropositionDePiece } from "@malica/socle/ports/repos
 const api = vi.hoisted(() => ({
   valider: vi.fn(),
   forcer: vi.fn(),
+  confirmerLeControle: vi.fn(),
   trancherLeSens: vi.fn(),
   saisirLeCoursDeLaPiece: vi.fn(),
   rattacherLaFacture: vi.fn(),
@@ -44,6 +45,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
       valider: api.valider,
       dejaComptabilisee: api.dejaComptabilisee,
       forcer: api.forcer,
+      confirmerLeControle: api.confirmerLeControle,
       trancherLeSens: api.trancherLeSens,
       saisirLeCoursDeLaPiece: api.saisirLeCoursDeLaPiece,
       rattacherLaFacture: api.rattacherLaFacture,
@@ -245,6 +247,37 @@ const saisir = (libelle: string, valeur: string, rang = 0) =>
   );
 const nomDuChamp = (champ: string, rang: number) =>
   `cab.ecriture.ligne.champ ${JSON.stringify({ champ, n: rang + 1 })}`;
+
+describe("une pièce que le contrôle automatique n'a pas vue", () => {
+  beforeEach(() => vi.resetAllMocks());
+  afterEach(cleanup);
+  const bouton = () => screen.getByRole("button", { name: "cab.ecriture.valider" });
+  const caseControlee = () => screen.queryByRole("checkbox", { name: "cab.ecriture.controlee" });
+
+  it("ne se valide qu'après « J'ai contrôlé cette pièce », consigné avant l'écriture", async () => {
+    api.valider.mockResolvedValue("e1");
+    monter({ ...PROPOSITION, aControler: true } as PropositionDePiece);
+    expect(bouton()).toHaveProperty("disabled", true);
+    expect(screen.getByText("refus.ecriture.piece_non_controlee")).toBeTruthy();
+    expect(api.confirmerLeControle).not.toHaveBeenCalled();
+    fireEvent.click(caseControlee()!);
+    fireEvent.click(bouton());
+    await waitFor(() => expect(api.valider).toHaveBeenCalledWith("p1", "empreinte-affichee"));
+    expect(api.confirmerLeControle).toHaveBeenCalledWith("p1");
+    expect(api.confirmerLeControle.mock.invocationCallOrder[0]!).toBeLessThan(
+      api.valider.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it("une pièce contrôlée n'a pas de case, et rien n'est consigné", async () => {
+    api.valider.mockResolvedValue("e1");
+    monter(PROPOSITION);
+    expect(caseControlee()).toBeNull();
+    fireEvent.click(bouton());
+    await waitFor(() => expect(api.valider).toHaveBeenCalled());
+    expect(api.confirmerLeControle).not.toHaveBeenCalled();
+  });
+});
 
 describe("une pièce en devise, côté comptable", () => {
   it("devise à confirmer : la carte la demande, et rien ne s'inscrit avant", () => {
