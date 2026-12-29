@@ -41,12 +41,13 @@ const tour = vi.hoisted(
     }),
 );
 vi.mock("@/verticals/malica-office/composition", () => ({
-  office: () => ({ tour, facturation: { offres: async () => [] }, referential: tour }),
+  office: () => ({ tour, facturation: { catalogueDesOffres: async () => [] }, referential: tour }),
 }));
 
 import { ErreurApi } from "@/lib/transport/erreurs";
 
 import { LesChosesATraiter } from "../a-traiter";
+import { CHAMP } from "../commun";
 import { LeReglageDuConseil } from "../conseil-cite";
 import { LaFacturationAutomatique } from "../facturation-automatique";
 import { LesFacturesEmises, LesRelevesAEncaisser, LesSoldesCrediteurs } from "../factures";
@@ -485,5 +486,13 @@ describe("ce que la tour donne à lire", () => {
     expect(nu(container.textContent)).toContain("01/11/2026");
     expect(container.textContent).not.toContain("refus.introuvable");
     expect(container.textContent).not.toContain("2026-11-01");
+  });
+});
+
+describe("un champ de la tour", () => {
+  it("garde sa hauteur dans une colonne : sa base de flex est sa hauteur, jamais zéro", () => {
+    const hauteur = /(?:^| )h-\[(\d+px)\]/.exec(CHAMP)?.[1];
+    expect(CHAMP).toContain(` flex-[1_1_${hauteur}] `);
+    expect(CHAMP).not.toMatch(/ flex-1 /);
   });
 });
