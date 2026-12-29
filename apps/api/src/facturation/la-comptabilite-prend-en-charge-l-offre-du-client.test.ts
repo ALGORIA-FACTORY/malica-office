@@ -17,6 +17,9 @@ import { after, describe, it } from "node:test";
 
 import pg from "pg";
 
+import { facturation } from "../depots/facturation.ts";
+
+import { auJourDeLaPlateforme, passer } from "./decor-d-avance.ts";
 import {
   changerDOffre,
   couvreDepuisLeDebutDuMois,
@@ -24,7 +27,9 @@ import {
   enPersonne,
   jourParJour,
   millimes,
+  ouvrirLePerimetrePme,
   paliers,
+  passerEtPayer,
   prix,
   regler,
   uneComptabilite,
@@ -42,6 +47,11 @@ async function aBlanc(corps: (db: pg.PoolClient) => Promise<void>) {
     await db.query("rollback");
     db.release();
   }
+}
+
+async function lendemain(db: pg.PoolClient, jour: string): Promise<string> {
+  const { rows } = await db.query<{ j: string }>("select ($1::date + 1)::text as j", [jour]);
+  return rows[0]!.j;
 }
 
 describe("la comptabilité prend en charge l'offre du client", { skip: !ADMIN }, () => {
@@ -174,4 +184,40 @@ describe("la comptabilité prend en charge l'offre du client", { skip: !ADMIN },
       assert.equal(n.rows[0]!.payload.offre, "team");
     });
   });
+
+  for (const depart of ["sans période en cours", "en cours de période payée"] as const) {
+    it(`l'offre prise en charge est celle que le client reçoit, ${depart}`, async () => {
+      await aBlanc(async (db) => {
+        const paye = depart === "en cours de période payée";
+        const d = await decor(db, "basic");
+        const c = await uneComptabilite(db, d);
+        await ouvrirLePerimetrePme(db, d);
+        if (paye) await passerEtPayer(db, d.jour);
+
+        const { id } = await enPersonne(db, c.expert, () =>
+          facturation.proposerAbonnement(db, c.cabinet, d.tenant, "team"),
+        );
+        await enPersonne(db, d.titulaire, () => facturation.repondreAbonnement(db, id, true));
+        const { rows: fr } = await db.query<{ f: string }>(
+          "select case when $3 then facturation.frontiere_apres($1, $2::date) else $2::date end::text as f",
+          [d.licence, d.jour, paye],
+        );
+        const effet = fr[0]!.f;
+        await auJourDeLaPlateforme(db, effet, async () => {
+          await passer(db, effet);
+          const [pris] = await enPersonne(db, d.titulaire, () =>
+            facturation.abonnementsPourMoi(db, d.tenant),
+          );
+          assert.equal(pris!.statut, "actif", "la prise en charge a pris effet");
+          assert.equal(pris!.offre_code, "team", "et elle dit Team");
+          const forfait = await enPersonne(db, d.titulaire, () =>
+            facturation.monForfait(db, d.tenant),
+          );
+          assert.equal(forfait.offre, "team", "le client a l'offre que sa comptabilité paie");
+          const [jour] = await jourParJour(db, d.licence, effet, await lendemain(db, effet));
+          assert.equal(jour!.comptabilite, await prix(db, "team"), "au prix de Team");
+        });
+      });
+    });
+  }
 });
