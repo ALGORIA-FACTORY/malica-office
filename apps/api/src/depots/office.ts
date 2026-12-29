@@ -536,15 +536,21 @@ export const office = {
     // Ouvrir une pièce jugée sous des règles plus anciennes la rejuge, si
     // l'appelant la supervise : quelques requêtes, et aucune ligne si rien ne
     // change (`scan/rejeu.ts`).
+    let r: Proposee;
     try {
       await rejugerALOuverture(db, pieceId);
+      r = await propositionDePiece(db, pieceId, dateSaisie);
     } catch (e) {
       // Datée hors de tout pack, elle ne se juge pas : la proposition le dit.
-      if (e instanceof PackUnavailable) return propositionHorsDuReferentiel(db, pieceId, e);
-      throw e;
+      if (!(e instanceof PackUnavailable)) throw e;
+      r = await propositionHorsDuReferentiel(db, pieceId, e);
     }
-    const r = await propositionDePiece(db, pieceId, dateSaisie);
-    return r.ok ? { ...r, empreinte: empreinteDe(r)! } : r;
+    const { rows } = await db.query<{ a_controler: boolean }>(
+      "select app.piece_non_controlee($1) as a_controler",
+      [pieceId],
+    );
+    const dite = rows[0]?.a_controler ? { ...r, aControler: true } : r;
+    return dite.ok ? { ...dite, empreinte: empreinteDe(dite)! } : dite;
   },
 
   /**
