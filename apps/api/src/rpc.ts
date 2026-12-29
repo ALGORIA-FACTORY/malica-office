@@ -36,12 +36,14 @@ import { integrations } from "./depots/integrations.ts";
 import { office } from "./depots/office.ts";
 import { parametrage } from "./depots/parametrage.ts";
 import { referentiel } from "./depots/referentiel.ts";
+import { refusMetier } from "./depots/refus-metier.ts";
 import { signalements } from "./depots/signalements.ts";
 import { stocks } from "./depots/stocks.ts";
 import { supervision } from "./depots/supervision.ts";
 import { tiers } from "./depots/tiers.ts";
 import { tour } from "./depots/tour.ts";
 import { gesteDe, noterLaPieceDuGeste } from "./observabilite/gestes.ts";
+import { detailTechnique, introuvableLisible, refusLisible } from "./refus.ts";
 import { noterLesAudits, traceCourante } from "./observabilite/trace.ts";
 
 /**
@@ -289,10 +291,44 @@ export async function executerRpc(
     await db.query("select set_config('malica.origine', 'serveur', true)");
   }
   await noterLaPiece(db, appel);
-  const resultat = await methode(db, ...appel.args);
+  const resultat =
+    origine === "client"
+      ? await conduirePourUnClient(methode, db, appel.args)
+      : await methode(db, ...appel.args);
   if (porteDeLaTour) await db.query("select set_config('malica.porte', '', true)");
   await releverLesAudits(db);
   return resultat;
+}
+
+/**
+ * L'appel d'un client. Un argument absent fait trébucher la méthode : c'est une demande mal remplie,
+ * pas une panne. On ne l'affirme que si elle l'explique : la méthode a lu dans le vide (`TypeError`)
+ * alors qu'un argument manque, ou le premier manque, celui dont tout dépend. Une méthode qui a ses
+ * arguments et trébuche quand même est une panne, et le reste. `cause` garde la première erreur pour
+ * le journal du serveur.
+ */
+async function conduirePourUnClient(
+  methode: (db: Requete, ...args: unknown[]) => Promise<unknown>,
+  db: Requete,
+  args: unknown[],
+): Promise<unknown> {
+  try {
+    return await methode(db, ...args);
+  } catch (erreur) {
+    // `length` compte la connexion, puis chaque argument que la méthode déclare sans défaut.
+    const absents = Array.from(
+      { length: Math.max(0, methode.length - 1) },
+      (_, i) => args[i] === undefined || args[i] === null,
+    );
+    const malRemplie = absents[0] || (erreur instanceof TypeError && absents.includes(true));
+    // Ce que la base ou un dépôt a déjà su dire garde sa réponse ; une erreur du moteur sans refus est une panne.
+    const dit =
+      detailTechnique(erreur).code_pg !== null ||
+      refusLisible(erreur) !== null ||
+      introuvableLisible(erreur) !== null;
+    if (!malRemplie || dit) throw erreur;
+    throw Object.assign(refusMetier("refus.saisie.mal_formee"), { cause: erreur });
+  }
 }
 
 /** La pièce d'un geste sensible, avant l'appel (`observabilite/gestes.ts`). Hors trace, rien. */
