@@ -13,6 +13,8 @@ export const frJugement = {
     "Le montant en lettres contredit le total en chiffres : {detail}. À vérifier.",
   "jugement.constat.lignes":
     "La somme des lignes lues ne fait pas le total HT : {detail}. À vérifier.",
+  "jugement.constat.lignes_non_lues":
+    "Aucune ligne d'article n'a été lue, pour un total HT de {detail}. À vérifier.",
   "jugement.constat.non_repris":
     "Montant imprimé sous le total, non repris dans l'écriture : {detail}. À vérifier.",
 

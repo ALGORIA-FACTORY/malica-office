@@ -2075,6 +2075,7 @@ export const en: Dict = {
   "cab.code.totalContredit": "Two printed totals disagree:",
   "cab.code.lettresContredites": "The amount in words disagrees with the total:",
   "cab.code.lignesEnEcart": "The lines read do not add up to the net total:",
+  "cab.code.lignesNonLues": "No item line was read, for a net total of:",
   "cab.code.montantNonRepris": "Amount below the total, not taken up:",
   "cab.code.autre": "Reading flag.",
   "cab.notif.kind.piece.demande": "Your client is asking for a document back",

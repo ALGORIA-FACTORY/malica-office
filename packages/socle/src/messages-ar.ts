@@ -2008,6 +2008,7 @@ export const ar: Dict = {
   "cab.code.totalContredit": "مجموعان مطبوعان متناقضان:",
   "cab.code.lettresContredites": "المبلغ بالأحرف يناقض المجموع:",
   "cab.code.lignesEnEcart": "مجموع الأسطر المقروءة لا يساوي المجموع دون الأداء:",
+  "cab.code.lignesNonLues": "لم يُقرأ أي سطر، والمجموع دون الأداء هو:",
   "cab.code.montantNonRepris": "مبلغ تحت المجموع لم يُؤخذ به:",
   "cab.code.autre": "تنبيه قراءة.",
   "cab.notif.kind.piece.demande": "حريفك يطلب استرجاع وثيقة",

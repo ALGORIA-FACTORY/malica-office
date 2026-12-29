@@ -2146,6 +2146,7 @@ export const fr = {
   "cab.code.totalContredit": "Deux totaux imprimés se contredisent :",
   "cab.code.lettresContredites": "Le montant en lettres contredit le total :",
   "cab.code.lignesEnEcart": "Les lignes lues ne font pas le total HT :",
+  "cab.code.lignesNonLues": "Aucune ligne d'article n'a été lue, pour un total HT de :",
   "cab.code.montantNonRepris": "Montant sous le total, non repris :",
   "cab.code.autre": "Signalement de lecture.",
   "cab.notif.kind.piece.demande": "Votre client demande le retour d'une pièce",
