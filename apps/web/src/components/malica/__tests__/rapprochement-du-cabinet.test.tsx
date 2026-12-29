@@ -252,4 +252,27 @@ describe("le rapprochement ne propose que sur des lectures complètes", () => {
       inscriptions: api.inscrire.mock.calls.length,
     }).toEqual({ alerte: true, inscriptions: 0 });
   });
+
+  it("des comptes bancaires qui ne se chargent pas se disent, sans proposer d'en ouvrir un", async () => {
+    api.comptes.mockImplementation(panne);
+    monter();
+    await lu();
+    await screen.findByRole("button", { name: "cab.banque.import" });
+    fireEvent.click(screen.getByRole("button", { name: "cab.banque.import" }));
+    fireEvent.click(await screen.findByRole("button", { name: "cab.banque.source.fichier" }));
+    expect({
+      alerte: screen.queryAllByRole("alert").length > 0,
+      dossierVide: screen.queryByText("cab.banque.noaccount") !== null,
+      ouverture: screen.queryByRole("button", { name: "cab.banque.newaccount.create" }) !== null,
+    }).toEqual({ alerte: true, dossierVide: false, ouverture: false });
+  });
+
+  it("des lignes qui ne se chargent pas ne font pas un relevé vide", async () => {
+    api.lignes.mockImplementation(panne);
+    api.livre.mockResolvedValue([]);
+    monter();
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    await lu();
+    expect(screen.queryByText("cab.banque.nolines")).toBeNull();
+  });
 });
