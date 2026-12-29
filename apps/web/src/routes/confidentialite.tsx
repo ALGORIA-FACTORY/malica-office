@@ -171,10 +171,7 @@ function Confidentialite() {
               </a>
               . Nous répondons sous trente jours.
             </p>
-            <p>
-              Vous pouvez retirer votre accord à tout moment. Si notre réponse ne vous satisfait
-              pas, vous pouvez saisir l'Instance nationale de protection des données personnelles.
-            </p>
+            <p>Vous pouvez retirer votre accord à tout moment.</p>
           </Section>
 
           <Section titre="En cas d'incident">
@@ -324,10 +321,7 @@ function Confidentialite() {
               </a>
               . نجيب خلال ثلاثين يومًا.
             </p>
-            <p>
-              يمكنك سحب موافقتك في أي وقت. إذا لم يُرضك جوابنا، يمكنك التوجه إلى الهيئة الوطنية
-              لحماية المعطيات الشخصية.
-            </p>
+            <p>يمكنك سحب موافقتك في أي وقت.</p>
           </Section>
 
           <Section titre="عند وقوع حادث">
@@ -482,11 +476,7 @@ function Confidentialite() {
               </a>
               . We reply within thirty days.
             </p>
-            <p>
-              You may withdraw your consent at any time. If our reply does not satisfy you, you may
-              refer the matter to the Tunisian data protection authority (Instance nationale de
-              protection des données personnelles).
-            </p>
+            <p>You may withdraw your consent at any time.</p>
           </Section>
 
           <Section titre="In the event of an incident">

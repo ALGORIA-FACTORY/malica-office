@@ -238,10 +238,9 @@ describe("la page dit à la personne ce qu'elle a le droit de savoir", () => {
     expect(francais()).toMatch(/photo est facultative/i);
   });
 
-  it("qu'elle peut retirer son accord, et à qui s'adresser si la réponse ne la satisfait pas", () => {
+  it("qu'elle peut retirer son accord", () => {
     const texte = francais();
     expect(texte).toMatch(/retirer votre accord/i);
-    expect(texte).toContain("Instance nationale de protection des données personnelles");
   });
 
   it("que des sous-traitants envoient les courriels et reçoivent les paiements en ligne", () => {
