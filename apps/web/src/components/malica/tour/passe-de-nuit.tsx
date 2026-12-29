@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
+import { ChampDHeure } from "@/components/malica/champ-d-heure";
 import { useI18n, type MessageKey } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 import type { PassageDeNuit } from "@malica/socle/ports/repositories";
@@ -164,21 +165,19 @@ export function LaPasseDeNuit() {
         </label>
         <label className={TEXTE}>
           {t("tour.nuit.debut")}
-          <input
-            type="time"
-            value={debut}
-            onChange={(e) => setDebut(e.target.value)}
-            aria-label={t("tour.nuit.debut")}
+          <ChampDHeure
+            etiquette={t("tour.nuit.debut")}
+            valeur={debut}
+            onChange={setDebut}
             className={`${CHAMP} mt-1 w-full`}
           />
         </label>
         <label className={TEXTE}>
           {t("tour.nuit.fin")}
-          <input
-            type="time"
-            value={fin}
-            onChange={(e) => setFin(e.target.value)}
-            aria-label={t("tour.nuit.fin")}
+          <ChampDHeure
+            etiquette={t("tour.nuit.fin")}
+            valeur={fin}
+            onChange={setFin}
             className={`${CHAMP} mt-1 w-full`}
           />
         </label>

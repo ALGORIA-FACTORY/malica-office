@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!--
         allowBackup à faux : la file hors ligne et le jeton long ne doivent pas
@@ -153,19 +154,21 @@
             android:resource="@string/asset_statements" />
 
         <!--
-            Les avis sur le téléphone (Firebase Cloud Messaging) : l'icône, la
-            couleur et le canal d'un avis reçu application fermée. Aucune
-            inscription chez Google avant que la personne touche « Activer ».
+            Les avis sur le téléphone (Firebase Cloud Messaging). Le service de
+            Malica remplace celui du greffon : lui seul pose le portrait de
+            Malica et le texte entier. Aucune inscription chez Google avant que
+            la personne touche « Activer ».
         -->
-        <meta-data
-            android:name="com.google.firebase.messaging.default_notification_icon"
-            android:resource="@drawable/ic_stat_malica" />
-        <meta-data
-            android:name="com.google.firebase.messaging.default_notification_color"
-            android:resource="@color/fond_coque_pme" />
-        <meta-data
-            android:name="com.google.firebase.messaging.default_notification_channel_id"
-            android:value="@string/canal_des_avis" />
+        <service
+            android:name="com.capacitorjs.plugins.pushnotifications.MessagingService"
+            tools:node="remove" />
+        <service
+            android:name=".AvisDeMalica"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
         <meta-data
             android:name="firebase_messaging_auto_init_enabled"
             android:value="false" />

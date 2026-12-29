@@ -62,3 +62,4 @@ runs:
           adb install -r android/app/build/outputs/apk/emulateur/recette/app-emulateur-recette.apk
           bash android/maestro-ci/poser-la-facture.sh
           bash android/maestro-ci/lancer-les-flux.sh
+          bash android/maestro-ci/lire-un-avis.sh

@@ -143,6 +143,9 @@
 .cabinet-workspace :is(button, a, input, select, textarea) {
   border-radius: 8px;
 }
+.cabinet-workspace button[role="switch"] {
+  border-radius: 999px;
+}
 .cabinet-workspace :is(input, select, textarea) {
   font-size: 14px;
 }
