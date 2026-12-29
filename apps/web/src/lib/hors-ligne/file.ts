@@ -352,6 +352,20 @@ export function estADeclencher(e: ElementDeFile, maintenant: number): boolean {
   return e.prochainEssaiLe === null || Date.parse(e.prochainEssaiLe) <= maintenant;
 }
 
+/**
+ * Dans combien de temps la file a de nouveau quelque chose à faire : l'heure du
+ * prochain essai le plus proche. `null` : aucun essai n'est programmé.
+ */
+export function prochainPassageDans(
+  elements: readonly ElementDeFile[],
+  maintenant: number,
+): number | null {
+  const heures = elements
+    .filter((e) => estAbandonne(e) || partiraSeul(e))
+    .flatMap((e) => (e.prochainEssaiLe === null ? [] : [Date.parse(e.prochainEssaiLe)]));
+  return heures.length === 0 ? null : Math.max(0, Math.min(...heures) - maintenant);
+}
+
 /** Où l'appareil en est d'un élément, l'application fermée. */
 export interface Avance {
   etat: "enregistree" | "deposee" | "lecture_demandee";

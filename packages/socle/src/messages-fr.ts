@@ -5043,6 +5043,12 @@ export const fr = {
     "{count} pièce attend sur cet appareil. Ouvrez l’application avec du réseau pour l’envoyer.",
   "pme.file.attend#other":
     "{count} pièces attendent sur cet appareil. Ouvrez l’application avec du réseau pour les envoyer.",
+  "pme.file.attend.enLigne":
+    "Envoi de {count} pièces en cours. Malica réessaie seule tant que l’application est ouverte.",
+  "pme.file.attend.enLigne#one":
+    "Envoi de {count} pièce en cours. Malica réessaie seule tant que l’application est ouverte.",
+  "pme.file.attend.enLigne#other":
+    "Envoi de {count} pièces en cours. Malica réessaie seule tant que l’application est ouverte.",
   "pme.file.attend.seul":
     "{count} pièces attendent le réseau. Elles partiront seules, même application fermée.",
   "pme.file.attend.seul#one":
