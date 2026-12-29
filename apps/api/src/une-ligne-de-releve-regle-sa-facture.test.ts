@@ -18,9 +18,20 @@ import {
   repartirSurFactures,
   type FactureOuverte,
 } from "@malica/socle/engines/banque/reglement-de-ligne";
-import type { PropositionDeReglement, ReglementAInscrire } from "@malica/socle/ports/repositories";
+import type {
+  BankBookLine,
+  BankStatementLine,
+  EcritureDeLigne,
+  FamilleBancaire,
+  PropositionDeReglement,
+  ReglementAInscrire,
+  SocleParams,
+} from "@malica/socle/ports/repositories";
 import { reconnaitreLaRetenueImprimee } from "@malica/socle/use-cases/retenue-au-reglement";
 
+// Ce que l'écran déduit des lectures du serveur : la même fonction, sur les vraies lectures.
+import { pairesProposees } from "../../web/src/lib/paires-proposees.ts";
+import { choixParCode, lignesARapprocher } from "../../web/src/lib/releve-a-rapprocher.ts";
 import { BASE_CONFIGUREE, monterUneSociete, type SocieteDEssai } from "./circuit-d-essai.ts";
 import { fermerLePool } from "./db.ts";
 
@@ -31,7 +42,7 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
   let compte: { id: string; accountCode: string };
 
   /** Une facture d'achat que la société envoie et que la comptabilité inscrit. */
-  const factureInscrite = async (millimes = 100_000) => {
+  const factureInscrite = async (millimes = 100_000, charge = "601") => {
     const piece = await s.deposer("amel", "entite");
     await s.lire("amel", piece);
     // Ce que l'analyse a tranché : le total, sans TVA.
@@ -48,7 +59,7 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
     await s.fait("amel", "collab.envoyer", piece);
     const total = (millimes / 1000).toFixed(3);
     await s.priseEnCharge(piece, [
-      { account_code: "601", libelle: "Achat", debit: total, credit: "0", tax_code: "EXO" },
+      { account_code: charge, libelle: "Achat", debit: total, credit: "0", tax_code: "EXO" },
       { account_code: "401", libelle: "Fournisseur", debit: "0", credit: total, tax_code: null },
     ]);
     return piece;
@@ -93,6 +104,54 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
       [ligneId],
     );
     return rows.map((x) => x.dit);
+  };
+
+  /** Inscrire l'écriture que le serveur propose pour une ligne, sous une nature ou la sienne. */
+  const inscrire = async (
+    ligneId: string,
+    nature: string | null = null,
+    geste: "inscrireLaLigne" | "corrigerLaLigne" = "inscrireLaLigne",
+  ) => {
+    const e = (await s.fait(
+      "expert",
+      "banque.ecritureDeLigne",
+      ligneId,
+      nature,
+    )) as EcritureDeLigne;
+    return (await s.fait("expert", `banque.${geste}`, {
+      ligneId: e.ligneId,
+      nature: e.nature!.code,
+      operation: null,
+      lignes: e.nature!.lignes,
+      retenir: false,
+    })) as string[];
+  };
+  /** Ce que l'écran du rapprochement montre pour chaque ligne d'octobre, et ses paires. */
+  const auRapprochement = async () => {
+    const mois = { from: "2026-10-01", to: "2026-10-31" };
+    const lire = (methode: string, ...args: unknown[]) => s.fait("expert", methode, ...args);
+    const lignes = (await lire("banque.lines", s.pme, compte.id)) as BankStatementLine[];
+    const livre = (await lire("banque.bookLines", {
+      tenantId: s.pme,
+      accountCode: compte.accountCode,
+      ...mois,
+    })) as BankBookLine[];
+    const params = (await lire("referentiel.socleParams", s.pack)) as SocleParams;
+    const paires = pairesProposees(lignes, livre, "TND", params)?.paires ?? [];
+    const familles = (await lire("banque.familles", "fr")) as FamilleBancaire[];
+    const vues = lignesARapprocher({
+      lignes,
+      paires,
+      factures: (await lire("banque.facturesOuvertes", s.pme)) as FactureOuverte[],
+      propositions: (await lire("banque.propositions", {
+        compteId: compte.id,
+        ...mois,
+      })) as EcritureDeLigne[],
+      motifs: choixParCode(familles, "motif"),
+      devise: "TND",
+      decimales: params.moneyDecimals,
+    });
+    return { paires, vueDe: (id: string) => vues.find((v) => v.ligne.id === id)! };
   };
 
   before(async () => {
@@ -367,6 +426,41 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
     await assert.rejects(
       s.fait("expert", "capture.annulerPaiement", declare, rows[0]!.id),
       /sans_ligne_de_releve/,
+    );
+  });
+
+  it("un loyer payé net attend sa facture ouverte : rien ne s'inscrit en charge d'un simple « Tout valider »", async () => {
+    const septembre = await ligneDuReleve(compte.id, "VIR LOYER SEPTEMBRE", "-1071.000");
+    const { nature } = (await s.fait(
+      "expert",
+      "banque.ecritureDeLigne",
+      septembre,
+      null,
+    )) as EcritureDeLigne;
+    const charge = nature!.lignes[0]!.account_code;
+    // Sans facture ouverte, le loyer s'inscrit directement en charge.
+    await inscrire(septembre);
+
+    const piece = await factureInscrite(1_190_000, charge);
+    assert.equal((await ouvertesDe([piece])).length, 1);
+    const id = await ligneDuReleve(compte.id, "VIR LOYER OCTOBRE", "-1071.000");
+    const vue = (await auRapprochement()).vueDe(id);
+    assert.equal(
+      vue.groupe,
+      "question",
+      `la facture de loyer est ouverte, et la ligne se valide en « ${vue.reponse?.type} »`,
+    );
+  });
+
+  it("deux factures du même montant : la ligne attend qu'on dise laquelle elle règle", async () => {
+    const pieces = [await factureInscrite(80_000, "606"), await factureInscrite(80_000, "606")];
+    assert.equal((await ouvertesDe(pieces)).length, 2);
+    const id = await ligneDuReleve(compte.id, "PRLV STEG", "-80.000");
+    const vue = (await auRapprochement()).vueDe(id);
+    assert.equal(
+      vue.groupe,
+      "question",
+      `deux factures sont ouvertes, et la ligne se valide en « ${vue.reponse?.type} »`,
     );
   });
 });
