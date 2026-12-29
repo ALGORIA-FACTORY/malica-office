@@ -298,6 +298,37 @@ async function ecritureVivante(
   return rows[0] ?? null;
 }
 
+/** L'écriture dit-elle déjà, ligne à ligne, ce que la comptabilité ressaisit ? */
+async function ditDejaLaMemeChose(
+  db: Requete,
+  ecritureId: string,
+  saisie: { journal: string; date: string; libelle: string; lignes: readonly LigneSaisie[] },
+): Promise<boolean> {
+  const { rows } = await db.query<{ identique: boolean }>(
+    `with inscrites as (
+       select row_number() over (order by l.ordinal) as rang, l.account_code,
+              coalesce(l.libelle, '') as libelle, l.debit::numeric as debit,
+              l.credit::numeric as credit, l.tax_code, c.motif
+         from ecriture_lignes_v l
+         left join app.tva_au_cout_des_ecritures(array[$1::uuid]) c
+           on c.ecriture_id = l.ecriture_id and c.ordinal = l.ordinal
+        where l.ecriture_id = $1),
+     saisies as (
+       select x.ordinality as rang, x.l ->> 'account_code' as account_code,
+              x.l ->> 'libelle' as libelle, (x.l ->> 'debit')::numeric as debit,
+              (x.l ->> 'credit')::numeric as credit, x.l ->> 'tax_code' as tax_code,
+              x.l ->> 'motif_tva' as motif
+         from jsonb_array_elements($5::jsonb) with ordinality as x (l, ordinality))
+     select exists (select 1 from ecritures_v e
+                     where e.id = $1 and e.journal = $2 and e.date_ecriture = $3::date
+                       and e.libelle = $4)
+            and not exists (table inscrites except table saisies)
+            and not exists (table saisies except table inscrites) as identique`,
+    [ecritureId, saisie.journal, saisie.date, saisie.libelle, JSON.stringify(saisie.lignes)],
+  );
+  return rows[0]!.identique;
+}
+
 async function lignesDe(db: Requete, ids: string[]): Promise<Map<string, Ligne[]>> {
   const { rows } = await db.query(
     `select ecriture_id, ordinal, account_code, libelle, debit, credit, tax_code,
@@ -1264,6 +1295,17 @@ export const office = {
     )
       throw refusMetier("refus.ecriture.taxe_sans_tva");
 
+    const nouvelle = {
+      journal: input.journal,
+      date: input.date,
+      libelle: input.libelle.trim(),
+      lignes: lignes.map(ligneNormalisee),
+    };
+    // La même saisie une seconde fois (un double clic, un renvoi du réseau) : la pièce est
+    // verrouillée depuis le début du geste, et l'écriture en vigueur la dit déjà.
+    if (vivante?.prise && !etaitEnRetour && (await ditDejaLaMemeChose(db, vivante.id, nouvelle)))
+      return vivante.id;
+
     if (vivante) {
       // La contre-passation porte le motif gouverné du forçage (référentiel).
       await db.query(
@@ -1285,13 +1327,10 @@ export const office = {
       if (avoir) await lierLAvoirASaFacture(db, input.pieceId, avoir);
     }
     const id = await office.propose(db, {
+      ...nouvelle,
       pieceId: input.pieceId,
-      journal: input.journal,
-      date: input.date,
-      libelle: input.libelle.trim(),
       packVersionId: contexte.pack,
       devise: contexte.devise,
-      lignes: lignes.map(ligneNormalisee),
     });
     await office.book(db, id);
     // Le fait qui dit « forcée » au journal du jour (`app.ecriture_prise_en_charge`).

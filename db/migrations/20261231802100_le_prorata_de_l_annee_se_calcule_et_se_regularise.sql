@@ -169,8 +169,7 @@ set search_path = ''
 as $$
   select exists (select 1 from schedule.proratas_de_l_annee x where x.ecriture_id = p_ecriture)
 $$;
-revoke all on function app.est_une_regularisation_du_prorata(uuid) from public, anon;
-grant execute on function app.est_une_regularisation_du_prorata(uuid) to authenticated;
+revoke all on function app.est_une_regularisation_du_prorata(uuid) from public, anon, authenticated;
 
 -- --- 3. Le calcul ----------------------------------------------------------------------------------
 
@@ -301,6 +300,11 @@ declare
   v_achats   jsonb;
   v_a_part   jsonb;
 begin
+  -- La même règle que le prorata confirmé : qui tient les livres de cette société.
+  if not (p_tenant in (select app.mes_dossiers_sans_cabinet())
+          or p_tenant in (select app.engaged_orgs())) then
+    raise exception 'refus.introuvable.dossier' using errcode = '42501';
+  end if;
   if jsonb_typeof(v_reponses) <> 'object' then
     raise exception 'refus.saisie.incomplete' using errcode = '22023';
   end if;
@@ -538,8 +542,13 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  v_pack uuid := app.pack_du_dossier(p_tenant, (p_calcul ->> 'regularisation')::date);
+  v_pack uuid;
 begin
+  if not (p_tenant in (select app.mes_dossiers_sans_cabinet())
+          or p_tenant in (select app.engaged_orgs())) then
+    return;
+  end if;
+  v_pack := app.pack_du_dossier(p_tenant, (p_calcul ->> 'regularisation')::date);
   return query
   with a as (
     select (x ->> 'biens')::boolean as biens, x ->> 'code' as code, sum((x ->> 'ecart')::numeric) as ecart

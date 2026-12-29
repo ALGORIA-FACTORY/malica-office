@@ -29,7 +29,7 @@ create function app.amende_pour_especes(p_tenant uuid, p_montant numeric, p_jour
 returns table (seuil numeric, taux numeric, minimum numeric, amende numeric, reference text)
 language sql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
   select p.seuil, p.taux, p.minimum,

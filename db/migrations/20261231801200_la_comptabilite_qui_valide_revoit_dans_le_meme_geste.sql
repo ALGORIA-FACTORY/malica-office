@@ -17,7 +17,8 @@ language sql stable security definer set search_path = '' as $$
   -- (`collab.reglages_cabinet.double_validation_au_dela`). NULL, ou aucun réglage, signifie
   -- jamais ; zéro couvre tout montant positif. Tous les mandats actifs comptent : un autre cabinet
   -- ne contourne pas le seuil d'un cabinet déjà engagé sur ce dossier.
-  select exists (
+  -- Qui ne lit pas ce dossier n'a pas de réponse : nulle, elle ne dispense jamais du second regard.
+  select case when app.chaine_ouverte(d.tenant_id, null) then exists (
     select 1
       from socle.ecritures x
       join identity.organizations o on o.id = x.tenant_id and o.validation_mode = 'mandate'
@@ -27,7 +28,8 @@ language sql stable security definer set search_path = '' as $$
        and r.double_validation_au_dela is not null
        and (select coalesce(sum(l.debit), 0)
               from socle.ecriture_lignes l where l.ecriture_id = x.id)
-           > r.double_validation_au_dela)
+           > r.double_validation_au_dela) end
+    from socle.ecritures d where d.id = p_ecriture
 $$;
 comment on function app.second_regard_requis(uuid) is
   'Le cabinet demande une seconde personne pour revoir cette écriture : son montant dépasse le '
@@ -108,7 +110,7 @@ begin
   end if;
 
   if new.review_outcome = 'valide' and new.reviewed_by = new.booked_by
-     and app.second_regard_requis(new.id) then
+     and app.second_regard_requis(new.id) is not false then
     raise exception 'chk_ecr_4eyes : le seuil du cabinet exige un superviseur distinct de celui qui a comptabilise'
       using errcode = 'check_violation';
   end if;

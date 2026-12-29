@@ -45,7 +45,7 @@ const API = process.env["MALICA_API_URL"] ?? "http://localhost:3000";
 const EMAIL = COMPTE_DEV.email;
 
 /**
- * Le jour du dépôt — le dernier jour du mois EN COURS.
+ * Le jour du dépôt : aujourd'hui, jamais un jour à venir, qu'aucune écriture n'accepte.
  *
  * Une date figée vieillit : le 1er septembre, un jeu d'essai daté d'août
  * ouvre sur des écrans vides — pas parce que le câblage est faux, mais parce
@@ -54,9 +54,7 @@ const EMAIL = COMPTE_DEV.email;
  */
 const AUJOURDHUI = new Date();
 const MOIS = AUJOURDHUI.toISOString().slice(0, 7);
-const LE_JOUR = new Date(Date.UTC(AUJOURDHUI.getUTCFullYear(), AUJOURDHUI.getUTCMonth() + 1, 0))
-  .toISOString()
-  .slice(0, 10);
+const LE_JOUR = AUJOURDHUI.toISOString().slice(0, 10);
 const MOTDEPASSE = COMPTE_DEV.motDePasse;
 
 let cookie = "";

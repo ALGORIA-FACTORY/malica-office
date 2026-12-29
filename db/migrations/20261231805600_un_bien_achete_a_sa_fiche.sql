@@ -58,7 +58,7 @@ AS $function$
       select x.code as famille_code
         from (select app.nature_du_fournisseur(p_piece, l.designation, true) as code
                where c.famille_code is null
-                 and (l.bien is not null or l.famille_code is not distinct from r.code)) x
+                 and (l.bien is not null or coalesce(l.famille_code, r.code) is not distinct from r.code)) x
        -- Au-dessus du seuil, la charge exige son motif à chaque fois : elle ne s'hérite pas.
        where not (coalesce((l.bien ->> 'auDessus')::boolean, false)
                   and exists (select 1 from ref.charge_familles f
@@ -198,7 +198,8 @@ revoke all on table immo.biens_de_l_achat from public, anon;
 grant select on table immo.biens_de_l_achat to authenticated;
 grant insert on table immo.biens_de_l_achat to portier;
 create policy biens_de_l_achat_sel on immo.biens_de_l_achat for select to authenticated
-  using (exists (select 1 from immo.assets a where a.id = asset_id));
+  using (exists (select 1 from immo.assets a
+                  where a.id = asset_id and a.tenant_id = biens_de_l_achat.tenant_id));
 create policy biens_de_l_achat_ins on immo.biens_de_l_achat for insert to authenticated
   with check (exists (select 1 from immo.assets a
                        where a.id = asset_id and a.tenant_id = biens_de_l_achat.tenant_id

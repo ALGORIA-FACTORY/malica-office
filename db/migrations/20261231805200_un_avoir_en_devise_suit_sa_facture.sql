@@ -196,8 +196,9 @@ as $function$
      and e.piece_id in (select app.versions_de_la_piece(app.facture_de_l_avoir(p_avoir)))
      and e.nature = 'piece' and app.ecriture_vivante(e.id)
 $function$;
-revoke all on function app.cours_de_la_facture_de_l_avoir(uuid) from public, anon;
-grant execute on function app.cours_de_la_facture_de_l_avoir(uuid) to authenticated;
+-- Seule la proposition d'écriture la demande : une session ne l'appelle pas d'elle-même.
+revoke all on function app.cours_de_la_facture_de_l_avoir(uuid) from public, anon, authenticated;
+grant execute on function app.cours_de_la_facture_de_l_avoir(uuid) to portier;
 
 -- --- 3. La dette en devise, avoirs compris ----------------------------------------------------------
 
@@ -353,8 +354,10 @@ AS $function$
              from identity.fiches_fiscales f
             cross join lateral generate_series(extract(year from d.inscrite_le)::integer,
                                                extract(year from p.paye_le)::integer) as an
-            cross join lateral (select app.cloture_de_l_exercice(p.tenant_id, an) as jour) c
-            where f.tenant_id = p.tenant_id and f.valid_to is null and f.cloture_exercice is not null
+            -- Sans clôture saisie, la fonction refuse : elle ne s'appelle donc que si la fiche la dit.
+            cross join lateral (select case when f.cloture_exercice is not null
+                                            then app.cloture_de_l_exercice(p.tenant_id, an) end as jour) c
+            where f.tenant_id = p.tenant_id and f.valid_to is null
               and c.jour >= d.inscrite_le and c.jour < p.paye_le
               and not exists (
                 select 1 from socle.reevaluations_de_change r

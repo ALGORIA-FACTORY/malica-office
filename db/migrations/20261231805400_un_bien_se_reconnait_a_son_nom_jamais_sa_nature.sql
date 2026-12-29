@@ -336,7 +336,7 @@ AS $function$
       select x.code as famille_code
         from (select app.nature_du_fournisseur(p_piece, l.designation, true) as code
                where c.famille_code is null
-                 and (l.bien is not null or l.famille_code is not distinct from r.code)) x
+                 and (l.bien is not null or coalesce(l.famille_code, r.code) is not distinct from r.code)) x
        -- Au-dessus du seuil, la charge exige son motif à chaque fois : elle ne s'hérite pas.
        where not (coalesce((l.bien ->> 'auDessus')::boolean, false)
                   and exists (select 1 from ref.charge_familles f
