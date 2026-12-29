@@ -36,6 +36,7 @@ import {
   type ReglagePaiement,
 } from "../paiement/prestataires.ts";
 import { adresseDeNotification } from "../paiement/notification-flouci.ts";
+import { refusMetier } from "./refus-metier.ts";
 import { idsDeSocietes } from "./societes.ts";
 
 /** Un paiement en ligne, tel que `facturation.paiements_en_ligne_v` le rend. */
@@ -116,7 +117,7 @@ async function chezLePrestataire<T>(code: string, appel: () => Promise<T>): Prom
   } catch (e) {
     const err = e as Error;
     console.error(`[paiement] ${code} : ${err.name} ${err.message}`);
-    throw new Error("refus.paiement.prestataire_indisponible");
+    throw refusMetier("refus.paiement.prestataire_indisponible");
   }
 }
 
@@ -1097,7 +1098,7 @@ export const facturation = {
     }
     // Une montée remplacée par un autre changement d'offre ne se paie plus :
     // la facture du mois facture les jours réellement passés (20261117110000).
-    if (p.etat === "remplace") throw new Error("refus.paiement.remplace");
+    if (p.etat === "remplace") throw refusMetier("refus.paiement.remplace");
 
     // Avant toute nouvelle commande, chaque lien encore ouvert est interrogé chez
     // le prestataire qui l'a créé : s'il est payé, on ne fait pas payer deux fois.
@@ -1105,7 +1106,7 @@ export const facturation = {
     if (constat.paye) return { ouvert: true, lien: null, paiement: constat.paye };
     // Un prestataire qui ne répond pas sur un lien ouvert : on ne crée pas une
     // seconde commande à l'aveugle — le client paierait peut-être deux fois.
-    if (constat.enPanne) throw new Error("refus.paiement.prestataire_indisponible");
+    if (constat.enPanne) throw refusMetier("refus.paiement.prestataire_indisponible");
     p = await lirePaiement(db, paiementId);
 
     const env = await prestataireOuvert(db);
@@ -1243,7 +1244,7 @@ export const facturation = {
     // tour en a ouvert un autre depuis.
     const constat = await constaterLesLiensOuverts(db, p);
     if (constat.paye) return constat.paye;
-    if (constat.enPanne) throw new Error("refus.paiement.prestataire_indisponible");
+    if (constat.enPanne) throw refusMetier("refus.paiement.prestataire_indisponible");
     return lirePaiement(db, paiementId);
   },
 
@@ -1296,7 +1297,7 @@ export const facturation = {
       await verrouiller(db, paiement_id);
       const constat = await constaterLesLiensOuverts(db, await lirePaiement(db, paiement_id));
       if (constat.paye) return { retiree: false };
-      if (constat.enPanne) throw new Error("refus.paiement.prestataire_indisponible");
+      if (constat.enPanne) throw refusMetier("refus.paiement.prestataire_indisponible");
     }
     await db.query(`select public.recharge_retirer($1)`, [rechargeId]);
     return { retiree: true };

@@ -1421,7 +1421,7 @@ export const capture = {
     pieceId: string,
     texte: string,
   ): Promise<{ pieceId: string; texte: string | null; ecriteLe: string | null }> {
-    if (typeof texte !== "string") throw new Error("refus.saisie.mal_formee");
+    if (typeof texte !== "string") throw refusMetier("refus.saisie.mal_formee");
     const { rows } = await db.query<{
       r: { pieceId: string; texte: string | null; ecriteLe: string | null };
     }>(`select public.piece_note_ecrire($1, $2) as r`, [pieceId, texte]);
