@@ -276,3 +276,58 @@ describe("le rapprochement ne propose que sur des lectures complètes", () => {
     expect(screen.queryByText("cab.banque.nolines")).toBeNull();
   });
 });
+
+describe("le relevé collé ne perd aucune ligne", () => {
+  /** Coller un relevé dans l'import, et rendre les lignes parties au serveur. */
+  const coller = async (texte: string) => {
+    monter();
+    await lu();
+    await screen.findAllByText("PRLV LOYER");
+    fireEvent.click(screen.getByRole("button", { name: "cab.banque.import" }));
+    fireEvent.click(await screen.findByRole("button", { name: "cab.banque.source.fichier" }));
+    fireEvent.change(await screen.findByRole("textbox"), { target: { value: texte } });
+    fireEvent.click(screen.getByRole("button", { name: "cab.banque.importrun" }));
+    await waitFor(() =>
+      expect(
+        api.importer.mock.calls.length +
+          screen.queryAllByText(/^cab\.banque\.imported/u).length +
+          screen.queryAllByRole("alert").length,
+      ).toBeGreaterThan(0),
+    );
+    await new Promise((r) => setTimeout(r, 0));
+    return api.importer.mock.calls.flatMap(
+      ([p]) => (p as { lines: Array<{ at: string; label: string; montant: string }> }).lines,
+    );
+  };
+
+  it("chaque ligne part juste, ou reste à l'écran", async () => {
+    const attendues = [
+      ["2026-12-01", "OPERATION UN", "-10.000"],
+      ["2026-12-03", "OPERATION DEUX", "-20.000"],
+      ["2026-12-04", "OPERATION TROIS", "-1200.000"],
+      ["2026-12-05", "OPERATION QUATRE", "40.000"],
+    ];
+    const parties = await coller(
+      [
+        "2026-12-01;OPERATION UN;-10,000",
+        "03/12/2026;OPERATION DEUX;-20,000",
+        "2026-12-04;OPERATION TROIS;-1.200,000",
+        "2026-12-05;OPERATION QUATRE;40.000",
+        "sans date;OPERATION CINQ;50,000",
+      ].join("\n"),
+    );
+    const vu = [
+      document.body.textContent,
+      ...screen.queryAllByRole<HTMLTextAreaElement>("textbox").map((x) => x.value),
+    ].join("\n");
+    const perdues = ["UN", "DEUX", "TROIS", "QUATRE", "CINQ"]
+      .map((n) => `OPERATION ${n}`)
+      .filter((l) => !parties.some((p) => p.label === l) && !vu.includes(l));
+    expect(perdues).toEqual([]);
+    // Une ligne partie porte la date et le montant que le relevé dit.
+    for (const p of parties)
+      expect([p.at, p.label, Number(p.montant).toFixed(3)]).toEqual(
+        attendues.find(([, label]) => label === p.label),
+      );
+  });
+});
