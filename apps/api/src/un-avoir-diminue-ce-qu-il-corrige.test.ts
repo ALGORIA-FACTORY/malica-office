@@ -7,7 +7,6 @@
  *     --test src/un-avoir-diminue-ce-qu-il-corrige.test.ts
  */
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 
 import type {
@@ -18,14 +17,17 @@ import type {
 } from "@malica/socle/ports/repositories";
 import { sommeDecimale } from "@malica/socle/somme-decimale";
 
-import { sousIdentiteDuServeur } from "./db.ts";
-import { AVANT, BASE_CONFIGUREE, ouvrirLesDossiersATva } from "./dossier-a-tva-d-essai.ts";
-import { matriculeDEssai } from "./matricule-d-essai.ts";
-import { executerRpc } from "./rpc.ts";
-import { lecture as lectureDEssai } from "./scan/lecture-d-essai.ts";
+import {
+  AVANT,
+  BASE_CONFIGUREE,
+  type Montants,
+  ouvrirLesDossiersATva,
+} from "./dossier-a-tva-d-essai.ts";
 
 type Sens = "facture_achat" | "facture_vente";
-type Montants = readonly [ht: string, tva: string, ttc: string];
+type Lue = Parameters<
+  Awaited<ReturnType<Awaited<ReturnType<typeof ouvrirLesDossiersATva>>["monter"]>>["lue"]
+>[0];
 type Reglement = Extract<PropositionDeReglement, { ok: true }>;
 
 const TOTAL: Montants = ["1000.000", "190.000", "1190.000"];
@@ -46,114 +48,14 @@ describe("un avoir diminue ce qu'il corrige", { skip: !BASE_CONFIGUREE }, () => 
   const monter = async () => {
     const s = await essais.monter();
     const { admin, packId, rpc } = essais;
-    const { rows } = await admin.query<{ mf: string; nom: string }>(
-      `select legal_id as mf, name as nom from identity.organizations where id = $1`,
-      [s.pme],
-    );
-    const { mf, nom } = rows[0]!;
     const cabinet = <T>(methode: string, ...args: unknown[]) =>
       rpc(s.expert, methode, ...args) as Promise<T>;
     const societe = <T>(methode: string, ...args: unknown[]) =>
       rpc(s.dirigeant, methode, ...args) as Promise<T>;
 
-    /** Une pièce lue avec un article chiffré, jugée, transmise ; `titre` en fait un avoir. */
-    const lue = async (o: {
-      sens?: Sens;
-      numero: string;
-      titre?: string;
-      corrige?: string;
-      devise?: string;
-      montants?: Montants;
-      le?: string;
-    }) => {
-      const sens = o.sens ?? "facture_achat";
-      const [ht, tva, ttc] = o.montants ?? TOTAL;
-      /** « 1 190,000 » : les milliers et le reste, en deux jetons. */
-      const imprime = (m: string): [string, string] => [
-        m.slice(0, m.indexOf(".") - 3),
-        m.slice(m.indexOf(".") - 3).replace(".", ","),
-      ];
-      const l = lectureDEssai({
-        numero: o.numero,
-        ...(o.titre ? { titre: o.titre } : {}),
-        ...(sens === "facture_achat" ? { clientMf: mf } : {}),
-        ht: imprime(ht),
-        tva: tva.replace(".", ","),
-        ttc: imprime(ttc),
-      });
-      const client = matriculeDEssai("B", "M");
-      const le = o.le ?? AVANT.le;
-      const jour = le.split("-").reverse().join("/");
-      const remplaces: Record<number, string> = {
-        5: jour,
-        ...(sens === "facture_vente" ? { 3: mf, 6: client } : {}),
-      };
-      const articles = [
-        {
-          designation: sens === "facture_achat" ? "Matière première" : "Prestation de maintenance",
-          quantity: null,
-          unit_price_ht: null,
-          unit_price_ttc: null,
-          total_ht: ht,
-          tax_code: "TVA19",
-        },
-      ];
-      const extract = {
-        ...l.extract,
-        currency: o.devise ?? "TND",
-        document_date: le,
-        document_kind: sens,
-        ...(sens === "facture_vente" ? { issuer: nom } : {}),
-        lines: [{ label: "Ligne", tax_code: "TVA19", base_ht: ht, vat_amount: tva, ttc }],
-        other_charges: [],
-        totals: { base_ht: ht, vat: tva, ttc },
-        references: {
-          ...l.extract.references,
-          ...(sens === "facture_vente"
-            ? { matricule_fiscal: mf, matricule_fiscal_client: client }
-            : {}),
-          ...(o.corrige ? { facture_d_origine: o.corrige } : {}),
-        },
-        articles,
-      };
-      const { id } = await societe<{ id: string }>("capture.enregistrer", {
-        tenantId: s.pme,
-        source: "pdf",
-        vis: "entite",
-        idempotencyKey: randomUUID(),
-        contentType: "application/pdf",
-        pageCount: 1,
-      });
-      await sousIdentiteDuServeur(s.dirigeant.id, (db) =>
-        executerRpc(
-          db,
-          {
-            depot: "capture",
-            methode: "persisterLecture",
-            args: [
-              {
-                pieceId: id,
-                packId,
-                tokens: l.tokens.map((t) => ({ ...t, text: remplaces[t.ordinal] ?? t.text })),
-                contract: "extract.v1",
-                extract,
-                citations: l.citations,
-                flags: [],
-                articles,
-                documentKind: sens,
-                documentDate: le,
-                mode: "pdf-text",
-                confianceParChamp: { "totals.ttc": 0.95 },
-              },
-            ],
-          },
-          "serveur",
-        ),
-      );
-      await societe("capture.analyser", id);
-      await societe("collab.setPieceVis", id, "partage");
-      return id;
-    };
+    /** Une pièce d'un article, au total d'essai sauf mention contraire. */
+    const lue = ({ montants = TOTAL, ...o }: Partial<Lue> & { numero: string }) =>
+      s.lue({ montants, ...o });
     const valider = async (id: string) => {
       const p = await cabinet<PropositionDePiece & { empreinte?: string }>(
         "office.propositionDePiece",

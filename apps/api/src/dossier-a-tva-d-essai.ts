@@ -3,6 +3,7 @@
  * transmises, réglées et inscrites par les vraies portes, sous l'identité de chacun.
  */
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 
 import type { PropositionDePiece } from "@malica/socle/ports/repositories";
 import pg from "pg";
@@ -22,6 +23,9 @@ export const BASE_CONFIGUREE = Boolean(
 export const FACTURE = moisDEssai(0);
 export const AVANT = { ...moisDEssai(-1), le: `${moisDEssai(-1).du.slice(0, 8)}20` };
 
+type Sens = "facture_achat" | "facture_vente";
+/** Les montants d'une pièce chiffrée, en écriture décimale. */
+export type Montants = readonly [ht: string, tva: string, ttc: string];
 type Transmis = Array<{ pieceId: string; imputeeLe: string }>;
 type Inscrits = Array<{ pieceId: string }>;
 
@@ -71,9 +75,55 @@ export async function ouvrirLesDossiersATva(sujet: string) {
     const [propose] = await sousIdentite(dirigeant.id, (db) => identite.mandatsProposes(db, pme));
     await sousIdentite(dirigeant.id, (db) => identite.repondreAuMandat(db, propose!.id, true));
 
+    type Lecture = ReturnType<typeof lectureDEssai>;
+    /** La lecture posée sous l'identité du dirigeant, jugée, puis partagée avec la comptabilité. */
+    const deposer = async (
+      sens: Sens,
+      citations: Lecture["citations"],
+      tokens: Lecture["tokens"],
+      extract: Record<string, unknown> & { document_date: string | null; articles: unknown[] },
+    ) => {
+      const { id } = (await rpc(dirigeant, "capture.enregistrer", {
+        tenantId: pme,
+        source: "pdf",
+        vis: "entite",
+        idempotencyKey: randomUUID(),
+        contentType: "application/pdf",
+        pageCount: 1,
+      })) as { id: string };
+      await sousIdentiteDuServeur(dirigeant.id, (db) =>
+        executerRpc(
+          db,
+          {
+            depot: "capture",
+            methode: "persisterLecture",
+            args: [
+              {
+                pieceId: id,
+                packId,
+                tokens,
+                contract: "extract.v1",
+                extract,
+                citations,
+                flags: [],
+                articles: extract.articles,
+                documentKind: sens,
+                documentDate: extract.document_date,
+                mode: "pdf-text",
+                confianceParChamp: { "totals.ttc": 0.95 },
+              },
+            ],
+          },
+          "serveur",
+        ),
+      );
+      await rpc(dirigeant, "capture.analyser", id);
+      await rpc(dirigeant, "collab.setPieceVis", id, "partage");
+      return id;
+    };
     /** Une pièce lue (TTC 1 470,126), jugée, transmise au cabinet. */
     const piece = async (
-      sens: "facture_achat" | "facture_vente",
+      sens: Sens,
       designation: string,
       jour?: string,
       /** Le titre imprimé, quand la pièce n'est pas une facture (« AVOIR »). */
@@ -118,43 +168,79 @@ export async function ouvrirLesDossiersATva(sujet: string) {
           },
         ],
       };
-      const { id } = (await rpc(dirigeant, "capture.enregistrer", {
-        tenantId: pme,
-        source: "pdf",
-        vis: "entite",
-        idempotencyKey: `${m}-${extract.references.numero}`,
-        contentType: "application/pdf",
-        pageCount: 1,
-      })) as { id: string };
-      await sousIdentiteDuServeur(dirigeant.id, (db) =>
-        executerRpc(
-          db,
-          {
-            depot: "capture",
-            methode: "persisterLecture",
-            args: [
-              {
-                pieceId: id,
-                packId,
-                tokens: jetons,
-                contract: "extract.v1",
-                extract,
-                citations: l.citations,
-                flags: [],
-                articles: extract.articles,
-                documentKind: sens,
-                documentDate: extract.document_date,
-                mode: "pdf-text",
-                confianceParChamp: { "totals.ttc": 0.95 },
-              },
-            ],
+      return deposer(sens, l.citations, jetons, extract);
+    };
+    /**
+     * Une pièce chiffrée, imprimée comme elle est lue : un taux, un article par ligne (le total de
+     * la pièce à défaut). `titre` en fait un avoir.
+     */
+    const lue = async (o: {
+      sens?: Sens;
+      numero: string;
+      titre?: string;
+      corrige?: string;
+      devise?: string;
+      montants: Montants;
+      le?: string;
+      articles?: Array<{ designation: string; quantite?: string; prix?: string; total: string }>;
+    }) => {
+      const sens = o.sens ?? "facture_achat";
+      const [ht, tva, ttc] = o.montants;
+      /** « 1 190,000 » : les milliers et le reste, en deux jetons. */
+      const imprime = (montant: string): [string, string] => [
+        montant.slice(0, montant.indexOf(".") - 3),
+        montant.slice(montant.indexOf(".") - 3).replace(".", ","),
+      ];
+      const l = lectureDEssai({
+        numero: o.numero,
+        ...(o.titre ? { titre: o.titre } : {}),
+        ...(sens === "facture_achat" ? { clientMf: mf } : {}),
+        ht: imprime(ht),
+        tva: tva.replace(".", ","),
+        ttc: imprime(ttc),
+      });
+      const client = matriculeDEssai("B", "M");
+      const le = o.le ?? AVANT.le;
+      const remplaces: Record<number, string> = {
+        5: le.split("-").reverse().join("/"),
+        ...(sens === "facture_vente" ? { 3: mf, 6: client } : {}),
+      };
+      const articles = o.articles ?? [
+        {
+          designation: sens === "facture_achat" ? "Matière première" : "Prestation de maintenance",
+          total: ht,
+        },
+      ];
+      return deposer(
+        sens,
+        l.citations,
+        l.tokens.map((t) => ({ ...t, text: remplaces[t.ordinal] ?? t.text })),
+        {
+          ...l.extract,
+          currency: o.devise ?? l.extract.currency,
+          document_date: le,
+          document_kind: sens,
+          ...(sens === "facture_vente" ? { issuer: nomDuDossier } : {}),
+          lines: [{ label: "Ligne", tax_code: "TVA19", base_ht: ht, vat_amount: tva, ttc }],
+          other_charges: [],
+          totals: { base_ht: ht, vat: tva, ttc },
+          references: {
+            ...l.extract.references,
+            ...(sens === "facture_vente"
+              ? { matricule_fiscal: mf, matricule_fiscal_client: client }
+              : {}),
+            ...(o.corrige ? { facture_d_origine: o.corrige } : {}),
           },
-          "serveur",
-        ),
+          articles: articles.map((a) => ({
+            designation: a.designation,
+            quantity: a.quantite ?? null,
+            unit_price_ht: a.prix ?? null,
+            unit_price_ttc: null,
+            total_ht: a.total,
+            tax_code: "TVA19",
+          })),
+        },
       );
-      await rpc(dirigeant, "capture.analyser", id);
-      await rpc(dirigeant, "collab.setPieceVis", id, "partage");
-      return id;
     };
     /** Un règlement, daté ; sans montant, ce qui reste dû. */
     const regler = (pieceId: string, montantMineur: number | null, payeLe = AVANT.le) =>
@@ -205,6 +291,8 @@ export async function ouvrirLesDossiersATva(sujet: string) {
       dirigeant,
       expert,
       piece,
+      lue,
+      proposition,
       regler,
       transmis,
       inscrits,

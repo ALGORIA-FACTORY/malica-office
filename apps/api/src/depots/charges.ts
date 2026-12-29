@@ -196,24 +196,33 @@ export const charges = {
     pieceId: string,
     ordinal: number,
     famille: string | null,
-    options: { libre?: string; pourLeFournisseur?: boolean } = {},
+    options: { libre?: string; pourLeFournisseur?: boolean; motif?: string } = {},
   ) {
     const { rows } = await db.query<{ id: string }>(
-      "select public.charge_classer($1, $2, $3, $4, $5) as id",
-      [pieceId, ordinal, famille, options?.libre ?? null, options?.pourLeFournisseur === true],
+      "select public.charge_classer($1, $2, $3, $4, $5, $6) as id",
+      [
+        pieceId,
+        ordinal,
+        famille,
+        options?.libre ?? null,
+        options?.pourLeFournisseur === true,
+        options?.motif ?? null,
+      ],
     );
     return { id: rows[0]!.id };
   },
 
   /**
    * La nature de chaque ligne d'un achat (24 décembre 2026) : ce qui est retenu, d'où cela vient,
-   * et trois propositions au plus quand personne ne sait. Tout vient de la base, daté de la
+   * et trois propositions au plus quand personne ne sait (quatre pour un bien). Tout vient de la base, daté de la
    * pièce : ni liste ni compte écrits ici (R4).
    */
   async naturesDeLAchat(db: Requete, pieceId: string, locale = "fr"): Promise<NaturesDeLAchat> {
     const { rows: lignes } = await db.query<NatureDUneLigne>(
       `select n.ordinal::int as ordinal, n.designation, n.famille_code as famille, n.source,
               n.origine, n.nature_libre as libre, n.pour_le_fournisseur as "pourLeFournisseur",
+              n.motif, case when n.bien is not null then jsonb_build_object(
+                'auDessus', coalesce((n.bien ->> 'auDessus')::boolean, false)) end as bien,
               case when n.source = 'repli' or n.nature_libre is not null then coalesce(
                 (select jsonb_agg(jsonb_build_object('famille', p.famille_code, 'raison', p.raison)
                                   order by p.rang)
@@ -226,7 +235,8 @@ export const charges = {
     if (lignes.length === 0 || lignes[0]!.famille === null)
       throw Object.assign(new Error("refus.introuvable.piece"), { code: "42501" });
     const { rows: natures } = await db.query<NaturesDeLAchat["natures"][number]>(
-      `select f.code, coalesce(d.value, fr.value, f.label) as libelle, f.main_account as compte
+      `select f.code, coalesce(d.value, fr.value, f.label) as libelle, f.main_account as compte,
+              coalesce(f.nature_d_un_bien = 'charge', false) as "bienEnCharge"
          from ref_charge_familles_v f
          cross join (select app.jour_de_la_nature($1) as jour) j
          left join ref_labels_v d on d.ns = 'charge_famille' and d.key = f.code and d.locale = $2

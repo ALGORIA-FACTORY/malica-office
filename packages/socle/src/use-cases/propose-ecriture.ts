@@ -200,6 +200,13 @@ export function buildProposal(params: {
    */
   conversion?: { vers: CurrencyDef; cours: CoursAApplique; ecart: string };
   /**
+   * Des lignes inscrivent un bien à l'actif : leurs comptes, la TVA déductible sur immobilisations
+   * et le fournisseur d'immobilisations (les rôles du plan). La TVA d'une facture mêlée se partage
+   * au prorata des bases ; son fournisseur, lui, reste unique : celui des immobilisations quand
+   * tout l'est.
+   */
+  immobilisation?: { comptes: readonly string[]; compteTva: string; compteTiers: string } | null;
+  /**
    * Le compte de chaque ligne, par nature de ce qu'une vente vend (réglage
    * `ventes.compte`, 1er novembre 2026) ou de ce qu'un achat achète (familles
    * de charges, 5 novembre 2026) : `computePivot` la pose. Une
@@ -439,14 +446,42 @@ export function buildProposal(params: {
       );
     });
   };
-  const lignesDuPivot = tvaVersLaCharge(
-    droitsSurLesCharges(pivot.lines, decimalesDuPivot),
-    decimalesDuPivot,
-  );
-  const lignesDOrigine =
-    converti && origine
-      ? tvaVersLaCharge(droitsSurLesCharges(origine.lines, decimals), decimals)
-      : null;
+  /** Un bien inscrit à l'actif : sa TVA et son fournisseur ont leurs comptes. */
+  const surLesImmobilisations = (lignes: readonly LigneMotivee[], n: number): LigneMotivee[] => {
+    const immo = params.immobilisation;
+    if (!immo || extract.document_kind !== "facture_achat") return [...lignes];
+    const actifs = new Set(immo.comptes);
+    const estUneTva = (l: LigneMotivee) => comptesDeTva.has(l.account_code) && D(l.debit).gt(0);
+    const bases = lignes.filter((l) => D(l.debit).gt(0) && !estUneTva(l));
+    if (!bases.some((l) => actifs.has(l.account_code))) return [...lignes];
+    const toutImmobilise = bases.every((l) => actifs.has(l.account_code) || !l.tax_code);
+    return lignes.flatMap((l) => {
+      if (l.account_code === mapping.counterpartyAccount && D(l.credit).gt(0))
+        return [toutImmobilise ? { ...l, account_code: immo.compteTiers } : l];
+      if (!estUneTva(l)) return [l];
+      // Une base sans ventilation ne porte pas son code : l'achat n'a alors qu'un compte.
+      const siennes = bases.some((b) => b.tax_code)
+        ? bases.filter((b) => b.tax_code === l.tax_code)
+        : bases;
+      const desActifs = siennes.filter((b) => actifs.has(b.account_code));
+      if (desActifs.length === 0) return [l];
+      if (desActifs.length === siennes.length) return [{ ...l, account_code: immo.compteTva }];
+      const somme = (ls: readonly LigneMotivee[]) => ls.reduce((t, b) => t.plus(D(b.debit)), D(0));
+      const [part, reste] = repartir(
+        l.debit,
+        [somme(desActifs), somme(siennes).minus(somme(desActifs))].map((x) => toFixedStr(x, n)),
+        n,
+      );
+      return [
+        { ...l, account_code: immo.compteTva, debit: toFixedStr(part!, n) },
+        { ...l, debit: toFixedStr(reste!, n) },
+      ];
+    });
+  };
+  const composer = (lignes: readonly JournalLineV1[], n: number) =>
+    surLesImmobilisations(tvaVersLaCharge(droitsSurLesCharges(lignes, n), n), n);
+  const lignesDuPivot = composer(pivot.lines, decimalesDuPivot);
+  const lignesDOrigine = converti && origine ? composer(origine.lines, decimals) : null;
   /** Le montant d'une ligne, du côté qui le porte ; null pour une ligne nulle. */
   const montantDe = (l: JournalLineV1 | undefined) =>
     !l ? null : !D(l.debit).isZero() ? l.debit : !D(l.credit).isZero() ? l.credit : null;

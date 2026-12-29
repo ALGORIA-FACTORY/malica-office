@@ -172,9 +172,10 @@ async function comptesDesArticlesDAchat(
     `select p.id as piece_id, n.ordinal::int as ordinal, n.designation, n.total_ht::text as total_ht,
             case
               when not coalesce(f.is_fallback, true) and f.main_account is not null
-               and left(f.main_account, 1) = left(m.main_account, 1)
+               and (f.bien is not null or left(f.main_account, 1) = left(m.main_account, 1))
               then f.main_account
-            end as compte
+            end as compte,
+            f.bien is not null as "aLActif"
        from unnest($1::uuid[]) as p (id)
        cross join lateral public.natures_de_l_achat(p.id) n
        left join ref_charge_familles_v f
@@ -189,6 +190,21 @@ async function comptesDesArticlesDAchat(
   );
   for (const { piece_id, ...article } of rows) parPiece.get(piece_id)!.push(article);
   return parPiece;
+}
+
+/**
+ * Les comptes d'un achat inscrit à l'actif : sa TVA déductible et son fournisseur, par leurs rôles
+ * au plan du dossier. Un rôle sans compte est une liaison à poser, jamais le compte d'une charge.
+ */
+async function lireLesComptesDeLActif(db: Requete, dossier: string, pack: string) {
+  const [TVA, TIERS] = ["TVA_DEDUCTIBLE_IMMOBILISATIONS", "FOURNISSEUR_IMMOBILISATIONS"] as const;
+  const comptes = await comptesDesRoles(db, dossier, [TVA, TIERS], pack);
+  const compte = (role: string) => {
+    const c = comptes.get(role);
+    if (!c) throw new LiaisonObligatoire(role);
+    return c;
+  };
+  return { compteTva: compte(TVA), compteTiers: compte(TIERS) };
 }
 
 /** Les articles d'un achat qui portent une désignation, et le compte qui vaut pour toute la pièce. */
@@ -227,6 +243,8 @@ interface ArticleDAchat {
   designation: string | null;
   total_ht: string | null;
   compte: string | null;
+  /** Un bien inscrit à l'actif : son compte est une immobilisation. */
+  aLActif: boolean;
 }
 
 /**
@@ -627,6 +645,8 @@ export interface ReferentielDeLaProposition {
    * sans base) : le compte du paramétrage reste alors, sans réserve.
    */
   comptesDesAchats: ReadonlyArray<ArticleDAchat> | null;
+  /** Les rôles d'un achat à l'actif ; nul quand aucun article ne l'est, ou sans liaison au plan. */
+  comptesDeLActif: { compteTva: string; compteTiers: string } | null;
   tvaNonDeductible: boolean;
   /**
    * Ce que le référentiel dit d'une TVA payée et non déduite : son code, le libellé de sa ligne,
@@ -1217,6 +1237,12 @@ export function composerLaProposition(
       compteDeNature: compteDesAchats,
       tvaNonDeductible: r.tvaNonDeductible,
       droitsAuCout: r.droitsAuCout,
+      immobilisation: r.comptesDeLActif && {
+        ...r.comptesDeLActif,
+        comptes: (r.comptesDesAchats ?? []).flatMap((a) =>
+          a.aLActif && a.compte ? [a.compte] : [],
+        ),
+      },
       currency: devise,
       ...(change?.ok ? { conversion: change.conversion } : {}),
       ...(ventes ? { ventilationDesBases: ventes.ventilation } : {}),
@@ -1848,9 +1874,12 @@ async function lireLeChangeDeLAvoir(
   } as const;
   const [comptes, { rows: noms }] = await Promise.all([
     comptesDesRoles(db, p.dossier, [...ROLES, ...Object.values(AUTRES)], p.pack),
-    db.query<{ code: string; libelle: string }>(
-      `select code, libelle from ref.account_roles where code = any ($1)`,
-      [ROLES],
+    db.query<{ code: string; libelle: string; perimetre: string | null }>(
+      `select r.code, r.libelle, b.perimetre
+         from ref.account_roles r
+         left join ref.role_bindings b on b.role_code = r.code and b.pack_version_id = $2
+        where r.code = any ($1)`,
+      [ROLES, p.pack],
     ),
   ]);
   const compte = (role: string) => {
@@ -1862,7 +1891,11 @@ async function lireLeChangeDeLAvoir(
     compte: compte(role),
     libelle: noms.find((n) => n.code === role)?.libelle ?? role,
   });
-  const immobilisation = faits.compteTiers.startsWith(compte("FOURNISSEUR_IMMOBILISATIONS"));
+  // Le compte du plan, ou tout sous-compte du même fournisseur d'immobilisations.
+  const immobilisation = [
+    compte("FOURNISSEUR_IMMOBILISATIONS"),
+    noms.find((n) => n.code === "FOURNISSEUR_IMMOBILISATIONS")?.perimetre,
+  ].some((prefixe) => prefixe && faits.compteTiers.startsWith(prefixe));
   return {
     faits,
     facture: { taux, id: cours, date },
@@ -2098,6 +2131,11 @@ async function proposerDepuisLeJugement(
       : null;
 
   const regimeDeTva = await lireLeRegimeDeTva(db, ligne.tenant_id);
+  const comptesDesAchats = (await comptesDesArticlesDAchat(db, [pieceId])).get(pieceId)!;
+  const comptesDeLActif = comptesDesAchats.some((a) => a.aLActif)
+    ? await lireLesComptesDeLActif(db, ligne.tenant_id, pack)
+    : null;
+
   const proposee = composerLaProposition(jugement, {
     packVersionId: pack,
     deviseDuDossier: ligne.devise_du_dossier,
@@ -2117,7 +2155,8 @@ async function proposerDepuisLeJugement(
     fiscalCharges: tousLesDroits.filter((c): c is typeof c & SensConnu =>
       sensConnu(c.documentKind),
     ),
-    comptesDesAchats: (await comptesDesArticlesDAchat(db, [pieceId])).get(pieceId)!,
+    comptesDesAchats,
+    comptesDeLActif,
     // Le régime de TVA du dossier, tel que sa fiche fiscale en vigueur le dit :
     // un non-assujetti ne déduit pas la TVA qu'il paie (ANO-LIVE-001).
     tvaNonDeductible: regimeDeTva.nonAssujetti,

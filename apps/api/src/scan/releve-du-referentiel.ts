@@ -20,6 +20,7 @@ import { lireLesReglesDeLecture } from "../malica/lecture/regles-de-lecture.ts";
 import {
   lireLesBiensImmobilisables,
   lireLesExclusionsDeDeduction,
+  lireLesMotsDeService,
   lireLesTitres,
   lireParametres,
 } from "./analyse.ts";
@@ -111,6 +112,7 @@ export async function releverLeReferentiel(db: Requete, juridiction: string) {
     // Les intitulés imprimés d'un document, que la mention du taux nul qualifie.
     titresDePiece: await lireLesTitresDePiece(db),
     biensImmobilisables: await lireLesBiensImmobilisables(db, pack.id, JOUR_DU_RELEVE),
+    motsDeService: await lireLesMotsDeService(db, pack.id, JOUR_DU_RELEVE),
     exclusionsDeDeduction: await lireLesExclusionsDeDeduction(db, pack.id, JOUR_DU_RELEVE),
     // Les natures d'un article vendu et leurs motifs ; leur compte, celui du pack.
     naturesDeVente: await lireLesNaturesDeVente(db, pack.id, JOUR_DU_RELEVE, null),

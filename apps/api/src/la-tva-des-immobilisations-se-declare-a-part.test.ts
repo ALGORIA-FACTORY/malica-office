@@ -368,7 +368,7 @@ describe("la TVA des immobilisations se déclare à part", { skip: !BASE_CONFIGU
     const id = await proposee((e) => ({
       ...e,
       articles: [
-        { designation: `${MOT} serveur`, quantity: "1", tax_code: "TVA19" },
+        { designation: `${MOT} sans montant`, quantity: "1", tax_code: "TVA19" },
         {
           designation: "Ramettes de papier",
           quantity: "10",

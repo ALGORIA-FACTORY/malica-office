@@ -123,7 +123,8 @@ describe("la famille d'une charge, d'après son libellé", { skip: !BASE_CONFIGU
     ["Prime d'assurance multirisque COMAR", "ASSURANCE"],
     ["Frais de transport Tunis - Sfax", "TRANSPORT"],
     ["Nuitée hôtel Tunis mission", "DEPLACEMENT"],
-    ["Écran Dell 24 pouces", "PETIT_EQUIPEMENT"],
+    // Un consommable ; un écran, lui, est un bien que son seul nom ne classe pas.
+    ["Clavier et souris sans fil", "PETIT_EQUIPEMENT"],
     ["Licence Microsoft 365", "LOGICIELS"],
     ["Nom de domaine et hébergement", "LOGICIELS"],
     ["Entretien climatiseur", "ENTRETIEN"],
@@ -191,10 +192,12 @@ describe("la famille d'une charge, d'après son libellé", { skip: !BASE_CONFIGU
     /*
      * Une famille déclarée mais qu'aucun libellé n'atteint est une famille
      * morte : elle gonfle le référentiel sans rien classer. Ce cas compare la
-     * liste ci-dessus aux familles de la base.
+     * liste ci-dessus aux familles de la base. Celles qui inscrivent un bien à l'actif s'atteignent
+     * par le bien (`ref.biens_immobilisables`), jamais par ces règles.
      */
     const { rows } = await pool.query<{ code: string }>(
-      `select code from ref.charge_familles where not is_fallback and valid_to is null`,
+      `select code from ref.charge_familles
+        where not is_fallback and valid_to is null and bien is null`,
     );
     const atteintes = new Set(CAS.map(([, code]) => code));
     const orphelines = rows.map((r) => r.code).filter((c) => !atteintes.has(c));

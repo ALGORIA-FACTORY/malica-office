@@ -343,68 +343,196 @@
   "titresDePiece": ["FACTURE", "FACTURE GLOBALE", "NOTE D'HONORAIRES", "فاتورة"],
   "biensImmobilisables": [
     {
+      "motif": "(?<!\\p{L})([ée]crans?|moniteurs?)(?!\\p{L})",
+      "famille": "INFORMATIQUE",
+      "ensemble": "POSTE",
+      "role": "element"
+    },
+    {
+      "motif": "(?<!\\p{L})(claviers?|souris)(?!\\p{L})",
+      "famille": "INFORMATIQUE",
+      "ensemble": "POSTE",
+      "role": "accessoire"
+    },
+    {
+      "motif": "(?<!\\p{L})(imprimantes?|multifonctions?|scanners?|onduleurs?|disques?\\s+durs?|ssd|stations?\\s+d.accueil|dock(ing)?|webcams?|casques?|routeurs?|switch|bornes?\\s+wifi|t[ée]l[ée]phones?\\s+(portables?|fixes?|ip)|tablettes?|vid[ée]oprojecteurs?)(?!\\p{L})",
+      "famille": "INFORMATIQUE",
+      "ensemble": null,
+      "role": null
+    },
+    {
       "motif": "(?<!\\p{L})(ordinateurs?|serveurs?|photocopieu(r|rs|se|ses))(?!\\p{L})",
-      "famille": "INFORMATIQUE"
+      "famille": "INFORMATIQUE",
+      "ensemble": null,
+      "role": null
+    },
+    {
+      "motif": "(?<!\\p{L})(unit[ée]s?\\s+centrales?|pc\\s+(de\\s+)?bureau)(?!\\p{L})",
+      "famille": "INFORMATIQUE",
+      "ensemble": "POSTE",
+      "role": "principal"
     },
     {
       "motif": "(?<!\\p{L})copieu(r|rs|se|ses)(?!\\p{L})",
-      "famille": "INFORMATIQUE"
+      "famille": "INFORMATIQUE",
+      "ensemble": null,
+      "role": null
+    },
+    {
+      "motif": "(طابع(ة|ات)|شاش(ة|ات)|لوح(ة|ات)\\s+رقمية)",
+      "famille": "INFORMATIQUE",
+      "ensemble": null,
+      "role": null
     },
     {
       "motif": "آل(ة|ات)\\s+(ال)?نسخ",
-      "famille": "INFORMATIQUE"
+      "famille": "INFORMATIQUE",
+      "ensemble": null,
+      "role": null
     },
     {
       "motif": "حاسو?ب",
-      "famille": "INFORMATIQUE"
+      "famille": "INFORMATIQUE",
+      "ensemble": null,
+      "role": null
     },
     {
       "motif": "خادم",
-      "famille": "INFORMATIQUE"
+      "famille": "INFORMATIQUE",
+      "ensemble": null,
+      "role": null
     },
     {
       "motif": "(?<!\\p{L})(acquisition|achat)\\s+(de\\s+|d['’]\\s*)?(logiciels?|progiciels?)(?!\\p{L})",
-      "famille": "LOGICIEL"
+      "famille": "LOGICIEL",
+      "ensemble": null,
+      "role": null
     },
     {
       "motif": "(?<!\\p{L})(logiciels?|progiciels?)\\s+(de\\s+gestion|comptables?|erp)(?!\\p{L})",
-      "famille": "LOGICIEL"
+      "famille": "LOGICIEL",
+      "ensemble": null,
+      "role": null
     },
     {
       "motif": "(?<!\\p{L})licences?\\s+perp[ée]tuelles?(?!\\p{L})",
-      "famille": "LOGICIEL"
+      "famille": "LOGICIEL",
+      "ensemble": null,
+      "role": null
+    },
+    {
+      "motif": "(?<!\\p{L})(perceuses?|meuleuses?|visseuses?|[ée]chelles?|escabeaux?|aspirateurs?)(?!\\p{L})",
+      "famille": "MATERIEL",
+      "ensemble": null,
+      "role": null
     },
     {
       "motif": "(?<!\\p{L})machines?[-\\s]outils?(?!\\p{L})",
-      "famille": "MATERIEL"
+      "famille": "MATERIEL",
+      "ensemble": null,
+      "role": null
     },
     {
       "motif": "(?<!\\p{L})mat[ée]riels?\\s+(informatiques?|de\\s+bureau|de\\s+transport|industriels?|roulants?)(?!\\p{L})",
-      "famille": "MATERIEL"
+      "famille": "MATERIEL",
+      "ensemble": null,
+      "role": null
     },
     {
       "motif": "معدات\\s+(إعلامية|مكتبية|نقل|صناعية)",
-      "famille": "MATERIEL"
+      "famille": "MATERIEL",
+      "ensemble": null,
+      "role": null
+    },
+    {
+      "motif": "(?<!\\p{L})(chaises?|fauteuils?|si[èe]ges?(?!\\s+(social|sociaux))|bureaux?\\s+(op[ée]rateurs?|de\\s+direction|droits?|d.angle|individuels?)|tables?\\s+(de\\s+r[ée]union|basses?|de\\s+bureau)|armoires?|caissons?|rayonnages?|[ée]tag[èe]res?|vestiaires?|coffres?[-\\s]?forts?|tableaux?\\s+blancs?|paperboards?)(?!\\p{L})",
+      "famille": "MOBILIER",
+      "ensemble": null,
+      "role": null
+    },
+    {
+      "motif": "(?<!\\p{L})(climatiseurs?|ventilateurs?|chauffages?\\s+d.appoint|r[ée]frig[ée]rateurs?|micro[-\\s]?ondes)(?!\\p{L})",
+      "famille": "MOBILIER",
+      "ensemble": null,
+      "role": null
     },
     {
       "motif": "(?<!\\p{L})mobiliers?(?!\\p{L})",
-      "famille": "MOBILIER"
+      "famille": "MOBILIER",
+      "ensemble": null,
+      "role": null
+    },
+    {
+      "motif": "(كرسي|كراسي|مكاتب|خزان(ة|ات)\\s+(ملفات|مكتب))",
+      "famille": "MOBILIER",
+      "ensemble": null,
+      "role": null
     },
     {
       "motif": "أثاث",
-      "famille": "MOBILIER"
+      "famille": "MOBILIER",
+      "ensemble": null,
+      "role": null
     },
     {
       "motif": "(?<!\\p{L})(v[ée]hicules?|voitures?|camions?|camionnettes?|fourgons?)(?!\\p{L})",
-      "famille": "VEHICULE"
+      "famille": "VEHICULE",
+      "ensemble": null,
+      "role": null
     },
     {
       "motif": "سيار(ة|ات)",
-      "famille": "VEHICULE"
+      "famille": "VEHICULE",
+      "ensemble": null,
+      "role": null
     },
     {
       "motif": "شاحن(ة|ات)",
-      "famille": "VEHICULE"
+      "famille": "VEHICULE",
+      "ensemble": null,
+      "role": null
+    }
+  ],
+  "motsDeService": [
+    {
+      "motif": "(installation|mise +en +service)",
+      "service": "accessoire"
+    },
+    {
+      "motif": "(montage|pose +(de|du|des|d.))",
+      "service": "accessoire"
+    },
+    {
+      "motif": "(p[eé]age|autoroute|fret|transit|d[eé]douanement|livraison|transport)",
+      "service": "accessoire"
+    },
+    {
+      "motif": "(domiciliation(?! +(bancaire|(de +|du +|des +|d.)?(effet|traite|titre|ch[eè]que|importation|exportation|cr[eé]dit))))",
+      "service": "prestation"
+    },
+    {
+      "motif": "(entretien|r[eé]paration|maintenance|d[eé]pannage|r[eé]vision|vidange|pi[eè]ce +de +rechange|nettoyage|femme +de +m[eé]nage|jardinage|d[eé]sinsectisation)",
+      "service": "prestation"
+    },
+    {
+      "motif": "(extension +de +garantie|garantie +[eé]tendue|contrat +(de +)?(maintenance|service|d.entretien)|support +technique|assistance +technique|s\\.a\\.v|service +apr[eè]s[- ]?vente|intervention +sur +site|mise +[aà] +jour +(mat[eé]riel|firmware)|صيانة)",
+      "service": "prestation"
+    },
+    {
+      "motif": "(garantie +(constructeur|fabricant|pi[eè]ces|sur +site|de +[0-9]+ +(an|mois)|[0-9]+ +(an|mois)))",
+      "service": "prestation"
+    },
+    {
+      "motif": "(leasing|cr[eé]dit[- ]?bail|location[- ]financement)",
+      "service": "prestation"
+    },
+    {
+      "motif": "(location)",
+      "service": "prestation"
+    },
+    {
+      "motif": "(loyer|bail|location +(du +|de +)?(local|bureau|atelier|d[eé]p[oô]t|hangar|magasin)|location +(de +)?(mat[eé]riel|v[eé]hicule|engin)|كراء)",
+      "service": "prestation"
     }
   ],
   "exclusionsDeDeduction": [
@@ -509,7 +637,6 @@
     "comptes_immo.plan": "selon_categorie",
     "conservation.duree": "10ans_cloture_teif",
     "fodec.traitement": "par_article_au_cout",
-    "immobilisation.seuil": "200",
     "immobilisation.traitement": "actif_amorti",
     "lecture.relecture_cellules": "active",
     "lecture.relecture_delai_heures": "4",
@@ -521,7 +648,8 @@
     "non_residents.retenue": "au_paiement",
     "prorata.methode": "affectation_puis_prorata",
     "timbre.bareme": "bareme_date",
-    "ventes.compte": "par_nature_article"
+    "ventes.compte": "par_nature_article",
+    "immobilisation.seuil": "500"
   },
   "droitsAuCout": ["FODEC"],
   "baremeDesDroits": {

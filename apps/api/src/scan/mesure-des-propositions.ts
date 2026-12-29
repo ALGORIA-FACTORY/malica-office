@@ -42,6 +42,7 @@ import { optionDuTimbre } from "./bareme-du-timbre.ts";
 import {
   BAREME_DES_DROITS_D_ESSAI,
   BIENS_IMMOBILISABLES_D_ESSAI,
+  MOTS_DE_SERVICE_D_ESSAI,
   EXCLUSIONS_DE_DEDUCTION_D_ESSAI,
   DROITS_AU_COUT_D_ESSAI,
   DROITS_D_ESSAI,
@@ -1013,12 +1014,11 @@ export const CAS_DE_MESURE: CasDeMesure[] = [
   {
     /*
      * Jeu synthétique, 31 octobre 2026 (cas 007, 071, 083) : un serveur
-     * acheté partait en charge, en silence. Le Socle ne tranche pas entre
-     * charge et immobilisation — aucune règle de capitalisation n'est écrite —,
-     * il propose l'imputation du paramétrage ET la réserve qui dit la
-     * question (`ref.biens_immobilisables`). L'écriture du comptable, si le
-     * cabinet immobilise, est au compte 2282 (INCERTAIN, référentiel
-     * complémentaire du jeu).
+     * acheté partait en charge, en silence. Son nom reconnaît un bien
+     * (`ref.biens_immobilisables`), sa valeur n'est pas lue : la nature se
+     * demande. La mesure ne lit pas la base, donc pas les natures : elle garde
+     * l'imputation du paramétrage et vérifie la réserve qui pose la question.
+     * L'écriture du comptable, si le bien est gardé, est au compte 2282.
      */
     nom: "un serveur acheté : l'imputation du paramétrage, et la question à trancher",
     provenance: "jeu synthétique, cas 007 (outils/jeu-synthetique/cas/007.json)",
@@ -1484,6 +1484,7 @@ export function juger(cas: CasDeMesure) {
     mentionsDuTauxNul: MENTIONS_DU_TAUX_NUL_D_ESSAI,
     titresDePiece: TITRES_DE_PIECE_D_ESSAI,
     biensImmobilisables: BIENS_IMMOBILISABLES_D_ESSAI,
+    motsDeService: MOTS_DE_SERVICE_D_ESSAI,
     exclusionsDeDeduction: EXCLUSIONS_DE_DEDUCTION_D_ESSAI,
     // Les réglages du pack d'essai (`ref.socle_params`, relevés) : le seuil et
     // le traitement d'un bien de faible valeur entrent dans l'empreinte du
@@ -1545,6 +1546,7 @@ export function proposer(cas: CasDeMesure) {
       fiscalCharges: DROITS_D_ESSAI,
       // Sans base, aucune nature ne se lit ni ne se choisit : la mesure garde le paramétrage.
       comptesDesAchats: null,
+      comptesDeLActif: null,
       tvaNonDeductible: false,
       tvaAuCout: null,
       // Le FODEC d'achat selon le défaut du pack (`fodec.traitement`), comme

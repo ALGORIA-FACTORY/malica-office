@@ -6,6 +6,10 @@
  * préciser », et rien pour la préciser. Ce que personne ne connaît se demande ici, une ligne à la
  * fois, trois propositions devant ; ce qui est retenu se lit avec son origine et se change. Les
  * natures et leurs comptes viennent du pack ; la proposition se rejuge après chaque choix.
+ *
+ * Un bien (un fauteuil, une imprimante) se reconnaît à son nom, pas à son usage : la carte demande
+ * s'il est gardé, revendu ou objet d'un service. Au-dessus du seuil, le passer en charge demande un
+ * motif écrit.
  */
 import type { NatureDUneLigne, NaturesDeLAchat } from "@malica/socle/ports/repositories";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -34,7 +38,7 @@ const cleDeLOrigine = (l: NatureDUneLigne): MessageKey =>
 function parNature(lignes: readonly NatureDUneLigne[]): NatureDUneLigne[][] {
   const groupes = new Map<string, NatureDUneLigne[]>();
   for (const l of lignes) {
-    const cle = [l.famille, l.source, l.origine].join("|");
+    const cle = [l.famille, l.source, l.origine, l.motif ?? ""].join("|");
     groupes.set(cle, [...(groupes.get(cle) ?? []), l]);
   }
   return [...groupes.values()];
@@ -62,13 +66,21 @@ export function NatureDeLAchat({
   const [rouverts, setRouverts] = useState<number[] | null>(null);
   const [toutes, setToutes] = useState(false);
   const [memeNature, setMemeNature] = useState(false);
+  /** La nature en charge qu'un bien au-dessus du seuil attend, et son motif ; nul : rien à motiver. */
+  const [aMotiver, setAMotiver] = useState<{ famille: string; motif: string } | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
 
   const choisir = useMutation({
-    mutationFn: async (c: { ordinaux: number[]; famille: string; pourLeFournisseur?: boolean }) => {
+    mutationFn: async (c: {
+      ordinaux: number[];
+      famille: string;
+      pourLeFournisseur?: boolean;
+      motif?: string;
+    }) => {
       for (const ordinal of c.ordinaux)
         await office().charges.classer(pieceId, ordinal, c.famille, {
           pourLeFournisseur: c.pourLeFournisseur === true,
+          ...(c.motif ? { motif: c.motif } : {}),
         });
     },
     onMutate: () => setErreur(null),
@@ -76,6 +88,7 @@ export function NatureDeLAchat({
       setRouverts(null);
       setToutes(false);
       setMemeNature(false);
+      setAMotiver(null);
     },
     onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
     // Relu même après un échec : une partie des lignes a pu être classée.
@@ -107,6 +120,8 @@ export function NatureDeLAchat({
     );
     const offertes = toutes || proposees.length === 0 ? natures : proposees;
     const nombre = rouverte || entiere ? 1 : restantes.length;
+    const demandees = entiere ? lignes : lignes.filter((l) => ordinaux.includes(l.ordinal));
+    const auDessus = demandees.some((l) => l.bien?.auDessus);
     return (
       <div className="cb-rv-carte">
         <div className="cb-ecr-tete">
@@ -125,6 +140,9 @@ export function NatureDeLAchat({
               ? t("cab.nature.lignes", { count: ordinaux.length })
               : t("cab.nature.piece")}
         </p>
+        {demandees.some((l) => l.bien) ? (
+          <p className="cb-ecr-sens-note">{t("cab.nature.question")}</p>
+        ) : null}
         {courante?.libre ? (
           <p className="cb-ecr-sens-note">
             {t("cab.nature.motsDeLaSociete", { texte: courante.libre })}
@@ -136,18 +154,56 @@ export function NatureDeLAchat({
               key={n.code}
               type="button"
               disabled={choisir.isPending}
-              onClick={() => choisir.mutate({ ordinaux, famille: n.code })}
+              onClick={() => {
+                if (n.bienEnCharge && auDessus) setAMotiver({ famille: n.code, motif: "" });
+                else choisir.mutate({ ordinaux, famille: n.code });
+              }}
             >
               <span>{n.libelle}</span> {n.compte ? <span className="num">{n.compte}</span> : null}
             </button>
           ))}
         </div>
+        {aMotiver ? (
+          <div className="grid gap-2">
+            <label className="grid gap-1 text-[12.5px]">
+              <span>{t("cab.nature.motif")}</span>
+              <textarea
+                rows={2}
+                dir="auto"
+                value={aMotiver.motif}
+                maxLength={300}
+                aria-describedby="nature-motif-aide"
+                onChange={(e) => setAMotiver({ ...aMotiver, motif: e.target.value })}
+                className="w-full border border-border bg-background p-2 text-start text-[14px]"
+              />
+            </label>
+            <p id="nature-motif-aide" className="cb-ecr-sens-note">
+              {t("cab.nature.motif.aide")}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="cb-btn-fin"
+                disabled={choisir.isPending || aMotiver.motif.trim().length < 5}
+                onClick={() => choisir.mutate({ ordinaux, ...aMotiver })}
+              >
+                {t("cab.nature.motif.valider")}
+              </button>
+              <button type="button" className="cb-btn-fin" onClick={() => setAMotiver(null)}>
+                {t("common.cancel")}
+              </button>
+            </div>
+          </div>
+        ) : null}
         {nombre > 1 ? (
           <label className="cb-nature-garder">
             <input
               type="checkbox"
               checked={memeNature}
-              onChange={(e) => setMemeNature(e.target.checked)}
+              onChange={(e) => {
+                setMemeNature(e.target.checked);
+                setAMotiver(null);
+              }}
             />
             {t("cab.nature.memeNature", { count: nombre })}
           </label>
@@ -199,6 +255,9 @@ export function NatureDeLAchat({
                 {t("cab.nature.changer")}
               </button>
             </div>
+            {l.motif ? (
+              <p className="cb-ecr-sens-note">{t("cab.nature.motif.dit", { texte: l.motif })}</p>
+            ) : null}
             {l.source === "personne" ? (
               <label className="cb-nature-garder">
                 <input
@@ -210,6 +269,7 @@ export function NatureDeLAchat({
                       ordinaux: siens,
                       famille: l.famille,
                       pourLeFournisseur: e.target.checked,
+                      ...(l.motif ? { motif: l.motif } : {}),
                     })
                   }
                 />

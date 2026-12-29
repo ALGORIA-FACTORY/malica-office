@@ -243,10 +243,29 @@ export async function lireLesBiensImmobilisables(
   jour: string,
 ): Promise<ContexteControle["biensImmobilisables"]> {
   const { rows } = await db.query<ContexteControle["biensImmobilisables"][number]>(
-    `select motif, famille from ref.biens_immobilisables
+    `select motif, famille, ensemble, role_dans_l_ensemble as role from ref.biens_immobilisables
       where pack_version_id = $1 and valid_from <= $2::date
         and (valid_to is null or valid_to >= $2::date)
       order by famille collate "C", motif collate "C"`,
+    [pack, jour],
+  );
+  return rows;
+}
+
+/**
+ * Les mots d'un service, en vigueur au jour de la pièce (`ref.charge_famille_rules.service`) : ils
+ * disent qu'une désignation n'achète pas le bien qu'elle nomme.
+ */
+export async function lireLesMotsDeService(
+  db: Requete,
+  pack: string,
+  jour: string,
+): Promise<ContexteControle["motsDeService"]> {
+  const { rows } = await db.query<ContexteControle["motsDeService"][number]>(
+    `select pattern as motif, service from ref.charge_famille_rules
+      where pack_version_id = $1 and match_kind = 'designation_pattern' and service is not null
+        and valid_from <= $2::date and (valid_to is null or valid_to >= $2::date)
+      order by service collate "C", pattern collate "C"`,
     [pack, jour],
   );
   return rows;
@@ -387,6 +406,7 @@ export interface ReferentielDuJugement {
   titres: ContexteControle["titres"];
   /** Les mots d'un bien susceptible d'être immobilisé (`lireLesBiensImmobilisables`). */
   biensImmobilisables: ContexteControle["biensImmobilisables"];
+  motsDeService: ContexteControle["motsDeService"];
   exclusionsDeDeduction: ContexteControle["exclusionsDeDeduction"];
   /** Le seuil et le traitement d'un bien de faible valeur, arrêtés pour le dossier. */
   immobilisation: ContexteControle["immobilisation"];
@@ -1112,6 +1132,7 @@ export function jugerLaLecture(
     typesDocument: r.typesDocument,
     titres: r.titres,
     biensImmobilisables: r.biensImmobilisables,
+    motsDeService: r.motsDeService,
     exclusionsDeDeduction: r.exclusionsDeDeduction,
     immobilisation: r.immobilisation,
     avoirs: r.avoirs,
@@ -1157,7 +1178,7 @@ export function jugerLaLecture(
  * valeur à écrire. Une analyse posée avant ce marqueur le porte NUL : elle
  * est périmée par définition.
  */
-export const REGLES_DU_JUGEMENT = "2026-12-26.29ce365ddcc4";
+export const REGLES_DU_JUGEMENT = "2026-12-29.a69087a3811f";
 
 /*
  * Les référentiels de MOTS que le jugement compare au texte imprimé, et que la
@@ -1176,6 +1197,7 @@ export const REGLES_DU_JUGEMENT = "2026-12-26.29ce365ddcc4";
  */
 const REFERENTIELS_DU_JUGEMENT = [
   "ref.biens_immobilisables",
+  "ref.charge_famille_rules",
   "ref.devises_marques",
   "ref.exclusions_de_deduction",
   "ref.mentions_hors_devise",
@@ -1717,6 +1739,7 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
     mentionsDuTauxNul: await lireLesMentionsDuTauxNul(db),
     titresDePiece: await lireLesTitresDePiece(db),
     biensImmobilisables: await lireLesBiensImmobilisables(db, pack, dateRef),
+    motsDeService: await lireLesMotsDeService(db, pack, dateRef),
     exclusionsDeDeduction: await lireLesExclusionsDeDeduction(db, pack, dateRef),
     // Le seuil du cabinet, au jour de la pièce : le dossier, son cabinet, le
     // pack ; TTC pour un dossier non assujetti, dont la TVA est un coût.
