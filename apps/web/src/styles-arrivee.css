@@ -30,7 +30,7 @@
   --a-me: #dcefe3;
   --a-metx: #163a2a;
   --a-ok: #3a8f54;
-  --a-ve: #981f00;
+  --a-ve: #951e00;
   --a-ved: #fbe6e0;
   --a-tour: #0a0a0a;
   --a-tour-bd: #0a0a0a;
@@ -201,6 +201,23 @@
 .arv-groupe[data-bascule] button {
   width: 32px;
   padding: 0;
+}
+
+/*
+ * Au doigt, 44 px sans prendre chez la voisine accolée : la première et la
+ * dernière débordent vers le dehors, où il y a de la place ; les autres
+ * langues, elles, s'élargissent.
+ */
+@media (max-width: 640px), (pointer: coarse) {
+  .arv-groupe button:first-child::after {
+    inset-inline: min(0px, calc(100% - 44px)) 0;
+  }
+  .arv-groupe[data-bascule] button:last-child::after {
+    inset-inline: 0 min(0px, calc(100% - 44px));
+  }
+  .arv-groupe:not([data-bascule]) button:not(:first-child) {
+    min-width: 44px;
+  }
 }
 
 .arv-groupe svg {
@@ -1096,7 +1113,7 @@ button.arv-magasin {
   inset-inline-end: 10px;
   padding: 2px 7px;
   border-radius: 4px;
-  background: #bf4424;
+  background: #3a3a3c;
   color: #ffffff;
   font:
     600 9px "IBM Plex Mono",
@@ -1107,7 +1124,8 @@ button.arv-magasin {
 }
 
 .arv-magasin em[data-etat="fait"] {
-  background: #3a8f54;
+  background: var(--a-acc);
+  color: var(--a-on);
 }
 
 /* -------------------------------------------------------------- les espaces */
@@ -1347,7 +1365,7 @@ button.arv-magasin {
     display: flex;
     align-items: center;
     gap: 14px;
-    color: rgba(255, 255, 255, 0.55);
+    color: rgba(255, 255, 255, 0.62);
     font-size: 16px;
   }
 
@@ -1373,7 +1391,7 @@ button.arv-magasin {
 
   .arv-principe {
     margin: auto 0 0;
-    color: rgba(255, 255, 255, 0.55);
+    color: rgba(255, 255, 255, 0.62);
     font:
       500 12px "IBM Plex Mono",
       monospace;

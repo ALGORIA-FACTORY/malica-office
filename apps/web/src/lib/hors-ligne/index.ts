@@ -8,6 +8,7 @@
  */
 import { noterUnePieceArrivee } from "@/capabilities/avis-du-magasin";
 import { estNatif } from "@/capabilities/coque";
+import { programmerLEnvoi, seulSurLaFile } from "@/capabilities/envoi-application-fermee";
 import { effacerUnDepotAvorte } from "@/hooks/use-gestes-du-circuit";
 import { signaleur } from "@/lib/parcours";
 import { retenirLaTrace } from "@/lib/parcours/traces";
@@ -17,6 +18,7 @@ import { office } from "@/verticals/malica-office/composition";
 import { depotMemoire } from "./depot";
 import { creerDepotFichiers } from "./depot-fichiers";
 import { creerDepotIdb } from "./depot-idb";
+import { pieceDeLElement, requetesRestantes } from "./envoi";
 import { creerVidage, suiviDuPas, type Vidage } from "./vidage";
 
 let instance: Vidage | null = null;
@@ -25,28 +27,13 @@ export function vidage(): Vidage {
   if (!instance) {
     instance = creerVidage({
       depot: estNatif()
-        ? creerDepotFichiers()
+        ? creerDepotFichiers({ requetesRestantes, surRangement: programmerLEnvoi })
         : typeof indexedDB === "undefined"
           ? depotMemoire()
           : creerDepotIdb(),
       ports: {
         enregistrer: (e) =>
-          office().capture.enregistrer(
-            {
-              tenantId: e.tenantId,
-              entityId: e.entityId,
-              source: e.source,
-              vis: e.vis,
-              idempotencyKey: e.cle,
-              contentType: e.contentType,
-              documentKind: e.documentKind ?? null,
-              coteDeclare: e.coteDeclare ?? null,
-              sourcePieceId: e.sourcePieceId ?? null,
-              paiementsAttestes: e.paiementsAttestes ?? null,
-              remplace: e.remplace ?? null,
-            },
-            suiviDuPas(e, "enregistrer"),
-          ),
+          office().capture.enregistrer(pieceDeLElement(e), suiviDuPas(e, "enregistrer")),
         deposerOctets: (pieceId, octets, contentType, suivi) =>
           office().capture.deposerOctets(pieceId, octets, contentType, suivi),
         // Le numéro du travail durable n'est pas repris ici : la file hors
@@ -56,6 +43,7 @@ export function vidage(): Vidage {
         },
         effacerLaPieceVide: effacerUnDepotAvorte,
       },
+      seul: seulSurLaFile,
       compte: compteConnu,
       enLigne: () => (typeof navigator === "undefined" ? true : navigator.onLine),
       parcours: {

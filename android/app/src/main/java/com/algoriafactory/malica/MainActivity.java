@@ -11,6 +11,8 @@ public class MainActivity extends BridgeActivity {
         // Les greffons propres à l'application s'inscrivent avant que le pont ne démarre.
         registerPlugin(LangueDeLAppPlugin.class);
         registerPlugin(EcranProtegePlugin.class);
+        registerPlugin(EnvoiDesPiecesPlugin.class);
+        registerPlugin(AvisDuTelephonePlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

@@ -299,7 +299,7 @@ export async function organisations(utilisateur: Utilisateur) {
 /** Trente jours : un dirigeant qui n'ouvre pas l'application pendant un mois se reconnecte. */
 const DUREE_RAFRAICHISSEMENT_MS = 30 * 24 * 60 * 60 * 1000;
 
-function empreinteDe(secret: string): string {
+export function empreinteDe(secret: string): string {
   return createHash("sha256").update(secret).digest("hex");
 }
 

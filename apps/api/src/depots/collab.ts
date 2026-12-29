@@ -558,6 +558,7 @@ export const collab = {
          left join ref_labels_v l
                 on l.ns = 'fiscal_obligation' and l.key = e.kind and l.locale = $2
         where d.tenant_id = $1
+          and not app.depot_sans_fichier(d.piece_id)
         order by d.depose_le desc`,
       [clientId, locale],
     );

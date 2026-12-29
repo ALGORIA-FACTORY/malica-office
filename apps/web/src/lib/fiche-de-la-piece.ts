@@ -14,7 +14,7 @@ import type { SuiviDEnvoi } from "@malica/socle/statut-d-envoi";
 
 /** Une étape de « Où elle en est » (maquette « Fiche PME sans écriture »). */
 export interface EtapeDuSuivi {
-  cle: "envoyee" | "vue" | "prise_en_charge";
+  cle: "envoyee" | "vue" | "retour" | "prise_en_charge";
   /** Quand elle a eu lieu ; `null` : à venir. */
   le: string | null;
 }
@@ -22,9 +22,13 @@ export interface EtapeDuSuivi {
 /**
  * Où en est la pièce chez le cabinet : envoyée, vue, prise en charge — dans
  * cet ordre, chacune avec son heure, ou à venir. Une vue d'AVANT le dernier
- * envoi (la pièce est revenue, puis repartie) ne compte plus.
+ * envoi (la pièce est revenue, puis repartie) ne compte plus. `retourneeLe` : le retour en cours,
+ * s'il y en a un ; l'étape ne se montre que là.
  */
-export function ouEnEstLaPiece(suivi: SuiviDEnvoi | null): EtapeDuSuivi[] {
+export function ouEnEstLaPiece(
+  suivi: SuiviDEnvoi | null,
+  retourneeLe: string | null = null,
+): EtapeDuSuivi[] {
   const envoyee = suivi?.envoyeeLe ?? null;
   const vue =
     suivi?.vueLe && (envoyee === null || Date.parse(suivi.vueLe) >= Date.parse(envoyee))
@@ -33,6 +37,7 @@ export function ouEnEstLaPiece(suivi: SuiviDEnvoi | null): EtapeDuSuivi[] {
   return [
     { cle: "envoyee", le: envoyee },
     { cle: "vue", le: vue },
+    ...(retourneeLe === null ? [] : [{ cle: "retour" as const, le: retourneeLe }]),
     { cle: "prise_en_charge", le: suivi?.prise ? suivi.priseLe : null },
   ];
 }

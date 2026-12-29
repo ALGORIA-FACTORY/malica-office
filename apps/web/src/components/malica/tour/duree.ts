@@ -1,3 +1,6 @@
+/**
+ * Les durées de la Tour, écrites à un seul endroit pour que tous ses écrans les disent pareil.
+ */
 import type { MessageKey } from "@/i18n";
 import { quantite } from "@/lib/lisible";
 

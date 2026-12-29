@@ -427,6 +427,10 @@ export interface IdentityRepository {
   mesAlertes(): Promise<MesAlertes>;
   /** Elle règle ses alertes ; la base refuse un fuseau qu'elle ne connaît pas. */
   reglerMesAlertes(alertes: MesAlertes): Promise<MesAlertes>;
+  /** Ce téléphone recevra les avis, tant que la session de ce jeton long dure. */
+  inscrireMonAppareil(adresse: string, jetonLong: string): Promise<void>;
+  /** Ce téléphone ne reçoit plus d'avis. */
+  retirerMonAppareil(adresse: string): Promise<void>;
   /** Le côté du bouton « + » (planche 5) ; il suit le compte, sur tous les appareils. */
   ecrireCoteDuPlus(cote: CoteDuPlus): Promise<CoteDuPlus>;
   /** L'écran d'arrivée est vu : le fait suit le compte, il ne se rejoue pas ailleurs. */
@@ -1759,10 +1763,12 @@ export interface PieceDossier {
    * autre origine ni une règle CSS `url()` n'emporteraient ce cookie. On
    * transporte donc le contenu, et la visionneuse en fabrique ce qu'il lui faut.
    *
-   * `null` dit que la ligne existe mais pas ses octets — un dépôt interrompu.
-   * C'est une information, pas une erreur à masquer.
+   * `null` : les octets n'ont pas été rendus. `fichierAbsent` dit pourquoi : `true`, la ligne
+   * existe et son fichier n'est jamais arrivé (un dépôt interrompu) ; `false`, une panne du
+   * moment. C'est une information, pas une erreur à masquer.
    */
   contenu: ArrayBuffer | null;
+  fichierAbsent: boolean;
   extraction: Extraction | null;
   /**
    * Les précisions posées par la personne, par champ, la dernière faisant

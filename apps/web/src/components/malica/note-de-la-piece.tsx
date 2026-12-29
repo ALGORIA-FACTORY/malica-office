@@ -99,7 +99,7 @@ export function NoteDeLaPiece({ g }: { g: GestesDeLaPiece }) {
         />
       </div>
       {ecrire.isError ? (
-        <p className="f-note am" role="alert">
+        <p className="f-note ve" role="alert">
           {texteDeLErreur(ecrire.error, OU, t("common.error"))}
         </p>
       ) : null}

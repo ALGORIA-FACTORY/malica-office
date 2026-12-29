@@ -1,3 +1,6 @@
+/**
+ * L'épreuve des clés des modèles : une clé refusée se nomme, une panne du fournisseur ne l'accuse pas.
+ */
 import assert from "node:assert/strict";
 import { it } from "node:test";
 

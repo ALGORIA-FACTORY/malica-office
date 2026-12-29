@@ -20,14 +20,14 @@ import { office } from "./office.ts";
 import { corrigerPaiement, enregistrerPaiement } from "./paiements.ts";
 
 const REGLER = z.object({
-  ligneId: z.string().uuid(),
+  ligneId: z.string().guid(),
   operation: z.string().nullable(),
   corrige: z.boolean(),
   reglements: z
     .array(
       z.object({
-        pieceId: z.string().uuid(),
-        paiementId: z.string().uuid().nullable(),
+        pieceId: z.string().guid(),
+        paiementId: z.string().guid().nullable(),
         montant: z.string().regex(/^\d+(\.\d+)?$/),
         // Lue champ par champ par `office.inscrireLeReglement`, comme depuis la pièce.
         qualification: z.custom<QualificationDeRetenue>().optional(),

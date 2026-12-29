@@ -48,4 +48,23 @@ describe("le manifeste Android", () => {
     }
     expect(regles.querySelector("include")).toBeNull();
   });
+
+  it("demande les avis, sans inscrire le téléphone chez Google avant l'accord", () => {
+    const permissions = [...manifeste.querySelectorAll("uses-permission")].map((p) =>
+      p.getAttributeNS(ANDROID, "name"),
+    );
+    expect(permissions).toContain("android.permission.POST_NOTIFICATIONS");
+    const reglage = [...application.querySelectorAll("meta-data")].find(
+      (m) => m.getAttributeNS(ANDROID, "name") === "firebase_messaging_auto_init_enabled",
+    );
+    expect(reglage?.getAttributeNS(ANDROID, "value")).toBe("false");
+  });
+
+  it("un seul service reçoit les avis : celui qui pose le portrait de Malica", () => {
+    const services = [...application.querySelectorAll("service")].filter(
+      (s) => s.getAttributeNS("http://schemas.android.com/tools", "node") !== "remove",
+    );
+    const reception = services.filter((s) => s.innerHTML.includes("MESSAGING_EVENT"));
+    expect(reception.map((s) => s.getAttributeNS(ANDROID, "name"))).toEqual([".AvisDeMalica"]);
+  });
 });

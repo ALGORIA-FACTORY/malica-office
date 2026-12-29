@@ -27,6 +27,7 @@ import { statutDeLaPieceLue } from "@/lib/lecture";
 import { jourOuInstant } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 import { usePiecesLues } from "@/hooks/use-pieces-lues";
+import { useNomDeLaPiece } from "@/hooks/use-nom-de-la-piece";
 import { useDestinationDeLEnvoi } from "@/hooks/use-destination-de-l-envoi";
 import { useMonCabinet } from "@/hooks/use-mon-cabinet";
 import { useRevenir } from "@/hooks/use-revenir";
@@ -151,6 +152,7 @@ function chaine(payload: Record<string, unknown>, cle: string): string | null {
  */
 function ARegler() {
   const { t, locale } = useI18n();
+  const nomDeLaPiece = useNomDeLaPiece();
   const pme = usePme();
   const navigate = useNavigate();
   const revenir = useRevenir();
@@ -215,10 +217,10 @@ function ARegler() {
   const gesteDuMotif = (id: string | undefined) =>
     (motifs.data ?? []).find((m) => m.id === id)?.geste ?? "reprendre_photo";
 
-  const emetteur = (pieceId: string | undefined) =>
-    // Une pièce en attente de règlement a forcément été lue : le repli
-    // « pas encore lue » y serait faux à tous les coups.
-    enAttente.find((p) => p.id === pieceId)?.emetteur ?? t("pme.list.sansEmetteur");
+  const nomDe = (pieceId: string | undefined) => {
+    const p = enAttente.find((x) => x.id === pieceId);
+    return p ? nomDeLaPiece(p) : t("pme.capture.pieceNonLue");
+  };
 
   const jour = (iso: string) => jourOuInstant(iso, locale, { day: "2-digit", month: "short" });
 
@@ -359,7 +361,7 @@ function ARegler() {
                         {charge.piece_id ? (
                           <ApercuDePiece pieceId={charge.piece_id} className="vignette" />
                         ) : null}
-                        <b>{emetteur(charge.piece_id)}</b>
+                        <b>{nomDe(charge.piece_id)}</b>
                         <span>
                           {t("pme.regler.motif")} {libelleDuMotif(charge.motif_id)}
                         </span>
@@ -375,7 +377,7 @@ function ARegler() {
                         {charge.note ? `« ${charge.note} » ` : ""}
                         {t(photo ? "pme.regler.demande" : "pme.regler.demande.piece", {
                           cabinet: quiDuRetour(charge.piece_id),
-                          emetteur: emetteur(charge.piece_id),
+                          emetteur: nomDe(charge.piece_id),
                         })}
                       </p>
 

@@ -69,6 +69,11 @@ const PHOTO = "file-d-attente/k.pdf";
 const FICHE = "file-d-attente/k.json";
 const suite = { ...element, etat: "enregistree" as const, pieceId: "p1" };
 
+const rangements = vi.fn();
+const RESTE = [{ etat: "deposee" as const, octets: true as const }];
+const creerDepot = () =>
+  creerDepotFichiers({ requetesRestantes: () => RESTE, surRangement: rangements });
+
 describe("la fiche d'une photo en attente", () => {
   beforeEach(() => {
     disque.coupe = null;
@@ -78,16 +83,16 @@ describe("la fiche d'une photo en attente", () => {
   });
 
   it("se réécrit à chaque pas, sans rien laisser derrière", async () => {
-    await creerDepotFichiers().ecrire(suite);
-    expect(await creerDepotFichiers().lister()).toEqual([suite]);
+    await creerDepot().ecrire(suite);
+    expect(await creerDepot().lister()).toEqual([suite]);
     expect([...disque.fichiers.keys()].sort()).toEqual([FICHE, PHOTO]);
   });
 
   it("coupée pendant l'écriture : l'ancienne fiche fait foi", async () => {
     disque.coupe = { geste: "ecrire", nom: ".tmp" };
-    await expect(creerDepotFichiers().ecrire(suite)).rejects.toThrow();
+    await expect(creerDepot().ecrire(suite)).rejects.toThrow();
     disque.coupe = null;
-    const relance = creerDepotFichiers();
+    const relance = creerDepot();
     expect(await relance.lister()).toEqual([element]);
     expect(await (await relance.octets("k"))!.text()).toBe("abc");
     // Le pas se refait, et la fiche suit.
@@ -97,10 +102,10 @@ describe("la fiche d'une photo en attente", () => {
 
   it("coupée pendant le remplacement : la fiche neuve se lit quand même", async () => {
     disque.coupe = { geste: "renommer", nom: ".json" };
-    await expect(creerDepotFichiers().ecrire(suite)).rejects.toThrow();
+    await expect(creerDepot().ecrire(suite)).rejects.toThrow();
     disque.coupe = null;
     expect(disque.fichiers.has(FICHE)).toBe(false);
-    const relance = creerDepotFichiers();
+    const relance = creerDepot();
     expect(await relance.lister()).toEqual([suite]);
     expect(await (await relance.octets("k"))!.text()).toBe("abc");
     await relance.supprimer("k");
@@ -112,13 +117,13 @@ describe("la fiche d'une photo en attente", () => {
     ["illisible", () => disque.fichiers.set(FICHE, '{"cle":"k"')],
   ])("%s : le démarrage n'efface pas la photo", async (_nom, abimer) => {
     abimer();
-    expect(await creerDepotFichiers().lister()).toEqual([]);
+    expect(await creerDepot().lister()).toEqual([]);
     expect(disque.fichiers.has(PHOTO)).toBe(true);
   });
 
   it("un appareil plein : la photo refusée ne prend pas de place, celle qui attend reste", async () => {
     disque.coupe = { geste: "ecrire", nom: ".tmp" };
-    const depot = creerDepotFichiers();
+    const depot = creerDepot();
     const octets = new Blob(["abc"]);
     await expect(depot.ecrire({ ...element, cle: "neuve" }, octets)).rejects.toThrow();
     await expect(depot.ecrire(element, octets)).rejects.toThrow();
@@ -135,8 +140,31 @@ describe("la fiche d'une photo en attente", () => {
       effaces.push(nom);
       return retirer(nom);
     };
-    await creerDepotFichiers().supprimer("k");
+    await creerDepot().supprimer("k");
     disque.fichiers.delete = retirer;
     expect(effaces.indexOf(PHOTO)).toBeLessThan(effaces.indexOf(FICHE));
+  });
+
+  it("porte ce qui reste à envoyer, pour l'appareil ; l'élément lu ne le montre pas", async () => {
+    rangements.mockClear();
+    await creerDepot().ecrire(suite);
+    expect(JSON.parse(disque.fichiers.get(FICHE)!).envoi).toEqual(RESTE);
+    expect(await creerDepot().lister()).toEqual([suite]);
+    expect(rangements).toHaveBeenCalledOnce();
+  });
+
+  it("reprend où l'appareil en est, l'application fermée ; un nouveau pas le rend caduc", async () => {
+    const AVANCE = "file-d-attente/k.avance";
+    disque.fichiers.set(AVANCE, JSON.stringify({ etat: "deposee", pieceId: "p1" }));
+    const depot = creerDepot();
+    const [lu] = await depot.lister();
+    expect(lu).toMatchObject({ etat: "deposee", pieceId: "p1", octetsDeposes: true });
+    await depot.ecrire(lu!);
+    expect(disque.fichiers.has(AVANCE)).toBe(false);
+    expect(await depot.lister()).toEqual([lu]);
+    disque.fichiers.set(AVANCE, JSON.stringify({ etat: "enregistree", pieceId: "p1" }));
+    expect((await depot.lister())[0]!.etat).toBe("deposee");
+    await depot.supprimer("k");
+    expect(disque.fichiers.size).toBe(0);
   });
 });

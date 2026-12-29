@@ -18,7 +18,7 @@
  */
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Plus, Upload } from "lucide-react";
+import { Plus, TriangleAlert, Upload } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { COMMERCE } from "@/capabilities/coque";
@@ -369,7 +369,7 @@ function CabinetClients() {
       {annonce ? (
         <div
           role="status"
-          className="cab-monte fixed bottom-6 start-6 z-[60] max-w-[min(520px,calc(100vw-48px))] rounded-xl bg-[#17231c] px-4 py-3 text-[13px] text-white shadow-[0_12px_32px_rgba(16,24,40,0.25)]"
+          className="cab-monte fixed bottom-6 start-6 z-[60] max-w-[min(520px,calc(100vw-48px))] rounded-xl bg-foreground px-4 py-3 text-[13px] text-background shadow-[0_12px_32px_rgba(16,24,40,0.25)]"
         >
           {annonce}
         </div>
@@ -407,13 +407,13 @@ function PremierJour({
   }
   return (
     <div className="cab-entre flex flex-col items-center gap-5 py-12 text-center">
-      <span className="cab-pop flex h-16 w-16 items-center justify-center rounded-2xl bg-[#e8f6ed]">
+      <span className="cab-pop flex h-16 w-16 items-center justify-center rounded-2xl bg-[var(--cb-accs)] text-[var(--cb-ok)]">
         <svg
           width="30"
           height="30"
           viewBox="0 0 24 24"
           fill="none"
-          stroke="#168b50"
+          stroke="currentColor"
           strokeWidth="2"
           aria-hidden
         >
@@ -430,7 +430,7 @@ function PremierJour({
           <button
             type="button"
             onClick={importer}
-            className="cab-pulse flex flex-col gap-1.5 rounded-2xl border border-[#c9e2d3] bg-card p-5 text-start hover:border-[#168b50]"
+            className="cab-pulse flex flex-col gap-1.5 rounded-2xl border border-border bg-card p-5 text-start hover:border-[var(--cb-acc)]"
           >
             <span className="text-[16px] font-bold">{t("cab.cli.importer")}</span>
             <span className="text-[13px] leading-[1.45] text-muted-foreground">
@@ -814,7 +814,7 @@ function BarreDeLot({
   const pret = geste === "relancer" || valeur !== "";
 
   return (
-    <div className="cab-monte fixed bottom-6 start-1/2 z-40 w-[min(960px,calc(100vw-32px))] -translate-x-1/2 rounded-2xl bg-[#17231c] p-3 text-[13px] text-white shadow-[0_12px_32px_rgba(16,24,40,0.25)]">
+    <div className="cab-monte fixed bottom-6 start-1/2 z-40 w-[min(960px,calc(100vw-32px))] -translate-x-1/2 rounded-2xl bg-foreground p-3 text-[13px] text-background rtl:translate-x-1/2 shadow-[0_12px_32px_rgba(16,24,40,0.25)]">
       <div className="flex flex-wrap items-center gap-2">
         <span className="px-1.5">{t("cab.cli.lot.choisis", { count: choisis.length })}</span>
         {GESTES.map((g) => (
@@ -830,8 +830,8 @@ function BarreDeLot({
             className={cn(
               "h-8 rounded-lg border px-3 text-[12.5px]",
               geste === g.id
-                ? "border-white bg-white text-[#17231c]"
-                : "border-[#3c4a42] hover:border-white",
+                ? "border-background bg-background text-foreground"
+                : "border-background/20 hover:border-background",
             )}
           >
             {t(g.cle)}
@@ -841,14 +841,14 @@ function BarreDeLot({
           type="button"
           onClick={vider}
           aria-label={t("cab.cli.lot.vider")}
-          className="ms-auto h-8 w-8 rounded-lg text-[16px] text-[#c4c8cf] hover:text-white"
+          className="ms-auto h-8 w-8 rounded-lg text-[16px] text-background/80 hover:text-background"
         >
           ×
         </button>
       </div>
       {geste ? (
         <form
-          className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#3c4a42] pt-3"
+          className="mt-3 flex flex-wrap items-center gap-2 border-t border-background/20 pt-3"
           onSubmit={(e) => {
             e.preventDefault();
             if (pret && !appliquer.isPending) appliquer.mutate();
@@ -894,20 +894,21 @@ function BarreDeLot({
               ))}
             </select>
           ) : (
-            <span className="text-[#c4c8cf]">{t("cab.cli.lot.relancer.lede")}</span>
+            <span className="text-background/80">{t("cab.cli.lot.relancer.lede")}</span>
           )}
-          <span className="text-[12px] text-[#c4c8cf]">
+          <span className="text-[12px] text-background/80">
             {t(`cab.cli.lot.${geste}.note` as MessageKey)}
           </span>
           <button
             type="submit"
             disabled={!pret || appliquer.isPending}
-            className="ms-auto h-9 rounded-lg bg-white px-4 font-semibold text-[#17231c] disabled:opacity-40"
+            className="ms-auto h-9 rounded-lg bg-background px-4 font-semibold text-foreground disabled:opacity-40"
           >
             {t("cab.cli.lot.appliquer", { count: choisis.length })}
           </button>
           {erreur ? (
-            <p role="alert" className="w-full text-[12.5px] text-[#ffb4a8]">
+            <p role="alert" className="flex w-full items-start gap-2 text-[12.5px] font-medium">
+              <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
               {erreur}
             </p>
           ) : null}

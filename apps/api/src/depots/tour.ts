@@ -78,7 +78,7 @@ function etatDesFactures(propre: string): string {
     join facturation.factures fa on fa.id = e.facture_id`;
 }
 
-const Id = z.string().uuid();
+const Id = z.string().guid();
 /** Un motif se lit un an après devant un client : jamais vide. */
 const Motif = z.string().trim().min(1);
 const Mois = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);

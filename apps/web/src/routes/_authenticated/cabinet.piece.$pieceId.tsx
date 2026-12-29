@@ -636,7 +636,7 @@ function CabinetReviewDeLaPiece() {
             title={t("cab.review.back")}
             className="flex h-11 w-11 lg:h-[34px] lg:w-[34px] shrink-0 items-center justify-center border border-border bg-card hover:bg-accent"
           >
-            ←
+            <ChevronLeft className="h-4 w-4 rtl:rotate-180" aria-hidden />
           </Link>
           <h1 className="min-w-0 flex-1 truncate text-[22px] font-semibold leading-tight tracking-[-0.02em]">
             {t("piece.versionPrecedente.titre")}
@@ -671,7 +671,7 @@ function CabinetReviewDeLaPiece() {
             title={t("cab.review.back")}
             className="flex h-11 w-11 lg:h-[34px] lg:w-[34px] shrink-0 items-center justify-center border border-border bg-card hover:bg-accent"
           >
-            ←
+            <ChevronLeft className="h-4 w-4 rtl:rotate-180" aria-hidden />
           </Link>
         }
         mandatClosLe={dossier.data.archive.mandatClosLe}
@@ -1079,7 +1079,7 @@ function CabinetReviewDeLaPiece() {
             </button>
           </div>
           {erreurDeReponse ? (
-            <p role="alert" className="mt-2 text-[12px] text-signal-warn">
+            <p role="alert" className="mt-2 text-[12px] text-signal-stop">
               {erreurDeReponse}
             </p>
           ) : null}

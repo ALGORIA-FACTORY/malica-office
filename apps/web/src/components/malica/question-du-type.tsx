@@ -323,7 +323,7 @@ export function QuestionDuType({
          */}
         {sortie.mode === "correction" && porte && precis(porte) ? (
           <div className="mt-3 rounded-[18px] border border-border bg-card p-3.5">
-            <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-text-3">
+            <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-muted-foreground">
               {t("pme.type.plutot", {
                 porte: dossiers.find((d) => d.code === porte)?.libelle ?? "",
               })}

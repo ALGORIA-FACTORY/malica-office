@@ -4,6 +4,20 @@
       "delegate_permission/common.handle_all_urls",
       "delegate_permission/common.get_login_creds"
     ],
+    "relation_extensions": {
+      "delegate_permission/common.handle_all_urls": {
+        "dynamic_app_link_components": [
+          { "/": "/pme/payer*", "exclude": true },
+          { "/": "/cabinet/payer*", "exclude": true },
+          { "/": "/cabinet/regler*", "exclude": true },
+          { "/": "/cabinet/abonnements*", "exclude": true },
+          { "/": "/pme/abonnement*", "exclude": true },
+          { "/": "/pme/reglages", "?": { "page": "abonnement" }, "exclude": true },
+          { "/": "/pme/reglages", "?": { "page": "factures" }, "exclude": true },
+          { "/": "*" }
+        ]
+      }
+    },
     "target": {
       "namespace": "android_app",
       "package_name": "com.algoriafactory.malica",

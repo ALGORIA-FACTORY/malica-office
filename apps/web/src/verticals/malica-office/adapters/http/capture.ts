@@ -56,10 +56,25 @@ import {
   REFUS_PIECE_INTROUVABLE,
   traceDeLaReponse,
 } from "@/lib/transport/erreurs";
-import { appeler } from "./rpc";
+import { appeler, type Requete } from "./rpc";
 
 /** Le 404 des routes de pièce quand la pièce n'est pas (ou plus) visible — `apps/api/src/stockage.ts`. */
 const PIECE_INTROUVABLE_DU_STOCKAGE = "pièce introuvable";
+
+/** Le dépôt des octets d'une pièce, sans les octets : ils voyagent dans le corps. */
+export function requeteDuDepot(
+  pieceId: string,
+  contentType: string,
+  suivi?: SuiviDeTrace | null,
+): Requete {
+  return {
+    chemin: `/pieces/${pieceId}/contenu`,
+    entetes: {
+      ...(contentType ? { "Content-Type": contentType } : {}),
+      ...entetesDuSuivi(suivi ?? suiviDesArguments([pieceId])),
+    },
+  };
+}
 
 /**
  * Le même appel que le mandataire générique, typé.
@@ -259,12 +274,10 @@ export function creerCaptureHttp(): CaptureRepository {
       contentType: string,
       suivi?: SuiviDeTrace | null,
     ): Promise<void> {
-      const depot = await transport().appeler(`/pieces/${pieceId}/contenu`, {
+      const { chemin, entetes } = requeteDuDepot(pieceId, contentType, suivi);
+      const depot = await transport().appeler(chemin, {
         method: "POST",
-        headers: {
-          ...(contentType ? { "Content-Type": contentType } : {}),
-          ...entetesDuSuivi(suivi ?? suiviDesArguments([pieceId])),
-        },
+        headers: entetes,
         body: octets,
       });
       if (!depot.ok) {
@@ -302,7 +315,13 @@ export function creerCaptureHttp(): CaptureRepository {
         idempotencyKey: input.idempotencyKey,
         contentType: input.file.type || null,
       });
-      await this.deposerOctets(id, input.file, input.file.type);
+      try {
+        await this.deposerOctets(id, input.file, input.file.type);
+      } catch (erreur) {
+        // Sans son fichier, la pièce resterait vide : elle s'en va, et l'échec se dit tel quel.
+        await this.supprimer(id).catch(() => undefined);
+        throw erreur;
+      }
       return id;
     },
 
@@ -349,6 +368,8 @@ export function creerCaptureHttp(): CaptureRepository {
       return {
         piece: versPiece(brut.piece),
         contenu,
+        // La pièce vient d'être lue : un 404 ici ne parle que de ses octets (`stockage.ts`).
+        fichierAbsent: reponse.status === 404,
         extraction: brut.extraction,
         precisions: brut.precisions ?? {},
         corrections: brut.corrections ?? [],

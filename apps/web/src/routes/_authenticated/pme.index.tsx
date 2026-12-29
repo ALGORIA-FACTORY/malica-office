@@ -61,7 +61,7 @@ import { useNonAssujetti } from "@/hooks/use-regime-tva";
 import { currentPeriod } from "@/hooks/use-tva";
 import { COMMERCE } from "@/capabilities/coque";
 import { lireLOffreDuSite } from "@/lib/offre-du-site";
-import { useNomDeLaDeclaration } from "@/hooks/use-nom-de-la-piece";
+import { useNomDeLaPiece } from "@/hooks/use-nom-de-la-piece";
 import { useI18n } from "@/i18n";
 import { nombre, utilisateursInclus } from "@/lib/forfait";
 import { jourOuInstant, montant, montantSigne } from "@/lib/lisible";
@@ -225,7 +225,7 @@ function Accueil() {
 
 function PmeHome() {
   const { t, locale } = useI18n();
-  const nomDeLaDeclaration = useNomDeLaDeclaration();
+  const nomDeLaPiece = useNomDeLaPiece();
   const pme = usePme();
   const nonAssujetti = useNonAssujetti();
   const periode = currentPeriod();
@@ -799,7 +799,7 @@ function PmeHome() {
                           {motDuStatut(statutDuCircuit(p), cabinet.data?.name ?? null, t)}
                         </span>
                       </span>
-                      <b>{nomDeLaDeclaration(p) ?? p.emetteur ?? t("pme.list.sansEmetteur")}</b>
+                      <b>{nomDeLaPiece(p)}</b>
                       <span>
                         {[nomDuDossier(p), jour(p.dateDocument ?? p.createdAt)]
                           .filter(Boolean)
@@ -893,7 +893,7 @@ function PmeHome() {
                     <Link key={p.id} to="/pme/piece/$pieceId" params={{ pieceId: p.id }}>
                       <ApercuDePiece pieceId={p.id} className="mini" />
                       <span className="bd">
-                        <b>{nomDeLaDeclaration(p) ?? p.emetteur ?? t("pme.list.sansEmetteur")}</b>
+                        <b>{nomDeLaPiece(p)}</b>
                         <span>{montantLu(p)}</span>
                       </span>
                     </Link>
@@ -917,7 +917,7 @@ function PmeHome() {
                         <tr key={p.id}>
                           <td>
                             <Link to="/pme/piece/$pieceId" params={{ pieceId: p.id }}>
-                              {nomDeLaDeclaration(p) ?? p.emetteur ?? t("pme.list.sansEmetteur")}
+                              {nomDeLaPiece(p)}
                             </Link>
                           </td>
                           <td>{nomDuDossier(p) ?? "—"}</td>

@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+/**
+ * Les raccourcis clavier du cabinet : ils pressent le bouton visible et se taisent pendant une saisie.
+ */
 import { afterEach, describe, expect, it } from "vitest";
 
 import { boutonDuRaccourci } from "./raccourcis-du-cabinet";

@@ -334,12 +334,43 @@ export function attendSonCompte(e: ElementDeFile): boolean {
   return !e.compteId && e.vis === "personnel" && !estAbandonne(e);
 }
 
+/**
+ * Vrai si l'élément partira de lui-même, l'application ouverte avec du réseau :
+ * ni abandonné, ni refusé, ni en attente du compte qui l'a pris.
+ */
+export function partiraSeul(e: ElementDeFile): boolean {
+  if (e.etat === "echec_definitif" || e.etat === "lecture_demandee") return false;
+  return !estAbandonne(e) && !attendSonCompte(e);
+}
+
 /** Vrai si l'élément a quelque chose à faire maintenant. */
 export function estADeclencher(e: ElementDeFile, maintenant: number): boolean {
   if (estAbandonne(e)) {
     return e.prochainEssaiLe === null || Date.parse(e.prochainEssaiLe) <= maintenant;
   }
-  if (e.etat === "echec_definitif" || e.etat === "lecture_demandee") return false;
-  if (attendSonCompte(e)) return false;
+  if (!partiraSeul(e)) return false;
   return e.prochainEssaiLe === null || Date.parse(e.prochainEssaiLe) <= maintenant;
+}
+
+/** Où l'appareil en est d'un élément, l'application fermée. */
+export interface Avance {
+  etat: "enregistree" | "deposee" | "lecture_demandee";
+  pieceId: string;
+}
+
+const ORDRE: readonly EtatElement[] = ["a_envoyer", "enregistree", "deposee", "lecture_demandee"];
+
+/** L'élément, avancé jusqu'où l'appareil l'a mené. Une avance en retard ne le fait pas reculer. */
+export function avancePar(e: ElementDeFile, avance: Avance | null): ElementDeFile {
+  if (!avance?.pieceId || estAbandonne(e) || e.etat === "echec_definitif") return e;
+  if (ORDRE.indexOf(avance.etat) <= ORDRE.indexOf(e.etat)) return e;
+  return {
+    ...e,
+    etat: avance.etat,
+    pieceId: avance.pieceId,
+    octetsDeposes: avance.etat !== "enregistree" || e.octetsDeposes === true,
+    tentatives: 0,
+    prochainEssaiLe: null,
+    derniereErreur: null,
+  };
 }

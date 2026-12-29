@@ -144,7 +144,7 @@
   padding-inline: 0.25rem;
   font-size: 0.8125rem;
   white-space: nowrap;
-  overflow: hidden;
+  overflow: clip visible;
   text-overflow: ellipsis;
 }
 [data-surface="pme"] [data-ecran="dossier"].fam .fam-groupe {
@@ -338,8 +338,23 @@
     padding-inline: 1.25rem;
     white-space: nowrap;
   }
-  [data-surface="pme"] [data-ecran="dossier"].fam .f-dec-sobre.en-ligne .f-dec-gestes.pile > button.sup {
-    margin-inline-start: auto;
+}
+/*
+ * La colonne d'une pièce pas encore lue (29 décembre 2026) : une seule gouttière pour tout ce
+ * qu'elle porte. Les cartes venues de la fiche perdent la leur, sinon elles se décalent.
+ */
+[data-surface="pme"] [data-ecran="dossier"].fam .f-avant {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 0.5rem 0.25rem 0;
+}
+[data-surface="pme"] [data-ecran="dossier"].fam .f-avant > :is(.f-ret, .f-ou) {
+  margin: 0;
+}
+@media (min-width: 1024px) {
+  [data-surface="pme"] [data-ecran="dossier"].fam .f-avant {
+    padding: 1.5rem var(--gout) 0;
   }
 }
 /* Sur une pièce privée pas encore lue, « Classer » n'a pas de cadre dans le cadre : la phrase, puis le geste. */

@@ -99,8 +99,8 @@ const Designation = z
 const Attendu = z.record(z.string().min(1).max(64), Designation);
 
 const ExempleQualifie = z.object({
-  tenantId: z.string().uuid(),
-  pieceId: z.string().uuid(),
+  tenantId: z.string().guid(),
+  pieceId: z.string().guid(),
   signatureCle: z.string().min(1).max(200),
   provenance: z.enum(["validation_humaine", "correction_humaine", "import_expert", "observation"]),
   qualification: z.enum([
@@ -136,27 +136,27 @@ const ExempleQualifie = z.object({
 });
 
 const Candidate = z.object({
-  tenantId: z.string().uuid(),
+  tenantId: z.string().guid(),
   libelle: z.string().min(1).max(200),
   signatureCle: z.string().min(1).max(200),
   portee: z.enum(["organisation", "mutualisee"]),
   definition: z.record(z.string(), z.unknown()),
   empreinte: z.string().regex(/^[0-9a-f]{64}$/),
   provenance: z.record(z.string(), z.unknown()),
-  exemples: z.array(z.string().uuid()).min(1),
+  exemples: z.array(z.string().guid()).min(1),
   motif: z.string().min(1).max(2000),
 });
 
 const Decision = z.object({
-  tenantId: z.string().uuid(),
-  recetteVersionId: z.string().uuid(),
+  tenantId: z.string().guid(),
+  recetteVersionId: z.string().guid(),
   etat: z.enum(["candidate", "evaluee", "observation", "active", "suspendue", "retiree"]),
-  evaluationId: z.string().uuid().optional(),
+  evaluationId: z.string().guid().optional(),
   motif: z.string().min(1).max(2000),
 });
 
 const Generation = z.object({
-  tenantId: z.string().uuid(),
+  tenantId: z.string().guid(),
   modele: z.string().min(1).max(200),
   role: z.string().min(1).max(50),
   statut: z.string().min(1).max(50),
@@ -170,12 +170,12 @@ const Generation = z.object({
  * Un lot de pièces à qualifier. Borné : la file du cabinet en rend deux cents,
  * et une liste non bornée est une lecture qu'un appelant peut faire exploser.
  */
-const Pieces = z.array(z.string().uuid()).max(500);
+const Pieces = z.array(z.string().guid()).max(500);
 
 const Execution = z.object({
-  tenantId: z.string().uuid(),
-  recetteVersionId: z.string().uuid(),
-  pieceId: z.string().uuid(),
+  tenantId: z.string().guid(),
+  recetteVersionId: z.string().guid(),
+  pieceId: z.string().guid(),
   issue: z.enum(["designation", "abstention", "echec"]),
   motif: z.string().max(2000).nullish(),
   champsDesignes: z.number().int().min(0).nullish(),
