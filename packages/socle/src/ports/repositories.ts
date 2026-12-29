@@ -5545,7 +5545,13 @@ export interface NatureDUneLigne {
   /** Pourquoi un bien au-dessus du seuil passe en charge, tel qu'une personne l'a écrit. */
   motif?: string | null;
   /** La ligne nomme un bien ; au-dessus du seuil, le passer en charge demande un motif. */
-  bien?: { auDessus: boolean } | null;
+  bien?: {
+    auDessus: boolean;
+    /** Plusieurs biens, chacun sous le seuil, qui le dépassent ensemble. */
+    lot?: boolean;
+  } | null;
+  /** Gardé à l'actif, le lot a une seule fiche ; sinon, une par bien. */
+  enLot?: boolean;
   /**
    * Trois familles au plus, la plus probable d'abord ; les quatre natures possibles d'un bien.
    * Vide quand la nature est connue.
@@ -5581,7 +5587,24 @@ export interface NaturesDeLAchat {
     compte: string | null;
     /** La nature qui passe un bien en charge. */
     bienEnCharge?: boolean;
+    /** La nature qui garde un bien à l'actif. */
+    bienALActif?: boolean;
   }>;
+}
+
+/** Un bien d'un achat inscrit, et ses fiches d'immobilisation. */
+export interface BienDeLAchat {
+  ordinal: number;
+  designation: string;
+  /** La catégorie d'immobilisation, dans la langue de la personne. */
+  categorie: string;
+  nombre: number;
+  /** Sa part de l'écriture ; nulle quand elle ne se partage pas : la fiche se crée à la main. */
+  valeur: string | null;
+  devise: string;
+  enLot: boolean;
+  /** Les fiches déjà créées. */
+  fiches: number;
 }
 
 export interface ChargesRepository {
@@ -5599,10 +5622,14 @@ export interface ChargesRepository {
     pieceId: string,
     ordinal: number,
     famille: string | null,
-    options?: { libre?: string; pourLeFournisseur?: boolean; motif?: string },
+    options?: { libre?: string; pourLeFournisseur?: boolean; motif?: string; enLot?: boolean },
   ): Promise<{ id: string }>;
   /** Ce qui est retenu pour chaque ligne d'un achat, et ce que Malica propose quand rien ne l'est. */
   naturesDeLAchat(pieceId: string, locale?: string): Promise<NaturesDeLAchat>;
+  /** Les biens d'un achat inscrit à l'actif ; vide tant que l'écriture n'est pas inscrite. */
+  biensDeLAchat(pieceId: string, locale?: string): Promise<BienDeLAchat[]>;
+  /** Crée les fiches d'un bien : une par bien, ou une pour le lot. Rend leur nombre. */
+  immobiliserLAchat(pieceId: string, ordinal: number, miseEnService: string): Promise<number>;
   enAttenteDeDate(tenantId: string): Promise<ChargesEnAttenteDeDate>;
   /**
    * Les articles d'une pièce en devise sans cours de change (31 octobre

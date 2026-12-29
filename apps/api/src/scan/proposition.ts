@@ -174,14 +174,18 @@ async function comptesDesArticlesDAchat(
             case
               when not coalesce(f.is_fallback, true) and f.main_account is not null
                and (f.bien is not null or left(f.main_account, 1) = left(m.main_account, 1))
-              then f.main_account
+              then coalesce(actif.compte, f.main_account)
             end as compte,
-            f.bien is not null as "aLActif"
+            f.bien is not null as "aLActif",
+            coalesce(actif.suit_la_reponse, false) as "vehicule",
+            coalesce(actif.usage_a_dire, false) as "usageADire"
        from unnest($1::uuid[]) as p (id)
        cross join lateral public.natures_de_l_achat(p.id) n
        left join ref_charge_familles_v f
               on f.pack_version_id = n.pack_version_id and f.code = n.famille_code
              and f.valid_to is null
+       left join lateral app.categorie_du_bien(p.id, n.pack_version_id, n.famille_code, n.bien)
+              actif on true
        left join lateral (
               select mm.main_account from ref_account_mappings_v mm
                where mm.pack_version_id = n.pack_version_id and mm.document_kind = 'facture_achat'
@@ -246,6 +250,10 @@ interface ArticleDAchat {
   compte: string | null;
   /** Un bien inscrit à l'actif : son compte est une immobilisation. */
   aLActif: boolean;
+  /** Un véhicule que son nom ne range pas : sa TVA suit l'usage que la comptabilité dit. */
+  vehicule: boolean;
+  /** Personne ne l'a encore dit : son compte et sa TVA attendent la même réponse. */
+  usageADire: boolean;
 }
 
 /**
@@ -1199,13 +1207,19 @@ export function composerLaProposition(
   const ventilationDesAchats =
     achats?.ventilation ??
     lignesLues.map(() => [{ account_code: repliDesAchats ?? "", montant: null }]);
+  const vehicules = inscrits.flatMap((a) => (a.vehicule ? [a.designation!] : []));
   const auCout =
     sens === "facture_achat" && repliDesAchats && !r.tvaNonDeductible && r.tvaAuCout
       ? laTvaAuCout({
           regles: r.tvaAuCout,
           usageDit: j.usageDuVehicule ?? null,
-          vises: (j.controles ?? []).find((c) => c.code === "tva_exclue_a_trancher")?.preuves[
-            "articles"
+          vises: [
+            ...enListe(
+              (j.controles ?? []).find((c) => c.code === "tva_exclue_a_trancher")?.preuves[
+                "articles"
+              ],
+            ),
+            ...vehicules,
           ],
           lignes: lignesLues.map((l, i) => ({
             code: String(l["tax_code"]),
@@ -1222,8 +1236,12 @@ export function composerLaProposition(
           exposant: dec,
         })
       : null;
+  const vehicule =
+    auCout?.reserve?.code !== "vehicule_a_dire" &&
+    (r.comptesDesAchats ?? []).some((a) => a.usageADire);
   const reserves: ReserveDeProposition[] = [
     ...(auCout?.reserve ? [auCout.reserve] : []),
+    ...(vehicule ? [{ code: "vehicule_a_dire" as const }] : []),
     ...(ventes?.reserve ? [ventes.reserve] : []),
     ...(achats?.reserve ? [achats.reserve] : []),
     ...(timbre?.reserves ?? []),
@@ -1339,6 +1357,8 @@ export function composerLaProposition(
   }
 }
 
+const enListe = (x: unknown): string[] => (Array.isArray(x) ? x.map(String) : []);
+
 /**
  * La part d'un achat dont la TVA reste au coût, et ce que la comptabilité a encore à dire. Pure.
  *
@@ -1349,7 +1369,7 @@ function laTvaAuCout(p: {
   regles: ReglesDeTvaAuCout;
   usageDit: string | null;
   /** Les désignations que le jugement a reconnues (`tva_exclue_a_trancher`). */
-  vises: unknown;
+  vises: readonly string[];
   lignes: ReadonlyArray<{ code: string; ht: number; tva: number; comptes: string[] }>;
   articles: ReadonlyArray<{
     designation: string;
@@ -1359,7 +1379,7 @@ function laTvaAuCout(p: {
   }>;
   exposant: number;
 }): { regle: TvaAuCout | null; reserve: ReserveDeProposition | null } {
-  const vises = new Set(Array.isArray(p.vises) ? p.vises.map(String) : []);
+  const vises = new Set(p.vises);
   const usages = p.regles.usagesDuVehicule;
   const usage =
     usages.find((u) => u.code === p.usageDit) ?? usages.find((u) => u.parDefaut) ?? null;

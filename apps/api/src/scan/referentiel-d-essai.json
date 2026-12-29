@@ -346,151 +346,190 @@
       "motif": "(?<!\\p{L})([ée]crans?|moniteurs?)(?!\\p{L})",
       "famille": "INFORMATIQUE",
       "ensemble": "POSTE",
-      "role": "element"
+      "role": "element",
+      "usage": null
     },
     {
       "motif": "(?<!\\p{L})(claviers?|souris)(?!\\p{L})",
       "famille": "INFORMATIQUE",
       "ensemble": "POSTE",
-      "role": "accessoire"
+      "role": "accessoire",
+      "usage": null
     },
     {
       "motif": "(?<!\\p{L})(imprimantes?|multifonctions?|scanners?|onduleurs?|disques?\\s+durs?|ssd|stations?\\s+d.accueil|dock(ing)?|webcams?|casques?|routeurs?|switch|bornes?\\s+wifi|t[ée]l[ée]phones?\\s+(portables?|fixes?|ip)|tablettes?|vid[ée]oprojecteurs?)(?!\\p{L})",
       "famille": "INFORMATIQUE",
       "ensemble": null,
-      "role": null
+      "role": null,
+      "usage": null
     },
     {
       "motif": "(?<!\\p{L})(ordinateurs?|serveurs?|photocopieu(r|rs|se|ses))(?!\\p{L})",
       "famille": "INFORMATIQUE",
       "ensemble": null,
-      "role": null
+      "role": null,
+      "usage": null
     },
     {
       "motif": "(?<!\\p{L})(unit[ée]s?\\s+centrales?|pc\\s+(de\\s+)?bureau)(?!\\p{L})",
       "famille": "INFORMATIQUE",
       "ensemble": "POSTE",
-      "role": "principal"
+      "role": "principal",
+      "usage": null
     },
     {
       "motif": "(?<!\\p{L})copieu(r|rs|se|ses)(?!\\p{L})",
       "famille": "INFORMATIQUE",
       "ensemble": null,
-      "role": null
+      "role": null,
+      "usage": null
     },
     {
       "motif": "(طابع(ة|ات)|شاش(ة|ات)|لوح(ة|ات)\\s+رقمية)",
       "famille": "INFORMATIQUE",
       "ensemble": null,
-      "role": null
+      "role": null,
+      "usage": null
     },
     {
       "motif": "آل(ة|ات)\\s+(ال)?نسخ",
       "famille": "INFORMATIQUE",
       "ensemble": null,
-      "role": null
+      "role": null,
+      "usage": null
     },
     {
       "motif": "حاسو?ب",
       "famille": "INFORMATIQUE",
       "ensemble": null,
-      "role": null
+      "role": null,
+      "usage": null
     },
     {
       "motif": "خادم",
       "famille": "INFORMATIQUE",
       "ensemble": null,
-      "role": null
+      "role": null,
+      "usage": null
     },
     {
       "motif": "(?<!\\p{L})(acquisition|achat)\\s+(de\\s+|d['’]\\s*)?(logiciels?|progiciels?)(?!\\p{L})",
       "famille": "LOGICIEL",
       "ensemble": null,
-      "role": null
+      "role": null,
+      "usage": null
     },
     {
       "motif": "(?<!\\p{L})(logiciels?|progiciels?)\\s+(de\\s+gestion|comptables?|erp)(?!\\p{L})",
       "famille": "LOGICIEL",
       "ensemble": null,
-      "role": null
+      "role": null,
+      "usage": null
     },
     {
       "motif": "(?<!\\p{L})licences?\\s+perp[ée]tuelles?(?!\\p{L})",
       "famille": "LOGICIEL",
       "ensemble": null,
-      "role": null
+      "role": null,
+      "usage": null
     },
     {
       "motif": "(?<!\\p{L})(perceuses?|meuleuses?|visseuses?|[ée]chelles?|escabeaux?|aspirateurs?)(?!\\p{L})",
       "famille": "MATERIEL",
       "ensemble": null,
-      "role": null
+      "role": null,
+      "usage": null
     },
     {
       "motif": "(?<!\\p{L})machines?[-\\s]outils?(?!\\p{L})",
       "famille": "MATERIEL",
       "ensemble": null,
-      "role": null
+      "role": null,
+      "usage": null
     },
     {
       "motif": "(?<!\\p{L})mat[ée]riels?\\s+(informatiques?|de\\s+bureau|de\\s+transport|industriels?|roulants?)(?!\\p{L})",
       "famille": "MATERIEL",
       "ensemble": null,
-      "role": null
+      "role": null,
+      "usage": null
     },
     {
       "motif": "معدات\\s+(إعلامية|مكتبية|نقل|صناعية)",
       "famille": "MATERIEL",
       "ensemble": null,
-      "role": null
+      "role": null,
+      "usage": null
     },
     {
       "motif": "(?<!\\p{L})(chaises?|fauteuils?|si[èe]ges?(?!\\s+(social|sociaux))|bureaux?\\s+(op[ée]rateurs?|de\\s+direction|droits?|d.angle|individuels?)|tables?\\s+(de\\s+r[ée]union|basses?|de\\s+bureau)|armoires?|caissons?|rayonnages?|[ée]tag[èe]res?|vestiaires?|coffres?[-\\s]?forts?|tableaux?\\s+blancs?|paperboards?)(?!\\p{L})",
       "famille": "MOBILIER",
       "ensemble": null,
-      "role": null
+      "role": null,
+      "usage": null
     },
     {
       "motif": "(?<!\\p{L})(climatiseurs?|ventilateurs?|chauffages?\\s+d.appoint|r[ée]frig[ée]rateurs?|micro[-\\s]?ondes)(?!\\p{L})",
       "famille": "MOBILIER",
       "ensemble": null,
-      "role": null
+      "role": null,
+      "usage": null
     },
     {
       "motif": "(?<!\\p{L})mobiliers?(?!\\p{L})",
       "famille": "MOBILIER",
       "ensemble": null,
-      "role": null
+      "role": null,
+      "usage": null
     },
     {
       "motif": "(كرسي|كراسي|مكاتب|خزان(ة|ات)\\s+(ملفات|مكتب))",
       "famille": "MOBILIER",
       "ensemble": null,
-      "role": null
+      "role": null,
+      "usage": null
     },
     {
       "motif": "أثاث",
       "famille": "MOBILIER",
       "ensemble": null,
-      "role": null
+      "role": null,
+      "usage": null
+    },
+    {
+      "motif": "(?<!\\p{L})(camions?|camionnettes?|fourgons?|(v[ée]hicules?|voitures?)\\s+utilitaires?)(?!\\p{L})",
+      "famille": "VEHICULE",
+      "ensemble": null,
+      "role": null,
+      "usage": "utilitaire"
     },
     {
       "motif": "(?<!\\p{L})(v[ée]hicules?|voitures?|camions?|camionnettes?|fourgons?)(?!\\p{L})",
       "famille": "VEHICULE",
       "ensemble": null,
-      "role": null
+      "role": null,
+      "usage": null
     },
     {
       "motif": "سيار(ة|ات)",
       "famille": "VEHICULE",
       "ensemble": null,
-      "role": null
+      "role": null,
+      "usage": null
+    },
+    {
+      "motif": "سيار(ة|ات)\\s+(ال)?نفعية",
+      "famille": "VEHICULE",
+      "ensemble": null,
+      "role": null,
+      "usage": "utilitaire"
     },
     {
       "motif": "شاحن(ة|ات)",
       "famille": "VEHICULE",
       "ensemble": null,
-      "role": null
+      "role": null,
+      "usage": "utilitaire"
     }
   ],
   "motsDeService": [

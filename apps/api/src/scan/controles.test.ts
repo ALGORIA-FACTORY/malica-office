@@ -702,7 +702,7 @@ describe("le seuil d'immobilisation du cabinet (R10, 31 octobre 2026)", () => {
       controlerPiece(lot(total), au(defaut)).find((c) => c.code === "immobilisation_a_trancher")
         ?.preuves["biens"];
     const bien = { designation: "Mobilier de bureau", famille: "MOBILIER", nature: "a_trancher" };
-    assert.deepEqual(auDessus(seuil.times(3).toFixed()), [{ ...bien, auDessus: false }]);
+    assert.deepEqual(auDessus(seuil.times(3).toFixed()), [{ ...bien, auDessus: false, lot: true }]);
     assert.deepEqual(auDessus(seuil.times(3).plus("0.001").toFixed()), [
       { ...bien, auDessus: true },
     ]);
@@ -793,6 +793,7 @@ describe("le nom reconnaît un bien, jamais son usage", () => {
         famille: "MOBILIER",
         nature: "a_trancher",
         auDessus: false,
+        lot: true,
       },
     ]);
     // Réparties sur plusieurs lignes, elles restent un lot.
@@ -802,6 +803,20 @@ describe("le nom reconnaît un bien, jamais son usage", () => {
         ["chaise visiteur ", "180.000", "1"],
       ]),
       ["a_trancher", "a_trancher"],
+    );
+  });
+
+  it("un ensemble vendu au complet vaut son total : ses deux écrans ne passent pas sous le seuil", () => {
+    const biens = juger([
+      ["Unité centrale", "400.000", "1"],
+      ["Écran 24 pouces", "250.000", "2"],
+    ]) as Array<{ auDessus: boolean; lot?: true; principal?: true }>;
+    assert.deepEqual(
+      biens.map((b) => [b.auDessus, b.lot ?? false, b.principal ?? false]),
+      [
+        [true, false, true],
+        [true, false, false],
+      ],
     );
   });
 

@@ -49,6 +49,7 @@ import { CoursDeLaPiece } from "@/components/malica/cours-de-change";
 import { AjouterUneLigne, GrilleDEcriture } from "@/components/malica/grille-d-ecriture";
 import type { RetourEnvoye } from "@/components/malica/envoye";
 import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
+import { FichesDesBiensAchetes } from "@/components/malica/fiches-des-biens-achetes";
 import { NatureDeLAchat } from "@/components/malica/nature-de-l-achat";
 import { NatureDeLaVente } from "@/components/malica/nature-de-la-vente";
 import { RetournerAuClient } from "@/components/malica/retourner-au-client";
@@ -67,8 +68,8 @@ import {
 import { AffichageSignale } from "@/components/malica/affichage-signale";
 import { DeviseDeLaPiece } from "@/components/malica/devise-de-la-piece";
 import { TimbreAQualifier } from "@/components/malica/timbre-a-qualifier";
-import { VehiculeADire } from "@/components/malica/vehicule-a-dire";
 import { TvaARestituer } from "@/components/malica/tva-a-restituer";
+import { VehiculeADire } from "@/components/malica/vehicule-a-dire";
 import { CLE_DE_LA_BIBLIOTHEQUE } from "@/hooks/use-impression";
 import { usePeutSuperviser } from "@/hooks/use-mon-acces";
 import { deviseAConfirmer } from "@/lib/devise-de-la-piece";
@@ -782,7 +783,6 @@ export function EcritureDuCabinet({
               </p>
             ))
         : null}
-      {vivante === null && proposition?.ok && proposition.avoir?.traitement ? (
       {/* La demande se fait après l'écriture de l'avoir : elle reste à l'écran une fois inscrit. */}
       {proposition?.ok
         ? (proposition.reserves ?? []).map((r) =>
@@ -791,6 +791,7 @@ export function EcritureDuCabinet({
             ) : null,
           )
         : null}
+      {vivante === null && proposition?.ok && proposition.avoir?.traitement ? (
         <p role="status" className="flex items-center text-[12.5px] font-medium">
           {t(`cab.avoir.${proposition.avoir.traitement}`)}
           <Aide titre={t("cab.avoir.titre")} paragraphes={[{ texte: t("cab.avoir.aide") }]} />
@@ -828,6 +829,10 @@ export function EcritureDuCabinet({
           aPreciser={reserveDeNature?.code === "nature_de_vente"}
           onChoisie={relire}
         />
+      ) : null}
+
+      {vivante !== null && typeActuel === "facture_achat" ? (
+        <FichesDesBiensAchetes pieceId={pieceId} />
       ) : null}
 
       {suivi?.prise && suivi.priseLe ? (

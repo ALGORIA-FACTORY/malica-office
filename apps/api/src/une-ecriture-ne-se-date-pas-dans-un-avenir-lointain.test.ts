@@ -28,7 +28,7 @@ describe("une écriture ne se date pas dans un avenir lointain", { skip: !BASE_C
     await saisirLaClotureDEssai(s.admin, s.pme, s.gens.amel.id, "12-31");
     const { rows: immo } = await s.admin.query<{ id: string }>(
       `select id from ref.immo_categories
-        where pack_version_id = $1 and code = 'vehicules' and valid_to is null`,
+        where pack_version_id = $1 and code = 'transport_de_personnes' and valid_to is null`,
       [s.pack],
     );
     // Un an de vie en 2025, doté en entier : seule la date de la sortie est en cause.

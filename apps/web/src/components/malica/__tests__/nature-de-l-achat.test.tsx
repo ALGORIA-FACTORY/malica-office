@@ -157,5 +157,54 @@ describe("la nature d'un achat", () => {
         }),
       );
     });
+
+    const chaises = (plus: Partial<NatureDUneLigne> = {}) =>
+      monter(
+        [
+          ligne(1, {
+            designation: "Chaise visiteur",
+            bien: { auDessus: false, lot: true },
+            proposees: DU_BIEN.map((n) => ({ famille: n.code, raison: "bien" as const })),
+            ...plus,
+          }),
+        ],
+        false,
+        DU_BIEN.map((n) => ({ ...n, bienALActif: n.code === "IMMO_MOBILIER" })),
+      );
+
+    it.each([
+      ["cab.nature.lot.parBien", {}],
+      ["cab.nature.lot.unique", { enLot: true }],
+    ])("un lot gardé à l'actif demande ses fiches : %s", async (bouton, options) => {
+      chaises();
+      fireEvent.click(await screen.findByRole("button", { name: "Mobilier 2282" }));
+      expect(api.classer).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: bouton }));
+      await waitFor(() =>
+        expect(api.classer).toHaveBeenCalledWith("p1", 1, "IMMO_MOBILIER", {
+          pourLeFournisseur: false,
+          ...options,
+        }),
+      );
+    });
+
+    it("un lot revendu ne demande aucune fiche", async () => {
+      chaises();
+      fireEvent.click(await screen.findByRole("button", { name: "Marchandises 607" }));
+      await waitFor(() => expect(api.classer).toHaveBeenCalled());
+      expect(screen.queryByText("cab.nature.lot.titre")).toBeNull();
+    });
+
+    it("le choix retenu se lit, et reste quand la nature se garde pour le fournisseur", async () => {
+      chaises({ source: "personne", origine: "cabinet", famille: "IMMO_MOBILIER", enLot: true });
+      expect(await screen.findByText("cab.nature.lot.unique")).toBeTruthy();
+      fireEvent.click(screen.getByRole("checkbox"));
+      await waitFor(() =>
+        expect(api.classer).toHaveBeenCalledWith("p1", 1, "IMMO_MOBILIER", {
+          pourLeFournisseur: true,
+          enLot: true,
+        }),
+      );
+    });
   });
 });

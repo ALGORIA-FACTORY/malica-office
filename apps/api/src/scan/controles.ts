@@ -190,13 +190,14 @@ export interface ContexteControle {
    * (`ref.biens_immobilisables`, datés) : le motif (expression régulière, lue
    * sans casse et en Unicode) et la famille de biens qu'il reconnaît. Les biens d'un même
    * `ensemble` vendus avec son élément principal n'en font qu'un ; un accessoire seul n'est pas un
-   * bien.
+   * bien. `usage` : ce que le nom d'un véhicule dit déjà (`ref.usages_du_vehicule`).
    */
   biensImmobilisables: Array<{
     motif: string;
     famille: string;
     ensemble: string | null;
     role: "principal" | "element" | "accessoire" | null;
+    usage: string | null;
   }>;
   /**
    * Les mots d'un service (`ref.charge_famille_rules.service`), lus depuis un début de mot :
@@ -1492,6 +1493,15 @@ interface BienJuge {
   nature: "immobilisation" | "charge" | "a_trancher";
   /** Sa valeur dépasse le seuil : la passer en charge demande un motif écrit. */
   auDessus: boolean;
+  /** Plusieurs biens, chacun au plus le seuil, qui le dépassent ensemble : une fiche ou plusieurs. */
+  lot?: true;
+  /** L'ensemble vendu au complet dont il fait partie, et s'il en est l'élément principal. */
+  ensemble?: string;
+  principal?: true;
+  /** Des frais accessoires, comptés dans le coût du bien : pas un bien à eux seuls. */
+  frais?: true;
+  /** L'usage d'un véhicule que son nom dit déjà. */
+  usage?: string;
 }
 
 const DECIMALE = /^\d+(\.\d+)?$/;
@@ -1619,6 +1629,8 @@ function immobilisationATrancher(p: PieceAControler, ctx: ContexteControle): Con
       ? valeur.lte(plafond)
       : valeur.times(totalDesBiens.plus(totalDesFrais)).lte(plafond.times(totalDesBiens));
   };
+  const principalDe = (l: (typeof lus)[number], ensemble: string) =>
+    l.reconnus.some((b) => b.ensemble === ensemble && b.role === "principal");
   const identiques = (l: (typeof lus)[number]) => {
     const nom = l.article.designation.trim().toLocaleLowerCase("fr");
     return lignes.filter((x) => x.article.designation.trim().toLocaleLowerCase("fr") === nom);
@@ -1628,31 +1640,34 @@ function immobilisationATrancher(p: PieceAControler, ctx: ContexteControle): Con
   ): { nature: "faible" | "lot" | "question"; auDessus: boolean } => {
     const ensemble = deLEnsemble(l);
     const elements = ensemble ? lignes.filter((x) => deLEnsemble(x) === ensemble) : [l];
-    // La valeur d'un bien : la sienne, ou celle de son ensemble (une unité de chaque élément).
-    const unite = elements.reduce<{
-      valeur: ReturnType<typeof D>;
-      par: ReturnType<typeof D>;
-    } | null>(
-      (t, x) =>
-        t && x.cout
-          ? {
-              valeur: t.valeur.times(x.cout.par).plus(x.cout.valeur.times(t.par)),
-              par: t.par.times(x.cout.par),
-            }
-          : null,
-      { valeur: D(0), par: D(1) },
-    );
+    // La valeur d'un bien : la sienne, ou tout son ensemble, autant de fois que son élément
+    // principal est vendu. Jamais un élément seul : fractionner passerait sous le seuil.
+    const totalDeLEnsemble = ensemble ? sommeDes(elements) : null;
+    const unite = !ensemble
+      ? l.cout
+      : totalDeLEnsemble && {
+          valeur: totalDeLEnsemble,
+          par: elements
+            .filter((x) => principalDe(x, ensemble))
+            .reduce((t, x) => t.plus(lisible(x.article.quantite) ? x.article.quantite : 1), D(0)),
+        };
     const faible = unite ? auPlus(unite.valeur, unite.par) : null;
     if (faible === null || l.ambigu) return { nature: "question", auDessus: faible === false };
     if (!faible) return { nature: "question", auDessus: true };
     const lot = sommeDes(ensemble ? elements : identiques(l));
     return { nature: lot && auPlus(lot, D(1)) ? "faible" : "lot", auDessus: false };
   };
-  const juges = lignes.map((l) => ({
-    designation: l.article.designation,
-    familles: [...new Set(l.reconnus.map((b) => b.famille))].sort(),
-    ...juger(l),
-  }));
+  const juges = lignes.map((l) => {
+    const ensemble = deLEnsemble(l);
+    return {
+      designation: l.article.designation,
+      familles: [...new Set(l.reconnus.map((b) => b.famille))].sort(),
+      ensemble,
+      principal: ensemble !== null && principalDe(l, ensemble),
+      usage: l.reconnus.find((b) => b.usage)?.usage ?? null,
+      ...juger(l),
+    };
+  });
   const aTrancher = juges.filter((x) => x.nature !== "faible");
   const lots = juges.filter((x) => x.nature === "lot");
   const faibleValeur = juges.filter((x) => x.nature === "faible");
@@ -1662,6 +1677,10 @@ function immobilisationATrancher(p: PieceAControler, ctx: ContexteControle): Con
     famille: x.familles[0]!,
     nature: x.nature === "faible" ? traitement : "a_trancher",
     auDessus: x.auDessus,
+    ...(x.nature === "lot" ? { lot: true } : {}),
+    ...(x.ensemble ? { ensemble: x.ensemble } : {}),
+    ...(x.principal ? { principal: true } : {}),
+    ...(x.usage ? { usage: x.usage } : {}),
   }));
   // Les frais suivent le bien dont ils font le coût ; plusieurs sortes de biens : la question.
   const suivis = new Set(rendus.map((b) => `${b.nature}|${b.famille}`));
@@ -1672,6 +1691,7 @@ function immobilisationATrancher(p: PieceAControler, ctx: ContexteControle): Con
         famille: rendus[0]!.famille,
         nature: suivis.size === 1 ? rendus[0]!.nature : "a_trancher",
         auDessus: false,
+        frais: true,
       });
   /*
    * Ce que le jugement a lu des réglages : la base, et le pack, le jour et

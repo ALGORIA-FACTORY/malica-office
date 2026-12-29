@@ -243,7 +243,8 @@ export async function lireLesBiensImmobilisables(
   jour: string,
 ): Promise<ContexteControle["biensImmobilisables"]> {
   const { rows } = await db.query<ContexteControle["biensImmobilisables"][number]>(
-    `select motif, famille, ensemble, role_dans_l_ensemble as role from ref.biens_immobilisables
+    `select motif, famille, ensemble, role_dans_l_ensemble as role, usage_du_vehicule as usage
+       from ref.biens_immobilisables
       where pack_version_id = $1 and valid_from <= $2::date
         and (valid_to is null or valid_to >= $2::date)
       order by famille collate "C", motif collate "C"`,

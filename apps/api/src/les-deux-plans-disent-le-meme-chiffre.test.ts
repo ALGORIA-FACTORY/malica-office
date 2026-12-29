@@ -36,7 +36,7 @@ describe("le plan du Socle et celui de la base", { skip: !BASE_CONFIGUREE }, () 
     s = await monterUneSociete(`deux-plans-${Date.now()}`);
     const { rows } = await s.admin.query<{ id: string }>(
       `select id from ref.immo_categories
-        where pack_version_id = $1 and code = 'vehicules' and valid_to is null`,
+        where pack_version_id = $1 and code = 'transport_de_personnes' and valid_to is null`,
       [s.pack],
     );
     categorie = rows[0]!.id;

@@ -123,7 +123,7 @@ describe("les livres d'une immobilisation restent justes", { skip: !BASE_CONFIGU
     await saisirLaClotureDEssai(s.admin, s.pme, s.gens.amel.id, "12-31");
     const { rows } = await s.admin.query<{ id: string }>(
       `select id from ref.immo_categories
-        where pack_version_id = $1 and code = 'vehicules' and valid_to is null`,
+        where pack_version_id = $1 and code = 'transport_de_personnes' and valid_to is null`,
       [s.pack],
     );
     categorie = rows[0]!.id;
