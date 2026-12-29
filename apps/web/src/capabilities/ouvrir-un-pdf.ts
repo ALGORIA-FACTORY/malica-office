@@ -2,9 +2,12 @@
  * Module de capacité « ouvrir un PDF » — le seul endroit où pdf.js se charge, pour la
  * visionneuse (`DocumentView`) comme pour l'image d'une page (aperçu, zone citée).
  */
-import type { PDFDocumentLoadingTask } from "pdfjs-dist";
+import type { PDFDocumentLoadingTask, PDFWorker } from "pdfjs-dist";
 
 import { noterAuJournal } from "@/lib/journal-atelier";
+
+/** Le worker de pdf.js, partagé par tous les documents ouverts, et jamais fermé avec l'un d'eux. */
+let lecteur: PDFWorker | undefined;
 
 /** Ouvre un document : une copie des octets part au worker, `contenu` reste à qui le tient. */
 export async function ouvrirUnPdf(contenu: ArrayBuffer): Promise<PDFDocumentLoadingTask> {
@@ -37,12 +40,16 @@ export async function ouvrirUnPdf(contenu: ArrayBuffer): Promise<PDFDocumentLoad
    * par Vite avec le bon type. Il n'y a plus rien à deviner, donc plus de
    * repli possible — ni en développement, ni dans le paquet livré.
    *
-   * `workerPort` prime sur `workerSrc` : il n'en reste qu'un chemin.
+   * Et on le passe à CHAQUE ouverture, au lieu de le poser en `workerPort`
+   * global. Un worker que pdf.js prend lui-même appartient au document qui se
+   * ferme : le temps de sa fermeture, pdf.js refuse toute ouverture (« the
+   * worker is being destroyed »), et celle qui était en cours échoue. Un
+   * worker reçu n'est pas à lui : fermer un document ne touche que ce document.
    */
   const { default: PdfWorker } = await import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker");
-  pdfjs.GlobalWorkerOptions.workerPort ??= new PdfWorker();
+  lecteur ??= pdfjs.PDFWorker.create({ port: new PdfWorker() });
   // `getDocument` transfère le tampon au worker, ce qui le détache : on lui en donne une copie.
-  return pdfjs.getDocument({ data: new Uint8Array(contenu.slice(0)) });
+  return pdfjs.getDocument({ data: new Uint8Array(contenu.slice(0)), worker: lecteur });
 }
 
 /** La finesse d'une page dessinée (200 ppp, celle de nos numérisations), et son plus grand côté. */

@@ -22,7 +22,7 @@ vi.mock("@/components/malica/resume-du-releve", () => ({
 vi.mock("@/hooks/use-nom-de-la-piece", () => ({ useNomDeLaDeclaration: () => () => null }));
 vi.mock("pdfjs-dist/legacy/build/pdf.mjs", async () => {
   const { documentOuvert } = await import("./pdf-d-essai");
-  return { GlobalWorkerOptions: {}, getDocument: () => documentOuvert(1) };
+  return { PDFWorker: { create: () => ({}) }, getDocument: () => documentOuvert(1) };
 });
 vi.mock("pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker", () => ({ default: class {} }));
 

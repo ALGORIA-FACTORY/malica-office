@@ -98,7 +98,7 @@ const lecteur = vi.hoisted(() => ({
 }));
 lecteur.ouvrir = lecteur.jamaisOuvert;
 vi.mock("pdfjs-dist/legacy/build/pdf.mjs", () => ({
-  GlobalWorkerOptions: {},
+  PDFWorker: { create: () => ({}) },
   getDocument: () => lecteur.ouvrir(),
 }));
 vi.mock("pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker", () => ({
