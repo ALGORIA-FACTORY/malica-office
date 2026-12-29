@@ -348,6 +348,9 @@ export function DocumentView({
     return () => observateur.disconnect();
   }, [etat, ajustement, rendre]);
 
+  // Une citation n'entoure que sa page ; une image n'en a qu'une.
+  const cite = highlight && (etat === "image" || highlight.page === page) ? highlight : null;
+
   // ------------------------------------------- amener la zone citée à l'écran
   useEffect(() => {
     if (!highlight || !suivre) return;
@@ -363,8 +366,8 @@ export function DocumentView({
   useEffect(() => {
     const source = canvasRef.current;
     const cible = loupeRef.current;
-    if (!highlight || !cible || etat !== "pdf" || !source || !source.width) return;
-    const b = tourner(highlight.bbox, rotation);
+    if (!cite || !cible || etat !== "pdf" || !source || !source.width) return;
+    const b = tourner(cite.bbox, rotation);
     const x0 = Math.max(0, (b.x0 - PAD_X) * source.width);
     const x1 = Math.min(source.width, (b.x1 + PAD_X) * source.width);
     const y0 = Math.max(0, (b.y0 - PAD_Y) * source.height);
@@ -390,7 +393,7 @@ export function DocumentView({
       Math.max(6, (b.x1 - b.x0) * source.width * k),
       Math.max(6, (b.y1 - b.y0) * source.height * k),
     );
-  }, [highlight, etat, page, rotation, rendus]);
+  }, [cite, etat, page, rotation, rendus]);
 
   // ------------------------------------------------------------------ gestes
   const zoomer = useCallback((sens: 1 | -1) => {
@@ -411,6 +414,8 @@ export function DocumentView({
   // jour, et repasser par la souris fait perdre le fil du document.
   const auClavier = useCallback(
     (e: React.KeyboardEvent) => {
+      // Ctrl+R, Alt+← : les raccourcis du navigateur restent les siens.
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       const gestes: Record<string, () => void> = {
         ArrowLeft: () => allerA(page - 1),
         ArrowRight: () => allerA(page + 1),
@@ -432,7 +437,7 @@ export function DocumentView({
     [allerA, page, pages, zoomer],
   );
 
-  const bbox = highlight ? tourner(highlight.bbox, rotation) : null;
+  const bbox = cite ? tourner(cite.bbox, rotation) : null;
   const cadreCite = bbox
     ? {
         left: `${bbox.x0 * 100}%`,
@@ -443,9 +448,9 @@ export function DocumentView({
     : null;
 
   const loupeImage =
-    highlight && etat === "image"
+    cite && etat === "image"
       ? (() => {
-          const b = highlight.bbox;
+          const b = cite.bbox;
           const l = Math.max(b.x1 - b.x0 + PAD_X * 2, 0.08);
           const h = Math.max(b.y1 - b.y0 + PAD_Y * 2, 0.03);
           const cx = ((b.x0 + b.x1) / 2) * 100;
@@ -626,20 +631,20 @@ export function DocumentView({
         )}
       </div>
 
-      {highlight && etat !== "erreur" ? (
+      {cite && etat !== "erreur" ? (
         <div data-loupe className="border border-border bg-paper">
           {loupeImage ? (
             <div
               className="w-full bg-no-repeat"
               style={loupeImage}
               role="img"
-              aria-label={`${label} — ${highlight.field}`}
+              aria-label={`${label} — ${cite.field}`}
             />
           ) : (
             <canvas
               ref={loupeRef}
               className="block w-full"
-              aria-label={`${label} — ${highlight.field}`}
+              aria-label={`${label} — ${cite.field}`}
             />
           )}
         </div>
