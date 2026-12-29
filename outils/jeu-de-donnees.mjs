@@ -1416,7 +1416,8 @@ if (FACTURES.sotumag) {
         {
           factureId: f.id,
           montant: moitie(f.totalTtc),
-          encaisseLe: ISO_JOUR,
+          // Le jour de l'émission, au calendrier du cabinet : l'horloge de la machine peut être la veille.
+          encaisseLe: f.emiseLe.slice(0, 10),
           moyen: "virement",
           reference: `VIR ${f.numero}`,
         },

@@ -820,7 +820,7 @@ export const fr = {
     "Le total lu sur cette pièce est nul ou négatif : il n’y a aucun règlement à inscrire dessus. Si ce total est faux, reprenez la photo.",
   "pme.paiement.avantFacture": "Avant la date de la facture : un acompte ?",
   "pme.paiement.amendeEspeces":
-    "En espèces, une facture de {seuil} ou plus expose à une amende : {amende} ici ({reference}).",
+    "Payer {seuil} ou plus en espèces sur une facture expose à une amende : {amende} ici ({reference}).",
   "pme.type.titre": "Qu'est-ce que c'est ?",
   "pme.photo.avis.too_small":
     "La page est petite sur la photo : la lecture risque d'être incomplète. Vous pouvez la reprendre de plus près.",

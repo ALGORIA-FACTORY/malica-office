@@ -18,7 +18,7 @@ language sql
 stable security definer
 set search_path to ''
 as $function$
-  with pack as (select app.pack_du_dossier(p_tenant, current_date) as id),
+  with pack as (select app.pack_du_dossier(p_tenant, public.jour_du_dossier(p_tenant)) as id),
   role as (
     select b.account_code, a.parent_code
       from pack k

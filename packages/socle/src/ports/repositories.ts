@@ -2487,11 +2487,16 @@ export interface CaptureRepository {
   paiementsDUnePiece(pieceId: string): Promise<PaiementDUnePiece[]>;
   /** Ce qui reste dû, avoirs rattachés et retenue imprimée comptés ; `null` si la pièce ne se lit pas. */
   soldeDUnePiece(pieceId: string): Promise<SoldeDUnePiece | null>;
-  /** L'amende à laquelle expose ce moyen, pour cet achat payé ce jour ; `null` : rien à dire. */
+  /**
+   * L'amende à laquelle expose ce règlement d'un achat, avec ceux déjà payés en espèces sur la même
+   * facture, sans celui qu'il corrige ; `null` : rien à dire.
+   */
   amendePourEspeces(
     pieceId: string,
     moyenCode: string,
     jour: string,
+    montantMineur: number,
+    corrigeId?: string | null,
   ): Promise<AmendePourEspeces | null>;
   /**
    * Annuler un paiement — par une ecriture nouvelle, motivee.
@@ -6657,7 +6662,7 @@ export interface FacturationRepository {
   payeurDuPaiement(paiementId: string): Promise<PayeurDuPaiement>;
 
   paliersDeRecharge(): Promise<PalierDeRecharge[]>;
-  mesRecharges(): Promise<RechargeDeLaLicence[]>;
+  mesRecharges(tenantId: string): Promise<RechargeDeLaLicence[]>;
   acheterRecharge(
     code: string,
     tenantId?: string,
@@ -6706,7 +6711,7 @@ export interface FacturationRepository {
   verifierPaiement(paiementId: string): Promise<PaiementEnLigne>;
   /** Le simulateur du staging seulement ; refusé partout ailleurs. */
   simulerPaiement(paiementId: string, decision: "paye" | "refuse"): Promise<PaiementEnLigne>;
-  maRechargeAutomatique(): Promise<RechargeAutomatique>;
+  maRechargeAutomatique(tenantId: string): Promise<RechargeAutomatique>;
   reglerRechargeAutomatique(
     active: boolean,
     code: string | null,

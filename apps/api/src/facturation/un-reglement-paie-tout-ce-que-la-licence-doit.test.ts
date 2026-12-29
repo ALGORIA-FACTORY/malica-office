@@ -84,7 +84,7 @@ async function uneRecharge(db: pg.PoolClient, p: Pme): Promise<Paiement> {
 /** Les recharges de la licence telles que le titulaire les lit dans ses réglages. */
 async function mesRecharges(db: pg.PoolClient, p: Pme) {
   await enPersonne(db, p.titulaire);
-  const miennes = (await facturation.mesRecharges(db)) as {
+  const miennes = (await facturation.mesRecharges(db, p.tenant)) as {
     lectures: number;
     restantes: number;
     payee: boolean;

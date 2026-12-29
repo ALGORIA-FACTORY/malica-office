@@ -37,13 +37,14 @@ describe("un paiement en espèces", { skip: !BASE_CONFIGUREE }, () => {
 
   it("la dit à qui choisit les espèces pour un achat, et à lui seul", async () => {
     const s = await essais.monter();
-    const amende = (piece: string, moyen = "especes", qui = s.dirigeant) =>
+    const amende = (piece: string, moyen = "especes", qui = s.dirigeant, montant = 11_900_000) =>
       essais.rpc(
         qui,
         "capture.amendePourEspeces",
         piece,
         moyen,
         AVANT.le,
+        montant,
       ) as Promise<AmendePourEspeces | null>;
     const grande = ["10000.000", "1900.000", "11900.000"] as const;
     const achat = await s.lue({ numero: "FA-1", montants: grande });
@@ -58,7 +59,7 @@ describe("un paiement en espèces", { skip: !BASE_CONFIGUREE }, () => {
       numero: "FA-2",
       montants: ["1000.000", "190.000", "1190.000"],
     });
-    assert.equal(await amende(petite), null, "sous le seuil");
+    assert.equal(await amende(petite, "especes", s.dirigeant, 1_190_000), null, "sous le seuil");
     const vente = await s.lue({ numero: "FV-1", montants: grande, sens: "facture_vente" });
     assert.equal(await amende(vente), null, "une vente");
     const avoir = await s.lue({
@@ -70,6 +71,42 @@ describe("un paiement en espèces", { skip: !BASE_CONFIGUREE }, () => {
     assert.equal(await amende(avoir), null, "un avoir");
     const autre = await essais.monter();
     assert.equal(await amende(achat, "especes", autre.dirigeant), null, "une autre société");
+  });
+
+  it("compte la part payée en espèces, et elle seule, tous règlements réunis", async () => {
+    const s = await essais.monter();
+    const achat = await s.lue({ numero: "FA-1", montants: ["8403.361", "1596.639", "10000.000"] });
+    const amende = async (montant: number, corrige: string | null = null) =>
+      (
+        (await essais.rpc(
+          s.dirigeant,
+          "capture.amendePourEspeces",
+          achat,
+          "especes",
+          AVANT.le,
+          montant,
+          corrige,
+        )) as AmendePourEspeces | null
+      )?.amende ?? null;
+    const regler = (moyenCode: string, montantMineur: number) =>
+      essais.rpc(s.dirigeant, "capture.enregistrerPaiement", {
+        pieceId: achat,
+        packId: essais.packId,
+        moyenCode,
+        montantMineur,
+        devise: "TND",
+        payeLe: AVANT.le,
+        reference: moyenCode === "especes" ? null : "REF-1",
+      }) as Promise<string>;
+
+    assert.equal(await amende(6_000_000), "2000.000", "20 % de 6 000 : le minimum");
+    assert.equal(await amende(3_000_000), null, "3 000 sur une facture de 10 000");
+    const premier = await regler("especes", 3_000_000);
+    assert.equal(await amende(3_000_000), "2000.000", "deux fois 3 000");
+    assert.equal(await amende(3_000_000, premier), null, "le règlement corrigé ne compte pas");
+    await regler("virement", 4_000_000);
+    assert.equal(await amende(1_000_000), null, "le virement n'entre pas dans le compte");
+    assert.equal(await amende(2_000_000), "2000.000", "le seuil exact");
   });
 
   it("compte une facture en devise au cours du jour payé, et se tait sans cours", async () => {
@@ -86,6 +123,7 @@ describe("un paiement en espèces", { skip: !BASE_CONFIGUREE }, () => {
         achat,
         "especes",
         AVANT.le,
+        416_500,
       ) as Promise<AmendePourEspeces | null>;
     assert.equal(await amende(), null);
     await essais.rpc(s.expert, "office.saisirLeCoursDeLaPiece", achat, "3.4", 1, null, "3.4");

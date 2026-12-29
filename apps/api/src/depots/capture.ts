@@ -3744,41 +3744,65 @@ export const capture = {
 
   /**
    * L'amende à laquelle expose un achat payé en espèces : le texte daté la dit
-   * (`app.amende_pour_especes`), sur le total de la facture. Une facture en devise se compte au cours
-   * du jour payé ; sans cours, rien ne se dit.
+   * (`app.amende_pour_especes`), sur ce qui est payé en espèces — les règlements déjà inscrits sur
+   * cette facture et celui-ci, sans celui qu'il corrige. La part payée autrement n'y entre pas.
+   * Un règlement en devise se compte au cours de son jour ; sans cours, rien ne se dit.
    */
   async amendePourEspeces(
     db: Requete,
     pieceId: string,
     moyenCode: string,
     jour: string,
+    montantMineur: number,
+    corrigeId: string | null = null,
   ): Promise<AmendePourEspeces | null> {
     const { rows } = await db.query<AmendePourEspeces>(
-      `select round(a.seuil, d.exposant)::text as seuil, round(a.amende, d.exposant)::text as amende,
-              o.currency as devise, a.reference
-         from pieces_v p
-         join organizations_v o on o.id = p.tenant_id
-         join ref.devises d on d.code = o.currency
-         join ref_payment_means_v m on m.pack_version_id = app.pack_de_la_piece(p.id)
-          and m.code = $2 and m.role_achat = $4
-          and m.valid_from <= $3::date and (m.valid_to is null or m.valid_to >= $3::date)
-        cross join lateral app.solde_de_la_piece(p.id) s
-         join ref.devises ds on ds.code = s.devise
-         left join lateral (
-           select max(r.valeur) filter (where r.code = 'change.source') as source,
-                  max(r.valeur) filter (where r.code = 'change.recul_jours')::integer as recul
-             from app.regle_de_change(p.tenant_id, m.pack_version_id, $3::date) r
-         ) g on s.devise <> o.currency
-         left join lateral app.cours_applicable(p.tenant_id, s.devise, o.currency, $3::date,
-                                                g.source, g.recul) c on s.devise <> o.currency
-        cross join lateral app.amende_pour_especes(
-               p.tenant_id,
-               s.total_mineur / power(10::numeric, ds.exposant)
-                 * case when s.devise = o.currency then 1 else c.taux / c.unite end,
-               $3::date) a
-        where p.id = app.version_courante($1)
-          and app.cote_de_la_piece(p.id) = 'facture_achat' and not app.est_un_avoir(p.id)`,
-      [pieceId, moyenCode, jour, ROLE_DE_LA_CAISSE],
+      `with achat as (
+         select p.id, p.tenant_id, app.pack_de_la_piece(p.id) as pack, o.currency, d.exposant
+           from pieces_v p
+           join organizations_v o on o.id = p.tenant_id
+           join ref.devises d on d.code = o.currency
+          where p.id = app.version_courante($1)
+            and app.cote_de_la_piece(p.id) = 'facture_achat' and not app.est_un_avoir(p.id)
+       ), en_especes as (
+         select a.pack, s.devise, $5::bigint as mineur, $3::date as jour
+           from achat a
+           join ref_payment_means_v m on m.pack_version_id = a.pack
+            and m.code = $2 and m.role_achat = $4
+            and m.valid_from <= $3::date and (m.valid_to is null or m.valid_to >= $3::date)
+          cross join lateral app.solde_de_la_piece(a.id) s
+          union all
+         select r.pack_version_id, r.devise, r.montant_mineur, r.paye_le
+           from paiements_v r
+           join ref_payment_means_v m on m.pack_version_id = r.pack_version_id
+            and m.code = r.moyen_code and m.role_achat = $4
+          where r.piece_id in (select app.versions_de_la_piece($1))
+            and r.montant_mineur is not null and r.annule_paiement_id is null and not r.eteint
+            and r.id is distinct from $6::uuid
+       ), paye as (
+         select sum(e.mineur / power(10::numeric, de.exposant)
+                    * case when e.devise = a.currency then 1 else c.taux / c.unite end) as montant,
+                bool_and(e.devise = a.currency or c.taux is not null) as compte
+           from en_especes e
+          cross join achat a
+           join ref.devises de on de.code = e.devise
+           left join lateral (
+             select max(r.valeur) filter (where r.code = 'change.source') as source,
+                    max(r.valeur) filter (where r.code = 'change.recul_jours')::integer as recul
+               from app.regle_de_change(a.tenant_id, e.pack, e.jour) r
+           ) g on e.devise <> a.currency
+           left join lateral app.cours_applicable(a.tenant_id, e.devise, a.currency, e.jour,
+                                                  g.source, g.recul) c on e.devise <> a.currency
+       )
+       select round(f.seuil, a.exposant)::text as seuil, round(f.amende, a.exposant)::text as amende,
+              a.currency as devise, f.reference
+         from achat a
+        cross join paye
+        cross join lateral app.amende_pour_especes(a.tenant_id, paye.montant, $3::date) f
+        where paye.compte
+          and exists (select 1 from ref_payment_means_v m
+                       where m.pack_version_id = a.pack and m.code = $2 and m.role_achat = $4)`,
+      [pieceId, moyenCode, jour, ROLE_DE_LA_CAISSE, montantMineur, corrigeId],
     );
     return rows[0] ?? null;
   },

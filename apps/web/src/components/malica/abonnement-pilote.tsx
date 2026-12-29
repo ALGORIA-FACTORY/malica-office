@@ -1045,14 +1045,14 @@ export function MesRecharges() {
     enabled: principal,
   });
   const miennes = useQuery({
-    queryKey: ["mes-recharges"],
-    queryFn: () => office().facturation.mesRecharges(),
+    queryKey: ["mes-recharges", pme.tenantId],
+    queryFn: () => office().facturation.mesRecharges(pme.tenantId),
     enabled: principal,
     retry: false,
   });
   const auto = useQuery({
-    queryKey: ["recharge-automatique"],
-    queryFn: () => office().facturation.maRechargeAutomatique(),
+    queryKey: ["recharge-automatique", pme.tenantId],
+    queryFn: () => office().facturation.maRechargeAutomatique(pme.tenantId),
     enabled: principal,
     retry: false,
   });

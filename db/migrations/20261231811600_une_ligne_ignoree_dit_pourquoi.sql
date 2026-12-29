@@ -183,7 +183,7 @@ begin
      (tenant_id, entity_id, piece_id, vis, journal, date_ecriture, devise, libelle,
       pack_version_id, status, reverses_id, nature, paiement_id, reversal_reason_id)
    values (v_original.tenant_id, v_original.entity_id, v_original.piece_id,
-           v_original.vis, v_original.journal, current_date, v_original.devise,
+           v_original.vis, v_original.journal, public.jour_du_dossier(new.tenant_id), v_original.devise,
            'Annulation du règlement — ' || v_original.libelle, v_original.pack_version_id,
            'proposee', v_original.id, 'reglement', new.annule_paiement_id,
            (select id from ref.rejet_motifs where code = 'reglement_annule'))
