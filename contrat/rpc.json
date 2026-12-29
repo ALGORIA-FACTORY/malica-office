@@ -83,10 +83,12 @@
     "anomalyThreshold",
     "answer",
     "articles",
+    "biensDeLAchat",
     "classer",
     "enAttenteDeCours",
     "enAttenteDeDate",
     "familles",
+    "immobiliserLAchat",
     "naturesDeLAchat",
     "questions"
   ],
@@ -329,6 +331,8 @@
     "verifierDossiers"
   ],
   "immo": [
+    "annulations",
+    "annulerLeConstat",
     "categories",
     "cessions",
     "comptesDuBien",
@@ -338,6 +342,7 @@
     "depreciations",
     "dotations",
     "listAssets",
+    "seuilDeFaibleValeur",
     "sortir",
     "updateAsset"
   ],
@@ -357,10 +362,13 @@
     "lire"
   ],
   "office": [
+    "anneesAuProrata",
     "annulerLaReevaluation",
+    "annulerLeProrata",
     "book",
     "bookedExtracts",
     "choisirLaNatureDeVente",
+    "confirmerLeProrata",
     "contrePasserLEcritureDuConfrere",
     "coursDeChange",
     "declarationsDeTva",
@@ -383,6 +391,7 @@
     "proposerLeReglement",
     "propositionDePiece",
     "propositionDeReglement",
+    "prorataDeLAnnee",
     "qualificationsDuTimbre",
     "qualifierLeTimbre",
     "rattacherLaFacture",
