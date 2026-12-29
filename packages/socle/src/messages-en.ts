@@ -4071,6 +4071,7 @@ export const en: Dict = {
   "cab.ecriture.saisir": "Enter the entry",
   "cab.ecriture.valider": "Validate and file",
   "cab.ecriture.valider.aAccorder": "Validate · to be granted by the Head",
+  "cab.ecriture.controlee": "I have checked this document.",
   "cab.ecriture.forcer": "Force the entry",
   "cab.ecriture.retourner": "Return to the client…",
   "cab.ecriture.complement": "Ask for more",

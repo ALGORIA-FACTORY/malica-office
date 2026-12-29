@@ -3848,6 +3848,7 @@ export const ar: Dict = {
   "cab.ecriture.saisir": "إدخال القيد",
   "cab.ecriture.valider": "المصادقة والترتيب",
   "cab.ecriture.valider.aAccorder": "المصادقة · يمنحها المسؤول",
+  "cab.ecriture.controlee": "دقّقتُ هذا المستند.",
   "cab.ecriture.forcer": "فرض القيد",
   "cab.ecriture.retourner": "إرجاع إلى الحريف…",
   "cab.ecriture.complement": "طلب استكمال",

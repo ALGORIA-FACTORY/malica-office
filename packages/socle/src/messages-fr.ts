@@ -4185,6 +4185,7 @@ export const fr = {
   "cab.ecriture.saisir": "Saisir l’écriture",
   "cab.ecriture.valider": "Valider et classer",
   "cab.ecriture.valider.aAccorder": "Valider · à accorder par le Responsable",
+  "cab.ecriture.controlee": "J'ai contrôlé cette pièce.",
   "cab.ecriture.forcer": "Forcer l'écriture",
   "cab.ecriture.retourner": "Retourner au client…",
   "cab.ecriture.complement": "Demander un complément",
