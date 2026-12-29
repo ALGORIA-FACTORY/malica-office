@@ -5802,7 +5802,7 @@ export const ar: DictArabe = {
   "pme.reglages.orgs.ajouter.sous":
     "مؤسسة أخرى على الرخصة، لها تكليفها الخاص ووثائقها الخاصة. الحدّ تتولّاه قاعدة البيانات.",
   "pme.reglages.societes.verrou": "عدّة شركات، لكلّ واحدة تكليفها، ونظرة موحّدة لا تملكها غيرك.",
-  "pme.reglages.verrou.nonLu": "مقفل لأنّ الاشتراك لم يُقرأ، لا لأنّه مرفوض.",
+  "pme.reglages.verrou.nonLu": "تعذّرت قراءة اشتراككم.",
   "pme.reglages.surTotal": "{n} من {total}",
   "pme.societe.titre": "إضافة شركة",
   "pme.societe.rejoint": "تنضمّ إلى اشتراكك {offre}.",

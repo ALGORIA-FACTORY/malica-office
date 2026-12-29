@@ -3324,6 +3324,9 @@ html.dark:has([data-surface="pme"]),
 [data-surface="pme"] [data-ecran="parametres"] .abo.hero .det div u{flex:none;font-size:.6875rem;color:var(--t2)}
 [data-surface="pme"] [data-ecran="parametres"] .rg-rythme{margin-bottom:.75rem}
 /* Les offres en tuiles : l'offre en cours cerclée, celles que la base empêche estompées. */
+/* Une partie de l'abonnement qui n'a rien pu lire ne laisse pas son titre seul. */
+[data-surface="pme"] [data-ecran="parametres"] .rg-partie{display:contents}
+[data-surface="pme"] [data-ecran="parametres"] .rg-partie:not(:has(> :nth-child(2))){display:none}
 [data-surface="pme"] [data-ecran="parametres"] .rg-choix{display:grid;gap:.625rem}
 [data-surface="pme"] [data-ecran="parametres"] .tuiles-offres{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
 [data-surface="pme"] [data-ecran="parametres"] .tuile-offre{display:flex;flex-direction:column;align-items:flex-start;gap:.375rem;min-height:96px;padding:.875rem 1rem;border-radius:20px;border:2px solid transparent;background:var(--d1);color:var(--tx);font:inherit;text-align:start;cursor:pointer;touch-action:manipulation}

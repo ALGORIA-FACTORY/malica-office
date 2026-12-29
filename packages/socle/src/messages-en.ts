@@ -5609,7 +5609,7 @@ export const en: Dict = {
     "One more organisation on the licence, with its own mandate and its own documents. The cap is held by the database.",
   "pme.reglages.societes.verrou":
     "Several companies, one mandate each, and a consolidated view that belongs to you alone.",
-  "pme.reglages.verrou.nonLu": "Locked because the plan was not read, not because it was refused.",
+  "pme.reglages.verrou.nonLu": "Your subscription could not be read.",
   "pme.reglages.surTotal": "{n} of {total}",
   "pme.societe.titre": "Add a company",
   "pme.societe.rejoint": "It joins your {offre} subscription.",

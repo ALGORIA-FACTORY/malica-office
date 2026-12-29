@@ -5768,8 +5768,7 @@ export const fr = {
     "Une organisation de plus sur la licence, avec son propre mandat et ses propres pièces. Le plafond est tenu par la base.",
   "pme.reglages.societes.verrou":
     "Plusieurs sociétés, un mandat chacune, une vue consolidée qui n’appartient qu’à vous.",
-  "pme.reglages.verrou.nonLu":
-    "Verrouillé parce que le forfait n’est pas lu, pas parce qu’il est refusé.",
+  "pme.reglages.verrou.nonLu": "Votre abonnement n’a pas pu être lu.",
   "pme.reglages.surTotal": "{n} sur {total}",
   "pme.societe.titre": "Ajouter une société",
   "pme.societe.rejoint": "Elle rejoint votre abonnement {offre}.",

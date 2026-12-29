@@ -323,6 +323,50 @@ describe("l'année payée d'avance", () => {
   });
 });
 
+describe("la page Abonnement, quand plusieurs lectures échouent", () => {
+  const LECTURES = [
+    "facturation.monAnnuel",
+    "facturation.mesOffres",
+    "facturation.mesRecharges",
+    "facturation.reglementsAPayer",
+    "facturation.monReport",
+  ];
+  const entrer = () =>
+    ouvrir(
+      { route: Reglages, chemin: "/reglages", sous: "/_authenticated/pme" },
+      "/pme/reglages?page=abonnement",
+      principale(),
+    );
+
+  it("les dit en un seul bloc, qui les relance toutes", async () => {
+    for (const lecture of LECTURES) serveur.tombe(lecture);
+    entrer();
+    for (const lecture of LECTURES) await lectureTombee(lecture);
+    await laisserArriver();
+    const boutons = screen.getAllByRole("button", { name: fr["common.reessayer"] });
+    expect(boutons).toHaveLength(1);
+    const avant = LECTURES.map((lecture) => serveur.demandes(lecture).length);
+    fireEvent.click(boutons[0]!);
+    await waitFor(() =>
+      LECTURES.forEach((lecture, i) =>
+        expect(serveur.demandes(lecture).length).toBeGreaterThan(avant[i]!),
+      ),
+    );
+  });
+
+  it("ne compte aucune lecture reportée tant que le report n'est pas lu", async () => {
+    const reportees = () =>
+      screen.getByText(fr["pme.reglages.abo.reportees"]).previousElementSibling?.textContent;
+    serveur.tombe("facturation.monReport");
+    entrer();
+    await lectureTombee("facturation.monReport");
+    expect(reportees()).toBe("—");
+    serveur.repond({ "facturation.monReport": { report: 0, actif: true } });
+    await laPanneSeDitEtSeRelit("facturation.monReport");
+    await waitFor(() => expect(reportees()).toBe("0"));
+  });
+});
+
 describe("les propriétaires", () => {
   it("non lus, ne se disent pas à inviter", async () => {
     serveur.repond({ "auth.session": { id: "amel", email: "amel@essai.local" } });

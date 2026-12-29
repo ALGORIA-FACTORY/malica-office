@@ -389,13 +389,16 @@ export function ChangerDOffre({
     (o) => o.courant || o.empechement !== "choisi_par_la_comptabilite",
   );
   const choisie = visibles.find((o) => o.code === armee) ?? null;
+  const nonLu = <NonLu lectures={[offres, descente]} />;
+  if (offres.isError && !offres.data && !descente.data) return nonLu;
   // La base dit seule si l'offre du site existe et se prend (R4) : sinon, aucune étiquette.
   const duSite =
     visibles.find((o) => o.code === offreDuSite && !o.courant && !o.empechement)?.code ?? null;
 
   return (
     <div className="rg-choix">
-      <NonLu lectures={[offres, descente, devis]} />
+      {nonLu}
+      <LectureEnEchec lectures={[devis]} ou={OU} surface="societe" surPlace />
       {descente.data ? (
         <div className="card" data-descente-programmee role="status">
           <p className="t-body">
@@ -1195,9 +1198,12 @@ export function MesRecharges() {
    * l'écran ne calcule pas de prix (R3, R4).
    */
   const choisi = liste.find((p) => p.code === palier) ?? liste[liste.length - 1] ?? null;
+  const lectures = [miennes, paliers, auto];
+  const nonLu = <NonLu lectures={lectures} />;
+  if (lectures.every((l) => l.isError && !l.data)) return nonLu;
   return (
     <>
-      <NonLu lectures={[miennes, paliers, auto]} />
+      {nonLu}
       {reserve}
 
       <div className="paliers mt-3" role="group" aria-label={t("pme.reglages.recharges")}>
