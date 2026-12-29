@@ -24,7 +24,6 @@ import { jourLocal } from "@/lib/lisible";
 import { societesMontrees } from "@/lib/mes-societes";
 import { office } from "@/verticals/malica-office/composition";
 import { useRevenir } from "@/hooks/use-revenir";
-import { jourLocal } from "@/lib/lisible";
 
 export const Route = createFileRoute("/_authenticated/pme/echeances")({
   staticData: { titre: "pme.nav.echeances" },
