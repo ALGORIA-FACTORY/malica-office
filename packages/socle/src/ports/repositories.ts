@@ -2942,6 +2942,12 @@ export interface OfficeRepository {
    */
   rattacherLaFacture(pieceId: string, factureId: string): Promise<PropositionDePiece>;
   /**
+   * « J'ai contrôlé cette pièce » : lève, pour cette lecture, le refus
+   * `refus.ecriture.piece_non_controlee` (alerte `non_controlee`). Un fait daté, au nom de qui
+   * supervise le dossier ; l'écriture s'inscrit ensuite par le geste habituel.
+   */
+  confirmerLeControle(pieceId: string): Promise<void>;
+  /**
    * QUALIFIER LE TIMBRE imprimé sur un avoir (13 décembre 2026) : un code de
    * `ref.qualifications_du_timbre_d_avoir`, un fait daté, puis la proposition relue.
    * `refus.timbre.*` (droits, saisie, écriture déjà vivante).
