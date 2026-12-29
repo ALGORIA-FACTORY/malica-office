@@ -1179,7 +1179,7 @@ export function jugerLaLecture(
  * valeur à écrire. Une analyse posée avant ce marqueur le porte NUL : elle
  * est périmée par définition.
  */
-export const REGLES_DU_JUGEMENT = "2026-12-29.76537f0b383f";
+export const REGLES_DU_JUGEMENT = "2026-12-29.5b9f84277aa4";
 
 /*
  * Les référentiels de MOTS que le jugement compare au texte imprimé, et que la

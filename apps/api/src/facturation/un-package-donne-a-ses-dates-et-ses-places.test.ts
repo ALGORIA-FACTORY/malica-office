@@ -26,6 +26,7 @@ import {
   accorder,
   droits,
   due,
+  enPlus,
   etatPaye,
   offrir,
   ouvertLe,
@@ -82,6 +83,11 @@ const places = async (db: pg.PoolClient, licence: string) =>
       [licence],
     )
   ).rows[0]!;
+
+const enAttente = (db: pg.PoolClient, licence: string) =>
+  compter(db, "select sieges_en_attente as n from facturation.places_v where licence_id = $1", [
+    licence,
+  ]);
 
 /** Cette personne peut-elle écrire dans ce dossier ? */
 const ecrit = async (db: pg.PoolClient, qui: string, tenant: string) =>
@@ -372,8 +378,10 @@ describe("un package donné par la tour", { skip: !ADMIN }, () => {
       assert.equal(await due(db, pme.licence), null);
       await entrer(db, seconde);
       await tout(db);
-      assert.equal((await places(db, pme.licence))["sieges_payes"], 3);
-      assert.ok(await due(db, pme.licence), "la cinquième se paie");
+      assert.equal((await places(db, pme.licence))["sieges_payes"], 2);
+      assert.equal(await enAttente(db, pme.licence), 1);
+      assert.equal(await due(db, pme.licence), null, "ce n'est pas une dette");
+      assert.ok(await enPlus(db, pme.licence), "la cinquième se paie");
     });
   });
 
@@ -388,12 +396,14 @@ describe("un package donné par la tour", { skip: !ADMIN }, () => {
       assert.equal(await due(db, pme.licence), null);
       await entrer(db, pme.tenant);
       await tout(db);
+      assert.equal((await places(db, pme.licence))["sieges_payes"], 2);
       assert.equal(
-        (await places(db, pme.licence))["sieges_payes"],
-        3,
-        "la cinquième est la sienne",
+        await enAttente(db, pme.licence),
+        1,
+        "la cinquième est la sienne, et attend d'être payée",
       );
-      assert.ok(await due(db, pme.licence), "et se paie, comme sans package");
+      assert.equal(await due(db, pme.licence), null, "ce n'est pas une dette");
+      assert.ok(await enPlus(db, pme.licence), "et se paie, comme sans package");
     });
   });
 

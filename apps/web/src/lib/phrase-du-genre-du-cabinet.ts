@@ -49,8 +49,24 @@ export const PHRASE_DU_GENRE_DU_CABINET: Record<string, MessageKey> = {
   "acces.monte": "cab.notif.kind.acces.monte",
   "acces.arrete": "cab.notif.kind.acces.arrete",
   "acces.descente_demandee": "cab.notif.kind.acces.descente_demandee",
+  // Un client sous mandat résilie, garde ou perd son abonnement.
+  "abonnement.resiliation_programmee.cabinet": "cab.notif.kind.abonnement.resiliation_programmee",
+  "abonnement.resiliation_annulee.cabinet": "cab.notif.kind.abonnement.resiliation_annulee",
+  "abonnement.resilie.cabinet": "cab.notif.kind.abonnement.resilie",
   "paiement.retenue_a_verifier": "cab.notif.kind.paiement.retenue_a_verifier",
   "facture.emise": "cab.notif.kind.facture.emise",
+  // Un avoir, et l'argent rendu au cabinet : les mêmes phrases que chez la société.
+  "facture.avoir.cabinet": "notif.kind.facture.avoir",
+  "paiement.rembourse.cabinet": "notif.kind.paiement.rembourse",
+  // Ce que Malica Office facture à la comptabilité : son relevé, sa facture, ses tarifs.
+  "facture.emise.cabinet": "cab.notif.kind.facture.emise.cabinet",
+  "facture.reglee.cabinet": "cab.notif.kind.facture.reglee.cabinet",
+  "paiement.recu.cabinet": "cab.notif.kind.paiement.recu.cabinet",
+  "releve.cabinet": "cab.notif.kind.releve.cabinet",
+  "releve.bloque": "cab.notif.kind.releve.bloque",
+  "releve.suspension_proche": "cab.notif.kind.releve.suspension_proche",
+  "releve.suspendu": "cab.notif.kind.releve.suspendu",
+  "grille.changement": "cab.notif.kind.grille.changement",
   // Le circuit siège → propriétaire : le cabinet est l'auteur ou le siège.
   "piece.recue_du_siege": "cab.notif.kind.piece.recue_du_siege",
   "piece.retournee_par_le_proprietaire": "cab.notif.kind.piece.retournee_par_le_proprietaire",

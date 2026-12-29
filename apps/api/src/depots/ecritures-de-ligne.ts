@@ -14,6 +14,7 @@ import { D, toFixedStr } from "@malica/socle/domain/decimal";
 import { cleDuLibelle } from "@malica/socle/engines/banque/choix-de-ligne";
 import {
   composerLEcriture,
+  coteDeLaLigne,
   sensDeLaLigne,
   type LigneDEcritureBancaire,
   type SensDuReleve,
@@ -24,7 +25,7 @@ import {
   reconnaitre,
   type LibelleDeFrais,
 } from "@malica/socle/engines/banque/frais-de-ligne";
-import type { EcritureDeLigne } from "@malica/socle/ports/repositories";
+import type { EcritureDeLigne, SensDUnTaux } from "@malica/socle/ports/repositories";
 
 import type { Requete } from "../db.ts";
 import { exposantDeLaDevise } from "../scan/analyse.ts";
@@ -109,10 +110,10 @@ async function referentielDesLignes(db: Requete, tenantId: string, packs: string
     `select libelle from ref.account_roles where code = $1`,
     [ROLE_DE_LA_BANQUE],
   );
-  const { rows: taux } = await db.query<DatedDuPack>(
-    `select pack_version_id as pack, code, rate::text as valeur, valid_from::text as depuis,
+  const { rows: taux } = await db.query<DatedDuPack & { sens: SensDUnTaux }>(
+    `select pack_version_id as pack, code, sens, rate::text as valeur, valid_from::text as depuis,
             valid_to::text as jusque
-       from ref_tva_rates_v where pack_version_id = any($1::uuid[])`,
+       from ref_tva_rates_v where pack_version_id = any($1::uuid[]) order by code`,
     [packs],
   );
   const { rows: reglages } = await db.query<DatedDuPack>(
@@ -164,7 +165,9 @@ async function referentielDesLignes(db: Requete, tenantId: string, packs: string
     comptes,
     mots,
     taux: (pack: string, jour: string) =>
-      taux.filter((t) => enVigueur(t, pack, jour)).map((t) => ({ code: t.code, taux: t.valeur })),
+      taux
+        .filter((t) => enVigueur(t, pack, jour))
+        .map((t) => ({ code: t.code, taux: t.valeur, sens: t.sens })),
   };
 }
 
@@ -245,6 +248,8 @@ async function proposer(
       const retenu = nature && lue.retenu?.nature_code === nature.code ? lue.retenu : undefined;
       const montant = D(ligne.montant).abs().toString();
       const codes = nature?.taxe_param ? ref.mots(nature.taxe_param, pack, jour) : [];
+      // Une taxe peut aussi rester au coût : les codes que le référentiel réserve à ce côté.
+      const duCote = codes.length > 0 ? taux.filter((t) => t.sens === coteDeLaLigne(lue.sens)) : [];
       proposees.push({
         ligneId: ligne.id,
         at: jour,
@@ -275,7 +280,10 @@ async function proposer(
                 })),
                 mariee: mariee && { ...mariee, taxCode: tva!.taxCode! },
                 estUneTva: nature.estUneTva,
-                taux: codes.flatMap((c) => taux.filter((t) => t.code === c)),
+                taux: [
+                  ...codes.flatMap((c) => taux.filter((t) => t.code === c)),
+                  ...duCote.filter((t) => !codes.includes(t.code)),
+                ],
                 decimales,
               }),
             }
@@ -357,8 +365,13 @@ export async function ecritureDUneLigne(
   if (nature || !e.nature || inscrites.length === 0) return e;
 
   const { rows: auJournal } = await db.query<Record<string, string>>(
-    `select l.ecriture_id, l.account_code, l.libelle, l.debit, l.credit, l.tax_code
+    // Un compte en devise se relit comme il a été saisi : dans sa devise.
+    `select l.ecriture_id, l.account_code, l.libelle, l.tax_code, c.motif as motif_tva,
+            case when l.debit > 0 then coalesce(l.montant_origine, l.debit) else 0 end as debit,
+            case when l.credit > 0 then coalesce(l.montant_origine, l.credit) else 0 end as credit
        from ecriture_lignes_v l
+       left join app.tva_au_cout_des_ecritures($1::uuid[]) c
+         on c.ecriture_id = l.ecriture_id and c.ordinal = l.ordinal
       where l.ecriture_id = any($1::uuid[]) and l.account_code <> $2
       order by array_position($1::uuid[], l.ecriture_id), l.ordinal`,
     [
@@ -383,6 +396,7 @@ export async function ecritureDUneLigne(
         debit: montantOuVide(l["debit"]),
         credit: montantOuVide(l["credit"]),
         tax_code: l["tax_code"] ?? null,
+        ...(l["motif_tva"] ? { motif_tva: l["motif_tva"] } : {}),
       })),
     },
   };

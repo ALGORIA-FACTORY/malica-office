@@ -24,6 +24,11 @@ function f(id: string, periode: string, champs: Partial<FactureDuTitulaire> = {}
     piece_id: null,
     offre_code: "solo",
     objet: null,
+    avoir_de: null,
+    origine_numero: null,
+    origine_le: null,
+    motif: null,
+    avoirs: [],
     ...champs,
   } satisfies FactureDuTitulaire;
 }
@@ -51,6 +56,47 @@ describe("rangerLesFactures", () => {
       { devise: "EUR", total: "5" },
     ]);
     expect(a2025!.totaux).toEqual([{ devise: "TND", total: "71.21" }]);
+  });
+
+  it("le total de l'année est net des avoirs : une facture annulée et son avoir se lisent tous deux", () => {
+    const [annee] = rangerLesFactures(
+      [
+        f("payee", "2026-11-01", { montant_ttc: "10.000" }),
+        f("annulee", "2026-12-01", { montant_ttc: "23.610", etat: "annulee", avoirs: ["N-avoir"] }),
+        f("avoir", "2026-12-01", {
+          montant_ttc: "-22.610",
+          emise_le: "2026-12-20",
+          etat: null,
+          avoir_de: "annulee",
+        }),
+      ],
+      "toutes",
+      null,
+    );
+    expect(annee!.mois.flatMap((m) => m.factures.map((x) => x.facture_id))).toEqual([
+      "avoir",
+      "annulee",
+      "payee",
+    ]);
+    // 10,000 payés, et le timbre de la facture annulée, qui reste dû : 1,000.
+    expect(annee!.totaux).toEqual([{ devise: "TND", total: "11.000" }]);
+  });
+
+  it("un avoir suit la facture qu'il corrige dans chaque filtre de paiement", () => {
+    const lot = [
+      f("corrigee", "2026-11-01", { montant_ttc: "10.000", avoirs: ["N-partiel"] }),
+      f("partiel", "2026-11-01", { montant_ttc: "-4.000", etat: null, avoir_de: "corrigee" }),
+      f("annulee", "2026-10-01", { montant_ttc: "10.000", etat: "annulee", avoirs: ["N-total"] }),
+      f("total", "2026-10-01", { montant_ttc: "-10.000", etat: null, avoir_de: "annulee" }),
+    ];
+    expect(compterLesFactures(lot, "toutes", null)).toMatchObject({
+      toutes: 4,
+      a_payer: 0,
+      payees: 2,
+    });
+    const [annee] = rangerLesFactures(lot, "payees", null);
+    expect(annee!.totaux).toEqual([{ devise: "TND", total: "6.000" }]);
+    expect(rangerLesFactures(lot, "a_payer", null)).toEqual([]);
   });
 
   it("les deux rangées de filtres se combinent, et une année vide disparaît", () => {

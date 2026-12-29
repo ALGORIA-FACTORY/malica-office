@@ -9,11 +9,30 @@
  */
 
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 
 import { introuvableLisible, REFUS_SANS_CLE, refusLisible } from "./refus.ts";
 
 describe("refus lisible", () => {
+  it("chaque clé levée par le serveur porte son code : sans lui, l'écran lirait « erreur interne »", () => {
+    const ici = import.meta.dirname;
+    const muettes = readdirSync(ici, { recursive: true, encoding: "utf8" })
+      .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
+      .flatMap((f) =>
+        [
+          ...readFileSync(join(ici, f), "utf8").matchAll(
+            /(Object\.assign\(\s*)?new Error\(\s*"(refus\.[a-z_.]+)"/g,
+          ),
+        ]
+          // Un objet introuvable se dit par sa seule clé (404).
+          .filter((m) => !m[1] && !introuvableLisible(new Error(m[2])))
+          .map((m) => `${f} : ${m[2]}`),
+      );
+    assert.deepEqual(muettes, []);
+  });
+
   it("dit deux gestes simultanés comme un refus : le nôtre tel quel, celui du moteur sans ses verrous", () => {
     const notre = { code: "40001", message: "refus.export.concurrent" };
     assert.equal(refusLisible(notre), notre.message);

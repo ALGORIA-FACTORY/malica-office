@@ -197,6 +197,17 @@ begin
     return true;
   end if;
   if p.objet is distinct from 'facture' then
+    if exists (select 1 from facturation.paiements_en_ligne_v v
+                where v.paiement_id = p.id and v.etat = 'remplace') then
+      raise exception 'refus.paiement.remplace' using errcode = 'check_violation';
+    end if;
+    if p.objet = 'montee_demandee' and p.payeur_tenant_id is null
+       and exists (select 1 from facturation.montees_demandees d
+                    where d.id = p.montee_demandee_id
+                      and (facturation.demande_a_rechiffrer(d.id) ->> 'ttc')::numeric
+                          > (d.devis ->> 'ttc')::numeric) then
+      raise exception 'refus.paiement.montant_perime' using errcode = 'check_violation';
+    end if;
     return true;
   end if;
   if facturation.reste_du_payable(p.facture_id) <> p.montant_ttc then

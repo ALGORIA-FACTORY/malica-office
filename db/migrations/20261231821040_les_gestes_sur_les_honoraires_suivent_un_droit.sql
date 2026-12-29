@@ -1,14 +1,14 @@
 -- Les gestes sur les honoraires suivent un droit, en plus du dossier confié.
 --
--- Avant : les huit portes qui écrivent le mandat, la note d'honoraires, l'encaissement et
+-- Avant : les onze portes qui écrivent le mandat, la note d'honoraires, l'encaissement et
 -- l'avoir ne demandaient que le périmètre (`app.honoraires_au_perimetre`). Être affecté à un
 -- dossier suffisait donc pour fixer ce que le cabinet facture au client, alors que la page
 -- Honoraires se réserve au responsable.
 --
 -- Après : le périmètre ET un droit, lu dans le référentiel et réglé par le cabinet comme les
 -- autres (`public.droit_regler`). Quatre droits, tous au responsable par défaut :
---   - honoraires.facturer  : préparer, corriger, retirer et émettre une note ; se délègue ;
---   - honoraires.encaisser : enregistrer un encaissement ; se délègue ;
+--   - honoraires.facturer  : préparer, corriger, retirer et émettre une note, dire le statut fiscal du client ; se délègue ;
+--   - honoraires.encaisser : enregistrer un encaissement, un certificat de retenue ou un remboursement ; se délègue ;
 --   - honoraires.mandat    : définir ou clore le mandat ; ne se délègue pas ;
 --   - honoraires.avoir     : annuler une note émise ; ne se délègue pas.
 -- La lecture ne change pas : elle suit le dossier confié.
@@ -54,7 +54,7 @@ comment on function app.honoraires_droit_requis(uuid, text) is
 
 revoke all on function app.honoraires_droit_requis(uuid, text) from public, anon, authenticated;
 
--- --- 3. Les huit portes -------------------------------------------------------------------------
+-- --- 3. Les onze portes -------------------------------------------------------------------------
 
 do $poser$
 declare
@@ -74,7 +74,10 @@ begin
       ('public.honoraires_brouillon_modifier(uuid,date,date,text,jsonb)', 'honoraires.facturer'),
       ('public.honoraires_brouillon_supprimer(uuid)', 'honoraires.facturer'),
       ('public.honoraires_facture_emettre(uuid)', 'honoraires.facturer'),
-      ('public.honoraires_encaisser(uuid,numeric,date,text,text)', 'honoraires.encaisser'),
+      ('public.honoraires_client_qualifier(uuid,uuid,text)', 'honoraires.facturer'),
+      ('public.honoraires_encaisser(uuid,numeric,date,text,text,jsonb,text,date)', 'honoraires.encaisser'),
+      ('public.honoraires_certificat_recevoir(uuid,text,date)', 'honoraires.encaisser'),
+      ('public.honoraires_rendre(uuid,numeric,date,text,text)', 'honoraires.encaisser'),
       ('public.honoraires_avoir(uuid)', 'honoraires.avoir')
     ) as p(signature, droit)
   loop

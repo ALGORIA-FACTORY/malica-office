@@ -10,10 +10,18 @@ import { randomUUID } from "node:crypto";
 import type pg from "pg";
 
 import { inviteeParLaComptabilite, personnesDEssai } from "../../personne-d-essai.ts";
-import { passer, payerLesDus, regler, socle, enPersonne } from "../decor-d-avance.ts";
+import {
+  auJourDeLaPlateforme,
+  passer,
+  payerLesDus,
+  regler,
+  socle,
+  enPersonne,
+} from "../decor-d-avance.ts";
 
-export { auJourDeLaPlateforme } from "../decor-d-avance.ts";
 import { payerEnLigne, uneOrganisation } from "../decor-de-facture.ts";
+
+export { auJourDeLaPlateforme };
 
 import type { Jour } from "./reference.ts";
 
@@ -313,7 +321,8 @@ export async function tour(
   await passer(db, jour);
   const apres = await nombreDeFactures(db, licence, cab?.cabinet);
   if (payer) {
-    await payerLesDus(db);
+    // La société paie le jour joué, à l'horloge de la plateforme : payer plus tard rouvrirait un dossier fermé.
+    await auJourDeLaPlateforme(db, jour, () => payerLesDus(db));
     if (cab) await payerLesReleves(db, cab);
   }
   return avant === apres;

@@ -18,6 +18,7 @@ import type { PaiementDUnePiece } from "@malica/socle/ports/repositories";
 const api = vi.hoisted(() => ({
   paiements: vi.fn(),
   solde: vi.fn(),
+  amende: vi.fn(),
   inscrire: vi.fn(),
   motifs: vi.fn(),
   annuler: vi.fn(),
@@ -32,7 +33,12 @@ vi.mock("@/components/malica/pme-context", () => ({
   usePme: () => ({ tenantId: "dossier", entityId: "societe", packId: "pack" }),
 }));
 vi.mock("@/i18n", () => ({
-  useI18n: () => ({ t: (cle: string) => cle, locale: "fr", dir: "ltr" }),
+  useI18n: () => ({
+    t: (cle: string, v?: Record<string, unknown>) =>
+      cle === "pme.paiement.amendeEspeces" ? `${cle} ${JSON.stringify(v)}` : cle,
+    locale: "fr",
+    dir: "ltr",
+  }),
 }));
 vi.mock("@/capabilities/files", () => ({
   files: { choisir: api.choisir, newIdempotencyKey: () => "cle" },
@@ -57,6 +63,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
     capture: {
       paiementsDUnePiece: api.paiements,
       soldeDUnePiece: api.solde,
+      amendePourEspeces: api.amende,
       enregistrerPaiement: api.inscrire,
       piecesIssuesDe: async () => [],
       motifsDAnnulation: api.motifs,
@@ -124,14 +131,15 @@ function monter(
   ttcMineur: number | null = 119000,
   vis: "personnel" | "partage" = "personnel",
   monnaie: { devise: string; decimales: number } = { devise: "TND", decimales: 3 },
+  sens: "depense" | "revenu" = "depense",
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  const { unmount } = render(
     <QueryClientProvider client={client}>
-      <Banc ttcMineur={ttcMineur} vis={vis} {...monnaie} />
+      <Banc ttcMineur={ttcMineur} vis={vis} sens={sens} {...monnaie} />
     </QueryClientProvider>,
   );
-  return client;
+  return Object.assign(client, { demonter: unmount });
 }
 
 /**
@@ -159,6 +167,7 @@ describe("la déclaration d'un règlement", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     api.solde.mockResolvedValue(null);
+    api.amende.mockResolvedValue(null);
     api.paiements.mockResolvedValue([]);
     api.inscrire.mockResolvedValue({});
     api.motifs.mockResolvedValue([]);
@@ -193,6 +202,38 @@ describe("la déclaration d'un règlement", () => {
     expect(seconde.enregistrer().disabled).toBe(true);
   });
 
+  it("prévient de l'amende d'un achat payé en espèces, sans empêcher d'enregistrer", async () => {
+    api.amende.mockResolvedValue({
+      seuil: "5000.000",
+      amende: "2380.000",
+      devise: "TND",
+      reference: "Texte, art. 1",
+    });
+    monter(11_900_000);
+    const { especes, enregistrer } = await ouvrirLaFeuille();
+    expect(screen.queryByText(/amendeEspeces/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "pme.paiement.tout" }));
+    fireEvent.click(especes);
+    const phrase = (await screen.findByText(/amendeEspeces/)).textContent!;
+    expect(phrase).toContain("Texte, art. 1");
+    expect(phrase.replace(/\s/g, " ")).toMatch(/2 380,000 TND/);
+    expect(phrase.replace(/\s/g, " ")).toMatch(/5 000,000 TND/);
+    expect(api.amende).toHaveBeenCalledWith("piece", "especes", expect.any(String));
+    expect(enregistrer().disabled).toBe(false);
+  });
+
+  it("ne dit rien d'une amende quand la base n'en rend pas, ni pour une vente", async () => {
+    const { demonter } = monter(11_900_000);
+    fireEvent.click((await ouvrirLaFeuille()).especes);
+    await waitFor(() => expect(api.amende).toHaveBeenCalled());
+    expect(screen.queryByText(/amendeEspeces/)).toBeNull();
+    demonter();
+    api.amende.mockClear();
+    monter(11_900_000, "personnel", { devise: "TND", decimales: 3 }, "revenu");
+    fireEvent.click((await ouvrirLaFeuille()).especes);
+    expect(api.amende).not.toHaveBeenCalled();
+  });
+
   it("n'inscrit rien tant que l'historique n'a pas répondu", async () => {
     api.paiements.mockReturnValue(new Promise(() => {}));
     monter();
@@ -217,6 +258,38 @@ describe("la déclaration d'un règlement", () => {
     fireEvent.click(screen.getByRole("button", { name: "doc.retry" }));
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     expect(api.paiements).toHaveBeenCalledTimes(2);
+  });
+
+  /** Le total entier, réglé d'un virement. */
+  const toutRegle = [
+    {
+      id: "virement",
+      moyenCode: "virement",
+      montantMineur: 119000,
+      devise: "TND",
+      decimales: 3,
+      eteint: false,
+      justificatifPieceId: null,
+      annulePaiementId: null,
+      reference: null,
+    } as PaiementDUnePiece,
+  ];
+
+  it("dit « rien ne reste à payer » quand le solde de la pièce est lu et le confirme", async () => {
+    api.paiements.mockResolvedValue(toutRegle);
+    monter();
+    expect(await screen.findByText("pme.paiement.phrase.paye")).toBeTruthy();
+  });
+
+  it("ne conclut pas « rien ne reste à payer » quand le solde de la pièce ne se lit pas", async () => {
+    api.paiements.mockResolvedValue(toutRegle);
+    api.solde.mockRejectedValue(new Error("Solde indisponible"));
+    monter();
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.queryByText("pme.paiement.phrase.paye")).toBeNull();
+    // Rien ne s'inscrit non plus sur un reste inconnu : le geste attend, visible.
+    const ajouter = screen.getByRole("button", { name: "pme.paiement.ajouterUn" });
+    expect((ajouter as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("ne remplace pas un règlement de montant inconnu par zéro", async () => {
@@ -495,6 +568,7 @@ describe("corriger un règlement", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     api.solde.mockResolvedValue(null);
+    api.amende.mockResolvedValue(null);
     api.paiements.mockResolvedValue([regle]);
     api.motifs.mockResolvedValue([
       motif("montant_errone", true),
@@ -633,6 +707,7 @@ describe("joindre le justificatif d'un règlement", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     api.solde.mockResolvedValue(null);
+    api.amende.mockResolvedValue(null);
     api.paiements.mockResolvedValue([]);
     api.inscrire.mockResolvedValue("nouveau-reglement");
     api.motifs.mockResolvedValue([]);

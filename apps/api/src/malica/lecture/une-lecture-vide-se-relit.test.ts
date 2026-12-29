@@ -277,7 +277,10 @@ describe("une lecture vide se relit", { skip: !BASE_CONFIGUREE }, () => {
       assert.equal((await demander(piece)).deja, false, `essai ${i + 1}`);
       await finir(piece, "erreur_technique");
     }
-    await assert.rejects(demander(piece), /refus\.lecture\.relectures_du_jour/);
+    await assert.rejects(
+      demander(piece),
+      (e) => refusLisible(e) === "refus.lecture.relectures_du_jour",
+    );
     await assert.rejects(
       readPieceFlow(api(), piece, lecteurs([])),
       (e: unknown) => e instanceof LectureRefusee && e.motif === "relectures_du_jour",

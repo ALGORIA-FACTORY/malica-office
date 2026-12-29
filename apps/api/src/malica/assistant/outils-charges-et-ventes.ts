@@ -13,7 +13,7 @@ import { computeChargesByFamille } from "@malica/socle/engines/charges/familles"
 import { avecLesNaturesLibres } from "@malica/socle/engines/charges/natures-libres";
 import { moisGlissants } from "@malica/socle/exercice";
 import { texte as message } from "@malica/socle/conseil";
-import { attendUnGeste } from "@malica/socle/engines/tva/declaree";
+import { attendUnGeste, estEnRetard } from "@malica/socle/engines/tva/declaree";
 import type {
   Echeance,
   PieceArticle,
@@ -340,7 +340,7 @@ const ECHEANCES_DITES = 40;
 
 type EcheanceDUnClient = Pick<
   Echeance,
-  "tenantId" | "label" | "period" | "dueDate" | "status" | "tvaARevoir"
+  "tenantId" | "label" | "period" | "dueDate" | "enRetardApres" | "status" | "tvaARevoir"
 >;
 
 async function echeancesDesClients(ctx: ContexteDesOutils, brut: unknown): Promise<ResultatDOutil> {
@@ -364,8 +364,8 @@ async function echeancesDesClients(ctx: ContexteDesOutils, brut: unknown): Promi
   // Déposée mais à revoir : elle reste à faire, sans être en retard.
   const aRevoir = aFaire.filter((e) => e.status === "fait");
   const aDeposer = aFaire.filter((e) => e.status !== "fait");
-  const enRetard = aDeposer.filter((e) => e.dueDate < ctx.aujourdhui);
-  const proches = aDeposer.filter((e) => e.dueDate >= ctx.aujourdhui && e.dueDate <= fin);
+  const enRetard = aDeposer.filter((e) => estEnRetard(e, ctx.aujourdhui));
+  const proches = aDeposer.filter((e) => !estEnRetard(e, ctx.aujourdhui) && e.dueDate <= fin);
   const ligne = (e: EcheanceDUnClient) =>
     `- ${noms.get(e.tenantId)} : ${e.label}${e.period ? ` (période ${e.period})` : ""}, date limite ${e.dueDate}` +
     (e.tvaARevoir ? ` : « ${message(ctx.locale, LIBELLE_A_REVOIR[e.tvaARevoir])} »` : "");

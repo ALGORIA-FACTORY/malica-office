@@ -61,6 +61,14 @@ const GENRES: Record<string, MessageKey> = {
   "facture.recharge.pme": "notif.kind.facture.recharge.pme",
   "paiement.recu": "notif.kind.paiement.recu",
   "paiement.recu.cabinet": "notif.kind.paiement.recu",
+  // Un avoir corrige une facture ; l'argent rendu se dit à celui qui le reçoit.
+  "facture.avoir.pme": "notif.kind.facture.avoir",
+  "facture.avoir.cabinet": "notif.kind.facture.avoir",
+  // Une facture mal établie : remplacée, ou en attente de ce qu'il reste à régler.
+  "facture.remplacee.pme": "notif.kind.facture.remplacee",
+  "facture.a_remplacer.pme": "notif.kind.facture.a_remplacer",
+  "paiement.rembourse": "notif.kind.paiement.rembourse",
+  "paiement.rembourse.cabinet": "notif.kind.paiement.rembourse",
   // Une descente programmée que l'échéance refuse se dit (revue du 24 novembre 2026, T6).
   "abonnement.descente_refusee": "notif.kind.abonnement.descente_refusee",
   // L'essai gratuit : sa fin proche, et sa fin (25 novembre 2026).
@@ -70,6 +78,25 @@ const GENRES: Record<string, MessageKey> = {
   "abonnement.a_payer": "notif.kind.abonnement.a_payer",
   "abonnement.fermeture_proche": "notif.kind.abonnement.fermeture_proche",
   "abonnement.ferme": "notif.kind.abonnement.ferme",
+  // Une place ou une société en plus attend d'être payée : le dossier reste ouvert.
+  "abonnement.place_en_attente": "notif.kind.abonnement.place_en_attente",
+  "abonnement.societe_en_attente": "notif.kind.abonnement.societe_en_attente",
+  "abonnement.place_rappel": "notif.kind.abonnement.place_rappel",
+  "place.en_attente": "notif.kind.place.en_attente",
+  // La fin de l'année payée, et le choix de repartir pour un an.
+  "abonnement.terme": "notif.kind.abonnement.terme",
+  "abonnement.terme.rappel": "notif.kind.abonnement.terme",
+  "abonnement.terme_au_mois": "notif.kind.abonnement.terme_au_mois",
+  // Une résiliation demandée, annulée, appliquée.
+  "abonnement.resiliation_programmee": "notif.kind.abonnement.resiliation_programmee",
+  "abonnement.resiliation_annulee": "notif.kind.abonnement.resiliation_annulee",
+  "abonnement.resilie": "notif.kind.abonnement.resilie",
+  // Un changement de tarif annoncé par Malica Office.
+  "grille.changement": "notif.kind.grille.changement",
+  // Ce que Malica Office offre.
+  "abonnement.offert": "notif.kind.abonnement.offert",
+  "abonnement.offre_offerte": "notif.kind.abonnement.offre_offerte",
+  "abonnement.lectures_offertes": "notif.kind.abonnement.lectures_offertes",
   // Une société rattachée à la licence de son dirigeant (R-15, 3 décembre 2026).
   "licence.rattachee": "notif.kind.licence.rattachee",
   // La licence suspendue faute de société vivante, puis reprise (décision du CEO du 6 décembre 2026).
@@ -205,6 +232,10 @@ const ATTENDENT_UN_GESTE: ReadonlySet<string> = new Set([
   "acces.propose",
   "acces.descente_demandee",
   "place.suggeree",
+  // Payer est un geste. La base tranche ces avis dès que la somme est réglée.
+  "abonnement.a_payer",
+  "abonnement.fermeture_proche",
+  "abonnement.ferme",
 ]);
 
 export function attendUnGeste(n: { kind: string; readAt: string | null }): boolean {
@@ -224,16 +255,33 @@ export function seMontreIci(kind: string, coque: boolean): boolean {
 
 /** Les factures, les paiements et les changements d'offre d'une société : ils mènent à l'abonnement. */
 const DE_L_ABONNEMENT: ReadonlySet<string> = new Set([
+  "grille.changement",
   "facture.emise.pme",
   "facture.reglee.pme",
   "facture.recharge.pme",
+  "facture.avoir.pme",
+  "facture.remplacee.pme",
+  "facture.a_remplacer.pme",
   "paiement.recu",
+  "paiement.rembourse",
   "abonnement.descente_refusee",
   "essai.fin_proche",
   "essai.termine",
   "abonnement.a_payer",
   "abonnement.fermeture_proche",
   "abonnement.ferme",
+  "abonnement.place_en_attente",
+  "abonnement.societe_en_attente",
+  "abonnement.place_rappel",
+  "abonnement.terme",
+  "abonnement.terme.rappel",
+  "abonnement.terme_au_mois",
+  "abonnement.resiliation_programmee",
+  "abonnement.resiliation_annulee",
+  "abonnement.resilie",
+  "abonnement.offert",
+  "abonnement.offre_offerte",
+  "abonnement.lectures_offertes",
   "licence.rattachee",
   "licence.suspendue_sans_societe",
   "licence.reprise_societe_retablie",

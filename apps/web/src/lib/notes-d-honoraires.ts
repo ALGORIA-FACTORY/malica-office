@@ -14,10 +14,15 @@ import { office } from "@/verticals/malica-office/composition";
 /** La clé de la lecture : la tour l'invalide quand elle règle l'interrupteur. */
 export const CLE_DES_NOTES_D_HONORAIRES = ["fonction-ouverte", "notes_honoraires"] as const;
 
-export function useNotesDHonoraires(): { ouvertes: boolean; chargement: boolean } {
+export function useNotesDHonoraires() {
   const lecture = useQuery({
     queryKey: CLE_DES_NOTES_D_HONORAIRES,
     queryFn: () => office().honoraires.notesOuvertes(),
   });
-  return { ouvertes: lecture.data === true, chargement: lecture.isPending };
+  return {
+    ouvertes: lecture.data === true,
+    chargement: lecture.isPending,
+    /** En échec, elle ne dit ni oui ni non : l'écran dit la panne. */
+    lecture,
+  };
 }

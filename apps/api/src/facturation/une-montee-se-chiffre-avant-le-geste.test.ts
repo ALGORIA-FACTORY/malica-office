@@ -151,7 +151,7 @@ const timbreMillimes = async (db: pg.PoolClient, le: string) => {
 const MOIS = [
   { debut: "2027-02-01", jours: 28 },
   { debut: "2028-02-01", jours: 29 },
-  { debut: "2026-11-01", jours: 30 },
+  { debut: "2027-11-01", jours: 30 },
   { debut: "2026-12-01", jours: 31 },
 ];
 
@@ -165,23 +165,23 @@ describe("une montée se chiffre avant le geste", { skip: !ADMIN }, () => {
 
   it("le cas de la recette : Basic → Team le 13 novembre, un cycle d'Équipe moins 18/30 de Basic", async () => {
     await aBlanc(async (db) => {
-      const d = await unAbonne(db, "basic", "2026-11-01");
-      const devis = await devisDu(db, d, "team", "2026-11-13");
+      const d = await unAbonne(db, "basic", "2027-11-01");
+      const devis = await devisDu(db, d, "team", "2027-11-13");
       assert.ok(devis);
       assert.equal(devis.jours_restants, 18);
       assert.equal(devis.jours_du_mois, 30);
       const a = attendu(
-        await prixMillimes(db, "team", "2026-11-13"),
-        await prixMillimes(db, "basic", "2026-11-01"),
+        await prixMillimes(db, "team", "2027-11-13"),
+        await prixMillimes(db, "basic", "2027-11-01"),
         18,
         30,
-        await tauxMillieme(db, "2026-11-13"),
-        await timbreMillimes(db, "2026-11-13"),
+        await tauxMillieme(db, "2027-11-13"),
+        await timbreMillimes(db, "2027-11-13"),
       );
       assert.equal(mm(devis.deduction_ht), a.vnu, "la valeur non utilisée : 18/30 de Basic");
       assert.equal(mm(devis.a_regler_ht), a.ht);
       assert.equal(mm(devis.a_regler_ttc), a.ttc);
-      const p = await demandeLe(db, d, "team", "2026-11-13");
+      const p = await demandeLe(db, d, "team", "2027-11-13");
       assert.equal(mm(p.montant_ttc), a.ttc, "la demande inscrit ce que le devis a dit");
     });
   });
@@ -329,14 +329,14 @@ describe("une montée se chiffre avant le geste", { skip: !ADMIN }, () => {
 
   it("sans période payée, il n'y a rien à remplacer : le devis ne chiffre aucune valeur non utilisée", async () => {
     await aBlanc(async (db) => {
-      const d = await decor(db, "basic", "2026-11-01");
+      const d = await decor(db, "basic", "2027-11-01");
       await ouvrirLePerimetrePme(db, d);
-      const devis = await devisDu(db, d, "team", "2026-11-13");
+      const devis = await devisDu(db, d, "team", "2027-11-13");
       assert.ok(devis);
       // La première période se paiera, entière, à l'offre demandée (R1) : aucune valeur à déduire.
       assert.equal(devis.rien_a_regler, false);
       assert.equal(mm(devis.deduction_ht ?? 0), 0, "rien n'a été payé, rien n'est déduit");
-      assert.equal(mm(devis.a_regler_ht), await prixMillimes(db, "team", "2026-11-13"));
+      assert.equal(mm(devis.a_regler_ht), await prixMillimes(db, "team", "2027-11-13"));
       assert.ok(devis.prix_plein_ttc, "le prix plein reste dit");
     });
   });
@@ -344,13 +344,13 @@ describe("une montée se chiffre avant le geste", { skip: !ADMIN }, () => {
   // Le pilote, 16 novembre 2026 : « Le référentiel ne porte pas encore ce qu'il faut ».
   it("sans émetteur désigné, le devis se tait : il n'échoue pas", async () => {
     await aBlanc(async (db) => {
-      const d = await decor(db, "basic", "2026-11-01");
+      const d = await decor(db, "basic", "2027-11-01");
       // L'état du pilote : aucun émetteur désigné. La table est append-only (R7) ; l'épreuve
       // l'efface dans sa transaction, annulée à la fin, triggers suspendus.
       await db.query("set local session_replication_role = replica");
       await db.query("delete from facturation.emetteurs");
       await db.query("set local session_replication_role = origin");
-      const devis = await devisDu(db, d, "team", "2026-11-13");
+      const devis = await devisDu(db, d, "team", "2027-11-13");
       assert.ok(devis, "un devis, pas une panne");
       assert.equal(devis.a_regler_ttc ?? null, null);
       assert.equal(devis.a_regler_tva ?? null, null);
@@ -360,12 +360,12 @@ describe("une montée se chiffre avant le geste", { skip: !ADMIN }, () => {
 
   it("le prix plein des mois suivants est celui que la grille affiche pour l'offre", async () => {
     await aBlanc(async (db) => {
-      const d = await decor(db, "solo", "2026-11-01");
-      const devis = await devisDu(db, d, "team", "2026-11-13");
+      const d = await decor(db, "solo", "2027-11-01");
+      const devis = await devisDu(db, d, "team", "2027-11-13");
       const { rows } = await enPersonne(db, d.titulaire, () =>
         db.query<{ ttc: string }>(
           "select prix_ttc::text as ttc from public.mes_offres($1, $2::date) where code = 'team'",
-          [d.tenant, "2026-11-13"],
+          [d.tenant, "2027-11-13"],
         ),
       );
       assert.ok(devis?.prix_plein_ttc);
@@ -375,10 +375,10 @@ describe("une montée se chiffre avant le geste", { skip: !ADMIN }, () => {
 
   it("pas de devis pour une descente, pour l'offre en cours, ni pour qui n'est pas titulaire", async () => {
     await aBlanc(async (db) => {
-      const d = await decor(db, "team", "2026-11-01");
-      assert.equal(await devisDu(db, d, "solo", "2026-11-13"), null, "descente");
-      assert.equal(await devisDu(db, d, "team", "2026-11-13"), null, "même offre");
-      const autre = await decor(db, "solo", "2026-11-01");
+      const d = await decor(db, "team", "2027-11-01");
+      assert.equal(await devisDu(db, d, "solo", "2027-11-13"), null, "descente");
+      assert.equal(await devisDu(db, d, "team", "2027-11-13"), null, "même offre");
+      const autre = await decor(db, "solo", "2027-11-01");
       const { rows } = await enPersonne(db, d.titulaire, () =>
         db.query<{ r: Devis | null }>("select public.montee_devis('team', $1) as r", [
           autre.tenant,

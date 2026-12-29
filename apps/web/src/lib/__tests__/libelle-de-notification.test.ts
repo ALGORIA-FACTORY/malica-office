@@ -24,6 +24,14 @@ describe("ce qu'une notification dit, et ce qu'elle demande", () => {
     expect(attendUnGeste({ kind: "piece.retournee", readAt: "2026-11-07T10:00:00Z" })).toBe(false);
   });
 
+  it.each(["abonnement.a_payer", "abonnement.fermeture_proche", "abonnement.ferme"])(
+    "%s attend un geste, payer : la cloche le compte tant qu'il n'est pas lu",
+    (kind) => {
+      expect(attendUnGeste({ kind, readAt: null })).toBe(true);
+      expect(attendUnGeste({ kind, readAt: "2026-12-20T10:00:00Z" })).toBe(false);
+    },
+  );
+
   it("dans la coque, rien ne parle d'abonnement", () => {
     expect(seMontreIci("acces.propose", true)).toBe(false);
     expect(seMontreIci("acces.accepte", true)).toBe(false);
@@ -39,6 +47,49 @@ describe("ce qu'une notification dit, et ce qu'elle demande", () => {
   it("le rattachement d'une société à la licence a sa phrase et mène à l'abonnement (R-15)", () => {
     expect(cleDuGenre("licence.rattachee")).toBe("notif.kind.licence.rattachee");
     expect(gesteDeLaQuestion("licence.rattachee")).toBe("abonnement");
+  });
+
+  it.each([
+    "abonnement.place_en_attente",
+    "abonnement.societe_en_attente",
+    "abonnement.place_rappel",
+    "place.en_attente",
+    "abonnement.terme",
+    "abonnement.terme.rappel",
+    "abonnement.terme_au_mois",
+    "abonnement.resiliation_programmee",
+    "abonnement.resiliation_annulee",
+    "abonnement.resilie",
+    "abonnement.offert",
+    "abonnement.offre_offerte",
+    "abonnement.lectures_offertes",
+  ])("%s a sa phrase, et la coque mobile ne montre que ce qui ne vend rien", (kind) => {
+    expect(cleDuGenre(kind)).not.toBe("cab.notif.kind.autre");
+    expect(seMontreIci(kind, false)).toBe(true);
+    expect(seMontreIci(kind, true)).toBe(!kind.startsWith("abonnement."));
+  });
+
+  it.each([
+    ["paiement.rembourse", "paiement.rembourse.cabinet"],
+    ["facture.avoir.pme", "facture.avoir.cabinet"],
+  ])("%s a sa phrase et mène à l'abonnement", (kind, chezLeCabinet) => {
+    expect(cleDuGenre(kind)).not.toBe("cab.notif.kind.autre");
+    expect(cleDuGenre(chezLeCabinet)).toBe(cleDuGenre(kind));
+    expect(gesteDeLaQuestion(kind)).toBe("abonnement");
+    expect(seMontreIci(kind, true)).toBe(false);
+  });
+
+  it.each(["facture.remplacee.pme", "facture.a_remplacer.pme"])(
+    "%s a sa phrase et mène à l'abonnement",
+    (kind) => {
+      expect(cleDuGenre(kind)).not.toBe("cab.notif.kind.autre");
+      expect(gesteDeLaQuestion(kind)).toBe("abonnement");
+      expect(seMontreIci(kind, true)).toBe(false);
+    },
+  );
+
+  it("un changement de tarif, annoncé aussi aux sociétés, a sa phrase", () => {
+    expect(cleDuGenre("grille.changement")).not.toBe("cab.notif.kind.autre");
   });
 
   it("un genre inconnu a sa phrase par défaut", () => {
