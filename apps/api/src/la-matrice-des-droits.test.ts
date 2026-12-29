@@ -574,6 +574,27 @@ describe("la matrice des droits", { skip: !BASE_CONFIGUREE }, () => {
     assert.equal(await vis(id), null);
   });
 
+  it("7 · Avant un accord — la file dit au comptable si la pièce demandée est au journal", async () => {
+    const enFile = async (id: string) =>
+      (
+        (await s.fait("expert", "supervision.queue", s.cabinet)) as Array<{
+          pieceId: string;
+          ecritureId: string | null;
+          demandeEnAttente: string | null;
+        }>
+      ).find((p) => p.pieceId === id);
+    const recue = await chezLeComptable();
+    await s.fait("amel", "collab.demanderSurPiece", recue, "rappel");
+    assert.equal((await enFile(recue))?.demandeEnAttente, "rappel");
+    assert.equal((await enFile(recue))?.ecritureId, null, "rien au journal");
+
+    const prise = await chezLeComptable();
+    const ecriture = await s.priseEnCharge(prise);
+    await s.fait("amel", "collab.demanderSurPiece", prise, "rappel");
+    assert.equal((await enFile(prise))?.demandeEnAttente, "rappel");
+    assert.equal((await enFile(prise))?.ecritureId, ecriture, "l'écriture qu'un accord annulerait");
+  });
+
   it("7 · Après un accord — récupérer : dans la société ; supprimer : effacée, ou archivée si prise en charge (contre-passation)", async () => {
     const prise = await chezLeComptable();
     const ecriture = await s.priseEnCharge(prise);
