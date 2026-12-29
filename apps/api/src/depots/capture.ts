@@ -39,6 +39,7 @@ import { refusAvecValeurs } from "@malica/socle/refus-a-dire";
 import { sensRetenuDeLaPiece } from "@malica/socle/sens-de-la-piece";
 import { montantDeLaRetenueChoisie } from "@malica/socle/use-cases/retenue-au-reglement";
 import type {
+  AmendePourEspeces,
   DeclarationDeLaPiece,
   CorrectionDeLecture,
   NoteDeLaPiece,
@@ -140,6 +141,8 @@ interface VerdictDeLecture {
 const CHAMP_DE_L_EMETTEUR = "issuer";
 /** La date de la pièce : elle aussi se confirme ou se corrige au crayon (10 décembre 2026). */
 const CHAMP_DE_LA_DATE = "document_date";
+/** Le rôle de compte d'un moyen qui sort de la caisse (`ref.account_roles`) : les espèces. */
+const ROLE_DE_LA_CAISSE = "CAISSE";
 
 const REFUS_DE_LECTURE = `(
   select jsonb_build_object('motif', e.payload ->> 'motif', 'le', e.at)
@@ -3688,6 +3691,47 @@ export const capture = {
       retenueAVerifier: s.a_verifier,
       suivieParLaComptabilite: s.suivie,
     };
+  },
+
+  /**
+   * L'amende à laquelle expose un achat payé en espèces : le texte daté la dit
+   * (`app.amende_pour_especes`), sur le total de la facture. Une facture en devise se compte au cours
+   * du jour payé ; sans cours, rien ne se dit.
+   */
+  async amendePourEspeces(
+    db: Requete,
+    pieceId: string,
+    moyenCode: string,
+    jour: string,
+  ): Promise<AmendePourEspeces | null> {
+    const { rows } = await db.query<AmendePourEspeces>(
+      `select round(a.seuil, d.exposant)::text as seuil, round(a.amende, d.exposant)::text as amende,
+              o.currency as devise, a.reference
+         from pieces_v p
+         join organizations_v o on o.id = p.tenant_id
+         join ref.devises d on d.code = o.currency
+         join ref_payment_means_v m on m.pack_version_id = app.pack_de_la_piece(p.id)
+          and m.code = $2 and m.role_achat = $4
+          and m.valid_from <= $3::date and (m.valid_to is null or m.valid_to >= $3::date)
+        cross join lateral app.solde_de_la_piece(p.id) s
+         join ref.devises ds on ds.code = s.devise
+         left join lateral (
+           select max(r.valeur) filter (where r.code = 'change.source') as source,
+                  max(r.valeur) filter (where r.code = 'change.recul_jours')::integer as recul
+             from app.regle_de_change(p.tenant_id, m.pack_version_id, $3::date) r
+         ) g on s.devise <> o.currency
+         left join lateral app.cours_applicable(p.tenant_id, s.devise, o.currency, $3::date,
+                                                g.source, g.recul) c on s.devise <> o.currency
+        cross join lateral app.amende_pour_especes(
+               p.tenant_id,
+               s.total_mineur / power(10::numeric, ds.exposant)
+                 * case when s.devise = o.currency then 1 else c.taux / c.unite end,
+               $3::date) a
+        where p.id = app.version_courante($1)
+          and app.cote_de_la_piece(p.id) = 'facture_achat' and not app.est_un_avoir(p.id)`,
+      [pieceId, moyenCode, jour, ROLE_DE_LA_CAISSE],
+    );
+    return rows[0] ?? null;
   },
 
   /**

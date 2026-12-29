@@ -18,6 +18,7 @@ import type { PaiementDUnePiece } from "@malica/socle/ports/repositories";
 const api = vi.hoisted(() => ({
   paiements: vi.fn(),
   solde: vi.fn(),
+  amende: vi.fn(),
   inscrire: vi.fn(),
   motifs: vi.fn(),
   annuler: vi.fn(),
@@ -32,7 +33,12 @@ vi.mock("@/components/malica/pme-context", () => ({
   usePme: () => ({ tenantId: "dossier", entityId: "societe", packId: "pack" }),
 }));
 vi.mock("@/i18n", () => ({
-  useI18n: () => ({ t: (cle: string) => cle, locale: "fr", dir: "ltr" }),
+  useI18n: () => ({
+    t: (cle: string, v?: Record<string, unknown>) =>
+      cle === "pme.paiement.amendeEspeces" ? `${cle} ${JSON.stringify(v)}` : cle,
+    locale: "fr",
+    dir: "ltr",
+  }),
 }));
 vi.mock("@/capabilities/files", () => ({
   files: { choisir: api.choisir, newIdempotencyKey: () => "cle" },
@@ -57,6 +63,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
     capture: {
       paiementsDUnePiece: api.paiements,
       soldeDUnePiece: api.solde,
+      amendePourEspeces: api.amende,
       enregistrerPaiement: api.inscrire,
       piecesIssuesDe: async () => [],
       motifsDAnnulation: api.motifs,
@@ -124,14 +131,15 @@ function monter(
   ttcMineur: number | null = 119000,
   vis: "personnel" | "partage" = "personnel",
   monnaie: { devise: string; decimales: number } = { devise: "TND", decimales: 3 },
+  sens: "depense" | "revenu" = "depense",
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  const { unmount } = render(
     <QueryClientProvider client={client}>
-      <Banc ttcMineur={ttcMineur} vis={vis} {...monnaie} />
+      <Banc ttcMineur={ttcMineur} vis={vis} sens={sens} {...monnaie} />
     </QueryClientProvider>,
   );
-  return client;
+  return Object.assign(client, { demonter: unmount });
 }
 
 /**
@@ -159,6 +167,7 @@ describe("la déclaration d'un règlement", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     api.solde.mockResolvedValue(null);
+    api.amende.mockResolvedValue(null);
     api.paiements.mockResolvedValue([]);
     api.inscrire.mockResolvedValue({});
     api.motifs.mockResolvedValue([]);
@@ -191,6 +200,38 @@ describe("la déclaration d'un règlement", () => {
       screen.getByRole("button", { name: "pme.paiement.tout" }).getAttribute("aria-pressed"),
     ).toBe("false");
     expect(seconde.enregistrer().disabled).toBe(true);
+  });
+
+  it("prévient de l'amende d'un achat payé en espèces, sans empêcher d'enregistrer", async () => {
+    api.amende.mockResolvedValue({
+      seuil: "5000.000",
+      amende: "2380.000",
+      devise: "TND",
+      reference: "Texte, art. 1",
+    });
+    monter(11_900_000);
+    const { especes, enregistrer } = await ouvrirLaFeuille();
+    expect(screen.queryByText(/amendeEspeces/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "pme.paiement.tout" }));
+    fireEvent.click(especes);
+    const phrase = (await screen.findByText(/amendeEspeces/)).textContent!;
+    expect(phrase).toContain("Texte, art. 1");
+    expect(phrase.replace(/\s/g, " ")).toMatch(/2 380,000 TND/);
+    expect(phrase.replace(/\s/g, " ")).toMatch(/5 000,000 TND/);
+    expect(api.amende).toHaveBeenCalledWith("piece", "especes", expect.any(String));
+    expect(enregistrer().disabled).toBe(false);
+  });
+
+  it("ne dit rien d'une amende quand la base n'en rend pas, ni pour une vente", async () => {
+    const { demonter } = monter(11_900_000);
+    fireEvent.click((await ouvrirLaFeuille()).especes);
+    await waitFor(() => expect(api.amende).toHaveBeenCalled());
+    expect(screen.queryByText(/amendeEspeces/)).toBeNull();
+    demonter();
+    api.amende.mockClear();
+    monter(11_900_000, "personnel", { devise: "TND", decimales: 3 }, "revenu");
+    fireEvent.click((await ouvrirLaFeuille()).especes);
+    expect(api.amende).not.toHaveBeenCalled();
   });
 
   it("n'inscrit rien tant que l'historique n'a pas répondu", async () => {
@@ -527,6 +568,7 @@ describe("corriger un règlement", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     api.solde.mockResolvedValue(null);
+    api.amende.mockResolvedValue(null);
     api.paiements.mockResolvedValue([regle]);
     api.motifs.mockResolvedValue([
       motif("montant_errone", true),
@@ -665,6 +707,7 @@ describe("joindre le justificatif d'un règlement", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     api.solde.mockResolvedValue(null);
+    api.amende.mockResolvedValue(null);
     api.paiements.mockResolvedValue([]);
     api.inscrire.mockResolvedValue("nouveau-reglement");
     api.motifs.mockResolvedValue([]);

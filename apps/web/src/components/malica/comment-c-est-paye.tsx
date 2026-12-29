@@ -41,10 +41,11 @@ import { ChampDeDate } from "@/components/malica/champ-de-date";
 import { DocumentDUnePiece } from "@/components/malica/document-d-une-piece";
 import { FeuilleDuBas } from "@/components/malica/feuille-du-bas";
 import { FeuilleDuJustificatif } from "@/components/malica/feuille-du-justificatif";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { usePme } from "@/components/malica/pme-context";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n } from "@/i18n";
-import { jourEtMois, montant } from "@/lib/lisible";
+import { jourEtMois, montant, montantEtDevise } from "@/lib/lisible";
 import { totalDesPaiements } from "@malica/socle/engines/reglements/total";
 import { useSoldeDeLaPiece } from "@/lib/use-solde-de-la-piece";
 import {
@@ -558,6 +559,12 @@ export function CommentCEstPaye({
   const nonPaye = (moyens.data ?? []).find((m) => m.code === "non_paye") ?? null;
   const moyensPayes = (moyens.data ?? []).filter((m) => m.code !== "non_paye");
   const referenceExigee = moyenChoisi !== null && exigeUneReference(moyenChoisi);
+  /** Un achat payé ainsi expose-t-il à une amende ? La base dit pour quel moyen, et combien. */
+  const amende = useQuery({
+    queryKey: ["paiements", pieceId, "amende", moyenChoisi, dateDuPaiement],
+    queryFn: () => office().capture.amendePourEspeces(pieceId, moyenChoisi!, dateDuPaiement),
+    enabled: ajoutOuvert && sens === "depense" && moyenChoisi !== null,
+  });
   /** Le motif choisi retire le règlement sans le remplacer (référentiel). */
   const motifQuiRetire =
     enCorrection !== null &&
@@ -1403,6 +1410,21 @@ export function CommentCEstPaye({
             {dateDeLaPiece && dateDuPaiement < dateDeLaPiece ? (
               <p className="text-[12.5px] text-signal-warn">{t("pme.paiement.avantFacture")}</p>
             ) : null}
+            {/* L'amende se dit, sans bloquer : le paiement a peut-être déjà eu lieu. */}
+            {amende.data && !motifQuiRetire ? (
+              <p role="status" className="text-[12.5px] leading-[1.45] text-signal-warn">
+                {t("pme.paiement.amendeEspeces", {
+                  seuil: montantEtDevise(montant(amende.data.seuil, locale), amende.data.devise),
+                  amende: montantEtDevise(montant(amende.data.amende, locale), amende.data.devise),
+                  reference: amende.data.reference,
+                })}
+              </p>
+            ) : null}
+            <LectureEnEchec
+              lectures={[amende]}
+              ou="components/malica/comment-c-est-paye"
+              surface="societe"
+            />
             {referenceExigee ? (
               <label className="grid gap-1">
                 <span className="text-[12.5px] text-text-2">{t("pme.paiement.reference")}</span>
