@@ -29,6 +29,7 @@ const GENRES_DE_SA_FACTURATION = [
   "facture.reglee.cabinet",
   "paiement.recu.cabinet",
   "paiement.rembourse.cabinet",
+  "facture.avoir.cabinet",
   "releve.cabinet",
   "releve.bloque",
   "releve.suspension_proche",

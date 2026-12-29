@@ -21,6 +21,7 @@ import { useEffect, useState } from "react";
 import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useTelechargerLaFacture } from "@/hooks/use-telecharger-la-facture";
 import { useI18n, type MessageKey } from "@/i18n";
+import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { jourOuInstant, montant, montantEtDevise } from "@/lib/lisible";
 import { ETAT_DE_FACTURE } from "@/lib/paiement";
 import { phraseDuRefus } from "@/lib/refus-de-saisie";
@@ -32,7 +33,18 @@ import type {
 } from "@malica/socle/ports/repositories";
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
 
-import { ALERTE, BOUTON, CARTE, CHAMP, SECONDAIRE, TEXTE, TITRE, ltr, useRetour } from "./commun";
+import {
+  ALERTE,
+  BOUTON,
+  CARTE,
+  CHAMP,
+  OU,
+  SECONDAIRE,
+  TEXTE,
+  TITRE,
+  ltr,
+  useRetour,
+} from "./commun";
 
 const VIDE: SaisieDesFactures = {
   serie: "",
@@ -291,7 +303,19 @@ interface DemandeAvoir {
   facture: FactureDeLaTour;
   raison: string;
   montant: string;
+  /** À qui est l'erreur, et ce que devient l'abonnement : vides tant que personne n'a répondu. */
+  erreur: "" | "oui" | "non";
+  suite: "" | "geste" | "arret";
+  arretLe: string;
 }
+
+/** Ce que l'avoir attend encore : la raison, à qui est l'erreur, et la suite d'une période en cours. */
+const avoirComplet = (d: DemandeAvoir): boolean =>
+  d.raison.trim() !== "" &&
+  d.erreur !== "" &&
+  (d.facture.en_cours_du === null ||
+    d.suite === "geste" ||
+    (d.suite === "arret" && d.arretLe !== ""));
 
 export function LesFacturesEmises() {
   const { t, locale } = useI18n();
@@ -310,14 +334,29 @@ export function LesFacturesEmises() {
       // Un champ vide dit « tout ce qui reste » ; un texte qui ne se lit pas ne part jamais.
       const ht = d.montant.trim() === "" ? null : saisieDecimale(d.montant);
       if (ht === null && d.montant.trim() !== "") throw new Error("refus.saisie.mal_formee");
-      return office().tour.emettreAvoir(d.facture.facture_id, d.raison.trim(), ht);
+      return office().tour.emettreAvoir(d.facture.facture_id, d.raison.trim(), ht, {
+        erreur_de_notre_part: d.erreur === "oui",
+        suite: d.suite || null,
+        arret_le: d.suite === "arret" ? d.arretLe : null,
+      });
     },
-    onSuccess: async (r) => {
+    onSuccess: async (r, d) => {
       setAvoir(null);
+      const aussi = r.a_crediter_aussi;
       setRetour(
         r.en_attente
           ? t("tour.factures.avoir.attente")
-          : t("tour.factures.avoir.emis", { numero: r.numero ?? "" }),
+          : [
+              t("tour.factures.avoir.emis", { numero: ltr(r.numero ?? "") }),
+              aussi
+                ? t("tour.factures.avoir.aussi", {
+                    montant: montantEtDevise(montant(aussi.montant_ht, locale), d.facture.devise),
+                    numero: ltr(aussi.numero),
+                  })
+                : "",
+            ]
+              .filter(Boolean)
+              .join(" "),
       );
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["tour-factures-emises"] }),
@@ -343,6 +382,16 @@ export function LesFacturesEmises() {
   });
 
   const factures = emises.data ?? [];
+  const arret = avoir?.suite === "arret" && avoir.arretLe !== "" ? avoir : null;
+  // Le montant se lit avant d'émettre : un avoir émis ne se reprend pas.
+  const nonServis = useQuery({
+    queryKey: ["tour-credit-a-l-arret", arret?.facture.facture_id, arret?.arretLe],
+    queryFn: () => office().tour.creditALArret(arret!.facture.facture_id, arret!.arretLe),
+    enabled: arret !== null,
+    retry: false,
+  });
+  const libelleDuMontant: MessageKey =
+    avoir?.suite === "arret" ? "tour.factures.avoir.montant.arret" : "tour.factures.avoir.montant";
   const refusDuMontant = avoir ? phraseDuRefus(avoir.montant, avoir.facture.decimales) : null;
   return (
     <div className={CARTE}>
@@ -401,7 +450,16 @@ export function LesFacturesEmises() {
                   type="button"
                   className={SECONDAIRE}
                   disabled={emettre.isPending}
-                  onClick={() => setAvoir({ facture: f, raison: "", montant: "" })}
+                  onClick={() =>
+                    setAvoir({
+                      facture: f,
+                      raison: "",
+                      montant: "",
+                      erreur: "",
+                      suite: "",
+                      arretLe: "",
+                    })
+                  }
                 >
                   {t("tour.factures.avoir")}
                 </button>
@@ -454,19 +512,74 @@ export function LesFacturesEmises() {
             aria-label={t("tour.factures.avoir.raison")}
             className={CHAMP}
           />
+          <label className={TEXTE}>
+            {t("tour.factures.avoir.erreur")}
+            <select
+              value={avoir.erreur}
+              onChange={(ev) =>
+                setAvoir({ ...avoir, erreur: ev.target.value as DemandeAvoir["erreur"] })
+              }
+              className={`${CHAMP} mt-1 w-full`}
+            >
+              <option value="">—</option>
+              <option value="oui">{t("tour.factures.avoir.erreur.oui")}</option>
+              <option value="non">{t("tour.factures.avoir.erreur.non")}</option>
+            </select>
+          </label>
+          {avoir.facture.en_cours_du && avoir.facture.en_cours_au ? (
+            <label className={TEXTE}>
+              {t("tour.factures.avoir.suite")}
+              <select
+                value={avoir.suite}
+                onChange={(ev) =>
+                  setAvoir({ ...avoir, suite: ev.target.value as DemandeAvoir["suite"] })
+                }
+                className={`${CHAMP} mt-1 w-full`}
+              >
+                <option value="">—</option>
+                <option value="geste">{t("tour.factures.avoir.suite.geste")}</option>
+                <option value="arret">{t("tour.factures.avoir.suite.arret")}</option>
+              </select>
+            </label>
+          ) : null}
+          {avoir.suite === "arret" ? (
+            <label className={TEXTE}>
+              {t("tour.factures.avoir.arret_le")}
+              <input
+                type="date"
+                value={avoir.arretLe}
+                min={avoir.facture.en_cours_du ?? undefined}
+                max={avoir.facture.en_cours_au ?? undefined}
+                onChange={(ev) => setAvoir({ ...avoir, arretLe: ev.target.value })}
+                className={`${CHAMP} mt-1 w-full`}
+              />
+            </label>
+          ) : null}
           <input
             value={avoir.montant}
             inputMode="decimal"
             dir="ltr"
             onChange={(ev) => setAvoir({ ...avoir, montant: ev.target.value })}
-            placeholder={t("tour.factures.avoir.montant")}
-            aria-label={t("tour.factures.avoir.montant")}
+            placeholder={t(libelleDuMontant)}
+            aria-label={t(libelleDuMontant)}
             className={CHAMP}
           />
           {refusDuMontant ? (
             <p className={ALERTE} role="alert">
               {t(refusDuMontant)}
             </p>
+          ) : arret && nonServis.isError ? (
+            <p className={ALERTE} role="alert">
+              {texteDeLErreur(nonServis.error, OU, t("common.error"))}
+            </p>
+          ) : arret ? (
+            nonServis.data ? (
+              <p className={TEXTE} aria-live="polite">
+                {t("tour.factures.avoir.jours_non_servis", {
+                  montant: montantEtDevise(montant(nonServis.data, locale), avoir.facture.devise),
+                })}
+              </p>
+            ) : null
           ) : avoir.facture.reste_a_crediter ? (
             <p className={TEXTE}>
               {t("tour.factures.avoir.reste", {
@@ -481,7 +594,12 @@ export function LesFacturesEmises() {
             <button
               type="button"
               className={BOUTON}
-              disabled={emettre.isPending || avoir.raison.trim() === "" || refusDuMontant !== null}
+              disabled={
+                emettre.isPending ||
+                !avoirComplet(avoir) ||
+                refusDuMontant !== null ||
+                (arret !== null && !nonServis.isSuccess)
+              }
               onClick={() => emettre.mutate(avoir)}
             >
               {t("tour.factures.avoir")}

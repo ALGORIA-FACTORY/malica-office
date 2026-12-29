@@ -34,6 +34,7 @@ const FAMILLES: Record<string, MessageKey> = {
   lien_non_constate: "tour.atraiter.famille.lien_non_constate",
   releve_non_regle: "tour.atraiter.famille.releve_non_regle",
   descente_refusee: "tour.atraiter.famille.descente_refusee",
+  periode_creditee: "tour.atraiter.famille.periode_creditee",
   licence_sans_tarif: "tour.atraiter.famille.licence_sans_tarif",
   courriel_en_echec: "tour.atraiter.famille.courriel_en_echec",
   solde_crediteur: "tour.atraiter.famille.solde_crediteur",
@@ -63,8 +64,10 @@ const FAMILLES: Record<string, MessageKey> = {
 /**
  * Un réglage qui manque (base neuve ou remise à zéro) n'a pas de porte dans cette liste : il se règle
  * dans sa section de la tour, où l'écran mène. La ligne disparaît dès que le réglage est en vigueur.
+ * Un solde se rembourse dans la section des factures, où il se lit avec sa provenance.
  */
 const SECTION_DU_REGLAGE: Partial<Record<string, CleDeSection>> = {
+  solde_crediteur: "factures",
   reglage_manquant_emetteur: "emetteur",
   reglage_manquant_banque: "factures",
   reglage_manquant_paiement: "paiement",
@@ -109,11 +112,21 @@ type Geste =
   | "retirer_demande"
   | "suspendre"
   | "resilier"
-  | "reactiver_societe";
+  | "reactiver_societe"
+  | "garder_l_abonnement"
+  | "arreter_l_abonnement";
 
 /** Ce que la porte prend en plus du motif : chaque champ a son libellé (`tour.atraiter.<champ>`). */
 type Champ =
-  "reference" | "unites" | "montant" | "date" | "jusqu_au" | "societe" | "titulaire" | "rattrapage";
+  | "reference"
+  | "unites"
+  | "montant"
+  | "date"
+  | "jusqu_au"
+  | "arret_le"
+  | "societe"
+  | "titulaire"
+  | "rattrapage";
 
 const CHAMPS_DU_GESTE: Partial<Record<Geste, readonly Champ[]>> = {
   rembourser: ["reference"],
@@ -123,6 +136,7 @@ const CHAMPS_DU_GESTE: Partial<Record<Geste, readonly Champ[]>> = {
   rattacher: ["societe"],
   designer_titulaire: ["titulaire"],
   rouvrir: ["rattrapage"],
+  arreter_l_abonnement: ["arret_le"],
 };
 
 /**
@@ -135,6 +149,8 @@ const EFFET: Partial<Record<Geste, MessageKey>> = {
   resilier: "tour.atraiter.effet.resilier",
   reactiver_societe: "tour.atraiter.effet.reactiver_societe",
   rattacher: "tour.atraiter.effet.rattacher",
+  garder_l_abonnement: "tour.atraiter.effet.garder_l_abonnement",
+  arreter_l_abonnement: "tour.atraiter.effet.arreter_l_abonnement",
 };
 
 /**
@@ -192,6 +208,8 @@ function gestesDeLaPorte(l: LigneATraiter): Geste[] {
     case "plateforme.descente_reprogrammer":
       // La reprise et la clôture sont deux gestes d'une même ligne : le choix est celui de la tour.
       return ["reprogrammer", "clore_descente"];
+    case "plateforme.avoir_suite_dire":
+      return ["garder_l_abonnement", "arreter_l_abonnement"];
     default:
       return [];
   }
@@ -211,6 +229,7 @@ const VIDES: Valeurs = {
   montant: "",
   date: "",
   jusqu_au: "",
+  arret_le: "",
   societe: "",
   titulaire: "",
   rattrapage: "",
@@ -295,6 +314,10 @@ export function LesChosesATraiter() {
           return tour.licenceResilier(id, m);
         case "reactiver_societe":
           return tour.reactiverOrganisation(a.l.societe ?? "", m);
+        case "garder_l_abonnement":
+          return tour.avoirSuiteDire(id, "geste", null, m);
+        case "arreter_l_abonnement":
+          return tour.avoirSuiteDire(id, "arret", v.arret_le, m);
       }
     },
     onSuccess: async () => {
@@ -413,7 +436,9 @@ export function LesChosesATraiter() {
                                 : e.target.value,
                           })
                         }
-                        type={c === "date" || c === "jusqu_au" ? "date" : "text"}
+                        type={
+                          c === "date" || c === "jusqu_au" || c === "arret_le" ? "date" : "text"
+                        }
                         inputMode={c === "unites" || c === "rattrapage" ? "numeric" : undefined}
                         className={`${CHAMP} mt-1 min-h-11 w-full`}
                         dir="ltr"

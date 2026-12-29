@@ -62,7 +62,7 @@ describe("une période annulée par avoir ne se refacture pas", { skip: !ADMIN }
       assert.equal(p.length, 1, "la facture est celle d'une période payée");
 
       await enPersonne(db, s.operateur);
-      await db.query("select plateforme.avoir_emettre($1, $2, null)", [
+      await db.query("select plateforme.avoir_emettre($1, $2, null, true, 'geste')", [
         facture.id,
         "Erreur de facturation : la période n'a pas été servie",
       ]);

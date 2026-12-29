@@ -55,6 +55,8 @@ const FACTURES: FactureDeLaTour[] = [
     avoir_de: null,
     decimales: 3,
     reste_a_crediter: "100.000",
+    en_cours_du: null,
+    en_cours_au: null,
   },
   {
     facture_id: "f-cab",
@@ -68,6 +70,8 @@ const FACTURES: FactureDeLaTour[] = [
     avoir_de: null,
     decimales: 3,
     reste_a_crediter: "100.000",
+    en_cours_du: null,
+    en_cours_au: null,
   },
 ];
 
@@ -79,7 +83,11 @@ const tour = vi.hoisted(() => ({
   relevesAEncaisser: vi.fn(),
   encaisserVirement: vi.fn(),
   rembourserSolde: vi.fn(),
-  emettreAvoir: vi.fn(async (..._a: unknown[]) => ({ en_attente: false, numero: "AV-1" })),
+  emettreAvoir: vi.fn(async (..._a: unknown[]): Promise<Record<string, unknown>> => ({
+    en_attente: false,
+    numero: "AV-1",
+  })),
+  creditALArret: vi.fn(async () => "61.290"),
   renvoyerFacture: vi.fn(async () => ({
     numero: "MO-TN-I11-2026-000001",
     deja: false,
@@ -229,6 +237,9 @@ describe("Tour › Factures émises, le montant d'un avoir", () => {
     fireEvent.change(screen.getByLabelText("tour.factures.avoir.montant"), {
       target: { value: montant },
     });
+    fireEvent.change(screen.getByLabelText("tour.factures.avoir.erreur"), {
+      target: { value: "non" },
+    });
     fireEvent.click(screen.getAllByText("tour.factures.avoir").at(-1)!);
     // La mutation part au tour d'après : on lui en laisse le temps avant de juger.
     await new Promise((r) => setTimeout(r, 30));
@@ -256,6 +267,62 @@ describe("Tour › Factures émises, le montant d'un avoir", () => {
       expect(envois.filter((v) => v === null || Number(v) !== 1500)).toEqual([]);
     },
   );
+});
+
+describe("Tour › Factures émises, ce que l'avoir dit de l'abonnement", () => {
+  const EN_COURS = [{ ...FACTURES[0]!, en_cours_du: "2026-12-05", en_cours_au: "2026-12-22" }];
+  const poser = (cle: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(`tour.factures.avoir.${cle}`), { target: { value } });
+  const emettre = () => screen.getAllByText<HTMLButtonElement>("tour.factures.avoir").at(-1)!;
+
+  it("rien ne part avant les réponses ; arrêté, l'abonnement dit ce que valent les jours non servis", async () => {
+    tour.emettreAvoir.mockResolvedValueOnce({
+      en_attente: false,
+      numero: "AV-1",
+      a_crediter_aussi: { numero: "MO-TN-I11-2026-000009", montant_ht: "12.500" },
+    });
+    monter(LesFacturesEmises, EN_COURS);
+    fireEvent.click(await screen.findByText("tour.factures.avoir"));
+    poser("raison", "Contrat rompu d'un accord");
+    expect(emettre().disabled).toBe(true);
+    poser("erreur", "oui");
+    expect(emettre().disabled).toBe(true);
+    poser("suite", "arret");
+    expect(emettre().disabled).toBe(true);
+    poser("arret_le", "2026-12-10");
+    expect((await screen.findByText(/jours_non_servis /)).textContent).toMatch(/61[,.]290/);
+    expect(tour.creditALArret).toHaveBeenCalledWith("f-pme", "2026-12-10");
+    fireEvent.click(emettre());
+    await waitFor(() =>
+      expect(tour.emettreAvoir).toHaveBeenCalledWith("f-pme", "Contrat rompu d'un accord", null, {
+        erreur_de_notre_part: true,
+        suite: "arret",
+        arret_le: "2026-12-10",
+      }),
+    );
+    expect((await screen.findByRole("status")).textContent).toContain("MO-TN-I11-2026-000009");
+  });
+
+  it("un jour refusé par la base se dit, et rien ne part", async () => {
+    tour.creditALArret.mockRejectedValueOnce(new Error("refus.avoir.periode_terminee"));
+    monter(LesFacturesEmises, EN_COURS);
+    fireEvent.click(await screen.findByText("tour.factures.avoir"));
+    poser("raison", "Contrat rompu d'un accord");
+    poser("erreur", "non");
+    poser("suite", "arret");
+    poser("arret_le", "2026-12-10");
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(emettre().disabled).toBe(true);
+  });
+
+  it("une période finie ne demande pas ce que devient l'abonnement", async () => {
+    monter(LesFacturesEmises, [FACTURES[0]!]);
+    fireEvent.click(await screen.findByText("tour.factures.avoir"));
+    expect(screen.queryByLabelText("tour.factures.avoir.suite")).toBeNull();
+    poser("raison", "Remise accordée après coup");
+    poser("erreur", "non");
+    expect(emettre().disabled).toBe(false);
+  });
 });
 
 describe("Tour › Soldes créditeurs", () => {

@@ -1517,11 +1517,15 @@ export const facturation = {
     const { rows } = await db.query(
       `select f.id, f.numero, f.periode::text, f.emise_le::text, f.echeance_le::text,
               f.montant_ht::text, f.montant_tva::text, f.timbre::text, f.montant_ttc::text,
-              f.devise, f.organisations, e.reste_du::text, e.etat
+              f.devise, f.organisations, coalesce(e.reste_du, 0)::text as reste_du, e.etat,
+              o.numero as origine_numero,
+              coalesce((select array_agg(a.numero order by a.created_at, a.numero)
+                          from facturation.factures a where a.avoir_de = f.id), '{}') as avoirs
          from facturation.factures f
-         join facturation.encours_v e on e.facture_id = f.id
+         left join facturation.encours_v e on e.facture_id = f.id
+         left join facturation.factures o on o.id = f.avoir_de
         where f.payeur_type = 'cabinet' and f.payeur_tenant_id = $1
-        order by f.periode desc, f.numero desc`,
+        order by f.periode desc, f.created_at desc, f.numero desc`,
       [cabinetId],
     );
     return rows as Array<{
@@ -1537,7 +1541,9 @@ export const facturation = {
       devise: string;
       organisations: number;
       reste_du: string;
-      etat: EtatDeFacture;
+      etat: EtatDeFacture | null;
+      origine_numero: string | null;
+      avoirs: string[];
     }>;
   },
 

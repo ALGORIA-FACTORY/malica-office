@@ -58,15 +58,25 @@ export interface AvoirRendu {
   montant_ht: number;
   montant_tva: number;
   montant_ttc: number;
+  timbre_rendu: number;
+  a_crediter_aussi: { numero: string; montant_ht: string } | null;
 }
 
-/** Un avoir par la porte de la tour ; `montantHt` absent : tout ce qui reste. */
+/** Les réponses de la tour ; par défaut, un geste : l'erreur n'est pas la nôtre et l'abonnement continue. */
+export interface Choix {
+  erreur?: boolean | null;
+  suite?: string | null;
+  arretLe?: string | null;
+}
+
+/** Un avoir par la porte de la tour ; `montantHt` absent : tout ce que le choix permet. */
 export const unAvoir = (
   db: pg.PoolClient,
   operateur: string,
   facture: string,
   raison: string,
   montantHt: number | null = null,
+  choix: Choix = {},
 ): Promise<AvoirRendu> =>
   enTour(
     db,
@@ -74,8 +84,15 @@ export const unAvoir = (
     async () =>
       (
         await db.query<{ r: AvoirRendu }>(
-          "select plateforme.avoir_emettre($1, $2, $3::numeric) as r",
-          [facture, raison, montantHt],
+          "select plateforme.avoir_emettre($1, $2, $3::numeric, $4, $5, $6::date) as r",
+          [
+            facture,
+            raison,
+            montantHt,
+            choix.erreur === undefined ? false : choix.erreur,
+            choix.suite === undefined ? "geste" : choix.suite,
+            choix.arretLe ?? null,
+          ],
         )
       ).rows[0]!.r,
   );

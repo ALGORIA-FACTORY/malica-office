@@ -278,9 +278,10 @@ describe("l'abonnement annuel", { skip: !ADMIN }, () => {
         (await laTour(db, d.operateur)).map((l) => `${l.famille}:${l.objet_id}`);
       const avant = new Set(await lignes());
       await sous(db, d.operateur, () =>
-        db.query("select plateforme.avoir_emettre($1, 'Année facturée par erreur au client')", [
-          facture,
-        ]),
+        db.query(
+          "select plateforme.avoir_emettre($1, 'Année facturée par erreur au client', null, true, 'arret', plateforme.jour_de_la_plateforme())",
+          [facture],
+        ),
       );
       const { rows } = await db.query<{ etat: string }>(
         "select etat from facturation.encours_v where facture_id = $1",

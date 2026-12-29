@@ -66,9 +66,12 @@ describe("ce qu'une notification dit, et ce qu'elle demande", () => {
     expect(seMontreIci(kind, true)).toBe(!kind.startsWith("abonnement."));
   });
 
-  it.each(["paiement.rembourse"])("%s a sa phrase et mène à l'abonnement", (kind) => {
+  it.each([
+    ["paiement.rembourse", "paiement.rembourse.cabinet"],
+    ["facture.avoir.pme", "facture.avoir.cabinet"],
+  ])("%s a sa phrase et mène à l'abonnement", (kind, chezLeCabinet) => {
     expect(cleDuGenre(kind)).not.toBe("cab.notif.kind.autre");
-    expect(cleDuGenre(`${kind}.cabinet`)).toBe(cleDuGenre(kind));
+    expect(cleDuGenre(chezLeCabinet)).toBe(cleDuGenre(kind));
     expect(gesteDeLaQuestion(kind)).toBe("abonnement");
     expect(seMontreIci(kind, true)).toBe(false);
   });
