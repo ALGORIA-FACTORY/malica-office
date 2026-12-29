@@ -113,6 +113,7 @@ const pme = (id: string, nom: string, reste: Partial<PmeDeLaTour> = {}): PmeDeLa
 
 const donnees = vi.hoisted(() => ({
   plateforme: true,
+  enPanne: false,
   clients: { cabinets: [] as CabinetDeLaTour[], pme: [] as PmeDeLaTour[] },
   archivees: [] as SocieteArchiveeDeLaTour[],
 }));
@@ -219,11 +220,15 @@ const lirePannes = vi.hoisted(() => vi.fn());
 vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({
     tour: {
+      // La base répond oui ou non ; seule une panne lève.
       suisJePlateforme: async () => {
-        if (!donnees.plateforme) throw Object.assign(new Error("refus"), { code: "42501" });
-        return true;
+        if (donnees.enPanne) throw new Error("panne");
+        return donnees.plateforme;
       },
-      clients: async () => donnees.clients,
+      clients: async () => {
+        if (donnees.enPanne) throw new Error("panne");
+        return donnees.clients;
+      },
       societesArchivees: async () => donnees.archivees,
       interventions: async () => [],
       pannes: lirePannes,
@@ -256,6 +261,7 @@ function monter(Ecran: ComponentType) {
 
 beforeEach(() => {
   donnees.plateforme = true;
+  donnees.enPanne = false;
   donnees.clients = { cabinets: [], pme: [] };
   donnees.archivees = [];
   adresse.search = {};
@@ -283,6 +289,33 @@ describe("la garde de la tour", () => {
     expect(screen.queryByRole("navigation")).toBeNull();
     expect(document.querySelector("[data-outlet]")).toBeNull();
   });
+});
+
+describe("la tour quand le serveur ne répond pas", () => {
+  beforeEach(() => {
+    donnees.enPanne = true;
+  });
+
+  it("un opérateur lit l'échec, jamais que la tour est réservée, et réessaie", async () => {
+    monter(ecran(Coquille));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.queryByText("tour.reserve")).toBeNull();
+    donnees.enPanne = false;
+    fireEvent.click(screen.getByRole("button", { name: "common.reessayer" }));
+    expect((await screen.findAllByRole("navigation")).length).toBeGreaterThan(0);
+  });
+
+  for (const [nom, Liste, vide] of [
+    ["Cabinets", Cabinets, "tour.cabinets.vide.titre"],
+    ["PME", Pme, "tour.pme.vide.titre"],
+  ] as const)
+    it(`${nom} : ni compteur à zéro, ni liste vide sous l'erreur`, async () => {
+      monter(ecran(Liste));
+      expect(await screen.findByRole("alert")).toBeTruthy();
+      expect(screen.queryByText(vide)).toBeNull();
+      expect(document.querySelector("[data-chiffre]")).toBeNull();
+      expect(screen.queryByText("0")).toBeNull();
+    });
 });
 
 describe("Mon espace n'ouvre plus la tour (5 novembre 2026)", () => {
