@@ -70,6 +70,7 @@ const facture = (id: string, p: Partial<FactureOuverte> = {}): FactureOuverte =>
   reste: "100.000",
   compteTiers: "401",
   retenueAConfirmer: false,
+  comptes: [],
   ...p,
 });
 const FAMILLES = [

@@ -718,12 +718,12 @@ export const banque = {
             and e.reverses_id is null and app.ecriture_vivante(e.id))
        select piece_id, null::uuid as paiement_id, document_kind, date_ecriture::text as date,
               (total - eteint)::text as reste, devise, compte_tiers, tiers, reference,
-              retenue_a_confirmer
+              retenue_a_confirmer, comptes
          from factures where total - eteint > 0
        union all
        select f.piece_id, pa.id, f.document_kind, pa.paye_le::text,
               (pa.montant_mineur / power(10::numeric, d.exposant))::text, pa.devise,
-              f.compte_tiers, f.tiers, f.reference, f.retenue_a_confirmer
+              f.compte_tiers, f.tiers, f.reference, f.retenue_a_confirmer, f.comptes
          from factures f
          join paiements_v pa on pa.piece_id in (select app.versions_de_la_piece(f.piece_id))
                             and pa.devise = f.devise_des_livres
@@ -753,6 +753,7 @@ export const banque = {
           tiers: (r["tiers"] as string | null) ?? null,
           date: r["date"] as string,
           retenueAConfirmer: r["retenue_a_confirmer"] === true,
+          comptes: r["comptes"] as string[],
         },
       ];
     });

@@ -24,6 +24,7 @@ const facture = (pieceId: string, reste: string): FactureOuverte => ({
   reste,
   compteTiers: "401",
   retenueAConfirmer: true,
+  comptes: [],
 });
 const propose = (paye: string): ReglementPropose => ({
   ok: true,

@@ -49,6 +49,8 @@ export interface FactureOuverte {
    * dise si une retenue a été opérée.
    */
   retenueAConfirmer: boolean;
+  /** Les comptes que l'écriture de la facture porte en face du tiers : sa charge, ou son produit. */
+  comptes: readonly string[];
 }
 
 /** Ce qu'une ligne éteint une seule fois : un règlement déclaré, ou le reste d'une facture. */
@@ -120,6 +122,34 @@ export function reglementsDesLignes(
     const p = parLigne.get(l.id);
     return p && prises.get(cleDeLaFacture(p.facture)) === 1 ? [p] : [];
   });
+}
+
+/**
+ * Les factures ouvertes que l'écriture d'une ligne inscrirait une seconde fois. Une ligne qui sort
+ * pour un loyer, une facture d'électricité ou une prime déjà inscrits ne va pas en charge : la
+ * facture attend son règlement, au net de sa retenue ou pour un montant arrondi.
+ *
+ * Une facture du même sens compte quand elle porte le même compte de charge, ou un de ses
+ * sous-comptes ; quand la ligne nomme son tiers ou son numéro ; quand elle a le montant de la ligne.
+ */
+export function facturesQueLaLigneRegle(
+  ligne: Pick<BankLine, "montant" | "label" | "reference">,
+  comptes: readonly string[],
+  factures: readonly FactureOuverte[],
+): FactureOuverte[] {
+  const montant = D(ligne.montant);
+  const sens: SensDeLaPiece = montant.isNegative() ? "facture_achat" : "facture_vente";
+  const texte = `${ligne.label} ${ligne.reference ?? ""}`;
+  const parent = (a: string, b: string) =>
+    a !== "" && b !== "" && (a.startsWith(b) || b.startsWith(a));
+  return factures.filter(
+    (f) =>
+      f.sens === sens &&
+      (f.comptes.some((x) => comptes.some((c) => parent(c, x))) ||
+        citeLaReference(texte, f.tiers) ||
+        citeLaReference(texte, f.reference) ||
+        D(f.reste).eq(montant.abs())),
+  );
 }
 
 /** Un règlement à inscrire depuis une ligne : sa facture, et ce qu'elle en reçoit. */

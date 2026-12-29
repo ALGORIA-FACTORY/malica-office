@@ -336,9 +336,11 @@ export function FenetreDUneLigne({
         </>
       );
     }
-    const aCocher = motif?.regleFactures
-      ? facturesACocher(ligne, contexte.factures, devise, decimales)
-      : [];
+    // Une facture ouverte que cette charge doublerait se montre, quelle que soit la famille.
+    const aCocher =
+      motif?.regleFactures || (!corrige && vue.factures.length > 0)
+        ? facturesACocher(ligne, contexte.factures, devise, decimales, vue.factures)
+        : [];
     const modifiee =
       (natureDite !== null && natureDite !== vue.ecriture?.nature?.code) || operationDite !== null;
     const grille = (
@@ -373,6 +375,9 @@ export function FenetreDUneLigne({
           operation={operation ? operations.get(operation) : undefined}
           onChoisir={setAxeOuvert}
         />
+        {!corrige && vue.factures.length > 0 ? (
+          <p className="cb-fen-note">{t("cab.banque.factures.deja")}</p>
+        ) : null}
         {aCocher.length > 0 ? (
           <FacturesACocher
             factures={aCocher}

@@ -10,6 +10,7 @@
 import { ecriturePrete, sensDeLaLigne } from "@malica/socle/engines/banque/ecriture-de-ligne";
 import {
   citeLaReference,
+  facturesQueLaLigneRegle,
   reglementsDesLignes,
   repartirSurFactures,
   type FactureOuverte,
@@ -37,6 +38,8 @@ export interface LigneARapprocher {
   ligne: BankStatementLine;
   groupe: "trouvee" | "question" | "terminee";
   reponse: ReponseDeMalica | null;
+  /** Les factures ouvertes que l'écriture proposée inscrirait une seconde fois. */
+  factures: readonly FactureOuverte[];
   /** L'écriture que la ligne peut recevoir, même quand une autre réponse passe devant. */
   ecriture: EcritureDeLigne | null;
   /** La commission dont cette ligne est la TVA : les deux se valident ensemble. */
@@ -94,23 +97,39 @@ export function lignesARapprocher(entree: {
     const ecriture = ecritures.get(l.id);
     return ecriture?.nature ? { type: "ecriture", ecriture } : null;
   };
+  const facturesDe = (l: BankStatementLine, r: ReponseDeMalica | null): FactureOuverte[] => {
+    if (r?.type !== "ecriture") return [];
+    const { nature, compteDeTva } = r.ecriture;
+    const comptes = nature!.lignes.map((x) => x.account_code).filter((c) => c !== compteDeTva);
+    return facturesQueLaLigneRegle(l, comptes, entree.factures);
+  };
   // Une réponse complète se valide telle quelle ; une facture à désigner, ou une retenue à
   // qualifier, reste une question.
-  const complete = (r: ReponseDeMalica) =>
+  const complete = (r: ReponseDeMalica, ouvertes: readonly FactureOuverte[]) =>
     r.type === "livre" ||
     (r.type === "facture"
       ? r.reglements.length > 0 && !r.facture.retenueAConfirmer
-      : !entree.motifs.get(r.ecriture.nature!.code)?.regleFactures &&
+      : ouvertes.length === 0 &&
+        !entree.motifs.get(r.ecriture.nature!.code)?.regleFactures &&
         ecriturePrete(r.ecriture.nature!));
 
   const vues = lignes.map((ligne): LigneARapprocher => {
     if (ligne.status !== "ouverte")
-      return { ligne, groupe: "terminee", reponse: null, ecriture: null, porteuse: null };
+      return {
+        ligne,
+        groupe: "terminee",
+        reponse: null,
+        factures: [],
+        ecriture: null,
+        porteuse: null,
+      };
     const reponse = reponseDe(ligne);
+    const ouvertes = facturesDe(ligne, reponse);
     return {
       ligne,
-      groupe: reponse && complete(reponse) ? "trouvee" : "question",
+      groupe: reponse && complete(reponse, ouvertes) ? "trouvee" : "question",
       reponse,
+      factures: ouvertes,
       ecriture: ecritures.get(ligne.id) ?? null,
       porteuse: null,
     };
@@ -128,19 +147,29 @@ export function lignesARapprocher(entree: {
   });
 }
 
-/** Les factures qu'une ligne peut régler d'ici : celle qu'elle nomme, puis celle de son montant. */
+/**
+ * Les factures qu'une ligne peut régler d'ici : celle qu'elle nomme, celle de son montant, puis
+ * celles que sa charge doublerait (`LigneARapprocher.factures`).
+ */
 export function facturesACocher(
   ligne: Pick<BankStatementLine, "montant" | "label" | "reference">,
   factures: readonly FactureOuverte[],
   devise: string,
   decimales: number,
+  concernees: readonly FactureOuverte[] = [],
 ): FactureOuverte[] {
   const sens = sensDeLaLigne(ligne.montant) === "debit" ? "facture_achat" : "facture_vente";
   const unites = (v: string) => enUnitesExactes(v, decimales);
   const du = unites(ligne.montant.replace("-", ""));
   const texte = `${ligne.label} ${ligne.reference ?? ""}`;
   const rang = (f: FactureOuverte) =>
-    citeLaReference(texte, f.reference) ? 0 : unites(f.reste) === du ? 1 : 2;
+    citeLaReference(texte, f.reference)
+      ? 0
+      : unites(f.reste) === du
+        ? 1
+        : concernees.includes(f)
+          ? 2
+          : 3;
   return factures
     .filter((f) => f.sens === sens && f.devise === devise && f.compteTiers !== null)
     .sort((a, b) => rang(a) - rang(b) || (a.date < b.date ? 1 : -1));
