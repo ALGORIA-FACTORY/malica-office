@@ -2891,7 +2891,6 @@ export const en: Dict = {
   "cab.settings.cal.vise.morale": "Legal entities",
   "cab.settings.cal.vise.papier": "paper filing",
   "cab.settings.cal.vise.electronique": "e-filing",
-  "cab.settings.cal.vise.regime": "{regime} regime",
   "cab.settings.cal.vise.tous": "All files",
   "cab.settings.cal.rappel.j": "D-{days}",
   "cab.settings.cal.resume": "{actives} active obligations out of {total} · year {exercice}",

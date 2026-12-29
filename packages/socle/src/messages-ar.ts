@@ -3100,7 +3100,6 @@ export const ar: DictArabe = {
   "cab.settings.cal.vise.morale": "الأشخاص المعنويون",
   "cab.settings.cal.vise.papier": "إيداع ورقي",
   "cab.settings.cal.vise.electronique": "تصريح إلكتروني",
-  "cab.settings.cal.vise.regime": "نظام {regime}",
   "cab.settings.cal.vise.tous": "كل الملفات",
   "cab.settings.cal.rappel.j": "ي-{days}",
   "cab.settings.cal.resume": "{actives} التزام نشط من {total} · سنة {exercice}",
