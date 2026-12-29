@@ -99,7 +99,7 @@ describe("aucun chemin ne crée une facture impayée", { skip: !ADMIN }, () => {
     await aBlanc(async (db) => {
       const s = await socle(db);
       await regler(db, s, "pme", true);
-      const p = await unePme(db, "2026-11-01", "team");
+      const p = await unePme(db, "2026-12-01", "team");
       const factures = async () =>
         (
           await db.query<{ id: string }>(
@@ -108,7 +108,7 @@ describe("aucun chemin ne crée une facture impayée", { skip: !ADMIN }, () => {
           )
         ).rows;
       // Trois passages, un par jour, dans le délai de renouvellement : rien n'est payé.
-      for (const jour of ["2026-11-02", "2026-11-03", "2026-11-04"]) await passer(db, jour);
+      for (const jour of ["2026-12-02", "2026-12-03", "2026-12-04"]) await passer(db, jour);
       assert.deepEqual(await factures(), [], "une facture est née avant le paiement");
       const { rows: dues } = await db.query(
         "select 1 from facturation.demande_due_ouverte($1) where demande_id is not null",
@@ -116,7 +116,7 @@ describe("aucun chemin ne crée une facture impayée", { skip: !ADMIN }, () => {
       );
       assert.equal(dues.length, 1, "la demande à payer est posée");
       // Le paiement fait naître la facture, réglée.
-      await passerEtPayer(db, "2026-11-05");
+      await passerEtPayer(db, "2026-12-05");
       const nees = await factures();
       assert.ok(nees.length >= 1, "le paiement fait naître la facture");
       for (const f of nees)

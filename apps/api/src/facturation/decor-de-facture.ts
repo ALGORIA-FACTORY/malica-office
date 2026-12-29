@@ -586,14 +586,6 @@ export async function auJourDeLaPlateforme<T>(
     origines.push(def);
   }
   const litteral = jour.replace(/[^0-9-]/g, "");
-  // Un scénario antérieur aux premières conditions de vente publiées a les siennes : on ne paie jamais
-  // sans version en vigueur. Elles s'annulent avec la transaction du cas.
-  await db.query(
-    `insert into plateforme.conditions_de_vente (version, url, valide_des, motif)
-     select $1::date, 'https://example.test/cgv/', $1::date, 'Conditions du scénario'
-      where (plateforme.cgv_en_vigueur($1::date)).id is null`,
-    [litteral],
-  );
   for (const f of LECTURES_DU_JOUR) {
     await db.query(
       `create or replace function ${f.replace("()", "")}() returns date
