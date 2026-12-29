@@ -33,6 +33,7 @@ import type {
   PanneDeLaTour,
   ParcoursDUnePiece,
   PlafondPropre,
+  PlafondsDeVerification,
   PmeDeLaTour,
   QualiteDeLAssistant,
   ReglageDUneIaDeSecours,
@@ -89,6 +90,7 @@ const Taux = z.string().regex(/^(0(\.\d{1,6})?|1(\.0{1,6})?)$/);
 /** Un texte libre court (référence légale, motif) ; son vide est refusé par la porte, par une clé nommée. */
 const TexteLibre = z.string().max(1000).nullable();
 const CodeDeTaux = z.string().trim().min(1).max(40).nullable();
+const Verifications = z.number().int().positive().max(1_000_000);
 const Lectures = z.number().int().positive().max(100_000);
 /** Un lot d'avantages : assez pour toute une page de clients, borné pour tenir dans une requête. */
 const LotDeLicences = z.array(Id).min(1).max(500);
@@ -1614,6 +1616,29 @@ export const tour = {
   async envois(db: Requete): Promise<EnvoisALEtranger> {
     const { rows } = await db.query<{ r: EnvoisALEtranger }>(
       `select plateforme.envois_lire() as r`,
+    );
+    return rows[0]!.r;
+  },
+
+  /**
+   * Combien de matricules un cabinet vérifie par jour, et combien de sociétés déjà inscrites il y
+   * rencontre. `cabinetId` nul règle le défaut ; des plafonds nuls y rendent un cabinet.
+   */
+  async reglerVerifications(
+    db: Requete,
+    cabinetId: string | null,
+    parJour: number | null,
+    decouvertes: number | null,
+    motif: string,
+  ): Promise<PlafondsDeVerification> {
+    const { rows } = await db.query<{ r: PlafondsDeVerification }>(
+      `select plateforme.verification_matricules_regler($1, $2, $3, $4) as r`,
+      [
+        cabinetId === null ? null : saisie(Id, cabinetId),
+        parJour === null ? null : saisie(Verifications, parJour),
+        decouvertes === null ? null : saisie(Verifications, decouvertes),
+        saisie(Motif, motif),
+      ],
     );
     return rows[0]!.r;
   },
