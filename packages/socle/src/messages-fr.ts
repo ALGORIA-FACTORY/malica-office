@@ -5034,6 +5034,9 @@ export const fr = {
   "coque.raccourci.photo.detail": "Photographier une pièce",
   "coque.raccourci.pdf.titre": "Déposer un PDF",
   "coque.raccourci.pdf.detail": "Déposer une facture en PDF",
+  "coque.lien.titre": "Cette page n’est pas disponible dans l’application.",
+  "coque.lien.navigateur": "Ouvrez votre lien depuis un navigateur.",
+  "coque.lien.copier": "Appuyez longuement sur le lien pour le copier.",
   "pme.file.pasUnPdf":
     "Ce fichier n'est pas un PDF : {noms}. Choisissez le PDF de la facture, ou prenez-la en photo.",
   "pme.capture.preparation": "Je prépare votre pièce…",

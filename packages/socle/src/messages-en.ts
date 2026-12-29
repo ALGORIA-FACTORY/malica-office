@@ -4908,6 +4908,9 @@ export const en: Dict = {
   "coque.raccourci.photo.detail": "Snap a document",
   "coque.raccourci.pdf.titre": "Add a PDF",
   "coque.raccourci.pdf.detail": "Add an invoice as a PDF",
+  "coque.lien.titre": "This page is not available in the app.",
+  "coque.lien.navigateur": "Open your link from a browser.",
+  "coque.lien.copier": "Press and hold the link to copy it.",
   "pme.file.pasUnPdf":
     "This file is not a PDF: {noms}. Choose the invoice PDF, or take a photo of it.",
   "pme.capture.preparation": "Preparing your document…",

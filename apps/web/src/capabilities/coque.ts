@@ -21,7 +21,7 @@
  */
 
 import { baseApi } from "../lib/transport/base";
-import { cheminDuLienDApp } from "./liens-de-l-app";
+import { cheminDuLienDApp, type LienRecu } from "./liens-de-l-app";
 
 // Forme pointée : Vite la remplace à la compilation (`src/env.d.ts`).
 export const CIBLE_COQUE = import.meta.env.VITE_CIBLE === "coque";
@@ -161,11 +161,11 @@ export interface PontCoque {
     surPartage(rappel: (fichiers: File[]) => void): () => void;
     /**
      * Un lien d'app (Android App Links) : un lien https vers l'app web ouvert
-     * sur le téléphone, rendu en chemin d'écran (`liens-de-l-app.ts`). Le lien
-     * qui a LANCÉ l'app est remis au premier auditeur, les suivants au fil de
-     * l'eau.
+     * sur le téléphone, rendu en chemin d'écran, ou reconnu pour une page qui
+     * n'existe que sur le web (`liens-de-l-app.ts`). Le lien qui a LANCÉ l'app
+     * est remis au premier auditeur, les suivants au fil de l'eau.
      */
-    surLien(rappel: (chemin: string) => void): () => void;
+    surLien(rappel: (recu: LienRecu) => void): () => void;
     /** Un raccourci de l'icône (appui long sur l'icône du lanceur). */
     surRaccourci(rappel: (raccourci: Raccourci) => void): () => void;
     /** Les raccourcis de l'icône, dans la langue de l'écran. */
@@ -527,8 +527,8 @@ function pontNatif(): PontCoque {
           const { App } = await import("@capacitor/app");
           const origine = baseApi();
           const remettre = (lien: string | undefined) => {
-            const chemin = lien ? cheminDuLienDApp(lien, origine) : null;
-            if (chemin) rappel(chemin);
+            const recu = lien ? cheminDuLienDApp(lien, origine) : null;
+            if (recu) rappel(recu);
           };
           const lancement = await App.getLaunchUrl().catch(() => undefined);
           // Android garde ce lien tant que l'application vit : une page rechargée

@@ -6,6 +6,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { LienRecu } from "../liens-de-l-app";
+
 const partage = vi.hoisted(() => ({ auditeur: null as null | ((e: unknown) => void) }));
 const raccourcis = vi.hoisted(() => ({
   auditeur: null as null | ((e: { shortcutId: string }) => void),
@@ -200,26 +202,31 @@ describe("les entrées de la coque Android", () => {
     vi.stubEnv("VITE_API_URL", "https://pilote.example.test");
     liens.lancement = { url: "https://pilote.example.test/invitation?jeton=abc" };
     const pont = await pontNatif();
-    const chemins: string[] = [];
-    pont.entrees.surLien((c) => chemins.push(c));
+    const recus: LienRecu[] = [];
+    pont.entrees.surLien((r) => recus.push(r));
     await attendre();
     await attendre();
-    liens.auditeur?.({ url: "https://pilote.example.test/pme/achats#haut" });
-    expect(chemins).toEqual(["/invitation?jeton=abc", "/pme/achats#haut"]);
+    liens.auditeur?.({ url: "https://pilote.example.test/pme/charges#haut" });
+    liens.auditeur?.({ url: "https://pilote.example.test/pme/payer/p-1" });
+    expect(recus).toEqual([
+      { genre: "ecran", chemin: "/invitation?jeton=abc" },
+      { genre: "ecran", chemin: "/pme/charges#haut" },
+      { genre: "web" },
+    ]);
     vi.unstubAllEnvs();
   });
 
   it("le lien qui a lancé l'app n'est pas relu quand la page se recharge", async () => {
     vi.stubEnv("VITE_API_URL", "https://pilote.example.test");
     liens.lancement = { url: "https://pilote.example.test/pme" };
-    const chemins: string[] = [];
+    const recus: LienRecu[] = [];
     // Deux chargements de la page dans la même ouverture : Android rend le même lien.
     for (let i = 0; i < 2; i++) {
-      (await pontNatif()).entrees.surLien((c) => chemins.push(c));
+      (await pontNatif()).entrees.surLien((r) => recus.push(r));
       await attendre();
       await attendre();
     }
-    expect(chemins).toEqual(["/pme"]);
+    expect(recus).toEqual([{ genre: "ecran", chemin: "/pme" }]);
     // Il ne reste sur l'appareil qu'une marque : le lien peut porter un secret.
     expect(JSON.stringify(Object.values(memoire))).not.toContain("pilote.example.test");
     vi.unstubAllEnvs();
