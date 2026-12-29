@@ -92,6 +92,13 @@ export interface LectureDUnArticle {
     par: string | null;
     articleChangeEnsuite: boolean;
   }>;
+  /** Ce qui a changé, depuis ce texte, l'article qu'il modifiait ou commentait. */
+  suites?: SuiteDUnTexte[];
+}
+
+/** L'article qu'un texte visait a changé depuis : sa règle a pu être remplacée. */
+export interface SuiteDUnTexte extends ChangementDUnArticle {
+  cible: { corpus: string; numero: string };
 }
 
 /** Pourquoi un texte est dans le dossier sans que la recherche l'ait trouvé. */
@@ -495,6 +502,7 @@ export const corpus = {
         ? ["article", "articles", ...numeros.flatMap((n) => n.toLowerCase().split(/\s+/))]
         : [],
     );
+    const motsDuSujet = mots.filter((m) => !motsDuNumero.has(m));
     const question = (input.question ?? mots.join(" ")).slice(0, 2000);
 
     const { rows } = await db.query<Record<string, unknown>>(
@@ -754,6 +762,12 @@ export const corpus = {
                 where x.article_version_id = r.article_version_id
                   and (x.ordinal = 1 or x.ordinal between r.ordinal - 1 and r.ordinal + 1)
               ) as texte,
+              -- Le même extrait sans le voisinage : ce qui reste quand le dossier est plein.
+              (select string_agg(x.texte, E'\n' order by x.ordinal)
+                 from legal.chunks x
+                where x.article_version_id = r.article_version_id
+                  and x.ordinal in (1, r.ordinal)
+              ) as texte_serre,
               (select coalesce(v.texte_ar, v.texte_fr) from legal.article_versions v
                 where v.id = r.article_version_id) as texte_entier,
               (select x.entete from legal.chunks x where x.id = r.id) as entete,
@@ -771,21 +785,24 @@ export const corpus = {
         input.distanceMax,
         input.distanceMaxMots,
         numeros,
-        mots.filter((m) => !motsDuNumero.has(m)),
+        motsDuSujet,
         input.jurisdiction ?? null,
       ],
     );
 
     const liensMax = Math.max(Math.trunc(input.liensMax ?? 0), 0);
+    const part = partDesPassages(input.caracteresMax, nb, liensMax);
     const passages = remettreEnEntier(
-      dansLeDossier(rows, input.caracteresMax),
-      partDesPassages(input.caracteresMax, nb, liensMax),
+      dansLeDossier(liensMax > 0 ? laisserLaPart(rows, part) : rows, input.caracteresMax),
+      part,
     );
     if (!input.jurisdiction || passages.length === 0) return passages;
     return suivreLesLiens(db, {
       passages,
       jurisdiction: input.jurisdiction,
       jour: input.jour,
+      question,
+      mots: motsDuSujet,
       liensMax,
       caracteres: (input.caracteresMax ?? 0) - longueur(passages),
     });
@@ -832,6 +849,26 @@ function dansLeDossier<R extends Record<string, unknown>>(rows: R[], max: number
   let total = 0;
   const trop = rows.findIndex((r, i) => (total += String(r["texte"] ?? "").length) > max && i > 0);
   return trop < 0 ? rows : rows.slice(0, trop);
+}
+
+/**
+ * LA PART DES TEXTES LIÉS EST TENUE. Dix extraits avec leur voisinage remplissaient le dossier : la
+ * loi que les liens amenaient n'y gardait qu'une ligne, et le modèle répondait sans la lire. Les
+ * passages les moins bien classés perdent d'abord leur voisinage, jusqu'à rendre cette part.
+ */
+function laisserLaPart<R extends Record<string, unknown>>(rows: R[], part: number): R[] {
+  if (part <= 0) return rows;
+  const longueurDe = (r: R) => String(r["texte"] ?? "").length;
+  let total = rows.reduce((n, r) => n + longueurDe(r), 0);
+  return rows
+    .toReversed()
+    .map((r) => {
+      const serre = r["texte_serre"] as string | null;
+      if (total <= part || serre === null) return r;
+      total -= longueurDe(r) - serre.length;
+      return { ...r, texte: serre };
+    })
+    .toReversed();
 }
 
 /**
@@ -888,6 +925,30 @@ async function lireLesTextes(
   return rows.map((r) => ({ ...enPassage(r), entier: true }));
 }
 
+const anneeDe = (date: string | null) => (date ? Number(date.slice(0, 4)) : null);
+
+/** L'état, les changements et les notes de chaque article ; les changements d'après `depuis` seulement. */
+async function lectureDesArticles(
+  db: Requete,
+  articles: ReadonlyArray<{ corpus: string; numero: string; depuis: number | null }>,
+  jurisdiction: string,
+  jour: string,
+): Promise<Array<Record<string, unknown>>> {
+  if (articles.length === 0) return [];
+  const { rows } = await db.query<Record<string, unknown>>(
+    `select corpus, numero, etat, etat_depuis, preuve, changements, notes
+       from legal.lecture_des_articles($1, $2::text[], $3::text[], $4::int[], $5::date)`,
+    [
+      jurisdiction,
+      articles.map((a) => a.corpus),
+      articles.map((a) => a.numero),
+      articles.map((a) => a.depuis),
+      jour,
+    ],
+  );
+  return rows;
+}
+
 /** Pose sur chaque passage son état prouvé, ses changements postérieurs et ses notes. */
 async function poserLaLecture(
   db: Requete,
@@ -896,16 +957,11 @@ async function poserLaLecture(
   jour: string,
 ): Promise<PassageTrouve[]> {
   if (passages.length === 0) return [];
-  const { rows } = await db.query<Record<string, unknown>>(
-    `select corpus, numero, etat, etat_depuis, preuve, changements, notes
-       from legal.lecture_des_articles($1, $2::text[], $3::text[], $4::int[], $5::date)`,
-    [
-      jurisdiction,
-      passages.map((p) => p.corpus),
-      passages.map((p) => p.numero),
-      passages.map((p) => (p.validFrom ? Number(p.validFrom.slice(0, 4)) : null)),
-      jour,
-    ],
+  const rows = await lectureDesArticles(
+    db,
+    passages.map((p) => ({ ...p, depuis: anneeDe(p.validFrom) })),
+    jurisdiction,
+    jour,
   );
   const lectures = new Map(
     rows.map((r) => [
@@ -997,6 +1053,8 @@ const POIDS_DU_CODE = 3;
 const POIDS_D_UNE_NOTE = 0.5;
 /** Les notes les plus récentes d'un article : l'article 52 en a vingt-deux. */
 const NOTES_PAR_ARTICLE = 2;
+/** La loi votée se dit, mais celle qui s'applique au jour demandé se lit d'abord. */
+const POIDS_A_VENIR = 0.2;
 /** La part des liens qui part des passages ; le reste va aux lois qui ont changé les articles atteints. */
 const PART_DU_PREMIER_PAS = 0.6;
 
@@ -1009,8 +1067,114 @@ function pousserLesChangements(
     pousser(
       { corpus: c.corpus, numero: c.numero },
       { corpus: p.corpus, numero: p.numero, sens: "change", effetLe: c.effetLe, aVenir: c.aVenir },
-      force,
+      force * (c.aVenir ? POIDS_A_VENIR : 1),
     );
+}
+
+/**
+ * Parmi les lois qui ont changé depuis l'article qu'un texte visait, celle qui parle le mieux du
+ * sujet de la question, et la plus récente à égalité : une par article visé, sinon un article changé
+ * vingt fois prendrait la place des notes et du code.
+ */
+function lesSuitesDuSujet(
+  suites: readonly SuiteDUnTexte[],
+  parts: ReadonlyMap<string, number>,
+): SuiteDUnTexte[] {
+  const parArticle = new Map<string, SuiteDUnTexte>();
+  const part = (s: SuiteDUnTexte) => parts.get(cleDe(s)) ?? 0;
+  for (const s of suites) {
+    if (s.aVenir || part(s) === 0) continue;
+    const tenue = parArticle.get(cleDe(s.cible));
+    if (
+      !tenue ||
+      part(s) > part(tenue) ||
+      (part(s) === part(tenue) && anneeDuChangement(s) > anneeDuChangement(tenue))
+    )
+      parArticle.set(cleDe(s.cible), s);
+  }
+  return [...parArticle.values()];
+}
+
+/** L'année d'un changement : celle de son effet, sinon celle du texte qui change. */
+const anneeDuChangement = (c: ChangementDUnArticle) =>
+  anneeDe(c.effetLe) ?? Number(/\d{4}$/.exec(c.corpus)?.[0] ?? 0);
+
+/**
+ * LA SUITE D'UN TEXTE DATÉ. Une loi de 2018 ajoute un alinéa à un article du code, celle de 2025 le
+ * retire. L'édition 2025 du code l'a déjà retiré : rien, sur l'article, ne dit plus qu'il a changé,
+ * et la loi de 2018, qui répond mot pour mot à la question, passait pour la règle. On regarde donc,
+ * pour chaque loi et chaque note trouvées, ce qui a changé DEPUIS ELLES l'article qu'elles visent.
+ */
+async function poserLesSuites(
+  db: Requete,
+  passages: readonly PassageTrouve[],
+  vises: ReadonlyArray<{
+    corpus: string;
+    numero: string;
+    cible_corpus: string;
+    cible_numero: string;
+  }>,
+  jurisdiction: string,
+  jour: string,
+): Promise<PassageTrouve[]> {
+  const cibles = new Map<string, { corpus: string; numero: string; depuis: number }>();
+  for (const p of passages)
+    for (const v of vises) {
+      const annee = anneeDe(p.validFrom);
+      if (annee === null || v.corpus !== p.corpus || v.numero !== p.numero) continue;
+      const cible = { corpus: v.cible_corpus, numero: v.cible_numero };
+      const connue = cibles.get(cleDe(cible));
+      cibles.set(cleDe(cible), { ...cible, depuis: Math.min(annee, connue?.depuis ?? annee) });
+    }
+  const changements = new Map(
+    (await lectureDesArticles(db, [...cibles.values()], jurisdiction, jour)).map((r) => [
+      cleDe({ corpus: r["corpus"] as string, numero: r["numero"] as string }),
+      r["changements"] as ChangementDUnArticle[],
+    ]),
+  );
+  return passages.map((p) => {
+    if (!p.lecture) return p;
+    const suites = vises
+      .filter((v) => v.corpus === p.corpus && v.numero === p.numero)
+      .flatMap((v) => {
+        const cible = { corpus: v.cible_corpus, numero: v.cible_numero };
+        return (changements.get(cleDe(cible)) ?? [])
+          .filter(
+            (c) => cleDe(c) !== cleDe(p) && anneeDuChangement(c) > (anneeDe(p.validFrom) ?? 0),
+          )
+          .map((c) => ({ ...c, cible }));
+      });
+    return { ...p, lecture: { ...p.lecture, suites } };
+  });
+}
+
+/** La part des sujets de la question que chaque texte porte, de 0 à 1. */
+async function partDesSujets(
+  db: Requete,
+  textes: ReadonlyArray<{ corpus: string; numero: string }>,
+  input: { jurisdiction: string; question: string; mots: string[] },
+): Promise<Map<string, number>> {
+  const uniques = [...new Map(textes.map((t) => [cleDe(t), t])).values()];
+  if (uniques.length === 0) return new Map();
+  const { rows } = await db.query<{ corpus: string; numero: string; part: number }>(
+    `with sujets as materialized (select * from legal.sujets_de_la_question($1, $2, $3::text[]))
+     select a.corpus, a.numero,
+            (count(distinct s.n)::float8 / greatest((select count(*) from sujets), 1)) as part
+       from unnest($4::text[], $5::text[]) as d(corpus, numero)
+       join legal.articles a on a.jurisdiction = $1 and a.corpus = d.corpus and a.numero = d.numero
+       join legal.article_versions v on v.article_id = a.id
+       join legal.chunks c on c.article_version_id = v.id
+       join sujets s on case when c.langue = 'ar' then c.recherche_ar @@ s.ar else c.recherche @@ s.fr end
+      group by a.corpus, a.numero`,
+    [
+      input.jurisdiction,
+      input.question,
+      input.mots,
+      uniques.map((t) => t.corpus),
+      uniques.map((t) => t.numero),
+    ],
+  );
+  return new Map(rows.map((r) => [cleDe(r), r.part]));
 }
 
 /**
@@ -1026,13 +1190,15 @@ async function suivreLesLiens(
     passages: PassageTrouve[];
     jurisdiction: string;
     jour: string;
+    question: string;
+    mots: string[];
     liensMax: number;
     caracteres: number;
   },
 ): Promise<PassageTrouve[]> {
   const { jurisdiction, jour } = input;
-  const passages = await poserLaLecture(db, input.passages, jurisdiction, jour);
-  if (input.liensMax === 0) return passages;
+  const lusDabord = await poserLaLecture(db, input.passages, jurisdiction, jour);
+  if (input.liensMax === 0) return lusDabord;
 
   const { rows: vises } = await db.query<{
     corpus: string;
@@ -1061,14 +1227,16 @@ async function suivreLesLiens(
                          where m.jurisdiction = $1 and m.corpus = l.cible_corpus
                            and m.numero = l.cible_numero)
       order by l.cible_corpus, l.cible_numero`,
-    [jurisdiction, passages.map((p) => p.corpus), passages.map((p) => p.numero), jour],
+    [jurisdiction, lusDabord.map((p) => p.corpus), lusDabord.map((p) => p.numero), jour],
   );
+  const passages = await poserLesSuites(db, lusDabord, vises, jurisdiction, jour);
 
   /*
    * LES LIENS VOTENT. Chaque passage pousse les textes auxquels il est lié, d'autant plus fort qu'il
    * répond bien : l'article du code que trois notes trouvées commentent passe devant celui qu'une
    * seule effleure. Un passage qui vise dix textes partage sa voix entre eux. Le code consolidé,
-   * qui dit le droit d'aujourd'hui, pèse plus que la loi de finances qui l'a écrit un jour.
+   * qui dit le droit d'aujourd'hui, pèse plus que la loi de finances qui l'a écrit un jour. Un article
+   * que vingt lois ont changé pousse d'abord celle qui parle du sujet de la question.
    */
   const candidats = new Map<string, LienASuivre & { poids: number }>();
   const presents = new Set(passages.map(cleDe));
@@ -1079,10 +1247,22 @@ async function suivreLesLiens(
     if (connu) connu.poids += poids;
     else candidats.set(cle, { cible, lien, poids });
   };
+  const partsDesSuites = await partDesSujets(
+    db,
+    passages.flatMap((p) => p.lecture?.suites ?? []),
+    input,
+  );
   passages.forEach((p, rang) => {
     const force = 1 / (rang + AMORTI_DU_RANG);
     const de = { corpus: p.corpus, numero: p.numero };
     pousserLesChangements(p, force, pousser);
+    const suites = lesSuitesDuSujet(p.lecture?.suites ?? [], partsDesSuites);
+    for (const s of suites)
+      pousser(
+        { corpus: s.corpus, numero: s.numero },
+        { ...s.cible, sens: "change", effetLe: s.effetLe, aVenir: false },
+        force / Math.sqrt(suites.length),
+      );
     const siens = vises.filter((v) => v.corpus === p.corpus && v.numero === p.numero);
     for (const v of siens)
       pousser(
@@ -1100,7 +1280,14 @@ async function suivreLesLiens(
 
   const lus: PassageTrouve[] = [];
   const suivre = async (combien: number) => {
-    const choisis = [...candidats.values()].sort((a, b) => b.poids - a.poids).slice(0, combien);
+    const parts = await partDesSujets(
+      db,
+      [...candidats.values()].map((c) => c.cible),
+      input,
+    );
+    const pese = (c: LienASuivre & { poids: number }) =>
+      c.poids * (1 + (parts.get(cleDe(c.cible)) ?? 0));
+    const choisis = [...candidats.values()].sort((a, b) => pese(b) - pese(a)).slice(0, combien);
     const textes = await lireLesTextes(
       db,
       choisis.map((c) => c.cible),
