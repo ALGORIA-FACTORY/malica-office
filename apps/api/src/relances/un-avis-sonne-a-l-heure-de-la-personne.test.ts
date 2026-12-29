@@ -99,8 +99,8 @@ const emettre = (db: Base, tenant: string, personne: string, cle: string, donnee
 
 interface MessageFcm {
   token: string;
-  notification: { title: string; body: string };
-  data: { chemin: string };
+  notification?: unknown;
+  data: { code: string; titre: string; corps: string; chemin: string };
 }
 
 /** Le travailleur sur la connexion de l'épreuve, et un Google qui répond ce qu'on lui dit. */
@@ -225,7 +225,9 @@ describe("un avis sonne sur le téléphone", { skip: !ADMIN }, () => {
       assert.equal((await g.tour()).remis, 1);
       assert.equal(g.messages.length, 1);
       const m = g.messages[0]!;
-      assert.equal(m.notification.title, "Une pièce à revoir");
+      assert.equal(m.notification, undefined, "l'application le dessine, pas Google");
+      assert.deepEqual([m.data.code, m.data.titre], ["piece.retournee", "Une pièce à revoir"]);
+      assert.ok(m.data.corps.length > 0);
       assert.equal(m.data.chemin, "/pme/notifications");
       assert.doesNotMatch(JSON.stringify(m), /NOM-SECRET|1234/);
       assert.equal((await g.tour()).remis, 0, "les trois sont remises");

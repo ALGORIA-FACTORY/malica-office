@@ -1,4 +1,4 @@
-/** Un interrupteur de réglage : encre quand il est actif, l'accent rare sur son curseur. */
+/** Un interrupteur de réglage : encre quand il est actif, papier sur son curseur. */
 import { cn } from "@/lib/utils";
 
 export function Interrupteur({
@@ -19,14 +19,14 @@ export function Interrupteur({
       onClick={() => onChange(!actif)}
       className={cn(
         "relative h-[20px] w-[36px] border transition-colors",
-        actif ? "border-foreground bg-foreground" : "border-border bg-card",
+        actif ? "border-foreground bg-foreground" : "border-muted-foreground bg-card",
       )}
     >
       <span
         aria-hidden
         className={cn(
-          "absolute top-[3px] h-[12px] w-[12px] transition-[inset-inline-start]",
-          actif ? "bg-marigold" : "bg-border",
+          "absolute top-[3px] h-[12px] w-[12px] rounded-full transition-[inset-inline-start]",
+          actif ? "bg-background" : "bg-muted-foreground",
         )}
         style={{ insetInlineStart: actif ? "20px" : "3px" }}
       />

@@ -92,14 +92,9 @@ export async function tourDesAvis(d: DependancesDesAvis) {
         body: JSON.stringify({
           message: {
             token: adresse,
-            notification: { title: a.titre, body: a.corps },
-            data: { chemin: a.chemin },
-            android: {
-              priority: "HIGH",
-              ttl: VIE_CHEZ_GOOGLE,
-              // Un avis du même genre remplace le précédent, il ne s'empile pas.
-              notification: { tag: a.code },
-            },
+            // Des données seules : l'application dessine l'avis, avec le portrait de Malica.
+            data: { code: a.code, titre: a.titre, corps: a.corps, chemin: a.chemin },
+            android: { priority: "HIGH", ttl: VIE_CHEZ_GOOGLE },
           },
         }),
         signal: AbortSignal.timeout(DELAI_MS),

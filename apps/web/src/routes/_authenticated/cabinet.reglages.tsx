@@ -31,6 +31,7 @@ import {
   SEGMENT,
   SEGMENT_ACTIF,
   SEGMENT_REPOS,
+  SEGMENTS,
 } from "@/components/malica/dessin-de-fenetre";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { ListeDeReglages } from "@/components/malica/liste-de-reglages";
@@ -678,7 +679,7 @@ function FenetreSecondRegard({ courant, titre, onFermer }: FenetreProps) {
       inchange={voulu === courant.doubleValidationAuDela}
       onEnregistrer={() => enregistrer.mutate({ doubleValidationAuDela: voulu })}
     >
-      <div role="radiogroup" aria-label={titre} className="inline-flex border border-border">
+      <div role="radiogroup" aria-label={titre} className={SEGMENTS}>
         {[false, true].map((v) => (
           <button
             key={String(v)}
