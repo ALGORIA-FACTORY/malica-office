@@ -7,7 +7,8 @@ import type { ComptesDuBien } from "@malica/socle/ports/repositories";
 import type { LigneAConfirmer } from "@malica/socle/engines/immo/ecritures";
 import { useEffect, useRef } from "react";
 
-import { ActionButton, InkCell, InkTable, InkTableRow } from "@/components/malica/office-ui";
+import { TableDEcriture } from "@/components/malica/table-d-ecriture";
+import { ActionButton } from "@/components/malica/office-ui";
 import { useI18n } from "@/i18n";
 import { montant } from "@/lib/lisible";
 
@@ -53,29 +54,15 @@ export function ConfirmerLEcriture({
     >
       <h3 className="text-[13px] font-semibold">{titre}</h3>
       <p className="text-[12px] text-muted-foreground">{t("cab.immo.confirmer.lede")}</p>
-      <InkTable
-        caption={titre}
-        head={[
-          t("cab.immo.ecriture.account"),
-          t("cab.immo.ecriture.libelle"),
-          t("cab.immo.ecriture.debit"),
-          t("cab.immo.ecriture.credit"),
-        ]}
-        empile
-      >
-        {lignes.map((l, i) => (
-          <InkTableRow key={i}>
-            <InkCell numeric>{comptes?.[l.compte] ?? "—"}</InkCell>
-            <InkCell label={t("cab.immo.ecriture.libelle")}>{t(LIBELLES[l.compte])}</InkCell>
-            <InkCell numeric label={t("cab.immo.ecriture.debit")}>
-              {l.sens === "debit" ? montant(l.montant, locale) : "—"}
-            </InkCell>
-            <InkCell numeric label={t("cab.immo.ecriture.credit")}>
-              {l.sens === "credit" ? montant(l.montant, locale) : "—"}
-            </InkCell>
-          </InkTableRow>
-        ))}
-      </InkTable>
+      <TableDEcriture
+        titre={titre}
+        lignes={lignes.map((l) => ({
+          compte: comptes?.[l.compte] ?? "—",
+          libelle: t(LIBELLES[l.compte]),
+          debit: l.sens === "debit" ? montant(l.montant, locale) : "—",
+          credit: l.sens === "credit" ? montant(l.montant, locale) : "—",
+        }))}
+      />
       <div className="flex flex-wrap gap-2">
         <ActionButton variant="ink" disabled={!comptes || enCours} onClick={onConfirmer}>
           {t("cab.immo.confirmer")}

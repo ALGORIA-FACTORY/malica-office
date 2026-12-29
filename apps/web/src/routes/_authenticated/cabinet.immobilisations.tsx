@@ -19,10 +19,12 @@ import { Plus } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
+import { AnnulerLeConstat } from "@/components/malica/annuler-le-constat";
 import { ConfirmerLEcriture } from "@/components/malica/confirmer-l-ecriture";
 import { EnteteDesLivres } from "@/components/malica/entete-des-livres";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
+import { TableDEcriture } from "@/components/malica/table-d-ecriture";
 import { TableauDuLivre, TuilesDuLivre } from "@/components/malica/page-de-livre";
 import {
   ActionButton,
@@ -43,7 +45,7 @@ import { finDuMois } from "@malica/socle/exercice";
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
 import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
 import { office } from "@/verticals/malica-office/composition";
-import type { Asset, SocleParams } from "@malica/socle/ports/repositories";
+import type { AnnulationDeConstat, Asset, SocleParams } from "@malica/socle/ports/repositories";
 import type { AmortissementV1 } from "@malica/socle/contracts/amortissement.v1";
 import {
   computeAmortissement,
@@ -160,7 +162,15 @@ function parametresDuPlan(a: Asset, currency: string, params: SocleParams): Amor
     valeurBrute: a.valeurBrute,
     valeurResiduelle: a.valeurResiduelle,
     miseEnService: a.miseEnService,
+    enUneFois: a.amortiEnUneFois,
   };
+}
+
+/** Le constat à annuler, comme la fenêtre le nomme, et ses écritures. */
+interface AAnnuler {
+  id: string;
+  nom: string;
+  ecritures: string[];
 }
 
 /** L'écriture à relire avant qu'elle ne parte. */
@@ -181,6 +191,7 @@ function CabinetImmobilisations() {
     ecritures: false,
   });
   const [aConfirmer, setAConfirmer] = useState<AConfirmer | null>(null);
+  const [aAnnuler, setAAnnuler] = useState<AAnnuler | null>(null);
   const aujourdhui = jourLocal(new Date());
   const basculer = (v: Volet) => setVolets((s) => ({ ...s, [v]: !s[v] }));
 
@@ -223,6 +234,12 @@ function CabinetImmobilisations() {
   const cessions = useQuery({
     queryKey: ["immo-cessions", client?.tenantId],
     queryFn: () => office().immo.cessions(client!.tenantId),
+    enabled: !!client,
+  });
+
+  const annulations = useQuery({
+    queryKey: ["immo-annulations", client?.tenantId],
+    queryFn: () => office().immo.annulations(client!.tenantId),
     enabled: !!client,
   });
 
@@ -277,11 +294,6 @@ function CabinetImmobilisations() {
   const exercice =
     exerciceChoisi !== null && exercices.includes(exerciceChoisi) ? exerciceChoisi : anneeCourante;
 
-  const constatees = useMemo(
-    () => new Set((dotations.data ?? []).map((d) => `${d.assetId}:${d.exercice}`)),
-    [dotations.data],
-  );
-
   // Les lignes du registre pour l'exercice lu.
   const registre = assetRows.map((a) => {
     const p = plans.get(a.id) ?? null;
@@ -296,7 +308,6 @@ function CabinetImmobilisations() {
           .map((d) => d.mouvement),
         decimals,
       ),
-      constatee: constatees.has(`${a.id}:${exercice}`),
     };
   });
   const netDe = (r: (typeof registre)[number]) =>
@@ -320,8 +331,10 @@ function CabinetImmobilisations() {
   };
 
   const assetDotations = (dotations.data ?? []).filter((d) => d.assetId === asset?.id);
+  const constatees = new Set(assetDotations.map((d) => d.exercice));
   const assetDepreciations = (depreciations.data ?? []).filter((d) => d.assetId === asset?.id);
   const assetCessions = (cessions.data ?? []).filter((c) => c.assetId === asset?.id);
+  const assetAnnulations = (annulations.data ?? []).filter((n) => n.assetId === asset?.id);
   const cumulDepreciation = sommeDecimale(
     assetDepreciations.map((d) => d.mouvement),
     decimals,
@@ -332,7 +345,7 @@ function CabinetImmobilisations() {
       .sort()
       .at(-1) ?? null;
   // Un geste se décide sur ce que les livres portent : une lecture manquée le ferme.
-  const livresDuBien = [dotations, depreciations, cessions];
+  const livresDuBien = [dotations, depreciations, cessions, annulations];
   const livresLus = livresDuBien.every((l) => l.isSuccess);
 
   // ------------------------------------------------------------ dépréciation
@@ -382,6 +395,7 @@ function CabinetImmobilisations() {
     ...assetDotations.map((d) => d.ecritureId),
     ...assetDepreciations.map((d) => d.ecritureId ?? null),
     ...assetCessions.flatMap((c) => [c.ecritureId, c.ecriturePrixId]),
+    ...assetAnnulations.flatMap((n) => n.ecritures),
   ].filter((id): id is string => !!id);
 
   const ecritures = useQuery({
@@ -394,6 +408,7 @@ function CabinetImmobilisations() {
   const reussi = () => {
     setError(null);
     setAConfirmer(null);
+    setAAnnuler(null);
     invalidate();
   };
   const refuse = (e: unknown) => setError(texteDeLErreur(e, OU, t("common.error")));
@@ -402,6 +417,7 @@ function CabinetImmobilisations() {
     qc.invalidateQueries({ queryKey: ["immo-assets", client?.tenantId] });
     qc.invalidateQueries({ queryKey: ["immo-dotations", client?.tenantId] });
     qc.invalidateQueries({ queryKey: ["immo-depreciations", client?.tenantId] });
+    qc.invalidateQueries({ queryKey: ["immo-annulations", client?.tenantId] });
     qc.invalidateQueries({ queryKey: ["immo-ecritures"] });
   };
 
@@ -544,12 +560,20 @@ function CabinetImmobilisations() {
     onError: refuse,
   });
 
+  const annuler = useMutation({
+    mutationFn: (input: { constatId: string; motif: string }) =>
+      office().immo.annulerLeConstat(input),
+    onSuccess: reussi,
+    onError: refuse,
+  });
+
   useMalicaPanel(<MalicaNote>{t("cab.immo.voice")}</MalicaNote>, [locale]);
 
   useEffect(() => {
     setForm(null);
     setError(null);
     setAConfirmer(null);
+    setAAnnuler(null);
   }, [client?.tenantId]);
 
   // Mandat terminé : l'archive se relit, rien ne s'y ajoute (règle 10, F-05 ; la base refuse aussi).
@@ -590,6 +614,26 @@ function CabinetImmobilisations() {
         residuelle: montantSaisi(form.valeurResiduelle, decimals),
       }
     : null;
+  // Sous le seuil de la base, le bien s'amortit en une fois : la durée et la résiduelle se taisent.
+  const faibleValeur = useQuery({
+    queryKey: [
+      "immo-faible-valeur",
+      client?.tenantId,
+      pack.data?.id,
+      form?.miseEnService,
+      formValeurs?.brute,
+    ],
+    queryFn: () =>
+      office().immo.seuilDeFaibleValeur({
+        tenantId: client!.tenantId,
+        packVersionId: pack.data!.id,
+        miseEnService: form!.miseEnService,
+        valeurBrute: formValeurs!.brute!,
+        devise: client!.currency,
+      }),
+    enabled: !!client && !!pack.data && !!form?.miseEnService && !!formValeurs?.brute,
+  });
+  const seuil = faibleValeur.data ?? null;
   const refusDuChamp = (texte: string) => {
     const cle = decimals === undefined ? null : phraseDuRefus(texte, decimals);
     return cle ? (
@@ -611,7 +655,7 @@ function CabinetImmobilisations() {
           saveAsset.mutate({
             ...form,
             valeurBrute: formValeurs.brute,
-            valeurResiduelle: formValeurs.residuelle,
+            valeurResiduelle: seuil === null ? formValeurs.residuelle : "0",
           });
       }}
     >
@@ -684,17 +728,19 @@ function CabinetImmobilisations() {
           />
           {refusDuChamp(form.valeurBrute)}
         </label>
-        <label className="space-y-1">
-          <span className={LABEL}>{t("cab.immo.vr")}</span>
-          <input
-            inputMode="decimal"
-            className={`${FIELD} num w-full`}
-            value={form.valeurResiduelle}
-            required
-            onChange={(e) => setForm({ ...form, valeurResiduelle: e.target.value })}
-          />
-          {refusDuChamp(form.valeurResiduelle)}
-        </label>
+        {seuil === null ? (
+          <label className="space-y-1">
+            <span className={LABEL}>{t("cab.immo.vr")}</span>
+            <input
+              inputMode="decimal"
+              className={`${FIELD} num w-full`}
+              value={form.valeurResiduelle}
+              required
+              onChange={(e) => setForm({ ...form, valeurResiduelle: e.target.value })}
+            />
+            {refusDuChamp(form.valeurResiduelle)}
+          </label>
+        ) : null}
         {/* L'état ne se choisit pas : un bien sort par une cession ou une mise au
             rebut, avec son écriture (volet « Sortie »). */}
         {form.id ? (
@@ -706,7 +752,11 @@ function CabinetImmobilisations() {
           </div>
         ) : null}
       </div>
-      {form.regles ? (
+      {seuil !== null && client ? (
+        <p className="text-[12.5px]" role="status">
+          {t("cab.immo.faible", { seuil: montant(seuil, locale), currency: client.currency })}
+        </p>
+      ) : form.regles ? (
         <p className="num text-[11px] text-muted-foreground">
           {t("cab.immo.fromPack", {
             method: t(`cab.immo.method.${form.regles.method}`),
@@ -735,6 +785,34 @@ function CabinetImmobilisations() {
   ) : null;
 
   const enServiceTries = registre.filter((r) => r.a.status === "en_service");
+  /** « Annuler le constat » : sur le dernier constat du bien, le seul que la base défait. */
+  const boutonAnnuler = (constat: AAnnuler) =>
+    livresLus && !lectureSeule && constat.id === asset?.dernierConstatId ? (
+      <ActionButton
+        key={constat.id}
+        onClick={() => {
+          setError(null);
+          setAConfirmer(null);
+          setAAnnuler(constat);
+        }}
+      >
+        {t("cab.immo.annuler")}
+      </ActionButton>
+    ) : null;
+  const nomDuConstat = (
+    nature: AnnulationDeConstat["nature"],
+    quand: { exercice?: number | null; at?: string | null },
+  ) =>
+    [
+      t(
+        nature === "dotation"
+          ? "cab.immo.dotation"
+          : nature === "depreciation"
+            ? "cab.immo.ligne.deprec"
+            : "cab.immo.cession.title",
+      ),
+      quand.at ? dateLisible(quand.at) : String(quand.exercice),
+    ].join(" · ");
   const fermerLeFormulaire = () => {
     setForm(null);
     setError(null);
@@ -924,10 +1002,33 @@ function CabinetImmobilisations() {
           ) : null}
 
           {/* ---- la fiche du bien */}
-          {asset ? (
+          {asset && aAnnuler ? (
+            <AnnulerLeConstat
+              key={aAnnuler.id}
+              constat={aAnnuler.nom}
+              bien={asset.label}
+              // Un constat d'avant sans écriture n'a rien à contre-passer.
+              ecritures={
+                aAnnuler.ecritures.length === 0
+                  ? []
+                  : ecritures.data?.filter((e) => aAnnuler.ecritures.includes(e.id))
+              }
+              enCours={annuler.isPending}
+              refus={error}
+              onConfirmer={(motif) => annuler.mutate({ constatId: aAnnuler.id, motif })}
+              onFermer={() => {
+                setError(null);
+                setAAnnuler(null);
+              }}
+            />
+          ) : asset ? (
             <FenetreDuGeste
               titre={asset.label}
-              lede={[categorieDe(asset), methodeDuree(asset), t(`cab.immo.status.${asset.status}`)]
+              lede={[
+                categorieDe(asset),
+                asset.amortiEnUneFois ? t("cab.immo.faible.court") : methodeDuree(asset),
+                t(`cab.immo.status.${asset.status}`),
+              ]
                 .filter((x): x is string => !!x)
                 .join(" · ")}
               large
@@ -997,7 +1098,7 @@ function CabinetImmobilisations() {
                                   {montant(l.vnc, locale)}
                                 </InkCell>
                                 <InkCell className="text-end">
-                                  {constatees.has(`${asset.id}:${l.exercice}`) ? (
+                                  {constatees.has(l.exercice) ? (
                                     <span className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-signal-ok">
                                       {t("cab.immo.recorded")}
                                     </span>
@@ -1030,6 +1131,13 @@ function CabinetImmobilisations() {
                               currency: plan.currency,
                             })}
                           </p>
+                          {assetDotations.map((d) =>
+                            boutonAnnuler({
+                              id: d.id,
+                              nom: nomDuConstat("dotation", d),
+                              ecritures: [d.ecritureId].filter((id) => id !== null),
+                            }),
+                          )}
                           {dotationAConfirmer ? (
                             <ConfirmerLEcriture
                               key={dotationAConfirmer.exercice}
@@ -1173,35 +1281,46 @@ function CabinetImmobilisations() {
                           </div>
                         )}
                         {assetCessions.length > 0 ? (
-                          <InkTable
-                            caption={t("cab.immo.cession.title")}
-                            head={[
-                              t("cab.immo.cession.at"),
-                              t("cab.immo.cession.motif"),
-                              t("cab.immo.cession.prix"),
-                              t("cab.immo.cession.vnc"),
-                              t("cab.immo.cession.resultat"),
-                            ]}
-                            empile
-                          >
-                            {assetCessions.map((c) => (
-                              <InkTableRow key={c.id}>
-                                <InkCell numeric>{dateLisible(c.at)}</InkCell>
-                                <InkCell label={t("cab.immo.cession.motif")}>
-                                  {t(`cab.immo.cession.motif.${c.motif}`)}
-                                </InkCell>
-                                <InkCell numeric label={t("cab.immo.cession.prix")}>
-                                  {montant(c.prix, locale)}
-                                </InkCell>
-                                <InkCell numeric label={t("cab.immo.cession.vnc")}>
-                                  {montant(c.vnc, locale)}
-                                </InkCell>
-                                <InkCell numeric label={t("cab.immo.cession.resultat")}>
-                                  {montantSigne(c.resultat, locale)}
-                                </InkCell>
-                              </InkTableRow>
-                            ))}
-                          </InkTable>
+                          <>
+                            <InkTable
+                              caption={t("cab.immo.cession.title")}
+                              head={[
+                                t("cab.immo.cession.at"),
+                                t("cab.immo.cession.motif"),
+                                t("cab.immo.cession.prix"),
+                                t("cab.immo.cession.vnc"),
+                                t("cab.immo.cession.resultat"),
+                              ]}
+                              empile
+                            >
+                              {assetCessions.map((c) => (
+                                <InkTableRow key={c.id}>
+                                  <InkCell numeric>{dateLisible(c.at)}</InkCell>
+                                  <InkCell label={t("cab.immo.cession.motif")}>
+                                    {t(`cab.immo.cession.motif.${c.motif}`)}
+                                  </InkCell>
+                                  <InkCell numeric label={t("cab.immo.cession.prix")}>
+                                    {montant(c.prix, locale)}
+                                  </InkCell>
+                                  <InkCell numeric label={t("cab.immo.cession.vnc")}>
+                                    {montant(c.vnc, locale)}
+                                  </InkCell>
+                                  <InkCell numeric label={t("cab.immo.cession.resultat")}>
+                                    {montantSigne(c.resultat, locale)}
+                                  </InkCell>
+                                </InkTableRow>
+                              ))}
+                            </InkTable>
+                            {assetCessions.map((c) =>
+                              boutonAnnuler({
+                                id: c.id,
+                                nom: nomDuConstat("sortie", c),
+                                ecritures: [c.ecritureId, c.ecriturePrixId].filter(
+                                  (id) => id !== null,
+                                ),
+                              }),
+                            )}
+                          </>
                         ) : null}
                       </SectionRepliable>
 
@@ -1291,41 +1410,76 @@ function CabinetImmobilisations() {
                           </>
                         ) : null}
                         {assetDepreciations.length > 0 ? (
-                          <InkTable
-                            caption={t("cab.immo.dep.title")}
-                            head={[
-                              t("cab.immo.dep.at"),
-                              t("cab.immo.dep.vnc"),
-                              t("cab.immo.dep.recouvrable"),
-                              t("cab.immo.dep.mouvement"),
-                              t("cab.immo.cumul"),
-                              t("cab.immo.dep.note"),
-                            ]}
-                            empile
-                          >
-                            {assetDepreciations.map((d) => (
-                              <InkTableRow key={d.id}>
-                                <InkCell numeric>{dateLisible(d.at)}</InkCell>
-                                <InkCell numeric label={t("cab.immo.dep.vnc")}>
-                                  {montant(d.vnc, locale)}
-                                </InkCell>
-                                <InkCell numeric label={t("cab.immo.dep.recouvrable")}>
-                                  {montant(d.valeurRecouvrable, locale)}
-                                </InkCell>
-                                <InkCell numeric label={t("cab.immo.dep.mouvement")}>
-                                  {montant(d.mouvement, locale)}
-                                </InkCell>
-                                <InkCell numeric label={t("cab.immo.cumul")}>
-                                  {montant(d.cumul, locale)}
-                                </InkCell>
-                                <InkCell label={t("cab.immo.dep.note")}>{d.note ?? "—"}</InkCell>
-                              </InkTableRow>
-                            ))}
-                          </InkTable>
+                          <>
+                            <InkTable
+                              caption={t("cab.immo.dep.title")}
+                              head={[
+                                t("cab.immo.dep.at"),
+                                t("cab.immo.dep.vnc"),
+                                t("cab.immo.dep.recouvrable"),
+                                t("cab.immo.dep.mouvement"),
+                                t("cab.immo.cumul"),
+                                t("cab.immo.dep.note"),
+                              ]}
+                              empile
+                            >
+                              {assetDepreciations.map((d) => (
+                                <InkTableRow key={d.id}>
+                                  <InkCell numeric>{dateLisible(d.at)}</InkCell>
+                                  <InkCell numeric label={t("cab.immo.dep.vnc")}>
+                                    {montant(d.vnc, locale)}
+                                  </InkCell>
+                                  <InkCell numeric label={t("cab.immo.dep.recouvrable")}>
+                                    {montant(d.valeurRecouvrable, locale)}
+                                  </InkCell>
+                                  <InkCell numeric label={t("cab.immo.dep.mouvement")}>
+                                    {montant(d.mouvement, locale)}
+                                  </InkCell>
+                                  <InkCell numeric label={t("cab.immo.cumul")}>
+                                    {montant(d.cumul, locale)}
+                                  </InkCell>
+                                  <InkCell label={t("cab.immo.dep.note")}>{d.note ?? "—"}</InkCell>
+                                </InkTableRow>
+                              ))}
+                            </InkTable>
+                            {assetDepreciations.map((d) =>
+                              boutonAnnuler({
+                                id: d.id,
+                                nom: nomDuConstat("depreciation", d),
+                                ecritures: [d.ecritureId].filter((id) => id !== null),
+                              }),
+                            )}
+                          </>
                         ) : (
                           <EmptyState>{t("cab.immo.dep.empty")}</EmptyState>
                         )}
                       </SectionRepliable>
+
+                      {/* ---- ce qui a été annulé, et pourquoi */}
+                      {assetAnnulations.length > 0 ? (
+                        <section className="space-y-3">
+                          <SectionTitle>{t("cab.immo.annulations")}</SectionTitle>
+                          <InkTable
+                            caption={t("cab.immo.annulations")}
+                            head={[
+                              t("cab.immo.annulations.constat"),
+                              t("cab.immo.annulations.le"),
+                              t("cab.immo.cession.motif"),
+                            ]}
+                            empile
+                          >
+                            {assetAnnulations.map((n) => (
+                              <InkTableRow key={n.id}>
+                                <InkCell>{nomDuConstat(n.nature, n)}</InkCell>
+                                <InkCell numeric label={t("cab.immo.annulations.le")}>
+                                  {dateLisible(n.createdAt)}
+                                </InkCell>
+                                <InkCell label={t("cab.immo.cession.motif")}>{n.motif}</InkCell>
+                              </InkTableRow>
+                            ))}
+                          </InkTable>
+                        </section>
+                      ) : null}
 
                       {/* ---- les écritures du Socle */}
                       <SectionRepliable
@@ -1354,31 +1508,15 @@ function CabinetImmobilisations() {
                                   )}
                                 </p>
                               </header>
-                              <InkTable
-                                caption={e.libelle}
-                                head={[
-                                  t("cab.immo.ecriture.account"),
-                                  t("cab.immo.ecriture.libelle"),
-                                  t("cab.immo.ecriture.debit"),
-                                  t("cab.immo.ecriture.credit"),
-                                ]}
-                                empile
-                              >
-                                {e.lines.map((l) => (
-                                  <InkTableRow key={l.ordinal}>
-                                    <InkCell numeric>{l.accountCode}</InkCell>
-                                    <InkCell label={t("cab.immo.ecriture.libelle")}>
-                                      {l.libelle}
-                                    </InkCell>
-                                    <InkCell numeric label={t("cab.immo.ecriture.debit")}>
-                                      {montant(l.debit, locale)}
-                                    </InkCell>
-                                    <InkCell numeric label={t("cab.immo.ecriture.credit")}>
-                                      {montant(l.credit, locale)}
-                                    </InkCell>
-                                  </InkTableRow>
-                                ))}
-                              </InkTable>
+                              <TableDEcriture
+                                titre={e.libelle}
+                                lignes={e.lines.map((l) => ({
+                                  compte: l.accountCode,
+                                  libelle: l.libelle,
+                                  debit: montant(l.debit, locale),
+                                  credit: montant(l.credit, locale),
+                                }))}
+                              />
                             </article>
                           ))
                         )}

@@ -10,6 +10,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { Component, type ComponentType, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const ecrituresByIds = vi.hoisted(() => vi.fn());
 const immo = vi.hoisted(() => ({
   categories: vi.fn(),
   listAssets: vi.fn(),
@@ -22,6 +23,9 @@ const immo = vi.hoisted(() => ({
   constaterDepreciation: vi.fn(),
   sortir: vi.fn(),
   comptesDuBien: vi.fn(),
+  annulations: vi.fn(),
+  annulerLeConstat: vi.fn(),
+  seuilDeFaibleValeur: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -35,7 +39,7 @@ vi.mock("@/components/malica/cabinet-context", () => ({
 vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({
     immo,
-    office: { ecrituresByIds: async () => [] },
+    office: { ecrituresByIds },
     supervision: {
       listClients: async () => [
         {
@@ -87,6 +91,8 @@ const VEHICULE: Asset = {
   devise: "TND",
   status: "en_service",
   pieceId: null,
+  amortiEnUneFois: false,
+  dernierConstatId: null,
   createdAt: "2025-01-01T08:00:00Z",
 };
 const DOTATION_2025: Dotation = {
@@ -170,6 +176,10 @@ beforeEach(() => {
   immo.dotations.mockResolvedValue([]);
   immo.depreciations.mockResolvedValue([]);
   immo.cessions.mockResolvedValue([]);
+  immo.annulations.mockResolvedValue([]);
+  ecrituresByIds.mockResolvedValue([]);
+  immo.seuilDeFaibleValeur.mockResolvedValue(null);
+  immo.annulerLeConstat.mockResolvedValue(undefined);
   immo.createAsset.mockResolvedValue("nouveau");
   immo.comptesDuBien.mockResolvedValue({
     immo: "2244",
@@ -216,7 +226,7 @@ describe("la saisie d'un montant à la française", () => {
     await ouvrirLeBien();
     fireEvent.click(screen.getByRole("button", { name: "Fermer" }));
     fireEvent.click(screen.getByRole("button", { name: "Nouvelle immobilisation" }));
-    saisir("Catégorie du pack", "vehicules");
+    saisir("Catégorie d'immobilisation", "vehicules");
     saisir("Bien", "Chariot");
     saisir("Valeur brute", "12000,5");
     saisir("Valeur résiduelle", "0,5");
@@ -356,6 +366,114 @@ describe("un refus", () => {
     fireEvent.click(await fiche.findByRole("button", { name: "Comptabiliser" }));
     const alerte = await screen.findByText("La dotation de cet exercice est déjà constatée.");
     expect(alerte.closest('[role="dialog"]'), "l'alerte est dans la fenêtre").not.toBeNull();
+  });
+});
+
+describe("annuler un constat", () => {
+  const ECRITURE = {
+    id: "ecriture",
+    journal: "OD",
+    dateEcriture: "2025-12-31",
+    libelle: "Dotation aux amortissements 2025",
+    status: "booked",
+    lines: [
+      { ordinal: 1, accountCode: "68112", libelle: "Dotation", debit: "3000.000", credit: "0.000" },
+      {
+        ordinal: 2,
+        accountCode: "282",
+        libelle: "Amortissements",
+        debit: "0.000",
+        credit: "3000.000",
+      },
+    ],
+  };
+  const ouvrirAvecLaDotation = async (dernierConstatId: string | null) => {
+    immo.listAssets.mockResolvedValue([{ ...VEHICULE, dernierConstatId }]);
+    immo.dotations.mockResolvedValue([{ ...DOTATION_2025, ecritureId: "ecriture" }]);
+    ecrituresByIds.mockResolvedValue([ECRITURE]);
+    return ouvrirLeBien();
+  };
+
+  it("montre l'écriture inverse, demande le motif, puis part", async () => {
+    await ouvrirAvecLaDotation("dotation");
+    fireEvent.click(await screen.findByRole("button", { name: "Annuler le constat" }));
+    const fenetre = within(await screen.findByRole("dialog", { name: "Annuler le constat" }));
+    const lignes = within(await fenetre.findByRole("table"))
+      .getAllByRole("row")
+      .slice(1)
+      .map((l) => [0, 2, 3].map((i) => lu(within(l).getAllByRole("cell")[i])));
+    expect(lignes).toEqual([
+      ["68112", "0,000", "3 000,000"],
+      ["282", "3 000,000", "0,000"],
+    ]);
+    const partir = fenetre.getByRole<HTMLButtonElement>("button", {
+      name: "Contre-passer et annuler",
+    });
+    expect(partir.disabled, "sans motif, rien ne part").toBe(true);
+    saisir("Pourquoi l’annuler ?", "Durée saisie à tort");
+    fireEvent.click(partir);
+    await waitFor(() =>
+      expect(immo.annulerLeConstat).toHaveBeenCalledWith({
+        constatId: "dotation",
+        motif: "Durée saisie à tort",
+      }),
+    );
+    // Le geste passé, la fiche du bien revient.
+    expect(await screen.findByRole("dialog", { name: "Fourgon" })).toBeTruthy();
+  });
+
+  it("dit le refus dans sa fenêtre", async () => {
+    immo.annulerLeConstat.mockRejectedValue(new ErreurApi("refus.immo.annulation.deja", 409));
+    await ouvrirAvecLaDotation("dotation");
+    fireEvent.click(await screen.findByRole("button", { name: "Annuler le constat" }));
+    await screen.findByRole("heading", { name: "Dotation aux amortissements 2025" });
+    saisir("Pourquoi l’annuler ?", "Durée saisie à tort");
+    presser("Contre-passer et annuler");
+    const alerte = await screen.findByText("Ce constat est déjà annulé.");
+    expect(alerte.closest('[role="dialog"]')?.getAttribute("aria-label")).toBe(
+      "Annuler le constat",
+    );
+  });
+
+  it("ne s'offre que sur le dernier constat", async () => {
+    await ouvrirAvecLaDotation("une dépréciation plus récente");
+    await screen.findByText("Constatée");
+    await laisserPasser();
+    expect(screen.queryByRole("button", { name: "Annuler le constat" })).toBeNull();
+  });
+});
+
+describe("un bien de faible valeur", () => {
+  it("se dit à la saisie : ni durée, ni valeur résiduelle", async () => {
+    immo.seuilDeFaibleValeur.mockResolvedValue("500.000");
+    await ouvrirLeBien();
+    fireEvent.click(screen.getByRole("button", { name: "Fermer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Nouvelle immobilisation" }));
+    saisir("Catégorie d'immobilisation", "vehicules");
+    saisir("Bien", "Imprimante");
+    saisir("Valeur résiduelle", "20");
+    saisir("Valeur brute", "480");
+    await screen.findByText(/^Bien de faible valeur \(au plus 500,000 TND\)/);
+    expect(screen.queryByLabelText("Valeur résiduelle")).toBeNull();
+    presser("Enregistrer");
+    await waitFor(() => expect(immo.createAsset).toHaveBeenCalled());
+    expect((immo.createAsset.mock.calls[0]![0] as Asset).valeurResiduelle).toBe("0");
+  });
+
+  it("se dote en entier, l'année de sa mise en service", async () => {
+    immo.listAssets.mockResolvedValue([
+      { ...VEHICULE, miseEnService: "2026-10-15", valeurBrute: "480.000", amortiEnUneFois: true },
+    ]);
+    const fiche = await ouvrirLeBien();
+    const lignes = within(fiche.getByRole("table", { name: "Plan" }))
+      .getAllByRole("row")
+      .slice(1);
+    expect(lignes).toHaveLength(1);
+    expect([0, 3, 5].map((i) => lu(within(lignes[0]!).getAllByRole("cell")[i]))).toEqual([
+      "2026",
+      "480,000",
+      "0,000",
+    ]);
   });
 });
 
