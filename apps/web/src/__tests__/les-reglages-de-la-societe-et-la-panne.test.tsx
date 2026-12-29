@@ -135,7 +135,7 @@ describe("la comptabilité de la société", () => {
   };
   const comptabiliteDite = (fiche: ReturnType<typeof within>) =>
     fiche.queryByText(
-      (_, e) =>
+      (_: string, e: Element | null) =>
         e?.tagName === "P" &&
         e.textContent ===
           `${fr["pme.reglages.org.cabinet"]} ${fr["pme.reglages.org.cabinet.aucun"]}`,
