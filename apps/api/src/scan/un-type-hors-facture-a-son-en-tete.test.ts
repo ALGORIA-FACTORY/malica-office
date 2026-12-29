@@ -199,4 +199,71 @@ describe("un type hors facture a son en-tête", { skip: !BASE_CONFIGUREE }, () =
     assert.equal(p.total, null);
     assert.deepEqual(p.alerte, { code: "total_absent", niveau: "bloque" });
   });
+
+  describe("une quittance corrigée au crayon : la liste dit ce que dit la fiche", () => {
+    const AILLEURS = "CREDIT SELVANE";
+    const quittanceLue = async () => {
+      const id = await pieceVideDeFacture();
+      await inscrire(id, "recu_quittance", [
+        ["nom_creancier", nomDuDossier, "prouve"],
+        ["date_paiement", "2026-02-02", "conforme"],
+        ["montant_recu", "2979013", "prouve"],
+      ]);
+      return id;
+    };
+    const corriger = async (id: string, champ: string, valeur: string | null) =>
+      assert.deepEqual(
+        await rpc(dirigeant, "capture.corrigerLaLecture", id, [{ champ, rang: null, valeur }]),
+        { corrigees: 1 },
+      );
+    /** La valeur de ce rôle dans « Vérifier la lecture ». */
+    const surLaFiche = async (id: string, champ: string) => {
+      const vue = (await rpc(dirigeant, "capture.vueDeLaLecture", id)) as {
+        groupes: Array<{ valeurs: Array<Record<string, unknown>> }>;
+      };
+      const v = vue.groupes.flatMap((g) => g.valeurs).find((x) => x["role"] === champ);
+      return v?.["valeur"] ?? null;
+    };
+    /** La même pièce par la liste d'une seule société : une seule règle pour les deux portes. */
+    const dansSaListe = async (id: string) =>
+      (
+        (await rpc(dirigeant, "capture.listAvecLecture", societe)) as Array<{
+          id: string;
+          total: string | null;
+        }>
+      ).find((x) => x.id === id)!;
+
+    it("le montant corrigé vaut dans la liste", async () => {
+      const id = await quittanceLue();
+      assert.equal((await dansLaListe(id)).total, "2979.013");
+      await corriger(id, "montant_recu", "777,000");
+      assert.equal(await surLaFiche(id, "montant_recu"), "777.000");
+      assert.equal((await dansLaListe(id)).total, "777.000");
+      assert.equal((await dansSaListe(id)).total, "777.000");
+      // La dernière parole l'emporte.
+      await corriger(id, "montant_recu", "778,500");
+      assert.equal((await dansLaListe(id)).total, "778.500");
+    });
+
+    it("la date corrigée vaut dans la liste", async () => {
+      const id = await quittanceLue();
+      await corriger(id, "date_paiement", "2026-03-04");
+      assert.equal((await dansLaListe(id)).dateDocument, "2026-03-04");
+    });
+
+    it("l'émetteur corrigé vaut dans la liste", async () => {
+      const id = await quittanceLue();
+      await corriger(id, "nom_creancier", AILLEURS);
+      assert.equal((await dansLaListe(id)).emetteur, AILLEURS);
+    });
+
+    it("un montant que la lecture n'avait pas, donné au crayon, n'est plus réclamé", async () => {
+      const id = await pieceVideDeFacture();
+      await inscrire(id, "recu_quittance", [["date_paiement", "2026-02-02", "conforme"]]);
+      await corriger(id, "montant_recu", "777,000");
+      const p = await dansLaListe(id);
+      assert.equal(p.total, "777.000");
+      assert.notEqual(p.alerte?.code, "total_absent");
+    });
+  });
 });
