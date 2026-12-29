@@ -40,6 +40,20 @@ describe("les gabarits en vigueur", { skip: !ADMIN }, () => {
     assert.deepEqual(fautes, []);
   });
 
+  it("un courriel mène à l'abonnement par son chemin, jamais par une requête", async () => {
+    // Android choisit entre l'application et le navigateur sur le chemin : une page du web
+    // désignée par `?page=` s'ouvrirait dans l'application, qui ne l'a pas.
+    const { rows } = await pool!.query<{ code: string; action_route: string | null }>(
+      `select distinct on (code, locale) code || '/' || locale as code, action_route
+         from notif.gabarits where canal = 'email' and effective_from <= current_date
+        order by code, locale, effective_from desc`,
+    );
+    assert.deepEqual(
+      rows.filter((g) => g.action_route?.includes("?page=")).map((g) => g.code),
+      [],
+    );
+  });
+
   it("une notification poussée ne propose pas d'offre", async () => {
     const { rows } = await pool!.query<{ code: string; texte: string }>(
       `select code, texte from (${EN_VIGUEUR}) g where canal = 'push'`,

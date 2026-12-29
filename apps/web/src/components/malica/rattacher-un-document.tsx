@@ -118,7 +118,7 @@ export function RattacherUnDocument({
           pme.joindreA({ id: pieceId, vis }, moyen);
         }}
       />
-      <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-text-3">
+      <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-muted-foreground">
         {t("pme.joindre.dejaLa")}
       </p>
       <label className="flex min-h-[48px] items-center gap-2 rounded-[14px] border border-border bg-card px-3">
@@ -133,7 +133,7 @@ export function RattacherUnDocument({
         />
       </label>
       {erreur ? (
-        <p role="alert" className="text-[13px] text-signal-warn">
+        <p role="alert" className="text-[13px] text-signal-stop">
           {erreur}
         </p>
       ) : null}

@@ -2,6 +2,10 @@
  * Mes alertes, dans Mon profil : quand être prévenu (à l'échéance, chaque matin, jamais), par
  * quels canaux, la plage de silence et son fuseau. Lues et écrites en base
  * (`notif.preferences`, porte `mes_alertes_regler`) ; `notif.remettre` les respecte.
+ *
+ * Le téléphone n'est pas proposé : aucun appareil ne peut encore s'inscrire pour recevoir un
+ * avis poussé, et un réglage sans effet serait une promesse. La préférence reste en base, telle
+ * qu'elle est, et repart inchangée avec les autres.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
@@ -87,12 +91,7 @@ export function MesAlertes() {
         </div>
       </div>
 
-      <div className="grid gap-3">
-        <Canal
-          label={t("cab.alertes.push")}
-          actif={saisie.push}
-          onChange={(push) => changer({ push })}
-        />
+      <div className="grid gap-3 doigt:gap-6">
         <Canal
           label={t("cab.alertes.email")}
           actif={saisie.email}

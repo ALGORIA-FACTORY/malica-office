@@ -140,7 +140,7 @@ export function DoutesDeLecture({
                 </form>
               ) : null}
               {regler.isError && regler.variables?.champ === champ ? (
-                <p role="alert" className="cb-doute-raison text-signal-ko">
+                <p role="alert" className="cb-doute-raison text-signal-stop">
                   {texteDeLErreur(
                     regler.error,
                     "components/malica/doutes-de-lecture",

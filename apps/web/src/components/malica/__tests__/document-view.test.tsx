@@ -70,6 +70,18 @@ describe("la visionneuse d'une photo", () => {
     expect(vivantes.has(premiere)).toBe(false);
   });
 
+  it("les commandes réduites à un signe portent un nom", () => {
+    render(<DocumentView contenu={jpeg()} highlight={null} label="pièce" />);
+    for (const [cle, signe] of [
+      ["doc.zoom.out", "−"],
+      ["doc.zoom.in", "+"],
+      ["doc.rotate", "↻"],
+    ] as const) {
+      const bouton = screen.getByText(signe).closest("button")!;
+      expect(bouton.getAttribute("aria-label")).toBe(cle);
+    }
+  });
+
   it("révoque son URL en partant", async () => {
     const { unmount } = render(<DocumentView contenu={jpeg()} highlight={null} label="pièce" />);
     await screen.findByAltText("pièce");
