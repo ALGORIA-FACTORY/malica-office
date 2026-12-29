@@ -1880,6 +1880,7 @@ export const ar: DictArabe = {
   "pme.assistant.retire": "حُذفت جملة تتضمّن رقمًا: لم يكن لرقمها مصدر.",
   "pme.assistant.sources": "المصادر",
   "pme.assistant.joindre": "إرفاق صورة أو ملف PDF",
+  "pme.assistant.jointe.echec": "لم يتم إرفاق «{nom}».",
   "pme.assistant.jointe.envoi": "إيداع الوثيقة…",
   "pme.assistant.jointe.lecture": "ماليكا تقرأ الوثيقة…",
   "pme.assistant.jointe.prete": "وثيقة مرفقة",

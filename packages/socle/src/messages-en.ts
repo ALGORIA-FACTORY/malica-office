@@ -1717,6 +1717,7 @@ export const en: Dict = {
   "pme.assistant.retire": "A sentence with a figure was removed: its figure had no source.",
   "pme.assistant.sources": "Sources",
   "pme.assistant.joindre": "Attach a photo or a PDF",
+  "pme.assistant.jointe.echec": "“{nom}” was not attached.",
   "pme.assistant.jointe.envoi": "Uploading the document…",
   "pme.assistant.jointe.lecture": "Malica is reading the document…",
   "pme.assistant.jointe.prete": "Attached document",

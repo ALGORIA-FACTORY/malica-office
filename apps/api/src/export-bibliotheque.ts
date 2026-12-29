@@ -38,7 +38,7 @@ import { classeurXlsx, TYPE_MIME_XLSX, type Cellule, type Feuille } from "./xlsx
 
 const Demande = z
   .object({
-    pieces: z.array(z.string().uuid()).min(1).max(2000),
+    pieces: z.array(z.string().guid()).min(1).max(2000),
     langue: z.enum(["fr", "en", "ar"]),
     /** Les originaux, rangés par dossier. */
     zip: z.boolean(),
