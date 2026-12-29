@@ -3823,7 +3823,9 @@ export const en: Dict = {
   "refus.ecriture.taxe_base":
     "The invoice has several rates: choose the tax code of each base line.",
   "refus.ecriture.taxe_sans_tva":
-    "No VAT line: choose the tax code of each base line (exempt, export…).",
+    "No VAT line: choose the tax code of each base line (non-deductible, no VAT, exempt, export…).",
+  "refus.ecriture.taxe_sens": "This tax code is for purchases only: choose one for a sale.",
+  "refus.ecriture.taxe_motif": "Say why the VAT on this line is not deductible.",
   "refus.cours.supervision": "A rate is entered by the accountant who supervises the file.",
   "refus.cours.correction_sans_motif":
     "This rate already exists with another value: a correction states why. Enter the reason.",
@@ -3866,6 +3868,12 @@ export const en: Dict = {
     "The entry for this credit note is already recorded: return it first (reversal), then qualify the stamp duty.",
   "refus.timbre.qualification_immuable":
     "A stamp duty qualification cannot be changed: qualify again, the latest one applies.",
+  "refus.vehicule.saisie":
+    "The vehicle choice is not recognised: reload the page and choose again.",
+  "refus.vehicule.droits":
+    "Only the accountant who supervises this file says what the vehicle is used for.",
+  "refus.vehicule.ecriture_vivante":
+    "The entry for this document is already recorded: correct it, or return it first.",
   "refus.avoir.droits":
     "Only the accountant who supervises this file links a credit note to its invoice.",
   "refus.avoir.facture":
@@ -4063,6 +4071,7 @@ export const en: Dict = {
   "cab.ecriture.ligne.libelle": "Label",
   "cab.ecriture.ligne.champ": "{champ}, line {n}",
   "cab.ecriture.ligne.taxe": "Tax",
+  "cab.ecriture.ligne.motif_tva": "Why not deductible",
   "cab.ecriture.illisible": "The client still sees the reading",
   "cab.ecriture.aRevoir": "Malica flags a point to review before validating",
   "cab.ecriture.illisible.aide":
@@ -4104,6 +4113,13 @@ export const en: Dict = {
   "cab.ecriture.reserve.timbre_discordant.aide":
     "The net printed on the credit note does not match the chosen qualification: refunded or reversed, the stamp is included in the net; a new stamp is deducted from it. Choose the matching qualification.",
   "cab.timbre.titre": "The stamp duty printed on the credit note",
+  "cab.ecriture.reserve.vehicule_a_dire": "Vehicle to specify",
+  "cab.ecriture.reserve.vehicule_a_dire.aide":
+    "VAT on a passenger car is not deductible: purchase, rental, fuel, upkeep (VAT Code, art. 10-1). VAT on a commercial vehicle is, and so is VAT on a car that is the business itself (rental, taxi). Without an answer, the VAT stays in the cost.",
+  "cab.ecriture.reserve.tva_exclue_a_repartir": "Non-deductible VAT to split",
+  "cab.ecriture.reserve.tva_exclue_a_repartir.aide":
+    "Part of the invoice gives no right to deduct, and the amounts read do not say which. Split the lines and choose the tax code of each one.",
+  "cab.vehicule.titre": "What is the vehicle used for?",
   "cab.avoir.titre": "Original invoice to link",
   "cab.avoir.non_comptabilisee": "Original invoice not yet recorded",
   "cab.avoir.aide":
@@ -7494,6 +7510,11 @@ export const en: Dict = {
     "Each line of the monthly return takes the VAT of its kind: VAT on fixed assets (an asset booked in class 2) is declared apart from VAT on other goods and services. The kind is read from the accountant's entry, or from the invoice items mapped to the chart of accounts.",
   "tva.declaration.aConfirmer":
     "These lines are a Malica default: how exactly they match the form in force is to be confirmed by a chartered accountant.",
+  "tva.declaration.indications": "Other information",
+  "tva.declaration.indications.aide":
+    "These purchases do not change the VAT to pay. The return asks for their amount before VAT.",
+  "tva.declaration.aCompleter":
+    "Amount before VAT to complete (documents that do not state their VAT: {count}).",
   "tva.declaration.parDefaut": "{count} lines placed by default",
   "tva.declaration.parDefaut#one": "{count} line placed by default",
   "tva.declaration.parDefaut#other": "{count} lines placed by default",

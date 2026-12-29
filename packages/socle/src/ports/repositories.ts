@@ -28,7 +28,7 @@ import type { CircuitInterne, StatutCabinet, SuiviDEnvoi } from "../statut-d-env
 import type { CodeVerdict } from "../verdicts.ts";
 import type { BlocDeReponse, PropositionDAction, SourceDeLAssistant } from "./assistant.ts";
 import type { ProposalResult } from "../use-cases/propose-ecriture.ts";
-import type { SensDeTva } from "../contracts/tva.v1.ts";
+import type { SensDeTva, SensDUneLigneDeTva } from "../contracts/tva.v1.ts";
 import type { FormatDuMatricule } from "../matricule.ts";
 
 export type OrgKind = "pme" | "cabinet";
@@ -713,8 +713,17 @@ export interface ReferentialRepository {
    */
   paysDesIdentifiantsFiscaux(): Promise<PaysDIdentifiantFiscal[]>;
   activePack(jurisdiction: string): Promise<JurisdictionPack | null>;
-  /** Les taux du pack. Le libelle est traduit : il descend a l ecran. */
-  taxRates(packId: string, jurisdiction: string, locale?: string): Promise<TaxRate[]>;
+  /**
+   * Les taux du pack. Le libelle est traduit : il descend a l ecran. `traitements` : avec les codes
+   * qui disent un traitement (TVA non déductible, fournisseur sans TVA), qu'aucune pièce n'imprime.
+   * Le calcul de la TVA et la grille d'une écriture les demandent ; une facture émise, jamais.
+   */
+  taxRates(
+    packId: string,
+    jurisdiction: string,
+    locale?: string,
+    traitements?: boolean,
+  ): Promise<TaxRate[]>;
   accountMappings(packId: string): Promise<AccountMapping[]>;
   /** Ce qu'est chaque classe du plan : le compte de résultat en a besoin. */
   classesDeComptes(packId: string): Promise<AccountClass[]>;
@@ -1409,9 +1418,13 @@ export interface DeclarationTva {
     code: string;
     /** Traduit ; le français à défaut. */
     label: string;
-    sens: SensDeTva;
+    sens: SensDUneLigneDeTva;
     /** `null` : la ligne reçoit toutes les natures de son sens. */
     nature: string | null;
+    /** Le code de taxe qu'une ligne d'information reçoit ; `null` pour les autres. */
+    codeDeTaxe?: string | null;
+    /** Ce code couvre une TVA payée et non déduite : une pièce qui ne la dit pas compte TTC. */
+    taxeSupportee?: boolean;
     ordinal: number;
     /**
      * R10 : un défaut livré range une TVA sur cette ligne sans qu'un
@@ -1441,6 +1454,23 @@ export interface TaxRate {
   validFrom: string;
   validTo: string | null;
   jurisdiction: string;
+  /** Le côté qui peut porter ce code ; `tous`, ou absent, pour un taux ordinaire. */
+  sens?: SensDUnTaux;
+  /** Ce code demande un motif (`motifsDeTvaNonDeductible`). */
+  motifRequis?: boolean;
+}
+
+/** À quel côté un code de taxe est réservé (`ref.tva_rates.sens`). */
+export type SensDUnTaux = "tous" | "achat" | "vente";
+
+/** Pourquoi une TVA ne se déduit pas (`ref.motifs_de_tva_non_deductible`). */
+export interface MotifDeTvaNonDeductible {
+  code: string;
+  libelle: string;
+  /** Ce que la comptabilité peut faire pour déduire la prochaine ; nul : rien à dire. */
+  aide: string | null;
+  /** Les types de pièce qui portent ce motif d'office (un ticket de caisse). */
+  typesDePiece: string[];
 }
 
 export interface AccountMapping {
@@ -2804,7 +2834,11 @@ export type ReserveDeProposition =
   /** Un avoir de vente motivé par un impayé : NC 03 § 25, le revenu ne s'annule pas. */
   | { code: "revenu_non_annulable" }
   /** La qualification du timbre ne concorde pas avec le net que l'avoir imprime (14 h 37). */
-  | { code: "timbre_discordant" };
+  | { code: "timbre_discordant" }
+  /** L'achat touche un véhicule : sa TVA reste au coût tant que la comptabilité n'a rien dit. */
+  | { code: "vehicule_a_dire" }
+  /** Une part de l'achat ne se déduit pas, et les montants lus ne disent pas laquelle. */
+  | { code: "tva_exclue_a_repartir" };
 
 /** Pourquoi le mois de TVA d'une pièce est à vérifier (`app.jour_d_imputation_tva`). */
 export type RaisonDuMoisDeTva =
@@ -3006,6 +3040,15 @@ export interface OfficeRepository {
   ): Promise<{ id: string }>;
   /** Les qualifications du timbre d'un avoir, dans leur ordre, et leurs mots dans la langue. */
   qualificationsDuTimbre(locale: string): Promise<Array<{ code: string; libelle: string }>>;
+  /** Pourquoi une TVA ne se déduit pas : la liste fermée du référentiel, dans la langue. */
+  motifsDeTvaNonDeductible(locale: string): Promise<MotifDeTvaNonDeductible[]>;
+  /** À quoi sert un véhicule : les réponses du référentiel, dans leur ordre et dans la langue. */
+  usagesDuVehicule(locale: string): Promise<Array<{ code: string; libelle: string }>>;
+  /**
+   * DIRE L'USAGE DU VÉHICULE d'un achat : une précision au nom de la comptabilité, puis la
+   * proposition relue. `refus.vehicule.*` (droits, saisie, écriture déjà vivante).
+   */
+  direLUsageDuVehicule(pieceId: string, usage: string): Promise<PropositionDePiece>;
   /** Les factures comptabilisées du même dossier et du même sens, pour un avoir. */
   facturesARattacher(pieceId: string): Promise<FactureARattacher[]>;
   /** La facture identique déjà comptabilisée dans le dossier, ou rien. */

@@ -27,6 +27,8 @@ export interface LigneSaisie {
   debit: string;
   credit: string;
   tax_code: string | null;
+  /** Pourquoi la TVA de la ligne ne se déduit pas, quand son code le demande. */
+  motif_tva?: string | null | undefined;
 }
 
 /**
@@ -100,6 +102,7 @@ export function ligneNormalisee(l: LigneSaisie): LigneSaisie {
     debit: montantSaisi(l.debit),
     credit: montantSaisi(l.credit),
     tax_code: l.tax_code,
+    ...(l.motif_tva ? { motif_tva: l.motif_tva } : {}),
   };
 }
 

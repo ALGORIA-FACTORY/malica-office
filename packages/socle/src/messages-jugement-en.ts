@@ -194,7 +194,7 @@ export const enJugement: MessagesDuJugement = {
   "jugement.c.change_a_saisir": "{devise}/{vers} rate of {date} to be entered",
   "jugement.c.change_ok": "exchange rate {date} {source}",
   "jugement.c.tva_exclue":
-    "VAT possibly not deductible ({bases}): {articles}. The proposed entry deducts it; the accountant decides according to the vehicle and its use.",
+    "VAT possibly not deductible ({bases}): {articles}. The proposed entry keeps it in the cost; the accountant says what the vehicle is used for.",
   "jugement.c.immo_susceptible": "Item that may be a fixed asset: {articles}.",
   "jugement.c.immo_illisible":
     "Unreadable description (text lost): one item whose nature cannot be checked.",

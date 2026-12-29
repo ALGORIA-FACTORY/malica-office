@@ -3943,7 +3943,10 @@ export const fr = {
   "refus.ecriture.taxe_base":
     "La facture porte plusieurs taux : choisissez le code de taxe de chaque ligne de base.",
   "refus.ecriture.taxe_sans_tva":
-    "Aucune ligne de TVA : choisissez le code de taxe de chaque ligne de base (exonérée, export…).",
+    "Aucune ligne de TVA : choisissez le code de taxe de chaque ligne de base (non déductible, sans TVA, exonérée, export…).",
+  "refus.ecriture.taxe_sens":
+    "Ce code de taxe est réservé aux achats : choisissez celui d’une vente.",
+  "refus.ecriture.taxe_motif": "Dites pourquoi la TVA de cette ligne ne se déduit pas.",
   "refus.cours.supervision": "Un cours se saisit par la comptabilité qui supervise le dossier.",
   "refus.cours.correction_sans_motif":
     "Ce cours existe déjà, avec un autre taux : une correction dit pourquoi. Indiquez le motif.",
@@ -3986,6 +3989,12 @@ export const fr = {
     "L’écriture de cet avoir est déjà inscrite : retournez-la d’abord (contre-passation), puis qualifiez le timbre.",
   "refus.timbre.qualification_immuable":
     "Une qualification du timbre ne se modifie pas : qualifiez à nouveau, la plus récente fait foi.",
+  "refus.vehicule.saisie":
+    "Le choix du véhicule n’est pas reconnu : rechargez la page et choisissez à nouveau.",
+  "refus.vehicule.droits":
+    "Seule la comptabilité qui supervise ce dossier dit à quoi sert le véhicule.",
+  "refus.vehicule.ecriture_vivante":
+    "L’écriture de cette pièce est déjà inscrite : corrigez-la, ou retournez-la d’abord.",
   "refus.avoir.droits":
     "Seule la comptabilité qui supervise ce dossier rattache un avoir à sa facture.",
   "refus.avoir.facture":
@@ -4183,6 +4192,7 @@ export const fr = {
   "cab.ecriture.ligne.libelle": "Libellé",
   "cab.ecriture.ligne.champ": "{champ}, ligne {n}",
   "cab.ecriture.ligne.taxe": "Taxe",
+  "cab.ecriture.ligne.motif_tva": "Pourquoi non déductible",
   "cab.ecriture.illisible": "Le client voit encore la lecture",
   "cab.ecriture.aRevoir": "Malica signale un point à revoir avant de valider",
   "cab.ecriture.illisible.aide":
@@ -4223,6 +4233,13 @@ export const fr = {
   "cab.ecriture.reserve.timbre_discordant.aide":
     "Le net imprimé sur l’avoir ne correspond pas à la qualification choisie : remboursé ou extourné, le timbre est compris dans le net ; nouveau timbre, il en est retranché. Choisissez la qualification qui concorde.",
   "cab.timbre.titre": "Le timbre imprimé sur l’avoir",
+  "cab.ecriture.reserve.vehicule_a_dire": "Véhicule à préciser",
+  "cab.ecriture.reserve.vehicule_a_dire.aide":
+    "La TVA d’une voiture de tourisme ne se déduit pas : achat, location, carburant, entretien (Code de la TVA, art. 10-1). Celle d’un utilitaire se déduit, comme celle d’une voiture qui est l’objet de l’activité (loueur, taxi). Sans réponse, la TVA reste dans le coût.",
+  "cab.ecriture.reserve.tva_exclue_a_repartir": "TVA non déductible à répartir",
+  "cab.ecriture.reserve.tva_exclue_a_repartir.aide":
+    "Une partie de la facture ne donne pas droit à déduction, et les montants lus ne disent pas laquelle. Séparez les lignes et choisissez le code de taxe de chacune.",
+  "cab.vehicule.titre": "À quoi sert le véhicule ?",
   "cab.avoir.titre": "Facture d’origine à rattacher",
   "cab.avoir.non_comptabilisee": "Facture d’origine pas encore comptabilisée",
   "cab.avoir.aide":
@@ -7730,6 +7747,11 @@ export const fr = {
     "Chaque ligne de la déclaration mensuelle reçoit la TVA de sa nature : celle des immobilisations (un bien porté en classe 2) se déclare à part de celle des autres biens et services. La nature se lit sur l'écriture de la comptabilité, ou sur les articles de la facture rangés au plan comptable.",
   "tva.declaration.aConfirmer":
     "Ces lignes sont un défaut de Malica : leur correspondance exacte avec le formulaire en vigueur est à confirmer par un expert-comptable.",
+  "tva.declaration.indications": "Autres indications",
+  "tva.declaration.indications.aide":
+    "Ces achats ne changent pas la TVA à payer. La déclaration demande leur montant hors TVA.",
+  "tva.declaration.aCompleter":
+    "Montant hors TVA à compléter (pièces dont la TVA n’est pas dite : {count}).",
   "tva.declaration.parDefaut": "{count} lignes rangées par défaut",
   "tva.declaration.parDefaut#one": "{count} ligne rangée par défaut",
   "tva.declaration.parDefaut#other": "{count} lignes rangées par défaut",

@@ -201,7 +201,7 @@ export const frJugement = {
   "jugement.c.change_a_saisir": "taux {devise}/{vers} du {date} à saisir",
   "jugement.c.change_ok": "taux de change {date} {source}",
   "jugement.c.tva_exclue":
-    "TVA peut-être non déductible ({bases}) : {articles}. L'écriture proposée la déduit ; la comptabilité tranche selon le véhicule et son usage.",
+    "TVA peut-être non déductible ({bases}) : {articles}. L'écriture proposée la garde au coût ; la comptabilité dit à quoi sert le véhicule.",
   "jugement.c.immo_susceptible": "Bien susceptible d'être immobilisé : {articles}.",
   "jugement.c.immo_illisible":
     "Désignation illisible (texte perdu) : un article dont la nature ne se vérifie pas.",

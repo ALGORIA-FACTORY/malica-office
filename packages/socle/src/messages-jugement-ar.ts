@@ -169,7 +169,7 @@ export const arJugement: MessagesDuJugement = {
   "jugement.c.change_a_saisir": "سعر الصرف {devise}/{vers} ليوم {date} للإدخال",
   "jugement.c.change_ok": "سعر الصرف {date} {source}",
   "jugement.c.tva_exclue":
-    "أداء قد لا يكون قابلًا للطرح ({bases}): {articles}. القيد المقترح يطرحه؛ والمحاسبة تحسم حسب السيارة واستعمالها.",
+    "أداء قد لا يكون قابلًا للطرح ({bases}): {articles}. القيد المقترح يبقيه في الكلفة؛ والمحاسبة تحدّد استعمال السيارة.",
   "jugement.c.immo_susceptible": "مكسب قد يكون أصلًا ثابتًا: {articles}.",
   "jugement.c.immo_illisible": "وصف غير مقروء (نص مفقود): بند لا يمكن التثبت من طبيعته.",
   "jugement.c.immo_illisibles": "وصف غير مقروء (نص مفقود): بنود لا يمكن التثبت من طبيعتها ({n}).",
