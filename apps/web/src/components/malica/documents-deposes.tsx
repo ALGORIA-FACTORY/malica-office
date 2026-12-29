@@ -12,6 +12,7 @@ import { useState } from "react";
 
 import { enregistrerUnFichier } from "@/capabilities/enregistrer-un-fichier";
 import { DeposerUnDocument } from "@/components/malica/deposer-un-document";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { EmptyState, SectionTitle } from "@/components/malica/office-ui";
 import { useDossiers } from "@/hooks/use-dossiers";
 import { useI18n } from "@/i18n";
@@ -82,9 +83,7 @@ export function DocumentsDeposes({
       {documents.isPending ? (
         <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
       ) : documents.isError ? (
-        <p role="alert" className="text-[12.5px] text-signal-stop">
-          {texteDeLErreur(documents.error, OU, t("common.error"))}
-        </p>
+        <LectureEnEchec lectures={[documents]} ou={OU} />
       ) : documents.data.length === 0 ? (
         <EmptyState>{t("cab.depot.liste.vide")}</EmptyState>
       ) : (

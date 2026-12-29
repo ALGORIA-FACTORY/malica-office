@@ -119,6 +119,14 @@ describe("le dossier d'un client", () => {
     expect(texte()).toContain("Cours du jour");
   });
 
+  it("les documents déposés ne se lisent pas : la panne se dit, et se relit", async () => {
+    serveur.tombe("collab.documentsDeposes");
+    await monter();
+    expect(texte()).not.toContain(fr["cab.depot.liste.vide"]);
+    await laPanneSeDitEtSeReprend("collab.documentsDeposes", async () => []);
+    expect(texte()).toContain(fr["cab.depot.liste.vide"]);
+  });
+
   it.each([
     ["qui suit le dossier", "collab.assignments", [AFFECTATION]],
     ["les membres", "collab.members", [MEMBRE]],
