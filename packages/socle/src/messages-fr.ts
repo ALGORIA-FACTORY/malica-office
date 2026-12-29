@@ -6159,10 +6159,15 @@ export const fr = {
   "tour.abonnement.annuel.offerts.borne": "Entre 0 et 11.",
   "tour.pannes": "Le journal des pannes",
   "tour.pannes.sous":
-    "Ce qui a échoué chez tous les utilisateurs, du plus récent : les pannes d'un dossier, et hors dossier les pannes d'écran, les plantages et les signalements. Rien ne s'efface : « Tout est réglé » masque ce qui précède pour ce dossier.",
+    "Ce qui a échoué chez tous les utilisateurs, du plus récent : les pannes d'un dossier, et hors dossier les pannes d'écran, les plantages et les signalements. Rien ne s'efface : « Tout est réglé » masque ce qui précède pour ce dossier, « Clore » retire la ligne traitée.",
   "tour.pannes.aucune": "Aucune panne à relire.",
   "tour.pannes.horsDossier": "hors dossier",
   "tour.pannes.regler": "Tout est réglé pour {societe}",
+  "tour.pannes.clore": "Clore",
+  "tour.pannes.effet.dossier":
+    "Toutes les pannes de {societe} jusqu'à maintenant quittent la liste. Elles restent en base.",
+  "tour.pannes.effet.signalement": "Cette ligne quitte la liste. Elle reste en base.",
+  "tour.pannes.plusAncien": "Pannes plus anciennes",
   "tour.pannes.source.dossier": "Panne",
   "tour.pannes.source.panne": "Panne d'écran",
   "tour.pannes.source.plantage": "Plantage",

@@ -5726,10 +5726,15 @@ export const ar: Dict = {
   "tour.abonnement.annuel.offerts.borne": "بين 0 و11.",
   "tour.pannes": "سجل الأعطال",
   "tour.pannes.sous":
-    "ما تعطّل لدى جميع المستخدمين، من الأحدث: أعطال ملف ما، وخارج أي ملف أعطال الشاشة والانهيارات والبلاغات. لا يُمحى شيء: «كل شيء مُسوّى» يخفي ما سبق لهذا الملف.",
+    "ما تعطّل لدى جميع المستخدمين، من الأحدث: أعطال ملف ما، وخارج أي ملف أعطال الشاشة والانهيارات والبلاغات. لا يُمحى شيء: «كل شيء مُسوّى» يخفي ما سبق لهذا الملف، و«إغلاق» يزيل السطر المعالَج.",
   "tour.pannes.aucune": "لا توجد أعطال للمراجعة.",
   "tour.pannes.horsDossier": "خارج أي ملف",
   "tour.pannes.regler": "كل شيء مُسوّى لـ {societe}",
+  "tour.pannes.clore": "إغلاق",
+  "tour.pannes.effet.dossier":
+    "تغادر القائمةَ كلُّ أعطال {societe} إلى الآن. وتبقى محفوظة في قاعدة البيانات.",
+  "tour.pannes.effet.signalement": "يغادر هذا السطر القائمة. ويبقى محفوظًا في قاعدة البيانات.",
+  "tour.pannes.plusAncien": "أعطال أقدم",
   "tour.pannes.source.dossier": "عطل",
   "tour.pannes.source.panne": "عطل في الشاشة",
   "tour.pannes.source.plantage": "انهيار",

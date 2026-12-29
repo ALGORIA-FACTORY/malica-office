@@ -6006,10 +6006,15 @@ export const en: Dict = {
   "tour.abonnement.annuel.offerts.borne": "Between 0 and 11.",
   "tour.pannes": "The failure log",
   "tour.pannes.sous":
-    "What failed for every user, newest first: failures in a company file, and outside any file screen failures, crashes and reports. Nothing is erased: “All settled” hides what came before for that file.",
+    "What failed for every user, newest first: failures in a company file, and outside any file screen failures, crashes and reports. Nothing is erased: “All settled” hides what came before for that file, “Close” removes the line you dealt with.",
   "tour.pannes.aucune": "No failure to review.",
   "tour.pannes.horsDossier": "outside any file",
   "tour.pannes.regler": "All settled for {societe}",
+  "tour.pannes.clore": "Close",
+  "tour.pannes.effet.dossier":
+    "Every failure of {societe} up to now leaves the list. They stay in the database.",
+  "tour.pannes.effet.signalement": "This line leaves the list. It stays in the database.",
+  "tour.pannes.plusAncien": "Older failures",
   "tour.pannes.source.dossier": "Failure",
   "tour.pannes.source.panne": "Screen failure",
   "tour.pannes.source.plantage": "Crash",
