@@ -198,4 +198,28 @@ describe("le mandat type ne remplace aucun mandat", { skip: !pool }, () => {
       assert.deepEqual(await mandatsOuverts(db, m), avant);
     });
   });
+
+  it("une personne à qui le client est confié ne l'applique pas sans le droit de fixer le mandat", async () => {
+    await aBlanc(async (db, m) => {
+      const avant = await mandatsOuverts(db, m);
+      await db.query("reset role");
+      const deleguee = randomUUID();
+      await personnesDEssai(db, deleguee);
+      await db.query(
+        "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'collaborateur')",
+        [m.cabinet, deleguee],
+      );
+      await db.query(
+        `insert into collab.assignments (cabinet_tenant_id, client_tenant_id, collaborator_id, decided_by)
+         values ($1, $2, $3, $4)`,
+        [m.cabinet, m.clients.sansMandat, deleguee, m.expert],
+      );
+      await enPersonne(db, deleguee);
+      assert.equal(
+        await refusDuGeste(db, () => appliquer(db, m, [m.clients.sansMandat])),
+        "refus.geste.non_permis",
+      );
+      assert.deepEqual(await mandatsOuverts(db, m), avant);
+    });
+  });
 });

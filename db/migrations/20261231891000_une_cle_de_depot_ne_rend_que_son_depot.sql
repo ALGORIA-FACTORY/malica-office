@@ -117,10 +117,12 @@ begin
   insert into collab.depots_autres_echeances (depot_id, echeance_id, tenant_id)
   select distinct v_depot, c.id, p_client from unnest(p_couvre) c(id);
 
+  -- À la personne qui dépose, et à elle seule, tant que le fichier n'est pas enregistré :
+  -- `app.depot_recu` la transmet.
   insert into capture.pieces (id, tenant_id, vis, source, storage_path, idempotency_key,
-                              content_type, document_kind, document_kind_statut, transmise_le)
-  values (v_piece, v_tenant, 'partage', 'pdf', v_tenant::text || '/' || v_piece::text, p_cle,
-          'application/pdf', p_type, 'confirme', now());
+                              content_type, document_kind, document_kind_statut)
+  values (v_piece, v_tenant, 'personnel', 'pdf', v_tenant::text || '/' || v_piece::text, p_cle,
+          'application/pdf', p_type, 'confirme');
 
   -- Visible : la pièce est rangée, elle n'entre pas dans la file du cabinet. Un justificatif à
   -- saisir y entre : c'est l'écriture qui l'attend.

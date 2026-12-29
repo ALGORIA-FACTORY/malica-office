@@ -47,6 +47,7 @@ begin
     if not app.honoraires_au_perimetre(p_cabinet, v_client) then
       raise exception 'refus.geste.non_permis' using errcode = '42501';
     end if;
+    perform app.honoraires_droit_requis(p_cabinet, 'honoraires.mandat');
 
     v_mandat := null;
     if not exists (
