@@ -666,7 +666,18 @@ export const banque = {
                 -- ou débité (vente) : celui que son règlement solde. Vide s'il
                 -- n'est pas univoque — alors rien ne se propose.
                 nullif(app.compte_du_tiers_inscrit(p.id, p.document_kind, t.total), '') as compte_tiers,
-                coalesce(app.emetteur_dit(p.id), x.payload ->> 'issuer') as tiers,
+                -- L'autre partie : le client d'une vente, le fournisseur d'un achat. La société
+                -- ne se nomme jamais elle-même : un client inconnu reste vide.
+                case when p.document_kind = 'facture_vente'
+                     then coalesce(app.client_dit(p.id),
+                                   (select l.valeur from capture.champs_lus l
+                                     where l.id = app.champ_client_lu(p.id)))
+                     else coalesce(app.emetteur_dit(p.id), x.payload ->> 'issuer') end as tiers,
+                -- Les comptes de l'opération : ceux que l'écriture porte en face du tiers.
+                array(select distinct l.account_code from ecriture_lignes_v l
+                       where l.ecriture_id = e.id
+                         and case when p.document_kind = 'facture_vente' then l.credit else l.debit end > 0
+                       order by 1) as comptes,
                 (select v.valeur
                    from jsonb_each_text(coalesce(x.payload -> 'references', '{}'::jsonb)) as v(cle, valeur)
                   where length(btrim(v.valeur)) > 0
