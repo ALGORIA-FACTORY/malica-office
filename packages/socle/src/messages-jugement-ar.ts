@@ -7,6 +7,7 @@ export const arJugement: MessagesDuJugement = {
   "jugement.constat.lignes": "مجموع الأسطر المقروءة لا يساوي المجموع دون الأداء: {detail}. للتثبت.",
   "jugement.constat.lignes_non_lues": "لم يُقرأ أي سطر، والمجموع دون الأداء هو {detail}. للتثبت.",
   "jugement.constat.non_repris": "مبلغ مطبوع تحت المجموع ولم يُدرج في القيد: {detail}. للتثبت.",
+  "jugement.constat.non_controle": "تعذّر إجراء التدقيق الآلي: تُقارَن كل قيمة بالمستند.",
   "jugement.m.base_du_pied":
     "أساس السطر «{ligne}» غير مقروء، واعتُمد الأساس الوارد في أسفل الفاتورة",
   "jugement.m.ht_absent": "مبلغ دون الأداء غير موجود: لا يمكن التثبت من الفاتورة",

@@ -17,6 +17,8 @@ export const frJugement = {
     "Aucune ligne d'article n'a été lue, pour un total HT de {detail}. À vérifier.",
   "jugement.constat.non_repris":
     "Montant imprimé sous le total, non repris dans l'écriture : {detail}. À vérifier.",
+  "jugement.constat.non_controle":
+    "Le contrôle automatique n'a pas pu se faire : chaque valeur se compare à la pièce.",
 
   /* Pourquoi les montants tiennent, ou ne tiennent pas (`normaliser-montants.ts`, `analyse.ts`). */
   "jugement.m.base_du_pied":

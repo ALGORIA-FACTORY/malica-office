@@ -490,6 +490,8 @@ export const ar: Dict = {
     "تعذّرت قراءة أحد مبالغ الوثيقة، فلم يُمكن التحقّق من حسابها (المبلغ دون احتساب الأداء، الأداء على القيمة المضافة، المعاليم). أكملوه بالقلم أو راجعوا المجموع على الوثيقة.",
   "pme.verif.alerte.total_non_verifie":
     "لا يوجد أي حساب يسمح بالتحقق من هذا المجموع. قارنوه بالوثيقة.",
+  "pme.verif.alerte.non_controlee":
+    "تعذّر إجراء التدقيق الآلي. قارنوا كل قيمة بالمستند قبل الإرسال.",
   "pme.verif.alerte.avoir": "هذه الوثيقة إشعار دائن: لا تُسجَّل كعملية شراء. راجعوها مع محاسبكم.",
   "pme.verif.alerte.autre_societe":
     "هذه الوثيقة ليست باسم شركتكم: الأطراف المقروءة تخصّ شركة أخرى. تأكدوا من أنها تعنيكم قبل المتابعة.",
@@ -507,6 +509,7 @@ export const ar: Dict = {
   "cab.file.alerte.total_en_ecart": "المجموع غير مطابق",
   "cab.file.alerte.calcul_incomplet": "الحساب غير مكتمل",
   "cab.file.alerte.total_non_verifie": "المجموع غير متحقَّق منه",
+  "cab.file.alerte.non_controlee": "غير مدقّقة",
   "cab.file.alerte.avoir": "إشعار دائن",
   "cab.file.alerte.autre_societe": "شركة أخرى",
   "pme.verif.direLeType": "اختيار النوع",
@@ -2009,6 +2012,7 @@ export const ar: Dict = {
   "cab.code.lettresContredites": "المبلغ بالأحرف يناقض المجموع:",
   "cab.code.lignesEnEcart": "مجموع الأسطر المقروءة لا يساوي المجموع دون الأداء:",
   "cab.code.lignesNonLues": "لم يُقرأ أي سطر، والمجموع دون الأداء هو:",
+  "cab.code.nonControlee": "تعذّر إجراء التدقيق الآلي.",
   "cab.code.montantNonRepris": "مبلغ تحت المجموع لم يُؤخذ به:",
   "cab.code.autre": "تنبيه قراءة.",
   "cab.notif.kind.piece.demande": "حريفك يطلب استرجاع وثيقة",
@@ -2464,6 +2468,7 @@ export const ar: Dict = {
   "cab.nav.journal": "يومية اليوم",
   "cab.journal.ecriture.forcee": "فرضت المحاسبة القيد.",
   "cab.journal.piece.type_etabli": "حدّدت المحاسبة نوع الوثيقة.",
+  "cab.journal.piece.controlee": "دقّقت المحاسبة الوثيقة.",
   "cab.journal.piece.type_corrige": "صحّح الحريف نوع الوثيقة.",
   "cab.journal.piece.date_corrigee": "صحّح الحريف تاريخ الوثيقة.",
   "cab.journal.piece.nom_corrige": "صحّح الحريف اسم المُصدِر.",
@@ -2918,6 +2923,8 @@ export const ar: Dict = {
     "قيد التسوية هذا لا يطابق دفعته: اليومية أو حساب الخزينة أو الطرف أو المبلغ.",
   "refus.ecriture.reglement_perime": "تغيّرت الدفعة منذ اقتراح هذا القيد. اقترح القيد من جديد.",
   "refus.ecriture.deja_inscrite": "تحمل هذه الوثيقة قيدًا مسجَّلًا: قيد ثانٍ سيحتسبها مرتين.",
+  "refus.ecriture.piece_non_controlee":
+    "تعذّر إجراء التدقيق الآلي على هذا المستند. قارنوا كل قيمة به، ثم أكّدوا: «دقّقتُ هذا المستند.»",
   "cab.ecriture.malica_propose": "ماليكا تقترح",
   "cab.ecriture.inscrite": "قيد مسجَّل",
   "cab.ecriture.preuves": "عمليات التحقق الناجحة",

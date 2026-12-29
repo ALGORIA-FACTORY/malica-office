@@ -545,6 +545,8 @@ export const fr = {
     "Un montant de la pièce n’a pas pu être lu : son calcul (hors taxes, TVA, droits) n’a pas pu être vérifié. Complétez-le au crayon, ou vérifiez le total sur la pièce.",
   "pme.verif.alerte.total_non_verifie":
     "Aucun calcul ne permet de vérifier ce total. Comparez-le à la pièce.",
+  "pme.verif.alerte.non_controlee":
+    "Le contrôle automatique n'a pas pu se faire. Comparez chaque valeur à la pièce avant d'envoyer.",
   "pme.verif.alerte.avoir":
     "Cette pièce est un avoir : elle ne se comptabilise pas comme un achat. Vérifiez-la avec votre comptabilité.",
   "pme.verif.alerte.autre_societe":
@@ -563,6 +565,7 @@ export const fr = {
   "cab.file.alerte.total_en_ecart": "Total en écart",
   "cab.file.alerte.calcul_incomplet": "Calcul incomplet",
   "cab.file.alerte.total_non_verifie": "Total non vérifié",
+  "cab.file.alerte.non_controlee": "Non contrôlée",
   "cab.file.alerte.avoir": "Avoir",
   "cab.file.alerte.autre_societe": "Autre société",
   "pme.verif.direLeType": "Choisir le type",
@@ -2147,6 +2150,7 @@ export const fr = {
   "cab.code.lettresContredites": "Le montant en lettres contredit le total :",
   "cab.code.lignesEnEcart": "Les lignes lues ne font pas le total HT :",
   "cab.code.lignesNonLues": "Aucune ligne d'article n'a été lue, pour un total HT de :",
+  "cab.code.nonControlee": "Le contrôle automatique n'a pas pu se faire.",
   "cab.code.montantNonRepris": "Montant sous le total, non repris :",
   "cab.code.autre": "Signalement de lecture.",
   "cab.notif.kind.piece.demande": "Votre client demande le retour d'une pièce",
@@ -2624,6 +2628,7 @@ export const fr = {
   "cab.nav.journal": "Journal du jour",
   "cab.journal.ecriture.forcee": "La comptabilité a forcé l’écriture.",
   "cab.journal.piece.type_etabli": "Type de pièce établi par la comptabilité.",
+  "cab.journal.piece.controlee": "Pièce contrôlée par la comptabilité.",
   "cab.journal.piece.type_corrige": "Le client a corrigé le type de la pièce.",
   "cab.journal.piece.date_corrigee": "Le client a corrigé la date de la pièce.",
   "cab.journal.piece.nom_corrige": "Le client a corrigé le nom de l’émetteur.",
@@ -3137,6 +3142,8 @@ export const fr = {
     "Le règlement a changé depuis cette proposition. Proposez l’écriture à nouveau.",
   "refus.ecriture.deja_inscrite":
     "Cette pièce porte déjà une écriture inscrite : une seconde la compterait deux fois.",
+  "refus.ecriture.piece_non_controlee":
+    "Le contrôle automatique n'a pas pu se faire sur cette pièce. Comparez chaque valeur à la pièce, puis dites « J'ai contrôlé cette pièce. »",
   "cab.ecriture.malica_propose": "Malica propose",
   "cab.ecriture.inscrite": "Écriture inscrite",
   "cab.ecriture.preuves": "Contrôles réussis",

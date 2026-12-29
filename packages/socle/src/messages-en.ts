@@ -509,6 +509,8 @@ export const en: Dict = {
     "An amount on the document could not be read, so its arithmetic (net amount, VAT, duties) could not be checked. Fill it in with the pencil, or check the total on the document.",
   "pme.verif.alerte.total_non_verifie":
     "No calculation can check this total. Compare it with the document.",
+  "pme.verif.alerte.non_controlee":
+    "The automatic check could not run. Compare each value with the document before sending.",
   "pme.verif.alerte.avoir":
     "This document is a credit note: it is not booked like a purchase. Check it with your accountant.",
   "pme.verif.alerte.autre_societe":
@@ -527,6 +529,7 @@ export const en: Dict = {
   "cab.file.alerte.total_en_ecart": "Total does not match",
   "cab.file.alerte.calcul_incomplet": "Calculation incomplete",
   "cab.file.alerte.total_non_verifie": "Total unchecked",
+  "cab.file.alerte.non_controlee": "Not checked",
   "cab.file.alerte.avoir": "Credit note",
   "cab.file.alerte.autre_societe": "Other company",
   "pme.verif.direLeType": "Choose the type",
@@ -2076,6 +2079,7 @@ export const en: Dict = {
   "cab.code.lettresContredites": "The amount in words disagrees with the total:",
   "cab.code.lignesEnEcart": "The lines read do not add up to the net total:",
   "cab.code.lignesNonLues": "No item line was read, for a net total of:",
+  "cab.code.nonControlee": "The automatic check could not run.",
   "cab.code.montantNonRepris": "Amount below the total, not taken up:",
   "cab.code.autre": "Reading flag.",
   "cab.notif.kind.piece.demande": "Your client is asking for a document back",
@@ -2550,6 +2554,7 @@ export const en: Dict = {
   "cab.nav.journal": "Daily journal",
   "cab.journal.ecriture.forcee": "The accountant forced the entry.",
   "cab.journal.piece.type_etabli": "Document type set by the accountant.",
+  "cab.journal.piece.controlee": "Document checked by the accountant.",
   "cab.journal.piece.type_corrige": "The client corrected the document type.",
   "cab.journal.piece.date_corrigee": "The client corrected the document date.",
   "cab.journal.piece.nom_corrige": "The client corrected the issuer’s name.",
@@ -3044,6 +3049,8 @@ export const en: Dict = {
     "The payment changed since this entry was proposed. Propose the entry again.",
   "refus.ecriture.deja_inscrite":
     "This document already has a recorded entry: a second one would count it twice.",
+  "refus.ecriture.piece_non_controlee":
+    "The automatic check could not run on this document. Compare each value with it, then say “I have checked this document.”",
   "cab.ecriture.malica_propose": "Malica suggests",
   "cab.ecriture.inscrite": "Recorded entry",
   "cab.ecriture.preuves": "Checks passed",
