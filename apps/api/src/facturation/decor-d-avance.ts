@@ -152,7 +152,7 @@ export async function unePme(
 }
 
 /** Une place de plus : un collaborateur entre dans la PME. */
-async function unePlace(db: pg.PoolClient, tenant: string) {
+export async function unePlace(db: pg.PoolClient, tenant: string) {
   const qui = randomUUID();
   await personnesDEssai(db, qui);
   await db.query(

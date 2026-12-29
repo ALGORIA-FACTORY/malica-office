@@ -19,7 +19,9 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
 
-import { ADMIN, pool } from "./decor-d-avance.ts";
+import type pg from "pg";
+
+import { ADMIN, auJourDeLaPlateforme, passerEtPayer, pool, unePlace } from "./decor-d-avance.ts";
 import {
   aBlanc,
   compter,
@@ -30,10 +32,25 @@ import {
   passer,
   porte,
   refus,
+  regler,
+  reglerLAbonnement,
+  socle,
+  unePme,
   unePmeFermeePourImpaye,
 } from "./decor-des-silences.ts";
 
 const FAMILLE = "dossier_ferme_impaye";
+
+/** Le nombre de jours payés d'avance à partir de `jour`. */
+async function joursPayes(db: pg.PoolClient, licence: string, jour: string): Promise<number> {
+  const { rows } = await db.query<{ n: number }>(
+    "select (c.fin_effective - $2::date)::int as n from facturation.periode_effective($1, $2::date) c",
+    [licence, jour],
+  );
+  const n = rows[0]?.n ?? 0;
+  assert.ok(n > 20, "un mois est payé d'avance");
+  return n;
+}
 
 describe("une demande due qui ferme le dossier", { skip: !ADMIN }, () => {
   after(async () => {
@@ -203,6 +220,35 @@ describe("une demande due qui ferme le dossier", { skip: !ADMIN }, () => {
       assert.equal(await dernierJour(), undefined, "le choix du titulaire a retiré la demande due");
       await passer(db, await jourDe(db, 1));
       assert.equal(await dernierJour(), terme, "le délai accordé tient jusqu'à son terme");
+    });
+  });
+
+  it("des collaborateurs de plus ne ferment pas un dossier dont la période payée court encore", async () => {
+    await aBlanc(async (db) => {
+      const s = await socle(db);
+      await regler(db, s, "pme", true);
+      await reglerLAbonnement(db, s);
+      const ancre = await jourDe(db);
+      const { rows: o } = await db.query<{ inclus: number }>(
+        "select sieges_inclus as inclus from ref.offre_a('team', $1::date)",
+        [ancre],
+      );
+      const pme = await unePme(db, ancre, "team", o[0]!.inclus);
+      const temoin = await unePme(db, ancre, "team", o[0]!.inclus);
+      await passerEtPayer(db, ancre);
+      const jours = await joursPayes(db, pme.licence, ancre);
+
+      const fermes: string[] = [];
+      for (let n = 4; n < jours; n++) {
+        const jour = await jourDe(db, n);
+        await auJourDeLaPlateforme(db, jour, async () => {
+          if (n === 4) for (let i = 0; i < 3; i++) await unePlace(db, pme.tenant);
+          await passer(db, jour);
+          assert.equal(await dossierOuvert(db, temoin.tenant), true, `[${jour}] témoin ouvert`);
+          if (!(await dossierOuvert(db, pme.tenant))) fermes.push(jour);
+        });
+      }
+      assert.deepEqual(fermes, [], "le dossier reste ouvert chaque jour déjà payé");
     });
   });
 });
