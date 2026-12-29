@@ -7808,6 +7808,15 @@ export const fr = {
   "pme.malica.rienEncore": "Rien encore : posez une question.",
   "pme.malica.voix.parler": "Parler à Malica",
   "pme.malica.voix.ecoute": "Je vous écoute…",
+  "pme.malica.voix.refus.web":
+    "Le micro est bloqué pour ce site. Touchez l’icône à côté de l’adresse, autorisez le micro, puis réessayez.",
+  "pme.malica.voix.refus.android":
+    "Le micro est bloqué. Dans les réglages du téléphone, ouvrez Applications, Malica Office, Autorisations, puis autorisez le micro.",
+  "pme.malica.voix.sansMicro":
+    "Je ne trouve aucun micro sur cet appareil. Branchez-en un, puis réessayez.",
+  "pme.malica.voix.reseau": "La connexion a coupé. Vérifiez internet, puis réessayez.",
+  "pme.malica.voix.silence": "Je n’ai rien entendu. Réessayez.",
+  "pme.malica.voix.echec": "La dictée s’est arrêtée. Réessayez, ou écrivez votre question.",
   "pme.malica.pied": "Malica peut faire des erreurs.",
   // Une pièce qui en accompagne une autre — reçu, justificatif (maquette du 25 octobre 2026).
   "pme.accompagne.genre.recu": "Reçu",

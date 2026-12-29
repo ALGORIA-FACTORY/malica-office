@@ -7562,6 +7562,15 @@ export const en: Dict = {
   "pme.malica.rienEncore": "Nothing yet: ask a question.",
   "pme.malica.voix.parler": "Talk to Malica",
   "pme.malica.voix.ecoute": "I'm listening…",
+  "pme.malica.voix.refus.web":
+    "The microphone is blocked for this site. Tap the icon next to the address, allow the microphone, then try again.",
+  "pme.malica.voix.refus.android":
+    "The microphone is blocked. In your phone settings, open Apps, Malica Office, Permissions, then allow the microphone.",
+  "pme.malica.voix.sansMicro":
+    "I can’t find a microphone on this device. Plug one in, then try again.",
+  "pme.malica.voix.reseau": "The connection dropped. Check your internet, then try again.",
+  "pme.malica.voix.silence": "I didn’t hear anything. Try again.",
+  "pme.malica.voix.echec": "Dictation stopped. Try again, or type your question.",
   "pme.malica.pied": "Malica can make mistakes.",
   // Une pièce qui en accompagne une autre — reçu, justificatif (maquette du 25 octobre 2026).
   "pme.accompagne.genre.recu": "Receipt",

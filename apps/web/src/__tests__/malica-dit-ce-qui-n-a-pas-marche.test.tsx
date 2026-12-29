@@ -50,14 +50,14 @@ const repondre = (_q: unknown, on: (ev: unknown) => void) => {
     },
   });
 };
-async function joindre() {
+async function joindre(choisi = new File(["%PDF"], "facture.pdf", { type: "application/pdf" })) {
   const champ = await waitFor(() => {
     const f = document.querySelector<HTMLInputElement>('input[type="file"]');
     expect(f).not.toBeNull();
     return f!;
   });
   fireEvent.change(champ, {
-    target: { files: [new File(["%PDF"], "facture.pdf", { type: "application/pdf" })] },
+    target: { files: [choisi] },
   });
 }
 function demander(question: string) {
@@ -160,6 +160,35 @@ describe("un fichier joint à une question", () => {
     await lEchecSeDit();
   });
 
+  it("dont la lecture n'a pas démarré se rejoint sans être déposé une seconde fois", async () => {
+    serveur.tombe("malica.demanderLaLecture");
+    entrer();
+    const choisi = new File(["%PDF"], "facture.pdf", { type: "application/pdf", lastModified: 1 });
+    await joindre(choisi);
+    await lectureTombee("malica.demanderLaLecture");
+    serveur.repond({ "malica.demanderLaLecture": undefined });
+    await joindre(choisi);
+    expect(await screen.findByRole("button", { name: /facture\.pdf/ })).toBeTruthy();
+    expect(serveur.demandes("capture.register")).toHaveLength(1);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("dont le dépôt a coupé repart avec la même clé : la base n'en garde qu'un", async () => {
+    serveur.tombe("capture.register");
+    entrer();
+    const choisi = new File(["%PDF"], "facture.pdf", { type: "application/pdf", lastModified: 1 });
+    await joindre(choisi);
+    await lectureTombee("capture.register");
+    serveur.repond({ "capture.register": "piece-1" });
+    await joindre(choisi);
+    await screen.findByRole("button", { name: /facture\.pdf/ });
+    const cles = serveur
+      .demandes("capture.register")
+      .map((a) => (a[0] as { idempotencyKey: string }).idempotencyKey);
+    expect(cles).toHaveLength(2);
+    expect(new Set(cles).size).toBe(1);
+  });
+
   it("part avec elle, puis quitte la barre une fois la réponse reçue", async () => {
     entrer();
     await joindre();
@@ -178,6 +207,29 @@ describe("un fichier joint à une question", () => {
     demander("Quelle est la date limite ?");
     await lectureTombee("malica.converser");
     expect(screen.queryByRole("button", { name: /facture\.pdf/ })).not.toBeNull();
+  });
+});
+
+describe("un envoi que Malica propose", () => {
+  const PROPOSITION = {
+    id: "p-1",
+    action: "envoyer_au_cabinet",
+    pieceId: "piece-9",
+    libelle: "Facture d'électricité",
+    raison: "Elle est lue.",
+  };
+  it("dont la pièce n'a pas pu être lue le dit, et « Réessayer » la relit", async () => {
+    serveur.tombe("capture.listAvecLecture");
+    serveur.repond({
+      "conversations.ouvrir": [
+        { id: "m1", role: "user", contenu: "Que reste-t-il ?" },
+        { id: "m2", role: "assistant", contenu: "Une pièce.", propositions: [PROPOSITION] },
+      ],
+    });
+    entrer();
+    fireEvent.click(await screen.findByText(FIL.titre));
+    await screen.findByText("Une pièce.");
+    await laPanneSeDitEtSeRelit("capture.listAvecLecture");
   });
 });
 
@@ -212,6 +264,23 @@ describe("la dictée", () => {
     });
     expect(screen.queryByText(fr["pme.malica.voix.ecoute"])).toBeNull();
     await lEchecSeDit();
+  });
+
+  it.each([
+    ["not-allowed", "pme.malica.voix.refus.web"],
+    ["audio-capture", "pme.malica.voix.sansMicro"],
+    ["network", "pme.malica.voix.reseau"],
+    ["no-speech", "pme.malica.voix.silence"],
+    ["service-not-allowed", "pme.malica.voix.echec"],
+  ] as const)("dit la raison de son arrêt (%s), et se relance", async (error, cle) => {
+    await parler();
+    act(() => {
+      dictee.onerror?.({ error });
+      dictee.onend?.();
+    });
+    expect(screen.getByRole("alert").textContent).toBe(fr[cle]);
+    fireEvent.click(screen.getByRole("button", { name: fr["common.reessayer"] }));
+    expect(screen.getByText(fr["pme.malica.voix.ecoute"])).toBeTruthy();
   });
 
   it("finie sans avoir rien entendu, n'annonce plus qu'elle écoute", async () => {

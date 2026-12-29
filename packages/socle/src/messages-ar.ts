@@ -7894,6 +7894,14 @@ export const ar: DictArabe = {
   "pme.malica.rienEncore": "لا شيء بعد: اطرحوا سؤالا.",
   "pme.malica.voix.parler": "تحدثوا إلى ماليكا",
   "pme.malica.voix.ecoute": "أنا أستمع…",
+  "pme.malica.voix.refus.web":
+    "الميكروفون محظور على هذا الموقع. المس الأيقونة بجانب العنوان، واسمح بالميكروفون، ثم أعد المحاولة.",
+  "pme.malica.voix.refus.android":
+    "الميكروفون محظور. في إعدادات الهاتف، افتح التطبيقات ثم Malica Office ثم الأذونات، واسمح بالميكروفون.",
+  "pme.malica.voix.sansMicro": "لا أجد ميكروفونًا على هذا الجهاز. صِل ميكروفونًا ثم أعد المحاولة.",
+  "pme.malica.voix.reseau": "انقطع الاتصال. تحقّق من الإنترنت ثم أعد المحاولة.",
+  "pme.malica.voix.silence": "لم أسمع شيئًا. أعد المحاولة.",
+  "pme.malica.voix.echec": "توقّف الإملاء. أعد المحاولة أو اكتب سؤالك.",
   "pme.malica.pied": "قد يخطئ Malica.",
   // Une pièce qui en accompagne une autre — reçu, justificatif (maquette du 25 octobre 2026).
   "pme.accompagne.genre.recu": "وصل",
