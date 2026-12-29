@@ -8707,7 +8707,8 @@ export const ar: DictArabe = {
     "حدّد ما يمكن لكل دور فعله، ثم عدّل لعضو عند الحاجة. قرار العضو يسبق قرار دوره.",
   "cab.roles.toujours": "دائمًا",
   "cab.roles.retablir": "استعادة الافتراضي · {role}",
-  "cab.roles.verrouilles":
+  "cab.roles.verrouilles": "تبقى لمسؤول المحاسبة: الفريق والاشتراكات وفاتورة ماليكا.",
+  "cab.roles.verrouillesHonoraires":
     "تبقى لمسؤول المحاسبة: الفريق والاشتراكات وفاتورة ماليكا، وتكليف الأتعاب وإشعارات الدائن.",
   "cab.roles.modifie": "معدّل",
   "cab.droit.dossier.tenir": "مسك ملفاته",

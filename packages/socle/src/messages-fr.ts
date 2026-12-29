@@ -8639,6 +8639,8 @@ export const fr = {
   "cab.roles.toujours": "Toujours",
   "cab.roles.retablir": "Rétablir les défauts · {role}",
   "cab.roles.verrouilles":
+    "Restent au responsable : l'équipe, les abonnements et la facture Malica.",
+  "cab.roles.verrouillesHonoraires":
     "Restent au responsable : l'équipe, les abonnements et la facture Malica, le mandat et l'avoir des honoraires.",
   "cab.roles.modifie": "Modifié",
   "cab.droit.dossier.tenir": "Tenir ses dossiers",
