@@ -2020,7 +2020,12 @@ function PieceScreen() {
    * n'est jamais prise en charge (son écriture est contre-passée), et rien ne s'y confirme ; elle
    * est RENDUE au client, qui la supprime ou la garde sans rien demander (`gestesDuCircuit`).
    */
-  const { seLit: retourSeLit, enCours: retourEnCours } = retourDuCircuit(g);
+  const {
+    seLit: retourSeLit,
+    enCours: retourEnCours,
+    illisible: retourIllisible,
+    lectures: lecturesDuRetour,
+  } = retourDuCircuit(g);
   // Le siège envoie au propriétaire : le référentiel le dit, pas un nom de rôle.
   const siege = aLeDroit(acces.data, "envoi.proprietaire");
   /** Où elle en est chez le cabinet. Le siège suit SON passage, au propriétaire. */
@@ -2126,6 +2131,7 @@ function PieceScreen() {
               />
             )}
             {/* Retournée : le motif et ses sorties, comme sur une pièce lue. */}
+            <LectureEnEchec lectures={lecturesDuRetour} ou={OU} surface="societe" />
             {retourSeLit ? (
               <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
             ) : retourEnCours ? (
@@ -2229,7 +2235,7 @@ function PieceScreen() {
               </div>
             ) : null}
             {/* Après un échec, ses deux gestes sont dans la carte d'échec, au-dessus. */}
-            {echecDeLecture || deposee || sansFichier || retourSeLit ? null : (
+            {echecDeLecture || deposee || sansFichier || retourSeLit || retourIllisible ? null : (
               <div className="f-dec-sobre en-ligne">
                 <div className="f-dec-gestes pile">
                   <button
@@ -2920,7 +2926,8 @@ function PieceScreen() {
         <DemandesDuCircuit g={g} />
         {/* La note de la personne, avant le geste ; après, elle se lit au-dessus du résultat. */}
         <NoteDeLaPiece g={g} />
-        {retourSeLit ? (
+        <LectureEnEchec lectures={lecturesDuRetour} ou={OU} surface="societe" />
+        {retourIllisible ? null : retourSeLit ? (
           <div className="f-dec az" role="status">
             <p className="f-dec-titre">{t("common.loading")}</p>
           </div>

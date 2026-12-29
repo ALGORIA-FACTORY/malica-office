@@ -127,21 +127,84 @@ describe("le contrôle de la lecture", () => {
   });
 });
 
-describe("une pièce retournée", () => {
-  const RETOURNEE = {
-    ...SAIN,
-    "capture.dossier": { ...LUE, piece: { ...LUE.piece, vis: "partage", status: "retournee" } },
-    "capture.retourDeLaPiece": {
-      le: "2026-11-05T10:00:00Z",
-      note: null,
-      motif: "illisible",
-      motifLibelle: "Photo illisible",
-      geste: "reprendre_photo",
-      chez: "cabinet",
-      qui: "Cabinet Orvane",
-      fait: false,
+/** La même, rendue par la comptabilité, et ce qu'elle a dit en la rendant. */
+const RETOURNEE = {
+  ...SAIN,
+  "capture.dossier": { ...LUE, piece: { ...LUE.piece, vis: "partage", status: "retournee" } },
+  "capture.retourDeLaPiece": {
+    le: "2026-11-05T10:00:00Z",
+    note: null,
+    motif: "illisible",
+    motifLibelle: "Photo illisible",
+    geste: "reprendre_photo",
+    chez: "cabinet",
+    qui: "Cabinet Orvane",
+    fait: false,
+  },
+};
+/** Un écran par type de document : une attestation, sans rien d'autre à lire que la pièce. */
+const PAR_TYPE = {
+  "capture.vueDeLaLecture": {
+    grille: "attestation_cnss",
+    groupes: [],
+    colonnes: [],
+    rangees: [],
+    fermeture: null,
+    ecran: {
+      famille: "social",
+      groupeCle: null,
+      controle: null,
+      onglets: ["suivi"],
+      echeancePosee: false,
     },
-  };
+  },
+};
+
+describe("un écran par type de document", () => {
+  it("la pièce lue, elle se transmet", async () => {
+    simulerLeServeur({ ...SAIN, ...PAR_TYPE });
+    monterLEcran(Route, { params });
+    await screen.findByRole("button", { name: fr["pme.famille.geste.transmettre"] });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("la pièce ne se lit pas : la panne se dit à la place des gestes, et se relit", async () => {
+    const serveur = simulerLeServeur({ ...SAIN, ...PAR_TYPE, "capture.dossier": panne() });
+    monterLEcran(Route, { params });
+    await waitFor(() => expect(serveur.combien("capture.dossier")).toBeGreaterThan(0));
+    await laPanneSeDit();
+    await reessayerRelit(serveur, "capture.dossier", LUE);
+    await screen.findByRole("button", { name: fr["pme.famille.geste.transmettre"] });
+  });
+});
+
+describe("le retour de la comptabilité ne se lit pas", () => {
+  it.each([
+    ["sur la fiche", {}],
+    ["sur un écran par type", PAR_TYPE],
+  ] as const)(
+    "%s : la panne se dit, aucune décision ordinaire ne la remplace",
+    async (_ou, vue) => {
+      const serveur = simulerLeServeur({
+        ...RETOURNEE,
+        ...vue,
+        "capture.retourDeLaPiece": panne(),
+      });
+      monterLEcran(Route, { params });
+      await waitFor(() => expect(serveur.combien("capture.retourDeLaPiece")).toBe(1));
+      await laPanneSeDit();
+      expect(document.querySelector(".f-dec")).toBeNull();
+      await reessayerRelit(
+        serveur,
+        "capture.retourDeLaPiece",
+        RETOURNEE["capture.retourDeLaPiece"],
+      );
+      await screen.findByRole("button", { name: fr["pme.retour.renvoyer"] });
+    },
+  );
+});
+
+describe("une pièce retournée", () => {
   const renvoyer = () =>
     screen.findByRole<HTMLButtonElement>("button", { name: fr["pme.retour.renvoyer"] });
 

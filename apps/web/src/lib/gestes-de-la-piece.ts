@@ -251,15 +251,23 @@ export function gestesSobres(
   ];
 }
 
-/** La pièce retournée, en cours de lecture du retour : rien n'est promis, un mot d'attente. */
+/**
+ * La pièce retournée : tant que son retour se lit, un mot d'attente ; s'il ne se lit pas, la panne
+ * se dit et aucune décision ordinaire ne prend sa place. Rien n'est promis dans les deux cas.
+ */
 export function retourDuCircuit(g: GestesDeLaPiece): {
   seLit: boolean;
   enCours: RetourDuCabinet | null;
+  illisible: boolean;
+  /** La lecture à dire si elle échoue ; vide pour une pièce qui n'est pas retournée. */
+  lectures: ReadonlyArray<GestesDeLaPiece["retour"]>;
 } {
   const retournee = g.statut?.statut === "retour";
   return {
     // Tant que le retour se lit, aucune carte (relecture de #114).
     seLit: retournee && g.retour.isPending,
     enCours: retournee ? (g.retour.data ?? null) : null,
+    illisible: retournee && g.retour.isError && g.retour.data === undefined,
+    lectures: retournee ? [g.retour] : [],
   };
 }
