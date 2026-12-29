@@ -25,6 +25,7 @@ import {
 import { ChevronLeft, Download, Eye } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
+import { AccorderUneDemande } from "@/components/malica/accorder-une-demande";
 import { CorrectionsDeLaLecture } from "@/components/malica/corrections-de-la-lecture";
 import { DetailEnExcel } from "@/components/malica/detail-en-excel";
 import { Aide } from "@/components/malica/aide";
@@ -1085,14 +1086,13 @@ function CabinetReviewDeLaPiece() {
           </p>
           <MotifDeLaDemande motif={dansLaFile?.demandeMotif} />
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => repondre.mutate({ accorde: true })}
-              disabled={repondre.isPending}
+            <AccorderUneDemande
+              objet={demandeEnAttente}
+              piece={dansLaFile}
+              enCours={repondre.isPending}
               className="h-9 border border-foreground bg-foreground px-3 text-[13px] font-medium text-background disabled:opacity-40"
-            >
-              {t("cab.demande.accorder")}
-            </button>
+              onAccorder={() => repondre.mutate({ accorde: true })}
+            />
             <input
               dir="auto"
               value={noteDeRefus}

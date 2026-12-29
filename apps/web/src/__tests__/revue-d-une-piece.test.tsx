@@ -4,7 +4,7 @@
  * ligne, et la qualification fiscale du règlement.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentType, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -20,6 +20,8 @@ const api = vi.hoisted(() => ({
   ecritures: vi.fn(),
   reglement: vi.fn(),
   paiements: vi.fn(),
+  queue: vi.fn(async (): Promise<unknown[]> => []),
+  repondre: vi.fn(async () => undefined),
   book: vi.fn(),
   cours: vi.fn(),
   reevaluation: vi.fn(async (): Promise<unknown> => null),
@@ -94,11 +96,12 @@ vi.mock("@/verticals/malica-office/composition", () => ({
       annulerLaReevaluation: api.annulerLaReevaluation,
     },
     acces: { peutSuperviser: async () => true },
+    collab: { limiteDuMotif: async () => 1000, repondreSurPiece: api.repondre },
     supervision: {
       listClients: async () => [],
       motifs: async () => [],
       auditForPiece: api.audit,
-      queue: async () => [],
+      queue: api.queue,
     },
     referential: {
       activePack: async () => ({ id: "pack" }),
@@ -196,6 +199,45 @@ describe("revue d'une pièce", () => {
     monter();
     fireEvent.click(await screen.findByRole("link", { name: "cab.review.back" }));
     expect(nav.retour).toHaveBeenCalledTimes(1);
+  });
+
+  describe("la demande de suppression d'une société", () => {
+    const accorder = async (ecritureId: string | null) => {
+      api.repondre.mockClear();
+      api.queue.mockResolvedValue([
+        {
+          pieceId: DOSSIER.piece.id,
+          tenantId: "client",
+          clientName: "Atelier Samia",
+          status: "lue",
+          statut: "recue",
+          envoyeeLe: "2026-11-03T08:00:00Z",
+          demandeEnAttente: "suppression",
+          demandeMotif: null,
+          ecritureId,
+        },
+      ]);
+      monter();
+      fireEvent.click(await screen.findByRole("button", { name: "cab.demande.accorder" }));
+    };
+    afterEach(() => {
+      api.queue.mockResolvedValue([]);
+    });
+
+    it("d'une pièce au journal : l'effet se dit et se confirme avant l'accord", async () => {
+      await accorder("e1");
+      const fenetre = await screen.findByRole("dialog");
+      expect(fenetre.textContent).toContain("cab.demande.effet.suppression");
+      expect(api.repondre).not.toHaveBeenCalled();
+      fireEvent.click(within(fenetre).getByRole("button", { name: "cab.demande.accorder" }));
+      await waitFor(() => expect(api.repondre).toHaveBeenCalledTimes(1));
+    });
+
+    it("d'une pièce sans écriture : l'accord part au premier geste", async () => {
+      await accorder(null);
+      await waitFor(() => expect(api.repondre).toHaveBeenCalledTimes(1));
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
   });
 
   it("montre l'intitulé du compte ET le libellé de la ligne", async () => {
