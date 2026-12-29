@@ -78,6 +78,8 @@ interface ChangementDUnArticle {
   /** L'effet est postérieur au jour demandé. */
   aVenir: boolean;
   phrase: string;
+  /** L'effet est de l'année de l'édition lue : elle peut l'avoir manqué. */
+  memeAnnee?: boolean;
 }
 
 /** Comment lire un article : son état prouvé, ce qui l'a changé, les notes qui le commentent. */
@@ -92,6 +94,13 @@ export interface LectureDUnArticle {
     par: string | null;
     articleChangeEnsuite: boolean;
   }>;
+  /** Ce qui a changé, depuis ce texte, l'article qu'il modifiait ou commentait. */
+  suites?: SuiteDUnTexte[];
+}
+
+/** L'article qu'un texte visait a changé depuis : sa règle a pu être remplacée. */
+export interface SuiteDUnTexte extends ChangementDUnArticle {
+  cible: { corpus: string; numero: string };
 }
 
 /** Pourquoi un texte est dans le dossier sans que la recherche l'ait trouvé. */
@@ -182,6 +191,8 @@ const PART_DES_MOTS_SANS_EMPREINTE = 0.5;
 /** Si aucun texte n'atteint cette part, ceux qui approchent le mieux placé, jamais sous ce plancher. */
 const PART_DU_MIEUX_PLACE = 0.8;
 const PART_PLANCHER = 0.3;
+/** Combien d'articles de conventions que la personne ne nomme pas entrent dans un dossier. */
+const CONVENTIONS_DU_MODELE = 3;
 /** L'ouverture d'un article pose sa règle ; la suite en détaille les cas. */
 const POIDS_DE_L_OUVERTURE = 1.25;
 /** Jusqu'où un texte déjà publié mais pas encore en vigueur entre dans la recherche. */
@@ -495,6 +506,7 @@ export const corpus = {
         ? ["article", "articles", ...numeros.flatMap((n) => n.toLowerCase().split(/\s+/))]
         : [],
     );
+    const motsDuSujet = mots.filter((m) => !motsDuNumero.has(m));
     const question = (input.question ?? mots.join(" ")).slice(0, 2000);
 
     const { rows } = await db.query<Record<string, unknown>>(
@@ -626,6 +638,20 @@ export const corpus = {
                 @@ plainto_tsquery('simple'::regconfig, nullif(legal.squelette_ar(n.nom_ar), ''))
              or to_tsvector('simple'::regconfig, lower($2))
                 @@ plainto_tsquery('simple'::regconfig, lower(n.code))
+             -- « la convention avec la France » : personne ne redit le nom de son propre pays.
+             or (n.famille = 'convention'
+                 and to_tsvector('french'::regconfig, $2)
+                     @@ plainto_tsquery('french'::regconfig,
+                          'convention ' || nullif(split_part(n.nom_fr, '–', 2), '')))
+       ),
+       /*
+        * LES CONVENTIONS SONT ÉCRITES SUR UN MÊME MODÈLE : la question que l'une touche, quarante
+        * la touchent, et la loi tunisienne n'entrait plus. Celles que la personne ne nomme pas
+        * n'ont donc que quelques places à elles toutes.
+        */
+       du_modele as (
+         select n.code from legal.corpus_noms n
+          where n.famille = 'convention' and not exists (select 1 from nommes x where x.code = n.code)
        ),
        /*
         * UN SEUL ESPACE, OU LES MOTS. Une empreinte d'un autre modèle n'est pas « loin » : sa
@@ -703,20 +729,29 @@ export const corpus = {
         * arrêté en base (le code consolidé), par distance, et ce classement
         * vote comme les deux autres. Aucun seuil n'est levé pour autant.
         * Sans distance (l'encodeur ne répond pas), les mots tiennent ce rang.
+        * Une convention ne se lit d'abord que si la personne la nomme : elle déroge à la loi pour
+        * qui relève de deux pays, elle ne la remplace pas.
         */
        par_ordre as (
          select k.id, row_number() over (order by k.distance, m.fin desc) as rang
            from candidats k left join en_tete m on m.id = k.id
           where (k.distance is not null or m.id is not null)
             and k.ordre_de_lecture = (select min(ordre_de_lecture) from candidats)
+            and not exists (select 1 from du_modele d where d.code = k.corpus)
           order by k.distance, m.fin desc limit ${CANDIDATS_PAR_CLASSEMENT}
        ),
        fusion as (
          select k.*, pm.rang is not null as par_les_mots,
                 coalesce(1.0 / (${RRF_K} + pv.rang), 0)
-                  + coalesce(1.0 / (${RRF_K} + pm.rang), 0)
-                  + coalesce(1.0 / (${RRF_K} + po.rang), 0)
-                  + case when k.consolide then 0.002 else 0 end
+                  /*
+                   * Les mots seuls, sans distance : une voix vaut ce que le passage couvre de la
+                   * question, et le rang de lecture ne s'ajoute qu'à qui répond. Un code qui n'en
+                   * portait que la moitié avait deux voix, et passait devant la loi qui la portait
+                   * entière et n'en avait qu'une.
+                   */
+                  + c.part * (coalesce(1.0 / (${RRF_K} + pm.rang), 0)
+                      + c.part * (coalesce(1.0 / (${RRF_K} + po.rang), 0)
+                          + case when k.consolide then 0.002 else 0 end))
                   -- Un numéro écrit par la personne départage à score voisin.
                   + case when k.ecrit then 0.01 else 0 end
                   -- Le numéro ET son texte : « l'article 13 bis du code de la TVA » se rend d'abord.
@@ -726,6 +761,12 @@ export const corpus = {
            left join par_vecteur pv on pv.id = k.id
            left join par_mots pm on pm.id = k.id
            left join par_ordre po on po.id = k.id
+           left join par_les_mots m on m.id = k.id
+          cross join lateral (
+            select case when k.distance is null
+                        then coalesce(m.part / (select max(part) from par_les_mots), 1)
+                        else 1 end as part
+          ) c
           where (pv.rang is not null or pm.rang is not null or po.rang is not null)
             and (k.distance is null
                  or k.distance <= $5
@@ -737,8 +778,15 @@ export const corpus = {
          select distinct on (article_id) *
            from fusion order by article_id, score desc, distance
        ),
+       places as (
+         select u.*, d.code is null as entre,
+                row_number() over (partition by d.code is null
+                                       order by u.score desc, u.distance, u.corpus, u.numero) as place
+           from un_par_article u left join du_modele d on d.code = u.corpus
+       ),
        retenus as (
-         select * from un_par_article order by score desc, distance limit $4
+         select * from places where entre or place <= ${CONVENTIONS_DU_MODELE}
+          order by score desc, distance limit $4
        )
        /*
         * LE TEXTE REMIS : le début de l'article (son fragment 1, qui porte
@@ -754,6 +802,12 @@ export const corpus = {
                 where x.article_version_id = r.article_version_id
                   and (x.ordinal = 1 or x.ordinal between r.ordinal - 1 and r.ordinal + 1)
               ) as texte,
+              -- Le même extrait sans le voisinage : ce qui reste quand le dossier est plein.
+              (select string_agg(x.texte, E'\n' order by x.ordinal)
+                 from legal.chunks x
+                where x.article_version_id = r.article_version_id
+                  and x.ordinal in (1, r.ordinal)
+              ) as texte_serre,
               (select coalesce(v.texte_ar, v.texte_fr) from legal.article_versions v
                 where v.id = r.article_version_id) as texte_entier,
               (select x.entete from legal.chunks x where x.id = r.id) as entete,
@@ -771,21 +825,24 @@ export const corpus = {
         input.distanceMax,
         input.distanceMaxMots,
         numeros,
-        mots.filter((m) => !motsDuNumero.has(m)),
+        motsDuSujet,
         input.jurisdiction ?? null,
       ],
     );
 
     const liensMax = Math.max(Math.trunc(input.liensMax ?? 0), 0);
+    const part = partDesPassages(input.caracteresMax, nb, liensMax);
     const passages = remettreEnEntier(
-      dansLeDossier(rows, input.caracteresMax),
-      partDesPassages(input.caracteresMax, nb, liensMax),
+      dansLeDossier(liensMax > 0 ? laisserLaPart(rows, part) : rows, input.caracteresMax),
+      part,
     );
     if (!input.jurisdiction || passages.length === 0) return passages;
     return suivreLesLiens(db, {
       passages,
       jurisdiction: input.jurisdiction,
       jour: input.jour,
+      question,
+      mots: motsDuSujet,
       liensMax,
       caracteres: (input.caracteresMax ?? 0) - longueur(passages),
     });
@@ -832,6 +889,26 @@ function dansLeDossier<R extends Record<string, unknown>>(rows: R[], max: number
   let total = 0;
   const trop = rows.findIndex((r, i) => (total += String(r["texte"] ?? "").length) > max && i > 0);
   return trop < 0 ? rows : rows.slice(0, trop);
+}
+
+/**
+ * LA PART DES TEXTES LIÉS EST TENUE. Dix extraits avec leur voisinage remplissaient le dossier : la
+ * loi que les liens amenaient n'y gardait qu'une ligne, et le modèle répondait sans la lire. Les
+ * passages les moins bien classés perdent d'abord leur voisinage, jusqu'à rendre cette part.
+ */
+function laisserLaPart<R extends Record<string, unknown>>(rows: R[], part: number): R[] {
+  if (part <= 0) return rows;
+  const longueurDe = (r: R) => String(r["texte"] ?? "").length;
+  let total = rows.reduce((n, r) => n + longueurDe(r), 0);
+  return rows
+    .toReversed()
+    .map((r) => {
+      const serre = r["texte_serre"] as string | null;
+      if (total <= part || serre === null) return r;
+      total -= longueurDe(r) - serre.length;
+      return { ...r, texte: serre };
+    })
+    .toReversed();
 }
 
 /**
@@ -888,6 +965,30 @@ async function lireLesTextes(
   return rows.map((r) => ({ ...enPassage(r), entier: true }));
 }
 
+const anneeDe = (date: string | null) => (date ? Number(date.slice(0, 4)) : null);
+
+/** L'état, les changements et les notes de chaque article ; les changements depuis l'année `depuis`. */
+async function lectureDesArticles(
+  db: Requete,
+  articles: ReadonlyArray<{ corpus: string; numero: string; depuis: number | null }>,
+  jurisdiction: string,
+  jour: string,
+): Promise<Array<Record<string, unknown>>> {
+  if (articles.length === 0) return [];
+  const { rows } = await db.query<Record<string, unknown>>(
+    `select corpus, numero, etat, etat_depuis, preuve, changements, notes
+       from legal.lecture_des_articles($1, $2::text[], $3::text[], $4::int[], $5::date)`,
+    [
+      jurisdiction,
+      articles.map((a) => a.corpus),
+      articles.map((a) => a.numero),
+      articles.map((a) => a.depuis),
+      jour,
+    ],
+  );
+  return rows;
+}
+
 /** Pose sur chaque passage son état prouvé, ses changements postérieurs et ses notes. */
 async function poserLaLecture(
   db: Requete,
@@ -896,16 +997,11 @@ async function poserLaLecture(
   jour: string,
 ): Promise<PassageTrouve[]> {
   if (passages.length === 0) return [];
-  const { rows } = await db.query<Record<string, unknown>>(
-    `select corpus, numero, etat, etat_depuis, preuve, changements, notes
-       from legal.lecture_des_articles($1, $2::text[], $3::text[], $4::int[], $5::date)`,
-    [
-      jurisdiction,
-      passages.map((p) => p.corpus),
-      passages.map((p) => p.numero),
-      passages.map((p) => (p.validFrom ? Number(p.validFrom.slice(0, 4)) : null)),
-      jour,
-    ],
+  const rows = await lectureDesArticles(
+    db,
+    passages.map((p) => ({ ...p, depuis: anneeDe(p.validFrom) })),
+    jurisdiction,
+    jour,
   );
   const lectures = new Map(
     rows.map((r) => [
@@ -997,6 +1093,8 @@ const POIDS_DU_CODE = 3;
 const POIDS_D_UNE_NOTE = 0.5;
 /** Les notes les plus récentes d'un article : l'article 52 en a vingt-deux. */
 const NOTES_PAR_ARTICLE = 2;
+/** La loi votée se dit, mais celle qui s'applique au jour demandé se lit d'abord. */
+const POIDS_A_VENIR = 0.2;
 /** La part des liens qui part des passages ; le reste va aux lois qui ont changé les articles atteints. */
 const PART_DU_PREMIER_PAS = 0.6;
 
@@ -1005,12 +1103,120 @@ function pousserLesChangements(
   force: number,
   pousser: (cible: LienASuivre["cible"], lien: LienDUnPassage, poids: number) => void,
 ) {
-  for (const c of p.lecture?.changements ?? [])
+  // Le changement de l'année même est d'ordinaire dans l'édition : ses repères le disent, sans lui
+  // donner la place d'un texte qui l'a changée depuis.
+  for (const c of (p.lecture?.changements ?? []).filter((x) => !x.memeAnnee))
     pousser(
       { corpus: c.corpus, numero: c.numero },
       { corpus: p.corpus, numero: p.numero, sens: "change", effetLe: c.effetLe, aVenir: c.aVenir },
-      force,
+      force * (c.aVenir ? POIDS_A_VENIR : 1),
     );
+}
+
+/**
+ * Parmi les lois qui ont changé depuis l'article qu'un texte visait, celle qui parle le mieux du
+ * sujet de la question, et la plus récente à égalité : une par article visé, sinon un article changé
+ * vingt fois prendrait la place des notes et du code.
+ */
+function lesSuitesDuSujet(
+  suites: readonly SuiteDUnTexte[],
+  parts: ReadonlyMap<string, number>,
+): SuiteDUnTexte[] {
+  const parArticle = new Map<string, SuiteDUnTexte>();
+  const part = (s: SuiteDUnTexte) => parts.get(cleDe(s)) ?? 0;
+  for (const s of suites) {
+    if (s.aVenir || part(s) === 0) continue;
+    const tenue = parArticle.get(cleDe(s.cible));
+    if (
+      !tenue ||
+      part(s) > part(tenue) ||
+      (part(s) === part(tenue) && anneeDuChangement(s) > anneeDuChangement(tenue))
+    )
+      parArticle.set(cleDe(s.cible), s);
+  }
+  return [...parArticle.values()];
+}
+
+/** L'année d'un changement : celle de son effet, sinon celle du texte qui change. */
+const anneeDuChangement = (c: ChangementDUnArticle) =>
+  anneeDe(c.effetLe) ?? Number(/\d{4}$/.exec(c.corpus)?.[0] ?? 0);
+
+/**
+ * LA SUITE D'UN TEXTE DATÉ. Une loi de 2018 ajoute un alinéa à un article du code, celle de 2025 le
+ * retire. L'édition 2025 du code l'a déjà retiré : rien, sur l'article, ne dit plus qu'il a changé,
+ * et la loi de 2018, qui répond mot pour mot à la question, passait pour la règle. On regarde donc,
+ * pour chaque loi et chaque note trouvées, ce qui a changé DEPUIS ELLES l'article qu'elles visent.
+ */
+async function poserLesSuites(
+  db: Requete,
+  passages: readonly PassageTrouve[],
+  vises: ReadonlyArray<{
+    corpus: string;
+    numero: string;
+    cible_corpus: string;
+    cible_numero: string;
+  }>,
+  jurisdiction: string,
+  jour: string,
+): Promise<PassageTrouve[]> {
+  const cibles = new Map<string, { corpus: string; numero: string; depuis: number }>();
+  for (const p of passages)
+    for (const v of vises) {
+      const annee = anneeDe(p.validFrom);
+      if (annee === null || v.corpus !== p.corpus || v.numero !== p.numero) continue;
+      const cible = { corpus: v.cible_corpus, numero: v.cible_numero };
+      const connue = cibles.get(cleDe(cible));
+      cibles.set(cleDe(cible), { ...cible, depuis: Math.min(annee, connue?.depuis ?? annee) });
+    }
+  const changements = new Map(
+    (await lectureDesArticles(db, [...cibles.values()], jurisdiction, jour)).map((r) => [
+      cleDe({ corpus: r["corpus"] as string, numero: r["numero"] as string }),
+      r["changements"] as ChangementDUnArticle[],
+    ]),
+  );
+  return passages.map((p) => {
+    if (!p.lecture) return p;
+    const suites = vises
+      .filter((v) => v.corpus === p.corpus && v.numero === p.numero)
+      .flatMap((v) => {
+        const cible = { corpus: v.cible_corpus, numero: v.cible_numero };
+        return (changements.get(cleDe(cible)) ?? [])
+          .filter(
+            (c) => cleDe(c) !== cleDe(p) && anneeDuChangement(c) > (anneeDe(p.validFrom) ?? 0),
+          )
+          .map((c) => ({ ...c, cible }));
+      });
+    return { ...p, lecture: { ...p.lecture, suites } };
+  });
+}
+
+/** La part des sujets de la question que chaque texte porte, de 0 à 1. */
+async function partDesSujets(
+  db: Requete,
+  textes: ReadonlyArray<{ corpus: string; numero: string }>,
+  input: { jurisdiction: string; question: string; mots: string[] },
+): Promise<Map<string, number>> {
+  const uniques = [...new Map(textes.map((t) => [cleDe(t), t])).values()];
+  if (uniques.length === 0) return new Map();
+  const { rows } = await db.query<{ corpus: string; numero: string; part: number }>(
+    `with sujets as materialized (select * from legal.sujets_de_la_question($1, $2, $3::text[]))
+     select a.corpus, a.numero,
+            (count(distinct s.n)::float8 / greatest((select count(*) from sujets), 1)) as part
+       from unnest($4::text[], $5::text[]) as d(corpus, numero)
+       join legal.articles a on a.jurisdiction = $1 and a.corpus = d.corpus and a.numero = d.numero
+       join legal.article_versions v on v.article_id = a.id
+       join legal.chunks c on c.article_version_id = v.id
+       join sujets s on case when c.langue = 'ar' then c.recherche_ar @@ s.ar else c.recherche @@ s.fr end
+      group by a.corpus, a.numero`,
+    [
+      input.jurisdiction,
+      input.question,
+      input.mots,
+      uniques.map((t) => t.corpus),
+      uniques.map((t) => t.numero),
+    ],
+  );
+  return new Map(rows.map((r) => [cleDe(r), r.part]));
 }
 
 /**
@@ -1026,13 +1232,15 @@ async function suivreLesLiens(
     passages: PassageTrouve[];
     jurisdiction: string;
     jour: string;
+    question: string;
+    mots: string[];
     liensMax: number;
     caracteres: number;
   },
 ): Promise<PassageTrouve[]> {
   const { jurisdiction, jour } = input;
-  const passages = await poserLaLecture(db, input.passages, jurisdiction, jour);
-  if (input.liensMax === 0) return passages;
+  const lusDabord = await poserLaLecture(db, input.passages, jurisdiction, jour);
+  if (input.liensMax === 0) return lusDabord;
 
   const { rows: vises } = await db.query<{
     corpus: string;
@@ -1061,14 +1269,16 @@ async function suivreLesLiens(
                          where m.jurisdiction = $1 and m.corpus = l.cible_corpus
                            and m.numero = l.cible_numero)
       order by l.cible_corpus, l.cible_numero`,
-    [jurisdiction, passages.map((p) => p.corpus), passages.map((p) => p.numero), jour],
+    [jurisdiction, lusDabord.map((p) => p.corpus), lusDabord.map((p) => p.numero), jour],
   );
+  const passages = await poserLesSuites(db, lusDabord, vises, jurisdiction, jour);
 
   /*
    * LES LIENS VOTENT. Chaque passage pousse les textes auxquels il est lié, d'autant plus fort qu'il
    * répond bien : l'article du code que trois notes trouvées commentent passe devant celui qu'une
    * seule effleure. Un passage qui vise dix textes partage sa voix entre eux. Le code consolidé,
-   * qui dit le droit d'aujourd'hui, pèse plus que la loi de finances qui l'a écrit un jour.
+   * qui dit le droit d'aujourd'hui, pèse plus que la loi de finances qui l'a écrit un jour. Un article
+   * que vingt lois ont changé pousse d'abord celle qui parle du sujet de la question.
    */
   const candidats = new Map<string, LienASuivre & { poids: number }>();
   const presents = new Set(passages.map(cleDe));
@@ -1079,10 +1289,22 @@ async function suivreLesLiens(
     if (connu) connu.poids += poids;
     else candidats.set(cle, { cible, lien, poids });
   };
+  const partsDesSuites = await partDesSujets(
+    db,
+    passages.flatMap((p) => p.lecture?.suites ?? []),
+    input,
+  );
   passages.forEach((p, rang) => {
     const force = 1 / (rang + AMORTI_DU_RANG);
     const de = { corpus: p.corpus, numero: p.numero };
     pousserLesChangements(p, force, pousser);
+    const suites = lesSuitesDuSujet(p.lecture?.suites ?? [], partsDesSuites);
+    for (const s of suites)
+      pousser(
+        { corpus: s.corpus, numero: s.numero },
+        { ...s.cible, sens: "change", effetLe: s.effetLe, aVenir: false },
+        force / Math.sqrt(suites.length),
+      );
     const siens = vises.filter((v) => v.corpus === p.corpus && v.numero === p.numero);
     for (const v of siens)
       pousser(
@@ -1100,7 +1322,14 @@ async function suivreLesLiens(
 
   const lus: PassageTrouve[] = [];
   const suivre = async (combien: number) => {
-    const choisis = [...candidats.values()].sort((a, b) => b.poids - a.poids).slice(0, combien);
+    const parts = await partDesSujets(
+      db,
+      [...candidats.values()].map((c) => c.cible),
+      input,
+    );
+    const pese = (c: LienASuivre & { poids: number }) =>
+      c.poids * (1 + (parts.get(cleDe(c.cible)) ?? 0));
+    const choisis = [...candidats.values()].sort((a, b) => pese(b) - pese(a)).slice(0, combien);
     const textes = await lireLesTextes(
       db,
       choisis.map((c) => c.cible),

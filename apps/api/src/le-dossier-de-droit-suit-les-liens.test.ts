@@ -49,6 +49,58 @@ const TEXTES: Semis[] = [
   { corpus: "ESSAI-CODE", numero: "13 bis", du: "2026-01-01", fr: "Rien qui nomme le sujet." },
   { corpus: "ESSAI-LF-AUTOMNE", numero: "1", du: "2026-08-01", fr: "Le houblonnage est exonéré." },
   { corpus: "ESSAI-CODE", numero: "88", du: "2026-01-01", fr: `Champ fermenté. ${LONG}` },
+  // Une loi ajoute un tiret à l'article 21 ; une autre le retire, avant l'édition du code.
+  { corpus: "ESSAI-CODE", numero: "21", du: "2026-01-01", fr: "Les taux réduits. (tiret abrogé)" },
+  { corpus: "ESSAI-LF-2018", numero: "44", du: "2018-01-01", fr: "La gruiterie est à 13 %." },
+  { corpus: "ESSAI-LF-2020", numero: "2", du: "2020-01-01", fr: "Un autre tiret est modifié." },
+  {
+    corpus: "ESSAI-LF-2025",
+    numero: "64",
+    du: "2025-01-01",
+    fr: "Le tiret est retiré : gruiterie.",
+  },
+  // Une règle nationale qui porte toute la question ; un code dont chaque article n'en porte que la moitié ; et des
+  // conventions écrites sur un même modèle, qui la portent toutes.
+  {
+    corpus: "ESSAI-LF-2026",
+    numero: "8",
+    du: "2026-01-01",
+    fr: "Il est dû un droit de maltage sur la touraille.",
+  },
+  ...["31", "32", "33", "34", "35", "36", "37", "38", "39", "40"].map((numero) => ({
+    corpus: "ESSAI-CODE",
+    numero,
+    du: "2026-01-01",
+    fr: Number(numero) % 2 ? "La touraille se déclare." : "Le maltage se déclare.",
+  })),
+  ...["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L"].map((pays) => ({
+    corpus: `ESSAI-CONV-${pays}`,
+    numero: "2",
+    du: "2000-01-01",
+    fr: "La convention s'applique au droit de cuvage.",
+  })),
+  {
+    corpus: "ESSAI-LF-2026",
+    numero: "9",
+    du: "2026-01-01",
+    fr: "Le droit de cuvage est dû chaque année par les personnes qui y sont tenues.",
+  },
+  // Une édition du code qui porte encore ce que la loi du même jour abroge.
+  { corpus: "ESSAI-CODE", numero: "50", du: "2026-01-01", fr: "Le brochage est exclu." },
+  { corpus: "ESSAI-LF-2026", numero: "10", du: "2026-01-01", fr: "Est abrogée une exclusion." },
+  // Des articles longs, qui remplissent le dossier à eux seuls, et l'article qu'ils visent.
+  ...["1", "2", "3", "4", "5", "6", "7", "8"].map((numero) => ({
+    corpus: "ESSAI-NC-2023",
+    numero,
+    du: "2023-01-01",
+    fr: `Hydromellerie. ${LONG.slice(0, 7_000)}`,
+  })),
+  {
+    corpus: "ESSAI-CODE",
+    numero: "30",
+    du: "2026-01-01",
+    fr: `Règle du fond. ${LONG.slice(0, 1_500)}`,
+  },
 ];
 
 /** Plus longue que les phrases que les repères abrègent : sa fin dit quoi lire d'autre. */
@@ -62,9 +114,15 @@ describe("le dossier de droit", { skip: !ADRESSE }, () => {
     await db.connect();
     await db.query("begin");
     await db.query(
-      `insert into legal.corpus_noms (code, nom_fr, famille, porte_le_droit)
-       values ('ESSAI-CODE', 'Code des boissons fermentées', 'code', true)`,
+      `insert into legal.corpus_noms (code, nom_fr, famille, porte_le_droit, ordre_de_lecture)
+       values ('ESSAI-CODE', 'Code des boissons fermentées', 'code', true, 1)`,
     );
+    for (const c of new Set(TEXTES.map((t) => t.corpus).filter((c) => c.includes("-CONV-"))))
+      await db.query(
+        `insert into legal.corpus_noms (code, nom_fr, famille, porte_le_droit, ordre_de_lecture)
+         values ($1, 'convention d''essai avec le pays ' || $1, 'convention', true, 1)`,
+        [c],
+      );
     for (const t of TEXTES)
       await db.query(
         `with a as (
@@ -76,7 +134,10 @@ describe("le dossier de droit", { skip: !ADRESSE }, () => {
            select id, 1, $3::date, extract(year from $3::date)::int, $4, $5, 'ar', 'verbatim', repeat('0', 64) from a returning id)
          insert into legal.chunks (article_version_id, ordinal, langue, texte, caracteres)
          select id, 1, case when $5::text is null then 'fr' else 'ar' end,
-                left(coalesce($5, $4), 1800), least(length(coalesce($5, $4)), 1800) from v`,
+                left(coalesce($5, $4), 1800), least(length(coalesce($5, $4)), 1800) from v
+         union all
+         select id, n, 'fr', substr($4, (n - 1) * 1800 + 1, 1800), length(substr($4, (n - 1) * 1800 + 1, 1800))
+           from v, generate_series(2, 4) as n where $1 = 'ESSAI-NC-2023'`,
         [t.corpus, t.numero, t.du, t.fr ?? null, t.ar ?? null],
       );
     await db.query(
@@ -84,7 +145,21 @@ describe("le dossier de droit", { skip: !ADRESSE }, () => {
          (jurisdiction, source_corpus, source_numero, type, cible_corpus, cible_numero, effet_le, phrase, methode)
        values
          ('TN', 'ESSAI-LF-2027', '3', 'modifie', 'ESSAI-CODE', '7', '2027-01-01', 'Le taux devient 7 %.', 'essai'),
-         ('TN', 'ESSAI-NC-2024', '5', 'interprete', 'ESSAI-CODE', '7', null, 'Commentaire de l''article 7.', 'essai')`,
+         ('TN', 'ESSAI-NC-2024', '5', 'interprete', 'ESSAI-CODE', '7', null, 'Commentaire de l''article 7.', 'essai'),
+         ('TN', 'ESSAI-LF-2026', '10', 'abroge', 'ESSAI-CODE', '50', '2026-01-01', 'Est abrogée une exclusion.', 'essai'),
+         ('TN', 'ESSAI-LF-2018', '44', 'complete', 'ESSAI-CODE', '21', '2018-01-01', 'Est ajouté un tiret.', 'essai'),
+         ('TN', 'ESSAI-LF-2020', '2', 'modifie', 'ESSAI-CODE', '21', '2020-01-01', 'Est modifié un tiret.', 'essai'),
+         ('TN', 'ESSAI-LF-2025', '64', 'abroge', 'ESSAI-CODE', '21', '2025-01-01', 'Est abrogé le tiret.', 'essai')`,
+    );
+    await db.query(
+      `insert into legal.relations
+         (jurisdiction, source_corpus, source_numero, type, cible_corpus, cible_numero, phrase, methode)
+       select 'TN', 'ESSAI-NC-2023', n::text, 'interprete', 'ESSAI-CODE', '30', 'Commentaire.', 'essai'
+         from generate_series(1, 8) as n`,
+    );
+    await db.query(
+      `insert into legal.glossaire (jurisdiction, terme_fr, termes_fr, termes_ar)
+       values ('TN', 'zymurgie', array['fabrication de la bière', 'art du brasseur'], '{}')`,
     );
     await db.query(
       `insert into legal.etats
@@ -163,6 +238,99 @@ describe("le dossier de droit", { skip: !ADRESSE }, () => {
     assert.equal(dossier[0]?.corpus, "ESSAI-NC-2024");
     assert.equal(trouver(dossier, "ESSAI-CODE", "7")?.lien?.sens, "fonde");
     assert.equal(trouver(dossier, "ESSAI-LF-2027", "3")?.lien?.sens, "change");
+  });
+
+  it("une loi trouvée amène celle qui a changé depuis le même article, et le dit", async () => {
+    // La loi de 2018 porte les mots de la question, et sa règle n'existe plus : l'édition 2026 du
+    // code l'a déjà retirée, donc rien, sur l'article, ne renvoyait à la loi de 2025.
+    const dossier = await chercher(["gruiterie", "13"], { nb: 1 });
+    const trouvee = dossier[0]!;
+    assert.equal(trouvee.corpus, "ESSAI-LF-2018");
+    const depuis = trouver(dossier, "ESSAI-LF-2025", "64");
+    assert.deepEqual(depuis?.lien, {
+      corpus: "ESSAI-CODE",
+      numero: "21",
+      sens: "change",
+      effetLe: "2025-01-01",
+      aVenir: false,
+    });
+    const repere = reperesDe(trouvee).find((l) => l.includes("ESSAI-LF-2025 art. 64"));
+    assert.match(repere ?? "", /ESSAI-CODE art\. 21/);
+    // La loi de 2025, elle, n'a rien qui la suive.
+    assert.ok(!reperesDe(depuis!).some((l) => l.includes("ESSAI-LF-2018")));
+  });
+
+  it("au jour où la règle valait encore, la loi qui la retire ne la contredit pas", async () => {
+    const dossier = await chercher(["gruiterie", "13"], { nb: 1, jour: "2019-06-01" });
+    assert.equal(dossier[0]?.corpus, "ESSAI-LF-2018");
+    const reperes = reperesDe(dossier[0]!).filter((l) => l.includes("ESSAI-LF-2025 art. 64"));
+    assert.ok(reperes.every((l) => l.includes("À VENIR")));
+  });
+
+  it("un seul lien permis : la loi qui parle du sujet passe avant celle qui n'en parle pas", async () => {
+    const dossier = await chercher(["gruiterie", "13"], { nb: 1, liensMax: 2 });
+    assert.ok(trouver(dossier, "ESSAI-LF-2025", "64"));
+    assert.equal(trouver(dossier, "ESSAI-LF-2020", "2"), undefined);
+  });
+
+  it("des passages longs laissent aux textes liés de quoi être lus", async () => {
+    const dossier = await chercher(["hydromellerie"], { caracteresMax: 30_000 });
+    assert.equal(dossier.filter((p) => p.corpus === "ESSAI-NC-2023").length, 8);
+    const regle = trouver(dossier, "ESSAI-CODE", "30");
+    assert.equal(regle?.entier, true);
+  });
+
+  it("le mot de tous les jours trouve le texte qui emploie le mot de la loi, et l'inverse", async () => {
+    await db.query("reset role");
+    await db.query("savepoint glossaire");
+    const semer = (numero: string, texte: string) =>
+      db.query(
+        `with a as (insert into legal.articles (jurisdiction, corpus, numero, statut)
+                    values ('TN', 'ESSAI-CODE', $1, 'indetermine') returning id),
+              v as (insert into legal.article_versions
+                      (article_id, version_num, valid_from, edition_min, texte_fr, langue_faisant_foi, extraction_confiance, source_sha256)
+                    select id, 1, '2026-01-01', 2026, $2, 'ar', 'verbatim', repeat('0', 64) from a returning id)
+         insert into legal.chunks (article_version_id, ordinal, langue, texte, caracteres)
+         select id, 1, 'fr', $2, length($2) from v`,
+        [numero, texte],
+      );
+    await semer("41", "La zymurgie est soumise à déclaration.");
+    await semer("42", "La fabrication de la bière est soumise à licence.");
+    await db.query("set local role authenticated");
+    for (const question of ["art du brasseur", "zymurgie", "fabrication de la bière"]) {
+      const dossier = await chercher(question.split(" "), { question, liensMax: 0 });
+      assert.ok(trouver(dossier, "ESSAI-CODE", "41"), `${question} : le mot de la loi`);
+      assert.ok(trouver(dossier, "ESSAI-CODE", "42"), `${question} : l'autre façon de le dire`);
+    }
+    await db.query("rollback to savepoint glossaire");
+    await db.query("set local role authenticated");
+  });
+
+  it("la loi qui porte toute la question passe devant les codes qui n'en portent qu'une part", async () => {
+    const dossier = await chercher(["maltage", "touraille"], { liensMax: 0 });
+    assert.deepEqual([dossier[0]!.corpus, dossier[0]!.numero], ["ESSAI-LF-2026", "8"]);
+  });
+
+  it("des conventions d'un même modèle laissent entrer la loi nationale", async () => {
+    const dossier = await chercher(["droit", "cuvage"], { liensMax: 0 });
+    assert.ok(trouver(dossier, "ESSAI-LF-2026", "9"), dossier.map((p) => p.corpus).join(" "));
+    const conventions = dossier.filter((p) => p.corpus.includes("-CONV-"));
+    assert.ok(conventions.length > 0 && conventions.length <= 3, String(conventions.length));
+  });
+
+  it("la convention que la personne nomme entre, même si d'autres sont mieux placées", async () => {
+    const question = "la convention d'essai avec le pays ESSAI-CONV-L et le droit de cuvage";
+    const dossier = await chercher(["droit", "cuvage"], { question, liensMax: 0 });
+    assert.ok(trouver(dossier, "ESSAI-CONV-L", "2"));
+  });
+
+  it("l'édition qui a manqué la loi de son année le dit, sans donner sa place à cette loi", async () => {
+    const dossier = await chercher(["brochage"]);
+    const article = trouver(dossier, "ESSAI-CODE", "50");
+    const reperes = reperesDe(article!).join("\n");
+    assert.match(reperes, /Abrogé l'année même de cette édition par ESSAI-LF-2026 art. 10/);
+    assert.match(reperes, /L'édition peut avoir manqué ce changement/);
+    assert.equal(trouver(dossier, "ESSAI-LF-2026", "10"), undefined);
   });
 
   it("un alinéa abrogé n'abroge pas l'article : l'état prouvé l'emporte", async () => {
@@ -257,6 +425,21 @@ describe("le dossier de droit", { skip: !ADRESSE }, () => {
     const deux = await lire(2);
     assert.equal(un?.parties, 2);
     assert.equal(`${un?.passage.texte}${deux?.passage.texte}`, `Champ fermenté. ${LONG}`);
+  });
+
+  it("le décret-loi de novembre 2022 et le recueil portent leur nom, sous le code de leurs articles", async () => {
+    const { rows } = await db.query<{ code: string; nom_fr: string | null }>(
+      `select code, nom_fr from legal.corpus_noms
+        where code in ('DECRET_LOI_FINANCES_NOV', 'DECRET_LOI_FINANCES_NOV-2022', 'RECUEIL') order by code`,
+    );
+    assert.deepEqual(rows, [
+      { code: "DECRET_LOI_FINANCES_NOV-2022", nom_fr: "décret-loi n° 2022-69 du 22 novembre 2022" },
+      {
+        code: "RECUEIL",
+        nom_fr:
+          "recueil des textes relatifs aux droits et taxes non incorporés dans les codes fiscaux",
+      },
+    ]);
   });
 
   it("un texte inconnu ne s'invente pas", async () => {
