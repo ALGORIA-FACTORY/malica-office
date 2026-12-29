@@ -13,6 +13,7 @@
 import { z } from "zod";
 
 import type { Requete } from "../db.ts";
+import { lireLaSaisie } from "./refus-metier.ts";
 
 const Saisie = z.object({
   /*
@@ -35,7 +36,7 @@ const Saisie = z.object({
 
 export const signalements = {
   async deposer(db: Requete, saisie: unknown): Promise<{ id: string; creeLe: string }> {
-    const s = Saisie.parse(saisie);
+    const s = lireLaSaisie(Saisie, saisie);
     /*
      * La porte décide l'identifiant et l'instant, et les rend : seul
      * l'opérateur LIT un signalement, l'auteur ne le relirait pas.
