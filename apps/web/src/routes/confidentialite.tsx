@@ -7,8 +7,10 @@ import { useI18n } from "@/i18n";
  * et que la convention de pilote cite.
  *
  * Elle dit ce que l'application collecte, pourquoi, chez qui cela passe et
- * combien de temps cela reste. En français et en arabe sur la même page :
- * une adresse unique, lisible par tous ceux à qui elle s'adresse. Elle ne
+ * combien de temps cela reste. En français, en arabe et en anglais sur la même
+ * page : une adresse unique, lisible par tous ceux à qui elle s'adresse. Le
+ * français et l'arabe ont la même valeur ; l'anglais est une traduction
+ * d'information, et chaque version le dit en tête. Elle ne
  * promet rien que le code ne tienne ; les durées sont celles de R7 et de la loi.
  *
  * Elle ne nomme ni prestataire ni pays d'hébergement (décision du dirigeant,
@@ -52,6 +54,11 @@ function Confidentialite() {
       <main className="w-full px-4 py-8 sm:px-6 lg:px-9 lg:py-10">
         <article lang="fr" className="space-y-6 text-[15px] leading-relaxed">
           <h1 className="text-3xl font-semibold tracking-tight">Politique de confidentialité</h1>
+          <OrdreDeFoi>
+            Cette page est publiée en français et en arabe, avec la même valeur. En cas d'écart
+            entre les deux, le sens le plus favorable à la personne concernée s'applique. La version
+            anglaise est une traduction d'information.
+          </OrdreDeFoi>
           <p>
             Malica Office est une application de comptabilité pour les petites et moyennes
             entreprises, tenue avec leur cabinet d'expertise comptable. Elle est éditée par{" "}
@@ -200,6 +207,10 @@ function Confidentialite() {
 
         <article lang="ar" dir="rtl" className="space-y-6 text-[15px] leading-relaxed">
           <h1 className="text-3xl font-semibold tracking-tight">سياسة الخصوصية</h1>
+          <OrdreDeFoi>
+            تُنشر هذه الصفحة بالفرنسية والعربية بالقيمة نفسها. عند وجود اختلاف بينهما، يُعتمد المعنى
+            الأكثر فائدة للشخص المعني. النسخة الإنجليزية ترجمة للإعلام فقط.
+          </OrdreDeFoi>
           <p>
             ماليكا أوفيس تطبيق محاسبة للمؤسسات الصغيرة والمتوسطة، يُمسَك مع مكتب الخبرة المحاسبية.
             تنشره <strong>Algoria Factory</strong> (تونس). تبيّن هذه الصفحة ما يجمعه التطبيق،
@@ -320,6 +331,152 @@ function Confidentialite() {
             </p>
           </Section>
         </article>
+
+        <hr className="my-12 border-border" />
+
+        <article lang="en" dir="ltr" className="space-y-6 text-[15px] leading-relaxed">
+          <h1 className="text-3xl font-semibold tracking-tight">Privacy policy</h1>
+          <OrdreDeFoi>
+            This page is published in French and Arabic, which carry equal weight. If they differ,
+            the meaning more favourable to the person concerned applies. This English version is a
+            translation for information only.
+          </OrdreDeFoi>
+          <p>
+            Malica Office is an accounting application for small and medium-sized businesses, kept
+            together with their accounting firm. It is published by <strong>Algoria Factory</strong>{" "}
+            (Tunisia). This page says what the application collects, why, who the data passes
+            through, and how long it is kept.
+          </p>
+
+          <Section titre="What we collect">
+            <ul className="list-disc space-y-2 ps-6">
+              <li>
+                <strong>Your account</strong>: email address, display name, password (hashed, never
+                readable), and the organisations you belong to. If you add one, your{" "}
+                <strong>profile photo</strong>: cropped to a square and reduced on our servers,
+                without the metadata of the original photo, it is visible only to members of your
+                organisations and to the platform administration. You can remove it at any time from
+                the settings. If you choose <strong>"Continue with Google"</strong>, Google sends us
+                your email address, your name and a Google account identifier: nothing else (no
+                contacts, no files), and we use them only to sign you in.
+              </li>
+              <li>
+                <strong>Your documents</strong>: the invoices, till receipts, payment receipts and
+                other documents you photograph or upload, with what the application reads from them
+                (amounts, dates, issuer, lines) and the accounting entries that result.
+              </li>
+              <li>
+                <strong>Your exchanges</strong>: the questions you ask Malica about your file, the
+                answers, and your messages with your accounting firm.
+              </li>
+              <li>
+                <strong>How the application runs</strong>: the reports you send from the settings
+                (screen, version, device) and, when telemetry is enabled, crash reports, with no
+                document content and no IP address.
+              </li>
+            </ul>
+            <p>
+              The application uses the <strong>camera</strong> to photograph your documents, and the{" "}
+              <strong>device storage</strong> to keep your photos waiting when there is no network.
+              It does not access your contacts, your location or your other files.
+            </p>
+          </Section>
+
+          <Section titre="Why">
+            <p>
+              To keep your accounts: read your documents, propose entries, calculate VAT and
+              deadlines, and submit them to your accounting firm, which supervises and decides. The
+              amounts that bind you always come from a deterministic calculation, never from a
+              language model; each amount carries a reference to the area of the document it comes
+              from.
+            </p>
+          </Section>
+
+          <Section titre="Who the data passes through">
+            <p>
+              Your data is hosted on servers operated for Algoria Factory, encrypted in transit and
+              backed up in encrypted form. To read a document, its image is sent to technical
+              subprocessors: a text recognition service, then a language model that structures its
+              content. They do not keep your documents beyond the processing, under their terms. The
+              questions you ask Malica also pass through a language model. When telemetry is
+              enabled, crash reports pass through a technical subprocessor; application updates pass
+              through a technical subprocessor and through the app store. No data is sold or passed
+              on for advertising purposes.
+            </p>
+          </Section>
+
+          <Section titre="Who has access">
+            <p>
+              You, and the people in your accounting firm to whom you have entrusted your file. Each
+              access is partitioned in the database: a company never sees another company's data.
+              The Algoria Factory team accesses data only in the event of a technical incident, on
+              request, and records it.
+            </p>
+          </Section>
+
+          <Section titre="How long">
+            <p>
+              Accounting documents and entries are kept for <strong>ten years</strong>, the legal
+              archiving period for accounting documents. Photos waiting on the device are erased as
+              soon as they are sent. Reports and crash reports are kept for twelve months. A closed
+              account is deleted with its personal data; accounting documents remain archived on
+              behalf of the company until the end of the legal period.
+            </p>
+          </Section>
+
+          <Section titre="Your rights">
+            <p>
+              Under Organic Law No. 2004-63 on the protection of personal data, you may access your
+              data, have it corrected, object to processing, or request the deletion of anything not
+              subject to a legal retention obligation. Write to{" "}
+              <a className="underline" href={`mailto:${CONTACT}`}>
+                {CONTACT}
+              </a>
+              . We reply within thirty days.
+            </p>
+          </Section>
+
+          <Section titre="In the event of an incident">
+            <p>
+              If an incident affected your data, your accounting firm and you would be informed
+              within seventy-two hours, with what happened and what was done.
+            </p>
+          </Section>
+
+          <Section id="deletion" titre="Requesting the deletion of your data">
+            <p>
+              To request the deletion of your data in Malica Office, published by Algoria Factory:
+            </p>
+            <ol className="list-decimal space-y-2 ps-6">
+              <li>
+                Write to{" "}
+                <a
+                  className="underline"
+                  href={`mailto:${CONTACT}?subject=Deletion%20of%20my%20data`}
+                >
+                  {CONTACT}
+                </a>{" "}
+                from the email address of your account, with the subject "Deletion of my data".
+              </li>
+              <li>
+                We check that the request really comes from the account holder, then confirm the
+                deletion by email, within thirty days at most.
+              </li>
+            </ol>
+            <p>
+              <strong>What is deleted</strong>: your account, your email address, your display name,
+              your exchanges with Malica and your accounting firm, your reports and the crash
+              reports concerning you, and the photos waiting on your device (erased when the
+              application is uninstalled).
+            </p>
+            <p>
+              <strong>What is kept</strong>: the company's accounting documents and entries, which
+              the law requires to be archived for ten years; they remain in the company's name, with
+              no link to your account. You may also request the deletion of only part of your data:
+              say so in your message.
+            </p>
+          </Section>
+        </article>
       </main>
 
       <footer className="rule-t">
@@ -385,5 +542,14 @@ function Section({
       <h2 className="text-lg font-semibold">{titre}</h2>
       {children}
     </section>
+  );
+}
+
+/** Quelle langue fait foi, en tête de chaque version. */
+function OrdreDeFoi({ children }: { children: React.ReactNode }) {
+  return (
+    <p data-ordre-de-foi className="text-sm text-muted-foreground">
+      {children}
+    </p>
   );
 }
