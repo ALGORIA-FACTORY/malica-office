@@ -2205,6 +2205,17 @@ export const fr = {
   "cab.notif.kind.piece.supprimee_par_le_proprietaire":
     "Le propriétaire du dossier a retiré une pièce.",
   "cab.notif.kind.facture.emise": "Une facture de la plateforme a été émise.",
+  "cab.notif.kind.facture.emise.cabinet": "La facture de vos abonnements est émise.",
+  "cab.notif.kind.facture.reglee.cabinet": "La facture de vos abonnements est réglée.",
+  "cab.notif.kind.paiement.recu.cabinet": "Votre paiement est reçu.",
+  "cab.notif.kind.releve.cabinet": "Votre relevé du mois est à régler.",
+  "cab.notif.kind.releve.bloque":
+    "Relevé impayé : vous ne pouvez plus attribuer de nouvel abonnement.",
+  "cab.notif.kind.releve.suspension_proche":
+    "Relevé impayé : les abonnements de vos clients seront bientôt suspendus.",
+  "cab.notif.kind.releve.suspendu":
+    "Relevé impayé : les abonnements de vos clients sont suspendus. Le paiement les rouvre.",
+  "cab.notif.kind.grille.changement": "Les tarifs de Malica Office vont changer.",
   "cab.file.demande.rappel": "Rappel demandé",
   "cab.file.demande.suppression": "Suppression demandée",
   "cab.file.doublon": "Doublon probable",
@@ -6338,6 +6349,7 @@ export const fr = {
   "notif.kind.abonnement.resiliation_annulee":
     "La résiliation est annulée : votre abonnement continue.",
   "notif.kind.abonnement.resilie": "Votre abonnement est résilié.",
+  "notif.kind.grille.changement": "Les tarifs de Malica Office vont changer.",
   "notif.kind.licence.rattachee": "Une société de plus est rattachée à votre abonnement.",
   "notif.kind.licence.suspendue_sans_societe":
     "Votre abonnement est suspendu : plus aucune société active n'y est rattachée.",

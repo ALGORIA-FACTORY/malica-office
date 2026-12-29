@@ -2133,6 +2133,16 @@ export const en: Dict = {
     "The owner of the file returned a document.",
   "cab.notif.kind.piece.supprimee_par_le_proprietaire": "The owner of the file removed a document.",
   "cab.notif.kind.facture.emise": "A platform invoice has been issued.",
+  "cab.notif.kind.facture.emise.cabinet": "The invoice for your subscriptions has been issued.",
+  "cab.notif.kind.facture.reglee.cabinet": "The invoice for your subscriptions is paid.",
+  "cab.notif.kind.paiement.recu.cabinet": "Your payment has been received.",
+  "cab.notif.kind.releve.cabinet": "Your statement for the month is due.",
+  "cab.notif.kind.releve.bloque": "Unpaid statement: you can no longer assign new subscriptions.",
+  "cab.notif.kind.releve.suspension_proche":
+    "Unpaid statement: your clients' subscriptions will be suspended soon.",
+  "cab.notif.kind.releve.suspendu":
+    "Unpaid statement: your clients' subscriptions are suspended. Payment reopens them.",
+  "cab.notif.kind.grille.changement": "Malica Office prices are about to change.",
   "cab.file.demande.rappel": "Recall requested",
   "cab.file.demande.suppression": "Deletion requested",
   "cab.file.doublon": "Probable duplicate",
@@ -6180,6 +6190,7 @@ export const en: Dict = {
   "notif.kind.abonnement.resiliation_annulee":
     "The cancellation is undone: your subscription continues.",
   "notif.kind.abonnement.resilie": "Your subscription is cancelled.",
+  "notif.kind.grille.changement": "Malica Office prices are about to change.",
   "notif.kind.licence.rattachee": "One more company is attached to your subscription.",
   "notif.kind.licence.suspendue_sans_societe":
     "Your subscription is suspended: no active company is attached to it any more.",
