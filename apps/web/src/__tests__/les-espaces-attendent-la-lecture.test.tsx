@@ -16,6 +16,14 @@ import { Route as Creation } from "@/routes/_authenticated/onboarding";
 import { Route as Espaces } from "@/routes/_authenticated/office";
 
 import {
+  readActiveOrgId,
+  writeActiveOrgId,
+  writeVueConsolidee,
+  readVueConsolidee,
+} from "@/lib/active-org";
+
+import {
+  comptabilite,
   laPanneSeDitEtSeRelit,
   lectureTombee,
   ouvrir,
@@ -43,6 +51,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   window.localStorage.clear();
+  window.sessionStorage.clear();
 });
 
 describe("« Vos espaces » quand les sociétés n'ont pas pu être lues", () => {
@@ -88,6 +97,78 @@ describe("« Vos espaces » d'un compte neuf", () => {
     const page = espaces();
     await lectureTombee("collab.invitationsPourMoi");
     expect(page.chemin()).toBe("/office");
+  });
+});
+
+describe("« Vos espaces » d'une personne de plusieurs comptabilités", () => {
+  beforeEach(() =>
+    serveur.repond({
+      "identity.listMyOrganizations": [
+        societe("alpha", "Alpha SARL"),
+        comptabilite("cab-1", "Comptabilité du Lac"),
+        comptabilite("cab-2", "Comptabilité de la Marsa"),
+      ],
+      "supervision.listClients": (id: string) =>
+        id === "cab-2" ? [{ tenantId: "beta", engagementStatus: "actif" }] : [],
+    }),
+  );
+
+  it("mène à celle qu'on touche, et compte ses dossiers à elle", async () => {
+    const page = espaces();
+    const carte = await screen.findByRole("link", { name: /Comptabilité de la Marsa/ });
+    await waitFor(() => expect(carte.textContent).toContain("1 dossier"));
+    fireEvent.click(carte);
+    await waitFor(() => expect(page.adresse()).toBe("/cabinet?societe=cab-2"));
+  });
+
+  it("dont les dossiers n'ont pas pu être lus ne dit pas « 0 dossier »", async () => {
+    serveur.tombe("supervision.listClients");
+    espaces();
+    await laPanneSeDitEtSeRelit("supervision.listClients");
+    expect(screen.queryByText(/0 dossier/)).toBeNull();
+  });
+});
+
+describe("rejoindre une société depuis « Vos espaces »", () => {
+  const INVITATION = {
+    id: "i-1",
+    kind: "pme",
+    role: "dirigeant",
+    cabinet: "Beta SUARL",
+    expiresAt: "2099-01-31T00:00:00Z",
+  };
+
+  it("ouvre celle qu'on vient de rejoindre, seule", async () => {
+    writeActiveOrgId("alpha");
+    writeVueConsolidee(true);
+    let rejointe = false;
+    serveur.repond({
+      "identity.listMyOrganizations": () => [
+        societe("alpha", "Alpha SARL"),
+        ...(rejointe ? [societe("beta", "Beta SUARL")] : []),
+      ],
+      "collab.invitationsPourMoi": () => (rejointe ? [] : [INVITATION]),
+      "auth.adresseConfirmee": true,
+      "capture.monEspaceHorsSociete": [],
+      "collab.repondreAInvitation": () => {
+        rejointe = true;
+        return { id: "i-1", tenantId: "beta", role: "dirigeant", rejoint: true };
+      },
+    });
+    const page = espaces();
+    fireEvent.click(
+      await screen.findByRole("button", { name: fr["portal.invitations.rejoindre"] }),
+    );
+    await waitFor(() => expect(page.chemin()).toBe("/pme"));
+    expect(readActiveOrgId()).toBe("beta");
+    expect(readVueConsolidee()).toBe(false);
+  });
+
+  it("dont les invitations n'ont pas pu être lues : l'écran le dit, et « Réessayer » les relit", async () => {
+    serveur.repond({ "auth.adresseConfirmee": true });
+    serveur.tombe("collab.invitationsPourMoi");
+    espaces();
+    await laPanneSeDitEtSeRelit("collab.invitationsPourMoi");
   });
 });
 

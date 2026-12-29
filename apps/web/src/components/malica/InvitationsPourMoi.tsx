@@ -13,8 +13,10 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { AdresseAConfirmer } from "@/components/malica/AdresseAConfirmer";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n";
+import { ouvrirLaSociete } from "@/lib/active-org";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { office } from "@/verticals/malica-office/composition";
 
@@ -26,7 +28,14 @@ const ROLES: Record<string, MessageKey> = {
   comptable: "pme.membres.role.comptable",
 };
 
-export function InvitationsPourMoi() {
+const OU = "components/malica/InvitationsPourMoi";
+
+export function InvitationsPourMoi({
+  ouvrir = ouvrirLaSociete,
+}: {
+  /** Ouvre la société qu'on vient de rejoindre ; dans l'espace société, par le choix de l'en-tête. */
+  ouvrir?: (tenantId: string) => void;
+}) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
   const [message, setMessage] = useState<string | null>(null);
@@ -57,6 +66,7 @@ export function InvitationsPourMoi() {
       cabinet: string;
       accepte: boolean;
       mandat: boolean;
+      kind: string | undefined;
     }) => {
       if (input.mandat && input.accepte && maComptabilite) {
         await office().identity.accepterInvitationDeLaSociete({
@@ -64,11 +74,12 @@ export function InvitationsPourMoi() {
           invitationId: input.id,
           cabinetTenantId: maComptabilite,
         });
-        return;
+        return null;
       }
-      await office().collab.repondreAInvitation(input.id, input.accepte);
+      const r = await office().collab.repondreAInvitation(input.id, input.accepte);
+      return r.rejoint && input.kind === "pme" ? r.tenantId : null;
     },
-    onSuccess: async (_r, input) => {
+    onSuccess: async (societeRejointe, input) => {
       setErreur(null);
       setMessage(
         input.accepte
@@ -77,16 +88,20 @@ export function InvitationsPourMoi() {
       );
       // Les organisations de la personne viennent de changer : tout se relit.
       await qc.invalidateQueries();
+      if (societeRejointe) ouvrir(societeRejointe);
     },
-    onError: (e: unknown) =>
-      setErreur(
-        texteDeLErreur(e, "components/malica/InvitationsPourMoi", t("portal.invitations.erreur")),
-      ),
+    onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("portal.invitations.erreur"))),
   });
 
   const liste = invitations.data ?? [];
   // Une adresse encore déclarée ne voit aucune invitation : on dit pourquoi.
-  if (liste.length === 0 && !message && !erreur) return <AdresseAConfirmer />;
+  if (liste.length === 0 && !message && !erreur)
+    return (
+      <>
+        <LectureEnEchec lectures={[invitations]} ou={OU} surface="societe" />
+        <AdresseAConfirmer />
+      </>
+    );
 
   const dateLisible = (iso: string) =>
     new Intl.DateTimeFormat(locale, { day: "2-digit", month: "long", year: "numeric" }).format(
@@ -142,6 +157,7 @@ export function InvitationsPourMoi() {
                     cabinet: i.cabinet,
                     accepte: true,
                     mandat: pourLaComptabilite(i),
+                    kind: i.kind,
                   })
                 }
                 className="border border-foreground bg-foreground px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-background disabled:opacity-40"
@@ -152,7 +168,13 @@ export function InvitationsPourMoi() {
                 type="button"
                 disabled={repondre.isPending}
                 onClick={() =>
-                  repondre.mutate({ id: i.id, cabinet: i.cabinet, accepte: false, mandat: false })
+                  repondre.mutate({
+                    id: i.id,
+                    cabinet: i.cabinet,
+                    accepte: false,
+                    mandat: false,
+                    kind: i.kind,
+                  })
                 }
                 className="border border-border px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] disabled:opacity-40"
               >
@@ -162,6 +184,12 @@ export function InvitationsPourMoi() {
           </li>
         ))}
       </ul>
+      {/* Sans ses comptabilités, « Rejoindre » reste grisé : on dit pourquoi, et on les relit. */}
+      <LectureEnEchec
+        lectures={liste.some(pourLaComptabilite) ? [invitations, mesOrgs] : [invitations]}
+        ou={OU}
+        surface="societe"
+      />
       {message ? <p className="mt-2 text-[12.5px] text-signal-ok">{message}</p> : null}
       {erreur ? (
         <p role="alert" className="mt-2 text-[12.5px] text-signal-stop">

@@ -29,10 +29,11 @@ import { useState } from "react";
 import { ChampDuTelephone, type SaisieDuTelephone } from "@/components/malica/champ-du-telephone";
 import { ChampDuMatricule } from "@/components/malica/champ-du-matricule";
 import { CadreArrivee, ListeDesEtapes } from "@/components/malica/cadre-arrivee";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { SeDeconnecter } from "@/components/malica/se-deconnecter";
 import { useArriveeVue } from "@/hooks/use-arrivee-vue";
 import { useI18n } from "@/i18n";
-import { writeActiveOrgId } from "@/lib/active-org";
+import { ouvrirLaSociete } from "@/lib/active-org";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { nomPourSaluer } from "@/lib/nom-de-la-personne";
 import { nomDuPays } from "@/lib/nom-du-pays";
@@ -74,6 +75,9 @@ export const Route = createFileRoute("/_authenticated/onboarding")({
   component: Onboarding,
 });
 
+/** L'écran, pour le journal des pannes. */
+const OU = "routes/_authenticated/onboarding";
+
 function Onboarding() {
   const navigate = useNavigate();
   const { accueil } = Route.useSearch();
@@ -89,11 +93,20 @@ function Onboarding() {
     ? null
     : accueil
       ? "bienvenue"
-      : orgs.isSuccess && orgs.data.length === 0
+      : orgs.data?.length === 0
         ? "reprise"
         : null;
 
   if (!accueil && orgs.isPending) return <CadreArrivee>{null}</CadreArrivee>;
+  // Sans la liste, rien ne dit si c'est un compte neuf : le formulaire ne s'ouvre pas à sa place.
+  if (!accueil && orgs.data === undefined)
+    return (
+      <CadreArrivee>
+        <LectureEnEchec lectures={[orgs]} ou={OU} surface="societe" />
+        <span className="arv-espace" />
+        <SeDeconnecter className="arv-bouton" data-genre="second" />
+      </CadreArrivee>
+    );
   if (intro === "bienvenue")
     return <Bienvenue via={accueil!} onContinuer={() => setIntroPassee(true)} />;
   if (intro === "reprise") return <Reprise onReprendre={() => setIntroPassee(true)} />;
@@ -287,7 +300,7 @@ function VotreSociete({ retour }: { retour: () => void }) {
       if (kind === "pme") {
         // La société créée est celle de l'en-tête ; elle a été confirmée ici, l'ancienne
         // vérification n'a plus lieu d'être : on passe à l'offre.
-        writeActiveOrgId(tenantId);
+        ouvrirLaSociete(tenantId);
         arrivee.marquerVue();
         await navigate({ to: "/pme/suite", search: { etape: "forfait" } });
       } else {
@@ -295,7 +308,7 @@ function VotreSociete({ retour }: { retour: () => void }) {
         await navigate({ to: suite ?? "/office" });
       }
     } catch (err) {
-      setError(texteDeLErreur(err, "routes/_authenticated/onboarding", t("onboarding.error")));
+      setError(texteDeLErreur(err, OU, t("onboarding.error")));
     } finally {
       setPending(false);
     }
@@ -373,7 +386,8 @@ function VotreSociete({ retour }: { retour: () => void }) {
          * une seule option ne demande rien ; on la dit, en une pastille. Plusieurs juridictions :
          * le menu revient.
          */}
-        {juridictions.data?.length === 1 ? (
+        <LectureEnEchec lectures={[juridictions]} ou={OU} surface="societe" />
+        {juridictions.isError && !juridictions.data ? null : juridictions.data?.length === 1 ? (
           <span className="arv-puce" data-juridiction-unique>
             {t("arrivee.societe.juridiction", {
               pays: nomDuPays(juridictions.data[0]!.jurisdiction, locale),

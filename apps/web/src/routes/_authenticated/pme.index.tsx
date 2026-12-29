@@ -570,7 +570,7 @@ function PmeHome() {
          * installé ne repasse plus par « Choisissez votre espace », et
          * l'invitation de sa deuxième société restait introuvable.
          */}
-        <InvitationsPourMoi />
+        <InvitationsPourMoi ouvrir={pme.afficherSociete} />
         <PastilleAEnvoyer />
       </div>
 
@@ -1340,7 +1340,7 @@ function AccueilDesSocietes() {
   return (
     <div data-ecran="accueil" className="-mx-4 -my-5 flex min-h-0 flex-1 flex-col">
       <div className="px-5 pt-3">
-        <InvitationsPourMoi />
+        <InvitationsPourMoi ouvrir={pme.afficherSociete} />
         <PastilleAEnvoyer />
       </div>
       <div className="pad">
