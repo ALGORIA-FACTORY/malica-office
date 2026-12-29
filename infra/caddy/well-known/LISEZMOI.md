@@ -14,6 +14,13 @@ App signing (relevé du 22/12/2026) : clé de signature classique, clé
 post-quantique, ancienne clé du 8/09/2026, clé d'importation. Le fichier n'a
 aucun domaine : la cible web est implicitement le domaine qui le sert.
 
+`relation_extensions` porte les règles dynamiques qu'Android 15 et plus relit
+de lui-même : les pages qui n'existent que sur le web restent au navigateur,
+même pour une application déjà installée. L'ordre compte (la première règle
+qui convient décide) et la dernière ligne, `{ "/": "*" }`, est obligatoire :
+sans elle, plus aucun lien n'ouvrirait l'app. La liste vient de
+`apps/web/src/capabilities/liens-de-l-app.ts` ; une épreuve les compare.
+
 Servi tel quel par Caddy (`/.well-known/assetlinks.json`, `application/json`,
 sans redirection), voir `../Caddyfile`. Valider avec
 https://developers.google.com/digital-asset-links/tools/generator.

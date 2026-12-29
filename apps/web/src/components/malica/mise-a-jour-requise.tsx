@@ -4,9 +4,14 @@
  * Il se rend à la place de toute l'application, et HORS du fournisseur de
  * traductions, comme la frontière d'erreur : il porte ses phrases lui-même.
  * Rien à réessayer, rien à contourner — le contrat a changé, et la coque
- * doit suivre. Le bouton demande la mise à jour ; tant qu'elle n'est pas là,
- * recharger ne change rien, et l'écran le dit.
+ * doit suivre. Dans l'application, le bouton prend la mise à jour en vol si elle
+ * atteint la version exigée, et ouvre sinon la fiche de Google Play ; dans un
+ * navigateur, il recharge la page, qui vient toujours à jour.
  */
+import { useRef, useState } from "react";
+
+import { coque, estNatif } from "@/capabilities/coque";
+import { MISE_A_JOUR_EN_VOL } from "@/lib/telemetrie";
 import { useEtatTransport } from "@/lib/transport/etat";
 
 const MOTS = {
@@ -16,18 +21,21 @@ const MOTS = {
       "Cette version de l'application ne peut plus parler au service. Mettez-la à jour pour continuer.",
     version: (v: string) => `Version minimale : ${v}`,
     bouton: "Mettre à jour",
+    enCours: "Téléchargement… Touchez de nouveau pour ouvrir Google Play.",
   },
   en: {
     titre: "An update is required.",
     corps: "This version of the app can no longer talk to the service. Update it to continue.",
     version: (v: string) => `Minimum version: ${v}`,
     bouton: "Update",
+    enCours: "Downloading… Tap again to open Google Play.",
   },
   ar: {
     titre: "يلزم تحديث التطبيق.",
     corps: "لم يعد هذا الإصدار من التطبيق قادرًا على التواصل مع الخدمة. حدّثه للمتابعة.",
     version: (v: string) => `الإصدار الأدنى: ${v}`,
     bouton: "تحديث",
+    enCours: "جارٍ التنزيل… اضغط مرة أخرى لفتح Google Play.",
   },
 } as const;
 
@@ -43,6 +51,26 @@ function langueRangee(): keyof typeof MOTS {
 
 function MiseAJourRequise({ versionMinimale }: { versionMinimale: string | null }) {
   const mots = MOTS[langueRangee()];
+  const [enVol, setEnVol] = useState(false);
+  /** Le magasin est ouvert : un téléchargement qui échoue ensuite n'y ramène pas. */
+  const auMagasin = useRef(false);
+
+  const ouvrirLeMagasin = async () => {
+    auMagasin.current = true;
+    // Ni magasin ni navigateur sur l'appareil : recharger vaut mieux qu'un bouton mort.
+    await coque()
+      .misesAJour.ouvrirLeMagasin()
+      .catch(() => window.location.reload());
+  };
+  const mettreAJour = async () => {
+    if (enVol || !estNatif() || !MISE_A_JOUR_EN_VOL) return ouvrirLeMagasin();
+    auMagasin.current = false;
+    setEnVol(true);
+    const prise = await coque().misesAJour.prendreEnVol(versionMinimale);
+    setEnVol(false);
+    if (!prise && !auMagasin.current) await ouvrirLeMagasin();
+  };
+
   return (
     <div className="flex min-h-dvh items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
@@ -54,15 +82,17 @@ function MiseAJourRequise({ versionMinimale }: { versionMinimale: string | null 
         <div className="mt-6 flex justify-center">
           <button
             type="button"
-            // Le magasin, ou la mise à jour en vol, remplacera ce rechargement
-            // quand la coque existera. Recharger ne coûte rien et vaut mieux
-            // qu'un bouton mort.
-            onClick={() => window.location.reload()}
+            onClick={() => void mettreAJour()}
             className="inline-flex items-center justify-center bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
           >
             {mots.bouton}
           </button>
         </div>
+        {enVol ? (
+          <p role="status" className="mt-3 text-xs text-muted-foreground">
+            {mots.enCours}
+          </p>
+        ) : null}
       </div>
     </div>
   );

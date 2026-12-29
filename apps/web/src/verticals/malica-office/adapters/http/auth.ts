@@ -70,7 +70,11 @@ interface SessionOuverte {
 
 async function retenir(reponse: Response): Promise<Compte> {
   const session = (await reponse.json()) as SessionOuverte;
-  await transport().retenirLaSession(session.jeton, session.jetonRafraichissement);
+  await transport().retenirLaSession(
+    session.jeton,
+    session.jetonRafraichissement,
+    session.utilisateur,
+  );
   if (session.jetonAppareil) {
     await appareilsConnus()?.retenir(session.utilisateur.email, session.jetonAppareil);
   }

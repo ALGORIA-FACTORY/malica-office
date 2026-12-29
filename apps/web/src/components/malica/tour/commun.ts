@@ -30,7 +30,7 @@ export const GRILLE_DES_CARTES = "grid grid-cols-[minmax(0,1fr)] gap-6";
 export const TITRE = "text-[15px] font-semibold";
 export const TEXTE = "text-[13px] leading-[1.5] text-muted-foreground";
 export const SECONDAIRE =
-  "h-[34px] border border-border px-3 text-[12.5px] font-medium disabled:opacity-40";
+  "h-[34px] doigt:min-h-9 border border-border px-3 text-[12.5px] font-medium disabled:opacity-40";
 export const ALERTE = "text-[12.5px] text-signal-warn";
 export const BOUTON =
   "h-[38px] bg-foreground px-4 text-[13px] font-medium text-background disabled:opacity-40";

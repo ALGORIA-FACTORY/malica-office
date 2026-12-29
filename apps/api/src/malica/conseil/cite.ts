@@ -191,6 +191,13 @@ export function motsDeRecherche(question: string): string[] {
     "متى",
     "هي",
     "هو",
+    "كم",
+    "توجد",
+    "يوجد",
+    "هناك",
+    "تونس",
+    "التونسي",
+    "التونسية",
   ]);
   const vus = new Set<string>();
   const mots: string[] = [];

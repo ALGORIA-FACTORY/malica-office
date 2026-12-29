@@ -15,6 +15,8 @@
  */
 import type { NextFunction, Request, Response } from "express";
 
+import { versionInferieure } from "@malica/socle/version";
+
 import { lireJeton, sessionEnVigueur, type JetonLu } from "./auth.ts";
 
 /** Ce que le client a dit de lui. */
@@ -84,18 +86,6 @@ export function lireClient(entete: string | undefined): Client | null {
   const m = /^([a-z][a-z0-9-]{0,39})\/(\d+(?:\.\d+){0,3})(?:\+[\w.-]{0,80})?$/i.exec(entete.trim());
   if (!m) return null;
   return { nom: m[1]!.toLowerCase(), version: m[2]! };
-}
-
-/** Vrai si `a` est strictement antérieure à `b`, composante par composante. */
-export function versionInferieure(a: string, b: string): boolean {
-  const pa = a.split(".").map(Number);
-  const pb = b.split(".").map(Number);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
-    const x = pa[i] ?? 0;
-    const y = pb[i] ?? 0;
-    if (x !== y) return x < y;
-  }
-  return false;
 }
 
 /** Une coque est-elle trop ancienne pour le contrat servi ? */

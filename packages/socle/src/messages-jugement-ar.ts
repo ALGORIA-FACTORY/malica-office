@@ -194,7 +194,7 @@ export const arJugement: MessagesDuJugement = {
   "jugement.champ.lignes": "أسطر الأداء على القيمة المضافة",
   "jugement.champ.totaux": "المجاميع",
   "jugement.r.non_lue": "لم تُقرأ هذه الوثيقة بعد.",
-  "jugement.r.hors_pack": "لا حزمة قواعد سارية في {date}، يجب التثبت من تاريخ الوثيقة",
+  "jugement.r.hors_pack": "لا قواعد جبائية سارية في {date}، يجب التثبت من تاريخ الوثيقة",
   "jugement.r.verdict": "الوثيقة «{verdict}»",
   "jugement.r.devise_a_confirmer": "عملة الوثيقة للتأكيد",
   "jugement.r.devise_non_decidee": "عملة الوثيقة غير محسومة",
@@ -233,10 +233,10 @@ export const arJugement: MessagesDuJugement = {
   "jugement.pivot.FISCAL_CHARGE_MISMATCH":
     "المعلوم «{charge_code}» مختلف عن الجدول المعمول به: المقروء {actual}، المنتظر {expected}",
   "jugement.pivot.LOW_CONFIDENCE": "درجة الثقة في القراءة {confidence}، أقل من الحدّ {threshold}",
-  "jugement.pivot.MISSING_ACCOUNT_MAPPING": "لا حساب في حزمة القواعد للمعلوم «{charge_code}»",
+  "jugement.pivot.MISSING_ACCOUNT_MAPPING": "لا حساب في القواعد السارية للمعلوم «{charge_code}»",
   "jugement.pivot.ROUNDING_WITHIN_TOLERANCE": "فارق تقريب {gap}",
   "jugement.pivot.CURRENCY_UNSUPPORTED": "عملة غير مدعومة",
   "jugement.pivot.RESIDUAL_UNEXPLAINED":
     "باقٍ غير مفسَّر {residual} بين المجموع المطبوع والمبلغ دون الأداء + الأداء",
-  "jugement.pivot.RESIDUAL_MATCHED_PACK_CHARGE": "باقٍ يساوي معلومًا من حزمة القواعد",
+  "jugement.pivot.RESIDUAL_MATCHED_PACK_CHARGE": "باقٍ يساوي معلومًا تنصّ عليه القواعد السارية",
 };

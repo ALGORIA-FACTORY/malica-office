@@ -38,6 +38,7 @@ import {
   FOCUS,
   MotifDuGeste,
   PanneauLateral,
+  PASTILLE,
   PastilleDEtat,
 } from "./ui";
 
@@ -139,7 +140,12 @@ export function FicheDeLaPme({ pme, fermer }: { pme: PmeDeLaTour; fermer: () => 
       <div className="flex flex-wrap items-center gap-2">
         <PastilleDEtat etat={etatDeLaPme(pme)} />
         {auQuota(pme) ? (
-          <span className="inline-flex h-6 items-center bg-etat-warn/10 px-2 text-[11.5px] font-medium text-etat-warn">
+          <span
+            className={cn(
+              "inline-flex h-6 items-center px-2 text-[11.5px] font-medium",
+              PASTILLE.warn,
+            )}
+          >
             {t("tour.filtre.au_quota")}
           </span>
         ) : null}

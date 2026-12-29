@@ -1,3 +1,6 @@
+/**
+ * L'export des échéances vers un agenda : dates sur la journée entière et caractères échappés selon iCalendar.
+ */
 import { describe, expect, it } from "vitest";
 
 import { calendrierIcs } from "../calendrier-ics";

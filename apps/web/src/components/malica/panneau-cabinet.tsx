@@ -321,7 +321,7 @@ export function PanneauCabinet() {
                   <Link
                     to={p.to}
                     {...(p.params ? { params: p.params } : {})}
-                    className="border border-foreground bg-foreground px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-background hover:bg-marigold hover:text-foreground"
+                    className="border border-foreground bg-foreground px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-background hover:bg-foreground/85"
                   >
                     {p.cta}
                   </Link>

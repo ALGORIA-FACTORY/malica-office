@@ -527,6 +527,16 @@
       "chemins": ["public.forfait_changer"]
     },
     {
+      "objet": "identity.activites_du_dossier",
+      "privilege": "INSERT",
+      "chemins": ["public.activite_du_dossier_relever"]
+    },
+    {
+      "objet": "identity.activites_du_dossier",
+      "privilege": "UPDATE",
+      "chemins": ["public.activite_du_dossier_relever"]
+    },
+    {
       "objet": "identity.api_keys",
       "privilege": "INSERT",
       "chemins": ["public.api_key_creer"]

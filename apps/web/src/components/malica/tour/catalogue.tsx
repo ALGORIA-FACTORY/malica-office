@@ -15,7 +15,7 @@ import { office } from "@/verticals/malica-office/composition";
 import type { ConfianceDeReference } from "@malica/socle/ports/repositories";
 
 import { ALERTE, CARTE, CHAMP, OU, SECONDAIRE, TEXTE, TITRE, dateLisible } from "./commun";
-import { Squelette, Vide } from "./ui";
+import { PASTILLE, Squelette, Vide } from "./ui";
 
 /** La taille d'une page du catalogue : une constante d'affichage. */
 const PAGE = 100;
@@ -27,9 +27,9 @@ const CONFIANCES = [
 
 /** Les couleurs de fonction : acquis, à confirmer, introuvable. */
 const TON: Record<ConfianceDeReference, string> = {
-  confirme: "text-etat-ok bg-etat-ok/10",
-  a_confirmer: "text-etat-warn bg-etat-warn/10",
-  non_trouve: "text-etat-stop bg-etat-stop/10",
+  confirme: PASTILLE.ok,
+  a_confirmer: PASTILLE.warn,
+  non_trouve: PASTILLE.stop,
 };
 
 export function LeCatalogueDeReferences() {

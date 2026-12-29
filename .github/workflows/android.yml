@@ -120,6 +120,11 @@ jobs:
       - name: Synchroniser le projet Android
         run: npm run coque:sync -w @malica/web
 
+      # Une application qui suit un canal signé porte la clé publique, et
+      # l'inverse : sinon elle ne recevrait plus aucune mise à jour en vol.
+      - name: La clé publique et le canal vont ensemble
+        run: node --experimental-strip-types outils/signature-en-vol.mjs coherence
+
       # Les écrans que le projet Gradle va embarquer sont ceux du dépôt (la
       # version affichée « Écrans x.y.z »), pas ceux d'un bundle resté en cache.
       - name: Les écrans embarqués sont ceux du dépôt

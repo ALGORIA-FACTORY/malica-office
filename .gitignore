@@ -10,6 +10,11 @@ outils/comptes-de-parcours.json
 # Les cibles de la coque : des adresses publiques, jamais une clé. Suivies.
 !apps/web/.env.coque-*
 
+# La clé qui signe les mises à jour en vol : créée et gardée hors du dépôt
+# (`.capgo_key_v2`, `.capgo_key_v2.pub`). La publique se recopie dans
+# apps/web/capacitor.config.ts.
+.capgo_key*
+
 # Dépendances et sorties de build
 # Le cache incrémental de TypeScript : une sortie de build, par machine. Deux
 # d'entre eux sont apparus non suivis le 18 octobre, au moment où plusieurs

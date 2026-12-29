@@ -264,7 +264,7 @@ function RepondreAuCabinet({
         <PasEncoreParti qui={qui} reessayer={() => envoyer.mutate()} enCours={envoyer.isPending} />
       ) : null}
       {erreur ? (
-        <p role="alert" className="text-[13px] text-signal-warn">
+        <p role="alert" className="text-[13px] text-signal-stop">
           {erreur}
         </p>
       ) : null}

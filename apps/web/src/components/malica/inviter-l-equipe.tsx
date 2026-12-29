@@ -47,7 +47,7 @@ export function InviterLEquipe({ fermer }: { fermer?: () => void }) {
 
   return (
     <form
-      className="cab-entre space-y-2 rounded-xl border border-[#c9e2d3] bg-[#f6fbf8] p-3"
+      className="cab-entre space-y-2 rounded-xl border border-border bg-secondary p-3"
       onSubmit={(e) => {
         e.preventDefault();
         if (email.trim() && !inviter.isPending) inviter.mutate();

@@ -235,7 +235,7 @@ export const frJugement = {
   "jugement.champ.totaux": "totaux",
   "jugement.r.non_lue": "Cette pièce n'a pas encore été lue.",
   "jugement.r.hors_pack":
-    "aucun pack n'est en vigueur au {date}, la date de la pièce est à vérifier",
+    "aucune règle fiscale n'est en vigueur au {date}, la date de la pièce est à vérifier",
   "jugement.r.verdict": "la pièce est « {verdict} »",
   "jugement.r.devise_a_confirmer": "la devise de la pièce est à confirmer",
   "jugement.r.devise_non_decidee": "la devise de la pièce n'est pas décidée",
@@ -284,12 +284,14 @@ export const frJugement = {
   "jugement.pivot.FISCAL_CHARGE_MISMATCH":
     "droit « {charge_code} » différent du barème applicable : lu {actual}, attendu {expected}",
   "jugement.pivot.LOW_CONFIDENCE": "Confiance d'extraction {confidence}, sous le seuil {threshold}",
-  "jugement.pivot.MISSING_ACCOUNT_MAPPING": "aucun compte au pack pour le droit « {charge_code} »",
+  "jugement.pivot.MISSING_ACCOUNT_MAPPING":
+    "aucun compte prévu dans les règles en vigueur pour le droit « {charge_code} »",
   "jugement.pivot.ROUNDING_WITHIN_TOLERANCE": "écart d'arrondi {gap}",
   "jugement.pivot.CURRENCY_UNSUPPORTED": "devise non prise en charge",
   "jugement.pivot.RESIDUAL_UNEXPLAINED":
     "résidu inexpliqué {residual} entre le TTC imprimé et HT + TVA",
-  "jugement.pivot.RESIDUAL_MATCHED_PACK_CHARGE": "résidu égal à un droit du pack",
+  "jugement.pivot.RESIDUAL_MATCHED_PACK_CHARGE":
+    "résidu égal à un droit prévu par les règles en vigueur",
 } as const;
 
 export type MessagesDuJugement = Record<keyof typeof frJugement, string>;

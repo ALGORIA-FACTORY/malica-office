@@ -17,6 +17,7 @@ import { coque, estNatif, versionClient } from "@/capabilities/coque";
 import { ecouterLInvitationAInstaller } from "@/capabilities/installation-pwa";
 import { useBoutonRetour } from "@/hooks/use-bouton-retour";
 import { COULEUR_DE_FOND, useApparence } from "@/components/malica/apparence";
+import { AvisDeLaCoque } from "@/components/malica/avis-de-la-coque";
 import { GardeDeVersion } from "@/components/malica/mise-a-jour-requise";
 import { VerrouDeLApp } from "@/components/malica/verrou-de-l-app";
 import { LienDEvitement } from "@/components/malica/lien-d-evitement";
@@ -440,6 +441,7 @@ function RootComponent() {
             <Outlet />
           </VerrouDeLApp>
         </GardeDeVersion>
+        <AvisDeLaCoque />
       </I18nProvider>
     </QueryClientProvider>
   );

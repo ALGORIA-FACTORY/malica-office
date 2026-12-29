@@ -46,7 +46,7 @@ export const Route = createFileRoute("/_authenticated/cabinet/conseil")({
       { property: "og:title", content: "Conseil — Malica Office" },
       {
         property: "og:description",
-        content: "Questions des clients à arbitrer, et réponses citées du corpus juridique.",
+        content: "Questions des clients à arbitrer, et réponses citées des textes en vigueur.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

@@ -1,5 +1,5 @@
 /**
- * Propositions du Socle — la validation en masse, par client.
+ * Propositions de Malica — la validation en masse, par client.
  *
  * Depuis « Malica sans blocage » (lot 5), le client ne confirme plus rien :
  * les pièces du lot sont celles que le cabinet a À TRAITER (reçues, vues,
@@ -76,12 +76,12 @@ export const Route = createFileRoute("/_authenticated/cabinet/propositions")({
       {
         name: "description",
         content:
-          "Les écritures comptabilisées sur les pièces lues, groupées par confiance et par client : validation d'un geste, ou réimputation gouvernée.",
+          "Les écritures comptabilisées sur les pièces lues, groupées par confiance et par client : validation d'un geste, ou réimputation encadrée.",
       },
-      { property: "og:title", content: "Propositions du Socle — Malica Office" },
+      { property: "og:title", content: "Propositions de Malica — Malica Office" },
       {
         property: "og:description",
-        content: "Validation en masse par client, écriture en masse, réimputation gouvernée.",
+        content: "Validation en masse par client, écriture en masse, réimputation encadrée.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -855,7 +855,7 @@ function GroupeClient({
           </div>
 
           <div className="space-y-3 border border-s-2 border-border border-s-marigold bg-background p-4">
-            <p className="text-[9.5px] font-semibold uppercase tracking-[0.18em] text-marigold">
+            <p className="text-[9.5px] font-semibold uppercase tracking-[0.18em] text-etat-warn">
               {t("cab.prop.force.titre")}
             </p>
             <p className="text-[12px] leading-[1.5] text-text-2">{t("cab.prop.force.doctrine")}</p>

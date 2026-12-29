@@ -109,9 +109,7 @@ export function SaisieDeCompte({
         {compte ? (
           <>
             {compte.libelle}
-            <span className="ms-2 uppercase tracking-wide opacity-70">
-              {originesLabels[compte.origine]}
-            </span>
+            <span className="ms-2 uppercase tracking-wide">{originesLabels[compte.origine]}</span>
             {compte.collectif ? (
               <span className="ms-2 uppercase tracking-wide text-signal-warn">
                 {collectifLabel}
