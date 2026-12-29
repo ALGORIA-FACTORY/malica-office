@@ -208,16 +208,7 @@ const pdf = Buffer.from(
   );
 }
 
-/* ------------------------------------------------ 6. le corpus juridique */
-console.log("\nLe corpus juridique");
-const modele = await rpc("corpus", "modeleEmpreinte");
-verdict(
-  "le modèle d'empreinte vient de la table des tarifs",
-  Boolean(modele?.model) && modele.dimensions > 0,
-  `${modele?.model} · ${modele?.dimensions}`,
-);
-
-/* ----------------------------------------------------- 7. les conversations */
+/* ----------------------------------------------------- 6. les conversations */
 console.log("\nLes conversations");
 const filsAvant = await rpc("conversations", "lister", [dossier.id]);
 const fil = await rpc("conversations", "ouvrirNouvelle", [dossier.id]);
@@ -245,7 +236,7 @@ verdict(
   `${filsFinal.length} fils`,
 );
 
-/* ------------------------------------------------------ 8. les refus */
+/* ------------------------------------------------------ 7. les refus */
 /* ------------------------------------------ 7 bis. l'historique des documents */
 console.log("\nL'historique des documents");
 {

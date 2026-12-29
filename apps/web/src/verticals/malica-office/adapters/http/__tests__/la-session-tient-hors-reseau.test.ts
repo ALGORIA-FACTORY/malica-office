@@ -95,7 +95,7 @@ describe("l'accès a expiré", () => {
     "%s : le jeton long reste, personne n'est déconnecté",
     async (_nom, panne) => {
       const t = monter(true, "long-1");
-      await t.retenirLaSession("acces-1", "long-1");
+      await t.retenirLaSession("acces-1", "long-1", COMPTE);
       reseau = (chemin) => (chemin === "/auth/rafraichir" ? panne() : json(401, {}));
       await expect(t.appeler("/rpc")).rejects.toBeInstanceOf(ErreurReseau);
       expect(await coffre.lire()).toBe("long-1");
@@ -123,11 +123,56 @@ describe("l'accès a expiré", () => {
 });
 
 describe("à l'ouverture de l'application", () => {
-  it.each(PASSAGERES)("%s : c'est le réseau qui manque, pas la session", async (_nom, panne) => {
-    monter(true, "long-1");
-    reseau = panne;
+  it.each(PASSAGERES)(
+    "%s, aucun compte gardé : c'est le réseau qui manque, pas la session",
+    async (_nom, panne) => {
+      monter(true, "long-1");
+      reseau = panne;
+      await expect(creerAuthHttp().session()).rejects.toMatchObject({ motif: "reseau" });
+      expect(await coffre.lire()).toBe("long-1");
+    },
+  );
+
+  it.each(PASSAGERES)(
+    "%s : le compte de la dernière session ouvre l'application, et la session tient",
+    async (_nom, panne) => {
+      const serveur = serveurQuiTourne("long-1", { proposeLeSuivant: true });
+      const enLigne = monter(true, "long-1");
+      reseau = (_chemin, init) => serveur.tourner(init);
+      await enLigne.reprendreLaSession();
+
+      // L'application est tuée puis relancée sans réseau : seul le coffre reste.
+      const garde = coffre;
+      const t = monter(true, null);
+      await coffre.ecrire((await garde.lire())!);
+      await coffre.ecrireCompte((await garde.lireCompte())!);
+      reseau = panne;
+      expect(await creerAuthHttp().session()).toEqual(COMPTE);
+      // Rien n'est ouvert pour autant : aucun jeton, et un appel dit que le réseau manque.
+      expect(t.porteUnJeton()).toBe(false);
+      reseau = (chemin) => (chemin === "/auth/rafraichir" ? panne() : json(401, {}));
+      await expect(t.appeler("/rpc")).rejects.toBeInstanceOf(ErreurReseau);
+      expect(fins).toBe(0);
+
+      // Le réseau revient : le premier appel redemande le jeton et passe.
+      reseau = (chemin, init) =>
+        chemin === "/auth/rafraichir"
+          ? serveur.tourner(init)
+          : new Headers(init.headers).get("Authorization")
+            ? json(200, {})
+            : json(401, {});
+      expect((await t.appeler("/rpc")).status).toBe(200);
+    },
+  );
+
+  it("la session fermée ici ne se rouvre pas hors réseau", async () => {
+    const t = monter(true, null);
+    await t.retenirLaSession("acces-1", "long-1", COMPTE);
+    expect(await coffre.lireCompte()).toEqual(COMPTE);
+    reseau = () => new TypeError("x");
+    await creerAuthHttp().deconnexion();
+    expect(await coffre.lireCompte()).toBeNull();
     await expect(creerAuthHttp().session()).rejects.toMatchObject({ motif: "reseau" });
-    expect(await coffre.lire()).toBe("long-1");
   });
 
   it("un jeton long refusé : plus de session, et le coffre se vide", async () => {
@@ -232,7 +277,7 @@ describe("se déconnecter", () => {
 
     it("en ligne, la session d'accès qui se ferme est dite au serveur, une fois", async () => {
       const t = monter(true, "long-A");
-      await t.retenirLaSession("acces-A", "long-A");
+      await t.retenirLaSession("acces-A", "long-A", COMPTE);
       reseau = () => new Response(null, { status: 204 });
       await creerAuthHttp().deconnexion();
       await souffler();
@@ -243,11 +288,11 @@ describe("se déconnecter", () => {
 
     it("la reprise ne porte ni le jeton ni le cookie du compte suivant", async () => {
       const t = monter(true, "long-A");
-      await t.retenirLaSession("acces-A", "long-A");
+      await t.retenirLaSession("acces-A", "long-A", COMPTE);
       reseau = () => new TypeError("x");
       await creerAuthHttp().deconnexion();
       await souffler();
-      await t.retenirLaSession("acces-B", "long-B");
+      await t.retenirLaSession("acces-B", "long-B", AUTRE);
 
       appels = [];
       reseau = () => new Response(null, { status: 204 });
@@ -263,7 +308,7 @@ describe("se déconnecter", () => {
       const t = monter(true, null);
       reseau = () => new TypeError("x");
       for (const jeton of ["long-A", "long-B"]) {
-        await t.retenirLaSession(`acces-${jeton}`, jeton);
+        await t.retenirLaSession(`acces-${jeton}`, jeton, COMPTE);
         await creerAuthHttp().deconnexion();
       }
       await souffler();
@@ -299,7 +344,7 @@ describe("se déconnecter", () => {
 
     it("la réponse tardive d'un compte ne touche pas à la session du suivant", async () => {
       const t = monter(true, "long-A");
-      await t.retenirLaSession("acces-A", "long-A");
+      await t.retenirLaSession("acces-A", "long-A", COMPTE);
       let repondre!: (r: Response) => void;
       reseau = (chemin) =>
         chemin === "/rpc"
@@ -308,7 +353,7 @@ describe("se déconnecter", () => {
       const geste = t.appeler("/rpc", { method: "POST" });
       await vi.waitFor(() => expect(repondre).toBeTypeOf("function"));
       await creerAuthHttp().deconnexion();
-      await t.retenirLaSession("acces-B", "long-B");
+      await t.retenirLaSession("acces-B", "long-B", AUTRE);
       await souffler();
 
       appels = [];

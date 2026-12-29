@@ -4,6 +4,10 @@
  * navigateur. Le chemin est déjà filtré par la coque (`liens-de-l-app.ts`) :
  * jamais une autre origine.
  *
+ * Une page qui n'existe que sur le web (paiement, abonnement) se dit par un
+ * avis, et rien d'autre : l'application ne navigue pas et n'ouvre pas le
+ * navigateur, qui la rappellerait elle-même pour ce domaine.
+ *
  * On navigue, on ne recharge jamais : recharger relance l'écoute des liens, et
  * le lien qui a ouvert l'application se rejouait sans fin.
  */
@@ -11,13 +15,15 @@ import { useLocation, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
 import { coque } from "@/capabilities/coque";
+import { donnerLAvis } from "@/lib/avis-de-la-coque";
 
 export function useLienDApp(): void {
   const router = useRouter();
   useEffect(
     () =>
-      coque().entrees.surLien((chemin) => {
-        if (chemin !== router.history.location.href) router.history.push(chemin);
+      coque().entrees.surLien((recu) => {
+        if (recu.genre === "web") donnerLAvis({ genre: "lien_du_web" });
+        else if (recu.chemin !== router.history.location.href) router.history.push(recu.chemin);
       }),
     [router],
   );

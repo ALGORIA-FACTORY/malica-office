@@ -8,6 +8,8 @@
  * dans le dictionnaire français (`messages-fr`). Ces textes disent aussi ce que le
  * contrôle ne prouve pas : les contrôles affichés ne valent pas validation fiscale.
  */
+import type { FormesArabes } from "./messages-langues.ts";
+
 export const frBibliotheque = {
   "cab.retenue.irBase": "Assiette de la retenue IR",
   "cab.retenue.qualify": "Traitement du règlement",
@@ -245,3 +247,7 @@ export const frBibliotheque = {
 } as const;
 
 export type MessagesDeLaBibliotheque = Record<keyof typeof frBibliotheque, string>;
+
+/** Les mêmes clés en arabe, et les formes de nombre en plus. */
+export type MessagesArabesDeLaBibliotheque = MessagesDeLaBibliotheque &
+  FormesArabes<keyof typeof frBibliotheque>;

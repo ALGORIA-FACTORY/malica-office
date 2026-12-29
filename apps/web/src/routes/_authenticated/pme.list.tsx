@@ -63,12 +63,12 @@ export const Route = createFileRoute("/_authenticated/pme/list")({
     meta: [
       {
         name: "description",
-        content: "Ce que Malica a lu et classé, par dossier, par siège et par mois.",
+        content: "Ce que Malica a lu et classé, par dossier, par utilisateur et par mois.",
       },
       { property: "og:title", content: "Bibliothèque — Malica Office" },
       {
         property: "og:description",
-        content: "Ce que Malica a lu et classé, par dossier, par siège et par mois.",
+        content: "Ce que Malica a lu et classé, par dossier, par utilisateur et par mois.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

@@ -96,11 +96,11 @@ function libelleClasse(t: (cle: MessageKey) => string, classe: string): string {
   return libelle === cle ? classe : libelle;
 }
 
-/** La couleur de l'origine : l'encre pour la norme, l'information pour Malica, l'or pour le cabinet. */
+/** La couleur de l'origine : le gris pour la norme, l'information pour Malica, l'encre pour le cabinet (l'or ne tient pas 7:1 : il reste en filet). */
 const TON_ORIGINE: Record<Origine, string> = {
   officiel: "text-muted-foreground",
   extension: "text-signal-info",
-  cabinet: "text-marigold",
+  cabinet: "text-foreground",
 };
 
 const CHIP =
@@ -325,7 +325,7 @@ function PlanDuCabinet({
               className={cn(CHIP, origine === f.cle ? CHIP_ACTIF : CHIP_REPOS)}
             >
               {f.label}
-              <span className="num font-normal opacity-70">{f.count}</span>
+              <span className="num font-normal">{f.count}</span>
             </button>
           ))}
         </div>
@@ -347,7 +347,7 @@ function PlanDuCabinet({
               className={cn(CHIP, classe === c ? CHIP_ACTIF : CHIP_REPOS)}
             >
               {libelleClasse(t, c)}
-              <span className="num font-normal opacity-70">{parClasse[c] ?? 0}</span>
+              <span className="num font-normal">{parClasse[c] ?? 0}</span>
             </button>
           ))}
         </div>
@@ -409,7 +409,7 @@ function PlanDuCabinet({
                       data-col="code"
                       className={cn(
                         "num whitespace-nowrap px-3 py-2 align-top text-[13px] font-medium",
-                        duCabinet && !c.ferme && "border-s-2 border-s-marigold text-marigold",
+                        duCabinet && !c.ferme && "border-s-2 border-s-marigold text-foreground",
                       )}
                     >
                       {c.code}
@@ -819,6 +819,7 @@ function Roles({
                 {enEdition === r.code ? (
                   <select
                     autoFocus
+                    aria-label={`${t("plan.col.compte")} · ${r.libelle}`}
                     defaultValue={r.compte ?? ""}
                     onChange={(e) =>
                       e.target.value && relier.mutate({ roleCode: r.code, compte: e.target.value })

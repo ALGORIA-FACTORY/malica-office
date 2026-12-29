@@ -182,9 +182,9 @@ function Traductions({
          *
          * `Intl.PluralRules` connaît ces règles pour chaque langue. Quand une
          * variable `count` est présente, on cherche la variante `clé#forme` ;
-         * on retombe sur `clé#other`, puis sur la clé nue. Cette chaîne compte :
-         * une langue à qui il manque une forme reçoit un pluriel correct au
-         * lieu de la parenthèse.
+         * on retombe sur `clé#other`, puis sur la clé nue. L'arabe porte ses
+         * formes (`DictArabe` les exige) ; seul zéro s'y dit le plus souvent par
+         * la forme générale, et c'est elle que le repli rend.
          */
         const n = vars?.["count"];
         if (typeof n === "number") {

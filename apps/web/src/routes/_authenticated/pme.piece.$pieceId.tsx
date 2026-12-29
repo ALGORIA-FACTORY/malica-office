@@ -3454,7 +3454,7 @@ function PieceScreen() {
              * sur la pièce où l'on est revenu (revue de #286).
              */}
             {pme.captureError ? (
-              <p role="alert" className="mt-3 text-[13px] leading-snug text-signal-warn">
+              <p role="alert" className="mt-3 text-[13px] leading-snug text-signal-stop">
                 {pme.captureError}
               </p>
             ) : null}

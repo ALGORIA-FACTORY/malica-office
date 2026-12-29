@@ -1,3 +1,6 @@
+/**
+ * Le classeur Excel exporté : les montants y sont des nombres, et aucun texte de pièce n'y devient formule.
+ */
 import { unzipSync, strFromU8 } from "fflate";
 import { describe, expect, it } from "vitest";
 

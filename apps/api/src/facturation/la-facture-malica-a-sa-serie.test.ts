@@ -449,7 +449,7 @@ describe("la facture de Malica Office", { skip: !ADMIN }, () => {
       }>("select * from notif.reserver_courriels(1000000, interval '10 minutes')");
       const c = file.find((x) => x.code === "facture.reglee.pme" && x.email.includes(p.titulaire));
       assert.ok(c, "la file rend le courriel de la facture");
-      assert.equal(c.action_route, "/pme/reglages?page=abonnement");
+      assert.equal(c.action_route, "/pme/abonnement");
       const message = courrielDeNotification({
         locale: c.locale,
         code: c.code,
@@ -467,7 +467,7 @@ describe("la facture de Malica Office", { skip: !ADMIN }, () => {
       assert.ok(message.sujet.includes(f.numero), message.sujet);
       assert.ok(message.html.includes(f.numero));
       assert.ok(!message.html.includes("{{") && !message.texte.includes("{{"));
-      assert.ok(message.html.includes("/pme/reglages?page=abonnement"));
+      assert.ok(message.html.includes("/pme/abonnement"));
     });
   });
 

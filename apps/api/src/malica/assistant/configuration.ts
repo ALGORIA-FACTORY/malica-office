@@ -10,6 +10,8 @@
  * silencieux sur une consigne écrite en TypeScript.
  */
 
+import type { MotDeNombre } from "@malica/socle/montant-en-lettres";
+
 import type { TarifDeModele } from "../conseil/cite.ts";
 import type { RegleDeLaGarde } from "./garde.ts";
 
@@ -75,6 +77,8 @@ export interface ConfigurationDeLAssistant {
    * ou incomplet — l'outil n'est alors pas offert au modèle.
    */
   web: { outil: string; recherchesMax: number } | null;
+  /** Les mots de nombre des packs (« sept », « سبعة ») : un nombre dit en lettres se calcule aussi. */
+  nombresEnLettres: MotDeNombre[];
 }
 
 const EFFORTS: readonly Effort[] = ["low", "medium", "high"];
@@ -119,6 +123,9 @@ export function lireConfigurationAssistant(brut: unknown): ConfigurationDeLAssis
       : []
     ).filter((u): u is string => typeof u === "string" && u.trim() !== ""),
     web: lireLeWeb((c as { web?: unknown }).web),
+    nombresEnLettres: Array.isArray((c as { nombres_en_lettres?: unknown }).nombres_en_lettres)
+      ? (c as { nombres_en_lettres: MotDeNombre[] }).nombres_en_lettres
+      : [],
   };
 }
 
