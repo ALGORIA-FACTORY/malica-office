@@ -155,27 +155,86 @@ comment on function app.sens_du_compte_de_tiers(uuid, text) is
   'facture_achat pour un compte de fournisseur, facture_vente pour un compte de client, null sinon : '
   'lu sur les contreparties du référentiel, aucun numéro écrit ici (R4).';
 
+-- `app.est_un_avoir` et `app.facture_de_l_avoir` jugent la pièce que l'appelant lit. Le lettrage suit
+-- une écriture, sans personne derrière : leur règle passe dans une fonction interne, qu'elles
+-- appellent sous leur propre garde. Une seule règle, deux entrées.
+create function app.la_piece_retranche(p_piece uuid)
+returns boolean
+language sql
+stable security definer
+set search_path to ''
+as $function$
+  select exists (select 1 from capture.avoirs_rattaches r
+                  where r.piece_id in (select app.versions_de_la_piece(p_piece)))
+      or exists (select 1 from capture.pieces p
+                   join ref.document_types t on t.code = p.document_kind
+                  where p.id = app.version_courante(p_piece) and t.signe < 0)
+      or exists (select 1
+                   from (select a.controles from capture.analyses a
+                          where a.piece_id = app.version_courante(p_piece)
+                          order by a.created_at desc limit 1) j
+                  cross join lateral jsonb_array_elements(j.controles) c
+                  where c ->> 'code' = 'nature_piece' and c -> 'preuves' ->> 'avoir' = 'true')
+$function$;
+comment on function app.la_piece_retranche(uuid) is
+  'La règle de `app.est_un_avoir`, sans juger qui la lit : réservée aux fonctions de la base.';
+revoke all on function app.la_piece_retranche(uuid) from public, anon, authenticated;
+
+create or replace function app.est_un_avoir(p_piece uuid)
+returns boolean
+language sql
+stable security definer
+set search_path to ''
+as $function$
+  select app.piece_lisible(p_piece) and app.la_piece_retranche(p_piece)
+$function$;
+
+create function app.facture_que_l_avoir_corrige(p_avoir uuid)
+returns uuid
+language sql
+stable security definer
+set search_path to ''
+as $function$
+  select coalesce(
+    (select app.version_courante(r.facture_piece_id) from capture.avoirs_rattaches r
+      where r.piece_id in (select app.versions_de_la_piece(p_avoir))
+      order by r.decide_le desc, r.id desc limit 1),
+    (select x.autre
+       from (select app.version_courante(case when r.piece_id = b.id then r.piece_liee_id
+                                              else r.piece_id end) as autre,
+                    r.created_at, r.rang
+               from capture.rattachements r
+               join lateral (select v as id from app.versions_de_la_piece(p_avoir) v) b
+                 on b.id in (r.piece_id, r.piece_liee_id)
+              where r.fait = 'rattache') x
+       join capture.pieces o on o.id = x.autre and o.archivee_le is null
+        and o.document_kind in ('facture_achat', 'facture_vente')
+      where not app.la_piece_retranche(x.autre)
+        and (select d.fait from capture.dernier_fait_de_la_paire(p_avoir, x.autre) d) = 'rattache'
+      order by x.created_at, x.rang limit 1))
+$function$;
+comment on function app.facture_que_l_avoir_corrige(uuid) is
+  'La règle de `app.facture_de_l_avoir`, sans juger qui la lit : réservée aux fonctions de la base.';
+revoke all on function app.facture_que_l_avoir_corrige(uuid) from public, anon, authenticated;
+
+create or replace function app.facture_de_l_avoir(p_avoir uuid)
+returns uuid
+language sql
+stable security definer
+set search_path to ''
+as $function$
+  select app.facture_que_l_avoir_corrige(p_avoir) where app.piece_lisible(p_avoir)
+$function$;
+
 create function app.facture_du_dossier(p_piece uuid)
 returns uuid
 language sql
 stable security definer
 set search_path to ''
 as $function$
-  -- La facture dont cette pièce est l'avoir, sinon la pièce elle-même, dans sa version courante.
+  -- La facture que cet avoir corrige, sinon la pièce elle-même, dans sa version courante.
   select app.version_courante(coalesce(
-    (select r.facture_piece_id from capture.avoirs_rattaches r
-      where r.piece_id in (select app.versions_de_la_piece(p_piece))
-      order by r.decide_le desc, r.id desc limit 1),
-    (select f.id
-       from capture.pieces a
-       join ref.document_types t on t.code = a.document_kind and t.signe < 0
-       join capture.rattachements r on a.id in (r.piece_id, r.piece_liee_id) and r.fait = 'rattache'
-       join capture.pieces f
-         on f.id = app.version_courante(case when r.piece_id = a.id then r.piece_liee_id else r.piece_id end)
-        and f.document_kind in ('facture_achat', 'facture_vente') and f.archivee_le is null
-      where a.id = app.version_courante(p_piece)
-        and (select d.fait from capture.dernier_fait_de_la_paire(a.id, f.id) d) = 'rattache'
-      order by r.created_at, r.rang limit 1),
+    case when app.la_piece_retranche(p_piece) then app.facture_que_l_avoir_corrige(p_piece) end,
     p_piece))
 $function$;
 comment on function app.facture_du_dossier(uuid) is
@@ -367,16 +426,19 @@ language sql
 stable security definer
 set search_path to ''
 as $function$
-  -- Le client qu'une personne a nommé, sinon ce que la pièce dit de l'autre partie.
+  -- Le client nommé par une personne ou lu sur la vente ; l'émetteur d'un achat.
   select coalesce(case when p.document_kind = 'facture_vente' then null else f.matricule end,
                   lower(btrim(n.nom))),
          n.nom
     from capture.pieces p
    cross join lateral app.fournisseur_de_la_piece(p.id) f
    cross join lateral (
-     select nullif(btrim(coalesce(
-              case when p.document_kind = 'facture_vente' then app.client_dit(p.id) end,
-              app.emetteur_avant(p.id))), '') as nom) n
+     -- L'émetteur d'une vente est la société elle-même : jamais son propre client.
+     select nullif(btrim(case when p.document_kind = 'facture_vente'
+              then coalesce(app.client_dit(p.id),
+                            (select cl.valeur from capture.champs_lus cl
+                              where cl.id = app.champ_client_lu(p.id)))
+              else app.emetteur_avant(p.id) end), '') as nom) n
    where p.id = p_piece
 $function$;
 comment on function app.tiers_de_la_piece(uuid) is

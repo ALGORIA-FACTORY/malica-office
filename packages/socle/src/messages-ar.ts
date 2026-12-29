@@ -1525,7 +1525,7 @@ export const ar: DictArabe = {
     "في البداية، الفارق بين البنك واليومية هو {montant}. اذكر السبب: تبقى هذه الجملة في الكشف.",
   "cab.etat.justification": "التفسير",
   "cab.tiers.fournisseurs": "الموردون",
-  "cab.tiers.clients": "العملاء",
+  "cab.tiers.clients": "الحرفاء",
   "cab.tiers.solde_du_compte": "رصيد الحساب {compte}",
   "cab.tiers.a_lettrer": "أسطر للمطابقة",
   "cab.tiers.lettrees": "أسطر مطابَقة",

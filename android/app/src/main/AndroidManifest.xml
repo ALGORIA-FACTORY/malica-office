@@ -92,6 +92,7 @@
                 <data android:pathPrefix="/cabinet/dossier" />
                 <data android:pathPrefix="/cabinet/echeances" />
                 <data android:pathPrefix="/cabinet/equipe" />
+                <data android:pathPrefix="/cabinet/etat-de-rapprochement" />
                 <data android:pathPrefix="/cabinet/export" />
                 <data android:pathPrefix="/cabinet/facture" />
                 <data android:pathPrefix="/cabinet/honoraires" />
@@ -113,6 +114,7 @@
                 <data android:pathPrefix="/cabinet/regles" />
                 <data android:pathPrefix="/cabinet/roles" />
                 <data android:pathPrefix="/cabinet/stocks" />
+                <data android:pathPrefix="/cabinet/tiers" />
             </intent-filter>
 
             <!--

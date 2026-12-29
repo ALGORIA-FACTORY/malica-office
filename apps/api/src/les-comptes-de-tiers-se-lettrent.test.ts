@@ -275,6 +275,52 @@ describe("les comptes de tiers se lettrent", { skip: !BASE_CONFIGUREE }, () => {
     assert.equal(new Set(rows.map((r) => r.code)).size, 2);
   });
 
+  it("une vente sans client nommé reste sans nom : la société n'est pas son propre client", async () => {
+    const piece = await s.deposer("amel", "entite");
+    await s.lire("amel", piece);
+    await s.admin.query(`update capture.pieces set document_kind = 'facture_vente' where id = $1`, [
+      piece,
+    ]);
+    const tiers = async () =>
+      (
+        await s.admin.query<{ cle: string | null; nom: string | null }>(
+          `select cle, nom from app.tiers_de_la_piece($1)`,
+          [piece],
+        )
+      ).rows[0]!;
+    // Sur une vente, l'émetteur dit est la société qui vend.
+    await s.admin.query(
+      `insert into capture.precisions (tenant_id, piece_id, champ, valeur, decided_by)
+       values ($1, $2, 'issuer', 'La Société', $3)`,
+      [s.pme, piece, s.gens.expert.id],
+    );
+    assert.deepEqual(await tiers(), { cle: null, nom: null });
+
+    await s.admin.query(
+      `insert into capture.precisions (tenant_id, piece_id, champ, valeur, decided_by)
+       values ($1, $2, 'client', 'Client Essai', $3)`,
+      [s.pme, piece, s.gens.expert.id],
+    );
+    assert.deepEqual(await tiers(), { cle: "client essai", nom: "Client Essai" });
+  });
+
+  it("les autres avoirs et les immobilisations se lettrent dans la famille de leur tiers", async () => {
+    const { rows } = await s.admin.query<{ role: string; sens: string | null }>(
+      `select b.role_code as role, app.sens_du_compte_de_tiers(b.pack_version_id, b.account_code) as sens
+         from ref.role_bindings b
+        where b.pack_version_id = $1
+          and b.role_code in ('FOURNISSEUR_AUTRES_AVOIRS', 'FOURNISSEUR_IMMOBILISATIONS_AUTRES_AVOIRS',
+                              'CLIENT_AUTRES_AVOIRS')
+        order by b.role_code`,
+      [s.pack],
+    );
+    assert.deepEqual(rows, [
+      { role: "CLIENT_AUTRES_AVOIRS", sens: "facture_vente" },
+      { role: "FOURNISSEUR_AUTRES_AVOIRS", sens: "facture_achat" },
+      { role: "FOURNISSEUR_IMMOBILISATIONS_AUTRES_AVOIRS", sens: "facture_achat" },
+    ]);
+  });
+
   it("ce qu'une personne a délettré ne se relettre pas tout seul", async () => {
     const f = await facture("90.000");
     const r = await regler(f.piece, "90.000");
