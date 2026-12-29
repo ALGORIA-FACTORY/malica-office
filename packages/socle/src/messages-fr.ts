@@ -73,6 +73,10 @@ export const fr = {
     "Trop d'essais. Par sécurité, l'accès est suspendu : réessayez dans {delai}.",
   "auth.error.tooMany.sansDelai":
     "Trop d'essais. Par sécurité, l'accès est suspendu : réessayez un peu plus tard.",
+  "refus.connexion.trop_d_essais":
+    "Trop d'essais. Réessayez dans {duree}, ou réinitialisez votre mot de passe.",
+  "refus.connexion.reinitialiser":
+    "Pour protéger ce compte, réinitialisez le mot de passe par courriel.",
   "auth.error.passwordTooShort": "Le mot de passe doit compter au moins {n} caractères.",
   "auth.password.remaining#one": "Encore {count} caractère.",
   "auth.password.remaining#other": "Encore {count} caractères.",

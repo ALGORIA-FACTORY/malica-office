@@ -73,6 +73,9 @@ export const en: Dict = {
     "Too many attempts. For your security, access is paused: try again in {delai}.",
   "auth.error.tooMany.sansDelai":
     "Too many attempts. For your security, access is paused: try again a little later.",
+  "refus.connexion.trop_d_essais":
+    "Too many attempts. Try again in {duree}, or reset your password.",
+  "refus.connexion.reinitialiser": "To protect this account, reset the password by email.",
   "auth.error.passwordTooShort": "The password must be at least {n} characters long.",
   "auth.password.remaining#one": "{count} more character.",
   "auth.password.remaining#other": "{count} more characters.",

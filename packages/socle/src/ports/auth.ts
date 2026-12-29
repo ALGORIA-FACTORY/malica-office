@@ -72,13 +72,17 @@ export type MotifEchecAuth =
    * Trop d'essais : la porte est fermée pour un temps (A-02). Ni une panne, ni
    * des identifiants faux — l'écran le dit, avec le délai quand il est connu.
    */
-  | "trop_d_essais";
+  | "trop_d_essais"
+  /** Trop de mots de passe faux sur ce compte : attendre, ou en choisir un nouveau. */
+  | "compte_ralenti"
+  /** Le mot de passe ne sert plus ici tant qu'il n'est pas réinitialisé par courriel. */
+  | "reinitialisation_requise";
 
 export class EchecAuth extends Error {
   // Champs déclarés puis affectés : Node décape les types sans compiler, et une
   // propriété de paramètre est la seule syntaxe qu'il ne sait pas effacer.
   readonly motif: MotifEchecAuth;
-  /** Pour `trop_d_essais` : les secondes à attendre, quand le serveur les dit. */
+  /** Pour `trop_d_essais` et `compte_ralenti` : les secondes à attendre, quand le serveur les dit. */
   readonly attenteSecondes: number | null;
   constructor(motif: MotifEchecAuth, message: string, attenteSecondes: number | null = null) {
     super(message);

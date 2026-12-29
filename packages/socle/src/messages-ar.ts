@@ -71,6 +71,10 @@ export const ar: Dict = {
     "محاولات كثيرة. حمايةً لحسابك، الدخول متوقف مؤقتًا: أعد المحاولة بعد {delai}.",
   "auth.error.tooMany.sansDelai":
     "محاولات كثيرة. حمايةً لحسابك، الدخول متوقف مؤقتًا: أعد المحاولة بعد قليل.",
+  "refus.connexion.trop_d_essais":
+    "محاولات كثيرة. أعيدوا المحاولة بعد {duree} أو أعيدوا تعيين كلمة المرور.",
+  "refus.connexion.reinitialiser":
+    "لحماية هذا الحساب، أعيدوا تعيين كلمة المرور عبر البريد الإلكتروني.",
   "auth.error.passwordTooShort": "يجب أن تتكون كلمة السر من {n} حرفًا على الأقل.",
   "auth.password.remaining#one": "بقي حرف واحد.",
   "auth.password.remaining#other": "الأحرف المتبقية: {count}.",
