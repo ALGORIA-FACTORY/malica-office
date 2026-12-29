@@ -19,6 +19,7 @@ import {
   type FactureOuverte,
 } from "@malica/socle/engines/banque/reglement-de-ligne";
 import type {
+  BankAccount,
   BankBookLine,
   BankStatementLine,
   EcritureDeLigne,
@@ -728,5 +729,40 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
         (e: unknown) => /refus\./.test(String(e)),
       );
     assert.deepEqual(refuses, { "999999": true, [rows[0]!.code]: true });
+  });
+
+  it("le numéro d'un compte bancaire se corrige tant que rien n'y est inscrit, puis ne change plus", async () => {
+    const { rows } = await s.admin.query<{ code: string }>(
+      `select account_code as code from public.plan_comptable_v
+        where tenant_id is null and account_code like $1 || '%' and account_code <> $1
+        order by account_code desc limit 2`,
+      [compte.accountCode],
+    );
+    const [premier, juste] = [rows[0]!.code, rows[1]!.code];
+    const id = (await s.fait("expert", "banque.createAccount", {
+      tenantId: s.pme,
+      entityId: null,
+      label: "Banque mal numérotée",
+      devise: "TND",
+      accountCode: premier,
+    })) as string;
+    const corriger = (accountCode: string) =>
+      s.fait("expert", "banque.corrigerLeCompte", { compteId: id, accountCode });
+    const numero = async () =>
+      ((await s.fait("expert", "banque.listAccounts", s.pme)) as BankAccount[]).find(
+        (c) => c.id === id,
+      )!.accountCode;
+
+    await assert.rejects(corriger("999999"), /refus\.banque\.compte_hors_tresorerie/u);
+    // Des lignes importées et pas encore traitées ne retiennent pas le numéro.
+    const l = await ligneDuReleve(id, "VIR BANQUE MAL NUMEROTEE", "-100.000");
+    await corriger(juste);
+    assert.equal(await numero(), juste);
+
+    const factureDuCompte = await factureInscrite();
+    const ouvertes = await ouvertesDe([factureDuCompte]);
+    await regler(l, repartirSurFactures("-100.000", ouvertes, 3)!.reglements);
+    await assert.rejects(corriger(premier), /refus\.banque\.compte_deja_utilise/u);
+    assert.equal(await numero(), juste);
   });
 });

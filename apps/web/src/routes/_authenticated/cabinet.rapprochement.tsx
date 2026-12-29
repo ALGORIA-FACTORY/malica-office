@@ -149,6 +149,67 @@ function EcritureRef({ book }: { book: BankBookLine }) {
   );
 }
 
+/** Le compte comptable du compte bancaire ouvert, et de quoi le corriger. */
+function CompteComptable({
+  code,
+  saisie,
+  onSaisie,
+  enCours,
+  onCorriger,
+}: {
+  code: string;
+  /** `null` : le numéro se lit, il ne se corrige pas. */
+  saisie: string | null;
+  onSaisie: (code: string | null) => void;
+  enCours: boolean;
+  onCorriger: () => void;
+}) {
+  const { t } = useI18n();
+  const bouton = (texte: string, onClick: () => void, inactif = false) => (
+    <button
+      type="button"
+      className="cb-bouton"
+      data-petit=""
+      disabled={enCours || inactif}
+      onClick={onClick}
+    >
+      {texte}
+    </button>
+  );
+  if (saisie === null)
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="cb-fen-note">
+          {t("cab.banque.newaccount.code")} <bdi className="num">{code}</bdi>
+        </span>
+        {bouton(t("cab.banque.compte.corriger"), () => onSaisie(code))}
+      </div>
+    );
+  return (
+    <div className="flex flex-col gap-2">
+      <label className="cb-champ-bloc">
+        {t("cab.banque.newaccount.code")}
+        <input
+          type="text"
+          inputMode="numeric"
+          autoComplete="off"
+          className="num"
+          value={saisie}
+          onChange={(e) => onSaisie(e.target.value)}
+        />
+      </label>
+      <div className="flex justify-end gap-2">
+        {bouton(t("common.cancel"), () => onSaisie(null))}
+        {bouton(
+          t("cab.banque.compte.corriger"),
+          onCorriger,
+          !saisie.trim() || saisie.trim() === code,
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** La valeur du choix « ouvrir un compte », dans la liste des comptes de l'import. */
 const NOUVEAU = "__nouveau";
 
@@ -247,6 +308,19 @@ function CabinetRapprochement() {
       setNouveauIban("");
       await qc.invalidateQueries({ queryKey: ["banque-comptes", client?.tenantId] });
       setCompteId(id);
+    },
+    onError: (e: unknown) => setError(enClair(e)),
+  });
+
+  /** Le compte comptable qu'on corrige, tant que rien n'a été passé depuis ce compte bancaire. */
+  const [codeCorrige, setCodeCorrige] = useState<string | null>(null);
+  const corrigerLeCompte = useMutation({
+    mutationFn: () =>
+      office().banque.corrigerLeCompte({ compteId: compte!.id, accountCode: codeCorrige!.trim() }),
+    onSuccess: async () => {
+      setError(null);
+      setCodeCorrige(null);
+      await qc.invalidateQueries({ queryKey: ["banque-comptes", client?.tenantId] });
     },
     onError: (e: unknown) => setError(enClair(e)),
   });
@@ -823,6 +897,7 @@ function CabinetRapprochement() {
                   onChange={(e) => {
                     if (e.target.value === NOUVEAU) return setOuvrirCompte(true);
                     setOuvrirCompte(false);
+                    setCodeCorrige(null);
                     setCompteId(e.target.value);
                   }}
                 >
@@ -884,6 +959,13 @@ function CabinetRapprochement() {
                 </>
               ) : (
                 <>
+                  <CompteComptable
+                    code={compte?.accountCode ?? ""}
+                    saisie={codeCorrige}
+                    onSaisie={setCodeCorrige}
+                    enCours={corrigerLeCompte.isPending}
+                    onCorriger={() => corrigerLeCompte.mutate()}
+                  />
                   <label className={champ}>
                     {t("cab.banque.lines")}
                     <textarea

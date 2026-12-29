@@ -280,6 +280,17 @@ export const banque = {
     return rows[0]!.id;
   },
 
+  /** Changer le compte comptable d'un compte bancaire dont rien n'a encore été inscrit. */
+  async corrigerLeCompte(
+    db: Requete,
+    input: { compteId: string; accountCode: string },
+  ): Promise<void> {
+    await db.query(`select public.banque_compte_corriger($1, $2)`, [
+      input.compteId,
+      input.accountCode,
+    ]);
+  },
+
   async lines(db: Requete, tenantId: string, compteId: string) {
     const { rows } = await db.query(
       `select id, compte_id, at, label, montant, reference, status

@@ -553,7 +553,12 @@ describe(
           "fr",
           JOUR_D_ESSAI,
         )) as Array<{ tresorerieAccount: string | null }>;
-        const tresorerie = moyens.find((m) => m.tresorerieAccount)!.tresorerieAccount!;
+        // Le compte de la banque sert à plusieurs moyens ; celui de la caisse, aux seules espèces.
+        const tresorerie = moyens.find(
+          (m) =>
+            m.tresorerieAccount &&
+            moyens.filter((x) => x.tresorerieAccount === m.tresorerieAccount).length > 1,
+        )!.tresorerieAccount!;
         const ouvrir = (label: string, i: string | null) =>
           rpc(dirigeant, "banque.createAccount", {
             tenantId: societe,
