@@ -3386,6 +3386,8 @@ export const fr = {
   "refus.societe.archivee":
     "Cette société est archivée : ses données se lisent, elles ne se modifient plus. Pour la réactiver, contactez le support de Malica.",
   "refus.dossier.a_son_dirigeant": "Ce dossier a déjà son dirigeant.",
+  "refus.avis.adresse": "L’adresse de ce téléphone est illisible. Réessayez.",
+  "refus.avis.session": "Votre session s’est renouvelée. Rouvrez Malica, puis activez les alertes.",
   "refus.invitation.adresse": "Cette adresse ne ressemble pas à une adresse e-mail.",
   "refus.invitation.deja_membre": "Cette personne fait déjà partie de cette organisation.",
   "refus.invitation.revocation": "Seule une invitation en attente se révoque.",
@@ -4238,6 +4240,18 @@ export const fr = {
   "pme.reglages.verrou.oui": "Empreinte ou code",
   "pme.reglages.verrou.note":
     "Malica Office se verrouille à l'ouverture et après deux minutes en arrière-plan. Votre empreinte, votre visage ou le code du téléphone le rouvrent.",
+  "pme.avis.reglage": "Alertes sur ce téléphone",
+  "pme.avis.reglage.note":
+    "Malica vous prévient quand une pièce, une réponse ou une échéance vous attend. L’alerte ne montre ni montant, ni nom de client. Rien ne sonne la nuit.",
+  "pme.avis.oui": "Activées",
+  "pme.avis.non": "Désactivées",
+  "pme.avis.coupe": "Les alertes de Malica sont coupées dans les réglages du téléphone.",
+  "pme.avis.coupe.geste": "Ouvrir les réglages du téléphone",
+  "pme.avis.carte.titre": "Être prévenu sur ce téléphone",
+  "pme.avis.carte.texte":
+    "Une pièce vous est retournée, votre comptabilité vous répond, une échéance approche : votre téléphone vous le dit. L’alerte ne montre ni montant, ni nom de client.",
+  "pme.avis.carte.activer": "Activer",
+  "pme.avis.carte.plusTard": "Plus tard",
   "verrou.titre": "Malica Office est verrouillé",
   "verrou.detail": "Confirmez que c'est bien vous.",
   "verrou.deverrouiller": "Déverrouiller",

@@ -32,6 +32,7 @@
     "@capacitor/keyboard": "^8.0.5",
     "@capacitor/network": "^8.0.1",
     "@capacitor/preferences": "^8.0.1",
+    "@capacitor/push-notifications": "^8.1.4",
     "@capacitor/splash-screen": "^8.0.2",
     "@capawesome/capacitor-app-review": "^8.1.0",
     "@capawesome/capacitor-app-shortcuts": "^8.0.3",

@@ -23,6 +23,7 @@ import {
   demarrerLeJournal,
   exigerLeFichierDAttente,
 } from "./observabilite/journal.ts";
+import { demarrerLesAvis } from "./relances/demarrer-les-avis.ts";
 import { demarrerLesRelances } from "./relances/demarrer.ts";
 import { racine } from "./stockage.ts";
 
@@ -61,6 +62,7 @@ faireLesPreparatifs();
 
 // Les relances d'impayé : rien ne part tant que la tour ne les a pas ouvertes.
 demarrerLesRelances();
+demarrerLesAvis();
 
 // La passe de nuit : rien ne se relit tant que la tour ne l'a pas ouverte.
 demarrerLaNuit();

@@ -3288,6 +3288,8 @@ export const en: Dict = {
   "refus.societe.archivee":
     "This company is archived: its data can be read but no longer changed. To reactivate it, contact Malica support.",
   "refus.dossier.a_son_dirigeant": "This file already has its manager.",
+  "refus.avis.adresse": "This phone's address cannot be read. Try again.",
+  "refus.avis.session": "Your session was renewed. Reopen Malica, then turn alerts on.",
   "refus.invitation.adresse": "This does not look like an e-mail address.",
   "refus.invitation.deja_membre": "This person is already a member of this organisation.",
   "refus.invitation.revocation": "Only a pending invitation can be revoked.",
@@ -4121,6 +4123,18 @@ export const en: Dict = {
   "pme.reglages.verrou.oui": "Fingerprint or PIN",
   "pme.reglages.verrou.note":
     "Malica Office locks when it opens and after two minutes in the background. Your fingerprint, face or phone PIN opens it again.",
+  "pme.avis.reglage": "Alerts on this phone",
+  "pme.avis.reglage.note":
+    "Malica tells you when a document, a reply or a deadline is waiting for you. The alert shows no amount and no client name. Nothing sounds at night.",
+  "pme.avis.oui": "On",
+  "pme.avis.non": "Off",
+  "pme.avis.coupe": "Malica alerts are turned off in the phone settings.",
+  "pme.avis.coupe.geste": "Open the phone settings",
+  "pme.avis.carte.titre": "Get alerts on this phone",
+  "pme.avis.carte.texte":
+    "A document is returned to you, your accountant replies, a deadline is near: your phone tells you. The alert shows no amount and no client name.",
+  "pme.avis.carte.activer": "Turn on",
+  "pme.avis.carte.plusTard": "Later",
   "verrou.titre": "Malica Office is locked",
   "verrou.detail": "Confirm it's you.",
   "verrou.deverrouiller": "Unlock",

@@ -294,6 +294,7 @@
     "ficheCourante",
     "formatDuMatricule",
     "formesDisponibles",
+    "inscrireMonAppareil",
     "invitationDeMaComptabilite",
     "invitationsDuDossier",
     "inviterContact",
@@ -321,6 +322,7 @@
     "regimesDisponibles",
     "reglerMesAlertes",
     "repondreAuMandat",
+    "retirerMonAppareil",
     "revoquerInvitation",
     "revoquerMandat",
     "verifierDossiers"

@@ -317,6 +317,13 @@ principal() {
           continue
         }
         ;;
+      # 29 décembre 2026 : le projet Google Cloud qui porte les avis du téléphone.
+      FIREBASE_PROJET)
+        [ -z "$valeur" ] || [[ "$valeur" =~ ^[a-z][a-z0-9-]{4,28}[a-z0-9]$ ]] || {
+          echo "KO : FIREBASE_PROJET n'est pas un identifiant de projet, ignoré" >&2
+          continue
+        }
+        ;;
       DOMAINE | DOMAINE_ALIAS)
         [ -z "$valeur" ] || [[ "$valeur" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || {
           echo "KO : $nom n'est pas un nom d'hôte, ignoré" >&2
