@@ -274,6 +274,35 @@ describe("un avantage accordé par la tour", { skip: !ADMIN }, () => {
         { avis: true, forfait_offert: true, fin: true },
         lu,
       );
+
+      // Des lectures offertes se disent aussi ; un aperçu, jamais ; et le motif reste à la tour.
+      const lectures = (essai: boolean) =>
+        accorder(
+          db,
+          s.operateur,
+          [pme.licence],
+          "lectures",
+          { nombre: 10, mois: e.du.slice(0, 7) },
+          essai,
+        );
+      const avantLectures = await avis();
+      await lectures(true);
+      assert.equal(await avis(), avantLectures, "l'aperçu n'annonce rien");
+      const [donnees] = await lectures(false);
+      assert.equal(donnees!.ok, true, donnees!.refus);
+      const { rows } = await db.query<{ canal: string; texte: string }>(
+        `select canal, coalesce(titre_rendu, donnees ->> 'titre') || ' ' ||
+                coalesce(corps_rendu, donnees ->> 'corps') || donnees::text as texte
+           from notif.envois
+          where destinataire = $1 and code in ('abonnement.offert', 'abonnement.lectures_offertes')
+          order by code, canal`,
+        [pme.titulaire],
+      );
+      assert.deepEqual(
+        rows.map((r) => r.canal),
+        ["app", "email", "app", "email"],
+      );
+      assert.ok(rows.every((r) => !r.texte.includes("{{") && !r.texte.includes("motif")));
     });
   });
 

@@ -60,6 +60,9 @@ describe("ce qu'une notification dit, et ce qu'elle demande", () => {
     "abonnement.resiliation_programmee",
     "abonnement.resiliation_annulee",
     "abonnement.resilie",
+    "abonnement.offert",
+    "abonnement.offre_offerte",
+    "abonnement.lectures_offertes",
   ])("%s a sa phrase, et la coque mobile ne montre que ce qui ne vend rien", (kind) => {
     expect(cleDuGenre(kind)).not.toBe("cab.notif.kind.autre");
     expect(seMontreIci(kind, false)).toBe(true);
