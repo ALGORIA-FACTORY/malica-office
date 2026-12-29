@@ -330,4 +330,17 @@ describe("le relevé collé ne perd aucune ligne", () => {
         attendues.find(([, label]) => label === p.label),
       );
   });
+
+  it("deux opérations identiques du même jour partent toutes les deux", async () => {
+    const commission = "2026-12-07;COMMISSION VIREMENT;-1,190";
+    const parties = await coller([commission, commission, "2026-12-08;AUTRE;5,000"].join("\n"));
+    expect(parties.map((p) => p.label)).toEqual([
+      "COMMISSION VIREMENT",
+      "COMMISSION VIREMENT",
+      "AUTRE",
+    ]);
+    // Une clé, si l'écran en forme une, n'est jamais celle d'une autre ligne.
+    const cles = parties.flatMap((p) => ("idempotencyKey" in p ? [p.idempotencyKey] : []));
+    expect(new Set(cles).size).toBe(cles.length);
+  });
 });
