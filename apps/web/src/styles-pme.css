@@ -396,6 +396,11 @@
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
 }
+/* Un lien qui en porte l'habit tient sa place comme un bouton. */
+[data-surface="pme"] .btn:where(a) {
+  display: flex; align-items: center; justify-content: center;
+  text-align: center; text-decoration: none;
+}
 [data-surface="pme"] .btn:active  { background: var(--acc2) }
 [data-surface="pme"] .btn[disabled]{ opacity: .4; cursor: default }
 [data-surface="pme"] .btn-sec {
