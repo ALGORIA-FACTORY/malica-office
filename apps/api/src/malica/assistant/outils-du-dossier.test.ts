@@ -1073,6 +1073,18 @@ describe("une comptabilité interroge le dossier d'un client", () => {
     assert.ok(!appels.some((a) => a.nom.startsWith("honoraires.")));
   });
 
+  it("les honoraires se lisent aussi par qui l'expert a chargé de facturer", async () => {
+    const { ctx } = contexte(
+      {
+        "acces.monAcces": { role: "essai", droits: ["honoraires.facturer"] },
+        "honoraires.notesOuvertes": false,
+      },
+      { kind: "cabinet" },
+    );
+    // Le droit passe : la réponse suivante vient des notes elles-mêmes, pas du rôle.
+    assert.match(await refus(ctx, "honoraires_de_la_comptabilite"), /ne sont pas ouvertes/);
+  });
+
   it("les outils d'une comptabilité ne sont offerts qu'à elle", () => {
     const noms = (l: ReadonlyArray<{ name: string }>) => new Set(l.map((d) => d.name));
     const siens = [...noms(DEFINITIONS_POUR_UNE_COMPTABILITE)].filter(
