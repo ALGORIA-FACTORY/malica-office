@@ -61,6 +61,7 @@
         "public.avoir_rattacher",
         "public.banque_compte_corriger",
         "public.banque_ecriture_inscrire",
+        "public.banque_ligne_classer",
         "public.cabinet_inviter",
         "public.cabinet_mise_en_route_terminer",
         "public.cabinet_obligation_definir",
