@@ -1066,7 +1066,7 @@ export const fr = {
   "cab.nature.memeNature": "La même nature pour les {count} lignes",
   "cab.nature.memeNature#other": "La même nature pour les {count} lignes",
   "cab.nature.motsDeLaSociete": "La société indique : « {texte} »",
-  "cab.nature.question": "Ce bien est-il gardé pour l’entreprise, revendu, ou est-ce un service ?",
+  "cab.nature.question": "Ce bien est-il gardé par la société, revendu, ou est-ce un service ?",
   "cab.nature.motif": "Pourquoi le passer en charge ?",
   "cab.nature.motif.aide": "Ce bien dépasse le seuil : la charge demande un motif écrit.",
   "cab.nature.motif.valider": "Passer en charge",

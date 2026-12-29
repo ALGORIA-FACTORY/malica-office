@@ -131,22 +131,12 @@ declare
 begin
   select x.valeur_brute::numeric as brute, x.valeur_residuelle::numeric as residuelle,
          x.duree_annees::integer as duree, x.coefficient::numeric as coefficient,
-         x.method = 'degressif' as degressif, x.mise_en_service, x.amorti_en_une_fois, x.amorti_en_une_fois, v.exposant::integer as exposant
+         x.method = 'degressif' as degressif, x.mise_en_service, x.amorti_en_une_fois, v.exposant::integer as exposant
     into a
     from immo.assets x
     join ref.devises v on v.code = x.devise
    where x.id = p_asset;
   if not found or p_au < a.mise_en_service then
-    return;
-  end if;
-
-  -- Un bien de faible valeur : tout, l'année de sa mise en service, sans prorata.
-  if a.amorti_en_une_fois then
-    exercice := extract(year from a.mise_en_service);
-    mois := 12;
-    dotation := a.brute - a.residuelle;
-    cumul := dotation;
-    return next;
     return;
   end if;
 

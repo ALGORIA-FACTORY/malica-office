@@ -210,7 +210,7 @@ export const frJugement = {
   "jugement.c.immo_illisibles":
     "Désignation illisible (texte perdu) : {n} articles dont la nature ne se vérifie pas.",
   "jugement.c.immo_a_trancher":
-    "La nature ne se devine pas : gardé pour l'entreprise, revendu ou service. À préciser dans « Nature de l'achat » ; aucun compte n'est proposé avant.",
+    "La nature ne se devine pas : gardé par la société, revendu ou service. À préciser dans « Nature de l'achat » ; aucun compte n'est proposé avant.",
   "jugement.c.immo_actif_ht":
     "Bien de faible valeur (au plus {seuil} HT) : {articles}. Il s'inscrit à l'actif et s'amortit à 100 % l'année d'utilisation.",
   "jugement.c.immo_charge_ht":

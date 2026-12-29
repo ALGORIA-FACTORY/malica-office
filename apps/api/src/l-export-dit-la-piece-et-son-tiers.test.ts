@@ -481,6 +481,7 @@ describe("l'export dit la pièce et son tiers", { skip: !BASE_CONFIGUREE }, () =
         versDevise: "TND",
         date: JOUR_D_ESSAI,
         taux: "3.3456",
+        tauxConfirme: "3.3456",
         unite: 1,
         source,
       });
