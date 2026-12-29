@@ -4320,12 +4320,15 @@
 [data-surface="comptabilite"] .cb-ecr-total > .num {
   padding-inline-end: 8px;
 }
+/* Ce qui manque se lit en entier : la pastille passe à la ligne au lieu de se couper. */
 [data-surface="comptabilite"] .cb-ecr-total .cb-etiq {
-  height: 28px;
+  height: auto;
+  min-height: 28px;
   max-width: 100%;
-  overflow: hidden;
-  padding-inline: 12px;
-  text-overflow: ellipsis;
+  padding: 4px 12px;
+  border-radius: 14px;
+  line-height: 1.35;
+  white-space: normal;
 }
 [data-surface="comptabilite"] .cb-ecr-pied {
   display: flex;
