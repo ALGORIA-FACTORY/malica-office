@@ -32,13 +32,9 @@ import {
   dateLisible,
   ltr,
   useRetour,
+  montantTape,
 } from "./commun";
-import {
-  fractionVersPourcent,
-  genreDeDefaut,
-  nombreDeDecimales,
-  pourcentVersFraction,
-} from "./fiscalite-lisible";
+import { fractionVersPourcent, genreDeDefaut, pourcentVersFraction } from "./fiscalite-lisible";
 
 const CLE_DU_RELEVE = ["tour-fiscalite"] as const;
 /** Un nombre de la base qui n'est pas du texte (« 1.000000 ») : lu en quantité ; un code reste un code. */
@@ -93,8 +89,7 @@ function fractionSaisie(texte: string): string | null | undefined {
 /** Ce que la saisie d'un timbre donne : la chaîne décimale (trois décimales au plus), `null` (vide) ou `undefined`. */
 function timbreSaisi(texte: string): string | null | undefined {
   if (texte.trim() === "") return null;
-  const lu = saisieDecimale(texte);
-  return lu === null || nombreDeDecimales(lu) > 3 ? undefined : lu;
+  return montantTape(texte, 3) ?? undefined;
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -233,7 +228,7 @@ export function LaFiscaliteEnVigueur() {
 export function PublierLaFiscalite() {
   const { t } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const releve = useReleve();
   const [date, setDate] = useState("");
   const [taux, setTaux] = useState("");
@@ -314,7 +309,7 @@ export function PublierLaFiscalite() {
         {t("tour.fiscalite.publier.valider")}
       </button>
       {retour ? (
-        <p className={TEXTE} aria-live="polite" data-fiscalite-retour>
+        <p className={classe} role={role} data-fiscalite-retour>
           {retour}
         </p>
       ) : null}
@@ -328,7 +323,7 @@ export function PublierLaFiscalite() {
 
 function CombleUnTrou(props: { plage: PlageFiscaleEnDefaut; onFait: () => void }) {
   const { t } = useI18n();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const [taux, setTaux] = useState("");
   const [timbre, setTimbre] = useState("");
   const [code, setCode] = useState("");
@@ -390,7 +385,7 @@ function CombleUnTrou(props: { plage: PlageFiscaleEnDefaut; onFait: () => void }
         {t("tour.fiscalite.combler.valider")}
       </button>
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}
@@ -401,7 +396,7 @@ function CombleUnTrou(props: { plage: PlageFiscaleEnDefaut; onFait: () => void }
 export function ControlerLaFiscalite() {
   const { t } = useI18n();
   const qc = useQueryClient();
-  const { setRetour, echec, retour } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const releve = useReleve();
   const d = releve.data;
   // La plage proposée : d'aujourd'hui à la prochaine échéance de la plateforme, telle que la base la dit.
@@ -450,7 +445,7 @@ export function ControlerLaFiscalite() {
         {t("tour.fiscalite.controle.lancer")}
       </button>
       {retour ? (
-        <p className={ALERTE} role="alert">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}

@@ -15,7 +15,7 @@ import type { EtatDeLAssistant, ReglageDeLAssistant } from "@malica/socle/ports/
 import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 
-import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
+import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour, montantTape } from "./commun";
 import { ENTIER, LaConsigne, LeReglageDesModeles, type Messages } from "./consigne-et-modeles";
 
 const MESSAGES: Messages<"tour.assistant"> = {
@@ -124,7 +124,7 @@ export function LeReglageDeLAssistant() {
 export function LePlafondDeLAssistant() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const etat = useQuery({ queryKey: ECRAN.cle, queryFn: ECRAN.lire });
   const enVigueur = etat.data?.plafond ?? null;
   const [plafond, setPlafond] = useState("");
@@ -137,9 +137,9 @@ export function LePlafondDeLAssistant() {
     setPeriode(enVigueur.periode);
   }, [enVigueur]);
 
-  const valide = /^\d+(\.\d{1,2})?$/.test(plafond.trim());
+  const lu = montantTape(plafond, 2);
   const regler = useMutation({
-    mutationFn: () => office().tour.reglerPlafondDeLAssistant(plafond.trim(), periode, motif),
+    mutationFn: () => office().tour.reglerPlafondDeLAssistant(lu ?? "", periode, motif),
     onSuccess: async () => {
       setRetour(t("tour.fait"));
       setMotif("");
@@ -192,7 +192,7 @@ export function LePlafondDeLAssistant() {
             <option value="jour">{t("tour.assistant.plafond.parJour")}</option>
           </select>
         </label>
-        {!valide ? <p className={ALERTE}>{t("tour.assistant.plafond.borne")}</p> : null}
+        {lu === null ? <p className={ALERTE}>{t("tour.assistant.plafond.borne")}</p> : null}
         <input
           value={motif}
           onChange={(e) => setMotif(e.target.value)}
@@ -203,14 +203,14 @@ export function LePlafondDeLAssistant() {
         <button
           type="button"
           className={BOUTON}
-          disabled={regler.isPending || motif.trim() === "" || !valide}
+          disabled={regler.isPending || motif.trim() === "" || lu === null}
           onClick={() => regler.mutate()}
         >
           {t("tour.enregistrer")}
         </button>
       </div>
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}
@@ -227,7 +227,7 @@ const CLE_RELECTURE = ["tour-assistant-relecture"];
 export function LaRelectureDeLAssistant() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const etat = useQuery({
     queryKey: CLE_RELECTURE,
     queryFn: () => office().tour.relectureDeLAssistant(),
@@ -325,7 +325,7 @@ export function LaRelectureDeLAssistant() {
         </button>
       </div>
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}

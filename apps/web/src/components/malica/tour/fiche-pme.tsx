@@ -214,6 +214,7 @@ function Gerer({ pme, licence }: { pme: PmeDeLaTour; licence: string }) {
   });
 
   const choisir = (g: Geste) => {
+    if (g !== geste) setMotif("");
     setGeste(g);
     setRetour(null);
   };

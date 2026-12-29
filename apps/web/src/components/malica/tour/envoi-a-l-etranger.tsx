@@ -184,7 +184,14 @@ export function LesEnvoisPropres() {
           if (prete) regler.mutate(organisation);
         }}
       >
-        <ChoisirUneOrganisation choisie={organisation} choisir={setOrganisation} />
+        <ChoisirUneOrganisation
+          choisie={organisation}
+          choisir={(o) => {
+            setOrganisation(o);
+            setMotif("");
+            setRetour(null);
+          }}
+        />
         {organisation ? (
           <>
             <ChoisirLeNiveau niveau={niveau} choisir={setNiveau} libelle={organisation.nom} />

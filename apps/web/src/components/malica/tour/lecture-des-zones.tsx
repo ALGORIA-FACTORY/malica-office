@@ -121,7 +121,7 @@ function UnMaillon({
 function BrancherUnFournisseur({ fournisseurs }: { fournisseurs: readonly FournisseurIa[] }) {
   const { t } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const [code, setCode] = useState("");
   const [protocole, setProtocole] = useState<FournisseurIa["protocole"]>("openai");
   const [url, setUrl] = useState("");
@@ -266,7 +266,7 @@ function BrancherUnFournisseur({ fournisseurs }: { fournisseurs: readonly Fourni
         </button>
       </div>
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}

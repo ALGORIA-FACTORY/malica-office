@@ -25,6 +25,7 @@ import {
   dateLisible,
   ltr,
   useRetour,
+  montantTape,
 } from "./commun";
 import { duree } from "./duree";
 import { Squelette, Tableau } from "./ui";
@@ -101,6 +102,8 @@ export function LaDepenseDuMois() {
 }
 
 const CLE = ["tour-plafonds-propres"] as const;
+/** Huit chiffres avant la virgule, au plus : ce que l'écran laisse partir. */
+const PLAFOND_LISIBLE = 1e8;
 
 export function LesPlafondsPropres() {
   const { t } = useI18n();
@@ -110,15 +113,15 @@ export function LesPlafondsPropres() {
   const [organisation, setOrganisation] = useState<OrganisationEmettrice | null>(null);
   const [plafond, setPlafond] = useState("");
   const [motif, setMotif] = useState("");
-  const propre = plafond.trim().replace(",", ".");
-  const valide = /^\d{1,8}(\.\d{1,2})?$/.test(propre) && Number(propre) > 0;
+  const propre = montantTape(plafond, 2);
+  const valide = propre !== null && Number(propre) > 0 && Number(propre) < PLAFOND_LISIBLE;
   const poser = (liste: PlafondPropre[]) => {
     qc.setQueryData(CLE, liste);
     setRetour(t("tour.fait"));
   };
   const regler = useGesteUnique({
     mutationFn: (o: OrganisationEmettrice) =>
-      office().tour.reglerPlafondPropre(o.organisation_id, propre, motif.trim()),
+      office().tour.reglerPlafondPropre(o.organisation_id, propre ?? "", motif.trim()),
     onSuccess: (liste) => {
       poser(liste);
       setOrganisation(null);
@@ -139,7 +142,15 @@ export function LesPlafondsPropres() {
           if (prete) regler.mutate(organisation);
         }}
       >
-        <ChoisirUneOrganisation choisie={organisation} choisir={setOrganisation} />
+        <ChoisirUneOrganisation
+          choisie={organisation}
+          choisir={(o) => {
+            setOrganisation(o);
+            setPlafond("");
+            setMotif("");
+            setRetour(null);
+          }}
+        />
         <label className="min-w-0 space-y-1 text-[12.5px]">
           <span>{t("tour.plafondPropre.plafond")}</span>
           <input

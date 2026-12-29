@@ -88,7 +88,7 @@ export function LaConsigne<R>({
 }) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const etat = useQuery({ queryKey: cle, queryFn: lire });
   const enVigueur = etat.data?.consignes[0] ?? null;
   const [texte, setTexte] = useState("");
@@ -157,7 +157,7 @@ export function LaConsigne<R>({
         </button>
       </div>
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}
@@ -194,7 +194,7 @@ export function LeReglageDesModeles<R extends ReglageLu, K extends string>({
 }) {
   const { t } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const etat = useQuery({ queryKey: cle, queryFn: lire });
   const [s, setS] = useState<Saisie<K> | null>(null);
   const [motif, setMotif] = useState("");
@@ -310,7 +310,7 @@ export function LeReglageDesModeles<R extends ReglageLu, K extends string>({
         </button>
       </div>
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}

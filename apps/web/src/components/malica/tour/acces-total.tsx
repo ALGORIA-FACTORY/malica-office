@@ -28,7 +28,7 @@ const CLE = ["tour-acces-total"] as const;
 export function LAccesTotal() {
   const { t } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const liste = useQuery({ queryKey: CLE, queryFn: () => office().tour.accesTotal() });
   const [email, setEmail] = useState("");
   const [motif, setMotif] = useState("");
@@ -92,7 +92,7 @@ export function LAccesTotal() {
         </div>
       </div>
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}
@@ -103,7 +103,7 @@ export function LAccesTotal() {
 function UnAcces({ acces }: { acces: AccesTotalEnVigueur }) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const [motif, setMotif] = useState("");
   const retirer = useMutation({
     mutationFn: () => office().tour.retirerAccesTotal(acces.user_id, motif),
@@ -149,7 +149,7 @@ function UnAcces({ acces }: { acces: AccesTotalEnVigueur }) {
         </button>
       </div>
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}

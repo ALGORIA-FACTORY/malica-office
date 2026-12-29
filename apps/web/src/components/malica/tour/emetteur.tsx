@@ -138,7 +138,7 @@ export function DesignerLEmetteur() {
         ) : null}
       </div>
       {retour ? (
-        <p className={classe} role={role} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}

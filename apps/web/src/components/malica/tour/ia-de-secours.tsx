@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 import type { EtatDesSecours, IaDeSecours } from "@malica/socle/ports/repositories";
 
-import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, ltr, useRetour } from "./commun";
+import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, ltr, useRetour, montantTape } from "./commun";
 import { Squelette } from "./ui";
 
 const CLE = ["tour-secours"] as const;
@@ -45,9 +45,9 @@ const saisieDe = (ia: IaDeSecours): Saisie => ({
   choix: ia.lecteur === "google" ? "" : `${ia.modele}|${ia.role}`,
   limite: String(ia.lecteur === "google" ? ia.pages_par_mois : ia.plafond),
 });
-const limiteNette = (s: Saisie) => s.limite.replace(/\s/gu, "").replace(",", ".");
+const limiteNette = (s: Saisie) => montantTape(s.limite, s.ia.lecteur === "google" ? 0 : 4) ?? "";
 const limiteValide = (s: Saisie) =>
-  (s.ia.lecteur === "google" ? /^\d{1,6}$/ : /^\d{1,8}(\.\d{1,4})?$/).test(limiteNette(s));
+  limiteNette(s) !== "" && Number(limiteNette(s)) < (s.ia.lecteur === "google" ? 1e6 : 1e8);
 
 export function LesIaDeSecours() {
   const { t } = useI18n();

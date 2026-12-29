@@ -8,8 +8,10 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { useI18n } from "@/i18n";
+import { libelleDOffre, useCatalogueDesOffres } from "@/hooks/use-offres";
+import { useI18n, type MessageKey } from "@/i18n";
 import { quantite } from "@/lib/lisible";
+import { roleDuCabinet, roleLisible } from "@/lib/role-lisible";
 import { office } from "@/verticals/malica-office/composition";
 import type { ClientVuParLeSupport, OrganisationEmettrice } from "@malica/socle/ports/repositories";
 
@@ -18,7 +20,7 @@ import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, dateLisible, useRetour } fr
 
 export function LeSupport() {
   const { t, locale } = useI18n();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const [choisie, setChoisie] = useState<OrganisationEmettrice | null>(null);
   const [motif, setMotif] = useState("");
   const [vue, setVue] = useState<ClientVuParLeSupport | null>(null);
@@ -30,6 +32,10 @@ export function LeSupport() {
     onError: echec,
   });
   const n = (v: number) => quantite(String(v), locale);
+  // Le nom de l'offre et celui du rôle, jamais leur code : une comptabilité a ses propres rôles.
+  const catalogue = useCatalogueDesOffres().data;
+  const roleDe = (code: string) =>
+    vue?.organisation.kind === "cabinet" ? roleDuCabinet(code, t) : roleLisible(code, t);
   const prete = choisie !== null && motif.trim() !== "" && !consulter.isPending;
 
   return (
@@ -41,6 +47,7 @@ export function LeSupport() {
         choisie={choisie}
         choisir={(o) => {
           setChoisie(o);
+          setMotif("");
           setVue(null);
           setRetour(null);
         }}
@@ -66,7 +73,7 @@ export function LeSupport() {
         </div>
       ) : null}
       {retour !== null ? (
-        <p role="alert" className="text-[12.5px] text-signal-stop">
+        <p role={role} className={classe}>
           {retour}
         </p>
       ) : null}
@@ -83,14 +90,14 @@ export function LeSupport() {
           <p className="text-muted-foreground">
             {vue.licence
               ? t("tour.support.licence", {
-                  offre: vue.licence.offre_code,
-                  statut: vue.licence.statut,
+                  offre: libelleDOffre(catalogue, vue.licence.offre_code),
+                  statut: t(`tour.licences.statut.${vue.licence.statut}` as MessageKey),
                 })
               : t("tour.support.sansLicence")}
           </p>
           <p className="text-muted-foreground">
             {Object.entries(vue.membres)
-              .map(([role, nb]) => `${role} ${n(nb)}`)
+              .map(([code, nb]) => `${roleDe(code)} ${n(nb)}`)
               .join(" · ") || t("tour.support.sansMembre")}
           </p>
           {vue.bibliotheque ? (

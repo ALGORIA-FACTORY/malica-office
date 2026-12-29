@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 import { Fleche } from "@/components/malica/fleche";
+import { useNomDeLaPeriode } from "@/hooks/use-nom-de-la-piece";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { dateEnChiffres } from "@/lib/lisible";
@@ -26,7 +27,8 @@ function nomDuJour(isodow: number, locale: string): string {
 export function LeCalendrierFiscal() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const nomDeLaPeriode = useNomDeLaPeriode();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const juridictions = useQuery({
     queryKey: ["ref-juridictions"],
     queryFn: () => office().referential.juridictions(),
@@ -96,14 +98,19 @@ export function LeCalendrierFiscal() {
 
   // Retirer se motive : une ligne ne s'efface pas, elle se clôt avec sa raison.
   const [motifRetrait, setMotifRetrait] = useState("");
+  const retire = async () => {
+    setRetour(null);
+    setMotifRetrait("");
+    await rafraichir();
+  };
   const retirerFerie = useMutation({
     mutationFn: (id: string) => office().tour.retirerJourFerie(id, motifRetrait.trim()),
-    onSuccess: rafraichir,
+    onSuccess: retire,
     onError: echec,
   });
   const retirerReport = useMutation({
     mutationFn: (id: string) => office().tour.retirerReportPublie(id, motifRetrait.trim()),
-    onSuccess: rafraichir,
+    onSuccess: retire,
     onError: echec,
   });
 
@@ -235,8 +242,9 @@ export function LeCalendrierFiscal() {
               {c.reports.map((r) => (
                 <li key={r.id} className="flex items-baseline justify-between gap-3 py-1.5">
                   <span className={TEXTE}>
-                    <b className="text-foreground">{r.libelle ?? r.code}</b> {r.periode} <Fleche />{" "}
-                    {dateEnChiffres(r.nouvelleDate, locale)} · {r.motif} · {r.source}
+                    <b className="text-foreground">{r.libelle ?? r.code}</b>{" "}
+                    {nomDeLaPeriode(r.periode)} <Fleche /> {dateEnChiffres(r.nouvelleDate, locale)}{" "}
+                    · {r.motif} · {r.source}
                   </span>
                   <button
                     type="button"
@@ -311,7 +319,7 @@ export function LeCalendrierFiscal() {
         </>
       ) : null}
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}
