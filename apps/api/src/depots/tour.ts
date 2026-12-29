@@ -43,6 +43,7 @@ import type {
   SeuilDeLecture,
   SocieteArchiveeDeLaTour,
 } from "@malica/socle/ports/repositories";
+import { saisieDecimale } from "@malica/socle/saisie-decimale";
 
 import type { Requete } from "../db.ts";
 import { secretsPoses } from "../paiement/prestataires.ts";
@@ -84,7 +85,11 @@ const Id = z.string().uuid();
 const Motif = z.string().trim().min(1);
 const Mois = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const Jour = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-const Montant = z.string().regex(/^\d{1,12}(\.\d{1,3})?$/);
+/** Un montant tapé (« 1 500,5 ») : la règle de saisie du Socle, puis ce que la porte admet. */
+const Montant = z
+  .string()
+  .transform((texte) => saisieDecimale(texte) ?? texte)
+  .pipe(z.string().regex(/^\d{1,12}(\.\d{1,3})?$/));
 /** Un taux de TVA : une fraction décimale de 0 à 1, six décimales au plus (`numeric(9,6)`). */
 const Taux = z.string().regex(/^(0(\.\d{1,6})?|1(\.0{1,6})?)$/);
 /** Un texte libre court (référence légale, motif) ; son vide est refusé par la porte, par une clé nommée. */
@@ -635,7 +640,7 @@ export const tour = {
   ) {
     const { rows } = await db.query<{ r: { facture_id: string; numero: string } }>(
       `select plateforme.virement_encaisser($1, $2::numeric, $3::date, $4) as r`,
-      [releveId, montant, le, reference],
+      [saisie(Id, releveId), saisie(Montant, montant), saisie(Jour, le), reference],
     );
     return rows[0]!.r;
   },
