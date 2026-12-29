@@ -438,55 +438,58 @@
   --cb-azs: #dce8f5;
 }
 /* La maquette, sombre : la comptabilité suit l'apparence choisie (Ink). */
-.dark .cabinet-workspace[data-surface="comptabilite"] {
-  color-scheme: dark;
-  --background: #0a0a0a;
-  --foreground: #fafafa;
-  --card: #161618;
-  --card-foreground: #fafafa;
-  --popover: #161618;
-  --popover-foreground: #fafafa;
-  --primary: #fafafa;
-  --primary-foreground: #0a0a0a;
-  --secondary: #222225;
-  --secondary-foreground: #fafafa;
-  --muted: #222225;
-  --muted-foreground: #b4b4b8;
-  --accent: #222225;
-  --accent-foreground: #fafafa;
-  --border: #2e2e32;
-  --input: #3a3a3f;
-  --ring: #8bd9a8;
-  --sidebar: #161618;
-  --text-2: #b4b4b8;
-  --line-strong: #3a3a3f;
-  --marigold: #ebcb6b;
-  --signal-ok: #8bd9a8;
-  --signal-warn: #ebcb6b;
-  --signal-stop: #f2a48e;
-  --signal-info: #a3c8ee;
-  --signal-soft: #3a2e0e;
-  --etat-ok: #8bd9a8;
-  --etat-warn: #ebcb6b;
-  --etat-stop: #f2a48e;
-  --etat-info: #a3c8ee;
-  --destructive: #f2a48e;
-  --cb-bg: #0a0a0a;
-  --cb-sf: #161618;
-  --cb-tx: #fafafa;
-  --cb-t2: #b4b4b8;
-  --cb-ln: rgb(255 255 255 / 12%);
-  --cb-acc: #8bd9a8;
-  --cb-on: #0a0a0a;
-  --cb-accs: #173524;
-  --cb-ok: #8bd9a8;
-  --cb-ko: #f2a48e;
-  --cb-on-ko: #0a0a0a;
-  --cb-kos: #3a1c14;
-  --cb-am: #ebcb6b;
-  --cb-ams: #3a2e0e;
-  --cb-az: #a3c8ee;
-  --cb-azs: #152a40;
+/* À l'écran seulement : le papier est clair, quelle que soit l'apparence choisie. */
+@media screen {
+  .dark .cabinet-workspace[data-surface="comptabilite"] {
+    color-scheme: dark;
+    --background: #0a0a0a;
+    --foreground: #fafafa;
+    --card: #161618;
+    --card-foreground: #fafafa;
+    --popover: #161618;
+    --popover-foreground: #fafafa;
+    --primary: #fafafa;
+    --primary-foreground: #0a0a0a;
+    --secondary: #222225;
+    --secondary-foreground: #fafafa;
+    --muted: #222225;
+    --muted-foreground: #b4b4b8;
+    --accent: #222225;
+    --accent-foreground: #fafafa;
+    --border: #2e2e32;
+    --input: #3a3a3f;
+    --ring: #8bd9a8;
+    --sidebar: #161618;
+    --text-2: #b4b4b8;
+    --line-strong: #3a3a3f;
+    --marigold: #ebcb6b;
+    --signal-ok: #8bd9a8;
+    --signal-warn: #ebcb6b;
+    --signal-stop: #f2a48e;
+    --signal-info: #a3c8ee;
+    --signal-soft: #3a2e0e;
+    --etat-ok: #8bd9a8;
+    --etat-warn: #ebcb6b;
+    --etat-stop: #f2a48e;
+    --etat-info: #a3c8ee;
+    --destructive: #f2a48e;
+    --cb-bg: #0a0a0a;
+    --cb-sf: #161618;
+    --cb-tx: #fafafa;
+    --cb-t2: #b4b4b8;
+    --cb-ln: rgb(255 255 255 / 12%);
+    --cb-acc: #8bd9a8;
+    --cb-on: #0a0a0a;
+    --cb-accs: #173524;
+    --cb-ok: #8bd9a8;
+    --cb-ko: #f2a48e;
+    --cb-on-ko: #0a0a0a;
+    --cb-kos: #3a1c14;
+    --cb-am: #ebcb6b;
+    --cb-ams: #3a2e0e;
+    --cb-az: #a3c8ee;
+    --cb-azs: #152a40;
+  }
 }
 .cabinet-workspace .cab-button-primary {
   background: #173f2b;
