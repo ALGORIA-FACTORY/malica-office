@@ -10,7 +10,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ lus: vi.fn(), importer: vi.fn() }));
+const api = vi.hoisted(() => ({ lus: vi.fn(), importer: vi.fn(), ouvrir: vi.fn() }));
 vi.mock("@/i18n", () => ({
   useI18n: () => ({
     t: (cle: string, v?: Record<string, unknown>) => (v ? `${cle} ${JSON.stringify(v)}` : cle),
@@ -23,7 +23,9 @@ vi.mock("@tanstack/react-router", () => ({
   ),
 }));
 vi.mock("@/verticals/malica-office/composition", () => ({
-  office: () => ({ banque: { relevesLus: api.lus, importerLeReleveLu: api.importer } }),
+  office: () => ({
+    banque: { relevesLus: api.lus, importerLeReleveLu: api.importer, createAccount: api.ouvrir },
+  }),
 }));
 
 import { RelevesLusDuDossier } from "../releves-lus-du-dossier";
@@ -72,12 +74,13 @@ const comptes = [
 
 const onImporte = vi.fn();
 const onFichier = vi.fn();
-const montrer = () =>
+const montrer = (lesComptes = comptes) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
       <RelevesLusDuDossier
         tenantId="t1"
-        comptes={comptes}
+        devise="TND"
+        comptes={lesComptes}
         onImporte={onImporte}
         onFichier={onFichier}
       />
@@ -87,6 +90,7 @@ const montrer = () =>
 beforeEach(() => {
   api.lus.mockReset().mockResolvedValue([ferme, ouvert]);
   api.importer.mockReset().mockResolvedValue({ added: 2, skipped: 0 });
+  api.ouvrir.mockReset().mockResolvedValue("c-neuf");
   onImporte.mockClear();
   onFichier.mockClear();
 });
@@ -118,6 +122,56 @@ describe("les relevés lus du dossier", () => {
     expect(screen.getByText("cab.banque.lus.compte.autre")).toBeTruthy();
     const bouton = screen.getByRole("button", { name: /cab\.banque\.lus\.importer/u });
     expect((bouton as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("un relevé sans compte ouvert nomme le compte bancaire à ouvrir", async () => {
+    api.lus.mockResolvedValue([
+      {
+        ...ferme,
+        rib: "99002000000098765432",
+        compteId: null,
+        compteAOuvrir: { code: "5321", libelle: "Comptes en dinars" },
+      },
+    ]);
+    montrer();
+    fireEvent.click((await screen.findAllByRole("button", { pressed: false }))[0]!);
+    expect(await screen.findByRole("combobox")).toBeTruthy();
+    const dit = [
+      document.body.textContent,
+      ...screen.queryAllByRole<HTMLInputElement>("textbox").map((x) => x.value),
+    ].join(" ");
+    expect(dit).toContain("5321");
+  });
+
+  it("sans aucun compte, importer ouvre le compte de la banque puis y dépose les lignes", async () => {
+    api.lus.mockResolvedValue([
+      {
+        ...ferme,
+        compteId: null,
+        compteAOuvrir: { code: "5321", libelle: "Comptes en dinars" },
+      },
+    ]);
+    montrer([]);
+    fireEvent.click((await screen.findAllByRole("button", { pressed: false }))[0]!);
+    fireEvent.click(await screen.findByRole("button", { name: /cab\.banque\.lus\.importer/u }));
+    await waitFor(() => expect(onImporte).toHaveBeenCalled());
+    expect(api.ouvrir.mock.calls).toEqual([
+      [
+        {
+          tenantId: "t1",
+          entityId: null,
+          label: `BANQUE FICTIVE ${RIB}`,
+          iban: RIB,
+          devise: "TND",
+          accountCode: "5321",
+        },
+      ],
+    ]);
+    expect(api.importer).toHaveBeenCalledWith({
+      tenantId: "t1",
+      pieceId: "p-ferme",
+      compteId: "c-neuf",
+    });
   });
 
   it("un relevé qui ne se ferme pas mène à sa lecture ou au fichier de la banque", async () => {

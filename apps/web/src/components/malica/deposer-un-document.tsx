@@ -28,7 +28,6 @@ import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import {
   MontantsDeLaDeclaration,
   PiecesDeLaDeclaration,
-  useMontantsDeTva,
 } from "@/components/malica/montants-de-tva";
 import { useDossiers } from "@/hooks/use-dossiers";
 import { useNomDeLaPeriode } from "@/hooks/use-nom-de-la-piece";
@@ -37,6 +36,7 @@ import { typesDeLaChemise, type Dossier } from "@/lib/dossiers";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
+import { useMontantsDeTva } from "@/hooks/use-montants-de-tva";
 
 const OU = "components/malica/deposer-un-document";
 const PDF = "application/pdf";

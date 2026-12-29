@@ -30,8 +30,8 @@ describe("la société facturée se fige", { skip: !ADMIN }, () => {
 
   it("une facture émise ne change pas quand la société modifie sa fiche", async () => {
     await aBlanc(async (db) => {
-      const d = await decor(db, "solo", "2026-11-01");
-      const facture = await laFactureDeBase(db, d, "2026-11-01");
+      const d = await decor(db, "solo", "2026-12-01");
+      const facture = await laFactureDeBase(db, d, "2026-12-01");
       const { rows: avant } = await db.query<{ name: string; legal_id: string; adresse: string }>(
         "select name, legal_id, adresse from identity.organizations where id = $1",
         [d.tenant],

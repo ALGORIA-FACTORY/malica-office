@@ -2383,7 +2383,7 @@ function PieceScreen() {
   // Avoirs rattachés et retenue imprimée déduits, comme la feuille des règlements.
   const { net: netMineur } = duDeLaPiece(ttcMineur, soldeDeLaPiece.data, deviseDuReglement);
   const resteMineur =
-    netMineur !== null && payeMineur !== null && !soldeDeLaPiece.isPending
+    netMineur !== null && payeMineur !== null && soldeDeLaPiece.isSuccess
       ? netMineur - payeMineur
       : null;
   const resteLisible =

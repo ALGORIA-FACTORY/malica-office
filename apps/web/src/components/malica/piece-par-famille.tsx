@@ -410,6 +410,13 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
           ) : rendu === null ? null : (
             <MotDuChamp etat={etatDeLaValeur(x.statut)} />
           )}
+          {x.manquantes ? (
+            <span className="rs">
+              {t(x.manquantes > 1 ? "pme.vue.lignes.manquantes" : "pme.vue.lignes.manquantes.une", {
+                n: x.manquantes,
+              })}
+            </span>
+          ) : null}
           {x.masquee ? <span className="rs">{t("pme.famille.masquee")}</span> : null}
         </span>
         <span

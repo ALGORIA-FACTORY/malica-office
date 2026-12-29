@@ -30,7 +30,14 @@ import {
   useCatalogueDesOffres,
 } from "@/hooks/use-offres";
 import { useI18n, type MessageKey } from "@/i18n";
-import { dateEnLettres, isoleEnLtr, montant, montantEtDevise, quantite } from "@/lib/lisible";
+import {
+  dateEnLettres,
+  isoleEnLtr,
+  jourOuInstant,
+  montant,
+  montantEtDevise,
+  quantite,
+} from "@/lib/lisible";
 import {
   compterLesFactures,
   estAPayer,
@@ -879,6 +886,7 @@ export function PayerALAnnee() {
             {t("pme.reglages.annuel.ttc", { ttc: aLEchelle(a.en_cours.ttc), devise: pme.currency })}
           </p>
         ) : null}
+        <FinDeLAnnee />
       </div>
     );
   }
@@ -944,6 +952,60 @@ export function PayerALAnnee() {
   );
 }
 
+/**
+ * La fin de l'année payée, dès le préavis réglé en base : le mois suit, à tel prix, ou l'année repart.
+ * « Repartir pour un an » enregistre un choix ; rien ne se débite avant le terme.
+ */
+function FinDeLAnnee() {
+  const catalogue = useCatalogueDesOffres().data;
+  const { t, locale } = useI18n();
+  const pme = usePme();
+  const aLEchelle = usePrix();
+  const invalider = useRelireLAbonnement();
+  const terme = useQuery({
+    queryKey: ["mon-terme-annuel", pme.tenantId],
+    queryFn: () => office().facturation.monTermeAnnuel(pme.tenantId),
+  });
+  const choisir = useGesteUnique({
+    mutationFn: (oui: boolean) => office().facturation.repartirPourUnAn(oui, pme.tenantId),
+    onSuccess: () => void invalider(),
+  });
+  const d = terme.data;
+  if (!d || !(d.annoncer || d.choisi)) return null;
+  const cle = d.choisi ? "choisi" : d.ouvert ? "choix" : "mois";
+  return (
+    <div className="mt-4" role="group" aria-labelledby="fin-de-l-annee" data-fin-de-l-annee={cle}>
+      <b id="fin-de-l-annee">{t("pme.reglages.annuel.terme.titre")}</b>
+      <p className="t-body" aria-live="polite">
+        {t(`pme.reglages.annuel.terme.${cle}`, {
+          offre: libelleDOffre(catalogue, d.offre),
+          fin: dateEnLettres(d.fin, locale),
+          mensuel: aLEchelle(d.mensuel),
+          annuel: aLEchelle(d.annuel),
+          devise: d.devise,
+        })}
+      </p>
+      {cle === "mois" ? null : (
+        <button
+          type="button"
+          className={cn("btn mt-2", d.choisi && "btn-sec")}
+          disabled={choisir.isPending}
+          onClick={() => choisir.mutate(!d.choisi)}
+        >
+          {choisir.isPending
+            ? t("common.loading")
+            : t(`pme.reglages.annuel.terme.${d.choisi ? "revenir" : "repartir"}`)}
+        </button>
+      )}
+      {choisir.isError ? (
+        <p role="alert" className="mt-2 text-sm text-[var(--etat-stop)]">
+          {refus(choisir.error, t)}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 /* ----------------------------------------------------------- les recharges */
 
 export function MesRecharges() {
@@ -988,6 +1050,18 @@ export function MesRecharges() {
     onSuccess: async (r) => {
       setRetour(
         r.paiement ? t("pme.reglages.recharges.aRegler") : t("pme.reglages.recharges.achetee"),
+      );
+      await invalider();
+    },
+    onError: (e: unknown) => setRetour(refus(e, t)),
+  });
+
+  // Une recharge réservée et jamais payée se retire ; payée entre-temps, elle reste et se dit.
+  const retirer = useMutation({
+    mutationFn: (rechargeId: string) => office().facturation.retirerRecharge(rechargeId),
+    onSuccess: async (r) => {
+      setRetour(
+        r.retiree ? t("pme.reglages.recharges.retiree") : t("pme.reglages.recharges.achetee"),
       );
       await invalider();
     },
@@ -1045,7 +1119,18 @@ export function MesRecharges() {
             </b>
           </span>
           {!r.payee ? (
-            <span data-a-payer>{t("pme.reglages.recharges.aPayer")}</span>
+            <>
+              <span data-a-payer>{t("pme.reglages.recharges.aPayer")}</span>
+              <button
+                type="button"
+                className="btn btn-sec"
+                aria-label={t("pme.reglages.recharges.retirer.laquelle", { n: r.lectures })}
+                disabled={retirer.isPending}
+                onClick={() => retirer.mutate(r.recharge_id)}
+              >
+                {t("pme.reglages.recharges.retirer")}
+              </button>
+            </>
           ) : r.gelee || r.expiree ? (
             <span>
               {r.gelee ? t("pme.reglages.recharges.gelee") : t("pme.reglages.recharges.expiree")}
@@ -1054,6 +1139,12 @@ export function MesRecharges() {
         </div>
       ))
     );
+
+  const dit = retour ? (
+    <p className="t-body" aria-live="polite">
+      {retour}
+    </p>
+  ) : null;
 
   // Une offre sans recharge (`ref.offres.recharges_permises`) : la carte reste
   // visible, verrouillée, et nomme l'offre qui les ouvre. Les recharges déjà
@@ -1068,6 +1159,7 @@ export function MesRecharges() {
           </span>
         </div>
         {(miennes.data ?? []).length > 0 ? reserve : null}
+        {dit}
       </>
     );
   }
@@ -1202,11 +1294,7 @@ export function MesRecharges() {
           ) : null}
         </div>
       </div>
-      {retour ? (
-        <p className="t-body" aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      {dit}
     </>
   );
 }
@@ -1529,6 +1617,7 @@ export function ARegler() {
  *
  * Rangées (le CEO, 6 décembre 2026) : la plus récente devant, par année (avec son total TTC)
  * puis par mois ; deux rangées de pilules filtrent le paiement et la lecture (`lib/mes-factures`).
+ * Un avoir a sa carte, négative, qui dit la facture qu'il corrige ; le total de l'année est net.
  * Chaque carte : la miniature, l'offre ou l'objet, la pastille d'état, le montant TTC, le
  * numéro, puis « Lecture » et « PDF » — et « Payer » tant qu'il reste dû.
  */
@@ -1591,6 +1680,11 @@ export function MesFactures() {
             montant: montant(solde.data.solde, locale),
             devise: solde.data.devise ?? "",
           })}
+          {solde.data.avoirs.length > 0
+            ? ` ${t("pme.reglages.factures.solde.avoirs", {
+                numeros: solde.data.avoirs.map(isoleEnLtr).join(", "),
+              })}`
+            : ""}
         </p>
       ) : null}
       {toutes.length > 0 ? (
@@ -1677,13 +1771,36 @@ export function MesFactures() {
                         {f.offre_code || f.objet ? (
                           <b>{f.offre_code ? libelleDOffre(catalogue, f.offre_code) : f.objet}</b>
                         ) : null}
-                        <span className="pastille" data-ton={TON_DE_L_ETAT[f.etat]}>
-                          {t(ETAT_DE_FACTURE[f.etat])}
+                        <span
+                          className="pastille"
+                          data-ton={f.etat ? TON_DE_L_ETAT[f.etat] : "neutre"}
+                        >
+                          {t(f.etat ? ETAT_DE_FACTURE[f.etat] : "pme.reglages.factures.etat.avoir")}
                         </span>
                         <span className="mt gros" dir="ltr">
                           {montantEtDevise(montant(f.montant_ttc, locale), f.devise)}
                         </span>
                         <span className="no">{f.numero}</span>
+                        {f.origine_numero && f.origine_le ? (
+                          <span data-corrige>
+                            {t("pme.reglages.factures.corrige", {
+                              numero: isoleEnLtr(f.origine_numero),
+                              date: jourOuInstant(f.origine_le, locale, {
+                                day: "2-digit",
+                                month: "2-digit",
+                                year: "numeric",
+                              }),
+                              motif: f.motif ?? "",
+                            })}
+                          </span>
+                        ) : null}
+                        {f.avoirs.length > 0 ? (
+                          <span data-corrigee-par>
+                            {t("pme.reglages.factures.corrigee_par", {
+                              numeros: f.avoirs.map(isoleEnLtr).join(", "),
+                            })}
+                          </span>
+                        ) : null}
                       </span>
                       <span className="acts">
                         {due ? (

@@ -533,9 +533,9 @@ export function ContenuDeLaFiche({
             titre: t("cab.cli.onglet.mandat"),
             icone: FileSignature,
             alerte: !mandat,
-            grise: greyeExterne,
+            grise: greyeExterne ?? (notes.lecture.isError ? t("common.error") : undefined),
             // Le mandat facture les honoraires : tant que la tour ne les ouvre pas, « Bientôt ».
-            bientot: !notes.ouvertes,
+            bientot: !notes.ouvertes && !notes.lecture.isError,
           },
           {
             id: "abo",
@@ -556,6 +556,7 @@ export function ContenuDeLaFiche({
             : []),
         ]}
       />
+      <LectureEnEchec lectures={[notes.lecture]} ou="components/malica/clients/fiche-client" />
       <div className="pt-6">
         {onglet !== "dossier" && lectureDeLEtat ? (
           <div className="mb-5 empty:hidden">

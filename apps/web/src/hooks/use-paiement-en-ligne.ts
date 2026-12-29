@@ -145,8 +145,9 @@ export function useRetourDuPrestataire(actif: boolean, ou: string, apres?: () =>
   const { t } = useI18n();
   const qc = useQueryClient();
   const [retour, setRetour] = useState<string | null>(null);
-  // Le verdict du prestataire, pour l'écran qui le montre en grand (D3, D4).
-  const [verdict, setVerdict] = useState<"paye" | "refuse" | "attente" | null>(null);
+  // Le verdict du prestataire, pour l'écran qui le montre en grand (D3, D4). `erreur` : il n'a pas
+  // pu être lu, et l'écran propose de le redemander.
+  const [verdict, setVerdict] = useState<"paye" | "refuse" | "attente" | "erreur" | null>(null);
 
   const ici = typeof window === "undefined" ? null : new URL(window.location.href);
   const revenu = ici?.searchParams.get("paiement") ?? null;
@@ -157,6 +158,11 @@ export function useRetourDuPrestataire(actif: boolean, ou: string, apres?: () =>
     await qc.invalidateQueries({ queryKey: ["mes-paiements"] });
     await qc.invalidateQueries({ queryKey: ["reglements-a-payer"] });
     await qc.invalidateQueries({ queryKey: ["mes-factures"] });
+  };
+
+  const nonLu = (e: unknown) => {
+    setVerdict("erreur");
+    setRetour(texteDeLErreur(e, ou, t("common.error")));
   };
 
   const verifier = useMutation({
@@ -172,7 +178,7 @@ export function useRetourDuPrestataire(actif: boolean, ou: string, apres?: () =>
       );
       await rafraichir();
     },
-    onError: (e: unknown) => setRetour(texteDeLErreur(e, ou, t("common.error"))),
+    onError: nonLu,
   });
 
   const simuler = useMutation({
@@ -183,7 +189,7 @@ export function useRetourDuPrestataire(actif: boolean, ou: string, apres?: () =>
       setRetour(p.etat === "paye" ? t(phraseDuPaye(p)) : t("pme.reglages.paiement.refuse"));
       await rafraichir();
     },
-    onError: (e: unknown) => setRetour(texteDeLErreur(e, ou, t("common.error"))),
+    onError: nonLu,
   });
 
   const { mutate: verifierUneFois } = verifier;
@@ -191,11 +197,15 @@ export function useRetourDuPrestataire(actif: boolean, ou: string, apres?: () =>
     if (actif && revenu && !simulateur) verifierUneFois(revenu);
   }, [actif, revenu, simulateur, verifierUneFois]);
 
+  /** Redemander l'état du paiement quand il n'a pas pu être lu ; `null` : rien à redemander. */
+  const verifierANouveau =
+    verdict === "erreur" && revenu && !simulateur ? () => verifierUneFois(revenu) : null;
+
   /** « Réessayer » : le verdict s'oublie, la page de choix revient. */
   const oublier = () => {
     setVerdict(null);
     setRetour(null);
   };
 
-  return { revenu, simulateur, verifier, simuler, retour, verdict, oublier };
+  return { revenu, simulateur, verifier, verifierANouveau, simuler, retour, verdict, oublier };
 }

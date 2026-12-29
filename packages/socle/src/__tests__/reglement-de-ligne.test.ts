@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  facturesQueLaLigneRegle,
   reglementsDesLignes,
   repartirSurFactures,
   type FactureOuverte,
@@ -35,6 +36,7 @@ const facture = (
   date: "2026-11-02",
   compteTiers: sens === "facture_achat" ? "401-essai" : "411-essai",
   retenueAConfirmer: false,
+  comptes: [],
 });
 
 describe("le règlement qu'une ligne de relevé éteint", () => {
@@ -148,5 +150,26 @@ describe("le règlement qu'une ligne de relevé éteint", () => {
     // Une facture de trop, ou un règlement déclaré que la ligne ne couvre pas entier.
     expect(parts("-100.000")).toBeNull();
     expect(repartirSurFactures("-80", [{ ...factures[0]!, paiementId: "p1" }], 3)).toBeNull();
+  });
+});
+
+describe("la facture ouverte qu'une charge de la ligne doublerait", () => {
+  const loyer = { ...facture("loyer", "900.000", "L-11"), comptes: ["6132"], tiers: "SCI Rades" };
+  const regle = (montant: string, label: string, comptes: string[]) =>
+    facturesQueLaLigneRegle({ montant, label, reference: null }, comptes, [loyer]).length === 1;
+
+  it("porte le même compte de charge, ou un de ses sous-comptes", () => {
+    expect(regle("-450.000", "PRLV", ["6132"])).toBe(true);
+    expect(regle("-450.000", "PRLV", ["613"])).toBe(true);
+    expect(regle("-450.000", "PRLV", ["606"])).toBe(false);
+  });
+
+  it("est nommée par la ligne, ou a son montant", () => {
+    expect(regle("-450.000", "PRLV SCI RADES", ["606"])).toBe(true);
+    expect(regle("-900.000", "PRLV", ["606"])).toBe(true);
+  });
+
+  it("va dans le sens de la ligne : une entrée ne règle pas un achat", () => {
+    expect(regle("900.000", "VIR SCI RADES", ["6132"])).toBe(false);
   });
 });

@@ -49,6 +49,10 @@ function versFacture(r: Record<string, unknown>) {
     droitsLibelle: (r["droits_libelle"] as string | null) ?? null,
     totalTtc: dec(r["total_ttc"]),
     encaisse: dec(r["encaisse"]),
+    retenu: dec(r["retenu"]),
+    reste: dec(r["reste"]),
+    aRendre: dec(r["a_rendre"]),
+    certificatAttendu: Boolean(r["certificat_attendu"]),
     devise: r["devise"] as string,
     emiseLe: (r["emise_le"] as string | null) ?? null,
     echeanceLe: (r["echeance_le"] as string | null) ?? null,
@@ -59,11 +63,26 @@ function versFacture(r: Record<string, unknown>) {
   };
 }
 
-/** Le tronc commun des lectures de factures : la vue, le client, l'encaissé. */
+/**
+ * Le nom du client : celui que la note a figé à l'émission ; avant, celui de la société, que la
+ * comptabilité garde même quand le mandat est terminé (`app.nom_d_un_client_du_cabinet`).
+ */
+const NOM_DU_CLIENT =
+  "coalesce(f.client_nom, o.name, app.nom_d_un_client_du_cabinet(f.client_tenant_id))";
+
+/** Le tronc commun des lectures de factures : la vue, le client, l'argent reçu, retenu, à rendre. */
 const SELECT_FACTURE = `
-  select f.*, o.name as client_name,
+  select f.*, ${NOM_DU_CLIENT} as client_name,
          coalesce((select sum(e.montant) from encaissements_honoraires_v e
-                    where e.facture_id = f.id), 0) as encaisse
+                    where e.facture_id = f.id), 0) as encaisse,
+         coalesce((select sum(r.montant) from retenues_honoraires_v r
+                    where r.facture_id = f.id), 0) as retenu,
+         app.honoraires_reste(f.id) as reste,
+         app.honoraires_a_rendre(f.id) as a_rendre,
+         exists (select 1 from retenues_honoraires_v r
+                  where r.facture_id = f.id
+                    and not exists (select 1 from certificats_honoraires_v c
+                                     where c.encaissement_id = r.encaissement_id)) as certificat_attendu
     from factures_honoraires_v f
     left join organizations_v o on o.id = f.client_tenant_id`;
 
@@ -79,13 +98,13 @@ export const honoraires = {
 
   async mandats(db: Requete, cabinetTenantId: string) {
     const { rows } = await db.query(
-      `select m.*, o.name as client_name,
+      `select m.*, coalesce(o.name, app.nom_d_un_client_du_cabinet(m.client_tenant_id)) as client_name,
               public.honoraires_prochaine_facturation(m.frequence, m.jour_facturation,
                                                        m.valid_from, m.valid_to) as prochaine
          from mandats_honoraires_v m
          left join organizations_v o on o.id = m.client_tenant_id
         where m.tenant_id = $1 and m.valid_to is null
-        order by o.name`,
+        order by client_name`,
       [cabinetTenantId],
     );
     return (rows as Record<string, unknown>[]).map((m) => ({
@@ -195,7 +214,7 @@ export const honoraires = {
   async encaissements(db: Requete, cabinetTenantId: string, mois: string) {
     const { rows } = await db.query(
       `select e.id, e.facture_id, e.montant, e.encaisse_le, e.moyen, e.reference,
-              f.numero, o.name as client_name
+              f.numero, ${NOM_DU_CLIENT} as client_name
          from encaissements_honoraires_v e
          join factures_honoraires_v f on f.id = e.facture_id
          left join organizations_v o on o.id = f.client_tenant_id
@@ -222,19 +241,49 @@ export const honoraires = {
     if (!brut) return null;
     const f = versFacture(brut);
 
-    const [lignes, encaissements, cabinet, client, mandat, mentions] = await Promise.all([
+    const emise = brut["client_nom"] !== null;
+    const [
+      lignes,
+      encaissements,
+      retenues,
+      remboursements,
+      parties,
+      origine,
+      manques,
+      mandat,
+      mentions,
+    ] = await Promise.all([
       db.query(
         `select id, ordre, libelle, quantite, prix_unitaire, montant_ht
            from factures_honoraires_lignes_v where facture_id = $1 order by ordre`,
         [id],
       ),
       db.query(
-        `select id, montant, encaisse_le, moyen, reference, created_at
-           from encaissements_honoraires_v where facture_id = $1 order by encaisse_le, created_at`,
+        `select e.id, e.montant, e.encaisse_le, e.moyen, e.reference, e.created_at,
+                c.reference as certificat_reference, c.delivre_le
+           from encaissements_honoraires_v e
+           left join certificats_honoraires_v c on c.encaissement_id = e.id
+          where e.facture_id = $1 order by e.encaisse_le, e.created_at`,
         [id],
       ),
-      db.query(`select name, legal_id from organizations_v where id = $1`, [f.tenantId]),
-      db.query(`select name, legal_id from organizations_v where id = $1`, [f.clientTenantId]),
+      db.query(
+        `select encaissement_id, famille, taux, assiette, montant
+           from retenues_honoraires_v where facture_id = $1 order by famille`,
+        [id],
+      ),
+      db.query(
+        `select id, montant, rendu_le, moyen, reference
+           from remboursements_honoraires_v where facture_id = $1 order by rendu_le, created_at`,
+        [id],
+      ),
+      // Brouillon : les fiches du jour. Émise, la note porte les deux parties qu'elle a figées.
+      db.query(
+        `select id, name, legal_id, adresse, app.honoraires_statut_du_client($1, $2) as statut
+           from organizations_v where id in ($1, $2)`,
+        [f.tenantId, f.clientTenantId],
+      ),
+      db.query(`select numero, emise_le from factures_honoraires_v where id = $1`, [f.avoirDe]),
+      db.query(`select cle, bloque from app.honoraires_manques($1)`, [id]),
       db.query(
         `select mode, frequence, delai_paiement_jours, couverture, forfait, taux_horaire
            from mandats_honoraires_v where id = $1`,
@@ -248,20 +297,32 @@ export const honoraires = {
         [brut["pack_version_id"]],
       ),
     ]);
-    const c = (cabinet.rows as Record<string, unknown>[])[0] ?? {};
-    const k = (client.rows as Record<string, unknown>[])[0] ?? {};
+    const partie = (id: string) =>
+      (parties.rows as Record<string, unknown>[]).find((p) => p["id"] === id) ?? {};
+    const c = partie(f.tenantId);
+    const k = partie(f.clientTenantId);
     const m = (mandat.rows as Record<string, unknown>[])[0];
+    const o = (origine.rows as Record<string, unknown>[])[0];
+    const texte = (v: unknown) => (v as string | null | undefined) ?? null;
 
     return {
       ...f,
       cabinet: {
-        name: (c["name"] as string) ?? "—",
-        legalId: (c["legal_id"] as string | null) ?? null,
+        name: texte(emise ? brut["emetteur_nom"] : c["name"]) ?? "—",
+        legalId: texte(emise ? brut["emetteur_legal_id"] : c["legal_id"]),
+        adresse: texte(emise ? brut["emetteur_adresse"] : c["adresse"]),
       },
       client: {
-        name: (k["name"] as string) ?? "—",
-        legalId: (k["legal_id"] as string | null) ?? null,
+        name: f.clientName,
+        legalId: texte(emise ? brut["client_legal_id"] : k["legal_id"]),
+        adresse: texte(emise ? brut["client_adresse"] : k["adresse"]),
+        statut: texte(emise ? brut["client_statut"] : k["statut"]) ?? "professionnel",
       },
+      origine: o ? { numero: o["numero"] as string, emiseLe: o["emise_le"] as string } : null,
+      manques: (manques.rows as Record<string, unknown>[]).map((x) => ({
+        cle: x["cle"] as string,
+        bloque: Boolean(x["bloque"]),
+      })),
       mandat: m
         ? {
             mode: m["mode"] as string,
@@ -284,6 +345,24 @@ export const honoraires = {
         id: e["id"] as string,
         montant: dec(e["montant"]),
         encaisseLe: e["encaisse_le"] as string,
+        moyen: e["moyen"] as string,
+        reference: (e["reference"] as string | null) ?? null,
+        retenues: (retenues.rows as Record<string, unknown>[])
+          .filter((x) => x["encaissement_id"] === e["id"])
+          .map((x) => ({
+            famille: x["famille"] as string,
+            taux: dec(x["taux"], 4),
+            assiette: dec(x["assiette"]),
+            montant: dec(x["montant"]),
+          })),
+        certificat: e["certificat_reference"]
+          ? { reference: e["certificat_reference"] as string, le: e["delivre_le"] as string }
+          : null,
+      })),
+      remboursements: (remboursements.rows as Record<string, unknown>[]).map((e) => ({
+        id: e["id"] as string,
+        montant: dec(e["montant"]),
+        renduLe: e["rendu_le"] as string,
         moyen: e["moyen"] as string,
         reference: (e["reference"] as string | null) ?? null,
       })),
@@ -368,15 +447,121 @@ export const honoraires = {
       encaisseLe: string;
       moyen: string;
       reference: string | null;
+      retenues?: Array<{ code: string; assiette: string }>;
+      certificat?: { reference: string; le: string } | null;
     },
   ): Promise<{ id: string; encaisse: string; soldee: boolean }> {
     const { rows } = await db.query<{ r: { id: string; encaisse: unknown; soldee: boolean } }>(
-      `select public.honoraires_encaisser($1, $2, $3, $4, $5) as r`,
-      [input.factureId, input.montant, input.encaisseLe, input.moyen, input.reference],
+      `select public.honoraires_encaisser($1, $2, $3, $4, $5, $6::jsonb, $7, $8) as r`,
+      [
+        input.factureId,
+        input.montant,
+        input.encaisseLe,
+        input.moyen,
+        input.reference,
+        JSON.stringify(input.retenues ?? []),
+        input.certificat?.reference ?? null,
+        input.certificat?.le || null,
+      ],
     );
     const r = rows[0]?.r;
     if (!r) throw new Error("encaissement.non_enregistre");
     return { id: r.id, encaisse: dec(r.encaisse), soldee: Boolean(r.soldee) };
+  },
+
+  /**
+   * Le règlement avant de l'inscrire : ce que ce client peut retenir au jour du paiement, chaque
+   * retenue calculée, et l'argent qui reste à recevoir. Tout vient de la base.
+   */
+  async calculerReglement(
+    db: Requete,
+    input: {
+      factureId: string;
+      encaisseLe: string;
+      regle: string | null;
+      retenues: Array<{ code: string; assiette: string | null }>;
+      locale: string;
+    },
+  ) {
+    const { rows } = await db.query<{ r: Record<string, unknown> }>(
+      `select public.honoraires_reglement_calculer($1, $2, $3, $4::jsonb, $5) as r`,
+      [
+        input.factureId,
+        input.encaisseLe || null,
+        input.regle,
+        JSON.stringify(input.retenues),
+        input.locale,
+      ],
+    );
+    const r = rows[0]?.r;
+    if (!r) throw new Error("reglement.illisible");
+    const chaque = (cle: string) => r[cle] as Record<string, unknown>[];
+    return {
+      regle: dec(r["regle"]),
+      argent: dec(r["argent"]),
+      retenues: chaque("retenues").map((x) => ({
+        code: x["code"] as string,
+        famille: x["famille"] as string,
+        taux: dec(x["taux"], 4),
+        assiette: dec(x["assiette"]),
+        montant: dec(x["montant"]),
+      })),
+      possibles: chaque("possibles").map((x) => ({
+        code: x["code"] as string,
+        famille: x["famille"] as string,
+        taux: dec(x["taux"], 4),
+        libelle: x["libelle"] as string,
+        parDefaut: Boolean(x["parDefaut"]),
+      })),
+    };
+  },
+
+  /** Le certificat de retenue d'un encaissement, arrivé après lui. */
+  async recevoirCertificat(
+    db: Requete,
+    input: { encaissementId: string; reference: string; le: string },
+  ): Promise<{ id: string }> {
+    const { rows } = await db.query<{ r: { id: string } }>(
+      `select public.honoraires_certificat_recevoir($1, $2, $3) as r`,
+      [input.encaissementId, input.reference, input.le || null],
+    );
+    const id = rows[0]?.r.id;
+    if (!id) throw new Error("certificat.non_recu");
+    return { id };
+  },
+
+  /** L'argent rendu au client d'une note réglée puis annulée. */
+  async rendre(
+    db: Requete,
+    input: {
+      factureId: string;
+      montant: string;
+      renduLe: string;
+      moyen: string;
+      reference: string | null;
+    },
+  ): Promise<{ id: string; aRendre: string }> {
+    const { rows } = await db.query<{ r: { id: string; aRendre: unknown } }>(
+      `select public.honoraires_rendre($1, $2, $3, $4, $5) as r`,
+      [input.factureId, input.montant, input.renduLe || null, input.moyen, input.reference],
+    );
+    const r = rows[0]?.r;
+    if (!r) throw new Error("remboursement.non_enregistre");
+    return { id: r.id, aRendre: dec(r.aRendre) };
+  },
+
+  /** Ce qu'est le client pour ses notes : entreprise, organisme public, particulier, étranger. */
+  async qualifierLeClient(
+    db: Requete,
+    input: { cabinetTenantId: string; clientTenantId: string; statut: string },
+  ): Promise<{ id: string }> {
+    const { rows } = await db.query<{ r: { id: string } }>(
+      `select public.honoraires_client_qualifier($1, $2, $3) as r`,
+      [input.cabinetTenantId, input.clientTenantId, input.statut],
+    );
+    const id = rows[0]?.r.id;
+    if (!id) throw new Error("client.non_qualifie");
+    return { id };
   },
 
   async avoir(db: Requete, id: string): Promise<{ id: string; numero: string }> {
@@ -405,6 +590,10 @@ export const honoraires = {
       nbFactures: Number(r["nbFactures"] ?? 0),
       encaisse: dec(r["encaisse"]),
       nbEncaissements: Number(r["nbEncaissements"] ?? 0),
+      nbAvoirs: Number(r["nbAvoirs"] ?? 0),
+      retenu: dec(r["retenu"]),
+      aRendre: dec(r["aRendre"]),
+      nbARendre: Number(r["nbARendre"] ?? 0),
       resteDu: dec(r["resteDu"]),
       nbOuvertes: Number(r["nbOuvertes"] ?? 0),
       enRetard: dec(r["enRetard"]),

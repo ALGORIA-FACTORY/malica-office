@@ -2267,6 +2267,10 @@
 [data-surface="pme"] [data-ecran="parametres"] .reserve .bd u{text-decoration:none;font-size:.75rem;color:var(--acc)}
 [data-surface="pme"] [data-ecran="parametres"] .reserve .bd b{font-size:1rem;font-weight:700;letter-spacing:-.02em}
 [data-surface="pme"] [data-ecran="parametres"] .reserve > span:not(.bd){max-width:9rem;font-size:.6875rem;line-height:1.4;color:var(--t2);text-align:end}
+/* Une recharge réservée se retire : au téléphone, le geste passe à la ligne au lieu d'écraser le titre. */
+[data-surface="pme"] [data-ecran="parametres"] .reserve:has(.btn){flex-wrap:wrap}
+[data-surface="pme"] [data-ecran="parametres"] .reserve:has(.btn) .bd{flex-basis:9rem}
+[data-surface="pme"] [data-ecran="parametres"] .reserve .btn{width:auto;min-height:40px;margin-inline-start:auto;padding:.5rem 1rem;font-size:.8125rem}
 [data-surface="pme"] [data-ecran="parametres"] .fac{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem;padding:.875rem 1rem;border-radius:16px;background:var(--d1)}
 [data-surface="pme"] [data-ecran="parametres"] .fac + .fac{margin-top:.5rem}
 [data-surface="pme"] [data-ecran="parametres"] .fac .bd{flex:1 1 9rem;min-width:0;display:grid;gap:.125rem}
@@ -3330,12 +3334,13 @@ html.dark:has([data-surface="pme"]),
 [data-surface="pme"] [data-ecran="parametres"] .tuile-offre em[data-du-site]{color:var(--t2)}
 [data-surface="pme"] [data-ecran="parametres"] .tuile-offre[data-courant="true"],[data-surface="pme"] [data-ecran="parametres"] .tuile-offre[aria-pressed="true"]{border-color:var(--acc)}
 [data-surface="pme"] [data-ecran="parametres"] .tuile-offre[aria-disabled="true"]:not([data-courant="true"]){opacity:.45;cursor:default}
-/* Les paliers : deux par rangée sur toute la largeur au téléphone (le prix tient sur une ligne),
+/* Les paliers : deux par rangée sur toute la largeur au téléphone (un prix plus long que la case
+ * passe à la ligne, il n'en sort pas),
  * quatre dès la tablette. */
 [data-surface="pme"] [data-ecran="parametres"] .paliers{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
 @media (min-width: 640px){[data-surface="pme"] [data-ecran="parametres"] .paliers{grid-template-columns:repeat(4,minmax(0,1fr))}}
 [data-surface="pme"] [data-ecran="parametres"] .paliers button{align-items:center;min-height:88px;padding:.75rem .5rem;text-align:center}
-[data-surface="pme"] [data-ecran="parametres"] .paliers button em{white-space:nowrap}
+[data-surface="pme"] [data-ecran="parametres"] .paliers button em{text-wrap:balance}
 /* La recharge automatique : le palier et le plafond côte à côte quand la place le permet, le
  * bouton dessous, la consigne sur toute la largeur. */
 [data-surface="pme"] [data-ecran="parametres"] .rg-auto{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));align-items:end;gap:.5rem}

@@ -42,6 +42,7 @@ import {
   joursEntre,
   useEcheancesDuPortefeuille,
 } from "@/lib/echeances-du-portefeuille";
+import { jourACompter } from "@/lib/echeances-par-jour";
 import { dateEnChiffres, jourLocal } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 import type { Echeance } from "@malica/socle/ports/repositories";
@@ -197,7 +198,7 @@ function CabinetEcheances() {
             ? { mot: t("cab.echeances.kpi.week"), ton: "am" }
             : { mot: t("cab.echeances.state.avenir"), ton: "az" };
   const compteDe = (e: Echeance) => {
-    const d = jours(e.dueDate);
+    const d = jours(jourACompter(e, today));
     if (e.status === "fait") return e.faitLe ? dateCourte(e.faitLe) : "";
     if (d === 0) return t("cab.echeances.jour");
     return d < 0 ? t("cab.echeances.jplus", { days: -d }) : t("cab.echeances.jmoins", { days: d });

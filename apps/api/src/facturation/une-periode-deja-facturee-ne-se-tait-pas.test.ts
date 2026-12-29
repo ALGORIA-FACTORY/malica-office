@@ -35,9 +35,9 @@ describe("une période déjà facturée ne se tait pas (S22)", () => {
 
   it("une période déjà payée n'est jamais refacturée : un second passage ne pose pas une seconde facture", async () => {
     await aBlanc(async (db) => {
-      const d = await decor(db, "solo", "2026-11-01");
-      await laFactureDeBase(db, d, "2026-11-01");
-      await passer(db, "2026-11-01");
+      const d = await decor(db, "solo", "2026-12-01");
+      await laFactureDeBase(db, d, "2026-12-01");
+      await passer(db, "2026-12-01");
       const { rows: factures } = await db.query(
         "select 1 from facturation.factures where licence_id = $1 and nature = 'base' and avoir_de is null",
         [d.licence],

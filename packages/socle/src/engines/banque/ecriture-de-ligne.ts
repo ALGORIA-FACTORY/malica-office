@@ -29,6 +29,10 @@ export type SensDuReleve = "debit" | "credit";
 export const sensDeLaLigne = (montant: string): SensDuReleve =>
   D(montant).isNegative() ? "debit" : "credit";
 
+/** De l'argent qui sort paie un achat ; de l'argent qui entre n'en est jamais un. */
+export const coteDeLaLigne = (sens: SensDuReleve): "achat" | "vente" =>
+  sens === "debit" ? "achat" : "vente";
+
 /** Une ligne du modèle, son compte résolu ; vide : à choisir. */
 export interface LigneDeModele {
   compte: string;

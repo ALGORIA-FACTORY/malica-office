@@ -214,10 +214,10 @@ describe("la comptabilité reçoit une seule facture", { skip: !ADMIN }, () => {
 
   it("la facture d'une PME entièrement réglée se dit réglée, même au renvoi", async () => {
     await aBlanc(async (db) => {
-      const d = await decor(db, "solo", "2026-11-01");
+      const d = await decor(db, "solo", "2026-12-01");
       // La facture naît au paiement (R1) : le robot pose la demande, la PME la paie, la facture naît réglée.
       await ouvrirLePerimetrePme(db, d);
-      await passerEtPayer(db, "2026-11-01");
+      await passerEtPayer(db, "2026-12-01");
       const { rows: e } = await db.query<{ id: string }>(
         "select id from facturation.factures where licence_id = $1 and nature = 'base' and avoir_de is null",
         [d.licence],

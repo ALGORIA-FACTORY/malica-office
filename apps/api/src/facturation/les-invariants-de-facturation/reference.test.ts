@@ -375,10 +375,10 @@ describe("le script de la règle simple, avec les chiffres de la spécification"
       },
       reglesDeTest(),
     );
-    // Solo plafonné à Basic : la comptabilité paie tout, le titulaire ne doit plus rien.
+    // Solo s'ouvre à la prise d'effet : la comptabilité le paie en entier, le titulaire ne doit plus rien.
     assert.equal(sans.periodes.length, 1);
     assert.deepEqual(sans.effetsDeLaComptabilite, ["2027-01-01"]);
-    assert.deepEqual(sans.releves, [{ du: "2027-01-01", au: "2027-02-01", ht: 9_000 }]);
+    assert.deepEqual(sans.releves, [{ du: "2027-01-01", au: "2027-02-01", ht: 19_000 }]);
 
     const monte = simuler(
       {
@@ -1315,7 +1315,7 @@ describe("les règles par défaut proposées au CEO, chacune une décision nomm�
       reglesAvecLimites(),
     );
     assert.deepEqual(a.effetsDeLaComptabilite, ["2026-12-15"]);
-    // Solo plafonné à Basic : la comptabilité paie tout, le titulaire ne doit jamais rien.
+    // Solo, au-dessus de Basic, s'ouvre avec elle : la comptabilité paie tout, le titulaire ne doit jamais rien.
     assert.equal(a.periodes.length, 0);
     // Sans essai, la même arrivée en cours de période n'agit qu'à la frontière, jamais le jour même.
     const horsEssai = simuler(

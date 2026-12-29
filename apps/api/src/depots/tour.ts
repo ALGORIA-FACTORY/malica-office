@@ -88,6 +88,16 @@ const Id = z.string().guid();
 const Motif = z.string().trim().min(1);
 const Mois = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const Jour = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+/** Ce que devient l'abonnement après un avoir : il continue, ou il s'arrête. */
+const SuiteDeLAvoir = z.enum(["geste", "arret"]);
+/** À l'émission, une troisième suite : il continue, sur une facture corrigée. */
+const SuiteALEmission = z.enum([...SuiteDeLAvoir.options, "remplacee"]);
+/** Ce qu'une facture mal établie doit dire à la place ; un champ absent garde ce qu'elle disait. */
+const Correction = z.strictObject({
+  offre: z.string().optional(),
+  places: z.number().int().optional(),
+  societes: z.number().int().optional(),
+});
 /** Un montant tapé (« 1 500,5 ») : la règle de saisie du Socle, puis ce que la porte admet. */
 const Montant = z
   .string()
@@ -913,9 +923,17 @@ export const tour = {
     const { rows } = await db.query(
       `select f.id as facture_id, f.numero, f.emise_le::text, f.payeur_type,
               f.destinataire_nom as destinataire, f.montant_ttc::text, f.devise, e.etat,
-              f.avoir_de
+              f.avoir_de, d.exposant::integer as decimales,
+              facturation.credit_restant(f.id)::text as reste_a_crediter,
+              p.du::text as en_cours_du, p.au::text as en_cours_au
          from facturation.factures f
+         join ref.devises d on d.code = f.devise
          left join facturation.encours_v e on e.facture_id = f.id
+         left join lateral (
+           select greatest(x.du, plateforme.jour_de_la_plateforme()) as du, x.fin_effective - 1 as au
+             from facturation.periodes_effectives_v x
+            where x.facture_id = f.id and x.fin_effective > plateforme.jour_de_la_plateforme()
+         ) p on true
         where (select app.is_platform())
         order by f.created_at desc, f.numero desc
         limit 100`,
@@ -926,7 +944,8 @@ export const tour = {
   /** L'argent reçu et pas encore imputé, licence par licence (le solde créditeur). */
   async soldesCrediteurs(db: Requete) {
     const { rows } = await db.query(
-      `select licence_id, cabinet_id, societe, titulaire, solde::text, devise, doubles, depuis
+      `select licence_id, cabinet_id, societe, titulaire, solde::text, devise, doubles, depuis,
+              avoirs
          from plateforme.soldes_crediteurs()`,
     );
     return rows;
@@ -1246,12 +1265,79 @@ export const tour = {
 
   /**
    * Un avoir MANUEL sur une facture émise : la base refuse sans raison, au-delà du reste, pour
-   * un motif déjà crédité. Aucun autre chemin n'en émet.
+   * un motif déjà crédité. Aucun autre chemin n'en émet. Un montant absent vaut tout ce qui reste ;
+   * un montant qui ne se lit pas se refuse, il ne devient jamais « tout ce qui reste ».
    */
-  async emettreAvoir(db: Requete, factureId: string, raison: string, montantHt?: number | null) {
+  async emettreAvoir(
+    db: Requete,
+    factureId: string,
+    raison: string,
+    montantHt: string | number | null,
+    choix: {
+      erreur_de_notre_part: boolean;
+      suite: string | null;
+      arret_le: string | null;
+      correction?: unknown;
+    },
+  ) {
     const { rows } = await db.query<{ r: unknown }>(
-      `select plateforme.avoir_emettre($1, $2, $3::numeric) as r`,
-      [saisie(Id, factureId), saisie(Motif, raison), montantHt ?? null],
+      `select plateforme.avoir_emettre($1, $2, $3::numeric, $4, $5, $6::date, $7::jsonb) as r`,
+      [
+        saisie(Id, factureId),
+        saisie(Motif, raison),
+        montantHt == null ? null : saisie(Montant, String(montantHt)),
+        saisie(z.boolean(), choix.erreur_de_notre_part),
+        saisie(SuiteALEmission.nullable(), choix.suite),
+        saisie(Jour.nullable(), choix.arret_le),
+        choix.correction == null ? null : JSON.stringify(saisie(Correction, choix.correction)),
+      ],
+    );
+    return rows[0]!.r;
+  },
+
+  /** La facture neuve telle qu'elle serait : l'identité du dossier, l'offre corrigée, le reste à régler. */
+  async remplacementLire(
+    db: Requete,
+    factureId: string,
+    erreurDeNotrePart: boolean,
+    correction: unknown,
+  ) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.remplacement_lire($1, $2, $3::jsonb) as r`,
+      [
+        saisie(Id, factureId),
+        saisie(z.boolean(), erreurDeNotrePart),
+        correction == null ? null : JSON.stringify(saisie(Correction, correction)),
+      ],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Le hors-taxe des jours non servis si la période de cette facture s'arrête ce jour-là. */
+  async creditALArret(db: Requete, factureId: string, arretLe: string) {
+    const { rows } = await db.query<{ ht: string }>(
+      `select plateforme.credit_a_l_arret($1, $2::date)::text as ht`,
+      [saisie(Id, factureId), saisie(Jour, arretLe)],
+    );
+    return rows[0]!.ht;
+  },
+
+  /** Dire si l'abonnement continue ou s'arrête, pour un avoir émis sans ce choix sur une période en cours. */
+  async avoirSuiteDire(
+    db: Requete,
+    avoirId: string,
+    suite: string,
+    arretLe: string | null,
+    motif: string,
+  ) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.avoir_suite_dire($1, $2, $3::date, $4) as r`,
+      [
+        saisie(Id, avoirId),
+        saisie(SuiteDeLAvoir, suite),
+        saisie(Jour.nullable(), arretLe),
+        saisie(Motif, motif),
+      ],
     );
     return rows[0]!.r;
   },

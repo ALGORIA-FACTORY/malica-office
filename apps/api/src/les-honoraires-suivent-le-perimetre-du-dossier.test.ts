@@ -25,6 +25,7 @@ import pg from "pg";
 import {
   brouillonDEssai,
   enPersonne,
+  identifierPourUneNote,
   monterLeMondeDesNotes,
   refusDuGeste,
   reglerLesNotes,
@@ -56,6 +57,7 @@ async function monter(db: pg.PoolClient): Promise<Monde> {
     [m.client],
   );
   const autre = rows[0]!.id;
+  await identifierPourUneNote(db, autre);
   await db.query(
     `insert into identity.engagements (pme_org_id, cabinet_org_id, status, starts_on)
      values ($1, $2, 'actif', current_date)`,
@@ -248,6 +250,42 @@ describe("les honoraires suivent le périmètre du dossier", { skip: !pool }, ()
           "refus.introuvable.facture",
         ],
         ["avoir", [m.noteHors], "refus.introuvable.facture"],
+        [
+          "calculerReglement",
+          [
+            {
+              factureId: m.noteHors,
+              encaisseLe: "2026-12-03",
+              regle: null,
+              retenues: [],
+              locale: "fr",
+            },
+          ],
+          "refus.introuvable.facture",
+        ],
+        [
+          "recevoirCertificat",
+          [{ encaissementId: m.noteHors, reference: "C-1", le: "2026-12-03" }],
+          "refus.introuvable.facture",
+        ],
+        [
+          "rendre",
+          [
+            {
+              factureId: m.noteHors,
+              montant: "1",
+              renduLe: "2026-12-03",
+              moyen: "virement",
+              reference: null,
+            },
+          ],
+          "refus.introuvable.facture",
+        ],
+        [
+          "qualifierLeClient",
+          [{ cabinetTenantId: m.cabinet, clientTenantId: m.autre, statut: "particulier" }],
+          "refus.geste.non_permis",
+        ],
         [
           "definirMandat",
           [

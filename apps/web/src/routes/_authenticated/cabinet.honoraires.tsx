@@ -14,6 +14,7 @@ import {
   HonorairesDeLaComptabilite,
   type OngletDesHonoraires,
 } from "@/components/malica/honoraires-de-la-comptabilite";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n, type MessageKey } from "@/i18n";
 import { estComptabiliteInterne } from "@/lib/comptabilite-interne";
 import { useNotesDHonoraires } from "@/lib/notes-d-honoraires";
@@ -68,7 +69,7 @@ function Honoraires() {
                 onClick={() => void navigate({ search: { vue: v.cle }, replace: true })}
               >
                 {t(v.libelle)}
-                {!ouverte(v.cle) ? (
+                {!ouverte(v.cle) && !notes.lecture.isError ? (
                   <span className="cb-etiq ko">{t("cab.hono.bientot")}</span>
                 ) : null}
               </button>
@@ -76,6 +77,7 @@ function Honoraires() {
           </div>
         </div>
       </header>
+      <LectureEnEchec lectures={[notes.lecture]} ou="routes/_authenticated/cabinet.honoraires" />
 
       {vue === "malica" && FacturesMalica ? (
         <Suspense fallback={<p role="status">{t("common.loading")}</p>}>

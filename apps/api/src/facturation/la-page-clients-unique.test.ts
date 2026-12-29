@@ -244,10 +244,10 @@ describe("la page Clients unique de la comptabilité", { skip: !BASE_CONFIGUREE 
         operateur,
       ]);
       const { rows } = await db.query<{ paiement: string }>(
-        "select paiement_id as paiement from facturation.demande_due_ouverte($1)",
+        "select paiement_id as paiement from facturation.demande_ouverte($1)",
         [licence],
       );
-      assert.ok(rows[0], "la première période est due");
+      assert.ok(rows[0], "la première période, celle des places en plus, est à payer");
       await payerEnLigne(db, dirigeant.id, rows[0].paiement);
     });
     // Lue au jour de la plateforme, donc avec son émetteur : sans lui, le jour retombe sur celui de la session.

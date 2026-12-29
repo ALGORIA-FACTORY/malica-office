@@ -19,7 +19,9 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
 
-import { ADMIN, pool } from "./decor-d-avance.ts";
+import type pg from "pg";
+
+import { ADMIN, auJourDeLaPlateforme, passerEtPayer, pool, unePlace } from "./decor-d-avance.ts";
 import {
   aBlanc,
   compter,
@@ -30,10 +32,33 @@ import {
   passer,
   porte,
   refus,
+  regler,
+  reglerLAbonnement,
+  socle,
+  unePme,
   unePmeFermeePourImpaye,
 } from "./decor-des-silences.ts";
 
 const FAMILLE = "dossier_ferme_impaye";
+
+/** Le travailleur des avis de l'API, un passage. */
+async function prevenir(db: pg.PoolClient): Promise<void> {
+  await db.query("reset role");
+  await db.query("set local role malica_api");
+  await db.query("select notif.prevenir_les_abonnements()");
+  await db.query("reset role");
+}
+
+/** Le nombre de jours payés d'avance à partir de `jour`. */
+async function joursPayes(db: pg.PoolClient, licence: string, jour: string): Promise<number> {
+  const { rows } = await db.query<{ n: number }>(
+    "select (c.fin_effective - $2::date)::int as n from facturation.periode_effective($1, $2::date) c",
+    [licence, jour],
+  );
+  const n = rows[0]?.n ?? 0;
+  assert.ok(n > 20, "un mois est payé d'avance");
+  return n;
+}
 
 describe("une demande due qui ferme le dossier", { skip: !ADMIN }, () => {
   after(async () => {
@@ -203,6 +228,89 @@ describe("une demande due qui ferme le dossier", { skip: !ADMIN }, () => {
       assert.equal(await dernierJour(), undefined, "le choix du titulaire a retiré la demande due");
       await passer(db, await jourDe(db, 1));
       assert.equal(await dernierJour(), terme, "le délai accordé tient jusqu'à son terme");
+    });
+  });
+
+  it("des collaborateurs de plus ne ferment pas un dossier dont la période payée court encore", async () => {
+    await aBlanc(async (db) => {
+      const s = await socle(db);
+      await regler(db, s, "pme", true);
+      await reglerLAbonnement(db, s);
+      const ancre = await jourDe(db);
+      const { rows: o } = await db.query<{ inclus: number }>(
+        "select sieges_inclus as inclus from ref.offre_a('team', $1::date)",
+        [ancre],
+      );
+      const pme = await unePme(db, ancre, "team", o[0]!.inclus);
+      const temoin = await unePme(db, ancre, "team", o[0]!.inclus);
+      await passerEtPayer(db, ancre);
+      const jours = await joursPayes(db, pme.licence, ancre);
+
+      const fermes: string[] = [];
+      for (let n = 4; n < jours; n++) {
+        const jour = await jourDe(db, n);
+        await auJourDeLaPlateforme(db, jour, async () => {
+          if (n === 4) for (let i = 0; i < 3; i++) await unePlace(db, pme.tenant);
+          await passer(db, jour);
+          assert.equal(await dossierOuvert(db, temoin.tenant), true, `[${jour}] témoin ouvert`);
+          if (!(await dossierOuvert(db, pme.tenant))) fermes.push(jour);
+        });
+      }
+      assert.deepEqual(fermes, [], "le dossier reste ouvert chaque jour déjà payé");
+    });
+  });
+
+  it("un abonnement non renouvelé dit une fois qu'il est fermé, pas chaque jour", async () => {
+    await aBlanc(async (db) => {
+      const s = await socle(db);
+      await regler(db, s, "pme", true);
+      await reglerLAbonnement(db, s);
+      const ancre = await jourDe(db);
+      const pme = await unePme(db, ancre, "solo");
+      await passerEtPayer(db, ancre);
+      const jours = await joursPayes(db, pme.licence, ancre);
+      const avis = (code: string, canal: string) =>
+        compter(
+          db,
+          `select count(*) as n from notif.envois
+            where tenant_id = $1 and destinataire = $2 and code = $3 and canal = $4`,
+          [pme.tenant, pme.titulaire, code, canal],
+        );
+      const premiere = await avis("abonnement.a_payer", "app");
+      // De l'échéance, jamais payée, à dix jours après la fermeture (délai de la tour : 14 jours).
+      for (let n = 0; n <= 24; n++) {
+        const jour = await jourDe(db, jours + n);
+        await auJourDeLaPlateforme(db, jour, async () => {
+          await passer(db, jour);
+          await prevenir(db);
+        });
+      }
+      assert.equal(
+        (await avis("abonnement.a_payer", "app")) - premiere,
+        1,
+        "« à payer » : une fois pour l'échéance",
+      );
+      assert.equal(await avis("abonnement.fermeture_proche", "app"), 1, "« ferme bientôt » : une");
+      assert.equal(await avis("abonnement.ferme", "app"), 1, "« fermé » : une fois");
+      assert.equal(await avis("abonnement.ferme", "email"), 1, "et un seul courriel");
+
+      // Tant que rien n'est payé, l'avis attend ; payé, il se tait de lui-même.
+      const attendent = async () => {
+        await db.query("set constraints all immediate");
+        await db.query("set constraints all deferred");
+        return compter(
+          db,
+          `select count(*) as n from notif.envois e
+            where e.tenant_id = $1 and e.canal = 'app' and e.destinataire = $2
+              and e.code in ('abonnement.a_payer', 'abonnement.fermeture_proche', 'abonnement.ferme')
+              and not exists (select 1 from notif.suites x where x.envoi_id = e.id)`,
+          [pme.tenant, pme.titulaire],
+        );
+      };
+      assert.equal(await attendent(), 3, "l'échéance impayée : ses trois avis attendent");
+      const dernier = await jourDe(db, jours + 24);
+      await auJourDeLaPlateforme(db, dernier, () => passerEtPayer(db, dernier));
+      assert.equal(await attendent(), 0, "le dû réglé : plus aucun avis n'attend");
     });
   });
 });
