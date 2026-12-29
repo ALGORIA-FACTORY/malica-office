@@ -42,6 +42,7 @@ import { enregistrerTravail, etatDuTravail, proposerUneGeneration } from "../fab
 import type { PageToken } from "../malica/lecture/token-plan.ts";
 
 import { referentiel } from "./referentiel.ts";
+import { lireLaSaisie, refusMetier } from "./refus-metier.ts";
 
 /**
  * Les états sous lesquels une version S'EXÉCUTE.
@@ -522,7 +523,7 @@ export const fabrique = {
    * qu'une pièce corrigée se relit.
    */
   async piecesLuesParRecette(db: Requete, saisie: unknown) {
-    const ids = Pieces.parse(saisie);
+    const ids = lireLaSaisie(Pieces, saisie);
     if (ids.length === 0) return [];
     const { rows } = await db.query<{
       piece_id: string;
@@ -632,7 +633,7 @@ export const fabrique = {
               and app.relectures_du_jour_atteintes($1) as atteinte`,
       [pieceId],
     );
-    if (borne[0]?.atteinte) throw new Error("refus.lecture.relectures_du_jour");
+    if (borne[0]?.atteinte) throw refusMetier("refus.lecture.relectures_du_jour");
     return enregistrerTravail(db, {
       tenantId,
       pieceId,
@@ -669,7 +670,7 @@ export const fabrique = {
     db: Requete,
     saisie: unknown,
   ): Promise<{ exempleId: string; generationProposee: string | null }> {
-    const e = ExempleQualifie.parse(saisie);
+    const e = lireLaSaisie(ExempleQualifie, saisie);
     const exempleId = await qualifierUnExemple(db, e);
     /*
      * ET C'EST ICI QUE LA FABRIQUE SE MET EN MARCHE.
@@ -858,7 +859,7 @@ export const fabrique = {
    * qui se contourne.
    */
   async promouvoir(db: Requete, saisie: unknown): Promise<void> {
-    const d = Decision.parse(saisie);
+    const d = lireLaSaisie(Decision, saisie);
     await promouvoir(db, d);
   },
 
