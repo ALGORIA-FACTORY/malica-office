@@ -41,6 +41,14 @@ import {
 
 const FAMILLE = "dossier_ferme_impaye";
 
+/** Le travailleur des avis de l'API, un passage. */
+async function prevenir(db: pg.PoolClient): Promise<void> {
+  await db.query("reset role");
+  await db.query("set local role malica_api");
+  await db.query("select notif.prevenir_les_abonnements()");
+  await db.query("reset role");
+}
+
 /** Le nombre de jours payés d'avance à partir de `jour`. */
 async function joursPayes(db: pg.PoolClient, licence: string, jour: string): Promise<number> {
   const { rows } = await db.query<{ n: number }>(
@@ -249,6 +257,42 @@ describe("une demande due qui ferme le dossier", { skip: !ADMIN }, () => {
         });
       }
       assert.deepEqual(fermes, [], "le dossier reste ouvert chaque jour déjà payé");
+    });
+  });
+
+  it("un abonnement non renouvelé dit une fois qu'il est fermé, pas chaque jour", async () => {
+    await aBlanc(async (db) => {
+      const s = await socle(db);
+      await regler(db, s, "pme", true);
+      await reglerLAbonnement(db, s);
+      const ancre = await jourDe(db);
+      const pme = await unePme(db, ancre, "solo");
+      await passerEtPayer(db, ancre);
+      const jours = await joursPayes(db, pme.licence, ancre);
+      const avis = (code: string, canal: string) =>
+        compter(
+          db,
+          `select count(*) as n from notif.envois
+            where tenant_id = $1 and destinataire = $2 and code = $3 and canal = $4`,
+          [pme.tenant, pme.titulaire, code, canal],
+        );
+      const premiere = await avis("abonnement.a_payer", "app");
+      // De l'échéance, jamais payée, à dix jours après la fermeture (délai de la tour : 14 jours).
+      for (let n = 0; n <= 24; n++) {
+        const jour = await jourDe(db, jours + n);
+        await auJourDeLaPlateforme(db, jour, async () => {
+          await passer(db, jour);
+          await prevenir(db);
+        });
+      }
+      assert.equal(
+        (await avis("abonnement.a_payer", "app")) - premiere,
+        1,
+        "« à payer » : une fois pour l'échéance",
+      );
+      assert.equal(await avis("abonnement.fermeture_proche", "app"), 1, "« ferme bientôt » : une");
+      assert.equal(await avis("abonnement.ferme", "app"), 1, "« fermé » : une fois");
+      assert.equal(await avis("abonnement.ferme", "email"), 1, "et un seul courriel");
     });
   });
 });
