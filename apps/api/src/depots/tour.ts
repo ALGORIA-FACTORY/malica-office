@@ -25,6 +25,7 @@ import type {
   EtablissementDeLaTour,
   FiltreDuCatalogue,
   GabaritDeLaTour,
+  IntegriteDeLaTour,
   InterventionDeLaTour,
   LectureEnAttente,
   LicenceVueDeLaTour,
@@ -749,6 +750,17 @@ export const tour = {
   async zones(db: Requete) {
     const { rows } = await db.query<{ r: unknown }>(`select plateforme.zones_etat() as r`);
     return rows[0]?.r ?? null;
+  },
+
+  /**
+   * Les contrôles Play Integrity de l'application (`plateforme.integrite_de_l_application`) : la
+   * base les lit dans le journal des opérations, fermé à tout client, et ne les rend qu'à l'opérateur.
+   */
+  async integrite(db: Requete): Promise<IntegriteDeLaTour> {
+    const { rows } = await db.query<{ r: IntegriteDeLaTour }>(
+      `select plateforme.integrite_de_l_application() as r`,
+    );
+    return rows[0]!.r;
   },
 
   /** La tour règle un rang de la chaîne des zones. Daté, motivé, en ajout seul. */
