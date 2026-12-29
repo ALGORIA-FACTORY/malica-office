@@ -107,7 +107,7 @@ function LigneDeReprise({ e, abandonner }: { e: ElementDeFile; abandonner: Aband
         </button>
       </span>
       {erreur ? (
-        <p role="alert" className="text-[11px] text-signal-warn">
+        <p role="alert" className="text-[11px] text-signal-stop">
           {t("common.error")}
         </p>
       ) : null}
@@ -233,7 +233,7 @@ export function FileLocale({ vis }: { vis?: ElementDeFile["vis"] }) {
         <Ligne key={e.cle} e={e} abandonner={abandonner} />
       ))}
       {erreur ? (
-        <p role="alert" className="text-[11px] text-signal-warn">
+        <p role="alert" className="text-[11px] text-signal-stop">
           {erreur}
         </p>
       ) : null}

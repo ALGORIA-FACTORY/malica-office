@@ -429,12 +429,12 @@
   --cb-on: #ffffff;
   --cb-accs: #dcefe3;
   --cb-ok: #163a2a;
-  --cb-ko: #8f3219;
+  --cb-ko: #852e17;
   --cb-on-ko: #ffffff;
   --cb-kos: #f7e3dc;
-  --cb-am: #6e5009;
+  --cb-am: #644808;
   --cb-ams: #f6eac8;
-  --cb-az: #1f4f7e;
+  --cb-az: #1e4c7a;
   --cb-azs: #dce8f5;
 }
 /* La maquette, sombre : la comptabilité suit l'apparence choisie (Ink). */
@@ -629,7 +629,7 @@
   background: var(--card);
 }
 .cab-client-tile:focus-within {
-  border-color: #168b50;
+  border-color: var(--cb-acc);
 }
 .cab-client-cover {
   position: relative;

@@ -55,8 +55,8 @@ const STATUT: Record<string, MessageKey> = {
   termine: "cab.abo.statut.termine",
 };
 const TON: Record<string, string> = {
-  propose: "text-marigold",
-  accepte: "text-marigold",
+  propose: "text-etat-warn",
+  accepte: "text-etat-warn",
   actif: "text-signal-ok",
   suspendu: "text-signal-warn",
   termine: "text-muted-foreground",

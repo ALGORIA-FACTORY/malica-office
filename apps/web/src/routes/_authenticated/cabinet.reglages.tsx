@@ -248,7 +248,7 @@ function FenetreDIdentite({ onFermer }: { onFermer: () => void }) {
               />
               <span role="status" className="mt-1 block text-[11.5px]">
                 {vu?.lettre === "discordante" ? (
-                  <span className="text-marigold">{t("cab.cli.matricule.lettre")}</span>
+                  <span className="text-etat-warn">{t("cab.cli.matricule.lettre")}</span>
                 ) : vu ? (
                   <span className="text-signal-ok">{t("cab.identite.matricule.conforme")}</span>
                 ) : incomplet ? (

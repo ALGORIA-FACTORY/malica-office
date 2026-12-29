@@ -222,9 +222,9 @@ export function OngletAbonnement({
         <span
           className={cn(
             "shrink-0 rounded-full px-2.5 py-1 text-[11.5px] font-semibold",
-            etatCourant.ton === "actif" && "bg-[#eef6f1] text-etat-ok",
-            etatCourant.ton === "attente" && "bg-[#fdf6e7] text-marigold",
-            etatCourant.ton === "gris" && "bg-[#f2f4f7] text-text-2",
+            etatCourant.ton === "actif" && "bg-[var(--cb-accs)] text-[var(--cb-ok)]",
+            etatCourant.ton === "attente" && "bg-[var(--cb-ams)] text-[var(--cb-am)]",
+            etatCourant.ton === "gris" && "bg-secondary text-text-2",
           )}
         >
           {t(`cab.cli.abo.ton.${etatCourant.ton}` as MessageKey)}
@@ -232,7 +232,7 @@ export function OngletAbonnement({
       </section>
 
       {expert && relai ? (
-        <p className="rounded-xl bg-[#f7f8f7] p-3" data-relai>
+        <p className="rounded-xl bg-secondary p-3" data-relai>
           {t("cab.cli.abo.relai.fige")}
         </p>
       ) : null}
@@ -254,7 +254,7 @@ export function OngletAbonnement({
                   className={cn(
                     "flex flex-col gap-0.5 rounded-xl border-[1.5px] p-3 text-start",
                     choix === o.code
-                      ? "border-[#168b50] bg-[#f4f8f5]"
+                      ? "border-[var(--cb-acc)] bg-secondary"
                       : "border-border hover:border-text-2",
                   )}
                 >
@@ -276,13 +276,14 @@ export function OngletAbonnement({
             <p
               className={cn(
                 "rounded-xl p-3",
-                (effet === "montee" || effet === "prise_en_charge") && "bg-[#f4f8f5]",
-                (effet === "descente" || effet === "couvrir") && "bg-[#eef2fb] text-[#2b3f6b]",
+                (effet === "montee" || effet === "prise_en_charge") && "bg-secondary",
+                (effet === "descente" || effet === "couvrir") &&
+                  "bg-[var(--cb-azs)] text-[var(--cb-az)]",
                 (effet === "attente_dirigeant" ||
                   effet === "attente_reponse" ||
                   effet === "a_proposer") &&
-                  "bg-[#fdf6e7] text-etat-warn",
-                effet === "actuelle" && "bg-[#f7f8f7]",
+                  "bg-[var(--cb-ams)] text-[var(--cb-am)]",
+                effet === "actuelle" && "bg-secondary",
               )}
             >
               {t(cleDeLEffet(effet), {
@@ -325,7 +326,7 @@ export function OngletAbonnement({
             ) : null}
           </div>
           {arret ? (
-            <div className="cab-pop space-y-2 rounded-xl border border-[#f1c3bd] bg-[#fef3f2] p-4 text-[#7a271a]">
+            <div className="cab-pop space-y-2 rounded-xl border border-[var(--cb-ko)] bg-[var(--cb-kos)] p-4 text-[var(--cb-ko)]">
               <strong className="block">
                 {etat?.accesStatut === "propose"
                   ? t("cab.cli.abo.retirer.q")
@@ -341,7 +342,7 @@ export function OngletAbonnement({
                   type="button"
                   disabled={arreter.isPending}
                   onClick={() => arreter.mutate()}
-                  className="cab-button bg-signal-stop text-white"
+                  className="cab-button bg-signal-stop text-background"
                 >
                   {t("cab.cli.abo.confirmer")}
                 </button>

@@ -526,7 +526,7 @@ function LeMoisOuvert({
           search={{ client: client.tenantId }}
           className="cb-panneau-bouton"
         >
-          <ChevronLeft aria-hidden />
+          <ChevronLeft aria-hidden className="rtl:rotate-180" />
           {t("cab.biblio.mois.retour")}
         </Link>
         <h3 className="cb-mois-titre">{nom}</h3>
