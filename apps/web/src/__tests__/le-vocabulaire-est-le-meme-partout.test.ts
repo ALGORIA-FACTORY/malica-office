@@ -15,9 +15,9 @@
  *     clés dont le français dit « mandat ») ;
  *   - le jargon technique d'ingénierie (tenant, RLS, JWT…) : nulle part.
  *
- * Mots techniques tolérés, parce qu'ils NOMMENT l'objet d'un écran de spécialiste et non une panne : « API »
- * (l'intégration s'appelle ainsi), « jeton » / « token » (plan de jetons de la page, côté lecteurs ; longueur de
- * réponse de l'assistant, côté tour). Les remplacer est un choix de rédaction, laissé au dirigeant.
+ * Mot technique toléré, parce qu'il NOMME l'objet d'un écran de spécialiste et non une panne : « API »
+ * (l'intégration s'appelle ainsi). Les mots de fabrication (« socle », « pack », « corpus », « jeton ») sont
+ * tenus à part, avec leurs exceptions : `packages/socle/src/__tests__/les-mots-de-fabrication.test.ts`.
  *
  * Reste ouvert, dit (un `it.todo`, visible à chaque exécution, et deux épreuves d'inventaire qui plafonnent la dérive) : côté PME l'arabe est déjà tenu par
  * `vocabulaire-de-la-pme.test.ts`, mais la tour et l'adresse disent encore « مكتب محاسبة » ; et l'arabe de « mandat » porte trois mots (التكليف, الوكالة, التفويض) — choix du mot et accords à
@@ -75,7 +75,11 @@ describe("le vocabulaire est le même partout (UX-07)", () => {
   it("les dictionnaires sont lus en entier, et les trois langues ont les mêmes clés", () => {
     for (const l of LANGUES) expect(Object.keys(dict(l)).length).toBeGreaterThan(5000);
     expect(Object.keys(dict("en")).sort()).toEqual(Object.keys(dict("fr")).sort());
-    expect(Object.keys(dict("ar")).sort()).toEqual(Object.keys(dict("fr")).sort());
+    // L'arabe a des formes de nombre que le français n'a pas : `pluriel.test.ts` les exige, une par une.
+    const sansFormesArabes = Object.keys(dict("ar")).filter(
+      (k) => !/#(?:zero|two|few|many)$/.test(k),
+    );
+    expect(sansFormesArabes.sort()).toEqual(Object.keys(dict("fr")).sort());
   });
 
   it("les motifs du glossaire reconnaissent ce qu'ils interdisent (l'audit n'est pas muet)", () => {
@@ -136,7 +140,8 @@ describe("le vocabulaire est le même partout (UX-07)", () => {
   });
 
   it("mandat — ar : trois mots recensés (تكليف, وكالة, تفويض), et rien de plus dispersé qu'aujourd'hui", () => {
-    const MOTS = ["تكليف", "وكالة", "تفويض"] as const;
+    // « وكال » : le singulier وكالة et le pluriel وكالات sont le même mot ; selon le nombre, la phrase dit l'un ou l'autre.
+    const MOTS = ["تكليف", "وكال", "تفويض"] as const;
     const portent = Object.keys(dict("fr")).filter((k) =>
       MANDAT_FR.test(SANS_VARIABLES(dict("fr")[k]!)),
     );
@@ -157,9 +162,9 @@ describe("le vocabulaire est le même partout (UX-07)", () => {
     // 47 depuis le 03/12/2026 : la règle du comptable interne sous mandat externe se dit
     // avant l'invitation (pme.inviterCompta.interneSousMandat), avec ce même mot.
     expect(parMot["تكليف"]).toBeLessThanOrEqual(47);
-    expect(parMot["وكالة"]).toBeLessThanOrEqual(49);
+    expect(parMot["وكال"]).toBeLessThanOrEqual(58);
     expect(parMot["تفويض"]).toBeLessThanOrEqual(7);
-    expect(sansAucun).toBeLessThanOrEqual(29);
+    expect(sansAucun).toBeLessThanOrEqual(20);
     expect(portent.length).toBeGreaterThanOrEqual(1);
   });
 

@@ -219,7 +219,7 @@ export const enJugement: MessagesDuJugement = {
   "jugement.champ.lignes": "VAT lines",
   "jugement.champ.totaux": "totals",
   "jugement.r.non_lue": "This document has not been read yet.",
-  "jugement.r.hors_pack": "no rule set is in force on {date}, the document date must be checked",
+  "jugement.r.hors_pack": "no tax rules are in force on {date}, the document date must be checked",
   "jugement.r.verdict": "the document is “{verdict}”",
   "jugement.r.devise_a_confirmer": "the document currency must be confirmed",
   "jugement.r.devise_non_decidee": "the document currency is not settled",
@@ -264,10 +264,11 @@ export const enJugement: MessagesDuJugement = {
   "jugement.pivot.LOW_CONFIDENCE":
     "reading confidence {confidence}, below the threshold {threshold}",
   "jugement.pivot.MISSING_ACCOUNT_MAPPING":
-    "no account in the rule set for the duty “{charge_code}”",
+    "no account in the rules in force for the duty “{charge_code}”",
   "jugement.pivot.ROUNDING_WITHIN_TOLERANCE": "rounding difference {gap}",
   "jugement.pivot.CURRENCY_UNSUPPORTED": "currency not supported",
   "jugement.pivot.RESIDUAL_UNEXPLAINED":
     "unexplained remainder {residual} between the printed total and before tax + VAT",
-  "jugement.pivot.RESIDUAL_MATCHED_PACK_CHARGE": "remainder equal to a duty of the rule set",
+  "jugement.pivot.RESIDUAL_MATCHED_PACK_CHARGE":
+    "remainder equal to a duty set by the rules in force",
 };

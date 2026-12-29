@@ -1752,7 +1752,7 @@ function Sieges({ abo, verrou }: { abo: LAbonnement; verrou: Verrou }) {
 
       {/*
        * Fermée, c'est la carte verrouillée, qui nomme l'offre et ne disparaît
-       * pas — « Mes sièges · Team » est la seule chose qui apprenne à un
+       * pas — « Mes utilisateurs · Team » est la seule chose qui apprenne à un
        * dirigeant en Basic que l'offre existe. Ouverte, l'invitation unique
        * suit, sous ce bloc.
        */}

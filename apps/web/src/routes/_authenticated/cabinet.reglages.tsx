@@ -61,7 +61,7 @@ export const Route = createFileRoute("/_authenticated/cabinet/reglages")({
       { property: "og:title", content: "Réglages de la comptabilité — Malica Office" },
       {
         property: "og:description",
-        content: "Identité, seuils, pack et équipe de la comptabilité.",
+        content: "Identité, seuils, règles fiscales et équipe de la comptabilité.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

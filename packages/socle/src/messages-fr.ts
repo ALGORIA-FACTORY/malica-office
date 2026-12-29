@@ -3,6 +3,7 @@
  * qu'une autre langue n'aurait pas. Il définit les clés (`MessageKey`).
  */
 
+import type { FormesArabes } from "./messages-langues.ts";
 import { frBibliotheque } from "./messages-bibliotheque.ts";
 import { frJugement } from "./messages-jugement.ts";
 
@@ -178,10 +179,10 @@ export const fr = {
   "plan.origin.cabinet": "Votre comptabilité",
   "plan.origin.dossier": "Ce dossier",
   "plan.origin.aucun": "À trancher",
-  "plan.wasDefault": "Le pack proposait {compte}.",
+  "plan.wasDefault": "Malica proposait {compte}.",
   "plan.change": "Changer",
   "plan.cancel": "Annuler",
-  "plan.restore": "Rendre au pack",
+  "plan.restore": "Rétablir la valeur de Malica",
   "plan.choose": "Choisir un compte",
   "plan.open": "Ouvrir",
   "plan.ferme": "Fermé",
@@ -206,7 +207,7 @@ export const fr = {
   "plan.field.libelle": "Libellé",
   "plan.malica.kicker": "Paramétrage",
   "cab.plan.principe":
-    "La norme livrée par le pack, les extensions ouvertes par Malica et les subdivisions que votre comptabilité a arrêtées. Ce que la comptabilité arrête prime sur le défaut du pack.",
+    "La norme livrée avec Malica, les extensions ouvertes par Malica et les subdivisions que votre comptabilité a arrêtées. Ce que la comptabilité arrête prime sur la valeur livrée.",
   "cab.plan.comptes": "{count} comptes",
   "cab.plan.comptes#one": "{count} compte",
   "cab.plan.comptes#other": "{count} comptes",
@@ -288,18 +289,18 @@ export const fr = {
   "pme.dossier.verifier#other": "Voir les {count} pièces qui vous attendent",
   "pme.dossier.vide": "Aucune pièce dans ce dossier pour l’instant.",
   "pme.societes.toutes": "Toutes les sociétés",
-  "pme.dossier.sieges": "Sièges",
-  "pme.sieges.un": "Siège",
-  "pme.sieges.tous": "Tous les sièges",
-  "pme.sieges.changer": "Choisir un siège",
-  "pme.sieges.chercher": "Nom du siège…",
-  "pme.sieges.aucun": "Aucun siège ne correspond.",
-  "pme.sieges.choisirParmi": "Choisir un siège · {count} sièges, tous montrés",
-  "pme.sieges.choisirParmi#one": "Choisir un siège · {count} siège",
-  "pme.sieges.choisirParmi#other": "Choisir un siège · {count} sièges, tous montrés",
-  "pme.sieges.vueDEnsemble": "vue d'ensemble · {count} sièges",
-  "pme.sieges.vueDEnsemble#one": "vue d'ensemble · {count} siège",
-  "pme.sieges.vueDEnsemble#other": "vue d'ensemble · {count} sièges",
+  "pme.dossier.sieges": "Utilisateurs",
+  "pme.sieges.un": "Utilisateur",
+  "pme.sieges.tous": "Tous les utilisateurs",
+  "pme.sieges.changer": "Choisir un utilisateur",
+  "pme.sieges.chercher": "Nom de l’utilisateur…",
+  "pme.sieges.aucun": "Aucun utilisateur ne correspond.",
+  "pme.sieges.choisirParmi": "Choisir un utilisateur · {count} utilisateurs, tous montrés",
+  "pme.sieges.choisirParmi#one": "Choisir un utilisateur · {count} utilisateur",
+  "pme.sieges.choisirParmi#other": "Choisir un utilisateur · {count} utilisateurs, tous montrés",
+  "pme.sieges.vueDEnsemble": "vue d'ensemble · {count} utilisateurs",
+  "pme.sieges.vueDEnsemble#one": "vue d'ensemble · {count} utilisateur",
+  "pme.sieges.vueDEnsemble#other": "vue d'ensemble · {count} utilisateurs",
   "pme.sieges.enAttenteDAbord": "En attente d'abord",
   "pme.sieges.attend": "{count} attendent",
   "pme.sieges.attend#one": "{count} attend",
@@ -1153,7 +1154,7 @@ export const fr = {
   "cab.nav.stocks": "Stocks",
   "cab.nav.banque": "Banque",
   "cab.immo.voice":
-    "Le plan sort du Socle : dur\u00e9e et coefficient viennent du pack, jamais d'une constante.",
+    "Malica calcule le plan : durée et coefficient viennent des règles en vigueur, jamais d'une valeur inventée.",
   "cab.immo.assets": "Immobilisations inscrites",
   "cab.immo.empty": "Aucune immobilisation pour ce client.",
   "cab.immo.asset": "Bien",
@@ -1182,18 +1183,19 @@ export const fr = {
   "cab.immo.edit": "Modifier",
   "cab.immo.save": "Enregistrer",
   "cab.immo.cancel": "Annuler",
-  "cab.immo.category": "Catégorie du pack",
+  "cab.immo.category": "Catégorie d'immobilisation",
   "cab.immo.vr": "Valeur résiduelle",
   "cab.immo.status": "État",
   "cab.immo.status.en_service": "En service",
   "cab.immo.status.cede": "Cédé",
   "cab.immo.status.rebute": "Rebuté",
-  "cab.immo.fromPack": "Du pack : {method}, {duree} ans, coefficient {coefficient}",
+  "cab.immo.fromPack":
+    "Selon les règles en vigueur : {method}, {duree} ans, coefficient {coefficient}",
   "cab.immo.locked": "Des dotations sont constatées : la base du plan n'est plus modifiable.",
   "cab.immo.sansPack":
-    "Aucun pack actif pour la juridiction de ce client : les catégories et les durées ne peuvent pas être lues.",
+    "Aucune règle fiscale en vigueur pour le pays de ce client : les catégories et les durées ne peuvent pas être lues.",
   "cab.banque.sansPack":
-    "Aucun pack actif pour la juridiction de ce client : les tolérances de rapprochement ne peuvent pas être lues, le lettrage est suspendu.",
+    "Aucune règle en vigueur pour le pays de ce client : les tolérances de rapprochement ne peuvent pas être lues, le lettrage est suspendu.",
   "cab.immo.duree.ans": "{count} ans",
   "cab.immo.duree.ans#one": "{count} an",
   "cab.immo.duree.ans#other": "{count} ans",
@@ -1231,7 +1233,7 @@ export const fr = {
   "cab.immo.dep.reprise": "Constater la reprise",
   "cab.immo.dep.empty": "Aucune dépréciation constatée.",
   "cab.immo.dep.result": "Mouvement {mouvement} — cumul {cumul} {currency}",
-  "cab.immo.ecritures": "Écritures produites par le Socle",
+  "cab.immo.ecritures": "Écritures produites par Malica",
   "cab.immo.ecritures.empty": "Aucune écriture pour ce bien.",
   "cab.immo.ecriture.account": "Compte",
   "cab.immo.ecriture.libelle": "Libellé",
@@ -1241,7 +1243,7 @@ export const fr = {
   "cab.immo.ecriture.proposee": "Proposée",
   "cab.immo.ecriture.supervisee": "Supervisée",
   "cab.stocks.voice":
-    "CUMP ou FIFO : la m\u00e9thode est celle du pack, la valorisation est calcul\u00e9e, jamais estim\u00e9e.",
+    "CUMP ou FIFO : la méthode est celle des règles en vigueur, la valorisation est calculée, jamais estimée.",
   "cab.stocks.items": "Articles",
   "cab.stocks.empty": "Aucun article pour ce client.",
   "cab.stocks.reference": "R\u00e9f\u00e9rence",
@@ -1274,7 +1276,7 @@ export const fr = {
   "cab.stocks.compte": "Compté",
   "cab.stocks.new": "Nouvel article",
   "cab.stocks.edit": "Modifier",
-  "cab.stocks.category": "Catégorie du pack",
+  "cab.stocks.category": "Catégorie de stock",
   "cab.stocks.active": "Actif",
   "cab.stocks.inactif": "Inactif",
   "cab.stocks.yes": "Oui",
@@ -1305,7 +1307,7 @@ export const fr = {
   "cab.stocks.cumul": "Cumul déprécié",
   "cab.stocks.cumulafter": "Cumul après",
   "cab.stocks.reprise": "Constater la reprise",
-  "cab.stocks.ecritures": "Écritures produites par le Socle",
+  "cab.stocks.ecritures": "Écritures produites par Malica",
   "cab.stocks.account": "Compte",
   "cab.stocks.debit": "Débit",
   "cab.stocks.credit": "Crédit",
@@ -1318,7 +1320,7 @@ export const fr = {
   "cab.stocks.constater.periode": "Constater la période",
   "cab.stocks.historique": "Périodes constatées",
   "cab.stocks.comptes":
-    "Comptes du pack — stock {stock} · variation {variation} · provision {provision}",
+    "Comptes livrés avec Malica — stock {stock} · variation {variation} · provision {provision}",
   "cab.stocks.articles.count": "{count} articles",
   "cab.stocks.articles.count#one": "{count} article",
   "cab.stocks.articles.count#other": "{count} articles",
@@ -1483,7 +1485,7 @@ export const fr = {
   "cab.search": "Tout chercher",
   "cab.malica.status": "pr\u00e9sente",
   "malica.chat.intro":
-    "Posez votre question sur ce dossier. Je ne calcule rien : je restitue ce que le Socle a produit, avec son origine.",
+    "Posez votre question sur ce dossier. Je ne calcule rien de tête : je restitue ce qui est calculé dans le dossier, avec son origine.",
   "malica.juge.invite": "Cette réponse est-elle juste ?",
   "malica.juge.juste": "Juste",
   "malica.juge.faux": "Faux",
@@ -1562,7 +1564,7 @@ export const fr = {
   "cab.nav.pilotage": "Indicateurs",
   "cab.conseil.title": "Conseil",
   "cab.conseil.tab.questions": "Questions des clients",
-  "cab.conseil.tab.corpus": "Corpus",
+  "cab.conseil.tab.corpus": "Textes en vigueur",
   "cab.conseil.h1": "Conseil fiscal",
   "cab.conseil.panel":
     "Je vous remets ce que je n’ose pas envoyer seule : chaque question porte ma réponse, ses articles et ma certitude. Votre pouce ou votre correction part au client, dans sa langue.",
@@ -1609,7 +1611,7 @@ export const fr = {
   "cab.conseil.doute.seule": "Pourquoi je l’ai envoyée seule — ",
   "cab.conseil.doute.absent": "rien de particulier : c’est votre seuil qui me l’a fait retenir.",
   "cab.conseil.doute.auDessus": "ma certitude dépasse votre seuil.",
-  "cab.conseil.sources.aucune": "aucun article du corpus ne répondait",
+  "cab.conseil.sources.aucune": "aucun article des textes en vigueur ne répondait",
   "cab.conseil.approuver": "Approuver et envoyer",
   "cab.conseil.approuver.apres": "Approuver",
   "cab.conseil.corriger": "Corriger",
@@ -1628,18 +1630,19 @@ export const fr = {
   "cab.conseil.regle.repondue":
     "Envoyée seule, au-dessus de votre seuil. Vous pouvez encore la corriger.",
   "cab.conseil.regle.le": "le {date}",
-  "cab.conseil.corpus.placeholder": "Posez une question de droit au corpus…",
+  "cab.conseil.corpus.placeholder": "Posez une question de droit…",
   "cab.conseil.corpus.demander": "Demander",
   "cab.conseil.corpus.reponse": "Réponse citée",
-  "cab.conseil.corpus.attente": "Malica lit le corpus…",
+  "cab.conseil.corpus.attente": "Malica lit les textes en vigueur…",
   "cab.conseil.corpus.vide": "Posez une question : la réponse arrive avec ses articles.",
-  "cab.conseil.corpus.sansSource": "Aucun article du corpus ne répond : Malica ne tranche pas.",
+  "cab.conseil.corpus.sansSource":
+    "Aucun article des textes en vigueur ne répond : Malica ne tranche pas.",
   "cab.conseil.corpus.article": "art. {numero}",
   "cab.conseil.corpus.version.depuis": "depuis le {date}",
   "cab.conseil.corpus.version.entre": "du {debut} au {fin}",
   "cab.conseil.corpus.version.inconnue": "date d’effet inconnue",
-  "cab.conseil.veille.titre": "Veille du pack fiscal",
-  "cab.conseil.veille.vide": "Aucune édition du corpus pour cette juridiction.",
+  "cab.conseil.veille.titre": "Veille des textes fiscaux",
+  "cab.conseil.veille.vide": "Aucun texte enregistré pour ce pays.",
   "cab.conseil.veille.edition": "{corpus} — {count} articles",
   "cab.conseil.veille.edition#one": "{corpus} — {count} article",
   "cab.conseil.veille.edition#other": "{corpus} — {count} articles",
@@ -1648,7 +1651,7 @@ export const fr = {
   "cab.conseil.veille.note.avenir": "À venir — entre en vigueur le {date}.",
   "cab.conseil.veille.note.envigueur": "En vigueur depuis le {date}.",
   "cab.conseil.refus.texte":
-    "Elle ne produit ni chiffre ni avis sans article. À défaut de source dans le corpus, elle répond qu’elle ne sait pas — et le dit ainsi.",
+    "Elle ne produit ni chiffre ni avis sans article. À défaut de source dans les textes en vigueur, elle répond qu’elle ne sait pas — et le dit ainsi.",
   "cab.notif.kind.conseil.arbitrage":
     "Un client a posé une question de conseil : Malica vous remet sa réponse.",
   "cab.notif.kind.conseil.repondu":
@@ -1664,7 +1667,7 @@ export const fr = {
   "pme.conseil.douteNonVerifieAvecTextes":
     "Les textes cités ne portent pas les chiffres marqués « non vérifié » : ils viennent de la mémoire du modèle.",
   "pme.conseil.douteNonVerifie":
-    "Réponse donnée sans texte trouvé dans le corpus : les chiffres marqués « non vérifié » viennent de la mémoire du modèle.",
+    "Réponse donnée sans texte en vigueur trouvé : les chiffres marqués « non vérifié » viennent de la mémoire du modèle.",
   "pme.conseil.aConfirmer":
     "À confirmer par votre comptabilité : je lui envoie cette réponse, elle la confirmera, la corrigera ou l’écartera.",
   "pme.conseil.aConfirmerNonVerifieAvecTextes":
@@ -1682,7 +1685,7 @@ export const fr = {
   "pme.conseil.relu": "Relu et validé par votre comptable.",
   "pme.conseil.sources": "Sources : {liste}",
   "pme.conseil.cite.lacune":
-    "Je ne trouve pas le texte en vigueur au {date} : le corpus connaît {texte}, art. {numero}, jusqu’au {fin}, puis de nouveau à partir du {reprise}, mais aucune version entre les deux.",
+    "Je ne trouve pas le texte en vigueur au {date} : je connais {texte}, art. {numero}, jusqu’au {fin}, puis de nouveau à partir du {reprise}, mais aucune version entre les deux.",
   "pme.conseil.cite.horsCorpus": "Je ne trouve pas cela dans les textes que j'ai sous les yeux.",
   "pme.assistant.suite.aTraiter": "Quelles pièces attendent encore un geste ?",
   "pme.assistant.suite.tva": "Où en est ma TVA ce mois-ci ?",
@@ -1907,7 +1910,7 @@ export const fr = {
   "notif.kind.conseil.decide": "Votre comptable a répondu à votre question.",
   "cab.rail.reduce": "Réduire la navigation",
   "cab.rail.expand": "Déployer la navigation",
-  "cab.rail.pack": "Pack juridiction",
+  "cab.rail.pack": "Règles fiscales",
   "cab.rail.societes": "{count} sociétés clientes",
   "cab.rail.societes#one": "{count} société cliente",
   "cab.rail.societes#other": "{count} sociétés clientes",
@@ -1996,7 +1999,7 @@ export const fr = {
   "cab.malica.plusTard": "Plus tard",
   "cab.malica.agents": "Agents au travail",
   "cab.malica.promesse":
-    "Elle n’invente aucun chiffre : chaque montant vient d’un moteur du Socle, avec sa citation.",
+    "Elle n’invente aucun chiffre : chaque montant vient d’un calcul vérifiable, avec sa citation.",
   "cab.malica.lede.file":
     "{n} pièces attendent un geste ; la plus ancienne attend depuis {jours} jours.",
   "cab.malica.lede.file#one": "{n} pièce attend un geste, depuis {jours} jours.",
@@ -2011,7 +2014,7 @@ export const fr = {
     "{count} pièce au-dessus du seuil de confiance attend un geste. Le lot est prêt.",
   "cab.malica.prop.lot#other":
     "{count} pièces au-dessus du seuil de confiance attendent un geste. Le lot est prêt.",
-  "cab.malica.prop.lot.source": "file priorisée · Socle",
+  "cab.malica.prop.lot.source": "file des pièces, par priorité",
   "cab.malica.prop.lot.cta": "Ouvrir le lot",
   "cab.malica.prop.doublon":
     "{client} : deux pièces du même montant le même mois. Doublon possible.",
@@ -2021,7 +2024,7 @@ export const fr = {
   "cab.malica.prop.echeances#one": "{count} échéance est dans son délai de rappel ou dépassée.",
   "cab.malica.prop.echeances#other":
     "{count} échéances sont dans leur délai de rappel ou dépassées.",
-  "cab.malica.prop.echeances.source": "moteur échéances · pack {pack}",
+  "cab.malica.prop.echeances.source": "calendrier fiscal · {pack}",
   "cab.malica.prop.echeances.cta": "Voir les échéances",
   "cab.malica.prop.sansMain": "{count} mandats n’ont pas de collaborateur.",
   "cab.malica.prop.sansMain#one": "{count} mandat n’a pas de collaborateur.",
@@ -2100,7 +2103,7 @@ export const fr = {
   "cab.notif.kind.piece.precisee": "Le client a corrigé une pièce.",
   "cab.notif.kind.piece.vis_changed": "Une pièce a changé d’espace.",
   "cab.notif.kind.piece.articles_projected": "Les articles d’une pièce ont été projetés.",
-  "cab.notif.kind.ecriture.proposed": "Le Socle a proposé une écriture.",
+  "cab.notif.kind.ecriture.proposed": "Malica a proposé une écriture.",
   "cab.notif.kind.ecriture.booked": "Une écriture a été inscrite.",
   "cab.notif.kind.ecriture.validee": "Une écriture a été validée.",
   "cab.notif.kind.ecriture.retournee": "Une écriture a été retournée.",
@@ -2161,7 +2164,7 @@ export const fr = {
     "Une descente d'abonnement a été demandée au client : il doit répondre.",
   "cab.notif.kind.acces.repris": "L'abonnement du client repasse à sa charge.",
   "cab.notif.kind.acces.refuse": "Le client a refusé la prise en charge de son abonnement.",
-  "cab.notif.kind.piece.recue_du_siege": "Une pièce a été reçue du siège.",
+  "cab.notif.kind.piece.recue_du_siege": "Une pièce a été reçue d’un utilisateur de la société.",
   "cab.notif.kind.piece.retournee_par_le_proprietaire":
     "Le propriétaire du dossier a retourné une pièce.",
   "cab.notif.kind.piece.supprimee_par_le_proprietaire":
@@ -2179,9 +2182,9 @@ export const fr = {
   "cab.demande.refuser": "Refuser",
   "cab.demande.motif": "Pourquoi vous refusez — le client le lira",
   "cab.demande.motifDuClient": "Motif du client :",
-  "cab.code.derive": "Calculé par le Socle à partir des valeurs citées.",
-  "cab.code.sansCitation": "Aucun jeton de la pièce ne porte cette valeur.",
-  "cab.code.jetonIntrouvable": "Le jeton désigné n'existe pas dans le plan de la page.",
+  "cab.code.derive": "Calculé par Malica à partir des valeurs citées.",
+  "cab.code.sansCitation": "Cette valeur ne se retrouve nulle part sur la pièce.",
+  "cab.code.jetonIntrouvable": "L'endroit désigné n'existe pas sur la page.",
   "cab.code.pasUnNombre": "La valeur désignée n'est pas un nombre.",
   "cab.code.dateIllisible": "La date n'a pas pu être lue sur la pièce.",
   "cab.code.sensAConfirmer": "Achat ou vente : à confirmer.",
@@ -2366,9 +2369,9 @@ export const fr = {
   "cab.malica.queue":
     "Je classe la file : ce qui attend votre geste d’abord, le retourné reste visible. Je ne décide d'aucune conformité.",
   "cab.malica.review":
-    "Chaque montant affiché ouvre sa zone source. Je n'ai transcrit aucun chiffre : le Socle a produit l'écriture, le pack en fixe les comptes.",
+    "Chaque montant affiché ouvre sa zone source. Je n'ai transcrit aucun chiffre : l'écriture est calculée d'après la pièce, et les règles en vigueur en fixent les comptes.",
   "cab.echeances.title": "Échéances",
-  "cab.echeances.empty": "Aucune échéance dérivée du pack pour l'instant.",
+  "cab.echeances.empty": "Aucune échéance au calendrier fiscal pour l'instant.",
   "cab.echeances.voirSuite": "Voir les {count} échéances suivantes, jusqu’au {date}",
   "cab.echeances.voirSuite#one": "Voir l’échéance suivante, le {date}",
   "cab.echeances.voirSuite#other": "Voir les {count} échéances suivantes, jusqu’au {date}",
@@ -2617,9 +2620,9 @@ export const fr = {
   "cab.export.generer.enCours": "Génération…",
   "cab.export.panel.kicker": "Ce que je garantis",
   "cab.export.panel":
-    "Je n’invente aucune ligne : le fichier reprend les écritures comptabilisées telles que le Socle les tient, avec la précision et la devise du pack {pack}. Chaque export est horodaté, mesuré et empreint au journal de la comptabilité — et personne ne peut l’en effacer.",
+    "Je n’invente aucune ligne : le fichier reprend les écritures comptabilisées telles qu’elles sont enregistrées, avec la précision et la devise des règles en vigueur ({pack}). Chaque export est horodaté, mesuré et empreint au journal de la comptabilité — et personne ne peut l’en effacer.",
   "cab.export.panel.sansPack":
-    "Aucun pack en vigueur pour cette juridiction : je ne peux pas produire de fichier tant que la précision monétaire n’est pas connue.",
+    "Aucune règle en vigueur pour ce pays : je ne peux pas produire de fichier tant que la précision monétaire n’est pas connue.",
   "cab.nav.journal": "Journal du jour",
   "cab.journal.ecriture.forcee": "La comptabilité a forcé l’écriture.",
   "cab.journal.piece.type_etabli": "Type de pièce établi par la comptabilité.",
@@ -2666,13 +2669,13 @@ export const fr = {
   "reglages.compta.portee": "Voir et arrêter pour",
   "reglages.compta.portee.cabinet": "Toute la comptabilité",
   "reglages.compta.aConfirmer": "Défaut à confirmer par un expert-comptable",
-  "reglages.compta.nonApplique": "Enregistré — pas encore appliqué par le Socle",
+  "reglages.compta.nonApplique": "Enregistré — pas encore appliqué par Malica",
   "reglages.compta.aide.texte": "Ce que dit le texte",
   "reglages.compta.aide.pratique": "Pratique des comptabilités",
   "reglages.compta.aide.risque": "Risque en cas de contrôle",
   "reglages.compta.aide.incertain": "INCERTAIN",
-  "reglages.compta.aide.defaut": "Défaut du pack",
-  "reglages.compta.aide.imputation": "Ce que le pack impute aujourd’hui",
+  "reglages.compta.aide.defaut": "Valeur livrée par Malica",
+  "reglages.compta.aide.imputation": "Ce que Malica impute aujourd’hui",
   "reglages.compta.aide.sources": "Sources",
   "reglages.compta.source": "{titre}, consultée le {date}",
   "reglages.compta.source.datee": "{titre} ({datee}), consultée le {date}",
@@ -2690,9 +2693,9 @@ export const fr = {
     "compte de toute vente quand la comptabilité choisit un compte unique",
   "reglages.compta.depuis.champ": "Les décisions valent à partir du",
   "reglages.compta.depuis": "Depuis le {date}",
-  "reglages.compta.option.nonAppliquee": "pas encore appliqué par le Socle",
+  "reglages.compta.option.nonAppliquee": "pas encore appliqué par Malica",
   "reglages.compta.arrete": "Réglage arrêté.",
-  "reglages.compta.vide": "Aucun réglage comptable pour ce pack.",
+  "reglages.compta.vide": "Aucun réglage comptable pour ce pays.",
   "cab.integ.lede":
     "Clés réservées au responsable de la comptabilité ; révoquées au départ d’un membre.",
   "cab.integ.cle.nouvelle":
@@ -2708,10 +2711,10 @@ export const fr = {
   "cab.integ.cle.jamais": "jamais appelée",
   "cab.integ.cle.revoquee": "révoquée le {date}",
   "cab.integ.cle.revoquee.faite":
-    "Clé révoquée. Les outils qui l’utilisaient n’accèdent plus au Socle.",
+    "Clé révoquée. Les outils qui l’utilisaient n’accèdent plus à Malica.",
   "cab.integ.cle.revoquer": "Révoquer",
   "cab.integ.cle.revoquer.sur":
-    "Révoquer cette clé ? Les outils qui l’utilisent cesseront d’accéder au Socle.",
+    "Révoquer cette clé ? Les outils qui l’utilisent cesseront d’accéder à Malica.",
   "cab.integ.cle.revoquer.oui": "Oui, révoquer",
   "cab.integ.cle.revoquer.non": "Garder",
   "cab.integ.cle.creer.titre": "Créer une clé d’API",
@@ -2731,17 +2734,17 @@ export const fr = {
   "cab.integ.cle.revoquer.titre": "Révoquer la clé « {libelle} »",
   "cab.settings.g.supervision": "Supervision",
   "cab.settings.g.supervision.lede":
-    "Ce que la comptabilité délègue au Socle, et ce qu’elle garde à la main.",
+    "Ce que la comptabilité délègue à Malica, et ce qu’elle garde à la main.",
   "cab.settings.seuilLot": "Validation en lot au-dessus de",
   "cab.settings.seuilLot.hint":
     "Confiance de lecture au-dessus de laquelle un lot se valide d’un geste.",
   "cab.settings.seuilRevue": "Revue une à une en dessous de",
   "cab.settings.seuilRevue.hint":
     "En dessous, chaque pièce s’ouvre seule. Entre les deux : proposition à confirmer.",
-  "cab.settings.g.pack": "Pack de juridiction",
+  "cab.settings.g.pack": "Règles fiscales du pays",
   "cab.settings.g.pack.lede": "Le référentiel fiscal appliqué aux dossiers de la comptabilité.",
-  "cab.settings.packActif": "Pack actif",
-  "cab.settings.packActif.absent": "aucun pack en vigueur",
+  "cab.settings.packActif": "Règles en vigueur",
+  "cab.settings.packActif.absent": "aucune règle en vigueur",
   "cab.settings.extensions": "Extensions de la comptabilité",
   "cab.settings.g.malica": "Malica",
   "cab.settings.g.malica.lede": "Elle perçoit, rappelle et explique. Elle ne calcule jamais.",
@@ -2766,9 +2769,10 @@ export const fr = {
   "cab.settings.logo.ajouter": "Ajouter",
   "cab.settings.logo.remplacer": "Remplacer",
   "cab.settings.regler": "Régler",
-  "cab.settings.defauts": "Ce sont les défauts du Socle : la comptabilité n’a encore rien réglé.",
+  "cab.settings.defauts":
+    "Ce sont les valeurs livrées par Malica : la comptabilité n’a encore rien réglé.",
   "cab.settings.cal.lede":
-    "Les dates viennent du pack de juridiction. Ce tableau dit lesquelles s’appliquent à quel secteur, et pour quelle année — c’est ce qui alimente l’onglet Échéances de chaque dossier.",
+    "Les dates viennent du calendrier fiscal. Ce tableau dit lesquelles s’appliquent à quel secteur, et pour quelle année — c’est ce qui alimente l’onglet Échéances de chaque dossier.",
   "cab.settings.lectureSeule":
     "Les réglages et l'équipe de la comptabilité sont gérés par l'expert. Vous les consultez ; pour un changement, adressez-vous à lui.",
   "cab.settings.cal.lectureSeule":
@@ -2798,14 +2802,15 @@ export const fr = {
   "cab.settings.cal.resume#one": "{actives} obligation active sur {total} · exercice {exercice}",
   "cab.settings.cal.resume#other":
     "{actives} obligations actives sur {total} · exercice {exercice}",
-  "cab.settings.cal.vide": "Aucune obligation périodique dans le pack pour cet exercice.",
+  "cab.settings.cal.vide": "Aucune obligation périodique au calendrier fiscal pour cet exercice.",
   "cab.settings.cal.ajouter": "Ajouter une échéance",
   "cab.settings.cal.inactive": "Suspendue",
   "cab.settings.cal.origine.propre": "Propre",
-  "cab.settings.cal.origine.pack": "Pack",
+  "cab.settings.cal.origine.pack": "Calendrier fiscal",
   "cab.settings.cal.voir": "Voir",
   "cab.settings.cal.propre.titre": "Obligation propre à la comptabilité",
-  "cab.settings.cal.propre.lede": "Elle n’existera que pour vos mandats, jamais dans le pack.",
+  "cab.settings.cal.propre.lede":
+    "Elle n’existera que pour vos mandats, jamais dans le calendrier fiscal.",
   "cab.settings.cal.propre.libelle": "Libellé",
   "cab.settings.cal.propre.regle": "Règle, en toutes lettres",
   "cab.settings.cal.propre.jour": "Jour limite",
@@ -2829,7 +2834,7 @@ export const fr = {
   "cab.settings.cal.propre.ajoutee":
     "Obligation ajoutée : elle entre au calendrier des mandats concernés.",
   "cab.settings.panel":
-    "Je lis les seuils de la comptabilité en base ; absents, je montre les défauts du Socle. Le calendrier compte les mandats concernés depuis leurs fiches, jamais de tête.",
+    "Je lis les seuils que la comptabilité a réglés ; absents, je montre les valeurs livrées par Malica. Le calendrier compte les mandats concernés depuis leurs fiches, jamais de tête.",
   "cab.journal.cabinet.reglages": "Réglages de la comptabilité modifiés",
   "cab.journal.cabinet.obligation_reglee": "Obligation du calendrier réglée",
   "cab.journal.cabinet.obligation_propre": "Obligation propre ajoutée",
@@ -3315,7 +3320,7 @@ export const fr = {
   "refus.referentiel.manquant":
     "Le référentiel ne porte pas encore ce qu’il faut pour ce geste. La plateforme doit le compléter.",
   "refus.referentiel.famille_absente":
-    "Aucune famille du pack ne correspond à « {designation} » : le référentiel est incomplet.",
+    "Aucune famille des règles en vigueur ne correspond à « {designation} » : le référentiel est incomplet.",
   "refus.referentiel.gabarit_absent": "Aucun modèle de message {code} pour le canal {canal}.",
   "refus.referentiel.parametre_fiscal_absent":
     "Paramètre fiscal introuvable : {code} ({juridiction}) au {date}. Aucune valeur par défaut n’est appliquée.",
@@ -3323,14 +3328,14 @@ export const fr = {
     "Le paramètre fiscal {code} n’est pas établi sur une source officielle : il ne peut pas servir à un calcul. {note}",
   "refus.referentiel.bareme_absent":
     "Barème {code} introuvable au {date} pour la juridiction {juridiction}.",
-  "refus.referentiel.pack_absent": "Aucun pack n’est en vigueur pour cette juridiction.",
+  "refus.referentiel.pack_absent": "Aucune règle fiscale n’est en vigueur pour ce pays.",
   "refus.referentiel.pack_absent_a_la_date":
-    "Aucun pack n’est en vigueur pour {juridiction} au {date} : vérifiez la date de la pièce.",
+    "Aucune règle fiscale n’est en vigueur pour {juridiction} au {date} : vérifiez la date de la pièce.",
   "refus.referentiel.regime_inconnu":
     "Ce régime n’existe pas pour la juridiction {juridiction} au {date} : {regime}.",
   "refus.referentiel.type_de_document": "Ce type de document n’existe pas au référentiel : {type}.",
   "refus.referentiel.devise_inconnue": "Cette devise n’existe pas au référentiel : {devise}.",
-  "refus.referentiel.taux_tva_hors_pack": "Ce taux de TVA n’existe pas dans le pack en vigueur.",
+  "refus.referentiel.taux_tva_hors_pack": "Ce taux de TVA n’existe pas dans les règles en vigueur.",
   "refus.fuseau.non_defini":
     "Le fuseau horaire de la comptabilité n’est pas défini : réglez-le dans les réglages de la comptabilité.",
   "refus.fuseau.dossier_non_defini":
@@ -3347,7 +3352,7 @@ export const fr = {
   "refus.motif.a_dire": "Dites pourquoi : un motif est requis.",
   "refus.report.periode_illisible": "Période illisible : AAAA-MM, AAAA-Tn ou AAAA.",
   "refus.report.obligation_inconnue": "Cette obligation n’existe pas pour cette comptabilité.",
-  "refus.report.obligation_hors_pack": "Cette obligation n’existe pas dans le pack.",
+  "refus.report.obligation_hors_pack": "Cette obligation n’existe pas dans le calendrier fiscal.",
   "refus.report.avant_l_echeance":
     "Un report repousse l’échéance : le {date} est avant sa date légale, le {legale}.",
   "refus.report.source_et_motif": "Un report publié se motive et se source.",
@@ -3621,13 +3626,13 @@ export const fr = {
   "refus.exercice.cloture_inconnue":
     "La date de clôture de l’exercice n’est pas saisie sur la fiche fiscale du dossier : saisissez-la d’abord.",
   "refus.journal.role_absent":
-    "Le référentiel ne dit pas dans quel journal passe cette opération ({role}) : complétez le pack avant de la constater.",
+    "Le référentiel ne dit pas dans quel journal passe cette opération ({role}) : complétez-le avant de la constater.",
   "refus.immo.categorie_fermee":
     "Cette catégorie d’immobilisation n’est plus en vigueur. Choisissez-en une autre.",
   "refus.immo.bien_constate":
     "Le bien « {bien} » a déjà une dotation, une dépréciation ou une cession constatée : sa valeur, sa durée, sa méthode et sa date de mise en service ne se modifient plus. Seuls le libellé et l’état restent ouverts.",
   "refus.stocks.article_sans_categorie":
-    "Cet article est introuvable, sans catégorie du pack, ou vous n’y avez pas accès.",
+    "Cet article est introuvable, sans catégorie de stock, ou vous n’y avez pas accès.",
   "refus.stocks.stock_insuffisant":
     "La sortie dépasse le stock disponible à cette date : inscrivez d’abord l’entrée.",
   "refus.immo.sortie.deja_sortie": "Ce bien est déjà sorti du bilan.",
@@ -3964,14 +3969,14 @@ export const fr = {
     "À l’attention de {confrere}\n\nObjet : dossier {client} (matricule fiscal {matricule})\n\nCher confrère,\n\nLa société {client} nous a confié la tenue de sa comptabilité à compter du {depuis}. Conformément à l’article 12 du code des devoirs professionnels de l’OECT, nous vous informons de cette désignation.\n\nNous vous remercions de nous faire savoir si une raison professionnelle s’oppose à cette reprise, et de nous indiquer comment nous transmettre les documents du dossier que vous détenez.\n\nVeuillez agréer, cher confrère, l’expression de nos salutations confraternelles.\n\n{comptabilite}",
   "cab.confrere.lettre.copier": "Copier le modèle",
   "cab.confrere.lettre.copie": "Modèle copié.",
-  "cab.ecriture.rien": "Le Socle ne propose rien : saisissez l’écriture, elle sera « forcée ».",
+  "cab.ecriture.rien": "Malica ne propose rien : saisissez l’écriture, elle sera « forcée ».",
   "cab.ecriture.taux_a_choisir": "Taux de TVA à choisir",
   "cab.ecriture.rien.valeurDonnee":
     "Une personne a donné la valeur en cause : elle est retenue. L’écriture que vous saisissez a le mot final.",
   "cab.ecriture.rien.pourquoi": "Pourquoi rien n’est proposé",
   "cab.ecriture.date_hors_referentiel": "Date du document hors du référentiel : à vérifier.",
   "cab.ecriture.date_hors_referentiel.aide":
-    "Aucun pack n’est en vigueur au {date} : la date a sans doute été mal lue. Vérifiez-la ; si elle est juste, saisissez l’écriture, elle sera « forcée ».",
+    "Aucune règle fiscale n’est en vigueur au {date} : la date a sans doute été mal lue. Vérifiez-la ; si elle est juste, saisissez l’écriture, elle sera « forcée ».",
   "cab.doute.liste": "Doutes de lecture",
   "cab.doute.corriger": "Corriger",
   "cab.doute.confirmer": "Confirmer",
@@ -4071,9 +4076,9 @@ export const fr = {
     "L’avoir s’écrit à ses propres montants, en contre-passation de ce qu’une facture de son côté porterait. Sa facture d’origine n’est pas encore rattachée ou comptabilisée : le solde du tiers peut être négatif pour un temps. Rattachée, l’avoir passe en contre-passation de sa facture.",
   "cab.ecriture.reserve.mois_de_tva": "Mois de TVA à vérifier",
   "cab.ecriture.reserve.mois_de_tva.aide":
-    "Le mois où cette pièce pèse dans la TVA suit l’exigibilité (réglage « Mois de TVA d’une pièce ») : un bien à la livraison, un service à la réalisation ou à l’encaissement s’il est antérieur. Le Socle a gardé la date de la facture.",
+    "Le mois où cette pièce pèse dans la TVA suit l’exigibilité (réglage « Mois de TVA d’une pièce ») : un bien à la livraison, un service à la réalisation ou à l’encaissement s’il est antérieur. Malica a gardé la date de la facture.",
   "cab.ecriture.reserve.mois_de_tva.nature_indecidable":
-    "Un règlement est antérieur au mois de la facture, mais le Socle ne sait pas si la pièce porte sur un bien ou un service : vérifiez le mois de déclaration.",
+    "Un règlement est antérieur au mois de la facture, mais Malica ne sait pas si la pièce porte sur un bien ou un service : vérifiez le mois de déclaration.",
   "cab.ecriture.reserve.mois_de_tva.encaissement_partiel":
     "Une partie seulement du prix a été réglée avant le mois de la facture : la TVA de cette partie peut être exigible plus tôt. Vérifiez le mois de déclaration.",
   "cab.ecriture.reserve.mois_de_tva.exigibilite_anterieure":
@@ -4241,7 +4246,7 @@ export const fr = {
   "pme.coffre.wall":
     "La cloison est tenue par la base : votre espace personnel est invisible pour la comptabilité, pas seulement masqué.",
   "pme.echeances.title": "Échéances",
-  "pme.echeances.voice.empty": "Aucune échéance dérivée du pack pour l'instant.",
+  "pme.echeances.voice.empty": "Aucune échéance au calendrier fiscal pour l'instant.",
   "pme.echeances.voice.late": "{count} échéances dépassées.",
   "pme.echeances.voice.late#one": "{count} échéance dépassée.",
   "pme.echeances.voice.late#other": "{count} échéances dépassées.",
@@ -4259,7 +4264,7 @@ export const fr = {
   "pme.echeances.sous.avenir#other": "Dans {count} jours. Je vous le rappellerai à temps.",
   "pme.echeances.reglee": "Déposée",
   "pme.echeances.deposees": "Déposées",
-  "pme.echeances.source": "Dates dérivées du pack de juridiction en vigueur.",
+  "pme.echeances.source": "Dates tirées du calendrier fiscal en vigueur.",
   "fiche.champ.forme": "Forme juridique",
   "fiche.champ.mode": "Mode de dépôt",
   "fiche.regime.imposition.reel": "Régime réel",
@@ -4272,14 +4277,14 @@ export const fr = {
   "fiche.mode.papier": "Dépôt papier",
   "fiche.mode.electronique": "Télédéclaration",
   "fiche.aide.forme":
-    "La forme et le mode de dépôt décident des délais : vos échéances se dérivent du pack quand les deux sont connus.",
+    "La forme et le mode de dépôt décident des délais : vos échéances viennent du calendrier fiscal quand les deux sont connus.",
   "pme.echeances.fiche.absente":
     "Je ne peux pas dériver vos échéances : votre fiche fiscale n’est pas établie.",
   "pme.echeances.fiche.incomplete":
     "Je ne peux pas dériver vos échéances : la forme juridique ou le mode de dépôt manque à votre fiche.",
   "pme.echeances.fiche.lien": "Compléter la fiche",
   "pme.echeances.pack.absent":
-    "Aucun pack de juridiction n’est en vigueur pour votre dossier ; votre comptable en est informé.",
+    "Aucun calendrier fiscal n’est en vigueur pour votre dossier ; votre comptable en est informé.",
   "cab.echeances.calendrier": "Calendrier",
   "cab.echeances.calendrier.fait": "Calendrier exporté · {count} échéances",
   "cab.echeances.calendrier.fait#one": "Calendrier exporté · {count} échéance",
@@ -4350,7 +4355,7 @@ export const fr = {
     "Malica ne dérive rien tant que la fiche ne dit pas la forme juridique et le mode de dépôt.",
   "cab.echeances.raison.fiche.absente": "fiche fiscale non établie",
   "cab.echeances.raison.fiche.incomplete": "forme juridique ou mode de dépôt manquant",
-  "cab.echeances.raison.pack.absent": "aucun pack en vigueur",
+  "cab.echeances.raison.pack.absent": "aucun calendrier fiscal en vigueur",
   "cab.echeances.periode": "période {period}",
   "cab.journal.echeance.faite": "Échéance marquée faite",
   "cab.journal.document.depose": "Document déposé dans le dossier",
@@ -4427,14 +4432,14 @@ export const fr = {
   "cab.pv.titre.defaut": "Procès-verbal de restitution — {client}",
   "cab.pv.rediger": "Rédiger un PV",
   "cab.pv.rediger.lede":
-    "Choisissez le client, la date de la réunion et les présents. Malica rassemble les chiffres du Socle, puis rédige le texte — sans jamais écrire un montant.",
+    "Choisissez le client, la date de la réunion et les présents. Malica rassemble les chiffres comptabilisés, puis rédige le texte — sans jamais écrire un montant.",
   "cab.pv.presents": "Présents",
   "cab.pv.presents.hint": "Noms et qualités, séparés par un point médian ou une virgule.",
   "cab.pv.rediger.action": "Rédiger avec Malica",
   "cab.pv.rediger.encours": "Malica rédige…",
   "cab.pv.rediger.sansClient": "Choisissez un client : le procès-verbal restitue ses chiffres.",
   "cab.pv.rediger.refuse":
-    "Malica n’a pas pu rédiger un texte qui s’en tienne aux chiffres du Socle. Le procès-verbal est enregistré sans texte ; réessayez dans un instant.",
+    "Malica n’a pas pu rédiger un texte qui s’en tienne aux chiffres comptabilisés. Le procès-verbal est enregistré sans texte ; réessayez dans un instant.",
   "cab.pv.rediger.indisponible":
     "Malica ne répond pas pour l’instant. Le procès-verbal est enregistré sans texte ; réessayez plus tard.",
   "cab.pv.malica.kicker": "Rédigé par Malica",
@@ -4442,7 +4447,7 @@ export const fr = {
     "Le texte est d’elle ; chaque chiffre vient du moteur qui l’a produit, et la relecture refuse tout nombre qui n’y figure pas.",
   "cab.pv.cabinet.kicker": "Repris par la comptabilité",
   "cab.pv.cabinet.corps":
-    "Le texte a été relu et repris par la comptabilité. Les chiffres restent ceux du Socle.",
+    "Le texte a été relu et repris par la comptabilité. Les chiffres restent ceux des écritures comptabilisées.",
   "cab.pv.envoyer": "Envoyer au client",
   "cab.pv.envoye": "Envoyé au client le {date}",
   "cab.pv.exporter": "Exporter PDF",
@@ -4455,7 +4460,7 @@ export const fr = {
   "cab.pv.decisions.enregistrer": "Consigner",
   "cab.pv.decisions.vide": "Aucune décision consignée.",
   "cab.pv.chiffres.titre": "Les chiffres",
-  "cab.pv.chiffres.vide": "Aucun chiffre : le Socle n’avait rien de comptabilisé sur la période.",
+  "cab.pv.chiffres.vide": "Aucun chiffre : rien n’était comptabilisé sur la période.",
   "cab.pv.col.chiffre": "Chiffre",
   "cab.pv.col.valeur": "Valeur",
   "cab.pv.col.source": "Source",
@@ -4474,11 +4479,11 @@ export const fr = {
   "cab.pv.chiffre.retournees": "Pièces retournées, encore chez le client",
   "cab.pv.chiffre.retourneesDuMois": "Pièces retournées au client dans le mois",
   "cab.pv.chiffre.echeances": "Échéances dans les trente jours",
-  "cab.pv.source.pnl": "moteur P&L · Socle",
-  "cab.pv.source.tva": "moteur TVA · Socle",
+  "cab.pv.source.pnl": "compte de résultat · calculé par Malica",
+  "cab.pv.source.tva": "TVA · calculée par Malica",
   "cab.pv.source.declaration": "déclaration déposée",
   "cab.pv.source.file": "file de supervision",
-  "cab.pv.source.calendrier": "calendrier · pack",
+  "cab.pv.source.calendrier": "calendrier fiscal",
   "cab.pv.statut.brouillon": "Brouillon",
   "cab.pv.statut.envoye": "Envoyé",
   "cab.pv.liste.titre": "Les procès-verbaux",
@@ -4571,7 +4576,7 @@ export const fr = {
   "cab.prop.panel#one": "{count} écriture attend votre validation.",
   "cab.prop.panel#other": "{count} écritures attendent votre validation.",
   "cab.prop.kicker": "Génération en masse",
-  "cab.prop.titre": "Propositions du Socle",
+  "cab.prop.titre": "Propositions de Malica",
   "cab.prop.doctrine":
     "Les écritures comptabilisées des mandats actifs sont regroupées par client et par mode de lecture. Vérifiez les pièces et les contrôles avant de valider. La confiance de lecture ne constitue pas une preuve de conformité comptable.",
   "cab.prop.lot.haut": "Confiance ≥ {seuil} %",
@@ -4583,8 +4588,7 @@ export const fr = {
   "cab.prop.lot.bas.note": "Aucune valeur retenue sans lecture.",
   "cab.prop.lot.sans.note": "Lues avant que la confiance ne soit mesurée.",
   "cab.prop.lot.recette": "Lues par un lecteur spécialisé",
-  "cab.prop.lot.recette.note":
-    "Aucun pourcentage : chaque champ désigné est relu dans le plan de jetons.",
+  "cab.prop.lot.recette.note": "Aucun pourcentage : chaque champ désigné est relu sur la pièce.",
   "cab.prop.lot.retenir": "Retenir le lot",
   "cab.prop.lot.revoir": "Revoir une à une",
   "cab.prop.lot.ouvrir": "Ouvrir la première",
@@ -4637,7 +4641,7 @@ export const fr = {
   "cab.prop.confiance.parRecette": "lue par un lecteur",
   "cab.prop.confiance.parRecette.lot": "lues par un lecteur",
   "cab.prop.confiance.parRecette.pourquoi":
-    "Lue par un lecteur spécialisé : chaque champ désigné a été relu dans le plan de jetons de la pièce, et la désignation vient d’une recette éprouvée sur des exemples de ce format. Une recette ne produit aucun score — il n’y a donc aucun pourcentage à lire, et ces pièces ne se valident pas d’un geste au titre d’une confiance qui n’existe pas.",
+    "Lue par un lecteur spécialisé : chaque champ désigné a été relu sur la pièce, et la désignation vient d’une recette éprouvée sur des exemples de ce format. Une recette ne produit aucun score — il n’y a donc aucun pourcentage à lire, et ces pièces ne se valident pas d’un geste au titre d’une confiance qui n’existe pas.",
   "cab.prop.forces": "{count} pièces réimputées.",
   "cab.prop.forces#one": "{count} pièce réimputée.",
   "cab.prop.forces#other": "{count} pièces réimputées.",
@@ -4734,7 +4738,7 @@ export const fr = {
   "cab.hono.statut.annulee": "Annulée",
   "cab.hono.statut.retard": "En retard",
   "cab.hono.avoir.de": "Avoir",
-  "cab.hono.nouvelle.titre": "Un brouillon : le client, la période, le taux du pack, les lignes",
+  "cab.hono.nouvelle.titre": "Un brouillon : le client, la période, le taux en vigueur, les lignes",
   "cab.hono.periode.du": "Période du",
   "cab.hono.periode.au": "au",
   "cab.hono.tva": "Taux de TVA",
@@ -4842,7 +4846,7 @@ export const fr = {
   "cab.hono.total.ttc": "Total TTC",
   "cab.hono.facture.totaux.note": "Totaux de la dernière version enregistrée.",
   "cab.hono.facture.encaissements": "Règlements reçus",
-  "cab.hono.facture.mentions": "Mentions exigées par le pack de juridiction",
+  "cab.hono.facture.mentions": "Mentions exigées par les textes en vigueur",
   "cab.hono.facture.parametres": "Paramètres de la facture",
   "cab.hono.facture.ajouterForfait": "Ajouter le forfait du mandat ({montant})",
   "cab.hono.verif.titre": "Ce que je vérifie",
@@ -4869,11 +4873,11 @@ export const fr = {
   "cab.journal.honoraires.encaissement": "Encaissement enregistré",
   "cab.journal.honoraires.avoir": "Avoir émis",
   "cab.dos.kicker": "Synthèse au {date}",
-  "cab.dos.sous": "Exercice au {cloture} · mandat depuis {depuis} · pack {pack}",
+  "cab.dos.sous": "Exercice au {cloture} · mandat depuis {depuis} · règles fiscales {pack}",
   "cab.dos.sous.sansCloture":
-    "Clôture de l’exercice non renseignée · mandat depuis {depuis} · pack {pack}",
+    "Clôture de l’exercice non renseignée · mandat depuis {depuis} · règles fiscales {pack}",
   "cab.dos.depuis.inconnu": "date inconnue",
-  "cab.dos.pack.inconnu": "non trouvé",
+  "cab.dos.pack.inconnu": "non trouvées",
   "cab.dos.superviser": "Superviser ({n})",
   "cab.dos.kpi.ca": "Chiffre d’affaires",
   "cab.dos.kpi.ca.ctx": "cumul de l’exercice",
@@ -4923,7 +4927,7 @@ export const fr = {
   "cab.dos.journal.vide": "Rien encore au journal.",
   "cab.dos.mois": "Mois",
   "cab.dos.panel":
-    "Je lis ce dossier dans ses écritures comptabilisées : le compte de résultat et la TVA viennent des moteurs du Socle, avec leur période. Je ne calcule rien moi-même.",
+    "Je lis ce dossier dans ses écritures comptabilisées : le compte de résultat et la TVA en sont calculés, avec leur période. Je ne calcule rien de tête.",
   "cab.dos.horsPerimetre":
     "Ce dossier ne vous est pas confié, ou n’est pas un client de votre comptabilité.",
   "cab.pil.panel":
@@ -5099,7 +5103,7 @@ export const fr = {
 
   /* ─────────────────────────────────── l'accueil : la tuile des lectures */
   "pme.home.lectures": "Lectures restantes",
-  "pme.home.sieges": "Mes sièges",
+  "pme.home.sieges": "Mes utilisateurs",
   "pme.home.societes": "Mes sociétés",
 
   /* ──────────────────────────────────────────── réglages : mon espace */
@@ -6470,11 +6474,11 @@ export const fr = {
   "pme.reglages.proprietaires.inviter": "Inviter un propriétaire",
   "pme.reglages.sieges": "Utilisateurs",
   "pme.reglages.sieges.sous":
-    "Un siège est une licence pour une personne dans une organisation — jamais un établissement. Chaque siège ne voit que ses propres pièces ; vous voyez tout.",
+    "Une place est une licence pour une personne dans une organisation. Chaque utilisateur ne voit que ses propres pièces ; vous voyez tout.",
   "pme.reglages.sieges.verrou":
-    "Des sièges isolés — chacun ne voit que ses pièces — et vous validez avant la transmission à la comptabilité.",
+    "Des utilisateurs isolés — chacun ne voit que ses pièces — et vous validez avant la transmission à la comptabilité.",
   "pme.reglages.sieges.aucun":
-    "Aucun siège n’est encore remonté pour cette licence, pas même le vôtre.",
+    "Aucune place n’est encore remontée pour cette licence, pas même la vôtre.",
   "pme.reglages.org.surLicence": "Sur la licence",
   "pme.reglages.org.principal": "Propriétaire principal",
   "pme.reglages.org.offre": "Offre :",
@@ -7177,7 +7181,7 @@ export const fr = {
   "cab.settings.capacite.valeur#one": "{count} dossier",
   "cab.settings.capacite.valeur#other": "{count} dossiers",
   "cab.lecteurs.lede":
-    "Un lecteur spécialisé désigne les champs d’un format qu’il connaît, au lieu d’appeler un modèle. Il ne lit aucun montant lui-même : il désigne, et la valeur se relit dans le plan de jetons, comme toujours.",
+    "Un lecteur spécialisé désigne les champs d’un format qu’il connaît, au lieu d’appeler un modèle. Il ne lit aucun montant lui-même : il désigne, et la valeur se relit sur la pièce, comme toujours.",
   "cab.lecteurs.details": "Détails",
   "cab.lecteurs.panel.kicker": "Ce que je sais d’eux",
   "cab.lecteurs.panel":
@@ -7197,8 +7201,7 @@ export const fr = {
   "cab.lecteurs.etat.retiree": "Retirée",
   "cab.lecteurs.etat.observation.note":
     "Elle s’exécute et on compare. Rien n’est tenu pour acquis tant qu’elle n’est pas mise en service.",
-  "cab.lecteurs.etat.active.note":
-    "Elle désigne, et sa désignation est relue dans le plan de jetons.",
+  "cab.lecteurs.etat.active.note": "Elle désigne, et sa désignation est relue sur la pièce.",
 
   "cab.lecteurs.version": "Version {rang}",
   "cab.lecteurs.exemples": "{count} exemples d’apprentissage",
@@ -7312,7 +7315,7 @@ export const fr = {
   "cab.lecteurs.exemple.champs": "Champs désignés",
   "cab.lecteurs.exemple.quand": "Qualifié le",
   "cab.lecteurs.exemple.caption":
-    "Les exemples de ce format, un par un. Un exemple ne porte aucune valeur : il désigne une page et un rang de jeton, et le montant se relit dans le plan.",
+    "Les exemples de ce format, un par un. Un exemple ne porte aucune valeur : il désigne une page et le rang d’un mot, et le montant se relit sur la pièce.",
   "cab.lecteurs.exemple.nenourritpas": "ne nourrit aucune recette",
   "cab.lecteurs.usage.apprentissage": "Apprentissage",
   "cab.lecteurs.usage.evaluation": "Évaluation",
@@ -7523,9 +7526,9 @@ export const fr = {
   "pme.tva.col.collectee": "Collectée",
   "pme.tva.col.deductible": "Déductible",
   "pme.tva.nonRecuperable": "Non récupérable",
-  "pme.tva.refusees": "{count} lignes sans taux gouverné à leur date",
-  "pme.tva.refusees#one": "{count} ligne sans taux gouverné à sa date",
-  "pme.tva.refusees#other": "{count} lignes sans taux gouverné à leur date",
+  "pme.tva.refusees": "{count} lignes sans taux en vigueur à leur date",
+  "pme.tva.refusees#one": "{count} ligne sans taux en vigueur à sa date",
+  "pme.tva.refusees#other": "{count} lignes sans taux en vigueur à leur date",
   "pme.tva.ceQuiChange": "À vérifier",
   "pme.tva.parSociete": "Par société",
   "pme.tva.enAttenteDeCours": "En attente de cours",
@@ -7614,7 +7617,7 @@ export const fr = {
     "Il vous reste {count} lecture sur {droit} ce mois. Au-delà, vos charges {mois} seront incomplètes.",
   "pme.charges.plafond#other":
     "Il vous reste {count} lectures sur {droit} ce mois. Au-delà, vos charges {mois} seront incomplètes.",
-  "pme.charges.siegesTitre": "Par siège",
+  "pme.charges.siegesTitre": "Par utilisateur",
   "pme.charges.siegesSous": "Qui a engagé quoi, dans votre équipe",
   "pme.charges.groupeTitre": "Le groupe",
   "pme.charges.groupeSous": "Les charges consolidées de vos sociétés",
@@ -8612,7 +8615,7 @@ export const fr = {
   "cab.ind.abonnements.ctx#one": "sur {count} société",
   "cab.ind.abonnements.ctx#other": "sur {count} sociétés",
   "cab.ind.mois.total": "{n} sur {mois} mois",
-  "cab.ind.socle": "Ce que le Socle a produit · {fenetre}",
+  "cab.ind.socle": "Ce que Malica a produit · {fenetre}",
   "cab.ind.motifs": "Motifs de retour · les cinq premiers",
   "cab.ind.retours": "{count} retours",
   "cab.ind.retours#one": "{count} retour",
@@ -8674,3 +8677,6 @@ export const fr = {
 
 export type MessageKey = keyof typeof fr;
 export type Dict = Record<MessageKey, string>;
+
+/** Le dictionnaire arabe : les clés du français, et les formes de nombre en plus. */
+export type DictArabe = Dict & FormesArabes<MessageKey>;

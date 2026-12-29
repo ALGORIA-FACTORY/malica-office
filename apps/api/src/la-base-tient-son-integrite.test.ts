@@ -250,8 +250,13 @@ describe("l'intégrité du code qui parle à la base", () => {
 
   it("chaque clé de message est dite en fr, en et ar", () => {
     const cles = new Set(LOCALES.flatMap((l) => Object.keys(DICTS[l])));
+    // Deux, quelques-uns, beaucoup : l'arabe a ces formes de nombre, le français et l'anglais non.
+    const formeArabe = (k: string) => /#(?:zero|two|few|many)$/.test(k);
     const manques = [...cles]
-      .map((k) => [k, LOCALES.filter((l) => !(k in DICTS[l]))] as const)
+      .map(
+        (k) =>
+          [k, LOCALES.filter((l) => !(k in DICTS[l]) && !(l !== "ar" && formeArabe(k)))] as const,
+      )
       .filter(([, l]) => l.length > 0)
       .map(([k, l]) => `${k} (${l.join(",")})`);
     assert.deepEqual(manques, []);

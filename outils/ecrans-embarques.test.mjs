@@ -173,7 +173,7 @@ describe("la coque charge la feuille complète, .sieges comprise", () => {
   });
 });
 
-describe("le flux Maestro de Bibliothèque › Sièges", () => {
+describe("le flux Maestro de Bibliothèque › Utilisateurs", () => {
   const flux = lire("android", "maestro", "bibliotheque-sieges.yaml");
 
   it("suit la structure des autres flux", () => {
@@ -190,7 +190,7 @@ describe("le flux Maestro de Bibliothèque › Sièges", () => {
   it("ses libellés sont ceux du dictionnaire français", () => {
     const messages = lire("packages", "socle", "src", "messages-fr.ts");
     assert.match(messages, /"pme\.home\.bibliotheque": "Bibliothèque"/);
-    assert.match(messages, /"pme\.dossier\.sieges": "Sièges"/);
+    assert.match(messages, /"pme\.dossier\.sieges": "Utilisateurs"/);
     assert.match(messages, /"pme\.vue\.mois": "Mois"/);
   });
 });
