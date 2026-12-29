@@ -47,6 +47,12 @@
  */
 
 @custom-variant dark (&:is(.dark *));
+/* Au doigt : le téléphone, ou un écran qui se touche. Le plancher de 44 px y vaut. */
+@custom-variant doigt {
+  @media (max-width: 640px), (pointer: coarse) {
+    @slot;
+  }
+}
 
 /*
  * Edition One — design system Malica Office.
@@ -531,6 +537,47 @@
   select,
   textarea {
     touch-action: manipulation;
+  }
+
+  /*
+   * LE PLANCHER DE 44 PX AU DOIGT, une seule fois pour toute l'application.
+   *
+   * Le dessin ne bouge pas : une marge invisible, centrée sur la commande, porte
+   * la zone de toucher à 44 × 44 px quand le dessin est plus petit, et se réduit
+   * à rien quand il les fait déjà. Un champ, lui, n'a pas de `::after` : il prend
+   * sa hauteur. Un lien au fil d'une phrase garde la ligne qui le porte.
+   *
+   * Dans la couche de base : toute règle d'écran l'emporte, donc une commande
+   * déjà placée (`absolute`, `sticky`) le reste, et un `::after` qui dessine
+   * garde son dessin.
+   */
+  @media (max-width: 640px), (pointer: coarse) {
+    button,
+    summary,
+    [role="button"],
+    a:not(p a) {
+      position: relative;
+    }
+    button::after,
+    summary::after,
+    [role="button"]::after,
+    a:not(p a)::after {
+      content: "";
+      position: absolute;
+      inset: min(0px, calc((100% - 44px) / 2));
+    }
+    select,
+    textarea,
+    input:not(
+      [type="checkbox"],
+      [type="radio"],
+      [type="range"],
+      [type="color"],
+      [type="file"],
+      .sr-only
+    ) {
+      min-height: 44px;
+    }
   }
 
   img,

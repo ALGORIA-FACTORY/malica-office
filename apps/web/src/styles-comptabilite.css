@@ -1045,11 +1045,13 @@
     display: inline-flex;
     align-items: center;
   }
-  /* L'interrupteur garde son dessin ; sa zone de toucher, elle, déborde. */
-  .cabinet-workspace .cab-lisible [role="switch"]::after {
-    content: "";
-    position: absolute;
-    inset: -12px -4px;
+  /*
+   * Les points du guide se touchent à 6 px l'un de l'autre : la marge grandit en
+   * hauteur, et s'arrête à mi-chemin du voisin (« Précédent » et « Suivant »
+   * font le même geste).
+   */
+  .cabinet-workspace .cb-pas-points button::after {
+    inset: -17px -3px;
   }
 }
 
