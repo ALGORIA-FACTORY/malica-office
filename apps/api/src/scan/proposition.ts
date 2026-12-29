@@ -40,7 +40,7 @@ import { PackUnavailable } from "@malica/socle/juridictions/tn";
 import type { MessageKey } from "@malica/socle/messages-fr";
 import type { Dit, Phrase } from "@malica/socle/phrase";
 import { estUneRaisonDeLecture, type RaisonDeLecture } from "@malica/socle/lecture-par-champ";
-import { depuisUniteMineure } from "@malica/socle/somme-decimale";
+import { depuisUniteMineure, enUnitesExactes } from "@malica/socle/somme-decimale";
 import {
   avecLeNouveauTimbre,
   contrePasser,
@@ -57,6 +57,7 @@ import {
   LectureIncomplete,
   type ProposalResult,
 } from "@malica/socle/use-cases/propose-ecriture";
+import type { TvaAuCout } from "@malica/socle/use-cases/tva-non-deductible";
 import { autoriseUneEcriture, codeDuVerdict } from "@malica/socle/verdicts";
 
 import type { Requete } from "../db.ts";
@@ -73,7 +74,7 @@ import {
   LiaisonObligatoire,
   refusSansLiaison,
 } from "./controles-d-ecriture.ts";
-import { analyserPiece, lireLesDevises, lireParametres, nonAssujetti } from "./analyse.ts";
+import { analyserPiece, lireLesDevises, lireLeRegimeDeTva, lireParametres } from "./analyse.ts";
 import {
   categorieDeLEmetteur,
   droitsAuBareme,
@@ -565,6 +566,8 @@ export interface JugementAProposer {
    * 13 décembre 2026) ; nul ou absent : rien n'est dit, le timbre n'est pas extourné.
    */
   timbreDeLAvoir?: { signe: -1 | 0 | 1; imposeExtourne: boolean } | null;
+  /** L'usage du véhicule dit par la comptabilité (`ref.usages_du_vehicule`) ; nul : rien n'est dit. */
+  usageDuVehicule?: string | null;
 }
 
 /** Le référentiel daté de la proposition : le pack, à la date de la pièce. */
@@ -590,6 +593,12 @@ export interface ReferentielDeLaProposition {
   comptesDesAchats: ReadonlyArray<ArticleDAchat> | null;
   tvaNonDeductible: boolean;
   /**
+   * Ce que le référentiel dit d'une TVA payée et non déduite : son code, le libellé de sa ligne,
+   * les usages d'un véhicule, et la part que ce dossier déduit s'il n'est assujetti qu'en partie.
+   * Nul : le pack n'en dit rien, la TVA se déduit et le contrôle garde sa réserve.
+   */
+  tvaAuCout: ReglesDeTvaAuCout | null;
+  /**
    * Les droits hors TVA qu'un achat incorpore au coût, selon le réglage du
    * cabinet (`fodec.traitement`, `droitsAuCout`). Vide : le compte du pack.
    */
@@ -611,6 +620,14 @@ export interface ReferentielDeLaProposition {
    * traitement du cabinet ; nul pour une pièce qui n'est pas un avoir.
    */
   avoir: AvoirAProposer | null;
+}
+
+/** Les règles d'une TVA non déductible, telles que le référentiel et la fiche fiscale les disent. */
+interface ReglesDeTvaAuCout {
+  code: string;
+  libelle: string;
+  usagesDuVehicule: ReadonlyArray<{ code: string; motif: string | null; parDefaut: boolean }>;
+  prorata: { deductible: string; motif: string } | null;
 }
 
 /** Ce que la proposition d'un avoir lit en base : la facture d'origine, et comment l'écrire. */
@@ -1099,7 +1116,39 @@ export function composerLaProposition(
           timbre: r.timbre,
         })
       : null;
-  const reserves = [
+  /*
+   * La TVA qui ne se déduit pas (CTVA art. 9 et 10) : un achat qui touche un véhicule la garde au
+   * coût tant que la comptabilité n'a pas dit à quoi il sert, et un assujetti partiel n'en déduit
+   * que sa part. Chaque base garde alors sa ligne et son code de taxe.
+   */
+  const ventilationDesAchats =
+    achats?.ventilation ??
+    lignesLues.map(() => [{ account_code: repliDesAchats ?? "", montant: null }]);
+  const auCout =
+    sens === "facture_achat" && repliDesAchats && !r.tvaNonDeductible && r.tvaAuCout
+      ? laTvaAuCout({
+          regles: r.tvaAuCout,
+          usageDit: j.usageDuVehicule ?? null,
+          vises: (j.controles ?? []).find((c) => c.code === "tva_exclue_a_trancher")?.preuves[
+            "articles"
+          ],
+          lignes: lignesLues.map((l, i) => ({
+            code: String(l["tax_code"]),
+            ht: m.bases[i]!.ht!,
+            tva: tvas[i]!,
+            comptes: ventilationDesAchats[i]!.map((x) => x.account_code),
+          })),
+          articles: articlesLus.map((a, i) => ({
+            designation: a.designation!,
+            tax_code: a.tax_code ?? null,
+            total_ht: a.total_ht ?? null,
+            compte: memesArticles ? inscrits[i]!.compte : null,
+          })),
+          exposant: dec,
+        })
+      : null;
+  const reserves: ReserveDeProposition[] = [
+    ...(auCout?.reserve ? [auCout.reserve] : []),
     ...(ventes?.reserve ? [ventes.reserve] : []),
     ...(achats?.reserve ? [achats.reserve] : []),
     ...(timbre?.reserves ?? []),
@@ -1118,7 +1167,11 @@ export function composerLaProposition(
       currency: devise,
       ...(change?.ok ? { conversion: change.conversion } : {}),
       ...(ventes ? { ventilationDesBases: ventes.ventilation } : {}),
-      ...(achats && !compteDesAchats ? { ventilationDesBases: achats.ventilation } : {}),
+      ...(auCout?.regle
+        ? { ventilationDesBases: ventilationDesAchats, tvaAuCout: auCout.regle }
+        : achats && !compteDesAchats
+          ? { ventilationDesBases: achats.ventilation }
+          : {}),
       parametres: {
         decimals: dec,
         confianceReserve: r.confianceReserve,
@@ -1203,6 +1256,100 @@ export function composerLaProposition(
       };
     throw e;
   }
+}
+
+/**
+ * La part d'un achat dont la TVA reste au coût, et ce que la comptabilité a encore à dire. Pure.
+ *
+ * Un article visé exclut sa base. Quand un taux mêle des articles visés et d'autres, leurs montants
+ * doivent faire la base lue à l'unité près : sinon rien n'est réparti, et la réserve le dit.
+ */
+function laTvaAuCout(p: {
+  regles: ReglesDeTvaAuCout;
+  usageDit: string | null;
+  /** Les désignations que le jugement a reconnues (`tva_exclue_a_trancher`). */
+  vises: unknown;
+  lignes: ReadonlyArray<{ code: string; ht: number; tva: number; comptes: string[] }>;
+  articles: ReadonlyArray<{
+    designation: string;
+    tax_code: string | null;
+    total_ht: string | null;
+    compte: string | null;
+  }>;
+  exposant: number;
+}): { regle: TvaAuCout | null; reserve: ReserveDeProposition | null } {
+  const vises = new Set(Array.isArray(p.vises) ? p.vises.map(String) : []);
+  const usages = p.regles.usagesDuVehicule;
+  const usage =
+    usages.find((u) => u.code === p.usageDit) ?? usages.find((u) => u.parDefaut) ?? null;
+  const exclusions = new Map<
+    string,
+    { account_code: string; tax_code: string; e: bigint; b: bigint }
+  >();
+  const ajouter = (account_code: string, tax_code: string, base: bigint, exclu: boolean) => {
+    const cle = `${account_code}|${tax_code}`;
+    const x = exclusions.get(cle) ?? { account_code, tax_code, e: 0n, b: 0n };
+    exclusions.set(cle, { ...x, b: x.b + base, e: exclu ? x.e + base : x.e });
+  };
+  let aRepartir = false;
+  if (vises.size > 0 && usage?.motif) {
+    const codeUnique = new Set(p.lignes.map((l) => l.code)).size === 1 ? p.lignes[0]!.code : null;
+    for (const ligne of p.lignes) {
+      if (ligne.tva === 0) continue;
+      const siens = p.articles.filter((a) => (a.tax_code ?? codeUnique) === ligne.code);
+      const touches = siens.filter((a) => vises.has(a.designation));
+      const sansCode = p.articles.some(
+        (a) => !(a.tax_code ?? codeUnique) && vises.has(a.designation),
+      );
+      if (touches.length === 0 && !sansCode) continue;
+      if (touches.length === siens.length && !sansCode) {
+        for (const compte of new Set(ligne.comptes)) ajouter(compte, ligne.code, 1n, true);
+        continue;
+      }
+      const montants = siens.map((a) => {
+        try {
+          return enUnitesExactes(a.total_ht ?? "", p.exposant);
+        } catch {
+          return null;
+        }
+      });
+      const unSeulCompte = ligne.comptes.length === 1 ? ligne.comptes[0]! : null;
+      if (
+        sansCode ||
+        montants.some((x) => x === null || x < 0n) ||
+        montants.reduce<bigint>((s, x) => s + x!, 0n) !== BigInt(ligne.ht) ||
+        siens.some((a) => !(unSeulCompte ?? a.compte))
+      ) {
+        aRepartir = true;
+        continue;
+      }
+      siens.forEach((a, i) =>
+        ajouter(unSeulCompte ?? a.compte!, ligne.code, montants[i]!, vises.has(a.designation)),
+      );
+    }
+  }
+  const parts = [...exclusions.values()].filter((x) => x.e > 0n);
+  const reserve: ReserveDeProposition | null = aRepartir
+    ? { code: "tva_exclue_a_repartir" }
+    : vises.size > 0 && p.usageDit === null && p.lignes.some((l) => l.tva !== 0)
+      ? { code: "vehicule_a_dire" }
+      : null;
+  if (parts.length === 0 && !p.regles.prorata) return { regle: null, reserve };
+  return {
+    regle: {
+      code: p.regles.code,
+      libelle: p.regles.libelle,
+      motif: usage?.motif ?? "",
+      exclusions: parts.map((x) => ({
+        account_code: x.account_code,
+        tax_code: x.tax_code,
+        exclu: String(x.e),
+        base: String(x.b),
+      })),
+      prorata: p.regles.prorata,
+    },
+    reserve,
+  };
 }
 
 /** L'écriture d'un avoir lié, ou le refus qui nomme ce qui manque. Pure. */
@@ -1364,7 +1511,10 @@ async function lireLAvoirAProposer(
         `with l as (select account_code, libelle, debit::text as debit, credit::text as credit,
                            tax_code, ecriture_id, ordinal
                       from ecriture_lignes_v where ecriture_id = any ($1::uuid[]))
-         select l.account_code, l.libelle, l.debit, l.credit, l.tax_code, n.nature, n.droit_code
+         select l.account_code, l.libelle, l.debit, l.credit, l.tax_code, n.nature, n.droit_code,
+                (select jsonb_build_object('motif', c.motif, 'taxe', c.taxe, 'codeLu', c.code_lu)
+                   from app.tva_au_cout_des_ecritures($1::uuid[]) c
+                  where c.ecriture_id = l.ecriture_id and c.ordinal = l.ordinal) as "auCout"
            from l
            join app.nature_des_comptes(
                   (select g.cabinet_org_id from engagements_v g
@@ -1444,6 +1594,42 @@ async function lireLAvoirAProposer(
   };
 }
 
+/** Le code d'une TVA non déductible et ses règles, au pack et au jour de la pièce ; nul sans code. */
+async function lireLaTvaAuCout(
+  db: Requete,
+  pack: string,
+  jour: string,
+  prorata: string | null,
+): Promise<ReglesDeTvaAuCout | null> {
+  const { rows: codes } = await db.query<{ code: string; libelle: string }>(
+    `select t.code, coalesce(l.value, t.label) as libelle
+       from ref_tva_rates_v t
+       left join ref_labels_v l on l.ns = 'tva_rate' and l.key = t.code and l.locale = 'fr'
+      where t.pack_version_id = $1 and t.motif_requis
+        and t.valid_from <= $2::date and (t.valid_to is null or t.valid_to >= $2::date)`,
+    [pack, jour],
+  );
+  if (codes.length !== 1) return null;
+  const { rows: usages } = await db.query<{
+    code: string;
+    motif: string | null;
+    par_defaut: boolean;
+  }>("select code, motif, par_defaut from ref.usages_du_vehicule order by ordre");
+  const { rows: duProrata } = await db.query<{ code: string }>(
+    "select code from ref.motifs_de_tva_non_deductible where part_du_prorata",
+  );
+  return {
+    ...codes[0]!,
+    usagesDuVehicule: usages.map((u) => ({
+      code: u.code,
+      motif: u.motif,
+      parDefaut: u.par_defaut,
+    })),
+    prorata:
+      prorata !== null && duProrata[0] ? { deductible: prorata, motif: duProrata[0].code } : null,
+  };
+}
+
 async function proposerDepuisLeJugement(
   db: Requete,
   pieceId: string,
@@ -1469,6 +1655,7 @@ async function proposerDepuisLeJugement(
     timbre_impose_l_extourne: boolean | null;
     date_dite: string | null;
     emetteur_dit: string | null;
+    usage_du_vehicule: string | null;
     recue_le: string;
   }>(
     `select e.id as extraction, e.payload,
@@ -1497,7 +1684,8 @@ async function proposerDepuisLeJugement(
             (select q.valeur from capture.precisions q
               where q.piece_id = p.id and q.champ = 'document_date'
               order by q.decided_at desc limit 1) as date_dite,
-            app.emetteur_dit(p.id) as emetteur_dit
+            app.emetteur_dit(p.id) as emetteur_dit,
+            app.precision_dite(p.id, 'usage_du_vehicule') as usage_du_vehicule
        from capture.pieces p
        left join ref.document_types t on t.code = p.document_kind
        left join ref.qualifications_du_timbre_d_avoir qt
@@ -1574,6 +1762,7 @@ async function proposerDepuisLeJugement(
     normalisation: ligne.normalisation!,
     sensDit: ligne.sens_dit,
     controles: ligne.controles,
+    usageDuVehicule: ligne.usage_du_vehicule,
     date,
     timbreDeLAvoir:
       ligne.timbre_signe === null
@@ -1661,6 +1850,7 @@ async function proposerDepuisLeJugement(
         }
       : null;
 
+  const regimeDeTva = await lireLeRegimeDeTva(db, ligne.tenant_id);
   const proposee = composerLaProposition(jugement, {
     packVersionId: pack,
     deviseDuDossier: ligne.devise_du_dossier,
@@ -1683,7 +1873,8 @@ async function proposerDepuisLeJugement(
     comptesDesAchats: (await comptesDesArticlesDAchat(db, [pieceId])).get(pieceId)!,
     // Le régime de TVA du dossier, tel que sa fiche fiscale en vigueur le dit :
     // un non-assujetti ne déduit pas la TVA qu'il paie (ANO-LIVE-001).
-    tvaNonDeductible: await nonAssujetti(db, ligne.tenant_id),
+    tvaNonDeductible: regimeDeTva.nonAssujetti,
+    tvaAuCout: await lireLaTvaAuCout(db, pack, jour, regimeDeTva.prorata),
     // Le FODEC d'un achat, au coût ou au compte du pack : le réglage du
     // cabinet pour ce dossier, au jour de la pièce (R10).
     droitsAuCout: await droitsAuCout(db, reglages),

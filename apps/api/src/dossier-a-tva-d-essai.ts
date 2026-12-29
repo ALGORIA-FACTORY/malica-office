@@ -76,10 +76,13 @@ export async function ouvrirLesDossiersATva(sujet: string) {
       sens: "facture_achat" | "facture_vente",
       designation: string,
       jour?: string,
+      /** Le titre imprimé, quand la pièce n'est pas une facture (« AVOIR »). */
+      titre?: string,
     ) => {
       const l = lectureDEssai({
         numero: `F-${m}-${designation.length}-${Math.random().toString(36).slice(2, 8)}`,
         ...(sens === "facture_achat" ? { clientMf: mf } : {}),
+        ...(titre ? { titre } : {}),
       });
       const client = matriculeDEssai("B", "M");
       const tokens =

@@ -7,7 +7,7 @@ import type { Echeance, TvaADeclarer } from "@malica/socle/ports/repositories";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const MOIS = "2026-11";
 const api = vi.hoisted(() => ({
@@ -15,6 +15,13 @@ const api = vi.hoisted(() => ({
   tvaADeclarer: vi.fn(),
   declarationsDeTva: vi.fn(),
   echeances: vi.fn(),
+  bookedExtracts: vi.fn(),
+}));
+const ref = vi.hoisted(() => ({
+  activePack: vi.fn(),
+  taxRates: vi.fn(),
+  declarationTva: vi.fn(),
+  socleParams: vi.fn(),
 }));
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({
@@ -53,7 +60,7 @@ vi.mock("@/verticals/malica-office/composition", () => {
           office: depot(api),
           collab: depot({ echeances: api.echeances }),
           parametrage: depot({ fuseauDuCabinet: async () => null }),
-          referential: depot({ activePack: async () => null }),
+          referential: depot(ref),
         } as Record<string, unknown>,
         { get: (cible, nom: string) => cible[nom] ?? depot({}) },
       ),
@@ -103,6 +110,11 @@ const montrer = (contenu: ReactNode) =>
     </QueryClientProvider>,
   );
 
+// Sans pack ni écriture, le dossier ne calcule rien.
+beforeEach(() => {
+  ref.activePack.mockResolvedValue(null);
+  api.bookedExtracts.mockResolvedValue([]);
+});
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
@@ -211,6 +223,59 @@ describe("la TVA dit ce qu'elle n'a pas lu", () => {
     expect(await screen.findByText("Facture perdue")).toBeTruthy();
     expect(screen.getByText("Cession d'un véhicule")).toBeTruthy();
     expect(screen.getByText("1 écriture sans pièce comptée")).toBeTruthy();
+  });
+
+  it("les achats que la déclaration demande hors TVA se lisent à part, avec ce qui manque", async () => {
+    api.echeances.mockResolvedValue([echeance()]);
+    api.tvaADeclarer.mockResolvedValue(CALCUL);
+    api.declarationsDeTva.mockResolvedValue([]);
+    api.bookedExtracts.mockResolvedValue([
+      {
+        pieceId: "t",
+        extract: {
+          contract: "extract.v1",
+          issuer: "Station",
+          document_date: `${MOIS}-03`,
+          document_kind: "facture_achat",
+          currency: "TND",
+          lines: [
+            { label: "x", tax_code: "ND", base_ht: "100.000", vat_amount: "0.000", ttc: "100.000" },
+          ],
+          other_charges: [],
+          articles: [],
+          totals: { base_ht: "100.000", vat: "0.000", ttc: "100.000" },
+        },
+      },
+    ]);
+    ref.activePack.mockResolvedValue({ id: "pack", version: "1", ratified: true });
+    ref.socleParams.mockResolvedValue({ moneyDecimals: 3 });
+    ref.taxRates.mockResolvedValue([
+      { code: "ND", label: "ND", rate: "0", validFrom: "2020-01-01", validTo: null },
+    ]);
+    ref.declarationTva.mockResolvedValue({
+      natureParDefaut: "AUTRE",
+      natures: [{ code: "AUTRE", label: "Autre" }],
+      affectations: [],
+      lignes: [
+        {
+          code: "INFO",
+          label: "Achats sans droit à déduction",
+          sens: "information",
+          nature: null,
+          codeDeTaxe: "ND",
+          taxeSupportee: true,
+          ordinal: 1,
+          incertain: false,
+        },
+      ],
+    });
+    montrer(<Dossier />);
+    fireEvent.click(await screen.findByRole("button", { name: "Lignes de la déclaration" }));
+    const ligne = (await screen.findByText(/Achats sans droit à déduction/)).closest("li")!;
+    expect(ligne.textContent).toContain("100,000");
+    expect(ligne.textContent).toContain("à compléter");
+    expect(screen.getByText(/Autres indications/)).toBeTruthy();
+    expect(ref.taxRates).toHaveBeenCalledWith("pack", "TN", "fr", true);
   });
 
   for (const [cas, lecture] of [

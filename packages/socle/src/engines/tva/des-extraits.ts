@@ -194,7 +194,11 @@ export function tvaDesExtraits(args: {
     })),
     declaration: {
       nature_par_defaut: args.declaration.natureParDefaut,
-      lignes: args.declaration.lignes,
+      lignes: args.declaration.lignes.map(({ codeDeTaxe, taxeSupportee, ...l }) => ({
+        ...l,
+        tax_code: codeDeTaxe,
+        taxe_supportee: taxeSupportee,
+      })),
       affectations: args.declaration.affectations,
     },
     achats,

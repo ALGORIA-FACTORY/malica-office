@@ -57,7 +57,8 @@ export async function releverLeReferentiel(db: Requete, juridiction: string) {
   }>(
     `select code, rate::text as rate, to_char(valid_from, 'YYYY-MM-DD') as "validFrom",
             to_char(valid_to, 'YYYY-MM-DD') as "validTo"
-       from ref_tva_rates_v where pack_version_id = $1 order by code collate "C", valid_from`,
+       from ref_tva_rates_v
+      where pack_version_id = $1 and sens = 'tous' order by code collate "C", valid_from`,
     [pack.id],
   );
   const imputations = (await referentiel.accountMappings(db, pack.id))

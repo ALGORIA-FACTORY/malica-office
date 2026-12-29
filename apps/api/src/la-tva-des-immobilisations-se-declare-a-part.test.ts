@@ -433,8 +433,9 @@ describe("la TVA des immobilisations se déclare à part", { skip: !BASE_CONFIGU
         d.lignes.some((l) => l.sens === "deductible" && l.nature === IMMO),
         locale,
       );
+      // Une ligne d'information ne range aucune TVA : elle n'a pas de rangement à confirmer.
       assert.ok(
-        d.lignes.every((l) => l.label.length > 0 && l.incertain),
+        d.lignes.every((l) => l.label.length > 0 && l.incertain === (l.sens !== "information")),
         locale,
       );
     }

@@ -2,7 +2,7 @@ import { D, sum, toFixedStr } from "../../domain/decimal.ts";
 import { resolveTaxRate } from "../../domain/tax-rates.ts";
 import type { CurrencyDef, TaxRateRow } from "../../domain/types.ts";
 import type { ExtractV1 } from "../../contracts/extract.v1.ts";
-import type { SensDeTva, TvaV1 } from "../../contracts/tva.v1.ts";
+import type { SensDeTva, SensDUneLigneDeTva, TvaV1 } from "../../contracts/tva.v1.ts";
 
 /**
  * Les lignes de la déclaration, telles que le référentiel les définit
@@ -16,8 +16,12 @@ export interface DeclarationInput {
   lignes: ReadonlyArray<{
     code: string;
     label: string;
-    sens: SensDeTva;
+    sens: SensDUneLigneDeTva;
     nature: string | null;
+    /** Une ligne d'information reçoit les achats de ce code de taxe, hors TVA. */
+    tax_code?: string | null | undefined;
+    /** Ce code couvre une TVA payée et non déduite : une pièce qui ne la dit pas est à compléter. */
+    taxe_supportee?: boolean | undefined;
     ordinal: number;
     incertain: boolean;
   }>;
@@ -107,8 +111,34 @@ function remplirLaDeclaration(
     return lignes.find((l) => l.code === code && l.sens === sens);
   };
   const cumul = new Map(lignes.map((l) => [l.code, { base: D(0), vat: D(0) }]));
+  const aCompleter = new Map<string, number>();
+  /*
+   * Un achat dont le code a sa ligne d'information n'a rien à déduire : il s'y range hors TVA, et
+   * ne gonfle plus la base de la TVA déductible.
+   */
+  const informationDe = (code: string) =>
+    lignes.find((l) => l.sens === "information" && l.tax_code === code);
+  for (const ligne of lignes.filter((l) => l.sens === "information")) {
+    const siens = items.deductible.filter((x) =>
+      x.extract.lines.some((l) => l.tax_code === ligne.tax_code),
+    );
+    const c = cumul.get(ligne.code)!;
+    for (const { extract } of siens) {
+      const taxe = extract.vat_non_deductible?.[ligne.tax_code!];
+      if (taxe) c.base = c.base.minus(taxe);
+      else if (ligne.taxe_supportee)
+        aCompleter.set(ligne.code, (aCompleter.get(ligne.code) ?? 0) + 1);
+    }
+  }
   for (const sens of ["collectee", "deductible"] as const) {
     for (const seau of seaux[sens]) {
+      const information = sens === "deductible" ? informationDe(seau.tax_code) : undefined;
+      if (information) {
+        seau.ligne = information.code;
+        const c = cumul.get(information.code)!;
+        c.base = c.base.plus(seau.base);
+        continue;
+      }
       let ligne = ligneDe(sens, seau.nature);
       if (!ligne) {
         // Le référentiel n'a pas de ligne pour cette nature : chaque pièce qui
@@ -152,6 +182,7 @@ function remplirLaDeclaration(
     base: toFixedStr(cumul.get(l.code)!.base, dec),
     vat: toFixedStr(cumul.get(l.code)!.vat, dec),
     incertain: l.incertain,
+    ...(aCompleter.has(l.code) ? { a_completer: aCompleter.get(l.code)! } : {}),
   }));
 }
 

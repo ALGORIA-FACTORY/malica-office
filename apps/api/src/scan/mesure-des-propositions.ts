@@ -1546,6 +1546,7 @@ export function proposer(cas: CasDeMesure) {
       // Sans base, aucune nature ne se lit ni ne se choisit : la mesure garde le paramétrage.
       comptesDesAchats: null,
       tvaNonDeductible: false,
+      tvaAuCout: null,
       // Le FODEC d'achat selon le défaut du pack (`fodec.traitement`), comme
       // la recette le propose. Forcé au compte du pack jusqu'au 1er novembre
       // 2026, la mesure attendait 6652 quand la recette proposait 601.

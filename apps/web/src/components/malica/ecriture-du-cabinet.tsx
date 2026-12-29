@@ -30,6 +30,7 @@ import type {
   OrigineDuSens,
   PropositionDePiece,
   RejetMotif,
+  TaxRate,
 } from "@malica/socle/ports/repositories";
 import type { StatutCabinet, SuiviDEnvoi } from "@malica/socle/statut-d-envoi";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -65,6 +66,7 @@ import {
 import { AffichageSignale } from "@/components/malica/affichage-signale";
 import { DeviseDeLaPiece } from "@/components/malica/devise-de-la-piece";
 import { TimbreAQualifier } from "@/components/malica/timbre-a-qualifier";
+import { VehiculeADire } from "@/components/malica/vehicule-a-dire";
 import { CLE_DE_LA_BIBLIOTHEQUE } from "@/hooks/use-impression";
 import { usePeutSuperviser } from "@/hooks/use-mon-acces";
 import { deviseAConfirmer } from "@/lib/devise-de-la-piece";
@@ -143,7 +145,7 @@ export function EcritureDuCabinet({
   decimales: number | null;
   motifs: readonly RejetMotif[];
   /** Les codes de taxe du pack, en vigueur, traduits : le choix d'une ligne. */
-  codesDeTaxe: ReadonlyArray<{ code: string; label: string }>;
+  codesDeTaxe: ReadonlyArray<Pick<TaxRate, "code" | "label" | "sens" | "motifRequis">>;
   /**
    * L'écriture prise en charge ne se lit pas comme une facture : la PME
    * garde sa lecture tant que le comptable ne l'a pas reprise.
@@ -339,6 +341,12 @@ export function EcritureDuCabinet({
       ) ?? null)
     : null;
   const attendLaDevise = vivante === null && deviseAConfirmer(proposition);
+  /** Une TVA non déductible dont personne n'a dit le motif, dans une écriture changée ou saisie. */
+  const motifAChoisir =
+    !telleQuelle &&
+    lignes.some(
+      (l) => !l.motif_tva && codesDeTaxe.some((c) => c.code === l.tax_code && c.motifRequis),
+    );
   /** Ce qui manque avant d'inscrire, dit par la même phrase que le refus du serveur. */
   const manque: string | null =
     controle === null
@@ -367,7 +375,9 @@ export function EcritureDuCabinet({
                           )
                         : controle.defaut
                           ? t(`refus.ecriture.${controle.defaut}`)
-                          : null;
+                          : motifAChoisir
+                            ? t("refus.ecriture.taxe_motif")
+                            : null;
 
   /*
    * Une saisie encore vierge (une écriture libre qui s'ouvre) : ce qui manque se lit comme un
@@ -459,8 +469,25 @@ export function EcritureDuCabinet({
     onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
   });
 
-  const changerLigne = (index: number, patch: Partial<LigneSaisie>) =>
-    setSaisie((s) => ({ ...s, lignes: changerUneLigne(s.lignes, index, patch, plan) }));
+  /** Un code réservé aux achats ne s'offre pas sur une vente. */
+  const vente = (libre?.type || type || typeActuel) === "facture_vente";
+  const codesDeCeCote = codesDeTaxe.filter(
+    (c) => !c.sens || c.sens === "tous" || c.sens === (vente ? "vente" : "achat"),
+  );
+  const motifsDeTva = useQuery({
+    queryKey: ["motifs-de-tva-non-deductible", locale],
+    queryFn: () => office().office.motifsDeTvaNonDeductible(locale),
+    enabled: codesDeCeCote.some((c) => c.motifRequis),
+    staleTime: Infinity,
+  });
+  const changerLigne = (index: number, patch: Partial<LigneSaisie>) => {
+    // Un ticket de caisse dit son motif de lui-même : la comptabilité peut le changer.
+    const motif = codesDeCeCote.some((c) => c.code === patch.tax_code && c.motifRequis)
+      ? motifsDeTva.data?.find((m) => m.typesDePiece.includes(typeActuel ?? ""))?.code
+      : undefined;
+    const change = motif ? { ...patch, motif_tva: motif } : patch;
+    setSaisie((s) => ({ ...s, lignes: changerUneLigne(s.lignes, index, change, plan) }));
+  };
 
   const { retour: motifsDuRetour, complement: motifsDuComplement } = motifsParGeste(motifs);
   const enDate = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00`);
@@ -600,6 +627,8 @@ export function EcritureDuCabinet({
           <AvoirARattacher pieceId={pieceId} proposition={proposition} onRattachee={relire} />
           {/* Un avoir qui imprime un timbre : il se qualifie avant toute validation. */}
           <TimbreAQualifier pieceId={pieceId} proposition={proposition} onQualifie={relire} />
+          {/* Un véhicule : la TVA se déduit ou reste au coût, selon son usage. */}
+          <VehiculeADire pieceId={pieceId} proposition={proposition} onDit={relire} />
           {/* Des taux de même valeur que la pièce ne sépare pas : le comptable en choisit un. */}
           <TauxAChoisir
             pieceId={pieceId}
@@ -1135,8 +1164,9 @@ export function EcritureDuCabinet({
             codesDeTaxe={(i) =>
               depart.depart !== "rien" && i < lignesDeDepart && !saisie.lignes[i]!.tax_code
                 ? null
-                : codesDeTaxe
+                : codesDeCeCote
             }
+            motifsDeTva={motifsDeTva.data ?? []}
             /*
              * Ce que la ligne vaut dans la devise de la pièce, et au cours de quel taux — tant
              * que la saisie dit l'écriture de départ.

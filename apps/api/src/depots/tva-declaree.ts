@@ -78,7 +78,7 @@ export async function tvaADeclarer(
   const calcul = tvaDesExtraits({
     period: periode,
     currency: { code: societe.currency, decimals: societe.exposant },
-    taux: await referentiel.taxRates(db, pack.id, societe.jurisdiction),
+    taux: await referentiel.taxRates(db, pack.id, societe.jurisdiction, "fr", true),
     declaration: await referentiel.declarationTva(db, pack.id, tenantId, fin),
     rows: extraits.filter((l) => l.tvaRetenue || l.sansPiece || dedans.has(l.pieceId)),
   });

@@ -253,18 +253,29 @@ export async function lireLesBiensImmobilisables(
 }
 
 /**
- * Le dossier est-il non assujetti à la TVA, d'après sa fiche fiscale en
- * vigueur ? Sa TVA est alors un coût (ANO-LIVE-001) : la même lecture que la
- * proposition d'écriture.
+ * Le régime de TVA du dossier, d'après sa fiche fiscale en vigueur. Non assujetti, sa TVA est un
+ * coût (ANO-LIVE-001). Assujetti en partie, il n'en déduit que `prorata`, entre 0 et 1 ; nul
+ * quand tout se déduit, ou que la fiche ne le dit pas.
  */
-export async function nonAssujetti(db: Requete, dossier: string): Promise<boolean> {
-  const { rows } = await db.query<{ regime_tva: string | null }>(
-    `select f.regime_tva from identity.fiches_fiscales f
+export async function lireLeRegimeDeTva(
+  db: Requete,
+  dossier: string,
+): Promise<{ nonAssujetti: boolean; prorata: string | null }> {
+  const { rows } = await db.query<{ regime_tva: string | null; prorata: string | null }>(
+    `select f.regime_tva, trim_scale(f.prorata_tva / 100)::text as prorata
+       from identity.fiches_fiscales f
       where f.tenant_id = $1 and f.valid_to is null
       order by f.valid_from desc limit 1`,
     [dossier],
   );
-  return rows[0]?.regime_tva === "non_assujetti";
+  return {
+    nonAssujetti: rows[0]?.regime_tva === "non_assujetti",
+    prorata: rows[0]?.prorata ?? null,
+  };
+}
+
+export async function nonAssujetti(db: Requete, dossier: string): Promise<boolean> {
+  return (await lireLeRegimeDeTva(db, dossier)).nonAssujetti;
 }
 
 export interface Analyse {
@@ -1633,7 +1644,7 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
   // nomme, et ceux parmi lesquels un taux non lu se retrouve.
   const { rows: taux } = await db.query<{ code: string; rate: string }>(
     `select distinct on (code) code, rate from ref.tva_rates
-      where pack_version_id = $1 and valid_from <= $2::date
+      where pack_version_id = $1 and sens = 'tous' and valid_from <= $2::date
         and (valid_to is null or valid_to >= $2::date)
       order by code, valid_from desc`,
     [pack, dateRef],

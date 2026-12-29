@@ -17,7 +17,9 @@
  * charge de la facture : la contrepartie, la TVA de chaque taux, la base de
  * chaque taux (au prorata de ses lignes, quand la facture en porte plusieurs),
  * les droits. Une TVA que la facture n'a pas déduite (dossier non assujetti)
- * rejoint la base, comme à la facture.
+ * rejoint la base, comme à la facture. Une TVA que la facture a laissée au
+ * coût, en tout ou partie (`auCout`), s'y reprend dans la même proportion, sous
+ * le même code et le même motif.
  *
  * Plusieurs lignes de l'avoir au même taux (ou au même droit) se cumulent
  * AVANT d'être comparées et réparties, et chaque ligne de la facture garde
@@ -68,6 +70,7 @@ import { composerLibelle, nomDeLaNature } from "../engines/libelle.ts";
 import type { JournalLineV1, PivotV1 } from "../contracts/pivot.v1.ts";
 import { periodeDeTva } from "../exercice.ts";
 import { depuisUniteMineure, enUnitesExactes } from "../somme-decimale.ts";
+import type { TvaDUneLigneAuCout } from "./tva-non-deductible.ts";
 
 /** Ce qu'est une ligne de la facture pour son dossier (`app.nature_des_comptes`). */
 export type NatureDeLigne = "base" | "tva" | "droit" | "tiers" | "autre";
@@ -81,6 +84,16 @@ export interface LigneDeLaFacture {
   nature: NatureDeLigne;
   /** Le code du droit hors TVA, pour une ligne de droit. */
   droit_code: string | null;
+  /** Une ligne de coût dont la TVA ne se déduit pas (`app.tva_au_cout_des_ecritures`). */
+  auCout?: TvaAuCoutDeLaFacture | null;
+}
+
+export interface TvaAuCoutDeLaFacture {
+  motif: string;
+  /** La ligne est la taxe elle-même. */
+  taxe: boolean;
+  /** Le code que la pièce imprime ; nul quand la comptabilité a saisi l'écriture. */
+  codeLu: string | null;
 }
 
 /** Ce que l'avoir imprime, normalisé par le jugement. */
@@ -120,13 +133,15 @@ export type ResultatDAvoir =
       journal: string;
       libelle: string;
       pivot: PivotV1;
-      lignes: Array<{
-        account_code: string;
-        libelle: string;
-        debit: string;
-        credit: string;
-        tax_code: string | null;
-      }>;
+      lignes: Array<
+        {
+          account_code: string;
+          libelle: string;
+          debit: string;
+          credit: string;
+          tax_code: string | null;
+        } & TvaDUneLigneAuCout
+      >;
       /** Un droit au coût que rien ne désignait : l'extourne exacte, à vérifier. */
       reserves: Array<{ code: "droit_au_cout"; droit: string }>;
     }
@@ -159,6 +174,13 @@ function cumuler<T extends { code: string }>(xs: readonly T[], ajouter: (a: T, b
   return [...parCode.values()];
 }
 
+/** Une ligne au coût, telle que la pièce l'imprime : sa TVA à son taux, sa base au sien. */
+function commeLaPiece(l: LigneDeLaFacture): LigneDeLaFacture {
+  if (!l.auCout) return l;
+  const { taxe, codeLu } = l.auCout;
+  return { ...l, nature: taxe && codeLu ? "tva" : "base", tax_code: codeLu, droit_code: null };
+}
+
 /** Additionne `montant` au code, dans une table de sommes. */
 function ajouterA(m: Map<string, bigint>, code: string, montant: bigint) {
   m.set(code, (m.get(code) ?? 0n) + montant);
@@ -187,7 +209,8 @@ function ecartAuRepli(x: {
   const tvasF = new Map<string, bigint>();
   const basesCodees = new Map<string, bigint>();
   let basesSansCode = 0n;
-  for (const l of x.lignes) {
+  for (const ligne of x.lignes) {
+    const l = commeLaPiece(ligne);
     if (l.nature === "droit" && l.droit_code) ajouterA(droitsF, l.droit_code, x.cote(l));
     else if (l.nature === "tva" && l.tax_code) ajouterA(tvasF, l.tax_code, x.cote(l));
     else if (l.nature === "base" && l.tax_code) ajouterA(basesCodees, l.tax_code, x.cote(l));
@@ -344,6 +367,11 @@ export function ecritureDAvoir(p: {
   const codeUnique = codesDeTva.length === 1 ? codesDeTva[0]! : null;
   const codeDe = (l: LigneDeLaFacture) => l.tax_code ?? codeUnique;
   const tvasDu = (code: string) => lignes.filter((l) => l.nature === "tva" && l.tax_code === code);
+  /** Les lignes de coût d'un taux dont la TVA ne se déduit pas : le hors taxe, ou sa taxe. */
+  const auCoutDu = (code: string, taxe: boolean) =>
+    lignes.filter(
+      ({ auCout }) => auCout?.taxe === taxe && (auCout.codeLu === null || auCout.codeLu === code),
+    );
 
   // Ce que l'avoir retire, par compte, côté pièce.
   const retraits: Array<{ ligne: LigneDeLaFacture; montant: bigint; code: string | null }> = [];
@@ -374,7 +402,7 @@ export function ecritureDAvoir(p: {
   };
   /** Les lignes de base d'un taux, sinon celles sans code : la réserve d'une base. */
   const basesDu = (code: string) => {
-    const parCode = lignes.filter((l) => l.nature === "base" && codeDe(l) === code);
+    const parCode = lignes.filter((l) => l.nature === "base" && !l.auCout && codeDe(l) === code);
     return parCode.length > 0 ? parCode : lignes.filter((l) => l.nature === "base" && !codeDe(l));
   };
 
@@ -392,19 +420,27 @@ export function ecritureDAvoir(p: {
     const nature = droitAuCout ? "droit" : l.nature;
     const droit = droitAuCout ?? l.droit_code;
     const code = l.nature === "tva" ? l.tax_code : (l.tax_code ?? codeUnique);
-    const cle = JSON.stringify([nature, nature === "droit" ? droit : code]);
+    const cle = JSON.stringify([nature, nature === "droit" ? droit : code, l.auCout ?? null]);
     const pool =
       nature === "tiers"
         ? tiers
-        : nature === "tva" && code
-          ? tvasDu(code)
-          : nature === "droit"
-            ? lignes.filter((f) => f.nature === "droit" && f.droit_code === droit)
-            : nature === "base"
-              ? code
-                ? basesDu(code)
-                : lignes.filter((f) => f.nature === "base" && !codeDe(f))
-              : [];
+        : l.auCout
+          ? lignes.filter(
+              ({ auCout }) =>
+                auCout?.taxe === l.auCout!.taxe &&
+                (auCout.codeLu === null ||
+                  l.auCout!.codeLu === null ||
+                  auCout.codeLu === l.auCout!.codeLu),
+            )
+          : nature === "tva" && code
+            ? tvasDu(code)
+            : nature === "droit"
+              ? lignes.filter((f) => f.nature === "droit" && f.droit_code === droit)
+              : nature === "base"
+                ? code
+                  ? basesDu(code)
+                  : lignes.filter((f) => f.nature === "base" && !codeDe(f))
+                : [];
     if (pool.length === 0) return { ok: false, refus: "avoir_hors_facture" };
     const r = reprises.get(cle) ?? { pool, montant: 0n };
     // Côté pièce, une reprise est l'opposé de la facture : elle réduit le solde.
@@ -450,9 +486,13 @@ export function ecritureDAvoir(p: {
     reserves.push({ code: "droit_au_cout", droit: sansLigne.code });
   } else {
     for (const b of bases) {
-      const pool = basesDu(b.code);
+      const auCout = auCoutDu(b.code, false);
+      const siennes = basesDu(b.code);
+      // Une base sans code ne se devine que si rien d'autre ne porte ce taux.
+      const pool =
+        auCout.length > 0 ? [...siennes.filter((l) => codeDe(l) !== null), ...auCout] : siennes;
+      const tvas = [...tvasDu(b.code), ...auCoutDu(b.code, true)];
       if (pool.length === 0) return { ok: false, refus: "avoir_hors_facture" };
-      const tvas = tvasDu(b.code);
       // Une TVA non déduite à la facture était dans la base : elle y retourne.
       const versLaBase = b.ht + (tvas.length === 0 ? b.tva : 0n);
       if (!retirer(pool, versLaBase, b.code))
@@ -478,7 +518,13 @@ export function ecritureDAvoir(p: {
    */
   const groupes = new Map<
     string,
-    { account_code: string; libelle: string; tax_code: string | null; montant: bigint }
+    {
+      account_code: string;
+      libelle: string;
+      tax_code: string | null;
+      auCout: TvaDUneLigneAuCout;
+      montant: bigint;
+    }
   >();
   for (const r of retraits) {
     if (r.montant === 0n) continue;
@@ -487,8 +533,13 @@ export function ecritureDAvoir(p: {
       traitement === "rabais" && l.nature === "base"
         ? (p.compteDeRabais(l.account_code) ?? l.account_code)
         : l.account_code;
-    const code = l.nature === "base" || l.nature === "tva" ? r.code : null;
-    const cle = JSON.stringify([compte, code, l.libelle]);
+    // Au coût, la ligne garde son code et son motif : la déclaration y lit ce que l'avoir reprend.
+    const code = l.auCout ? l.tax_code : l.nature === "base" || l.nature === "tva" ? r.code : null;
+    const codeLu = l.auCout?.codeLu ?? (l.auCout ? r.code : null);
+    const auCout = l.auCout
+      ? { motif_tva: l.auCout.motif, ...(codeLu ? { code_lu: codeLu } : {}) }
+      : {};
+    const cle = JSON.stringify([compte, code, l.libelle, auCout, l.auCout?.taxe]);
     const g = groupes.get(cle);
     if (g) g.montant += r.montant;
     else
@@ -496,6 +547,7 @@ export function ecritureDAvoir(p: {
         account_code: compte,
         libelle: l.libelle,
         tax_code: code,
+        auCout,
         montant: r.montant,
       });
   }
@@ -513,6 +565,7 @@ export function ecritureDAvoir(p: {
       debit: auCredit ? zero : enTexte(abs),
       credit: auCredit ? enTexte(abs) : zero,
       tax_code: g.tax_code,
+      ...g.auCout,
     };
   });
   const debit = sortie.reduce((s, l) => s + u(l.debit), 0n);

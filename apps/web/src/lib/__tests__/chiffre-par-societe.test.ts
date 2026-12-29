@@ -86,7 +86,7 @@ describe("chiffreTva — une société à la fois, le moteur du Socle", () => {
     o.office.extraitsTransmis.mockResolvedValue([]);
     const r = await chiffreTva(SN, "2026-02", "ar");
     expect(o.referential.activePack).toHaveBeenCalledWith("SN");
-    expect(o.referential.taxRates).toHaveBeenCalledWith("p-sn", "SN", "ar");
+    expect(o.referential.taxRates).toHaveBeenCalledWith("p-sn", "SN", "ar", true);
     // Sans mandat : les pièces comptabilisées ET celles qui tiennent, en estimation
     // (24 novembre 2026) ; la fin de février vient du Socle.
     expect(o.office.bookedExtracts).toHaveBeenCalledWith("soc-sn", "2026-02-01", "2026-02-28");

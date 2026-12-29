@@ -21,6 +21,12 @@ import { ExtractV1 } from "../contracts/extract.v1.ts";
 import type { JournalLineV1, PivotV1 } from "../contracts/pivot.v1.ts";
 import type { CurrencyDef } from "../domain/types.ts";
 import type { AccountMapping, FiscalCharge, TaxRate } from "../ports/repositories.ts";
+import {
+  type LigneMotivee,
+  type TvaAuCout,
+  type TvaDUneLigneAuCout,
+  tvaAuCout,
+} from "./tva-non-deductible.ts";
 
 /*
  * ==================== LES DECIMALES D'UNE DEVISE VIENNENT DU PACK, PAS D'ICI
@@ -78,7 +84,8 @@ export interface ProposalResult {
       debit: string;
       credit: string;
       tax_code: string | null;
-    } & Partial<OrigineDeLaLigne>
+    } & TvaDUneLigneAuCout &
+      Partial<OrigineDeLaLigne>
   >;
 }
 
@@ -172,6 +179,11 @@ export function buildProposal(params: {
    * la facture : il dit ce que la pièce porte.
    */
   tvaNonDeductible?: boolean;
+  /**
+   * L'acheteur déduit, mais pas tout : une part de l'achat est exclue (une voiture de tourisme), ou
+   * il n'est assujetti qu'en partie. Demande une base par code de taxe (`ventilationDesBases`).
+   */
+  tvaAuCout?: TvaAuCout | null;
   /**
    * Les droits hors TVA qu'un ACHAT incorpore au coût (31 octobre 2026) : le
    * réglage `fodec.traitement` du cabinet (R10). Leur ligne porte le compte de
@@ -348,8 +360,12 @@ export function buildProposal(params: {
       .filter((m) => m.documentKind === extract.document_kind)
       .map((m) => m.vatAccount),
   ]);
-  const tvaVersLaCharge = (lignes: readonly JournalLineV1[], n: number): JournalLineV1[] => {
-    if (!params.tvaNonDeductible || extract.document_kind === "facture_vente") return [...lignes];
+  const tvaVersLaCharge = (lignes: readonly JournalLineV1[], n: number): LigneMotivee[] => {
+    if (extract.document_kind === "facture_vente") return [...lignes];
+    if (!params.tvaNonDeductible)
+      return params.tvaAuCout
+        ? tvaAuCout(lignes, (c) => comptesDeTva.has(c), params.tvaAuCout, n)
+        : [...lignes];
     const tva = lignes.filter((l) => comptesDeTva.has(l.account_code) && Number(l.debit) > 0);
     if (tva.length === 0) return [...lignes];
     const iCharge = lignes.findIndex((l) => l.account_code === compteDeCharge);
@@ -463,6 +479,8 @@ export function buildProposal(params: {
            * à 7 %, ou à 19 % selon l'ordre des lignes, sans que rien ne le dise.
            */
           tax_code: l.tax_code ?? null,
+          ...(l.motif_tva ? { motif_tva: l.motif_tva } : {}),
+          ...(l.code_lu ? { code_lu: l.code_lu } : {}),
           // Ce que la ligne vaut dans la devise de la pièce — l'écart
           // d'arrondi compris dans la ligne convertie qui l'a reçu.
           ...(converti && montantOrigine !== null

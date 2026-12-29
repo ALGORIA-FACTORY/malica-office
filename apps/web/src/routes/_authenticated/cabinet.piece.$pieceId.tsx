@@ -258,9 +258,10 @@ function CabinetReviewDeLaPiece() {
   });
   // Les codes de taxe du même pack, traduits : le taux d'une ligne se choisit là.
   const codesDeTaxe = useQuery({
-    queryKey: ["tax-rates", packPaiements.data?.id, locale],
+    queryKey: ["tax-rates", "traitements", packPaiements.data?.id, locale],
     enabled: Boolean(packPaiements.data),
-    queryFn: () => office().referential.taxRates(packPaiements.data!.id, org.jurisdiction, locale),
+    queryFn: () =>
+      office().referential.taxRates(packPaiements.data!.id, org.jurisdiction, locale, true),
     select: (taux) => [...new Map(taux.map((r) => [r.code, r])).values()],
   });
   // La date de la pièce quand elle a été lue ; à défaut aujourd'hui, et c'est
