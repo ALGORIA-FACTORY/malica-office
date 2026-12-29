@@ -605,11 +605,7 @@ function PmeMalica() {
                     {jointe.deposer.isError ? (
                       <span role="alert" className="text-sm text-signal-warn">
                         {t("pme.assistant.jointe.echec", { nom: jointe.deposer.variables.name })}{" "}
-                        {texteDeLErreur(
-                          jointe.deposer.error,
-                          OU,
-                          t("common.error"),
-                        )}
+                        {texteDeLErreur(jointe.deposer.error, OU, t("common.error"))}
                       </span>
                     ) : null}
                     {jointe.jointes.length > 0 ? (
