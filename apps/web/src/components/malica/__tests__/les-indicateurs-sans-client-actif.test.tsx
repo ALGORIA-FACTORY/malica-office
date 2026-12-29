@@ -20,7 +20,13 @@ vi.mock("@/verticals/malica-office/composition", async () => ({
 
 import { Route } from "@/routes/_authenticated/cabinet.pilotage";
 
-import { clientDEssai, monterLaRoute, serveur } from "./banc-des-ecrans-du-cabinet";
+import {
+  clientDEssai,
+  laPanneSeDitEtSeReprend,
+  laisserLire,
+  monterLaRoute,
+  serveur,
+} from "./banc-des-ecrans-du-cabinet";
 
 const ouvrirLesClients = async () => {
   monterLaRoute(Route);
@@ -43,6 +49,31 @@ beforeEach(() => {
   ]);
 });
 afterEach(cleanup);
+
+describe("les statistiques des indicateurs", () => {
+  const nul = { lues: 0, proposees: 0, comptabilisees: 0, recues: 0, prouvees: 0, jugees: 0 };
+  const VIDES = [/Aucune écriture supervisée/, /Aucun retour/];
+  beforeEach(() => {
+    serveur.repond("supervision.indicateurs", async () => ({
+      totaux: { ...nul, delaiMedianHeures: null },
+      serie: [],
+      pas: "jour",
+      sources: { photo: 0, pdf: 0, depot: 0 },
+      delais: { moinsDe4h: 0, de4a24h: 0, de1a3j: 0, plusDe3j: 0 },
+    }));
+    serveur.repond("conseil.statistiques", async () => null);
+  });
+  const lireLesStatistiques = async () => ({ parMois: [], motifsDeRetour: [] });
+
+  it("en échec, elles se disent et ne se donnent pas pour vides", async () => {
+    serveur.tombe("supervision.statistiques");
+    monterLaRoute(Route);
+    await laisserLire();
+    for (const vide of VIDES) expect(screen.queryByText(vide)).toBeNull();
+    await laPanneSeDitEtSeReprend("supervision.statistiques", lireLesStatistiques);
+    for (const vide of VIDES) expect(screen.getByText(vide)).toBeTruthy();
+  });
+});
 
 describe("les clients dans les indicateurs", () => {
   it("un client actif se lit dans le tableau", async () => {
