@@ -685,7 +685,7 @@ export function LesFacturesEmises() {
         </div>
       ) : null}
       {retour ? (
-        <p className={classe} role={role} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}

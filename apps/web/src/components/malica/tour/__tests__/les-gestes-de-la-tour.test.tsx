@@ -102,6 +102,7 @@ const solde = (id: string) => ({
   solde: "12.000",
   devise: "TND",
   doubles: 0,
+  avoirs: [],
   depuis: null,
 });
 const releve = (id: string) => ({
@@ -302,7 +303,14 @@ describe("un montant tapé dans la tour", () => {
     devise: "TND",
     avoir_de: null,
     etat: null,
+    decimales: 3,
+    en_cours_du: null,
+    en_cours_au: null,
+    reste_a_crediter: null,
   };
+  /** Qui a fait l'erreur se dit avant d'émettre : l'avoir n'a pas le même timbre. */
+  const direQuiSEstTrompe = (racine: HTMLElement) =>
+    fireEvent.change(racine.querySelector("select")!, { target: { value: "non" } });
 
   it("Avoir : un montant illisible ne devient jamais un avoir total", async () => {
     porte("facturesEmises").mockResolvedValue([FACTURE]);
@@ -312,12 +320,17 @@ describe("un montant tapé dans la tour", () => {
     const emettre = () =>
       screen.getAllByRole("button", { name: dit("tour.factures.avoir") }).at(-1)!;
     taper(container, dit("tour.factures.avoir.raison"), "erreur de prix");
+    direQuiSEstTrompe(container);
     taper(container, dit("tour.factures.avoir.montant"), "12,5 dt");
     expect((emettre() as HTMLButtonElement).disabled).toBe(true);
     taper(container, dit("tour.factures.avoir.montant"), "1 012,5");
     fireEvent.click(emettre());
     await waitFor(() =>
-      expect(porte("emettreAvoir")).toHaveBeenCalledWith("f-1", "erreur de prix", 1012.5),
+      expect(porte("emettreAvoir")).toHaveBeenCalledWith("f-1", "erreur de prix", "1012.5", {
+        erreur_de_notre_part: false,
+        suite: null,
+        arret_le: null,
+      }),
     );
   });
 
@@ -332,6 +345,7 @@ describe("un montant tapé dans la tour", () => {
     const { container } = monter(LesFacturesEmises);
     fireEvent.click(await screen.findByRole("button", { name: dit("tour.factures.avoir") }));
     taper(container, dit("tour.factures.avoir.raison"), "erreur de prix");
+    direQuiSEstTrompe(container);
     fireEvent.click(screen.getAllByRole("button", { name: dit("tour.factures.avoir") }).at(-1)!);
     expect(await screen.findByText("AV-1")).toBeTruthy();
   });
