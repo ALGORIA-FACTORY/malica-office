@@ -14,6 +14,7 @@ import { useState } from "react";
 
 import { AccorderUneDemande } from "@/components/malica/accorder-une-demande";
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
+import { LectureEnEchec, type LectureSuivie } from "@/components/malica/lecture-en-echec";
 import { MotifDeLaDemande } from "@/components/malica/motif-de-la-demande";
 import { PastilleDAlerte, PastilleDeRevue } from "@/components/malica/pastille-d-alerte";
 import { useLimiteDuMotif } from "@/hooks/use-limite-du-motif";
@@ -31,9 +32,9 @@ import { jourDeLEcriture } from "@/lib/jour-de-l-ecriture";
 import { montant } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 
-/** L'heure d'arrivée d'une pièce du jour, ou son jour pour une pièce plus ancienne. */
 const OU = "components/malica/journee-du-cabinet";
 
+/** L'heure d'arrivée d'une pièce du jour, ou son jour pour une pièce plus ancienne. */
 function arrivee(
   p: QueueItem,
   duJour: boolean,
@@ -299,9 +300,12 @@ export function ComplementsEnAttente({
 /** Les échéances des trente prochains jours, rassemblées par obligation et par jour. */
 export function EcheancesProches({
   echeances,
+  lecture,
   nomDuClient,
 }: {
   echeances: Echeance[];
+  /** La lecture dont elles viennent : « aucune » ne se dit qu'une fois lue. */
+  lecture: LectureSuivie & { isLoading: boolean; data?: unknown };
   nomDuClient: (tenantId: string) => string;
 }) {
   const { t, locale } = useI18n();
@@ -321,7 +325,12 @@ export function EcheancesProches({
           {t("cab.jour.calendrier")}
         </Link>
       </header>
-      {lignes.length === 0 ? (
+      <LectureEnEchec lectures={[lecture]} ou={OU} surface="comptabilite" />
+      {lecture.isLoading ? (
+        <p role="status" className="text-[13px] text-muted-foreground">
+          {t("common.loading")}
+        </p>
+      ) : lecture.isError && lecture.data === undefined ? null : lignes.length === 0 ? (
         <p className="text-[13px] text-muted-foreground">{t("cab.today.echeances.none")}</p>
       ) : (
         lignes.map((g) => (
