@@ -82,6 +82,7 @@ import { dateDeLaPiece } from "../../depots/dates.ts";
 import { REFERENCE_DE_L_IDENTIFIANT_ETRANGER } from "../../fabrique/recette.ts";
 import {
   constatsDuMoteur,
+  lignesNonRapprochees,
   totauxContredits,
   type RolesDesConstats,
 } from "../../scan/constats-du-moteur.ts";
@@ -166,7 +167,9 @@ function nomDuChamp(v: unknown): string | null {
 }
 
 /** L'expression d'une preuve, lue comme un objet (le moteur en a vérifié la forme). */
-function expressionDe(p: Grille["preuves"][number]): Readonly<Record<string, unknown>> {
+function expressionDe(
+  p: Pick<Grille["preuves"][number], "expression">,
+): Readonly<Record<string, unknown>> {
   return p.expression !== null && typeof p.expression === "object"
     ? (p.expression as Record<string, unknown>)
     : {};
@@ -514,6 +517,11 @@ export interface ContexteDuSudoku {
    * un rôle, ou un montant. Il en manque un : le lecteur a échoué (`seconde-lecture.ts`).
    */
   readonly champsAttendus?: readonly string[];
+  /**
+   * La grille lit les lignes de la pièce et les attend toujours (le montant de sa preuve `lignes`
+   * est obligatoire) : la pièce n'est prouvée que si elles font un de ses totaux.
+   */
+  readonly lignesAttendues?: boolean;
 }
 
 /** Une exigence de la lecture sans IA, telle que le pack la porte. */
@@ -838,6 +846,11 @@ export async function lireLeContexteDuSudoku(
     champsAttendus: champs.rows
       .filter((c) => c.obligatoire === "oui" && !c.repetee && (c.role || c.type === "montant"))
       .map((c) => c.code),
+    lignesAttendues: preuves.rows.some((p) => {
+      const e = expressionDe(p);
+      const montant = e["op"] === "lignes" ? nomDuChamp(e["montant"]) : null;
+      return champs.rows.some((c) => c.code === montant && c.obligatoire === "oui");
+    }),
     grille: {
       code: grilleCode,
       champs: champs.rows.map((c) => ({
@@ -1420,12 +1433,38 @@ export function resoudreLaPiece(
 }
 
 /** Les champs que les constats comparent, pour la variante que la pièce a retenue. */
-function rolesDesConstats(grille: Grille, variante: string | undefined): RolesDesConstats {
-  const { ht, lettres, ttc } = champsDeLaGrille(grille);
+function rolesDesConstats(
+  { grille, lignesAttendues }: Pick<ContexteDuSudoku, "grille" | "lignesAttendues">,
+  variante: string | undefined,
+): RolesDesConstats {
+  const { ht, lettres, ttc, lignes } = champsDeLaGrille(grille);
+  // Les totaux que la grille fait du total HT, et ce qu'elle y ajoute.
+  const duHt = grille.preuves.flatMap((p) => {
+    const e = expressionDe(p);
+    const parties = (Array.isArray(e["parties"]) ? e["parties"] : []).map(nomDuChamp);
+    const total = nomDuChamp(e["total"]);
+    const joue = p.variante == null || p.variante === variante;
+    return e["op"] === "somme" && joue && total && parties.includes(ht) ? [{ total, parties }] : [];
+  });
   return {
     ht,
     lettres,
     ttc: ttc.find((t) => t.variante === null || t.variante === variante)?.champ ?? null,
+    lignes: lignes["montant"]
+      ? {
+          attendues: lignesAttendues === true,
+          brut: lignes["total_brut"] ?? null,
+          remise: lignes["remise_globale"] ?? null,
+          totaux: [...new Set(duHt.map((x) => x.total))],
+          ajouts: [
+            ...new Set(
+              duHt.flatMap((x) =>
+                x.parties.filter((c): c is string => c !== null && c !== ht && !c.startsWith("-")),
+              ),
+            ),
+          ],
+        }
+      : null,
   };
 }
 
@@ -1884,7 +1923,7 @@ export function champsLusAInscrire(
   // Un total que la pièce contredit ailleurs (un autre total imprimé, que ni la solution ni le
   // reste de la pièce n'explique) n'est plus sûr, même quand les lettres le confirment.
   const ecartes = totauxContredits(sortie).map((e) => e.champ);
-  const roles = rolesDesConstats(contexte.grille, sortie.variante);
+  const roles = rolesDesConstats(contexte, sortie.variante);
   const contredits = new Set(
     ecartes.flatMap((ch) => (ch === roles.ht ? [ch] : [ch, ...(roles.ttc ? [roles.ttc] : [])])),
   );
@@ -3407,12 +3446,24 @@ export function creerLeSudoku(
          * date d'opération, un identifiant unique un registre de commerce.
          */
         const tronque = (lecture.pagesNonLues ?? 0) > 0;
-        const inscrits =
-          grilleTypee === null && !laFactureSeReconnait(sortie)
-            ? lueSansGrille(piece, ctx)
-            : tronque
-              ? sansPreuveCarTronquee(champsLusAInscrire(piece, ctx, sortie))
-              : champsLusAInscrire(piece, ctx, sortie);
+        const reconnue = grilleTypee !== null || laFactureSeReconnait(sortie);
+        const roles = rolesDesConstats(ctx, sortie.variante);
+        const imprimes = new Set(
+          jetons.flatMap((j) => j.montants.filter((m) => m.forte).map((m) => Math.abs(m.v))),
+        );
+        const { tolerance } = packALaPrecision(ctx.pack, jetons);
+        // Ses montants se ferment, mais ses lignes ne font aucun de ses totaux : chaque montant
+        // garde sa preuve, la pièce entière n'est pas prouvée (`lignesNonRapprochees`).
+        const lignesEnEcart = lignesNonRapprochees(sortie, roles, imprimes, tolerance) !== null;
+        const deLaFacture = (): ChampsLusAInscrire => {
+          const l = champsLusAInscrire(piece, ctx, sortie);
+          return lignesEnEcart ? { ...l, issue: issueSansPreuve(l.issue) } : l;
+        };
+        const inscrits = !reconnue
+          ? lueSansGrille(piece, ctx)
+          : tronque
+            ? sansPreuveCarTronquee(deLaFacture())
+            : deLaFacture();
         const aInscrire = sansPreuveParUnModele(inscrits, lecture.tokens);
         if (inscrits.grille === null) sansType.add(lecture);
 
@@ -3451,23 +3502,16 @@ export function creerLeSudoku(
             : { ...lecture, selection: parLaPreuve() };
         lus.set(rendue, aInscrire);
         lignes.set(rendue, etatDesLignes(sortie));
-        if (designe && (grilleTypee !== null || laFactureSeReconnait(sortie)))
+        if (designe && reconnue)
           constats.set(
             rendue,
-            constatsDuMoteur(
-              sortie,
-              rolesDesConstats(ctx.grille, sortie.variante),
-              new Set(
-                jetons.flatMap((j) => j.montants.filter((m) => m.forte).map((m) => Math.abs(m.v))),
-              ),
-              piece.devise.decimales,
-            ),
+            constatsDuMoteur(sortie, roles, imprimes, piece.devise.decimales, tolerance),
           );
         if (rendue !== lecture) designees.add(rendue);
         verdicts.set(
           rendue,
           verdictDuSudoku(
-            tronque || aInscrire !== inscrits
+            tronque || lignesEnEcart || aInscrire !== inscrits
               ? { ...sortie, issue: issueSansPreuve(sortie.issue) }
               : sortie,
             ctx,

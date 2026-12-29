@@ -295,6 +295,7 @@ export function libelleDuCode(code: string, t: T): string {
     TOTAL_CONTREDIT: "cab.code.totalContredit",
     LETTRES_CONTREDITES: "cab.code.lettresContredites",
     LIGNES_EN_ECART: "cab.code.lignesEnEcart",
+    LIGNES_NON_LUES: "cab.code.lignesNonLues",
     MONTANT_NON_REPRIS: "cab.code.montantNonRepris",
     SEPARATEUR_AMBIGU: "cab.code.separateur",
     DECIDE_PAR_ARITHMETIQUE: "cab.code.arithmetique",
