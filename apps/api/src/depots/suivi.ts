@@ -1,5 +1,6 @@
 /**
- * Les faits du suivi d'une pièce envoyée, lus par `app.suivi_de_la_piece`.
+ * Les faits du suivi d'une pièce envoyée, lus par `app.suivis_des_pieces` (une liste) ou
+ * `app.suivi_de_la_piece` (une pièce).
  *
  * La PME (sa liste, sa fiche) et le cabinet (sa file, la pièce) lisent les
  * MÊMES colonnes, et le Socle en dérive le mot (`statut-d-envoi.ts`) : une
@@ -16,7 +17,7 @@ import {
   type SuiviDEnvoi,
 } from "@malica/socle/statut-d-envoi";
 
-/** Les colonnes à sélectionner d'un `app.suivi_de_la_piece(...) s`. */
+/** Les colonnes à sélectionner d'un `app.suivis_des_pieces(...) s`. */
 export const COLONNES_DU_SUIVI = `s.envoyee_le as suivi_envoyee_le, s.vue_le as suivi_vue_le,
        s.vue_par as suivi_vue_par, s.corrigee_le as suivi_corrigee_le,
        s.prise_le as suivi_prise_le, s.prise as suivi_prise, s.prise_par as suivi_prise_par`;

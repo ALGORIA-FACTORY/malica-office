@@ -31,7 +31,13 @@ import { dec } from "./decimal.ts";
 import { etatDeLaGrille, versEtatDeLaGrille } from "./etat-de-la-grille.ts";
 import { retenirPourLaFile } from "./fenetre-de-la-file.ts";
 import { refusMetier } from "./refus-metier.ts";
-import { COLONNES_DU_SUIVI, EST_JOINTE, statutAuCabinet, versSuivi } from "./suivi.ts";
+import {
+  COLONNES_DU_SUIVI,
+  EST_ACCOMPAGNANTE,
+  EST_JOINTE,
+  statutAuCabinet,
+  versSuivi,
+} from "./suivi.ts";
 
 /** Chaque statut compte, même à zéro : un client sans pièce doit s'afficher. */
 const COMPTES_VIDES = {
@@ -69,7 +75,8 @@ const PIECES_DU_CABINET = `pieces_v p
           -- En vigueur : l'archive d'un mandat terminé se lit (1.6), elle
           -- n'est pas du travail en cours.
           and g.status = 'actif'
-          and p.tenant_id in (select app.mandats_visibles($1))
+          -- « = any(array(…)) » : lu une fois, jamais une fois par pièce.
+          and p.tenant_id = any(array(select app.mandats_visibles($1)))
           -- Un retour fait par la comptabilité d'avant attend la réponse du
           -- CLIENT : il n'est pas à la file de celle-ci (13 novembre 2026, A5).
           and (p.status <> 'retournee' or app.retour_du_cabinet(p.id, g.cabinet_org_id))`;
@@ -83,39 +90,41 @@ const PIECES_DU_CABINET = `pieces_v p
  * le client a retirée n'attend plus rien.
  */
 const TRANSMISE = `p.vis = 'partage'
-          and not app.piece_accompagne(p.id)
+          and not ${EST_ACCOMPAGNANTE}
           and not (p.status = 'capturee' and ${EST_JOINTE})
           and p.remplacee_par is null and p.archivee_le is null`;
 
 /**
- * La demande qui attend la réponse du cabinet sur la pièce `p`, s'il y en a
- * une. La sélection de la file et son détail lisent la MÊME jointure.
+ * Les pièces que la file et les compteurs lisent, avec leur suivi : un seul ensemble, une seule
+ * lecture du droit et des faits, quel que soit le nombre de pièces (`app.suivis_des_pieces`).
+ * Appelé pièce par pièce, le suivi rejugeait le droit de lire à chacune : 6 s pour 3 000.
+ * `$1` est la comptabilité, `$2` un seul de ses dossiers, ou nul pour tous.
  */
-const DEMANDE_EN_ATTENTE = `-- La demande en attente, s'il y en a une.
-         --
-         -- Le 11 octobre, le commanditaire a posé que le rappel d'une pièce
-         -- transmise doit être APPROUVÉ par le cabinet. J'avais livré la
-         -- demande et le bouton côté PME, et aucun écran pour y répondre : on
-         -- pouvait demander, personne ne pouvait trancher.
-         --
-         -- Elle paraît donc ICI, dans la file, et non dans un écran séparé :
-         -- une demande qu'il faut aller chercher est une demande qui dort.
-         -- Le DERNIER fait décide : une demande accordée hier n'est plus en
-         -- attente aujourd'hui, et la file ne doit pas la redemander. D'où le
-         -- test sur le dernier fait plutôt qu'un filtre sur « demandee » :
-         -- ce filtre ressortirait une vieille demande déjà tranchée, parce
-         -- qu'il y a toujours une ligne « demandee » quelque part dans
-         -- l'histoire.
-         -- L'état par étape (revue Codex de #146) : seule la demande faite
-         -- AU CABINET l'attend ; celle d'un siège à son propriétaire n'est
-         -- pas la sienne, et sa décision ne clôt pas celle du cabinet.
-         left join lateral (
-           select e.objet, e.note
-             from app.etat_des_demandes_lisible(p.id) e
-            where e.etape = 'cabinet' and e.fait = 'demandee'
-            order by e.objet
-            limit 1
-         ) dem on true`;
+const PIECES_SUIVIES = `transmises as materialized (
+         select p.id, p.tenant_id, p.status, coalesce(p.transmise_le, p.created_at) as envoyee_le
+           from ${PIECES_DU_CABINET}
+          where ${TRANSMISE}
+            and ($2::uuid is null or p.tenant_id = $2)),
+       suivis as materialized (
+         select * from app.suivis_des_pieces(array(select t.id from transmises t)))`;
+
+/**
+ * La demande qui attend la réponse du cabinet, pièce par pièce, s'il y en a une.
+ *
+ * Le 11 octobre, le commanditaire a posé que le rappel d'une pièce transmise doit être APPROUVÉ
+ * par le cabinet. La demande paraît donc dans la file, et non dans un écran séparé : une demande
+ * qu'il faut aller chercher est une demande qui dort.
+ *
+ * Le DERNIER fait décide : une demande accordée hier n'est plus en attente aujourd'hui. D'où le
+ * test sur le dernier fait plutôt qu'un filtre sur « demandee », qui ressortirait une vieille
+ * demande déjà tranchée. L'état se lit par étape (revue Codex de #146) : seule la demande faite AU
+ * CABINET l'attend ; celle d'un siège à son propriétaire n'est pas la sienne.
+ */
+const DEMANDES_EN_ATTENTE = `demandes as materialized (
+         select distinct on (e.piece_id) e.piece_id, e.objet, e.note
+           from app.etats_des_demandes_lisibles(array(select t.id from transmises t)) e
+          where e.etape = 'cabinet' and e.fait = 'demandee'
+          order by e.piece_id, e.objet)`;
 
 /**
  * L'ordre de la file : ce qui attend le cabinet d'abord — la pièce corrigée
@@ -226,11 +235,10 @@ export const supervision = {
       // Les pièces de la file, avec leurs faits : les compteurs se classent
       // comme la file, par `statutAuCabinet`.
       db.query(
-        `select p.tenant_id, p.status, ${COLONNES_DU_SUIVI}
-           from ${PIECES_DU_CABINET}
-           left join lateral app.suivi_de_la_piece(p.id) s on true
-          where ${TRANSMISE}`,
-        [cabinetTenantId],
+        `with ${PIECES_SUIVIES}
+         select t.tenant_id, t.status, ${COLONNES_DU_SUIVI}
+           from transmises t left join suivis s on s.piece_id = t.id`,
+        [cabinetTenantId, null],
       ),
     ]);
 
@@ -301,13 +309,15 @@ export const supervision = {
      * compteur et la file ne peuvent plus dire deux nombres.
      */
     const { rows: transmises } = await db.query(
-      `select p.id as piece_id, p.status, dem.objet as demande_objet, ${COLONNES_DU_SUIVI}
-         from ${PIECES_DU_CABINET}
-         left join lateral app.suivi_de_la_piece(p.id) s on true
-         ${DEMANDE_EN_ATTENTE}
-        where ${TRANSMISE}
-          and ($2::uuid is null or p.tenant_id = $2)
-        order by coalesce(p.transmise_le, p.created_at) desc, p.id`,
+      `with ${PIECES_SUIVIES},
+       ${DEMANDES_EN_ATTENTE}
+       select t.id as piece_id, t.status, dem.objet as demande_objet,
+              -- Le motif que le client a donné à sa demande (LEC-15) : le fait « demandee » le porte.
+              dem.note as demande_motif, ${COLONNES_DU_SUIVI}
+         from transmises t
+         left join suivis s on s.piece_id = t.id
+         left join demandes dem on dem.piece_id = t.id
+        order by t.envoyee_le desc, t.id`,
       [cabinetTenantId, tenantId ?? null],
     );
     const retenues = retenirPourLaFile(
@@ -324,7 +334,7 @@ export const supervision = {
          from ref.grilles g join ref.grille_preuves q on q.grille_id = g.id
         where g.document_type is not null and q.expression ->> 'op' = 'releve'`,
     );
-    const { rows } = await db.query(
+    const { rows: details } = await db.query(
       `select p.id as piece_id, p.tenant_id, p.status, p.source, p.created_at,
               -- La date d'envoi : une photo reprise hérite de celle de l'ancienne
               -- (piece_remplacer), et garde ainsi sa place dans la file.
@@ -339,13 +349,10 @@ export const supervision = {
               ) as sens_etabli,
               ty.issue, ty.dossier_si_vente is not null as suit_un_sens,
               -- Un relevé : son type a une grille dont une preuve ferme les soldes.
-              coalesce(ty.code = any($5::text[]), false) as est_un_releve,
+              coalesce(ty.code = any($4::text[]), false) as est_un_releve,
               -- Le sens que la proposition retiendra : dit par une personne, sinon lu.
               coalesce(case when p.document_kind_statut = 'confirme' then p.document_kind end,
                        cf.payload->>'document_kind') as sens,
-              dem.objet as demande_objet,
-              -- Le motif que le client a donné à sa demande (LEC-15) : le fait « demandee » le porte.
-              dem.note as demande_motif,
               -- Ce que le DERNIER jugement de la dernière lecture a établi, pour l'alerte de
               -- lecture : l'état des montants, et la nature (un avoir se dit). La file ne
               -- range plus « prête » une pièce dont le jugement n'a rien pu prouver.
@@ -355,9 +362,10 @@ export const supervision = {
               exists (select 1 from capture.precisions q
                        where q.piece_id = p.id and q.champ = 'totals.ttc') as ttc_dit,
               ${etatDeLaGrille("p.id")} as etat_de_la_grille,
-              app.piece_non_controlee(p.id) as non_controlee,
-              ${tiersDeLaPiece("p", "cf.payload")} as tiers, ${COLONNES_DU_SUIVI}
-         from ${PIECES_DU_CABINET}
+              p.id in (select app.pieces_non_controlees(array(
+                         select g.pme_org_id from app.mandats_du_cabinet($1) g))) as non_controlee,
+              ${tiersDeLaPiece("p", "cf.payload")} as tiers
+         from pieces_v p
          left join organizations_v o on o.id = p.tenant_id
          left join ref.document_types ty on ty.code = p.document_kind
          -- L'écriture VIVANTE de la pièce — celle de la facture d'abord, sinon
@@ -374,8 +382,6 @@ export const supervision = {
             order by (x.nature = 'piece') desc, x.created_at desc
             limit 1
          ) e on true
-         -- Envoyée, vue, corrigée, prise en charge : le Socle en dérive le statut.
-         left join lateral app.suivi_de_la_piece(p.id) s on true
          -- Le montant de l'écriture : la somme de ses débits, telle que le
          -- Socle l'a posée. L'écran ne l'additionne pas.
          left join lateral (
@@ -389,7 +395,7 @@ export const supervision = {
            -- La clé vient du contrat, en paramètre : la relire ici en littéral
            -- était la huitième occurrence du même défaut muet. Un renommage
            -- faisait passer cette colonne a NULL sans erreur ni drapeau.
-           select (x2.payload -> 'field_confidence' ->> $3)::numeric as confiance, x2.payload,
+           select (x2.payload -> 'field_confidence' ->> $2)::numeric as confiance, x2.payload,
                   x2.id as extraction_id
              from extractions_v x2 where x2.piece_id = p.id
             order by x2.created_at desc limit 1
@@ -437,21 +443,20 @@ export const supervision = {
             where a.cabinet_tenant_id = $1 and a.client_tenant_id = p.tenant_id and a.active
             order by a.created_at desc limit 1
          ) c on true
-         ${DEMANDE_EN_ATTENTE}
-        where ${TRANSMISE}
-          and ($2::uuid is null or p.tenant_id = $2)
-          and p.id = any($4::uuid[])`,
-      [
-        cabinetTenantId,
-        tenantId ?? null,
-        CLE_CONFIANCE_GLOBALE,
-        retenues,
-        deReleve.map((d) => d.code),
-      ],
+        where p.id = any($3::uuid[])`,
+      [cabinetTenantId, CLE_CONFIANCE_GLOBALE, retenues, deReleve.map((d) => d.code)],
     );
+    // Le statut, le suivi et la demande sont ceux qui ont retenu la pièce, lus une seule fois.
+    const faits = new Map(
+      (transmises as Record<string, unknown>[]).map((p) => [p["piece_id"] as string, p]),
+    );
+    const rows = (details as Record<string, unknown>[]).map((p) => ({
+      ...p,
+      ...faits.get(p["piece_id"] as string),
+    })) as Record<string, unknown>[];
 
     // Les relevés de la file : leurs lignes à la banque, et, pour les autres, s'ils se ferment.
-    const releves = (rows as Record<string, unknown>[]).filter((p) => p["est_un_releve"] === true);
+    const releves = rows.filter((p) => p["est_un_releve"] === true);
     const aLaBanque = await lignesDesReleves(
       db,
       releves.map((p) => p["piece_id"] as string),
@@ -474,7 +479,7 @@ export const supervision = {
      * 20261130200000) : appelé ligne à ligne, chaque jugement réévaluait les
      * politiques d'accès — environ 25 ms par pièce, un tiers de la file.
      */
-    const ids = (rows as Record<string, unknown>[]).map((p) => p["piece_id"] as string);
+    const ids = rows.map((p) => p["piece_id"] as string);
     const { rows: doublons } = ids.length
       ? await db.query<{ piece_id: string; doublon_de: string | null }>(
           `select piece_id, doublon_de from app.doublons_probables($1::uuid[])`,
@@ -494,7 +499,7 @@ export const supervision = {
     // Un achat ou une vente dont personne ne connaît la nature ne s'inscrit pas d'un geste : son
     // compte est à choisir. Lu d'un bloc, sur les seules pièces à traiter sans écriture.
     const aTraiter = (sens: string, { sansLesAvoirs = false } = {}) =>
-      (rows as Record<string, unknown>[])
+      rows
         .filter(
           (p) =>
             p["sens"] === sens &&
@@ -509,7 +514,7 @@ export const supervision = {
       ...(await ventesANatureInconnue(db, aTraiter("facture_vente", { sansLesAvoirs: true }))),
     ]);
 
-    return (rows as Record<string, unknown>[])
+    return rows
       .map((p) => {
         const suivi = versSuivi(p);
         const etatTypee = versEtatDeLaGrille(p["etat_de_la_grille"]);
@@ -571,7 +576,8 @@ export const supervision = {
       .sort((a, b) => {
         const d = PRIORITE[a.statut] - PRIORITE[b.statut];
         if (d !== 0) return d;
-        return a.envoyeeLe < b.envoyeeLe ? 1 : -1;
+        // À la même seconde, l'identifiant tranche : la file garde le même ordre d'un appel à l'autre.
+        return b.envoyeeLe.localeCompare(a.envoyeeLe) || (a.pieceId < b.pieceId ? -1 : 1);
       });
   },
 
@@ -1028,9 +1034,9 @@ export const supervision = {
     // filtrait en JavaScript : il pouvait manquer des événements plus anciens
     // que la limite, et transportait ceux des autres pièces pour rien.
     //
-    // Deux paramètres pour une seule valeur : `object_id` est un uuid, la clé
-    // du `payload` est du texte. Un paramètre unique ne peut pas être les deux
-    // — PostgreSQL refuse l'opérateur `text = uuid`.
+    // La base trouve d'abord les événements de la pièce par leurs index
+    // (`app.evenements_de_la_piece`) ; la politique du journal juge ensuite ceux-là, jamais le
+    // journal entier.
     //
     // Forcer inscrit l'écriture SAISIE par le comptable par la même porte
     // que la proposition du Socle (`socle_ecriture_propose`, puis
@@ -1046,13 +1052,13 @@ export const supervision = {
       `select e.id, e.action, e.actor, e.at, e.motif_id, e.payload,
               app.compte_de_service_de(e.actor) as service
          from event_log_v e
-        where (e.object_id = $1 or e.payload ->> 'piece_id' = $2)
+        where e.id = any(array(select app.evenements_de_la_piece($1)))
           and not (e.action = 'ecriture.proposed'
                    and exists (select 1 from event_log_v f
                                 where f.object_table = 'ecritures' and f.action = 'ecriture.forcee'
                                   and f.object_id = e.object_id))
         order by e.at desc limit 200`,
-      [pieceId, pieceId],
+      [pieceId],
     );
     return (rows as Record<string, unknown>[]).map((r) => ({
       id: r["id"] as string,

@@ -26,6 +26,7 @@
     "app.peut_arreter_le_parametrage": "L'expert du cabinet, ou qui supervise le dossier réglé.",
     "app.peut_superviser": "La personne supervise ce dossier.",
     "app.piece_lisible": "La personne lit cette pièce : la règle de capture.pieces.",
+    "app.pieces_lisibles": "Parmi ces pièces, celles que la personne lit : la règle de capture.pieces.",
     "app.piece_modifiable": "La personne agit sur cette pièce.",
     "app.piece_ouverte": "La personne lit cette pièce, vivante ou dans l'archive de son mandat terminé.",
     "app.plateforme_requise": "Un opérateur sous une réquisition ouverte sur cette société.",
