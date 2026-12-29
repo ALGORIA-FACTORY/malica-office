@@ -185,7 +185,7 @@ export async function typesDeDocumentAEnTete(db: Requete): Promise<Set<string>> 
 }
 
 /** Un rôle de l'en-tête d'une pièce typée (`ref.grille_en_tete`), après le crayon. */
-export interface RoleDEnTete {
+interface RoleDEnTete {
   readonly valeur: string | null;
   /** La valeur, ou son absence, est la parole d'une personne : elle l'emporte sur toute lecture. */
   readonly corrige: boolean;
