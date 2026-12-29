@@ -53,12 +53,13 @@
       "chemins": [
         "app.annulation_contre_passe_le_reglement",
         "app.lettrage_consigner",
+        "app.ligne_de_releve_liberer",
         "app.reglages_comptables_arreter",
         "capture.lecture_inscrire",
         "public.api_key_creer",
         "public.api_key_revoquer",
         "public.avoir_rattacher",
-        "public.banque_delettrer",
+        "public.banque_compte_corriger",
         "public.banque_ecriture_inscrire",
         "public.cabinet_inviter",
         "public.cabinet_mise_en_route_terminer",
@@ -149,9 +150,15 @@
       "chemins": ["public.banque_compte_ouvrir"]
     },
     {
+      "objet": "banque.comptes",
+      "privilege": "UPDATE",
+      "colonnes": ["account_code", "updated_at"],
+      "chemins": ["public.banque_compte_corriger"]
+    },
+    {
       "objet": "banque.ecritures_de_ligne",
       "privilege": "INSERT",
-      "chemins": ["public.banque_ecriture_inscrire"]
+      "chemins": ["public.banque_ecriture_inscrire", "public.banque_reglements_lettrer"]
     },
     {
       "objet": "banque.lettrage_etat",
@@ -161,12 +168,12 @@
     {
       "objet": "banque.lettrage_etat",
       "privilege": "UPDATE",
-      "chemins": ["app.lettrage_consigner", "public.banque_delettrer"]
+      "chemins": ["app.lettrage_consigner", "app.ligne_de_releve_liberer"]
     },
     {
       "objet": "banque.lettrages",
       "privilege": "INSERT",
-      "chemins": ["app.lettrage_consigner", "public.banque_delettrer"]
+      "chemins": ["app.lettrage_consigner", "app.ligne_de_releve_liberer"]
     },
     {
       "objet": "banque.releve_lignes",
@@ -178,7 +185,7 @@
       "privilege": "UPDATE",
       "chemins": [
         "app.lettrage_consigner",
-        "public.banque_delettrer",
+        "app.ligne_de_releve_liberer",
         "public.banque_ligne_classer"
       ]
     },

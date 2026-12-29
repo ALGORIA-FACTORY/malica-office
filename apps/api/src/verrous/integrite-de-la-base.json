@@ -153,6 +153,7 @@
   "cascades_sans_index": {},
   "lecteurs_du_parametrage": {
     "parametrage.accounts": [
+      "app.compte_de_banque_du_plan",
       "app.ecriture_inscrite_dans_son_plan",
       "parametrage.verifier_compte_cabinet",
       "public.compte_cabinet_fermer",
