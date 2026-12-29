@@ -4311,7 +4311,7 @@ export const fr = {
     "La date du versement n’est pas connue. La demande se fait dans les {count} ans qui la suivent (CDPF, art. 28).",
   "cab.avoir.restitution.versement#one":
     "La date du versement n’est pas connue. La demande se fait dans l’année qui la suit (CDPF, art. 28).",
-  "cab.avoir.restitution.deductible": "Retirez le même montant de la TVA déductible.",
+  "cab.avoir.restitution.deductible": "Retirez {montant} {devise} de la TVA déductible.",
   "cab.timbre.titre": "Le timbre imprimé sur l’avoir",
   "cab.ecriture.reserve.vehicule_a_dire": "Véhicule à préciser",
   "cab.ecriture.reserve.vehicule_a_dire.aide":

@@ -1891,7 +1891,8 @@ async function lireLeChangeDeLAvoir(
   const restitution = retenue
     ? (
         await db.query<TvaARestituer>(
-          `select r.paye_le::text as "payeLe", r.montant::text as montant, r.devise, r.deductible,
+          `select r.paye_le::text as "payeLe", r.montant::text as montant, r.devise,
+                  r.a_retirer::text as "aRetirer",
                   r.deposee_le::text as "deposeeLe", r.limite::text as limite, r.annees
              from app.tva_retenue_a_restituer($1, $2) r`,
           [p.pieceId, factureId],

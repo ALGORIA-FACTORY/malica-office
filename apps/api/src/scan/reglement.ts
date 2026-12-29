@@ -4,6 +4,7 @@ import {
   construireReglement,
   ReglementIncomplet,
   type EcritureDeReglement,
+  type RetenueDuReglement,
 } from "@malica/socle/use-cases/ecriture-de-reglement";
 import { D, toFixedStr } from "@malica/socle/domain/decimal";
 import { refusAvecValeurs } from "@malica/socle/refus-a-dire";
@@ -24,7 +25,7 @@ import type { ChangeDUnReglement, CoursASaisir } from "@malica/socle/ports/repos
 
 import type { Requete } from "../db.ts";
 
-import { exposantDeLaDevise, nonAssujetti } from "./analyse.ts";
+import { exposantDeLaDevise, lireLeRegimeDeTva } from "./analyse.ts";
 
 export type PropositionDeReglement =
   | {
@@ -457,7 +458,10 @@ export async function propositionDeReglement(
     compte: string;
     libelle: string;
     compteDeTva?: string;
+    compteAuCout?: string;
   }> = [];
+  /** La part que l'assujetti partiel déduit, entre 0 et 1 ; nulle quand tout se déduit, ou rien. */
+  let prorata: string | null = null;
   if (piece && ttc !== null) {
     // Tous les taux qu'un règlement peut porter, dans le sens de la pièce :
     // la TVA retenue par un payeur public ne joue qu'à la vente.
@@ -478,9 +482,15 @@ export async function propositionDeReglement(
       [piece.jurisdiction, l.paye_le],
     );
     const sensCourt = cote === "facture_achat" ? "achat" : "vente";
-    // Un dossier non assujetti ne déduit pas la TVA qu'il retient, comme celle qu'il paie.
+    // La TVA retenue se déduit comme celle qu'on paie : rien pour un dossier non assujetti, la part
+    // du prorata pour un assujetti partiel (CTVA art. 9-II et 19).
+    const regime = taux.some((t) => t.base === "tva_due")
+      ? await lireLeRegimeDeTva(db, l.tenant_id)
+      : null;
     const sansDeduction =
-      taux.some((t) => t.base === "tva_due") && (await nonAssujetti(db, l.tenant_id));
+      regime !== null &&
+      (regime.nonAssujetti || (regime.prorata !== null && D(regime.prorata).isZero()));
+    if (regime?.prorata && !sansDeduction && D(regime.prorata).lt(1)) prorata = regime.prorata;
     tauxDisponibles = taux
       // La TVA due à l'État se retient sur ce qu'on paie, jamais sur ce qu'on nous rend.
       .filter((t) => t.sens === "tous" || t.sens === sensCourt)
@@ -555,7 +565,17 @@ export async function propositionDeReglement(
               null,
             )
           : undefined;
-        if (compte === AMBIGU || compteDeTva === AMBIGU)
+        const compteAuCout =
+          r.tvaDue?.deductible && prorata !== null
+            ? await compteDuRole(
+                db,
+                l.tenant_id,
+                "TVA_NON_RECUPERABLE_CHARGE",
+                l.pack_version_id,
+                null,
+              )
+            : undefined;
+        if (compte === AMBIGU || compteDeTva === AMBIGU || compteAuCout === AMBIGU)
           return {
             ok: false,
             raison: "refus.ecriture.reglement_comptes_de_retenue",
@@ -565,6 +585,7 @@ export async function propositionDeReglement(
           compte: compte ?? "",
           libelle: r.libelle,
           ...(r.tvaDue ? { compteDeTva: compteDeTva ?? "" } : {}),
+          ...(compteAuCout === undefined ? {} : { compteAuCout: compteAuCout ?? "" }),
         });
       }
       // La dette s'éteint pour l'argent et l'impôt retenu : la base la recompte avec lui.
@@ -646,11 +667,31 @@ export async function propositionDeReglement(
           },
         }
       : { montant };
-  const retenues = lignesDeRetenue.map((r) => ({ ...r, ...auJournal(r.montant) }));
-  if (change && retenue.cas === "operee")
+  /** Ce que le prorata laisse au coût, sur un montant à ses décimales. */
+  const horsProrata = (montant: string, dec: number) =>
+    toFixedStr(D(montant).minus(toFixedStr(D(montant).times(D(prorata ?? 1)), dec)), dec);
+  const retenues: RetenueDuReglement[] = lignesDeRetenue.map((r) => {
+    const inscrite = { ...r, ...auJournal(r.montant) };
+    if (r.compteAuCout === undefined) return inscrite;
+    const montant = horsProrata(inscrite.montant, change?.decimales ?? decimales);
+    if (D(montant).isZero()) return inscrite;
+    const { origine } = auJournal(horsProrata(r.montant, decimales));
+    return {
+      ...inscrite,
+      tvaAuCout: { compte: r.compteAuCout, montant, ...(origine ? { origine } : {}) },
+    };
+  });
+  if (retenue.cas === "operee")
     retenue = {
       ...retenue,
-      retenues: retenue.retenues.map((r) => ({ ...r, auJournal: auJournal(r.montant).montant })),
+      retenues: retenue.retenues.map((r, i) => {
+        const auCout = retenues[i]?.tvaAuCout?.montant;
+        return {
+          ...r,
+          ...(change ? { auJournal: auJournal(r.montant).montant } : {}),
+          ...(r.tvaDue && auCout ? { tvaDue: { ...r.tvaDue, auCout } } : {}),
+        };
+      }),
     };
 
   try {

@@ -4189,7 +4189,7 @@ export const en: Dict = {
     "The date the VAT was paid is not known. The claim must be made within {count} years of it (CDPF, art. 28).",
   "cab.avoir.restitution.versement#one":
     "The date the VAT was paid is not known. The claim must be made within one year of it (CDPF, art. 28).",
-  "cab.avoir.restitution.deductible": "Remove the same amount from deductible VAT.",
+  "cab.avoir.restitution.deductible": "Remove {montant} {devise} from deductible VAT.",
   "cab.timbre.titre": "The stamp duty printed on the credit note",
   "cab.ecriture.reserve.vehicule_a_dire": "Vehicle to specify",
   "cab.ecriture.reserve.vehicule_a_dire.aide":

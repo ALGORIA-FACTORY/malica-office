@@ -119,7 +119,11 @@ export interface RetenueConstatee {
   famille: "ir" | "tva";
   montant: string;
   /** La TVA due pour un fournisseur non établi : le net versé n'en change pas. `false` : non déductible. */
-  tvaDue?: { deductible: boolean };
+  tvaDue?: {
+    deductible: boolean;
+    /** L'assujetti partiel : la part qui ne se déduit pas, dans la devise des livres. */
+    auCout?: string;
+  };
   /** Le montant dans la devise des livres, pour un règlement en devise. */
   auJournal?: string;
 }

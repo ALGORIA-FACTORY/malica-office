@@ -4308,7 +4308,7 @@ export const ar: DictArabe = {
     "تاريخ دفع الأداء غير معروف. يُقدَّم الطلب خلال {count} سنة من ذلك التاريخ (مجلة الحقوق والإجراءات الجبائية، الفصل 28).",
   "cab.avoir.restitution.versement#other":
     "تاريخ دفع الأداء غير معروف. يُقدَّم الطلب خلال {count} سنة من ذلك التاريخ (مجلة الحقوق والإجراءات الجبائية، الفصل 28).",
-  "cab.avoir.restitution.deductible": "اطرح نفس المبلغ من الأداء القابل للطرح.",
+  "cab.avoir.restitution.deductible": "اطرح {montant} {devise} من الأداء القابل للطرح.",
   "cab.timbre.titre": "معلوم الطابع المطبوع على الإشعار الدائن",
   "cab.ecriture.reserve.vehicule_a_dire": "سيارة يجب تحديد استعمالها",
   "cab.ecriture.reserve.vehicule_a_dire.aide":

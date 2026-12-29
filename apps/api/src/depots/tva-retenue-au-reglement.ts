@@ -49,6 +49,7 @@ export async function tvaRetenueAuReglement(
     base: string;
     montant: string;
     deductible: boolean;
+    au_cout: string | null;
     emetteur: string | null;
     natures: Array<{ nature: string | null; attribuee: boolean }>;
   }>(
@@ -58,7 +59,8 @@ export async function tvaRetenueAuReglement(
               ((q.payload #>> '{qualification,baseReglee}')::numeric
                 * coalesce(l.taux_de_change, 1))::text as base,
               l.credit::text as montant,
-              (r.v #>> '{tvaDue,deductible}')::boolean as deductible
+              (r.v #>> '{tvaDue,deductible}')::boolean as deductible,
+              r.v #>> '{tvaDue,auCout}' as au_cout
          from ecritures_v e
          join ref.devises d on d.code = e.devise
          cross join lateral (
@@ -88,7 +90,7 @@ export async function tvaRetenueAuReglement(
          from app.extraits_de_la_tva((select coalesce(jsonb_agg(to_jsonb(c)), '[]'::jsonb)
                                         from lectures c)) t)
      select r.piece_id as piece, r.jour, r.devise, r.exposant, r.code, r.libelle, r.base,
-            r.montant, r.deductible, l.payload ->> 'issuer' as emetteur,
+            r.montant, r.deductible, r.au_cout, l.payload ->> 'issuer' as emetteur,
             coalesce((select jsonb_agg(distinct jsonb_build_object(
                                'nature', x ->> 'nature',
                                'attribuee', coalesce((x ->> 'nature_attribuee')::boolean, true)))
@@ -107,7 +109,9 @@ export async function tvaRetenueAuReglement(
     const nature = r.natures.length === 1 ? r.natures[0]! : null;
     const base = toFixedStr(D(r.base), r.exposant);
     const montant = toFixedStr(D(r.montant), r.exposant);
-    const ttc = toFixedStr(D(base).plus(montant), r.exposant);
+    // L'assujetti partiel n'en déduit que la part de son prorata ; le reste est au coût.
+    const deduite = toFixedStr(D(montant).minus(r.au_cout ?? 0), r.exposant);
+    const ttc = toFixedStr(D(base).plus(deduite), r.exposant);
     return {
       pieceId: r.piece,
       jour: r.jour,
@@ -124,13 +128,13 @@ export async function tvaRetenueAuReglement(
                 label: r.libelle,
                 tax_code: r.code,
                 base_ht: base,
-                vat_amount: montant,
+                vat_amount: deduite,
                 ttc,
                 ...(nature?.nature ? { nature: nature.nature } : {}),
                 ...(nature?.attribuee ? {} : { nature_attribuee: false }),
               },
             ],
-            totals: { base_ht: base, vat: montant, ttc },
+            totals: { base_ht: base, vat: deduite, ttc },
           }
         : null,
     };
