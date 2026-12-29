@@ -17,14 +17,14 @@ import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 import type { PanneDeLaTour, RepereDeLaTour } from "@malica/socle/ports/repositories";
 
-import { BOUTON, CARTE, SECONDAIRE, TEXTE, TITRE, useRetour } from "./commun";
+import { BOUTON, CARTE, SECONDAIRE, TEXTE, TITRE, dateLisible, ltr, useRetour } from "./commun";
 
 const CLE = ["tour-pannes"] as const;
 /** La taille d'une page du journal : une constante d'affichage, pas une règle métier. */
 const PAGE = 50;
 
 export function LeJournalDesPannes() {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const qc = useQueryClient();
   const { retour, setRetour, echec, classe, role } = useRetour();
   const pannes = useInfiniteQuery({
@@ -50,7 +50,6 @@ export function LeJournalDesPannes() {
     },
     onError: echec,
   });
-  const quand = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" });
   const lignes = pannes.data?.pages.flat() ?? [];
   // Un seul « tout est réglé » par dossier : sur sa panne la plus récente.
   const premieres = new Set(
@@ -84,14 +83,17 @@ export function LeJournalDesPannes() {
             {/* Le message technique tel quel : la tour est l'outil des opérateurs, pas du client. */}
             <p className="break-words text-[13px] font-medium">{p.message}</p>
             <p className={TEXTE}>
-              {t(`tour.pannes.source.${p.source}`)} · {p.societe ?? t("tour.pannes.horsDossier")}
+              {t(`tour.pannes.source.${p.source}`)} ·{" "}
+              <bdi>{p.societe ?? t("tour.pannes.horsDossier")}</bdi>
               {" · "}
-              {quand.format(new Date(p.at))}
+              {ltr(dateLisible(p.at, true))}
             </p>
             <p className={`${TEXTE} break-all`}>
-              {p.ou}
-              {p.version ? ` · ${p.version}` : ""}
-              {p.plateforme ? ` · ${p.plateforme}` : ""}
+              <bdi dir="ltr">
+                {p.ou}
+                {p.version ? ` · ${p.version}` : ""}
+                {p.plateforme ? ` · ${p.plateforme}` : ""}
+              </bdi>
             </p>
             {ouverte === p.id ? (
               <div className="mt-2 flex flex-col gap-2">
