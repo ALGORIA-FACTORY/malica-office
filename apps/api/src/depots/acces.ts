@@ -47,7 +47,7 @@ export const acces = {
            join ref.types_d_organisation t on t.code = o.kind
           where o.id = $1 and o.id in (select app.member_orgs())
        ), d as (
-         select code, sort_order from ref.droits where reglable
+         select code, sort_order from app.droits_du_moment() where reglable
        ), derniere as (
          select distinct on (r.role, r.droit) r.role, r.droit, r.accorde
            from identity.droits_regles r

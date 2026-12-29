@@ -127,6 +127,29 @@ describe("l'inscription répond pareil pour toute adresse", { skip: !BASE_CONFIG
     assert.equal(await connecter(email, MIEN), 200);
   });
 
+  it("un compte d'avant, à l'adresse jamais confirmée, entre toujours avec son mot de passe", async () => {
+    const email = adresse("d-avant");
+    // Né comme avant : ouvert aussitôt, son adresse seulement déclarée.
+    const { creerCompte } = await import("./auth.ts");
+    const compte = await creerCompte(email, MIEN);
+    const etat = async () =>
+      (
+        await admin.query(
+          "select id, adresse_confirmee_le, attend_sa_preuve from auth.users where email = $1",
+          [email],
+        )
+      ).rows;
+    const avant = [{ id: compte!.id, adresse_confirmee_le: null, attend_sa_preuve: false }];
+    assert.deepEqual(await etat(), avant);
+    assert.equal(await connecter(email, MIEN), 200);
+
+    // Une nouvelle inscription à cette adresse ne le remplace pas et ne le ferme pas.
+    assert.equal((await inscrire(email, AUTRE)).statut, 202);
+    assert.deepEqual(await etat(), avant);
+    assert.equal(await connecter(email, MIEN), 200);
+    assert.equal(await connecter(email, AUTRE), 401);
+  });
+
   it("un accès jamais ouvert se redemande : le dernier remplace l'autre, avec ses liens", async () => {
     const email = adresse("reprise");
     await inscrire(email, AUTRE);
