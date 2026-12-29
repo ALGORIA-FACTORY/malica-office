@@ -21,6 +21,7 @@ import { BandeauTelephoneManquant } from "@/components/malica/bandeau-telephone-
 import { EntetePme } from "@/components/malica/entete-pme";
 import { useAbonnementSuitLesAlertes } from "@/hooks/use-relire-l-abonnement";
 import { LanguageSwitcher } from "@/components/malica/LanguageSwitcher";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { MalicaAvatar, MarqueRg } from "@/components/malica/office-ui";
 import { useTransitionDEcran } from "@/components/malica/mouvement";
 import {
@@ -34,6 +35,7 @@ import { SelecteurDeSociete } from "@/components/malica/selecteur-de-societe";
 import { SurfacePme } from "@/components/malica/surface-pme";
 import { useFileDAttente } from "@/hooks/use-file-d-attente";
 import { useForfait } from "@/hooks/use-forfait";
+import { useLirePackDuPays } from "@/hooks/use-pack-du-pays";
 import { SUR_L_APPAREIL, rafraichir, reseauPresent } from "@/lib/hors-ligne/geste-sur-l-appareil";
 import { libelleDOffre, useCatalogueDesOffres } from "@/hooks/use-offres";
 import { useDepotDeFichiers } from "@/hooks/use-depot-de-fichiers";
@@ -259,11 +261,7 @@ function PmeLayout() {
   // Ce que chaque offre ouvre se lit dans le catalogue, pas dans son nom.
   const catalogue = useCatalogueDesOffres().data;
 
-  const packQuery = useQuery({
-    queryKey: ["ref-pack", org?.jurisdiction],
-    queryFn: () => office().referential.activePack(org!.jurisdiction),
-    enabled: !!org,
-  });
+  const packQuery = useLirePackDuPays(org?.jurisdiction);
 
   const entityId =
     (entitiesQuery.data ?? []).find((e) => e.isDefault)?.id ?? entitiesQuery.data?.[0]?.id ?? null;
@@ -871,9 +869,10 @@ function PmeLayout() {
         />
 
         <main className="flex min-h-0 flex-1 flex-col px-4 py-5">
+          <LectureEnEchec lectures={[orgsQuery]} ou="routes/_authenticated/pme" surface="societe" />
           {orgsQuery.isPending ? (
             <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
-          ) : !org ? (
+          ) : !orgsQuery.data ? null : !org ? (
             <div className="border border-border bg-card p-6">
               <p className="text-sm text-muted-foreground">{t("pme.noorg")}</p>
               {/* Son Mon espace des sociétés quittées : il part avec le compte (lot 4). */}
