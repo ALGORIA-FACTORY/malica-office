@@ -360,6 +360,22 @@ export async function inscrireLaVerificationDepassee(
 }
 
 /**
+ * Compte un matricule avant la porte qui en répond, ou lève le refus du plafond. Par la connexion du
+ * journal : un refus de la porte annule sa transaction, pas ce compte.
+ */
+export async function compterUnMatricule(
+  acteurId: string,
+  cabinetId: string,
+  matricule: string,
+): Promise<void> {
+  await poolDuJournal.query("select plateforme.matricule_compter($1, $2, $3)", [
+    acteurId,
+    cabinetId,
+    matricule,
+  ]);
+}
+
+/**
  * La trace d'origine d'une pièce (sa capture, son dépôt), ou rien : la parente
  * d'un travail différé. Par la connexion du journal, qui n'en lit rien d'autre.
  */

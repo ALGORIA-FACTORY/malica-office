@@ -7691,7 +7691,8 @@ export const en: Dict = {
     "This company is already one of your clients, or is awaiting your mandate request.",
   "cab.cli.matricule.lettre":
     "The check letter does not match the digits of this tax ID: make sure it was not mistyped.",
-  "cab.cli.nouveau.mandat.ok": "Mandate request sent to {client}",
+  "cab.cli.nouveau.mandat.ok":
+    "Mandate request sent to the company. Its name appears once it accepts.",
   "cab.cli.champ.mf": "Tax ID",
   "cab.cli.champ.mf.aide": "Seven digits, a letter, then A/M/000 — as on the tax card.",
   "cab.cli.champ.mf.figeDepuis":

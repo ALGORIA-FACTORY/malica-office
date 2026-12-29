@@ -98,7 +98,7 @@ const json = { "Content-Type": "application/json" };
 const inscription = await appel("/auth/inscription", {
   method: "POST",
   headers: json,
-  body: JSON.stringify({ email: EMAIL, motDePasse: MDP, nom: NOM }),
+  body: JSON.stringify({ email: EMAIL, motDePasse: MDP, nom: NOM, attendLeLien: true }),
 });
 if (inscription.status === 201) {
   dit(`compte créé : ${EMAIL}`);

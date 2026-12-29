@@ -195,7 +195,14 @@ export function creerAuthHttp(): AuthPort {
     ): Promise<Compte | null> {
       const reponse = await appeler("/auth/inscription", {
         methode: "POST",
-        corps: { email, motDePasse, ...(nom ? { nom } : {}), ...(langue ? { langue } : {}) },
+        corps: {
+          email,
+          motDePasse,
+          ...(nom ? { nom } : {}),
+          ...(langue ? { langue } : {}),
+          // Cet écran sait attendre le lien reçu ; un écran plus ancien ne le dit pas.
+          attendLeLien: true,
+        },
       });
       refuserSiTropDEssais(reponse);
       if (reponse.status === 409) throw new EchecAuth("adresse_prise", "inscription impossible");
