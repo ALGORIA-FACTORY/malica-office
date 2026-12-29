@@ -139,6 +139,7 @@ describe("le dossier d'un client", () => {
 
   it("les mandats ne se lisent pas : leur onglet le dit, et ne signale pas un mandat absent", async () => {
     serveur.repond("honoraires.notesOuvertes", async () => true);
+    serveur.repond("acces.monAcces", async () => ({ droits: ["honoraires.mandat"] }));
     const onglet = () => screen.getByRole("tab", { name: fr["cab.cli.onglet.mandat"] });
     const point = () => onglet().querySelector(".cb-onglet-alerte");
     await monter();
