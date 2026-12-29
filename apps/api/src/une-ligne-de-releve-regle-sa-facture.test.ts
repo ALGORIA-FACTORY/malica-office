@@ -80,13 +80,18 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
     return piece;
   };
   /** Une ligne du relevé, déposée sur un compte. */
-  const ligneDuReleve = async (compteId: string, label: string, montant: string) => {
+  const ligneDuReleve = async (
+    compteId: string,
+    label: string,
+    montant: string,
+    at = "2026-10-10",
+  ) => {
     const cle = `l-${label}-${Date.now()}`;
     await s.fait("expert", "banque.importLines", {
       tenantId: s.pme,
       compteId,
       batchId: cle,
-      lines: [{ at: "2026-10-10", label, montant, reference: null, idempotencyKey: cle }],
+      lines: [{ at, label, montant, reference: null, idempotencyKey: cle }],
     });
     const lignes = (await s.fait("expert", "banque.lines", s.pme, compteId)) as Array<{
       id: string;
@@ -852,6 +857,17 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
       { groupe: vue.groupe, doute: vue.doute, possibles: vue.auJournal.map((p) => p.book_id) },
       { groupe: "question", doute: "au_journal", possibles: [ecriture] },
     );
+    await lettrer(id, ecriture);
+    assert.equal((await statutDe(id)).status, "rapprochee");
+  });
+
+  it("une ligne d'un exercice antérieur au référentiel se lettre aux règles du jour", async () => {
+    const { rows } = await s.admin.query<{ avant: string }>(
+      "select (min(effective_from) - 200)::text as avant from ref.jurisdiction_packs",
+    );
+    const { avant } = rows[0]!;
+    const ecriture = await auJournal(-431, avant);
+    const id = await ligneDuReleve(compte.id, "LIGNE D'UN AUTRE EXERCICE", "-431.000", avant);
     await lettrer(id, ecriture);
     assert.equal((await statutDe(id)).status, "rapprochee");
   });

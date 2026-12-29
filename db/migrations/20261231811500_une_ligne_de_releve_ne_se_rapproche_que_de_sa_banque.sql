@@ -176,10 +176,13 @@ as $function$
 declare
   v_tenant   uuid := app.ligne_a_lettrer(p_ligne);
   v_note     text := nullif(btrim(p_note), '');
+  -- Les règles du jour du geste, celles que l'écran montre : une ligne d'un exercice antérieur au
+  -- référentiel se rapproche aussi.
+  v_jour     date := public.jour_du_dossier(v_tenant);
   v_ligne    record;
   v_ecriture record;
 begin
-  select l.montant, l.at, app.pack_du_dossier(v_tenant, l.at) as pack into v_ligne
+  select l.montant, app.pack_du_dossier(v_tenant, v_jour) as pack into v_ligne
     from banque.releve_lignes l where l.id = p_ligne;
   if v_ligne.pack is null then
     raise exception 'refus.referentiel.pack_absent' using errcode = 'no_data_found';
@@ -195,7 +198,7 @@ begin
     raise exception 'refus.banque.ecriture_autre_sens' using errcode = 'check_violation';
   end if;
   if v_ecriture.ecart <> 0 then
-    if abs(v_ecriture.ecart) > app.tolerance_de_rapprochement(v_ligne.pack, v_ligne.at) then
+    if abs(v_ecriture.ecart) > app.tolerance_de_rapprochement(v_ligne.pack, v_jour) then
       raise exception 'refus.banque.ecart_trop_grand' using errcode = 'check_violation';
     end if;
     if v_note is null then

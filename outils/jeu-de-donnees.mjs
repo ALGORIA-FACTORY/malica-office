@@ -343,6 +343,14 @@ async function mesOrganisations() {
   return rpc("identite", "listMyOrganizations");
 }
 
+/** L'adresse du siège : une note d'honoraires ne s'émet pas sans celles des deux parties. */
+async function poserLeSiege(org) {
+  if (!org || org.adresse) return;
+  await etape(`adresse de ${org.name}`, () =>
+    rpc("identite", "poserAdresse", [org.id, `Siège de ${org.name}, Tunis`]),
+  );
+}
+
 /** Le référentiel du pack, lu une fois. */
 let REF = null;
 async function referentiel() {
@@ -389,6 +397,7 @@ if (!cabinet) {
 } else {
   e.verdict("le cabinet existe déjà", true, cabinet.name);
 }
+await poserLeSiege(cabinet);
 e.verdict(
   "la créatrice est expert du cabinet",
   cabinet?.role === "expert",
@@ -478,6 +487,7 @@ for (const [cle, pme] of Object.entries(PMES)) {
   pme.id = org?.id ?? null;
   pme.compte = compte;
   if (!org) continue;
+  await poserLeSiege(org);
 
   const fiche = await rpc("identite", "ficheCourante", [org.id]);
   if (fiche) {
