@@ -4978,7 +4978,7 @@ export const fr = {
   "cab.hono.rendre.note": "Un remboursement s’ajoute, il ne se corrige pas.",
   "cab.hono.remboursements": "Sommes rendues au client",
   "cab.hono.client.statut": "Le client est",
-  "cab.hono.client.statut.professionnel": "Une entreprise ou un professionnel",
+  "cab.hono.client.statut.professionnel": "Une société ou un professionnel",
   "cab.hono.client.statut.public": "Un organisme public",
   "cab.hono.client.statut.particulier": "Un particulier",
   "cab.hono.client.statut.non_etabli": "Un client étranger",

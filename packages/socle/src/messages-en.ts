@@ -3552,7 +3552,7 @@ export const en: Dict = {
   "refus.honoraires.ligne_nombres":
     "Line {ligne}: the quantity and the unit price must be numbers.",
   "refus.honoraires.mandat_nombres": "The retainer and the hourly rate must be positive numbers.",
-  "refus.honoraires.matricule_emetteur": "Add your firm’s tax ID before issuing.",
+  "refus.honoraires.matricule_emetteur": "Add your accounting team’s tax ID before issuing.",
   "refus.honoraires.matricule_client":
     "Add the client’s tax ID, or say that the client is a private individual or a foreign client.",
   "refus.honoraires.identite_client": "Add the client’s name.",
@@ -4856,9 +4856,9 @@ export const en: Dict = {
   "cab.hono.client.statut.public": "A public body",
   "cab.hono.client.statut.particulier": "A private individual",
   "cab.hono.client.statut.non_etabli": "A foreign client",
-  "cab.hono.verif.adresse.manque": "Your firm’s address is missing from the note.",
+  "cab.hono.verif.adresse.manque": "Your accounting team’s address is missing from the note.",
   "cab.hono.verif.lettre.cabinet":
-    "Check your firm’s tax ID: its letter does not match its digits.",
+    "Check your accounting team’s tax ID: its letter does not match its digits.",
   "cab.hono.verif.lettre.client":
     "Check the client’s tax ID: its letter does not match its digits.",
   "cab.hono.exportation": "Export of services",
