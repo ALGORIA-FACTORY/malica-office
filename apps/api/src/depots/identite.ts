@@ -15,7 +15,7 @@ import type {
   OrigineDuClient,
   StatutCourriel,
 } from "@malica/socle/ports/repositories";
-import { inscrireLaVerificationDepassee, type Requete } from "../db.ts";
+import { compterUnMatricule, inscrireLaVerificationDepassee, type Requete } from "../db.ts";
 import { lireLesReglesDeLecture } from "../malica/lecture/regles-de-lecture.ts";
 
 /** Un mandat proposé, vu depuis la PME qui doit y répondre. */
@@ -78,6 +78,20 @@ async function sousLePlafondDuJour<T>(cabinetId: string, verifier: () => Promise
     }
     throw erreur;
   }
+}
+
+/** Une porte qui répond d'un matricule : il se compte d'abord, et son compte survit à un refus. */
+async function enComptantLeMatricule<T>(
+  db: Requete,
+  cabinetId: string,
+  matricule: string,
+  porte: () => Promise<T>,
+): Promise<T> {
+  return sousLePlafondDuJour(cabinetId, async () => {
+    const { rows } = await db.query<{ acteur: string | null }>("select auth.uid() as acteur");
+    if (rows[0]?.acteur) await compterUnMatricule(rows[0].acteur, cabinetId, matricule);
+    return porte();
+  });
 }
 
 async function reglesDuPack(db: Requete, jurisdiction: string, jour: string | null) {
@@ -615,14 +629,16 @@ export const identite = {
     db: Requete,
     input: { cabinetTenantId: string; name: string; legalId: string; adresse: string | null },
   ): Promise<{ id: string; name: string; legalId: string; adresse: string | null }> {
-    const { rows } = await db.query<{
-      r: { id: string; name: string; legalId: string; adresse: string | null };
-    }>(`select public.cabinet_ouvrir_dossier($1, $2, $3, $4) as r`, [
-      input.cabinetTenantId,
-      input.name,
-      input.legalId,
-      input.adresse,
-    ]);
+    const { rows } = await enComptantLeMatricule(db, input.cabinetTenantId, input.legalId, () =>
+      db.query<{
+        r: { id: string; name: string; legalId: string; adresse: string | null };
+      }>(`select public.cabinet_ouvrir_dossier($1, $2, $3, $4) as r`, [
+        input.cabinetTenantId,
+        input.name,
+        input.legalId,
+        input.adresse,
+      ]),
+    );
     const r = rows[0]?.r;
     if (!r) throw new Error("dossier.non_ouvert");
     return { ...r, adresse: r.adresse ?? null };
@@ -792,13 +808,21 @@ export const identite = {
    * Proposer un mandat à une PME inscrite, par son identifiant fiscal.
    *
    * Le cabinet ne voit pas les PME qu'il ne mandate pas : la recherche passe
-   * par une fonction sous définisseur, qui ne rend que le nom de celle qu'il
-   * vient de solliciter. Le mandat naît « proposé » ; la PME l'active.
+   * par une fonction sous définisseur, qui ne rend le nom que d'un client dont
+   * le mandat est actif. Le mandat naît « proposé » ; la PME l'active.
    */
   async proposerMandat(db: Requete, cabinetTenantId: string, legalId: string) {
-    const { rows } = await db.query<{
-      r: { id: string; pmeTenantId: string; pmeName: string; status: string; deja: boolean };
-    }>(`select public.mandat_proposer($1, $2) as r`, [cabinetTenantId, legalId]);
+    const { rows } = await enComptantLeMatricule(db, cabinetTenantId, legalId, () =>
+      db.query<{
+        r: {
+          id: string;
+          pmeTenantId: string;
+          pmeName: string;
+          status: string;
+          deja: boolean;
+        };
+      }>(`select public.mandat_proposer($1, $2) as r`, [cabinetTenantId, legalId]),
+    );
     const r = rows[0]?.r;
     if (!r) throw new Error("mandat.non_propose");
     return { ...r, deja: Boolean(r.deja) };
