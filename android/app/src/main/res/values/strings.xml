@@ -3,4 +3,7 @@
     <string name="title_activity_main">Malica Office</string>
     <string name="package_name">com.algoriafactory.malica</string>
     <string name="custom_url_scheme">com.algoriafactory.malica</string>
+    <!-- Les avis : l'identifiant ne se traduit ni ne change, le téléphone y attache les choix de la personne. -->
+    <string name="canal_des_avis" translatable="false">avis</string>
+    <string name="canal_des_avis_nom">Alertes de Malica</string>
 </resources>

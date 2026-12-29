@@ -29,6 +29,7 @@ import {
 } from "@/hooks/use-conversation-malica";
 import { usePme } from "@/components/malica/pme-context";
 import { useI18n } from "@/i18n";
+import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { cabinetsDesSocietes } from "@/lib/votre-comptabilite";
 import { office } from "@/verticals/malica-office/composition";
 
@@ -551,8 +552,8 @@ function PmeMalica() {
                  * modèle n'en voit jamais l'image, seulement ce que la lecture
                  * en a relevé.
                  */}
-                {jointe.jointes.length > 0 || jointe.deposer.isPending ? (
-                  <div className="srcs">
+                {jointe.jointes.length > 0 || jointe.deposer.isPending || jointe.deposer.isError ? (
+                  <div className="srcs mb-5">
                     {jointe.jointes.map((j) => (
                       <button
                         key={j.id}
@@ -565,6 +566,17 @@ function PmeMalica() {
                     ))}
                     {jointe.deposer.isPending ? (
                       <span role="status">{t("pme.assistant.jointe.envoi")}</span>
+                    ) : null}
+                    {/* Le fichier n'est pas parti : la question ne l'emporterait pas. */}
+                    {jointe.deposer.isError ? (
+                      <span role="alert" className="text-sm text-signal-warn">
+                        {t("pme.assistant.jointe.echec", { nom: jointe.deposer.variables.name })}{" "}
+                        {texteDeLErreur(
+                          jointe.deposer.error,
+                          "routes/pme.malica : pièce jointe",
+                          t("common.error"),
+                        )}
+                      </span>
                     ) : null}
                     {jointe.jointes.length > 0 ? (
                       <span>{t("pme.assistant.jointe.lecture")}</span>
@@ -586,7 +598,11 @@ function PmeMalica() {
                     hidden
                     onChange={(e) => {
                       const f = e.target.files?.[0];
-                      if (f) jointe.deposer.mutate(f);
+                      if (f) {
+                        // La bande est au-dessus de la saisie, qui la couvrirait sans descendre.
+                        jointe.deposer.mutate(f, { onSettled: filerEnBas });
+                        filerEnBas();
+                      }
                       e.target.value = "";
                     }}
                   />

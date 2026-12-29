@@ -427,6 +427,10 @@ export interface IdentityRepository {
   mesAlertes(): Promise<MesAlertes>;
   /** Elle règle ses alertes ; la base refuse un fuseau qu'elle ne connaît pas. */
   reglerMesAlertes(alertes: MesAlertes): Promise<MesAlertes>;
+  /** Ce téléphone recevra les avis, tant que la session de ce jeton long dure. */
+  inscrireMonAppareil(adresse: string, jetonLong: string): Promise<void>;
+  /** Ce téléphone ne reçoit plus d'avis. */
+  retirerMonAppareil(adresse: string): Promise<void>;
   /** Le côté du bouton « + » (planche 5) ; il suit le compte, sur tous les appareils. */
   ecrireCoteDuPlus(cote: CoteDuPlus): Promise<CoteDuPlus>;
   /** L'écran d'arrivée est vu : le fait suit le compte, il ne se rejoue pas ailleurs. */

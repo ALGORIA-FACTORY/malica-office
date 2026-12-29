@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!--
         allowBackup à faux : la file hors ligne et le jeton long ne doivent pas
@@ -153,6 +154,26 @@
             android:resource="@string/asset_statements" />
 
         <!--
+            Les avis sur le téléphone (Firebase Cloud Messaging). Le service de
+            Malica remplace celui du greffon : lui seul pose le portrait de
+            Malica et le texte entier. Aucune inscription chez Google avant que
+            la personne touche « Activer ».
+        -->
+        <service
+            android:name="com.capacitorjs.plugins.pushnotifications.MessagingService"
+            tools:node="remove" />
+        <service
+            android:name=".AvisDeMalica"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <meta-data
+            android:name="firebase_messaging_auto_init_enabled"
+            android:value="false" />
+
+        <!--
             La langue choisie dans les réglages d'Android, gardée par AppCompat
             sur Android 12 et moins (Android 13 la garde lui-même).
         -->
@@ -181,6 +202,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Pour photographier vos factures et vos reçus. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Les avis : demandée au geste « Activer », jamais à l'ouverture (Android 13 et plus). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!--
         Enregistrer ou imprimer une facture écrit dans Documents. Jusqu'à
         Android 10, cela demande l'accord de la personne, au premier fichier ;

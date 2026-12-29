@@ -14,6 +14,7 @@
 import { useLocation, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
+import { surAvisTouche } from "@/capabilities/avis-du-telephone";
 import { coque } from "@/capabilities/coque";
 import { donnerLAvis } from "@/lib/avis-de-la-coque";
 
@@ -24,6 +25,14 @@ export function useLienDApp(): void {
       coque().entrees.surLien((recu) => {
         if (recu.genre === "web") donnerLAvis({ genre: "lien_du_web" });
         else if (recu.chemin !== router.history.location.href) router.history.push(recu.chemin);
+      }),
+    [router],
+  );
+  // Un avis touché ouvre son écran, comme un lien.
+  useEffect(
+    () =>
+      surAvisTouche((chemin) => {
+        if (chemin !== router.history.location.href) router.history.push(chemin);
       }),
     [router],
   );

@@ -3,9 +3,9 @@
  * quels canaux, la plage de silence et son fuseau. Lues et écrites en base
  * (`notif.preferences`, porte `mes_alertes_regler`) ; `notif.remettre` les respecte.
  *
- * Le téléphone n'est pas proposé : aucun appareil ne peut encore s'inscrire pour recevoir un
- * avis poussé, et un réglage sans effet serait une promesse. La préférence reste en base, telle
- * qu'elle est, et repart inchangée avec les autres.
+ * Le téléphone se règle appareil par appareil (`avis-sur-ce-telephone.tsx`), pas ici : la
+ * préférence `push` du compte reste en base, telle qu'elle est, et repart inchangée avec les
+ * autres.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
@@ -18,7 +18,9 @@ import {
   SEGMENT,
   SEGMENT_ACTIF,
   SEGMENT_REPOS,
+  SEGMENTS,
 } from "@/components/malica/dessin-de-fenetre";
+import { ChampDHeure } from "@/components/malica/champ-d-heure";
 import { Interrupteur } from "@/components/malica/interrupteur";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
@@ -75,7 +77,7 @@ export function MesAlertes() {
     >
       <div role="radiogroup" aria-label={t("cab.alertes.cadence")}>
         <span className={ETIQUETTE}>{t("cab.alertes.cadence")}</span>
-        <div className="mt-2 inline-flex flex-wrap border border-border">
+        <div className={cn(SEGMENTS, "mt-2")}>
           {CADENCES.map((c) => (
             <button
               key={c.cle}
@@ -102,22 +104,20 @@ export function MesAlertes() {
       <div className="grid grid-cols-2 gap-3">
         <label className="block">
           <span className={ETIQUETTE}>{t("cab.alertes.silenceDe")}</span>
-          <input
-            type="time"
-            required
-            value={saisie.silenceDe}
-            onChange={(e) => changer({ silenceDe: e.target.value })}
-            className={cn(CHAMP, "num")}
+          <ChampDHeure
+            obligatoire
+            valeur={saisie.silenceDe}
+            onChange={(silenceDe) => changer({ silenceDe })}
+            className={CHAMP}
           />
         </label>
         <label className="block">
           <span className={ETIQUETTE}>{t("cab.alertes.silenceA")}</span>
-          <input
-            type="time"
-            required
-            value={saisie.silenceA}
-            onChange={(e) => changer({ silenceA: e.target.value })}
-            className={cn(CHAMP, "num")}
+          <ChampDHeure
+            obligatoire
+            valeur={saisie.silenceA}
+            onChange={(silenceA) => changer({ silenceA })}
+            className={CHAMP}
           />
         </label>
       </div>

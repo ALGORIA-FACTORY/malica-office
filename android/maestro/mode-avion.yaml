@@ -10,7 +10,7 @@ androidWebViewHierarchy: devtools
 - setAirplaneMode: enabled
 # Attendre, c'est extendedWaitUntil : assertVisible n'accepte pas de timeout.
 - extendedWaitUntil:
-    visible: "Hors ligne — vos photos partiront quand l’application sera ouverte avec du réseau."
+    visible: "Hors ligne — vos photos partiront seules au retour du réseau, même application fermée."
     timeout: 10000
 # « Mon espace » se lit au serveur depuis le 21 octobre 2026 : hors ligne, il
 # le dit, sans erreur, et propose de réessayer.
@@ -19,5 +19,5 @@ androidWebViewHierarchy: devtools
 - assertNotVisible: "Une erreur est survenue."
 - setAirplaneMode: disabled
 - extendedWaitUntil:
-    notVisible: "Hors ligne — vos photos partiront quand l’application sera ouverte avec du réseau."
+    notVisible: "Hors ligne — vos photos partiront seules au retour du réseau, même application fermée."
     timeout: 20000

@@ -131,7 +131,7 @@ export class LectureIncomplete extends Error {
  * facture », si. Un chemin inconnu retombe sur sa racine plutôt que d'être tu :
  * mieux vaut un nom technique isolé qu'un champ manquant passé sous silence.
  */
-export function champMetier(chemin: readonly (string | number)[]): string {
+export function champMetier(chemin: readonly PropertyKey[]): string {
   const noms: Record<string, string> = {
     document_date: "date",
     issuer: "emetteur",
