@@ -289,18 +289,18 @@ export const fr = {
   "pme.dossier.verifier#other": "Voir les {count} pièces qui vous attendent",
   "pme.dossier.vide": "Aucune pièce dans ce dossier pour l’instant.",
   "pme.societes.toutes": "Toutes les sociétés",
-  "pme.dossier.sieges": "Sièges",
-  "pme.sieges.un": "Siège",
-  "pme.sieges.tous": "Tous les sièges",
-  "pme.sieges.changer": "Choisir un siège",
-  "pme.sieges.chercher": "Nom du siège…",
-  "pme.sieges.aucun": "Aucun siège ne correspond.",
-  "pme.sieges.choisirParmi": "Choisir un siège · {count} sièges, tous montrés",
-  "pme.sieges.choisirParmi#one": "Choisir un siège · {count} siège",
-  "pme.sieges.choisirParmi#other": "Choisir un siège · {count} sièges, tous montrés",
-  "pme.sieges.vueDEnsemble": "vue d'ensemble · {count} sièges",
-  "pme.sieges.vueDEnsemble#one": "vue d'ensemble · {count} siège",
-  "pme.sieges.vueDEnsemble#other": "vue d'ensemble · {count} sièges",
+  "pme.dossier.sieges": "Utilisateurs",
+  "pme.sieges.un": "Utilisateur",
+  "pme.sieges.tous": "Tous les utilisateurs",
+  "pme.sieges.changer": "Choisir un utilisateur",
+  "pme.sieges.chercher": "Nom de l’utilisateur…",
+  "pme.sieges.aucun": "Aucun utilisateur ne correspond.",
+  "pme.sieges.choisirParmi": "Choisir un utilisateur · {count} utilisateurs, tous montrés",
+  "pme.sieges.choisirParmi#one": "Choisir un utilisateur · {count} utilisateur",
+  "pme.sieges.choisirParmi#other": "Choisir un utilisateur · {count} utilisateurs, tous montrés",
+  "pme.sieges.vueDEnsemble": "vue d'ensemble · {count} utilisateurs",
+  "pme.sieges.vueDEnsemble#one": "vue d'ensemble · {count} utilisateur",
+  "pme.sieges.vueDEnsemble#other": "vue d'ensemble · {count} utilisateurs",
   "pme.sieges.enAttenteDAbord": "En attente d'abord",
   "pme.sieges.attend": "{count} attendent",
   "pme.sieges.attend#one": "{count} attend",
@@ -2164,7 +2164,7 @@ export const fr = {
     "Une descente d'abonnement a été demandée au client : il doit répondre.",
   "cab.notif.kind.acces.repris": "L'abonnement du client repasse à sa charge.",
   "cab.notif.kind.acces.refuse": "Le client a refusé la prise en charge de son abonnement.",
-  "cab.notif.kind.piece.recue_du_siege": "Une pièce a été reçue du siège.",
+  "cab.notif.kind.piece.recue_du_siege": "Une pièce a été reçue d’un utilisateur de la société.",
   "cab.notif.kind.piece.retournee_par_le_proprietaire":
     "Le propriétaire du dossier a retourné une pièce.",
   "cab.notif.kind.piece.supprimee_par_le_proprietaire":
@@ -5103,7 +5103,7 @@ export const fr = {
 
   /* ─────────────────────────────────── l'accueil : la tuile des lectures */
   "pme.home.lectures": "Lectures restantes",
-  "pme.home.sieges": "Mes sièges",
+  "pme.home.sieges": "Mes utilisateurs",
   "pme.home.societes": "Mes sociétés",
 
   /* ──────────────────────────────────────────── réglages : mon espace */
@@ -6474,11 +6474,11 @@ export const fr = {
   "pme.reglages.proprietaires.inviter": "Inviter un propriétaire",
   "pme.reglages.sieges": "Utilisateurs",
   "pme.reglages.sieges.sous":
-    "Un siège est une licence pour une personne dans une organisation — jamais un établissement. Chaque siège ne voit que ses propres pièces ; vous voyez tout.",
+    "Une place est une licence pour une personne dans une organisation. Chaque utilisateur ne voit que ses propres pièces ; vous voyez tout.",
   "pme.reglages.sieges.verrou":
-    "Des sièges isolés — chacun ne voit que ses pièces — et vous validez avant la transmission à la comptabilité.",
+    "Des utilisateurs isolés — chacun ne voit que ses pièces — et vous validez avant la transmission à la comptabilité.",
   "pme.reglages.sieges.aucun":
-    "Aucun siège n’est encore remonté pour cette licence, pas même le vôtre.",
+    "Aucune place n’est encore remontée pour cette licence, pas même la vôtre.",
   "pme.reglages.org.surLicence": "Sur la licence",
   "pme.reglages.org.principal": "Propriétaire principal",
   "pme.reglages.org.offre": "Offre :",
@@ -7617,7 +7617,7 @@ export const fr = {
     "Il vous reste {count} lecture sur {droit} ce mois. Au-delà, vos charges {mois} seront incomplètes.",
   "pme.charges.plafond#other":
     "Il vous reste {count} lectures sur {droit} ce mois. Au-delà, vos charges {mois} seront incomplètes.",
-  "pme.charges.siegesTitre": "Par siège",
+  "pme.charges.siegesTitre": "Par utilisateur",
   "pme.charges.siegesSous": "Qui a engagé quoi, dans votre équipe",
   "pme.charges.groupeTitre": "Le groupe",
   "pme.charges.groupeSous": "Les charges consolidées de vos sociétés",
