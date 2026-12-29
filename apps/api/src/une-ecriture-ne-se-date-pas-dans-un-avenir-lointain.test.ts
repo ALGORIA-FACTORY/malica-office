@@ -62,20 +62,11 @@ describe("une écriture ne se date pas dans un avenir lointain", { skip: !BASE_C
       id: string;
       stock: string;
       variation: string;
-      provision: string;
     }>(
-      `select id, account_stock as stock, account_variation as variation,
-              account_provision as provision
+      `select id, account_stock as stock, account_variation as variation
          from ref.stock_categories where pack_version_id = $1 and code = 'marchandises'`,
       [s.pack],
     );
-    // Le pack ouvre le 39 « à ventiler » : le compte de dépréciation se choisit au cabinet.
-    await s.fait("expert", "parametrage.ouvrirCompte", {
-      tenantId: s.cabinet,
-      code: stock[0]!.provision,
-      libelle: "Dépréciation des stocks de marchandises",
-      parent: "39",
-    });
     article = (await s.fait("amel", "stocks.createItem", {
       tenantId: s.pme,
       entityId: null,
