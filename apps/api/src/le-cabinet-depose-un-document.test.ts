@@ -14,7 +14,7 @@ import { after, describe, it } from "node:test";
 
 import pg from "pg";
 
-import { enPersonne, monterLeMondeDesNotes, rpc } from "./notes-d-honoraires-d-essai.ts";
+import { enPersonne, monterLeMondeDesNotes, rpc, sceller } from "./notes-d-honoraires-d-essai.ts";
 import { personnesDEssai } from "./personne-d-essai.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
@@ -131,12 +131,15 @@ describe("le cabinet dépose un document dans le dossier du client", { skip: !po
         [visible.pieceId],
       );
       assert.equal(suivi?.prise, "classee", "rangée, hors de la file du cabinet");
-      const [vueClient] = await sous<{ n: number }>(
-        dirigeant,
-        "select count(*)::int as n from pieces_v where id = $1",
-        [visible.pieceId],
-      );
-      assert.equal(vueClient!.n, 1, "le dirigeant voit le document");
+      const vuParLeDirigeant = async () =>
+        (
+          await sous<{ n: number }>(
+            dirigeant,
+            "select count(*)::int as n from pieces_v where id = $1",
+            [visible.pieceId],
+          )
+        )[0]!.n;
+      assert.equal(await vuParLeDirigeant(), 0, "sans son PDF, le dirigeant ne voit rien");
       const lEcheance = async () =>
         (
           await sous<{ status: string; depot_piece_id: string | null }>(
@@ -177,21 +180,6 @@ describe("le cabinet dépose un document dans le dossier du client", { skip: !po
         [visible.pieceId],
         "le client ne voit pas le dépôt interne",
       );
-      await enPersonne(db, m.expert);
-      const liste = await rpc<
-        Array<{ pieceId: string; visible: boolean; echeance: string | null }>
-      >(db, "collab", "documentsDeposes", [m.client, "fr"]);
-      await db.query("reset role");
-      assert.deepEqual(
-        liste.map((d) => [d.pieceId, d.visible]).sort(),
-        [
-          [interne.pieceId, false],
-          [visible.pieceId, true],
-        ].sort(),
-        "le cabinet voit ses deux dépôts",
-      );
-      assert.equal(liste.find((d) => d.visible)?.echeance, "Déclaration d'essai");
-
       // Les octets suivent par la route de dépôt : elle lit la pièce sous l'appelant
       // (`pieces_v`), puis scelle son empreinte par sa porte. Les deux, au comptable.
       for (const [pieceId, octet] of [
@@ -223,6 +211,23 @@ describe("le cabinet dépose un document dans le dossier du client", { skip: !po
         "le dirigeant est prévenu une fois, le cabinet non",
       );
 
+      assert.equal(await vuParLeDirigeant(), 1, "et il voit le document");
+
+      await enPersonne(db, m.expert);
+      const liste = await rpc<
+        Array<{ pieceId: string; visible: boolean; echeance: string | null }>
+      >(db, "collab", "documentsDeposes", [m.client, "fr"]);
+      await db.query("reset role");
+      assert.deepEqual(
+        liste.map((d) => [d.pieceId, d.visible]).sort(),
+        [
+          [interne.pieceId, false],
+          [visible.pieceId, true],
+        ].sort(),
+        "le cabinet voit ses deux dépôts",
+      );
+      assert.equal(liste.find((d) => d.visible)?.echeance, "Déclaration d'essai");
+
       const { rows: audit } = await db.query(
         "select 1 from audit.event_log where action = 'document.depose' and tenant_id = $1",
         [m.client],
@@ -247,6 +252,7 @@ describe("le cabinet dépose un document dans le dossier du client", { skip: !po
             aSaisir: true,
           },
         ]);
+        await sceller(db, r.pieceId);
         await db.query("reset role");
         return r;
       };

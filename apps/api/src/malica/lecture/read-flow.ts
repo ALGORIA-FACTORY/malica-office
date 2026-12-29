@@ -17,7 +17,7 @@
 import type { DeviseLue } from "@malica/socle/montant-imprime";
 import { codeDeLecture } from "@malica/socle/issue-de-lecture";
 
-import type { AppelApi } from "../appel-local.ts";
+import { PieceIntrouvable, type AppelApi } from "../appel-local.ts";
 
 import { traceDOrigineDeLaPiece } from "../../db.ts";
 import { qualifierEchec, type CompteRendu } from "../../fabrique/travaux-execution.ts";
@@ -319,7 +319,13 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
   const envoi = porteDEnvoi(contexte.envoi);
   const google = contexte.google ? creerLecteurGoogle(api, contexte.google) : null;
 
-  const fichier = await api.contenu(pieceId);
+  // Le contexte vient d'être lu sous la même identité : la pièce est visible, c'est son fichier
+  // qui n'est jamais arrivé. « Introuvable, ou vous n'y avez pas accès » serait faux.
+  const fichier = await api.contenu(pieceId).catch((erreur: unknown) => {
+    if (erreur instanceof PieceIntrouvable)
+      throw new Error("lecture.fichier_absent", { cause: erreur });
+    throw erreur;
+  });
   const bytes = fichier.octets;
   // Le type vient de la base. L'ancien flux le tenait du Blob rendu par le
   // stockage, avec le même repli lorsqu'il était vide.

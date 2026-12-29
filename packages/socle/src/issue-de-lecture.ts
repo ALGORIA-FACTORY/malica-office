@@ -42,6 +42,8 @@ const CODES_PHOTO = [
   "lecture.pdf_illisible",
   // Le PDF dépasse les bornes de temps ou de mémoire de la lecture (`pdf-pages.ts`).
   "lecture.pdf_trop_lourd",
+  // La ligne de la pièce existe, ses octets non (`read-flow.ts`) : relire n'y peut rien.
+  "lecture.fichier_absent",
 ] as const;
 /**
  * Aucun lecteur n'a pu relever la page (`vision.ts`, `sansLecteur`) : ce n'est pas la photo.

@@ -19,6 +19,7 @@ import {
   monterLeMondeDesNotes,
   refusDuGeste,
   rpc,
+  sceller,
 } from "./notes-d-honoraires-d-essai.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
@@ -57,6 +58,7 @@ describe("le comptable règle un doute de lecture", { skip: !pool }, () => {
           aSaisir: true,
         },
       ]);
+      await sceller(db, pieceId);
 
       const regler = (valeur: string) =>
         rpc<Regle>(db, "office", "reglerUnDouteDeLecture", [pieceId, "document_date", valeur]);
