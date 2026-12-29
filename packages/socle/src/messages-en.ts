@@ -7920,7 +7920,9 @@ export const en: Dict = {
   "cab.cli.lot.collab.note": "Replaces the current assignment.",
   "cab.cli.lot.mandat": "Apply a standard mandate",
   "cab.cli.lot.mandat.montant": "Monthly fixed fee excl. tax",
-  "cab.cli.lot.mandat.note": "Monthly fixed fee, billed on the 1st; each mandate stays editable.",
+  "cab.cli.lot.mandat.note":
+    "Monthly fixed fee, billed on the 1st, for clients with no mandate. Current mandates are left as they are: change them on the client's page, with the client's agreement.",
+  "cab.cli.lot.mandat.aucun": "No mandate created: these clients already have one.",
   "cab.cli.lot.abo": "Offer a subscription",
   "cab.cli.lot.abo.choisir": "Choose the plan",
   "cab.cli.lot.abo.note": "Clients who already have one are left as is.",
@@ -7931,6 +7933,7 @@ export const en: Dict = {
   "cab.cli.lot.appliquer#one": "Apply",
   "cab.cli.lot.appliquer#other": "Apply to {count}",
   "cab.cli.lot.ok": "Done for {faits} · left as is: {passes}",
+  "cab.cli.lot.echec": "Not done — {client}: {motif}",
   "cab.cli.lot.vider": "Deselect all",
   "cab.mer.titre": "Getting started",
   "cab.mer.equipe": "Invite your team",

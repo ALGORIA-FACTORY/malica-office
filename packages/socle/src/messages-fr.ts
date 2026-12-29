@@ -8178,7 +8178,9 @@ export const fr = {
   "cab.cli.lot.collab.note": "Remplace l'affectation actuelle.",
   "cab.cli.lot.mandat": "Appliquer un mandat type",
   "cab.cli.lot.mandat.montant": "Forfait mensuel HT",
-  "cab.cli.lot.mandat.note": "Forfait mensuel, facturé le 1er ; chaque mandat reste modifiable.",
+  "cab.cli.lot.mandat.note":
+    "Forfait mensuel, facturé le 1er, pour les clients sans mandat. Les mandats en cours sont laissés tels quels : un changement se fait sur la fiche du client, avec son accord.",
+  "cab.cli.lot.mandat.aucun": "Aucun mandat créé : ces clients en ont déjà un.",
   "cab.cli.lot.abo": "Proposer un abonnement",
   "cab.cli.lot.abo.choisir": "Choisir l'offre",
   "cab.cli.lot.abo.note": "Les clients qui en ont déjà un sont laissés tels quels.",
@@ -8190,6 +8192,7 @@ export const fr = {
   "cab.cli.lot.appliquer#one": "Appliquer",
   "cab.cli.lot.appliquer#other": "Appliquer aux {count}",
   "cab.cli.lot.ok": "Fait pour {faits} · laissés tels quels : {passes}",
+  "cab.cli.lot.echec": "Non fait — {client} : {motif}",
   "cab.cli.lot.vider": "Tout désélectionner",
   "cab.mer.titre": "Mise en route",
   "cab.mer.equipe": "Invitez votre équipe",

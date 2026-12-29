@@ -8262,7 +8262,9 @@ export const ar: DictArabe = {
   "cab.cli.lot.collab.note": "يعوّض التعيين الحالي.",
   "cab.cli.lot.mandat": "تطبيق تكليف نموذجي",
   "cab.cli.lot.mandat.montant": "الجزاف الشهري دون اعتبار الأداءات",
-  "cab.cli.lot.mandat.note": "جزاف شهري يُفوتر في الأول؛ يبقى كل تكليف قابلاً للتعديل.",
+  "cab.cli.lot.mandat.note":
+    "جزاف شهري يُفوتر في الأول، للحرفاء الذين ليس لهم تكليف. تبقى التكليفات الجارية كما هي: يتم التغيير من صفحة الحريف وبموافقته.",
+  "cab.cli.lot.mandat.aucun": "لم يُنشأ أي تكليف: لهؤلاء الحرفاء تكليف قائم.",
   "cab.cli.lot.abo": "اقتراح اشتراك",
   "cab.cli.lot.abo.choisir": "اختيار العرض",
   "cab.cli.lot.abo.note": "الحرفاء الذين لديهم اشتراك يبقون كما هم.",
@@ -8276,6 +8278,7 @@ export const ar: DictArabe = {
   "cab.cli.lot.appliquer#many": "تطبيق على {count}",
   "cab.cli.lot.appliquer#other": "تطبيق على {count}",
   "cab.cli.lot.ok": "تمّ لـ {faits} · بقيت كما هي: {passes}",
+  "cab.cli.lot.echec": "لم يتمّ — {client}: {motif}",
   "cab.cli.lot.vider": "إلغاء التحديد",
   "cab.mer.titre": "الانطلاق",
   "cab.mer.equipe": "ادعوا فريقكم",

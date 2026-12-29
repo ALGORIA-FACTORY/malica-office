@@ -154,13 +154,23 @@ describe("Appliquer un mandat type, en lot", () => {
       }),
       mandatDe("c3", { forfait: "450.000" }),
     ]);
+    serveur.repond("honoraires.appliquerMandatType", async () => ({
+      faits: ["c1"],
+      passes: [
+        { client: "c2", raison: "mandat_existant" },
+        { client: "c3", raison: "mandat_existant" },
+      ],
+    }));
     await choisirLesTrois();
     fireEvent.click(screen.getByRole("button", { name: "Appliquer un mandat type" }));
     fireEvent.change(screen.getByRole("spinbutton", { name: "Forfait mensuel HT" }), {
       target: { value: "300" },
     });
     await appliquer();
-    await waitFor(() => expect(messages()).not.toBe(""));
+    await waitFor(() => expect(messages()).toContain("Fait pour 1 · laissés tels quels : 2"));
+    expect(serveur.appels("honoraires.appliquerMandatType")).toEqual([
+      [{ cabinetTenantId: CABINET.id, clientTenantIds: ["c1", "c2", "c3"], forfait: "300" }],
+    ]);
     const redefinis = cePourQui(
       "honoraires.definirMandat",
       (args) => (args[0] as { clientTenantId: string }).clientTenantId,
