@@ -23,8 +23,8 @@ import { horsRlsAuthentificationEnUneRequete } from "./db.ts";
 import { estUneCoque } from "./session.ts";
 
 /** Les clés du refus, traduites en fr/en/ar dans `@malica/socle/messages`. */
-export const REFUS_TROP_D_ESSAIS = "refus.connexion.trop_d_essais";
-export const REFUS_REINITIALISER = "refus.connexion.reinitialiser";
+const REFUS_TROP_D_ESSAIS = "refus.connexion.trop_d_essais";
+const REFUS_REINITIALISER = "refus.connexion.reinitialiser";
 
 /** Le secret d'un appareil : son aléa, puis la signature qui le lie au compte. */
 const FORME_D_UN_APPAREIL = /^([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{43})$/;
