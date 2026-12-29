@@ -113,6 +113,32 @@ describe("une invitation en attente", () => {
     expect(annulee()).toHaveLength(1);
   });
 
+  it("dont l'annulation est refusée reste là, et le refus se lit", async () => {
+    serveur.repond({ "collab.invitations": [INVITATION] });
+    serveur.tombe("identity.revoquerInvitation");
+    monter(<InviterDansMonDossier occupes={null} />);
+    const bouton = { name: fr["pme.inviter.annuler"] };
+    fireEvent.click(await screen.findByRole("button", bouton));
+    fireEvent.click(screen.getByRole("button", bouton));
+    expect((await screen.findByRole("alert")).textContent).toBeTruthy();
+    expect(screen.queryByText(INVITATION.email)).not.toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("n'est plus listée une fois annulée ou expirée", async () => {
+    serveur.repond({
+      "collab.invitations": [
+        INVITATION,
+        { ...INVITATION, id: "inv-2", email: "annulee@essai.local", revokedAt: "2026-12-02" },
+        { ...INVITATION, id: "inv-3", email: "expiree@essai.local", expiresAt: "2020-01-01" },
+      ],
+    });
+    monter(<InviterDansMonDossier occupes={null} />);
+    await screen.findByText(INVITATION.email);
+    expect(screen.queryByText("annulee@essai.local")).toBeNull();
+    expect(screen.queryByText("expiree@essai.local")).toBeNull();
+  });
+
   it("qui n'a pas pu être lue ne disparaît pas en silence", async () => {
     serveur.tombe("collab.invitations");
     monter(<InviterDansMonDossier occupes={null} />);
