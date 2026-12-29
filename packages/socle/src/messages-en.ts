@@ -7005,7 +7005,6 @@ export const en: Dict = {
   "cab.alertes.cadence.echeance": "When due",
   "cab.alertes.cadence.matin": "Every morning",
   "cab.alertes.cadence.jamais": "Never",
-  "cab.alertes.push": "Notifications",
   "cab.alertes.email": "Emails",
   "cab.alertes.silenceDe": "Quiet from",
   "cab.alertes.silenceA": "Until",

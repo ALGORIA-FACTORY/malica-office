@@ -7274,7 +7274,6 @@ export const ar: DictArabe = {
   "cab.alertes.cadence.echeance": "عند حلول الأجل",
   "cab.alertes.cadence.matin": "كل صباح",
   "cab.alertes.cadence.jamais": "أبدًا",
-  "cab.alertes.push": "الإشعارات",
   "cab.alertes.email": "الرسائل الإلكترونية",
   "cab.alertes.silenceDe": "الصمت ابتداءً من",
   "cab.alertes.silenceA": "إلى",

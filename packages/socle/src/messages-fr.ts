@@ -7179,7 +7179,6 @@ export const fr = {
   "cab.alertes.cadence.echeance": "À l’échéance",
   "cab.alertes.cadence.matin": "Chaque matin",
   "cab.alertes.cadence.jamais": "Jamais",
-  "cab.alertes.push": "Notifications",
   "cab.alertes.email": "Courriels",
   "cab.alertes.silenceDe": "Silence à partir de",
   "cab.alertes.silenceA": "Jusqu’à",
