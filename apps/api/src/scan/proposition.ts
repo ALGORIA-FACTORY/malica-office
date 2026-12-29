@@ -163,7 +163,7 @@ export type { PropositionDePiece };
  * partait encore en entier au 601, en silence : la ventilation est désormais
  * celle de la vente (`ventilerParCompte`), avec sa réserve.
  */
-async function comptesDesArticlesDAchat(
+export async function comptesDesArticlesDAchat(
   db: Requete,
   pieces: readonly string[],
 ): Promise<Map<string, ArticleDAchat[]>> {
@@ -1357,7 +1357,7 @@ export function composerLaProposition(
   }
 }
 
-const enListe = (x: unknown): string[] => (Array.isArray(x) ? x.map(String) : []);
+export const enListe = (x: unknown): string[] => (Array.isArray(x) ? x.map(String) : []);
 
 /**
  * La part d'un achat dont la TVA reste au coût, et ce que la comptabilité a encore à dire. Pure.
@@ -1365,7 +1365,7 @@ const enListe = (x: unknown): string[] => (Array.isArray(x) ? x.map(String) : []
  * Un article visé exclut sa base. Quand un taux mêle des articles visés et d'autres, leurs montants
  * doivent faire la base lue à l'unité près : sinon rien n'est réparti, et la réserve le dit.
  */
-function laTvaAuCout(p: {
+export function laTvaAuCout(p: {
   regles: ReglesDeTvaAuCout;
   usageDit: string | null;
   /** Les désignations que le jugement a reconnues (`tva_exclue_a_trancher`). */
@@ -1828,7 +1828,7 @@ async function lireLAvoirAProposer(
 }
 
 /** Le code d'une TVA non déductible et ses règles, au pack et au jour de la pièce ; nul sans code. */
-async function lireLaTvaAuCout(
+export async function lireLaTvaAuCout(
   db: Requete,
   pack: string,
   jour: string,

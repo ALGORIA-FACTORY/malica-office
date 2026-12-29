@@ -79,9 +79,11 @@ describe("la TVA non déductible a son code", { skip: !BASE_CONFIGUREE }, () => 
       return id;
     };
     /** La déclaration du mois, telle que les écrans la calculent. */
-    const declaration = async () => {
+    const declaration = async (vue: "comptabilisee" | "societe" = "comptabilisee") => {
       const [extraits, taux, lignes] = await Promise.all([
-        rpc(s.expert, "office.bookedExtracts", s.pme, AVANT.du, AVANT.au),
+        vue === "societe"
+          ? rpc(s.dirigeant, "office.extraitsTransmis", s.pme, AVANT.du, AVANT.au)
+          : rpc(s.expert, "office.bookedExtracts", s.pme, AVANT.du, AVANT.au),
         rpc(s.expert, "referentiel.taxRates", packId, "TN", "fr", true),
         rpc(s.expert, "referentiel.declarationTva", packId, s.pme, AVANT.du),
       ]);
@@ -272,6 +274,33 @@ describe("la TVA non déductible a son code", { skip: !BASE_CONFIGUREE }, () => 
     const d = await s.declaration();
     assert.deepEqual(d["TVA_DEDUCTIBLE_BIENS_SERVICES"], ["1234.560", "140.740", 0]);
     assert.deepEqual(d["ACHATS_SANS_DROIT_A_DEDUCTION"], ["0.000", "0.000", 0]);
+  });
+
+  it("la TVA du mois de la société déduit d'un achat lu ce que son écriture en déduira", async () => {
+    const s = await monter();
+    await s.fiche("partiel", 60);
+    const fournitures = await s.piece("facture_achat", "Fournitures de bureau", AVANT.le);
+    const voiture = await s.piece("facture_achat", REPARATION, AVANT.le);
+    const lue = await s.declaration("societe");
+    assert.deepEqual(lue["TVA_DEDUCTIBLE_BIENS_SERVICES"], ["1234.560", "140.740", 0]);
+    assert.deepEqual(lue["ACHATS_SANS_DROIT_A_DEDUCTION"], ["1234.560", "0.000", 0]);
+
+    for (const id of [fournitures, voiture])
+      await essais.rpc(s.expert, "office.valider", id, (await s.proposer(id)).empreinte);
+    assert.deepEqual(await s.declaration(), lue, "comptabilisées, le mois ne bouge pas");
+    assert.deepEqual(await s.declaration("societe"), lue);
+  });
+
+  it("un utilitaire dit par la comptabilité, ou un assujetti entier : la lecture déduit tout", async () => {
+    const s = await monter();
+    const id = await s.piece("facture_achat", REPARATION, AVANT.le);
+    const deduite = async () =>
+      (await s.declaration("societe"))["TVA_DEDUCTIBLE_BIENS_SERVICES"]?.[1];
+    assert.equal(await deduite(), "0.000", "une voiture : au coût tant que personne ne répond");
+    await essais.rpc(s.expert, "office.direLUsageDuVehicule", id, "utilitaire");
+    assert.equal(await deduite(), "234.566");
+    await s.piece("facture_achat", "Fournitures de bureau", AVANT.le);
+    assert.equal(await deduite(), "469.132");
   });
 
   it("l'avoir d'un achat gardé au coût s'y reprend : la déclaration revient à zéro", async () => {
