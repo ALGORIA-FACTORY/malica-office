@@ -1782,6 +1782,7 @@ export const fr = {
   "pme.assistant.retire": "Une phrase chiffrée a été retirée : son chiffre n'avait pas de source.",
   "pme.assistant.sources": "Sources",
   "pme.assistant.joindre": "Joindre une photo ou un PDF",
+  "pme.assistant.jointe.echec": "« {nom} » n’a pas été joint.",
   "pme.assistant.jointe.envoi": "Dépôt de la pièce…",
   "pme.assistant.jointe.lecture": "La lecture Malica lit la pièce…",
   "pme.assistant.jointe.prete": "Pièce jointe",

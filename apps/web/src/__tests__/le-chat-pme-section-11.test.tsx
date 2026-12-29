@@ -79,6 +79,8 @@ function enFlux(
 }
 /** Les fils de la société, et ce que la base relit d'un fil rouvert. */
 let fils: Array<Record<string, unknown>> = [];
+/** Le dépôt du fichier joint, que chaque épreuve fait réussir ou échouer. */
+const register = vi.fn<() => Promise<string>>();
 const ouvrir = vi.fn<(id: string) => Promise<Array<Record<string, unknown>>>>();
 
 vi.mock("@/verticals/malica-office/composition", () => ({
@@ -96,6 +98,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
         appelantMembre: true,
       }),
     },
+    capture: { register: () => register() },
     identity: { monProfil: async () => ({ prenom: "Amel" }) },
     malica: {
       demander: (q: Record<string, unknown>) => demander(q),
@@ -107,6 +110,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
 
 import { chargerLesEspaces } from "@/i18n/dictionnaires";
 import { I18nProvider } from "@/i18n";
+import { ErreurReseau } from "@/lib/transport/erreurs";
 
 import { Route } from "../routes/_authenticated/pme.malica";
 
@@ -187,6 +191,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date(2026, 10, 9, 10, 0, 0));
   demander.mockReset();
   ouvrir.mockReset();
+  register.mockReset();
   fils = [];
   // L'écran descend au bas du fil ; jsdom ne fait pas défiler.
   window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
@@ -344,4 +349,26 @@ describe("la voix (useVoix) change ce qui part", () => {
     );
     expect(speak).not.toHaveBeenCalled();
   });
+});
+
+describe("Un fichier joint qui ne part pas", () => {
+  for (const langue of LANGUES) {
+    it(`${langue} — l'écran le nomme et dit pourquoi, jusqu'à la question suivante`, async () => {
+      register.mockRejectedValueOnce(new ErreurReseau("injoignable"));
+      demander.mockResolvedValueOnce(reponse());
+      const d = await afficher(langue);
+      const fichier = new File(["x"], "attestation.pdf", { type: "application/pdf" });
+      fireEvent.change(document.querySelector('.comp input[type="file"]')!, {
+        target: { files: [fichier] },
+      });
+
+      const alerte = await screen.findByRole("alert");
+      expect(alerte.textContent).toBe(
+        `${d["pme.assistant.jointe.echec"].replace("{nom}", "attestation.pdf")} ${d["common.horsLigne"]}`,
+      );
+      fireEvent.click(screen.getByText(d["pme.malica.pret.tva"]));
+      await waitFor(() => expect(demander).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    });
+  }
 });
