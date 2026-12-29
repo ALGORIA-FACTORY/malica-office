@@ -300,11 +300,6 @@ function CabinetEcheances() {
           {annonce}
         </p>
       ) : null}
-      {marquer.isError ? (
-        <p role="alert" className="cb-note" data-ton="ko">
-          {texteDeLErreur(marquer.error, OU, t("common.error"))}
-        </p>
-      ) : null}
 
       {chargement ? (
         <p className="cb-note">{t("common.loading")}</p>
@@ -363,7 +358,11 @@ function CabinetEcheances() {
               {ouverte.period ? ` · ${t("cab.echeances.periode", { period: ouverte.period })}` : ""}
             </>
           }
-          onFermer={() => setOuverte(null)}
+          refus={marquer.isError ? texteDeLErreur(marquer.error, OU, t("common.error")) : null}
+          onFermer={() => {
+            setOuverte(null);
+            marquer.reset();
+          }}
         >
           <dl className="cb-fiche-echeance">
             <div>

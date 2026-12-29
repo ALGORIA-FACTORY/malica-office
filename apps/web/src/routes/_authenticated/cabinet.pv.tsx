@@ -125,6 +125,10 @@ function CabinetPv() {
     setMessage(null);
     setErreur(texteDeLErreur(e, "routes/_authenticated/cabinet.pv", t("common.error")));
   };
+  const oublierLeRefus = () => {
+    setErreur(null);
+    setMessage(null);
+  };
   const direLaRaison = (raison: string) => {
     setErreur(null);
     setMessage(t(RAISONS[raison] ?? "common.error"));
@@ -239,8 +243,8 @@ function CabinetPv() {
         }
       />
 
-      {message ? <p className="text-[13px]">{message}</p> : null}
-      {erreur ? (
+      {message && !pv && !nouveau ? <p className="text-[13px]">{message}</p> : null}
+      {erreur && !pv && !nouveau ? (
         <p role="alert" className="text-[13px] text-signal-stop">
           {erreur}
         </p>
@@ -311,7 +315,15 @@ function CabinetPv() {
 
       {/* ---- le document et sa marge */}
       {pv ? (
-        <FenetreDuGeste titre={pv.titre} pleineLecture onFermer={() => setSelection(null)}>
+        <FenetreDuGeste
+          titre={pv.titre}
+          pleineLecture
+          refus={erreur ?? message}
+          onFermer={() => {
+            setSelection(null);
+            oublierLeRefus();
+          }}
+        >
           <DocumentPv
             pv={pv}
             client={nomDe(pv.clientTenantId)}
@@ -332,7 +344,11 @@ function CabinetPv() {
         <FenetreDuGeste
           titre={t("cab.pv.nouveau")}
           lede={t("cab.pv.rediger.lede")}
-          onFermer={() => setNouveau(false)}
+          refus={erreur ?? message}
+          onFermer={() => {
+            setNouveau(false);
+            oublierLeRefus();
+          }}
         >
           <div className="grid gap-4 sm:grid-cols-[1.4fr_1fr]">
             <label className="block">
