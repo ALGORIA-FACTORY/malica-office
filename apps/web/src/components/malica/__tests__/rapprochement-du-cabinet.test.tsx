@@ -1,0 +1,255 @@
+// @vitest-environment jsdom
+/**
+ * L'écran du rapprochement bancaire, monté en entier sur un serveur simulé : ce qu'il propose quand
+ * une lecture manque, ce que devient chaque ligne d'un relevé collé, et le mois qui reste ouvert.
+ * Données fictives.
+ */
+import type {
+  BankAccount,
+  BankBookLine,
+  BankStatementLine,
+  EcritureDeLigne,
+  FamilleBancaire,
+} from "@malica/socle/ports/repositories";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ComponentType, ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const api = vi.hoisted(() => ({
+  comptes: vi.fn(),
+  factures: vi.fn(),
+  lignes: vi.fn(),
+  livre: vi.fn(),
+  propositions: vi.fn(),
+  ecritureDeLigne: vi.fn(),
+  etat: vi.fn(),
+  inscrire: vi.fn(),
+  lettrer: vi.fn(),
+  importer: vi.fn(),
+  pack: vi.fn(),
+  reglages: vi.fn(),
+  motifs: vi.fn(),
+  ecritures: vi.fn(),
+}));
+
+vi.mock("@tanstack/react-router", () => ({
+  createFileRoute: () => (options: { component: ComponentType }) => ({
+    options,
+    useSearch: () => ({}),
+  }),
+  Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
+}));
+vi.mock("@/i18n", () => ({
+  useI18n: () => ({
+    t: (cle: string, v?: Record<string, unknown>) => (v ? `${cle} ${JSON.stringify(v)}` : cle),
+    locale: "fr",
+  }),
+}));
+vi.mock("@/components/malica/cabinet-context", () => ({
+  useCabinet: () => ({ org: { id: "cabinet", jurisdiction: "TN", name: "Cabinet" } }),
+  useMalicaPanel: () => undefined,
+}));
+vi.mock("@/verticals/malica-office/composition", () => ({
+  office: () => ({
+    banque: {
+      listAccounts: api.comptes,
+      lines: api.lignes,
+      bookLines: api.livre,
+      propositions: api.propositions,
+      ecritureDeLigne: api.ecritureDeLigne,
+      etat: api.etat,
+      inscrireLaLigne: api.inscrire,
+      lettrer: api.lettrer,
+      importLines: api.importer,
+      familles: async () => FAMILLES,
+      facturesOuvertes: api.factures,
+      lettrages: async () => [],
+      inscrites: async () => [],
+      relevesLus: async () => [],
+    },
+    office: { ecrituresByIds: api.ecritures },
+    supervision: {
+      listClients: async () => [
+        {
+          tenantId: "client",
+          name: "Société d'essai",
+          currency: "TND",
+          jurisdiction: "TN",
+          engagementStatus: "actif",
+        },
+      ],
+      motifs: api.motifs,
+    },
+    referential: { activePack: api.pack, socleParams: api.reglages, taxRates: async () => [] },
+    parametrage: {
+      fuseauDuCabinet: async () => ({ aujourdhui: "2026-12-15" }),
+      plan: async () => [],
+    },
+  }),
+}));
+
+import { Route } from "@/routes/_authenticated/cabinet.rapprochement";
+
+const Ecran = (Route as unknown as { options: { component: ComponentType } }).options.component;
+
+const FAMILLES = [
+  {
+    code: "charges",
+    axe: "motif",
+    libelle: "Achats",
+    icone: "receipt",
+    mots: null,
+    choix: [
+      {
+        code: "loyer",
+        libelle: "Loyer",
+        sens: "debit",
+        mots: null,
+        frequentePour: "debit",
+        regleFactures: false,
+      },
+    ],
+  },
+] as unknown as FamilleBancaire[];
+const COMPTE: BankAccount = {
+  id: "c1",
+  tenantId: "client",
+  label: "Banque d'essai",
+  iban: null,
+  devise: "TND",
+  accountCode: "532",
+  active: true,
+};
+const ligne = (p: Partial<BankStatementLine> = {}) =>
+  ({
+    id: "l1",
+    compteId: "c1",
+    at: "2026-12-10",
+    label: "PRLV LOYER",
+    montant: "-900.000",
+    reference: null,
+    status: "ouverte",
+    ...p,
+  }) as BankStatementLine;
+const AU_JOURNAL = {
+  id: "e1",
+  pieceId: null,
+  at: "2026-12-10",
+  journal: "BQ",
+  label: "Loyer de décembre",
+  montant: "-900.000",
+  reference: null,
+  lettree: false,
+} as BankBookLine;
+const PROPOSITION: EcritureDeLigne = {
+  ligneId: "l1",
+  sens: "debit",
+  mariee: null,
+  packVersionId: "p1",
+  decimales: 3,
+  banque: { compte: "532", libelle: "Banque" },
+  compteDeTva: null,
+  nature: {
+    code: "loyer",
+    taxe: null,
+    variantes: [],
+    lignes: [
+      {
+        ligneId: "l1",
+        account_code: "613",
+        libelle: "Loyer",
+        tax_code: null,
+        debit: "900.000",
+        credit: "",
+      },
+    ],
+  },
+  operation: null,
+  cle: null,
+  appris: null,
+};
+const REGLAGES = {
+  moneyDecimals: 3,
+  rapprochementToleranceJours: 3,
+  rapprochementToleranceMontant: "0.000",
+};
+const panne = () => Promise.reject(new Error("lecture coupée"));
+
+const monter = () =>
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <Ecran />
+    </QueryClientProvider>,
+  );
+/** L'écran a fini de lire. */
+const lu = () => waitFor(() => expect(screen.queryByText("common.loading")).toBeNull());
+/** Les gestes qui inscrivent, ouverts à la comptabilité. */
+const gestesActifs = () =>
+  screen
+    .queryAllByRole<HTMLButtonElement>("button", {
+      name: /^cab\.banque\.(valider|tout_valider)/u,
+    })
+    .filter((b) => !b.disabled);
+
+beforeEach(() => {
+  api.comptes.mockResolvedValue([COMPTE]);
+  api.lignes.mockResolvedValue([ligne()]);
+  api.livre.mockResolvedValue([AU_JOURNAL]);
+  api.factures.mockResolvedValue([]);
+  api.propositions.mockResolvedValue([PROPOSITION]);
+  api.ecritureDeLigne.mockResolvedValue(PROPOSITION);
+  api.etat.mockResolvedValue([]);
+  api.inscrire.mockResolvedValue(["e2"]);
+  api.lettrer.mockResolvedValue("t1");
+  api.importer.mockImplementation(async (p: { lines: unknown[] }) => p.lines.length);
+  api.pack.mockResolvedValue({ id: "p1" });
+  api.reglages.mockResolvedValue(REGLAGES);
+  api.motifs.mockResolvedValue([]);
+  api.ecritures.mockResolvedValue([]);
+});
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+describe("le rapprochement ne propose que sur des lectures complètes", () => {
+  it("tout est lu : l'opération déjà au journal se lettre, elle ne s'inscrit pas", async () => {
+    monter();
+    await screen.findByText(/^cab\.banque\.deja /u);
+    fireEvent.click(gestesActifs().find((b) => b.getAttribute("aria-label"))!);
+    await waitFor(() => expect(api.lettrer).toHaveBeenCalled());
+    expect(api.inscrire).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["le journal de la banque", () => api.livre.mockImplementation(panne)],
+    [
+      "les factures ouvertes",
+      () => {
+        api.livre.mockResolvedValue([]);
+        api.factures.mockImplementation(panne);
+      },
+    ],
+    ["les réglages", () => api.reglages.mockImplementation(panne)],
+    ["le pack", () => api.pack.mockImplementation(panne)],
+    ["le pack, qui n'existe pas", () => api.pack.mockResolvedValue(null)],
+  ])("sans %s, il le dit et rien ne s'inscrit", async (_quoi, couper) => {
+    couper();
+    monter();
+    await screen.findAllByText("PRLV LOYER");
+    await lu();
+    for (const b of gestesActifs()) fireEvent.click(b);
+    // « Tout valider » ouvre sa fenêtre : son bouton inscrit aussi.
+    for (const d of screen.queryAllByRole("dialog"))
+      for (const b of within(d).queryAllByRole("button", { name: "cab.banque.valider" }))
+        fireEvent.click(b);
+    await lu();
+    expect({
+      alerte: screen.queryAllByRole("alert").length > 0,
+      inscriptions: api.inscrire.mock.calls.length,
+    }).toEqual({ alerte: true, inscriptions: 0 });
+  });
+});
