@@ -259,7 +259,7 @@ describe("une ligne du relevé s'écrit et se lettre", { skip: !BASE_CONFIGUREE 
     assert.equal(n.taxe, null);
     assert.deepEqual(
       n.variantes.map((v) => v.code),
-      ["TVA19", "EXO"],
+      ["TVA19", "EXO", "SANSTVA", "TVAND"],
     );
     await assert.rejects(inscrire("sms", "frais_banque_a_distance", n.lignes), /taxe_tva/);
     await assert.rejects(

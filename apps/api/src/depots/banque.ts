@@ -17,7 +17,11 @@ import {
   ligneNormalisee,
   type LigneSaisie,
 } from "@malica/socle/ecriture-saisie";
-import { comptesATaxer, ligneDeLaBanque } from "@malica/socle/engines/banque/ecriture-de-ligne";
+import {
+  comptesATaxer,
+  coteDeLaLigne,
+  ligneDeLaBanque,
+} from "@malica/socle/engines/banque/ecriture-de-ligne";
 import {
   facturesDuCompte,
   facturesQueLaLigneRegle,
@@ -57,6 +61,12 @@ import { z } from "zod";
 
 import type { Requete } from "../db.ts";
 import { AMBIGU, compteDuRole } from "../scan/reglement.ts";
+import {
+  consignerLaTvaNonDeductible,
+  controlerLesCodesDeTaxe,
+  LIGNE_SAISIE,
+  lignesMotivees,
+} from "./codes-de-taxe.ts";
 import { dec } from "./decimal.ts";
 import {
   ecritureDUneLigne,
@@ -84,12 +94,8 @@ const INSCRIRE = z.object({
   retenir: z.boolean(),
   sansFacture: z.boolean().optional(),
   lignes: z.array(
-    z.object({
+    LIGNE_SAISIE.extend({
       ligneId: z.string().regex(FORME_UUID),
-      account_code: z.string(),
-      libelle: z.string(),
-      debit: z.string(),
-      credit: z.string(),
       tax_code: z.string().nullable(),
     }),
   ),
@@ -934,16 +940,20 @@ export const banque = {
     const taxables = comptesATaxer(e.compteDeTva, e.nature);
     if (lignes.some((l) => !l.tax_code && taxables.has(l.account_code.trim())))
       throw refusMetier("refus.ecriture.taxe_tva");
-    const codes = [...new Set(lignes.flatMap((l) => l.tax_code ?? []))];
-    if (codes.length > 0) {
-      const { rows } = await db.query<{ code: string }>(
-        `select distinct code from ref_tva_rates_v
-          where pack_version_id = $1 and code = any($2::text[])
-            and valid_from <= $3::date and (valid_to is null or valid_to >= $3::date)`,
-        [e.packVersionId, codes, e.at],
-      );
-      if (rows.length !== codes.length) throw refusMetier("refus.ecriture.taxe");
-    }
+    const codesConnus = await controlerLesCodesDeTaxe(db, lignes, {
+      pack: e.packVersionId,
+      date: e.at,
+      cote: coteDeLaLigne(e.sens),
+    });
+    // La TVA au compte de la TVA se déduit : le code d'un achat qui ne la déduit pas n'y va pas.
+    if (
+      lignes.some(
+        (l) =>
+          l.account_code.trim() === e.compteDeTva &&
+          codesConnus.get(l.tax_code ?? "")?.sens === "achat",
+      )
+    )
+      throw refusMetier("refus.ecriture.taxe_tva");
 
     // Une charge que porte une facture ouverte ne s'inscrit pas une seconde fois, à moins que la
     // personne ait dit que cette ligne ne la règle pas.
@@ -982,7 +992,15 @@ export const banque = {
           s.ligneId === ligneId ? null : ligneId,
         ],
       );
-      ids.push(rows[0]!.id);
+      const ecritureId = rows[0]!.id;
+      const motivees = lignesMotivees(complete);
+      if (motivees)
+        await consignerLaTvaNonDeductible(db, ecritureId, motivees, {
+          pack: e.packVersionId,
+          date: e.at,
+          decimales: e.decimales,
+        });
+      ids.push(ecritureId);
     }
     if (retenir) {
       const taxe = lignes[0]?.tax_code ?? null;
@@ -994,7 +1012,8 @@ export const banque = {
         operation,
         // Les comptes se retiennent à leur place ; des lignes en plus n'en ont pas.
         lignes.length === composees.length ? lignes.map((l) => l.account_code.trim()) : [],
-        taxe,
+        // Un motif vaut pour un achat : la prochaine ligne redemande la taxe avec le sien.
+        codesConnus.get(taxe ?? "")?.motif_requis ? null : taxe,
       ]);
     }
     return ids;

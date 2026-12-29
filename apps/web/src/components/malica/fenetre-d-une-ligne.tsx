@@ -210,11 +210,16 @@ export function FenetreDUneLigne({
     staleTime: 5 * 60 * 1000,
   });
   const codesDeTaxe = useQuery({
-    queryKey: ["tax-rates", ecriture?.packVersionId, locale],
+    queryKey: ["tax-rates", "traitements", ecriture?.packVersionId, locale],
     queryFn: () =>
-      office().referential.taxRates(ecriture!.packVersionId, contexte.jurisdiction, locale),
+      office().referential.taxRates(ecriture!.packVersionId, contexte.jurisdiction, locale, true),
     enabled: saSaisie && !!ecriture,
     select: (taux) => [...new Map(taux.map((r) => [r.code, r])).values()],
+  });
+  const motifsDeTva = useQuery({
+    queryKey: ["motifs-de-tva-non-deductible", locale],
+    queryFn: () => office().office.motifsDeTvaNonDeductible(locale),
+    enabled: codesDeTaxe.data?.some((c) => c.motifRequis) ?? false,
   });
   const lettrees = useQuery({
     queryKey: ["banque-ecritures-lettrees", ...passe.lettrees],
@@ -368,6 +373,7 @@ export function FenetreDUneLigne({
         montantDeLaLigne={sansSigne(ligneDeLEcriture.montant)}
         plan={plan.data ?? []}
         codesDeTaxe={codesDeTaxe.data ?? []}
+        motifsDeTva={motifsDeTva.data ?? []}
         modifiee={modifiee}
         corrige={corrige}
         enCours={enCours}
@@ -625,7 +631,14 @@ export function FenetreDUneLigne({
     >
       <div className="flex flex-col gap-4">
         <LectureEnEchec
-          lectures={[relue, plan, codesDeTaxe, lettrees, ...(ouverte && !mise ? [] : lectures)]}
+          lectures={[
+            relue,
+            plan,
+            codesDeTaxe,
+            motifsDeTva,
+            lettrees,
+            ...(ouverte && !mise ? [] : lectures),
+          ]}
           ou="components/malica/fenetre-d-une-ligne"
         />
         {mise

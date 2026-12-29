@@ -98,6 +98,12 @@ function Banc({
         { code: "TVA19", label: "TVA 19%" },
         { code: "TVA7", label: "TVA 7%" },
         { code: "EXO", label: "Exonéré" },
+        { code: "SANSTVA", label: "Achat sans TVA", sens: "achat" },
+        { code: "TVAND", label: "TVA non déductible", sens: "achat", motifRequis: true },
+      ]}
+      motifsDeTva={[
+        { code: "HORS", libelle: "Hors exploitation", aide: null, typesDePiece: [] },
+        { code: "PIECE", libelle: "Pièce non conforme", aide: null, typesDePiece: [] },
       ]}
       modifiee={modifiee}
       corrige={corrige}
@@ -241,6 +247,83 @@ describe("l'écriture d'une ligne du relevé", () => {
     fireEvent.change(compte(), { target: { value: "627" } });
     fireEvent.click(bouton());
     expect(inscrire.mock.calls[1]![0][0].tax_code).toBeNull();
+  });
+
+  const codesOfferts = () =>
+    [...screen.getByRole("combobox", { name: /taxe/ }).querySelectorAll("option")].map(
+      (o) => o.value,
+    );
+  const AU_COUT = nature({
+    ...FRAIS,
+    variantes: [
+      ...FRAIS.variantes,
+      {
+        code: "TVAND",
+        lignes: [ligne({ account_code: "627", debit: "15.000", tax_code: "TVAND" })],
+      },
+    ],
+  });
+
+  it("demande le motif d'une TVA qui reste au coût, et l'envoie", () => {
+    render(<Banc nature={AU_COUT} />);
+    fireEvent.change(screen.getByRole("combobox", { name: /ligne\.taxe/ }), {
+      target: { value: "TVAND" },
+    });
+    expect(bouton().disabled).toBe(true);
+    expect(screen.getByText("refus.ecriture.taxe_motif")).toBeTruthy();
+    fireEvent.change(screen.getByRole("combobox", { name: /motif_tva/ }), {
+      target: { value: "HORS" },
+    });
+    fireEvent.click(bouton());
+    expect(inscrire.mock.calls[0]![0]).toMatchObject([
+      { account_code: "627", debit: "15.000", tax_code: "TVAND", motif_tva: "HORS" },
+    ]);
+  });
+
+  it("corrige une écriture dont seul le motif change", () => {
+    const deja = nature({
+      ...AU_COUT,
+      lignes: [
+        ligne({ account_code: "627", debit: "15.000", tax_code: "TVAND", motif_tva: "HORS" }),
+      ],
+    });
+    render(<Banc corrige nature={deja} />);
+    expect(bouton("cab.banque.corriger").disabled).toBe(true);
+    fireEvent.change(screen.getByRole("combobox", { name: /motif_tva/ }), {
+      target: { value: "PIECE" },
+    });
+    expect(bouton("cab.banque.corriger").disabled).toBe(false);
+  });
+
+  it("n'offre un code d'achat ni au compte de la TVA, ni à de l'argent qui entre", () => {
+    const auCompteDeLaTva = nature({
+      code: "x",
+      lignes: [ligne({ account_code: "4366", debit: "15.000" })],
+    });
+    const { unmount } = render(<Banc nature={auCompteDeLaTva} />);
+    expect(codesOfferts()).toEqual(["", "TVA19", "TVA7", "EXO"]);
+    unmount();
+    const remise = nature({
+      ...FRAIS,
+      lignes: [ligne({ account_code: "651", credit: "15.000" })],
+      variantes: [
+        {
+          code: "TVA19",
+          lignes: [ligne({ account_code: "627", credit: "15.000", tax_code: "TVA19" })],
+        },
+      ],
+    });
+    render(<Banc sens="credit" nature={remise} />);
+    fireEvent.click(screen.getAllByRole("button", { name: /credit/ }).at(-1)!);
+    const comptes = screen.getAllByLabelText(/pme\.journal\.account/);
+    fireEvent.change(comptes[2]!, { target: { value: "627" } });
+    const taxes = screen.getAllByRole("combobox", { name: /taxe/ });
+    expect([...taxes[1]!.querySelectorAll("option")].map((o) => o.value)).toEqual([
+      "",
+      "TVA19",
+      "TVA7",
+      "EXO",
+    ]);
   });
 
   it("met la banque au débit, et en tête, quand l'argent entre", () => {

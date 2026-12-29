@@ -14,6 +14,7 @@ import { controlerLaSaisie, ecartDeLaSaisie } from "@malica/socle/ecriture-saisi
 import {
   completerLeReste,
   comptesATaxer,
+  coteDeLaLigne,
   ligneDeLaBanque,
   lignesDeDepart,
   type LigneDEcritureBancaire,
@@ -21,7 +22,9 @@ import {
 import type {
   CompteDuPlan,
   EcritureDeLigne,
+  MotifDeTvaNonDeductible,
   NatureDEcriture,
+  TaxRate,
 } from "@malica/socle/ports/repositories";
 import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -60,6 +63,7 @@ export function EcritureDUneLigne({
   montantDeLaLigne,
   plan,
   codesDeTaxe,
+  motifsDeTva,
   modifiee,
   corrige = false,
   enCours,
@@ -72,7 +76,9 @@ export function EcritureDUneLigne({
   /** Le montant de la ligne du relevé, positif. */
   montantDeLaLigne: string;
   plan: readonly CompteDuPlan[];
-  codesDeTaxe: ReadonlyArray<{ code: string; label: string }>;
+  codesDeTaxe: ReadonlyArray<Pick<TaxRate, "code" | "label" | "sens" | "motifRequis">>;
+  /** Pourquoi une TVA ne se déduit pas : demandé avec le code qui le veut. */
+  motifsDeTva: readonly MotifDeTvaNonDeductible[];
   /** La famille ou l'opération n'est plus celle que Malica proposait, ou celle qui est inscrite. */
   modifiee: boolean;
   /** L'écriture est au journal : elle sera contre-passée, et remplacée par celle-ci. */
@@ -143,6 +149,16 @@ export function EcritureDUneLigne({
     const l = relues[i];
     return !!l && !choisitLaTaxe(i) && seTaxe(l) && (!l.tax_code || !!l.taxeDite);
   };
+  /** Les codes d'une ligne : jamais un code d'achat pour de l'argent qui entre, ni au compte de TVA. */
+  const codesDeLaLigne = (l: LigneEnSaisie | undefined) =>
+    codesDeTaxe.filter(
+      (c) =>
+        !c.sens ||
+        c.sens === "tous" ||
+        (c.sens === coteDeLaLigne(sens) && l?.account_code.trim() !== compteDeTva),
+    );
+  const sansMotif = (l: LigneEnSaisie) =>
+    !l.motif_tva && codesDeTaxe.some((c) => c.code === l.tax_code && c.motifRequis);
   const sansMontant = (l: LigneEnSaisie) =>
     estNul(l.debit || "0", decimales) === estNul(l.credit || "0", decimales);
   const horsPlan = compteHorsPlan(plan, lignes);
@@ -158,7 +174,9 @@ export function EcritureDUneLigne({
             ? t("cab.banque.manque.ecart", { montant: montant(ecarts[0]!.montant, locale) })
             : controle.defaut
               ? t(`refus.ecriture.${controle.defaut}`)
-              : null;
+              : lignes.some(sansMotif)
+                ? t("refus.ecriture.taxe_motif")
+                : null;
 
   const changer = (i: number, change: Partial<LigneDEcritureBancaire>) => {
     if (change.tax_code !== undefined && choisitLaTaxe(i)) {
@@ -223,10 +241,12 @@ export function EcritureDUneLigne({
 
   const depart = lignesDeDepart(nature);
   const differe = (
-    ...champs: Array<"account_code" | "tax_code" | "libelle" | "debit" | "credit">
+    ...champs: Array<"account_code" | "tax_code" | "motif_tva" | "libelle" | "debit" | "credit">
   ) =>
     relues.length !== depart.length ||
-    relues.some((l, i) => sert(l) && champs.some((c) => l[c] !== depart[i]![c]));
+    relues.some(
+      (l, i) => sert(l) && champs.some((c) => (l[c] ?? null) !== (depart[i]![c] ?? null)),
+    );
   /** Un compte ou une taxe n'est plus celui de départ : Malica peut le retenir. */
   const comptesChanges = differe("account_code", "tax_code");
   const attendUneFacture = doubleUneFacture(
@@ -253,11 +273,14 @@ export function EcritureDUneLigne({
           codesDeTaxe={(rang) => {
             const i = rang - decalage;
             return choisitLaTaxe(i)
-              ? codesDeTaxe.filter((c) => nature.variantes.some((v) => v.code === c.code))
+              ? codesDeLaLigne(relues[i]).filter((c) =>
+                  nature.variantes.some((v) => v.code === c.code),
+                )
               : ditSaTaxe(i)
-                ? codesDeTaxe
+                ? codesDeLaLigne(relues[i])
                 : null;
           }}
+          motifsDeTva={motifsDeTva}
           totalDebit={controle.totalDebit}
           totalCredit={controle.totalCredit}
           etat={{
@@ -307,7 +330,10 @@ export function EcritureDUneLigne({
             manque !== null ||
             enCours ||
             (attendUneFacture && !sansFacture) ||
-            (corrige && !modifiee && !comptesChanges && !differe("libelle", "debit", "credit"))
+            (corrige &&
+              !modifiee &&
+              !comptesChanges &&
+              !differe("motif_tva", "libelle", "debit", "credit"))
           }
           onClick={() =>
             onValider(
