@@ -188,6 +188,7 @@ function CabinetEquipe() {
         />
       </div>
 
+      {/* Les gestes de chaque carte viennent de cette lecture : sans elle, ils manqueraient sans un mot. */}
       {membres.length === 0 ? (
         <p className="cb-carte cb-bloc">{t("cab.pil.charge.aucun")}</p>
       ) : (

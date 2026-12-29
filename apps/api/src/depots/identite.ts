@@ -13,6 +13,7 @@ import type {
   MatriculeExamine,
   MesAlertes,
   OrigineDuClient,
+  PlacePourLeClient,
   StatutCourriel,
 } from "@malica/socle/ports/repositories";
 import { inscrireLaVerificationDepassee, type Requete } from "../db.ts";
@@ -37,7 +38,12 @@ export interface MonMandat {
   revocable: boolean;
 }
 import { enDate } from "./dates.ts";
-import { envoyerLInvitation, lireInvitationParLien } from "./envoi-d-invitation.ts";
+import {
+  envoyerAUnMembre,
+  envoyerLInvitation,
+  lireInvitationParLien,
+  type InvitationDEquipeEmise,
+} from "./envoi-d-invitation.ts";
 import { idsDeSocietes } from "./societes.ts";
 
 /** Une fiche fiscale, telle que l'écran et Malica la lisent. */
@@ -342,12 +348,14 @@ export const identite = {
     cabinetId: string,
     pmeId: string,
     email: string,
-  ): Promise<{ mode: "donnee" | "suggeree" }> {
-    const { rows } = await db.query<{ r: { mode: "donnee" | "suggeree" } }>(
-      `select public.cabinet_place_pour_le_client($1, $2, $3) as r`,
-      [cabinetId, pmeId, email],
-    );
-    return { mode: rows[0]!.r.mode };
+  ): Promise<PlacePourLeClient> {
+    const { rows } = await db.query<{
+      r: { mode: "suggeree" } | ({ mode: "donnee" } & InvitationDEquipeEmise);
+    }>(`select public.cabinet_place_pour_le_client($1, $2, $3) as r`, [cabinetId, pmeId, email]);
+    const r = rows[0]!.r;
+    if (r.mode === "suggeree") return { mode: r.mode };
+    const { mode, ...emise } = r;
+    return { mode, ...(await envoyerAUnMembre(db, emise)) };
   },
 
   /**

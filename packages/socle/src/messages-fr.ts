@@ -3398,6 +3398,8 @@ export const fr = {
   "refus.invitation.adresse": "Cette adresse ne ressemble pas à une adresse e-mail.",
   "refus.invitation.deja_membre": "Cette personne fait déjà partie de cette organisation.",
   "refus.invitation.revocation": "Seule une invitation en attente se révoque.",
+  "refus.invitation.autre_role":
+    "Cette personne a déjà une invitation de la société, à un autre rôle. Seule la société peut la changer.",
   "refus.invitation.expiree": "Cette invitation n’est plus valable.",
   "refus.organisation.type_inconnu": "Ce type d’organisation n’existe pas.",
   "refus.organisation.offre_multisociete_requise": "Votre offre ne comprend qu’une société.",

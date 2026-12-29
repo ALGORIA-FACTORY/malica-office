@@ -21,6 +21,7 @@ import { type Utilisateur } from "../auth.ts";
 import { compteDEssai } from "../compte-d-essai.ts";
 import { fermerLePool, sousIdentite } from "../db.ts";
 import { facturation } from "../depots/facturation.ts";
+import { lireInvitationParLien } from "../depots/envoi-d-invitation.ts";
 import { identite } from "../depots/identite.ts";
 import { ADRESSE_D_ESSAI, matriculeDEssai } from "../matricule-d-essai.ts";
 import { personnesDEssai } from "../personne-d-essai.ts";
@@ -328,6 +329,45 @@ describe("la page Clients unique de la comptabilité", { skip: !BASE_CONFIGUREE 
       identite.placePourLeClient(db, cabinet, pme, `caisse-${marque}@essai.local`),
     );
     assert.equal(r.mode, "donnee");
+  });
+
+  it("la place donnée part comme toute invitation d'équipe : le lien ouvre, et l'écran sait si le courriel est parti", async () => {
+    const email = `magasin-${marque}@essai.local`;
+    const donner = () =>
+      commeExpert((db) => identite.placePourLeClient(db, cabinet, pme, email.toUpperCase()));
+    const lire = (jeton: string) => commeExpert((db) => lireInvitationParLien(db, jeton));
+    const premiere = await donner();
+    assert.ok(premiere.mode === "donnee");
+    assert.equal(premiere.email, email);
+    assert.equal(premiere.courriel, "non_configure", "aucun envoi n'est annoncé");
+    const lue = await lire(premiere.jeton);
+    assert.equal(lue?.valable, true);
+    assert.equal(lue?.pourUneEquipe, true);
+
+    // Donnée une seconde fois : un lien neuf, l'ancien ne sert plus, une seule place attendue.
+    const seconde = await donner();
+    assert.ok(seconde.mode === "donnee");
+    assert.equal(seconde.deja, true);
+    assert.equal((await lire(premiere.jeton))?.valable, false);
+    assert.equal((await lire(seconde.jeton))?.valable, true);
+  });
+
+  it("l'invitation que la société a posée à un autre rôle n'est ni remplacée ni passée sous silence", async () => {
+    const email = `associe-${marque}@essai.local`;
+    await admin.query(
+      `insert into identity.invitations (tenant_id, email, role, token_hash, invited_by, expires_at)
+       values ($1, $2, 'dirigeant', $2, $3, now() + interval '7 days')`,
+      [pme, email, dirigeant.id],
+    );
+    await assert.rejects(
+      commeExpert((db) => identite.placePourLeClient(db, cabinet, pme, email)),
+      /refus\.invitation\.autre_role$/,
+    );
+    const { rows } = await admin.query(
+      `select role from identity.invitations where tenant_id = $1 and email = $2 and revoked_at is null`,
+      [pme, email],
+    );
+    assert.deepEqual(rows, [{ role: "dirigeant" }]);
   });
 
   it("elle arrête de payer : l'abonnement revient au dirigeant, prévenu, et la place se suggère", async () => {
