@@ -69,7 +69,7 @@ describe("les adresses de la tour", () => {
           "acces",
         ],
       ],
-      ["controle", ["journal", "gabarits", "operateurs", "support", "catalogue"]],
+      ["controle", ["journal", "integrite", "gabarits", "operateurs", "support", "catalogue"]],
       [
         "lecture",
         ["suivi", "pannes", "nuit", "modeles", "envoi", "conseil", "assistant", "compte"],
