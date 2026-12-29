@@ -1202,6 +1202,9 @@ export const fr = {
   "cab.immo.status.en_service": "En service",
   "cab.immo.status.cede": "Cédé",
   "cab.immo.status.rebute": "Rebuté",
+  "cab.immo.faible":
+    "Bien de faible valeur (au plus {seuil} {currency}) : amorti en entier l’année de sa mise en service, sans valeur résiduelle.",
+  "cab.immo.faible.court": "Faible valeur, amorti en une fois",
   "cab.immo.fromPack":
     "Selon les règles en vigueur : {method}, {duree} ans, coefficient {coefficient}",
   "cab.immo.locked":
@@ -1249,6 +1252,14 @@ export const fr = {
   "cab.immo.dep.result": "Mouvement {mouvement} — cumul {cumul} {currency}",
   "cab.immo.dep.fiscal":
     "Cette perte n’est pas déductible l’année du constat : réintégrez-la au résultat fiscal. Elle se déduit à la reprise ou à la sortie du bien.",
+  "cab.immo.annuler": "Annuler le constat",
+  "cab.immo.annuler.lede":
+    "L’écriture est contre-passée à sa date d’origine, et le bien repart comme avant ce constat. Rien ne s’efface : le constat annulé et son motif restent au registre.",
+  "cab.immo.annuler.motif": "Pourquoi l’annuler ?",
+  "cab.immo.annuler.confirmer": "Contre-passer et annuler",
+  "cab.immo.annulations": "Constats annulés",
+  "cab.immo.annulations.le": "Annulé le",
+  "cab.immo.annulations.constat": "Constat",
   "cab.immo.confirmer.lede":
     "Relisez l’écriture : une fois comptabilisée, elle ne se modifie plus.",
   "cab.immo.confirmer": "Comptabiliser",
@@ -3082,6 +3093,8 @@ export const fr = {
     "La supervision revient à l’expert ou au collaborateur de la comptabilité.",
   "refus.ecriture.contre_passee":
     "Cette écriture est déjà contre-passée : elle ne se supervise plus.",
+  "refus.ecriture.d_une_immobilisation":
+    "Cette écriture vient d’une immobilisation : annulez le constat dans la fiche du bien, l’écriture suivra.",
   "refus.ecriture.d_un_confrere":
     "Cette écriture a été inscrite par la comptabilité précédente : elle se lit seulement. Contre-passez-la à la date du jour, puis régularisez.",
   "refus.conversation.auteur_fixe": "Une conversation garde son auteur.",
@@ -3746,7 +3759,7 @@ export const fr = {
   "refus.livres.calcul_perime":
     "Les livres ont changé depuis l’ouverture de cet écran : rechargez la page, puis recommencez.",
   "refus.immo.plan_non_recalcule":
-    "Les amortissements et la dépréciation dépassent la valeur du bien : le plan n’a pas été recalculé après la dépréciation du {date}.",
+    "Des amortissements ont été constatés sans tenir compte de la dépréciation du {date}. Annulez-les en partant du dernier, puis constatez-les à nouveau.",
   "refus.immo.depreciation.sans_note":
     "Écrivez dans la note ce qui explique la perte de valeur ou sa reprise.",
   "refus.immo.depreciation.avant_mise_en_service":
@@ -3755,6 +3768,13 @@ export const fr = {
     "Une dépréciation est déjà constatée au {date} : choisissez cette date ou une date plus récente.",
   "refus.immo.depreciation.exercice_dote":
     "L’amortissement de l’exercice {exercice} est déjà constaté en entier : datez la dépréciation du {cloture}.",
+  "refus.immo.annulation.deja": "Ce constat est déjà annulé.",
+  "refus.immo.annulation.dernier_d_abord":
+    "Annulez d’abord le dernier constat du bien, celui du {date}.",
+  "refus.immo.annulation.exercice_arrete":
+    "L’exercice {exercice} est clos : son résultat est déclaré, ou ses comptes sont approuvés ou déposés. Ce constat ne s’annule plus.",
+  "refus.immo.annulation.mois_declare":
+    "La TVA du mois {mois} est déjà déclarée avec cette cession : elle ne s’annule plus.",
   "refus.immo.sortie.exercice_ulterieur":
     "L’amortissement de l’exercice {exercice} est déjà constaté : la sortie ne peut pas être datée avant.",
   "refus.stocks.inventaire_deja": "Cette période est déjà constatée pour cet article.",

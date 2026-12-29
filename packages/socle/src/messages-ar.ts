@@ -1260,6 +1260,9 @@ export const ar: DictArabe = {
   "cab.immo.status.en_service": "في الخدمة",
   "cab.immo.status.cede": "مُفوّت",
   "cab.immo.status.rebute": "مُتلَف",
+  "cab.immo.faible":
+    "أصل ضعيف القيمة (لا يتجاوز {seuil} {currency}): يُستهلك كليًا في سنة دخوله حيّز الاستعمال، دون قيمة متبقية.",
+  "cab.immo.faible.court": "قيمة ضعيفة، يُستهلك دفعة واحدة",
   "cab.immo.fromPack": "حسب القواعد السارية: {method}، عدد السنوات {duree}، معامل {coefficient}",
   "cab.immo.locked": "أُثبتت عمليات على هذا الأصل: لم يعد بالإمكان تعديل قيمته وجدوله.",
   "cab.immo.sansPack": "لا قواعد جبائية سارية لبلد هذا الحريف: لا يمكن قراءة الفئات والمدد.",
@@ -1316,6 +1319,14 @@ export const ar: DictArabe = {
   "cab.immo.dep.result": "الحركة {mouvement} \u2014 المجموع {cumul} {currency}",
   "cab.immo.dep.fiscal":
     "لا يُطرح تدنّي القيمة هذا في سنة إثباته: أعد إدماجه في النتيجة الجبائية. ويُطرح عند استرجاعه أو عند خروج الأصل.",
+  "cab.immo.annuler": "إلغاء الإثبات",
+  "cab.immo.annuler.lede":
+    "يُعكس القيد بتاريخه الأصلي، ويعود الأصل كما كان قبل هذا الإثبات. لا شيء يُمحى: يبقى الإثبات الملغى وسببه في السجل.",
+  "cab.immo.annuler.motif": "لماذا تلغيه؟",
+  "cab.immo.annuler.confirmer": "عكس القيد وإلغاء الإثبات",
+  "cab.immo.annulations": "إثباتات ملغاة",
+  "cab.immo.annulations.le": "أُلغي في",
+  "cab.immo.annulations.constat": "الإثبات",
   "cab.immo.confirmer.lede": "راجع القيد: بعد تسجيله لا يمكن تعديله.",
   "cab.immo.confirmer": "سجّل القيد",
   "cab.immo.ligne.amort": "الاستهلاكات",
@@ -3198,6 +3209,8 @@ export const ar: DictArabe = {
   "refus.reserve.cabinet_mandate": "وحدها المحاسبة المكلَّفة بهذا الملف تبتّ في طلب يخصّ وثيقة.",
   "refus.supervision.reservee": "المراجعة من صلاحية الخبير أو المتعاون في المحاسبة.",
   "refus.ecriture.contre_passee": "هذا القيد عُكس مسبقًا: لم يعد يخضع للمراجعة.",
+  "refus.ecriture.d_une_immobilisation":
+    "هذا القيد متأتٍّ من أصل ثابت: ألغِ الإثبات من بطاقة الأصل، والقيد يتبعه.",
   "refus.ecriture.d_un_confrere":
     "سجّلت المحاسبة السابقة هذا القيد: يُقرأ فقط. ألغوه بتاريخ اليوم ثم سجّلوا التسوية.",
   "refus.conversation.auteur_fixe": "تحتفظ المحادثة بصاحبها.",
@@ -3774,7 +3787,7 @@ export const ar: DictArabe = {
   "refus.livres.calcul_perime":
     "تغيّرت الدفاتر منذ فتح هذه الشاشة: أعد تحميل الصفحة ثم أعد المحاولة.",
   "refus.immo.plan_non_recalcule":
-    "الاستهلاكات وتدنّي القيمة يتجاوزان قيمة الأصل: لم يُعَد احتساب الجدول بعد تدنّي القيمة المثبت في {date}.",
+    "أُثبتت استهلاكات دون مراعاة تدنّي القيمة المؤرّخ في {date}. ألغِها بدءًا من الأخير، ثم أثبتها من جديد.",
   "refus.immo.depreciation.sans_note": "اكتب في الملاحظة ما يفسّر تدنّي القيمة أو استرجاعه.",
   "refus.immo.depreciation.avant_mise_en_service":
     "تاريخ تدنّي القيمة سابق لتاريخ دخول الأصل حيّز الاستعمال.",
@@ -3782,6 +3795,12 @@ export const ar: DictArabe = {
     "سبق إثبات تدنّي قيمة بتاريخ {date}: اختر هذا التاريخ أو تاريخًا بعده.",
   "refus.immo.depreciation.exercice_dote":
     "قسط استهلاك السنة المحاسبية {exercice} مُثبت كاملًا: أرّخ تدنّي القيمة بـ {cloture}.",
+  "refus.immo.annulation.deja": "هذا الإثبات ملغى مسبقًا.",
+  "refus.immo.annulation.dernier_d_abord": "ألغِ أوّلًا آخر إثبات لهذا الأصل، المؤرّخ في {date}.",
+  "refus.immo.annulation.exercice_arrete":
+    "السنة المحاسبية {exercice} مختومة: صُرّح بنتيجتها أو صودق على حساباتها أو أُودعت. لم يعد هذا الإثبات قابلًا للإلغاء.",
+  "refus.immo.annulation.mois_declare":
+    "سبق التصريح بالأداء على القيمة المضافة لشهر {mois} وفيه هذا التفويت: لم يعد قابلًا للإلغاء.",
   "refus.immo.sortie.exercice_ulterieur":
     "قسط استهلاك السنة المحاسبية {exercice} مُثبت مسبقًا: لا يمكن تأريخ الخروج قبلها.",
   "refus.stocks.inventaire_deja": "هذه الفترة مثبتة سابقا لهذه المادة.",

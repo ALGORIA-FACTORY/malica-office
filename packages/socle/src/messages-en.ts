@@ -1147,6 +1147,9 @@ export const en: Dict = {
   "cab.immo.status.en_service": "In service",
   "cab.immo.status.cede": "Disposed",
   "cab.immo.status.rebute": "Scrapped",
+  "cab.immo.faible":
+    "Low-value asset ({seuil} {currency} or less): fully depreciated in the year it is put into service, with no residual value.",
+  "cab.immo.faible.court": "Low value, depreciated at once",
   "cab.immo.fromPack":
     "Under the rules in force: {method}, {duree} years, coefficient {coefficient}",
   "cab.immo.locked":
@@ -1194,6 +1197,14 @@ export const en: Dict = {
   "cab.immo.dep.result": "Movement {mouvement} \u2014 accumulated {cumul} {currency}",
   "cab.immo.dep.fiscal":
     "This loss is not deductible in the year it is recorded: add it back to taxable income. It becomes deductible on reversal or when the asset leaves the books.",
+  "cab.immo.annuler": "Cancel this record",
+  "cab.immo.annuler.lede":
+    "The entry is reversed on its original date, and the asset goes back to where it was before this record. Nothing is erased: the cancelled record and its reason stay in the register.",
+  "cab.immo.annuler.motif": "Why cancel it?",
+  "cab.immo.annuler.confirmer": "Reverse and cancel",
+  "cab.immo.annulations": "Cancelled records",
+  "cab.immo.annulations.le": "Cancelled on",
+  "cab.immo.annulations.constat": "Record",
   "cab.immo.confirmer.lede": "Check the entry: once booked, it can no longer be changed.",
   "cab.immo.confirmer": "Book the entry",
   "cab.immo.ligne.amort": "Accumulated depreciation",
@@ -2998,6 +3009,8 @@ export const en: Dict = {
     "Supervision belongs to the accounting team’s expert or staff member.",
   "refus.ecriture.contre_passee":
     "This entry has already been reversed: it can no longer be supervised.",
+  "refus.ecriture.d_une_immobilisation":
+    "This entry comes from a fixed asset: cancel the record on the asset’s page and the entry will follow.",
   "refus.ecriture.d_un_confrere":
     "This entry was recorded by the previous accountant: it is read-only. Reverse it as of today, then record the adjustment.",
   "refus.conversation.auteur_fixe": "A conversation keeps its author.",
@@ -3630,7 +3643,7 @@ export const en: Dict = {
   "refus.livres.calcul_perime":
     "The books have changed since you opened this screen: reload the page, then try again.",
   "refus.immo.plan_non_recalcule":
-    "Depreciation and impairment exceed the value of the asset: the schedule was not recalculated after the impairment of {date}.",
+    "Depreciation was recorded without taking the impairment of {date} into account. Cancel it starting from the latest, then record it again.",
   "refus.immo.depreciation.sans_note":
     "Write in the note what explains the impairment or its reversal.",
   "refus.immo.depreciation.avant_mise_en_service":
@@ -3639,6 +3652,12 @@ export const en: Dict = {
     "An impairment is already recorded on {date}: choose that date or a later one.",
   "refus.immo.depreciation.exercice_dote":
     "The {exercice} depreciation charge is already recorded in full: date the impairment {cloture}.",
+  "refus.immo.annulation.deja": "This record is already cancelled.",
+  "refus.immo.annulation.dernier_d_abord": "First cancel the asset’s latest record, dated {date}.",
+  "refus.immo.annulation.exercice_arrete":
+    "Year {exercice} is closed: its result is declared, or its accounts are approved or filed. This record can no longer be cancelled.",
+  "refus.immo.annulation.mois_declare":
+    "VAT for {mois} is already filed with this disposal: it can no longer be cancelled.",
   "refus.immo.sortie.exercice_ulterieur":
     "The {exercice} depreciation charge is already recorded: the disposal cannot be dated earlier.",
   "refus.stocks.inventaire_deja": "This period is already recorded for this item.",
