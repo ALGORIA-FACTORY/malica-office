@@ -34,7 +34,8 @@ import { reconnaitreLaRetenueImprimee } from "@malica/socle/use-cases/retenue-au
 import { pairesProposees } from "../../web/src/lib/paires-proposees.ts";
 import { choixParCode, lignesARapprocher } from "../../web/src/lib/releve-a-rapprocher.ts";
 import { BASE_CONFIGUREE, monterUneSociete, type SocieteDEssai } from "./circuit-d-essai.ts";
-import { fermerLePool } from "./db.ts";
+import { fermerLePool, sousIdentiteDuServeur } from "./db.ts";
+import { lireLaPieceDEssai } from "./lecture-d-essai.ts";
 
 describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, () => {
   let s: SocieteDEssai;
@@ -605,5 +606,22 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
     );
     assert.deepEqual(await ouvertesDe(pieces), []);
     assert.equal((await auCompteDeLaBanque()) - avant, -300);
+  });
+
+  it("une vente à encaisser nomme son client, jamais la société qui l'a émise", async () => {
+    const piece = await s.deposer("amel", "entite");
+    await sousIdentiteDuServeur(s.gens.amel.id, (db) =>
+      lireLaPieceDEssai(db, piece, { document_kind: "facture_vente", issuer: "SOCIETE EMETTRICE" }),
+    );
+    await s.fait("amel", "capture.preciser", piece, "client", "CLIENT D'ESSAI");
+    await s.fait("amel", "collab.envoyer", piece);
+    await s.priseEnCharge(piece, [
+      { account_code: "411", libelle: "Client", debit: "150.000", credit: "0", tax_code: null },
+      { account_code: "707", libelle: "Vente", debit: "0", credit: "150.000", tax_code: "EXO" },
+    ]);
+    const [f] = await ouvertesDe([piece]);
+    assert.ok(f, "la vente est ouverte");
+    assert.equal(f.sens, "facture_vente");
+    assert.equal(f.tiers, "CLIENT D'ESSAI");
   });
 });
