@@ -42,6 +42,7 @@ import { motDuStatut } from "@/lib/statut";
 import { statutDuCircuit } from "@malica/socle/statut-d-envoi";
 import { issueDeLecture } from "@malica/socle/issue-de-lecture";
 import { PastilleAEnvoyer } from "@/components/malica/file-locale";
+import { LectureEnEchec, type LectureSuivie } from "@/components/malica/lecture-en-echec";
 import { RailDesDossiers } from "@/components/malica/rail-des-dossiers";
 import { usePme } from "@/components/malica/pme-context";
 import { useMotsDeLaTva } from "@/hooks/use-declarations-de-tva";
@@ -64,7 +65,7 @@ import { lireLOffreDuSite } from "@/lib/offre-du-site";
 import { useNomDeLaPiece } from "@/hooks/use-nom-de-la-piece";
 import { useI18n } from "@/i18n";
 import { nombre, utilisateursInclus } from "@/lib/forfait";
-import { jourOuInstant, montant, montantSigne } from "@/lib/lisible";
+import { jourLocal, jourOuInstant, montant, montantSigne } from "@/lib/lisible";
 import { echeancesParJour } from "@/lib/echeances-par-jour";
 import { montantDeLaPiece } from "@/lib/totaux-des-pieces";
 import { nomPourSaluer } from "@/lib/nom-de-la-personne";
@@ -146,6 +147,9 @@ const REPRISE: Record<AttenteDuLot, MessageKey> = {
   non_lues: "pme.reprise.nonLues",
   a_lire: "pme.reprise.aLire",
 };
+
+/** L'écran, pour le journal des pannes. */
+const ECRAN = "routes/_authenticated/pme.index";
 
 /** Combien de cartes une rangée montre : au-delà, « Tout voir ». */
 const RANGEE = 8;
@@ -289,7 +293,7 @@ function PmeHome() {
    * On attend que les pièces soient chargées : rediriger pendant le
    * chargement montrerait l'arrivée à un dossier qui en a déjà cent.
    */
-  const dossierNeuf = !a.enCours && a.jamaisRienDepose;
+  const dossierNeuf = a.jamaisRienDepose;
   // L'arrivée fait confirmer le matricule : c'est le geste du propriétaire
   // principal. Un co-propriétaire invité ne reconfirme pas un matricule que
   // le titulaire a déjà vérifié (recette du 11 novembre 2026, 4.3).
@@ -456,7 +460,8 @@ function PmeHome() {
   const nomDuDossier = (p: PieceLue) =>
     sept.parCode(dossierDeLaPiece(p, sept.types, sept.inconnu?.code ?? null))?.libelle;
   const jour = (iso: string) => jourOuInstant(iso, locale);
-  const { enRetard } = useEcheancesDeLAccueil();
+  const { enRetard, lectures: lecturesDesEcheances } = useEcheancesDeLAccueil();
+  const lectures = [...a.lectures, ...carte.lecturesDeLaTva, ...lecturesDesEcheances];
   // Le montant d'une pièce lue et sa devise : la carte du téléphone et le tableau du poste.
   const montantLu = (p: PieceLue) =>
     p.total ? `${montant(montantDeLaPiece(p, sept.types), locale)} ${p.devise ?? a.devise}` : "—";
@@ -541,6 +546,8 @@ function PmeHome() {
     enAttente: a.enAttente,
     documentsNonLus: a.documentsNonLus,
     mois: moisCourant,
+    piecesEnEchec: lues.isError,
+    echeancesEnEchec: lecturesDesEcheances.some((q) => q.isError),
   });
   const aRegler = etat === "a_regler";
   const aVerifier = a.enAttente > 0;
@@ -590,6 +597,7 @@ function PmeHome() {
 
       <div className="pad">
         <Salut />
+        <LectureEnEchec lectures={lectures} ou={ECRAN} surface="societe" />
 
         {/* Un lot laissé en route : où l'on en était, à un toucher. */}
         {reprises.map((r) => (
@@ -765,9 +773,11 @@ function PmeHome() {
               {sansComptabilite ? t("pme.bureau.kpi.aRemettre") : t("statut.pme.a_envoyer")}
             </span>
             <span className="v">
-              {t("pme.home.dossier.pieces", {
-                count: sansComptabilite ? aExporter.length : a.enAttente,
-              })}
+              {a.piecesLues
+                ? t("pme.home.dossier.pieces", {
+                    count: sansComptabilite ? aExporter.length : a.enAttente,
+                  })
+                : "—"}
             </span>
           </Link>
         </div>
@@ -877,7 +887,7 @@ function PmeHome() {
             ) : null}
 
             {/* ── 4. vos dossiers : les sept, toujours (`ref.dossiers`) ──────── */}
-            <DossiersDeLAccueil pieces={lesLues} />
+            {a.piecesLues ? <DossiersDeLAccueil pieces={lesLues} /> : null}
 
             {/* ── 5. récemment lues ─────────────────────────────────────────── */}
             {recentes.length > 0 ? (
@@ -1062,7 +1072,7 @@ function useEcheancesDeLAccueil() {
     queryFn: () => office().collab.echeances(societes, locale),
     enabled: derivation.isFetched,
   });
-  const ajd = new Date().toISOString().slice(0, 10);
+  const ajd = jourLocal(new Date());
   const aujourdhui = Date.parse(`${ajd}T00:00:00Z`);
   // Une ligne par jour : le jour et le nombre, pas la composition (22 novembre 2026).
   const prochaines = echeancesParJour(echeances.data ?? [], ajd, RANGEE);
@@ -1086,7 +1096,8 @@ function useEcheancesDeLAccueil() {
         : t("pme.home.ech.dans", { count: jours });
   // L'indicateur du poste : la prochaine échéance à venir, quand rien n'est en retard.
   const prochaine = prochaines.find((e) => e.jours >= 0) ?? null;
-  return { plusieurs: societes.length > 1, prochaines, prochaine, enRetard, quand };
+  const lectures: readonly LectureSuivie[] = [derivation, echeances];
+  return { plusieurs: societes.length > 1, prochaines, prochaine, enRetard, quand, lectures };
 }
 
 /** L'indicateur des échéances, dans la bande du poste. */
@@ -1184,9 +1195,13 @@ function phraseDeLAccueil(
     enAttente: number;
     documentsNonLus: number;
     mois: string;
+    piecesEnEchec: boolean;
+    echeancesEnEchec: boolean;
   },
 ) {
   switch (etat) {
+    case "pieces_a_lire":
+      return t(n.piecesEnEchec ? "pme.home.voix.piecesIllisibles" : "pme.home.voix.piecesALire");
     case "vide":
       return t("pme.home.voix.rien");
     case "en_ordre":
@@ -1200,7 +1215,9 @@ function phraseDeLAccueil(
     case "en_lecture":
       return t("pme.home.voix.enLecture", { count: n.documentsNonLus });
     case "echeances_a_lire":
-      return t("pme.home.voix.echeancesALire");
+      return t(
+        n.echeancesEnEchec ? "pme.home.voix.echeancesIllisibles" : "pme.home.voix.echeancesALire",
+      );
     default:
       return t("pme.home.voix.attendent", { count: n.enAttente });
   }
@@ -1295,11 +1312,13 @@ function AccueilDesSocietes() {
 
   // Les pièces de chaque société : la même lecture que la bibliothèque, en un appel par société.
   const lectures = usePiecesLuesDesSocietes(pme.dossiers.map((d) => d.id));
+  // Une seule société sans réponse, et aucun compte « de toutes » n'est vrai.
+  const piecesLues = lectures.every((q) => q.data !== undefined);
   const pieces = lectures.flatMap((q) => q.data ?? []);
   const lesPieces = pieces.filter((p) => p.vis !== "personnel");
   const etatDesPieces = avancementDeLaListe(lesPieces);
-  const { enRetard } = useEcheancesDeLAccueil();
-  const etat = etatDeLAccueil({ ...etatDesPieces, enRetard });
+  const { enRetard, lectures: lecturesDesEcheances } = useEcheancesDeLAccueil();
+  const etat = etatDeLAccueil({ ...etatDesPieces, piecesLues, enRetard });
   const aRegler = etat === "a_regler";
   const aVerifier = etatDesPieces.enAttente > 0;
   const attendent = t("pme.home.voix.attendent", { count: etatDesPieces.enAttente });
@@ -1312,6 +1331,8 @@ function AccueilDesSocietes() {
         enAttente: etatDesPieces.enAttente,
         documentsNonLus: etatDesPieces.documentsNonLus,
         mois,
+        piecesEnEchec: lectures.some((q) => q.isError),
+        echeancesEnEchec: lecturesDesEcheances.some((q) => q.isError),
       });
   const sous =
     aRegler && aVerifier ? attendent : t("pme.toutes.surN", { count: pme.dossiers.length });
@@ -1324,6 +1345,11 @@ function AccueilDesSocietes() {
       </div>
       <div className="pad">
         <Salut />
+        <LectureEnEchec
+          lectures={[...lectures, ...lecturesDesEcheances]}
+          ou={ECRAN}
+          surface="societe"
+        />
 
         <div className="bureau-kpis">
           {/* La TVA : une ligne par société, jamais additionnée. */}
@@ -1365,7 +1391,7 @@ function AccueilDesSocietes() {
           >
             <span className="k">{t("statut.pme.a_envoyer")}</span>
             <span className="v">
-              {t("pme.home.dossier.pieces", { count: etatDesPieces.enAttente })}
+              {piecesLues ? t("pme.home.dossier.pieces", { count: etatDesPieces.enAttente }) : "—"}
             </span>
           </Link>
         </div>
@@ -1409,7 +1435,7 @@ function AccueilDesSocietes() {
               </span>
             </CarteMalica>
             {/* Les dossiers, comme sur l'accueil d'une société : les pièces de toutes. */}
-            <DossiersDeLAccueil pieces={lesPieces} />
+            {piecesLues ? <DossiersDeLAccueil pieces={lesPieces} /> : null}
           </div>
           <div className="bureau-cote">
             <RangeeDesEcheances />
