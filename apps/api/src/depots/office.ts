@@ -594,7 +594,7 @@ export const office = {
    *
    * Le verrou R2 attend un type établi par une personne : le cabinet établit
    * le type LU, en son nom et tracé, puis le serveur propose et inscrit — la
-   * pièce est prise en charge, « Validée ». Une écriture inscrite AVANT (par
+   * pièce est prise en charge, « Validée », et la revue porte son nom. Une écriture inscrite AVANT (par
    * le client, quand il confirmait encore) se valide par la revue, qui la
    * prend en charge à son tour. Un appel, une transaction.
    *
@@ -641,6 +641,17 @@ export const office = {
       lignes: r.proposition.lignes,
     });
     await office.book(db, id);
+    /*
+     * Valider, c'est revoir : la revue se pose dans le même geste, et l'export porte sa date. Elle
+     * reste à faire quand la personne n'en a pas le droit, ou que le cabinet demande un second
+     * regard pour ce montant.
+     */
+    await db.query(
+      `select public.socle_ecriture_review(e.id, 'valide') from ecritures_v e
+        where e.id = $1 and app.peut_superviser(e.tenant_id)
+          and not app.second_regard_requis(e.id)`,
+      [id],
+    );
     if (etaitEnRetour) await closLeRetour(db, pieceId, id);
     await apprendreALAccord(db, pieceId);
     return id;
