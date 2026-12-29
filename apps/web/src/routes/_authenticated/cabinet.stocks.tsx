@@ -155,6 +155,8 @@ function CabinetStocks() {
   // Le dossier est celui de l'en-tête des livres : le même d'un onglet à l'autre.
   const { clients: rows, dossier } = useDossierDesLivres();
   const client = rows.find((c) => c.tenantId === dossier?.id) ?? null;
+  // Mandat terminé : l'archive se relit, rien ne s'y ajoute (la base refuse aussi).
+  const lectureSeule = client !== null && client.engagementStatus !== "actif";
   /** La feuille d'inventaire : les quantités théoriques, à compter et à imprimer. */
   const [feuille, setFeuille] = useState(false);
 
@@ -327,6 +329,7 @@ function CabinetStocks() {
 
   const periodeDejaConstatee = inventaireRows.some((i) => i.period === period);
   const inventaireConstatable =
+    !lectureSeule &&
     inventaires.isSuccess &&
     !periodeDejaConstatee &&
     !periodeAnterieure &&
@@ -386,6 +389,7 @@ function CabinetStocks() {
         })
       : null;
   const depreciationConstatable =
+    !lectureSeule &&
     depreciations.isSuccess &&
     refusDeLaValeurNette === null &&
     !!lecture &&
@@ -724,16 +728,20 @@ function CabinetStocks() {
               {t("cab.stocks.feuille")}
             </button>
             {/* La méthode proposée au nouvel article est celle du pack : sans pack lu, pas de proposition. */}
-            <button
-              type="button"
-              className="cb-bouton"
-              data-plein=""
-              disabled={!params.data}
-              onClick={() => params.data && setForm(emptyItemForm(params.data.stockMethode))}
-            >
-              <Plus className="h-4 w-4" aria-hidden />
-              {t("cab.stocks.new")}
-            </button>
+            {lectureSeule ? (
+              <span className="cb-surtitre">{t("cab.archive.badge")}</span>
+            ) : (
+              <button
+                type="button"
+                className="cb-bouton"
+                data-plein=""
+                disabled={!params.data}
+                onClick={() => params.data && setForm(emptyItemForm(params.data.stockMethode))}
+              >
+                <Plus className="h-4 w-4" aria-hidden />
+                {t("cab.stocks.new")}
+              </button>
+            )}
           </>
         }
       />
@@ -887,23 +895,29 @@ function CabinetStocks() {
               }}
             >
               <LectureEnEchec lectures={[inventaires, depreciations]} ou={OU} />
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  className="cb-bouton"
-                  data-plein={mouvOuvert ? "" : undefined}
-                  onClick={() => setMouvOuvert((o) => !o)}
-                >
-                  {t("cab.stocks.mouvement.nouveau")}
-                </button>
-                <button type="button" className="cb-bouton" onClick={() => setForm(fromItem(item))}>
-                  {t("cab.stocks.edit")}
-                </button>
-              </div>
+              {lectureSeule ? null : (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className="cb-bouton"
+                    data-plein={mouvOuvert ? "" : undefined}
+                    onClick={() => setMouvOuvert((o) => !o)}
+                  >
+                    {t("cab.stocks.mouvement.nouveau")}
+                  </button>
+                  <button
+                    type="button"
+                    className="cb-bouton"
+                    onClick={() => setForm(fromItem(item))}
+                  >
+                    {t("cab.stocks.edit")}
+                  </button>
+                </div>
+              )}
               {form && form.id === item.id ? formulaire : null}
               <div className="flex flex-col gap-8">
                 {/* ---- le mouvement, derrière le bouton de l'en-tête */}
-                {mouvOuvert ? (
+                {mouvOuvert && !lectureSeule ? (
                   <form
                     className="grid gap-3 border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-6"
                     onSubmit={(e) => {
@@ -1281,16 +1295,18 @@ function CabinetStocks() {
                             >
                               {t("cab.stocks.open")}
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setItemId(i.id);
-                                setForm(fromItem(i));
-                              }}
-                              className="border border-border px-2 py-1 text-[9.5px] font-semibold uppercase tracking-[0.14em] hover:bg-foreground hover:text-background"
-                            >
-                              {t("cab.stocks.edit")}
-                            </button>
+                            {lectureSeule ? null : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setItemId(i.id);
+                                  setForm(fromItem(i));
+                                }}
+                                className="border border-border px-2 py-1 text-[9.5px] font-semibold uppercase tracking-[0.14em] hover:bg-foreground hover:text-background"
+                              >
+                                {t("cab.stocks.edit")}
+                              </button>
+                            )}
                           </span>
                         </InkCell>
                       </InkTableRow>
