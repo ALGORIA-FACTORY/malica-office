@@ -1895,6 +1895,7 @@ export const ar: DictArabe = {
   "pme.assistant.retire": "حُذفت جملة تتضمّن رقمًا: لم يكن لرقمها مصدر.",
   "pme.assistant.sources": "المصادر",
   "pme.assistant.joindre": "إرفاق صورة أو ملف PDF",
+  "pme.assistant.jointe.echec": "لم يتم إرفاق «{nom}».",
   "pme.assistant.jointe.envoi": "إيداع الوثيقة…",
   "pme.assistant.jointe.lecture": "ماليكا تقرأ الوثيقة…",
   "pme.assistant.jointe.prete": "وثيقة مرفقة",
@@ -3468,6 +3469,8 @@ export const ar: DictArabe = {
   "refus.societe.archivee":
     "هذه الشركة مؤرشفة: تُقرأ بياناتها ولا تُعدَّل. لإعادة تفعيلها، اتصل بدعم Malica.",
   "refus.dossier.a_son_dirigeant": "لهذا الملف مسيّره مسبقًا.",
+  "refus.avis.adresse": "تعذّرت قراءة عنوان هذا الهاتف. أعيدوا المحاولة.",
+  "refus.avis.session": "تجدّدت جلستكم. أعيدوا فتح ماليكا ثم فعّلوا التنبيهات.",
   "refus.invitation.adresse": "هذا العنوان لا يشبه عنوان بريد إلكتروني.",
   "refus.invitation.deja_membre": "هذا الشخص عضو بالفعل في هذه المؤسسة.",
   "refus.invitation.revocation": "لا تُلغى إلا الدعوة المعلّقة.",
@@ -4239,6 +4242,18 @@ export const ar: DictArabe = {
   "pme.reglages.verrou.oui": "البصمة أو الرمز",
   "pme.reglages.verrou.note":
     "يُقفل Malica Office عند فتحه وبعد دقيقتين في الخلفية. تفتحه بصمتك أو وجهك أو رمز الهاتف.",
+  "pme.avis.reglage": "التنبيهات على هذا الهاتف",
+  "pme.avis.reglage.note":
+    "تنبّهكم ماليكا عندما تنتظركم وثيقة أو إجابة أو موعد. لا يُظهر التنبيه أي مبلغ ولا اسم حريف. ولا يرنّ شيء ليلًا.",
+  "pme.avis.oui": "مفعّلة",
+  "pme.avis.non": "معطّلة",
+  "pme.avis.coupe": "تنبيهات ماليكا معطّلة في إعدادات الهاتف.",
+  "pme.avis.coupe.geste": "فتح إعدادات الهاتف",
+  "pme.avis.carte.titre": "تلقّي التنبيهات على هذا الهاتف",
+  "pme.avis.carte.texte":
+    "أُعيدت إليكم وثيقة، أجابتكم المحاسبة، اقترب موعد: هاتفكم يخبركم. لا يُظهر التنبيه أي مبلغ ولا اسم حريف.",
+  "pme.avis.carte.activer": "تفعيل",
+  "pme.avis.carte.plusTard": "لاحقًا",
   "verrou.titre": "Malica Office مقفل",
   "verrou.detail": "أكّد أنك أنت.",
   "verrou.deverrouiller": "فتح القفل",
@@ -5072,6 +5087,8 @@ export const ar: DictArabe = {
   "common.date": "التاريخ",
   "common.reessayer": "أعد المحاولة",
   "pme.horsLigne.bandeau": "غير متصل — ستُرسل صورك عندما يكون التطبيق مفتوحًا والشبكة متوفرة.",
+  "pme.horsLigne.bandeau.seul":
+    "غير متصل — ستُرسل صورك تلقائيًا عند عودة الشبكة، حتى والتطبيق مغلق.",
   "pme.file.titre": "للإرسال",
   "pme.file.pastille": "{count} وثيقة للإرسال",
   "pme.file.pastille#one": "وثيقة واحدة للإرسال",
@@ -5089,6 +5106,13 @@ export const ar: DictArabe = {
     "{count} وثيقة تنتظر على هذا الجهاز. افتح التطبيق والشبكة متوفرة لإرسالها.",
   "pme.file.attend#other":
     "{count} وثيقة تنتظر على هذا الجهاز. افتح التطبيق والشبكة متوفرة لإرسالها.",
+  "pme.file.attend.seul": "{count} وثيقة تنتظر الشبكة. ستُرسل تلقائيًا، حتى والتطبيق مغلق.",
+  "pme.file.attend.seul#zero": "لا توجد وثائق تنتظر على هذا الجهاز.",
+  "pme.file.attend.seul#one": "وثيقة واحدة تنتظر الشبكة. ستُرسل تلقائيًا، حتى والتطبيق مغلق.",
+  "pme.file.attend.seul#two": "وثيقتان تنتظران الشبكة. ستُرسلان تلقائيًا، حتى والتطبيق مغلق.",
+  "pme.file.attend.seul#few": "{count} وثائق تنتظر الشبكة. ستُرسل تلقائيًا، حتى والتطبيق مغلق.",
+  "pme.file.attend.seul#many": "{count} وثيقة تنتظر الشبكة. ستُرسل تلقائيًا، حتى والتطبيق مغلق.",
+  "pme.file.attend.seul#other": "{count} وثيقة تنتظر الشبكة. ستُرسل تلقائيًا، حتى والتطبيق مغلق.",
   "pme.file.etat.a_envoyer": "في انتظار الشبكة",
   "pme.file.etat.enregistree": "جارٍ الإرسال…",
   "pme.file.etat.deposee": "جارٍ الإرسال…",
@@ -6743,18 +6767,6 @@ export const ar: DictArabe = {
   "pme.capture.menu.vous": "لك",
   "pme.capture.menu.ouvrir": "فتح",
   "pme.capture.galerie": "استيراد صور",
-  "pme.capture.file.attente":
-    "{count} وثيقة تنتظر الشبكة. ستُرسل من تلقاء نفسها: لا حاجة لإعادة الصورة أبدًا.",
-  "pme.capture.file.attente#one":
-    "وثيقة واحدة تنتظر الشبكة. ستُرسل من تلقاء نفسها: لا حاجة لإعادة الصورة أبدًا.",
-  "pme.capture.file.attente#two":
-    "وثيقتان تنتظران الشبكة. ستُرسلان من تلقاء نفسيهما: لا حاجة لإعادة الصورة أبدًا.",
-  "pme.capture.file.attente#few":
-    "{count} وثائق تنتظر الشبكة. ستُرسل من تلقاء نفسها: لا حاجة لإعادة الصورة أبدًا.",
-  "pme.capture.file.attente#many":
-    "{count} وثيقة تنتظر الشبكة. ستُرسل من تلقاء نفسها: لا حاجة لإعادة الصورة أبدًا.",
-  "pme.capture.file.attente#other":
-    "{count} وثيقة تنتظر الشبكة. ستُرسل من تلقاء نفسها: لا حاجة لإعادة الصورة أبدًا.",
   "pme.capture.repondre": "التالي ({count})",
   "pme.capture.continuer": "متابعة",
   "pme.compta.voirPlus": "{count} أخرى",

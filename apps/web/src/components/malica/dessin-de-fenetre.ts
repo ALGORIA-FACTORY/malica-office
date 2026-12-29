@@ -11,6 +11,7 @@ export const BOUTON_PRINCIPAL =
 export const BOUTON_SECOND =
   "min-h-[40px] border border-border px-4 text-[12px] font-semibold hover:border-foreground disabled:opacity-40";
 /** Un choix parmi quelques-uns (langue, apparence, cadence) : un segment, l'actif à l'encre. */
+export const SEGMENTS = "inline-flex flex-wrap overflow-hidden rounded-[8px] border border-border";
 export const SEGMENT = "min-h-[36px] px-4 text-[12.5px]";
 export const SEGMENT_ACTIF = "bg-foreground text-background";
 export const SEGMENT_REPOS = "hover:bg-accent";

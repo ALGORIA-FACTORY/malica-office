@@ -145,6 +145,10 @@ services:
       # Google Cloud lié dans la Play Console. ABSENT, l'application ne demande
       # rien. Aucune clé : l'API s'appelle avec l'identité de la machine.
       PLAY_INTEGRITE_PROJET: ${PLAY_INTEGRITE_PROJET:-}
+      # Les avis sur le téléphone (relances/avis.ts) : l'IDENTIFIANT du projet
+      # Google Cloud où Firebase est ajouté. ABSENT, aucun avis ne part. Aucune
+      # clé : l'API s'appelle avec l'identité de la machine.
+      FIREBASE_PROJET: ${FIREBASE_PROJET:-}
       # Miniatures fabriquees en meme temps, au plus (voir stockage.ts).
       MINIATURES_SIMULTANEES: ${MINIATURES_SIMULTANEES:-2}
       MALICA_VERSION: ${VERSION}

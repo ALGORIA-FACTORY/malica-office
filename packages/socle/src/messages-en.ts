@@ -1732,6 +1732,7 @@ export const en: Dict = {
   "pme.assistant.retire": "A sentence with a figure was removed: its figure had no source.",
   "pme.assistant.sources": "Sources",
   "pme.assistant.joindre": "Attach a photo or a PDF",
+  "pme.assistant.jointe.echec": "“{nom}” was not attached.",
   "pme.assistant.jointe.envoi": "Uploading the document…",
   "pme.assistant.jointe.lecture": "Malica is reading the document…",
   "pme.assistant.jointe.prete": "Attached document",
@@ -3307,6 +3308,8 @@ export const en: Dict = {
   "refus.societe.archivee":
     "This company is archived: its data can be read but no longer changed. To reactivate it, contact Malica support.",
   "refus.dossier.a_son_dirigeant": "This file already has its manager.",
+  "refus.avis.adresse": "This phone's address cannot be read. Try again.",
+  "refus.avis.session": "Your session was renewed. Reopen Malica, then turn alerts on.",
   "refus.invitation.adresse": "This does not look like an e-mail address.",
   "refus.invitation.deja_membre": "This person is already a member of this organisation.",
   "refus.invitation.revocation": "Only a pending invitation can be revoked.",
@@ -4143,6 +4146,18 @@ export const en: Dict = {
   "pme.reglages.verrou.oui": "Fingerprint or PIN",
   "pme.reglages.verrou.note":
     "Malica Office locks when it opens and after two minutes in the background. Your fingerprint, face or phone PIN opens it again.",
+  "pme.avis.reglage": "Alerts on this phone",
+  "pme.avis.reglage.note":
+    "Malica tells you when a document, a reply or a deadline is waiting for you. The alert shows no amount and no client name. Nothing sounds at night.",
+  "pme.avis.oui": "On",
+  "pme.avis.non": "Off",
+  "pme.avis.coupe": "Malica alerts are turned off in the phone settings.",
+  "pme.avis.coupe.geste": "Open the phone settings",
+  "pme.avis.carte.titre": "Get alerts on this phone",
+  "pme.avis.carte.texte":
+    "A document is returned to you, your accountant replies, a deadline is near: your phone tells you. The alert shows no amount and no client name.",
+  "pme.avis.carte.activer": "Turn on",
+  "pme.avis.carte.plusTard": "Later",
   "verrou.titre": "Malica Office is locked",
   "verrou.detail": "Confirm it's you.",
   "verrou.deverrouiller": "Unlock",
@@ -4914,6 +4929,8 @@ export const en: Dict = {
   "common.date": "Date",
   "common.reessayer": "Try again",
   "pme.horsLigne.bandeau": "Offline — your photos will be sent when the app is open and connected.",
+  "pme.horsLigne.bandeau.seul":
+    "Offline — your photos will be sent once you are back online, even with the app closed.",
   "pme.file.titre": "To send",
   "pme.file.pastille": "{count} to send",
   "pme.file.pastille#one": "{count} item to send",
@@ -4924,6 +4941,12 @@ export const en: Dict = {
     "{count} item is waiting on this device. Open the app with a connection to send it.",
   "pme.file.attend#other":
     "{count} items are waiting on this device. Open the app with a connection to send them.",
+  "pme.file.attend.seul":
+    "{count} items are waiting for a connection. They will be sent on their own, even with the app closed.",
+  "pme.file.attend.seul#one":
+    "{count} item is waiting for a connection. It will be sent on its own, even with the app closed.",
+  "pme.file.attend.seul#other":
+    "{count} items are waiting for a connection. They will be sent on their own, even with the app closed.",
   "pme.file.etat.a_envoyer": "Waiting for the network",
   "pme.file.etat.enregistree": "Sending…",
   "pme.file.etat.deposee": "Sending…",
@@ -6543,12 +6566,6 @@ export const en: Dict = {
   "pme.capture.menu.vous": "For you",
   "pme.capture.menu.ouvrir": "Open",
   "pme.capture.galerie": "Import images",
-  "pme.capture.file.attente":
-    "{count} documents are waiting for the network. They will go on their own: the photo never has to be taken again.",
-  "pme.capture.file.attente#one":
-    "{count} document is waiting for the network. It will go on its own: the photo never has to be taken again.",
-  "pme.capture.file.attente#other":
-    "{count} documents are waiting for the network. They will go on their own: the photo never has to be taken again.",
   "pme.capture.repondre": "Next ({count})",
   "pme.capture.continuer": "Continue",
   "pme.compta.voirPlus": "{count} more",

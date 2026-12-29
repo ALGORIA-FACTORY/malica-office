@@ -25,13 +25,13 @@ const Saisie = z.object({
    * ne s'en remet pas à cela pour autant : il borne comme pour le reste.
    */
   origine: z.enum(["personne", "plantage"]).default("personne"),
-  tenantId: z.string().uuid().nullish(),
+  tenantId: z.string().guid().nullish(),
   versionClient: z.string().min(1).max(120),
   appareil: z.string().max(300).nullish(),
   ou: z.string().max(200).nullish(),
   message: z.string().trim().min(1).max(2000),
   pile: z.string().max(4000).nullish(),
-  pieceId: z.string().uuid().nullish(),
+  pieceId: z.string().guid().nullish(),
 });
 
 export const signalements = {

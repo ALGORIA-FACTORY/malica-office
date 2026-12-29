@@ -351,3 +351,26 @@ export function estADeclencher(e: ElementDeFile, maintenant: number): boolean {
   if (!partiraSeul(e)) return false;
   return e.prochainEssaiLe === null || Date.parse(e.prochainEssaiLe) <= maintenant;
 }
+
+/** Où l'appareil en est d'un élément, l'application fermée. */
+export interface Avance {
+  etat: "enregistree" | "deposee" | "lecture_demandee";
+  pieceId: string;
+}
+
+const ORDRE: readonly EtatElement[] = ["a_envoyer", "enregistree", "deposee", "lecture_demandee"];
+
+/** L'élément, avancé jusqu'où l'appareil l'a mené. Une avance en retard ne le fait pas reculer. */
+export function avancePar(e: ElementDeFile, avance: Avance | null): ElementDeFile {
+  if (!avance?.pieceId || estAbandonne(e) || e.etat === "echec_definitif") return e;
+  if (ORDRE.indexOf(avance.etat) <= ORDRE.indexOf(e.etat)) return e;
+  return {
+    ...e,
+    etat: avance.etat,
+    pieceId: avance.pieceId,
+    octetsDeposes: avance.etat !== "enregistree" || e.octetsDeposes === true,
+    tentatives: 0,
+    prochainEssaiLe: null,
+    derniereErreur: null,
+  };
+}

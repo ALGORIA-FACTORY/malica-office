@@ -410,7 +410,7 @@ const SaisieReglements = z.object({
   etat: z.enum(["a_regler", "en_retard", "reglees", "toutes"]).optional(),
   tiers: Mot.optional(),
   mois: Mois.optional(),
-  piece_id: z.string().uuid().optional(),
+  piece_id: z.string().guid().optional(),
   limite: z.number().int().min(1).max(20).optional(),
 });
 

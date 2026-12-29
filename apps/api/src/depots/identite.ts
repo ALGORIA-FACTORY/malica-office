@@ -7,6 +7,7 @@
  * en une requête au lieu de deux, et l'appartenance n'a pas à transiter.
  */
 
+import { empreinteDe } from "../auth.ts";
 import type {
   InvitationParLien,
   LettreAuConfrere,
@@ -1029,6 +1030,20 @@ export const identite = {
       [a.cadence, a.push, a.email, a.silenceDe, a.silenceA, a.fuseau],
     );
     return rows[0]!.r;
+  },
+
+  /** Ce téléphone reçoit les avis tant que dure la session de ce jeton long. */
+  async inscrireMonAppareil(db: Requete, adresse: string, jetonLong: string): Promise<void> {
+    await db.query(`select public.mon_appareil_inscrire($1, $2)`, [
+      adresse,
+      // Le jeton long ne descend jamais en base : son empreinte seule.
+      empreinteDe(jetonLong),
+    ]);
+  },
+
+  /** Ce téléphone se tait. */
+  async retirerMonAppareil(db: Requete, adresse: string): Promise<void> {
+    await db.query(`select public.mon_appareil_retirer($1)`, [adresse]);
   },
 
   async ecrireMonProfil(db: Requete, prenom: string | null, nom: string | null) {

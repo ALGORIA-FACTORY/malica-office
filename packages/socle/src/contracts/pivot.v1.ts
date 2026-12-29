@@ -57,7 +57,7 @@ export type JournalLineV1 = z.infer<typeof JournalLineV1>;
 
 export const PivotV1 = z.object({
   contract: z.literal(CONTRACT_VERSION),
-  source_item_id: z.string().uuid().nullable(),
+  source_item_id: z.string().guid().nullable(),
   entry_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   period: z.string().regex(/^\d{4}-\d{2}$/),
   currency: z.string().length(3),
