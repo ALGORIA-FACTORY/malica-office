@@ -40,7 +40,10 @@ describe("le compte de résultat compte la dotation constatée", { skip: !BASE_C
   before(async () => {
     s = await monterUneSociete(`pnl-${Date.now()}`);
     await saisirLaClotureDEssai(s.admin, s.pme, s.gens.amel.id, "12-31");
-    const { rows } = await s.admin.query<{ jour: string }>(`select current_date::text as jour`);
+    const { rows } = await s.admin.query<{ jour: string }>(
+      `select public.jour_du_dossier($1)::text as jour`,
+      [s.pme],
+    );
     jour = rows[0]!.jour;
     annee = Number(jour.slice(0, 4));
   });
