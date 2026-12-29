@@ -3567,7 +3567,7 @@ export const en: Dict = {
   "refus.pv.reception_datee": "A receipt is a dated fact: it cannot be rewritten.",
   "refus.pv.sans_client": "These minutes are not linked to any client: nothing to send.",
   "refus.pv.mandat_inactif":
-    "The mandate with this client is not active: the minutes cannot be sent to them.",
+    "The mandate with this client is not active: these minutes can no longer be changed or sent.",
   "refus.pv.sans_texte": "These minutes have no text yet: write them before sending.",
   "refus.fabrique.issue_sans_prise":
     "Attempt {tentative} of job {travail} was never taken: it has no outcome.",

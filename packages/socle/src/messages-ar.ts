@@ -3738,7 +3738,7 @@ export const ar: DictArabe = {
   "refus.pv.geste_d_envoi": "يُرسل المحضر بإجراء الإرسال، لا بمجرّد تحديث.",
   "refus.pv.reception_datee": "الاستلام واقعة مؤرَّخة: لا يُعاد تحريره.",
   "refus.pv.sans_client": "هذا المحضر غير مرتبط بأي حريف: لا شيء للإرسال.",
-  "refus.pv.mandat_inactif": "التكليف مع هذا الحريف غير ساري: لا يمكن إرسال المحضر إليه.",
+  "refus.pv.mandat_inactif": "التكليف مع هذا الحريف غير ساري: لا يمكن تعديل هذا المحضر ولا إرساله.",
   "refus.pv.sans_texte": "لا نصّ لهذا المحضر بعدُ: حرّره قبل إرساله.",
   "refus.fabrique.issue_sans_prise":
     "المحاولة {tentative} من المهمة {travail} لم تُؤخذ قطّ: لا نتيجة لها.",

@@ -3674,7 +3674,7 @@ export const fr = {
   "refus.pv.reception_datee": "Une réception est un fait daté : elle ne se réécrit pas.",
   "refus.pv.sans_client": "Ce procès-verbal n’est rattaché à aucun client : rien à envoyer.",
   "refus.pv.mandat_inactif":
-    "Le mandat avec ce client n’est pas actif : le procès-verbal ne peut pas lui être envoyé.",
+    "Le mandat avec ce client n’est pas actif : ce procès-verbal ne se modifie plus et ne s’envoie pas.",
   "refus.pv.sans_texte":
     "Ce procès-verbal n’a pas encore de texte : rédigez-le avant de l’envoyer.",
   "refus.fabrique.issue_sans_prise":
