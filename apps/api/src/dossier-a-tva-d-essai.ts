@@ -12,6 +12,7 @@ import { creerCompte, type Utilisateur } from "./auth.ts";
 import { fermerLePool, sousIdentite, sousIdentiteDuServeur } from "./db.ts";
 import { identite } from "./depots/identite.ts";
 import { matriculeDEssai } from "./matricule-d-essai.ts";
+import { sceller } from "./notes-d-honoraires-d-essai.ts";
 import { executerRpc } from "./rpc.ts";
 import { lecture as lectureDEssai, moisDEssai } from "./scan/lecture-d-essai.ts";
 
@@ -74,6 +75,20 @@ export async function ouvrirLesDossiersATva(sujet: string) {
     await sousIdentite(expert.id, (db) => identite.proposerMandat(db, cabinet, mf));
     const [propose] = await sousIdentite(dirigeant.id, (db) => identite.mandatsProposes(db, pme));
     await sousIdentite(dirigeant.id, (db) => identite.repondreAuMandat(db, propose!.id, true));
+
+    /** Un document que la comptabilité dépose pour en saisir l'écriture, avec son fichier. */
+    const justificatif = async (type: string) => {
+      const { pieceId } = (await rpc(expert, "collab.deposerDocument", {
+        clientId: pme,
+        type,
+        visible: true,
+        idempotencyKey: randomUUID(),
+        echeanceId: null,
+        aSaisir: true,
+      })) as { pieceId: string };
+      await sousIdentite(expert.id, (db) => sceller(db, pieceId));
+      return pieceId;
+    };
 
     type Lecture = ReturnType<typeof lectureDEssai>;
     /** La lecture posée sous l'identité du dirigeant, jugée, puis partagée avec la comptabilité. */
@@ -291,6 +306,7 @@ export async function ouvrirLesDossiersATva(sujet: string) {
       dirigeant,
       expert,
       piece,
+      justificatif,
       lue,
       proposition,
       regler,

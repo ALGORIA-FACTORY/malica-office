@@ -57,18 +57,6 @@ describe("la TVA du mois ne perd aucune écriture", { skip: !BASE_CONFIGUREE }, 
       rpc(s.expert, "office.tvaADeclarer", s.pme, MOIS) as Promise<TvaADeclarer>;
     const prendre = (id: string) =>
       rpc(s.expert, "office.prendreDansLaDeclaration", id, MOIS) as Promise<void>;
-    /** Un justificatif que la comptabilité dépose pour en saisir l'écriture : Malica ne le lit pas. */
-    const justificatif = async (type: string) =>
-      (
-        (await rpc(s.expert, "collab.deposerDocument", {
-          clientId: s.pme,
-          type,
-          visible: true,
-          idempotencyKey: randomUUID(),
-          echeanceId: null,
-          aSaisir: true,
-        })) as { pieceId: string }
-      ).pieceId;
     /** Une vente dont la lecture n'a trouvé ni montant, ni date, ni client. */
     const malLue = async () => {
       const { id } = (await rpc(s.dirigeant, "capture.enregistrer", {
@@ -124,7 +112,7 @@ describe("la TVA du mois ne perd aucune écriture", { skip: !BASE_CONFIGUREE }, 
           [s.pme, compte["facture_vente.tva"], MOIS],
         )
       ).rows[0]!.t;
-    return { ...s, aDeclarer, prendre, justificatif, malLue, saisir, collecteeAuJournal };
+    return { ...s, aDeclarer, prendre, malLue, saisir, collecteeAuJournal };
   };
 
   const VENTE = ["1000.000", "190.000", "1190.000"] as const;

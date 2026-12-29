@@ -7,7 +7,6 @@
  *     --test src/la-tva-non-deductible-a-son-code.test.ts
  */
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 
 import type {
@@ -50,17 +49,6 @@ describe("la TVA non déductible a son code", { skip: !BASE_CONFIGUREE }, () => 
   const monter = async () => {
     const s = await essais.monter();
     const { rpc, packId, admin } = essais;
-    const deposer = async (type: string) =>
-      (
-        (await rpc(s.expert, "collab.deposerDocument", {
-          clientId: s.pme,
-          type,
-          visible: true,
-          idempotencyKey: randomUUID(),
-          echeanceId: null,
-          aSaisir: true,
-        })) as { pieceId: string }
-      ).pieceId;
     type Ligne = [
       compte: string,
       debit: string,
@@ -85,7 +73,7 @@ describe("la TVA non déductible a son code", { skip: !BASE_CONFIGUREE }, () => 
         typeDeDocument: type,
       }) as Promise<string>;
     const inscrire = async (montants: Ligne[], type = "facture_achat") => {
-      const id = await deposer(type);
+      const id = await s.justificatif(type);
       await saisir(id, montants, type);
       await rpc(s.expert, "office.prendreDansLaDeclaration", id, MOIS).catch(() => undefined);
       return id;
@@ -120,7 +108,7 @@ describe("la TVA non déductible a son code", { skip: !BASE_CONFIGUREE }, () => 
          values ($1, $2, $3, 'saisie', date '2020-01-01', $4)`,
         [s.pme, regime, prorata, s.dirigeant.id],
       );
-    return { ...s, deposer, saisir, inscrire, declaration, proposer, fiche };
+    return { ...s, saisir, inscrire, declaration, proposer, fiche };
   };
   const lignesDe = (r: Extract<PropositionDePiece, { ok: true }>) =>
     r.proposition.lignes.map((l) => [
@@ -131,7 +119,7 @@ describe("la TVA non déductible a son code", { skip: !BASE_CONFIGUREE }, () => 
 
   it("un ticket de carburant : toute la dépense au coût, rien à déduire, son montant à compléter", async () => {
     const s = await monter();
-    const id = await s.deposer("ticket_caisse");
+    const id = await s.justificatif("ticket_caisse");
     const ticket = (code?: string, motif?: string) =>
       s.saisir(
         id,
@@ -175,7 +163,7 @@ describe("la TVA non déductible a son code", { skip: !BASE_CONFIGUREE }, () => 
 
   it("ces codes sont ceux d'un achat, jamais d'une vente ni d'une ligne de TVA", async () => {
     const s = await monter();
-    const vente = await s.deposer("facture_vente");
+    const vente = await s.justificatif("facture_vente");
     for (const [code, motif] of [["SANSTVA"], ["TVAND", "HORS_EXPLOITATION"]] as const)
       await assert.rejects(
         s.saisir(
@@ -189,7 +177,7 @@ describe("la TVA non déductible a son code", { skip: !BASE_CONFIGUREE }, () => 
         ),
         /refus\.ecriture\.taxe_sens/,
       );
-    const achat = await s.deposer("facture_achat");
+    const achat = await s.justificatif("facture_achat");
     await assert.rejects(
       s.saisir(
         achat,
@@ -207,7 +195,7 @@ describe("la TVA non déductible a son code", { skip: !BASE_CONFIGUREE }, () => 
   it("un dossier non assujetti ne récupère rien : aucun code ne lui est demandé", async () => {
     const s = await monter();
     await s.fiche("non_assujetti", null);
-    const id = await s.deposer("facture_achat");
+    const id = await s.justificatif("facture_achat");
     await s.saisir(
       id,
       [
