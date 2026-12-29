@@ -61,5 +61,13 @@ export function texteDeLEchecAuth(
       return t("auth.reset.expired");
     case "trop_d_essais":
       return messageTropDEssais(err.attenteSecondes, t, locale);
+    case "compte_ralenti":
+      return err.attenteSecondes
+        ? t("refus.connexion.trop_d_essais", {
+            duree: attenteLisible(err.attenteSecondes, locale),
+          })
+        : t("auth.error.tooMany.sansDelai");
+    case "reinitialisation_requise":
+      return t("refus.connexion.reinitialiser");
   }
 }
