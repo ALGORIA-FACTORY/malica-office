@@ -100,9 +100,12 @@ import {
   chiffresDe,
   chiffresDeLaSource,
   extraitQuiProuve,
+  nombresEnLettres,
   GardeDesChiffres,
   type CitationRecue,
+  type PhraseAReprendre,
   type SourceConnue,
+  type VersionDeLaReponse,
 } from "./garde.ts";
 import { clientsDuFil } from "./clients-du-fil.ts";
 import { lisibleParLaPersonne } from "./outils-commun.ts";
@@ -227,6 +230,29 @@ const DEMANDE_DE_CONCLUSION =
 /** Ce qu'on dit au modèle dont la réponse, suivie d'un outil, n'a pas été montrée. */
 const REPONSE_NON_RECUE =
   "La personne n'a reçu aucun texte : ce qui précède un outil ne lui est pas montré. Écris maintenant ta réponse entière, dans la langue de sa question, sans outil et sans parler de ce message ni d'une réponse précédente.";
+
+/**
+ * Ce qu'on dit au modèle dont des phrases n'ont pas pu être montrées. Il les croyait lues : la réponse
+ * arrivait sans sa conclusion, et la phrase suivante renvoyait à un montant que personne n'avait vu.
+ */
+const demandeDeReprise = (phrases: readonly PhraseAReprendre[]): string =>
+  [
+    "Ta réponse n'a pas été montrée telle quelle à la personne. Ces phrases posent problème :",
+    ...phrases.map((p) =>
+      p.mot
+        ? `- « ${p.phrase} » : le mot « ${p.mot} » mélange deux écritures et ne se lit pas.`
+        : `- « ${p.phrase} » : retirée, aucune source ne porte ${p.chiffres.join(", ")}.`,
+    ),
+    "Un chiffre qui résulte d'un calcul passe par l'outil de calcul, avec les nombres de tes sources, même si le résultat est zéro ; un chiffre écrit dans un texte se reprend tel que le texte l'écrit. Un chiffre que tu ne peux pas établir ainsi ne s'écrit pas : dis ce qui manque pour l'établir.",
+    "Récris ensuite ta réponse entière, conclusion en premier, dans la langue de la question, sans parler de ce message ni d'une réponse précédente.",
+  ].join("\n");
+
+/** Une première réponse mise de côté : son texte gardé, sa conclusion, et le tour qui l'a écrite. */
+interface PremiereReponse {
+  version: VersionDeLaReponse;
+  conclusion: ConclusionDeLaReponse | null;
+  tour: BlocBrut[] | null;
+}
 
 const SANS_CONCLUSION: ConclusionDeLaReponse = {
   conseil: true,
@@ -666,8 +692,11 @@ async function converser(
     texteMontre = true;
     emettre({ type: "texte", texte: t });
   };
+  // La première réponse, tant que le modèle en écrit une meilleure : la seconde ne s'affiche pas à
+  // la suite de la première, la fin remplace l'une par l'autre.
+  let premiere: PremiereReponse | null = null;
   const envoyerTexte = (t: string) => {
-    if (!enAttente) montrer(t);
+    if (!enAttente && premiere === null) montrer(t);
   };
   const etape = (nom: string, etat: "debut" | "fin") => {
     const etiquette = etapeDeLOutil(nom, q.locale);
@@ -688,6 +717,9 @@ async function converser(
       new Set([
         ...chiffresDe(q.question),
         ...dejaDit.flatMap(chiffresDe),
+        ...[q.question, ...deLaPersonne].flatMap((t) =>
+          nombresEnLettres(t, configuration.nombresEnLettres),
+        ),
         ...garde.toutesLesSources().flatMap(chiffresDeLaSource),
       ]),
     // Le périmètre élargi : seulement si la personne le regarde, et sur SES sociétés.
@@ -750,10 +782,14 @@ async function converser(
     { role: "user", content: `${q.question}${jointes}` },
   ];
 
-  // Ce que Malica a déjà dit dans ce fil, garde passée, peut se redire et se
-  // recalculer — sauf ce qu'elle n'avait pas vérifié : une réponse nourrie par
-  // internet ou donnée de mémoire ne devient pas une source au tour suivant.
-  const dejaDit = historique.filter(estUneReponseVerifiee).map((m) => m.contenu);
+  // Ce que la personne a écrit plus haut dans ce fil, et ce que Malica y a déjà dit, garde passée,
+  // peut se redire et se recalculer — sauf ce que Malica n'avait pas vérifié : une réponse nourrie
+  // par internet ou donnée de mémoire ne devient pas une source au tour suivant.
+  const deLaPersonne = historique.filter((m) => m.role === "user").map((m) => m.contenu);
+  const dejaDit = [
+    ...deLaPersonne,
+    ...historique.filter(estUneReponseVerifiee).map((m) => m.contenu),
+  ];
   garde.admettreDuFil(dejaDit);
   const outilsAppeles: string[] = [];
   const appelsFaits = new Set<string>();
@@ -775,6 +811,19 @@ async function converser(
   let dernierTour: Parameters<typeof tourARenvoyer>[0] | null = null;
   // Les annonces d'outil que l'écran n'a pas vues (mesure).
   let annoncesTues = 0;
+
+  /**
+   * UNE PHRASE PERDUE SE DIT AU MODÈLE, UNE FOIS. Il lui reste au moins un tour pour récrire ; ce qu'il
+   * a lu ne se relit pas. Sans phrase perdue, aucun appel de plus.
+   */
+  const reprendre = (tour: number, ecrit: BlocBrut[] | null): string | null => {
+    const phrases = garde.aReprendre();
+    if (premiere !== null || phrases.length === 0 || tour >= reglage.iterations_max - 1)
+      return null;
+    premiere = { version: garde.mettreDeCote(), conclusion, tour: ecrit };
+    conclusion = null;
+    return demandeDeReprise(phrases);
+  };
 
   for (let tour = 0; tour < reglage.iterations_max; tour += 1) {
     iterations = tour + 1;
@@ -825,11 +874,7 @@ async function converser(
       if (tenue.close) fermer();
     };
     const fermer = (): void => {
-      const j = garde.fermerBloc();
-      envoyerTexte(j.aEmettre);
-      // Le nombre seulement : la phrase retirée porte le chiffre sans source.
-      if (!enAttente && j.retirees.length > 0)
-        emettre({ type: "retire", nombre: j.retirees.length });
+      envoyerTexte(garde.fermerBloc().aEmettre);
     };
     const texteDuModele = (t: string): void => {
       if (!preambule) {
@@ -958,6 +1003,12 @@ async function converser(
         m.stopReason === "end_turn" &&
         renvoi.some((b) => b.type === "text") &&
         renvoi.every((b) => b.type === "text" || estUneReflexion(b));
+      const demande = propre ? reprendre(tour, m.content) : null;
+      if (demande !== null) {
+        messages.push({ role: "assistant", content: renvoi });
+        messages.push({ role: "user", content: [{ type: "text", text: demande }] });
+        continue;
+      }
       dernierTour = propre ? m.content : null;
       break;
     }
@@ -1103,6 +1154,20 @@ async function converser(
       }
     }
     if (appels.every((a) => a.name === CONCLURE_REPONSE.name)) {
+      const demande = reprendre(tour, null);
+      if (demande !== null) {
+        messages.push({ role: "assistant", content: tourARenvoyer(m.content) });
+        messages.push({
+          role: "user",
+          content: appels.map((a) => ({
+            type: "tool_result",
+            tool_use_id: a.id,
+            content: demande,
+            is_error: true,
+          })),
+        });
+        continue;
+      }
       const reponseEcrite = garde.texteEmis().trim() !== "";
       // La conclusion seule, et lisible : la réponse est finie, rien à renvoyer.
       if (!conclusionIllisible && (reponseEcrite || !conclutApres())) break;
@@ -1142,6 +1207,29 @@ async function converser(
     // langue de la réponse se perdait. La consigne d'opérateur le redit ici.
     if (rappelDeLangue) messages.push({ role: "system", content: rappelDeLangue });
   }
+
+  /*
+   * LA MEILLEURE DES DEUX. La réponse récrite l'emporte si elle est arrivée au bout et a perdu moins
+   * de phrases que la première ; sinon la première, amputée mais vraie, reste celle qui se lit.
+   */
+  const mise = premiere as PremiereReponse | null;
+  if (mise !== null) {
+    const recrite =
+      garde.texteEmis() !== "" &&
+      interrompue === null &&
+      !coupee &&
+      garde.aReprendre().length < mise.version.aReprendre.length;
+    if (!recrite) {
+      garde.rendre(mise.version);
+      conclusion = mise.conclusion;
+      interrompue = null;
+      coupee = false;
+      dernierTour = mise.tour;
+    } else if (!enAttente && !texteMontre) montrer(garde.texteEmis());
+  }
+  if (!enAttente && garde.retirees().length > 0)
+    // Le nombre seulement : la phrase retirée porte le chiffre sans source.
+    emettre({ type: "retire", nombre: garde.retirees().length });
 
   /*
    * LA CONCLUSION DEMANDÉE. Mesuré le 11 novembre 2026 sur le vrai modèle : cinq
@@ -1386,6 +1474,8 @@ async function converser(
     ? []
     : sourcesCitees
         .filter((s) => !s.cle.startsWith("malica:proposition:"))
+        // Une source qui ne contient que des consignes au modèle n'a rien à montrer à la personne.
+        .filter((s) => s.texte === "" || lisibleParLaPersonne(s.texte).trim() !== "")
         .map((s) => versSourceAffichee(s, dite));
   const propositionsAffichees = retenue ? [] : propositions;
   const blocsAffiches = retenue ? [] : blocs;
