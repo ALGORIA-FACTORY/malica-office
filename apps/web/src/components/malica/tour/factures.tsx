@@ -18,6 +18,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useNomDeLaPeriode } from "@/hooks/use-nom-de-la-piece";
 import { useTelechargerLaFacture } from "@/hooks/use-telecharger-la-facture";
@@ -39,13 +40,17 @@ import {
   SECONDAIRE,
   TEXTE,
   TITRE,
+  OU,
   useRetour,
   montantTape,
 } from "./commun";
 
-const VIDE: SaisieDesFactures = {
+/** La saisie en cours : le nombre de chiffres du numéro manque tant que personne ne l'a donné. */
+type SaisieEnCours = Omit<SaisieDesFactures, "chiffres"> & { chiffres: number | null };
+
+const VIDE: SaisieEnCours = {
   serie: "",
-  chiffres: 6,
+  chiffres: null,
   adresse: null,
   rne: null,
   site_web: null,
@@ -80,7 +85,7 @@ const texte = (v: string | number | null): string => (v === null ? "" : String(v
 const ouNul = (v: string): string | null => (v.trim() === "" ? null : v);
 
 /** L'en-tête lu, revu par la saisie : ce que l'aperçu imprime. */
-function enteteRevu(e: EnteteDeFacture, s: SaisieDesFactures): EnteteDeFacture {
+function enteteRevu(e: EnteteDeFacture, s: SaisieEnCours): EnteteDeFacture {
   return {
     ...e,
     emetteur: e.emetteur
@@ -119,7 +124,7 @@ export function ReglerLesFactures() {
     queryKey: ["tour-factures-emises"],
     queryFn: () => office().tour.facturesEmises(),
   });
-  const [saisie, setSaisie] = useState<SaisieDesFactures>(VIDE);
+  const [saisie, setSaisie] = useState<SaisieEnCours>(VIDE);
   const [depuis, setDepuis] = useState(new Date().toISOString().slice(0, 10));
   const [motif, setMotif] = useState("");
   const { telecharger, erreur } = useTelechargerLaFacture();
@@ -131,12 +136,13 @@ export function ReglerLesFactures() {
     setSaisie(
       Object.fromEntries(
         (Object.keys(VIDE) as (keyof SaisieDesFactures)[]).map((k) => [k, v[k]]),
-      ) as unknown as SaisieDesFactures,
+      ) as unknown as SaisieEnCours,
     );
   }, [reglage.data]);
 
   const regler = useGesteUnique({
-    mutationFn: () => office().tour.reglerFactures(saisie, depuis, motif.trim()),
+    mutationFn: (choisie: SaisieDesFactures) =>
+      office().tour.reglerFactures(choisie, depuis, motif.trim()),
     onSuccess: async () => {
       setRetour(t("tour.fait"));
       setMotif("");
@@ -148,17 +154,18 @@ export function ReglerLesFactures() {
   const poser = (cle: keyof SaisieDesFactures, valeur: string) =>
     setSaisie((s) => ({
       ...s,
-      [cle]: cle === "chiffres" ? Number(valeur) : cle === "serie" ? valeur : ouNul(valeur),
+      [cle]: cle === "serie" ? valeur : ouNul(valeur),
     }));
+  const { chiffres } = saisie;
   const date = (iso: string) =>
     new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(
       new Date(`${iso}T00:00:00Z`),
     );
   const v = reglage.data?.en_vigueur ?? null;
-  const exemple = `${saisie.serie.trim().toUpperCase()}-${depuis.slice(0, 4)}-${"1".padStart(
-    Math.max(1, saisie.chiffres),
-    "0",
-  )}`;
+  const exemple =
+    chiffres === null
+      ? null
+      : `${saisie.serie.trim().toUpperCase()}-${depuis.slice(0, 4)}-${"1".padStart(chiffres, "0")}`;
   const derniere = emises.data?.[0] ?? null;
 
   const ligne = (cle: keyof SaisieDesFactures, libelle: MessageKey) => (
@@ -178,6 +185,7 @@ export function ReglerLesFactures() {
     <div className={CARTE}>
       <h2 className={TITRE}>{t("tour.factures")}</h2>
       <p className={TEXTE}>{t("tour.factures.aide")}</p>
+      <LectureEnEchec lectures={[reglage, emises]} ou={`${OU}/factures`} />
       {v ? (
         <p className={TEXTE}>
           {t("tour.factures.en_vigueur", { date: date(v.valide_des), serie: v.serie })}
@@ -198,15 +206,23 @@ export function ReglerLesFactures() {
             type="number"
             min={4}
             max={9}
-            value={saisie.chiffres}
-            onChange={(ev) => poser("chiffres", ev.target.value)}
+            value={chiffres ?? ""}
+            onChange={(ev) =>
+              setSaisie((s) => ({
+                ...s,
+                chiffres: ev.target.value === "" ? null : Number(ev.target.value),
+              }))
+            }
             aria-label={t("tour.factures.chiffres")}
             className={CHAMP}
           />
         </label>
-        <p className={TEXTE}>
-          {t("tour.factures.exemple")} <span className="font-mono text-foreground">{exemple}</span>
-        </p>
+        {exemple === null ? null : (
+          <p className={TEXTE}>
+            {t("tour.factures.exemple")}{" "}
+            <span className="font-mono text-foreground">{exemple}</span>
+          </p>
+        )}
 
         <label className={`${TEXTE} flex flex-col gap-1`}>
           {t("tour.factures.adresse")}
@@ -251,8 +267,10 @@ export function ReglerLesFactures() {
           <button
             type="button"
             className={BOUTON}
-            disabled={regler.isPending || motif.trim() === "" || !reglage.isSuccess}
-            onClick={() => regler.mutate()}
+            disabled={
+              regler.isPending || motif.trim() === "" || !reglage.isSuccess || chiffres === null
+            }
+            onClick={() => chiffres !== null && regler.mutate({ ...saisie, chiffres })}
           >
             {t("tour.enregistrer")}
           </button>
@@ -354,6 +372,7 @@ export function LesFacturesEmises() {
     <div className={CARTE}>
       <h2 className={TITRE}>{t("tour.factures.emises")}</h2>
       <p className={TEXTE}>{t("tour.factures.emises.aide")}</p>
+      <LectureEnEchec lectures={[emises]} ou={`${OU}/factures`} />
       {emises.isSuccess && factures.length === 0 ? (
         <p className={TEXTE}>{t("tour.factures.emises.aucune")}</p>
       ) : null}
@@ -557,7 +576,7 @@ export function LesSoldesCrediteurs() {
     <div className={CARTE} data-soldes-crediteurs>
       <h2 className={TITRE}>{t("tour.soldes.titre")}</h2>
       <p className={TEXTE}>{t("tour.soldes.aide")}</p>
-      {soldes.isError ? <p className={ALERTE}>{t("common.error")}</p> : null}
+      <LectureEnEchec lectures={[soldes]} ou={`${OU}/factures`} />
       {soldes.isSuccess && lignes.length === 0 ? (
         <p className={TEXTE}>{t("tour.soldes.aucun")}</p>
       ) : null}
@@ -694,7 +713,7 @@ export function LesRelevesAEncaisser() {
     <div className={CARTE} data-releves>
       <h2 className={TITRE}>{t("tour.releves.titre")}</h2>
       <p className={TEXTE}>{t("tour.releves.aide")}</p>
-      {releves.isError ? <p className={ALERTE}>{t("common.error")}</p> : null}
+      <LectureEnEchec lectures={[releves]} ou={`${OU}/factures`} />
       {releves.isSuccess && lignes.length === 0 ? (
         <p className={TEXTE}>{t("tour.releves.aucun")}</p>
       ) : null}
