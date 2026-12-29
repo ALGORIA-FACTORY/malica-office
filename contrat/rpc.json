@@ -124,16 +124,12 @@
     "transmettreLesPieces"
   ],
   "conseil": [
-    "configurationCitee",
     "contexte",
     "creer",
     "decider",
-    "exigerBudget",
-    "exigerDebit",
     "file",
     "lire",
     "nomsDesCorpus",
-    "relecture",
     "statistiques",
     "veille"
   ],
@@ -175,7 +171,6 @@
   ],
   "fabrique": [
     "codesDuReferentiel",
-    "contexteDeDesignation",
     "decisions",
     "derives",
     "etatDUneVersion",
