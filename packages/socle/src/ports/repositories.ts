@@ -160,9 +160,23 @@ export const DROITS = [
   "cabinet.equipe",
   "cabinet.abonnements",
   "dossier.tenir",
+  "honoraires.mandat",
+  "honoraires.facturer",
+  "honoraires.encaisser",
+  "honoraires.avoir",
 ] as const;
 
 export type Droit = (typeof DROITS)[number];
+
+/**
+ * Un seul de ces droits ouvre les honoraires du cabinet : la page, et la réponse de l'assistant.
+ * Chaque geste demande ensuite le sien, sur les dossiers confiés à la personne.
+ */
+export const DROITS_QUI_OUVRENT_LES_HONORAIRES = [
+  "cabinet.abonnements",
+  "honoraires.facturer",
+  "honoraires.encaisser",
+] as const satisfies readonly Droit[];
 
 /** Les éléments du modèle de lettre au confrère : rien n'est envoyé par Malica. */
 /**
