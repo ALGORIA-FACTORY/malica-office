@@ -204,6 +204,8 @@ describe("une lecture lancée, puis le réseau coupé", () => {
     const serveur = simulerLeServeur({
       ...SAIN,
       "capture.dossier": NON_LUE,
+      // Son fichier est arrivé : elle peut donc se lire.
+      [`GET /pieces/${ID}/contenu`]: {},
       [LANCER]: COUPURE,
       [OU_EN_EST]: ouEnEst(false),
     });

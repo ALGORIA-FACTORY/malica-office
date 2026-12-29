@@ -198,6 +198,8 @@ function PmeMalica() {
     setBrouillon("");
     setVue("fil");
     const pieces = jointe.jointes.map((j) => j.id);
+    // Un fichier qui n'a pas été joint se dit jusqu'à la question suivante.
+    jointe.deposer.reset();
     filerEnBas();
     void conversation.envoyer(texte, pieces).then(({ reponse }) => {
       // Une question qui n'a pas abouti garde ses pièces jointes ; celles d'une réponse sont parties.
