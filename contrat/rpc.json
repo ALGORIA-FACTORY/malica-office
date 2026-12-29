@@ -11,6 +11,7 @@
     "audit",
     "bookLines",
     "corrigerLaLigne",
+    "corrigerLeCompte",
     "createAccount",
     "delettrer",
     "ecritureDeLigne",

@@ -3903,7 +3903,9 @@ export interface BanqueRepository {
     accountCode: string;
   }): Promise<string>;
   lines(tenantId: string, compteId: string): Promise<BankStatementLine[]>;
-  /** Import idempotent : la clé empêche tout doublon de relevé. */
+  /** Changer le compte comptable, tant que rien n'est inscrit depuis ce compte bancaire. */
+  corrigerLeCompte(input: { compteId: string; accountCode: string }): Promise<void>;
+  /** Import idempotent : une opération déjà au compte n'y revient pas. */
   importLines(input: {
     tenantId: string;
     compteId: string;
@@ -3913,7 +3915,6 @@ export interface BanqueRepository {
       label: string;
       montant: string;
       reference: string | null;
-      idempotencyKey: string;
     }>;
   }): Promise<number>;
   /** Lignes comptables du compte bancaire, candidates au lettrage. */
