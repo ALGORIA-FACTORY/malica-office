@@ -195,3 +195,25 @@ describe("envoyer un procès-verbal", () => {
     expect(screen.getByDisplayValue("Relancer la banque")).toBeTruthy();
   });
 });
+
+describe("rédiger un procès-verbal", () => {
+  it("la rédaction interrompue reprend le même, sans en créer un second", async () => {
+    serveur.tombe("malica.redigerLePv");
+    ouvrir();
+    await screen.findByText("Réunion atlas");
+    fireEvent.click(screen.getByRole("button", { name: "Nouveau PV" }));
+    const rediger = () =>
+      fireEvent.click(screen.getByRole("button", { name: /^(Rédiger|Reprendre la rédaction)/ }));
+    rediger();
+    await waitFor(() => expect(serveur.demandes("malica.redigerLePv")).toHaveLength(1));
+    await lEchecSeDit();
+    serveur.repond({ "malica.redigerLePv": { ok: true } });
+    rediger();
+    await waitFor(() => expect(serveur.demandes("malica.redigerLePv")).toHaveLength(2));
+    expect(serveur.demandes("collab.addPv")).toHaveLength(1);
+    const [premier, second] = serveur
+      .demandes("malica.redigerLePv")
+      .map(([envoi]) => (envoi as { pvId: string }).pvId);
+    expect(second).toBe(premier);
+  });
+});

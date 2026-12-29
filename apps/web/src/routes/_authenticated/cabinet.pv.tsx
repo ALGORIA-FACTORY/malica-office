@@ -145,7 +145,10 @@ function CabinetPv() {
         titre: t("cab.pv.titre.defaut", { client }),
         participants: form.presents.trim() || null,
       });
-      const resultat = await office().malica.redigerLePv({ pvId: id, locale });
+      // Le procès-verbal existe : une rédaction interrompue s'y reprend, au lieu d'en créer un second.
+      const resultat = await office()
+        .malica.redigerLePv({ pvId: id, locale })
+        .catch((echec: unknown) => ({ ok: false as const, echec }));
       return { id, resultat };
     },
     onSuccess: async ({ id, resultat }) => {
@@ -155,7 +158,9 @@ function CabinetPv() {
       setNouveau(false);
       await rafraichir();
       setSelection(id);
-      if (!resultat.ok) direLaRaison(resultat.raison);
+      if (resultat.ok) return;
+      if ("echec" in resultat) signaler(resultat.echec);
+      else direLaRaison(resultat.raison);
     },
     onError: signaler,
   });
