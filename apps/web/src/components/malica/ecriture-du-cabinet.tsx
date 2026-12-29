@@ -70,7 +70,7 @@ import { deviseAConfirmer } from "@/lib/devise-de-la-piece";
 import { libelleDuControle } from "@/lib/champ-lisible";
 import { direLeJugement } from "@/lib/dire-le-jugement";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
-import { dateEnChiffres, montant } from "@/lib/lisible";
+import { dateEnChiffres, jourLocal, montant } from "@/lib/lisible";
 import { cn } from "@/lib/utils";
 import { motifsParGeste } from "@/lib/motifs-du-retour";
 import { MOT_CABINET } from "@/lib/statut";
@@ -352,19 +352,21 @@ export function EcritureDuCabinet({
               ? t("refus.ecriture.journal")
               : !saisie.date
                 ? t("cab.ecriture.date.manque")
-                : !saisie.libelle.trim()
-                  ? t("cab.ecriture.libelle.manque")
-                  : typeAEtablir && !type
-                    ? t("refus.inscription.type_inconnu")
-                    : compteAChoisir
-                      ? t(
-                          reserveDeNature?.code === "nature_de_vente"
-                            ? "refus.ecriture.nature_de_vente_a_choisir"
-                            : "refus.ecriture.nature_a_choisir",
-                        )
-                      : controle.defaut
-                        ? t(`refus.ecriture.${controle.defaut}`)
-                        : null;
+                : vivante === null && saisie.date > jourLocal(new Date())
+                  ? t("refus.ecriture.date_a_venir", { date: dateEnChiffres(saisie.date, locale) })
+                  : !saisie.libelle.trim()
+                    ? t("cab.ecriture.libelle.manque")
+                    : typeAEtablir && !type
+                      ? t("refus.inscription.type_inconnu")
+                      : compteAChoisir
+                        ? t(
+                            reserveDeNature?.code === "nature_de_vente"
+                              ? "refus.ecriture.nature_de_vente_a_choisir"
+                              : "refus.ecriture.nature_a_choisir",
+                          )
+                        : controle.defaut
+                          ? t(`refus.ecriture.${controle.defaut}`)
+                          : null;
 
   /*
    * Une saisie encore vierge (une écriture libre qui s'ouvre) : ce qui manque se lit comme un
@@ -1062,6 +1064,7 @@ export function EcritureDuCabinet({
                 {t("cab.ecriture.date")}
                 <input
                   type="date"
+                  max={jourLocal(new Date())}
                   value={saisie.date}
                   onChange={(e) => setSaisie((s) => ({ ...s, date: e.target.value }))}
                   className="num"

@@ -76,6 +76,8 @@ vi.mock("@/verticals/malica-office/composition", () => ({
   }),
 }));
 
+import { jourLocal } from "@/lib/lisible";
+
 import { EcritureDuCabinet } from "../ecriture-du-cabinet";
 
 const PLAN = [
@@ -523,6 +525,26 @@ describe("la pièce côté comptable", () => {
       ],
     });
     expect(api.valider).not.toHaveBeenCalled();
+  });
+
+  it("une date à venir se dit avant l'envoi, et la saisie reste à l'écran", async () => {
+    monter(RIEN);
+    await screen.findByRole("option", { name: "ACH — Journal des achats" });
+    fireEvent.change(screen.getByRole("combobox", { name: /^cab\.ecriture\.journal/ }), {
+      target: { value: "ACH" },
+    });
+    saisir("pme.journal.account", "601", 0);
+    saisir("pme.journal.account", "401", 1);
+    saisir("pme.journal.debit", "10", 0);
+    saisir("pme.journal.credit", "10", 1);
+    const bouton = screen.getByRole("button", { name: "cab.ecriture.saisir" });
+    expect(bouton).toHaveProperty("disabled", false);
+    const date = screen.getByLabelText("cab.ecriture.date") as HTMLInputElement;
+    expect(date.max).toBe(jourLocal(new Date()));
+    fireEvent.change(date, { target: { value: "2062-12-04" } });
+    expect(screen.getByText(/^refus\.ecriture\.date_a_venir .*2062/)).toBeTruthy();
+    expect(bouton).toHaveProperty("disabled", true);
+    expect(screen.getAllByDisplayValue("601")).toHaveLength(1);
   });
 
   it("+ Débit, + Crédit préremplis de l'écart, le compteur, et Équilibrer", () => {
