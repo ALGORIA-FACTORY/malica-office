@@ -243,7 +243,7 @@ function CabinetLayout() {
 
   if (!org && cabinets.isError) {
     return (
-      <SurfaceComptabilite>
+      <SurfaceComptabilite className="cabinet-workspace">
         <main className="w-full px-4 py-8 sm:px-6 lg:px-9 lg:py-12">{listeEnEchec}</main>
       </SurfaceComptabilite>
     );
