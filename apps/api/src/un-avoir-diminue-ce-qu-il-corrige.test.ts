@@ -249,6 +249,17 @@ describe("un avoir diminue ce qu'il corrige", { skip: !BASE_CONFIGUREE }, () => 
     };
   };
 
+  it("les charges du mois : une facture et son avoir total se compensent, avant l'inscription puis après", async () => {
+    const s = await monter();
+    const facture = await s.lue({ numero: "FA-1" });
+    assert.equal(await s.chargesDuMois(), "1000.000", "la facture seule");
+    const avoir = await s.lue({ numero: "AV-1", titre: "FACTURE D'AVOIR", corrige: "FA-1" });
+    const avantInscription = await s.chargesDuMois();
+    await s.valider(facture);
+    await s.valider(avoir);
+    assert.deepEqual([avantInscription, await s.chargesDuMois()], ["0.000", "0.000"]);
+  });
+
   for (const [sens, tiers, entree] of [
     ["facture_achat", "401", true],
     ["facture_vente", "411", false],

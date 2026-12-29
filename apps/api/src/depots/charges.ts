@@ -36,12 +36,26 @@ import { conversionsDesPieces, montantConverti } from "./en-devise-du-dossier.ts
  * l'index du dossier redevient un choix possible.
  */
 const CHARGES_LUES = `with comptent as materialized (
-         select q.id, q.document_kind, q.source
+         select q.id, case when t.signe < 0 then app.cote_de_la_piece(q.id)
+                           else q.document_kind end as document_kind,
+                q.source,
+                -- Un avoir retranche. Celui qui imprime ses montants en négatif le dit déjà.
+                case when app.est_un_avoir(q.id) and x.total is distinct from 'negatif'
+                     then -1 else 1 end as signe
            from pieces_qui_comptent_v q
-          where q.tenant_id = $1 and q.document_kind <> 'facture_vente'
+           join ref.document_types t on t.code = q.document_kind
+           left join lateral (
+             select case when coalesce(z.payload #>> '{totals,ttc}', z.payload #>> '{totals,base_ht}')
+                              like '-%' then 'negatif' end as total
+               from extractions_v z where z.piece_id = q.id
+              order by z.created_at desc limit 1) x on true
+          where q.tenant_id = $1
+            -- Une vente n'est pas une charge ; un avoir ne l'est que du côté des achats, établi.
+            and case when t.signe < 0 then app.cote_de_la_piece(q.id) = 'facture_achat'
+                     else q.document_kind <> 'facture_vente' end
        ),
        lus as (
-         select a.*, q.document_kind as kind,
+         select a.*, q.document_kind as kind, q.signe * a.total_ht as retenu_ht,
                 coalesce(a.document_date,
                          (select v.recue_le from pieces_v v where v.id = q.id)) as jour,
                 -- La devise de la pièce, telle que son jugement l'a décidée
@@ -267,7 +281,7 @@ export const charges = {
       total_ht: string | null;
     }>(
       `${CHARGES_LUES}
-       select a.piece_id, a.devise, a.total_ht::text as total_ht
+       select a.piece_id, a.devise, a.retenu_ht::text as total_ht
          from charges_lues a
         where a.period is null`,
       [tenantId],
@@ -329,7 +343,7 @@ export const charges = {
       `${CHARGES_LUES}
        select * from (
          select a.piece_id, a.ordinal, a.designation, a.quantity, a.unit_price_ht::text,
-                a.unit_price_ttc::text, a.total_ht::text, a.devise, a.famille_code,
+                a.unit_price_ttc::text, a.retenu_ht::text as total_ht, a.devise, a.famille_code,
                 a.famille_source,
                 a.nature_libre, a.period,
                 a.document_date, a.citation_field, a.citation_quantity,
@@ -355,12 +369,12 @@ export const charges = {
           * UNE PIÈCE LUE SANS ARTICLES COMPTE QUAND MÊME (pilote, 22 novembre 2026) :
           * « Vos charges » disait 0,000 en septembre au-dessus d'une facture d'achat
           * de 150,000 HT, faute de lignes lues une par une. Son HT entre au total, dans
-          * la famille de repli du pack — « à classer » —, signé selon son type (un avoir
-          * retranche, ref.document_types.signe), au HT corrigé s'il l'a été.
+          * la famille de repli du pack — « à classer » —, signé comme les
+          * autres (un avoir retranche), au HT corrigé s'il l'a été.
           */
          select q.id, 0::smallint, coalesce(app.emetteur_dit(q.id), x.payload ->> 'issuer', ''),
                 null::numeric, null::text, null::text,
-                (t.signe * coalesce(ht.valeur, x.payload #>> '{totals,base_ht}')::numeric)::text,
+                (q.signe * coalesce(ht.valeur, x.payload #>> '{totals,base_ht}')::numeric)::text,
                 coalesce((select y.normalisation ->> 'devise' from capture.analyses y
                            where y.piece_id = q.id order by y.created_at desc limit 1),
                          x.payload ->> 'currency'),
@@ -374,7 +388,6 @@ export const charges = {
                 'totals.base_ht', null, null, null, 'totals.base_ht', 'lecture'
            from comptent q
            join pieces_v v on v.id = q.id
-           join ref.document_types t on t.code = q.document_kind
            join lateral (select z.payload from extractions_v z where z.piece_id = q.id
                           order by z.created_at desc limit 1) x on true
            left join lateral (select d.valeur from precisions_v d
