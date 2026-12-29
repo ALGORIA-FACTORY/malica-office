@@ -334,12 +334,20 @@ export function attendSonCompte(e: ElementDeFile): boolean {
   return !e.compteId && e.vis === "personnel" && !estAbandonne(e);
 }
 
+/**
+ * Vrai si l'élément partira de lui-même, l'application ouverte avec du réseau :
+ * ni abandonné, ni refusé, ni en attente du compte qui l'a pris.
+ */
+export function partiraSeul(e: ElementDeFile): boolean {
+  if (e.etat === "echec_definitif" || e.etat === "lecture_demandee") return false;
+  return !estAbandonne(e) && !attendSonCompte(e);
+}
+
 /** Vrai si l'élément a quelque chose à faire maintenant. */
 export function estADeclencher(e: ElementDeFile, maintenant: number): boolean {
   if (estAbandonne(e)) {
     return e.prochainEssaiLe === null || Date.parse(e.prochainEssaiLe) <= maintenant;
   }
-  if (e.etat === "echec_definitif" || e.etat === "lecture_demandee") return false;
-  if (attendSonCompte(e)) return false;
+  if (!partiraSeul(e)) return false;
   return e.prochainEssaiLe === null || Date.parse(e.prochainEssaiLe) <= maintenant;
 }

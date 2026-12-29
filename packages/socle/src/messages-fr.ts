@@ -5002,11 +5002,18 @@ export const fr = {
   "common.periode": "Période",
   "common.date": "Date",
   "common.reessayer": "Réessayer",
-  "pme.horsLigne.bandeau": "Hors ligne — vos photos partiront au retour du réseau.",
+  "pme.horsLigne.bandeau":
+    "Hors ligne — vos photos partiront quand l’application sera ouverte avec du réseau.",
   "pme.file.titre": "À envoyer",
   "pme.file.pastille": "{count} à envoyer",
   "pme.file.pastille#one": "{count} pièce à envoyer",
   "pme.file.pastille#other": "{count} pièces à envoyer",
+  "pme.file.attend":
+    "{count} pièces attendent sur cet appareil. Ouvrez l’application avec du réseau pour les envoyer.",
+  "pme.file.attend#one":
+    "{count} pièce attend sur cet appareil. Ouvrez l’application avec du réseau pour l’envoyer.",
+  "pme.file.attend#other":
+    "{count} pièces attendent sur cet appareil. Ouvrez l’application avec du réseau pour les envoyer.",
   "pme.file.etat.a_envoyer": "En attente du réseau",
   "pme.file.etat.enregistree": "Envoi…",
   "pme.file.etat.deposee": "Envoi…",
@@ -5034,6 +5041,13 @@ export const fr = {
   "coque.raccourci.photo.detail": "Photographier une pièce",
   "coque.raccourci.pdf.titre": "Déposer un PDF",
   "coque.raccourci.pdf.detail": "Déposer une facture en PDF",
+  "coque.lien.titre": "Cette page n’est pas disponible dans l’application.",
+  "coque.lien.navigateur": "Ouvrez votre lien depuis un navigateur.",
+  "coque.lien.copier": "Appuyez longuement sur le lien pour le copier.",
+  "coque.partage.illisible": "{count} fichiers partagés n’ont pas pu être lus.",
+  "coque.partage.illisible#one": "{count} fichier partagé n’a pas pu être lu.",
+  "coque.partage.illisible#other": "{count} fichiers partagés n’ont pas pu être lus.",
+  "coque.partage.refaire": "Revenez dans l’autre application et partagez de nouveau.",
   "pme.file.pasUnPdf":
     "Ce fichier n'est pas un PDF : {noms}. Choisissez le PDF de la facture, ou prenez-la en photo.",
   "pme.capture.preparation": "Je prépare votre pièce…",
@@ -7165,7 +7179,6 @@ export const fr = {
   "cab.alertes.cadence.echeance": "À l’échéance",
   "cab.alertes.cadence.matin": "Chaque matin",
   "cab.alertes.cadence.jamais": "Jamais",
-  "cab.alertes.push": "Notifications",
   "cab.alertes.email": "Courriels",
   "cab.alertes.silenceDe": "Silence à partir de",
   "cab.alertes.silenceA": "Jusqu’à",

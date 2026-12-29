@@ -40,10 +40,12 @@
                 du navigateur. L'hôte est celui de la saveur (`build.gradle`,
                 `hoteDesLiens`) ; Android le vérifie contre
                 https://<hôte>/.well-known/assetlinks.json (`infra/caddy/well-known`).
-                Les chemins sont les écrans de l'app, et eux seuls : la connexion
-                Google, le paiement et l'API restent au navigateur. La liste est
-                celle de `apps/web/src/capabilities/liens-de-l-app.ts`, qu'une
-                épreuve compare à celle-ci.
+                Les chemins sont les écrans de l'app, un par un : la connexion
+                Google, le paiement, l'abonnement et l'API restent au navigateur.
+                Jamais `/pme` ou `/cabinet` en préfixe : il prendrait aussi ces
+                pages-là. La liste est celle de
+                `apps/web/src/capabilities/liens-de-l-app.ts`, qu'une épreuve
+                compare à celle-ci.
             -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
@@ -51,14 +53,65 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" />
                 <data android:host="${hoteDesLiens}" />
-                <data android:pathPrefix="/pme" />
-                <data android:pathPrefix="/cabinet" />
+                <data android:path="/pme" />
+                <data android:path="/cabinet" />
                 <data android:pathPrefix="/office" />
                 <data android:pathPrefix="/mon-espace" />
                 <data android:pathPrefix="/onboarding" />
                 <data android:pathPrefix="/invitation" />
                 <data android:pathPrefix="/confirmer-adresse" />
                 <data android:pathPrefix="/reinitialiser" />
+                <data android:pathPrefix="/pme/a-lire" />
+                <data android:pathPrefix="/pme/bienvenue" />
+                <data android:pathPrefix="/pme/bouton-plus" />
+                <data android:pathPrefix="/pme/capturer" />
+                <data android:pathPrefix="/pme/charges" />
+                <data android:pathPrefix="/pme/coffre" />
+                <data android:pathPrefix="/pme/comptabilite" />
+                <data android:pathPrefix="/pme/dossier" />
+                <data android:pathPrefix="/pme/echeances" />
+                <data android:pathPrefix="/pme/fiche" />
+                <data android:pathPrefix="/pme/list" />
+                <data android:pathPrefix="/pme/malica" />
+                <data android:pathPrefix="/pme/notifications" />
+                <data android:pathPrefix="/pme/piece" />
+                <data android:pathPrefix="/pme/reglages" />
+                <data android:pathPrefix="/pme/regler" />
+                <data android:pathPrefix="/pme/societe-en-plus" />
+                <data android:pathPrefix="/pme/societes" />
+                <data android:pathPrefix="/pme/suite" />
+                <data android:pathPrefix="/pme/tva" />
+                <data android:pathPrefix="/cabinet/arrivee" />
+                <data android:pathPrefix="/cabinet/bibliotheque" />
+                <data android:pathPrefix="/cabinet/calendrier" />
+                <data android:pathPrefix="/cabinet/clients" />
+                <data android:pathPrefix="/cabinet/conseil" />
+                <data android:pathPrefix="/cabinet/cours" />
+                <data android:pathPrefix="/cabinet/demandes" />
+                <data android:pathPrefix="/cabinet/dossier" />
+                <data android:pathPrefix="/cabinet/echeances" />
+                <data android:pathPrefix="/cabinet/equipe" />
+                <data android:pathPrefix="/cabinet/export" />
+                <data android:pathPrefix="/cabinet/facture" />
+                <data android:pathPrefix="/cabinet/honoraires" />
+                <data android:pathPrefix="/cabinet/immobilisations" />
+                <data android:pathPrefix="/cabinet/integrations" />
+                <data android:pathPrefix="/cabinet/journal" />
+                <data android:pathPrefix="/cabinet/lecteurs" />
+                <data android:pathPrefix="/cabinet/mise-en-route" />
+                <data android:pathPrefix="/cabinet/notifications" />
+                <data android:pathPrefix="/cabinet/piece" />
+                <data android:pathPrefix="/cabinet/pieces" />
+                <data android:pathPrefix="/cabinet/pilotage" />
+                <data android:pathPrefix="/cabinet/plan" />
+                <data android:pathPrefix="/cabinet/profil" />
+                <data android:pathPrefix="/cabinet/propositions" />
+                <data android:pathPrefix="/cabinet/pv" />
+                <data android:pathPrefix="/cabinet/rapprochement" />
+                <data android:pathPrefix="/cabinet/reglages" />
+                <data android:pathPrefix="/cabinet/regles" />
+                <data android:pathPrefix="/cabinet/roles" />
+                <data android:pathPrefix="/cabinet/stocks" />
             </intent-filter>
 
             <!--
