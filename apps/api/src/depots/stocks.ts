@@ -11,22 +11,24 @@
  */
 
 import type { Requete } from "../db.ts";
-import { dec, decOuNul } from "./decimal.ts";
+import { dec, decOuNul, enVigueur } from "./decimal.ts";
 
 export const stocks = {
   async categories(db: Requete, packVersionId: string, locale = "fr") {
+    // Seule la version en vigueur s'offre : une ligne close reste celle des articles anciens.
     // Le nom dans la langue demandée (`ref.labels`, `stock_categorie`), le
     // libellé du pack à défaut — comme les catégories d'immobilisations.
     const { rows } = await db.query(
       `select c.id, c.code, coalesce(l.value, c.label) as label, c.account_stock,
               c.account_variation, c.account_provision, c.account_provision_dotation,
-              c.account_provision_reprise, c.legal_reference
+              c.account_provision_reprise, c.legal_reference,
+              c.valid_from::text as valid_from, c.valid_to::text as valid_to
          from ref_stock_categories_v c
          left join ref_labels_v l on l.ns = 'stock_categorie' and l.key = c.code and l.locale = $2
         where c.pack_version_id = $1 order by c.code`,
       [packVersionId, locale],
     );
-    return (rows as Record<string, unknown>[]).map((r) => ({
+    return enVigueur(rows as Record<string, unknown>[]).map((r) => ({
       id: r["id"] as string,
       code: r["code"] as string,
       label: r["label"] as string,
@@ -41,9 +43,18 @@ export const stocks = {
 
   async listItems(db: Requete, tenantId: string) {
     const { rows } = await db.query(
-      `select id, tenant_id, category_id, reference, designation, unite, methode,
-              account_stock, account_variation, devise, active
-         from stocks_items_v where tenant_id = $1 order by reference`,
+      // La catégorie est rendue dans sa version la plus récente, celle que `categories` offre :
+      // l'article garde en base la version du jour où il est créé.
+      `select i.id, i.tenant_id,
+              coalesce((select r.id from ref_stock_categories_v k
+                          join ref_stock_categories_v r
+                            on r.pack_version_id = k.pack_version_id and r.code = k.code
+                           and r.valid_from <= current_date
+                         where k.id = i.category_id order by r.valid_from desc limit 1),
+                       i.category_id) as category_id,
+              i.reference, i.designation, i.unite, i.methode,
+              i.account_stock, i.account_variation, i.devise, i.active
+         from stocks_items_v i where i.tenant_id = $1 order by i.reference`,
       [tenantId],
     );
     return (rows as Record<string, unknown>[]).map((r) => ({
