@@ -2175,11 +2175,13 @@ export const en: Dict = {
   "invitation.kicker": "Invitation",
   "invitation.titre": "Your space is ready.",
   "invitation.titreLienMort": "This link opens nothing.",
+  "invitation.titrePanne": "The invitation could not be opened.",
   "invitation.anonyme":
     "To answer this invitation, create your access — or sign in — with the address that received it.",
   "invitation.creer": "Create my access",
   "invitation.connecter": "I already have access",
   "invitation.dossier": "{cabinet} opened the file of {pme} and invites you to join it.",
+  "invitation.equipe": "{par} invites you to join the {pme} team.",
   "invitation.adresse": "Invitation sent to {email}.",
   "invitation.mauvaiseAdresse":
     "You are signed in with another address. Sign out, then sign in with {email}.",

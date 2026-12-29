@@ -3,9 +3,10 @@
  * La page d'invitation sépare un lien refusé d'une lecture impossible, et l'invitation acceptée ouvre
  * l'espace qui vient d'être rejoint, pas celui qu'on tenait déjà.
  */
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { en } from "@malica/socle/messages-en";
 import { fr } from "@malica/socle/messages-fr";
 
 vi.mock("@/verticals/malica-office/composition", async () => ({
@@ -61,6 +62,12 @@ describe("l'invitation n'a pas pu être lue", () => {
   it("la page le dit, et « Réessayer » la relit", async () => {
     entrer();
     await laPanneSeDitEtSeRelit("identity.lireInvitationParLien");
+  });
+
+  it("la page garde un titre, qui dit que l'invitation ne s'est pas lue", async () => {
+    entrer();
+    await lectureTombee("identity.lireInvitationParLien");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(fr["invitation.titrePanne"]);
   });
 
   it("un lien que le serveur ne connaît pas dit toujours qu'il n'ouvre rien", async () => {
@@ -126,6 +133,50 @@ describe("l'invitation d'une comptabilité", () => {
       cabinetTenantId: "cab-2",
     });
     expect(page.adresse()).toContain("societe=cab-2");
+  });
+});
+
+describe("l'invitation à rejoindre une équipe", () => {
+  const phrase = (par: string) => `${par} vous invite à rejoindre l'équipe de Beta SUARL.`;
+
+  it("nomme la personne qui invite et l'équipe, sans parler d'un dossier ouvert", async () => {
+    serveur.repond({
+      "identity.lireInvitationParLien": {
+        ...INVITATION,
+        cabinet: "Samia Trabelsi",
+        pourUneEquipe: true,
+      },
+    });
+    entrer();
+    expect(await screen.findByText(phrase("Samia Trabelsi"))).toBeTruthy();
+    expect(screen.queryByText(/a ouvert le dossier/)).toBeNull();
+  });
+
+  it("nomme la société quand la personne qui invite n'est pas connue", async () => {
+    serveur.repond({
+      "identity.lireInvitationParLien": { ...INVITATION, cabinet: null, pourUneEquipe: true },
+    });
+    entrer();
+    expect(await screen.findByText(phrase("Beta SUARL"))).toBeTruthy();
+  });
+
+  it("d'une comptabilité sur un dossier, la phrase reste celle du dossier", async () => {
+    entrer();
+    expect(
+      await screen.findByText(
+        "Comptabilité du Lac a ouvert le dossier de Beta SUARL, et vous invite à le rejoindre.",
+      ),
+    ).toBeTruthy();
+  });
+});
+
+describe("la langue de la page", () => {
+  it("se choisit dans le même groupe que sur l'écran de connexion", async () => {
+    entrer();
+    const groupe = await screen.findByRole("group", { name: fr["nav.language"] });
+    fireEvent.click(within(groupe).getByRole("button", { name: "English" }));
+    expect(await screen.findByText(en["invitation.titre"])).toBeTruthy();
+    fireEvent.click(within(groupe).getByRole("button", { name: "Français" }));
   });
 });
 

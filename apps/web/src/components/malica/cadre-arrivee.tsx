@@ -94,7 +94,7 @@ function BarreDesEtapes({ courante }: { courante: EtapeDArrivee }) {
 }
 
 /** La langue, en pilules : FR · EN · ع. */
-function PilulesDeLangue() {
+export function PilulesDeLangue() {
   const { locale, setLocale, t } = useI18n();
   return (
     <div className="arv-groupe" role="group" aria-label={t("nav.language")}>

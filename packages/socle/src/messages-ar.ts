@@ -2356,11 +2356,13 @@ export const ar: DictArabe = {
   "invitation.kicker": "دعوة",
   "invitation.titre": "فضاؤك جاهز.",
   "invitation.titreLienMort": "هذا الرابط لا يفتح شيئًا.",
+  "invitation.titrePanne": "تعذّر فتح الدعوة.",
   "invitation.anonyme":
     "للرد على هذه الدعوة، أنشئ حسابك — أو سجّل الدخول — بالعنوان الذي وصلته الدعوة.",
   "invitation.creer": "إنشاء حسابي",
   "invitation.connecter": "لدي حساب",
   "invitation.dossier": "فتح {cabinet} ملف {pme}، ويدعوك للانضمام إليه.",
+  "invitation.equipe": "دعوة من {par} للانضمام إلى فريق {pme}.",
   "invitation.adresse": "الدعوة موجهة إلى {email}.",
   "invitation.mauvaiseAdresse": "أنت متصل بعنوان آخر. سجّل الخروج، ثم ادخل بـ {email}.",
   "invitation.comptabilite": "{pme} تدعوكم إلى مسك محاسبتها.",

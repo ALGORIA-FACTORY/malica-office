@@ -2249,11 +2249,13 @@ export const fr = {
   "invitation.kicker": "Invitation",
   "invitation.titre": "Votre espace est prêt.",
   "invitation.titreLienMort": "Ce lien n'ouvre rien.",
+  "invitation.titrePanne": "L'invitation n'a pas pu s'ouvrir.",
   "invitation.anonyme":
     "Pour répondre à cette invitation, créez votre accès — ou connectez-vous — avec l'adresse qui l'a reçue.",
   "invitation.creer": "Créer mon accès",
   "invitation.connecter": "J'ai déjà un accès",
   "invitation.dossier": "{cabinet} a ouvert le dossier de {pme}, et vous invite à le rejoindre.",
+  "invitation.equipe": "{par} vous invite à rejoindre l'équipe de {pme}.",
   "invitation.adresse": "Invitation adressée à {email}.",
   "invitation.mauvaiseAdresse":
     "Vous êtes connecté avec une autre adresse. Déconnectez-vous, puis entrez avec {email}.",

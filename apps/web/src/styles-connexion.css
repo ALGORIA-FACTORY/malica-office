@@ -202,6 +202,13 @@
   justify-content: space-between;
   gap: 0.75rem;
 }
+/* Les pilules de langue de l'arrivée (`styles-arrivee.css`), aux jetons de ce cadre. */
+.cx-top .arv-groupe {
+  --a-d1: var(--muted);
+  --a-bg: var(--background);
+  --a-t2: var(--text-2);
+  --a-tx: var(--foreground);
+}
 .cx-brand {
   display: flex;
   align-items: center;

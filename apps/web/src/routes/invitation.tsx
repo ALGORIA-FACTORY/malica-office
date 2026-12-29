@@ -208,7 +208,9 @@ function Invitation({ lien }: { lien: number }) {
         <p className="cx-sub">
           {inv.pourLaComptabilite
             ? t("invitation.comptabilite", { pme: inv.pme })
-            : t("invitation.dossier", { cabinet: inv.cabinet ?? "—", pme: inv.pme })}
+            : inv.pourUneEquipe
+              ? t("invitation.equipe", { par: inv.cabinet ?? inv.pme, pme: inv.pme })
+              : t("invitation.dossier", { cabinet: inv.cabinet ?? "—", pme: inv.pme })}
         </p>
         <p className="cx-sub">{t("invitation.adresse", { email: inv.email })}</p>
         {adresseDifferente ? (
@@ -295,11 +297,15 @@ function Invitation({ lien }: { lien: number }) {
         <div className="cx-head">
           <p className="cx-kicker">{t("invitation.kicker")}</p>
           {/* « Prêt » ne se dit que d'une invitation qu'on a pu lire. */}
-          {enPanne && !introuvable ? null : (
-            <h1 className="cx-title">
-              {t(lienMort ? "invitation.titreLienMort" : "invitation.titre")}
-            </h1>
-          )}
+          <h1 className="cx-title">
+            {t(
+              lienMort
+                ? "invitation.titreLienMort"
+                : enPanne
+                  ? "invitation.titrePanne"
+                  : "invitation.titre",
+            )}
+          </h1>
         </div>
         {corps}
         {/* L'invitation attend l'adresse confirmée (audit du 23 novembre 2026). */}
