@@ -34,7 +34,7 @@ import { estComptabiliteInterne } from "@/lib/comptabilite-interne";
 import { MandatDuClient } from "@/components/malica/honoraires-de-la-comptabilite";
 import { LettreAuConfrere } from "@/components/malica/lettre-au-confrere";
 import { JourEtMois } from "@/components/malica/jour-et-mois";
-import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
+import { LectureEnEchec, type LectureSuivie } from "@/components/malica/lecture-en-echec";
 import { useMatriculeExamine } from "@/hooks/use-matricule-examine";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n, type MessageKey } from "@/i18n";
@@ -456,7 +456,9 @@ type DonneesDeLaFiche = {
   /** L'offre payée sur la licence partagée, quand la société n'a pas d'abonnement à elle. */
   parLaLicence?: string | null;
   client: ClientSummary;
+  /** Absent tant que `lectureDeLEtat` ne l'a pas rendu : rien ne s'affirme à sa place. */
   etat: EtatDuClient | undefined;
+  lectureDeLEtat?: LectureSuivie & { readonly isSuccess: boolean };
   mandat: MandatHonoraires | undefined;
   offres: readonly OffreAuCatalogue[];
   expert: boolean;
@@ -481,6 +483,8 @@ export function ContenuDeLaFiche({
 }) {
   const { client, etat, mandat, offres, expert, annoncer, societesDeLaLicence } = donnees;
   const parLaLicence = donnees.parLaLicence ?? null;
+  const { lectureDeLEtat } = donnees;
+  const etatInconnu = !etat && lectureDeLEtat?.isSuccess === false;
   const { t } = useI18n();
   const { org } = useCabinet();
   // L'onglet « Factures » est celui des notes d'honoraires : éteintes à la
@@ -522,7 +526,7 @@ export function ContenuDeLaFiche({
             id: "acces",
             titre: t("cab.cli.onglet.acces"),
             icone: Users,
-            alerte: !etat?.dirigeantPresent,
+            alerte: !etatInconnu && !etat?.dirigeantPresent,
           },
           {
             id: "mandat",
@@ -537,7 +541,7 @@ export function ContenuDeLaFiche({
             id: "abo",
             titre: t("cab.cli.onglet.abo"),
             icone: CreditCard,
-            alerte: !etat?.accesStatut && !parLaLicence,
+            alerte: !etatInconnu && !etat?.accesStatut && !parLaLicence,
             grise: greyeExterne,
           },
           ...(notes.ouvertes
@@ -553,6 +557,9 @@ export function ContenuDeLaFiche({
         ]}
       />
       <div className="pt-6">
+        {onglet !== "dossier" && lectureDeLEtat ? (
+          <LectureEnEchec lectures={[lectureDeLEtat]} ou={OU} />
+        ) : null}
         {onglet === "dossier" ? (
           dossier
         ) : greyeExterne && onglet !== "societe" && onglet !== "acces" ? (
@@ -564,6 +571,10 @@ export function ContenuDeLaFiche({
           <p className="text-[13px] text-muted-foreground">
             {t("cab.cli.mandat.demande")} · {t("cab.cli.mandat.attenteSociete")}
           </p>
+        ) : etatInconnu && (onglet === "acces" || onglet === "abo") ? (
+          lectureDeLEtat?.isError ? null : (
+            <p className="text-[13px] text-muted-foreground">{t("common.loading")}</p>
+          )
         ) : onglet === "acces" ? (
           <OngletAcces
             client={client}
@@ -674,7 +685,10 @@ function OngletSociete({
   const qc = useQueryClient();
   const [nom, setNom] = useState(client.name);
   const [mf, setMf] = useState(client.legalId ?? "");
-  const [adresse, setAdresse] = useState(etat?.adresse ?? "");
+  // L'adresse se lit à part, et parfois après l'ouverture : tant qu'elle n'est pas lue, elle ne se
+  // saisit pas et la société ne s'enregistre pas, sinon son adresse partirait vide.
+  const [adresseSaisie, setAdresse] = useState<string | null>(null);
+  const adresse = adresseSaisie ?? etat?.adresse ?? "";
   // Ce que la personne change se pose par-dessus la fiche en place.
   const [change, setChange] = useState<Partial<SaisieDeLaFiche>>({});
   const saisie = { ...saisieDepuis(fiche.data), ...change };
@@ -707,9 +721,10 @@ function OngletSociete({
   // refuser le reste de la fiche (recette du 11 novembre 2026, 5.1).
   const legalId = matriculeFige ? (client.legalId ?? "") : mf.trim();
   const societeChange =
-    nom.trim() !== client.name ||
-    legalId.toUpperCase() !== (client.legalId ?? "").toUpperCase() ||
-    (adresse.trim() || null) !== (etat?.adresse ?? null);
+    etat !== undefined &&
+    (nom.trim() !== client.name ||
+      legalId.toUpperCase() !== (client.legalId ?? "").toUpperCase() ||
+      (adresse.trim() || null) !== etat.adresse);
   // Rien ne s'enregistre par-dessus une fiche qu'on n'a pas lue.
   const ficheChange = fiche.isSuccess && ficheChangee(saisie, fiche.data);
 
@@ -783,8 +798,9 @@ function OngletSociete({
           <input
             value={adresse}
             onChange={(e) => setAdresse(e.target.value)}
-            placeholder={t("cab.cli.a.completer")}
-            className={champ(adresse.trim() !== "")}
+            disabled={!etat}
+            placeholder={etat ? t("cab.cli.a.completer") : "—"}
+            className={champ(!etat || adresse.trim() !== "")}
           />
         </label>
         {fiche.isSuccess ? (

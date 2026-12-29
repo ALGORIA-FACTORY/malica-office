@@ -798,6 +798,7 @@ function CabinetClient() {
         dossier={contenuDuDossier}
         client={client}
         etat={etatDuClient}
+        lectureDeLEtat={etats}
         mandat={mandatDuClient}
         offres={offres.data ?? []}
         expert={expert}
