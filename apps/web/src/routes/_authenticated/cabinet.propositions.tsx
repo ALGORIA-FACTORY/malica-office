@@ -855,7 +855,7 @@ function GroupeClient({
           </div>
 
           <div className="space-y-3 border border-s-2 border-border border-s-marigold bg-background p-4">
-            <p className="text-[9.5px] font-semibold uppercase tracking-[0.18em] text-marigold">
+            <p className="text-[9.5px] font-semibold uppercase tracking-[0.18em] text-etat-warn">
               {t("cab.prop.force.titre")}
             </p>
             <p className="text-[12px] leading-[1.5] text-text-2">{t("cab.prop.force.doctrine")}</p>

@@ -57,7 +57,11 @@ interface SessionOuverte {
 
 async function retenir(reponse: Response): Promise<Compte> {
   const session = (await reponse.json()) as SessionOuverte;
-  await transport().retenirLaSession(session.jeton, session.jetonRafraichissement);
+  await transport().retenirLaSession(
+    session.jeton,
+    session.jetonRafraichissement,
+    session.utilisateur,
+  );
   changerDeCompte(session.utilisateur);
   return session.utilisateur;
 }

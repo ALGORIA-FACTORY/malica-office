@@ -115,7 +115,7 @@ export function FeuilleDuJustificatif({
         </p>
       ) : null}
       {erreur ? (
-        <p role="alert" className="text-[13px] text-signal-warn">
+        <p role="alert" className="text-[13px] text-signal-stop">
           {erreur}
         </p>
       ) : null}

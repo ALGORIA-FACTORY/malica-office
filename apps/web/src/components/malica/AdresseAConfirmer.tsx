@@ -54,7 +54,7 @@ export function AdresseAConfirmer() {
           <span className="text-[12.5px] text-muted-foreground">{t("adresse.renvoye")}</span>
         ) : null}
         {renvoye === false ? (
-          <span role="alert" className="text-[12.5px] text-signal-warn">
+          <span role="alert" className="text-[12.5px] text-signal-stop">
             {t("adresse.nonEnvoye")}
           </span>
         ) : null}
