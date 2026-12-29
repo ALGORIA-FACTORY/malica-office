@@ -51,9 +51,9 @@ import { introuvableLisible, refusLisible } from "./refus.ts";
 import { enTetesDuContenu, originauxDesPieces } from "./stockage.ts";
 
 const Demande = z.object({
-  pieces: z.array(z.string().uuid()).min(1).max(2000),
+  pieces: z.array(z.string().guid()).min(1).max(2000),
   /** Le cabinet qui imprime sous son mandat ; absent : la personne imprime ce qu'elle voit. */
-  cabinetId: z.string().uuid().nullish(),
+  cabinetId: z.string().guid().nullish(),
   portee: z.enum(["piece", "dossier", "selection"]),
   langue: z.enum(["fr", "en", "ar"]),
   /** La personne a lu l'avertissement de volume et imprime quand même. */
