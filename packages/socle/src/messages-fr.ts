@@ -3293,6 +3293,11 @@ export const fr = {
   "cab.tva.horsDuCalcul#one": "{count} pièce cochée reste hors du calcul : vérifiez les montants.",
   "cab.tva.horsDuCalcul#other":
     "{count} pièces cochées restent hors du calcul : vérifiez les montants.",
+  "cab.tva.sansPiece": "{count} écritures sans pièce comptées",
+  "cab.tva.sansPiece#one": "{count} écriture sans pièce comptée",
+  "cab.tva.sansPiece#other": "{count} écritures sans pièce comptées",
+  "cab.tva.sansPiece.nom": "Écriture sans pièce",
+  "cab.tva.sansPiece.horsDuCalcul": "Taux de TVA inconnu : non comptée",
   "cab.tva.col.calcul": "Calcul Malica",
   "cab.tva.col.declaration": "Déclaration",
   "cab.tva.credit": "Crédit du mois précédent",

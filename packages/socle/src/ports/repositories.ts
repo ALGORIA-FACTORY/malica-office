@@ -4356,6 +4356,23 @@ export interface PieceACocher {
   montant: string;
 }
 
+/** Une pièce cochée que le calcul ne porte pas ; montant nul : aucune écriture ne le dit. */
+export interface PieceHorsDuCalcul extends Omit<PieceACocher, "montant"> {
+  montant: string | null;
+}
+
+/** La TVA d'une écriture sans pièce (une immobilisation vendue, des frais lus au relevé). */
+export interface TvaSansPiece {
+  ecritureId: string;
+  /** Nul : la personne ne lit pas les écritures de cette société. */
+  libelle: string | null;
+  jour: string;
+  sens: SensDeTva;
+  montant: string;
+  /** Son taux ne se retrouve pas : elle est nommée, pas comptée. */
+  horsDuCalcul: boolean;
+}
+
 /** Ce que Malica calcule pour la déclaration d'un mois, avant son dépôt. */
 export interface TvaADeclarer {
   periode: string;
@@ -4370,8 +4387,12 @@ export interface TvaADeclarer {
   /** Les pièces prises dans ce mois. */
   pieces: string[];
   aCocher: PieceACocher[];
-  /** Les pièces prises que le calcul ne sait pas compter. */
+  /** Combien de pièces prises, ou d'écritures sans pièce, le calcul ne sait pas compter. */
   horsDuCalcul: number;
+  /** Ces pièces, nommées ; absentes d'un serveur d'avant. */
+  manquantes?: PieceHorsDuCalcul[];
+  /** Les écritures sans pièce du mois ; absentes d'un serveur d'avant. */
+  sansPiece?: TvaSansPiece[];
 }
 
 /** La case « Prendre dans la déclaration » d'une pièce. */

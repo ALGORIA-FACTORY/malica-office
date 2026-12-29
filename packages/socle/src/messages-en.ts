@@ -3195,6 +3195,11 @@ export const en: Dict = {
     "{count} ticked document is left out of the calculation: check the amounts.",
   "cab.tva.horsDuCalcul#other":
     "{count} ticked documents are left out of the calculation: check the amounts.",
+  "cab.tva.sansPiece": "{count} entries without a document, included",
+  "cab.tva.sansPiece#one": "{count} entry without a document, included",
+  "cab.tva.sansPiece#other": "{count} entries without a document, included",
+  "cab.tva.sansPiece.nom": "Entry without a document",
+  "cab.tva.sansPiece.horsDuCalcul": "Unknown VAT rate: not included",
   "cab.tva.col.calcul": "Malica's figures",
   "cab.tva.col.declaration": "Return",
   "cab.tva.credit": "Previous month's credit",
