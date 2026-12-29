@@ -8038,6 +8038,8 @@ export const en: Dict = {
   "pme.payer.cgv.lien": "terms of sale",
   "pme.payer.cgv.version": "(version of {version}).",
   "pme.payer.cgv.requise": "Tick the box above to choose a payment method.",
+  "pme.payer.cgv.absentes":
+    "Online payment is waiting for the terms of sale to be published. Write to us if you need to pay now.",
   "cab.cli.abo.mandatNonAccepte":
     "Your mandate has not yet been accepted by its manager: nothing can be assigned before then.",
   "cab.cli.abo.ligne.sienne": "paid by the company",

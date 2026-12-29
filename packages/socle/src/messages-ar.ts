@@ -8377,6 +8377,8 @@ export const ar: DictArabe = {
   "pme.payer.cgv.lien": "الشروط العامة للبيع",
   "pme.payer.cgv.version": "(نسخة {version}).",
   "pme.payer.cgv.requise": "أشّروا الخانة أعلاه لاختيار وسيلة الدفع.",
+  "pme.payer.cgv.absentes":
+    "الدفع عبر الإنترنت ينتظر نشر الشروط العامة للبيع. راسلونا إن كان عليكم الدفع الآن.",
   "cab.cli.abo.mandatNonAccepte": "لم يقبل مسيّرها تكليفكم بعد: لا يُسند شيء قبل ذلك.",
   "cab.cli.abo.ligne.sienne": "تدفعه الشركة",
   "cab.cli.abo.ligne.apresMandat": "بعد قبول التكليف",

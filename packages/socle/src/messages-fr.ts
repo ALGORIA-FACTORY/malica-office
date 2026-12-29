@@ -8299,6 +8299,8 @@ export const fr = {
   "pme.payer.cgv.lien": "conditions générales de vente",
   "pme.payer.cgv.version": "(version du {version}).",
   "pme.payer.cgv.requise": "Cochez la case ci-dessus pour choisir un moyen de paiement.",
+  "pme.payer.cgv.absentes":
+    "Le paiement en ligne attend la publication des conditions générales de vente. Écrivez-nous si vous devez payer maintenant.",
   "cab.cli.abo.mandatNonAccepte":
     "Votre mandat n'est pas encore accepté par son dirigeant : rien ne s'attribue avant.",
   "cab.cli.abo.ligne.sienne": "payé par la société",
