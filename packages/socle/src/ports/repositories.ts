@@ -469,9 +469,12 @@ export interface RegimeDisponible {
   lettres: string[];
 }
 
-/** Une forme juridique ou un mode de dépôt que le calendrier distingue. */
+/**
+ * Un choix de la fiche que le calendrier distingue : forme juridique, mode de dépôt, catégorie de
+ * revenus d'une personne physique, forme d'une société.
+ */
 export interface FormeDisponible {
-  axe: "forme" | "mode";
+  axe: "forme" | "mode" | "categorie" | "societe";
   code: string;
 }
 
@@ -559,26 +562,45 @@ export interface FicheCourante {
   clotureExercice: string | null;
   formeJuridique: string | null;
   modeDepot: string | null;
+  /** Personne physique : sa catégorie de revenus. Vide : la fiche ne le sait pas. */
+  categorieIrpp: string | null;
+  /** Personne morale : la forme de la société (SARL, SA…). */
+  formeSociete: string | null;
+  /** Personne morale : `is`, ou `transparence` quand les associés paient. */
+  impositionSociete: string | null;
+  commissaireAuxComptes: boolean | null;
+  /** Chiffre d'affaires au seuil et lien avec une entreprise étrangère. */
+  prixDeTransfert: boolean | null;
+  /** L'option pour l'impôt forfaitaire est exercée. */
+  optionForfait: boolean | null;
   source: string;
   pieceId: string | null;
   validFrom: string;
   validTo: string | null;
 }
 
+/** Ce qu'une saisie change : un champ absent garde sa valeur, `null` la vide. */
 export interface NouvelleFiche {
   tenantId: string;
-  regimeImposition: string | null;
-  regimeTva: string | null;
-  prorataTva: number | null;
-  secteur: string | null;
-  debutActivite: string | null;
-  clotureExercice: string | null;
-  formeJuridique: string | null;
-  modeDepot: string | null;
+  regimeImposition?: string | null;
+  regimeTva?: string | null;
+  prorataTva?: number | null;
+  secteur?: string | null;
+  debutActivite?: string | null;
+  clotureExercice?: string | null;
+  formeJuridique?: string | null;
+  modeDepot?: string | null;
+  categorieIrpp?: string | null;
+  formeSociete?: string | null;
+  impositionSociete?: string | null;
+  commissaireAuxComptes?: boolean | null;
+  prixDeTransfert?: boolean | null;
+  optionForfait?: boolean | null;
   /** D'où vient la fiche, et elle ne ment pas : « carte » seulement si l'œil a rempli quelque chose. */
   source: "carte" | "saisie";
   pieceId?: string | null;
-  validFrom: string;
+  /** Le jour d'effet. Absent : le jour du dossier. */
+  validFrom?: string;
 }
 
 // ------------------------------------------------- les fils de Malica
@@ -892,17 +914,35 @@ export interface ReglagesCabinet {
 }
 
 /** Une obligation du calendrier du cabinet, pour un exercice et un secteur. */
+/** Un champ de la fiche fiscale dont une obligation a besoin. */
+export type ManqueDeLaFiche =
+  | "forme"
+  | "mode"
+  | "regime"
+  | "categorie"
+  | "imposition"
+  | "societe"
+  | "commissaire"
+  | "prixDeTransfert"
+  | "optionForfait"
+  | "cloture";
+
 export interface ObligationDuCalendrier {
   /** Le code du référentiel, ou « CAB:<id> » pour une obligation propre. */
   code: string;
   libelle: string;
   periodicite: string;
   echeanceJour: number;
-  echeanceMois: number | null;
+  /** Date civile : le ou les mois de l'échéance. */
+  echeanceMois: number[] | null;
+  /** Date comptée depuis la clôture : combien de mois après elle. */
+  moisApresCloture: number[] | null;
   /** La règle littérale, qui fait foi. */
   regle: string;
   texteSource: string | null;
   article: string | null;
+  /** Le chiffre d'affaires à partir duquel elle s'applique, quand la loi en fixe un. */
+  seuil: string | null;
   propre: boolean;
   secteur: string;
   /**
@@ -915,6 +955,9 @@ export interface ObligationDuCalendrier {
   regime: string | null;
   /** Les mandats concernés, comptés depuis leurs fiches. */
   mandats: number;
+  /** Les mandats dont la fiche ne dit pas si elle s'applique, et ce qui leur manque. */
+  aPreciser: number;
+  manque: ManqueDeLaFiche[];
   active: boolean;
   rappelJours: number;
   regleParLeCabinet: boolean;
@@ -2973,13 +3016,15 @@ export interface OfficeRepository {
    * SAISIR LE COURS d'une pièce en devise, en un geste : le cours que son
    * jugement demande (ou sa correction au même jour), pour l'organisation
    * qui supervise le dossier ; puis le Socle rejuge et rend la proposition.
-   * `taux` : une écriture décimale pour `unite` unités (1, 10, 100…).
+   * `taux` : une écriture décimale pour `unite` unités (1, 10, 100…). `tauxConfirme` : le taux
+   * retapé, quand la base le demande.
    */
   saisirLeCoursDeLaPiece(
     pieceId: string,
     taux: string,
     unite: number,
     derogation?: DerogationDeCours | null,
+    tauxConfirme?: string | null,
   ): Promise<PropositionDePiece>;
   /**
    * L'écran des cours : ceux que l'organisation lit (les siens, et ceux de
@@ -3006,6 +3051,8 @@ export interface OfficeRepository {
     /** Une dérogation : son motif ; `dossierId` la borne à un dossier. */
     motif?: string | null;
     dossierId?: string | null;
+    /** Le taux retapé, quand la base demande de le confirmer (`refus.cours.*`). */
+    tauxConfirme?: string | null;
   }): Promise<string>;
   /**
    * FORCER : le comptable modifie l'écriture, ou la saisit quand le Socle ne
@@ -3040,6 +3087,7 @@ export interface OfficeRepository {
     taux: string,
     unite: number,
     derogation?: DerogationDeCours | null,
+    tauxConfirme?: string | null,
   ): Promise<PropositionDeReglement>;
   /** Ce que la dernière clôture demande à une facture en devise encore ouverte ; null si rien. */
   reevaluationDeLaPiece(pieceId: string): Promise<ReevaluationDeCloture | null>;
@@ -3053,6 +3101,7 @@ export interface OfficeRepository {
     taux: string,
     unite: number,
     derogation?: DerogationDeCours | null,
+    tauxConfirme?: string | null,
   ): Promise<ReevaluationDeCloture | null>;
   /** Les factures en devise d'un dossier que sa dernière clôture laisse à réévaluer. */
   piecesAReevaluer(tenantId: string): Promise<PieceAReevaluer[]>;
@@ -4392,7 +4441,10 @@ export interface CalendrierDeLaJuridiction {
 export interface DerivationEcheances {
   tenantId: string;
   generees: number;
-  /** fiche.absente | fiche.incomplete | pack.absent, ou rien. */
+  /**
+   * Pourquoi rien n'a été dérivé : fiche.absente | fiche.incomplete | pack.absent. Ou ce qui manque
+   * à l'annuel : fiche.cloture_absente | fiche.categorie_irpp_absente. Ou rien.
+   */
   raison: string | null;
 }
 

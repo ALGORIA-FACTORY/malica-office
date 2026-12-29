@@ -1530,7 +1530,6 @@ export const fr = {
   "fiche.champ.debut": "Début d'activité",
   "fiche.champ.cloture": "Clôture de l'exercice",
   "fiche.aide.prorata": "En pourcentage, de 0 à 100.",
-  "fiche.aide.cloture": "MM-JJ — 12-31 si civil.",
   "fiche.cloture.jour": "Jour",
   "fiche.cloture.mois": "Mois",
   "fiche.aide.clotureJourMois": "Le 31 décembre si l'exercice suit l'année civile.",
@@ -2823,10 +2822,19 @@ export const fr = {
   "cab.settings.cal.col.jour": "Jour limite",
   "cab.settings.cal.col.rappel": "Rappel",
   "cab.settings.cal.col.mandats": "Mandats",
+  "cab.settings.cal.col.seuil": "Seuil de chiffre d’affaires",
+  "cab.settings.cal.aPreciser": "À préciser dans la fiche",
+  "cab.settings.cal.aPreciser.detail#one": "{count} mandat · il manque : {champs}",
+  "cab.settings.cal.aPreciser.detail#other": "{count} mandats · il manque : {champs}",
+  "cab.settings.cal.aPreciser.detail": "{count} mandats · il manque : {champs}",
+  "cab.settings.cal.jour.dernier": "dernier jour",
+  "cab.settings.cal.jour.apresCloture": "{jour}, mois suivant la clôture : {mois}",
   "cab.settings.cal.scope.propre": "Propre à la comptabilité",
   "cab.settings.cal.periodicite.mensuelle": "Mensuelle",
   "cab.settings.cal.periodicite.trimestrielle": "Trimestrielle",
   "cab.settings.cal.periodicite.annuelle": "Annuelle",
+  "cab.settings.cal.periodicite.acomptes": "Par acomptes",
+  "cab.settings.cal.periodicite.tranches": "En deux tranches",
   "cab.settings.cal.vise.physique": "Personnes physiques",
   "cab.settings.cal.vise.morale": "Personnes morales",
   "cab.settings.cal.vise.papier": "dépôt papier",
@@ -2850,6 +2858,7 @@ export const fr = {
   "cab.settings.cal.propre.libelle": "Libellé",
   "cab.settings.cal.propre.regle": "Règle, en toutes lettres",
   "cab.settings.cal.propre.jour": "Jour limite",
+  "cab.settings.cal.propre.jour.aide": "De 1 à 31. Un mois plus court prend son dernier jour.",
   "cab.settings.cal.propre.mois": "Mois",
   "cab.settings.cal.propre.ajouter": "Ajouter l’obligation",
   "cab.settings.cal.reports.titre": "Reports exceptionnels",
@@ -3065,6 +3074,8 @@ export const fr = {
     "Malica n'est pas encore réglée pour répondre. Réessayez dans un moment.",
   "refus.conseil.plafond":
     "Le conseil de Malica a atteint son plafond du mois pour ce dossier ; il reprend le mois prochain.",
+  "refus.conseil.indisponible":
+    "Malica ne peut pas répondre pour l’instant. Réessayez dans un moment.",
   "refus.conseil.sans_cabinet":
     "Ce dossier n’a pas de comptabilité mandatée : personne pour arbitrer.",
   "refus.arbitrage.etat_initial": "Un arbitrage naît en attente, ou déjà répondu.",
@@ -3374,6 +3385,19 @@ export const fr = {
   "refus.referentiel.type_de_document": "Ce type de document n’existe pas au référentiel : {type}.",
   "refus.referentiel.devise_inconnue": "Cette devise n’existe pas au référentiel : {devise}.",
   "refus.referentiel.taux_tva_hors_pack": "Ce taux de TVA n’existe pas dans les règles en vigueur.",
+  "refus.date.infinie": "Cette date n’existe pas dans le calendrier : choisissez un jour.",
+  "refus.date.trop_ancienne": "Le {date} est trop ancien : au plus tôt le {borne}.",
+  "refus.date.trop_tardive": "Le {date} est trop tard : au plus tard le {borne}.",
+  "refus.fiche.valeur_inconnue":
+    "Ce choix n’existe pas au référentiel : {valeur}. Rechargez la page.",
+  "refus.fiche.prorata_sans_partiel":
+    "Un prorata de déduction ne va qu’avec un assujetti partiel à la TVA.",
+  "refus.fiche.champ_de_l_autre_forme":
+    "Une réponse ne va pas avec la forme juridique : une personne physique n’a ni statuts ni commissaire aux comptes, une société n’a pas de catégorie de revenus.",
+  "refus.fiche.cloture_inexistante":
+    "La clôture {cloture} n’existe pas dans le calendrier : choisissez le jour et le mois.",
+  "refus.fiche.effet_avant_la_courante":
+    "La fiche en place prend effet le {date} : une nouvelle fiche ne peut pas prendre effet avant.",
   "refus.fuseau.non_defini":
     "Le fuseau horaire de la comptabilité n’est pas défini : réglez-le dans les réglages de la comptabilité.",
   "refus.fuseau.dossier_non_defini":
@@ -3387,6 +3411,9 @@ export const fr = {
     "La capacité par collaborateur est un nombre de dossiers : au moins un.",
   "refus.reglages.ton": "Le ton des restitutions est « sobre » ou « chaleureux ».",
   "refus.report.date_requise": "Indiquez la nouvelle date.",
+  "refus.obligation.jour_hors_bornes":
+    "Le jour limite va de 1 à 31. Un mois plus court prend son dernier jour.",
+  "refus.obligation.mois_a_dire": "Une échéance annuelle a un mois : de 1 à 12.",
   "refus.motif.a_dire": "Dites pourquoi : un motif est requis.",
   "refus.report.periode_illisible": "Période illisible : AAAA-MM, AAAA-Tn ou AAAA.",
   "refus.report.obligation_inconnue": "Cette obligation n’existe pas pour cette comptabilité.",
@@ -3892,6 +3919,12 @@ export const fr = {
     "Une valeur choisie n’est pas au référentiel (un seuil est un nombre positif) : rechargez la page et choisissez à nouveau.",
   "refus.cours.invalide":
     "Un cours est un taux positif, pour une unité (1, 10, 100…), dans une devise et une source du référentiel.",
+  "refus.cours.a_retaper": "Aucun cours récent ne permet de vérifier celui-ci : retapez le taux.",
+  "refus.cours.confirmation_differente": "Les deux taux sont différents : retapez le même.",
+  "refus.cours.ecart_a_confirmer":
+    "Ce cours s’écarte de {ecart} % du dernier cours connu ({cours}, {date}). Vérifiez l’unité. S’il est juste, dites pourquoi et retapez le taux.",
+  "refus.cours.erreur_d_unite":
+    "Ce cours est sans rapport avec le dernier cours connu ({cours}, {date}) : vérifiez l’unité et la virgule.",
   "refus.cours.sans_objet":
     "Cette pièce n’attend aucun cours : elle est dans la devise du dossier, ou sa date manque.",
   "refus.cours.ecriture_vivante":
@@ -4006,6 +4039,10 @@ export const fr = {
   "cab.confrere.aide":
     "Les livres se tiennent sans altération : cette écriture n’est ni modifiée ni retournée. Pour la corriger, contre-passez-la à la date du jour, à votre nom, puis inscrivez la régularisation.",
   "cab.confrere.contrePasser": "Contre-passer à la date du jour",
+  "cab.confrere.confirmer.titre": "Contre-passer cette écriture ?",
+  "cab.confrere.confirmer.lede":
+    "L’écriture inverse s’inscrit au journal {journal}, le {date}, à votre nom. L’écriture de {comptabilite} reste au journal, sans changement. Ce geste ne s’efface pas.",
+  "cab.confrere.confirmer.valider": "Contre-passer",
   "cab.confrere.lettre.titre": "Lettre d’information au confrère",
   "cab.confrere.lettre.aide":
     "Le code des devoirs professionnels de l’OECT (art. 12) demande d’informer le confrère remplacé par lettre recommandée avec accusé de réception. Voici un modèle à adapter : Malica ne l’envoie pas à votre place.",
@@ -4092,6 +4129,7 @@ export const fr = {
   "cab.cours.enregistre": "Cours enregistré.",
   "cab.cours.motif": "Motif d’une dérogation (facultatif)",
   "cab.cours.motif.exige": "Motif de la correction",
+  "cab.cours.retaper": "Retapez le taux",
   "cab.cours.portee": "La dérogation vaut",
   "change.regle.titre": "Règle de change arrêtée par la comptabilité",
   "change.regle.aide":
@@ -4311,6 +4349,14 @@ export const fr = {
   "pme.echeances.source": "Dates tirées du calendrier fiscal en vigueur.",
   "fiche.champ.forme": "Forme juridique",
   "fiche.champ.mode": "Mode de dépôt",
+  "fiche.champ.categorie": "Catégorie de revenus",
+  "fiche.champ.optionForfait": "Option pour l’impôt forfaitaire",
+  "fiche.champ.societe": "Forme de la société",
+  "fiche.champ.impositionSociete": "Qui paie l’impôt",
+  "fiche.champ.commissaire": "Commissaire aux comptes obligatoire",
+  "fiche.champ.prixDeTransfert": "Déclaration des prix de transfert",
+  "fiche.reponse.oui": "Oui",
+  "fiche.reponse.non": "Non",
   "fiche.regime.imposition.reel": "Régime réel",
   "fiche.regime.imposition.forfaitaire": "Régime forfaitaire",
   "fiche.regime.tva.assujetti": "Assujetti à la TVA",
@@ -4320,12 +4366,37 @@ export const fr = {
   "fiche.forme.morale": "Personne morale",
   "fiche.mode.papier": "Dépôt papier",
   "fiche.mode.electronique": "Télédéclaration",
+  "fiche.categorie.commerce": "Commerce seul",
+  "fiche.categorie.services_industrie_bnc": "Services, industrie ou profession libérale",
+  "fiche.categorie.plusieurs": "Plusieurs activités ou plusieurs revenus",
+  "fiche.categorie.artisanat": "Artisanat",
+  "fiche.categorie.agriculture_peche": "Agriculture ou pêche",
+  "fiche.categorie.salaires_pensions": "Salaires ou pensions",
+  "fiche.categorie.capitaux_foncier": "Placements, loyers ou revenus de l’étranger seuls",
+  "fiche.societe.SA": "Société anonyme (SA)",
+  "fiche.societe.SARL": "Société à responsabilité limitée (SARL)",
+  "fiche.societe.SUARL": "Société unipersonnelle (SUARL)",
+  "fiche.societe.SNC": "Société en nom collectif (SNC)",
+  "fiche.societe.SCS": "Société en commandite simple (SCS)",
+  "fiche.societe.SCA": "Société en commandite par actions (SCA)",
+  "fiche.societe.GIE": "Groupement d’intérêt économique (GIE)",
+  "fiche.societe.AUTRE": "Autre forme (société civile, de fait…)",
+  "fiche.impositionSociete.is": "La société (impôt sur les sociétés)",
+  "fiche.impositionSociete.transparence": "Les associés, chacun pour sa part",
   "fiche.aide.forme":
     "La forme et le mode de dépôt décident des délais : vos échéances viennent du calendrier fiscal quand les deux sont connus.",
+  "fiche.aide.impositionSociete":
+    "Sans réponse, une SA, une SARL, une SUARL ou une société dont la forme n’est pas dite paie elle-même son impôt.",
+  "fiche.aide.prixDeTransfert":
+    "Oui si le chiffre d’affaires atteint le seuil légal et si la société est liée à une autre à l’étranger.",
   "pme.echeances.fiche.absente":
     "Je ne peux pas dériver vos échéances : votre fiche fiscale n’est pas établie.",
   "pme.echeances.fiche.incomplete":
     "Je ne peux pas dériver vos échéances : la forme juridique ou le mode de dépôt manque à votre fiche.",
+  "pme.echeances.fiche.clotureAbsente":
+    "Je ne suis pas vos échéances annuelles : la clôture de l’exercice manque à votre fiche.",
+  "pme.echeances.fiche.categorieAbsente":
+    "Je ne suis pas votre déclaration annuelle : la catégorie de revenus manque à votre fiche.",
   "pme.echeances.fiche.lien": "Compléter la fiche",
   "pme.echeances.pack.absent":
     "Aucun calendrier fiscal n’est en vigueur pour votre dossier ; votre comptable en est informé.",
@@ -4394,11 +4465,15 @@ export const fr = {
   "cab.echeances.marquer": "Marquer faite",
   "cab.echeances.rouvrir": "Rouvrir",
   "cab.echeances.dossier": "Dossier",
-  "cab.echeances.manques.titre": "Dossiers sans calendrier",
+  "cab.echeances.manques.titre": "Fiches à compléter",
   "cab.echeances.manques.lede":
-    "Malica ne dérive rien tant que la fiche ne dit pas la forme juridique et le mode de dépôt.",
+    "Une fiche incomplète prive le dossier de tout ou partie de ses échéances : Malica ne suppose rien.",
   "cab.echeances.raison.fiche.absente": "fiche fiscale non établie",
   "cab.echeances.raison.fiche.incomplete": "forme juridique ou mode de dépôt manquant",
+  "cab.echeances.raison.fiche.clotureAbsente":
+    "clôture de l’exercice manquante : échéances annuelles non suivies",
+  "cab.echeances.raison.fiche.categorieAbsente":
+    "catégorie de revenus manquante : déclaration annuelle non suivie",
   "cab.echeances.raison.pack.absent": "aucun calendrier fiscal en vigueur",
   "cab.echeances.periode": "période {period}",
   "cab.journal.echeance.faite": "Échéance marquée faite",

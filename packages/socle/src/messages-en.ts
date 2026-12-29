@@ -1470,7 +1470,6 @@ export const en: Dict = {
   "fiche.champ.debut": "Start of activity",
   "fiche.champ.cloture": "Financial year end",
   "fiche.aide.prorata": "As a percentage, 0 to 100.",
-  "fiche.aide.cloture": "MM-DD — 12-31 if calendar.",
   "fiche.cloture.jour": "Day",
   "fiche.cloture.mois": "Month",
   "fiche.aide.clotureJourMois": "31 December if the financial year is the calendar year.",
@@ -2743,10 +2742,19 @@ export const en: Dict = {
   "cab.settings.cal.col.jour": "Due day",
   "cab.settings.cal.col.rappel": "Reminder",
   "cab.settings.cal.col.mandats": "Mandates",
+  "cab.settings.cal.col.seuil": "Turnover threshold",
+  "cab.settings.cal.aPreciser": "To be specified in the record",
+  "cab.settings.cal.aPreciser.detail#one": "{count} client · missing: {champs}",
+  "cab.settings.cal.aPreciser.detail#other": "{count} clients · missing: {champs}",
+  "cab.settings.cal.aPreciser.detail": "{count} clients · missing: {champs}",
+  "cab.settings.cal.jour.dernier": "last day",
+  "cab.settings.cal.jour.apresCloture": "{jour}, month after closing: {mois}",
   "cab.settings.cal.scope.propre": "Accountant-specific",
   "cab.settings.cal.periodicite.mensuelle": "Monthly",
   "cab.settings.cal.periodicite.trimestrielle": "Quarterly",
   "cab.settings.cal.periodicite.annuelle": "Yearly",
+  "cab.settings.cal.periodicite.acomptes": "In instalments",
+  "cab.settings.cal.periodicite.tranches": "In two parts",
   "cab.settings.cal.vise.physique": "Individuals",
   "cab.settings.cal.vise.morale": "Legal entities",
   "cab.settings.cal.vise.papier": "paper filing",
@@ -2769,6 +2777,7 @@ export const en: Dict = {
   "cab.settings.cal.propre.libelle": "Label",
   "cab.settings.cal.propre.regle": "Rule, in plain words",
   "cab.settings.cal.propre.jour": "Due day",
+  "cab.settings.cal.propre.jour.aide": "From 1 to 31. A shorter month uses its last day.",
   "cab.settings.cal.propre.mois": "Month",
   "cab.settings.cal.propre.ajouter": "Add the obligation",
   "cab.settings.cal.reports.titre": "Exceptional extensions",
@@ -2979,6 +2988,7 @@ export const en: Dict = {
   "refus.assistant.debit_absent": "Malica is not set up to answer yet. Try again in a moment.",
   "refus.conseil.plafond":
     "Malica’s advice has reached its monthly cap for this file; it resumes next month.",
+  "refus.conseil.indisponible": "Malica cannot answer right now. Try again in a moment.",
   "refus.conseil.sans_cabinet": "This file has no mandated accountant: no one to arbitrate.",
   "refus.arbitrage.etat_initial": "An arbitration starts pending, or already answered.",
   "refus.arbitrage.decision_inconnue": "This decision does not exist: approve, correct or dismiss.",
@@ -3277,6 +3287,19 @@ export const en: Dict = {
   "refus.referentiel.devise_inconnue":
     "This currency does not exist in the reference data: {devise}.",
   "refus.referentiel.taux_tva_hors_pack": "This VAT rate does not exist in the rules in force.",
+  "refus.date.infinie": "This date is not in the calendar: choose a day.",
+  "refus.date.trop_ancienne": "{date} is too early: {borne} at the earliest.",
+  "refus.date.trop_tardive": "{date} is too late: {borne} at the latest.",
+  "refus.fiche.valeur_inconnue":
+    "This choice is not in the reference data: {valeur}. Reload the page.",
+  "refus.fiche.prorata_sans_partiel":
+    "A deduction rate only applies to a partially liable VAT payer.",
+  "refus.fiche.champ_de_l_autre_forme":
+    "An answer does not match the legal form: an individual has neither company form nor auditor, a company has no income category.",
+  "refus.fiche.cloture_inexistante":
+    "The closing day {cloture} is not in the calendar: choose the day and the month.",
+  "refus.fiche.effet_avant_la_courante":
+    "The current record takes effect on {date}: a new one cannot take effect earlier.",
   "refus.fuseau.non_defini":
     "The accounting time zone is not set: set it in the accounting settings.",
   "refus.fuseau.dossier_non_defini":
@@ -3289,6 +3312,9 @@ export const en: Dict = {
   "refus.reglages.capacite": "Capacity per staff member is a number of files: at least one.",
   "refus.reglages.ton": "The tone of reports is “sober” or “warm”.",
   "refus.report.date_requise": "Enter the new date.",
+  "refus.obligation.jour_hors_bornes":
+    "The due day goes from 1 to 31. A shorter month uses its last day.",
+  "refus.obligation.mois_a_dire": "A yearly deadline has a month: from 1 to 12.",
   "refus.motif.a_dire": "Say why: a reason is required.",
   "refus.report.periode_illisible": "Unreadable period: YYYY-MM, YYYY-Qn or YYYY.",
   "refus.report.obligation_inconnue": "This obligation does not exist for this accountant.",
@@ -3774,6 +3800,12 @@ export const en: Dict = {
     "A chosen value is not in the reference data (a threshold is a positive number): reload the page and choose again.",
   "refus.cours.invalide":
     "A rate is a positive number, for a unit (1, 10, 100…), in a currency and a source of the reference data.",
+  "refus.cours.a_retaper": "No recent rate can check this one: type the rate again.",
+  "refus.cours.confirmation_differente": "The two rates differ: type the same one again.",
+  "refus.cours.ecart_a_confirmer":
+    "This rate is {ecart}% away from the last known rate ({cours}, {date}). Check the unit. If it is right, say why and type the rate again.",
+  "refus.cours.erreur_d_unite":
+    "This rate is out of proportion with the last known rate ({cours}, {date}): check the unit and the decimal point.",
   "refus.cours.sans_objet":
     "This document awaits no rate: it is in the file’s currency, or its date is missing.",
   "refus.cours.ecriture_vivante":
@@ -3888,6 +3920,10 @@ export const en: Dict = {
   "cab.confrere.aide":
     "Books are kept without alteration: this entry is neither edited nor returned. To correct it, reverse it as of today, in your name, then record the adjustment.",
   "cab.confrere.contrePasser": "Reverse as of today",
+  "cab.confrere.confirmer.titre": "Reverse this entry?",
+  "cab.confrere.confirmer.lede":
+    "The reverse entry is recorded in journal {journal}, on {date}, in your name. The entry by {comptabilite} stays in the journal, unchanged. This cannot be undone.",
+  "cab.confrere.confirmer.valider": "Reverse",
   "cab.confrere.lettre.titre": "Letter informing your colleague",
   "cab.confrere.lettre.aide":
     "The OECT code of professional duties (art. 12) requires informing the replaced colleague by registered letter with acknowledgement of receipt. Here is a template to adapt: Malica does not send it for you.",
@@ -3974,6 +4010,7 @@ export const en: Dict = {
   "cab.cours.enregistre": "Rate saved.",
   "cab.cours.motif": "Reason for an override (optional)",
   "cab.cours.motif.exige": "Reason for the correction",
+  "cab.cours.retaper": "Type the rate again",
   "cab.cours.portee": "The override applies",
   "change.regle.titre": "Exchange rule set by the accountant",
   "change.regle.aide":
@@ -4193,6 +4230,14 @@ export const en: Dict = {
   "pme.echeances.source": "Dates taken from the tax calendar in force.",
   "fiche.champ.forme": "Legal form",
   "fiche.champ.mode": "Filing mode",
+  "fiche.champ.categorie": "Income category",
+  "fiche.champ.optionForfait": "Option for the flat-rate tax",
+  "fiche.champ.societe": "Company form",
+  "fiche.champ.impositionSociete": "Who pays the tax",
+  "fiche.champ.commissaire": "Statutory auditor required",
+  "fiche.champ.prixDeTransfert": "Transfer pricing declaration",
+  "fiche.reponse.oui": "Yes",
+  "fiche.reponse.non": "No",
   "fiche.regime.imposition.reel": "Actual-profit regime",
   "fiche.regime.imposition.forfaitaire": "Flat-rate regime",
   "fiche.regime.tva.assujetti": "Liable to VAT",
@@ -4202,11 +4247,36 @@ export const en: Dict = {
   "fiche.forme.morale": "Legal entity",
   "fiche.mode.papier": "Paper filing",
   "fiche.mode.electronique": "Online filing",
+  "fiche.categorie.commerce": "Trade only",
+  "fiche.categorie.services_industrie_bnc": "Services, industry or profession",
+  "fiche.categorie.plusieurs": "Several activities or incomes",
+  "fiche.categorie.artisanat": "Craft",
+  "fiche.categorie.agriculture_peche": "Farming or fishing",
+  "fiche.categorie.salaires_pensions": "Salaries or pensions",
+  "fiche.categorie.capitaux_foncier": "Investments, rents or foreign income only",
+  "fiche.societe.SA": "Public limited company (SA)",
+  "fiche.societe.SARL": "Limited liability company (SARL)",
+  "fiche.societe.SUARL": "Single-member limited company (SUARL)",
+  "fiche.societe.SNC": "General partnership (SNC)",
+  "fiche.societe.SCS": "Limited partnership (SCS)",
+  "fiche.societe.SCA": "Partnership limited by shares (SCA)",
+  "fiche.societe.GIE": "Economic interest group (GIE)",
+  "fiche.societe.AUTRE": "Other form (civil or de facto company…)",
+  "fiche.impositionSociete.is": "The company (corporate tax)",
+  "fiche.impositionSociete.transparence": "The partners, each for their share",
   "fiche.aide.forme":
     "Legal form and filing mode decide the deadlines: your deadlines come from the tax calendar once both are known.",
+  "fiche.aide.impositionSociete":
+    "Without an answer, an SA, SARL, SUARL or a company whose form is not given pays its own tax.",
+  "fiche.aide.prixDeTransfert":
+    "Yes if turnover reaches the legal threshold and the business is linked to a business abroad.",
   "pme.echeances.fiche.absente": "I cannot derive your deadlines: your tax record is not set up.",
   "pme.echeances.fiche.incomplete":
     "I cannot derive your deadlines: the legal form or filing mode is missing from your record.",
+  "pme.echeances.fiche.clotureAbsente":
+    "I am not tracking your yearly deadlines: the closing day is missing from your record.",
+  "pme.echeances.fiche.categorieAbsente":
+    "I am not tracking your yearly return: the income category is missing from your record.",
   "pme.echeances.fiche.lien": "Complete the record",
   "pme.echeances.pack.absent":
     "No tax calendar is in force for your file; your accountant has been informed.",
@@ -4275,11 +4345,14 @@ export const en: Dict = {
   "cab.echeances.marquer": "Mark done",
   "cab.echeances.rouvrir": "Reopen",
   "cab.echeances.dossier": "File",
-  "cab.echeances.manques.titre": "Files without a calendar",
+  "cab.echeances.manques.titre": "Records to complete",
   "cab.echeances.manques.lede":
-    "Malica derives nothing until the record states the legal form and the filing mode.",
+    "An incomplete record leaves the file without all or some of its deadlines: Malica assumes nothing.",
   "cab.echeances.raison.fiche.absente": "tax record not set up",
   "cab.echeances.raison.fiche.incomplete": "legal form or filing mode missing",
+  "cab.echeances.raison.fiche.clotureAbsente": "closing day missing: yearly deadlines not tracked",
+  "cab.echeances.raison.fiche.categorieAbsente":
+    "income category missing: yearly return not tracked",
   "cab.echeances.raison.pack.absent": "no tax calendar in force",
   "cab.echeances.periode": "period {period}",
   "cab.journal.echeance.faite": "Deadline marked done",
