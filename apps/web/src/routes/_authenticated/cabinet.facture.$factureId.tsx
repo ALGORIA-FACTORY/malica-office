@@ -1153,6 +1153,8 @@ function FormulaireEncaissement({
     enabled: !rendre && date !== "" && refusDuMontant(montantSaisi, reste) === null,
     placeholderData: keepPreviousData,
     retry: false,
+    // Un règlement inscrit change le calcul suivant : rien ne se garde d'une ouverture à l'autre.
+    gcTime: 0,
   });
   useEffect(() => {
     if (reglement.data) setPossibles(reglement.data.possibles);
