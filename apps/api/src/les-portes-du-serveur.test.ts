@@ -21,7 +21,8 @@ import { after, before, describe, it } from "node:test";
 import pg from "pg";
 
 import { creerCompte, emettreJeton, type Utilisateur } from "./auth.ts";
-import { fermerLePool, sousIdentite } from "./db.ts";
+import { fermerLePool, sousIdentite, sousIdentiteDuServeur } from "./db.ts";
+import { fabrique } from "./depots/fabrique.ts";
 import { identite } from "./depots/identite.ts";
 import { registre } from "./malica/lecture/lectures-en-cours.ts";
 import { matriculeDEssai } from "./matricule-d-essai.ts";
@@ -174,6 +175,14 @@ describe("les portes du serveur", { skip: !BASE_CONFIGUREE }, () => {
       // La consigne et la dépense de « Parler à Malica » (plafond propre).
       ["conseil", "configurationAssistant", []],
       ["conseil", "chaineDeLAssistant", []],
+      // Ce que le serveur lit avant un appel payant : la consigne du conseil et ses
+      // tarifs, la dépense du mois, le débit, le mode de relecture.
+      ["conseil", "configurationCitee", []],
+      ["conseil", "exigerBudget", [pme]],
+      ["conseil", "exigerDebit", []],
+      ["conseil", "relecture", []],
+      // Les réglages de la reconnaissance par recette.
+      ["fabrique", "contexteDeDesignation", [pme]],
       ["capture", "contexteLecture", [piece]],
       ["capture", "envoiDeLaLecture", [null]],
       ["capture", "lecteurGoogle", []],
@@ -203,6 +212,34 @@ describe("les portes du serveur", { skip: !BASE_CONFIGUREE }, () => {
       }
       await db.query("rollback to savepoint s");
     });
+  });
+
+  it("la base ne rend ses réglages internes qu'au serveur", async () => {
+    const lectures = [
+      ["la consigne du conseil", "select public.conseil_cite_configuration()", []],
+      ["la dépense du mois", "select public.conseil_budget_exiger($1)", [pme]],
+      ["le débit de l'assistant", "select public.assistant_debit_exiger()", []],
+      ["le mode de relecture", "select public.conseil_relecture()", []],
+    ] as const;
+    for (const [quoi, sql, valeurs] of lectures) {
+      await assert.rejects(
+        sousIdentite(dirigeant.id, (db) => db.query(sql, [...valeurs])),
+        /refus\.reserve\.serveur$/,
+        quoi,
+      );
+      const { rows } = await sousIdentiteDuServeur(dirigeant.id, (db) =>
+        db.query(sql, [...valeurs]),
+      );
+      assert.equal(rows.length, 1, `${quoi} : le serveur la lit`);
+    }
+    await assert.rejects(
+      sousIdentite(dirigeant.id, (db) => fabrique.contexteDeDesignation(db, pme)),
+      /refus\.reserve\.serveur$/,
+    );
+    const contexte = await sousIdentiteDuServeur(dirigeant.id, (db) =>
+      fabrique.contexteDeDesignation(db, pme),
+    );
+    assert.deepEqual(contexte.versions, []);
   });
 
   /* ------------------------------------------------------------- ANO-003 */

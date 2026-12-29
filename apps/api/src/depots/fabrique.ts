@@ -205,8 +205,12 @@ export const fabrique = {
    * clé étrangère refuse par construction un exemple d'évaluation. La
    * frontière n'est donc pas tenue par cette requête — elle est tenue par la
    * base, et cette requête ne peut pas la contourner.
+   *
+   * Réservée au serveur : elle rend les réglages de la reconnaissance, que l'écran
+   * de l'expert ne lit pas (il lit `recettes`). La base le vérifie d'abord.
    */
   async contexteDeDesignation(db: Requete, tenantId: string) {
+    await db.query("select app.exiger_le_serveur()");
     const [reglages, bornes] = await Promise.all([
       lireLesReglages(db, tenantId),
       lireLesBornesDeRecette(db, tenantId),
