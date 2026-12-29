@@ -1015,17 +1015,21 @@
    * Le `:is(button, …)` de tête donne à ces règles la spécificité de
    * `.cabinet-workspace input:not(…)` (38 px, plus haut dans la feuille), qui
    * sans lui l'emporterait sur la hauteur déclarée d'un champ.
+   *
+   * Une fenêtre (`.cb-voile`, portée à la racine de la surface) suit le même
+   * plancher ; sa croix garde son cercle, et la marge invisible de la feuille
+   * de base fait le reste.
    */
   .cabinet-workspace
-    .cab-lisible
+    :is(.cab-lisible, .cb-voile)
     :is(
-      button:not([role="switch"]),
+      button:not([role="switch"], .cb-fen-x),
       select,
       input:not([type="checkbox"]):not([type="radio"]),
       .cab-cible
     ):not([class*="min-h-"]),
   .cabinet-workspace
-    .cab-lisible
+    :is(.cab-lisible, .cb-voile)
     :is(button, select, input, textarea, a, span):is(
       .min-h-\[30px\],
       .min-h-\[32px\],
@@ -1037,11 +1041,13 @@
     ) {
     min-height: 44px;
   }
-  .cabinet-workspace .cab-lisible :is(button, select, input, textarea, a, span).min-h-\[48px\] {
+  .cabinet-workspace
+    :is(.cab-lisible, .cb-voile)
+    :is(button, select, input, textarea, a, span).min-h-\[48px\] {
     min-height: 48px;
   }
   /* Un lien qui se touche comme un bouton (`cab-cible`) centre son texte. */
-  .cabinet-workspace .cab-lisible .cab-cible {
+  .cabinet-workspace :is(.cab-lisible, .cb-voile) .cab-cible {
     display: inline-flex;
     align-items: center;
   }

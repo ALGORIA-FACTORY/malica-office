@@ -6,7 +6,7 @@
  * centrée sur la commande. L'épreuve garde cette règle, puis les endroits où elle ne suffit pas :
  *   - une boîte qui coupe ce qui dépasse (une rangée qui défile, une puce qui coupe son texte) ;
  *   - des commandes si serrées que la marge de l'une couvrirait le dessin de l'autre ;
- *   - les champs, qui n'ont pas de `::after`.
+ *   - les champs, qui n'ont pas de `::after`, et les fenêtres de la comptabilité.
  *
  * Ce qu'elle ne mesure PAS : la zone réelle, qui se mesure au navigateur (`elementFromPoint`).
  */
@@ -72,6 +72,12 @@ describe("les commandes ont 44 px au doigt", () => {
     expect(champs).not.toBeNull();
     for (const t of ["checkbox", "radio", "range", "file"]) expect(champs![1]).toContain(t);
     expect(champs![1]).toContain(".sr-only");
+  });
+
+  it("les fenêtres de la comptabilité suivent le même plancher que ses pages", () => {
+    expect(comptabilite).toMatch(
+      /\.cabinet-workspace :is\(\.cab-lisible, \.cb-voile\) :is\( button:not\(\[role="switch"\], \.cb-fen-x\)/,
+    );
   });
 
   it("aucune rangée qui défile de côté ne coupe la zone de ses pastilles", () => {
