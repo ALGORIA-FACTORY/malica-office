@@ -184,7 +184,7 @@ end $function$;
 create function facturation.deduction_consommee(p_periode uuid)
  returns numeric
  language plpgsql
- stable security definer
+ stable
  set search_path to ''
 as $function$
 declare

@@ -234,6 +234,9 @@ declare
 begin
   perform public.paiement_verrouiller(p_paiement);
   select x.* into p from facturation.paiements_en_ligne x where x.id = p_paiement;
+  if not facturation.peut_payer(p.licence_id, p.payeur_tenant_id) then
+    raise exception 'refus.introuvable.paiement' using errcode = '42501';
+  end if;
   -- Une facture, une recharge, un relevé : leur montant ne dépend pas du jour.
   if p.objet not in ('montee_demandee', 'reglement') or p.payeur_tenant_id is not null
      or not plateforme.facturation_auto_ouverte('pme') then

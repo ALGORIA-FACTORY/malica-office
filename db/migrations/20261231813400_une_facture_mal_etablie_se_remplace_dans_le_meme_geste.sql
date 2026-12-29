@@ -68,7 +68,7 @@ revoke all on function facturation.facture_de_remplacement(uuid) from public, an
 CREATE OR REPLACE FUNCTION facturation.deduction_consommee(p_periode uuid)
  RETURNS numeric
  LANGUAGE plpgsql
- STABLE SECURITY DEFINER
+ stable
  SET search_path TO ''
 AS $function$
 declare

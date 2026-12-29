@@ -17,7 +17,7 @@ begin;
 create function facturation.capacite_payee(p_licence uuid)
  returns table(places integer, societes integer)
  language plpgsql
- stable security definer rows 1
+ stable rows 1
  set search_path to ''
 as $function$
 declare

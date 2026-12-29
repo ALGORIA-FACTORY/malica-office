@@ -572,8 +572,8 @@ describe("la facture de Malica Office", { skip: !ADMIN }, () => {
       assert.ok(reglee.sujet.includes(facture.numero), reglee.sujet);
       assert.ok(reglee.texte.includes("VIR-ESSAI"), "la facture réglée est le reçu : sa référence");
       assert.ok(
-        reglee.html.includes(`/cabinet/facture/${facture.facture_id}`),
-        "le bouton ouvre cette facture",
+        reglee.html.includes("/cabinet/abonnements"),
+        "le bouton ouvre la page où se lisent les factures Malica",
       );
 
       // Le renvoi n'est pas pour elle.
