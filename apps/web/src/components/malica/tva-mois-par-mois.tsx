@@ -7,17 +7,18 @@
  */
 import type { DeclarationDeTva, Echeance } from "@malica/socle/ports/repositories";
 import { ChevronDown } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useState, type ComponentProps } from "react";
 
 import { DeposerUnDocument } from "@/components/malica/deposer-un-document";
 import { DocumentDUnePiece } from "@/components/malica/document-d-une-piece";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { HorsDuCalcul, PiecesDeLaDeclaration } from "@/components/malica/montants-de-tva";
 import { EtatDuLivre, type TonDuLivre } from "@/components/malica/page-de-livre";
 import { useTvaADeclarer } from "@/hooks/use-declarations-de-tva";
 import { useI18n } from "@/i18n";
-import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { jourEtMois, montant } from "@/lib/lisible";
+import { estNul } from "@malica/socle/somme-decimale";
 import { moisDeTva, tvaDuCalcul, tvaDuMois } from "@malica/socle/engines/tva/declaree";
 
 const OU = "components/malica/tva-mois-par-mois";
@@ -33,6 +34,7 @@ export function TvaMoisParMois({
   client,
   echeances,
   declarations,
+  lectureDesDeclarations,
   periode,
   moisCourant,
   enArchive,
@@ -40,7 +42,10 @@ export function TvaMoisParMois({
 }: {
   client: { id: string; nom: string };
   echeances: readonly Echeance[];
-  declarations: readonly DeclarationDeTva[];
+  /** Les montants déposés ; nuls tant qu'ils ne sont pas lus. */
+  declarations: readonly DeclarationDeTva[] | null;
+  /** Leur lecture : en échec, le mois le dit, au lieu de laisser croire qu'il n'y a rien. */
+  lectureDesDeclarations?: ComponentProps<typeof LectureEnEchec>["lectures"][number] | undefined;
   /** Le mois choisi dans l'en-tête du dossier : ouvert d'abord. */
   periode: string;
   moisCourant: string;
@@ -124,6 +129,7 @@ export function TvaMoisParMois({
                       clientId={client.id}
                       echeance={e}
                       declarations={declarations}
+                      lectureDesDeclarations={lectureDesDeclarations}
                       onFixer={() => setDepot(e.id)}
                       onPdf={(pieceId) =>
                         setPdf({
@@ -168,26 +174,22 @@ function MoisDeTva({
   clientId,
   echeance,
   declarations,
+  lectureDesDeclarations,
   onFixer,
   onPdf,
-}: {
+}: Pick<Parameters<typeof TvaMoisParMois>[0], "declarations" | "lectureDesDeclarations"> & {
   clientId: string;
   echeance: Echeance & { period: string };
-  declarations: readonly DeclarationDeTva[];
   onFixer: () => void;
   onPdf: (pieceId: string) => void;
 }) {
   const { t, locale } = useI18n();
   const depose = echeance.status === "fait";
   const lecture = useTvaADeclarer(clientId, echeance.period);
-  if (lecture.isError)
-    return (
-      <p role="alert" className="cb-note" data-ton="ko">
-        {texteDeLErreur(lecture.error, OU, t("common.error"))}
-      </p>
-    );
+  const lectures = [lecture, ...(lectureDesDeclarations ? [lectureDesDeclarations] : [])];
+  if (lectures.some((l) => l.isError)) return <LectureEnEchec lectures={lectures} ou={OU} />;
   const calcul = lecture.data;
-  if (!calcul) return <p className="cb-note">{t("common.loading")}</p>;
+  if (!calcul || !declarations) return <p className="cb-note">{t("common.loading")}</p>;
 
   const { declaration, solde, ...duMois } = tvaDuMois(
     echeance.period,
@@ -196,6 +198,8 @@ function MoisDeTva({
     calcul.decimales,
   );
   const credit = declaration ? declaration.creditAnterieur : calcul.credit;
+  // Déposée, la taxe retenue est celle du dépôt ; sinon celle du calcul.
+  const retenue = declaration ? declaration.tvaRetenue : calcul.tvaRetenue;
   const rendu = (v: string | null) => (v === null ? "—" : montant(v.replace(/^-/, ""), locale));
   // Marqué fait avant que Malica garde les montants : le calcul n'est pas ce qui a été déposé.
   const inconnue = depose && declaration === null;
@@ -221,10 +225,10 @@ function MoisDeTva({
             <dt>{t(solde?.startsWith("-") ? "cab.tva.aReporter" : "cab.dos.tva.aPayer")}</dt>
             <dd className="num">{rendu(solde)}</dd>
           </div>
-          {calcul.tvaRetenue ? (
+          {retenue && !estNul(retenue, calcul.decimales) ? (
             <div>
               <dt>{t("tva.retenue.enPlus")}</dt>
-              <dd className="num">{montant(calcul.tvaRetenue, locale)}</dd>
+              <dd className="num">{montant(retenue, locale)}</dd>
             </div>
           ) : null}
         </dl>

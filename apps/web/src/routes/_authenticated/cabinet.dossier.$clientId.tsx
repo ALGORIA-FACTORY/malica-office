@@ -530,7 +530,8 @@ function CabinetClient() {
             key={periode}
             client={{ id: client.tenantId, nom: client.name }}
             echeances={echeances.data ?? []}
-            declarations={deposees.data ?? []}
+            declarations={deposees.data ?? null}
+            lectureDesDeclarations={deposees}
             periode={periode}
             moisCourant={moisDuCabinet}
             enArchive={enArchive}
