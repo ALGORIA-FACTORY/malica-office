@@ -1493,6 +1493,18 @@ export const fr = {
   "cab.banque.historique": "Historique",
   "cab.banque.historique.inscrite": "{famille} : inscrite et lettrée",
   "cab.banque.historique.annulee": "{famille} : contre-passée",
+  "cab.banque.groupe.ignorees": "Ignoré",
+  "cab.banque.ignorer.pourquoi": "Pourquoi ignorer cette ligne ?",
+  "cab.banque.ignoree.motif": "Motif : {motif}",
+  "cab.banque.ignoree.sans_motif": "Ignorée sans motif.",
+  "cab.banque.journal.choisir": "Déjà au journal ?",
+  "cab.banque.ecart.expliquer": "D'où vient l'écart de {montant} ?",
+  "cab.banque.sans_facture": "Cette ligne ne règle aucune facture",
+  "cab.banque.sans_facture.effet": "La charge s'inscrit en plus de la facture ouverte.",
+  "cab.banque.pourquoi.ambigue": "Plusieurs écritures du journal correspondent. Laquelle ?",
+  "cab.banque.pourquoi.au_journal":
+    "Une écriture du même montant est au journal, à une autre date.",
+  "cab.banque.pourquoi.ecart": "Écart de {montant} à expliquer",
   "cab.banque.a_traiter": "À traiter",
   "cab.banque.reste": "Reste à rapprocher",
   "cab.banque.status.ouverte": "À traiter",
@@ -3692,6 +3704,20 @@ export const fr = {
     "Ce numéro n'est pas un compte de banque du plan comptable.",
   "refus.banque.compte_deja_utilise":
     "Ce compte porte déjà des écritures ou des lignes rapprochées : son numéro ne change plus.",
+  "refus.banque.ecriture_autre_compte": "Cette écriture ne touche pas ce compte de banque.",
+  "refus.banque.ecriture_autre_sens":
+    "L'argent entre d'un côté et sort de l'autre : ce n'est pas la même opération.",
+  "refus.banque.ecart_trop_grand":
+    "L'écart entre la ligne et l'écriture est trop grand pour les rapprocher.",
+  "refus.banque.ecart_sans_explication": "Dites d'où vient l'écart avant de rapprocher.",
+  "refus.banque.cours_a_saisir":
+    "Saisissez d'abord le cours {devise} du {date} : cette ligne est dans une autre monnaie que les livres.",
+  "refus.banque.facture_ouverte":
+    "Une facture ouverte peut porter cette opération : {facture}. Réglez-la depuis la ligne, ou dites que la ligne ne règle aucune facture.",
+  "refus.banque.reprise_reservee":
+    "Reprendre cette ligne annule une écriture : demandez à l'expert, ou à un collaborateur qui a le droit de tenir ce dossier.",
+  "refus.paiement.passe_en_banque":
+    "Votre comptabilité a déjà retrouvé ce règlement sur le relevé de la banque. Demandez-lui de défaire ce rapprochement, puis annulez.",
   "refus.banque.ligne_date":
     "La date {date} est trop éloignée pour une ligne de relevé. Rien n'a été importé.",
   "refus.piece.transmise_au_cabinet":

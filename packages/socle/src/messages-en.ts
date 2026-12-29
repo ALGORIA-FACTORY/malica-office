@@ -1434,6 +1434,18 @@ export const en: Dict = {
   "cab.banque.historique": "History",
   "cab.banque.historique.inscrite": "{famille}: posted and matched",
   "cab.banque.historique.annulee": "{famille}: reversed",
+  "cab.banque.groupe.ignorees": "Ignored",
+  "cab.banque.ignorer.pourquoi": "Why ignore this line?",
+  "cab.banque.ignoree.motif": "Reason: {motif}",
+  "cab.banque.ignoree.sans_motif": "Ignored without a reason.",
+  "cab.banque.journal.choisir": "Already in the journal?",
+  "cab.banque.ecart.expliquer": "Where does the difference of {montant} come from?",
+  "cab.banque.sans_facture": "This line pays no invoice",
+  "cab.banque.sans_facture.effet": "The expense is posted in addition to the open invoice.",
+  "cab.banque.pourquoi.ambigue": "Several journal entries match. Which one?",
+  "cab.banque.pourquoi.au_journal":
+    "An entry of the same amount is in the journal, on another date.",
+  "cab.banque.pourquoi.ecart": "Difference of {montant} to explain",
   "cab.banque.a_traiter": "To do",
   "cab.banque.reste": "Left to reconcile",
   "cab.banque.status.ouverte": "To do",
@@ -3579,6 +3591,20 @@ export const en: Dict = {
     "This number is not a bank account in the chart of accounts.",
   "refus.banque.compte_deja_utilise":
     "This account already has entries or matched lines: its number can no longer change.",
+  "refus.banque.ecriture_autre_compte": "This entry does not touch this bank account.",
+  "refus.banque.ecriture_autre_sens":
+    "Money comes in on one side and goes out on the other: it is not the same transaction.",
+  "refus.banque.ecart_trop_grand":
+    "The difference between the line and the entry is too large to match them.",
+  "refus.banque.ecart_sans_explication": "Say where the difference comes from before matching.",
+  "refus.banque.cours_a_saisir":
+    "First enter the {devise} rate for {date}: this line is in a currency other than that of the books.",
+  "refus.banque.facture_ouverte":
+    "An open invoice may already carry this transaction: {facture}. Pay it from the line, or say that the line pays no invoice.",
+  "refus.banque.reprise_reservee":
+    "Undoing this line cancels an entry: ask the expert, or a team member who is allowed to keep these books.",
+  "refus.paiement.passe_en_banque":
+    "Your accountant has already found this payment on the bank statement. Ask them to undo that match, then cancel.",
   "refus.banque.ligne_date":
     "The date {date} is too far away for a statement line. Nothing was imported.",
   "refus.piece.transmise_au_cabinet":
