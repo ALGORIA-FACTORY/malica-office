@@ -153,6 +153,24 @@
             android:resource="@string/asset_statements" />
 
         <!--
+            Les avis sur le téléphone (Firebase Cloud Messaging) : l'icône, la
+            couleur et le canal d'un avis reçu application fermée. Aucune
+            inscription chez Google avant que la personne touche « Activer ».
+        -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_malica" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/fond_coque_pme" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="@string/canal_des_avis" />
+        <meta-data
+            android:name="firebase_messaging_auto_init_enabled"
+            android:value="false" />
+
+        <!--
             La langue choisie dans les réglages d'Android, gardée par AppCompat
             sur Android 12 et moins (Android 13 la garde lui-même).
         -->
@@ -181,6 +199,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Pour photographier vos factures et vos reçus. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Les avis : demandée au geste « Activer », jamais à l'ouverture (Android 13 et plus). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!--
         Enregistrer ou imprimer une facture écrit dans Documents. Jusqu'à
         Android 10, cela demande l'accord de la personne, au premier fichier ;

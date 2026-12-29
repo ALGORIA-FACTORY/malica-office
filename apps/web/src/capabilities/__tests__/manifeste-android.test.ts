@@ -48,4 +48,15 @@ describe("le manifeste Android", () => {
     }
     expect(regles.querySelector("include")).toBeNull();
   });
+
+  it("demande les avis, sans inscrire le téléphone chez Google avant l'accord", () => {
+    const permissions = [...manifeste.querySelectorAll("uses-permission")].map((p) =>
+      p.getAttributeNS(ANDROID, "name"),
+    );
+    expect(permissions).toContain("android.permission.POST_NOTIFICATIONS");
+    const reglage = [...application.querySelectorAll("meta-data")].find(
+      (m) => m.getAttributeNS(ANDROID, "name") === "firebase_messaging_auto_init_enabled",
+    );
+    expect(reglage?.getAttributeNS(ANDROID, "value")).toBe("false");
+  });
 });

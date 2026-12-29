@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { coque, COMMERCE, estNatif, versionClient } from "@/capabilities/coque";
 import { lireLOffreDuSite, oublierLOffreDuSite } from "@/lib/offre-du-site";
 import { useReglageDuVerrou } from "@/capabilities/verrou-de-l-app";
+import { ReglageDesAvis } from "@/components/malica/avis-sur-ce-telephone";
 import {
   ARegler,
   MesFactures,
@@ -451,6 +452,7 @@ function AccueilDesReglages() {
           </div>
 
           <ReglageDuVerrou />
+          <ReglageDesAvis />
 
           <div className="rows rg-lignes">
             {/* Planche 5 : le côté du bouton d'ajout, pour la main qui tient le téléphone. */}

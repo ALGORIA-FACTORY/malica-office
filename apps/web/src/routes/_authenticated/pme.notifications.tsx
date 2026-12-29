@@ -101,6 +101,7 @@ import { useRef, useState } from "react";
 import type { Notification } from "@malica/socle/ports/repositories";
 
 import portraitMalica from "@/assets/malica.webp";
+import { CarteDesAvis } from "@/components/malica/avis-sur-ce-telephone";
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
 import { usePme } from "@/components/malica/pme-context";
 import { MandatsProposesDesSocietes } from "@/components/malica/MandatsProposes";
@@ -420,6 +421,8 @@ function PmeNotifications() {
             </button>
           ))}
         </div>
+
+        <CarteDesAvis />
 
         {/* ── les propositions de mandat : ici, et seulement ici ─────── */}
         <MandatsProposesDesSocietes

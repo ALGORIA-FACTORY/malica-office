@@ -12,6 +12,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(LangueDeLAppPlugin.class);
         registerPlugin(EcranProtegePlugin.class);
         registerPlugin(EnvoiDesPiecesPlugin.class);
+        registerPlugin(AvisDuTelephonePlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

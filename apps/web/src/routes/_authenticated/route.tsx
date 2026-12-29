@@ -27,6 +27,7 @@ import { versionClient } from "@/capabilities/coque";
 import { localeRangee, useI18n } from "@/i18n";
 import { chargerLesEspaces } from "@/i18n/dictionnaires";
 import { garderLeCache, restaurerLeCache } from "@/lib/cache-de-l-appareil";
+import { reprendreMesAvis } from "@/lib/inscription-des-avis";
 import { SESSION_PERDUE } from "@/verticals/malica-office/adapters/http/auth";
 import { EchecAuth } from "@malica/socle/ports/auth";
 
@@ -108,6 +109,11 @@ function AvecLeCacheDeLAppareil() {
   // L'attestation Play de l'application Android, en observation : une fois par jour.
   useEffect(() => {
     void attesterSiLeMoment();
+  }, [user.id]);
+
+  // Les avis de ce téléphone suivent la session qui vient de s'ouvrir.
+  useEffect(() => {
+    void reprendreMesAvis();
   }, [user.id]);
 
   return pret ? <Outlet /> : null;

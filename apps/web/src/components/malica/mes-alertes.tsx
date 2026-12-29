@@ -3,9 +3,9 @@
  * quels canaux, la plage de silence et son fuseau. Lues et écrites en base
  * (`notif.preferences`, porte `mes_alertes_regler`) ; `notif.remettre` les respecte.
  *
- * Le téléphone n'est pas proposé : aucun appareil ne peut encore s'inscrire pour recevoir un
- * avis poussé, et un réglage sans effet serait une promesse. La préférence reste en base, telle
- * qu'elle est, et repart inchangée avec les autres.
+ * Le téléphone se règle appareil par appareil (`avis-sur-ce-telephone.tsx`), pas ici : la
+ * préférence `push` du compte reste en base, telle qu'elle est, et repart inchangée avec les
+ * autres.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";

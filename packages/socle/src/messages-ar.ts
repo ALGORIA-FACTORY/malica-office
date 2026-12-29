@@ -3449,6 +3449,8 @@ export const ar: DictArabe = {
   "refus.societe.archivee":
     "هذه الشركة مؤرشفة: تُقرأ بياناتها ولا تُعدَّل. لإعادة تفعيلها، اتصل بدعم Malica.",
   "refus.dossier.a_son_dirigeant": "لهذا الملف مسيّره مسبقًا.",
+  "refus.avis.adresse": "تعذّرت قراءة عنوان هذا الهاتف. أعيدوا المحاولة.",
+  "refus.avis.session": "تجدّدت جلستكم. أعيدوا فتح ماليكا ثم فعّلوا التنبيهات.",
   "refus.invitation.adresse": "هذا العنوان لا يشبه عنوان بريد إلكتروني.",
   "refus.invitation.deja_membre": "هذا الشخص عضو بالفعل في هذه المؤسسة.",
   "refus.invitation.revocation": "لا تُلغى إلا الدعوة المعلّقة.",
@@ -4218,6 +4220,18 @@ export const ar: DictArabe = {
   "pme.reglages.verrou.oui": "البصمة أو الرمز",
   "pme.reglages.verrou.note":
     "يُقفل Malica Office عند فتحه وبعد دقيقتين في الخلفية. تفتحه بصمتك أو وجهك أو رمز الهاتف.",
+  "pme.avis.reglage": "التنبيهات على هذا الهاتف",
+  "pme.avis.reglage.note":
+    "تنبّهكم ماليكا عندما تنتظركم وثيقة أو إجابة أو موعد. لا يُظهر التنبيه أي مبلغ ولا اسم حريف. ولا يرنّ شيء ليلًا.",
+  "pme.avis.oui": "مفعّلة",
+  "pme.avis.non": "معطّلة",
+  "pme.avis.coupe": "تنبيهات ماليكا معطّلة في إعدادات الهاتف.",
+  "pme.avis.coupe.geste": "فتح إعدادات الهاتف",
+  "pme.avis.carte.titre": "تلقّي التنبيهات على هذا الهاتف",
+  "pme.avis.carte.texte":
+    "أُعيدت إليكم وثيقة، أجابتكم المحاسبة، اقترب موعد: هاتفكم يخبركم. لا يُظهر التنبيه أي مبلغ ولا اسم حريف.",
+  "pme.avis.carte.activer": "تفعيل",
+  "pme.avis.carte.plusTard": "لاحقًا",
   "verrou.titre": "Malica Office مقفل",
   "verrou.detail": "أكّد أنك أنت.",
   "verrou.deverrouiller": "فتح القفل",
