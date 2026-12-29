@@ -17,6 +17,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
 import { Fleche } from "@/components/malica/fleche";
 import { useCabinet } from "@/components/malica/cabinet-context";
@@ -901,11 +902,7 @@ export function MandatDuClient({
   if (mandats.isPending)
     return <p className="text-sm text-muted-foreground">{t("common.loading")}</p>;
   if (mandats.isError)
-    return (
-      <p role="alert" className="text-signal-stop">
-        {texteDeLErreur(mandats.error, "components/malica/honoraires", t("common.error"))}
-      </p>
-    );
+    return <LectureEnEchec lectures={[mandats]} ou="components/malica/honoraires" />;
   const mandat = (mandats.data ?? []).find((m) => m.clientTenantId === clientTenantId) ?? null;
   return (
     <FormulaireMandat

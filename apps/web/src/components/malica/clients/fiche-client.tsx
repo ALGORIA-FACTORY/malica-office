@@ -461,6 +461,8 @@ type DonneesDeLaFiche = {
   etat: EtatDuClient | undefined;
   lectureDeLEtat?: LectureSuivie & { readonly isSuccess: boolean };
   mandat: MandatHonoraires | undefined;
+  /** L'onglet du mandat dit lui-même sa panne ; ici, elle éteint son point orange. */
+  lectureDuMandat?: { readonly isSuccess: boolean };
   offres: readonly OffreAuCatalogue[];
   expert: boolean;
   annoncer: (texte: string) => void;
@@ -484,7 +486,7 @@ export function ContenuDeLaFiche({
 }) {
   const { client, etat, mandat, offres, expert, annoncer, societesDeLaLicence } = donnees;
   const parLaLicence = donnees.parLaLicence ?? null;
-  const { lectureDeLEtat } = donnees;
+  const { lectureDeLEtat, lectureDuMandat } = donnees;
   const etatInconnu = !etat && lectureDeLEtat?.isSuccess === false;
   const { t } = useI18n();
   const { org } = useCabinet();
@@ -535,7 +537,7 @@ export function ContenuDeLaFiche({
             id: "mandat",
             titre: t("cab.cli.onglet.mandat"),
             icone: FileSignature,
-            alerte: !mandat,
+            alerte: !mandat && lectureDuMandat?.isSuccess !== false,
             grise: greyeExterne ?? (notes.lecture.isError ? t("common.error") : undefined),
             // Le mandat facture les honoraires : tant que la tour ne les ouvre pas, « Bientôt ».
             bientot: !notes.ouvertes && !notes.lecture.isError,
