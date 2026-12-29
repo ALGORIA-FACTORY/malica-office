@@ -1162,6 +1162,8 @@ export const fr = {
   "cab.immo.empty": "Aucune immobilisation pour ce client.",
   "cab.immo.asset": "Bien",
   "cab.immo.mes": "Mise en service",
+  "cab.immo.mes.avant":
+    "Cette date précède le début d’activité : gardez-la seulement pour un bien apporté ou acheté d’occasion.",
   "cab.immo.method.lineaire": "Lin\u00e9aire",
   "cab.immo.method.degressif": "D\u00e9gressif",
   "cab.immo.vb": "Valeur brute",
@@ -1194,7 +1196,8 @@ export const fr = {
   "cab.immo.status.rebute": "Rebuté",
   "cab.immo.fromPack":
     "Selon les règles en vigueur : {method}, {duree} ans, coefficient {coefficient}",
-  "cab.immo.locked": "Des dotations sont constatées : la base du plan n'est plus modifiable.",
+  "cab.immo.locked":
+    "Des opérations sont constatées sur ce bien : sa valeur et son plan ne se modifient plus.",
   "cab.immo.sansPack":
     "Aucune règle fiscale en vigueur pour le pays de ce client : les catégories et les durées ne peuvent pas être lues.",
   "cab.banque.sansPack":
@@ -1236,6 +1239,16 @@ export const fr = {
   "cab.immo.dep.reprise": "Constater la reprise",
   "cab.immo.dep.empty": "Aucune dépréciation constatée.",
   "cab.immo.dep.result": "Mouvement {mouvement} — cumul {cumul} {currency}",
+  "cab.immo.dep.fiscal":
+    "Cette perte n’est pas déductible l’année du constat : réintégrez-la au résultat fiscal. Elle se déduit à la reprise ou à la sortie du bien.",
+  "cab.immo.confirmer.lede":
+    "Relisez l’écriture : une fois comptabilisée, elle ne se modifie plus.",
+  "cab.immo.confirmer": "Comptabiliser",
+  "cab.immo.ligne.amort": "Amortissements",
+  "cab.immo.ligne.perte": "Dotation pour dépréciation",
+  "cab.immo.ligne.reprise": "Reprise de dépréciation",
+  "cab.immo.ligne.deprec": "Dépréciation du bien",
+  "cab.immo.ligne.acheteur": "Dû par l’acheteur",
   "cab.immo.ecritures": "Écritures produites par Malica",
   "cab.immo.ecritures.empty": "Aucune écriture pour ce bien.",
   "cab.immo.ecriture.account": "Compte",
@@ -1309,6 +1322,8 @@ export const fr = {
   "cab.stocks.cost": "Coût du stock",
   "cab.stocks.cumul": "Cumul déprécié",
   "cab.stocks.cumulafter": "Cumul après",
+  "cab.stocks.dep.fiscal":
+    "Cette perte ne se déduit que pour un stock destiné à la vente, dans les limites de la loi. Réintégrez le reste au résultat fiscal.",
   "cab.stocks.reprise": "Constater la reprise",
   "cab.stocks.ecritures": "Écritures produites par Malica",
   "cab.stocks.account": "Compte",
@@ -3710,7 +3725,26 @@ export const fr = {
     "Un compte de la sortie n’est pas défini, ou l’est deux fois : vérifiez le plan comptable de la comptabilité.",
   "refus.immo.statut_par_la_sortie":
     "L’état d’un bien ne se change pas ici : faites-le sortir par une cession ou une mise au rebut.",
+  "refus.livres.calcul_perime":
+    "Les livres ont changé depuis l’ouverture de cet écran : rechargez la page, puis recommencez.",
+  "refus.immo.plan_non_recalcule":
+    "Les amortissements et la dépréciation dépassent la valeur du bien : le plan n’a pas été recalculé après la dépréciation du {date}.",
+  "refus.immo.depreciation.sans_note":
+    "Écrivez dans la note ce qui explique la perte de valeur ou sa reprise.",
+  "refus.immo.depreciation.avant_mise_en_service":
+    "La date de la dépréciation précède la mise en service du bien.",
+  "refus.immo.depreciation.anterieure":
+    "Une dépréciation est déjà constatée au {date} : choisissez cette date ou une date plus récente.",
+  "refus.immo.depreciation.exercice_dote":
+    "L’amortissement de l’exercice {exercice} est déjà constaté en entier : datez la dépréciation du {cloture}.",
+  "refus.immo.sortie.exercice_ulterieur":
+    "L’amortissement de l’exercice {exercice} est déjà constaté : la sortie ne peut pas être datée avant.",
   "refus.stocks.inventaire_deja": "Cette période est déjà constatée pour cet article.",
+  "refus.stocks.periode_anterieure":
+    "La période {periode} est déjà constatée : une période plus ancienne ne se constate plus.",
+  "refus.stocks.date_hors_periode": "La date de l’écriture doit tomber dans la période {periode}.",
+  "refus.stocks.depreciation_anterieure":
+    "Une dépréciation est déjà constatée au {date} : choisissez une date plus récente.",
   "refus.banque.aucun_lettrage": "Aucun lettrage actif sur cette ligne.",
   "refus.banque.ecriture_non_lettrable":
     "Cette écriture est introuvable, non comptabilisée, ou hors de ce dossier.",

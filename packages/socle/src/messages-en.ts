@@ -1106,6 +1106,8 @@ export const en: Dict = {
   "cab.immo.empty": "No asset for this client.",
   "cab.immo.asset": "Asset",
   "cab.immo.mes": "In service",
+  "cab.immo.mes.avant":
+    "This date is before the business started: keep it only for a contributed or second-hand asset.",
   "cab.immo.method.lineaire": "Straight-line",
   "cab.immo.method.degressif": "Declining",
   "cab.immo.vb": "Gross value",
@@ -1139,7 +1141,8 @@ export const en: Dict = {
   "cab.immo.status.rebute": "Scrapped",
   "cab.immo.fromPack":
     "Under the rules in force: {method}, {duree} years, coefficient {coefficient}",
-  "cab.immo.locked": "Charges have been recorded: the schedule base is now locked.",
+  "cab.immo.locked":
+    "Entries have been recorded for this asset: its value and schedule can no longer be changed.",
   "cab.immo.sansPack":
     "No tax rules in force for this client’s country: categories and useful lives cannot be read.",
   "cab.banque.sansPack":
@@ -1181,6 +1184,15 @@ export const en: Dict = {
   "cab.immo.dep.reprise": "Record reversal",
   "cab.immo.dep.empty": "No impairment recorded.",
   "cab.immo.dep.result": "Movement {mouvement} \u2014 accumulated {cumul} {currency}",
+  "cab.immo.dep.fiscal":
+    "This loss is not deductible in the year it is recorded: add it back to taxable income. It becomes deductible on reversal or when the asset leaves the books.",
+  "cab.immo.confirmer.lede": "Check the entry: once booked, it can no longer be changed.",
+  "cab.immo.confirmer": "Book the entry",
+  "cab.immo.ligne.amort": "Accumulated depreciation",
+  "cab.immo.ligne.perte": "Impairment charge",
+  "cab.immo.ligne.reprise": "Impairment reversal",
+  "cab.immo.ligne.deprec": "Asset impairment",
+  "cab.immo.ligne.acheteur": "Due from the buyer",
   "cab.immo.ecritures": "Entries produced by Malica",
   "cab.immo.ecritures.empty": "No entry for this asset.",
   "cab.immo.ecriture.account": "Account",
@@ -1254,6 +1266,8 @@ export const en: Dict = {
   "cab.stocks.cost": "Inventory cost",
   "cab.stocks.cumul": "Accumulated write-down",
   "cab.stocks.cumulafter": "Accumulated after",
+  "cab.stocks.dep.fiscal":
+    "This loss is deductible only for stock held for sale, within the limits set by law. Add the rest back to taxable income.",
   "cab.stocks.reprise": "Record reversal",
   "cab.stocks.ecritures": "Entries produced by Malica",
   "cab.stocks.account": "Account",
@@ -3595,7 +3609,26 @@ export const en: Dict = {
     "An account of the disposal is missing or defined twice: check the accountant's chart of accounts.",
   "refus.immo.statut_par_la_sortie":
     "An asset's status is not changed here: dispose of it by a sale or by scrapping.",
+  "refus.livres.calcul_perime":
+    "The books have changed since you opened this screen: reload the page, then try again.",
+  "refus.immo.plan_non_recalcule":
+    "Depreciation and impairment exceed the value of the asset: the schedule was not recalculated after the impairment of {date}.",
+  "refus.immo.depreciation.sans_note":
+    "Write in the note what explains the impairment or its reversal.",
+  "refus.immo.depreciation.avant_mise_en_service":
+    "The impairment date is before the asset was put into service.",
+  "refus.immo.depreciation.anterieure":
+    "An impairment is already recorded on {date}: choose that date or a later one.",
+  "refus.immo.depreciation.exercice_dote":
+    "The {exercice} depreciation charge is already recorded in full: date the impairment {cloture}.",
+  "refus.immo.sortie.exercice_ulterieur":
+    "The {exercice} depreciation charge is already recorded: the disposal cannot be dated earlier.",
   "refus.stocks.inventaire_deja": "This period is already recorded for this item.",
+  "refus.stocks.periode_anterieure":
+    "The period {periode} is already recorded: an earlier period can no longer be recorded.",
+  "refus.stocks.date_hors_periode": "The entry date must fall within the period {periode}.",
+  "refus.stocks.depreciation_anterieure":
+    "An impairment is already recorded on {date}: choose a later date.",
   "refus.banque.aucun_lettrage": "No active match on this line.",
   "refus.banque.ecriture_non_lettrable":
     "This entry is not found, not posted, or outside this file.",

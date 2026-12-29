@@ -1218,6 +1218,8 @@ export const ar: DictArabe = {
   "cab.immo.asset": "\u0627\u0644\u0623\u0635\u0644",
   "cab.immo.mes":
     "\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0627\u0633\u062a\u063a\u0644\u0627\u0644",
+  "cab.immo.mes.avant":
+    "هذا التاريخ سابق لبداية النشاط: احتفظ به فقط لأصل مُقدَّم كحصة أو مُشترى مستعملًا.",
   "cab.immo.method.lineaire": "\u062e\u0637\u064a",
   "cab.immo.method.degressif": "\u0645\u062a\u0646\u0627\u0642\u0635",
   "cab.immo.vb": "\u0627\u0644\u0642\u064a\u0645\u0629 \u0627\u0644\u0623\u0635\u0644\u064a\u0629",
@@ -1251,7 +1253,7 @@ export const ar: DictArabe = {
   "cab.immo.status.cede": "مُفوّت",
   "cab.immo.status.rebute": "مُتلَف",
   "cab.immo.fromPack": "حسب القواعد السارية: {method}، عدد السنوات {duree}، معامل {coefficient}",
-  "cab.immo.locked": "تم إثبات أقساط: قاعدة الجدول لم تعد قابلة للتعديل.",
+  "cab.immo.locked": "أُثبتت عمليات على هذا الأصل: لم يعد بالإمكان تعديل قيمته وجدوله.",
   "cab.immo.sansPack": "لا قواعد جبائية سارية لبلد هذا الحريف: لا يمكن قراءة الفئات والمدد.",
   "cab.banque.sansPack":
     "لا قواعد سارية لبلد هذا الحريف: لا يمكن قراءة هوامش المطابقة، والمطابقة معلّقة.",
@@ -1304,6 +1306,15 @@ export const ar: DictArabe = {
   "cab.immo.dep.reprise": "إثبات الاسترجاع",
   "cab.immo.dep.empty": "لا يوجد تدنٍّ مُثبت.",
   "cab.immo.dep.result": "الحركة {mouvement} \u2014 المجموع {cumul} {currency}",
+  "cab.immo.dep.fiscal":
+    "لا يُطرح تدنّي القيمة هذا في سنة إثباته: أعد إدماجه في النتيجة الجبائية. ويُطرح عند استرجاعه أو عند خروج الأصل.",
+  "cab.immo.confirmer.lede": "راجع القيد: بعد تسجيله لا يمكن تعديله.",
+  "cab.immo.confirmer": "سجّل القيد",
+  "cab.immo.ligne.amort": "الاستهلاكات",
+  "cab.immo.ligne.perte": "مخصص تدنّي القيمة",
+  "cab.immo.ligne.reprise": "استرجاع تدنّي القيمة",
+  "cab.immo.ligne.deprec": "تدنّي قيمة الأصل",
+  "cab.immo.ligne.acheteur": "المستحق على المشتري",
   "cab.immo.ecritures": "القيود التي أعدّتها Malica",
   "cab.immo.ecritures.empty": "لا قيد لهذا الأصل.",
   "cab.immo.ecriture.account": "الحساب",
@@ -1378,6 +1389,8 @@ export const ar: DictArabe = {
   "cab.stocks.cost": "كلفة المخزون",
   "cab.stocks.cumul": "مجموع التدني",
   "cab.stocks.cumulafter": "المجموع بعد",
+  "cab.stocks.dep.fiscal":
+    "لا يُطرح تدنّي القيمة هذا إلا بالنسبة إلى مخزون معدّ للبيع وفي الحدود التي يضبطها القانون. أعد إدماج الباقي في النتيجة الجبائية.",
   "cab.stocks.reprise": "إثبات الاسترجاع",
   "cab.stocks.ecritures": "القيود التي أعدّتها Malica",
   "cab.stocks.account": "الحساب",
@@ -3719,7 +3732,23 @@ export const ar: DictArabe = {
   "refus.immo.sortie.compte_du_role":
     "حساب من حسابات الخروج غير محدّد أو محدّد مرّتين: راجع المخطط المحاسبي للمحاسبة.",
   "refus.immo.statut_par_la_sortie": "لا تُغيَّر حالة الأصل من هنا: أخرجه بالتفويت أو بالإتلاف.",
+  "refus.livres.calcul_perime":
+    "تغيّرت الدفاتر منذ فتح هذه الشاشة: أعد تحميل الصفحة ثم أعد المحاولة.",
+  "refus.immo.plan_non_recalcule":
+    "الاستهلاكات وتدنّي القيمة يتجاوزان قيمة الأصل: لم يُعَد احتساب الجدول بعد تدنّي القيمة المثبت في {date}.",
+  "refus.immo.depreciation.sans_note": "اكتب في الملاحظة ما يفسّر تدنّي القيمة أو استرجاعه.",
+  "refus.immo.depreciation.avant_mise_en_service":
+    "تاريخ تدنّي القيمة سابق لتاريخ دخول الأصل حيّز الاستعمال.",
+  "refus.immo.depreciation.anterieure":
+    "سبق إثبات تدنّي قيمة بتاريخ {date}: اختر هذا التاريخ أو تاريخًا بعده.",
+  "refus.immo.depreciation.exercice_dote":
+    "قسط استهلاك السنة المحاسبية {exercice} مُثبت كاملًا: أرّخ تدنّي القيمة بـ {cloture}.",
+  "refus.immo.sortie.exercice_ulterieur":
+    "قسط استهلاك السنة المحاسبية {exercice} مُثبت مسبقًا: لا يمكن تأريخ الخروج قبلها.",
   "refus.stocks.inventaire_deja": "هذه الفترة مثبتة سابقا لهذه المادة.",
+  "refus.stocks.periode_anterieure": "الفترة {periode} مثبتة سابقا: لا يمكن إثبات فترة أقدم منها.",
+  "refus.stocks.date_hors_periode": "يجب أن يقع تاريخ القيد داخل الفترة {periode}.",
+  "refus.stocks.depreciation_anterieure": "سبق إثبات تدنّي قيمة بتاريخ {date}: اختر تاريخًا بعده.",
   "refus.banque.aucun_lettrage": "لا مطابقة سارية على هذا السطر.",
   "refus.banque.ecriture_non_lettrable": "هذا القيد غير موجود، أو غير مُرحَّل، أو خارج هذا الملف.",
   "refus.banque.ligne_deja_lettree": "هذا السطر مطابَق مسبقًا.",
