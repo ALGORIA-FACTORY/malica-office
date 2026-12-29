@@ -9,7 +9,7 @@ import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 
 /** Ce que rend `useQuery`, réduit à ce que ce bloc en lit. */
-interface Lecture {
+export interface LectureSuivie {
   readonly isError: boolean;
   readonly isFetching: boolean;
   readonly error: unknown;
@@ -21,7 +21,7 @@ export function LectureEnEchec({
   ou,
   surface = "comptabilite",
 }: {
-  lectures: readonly Lecture[];
+  lectures: readonly LectureSuivie[];
   /** L'endroit, tel que le journal des pannes le nomme. */
   ou: string;
   /** L'habillage de l'espace où le bloc se pose. */
