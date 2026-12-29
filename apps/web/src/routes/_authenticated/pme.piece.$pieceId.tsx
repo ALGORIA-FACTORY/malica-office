@@ -109,6 +109,7 @@ import { CHAMP_DE_L_IDENTIFIANT_ETRANGER } from "@malica/socle/identifiant-etran
 import { sensRetenuDeLaPiece } from "@malica/socle/sens-de-la-piece";
 import { STATUTS_PRECISABLES } from "@malica/socle/statut-de-la-piece";
 import { estIntrouvable, texteDeLErreur } from "@/lib/erreur-lisible";
+import { ErreurReseau } from "@/lib/transport/erreurs";
 import { codeDuVerdict } from "@malica/socle/verdicts";
 import { droitsDeLaPiece } from "@/lib/droits-de-la-piece";
 import { depuisUniteMineure, enUnitesExactes } from "@malica/socle/somme-decimale";
@@ -375,8 +376,11 @@ function PieceScreen() {
    * La requête de lecture est morte en route — téléphone verrouillé, page
    * rechargée, réseau coupé — mais la lecture continue côté serveur. On
    * attend son résultat au lieu d'annoncer une panne.
+   *
+   * L'instant de la coupure, et non un simple « oui » : ce que le serveur disait AVANT elle
+   * (« aucune lecture en cours ») ne met pas fin à l'attente. `null` : on n'attend rien.
    */
-  const [attente, setAttente] = useState(false);
+  const [attente, setAttente] = useState<number | null>(null);
   /**
    * « Envoyé » : la transmission vient d'aboutir (maquette du 27 octobre
    * 2026). Un état d'écran — rouvrir une pièce transmise ne
@@ -464,16 +468,16 @@ function PieceScreen() {
     queryKey: ["lecture-en-cours", pieceId],
     queryFn: () => office().malica.etatDeLecture(pieceId),
     enabled: !lue,
-    refetchInterval: (q) => (q.state.data?.enCours || attente ? 3_000 : false),
+    refetchInterval: (q) => (q.state.data?.enCours || attente !== null ? 3_000 : false),
   });
   useEffect(() => {
     if (!etat.data || etat.data.enCours) return;
-    if (attente) {
-      setAttente(false);
+    if (attente !== null && etat.dataUpdatedAt > attente) {
+      setAttente(null);
       void qc.invalidateQueries({ queryKey: ["piece", pieceId] });
       void qc.invalidateQueries({ queryKey: ["pieces", pme.tenantId] });
     }
-  }, [etat.data, attente, qc, pieceId, pme.tenantId]);
+  }, [etat.data, etat.dataUpdatedAt, attente, qc, pieceId, pme.tenantId]);
 
   /**
    * Une pièce qui en ACCOMPAGNE une autre — un reçu, un justificatif — ne se
@@ -862,9 +866,12 @@ function PieceScreen() {
        * phrase dans la langue du dirigeant.
        */
       // Une requête morte n'est pas une lecture morte : le serveur continue.
-      if (e instanceof TypeError) {
-        setAttente(true);
-        void etat.refetch();
+      if (e instanceof ErreurReseau) {
+        setAttente(Date.now());
+        // Une réponse demandée avant la coupure ne compte pas : on redemande.
+        void qc
+          .cancelQueries({ queryKey: ["lecture-en-cours", pieceId] })
+          .then(() => etat.refetch());
         return;
       }
       const code = e instanceof Error ? e.message : "";
@@ -1394,7 +1401,7 @@ function PieceScreen() {
    * d'avance. Un souffle dit la vérité : je travaille, et je ne sais pas
    * encore pour combien de temps.
    */
-  if (read.isPending || attente || etat.data?.enCours) {
+  if (read.isPending || attente !== null || etat.data?.enCours) {
     return (
       <div className="pt-safe rg-rise fixed inset-0 z-40 flex w-full flex-col items-center justify-center bg-background px-11 text-center">
         <MalicaAvatar size={66} alt="Malica" rond />
