@@ -62,6 +62,7 @@ export function FacturesACocher({
                   </strong>
                   <small className="num">
                     {dateEnChiffres(f.date, locale)}
+                    {f.avoir ? ` · ${t("cab.banque.factures.avoir")}` : ""}
                     {f.paiementId ? ` · ${t("cab.banque.factures.declare")}` : ""}
                   </small>
                 </span>

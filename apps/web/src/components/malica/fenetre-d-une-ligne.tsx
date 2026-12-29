@@ -21,8 +21,8 @@ import { FacturesACocher } from "@/components/malica/factures-a-cocher";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import {
+  ceQueLaLigneRegle,
   LignesDeLEcriture,
-  nomDeLaFacture,
   ReglementsDeLaLigne,
 } from "@/components/malica/reglements-de-la-ligne";
 import { EtatDuLivre } from "@/components/malica/page-de-livre";
@@ -50,11 +50,11 @@ import type {
 } from "@malica/socle/ports/repositories";
 
 /** Le lien vers une facture : ce qui ne se règle pas d'ici se règle depuis sa pièce. */
-function OuvrirLaFacture({ pieceId }: { pieceId: string }) {
+function OuvrirLaFacture({ facture: { pieceId, avoir } }: { facture: FactureOuverte }) {
   const { t } = useI18n();
   return (
     <Link to="/cabinet/piece/$pieceId" params={{ pieceId }} className="cb-bouton">
-      {t("cab.banque.reglement.ouvrir")}
+      {t(avoir ? "cab.jdj.ouvrirLaPiece" : "cab.banque.reglement.ouvrir")}
     </Link>
   );
 }
@@ -296,14 +296,12 @@ export function FenetreDUneLigne({
     const gestes = (
       <>
         {pasCa}
-        <OuvrirLaFacture pieceId={facture.pieceId} />
+        <OuvrirLaFacture facture={facture} />
       </>
     );
     return (
       <>
-        <p className="cb-fam-question">
-          {t("cab.banque.reglement.propose", { facture: nomDeLaFacture(facture, locale) })}
-        </p>
+        <p className="cb-fam-question">{ceQueLaLigneRegle(facture, locale, t)}</p>
         {reglements.length > 0 ? (
           <ReglementsDeLaLigne
             ligne={ligne}

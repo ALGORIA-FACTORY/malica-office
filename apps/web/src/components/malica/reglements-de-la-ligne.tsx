@@ -34,6 +34,16 @@ import { estNul } from "@malica/socle/somme-decimale";
 export const nomDeLaFacture = (f: FactureOuverte, locale: string): string =>
   [f.reference, f.tiers].filter(Boolean).join(" · ") || dateEnChiffres(f.date, locale);
 
+/** Ce que la ligne fait d'elle : régler une facture, ou rembourser un avoir. */
+export const ceQueLaLigneRegle = (
+  f: FactureOuverte,
+  locale: string,
+  t: ReturnType<typeof useI18n>["t"],
+): string =>
+  f.avoir
+    ? t("cab.banque.reglement.rembourse", { avoir: nomDeLaFacture(f, locale) })
+    : t("cab.banque.reglement.propose", { facture: nomDeLaFacture(f, locale) });
+
 /** Les lignes d'une écriture : compte, libellé, sens, montant. */
 export function LignesDeLEcriture({
   lignes,

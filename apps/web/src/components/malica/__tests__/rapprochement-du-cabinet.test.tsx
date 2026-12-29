@@ -280,6 +280,33 @@ describe("le rapprochement ne propose que sur des lectures complètes", () => {
   });
 });
 
+describe("l'argent d'un avoir va à l'inverse de sa facture", () => {
+  it("la ligne qui entre rembourse l'avoir d'un fournisseur, et le dit", async () => {
+    api.livre.mockResolvedValue([]);
+    api.propositions.mockResolvedValue([]);
+    api.lignes.mockResolvedValue([ligne({ label: "VIR AV-7", montant: "238.000" })]);
+    api.factures.mockResolvedValue([
+      {
+        pieceId: "avoir-7",
+        paiementId: null,
+        sens: "facture_vente",
+        avoir: true,
+        reste: "238.000",
+        devise: "TND",
+        compteTiers: "401",
+        reference: "AV-7",
+        tiers: "Fournisseur",
+        date: "2026-12-05",
+        retenueAConfirmer: false,
+        comptes: [],
+      },
+    ]);
+    monter();
+    expect(await screen.findAllByText(/^cab\.banque\.reglement\.rembourse /u)).not.toEqual([]);
+    expect(screen.queryByText(/^cab\.banque\.reglement\.propose/u)).toBeNull();
+  });
+});
+
 describe("le relevé collé ne perd aucune ligne", () => {
   /** Coller un relevé dans l'import, et rendre les lignes parties au serveur. */
   const coller = async (texte: string) => {

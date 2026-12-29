@@ -19,7 +19,7 @@ import { EnteteDesLivres } from "@/components/malica/entete-des-livres";
 import { FenetreDUneLigne, type ContexteDuReleve } from "@/components/malica/fenetre-d-une-ligne";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
-import { nomDeLaFacture } from "@/components/malica/reglements-de-la-ligne";
+import { ceQueLaLigneRegle } from "@/components/malica/reglements-de-la-ligne";
 import { MalicaNote } from "@/components/malica/office-ui";
 import { RelevesLusDuDossier } from "@/components/malica/releves-lus-du-dossier";
 import {
@@ -689,10 +689,7 @@ function CabinetRapprochement() {
     if (doute === "ambigue" || doute === "au_journal") return t(`cab.banque.pourquoi.${doute}`);
     if (reponse?.type === "livre")
       return t("cab.banque.deja", { libelle: bookById.get(reponse.paire.book_id)?.label ?? "" });
-    if (reponse?.type === "facture")
-      return t("cab.banque.reglement.propose", {
-        facture: nomDeLaFacture(reponse.facture, locale),
-      });
+    if (reponse?.type === "facture") return ceQueLaLigneRegle(reponse.facture, locale, t);
     const code =
       reponse?.type === "ecriture"
         ? reponse.ecriture.nature?.code
