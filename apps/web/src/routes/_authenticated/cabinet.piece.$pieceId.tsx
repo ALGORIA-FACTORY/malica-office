@@ -1609,7 +1609,6 @@ function CabinetReviewDeLaPiece() {
                 </>
               ) : null}
 
-              <LectureEnEchec lectures={[reevaluation]} ou={OU} />
               {reevaluation.data ? (
                 <ReevaluationALaCloture
                   pieceId={pieceId}
