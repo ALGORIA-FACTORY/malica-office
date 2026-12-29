@@ -1684,6 +1684,16 @@ export interface ReglementDUneFacture {
   reglements: Array<ReglementAJuger & { payeLe: string | null }>;
 }
 
+/** Ce qu'un achat payé en espèces peut coûter (`app.amende_pour_especes`), dans la devise des livres. */
+export interface AmendePourEspeces {
+  /** Le montant à partir duquel la loi la prévoit. */
+  seuil: string;
+  amende: string;
+  devise: string;
+  /** Le texte qui la prévoit. */
+  reference: string;
+}
+
 /**
  * Ce qui reste dû d'une pièce, tel que la base le compte (`app.solde_de_la_piece`) : la règle qui
  * accepte un règlement et l'écran qui le propose lisent la même chose. En unités mineures.
@@ -2422,6 +2432,12 @@ export interface CaptureRepository {
   paiementsDUnePiece(pieceId: string): Promise<PaiementDUnePiece[]>;
   /** Ce qui reste dû, avoirs rattachés et retenue imprimée comptés ; `null` si la pièce ne se lit pas. */
   soldeDUnePiece(pieceId: string): Promise<SoldeDUnePiece | null>;
+  /** L'amende à laquelle expose ce moyen, pour cet achat payé ce jour ; `null` : rien à dire. */
+  amendePourEspeces(
+    pieceId: string,
+    moyenCode: string,
+    jour: string,
+  ): Promise<AmendePourEspeces | null>;
   /**
    * Annuler un paiement — par une ecriture nouvelle, motivee.
    *

@@ -35,6 +35,7 @@
     "setLineStatus"
   ],
   "capture": [
+    "amendePourEspeces",
     "analyser",
     "annulerPaiement",
     "codesDeTva",
