@@ -327,6 +327,19 @@ describe("la page de paiement de la société (maquette D)", () => {
     expect(await screen.findByText("arrivee.payer.slogan1")).toBeTruthy();
   });
 
+  it("revenu, mais la vérification échoue : la page le dit, au lieu de se montrer comme avant", async () => {
+    api.verifier.mockRejectedValueOnce(new Error("refus.paiement.prestataire_indisponible"));
+    window.history.replaceState(null, "", "/pme/payer/p-1?paiement=p-1");
+    const { container } = rendre();
+    await screen.findByText("arrivee.payer.slogan1");
+    await waitFor(() => expect(api.verifier).toHaveBeenCalledWith("p-1"));
+    const annonces = () =>
+      [...container.querySelectorAll("[role=alert], [role=status], [aria-live]")]
+        .map((e) => e.textContent?.trim())
+        .filter(Boolean);
+    await waitFor(() => expect(annonces()).not.toEqual([]));
+  });
+
   it("paiement fermé : la carte arrive bientôt ; ni banque ni bouton, la case des CGV reste", async () => {
     api.prestataire = null;
     // Même si la base a des coordonnées : une société ne paie jamais par virement (11 décembre 2026).
