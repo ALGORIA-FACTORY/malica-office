@@ -93,6 +93,7 @@ import {
 import {
   dateEnChiffres,
   jourEtMois,
+  jourLocal,
   momentDeLEnvoi,
   montant,
   montantEtDevise,
@@ -910,7 +911,7 @@ function PieceScreen() {
    * Une facture de janvier scannée en mars et datée de mars part dans la
    * mauvaise déclaration de TVA.
    */
-  const jourDuScan = (dossier.data?.piece.createdAt ?? new Date().toISOString()).slice(0, 10);
+  const jourDuScan = jourLocal(new Date(dossier.data?.piece.createdAt ?? Date.now()));
   const [dateSaisie, setDateSaisie] = useState<string | null>(null);
   // La date déjà donnée par la personne (une précision) : c'est elle que le
   // champ rouvre, jamais le jour du scan.
@@ -3085,7 +3086,7 @@ function PieceScreen() {
                       </span>
                       <ChampDeDate
                         valeur={dateRetenue}
-                        max={new Date().toISOString().slice(0, 10)}
+                        max={jourLocal(new Date())}
                         etiquette={l.label}
                         enCours={dater.isPending}
                         onChange={(v) => {
