@@ -766,6 +766,30 @@ export const facturation = {
   },
 
   /**
+   * La fin de l'année en cours : ce qui suit, aux deux prix, et le choix de repartir pour un an.
+   * `null` sans année en cours, ou quand son terme ne demande rien au propriétaire principal.
+   */
+  async monTermeAnnuel(db: Requete, tenantId?: string) {
+    const { rows } = await db.query<{ r: Record<string, unknown> | null }>(
+      `select public.mon_terme_annuel($1) as r`,
+      [tenantId ?? null],
+    );
+    return rows[0]?.r ?? null;
+  },
+
+  /**
+   * Repartir pour un an au terme de l'année en cours, ou revenir sur ce choix. Rien n'est débité :
+   * au terme, la demande porte sur l'année au lieu du mois.
+   */
+  async repartirPourUnAn(db: Requete, oui: boolean, tenantId?: string) {
+    const { rows } = await db.query<{ r: { choisi: boolean; le: string } }>(
+      `select public.annuel_repartir($1, $2) as r`,
+      [tenantId ?? null, oui],
+    );
+    return rows[0]!.r;
+  },
+
+  /**
    * Les lectures reportées du mois dernier sur ce mois, et si la tour a
    * allumé le report. Elles sont déjà comprises dans `lectures_droit`.
    */

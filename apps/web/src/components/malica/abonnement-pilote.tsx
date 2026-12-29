@@ -874,6 +874,7 @@ export function PayerALAnnee() {
             {t("pme.reglages.annuel.ttc", { ttc: aLEchelle(a.en_cours.ttc), devise: pme.currency })}
           </p>
         ) : null}
+        <FinDeLAnnee />
       </div>
     );
   }
@@ -933,6 +934,60 @@ export function PayerALAnnee() {
       {retour ? (
         <p className="t-body" aria-live="polite">
           {retour}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * La fin de l'année payée, dès le préavis réglé en base : le mois suit, à tel prix, ou l'année repart.
+ * « Repartir pour un an » enregistre un choix ; rien ne se débite avant le terme.
+ */
+function FinDeLAnnee() {
+  const catalogue = useCatalogueDesOffres().data;
+  const { t, locale } = useI18n();
+  const pme = usePme();
+  const aLEchelle = usePrix();
+  const invalider = useRelireLAbonnement();
+  const terme = useQuery({
+    queryKey: ["mon-terme-annuel", pme.tenantId],
+    queryFn: () => office().facturation.monTermeAnnuel(pme.tenantId),
+  });
+  const choisir = useGesteUnique({
+    mutationFn: (oui: boolean) => office().facturation.repartirPourUnAn(oui, pme.tenantId),
+    onSuccess: () => void invalider(),
+  });
+  const d = terme.data;
+  if (!d || !(d.annoncer || d.choisi)) return null;
+  const cle = d.choisi ? "choisi" : d.ouvert ? "choix" : "mois";
+  return (
+    <div className="mt-4" role="group" aria-labelledby="fin-de-l-annee" data-fin-de-l-annee={cle}>
+      <b id="fin-de-l-annee">{t("pme.reglages.annuel.terme.titre")}</b>
+      <p className="t-body" aria-live="polite">
+        {t(`pme.reglages.annuel.terme.${cle}`, {
+          offre: libelleDOffre(catalogue, d.offre),
+          fin: dateEnLettres(d.fin, locale),
+          mensuel: aLEchelle(d.mensuel),
+          annuel: aLEchelle(d.annuel),
+          devise: d.devise,
+        })}
+      </p>
+      {cle === "mois" ? null : (
+        <button
+          type="button"
+          className={cn("btn mt-2", d.choisi && "btn-sec")}
+          disabled={choisir.isPending}
+          onClick={() => choisir.mutate(!d.choisi)}
+        >
+          {choisir.isPending
+            ? t("common.loading")
+            : t(`pme.reglages.annuel.terme.${d.choisi ? "revenir" : "repartir"}`)}
+        </button>
+      )}
+      {choisir.isError ? (
+        <p role="alert" className="mt-2 text-sm text-[var(--etat-stop)]">
+          {refus(choisir.error, t)}
         </p>
       ) : null}
     </div>

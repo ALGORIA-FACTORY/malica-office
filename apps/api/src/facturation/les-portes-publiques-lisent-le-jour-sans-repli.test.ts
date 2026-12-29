@@ -181,6 +181,7 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
           "montee_devis(text,uuid,date)",
           "notif.echeances_qui_approchent()",
           "notif.fenetre_de(text)",
+          "notif.preavis_exige(text)",
           "notif.prevenir_les_abonnements()",
           "notif.propositions_traiter()",
           "offres_du_cabinet()",
