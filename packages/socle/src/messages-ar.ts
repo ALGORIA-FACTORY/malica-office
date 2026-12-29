@@ -2593,18 +2593,33 @@ export const ar: DictArabe = {
     "{count} قيد من هذه الفترة لم يُرسل إليكم: قد يكون في تسلسل الأرقام انقطاع.",
   "cab.logiciel.constat.nonTransmises#one":
     "قيد واحد من هذه الفترة لم يُرسل إليكم: قد يكون في تسلسل الأرقام انقطاع.",
+  "cab.logiciel.constat.nonTransmises#two":
+    "قيدان من هذه الفترة لم يُرسلا إليكم: قد يكون في تسلسل الأرقام انقطاع.",
+  "cab.logiciel.constat.nonTransmises#few":
+    "{count} قيود من هذه الفترة لم تُرسل إليكم: قد يكون في تسلسل الأرقام انقطاع.",
+  "cab.logiciel.constat.nonTransmises#many":
+    "{count} قيدًا من هذه الفترة لم يُرسل إليكم: قد يكون في تسلسل الأرقام انقطاع.",
   "cab.logiciel.constat.nonTransmises#other":
     "{count} قيد من هذه الفترة لم يُرسل إليكم: قد يكون في تسلسل الأرقام انقطاع.",
   "cab.logiciel.constat.aVenir":
     "{count} قيد يحمل تاريخًا لم يحن بعد (إلى {date}). اعكسوها ثم أعيدوا تسجيلها بالتاريخ الصحيح.",
   "cab.logiciel.constat.aVenir#one":
     "قيد واحد يحمل تاريخًا لم يحن بعد ({date}). اعكسوه ثم أعيدوا تسجيله بالتاريخ الصحيح.",
+  "cab.logiciel.constat.aVenir#two":
+    "قيدان يحملان تاريخًا لم يحن بعد (إلى {date}). اعكسوهما ثم أعيدوا تسجيلهما بالتاريخ الصحيح.",
+  "cab.logiciel.constat.aVenir#few":
+    "{count} قيود تحمل تاريخًا لم يحن بعد (إلى {date}). اعكسوها ثم أعيدوا تسجيلها بالتاريخ الصحيح.",
+  "cab.logiciel.constat.aVenir#many":
+    "{count} قيدًا يحمل تاريخًا لم يحن بعد (إلى {date}). اعكسوها ثم أعيدوا تسجيلها بالتاريخ الصحيح.",
   "cab.logiciel.constat.aVenir#other":
     "{count} قيد يحمل تاريخًا لم يحن بعد (إلى {date}). اعكسوها ثم أعيدوا تسجيلها بالتاريخ الصحيح.",
   "cab.logiciel.constat.anneeCivile":
     "تاريخ ختم السنة المحاسبية غير مُدخل في البطاقة الجبائية: تتبع الأرقام السنة المدنية.",
   "cab.logiciel.constat.nonRevues": "{count} قيد لم يُراجع بعد: يبقى تاريخ المصادقة فارغًا.",
   "cab.logiciel.constat.nonRevues#one": "قيد واحد لم يُراجع بعد: يبقى تاريخ المصادقة فارغًا.",
+  "cab.logiciel.constat.nonRevues#two": "قيدان لم يُراجعا بعد: يبقى تاريخ المصادقة فارغًا.",
+  "cab.logiciel.constat.nonRevues#few": "{count} قيود لم تُراجع بعد: يبقى تاريخ المصادقة فارغًا.",
+  "cab.logiciel.constat.nonRevues#many": "{count} قيدًا لم يُراجع بعد: يبقى تاريخ المصادقة فارغًا.",
   "cab.logiciel.constat.nonRevues#other": "{count} قيد لم يُراجع بعد: يبقى تاريخ المصادقة فارغًا.",
   "cab.logiciel.periode.trimestre": "الثلاثي {n}",
   "cab.logiciel.periode.exercice": "سنة {annee}",
@@ -2952,8 +2967,11 @@ export const ar: DictArabe = {
   "cab.settings.cal.col.seuil": "حد رقم المعاملات",
   "cab.settings.cal.aPreciser": "يحدد في الجذاذة",
   "cab.settings.cal.aPreciser.detail#one": "ملف واحد · ينقص: {champs}",
-  "cab.settings.cal.aPreciser.detail#other": "{count} ملفات · ينقص: {champs}",
-  "cab.settings.cal.aPreciser.detail": "{count} ملفات · ينقص: {champs}",
+  "cab.settings.cal.aPreciser.detail#two": "ملفان · ينقص: {champs}",
+  "cab.settings.cal.aPreciser.detail#few": "{count} ملفات · ينقص: {champs}",
+  "cab.settings.cal.aPreciser.detail#many": "{count} ملفًا · ينقص: {champs}",
+  "cab.settings.cal.aPreciser.detail#other": "{count} ملف · ينقص: {champs}",
+  "cab.settings.cal.aPreciser.detail": "{count} ملف · ينقص: {champs}",
   "cab.settings.cal.jour.dernier": "آخر يوم",
   "cab.settings.cal.jour.apresCloture": "{jour}، الشهر بعد الختم: {mois}",
   "cab.settings.cal.scope.propre": "خاص بالمحاسبة",
@@ -3374,6 +3392,9 @@ export const ar: DictArabe = {
   "cab.tva.horsDuCalcul#other": "{count} وثيقة محددة خارج الحساب: تحقق من المبالغ.",
   "cab.tva.sansPiece": "قيود بلا وثيقة محتسبة: {count}",
   "cab.tva.sansPiece#one": "قيد بلا وثيقة محتسب",
+  "cab.tva.sansPiece#two": "قيدان بلا وثيقة محتسبان",
+  "cab.tva.sansPiece#few": "{count} قيود بلا وثيقة محتسبة",
+  "cab.tva.sansPiece#many": "{count} قيدًا بلا وثيقة محتسبًا",
   "cab.tva.sansPiece#other": "قيود بلا وثيقة محتسبة: {count}",
   "cab.tva.sansPiece.nom": "قيد بلا وثيقة",
   "cab.tva.sansPiece.horsDuCalcul": "نسبة الأداء غير معروفة: لم يُحتسب",
