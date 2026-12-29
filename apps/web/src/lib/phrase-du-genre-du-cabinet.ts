@@ -49,6 +49,10 @@ export const PHRASE_DU_GENRE_DU_CABINET: Record<string, MessageKey> = {
   "acces.monte": "cab.notif.kind.acces.monte",
   "acces.arrete": "cab.notif.kind.acces.arrete",
   "acces.descente_demandee": "cab.notif.kind.acces.descente_demandee",
+  // Un client sous mandat résilie, garde ou perd son abonnement.
+  "abonnement.resiliation_programmee.cabinet": "cab.notif.kind.abonnement.resiliation_programmee",
+  "abonnement.resiliation_annulee.cabinet": "cab.notif.kind.abonnement.resiliation_annulee",
+  "abonnement.resilie.cabinet": "cab.notif.kind.abonnement.resilie",
   "paiement.retenue_a_verifier": "cab.notif.kind.paiement.retenue_a_verifier",
   "facture.emise": "cab.notif.kind.facture.emise",
   // Le circuit siège → propriétaire : le cabinet est l'auteur ou le siège.

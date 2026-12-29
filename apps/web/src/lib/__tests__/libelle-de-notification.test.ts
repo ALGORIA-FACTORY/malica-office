@@ -49,6 +49,23 @@ describe("ce qu'une notification dit, et ce qu'elle demande", () => {
     expect(gesteDeLaQuestion("licence.rattachee")).toBe("abonnement");
   });
 
+  it.each([
+    "abonnement.place_en_attente",
+    "abonnement.societe_en_attente",
+    "abonnement.place_rappel",
+    "place.en_attente",
+    "abonnement.terme",
+    "abonnement.terme.rappel",
+    "abonnement.terme_au_mois",
+    "abonnement.resiliation_programmee",
+    "abonnement.resiliation_annulee",
+    "abonnement.resilie",
+  ])("%s a sa phrase, et la coque mobile ne montre que ce qui ne vend rien", (kind) => {
+    expect(cleDuGenre(kind)).not.toBe("cab.notif.kind.autre");
+    expect(seMontreIci(kind, false)).toBe(true);
+    expect(seMontreIci(kind, true)).toBe(!kind.startsWith("abonnement."));
+  });
+
   it("un changement de tarif, annoncé aussi aux sociétés, a sa phrase", () => {
     expect(cleDuGenre("grille.changement")).not.toBe("cab.notif.kind.autre");
   });

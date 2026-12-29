@@ -18,6 +18,9 @@ const GENRES_D_ABONNEMENT = [
   "acces.descente_demandee",
   "acces.descente_acceptee",
   "acces.descente_refusee",
+  "abonnement.resiliation_programmee.cabinet",
+  "abonnement.resiliation_annulee.cabinet",
+  "abonnement.resilie.cabinet",
 ] as const;
 
 /** Ce que la base adresse au cabinet sur ses factures, ses relevés et les tarifs. */

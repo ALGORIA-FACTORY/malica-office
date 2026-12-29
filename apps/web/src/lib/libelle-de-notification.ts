@@ -70,6 +70,19 @@ const GENRES: Record<string, MessageKey> = {
   "abonnement.a_payer": "notif.kind.abonnement.a_payer",
   "abonnement.fermeture_proche": "notif.kind.abonnement.fermeture_proche",
   "abonnement.ferme": "notif.kind.abonnement.ferme",
+  // Une place ou une société en plus attend d'être payée : le dossier reste ouvert.
+  "abonnement.place_en_attente": "notif.kind.abonnement.place_en_attente",
+  "abonnement.societe_en_attente": "notif.kind.abonnement.societe_en_attente",
+  "abonnement.place_rappel": "notif.kind.abonnement.place_rappel",
+  "place.en_attente": "notif.kind.place.en_attente",
+  // La fin de l'année payée, et le choix de repartir pour un an.
+  "abonnement.terme": "notif.kind.abonnement.terme",
+  "abonnement.terme.rappel": "notif.kind.abonnement.terme",
+  "abonnement.terme_au_mois": "notif.kind.abonnement.terme_au_mois",
+  // Une résiliation demandée, annulée, appliquée.
+  "abonnement.resiliation_programmee": "notif.kind.abonnement.resiliation_programmee",
+  "abonnement.resiliation_annulee": "notif.kind.abonnement.resiliation_annulee",
+  "abonnement.resilie": "notif.kind.abonnement.resilie",
   // Une société rattachée à la licence de son dirigeant (R-15, 3 décembre 2026).
   "licence.rattachee": "notif.kind.licence.rattachee",
   // La licence suspendue faute de société vivante, puis reprise (décision du CEO du 6 décembre 2026).
@@ -234,6 +247,15 @@ const DE_L_ABONNEMENT: ReadonlySet<string> = new Set([
   "abonnement.a_payer",
   "abonnement.fermeture_proche",
   "abonnement.ferme",
+  "abonnement.place_en_attente",
+  "abonnement.societe_en_attente",
+  "abonnement.place_rappel",
+  "abonnement.terme",
+  "abonnement.terme.rappel",
+  "abonnement.terme_au_mois",
+  "abonnement.resiliation_programmee",
+  "abonnement.resiliation_annulee",
+  "abonnement.resilie",
   "licence.rattachee",
   "licence.suspendue_sans_societe",
   "licence.reprise_societe_retablie",
