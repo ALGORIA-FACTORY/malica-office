@@ -61,7 +61,7 @@ export const TvaV1 = z.object({
     solde: decimalString, // collectée - déductible ; >0 = à payer
   }),
   /**
-   * La TVA retenue à des fournisseurs non établis, payés dans le mois (CTVA art. 19-1) : due à
+   * La TVA retenue à des fournisseurs non établis, payés dans le mois (CTVA art. 19, § 1) : due à
    * l'État EN PLUS du solde, dans la case des retenues de la déclaration. Celle qui se déduit est
    * déjà dans `deductible`. Absente quand rien n'est retenu.
    */

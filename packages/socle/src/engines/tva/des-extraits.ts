@@ -115,7 +115,7 @@ export interface LigneDeLaTva {
   /** La pièce est déjà écartée en amont, avec sa raison (`CONVERSION_REFUSEE:…`). */
   refus?: string;
   /**
-   * La taxe retenue à un fournisseur non établi (CTVA art. 19-1), due à l'État. `extract` en porte
+   * La taxe retenue à un fournisseur non établi (CTVA art. 19, § 1), due à l'État. `extract` en porte
    * alors la déduction, ou rien quand elle ne se déduit pas.
    */
   tvaRetenue?: string;

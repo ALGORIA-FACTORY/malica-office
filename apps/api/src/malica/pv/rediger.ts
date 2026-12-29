@@ -55,6 +55,7 @@ import type {
   ReglagesCabinet,
 } from "@malica/socle/ports/repositories";
 import { computePnl } from "@malica/socle/engines/pnl/snapshot";
+import { estNul } from "@malica/socle/somme-decimale";
 import { tvaDuCalcul, tvaDuMois } from "@malica/socle/engines/tva/declaree";
 import type { Fait, RaisonDEchec, ResultatRedaction } from "@malica/socle/ports/malica";
 
@@ -106,7 +107,7 @@ export function chiffresDeLaTva(
       genre: "montant",
       devise,
     });
-    const { collectee, deductible } = duMois.declaration ?? tva;
+    const { collectee, deductible, tvaRetenue: retenue } = duMois.declaration ?? tva;
     chiffres.push(
       montant("tvaCollectee", collectee, calcul),
       montant("tvaDeductible", deductible, calcul),
@@ -117,7 +118,7 @@ export function chiffresDeLaTva(
             montant("tvaApresCredit", duMois.solde, calcul),
           ]
         : []),
-      ...(tva.tvaRetenue ? [montant("tvaRetenue", tva.tvaRetenue)] : []),
+      ...(retenue && !estNul(retenue, decimales) ? [montant("tvaRetenue", retenue, calcul)] : []),
     );
   }
   if (tva.horsDuCalcul > 0 && !duMois.declaration)

@@ -5,6 +5,7 @@
  * pris, la comptabilité confirme les montants déposés avec le PDF. Le calcul est celui de tous les
  * écrans (`tvaDesExtraits`) ; les règles et les écritures sont en base (`public.tva_*`).
  */
+import { sum, toFixedStr } from "@malica/socle/domain/decimal";
 import {
   HORS_DU_CALCUL,
   tvaDesExtraits,
@@ -95,6 +96,9 @@ export async function tvaADeclarer(
   const sansPiece = (await tvaDesEcrituresSansPiece(db, tenantId, `${periode}-01`, fin)).map(
     ({ ligne: _, ...e }) => ({ ...e, horsDuCalcul: refusees.has(e.ecritureId) }),
   );
+  const deduites = extraits.flatMap((l) =>
+    l.tvaRetenue && l.extract !== null && !refusees.has(l.pieceId) ? [l.tvaRetenue] : [],
+  );
   const { rows: manquantes } = await db.query<{
     piece_id: string;
     libelle: string;
@@ -134,6 +138,8 @@ export async function tvaADeclarer(
     deductible: calcul.totals.deductible,
     credit: credit[0]!.c,
     tvaRetenue: calcul.tva_retenue ?? null,
+    // Les deux diffèrent quand une part de la taxe ne se déduit pas (CTVA art. 10).
+    tvaRetenueDeduite: deduites.length > 0 ? toFixedStr(sum(deduites), societe.exposant) : null,
     pieces: comptees,
     aCocher: aCocher.map((p) => ({
       pieceId: p.piece_id,
@@ -163,6 +169,7 @@ export async function declarationsDeTva(
             round(v.credit_anterieur, d.exposant)::text as credit_anterieur,
             round(v.a_payer, d.exposant)::text as a_payer,
             round(v.credit_reporte, d.exposant)::text as credit_reporte,
+            round(v.tva_retenue, d.exposant)::text as tva_retenue,
             v.motif, v.deposee_le::text as deposee_le, v.par_nom
        from declarations_tva_v v
        join identity.organizations o on o.id = v.tenant_id
@@ -184,6 +191,7 @@ export async function declarationsDeTva(
     creditAnterieur: r["credit_anterieur"] as string,
     aPayer: r["a_payer"] as string,
     creditReporte: r["credit_reporte"] as string,
+    tvaRetenue: r["tva_retenue"] as string,
     motif: (r["motif"] as string | null) ?? null,
     deposeeLe: r["deposee_le"] as string,
     parNom: (r["par_nom"] as string | null) ?? null,
@@ -212,6 +220,7 @@ export async function inscrireLaDeclaration(
       collectee: calcul.collectee,
       deductible: calcul.deductible,
       credit: calcul.credit,
+      tvaRetenue: calcul.tvaRetenue,
     }),
     calcul.pieces,
   ]);
