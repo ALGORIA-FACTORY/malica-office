@@ -8250,7 +8250,7 @@ export const en: Dict = {
   "cab.roles.toujours": "Always",
   "cab.roles.retablir": "Restore defaults · {role}",
   "cab.roles.verrouilles":
-    "Kept by the head of accounting: the team, subscriptions and the Malica invoice.",
+    "Kept by the head of accounting: the team, subscriptions and the Malica invoice, the fee mandate and credit notes.",
   "cab.roles.modifie": "Changed",
   "cab.droit.dossier.tenir": "Handle their files",
   "cab.droit.dossier.tenir.aide":
