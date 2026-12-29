@@ -370,3 +370,51 @@ describe("le mois ouvert reste ouvert", () => {
     expect(screen.queryByText("PRLV LOYER")).toBeTruthy();
   });
 });
+
+describe("la fenêtre d'une ligne distingue une panne d'une absence", () => {
+  const REFUS = "refus.banque.ecriture_impossible";
+  const ouvrirLaLigne = async () => {
+    monter();
+    await screen.findAllByText("PRLV LOYER");
+    // La première cellule porte le bouton qui ouvre la ligne.
+    fireEvent.click(document.querySelector(".cb-livre-ouvrir")!);
+    return screen.findByRole("dialog");
+  };
+  const rapprochee = () => {
+    api.lignes.mockResolvedValue([ligne({ status: "rapprochee" })]);
+    api.etat.mockResolvedValue([{ ligneId: "l1", ecritureId: "e1", active: true }]);
+    api.ecritureDeLigne.mockResolvedValue(null);
+  };
+
+  it("l'écriture d'une famille qui ne se charge pas n'est pas un refus", async () => {
+    api.livre.mockResolvedValue([]);
+    api.propositions.mockResolvedValue([{ ...PROPOSITION, nature: null }]);
+    api.ecritureDeLigne.mockImplementation(panne);
+    const fenetre = await ouvrirLaLigne();
+    fireEvent.click(await within(fenetre).findByRole("button", { name: /Loyer/u }));
+    await waitFor(() => expect(api.ecritureDeLigne).toHaveBeenCalled());
+    await waitFor(() => expect(within(fenetre).queryByText("common.loading")).toBeNull());
+    expect({
+      alerte: within(fenetre).queryAllByRole("alert").length > 0,
+      refus: within(fenetre).queryByText(REFUS) !== null,
+    }).toEqual({ alerte: true, refus: false });
+  });
+
+  it("les écritures rattachées qui ne se chargent pas se disent", async () => {
+    rapprochee();
+    api.ecritures.mockImplementation(panne);
+    const fenetre = await ouvrirLaLigne();
+    await waitFor(() => expect(api.ecritures).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(within(fenetre).queryAllByRole("alert").length).toBeGreaterThan(0);
+  });
+
+  it("sans les motifs, délettrer dit pourquoi il attend", async () => {
+    rapprochee();
+    api.motifs.mockImplementation(panne);
+    const fenetre = await ouvrirLaLigne();
+    fireEvent.click(await within(fenetre).findByRole("button", { name: "cab.banque.unmatch" }));
+    expect(within(fenetre).getByRole("combobox").querySelectorAll("option").length).toBe(1);
+    expect(screen.queryAllByRole("alert").length).toBeGreaterThan(0);
+  });
+});
