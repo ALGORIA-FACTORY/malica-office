@@ -20,7 +20,7 @@ import pg from "pg";
 import { facturation } from "../depots/facturation.ts";
 import { personnesDEssai } from "../personne-d-essai.ts";
 
-import { payerEnLigne, uneOrganisation } from "./decor-de-facture.ts";
+import { constaterLArgent, payerEnLigne, uneOrganisation } from "./decor-de-facture.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
@@ -527,6 +527,64 @@ describe("les recharges de lectures", { skip: !ADMIN }, () => {
         [s.licence],
       );
       assert.equal(aRegulariser.length, 0, "rien à régulariser");
+    });
+  });
+
+  it("une recharge jamais payée se retire ; payée, elle reste ; un argent tardif revient au solde", async () => {
+    await dansUneTransaction(async (db) => {
+      const s = await societe(db, "solo");
+      await emetteur(db);
+      const reservee = await sous(db, s.principal, () =>
+        facturation.acheterRecharge(db, PALIER.code, s.tenant),
+      );
+      const id = String((reservee as Record<string, unknown>)["recharge_id"]);
+      await assert.rejects(
+        sous(db, s.collaborateur || randomUUID(), () =>
+          db.query("select public.recharge_retirer($1)", [id]),
+        ),
+        /refus\.reserve\.proprietaire_principal/,
+      );
+      await sous(db, s.principal, () => facturation.retirerRecharge(db, id));
+      const lues = await sous(db, s.principal, () => facturation.mesRecharges(db));
+      assert.equal(lues.length, 0, "elle quitte la réserve");
+      const aRegler = await sous(db, s.principal, () => facturation.reglementsAPayer(db));
+      assert.equal(aRegler.length, 0, "et la carte « À régler »");
+      const { rows } = await db.query("select 1 from facturation.recharges where id = $1", [id]);
+      assert.equal(rows.length, 1, "rien ne s'efface");
+
+      // Une page de carte restée ouverte, payée après le retrait : rien ne s'ouvre, l'argent est gardé.
+      const tardive = await sous(db, s.principal, () =>
+        facturation.acheterRecharge(db, PALIER.code, s.tenant),
+      );
+      const seconde = String((tardive as Record<string, unknown>)["recharge_id"]);
+      const paiement = tardive.paiement!.paiement_id;
+      await sous(db, s.principal, async () => {
+        await db.query(
+          `with cgv as (select public.paiement_cgv_accepter($1::uuid, (plateforme.cgv_en_vigueur()).id))
+           select public.paiement_inscrire($1::uuid, 'lien_cree', 'clictopay', 'TARD',
+                    'https://test.clictopay.com/pay/TARD', '{}', 'visa') from cgv`,
+          [paiement],
+        );
+        await db.query("select public.recharge_retirer($1)", [seconde]);
+        await constaterLArgent(db, paiement, "TARD");
+      });
+      const apres = await db.query<{ payee: boolean; facturee: boolean }>(
+        `select payee, exists (select 1 from facturation.facture_recharges fr
+                                where fr.recharge_id = r.recharge_id) as facturee
+           from facturation.recharges_v r where recharge_id = $1`,
+        [seconde],
+      );
+      assert.deepEqual(apres.rows[0], { payee: false, facturee: false });
+      assert.ok(
+        await sous(db, s.principal, () => facturation.monSolde(db)),
+        "l'argent reste un solde créditeur",
+      );
+
+      const payee = await acheter(db, s);
+      await assert.rejects(
+        sous(db, s.principal, () => facturation.retirerRecharge(db, String(payee["recharge_id"]))),
+        /refus\.recharge\.deja_payee/,
+      );
     });
   });
 });

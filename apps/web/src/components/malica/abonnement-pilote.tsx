@@ -989,6 +989,18 @@ export function MesRecharges() {
     onError: (e: unknown) => setRetour(refus(e, t)),
   });
 
+  // Une recharge réservée et jamais payée se retire ; payée entre-temps, elle reste et se dit.
+  const retirer = useMutation({
+    mutationFn: (rechargeId: string) => office().facturation.retirerRecharge(rechargeId),
+    onSuccess: async (r) => {
+      setRetour(
+        r.retiree ? t("pme.reglages.recharges.retiree") : t("pme.reglages.recharges.achetee"),
+      );
+      await invalider();
+    },
+    onError: (e: unknown) => setRetour(refus(e, t)),
+  });
+
   const regler = useMutation({
     mutationFn: (active: boolean) =>
       office().facturation.reglerRechargeAutomatique(
@@ -1040,7 +1052,18 @@ export function MesRecharges() {
             </b>
           </span>
           {!r.payee ? (
-            <span data-a-payer>{t("pme.reglages.recharges.aPayer")}</span>
+            <>
+              <span data-a-payer>{t("pme.reglages.recharges.aPayer")}</span>
+              <button
+                type="button"
+                className="btn btn-sec"
+                aria-label={t("pme.reglages.recharges.retirer.laquelle", { n: r.lectures })}
+                disabled={retirer.isPending}
+                onClick={() => retirer.mutate(r.recharge_id)}
+              >
+                {t("pme.reglages.recharges.retirer")}
+              </button>
+            </>
           ) : r.gelee || r.expiree ? (
             <span>
               {r.gelee ? t("pme.reglages.recharges.gelee") : t("pme.reglages.recharges.expiree")}
@@ -1049,6 +1072,12 @@ export function MesRecharges() {
         </div>
       ))
     );
+
+  const dit = retour ? (
+    <p className="t-body" aria-live="polite">
+      {retour}
+    </p>
+  ) : null;
 
   // Une offre sans recharge (`ref.offres.recharges_permises`) : la carte reste
   // visible, verrouillée, et nomme l'offre qui les ouvre. Les recharges déjà
@@ -1063,6 +1092,7 @@ export function MesRecharges() {
           </span>
         </div>
         {(miennes.data ?? []).length > 0 ? reserve : null}
+        {dit}
       </>
     );
   }
@@ -1197,11 +1227,7 @@ export function MesRecharges() {
           ) : null}
         </div>
       </div>
-      {retour ? (
-        <p className="t-body" aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      {dit}
     </>
   );
 }

@@ -1233,9 +1233,32 @@ export const facturation = {
     const { rows } = await db.query(
       `select recharge_id, recharge_code, lectures, prix_ht, achetee_le, expire_le,
               origine, restantes, utilisable, gelee, expiree, payee
-         from facturation.recharges_v order by expire_le, achetee_le, recharge_id`,
+         from facturation.recharges_v where not retiree
+        order by expire_le, achetee_le, recharge_id`,
     );
     return rows;
+  },
+
+  /**
+   * Retirer une recharge réservée et jamais payée. Un lien resté ouvert est d'abord interrogé chez son
+   * prestataire : payé entre-temps, il se constate et la recharge reste. Le propriétaire principal seul.
+   */
+  async retirerRecharge(db: Requete, rechargeId: string) {
+    const { rows } = await db.query<{ paiement_id: string }>(
+      `select v.paiement_id
+         from facturation.paiements_en_ligne p
+         join facturation.paiements_en_ligne_v v on v.paiement_id = p.id
+        where p.recharge_id = $1 and v.etat not in ('paye', 'remplace')`,
+      [rechargeId],
+    );
+    for (const { paiement_id } of rows) {
+      await verrouiller(db, paiement_id);
+      const constat = await constaterLesLiensOuverts(db, await lirePaiement(db, paiement_id));
+      if (constat.paye) return { retiree: false };
+      if (constat.enPanne) throw new Error("refus.paiement.prestataire_indisponible");
+    }
+    await db.query(`select public.recharge_retirer($1)`, [rechargeId]);
+    return { retiree: true };
   },
 
   /** Acheter une recharge. Propriétaire principal seul ; jamais sur le Basic. */
