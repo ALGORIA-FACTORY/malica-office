@@ -29,6 +29,7 @@ import type { Requete } from "../db.ts";
 import { enUnitesExactes } from "@malica/socle/somme-decimale";
 
 import {
+  CommandeATrancher,
   adaptateurDe,
   adresseDeRetour,
   prestataireDuReglage,
@@ -145,6 +146,8 @@ interface LienOuvert {
   langue: string | null;
   unites_attendues: string;
   fait_entrer_argent: boolean;
+  /** Le numéro de la commande de ce lien, que le prestataire doit rendre. */
+  numero: string;
 }
 
 /**
@@ -170,7 +173,7 @@ async function constaterLesLiensOuverts(
 ): Promise<{ paye: PaiementLu | null; enAttente: boolean; enPanne: boolean }> {
   const { rows } = await db.query<LienOuvert>(
     `select prestataire, reference, dernier, adaptateur, url_api, langue,
-            unites_attendues::text as unites_attendues, fait_entrer_argent
+            unites_attendues::text as unites_attendues, fait_entrer_argent, numero
        from public.paiement_liens_ouverts($1)`,
     [p.paiement_id],
   );
@@ -200,11 +203,13 @@ async function constaterLesLiensOuverts(
       r = await chezLePrestataire(l.prestataire, () =>
         adaptateur.etat(l.reference, {
           paiementId: p.paiement_id,
+          numero: l.numero,
           unites: Number(l.unites_attendues),
         }),
       );
     } catch {
       sansReponse += 1;
+      await garderLaTransaction(db);
       continue;
     }
     if (r.etat === "paye") {
@@ -239,6 +244,67 @@ async function constaterLesLiensOuverts(
     if (r.etat === "en_attente" && l.dernier) enAttente = true;
   }
   return { paye: null, enAttente, enPanne: sansReponse > 0 };
+}
+
+/**
+ * Une requête entre deux appels au prestataire : la base coupe une transaction restée muette
+ * (`ATTENTE_MAX_EN_TRANSACTION_MS`), et deux appels sans réponse à la suite dépassent ce délai.
+ */
+async function garderLaTransaction(db: Requete): Promise<void> {
+  await db.query("select 1");
+}
+
+/** Combien de commandes un même geste ouvre au plus, quand la précédente est restée sans réponse. */
+const COMMANDES_PAR_GESTE = 2;
+
+/**
+ * Demander un lien. Chez un prestataire qui exige un numéro neuf à chaque commande, la base tire ce
+ * numéro et le garde avec la référence rendue. Une commande sans réponse se cherche d'abord par son
+ * numéro : payée, on n'en ouvre pas d'autre ; sinon personne n'a reçu sa page, et une seconde part, sous
+ * un autre numéro.
+ */
+async function ouvrirLaCommande(
+  db: Requete,
+  prestataire: Prestataire,
+  demande: Omit<Parameters<Prestataire["creerLien"]>[0], "numero">,
+): Promise<{ reference: string; lien: string }> {
+  const { code } = prestataire;
+  if (!prestataire.commandePayee)
+    return chezLePrestataire(code, () => prestataire.creerLien(demande));
+  for (let n = 1; ; n += 1) {
+    const { rows } = await enServiceDeLApi(db, () =>
+      db.query<{ numero: string }>("select public.paiement_commande_ouvrir($1, $2) as numero", [
+        demande.paiementId,
+        code,
+      ]),
+    );
+    const numero = rows[0]!.numero;
+    const rendu = await chezLePrestataire(code, async () => {
+      try {
+        return await prestataire.creerLien({ ...demande, numero });
+      } catch (e) {
+        if (!(e instanceof CommandeATrancher) || n === COMMANDES_PAR_GESTE) throw e;
+        console.error(`[paiement] ${code} : commande ${numero} sans réponse (${e.message})`);
+        return null;
+      }
+    });
+    if (rendu) {
+      await enServiceDeLApi(db, () =>
+        db.query("select public.paiement_commande_rendue($1, $2, $3)", [
+          demande.paiementId,
+          numero,
+          rendu.reference,
+        ]),
+      );
+      return rendu;
+    }
+    await garderLaTransaction(db);
+    await chezLePrestataire(code, async () => {
+      if (await prestataire.commandePayee!(numero)) {
+        throw new Error(`commande ${numero} payée sans que sa page ait été rendue`);
+      }
+    });
+  }
 }
 
 /** Les hôtes d'API autorisés de ces prestataires (`facturation.hotes_par_prestataire`). */
@@ -1144,25 +1210,26 @@ export const facturation = {
     await db.query(`select public.paiement_encore_du($1)`, [paiementId]);
 
     // La page du prestataire ferme quand notre lien cesse de valoir (le délai de la tour) :
-    // jamais une page encore payable que l'écran croit close.
-    const { rows: duree } = await db.query<{ s: number }>(
-      `select (public.abonnement_reglage() ->> 'lien_valide_minutes')::integer * 60 as s`,
+    // jamais une page encore payable que l'écran croit close. Le prestataire peut borner cette durée.
+    const { rows: duree } = await db.query<{ s: number | null }>(
+      `select least((public.abonnement_reglage() ->> 'lien_valide_minutes')::integer,
+                    session_max_minutes) * 60 as s
+         from facturation.prestataires_paiement where code = $1`,
+      [env.prestataire.code],
     );
-    const { reference, lien } = await chezLePrestataire(env.prestataire.code, () =>
-      env.prestataire.creerLien({
+    const { reference, lien } = await ouvrirLaCommande(db, env.prestataire, {
+      paiementId,
+      ...(duree[0]?.s ? { dureeSecondes: duree[0].s } : {}),
+      unites: Number(enUnitesExactes(p.montant_ttc, devise.exposant)),
+      devise: devise.iso_numerique,
+      libelle: p.libelle,
+      retour: adresseDeRetour(
+        env.urlPublique,
+        p.payeur_tenant_id ? "cabinet" : "societe",
         paiementId,
-        ...(duree[0]?.s ? { dureeSecondes: duree[0].s } : {}),
-        unites: Number(enUnitesExactes(p.montant_ttc, devise.exposant)),
-        devise: devise.iso_numerique,
-        libelle: p.libelle,
-        retour: adresseDeRetour(
-          env.urlPublique,
-          p.payeur_tenant_id ? "cabinet" : "societe",
-          paiementId,
-        ),
-        notification: adresseDeNotification(env.urlPublique),
-      }),
-    );
+      ),
+      notification: adresseDeNotification(env.urlPublique),
+    });
     const inscrit = await inscrire(
       db,
       paiementId,

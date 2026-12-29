@@ -78,6 +78,43 @@ afterEach(() => {
   else process.env["CLICTOPAY_MOT_DE_PASSE"] = vraiEnv.m;
 });
 
+/**
+ * Un faux prestataire qui tient ses commandes : `ORDRE-1`, `ORDRE-2`… sous le numéro reçu, comme le vrai.
+ * `muettes` : les premières demandes restent sans réponse. `statut` reçoit la référence demandée, ou rien
+ * quand la commande est cherchée par son numéro.
+ */
+function clictopayEnDirect(
+  dit: (ordre: string | null) => { statut: number },
+  envoyes: string[] = [],
+  muettes = 0,
+) {
+  const cherches: string[] = [];
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    const champs = new URLSearchParams(String(init?.body ?? ""));
+    if (String(url).endsWith("register.do")) {
+      envoyes.push(champs.get("orderNumber")!);
+      if (envoyes.length <= muettes) throw new TypeError("fetch failed");
+      const ordre = `ORDRE-${envoyes.length}`;
+      return Response.json({
+        orderId: ordre,
+        formUrl: `https://test.clictopay.com/pay/${ordre}`,
+      });
+    }
+    const ordre = champs.get("orderId");
+    const numero = champs.get("orderNumber");
+    if (numero) cherches.push(numero);
+    return Response.json({
+      orderStatus: dit(ordre).statut,
+      errorCode: "0",
+      orderNumber:
+        numero ??
+        (ordre === "ORDRE-ANCIEN" ? commande.numero : envoyes[Number(ordre!.split("-")[1]) - 1]),
+      amount: commande.unites,
+    });
+  }) as typeof fetch;
+  return { envoyes, cherches };
+}
+
 /** La tour ouvre ClicToPay ; une montée à payer ; un lien ouvert il y a `minutes` minutes. */
 async function unLienOuvert(db: pg.PoolClient, minutes: number) {
   const d = await decor(db, "solo");
@@ -181,6 +218,74 @@ describe("un lien ancien se réconcilie avec le prestataire", { skip: !ADMIN }, 
       assert.equal(numeros.length, 2, "deux commandes ont été ouvertes");
       assert.ok(numeros.every(Boolean), "chacune a un numéro");
       assert.notEqual(numeros[1], numeros[0], "la seconde ne reprend pas le numéro de la première");
+    });
+  });
+
+  it("une seconde tentative payée se constate sous son numéro, et mène au paiement", async () => {
+    await aBlanc(async (db) => {
+      const { d, paiement } = await unLienOuvert(db, (await ttl(db)) + 5);
+      const { envoyes } = clictopayEnDirect(() => ({ statut: 6 }));
+      await payer(db, d, paiement); // l'ancien lien est refusé : une commande neuve
+      clictopayEnDirect((ordre) => ({ statut: ordre === "ORDRE-1" ? 2 : 6 }), envoyes);
+      const p = await enPersonne(db, d.titulaire, () => facturation.verifierPaiement(db, paiement));
+      assert.equal(p.etat, "paye");
+      const { rows } = await db.query(
+        "select paiement_id, tentative, reference from facturation.commandes_prestataire where numero = $1",
+        [envoyes[0]],
+      );
+      assert.deepEqual(rows, [{ paiement_id: paiement, tentative: 1, reference: "ORDRE-1" }]);
+    });
+  });
+
+  it("une commande sans réponse se cherche par son numéro ; une autre part sous un numéro neuf", async () => {
+    await aBlanc(async (db) => {
+      const { d, paiement } = await unLienOuvert(db, (await ttl(db)) + 5);
+      const { envoyes, cherches } = clictopayEnDirect(() => ({ statut: 6 }), [], 1);
+      const r = await payer(db, d, paiement);
+      assert.equal(r.lien, "https://test.clictopay.com/pay/ORDRE-2");
+      assert.equal(new Set(envoyes).size, 2, "deux commandes, deux numéros");
+      assert.deepEqual(cherches, [envoyes[0]], "la première a été cherchée");
+    });
+  });
+
+  it("une commande sans réponse déjà payée : aucune autre ne part, le client lit la phrase prévue", async () => {
+    await aBlanc(async (db) => {
+      const { d, paiement } = await unLienOuvert(db, (await ttl(db)) + 5);
+      const { envoyes } = clictopayEnDirect((ordre) => ({ statut: ordre ? 6 : 2 }), [], 1);
+      await assert.rejects(
+        payer(db, d, paiement),
+        (e) => refusLisible(e) === "refus.paiement.prestataire_indisponible",
+      );
+      assert.equal(envoyes.length, 1);
+    });
+  });
+
+  it("un client n'écrit pas les commandes : elles sont à l'API, et ne se réécrivent pas", async () => {
+    await aBlanc(async (db) => {
+      const { d, paiement } = await unLienOuvert(db, 1);
+      for (const geste of [
+        "select public.paiement_commande_ouvrir($1, 'clictopay')",
+        "select public.paiement_commande_rendue($1, 'x', 'y')",
+      ]) {
+        await db.query("savepoint essai");
+        await assert.rejects(
+          enPersonne(db, d.titulaire, () => db.query(geste, [paiement])),
+          /permission denied|droit refusé/,
+        );
+        await db.query("rollback to savepoint essai");
+      }
+      const inserer = `insert into facturation.commandes_prestataire
+          (paiement_id, prestataire, tentative, numero, reference)
+        values ($1, 'clictopay', 1, repeat('a', 32), 'R')`;
+      await db.query(inserer, [paiement]);
+      for (const geste of [
+        "update facturation.commandes_prestataire set reference = 'S'",
+        "delete from facturation.commandes_prestataire",
+      ]) {
+        await db.query("savepoint essai");
+        await assert.rejects(db.query(geste), { code: "23001" });
+        await db.query("rollback to savepoint essai");
+      }
     });
   });
 
