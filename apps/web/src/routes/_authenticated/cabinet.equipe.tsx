@@ -22,6 +22,7 @@ import { useState } from "react";
 import { AffecterUnDossier } from "@/components/malica/affecter-un-dossier";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
+import { InvitationsDeLEquipe } from "@/components/malica/invitations-de-l-equipe";
 import { InviterLEquipe } from "@/components/malica/inviter-l-equipe";
 import { MalicaNote } from "@/components/malica/office-ui";
 import { RetirerDeLEquipe } from "@/components/malica/retirer-de-l-equipe";
@@ -63,6 +64,7 @@ function CabinetEquipe() {
   const charge = useChargeDuCabinet(org.id);
   const [fenetre, setFenetre] = useState<Fenetre | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [fait, setFait] = useState<string | null>(null);
 
   useMalicaPanel(<MalicaNote>{t("cab.pil.panel")}</MalicaNote>, [locale]);
 
@@ -115,6 +117,10 @@ function CabinetEquipe() {
     (charge.clients.data ?? []).find((c) => c.tenantId === id)?.name ?? "—";
   const membreDe = (id: string) => membres.find((m) => m.userId === id);
   const fermer = () => setFenetre(null);
+  const ouvrir = (f: Fenetre) => {
+    setFait(null);
+    setFenetre(f);
+  };
 
   return (
     <div className="cb-page">
@@ -125,7 +131,7 @@ function CabinetEquipe() {
             type="button"
             className="cb-bouton"
             data-plein
-            onClick={() => setFenetre({ quoi: "inviter" })}
+            onClick={() => ouvrir({ quoi: "inviter" })}
           >
             <Plus size={16} aria-hidden />
             {t("cab.equipe.inviter")}
@@ -136,6 +142,12 @@ function CabinetEquipe() {
       {erreur ? (
         <p role="alert" className="cb-note" data-ton="ko">
           {erreur}
+        </p>
+      ) : null}
+
+      {fait ? (
+        <p role="status" className="cb-note" data-ton="ok">
+          {fait}
         </p>
       ) : null}
 
@@ -194,12 +206,14 @@ function CabinetEquipe() {
               onRegler={(droit, accorde) =>
                 regler.mutate({ membre: c.membre.userId, droit, accorde })
               }
-              onAffecter={() => setFenetre({ quoi: "affecter", collaborateur: c.membre.userId })}
-              onRetirer={() => setFenetre({ quoi: "retirer", membre: c.membre })}
+              onAffecter={() => ouvrir({ quoi: "affecter", collaborateur: c.membre.userId })}
+              onRetirer={() => ouvrir({ quoi: "retirer", membre: c.membre })}
             />
           ))}
         </ul>
       )}
+
+      {expert ? <InvitationsDeLEquipe jour={jour} onAnnulee={setFait} /> : null}
 
       <section className="cb-carte cb-affectations" aria-labelledby="journal-des-affectations">
         <h2 id="journal-des-affectations">{t("cab.pil.journal.titre")}</h2>
@@ -245,7 +259,13 @@ function CabinetEquipe() {
         </FenetreDuGeste>
       ) : fenetre?.quoi === "retirer" ? (
         <FenetreDuGeste titre={t("cab.equipe.retirer.titre")} onFermer={fermer}>
-          <RetirerDeLEquipe membres={[fenetre.membre]} />
+          <RetirerDeLEquipe
+            membres={[fenetre.membre]}
+            onRetire={(message) => {
+              fermer();
+              setFait(message);
+            }}
+          />
         </FenetreDuGeste>
       ) : null}
     </div>

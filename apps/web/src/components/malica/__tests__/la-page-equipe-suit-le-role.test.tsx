@@ -46,6 +46,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
         { tenantId: "cabinet", userId: "c", email: "c@x.tn", nom: "Amine", role: "collaborateur" },
       ],
       assignments: async () => [],
+      invitations: async () => [],
       stats: async () => [],
     },
     parametrage: { reglagesCabinet: async () => ({ capaciteDossiers: 8 }) },
