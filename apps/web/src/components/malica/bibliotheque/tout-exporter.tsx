@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { enregistrerUnFichier } from "@/capabilities/enregistrer-un-fichier";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
+import { LectureEnEchec, type LectureSuivie } from "@/components/malica/lecture-en-echec";
 import { CLE_DES_SORTIES } from "@/hooks/use-impression";
 import { useI18n } from "@/i18n";
 import { archiverUnClient, nomDArchive } from "@/lib/archive-d-un-client";
@@ -23,17 +24,31 @@ class RienAExporter extends Error {}
 export interface ClientAExporter {
   id: string;
   nom: string;
-  /** Les pièces du client par mois, tirées de son sommaire. */
-  parMois: ReadonlyMap<string, number>;
+  /** Les pièces du client par mois, tirées de son sommaire ; `null` : le sommaire n'est pas lu. */
+  parMois: ReadonlyMap<string, number> | null;
+}
+
+/** Les clients dont le sommaire n'est pas lu, nommés ; rien quand tous le sont. */
+export function ClientsNonLus({ noms }: { noms: readonly string[] }) {
+  const { t, locale } = useI18n();
+  if (noms.length === 0) return null;
+  return (
+    <p className="cb-note">
+      {t("cab.biblio.tout.nonLus")} {new Intl.ListFormat(locale).format(noms)}
+    </p>
+  );
 }
 
 export function ToutExporter({
   cabinetId,
   clients,
+  lectures,
   mois,
 }: {
   cabinetId: string;
   clients: readonly ClientAExporter[];
+  /** Les sommaires d'où viennent ces comptes : ceux qui ont échoué se relisent d'ici. */
+  lectures: readonly LectureSuivie[];
   /** Les mois proposés, du plus ancien au plus récent. */
   mois: readonly string[];
 }) {
@@ -45,8 +60,14 @@ export function ToutExporter({
   const arret = useRef<AbortController | null>(null);
   useEffect(() => () => arret.current?.abort(), []);
 
-  const concernes = clients.filter((c) => (c.parMois.get(periode) ?? 0) > 0);
-  const nbPieces = concernes.reduce((n, c) => n + (c.parMois.get(periode) ?? 0), 0);
+  const concernes = clients.filter((c) => (c.parMois?.get(periode) ?? 0) > 0);
+  const nbPieces = concernes.reduce((n, c) => n + (c.parMois?.get(periode) ?? 0), 0);
+  // Un client non lu manquerait au ZIP sans un mot : on relit, ou on accepte de partir sans lui.
+  const nonLus = clients.filter((c) => c.parMois === null);
+  const enLecture = nonLus.length > 0 && lectures.some((l) => l.isFetching);
+  const [accordPour, setAccordPour] = useState("");
+  const cleDesNonLus = nonLus.map((c) => c.id).join("|");
+  const accorde = accordPour === cleDesNonLus;
   const nomDuMois = (m: string) =>
     new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(
       new Date(`${m}-01T00:00:00Z`),
@@ -116,6 +137,7 @@ export function ToutExporter({
         onClick={() => {
           exporter.reset();
           setProgression(null);
+          setAccordPour("");
           setOuvert(true);
         }}
       >
@@ -141,14 +163,38 @@ export function ToutExporter({
                 ))}
               </select>
             </label>
-            <p className="num text-[14px]">
-              {nbPieces > 0
-                ? t("cab.biblio.tout.compte", {
-                    pieces: t("cab.biblio.resume.pieces", { count: nbPieces }),
-                    clients: t("cab.biblio.resume.clients", { count: concernes.length }),
-                  })
-                : t("cab.biblio.tout.vide")}
-            </p>
+            {nbPieces > 0 || nonLus.length === 0 ? (
+              <p className="num text-[14px]">
+                {nbPieces > 0
+                  ? t("cab.biblio.tout.compte", {
+                      pieces: t("cab.biblio.resume.pieces", { count: nbPieces }),
+                      clients: t("cab.biblio.resume.clients", { count: concernes.length }),
+                    })
+                  : t("cab.biblio.tout.vide")}
+              </p>
+            ) : null}
+            {nonLus.length > 0 ? (
+              <div className="flex flex-col gap-2">
+                <ClientsNonLus noms={nonLus.map((c) => c.nom)} />
+                <LectureEnEchec lectures={lectures} ou="bibliothèque" surface="comptabilite" />
+                {enLecture ? (
+                  <p role="status" className="cb-note">
+                    {t("common.loading")}
+                  </p>
+                ) : nbPieces > 0 ? (
+                  <label className="flex items-center gap-2 text-[13px]">
+                    <input
+                      type="checkbox"
+                      className="cb-case"
+                      checked={accorde}
+                      disabled={exporter.isPending}
+                      onChange={(e) => setAccordPour(e.target.checked ? cleDesNonLus : "")}
+                    />
+                    {t("cab.biblio.tout.sansEux")}
+                  </label>
+                ) : null}
+              </div>
+            ) : null}
             {progression && exporter.isPending ? (
               <p role="status" className="num text-[13px]">
                 {t("cab.biblio.tout.progression", progression)}
@@ -177,7 +223,7 @@ export function ToutExporter({
                 type="button"
                 className="cb-bouton"
                 data-plein=""
-                disabled={nbPieces === 0 || exporter.isPending}
+                disabled={nbPieces === 0 || exporter.isPending || enLecture || !accorde}
                 onClick={() => exporter.mutate()}
               >
                 <Download className="h-4 w-4" aria-hidden />

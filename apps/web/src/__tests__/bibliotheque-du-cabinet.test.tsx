@@ -129,6 +129,8 @@ vi.mock("@/verticals/malica-office/composition", () => ({
         };
       },
     },
+    identity: { etatDesClients: async () => [] },
+    facturation: { catalogueDesOffres: async () => [] },
     referential: {
       dossiers: async () => [
         {
@@ -451,8 +453,8 @@ describe("un client dont le sommaire ne se lit pas", () => {
     sommaireEnEchec = "ancien";
     ouvrir();
     await screen.findByText("Ancien client");
-    const alerte = (await boutonDeRelecture()).closest('[role="alert"]')!;
-    expect(alerte.textContent).toContain("Ancien client");
+    await boutonDeRelecture();
+    expect(screen.getByText(/cab\.biblio\.tout\.nonLus/).textContent).toContain("Ancien client");
     lireLeSommaire.mockClear();
     await relireApresLEchec(lireLeSommaire);
     expect(lireLeSommaire).toHaveBeenCalledWith("ancien");
@@ -467,5 +469,9 @@ describe("un client dont le sommaire ne se lit pas", () => {
     fireEvent.click(zip);
     await new Promise((r) => setTimeout(r, 50));
     expect(appels).toEqual([]);
+    // L'accord donné, il part.
+    fireEvent.click(await within(fenetre).findByRole("checkbox"));
+    fireEvent.click(zip);
+    await waitFor(() => expect(appels.length).toBeGreaterThan(0));
   });
 });

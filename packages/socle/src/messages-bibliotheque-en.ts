@@ -178,6 +178,8 @@ export const enBibliotheque: MessagesDeLaBibliotheque = {
   "cab.biblio.tout.periode": "Period",
   "cab.biblio.tout.compte": "{pieces} · {clients}",
   "cab.biblio.tout.vide": "No document for this period.",
+  "cab.biblio.tout.nonLus": "Documents not read:",
+  "cab.biblio.tout.sansEux": "Export without these clients",
   "cab.biblio.tout.progression": "Clients: {n} / {total}",
   "cab.biblio.tout.zip": "Download the ZIP",
   "cab.biblio.tout.historique": "Software › History →",
