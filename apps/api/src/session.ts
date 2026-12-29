@@ -104,6 +104,11 @@ export function clientDepasse(client: Client | null, versionMinimale: string | u
   return versionInferieure(client.version, versionMinimale);
 }
 
+/** Dit au client de se mettre à jour : tous montrent alors leur écran « Une mise à jour est nécessaire ». */
+export function demanderLaMiseAJour(res: Response, versionMinimale: string | null): void {
+  res.status(426).json({ erreur: "mise à jour requise", versionMinimale });
+}
+
 /**
  * Attache le client à la requête et refuse une coque dépassée.
  *
@@ -114,8 +119,8 @@ export function presenterLeClient(req: Request, res: Response, next: NextFunctio
   const client = lireClient(req.header(EN_TETE_CLIENT));
   if (client) req.clientDeclare = client;
   const minimale = process.env["CLIENT_MIN_VERSION"];
-  if (clientDepasse(client, minimale)) {
-    res.status(426).json({ erreur: "mise à jour requise", versionMinimale: minimale });
+  if (minimale && clientDepasse(client, minimale)) {
+    demanderLaMiseAJour(res, minimale);
     return;
   }
   next();
