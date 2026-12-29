@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 /**
  * Une action groupée sur les clients va au bout : un client refusé n'arrête pas les autres,
- * le bilan le nomme, et recommencer ne refait pas ceux qui sont faits.
+ * le bilan le nomme, et recommencer ne refait pas ceux qui sont faits. Le mandat type ne
+ * remplace pas le mandat en cours d'un client.
  */
-import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock(
@@ -42,6 +43,22 @@ const etatDe = (tenantId: string) => ({
   accesStatut: null,
   origine: "invitee_par_nous",
 });
+const mandatDe = (clientTenantId: string, extra: object) => ({
+  id: `m-${clientTenantId}`,
+  clientTenantId,
+  clientName: "",
+  mode: "forfait",
+  frequence: "mensuelle",
+  jourFacturation: 1,
+  forfait: "250.000",
+  tauxHoraire: null,
+  delaiPaiementJours: 30,
+  couverture: [],
+  validFrom: "2026-01-01",
+  prochaine: null,
+  ...extra,
+});
+
 async function choisirLesTrois() {
   monterLaRoute(Route);
   for (const { name } of CLIENTS)
@@ -122,5 +139,33 @@ describe.each(Object.entries(GESTES))("%s, en lot", (nom, geste) => {
     if (screen.queryByRole("button", { name: /^Appliquer( aux \d+)?$/ })) await appliquer();
     const faits = cePourQui(geste.methode, geste.client).filter((c) => c === "c1");
     expect(faits).toHaveLength(1);
+  });
+});
+
+describe("Appliquer un mandat type, en lot", () => {
+  it("ne redéfinit pas le mandat d'un client qui en a déjà un", async () => {
+    serveur.repond("honoraires.mandats", async () => [
+      mandatDe("c2", {
+        mode: "mixte",
+        frequence: "trimestrielle",
+        jourFacturation: 10,
+        forfait: "900.000",
+        tauxHoraire: "80.000",
+      }),
+      mandatDe("c3", { forfait: "450.000" }),
+    ]);
+    await choisirLesTrois();
+    fireEvent.click(screen.getByRole("button", { name: "Appliquer un mandat type" }));
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Forfait mensuel HT" }), {
+      target: { value: "300" },
+    });
+    await appliquer();
+    await waitFor(() => expect(messages()).not.toBe(""));
+    const redefinis = cePourQui(
+      "honoraires.definirMandat",
+      (args) => (args[0] as { clientTenantId: string }).clientTenantId,
+    );
+    expect(redefinis).not.toContain("c2");
+    expect(redefinis).not.toContain("c3");
   });
 });
