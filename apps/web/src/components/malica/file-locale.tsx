@@ -6,8 +6,9 @@
  * refusée — et deux gestes sur un refus. Elle se distingue d'un liseré, pour
  * qu'on ne la confonde jamais avec ce que le cabinet a déjà.
  *
- * Rien ne part application fermée : tant que des pièces attendent, l'accueil et
- * la liste disent combien, et qu'il faut ouvrir l'application avec du réseau.
+ * Tant que des pièces attendent, l'accueil et la liste disent combien, et comment
+ * elles partiront : seules, même application fermée, là où l'appareil sait le
+ * faire ; à la prochaine ouverture avec du réseau, sinon.
  */
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
@@ -15,6 +16,7 @@ import { useState } from "react";
 import { Fleche } from "@/components/malica/fleche";
 import { Aide } from "@/components/malica/aide";
 import { usePme } from "@/components/malica/pme-context";
+import { useEnvoiApplicationFermee } from "@/hooks/use-envoi-application-fermee";
 import { useI18n, type MessageKey } from "@/i18n";
 import { direUnRefus, texteDeLErreur } from "@/lib/erreur-lisible";
 import {
@@ -27,6 +29,11 @@ import {
 } from "@/lib/hors-ligne/file";
 import { EffacementReporte } from "@/lib/hors-ligne/vidage";
 import { office } from "@/verticals/malica-office/composition";
+
+/** Comment ce qui attend partira, selon ce que l'appareil sait faire. */
+function usePhraseDAttente(): MessageKey {
+  return useEnvoiApplicationFermee() ? "pme.file.attend.seul" : "pme.file.attend";
+}
 
 /** « Abandonner » un élément : la section porte le geste, et ce qu'il en advient. */
 type Abandon = (cle: string) => void;
@@ -202,6 +209,7 @@ function LigneDEnvoi({ e, abandonner }: { e: ElementDeFile; abandonner: Abandon 
 export function FileLocale({ vis }: { vis?: ElementDeFile["vis"] }) {
   const { t } = useI18n();
   const { file } = usePme();
+  const attente = usePhraseDAttente();
   const elements = vis ? file.elements.filter((e) => e.vis === vis) : file.elements;
   /*
    * L'abandon retire la ligne quand la pièce vide est effacée. En panne
@@ -235,7 +243,7 @@ export function FileLocale({ vis }: { vis?: ElementDeFile["vis"] }) {
         </div>
       ) : null}
       {attendent > 0 ? (
-        <p className="pb-2 text-[12px] text-text-2">{t("pme.file.attend", { count: attendent })}</p>
+        <p className="pb-2 text-[12px] text-text-2">{t(attente, { count: attendent })}</p>
       ) : null}
       {elements.map((e) => (
         <Ligne key={e.cle} e={e} abandonner={abandonner} />
@@ -253,6 +261,7 @@ export function FileLocale({ vis }: { vis?: ElementDeFile["vis"] }) {
 export function PastilleAEnvoyer() {
   const { t } = useI18n();
   const { file } = usePme();
+  const attente = usePhraseDAttente();
   const aEnvoyer = file.elements.filter((e) => !estAbandonne(e)).length;
   if (aEnvoyer === 0) return null;
   const attendent = file.elements.filter(partiraSeul).length;
@@ -263,7 +272,7 @@ export function PastilleAEnvoyer() {
     >
       <span>
         {attendent > 0
-          ? t("pme.file.attend", { count: attendent })
+          ? t(attente, { count: attendent })
           : t("pme.file.pastille", { count: aEnvoyer })}
       </span>
       <Fleche className="text-muted-foreground" />

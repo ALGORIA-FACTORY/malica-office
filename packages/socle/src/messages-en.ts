@@ -4888,6 +4888,8 @@ export const en: Dict = {
   "common.date": "Date",
   "common.reessayer": "Try again",
   "pme.horsLigne.bandeau": "Offline — your photos will be sent when the app is open and connected.",
+  "pme.horsLigne.bandeau.seul":
+    "Offline — your photos will be sent once you are back online, even with the app closed.",
   "pme.file.titre": "To send",
   "pme.file.pastille": "{count} to send",
   "pme.file.pastille#one": "{count} item to send",
@@ -4898,6 +4900,12 @@ export const en: Dict = {
     "{count} item is waiting on this device. Open the app with a connection to send it.",
   "pme.file.attend#other":
     "{count} items are waiting on this device. Open the app with a connection to send them.",
+  "pme.file.attend.seul":
+    "{count} items are waiting for a connection. They will be sent on their own, even with the app closed.",
+  "pme.file.attend.seul#one":
+    "{count} item is waiting for a connection. It will be sent on its own, even with the app closed.",
+  "pme.file.attend.seul#other":
+    "{count} items are waiting for a connection. They will be sent on their own, even with the app closed.",
   "pme.file.etat.a_envoyer": "Waiting for the network",
   "pme.file.etat.enregistree": "Sending…",
   "pme.file.etat.deposee": "Sending…",

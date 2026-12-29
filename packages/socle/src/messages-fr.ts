@@ -5016,6 +5016,8 @@ export const fr = {
   "common.reessayer": "Réessayer",
   "pme.horsLigne.bandeau":
     "Hors ligne — vos photos partiront quand l’application sera ouverte avec du réseau.",
+  "pme.horsLigne.bandeau.seul":
+    "Hors ligne — vos photos partiront seules au retour du réseau, même application fermée.",
   "pme.file.titre": "À envoyer",
   "pme.file.pastille": "{count} à envoyer",
   "pme.file.pastille#one": "{count} pièce à envoyer",
@@ -5026,6 +5028,12 @@ export const fr = {
     "{count} pièce attend sur cet appareil. Ouvrez l’application avec du réseau pour l’envoyer.",
   "pme.file.attend#other":
     "{count} pièces attendent sur cet appareil. Ouvrez l’application avec du réseau pour les envoyer.",
+  "pme.file.attend.seul":
+    "{count} pièces attendent le réseau. Elles partiront seules, même application fermée.",
+  "pme.file.attend.seul#one":
+    "{count} pièce attend le réseau. Elle partira seule, même application fermée.",
+  "pme.file.attend.seul#other":
+    "{count} pièces attendent le réseau. Elles partiront seules, même application fermée.",
   "pme.file.etat.a_envoyer": "En attente du réseau",
   "pme.file.etat.enregistree": "Envoi…",
   "pme.file.etat.deposee": "Envoi…",

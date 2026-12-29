@@ -60,4 +60,6 @@ runs:
           adb shell settings put global hide_error_dialogs 1
           adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS
           adb install -r android/app/build/outputs/apk/emulateur/recette/app-emulateur-recette.apk
+          adb push outils/jeu-algoria/rendus/001.pdf /sdcard/Download/facture-hors-ligne.pdf
+          adb shell cmd media_provider scan_volume external_primary || adb shell content call --uri content://media --method scan_volume --arg external_primary
           bash android/maestro-ci/lancer-les-flux.sh

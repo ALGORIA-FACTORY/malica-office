@@ -7,6 +7,7 @@
  * connaissent que `transport()`.
  */
 import { CIBLE_COQUE, estNatif, versionClient } from "@/capabilities/coque";
+import { seulSurLaSession } from "@/capabilities/envoi-application-fermee";
 
 import { baseApi } from "./base";
 import { signalerLaDeconnexion, signalerMiseAJourRequise } from "./etat";
@@ -29,6 +30,7 @@ export function transport(): Transport {
           ? coffrePreferences()
           : coffreDuStockageLocal(),
       versionClient: versionClient(),
+      seul: seulSurLaSession,
       surDeconnexion: signalerLaDeconnexion,
       surMiseAJourRequise: signalerMiseAJourRequise,
     });

@@ -10,6 +10,8 @@
         "outils/**/*.mjs",
         "infra/**/*.mjs",
         "android/maestro-diagnostic/*.mjs",
+        // Lu par Maestro (runScript), pas par un import.
+        "android/maestro/scripts/*.js",
       ],
       // Le certificat de développement se génère avec l'openssl du poste.
       "ignoreBinaries": ["openssl"],
