@@ -45,7 +45,12 @@ describe("la devise d'une pièce se dit", { skip: !BASE_CONFIGUREE }, () => {
     const [depot, nom] = methode.split(".") as [string, string];
     return sousIdentite(u.id, (db) => executerRpc(db, { depot, methode: nom, args }));
   };
-  const cabinetFait = (methode: string, ...args: unknown[]) => rpc(expert, methode, ...args);
+  /** La comptabilité agit ; un cours qu'elle saisit se retape, comme l'écran le demande. */
+  const cabinetFait = (methode: string, ...args: unknown[]) => {
+    if (!methode.startsWith("office.saisirLeCours")) return rpc(expert, methode, ...args);
+    const [cible, taux, unite, derogation = null] = args;
+    return rpc(expert, methode, cible, taux, unite, derogation, taux);
+  };
 
   let n = 0;
   /** Une facture d'achat sans timbre : 1 000 HT, 190 de TVA, 1 190 TTC, tels qu'imprimés. */

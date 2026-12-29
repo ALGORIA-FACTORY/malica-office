@@ -26,6 +26,7 @@ import { normaliserMontants } from "./normaliser-montants.ts";
 import { deviseDEssai } from "./devise-d-essai.ts";
 import {
   BIENS_IMMOBILISABLES_D_ESSAI,
+  MOTS_DE_SERVICE_D_ESSAI,
   EXCLUSIONS_DE_DEDUCTION_D_ESSAI,
   DEVISE_D_ESSAI,
   DEVISES_D_ESSAI,
@@ -108,6 +109,7 @@ const CONTEXTE: ContexteControle = {
   ],
   titres: TITRES_D_ESSAI,
   biensImmobilisables: BIENS_IMMOBILISABLES_D_ESSAI,
+  motsDeService: MOTS_DE_SERVICE_D_ESSAI,
   exclusionsDeDeduction: EXCLUSIONS_DE_DEDUCTION_D_ESSAI,
   // Sans réglage d'immobilisation : tout bien reconnu est à trancher. Le seuil
   // du cabinet s'éprouve plus bas.
@@ -545,7 +547,7 @@ describe("un bien susceptible d'être immobilisé", () => {
     const c = immo(facture({ articles: articles("Serveur de stockage en baie", "Câble RJ45") }));
     assert.equal(c?.statut, "reserve");
     assert.match(c!.motif, /Serveur de stockage en baie/);
-    assert.match(c!.motif, /tranche/);
+    assert.match(c!.motif, /aucun compte n'est proposé/);
     assert.deepEqual(c!.preuves["familles"], ["INFORMATIQUE"]);
   });
 
@@ -591,7 +593,7 @@ describe("un bien susceptible d'être immobilisé", () => {
 describe("le seuil d'immobilisation du cabinet (R10, 31 octobre 2026)", () => {
   /*
    * Le seuil et le traitement d'un bien de faible valeur sont des réglages du
-   * cabinet, livrés en défaut du pack (décret 2008-492, INCERTAIN). Avant ce
+   * cabinet ; le défaut du seuil est le paramètre fiscal du jour (CIRPPIS, art. 12 bis-I). Avant ce
    * réglage, un mobilier de 150 HT était « à trancher » comme un serveur de
    * 3 000 : le seuil n'existait nulle part.
    */
@@ -634,13 +636,17 @@ describe("le seuil d'immobilisation du cabinet (R10, 31 octobre 2026)", () => {
     ]);
   });
 
-  it("sous le seuil, en charge : aucune réserve, mais le contrôle garde ce qu'il a lu", () => {
+  it("sous le seuil, en charge : l'administration veut le bien à l'actif, et la réserve le dit", () => {
     const p = facture({ articles: [article("Mobilier de bureau", seuil.minus("1").toFixed())] });
     const enCharge = { ...defaut, traitement: "charge" as const };
     const c = controlerPiece(p, au(enCharge)).filter((x) => x.code.startsWith("immobilisation_"));
     assert.deepEqual(
       c.map((x) => [x.code, x.statut]),
-      [["immobilisation_faible_valeur", "conforme"]],
+      [["immobilisation_faible_valeur", "reserve"]],
+    );
+    assert.match(
+      c[0]!.motif,
+      /L'administration admet la déduction totale à condition que le bien soit inscrit à l'actif\./,
     );
     // Sans ce qu'il a lu, un changement de réglage ne périmerait pas le jugement.
     assert.deepEqual(c[0]!.preuves["reglages"], enCharge.lu);
@@ -677,7 +683,7 @@ describe("le seuil d'immobilisation du cabinet (R10, 31 octobre 2026)", () => {
     assert.deepEqual(codes(sansTaux, au(ttc)), ["immobilisation_a_trancher"]);
   });
 
-  it("le total d'un lot se compare au seuil multiplié par la quantité, sans division", () => {
+  it("sans prix unitaire, le total se compare au seuil multiplié par la quantité, sans division", () => {
     const lot = (total: string) =>
       facture({
         articles: [
@@ -691,12 +697,16 @@ describe("le seuil d'immobilisation du cabinet (R10, 31 octobre 2026)", () => {
           },
         ],
       });
-    assert.deepEqual(codes(lot(seuil.times(3).toFixed()), au(defaut)), [
-      "immobilisation_faible_valeur",
+    // L'unité est au seuil, le lot le dépasse : la question se pose, sans exiger de motif.
+    const auDessus = (total: string) =>
+      controlerPiece(lot(total), au(defaut)).find((c) => c.code === "immobilisation_a_trancher")
+        ?.preuves["biens"];
+    const bien = { designation: "Mobilier de bureau", famille: "MOBILIER", nature: "a_trancher" };
+    assert.deepEqual(auDessus(seuil.times(3).toFixed()), [{ ...bien, auDessus: false, lot: true }]);
+    assert.deepEqual(auDessus(seuil.times(3).plus("0.001").toFixed()), [
+      { ...bien, auDessus: true },
     ]);
-    assert.deepEqual(codes(lot(seuil.times(3).plus("0.001").toFixed()), au(defaut)), [
-      "immobilisation_a_trancher",
-    ]);
+    assert.deepEqual(codes(lot(seuil.toFixed()), au(defaut)), ["immobilisation_faible_valeur"]);
   });
 
   it("une valeur absente, ou dans une autre devise que le dossier : la question reste posée", () => {
@@ -721,6 +731,138 @@ describe("le seuil d'immobilisation du cabinet (R10, 31 octobre 2026)", () => {
       "immobilisation_a_trancher",
       "immobilisation_faible_valeur",
     ]);
+  });
+});
+
+describe("le nom reconnaît un bien, jamais son usage", () => {
+  const reglage = reglageDImmobilisation(REGLAGES_D_ESSAI, {
+    pack: "pack-d-essai",
+    jour: "2026-09-10",
+    nonAssujetti: false,
+  })!;
+  type Ligne = [designation: string, prix: string | null, quantite?: string];
+  const juger = (lignes: Ligne[], options: Partial<typeof reglage> = {}) =>
+    controlerPiece(
+      facture({
+        articles: lignes.map(([designation, prix, quantite = "1"]) => ({
+          designation,
+          quantite,
+          prixUnitaireHt: prix,
+          totalHt: prix === null ? null : D(prix).times(quantite).toFixed(3),
+          prixUnitaireTtc: null,
+          tauxDeTva: "0.19",
+        })),
+      }),
+      { ...CONTEXTE, immobilisation: { ...reglage, ...options } },
+    ).flatMap(
+      (c) =>
+        (c.preuves["biens"] as Array<{ designation: string; nature: string; auDessus: boolean }>) ??
+        [],
+    );
+  const natures = (...a: Parameters<typeof juger>) => juger(...a).map((b) => b.nature);
+
+  it("le seuil est celui de la loi : 500,000 est de faible valeur, 500,001 ne l'est pas", () => {
+    assert.equal(reglage.seuil, "500");
+    assert.deepEqual(natures([["Fauteuil de direction", "500.000"]]), ["immobilisation"]);
+    assert.deepEqual(juger([["Fauteuil de direction", "500.001"]]), [
+      {
+        designation: "Fauteuil de direction",
+        famille: "MOBILIER",
+        nature: "a_trancher",
+        auDessus: true,
+      },
+    ]);
+  });
+
+  it("une imprimante de 480,000 HT : à l'actif si la TVA se déduit, à préciser sinon (571,200)", () => {
+    const imprimante: Ligne[] = [["Imprimante laser", "480.000"]];
+    assert.deepEqual(natures(imprimante), ["immobilisation"]);
+    assert.deepEqual(natures(imprimante, { base: "ttc" }), ["a_trancher"]);
+    assert.deepEqual(natures(imprimante, { traitement: "charge" }), ["charge"]);
+  });
+
+  it("un bien dont la TVA est exclue se compare toutes taxes comprises", () => {
+    // Le même prix : un meuble au seuil, une voiture dont la TVA est un coût.
+    assert.deepEqual(natures([["Voiture de tourisme", "480.000"]]), ["a_trancher"]);
+  });
+
+  it("vingt chaises identiques à 180,000 : chacune sous le seuil, le lot au-dessus", () => {
+    assert.deepEqual(juger([["Chaise visiteur", "180.000", "20"]]), [
+      {
+        designation: "Chaise visiteur",
+        famille: "MOBILIER",
+        nature: "a_trancher",
+        auDessus: false,
+        lot: true,
+      },
+    ]);
+    // Réparties sur plusieurs lignes, elles restent un lot.
+    assert.deepEqual(
+      natures([
+        ["Chaise visiteur", "180.000", "2"],
+        ["chaise visiteur ", "180.000", "1"],
+      ]),
+      ["a_trancher", "a_trancher"],
+    );
+  });
+
+  it("un ensemble vendu au complet vaut son total : ses deux écrans ne passent pas sous le seuil", () => {
+    const biens = juger([
+      ["Unité centrale", "400.000", "1"],
+      ["Écran 24 pouces", "250.000", "2"],
+    ]) as Array<{ auDessus: boolean; lot?: true; principal?: true }>;
+    assert.deepEqual(
+      biens.map((b) => [b.auDessus, b.lot ?? false, b.principal ?? false]),
+      [
+        [true, false, true],
+        [true, false, false],
+      ],
+    );
+  });
+
+  it("« Réparation de fauteuil » est un service ; un service nommé après le bien se demande", () => {
+    for (const service of [
+      "Réparation de fauteuil",
+      "Location de chaises",
+      "Livraison du bureau de direction",
+      "Montage armoire",
+    ])
+      assert.deepEqual(natures([[service, "80.000"]]), [], service);
+    assert.deepEqual(natures([["Imprimante laser, garantie 1 an", "300.000"]]), ["a_trancher"]);
+  });
+
+  it("unité centrale, écran et clavier d'une même facture font un seul bien", () => {
+    const poste = (prix: string): Ligne[] => [
+      ["Unité centrale", prix],
+      ["Écran 24 pouces", "150.000"],
+      ["Clavier", "20.000"],
+    ];
+    assert.deepEqual(natures(poste("330.000")), Array(3).fill("immobilisation"));
+    assert.deepEqual(
+      juger(poste("330.001")).map((b) => [b.nature, b.auDessus]),
+      Array(3).fill(["a_trancher", true]),
+    );
+    // Seul, un clavier est un consommable.
+    assert.deepEqual(natures([["Clavier", "20.000"]]), []);
+  });
+
+  it("la livraison et le montage s'ajoutent au coût du bien", () => {
+    const livree = (frais: string): Ligne[] => [
+      ["Armoire métallique", "450.000"],
+      ["Livraison et montage", frais],
+    ];
+    assert.deepEqual(natures(livree("50.000")), ["immobilisation", "immobilisation"]);
+    assert.deepEqual(
+      juger(livree("50.001")).map((b) => [b.nature, b.auDessus]),
+      [
+        ["a_trancher", true],
+        ["a_trancher", false],
+      ],
+    );
+  });
+
+  it("une valeur qui ne se lit pas se demande", () => {
+    assert.deepEqual(natures([["Fauteuil de direction", null]]), ["a_trancher"]);
   });
 });
 describe("destinataire", () => {

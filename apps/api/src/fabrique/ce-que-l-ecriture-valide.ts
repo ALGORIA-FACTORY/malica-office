@@ -84,7 +84,7 @@ export async function ceQueLEcritureValide(
     db.query<{ code: string }>(
       `select distinct l.tax_code as code
          from ecriture_lignes_v l
-         join ref_tva_rates_v r on r.code = l.tax_code and r.pack_version_id = $2
+         join ref_tva_rates_v r on r.code = l.tax_code and r.pack_version_id = $2 and r.sens = 'tous'
         where l.ecriture_id = $1 order by 1`,
       [e.id, e.pack],
     ),

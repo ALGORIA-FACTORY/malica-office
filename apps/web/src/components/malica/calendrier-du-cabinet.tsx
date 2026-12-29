@@ -6,7 +6,7 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 
 import { useCabinet } from "@/components/malica/cabinet-context";
 import { EnteteDesReglages } from "@/components/malica/entete-des-reglages";
@@ -17,9 +17,9 @@ import { ListeDeReglages } from "@/components/malica/liste-de-reglages";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
-import { dateEnChiffres } from "@/lib/lisible";
+import { dateEnChiffres, montant, montantEtDevise } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
-import type { ObligationDuCalendrier } from "@malica/socle/ports/repositories";
+import type { ManqueDeLaFiche, ObligationDuCalendrier } from "@malica/socle/ports/repositories";
 
 const OU = "components/malica/calendrier-du-cabinet";
 const TOUTES = "*";
@@ -27,6 +27,23 @@ const PERIODICITES: Record<string, MessageKey> = {
   mensuelle: "cab.settings.cal.periodicite.mensuelle",
   trimestrielle: "cab.settings.cal.periodicite.trimestrielle",
   annuelle: "cab.settings.cal.periodicite.annuelle",
+  acomptes: "cab.settings.cal.periodicite.acomptes",
+  tranches: "cab.settings.cal.periodicite.tranches",
+};
+/** Celles qu'une échéance propre à la comptabilité peut prendre. */
+const PERIODICITES_PROPRES = ["mensuelle", "trimestrielle", "annuelle"];
+/** Le champ de la fiche qui manque, sous le nom que la fiche lui donne. */
+const MANQUES: Record<ManqueDeLaFiche, MessageKey> = {
+  forme: "fiche.champ.forme",
+  mode: "fiche.champ.mode",
+  regime: "fiche.champ.imposition",
+  categorie: "fiche.champ.categorie",
+  imposition: "fiche.champ.impositionSociete",
+  societe: "fiche.champ.societe",
+  commissaire: "fiche.champ.commissaire",
+  prixDeTransfert: "fiche.champ.prixDeTransfert",
+  optionForfait: "fiche.champ.optionForfait",
+  cloture: "fiche.champ.cloture",
 };
 /** Les formes et modes que le référentiel des obligations distingue. */
 const VISEES: Record<string, MessageKey> = {
@@ -55,10 +72,10 @@ function viseeDe(
 const RAPPELS = [15, 10, 7, 3];
 
 export function CalendrierDuCabinet() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { org } = useCabinet();
   const qc = useQueryClient();
-  const anneeCourante = new Date().getUTCFullYear();
+  const anneeCourante = new Date().getFullYear();
   const exercices = useMemo(
     () => [anneeCourante - 1, anneeCourante, anneeCourante + 1],
     [anneeCourante],
@@ -108,7 +125,9 @@ export function CalendrierDuCabinet() {
   const lectureSeule = acces.data?.role !== "expert";
 
   const rows = calendrier.data ?? [];
-  const actives = rows.filter((o) => o.active).length;
+  // Aucune fiche ne dit encore si elle s'applique : elle n'est pas active, elle reste à préciser.
+  const aPreciser = (o: ObligationDuCalendrier) => o.active && o.mandats === 0 && o.aPreciser > 0;
+  const actives = rows.filter((o) => o.active && !aPreciser(o)).length;
   // Une lecture qui échoue se dit ; sinon l'écran ressemblerait à un calendrier vide.
   const echec = calendrier.error ?? secteurs.error ?? null;
 
@@ -116,10 +135,23 @@ export function CalendrierDuCabinet() {
     o.propre
       ? t("cab.settings.cal.scope.propre")
       : [o.article, o.texteSource].filter(Boolean).join(" · ");
-  const jourLimite = (o: ObligationDuCalendrier) =>
-    o.echeanceMois
-      ? `${String(o.echeanceJour).padStart(2, "0")}/${String(o.echeanceMois).padStart(2, "0")}`
-      : String(o.echeanceJour);
+  const nomDuMois = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" });
+  const liste = new Intl.ListFormat(locale, { type: "conjunction" });
+  /** Le jour, puis le ou les mois : civils, ou comptés depuis la clôture de chaque dossier. */
+  const jourLimite = (o: ObligationDuCalendrier) => {
+    const jour = o.echeanceJour >= 31 ? t("cab.settings.cal.jour.dernier") : String(o.echeanceJour);
+    if (o.echeanceMois)
+      return `${jour} ${liste.format(
+        o.echeanceMois.map((m) => nomDuMois.format(new Date(Date.UTC(2000, m - 1, 1)))),
+      )}`;
+    if (o.moisApresCloture)
+      return t("cab.settings.cal.jour.apresCloture", {
+        jour,
+        mois: liste.format(o.moisApresCloture.map(String)),
+      });
+    return jour;
+  };
+  const manques = (o: ObligationDuCalendrier) => liste.format(o.manque.map((m) => t(MANQUES[m])));
 
   const ouverte =
     volet && typeof volet === "object" ? (rows.find((o) => o.code === volet.code) ?? null) : null;
@@ -216,12 +248,15 @@ export function CalendrierDuCabinet() {
               `${t("cab.settings.cal.col.jour")} ${jourLimite(o)}`,
               o.propre ? null : viseeDe(o, t),
               o.active ? null : t("cab.settings.cal.inactive"),
+              aPreciser(o) ? manques(o) : null,
             ]
               .filter(Boolean)
               .join(" · "),
-            etat: o.propre
-              ? { texte: t("cab.settings.cal.origine.propre"), ton: "az" }
-              : { texte: t("cab.settings.cal.origine.pack") },
+            etat: aPreciser(o)
+              ? { texte: t("cab.settings.cal.aPreciser"), ton: "am" }
+              : o.propre
+                ? { texte: t("cab.settings.cal.origine.propre"), ton: "az" }
+                : { texte: t("cab.settings.cal.origine.pack") },
             geste: {
               texte: t(lectureSeule ? "cab.settings.cal.voir" : "relation.modifier"),
               nom: `${t(lectureSeule ? "cab.settings.cal.voir" : "relation.modifier")} · ${o.libelle}`,
@@ -254,6 +289,25 @@ export function CalendrierDuCabinet() {
               <span>{t("cab.settings.cal.col.mandats")}</span>
               <span className="num">{ouverte.mandats}</span>
             </li>
+            {ouverte.seuil ? (
+              <li>
+                <span>{t("cab.settings.cal.col.seuil")}</span>
+                <span className="num">
+                  {montantEtDevise(montant(ouverte.seuil, locale), org.currency)}
+                </span>
+              </li>
+            ) : null}
+            {ouverte.aPreciser > 0 ? (
+              <li>
+                <span>{t("cab.settings.cal.aPreciser")}</span>
+                <span>
+                  {t("cab.settings.cal.aPreciser.detail", {
+                    count: ouverte.aPreciser,
+                    champs: manques(ouverte),
+                  })}
+                </span>
+              </li>
+            ) : null}
           </ul>
           <fieldset disabled={lectureSeule || regler.isPending} className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-4">
@@ -516,6 +570,7 @@ function ObligationPropre({
 }) {
   const { t } = useI18n();
   const { org } = useCabinet();
+  const idJour = useId();
   const [libelle, setLibelle] = useState("");
   const [periodicite, setPeriodicite] = useState("mensuelle");
   const [jour, setJour] = useState("");
@@ -565,7 +620,7 @@ function ObligationPropre({
         <label className="cb-champ-bloc">
           {t("cab.settings.cal.col.periodicite")}
           <select value={periodicite} onChange={(e) => setPeriodicite(e.target.value)}>
-            {Object.keys(PERIODICITES).map((p) => (
+            {PERIODICITES_PROPRES.map((p) => (
               <option key={p} value={p}>
                 {t(PERIODICITES[p]!)}
               </option>
@@ -577,11 +632,15 @@ function ObligationPropre({
           <input
             type="number"
             min={1}
-            max={28}
+            max={31}
             value={jour}
             onChange={(e) => setJour(e.target.value)}
             className="num"
+            aria-describedby={idJour}
           />
+          <span id={idJour} className="cb-note">
+            {t("cab.settings.cal.propre.jour.aide")}
+          </span>
         </label>
         {periodicite === "annuelle" ? (
           <label className="cb-champ-bloc">

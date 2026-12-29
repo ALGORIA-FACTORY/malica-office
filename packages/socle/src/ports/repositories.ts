@@ -28,7 +28,7 @@ import type { CircuitInterne, StatutCabinet, SuiviDEnvoi } from "../statut-d-env
 import type { CodeVerdict } from "../verdicts.ts";
 import type { BlocDeReponse, PropositionDAction, SourceDeLAssistant } from "./assistant.ts";
 import type { ProposalResult } from "../use-cases/propose-ecriture.ts";
-import type { SensDeTva } from "../contracts/tva.v1.ts";
+import type { SensDeTva, SensDUneLigneDeTva } from "../contracts/tva.v1.ts";
 import type { FormatDuMatricule } from "../matricule.ts";
 
 export type OrgKind = "pme" | "cabinet";
@@ -473,9 +473,12 @@ export interface RegimeDisponible {
   lettres: string[];
 }
 
-/** Une forme juridique ou un mode de dépôt que le calendrier distingue. */
+/**
+ * Un choix de la fiche que le calendrier distingue : forme juridique, mode de dépôt, catégorie de
+ * revenus d'une personne physique, forme d'une société.
+ */
 export interface FormeDisponible {
-  axe: "forme" | "mode";
+  axe: "forme" | "mode" | "categorie" | "societe";
   code: string;
 }
 
@@ -563,26 +566,45 @@ export interface FicheCourante {
   clotureExercice: string | null;
   formeJuridique: string | null;
   modeDepot: string | null;
+  /** Personne physique : sa catégorie de revenus. Vide : la fiche ne le sait pas. */
+  categorieIrpp: string | null;
+  /** Personne morale : la forme de la société (SARL, SA…). */
+  formeSociete: string | null;
+  /** Personne morale : `is`, ou `transparence` quand les associés paient. */
+  impositionSociete: string | null;
+  commissaireAuxComptes: boolean | null;
+  /** Chiffre d'affaires au seuil et lien avec une entreprise étrangère. */
+  prixDeTransfert: boolean | null;
+  /** L'option pour l'impôt forfaitaire est exercée. */
+  optionForfait: boolean | null;
   source: string;
   pieceId: string | null;
   validFrom: string;
   validTo: string | null;
 }
 
+/** Ce qu'une saisie change : un champ absent garde sa valeur, `null` la vide. */
 export interface NouvelleFiche {
   tenantId: string;
-  regimeImposition: string | null;
-  regimeTva: string | null;
-  prorataTva: number | null;
-  secteur: string | null;
-  debutActivite: string | null;
-  clotureExercice: string | null;
-  formeJuridique: string | null;
-  modeDepot: string | null;
+  regimeImposition?: string | null;
+  regimeTva?: string | null;
+  prorataTva?: number | null;
+  secteur?: string | null;
+  debutActivite?: string | null;
+  clotureExercice?: string | null;
+  formeJuridique?: string | null;
+  modeDepot?: string | null;
+  categorieIrpp?: string | null;
+  formeSociete?: string | null;
+  impositionSociete?: string | null;
+  commissaireAuxComptes?: boolean | null;
+  prixDeTransfert?: boolean | null;
+  optionForfait?: boolean | null;
   /** D'où vient la fiche, et elle ne ment pas : « carte » seulement si l'œil a rempli quelque chose. */
   source: "carte" | "saisie";
   pieceId?: string | null;
-  validFrom: string;
+  /** Le jour d'effet. Absent : le jour du dossier. */
+  validFrom?: string;
 }
 
 // ------------------------------------------------- les fils de Malica
@@ -695,8 +717,17 @@ export interface ReferentialRepository {
    */
   paysDesIdentifiantsFiscaux(): Promise<PaysDIdentifiantFiscal[]>;
   activePack(jurisdiction: string): Promise<JurisdictionPack | null>;
-  /** Les taux du pack. Le libelle est traduit : il descend a l ecran. */
-  taxRates(packId: string, jurisdiction: string, locale?: string): Promise<TaxRate[]>;
+  /**
+   * Les taux du pack. Le libelle est traduit : il descend a l ecran. `traitements` : avec les codes
+   * qui disent un traitement (TVA non déductible, fournisseur sans TVA), qu'aucune pièce n'imprime.
+   * Le calcul de la TVA et la grille d'une écriture les demandent ; une facture émise, jamais.
+   */
+  taxRates(
+    packId: string,
+    jurisdiction: string,
+    locale?: string,
+    traitements?: boolean,
+  ): Promise<TaxRate[]>;
   accountMappings(packId: string): Promise<AccountMapping[]>;
   /** Ce qu'est chaque classe du plan : le compte de résultat en a besoin. */
   classesDeComptes(packId: string): Promise<AccountClass[]>;
@@ -896,17 +927,35 @@ export interface ReglagesCabinet {
 }
 
 /** Une obligation du calendrier du cabinet, pour un exercice et un secteur. */
+/** Un champ de la fiche fiscale dont une obligation a besoin. */
+export type ManqueDeLaFiche =
+  | "forme"
+  | "mode"
+  | "regime"
+  | "categorie"
+  | "imposition"
+  | "societe"
+  | "commissaire"
+  | "prixDeTransfert"
+  | "optionForfait"
+  | "cloture";
+
 export interface ObligationDuCalendrier {
   /** Le code du référentiel, ou « CAB:<id> » pour une obligation propre. */
   code: string;
   libelle: string;
   periodicite: string;
   echeanceJour: number;
-  echeanceMois: number | null;
+  /** Date civile : le ou les mois de l'échéance. */
+  echeanceMois: number[] | null;
+  /** Date comptée depuis la clôture : combien de mois après elle. */
+  moisApresCloture: number[] | null;
   /** La règle littérale, qui fait foi. */
   regle: string;
   texteSource: string | null;
   article: string | null;
+  /** Le chiffre d'affaires à partir duquel elle s'applique, quand la loi en fixe un. */
+  seuil: string | null;
   propre: boolean;
   secteur: string;
   /**
@@ -919,6 +968,9 @@ export interface ObligationDuCalendrier {
   regime: string | null;
   /** Les mandats concernés, comptés depuis leurs fiches. */
   mandats: number;
+  /** Les mandats dont la fiche ne dit pas si elle s'applique, et ce qui leur manque. */
+  aPreciser: number;
+  manque: ManqueDeLaFiche[];
   active: boolean;
   rappelJours: number;
   regleParLeCabinet: boolean;
@@ -1370,9 +1422,13 @@ export interface DeclarationTva {
     code: string;
     /** Traduit ; le français à défaut. */
     label: string;
-    sens: SensDeTva;
+    sens: SensDUneLigneDeTva;
     /** `null` : la ligne reçoit toutes les natures de son sens. */
     nature: string | null;
+    /** Le code de taxe qu'une ligne d'information reçoit ; `null` pour les autres. */
+    codeDeTaxe?: string | null;
+    /** Ce code couvre une TVA payée et non déduite : une pièce qui ne la dit pas compte TTC. */
+    taxeSupportee?: boolean;
     ordinal: number;
     /**
      * R10 : un défaut livré range une TVA sur cette ligne sans qu'un
@@ -1402,6 +1458,23 @@ export interface TaxRate {
   validFrom: string;
   validTo: string | null;
   jurisdiction: string;
+  /** Le côté qui peut porter ce code ; `tous`, ou absent, pour un taux ordinaire. */
+  sens?: SensDUnTaux;
+  /** Ce code demande un motif (`motifsDeTvaNonDeductible`). */
+  motifRequis?: boolean;
+}
+
+/** À quel côté un code de taxe est réservé (`ref.tva_rates.sens`). */
+export type SensDUnTaux = "tous" | "achat" | "vente";
+
+/** Pourquoi une TVA ne se déduit pas (`ref.motifs_de_tva_non_deductible`). */
+export interface MotifDeTvaNonDeductible {
+  code: string;
+  libelle: string;
+  /** Ce que la comptabilité peut faire pour déduire la prochaine ; nul : rien à dire. */
+  aide: string | null;
+  /** Les types de pièce qui portent ce motif d'office (un ticket de caisse). */
+  typesDePiece: string[];
 }
 
 export interface AccountMapping {
@@ -2765,7 +2838,57 @@ export type ReserveDeProposition =
   /** Un avoir de vente motivé par un impayé : NC 03 § 25, le revenu ne s'annule pas. */
   | { code: "revenu_non_annulable" }
   /** La qualification du timbre ne concorde pas avec le net que l'avoir imprime (14 h 37). */
-  | { code: "timbre_discordant" };
+  | { code: "timbre_discordant" }
+  /** L'achat touche un véhicule : sa TVA reste au coût tant que la comptabilité n'a rien dit. */
+  | { code: "vehicule_a_dire" }
+  /** Une part de l'achat ne se déduit pas, et les montants lus ne disent pas laquelle. */
+  | { code: "tva_exclue_a_repartir" }
+  /** L'avoir réduit une base dont la TVA a déjà été retenue et déclarée au paiement. */
+  | { code: "tva_retenue_a_regulariser"; restitution: TvaARestituer[] };
+
+/**
+ * La TVA retenue en trop sur un paiement, que l'avoir rend à demander en restitution
+ * (`app.tva_retenue_a_restituer`). Rien ne se compense : la comptabilité fait la demande.
+ */
+export interface TvaARestituer {
+  payeLe: string;
+  montant: string;
+  devise: string;
+  /** Déduite au même moment : le même montant sort de la TVA déductible. */
+  deductible: boolean;
+  /** Le jour du dépôt de la déclaration du mois du paiement ; nul : la comptabilité ne l'a pas inscrit. */
+  deposeeLe: string | null;
+  /** Le dernier jour pour demander, si la taxe a été versée au dépôt. */
+  limite: string | null;
+  /** Le délai du référentiel, en années ; nul : le référentiel n'en a pas pour ce pays. */
+  annees: number | null;
+}
+
+/**
+ * L'avoir en devise d'une facture : ce qu'il annule de ce qu'elle doit encore, au cours de la
+ * facture, et ce qu'il laisse à rendre, au cours de son jour.
+ */
+export interface AvoirEnDevise {
+  /** Le côté de la facture : son fournisseur, ou son client. */
+  sens: "facture_achat" | "facture_vente";
+  devise: string;
+  versDevise: string;
+  /** Pour une unité de la devise. */
+  coursDeLaFacture: { taux: string; date: string | null };
+  /** Dans la devise de la facture. */
+  partDue: string;
+  partRendue: string;
+  /** Ce que l'écriture doit porter au compte du tiers pour solder la part annulée ; nul sans elle. */
+  attendu: {
+    compte: string;
+    /** Dans la devise du dossier. */
+    montant: string;
+    /** Dans la devise de la facture. */
+    origine: string;
+    perte: { compte: string; libelle: string };
+    gain: { compte: string; libelle: string };
+  } | null;
+}
 
 /** Pourquoi le mois de TVA d'une pièce est à vérifier (`app.jour_d_imputation_tva`). */
 export type RaisonDuMoisDeTva =
@@ -2783,6 +2906,8 @@ export interface FactureDOrigine {
   manque?: "introuvable" | "non_comptabilisee";
   /** L'extourne ou le rabais, quand l'écriture se propose. */
   traitement?: "extourne" | "rabais";
+  /** Dans une autre devise que celle du dossier : le cours de la facture, et ce qu'il annule. */
+  enDevise?: AvoirEnDevise;
 }
 
 export type PropositionDePiece = (
@@ -2856,6 +2981,11 @@ export type PropositionDePiece = (
    */
   devise?: DeviseDeLaProposition;
   /**
+   * Une facture en devise soldée dans sa devise, mais pas dans les livres : ce que le compte du
+   * tiers garde à tort. Absent : les deux se soldent, ou la facture doit encore.
+   */
+  soldeEnDevise?: { compte: string; montant: string; devise: string; versDevise: string };
+  /**
    * Les champs qu'une personne a corrigés (une précision, R7) : le nom, la date donnée, le type,
    * un montant du pied, une ligne. L'écran les dit « corrigé par vous » (ou par qui) ; le jugement
    * dit encore s'ils sont à revoir (`champsAVerifier`).
@@ -2902,6 +3032,8 @@ export interface FactureARattacher {
   date: string | null;
   emetteur: string | null;
   ttc: string | null;
+  /** La devise du total : celle de la facture, qui n'est pas toujours celle du dossier. */
+  devise: string;
 }
 
 export interface OfficeRepository {
@@ -2967,6 +3099,15 @@ export interface OfficeRepository {
   ): Promise<{ id: string }>;
   /** Les qualifications du timbre d'un avoir, dans leur ordre, et leurs mots dans la langue. */
   qualificationsDuTimbre(locale: string): Promise<Array<{ code: string; libelle: string }>>;
+  /** Pourquoi une TVA ne se déduit pas : la liste fermée du référentiel, dans la langue. */
+  motifsDeTvaNonDeductible(locale: string): Promise<MotifDeTvaNonDeductible[]>;
+  /** À quoi sert un véhicule : les réponses du référentiel, dans leur ordre et dans la langue. */
+  usagesDuVehicule(locale: string): Promise<Array<{ code: string; libelle: string }>>;
+  /**
+   * DIRE L'USAGE DU VÉHICULE d'un achat : une précision au nom de la comptabilité, puis la
+   * proposition relue. `refus.vehicule.*` (droits, saisie, écriture déjà vivante).
+   */
+  direLUsageDuVehicule(pieceId: string, usage: string): Promise<PropositionDePiece>;
   /** Les factures comptabilisées du même dossier et du même sens, pour un avoir. */
   facturesARattacher(pieceId: string): Promise<FactureARattacher[]>;
   /** La facture identique déjà comptabilisée dans le dossier, ou rien. */
@@ -2977,13 +3118,15 @@ export interface OfficeRepository {
    * SAISIR LE COURS d'une pièce en devise, en un geste : le cours que son
    * jugement demande (ou sa correction au même jour), pour l'organisation
    * qui supervise le dossier ; puis le Socle rejuge et rend la proposition.
-   * `taux` : une écriture décimale pour `unite` unités (1, 10, 100…).
+   * `taux` : une écriture décimale pour `unite` unités (1, 10, 100…). `tauxConfirme` : le taux
+   * retapé, quand la base le demande.
    */
   saisirLeCoursDeLaPiece(
     pieceId: string,
     taux: string,
     unite: number,
     derogation?: DerogationDeCours | null,
+    tauxConfirme?: string | null,
   ): Promise<PropositionDePiece>;
   /**
    * L'écran des cours : ceux que l'organisation lit (les siens, et ceux de
@@ -3010,6 +3153,8 @@ export interface OfficeRepository {
     /** Une dérogation : son motif ; `dossierId` la borne à un dossier. */
     motif?: string | null;
     dossierId?: string | null;
+    /** Le taux retapé, quand la base demande de le confirmer (`refus.cours.*`). */
+    tauxConfirme?: string | null;
   }): Promise<string>;
   /**
    * FORCER : le comptable modifie l'écriture, ou la saisit quand le Socle ne
@@ -3044,6 +3189,7 @@ export interface OfficeRepository {
     taux: string,
     unite: number,
     derogation?: DerogationDeCours | null,
+    tauxConfirme?: string | null,
   ): Promise<PropositionDeReglement>;
   /** Ce que la dernière clôture demande à une facture en devise encore ouverte ; null si rien. */
   reevaluationDeLaPiece(pieceId: string): Promise<ReevaluationDeCloture | null>;
@@ -3057,6 +3203,7 @@ export interface OfficeRepository {
     taux: string,
     unite: number,
     derogation?: DerogationDeCours | null,
+    tauxConfirme?: string | null,
   ): Promise<ReevaluationDeCloture | null>;
   /** Les factures en devise d'un dossier que sa dernière clôture laisse à réévaluer. */
   piecesAReevaluer(tenantId: string): Promise<PieceAReevaluer[]>;
@@ -3123,6 +3270,19 @@ export interface OfficeRepository {
   tvaADeclarer(tenantId: string, periode: string): Promise<TvaADeclarer>;
   /** Les déclarations de TVA déposées d'une société, toutes versions, de la plus récente. */
   declarationsDeTva(tenantId: string): Promise<DeclarationDeTva[]>;
+  /** Les années où la société déduit au prorata, parmi celle-ci et la précédente. */
+  anneesAuProrata(tenantId: string, annee: number): Promise<AnneeAuProrata[]>;
+  /** Le prorata définitif d'une année civile et ce qu'il change ; confirmé, le calcul retenu. */
+  prorataDeLAnnee(
+    tenantId: string,
+    annee: number,
+    reponses: ReponsesDuProrata,
+    locale: string,
+  ): Promise<ProrataDeLAnnee>;
+  /** La comptabilité confirme : l'écriture de janvier, et le prorata provisoire de l'année nouvelle. */
+  confirmerLeProrata(tenantId: string, annee: number, c: ConfirmationDuProrata): Promise<void>;
+  /** L'écriture inverse de la régularisation : l'année redevient à confirmer. */
+  annulerLeProrata(tenantId: string, annee: number): Promise<void>;
   /** Les pièces parties au cabinet sans qu'on sache quand. Voir `extraitsTransmis`. */
   transmisesSansDate(tenantId: string): Promise<number>;
 }
@@ -3592,6 +3752,23 @@ export interface Asset {
   devise: string;
   status: "en_service" | "cede" | "rebute";
   pieceId: string | null;
+  /** Bien de faible valeur : doté en entier l'année de sa mise en service. */
+  amortiEnUneFois: boolean;
+  /** Le seul constat qui s'annule maintenant : le dernier. */
+  dernierConstatId: string | null;
+  createdAt: string;
+}
+
+/** Un constat annulé : son motif, et ses écritures (l'original, puis sa contre-passation). */
+export interface AnnulationDeConstat {
+  id: string;
+  assetId: string;
+  nature: "dotation" | "depreciation" | "sortie";
+  /** L'exercice d'une dotation, la date des autres constats. */
+  exercice: number | null;
+  at: string | null;
+  motif: string;
+  ecritures: string[];
   createdAt: string;
 }
 
@@ -3653,6 +3830,20 @@ export interface Cession {
   createdAt: string;
 }
 
+/** Les comptes d'un bien : ceux de sa catégorie, et ceux de sa sortie (null : rôle sans compte). */
+export interface ComptesDuBien {
+  immo: string;
+  amort: string;
+  dotation: string;
+  deprec: string;
+  deprecDotation: string;
+  deprecReprise: string;
+  charge: string | null;
+  produit: string | null;
+  debiteur: string | null;
+  tva: string | null;
+}
+
 export interface ImmoRepository {
   categories(packVersionId: string, locale?: string): Promise<ImmoCategory[]>;
   listAssets(tenantId: string): Promise<Asset[]>;
@@ -3694,6 +3885,8 @@ export interface ImmoRepository {
     note?: string | null;
   }): Promise<{ depreciationId: string; ecritureId: string }>;
   cessions(tenantId: string): Promise<Cession[]>;
+  /** Les comptes que ses écritures touchent, pour les montrer avant de comptabiliser. */
+  comptesDuBien(assetId: string, packVersionId: string): Promise<ComptesDuBien | null>;
   /**
    * Geste indivisible : dotation de l'exercice de sortie, écriture de sortie,
    * écriture du prix, sortie et état du bien (`immo_sortir`).
@@ -3716,6 +3909,17 @@ export interface ImmoRepository {
     vnc: string;
     resultat: string;
   }>;
+  /** Geste indivisible : le constat s'annule, ses écritures se contre-passent (`immo_constat_annuler`). */
+  annulerLeConstat(input: { constatId: string; motif: string }): Promise<void>;
+  annulations(tenantId: string): Promise<AnnulationDeConstat[]>;
+  /** Le seuil qui range cette valeur parmi celles de faible valeur ; null : elle est au-dessus. */
+  seuilDeFaibleValeur(input: {
+    tenantId: string;
+    packVersionId: string;
+    miseEnService: string;
+    valeurBrute: string;
+    devise: string;
+  }): Promise<string | null>;
 }
 
 // -------------------------------------------------------------------- stocks
@@ -4279,6 +4483,8 @@ export interface MontantsDeTva {
   deductible: string;
   /** Le crédit repris du mois précédent. */
   credit: string;
+  /** La TVA retenue à un fournisseur étranger, déposée en plus ; absente : aucune. */
+  tvaRetenue?: string;
   /** Pourquoi le déposé s'écarte du calcul ; exigé dès qu'il s'en écarte. */
   motif?: string | null;
   /** Le jour du dépôt chez l'administration (`AAAA-MM-JJ`). */
@@ -4300,6 +4506,8 @@ export interface DeclarationDeTva {
   creditAnterieur: string;
   aPayer: string;
   creditReporte: string;
+  /** La TVA retenue à un fournisseur étranger, déposée en plus ; absente d'un serveur d'avant. */
+  tvaRetenue?: string;
   motif: string | null;
   deposeeLe: string;
   parNom: string | null;
@@ -4313,6 +4521,23 @@ export interface PieceACocher {
   montant: string;
 }
 
+/** Une pièce cochée que le calcul ne porte pas ; montant nul : aucune écriture ne le dit. */
+export interface PieceHorsDuCalcul extends Omit<PieceACocher, "montant"> {
+  montant: string | null;
+}
+
+/** La TVA d'une écriture sans pièce (une immobilisation vendue, des frais lus au relevé). */
+export interface TvaSansPiece {
+  ecritureId: string;
+  /** Nul : la personne ne lit pas les écritures de cette société. */
+  libelle: string | null;
+  jour: string;
+  sens: SensDeTva;
+  montant: string;
+  /** Son taux ne se retrouve pas : elle est nommée, pas comptée. */
+  horsDuCalcul: boolean;
+}
+
 /** Ce que Malica calcule pour la déclaration d'un mois, avant son dépôt. */
 export interface TvaADeclarer {
   periode: string;
@@ -4324,11 +4549,114 @@ export interface TvaADeclarer {
   credit: string | null;
   /** La TVA retenue au règlement d'un fournisseur non établi, due en plus ; nulle : aucune. */
   tvaRetenue: string | null;
+  /** Ce qui s'en déduit, déjà compté dans `deductible` ; nulle ou absente : rien. */
+  tvaRetenueDeduite?: string | null;
   /** Les pièces prises dans ce mois. */
   pieces: string[];
   aCocher: PieceACocher[];
-  /** Les pièces prises que le calcul ne sait pas compter. */
+  /** Combien de pièces prises, ou d'écritures sans pièce, le calcul ne sait pas compter. */
   horsDuCalcul: number;
+  /** Ces pièces, nommées ; absentes d'un serveur d'avant. */
+  manquantes?: PieceHorsDuCalcul[];
+  /** Les écritures sans pièce du mois ; absentes d'un serveur d'avant. */
+  sansPiece?: TvaSansPiece[];
+}
+
+/** Une année où la société déduit au prorata ; `prorata` nul : le définitif n'est pas confirmé. */
+export interface AnneeAuProrata {
+  annee: number;
+  prorata: string | null;
+}
+
+/** Une classe de recettes du prorata, au référentiel. */
+export interface RecetteDuProrata {
+  code: string;
+  libelle: string;
+  /** La TVA n'est pas exigée, mais elle compte : il faut dire à quel taux. */
+  tvaNonExigee: boolean;
+}
+
+/** Ce que la comptabilité dit des recettes que les livres ne classent pas, par `cle`. */
+export type ReponsesDuProrata = Record<string, { recette?: string; taux?: string }>;
+
+/** La TVA supportée au prorata, par taux, par prorata provisoire, charges et biens à part. */
+export type AchatsAuProrata = {
+  /** Biens amortissables ; sinon, charges. */
+  biens: boolean;
+  provisoire: string;
+  code: string;
+  supportee: string;
+  deduite: string;
+  /** Nuls tant que le prorata définitif n'est pas connu. */
+  due: string | null;
+  ecart: string | null;
+  /** Un bien ne se régularise qu'au-delà du seuil de la loi. */
+  regularisable: boolean | null;
+};
+
+export interface LigneDuProrata {
+  compte: string;
+  code: string | null;
+  biens: boolean;
+  debit: string;
+  credit: string;
+}
+
+/** Le prorata de TVA d'une année civile (CTVA art. 9), calculé par la base. */
+export interface ProrataDeLAnnee {
+  annee: number;
+  devise: string;
+  decimales: number;
+  /** Les prorata que la fiche a portés dans l'année. */
+  provisoires: string[];
+  recettes: Array<{
+    cle: string;
+    code: string | null;
+    compte: string | null;
+    libelle: string | null;
+    ht: string;
+    tva: string;
+    /** La comptabilité répond, ou peut changer la réponse. */
+    demandee: boolean;
+    aDire: boolean;
+    recette: string | null;
+    taux: string | null;
+    tvaNonExigee: string | null;
+    numerateur: string | null;
+    denominateur: string | null;
+  }>;
+  /** Combien de recettes attendent une réponse ; sans elles, aucun pourcentage. */
+  aDire: number;
+  numerateur: string | null;
+  denominateur: string | null;
+  prorata: string | null;
+  /** En points : au-delà, un bien amortissable se régularise. */
+  seuil: string;
+  achats: AchatsAuProrata[];
+  /** La TVA que ce calcul laisse de côté, et pourquoi. */
+  aPart: Array<{ raison: "en_entier" | "sans_taux"; ecritures: number; tva: string }>;
+  /** Les ventes de l'année que personne n'a encore inscrites. */
+  ventesNonInscrites: number;
+  /** Le premier jour du mois où la régularisation se porte. */
+  regularisation: string;
+  lignes: LigneDuProrata[];
+  confirme: { le: string; ecritureId: string | null } | null;
+  /** Le mois de la régularisation est arrivé. */
+  ouvert: boolean;
+  classes: RecetteDuProrata[];
+  /** Les codes de taxe et leurs mots ; `positif` : un taux au-dessus de zéro. */
+  codes: Array<{ code: string; libelle: string; positif: boolean }>;
+}
+
+export interface ConfirmationDuProrata {
+  reponses: ReponsesDuProrata;
+  /** Ce que l'écran a montré : la base le recalcule, et refuse s'il a changé. */
+  prorata: string;
+  achats: AchatsAuProrata[];
+  charges: boolean;
+  biens: boolean;
+  /** Le définitif devient le provisoire de l'année nouvelle, sur la fiche. */
+  reporter: boolean;
 }
 
 /** La case « Prendre dans la déclaration » d'une pièce. */
@@ -4414,7 +4742,10 @@ export interface CalendrierDeLaJuridiction {
 export interface DerivationEcheances {
   tenantId: string;
   generees: number;
-  /** fiche.absente | fiche.incomplete | pack.absent, ou rien. */
+  /**
+   * Pourquoi rien n'a été dérivé : fiche.absente | fiche.incomplete | pack.absent. Ou ce qui manque
+   * à l'annuel : fiche.cloture_absente | fiche.categorie_irpp_absente. Ou rien.
+   */
   raison: string | null;
 }
 
@@ -4657,7 +4988,8 @@ export interface ChampDImport {
 export interface EcritureALExporter {
   id: string;
   journal: string;
-  numero: number;
+  /** Son numéro définitif, complet : journal, exercice, rang (« ACH-2026-000147 »). */
+  numero: string;
   date: string;
   libelle: string;
   pieceRef: string | null;
@@ -4787,6 +5119,20 @@ export interface ApercuDeLot {
     autreLogiciel: boolean;
     uniques: boolean;
   };
+  /** Les écritures que personne n'a encore revues : leur date de validation sort vide. */
+  nonRevues: number;
+}
+
+/** Ce qu'un export doit dire de sa période : des nombres, jamais un contenu. */
+export interface ConstatsDExport {
+  /** Les écritures de la période que la société n'a pas transmises : la suite des numéros saute. */
+  nonTransmises: number;
+  /** Les écritures encore en place dont la date n'est pas arrivée, toutes périodes confondues. */
+  aVenir: number;
+  /** La plus lointaine de ces dates. */
+  derniereDate: string | null;
+  /** Faux : sans clôture sur la fiche fiscale, les numéros suivent l'année civile. */
+  clotureSaisie: boolean;
 }
 
 export interface PlanDuLogiciel {
@@ -5008,6 +5354,12 @@ export interface ExportsRepository {
     du: string,
     au: string,
   ): Promise<EcritureALExporter[]>;
+  constats(
+    cabinetTenantId: string,
+    clientTenantId: string,
+    du: string,
+    au: string,
+  ): Promise<ConstatsDExport>;
   /** Le fichier des écritures cochées, inscrit sous le numéro de lot suivant. */
   genererLot(
     cabinetTenantId: string,
@@ -5043,12 +5395,13 @@ export interface ExportsRepository {
   lots(cabinetTenantId: string, clientTenantId: string): Promise<LotDEcritures[]>;
   /**
    * Le fichier d'un lot, reconstruit : aucun lot nouveau. `identique` dit s'il a la même
-   * empreinte que le fichier d'origine.
+   * empreinte que le fichier d'origine ; `ancienneNumerotation`, s'il portait encore le rang de
+   * chaque écriture dans sa période.
    */
   retelechargerLot(
     cabinetTenantId: string,
     lotId: string,
-  ): Promise<ExportGenere & { identique: boolean }>;
+  ): Promise<ExportGenere & { identique: boolean; ancienneNumerotation: boolean }>;
   /** L'issue de l'import : tout accepté, sauf les écritures rejetées, avec leur motif. */
   confirmerImport(
     lotId: string,
@@ -5321,8 +5674,21 @@ export interface NatureDUneLigne {
   libre: string | null;
   /** La comptabilité la retient pour les prochaines factures de ce fournisseur. */
   pourLeFournisseur: boolean;
-  /** Trois familles au plus, la plus probable d'abord ; vide quand la nature est connue. */
-  proposees: Array<{ famille: string; raison: "fournisseur" | "mots" | "dossier" }>;
+  /** Pourquoi un bien au-dessus du seuil passe en charge, tel qu'une personne l'a écrit. */
+  motif?: string | null;
+  /** La ligne nomme un bien ; au-dessus du seuil, le passer en charge demande un motif. */
+  bien?: {
+    auDessus: boolean;
+    /** Plusieurs biens, chacun sous le seuil, qui le dépassent ensemble. */
+    lot?: boolean;
+  } | null;
+  /** Gardé à l'actif, le lot a une seule fiche ; sinon, une par bien. */
+  enLot?: boolean;
+  /**
+   * Trois familles au plus, la plus probable d'abord ; les quatre natures possibles d'un bien.
+   * Vide quand la nature est connue.
+   */
+  proposees: Array<{ famille: string; raison: "fournisseur" | "bien" | "mots" | "dossier" }>;
 }
 
 /** La nature d'un article vendu ; `designation` nulle : la pièce entière, lue sans articles. */
@@ -5347,7 +5713,30 @@ export interface NaturesDeLAchat {
   fournisseur: string | null;
   lignes: NatureDUneLigne[];
   /** Les natures du pack en vigueur à la date de la pièce, avec leur compte. */
-  natures: Array<{ code: string; libelle: string; compte: string | null }>;
+  natures: Array<{
+    code: string;
+    libelle: string;
+    compte: string | null;
+    /** La nature qui passe un bien en charge. */
+    bienEnCharge?: boolean;
+    /** La nature qui garde un bien à l'actif. */
+    bienALActif?: boolean;
+  }>;
+}
+
+/** Un bien d'un achat inscrit, et ses fiches d'immobilisation. */
+export interface BienDeLAchat {
+  ordinal: number;
+  designation: string;
+  /** La catégorie d'immobilisation, dans la langue de la personne. */
+  categorie: string;
+  nombre: number;
+  /** Sa part de l'écriture ; nulle quand elle ne se partage pas : la fiche se crée à la main. */
+  valeur: string | null;
+  devise: string;
+  enLot: boolean;
+  /** Les fiches déjà créées. */
+  fiches: number;
 }
 
 export interface ChargesRepository {
@@ -5365,10 +5754,14 @@ export interface ChargesRepository {
     pieceId: string,
     ordinal: number,
     famille: string | null,
-    options?: { libre?: string; pourLeFournisseur?: boolean },
+    options?: { libre?: string; pourLeFournisseur?: boolean; motif?: string; enLot?: boolean },
   ): Promise<{ id: string }>;
   /** Ce qui est retenu pour chaque ligne d'un achat, et ce que Malica propose quand rien ne l'est. */
   naturesDeLAchat(pieceId: string, locale?: string): Promise<NaturesDeLAchat>;
+  /** Les biens d'un achat inscrit à l'actif ; vide tant que l'écriture n'est pas inscrite. */
+  biensDeLAchat(pieceId: string, locale?: string): Promise<BienDeLAchat[]>;
+  /** Crée les fiches d'un bien : une par bien, ou une pour le lot. Rend leur nombre. */
+  immobiliserLAchat(pieceId: string, ordinal: number, miseEnService: string): Promise<number>;
   enAttenteDeDate(tenantId: string): Promise<ChargesEnAttenteDeDate>;
   /**
    * Les articles d'une pièce en devise sans cours de change (31 octobre

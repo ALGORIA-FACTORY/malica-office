@@ -124,8 +124,7 @@ const ficheConforme = (f) =>
   f.clotureExercice === FICHE.clotureExercice;
 if (!ficheConforme(fiche) || fiche.validFrom !== AUJOURDHUI) {
   // Établir clôture la fiche qui court et en ouvre une neuve datée d'aujourd'hui.
-  // Le même jour, la base refuserait deux fiches sur la même période : on
-  // n'établit que si celle d'aujourd'hui n'est pas déjà la bonne.
+  // On n'établit que si celle d'aujourd'hui n'est pas déjà la bonne.
   if (!(ficheConforme(fiche) && fiche.validFrom === AUJOURDHUI)) {
     const etablie = await e.rpc("identite", "etablirFiche", [
       { tenantId: pmeA.id, ...FICHE, source: "saisie", validFrom: AUJOURDHUI },
@@ -188,9 +187,10 @@ e.verdict(
   "chaque obligation dit à qui elle s'applique",
   duPack.every((o) => "formeJuridique" in o && "modeDepot" in o && "regime" in o),
 );
+const dansLAnnee = (o) => ["mensuelle", "trimestrielle"].includes(o.periodicite);
 const applicables = duPack.filter(
   (o) =>
-    ["mensuelle", "trimestrielle"].includes(o.periodicite) &&
+    dansLAnnee(o) &&
     (o.formeJuridique === null || o.formeJuridique === fiche.formeJuridique) &&
     (o.modeDepot === null || o.modeDepot === fiche.modeDepot) &&
     (o.regime === null || o.regime === fiche.regimeImposition),
@@ -206,7 +206,7 @@ const attendus = new Map(retenues.map((o) => [o.code, o]));
 const echeancesA = (await e.rpc("collab", "echeances", [[pmeA.id]])).filter(
   (x) => !x.kind.startsWith("CAB:"),
 );
-const kindsA = new Set(echeancesA.map((x) => x.kind));
+const kindsA = new Set(echeancesA.filter(dansLAnnee).map((x) => x.kind));
 e.verdict(
   "les échéances sont celles des obligations retenues pour cette forme et ce mode",
   kindsA.size > 0 &&
@@ -214,6 +214,19 @@ e.verdict(
     [...attendus.keys()].every((k) => kindsA.has(k)),
   `${[...kindsA].sort().join(" ")}`,
 );
+// Les annuelles suivent la clôture et la fiche : le calendrier compte les dossiers qu'il sert.
+const annuelles = echeancesA.filter((x) => !dansLAnnee(x));
+const duCode = new Map(duPack.map((o) => [o.code, o]));
+e.verdict(
+  "les échéances annuelles sont celles que le calendrier dit servies",
+  annuelles.length > 0 && annuelles.every((x) => (duCode.get(x.kind)?.mandats ?? 0) > 0),
+  [...new Set(annuelles.map((x) => x.kind))].sort().join(" "),
+);
+/** Le quantième dans le mois de cette date : le dernier jour quand le mois est plus court. */
+const quantieme = (jour, date) => {
+  const [annee, mois] = date.split("-").map(Number);
+  return Math.min(jour, new Date(Date.UTC(annee, mois, 0)).getUTCDate());
+};
 /*
  * Depuis la 0.2.43, la date LÉGALE porte le quantième de l'obligation ; la
  * date retenue peut glisser au premier jour ouvrable (le 15 octobre 2026 est
@@ -221,7 +234,11 @@ e.verdict(
  */
 e.verdict(
   "la date légale de chaque échéance est le quantième de son obligation",
-  echeancesA.every((x) => Number(x.dateLegale.slice(8, 10)) === attendus.get(x.kind)?.echeanceJour),
+  echeancesA.every(
+    (x) =>
+      Number(x.dateLegale.slice(8, 10)) ===
+      quantieme(duCode.get(x.kind)?.echeanceJour, x.dateLegale),
+  ),
   echeancesA
     .slice(0, 3)
     .map((x) => `${x.kind} ${x.dateLegale}`)

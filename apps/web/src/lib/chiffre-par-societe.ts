@@ -83,7 +83,7 @@ export async function chiffreTva(
   const au = finDuMois(periode);
   const [params, taux, declaration, cabinet] = await Promise.all([
     office().referential.socleParams(pack.id),
-    office().referential.taxRates(pack.id, s.jurisdiction, locale),
+    office().referential.taxRates(pack.id, s.jurisdiction, locale, true),
     office().referential.declarationTva(pack.id, s.id, au, locale),
     office().identity.monCabinet(s.id),
   ]);

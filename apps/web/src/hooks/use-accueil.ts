@@ -193,8 +193,8 @@ export function useAccueil(periode: string): Accueil {
   const taux = useQuery({
     // La langue entre dans la cle : les libelles des taux sont traduits, et
     // un cache commun aurait servi l arabe a un ecran francais.
-    queryKey: ["tax-rates", pme.packId, locale],
-    queryFn: () => office().referential.taxRates(pme.packId!, pme.jurisdiction, locale),
+    queryKey: ["tax-rates", "traitements", pme.packId, locale],
+    queryFn: () => office().referential.taxRates(pme.packId!, pme.jurisdiction, locale, true),
     enabled: !!pme.packId,
   });
 

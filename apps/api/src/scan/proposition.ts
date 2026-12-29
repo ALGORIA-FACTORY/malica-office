@@ -23,6 +23,7 @@ import { ExtractV1 } from "@malica/socle/contracts/extract.v1";
 import { contrepartieDuDocument } from "@malica/socle/domain/contrepartie";
 import type {
   AccountMapping,
+  AvoirEnDevise,
   ChampCorrige,
   CoursASaisir,
   FactureDOrigine,
@@ -32,15 +33,25 @@ import type {
   PropositionDePiece,
   RaisonSansEcriture,
   ReserveDeProposition,
+  TvaARestituer,
   TaxRate,
 } from "@malica/socle/ports/repositories";
-import { ConversionRefusee } from "@malica/socle/engines/fx/convertir-l-extrait";
+import { ConversionRefusee, tauxUnitaire } from "@malica/socle/engines/fx/convertir-l-extrait";
 import { COMPTE_A_CHOISIR } from "@malica/socle/ecriture-saisie";
+import { D } from "@malica/socle/domain/decimal";
 import { PackUnavailable } from "@malica/socle/juridictions/tn";
 import type { MessageKey } from "@malica/socle/messages-fr";
 import type { Dit, Phrase } from "@malica/socle/phrase";
 import { estUneRaisonDeLecture, type RaisonDeLecture } from "@malica/socle/lecture-par-champ";
-import { depuisUniteMineure } from "@malica/socle/somme-decimale";
+import { depuisUniteMineure, enUnitesExactes, sommeDecimale } from "@malica/socle/somme-decimale";
+import {
+  avoirDansLesLivres,
+  type ComptesDeLAvoir,
+  type CoursDUnePart,
+  type FaitsDeLAvoir,
+  type LigneAvecOrigine,
+  lignesDansLaDevise,
+} from "@malica/socle/use-cases/avoir-en-devise";
 import {
   avecLeNouveauTimbre,
   contrePasser,
@@ -57,6 +68,7 @@ import {
   LectureIncomplete,
   type ProposalResult,
 } from "@malica/socle/use-cases/propose-ecriture";
+import type { TvaAuCout } from "@malica/socle/use-cases/tva-non-deductible";
 import { autoriseUneEcriture, codeDuVerdict } from "@malica/socle/verdicts";
 
 import type { Requete } from "../db.ts";
@@ -73,7 +85,7 @@ import {
   LiaisonObligatoire,
   refusSansLiaison,
 } from "./controles-d-ecriture.ts";
-import { analyserPiece, lireLesDevises, lireParametres, nonAssujetti } from "./analyse.ts";
+import { analyserPiece, lireLesDevises, lireLeRegimeDeTva, lireParametres } from "./analyse.ts";
 import {
   categorieDeLEmetteur,
   droitsAuBareme,
@@ -95,7 +107,7 @@ import {
 import { ventilerParCompte, type Ventilation } from "./ventilation.ts";
 import { reserveDuMoisDeTva } from "./mois-de-tva.ts";
 import type { OrigineDeLaDevise, ResultatNormalisation } from "./normaliser-montants.ts";
-import { AMBIGU, compteDuRole } from "./reglement.ts";
+import { AMBIGU, compteDuRole, comptesDesRoles } from "./reglement.ts";
 import { tvaParTaux } from "./tva-par-taux.ts";
 import {
   droitsAuCout,
@@ -161,14 +173,19 @@ async function comptesDesArticlesDAchat(
     `select p.id as piece_id, n.ordinal::int as ordinal, n.designation, n.total_ht::text as total_ht,
             case
               when not coalesce(f.is_fallback, true) and f.main_account is not null
-               and left(f.main_account, 1) = left(m.main_account, 1)
-              then f.main_account
-            end as compte
+               and (f.bien is not null or left(f.main_account, 1) = left(m.main_account, 1))
+              then coalesce(actif.compte, f.main_account)
+            end as compte,
+            f.bien is not null as "aLActif",
+            coalesce(actif.suit_la_reponse, false) as "vehicule",
+            coalesce(actif.usage_a_dire, false) as "usageADire"
        from unnest($1::uuid[]) as p (id)
        cross join lateral public.natures_de_l_achat(p.id) n
        left join ref_charge_familles_v f
               on f.pack_version_id = n.pack_version_id and f.code = n.famille_code
              and f.valid_to is null
+       left join lateral app.categorie_du_bien(p.id, n.pack_version_id, n.famille_code, n.bien)
+              actif on true
        left join lateral (
               select mm.main_account from ref_account_mappings_v mm
                where mm.pack_version_id = n.pack_version_id and mm.document_kind = 'facture_achat'
@@ -178,6 +195,21 @@ async function comptesDesArticlesDAchat(
   );
   for (const { piece_id, ...article } of rows) parPiece.get(piece_id)!.push(article);
   return parPiece;
+}
+
+/**
+ * Les comptes d'un achat inscrit à l'actif : sa TVA déductible et son fournisseur, par leurs rôles
+ * au plan du dossier. Un rôle sans compte est une liaison à poser, jamais le compte d'une charge.
+ */
+async function lireLesComptesDeLActif(db: Requete, dossier: string, pack: string) {
+  const [TVA, TIERS] = ["TVA_DEDUCTIBLE_IMMOBILISATIONS", "FOURNISSEUR_IMMOBILISATIONS"] as const;
+  const comptes = await comptesDesRoles(db, dossier, [TVA, TIERS], pack);
+  const compte = (role: string) => {
+    const c = comptes.get(role);
+    if (!c) throw new LiaisonObligatoire(role);
+    return c;
+  };
+  return { compteTva: compte(TVA), compteTiers: compte(TIERS) };
 }
 
 /** Les articles d'un achat qui portent une désignation, et le compte qui vaut pour toute la pièce. */
@@ -216,6 +248,12 @@ interface ArticleDAchat {
   designation: string | null;
   total_ht: string | null;
   compte: string | null;
+  /** Un bien inscrit à l'actif : son compte est une immobilisation. */
+  aLActif: boolean;
+  /** Un véhicule que son nom ne range pas : sa TVA suit l'usage que la comptabilité dit. */
+  vehicule: boolean;
+  /** Personne ne l'a encore dit : son compte et sa TVA attendent la même réponse. */
+  usageADire: boolean;
 }
 
 /**
@@ -423,7 +461,33 @@ export async function propositionDePiece(
   const sensOrigine = await origineDuSens(db, pieceId);
   // Une pièce sans sens (un relevé, un procès-verbal) n'a pas de devise à choisir.
   const devise = sensOrigine === null ? null : await deviseARevoir(db, pieceId);
-  return { ...resultat, sensOrigine, ...(devise ? { devise } : {}) };
+  const solde = devise ? await soldeEnDevise(db, pieceId) : null;
+  return {
+    ...resultat,
+    sensOrigine,
+    ...(devise ? { devise } : {}),
+    ...(solde ? { soldeEnDevise: solde } : {}),
+  };
+}
+
+/**
+ * La facture en devise (celle-ci, ou celle que cet avoir annule) que ses règlements et ses avoirs
+ * inscrits soldent dans sa devise, sans solder le compte du tiers. `null` : rien à dire.
+ */
+async function soldeEnDevise(
+  db: Requete,
+  pieceId: string,
+): Promise<NonNullable<PropositionDePiece["soldeEnDevise"]> | null> {
+  const { rows } = await db.query<NonNullable<PropositionDePiece["soldeEnDevise"]>>(
+    `select d.compte_tiers as compte,
+            round(abs(d.valeur_ouverte - d.valeur_avoirs), d.decimales)::text as montant,
+            d.devise, d.vers_devise as "versDevise"
+       from (select app.version_courante($1) as id) p
+      cross join lateral app.dette_en_devise(coalesce(app.facture_de_l_avoir(p.id), p.id)) d
+      where d.origine_ouverte = d.avoirs and d.valeur_ouverte <> d.valeur_avoirs`,
+    [pieceId],
+  );
+  return rows[0] ?? null;
 }
 
 /**
@@ -565,6 +629,8 @@ export interface JugementAProposer {
    * 13 décembre 2026) ; nul ou absent : rien n'est dit, le timbre n'est pas extourné.
    */
   timbreDeLAvoir?: { signe: -1 | 0 | 1; imposeExtourne: boolean } | null;
+  /** L'usage du véhicule dit par la comptabilité (`ref.usages_du_vehicule`) ; nul : rien n'est dit. */
+  usageDuVehicule?: string | null;
 }
 
 /** Le référentiel daté de la proposition : le pack, à la date de la pièce. */
@@ -588,7 +654,15 @@ export interface ReferentielDeLaProposition {
    * sans base) : le compte du paramétrage reste alors, sans réserve.
    */
   comptesDesAchats: ReadonlyArray<ArticleDAchat> | null;
+  /** Les rôles d'un achat à l'actif ; nul quand aucun article ne l'est, ou sans liaison au plan. */
+  comptesDeLActif: { compteTva: string; compteTiers: string } | null;
   tvaNonDeductible: boolean;
+  /**
+   * Ce que le référentiel dit d'une TVA payée et non déduite : son code, le libellé de sa ligne,
+   * les usages d'un véhicule, et la part que ce dossier déduit s'il n'est assujetti qu'en partie.
+   * Nul : le pack n'en dit rien, la TVA se déduit et le contrôle garde sa réserve.
+   */
+  tvaAuCout: ReglesDeTvaAuCout | null;
   /**
    * Les droits hors TVA qu'un achat incorpore au coût, selon le réglage du
    * cabinet (`fodec.traitement`, `droitsAuCout`). Vide : le compte du pack.
@@ -613,6 +687,14 @@ export interface ReferentielDeLaProposition {
   avoir: AvoirAProposer | null;
 }
 
+/** Les règles d'une TVA non déductible, telles que le référentiel et la fiche fiscale les disent. */
+interface ReglesDeTvaAuCout {
+  code: string;
+  libelle: string;
+  usagesDuVehicule: ReadonlyArray<{ code: string; motif: string | null; parDefaut: boolean }>;
+  prorata: { deductible: string; motif: string } | null;
+}
+
 /** Ce que la proposition d'un avoir lit en base : la facture d'origine, et comment l'écrire. */
 interface AvoirAProposer {
   /** La facture, son lien, ou ce qui manque. */
@@ -629,6 +711,18 @@ interface AvoirAProposer {
     droits: DroitDeLaFacture[];
     /** Les lignes rangées des autres avoirs vivants déjà comptabilisés sur elle (MAL-05). */
     dejaRepris: LigneDeLaFacture[];
+    /**
+     * Une facture en devise : ses lignes sont dans SA devise, et voici ce qui porte l'avoir dans
+     * les livres (`avoirDansLesLivres`). Nul dans la devise du dossier.
+     */
+    change: {
+      faits: FaitsDeLAvoir;
+      facture: CoursDUnePart & { date: string | null };
+      comptes: ComptesDeLAvoir;
+      comptesDeTva: ReadonlySet<string>;
+      /** Nul : aucune TVA retenue au paiement. */
+      tvaRetenue: TvaARestituer[] | null;
+    } | null;
   } | null;
   /** L'extourne, le rabais, ou selon l'avoir (`avoirs.ecriture`). */
   traitement: EcritureDAvoir;
@@ -814,7 +908,12 @@ export function composerLaProposition(
       raisonCode: "devise",
     };
   const change = devise === r.deviseDuDossier ? null : coursDuJugement(j, devise, r);
-  if (change && !change.ok) return { verdict, verdictCode: codeDuVerdict(verdict), ...change };
+  const estUnAvoir = (j.controles ?? []).some(
+    (c) => c.code === "nature_piece" && c.preuves["avoir"] === true,
+  );
+  // Un avoir prend le cours de sa facture : le sien ne lui manque que pour une part à rendre.
+  if (change && !change.ok && !estUnAvoir)
+    return { verdict, verdictCode: codeDuVerdict(verdict), ...change };
   /*
    * Le taux que la facture prouve (`analyse.ts`) : la ligne qui le porte est
    * posée, ou son code corrigé — jamais en silence, la déduction est au
@@ -891,9 +990,6 @@ export function composerLaProposition(
    * aux montants qu'IL imprime (`ecritureDAvoir`). Sans facture rattachée ou
    * comptabilisée, rien ne se propose, et la raison le dit.
    */
-  const estUnAvoir = (j.controles ?? []).some(
-    (c) => c.code === "nature_piece" && c.preuves["avoir"] === true,
-  );
   /*
    * L'AVOIR SANS FACTURE D'ORIGINE (règle du dirigeant, 13 décembre 2026) : il ne bloque pas.
    * Sans facture rattachée ou comptabilisée, il s'écrit comme l'inverse d'une facture de son
@@ -941,6 +1037,9 @@ export function composerLaProposition(
    */
   const nouveauTimbre = (p: PropositionDePiece): PropositionDePiece => {
     if (!p.ok || signe !== -1 || !p.proposition) return p;
+    // Dans une autre devise, le timbre du dossier ne se retranche pas d'un net imprimé en devise.
+    if (change)
+      return { ...p, reserves: [...(p.reserves ?? []), { code: "timbre_discordant" as const }] };
     const sensDeLAvoir = String(normalise.document_kind);
     const tiers = r.mappings.find((x) => x.documentKind === sensDeLAvoir)?.counterpartyAccount;
     const droitsDuPack = timbreDeLAvoir!.retires.map((d) =>
@@ -976,6 +1075,7 @@ export function composerLaProposition(
       proposerLAvoir(j, r, {
         verdict,
         devise,
+        jour: change,
         normalise,
         bases: m.bases.map((b, i) => ({
           code: String(lignesLues[i]!["tax_code"]),
@@ -1099,7 +1199,49 @@ export function composerLaProposition(
           timbre: r.timbre,
         })
       : null;
-  const reserves = [
+  /*
+   * La TVA qui ne se déduit pas (CTVA art. 9 et 10) : un achat qui touche un véhicule la garde au
+   * coût tant que la comptabilité n'a pas dit à quoi il sert, et un assujetti partiel n'en déduit
+   * que sa part. Chaque base garde alors sa ligne et son code de taxe.
+   */
+  const ventilationDesAchats =
+    achats?.ventilation ??
+    lignesLues.map(() => [{ account_code: repliDesAchats ?? "", montant: null }]);
+  const vehicules = inscrits.flatMap((a) => (a.vehicule ? [a.designation!] : []));
+  const auCout =
+    sens === "facture_achat" && repliDesAchats && !r.tvaNonDeductible && r.tvaAuCout
+      ? laTvaAuCout({
+          regles: r.tvaAuCout,
+          usageDit: j.usageDuVehicule ?? null,
+          vises: [
+            ...enListe(
+              (j.controles ?? []).find((c) => c.code === "tva_exclue_a_trancher")?.preuves[
+                "articles"
+              ],
+            ),
+            ...vehicules,
+          ],
+          lignes: lignesLues.map((l, i) => ({
+            code: String(l["tax_code"]),
+            ht: m.bases[i]!.ht!,
+            tva: tvas[i]!,
+            comptes: ventilationDesAchats[i]!.map((x) => x.account_code),
+          })),
+          articles: articlesLus.map((a, i) => ({
+            designation: a.designation!,
+            tax_code: a.tax_code ?? null,
+            total_ht: a.total_ht ?? null,
+            compte: memesArticles ? inscrits[i]!.compte : null,
+          })),
+          exposant: dec,
+        })
+      : null;
+  const vehicule =
+    auCout?.reserve?.code !== "vehicule_a_dire" &&
+    (r.comptesDesAchats ?? []).some((a) => a.usageADire);
+  const reserves: ReserveDeProposition[] = [
+    ...(auCout?.reserve ? [auCout.reserve] : []),
+    ...(vehicule ? [{ code: "vehicule_a_dire" as const }] : []),
     ...(ventes?.reserve ? [ventes.reserve] : []),
     ...(achats?.reserve ? [achats.reserve] : []),
     ...(timbre?.reserves ?? []),
@@ -1115,10 +1257,20 @@ export function composerLaProposition(
       compteDeNature: compteDesAchats,
       tvaNonDeductible: r.tvaNonDeductible,
       droitsAuCout: r.droitsAuCout,
+      immobilisation: r.comptesDeLActif && {
+        ...r.comptesDeLActif,
+        comptes: (r.comptesDesAchats ?? []).flatMap((a) =>
+          a.aLActif && a.compte ? [a.compte] : [],
+        ),
+      },
       currency: devise,
       ...(change?.ok ? { conversion: change.conversion } : {}),
       ...(ventes ? { ventilationDesBases: ventes.ventilation } : {}),
-      ...(achats && !compteDesAchats ? { ventilationDesBases: achats.ventilation } : {}),
+      ...(auCout?.regle
+        ? { ventilationDesBases: ventilationDesAchats, tvaAuCout: auCout.regle }
+        : achats && !compteDesAchats
+          ? { ventilationDesBases: achats.ventilation }
+          : {}),
       parametres: {
         decimals: dec,
         confianceReserve: r.confianceReserve,
@@ -1205,6 +1357,102 @@ export function composerLaProposition(
   }
 }
 
+const enListe = (x: unknown): string[] => (Array.isArray(x) ? x.map(String) : []);
+
+/**
+ * La part d'un achat dont la TVA reste au coût, et ce que la comptabilité a encore à dire. Pure.
+ *
+ * Un article visé exclut sa base. Quand un taux mêle des articles visés et d'autres, leurs montants
+ * doivent faire la base lue à l'unité près : sinon rien n'est réparti, et la réserve le dit.
+ */
+function laTvaAuCout(p: {
+  regles: ReglesDeTvaAuCout;
+  usageDit: string | null;
+  /** Les désignations que le jugement a reconnues (`tva_exclue_a_trancher`). */
+  vises: readonly string[];
+  lignes: ReadonlyArray<{ code: string; ht: number; tva: number; comptes: string[] }>;
+  articles: ReadonlyArray<{
+    designation: string;
+    tax_code: string | null;
+    total_ht: string | null;
+    compte: string | null;
+  }>;
+  exposant: number;
+}): { regle: TvaAuCout | null; reserve: ReserveDeProposition | null } {
+  const vises = new Set(p.vises);
+  const usages = p.regles.usagesDuVehicule;
+  const usage =
+    usages.find((u) => u.code === p.usageDit) ?? usages.find((u) => u.parDefaut) ?? null;
+  const exclusions = new Map<
+    string,
+    { account_code: string; tax_code: string; e: bigint; b: bigint }
+  >();
+  const ajouter = (account_code: string, tax_code: string, base: bigint, exclu: boolean) => {
+    const cle = `${account_code}|${tax_code}`;
+    const x = exclusions.get(cle) ?? { account_code, tax_code, e: 0n, b: 0n };
+    exclusions.set(cle, { ...x, b: x.b + base, e: exclu ? x.e + base : x.e });
+  };
+  let aRepartir = false;
+  if (vises.size > 0 && usage?.motif) {
+    const codeUnique = new Set(p.lignes.map((l) => l.code)).size === 1 ? p.lignes[0]!.code : null;
+    for (const ligne of p.lignes) {
+      if (ligne.tva === 0) continue;
+      const siens = p.articles.filter((a) => (a.tax_code ?? codeUnique) === ligne.code);
+      const touches = siens.filter((a) => vises.has(a.designation));
+      const sansCode = p.articles.some(
+        (a) => !(a.tax_code ?? codeUnique) && vises.has(a.designation),
+      );
+      if (touches.length === 0 && !sansCode) continue;
+      if (touches.length === siens.length && !sansCode) {
+        for (const compte of new Set(ligne.comptes)) ajouter(compte, ligne.code, 1n, true);
+        continue;
+      }
+      const montants = siens.map((a) => {
+        try {
+          return enUnitesExactes(a.total_ht ?? "", p.exposant);
+        } catch {
+          return null;
+        }
+      });
+      const unSeulCompte = ligne.comptes.length === 1 ? ligne.comptes[0]! : null;
+      if (
+        sansCode ||
+        montants.some((x) => x === null || x < 0n) ||
+        montants.reduce<bigint>((s, x) => s + x!, 0n) !== BigInt(ligne.ht) ||
+        siens.some((a) => !(unSeulCompte ?? a.compte))
+      ) {
+        aRepartir = true;
+        continue;
+      }
+      siens.forEach((a, i) =>
+        ajouter(unSeulCompte ?? a.compte!, ligne.code, montants[i]!, vises.has(a.designation)),
+      );
+    }
+  }
+  const parts = [...exclusions.values()].filter((x) => x.e > 0n);
+  const reserve: ReserveDeProposition | null = aRepartir
+    ? { code: "tva_exclue_a_repartir" }
+    : vises.size > 0 && p.usageDit === null && p.lignes.some((l) => l.tva !== 0)
+      ? { code: "vehicule_a_dire" }
+      : null;
+  if (parts.length === 0 && !p.regles.prorata) return { regle: null, reserve };
+  return {
+    regle: {
+      code: p.regles.code,
+      libelle: p.regles.libelle,
+      motif: usage?.motif ?? "",
+      exclusions: parts.map((x) => ({
+        account_code: x.account_code,
+        tax_code: x.tax_code,
+        exclu: String(x.e),
+        base: String(x.b),
+      })),
+      prorata: p.regles.prorata,
+    },
+    reserve,
+  };
+}
+
 /** L'écriture d'un avoir lié, ou le refus qui nomme ce qui manque. Pure. */
 function proposerLAvoir(
   j: JugementAProposer,
@@ -1212,6 +1460,8 @@ function proposerLAvoir(
   x: {
     verdict: string;
     devise: string;
+    /** Le cours du jour de l'avoir, ou ce qui manque ; nul dans la devise du dossier. */
+    jour: ReturnType<typeof coursDuJugement> | null;
     normalise: Record<string, unknown>;
     bases: Array<{ code: string; ht: string; tva: string }>;
     droits: Array<{ code: string; montant: string }>;
@@ -1231,7 +1481,9 @@ function proposerLAvoir(
     raisonCode,
     ...(a ? { avoir: a.origine } : {}),
   });
-  if (x.devise !== r.deviseDuDossier || (a?.ecriture && a.ecriture.devise !== x.devise))
+  const enDevise = x.devise !== r.deviseDuDossier;
+  // Un avoir en devise prend le cours de sa facture : sans elle, ou dans une autre devise, rien.
+  if (enDevise ? !a?.ecriture?.change : a?.ecriture && a.ecriture.devise !== x.devise)
     return refus("devise", "jugement.r.avoir_en_devise");
   // Ce qui manque se dit par le code et `avoir.manque`, que l'écran traduit.
   if (!a?.ecriture || !a.origine.facture)
@@ -1257,20 +1509,114 @@ function proposerLAvoir(
     horsReprise: x.horsReprise,
   });
   if (!ecriture.ok) return refus(ecriture.refus, `jugement.r.${ecriture.refus}`);
+  const change = a.ecriture.change;
+  const livres = change
+    ? avoirDansLesLivres({
+        lignes: ecriture.lignes,
+        sens: e.document_kind,
+        comptesDeTva: change.comptesDeTva,
+        faits: change.faits,
+        facture: change.facture,
+        jour: x.jour?.ok
+          ? { taux: tauxUnitaire(x.jour.conversion.cours), id: x.jour.conversion.cours.id }
+          : null,
+        comptes: change.comptes,
+        decimalesDOrigine: r.decimales,
+        decimales: r.decimalesDuDossier,
+      })
+    : null;
+  if (livres && !livres.ok)
+    return livres.manque === "cours_du_jour" && x.jour && !x.jour.ok
+      ? {
+          verdict: x.verdict,
+          verdictCode: codeDuVerdict(x.verdict),
+          ...x.jour,
+          avoir: a.origine,
+        }
+      : refus("facture_illisible", "jugement.r.facture_illisible");
+  const lignes = livres?.lignes ?? ecriture.lignes;
+  const reserves: ReserveDeProposition[] = [
+    ...ecriture.reserves,
+    ...(change?.tvaRetenue && D(change.faits.partRendue).gt(0)
+      ? [{ code: "tva_retenue_a_regulariser" as const, restitution: change.tvaRetenue }]
+      : []),
+  ];
   return {
     ok: true,
     verdict: x.verdict,
     verdictCode: codeDuVerdict(x.verdict),
     packVersionId: r.packVersionId,
     proposition: {
-      pivot: ecriture.pivot,
+      pivot: livres
+        ? pivotDesLivres(ecriture.pivot, livres.lignes, r.deviseDuDossier, r.decimalesDuDossier)
+        : ecriture.pivot,
       extract: e,
       journal: ecriture.journal,
       libelle: ecriture.libelle,
-      lignes: ecriture.lignes,
+      lignes,
     },
-    ...(ecriture.reserves.length > 0 ? { reserves: ecriture.reserves } : {}),
-    avoir: { ...a.origine, traitement: ecriture.traitement },
+    ...(reserves.length > 0 ? { reserves } : {}),
+    avoir: {
+      ...a.origine,
+      traitement: ecriture.traitement,
+      ...(change
+        ? { enDevise: ceQueLAvoirAnnule(change, e.document_kind, lignes, r.deviseDuDossier) }
+        : {}),
+    },
+  };
+}
+
+/** Le pivot d'un avoir en devise : le même, à ses lignes et ses totaux dans les livres. */
+function pivotDesLivres(
+  pivot: ProposalResult["pivot"],
+  lignes: ProposalResult["lignes"],
+  devise: string,
+  decimales: number,
+): ProposalResult["pivot"] {
+  const total = (cote: "debit" | "credit") =>
+    sommeDecimale(
+      lignes.map((l) => l[cote]),
+      decimales,
+    );
+  return {
+    ...pivot,
+    currency: devise,
+    lines: lignes.map((l) => ({
+      account_code: l.account_code,
+      label: l.libelle,
+      debit: l.debit,
+      credit: l.credit,
+      ...(l.tax_code ? { tax_code: l.tax_code } : {}),
+    })),
+    totals: { debit: total("debit"), credit: total("credit") },
+  };
+}
+
+/** Ce que l'écran dit d'un avoir en devise, et ce que son écriture doit solder. */
+function ceQueLAvoirAnnule(
+  { faits, facture, comptes }: NonNullable<NonNullable<AvoirAProposer["ecriture"]>["change"]>,
+  sens: AvoirEnDevise["sens"],
+  lignes: ProposalResult["lignes"],
+  versDevise: string,
+): AvoirEnDevise {
+  const tiers = lignes.find((l) => l.account_code === faits.compteTiers);
+  return {
+    sens,
+    devise: faits.devise,
+    versDevise,
+    coursDeLaFacture: { taux: facture.taux, date: facture.date },
+    partDue: faits.partDue,
+    partRendue: faits.partRendue,
+    attendu:
+      tiers && D(faits.partDue).gt(0)
+        ? {
+            compte: faits.compteTiers,
+            montant: D(tiers.debit).isZero() ? tiers.credit : tiers.debit,
+            origine: faits.partDue,
+            perte: comptes.perte,
+            gain: comptes.gain,
+          }
+        : null,
   };
 }
 
@@ -1292,6 +1638,8 @@ async function lireLAvoirAProposer(
     sens: string;
     references: Record<string, string>;
     traitement: EcritureDAvoir;
+    /** La pièce est dans une autre devise que celle du dossier. */
+    enDevise: boolean;
     /** Le libellé du pack d'un droit, que l'écriture donne à un droit lu sans libellé. */
     libelleDuDroit: (code: string) => string | null;
     decimales: number;
@@ -1360,11 +1708,15 @@ async function lireLAvoirAProposer(
    */
   const rangees = async (ecritures: readonly string[]) =>
     (
-      await db.query<LigneDeLaFacture>(
+      await db.query<LigneAvecOrigine>(
         `with l as (select account_code, libelle, debit::text as debit, credit::text as credit,
-                           tax_code, ecriture_id, ordinal
+                           tax_code, ecriture_id, ordinal, montant_origine::text as montant_origine
                       from ecriture_lignes_v where ecriture_id = any ($1::uuid[]))
-         select l.account_code, l.libelle, l.debit, l.credit, l.tax_code, n.nature, n.droit_code
+         select l.account_code, l.libelle, l.debit, l.credit, l.tax_code, l.montant_origine,
+                n.nature, n.droit_code,
+                (select jsonb_build_object('motif', c.motif, 'taxe', c.taxe, 'codeLu', c.code_lu)
+                   from app.tva_au_cout_des_ecritures($1::uuid[]) c
+                  where c.ecriture_id = l.ecriture_id and c.ordinal = l.ordinal) as "auCout"
            from l
            join app.nature_des_comptes(
                   (select g.cabinet_org_id from engagements_v g
@@ -1375,11 +1727,16 @@ async function lireLAvoirAProposer(
         [ecritures, p.dossier, e.pack, p.sens, e.jour],
       )
     ).rows;
-  const lignes = await rangees([e.id]);
+  const change = p.enDevise ? await lireLeChangeDeLAvoir(db, p, origine.facture) : null;
+  const inscrites = await rangees([e.id]);
+  const lignes = change
+    ? lignesDansLaDevise(inscrites, change.faits.total, p.decimales)
+    : inscrites;
   // Les autres avoirs dont le DERNIER lien désigne cette facture, et leur
   // écriture prise en charge vivante.
-  const { rows: autres } = await db.query<{ id: string }>(
-    `select app.ecriture_prise_en_charge_de(r.avoir) as id
+  const { rows: autres } = await db.query<{ id: string; total: string | null }>(
+    `select app.ecriture_prise_en_charge_de(r.avoir) as id,
+            abs(capture.ttc_mineur(r.avoir))::text as total
        from (select distinct on (app.version_courante(x.piece_id))
                     app.version_courante(x.piece_id) as avoir, x.facture_piece_id
                from capture.avoirs_rattaches x
@@ -1390,7 +1747,21 @@ async function lireLAvoirAProposer(
         and app.ecriture_prise_en_charge_de(r.avoir) is not null`,
     [p.dossier, origine.facture, p.pieceId],
   );
-  const dejaRepris = autres.length > 0 ? await rangees(autres.map((x) => x.id)) : [];
+  const dejaRepris = change
+    ? (
+        await Promise.all(
+          autres.map(async (x) =>
+            lignesDansLaDevise(
+              await rangees([x.id]),
+              depuisUniteMineure(Number(x.total ?? 0), p.decimales),
+              p.decimales,
+            ),
+          ),
+        )
+      ).flat()
+    : autres.length > 0
+      ? await rangees(autres.map((x) => x.id))
+      : [];
   /*
    * Les droits que la LECTURE de la facture porte, aux montants que son
    * jugement a retenus, et le libellé que son écriture leur a donné
@@ -1438,9 +1809,136 @@ async function lireLAvoirAProposer(
   }
   return {
     origine,
-    ecriture: { journal: e.journal, devise: e.devise, lignes, droits, dejaRepris },
+    ecriture: {
+      journal: e.journal,
+      devise: e.devise,
+      lignes,
+      droits,
+      dejaRepris,
+      change: change && {
+        ...change,
+        comptesDeTva: new Set(
+          inscrites.filter((l) => l.nature === "tva").map((l) => l.account_code),
+        ),
+      },
+    },
     traitement: p.traitement,
     comptesDeRabais,
+  };
+}
+
+/** Le code d'une TVA non déductible et ses règles, au pack et au jour de la pièce ; nul sans code. */
+async function lireLaTvaAuCout(
+  db: Requete,
+  pack: string,
+  jour: string,
+  prorata: string | null,
+): Promise<ReglesDeTvaAuCout | null> {
+  const { rows: codes } = await db.query<{ code: string; libelle: string }>(
+    `select t.code, coalesce(l.value, t.label) as libelle
+       from ref_tva_rates_v t
+       left join ref_labels_v l on l.ns = 'tva_rate' and l.key = t.code and l.locale = 'fr'
+      where t.pack_version_id = $1 and t.motif_requis
+        and t.valid_from <= $2::date and (t.valid_to is null or t.valid_to >= $2::date)`,
+    [pack, jour],
+  );
+  if (codes.length !== 1) return null;
+  const { rows: usages } = await db.query<{
+    code: string;
+    motif: string | null;
+    par_defaut: boolean;
+  }>("select code, motif, par_defaut from ref.usages_du_vehicule order by ordre");
+  const { rows: duProrata } = await db.query<{ code: string }>(
+    "select code from ref.motifs_de_tva_non_deductible where part_du_prorata",
+  );
+  return {
+    ...codes[0]!,
+    usagesDuVehicule: usages.map((u) => ({
+      code: u.code,
+      motif: u.motif,
+      parDefaut: u.par_defaut,
+    })),
+    prorata:
+      prorata !== null && duProrata[0] ? { deductible: prorata, motif: duProrata[0].code } : null,
+  };
+}
+
+/**
+ * Ce que la facture en devise d'un avoir doit encore (`app.avoir_en_devise`), son cours, et les
+ * comptes que l'écriture peut demander. `null` : la facture n'est pas dans la devise de l'avoir, ou
+ * son écriture ne dit pas sa dette.
+ */
+async function lireLeChangeDeLAvoir(
+  db: Requete,
+  p: { pieceId: string; dossier: string; pack: string; sens: string },
+  factureId: string,
+) {
+  const { rows } = await db.query<
+    FaitsDeLAvoir & { taux: string; cours: string | null; date: string | null; retenue: boolean }
+  >(
+    `select a.devise, a.compte_tiers as "compteTiers", round(a.total, d.exposant)::text as total,
+            a.valeur::text as valeur, round(a.reste, d.exposant)::text as reste,
+            a.valeur_du_reste::text as "valeurDuReste",
+            round(a.part_due, d.exposant)::text as "partDue",
+            round(a.part_rendue, d.exposant)::text as "partRendue", a.reevaluee,
+            trim_scale(a.cours_facture)::text as taux, a.cours_facture_id as cours,
+            a.cours_facture_date::text as date, a.tva_retenue as retenue
+       from app.avoir_en_devise($1, $2) a join ref.devises d on d.code = a.devise`,
+    [p.pieceId, factureId],
+  );
+  if (!rows[0]) return null;
+  const { taux, cours, date, retenue, ...faits } = rows[0];
+  const restitution = retenue
+    ? (
+        await db.query<TvaARestituer>(
+          `select r.paye_le::text as "payeLe", r.montant::text as montant, r.devise, r.deductible,
+                  r.deposee_le::text as "deposeeLe", r.limite::text as limite, r.annees
+             from app.tva_retenue_a_restituer($1, $2) r`,
+          [p.pieceId, factureId],
+        )
+      ).rows
+    : null;
+  const ROLES = ["PERTE_CHANGE", "GAIN_CHANGE", "FOURNISSEUR_IMMOBILISATIONS"] as const;
+  const AUTRES = {
+    vente: "CLIENT_AUTRES_AVOIRS",
+    achat: "FOURNISSEUR_AUTRES_AVOIRS",
+    immobilisation: "FOURNISSEUR_IMMOBILISATIONS_AUTRES_AVOIRS",
+  } as const;
+  const [comptes, { rows: noms }] = await Promise.all([
+    comptesDesRoles(db, p.dossier, [...ROLES, ...Object.values(AUTRES)], p.pack),
+    db.query<{ code: string; libelle: string; perimetre: string | null }>(
+      `select r.code, r.libelle, b.perimetre
+         from ref.account_roles r
+         left join ref.role_bindings b on b.role_code = r.code and b.pack_version_id = $2
+        where r.code = any ($1)`,
+      [ROLES, p.pack],
+    ),
+  ]);
+  const compte = (role: string) => {
+    const c = comptes.get(role);
+    if (!c) throw new LiaisonObligatoire(role);
+    return c;
+  };
+  const change = (role: (typeof ROLES)[number]) => ({
+    compte: compte(role),
+    libelle: noms.find((n) => n.code === role)?.libelle ?? role,
+  });
+  // Le compte du plan, ou tout sous-compte du même fournisseur d'immobilisations.
+  const immobilisation = [
+    compte("FOURNISSEUR_IMMOBILISATIONS"),
+    noms.find((n) => n.code === "FOURNISSEUR_IMMOBILISATIONS")?.perimetre,
+  ].some((prefixe) => prefixe && faits.compteTiers.startsWith(prefixe));
+  return {
+    faits,
+    facture: { taux, id: cours, date },
+    comptes: {
+      autresAvoirs: compte(
+        AUTRES[p.sens === "facture_vente" ? "vente" : immobilisation ? "immobilisation" : "achat"],
+      ),
+      perte: change("PERTE_CHANGE"),
+      gain: change("GAIN_CHANGE"),
+    },
+    tvaRetenue: restitution,
   };
 }
 
@@ -1469,6 +1967,7 @@ async function proposerDepuisLeJugement(
     timbre_impose_l_extourne: boolean | null;
     date_dite: string | null;
     emetteur_dit: string | null;
+    usage_du_vehicule: string | null;
     recue_le: string;
   }>(
     `select e.id as extraction, e.payload,
@@ -1497,7 +1996,8 @@ async function proposerDepuisLeJugement(
             (select q.valeur from capture.precisions q
               where q.piece_id = p.id and q.champ = 'document_date'
               order by q.decided_at desc limit 1) as date_dite,
-            app.emetteur_dit(p.id) as emetteur_dit
+            app.emetteur_dit(p.id) as emetteur_dit,
+            app.precision_dite(p.id, 'usage_du_vehicule') as usage_du_vehicule
        from capture.pieces p
        left join ref.document_types t on t.code = p.document_kind
        left join ref.qualifications_du_timbre_d_avoir qt
@@ -1574,6 +2074,7 @@ async function proposerDepuisLeJugement(
     normalisation: ligne.normalisation!,
     sensDit: ligne.sens_dit,
     controles: ligne.controles,
+    usageDuVehicule: ligne.usage_du_vehicule,
     date,
     timbreDeLAvoir:
       ligne.timbre_signe === null
@@ -1661,6 +2162,12 @@ async function proposerDepuisLeJugement(
         }
       : null;
 
+  const regimeDeTva = await lireLeRegimeDeTva(db, ligne.tenant_id);
+  const comptesDesAchats = (await comptesDesArticlesDAchat(db, [pieceId])).get(pieceId)!;
+  const comptesDeLActif = comptesDesAchats.some((a) => a.aLActif)
+    ? await lireLesComptesDeLActif(db, ligne.tenant_id, pack)
+    : null;
+
   const proposee = composerLaProposition(jugement, {
     packVersionId: pack,
     deviseDuDossier: ligne.devise_du_dossier,
@@ -1680,10 +2187,12 @@ async function proposerDepuisLeJugement(
     fiscalCharges: tousLesDroits.filter((c): c is typeof c & SensConnu =>
       sensConnu(c.documentKind),
     ),
-    comptesDesAchats: (await comptesDesArticlesDAchat(db, [pieceId])).get(pieceId)!,
+    comptesDesAchats,
+    comptesDeLActif,
     // Le régime de TVA du dossier, tel que sa fiche fiscale en vigueur le dit :
     // un non-assujetti ne déduit pas la TVA qu'il paie (ANO-LIVE-001).
-    tvaNonDeductible: await nonAssujetti(db, ligne.tenant_id),
+    tvaNonDeductible: regimeDeTva.nonAssujetti,
+    tvaAuCout: await lireLaTvaAuCout(db, pack, jour, regimeDeTva.prorata),
     // Le FODEC d'un achat, au coût ou au compte du pack : le réglage du
     // cabinet pour ce dossier, au jour de la pièce (R10).
     droitsAuCout: await droitsAuCout(db, reglages),
@@ -1701,6 +2210,7 @@ async function proposerDepuisLeJugement(
             sens,
             references,
             traitement: reglageDAvoir.ecriture,
+            enDevise: devise !== ligne.devise_du_dossier,
             libelleDuDroit: (code) =>
               tousLesDroits.find((c) => c.code === code && c.documentKind === sens)?.label ?? null,
             decimales,

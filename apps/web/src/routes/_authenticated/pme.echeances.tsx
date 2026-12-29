@@ -17,12 +17,13 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { CalendrierDesEcheances } from "@/components/malica/calendrier-des-echeances";
 import { OrigineDEcheance } from "@/components/malica/origine-d-echeance";
 import { usePme } from "@/components/malica/pme-context";
-import { useI18n } from "@/i18n";
+import { useI18n, type MessageKey } from "@/i18n";
 import { regrouperParJour, tranchesDesEcheances } from "@/lib/echeances-par-jour";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { societesMontrees } from "@/lib/mes-societes";
 import { office } from "@/verticals/malica-office/composition";
 import { useRevenir } from "@/hooks/use-revenir";
+import { jourLocal } from "@/lib/lisible";
 
 export const Route = createFileRoute("/_authenticated/pme/echeances")({
   staticData: { titre: "pme.nav.echeances" },
@@ -46,6 +47,14 @@ export const Route = createFileRoute("/_authenticated/pme/echeances")({
 
 const JOUR_MS = 86_400_000;
 const BORNE_SEMAINE = 7;
+/** Ce que la dérivation reproche à la fiche, et la phrase qui le dit. */
+const FICHE_A_COMPLETER: Record<string, MessageKey> = {
+  "fiche.absente": "pme.echeances.fiche.absente",
+  "fiche.incomplete": "pme.echeances.fiche.incomplete",
+  "fiche.cloture_absente": "pme.echeances.fiche.clotureAbsente",
+  "fiche.categorie_irpp_absente": "pme.echeances.fiche.categorieAbsente",
+};
+
 const OU = "routes/_authenticated/pme.echeances";
 
 /* ===========================================================================
@@ -181,7 +190,7 @@ function PmeEcheances() {
   const raison = plusieurs ? null : (derivation.data?.[0]?.raison ?? null);
 
   const rows = echeances.data ?? [];
-  const today = new Date().toISOString().slice(0, 10);
+  const today = jourLocal(new Date());
   /*
    * Une ligne par jour (le dirigeant, 22 novembre 2026 : « groupée par jour, je ne
    * veux pas la composition »). Le jour dit le nombre de déclarations, jamais leur liste.
@@ -309,15 +318,9 @@ function PmeEcheances() {
           </div>
         ) : null}
 
-        {raison === "fiche.absente" || raison === "fiche.incomplete" ? (
+        {raison && FICHE_A_COMPLETER[raison] ? (
           <div className="card">
-            <p>
-              {t(
-                raison === "fiche.absente"
-                  ? "pme.echeances.fiche.absente"
-                  : "pme.echeances.fiche.incomplete",
-              )}
-            </p>
+            <p>{t(FICHE_A_COMPLETER[raison])}</p>
             <div className="b">
               <button
                 type="button"

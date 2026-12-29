@@ -194,22 +194,26 @@ export const enJugement: MessagesDuJugement = {
   "jugement.c.change_a_saisir": "{devise}/{vers} rate of {date} to be entered",
   "jugement.c.change_ok": "exchange rate {date} {source}",
   "jugement.c.tva_exclue":
-    "VAT possibly not deductible ({bases}): {articles}. The proposed entry deducts it; the accountant decides according to the vehicle and its use.",
+    "VAT possibly not deductible ({bases}): {articles}. The proposed entry keeps it in the cost; the accountant says what the vehicle is used for.",
   "jugement.c.immo_susceptible": "Item that may be a fixed asset: {articles}.",
+  "jugement.c.immo_lot":
+    "Batch of identical items: each is {seuil} or less, the total is above it: {articles}.",
   "jugement.c.immo_illisible":
     "Unreadable description (text lost): one item whose nature cannot be checked.",
   "jugement.c.immo_illisibles":
     "Unreadable description (text lost): {n} items whose nature cannot be checked.",
   "jugement.c.immo_a_trancher":
-    "The proposed entry posts it to the account set in the parameters (an expense): fixed asset or expense, the accountant decides.",
+    "Its nature is not guessed: kept for the business, resold, or a service. Specify it in “Nature of the purchase”; no account is suggested before that.",
   "jugement.c.immo_actif_ht":
-    "Low-value item (at most {seuil} before tax): {articles}. The accountant's setting records it as an asset and depreciates it 100% in the year of use; the proposed entry posts it to the account set in the parameters.",
+    "Low-value item (at most {seuil} before tax): {articles}. It is recorded as an asset and depreciated 100% in the year of use.",
   "jugement.c.immo_charge_ht":
     "Low-value item (at most {seuil} before tax): {articles}. The accountant's setting records it as an expense.",
   "jugement.c.immo_actif_ttc":
-    "Low-value item (at most {seuil} tax included): {articles}. The accountant's setting records it as an asset and depreciates it 100% in the year of use; the proposed entry posts it to the account set in the parameters.",
+    "Low-value item (at most {seuil} tax included): {articles}. It is recorded as an asset and depreciated 100% in the year of use.",
   "jugement.c.immo_charge_ttc":
     "Low-value item (at most {seuil} tax included): {articles}. The accountant's setting records it as an expense.",
+  "jugement.c.immo_charge_condition":
+    "The tax authority accepts full deduction provided the item is recorded as an asset.",
   "jugement.v.comptabilisable": "to be recorded",
   "jugement.v.reserve": "to be recorded with a reservation",
   "jugement.v.rapprocher": "to be compared",
@@ -238,7 +242,7 @@ export const enJugement: MessagesDuJugement = {
   "jugement.r.comptes_tva":
     "Two accounting teams designate different VAT accounts for this file: settle it at file level.",
   "jugement.r.avoir_en_devise":
-    "a credit note in a foreign currency must be entered by hand, its conversion is not applied yet",
+    "a credit note in a foreign currency takes the rate of its invoice: link the invoice, in the same currency",
   "jugement.r.avoir_sans_facture": "original invoice to be linked or recorded",
   "jugement.r.avoir_incomplet": "the reading of the credit note is incomplete",
   "jugement.r.avoir_excede_la_facture":

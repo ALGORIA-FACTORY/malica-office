@@ -1049,6 +1049,7 @@ async function tvaDuMois(ctx: ContexteDesOutils, brut: unknown): Promise<Resulta
         pack.id,
         ctx.organisation.jurisdiction,
         ctx.locale,
+        true,
       ]),
       ctx.api.rpc<DeclarationTva>("referentiel", "declarationTva", [
         pack.id,

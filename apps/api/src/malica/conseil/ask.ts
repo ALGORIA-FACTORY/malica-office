@@ -17,6 +17,7 @@
  * qu'elle en pense — un avis sans article n'est pas un avis.
  */
 
+import { refusMetier } from "../../depots/refus-metier.ts";
 import type { AppelApi } from "../appel-local.ts";
 import { clientsDuFil } from "../assistant/clients-du-fil.ts";
 import { avantUnAppel, passeRemisAuModele } from "../avant-un-appel.ts";
@@ -318,6 +319,14 @@ async function nommerLeFil(
   }
 }
 
+/** La clé du modèle. Absente, le journal du serveur le dit, et la personne lit « réessayez ». */
+function cleDuModele(): string {
+  const cle = process.env["DEEPSEEK_API_KEY"];
+  if (cle) return cle;
+  console.error("[conseil] DEEPSEEK_API_KEY absente : aucune réponse possible");
+  throw refusMetier("refus.conseil.indisponible");
+}
+
 /**
  * Les contrôles, et le journal qu'ils laissent.
  *
@@ -386,8 +395,7 @@ export async function askMalica(
     garder?: (reponse: string, vus: CeQueLeModeleAvaitSousLesYeux) => string;
   },
 ): Promise<ReponseDeMalica> {
-  const apiKey = process.env["DEEPSEEK_API_KEY"];
-  if (!apiKey) throw new Error("DEEPSEEK_API_KEY absente : Malica ne peut pas répondre");
+  const apiKey = cleDuModele();
 
   // Avant tout appel payant : la base dit si le plafond du mois le permet
   // (ANO-029). Un refus sort en 400, avec sa phrase ; rien n'est ouvert.
@@ -750,8 +758,7 @@ export async function repondreAuCabinet(
   api: AppelApi,
   input: { tenantId: string; question: string; locale: string },
 ): Promise<ReponseAuCabinet> {
-  const apiKey = process.env["DEEPSEEK_API_KEY"];
-  if (!apiKey) throw new Error("DEEPSEEK_API_KEY absente : Malica ne peut pas répondre");
+  const apiKey = cleDuModele();
 
   const organisations = await api.rpc<Array<{ id: string; jurisdiction: string }>>(
     "identite",

@@ -18,6 +18,7 @@ import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n";
 import { useEcheancesDuPortefeuille } from "@/lib/echeances-du-portefeuille";
 import { cn } from "@/lib/utils";
+import { jourLocal } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 import type { QueueItem } from "@malica/socle/ports/repositories";
 import { A_TRAITER } from "@malica/socle/statut-d-envoi";
@@ -48,7 +49,7 @@ function remisesAujourdhui(): Set<string> {
   try {
     const brut = window.localStorage.getItem(CLE_REMISES);
     const carte = brut ? (JSON.parse(brut) as Record<string, string>) : {};
-    const jour = new Date().toISOString().slice(0, 10);
+    const jour = jourLocal(new Date());
     return new Set(
       Object.entries(carte)
         .filter(([, d]) => d === jour)
@@ -63,7 +64,7 @@ function remettre(cle: string): void {
   try {
     const brut = window.localStorage.getItem(CLE_REMISES);
     const carte = brut ? (JSON.parse(brut) as Record<string, string>) : {};
-    carte[cle] = new Date().toISOString().slice(0, 10);
+    carte[cle] = jourLocal(new Date());
     window.localStorage.setItem(CLE_REMISES, JSON.stringify(carte));
   } catch {
     // Stockage refusé : la proposition reviendra au prochain rendu, rien ne casse.
@@ -103,13 +104,13 @@ export function PanneauCabinet() {
     queryFn: () => office().referential.activePack(org.jurisdiction),
   });
   const { echeances } = useEcheancesDuPortefeuille(org.id, ids);
-  const annee = new Date().getUTCFullYear();
+  const annee = new Date().getFullYear();
   const calendrier = useQuery({
     queryKey: ["cab-calendrier", org.id, annee, "*"],
     queryFn: () => office().parametrage.calendrierCabinet(org.id, annee, "*"),
   });
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = jourLocal(new Date());
   const mois = today.slice(0, 7);
   const jours = (iso: string) =>
     Math.round(

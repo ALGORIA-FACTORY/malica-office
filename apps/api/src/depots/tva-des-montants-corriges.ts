@@ -11,7 +11,7 @@
  * Ici, une seule règle, celle du jugement (`appliquerLesPrecisions`) : le pied, les droits
  * et les articles corrigés remplacent ce qui avait été lu. Une facture à un seul taux porte
  * sa base ET sa TVA corrigées sur sa ligne — ce que le moteur de TVA additionne. Une pièce
- * prise en charge par le cabinet pèse déjà de ses montants (`montants_pris_en_charge`) : elle
+ * prise en charge par le cabinet pèse déjà de ses montants (`montants_de_la_tva`) : elle
  * n'est pas touchée. Une facture à plusieurs taux garde ses lignes lues : une TVA totale
  * corrigée ne dit pas à quel taux elle se répartit.
  */
@@ -42,7 +42,7 @@ export async function avecLesMontantsCorriges<T extends { pieceId: string; extra
      forcees as (
        select p.piece_id
          from (select distinct piece_id from dites) p
-        where coalesce((app.montants_pris_en_charge(p.piece_id) ->> 'lisible')::boolean, false)
+        where coalesce((app.montants_de_la_tva(p.piece_id) ->> 'lisible')::boolean, false)
      )
      select d.piece_id, d.champ, d.valeur from dites d
       where d.piece_id not in (select piece_id from forcees)`,

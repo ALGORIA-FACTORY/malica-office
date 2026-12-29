@@ -190,6 +190,7 @@ const PMES = {
       imposition: "forfaitaire",
       tva: "non_assujetti",
       secteur: "artisanat",
+      categorieIrpp: "artisanat",
       cloture: "12-31",
       debut: "2012-03-01",
     },
@@ -498,6 +499,8 @@ for (const [cle, pme] of Object.entries(PMES)) {
         debutActivite: f.debut,
         clotureExercice: f.cloture,
         formeJuridique: codeForme("forme", f.forme),
+        // La catégorie de revenus ne vaut que pour une personne physique.
+        ...(f.categorieIrpp ? { categorieIrpp: f.categorieIrpp } : {}),
         modeDepot: codeForme("mode", f.mode),
         source: "saisie",
         validFrom: f.debut,

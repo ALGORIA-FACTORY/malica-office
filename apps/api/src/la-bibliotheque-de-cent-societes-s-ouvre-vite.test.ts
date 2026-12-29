@@ -181,7 +181,8 @@ async function recopierLaPieceVecue(
       `insert into socle.ecritures
        select (jsonb_populate_record(null::socle.ecritures,
                  to_jsonb(x) || jsonb_build_object(
-                   'id', ${ecriture}, 'piece_id', ${piece}, 'tenant_id', ${cible}))).*
+                   'id', ${ecriture}, 'piece_id', ${piece}, 'tenant_id', ${cible},
+                   'numero', x.numero + g))).*
          from socle.ecritures x, generate_series(1, $3::int) g
         where x.piece_id = $1`,
       [vecue, societes, AVEC_HISTOIRE, marque],

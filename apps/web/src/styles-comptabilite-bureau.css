@@ -2721,6 +2721,10 @@
   color: var(--cb-ko);
   font-size: 14px;
 }
+/* Un refus reste sous l'en-tête pendant que le corps défile. */
+[data-surface="comptabilite"] .cb-fen-refus {
+  margin: 16px 24px 0;
+}
 [data-surface="comptabilite"] .cb-fen-pret {
   display: flex;
   flex-direction: column;
@@ -4204,7 +4208,7 @@
   font-size: 13px;
   cursor: pointer;
 }
-[data-surface="comptabilite"] .cb-tva-a-cocher a {
+[data-surface="comptabilite"] .cb-tva-a-cocher :is(a, p) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
@@ -4301,6 +4305,10 @@
   padding-block-end: 6px;
   color: var(--cb-t2);
   font-size: 11px;
+}
+/* Le motif et son conseil ont leur ligne : ils se lisent en entier. */
+[data-surface="comptabilite"] .cb-ecr-taxe ~ .cb-ecr-taxe {
+  grid-column: 1 / -1;
 }
 [data-surface="comptabilite"] .cb-ecr-devise {
   grid-column: 3 / 5;
@@ -4692,6 +4700,13 @@
   font-weight: 500;
   line-height: 1.2;
 }
+[data-surface="comptabilite"] .cb-livre-tuile:has(> strong[data-long]) {
+  container-type: inline-size;
+}
+[data-surface="comptabilite"] .cb-livre-tuile > strong[data-long] {
+  font-size: clamp(12px, 10.5cqi, 26px);
+  white-space: nowrap;
+}
 [data-surface="comptabilite"] .cb-livre-tuile > strong[data-ton] {
   color: var(--cb-ton);
 }
@@ -4829,7 +4844,25 @@
   [data-surface="comptabilite"] .cb-livre-ligne:has(.cb-livre-etat) > [data-chiffres] {
     grid-row: 2;
   }
-  [data-surface="comptabilite"] .cb-livre-tuile > strong {
+  /* Plusieurs montants : chacun sa ligne, son nom d'un côté, sa valeur de l'autre. Une ligne de
+     relevé (`cb-livre-dit`) garde sa propre mise en page. */
+  [data-surface="comptabilite"] .cb-livre-ligne[data-nommes]:not(:has(.cb-livre-dit)) > span {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+  [data-surface="comptabilite"] .cb-livre-ligne[data-nommes]:not(:has(.cb-livre-dit)) > [data-nom] {
+    justify-content: space-between;
+    gap: 12px;
+  }
+  [data-surface="comptabilite"]
+    .cb-livre-ligne[data-nommes]:not(:has(.cb-livre-dit))
+    > [data-nom]::before {
+    content: attr(data-nom);
+    color: var(--cb-t2);
+    font-family: var(--font-sans);
+    font-size: 13px;
+  }
+  [data-surface="comptabilite"] .cb-livre-tuile > strong:not([data-long]) {
     font-size: 20px;
   }
 }
@@ -4865,6 +4898,46 @@
   [data-surface="comptabilite"] .cb-imprimable,
   [data-surface="comptabilite"] .cb-imprimable * {
     visibility: visible;
+  }
+  /* Un livre dans une fenêtre : la fenêtre devient la page et suit son contenu de feuille en
+     feuille, la page qu'elle couvre ne s'imprime pas. */
+  [data-surface="comptabilite"]:has(> .cb-voile .cb-imprimable) > :not(.cb-voile),
+  [data-surface="comptabilite"] .cb-voile .cb-imprimable .cb-bouton,
+  [data-surface="comptabilite"] .cb-voile:has(.cb-imprimable) .cb-fen-x {
+    display: none !important;
+  }
+  [data-surface="comptabilite"]:has(> .cb-voile .cb-imprimable) {
+    display: block;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+    background: none;
+  }
+  [data-surface="comptabilite"] .cb-voile:has(.cb-imprimable) {
+    position: static;
+    display: block;
+    overflow: visible;
+    padding: 0;
+    background: none;
+    visibility: visible;
+  }
+  [data-surface="comptabilite"] .cb-voile:has(.cb-imprimable) * {
+    visibility: visible;
+  }
+  [data-surface="comptabilite"] .cb-voile > .cb-fen-geste:has(.cb-imprimable) {
+    display: block;
+    width: 100%;
+    max-height: none;
+    border: 0;
+    box-shadow: none;
+    animation: none;
+  }
+  [data-surface="comptabilite"] .cb-fen-geste:has(.cb-imprimable) > .cb-fen-corps,
+  [data-surface="comptabilite"] .cb-imprimable .cb-livre-tableau {
+    overflow: visible;
+  }
+  [data-surface="comptabilite"] .cb-imprimable .cb-livre-ligne {
+    break-inside: avoid;
   }
 }
 /* Une tuile dont l'intitulé se choisit (l'exercice de la dotation). */
