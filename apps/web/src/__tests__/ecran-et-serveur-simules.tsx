@@ -27,7 +27,7 @@ import { fr } from "@malica/socle/messages-fr";
 
 import { PmeProvider, type PmeContextValue } from "@/components/malica/pme-context";
 import { I18nProvider } from "@/i18n";
-import { readActiveOrgId, writeActiveOrgId } from "@/lib/active-org";
+import { writeActiveOrgId } from "@/lib/active-org";
 import { ouverturesDuForfait } from "@/lib/forfait";
 
 type Reponse = (...args: never[]) => unknown;
@@ -71,6 +71,9 @@ const depots = new Proxy({} as Record<string, unknown>, {
   get: (_, depot: string) => depotSimule(depot),
 });
 export const officeSimule = () => depots;
+
+/** La personne connectée : la garde de session la donne à tous les écrans. */
+const PERSONNE = { id: "amel", email: "amel@essai.local" };
 
 /** Une société telle que `listMyOrganizations` la rend. */
 export const societe = (id: string, name: string, plus: Record<string, unknown> = {}) => ({
@@ -166,7 +169,11 @@ export function ouvrir(page: Page, adresse: string, pme?: PmeContextValue) {
   if (!page.sous) {
     arbre = racine.addChildren([ailleurs, rattacher(page.route, page.chemin, racine)]);
   } else {
-    const connecte = createRoute({ getParentRoute: () => racine, id: "_authenticated" });
+    const connecte = createRoute({
+      getParentRoute: () => racine,
+      id: "_authenticated",
+      beforeLoad: () => ({ user: PERSONNE }),
+    });
     if (page.sous === "/_authenticated") {
       connecte.addChildren([rattacher(page.route, page.chemin, connecte)] as never);
     } else {
@@ -259,7 +266,7 @@ export async function lEchecSeDit() {
 }
 
 /** Combien de fois un texte est écrit à l'écran, titres de fenêtres compris. */
-export const mentions = (texte: string) =>
+const mentions = (texte: string) =>
   document.body.textContent!.split(texte).length -
   1 +
   [...document.querySelectorAll("[aria-label]")].filter((e) =>
@@ -295,5 +302,3 @@ export async function seConfirmeAvantDePartir(
   fireEvent.click(confirmer!);
   await waitFor(() => expect(parti(), "la confirmation l'envoie").toBe(true));
 }
-
-export { readActiveOrgId };
