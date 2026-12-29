@@ -21,6 +21,7 @@ import type { ReactNode } from "react";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { ConfirmationDuGeste } from "@/components/malica/confirmation-du-geste";
 import { useGesteUnique } from "@/hooks/use-geste-unique";
+import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useTelechargerLaNoteDHonoraires } from "@/hooks/use-telecharger-la-facture";
 import { EmptyState, MalicaNote } from "@/components/malica/office-ui";
 import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
@@ -133,6 +134,8 @@ const BOUTON_PIERRE =
 function CabinetFacture() {
   const { t, locale } = useI18n();
   const { org } = useCabinet();
+  // Chaque geste suit son droit ; la base refuse les mêmes.
+  const droits = useMonAcces(org.id).data?.droits ?? [];
   const { factureId } = Route.useParams();
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -271,6 +274,7 @@ function CabinetFacture() {
   }
 
   const brouillon = f.statut === "brouillon";
+  const modifiable = brouillon && droits.includes("honoraires.facturer");
   // Un avoir n'attend aucun règlement : il n'est jamais en retard.
   const enRetard =
     f.statut === "emise" && !f.avoirDe && f.echeanceLe !== null && f.echeanceLe < today;
@@ -379,7 +383,7 @@ function CabinetFacture() {
           </div>
           <span className="flex-1" />
           <div className="flex flex-wrap gap-2">
-            {brouillon ? (
+            {modifiable ? (
               <>
                 <button
                   type="button"
@@ -418,7 +422,7 @@ function CabinetFacture() {
                 </button>
               </>
             ) : null}
-            {f.statut === "emise" && !f.avoirDe ? (
+            {f.statut === "emise" && !f.avoirDe && droits.includes("honoraires.encaisser") ? (
               <button
                 type="button"
                 onClick={() => setEncaisser((v) => !v)}
@@ -446,7 +450,9 @@ function CabinetFacture() {
                 {t("cab.hono.facture.pdf")}
               </button>
             ) : null}
-            {(f.statut === "emise" || f.statut === "payee") && !f.avoirDe ? (
+            {(f.statut === "emise" || f.statut === "payee") &&
+            !f.avoirDe &&
+            droits.includes("honoraires.avoir") ? (
               <button
                 type="button"
                 onClick={() => setAConfirmer("avoir")}
@@ -600,7 +606,7 @@ function CabinetFacture() {
 
           {/* ---- les lignes */}
           <div className="mt-6">
-            {brouillon ? (
+            {modifiable ? (
               <LignesEditables
                 lignes={lignes}
                 onChange={modifierLigne}
@@ -778,7 +784,7 @@ function CabinetFacture() {
 
         {/* ---- la colonne */}
         <aside className="min-w-0 space-y-4">
-          {brouillon ? (
+          {modifiable ? (
             <div className="border border-border bg-card p-4">
               <p className={ETIQUETTE}>{t("cab.hono.facture.parametres")}</p>
               <div className="mt-3 grid gap-3">

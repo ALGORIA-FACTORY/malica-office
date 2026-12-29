@@ -26,6 +26,7 @@ import { Chip, EmptyState, SectionTitle } from "@/components/malica/office-ui";
 import { SaisieNonEnregistree } from "@/components/malica/saisie-non-enregistree";
 import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n";
+import { useMonAcces } from "@/hooks/use-mon-acces";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { finDuMois } from "@malica/socle/exercice";
 import { jourLocal, montant } from "@/lib/lisible";
@@ -296,6 +297,7 @@ interface Outils {
 function Facturation({ mois, today, dateLongue, compteADate, somme, moisLong }: Outils) {
   const { t } = useI18n();
   const { org } = useCabinet();
+  const droits = useMonAcces(org.id).data?.droits ?? [];
   const [filtre, setFiltre] = useState<string>("");
   const [nouvelle, setNouvelle] = useState(false);
 
@@ -315,9 +317,11 @@ function Facturation({ mois, today, dateLongue, compteADate, somme, moisLong }: 
     <section className="space-y-3">
       <SectionTitle
         action={
-          <button type="button" onClick={() => setNouvelle((v) => !v)} className={BOUTON_ENCRE}>
-            {nouvelle ? t("common.cancel") : t("cab.hono.nouvelle")}
-          </button>
+          droits.includes("honoraires.facturer") ? (
+            <button type="button" onClick={() => setNouvelle((v) => !v)} className={BOUTON_ENCRE}>
+              {nouvelle ? t("common.cancel") : t("cab.hono.nouvelle")}
+            </button>
+          ) : null
         }
       >
         {t("cab.hono.factures.titre", { mois: moisLong(mois) })}

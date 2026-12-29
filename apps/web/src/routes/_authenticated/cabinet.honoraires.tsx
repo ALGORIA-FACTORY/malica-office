@@ -14,6 +14,7 @@ import {
   HonorairesDeLaComptabilite,
   type OngletDesHonoraires,
 } from "@/components/malica/honoraires-de-la-comptabilite";
+import { useMonAcces } from "@/hooks/use-mon-acces";
 import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n, type MessageKey } from "@/i18n";
 import { estComptabiliteInterne } from "@/lib/comptabilite-interne";
@@ -50,9 +51,14 @@ function Honoraires() {
   // La comptabilité interne ne facture pas d'honoraires : seule la facture Malica la concerne.
   const honoraires = notes.ouvertes && !estComptabiliteInterne(org);
   const ouverte = (v: Vue) => (v === "malica" ? FacturesMalica !== null : honoraires);
+  // La facture Malica du cabinet ne se montre qu'à qui tient ses abonnements.
+  const droits = useMonAcces(org.id).data?.droits ?? [];
+  const vues = VUES.filter((v) => v.cle !== "malica" || droits.includes("cabinet.abonnements"));
   const demandee = Route.useSearch().vue;
   const vue: Vue | null =
-    demandee && ouverte(demandee) ? demandee : (VUES.find((v) => ouverte(v.cle))?.cle ?? null);
+    vues.find((v) => v.cle === demandee && ouverte(v.cle))?.cle ??
+    vues.find((v) => ouverte(v.cle))?.cle ??
+    null;
 
   return (
     <div className="cb-page">
@@ -60,7 +66,7 @@ function Honoraires() {
         <div className="cb-entete-titre">
           <h1 className="cb-titre">{t("cab.nav.honoraires")}</h1>
           <div className="cb-seg" role="group" aria-label={t("cab.nav.honoraires")}>
-            {VUES.map((v) => (
+            {vues.map((v) => (
               <button
                 key={v.cle}
                 type="button"
