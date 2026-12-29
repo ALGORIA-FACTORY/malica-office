@@ -35,6 +35,7 @@ const FAMILLES: Record<string, MessageKey> = {
   releve_non_regle: "tour.atraiter.famille.releve_non_regle",
   descente_refusee: "tour.atraiter.famille.descente_refusee",
   periode_creditee: "tour.atraiter.famille.periode_creditee",
+  facture_a_corriger: "tour.atraiter.famille.facture_a_corriger",
   licence_sans_tarif: "tour.atraiter.famille.licence_sans_tarif",
   courriel_en_echec: "tour.atraiter.famille.courriel_en_echec",
   solde_crediteur: "tour.atraiter.famille.solde_crediteur",

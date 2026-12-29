@@ -45,6 +45,13 @@ import {
   ltr,
   useRetour,
 } from "./commun";
+import { LaFactureCorrigee } from "./facture-corrigee";
+import {
+  SANS_CORRECTION,
+  correctionLue,
+  useRemplacement,
+  type SaisieDeCorrection,
+} from "./remplacement";
 
 const VIDE: SaisieDesFactures = {
   serie: "",
@@ -305,8 +312,10 @@ interface DemandeAvoir {
   montant: string;
   /** À qui est l'erreur, et ce que devient l'abonnement : vides tant que personne n'a répondu. */
   erreur: "" | "oui" | "non";
-  suite: "" | "geste" | "arret";
+  suite: "" | "geste" | "arret" | "remplacee";
   arretLe: string;
+  /** Ce que la facture neuve compte autrement, si l'abonnement continue sur une facture corrigée. */
+  correction: SaisieDeCorrection;
 }
 
 /** Ce que l'avoir attend encore : la raison, à qui est l'erreur, et la suite d'une période en cours. */
@@ -315,6 +324,7 @@ const avoirComplet = (d: DemandeAvoir): boolean =>
   d.erreur !== "" &&
   (d.facture.en_cours_du === null ||
     d.suite === "geste" ||
+    d.suite === "remplacee" ||
     (d.suite === "arret" && d.arretLe !== ""));
 
 export function LesFacturesEmises() {
@@ -332,12 +342,15 @@ export function LesFacturesEmises() {
   const emettre = useMutation({
     mutationFn: (d: DemandeAvoir) => {
       // Un champ vide dit « tout ce qui reste » ; un texte qui ne se lit pas ne part jamais.
-      const ht = d.montant.trim() === "" ? null : saisieDecimale(d.montant);
-      if (ht === null && d.montant.trim() !== "") throw new Error("refus.saisie.mal_formee");
+      // Une facture remplacée s'annule en entier : son montant ne se saisit pas.
+      const saisi = d.suite === "remplacee" ? "" : d.montant.trim();
+      const ht = saisi === "" ? null : saisieDecimale(saisi);
+      if (ht === null && saisi !== "") throw new Error("refus.saisie.mal_formee");
       return office().tour.emettreAvoir(d.facture.facture_id, d.raison.trim(), ht, {
         erreur_de_notre_part: d.erreur === "oui",
         suite: d.suite || null,
         arret_le: d.suite === "arret" ? d.arretLe : null,
+        ...(d.suite === "remplacee" ? { correction: correctionLue(d.correction) } : {}),
       });
     },
     onSuccess: async (r, d) => {
@@ -346,17 +359,26 @@ export function LesFacturesEmises() {
       setRetour(
         r.en_attente
           ? t("tour.factures.avoir.attente")
-          : [
-              t("tour.factures.avoir.emis", { numero: ltr(r.numero ?? "") }),
-              aussi
-                ? t("tour.factures.avoir.aussi", {
-                    montant: montantEtDevise(montant(aussi.montant_ht, locale), d.facture.devise),
-                    numero: ltr(aussi.numero),
-                  })
-                : "",
-            ]
-              .filter(Boolean)
-              .join(" "),
+          : r.a_regler
+            ? t("tour.factures.avoir.a_regler", {
+                montant: montantEtDevise(montant(r.a_regler, locale), d.facture.devise),
+              })
+            : [
+                r.nouvelle
+                  ? t("tour.factures.avoir.remplacee", {
+                      numero: ltr(r.numero ?? ""),
+                      nouvelle: ltr(r.nouvelle.numero),
+                    })
+                  : t("tour.factures.avoir.emis", { numero: ltr(r.numero ?? "") }),
+                aussi
+                  ? t("tour.factures.avoir.aussi", {
+                      montant: montantEtDevise(montant(aussi.montant_ht, locale), d.facture.devise),
+                      numero: ltr(aussi.numero),
+                    })
+                  : "",
+              ]
+                .filter(Boolean)
+                .join(" "),
       );
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["tour-factures-emises"] }),
@@ -390,6 +412,15 @@ export function LesFacturesEmises() {
     enabled: arret !== null,
     retry: false,
   });
+  const remplacement = useRemplacement(
+    avoir?.suite === "remplacee" && avoir.erreur !== ""
+      ? {
+          factureId: avoir.facture.facture_id,
+          erreur: avoir.erreur === "oui",
+          correction: avoir.correction,
+        }
+      : null,
+  );
   const libelleDuMontant: MessageKey =
     avoir?.suite === "arret" ? "tour.factures.avoir.montant.arret" : "tour.factures.avoir.montant";
   const refusDuMontant = avoir ? phraseDuRefus(avoir.montant, avoir.facture.decimales) : null;
@@ -458,6 +489,7 @@ export function LesFacturesEmises() {
                       erreur: "",
                       suite: "",
                       arretLe: "",
+                      correction: SANS_CORRECTION,
                     })
                   }
                 >
@@ -539,6 +571,7 @@ export function LesFacturesEmises() {
                 <option value="">—</option>
                 <option value="geste">{t("tour.factures.avoir.suite.geste")}</option>
                 <option value="arret">{t("tour.factures.avoir.suite.arret")}</option>
+                <option value="remplacee">{t("tour.factures.avoir.suite.remplacee")}</option>
               </select>
             </label>
           ) : null}
@@ -555,41 +588,54 @@ export function LesFacturesEmises() {
               />
             </label>
           ) : null}
-          <input
-            value={avoir.montant}
-            inputMode="decimal"
-            dir="ltr"
-            onChange={(ev) => setAvoir({ ...avoir, montant: ev.target.value })}
-            placeholder={t(libelleDuMontant)}
-            aria-label={t(libelleDuMontant)}
-            className={CHAMP}
-          />
-          {refusDuMontant ? (
-            <p className={ALERTE} role="alert">
-              {t(refusDuMontant)}
-            </p>
-          ) : arret && nonServis.isError ? (
-            <p className={ALERTE} role="alert">
-              {texteDeLErreur(nonServis.error, OU, t("common.error"))}
-            </p>
-          ) : arret ? (
-            nonServis.data ? (
-              <p className={TEXTE} aria-live="polite">
-                {t("tour.factures.avoir.jours_non_servis", {
-                  montant: montantEtDevise(montant(nonServis.data, locale), avoir.facture.devise),
-                })}
-              </p>
-            ) : null
-          ) : avoir.facture.reste_a_crediter ? (
-            <p className={TEXTE}>
-              {t("tour.factures.avoir.reste", {
-                montant: montantEtDevise(
-                  montant(avoir.facture.reste_a_crediter, locale),
-                  avoir.facture.devise,
-                ),
-              })}
-            </p>
-          ) : null}
+          {avoir.suite === "remplacee" ? (
+            <LaFactureCorrigee
+              saisie={avoir.correction}
+              onSaisie={(correction) => setAvoir({ ...avoir, correction })}
+              lu={remplacement}
+            />
+          ) : (
+            <>
+              <input
+                value={avoir.montant}
+                inputMode="decimal"
+                dir="ltr"
+                onChange={(ev) => setAvoir({ ...avoir, montant: ev.target.value })}
+                placeholder={t(libelleDuMontant)}
+                aria-label={t(libelleDuMontant)}
+                className={CHAMP}
+              />
+              {refusDuMontant ? (
+                <p className={ALERTE} role="alert">
+                  {t(refusDuMontant)}
+                </p>
+              ) : arret && nonServis.isError ? (
+                <p className={ALERTE} role="alert">
+                  {texteDeLErreur(nonServis.error, OU, t("common.error"))}
+                </p>
+              ) : arret ? (
+                nonServis.data ? (
+                  <p className={TEXTE} aria-live="polite">
+                    {t("tour.factures.avoir.jours_non_servis", {
+                      montant: montantEtDevise(
+                        montant(nonServis.data, locale),
+                        avoir.facture.devise,
+                      ),
+                    })}
+                  </p>
+                ) : null
+              ) : avoir.facture.reste_a_crediter ? (
+                <p className={TEXTE}>
+                  {t("tour.factures.avoir.reste", {
+                    montant: montantEtDevise(
+                      montant(avoir.facture.reste_a_crediter, locale),
+                      avoir.facture.devise,
+                    ),
+                  })}
+                </p>
+              ) : null}
+            </>
+          )}
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -597,7 +643,7 @@ export function LesFacturesEmises() {
               disabled={
                 emettre.isPending ||
                 !avoirComplet(avoir) ||
-                refusDuMontant !== null ||
+                (avoir.suite === "remplacee" ? !remplacement.pret : refusDuMontant !== null) ||
                 (arret !== null && !nonServis.isSuccess)
               }
               onClick={() => emettre.mutate(avoir)}

@@ -85,6 +85,14 @@ const Mois = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const Jour = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 /** Ce que devient l'abonnement après un avoir : il continue, ou il s'arrête. */
 const SuiteDeLAvoir = z.enum(["geste", "arret"]);
+/** À l'émission, une troisième suite : il continue, sur une facture corrigée. */
+const SuiteALEmission = z.enum([...SuiteDeLAvoir.options, "remplacee"]);
+/** Ce qu'une facture mal établie doit dire à la place ; un champ absent garde ce qu'elle disait. */
+const Correction = z.strictObject({
+  offre: z.string().optional(),
+  places: z.number().int().optional(),
+  societes: z.number().int().optional(),
+});
 const Montant = z.string().regex(/^\d{1,12}(\.\d{1,3})?$/);
 /** Un taux de TVA : une fraction décimale de 0 à 1, six décimales au plus (`numeric(9,6)`). */
 const Taux = z.string().regex(/^(0(\.\d{1,6})?|1(\.0{1,6})?)$/);
@@ -1225,17 +1233,41 @@ export const tour = {
     factureId: string,
     raison: string,
     montantHt: string | number | null,
-    choix: { erreur_de_notre_part: boolean; suite: string | null; arret_le: string | null },
+    choix: {
+      erreur_de_notre_part: boolean;
+      suite: string | null;
+      arret_le: string | null;
+      correction?: unknown;
+    },
   ) {
     const { rows } = await db.query<{ r: unknown }>(
-      `select plateforme.avoir_emettre($1, $2, $3::numeric, $4, $5, $6::date) as r`,
+      `select plateforme.avoir_emettre($1, $2, $3::numeric, $4, $5, $6::date, $7::jsonb) as r`,
       [
         saisie(Id, factureId),
         saisie(Motif, raison),
         montantHt == null ? null : saisie(Montant, String(montantHt)),
         saisie(z.boolean(), choix.erreur_de_notre_part),
-        saisie(SuiteDeLAvoir.nullable(), choix.suite),
+        saisie(SuiteALEmission.nullable(), choix.suite),
         saisie(Jour.nullable(), choix.arret_le),
+        choix.correction == null ? null : JSON.stringify(saisie(Correction, choix.correction)),
+      ],
+    );
+    return rows[0]!.r;
+  },
+
+  /** La facture neuve telle qu'elle serait : l'identité du dossier, l'offre corrigée, le reste à régler. */
+  async remplacementLire(
+    db: Requete,
+    factureId: string,
+    erreurDeNotrePart: boolean,
+    correction: unknown,
+  ) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.remplacement_lire($1, $2, $3::jsonb) as r`,
+      [
+        saisie(Id, factureId),
+        saisie(z.boolean(), erreurDeNotrePart),
+        correction == null ? null : JSON.stringify(saisie(Correction, correction)),
       ],
     );
     return rows[0]!.r;

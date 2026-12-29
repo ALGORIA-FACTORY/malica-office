@@ -60,6 +60,9 @@ export interface AvoirRendu {
   montant_ttc: number;
   timbre_rendu: number;
   a_crediter_aussi: { numero: string; montant_ht: string } | null;
+  /** La facture corrigée née avec l'avoir ; ou, s'il manque de l'argent, ce que le client doit régler. */
+  nouvelle?: { facture_id: string; numero: string; montant_ttc: string };
+  a_regler?: string;
 }
 
 /** Les réponses de la tour ; par défaut, un geste : l'erreur n'est pas la nôtre et l'abonnement continue. */
@@ -67,6 +70,7 @@ export interface Choix {
   erreur?: boolean | null;
   suite?: string | null;
   arretLe?: string | null;
+  correction?: { offre?: string; places?: number; societes?: number } | null;
 }
 
 /** Un avoir par la porte de la tour ; `montantHt` absent : tout ce que le choix permet. */
@@ -84,7 +88,7 @@ export const unAvoir = (
     async () =>
       (
         await db.query<{ r: AvoirRendu }>(
-          "select plateforme.avoir_emettre($1, $2, $3::numeric, $4, $5, $6::date) as r",
+          "select plateforme.avoir_emettre($1, $2, $3::numeric, $4, $5, $6::date, $7::jsonb) as r",
           [
             facture,
             raison,
@@ -92,6 +96,7 @@ export const unAvoir = (
             choix.erreur === undefined ? false : choix.erreur,
             choix.suite === undefined ? "geste" : choix.suite,
             choix.arretLe ?? null,
+            choix.correction ? JSON.stringify(choix.correction) : null,
           ],
         )
       ).rows[0]!.r,

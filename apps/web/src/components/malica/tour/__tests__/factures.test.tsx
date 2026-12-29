@@ -88,6 +88,7 @@ const tour = vi.hoisted(() => ({
     numero: "AV-1",
   })),
   creditALArret: vi.fn(async () => "61.290"),
+  remplacementLire: vi.fn(),
   renvoyerFacture: vi.fn(async () => ({
     numero: "MO-TN-I11-2026-000001",
     deja: false,
@@ -313,6 +314,97 @@ describe("Tour › Factures émises, ce que l'avoir dit de l'abonnement", () => 
     poser("arret_le", "2026-12-10");
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(emettre().disabled).toBe(true);
+  });
+
+  const NEUVE = {
+    offre: "team",
+    places: 5,
+    societes: 1,
+    avant: { nom: "Atelier Esai", matricule: "M-1", adresse: "Tunis", a_l_attention: null },
+    apres: { nom: "Atelier Essai", matricule: "M-1", adresse: "Tunis", a_l_attention: null },
+    change: true,
+    montant_ttc: "120.000",
+    reste: "0.000",
+    credit: "0.000",
+    devise: "TND",
+    offres: [
+      { code: "solo", libelle: "Solo" },
+      { code: "team", libelle: "Team" },
+    ],
+  };
+  const ouvrir = async () => {
+    monter(LesFacturesEmises, EN_COURS);
+    fireEvent.click(await screen.findByText("tour.factures.avoir"));
+    poser("raison", "Nom du client mal écrit");
+    poser("suite", "remplacee");
+  };
+
+  it("une facture corrigée se lit avant d'être émise : rien à corriger, rien ne part", async () => {
+    tour.remplacementLire.mockResolvedValue({ ...NEUVE, apres: NEUVE.avant, change: false });
+    await ouvrir();
+    expect(tour.remplacementLire).not.toHaveBeenCalled();
+    poser("erreur", "oui");
+    expect(await screen.findByText("refus.remplacement.rien_a_corriger")).toBeTruthy();
+    expect(screen.queryByLabelText("tour.factures.avoir.montant")).toBeNull();
+    expect(emettre().disabled).toBe(true);
+  });
+
+  it("l'offre corrigée part avec l'avoir, et l'écran nomme la facture neuve", async () => {
+    tour.remplacementLire.mockImplementation(async (_f: string, _e: boolean, c: unknown) =>
+      c ? { ...NEUVE, offre: "solo", credit: "40.000" } : NEUVE,
+    );
+    tour.emettreAvoir.mockResolvedValueOnce({
+      en_attente: false,
+      numero: "AV-1",
+      nouvelle: { facture_id: "f-9", numero: "MO-TN-I11-2026-000009", montant_ttc: "80.000" },
+    });
+    await ouvrir();
+    poser("erreur", "oui");
+    expect((await screen.findByText(/avoir\.apres /)).textContent).toContain("Atelier Essai");
+    fireEvent.change(await screen.findByLabelText("tour.col.offre"), { target: { value: "solo" } });
+    expect((await screen.findByText(/corrige\.credit /)).textContent).toMatch(/40[,.]000/);
+    expect(tour.remplacementLire).toHaveBeenLastCalledWith("f-pme", true, { offre: "solo" });
+    fireEvent.click(emettre());
+    await waitFor(() =>
+      expect(tour.emettreAvoir).toHaveBeenCalledWith("f-pme", "Nom du client mal écrit", null, {
+        erreur_de_notre_part: true,
+        suite: "remplacee",
+        arret_le: null,
+        correction: { offre: "solo" },
+      }),
+    );
+    expect((await screen.findByRole("status")).textContent).toContain("MO-TN-I11-2026-000009");
+  });
+
+  it("s'il reste une somme à régler, l'écran la dit avant et après, sans annoncer d'avoir", async () => {
+    tour.remplacementLire.mockResolvedValue({ ...NEUVE, reste: "1.000" });
+    tour.emettreAvoir.mockResolvedValueOnce({
+      avoir_id: null,
+      en_attente: false,
+      a_regler: "1.000",
+    });
+    await ouvrir();
+    poser("erreur", "non");
+    expect((await screen.findByText(/corrige\.reste /)).textContent).toMatch(/1[,.]000/);
+    fireEvent.click(emettre());
+    const dit = (await screen.findByRole("status")).textContent;
+    expect(dit).toContain("tour.factures.avoir.a_regler");
+    expect(dit).not.toContain("tour.factures.avoir.emis");
+  });
+
+  it("un refus de la base se dit sur place, et la saisie reste ouverte", async () => {
+    tour.remplacementLire.mockImplementation(async (_f: string, _e: boolean, c: unknown) => {
+      if (c) throw new Error("refus.remplacement.hors_offre");
+      return NEUVE;
+    });
+    await ouvrir();
+    poser("erreur", "oui");
+    fireEvent.change(await screen.findByLabelText("tour.factures.avoir.places"), {
+      target: { value: "900" },
+    });
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(emettre().disabled).toBe(true);
+    expect(screen.getByLabelText<HTMLInputElement>("tour.factures.avoir.places").value).toBe("900");
   });
 
   it("une période finie ne demande pas ce que devient l'abonnement", async () => {

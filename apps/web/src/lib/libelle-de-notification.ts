@@ -64,6 +64,9 @@ const GENRES: Record<string, MessageKey> = {
   // Un avoir corrige une facture ; l'argent rendu se dit à celui qui le reçoit.
   "facture.avoir.pme": "notif.kind.facture.avoir",
   "facture.avoir.cabinet": "notif.kind.facture.avoir",
+  // Une facture mal établie : remplacée, ou en attente de ce qu'il reste à régler.
+  "facture.remplacee.pme": "notif.kind.facture.remplacee",
+  "facture.a_remplacer.pme": "notif.kind.facture.a_remplacer",
   "paiement.rembourse": "notif.kind.paiement.rembourse",
   "paiement.rembourse.cabinet": "notif.kind.paiement.rembourse",
   // Une descente programmée que l'échéance refuse se dit (revue du 24 novembre 2026, T6).
@@ -257,6 +260,8 @@ const DE_L_ABONNEMENT: ReadonlySet<string> = new Set([
   "facture.reglee.pme",
   "facture.recharge.pme",
   "facture.avoir.pme",
+  "facture.remplacee.pme",
+  "facture.a_remplacer.pme",
   "paiement.recu",
   "paiement.rembourse",
   "abonnement.descente_refusee",

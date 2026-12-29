@@ -10,8 +10,11 @@
  *   2. un avoir ne délie pas la période payée : elle reste la période en vigueur de sa licence, rien ne
  *      redevient dû pour ces jours (`periode_due` ne rend rien), et ouvrir une seconde période sur la
  *      même fenêtre est refusé AVANT d'atteindre l'index, par la clé nommée `refus.periode.devis_obsolete` ;
- *   3. la correction d'une période déjà facturée est donc l'avoir, jamais une facture neuve pour les mêmes
- *      jours : l'index ne sert que de garde ultime contre une écriture hors des portes.
+ *   3. la correction d'une période déjà facturée est donc l'avoir : aucune voie automatique, ni aucun avoir
+ *      qui laisse l'abonnement continuer ou l'arrête, ne refacture les mêmes jours. Une seule exception,
+ *      choisie par une personne de la tour : remplacer une facture mal établie, où l'avoir et la facture
+ *      neuve naissent dans la même transaction (`une-facture-mal-etablie-se-remplace.test.ts`). L'index
+ *      reste la garde ultime contre une écriture hors des portes.
  *
  *   node --experimental-strip-types --import ./src/garde-base-de-test.ts \
  *     --test src/facturation/une-periode-annulee-par-avoir-ne-se-refacture-pas.test.ts
