@@ -1,12 +1,15 @@
 /**
  * Une écriture porte un numéro définitif : continu par dossier, exercice et journal, donné à son
- * inscription, jamais repris.
+ * inscription, jamais repris. Une date à venir se refuse, sauf pour défaire une écriture déjà datée
+ * en avance ; et l'export dit ce que sa période laisse dehors.
  *
  *   node --experimental-strip-types --import ./src/garde-base-de-test.ts \
  *     --test src/une-ecriture-porte-un-numero-definitif.test.ts
  */
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
+
+import type { ConstatsDExport } from "@malica/socle/ports/repositories";
 
 import {
   BASE_CONFIGUREE,
@@ -92,6 +95,13 @@ describe("une écriture porte un numéro définitif", { skip: !BASE_CONFIGUREE }
       );
       return rows[0]!.id;
     });
+  const jour = async (decalage: number) =>
+    (
+      await s.admin.query<{ j: string }>(
+        `select (public.jour_du_dossier($1) + $2::int)::text as j`,
+        [s.pme, decalage],
+      )
+    ).rows[0]!.j;
 
   it("proposée, elle n'en a pas ; les suivantes se suivent, quelle que soit leur date", async () => {
     const id = await proposer(s, "2026-10-02");
@@ -157,5 +167,71 @@ describe("une écriture porte un numéro définitif", { skip: !BASE_CONFIGUREE }
     const cite = `(ACH-2026-${origine.numero!.padStart(6, "0")})`;
     assert.ok(annulee.libelle.endsWith(cite), annulee.libelle);
     assert.deepEqual(await lire(id), origine);
+  });
+
+  describe("la date", () => {
+    it("aujourd'hui passe, demain se refuse", async () => {
+      await inscrire(s, await proposer(s, await jour(0)));
+      const demain = await proposer(s, await jour(1));
+      await assert.rejects(inscrire(s, demain), /refus\.ecriture\.date_a_venir/);
+      assert.equal((await lire(demain)).numero, null);
+    });
+
+    it("une écriture déjà datée en avance se dit à l'export, puis se défait à sa date", async () => {
+      const constats = () =>
+        s.fait(
+          "expert",
+          "exports.constats",
+          s.cabinet,
+          s.pme,
+          "2026-10-01",
+          "2026-10-31",
+        ) as Promise<ConstatsDExport>;
+      assert.deepEqual(await constats(), {
+        nonTransmises: 0,
+        aVenir: 0,
+        derniereDate: null,
+        clotureSaisie: false,
+      });
+      // Inscrite avant que la base ne refuse ces dates : les gardes se lèvent pour la rejouer.
+      const id = await inscrire(s, await proposer(s, "2026-10-10"));
+      const c = await s.admin.connect();
+      try {
+        await c.query("begin; set local session_replication_role = replica");
+        await c.query(`update socle.ecritures set date_ecriture = '2062-10-10' where id = $1`, [
+          id,
+        ]);
+        await c.query("commit");
+      } finally {
+        c.release();
+      }
+      const vu = await constats();
+      assert.deepEqual([vu.aVenir, vu.derniereDate], [1, "2062-10-10"]);
+      assert.equal((await lire(await contrePasser(id))).date, "2062-10-10");
+      assert.equal((await constats()).aVenir, 0);
+    });
+  });
+
+  it("l'export compte les écritures que la société n'a pas transmises, sans en dire plus", async () => {
+    const id = await inscrire(juin, await proposer(juin, "2026-08-03"));
+    const constats = () =>
+      juin.fait(
+        "expert",
+        "exports.constats",
+        juin.cabinet,
+        juin.pme,
+        "2026-08-01",
+        "2026-08-31",
+      ) as Promise<ConstatsDExport>;
+    assert.deepEqual(
+      [(await constats()).nonTransmises, (await constats()).clotureSaisie],
+      [0, true],
+    );
+    await juin.admin.query(`update socle.ecritures set vis = 'entite' where id = $1`, [id]);
+    assert.equal((await constats()).nonTransmises, 1);
+    // Une autre comptabilité ne lit rien de ce dossier.
+    await assert.rejects(
+      s.fait("expert", "exports.constats", s.cabinet, juin.pme, "2026-08-01", "2026-08-31"),
+    );
   });
 });
