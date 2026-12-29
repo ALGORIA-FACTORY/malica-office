@@ -155,12 +155,19 @@ async function reglesAu(db: Requete, jurisdiction: string, jour: string): Promis
   );
 }
 
-async function libelles(db: Requete, ns: string, langue: Locale): Promise<Map<string, string>> {
-  const { rows } = await db.query<{ key: string; value: string }>(
-    "select key, value from ref.labels where ns = $1 and locale = $2",
-    [ns, langue],
+/** Les questions et les noms de groupes, dans la langue de la personne. */
+async function libelles(
+  db: Requete,
+  langue: Locale,
+): Promise<{ questions: Map<string, string>; noms: Map<string, string> }> {
+  const { rows } = await db.query<{ question: boolean; key: string; value: string }>(
+    `select ns = 'fait_d_activite' as question, key, value from ref.labels
+      where (ns = 'fait_d_activite' or ns = 'groupe_de_regles') and locale = $1`,
+    [langue],
   );
-  return new Map(rows.map((r) => [r.key, r.value]));
+  const de = (question: boolean) =>
+    new Map(rows.filter((r) => r.question === question).map((r) => [r.key, r.value]));
+  return { questions: de(true), noms: de(false) };
 }
 
 export const activites = {
@@ -227,8 +234,7 @@ export const activites = {
     const langue = input.langue ?? "fr";
     const fiche = await identite.ficheCourante(db, input.tenantId);
     const regles = await reglesAu(db, jurisdiction, input.jour);
-    const questions = await libelles(db, "fait_d_activite", langue);
-    const noms = await libelles(db, "groupe_de_regles", langue);
+    const { questions, noms } = await libelles(db, langue);
     const faits = {
       ...(fiche?.formeJuridique
         ? { personne_morale: fiche.formeJuridique === "morale" ? "oui" : "non" }
