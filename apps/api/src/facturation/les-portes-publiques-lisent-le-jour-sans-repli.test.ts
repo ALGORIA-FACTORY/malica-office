@@ -170,6 +170,7 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
           "forfait_demander(text,uuid)",
           "honoraires_mandat_clore(uuid)",
           "honoraires_mandat_definir(uuid,uuid,text,text,integer,numeric,numeric,integer,text[])",
+          "honoraires_mandat_type_appliquer(uuid,uuid[],numeric)",
           "honoraires_prochaine_facturation(text,integer,date,date)",
           "honoraires_synthese_lire(uuid,text)",
           "lecture_consommer(uuid)",

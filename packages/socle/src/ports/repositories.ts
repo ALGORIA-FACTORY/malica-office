@@ -5589,6 +5589,16 @@ export interface HonorairesRepository {
     delaiPaiementJours: number;
     couverture: string[];
   }): Promise<{ id: string }>;
+  /**
+   * Le mandat type, pour les seuls clients sans mandat en cours ni à venir. La base rend ceux
+   * qu'elle a dotés, et ceux qu'elle a laissés tels quels avec sa raison : `mandat_existant`,
+   * ou une clé de refus.
+   */
+  appliquerMandatType(input: {
+    cabinetTenantId: string;
+    clientTenantIds: string[];
+    forfait: string;
+  }): Promise<{ faits: string[]; passes: Array<{ client: string; raison: string }> }>;
   cloreMandat(id: string): Promise<{ id: string }>;
   factures(
     cabinetTenantId: string,

@@ -164,6 +164,22 @@ describe("le mandat type ne remplace aucun mandat", { skip: !pool }, () => {
     });
   });
 
+  it("un client hors de la comptabilité est rendu avec sa raison, les autres sont faits", async () => {
+    await aBlanc(async (db, m) => {
+      await db.query("reset role");
+      await db.query(
+        `update identity.engagements set status = 'termine', ends_on = current_date - 1,
+                starts_on = current_date - 90
+          where pme_org_id = $1`,
+        [m.clients.mixte],
+      );
+      await enPersonne(db, m.expert);
+      const { faits, passes } = await appliquer(db, m, [m.clients.mixte, m.clients.sansMandat]);
+      assert.deepEqual(faits, [m.clients.sansMandat]);
+      assert.deepEqual(passes, [{ client: m.clients.mixte, raison: "refus.mandat.hors_cabinet" }]);
+    });
+  });
+
   it("une assistante ne l'applique pas à un client qui ne lui est pas confié", async () => {
     await aBlanc(async (db, m) => {
       const avant = await mandatsOuverts(db, m);
