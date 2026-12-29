@@ -34,6 +34,7 @@ import { useNomDeLaPeriode } from "@/hooks/use-nom-de-la-piece";
 import { useI18n } from "@/i18n";
 import { typesDeLaChemise, type Dossier } from "@/lib/dossiers";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { echeanceEtPeriode } from "@/lib/lisible";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 import { useMontantsDeTva } from "@/hooks/use-montants-de-tva";
@@ -250,7 +251,7 @@ export function DeposerUnDocument({
               <option value="">{t("cab.depot.echeance.aucune")}</option>
               {proposees.map((e) => (
                 <option key={e.id} value={e.id}>
-                  {e.period ? `${e.label} · ${e.period}` : e.label}
+                  {echeanceEtPeriode(e.label, e.period)}
                 </option>
               ))}
             </select>

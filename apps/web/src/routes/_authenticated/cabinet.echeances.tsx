@@ -43,7 +43,7 @@ import {
   useEcheancesDuPortefeuille,
 } from "@/lib/echeances-du-portefeuille";
 import { jourACompter } from "@/lib/echeances-par-jour";
-import { dateEnChiffres, jourLocal } from "@/lib/lisible";
+import { dateEnChiffres, echeanceEtPeriode, isoleEnLtr, jourLocal } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 import type { Echeance } from "@malica/socle/ports/repositories";
 
@@ -203,7 +203,7 @@ function CabinetEcheances() {
     if (d === 0) return t("cab.echeances.jour");
     return d < 0 ? t("cab.echeances.jplus", { days: -d }) : t("cab.echeances.jmoins", { days: d });
   };
-  const obligation = (e: Echeance) => (e.period ? `${e.label} · ${e.period}` : e.label);
+  const obligation = (e: Echeance) => echeanceEtPeriode(e.label, e.period);
 
   const listeDesClients = (clients.data ?? []).map((c) => ({ id: c.tenantId, nom: c.name }));
   const ouvrirLeDepot = (clientId: string, echeanceId: string | null) => {
@@ -366,7 +366,9 @@ function CabinetEcheances() {
           lede={
             <>
               {nomDe(ouverte.tenantId)}
-              {ouverte.period ? ` · ${t("cab.echeances.periode", { period: ouverte.period })}` : ""}
+              {ouverte.period
+                ? ` · ${t("cab.echeances.periode", { period: isoleEnLtr(ouverte.period) })}`
+                : ""}
             </>
           }
           refus={marquer.isError ? texteDeLErreur(marquer.error, OU, t("common.error")) : null}

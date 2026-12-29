@@ -37,7 +37,7 @@ import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { tvaDuCalcul, tvaDuMois } from "@malica/socle/engines/tva/declaree";
 import { arreteDuCumul } from "@malica/socle/exercice";
 import { sommeDecimale } from "@malica/socle/somme-decimale";
-import { jourLocal, montant } from "@/lib/lisible";
+import { echeanceEtPeriode, jourLocal, montant } from "@/lib/lisible";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 import { useMoisDuCabinet } from "@/hooks/use-mois-du-cabinet";
@@ -399,7 +399,7 @@ function CabinetClient() {
                 k.value === "—" && "text-muted-foreground",
               )}
             >
-              {k.value}
+              <bdi dir="ltr">{k.value}</bdi>
             </p>
             <p className="cb-dos-chiffre-ctx">{k.ctx}</p>
           </div>
@@ -512,7 +512,7 @@ function CabinetClient() {
                 return (
                   <li key={e.id}>
                     <span className="cb-dos-point" data-ton={etat.ton} aria-hidden />
-                    <span>{e.period ? `${e.label} · ${e.period}` : e.label}</span>
+                    <span>{echeanceEtPeriode(e.label, e.period)}</span>
                     <EtatDuLivre ton={etat.ton}>{etat.mot}</EtatDuLivre>
                   </li>
                 );
@@ -531,7 +531,7 @@ function CabinetClient() {
                 return (
                   <li key={e.id}>
                     <span className="num">{jourEtMois(e.dueDate)}</span>
-                    <span>{e.period ? `${e.label} · ${e.period}` : e.label}</span>
+                    <span>{echeanceEtPeriode(e.label, e.period)}</span>
                     <span className="num" data-ton={d <= 7 ? "am" : undefined}>
                       {compteARebours(e.dueDate)}
                     </span>

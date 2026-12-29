@@ -17,7 +17,7 @@ import { EmptyState, SectionTitle } from "@/components/malica/office-ui";
 import { useDossiers } from "@/hooks/use-dossiers";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
-import { dateEnChiffres, jourLocal } from "@/lib/lisible";
+import { dateEnChiffres, echeanceEtPeriode, jourLocal } from "@/lib/lisible";
 import { nomDeFichierDePiece } from "@/lib/nom-de-fichier";
 import { office } from "@/verticals/malica-office/composition";
 
@@ -94,7 +94,7 @@ export function DocumentsDeposes({
                 <span className="block text-[12.5px] font-medium">{libelleDu(d.type)}</span>
                 <span className="block text-[10.5px] text-muted-foreground">
                   {[
-                    d.echeance ? (d.periode ? `${d.echeance} · ${d.periode}` : d.echeance) : null,
+                    d.echeance ? echeanceEtPeriode(d.echeance, d.periode) : null,
                     d.parNom,
                     dateEnChiffres(jourLocal(new Date(d.deposeLe)), locale),
                   ]

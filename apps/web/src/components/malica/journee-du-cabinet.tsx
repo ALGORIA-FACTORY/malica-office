@@ -29,7 +29,7 @@ import {
 } from "@/lib/file-cabinet";
 import { initialesDe } from "@/lib/initiales";
 import { jourDeLEcriture } from "@/lib/jour-de-l-ecriture";
-import { montant } from "@/lib/lisible";
+import { jourEtMois, montant } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 
 const OU = "components/malica/journee-du-cabinet";
@@ -335,11 +335,7 @@ export function EcheancesProches({
       ) : (
         lignes.map((g) => (
           <div key={`${g.dueDate}|${g.label}`} className="flex items-center gap-3">
-            <span className="cb-echeance-jour" dir="ltr">
-              {new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit" }).format(
-                new Date(`${g.dueDate.slice(0, 10)}T00:00:00`),
-              )}
-            </span>
+            <span className="cb-echeance-jour">{jourEtMois(g.dueDate.slice(0, 10), locale)}</span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[14px]">{g.label}</span>
               <span className="block truncate text-[12px] text-muted-foreground">
