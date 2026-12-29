@@ -24,6 +24,14 @@ describe("ce qu'une notification dit, et ce qu'elle demande", () => {
     expect(attendUnGeste({ kind: "piece.retournee", readAt: "2026-11-07T10:00:00Z" })).toBe(false);
   });
 
+  it.each(["abonnement.a_payer", "abonnement.fermeture_proche", "abonnement.ferme"])(
+    "%s attend un geste, payer : la cloche le compte tant qu'il n'est pas lu",
+    (kind) => {
+      expect(attendUnGeste({ kind, readAt: null })).toBe(true);
+      expect(attendUnGeste({ kind, readAt: "2026-12-20T10:00:00Z" })).toBe(false);
+    },
+  );
+
   it("dans la coque, rien ne parle d'abonnement", () => {
     expect(seMontreIci("acces.propose", true)).toBe(false);
     expect(seMontreIci("acces.accepte", true)).toBe(false);
