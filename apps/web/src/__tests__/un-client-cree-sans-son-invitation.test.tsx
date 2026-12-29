@@ -16,6 +16,8 @@ vi.mock("@/components/malica/cabinet-context", () => ({
   useMalicaPanel: () => undefined,
 }));
 
+import { fr } from "@malica/socle/messages-fr";
+
 import { FicheEnOnglets } from "@/components/malica/__tests__/fiche-en-onglets";
 import { NouveauClient, type OngletFiche } from "@/components/malica/clients/fiche-client";
 import { ErreurApi } from "@/lib/transport/erreurs";
@@ -40,6 +42,34 @@ const EXISTE_DEJA = /déjà dans Malica/;
 const refus = () => Promise.reject(new ErreurApi("refus.invitation.adresse", 400));
 
 const annonces: string[] = [];
+/** La fiche d'un client dont le dirigeant a rejoint Malica, ouverte sur ses accès. */
+const donnerUnePlace = async (courriel: string) => {
+  serveur.repond({
+    "identity.placePourLeClient": (_cabinet: string, _pme: string, email: string) => ({
+      mode: "donnee",
+      email,
+      courriel,
+      jeton: "j",
+      lien: "https://essai.local/invitation#j",
+    }),
+  });
+  monter(
+    <FicheEnOnglets
+      client={CLIENT}
+      etat={{ ...ETAT, dirigeantPresent: true, accesStatut: "actif" } as EtatDuClient}
+      mandat={undefined}
+      offres={[]}
+      expert
+      ongletInitial="acces"
+      annoncer={(texte) => void annonces.push(texte)}
+      societesDeLaLicence={[]}
+    />,
+  );
+  fireEvent.change(await screen.findByRole("textbox"), { target: { value: JUSTE } });
+  fireEvent.click(screen.getByRole("button", { name: fr["cab.cli.acces.donner"] }));
+  await waitFor(() => expect(serveur.demandes("identity.placePourLeClient")).toHaveLength(1));
+  await laisserArriver();
+};
 /** La liste des clients, réduite à ce qui compte : la fenêtre, puis la fiche qu'elle ouvre. */
 function Clients() {
   const [ouverte, setOuverte] = useState<{ id: string; onglet: OngletFiche } | null>(null);
@@ -119,5 +149,24 @@ describe("un client créé, son invitation refusée", () => {
     await creer(JUSTE);
     expect(annonces).toEqual(["Client ajouté · invitation envoyée au dirigeant"]);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("une place donnée à un utilisateur du client", () => {
+  const COPIER = { name: fr["pme.inviterCompta.copier"] };
+
+  it("dont le courriel n'est pas parti : l'écran le dit et donne le lien à transmettre", async () => {
+    await donnerUnePlace("echec");
+    expect(
+      screen.getByText(fr["pme.inviterCompta.nonPartie"].replace("{email}", JUSTE)),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", COPIER)).toBeTruthy();
+    expect(annonces).toEqual([]);
+  });
+
+  it("dont le courriel est parti : la place est donnée, comme avant", async () => {
+    await donnerUnePlace("envoye");
+    expect(annonces).toEqual([fr["cab.cli.place.donnee"]]);
+    expect(screen.queryByRole("button", COPIER)).toBeNull();
   });
 });

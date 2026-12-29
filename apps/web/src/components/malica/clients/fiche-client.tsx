@@ -26,6 +26,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "rea
 import { ChampDuMatricule } from "@/components/malica/champ-du-matricule";
 import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
 import { useCabinet } from "@/components/malica/cabinet-context";
+import { LienDInvitation } from "@/components/malica/lien-d-invitation";
 import { VerificationsDuJour } from "@/components/malica/verifications-du-jour";
 import { estComptabiliteInterne } from "@/lib/comptabilite-interne";
 import { MandatDuClient } from "@/components/malica/honoraires-de-la-comptabilite";
@@ -44,6 +45,7 @@ import type {
   ClientSummary,
   EtatDuClient,
   FicheCourante,
+  InvitationEnvoyee,
   MandatHonoraires,
   OffreAuCatalogue,
 } from "@malica/socle/ports/repositories";
@@ -861,6 +863,8 @@ function OngletAcces({
     aRenvoyer ? t("cab.cli.nouveau.sansInvitation", { raison: aRenvoyer.raison }) : null,
   );
   const [lien, setLien] = useState<string | null>(liensRecents.get(client.tenantId) ?? null);
+  /** La place donnée dont le courriel n'est pas parti : son lien se transmet. */
+  const [aTransmettre, setATransmettre] = useState<InvitationEnvoyee | null>(null);
   const paye = etat?.accesStatut === "actif";
 
   const rafraichir = () => qc.invalidateQueries({ queryKey: ["cab-etat-clients", org.id] });
@@ -888,7 +892,10 @@ function OngletAcces({
       setErreur(null);
       setPlace("");
       await rafraichir();
-      annoncer(r.mode === "donnee" ? t("cab.cli.place.donnee") : t("cab.cli.place.suggeree"));
+      const nonPartie = r.mode === "donnee" && r.courriel !== "envoye" ? r : null;
+      setATransmettre(nonPartie);
+      if (!nonPartie)
+        annoncer(r.mode === "donnee" ? t("cab.cli.place.donnee") : t("cab.cli.place.suggeree"));
     },
     onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
   });
@@ -1043,6 +1050,18 @@ function OngletAcces({
             {t("cab.cli.acces.places.attente")}
           </p>
         )}
+        {aTransmettre ? (
+          <div className="mt-3 space-y-2">
+            <p role="status" className="text-marigold">
+              {t("pme.inviterCompta.nonPartie", { email: aTransmettre.email })}
+            </p>
+            <LienDInvitation
+              key={aTransmettre.jeton}
+              emis={aTransmettre}
+              className="cab-button cab-button-secondary"
+            />
+          </div>
+        ) : null}
       </section>
       <Retour ok={false} texte={erreur} />
     </div>
