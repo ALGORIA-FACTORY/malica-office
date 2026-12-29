@@ -421,6 +421,8 @@ function dossierFictif(
           if (options.fileEnPanne) return Promise.reject(new Error("file en panne"));
           trace.file.push(args[0] as Record<string, unknown>);
           return r({ id: `arbitrage-${trace.file.length}`, cabinetId: "cab" });
+        case "capture.piecesHorsDesSommes":
+          return r([]);
         case "capture.reglementsDesFactures":
           // Le loyer est réglé en partie : 500 sur 1 500, au millime.
           return r([

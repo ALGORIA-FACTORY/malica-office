@@ -9,7 +9,8 @@
  * Les factures d'achat et de vente dont le total ET la date ont été relevés
  * (R2), dans la devise du dossier, sur les `nb` mois qui finissent à `jusqua`.
  * Ce qui ne se compte pas est DIT : total non lu, autre devise (aucun cours
- * n'est appliqué), date non lue. Un mois sans pièce rend `null`, pas zéro : on
+ * n'est appliqué), date non lue, et ce qui n'est pas une facture de plus
+ * (`horsDesSommes` : avoir, double, reçu joint). Un mois sans pièce rend `null`, pas zéro : on
  * ne sait pas qu'il n'y a rien eu, on sait qu'aucune pièce lue ne le dit.
  *
  * Ce n'est PAS un chiffre d'affaires comptable : ce sont les totaux TTC des
@@ -17,8 +18,9 @@
  */
 import { moisGlissants } from "../../exercice.ts";
 import { sommeDecimale } from "../../somme-decimale.ts";
+import { horsDesSommes, type HorsDesSommes, type MarquesDUnePiece } from "./hors-des-sommes.ts";
 
-export interface PieceLuePourLesMois {
+export interface PieceLuePourLesMois extends MarquesDUnePiece {
   kind: string | null;
   total: string | null;
   devise: string | null;
@@ -42,7 +44,7 @@ export interface PiecesParMois {
   totalAchats: string;
   totalVentes: string;
   /** Les factures écartées des sommes, tous sens confondus. */
-  ecartees: { sansTotal: number; autreDevise: number; sansDate: number };
+  ecartees: HorsDesSommes & { sansTotal: number; autreDevise: number; sansDate: number };
 }
 
 const ACHAT = "facture_achat";
@@ -60,7 +62,14 @@ export function piecesParMois(
   const cases = new Map(
     fenetre.map((m) => [m, { achats: [] as string[], ventes: [] as string[] }]),
   );
-  const ecartees = { sansTotal: 0, autreDevise: 0, sansDate: 0 };
+  const ecartees = {
+    accompagnantes: 0,
+    avoirs: 0,
+    doublons: 0,
+    sansTotal: 0,
+    autreDevise: 0,
+    sansDate: 0,
+  };
 
   for (const p of pieces) {
     if (p.kind !== ACHAT && p.kind !== VENTE) continue;
@@ -75,6 +84,11 @@ export function piecesParMois(
     const c = cases.get(mois);
     // Hors de la fenêtre : ni comptée, ni écartée — elle n'est pas demandée.
     if (!c) continue;
+    const hors = horsDesSommes(p);
+    if (hors) {
+      ecartees[hors] += 1;
+      continue;
+    }
     if (!p.total || !/^-?\d+(?:[.,]\d+)?$/.test(p.total.trim())) {
       ecartees.sansTotal += 1;
       continue;

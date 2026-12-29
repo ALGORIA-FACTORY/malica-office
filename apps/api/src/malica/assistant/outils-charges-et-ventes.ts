@@ -278,15 +278,15 @@ async function ventesParClient(ctx: ContexteDesOutils, brut: unknown): Promise<R
       return r ? [{ p, r }] : [];
     })
     .filter((x) => !mot || plat(x.r.client).includes(mot));
-  const avoirs = connues.filter((x) => x.r.avoir).length;
-  const doublons = connues.filter((x) => !x.r.avoir && x.r.doublon).length;
   const classement = achatsParFournisseur(
-    connues
-      .filter((x) => !x.r.avoir && !x.r.doublon)
-      .map(({ p, r }) => {
-        const total = totalDeLEcran(p, r);
-        return { emetteur: r.client ?? SANS_CLIENT, kind: p.kind, total, devise: r.devise };
-      }),
+    connues.map(({ p, r }) => ({
+      emetteur: r.client ?? SANS_CLIENT,
+      kind: p.kind,
+      total: totalDeLEcran(p, r),
+      devise: r.devise,
+      avoir: r.avoir,
+      doublon: r.doublon,
+    })),
     ctx.organisation.currency,
     ref.params.moneyDecimals,
     "facture_vente",
@@ -317,8 +317,8 @@ async function ventesParClient(ctx: ContexteDesOutils, brut: unknown): Promise<R
             ),
           classement.lignes.length > CLIENTS_CLASSES &&
             `Clients non détaillés, comptés dans le total : ${classement.lignes.length - CLIENTS_CLASSES}.`,
-          avoirs > 0 && `Avoirs, ni comptés ni retranchés ici : ${avoirs}.`,
-          doublons > 0 && `Pièces en double, non comptées : ${doublons}.`,
+          e.avoirs > 0 && `Avoirs, ni comptés ni retranchés ici : ${e.avoirs}.`,
+          e.doublons > 0 && `Pièces en double, non comptées : ${e.doublons}.`,
           e.sansTotal > 0 && `Factures sans total lisible, non comptées : ${e.sansTotal}.`,
           e.autreDevise > 0 &&
             `Factures dans une autre devise que ${ctx.organisation.currency}, non comptées : ${e.autreDevise}.`,

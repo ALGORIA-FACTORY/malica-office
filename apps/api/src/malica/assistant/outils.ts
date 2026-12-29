@@ -43,6 +43,7 @@ import type {
 import type { BlocDeReponse, PropositionDAction } from "@malica/socle/ports/assistant";
 import { attendUnGeste, tvaDuMois as chiffreDeTva } from "@malica/socle/engines/tva/declaree";
 import { achatsParFournisseur } from "@malica/socle/engines/achats/par-fournisseur";
+import type { HorsDesSommes, MarquesDUnePiece } from "@malica/socle/engines/pieces/hors-des-sommes";
 import { piecesParMois } from "@malica/socle/engines/pieces/par-mois";
 import { computePnl } from "@malica/socle/engines/pnl/snapshot";
 import { finDuMois, moisGlissants } from "@malica/socle/exercice";
@@ -574,6 +575,7 @@ export const LECTURES_DES_OUTILS: ReadonlySet<string> = new Set([
   "conseil.exigerEnvoiDeTexte",
   "acces.monAcces",
   "capture.reglementsDesFactures",
+  "capture.piecesHorsDesSommes",
   "referentiel.moyensDePaiement",
   "banque.listAccounts",
   "banque.lines",
@@ -674,6 +676,36 @@ export interface PieceDeLaListe {
 async function piecesDuDossier(ctx: ContexteDesOutils): Promise<PieceDeLaListe[]> {
   const toutes = await ctx.api.rpc<PieceDeLaListe[]>("capture", "listAvecLecture", [ctx.tenantId]);
   return toutes.filter((p) => p.vis !== "personnel");
+}
+
+/** Ce que la base sait des avoirs et des doubles de ces sociétés, par pièce : à joindre avant de sommer. */
+async function marquesDesPieces(
+  ctx: ContexteDesOutils,
+  societes: readonly string[],
+): Promise<Map<string, MarquesDUnePiece>> {
+  const marquees = await ctx.api.rpc<Array<{ id: string; avoir: boolean; doublon: boolean }>>(
+    "capture",
+    "piecesHorsDesSommes",
+    [societes],
+  );
+  return new Map(marquees.map(({ id, avoir, doublon }) => [id, { avoir, doublon }]));
+}
+
+/** Les factures laissées hors d'une somme, chaque raison avec son nombre. */
+function ecartsDits(
+  e: HorsDesSommes & { sansTotal: number; autreDevise: number },
+  devise: string,
+): string[] {
+  const s = (n: number) => (n > 1 ? "s" : "");
+  return [
+    e.avoirs > 0 &&
+      `${e.avoirs} avoir${s(e.avoirs)}, ni compté${s(e.avoirs)} ni retranché${s(e.avoirs)} ici`,
+    e.doublons > 0 && `${e.doublons} en double`,
+    e.accompagnantes > 0 &&
+      `${e.accompagnantes} qui accompagne${e.accompagnantes > 1 ? "nt" : ""} une autre pièce (reçu, ticket)`,
+    e.sansTotal > 0 && `${e.sansTotal} sans total lisible`,
+    e.autreDevise > 0 && `${e.autreDevise} dans une autre devise que ${devise}`,
+  ].filter((x) => x !== false);
 }
 
 function aTraiter(p: PieceDeLaListe): boolean {
@@ -1157,10 +1189,11 @@ async function achatsDuDossier(ctx: ContexteDesOutils, brut: unknown): Promise<R
     return erreur(
       "Le référentiel de la juridiction du dossier est introuvable : les achats ne se somment pas.",
     );
-  const [toutes, params, regard] = await Promise.all([
+  const [toutes, params, regard, marques] = await Promise.all([
     piecesDuDossier(ctx),
     ctx.api.rpc<{ moneyDecimals: number }>("referentiel", "socleParams", [pack.id]),
     regardDe(ctx),
+    marquesDesPieces(ctx, [ctx.tenantId]),
   ]);
   const perimetre = perimetreDesPieces(regard);
   const retenues = mois.data
@@ -1168,7 +1201,7 @@ async function achatsDuDossier(ctx: ContexteDesOutils, brut: unknown): Promise<R
     : toutes;
   const dev = ctx.organisation.currency;
   const achats = achatsParFournisseur(
-    retenues.map((p) => ({ ...p, ref: p.id })),
+    retenues.map((p) => ({ ...p, ...marques.get(p.id), ref: p.id })),
     dev,
     params.moneyDecimals,
   );
@@ -1187,10 +1220,9 @@ async function achatsDuDossier(ctx: ContexteDesOutils, brut: unknown): Promise<R
   const cle = `malica:achats:${mois.data ?? "toutes-dates"}`;
   const e = achats.ecartees;
   const ecartees = [
-    e.sansTotal > 0 ? `${e.sansTotal} sans total lisible` : null,
-    e.autreDevise > 0 ? `${e.autreDevise} dans une autre devise que ${dev}` : null,
-    e.sansEmetteur > 0 ? `${e.sansEmetteur} sans émetteur lu` : null,
-  ].filter(Boolean);
+    ...ecartsDits(e, dev),
+    ...(e.sansEmetteur > 0 ? [`${e.sansEmetteur} sans émetteur lu`] : []),
+  ];
   // Les montants s'écrivent ici comme la personne les lit (séparateurs, décimales de la
   // devise) : les moteurs les reprennent alors dans la même écriture que le bloc.
   const ecrit = (v: string) => `${montant(v, params.moneyDecimals, ctx.locale)} ${dev}`;
@@ -1260,15 +1292,16 @@ async function evolutionMensuelle(ctx: ContexteDesOutils, brut: unknown): Promis
     return erreur(
       "Le référentiel de la juridiction du dossier est introuvable : les pièces ne se somment pas.",
     );
-  const [toutes, params, regard] = await Promise.all([
+  const [toutes, params, regard, marques] = await Promise.all([
     piecesDuDossier(ctx),
     ctx.api.rpc<{ moneyDecimals: number }>("referentiel", "socleParams", [pack.id]),
     regardDe(ctx),
+    marquesDesPieces(ctx, [ctx.tenantId]),
   ]);
   const perimetre = perimetreDesPieces(regard);
   const dev = ctx.organisation.currency;
   const parMois = piecesParMois(
-    toutes,
+    toutes.map((p) => ({ ...p, ...marques.get(p.id) })),
     dev,
     params.moneyDecimals,
     ctx.aujourdhui.slice(0, 7),
@@ -1277,10 +1310,9 @@ async function evolutionMensuelle(ctx: ContexteDesOutils, brut: unknown): Promis
   const cle = `malica:mois:${parMois.mois[0]!.mois}:${parMois.mois.at(-1)!.mois}`;
   const e = parMois.ecartees;
   const ecartees = [
-    e.sansTotal > 0 ? `${e.sansTotal} sans total lisible` : null,
-    e.autreDevise > 0 ? `${e.autreDevise} dans une autre devise que ${dev}` : null,
-    e.sansDate > 0 ? `${e.sansDate} sans date lue (hors de tout mois)` : null,
-  ].filter(Boolean);
+    ...ecartsDits(e, dev),
+    ...(e.sansDate > 0 ? [`${e.sansDate} sans date lue (hors de tout mois)`] : []),
+  ];
   const comptees = parMois.mois.reduce((n, m) => n + m.piecesAchats + m.piecesVentes, 0);
   // Les montants s'écrivent ici comme la personne les lit (séparateurs, décimales de la
   // devise) : les moteurs les reprennent alors dans la même écriture que le bloc.
@@ -1359,21 +1391,30 @@ async function comparerLesSocietes(ctx: ContexteDesOutils, brut: unknown): Promi
   // Une seule devise par carte : aucun cours n'est appliqué ici. Les autres sont dites.
   const memeDevise = societes.filter((s) => s.currency === dev);
   const autres = societes.length - memeDevise.length;
-  const [lots, params] = await Promise.all([
+  const comparees = memeDevise.map((s) => s.id);
+  const [lots, params, marques] = await Promise.all([
     // La base filtre encore (RLS) : une société où la personne n'est pas membre revient vide.
     ctx.api.rpc<Array<{ tenantId: string; pieces: PieceDeLaListe[] }>>(
       "capture",
       "listAvecLectureDesSocietes",
-      [memeDevise.map((s) => s.id)],
+      [comparees],
     ),
     ctx.api.rpc<{ moneyDecimals: number }>("referentiel", "socleParams", [pack.id]),
+    marquesDesPieces(ctx, comparees),
   ]);
   const jusqua = ctx.aujourdhui.slice(0, 7);
   const parSociete = memeDevise.map((s) => {
     const pieces = lots.find((l) => l.tenantId.toLowerCase() === s.id.toLowerCase())?.pieces ?? [];
+    const marquees = pieces.map((p) => ({ ...p, ...marques.get(p.id) }));
     return {
       nom: s.name,
-      parMois: piecesParMois(pieces, dev, params.moneyDecimals, jusqua, nb.data ?? MOIS_PAR_DEFAUT),
+      parMois: piecesParMois(
+        marquees,
+        dev,
+        params.moneyDecimals,
+        jusqua,
+        nb.data ?? MOIS_PAR_DEFAUT,
+      ),
     };
   });
   const mois = parSociete[0]!.parMois.mois.map((m) => m.mois);
@@ -1393,6 +1434,12 @@ async function comparerLesSocietes(ctx: ContexteDesOutils, brut: unknown): Promi
           .map((m) => `${m.mois} ${m.ventes === null ? "aucune pièce lue" : ecrit(m.ventes)}`)
           .join(" ; ")}.`,
     ),
+    ...parSociete.flatMap((s) => {
+      const ecarts = ecartsDits(s.parMois.ecartees, dev);
+      return ecarts.length > 0
+        ? [`Factures de ${s.nom} écartées des sommes : ${ecarts.join(" ; ")}.`]
+        : [];
+    }),
     ...(autres > 0
       ? [
           `${autres} société${autres > 1 ? "s" : ""} dans une autre devise que ${dev} : hors de cette comparaison.`,
