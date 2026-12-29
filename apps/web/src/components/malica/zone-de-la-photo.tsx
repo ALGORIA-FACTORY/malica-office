@@ -12,6 +12,7 @@
  */
 import { useEffect, useState } from "react";
 
+import { dessinerUnePage } from "@/capabilities/ouvrir-un-pdf";
 import { pagesJpegDuPdf } from "@/capabilities/pages-du-pdf";
 import { useI18n } from "@/i18n";
 import type { Citation } from "@malica/socle/ports/repositories";
@@ -43,16 +44,27 @@ export function ZoneDeLaPhoto({
       setUrl(null);
       return undefined;
     }
-    const image = estUnPdf(contenu)
-      ? pagesJpegDuPdf(contenu)[Math.max(citation.page, 1) - 1]
+    const page = Math.max(citation.page, 1);
+    let vivant = true;
+    let locale: string | null = null;
+    const montrer = (image: Blob | null) => {
+      if (!vivant) return;
+      locale = image && URL.createObjectURL(image);
+      setUrl(locale);
+    };
+    const photo = estUnPdf(contenu)
+      ? pagesJpegDuPdf(contenu)[page - 1]
       : new Blob([contenu.slice(0)]);
-    if (!image) {
+    if (photo) montrer(photo);
+    else {
+      // Une page qui n'est pas une photo se dessine ; en attendant, la pièce entière est offerte.
       setUrl(null);
-      return undefined;
+      void dessinerUnePage(contenu, page).then(montrer);
     }
-    const locale = URL.createObjectURL(image);
-    setUrl(locale);
-    return () => URL.revokeObjectURL(locale);
+    return () => {
+      vivant = false;
+      if (locale) URL.revokeObjectURL(locale);
+    };
   }, [contenu, citation]);
 
   useEffect(() => {
@@ -106,42 +118,45 @@ export function ZoneDeLaPhoto({
       <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-text-2">
         {t("pme.crayon.zone")}
       </p>
-      <div
-        role="img"
-        aria-label={t("pme.crayon.zone")}
-        data-testid="zone-de-la-photo"
-        className="relative w-full overflow-hidden border border-border bg-paper"
-        style={{
-          // Le cadre a les proportions de la fenêtre EN PIXELS, pas en fractions.
-          aspectRatio: page ? `${l * page.largeur} / ${h * page.hauteur}` : `${l} / ${h}`,
-        }}
-      >
-        {page ? (
-          <>
-            {/* La zone se mesure depuis la gauche de la photo, dans toutes les langues. */}
-            <img
-              src={url}
-              alt=""
-              draggable={false}
-              className="absolute max-w-none"
-              style={{
-                width: `${100 / l}%`,
-                left: `${(-x / l) * 100}%`,
-                top: `${(-y / h) * 100}%`,
-              }}
-            />
-            <span
-              aria-hidden
-              className="absolute border-2 border-signal-warn"
-              style={{
-                left: `${((b.x0 - x) / l) * 100}%`,
-                top: `${((b.y0 - y) / h) * 100}%`,
-                width: `${(Math.max(b.x1 - b.x0, 0.012) / l) * 100}%`,
-                height: `${(Math.max(b.y1 - b.y0, 0.012) / h) * 100}%`,
-              }}
-            />
-          </>
-        ) : null}
+      {/* La bordure est à part : comptée dans les proportions, elle décalait la photo sous son cadre. */}
+      <div className="border border-border bg-paper">
+        <div
+          role="img"
+          aria-label={t("pme.crayon.zone")}
+          data-testid="zone-de-la-photo"
+          className="relative w-full overflow-hidden"
+          style={{
+            // Le cadre a les proportions de la fenêtre EN PIXELS, pas en fractions.
+            aspectRatio: page ? `${l * page.largeur} / ${h * page.hauteur}` : `${l} / ${h}`,
+          }}
+        >
+          {page ? (
+            <>
+              {/* La zone se mesure depuis la gauche de la photo, dans toutes les langues. */}
+              <img
+                src={url}
+                alt=""
+                draggable={false}
+                className="absolute max-w-none"
+                style={{
+                  width: `${100 / l}%`,
+                  left: `${(-x / l) * 100}%`,
+                  top: `${(-y / h) * 100}%`,
+                }}
+              />
+              <span
+                aria-hidden
+                className="absolute border-2 border-signal-warn"
+                style={{
+                  left: `${((b.x0 - x) / l) * 100}%`,
+                  top: `${((b.y0 - y) / h) * 100}%`,
+                  width: `${(Math.max(b.x1 - b.x0, 0.012) / l) * 100}%`,
+                  height: `${(Math.max(b.y1 - b.y0, 0.012) / h) * 100}%`,
+                }}
+              />
+            </>
+          ) : null}
+        </div>
       </div>
     </div>
   );

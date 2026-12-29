@@ -47,8 +47,10 @@
  */
 import type { TonDuStatut } from "@malica/socle/statut-d-envoi";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import type { LectureSuivie } from "@/components/malica/lecture-en-echec";
+import { dessinerUnePage } from "@/capabilities/ouvrir-un-pdf";
 import { pagesJpegDuPdf } from "@/capabilities/pages-du-pdf";
 import { passagere, REPRISES } from "@/lib/rafraichir-l-apercu";
 import { office } from "@/verticals/malica-office/composition";
@@ -62,7 +64,9 @@ async function pageDe(pieceId: string): Promise<Blob | null> {
   if (!octets) return null;
   if (octets.type.startsWith("image/")) return octets;
   if (octets.type === "application/pdf") {
-    return pagesJpegDuPdf(await octets.arrayBuffer())[0] ?? null;
+    const contenu = await octets.arrayBuffer();
+    // Une photo se montre telle qu'enregistrée ; toute autre page se dessine.
+    return pagesJpegDuPdf(contenu)[0] ?? dessinerUnePage(contenu, 1);
   }
   return null;
 }
@@ -72,6 +76,7 @@ export function ApercuDePiece({
   className,
   taille = "miniature",
   ton,
+  repli,
 }: {
   pieceId: string;
   className?: string;
@@ -79,6 +84,8 @@ export function ApercuDePiece({
   taille?: "miniature" | "page";
   /** Le point d'état ; absent, pas de point. */
   ton?: TonDeLaPiece;
+  /** Ce qui remplace l'aperçu quand il n'y a pas d'image ; absent, la feuille esquissée reste. */
+  repli?: Repli;
 }) {
   return (
     <ApercuDImage
@@ -88,9 +95,13 @@ export function ApercuDePiece({
       reprendre={(n, erreur) => passagere(erreur) && n < REPRISES}
       className={className}
       ton={ton}
+      repli={repli}
     />
   );
 }
+
+/** La lecture a échoué, ou n'a rendu aucune image (`isError` faux). */
+type Repli = (lecture: LectureSuivie) => ReactNode;
 
 /**
  * Le cadre de tout aperçu : lu à l'approche de l'écran, gardé en cache, la feuille esquissée
@@ -103,6 +114,7 @@ export function ApercuDImage({
   reprendre = false,
   className,
   ton,
+  repli,
 }: {
   /** La clé du cache : une image ne change pas pour une même clé. */
   cle: readonly unknown[];
@@ -111,6 +123,7 @@ export function ApercuDImage({
   reprendre?: boolean | ((essais: number, erreur: unknown) => boolean);
   className?: string | undefined;
   ton?: TonDeLaPiece | undefined;
+  repli?: Repli | undefined;
 }) {
   const cadre = useRef<HTMLSpanElement | null>(null);
   const [proche, setProche] = useState(false);
@@ -157,6 +170,7 @@ export function ApercuDImage({
     };
   }, [image.data]);
 
+  if (repli && (image.isError || image.data === null)) return <>{repli(image)}</>;
   return (
     <span ref={cadre} className={["apercu", className].filter(Boolean).join(" ")} aria-hidden>
       {url ? (
