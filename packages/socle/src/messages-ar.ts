@@ -378,6 +378,7 @@ export const ar: Dict = {
   "pme.lire.pdfTropLourd": "ملف PDF هذا أثقل من أن يُقرأ. أرسل صورة للوثيقة، أو ملف PDF أبسط.",
   "pme.lire.pdfIllisible":
     "لا يُفتح ملف PDF هذا: إنه تالف أو محمي بكلمة مرور. أودِع نسخة بلا كلمة مرور، أو ملف PDF الأصلي.",
+  "pme.lire.fichierAbsent": "لم أستلم ملف هذه الوثيقة. أعد التقاط الصورة، أو أودع الملف الأصلي.",
   "pme.lire.inattendue":
     "قطع خطأ من جهتنا القراءة: الوثيقة ليست السبب. أعد تشغيل القراءة؛ وإن فشلت مرة أخرى فأبلغ عنها وسنتحقق منها.",
   "pme.piece.introuvable": "هذه الوثيقة ليست، أو لم تعد، ضمن وثائقك.",
@@ -462,6 +463,7 @@ export const ar: Dict = {
   "pme.lecture.court.pageMuette": "لا كلمة في الصفحة",
   "pme.lecture.court.pdfTropLourd": "PDF ثقيل جدًا",
   "pme.lecture.court.pdfIllisible": "PDF تالف أو محمي",
+  "pme.lecture.court.fichierAbsent": "الملف لم يصل",
   "pme.lecture.court.inattendue": "خطأ من جهتنا",
   "pme.lecture.court.echec": "لم تكتمل القراءة",
   "pme.lecture.court.attente": "القارئ مشغول · سأعيد المحاولة بنفسي",

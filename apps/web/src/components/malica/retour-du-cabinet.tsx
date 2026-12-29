@@ -69,12 +69,15 @@ export function CarteDuRetour({
 }: {
   pieceId: string;
   retour: RetourDuCabinet;
-  /** Le geste du motif, branché par la fiche sur l'action qui existe déjà. */
-  onGeste: () => void;
+  /**
+   * Le geste du motif, branché par la fiche sur l'action qui existe déjà. `null` : l'écran ne
+   * l'offre pas (une pièce pas encore lue n'a ni onglet ni champ où le faire).
+   */
+  onGeste: (() => void) | null;
   /** Le scanner, ouvert pour REMPLACER cette pièce. */
   onReprendreLaPhoto: () => void;
-  /** Montrer ce qui a été fait — la chaîne de la pièce. */
-  onVoirLeFait: () => void;
+  /** Montrer ce qui a été fait — la chaîne de la pièce ; `null` : l'écran ne la porte pas. */
+  onVoirLeFait: (() => void) | null;
   /** `null` : ce n'est pas à cette personne de renvoyer. */
   renvoyer: Geste | null;
   /** `null` : garder n'est pas son geste (le siège, le retour du propriétaire). */
@@ -96,7 +99,12 @@ export function CarteDuRetour({
   const faitLibelle = FAIT_DU_GESTE[retour.geste];
   const corrigee = estCorrigee(retour.geste, retour.fait);
   const montrerLeFait = corrigee && faitLibelle != null;
-  const permises: Partial<Record<SortieDuRetour, Geste | null>> = { renvoyer, garder, supprimer };
+  const permises: Partial<Record<SortieDuRetour, Geste | (() => void) | null>> = {
+    geste: onGeste,
+    renvoyer,
+    garder,
+    supprimer,
+  };
   const sorties = sortiesDuRetour(retour.geste, retour.fait).filter(
     (s) => !(s in permises) || permises[s] != null,
   );
@@ -105,7 +113,7 @@ export function CarteDuRetour({
 
   const bouton: Record<SortieDuRetour, { libelle: string; action: () => void; enCours?: boolean }> =
     {
-      geste: { libelle: t(LIBELLE_DU_GESTE[retour.geste]), action: onGeste },
+      geste: { libelle: t(LIBELLE_DU_GESTE[retour.geste]), action: onGeste ?? sansGeste.action },
       renvoyer: { libelle: t("pme.retour.renvoyer"), ...(renvoyer ?? sansGeste) },
       reprendre_photo: {
         libelle: t("pme.retour.geste.reprendre_photo"),
@@ -148,9 +156,11 @@ export function CarteDuRetour({
             <b>{t(faitLibelle)}</b>
             <span>{t("pme.retour.fait.sous")}</span>
           </span>
-          <button type="button" onClick={onVoirLeFait}>
-            {t("pme.retour.voir")}
-          </button>
+          {onVoirLeFait ? (
+            <button type="button" onClick={onVoirLeFait}>
+              {t("pme.retour.voir")}
+            </button>
+          ) : null}
         </div>
       ) : null}
 
