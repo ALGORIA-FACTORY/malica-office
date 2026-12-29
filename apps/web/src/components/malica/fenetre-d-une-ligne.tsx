@@ -20,11 +20,7 @@ import {
 import { FacturesACocher } from "@/components/malica/factures-a-cocher";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
-import {
-  ceQueLaLigneRegle,
-  LignesDeLEcriture,
-  ReglementsDeLaLigne,
-} from "@/components/malica/reglements-de-la-ligne";
+import { LignesDeLEcriture, ReglementsDeLaLigne } from "@/components/malica/reglements-de-la-ligne";
 import { EtatDuLivre } from "@/components/malica/page-de-livre";
 import { useI18n } from "@/i18n";
 import { dateEnChiffres, montant, sansSigne } from "@/lib/lisible";
@@ -33,6 +29,7 @@ import {
   type ChoixDansSaFamille,
   type LigneARapprocher,
 } from "@/lib/releve-a-rapprocher";
+import { ceQueLaLigneRegle } from "@/lib/reglements-de-la-ligne";
 import { office } from "@/verticals/malica-office/composition";
 import { sensDeLaLigne } from "@malica/socle/engines/banque/ecriture-de-ligne";
 import {

@@ -19,7 +19,6 @@ import { EnteteDesLivres } from "@/components/malica/entete-des-livres";
 import { FenetreDUneLigne, type ContexteDuReleve } from "@/components/malica/fenetre-d-une-ligne";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
 import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
-import { ceQueLaLigneRegle } from "@/components/malica/reglements-de-la-ligne";
 import { MalicaNote } from "@/components/malica/office-ui";
 import { RelevesLusDuDossier } from "@/components/malica/releves-lus-du-dossier";
 import {
@@ -35,6 +34,7 @@ import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { jourEtMois, montant, sansSigne } from "@/lib/lisible";
 import { ecrituresALaMain, pairesProposees } from "@/lib/paires-proposees";
+import { ceQueLaLigneRegle } from "@/lib/reglements-de-la-ligne";
 import { choixParCode, lignesARapprocher, type LigneARapprocher } from "@/lib/releve-a-rapprocher";
 import { lignesReglees, validerLaReponse } from "@/lib/valider-une-ligne";
 import { office } from "@/verticals/malica-office/composition";

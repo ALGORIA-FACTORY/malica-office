@@ -14,8 +14,9 @@ import {
 } from "@/components/malica/retenue-du-reglement";
 import { useI18n } from "@/i18n";
 import { direUnRefus, texteDeLErreur } from "@/lib/erreur-lisible";
-import { dateEnChiffres, montant } from "@/lib/lisible";
+import { montant } from "@/lib/lisible";
 import {
+  nomDeLaFacture,
   qualifierLaFacture,
   reglementsAQualifier,
   repartirAvecRetenues,
@@ -29,20 +30,6 @@ import {
 } from "@malica/socle/engines/banque/reglement-de-ligne";
 import type { QualificationDeRetenue } from "@malica/socle/use-cases/retenue-au-reglement";
 import { estNul } from "@malica/socle/somme-decimale";
-
-/** Une facture, comme on la nomme : son numéro et son tiers, sinon sa date. */
-export const nomDeLaFacture = (f: FactureOuverte, locale: string): string =>
-  [f.reference, f.tiers].filter(Boolean).join(" · ") || dateEnChiffres(f.date, locale);
-
-/** Ce que la ligne fait d'elle : régler une facture, ou rembourser un avoir. */
-export const ceQueLaLigneRegle = (
-  f: FactureOuverte,
-  locale: string,
-  t: ReturnType<typeof useI18n>["t"],
-): string =>
-  f.avoir
-    ? t("cab.banque.reglement.rembourse", { avoir: nomDeLaFacture(f, locale) })
-    : t("cab.banque.reglement.propose", { facture: nomDeLaFacture(f, locale) });
 
 /** Les lignes d'une écriture : compte, libellé, sens, montant. */
 export function LignesDeLEcriture({
