@@ -33,6 +33,7 @@ const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
 interface Note {
   id: string;
   totalHt: string;
+  totalTtc: string;
   numero: string | null;
   emiseLe: string;
   cabinet: { legalId: string | null };
@@ -40,6 +41,12 @@ interface Note {
   clientName: string;
   client: { name: string; legalId: string | null };
   lignes: Array<{ libelle: string }>;
+}
+
+interface Synthese {
+  nbFactures: number;
+  encaisse: string;
+  tauxEncaissement: string | null;
 }
 
 /** Le matricule (fictif) d'une organisation du décor, posé ou retiré sans porte. */
@@ -256,6 +263,44 @@ describe("la note d'honoraires dit ce qu'on lui confie", { skip: !pool }, () => 
       await identifier(db, m.cabinet, "0000002/B/A/M/000");
       await enPersonne(db, m.expert);
       assert.equal(await refusDuGeste(db, () => rpc(db, "honoraires", "emettre", [id])), null);
+    });
+  });
+
+  it("le taux d'encaissement d'un mois ne dépasse pas ce qui a été facturé", async () => {
+    await chezLExpert(async (db, m) => {
+      const ancienne = await emettre(db, brouillonDEssai(m));
+      // Une note du mois passé : la porte d'émission date du jour, la base seule peut l'antidater
+      // (par la transition que ses propres portes emploient sur une note figée).
+      await db.query("reset role");
+      await db.query("select set_config('malica.honoraires_transition', $1, true)", [ancienne.id]);
+      await db.query(
+        `update collab.factures_honoraires
+            set emise_le = (emise_le - interval '1 month')::date where id = $1`,
+        [ancienne.id],
+      );
+      await db.query("select set_config('malica.honoraires_transition', '', true)");
+      await enPersonne(db, m.expert);
+
+      const { emiseLe } = await emettre(db, brouillonAux(m, [FORFAIT]));
+      await rpc(db, "honoraires", "encaisser", [
+        {
+          factureId: ancienne.id,
+          montant: ancienne.totalTtc,
+          encaisseLe: emiseLe,
+          moyen: "virement",
+          reference: null,
+        },
+      ]);
+      const synthese = await rpc<Synthese>(db, "honoraires", "synthese", [
+        m.cabinet,
+        emiseLe.slice(0, 7),
+      ]);
+      // L'argent reçu ce mois-ci reste entier ; c'est le rapport au facturé du mois qui se tient.
+      assert.equal(synthese.encaisse, ancienne.totalTtc);
+      assert.ok(
+        synthese.tauxEncaissement === null || Number(synthese.tauxEncaissement) <= 1,
+        `taux d'encaissement rendu : ${synthese.tauxEncaissement}`,
+      );
     });
   });
 });
