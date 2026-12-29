@@ -8,10 +8,12 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { Bell } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
+import { useHorlogeDuCabinet } from "@/hooks/use-horloge-du-cabinet";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { useNotificationsDuCabinet } from "@/hooks/use-notifications-du-cabinet";
 import { useI18n } from "@/i18n";
-import { compteDuBadge } from "@/lib/lisible";
+import { compteDuBadge, jourEtMois } from "@/lib/lisible";
 import {
   ATTEND_LE_CABINET,
   ailleursDeLaNotification,
@@ -63,8 +65,14 @@ export function ClocheDuCabinet({
       : t("cab.top.notifications");
   const nomDuClient = (n: Notification) =>
     clients.find((c) => c.tenantId === n.tenantId)?.name ?? texteDuPayload(n, "client") ?? "—";
-  const heure = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+  const horloge = useHorlogeDuCabinet(cabinetId);
+  /** L'heure d'un avis du jour ; son jour devant, dès qu'il n'est pas d'aujourd'hui. */
+  const quand = (iso: string) => {
+    const instant = new Date(iso);
+    const jour = horloge.jour(instant);
+    const heure = horloge.heure(instant);
+    return jour === horloge.jour(new Date()) ? heure : `${jourEtMois(jour, locale)} · ${heure}`;
+  };
 
   const ouvrir = (n: Notification) => {
     if (!n.readAt) marquer.mutate([n.id]);
@@ -104,7 +112,16 @@ export function ClocheDuCabinet({
           className="cb-cloche-fenetre"
         >
           <p className="px-3 pb-1 pt-2 text-[15px] font-medium">{t("cab.top.notifications")}</p>
-          {liste.length === 0 ? (
+          <LectureEnEchec
+            lectures={[notifications]}
+            ou="components/malica/cloche-du-cabinet"
+            surface="comptabilite"
+          />
+          {notifications.isLoading ? (
+            <p role="status" className="px-3 py-3 text-[13px] text-muted-foreground">
+              {t("common.loading")}
+            </p>
+          ) : notifications.data === undefined ? null : liste.length === 0 ? (
             <p className="px-3 py-3 text-[13px] text-muted-foreground">{t("cab.notif.vide")}</p>
           ) : (
             <ul className="flex flex-col">
@@ -125,7 +142,7 @@ export function ClocheDuCabinet({
                     <span className="min-w-0 flex-1">
                       <span className="block text-[13.5px]">{t(phraseDeLaNotification(n))}</span>
                       <span className="block text-[12px] text-muted-foreground">
-                        {nomDuClient(n)} · <span className="num">{heure(n.createdAt)}</span>
+                        {nomDuClient(n)} · <span className="num">{quand(n.createdAt)}</span>
                       </span>
                     </span>
                   </button>
