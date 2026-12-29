@@ -1175,6 +1175,7 @@ function OngletAcces({
 function OngletFactures({ client }: { client: ClientSummary }) {
   const { t, locale } = useI18n();
   const { org } = useCabinet();
+  const droits = useMonAcces(org.id).data?.droits ?? [];
   const factures = useQuery({
     queryKey: ["cab-hono-factures-client", org.id, client.tenantId],
     queryFn: () => office().honoraires.factures(org.id, { clientTenantId: client.tenantId }),
@@ -1226,13 +1227,15 @@ function OngletFactures({ client }: { client: ClientSummary }) {
         </ul>
       )}
       {/* Le prototype : une facture se fait dans Honoraires, où le mandat la prépare. */}
-      <Link
-        to="/cabinet/honoraires"
-        search={{ vue: "facturation" }}
-        className="cb-bouton mt-3 inline-flex"
-      >
-        {t("cab.hono.nouvelle")}
-      </Link>
+      {droits.includes("honoraires.facturer") ? (
+        <Link
+          to="/cabinet/honoraires"
+          search={{ vue: "facturation" }}
+          className="cb-bouton mt-3 inline-flex"
+        >
+          {t("cab.hono.nouvelle")}
+        </Link>
+      ) : null}
     </div>
   );
 }
