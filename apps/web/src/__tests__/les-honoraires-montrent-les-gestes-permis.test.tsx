@@ -124,6 +124,37 @@ describe("une note d'honoraires", () => {
     expect(screen.getByRole("button", { name: fr["cab.hono.facture.pdf"] })).toBeTruthy();
   });
 
+  it.each<[Droit[], boolean]>([
+    [[], false],
+    [["honoraires.facturer"], false],
+    [["honoraires.encaisser"], true],
+  ])("l'argent à rendre et le certificat, avec le droit %j : %j", async (droits, permis) => {
+    serveur.repond({
+      "honoraires.facture": {
+        ...NOTE,
+        statut: "annulee",
+        annuleeLe: "2026-12-04",
+        encaisse: "100.000",
+        aRendre: "100.000",
+        encaissements: [
+          {
+            id: "e1",
+            montant: "100.000",
+            encaisseLe: "2026-12-03",
+            moyen: "virement",
+            reference: null,
+            retenues: [{ famille: "source", taux: "0.0300", montant: "3.000" }],
+            certificat: null,
+          },
+        ],
+      } as unknown as FactureHonorairesDossier,
+    });
+    avecLesDroits(...droits);
+    await ouvrir();
+    for (const cle of ["cab.hono.rendre", "cab.hono.certificat.enregistrer"] as const)
+      expect(screen.queryAllByRole("button", { name: fr[cle] }).length > 0, cle).toBe(permis);
+  });
+
   it("en brouillon, se prépare avec le droit de facturer", async () => {
     serveur.repond({ "honoraires.facture": BROUILLON });
     avecLesDroits("honoraires.facturer");

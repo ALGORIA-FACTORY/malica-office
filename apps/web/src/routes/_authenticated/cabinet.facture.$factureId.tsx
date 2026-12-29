@@ -431,7 +431,7 @@ function CabinetFacture() {
                 {t("cab.hono.facture.encaisser")}
               </button>
             ) : null}
-            {aRendre ? (
+            {aRendre && droits.includes("honoraires.encaisser") ? (
               <button
                 type="button"
                 onClick={() => setEncaisser((v) => !v)}
@@ -745,6 +745,7 @@ function CabinetFacture() {
                       somme={somme}
                       dateLongue={dateLongue}
                       today={today}
+                      peutEnregistrer={droits.includes("honoraires.encaisser")}
                       onFait={rafraichir}
                       onErreur={surErreur}
                     />
@@ -980,6 +981,7 @@ function RetenuesDeLEncaissement({
   somme,
   dateLongue,
   today,
+  peutEnregistrer,
   onFait,
   onErreur,
 }: {
@@ -987,6 +989,8 @@ function RetenuesDeLEncaissement({
   somme: (valeur: string) => string;
   dateLongue: (iso: string) => string;
   today: string;
+  /** Le certificat s'inscrit avec le droit d'encaisser ; sans lui, il se lit. */
+  peutEnregistrer: boolean;
   onFait: () => void;
   onErreur: (e: unknown) => void;
 }) {
@@ -1027,7 +1031,7 @@ function RetenuesDeLEncaissement({
             date: dateLongue(certificat.le),
           })}
         </p>
-      ) : (
+      ) : peutEnregistrer ? (
         <button
           type="button"
           aria-expanded={ouvert}
@@ -1036,7 +1040,7 @@ function RetenuesDeLEncaissement({
         >
           {t("cab.hono.certificat.enregistrer")}
         </button>
-      )}
+      ) : null}
       {ouvert && !certificat ? (
         <form
           onSubmit={(e) => {
