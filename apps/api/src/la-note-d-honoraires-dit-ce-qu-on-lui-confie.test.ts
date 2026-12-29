@@ -12,6 +12,7 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
 
+import { sommeDecimale } from "@malica/socle/somme-decimale";
 import pg from "pg";
 
 import {
@@ -29,6 +30,8 @@ const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
 
 interface Note {
   id: string;
+  totalHt: string;
+  lignes: Array<{ libelle: string }>;
 }
 
 /** Le matricule (fictif) d'une organisation du décor, posé ou retiré sans porte. */
@@ -129,6 +132,36 @@ describe("la note d'honoraires dit ce qu'on lui confie", { skip: !pool }, () => 
       }
       const mandats = await rpc<unknown[]>(db, "honoraires", "mandats", [m.cabinet]);
       assert.equal(mandats.length, 1);
+    });
+  });
+
+  it("une ligne chiffrée sans intitulé ne disparaît pas sans le dire", async () => {
+    await chezLExpert(async (db, m) => {
+      const saine = await rpc<{ id: string }>(db, "honoraires", "creerBrouillon", [
+        brouillonAux(m, [FORFAIT]),
+      ]);
+      const lignes = [FORFAIT, { ...FORFAIT, libelle: "  ", prixUnitaire: "500" }];
+      const totalAttendu = sommeDecimale(lignes.map((l) => l.prixUnitaire));
+      for (const [methode, saisie] of [
+        ["creerBrouillon", brouillonAux(m, lignes)],
+        ["modifierBrouillon", { ...brouillonAux(m, lignes), id: saine.id }],
+      ] as const) {
+        let id = "";
+        const refus = await refusDuGeste(db, async () => {
+          ({ id } = await rpc<{ id: string }>(db, "honoraires", methode, [saisie]));
+        });
+        // Refusée, elle se dit ; acceptée, elle compte dans le total. Jamais ni l'un ni l'autre.
+        if (refus !== null) {
+          assert.match(refus, /^refus\./, methode);
+          continue;
+        }
+        const note = await rpc<Note>(db, "honoraires", "facture", [id]);
+        assert.equal(
+          sommeDecimale([note.totalHt, `-${totalAttendu}`]),
+          sommeDecimale(["0"]),
+          `${methode} : ${note.lignes.length} ligne(s) gardée(s) sur ${lignes.length}, total HT ${note.totalHt}`,
+        );
+      }
     });
   });
 });
