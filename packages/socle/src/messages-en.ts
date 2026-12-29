@@ -3930,6 +3930,8 @@ export const en: Dict = {
     "A tax code does not exist in the reference data at this date: pick a rate from the reference data, or leave the line without tax.",
   "refus.ecriture.saisie":
     "The entry is incomplete: each line needs an account, a label, a debit and a credit, and the entry a date and a journal. Complete it, then try again.",
+  "refus.proposition.absente":
+    "No entry can be proposed for this document. Open it: the reason is written there.",
   "refus.proposition.changee":
     "The proposal changed since you opened it (new reading or a correction by the client). Review it again, then validate.",
   "refus.ecriture.journal": "Choose the entry’s journal.",

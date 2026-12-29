@@ -37,6 +37,7 @@ import {
 } from "../paiement/prestataires.ts";
 import { adresseDeNotification } from "../paiement/notification-flouci.ts";
 import { inviterUnMembre } from "./envoi-d-invitation.ts";
+import { refusMetier } from "./refus-metier.ts";
 import { idsDeSocietes } from "./societes.ts";
 
 /** Un paiement en ligne, tel que `facturation.paiements_en_ligne_v` le rend. */
@@ -1208,8 +1209,8 @@ export const facturation = {
   /** Le simulateur du staging : « payer » ou « refuser », sans carte. */
   async simulerPaiement(db: Requete, paiementId: string, decision: "paye" | "refuse") {
     const env = await prestataireOuvert(db);
-    if (!env || !env.prestataire.simule) throw new Error("paiement.simulateur_ferme");
-    if (decision !== "paye" && decision !== "refuse") throw new Error("paiement.decision_inconnue");
+    if (!env || !env.prestataire.simule) throw refusMetier("refus.paiement.simulateur_ferme");
+    if (decision !== "paye" && decision !== "refuse") throw refusMetier("refus.saisie.mal_formee");
     await verrouiller(db, paiementId);
     const p = await lirePaiement(db, paiementId);
     return inscrire(db, paiementId, decision, env.prestataire, p.reference, null);

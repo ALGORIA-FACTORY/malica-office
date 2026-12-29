@@ -80,7 +80,12 @@ interface ErreurPostgres {
   constraint?: string;
   table?: string;
   column?: string;
+  /** La fonction du moteur qui a levé l'erreur ; absente quand c'est l'API qui refuse. */
+  routine?: string;
 }
+
+/** Un `raise` de nos fonctions passe toujours par là. */
+const ROUTINE_D_UN_RAISE = "exec_stmt_raise";
 
 /**
  * Les refus que PostgreSQL rédige lui-même — et que nous réécrivons.
@@ -146,7 +151,9 @@ export function refusLisible(erreur: unknown): string | null {
   const e = erreur as ErreurPostgres;
 
   if (erreur instanceof Error && SAISIES_HORS_FORME.has(erreur.message)) return REFUS_DE_SAISIE;
-  if (!e.code) return null;
+  // Un dépôt qui lève une clé sans SQLSTATE refuse aussi : la clé est écrite pour l'écran.
+  if (!e.code)
+    return erreur instanceof Error && estUnRefusParCle(erreur.message) ? erreur.message : null;
 
   // Traduit avant tout filtre : on ne répète jamais la phrase du moteur, donc
   // les champs qu'il a peuplés ne menacent rien ici.
@@ -202,6 +209,10 @@ export function refusLisible(erreur: unknown): string | null {
     if (e.code === "23514") return "refus.moteur.une_valeur_non_admise";
     return null;
   }
+
+  // Le moteur a buté sur la forme d'une valeur (un texte là où il attendait une liste) : ce n'est
+  // pas une règle à nous, c'est une saisie hors forme.
+  if (e.code === "22023" && e.routine && e.routine !== ROUTINE_D_UN_RAISE) return REFUS_DE_SAISIE;
 
   const message = e.message?.trim();
   if (!message) return null;

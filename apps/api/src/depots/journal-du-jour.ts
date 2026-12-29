@@ -503,7 +503,7 @@ function estFormat(v: string): v is FormatDuJournal {
 
 /** Un jour s'écrit AAAA-MM-JJ : la base refuserait le reste, on le dit avant. */
 function verifierLeJour(jour: string): void {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(jour)) throw new RefusExport("le jour s'écrit AAAA-MM-JJ");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(jour)) throw new RefusExport("refus.moteur.date_illisible");
 }
 
 export const journalDuJour = {
