@@ -151,7 +151,8 @@ function ChargesScreen() {
   const periods = useMoisDeLExercice(period);
 
   const refs = useQuery({
-    queryKey: ["charges-refs", pme.packId],
+    // La langue entre dans la clé : les noms des familles sont traduits.
+    queryKey: ["charges-refs", pme.packId, locale],
     enabled: !!pme.packId,
     queryFn: async () => {
       const packId = pme.packId!;
