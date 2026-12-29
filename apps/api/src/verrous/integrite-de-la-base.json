@@ -99,7 +99,8 @@
     "public.organisation_corriger_matricule": "Lève v_refus, que rend public.identifiant_verifier : la clé refus.identifiant.invalide et ses valeurs, comme public.organisation_definir (migration 20261231660900).",
     "public.organisation_definir": "Lève v_refus, que rend public.identifiant_verifier : la clé refus.identifiant.invalide et ses valeurs, comme public.create_organization (migration 20261227100000).",
     "public.acces_proposer": "Lève v_refus, que rend facturation.refus_d_attribution : la clé refus.abonnement.societe_inscrite_seule, refus.abonnement.sans_mandat_accepte ou refus.mandat.hors_cabinet, une seule définition du droit d'attribuer (migration 20261231500400).",
-    "public.acces_changer_offre": "Lève v_refus, que rend facturation.refus_d_attribution : la clé refus.abonnement.societe_inscrite_seule, refus.abonnement.sans_mandat_accepte ou refus.mandat.hors_cabinet, comme public.acces_proposer (migration 20261231500400)."
+    "public.acces_changer_offre": "Lève v_refus, que rend facturation.refus_d_attribution : la clé refus.abonnement.societe_inscrite_seule, refus.abonnement.sans_mandat_accepte ou refus.mandat.hors_cabinet, comme public.acces_proposer (migration 20261231500400).",
+    "public.honoraires_facture_emettre": "Lève la première clé refus.honoraires.* que app.honoraires_manques rend bloquante : l'écran montre les mêmes sur le brouillon, avant le geste (migration 20261231814100)."
   },
   "messages_bruts_du_code": {
     "apps/api/src/bibliotheque.ts :: fuseau horaire absent des préférences de la personne": "Chaque compte naît avec son fuseau : son absence est une panne de la base, pas un choix de la personne (R4, aucun fuseau supposé).",

@@ -3659,6 +3659,30 @@ export const fr = {
   "refus.honoraires.deja_emise": "Cette facture est déjà émise.",
   "refus.honoraires.sans_ligne": "Une facture sans ligne ne s’émet pas.",
   "refus.honoraires.total_positif": "Le total hors taxes doit être positif pour émettre.",
+  "refus.honoraires.ligne_sans_intitule": "Écrivez l’intitulé de la ligne {ligne}.",
+  "refus.honoraires.ligne_nombres":
+    "Ligne {ligne} : la quantité et le prix unitaire doivent être des nombres.",
+  "refus.honoraires.mandat_nombres":
+    "Le forfait et le taux horaire doivent être des nombres positifs.",
+  "refus.honoraires.matricule_emetteur":
+    "Ajoutez le matricule fiscal de votre comptabilité avant d’émettre.",
+  "refus.honoraires.matricule_client":
+    "Ajoutez le matricule fiscal du client, ou indiquez qu’il s’agit d’un particulier ou d’un client étranger.",
+  "refus.honoraires.identite_client": "Ajoutez le nom du client.",
+  "refus.honoraires.adresse_client": "Ajoutez l’adresse du client.",
+  "refus.honoraires.tva_non_assujetti":
+    "Votre fiche fiscale dit « non assujetti » : la note ne peut pas porter de TVA.",
+  "refus.honoraires.date_encaissement": "La date doit se situer entre le {du} et le {au}.",
+  "refus.honoraires.retenue_inconnue":
+    "Cette retenue ne s’applique pas à cette facture à la date du paiement.",
+  "refus.honoraires.assiette":
+    "L’assiette de la retenue doit être positive et ne pas dépasser {reste}.",
+  "refus.honoraires.retenue_trop_forte": "La retenue dépasse la somme réglée.",
+  "refus.honoraires.certificat_sans_objet": "Ce règlement n’attend pas de certificat.",
+  "refus.honoraires.certificat_incomplet":
+    "Indiquez la référence du certificat et sa date, au plus tard aujourd’hui.",
+  "refus.honoraires.trop_rendu":
+    "Le remboursement ({montant}) dépasse la somme à rendre ({reste}).",
   "refus.immo.rien_a_constater": "Aucun mouvement à constater.",
   "refus.immo.dotation_positive": "La dotation doit être positive.",
   "refus.immo.dotation_deja": "La dotation de cet exercice est déjà constatée.",
@@ -4937,6 +4961,56 @@ export const fr = {
   "cab.journal.honoraires.facture_emise": "Facture d’honoraires émise",
   "cab.journal.honoraires.encaissement": "Encaissement enregistré",
   "cab.journal.honoraires.avoir": "Avoir émis",
+  "cab.hono.emettre.lede":
+    "La facture de {client} ({total}) prend son numéro. Elle ne se modifie plus : une erreur se corrige ensuite par un avoir.",
+  "cab.hono.supprimer.lede":
+    "Le brouillon de {client} est supprimé avec ses lignes. Il ne se récupère pas.",
+  "cab.hono.quitter.titre": "Quitter sans enregistrer",
+  "cab.hono.quitter.lede":
+    "Votre saisie n’est pas enregistrée. Si vous quittez cette page, elle est perdue.",
+  "cab.hono.quitter.rester": "Continuer la saisie",
+  "cab.hono.avoir.recu": "Le client a déjà payé {montant} : cette somme sera à lui rendre.",
+  "cab.hono.avoir.origine": "Annule la note d’honoraires n° {numero} du {date}",
+  "cab.hono.recu": "Reçu du client",
+  "cab.hono.aRendre": "À rendre",
+  "cab.hono.rendre": "Enregistrer un remboursement",
+  "cab.hono.rendre.titre": "Rembourser — à rendre {reste}",
+  "cab.hono.rendre.note": "Un remboursement s’ajoute, il ne se corrige pas.",
+  "cab.hono.remboursements": "Sommes rendues au client",
+  "cab.hono.client.statut": "Le client est",
+  "cab.hono.client.statut.professionnel": "Une entreprise ou un professionnel",
+  "cab.hono.client.statut.public": "Un organisme public",
+  "cab.hono.client.statut.particulier": "Un particulier",
+  "cab.hono.client.statut.non_etabli": "Un client étranger",
+  "cab.hono.verif.adresse.manque": "L’adresse de votre comptabilité manque sur la note.",
+  "cab.hono.verif.lettre.cabinet":
+    "Vérifiez le matricule fiscal de votre comptabilité : sa lettre ne correspond pas à ses chiffres.",
+  "cab.hono.verif.lettre.client":
+    "Vérifiez le matricule fiscal du client : sa lettre ne correspond pas à ses chiffres.",
+  "cab.hono.exportation": "Services à l’exportation",
+  "cab.hono.retenue": "Le client a retenu l’impôt",
+  "cab.hono.retenue.lede": "Le montant ci-dessus compte aussi ce que le client a retenu.",
+  "cab.hono.retenue.source": "Retenue à la source",
+  "cab.hono.retenue.tva": "Retenue de TVA",
+  "cab.hono.retenue.assiette": "Assiette",
+  "cab.hono.retenue.retenu": "Retenu par le client",
+  "cab.hono.retenue.argent": "Argent reçu",
+  "cab.hono.certificat.reference": "Référence du certificat",
+  "cab.hono.certificat.date": "Date du certificat",
+  "cab.hono.certificat.attendu": "certificat à recevoir",
+  "cab.hono.certificat.recu": "Certificat {reference} du {date}",
+  "cab.hono.certificat.enregistrer": "Enregistrer le certificat",
+  "cab.hono.kpi.avoirs": "{count} avoirs",
+  "cab.hono.kpi.avoirs#one": "{count} avoir",
+  "cab.hono.kpi.avoirs#other": "{count} avoirs",
+  "cab.hono.kpi.retenu": "retenu par les clients : {montant}",
+  "cab.hono.taux.annulees": "Aucune facture de {mois} n’est en vigueur : elles sont annulées.",
+  "cab.hono.aRendre.mois": "À rendre sur {count} factures annulées : {montant}.",
+  "cab.hono.aRendre.mois#one": "À rendre sur {count} facture annulée : {montant}.",
+  "cab.hono.aRendre.mois#other": "À rendre sur {count} factures annulées : {montant}.",
+  "cab.journal.honoraires.client_qualifie": "Statut fiscal du client indiqué",
+  "cab.journal.honoraires.certificat_recu": "Certificat de retenue enregistré",
+  "cab.journal.honoraires.remboursement": "Remboursement enregistré",
   "cab.dos.kicker": "Synthèse au {date}",
   "cab.dos.sous": "Exercice au {cloture} · mandat depuis {depuis} · pack {pack}",
   "cab.dos.sous.sansCloture":

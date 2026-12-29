@@ -259,6 +259,7 @@
   ],
   "honoraires": [
     "avoir",
+    "calculerReglement",
     "cloreMandat",
     "creerBrouillon",
     "definirMandat",
@@ -270,6 +271,9 @@
     "mandats",
     "modifierBrouillon",
     "notesOuvertes",
+    "qualifierLeClient",
+    "recevoirCertificat",
+    "rendre",
     "supprimerBrouillon",
     "synthese"
   ],

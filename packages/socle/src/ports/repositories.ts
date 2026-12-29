@@ -5451,8 +5451,16 @@ export interface FactureHonoraires {
   droitsFixes: string;
   droitsLibelle: string | null;
   totalTtc: string;
-  /** La somme des encaissements, faite en base. */
+  /** La somme des encaissements, faite en base : de l'argent, jamais une retenue. */
   encaisse: string;
+  /** Ce que le client a retenu à la source en réglant. */
+  retenu: string;
+  /** Le total moins l'argent reçu et les retenues. */
+  reste: string;
+  /** L'argent reçu d'une note annulée, moins ce qui a été rendu. */
+  aRendre: string;
+  /** Une retenue est inscrite, son certificat n'est pas encore là. */
+  certificatAttendu: boolean;
   devise: string;
   emiseLe: string | null;
   /** Émission + délai du mandat, figée à l'émission. */
@@ -5479,6 +5487,34 @@ export interface EncaissementDuMois extends EncaissementHonoraires {
   clientName: string;
 }
 
+/** Un encaissement dans le dossier d'une note : avec ce que le client a retenu. */
+export interface EncaissementDeLaNote extends EncaissementHonoraires {
+  /** famille : ir (impôt) | tva */
+  retenues: Array<{ famille: string; taux: string; assiette: string; montant: string }>;
+  certificat: { reference: string; le: string } | null;
+}
+
+/** Le règlement d'une note avant de l'inscrire, calculé en base. */
+export interface ReglementHonoraires {
+  regle: string;
+  argent: string;
+  retenues: Array<{
+    code: string;
+    famille: string;
+    taux: string;
+    assiette: string;
+    montant: string;
+  }>;
+  /** Les retenues que ce client peut opérer au jour du paiement ; vide s'il n'en opère pas. */
+  possibles: Array<{
+    code: string;
+    famille: string;
+    taux: string;
+    libelle: string;
+    parDefaut: boolean;
+  }>;
+}
+
 /** Une mention que le pack exige sur une facture — lue, jamais écrite dans le code. */
 export interface MentionDuPack {
   code: string;
@@ -5488,8 +5524,14 @@ export interface MentionDuPack {
 }
 
 export interface FactureHonorairesDossier extends FactureHonoraires {
-  cabinet: { name: string; legalId: string | null };
-  client: { name: string; legalId: string | null };
+  /** Les deux parties : les fiches du jour pour un brouillon, celles que la note a figées ensuite. */
+  cabinet: { name: string; legalId: string | null; adresse: string | null };
+  /** statut : professionnel | public | particulier | non_etabli */
+  client: { name: string; legalId: string | null; adresse: string | null; statut: string };
+  /** La note que cet avoir annule. */
+  origine: { numero: string; emiseLe: string } | null;
+  /** Ce qui manque au brouillon : une clé du dictionnaire, et si l'émission s'y refuse. */
+  manques: Array<{ cle: string; bloque: boolean }>;
   mandat: {
     mode: string;
     frequence: string;
@@ -5499,7 +5541,15 @@ export interface FactureHonorairesDossier extends FactureHonoraires {
     tauxHoraire: string | null;
   } | null;
   lignes: LigneHonoraires[];
-  encaissements: EncaissementHonoraires[];
+  encaissements: EncaissementDeLaNote[];
+  /** L'argent rendu au client après un avoir. */
+  remboursements: Array<{
+    id: string;
+    montant: string;
+    renduLe: string;
+    moyen: string;
+    reference: string | null;
+  }>;
   mentions: MentionDuPack[];
 }
 
@@ -5509,14 +5559,21 @@ export interface SyntheseHonoraires {
   devise: string;
   factureHt: string;
   factureTtc: string;
+  /** Les notes émises, sans les avoirs. */
   nbFactures: number;
+  nbAvoirs: number;
   encaisse: string;
   nbEncaissements: number;
+  /** Ce que les clients ont retenu à la source dans le mois. */
+  retenu: string;
+  /** L'argent de notes annulées, pas encore rendu, et leur nombre. */
+  aRendre: string;
+  nbARendre: number;
   resteDu: string;
   nbOuvertes: number;
   enRetard: string;
   nbRetard: number;
-  /** Encaissé du mois sur facturé TTC du mois ; rien quand rien n'est facturé. */
+  /** Reçu dans le mois pour les notes du mois, sur leur total ; rien sans note en vigueur. */
   tauxEncaissement: string | null;
   nbBrouillons: number;
 }
@@ -5573,7 +5630,37 @@ export interface HonorairesRepository {
     encaisseLe: string;
     moyen: string;
     reference: string | null;
+    retenues?: Array<{ code: string; assiette: string }>;
+    certificat?: { reference: string; le: string } | null;
   }): Promise<{ id: string; encaisse: string; soldee: boolean }>;
+  /** Ce que le client peut retenir au jour du paiement, et l'argent qui reste à recevoir. */
+  calculerReglement(input: {
+    factureId: string;
+    encaisseLe: string;
+    regle: string | null;
+    retenues: Array<{ code: string; assiette: string | null }>;
+    locale: string;
+  }): Promise<ReglementHonoraires>;
+  /** Le certificat d'une retenue, arrivé après l'encaissement. */
+  recevoirCertificat(input: {
+    encaissementId: string;
+    reference: string;
+    le: string;
+  }): Promise<{ id: string }>;
+  /** L'argent rendu au client d'une note réglée puis annulée. */
+  rendre(input: {
+    factureId: string;
+    montant: string;
+    renduLe: string;
+    moyen: string;
+    reference: string | null;
+  }): Promise<{ id: string; aRendre: string }>;
+  /** Entreprise, organisme public, particulier ou client étranger : daté, en ajout seul. */
+  qualifierLeClient(input: {
+    cabinetTenantId: string;
+    clientTenantId: string;
+    statut: string;
+  }): Promise<{ id: string }>;
   /** Crée l'avoir négatif et annule la facture. */
   avoir(id: string): Promise<{ id: string; numero: string }>;
   synthese(cabinetTenantId: string, mois: string): Promise<SyntheseHonoraires>;
