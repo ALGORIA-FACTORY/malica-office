@@ -301,8 +301,10 @@ describe("une pièce ne s'inscrit qu'une fois", { skip: !BASE_CONFIGUREE }, () =
        on conflict (tenant_id, kind, period) do update set status = 'fait', fait_le = excluded.fait_le`,
       [pme, pack],
     );
-    const aujourdHui = (await admin.query<{ d: string }>(`select current_date::text as d`)).rows[0]!
-      .d;
+    // Le jour est celui du dossier, à Tunis : de 23 h à minuit UTC, celui du serveur a une date de retard.
+    const aujourdHui = (
+      await admin.query<{ d: string }>(`select public.jour_du_dossier($1)::text as d`, [pme])
+    ).rows[0]!.d;
     assert.equal(await retournee("2026-08-10"), aujourdHui);
   });
 
