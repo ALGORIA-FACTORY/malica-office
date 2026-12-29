@@ -9,11 +9,15 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 
+import { ar } from "@malica/socle/messages-ar";
+import { en } from "@malica/socle/messages-en";
+import { fr } from "@malica/socle/messages-fr";
 import pg from "pg";
 
 import { fermerLePool, sousIdentite } from "./db.ts";
 import { executerRpc } from "./rpc.ts";
 import { personnesDEssai } from "./personne-d-essai.ts";
+import { refusLisible } from "./refus.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const BASE_CONFIGUREE = Boolean(process.env["DATABASE_URL"] && ADMIN);
@@ -194,5 +198,32 @@ describe("l'espace privé a ses rayons", { skip: !BASE_CONFIGUREE }, () => {
       assert.equal(r.renommes, 0);
       assert.equal((await rayons(amel))[privee], "Vacances");
     });
+  });
+
+  /*
+   * Une saisie que le rangement ne prend pas est un refus, pas une panne : le client reçoit une clé
+   * que l'écran dit dans la langue de la personne, jamais « erreur interne » ni un code à lire.
+   */
+  describe("une saisie refusée se dit dans la langue de la personne", () => {
+    const LONG = "x".repeat(41);
+    const refusees: Array<[string, () => Promise<unknown>]> = [
+      ["un rayon vide", () => rpc(amel, "rangerPrive", privee, "   ", null)],
+      ["un rayon trop long", () => rpc(amel, "rangerPrive", privee, LONG, null)],
+      ["un nom trop long", () => rpc(amel, "rangerPrive", privee, "maison", "x".repeat(81))],
+      ["un nouveau mot vide", () => rpc(amel, "renommerRayon", tenant, "Vacances", "   ")],
+      ["un nouveau mot trop long", () => rpc(amel, "renommerRayon", tenant, "Vacances", LONG)],
+      ["un mot identique", () => rpc(amel, "renommerRayon", tenant, "Vacances", "Vacances")],
+    ];
+    for (const [cas, appel] of refusees)
+      it(cas, async () => {
+        await assert.rejects(appel(), (e: unknown) => {
+          const cle = refusLisible(e);
+          assert.ok(cle, `un refus lisible, pas une panne : ${String(e)}`);
+          for (const [langue, dico] of Object.entries({ fr, en, ar }))
+            assert.ok((dico as Record<string, string>)[cle], `${cle} se dit en ${langue}`);
+          assert.equal((e as { code?: string }).code, "22023");
+          return true;
+        });
+      });
   });
 });
