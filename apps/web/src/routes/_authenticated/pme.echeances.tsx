@@ -15,11 +15,12 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
 import { CalendrierDesEcheances } from "@/components/malica/calendrier-des-echeances";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { OrigineDEcheance } from "@/components/malica/origine-d-echeance";
 import { usePme } from "@/components/malica/pme-context";
 import { useI18n } from "@/i18n";
 import { regrouperParJour, tranchesDesEcheances } from "@/lib/echeances-par-jour";
-import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { jourLocal } from "@/lib/lisible";
 import { societesMontrees } from "@/lib/mes-societes";
 import { office } from "@/verticals/malica-office/composition";
 import { useRevenir } from "@/hooks/use-revenir";
@@ -181,7 +182,7 @@ function PmeEcheances() {
   const raison = plusieurs ? null : (derivation.data?.[0]?.raison ?? null);
 
   const rows = echeances.data ?? [];
-  const today = new Date().toISOString().slice(0, 10);
+  const today = jourLocal(new Date());
   /*
    * Une ligne par jour (le dirigeant, 22 novembre 2026 : « groupée par jour, je ne
    * veux pas la composition »). Le jour dit le nombre de déclarations, jamais leur liste.
@@ -192,7 +193,16 @@ function PmeEcheances() {
   const prochaine = parJour.find((j) => !j.faites && j.premiere.status === "a_venir") ?? null;
   const libelle = (j: (typeof parJour)[number]) =>
     j.seule ?? t("pme.home.ech.groupe", { count: j.n });
-  const echec = derivation.error ?? echeances.error ?? null;
+  /*
+   * Le calendrier se prépare, puis se lit : quand la préparation a échoué, la relire relit aussi
+   * les échéances, qui en dépendent.
+   */
+  const preparation = {
+    ...derivation,
+    refetch: () => derivation.refetch().then(() => echeances.refetch()),
+  };
+  /** Préparées et lues : sans cela, l'écran ne conclut ni « aucune » ni « la prochaine ». */
+  const completes = derivation.isSuccess && echeances.isSuccess;
 
   const jour = (iso: string) =>
     new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short", timeZone: "UTC" }).format(
@@ -215,7 +225,7 @@ function PmeEcheances() {
    * « Aucune échéance dérivée du pack pour l'instant » pendant le chargement, avant
    * « 1 échéance dépassée ». En échec, la carte d'erreur parle seule.
    */
-  const phrase = !echeances.isSuccess
+  const phrase = !completes
     ? null
     : rows.length === 0
       ? t("pme.echeances.voice.empty")
@@ -303,11 +313,7 @@ function PmeEcheances() {
           <span>{t("pme.echeances.source")}</span>
         </p>
 
-        {echec ? (
-          <div className="card" role="alert">
-            <p>{texteDeLErreur(echec, OU, t("common.error"))}</p>
-          </div>
-        ) : null}
+        <LectureEnEchec lectures={[preparation, echeances]} ou={OU} surface="societe" />
 
         {raison === "fiche.absente" || raison === "fiche.incomplete" ? (
           <div className="card">
@@ -356,11 +362,11 @@ function PmeEcheances() {
         ) : null}
 
         <div className="ec-liste">
-          {echeances.isPending && !echec ? (
+          {echeances.isPending ? (
             <p className="regle">
               <span>{t("common.loading")}</span>
             </p>
-          ) : rows.length === 0 ? (
+          ) : rows.length === 0 && !completes ? null : rows.length === 0 ? (
             <div className="card">
               <p>{t("pme.echeances.empty")}</p>
             </div>
@@ -389,7 +395,9 @@ function PmeEcheances() {
                             ? t("pme.echeances.sous.deposee")
                             : retard
                               ? t("pme.echeances.sous.retard", { count: Math.abs(reste) })
-                              : t("pme.echeances.sous.avenir", { count: reste })}
+                              : reste === 0
+                                ? t("pme.home.ech.aujourdhui")
+                                : t("pme.echeances.sous.avenir", { count: reste })}
                         </span>
                         <OrigineDEcheance echeance={j.premiere} />
                         {/* Toutes les sociétés : chaque jour dit la sienne. */}
