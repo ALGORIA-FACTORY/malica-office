@@ -164,7 +164,7 @@ Factures : PDF au gabarit ALGORIA en français, anglais et arabe ; courriel bran
 - Mise à jour en vol par Capgo (canaux `staging`, `pilote`, `production`, étiquette `web-v*`, `ota.yml` qui attend la CI verte). Les émulateurs de la CI ne s'inscrivent plus chez Capgo (`autoUpdate: false`, `statsUrl` vide quand `MALICA_COQUE_EMULATEUR=1`, PR #466). INCERTAIN : levée du blocage du plan Capgo (cycle du 4 décembre) ; vérifier dans la console Capgo avant toute mise à jour en vol.
 - La coque ne vend rien : ni prix, ni offre, ni recharge, ni paiement, ni acceptation d'abonnement (`packages/socle/src/commerce.ts`, 403 « indisponible dans l'application », garde CI `outils/coque-sans-commerce.mjs`). Conséquence : la coque n'affiche ni l'essai ni sa fin ; la base refuse déjà les pièces et les lectures d'un dossier fermé. Elle n'invite que sur une place incluse (`20261023120000`).
 - Les mises à jour en vol ne sont pas signées (constat de la revue du 02/12).
-- Version du code : celle de `package.json`, source unique du site et de la coque (0.2.175 au 30/12/2026).
+- Version du code : celle de `package.json`, source unique du site et de la coque (0.2.176 au 30/12/2026).
 
 ### 1.9 Langues
 
@@ -668,7 +668,7 @@ Chaque question donne son identifiant, la question précise, les options, une re
 - **DAP-MOB-01 — Mises à jour en vol bloquées (Capgo).** Le compte a dépassé son quota à cause des émulateurs de la CI. Le blocage dure jusqu'à la fin du cycle, le 4/12. Options : crédits, plan supérieur (39 $ par mois), ou demande au support de retirer les appareils d'émulateur. Recommandation : la demande au support d'abord ; à défaut, un build natif sur la piste interne, comme pour 0.2.129. INCERTAIN : l'état du compte au 02/12. Qui : CEO (budget). Échéance : avant le 5/12.
 - **DAP-MOB-02 — Version 0.2.134 (UX-27).** `package.json` porte 0.2.133 sur `main` et sur la branche. Le pilote affiche 0.2.133, et aucun commit ne passe à 0.2.134. Options : numéroter la livraison du 5/12 en 0.2.134 (ou plus), ou garder 0.2.133. Recommandation : monter la version dans `package.json` au moment de la fusion (règle « jamais réutilisé ») et déployer ce numéro sur le pilote avant la production. Qui : CEO. Échéance : avant le 5/12.
 - **DAP-MOB-03 — Nom du dépôt GitHub.** Le dépôt est `ALGORIA-FACTORY/malica-office`, mais la condition d'identité fédérée de `android.yml` n'accepte que `wbarouni/malica-office` (`.github/workflows/android.yml:18`). Options : aligner la condition côté Google Cloud, ou garder l'ancien nom. Recommandation : lire la condition Workload Identity sur Google Cloud et l'aligner sur `ALGORIA-FACTORY/malica-office`, sinon la publication Play peut échouer. Qui : CEO et exploitation. Échéance : avant la prochaine publication Android.
-- **DAP-MOB-04 — Push.** Tranché par le CEO le 29/12/2026 : livré pour Android dans la 0.2.175 (§ 1.7). Reste : la version Google Play et l'essai sur un vrai téléphone.
+- **DAP-MOB-04 — Push.** Tranché par le CEO le 29/12/2026 : livré pour Android dans la 0.2.175 (§ 1.7). Reçues sur un vrai téléphone le 30/12/2026 ; toucher une alerte ouvre sa pièce depuis la 0.2.176 (`notif.chemin_de_l_avis`). Reste : la version publique de Google Play.
 
 ### 5.9 Infrastructure et lancement
 

@@ -66,6 +66,7 @@ import { etiqueterLeDossier } from "@/lib/telemetrie";
 import { clePiecesLues } from "@/hooks/use-pieces-lues";
 import { attendUnGeste, seMontreIci } from "@/lib/libelle-de-notification";
 import { useMonCabinet } from "@/hooks/use-mon-cabinet";
+import { useSocieteDeLAdresse } from "@/hooks/use-societe-de-l-adresse";
 import { useCoteDuPlus } from "@/hooks/use-cote-du-plus";
 import { useDossiers } from "@/hooks/use-dossiers";
 import { lireLotDeCapture, suiteDuPassage } from "@/lib/lot-de-capture";
@@ -241,6 +242,9 @@ function PmeLayout() {
     writeActiveOrgId(id);
     qc.invalidateQueries();
   }
+
+  // Un avis touché ouvre sa pièce dans SA société.
+  useSocieteDeLAdresse(orgsQuery.isSuccess ? pmeOrgs.map((o) => o.id) : null, afficherSociete);
 
   const entitiesQuery = useQuery({
     queryKey: ["entities", org?.id],

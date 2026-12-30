@@ -18,17 +18,28 @@ import { sourceDe } from "../tri-des-notifications";
 
 describe("ce qu'une notification dit, et ce qu'elle demande", () => {
   it("la cloche compte ce qui attend un geste, pas tout le non lu", () => {
-    expect(attendUnGeste({ kind: "piece.retournee", readAt: null })).toBe(true);
-    expect(attendUnGeste({ kind: "piece.demande", readAt: null })).toBe(true);
-    expect(attendUnGeste({ kind: "piece.supprimee", readAt: null })).toBe(false);
-    expect(attendUnGeste({ kind: "piece.retournee", readAt: "2026-11-07T10:00:00Z" })).toBe(false);
+    expect(attendUnGeste({ kind: "piece.retournee", readAt: null, payload: {} })).toBe(true);
+    expect(attendUnGeste({ kind: "piece.supprimee", readAt: null, payload: {} })).toBe(false);
+    expect(
+      attendUnGeste({ kind: "piece.retournee", readAt: "2026-11-07T10:00:00Z", payload: {} }),
+    ).toBe(false);
+  });
+
+  it("une demande ne se compte que chez qui peut y répondre", () => {
+    const demande = (payload: unknown) =>
+      attendUnGeste({ kind: "piece.demande", readAt: null, payload });
+    // Du siège à son propriétaire : il répond.
+    expect(demande({ objet: "rappel", chez: "proprietaire" })).toBe(true);
+    // De la société à sa comptabilité : elle attend, elle n'a rien à faire.
+    expect(demande({ objet: "rappel" })).toBe(false);
+    expect(demande(null)).toBe(false);
   });
 
   it.each(["abonnement.a_payer", "abonnement.fermeture_proche", "abonnement.ferme"])(
     "%s attend un geste, payer : la cloche le compte tant qu'il n'est pas lu",
     (kind) => {
-      expect(attendUnGeste({ kind, readAt: null })).toBe(true);
-      expect(attendUnGeste({ kind, readAt: "2026-12-20T10:00:00Z" })).toBe(false);
+      expect(attendUnGeste({ kind, readAt: null, payload: {} })).toBe(true);
+      expect(attendUnGeste({ kind, readAt: "2026-12-20T10:00:00Z", payload: {} })).toBe(false);
     },
   );
 

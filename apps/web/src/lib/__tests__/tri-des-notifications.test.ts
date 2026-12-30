@@ -30,7 +30,7 @@ function alerte(kind: string, joursAvant: number, tenantId = "A", lue = false): 
 
 const boite = [
   ...Array.from({ length: 9 }, () => alerte("piece.retournee", 1)),
-  alerte("piece.demande", 2, "B"),
+  { ...alerte("piece.demande", 2, "B"), payload: { chez: "proprietaire" } },
   alerte("conseil.decide", 3),
   ...Array.from({ length: 5 }, () => alerte("piece.supprimee", 1, "A", true)),
   alerte("piece.retournee", 20, "B"),
