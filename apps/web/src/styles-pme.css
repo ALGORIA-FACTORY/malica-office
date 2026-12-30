@@ -2522,6 +2522,10 @@
 [data-surface="pme"] [data-ecran="alire"] .liste{border-radius:var(--r-xl);background:var(--d1);overflow:hidden}
 [data-surface="pme"] [data-ecran="alire"] .liste button{width:100%;min-height:76px;display:flex;align-items:center;gap:.875rem;padding:.625rem 1rem; border:0;border-bottom:1px solid var(--hr);background:none;color:var(--tx);font-family:inherit;text-align:start;cursor:pointer}
 [data-surface="pme"] [data-ecran="alire"] .liste button:last-child{border-bottom:0}
+/* Atteinte au clavier, une ligne s'arrête au-dessus de la barre du bas, jamais dessous. */
+[data-surface="pme"] [data-ecran="alire"] .liste button{scroll-margin-bottom:7rem}
+/* La liste rogne ce qui dépasse : l'anneau de la touche se trace à l'intérieur de la ligne. */
+[data-surface="pme"] [data-ecran="alire"] .liste button:focus-visible{outline-offset:-3px}
 [data-surface="pme"] [data-ecran="alire"] .case{flex:none;width:28px;height:28px;border-radius:8px;border:2px solid var(--dl);color:transparent;display:grid;place-items:center}
 [data-surface="pme"] [data-ecran="alire"] .case svg{width:16px;height:16px;stroke-width:3}
 [data-surface="pme"] [data-ecran="alire"] .on .case{border-color:transparent;background:var(--acc);color:var(--on-acc)}

@@ -133,6 +133,7 @@ export function LaConsigne<R>({
         onChange={(e) => setTexte(e.target.value)}
         rows={lignes}
         aria-label={t(messages["consigne"])}
+        dir="auto"
         className="w-full border border-border bg-background p-2 font-mono text-[12.5px] leading-[1.5]"
       />
       {etat.isSuccess && !assezLongue ? (

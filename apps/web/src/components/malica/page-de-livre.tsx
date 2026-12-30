@@ -55,14 +55,15 @@ export function ChoixDuDossier({
         type="button"
         aria-haspopup="menu"
         aria-expanded={ouvert}
-        aria-label={`${t("cab.echeances.dossier")} ${nom}`}
         onClick={() => setOuvert((o) => !o)}
         className="cb-choix-dossier-puce"
       >
         <span aria-hidden className="cb-initiales">
           {choisi ? initiales(nom) : <Users className="h-3.5 w-3.5" />}
         </span>
-        <span className="truncate">{nom}</span>
+        <span className="truncate">
+          <span className="sr-only">{t("cab.echeances.dossier")}</span> {nom}
+        </span>
         <ChevronDown className="h-3.5 w-3.5 flex-none" aria-hidden />
       </button>
       {ouvert ? (
