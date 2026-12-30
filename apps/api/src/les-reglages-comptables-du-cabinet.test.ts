@@ -240,7 +240,7 @@ describe("les réglages comptables du cabinet", { skip: !BASE_CONFIGUREE }, () =
     );
     assert.match(r.sujets.find((x) => x.code === "lecture")!.incertain ?? "", /passe de nuit/);
     // Appliqués depuis le 1er novembre 2026 : le compte de vente par nature,
-    // l'avoir lié à sa facture — mais pas l'avoir « libre », qui le dit ; et
+    // l'avoir lié à sa facture, ou saisi par la comptabilité ; et
     // depuis le 11 novembre 2026, le mois de TVA par l'exigibilité.
     for (const code of ["ventes.compte", "avoirs.traitement", "avoirs.ecriture", "mois_tva.date"])
       assert.equal(valeur(r, code)?.appliquee, true, code);
@@ -250,7 +250,6 @@ describe("les réglages comptables du cabinet", { skip: !BASE_CONFIGUREE }, () =
       valeur(r, "avoirs.traitement")!.options!.map((o) => [o.code, o.appliquee]),
       [
         ["lie_facture", true],
-        ["libre", false],
         ["refus_saisie_cabinet", true],
       ],
     );
