@@ -7035,6 +7035,7 @@ export const en: Dict = {
   "facture.pdf.reglee": "Paid on {date} by {moyen}.",
   "facture.pdf.reglee.ref": "Paid on {date} by {moyen}, ref. {reference}.",
   "facture.pdf.moyen.carte": "bank card",
+  "facture.pdf.moyen.portefeuille": "mobile wallet",
   "facture.pdf.moyen.compensation": "offset against a credit note",
   "facture.pdf.moyen.virement": "bank transfer",
   "facture.pdf.moyen.cheque": "cheque",
