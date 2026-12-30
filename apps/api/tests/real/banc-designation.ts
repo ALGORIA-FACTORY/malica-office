@@ -69,6 +69,7 @@ import {
   type PieceDuBanc,
   poserLesBornesDuBanc,
 } from "../../src/malica/lecture/banc-sans-ia.ts";
+import { jourDeLaPlateforme } from "../../src/horloge.ts";
 import { porteDEnvoi } from "../../src/malica/lecture/envoi-externe.ts";
 import { chaineDeBanc, type Fournisseur } from "../../src/malica/lecture/designation.ts";
 import { lireLesReglesDeLecture } from "../../src/malica/lecture/regles-de-lecture.ts";
@@ -652,7 +653,7 @@ async function principal(): Promise<void> {
       sMoyMoteur + r.secondes.reduce((s, x) => s + x, 0) / total;
 
     const md: string[] = [
-      `## Mesure « Sudoku d'abord » — ${new Date().toISOString().slice(0, 10)}`,
+      `## Mesure « Sudoku d'abord » — ${jourDeLaPlateforme()}`,
       "",
       `${total} pièces (${[...new Set(lues.map((l) => l.piece.corpus))].join(", ")}). Le moteur lit tout ; le modèle n'est appelé que sur les pièces que le moteur n'a pas prouvées. Une valeur du modèle n'est affirmée que si le moteur la prouve (rejoué sur les seuls montants désignés).`,
       "",
