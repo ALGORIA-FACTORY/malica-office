@@ -525,7 +525,10 @@ export const supervision = {
         const suivi = versSuivi(p);
         const etatTypee = versEtatDeLaGrille(p["etat_de_la_grille"]);
         const dites = retenuesParPiece.get(p["piece_id"] as string);
-        const montantLu = totalRetenu(dites, (p["montant_lu"] as string | null) ?? null);
+        const { montant: montantLu } = totalRetenu(
+          dites,
+          (p["montant_lu"] as string | null) ?? null,
+        );
         const tiers =
           dites && p["document_kind"] !== "facture_vente"
             ? tiersRetenu(dites)

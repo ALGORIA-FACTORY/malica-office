@@ -64,10 +64,16 @@ export function valeursDeLaPiece(p: {
   };
 }
 
-/** Le montant que la comptabilité voit : le crayon, sinon le jugement, sinon l'en-tête du type. */
-export function totalRetenu(v: ValeursRetenues | undefined, juge: string | null): string | null {
-  if (v?.totalDeLEnTete === undefined) return juge;
-  return v.enTeteCorrige ? v.totalDeLEnTete : (juge ?? v.totalDeLEnTete);
+/**
+ * Le montant que la comptabilité voit : le crayon, sinon le jugement, sinon l'en-tête du type.
+ * `deLEnTete` : il vient de l'en-tête, donc dans la devise du dossier et non dans celle du jugement.
+ */
+export function totalRetenu(
+  v: ValeursRetenues | undefined,
+  juge: string | null,
+): { montant: string | null; deLEnTete: boolean } {
+  const deLEnTete = v?.totalDeLEnTete !== undefined && (v.enTeteCorrige || juge === null);
+  return { montant: deLEnTete ? (v?.totalDeLEnTete ?? null) : juge, deLEnTete };
 }
 
 /** Le tiers d'une pièce, sans blanc autour ; rien plutôt qu'un nom vide. */

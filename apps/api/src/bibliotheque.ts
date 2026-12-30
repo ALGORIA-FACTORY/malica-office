@@ -216,11 +216,10 @@ function avecMontants(lignes: LigneDocument[], retenues: Retenues): DocumentComp
       throw new Error(`devise inconnue du référentiel : ${doc.devise}`);
     const dites = retenues.get(doc.id);
     const juge = ttcMineur === null ? null : depuisUniteMineure(Number(ttcMineur), exposant!);
-    const montant = totalRetenu(dites, juge);
+    const { montant, deLEnTete } = totalRetenu(dites, juge);
     return {
       ...doc,
-      // Le total de l'en-tête est dans la devise du dossier, pas dans celle du jugement.
-      ...(montant !== juge ? { devise: deviseDuDossier } : {}),
+      ...(deLEnTete ? { devise: deviseDuDossier } : {}),
       ...(dites && doc.type !== "facture_vente" ? { tiers: tiersRetenu(dites) } : {}),
       kind: coteDeLaPiece({
         type: doc.type,
