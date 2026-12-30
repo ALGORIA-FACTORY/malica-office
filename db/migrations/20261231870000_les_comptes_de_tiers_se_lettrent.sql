@@ -409,8 +409,7 @@ create constraint trigger un_avoir_rattache_se_lettre
   for each row execute function app.un_avoir_rattache_se_lettre();
 
 revoke all on function app.code_de_lettrage(integer) from public, anon, authenticated;
-revoke all on function app.sens_du_compte_de_tiers(uuid, text) from public, anon;
-grant execute on function app.sens_du_compte_de_tiers(uuid, text) to authenticated;
+revoke all on function app.sens_du_compte_de_tiers(uuid, text) from public, anon, authenticated;
 revoke all on function app.facture_du_dossier(uuid) from public, anon, authenticated;
 revoke all on function app.lettrage_en_cours(uuid) from public, anon, authenticated;
 revoke all on function app.lettrage_poser(uuid, text, uuid[], text) from public, anon, authenticated;
