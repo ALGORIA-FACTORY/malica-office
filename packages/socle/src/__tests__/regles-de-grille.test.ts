@@ -29,6 +29,7 @@ const TYPES: Record<string, TypeDeChamp> = {
   mention: "texte",
   emise: "date",
   echeance: "date",
+  taux: "taux",
 };
 const definitions = new Map([
   [
@@ -58,6 +59,8 @@ const piece = (
     statut: typeof v === "string" ? "prouve" : v[1],
   })),
 });
+/** Quelques glyphes de `ref.glyphes_confondus`. */
+const GLYPHES = ["O", "I", "L", "|", "Z", "S", "B"];
 const contexte = (p: PieceLue, parametres: Record<string, string> = {}): Contexte => ({
   piece: p,
   definitions,
@@ -69,6 +72,7 @@ const contexte = (p: PieceLue, parametres: Record<string, string> = {}): Context
   formats: new Map(),
   toleranceMineure: 1,
   mois: new Map([["mars", 3]]),
+  glyphes: GLYPHES,
 });
 const dit = (regle: string, p: PieceLue, parametres?: Record<string, string>) =>
   juger(lireLaRegle(regle), contexte(p, parametres)).issue;
@@ -134,13 +138,39 @@ describe("un champ attendu est-il sur la pièce ?", () => {
   });
 });
 
+describe("un taux imprimé", () => {
+  it("ne se juge pas quand un caractère touche son premier chiffre", () => {
+    expect(dit("taux > 0", piece({ taux: "19 %" }))).toBe("respectee");
+    expect(dit("taux > 0", piece({ taux: "TVA19" }))).toBe("respectee");
+    expect(dit("taux > 0", piece({ taux: "l9 %" }))).toBe("non_evaluable");
+  });
+});
+
 describe("une période imprimée", () => {
-  const mois = new Map([["mars", 3]]);
+  const mots = { mois: new Map([["mars", 3]]), glyphes: GLYPHES };
   it("se lit en deux dates, et n'invente pas son année", () => {
-    expect(lireLaPeriode("T1 2026", mois)).toEqual({ de: "2026-01-01", a: "2026-03-31" });
-    expect(lireLaPeriode("mars", mois)).toBeNull();
-    expect(lireLaPeriode("mars", mois, 2026)).toEqual({ de: "2026-03-01", a: "2026-03-31" });
-    expect(lireLaPeriode("3 ans", mois)).toBeNull();
+    expect(lireLaPeriode("T1 2026", mots)).toEqual({ de: "2026-01-01", a: "2026-03-31" });
+    expect(lireLaPeriode("mars", mots)).toBeNull();
+    expect(lireLaPeriode("mars", mots, 2026)).toEqual({ de: "2026-03-01", a: "2026-03-31" });
+    expect(lireLaPeriode("3 ans", mots)).toBeNull();
+  });
+
+  it("ne se lit pas quand un caractère touche un nombre qui peut encore recevoir un chiffre", () => {
+    for (const douteuse of [
+      "l2/2026",
+      "O6/2026",
+      "lO/2026",
+      "2026-1l",
+      "Tl 2026",
+      "Z trimestre 2026",
+      "du l1/01/2026 au 31/03/2026",
+      "du 01/01/2026 au Z1/03/2026",
+    ])
+      expect(lireLaPeriode(douteuse, mots), douteuse).toBeNull();
+    // Un nombre complet, ou un mot collé, ne laisse pas de doute.
+    expect(lireLaPeriode("|12/2026", mots)).toEqual({ de: "2026-12-01", a: "2026-12-31" });
+    expect(lireLaPeriode("période:3/2026", mots)).toEqual({ de: "2026-03-01", a: "2026-03-31" });
+    expect(lireLaPeriode("l'exercice 2025", mots)).toEqual({ de: "2025-01-01", a: "2025-12-31" });
   });
 });
 

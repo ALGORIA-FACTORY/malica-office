@@ -10,6 +10,7 @@ import {
   oublierCeQueLAppareilAGarde,
   preparerLAppareil,
 } from "./comptes";
+import { unMontantSeCorrige } from "./saisie-des-montants";
 
 test.beforeEach(async ({ page }) => {
   await preparerLAppareil(page, "fr");
@@ -847,4 +848,8 @@ test("l'accueil de la société lit ses sociétés et ses mois en un appel", asy
   // Le mois affiché peut garder sa lecture ; la série de douze mois n'en fait qu'une.
   expect(appels.filter((a) => a === "referentiel.declarationTva").length).toBeLessThanOrEqual(1);
   await contexte.close();
+});
+
+test("un montant de l'écriture se corrige au clavier et à la souris", async ({ page }) => {
+  await unMontantSeCorrige(page, "fr");
 });
