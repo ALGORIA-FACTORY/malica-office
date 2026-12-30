@@ -206,4 +206,18 @@ describe("un montant comptable est un nombre", { skip: !BASE_CONFIGUREE }, () =>
       await lire().catch((e: Error) => pannes.push(`${nom} : ${e.message}`));
     assert.deepEqual(pannes, []);
   });
+
+  it("la règle vaut aussi pour ce qui était déjà écrit", async () => {
+    const { rows } = await s.admin.query<{ conname: string; convalidated: boolean }>(
+      `select conname, convalidated from pg_constraint
+        where conname in ('money_t_est_un_nombre', 'ecriture_lignes_origine_est_un_nombre',
+                          'assets_coefficient_est_un_nombre', 'mouvements_quantite_est_un_nombre',
+                          'mouvements_cout_unitaire_positif', 'fiches_cloture_existe')`,
+    );
+    assert.equal(rows.length, 6);
+    assert.deepEqual(
+      rows.filter((r) => !r.convalidated).map((r) => r.conname),
+      [],
+    );
+  });
 });

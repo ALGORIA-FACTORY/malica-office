@@ -49,6 +49,8 @@ export const AmortissementV1 = z.object({
   valeur_brute: decimalString,
   valeur_residuelle: decimalString,
   mise_en_service: isoDate,
+  /** Le mois où l'exercice se clôt : les lignes sont des exercices, pas des années civiles. */
+  mois_de_cloture: z.number().int().min(1).max(12),
   /** Bien de faible valeur : une seule dotation, entière quel que soit le jour de l'exercice. */
   en_une_fois: z.boolean(),
   lignes: z.array(AmortissementLigne),

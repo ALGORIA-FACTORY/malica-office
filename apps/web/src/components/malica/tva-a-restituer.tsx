@@ -30,8 +30,13 @@ export function TvaARestituer({ restitution }: { restitution: readonly TvaAResti
             ? t("cab.avoir.restitution.versement", { count: r.annees })
             : null}
       </p>
-      {r.deductible ? (
-        <p className="text-[12.5px]">{t("cab.avoir.restitution.deductible")}</p>
+      {Number(r.aRetirer) > 0 ? (
+        <p className="text-[12.5px]">
+          {t("cab.avoir.restitution.deductible", {
+            montant: montant(r.aRetirer, locale),
+            devise: r.devise,
+          })}
+        </p>
       ) : null}
     </div>
   ));

@@ -113,6 +113,11 @@ export interface RetenueDuReglement {
    * fournisseur n'en change pas.
    */
   compteDeTva?: string;
+  /**
+   * L'assujetti partiel : la part de cette TVA qui ne se déduit pas, et le compte de charge qui la
+   * porte. `compteDeTva` garde le reste.
+   */
+  tvaAuCout?: { compte: string; montant: string; origine?: OrigineEnDevise };
   /** Ce que la ligne garde de sa conversion, pour un règlement en devise. */
   origine?: OrigineEnDevise;
 }
@@ -217,7 +222,7 @@ export function construireReglement(e: EntreeReglement): EcritureDeReglement {
   for (const r of rs) {
     if (!montantPositif(r.montant))
       throw new ReglementIncomplet("refus.ecriture.reglement_retenue_invalide");
-    if (r.compte.trim() === "" || r.compteDeTva?.trim() === "")
+    if (r.compte.trim() === "" || r.compteDeTva?.trim() === "" || r.tvaAuCout?.compte.trim() === "")
       throw new ReglementIncomplet(
         refusAvecValeurs("refus.ecriture.reglement_retenue_sans_compte", { libelle: r.libelle }),
       );
@@ -236,19 +241,33 @@ export function construireReglement(e: EntreeReglement): EcritureDeReglement {
     credit: e.sens === "facture_vente" ? zero : exact(r.montant),
     ...r.origine,
   }));
-  const tvaDue: LigneDeReglement[] = rs.flatMap((r) =>
-    r.compteDeTva === undefined
-      ? []
-      : [
-          {
-            account_code: r.compteDeTva,
-            libelle: r.libelle,
-            debit: exact(r.montant),
-            credit: zero,
-            ...r.origine,
-          },
-        ],
-  );
+  const tvaDue: LigneDeReglement[] = rs.flatMap((r) => {
+    if (r.compteDeTva === undefined) return [];
+    const auDebit = (account_code: string, montant: string, origine?: OrigineEnDevise) => ({
+      account_code,
+      libelle: r.libelle,
+      debit: exact(montant),
+      credit: zero,
+      ...origine,
+    });
+    if (!r.tvaAuCout) return [auDebit(r.compteDeTva, r.montant, r.origine)];
+    const { compte, montant, origine } = r.tvaAuCout;
+    const deduite = (total: string, reste: string) =>
+      D(total)
+        .minus(reste)
+        .toFixed(Math.max(D(total).dp(), D(reste).dp()));
+    return [
+      auDebit(
+        r.compteDeTva,
+        deduite(r.montant, montant),
+        r.origine && {
+          ...r.origine,
+          montant_origine: deduite(r.origine.montant_origine, origine?.montant_origine ?? "0"),
+        },
+      ),
+      auDebit(compte, montant, origine),
+    ].filter((l) => D(l.debit).gt(0));
+  });
 
   if (e.change)
     return ecritureEnDevise(e, e.change, {

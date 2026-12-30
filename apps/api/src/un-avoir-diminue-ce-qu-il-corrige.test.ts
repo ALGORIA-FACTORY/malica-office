@@ -66,12 +66,12 @@ describe("un avoir diminue ce qu'il corrige", { skip: !BASE_CONFIGUREE }, () => 
       assert.ok(p.ok && p.empreinte, `rien à valider : ${"raison" in p ? p.raison : ""}`);
       await cabinet("office.valider", id, p.empreinte);
     };
-    const regler = (pieceId: string) =>
+    const regler = (pieceId: string, montantMineur = 1_190_000) =>
       societe<string>("capture.enregistrerPaiement", {
         pieceId,
         packId,
         moyenCode: "virement",
-        montantMineur: 1_190_000,
+        montantMineur,
         devise: "TND",
         payeLe: AVANT.le,
       });
@@ -214,6 +214,54 @@ describe("un avoir diminue ce qu'il corrige", { skip: !BASE_CONFIGUREE }, () => 
       );
     });
   }
+
+  /** L'impôt retenu sur des honoraires de 10 %, pour la part réglée. */
+  const honoraires = (baseReglee: string) => ({
+    codes: ["RAS_HONORAIRES_COMMISSIONS_COURTAGES_LOYERS"],
+    baseReglee,
+    justification: "Honoraires, certificat remis",
+  });
+
+  /*
+   * Arrêté du ministre des finances du 10 mai 2024, art. 12 : la correction d'un certificat n'affecte
+   * pas la retenue opérée. Le fournisseur l'impute sur son impôt, et rend donc l'avoir en entier.
+   */
+  it("après le paiement, l'impôt retenu reste acquis au fournisseur : il rend l'avoir taxe comprise", async () => {
+    const s = await monter();
+    const facture = await s.lue({ numero: "HO-1" });
+    await s.valider(facture);
+    await s.cabinetFait(
+      "office.inscrireLeReglement",
+      await s.regler(facture, 1_071_000),
+      honoraires("1190.000"),
+    );
+    assert.equal(await s.soldeDuTiers("401"), "0.000", "1 071,000 versés et 119,000 retenus");
+    const avoir = await s.lue({ numero: "AV-1", titre: "FACTURE D'AVOIR", corrige: "HO-1" });
+    await s.valider(avoir);
+    assert.equal(await s.soldeDuTiers("401"), "1190.000");
+    await s.inscrireLeReglement(await s.regler(avoir));
+    assert.equal(await s.soldeDuTiers("401"), "0.000");
+  });
+
+  it("avant le paiement, l'impôt se retient sur la facture diminuée de l'avoir", async () => {
+    const s = await monter();
+    const facture = await s.lue({ numero: "HO-1" });
+    await s.valider(facture);
+    const avoir = await s.lue({
+      numero: "AV-1",
+      titre: "FACTURE D'AVOIR",
+      corrige: "HO-1",
+      montants: ["200.000", "38.000", "238.000"],
+    });
+    await s.valider(avoir);
+    // 1 190,000 - 238,000 = 952,000, dont 95,200 retenus.
+    await s.cabinetFait(
+      "office.inscrireLeReglement",
+      await s.regler(facture, 856_800),
+      honoraires("952.000"),
+    );
+    assert.equal(await s.soldeDuTiers("401"), "0.000");
+  });
 
   it("les factures à rattacher disent leur devise", async () => {
     const s = await monter();
@@ -448,12 +496,12 @@ describe("un avoir diminue ce qu'il corrige", { skip: !BASE_CONFIGUREE }, () => 
     await s.reglerEnEuros(facture, 119_000, AVANT.le, "3.4", NON_ETABLI);
     const id = await avoir();
     await s.coursDuJour(id, "3.6");
-    // 19 % de 238,00 € payés de trop, au cours du paiement : 773,262 × 238 / 1 190, au millime.
+    // 19 % de 238,00 € payés de trop, au cours du paiement : 768,740 × 238 / 1 190, au millime.
     const attendu = {
       payeLe: AVANT.le,
       montant: "153.748",
       devise: "TND",
-      deductible: true,
+      aRetirer: "153.748",
       annees: 3,
     };
     const avant = await proposee(id);
@@ -496,6 +544,52 @@ describe("un avoir diminue ce qu'il corrige", { skip: !BASE_CONFIGUREE }, () => 
     await s.valider(id);
     assert.deepEqual(aRestituer(await proposee(id)), [{ ...attendu, deposeeLe, limite }]);
   });
+
+  for (const [regime, prorata, dit, deduite, aRetirer, lignes] of [
+    [
+      "partiel",
+      60,
+      "un assujetti partiel déduit la TVA retenue à hauteur de son prorata",
+      "461.244",
+      "92.249",
+      ["307.496 0.000 90.44 3.4", "461.244 0.000 135.66 3.4"],
+    ],
+    [
+      "non_assujetti",
+      null,
+      "un non-assujetti ne déduit rien de la TVA retenue",
+      "0.000",
+      "0.000",
+      ["768.740 0.000 226.10 3.4"],
+    ],
+  ] as const) {
+    it(`${dit}, et doit toute la taxe`, async () => {
+      const { s, facture, avoir, proposee } = await factureEnEuros();
+      await essais.admin.query(
+        `insert into identity.fiches_fiscales
+           (tenant_id, regime_tva, prorata_tva, source, valid_from, created_by)
+         values ($1, $2, $3, 'saisie', date '2020-01-01', $4)`,
+        [s.pme, regime, prorata, s.dirigeant.id],
+      );
+      const avant = await s.cabinetFait<TvaADeclarer>("office.tvaADeclarer", s.pme, MOIS);
+      await s.reglerEnEuros(facture, 119_000, AVANT.le, "3.4", NON_ETABLI);
+      // 19 % de 1 190,00 € : 226,10 €, soit 768,740 dinars, dus à l'État en entier.
+      const inscrites = (await s.lignesDe("reglement", facture))
+        .filter((l) => / (226\.10|135\.66|90\.44) /.test(l))
+        .map((l) => l.split(" ").slice(1).join(" "));
+      assert.deepEqual(inscrites.sort(), ["0.000 768.740 226.10 3.4", ...lignes]);
+      const apres = await s.cabinetFait<TvaADeclarer>("office.tvaADeclarer", s.pme, MOIS);
+      assert.equal(apres.deductible, sommeDecimale([avant.deductible, deduite], 3));
+      assert.equal(apres.tvaRetenue, "768.740");
+      const id = await avoir();
+      await s.coursDuJour(id, "3.6");
+      const rendue = aRestituer(await proposee(id))!;
+      assert.deepEqual(
+        rendue.map((r) => [r.montant, r.aRetirer]),
+        [["153.748", aRetirer]],
+      );
+    });
+  }
 
   it("deux paiements : le dernier est rendu d'abord, le premier pour ce qui dépasse", async () => {
     const { s, facture, avoir, proposee } = await factureEnEuros("facture_achat", AVANT.du);

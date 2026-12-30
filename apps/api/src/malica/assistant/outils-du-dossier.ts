@@ -15,7 +15,14 @@ import { z } from "zod";
 import { computeAmortissement, situationDuPlan } from "@malica/socle/engines/immo/amortissement";
 import { duDeLaPiece, etatDuReglement } from "@malica/socle/engines/reglements/etat";
 import { computeStock } from "@malica/socle/engines/stock/valorisation";
-import { arreteDuCumul, debutDExercice, finDuMois, moisGlissants } from "@malica/socle/exercice";
+import {
+  arreteDuCumul,
+  debutDExercice,
+  exerciceDeLaDate,
+  finDuMois,
+  moisGlissants,
+  nomDeLExercice,
+} from "@malica/socle/exercice";
 import { texte as message } from "@malica/socle/conseil";
 import {
   depuisUniteMineure,
@@ -170,7 +177,7 @@ export const DEFINITIONS_DU_DOSSIER: readonly DefinitionDOutil[] = [
     name: "immobilisations",
     description:
       "Rend les immobilisations du dossier : chaque bien avec sa valeur d'origine, sa mise en service, sa durée, " +
-      "l'amortissement prévu de l'année civile, le cumul, la valeur nette, si la dotation est déjà constatée, et les sorties. " +
+      "l'amortissement prévu de l'exercice (désigné par l'année où il se clôt), le cumul, la valeur nette, si la dotation est déjà constatée, et les sorties. " +
       "À utiliser pour « mes amortissements », « la valeur de mon matériel », « ce bien est-il amorti ».",
     input_schema: {
       type: "object",
@@ -1044,6 +1051,7 @@ interface Bien {
   coefficient: string;
   devise: string;
   amortiEnUneFois: boolean;
+  moisDeCloture: number;
   status: string;
 }
 
@@ -1051,7 +1059,8 @@ async function immobilisations(ctx: ContexteDesOutils, brut: unknown): Promise<R
   const lu = z
     .object({ exercice: z.number().int().min(1990).max(2100).optional(), texte: Mot.optional() })
     .safeParse(brut);
-  if (!lu.success) return erreur("exercice est une année ; texte est un mot du nom du bien.");
+  if (!lu.success)
+    return erreur("exercice est l'année où il se clôt ; texte est un mot du nom du bien.");
   if ((await regardDe(ctx)) === "collaborateur")
     return reserveAuxResponsables("Le registre des immobilisations");
   const [ref, biens, dotations, depreciations, cessions] = await Promise.all([
@@ -1068,7 +1077,9 @@ async function immobilisations(ctx: ContexteDesOutils, brut: unknown): Promise<R
     >("immo", "cessions", [ctx.tenantId]),
   ]);
   if (!ref) return erreur(SANS_REFERENTIEL);
-  const exercice = lu.data.exercice ?? Number(ctx.aujourdhui.slice(0, 4));
+  const moisDeCloture = biens[0]?.moisDeCloture ?? 12;
+  const exercice = lu.data.exercice ?? exerciceDeLaDate(moisDeCloture, ctx.aujourdhui);
+  const clos = finDuMois(`${exercice}-${String(moisDeCloture).padStart(2, "0")}`);
   const mot = plat(lu.data.texte);
   const retenus = biens.filter((b) => !mot || plat(b.label).includes(mot));
   const lus = retenus.map((b) => {
@@ -1083,6 +1094,7 @@ async function immobilisations(ctx: ContexteDesOutils, brut: unknown): Promise<R
         valeurResiduelle: b.valeurResiduelle,
         miseEnService: b.miseEnService,
         enUneFois: b.amortiEnUneFois,
+        moisDeCloture: b.moisDeCloture,
         depreciations: depreciations.filter((d) => d.assetId === b.id),
       });
       return { b, calcule: true, s: situationDuPlan(plan, exercice) };
@@ -1090,7 +1102,7 @@ async function immobilisations(ctx: ContexteDesOutils, brut: unknown): Promise<R
       return { b, calcule: false, s: null };
     }
   });
-  // Un bien mis en service après l'année demandée n'y a ni valeur ni amortissement.
+  // Un bien mis en service après l'exercice demandé n'y a ni valeur ni amortissement.
   const enService = lus.filter((x) => x.b.status === "en_service" && (x.s !== null || !x.calcule));
   const devises = [...new Set(enService.map((x) => x.b.devise))];
   return {
@@ -1101,7 +1113,7 @@ async function immobilisations(ctx: ContexteDesOutils, brut: unknown): Promise<R
         `malica:immobilisations:${exercice}:${mot || "tout"}`,
         "pme.assistant.source.immobilisations",
         [
-          `Immobilisations, année civile ${exercice}, plan calculé par le moteur de Malica. Le registre est celui d'aujourd'hui : un bien sorti depuis n'est pas dans les totaux.`,
+          `Immobilisations, exercice ${nomDeLExercice(moisDeCloture, exercice)} clos le ${clos}, plan calculé par le moteur de Malica. Le registre est celui d'aujourd'hui : un bien sorti depuis n'est pas dans les totaux.`,
           biens.length === 0
             ? "Aucun bien n'est inscrit au registre : ne donne aucun montant."
             : `Biens trouvés : ${retenus.length}, dont en service en ${exercice} : ${enService.length}.`,

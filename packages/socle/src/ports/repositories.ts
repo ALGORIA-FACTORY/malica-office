@@ -2930,8 +2930,8 @@ export interface TvaARestituer {
   payeLe: string;
   montant: string;
   devise: string;
-  /** Déduite au même moment : le même montant sort de la TVA déductible. */
-  deductible: boolean;
+  /** Ce qui en a été déduit au même moment, et sort de la TVA déductible ; zéro : rien. */
+  aRetirer: string;
   /** Le jour du dépôt de la déclaration du mois du paiement ; nul : la comptabilité ne l'a pas inscrit. */
   deposeeLe: string | null;
   /** Le dernier jour pour demander, si la taxe a été versée au dépôt. */
@@ -3841,6 +3841,8 @@ export interface Asset {
   pieceId: string | null;
   /** Bien de faible valeur : doté en entier l'année de sa mise en service. */
   amortiEnUneFois: boolean;
+  /** Le mois où se clôt l'exercice que son plan suit. */
+  moisDeCloture: number;
   /** Le seul constat qui s'annule maintenant : le dernier. */
   dernierConstatId: string | null;
   createdAt: string;
@@ -6324,7 +6326,7 @@ export type PropositionDeReglement =
               montant: string;
               auJournal?: string;
               /** La TVA due à l'État pour un fournisseur non établi : le net versé n'en change pas. */
-              tvaDue?: { deductible: boolean };
+              tvaDue?: { deductible: boolean; auCout?: string };
             }>;
           }
         | { cas: "sans_objet" };
