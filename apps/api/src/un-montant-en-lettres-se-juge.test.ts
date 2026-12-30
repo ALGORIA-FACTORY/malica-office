@@ -124,6 +124,31 @@ describe("un montant écrit en lettres se juge comme en chiffres", { skip: !ADRE
         }
   });
 
+  it("une moitié se compte : « un million et demi » ne passe pas pour un million", () => {
+    for (const [phrase, valeur] of [
+      ["un demi-million de dinars", 500_000],
+      ["un million et demi de dinars", 1_500_000],
+      ["deux millions et demi de dinars", 2_500_000],
+      ["2 millions et demi de dinars", 2_500_000],
+      ["deux et demi pour cent", 2.5],
+      ["half a million dinars", 500_000],
+      ["one and a half million dinars", 1_500_000],
+      ["two and a half million dinars", 2_500_000],
+      ["نصف مليون دينار", 500_000],
+      ["مليون ونصف دينار", 1_500_000],
+      ["مليون ونصف المليون دينار", 1_500_000],
+      ["ألفان ونصف دينار", 2_500],
+    ] as const)
+      assert.equal(Number.parseFloat(enChiffres(phrase, configuration.lettres)), valeur, phrase);
+    for (const phrase of [
+      "la moitié des factures",
+      "half of the invoices",
+      "une demi-journée",
+      "نصف الفواتير",
+    ])
+      assert.equal(enChiffres(phrase, configuration.lettres), phrase);
+  });
+
   it("la question et la loi en lettres fondent une réponse en chiffres, et l'inverse", () => {
     const reponse = "Votre budget est de 5 000 dinars.";
     assert.equal(dit(reponse, "J'ai cinq mille dinars."), reponse);

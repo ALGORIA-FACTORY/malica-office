@@ -33,6 +33,9 @@ const DE = /^(?:de|d|of)$/u;
 /** « dix-neuf virgule cinq » : le nombre a commencé avant. */
 const VIRGULE = /^(?:virgule|point|فاصلة)$/u;
 const ZERO = /^(?:zero|صفر)$/u;
+const MOITIE = /^(?:demie?|half|و?نصف)$/u;
+const ET = /^(?:et|and|و)$/u;
+const UN = /^(?:une?|an?)$/u;
 const SIGNE_DE_DEVISE = /^[€$£]/u;
 const POUR_CENT = /^(?:[%٪]|pour-?cents?$|percent$|بالماية$|بالمية$)/u;
 const POUR_CENT_EN_DEUX: ReadonlyArray<readonly [RegExp, RegExp]> = [
@@ -77,7 +80,7 @@ function avecSonNoun(mot: string, lexique: LexiqueDesLettres): string {
 }
 
 /** « dix-neuf virgule cinq », « sept virgule zéro cinq » : l'entier, puis ses décimales. */
-function lireLeNombre(mots: readonly string[], lexique: LexiqueDesLettres) {
+function lireLeNombre(mots: readonly string[], lexique: LexiqueDesLettres): Nombre | null {
   const entier = lireLeNombreEnLettres(mots, lexique);
   if (!entier || !VIRGULE.test(comparable(mots[entier.mots] ?? ""))) return entier;
   let ici = entier.mots + 1;
@@ -87,6 +90,58 @@ function lireLeNombre(mots: readonly string[], lexique: LexiqueDesLettres) {
   if (suite) decimales += suite.valeur;
   if (decimales === "") return entier;
   return { valeur: Number(`${entier.valeur}.${decimales}`), mots: ici + (suite?.mots ?? 0) };
+}
+
+interface Nombre {
+  valeur: number;
+  /** Le nombre de mots lus. */
+  mots: number;
+}
+
+/** La moitié d'un multiple ou d'un nombre : « un demi-million », « deux millions et demi », « half a million ». */
+function lireAvecSaMoitie(jetons: readonly string[], lexique: LexiqueDesLettres): Nombre | null {
+  // Un mot composé (« demi-million ») se lit en deux ; `rangs` rend le jeton de chaque mot.
+  const morceaux = jetons.flatMap((j, rang) => {
+    const compose = /^(demi|half)-(.+)$/u.exec(j);
+    return (compose ? [compose[1]!, compose[2]!] : [j]).map((mot) => ({ mot, rang }));
+  });
+  const mots = morceaux.map((m) => m.mot);
+  const multiple = (rang: number): number => {
+    const mot = (mots[rang] ?? "").replace(/^و?(?:ال)?/u, "");
+    return (
+      lexique.mots.find((m) => m.nature === "multiplicateur" && comparable(m.mot) === mot)
+        ?.valeur ?? 0
+    );
+  };
+  const jusqua = (n: number) => (n === 0 ? 0 : morceaux[n - 1]!.rang + 1);
+  const sauter = (rang: number, motif: RegExp) => (motif.test(mots[rang] ?? "") ? rang + 1 : rang);
+
+  const tete = sauter(0, UN);
+  if (MOITIE.test(mots[tete] ?? "")) {
+    const m = sauter(sauter(tete + 1, UN), DE);
+    return multiple(m) > 0 ? { valeur: multiple(m) / 2, mots: jusqua(m + 1) } : null;
+  }
+
+  // « 2 millions et demi » : le chiffre, puis son multiple en lettres.
+  const chiffre = /^\d{1,3}(?:[.,]\d+)?$/u.test(mots[0] ?? "") && multiple(1) > 0;
+  const nombre = chiffre
+    ? { valeur: Number(mots[0]!.replace(",", ".")) * multiple(1), mots: 2 }
+    : lireLeNombre(mots, lexique);
+  if (!nombre) return null;
+  const moitie = sauter(sauter(nombre.mots, ET), UN);
+  if (!MOITIE.test(mots[moitie] ?? "")) {
+    return chiffre ? null : { valeur: nombre.valeur, mots: jusqua(nombre.mots) };
+  }
+  const suivant = multiple(moitie + 1);
+  if (suivant > nombre.valeur) {
+    return { valeur: (nombre.valeur + 0.5) * suivant, mots: jusqua(moitie + 2) };
+  }
+  // « un million et demi » : la moitié du dernier multiple dit ; un duel en vaut deux.
+  const duel = lexique.mots.find(
+    (m) => m.nature === "nombre" && m.valeur >= 1000 && comparable(m.mot) === mots[nombre.mots - 1],
+  );
+  const base = suivant || multiple(nombre.mots - 1) || (duel ? duel.valeur / 2 : 1);
+  return { valeur: nombre.valeur + base / 2, mots: jusqua(moitie + (suivant ? 2 : 1)) };
 }
 
 interface Lu {
@@ -109,7 +164,7 @@ function lireAu(suite: readonly Jeton[], lexique: LexiqueDesLettres): Lu | null 
   const formes = colle ? [suite[0]!.mot, suite[0]!.mot.slice(colle.length)] : [suite[0]!.mot];
   for (const tete of formes) {
     const mots = [tete, ...suite.slice(1).map((j) => j.mot)].map((m) => avecSonNoun(m, lexique));
-    const nombre = lireLeNombre(mots, lexique);
+    const nombre = lireAvecSaMoitie(mots, lexique);
     if (!nombre) continue;
     const dernier = nombre.mots;
     if (dernier === 1 && MULTIPLE_VAGUE.test(tete)) return null;
