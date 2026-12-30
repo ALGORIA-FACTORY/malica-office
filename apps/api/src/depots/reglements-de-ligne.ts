@@ -20,14 +20,14 @@ import { office } from "./office.ts";
 import { corrigerPaiement, enregistrerPaiement } from "./paiements.ts";
 
 const REGLER = z.object({
-  ligneId: z.string().uuid(),
+  ligneId: z.string().guid(),
   operation: z.string().nullable(),
   corrige: z.boolean(),
   reglements: z
     .array(
       z.object({
-        pieceId: z.string().uuid(),
-        paiementId: z.string().uuid().nullable(),
+        pieceId: z.string().guid(),
+        paiementId: z.string().guid().nullable(),
         montant: z.string().regex(/^\d+(\.\d+)?$/),
         // Lue champ par champ par `office.inscrireLeReglement`, comme depuis la pièce.
         qualification: z.custom<QualificationDeRetenue>().optional(),
@@ -89,18 +89,19 @@ async function declarerLesReglements(db: Requete, brut: ReglementsDUneLigne) {
         });
     paiements.push({ id, qualification: r.qualification });
   }
-  return { ligneId, pack: ligne.pack, paiements };
+  return { ligneId, operation, pack: ligne.pack, paiements };
 }
 
 export async function reglerLesFactures(db: Requete, brut: ReglementsDUneLigne): Promise<void> {
-  const { ligneId, pack, paiements } = await declarerLesReglements(db, brut);
+  const { ligneId, operation, pack, paiements } = await declarerLesReglements(db, brut);
   const ecritures: string[] = [];
   for (const p of paiements)
     ecritures.push(await office.inscrireLeReglement(db, p.id, p.qualification));
-  await db.query(`select public.banque_reglements_lettrer($1, $2::uuid[], $3)`, [
+  await db.query(`select public.banque_reglements_lettrer($1, $2::uuid[], $3, $4)`, [
     ligneId,
     ecritures,
     pack,
+    operation,
   ]);
 }
 

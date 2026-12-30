@@ -44,7 +44,7 @@ import {
   VECTEUR_DE_LA_QUESTION as VECTEUR_QUELCONQUE,
 } from "./corpus-d-essai.ts";
 import { corpus } from "./depots/corpus.ts";
-import { aujourdhuiATunis } from "./malica/conseil/corpus.ts";
+import { jourDeLaPlateforme } from "./horloge.ts";
 import { fermerLePool, horsRlsAuthentificationSeule } from "./db.ts";
 
 const BASE_CONFIGUREE = Boolean(
@@ -88,7 +88,7 @@ describe("la recherche dans le droit", { skip: !BASE_CONFIGUREE }, () => {
   });
 
   it("ne rend aucune version périmée, quelle que soit sa langue", async () => {
-    const trouves = await sousAuthenticated((db) => chercher(db, aujourdhuiATunis()));
+    const trouves = await sousAuthenticated((db) => chercher(db, jourDeLaPlateforme()));
 
     const aujourdhui = new Date().toISOString().slice(0, 10);
     const perimes = trouves
@@ -120,7 +120,7 @@ describe("la recherche dans le droit", { skip: !BASE_CONFIGUREE }, () => {
           where v.id = c.article_version_id and a.corpus = $2`,
         [tarif, CORPUS_CODE_D_ESSAI],
       );
-    const trouves = () => sousAuthenticated((db) => chercher(db, aujourdhuiATunis()));
+    const trouves = () => sousAuthenticated((db) => chercher(db, jourDeLaPlateforme()));
     const { rows: actuel } = await admin.query<{ id: string }>(
       "select pricing_id as id from app.encodeur_du_corpus()",
     );
@@ -148,7 +148,7 @@ describe("la recherche dans le droit", { skip: !BASE_CONFIGUREE }, () => {
   });
 
   it("ne rend aucune version future", async () => {
-    const trouves = await sousAuthenticated((db) => chercher(db, aujourdhuiATunis()));
+    const trouves = await sousAuthenticated((db) => chercher(db, jourDeLaPlateforme()));
 
     const aujourdhui = new Date().toISOString().slice(0, 10);
     const pasEncore = trouves
@@ -162,7 +162,7 @@ describe("la recherche dans le droit", { skip: !BASE_CONFIGUREE }, () => {
   });
 
   it("rend un seul état par article : pas deux langues du même texte", async () => {
-    const trouves = await sousAuthenticated((db) => chercher(db, aujourdhuiATunis()));
+    const trouves = await sousAuthenticated((db) => chercher(db, jourDeLaPlateforme()));
 
     const vus = new Map<string, number>();
     for (const f of trouves) {
@@ -199,7 +199,7 @@ describe("la recherche dans le droit", { skip: !BASE_CONFIGUREE }, () => {
   });
 
   it("le texte consolidé précède la doctrine administrative", async () => {
-    const trouves = await sousAuthenticated((db) => chercher(db, aujourdhuiATunis()));
+    const trouves = await sousAuthenticated((db) => chercher(db, jourDeLaPlateforme()));
 
     /*
      * Le 4 octobre 2026, « le taux de TVA en 2026 » a rendu ONZE notes

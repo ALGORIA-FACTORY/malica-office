@@ -17,6 +17,8 @@ import { after, before, describe, it } from "node:test";
 
 import pg from "pg";
 
+import { ClientEnFile } from "../../../client-en-file.ts";
+
 const BASE = process.env["DATABASE_URL_ADMIN"];
 
 /** Le plus lent toléré pour un motif sur un texte, en millisecondes (meilleure de trois passes). */
@@ -72,7 +74,7 @@ function laPlusRapide(expression: RegExp, texte: string): number {
 describe("aucun motif de lecture ne s'emballe", { skip: !BASE }, () => {
   let pool: pg.Pool;
   before(() => {
-    pool = new pg.Pool({ connectionString: BASE });
+    pool = new pg.Pool({ Client: ClientEnFile, connectionString: BASE });
   });
   after(async () => {
     await pool.end();

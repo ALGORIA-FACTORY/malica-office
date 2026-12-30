@@ -46,6 +46,18 @@ describe("l'écriture d'un règlement", () => {
     });
   });
 
+  it("un avoir remboursé : l'argent va à l'inverse de sa facture, et le libellé le dit", () => {
+    // L'avoir d'un fournisseur : l'argent entre, le 401 se solde au crédit.
+    const recu = construireReglement({ ...ACHAT, sens: "facture_vente", remboursement: true });
+    expect(recu.libelle).toMatch(/^Remboursement fournisseur · COMPTOIR/);
+    expect(recu.lignes.map((l) => [l.account_code, l.debit, l.credit])).toEqual([
+      ["532", "1969.610", "0.000"],
+      ["401", "0.000", "1969.610"],
+    ]);
+    const rendu = construireReglement({ ...ACHAT, remboursement: true });
+    expect(rendu.libelle).toMatch(/^Remboursement client · /);
+  });
+
   it("une vente encaissée en espèces : 54 au débit, 411 au crédit", () => {
     const e = construireReglement({
       ...ACHAT,

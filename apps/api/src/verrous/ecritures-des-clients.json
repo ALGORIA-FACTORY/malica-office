@@ -53,13 +53,16 @@
       "chemins": [
         "app.annulation_contre_passe_le_reglement",
         "app.lettrage_consigner",
+        "app.ligne_de_releve_liberer",
         "app.reglages_comptables_arreter",
         "capture.lecture_inscrire",
         "public.api_key_creer",
         "public.api_key_revoquer",
         "public.avoir_rattacher",
-        "public.banque_delettrer",
+        "public.banque_compte_corriger",
         "public.banque_ecriture_inscrire",
+        "public.banque_etat_arreter",
+        "public.banque_ligne_classer",
         "public.cabinet_inviter",
         "public.cabinet_mise_en_route_terminer",
         "public.cabinet_obligation_definir",
@@ -83,6 +86,17 @@
         "public.fait_consigner",
         "public.format_d_import_archiver",
         "public.format_d_import_enregistrer",
+        "public.honoraires_avoir",
+        "public.honoraires_brouillon_creer",
+        "public.honoraires_certificat_recevoir",
+        "public.honoraires_client_qualifier",
+        "public.honoraires_encaisser",
+        "public.honoraires_facture_emettre",
+        "public.honoraires_mandat_clore",
+        "public.honoraires_mandat_definir",
+        "public.honoraires_mandat_type_appliquer",
+        "public.honoraires_rendre",
+        "public.immo_constat_annuler",
         "public.immo_depreciation_constater",
         "public.immo_dotation_constater",
         "public.immo_sortir",
@@ -103,6 +117,7 @@
         "public.paiement_rattacher_justificatif",
         "public.piece_note_ecrire",
         "public.piece_renvoyer",
+        "public.prorata_confirmer",
         "public.pv_envoyer",
         "public.recu_attester_paiements",
         "public.reevaluation_annuler",
@@ -115,7 +130,8 @@
         "public.stocks_inventaire_constater",
         "public.timbre_d_avoir_qualifier",
         "public.tva_declarer",
-        "public.tva_prendre"
+        "public.tva_prendre",
+        "public.usage_du_vehicule_dire"
       ]
     },
     {
@@ -149,9 +165,20 @@
       "chemins": ["public.banque_compte_ouvrir"]
     },
     {
+      "objet": "banque.comptes",
+      "privilege": "UPDATE",
+      "colonnes": ["account_code", "updated_at"],
+      "chemins": ["public.banque_compte_corriger"]
+    },
+    {
       "objet": "banque.ecritures_de_ligne",
       "privilege": "INSERT",
-      "chemins": ["public.banque_ecriture_inscrire"]
+      "chemins": ["public.banque_ecriture_inscrire", "public.banque_reglements_lettrer"]
+    },
+    {
+      "objet": "banque.etats_de_rapprochement",
+      "privilege": "INSERT",
+      "chemins": ["public.banque_etat_arreter"]
     },
     {
       "objet": "banque.lettrage_etat",
@@ -161,12 +188,12 @@
     {
       "objet": "banque.lettrage_etat",
       "privilege": "UPDATE",
-      "chemins": ["app.lettrage_consigner", "public.banque_delettrer"]
+      "chemins": ["app.lettrage_consigner", "app.ligne_de_releve_liberer"]
     },
     {
       "objet": "banque.lettrages",
       "privilege": "INSERT",
-      "chemins": ["app.lettrage_consigner", "public.banque_delettrer"]
+      "chemins": ["app.lettrage_consigner", "app.ligne_de_releve_liberer"]
     },
     {
       "objet": "banque.releve_lignes",
@@ -178,7 +205,7 @@
       "privilege": "UPDATE",
       "chemins": [
         "app.lettrage_consigner",
-        "public.banque_delettrer",
+        "app.ligne_de_releve_liberer",
         "public.banque_ligne_classer"
       ]
     },
@@ -315,7 +342,11 @@
     {
       "objet": "capture.precisions",
       "privilege": "INSERT",
-      "chemins": ["public.capture_lecture_corriger", "public.capture_precision_persist"]
+      "chemins": [
+        "public.capture_lecture_corriger",
+        "public.capture_precision_persist",
+        "public.usage_du_vehicule_dire"
+      ]
     },
     {
       "objet": "capture.rangements_prives",
@@ -358,6 +389,11 @@
       "chemins": ["public.collab_assign", "public.collab_desaffecter"]
     },
     {
+      "objet": "collab.certificats_honoraires",
+      "privilege": "INSERT",
+      "chemins": ["public.honoraires_certificat_recevoir"]
+    },
+    {
       "objet": "collab.charge_questions",
       "privilege": "INSERT",
       "chemins": ["public.charge_question_answer"]
@@ -378,6 +414,11 @@
       "chemins": ["public.referentiel_importer"]
     },
     {
+      "objet": "collab.encaissements_honoraires",
+      "privilege": "INSERT",
+      "chemins": ["public.honoraires_encaisser"]
+    },
+    {
       "objet": "collab.exports",
       "privilege": "INSERT",
       "chemins": [
@@ -393,6 +434,62 @@
       "chemins": ["public.export_bibliotheque_inscrire"]
     },
     {
+      "objet": "collab.factures_honoraires",
+      "privilege": "DELETE",
+      "chemins": ["public.honoraires_brouillon_supprimer"]
+    },
+    {
+      "objet": "collab.factures_honoraires",
+      "privilege": "INSERT",
+      "chemins": ["public.honoraires_avoir", "public.honoraires_brouillon_creer"]
+    },
+    {
+      "objet": "collab.factures_honoraires",
+      "privilege": "UPDATE",
+      "colonnes": [
+        "annulee_le",
+        "client_adresse",
+        "client_legal_id",
+        "client_nom",
+        "client_statut",
+        "droits_fixes",
+        "droits_libelle",
+        "echeance_le",
+        "emetteur_adresse",
+        "emetteur_legal_id",
+        "emetteur_nom",
+        "emise_le",
+        "numero",
+        "pack_version_id",
+        "payee_le",
+        "periode_au",
+        "periode_du",
+        "statut",
+        "taux_tva",
+        "taux_tva_code",
+        "total_ht",
+        "total_ttc",
+        "total_tva"
+      ],
+      "chemins": [
+        "app.honoraires_totaux",
+        "public.honoraires_avoir",
+        "public.honoraires_brouillon_modifier",
+        "public.honoraires_encaisser",
+        "public.honoraires_facture_emettre"
+      ]
+    },
+    {
+      "objet": "collab.factures_honoraires_lignes",
+      "privilege": "DELETE",
+      "chemins": ["app.honoraires_lignes_poser"]
+    },
+    {
+      "objet": "collab.factures_honoraires_lignes",
+      "privilege": "INSERT",
+      "chemins": ["app.honoraires_lignes_poser", "public.honoraires_avoir"]
+    },
+    {
       "objet": "collab.imports_de_lots",
       "privilege": "INSERT",
       "chemins": ["public.lot_import_confirmer"]
@@ -406,6 +503,17 @@
       "objet": "collab.lots_d_ecritures",
       "privilege": "INSERT",
       "chemins": ["public.lot_ecritures_generer"]
+    },
+    {
+      "objet": "collab.mandats_honoraires",
+      "privilege": "INSERT",
+      "chemins": ["public.honoraires_mandat_definir", "public.honoraires_mandat_type_appliquer"]
+    },
+    {
+      "objet": "collab.mandats_honoraires",
+      "privilege": "UPDATE",
+      "colonnes": ["valid_to"],
+      "chemins": ["public.honoraires_mandat_clore", "public.honoraires_mandat_definir"]
     },
     {
       "objet": "collab.obligations_cabinet",
@@ -453,9 +561,24 @@
       "chemins": ["public.cabinet_mise_en_route_terminer", "public.cabinet_reglages_definir"]
     },
     {
+      "objet": "collab.remboursements_honoraires",
+      "privilege": "INSERT",
+      "chemins": ["public.honoraires_rendre"]
+    },
+    {
+      "objet": "collab.retenues_honoraires",
+      "privilege": "INSERT",
+      "chemins": ["public.honoraires_encaisser"]
+    },
+    {
       "objet": "collab.sorties",
       "privilege": "INSERT",
       "chemins": ["public.sortie_inscrire"]
+    },
+    {
+      "objet": "collab.statuts_fiscaux_des_clients",
+      "privilege": "INSERT",
+      "chemins": ["public.honoraires_client_qualifier"]
     },
     {
       "objet": "fabrique.derives",
@@ -517,14 +640,14 @@
       ]
     },
     {
-      "objet": "facturation.forfait_historique",
+      "objet": "identity.activites_du_dossier",
       "privilege": "INSERT",
-      "chemins": ["public.forfait_changer"]
+      "chemins": ["public.activite_du_dossier_relever"]
     },
     {
-      "objet": "facturation.forfait_historique",
+      "objet": "identity.activites_du_dossier",
       "privilege": "UPDATE",
-      "chemins": ["public.forfait_changer"]
+      "chemins": ["public.activite_du_dossier_relever"]
     },
     {
       "objet": "identity.api_keys",
@@ -575,7 +698,11 @@
       "objet": "identity.invitations",
       "privilege": "UPDATE",
       "colonnes": ["accepted_at", "accepted_by", "revoked_at", "revoked_by"],
-      "chemins": ["public.comptabilite_invitation_accepter", "public.comptabilite_inviter"]
+      "chemins": [
+        "public.cabinet_inviter",
+        "public.comptabilite_invitation_accepter",
+        "public.comptabilite_inviter"
+      ]
     },
     {
       "objet": "identity.memberships",
@@ -615,6 +742,11 @@
       ]
     },
     {
+      "objet": "immo.annulations",
+      "privilege": "INSERT",
+      "chemins": ["public.immo_constat_annuler"]
+    },
+    {
       "objet": "immo.assets",
       "privilege": "INSERT",
       "chemins": ["public.immo_bien_creer"]
@@ -622,7 +754,12 @@
     {
       "objet": "immo.assets",
       "privilege": "UPDATE",
-      "chemins": ["public.immo_bien_modifier", "public.immo_sortir"]
+      "chemins": ["public.immo_bien_modifier", "public.immo_constat_annuler", "public.immo_sortir"]
+    },
+    {
+      "objet": "immo.biens_de_l_achat",
+      "privilege": "INSERT",
+      "chemins": ["public.immobiliser_l_achat"]
     },
     {
       "objet": "immo.cessions",
@@ -721,6 +858,11 @@
       "chemins": ["public.tva_declarer"]
     },
     {
+      "objet": "schedule.proratas_de_l_annee",
+      "privilege": "INSERT",
+      "chemins": ["public.prorata_confirmer"]
+    },
+    {
       "objet": "schedule.tva_choix",
       "privilege": "INSERT",
       "chemins": ["public.tva_prendre"]
@@ -734,9 +876,9 @@
         "public.immo_depreciation_constater",
         "public.immo_dotation_constater",
         "public.immo_sortir",
+        "public.prorata_confirmer",
         "public.reevaluation_annuler",
         "public.reevaluation_constater",
-        "public.socle_ecriture_contre_passer",
         "public.socle_ecriture_propose",
         "public.stocks_depreciation_constater",
         "public.stocks_inventaire_constater"
@@ -756,9 +898,9 @@
         "public.immo_depreciation_constater",
         "public.immo_dotation_constater",
         "public.immo_sortir",
+        "public.prorata_confirmer",
         "public.reevaluation_annuler",
         "public.reevaluation_constater",
-        "public.socle_ecriture_contre_passer",
         "public.socle_ecriture_propose",
         "public.stocks_depreciation_constater",
         "public.stocks_inventaire_constater"
@@ -772,10 +914,10 @@
         "public.immo_depreciation_constater",
         "public.immo_dotation_constater",
         "public.immo_sortir",
+        "public.prorata_confirmer",
         "public.reevaluation_annuler",
         "public.reevaluation_constater",
         "public.socle_ecriture_book",
-        "public.socle_ecriture_contre_passer",
         "public.socle_ecriture_review",
         "public.stocks_depreciation_constater",
         "public.stocks_inventaire_constater"

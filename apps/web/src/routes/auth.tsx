@@ -3,14 +3,14 @@
  *
  * Route `/auth`, ouverte à tous. `?suite=` dit où revenir après la connexion (par défaut
  * `/office`), par exemple la page d'invitation. Une session déjà ouverte y renvoie aussitôt.
- * L'inscription ouvre la session dans le même geste ; le lien de confirmation de l'adresse part
- * en même temps (`AdresseAConfirmer`). « Continuer avec Google » ouvre la session par le compte
- * Google (`ContinuerAvecGoogle`), quand le serveur l'a ouvert.
+ * On entre aussitôt : l'inscription ouvre la session, et l'adresse se prouve plus tard, par un e-mail.
+ * Une adresse qui a déjà un accès le dit, avec les deux portes qui l'ouvrent. « Continuer avec
+ * Google » ouvre la session par le compte Google (`ContinuerAvecGoogle`), quand le serveur l'a ouvert.
  * Le mot de passe oublié répond pareil que l'adresse existe ou non.
  *
  * Le dessin de l'arrivée (maquettes A et A0, 6 décembre 2026) : Google en premier, puis « ou »,
  * puis l'e-mail ; un seul bouton plein ; « Déjà un compte ? Se connecter » en bas. Un accès
- * neuf mène à « Bienvenue » (`/onboarding?accueil=email|google`), qui confirme que le compte existe.
+ * neuf mène à « Bienvenue » (`/onboarding`).
  *
  * Les échecs viennent d'un motif typé du port d'authentification (`EchecAuth`), pas du texte
  * d'un tiers. Un service injoignable ne se dit jamais « vérifiez vos identifiants » : la
@@ -20,20 +20,21 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
-import { CadreArrivee } from "@/components/malica/cadre-arrivee";
+import { CadreArrivee, PortraitDeMalica } from "@/components/malica/cadre-arrivee";
 import { ContinuerAvecGoogle } from "@/components/malica/continuer-avec-google";
+import { EspaceDejaOuvert } from "@/components/malica/espace-deja-ouvert";
 import { useI18n } from "@/i18n";
 import { texteDeLEchecAuth } from "@/lib/echec-d-authentification";
 import { caracteresManquants } from "@/lib/longueur-du-mot-de-passe";
 import { garderLOffreDuSite } from "@/lib/offre-du-site";
 import { lireSuite, type SuiteApresConnexion } from "@/lib/suite-apres-connexion";
 import { office } from "@/verticals/malica-office/composition";
-import { LONGUEUR_MIN_DU_MOT_DE_PASSE } from "@malica/socle/ports/auth";
+import { EchecAuth, LONGUEUR_MIN_DU_MOT_DE_PASSE, type Reprise } from "@malica/socle/ports/auth";
 
 export const Route = createFileRoute("/auth")({
+  staticData: { titre: "arrivee.connexion.entrer" },
   head: () => ({
     meta: [
-      { title: "Connexion — Malica Office" },
       {
         name: "description",
         content:
@@ -92,6 +93,10 @@ function AuthPage() {
   // Le champ en cause : un mot de passe trop court ne met pas l'adresse en erreur (A-08).
   const [motDePasseSeul, setMotDePasseSeul] = useState(false);
   const [lienDemande, setLienDemande] = useState(false);
+  // L'adresse a déjà un accès : l'écran le dit, et mène à l'une des deux portes.
+  const [dejaInscrit, setDejaInscrit] = useState(false);
+  // L'adresse est prouvée, mais un compte en attente la tenait : la personne choisit.
+  const [reprise, setReprise] = useState<Reprise | null>(null);
   const [voir, setVoir] = useState(false);
   const [majuscules, setMajuscules] = useState(false);
 
@@ -122,7 +127,7 @@ function AuthPage() {
    * La session est ouverte (mot de passe ou Google) : l'écran mène où il doit. Un accès neuf
    * voit d'abord « Bienvenue » — sauf s'il revient à une invitation, qui est sa suite.
    */
-  async function entrer(nouveau: "email" | "google" | null) {
+  async function entrer(nouveau: boolean) {
     // La session lue avant l'inscription est en cache, et elle dit
     // « personne » : sans ceci, la page d'invitation où l'on revient
     // redemandait de créer un accès qu'on venait de créer (recette du
@@ -135,10 +140,7 @@ function AuthPage() {
     if (nouveau || versLaCreationDUnCabinet) {
       await navigate({
         to: "/onboarding",
-        search: {
-          ...(versLaCreationDUnCabinet ? { nature: "cabinet" as const } : {}),
-          ...(nouveau ? { accueil: nouveau } : {}),
-        },
+        search: versLaCreationDUnCabinet ? { nature: "cabinet" } : {},
         replace: true,
       });
       return;
@@ -151,6 +153,13 @@ function AuthPage() {
     setError(null);
     setMotDePasseSeul(false);
     setLienDemande(false);
+    setDejaInscrit(false);
+  }
+
+  /** « Nouveau mot de passe » : l'adresse est connue, la demande part dans le même geste. */
+  async function demanderUnMotDePasse() {
+    changerDeMode("forgot");
+    await envoyer("forgot");
   }
 
   async function onSubmit(event: React.FormEvent) {
@@ -164,6 +173,10 @@ function AuthPage() {
       setMotDePasseSeul(true);
       return;
     }
+    await envoyer(mode);
+  }
+
+  async function envoyer(mode: Mode) {
     setPending(true);
     try {
       if (mode === "forgot") {
@@ -175,14 +188,20 @@ function AuthPage() {
       }
       if (mode === "signup") {
         // La langue de l'écran reste au compte : ses courriels la suivront (A-04).
-        await office().auth.inscription(email, password, displayName || undefined, locale);
-        await entrer("email");
+        const { nouveau } = await office().auth.inscription(
+          email,
+          password,
+          displayName || undefined,
+          locale,
+        );
+        await entrer(nouveau);
       } else {
         await office().auth.connexion(email, password);
-        await entrer(null);
+        await entrer(false);
       }
     } catch (err) {
-      setError(texteDeLEchecAuth(err, t, locale));
+      if (err instanceof EchecAuth && err.motif === "adresse_prise") setDejaInscrit(true);
+      else setError(texteDeLEchecAuth(err, t, locale));
     } finally {
       setPending(false);
     }
@@ -198,8 +217,52 @@ function AuthPage() {
         ? t("arrivee.acces.titre")
         : t("arrivee.connexion.titre");
 
+  if (reprise)
+    return (
+      <EspaceDejaOuvert
+        reprise={reprise}
+        onOuvert={(nouveau) => void entrer(nouveau)}
+        onPerime={() => setReprise(null)}
+      />
+    );
+  if (dejaInscrit)
+    return (
+      <CadreArrivee retour={() => setDejaInscrit(false)}>
+        <span className="arv-espace" />
+        <PortraitDeMalica />
+        <h1 className="arv-centre">{t("acces.deja.titre")}</h1>
+        <p className="arv-sous arv-centre">
+          <b dir="ltr" className="arv-adresse">
+            {email}
+          </b>
+          <br />
+          {t("acces.deja.sous")}
+        </p>
+        <span className="arv-espace" />
+        <button
+          type="button"
+          className="arv-bouton"
+          onClick={() => {
+            // Le mot de passe essayé n'est pas celui de cet accès : le champ s'ouvre vide.
+            setPassword("");
+            changerDeMode("signin");
+          }}
+        >
+          {t("arrivee.connexion.entrer")}
+        </button>
+        <button
+          type="button"
+          className="arv-bouton"
+          data-genre="second"
+          onClick={() => void demanderUnMotDePasse()}
+        >
+          {t("auth.reset.title")}
+        </button>
+      </CadreArrivee>
+    );
+
   return (
-    <CadreArrivee etape={mode === "signup" ? "acces" : undefined}>
+    <CadreArrivee>
       <form onSubmit={onSubmit} className="arv-colonne arv-acces">
         <h1>{titre}</h1>
         {mode === "forgot" ? <p className="arv-sous">{t("auth.forgot.hint")}</p> : null}
@@ -207,7 +270,12 @@ function AuthPage() {
         {mode !== "forgot" ? (
           <ContinuerAvecGoogle
             inscription={mode === "signup"}
-            onConnecte={(nouveau) => void entrer(nouveau ? "google" : null)}
+            onConnecte={(nouveau) => void entrer(nouveau)}
+            onReprise={setReprise}
+            onDejaInscrit={(adresse) => {
+              setEmail(adresse);
+              setDejaInscrit(true);
+            }}
           />
         ) : null}
 

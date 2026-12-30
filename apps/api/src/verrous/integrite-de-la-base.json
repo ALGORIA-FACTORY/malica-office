@@ -6,6 +6,8 @@
     "cles_de_refus_composees": "Les préfixes de clés refus.* composés à l'exécution ; chacun a des messages dans les trois langues.",
     "messages_bruts": "Réglée le 1er novembre 2026 : vide. Les fonctions lèvent une clé refus.* (migrations 20261110090000 à 20261110090400), que l'écran dit en fr, en et ar. Aucun message brut n'entre : l'audit échoue.",
     "refus_calcules": "Fonctions qui lèvent un message calculé (raise exception '%', <expression>) dont l'expression ne nomme pas de clé refus.* : chacune dit d'où vient sa clé.",
+    "messages_bruts_du_code": "Refus que le code de l'API lève (une erreur qui porte un SQLSTATE) sans clé refus.* : l'écran dit « refus.inattendu ». Ne reste ici que ce que la personne ne peut ni causer ni corriger : un réglage livré qui manque, une valeur du référentiel que le Socle ne connaît pas.",
+    "refus_calcules_du_code": "Refus de l'API dont le message est une expression sans texte : chacune dit d'où vient sa clé.",
     "portes_que_personne_n_appelle": "Fonctions security definer qu'aucun client ni l'API ne peut exécuter, et que rien n'appelle dans la base.",
     "portes_sans_appel": "Portes qu'un client peut exécuter, que ni la base, ni l'API, ni les outils n'appellent.",
     "fonctions_publiques_sans_appel": "Fonctions sans security definer, exécutables par PUBLIC, qu'aucune autre définition de la base ni le code n'appellent (audit du 6 novembre 2026, § 3.3).",
@@ -13,7 +15,7 @@
     "lecteurs_du_parametrage": "Chaque fonction et chaque fichier qui nomme une table de paramétrage (ce que le cabinet a arrêté au-dessus du pack, R10). Un lecteur de plus passe par la revue : la même résolution écrite deux fois diverge un jour.",
     "litteraux_metier": "Fichiers de production qui écrivent un compte, une devise, un taux ou un journal du référentiel : des jeux d'essai et le banc de mesure, jamais une règle.",
     "litteraux_des_fonctions": "Fonctions SQL qui écrivent un compte, une devise, un taux, un journal du référentiel, un pourcentage dans un texte ou une fin d'exercice au 31 décembre (audit du 16 décembre 2026). Chaque entrée est soit une DETTE R4 nommée, à corriger, soit une borne légitime qui dit pourquoi.",
-    "titres_de_page_figes": "DETTE NOMMÉE. Titres de page en français dans head() : le rendu serveur (TanStack Start) produit la tête avant que la langue choisie, rangée dans le navigateur, ne soit connue ; traduire dans head() ferait différer serveur et hydratation. À régler par une langue connue du serveur (cookie). Aucun titre figé de plus."
+    "titres_de_page_figes": "Aucun titre de page écrit en dur : chaque route nomme la clé de son titre (staticData), et l'onglet le dit dans la langue choisie (apps/web/src/i18n/titre-de-la-page.ts)."
   },
   "colonnes_sans_cle_etrangere": {
     "app.signalements.piece_id": "Un signalement de plantage nomme la pièce ouverte à ce moment ; il survit à sa suppression (le rapport reste lisible pour l'atelier).",
@@ -41,10 +43,12 @@
     "document_type": "select code from ref.document_types",
     "dossier": "select code from ref.dossiers",
     "export_bibliotheque": "select code from ref.mentions_d_export",
+    "fait_d_activite": "select code from ref.faits_d_activite",
     "famille_bancaire": "select code from ref.familles_bancaires",
     "fiscal_charge": "select code from ref.fiscal_charges",
     "fiscal_obligation": "select code from ref.fiscal_obligations",
     "fiscal_obligation_court": "select code from ref.fiscal_obligations where document_type is not null",
+    "groupe_de_regles": "select code from ref.groupes_de_regles",
     "immo_categorie": "select code from ref.immo_categories",
     "journal": "select code from ref.journals",
     "justificatif_du_moyen": "select code from ref.payment_means where role_achat is not null",
@@ -53,6 +57,8 @@
     "logiciel_comptable": "select code from ref.logiciels_comptables",
     "mention": "select code from ref.mentions",
     "mention_d_impression": "select code from ref.mentions_d_impression",
+    "motif_tva_non_deductible": "select code from ref.motifs_de_tva_non_deductible",
+    "motif_tva_non_deductible_aide": "select code from ref.motifs_de_tva_non_deductible where code = 'PIECE_NON_CONFORME'",
     "moyen_en_ligne": "select code from facturation.moyens_paiement",
     "moyen_paiement": "select code from ref.payment_means",
     "moyen_paiement_par": "select code from ref.payment_means where role_achat is not null",
@@ -66,6 +72,7 @@
     "paiement_motif_annulation": "select code from ref.paiement_motifs_annulation",
     "prestataire_paiement": "select code from facturation.prestataires_paiement",
     "qualification_timbre_avoir": "select code from ref.qualifications_du_timbre_d_avoir",
+    "recette_du_prorata": "select code from ref.recettes_du_prorata",
     "reglage_comptable": "select code from ref.reglages_comptables",
     "reglage_comptable_option": "select reglage || ':' || code from ref.reglages_comptables_options",
     "reglage_sujet": "select code from ref.reglages_comptables_sujets",
@@ -79,7 +86,8 @@
     "stock_categorie": "select code from ref.stock_categories",
     "tva_declaration_ligne": "select code from ref.tva_declaration_lignes",
     "tva_nature": "select code from ref.tva_natures",
-    "tva_rate": "select code from ref.tva_rates"
+    "tva_rate": "select code from ref.tva_rates",
+    "usage_du_vehicule": "select code from ref.usages_du_vehicule"
   },
   "cles_de_refus_composees": {
     "refus.ecriture.": "office.ts lève refus.ecriture.<défaut> de controlerLaSaisie (@malica/socle/ecriture-saisie) ; l'écran le dit de même.",
@@ -97,7 +105,25 @@
     "public.organisation_corriger_matricule": "Lève v_refus, que rend public.identifiant_verifier : la clé refus.identifiant.invalide et ses valeurs, comme public.organisation_definir (migration 20261231660900).",
     "public.organisation_definir": "Lève v_refus, que rend public.identifiant_verifier : la clé refus.identifiant.invalide et ses valeurs, comme public.create_organization (migration 20261227100000).",
     "public.acces_proposer": "Lève v_refus, que rend facturation.refus_d_attribution : la clé refus.abonnement.societe_inscrite_seule, refus.abonnement.sans_mandat_accepte ou refus.mandat.hors_cabinet, une seule définition du droit d'attribuer (migration 20261231500400).",
-    "public.acces_changer_offre": "Lève v_refus, que rend facturation.refus_d_attribution : la clé refus.abonnement.societe_inscrite_seule, refus.abonnement.sans_mandat_accepte ou refus.mandat.hors_cabinet, comme public.acces_proposer (migration 20261231500400)."
+    "public.acces_changer_offre": "Lève v_refus, que rend facturation.refus_d_attribution : la clé refus.abonnement.societe_inscrite_seule, refus.abonnement.sans_mandat_accepte ou refus.mandat.hors_cabinet, comme public.acces_proposer (migration 20261231500400).",
+    "public.honoraires_facture_emettre": "Lève la première clé refus.honoraires.* que app.honoraires_manques rend bloquante : l'écran montre les mêmes sur le brouillon, avant le geste (migration 20261231814100)."
+  },
+  "messages_bruts_du_code": {
+    "apps/api/src/bibliotheque.ts :: fuseau horaire absent des préférences de la personne": "Chaque compte naît avec son fuseau : son absence est une panne de la base, pas un choix de la personne (R4, aucun fuseau supposé).",
+    "apps/api/src/impression.ts :: réglage du volume d'impression absent": "Un réglage livré par la plateforme manque : une panne, que la personne ne peut ni causer ni corriger.",
+    "apps/api/src/scan/analyse.ts :: Paramètre « … » absent du paramétrage au ….": "Un paramètre livré avec le pack manque à cette date : une panne de paramétrage, pas une saisie.",
+    "apps/api/src/scan/cours-de-change.ts :: Règle de change incomplète au référentiel : « … » manque.": "Règle de change livrée au référentiel et lue par le Socle : une valeur manquante ou inconnue est une panne de paramétrage, que la personne ne peut ni causer ni corriger ; le détail reste au journal.",
+    "apps/api/src/scan/cours-de-change.ts :: Date de cours inconnue du Socle : « … ».": "Règle de change livrée au référentiel et lue par le Socle : une valeur manquante ou inconnue est une panne de paramétrage, que la personne ne peut ni causer ni corriger ; le détail reste au journal.",
+    "apps/api/src/scan/cours-de-change.ts :: Recul de cours invalide au référentiel : « … ».": "Règle de change livrée au référentiel et lue par le Socle : une valeur manquante ou inconnue est une panne de paramétrage, que la personne ne peut ni causer ni corriger ; le détail reste au journal.",
+    "apps/api/src/scan/cours-de-change.ts :: Règle d'écart de conversion inconnue du Socle : « … ».": "Règle de change livrée au référentiel et lue par le Socle : une valeur manquante ou inconnue est une panne de paramétrage, que la personne ne peut ni causer ni corriger ; le détail reste au journal."
+  },
+  "refus_calcules_du_code": {
+    "apps/api/src/bibliotheque.ts :: refusAvecValeurs(cle, { max: String(MAX_DOCUMENTS) })": "tropDeDocuments met sa borne sur la clé refus.bibliotheque.* que lui donne chaque appelant.",
+    "apps/api/src/depots/capture.ts :: refusAvecValeurs(cle, valeurs)": "corrigerLaRetenue : chaque appel donne sa clé refus.retenue.*, avec les valeurs qu'elle cite.",
+    "apps/api/src/depots/office.ts :: e.message": "RetenueNonQualifiee ne porte que des clés refus.retenue.* (@malica/socle/use-cases/retenue-au-reglement).",
+    "apps/api/src/depots/office.ts :: r.raison": "Le règlement (propositionDeReglement) rend une clé refus.ecriture.*.",
+    "apps/api/src/depots/reglements-de-ligne.ts :: p.raison": "propositionDeReglement rend une clé refus.ecriture.* ou refus.retenue.*.",
+    "apps/api/src/scan/analyse.ts :: org.jurisdiction, dateRef": "PackUnavailable compose elle-même refus.referentiel.pack_absent_a_la_date et ses valeurs (@malica/socle/juridictions/tn)."
   },
   "portes_que_personne_n_appelle": {
     "app.enable_tenant_rls": "Outil de migration : chaque migration qui crée une table de tenant l'appelle (select app.enable_tenant_rls(...)), jamais l'exécution."
@@ -112,7 +138,7 @@
   },
   "fonctions_publiques_sans_appel": {},
   "relations_sans_lecteur": {
-    "app.migrations": "Le registre de `db/migrer.mjs`, lu à chaque déploiement : son lecteur vit hors du produit.",
+    "auth.naissances_par_provenance": "Le compteur se lit dans l'écriture même qui l'avance (`auth.naissance_compter`, `returning`).",
     "app.operateurs_attendus": "Seuls des tests la nomment. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
     "banque.rapprochements": "Ni fonction, ni vue, ni code ne la lit. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
     "facturation.compteurs_factures": "Le compteur se lit dans l'écriture même qui l'avance (`facturation.numero_de_serie`, `returning`).",
@@ -128,11 +154,13 @@
     "plateforme.reclamation_messages": "Ni fonction, ni vue, ni code ne la lit. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
     "plateforme.reclamations_v": "Seule une épreuve d'isolation la lit. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
     "public.memberships_v": "Seul un test la lit. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
-    "public.reglages_cabinet_v": "Seul le test du registre la nomme. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table."
+    "public.reglages_cabinet_v": "Seul le test du registre la nomme. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
+    "socle.compteurs_d_ecritures": "Le compteur des numéros d'écriture : le déclencheur d'inscription l'avance et lit le numéro dans le même ordre (`returning`), sous verrou."
   },
   "cascades_sans_index": {},
   "lecteurs_du_parametrage": {
     "parametrage.accounts": [
+      "app.compte_de_banque_du_plan",
       "app.ecriture_inscrite_dans_son_plan",
       "parametrage.verifier_compte_cabinet",
       "public.compte_cabinet_fermer",
@@ -244,59 +272,13 @@
         "compte 707": 4,
         "compte 705": 2,
         "journal ACH": 19,
-        "journal VEN": 6
+        "journal VEN": 6,
+        "compte 394": 2
       }
     }
   },
   "litteraux_des_fonctions": {
     "public.cabinet_calendrier_lire : fin d'année": "Borne légitime : le calendrier des obligations déclaratives d'une année civile (1er janvier – 31 décembre), pas la clôture d'un exercice comptable."
   },
-  "titres_de_page_figes": {
-    "apps/web/src/routes/__root.tsx": "Malica Office",
-    "apps/web/src/routes/_authenticated/cabinet.clients.tsx": "Clients de la comptabilité — Malica Office",
-    "apps/web/src/routes/_authenticated/cabinet.conseil.tsx": "Conseil — Malica Office",
-    "apps/web/src/routes/_authenticated/cabinet.cours.tsx": "Cours de change — comptabilité — Malica Office",
-    "apps/web/src/routes/_authenticated/cabinet.dossier.$clientId.tsx": "Dossier client — Malica Office",
-    "apps/web/src/routes/_authenticated/cabinet.echeances.tsx": "Échéances de la comptabilité — Malica Office",
-    "apps/web/src/routes/_authenticated/cabinet.export.tsx": "Logiciel — Malica Office",
-    "apps/web/src/routes/_authenticated/cabinet.facture.$factureId.tsx": "Facture d'honoraires — Malica Office",
-    "apps/web/src/routes/_authenticated/cabinet.immobilisations.tsx": "Immobilisations — Malica Office",
-    "apps/web/src/routes/_authenticated/cabinet.index.tsx": "Aujourd'hui — comptabilité — Malica Office",
-    "apps/web/src/routes/_authenticated/cabinet.journal.tsx": "Journal du jour — Malica Office",
-    "apps/web/src/routes/_authenticated/cabinet.lecteurs.tsx": "Lecteurs spécialisés — Malica Office",
-    "apps/web/src/routes/_authenticated/cabinet.notifications.tsx": "Notifications — comptabilité — Malica Office",
-    "apps/web/src/routes/_authenticated/cabinet.payer.$paiementId.tsx": "Moyen de paiement — Malica Office",
-    "apps/web/src/routes/_authenticated/cabinet.piece.$pieceId.tsx": "Revue d'une pièce — Malica Office",
-    "apps/web/src/routes/_authenticated/cabinet.plan.tsx": "Plan comptable — Malica Office",
-    "apps/web/src/routes/_authenticated/cabinet.propositions.tsx": "Propositions du Socle — Malica Office",
-    "apps/web/src/routes/_authenticated/cabinet.pv.tsx": "PV de réunion — Malica Office",
-    "apps/web/src/routes/_authenticated/cabinet.rapprochement.tsx": "Rapprochement bancaire — Malica Office",
-    "apps/web/src/routes/_authenticated/cabinet.reglages.tsx": "Réglages de la comptabilité — Malica Office",
-    "apps/web/src/routes/_authenticated/cabinet.stocks.tsx": "Stocks — Malica Office",
-    "apps/web/src/routes/_authenticated/cabinet.tsx": "Supervision comptabilité — Malica Office",
-    "apps/web/src/routes/_authenticated/mon-espace.tsx": "Mon espace privé — Malica Office",
-    "apps/web/src/routes/_authenticated/office.tsx": "Vos espaces — Malica Office",
-    "apps/web/src/routes/_authenticated/onboarding.tsx": "Votre société — Malica Office",
-    "apps/web/src/routes/_authenticated/pme.a-lire.tsx": "À lire — Malica Office",
-    "apps/web/src/routes/_authenticated/pme.bienvenue.tsx": "Votre société — Malica Office",
-    "apps/web/src/routes/_authenticated/pme.capturer.tsx": "Capturer — Malica Office",
-    "apps/web/src/routes/_authenticated/pme.charges.tsx": "Mes charges par famille — Malica Office",
-    "apps/web/src/routes/_authenticated/pme.coffre.tsx": "Mon espace privé — Malica Office",
-    "apps/web/src/routes/_authenticated/pme.dossier.$type.tsx": "Dossier — Malica Office",
-    "apps/web/src/routes/_authenticated/pme.echeances.tsx": "Vos échéances — Malica Office",
-    "apps/web/src/routes/_authenticated/pme.fiche.tsx": "Votre situation fiscale — Malica Office",
-    "apps/web/src/routes/_authenticated/pme.index.tsx": "Espace société — Malica Office",
-    "apps/web/src/routes/_authenticated/pme.list.tsx": "Bibliothèque — Malica Office",
-    "apps/web/src/routes/_authenticated/pme.malica.tsx": "Malica — Malica Office",
-    "apps/web/src/routes/_authenticated/pme.notifications.tsx": "Notifications — Malica Office",
-    "apps/web/src/routes/_authenticated/pme.payer.$paiementId.tsx": "Moyen de paiement — Malica Office",
-    "apps/web/src/routes/_authenticated/pme.piece.$pieceId.tsx": "Ma pièce — Malica Office",
-    "apps/web/src/routes/_authenticated/pme.reglages.tsx": "Réglages — Malica Office",
-    "apps/web/src/routes/_authenticated/pme.regler.tsx": "Ma comptabilité — Malica Office",
-    "apps/web/src/routes/_authenticated/pme.tva.tsx": "Votre TVA — Malica Office",
-    "apps/web/src/routes/auth.tsx": "Connexion — Malica Office",
-    "apps/web/src/routes/confidentialite.tsx": "Politique de confidentialité — Malica Office",
-    "apps/web/src/routes/invitation.tsx": "Invitation — Malica Office",
-    "apps/web/src/routes/reinitialiser.tsx": "Nouveau mot de passe — Malica Office"
-  }
+  "titres_de_page_figes": {}
 }

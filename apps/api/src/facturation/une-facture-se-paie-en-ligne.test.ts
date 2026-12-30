@@ -19,6 +19,7 @@ import { ADRESSE_D_ESSAI, matriculeDEssai } from "../matricule-d-essai.ts";
 import { personnesDEssai } from "../personne-d-essai.ts";
 import { sansLaGarde } from "./decor-de-garde-levee.ts";
 import { constaterLArgent } from "./decor-de-facture.ts";
+import { unAvoir } from "./decor-d-un-avoir.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
@@ -188,6 +189,15 @@ describe("une facture se paie en ligne", { skip: !ADMIN }, () => {
       );
       const mes = await sous(db, d.principal, () => facturation.mesFactures(db));
       assert.equal(mes.find((f) => f["facture_id"] === d.facture)?.["etat"], "payee");
+    });
+  });
+
+  it("une facture annulée ne se paie plus, et la base ne la dit pas réglée", async () => {
+    await aBlanc(async (db) => {
+      const d = await uneFacture(db);
+      await unAvoir(db, d.operateur, d.facture, "Facture établie par erreur");
+      assert.equal((await encours(db, d.facture)).etat, "annulee");
+      await assert.rejects(preparer(db, d.principal, d.facture), /paiement\.facture_annulee/);
     });
   });
 

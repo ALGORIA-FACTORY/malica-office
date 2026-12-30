@@ -41,10 +41,12 @@ import { ChampDeDate } from "@/components/malica/champ-de-date";
 import { DocumentDUnePiece } from "@/components/malica/document-d-une-piece";
 import { FeuilleDuBas } from "@/components/malica/feuille-du-bas";
 import { FeuilleDuJustificatif } from "@/components/malica/feuille-du-justificatif";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { usePme } from "@/components/malica/pme-context";
+import { usePackDuPays } from "@/hooks/use-pack-du-pays";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n } from "@/i18n";
-import { jourEtMois, montant } from "@/lib/lisible";
+import { jourEtMois, jourLocal, montant, montantEtDevise } from "@/lib/lisible";
 import { totalDesPaiements } from "@malica/socle/engines/reglements/total";
 import { useSoldeDeLaPiece } from "@/lib/use-solde-de-la-piece";
 import {
@@ -179,8 +181,10 @@ export function CommentCEstPaye({
     setErreurDe(null);
   };
 
-  const au = dateDeLaPiece ?? new Date().toISOString().slice(0, 10);
+  const au = dateDeLaPiece ?? jourLocal(new Date());
 
+  // Sans les règles du pays, la liste des moyens ne part pas : leur échec se dit ici aussi.
+  const pack = usePackDuPays();
   const moyens = useQuery({
     queryKey: ["moyens-paiement", pme.packId, locale, au],
     queryFn: () => office().referential.moyensDePaiement(pme.packId!, locale, au),
@@ -259,7 +263,7 @@ export function CommentCEstPaye({
    * une date juste à chaque paiement coûterait plus que ça ne rapporte. Mais
    * c'est un défaut VISIBLE et modifiable, pas une valeur invisible (R10-2).
    */
-  const aujourdHui = new Date().toISOString().slice(0, 10);
+  const aujourdHui = jourLocal(new Date());
   const [dateDuPaiement, setDateDuPaiement] = useState(aujourdHui);
 
   /**
@@ -339,8 +343,11 @@ export function CommentCEstPaye({
   const retenueAVerifier = soldeDeLaPiece.data?.retenueAVerifier === true;
   const suivie = soldeDeLaPiece.data?.suivieParLaComptabilite === true;
   const payeMineur = paiements.isSuccess ? totalDesPaiements(deja, devise) : null;
+  // Les avoirs et la retenue n'ont pas pu être lus : le reste ne se déduit pas du seul total.
   const restantMineur =
-    du.net === null || payeMineur === null ? null : Math.max(0, du.net - payeMineur);
+    du.net === null || payeMineur === null || soldeDeLaPiece.isError
+      ? null
+      : Math.max(0, du.net - payeMineur);
   const solde =
     restantMineur !== null && restantMineur === 0 && (vivants.length > 0 || du.avoirs > 0);
   /*
@@ -450,7 +457,7 @@ export function CommentCEstPaye({
     mutationFn: async () => {
       if (sens === null || decimales === null || !pme.packId) return null;
       const mentions = await office().referential.mentionsDuPack(pme.packId, locale);
-      const emisLe = new Date().toISOString().slice(0, 10);
+      const emisLe = jourLocal(new Date());
       /*
        * Seuls les paiements QUI ONT EU LIEU. « Pas encore payé » est une
        * réponse valable sur une facture à trente jours, et ce n'est pas un
@@ -555,6 +562,27 @@ export function CommentCEstPaye({
   const nonPaye = (moyens.data ?? []).find((m) => m.code === "non_paye") ?? null;
   const moyensPayes = (moyens.data ?? []).filter((m) => m.code !== "non_paye");
   const referenceExigee = moyenChoisi !== null && exigeUneReference(moyenChoisi);
+  /** Un achat payé ainsi expose-t-il à une amende ? La base dit pour quel moyen, et combien. */
+  const amende = useQuery({
+    queryKey: [
+      "paiements",
+      pieceId,
+      "amende",
+      moyenChoisi,
+      dateDuPaiement,
+      montantAInscrire,
+      enCorrection,
+    ],
+    queryFn: () =>
+      office().capture.amendePourEspeces(
+        pieceId,
+        moyenChoisi!,
+        dateDuPaiement,
+        montantAInscrire!,
+        enCorrection,
+      ),
+    enabled: ajoutOuvert && sens === "depense" && moyenChoisi !== null && montantAInscrire !== null,
+  });
   /** Le motif choisi retire le règlement sans le remplacer (référentiel). */
   const motifQuiRetire =
     enCorrection !== null &&
@@ -592,7 +620,7 @@ export function CommentCEstPaye({
       (enCorrection === null || motifChoisi !== null));
 
   const etat =
-    paiements.isSuccess && !soldeDeLaPiece.isPending ? etatDuReglement(du, deja, devise) : null;
+    paiements.isSuccess && soldeDeLaPiece.isSuccess ? etatDuReglement(du, deja, devise) : null;
   const historique = historiqueDuReglement(deja);
   const vente = sens === "revenu";
   const libelleDuMotif = (id: string | null) =>
@@ -704,28 +732,11 @@ export function CommentCEstPaye({
       {paiements.isPending || soldeDeLaPiece.isPending ? (
         <p role="status">{t("common.loading")}</p>
       ) : null}
-      {paiements.error || soldeDeLaPiece.error || moyens.error ? (
-        <div role="alert" className="text-[13px] text-signal-warn">
-          <p>
-            {texteDeLErreur(
-              paiements.error ?? soldeDeLaPiece.error ?? moyens.error,
-              "components/malica/comment-c-est-paye",
-              t("common.error"),
-            )}
-          </p>
-          <button
-            type="button"
-            className="min-h-[44px] underline"
-            onClick={() => {
-              void paiements.refetch();
-              void soldeDeLaPiece.refetch();
-              void moyens.refetch();
-            }}
-          >
-            {t("doc.retry")}
-          </button>
-        </div>
-      ) : null}
+      <LectureEnEchec
+        lectures={[pack, paiements, soldeDeLaPiece, moyens]}
+        ou="components/malica/comment-c-est-paye"
+        surface="societe"
+      />
       {/*
        * ======================================== 1 · L'ÉTAT, EN UNE PHRASE
        *
@@ -902,7 +913,8 @@ export function CommentCEstPaye({
           {nonPaye && vivants.length === 0 ? (
             <button
               type="button"
-              onClick={() => inscrire.mutate(nonPaye.code)}
+              // Ce constat ne passe pas par la feuille : sa réussite ne doit pas y rester affichée.
+              onClick={() => inscrire.mutate(nonPaye.code, { onSuccess: () => inscrire.reset() })}
               disabled={inscrire.isPending || !historiquePret}
               className="h-[48px] w-full rounded-full border border-border text-[14px] font-medium hover:bg-accent disabled:opacity-40"
             >
@@ -912,7 +924,7 @@ export function CommentCEstPaye({
         </div>
       ) : null}
       {erreur && erreurDe !== "recu" && !ajoutOuvert ? (
-        <p role="alert" className="text-[12.5px] text-signal-warn">
+        <p role="alert" className="text-[12.5px] text-signal-stop">
           {erreur}
         </p>
       ) : null}
@@ -1115,7 +1127,7 @@ export function CommentCEstPaye({
             </button>
           ) : null}
           {erreur && erreurDe === "recu" ? (
-            <p className="text-[12.5px] text-signal-warn">{erreur}</p>
+            <p className="text-[12.5px] text-signal-stop">{erreur}</p>
           ) : null}
           {recuEnAttente ? (
             <p role="status" className="text-[12.5px] text-text-2">
@@ -1330,7 +1342,7 @@ export function CommentCEstPaye({
             ) : null}
             {/* Le bouton ne se grise pas sans raison (revue de la PR 144). */}
             {partiel && refusDuMontant ? (
-              <p role="alert" className="text-[12.5px] text-signal-warn">
+              <p role="alert" className="text-[12.5px] text-signal-stop">
                 {t(refusDuMontant)}
               </p>
             ) : null}
@@ -1342,7 +1354,7 @@ export function CommentCEstPaye({
               // Une indication tant que le montant tient ; une alerte quand il dépasse.
               <p
                 role={depasseLePlafond ? "alert" : undefined}
-                className={`text-[12.5px] ${depasseLePlafond ? "text-signal-warn" : "text-text-2"}`}
+                className={`text-[12.5px] ${depasseLePlafond ? "text-signal-stop" : "text-text-2"}`}
               >
                 {plafondEstLeReste
                   ? t(vente ? "pme.paiement.borneVente" : "pme.paiement.borne", {
@@ -1400,6 +1412,21 @@ export function CommentCEstPaye({
             {dateDeLaPiece && dateDuPaiement < dateDeLaPiece ? (
               <p className="text-[12.5px] text-signal-warn">{t("pme.paiement.avantFacture")}</p>
             ) : null}
+            {/* L'amende se dit, sans bloquer : le paiement a peut-être déjà eu lieu. */}
+            {amende.data && !motifQuiRetire ? (
+              <p role="status" className="text-[12.5px] leading-[1.45] text-signal-warn">
+                {t("pme.paiement.amendeEspeces", {
+                  seuil: montantEtDevise(montant(amende.data.seuil, locale), amende.data.devise),
+                  amende: montantEtDevise(montant(amende.data.amende, locale), amende.data.devise),
+                  reference: amende.data.reference,
+                })}
+              </p>
+            ) : null}
+            <LectureEnEchec
+              lectures={[amende]}
+              ou="components/malica/comment-c-est-paye"
+              surface="societe"
+            />
             {referenceExigee ? (
               <label className="grid gap-1">
                 <span className="text-[12.5px] text-text-2">{t("pme.paiement.reference")}</span>
@@ -1414,7 +1441,7 @@ export function CommentCEstPaye({
           </div>
 
           {erreur && erreurDe !== "recu" ? (
-            <p role="alert" className="text-[12.5px] text-signal-warn">
+            <p role="alert" className="text-[12.5px] text-signal-stop">
               {erreur}
             </p>
           ) : null}

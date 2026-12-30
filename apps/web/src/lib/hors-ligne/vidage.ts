@@ -13,9 +13,13 @@
  *     déposer les octets (rejouer les mêmes est sans effet ; le contenu est
  *     scellé par son empreinte), demander la lecture (rejoindre
  *     celle qui tourne). Puis l'élément est purgé.
- *   — un réseau absent ou une panne serveur arrête la passe et recule
- *     l'élément (1 s, 2 s, 4 s… cinq minutes au plus) ; un refus lisible de
+ *   — un réseau absent, une panne serveur ou une réponse passagère (trop de
+ *     demandes, délai dépassé) arrête la passe et recule l'élément (1 s, 2 s,
+ *     4 s… cinq minutes au plus, ou le délai demandé) ; un refus lisible de
  *     l'API marque l'élément en échec définitif, montré, jamais jeté.
+ *   — chaque élément est à un compte : la passe n'avance que ceux du compte
+ *     ouvert, relu avant chaque pas. Ceux d'un autre restent, sans se montrer,
+ *     jusqu'à son retour.
  *   — une trace naît au dépôt et suit l'élément : chaque pas la porte, avec
  *     sa clé (`<clé>.enregistrer`, `.octets`, `.lecture`) — un renvoi après
  *     reconnexion est le MÊME pas pour l'API, jamais un second. La capture,
@@ -25,7 +29,7 @@
  */
 import type { EtapeDeLAppareil, SuiviDeTrace } from "@malica/socle/ports/repositories";
 
-import { ErreurApi, ErreurReseau, ErreurVersion } from "@/lib/transport/erreurs";
+import { ErreurApi, ErreurReseau, ErreurVersion, estPassagere } from "@/lib/transport/erreurs";
 import { lectureInterdite } from "@/lib/visibilite-a-la-capture";
 
 import type { DepotDeFile } from "./depot";
@@ -34,6 +38,7 @@ import {
   ESSAIS_D_EFFACEMENT,
   estAbandonne,
   estADeclencher,
+  estAuCompte,
   nouvelElement,
   PLAFOND_ELEMENTS,
   PLAFOND_OCTETS,
@@ -102,7 +107,10 @@ export function suiviDuPas(
 
 export interface Vidage {
   /** Range l'élément et ses octets, puis lance une passe. Rend la clé. */
-  deposer(entree: Omit<NouvelElement, "taille" | "trace">, octets: Blob): Promise<string>;
+  deposer(
+    entree: Omit<NouvelElement, "taille" | "trace" | "compteId">,
+    octets: Blob,
+  ): Promise<string>;
   /** Une passe sur tout ce qui peut partir. Vol unique. */
   vider(): Promise<void>;
   /**
@@ -143,21 +151,34 @@ export interface Vidage {
  */
 const NE_SE_RELIT_PAS: ReadonlySet<string> = new Set(["recu_de_paiement"]);
 
+/** La lecture de cet élément se demande-t-elle, une fois ses octets déposés ? */
+export function seLit(e: Pick<ElementDeFile, "documentKind" | "vis">): boolean {
+  return !NE_SE_RELIT_PAS.has(e.documentKind ?? "") && !lectureInterdite(e.vis);
+}
+
 export function creerVidage(deps: {
   depot: DepotDeFile;
   ports: PortsDuVidage;
+  /** Le compte ouvert maintenant, `null` s'il n'y en a pas. */
+  compte: () => string | null;
   enLigne: () => boolean;
   maintenant?: () => number;
   parcours?: ParcoursDeLaFile;
   /** Une pièce est arrivée entière chez l'API (sa lecture demandée, ou privée). */
   surPieceArrivee?: () => void;
   nouvelleTrace?: () => string;
+  /**
+   * Un geste qui avance un élément, seul sur la file : dans la coque, l'envoi
+   * application fermée travaille sur la même (`envoi-application-fermee.ts`).
+   */
+  seul?: <T>(geste: () => Promise<T>) => Promise<T>;
   /** L'attente entre deux essais d'effacement ; un minuteur, sauf dans une épreuve. */
   patienter?: (ms: number) => Promise<void>;
 }): Vidage {
   const maintenant = deps.maintenant ?? (() => Date.now());
   const patienter =
     deps.patienter ?? ((ms: number) => new Promise<void>((ok) => setTimeout(ok, ms)));
+  const seul = deps.seul ?? (<T>(geste: () => Promise<T>) => geste());
   const nouvelleTrace = deps.nouvelleTrace ?? (() => crypto.randomUUID());
 
   /**
@@ -215,12 +236,17 @@ export function creerVidage(deps: {
     const elements = await elementsTries();
     // Ce qui vient de partir n'est plus dans le dépôt : on le montre une
     // dernière fois, avec son identifiant, pour qui l'attendait.
-    for (const cb of abonnes) cb(partie ? [...elements, partie] : elements);
+    const montree = partie && duCompte(partie);
+    for (const cb of abonnes) cb(montree ? [...elements, partie] : elements);
   }
 
+  /** Relu à chaque fois : la personne peut changer pendant une passe. */
+  const duCompte = (e: ElementDeFile) => estAuCompte(e, deps.compte());
+
+  /** Les éléments du compte ouvert, du plus ancien au plus récent. */
   async function elementsTries(): Promise<ElementDeFile[]> {
-    const tous = await deps.depot.lister();
-    return tous.sort((a, b) => a.creeLe.localeCompare(b.creeLe));
+    const siens = (await deps.depot.lister()).filter(duCompte);
+    return siens.sort((a, b) => a.creeLe.localeCompare(b.creeLe));
   }
 
   /**
@@ -237,7 +263,7 @@ export function creerVidage(deps: {
   const effacementsEnCours = new Set<string>();
 
   const aDeclencher = (e: ElementDeFile) =>
-    estADeclencher(e, maintenant()) && !effacementsEnCours.has(e.cle);
+    duCompte(e) && estADeclencher(e, maintenant()) && !effacementsEnCours.has(e.cle);
 
   /** Retire l'élément — lui, pas un nouveau dépôt rangé depuis sous la même clé. */
   async function retirer(e: ElementDeFile): Promise<void> {
@@ -246,10 +272,16 @@ export function creerVidage(deps: {
     await publier();
   }
 
-  /** La panne est-elle de celles qui passent (réseau, 5xx) ? */
+  /** La panne est-elle de celles qui passent (réseau, 5xx, trop de demandes) ? */
   function passagere(erreur: unknown): boolean {
     const nature = natureDe(erreur);
-    return nature !== "arreter" && nature.type === "echec" && nature.nature !== "refus";
+    return nature !== "arreter" && nature.nature !== "refus";
+  }
+
+  /** Le serveur demande plus d'attente que le geste ne peut en tenir. */
+  function demandeDAttendre(erreur: unknown, delaiMs: number): boolean {
+    const nature = natureDe(erreur);
+    return nature !== "arreter" && (nature.attenteMs ?? 0) > delaiMs;
   }
 
   /**
@@ -257,16 +289,20 @@ export function creerVidage(deps: {
    * (réseau, 5xx) se reprend au rythme de la file, `ESSAIS_D_EFFACEMENT` fois
    * au plus (recette H-23 : un 502 juste après le refus laissait la pièce vide,
    * sans message ni reprise) ; un refus de la base, non. Reprises épuisées,
-   * l'erreur remonte : l'appelant le dit.
+   * l'erreur remonte : l'appelant le dit. Le compte a changé entre deux essais :
+   * on s'arrête aussi, la file de cette personne reprendra.
    */
-  async function effacerLaPieceVide(pieceId: string): Promise<void> {
+  async function effacerLaPieceVide(e: ElementDeFile, pieceId: string): Promise<void> {
     for (let essai = 1; ; essai += 1) {
       try {
         await deps.ports.effacerLaPieceVide(pieceId);
         return;
       } catch (erreur) {
+        const delai = delaiAvantEssai(essai);
         if (!passagere(erreur) || essai >= ESSAIS_D_EFFACEMENT) throw erreur;
-        await patienter(delaiAvantEssai(essai));
+        if (demandeDAttendre(erreur, delai)) throw erreur;
+        await patienter(delai);
+        if (!duCompte(e)) throw erreur;
       }
     }
   }
@@ -282,7 +318,7 @@ export function creerVidage(deps: {
         const reprise = (await deps.depot.lister()).some((x) => x.cle === e.cle);
         // Personne n'attend ici de réponse : reprises épuisées, la pièce reste,
         // et la passe continue pour les autres.
-        if (!reprise) await effacerLaPieceVide(suivant.pieceId).catch(() => undefined);
+        if (!reprise) await effacerLaPieceVide(e, suivant.pieceId).catch(() => undefined);
       }
       return suivant;
     }
@@ -307,7 +343,7 @@ export function creerVidage(deps: {
     return suivant;
   }
 
-  function natureDe(erreur: unknown): Evenement | "arreter" {
+  function natureDe(erreur: unknown): Extract<Evenement, { type: "echec" }> | "arreter" {
     if (erreur instanceof ErreurReseau) {
       return { type: "echec", nature: "reseau", message: erreur.message };
     }
@@ -315,8 +351,9 @@ export function creerVidage(deps: {
     if (erreur instanceof ErreurApi) {
       // 401 : la session est à refaire, pas l'envoi. Le transport a déjà signalé.
       if (erreur.statut === 401) return "arreter";
-      if (erreur.statut >= 500) {
-        return { type: "echec", nature: "serveur", message: erreur.message };
+      if (estPassagere(erreur)) {
+        const attenteMs = erreur.attenteSecondes ? erreur.attenteSecondes * 1000 : undefined;
+        return { type: "echec", nature: "serveur", message: erreur.message, attenteMs };
       }
       return { type: "echec", nature: "refus", message: erreur.message };
     }
@@ -339,6 +376,8 @@ export function creerVidage(deps: {
           await appliquer(e, { type: "echec", nature: "refus", message: "file.octets_perdus" });
           return true;
         }
+        // La lecture des octets a pris du temps : ce n'est peut-être plus la même personne.
+        if (!duCompte(e)) return true;
         try {
           await deps.ports.deposerOctets(
             e.pieceId!,
@@ -401,7 +440,7 @@ export function creerVidage(deps: {
          * La pièce est déposée, scellée, intacte : seule la LECTURE ne part
          * pas. La capture ne s'arrête jamais.
          */
-        if (!NE_SE_RELIT_PAS.has(e.documentKind ?? "") && !lectureInterdite(e.vis)) {
+        if (seLit(e)) {
           await deps.ports.demanderLaLecture(e.pieceId!, suiviDuPas(e, "lecture"));
         }
         await appliquer(e, { type: "lecture_demandee" });
@@ -413,7 +452,7 @@ export function creerVidage(deps: {
       if (evt === "arreter") return false;
       await appliquer(e, evt);
       // Un refus n'empêche pas les suivants de partir ; un réseau absent, si.
-      return evt.type === "echec" && evt.nature === "refus";
+      return evt.nature === "refus";
     }
   }
 
@@ -441,7 +480,23 @@ export function creerVidage(deps: {
     }
   }
 
+  /**
+   * Ce que l'appareil a fini d'envoyer, l'application fermée : la pièce est
+   * chez l'API, entière. L'élément se retire comme après un envoi d'ici.
+   */
+  async function rangerCeQuiEstArrive(): Promise<void> {
+    for (const e of await elementsTries()) {
+      if (e.etat !== "lecture_demandee" || estAbandonne(e)) continue;
+      if (e.trace && e.pieceId) deps.parcours?.retenir([e.pieceId], e.trace);
+      signalerLaSynchronisation(e);
+      await deps.depot.supprimer(e.cle);
+      await publier(e);
+      deps.surPieceArrivee?.();
+    }
+  }
+
   async function unePasse(): Promise<void> {
+    await rangerCeQuiEstArrive();
     if (!deps.enLigne()) return;
     for (;;) {
       const candidats = (await elementsTries()).filter(aDeclencher);
@@ -459,9 +514,24 @@ export function creerVidage(deps: {
     }
   }
 
+  /** L'élément visé par un geste, s'il est au compte ouvert. */
+  async function trouver(cle: string): Promise<ElementDeFile | undefined> {
+    return (await elementsTries()).find((x) => x.cle === cle);
+  }
+
+  /** La personne relance l'élément : il est à elle, s'il n'était à personne. */
+  async function relancer(cle: string, evt: Evenement): Promise<void> {
+    const trouve = await seul(async () => {
+      const e = await trouver(cle);
+      if (e) await appliquer({ ...e, compteId: e.compteId ?? deps.compte() }, evt);
+      return e;
+    });
+    if (trouve) void vider();
+  }
+
   function vider(): Promise<void> {
     if (!passe) {
-      passe = unePasse().finally(() => {
+      passe = seul(unePasse).finally(() => {
         passe = null;
       });
     }
@@ -470,13 +540,16 @@ export function creerVidage(deps: {
 
   return {
     async deposer(entree, octets) {
-      const elements = await deps.depot.lister();
+      const elements = await elementsTries();
       const taille = await deps.depot.tailleTotale();
       if (elements.length >= PLAFOND_ELEMENTS || taille + octets.size > PLAFOND_OCTETS) {
         throw new FilePleine();
       }
       const trace = nouvelleTrace();
-      const neuf = nouvelElement({ ...entree, taille: octets.size, trace }, maintenant());
+      const neuf = nouvelElement(
+        { ...entree, compteId: deps.compte(), taille: octets.size, trace },
+        maintenant(),
+      );
       // Rangé hors ligne : il attend le réseau dès sa naissance, et on le dit.
       const element = deps.enLigne()
         ? neuf
@@ -526,70 +599,61 @@ export function creerVidage(deps: {
       });
     },
 
-    async reessayer(cle) {
-      const e = (await deps.depot.lister()).find((x) => x.cle === cle);
-      if (!e) return;
-      await appliquer(e, { type: "reessayer" });
-      void vider();
-    },
+    reessayer: (cle) => relancer(cle, { type: "reessayer" }),
 
-    async recibler(cle, remplace) {
-      const e = (await deps.depot.lister()).find((x) => x.cle === cle);
-      if (!e) return;
-      await appliquer(e, { type: "recibler", remplace });
-      void vider();
-    },
+    recibler: (cle, remplace) => relancer(cle, { type: "recibler", remplace }),
 
-    async abandonner(cle) {
-      // L'élément abandonné, pas sa clé : un nouveau dépôt sous la même clé
-      // (un reçu regénéré pour les mêmes règlements) repart normalement.
-      const e = (await deps.depot.lister()).find((x) => x.cle === cle);
-      if (!e) return null;
-      abandonnees.add(`${cle}@${e.creeLe}`);
-      /*
-       * Recette H-20 : refusée au dépôt de ses octets (trop lourde, mauvais
-       * type), la pièce existait déjà sur le serveur, vide — comptée, et sa
-       * vignette en 404. L'abandon l'efface. Une pièce dont les octets sont
-       * partis (un refus de la lecture) reste : elle est entière.
-       */
-      if (!e.pieceId || e.octetsDeposes !== false) {
-        await deps.depot.supprimer(cle);
-        await publier();
-        return null;
-      }
-      /*
-       * Recette H-24 : l'élément était retiré AVANT l'effacement. Pendant les
-       * reprises, et pour de bon après leur échec, sa pièce vide revenait dans
-       * le lot (« Suivant (1) ») et dans « À lire », sans plus aucun geste pour
-       * la retirer. Il reste donc dans la file, marqué, jusqu'à l'effacement.
-       */
-      const marque = transition(e, { type: "abandonner" }, maintenant());
-      await deps.depot.ecrire(marque);
-      await publier();
-      effacementsEnCours.add(cle);
-      try {
-        await effacerLaPieceVide(e.pieceId);
-      } catch (erreur) {
-        const evt = natureDe(erreur);
-        // Un refus de la base ne se reprend pas : l'élément s'en va, la pièce reste.
-        if (evt !== "arreter" && !passagere(erreur)) {
-          await retirer(marque);
-          throw erreur;
-        }
-        // La panne dure (ou la session est à refaire) : la file reprendra
-        // l'effacement seule, à la suite des essais du geste.
-        if (evt !== "arreter") {
-          const essais = { ...marque, tentatives: ESSAIS_D_EFFACEMENT - 1 };
-          await deps.depot.ecrire(transition(essais, evt, maintenant()));
+    abandonner: (cle) =>
+      seul(async () => {
+        // L'élément abandonné, pas sa clé : un nouveau dépôt sous la même clé
+        // (un reçu regénéré pour les mêmes règlements) repart normalement.
+        const e = await trouver(cle);
+        if (!e) return null;
+        abandonnees.add(`${cle}@${e.creeLe}`);
+        /*
+         * Recette H-20 : refusée au dépôt de ses octets (trop lourde, mauvais
+         * type), la pièce existait déjà sur le serveur, vide — comptée, et sa
+         * vignette en 404. L'abandon l'efface. Une pièce dont les octets sont
+         * partis (un refus de la lecture) reste : elle est entière.
+         */
+        if (!e.pieceId || e.octetsDeposes !== false) {
+          await deps.depot.supprimer(cle);
           await publier();
+          return null;
         }
-        throw new EffacementReporte(e.pieceId, erreur);
-      } finally {
-        effacementsEnCours.delete(cle);
-      }
-      await retirer(marque);
-      return e.pieceId;
-    },
+        /*
+         * Recette H-24 : l'élément était retiré AVANT l'effacement. Pendant les
+         * reprises, et pour de bon après leur échec, sa pièce vide revenait dans
+         * le lot (« Suivant (1) ») et dans « À lire », sans plus aucun geste pour
+         * la retirer. Il reste donc dans la file, marqué, jusqu'à l'effacement.
+         */
+        const marque = transition(e, { type: "abandonner" }, maintenant());
+        await deps.depot.ecrire(marque);
+        await publier();
+        effacementsEnCours.add(cle);
+        try {
+          await effacerLaPieceVide(e, e.pieceId);
+        } catch (erreur) {
+          const evt = natureDe(erreur);
+          // Un refus de la base ne se reprend pas : l'élément s'en va, la pièce reste.
+          if (evt !== "arreter" && !passagere(erreur)) {
+            await retirer(marque);
+            throw erreur;
+          }
+          // La panne dure (ou la session est à refaire) : la file reprendra
+          // l'effacement seule, à la suite des essais du geste.
+          if (evt !== "arreter") {
+            const essais = { ...marque, tentatives: ESSAIS_D_EFFACEMENT - 1 };
+            await deps.depot.ecrire(transition(essais, evt, maintenant()));
+            await publier();
+          }
+          throw new EffacementReporte(e.pieceId, erreur);
+        } finally {
+          effacementsEnCours.delete(cle);
+        }
+        await retirer(marque);
+        return e.pieceId;
+      }),
 
     elements: elementsTries,
 

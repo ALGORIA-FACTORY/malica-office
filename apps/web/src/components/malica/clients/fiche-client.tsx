@@ -10,7 +10,7 @@
  * Rien ne se décide ici : chaque geste passe par une porte de la base, qui
  * refuse ce que la règle refuse (A2, montée et descente, places).
  */
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import {
   Building2,
   CreditCard,
@@ -21,21 +21,38 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
 
+import { AdresseAProuver } from "@/components/malica/adresse-du-compte";
+import { useAdresseDuCompte } from "@/hooks/use-adresse-du-compte";
 import { ChampDuMatricule } from "@/components/malica/champ-du-matricule";
 import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
 import { useCabinet } from "@/components/malica/cabinet-context";
+import { LienDInvitation } from "@/components/malica/lien-d-invitation";
+import { VerificationsDuJour } from "@/components/malica/verifications-du-jour";
 import { estComptabiliteInterne } from "@/lib/comptabilite-interne";
+import { LANGUE_PROPOSEE, LangueDeLInvitation } from "@/components/malica/langue-de-l-invitation";
 import { MandatDuClient } from "@/components/malica/honoraires-de-la-comptabilite";
 import { LettreAuConfrere } from "@/components/malica/lettre-au-confrere";
+import { JourEtMois } from "@/components/malica/jour-et-mois";
+import { LectureEnEchec, type LectureSuivie } from "@/components/malica/lecture-en-echec";
 import { useMatriculeExamine } from "@/hooks/use-matricule-examine";
+import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { ficheComplete } from "@/lib/etat-des-clients";
 import { montant } from "@/lib/lisible";
 import { useNotesDHonoraires } from "@/lib/notes-d-honoraires";
+import {
+  champsDeLaFiche,
+  choixDe,
+  ficheChangee,
+  PARTIEL,
+  questionsDeLaForme,
+  saisieDepuis,
+  type SaisieDeLaFiche,
+} from "@/lib/saisie-de-la-fiche";
 import { cn } from "@/lib/utils";
 import { libelleDuRegime } from "@/lib/libelle-du-regime";
 import { office } from "@/verticals/malica-office/composition";
@@ -43,8 +60,10 @@ import type {
   ClientSummary,
   EtatDuClient,
   FicheCourante,
+  InvitationEnvoyee,
   MandatHonoraires,
   OffreAuCatalogue,
+  LangueDInvitation,
 } from "@malica/socle/ports/repositories";
 
 const OU = "components/malica/clients/fiche-client";
@@ -62,6 +81,14 @@ const OngletAbonnement = __COMMERCE__
  * de la session, pour que la fiche le montre juste après l'ajout du client.
  */
 const liensRecents = new Map<string, string>();
+/**
+ * L'invitation refusée à la création d'un client : le client existe, son invitation reste à
+ * renvoyer. Gardée ici, elle aussi, pour que sa fiche dise la raison et reprenne l'adresse tapée.
+ */
+const invitationsARenvoyer = new Map<
+  string,
+  { email: string; langue: LangueDInvitation; raison: string }
+>();
 const lienDe = (r: { lien: string | null; jeton: string }) =>
   r.lien ?? `${window.location.origin}/invitation#${r.jeton}`;
 
@@ -96,14 +123,14 @@ function Tiroir({
         type="button"
         aria-label={t("cab.cli.fermer")}
         onClick={fermer}
-        className="cab-voile absolute inset-0 cursor-default bg-[rgba(16,24,40,0.28)]"
+        className="cab-voile absolute inset-0 cursor-default bg-black/30"
       />
       <div
         ref={panneau}
         role="dialog"
         aria-modal="true"
         aria-labelledby="fiche-client-titre"
-        className="cab-tiroir absolute inset-y-0 end-0 flex w-full max-w-[680px] flex-col border-s border-border bg-card shadow-[-12px_0_40px_rgba(16,24,40,0.12)]"
+        className="cab-tiroir absolute inset-y-0 end-0 flex w-full max-w-[680px] flex-col border-s border-border bg-card shadow-[-12px_0_40px_rgba(10,10,10,0.12)]"
       >
         <div className="flex items-start justify-between gap-3 px-6 pb-1 pt-5">
           <div className="min-w-0">
@@ -217,13 +244,15 @@ export function NouveauClient({
   const qc = useQueryClient();
   const [mf, setMf] = useState("");
   const [nom, setNom] = useState("");
+  const adresseDuCompte = useAdresseDuCompte({ attendre: true }).data;
   const [email, setEmail] = useState("");
   const [adresse, setAdresse] = useState("");
+  const [langue, setLangue] = useState(LANGUE_PROPOSEE);
   const [erreur, setErreur] = useState<string | null>(null);
   const [existant, setExistant] = useState(false);
   // Le matricule s'examine en base dès la frappe (3.8) : une société déjà dans Malica se
   // reconnaît sans attendre la raison sociale ni un clic.
-  const { vu } = useMatriculeExamine(org.id, mf);
+  const { vu, refus, restantes } = useMatriculeExamine(org.id, mf);
   const dejaDansMalica = existant || vu?.societe === "existante";
 
   const rafraichir = async () => {
@@ -241,16 +270,25 @@ export function NouveauClient({
         legalId: mf.trim(),
         adresse: adresse.trim() || null,
       });
-      let courriel: string | null = null;
-      if (email.trim()) {
-        const inv = await office().identity.inviterContact(d.id, email.trim());
-        courriel = inv.courriel;
+      if (!email.trim()) return { id: d.id, courriel: null };
+      try {
+        const inv = await office().identity.inviterContact(d.id, email.trim(), langue);
         liensRecents.set(d.id, lienDe(inv));
+        return { id: d.id, courriel: inv.courriel };
+      } catch (e) {
+        // Le client est créé : le redire par un échec ferait recommencer, et buter sur lui-même.
+        invitationsARenvoyer.set(d.id, {
+          email: email.trim(),
+          langue,
+          raison: texteDeLErreur(e, OU, t("common.error")),
+        });
+        return { id: d.id, courriel: null };
       }
-      return { id: d.id, courriel };
     },
     onSuccess: async (r) => {
       await rafraichir();
+      // L'invitation refusée se dit dans la fiche, à côté de l'adresse à corriger.
+      if (invitationsARenvoyer.has(r.id)) return ouvrir(r.id, "acces");
       annoncer(
         r.courriel === null
           ? t("cab.cli.nouveau.ok.sans")
@@ -273,9 +311,9 @@ export function NouveauClient({
 
   const demander = useMutation({
     mutationFn: () => office().identity.proposerMandat(org.id, mf.trim()),
-    onSuccess: async (r) => {
+    onSuccess: async () => {
       await rafraichir();
-      annoncer(t("cab.cli.nouveau.mandat.ok", { client: r.pmeName }));
+      annoncer(t("cab.cli.nouveau.mandat.ok"));
       fermer();
     },
     onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
@@ -283,6 +321,8 @@ export function NouveauClient({
 
   // Une société archivée porte ce matricule (F-04) : elle se réactive par la Tour, ne se recrée pas.
   const archivee = vu?.societe === "archivee";
+  // Un e-mail partira au client, ou une demande de mandat à la société : l'adresse se prouve avant.
+  const ecrit = email.trim() !== "" || dejaDansMalica;
   const pret =
     mf.trim() !== "" &&
     nom.trim() !== "" &&
@@ -306,7 +346,7 @@ export function NouveauClient({
               <button
                 type="submit"
                 form="nouveau-client"
-                disabled={!pret || creer.isPending}
+                disabled={!pret || creer.isPending || (ecrit && adresseDuCompte?.attendue)}
                 className="cab-button cab-button-primary"
               >
                 {email.trim() ? t("cab.cli.nouveau.creer") : t("cab.cli.nouveau.creer.sans")}
@@ -339,8 +379,9 @@ export function NouveauClient({
             />
             <span className={AIDE}>{t("cab.cli.champ.mf.aide")}</span>
           </label>
+          <VerificationsDuJour refus={refus} restantes={restantes} ou={OU} />
           {vu?.lettre === "discordante" ? (
-            <p role="status" className="text-[12px] text-marigold sm:col-span-2">
+            <p role="status" className="text-[12px] text-etat-warn sm:col-span-2">
               {t("cab.cli.matricule.lettre")}
             </p>
           ) : null}
@@ -353,7 +394,7 @@ export function NouveauClient({
             <p
               role="status"
               data-matricule-archive
-              className="text-[12.5px] text-marigold-on-paper sm:col-span-2"
+              className="text-[12.5px] text-etat-warn sm:col-span-2"
             >
               {t("cab.cli.nouveau.archivee")}
             </p>
@@ -380,6 +421,13 @@ export function NouveauClient({
                 />
                 <span className={AIDE}>{t("cab.cli.champ.email.aide")}</span>
               </label>
+              {email.trim() ? (
+                <LangueDeLInvitation
+                  langue={langue}
+                  onChange={setLangue}
+                  classes={{ champ: "block", titre: ETIQUETTE, liste: CHAMP }}
+                />
+              ) : null}
               <label className="block">
                 <span className={ETIQUETTE}>{t("cab.cli.champ.adresse")}</span>
                 <input
@@ -392,17 +440,18 @@ export function NouveauClient({
           )}
         </div>
         {dejaDansMalica ? null : (
-          <p className="rounded-lg bg-[#f4f8f5] p-3 text-[12.5px] leading-[1.5] text-text-2">
+          <p className="rounded-lg bg-secondary p-3 text-[12.5px] leading-[1.5] text-text-2">
             {t("cab.cli.nouveau.note")}
           </p>
         )}
+        {ecrit ? <AdresseAProuver etat={adresseDuCompte} /> : null}
         <Retour ok={false} texte={erreur} />
         {dejaDansMalica ? (
           <div className="rounded-lg border border-border p-3">
             <p className="text-[12.5px]">{t("cab.cli.nouveau.existant")}</p>
             <button
               type="button"
-              disabled={demander.isPending}
+              disabled={demander.isPending || adresseDuCompte?.attendue}
               onClick={() => demander.mutate()}
               className="cab-button cab-button-secondary mt-2"
             >
@@ -422,8 +471,12 @@ type DonneesDeLaFiche = {
   /** L'offre payée sur la licence partagée, quand la société n'a pas d'abonnement à elle. */
   parLaLicence?: string | null;
   client: ClientSummary;
+  /** Absent tant que `lectureDeLEtat` ne l'a pas rendu : rien ne s'affirme à sa place. */
   etat: EtatDuClient | undefined;
+  lectureDeLEtat?: LectureSuivie & { readonly isSuccess: boolean };
   mandat: MandatHonoraires | undefined;
+  /** L'onglet du mandat dit lui-même sa panne ; ici, elle éteint son point orange. */
+  lectureDuMandat?: { readonly isSuccess: boolean };
   offres: readonly OffreAuCatalogue[];
   expert: boolean;
   annoncer: (texte: string) => void;
@@ -447,8 +500,12 @@ export function ContenuDeLaFiche({
 }) {
   const { client, etat, mandat, offres, expert, annoncer, societesDeLaLicence } = donnees;
   const parLaLicence = donnees.parLaLicence ?? null;
+  const { lectureDeLEtat, lectureDuMandat } = donnees;
+  const etatInconnu = !etat && lectureDeLEtat?.isSuccess === false;
   const { t } = useI18n();
   const { org } = useCabinet();
+  // Le mandat se fixe avec son droit ; la base refuse les autres.
+  const droits = useMonAcces(org.id).data?.droits ?? [];
   // L'onglet « Factures » est celui des notes d'honoraires : éteintes à la
   // tour, il disparaît, et une adresse qui le demandait ouvre la société.
   const notes = useNotesDHonoraires();
@@ -488,22 +545,22 @@ export function ContenuDeLaFiche({
             id: "acces",
             titre: t("cab.cli.onglet.acces"),
             icone: Users,
-            alerte: !etat?.dirigeantPresent,
+            alerte: !etatInconnu && !etat?.dirigeantPresent,
           },
           {
             id: "mandat",
             titre: t("cab.cli.onglet.mandat"),
             icone: FileSignature,
-            alerte: !mandat,
-            grise: greyeExterne,
+            alerte: !mandat && lectureDuMandat?.isSuccess !== false,
+            grise: greyeExterne ?? (notes.lecture.isError ? t("common.error") : undefined),
             // Le mandat facture les honoraires : tant que la tour ne les ouvre pas, « Bientôt ».
-            bientot: !notes.ouvertes,
+            bientot: !notes.ouvertes && !notes.lecture.isError,
           },
           {
             id: "abo",
             titre: t("cab.cli.onglet.abo"),
             icone: CreditCard,
-            alerte: !etat?.accesStatut && !parLaLicence,
+            alerte: !etatInconnu && !etat?.accesStatut && !parLaLicence,
             grise: greyeExterne,
           },
           ...(notes.ouvertes
@@ -518,24 +575,28 @@ export function ContenuDeLaFiche({
             : []),
         ]}
       />
+      <LectureEnEchec lectures={[notes.lecture]} ou="components/malica/clients/fiche-client" />
       <div className="pt-6">
+        {onglet !== "dossier" && lectureDeLEtat ? (
+          <div className="mb-5 empty:hidden">
+            <LectureEnEchec lectures={[lectureDeLEtat]} ou={OU} />
+          </div>
+        ) : null}
         {onglet === "dossier" ? (
           dossier
         ) : greyeExterne && onglet !== "societe" && onglet !== "acces" ? (
           <p className="text-[13px] text-muted-foreground">{t("cab.cli.grise.externe")}</p>
         ) : onglet === "societe" ? (
-          <OngletSociete
-            client={client}
-            etat={etat}
-            fiche={fiche.data ?? null}
-            ficheChargee={fiche.isSuccess}
-            expert={expert}
-          />
+          <OngletSociete client={client} etat={etat} fiche={fiche} expert={expert} />
         ) : (onglet === "acces" || onglet === "mandat") && client.engagementStatus === "propose" ? (
           // Un mandat seulement demandé : ni accès ni honoraires avant l'acceptation (D-08).
           <p className="text-[13px] text-muted-foreground">
             {t("cab.cli.mandat.demande")} · {t("cab.cli.mandat.attenteSociete")}
           </p>
+        ) : etatInconnu && (onglet === "acces" || onglet === "abo") ? (
+          lectureDeLEtat?.isError ? null : (
+            <p className="text-[13px] text-muted-foreground">{t("common.loading")}</p>
+          )
         ) : onglet === "acces" ? (
           <OngletAcces
             client={client}
@@ -545,7 +606,7 @@ export function ContenuDeLaFiche({
             societes={societesDeLaLicence}
           />
         ) : onglet === "mandat" ? (
-          expert ? (
+          droits.includes("honoraires.mandat") ? (
             <>
               <LettreAuConfrere cabinetId={org.id} clientTenantId={client.tenantId} />
               <MandatDuClient clientTenantId={client.tenantId} clientName={client.name} />
@@ -578,19 +639,67 @@ export function ContenuDeLaFiche({
 
 /* --------------------------------------------------- 1. société et fiche */
 
-const AXES_FICHE = ["imposition", "tva"] as const;
+const AXES_FICHE = [
+  { axe: "imposition", champ: "regimeImposition", label: "fiche.champ.imposition" },
+  { axe: "tva", champ: "regimeTva", label: "fiche.champ.tva" },
+] as const;
+
+/** Une question de la fiche, répondue par un choix du référentiel ou par « à compléter ». */
+function Choix({
+  label,
+  valeur,
+  onChange,
+  vide,
+  options,
+  classe,
+  aide,
+}: {
+  label: string;
+  valeur: string;
+  onChange: (v: string) => void;
+  vide: string;
+  options: ReadonlyArray<{ code: string; libelle: string }>;
+  classe: string;
+  aide?: string | undefined;
+}) {
+  const id = useId();
+  return (
+    <div>
+      <label htmlFor={id} className={ETIQUETTE}>
+        {label}
+      </label>
+      <select
+        id={id}
+        value={valeur}
+        onChange={(e) => onChange(e.target.value)}
+        className={classe}
+        aria-describedby={aide ? `${id}-aide` : undefined}
+      >
+        <option value="">{vide}</option>
+        {options.map((o) => (
+          <option key={o.code} value={o.code}>
+            {o.libelle}
+          </option>
+        ))}
+      </select>
+      {aide ? (
+        <span id={`${id}-aide`} className={AIDE}>
+          {aide}
+        </span>
+      ) : null}
+    </div>
+  );
+}
 
 function OngletSociete({
   client,
   etat,
   fiche,
-  ficheChargee,
   expert,
 }: {
   client: ClientSummary;
   etat: EtatDuClient | undefined;
-  fiche: FicheCourante | null;
-  ficheChargee: boolean;
+  fiche: UseQueryResult<FicheCourante | null>;
   expert: boolean;
 }) {
   const { t } = useI18n();
@@ -598,14 +707,18 @@ function OngletSociete({
   const qc = useQueryClient();
   const [nom, setNom] = useState(client.name);
   const [mf, setMf] = useState(client.legalId ?? "");
-  const [adresse, setAdresse] = useState(etat?.adresse ?? "");
-  const [regimes, setRegimes] = useState({ imposition: "", tva: "" });
-  const [cloture, setCloture] = useState("");
-  const [forme, setForme] = useState("");
-  const [mode, setMode] = useState("");
-  const [secteur, setSecteur] = useState("");
+  // L'adresse se lit à part, et parfois après l'ouverture : tant qu'elle n'est pas lue, elle ne se
+  // saisit pas et la société ne s'enregistre pas, sinon son adresse partirait vide.
+  const [adresseSaisie, setAdresse] = useState<string | null>(null);
+  const adresse = adresseSaisie ?? etat?.adresse ?? "";
+  // Ce que la personne change se pose par-dessus la fiche en place.
+  const [change, setChange] = useState<Partial<SaisieDeLaFiche>>({});
+  const saisie = { ...saisieDepuis(fiche.data), ...change };
+  const poser = (champs: Partial<SaisieDeLaFiche>) =>
+    setChange((avant) => ({ ...avant, ...champs }));
+  const idCloture = useId();
+  const [clotureIncomplete, setClotureIncomplete] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
-  const [seme, setSeme] = useState(false);
   // Le matricule se fige à la première pièce reçue : la base le dit, par la
   // règle de sa porte. Tant qu'elle n'a pas répondu, le champ reste gris.
   const fige = useQuery({
@@ -616,16 +729,6 @@ function OngletSociete({
   });
   const matriculeFige = fige.data !== false;
 
-  useEffect(() => {
-    if (!ficheChargee || seme) return;
-    setRegimes({ imposition: fiche?.regimeImposition ?? "", tva: fiche?.regimeTva ?? "" });
-    setCloture(fiche?.clotureExercice ?? "");
-    setForme(fiche?.formeJuridique ?? "");
-    setMode(fiche?.modeDepot ?? "");
-    setSecteur(fiche?.secteur ?? "");
-    setSeme(true);
-  }, [ficheChargee, fiche, seme]);
-
   const listeRegimes = useQuery({
     queryKey: ["regimes", org.jurisdiction],
     queryFn: () => office().identity.regimesDisponibles(org.jurisdiction),
@@ -635,20 +738,19 @@ function OngletSociete({
     queryFn: () => office().identity.formesDisponibles(org.jurisdiction),
   });
 
+  const formes = listeFormes.data ?? [];
+
   // Figé, le matricule part tel qu'il est en base : il ne peut plus faire
   // refuser le reste de la fiche (recette du 11 novembre 2026, 5.1).
   const legalId = matriculeFige ? (client.legalId ?? "") : mf.trim();
   const societeChange =
-    nom.trim() !== client.name ||
-    legalId.toUpperCase() !== (client.legalId ?? "").toUpperCase() ||
-    (adresse.trim() || null) !== (etat?.adresse ?? null);
-  const ficheChange =
-    (regimes.imposition || null) !== (fiche?.regimeImposition ?? null) ||
-    (regimes.tva || null) !== (fiche?.regimeTva ?? null) ||
-    (cloture || null) !== (fiche?.clotureExercice ?? null) ||
-    (forme || null) !== (fiche?.formeJuridique ?? null) ||
-    (mode || null) !== (fiche?.modeDepot ?? null) ||
-    (secteur.trim() || null) !== (fiche?.secteur ?? null);
+    etat !== undefined &&
+    (nom.trim() !== client.name ||
+      legalId.toUpperCase() !== (client.legalId ?? "").toUpperCase() ||
+      (adresse.trim() || null) !== etat.adresse);
+  // Rien ne s'enregistre par-dessus une fiche qu'on n'a pas lue.
+  const ficheChange = fiche.isSuccess && ficheChangee(saisie, fiche.data);
+  const aEnregistrer = (societeChange || ficheChange) && !clotureIncomplete;
 
   const enregistrer = useMutation({
     mutationFn: async () => {
@@ -664,16 +766,8 @@ function OngletSociete({
       if (ficheChange) {
         await office().identity.etablirFiche({
           tenantId: client.tenantId,
-          regimeImposition: regimes.imposition || null,
-          regimeTva: regimes.tva || null,
-          prorataTva: fiche?.prorataTva ? Number(fiche.prorataTva) : null,
-          secteur: secteur.trim() || null,
-          debutActivite: fiche?.debutActivite ?? null,
-          clotureExercice: cloture || null,
-          formeJuridique: forme || null,
-          modeDepot: mode || null,
+          ...champsDeLaFiche(saisie),
           source: "saisie",
-          validFrom: new Date().toISOString().slice(0, 10),
         });
       }
     },
@@ -687,24 +781,19 @@ function OngletSociete({
         qc.invalidateQueries({ queryKey: ["cab-clients", org.id] }),
         qc.invalidateQueries({ queryKey: ["cab-etat-clients", org.id] }),
       ]);
+      setChange({});
     },
     onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
   });
 
-  const libelleForme = (axe: "forme" | "mode", code: string) => {
-    const cle = `fiche.${axe}.${code}` as MessageKey;
-    const v = t(cle);
-    return v === cle ? code : v;
-  };
-  const champ = (complet: boolean) => cn(CHAMP, !complet && "border-[#e9d3a6] bg-card");
+  const champ = (complet: boolean) => cn(CHAMP, !complet && "border-etat-warn bg-card");
 
   return (
     <form
       className="space-y-5"
       onSubmit={(e) => {
         e.preventDefault();
-        if (expert && !enregistrer.isPending && (societeChange || ficheChange))
-          enregistrer.mutate();
+        if (expert && !enregistrer.isPending && aEnregistrer) enregistrer.mutate();
       }}
     >
       <fieldset disabled={!expert} className="grid gap-4 sm:grid-cols-2">
@@ -721,7 +810,11 @@ function OngletSociete({
             onChange={setMf}
             disabled={matriculeFige}
             aria-describedby="fiche-mf-aide"
-            className={cn(CHAMP, "num", matriculeFige && "cursor-not-allowed opacity-60")}
+            className={cn(
+              CHAMP,
+              "num",
+              matriculeFige && "cursor-not-allowed bg-secondary text-text-2",
+            )}
           />
           <span id="fiche-mf-aide" className={AIDE}>
             {t(fige.data ? "cab.cli.champ.mf.figeDepuis" : "cab.cli.champ.mf.fige")}
@@ -732,77 +825,110 @@ function OngletSociete({
           <input
             value={adresse}
             onChange={(e) => setAdresse(e.target.value)}
-            placeholder={t("cab.cli.a.completer")}
-            className={champ(adresse.trim() !== "")}
+            disabled={!etat}
+            placeholder={etat ? t("cab.cli.a.completer") : "—"}
+            className={champ(!etat || adresse.trim() !== "")}
           />
         </label>
-        {AXES_FICHE.map((axe) => (
-          <label key={axe} className="block">
-            <span className={ETIQUETTE}>
-              {t(axe === "imposition" ? "fiche.champ.imposition" : "fiche.champ.tva")}
-            </span>
-            <select
-              value={regimes[axe]}
-              onChange={(e) => setRegimes({ ...regimes, [axe]: e.target.value })}
-              className={champ(regimes[axe] !== "")}
-            >
-              <option value="">{t("cab.cli.a.completer")}</option>
-              {(listeRegimes.data ?? [])
-                .filter((r) => r.axe === axe)
-                .map((r) => (
-                  <option key={r.code} value={r.code}>
-                    {libelleDuRegime(r, t)}
-                  </option>
-                ))}
-            </select>
-          </label>
-        ))}
-        <label className="block">
-          <span className={ETIQUETTE}>{t("fiche.champ.forme")}</span>
-          <select
-            value={forme}
-            onChange={(e) => setForme(e.target.value)}
-            className={champ(forme !== "")}
-          >
-            <option value="">{t("cab.cli.a.completer")}</option>
-            {(listeFormes.data ?? [])
-              .filter((f) => f.axe === "forme")
-              .map((f) => (
-                <option key={f.code} value={f.code}>
-                  {libelleForme("forme", f.code)}
-                </option>
-              ))}
-          </select>
-        </label>
-        <label className="block">
-          <span className={ETIQUETTE}>{t("fiche.champ.cloture")}</span>
-          <input
-            value={cloture}
-            onChange={(e) => setCloture(e.target.value)}
-            placeholder="12-31"
-            pattern="(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])"
-            className={cn(champ(cloture !== ""), "num")}
-          />
-          <span className={AIDE}>{t("fiche.aide.cloture")}</span>
-        </label>
-        <label className="block">
-          <span className={ETIQUETTE}>{t("fiche.champ.mode")}</span>
-          <select value={mode} onChange={(e) => setMode(e.target.value)} className={CHAMP}>
-            <option value="">—</option>
-            {(listeFormes.data ?? [])
-              .filter((f) => f.axe === "mode")
-              .map((f) => (
-                <option key={f.code} value={f.code}>
-                  {libelleForme("mode", f.code)}
-                </option>
-              ))}
-          </select>
-        </label>
-        <label className="block">
-          <span className={ETIQUETTE}>{t("fiche.champ.secteur")}</span>
-          <input value={secteur} onChange={(e) => setSecteur(e.target.value)} className={CHAMP} />
-        </label>
+        {fiche.isSuccess ? (
+          <>
+            {AXES_FICHE.map(({ axe, champ: nomDuChamp, label }) => (
+              <Choix
+                key={axe}
+                label={t(label)}
+                valeur={saisie[nomDuChamp]}
+                onChange={(v) => poser({ [nomDuChamp]: v })}
+                vide={t("cab.cli.a.completer")}
+                classe={champ(saisie[nomDuChamp] !== "")}
+                options={(listeRegimes.data ?? [])
+                  .filter((r) => r.axe === axe)
+                  .map((r) => ({ code: r.code, libelle: libelleDuRegime(r, t) }))}
+              />
+            ))}
+            {/* Le prorata n'existe que pour une TVA partielle. */}
+            {saisie.regimeTva === PARTIEL ? (
+              <label className="block">
+                <span className={ETIQUETTE}>{t("fiche.champ.prorata")}</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  step="0.01"
+                  value={saisie.prorata}
+                  onChange={(e) => poser({ prorata: e.target.value })}
+                  className={cn(champ(saisie.prorata !== ""), "num")}
+                />
+                <span className={AIDE}>{t("fiche.aide.prorata")}</span>
+              </label>
+            ) : null}
+            <Choix
+              label={t("fiche.champ.forme")}
+              valeur={saisie.forme}
+              onChange={(forme) => poser({ forme })}
+              vide={t("cab.cli.a.completer")}
+              classe={champ(saisie.forme !== "")}
+              options={choixDe(formes, "forme", t)}
+            />
+            <div>
+              <span id={idCloture} className={ETIQUETTE}>
+                {t("fiche.champ.cloture")}
+              </span>
+              <JourEtMois
+                valeur={saisie.cloture}
+                onChange={(cloture, incomplete) => {
+                  poser({ cloture });
+                  setClotureIncomplete(incomplete);
+                }}
+                nomme={idCloture}
+                classe={champ(saisie.cloture !== "")}
+                rangee="grid grid-cols-[2fr_3fr] gap-2"
+              />
+              <span className={AIDE}>{t("fiche.aide.clotureJourMois")}</span>
+            </div>
+            {/* Ce que la forme ouvre décide des échéances de l'année. */}
+            {questionsDeLaForme(saisie.forme, formes, t).map((q) => (
+              <Choix
+                key={q.champ}
+                label={q.label}
+                valeur={saisie[q.champ]}
+                onChange={(v) => poser({ [q.champ]: v })}
+                vide={t("cab.cli.a.completer")}
+                classe={champ(saisie[q.champ] !== "")}
+                options={q.options}
+                aide={q.aide}
+              />
+            ))}
+            <Choix
+              label={t("fiche.champ.mode")}
+              valeur={saisie.mode}
+              onChange={(mode) => poser({ mode })}
+              vide="—"
+              classe={CHAMP}
+              options={choixDe(formes, "mode", t)}
+            />
+            <label className="block">
+              <span className={ETIQUETTE}>{t("fiche.champ.secteur")}</span>
+              <input
+                value={saisie.secteur}
+                onChange={(e) => poser({ secteur: e.target.value })}
+                className={CHAMP}
+              />
+            </label>
+            <label className="block">
+              <span className={ETIQUETTE}>{t("fiche.champ.debut")}</span>
+              <input
+                type="date"
+                value={saisie.debut}
+                onChange={(e) => poser({ debut: e.target.value })}
+                className={cn(CHAMP, "num")}
+              />
+            </label>
+          </>
+        ) : fiche.isPending ? (
+          <p className="text-muted-foreground sm:col-span-2">{t("common.loading")}</p>
+        ) : null}
       </fieldset>
+      <LectureEnEchec lectures={[fiche, listeRegimes, listeFormes, fige]} ou={OU} />
       <p className="text-[12px] leading-[1.5] text-muted-foreground">{t("cab.cli.societe.note")}</p>
       <Retour ok={false} texte={erreur} />
       {expert ? (
@@ -811,7 +937,7 @@ function OngletSociete({
           fait={t("cab.cli.enregistre")}
           enCours={enregistrer.isPending}
           faitLe={enregistrer.isSuccess ? enregistrer.submittedAt : 0}
-          inchange={!societeChange && !ficheChange}
+          inchange={!aEnregistrer}
           classe="cab-button cab-button-primary"
         />
       ) : (
@@ -839,18 +965,29 @@ function OngletAcces({
   const { t, locale } = useI18n();
   const { org } = useCabinet();
   const qc = useQueryClient();
-  const [email, setEmail] = useState(etat?.invitationEmail ?? "");
+  const adresseDuCompte = useAdresseDuCompte({ attendre: true }).data;
+  const aRenvoyer = invitationsARenvoyer.get(client.tenantId);
+  const [email, setEmail] = useState(aRenvoyer?.email ?? etat?.invitationEmail ?? "");
+  const [langue, setLangue] = useState(aRenvoyer?.langue ?? LANGUE_PROPOSEE);
   const [place, setPlace] = useState("");
-  const [erreur, setErreur] = useState<string | null>(null);
+  const [erreur, setErreur] = useState<string | null>(
+    aRenvoyer ? t("cab.cli.nouveau.sansInvitation", { raison: aRenvoyer.raison }) : null,
+  );
   const [lien, setLien] = useState<string | null>(liensRecents.get(client.tenantId) ?? null);
+  /** La place donnée dont le courriel n'est pas parti : son lien se transmet. */
+  const [aTransmettre, setATransmettre] = useState<InvitationEnvoyee | null>(null);
   const paye = etat?.accesStatut === "actif";
+  const renvoi = email.trim().toLowerCase() === etat?.invitationEmail?.toLowerCase();
 
   const rafraichir = () => qc.invalidateQueries({ queryKey: ["cab-etat-clients", org.id] });
 
   const inviter = useMutation({
-    mutationFn: () => office().identity.inviterContact(client.tenantId, email.trim()),
+    // Un renvoi à la même adresse ne redemande pas la langue : la base reprend la sienne.
+    mutationFn: () =>
+      office().identity.inviterContact(client.tenantId, email.trim(), renvoi ? undefined : langue),
     onSuccess: async (r) => {
       setErreur(null);
+      invitationsARenvoyer.delete(client.tenantId);
       const l = lienDe(r);
       liensRecents.set(client.tenantId, l);
       setLien(l);
@@ -869,7 +1006,10 @@ function OngletAcces({
       setErreur(null);
       setPlace("");
       await rafraichir();
-      annoncer(r.mode === "donnee" ? t("cab.cli.place.donnee") : t("cab.cli.place.suggeree"));
+      const nonPartie = r.mode === "donnee" && r.courriel !== "envoye" ? r : null;
+      setATransmettre(nonPartie);
+      if (!nonPartie)
+        annoncer(r.mode === "donnee" ? t("cab.cli.place.donnee") : t("cab.cli.place.suggeree"));
     },
     onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
   });
@@ -894,7 +1034,7 @@ function OngletAcces({
           </p>
         ) : (
           <>
-            <p className="mt-1 text-marigold">
+            <p className="mt-1 text-etat-warn">
               {etat?.invitationEmail
                 ? etat.invitationExpiree
                   ? t("cab.cli.acces.expiree", { email: etat.invitationEmail })
@@ -904,6 +1044,7 @@ function OngletAcces({
                     })
                 : t("cab.cli.acces.personne")}
             </p>
+            {expert ? <AdresseAProuver etat={adresseDuCompte} /> : null}
             {expert ? (
               <form
                 className="mt-3 flex flex-wrap gap-2"
@@ -924,14 +1065,26 @@ function OngletAcces({
                   placeholder={t("cab.cli.champ.email")}
                   className={cn(CHAMP, "mt-0 min-w-[220px] flex-1")}
                 />
+                {renvoi ? null : (
+                  <LangueDeLInvitation
+                    langue={langue}
+                    onChange={setLangue}
+                    classes={{ titre: "sr-only", liste: cn(CHAMP, "mt-0") }}
+                  />
+                )}
                 <button
                   type="submit"
-                  disabled={inviter.isPending}
+                  disabled={inviter.isPending || adresseDuCompte?.attendue}
                   className="cab-button cab-button-secondary"
                 >
                   {etat?.invitationEmail ? t("cab.cli.relancer") : t("cab.cli.inviter")}
                 </button>
               </form>
+            ) : null}
+            {erreur ? (
+              <div className="mt-2">
+                <Retour ok={false} texte={erreur} />
+              </div>
             ) : null}
             {lien ? (
               <div className="mt-2 flex items-center gap-2">
@@ -986,8 +1139,8 @@ function OngletAcces({
             {paye ? t("cab.cli.acces.places.paye") : t("cab.cli.acces.places.propose")}
           </span>
         </div>
-        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#eef0f3]">
-          <div className="cab-jauge h-1.5 bg-[#168b50]" style={{ width: `${jauge}%` }} />
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary">
+          <div className="cab-jauge h-1.5 bg-etat-ok" style={{ width: `${jauge}%` }} />
         </div>
         {etat?.dirigeantPresent ? (
           expert ? (
@@ -1024,8 +1177,24 @@ function OngletAcces({
             {t("cab.cli.acces.places.attente")}
           </p>
         )}
+        {aTransmettre ? (
+          <div className="mt-3 space-y-2">
+            <p role="status" className="text-etat-warn">
+              {t("pme.inviterCompta.nonPartie", { email: aTransmettre.email })}
+            </p>
+            <LienDInvitation
+              key={aTransmettre.jeton}
+              emis={aTransmettre}
+              className="cab-button cab-button-secondary"
+            />
+          </div>
+        ) : null}
+        {etat?.dirigeantPresent && erreur ? (
+          <div className="mt-2">
+            <Retour ok={false} texte={erreur} />
+          </div>
+        ) : null}
       </section>
-      <Retour ok={false} texte={erreur} />
     </div>
   );
 }
@@ -1035,6 +1204,7 @@ function OngletAcces({
 function OngletFactures({ client }: { client: ClientSummary }) {
   const { t, locale } = useI18n();
   const { org } = useCabinet();
+  const droits = useMonAcces(org.id).data?.droits ?? [];
   const factures = useQuery({
     queryKey: ["cab-hono-factures-client", org.id, client.tenantId],
     queryFn: () => office().honoraires.factures(org.id, { clientTenantId: client.tenantId }),
@@ -1086,13 +1256,15 @@ function OngletFactures({ client }: { client: ClientSummary }) {
         </ul>
       )}
       {/* Le prototype : une facture se fait dans Honoraires, où le mandat la prépare. */}
-      <Link
-        to="/cabinet/honoraires"
-        search={{ vue: "facturation" }}
-        className="cb-bouton mt-3 inline-flex"
-      >
-        {t("cab.hono.nouvelle")}
-      </Link>
+      {droits.includes("honoraires.facturer") ? (
+        <Link
+          to="/cabinet/honoraires"
+          search={{ vue: "facturation" }}
+          className="cb-bouton mt-3 inline-flex"
+        >
+          {t("cab.hono.nouvelle")}
+        </Link>
+      ) : null}
     </div>
   );
 }

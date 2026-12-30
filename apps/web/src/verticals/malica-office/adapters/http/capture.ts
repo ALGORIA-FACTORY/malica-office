@@ -17,6 +17,7 @@
  */
 
 import type {
+  AmendePourEspeces,
   MotifDAnnulation,
   NoteDeLaPiece,
   RangementPrive,
@@ -50,11 +51,31 @@ import type { CircuitInterne, SuiviDEnvoi } from "@malica/socle/statut-d-envoi";
 import type { VueDeLaLecture } from "@malica/socle/vue-de-la-lecture";
 import { entetesDuSuivi, suiviDesArguments } from "@/lib/parcours/traces";
 import { transport } from "@/lib/transport";
-import { ErreurApi, REFUS_PIECE_INTROUVABLE } from "@/lib/transport/erreurs";
-import { appeler } from "./rpc";
+import {
+  attenteDeLaReponse,
+  ErreurApi,
+  REFUS_PIECE_INTROUVABLE,
+  traceDeLaReponse,
+} from "@/lib/transport/erreurs";
+import { appeler, type Requete } from "./rpc";
 
 /** Le 404 des routes de pièce quand la pièce n'est pas (ou plus) visible — `apps/api/src/stockage.ts`. */
 const PIECE_INTROUVABLE_DU_STOCKAGE = "pièce introuvable";
+
+/** Le dépôt des octets d'une pièce, sans les octets : ils voyagent dans le corps. */
+export function requeteDuDepot(
+  pieceId: string,
+  contentType: string,
+  suivi?: SuiviDeTrace | null,
+): Requete {
+  return {
+    chemin: `/pieces/${pieceId}/contenu`,
+    entetes: {
+      ...(contentType ? { "Content-Type": contentType } : {}),
+      ...entetesDuSuivi(suivi ?? suiviDesArguments([pieceId])),
+    },
+  };
+}
 
 /**
  * Le même appel que le mandataire générique, typé.
@@ -187,6 +208,21 @@ export function creerCaptureHttp(): CaptureRepository {
     async soldeDUnePiece(pieceId: string) {
       return rpc<SoldeDUnePiece | null>("capture", "soldeDUnePiece", [pieceId]);
     },
+    async amendePourEspeces(
+      pieceId: string,
+      moyenCode: string,
+      jour: string,
+      montantMineur: number,
+      corrigeId: string | null = null,
+    ) {
+      return rpc<AmendePourEspeces | null>("capture", "amendePourEspeces", [
+        pieceId,
+        moyenCode,
+        jour,
+        montantMineur,
+        corrigeId,
+      ]);
+    },
 
     async paiementsDUnePiece(pieceId: string) {
       return rpc<PaiementDUnePiece[]>("capture", "paiementsDUnePiece", [pieceId]);
@@ -254,17 +290,20 @@ export function creerCaptureHttp(): CaptureRepository {
       contentType: string,
       suivi?: SuiviDeTrace | null,
     ): Promise<void> {
-      const depot = await transport().appeler(`/pieces/${pieceId}/contenu`, {
+      const { chemin, entetes } = requeteDuDepot(pieceId, contentType, suivi);
+      const depot = await transport().appeler(chemin, {
         method: "POST",
-        headers: {
-          ...(contentType ? { "Content-Type": contentType } : {}),
-          ...entetesDuSuivi(suivi ?? suiviDesArguments([pieceId])),
-        },
+        headers: entetes,
         body: octets,
       });
       if (!depot.ok) {
         const corps = (await depot.json().catch(() => null)) as { erreur?: string } | null;
-        throw new ErreurApi(corps?.erreur ?? "dépôt du fichier impossible", depot.status);
+        throw new ErreurApi(
+          corps?.erreur ?? "dépôt du fichier impossible",
+          depot.status,
+          traceDeLaReponse(depot),
+          attenteDeLaReponse(depot),
+        );
       }
     },
 
@@ -292,7 +331,13 @@ export function creerCaptureHttp(): CaptureRepository {
         idempotencyKey: input.idempotencyKey,
         contentType: input.file.type || null,
       });
-      await this.deposerOctets(id, input.file, input.file.type);
+      try {
+        await this.deposerOctets(id, input.file, input.file.type);
+      } catch (erreur) {
+        // Sans son fichier, la pièce resterait vide : elle s'en va, et l'échec se dit tel quel.
+        await this.supprimer(id).catch(() => undefined);
+        throw erreur;
+      }
       return id;
     },
 
@@ -339,6 +384,8 @@ export function creerCaptureHttp(): CaptureRepository {
       return {
         piece: versPiece(brut.piece),
         contenu,
+        // La pièce vient d'être lue : un 404 ici ne parle que de ses octets (`stockage.ts`).
+        fichierAbsent: reponse.status === 404,
         extraction: brut.extraction,
         precisions: brut.precisions ?? {},
         corrections: brut.corrections ?? [],
@@ -378,14 +425,14 @@ export function creerCaptureHttp(): CaptureRepository {
     async miniature(pieceId: string) {
       // 204 : le serveur n'en tire pas de ce contenu, par nature — `null`, la
       // feuille esquissée, et c'est définitif.
-      // 404 (pas d'octets ENCORE) et 5xx (fabrication en échec un instant) :
+      // 404 (pas d'octets ENCORE), 429 et 5xx (fabrication en échec un instant) :
       // des erreurs, que l'aperçu sait réessayer — jamais un `null` qui se
       // garderait pour toujours.
       // Recette H-23 : le 404 d'une pièce qui n'existe plus (« pièce
       // introuvable », `apps/api/src/stockage.ts`) est définitif — il porte
       // la clé du refus, que l'aperçu ne réessaie pas.
       const reponse = await transport().appeler(`/pieces/${pieceId}/miniature`);
-      if (reponse.status === 404 || reponse.status >= 500) {
+      if (reponse.status === 404 || reponse.status === 429 || reponse.status >= 500) {
         const corps = (await reponse.json().catch(() => null)) as { erreur?: string } | null;
         if (reponse.status === 404 && corps?.erreur === PIECE_INTROUVABLE_DU_STOCKAGE) {
           throw new ErreurApi(REFUS_PIECE_INTROUVABLE, 404);

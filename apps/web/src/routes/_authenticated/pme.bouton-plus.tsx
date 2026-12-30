@@ -18,6 +18,7 @@ import { useRevenir } from "@/hooks/use-revenir";
 import { useI18n } from "@/i18n";
 
 export const Route = createFileRoute("/_authenticated/pme/bouton-plus")({
+  staticData: { titre: "pme.boutonPlus.titre" },
   component: BoutonPlus,
 });
 

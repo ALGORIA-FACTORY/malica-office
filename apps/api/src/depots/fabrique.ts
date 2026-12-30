@@ -42,6 +42,7 @@ import { enregistrerTravail, etatDuTravail, proposerUneGeneration } from "../fab
 import type { PageToken } from "../malica/lecture/token-plan.ts";
 
 import { referentiel } from "./referentiel.ts";
+import { lireLaSaisie, refusMetier } from "./refus-metier.ts";
 
 /**
  * Les états sous lesquels une version S'EXÉCUTE.
@@ -98,8 +99,8 @@ const Designation = z
 const Attendu = z.record(z.string().min(1).max(64), Designation);
 
 const ExempleQualifie = z.object({
-  tenantId: z.string().uuid(),
-  pieceId: z.string().uuid(),
+  tenantId: z.string().guid(),
+  pieceId: z.string().guid(),
   signatureCle: z.string().min(1).max(200),
   provenance: z.enum(["validation_humaine", "correction_humaine", "import_expert", "observation"]),
   qualification: z.enum([
@@ -135,27 +136,27 @@ const ExempleQualifie = z.object({
 });
 
 const Candidate = z.object({
-  tenantId: z.string().uuid(),
+  tenantId: z.string().guid(),
   libelle: z.string().min(1).max(200),
   signatureCle: z.string().min(1).max(200),
   portee: z.enum(["organisation", "mutualisee"]),
   definition: z.record(z.string(), z.unknown()),
   empreinte: z.string().regex(/^[0-9a-f]{64}$/),
   provenance: z.record(z.string(), z.unknown()),
-  exemples: z.array(z.string().uuid()).min(1),
+  exemples: z.array(z.string().guid()).min(1),
   motif: z.string().min(1).max(2000),
 });
 
 const Decision = z.object({
-  tenantId: z.string().uuid(),
-  recetteVersionId: z.string().uuid(),
+  tenantId: z.string().guid(),
+  recetteVersionId: z.string().guid(),
   etat: z.enum(["candidate", "evaluee", "observation", "active", "suspendue", "retiree"]),
-  evaluationId: z.string().uuid().optional(),
+  evaluationId: z.string().guid().optional(),
   motif: z.string().min(1).max(2000),
 });
 
 const Generation = z.object({
-  tenantId: z.string().uuid(),
+  tenantId: z.string().guid(),
   modele: z.string().min(1).max(200),
   role: z.string().min(1).max(50),
   statut: z.string().min(1).max(50),
@@ -169,12 +170,12 @@ const Generation = z.object({
  * Un lot de pièces à qualifier. Borné : la file du cabinet en rend deux cents,
  * et une liste non bornée est une lecture qu'un appelant peut faire exploser.
  */
-const Pieces = z.array(z.string().uuid()).max(500);
+const Pieces = z.array(z.string().guid()).max(500);
 
 const Execution = z.object({
-  tenantId: z.string().uuid(),
-  recetteVersionId: z.string().uuid(),
-  pieceId: z.string().uuid(),
+  tenantId: z.string().guid(),
+  recetteVersionId: z.string().guid(),
+  pieceId: z.string().guid(),
   issue: z.enum(["designation", "abstention", "echec"]),
   motif: z.string().max(2000).nullish(),
   champsDesignes: z.number().int().min(0).nullish(),
@@ -205,8 +206,12 @@ export const fabrique = {
    * clé étrangère refuse par construction un exemple d'évaluation. La
    * frontière n'est donc pas tenue par cette requête — elle est tenue par la
    * base, et cette requête ne peut pas la contourner.
+   *
+   * Réservée au serveur : elle rend les réglages de la reconnaissance, que l'écran
+   * de l'expert ne lit pas (il lit `recettes`). La base le vérifie d'abord.
    */
   async contexteDeDesignation(db: Requete, tenantId: string) {
+    await db.query("select app.exiger_le_serveur()");
     const [reglages, bornes] = await Promise.all([
       lireLesReglages(db, tenantId),
       lireLesBornesDeRecette(db, tenantId),
@@ -518,7 +523,7 @@ export const fabrique = {
    * qu'une pièce corrigée se relit.
    */
   async piecesLuesParRecette(db: Requete, saisie: unknown) {
-    const ids = Pieces.parse(saisie);
+    const ids = lireLaSaisie(Pieces, saisie);
     if (ids.length === 0) return [];
     const { rows } = await db.query<{
       piece_id: string;
@@ -628,7 +633,7 @@ export const fabrique = {
               and app.relectures_du_jour_atteintes($1) as atteinte`,
       [pieceId],
     );
-    if (borne[0]?.atteinte) throw new Error("refus.lecture.relectures_du_jour");
+    if (borne[0]?.atteinte) throw refusMetier("refus.lecture.relectures_du_jour");
     return enregistrerTravail(db, {
       tenantId,
       pieceId,
@@ -665,7 +670,7 @@ export const fabrique = {
     db: Requete,
     saisie: unknown,
   ): Promise<{ exempleId: string; generationProposee: string | null }> {
-    const e = ExempleQualifie.parse(saisie);
+    const e = lireLaSaisie(ExempleQualifie, saisie);
     const exempleId = await qualifierUnExemple(db, e);
     /*
      * ET C'EST ICI QUE LA FABRIQUE SE MET EN MARCHE.
@@ -721,7 +726,8 @@ export const fabrique = {
       `select jurisdiction from organizations_v where id = $1`,
       [tenantId],
     );
-    const juridiction = orgs[0]?.jurisdiction;
+    if (!orgs[0]) throw new Error("refus.introuvable.dossier");
+    const juridiction = orgs[0].jurisdiction;
     if (!juridiction) {
       throw new Error(
         `fabrique : organisation sans juridiction (${tenantId}) — aucun pack ne s'en déduit, ` +
@@ -741,7 +747,8 @@ export const fabrique = {
         [pack.id],
       ),
       db.query<{ code: string }>(
-        `select distinct code from ref_tva_rates_v where pack_version_id = $1 order by code`,
+        `select distinct code from ref_tva_rates_v
+          where pack_version_id = $1 and sens = 'tous' order by code`,
         [pack.id],
       ),
     ]);
@@ -854,7 +861,7 @@ export const fabrique = {
    * qui se contourne.
    */
   async promouvoir(db: Requete, saisie: unknown): Promise<void> {
-    const d = Decision.parse(saisie);
+    const d = lireLaSaisie(Decision, saisie);
     await promouvoir(db, d);
   },
 

@@ -36,6 +36,7 @@ const RETOUR: RetourDuCabinet = {
 function monter(
   retour: Partial<RetourDuCabinet> = {},
   droits: { renvoyer?: boolean; garder?: boolean } = {},
+  refus: string | null = null,
 ) {
   const gestes = {
     onGeste: vi.fn(),
@@ -43,7 +44,7 @@ function monter(
     onVoirLeFait: vi.fn(),
     renvoyer: droits.renvoyer === false ? null : { action: vi.fn(), enCours: false },
     garder: droits.garder === false ? null : { action: vi.fn(), enCours: false },
-    supprimer: { action: vi.fn(), enCours: false },
+    supprimer: { action: vi.fn(), enCours: false, refus, annuler: vi.fn() },
   };
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -127,6 +128,16 @@ describe("une pièce retournée ne bloque jamais", () => {
     expect(g.supprimer.action).toHaveBeenCalledOnce();
   });
 
+  it("un refus se dit et s'annonce dans la confirmation ; « Annuler » l'oublie", () => {
+    const g = monter({}, {}, "Cette pièce sert de justificatif.");
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "pme.retour.supprimer" }));
+    const sur = screen.getByRole("alertdialog");
+    expect(within(sur).getByRole("alert").textContent).toBe("Cette pièce sert de justificatif.");
+    fireEvent.click(within(sur).getByRole("button", { name: "common.cancel" }));
+    expect(g.supprimer.annuler).toHaveBeenCalledOnce();
+  });
+
   it("le motif « demander la suppression » se fait par la suppression directe", () => {
     const g = monter({ geste: "demander_suppression", motif: "doublon" });
     expect(sorties()[0]).toBe("pme.retour.supprimer");
@@ -184,7 +195,7 @@ describe("une pièce retournée ne bloque jamais", () => {
           onVoirLeFait={vi.fn()}
           renvoyer={{ action: vi.fn(), enCours: true }}
           garder={{ action: vi.fn(), enCours: false }}
-          supprimer={{ action: vi.fn(), enCours: false }}
+          supprimer={{ action: vi.fn(), enCours: false, refus: null, annuler: vi.fn() }}
         />
       </QueryClientProvider>,
     );

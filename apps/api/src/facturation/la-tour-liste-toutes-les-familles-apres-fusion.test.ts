@@ -55,6 +55,8 @@ const SUITE_DE_S1A: Record<string, string[]> = {
   "plateforme.a_traiter_de_la_societe_sans_licence()": ["societe_sans_licence"],
   // Une base neuve (11 décembre 2026) : ce que la tour doit encore régler.
   "plateforme.a_traiter_des_reglages_manquants()": ["reglage_manquant_"],
+  // Un cabinet a atteint un plafond de vérification de matricules : la tour le regarde.
+  "plateforme.a_traiter_des_verifications()": ["verification_depassee"],
 };
 
 /** S1b : cinq familles, rendues par `a_traiter_s1b`. */

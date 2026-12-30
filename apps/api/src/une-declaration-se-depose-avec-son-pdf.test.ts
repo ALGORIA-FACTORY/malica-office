@@ -13,18 +13,20 @@ import { after, describe, it } from "node:test";
 
 import pg from "pg";
 
+import { ClientEnFile } from "./client-en-file.ts";
 import { documents, moisDuDossier } from "./bibliotheque.ts";
 import {
   enPersonne,
   monterLeMondeDesNotes,
   refusDuGeste,
   rpc,
+  sceller,
   type MondeDesNotes,
 } from "./notes-d-honoraires-d-essai.ts";
 import { personnesDEssai } from "./personne-d-essai.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
-const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
+const pool = ADMIN ? new pg.Pool({ Client: ClientEnFile, connectionString: ADMIN, max: 1 }) : null;
 
 interface Vue {
   id: string;
@@ -101,12 +103,6 @@ const deposer = (db: pg.PoolClient, m: MondeDesNotes, reste: Record<string, unkn
     },
   ]);
 
-const sceller = (db: pg.PoolClient, piece: string) =>
-  db.query("select public.capture_sceller_empreinte($1, $2)", [
-    piece,
-    piece.replaceAll("-", "").padEnd(64, "0"),
-  ]);
-
 describe("une déclaration se dépose avec son PDF", { skip: !pool }, () => {
   after(async () => {
     await pool?.end();
@@ -164,7 +160,7 @@ describe("une déclaration se dépose avec son PDF", { skip: !pool }, () => {
         return pieces.find((p) => p.id === pieceId)?.declaration;
       };
       const nommee = { periode: tva.period, mois: tva.period, grille: "declaration_mensuelle" };
-      assert.deepEqual(await chezLaSociete(), { ...nommee, recue: false }, "pas encore déposée");
+      assert.equal(await chezLaSociete(), undefined, "sans son PDF, elle ne se montre pas");
       await enPersonne(db, m.expert);
       assert.equal(
         await refus(() => marquer(tva.id)),
@@ -220,6 +216,48 @@ describe("une déclaration se dépose avec son PDF", { skip: !pool }, () => {
         "select plateforme.jour_de_la_plateforme()::text as j",
       );
       assert.deepEqual([refaite.status, refaite.faitLe], ["fait", rows[0]!.j]);
+    });
+  });
+
+  it("une clé rend le dépôt qu'elle a ouvert, et refuse un autre contenu", async () => {
+    await dansUnMonde(async (db, m) => {
+      const vues = await calendrier(db, m);
+      const tva = vues.find((e) => e.kind.startsWith("TVA"))!;
+      const duMois = (impot: string) =>
+        vues.find((e) => e.kind.startsWith(impot) && e.period === tva.period)!.id;
+      const autreMois = vues.find((e) => e.kind === tva.kind && e.period !== tva.period)!;
+      const depot = {
+        echeanceId: tva.id,
+        couvre: [duMois("TFP"), duMois("TCL")],
+        idempotencyKey: randomUUID(),
+      };
+      await enPersonne(db, m.expert);
+      const { pieceId } = await deposer(db, m, depot);
+
+      const reprises: Array<[string, Record<string, unknown>]> = [
+        ["un autre type", { type: "statuts", echeanceId: null, couvre: [] }],
+        ["une autre échéance", { echeanceId: autreMois.id, couvre: [] }],
+        ["d'autres impôts couverts", { couvre: [duMois("TFP")] }],
+      ];
+      for (const [quoi, change] of reprises) {
+        assert.match(
+          String(await refusDuGeste(db, () => deposer(db, m, { ...depot, ...change }))),
+          /^refus\./,
+          `la même clé avec ${quoi} ne rend pas l'ancien dépôt en silence`,
+        );
+      }
+
+      assert.deepEqual(
+        await deposer(db, m, { ...depot, couvre: [...depot.couvre].reverse() }),
+        { pieceId, deja: true },
+        "le même contenu, dans un autre ordre, reste le même dépôt",
+      );
+      await db.query("reset role");
+      const { rows } = await db.query(
+        "select document_kind, echeance_id from collab.documents_deposes where tenant_id = $1",
+        [m.client],
+      );
+      assert.deepEqual(rows, [{ document_kind: "declaration_impot", echeance_id: tva.id }]);
     });
   });
 
@@ -323,11 +361,10 @@ describe("une déclaration se dépose avec son PDF", { skip: !pool }, () => {
       await enPersonne(db, m.expert);
       const { pieceId } = await deposer(db, m, { echeanceId: tva.id });
       await sceller(db, pieceId);
-      await db.query("reset role");
-      await db.query(
-        "update identity.fiches_fiscales set mode_depot = 'papier' where tenant_id = $1",
-        [m.client],
-      );
+      // Une fiche ne se réécrit pas (R7) : la nouvelle ne change que ce qu'elle dit.
+      await rpc(db, "identite", "etablirFiche", [
+        { tenantId: m.client, modeDepot: "papier", source: "saisie" },
+      ]);
       const apres = await calendrier(db, m);
       const de = (famille: string) =>
         apres

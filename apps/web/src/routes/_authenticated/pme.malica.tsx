@@ -19,8 +19,10 @@ import { useFichesDesSocietes } from "@/hooks/use-fiches-des-societes";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { usePiecesLuesDesSocietes } from "@/hooks/use-pieces-lues";
 import { useRevenir } from "@/hooks/use-revenir";
-import { useVoix } from "@/hooks/use-voix";
+import { useVoix, type PanneDeDictee } from "@/hooks/use-voix";
 import portraitMalica from "@/assets/malica.webp";
+import { CIBLE_COQUE } from "@/capabilities/coque";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { ReponseDeMalica } from "@/components/malica/conversation-malica";
 import {
   useConversationMalica,
@@ -28,14 +30,15 @@ import {
   type TourDeMalica,
 } from "@/hooks/use-conversation-malica";
 import { usePme } from "@/components/malica/pme-context";
-import { useI18n } from "@/i18n";
+import { useI18n, type MessageKey } from "@/i18n";
+import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { cabinetsDesSocietes } from "@/lib/votre-comptabilite";
 import { office } from "@/verticals/malica-office/composition";
 
 export const Route = createFileRoute("/_authenticated/pme/malica")({
+  staticData: { titre: "malica.chat.her" },
   head: () => ({
     meta: [
-      { title: "Malica — Malica Office" },
       {
         name: "description",
         content:
@@ -52,6 +55,18 @@ export const Route = createFileRoute("/_authenticated/pme/malica")({
   }),
   component: PmeMalica,
 });
+
+/** L'écran, pour le journal des pannes. */
+const OU = "routes/_authenticated/pme.malica";
+
+/** Ce que la dictée dit quand elle s'arrête ; le micro s'autorise à un autre endroit dans la coque. */
+const PANNE_DE_LA_VOIX: Record<PanneDeDictee, MessageKey> = {
+  refus: CIBLE_COQUE ? "pme.malica.voix.refus.android" : "pme.malica.voix.refus.web",
+  sansMicro: "pme.malica.voix.sansMicro",
+  reseau: "pme.malica.voix.reseau",
+  silence: "pme.malica.voix.silence",
+  echec: "pme.malica.voix.echec",
+};
 
 /**
  * Converser avec Malica — planche 8, approuvée le 7 novembre 2026.
@@ -183,9 +198,12 @@ function PmeMalica() {
     setBrouillon("");
     setVue("fil");
     const pieces = jointe.jointes.map((j) => j.id);
-    jointe.vider();
+    // Un fichier qui n'a pas été joint se dit jusqu'à la question suivante.
+    jointe.deposer.reset();
     filerEnBas();
     void conversation.envoyer(texte, pieces).then(({ reponse }) => {
+      // Une question qui n'a pas abouti garde ses pièces jointes ; celles d'une réponse sont parties.
+      if (reponse !== null) pieces.forEach(jointe.retirer);
       if (parVoix.current && reponse) voix.lire(reponse);
       parVoix.current = false;
       void qc.invalidateQueries({ queryKey: ["malica-fils", pme.tenantId] });
@@ -288,17 +306,32 @@ function PmeMalica() {
   );
 
   /* ------------------------------------------------- la liste des fils */
+  const echecDuFil = reprise.error ?? effacement.error;
   const listeDeFils = (
     <>
+      <LectureEnEchec lectures={[fils]} ou={OU} surface="societe" />
+      {echecDuFil ? (
+        <p className="et1" role="alert">
+          <i />
+          {texteDeLErreur(echecDuFil, OU, t("common.error"))}
+        </p>
+      ) : null}
       {fils.isPending ? (
         <p className="vide">{t("common.loading")}</p>
-      ) : listeDesFils.length === 0 ? (
+      ) : fils.isError && !fils.data ? null : listeDesFils.length === 0 ? (
         <p className="vide">{t("malica.fils.vide")}</p>
       ) : (
         listeDesFils.map((f) => (
           <div key={f.id}>
             <div className={f.id === filId ? "th cour" : "th"}>
-              <button type="button" className="op" onClick={() => reprise.mutate(f.id)}>
+              <button
+                type="button"
+                className="op"
+                onClick={() => {
+                  effacement.reset();
+                  reprise.mutate(f.id);
+                }}
+              >
                 <span className="hd">
                   <b>{f.titre || t("malica.fils.sansTitre")}</b>
                   <span className="dt">{dateCourte(f.updatedAt)}</span>
@@ -326,7 +359,10 @@ function PmeMalica() {
                     type="button"
                     className="go"
                     disabled={effacement.isPending}
-                    onClick={() => effacement.mutate(f.id)}
+                    onClick={() => {
+                      reprise.reset();
+                      effacement.mutate(f.id);
+                    }}
                   >
                     {t("malica.fils.supprimer")}
                   </button>
@@ -363,7 +399,8 @@ function PmeMalica() {
           <p className="lbl">{t("pme.malica.canaux")}</p>
           <div className="canaux">{canaux}</div>
           <p className="lbl">
-            {t("malica.fils.titre")} · {listeDesFils.length}
+            {t("malica.fils.titre")}
+            {fils.data ? ` · ${fils.data.length}` : null}
           </p>
           <button type="button" className="nouveau" onClick={nouveauFil}>
             <svg viewBox="0 0 24 24" className="g" aria-hidden>
@@ -417,7 +454,7 @@ function PmeMalica() {
                   to="/pme/comptabilite/$cabinetId"
                   params={{ cabinetId: cabinet.id }}
                 >
-                  {cabinet.nom}
+                  <span className="nom">{cabinet.nom}</span>
                   {cabinet.aRepondre > 0 ? <em>{cabinet.aRepondre}</em> : null}
                 </Link>
               ) : null}
@@ -551,8 +588,8 @@ function PmeMalica() {
                  * modèle n'en voit jamais l'image, seulement ce que la lecture
                  * en a relevé.
                  */}
-                {jointe.jointes.length > 0 || jointe.deposer.isPending ? (
-                  <div className="srcs">
+                {jointe.jointes.length > 0 || jointe.deposer.isPending || jointe.deposer.isError ? (
+                  <div className="srcs mb-5">
                     {jointe.jointes.map((j) => (
                       <button
                         key={j.id}
@@ -565,6 +602,13 @@ function PmeMalica() {
                     ))}
                     {jointe.deposer.isPending ? (
                       <span role="status">{t("pme.assistant.jointe.envoi")}</span>
+                    ) : null}
+                    {/* Le fichier n'est pas parti : la question ne l'emporterait pas. */}
+                    {jointe.deposer.isError ? (
+                      <span role="alert" className="text-sm text-signal-stop">
+                        {t("pme.assistant.jointe.echec", { nom: jointe.deposer.variables.name })}{" "}
+                        {texteDeLErreur(jointe.deposer.error, OU, t("common.error"))}
+                      </span>
                     ) : null}
                     {jointe.jointes.length > 0 ? (
                       <span>{t("pme.assistant.jointe.lecture")}</span>
@@ -586,7 +630,11 @@ function PmeMalica() {
                     hidden
                     onChange={(e) => {
                       const f = e.target.files?.[0];
-                      if (f) jointe.deposer.mutate(f);
+                      if (f) {
+                        // La bande est au-dessus de la saisie, qui la couvrirait sans descendre.
+                        jointe.deposer.mutate(f, { onSettled: filerEnBas });
+                        filerEnBas();
+                      }
                       e.target.value = "";
                     }}
                   />
@@ -672,18 +720,30 @@ function PmeMalica() {
         >
           {orbe}
           {voix.ecoute ? <Ondes /> : null}
-          <p className="dit" aria-live="polite">
-            {voix.entendu ? `« ${voix.entendu} »` : t("pme.malica.voix.ecoute")}
-          </p>
+          {voix.panne ? (
+            <p className="dit" role="alert">
+              {t(PANNE_DE_LA_VOIX[voix.panne])}
+            </p>
+          ) : (
+            <p className="dit" aria-live="polite">
+              {voix.entendu ? `« ${voix.entendu} »` : t("pme.malica.voix.ecoute")}
+            </p>
+          )}
           <div className="b">
-            <button
-              type="button"
-              className="go"
-              disabled={!voix.entendu.trim()}
-              onClick={envoyerLaVoix}
-            >
-              {t("malica.chat.send")}
-            </button>
+            {voix.panne ? (
+              <button type="button" className="go" onClick={voix.ecouter}>
+                {t("common.reessayer")}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="go"
+                disabled={!voix.entendu.trim()}
+                onClick={envoyerLaVoix}
+              >
+                {t("malica.chat.send")}
+              </button>
+            )}
             <button type="button" onClick={fermerLaVoix}>
               {t("common.cancel")}
             </button>

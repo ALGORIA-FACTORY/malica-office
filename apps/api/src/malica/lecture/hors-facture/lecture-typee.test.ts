@@ -10,6 +10,7 @@ import { after, before, describe, it } from "node:test";
 
 import pg from "pg";
 
+import { ClientEnFile } from "../../../client-en-file.ts";
 import { deviseDEssai } from "../../../scan/devise-d-essai.ts";
 import { jetonsDuSudoku, type ContexteDuSudoku } from "../sudoku.ts";
 import { chargerLePlan, contexteDeLaGrille, lireAvecLaGrille, type NomDePlan } from "./jeu.ts";
@@ -27,7 +28,7 @@ describe("la pièce typée", { skip: !BASE }, () => {
   let pool: pg.Pool;
   const contextes = new Map<string, ContexteDuSudoku>();
   before(async () => {
-    pool = new pg.Pool({ connectionString: BASE });
+    pool = new pg.Pool({ Client: ClientEnFile, connectionString: BASE });
     for (const g of ["pv_ago", "releve_bancaire", "statuts"])
       contextes.set(g, (await contexteDeLaGrille(pool, g)).contexte);
   });

@@ -139,14 +139,16 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
       );
       // Chacune lit le jour de la plateforme sans repli propre : des lectures et des gestes qui doivent aussi
       // marcher avant la désignation d'un émetteur (création d'une société, état d'une échéance, calendrier,
-      // pack d'honoraires, référentiels datés des notifications, échéance déclarée faite par le dépôt de
-      // son document, mois où la comptabilité prend la TVA d'une pièce). Un fait de facturation (facture, relevé,
+      // pack d'honoraires, ce qui manque à un brouillon d'honoraires, référentiels datés des notifications, échéance déclarée faite par le dépôt de
+      // son document, mois où la comptabilité prend la TVA d'une pièce, vérifications de matricules du jour). Un fait de facturation (facture, relevé,
       // virement, note d'honoraires, avoir) lit le lecteur STRICT : ceux-là ne figurent pas ici. En ajouter une
       // est un choix qui se voit.
       assert.deepEqual(
         rows.map((r) => r.fonction),
         [
+          "app.compter_les_matricules(uuid,text[],uuid)",
           "app.depot_recu(uuid)",
+          "app.honoraires_manques(uuid)",
           "app.honoraires_taux_du_pack(uuid,text)",
           "app.honoraires_totaux(uuid)",
           "app.licence_active(uuid)",
@@ -170,6 +172,7 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
           "forfait_demander(text,uuid)",
           "honoraires_mandat_clore(uuid)",
           "honoraires_mandat_definir(uuid,uuid,text,text,integer,numeric,numeric,integer,text[])",
+          "honoraires_mandat_type_appliquer(uuid,uuid[],numeric)",
           "honoraires_prochaine_facturation(text,integer,date,date)",
           "honoraires_synthese_lire(uuid,text)",
           "lecture_consommer(uuid)",
@@ -181,6 +184,7 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
           "montee_devis(text,uuid,date)",
           "notif.echeances_qui_approchent()",
           "notif.fenetre_de(text)",
+          "notif.preavis_exige(text)",
           "notif.prevenir_les_abonnements()",
           "notif.propositions_traiter()",
           "offres_du_cabinet()",
@@ -208,6 +212,7 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
           "tva_de_la_piece(uuid)",
           "tva_declarer(uuid,jsonb,jsonb,uuid[])",
           "tva_prendre(uuid,text)",
+          "verifications_restantes(uuid)",
         ],
       );
     });

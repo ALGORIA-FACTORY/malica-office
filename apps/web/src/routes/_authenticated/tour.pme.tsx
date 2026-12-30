@@ -12,6 +12,7 @@ import { useCallback, useMemo, useState } from "react";
 
 import type { PmeDeLaTour } from "@malica/socle/ports/repositories";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { PanneauDAvantage } from "@/components/malica/tour/avantage";
 import { FicheDeLaPme } from "@/components/malica/tour/fiche-pme";
 import { useClientsDeLaTour } from "@/components/malica/tour/donnees";
@@ -35,7 +36,6 @@ import {
   pmeRetenues,
   type FiltrePme,
 } from "@/lib/clients-de-la-tour";
-import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { cn } from "@/lib/utils";
 
 interface Recherche {
@@ -46,6 +46,7 @@ interface Recherche {
 }
 
 export const Route = createFileRoute("/_authenticated/tour/pme")({
+  staticData: { titre: "tour.menu.pme" },
   validateSearch: (s: Record<string, unknown>): Recherche => ({
     ...(filtreDeLAdresse(s["filtre"]) !== "tous" ? { filtre: filtreDeLAdresse(s["filtre"]) } : {}),
     ...(typeof s["cabinet"] === "string" ? { cabinet: s["cabinet"] } : {}),
@@ -103,27 +104,27 @@ function LesPmeDeLaTour() {
   );
   const fermer = useCallback(() => changer({ pme: undefined }), [changer]);
   const n = new Intl.NumberFormat(locale);
+  // Une liste jamais lue ne se compte pas : ni zéro, ni « aucune ».
+  const echoue = clients.isError && !clients.data;
 
   return (
     <div data-tour-pme className={cn("space-y-6", choisies.length > 0 && "pb-20")}>
       <EnTeteDeLaTour surtitre={t("tour.menu.clients")} titre={t("tour.menu.pme")} />
 
-      {clients.isError ? (
-        <p role="alert" className="text-[13px] text-etat-stop">
-          {texteDeLErreur(clients.error, "routes/_authenticated/tour.pme", t("common.error"))}
-        </p>
-      ) : null}
+      <LectureEnEchec lectures={[clients]} ou="routes/_authenticated/tour.pme" />
 
-      <BandeauDeChiffres
-        chiffres={FILTRES_PME.map((f) => ({
-          cle: f,
-          libelle: t(LIBELLE_DU_FILTRE[f]),
-          valeur: clients.isPending ? "—" : n.format(comptes[f]),
-          ton: f === "impayes" ? "stop" : f === "au_quota" ? "warn" : undefined,
-          actif: filtre === f,
-          onClick: () => changer({ filtre: f === "tous" || filtre === f ? undefined : f }),
-        }))}
-      />
+      {echoue ? null : (
+        <BandeauDeChiffres
+          chiffres={FILTRES_PME.map((f) => ({
+            cle: f,
+            libelle: t(LIBELLE_DU_FILTRE[f]),
+            valeur: clients.isPending ? "—" : n.format(comptes[f]),
+            ton: f === "impayes" ? "stop" : f === "au_quota" ? "warn" : undefined,
+            actif: filtre === f,
+            onClick: () => changer({ filtre: f === "tous" || filtre === f ? undefined : f }),
+          }))}
+        />
+      )}
 
       <div>
         <BarreCollante
@@ -172,7 +173,7 @@ function LesPmeDeLaTour() {
         <div className="pt-2">
           {clients.isPending ? (
             <Squelette />
-          ) : toutes.length === 0 ? (
+          ) : echoue ? null : toutes.length === 0 ? (
             <Vide titre={t("tour.pme.vide.titre")} texte={t("tour.pme.vide.texte")} />
           ) : lignes.length === 0 ? (
             <Vide titre={t("tour.filtre.rien.titre")} texte={t("tour.filtre.rien.texte")} />

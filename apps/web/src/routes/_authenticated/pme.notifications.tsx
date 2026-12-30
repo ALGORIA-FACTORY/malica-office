@@ -101,6 +101,7 @@ import { useRef, useState } from "react";
 import type { Notification } from "@malica/socle/ports/repositories";
 
 import portraitMalica from "@/assets/malica.webp";
+import { CarteDesAvis } from "@/components/malica/avis-sur-ce-telephone";
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
 import { usePme } from "@/components/malica/pme-context";
 import { MandatsProposesDesSocietes } from "@/components/malica/MandatsProposes";
@@ -129,9 +130,9 @@ import { office } from "@/verticals/malica-office/composition";
 import { useRevenir } from "@/hooks/use-revenir";
 
 export const Route = createFileRoute("/_authenticated/pme/notifications")({
+  staticData: { titre: "pme.notifs.title" },
   head: () => ({
     meta: [
-      { title: "Notifications — Malica Office" },
       {
         name: "description",
         content:
@@ -421,6 +422,8 @@ function PmeNotifications() {
           ))}
         </div>
 
+        <CarteDesAvis />
+
         {/* ── les propositions de mandat : ici, et seulement ici ─────── */}
         <MandatsProposesDesSocietes
           societes={pme.dossiers.length > 0 ? pme.dossiers : [{ id: pme.tenantId, name: "" }]}
@@ -464,7 +467,7 @@ function PmeNotifications() {
         ) : null}
 
         {notifs.isPending ? (
-          <div className="squel" aria-busy="true" aria-label={t("common.loading")}>
+          <div className="squel" role="status" aria-busy="true" aria-label={t("common.loading")}>
             <i />
             <i />
             <i />

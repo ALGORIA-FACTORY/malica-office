@@ -35,14 +35,17 @@ import { DemandeDeSuppression } from "@/components/malica/DemandeDeSuppression";
 import { DemandeDuSiege } from "@/components/malica/demande-du-siege";
 import { ConfirmationSurPlace, PasEncoreParti } from "@/components/malica/envoye";
 import { MalicaAvatar } from "@/components/malica/office-ui";
+import { RefusSurPlace } from "@/components/malica/refus-sur-place";
 import { CarteDuRetour } from "@/components/malica/retour-du-cabinet";
 import { RetournerAuClient } from "@/components/malica/retourner-au-client";
 import type { GestesDeLaPiece } from "@/hooks/use-gestes-de-la-piece";
 import { useI18n } from "@/i18n";
 import {
+  decisionSelonLeJugement,
   type DecisionDeLaPiece,
   type GesteDeLaDecision,
   type GesteQuiFinit,
+  type JugementDeLaLecture,
 } from "@/lib/gestes-de-la-piece";
 import { momentDeLEnvoi } from "@/lib/lisible";
 import type { RetourDuCabinet } from "@malica/socle/ports/repositories";
@@ -98,7 +101,7 @@ export function CarteDeDecision({
   sansSous?: boolean;
 }) {
   return (
-    <div className={`f-dec ${decision.ton}`}>
+    <div className={`f-dec ${decision.ton}`} role={decision.alerte ? "alert" : undefined}>
       <div className="f-dec-tete">
         <MalicaAvatar size={44} alt="Malica" rond />
         <div>
@@ -242,38 +245,62 @@ export function DemandesDuCircuit({ g }: { g: GestesDeLaPiece }) {
   );
 }
 
-/** La carte d'un retour du comptable, et ses sorties : renvoyer, garder, supprimer. */
+/**
+ * La carte d'un retour du comptable, et ses sorties : renvoyer, garder, supprimer. Avec un `jugement`,
+ * « Renvoyer » attend le contrôle de la lecture, comme l'envoi (`decisionSelonLeJugement`).
+ */
 export function CarteDuRetourDuCircuit({
   g,
   retour,
   onGeste,
   onReprendreLaPhoto,
   onVoirLeFait,
+  jugement,
 }: {
   g: GestesDeLaPiece;
   retour: RetourDuCabinet;
-  onGeste: () => void;
+  jugement?: JugementDeLaLecture;
+  onGeste: (() => void) | null;
   onReprendreLaPhoto: () => void;
-  onVoirLeFait: () => void;
+  onVoirLeFait: (() => void) | null;
 }) {
   const { renvoyer, garderLeRetour, supprimer } = g;
+  const nonControlee = jugement?.illisible ? decisionSelonLeJugement(null, jugement) : null;
   return (
-    <CarteDuRetour
-      pieceId={g.pieceId}
-      retour={retour}
-      onGeste={onGeste}
-      onReprendreLaPhoto={onReprendreLaPhoto}
-      onVoirLeFait={onVoirLeFait}
-      renvoyer={renvoyer ? { action: () => renvoyer.mutate(), enCours: renvoyer.isPending } : null}
-      garder={
-        garderLeRetour
-          ? { action: () => garderLeRetour.mutate(), enCours: garderLeRetour.isPending }
-          : null
-      }
-      supprimer={
-        supprimer ? { action: () => supprimer.mutate(), enCours: supprimer.isPending } : null
-      }
-    />
+    <>
+      {renvoyer && nonControlee ? <CarteDeDecision decision={nonControlee} /> : null}
+      <CarteDuRetour
+        pieceId={g.pieceId}
+        retour={retour}
+        onGeste={onGeste}
+        onReprendreLaPhoto={onReprendreLaPhoto}
+        onVoirLeFait={onVoirLeFait}
+        renvoyer={
+          renvoyer
+            ? {
+                action: () => renvoyer.mutate(),
+                enCours: renvoyer.isPending,
+                eteint: Boolean(jugement?.illisible || jugement?.enCours),
+              }
+            : null
+        }
+        garder={
+          garderLeRetour
+            ? { action: () => garderLeRetour.mutate(), enCours: garderLeRetour.isPending }
+            : null
+        }
+        supprimer={
+          supprimer
+            ? {
+                action: () => supprimer.mutate(),
+                enCours: supprimer.isPending,
+                refus: g.refusDeSuppression,
+                annuler: () => g.setConfirmerSuppression(false),
+              }
+            : null
+        }
+      />
+    </>
   );
 }
 
@@ -298,15 +325,19 @@ export function RefusDuRappel({ g }: { g: GestesDeLaPiece }) {
  * (« La transmettre finalement », qui ne se ferme jamais tant que le circuit offre l'envoi) ; ou
  * la décision encore à prendre. `sobre` : un écran sans paragraphe d'explication. `dejaDemandee` :
  * la carte du haut pose déjà la question de l'envoi, elle ne se répète pas ici (26 décembre 2026).
+ * Avec un `jugement`, l'envoi au comptable attend le contrôle de la lecture, comme la décision
+ * (`decisionSelonLeJugement`) : la carte du haut dit la panne et la relance.
  */
 export function CarteDuCircuit({
   g,
   sobre = false,
   dejaDemandee = false,
+  jugement,
 }: {
   g: GestesDeLaPiece;
   sobre?: boolean;
   dejaDemandee?: boolean;
+  jugement?: JugementDeLaLecture;
 }) {
   const { t, locale } = useI18n();
   const { faits, statut, cabinet, rappeler, demandeDeRappel, dernierFaitDuRappel, envoiVers } = g;
@@ -353,6 +384,7 @@ export function CarteDuCircuit({
       </div>
     );
   const { versLeComptable, garderIci, resteIci } = g;
+  const sansControle = Boolean(jugement?.illisible || jugement?.enCours);
   if (
     !cabinet ||
     !(faits.vis === "partage"
@@ -404,6 +436,7 @@ export function CarteDuCircuit({
             fait={t("pme.transmettre.action")}
             enCours={versLeComptable.isPending}
             faitLe={0}
+            incomplet={sansControle}
             classe="f-bouton pr"
             onClick={() => versLeComptable.mutate()}
           />
@@ -420,7 +453,7 @@ export function CarteDuCircuit({
               fait={t("pme.transmettre.action")}
               enCours={versLeComptable.isPending}
               faitLe={0}
-              incomplet={Boolean(garderIci?.isPending)}
+              incomplet={sansControle || Boolean(garderIci?.isPending)}
               classe="pr"
               onClick={() => versLeComptable.mutate()}
             />
@@ -489,6 +522,7 @@ export function SortiesDuCircuit({ g, children }: { g: GestesDeLaPiece; children
       {g.confirmerSuppression && supprimer ? (
         <ConfirmerLaSuppression
           enCours={supprimer.isPending}
+          refus={g.refusDeSuppression}
           onConfirmer={() => supprimer.mutate()}
           onAnnuler={() => g.setConfirmerSuppression(false)}
         />
@@ -553,6 +587,7 @@ function ConfirmerLeGeste({
   fait,
   enCours,
   stop = false,
+  refus = null,
   onConfirmer,
   onAnnuler,
   testId,
@@ -564,6 +599,8 @@ function ConfirmerLeGeste({
   fait: string;
   enCours: boolean;
   stop?: boolean;
+  /** Ce que la base a répondu, dit sous la question. */
+  refus?: string | null;
   onConfirmer: () => void;
   onAnnuler: () => void;
   testId: string;
@@ -580,6 +617,7 @@ function ConfirmerLeGeste({
         {question}
       </p>
       <p className="text-[13px] leading-[1.45] text-text-2">{consequence}</p>
+      <RefusSurPlace refus={refus} />
       <BoutonDEnregistrement
         libelle={oui}
         libelleEnCours={libelleEnCours}
@@ -612,10 +650,12 @@ function ConfirmerLeGeste({
  */
 export function ConfirmerLaSuppression({
   enCours,
+  refus,
   onConfirmer,
   onAnnuler,
 }: {
   enCours: boolean;
+  refus: string | null;
   onConfirmer: () => void;
   onAnnuler: () => void;
 }) {
@@ -629,6 +669,7 @@ export function ConfirmerLaSuppression({
       fait={t("pme.supprimee.titre")}
       enCours={enCours}
       stop
+      refus={refus}
       onConfirmer={onConfirmer}
       onAnnuler={onAnnuler}
       testId="confirmer-la-suppression"

@@ -19,6 +19,7 @@ import type {
 } from "@malica/socle/ports/repositories";
 import { sommeDecimale } from "@malica/socle/somme-decimale";
 
+import { jourDeLaPlateforme } from "../horloge.ts";
 import type { AppelApi } from "./appel-local.ts";
 import { avantUnAppel } from "./avant-un-appel.ts";
 import { redigerDepuisLesFaits } from "./conseil/redaction.ts";
@@ -42,7 +43,7 @@ export async function redigerLeBriefing(
   const client = clients.find((c) => c.tenantId === input.clientId);
   if (!client) throw new Error("briefing.dossier_inconnu");
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = jourDeLaPlateforme();
   const aSuperviser = file.filter((p) => p.status === "comptabilisee");
   const retournees = file.filter((p) => p.status === "retournee");
   const nonLues = file.filter((p) => p.status === "capturee");
@@ -62,7 +63,7 @@ export async function redigerLeBriefing(
     {
       label: `Montant total des pièces à superviser (${client.currency})`,
       valeur: sommeDecimale(aSuperviser.map((p) => p.montant ?? "0")),
-      source: "Socle · écritures",
+      source: "Malica · écritures",
     },
     {
       label: "Pièces retournées au client",
@@ -80,7 +81,7 @@ export async function redigerLeBriefing(
           {
             label: "Prochaine échéance",
             valeur: `${prochaine.label} le ${prochaine.dueDate}`,
-            source: "moteur échéances · pack",
+            source: "calendrier fiscal",
           },
         ]
       : []),

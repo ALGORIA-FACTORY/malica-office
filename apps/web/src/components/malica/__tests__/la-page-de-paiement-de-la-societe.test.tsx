@@ -48,6 +48,15 @@ const api = vi.hoisted(() => ({
     impute: true,
   })),
   essai: null as null | { etat: string },
+  /** L'adresse du compte, comme le serveur la dit. */
+  adresse: {
+    confirmee: true,
+    adresse: "samia@essai.test",
+    rendue: null,
+    attendue: false,
+    bandeau: false,
+    mot_de_passe: true,
+  },
   /** Le prestataire en service ; `null` : le paiement en ligne est fermé. */
   prestataire: { code: "flouci", libelle: "Flouci", logo: null } as null | {
     code: string;
@@ -59,8 +68,28 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({
+    auth: { adresse: async () => api.adresse },
     facturation: {
       mesPaiements: async () => [
+        {
+          // La demande d'hier, que celle du jour (`p-1`) a remplacée.
+          paiement_id: "p-0",
+          objet: "montee_demandee",
+          libelle: "Solo · 1 mois",
+          montant_ht: "18.000",
+          montant_tva: "3.420",
+          timbre: "1.000",
+          montant_ttc: "22.420",
+          devise: "TND",
+          etat: "remplace",
+          prestataire: null,
+          reference: null,
+          lien: null,
+          impute: false,
+          cree_le: "2026-12-05",
+          payeur_tenant_id: null,
+          par_virement: false,
+        },
         {
           paiement_id: "p-1",
           objet: "montee_demandee",
@@ -151,8 +180,22 @@ vi.mock("@/verticals/malica-office/composition", () => ({
         complet: true,
       }),
       payerEnLigne: api.payer,
+      // La base dit quel paiement montrer : la demande d'hier est remplacée par celle du jour.
+      paiementAJour: async (id: string) => ({ paiement_id: id === "p-0" ? "p-1" : id }),
       verifierPaiement: api.verifier,
       monEssai: async () => api.essai,
+      monEcheance: async () => ({
+        etat: "ferme",
+        due_depuis: "2026-11-20",
+        dernier_jour: "2026-12-04",
+        jours_restants: 0,
+        paiement_id: "p-1",
+        montant_ttc: "23.610",
+        credit_deduit: "0.000",
+        devise: "TND",
+        titulaire: true,
+        premiere: false,
+      }),
     },
   }),
 }));
@@ -161,7 +204,7 @@ import { fr } from "@malica/socle/messages-fr";
 import { en } from "@malica/socle/messages-en";
 import { ar } from "@malica/socle/messages-ar";
 
-import { PayerEnLigneSociete } from "../payer-en-ligne";
+import { PayerAuPrixDuJour } from "../payer-au-prix-du-jour";
 
 const BANQUE_D_ESSAI = {
   titulaire: "TITULAIRE D'ESSAI",
@@ -177,7 +220,7 @@ function rendre() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <PayerEnLigneSociete />
+      <PayerAuPrixDuJour />
     </QueryClientProvider>,
   );
 }
@@ -186,6 +229,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   api.essai = null;
+  api.adresse = { ...api.adresse, confirmee: true, attendue: false };
   api.prestataire = { code: "flouci", libelle: "Flouci", logo: null };
   api.virement = null;
   nav.paiementId = "p-1";
@@ -233,6 +277,19 @@ describe("la page de paiement de la société (maquette D)", () => {
     await waitFor(() => expect(api.payer).toHaveBeenCalledWith("r-1", "visa", "cgv-1"));
   });
 
+  it("le lien d'une demande remplacée mène à ce qui reste dû, jamais à « rien à régler »", async () => {
+    nav.paiementId = "p-0";
+    window.history.replaceState(null, "", "/pme/payer/p-0");
+    const { container } = rendre();
+    await waitFor(() => expect(container.querySelector("[aria-busy]")).toBeNull());
+    // La page montre la demande en cours et son montant, ou elle y conduit d'elle-même.
+    await waitFor(() => {
+      expect(screen.queryByText("pme.payer.rienARegler")).toBeNull();
+      const conduit = nav.aller.mock.calls.some(([vers]) => JSON.stringify(vers).includes("p-1"));
+      expect(conduit || container.textContent!.includes("23,610")).toBe(true);
+    });
+  });
+
   it("« Facturé à » montre ce que la facture imprimera : nom, matricule, adresse du siège", async () => {
     const { container } = rendre();
     await screen.findByText("arrivee.payer.slogan1");
@@ -241,6 +298,20 @@ describe("la page de paiement de la société (maquette D)", () => {
     expect(payeur.querySelector("[data-adresse]")?.textContent).toBe(
       "1 rue de l'Essai\n1000 Tunis",
     );
+  });
+
+  it("une adresse encore à confirmer se dit et se corrige ici, sans jamais bloquer le paiement", async () => {
+    const { container } = rendre();
+    await screen.findByText("arrivee.payer.slogan1");
+    expect(container.querySelector("[data-facture-envoyee-a]")).toBeNull();
+    cleanup();
+    api.adresse = { ...api.adresse, confirmee: false, attendue: true };
+    rendre();
+    expect(await screen.findByText("samia@essai.test")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "adresse.modifier" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(bouton());
+    await waitFor(() => expect(api.payer).toHaveBeenCalledTimes(1));
   });
 
   it("un seul bouton, et la ligne des moyens que le prestataire propose", async () => {
@@ -281,6 +352,27 @@ describe("la page de paiement de la société (maquette D)", () => {
       expect.objectContaining({ to: "/pme/payer/$paiementId", search: {}, replace: true }),
     );
     expect(await screen.findByText("arrivee.payer.slogan1")).toBeTruthy();
+  });
+
+  it("revenu, mais la vérification échoue : la page le dit, au lieu de se montrer comme avant", async () => {
+    api.verifier.mockRejectedValueOnce(new Error("refus.paiement.prestataire_indisponible"));
+    window.history.replaceState(null, "", "/pme/payer/p-1?paiement=p-1");
+    const { container } = rendre();
+    await screen.findByText("arrivee.payer.slogan1");
+    await waitFor(() => expect(api.verifier).toHaveBeenCalledWith("p-1"));
+    const annonces = () =>
+      [...container.querySelectorAll("[role=alert], [role=status], [aria-live]")]
+        .map((e) => e.textContent?.trim())
+        .filter(Boolean);
+    await waitFor(() => expect(annonces()).not.toEqual([]));
+    // La page redemande l'état du paiement, avant de proposer de payer.
+    const redemander = screen.getByRole("button", { name: "pme.payer.verifierANouveau" });
+    expect(
+      redemander.compareDocumentPosition(bouton()) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    fireEvent.click(redemander);
+    expect(await screen.findByText("arrivee.paye.titre")).toBeTruthy();
+    expect(api.verifier).toHaveBeenCalledTimes(2);
   });
 
   it("paiement fermé : la carte arrive bientôt ; ni banque ni bouton, la case des CGV reste", async () => {

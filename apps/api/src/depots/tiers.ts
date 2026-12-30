@@ -10,7 +10,17 @@
  * rien.
  */
 
+import type { LignesDeTiers } from "@malica/socle/ports/repositories";
+import { z } from "zod";
+
 import type { Requete } from "../db.ts";
+import { lireLaSaisie } from "./refus-metier.ts";
+
+const LIGNES_DU_COMPTE = z.object({
+  tenantId: z.string().uuid(),
+  sens: z.enum(["facture_achat", "facture_vente"]),
+  lettrages: z.number().int().min(0).max(1000),
+});
 
 export const tiers = {
   /** Les auxiliaires d'un dossier, filtrables par nature. */
@@ -165,5 +175,74 @@ export const tiers = {
    */
   async desactiver(db: Requete, id: string, actif: boolean): Promise<void> {
     await db.query(`select public.tiers_activer($1, $2)`, [id, actif]);
+  },
+
+  /**
+   * Les lignes des comptes de fournisseurs ou de clients : toutes celles qui restent ouvertes, et
+   * les derniers lettrages. La base dit le tiers, le code et ce qui est réglé en partie.
+   */
+  async lignesDuCompte(
+    db: Requete,
+    input: { tenantId: string; sens: string; lettrages: number },
+  ): Promise<LignesDeTiers> {
+    const { tenantId, sens, lettrages } = lireLaSaisie(LIGNES_DU_COMPTE, input);
+    const { rows: comptes } = await db.query<{ compte: string }>(
+      `select m.counterparty_account as compte from ref.account_mappings m
+        where m.pack_version_id = app.pack_du_dossier($1::uuid, current_date) and m.document_kind = $2
+        order by 1 limit 1`,
+      [tenantId, sens],
+    );
+    const { rows } = await db.query<Record<string, unknown>>(
+      `select ligne_id, ecriture_id, piece_id, date_ecriture::text as at, journal, compte, libelle,
+              debit::text as debit, credit::text as credit, tiers_cle, tiers_nom, partielle,
+              lettrage_id, code, lettre_le::text as lettre_le, origine, lettrees_en_tout
+         from public.tiers_lignes_lire($1, $2, $3)`,
+      [tenantId, sens, lettrages],
+    );
+    return {
+      compte: comptes[0]?.compte ?? null,
+      lettrees: Number(rows[0]?.["lettrees_en_tout"] ?? 0),
+      lignes: rows.map((r) => ({
+        id: r["ligne_id"] as string,
+        ecritureId: r["ecriture_id"] as string,
+        pieceId: (r["piece_id"] as string | null) ?? null,
+        at: r["at"] as string,
+        journal: r["journal"] as string,
+        compte: r["compte"] as string,
+        libelle: r["libelle"] as string,
+        debit: r["debit"] as string,
+        credit: r["credit"] as string,
+        tiersCle: (r["tiers_cle"] as string | null) ?? null,
+        tiersNom: (r["tiers_nom"] as string | null) ?? null,
+        partielle: Boolean(r["partielle"]),
+        lettrage: r["lettrage_id"]
+          ? {
+              id: r["lettrage_id"] as string,
+              code: r["code"] as string,
+              le: r["lettre_le"] as string,
+              origine: r["origine"] as "automatique" | "manuel",
+            }
+          : null,
+      })),
+    };
+  },
+
+  async lettrer(db: Requete, input: { tenantId: string; ligneIds: string[] }): Promise<string> {
+    const { rows } = await db.query<{ id: string }>(
+      `select public.tiers_lettrer($1, $2::uuid[]) as id`,
+      [input.tenantId, input.ligneIds],
+    );
+    return rows[0]!.id;
+  },
+
+  async delettrer(
+    db: Requete,
+    input: { lettrageId: string; motifId: string; note: string | null },
+  ): Promise<void> {
+    await db.query(`select public.tiers_delettrer($1, $2, $3)`, [
+      input.lettrageId,
+      input.motifId,
+      input.note,
+    ]);
   },
 };

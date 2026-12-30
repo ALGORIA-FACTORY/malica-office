@@ -13,6 +13,8 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
 import type {
+  BankAccount,
+  BankStatementLine,
   PropositionDePiece,
   QueueItem,
   ReleveDUnePiece,
@@ -153,6 +155,114 @@ describe("la revue d'une pièce suit sa chemise", { skip: !BASE_CONFIGUREE }, ()
     await assert.rejects(
       corriger(piece, [{ champ: "solde_final", rang: null, valeur: "1300,000" }]),
       /refus\.precision\.releve_importe/u,
+    );
+  });
+
+  it("le même relevé, importé ensuite depuis le fichier de la banque, n'ajoute aucune ligne", async () => {
+    const compte = ((await s.fait("expert", "banque.listAccounts", s.pme)) as BankAccount[]).find(
+      (c) => c.label === "Banque de la revue",
+    )!;
+    const lignes = async () =>
+      (await s.fait("expert", "banque.lines", s.pme, compte.id)) as BankStatementLine[];
+    const importees = await lignes();
+    assert.equal(importees.length, 2);
+    // Ce que l'écran envoie d'un fichier : les mêmes opérations, sous la clé qu'il leur forme.
+    const duFichier = (l: Pick<BankStatementLine, "at" | "label" | "montant">) => ({
+      at: l.at,
+      label: l.label,
+      montant: l.montant,
+      reference: null,
+      idempotencyKey: [compte.id, l.at, l.label, l.montant, ""].join("|"),
+    });
+    const importer = (lines: ReturnType<typeof duFichier>[]) =>
+      s.fait("expert", "banque.importLines", {
+        tenantId: s.pme,
+        compteId: compte.id,
+        batchId: `fichier-${s.pme}`,
+        lines,
+      });
+    const nouvelle = { at: "2026-04-15", label: "AUTRE OPERATION", montant: "-7.000" };
+    assert.equal(await importer([...importees, nouvelle].map(duFichier)), 1);
+    assert.deepEqual((await lignes()).map((l) => l.label).sort(), [
+      "AUTRE OPERATION",
+      "PRELEVEMENT",
+      "VERSEMENT",
+    ]);
+  });
+
+  it("un relevé lu après l'import du fichier est déjà au compte", async () => {
+    const compte = ((await s.fait("expert", "banque.listAccounts", s.pme)) as BankAccount[]).find(
+      (c) => c.label === "Banque de la revue",
+    )!;
+    const importer = (at: string, label: string, montant: string) =>
+      s.fait("expert", "banque.importLines", {
+        tenantId: s.pme,
+        compteId: compte.id,
+        batchId: `fichier-${at}`,
+        lines: [{ at, label, montant, reference: null }],
+      });
+    assert.equal(await importer("2026-06-03", "RETRAIT", "-40.000"), 1);
+    const piece = await deposer("releve_bancaire");
+    await corriger(piece, [
+      { champ: "solde_initial", rang: null, valeur: "500,000" },
+      { champ: "solde_initial_sens", rang: null, valeur: "credit" },
+      { champ: "solde_final", rang: null, valeur: "460,000" },
+      { champ: "solde_final_sens", rang: null, valeur: "credit" },
+      { champ: "ligne_date_operation", rang: 1, valeur: "2026-06-03" },
+      { champ: "ligne_libelle", rang: 1, valeur: "RETRAIT" },
+      { champ: "ligne_debit", rang: 1, valeur: "40,000" },
+      { champ: "ligne_credit", rang: 1, valeur: null },
+    ]);
+    assert.deepEqual(
+      (await releve(piece)).importees.map((l) => [l.at, l.montant]),
+      [["2026-06-03", "-40.000"]],
+    );
+    assert.deepEqual(
+      await s.fait("expert", "banque.importerLeReleveLu", {
+        tenantId: s.pme,
+        pieceId: piece,
+        compteId: compte.id,
+      }),
+      { added: 0, skipped: 1 },
+    );
+  });
+
+  it("une ligne dont la date est impossible ou trop éloignée ne s'importe pas", async () => {
+    const compte = ((await s.fait("expert", "banque.listAccounts", s.pme)) as BankAccount[]).find(
+      (c) => c.label === "Banque de la revue",
+    )!;
+    const importer = (at: string) =>
+      s.fait("expert", "banque.importLines", {
+        tenantId: s.pme,
+        compteId: compte.id,
+        batchId: `date-${at}`,
+        lines: [{ at, label: "OPERATION", montant: "-3.000", reference: null }],
+      });
+    await assert.rejects(importer("2026-02-30"), { code: "22008" });
+    await assert.rejects(importer("2206-04-09"), /refus\.date\.trop_tardive\?date=09%2F04%2F2206/u);
+    await assert.rejects(
+      importer("1826-04-09"),
+      /refus\.date\.trop_ancienne\?date=09%2F04%2F1826/u,
+    );
+  });
+
+  it("les frais d'un relevé ne comptent pas la TVA payée à la recette des finances", async () => {
+    const piece = await deposer("releve_bancaire");
+    const operation = (rang: number, libelle: string, debit: string) => [
+      { champ: "ligne_date_operation", rang, valeur: "2026-04-09" },
+      { champ: "ligne_libelle", rang, valeur: libelle },
+      { champ: "ligne_debit", rang, valeur: debit },
+      { champ: "ligne_credit", rang, valeur: null },
+    ];
+    await corriger(piece, [
+      ...operation(1, "COMMISSION DE TENUE DE COMPTE", "5,000"),
+      ...operation(2, "TVA MARS 2026 RECETTE DES FINANCES", "12450,000"),
+    ]);
+    const frais = (await vue(piece)).groupes.find((g) => g.code === "frais");
+    assert.deepEqual(
+      [...new Set(frais?.valeurs.map((v) => Number(v.valeur)))],
+      [5],
+      "seule la commission est un frais",
     );
   });
 

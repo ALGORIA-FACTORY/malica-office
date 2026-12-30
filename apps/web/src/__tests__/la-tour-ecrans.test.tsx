@@ -113,6 +113,7 @@ const pme = (id: string, nom: string, reste: Partial<PmeDeLaTour> = {}): PmeDeLa
 
 const donnees = vi.hoisted(() => ({
   plateforme: true,
+  enPanne: false,
   clients: { cabinets: [] as CabinetDeLaTour[], pme: [] as PmeDeLaTour[] },
   archivees: [] as SocieteArchiveeDeLaTour[],
 }));
@@ -177,6 +178,7 @@ const gestes = vi.hoisted(() => ({
     }),
   ),
   reglerLesPannes: vi.fn(async () => ({ le: "2026-11-23T12:00:00.000Z" })),
+  cloreLeSignalement: vi.fn(async () => ({ le: "2026-11-23T12:00:00.000Z" })),
 }));
 const PANNES = vi.hoisted(() => [
   {
@@ -213,18 +215,23 @@ const PANNES = vi.hoisted(() => [
     at: "2026-11-23T09:00:00.000Z",
   },
 ]);
+const lirePannes = vi.hoisted(() => vi.fn());
 
 vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({
     tour: {
+      // La base répond oui ou non ; seule une panne lève.
       suisJePlateforme: async () => {
-        if (!donnees.plateforme) throw Object.assign(new Error("refus"), { code: "42501" });
-        return true;
+        if (donnees.enPanne) throw new Error("panne");
+        return donnees.plateforme;
       },
-      clients: async () => donnees.clients,
+      clients: async () => {
+        if (donnees.enPanne) throw new Error("panne");
+        return donnees.clients;
+      },
       societesArchivees: async () => donnees.archivees,
       interventions: async () => [],
-      pannes: async () => PANNES,
+      pannes: lirePannes,
       ...gestes,
     },
     identity: { listMyOrganizations: async () => [{ id: "org-1", kind: "pme", name: "PME" }] },
@@ -254,10 +261,12 @@ function monter(Ecran: ComponentType) {
 
 beforeEach(() => {
   donnees.plateforme = true;
+  donnees.enPanne = false;
   donnees.clients = { cabinets: [], pme: [] };
   donnees.archivees = [];
   adresse.search = {};
   adresse.params = {};
+  lirePannes.mockResolvedValue(PANNES);
 });
 afterEach(() => {
   cleanup();
@@ -280,6 +289,33 @@ describe("la garde de la tour", () => {
     expect(screen.queryByRole("navigation")).toBeNull();
     expect(document.querySelector("[data-outlet]")).toBeNull();
   });
+});
+
+describe("la tour quand le serveur ne répond pas", () => {
+  beforeEach(() => {
+    donnees.enPanne = true;
+  });
+
+  it("un opérateur lit l'échec, jamais que la tour est réservée, et réessaie", async () => {
+    monter(ecran(Coquille));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.queryByText("tour.reserve")).toBeNull();
+    donnees.enPanne = false;
+    fireEvent.click(screen.getByRole("button", { name: "common.reessayer" }));
+    expect((await screen.findAllByRole("navigation")).length).toBeGreaterThan(0);
+  });
+
+  for (const [nom, Liste, vide] of [
+    ["Cabinets", Cabinets, "tour.cabinets.vide.titre"],
+    ["PME", Pme, "tour.pme.vide.titre"],
+  ] as const)
+    it(`${nom} : ni compteur à zéro, ni liste vide sous l'erreur`, async () => {
+      monter(ecran(Liste));
+      expect(await screen.findByRole("alert")).toBeTruthy();
+      expect(screen.queryByText(vide)).toBeNull();
+      expect(document.querySelector("[data-chiffre]")).toBeNull();
+      expect(screen.queryByText("0")).toBeNull();
+    });
 });
 
 describe("Mon espace n'ouvre plus la tour (5 novembre 2026)", () => {
@@ -361,7 +397,9 @@ describe("Tour › PME et leurs abonnements", () => {
     monter(ecran(Pme));
     await screen.findByText("Alpha");
     const compte = (cle: string) =>
-      document.querySelector(`[data-chiffre="${cle}"] dd`)!.textContent;
+      document.querySelector(`[data-chiffre="${cle}"] .num`)!.textContent;
+    // Des boutons ne vivent pas dans une liste de définitions.
+    expect(document.querySelector("dl > button")).toBeNull();
     expect(compte("tous")).toBe("4");
     expect(compte("sans_cabinet")).toBe("3");
     expect(compte("impayes")).toBe("1");
@@ -782,7 +820,7 @@ describe("Tour › Réactiver : les messages disent ce que la facturation fait, 
 
 // Le dirigeant, 23 novembre 2026 : le journal des pannes se lit dans la tour, pour tous.
 describe("Tour › Journal des pannes", () => {
-  it("montre les pannes de tous, d'un dossier ou non, et règle un dossier en un geste", async () => {
+  it("montre les pannes de tous, d'un dossier ou non, et règle un dossier après confirmation", async () => {
     monter(LeJournalDesPannes);
     expect(await screen.findByText("lecture impossible")).toBeTruthy();
     expect(screen.getByText("classement refusé")).toBeTruthy();
@@ -792,6 +830,40 @@ describe("Tour › Journal des pannes", () => {
     const regler = screen.getAllByRole("button", { name: /tour\.pannes\.regler/ });
     expect(regler).toHaveLength(1);
     fireEvent.click(regler[0]!);
+    expect(screen.getByText(/tour\.pannes\.effet\.dossier .*Atelier Samia/)).toBeTruthy();
+    expect(gestes.reglerLesPannes).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "common.cancel" }));
+    expect(screen.queryByText(/tour\.pannes\.effet/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /tour\.pannes\.regler/ }));
+    fireEvent.click(screen.getByRole("button", { name: "tour.licences.confirmer" }));
     await waitFor(() => expect(gestes.reglerLesPannes).toHaveBeenCalledWith("pme-1"));
+    expect((await screen.findByRole("status")).textContent).toBe("tour.fait");
+  });
+
+  it("clôt un signalement hors dossier, et dit l'échec sous sa ligne", async () => {
+    gestes.cloreLeSignalement.mockRejectedValueOnce(new Error("panne"));
+    monter(LeJournalDesPannes);
+    await screen.findByText("le bouton ne répond pas");
+    const ligne = document.querySelector('[data-panne="s-1"]') as HTMLElement;
+    const clore = () => {
+      fireEvent.click(within(ligne).getByRole("button", { name: "tour.pannes.clore" }));
+      fireEvent.click(within(ligne).getByRole("button", { name: "tour.licences.confirmer" }));
+    };
+    clore();
+    expect((await within(ligne).findByRole("alert")).className).toContain("text-etat-stop");
+    fireEvent.click(within(ligne).getByRole("button", { name: "tour.licences.confirmer" }));
+    await waitFor(() => expect(gestes.cloreLeSignalement).toHaveBeenLastCalledWith("s-1"));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(gestes.reglerLesPannes).not.toHaveBeenCalled();
+  });
+
+  it("lit la suite d'une longue liste à partir de la dernière panne montrée", async () => {
+    const page = Array.from({ length: 50 }, (_, i) => ({ ...PANNES[2]!, id: `s-${i}` }));
+    lirePannes.mockResolvedValueOnce(page).mockResolvedValue([{ ...PANNES[2]!, id: "s-50" }]);
+    monter(LeJournalDesPannes);
+    fireEvent.click(await screen.findByRole("button", { name: "tour.pannes.plusAncien" }));
+    await waitFor(() => expect(document.querySelector('[data-panne="s-50"]')).toBeTruthy());
+    expect(lirePannes).toHaveBeenLastCalledWith({ le: PANNES[2]!.at, id: "s-49" }, 50);
+    expect(screen.queryByRole("button", { name: "tour.pannes.plusAncien" })).toBeNull();
   });
 });

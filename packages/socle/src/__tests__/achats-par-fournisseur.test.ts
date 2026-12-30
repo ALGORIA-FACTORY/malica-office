@@ -66,7 +66,14 @@ describe("les achats par fournisseur", () => {
       3,
     );
     expect(r.total).toBe("10.000");
-    expect(r.ecartees).toEqual({ sansTotal: 0, autreDevise: 0, sansEmetteur: 0 });
+    expect(r.ecartees).toEqual({
+      accompagnantes: 0,
+      avoirs: 0,
+      doublons: 0,
+      sansTotal: 0,
+      autreDevise: 0,
+      sansEmetteur: 0,
+    });
   });
 
   it("dit ce qu'il écarte, au lieu de le taire : sans total, autre devise, sans émetteur", () => {
@@ -84,7 +91,7 @@ describe("les achats par fournisseur", () => {
       "TND",
       3,
     );
-    expect(r.ecartees).toEqual({ sansTotal: 2, autreDevise: 1, sansEmetteur: 2 });
+    expect(r.ecartees).toMatchObject({ sansTotal: 2, autreDevise: 1, sansEmetteur: 2 });
     expect(r.total).toBe("11.000");
     expect(r.pieces).toBe(2);
   });
@@ -118,6 +125,25 @@ describe("les achats par fournisseur", () => {
       ["B", ["p2"]],
       ["A", ["p1", "p3"]],
     ]);
+  });
+
+  it("ne somme ni l'avoir, ni le double, ni le reçu joint, et compte chacun une fois", () => {
+    const r = achatsParFournisseur(
+      [
+        { ...achat("Alpha", "1190.000"), ref: "facture" },
+        { ...achat("Alpha", "1190.000"), ref: "double", doublon: true },
+        { ...achat("Alpha", "119.000"), ref: "avoir", avoir: true, doublon: true },
+        // Écartée pour ce qu'elle est, avant son total non lu.
+        { ...achat("Alpha", null), ref: "recu", accompagne: true },
+      ],
+      "TND",
+      3,
+    );
+    expect(r.total).toBe("1190.000");
+    expect(r.lignes).toEqual([
+      { fournisseur: "Alpha", total: "1190.000", pieces: 1, refs: ["facture"] },
+    ]);
+    expect(r.ecartees).toMatchObject({ avoirs: 1, doublons: 1, accompagnantes: 1, sansTotal: 0 });
   });
 
   it("à total égal, classe par nom", () => {

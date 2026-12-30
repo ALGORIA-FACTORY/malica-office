@@ -14,6 +14,7 @@ import { controlerLaSaisie, ecartDeLaSaisie } from "@malica/socle/ecriture-saisi
 import {
   completerLeReste,
   comptesATaxer,
+  coteDeLaLigne,
   ligneDeLaBanque,
   lignesDeDepart,
   type LigneDEcritureBancaire,
@@ -21,7 +22,9 @@ import {
 import type {
   CompteDuPlan,
   EcritureDeLigne,
+  MotifDeTvaNonDeductible,
   NatureDEcriture,
+  TaxRate,
 } from "@malica/socle/ports/repositories";
 import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -35,20 +38,13 @@ import { Interrupteur } from "@/components/malica/interrupteur";
 import { useI18n } from "@/i18n";
 import { changerUneLigne, compteHorsPlan, LIGNE_VIDE, relue } from "@/lib/ecriture-du-cabinet";
 import { montant } from "@/lib/lisible";
+import { tvaInscriteAvec } from "@/lib/releve-a-rapprocher";
 
 /**
  * Une ligne en saisie : `ajoutee` par le comptable, sa taxe `taxeDite` par lui, son montant le
  * `reste` des autres, ou venue telle quelle du modèle.
  */
 type LigneEnSaisie = LigneDEcritureBancaire & { ajoutee?: true; taxeDite?: true; reste?: true };
-
-/** La TVA mariée à la ligne, quand la nature choisie l'inscrit avec elle. */
-export function tvaInscriteAvec(
-  { mariee }: EcritureDeLigne,
-  nature: NatureDEcriture | null,
-): EcritureDeLigne["mariee"] {
-  return mariee && nature?.lignes.some((l) => l.ligneId === mariee.ligneId) ? mariee : null;
-}
 
 /** Une nature dont chaque montant reste à saisir : une échéance, son capital et ses intérêts. */
 const montantsASaisir = (n: NatureDEcriture) =>
@@ -60,10 +56,12 @@ export function EcritureDUneLigne({
   montantDeLaLigne,
   plan,
   codesDeTaxe,
+  motifsDeTva,
   modifiee,
   corrige = false,
   enCours,
   onValider,
+  doubleUneFacture,
   autreGeste,
 }: {
   ecriture: EcritureDeLigne;
@@ -71,14 +69,18 @@ export function EcritureDUneLigne({
   /** Le montant de la ligne du relevé, positif. */
   montantDeLaLigne: string;
   plan: readonly CompteDuPlan[];
-  codesDeTaxe: ReadonlyArray<{ code: string; label: string }>;
+  codesDeTaxe: ReadonlyArray<Pick<TaxRate, "code" | "label" | "sens" | "motifRequis">>;
+  /** Pourquoi une TVA ne se déduit pas : demandé avec le code qui le veut. */
+  motifsDeTva: readonly MotifDeTvaNonDeductible[];
   /** La famille ou l'opération n'est plus celle que Malica proposait, ou celle qui est inscrite. */
   modifiee: boolean;
   /** L'écriture est au journal : elle sera contre-passée, et remplacée par celle-ci. */
   corrige?: boolean;
   enCours: boolean;
   /** `retenir` : proposer ce choix aux prochaines lignes du même libellé. */
-  onValider: (lignes: LigneDEcritureBancaire[], retenir: boolean) => void;
+  onValider: (lignes: LigneDEcritureBancaire[], retenir: boolean, sansFacture: boolean) => void;
+  /** Une facture ouverte porte-t-elle déjà ce que l'écriture mettrait à ces comptes ? */
+  doubleUneFacture: (comptes: readonly string[]) => boolean;
   autreGeste: ReactNode;
 }) {
   const { t, locale } = useI18n();
@@ -86,6 +88,8 @@ export function EcritureDUneLigne({
   const mariee = tvaInscriteAvec(ecriture, nature);
   const [saisies, setSaisies] = useState<LigneEnSaisie[]>(() => lignesDeDepart(nature));
   const [retenir, setRetenir] = useState(true);
+  /** La personne a dit que la ligne ne règle aucune facture ouverte. */
+  const [sansFacture, setSansFacture] = useState(false);
   // L'argent entre : la banque est au débit, et se lit la première.
   const decalage = sens === "credit" ? 1 : 0;
   /** La ligne ajoutée qui attend son compte : le champ prend la main. */
@@ -138,6 +142,16 @@ export function EcritureDUneLigne({
     const l = relues[i];
     return !!l && !choisitLaTaxe(i) && seTaxe(l) && (!l.tax_code || !!l.taxeDite);
   };
+  /** Les codes d'une ligne : jamais un code d'achat pour de l'argent qui entre, ni au compte de TVA. */
+  const codesDeLaLigne = (l: LigneEnSaisie | undefined) =>
+    codesDeTaxe.filter(
+      (c) =>
+        !c.sens ||
+        c.sens === "tous" ||
+        (c.sens === coteDeLaLigne(sens) && l?.account_code.trim() !== compteDeTva),
+    );
+  const sansMotif = (l: LigneEnSaisie) =>
+    !l.motif_tva && codesDeTaxe.some((c) => c.code === l.tax_code && c.motifRequis);
   const sansMontant = (l: LigneEnSaisie) =>
     estNul(l.debit || "0", decimales) === estNul(l.credit || "0", decimales);
   const horsPlan = compteHorsPlan(plan, lignes);
@@ -153,7 +167,9 @@ export function EcritureDUneLigne({
             ? t("cab.banque.manque.ecart", { montant: montant(ecarts[0]!.montant, locale) })
             : controle.defaut
               ? t(`refus.ecriture.${controle.defaut}`)
-              : null;
+              : lignes.some(sansMotif)
+                ? t("refus.ecriture.taxe_motif")
+                : null;
 
   const changer = (i: number, change: Partial<LigneDEcritureBancaire>) => {
     if (change.tax_code !== undefined && choisitLaTaxe(i)) {
@@ -218,12 +234,20 @@ export function EcritureDUneLigne({
 
   const depart = lignesDeDepart(nature);
   const differe = (
-    ...champs: Array<"account_code" | "tax_code" | "libelle" | "debit" | "credit">
+    ...champs: Array<"account_code" | "tax_code" | "motif_tva" | "libelle" | "debit" | "credit">
   ) =>
     relues.length !== depart.length ||
-    relues.some((l, i) => sert(l) && champs.some((c) => l[c] !== depart[i]![c]));
+    relues.some(
+      (l, i) => sert(l) && champs.some((c) => (l[c] ?? null) !== (depart[i]![c] ?? null)),
+    );
   /** Un compte ou une taxe n'est plus celui de départ : Malica peut le retenir. */
   const comptesChanges = differe("account_code", "tax_code");
+  const attendUneFacture = doubleUneFacture(
+    lignes
+      .filter((l) => l.ligneId === ecriture.ligneId)
+      .map((l) => l.account_code.trim())
+      .filter((c) => c !== compteDeTva),
+  );
   const aRetenir = ecriture.cle !== null && (modifiee || comptesChanges);
 
   return (
@@ -236,17 +260,19 @@ export function EcritureDUneLigne({
           grille={grille}
           lignes={decalage ? [total, ...saisies] : [...saisies, total]}
           plan={plan}
-          indices
           onChange={(i, change) => changer(i - decalage, change)}
           onRetirer={(i) => setSaisies((s) => s.filter((_, j) => j !== i - decalage))}
           codesDeTaxe={(rang) => {
             const i = rang - decalage;
             return choisitLaTaxe(i)
-              ? codesDeTaxe.filter((c) => nature.variantes.some((v) => v.code === c.code))
+              ? codesDeLaLigne(relues[i]).filter((c) =>
+                  nature.variantes.some((v) => v.code === c.code),
+                )
               : ditSaTaxe(i)
-                ? codesDeTaxe
+                ? codesDeLaLigne(relues[i])
                 : null;
           }}
+          motifsDeTva={motifsDeTva}
           totalDebit={controle.totalDebit}
           totalCredit={controle.totalCredit}
           etat={{
@@ -258,6 +284,19 @@ export function EcritureDUneLigne({
           <AjouterUneLigne onAjouter={ajouter} />
         </div>
       </div>
+      {attendUneFacture ? (
+        <div className="cb-fam-retenir">
+          <Interrupteur
+            actif={sansFacture}
+            label={t("cab.banque.sans_facture")}
+            onChange={setSansFacture}
+          />
+          <span>
+            <strong>{t("cab.banque.sans_facture")}</strong>
+            <small>{t("cab.banque.sans_facture.effet")}</small>
+          </span>
+        </div>
+      ) : null}
       {aRetenir ? (
         <div className="cb-fam-retenir">
           <Interrupteur actif={retenir} label={t("cab.banque.retenir")} onChange={setRetenir} />
@@ -282,12 +321,17 @@ export function EcritureDUneLigne({
           disabled={
             manque !== null ||
             enCours ||
-            (corrige && !modifiee && !comptesChanges && !differe("libelle", "debit", "credit"))
+            (attendUneFacture && !sansFacture) ||
+            (corrige &&
+              !modifiee &&
+              !comptesChanges &&
+              !differe("motif_tva", "libelle", "debit", "credit"))
           }
           onClick={() =>
             onValider(
               lignes.map(({ ajoutee: _ajoutee, taxeDite: _taxeDite, reste: _reste, ...l }) => l),
               aRetenir && retenir,
+              attendUneFacture && sansFacture,
             )
           }
         >

@@ -9,17 +9,25 @@ import { randomUUID } from "node:crypto";
 
 import pg from "pg";
 
+import { ClientEnFile } from "../client-en-file.ts";
 import { personnesDEssai } from "../personne-d-essai.ts";
 
-import { payerEnLigne, payerLesDus, uneOrganisation } from "./decor-de-facture.ts";
+import {
+  auJourDeLaPlateforme,
+  payerEnLigne,
+  payerLesDus,
+  uneOrganisation,
+} from "./decor-de-facture.ts";
 import { ouvrirLOffre } from "./ouvrir-une-offre.ts";
 
-export { payerLesDus };
+export { auJourDeLaPlateforme, payerLesDus };
 
 import type { BilanDuJour } from "./demarrer-la-facturation.ts";
 
 export const ADMIN = process.env["DATABASE_URL_ADMIN"];
-export const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
+export const pool = ADMIN
+  ? new pg.Pool({ Client: ClientEnFile, connectionString: ADMIN, max: 1 })
+  : null;
 
 /** Exécute `corps` dans une transaction qu'on annule toujours. */
 export async function aBlanc<T>(corps: (db: pg.PoolClient) => Promise<T>): Promise<T> {
@@ -152,7 +160,7 @@ export async function unePme(
 }
 
 /** Une place de plus : un collaborateur entre dans la PME. */
-async function unePlace(db: pg.PoolClient, tenant: string) {
+export async function unePlace(db: pg.PoolClient, tenant: string) {
   const qui = randomUUID();
   await personnesDEssai(db, qui);
   await db.query(
@@ -249,56 +257,6 @@ export async function demander(db: pg.PoolClient, p: Pme, offre: string): Promis
   return rows[0]!.r;
 }
 
-/**
- * Pose le jour de la plateforme à `jour` le temps de `geste`, puis rétablit les fonctions d'origine.
- *
- * Pourquoi : la base ne lit l'heure que par `now()`, qu'un test ne peut pas avancer. Un geste du
- * client (réactivation, descente, montée) a lieu « ce jour » ; pour le jouer à une date littérale
- * de l'épreuve, sans dépendre du jour où elle tourne, on remplace les deux lectures du jour de la
- * plateforme : `facturation.jour_de_la_plateforme()` et `plateforme.jour_de_la_plateforme()`
- * (deux points de lecture que le moteur garde, tous deux nommés ici). Le remplacement est local à
- * la transaction du cas (elle est annulée avec lui) ; les définitions d'origine sont relues dans le
- * catalogue, jamais recopiées, puis rejouées. Tout le reste du moteur est celui qui tourne. LIMITE
- * dite : un moteur qui lirait `now()` ou `current_date` directement, au lieu du jour de la
- * plateforme, échapperait à ce décalage.
- */
-const LECTURES_DU_JOUR = [
-  "facturation.jour_de_la_plateforme()",
-  "plateforme.jour_de_la_plateforme()",
-] as const;
-
-export async function auJourDeLaPlateforme<T>(
-  db: pg.PoolClient,
-  jour: string,
-  geste: () => Promise<T>,
-): Promise<T> {
-  await db.query("reset role");
-  const origines: string[] = [];
-  for (const f of LECTURES_DU_JOUR) {
-    const { rows } = await db.query<{ def: string }>(
-      "select pg_get_functiondef($1::regprocedure) as def",
-      [f],
-    );
-    const def = rows[0]!.def;
-    if (!/jour_de_la_plateforme/.test(def)) throw new Error(`${f} introuvable`);
-    origines.push(def);
-  }
-  const litteral = jour.replace(/[^0-9-]/g, "");
-  for (const f of LECTURES_DU_JOUR) {
-    await db.query(
-      `create or replace function ${f.replace("()", "")}() returns date
-         language sql stable security definer set search_path = ''
-         as $$ select '${litteral}'::date $$`,
-    );
-  }
-  try {
-    return await geste();
-  } finally {
-    await db.query("reset role");
-    for (const def of origines) await db.query(def);
-  }
-}
-
 export async function offreEnCours(db: pg.PoolClient, p: Pme): Promise<string> {
   const { rows } = await db.query<{ o: string }>(
     "select offre_code as o from facturation.forfait_courant_v where licence_id = $1",
@@ -318,7 +276,7 @@ export async function payer(db: pg.PoolClient, p: Pme, id: string) {
 /** Le robot passe le `jour`, et la PME paie le jour même ce qu'il a rendu dû (D7). */
 export async function passerEtPayer(db: pg.PoolClient, jour: string): Promise<BilanDuJour> {
   const bilan = await passer(db, jour);
-  await payerLesDus(db);
+  await auJourDeLaPlateforme(db, jour, () => payerLesDus(db));
   return bilan;
 }
 

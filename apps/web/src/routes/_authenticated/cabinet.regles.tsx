@@ -14,6 +14,7 @@ import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { office } from "@/verticals/malica-office/composition";
 
 export const Route = createFileRoute("/_authenticated/cabinet/regles")({
+  staticData: { titre: "cab.settings.tab.comptabilite" },
   component: Regles,
 });
 

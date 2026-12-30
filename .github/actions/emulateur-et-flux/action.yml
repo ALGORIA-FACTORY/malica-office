@@ -10,6 +10,24 @@ description: Lève l'émulateur Android, installe la coque et joue les flux Maes
 runs:
   using: composite
   steps:
+    # L'image système arrive parfois abîmée (« Error on ZipFile unknown
+    # archive ») et l'émulateur ne se lève pas : on la redemande, trois fois au
+    # plus. L'action qui suit la trouve en place. Une image qui manque encore
+    # arrête la tâche ici, avec sa cause.
+    - name: L'image système de l'émulateur
+      shell: bash
+      env:
+        IMAGE: system-images;android-34;default;x86_64
+      run: |
+        sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+        yes 2>/dev/null | "$sdk" --licenses > /dev/null || true
+        for essai in 1 2 3; do
+          if "$sdk" --install "$IMAGE" --channel=0 > /dev/null; then exit 0; fi
+          echo "Essai $essai : l'image système n'est pas arrivée entière."
+          sleep $((essai * 10))
+        done
+        echo "::error::L'image système de l'émulateur ne se télécharge pas."
+        exit 1
     - uses: reactivecircus/android-emulator-runner@v2
       with:
         api-level: 34
@@ -60,4 +78,6 @@ runs:
           adb shell settings put global hide_error_dialogs 1
           adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS
           adb install -r android/app/build/outputs/apk/emulateur/recette/app-emulateur-recette.apk
+          bash android/maestro-ci/poser-la-facture.sh
           bash android/maestro-ci/lancer-les-flux.sh
+          bash android/maestro-ci/lire-un-avis.sh

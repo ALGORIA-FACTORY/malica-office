@@ -15,7 +15,9 @@
  */
 import type { NextFunction, Request, Response } from "express";
 
-import { lireJeton, sessionEnVigueur, type JetonLu } from "./auth.ts";
+import { versionInferieure } from "@malica/socle/version";
+
+import { lireJeton, sessionEnVigueur, type JetonLu, type Utilisateur } from "./auth.ts";
 
 /** Ce que le client a dit de lui. */
 export interface Client {
@@ -30,7 +32,7 @@ declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
     interface Request {
-      utilisateur?: { id: string; email: string };
+      utilisateur?: Utilisateur;
       /**
        * Pas `client` : Node pose déjà `req.client` — l'alias historique de la
        * socket — et le lire comme le nôtre faisait exploser la route de
@@ -67,15 +69,21 @@ export function exigerIdentite(req: Request, res: Response, next: NextFunction):
     return;
   }
   sessionEnVigueur(lu)
-    .then((tient) => {
-      if (!tient) {
+    .then((utilisateur) => {
+      if (!utilisateur) {
         res.status(401).json({ erreur: "authentification requise" });
         return;
       }
-      req.utilisateur = { id: lu.id, email: lu.email };
+      req.utilisateur = utilisateur;
       next();
     })
     .catch(next);
+}
+
+/** Le titulaire de la session que cette requête présente, s'il y en a une qui tient : jamais un refus. */
+export async function titulaireDeLaSession(req: Request): Promise<Utilisateur | null> {
+  const lu = jetonPresente(req);
+  return lu ? sessionEnVigueur(lu) : null;
 }
 
 /** « coque-android/0.3.1+abc » → { nom: "coque-android", version: "0.3.1" }. Sinon `null`. */
@@ -84,18 +92,6 @@ export function lireClient(entete: string | undefined): Client | null {
   const m = /^([a-z][a-z0-9-]{0,39})\/(\d+(?:\.\d+){0,3})(?:\+[\w.-]{0,80})?$/i.exec(entete.trim());
   if (!m) return null;
   return { nom: m[1]!.toLowerCase(), version: m[2]! };
-}
-
-/** Vrai si `a` est strictement antérieure à `b`, composante par composante. */
-export function versionInferieure(a: string, b: string): boolean {
-  const pa = a.split(".").map(Number);
-  const pb = b.split(".").map(Number);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
-    const x = pa[i] ?? 0;
-    const y = pb[i] ?? 0;
-    if (x !== y) return x < y;
-  }
-  return false;
 }
 
 /** Une coque est-elle trop ancienne pour le contrat servi ? */
@@ -114,7 +110,7 @@ export function presenterLeClient(req: Request, res: Response, next: NextFunctio
   const client = lireClient(req.header(EN_TETE_CLIENT));
   if (client) req.clientDeclare = client;
   const minimale = process.env["CLIENT_MIN_VERSION"];
-  if (clientDepasse(client, minimale)) {
+  if (minimale && clientDepasse(client, minimale)) {
     res.status(426).json({ erreur: "mise à jour requise", versionMinimale: minimale });
     return;
   }

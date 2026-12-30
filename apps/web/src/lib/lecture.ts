@@ -145,6 +145,7 @@ const RAISON_COURTE: Record<CodeDeLecture, MessageKey> = {
   "lecture.page_muette": "pme.lecture.court.pageMuette",
   "lecture.pdf_illisible": "pme.lecture.court.pdfIllisible",
   "lecture.pdf_trop_lourd": "pme.lecture.court.pdfTropLourd",
+  "lecture.fichier_absent": "pme.lecture.court.fichierAbsent",
   "lecture.inattendue": "pme.lecture.court.inattendue",
 };
 
@@ -159,6 +160,7 @@ export const RAISON_LONGUE: Record<CodeDeLecture, MessageKey> = {
   "lecture.page_muette": "pme.lire.pageMuette",
   "lecture.pdf_illisible": "pme.lire.pdfIllisible",
   "lecture.pdf_trop_lourd": "pme.lire.pdfTropLourd",
+  "lecture.fichier_absent": "pme.lire.fichierAbsent",
   "lecture.inattendue": "pme.lire.inattendue",
 };
 
@@ -290,6 +292,8 @@ export function avancementDeLaListe(liste: ReadonlyArray<LigneDeLaListe>) {
  * ordre » seulement quand rien n'attend la personne.
  */
 export function etatDeLAccueil(a: {
+  /** Faux : la liste des pièces n'est pas lue, et rien ne se dit d'elle (ni « rien encore »). */
+  piecesLues?: boolean;
   avancement: number | null;
   enAttente: number;
   retournees: number;
@@ -305,6 +309,7 @@ export function etatDeLAccueil(a: {
   /** Les pièces déposées que Malica n'a pas encore lues (recette Play du 7 décembre 2026). */
   documentsNonLus?: number;
 }):
+  | "pieces_a_lire"
   | "vide"
   | "a_regler"
   | "a_envoyer"
@@ -314,6 +319,7 @@ export function etatDeLAccueil(a: {
   | "en_lecture"
   | "echeances_a_lire"
   | "en_ordre" {
+  if (a.piecesLues === false) return "pieces_a_lire";
   if (a.avancement === null) return "vide";
   if (a.retournees > 0) return "a_regler";
   if (a.enAttente > 0) return "a_envoyer";

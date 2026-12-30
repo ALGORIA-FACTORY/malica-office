@@ -25,7 +25,7 @@ import {
 } from "@/lib/bilan-du-lot";
 import { dossierDeLaPiece } from "@/lib/dossiers";
 import { ReglementDuLot, type ReglementInscrit } from "@/components/malica/reglement-du-lot";
-import { PourQuiSociete } from "@/components/malica/pour-qui";
+import { SocieteDesPhotos } from "@/components/malica/pour-qui";
 import { RayonsPrives } from "@/components/malica/rayons-prives";
 import { useRangementsPrives } from "@/hooks/use-rangements-prives";
 import { RAYON_PAR_DEFAUT, rayonsASoi } from "@/lib/rayons-prives";
@@ -43,6 +43,7 @@ import { libelleDuRefus } from "@/lib/champ-lisible";
 import { direUnRefus, texteDeLErreur } from "@/lib/erreur-lisible";
 import { ErreurApi } from "@/lib/transport/erreurs";
 import { LotInterrompu } from "@/lib/un-par-un";
+import { usePhraseDAttente } from "@/hooks/use-envoi-application-fermee";
 import { estAbandonne, estRefuse, repriseRefusee } from "@/lib/hors-ligne/file";
 import { EffacementReporte } from "@/lib/hors-ligne/vidage";
 import { nombre } from "@/lib/forfait";
@@ -138,9 +139,9 @@ import { fusionnerLEnvoi, partieLeVers, type EtatDeLEnvoi } from "@/lib/envoi";
  * masquées. Rien ici ne bascule de forfait.
  */
 export const Route = createFileRoute("/_authenticated/pme/capturer")({
+  staticData: { titre: "pme.nav.add" },
   head: () => ({
     meta: [
-      { title: "Capturer — Malica Office" },
       {
         name: "description",
         content:
@@ -511,6 +512,7 @@ function PmeCapturer() {
    * (`refus.societe.archivee`). Le bandeau ne compte que ce qui partira ; un refus se dit,
    * traduit, avec le geste d'abandonner. Une reprise refusée garde ses choix dans la liste.
    */
+  const phraseDAttente = usePhraseDAttente();
   const enAttente = enFile.filter((e) => !estRefuse(e) && !estAbandonne(e));
   const refusees = enFile.filter(estRefuse);
   /* Abandonnées, leur pièce vide attend son effacement (H-24) : elles se disent, sans compter. */
@@ -1538,7 +1540,7 @@ function PmeCapturer() {
                   {enAttente.length > 0 ? (
                     <div className="flag">
                       <i />
-                      <span>{t("pme.capture.file.attente", { count: enAttente.length })}</span>
+                      <span>{t(phraseDAttente, { count: enAttente.length })}</span>
                     </div>
                   ) : null}
                   {abandons.map((e) => (
@@ -1639,19 +1641,14 @@ function PmeCapturer() {
               <p className="c-sous">{t("pme.capture.lot.nonLues", { count: lot.length })}</p>
 
               {/*
-               * Planche 5 (7 novembre 2026) : avec plusieurs sociétés, la société
-               * ouverte est déjà choisie, les autres se cherchent (nom ou
-               * matricule) ou se reprennent dans les récentes ; puis « Où la
-               * ranger » et « Continuer ». Avec une seule société, rien ne
+               * Planche 5 (7 novembre 2026) : avec plusieurs sociétés, celle des
+               * photos se dit (elle s'est choisie avant de les ranger) ; puis « Où
+               * la ranger » et « Continuer ». Avec une seule société, rien ne
                * change : les deux grandes cartes, un toucher.
                */}
               {pme.dossiers.length > 1 ? (
                 <>
-                  <PourQuiSociete
-                    societes={pme.dossiers}
-                    ouverte={pme.tenantId}
-                    onChoisir={(id) => pme.choisirDossier(id)}
-                  />
+                  <SocieteDesPhotos societes={pme.dossiers} ouverte={pme.tenantId} />
                   <p className="pq-grp">{t("pme.capture.dest.ou")}</p>
                   <div className="pq-ou" role="radiogroup" aria-label={t("pme.capture.dest.ou")}>
                     <button

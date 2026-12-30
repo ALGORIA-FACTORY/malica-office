@@ -31,6 +31,7 @@ import {
   Scale,
   ScrollText,
   ShieldCheck,
+  Smartphone,
   Store,
   ToggleRight,
   TriangleAlert,
@@ -76,6 +77,7 @@ import { LesCapturesDesGuides } from "./captures-des-guides";
 import { LesFonctionsDuProduit } from "./fonctions";
 import { LesGabaritsDeCourriel } from "./gabarits";
 import { LaGrille } from "./grille";
+import { LIntegriteDeLApplication } from "./integrite-de-l-application";
 import { LeJournalDAudit } from "./journal";
 import { LeJournalDesPannes } from "./journal-des-pannes";
 import { LesLicences } from "./licences";
@@ -83,6 +85,7 @@ import { LesOperateurs } from "./operateurs";
 import { ReglerLePaiement, ReglerLesCgv } from "./paiement";
 import { LaPasseDeNuit, LeCompteDeService } from "./passe-de-nuit";
 import { ReglerLePlafondIa } from "./plafond-des-modeles";
+import { LesRappelsDAdresse } from "./rappels-d-adresse";
 import { LeSupport } from "./support";
 import { LesRequisitions } from "./requisitions";
 import { LeSuiviDesLectures } from "./suivi-des-lectures";
@@ -92,6 +95,8 @@ import {
   LaQualiteDesReponses,
   LesControlesAutomatiques,
 } from "./juger-les-reponses";
+import { LaSecondePersonne } from "./seconde-personne";
+import { LeTimbreADeclarer } from "./timbre-a-declarer";
 
 /** Une section de réglage : son libellé de menu, son icône, ses cartes. */
 interface Section {
@@ -118,7 +123,14 @@ export const SECTIONS = {
   factures: {
     libelle: "tour.menu.factures",
     icone: FileText,
-    cartes: [ReglerLesFactures, LesRelevesAEncaisser, LesFacturesEmises, LesSoldesCrediteurs],
+    cartes: [
+      ReglerLesFactures,
+      LaSecondePersonne,
+      LesRelevesAEncaisser,
+      LesFacturesEmises,
+      LesSoldesCrediteurs,
+      LeTimbreADeclarer,
+    ],
   },
   fiscalite: {
     libelle: "tour.menu.fiscalite",
@@ -181,7 +193,16 @@ export const SECTIONS = {
   },
   compte: { libelle: "tour.menu.compte", icone: KeyRound, cartes: [LeCompteDeService] },
   journal: { libelle: "tour.menu.journal", icone: ScrollText, cartes: [LeJournalDAudit] },
-  gabarits: { libelle: "tour.menu.gabarits", icone: Mail, cartes: [LesGabaritsDeCourriel] },
+  integrite: {
+    libelle: "tour.menu.integrite",
+    icone: Smartphone,
+    cartes: [LIntegriteDeLApplication],
+  },
+  gabarits: {
+    libelle: "tour.menu.gabarits",
+    icone: Mail,
+    cartes: [LesGabaritsDeCourriel, LesRappelsDAdresse],
+  },
   operateurs: { libelle: "tour.menu.operateurs", icone: UsersRound, cartes: [LesOperateurs] },
   support: { libelle: "tour.menu.support", icone: LifeBuoy, cartes: [LeSupport, LesRequisitions] },
   catalogue: {
@@ -241,9 +262,9 @@ export const MENU: ReadonlyArray<{ cle: string; libelle: MessageKey; entrees: En
   {
     cle: "controle",
     libelle: "tour.menu.controle",
-    entrees: (["journal", "gabarits", "operateurs", "support", "catalogue"] as const).map(
-      deSection,
-    ),
+    entrees: (
+      ["journal", "integrite", "gabarits", "operateurs", "support", "catalogue"] as const
+    ).map(deSection),
   },
   {
     cle: "lecture",

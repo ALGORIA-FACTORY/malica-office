@@ -4,7 +4,8 @@
  * Route `/pme/payer/$paiementId`, côté société. Payer, c'est vendre : l'écran n'existe pas
  * dans l'application Android. La constante `COMMERCE` renvoie alors aux réglages, et la page
  * est chargée en différé sous `__COMMERCE__`, pour que son code quitte le paquet de la coque.
- * Le composant (`payer-en-ligne`) est partagé avec la route du cabinet, qui garde son habillage.
+ * Le composant (`payer-en-ligne`) est partagé avec la route du cabinet, qui garde son habillage ;
+ * `payer-au-prix-du-jour` l'ouvre sur le paiement qui porte le prix d'aujourd'hui.
  *
  * `remountDeps` remonte l'écran à chaque paiement : sans lui, le routeur garderait l'état du
  * précédent (« Validée » affiché sur le suivant, boutons disparus).
@@ -14,9 +15,9 @@ import { createFileRoute, lazyRouteComponent, redirect } from "@tanstack/react-r
 import { COMMERCE } from "@/capabilities/coque";
 
 export const Route = createFileRoute("/_authenticated/pme/payer/$paiementId")({
+  staticData: { titre: "pme.payer.titre" },
   head: () => ({
     meta: [
-      { title: "Moyen de paiement — Malica Office" },
       { name: "description", content: "Choisir comment régler un paiement en ligne." },
       { property: "og:title", content: "Moyen de paiement — Malica Office" },
       { property: "og:type", content: "website" },
@@ -36,6 +37,9 @@ export const Route = createFileRoute("/_authenticated/pme/payer/$paiementId")({
    */
   remountDeps: ({ params }) => params,
   component: __COMMERCE__
-    ? lazyRouteComponent(() => import("@/components/malica/payer-en-ligne"), "PayerEnLigneSociete")
+    ? lazyRouteComponent(
+        () => import("@/components/malica/payer-au-prix-du-jour"),
+        "PayerAuPrixDuJour",
+      )
     : () => null,
 });

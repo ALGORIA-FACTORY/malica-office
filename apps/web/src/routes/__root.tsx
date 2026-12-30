@@ -4,28 +4,35 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
-  useRouterState,
+  redirect,
   HeadContent,
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, type ReactNode, useSyncExternalStore } from "react";
 
 import policesCss from "../polices.css?url";
 import appCss from "../styles.css?url";
 import { coque, estNatif, versionClient } from "@/capabilities/coque";
 import { ecouterLInvitationAInstaller } from "@/capabilities/installation-pwa";
+import { useBoutonRetour } from "@/hooks/use-bouton-retour";
 import { COULEUR_DE_FOND, useApparence } from "@/components/malica/apparence";
+import { AvisDeLaCoque } from "@/components/malica/avis-de-la-coque";
 import { GardeDeVersion } from "@/components/malica/mise-a-jour-requise";
 import { VerrouDeLApp } from "@/components/malica/verrou-de-l-app";
 import { LienDEvitement } from "@/components/malica/lien-d-evitement";
+import { useLienDApp } from "@/hooks/use-lien-d-app";
 import { I18nProvider } from "@/i18n";
+import { libelleHorsArbre } from "@/i18n/dictionnaires";
+import { titreDeLaPage, useTitreDeLaPage } from "@/i18n/titre-de-la-page";
 import { SECOURS, type LangueDeSecours } from "@/lib/error-page";
 import { installerJournalAtelier, noterAuJournal } from "@/lib/journal-atelier";
 import { rapporterPlantage } from "@/lib/rapport-plantage";
 import { fermerLaDerniereSuperposition } from "@/lib/superpositions";
 import { CANAL, demarrerLaTelemetrie, MISE_A_JOUR_EN_VOL } from "@/lib/telemetrie";
+import { auRetour } from "@/lib/au-retour";
 import { oublierLeCache } from "@/lib/cache-de-l-appareil";
+import { transport } from "@/lib/transport";
 import { ecouterLaDeconnexion } from "@/lib/transport/etat";
 
 /*
@@ -99,37 +106,38 @@ const INTROUVABLE = {
   },
 } as const;
 
+/** Rien à suivre : la langue ne change pas pendant que cette page se lit. */
+const SANS_ABONNEMENT = () => () => undefined;
+
 function NotFoundComponent() {
-  const router = useRouter();
-  const langue = langueDeSecours();
-  const path = useRouterState({ select: (state) => state.location.pathname });
-
-  useEffect(() => {
-    if (path === "/index") void router.navigate({ to: "/", replace: true });
-  }, [path, router]);
-
-  if (path === "/index") {
-    return (
-      <div className="grid min-h-screen place-items-center bg-background px-4 text-foreground">
-        <p className="text-sm text-muted-foreground">Ouverture de Malica Office…</p>
-      </div>
-    );
-  }
+  // Le serveur ignore la langue rangée dans le navigateur : il ne dit que « 404 », et les phrases
+  // viennent avec elle. Il rendait le français, que l'écran remplaçait sous les yeux.
+  const langue = useSyncExternalStore<LangueDeSecours | null>(
+    SANS_ABONNEMENT,
+    langueDeSecours,
+    () => null,
+  );
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
         <h1 className="text-7xl font-bold text-foreground">404</h1>
-        <h2 className="mt-4 text-xl font-semibold text-foreground">{INTROUVABLE[langue].titre}</h2>
-        <p className="mt-2 text-sm text-muted-foreground">{INTROUVABLE[langue].corps}</p>
-        <div className="mt-6">
-          <Link
-            to="/"
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-          >
-            {INTROUVABLE[langue].accueil}
-          </Link>
-        </div>
+        {langue ? (
+          <>
+            <h2 className="mt-4 text-xl font-semibold text-foreground">
+              {INTROUVABLE[langue].titre}
+            </h2>
+            <p className="mt-2 text-sm text-muted-foreground">{INTROUVABLE[langue].corps}</p>
+            <div className="mt-6">
+              <Link
+                to="/"
+                className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+              >
+                {INTROUVABLE[langue].accueil}
+              </Link>
+            </div>
+          </>
+        ) : null}
       </div>
     </div>
   );
@@ -224,13 +232,17 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  head: () => ({
+  // `/index` n'est pas un écran : la réponse du serveur mène déjà à l'accueil.
+  beforeLoad: ({ location }) => {
+    if (location.pathname === "/index") throw redirect({ to: "/", replace: true });
+  },
+  head: ({ matches }) => ({
     meta: [
       { charSet: "utf-8" },
       // `viewport-fit=cover` : l'écran va jusqu'aux bords, et la zone sûre —
       // la barre de gestes d'Android — se gère par `env(safe-area-inset-*)`.
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
-      { title: "Malica Office" },
+      { title: titreDeLaPage(matches, libelleHorsArbre) },
       {
         name: "description",
         content:
@@ -241,7 +253,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:title", content: "Malica Office" },
       {
         property: "og:description",
-        content: "Comptabilité augmentée, chiffre gouverné. Système Comptable Tunisien.",
+        content: "Comptabilité augmentée, chaque chiffre se vérifie. Système Comptable Tunisien.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -328,6 +340,12 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+/** Sous le fournisseur de traductions : le titre suit la langue affichée. */
+function TitreDeLOnglet() {
+  useTitreDeLaPage();
+  return null;
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
@@ -368,47 +386,12 @@ function RootComponent() {
     [queryClient, router],
   );
 
-  /*
-   * Le bouton retour d'Android : d'abord ce qui est ouvert par-dessus, puis
-   * l'historique, puis — depuis un accueil — quitter. Sans cet auditeur, la
-   * coque reculait à travers les superpositions et sortait de la pièce.
-   */
-  useEffect(
-    () =>
-      coque().app.surBoutonRetour(() => {
-        if (fermerLaDerniereSuperposition()) return;
-        if (router.history.canGoBack()) {
-          router.history.back();
-          return;
-        }
-        const chemin = router.state.location.pathname;
-        if (chemin === "/pme" || chemin === "/office" || chemin === "/") coque().app.quitter();
-        else void router.navigate({ to: "/pme", replace: true });
-      }),
-    [router],
-  );
+  // Une déconnexion que le serveur n'a pas encore confirmée se redit d'elle-même.
+  useEffect(() => auRetour(() => void transport().reprendreLesFermetures()), []);
 
-  /*
-   * Les liens d'app (Android App Links) : un lien https vers un écran de
-   * Malica, touché dans un e-mail ou un message, ouvre la coque à cet écran
-   * au lieu du navigateur. Le chemin est déjà filtré par la coque
-   * (`liens-de-l-app.ts`) : jamais une autre origine.
-   */
-  useEffect(
-    () =>
-      coque().entrees.surLien((chemin) => {
-        // Même écran déjà ouvert : un nouveau lien (réinitialisation,
-        // invitation, confirmation) porte un nouveau secret dans l'ancre, que
-        // ces écrans ne lisent qu'au montage. On recharge pour le leur donner.
-        const cible = new URL(chemin, window.location.origin);
-        if (cible.pathname === router.state.location.pathname) {
-          window.location.replace(cible.href);
-          return;
-        }
-        router.history.push(chemin);
-      }),
-    [router],
-  );
+  useBoutonRetour();
+
+  useLienDApp();
 
   /*
    * Le clavier des tablettes et du bureau : `Échap` ferme ce qui est ouvert
@@ -451,6 +434,7 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <I18nProvider>
+        <TitreDeLOnglet />
         {/* Le premier arrêt de chaque page : passer la navigation (recette H-10). */}
         <LienDEvitement />
         <GardeDeVersion>
@@ -459,6 +443,7 @@ function RootComponent() {
             <Outlet />
           </VerrouDeLApp>
         </GardeDeVersion>
+        <AvisDeLaCoque />
       </I18nProvider>
     </QueryClientProvider>
   );

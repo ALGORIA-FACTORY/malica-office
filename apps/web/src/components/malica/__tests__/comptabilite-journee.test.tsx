@@ -17,6 +17,7 @@ vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({ options }),
   retainSearchParams: () => ({}),
   useNavigate: () => vi.fn(),
+  useParams: () => ({}),
   useRouterState: () => "/cabinet",
   Link: ({
     to,

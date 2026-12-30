@@ -71,3 +71,16 @@ export function decouperSql(source) {
   // Une instruction faite seulement de commentaires n'en est pas une.
   return instructions.filter((s) => s.replace(/--[^\n]*|\/\*[\s\S]*?\*\//g, "").trim() !== "");
 }
+
+/**
+ * Le fichier sans ses propres bornes de transaction (`begin;` et `commit;` seuls sur leur ligne).
+ *
+ * `migrer.mjs` ouvre une transaction qui tient ensemble le fichier ET sa ligne au registre. Le
+ * `commit;` d'un fichier la refermait avant l'inscription : une coupure à cet instant laissait une
+ * migration jouée mais non inscrite, donc rejouée au déploiement suivant, sur une base déjà changée.
+ * La ligne reste, vide : les numéros de ligne des erreurs ne bougent pas. L'empreinte se calcule sur
+ * le fichier tel quel.
+ */
+export function sansBornesDeTransaction(sql) {
+  return sql.replace(/^[ \t]*(?:begin|commit)[ \t]*;[ \t]*$/gim, "");
+}

@@ -224,6 +224,17 @@ describe("la nature d'un achat se choisit", { skip: !BASE_CONFIGUREE }, () => {
     assert.equal(compte(await proposition(await facture(INCONNUE))), "613");
   });
 
+  it("retenue pour le fournisseur, elle vaut aussi pour une facture lue sans article", async () => {
+    const premiere = await facture([]);
+    await s.fait("expert", "charges.classer", premiere, 0, "ENTRETIEN", {
+      pourLeFournisseur: true,
+    });
+    const suivante = await facture([]);
+    assert.equal((await natures("expert", suivante)).lignes[0]!.source, "habitude");
+    assert.equal(compte(await proposition(suivante)), "615");
+    assert.equal(await aChoisirDansLaFile(suivante), false, "elle arrive prête à valider");
+  });
+
   it("une personne étrangère au dossier ne choisit rien", async () => {
     const piece = await facture(INCONNUE);
     const autre = await monterUneSociete(`nature-autre-${Date.now()}`);
@@ -239,5 +250,27 @@ describe("la nature d'un achat se choisit", { skip: !BASE_CONFIGUREE }, () => {
     } finally {
       await autre.fermer();
     }
+  });
+
+  it("la liste des charges garde un ordre fixe : une pièce après l'autre, dans l'ordre de ses lignes", async () => {
+    const DEUX = [
+      { designation: "Premier article", total_ht: "1000.000" },
+      { designation: "Second article", total_ht: "234.560" },
+    ];
+    const pieces = [await facture(DEUX), await facture(DEUX), await facture(DEUX)];
+    const lus = (
+      (await s.fait("amel", "charges.articles", s.pme, "2020-01", "2030-12")) as Array<{
+        pieceId: string;
+        ordinal: number;
+      }>
+    ).filter((a) => pieces.includes(a.pieceId));
+    // Du même jour, les pièces se départagent par leur identifiant : jamais au gré de la base.
+    assert.deepEqual(
+      lus.map((a) => [a.pieceId, a.ordinal]),
+      [...pieces].sort().flatMap((id) => [
+        [id, 1],
+        [id, 2],
+      ]),
+    );
   });
 });

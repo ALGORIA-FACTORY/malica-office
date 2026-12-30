@@ -12,9 +12,14 @@ import { useState } from "react";
 
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { saisieDecimale } from "@malica/socle/saisie-decimale";
+
+import { nombreDeDecimales } from "./fiscalite-lisible";
 
 export const OU = "components/malica/tour";
-export const CHAMP = "h-[38px] min-w-0 flex-1 border border-border bg-background px-2 text-[13px]";
+/** Une hauteur de 38 px, y compris dans une colonne : `flex-1` seul y écraserait le champ à sa ligne de texte. */
+export const CHAMP =
+  "h-[38px] min-w-0 flex-[1_1_38px] border border-border bg-background px-2 text-[13px]";
 export const CARTE = "space-y-2 border border-border bg-card p-5";
 /**
  * La grille des cartes d'une section. Sa colonne est bornée : sans `minmax(0, 1fr)`, une colonne
@@ -25,7 +30,7 @@ export const GRILLE_DES_CARTES = "grid grid-cols-[minmax(0,1fr)] gap-6";
 export const TITRE = "text-[15px] font-semibold";
 export const TEXTE = "text-[13px] leading-[1.5] text-muted-foreground";
 export const SECONDAIRE =
-  "h-[34px] border border-border px-3 text-[12.5px] font-medium disabled:opacity-40";
+  "h-[34px] doigt:min-h-9 border border-border px-3 text-[12.5px] font-medium disabled:opacity-40";
 export const ALERTE = "text-[12.5px] text-signal-warn";
 export const BOUTON =
   "h-[38px] bg-foreground px-4 text-[13px] font-medium text-background disabled:opacity-40";
@@ -72,6 +77,15 @@ export function dateLisible(iso: string, avecHeure = false): string {
     hour12: false,
   }).format(new Date(iso));
   return (avecHeure ? f : f.slice(0, 10)).replace(",", "");
+}
+
+/**
+ * Un montant tapé dans la tour (« 1 500,5 »), au point de la base : la règle de saisie du Socle, bornée aux
+ * décimales que la porte admet. `null` s'il ne se lit pas : le geste reste fermé, rien n'est deviné.
+ */
+export function montantTape(texte: string, decimales: number): string | null {
+  const lu = saisieDecimale(texte);
+  return lu !== null && nombreDeDecimales(lu) <= decimales ? lu : null;
 }
 
 /** Un fragment de gauche à droite dans une phrase écrite de droite à gauche : une date, un montant, un taux. */

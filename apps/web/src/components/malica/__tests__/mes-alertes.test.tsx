@@ -13,6 +13,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({ identity: { mesAlertes: api.lire, reglerMesAlertes: api.regler } }),
 }));
 
+import contrat from "../../../../../../contrat/rpc.json?raw";
 import { MesAlertes } from "../mes-alertes";
 
 const LUES = {
@@ -47,11 +48,20 @@ describe("mes alertes", () => {
     const bouton = await screen.findByRole("button", { name: "cab.alertes.enregistrer" });
     expect((bouton as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("radio", { name: "cab.alertes.cadence.matin" }));
-    fireEvent.click(screen.getByRole("switch", { name: "cab.alertes.push" }));
+    fireEvent.click(screen.getByRole("switch", { name: "cab.alertes.email" }));
     fireEvent.click(screen.getByRole("button", { name: "cab.alertes.enregistrer" }));
     await waitFor(() =>
-      expect(api.regler).toHaveBeenCalledWith({ ...LUES, cadence: "matin", push: false }),
+      expect(api.regler).toHaveBeenCalledWith({ ...LUES, cadence: "matin", email: false }),
     );
+  });
+
+  it("le téléphone se règle sur le téléphone : ici, le courriel seul", async () => {
+    // Un appareil s'inscrit lui-même (`avis-sur-ce-telephone.tsx`) : un second réglage, au
+    // compte, dirait autre chose que le premier.
+    expect(contrat).toMatch(/inscrireMonAppareil/);
+    monter();
+    const reglages = await screen.findAllByRole("switch");
+    expect(reglages.map((r) => r.getAttribute("aria-label"))).toEqual(["cab.alertes.email"]);
   });
 
   it("dit le refus de la base et garde la saisie", async () => {

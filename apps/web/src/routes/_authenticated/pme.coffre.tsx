@@ -46,9 +46,9 @@ import { libelleDuRayon, RAYONS_PROPOSES, rayonsASoi } from "@/lib/rayons-prives
 import { plier } from "@/lib/mes-societes";
 
 export const Route = createFileRoute("/_authenticated/pme/coffre")({
+  staticData: { titre: "pme.coffre.titre" },
   head: () => ({
     meta: [
-      { title: "Mon espace privé — Malica Office" },
       {
         name: "description",
         content: "Ce que vous gardez pour vous seul, invisible à la comptabilité mandatée.",

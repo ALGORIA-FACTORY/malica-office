@@ -30,13 +30,22 @@
 #
 # Les images portent la même étiquette que le dépôt : la CI (images.yml) les
 # publie, ce script les tire. Ce qu'il fait, dans l'ordre : le dépôt sur la
-# version, .env qui la retient, les images, les migrations (le service
-# `migrer`, dont l'API et le site attendent la fin), puis la sonde profonde
+# version, .env qui la retient, les images, un dump de la base (le service
+# `avant-migration`), les migrations (le service `migrer`, qui l'attend, et dont
+# l'API et le site attendent la fin), puis la sonde profonde
 # par l'origine publique. Une sonde rouge est un déploiement raté : les
 # journaux s'affichent et le code de sortie le dit.
 #
-# Revenir en arrière est le même geste avec la version d'avant — tant que les
-# migrations restent « expansion puis contraction » (MEMOIRE-DU-PROJET.md).
+# Revenir en arrière est le même geste avec la version d'avant SEULEMENT si les
+# migrations jouées depuis n'ont rien retiré de ce qu'elle appelle. Sinon, la
+# base d'avant revient d'abord — ce qui a été saisi depuis reste dans la base
+# mise de côté (malica_avant_<horodatage>), et ne suit pas :
+#
+#   docker compose stop api web
+#   docker compose run --rm sauvegarde restaurer.sh lister
+#   docker compose run --rm -e REMPLACER=oui sauvegarde \
+#     restaurer.sh remplacer avant-migration-<horodatage>-<état>.dump
+#   puis déployer la version d'avant
 #
 # Lancé par la CI à travers porte-ssh.sh, ou à la main par l'utilisateur
 # malica. Un seul déploiement à la fois.
@@ -147,13 +156,13 @@ deposer() {
   echo "▶ déposé  $(git -C "$DEPOT" log -1 --format='%h %s' "refs/depose/$version")"
 }
 
-# Les migrations (le service `migrer`, dont l'API et le site attendent la fin),
-# puis les services. Commun au déploiement et à la remise à zéro.
+# Un dump de la base, les migrations (le service `migrer`, dont l'API et le site
+# attendent la fin), puis les services. Commun au déploiement et à la remise à zéro.
 demarrer() {
-  echo "▶ migrations, puis les services"
+  echo "▶ dump de la base, migrations, puis les services"
   if ! compose up -d --remove-orphans; then
-    echo "KO : le démarrage a échoué — journal de migrer :" >&2
-    compose logs --no-log-prefix --tail 80 migrer >&2 || true
+    echo "KO : le démarrage a échoué — journal du dump et de migrer :" >&2
+    compose logs --tail 80 avant-migration migrer >&2 || true
     exit 1
   fi
 }
@@ -317,6 +326,13 @@ principal() {
           continue
         }
         ;;
+      # 29 décembre 2026 : le projet Google Cloud qui porte les avis du téléphone.
+      FIREBASE_PROJET)
+        [ -z "$valeur" ] || [[ "$valeur" =~ ^[a-z][a-z0-9-]{4,28}[a-z0-9]$ ]] || {
+          echo "KO : FIREBASE_PROJET n'est pas un identifiant de projet, ignoré" >&2
+          continue
+        }
+        ;;
       DOMAINE | DOMAINE_ALIAS)
         [ -z "$valeur" ] || [[ "$valeur" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || {
           echo "KO : $nom n'est pas un nom d'hôte, ignoré" >&2
@@ -372,6 +388,14 @@ principal() {
     REGISTRE_CONNECTE="$registre"
   fi
   compose pull --quiet
+
+  # `up` remplace les conteneurs de l'API et du site AVANT d'attendre le dump : s'il échouait là, plus
+  # rien ne serait servi. Un premier dump, seul, dit d'abord si la mise à jour peut commencer.
+  echo "▶ dump de la base, avant de toucher aux services"
+  if ! compose run --rm -T avant-migration; then
+    echo "KO : la base n'a pas pu être gardée — rien n'a migré, la version en service reste servie." >&2
+    exit 1
+  fi
 
   demarrer
 

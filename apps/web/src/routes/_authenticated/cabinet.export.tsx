@@ -22,6 +22,7 @@ import { useMemo, useState } from "react";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { ExporterVersLeLogiciel } from "@/components/malica/exporter-vers-le-logiciel";
 import { HistoriqueDesLots } from "@/components/malica/historique-des-lots";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { PlanEtCodes } from "@/components/malica/plan-du-logiciel";
 import { EmptyState, MalicaNote } from "@/components/malica/office-ui";
 import { aujourdHui, usePlanDuLogiciel } from "@/hooks/use-plan-du-logiciel";
@@ -37,6 +38,7 @@ const ONGLETS = [
 type Onglet = (typeof ONGLETS)[number]["id"];
 
 export const Route = createFileRoute("/_authenticated/cabinet/export")({
+  staticData: { titre: "cab.nav.export" },
   // Un lien peut ouvrir un onglet et un client (Bibliothèque › pièce › « Voir le lot dans
   // Logiciel › Historique »), comme le prototype.
   validateSearch: (s: Record<string, unknown>): { onglet?: Onglet; client?: string } => ({
@@ -45,7 +47,6 @@ export const Route = createFileRoute("/_authenticated/cabinet/export")({
   }),
   head: () => ({
     meta: [
-      { title: "Logiciel — Malica Office" },
       {
         name: "description",
         content:
@@ -132,7 +133,11 @@ function CabinetExport() {
         </div>
       </header>
 
-      {clients.isFetched && mandats.length === 0 ? (
+      <LectureEnEchec
+        ou="routes/_authenticated/cabinet.export"
+        lectures={[clients, dossiers, logiciels, pack]}
+      />
+      {clients.isSuccess && mandats.length === 0 ? (
         <EmptyState>{t("cab.logiciel.aucunClient")}</EmptyState>
       ) : (
         <div className="cb-biblio-outils" role="group" aria-label={t("cab.export.client")}>

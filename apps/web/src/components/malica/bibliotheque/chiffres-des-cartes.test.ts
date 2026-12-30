@@ -1,3 +1,6 @@
+/**
+ * Les chiffres d'une carte de la bibliothèque : douze mois glissants et le compte des pièces par statut.
+ */
 import { describe, expect, it } from "vitest";
 
 import type { ClientSummary } from "@malica/socle/ports/repositories";

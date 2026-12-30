@@ -4,6 +4,7 @@ import {
   construireReglement,
   ReglementIncomplet,
   type EcritureDeReglement,
+  type RetenueDuReglement,
 } from "@malica/socle/use-cases/ecriture-de-reglement";
 import { D, toFixedStr } from "@malica/socle/domain/decimal";
 import { refusAvecValeurs } from "@malica/socle/refus-a-dire";
@@ -24,7 +25,7 @@ import type { ChangeDUnReglement, CoursASaisir } from "@malica/socle/ports/repos
 
 import type { Requete } from "../db.ts";
 
-import { exposantDeLaDevise, nonAssujetti } from "./analyse.ts";
+import { exposantDeLaDevise, lireLeRegimeDeTva } from "./analyse.ts";
 
 export type PropositionDeReglement =
   | {
@@ -63,8 +64,6 @@ interface Refus {
   coursASaisir?: CoursASaisir;
   coursDeLaFacture?: ChangeDUnReglement["coursDeLaFacture"];
 }
-
-const SENS_CONNU = new Set(["facture_achat", "facture_vente"]);
 
 /** Le rôle du compte de retenue, selon le sens : opérée à l'achat, subie à la vente. */
 const ROLE_DE_LA_RETENUE = {
@@ -165,13 +164,19 @@ async function convertirLeReglement(
     cours_facture_date: string | null;
     exercice_clos_depuis: boolean | null;
     reevaluee: boolean | null;
+    rien_a_rendre: boolean;
   }>(
     `select c.devise, c.vers_devise, c.jour::text, c.source, c.cours_id, c.date_du_cours::text,
             trim_scale(c.taux)::text as taux, c.unite,
             trim_scale(c.taux_unitaire)::text as taux_unitaire, d.exposant as decimales,
             v.compte_tiers, v.dette_totale::text, v.dette::text, v.tresorerie::text,
             trim_scale(round(v.cours_facture, 6))::text as cours_facture,
-            v.cours_facture_date::text, v.exercice_clos_depuis, v.reevaluee
+            v.cours_facture_date::text, v.exercice_clos_depuis, v.reevaluee,
+            -- L'avoir inscrit ne laisse plus tant à rendre : il a réduit ce que devait sa facture.
+            v.dette is null and (select app.est_un_avoir(p.piece_id)
+                                        and app.compte_du_tiers_inscrit(p.piece_id, null, null)
+                                            is not null
+                                   from paiements_v p where p.id = $1) as rien_a_rendre
        from app.cours_du_reglement($1) c
        join ref.devises d on d.code = c.vers_devise
        left join app.reglement_converti($1, $2::numeric) v on true`,
@@ -182,7 +187,9 @@ async function convertirLeReglement(
   if (!r.compte_tiers || !r.dette || !r.dette_totale || !r.cours_facture)
     return {
       ok: false,
-      raison: "refus.ecriture.reglement_facture_d_abord",
+      raison: r.rien_a_rendre
+        ? "refus.ecriture.reglement_trop_regle"
+        : "refus.ecriture.reglement_facture_d_abord",
     };
   if (!r.source) return { ok: false, raison: "refus.ecriture.reglement_sans_regle_de_change" };
   const coursDeLaFacture = { taux: r.cours_facture, date: r.cours_facture_date };
@@ -265,7 +272,10 @@ export async function propositionDeReglement(
     reference: string | null;
     eteint: boolean;
     pack_version_id: string;
-    document_kind: string | null;
+    /** Le côté de la pièce : son tiers, ses taux, ses retenues. */
+    cote: "facture_achat" | "facture_vente" | null;
+    /** Où va l'argent : à l'inverse du côté pour un avoir, que l'autre partie rembourse. */
+    sens: "facture_achat" | "facture_vente" | null;
     tresorerie_account: string | null;
     role_tresorerie: string | null;
     /** Le moyen fait-il bouger l'argent ? Une traite ouvre un effet, pas la trésorerie. */
@@ -277,18 +287,20 @@ export async function propositionDeReglement(
   }>(
     `select p.piece_id, pi.id as piece_courante, pi.tenant_id, p.moyen_code, p.montant_mineur, p.devise,
             p.paye_le::text as paye_le, p.reference, p.eteint, p.pack_version_id,
-            pi.document_kind,
-            case when pi.document_kind = 'facture_vente' then m.tresorerie_account_vente
+            s.cote, s.sens,
+            case when s.sens = 'facture_vente' then m.tresorerie_account_vente
                  else m.tresorerie_account end as tresorerie_account,
-            case when pi.document_kind = 'facture_vente' then m.role_vente else m.role_achat end as role_tresorerie,
+            case when s.sens = 'facture_vente' then m.role_vente else m.role_achat end as role_tresorerie,
             coalesce((select r.famille = 'tresorerie' from ref.account_roles r
-                       where r.code = case when pi.document_kind = 'facture_vente'
+                       where r.code = case when s.sens = 'facture_vente'
                                            then m.role_vente else m.role_achat end), false)
               as est_tresorerie,
             m.journal_code, m.libelle as moyen_libelle,
             cb.account_code as compte_de_la_banque
        from paiements_v p
        join pieces_v pi on pi.id = app.version_courante(p.piece_id)
+      cross join lateral (select app.cote_de_la_piece(pi.id) as cote,
+                                 app.sens_du_reglement(pi.id) as sens) s
        left join ref_payment_means_v m
          on m.pack_version_id = p.pack_version_id and m.code = p.moyen_code
         and m.valid_from <= p.paye_le and (m.valid_to is null or m.valid_to >= p.paye_le)
@@ -304,12 +316,9 @@ export async function propositionDeReglement(
   if (l.eteint) return { ok: false, raison: "refus.ecriture.reglement_sans_effet" };
   if (l.montant_mineur === null || l.paye_le === null)
     return { ok: false, raison: "refus.ecriture.reglement_rien_a_ecrire" };
-  if (!SENS_CONNU.has(l.document_kind ?? ""))
-    return {
-      ok: false,
-      raison: "refus.ecriture.reglement_sens",
-    };
-  const sens = l.document_kind as "facture_achat" | "facture_vente";
+  const { cote, sens } = l;
+  if (cote === null || sens === null) return { ok: false, raison: "refus.ecriture.reglement_sens" };
+  const remboursement = cote !== sens;
 
   let compteTresorerie = l.compte_de_la_banque ?? l.tresorerie_account;
   if (l.role_tresorerie && !l.compte_de_la_banque) {
@@ -349,10 +358,11 @@ export async function propositionDeReglement(
               || case when app.precision_dite(p.id, 'currency') is null then '{}'::jsonb
                       else jsonb_build_object('currency', app.precision_dite(p.id, 'currency')) end
               as payload,
-            (a.normalisation -> 'montants' ->> 'ttc')::bigint as ttc_mineur,
-            (a.normalisation -> 'montants' ->> 'tva')::bigint as tva_mineur,
-            (a.normalisation -> 'montants' ->> 'retenue')::bigint as retenue_mineur,
-            (select sum((b ->> 'ht')::bigint)
+            -- Un avoir imprime souvent ses montants en négatif : son remboursement, jamais.
+            abs((a.normalisation -> 'montants' ->> 'ttc')::bigint) as ttc_mineur,
+            abs((a.normalisation -> 'montants' ->> 'tva')::bigint) as tva_mineur,
+            abs((a.normalisation -> 'montants' ->> 'retenue')::bigint) as retenue_mineur,
+            (select abs(sum((b ->> 'ht')::bigint))
                from jsonb_array_elements(a.normalisation -> 'montants' -> 'bases') b)::bigint
               as bases_mineur,
             o.jurisdiction, o.currency as devise_comptable,
@@ -382,7 +392,7 @@ export async function propositionDeReglement(
       raison: "refus.ecriture.reglement_lecture",
     };
   const tiers = piece?.payload
-    ? contrepartieDuDocument({ ...piece.payload, document_kind: sens })
+    ? contrepartieDuDocument({ ...piece.payload, document_kind: cote })
     : null;
   const referencePiece = referenceDuDocument(piece?.payload?.references);
 
@@ -423,7 +433,7 @@ export async function propositionDeReglement(
   // seul compte (lot S5b). Null : aucune écriture vivante ; '' : ambigu.
   const { rows: comptes } = await db.query<{ compte: string | null }>(
     `select app.compte_du_tiers_inscrit($1, $2, $3::numeric) as compte`,
-    [l.piece_courante, sens, ttc],
+    [l.piece_courante, cote, ttc],
   );
   let counterparty = change?.compteTiers ?? comptes[0]?.compte ?? "";
   if (!change && comptes[0]?.compte === "")
@@ -432,7 +442,7 @@ export async function propositionDeReglement(
     const { rows: mapping } = await db.query<{ counterparty_account: string }>(
       `select distinct counterparty_account from ref_account_mappings_v
         where pack_version_id = $1 and document_kind = $2`,
-      [l.pack_version_id, sens],
+      [l.pack_version_id, cote],
     );
     counterparty = mapping.length === 1 ? mapping[0]!.counterparty_account : "";
   }
@@ -448,7 +458,10 @@ export async function propositionDeReglement(
     compte: string;
     libelle: string;
     compteDeTva?: string;
+    compteAuCout?: string;
   }> = [];
+  /** La part que l'assujetti partiel déduit, entre 0 et 1 ; nulle quand tout se déduit, ou rien. */
+  let prorata: string | null = null;
   if (piece && ttc !== null) {
     // Tous les taux qu'un règlement peut porter, dans le sens de la pièce :
     // la TVA retenue par un payeur public ne joue qu'à la vente.
@@ -468,12 +481,20 @@ export async function propositionDeReglement(
          from ref.retenues_d_un_reglement($1, $2::date) order by rang`,
       [piece.jurisdiction, l.paye_le],
     );
-    const sensCourt = sens === "facture_achat" ? "achat" : "vente";
-    // Un dossier non assujetti ne déduit pas la TVA qu'il retient, comme celle qu'il paie.
+    const sensCourt = cote === "facture_achat" ? "achat" : "vente";
+    // La TVA retenue se déduit comme celle qu'on paie : rien pour un dossier non assujetti, la part
+    // du prorata pour un assujetti partiel (CTVA art. 9-II et 19).
+    const regime = taux.some((t) => t.base === "tva_due")
+      ? await lireLeRegimeDeTva(db, l.tenant_id)
+      : null;
     const sansDeduction =
-      taux.some((t) => t.base === "tva_due") && (await nonAssujetti(db, l.tenant_id));
+      regime !== null &&
+      (regime.nonAssujetti || (regime.prorata !== null && D(regime.prorata).isZero()));
+    if (regime?.prorata && !sansDeduction && D(regime.prorata).lt(1)) prorata = regime.prorata;
     tauxDisponibles = taux
+      // La TVA due à l'État se retient sur ce qu'on paie, jamais sur ce qu'on nous rend.
       .filter((t) => t.sens === "tous" || t.sens === sensCourt)
+      .filter((t) => !remboursement || t.base !== "tva_due")
       .map((t) => (sansDeduction && t.base === "tva_due" ? { ...t, tvaDeductible: false } : t));
     if (tauxDisponibles.some((t) => t.base === "tva_due")) {
       const { rows: tva } = await db.query<TauxDeTva>(
@@ -533,7 +554,7 @@ export async function propositionDeReglement(
           ? "TVA_RETENUE_OPEREE"
           : r.famille === "tva"
             ? "TVA_RETENUE_SUBIE"
-            : ROLE_DE_LA_RETENUE[sens];
+            : ROLE_DE_LA_RETENUE[cote];
         const compte = await compteDuRole(db, l.tenant_id, role, l.pack_version_id, null);
         const compteDeTva = r.tvaDue
           ? await compteDuRole(
@@ -544,7 +565,17 @@ export async function propositionDeReglement(
               null,
             )
           : undefined;
-        if (compte === AMBIGU || compteDeTva === AMBIGU)
+        const compteAuCout =
+          r.tvaDue?.deductible && prorata !== null
+            ? await compteDuRole(
+                db,
+                l.tenant_id,
+                "TVA_NON_RECUPERABLE_CHARGE",
+                l.pack_version_id,
+                null,
+              )
+            : undefined;
+        if (compte === AMBIGU || compteDeTva === AMBIGU || compteAuCout === AMBIGU)
           return {
             ok: false,
             raison: "refus.ecriture.reglement_comptes_de_retenue",
@@ -554,6 +585,7 @@ export async function propositionDeReglement(
           compte: compte ?? "",
           libelle: r.libelle,
           ...(r.tvaDue ? { compteDeTva: compteDeTva ?? "" } : {}),
+          ...(compteAuCout === undefined ? {} : { compteAuCout: compteAuCout ?? "" }),
         });
       }
       // La dette s'éteint pour l'argent et l'impôt retenu : la base la recompte avec lui.
@@ -635,16 +667,37 @@ export async function propositionDeReglement(
           },
         }
       : { montant };
-  const retenues = lignesDeRetenue.map((r) => ({ ...r, ...auJournal(r.montant) }));
-  if (change && retenue.cas === "operee")
+  /** Ce que le prorata laisse au coût, sur un montant à ses décimales. */
+  const horsProrata = (montant: string, dec: number) =>
+    toFixedStr(D(montant).minus(toFixedStr(D(montant).times(D(prorata ?? 1)), dec)), dec);
+  const retenues: RetenueDuReglement[] = lignesDeRetenue.map((r) => {
+    const inscrite = { ...r, ...auJournal(r.montant) };
+    if (r.compteAuCout === undefined) return inscrite;
+    const montant = horsProrata(inscrite.montant, change?.decimales ?? decimales);
+    if (D(montant).isZero()) return inscrite;
+    const { origine } = auJournal(horsProrata(r.montant, decimales));
+    return {
+      ...inscrite,
+      tvaAuCout: { compte: r.compteAuCout, montant, ...(origine ? { origine } : {}) },
+    };
+  });
+  if (retenue.cas === "operee")
     retenue = {
       ...retenue,
-      retenues: retenue.retenues.map((r) => ({ ...r, auJournal: auJournal(r.montant).montant })),
+      retenues: retenue.retenues.map((r, i) => {
+        const auCout = retenues[i]?.tvaAuCout?.montant;
+        return {
+          ...r,
+          ...(change ? { auJournal: auJournal(r.montant).montant } : {}),
+          ...(r.tvaDue && auCout ? { tvaDue: { ...r.tvaDue, auCout } } : {}),
+        };
+      }),
     };
 
   try {
     const ecriture = construireReglement({
       sens,
+      remboursement,
       montant: change?.tresorerie ?? paye,
       devise: change?.vue.versDevise ?? l.devise,
       decimales: change?.decimales ?? decimales,
@@ -670,7 +723,7 @@ export async function propositionDeReglement(
     });
     const roles = new Map<string, "tresorerie" | "fournisseur" | "client">();
     if (l.est_tresorerie && compteTresorerie) roles.set(compteTresorerie, "tresorerie");
-    roles.set(counterparty, sens === "facture_achat" ? "fournisseur" : "client");
+    roles.set(counterparty, cote === "facture_achat" ? "fournisseur" : "client");
     return {
       ok: true,
       ecriture,

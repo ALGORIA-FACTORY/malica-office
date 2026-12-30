@@ -27,6 +27,7 @@ import { useCallback, useRef, useState } from "react";
 import { Aide } from "@/components/malica/aide";
 import { ConfirmationSurPlace, PasEncoreParti } from "@/components/malica/envoye";
 import { FeuilleDuBas } from "@/components/malica/feuille-du-bas";
+import { RefusSurPlace } from "@/components/malica/refus-sur-place";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
@@ -46,6 +47,8 @@ const OU = "components/malica/retour-du-cabinet";
 interface Geste {
   action: () => void;
   enCours: boolean;
+  /** Le geste attend autre chose que lui-même (le contrôle de la lecture) : il reste visible. */
+  eteint?: boolean;
 }
 
 /** Ce que dit le ⓘ de chaque sortie : son nom, puis ce qu'elle fait. */
@@ -69,12 +72,15 @@ export function CarteDuRetour({
 }: {
   pieceId: string;
   retour: RetourDuCabinet;
-  /** Le geste du motif, branché par la fiche sur l'action qui existe déjà. */
-  onGeste: () => void;
+  /**
+   * Le geste du motif, branché par la fiche sur l'action qui existe déjà. `null` : l'écran ne
+   * l'offre pas (une pièce pas encore lue n'a ni onglet ni champ où le faire).
+   */
+  onGeste: (() => void) | null;
   /** Le scanner, ouvert pour REMPLACER cette pièce. */
   onReprendreLaPhoto: () => void;
-  /** Montrer ce qui a été fait — la chaîne de la pièce. */
-  onVoirLeFait: () => void;
+  /** Montrer ce qui a été fait — la chaîne de la pièce ; `null` : l'écran ne la porte pas. */
+  onVoirLeFait: (() => void) | null;
   /** `null` : ce n'est pas à cette personne de renvoyer. */
   renvoyer: Geste | null;
   /** `null` : garder n'est pas son geste (le siège, le retour du propriétaire). */
@@ -83,7 +89,7 @@ export function CarteDuRetour({
    * Effacer, ou archiver si le cabinet l'avait prise en charge : la base
    * tranche. `null` : le circuit ne le lui offre pas (`gestesDuCircuit`).
    */
-  supprimer: Geste | null;
+  supprimer: (Geste & { refus: string | null; annuler: () => void }) | null;
 }) {
   const { t, locale } = useI18n();
   const [reponseOuverte, setReponseOuverte] = useState(false);
@@ -96,25 +102,32 @@ export function CarteDuRetour({
   const faitLibelle = FAIT_DU_GESTE[retour.geste];
   const corrigee = estCorrigee(retour.geste, retour.fait);
   const montrerLeFait = corrigee && faitLibelle != null;
-  const permises: Partial<Record<SortieDuRetour, Geste | null>> = { renvoyer, garder, supprimer };
+  const permises: Partial<Record<SortieDuRetour, Geste | (() => void) | null>> = {
+    geste: onGeste,
+    renvoyer,
+    garder,
+    supprimer,
+  };
   const sorties = sortiesDuRetour(retour.geste, retour.fait).filter(
     (s) => !(s in permises) || permises[s] != null,
   );
   const enCours = Boolean(renvoyer?.enCours || garder?.enCours || supprimer?.enCours);
   const sansGeste = { action: () => undefined, enCours: false };
 
-  const bouton: Record<SortieDuRetour, { libelle: string; action: () => void; enCours?: boolean }> =
-    {
-      geste: { libelle: t(LIBELLE_DU_GESTE[retour.geste]), action: onGeste },
-      renvoyer: { libelle: t("pme.retour.renvoyer"), ...(renvoyer ?? sansGeste) },
-      reprendre_photo: {
-        libelle: t("pme.retour.geste.reprendre_photo"),
-        action: onReprendreLaPhoto,
-      },
-      repondre: { libelle: t("pme.retour.geste.repondre"), action: () => setReponseOuverte(true) },
-      garder: { libelle: t("pme.retour.garder"), ...(garder ?? sansGeste) },
-      supprimer: { libelle: t("pme.retour.supprimer"), action: () => setAConfirmer(true) },
-    };
+  const bouton: Record<
+    SortieDuRetour,
+    { libelle: string } & Pick<Geste, "action"> & Partial<Geste>
+  > = {
+    geste: { libelle: t(LIBELLE_DU_GESTE[retour.geste]), action: onGeste ?? sansGeste.action },
+    renvoyer: { libelle: t("pme.retour.renvoyer"), ...(renvoyer ?? sansGeste) },
+    reprendre_photo: {
+      libelle: t("pme.retour.geste.reprendre_photo"),
+      action: onReprendreLaPhoto,
+    },
+    repondre: { libelle: t("pme.retour.geste.repondre"), action: () => setReponseOuverte(true) },
+    garder: { libelle: t("pme.retour.garder"), ...(garder ?? sansGeste) },
+    supprimer: { libelle: t("pme.retour.supprimer"), action: () => setAConfirmer(true) },
+  };
 
   return (
     <div className="f-ret">
@@ -148,17 +161,27 @@ export function CarteDuRetour({
             <b>{t(faitLibelle)}</b>
             <span>{t("pme.retour.fait.sous")}</span>
           </span>
-          <button type="button" onClick={onVoirLeFait}>
-            {t("pme.retour.voir")}
-          </button>
+          {onVoirLeFait ? (
+            <button type="button" onClick={onVoirLeFait}>
+              {t("pme.retour.voir")}
+            </button>
+          ) : null}
         </div>
       ) : null}
 
       {aConfirmer && supprimer ? (
         <div className="f-ret-sur" role="alertdialog" aria-label={t("pme.supprimer.action")}>
           <p>{t("pme.retour.supprimer.sur")}</p>
+          <RefusSurPlace refus={supprimer.refus} />
           <div className="f-dec-gestes deux">
-            <button type="button" onClick={() => setAConfirmer(false)}>
+            <button
+              type="button"
+              disabled={supprimer.enCours}
+              onClick={() => {
+                supprimer.annuler();
+                setAConfirmer(false);
+              }}
+            >
               {t("common.cancel")}
             </button>
             <button
@@ -178,7 +201,7 @@ export function CarteDuRetour({
               key={s}
               type="button"
               className={i === 0 ? "pr" : s === "supprimer" ? "sup" : undefined}
-              disabled={enCours}
+              disabled={enCours || bouton[s].eteint}
               onClick={bouton[s].action}
             >
               {bouton[s].enCours ? t("common.loading") : bouton[s].libelle}
@@ -264,7 +287,7 @@ function RepondreAuCabinet({
         <PasEncoreParti qui={qui} reessayer={() => envoyer.mutate()} enCours={envoyer.isPending} />
       ) : null}
       {erreur ? (
-        <p role="alert" className="text-[13px] text-signal-warn">
+        <p role="alert" className="text-[13px] text-signal-stop">
           {erreur}
         </p>
       ) : null}

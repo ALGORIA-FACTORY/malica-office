@@ -6,6 +6,9 @@
 #   restaurer.sh remplacer <instantané>         la base vivante devient celle de l'instantané (API et site arrêtés avant)
 #   restaurer.sh pieces <instantané> [dossier]  les pièces, dans /restauration/pieces par défaut
 #
+# À la place d'un instantané, « repeter » et « remplacer » prennent aussi le nom d'un dump gardé sur
+# place (avant-migration-….dump, avant-remise-a-zero-….dump) ; « lister » les nomme.
+#
 # Se lance depuis le serveur, à travers compose :
 #   docker compose run --rm sauvegarde restaurer.sh repeter
 #
@@ -39,11 +42,20 @@ shopt -s inherit_errexit
 source "$(dirname "$(readlink -f "$0")")/commun.sh"
 
 CIBLE=/restauration
+DUMPS=/sauvegardes
 RESTAUREE="${PGDATABASE}_restauree"
 
 # Ramène le dump le plus récent de l'instantané, et affiche son chemin.
 ramener_le_dump() {
   local instantane="${1:-latest}"
+  if [[ "$instantane" =~ ^avant-(migration|remise-a-zero)-[0-9-]+\.dump$ ]]; then
+    [ -f "$DUMPS/$instantane" ] || {
+      echo "aucun dump $instantane sur place" >&2
+      exit 1
+    }
+    echo "$DUMPS/$instantane"
+    return 0
+  fi
   rm -rf "$CIBLE/base"
   # Le résumé de restic va sur stderr : seule la sortie de cette fonction est le chemin du dump.
   r restore "$instantane" --tag base --target "$CIBLE/base" --quiet >&2
@@ -102,6 +114,9 @@ verifier() {
 }
 
 lister() {
+  echo "sur place :"
+  find "$DUMPS" -maxdepth 1 -name 'avant-*.dump' 2>/dev/null | sed 's|.*/|  |' | sort
+  echo "hors site :"
   r snapshots --tag base --compact
 }
 

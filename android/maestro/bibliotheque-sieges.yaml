@@ -1,4 +1,4 @@
-# Bibliothèque › Sièges : l'écran est celui du bundle embarqué, mis en page.
+# Bibliothèque › Utilisateurs : l'écran est celui du bundle embarqué, mis en page.
 #
 # Symptôme d'origine : sur l'APK, la rangée des sièges (pastille ou photo de
 # profil) s'affichait sans sa mise en page — la règle `.sieges` de
@@ -9,7 +9,7 @@
 # CE QUE CE FLUX PROUVE, ET CE QU'IL NE PROUVE PAS
 #   - Il prouve que la Bibliothèque s'ouvre sur la coque et que son contenu se
 #     lit (« Mois »), sur les écrans du bundle de cette construction.
-#   - La rangée « Sièges » n'existe que si le forfait ouvre les sièges
+#   - La rangée « Utilisateurs » n'existe que si le forfait ouvre les sièges
 #     (`ouverturesDuForfait`, apps/web/src/lib/forfait.ts) et si les pièces
 #     ont plusieurs auteurs. Le jeu de données (`outils/jeu-de-donnees.mjs`)
 #     ne pose ni forfait à sièges ni photo de profil : la rangée est donc
@@ -34,7 +34,7 @@ androidWebViewHierarchy: devtools
 - takeScreenshot: bibliotheque-1-ouverte
 - runFlow:
     when:
-      visible: "Sièges"
+      visible: "Utilisateurs"
     commands:
       - takeScreenshot: bibliotheque-2-sieges
       - assertVisible: "Mois"

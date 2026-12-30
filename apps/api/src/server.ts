@@ -9,6 +9,7 @@ import "dotenv/config";
 import { setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
 
 import { app } from "./app.ts";
+import { arreterLEcoute } from "./arreter-l-ecoute.ts";
 import { faireLesPreparatifs } from "./avant-la-premiere-transaction.ts";
 import { fermerLePool, fermerLePoolDuJournal, horsRlsAuthentificationSeule } from "./db.ts";
 import { demarrerLaFacturation } from "./facturation/demarrer-la-facturation.ts";
@@ -23,6 +24,8 @@ import {
   demarrerLeJournal,
   exigerLeFichierDAttente,
 } from "./observabilite/journal.ts";
+import { demarrerLesAvis } from "./relances/demarrer-les-avis.ts";
+import { demarrerLesRappelsDAdresse } from "./relances/demarrer-les-rappels-d-adresse.ts";
 import { demarrerLesRelances } from "./relances/demarrer.ts";
 import { racine } from "./stockage.ts";
 
@@ -51,16 +54,21 @@ setDefaultAutoSelectFamilyAttemptTimeout(Number(process.env["RESEAU_DELAI_FAMILL
 // l'API de démarrer, comme le fait un secret de jetons manquant.
 racine();
 // De même pour le fichier d'attente du journal : sans lui, une panne de base
-// ferait perdre les traces en silence. Ce qui y attend se rejoue maintenant.
+// ferait perdre les traces en silence.
 exigerLeFichierDAttente();
-demarrerLeJournal();
 
 // Le calcul lourd d'un module (les lexiques de lecture) se fait maintenant, avant d'écouter :
 // la première requête n'a pas à l'attendre dans sa transaction.
 faireLesPreparatifs();
 
+// Après ce calcul, jamais avant : il occupe le processus plus longtemps que le délai d'une connexion,
+// et la purge du démarrage échouait. Ce qui attend sur disque se rejoue maintenant.
+demarrerLeJournal();
+
 // Les relances d'impayé : rien ne part tant que la tour ne les a pas ouvertes.
 demarrerLesRelances();
+demarrerLesAvis();
+demarrerLesRappelsDAdresse();
 
 // La passe de nuit : rien ne se relit tant que la tour ne l'a pas ouverte.
 demarrerLaNuit();
@@ -104,8 +112,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
     // Les requêtes en cours finissent, les lectures de fond aussi ou se rendent ; leurs
     // étapes rejoignent le journal, qui se vide en base ou sur disque avant que les
     // connexions ne tombent.
-    const requetes = new Promise<void>((fin) => serveur.close(() => fin()));
-    void Promise.all([requetes, arreterLesLectures()])
+    void Promise.all([arreterLEcoute(serveur), arreterLesLectures()])
       .then(() => arreterLeJournal())
       .then(() => Promise.all([fermerLePool(), fermerLePoolDuJournal()]))
       .then(() => process.exit(0));

@@ -26,6 +26,15 @@ export function writeActiveOrgId(id: string | null): void {
   }
 }
 
+/**
+ * La société qu'on vient de créer ou de rejoindre devient celle qui s'ouvre : elle seule, donc plus
+ * « Toutes les sociétés » si cette vue était levée.
+ */
+export function ouvrirLaSociete(id: string): void {
+  writeActiveOrgId(id);
+  writeVueConsolidee(false);
+}
+
 /*
  * « Toutes les sociétés », choisi dans l'en-tête, est une VUE et non une
  * société : elle n'a pas d'identifiant à garder dans `malica.pme.org`. Elle

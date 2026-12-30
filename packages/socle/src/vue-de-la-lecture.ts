@@ -25,7 +25,12 @@
  * Module pur : aucune base, aucun réseau. Les rôles qu'il connaît (`solde_initial`, `solde_final`,
  * `total_credits`, `total_debits`, `debit`, `credit`) sont le vocabulaire de `ref.grille_vue`.
  */
-import { reconnaitre, type LibelleDeFrais } from "./engines/banque/frais-de-ligne.ts";
+import {
+  estUnFrais,
+  GRANDEUR_TVA,
+  reconnaitre,
+  type LibelleDeFrais,
+} from "./engines/banque/frais-de-ligne.ts";
 import { totauxEnEcart } from "./engines/banque/totaux-du-releve.ts";
 
 export type StatutDuChamp = "prouve" | "conforme" | "signale" | "absent" | "deduit" | "coupe";
@@ -128,6 +133,8 @@ export interface ValeurDeLaVue {
   readonly citation: CitationDeLaVue | null;
   /** La valeur est la somme de ces lignes : elle se corrige sur elles, pas ici. */
   readonly lignes?: number;
+  /** Les lignes que la somme devrait compter et dont le montant n'a pas été lu. */
+  readonly manquantes?: number;
 }
 
 export interface RangeeDeLaVue {
@@ -214,7 +221,7 @@ export function construireLaVue(
   mise: MiseEnFormeDeLaVue,
   ecran: EcranDeLaFamille | null = null,
   /** Les libellés de frais du référentiel, par rang : ils classent les lignes d'un relevé. */
-  libelles: readonly Pick<LibelleDeFrais, "motif" | "grandeur">[] = [],
+  libelles: readonly Pick<LibelleDeFrais, "motif" | "grandeur" | "avecUnFraisDuJour">[] = [],
 ): VueDeLaLecture {
   const parOrdre = [...roles].sort((a, b) => a.ordre - b.ordre);
   const enTete = new Map<string, ChampLuPourLaVue>();
@@ -323,27 +330,53 @@ const entier = (v: string | null | undefined): bigint | null => {
 
 interface FraisDUneRangee {
   readonly grandeur: string;
-  readonly montant: bigint;
+  /** Nul : la ligne est un frais, et son montant n'a pas été lu. */
+  readonly montant: bigint | null;
   readonly statut: StatutDuChamp;
 }
 
-/** Les sorties d'un relevé dont le libellé répond au référentiel des frais. */
+/**
+ * Les sorties d'un relevé dont le libellé répond au référentiel des frais. Une entrée n'en est pas
+ * une ; une ligne sans aucun montant lu en est une, et le dit.
+ */
 function fraisDesRangees(
   roles: readonly RoleDeVue[],
   parRang: ReadonlyMap<number, ReadonlyMap<string, ChampLuPourLaVue>>,
-  libelles: readonly Pick<LibelleDeFrais, "motif" | "grandeur">[],
+  libelles: readonly Pick<LibelleDeFrais, "motif" | "grandeur" | "avecUnFraisDuJour">[],
 ): FraisDUneRangee[] {
   const de = (role: string) => roles.find((x) => x.role === role && x.section === "rangee")?.champ;
-  const [champLibelle, champDebit] = [de("libelle"), de("debit")];
+  const [champLibelle, champDebit, champCredit] = [de("libelle"), de("debit"), de("credit")];
+  const champDate = de("date");
   if (!champLibelle || !champDebit) return [];
-  return [...parRang.values()].flatMap((champs) => {
+  const reconnues = [...parRang.values()].flatMap((champs) => {
     const debit = champs.get(champDebit);
     const montant = entier(debit?.valeur);
     const label = champs.get(champLibelle)?.valeur;
-    if (!debit || !montant || !label) return [];
+    const entree = champCredit === undefined ? null : entier(champs.get(champCredit)?.valeur);
+    if (!label || montant === 0n || (montant === null && entree)) return [];
     const reconnu = reconnaitre({ label, reference: null }, libelles);
-    return reconnu ? [{ grandeur: reconnu.grandeur, montant, statut: debit.statut }] : [];
+    return reconnu
+      ? [
+          {
+            libelle: reconnu,
+            jour: (champDate && champs.get(champDate)?.valeur) || null,
+            grandeur: reconnu.grandeur,
+            montant,
+            statut: debit?.statut ?? ("signale" as const),
+          },
+        ]
+      : [];
   });
+  const imprime = (f: FraisDUneRangee) => f.montant?.toString() ?? null;
+  return reconnues.filter((f) =>
+    estUnFrais(
+      f.libelle,
+      imprime(f),
+      reconnues
+        .filter((x) => x.grandeur !== GRANDEUR_TVA && x.jour !== null && x.jour === f.jour)
+        .map(imprime),
+    ),
+  );
 }
 
 /** Une somme de lignes n'est pas plus sûre que la moins sûre d'entre elles. Nulle : aucune ligne. */
@@ -354,11 +387,17 @@ function sommeDesFrais(
 ): ValeurDeLaVue | null {
   const siennes = frais.filter((f) => role.grandeurs?.includes(f.grandeur));
   if (siennes.length === 0) return null;
-  const sures = siennes.every((f) => f.statut === "prouve" || f.statut === "conforme");
+  const lues = siennes.filter((f) => f.montant !== null);
+  const manquantes = siennes.length - lues.length;
+  const sures =
+    manquantes === 0 && siennes.every((f) => f.statut === "prouve" || f.statut === "conforme");
   return {
     role: role.role,
     type: role.type,
-    valeur: mise.montant(siennes.reduce((s, f) => s + f.montant, 0n).toString()),
+    valeur:
+      lues.length === 0
+        ? null
+        : mise.montant(lues.reduce((s, f) => s + (f.montant ?? 0n), 0n).toString()),
     sens: null,
     sensLibelle: null,
     libelle: null,
@@ -370,7 +409,8 @@ function sommeDesFrais(
     masquee: false,
     domaine: null,
     citation: null,
-    lignes: siennes.length,
+    lignes: lues.length,
+    ...(manquantes > 0 ? { manquantes } : {}),
   };
 }
 

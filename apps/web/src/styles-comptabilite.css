@@ -143,6 +143,9 @@
 .cabinet-workspace :is(button, a, input, select, textarea) {
   border-radius: 8px;
 }
+.cabinet-workspace button[role="switch"] {
+  border-radius: 999px;
+}
 .cabinet-workspace :is(input, select, textarea) {
   font-size: 14px;
 }
@@ -224,6 +227,22 @@
   padding: 16px;
   vertical-align: middle;
   font-size: 13px;
+}
+/* L'intitulé d'une colonne chiffrée s'aligne du côté de ses chiffres (InkCell `numeric`). */
+.cab-table:has(tbody td.num.text-end:nth-child(1)) th:nth-child(1),
+.cab-table:has(tbody td.num.text-end:nth-child(2)) th:nth-child(2),
+.cab-table:has(tbody td.num.text-end:nth-child(3)) th:nth-child(3),
+.cab-table:has(tbody td.num.text-end:nth-child(4)) th:nth-child(4),
+.cab-table:has(tbody td.num.text-end:nth-child(5)) th:nth-child(5),
+.cab-table:has(tbody td.num.text-end:nth-child(6)) th:nth-child(6),
+.cab-table:has(tbody td.num.text-end:nth-child(7)) th:nth-child(7) {
+  text-align: end;
+}
+/* Sept colonnes de montants dans un volet : la marge cède avant le dernier geste. */
+@media (min-width: 1181px) {
+  .cabinet-workspace .cab-table.cab-table-serre :is(th, td) {
+    padding-inline: 10px;
+  }
 }
 .cabinet-workspace .cab-table tbody tr:hover {
   background: #fafbfd;
@@ -429,64 +448,67 @@
   --cb-on: #ffffff;
   --cb-accs: #dcefe3;
   --cb-ok: #163a2a;
-  --cb-ko: #8f3219;
+  --cb-ko: #852e17;
   --cb-on-ko: #ffffff;
   --cb-kos: #f7e3dc;
-  --cb-am: #6e5009;
+  --cb-am: #644808;
   --cb-ams: #f6eac8;
-  --cb-az: #1f4f7e;
+  --cb-az: #1e4c7a;
   --cb-azs: #dce8f5;
 }
 /* La maquette, sombre : la comptabilité suit l'apparence choisie (Ink). */
-.dark .cabinet-workspace[data-surface="comptabilite"] {
-  color-scheme: dark;
-  --background: #0a0a0a;
-  --foreground: #fafafa;
-  --card: #161618;
-  --card-foreground: #fafafa;
-  --popover: #161618;
-  --popover-foreground: #fafafa;
-  --primary: #fafafa;
-  --primary-foreground: #0a0a0a;
-  --secondary: #222225;
-  --secondary-foreground: #fafafa;
-  --muted: #222225;
-  --muted-foreground: #b4b4b8;
-  --accent: #222225;
-  --accent-foreground: #fafafa;
-  --border: #2e2e32;
-  --input: #3a3a3f;
-  --ring: #8bd9a8;
-  --sidebar: #161618;
-  --text-2: #b4b4b8;
-  --line-strong: #3a3a3f;
-  --marigold: #ebcb6b;
-  --signal-ok: #8bd9a8;
-  --signal-warn: #ebcb6b;
-  --signal-stop: #f2a48e;
-  --signal-info: #a3c8ee;
-  --signal-soft: #3a2e0e;
-  --etat-ok: #8bd9a8;
-  --etat-warn: #ebcb6b;
-  --etat-stop: #f2a48e;
-  --etat-info: #a3c8ee;
-  --destructive: #f2a48e;
-  --cb-bg: #0a0a0a;
-  --cb-sf: #161618;
-  --cb-tx: #fafafa;
-  --cb-t2: #b4b4b8;
-  --cb-ln: rgb(255 255 255 / 12%);
-  --cb-acc: #8bd9a8;
-  --cb-on: #0a0a0a;
-  --cb-accs: #173524;
-  --cb-ok: #8bd9a8;
-  --cb-ko: #f2a48e;
-  --cb-on-ko: #0a0a0a;
-  --cb-kos: #3a1c14;
-  --cb-am: #ebcb6b;
-  --cb-ams: #3a2e0e;
-  --cb-az: #a3c8ee;
-  --cb-azs: #152a40;
+/* À l'écran seulement : le papier est clair, quelle que soit l'apparence choisie. */
+@media screen {
+  .dark .cabinet-workspace[data-surface="comptabilite"] {
+    color-scheme: dark;
+    --background: #0a0a0a;
+    --foreground: #fafafa;
+    --card: #161618;
+    --card-foreground: #fafafa;
+    --popover: #161618;
+    --popover-foreground: #fafafa;
+    --primary: #fafafa;
+    --primary-foreground: #0a0a0a;
+    --secondary: #222225;
+    --secondary-foreground: #fafafa;
+    --muted: #222225;
+    --muted-foreground: #b4b4b8;
+    --accent: #222225;
+    --accent-foreground: #fafafa;
+    --border: #2e2e32;
+    --input: #3a3a3f;
+    --ring: #8bd9a8;
+    --sidebar: #161618;
+    --text-2: #b4b4b8;
+    --line-strong: #3a3a3f;
+    --marigold: #ebcb6b;
+    --signal-ok: #8bd9a8;
+    --signal-warn: #ebcb6b;
+    --signal-stop: #f2a48e;
+    --signal-info: #a3c8ee;
+    --signal-soft: #3a2e0e;
+    --etat-ok: #8bd9a8;
+    --etat-warn: #ebcb6b;
+    --etat-stop: #f2a48e;
+    --etat-info: #a3c8ee;
+    --destructive: #f2a48e;
+    --cb-bg: #0a0a0a;
+    --cb-sf: #161618;
+    --cb-tx: #fafafa;
+    --cb-t2: #b4b4b8;
+    --cb-ln: rgb(255 255 255 / 12%);
+    --cb-acc: #8bd9a8;
+    --cb-on: #0a0a0a;
+    --cb-accs: #173524;
+    --cb-ok: #8bd9a8;
+    --cb-ko: #f2a48e;
+    --cb-on-ko: #0a0a0a;
+    --cb-kos: #3a1c14;
+    --cb-am: #ebcb6b;
+    --cb-ams: #3a2e0e;
+    --cb-az: #a3c8ee;
+    --cb-azs: #152a40;
+  }
 }
 .cabinet-workspace .cab-button-primary {
   background: #173f2b;
@@ -629,7 +651,7 @@
   background: var(--card);
 }
 .cab-client-tile:focus-within {
-  border-color: #168b50;
+  border-color: var(--cb-acc);
 }
 .cab-client-cover {
   position: relative;
@@ -1015,17 +1037,21 @@
    * Le `:is(button, …)` de tête donne à ces règles la spécificité de
    * `.cabinet-workspace input:not(…)` (38 px, plus haut dans la feuille), qui
    * sans lui l'emporterait sur la hauteur déclarée d'un champ.
+   *
+   * Une fenêtre (`.cb-voile`, portée à la racine de la surface) suit le même
+   * plancher ; sa croix garde son cercle, et la marge invisible de la feuille
+   * de base fait le reste.
    */
   .cabinet-workspace
-    .cab-lisible
+    :is(.cab-lisible, .cb-voile)
     :is(
-      button:not([role="switch"]),
+      button:not([role="switch"], .cb-fen-x),
       select,
       input:not([type="checkbox"]):not([type="radio"]),
       .cab-cible
     ):not([class*="min-h-"]),
   .cabinet-workspace
-    .cab-lisible
+    :is(.cab-lisible, .cb-voile)
     :is(button, select, input, textarea, a, span):is(
       .min-h-\[30px\],
       .min-h-\[32px\],
@@ -1037,19 +1063,23 @@
     ) {
     min-height: 44px;
   }
-  .cabinet-workspace .cab-lisible :is(button, select, input, textarea, a, span).min-h-\[48px\] {
+  .cabinet-workspace
+    :is(.cab-lisible, .cb-voile)
+    :is(button, select, input, textarea, a, span).min-h-\[48px\] {
     min-height: 48px;
   }
   /* Un lien qui se touche comme un bouton (`cab-cible`) centre son texte. */
-  .cabinet-workspace .cab-lisible .cab-cible {
+  .cabinet-workspace :is(.cab-lisible, .cb-voile) .cab-cible {
     display: inline-flex;
     align-items: center;
   }
-  /* L'interrupteur garde son dessin ; sa zone de toucher, elle, déborde. */
-  .cabinet-workspace .cab-lisible [role="switch"]::after {
-    content: "";
-    position: absolute;
-    inset: -12px -4px;
+  /*
+   * Les points du guide se touchent à 6 px l'un de l'autre : la marge grandit en
+   * hauteur, et s'arrête à mi-chemin du voisin (« Précédent » et « Suivant »
+   * font le même geste).
+   */
+  .cabinet-workspace .cb-pas-points button::after {
+    inset: -17px -3px;
   }
 }
 
@@ -1375,23 +1405,6 @@
   background: var(--secondary);
 }
 
-/* Sombre : les teintes posées en classe arbitraire dans les écrans (`bg-[#…]`) suivent les jetons. */
-.dark .cabinet-workspace[data-surface="comptabilite"] :is([class*="bg-[#f"], [class*="bg-[#e"]) {
-  background-color: var(--secondary);
-}
-.dark .cabinet-workspace[data-surface="comptabilite"] :is([class*="bg-[#fff"], .bg-white) {
-  background-color: var(--card);
-}
-.dark
-  .cabinet-workspace[data-surface="comptabilite"]
-  :is([class*="border-[#e"], [class*="border-[#d"]) {
-  border-color: var(--border);
-}
-.dark
-  .cabinet-workspace[data-surface="comptabilite"]
-  :is([class*="text-[#0"], [class*="text-[#1"], [class*="text-[#2"], [class*="text-[#3"]) {
-  color: var(--foreground);
-}
 .dark .cabinet-workspace[data-surface="comptabilite"] .cab-button-primary {
   background: var(--cb-acc);
   border-color: var(--cb-acc);

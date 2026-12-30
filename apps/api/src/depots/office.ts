@@ -20,6 +20,7 @@ import type {
   DernierCours,
   DerogationDeCours,
   FactureARattacher,
+  MotifDeTvaNonDeductible,
   NaturesDeLaVente,
   PropositionDePiece,
 } from "@malica/socle/ports/repositories";
@@ -36,8 +37,14 @@ import { z } from "zod";
 
 import type { Requete } from "../db.ts";
 import { apprendreDeLAccord } from "../fabrique/apprendre-de-l-accord.ts";
+import { jourDeLaPlateforme } from "../horloge.ts";
 import { consigner, issueDeLErreur } from "../observabilite/journal.ts";
-import { analyserPiece, exposantDeLaDevise, rejugerLaPiece } from "../scan/analyse.ts";
+import {
+  analyserPiece,
+  exposantDeLaDevise,
+  nonAssujetti,
+  rejugerLaPiece,
+} from "../scan/analyse.ts";
 import {
   dansLaFenetre,
   hypotheseRetenue,
@@ -59,9 +66,18 @@ import {
 } from "../scan/reevaluation.ts";
 import { rejugerALOuverture, rejugerLesPieces, type BilanDuRejeu } from "../scan/rejeu.ts";
 
+import {
+  consignerLaTvaNonDeductible,
+  controlerLesCodesDeTaxe,
+  LIGNE_SAISIE,
+  lignesMotivees,
+} from "./codes-de-taxe.ts";
 import { dec } from "./decimal.ts";
 import { extraitsEnDeviseDuDossier } from "./en-devise-du-dossier.ts";
+import { estUnRefusParCle } from "@malica/socle/refus-a-dire";
+import { refusMetier } from "./refus-metier.ts";
 import { avecLesMontantsCorriges } from "./tva-des-montants-corriges.ts";
+import { avecLaSeuleTvaDeduite, tvaNonDeduiteDesLectures } from "./tva-non-deduite-des-lectures.ts";
 import {
   declarationsDeTva,
   prendreDansLaDeclaration,
@@ -69,6 +85,13 @@ import {
   tvaDeLaPiece,
 } from "./tva-declaree.ts";
 import { tvaRetenueAuReglement } from "./tva-retenue-au-reglement.ts";
+import {
+  annulerLeProrata,
+  anneesAuProrata,
+  confirmerLeProrata,
+  prorataDeLAnnee,
+} from "./prorata.ts";
+import { tvaDesEcrituresSansPiece } from "./tva-sans-piece.ts";
 
 interface Ligne {
   ordinal: number;
@@ -109,11 +132,6 @@ function parEcriture(lignes: Record<string, unknown>[]): Map<string, Ligne[]> {
     carte.set(cle, liste);
   }
   return carte;
-}
-
-/** Un refus métier, rendu comme tel au client (22023), jamais comme une panne. */
-function refusMetier(message: string): Error {
-  return Object.assign(new Error(message), { code: "22023" });
 }
 
 /** La facture identique déjà prise en charge dans le dossier, s'il y en a une. */
@@ -201,6 +219,7 @@ async function saisirAuNomDuDossier(
     taux: string;
     unite: number;
     derogation: DerogationDeCours | null;
+    tauxConfirme: string | null;
   },
 ): Promise<void> {
   await db.query(
@@ -209,7 +228,7 @@ async function saisirAuNomDuDossier(
                          where g.pme_org_id = $1 and g.status = 'actif'
                            and g.cabinet_org_id in (select app.member_orgs())
                          order by g.cabinet_org_id limit 1), $1),
-              $2, $3, $4::date, $5, $6, $7, $8, $9)`,
+              $2, $3, $4::date, $5, $6, $7, $8, $9, $10)`,
     [
       c.dossier,
       c.devise,
@@ -220,6 +239,7 @@ async function saisirAuNomDuDossier(
       c.source,
       c.derogation?.motif ?? null,
       c.derogation?.portee === "dossier" ? c.dossier : null,
+      c.tauxConfirme,
     ],
   );
 }
@@ -240,6 +260,14 @@ function memesLignes(
  * L'écriture VIVANTE de la pièce (toutes ses versions), son pack, sa devise,
  * et si un cabinet l'a prise en charge — `null` si la pièce n'en porte pas.
  */
+/**
+ * Rien ne se propose pour cette pièce. L'écran en montre déjà la raison, traduite, avant le geste ;
+ * le refus y renvoie par sa clé, sans la phrase : elle peut citer une valeur de la pièce.
+ */
+function refusSansEcriture(raison: string): Error {
+  return refusMetier(estUnRefusParCle(raison) ? raison : "refus.proposition.absente");
+}
+
 /**
  * L'ACCORD DU CABINET APPREND À LA LECTURE (9 décembre 2026) : la pièce validée devient un
  * exemple de son format (`fabrique/apprendre-de-l-accord.ts`). Apprendre ne bloque jamais la
@@ -279,6 +307,37 @@ async function ecritureVivante(
     [pieceId],
   );
   return rows[0] ?? null;
+}
+
+/** L'écriture dit-elle déjà, ligne à ligne, ce que la comptabilité ressaisit ? */
+async function ditDejaLaMemeChose(
+  db: Requete,
+  ecritureId: string,
+  saisie: { journal: string; date: string; libelle: string; lignes: readonly LigneSaisie[] },
+): Promise<boolean> {
+  const { rows } = await db.query<{ identique: boolean }>(
+    `with inscrites as (
+       select row_number() over (order by l.ordinal) as rang, l.account_code,
+              coalesce(l.libelle, '') as libelle, l.debit::numeric as debit,
+              l.credit::numeric as credit, l.tax_code, c.motif
+         from ecriture_lignes_v l
+         left join app.tva_au_cout_des_ecritures(array[$1::uuid]) c
+           on c.ecriture_id = l.ecriture_id and c.ordinal = l.ordinal
+        where l.ecriture_id = $1),
+     saisies as (
+       select x.ordinality as rang, x.l ->> 'account_code' as account_code,
+              x.l ->> 'libelle' as libelle, (x.l ->> 'debit')::numeric as debit,
+              (x.l ->> 'credit')::numeric as credit, x.l ->> 'tax_code' as tax_code,
+              x.l ->> 'motif_tva' as motif
+         from jsonb_array_elements($5::jsonb) with ordinality as x (l, ordinality))
+     select exists (select 1 from ecritures_v e
+                     where e.id = $1 and e.journal = $2 and e.date_ecriture = $3::date
+                       and e.libelle = $4)
+            and not exists (table inscrites except table saisies)
+            and not exists (table saisies except table inscrites) as identique`,
+    [ecritureId, saisie.journal, saisie.date, saisie.libelle, JSON.stringify(saisie.lignes)],
+  );
+  return rows[0]!.identique;
 }
 
 async function lignesDe(db: Requete, ids: string[]): Promise<Map<string, Ligne[]>> {
@@ -325,6 +384,20 @@ function versEcriture(r: Record<string, unknown>, lignes: Map<string, Ligne[]>) 
 
 type Proposee = Awaited<ReturnType<typeof propositionDePiece>>;
 
+/**
+ * Un avoir que le numéro imprimé a lié à sa facture : le lien devient un FAIT au moment où
+ * l'écriture le prend pour acquis (`avoirs_rattaches`). Une facture du même numéro arrivée ensuite
+ * ne le déplace plus.
+ */
+async function lierLAvoirASaFacture(
+  db: Requete,
+  pieceId: string,
+  avoir: NonNullable<PropositionDePiece["avoir"]>,
+): Promise<void> {
+  if (avoir.facture && !avoir.lie)
+    await db.query(`select public.avoir_rattacher($1, $2, 'numero')`, [pieceId, avoir.facture]);
+}
+
 /** Une ligne attend son compte : la nature de l'achat ou de la vente n'est pas choisie. */
 const exigerLaNature = (r: Extract<PropositionDePiece, { ok: true }>): void => {
   if (!r.proposition.lignes.some((l) => l.account_code === COMPTE_A_CHOISIR)) return;
@@ -356,6 +429,7 @@ function empreinteDe(r: Proposee): string | null {
       l.debit,
       l.credit,
       l.tax_code,
+      l.motif_tva ?? null,
       // Une pièce en devise : le cours appliqué fait partie de ce qui est montré.
       l.devise_origine ?? null,
       l.montant_origine ?? null,
@@ -366,26 +440,15 @@ function empreinteDe(r: Proposee): string | null {
   return createHash("sha256").update(JSON.stringify(forme)).digest("hex");
 }
 
-/**
- * Ce que FORCER reçoit du navigateur, relu avant tout usage : une entrée
- * malformée est un refus qui dit quoi corriger, jamais une panne.
- */
-const LIGNE_FORCEE = z.object({
-  account_code: z.string(),
-  libelle: z.string(),
-  debit: z.string(),
-  credit: z.string(),
-  tax_code: z.string().nullable().optional(),
-});
 /** Un identifiant de pièce, relu avant tout usage. */
-const ID = z.string().uuid();
+const ID = z.string().guid();
 
 const FORCER = z.object({
-  pieceId: z.string().uuid(),
+  pieceId: z.string().guid(),
   journal: z.string().min(1),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   libelle: z.string(),
-  lignes: z.array(LIGNE_FORCEE),
+  lignes: z.array(LIGNE_SAISIE),
   typeDeDocument: z.string().nullable().optional(),
 });
 
@@ -403,15 +466,21 @@ const COURS = z.object({
     .int()
     .positive()
     .refine((u) => /^10*$/.test(String(u))),
+  /** Le taux retapé, quand la base demande de le confirmer. */
+  tauxConfirme: z
+    .string()
+    .regex(/^\d+(\.\d+)?$/)
+    .nullable()
+    .optional(),
 });
 const SAISIE_DE_COURS = COURS.extend({
-  orgId: z.string().uuid(),
+  orgId: z.string().guid(),
   devise: z.string().regex(/^[A-Z]{3}$/),
   versDevise: z.string().regex(/^[A-Z]{3}$/),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   source: z.string().min(1),
   motif: z.string().nullable().optional(),
-  dossierId: z.string().uuid().nullable().optional(),
+  dossierId: z.string().guid().nullable().optional(),
 });
 const DEROGATION = z
   .object({ motif: z.string(), portee: z.enum(["dossier", "cabinet"]) })
@@ -470,6 +539,33 @@ const AVEC_LEURS_EXTRAITS = "with choisies as (";
  */
 const avecLeSigneDeLAvoir = <T extends { extract: unknown }>(lignes: readonly T[]): T[] =>
   lignes.map((l) => ({ ...l, extract: extraitSigne(l.extract) }));
+
+/**
+ * Ce que chaque pièce compte dans la TVA du mois, une seule chaîne pour la société et son cabinet :
+ * les montants corrigés au crayon (`tva-des-montants-corriges.ts`), le signe d'un avoir, le cours de
+ * son jugement (`en-devise-du-dossier.ts`), et la seule part de la taxe qu'un achat pas encore
+ * comptabilisé déduira (`tva-non-deduite-des-lectures.ts`).
+ */
+async function extraitsComptes<T extends { pieceId: string; extract: unknown }>(
+  db: Requete,
+  tenantId: string,
+  lignes: readonly T[],
+) {
+  const corrigees = await avecLesMontantsCorriges(db, lignes);
+  const { regles, decimalesDe } = await tvaNonDeduiteDesLectures(db, tenantId, corrigees);
+  const comptees = await extraitsEnDeviseDuDossier(db, tenantId, avecLeSigneDeLAvoir(corrigees));
+  return comptees.map((l) => ({
+    ...l,
+    extract: avecLaSeuleTvaDeduite(l.extract, regles.get(l.pieceId.toLowerCase()), decimalesDe),
+  }));
+}
+
+/** La dernière lecture d'une pièce, si elle en a une. */
+const DERNIERE_LECTURE = (piece: string) => `
+             left join lateral (
+               select l.payload from extractions_v l
+                where l.piece_id = ${piece} and l.contract = 'extract.v1'
+                order by l.created_at desc limit 1) x on true`;
 
 /**
  * Les hypothèses du jour d'imputation d'une pièce (`app.jour_d_imputation_tva`,
@@ -540,15 +636,21 @@ export const office = {
     // Ouvrir une pièce jugée sous des règles plus anciennes la rejuge, si
     // l'appelant la supervise : quelques requêtes, et aucune ligne si rien ne
     // change (`scan/rejeu.ts`).
+    let r: Proposee;
     try {
       await rejugerALOuverture(db, pieceId);
+      r = await propositionDePiece(db, pieceId, dateSaisie);
     } catch (e) {
       // Datée hors de tout pack, elle ne se juge pas : la proposition le dit.
-      if (e instanceof PackUnavailable) return propositionHorsDuReferentiel(db, pieceId, e);
-      throw e;
+      if (!(e instanceof PackUnavailable)) throw e;
+      r = await propositionHorsDuReferentiel(db, pieceId, e);
     }
-    const r = await propositionDePiece(db, pieceId, dateSaisie);
-    return r.ok ? { ...r, empreinte: empreinteDe(r)! } : r;
+    const { rows } = await db.query<{ a_controler: boolean }>(
+      "select app.piece_non_controlee($1) as a_controler",
+      [pieceId],
+    );
+    const dite = rows[0]?.a_controler ? { ...r, aControler: true } : r;
+    return dite.ok ? { ...dite, empreinte: empreinteDe(dite)! } : dite;
   },
 
   /**
@@ -579,7 +681,7 @@ export const office = {
   ): Promise<string> {
     await rejugerALOuverture(db, pieceId);
     const r = await propositionDePiece(db, pieceId, dateSaisie);
-    if (!r.ok) throw Object.assign(new Error(r.raison), { code: "22023" });
+    if (!r.ok) throw refusSansEcriture(r.raison);
     exigerLaNature(r);
     return office.propose(db, {
       pieceId,
@@ -598,7 +700,7 @@ export const office = {
    *
    * Le verrou R2 attend un type établi par une personne : le cabinet établit
    * le type LU, en son nom et tracé, puis le serveur propose et inscrit — la
-   * pièce est prise en charge, « Validée ». Une écriture inscrite AVANT (par
+   * pièce est prise en charge, « Validée », et la revue porte son nom. Une écriture inscrite AVANT (par
    * le client, quand il confirmait encore) se valide par la revue, qui la
    * prend en charge à son tour. Un appel, une transaction.
    *
@@ -622,19 +724,13 @@ export const office = {
     // corrigé depuis l'affichage le rejuge, et l'empreinte ne tient plus.
     await rejugerALOuverture(db, pieceId);
     const r = await propositionDePiece(db, pieceId, null);
-    if (!r.ok) throw refusMetier(r.raison);
+    if (!r.ok) throw refusSansEcriture(r.raison);
     if (empreinte === null || empreinteDe(r) !== empreinte)
       throw refusMetier("refus.proposition.changee");
     // La nature d'un achat ou d'une vente se choisit : la comptabilité ne valide pas un compte
     // que personne n'a dit (24 et 25 décembre 2026).
     exigerLaNature(r);
-    /*
-     * Un avoir que le numéro imprimé a lié à sa facture : le lien devient un
-     * FAIT au moment où l'écriture le prend pour acquis (`avoirs_rattaches`).
-     * Une facture du même numéro arrivée ensuite ne le déplace plus.
-     */
-    if (r.avoir?.facture && !r.avoir.lie)
-      await db.query(`select public.avoir_rattacher($1, $2, 'numero')`, [pieceId, r.avoir.facture]);
+    if (r.avoir) await lierLAvoirASaFacture(db, pieceId, r.avoir);
     const id = await office.propose(db, {
       pieceId,
       journal: r.proposition.journal,
@@ -645,9 +741,34 @@ export const office = {
       lignes: r.proposition.lignes,
     });
     await office.book(db, id);
+    /*
+     * Valider, c'est revoir : la revue se pose dans le même geste, et l'export porte sa date. Elle
+     * reste à faire quand la personne n'en a pas le droit, ou que le cabinet demande un second
+     * regard pour ce montant.
+     */
+    await db.query(
+      `select public.socle_ecriture_review(e.id, 'valide') from ecritures_v e
+        where e.id = $1 and app.peut_superviser(e.tenant_id)
+          and not app.second_regard_requis(e.id)`,
+      [id],
+    );
     if (etaitEnRetour) await closLeRetour(db, pieceId, id);
     await apprendreALAccord(db, pieceId);
     return id;
+  },
+
+  /**
+   * « J'ai contrôlé cette pièce » : le contrôle automatique n'a pas tourné sur sa dernière lecture
+   * (`app.piece_non_controlee`), et une personne qui supervise le dossier a comparé chaque valeur à
+   * la pièce. Un fait daté, à son nom ; la base refuse l'inscription sans lui
+   * (`refus.ecriture.piece_non_controlee`). Une pièce à la fois, jamais un lot.
+   */
+  async confirmerLeControle(db: Requete, pieceId: string): Promise<void> {
+    if (!ID.safeParse(pieceId).success) throw refusMetier("refus.saisie.mal_formee");
+    await db.query(
+      `select public.fait_consigner('piece.controlee', app.version_courante($1), '{}'::jsonb)`,
+      [pieceId],
+    );
   },
 
   /**
@@ -711,6 +832,61 @@ export const office = {
     return rows;
   },
 
+  /** Pourquoi une TVA ne se déduit pas : la liste fermée du référentiel et ses mots. */
+  async motifsDeTvaNonDeductible(db: Requete, locale: string): Promise<MotifDeTvaNonDeductible[]> {
+    const { rows } = await db.query<MotifDeTvaNonDeductible>(
+      `select m.code, coalesce(ld.value, lf.value, m.code) as libelle,
+              coalesce(ad.value, af.value) as aide, m.types_de_piece as "typesDePiece"
+         from ref.motifs_de_tva_non_deductible m
+         left join ref_labels_v ld on ld.ns = 'motif_tva_non_deductible' and ld.key = m.code
+                                  and ld.locale = $1
+         left join ref_labels_v lf on lf.ns = 'motif_tva_non_deductible' and lf.key = m.code
+                                  and lf.locale = 'fr'
+         left join ref_labels_v ad on ad.ns = 'motif_tva_non_deductible_aide' and ad.key = m.code
+                                  and ad.locale = $1
+         left join ref_labels_v af on af.ns = 'motif_tva_non_deductible_aide' and af.key = m.code
+                                  and af.locale = 'fr'
+        order by m.ordre`,
+      [locale],
+    );
+    return rows;
+  },
+
+  /** À quoi sert un véhicule : les réponses du référentiel, dans leur ordre, et leurs mots. */
+  async usagesDuVehicule(
+    db: Requete,
+    locale: string,
+  ): Promise<Array<{ code: string; libelle: string }>> {
+    const { rows } = await db.query<{ code: string; libelle: string }>(
+      `select u.code, coalesce(ld.value, lf.value, u.code) as libelle
+         from ref.usages_du_vehicule u
+         left join ref_labels_v ld on ld.ns = 'usage_du_vehicule' and ld.key = u.code
+                                  and ld.locale = $1
+         left join ref_labels_v lf on lf.ns = 'usage_du_vehicule' and lf.key = u.code
+                                  and lf.locale = 'fr'
+        order by u.ordre`,
+      [locale],
+    );
+    return rows;
+  },
+
+  /**
+   * DIRE L'USAGE DU VÉHICULE d'un achat : utilitaire, de tourisme, ou l'objet de l'activité. La TVA
+   * se déduit ou reste au coût, puis la proposition se relit. Une pièce qui porte une écriture
+   * vivante ne change plus ici : on corrige son écriture.
+   */
+  async direLUsageDuVehicule(
+    db: Requete,
+    pieceId: string,
+    usage: string,
+  ): Promise<PropositionDePiece> {
+    if (!ID.safeParse(pieceId).success || typeof usage !== "string")
+      throw refusMetier("refus.vehicule.saisie");
+    if (await ecritureVivante(db, pieceId)) throw refusMetier("refus.vehicule.ecriture_vivante");
+    await db.query(`select public.usage_du_vehicule_dire($1, $2)`, [pieceId, usage]);
+    return office.propositionDePiece(db, pieceId);
+  },
+
   /** La facture identique déjà comptabilisée : l'écran le dit avant le geste. */
   async dejaComptabilisee(db: Requete, pieceId: string): Promise<MemeFactureInscrite | null> {
     if (!ID.safeParse(pieceId).success) throw refusMetier("refus.avoir.saisie");
@@ -748,15 +924,11 @@ export const office = {
     const { rows } = await db.query<FactureARattacher>(
       `select f.id, x.payload -> 'references' ->> 'numero' as numero,
               x.payload ->> 'document_date' as date, coalesce(app.emetteur_dit(f.id), x.payload ->> 'issuer') as emetteur,
-              x.payload -> 'totals' ->> 'ttc' as ttc
+              x.payload -> 'totals' ->> 'ttc' as ttc, app.devise_de_la_piece(f.id) as devise
          from pieces_v a
-         -- Le côté de l'avoir (13 décembre 2026) : dit, proposé, lu, sinon déclaré ; jamais « avoir ».
          join pieces_v f on f.tenant_id = a.tenant_id
-          and f.document_kind = coalesce(
-                app.cote_dit(a.id),
-                (select e.payload ->> 'document_kind' from capture.extractions e
-                  where e.piece_id = a.id order by e.created_at desc limit 1),
-                a.cote_declare, a.document_kind)
+          and f.document_kind = app.cote_de_la_piece(a.id)
+          and not app.est_un_avoir(f.id)
          join lateral (select e.payload from capture.extractions e
                         where e.piece_id = f.id order by e.created_at desc limit 1) x on true
         where a.id = app.version_courante($1)
@@ -844,8 +1016,10 @@ export const office = {
     taux: string,
     unite: number,
     derogation?: DerogationDeCours | null,
+    tauxConfirme?: string | null,
   ): Promise<PropositionDePiece> {
-    if (!COURS.safeParse({ taux, unite }).success) throw refusMetier("refus.cours.invalide");
+    if (!COURS.safeParse({ taux, unite, tauxConfirme }).success)
+      throw refusMetier("refus.cours.invalide");
     const d = DEROGATION.safeParse(derogation);
     if (!d.success) throw refusMetier("refus.cours.invalide");
     if (await ecritureVivante(db, pieceId)) throw refusMetier("refus.cours.ecriture_vivante");
@@ -878,6 +1052,7 @@ export const office = {
       taux,
       unite,
       derogation: d.data ?? null,
+      tauxConfirme: tauxConfirme ?? null,
     });
     await rejugerLaPiece(db, pieceId);
     return office.propositionDePiece(db, pieceId);
@@ -1029,13 +1204,14 @@ export const office = {
       source: string;
       motif?: string | null;
       dossierId?: string | null;
+      tauxConfirme?: string | null;
     },
   ): Promise<string> {
     const lu = SAISIE_DE_COURS.safeParse(brut);
     if (!lu.success) throw refusMetier("refus.cours.invalide");
     const c = lu.data;
     const { rows } = await db.query<{ id: string }>(
-      `select public.cours_de_change_saisir($1, $2, $3, $4::date, $5, $6, $7, $8, $9) as id`,
+      `select public.cours_de_change_saisir($1, $2, $3, $4::date, $5, $6, $7, $8, $9, $10) as id`,
       [
         c.orgId,
         c.devise,
@@ -1046,6 +1222,7 @@ export const office = {
         c.source,
         c.motif ?? null,
         c.dossierId ?? null,
+        c.tauxConfirme ?? null,
       ],
     );
     return rows[0]!.id;
@@ -1102,6 +1279,8 @@ export const office = {
       devise: string;
       journal: boolean;
       hors_tva: boolean;
+      dossier: string;
+      vente: boolean;
     }>(
       `select coalesce($2::uuid, app.pack_de_la_piece($1)) as pack,
               (select o.currency from organizations_v o
@@ -1109,7 +1288,9 @@ export const office = {
               exists (select 1 from ref.journals j where j.code = $3) as journal,
               exists (select 1 from ref.document_types d
                         join pieces_v p on p.document_kind = d.code
-                       where p.id = $1 and d.hors_tva) as hors_tva`,
+                       where p.id = $1 and d.hors_tva) as hors_tva,
+              (select p.tenant_id from pieces_v p where p.id = $1) as dossier,
+              coalesce(app.cote_de_la_piece($1) = 'facture_vente', false) as vente`,
       [input.pieceId, vivante?.pack ?? null, input.journal],
     );
     const contexte = rows[0]!;
@@ -1119,18 +1300,11 @@ export const office = {
     const lignes: LigneSaisie[] = input.lignes.map((l) => ({ ...l, tax_code: l.tax_code ?? null }));
     const { defaut } = controlerLaSaisie(lignes, decimales);
     if (defaut) throw refusMetier(`refus.ecriture.${defaut}`);
-    // Un code de taxe vient du référentiel du pack, en vigueur à la date de
-    // l'écriture : un code inconnu fausserait la TVA déclarée (R4).
-    const codes = [...new Set(lignes.map((l) => l.tax_code).filter((c): c is string => !!c))];
-    if (codes.length > 0) {
-      const { rows: connus } = await db.query<{ code: string }>(
-        `select distinct code from ref_tva_rates_v
-          where pack_version_id = $1 and code = any($2::text[])
-            and valid_from <= $3::date and (valid_to is null or valid_to >= $3::date)`,
-        [contexte.pack, codes, input.date],
-      );
-      if (connus.length !== codes.length) throw refusMetier("refus.ecriture.taxe");
-    }
+    const codesConnus = await controlerLesCodesDeTaxe(db, lignes, {
+      pack: contexte.pack,
+      date: input.date,
+      cote: contexte.vente ? "vente" : "achat",
+    });
     /*
      * Le taux d'une ligne de TVA se dit, il ne se devine pas (revue de #140) :
      * une facture à deux taux forcée sans codes sortait de la TVA du mois sans
@@ -1145,13 +1319,16 @@ export const office = {
            (select g.cabinet_org_id from engagements_v g
               join mes_adhesions_v m on m.tenant_id = g.cabinet_org_id
              where g.pme_org_id = p.tenant_id and g.status = 'actif' limit 1),
-           p.tenant_id, $2::uuid, p.document_kind, $3::date, $4::text[]) n
+           p.tenant_id, $2::uuid, coalesce(app.cote_de_la_piece(p.id), p.document_kind),
+           $3::date, $4::text[]) n
         where p.id = app.version_courante($1)`,
       [input.pieceId, contexte.pack, input.date, [...new Set(lignes.map((l) => l.account_code))]],
     );
     const natureDe = new Map(natures.map((n) => [n.account_code, n.nature]));
     const tva = lignes.filter((l) => natureDe.get(l.account_code) === "tva");
-    if (tva.some((l) => !l.tax_code)) throw refusMetier("refus.ecriture.taxe_tva");
+    // Un code qui dit « rien ne se déduit » n'est pas le taux d'une ligne de TVA.
+    if (tva.some((l) => !l.tax_code || codesConnus.get(l.tax_code)?.sens === "achat"))
+      throw refusMetier("refus.ecriture.taxe_tva");
     if (
       new Set(tva.map((l) => l.tax_code)).size > 1 &&
       lignes.some((l) => natureDe.get(l.account_code) === "base" && !l.tax_code)
@@ -1160,12 +1337,25 @@ export const office = {
     // Sans ligne de TVA, la base dit son régime (exonérée, export…) : sinon
     // sa base manque à la déclaration (revue de #140, cas J). Une paie, une
     // cotisation, un impôt n'en sont pas une (`ref.document_types.hors_tva`).
+    // Un dossier non assujetti ne récupère rien : sa base n'a rien à dire.
     if (
       tva.length === 0 &&
       !contexte.hors_tva &&
+      !(await nonAssujetti(db, contexte.dossier)) &&
       lignes.some((l) => natureDe.get(l.account_code) === "base" && !l.tax_code)
     )
       throw refusMetier("refus.ecriture.taxe_sans_tva");
+
+    const nouvelle = {
+      journal: input.journal,
+      date: input.date,
+      libelle: input.libelle.trim(),
+      lignes: lignes.map(ligneNormalisee),
+    };
+    // La même saisie une seconde fois (un double clic, un renvoi du réseau) : la pièce est
+    // verrouillée depuis le début du geste, et l'écriture en vigueur la dit déjà.
+    if (vivante?.prise && !etaitEnRetour && (await ditDejaLaMemeChose(db, vivante.id, nouvelle)))
+      return vivante.id;
 
     if (vivante) {
       // La contre-passation porte le motif gouverné du forçage (référentiel).
@@ -1175,14 +1365,23 @@ export const office = {
         [vivante.id],
       );
     }
+    // Saisi par le cabinet, l'avoir que son numéro lie à une facture la suit aussi : ses règlements
+    // et ses chiffres le déduisent.
+    const { rows: lien } = await db.query<{ a_lier: boolean }>(
+      `select app.est_un_avoir(p.id) and app.facture_de_l_avoir(p.id) is null
+              and app.supervise_le_dossier(p.tenant_id) as a_lier
+         from pieces_v p where p.id = app.version_courante($1)`,
+      [input.pieceId],
+    );
+    if (lien[0]?.a_lier) {
+      const { avoir } = await propositionDePiece(db, input.pieceId, null);
+      if (avoir) await lierLAvoirASaFacture(db, input.pieceId, avoir);
+    }
     const id = await office.propose(db, {
+      ...nouvelle,
       pieceId: input.pieceId,
-      journal: input.journal,
-      date: input.date,
-      libelle: input.libelle.trim(),
       packVersionId: contexte.pack,
       devise: contexte.devise,
-      lignes: lignes.map(ligneNormalisee),
     });
     await office.book(db, id);
     // Le fait qui dit « forcée » au journal du jour (`app.ecriture_prise_en_charge`).
@@ -1279,8 +1478,12 @@ export const office = {
     taux: string,
     unite: number,
     derogation?: DerogationDeCours | null,
+    tauxConfirme?: string | null,
   ) {
-    if (!ID.safeParse(paiementId).success || !COURS.safeParse({ taux, unite }).success)
+    if (
+      !ID.safeParse(paiementId).success ||
+      !COURS.safeParse({ taux, unite, tauxConfirme }).success
+    )
       throw refusMetier("refus.cours.invalide");
     const d = DEROGATION.safeParse(derogation);
     if (!d.success) throw refusMetier("refus.cours.invalide");
@@ -1313,6 +1516,7 @@ export const office = {
       taux,
       unite,
       derogation: d.data ?? null,
+      tauxConfirme: tauxConfirme ?? null,
     });
     return office.propositionDeReglement(db, paiementId);
   },
@@ -1329,9 +1533,10 @@ export const office = {
     taux: string,
     unite: number,
     derogation?: DerogationDeCours | null,
+    tauxConfirme?: string | null,
   ) {
     const d = DEROGATION.safeParse(derogation);
-    if (!COURS.safeParse({ taux, unite }).success || !d.success)
+    if (!COURS.safeParse({ taux, unite, tauxConfirme }).success || !d.success)
       throw refusMetier("refus.cours.invalide");
     const r = await reevaluationDeLaPiece(db, pieceId);
     const source = r?.coursASaisir?.source ?? r?.cours?.source;
@@ -1346,6 +1551,7 @@ export const office = {
       taux,
       unite,
       derogation: d.data ?? null,
+      tauxConfirme: tauxConfirme ?? null,
     });
     return reevaluationDeLaPiece(db, pieceId);
   },
@@ -1474,6 +1680,7 @@ export const office = {
       paiementId?: string | null;
     },
   ): Promise<string> {
+    const motivees = lignesMotivees(input.lignes);
     const { rows } = await db.query<{ id: string }>(
       `select public.socle_ecriture_propose($1, $2, $3, $4, $5, $6::jsonb, $7, $8) as id`,
       [
@@ -1487,6 +1694,12 @@ export const office = {
         input.paiementId ?? null,
       ],
     );
+    if (motivees)
+      await consignerLaTvaNonDeductible(db, rows[0]!.id, motivees, {
+        pack: input.packVersionId,
+        date: input.date,
+        decimales: await exposantDeLaDevise(db, input.devise),
+      });
     return rows[0]!.id;
   },
 
@@ -1544,9 +1757,7 @@ export const office = {
           attendues,
         )
       )
-        throw refusMetier(
-          "Cette proposition de règlement ne correspond plus aux faits : proposez-la à nouveau.",
-        );
+        throw refusMetier("refus.ecriture.reglement_perime");
     }
     await db.query(`select public.socle_ecriture_book($1)`, [ecritureId]);
   },
@@ -1661,10 +1872,6 @@ export const office = {
   },
 
   async bookedExtracts(db: Requete, tenantId: string, from: string, to: string) {
-    // Une seule requête là où l'adaptateur en faisait deux puis dédoublonnait
-    // en JavaScript : `distinct on` rend la dernière extraction de chaque pièce,
-    // ce que la boucle précédente reconstituait à la main.
-    //
     // 20 octobre 2026, recette : une facture CONTRE-PASSÉE restait comptée
     // dans la TVA du mois — son écriture d'origine est toujours « booked ».
     // On ne retient que les écritures vivantes : ni contre-passation, ni
@@ -1683,11 +1890,15 @@ export const office = {
       `${AVEC_LEURS_EXTRAITS}
        select d.piece_id, d.payload, i.hypotheses, i.jour_de_la_facture
          from (
-           select distinct on (x.piece_id) x.piece_id, x.payload, e.tenant_id,
+           -- L'écriture d'abord, la lecture si elle existe : une pièce saisie par la
+           -- comptabilité sans avoir été lue compte de ce qui est inscrit.
+           select distinct on (e.piece_id) e.piece_id, x.payload, e.tenant_id,
                   e.date_ecriture, e.booked_at::date as inscrite_le
-             from extractions_v x
-             join ecritures_v e on e.piece_id = x.piece_id
+             from ecritures_v e
+             ${DERNIERE_LECTURE("e.piece_id")}
             where e.tenant_id = $1
+              and (x.payload is not null
+                   or e.piece_id in (select app.pieces_a_taux_du_dossier($1)))
               -- L'écriture de la FACTURE : un règlement inscrit ne fait pas compter
               -- une facture contre-passée (ANO-006, 21 octobre 2026).
               and e.nature = 'piece'
@@ -1697,13 +1908,12 @@ export const office = {
                 select 1 from ecritures_v r
                  where r.reverses_id = e.id and r.status = 'booked'
               )
-              and x.contract = 'extract.v1'
               -- Une paie, une cotisation, un impôt n'entrent pas dans la TVA du mois.
               and not exists (
                 select 1 from pieces_v p join ref.document_types t on t.code = p.document_kind
-                 where p.id = x.piece_id and t.hors_tva
+                 where p.id = e.piece_id and t.hors_tva
               )
-            order by x.piece_id, x.created_at desc
+            order by e.piece_id, e.booked_at desc
          ) d
          -- Le jour d'imputation, la même règle que côté PME
          -- (app.jour_d_imputation_tva) : la date de l'écriture, ou celle où la
@@ -1715,22 +1925,17 @@ export const office = {
        ${lusParLaPorte("c.piece_id, c.hypotheses, c.jour_de_la_facture")}`,
       [tenantId, from, to, ...periodesDeLaRequete(mois)],
     );
-    // Une pièce en devise, au cours de son jugement (`en-devise-du-dossier.ts`).
-    // Les montants corrigés au crayon, comme sur la fiche (`tva-des-montants-corriges.ts`).
-    const pieces = await extraitsEnDeviseDuDossier(
+    const pieces = await extraitsComptes(
       db,
-      avecLeSigneDeLAvoir(
-        await avecLesMontantsCorriges(
-          db,
-          (await avecLeurJour(db, rows as Record<string, unknown>[], mois))
-            .filter(({ jour }) => dansLaFenetre(jour, from, to))
-            .map(({ r, pieceId }) => ({ pieceId, extract: r["payload"] })),
-        ),
-      ),
+      tenantId,
+      (await avecLeurJour(db, rows as Record<string, unknown>[], mois))
+        .filter(({ jour }) => dansLaFenetre(jour, from, to))
+        .map(({ r, pieceId }) => ({ pieceId, extract: r["payload"] })),
     );
     // La TVA retenue à un fournisseur non établi, au mois du paiement.
     const retenues = await tvaRetenueAuReglement(db, tenantId, from, to);
-    return [...pieces, ...retenues.map(({ jour: _, ...r }) => r)];
+    const sansPiece = await tvaDesEcrituresSansPiece(db, tenantId, from, to);
+    return [...pieces, ...retenues.map(({ jour: _, ...r }) => r), ...sansPiece.map((e) => e.ligne)];
   },
 
   /**
@@ -1794,8 +1999,7 @@ export const office = {
       `${AVEC_LEURS_EXTRAITS}
        select d.piece_id, d.payload, d.transmise_le, i.hypotheses, i.jour_de_la_facture
          from (
-           select distinct on (x.piece_id)
-                  x.piece_id, x.payload, p.tenant_id, p.transmise_le,
+           select p.id as piece_id, x.payload, p.tenant_id, p.transmise_le,
                   -- Son écriture vivante, si le cabinet l'a déjà inscrite : sa
                   -- date est la date de la facture. Pas encore inscrite
                   -- (confirmée, chez le cabinet), c'est la date du document.
@@ -1805,20 +2009,21 @@ export const office = {
                            case when x.payload ->> 'document_date' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
                                 then (x.payload ->> 'document_date')::date end,
                            p.transmise_le::date) as jour
-             from extractions_v x
              -- La pièce qui compte (ANO-005) : confirmée, dans la société, sans
              -- doublon, d'un type qui porte écriture. Retournée par le cabinet,
              -- elle n'y est pas tant qu'elle n'est pas reprise ; transmise sans
              -- avoir été confirmée, non plus.
-             join pieces_qui_comptent_v p on p.id = x.piece_id
+             from pieces_qui_comptent_v p
              left join app.jours_des_ecritures_du_dossier($1) j on j.piece_id = p.id
+             ${DERNIERE_LECTURE("p.id")}
             where p.tenant_id = $1
+              -- Lue, ou inscrite avec un taux : comme au cabinet (bookedExtracts).
+              and (x.payload is not null
+                   or p.id in (select app.pieces_a_taux_du_dossier($1)))
               -- Sans comptabilité, rien ne part au cabinet : la pièce qui tient compte en
               -- estimation (pieces_qui_comptent_v.estimation, 22 novembre 2026), au mois de
               -- sa facture. La carte de TVA d'une telle société restait vide pour toujours.
               and (p.transmise_le is not null or p.estimation)
-              and x.contract = 'extract.v1'
-            order by x.piece_id, x.created_at desc
          ) d
          -- 25 octobre 2026 : le mois de l'ÉCRITURE (la date de la facture),
          -- et non plus celui de la transmission — sauf mois déjà déclaré, où
@@ -1830,38 +2035,34 @@ export const office = {
        ${lusParLaPorte("c.piece_id, c.transmise_le, c.hypotheses, c.jour_de_la_facture")}`,
       [tenantId, from, to, ...periodesDeLaRequete(mois)],
     );
-    // Une pièce en devise, au cours de son jugement (`en-devise-du-dossier.ts`).
-    // Les montants corrigés au crayon, comme sur la fiche (`tva-des-montants-corriges.ts`).
-    const pieces = await extraitsEnDeviseDuDossier(
+    const pieces = await extraitsComptes(
       db,
-      avecLeSigneDeLAvoir(
-        await avecLesMontantsCorriges(
-          db,
-          // `jour` : celui où la pièce pèse dans la TVA (app.jour_d_imputation_tva).
-          (await avecLeurJour(db, rows as Record<string, unknown>[], mois)).flatMap(
-            ({ r, pieceId, jour }) =>
-              dansLaFenetre(jour, from, to)
-                ? [
-                    {
-                      pieceId,
-                      extract: r["payload"],
-                      // Estimation sans comptabilité : jamais transmise, le jour de sa facture.
-                      transmiseLe: r["transmise_le"]
-                        ? (r["transmise_le"] as Date).toISOString().slice(0, 10)
-                        : jour,
-                      imputeeLe: jour,
-                    },
-                  ]
-                : [],
-          ),
-        ),
+      tenantId,
+      // `jour` : celui où la pièce pèse dans la TVA (app.jour_d_imputation_tva).
+      (await avecLeurJour(db, rows as Record<string, unknown>[], mois)).flatMap(
+        ({ r, pieceId, jour }) =>
+          dansLaFenetre(jour, from, to)
+            ? [
+                {
+                  pieceId,
+                  extract: r["payload"],
+                  // Estimation sans comptabilité : jamais transmise, le jour de sa facture.
+                  transmiseLe: r["transmise_le"]
+                    ? jourDeLaPlateforme(r["transmise_le"] as Date)
+                    : jour,
+                  imputeeLe: jour,
+                },
+              ]
+            : [],
       ),
     );
     // La TVA retenue à un fournisseur non établi, au mois du paiement.
     const retenues = await tvaRetenueAuReglement(db, tenantId, from, to);
+    const sansPiece = await tvaDesEcrituresSansPiece(db, tenantId, from, to);
     return [
       ...pieces,
       ...retenues.map(({ jour, ...r }) => ({ ...r, transmiseLe: jour, imputeeLe: jour })),
+      ...sansPiece.map(({ jour, ligne }) => ({ ...ligne, transmiseLe: jour, imputeeLe: jour })),
     ];
   },
 
@@ -1869,6 +2070,10 @@ export const office = {
   prendreDansLaDeclaration,
   tvaADeclarer,
   declarationsDeTva,
+  anneesAuProrata,
+  prorataDeLAnnee,
+  confirmerLeProrata,
+  annulerLeProrata,
 
   /**
    * Combien de pièces sont parties au cabinet sans qu'on sache quand.

@@ -1,3 +1,6 @@
+/**
+ * Le type d'un fichier se lit dans ses octets, jamais dans son nom ni dans ce qu'annonce le navigateur.
+ */
 import { describe, expect, it } from "vitest";
 
 import { typeDesOctets } from "../type-des-octets.ts";

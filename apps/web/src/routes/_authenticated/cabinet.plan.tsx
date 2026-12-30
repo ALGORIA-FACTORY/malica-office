@@ -27,6 +27,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import {
   EmptyState,
   InkCell,
@@ -52,9 +53,9 @@ import type {
 } from "@malica/socle/ports/repositories";
 
 export const Route = createFileRoute("/_authenticated/cabinet/plan")({
+  staticData: { titre: "cab.nav.plan" },
   head: () => ({
     meta: [
-      { title: "Plan comptable — Malica Office" },
       {
         name: "description",
         content:
@@ -96,11 +97,11 @@ function libelleClasse(t: (cle: MessageKey) => string, classe: string): string {
   return libelle === cle ? classe : libelle;
 }
 
-/** La couleur de l'origine : l'encre pour la norme, l'information pour Malica, l'or pour le cabinet. */
+/** La couleur de l'origine : le gris pour la norme, l'information pour Malica, l'encre pour le cabinet (l'or ne tient pas 7:1 : il reste en filet). */
 const TON_ORIGINE: Record<Origine, string> = {
   officiel: "text-muted-foreground",
   extension: "text-signal-info",
-  cabinet: "text-marigold",
+  cabinet: "text-foreground",
 };
 
 const CHIP =
@@ -199,7 +200,8 @@ function PlanComptable() {
         ))}
       </div>
 
-      {vueVue === "comptes" ? (
+      <LectureEnEchec lectures={[plan]} ou={OU} surface="comptabilite" />
+      {vueVue === "comptes" && !(plan.isError && !plan.data) ? (
         <PlanDuCabinet comptes={comptes} classes={classes} chargement={plan.isPending} />
       ) : null}
       {vueVue === "roles" ? (
@@ -325,7 +327,7 @@ function PlanDuCabinet({
               className={cn(CHIP, origine === f.cle ? CHIP_ACTIF : CHIP_REPOS)}
             >
               {f.label}
-              <span className="num font-normal opacity-70">{f.count}</span>
+              <span className="num font-normal">{f.count}</span>
             </button>
           ))}
         </div>
@@ -347,7 +349,7 @@ function PlanDuCabinet({
               className={cn(CHIP, classe === c ? CHIP_ACTIF : CHIP_REPOS)}
             >
               {libelleClasse(t, c)}
-              <span className="num font-normal opacity-70">{parClasse[c] ?? 0}</span>
+              <span className="num font-normal">{parClasse[c] ?? 0}</span>
             </button>
           ))}
         </div>
@@ -409,7 +411,7 @@ function PlanDuCabinet({
                       data-col="code"
                       className={cn(
                         "num whitespace-nowrap px-3 py-2 align-top text-[13px] font-medium",
-                        duCabinet && !c.ferme && "border-s-2 border-s-marigold text-marigold",
+                        duCabinet && !c.ferme && "border-s-2 border-s-marigold text-foreground",
                       )}
                     >
                       {c.code}
@@ -768,7 +770,11 @@ function Roles({
       ouvert={ouvert}
       onBascule={onBascule}
       resume={
-        roles.data ? t("plan.summary", { surcharges, total: roles.data.length }) : t("plan.loading")
+        roles.data
+          ? t("plan.summary", { surcharges, total: roles.data.length })
+          : roles.isError
+            ? undefined
+            : t("plan.loading")
       }
     >
       <div className="flex flex-wrap border border-border">
@@ -795,8 +801,11 @@ function Roles({
 
       {erreur ? <p className="text-[12px] text-signal-stop">{erreur}</p> : null}
 
-      {roles.isPending ? (
-        <p className="text-sm text-muted-foreground">{t("plan.loading")}</p>
+      <LectureEnEchec lectures={[roles]} ou={OU} surface="comptabilite" />
+      {!roles.data ? (
+        roles.isPending ? (
+          <p className="text-sm text-muted-foreground">{t("plan.loading")}</p>
+        ) : null
       ) : lignes.length === 0 ? (
         <EmptyState>{t("plan.roles.empty")}</EmptyState>
       ) : (
@@ -819,6 +828,7 @@ function Roles({
                 {enEdition === r.code ? (
                   <select
                     autoFocus
+                    aria-label={`${t("plan.col.compte")} · ${r.libelle}`}
                     defaultValue={r.compte ?? ""}
                     onChange={(e) =>
                       e.target.value && relier.mutate({ roleCode: r.code, compte: e.target.value })
@@ -1057,8 +1067,15 @@ function TiersDuDossier({ ouvert, onBascule }: { ouvert: boolean; onBascule: () 
         </select>
       </label>
 
+      <LectureEnEchec
+        lectures={[clients, collectifs, categories, suggeres]}
+        ou={OU}
+        surface="comptabilite"
+      />
       {!dossier ? (
-        <EmptyState>{t("plan.tiers.noDossier")}</EmptyState>
+        clients.isError && !clients.data ? null : (
+          <EmptyState>{t("plan.tiers.noDossier")}</EmptyState>
+        )
       ) : (
         <>
           <div className="flex flex-wrap border border-border">
@@ -1192,9 +1209,12 @@ function TiersDuDossier({ ouvert, onBascule }: { ouvert: boolean; onBascule: () 
 
           {erreur ? <p className="text-[12px] text-signal-stop">{erreur}</p> : null}
 
-          {liste.isPending ? (
-            <p className="text-sm text-muted-foreground">{t("plan.loading")}</p>
-          ) : (liste.data ?? []).length === 0 ? (
+          <LectureEnEchec lectures={[liste]} ou={OU} surface="comptabilite" />
+          {!liste.data ? (
+            liste.isPending ? (
+              <p className="text-sm text-muted-foreground">{t("plan.loading")}</p>
+            ) : null
+          ) : liste.data.length === 0 ? (
             <EmptyState>{t("plan.tiers.empty")}</EmptyState>
           ) : (
             <InkTable
@@ -1209,7 +1229,7 @@ function TiersDuDossier({ ouvert, onBascule }: { ouvert: boolean; onBascule: () 
               ]}
               empile
             >
-              {(liste.data ?? []).map((x) => (
+              {liste.data.map((x) => (
                 <InkTableRow key={x.id}>
                   <InkCell numeric>{x.code}</InkCell>
                   <InkCell label={t("plan.tiers.raison")}>
@@ -1236,13 +1256,16 @@ function TiersDuDossier({ ouvert, onBascule }: { ouvert: boolean; onBascule: () 
                       <select
                         aria-label={t("plan.tiers.bareme")}
                         value={x.categorieDeBareme ?? ""}
-                        disabled={classer.isPending}
+                        disabled={classer.isPending || !categories.data}
                         onChange={(e) =>
                           classer.mutate({ id: x.id, categorie: e.target.value || null })
                         }
                         className={CHAMP}
                       >
-                        <option value="">{t("plan.tiers.bareme.nonClasse")}</option>
+                        {/* Sans les catégories, un fournisseur classé ne se dit pas « non classé ». */}
+                        <option value="">
+                          {categories.data ? t("plan.tiers.bareme.nonClasse") : "—"}
+                        </option>
                         {(categories.data ?? []).map((c) => (
                           <option key={c.code} value={c.code}>
                             {c.libelle}

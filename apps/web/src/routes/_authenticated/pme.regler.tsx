@@ -17,24 +17,25 @@ import { useState } from "react";
 
 import portraitMalica from "@/assets/malica.webp";
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { usePme } from "@/components/malica/pme-context";
 import { LivrablesRecus } from "@/components/malica/livrables-recus";
 import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n";
-import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { dernierRetourParPiece, LIBELLE_DU_GESTE } from "@/lib/retour-du-cabinet";
 import { statutDeLaPieceLue } from "@/lib/lecture";
 import { jourOuInstant } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 import { usePiecesLues } from "@/hooks/use-pieces-lues";
+import { useNomDeLaPiece } from "@/hooks/use-nom-de-la-piece";
 import { useDestinationDeLEnvoi } from "@/hooks/use-destination-de-l-envoi";
 import { useMonCabinet } from "@/hooks/use-mon-cabinet";
 import { useRevenir } from "@/hooks/use-revenir";
 
 export const Route = createFileRoute("/_authenticated/pme/regler")({
+  staticData: { titre: "pme.regler.barre" },
   head: () => ({
     meta: [
-      { title: "Ma comptabilité — Malica Office" },
       {
         name: "description",
         content: "Ce que votre comptable vous a retourné, ce qu'il vous a répondu, et pourquoi.",
@@ -151,6 +152,7 @@ function chaine(payload: Record<string, unknown>, cle: string): string | null {
  */
 function ARegler() {
   const { t, locale } = useI18n();
+  const nomDeLaPiece = useNomDeLaPiece();
   const pme = usePme();
   const navigate = useNavigate();
   const revenir = useRevenir();
@@ -205,6 +207,12 @@ function ARegler() {
   /** Ce que le cabinet a répondu sur une question de conseil. */
   const avis = (notifs.data ?? []).filter((n) => n.kind.startsWith("conseil."));
 
+  /** La nouvelle photo REMPLACE la pièce retournée, puis sa fiche s'ouvre. */
+  const reprendreLaPhoto = (pieceId: string | undefined) => {
+    const p = enAttente.find((x) => x.id === pieceId);
+    if (p) pme.reprendreLaPhoto({ id: p.id, vis: p.vis, ensuite: "fiche" });
+  };
+
   const libelleDuMotif = (id: string | undefined) =>
     (motifs.data ?? []).find((m) => m.id === id)?.label ?? t("pme.regler.motifInconnu");
   /**
@@ -215,15 +223,18 @@ function ARegler() {
   const gesteDuMotif = (id: string | undefined) =>
     (motifs.data ?? []).find((m) => m.id === id)?.geste ?? "reprendre_photo";
 
-  const emetteur = (pieceId: string | undefined) =>
-    // Une pièce en attente de règlement a forcément été lue : le repli
-    // « pas encore lue » y serait faux à tous les coups.
-    enAttente.find((p) => p.id === pieceId)?.emetteur ?? t("pme.list.sansEmetteur");
+  const nomDe = (pieceId: string | undefined) => {
+    const p = enAttente.find((x) => x.id === pieceId);
+    return p ? nomDeLaPiece(p) : t("pme.capture.pieceNonLue");
+  };
 
   const jour = (iso: string) => jourOuInstant(iso, locale, { day: "2-digit", month: "short" });
 
-  const panne = notifs.error ?? pieces.error ?? cabinet.error ?? null;
-  const chargement = notifs.isPending || pieces.isPending || cabinet.isPending;
+  /** Ce qu'il faut avoir lu pour dire ce que la comptabilité attend, ou qu'elle n'attend rien. */
+  const lectures = [notifs, pieces, cabinet, motifs];
+  const chargement = lectures.some((q) => q.isPending);
+  // Sans les motifs, les demandes se disent quand même : sans motif, et sans geste deviné.
+  const toutLu = [notifs, pieces, cabinet].every((q) => q.data !== undefined);
 
   return (
     /*
@@ -303,17 +314,13 @@ function ARegler() {
           <LivrablesRecus tenantId={pme.tenantId} />
         ) : (
           <>
-            {panne ? (
-              <div className="card" role="alert">
-                <p>{texteDeLErreur(panne, OU, t("common.error"))}</p>
-              </div>
-            ) : null}
+            <LectureEnEchec lectures={lectures} ou={OU} surface="societe" />
 
             {chargement ? (
               <p className="regle">
                 <span>{t("common.loading")}</span>
               </p>
-            ) : retours.length === 0 ? (
+            ) : !toutLu ? null : retours.length === 0 ? (
               /*
                * Rien n'est retourné, et c'est elle qui le dit — le ton est la
                * moitié de cet écran. Les deux phrases sont celles d'avant.
@@ -342,7 +349,7 @@ function ARegler() {
                 </div>
 
                 {retours.map(({ notif, charge }) => {
-                  const geste = gesteDuMotif(charge.motif_id);
+                  const geste = motifs.data ? gesteDuMotif(charge.motif_id) : null;
                   const photo = geste === "reprendre_photo";
                   const ouvrir = (pieceId: string) =>
                     void navigate({ to: "/pme/piece/$pieceId", params: { pieceId } });
@@ -359,10 +366,12 @@ function ARegler() {
                         {charge.piece_id ? (
                           <ApercuDePiece pieceId={charge.piece_id} className="vignette" />
                         ) : null}
-                        <b>{emetteur(charge.piece_id)}</b>
-                        <span>
-                          {t("pme.regler.motif")} {libelleDuMotif(charge.motif_id)}
-                        </span>
+                        <b>{nomDe(charge.piece_id)}</b>
+                        {geste ? (
+                          <span>
+                            {t("pme.regler.motif")} {libelleDuMotif(charge.motif_id)}
+                          </span>
+                        ) : null}
                       </div>
 
                       {/*
@@ -375,7 +384,7 @@ function ARegler() {
                         {charge.note ? `« ${charge.note} » ` : ""}
                         {t(photo ? "pme.regler.demande" : "pme.regler.demande.piece", {
                           cabinet: quiDuRetour(charge.piece_id),
-                          emetteur: emetteur(charge.piece_id),
+                          emetteur: nomDe(charge.piece_id),
                         })}
                       </p>
 
@@ -387,7 +396,7 @@ function ARegler() {
                          */}
                         {photo ? (
                           <>
-                            <button type="button" onClick={() => pme.ouvrirScanner()}>
+                            <button type="button" onClick={() => reprendreLaPhoto(charge.piece_id)}>
                               {t("pme.regler.reprendre")}
                             </button>
                             {/*
@@ -404,7 +413,7 @@ function ARegler() {
                         ) : charge.piece_id ? (
                           // Les autres gestes se font sur la pièce, où sa carte de retour les porte.
                           <button type="button" onClick={() => ouvrir(charge.piece_id!)}>
-                            {t(LIBELLE_DU_GESTE[geste])}
+                            {t(geste ? LIBELLE_DU_GESTE[geste] : "pme.regler.voir")}
                           </button>
                         ) : null}
                       </div>
@@ -418,7 +427,7 @@ function ARegler() {
             )}
 
             {/* ── ses avis ─────────────────────────────────────────────── */}
-            {avis.length > 0 ? (
+            {toutLu && avis.length > 0 ? (
               <>
                 <div className="sec">
                   <h2>{t(cabinet.data ? "pme.regler.sesAvis" : "relation.avisHistorique")}</h2>

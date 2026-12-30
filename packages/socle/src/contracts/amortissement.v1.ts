@@ -16,7 +16,11 @@ const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 /** Une dotation annuelle : base, taux appliqué, dotation, cumul, VNC de fin. */
 export const AmortissementLigne = z.object({
+  /** L'année où l'exercice se clôt. Deux exercices peuvent se clore la même année. */
   exercice: z.number().int(),
+  /** Les bornes de l'exercice ; `from` et `to` sont celles des mois amortis. */
+  debut: isoDate,
+  cloture: isoDate,
   from: isoDate,
   to: isoDate,
   months: z.number().int().min(0).max(12),
@@ -25,6 +29,17 @@ export const AmortissementLigne = z.object({
   dotation: decimalString,
   cumul: decimalString,
   vnc: decimalString,
+  /**
+   * Ce dont la dotation est faite : une part, ou deux quand une dépréciation change le plan en
+   * cours d'exercice. Chaque part se répartit sur ses propres mois.
+   */
+  parts: z.array(
+    z.object({
+      from: isoDate,
+      months: z.number().int().min(1).max(12),
+      dotation: decimalString,
+    }),
+  ),
 });
 export type AmortissementLigne = z.infer<typeof AmortissementLigne>;
 
@@ -38,6 +53,12 @@ export const AmortissementV1 = z.object({
   valeur_brute: decimalString,
   valeur_residuelle: decimalString,
   mise_en_service: isoDate,
+  /** La clôture de la fiche, « MM-JJ » : les lignes sont des exercices, pas des années civiles. */
+  cloture: z.string().regex(/^\d{2}-\d{2}$/),
+  /** Les clôtures des exercices déjà dotés : le découpage passé ne bouge plus. */
+  clotures_dotees: z.array(isoDate),
+  /** Bien de faible valeur : une seule dotation, entière quel que soit le jour de l'exercice. */
+  en_une_fois: z.boolean(),
   lignes: z.array(AmortissementLigne),
   totals: z.object({
     dotations: decimalString,

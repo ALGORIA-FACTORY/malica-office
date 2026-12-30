@@ -204,7 +204,7 @@ describe("une facture ne naît pas sans coordonnées complètes", { skip: !ADMIN
       const a = await porte<{ avoir_id: string }>(
         db,
         s.operateur,
-        "select plateforme.avoir_emettre($1, $2, null) as r",
+        "select plateforme.avoir_emettre($1, $2, null, true, 'geste') as r",
         [facture.id, "Erreur de facturation : la période n'a pas été servie"],
       );
       assert.ok(a.avoir_id, "l'avoir est émis");

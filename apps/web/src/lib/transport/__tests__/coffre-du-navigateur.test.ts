@@ -1,0 +1,28 @@
+// @vitest-environment jsdom
+/** Le coffre du navigateur : aucun jeton dans le stockage de la page, une marque de déconnexion oui. */
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { coffreDuNavigateur } from "../jetons";
+
+describe("le coffre du navigateur", () => {
+  beforeEach(() => window.localStorage.clear());
+
+  it("ne confie aucun jeton au stockage de la page", async () => {
+    const coffre = coffreDuNavigateur();
+    await coffre.ecrire("jeton-long");
+    await coffre.ecrireProchain("jeton-prochain");
+    expect(JSON.stringify({ ...window.localStorage })).not.toContain("jeton");
+  });
+
+  it("retient au rechargement qu'une session attend d'être fermée, puis l'oublie", async () => {
+    await coffreDuNavigateur().ecrireFermetures(["cookie"]);
+    expect(await coffreDuNavigateur().lireFermetures()).toEqual(["cookie"]);
+    await coffreDuNavigateur().ecrireFermetures([]);
+    expect(window.localStorage).toHaveLength(0);
+  });
+
+  it("une marque illisible ne bloque personne", async () => {
+    window.localStorage.setItem("malica.sessions-a-fermer", "{coupé");
+    expect(await coffreDuNavigateur().lireFermetures()).toEqual([]);
+  });
+});

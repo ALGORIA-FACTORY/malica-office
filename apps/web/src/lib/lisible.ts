@@ -46,6 +46,17 @@ export function isoleEnLtr(fragment: string): string {
   return fragment === "" ? "" : `\u2066${fragment}\u2069`;
 }
 
+/**
+ * Une échéance et sa période (« TVA · 2026-11 »). La période reste écrite de gauche à droite :
+ * après un mot arabe, elle se lirait « 11-2026 ».
+ *
+ * Une DATE mise en forme par `Intl` suit la règle inverse : en arabe elle porte elle-même les
+ * marques de son sens, et se pose sans `dir="ltr"` (« 31/12 » y deviendrait « 3112/ »).
+ */
+export function echeanceEtPeriode(libelle: string, periode: string | null | undefined): string {
+  return periode ? `${libelle} · ${isoleEnLtr(periode)}` : libelle;
+}
+
 /** Le montant sans son signe : au relevé, la colonne dit déjà le sens. */
 export function sansSigne(valeur: string): string {
   const propre = valeur.trim();
@@ -208,6 +219,13 @@ export function jourLocal(instant: Date): string {
 /** Le jour et le mois, en chiffres (« 13/10 ») — d'une date du Socle ou d'un instant. */
 export function jourEtMois(iso: string, locale: string): string {
   return jourOuInstant(iso, locale);
+}
+
+/** Un jour dans une liste : « 13/10 » cette année, « 13/10/2025 » les autres. */
+export function jourCourt(iso: string, locale: string, maintenant = new Date()): string {
+  return iso.startsWith(String(maintenant.getFullYear()))
+    ? jourEtMois(iso, locale)
+    : dateEnChiffres(iso, locale);
 }
 
 /**

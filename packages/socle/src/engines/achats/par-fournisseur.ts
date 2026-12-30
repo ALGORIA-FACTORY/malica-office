@@ -9,7 +9,8 @@
  * Seulement ce qui se compte honnêtement : les factures d'ACHAT dont le total
  * a été relevé (R2), dans la devise du dossier. Tout le reste est DIT, jamais
  * deviné : les achats sans total lisible, ceux d'une autre devise (aucun cours
- * n'est appliqué ici), ceux dont l'émetteur n'a pas été lu. Un classement qui
+ * n'est appliqué ici), ceux dont l'émetteur n'a pas été lu, et ce qui n'est pas
+ * une facture de plus (`horsDesSommes` : avoir, double, reçu joint). Un classement qui
  * tairait ces pièces donnerait un total plausible et faux.
  *
  * ============================================================ LES NOMS
@@ -24,8 +25,13 @@
  */
 import { comparable } from "../../mot-comparable.ts";
 import { sommeDecimale } from "../../somme-decimale.ts";
+import {
+  horsDesSommes,
+  type HorsDesSommes,
+  type MarquesDUnePiece,
+} from "../pieces/hors-des-sommes.ts";
 
-export interface PieceLuePourLesAchats {
+export interface PieceLuePourLesAchats extends MarquesDUnePiece {
   emetteur: string | null;
   /** Le sens du document : seules les pièces du sens demandé entrent, les achats par défaut. */
   kind: string | null;
@@ -53,7 +59,7 @@ export interface AchatsParFournisseur {
   /** Les pièces entrées dans les sommes. */
   pieces: number;
   /** Les achats écartés, et pourquoi. */
-  ecartees: { sansTotal: number; autreDevise: number; sansEmetteur: number };
+  ecartees: HorsDesSommes & { sansTotal: number; autreDevise: number; sansEmetteur: number };
 }
 
 const SENS_ACHAT = "facture_achat";
@@ -85,7 +91,14 @@ export function achatsParFournisseur(
   /** Les ventes se classent par la même règle, `emetteur` portant alors le nom du client. */
   sens: "facture_achat" | "facture_vente" = SENS_ACHAT,
 ): AchatsParFournisseur {
-  const ecartees = { sansTotal: 0, autreDevise: 0, sansEmetteur: 0 };
+  const ecartees = {
+    accompagnantes: 0,
+    avoirs: 0,
+    doublons: 0,
+    sansTotal: 0,
+    autreDevise: 0,
+    sansEmetteur: 0,
+  };
   const groupes = new Map<
     string,
     { ecritures: Map<string, number>; totaux: string[]; refs: string[] }
@@ -94,6 +107,11 @@ export function achatsParFournisseur(
 
   for (const p of pieces) {
     if (p.kind !== sens) continue;
+    const hors = horsDesSommes(p);
+    if (hors) {
+      ecartees[hors] += 1;
+      continue;
+    }
     if (!p.total || !lisible(p.total)) {
       ecartees.sansTotal += 1;
       continue;

@@ -18,7 +18,7 @@ import { useMalicaPanel } from "@/components/malica/cabinet-context";
 import { EnteteDesLivres } from "@/components/malica/entete-des-livres";
 import { FenetreDUneLigne, type ContexteDuReleve } from "@/components/malica/fenetre-d-une-ligne";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
-import { nomDeLaFacture } from "@/components/malica/reglements-de-la-ligne";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { MalicaNote } from "@/components/malica/office-ui";
 import { RelevesLusDuDossier } from "@/components/malica/releves-lus-du-dossier";
 import {
@@ -33,20 +33,28 @@ import { monthBounds } from "@/hooks/use-tva";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { jourEtMois, montant, sansSigne } from "@/lib/lisible";
-import { joursAvecTolerance, pairesProposees } from "@/lib/paires-proposees";
+import { ecrituresALaMain, pairesProposees } from "@/lib/paires-proposees";
+import { ceQueLaLigneRegle } from "@/lib/reglements-de-la-ligne";
 import { choixParCode, lignesARapprocher, type LigneARapprocher } from "@/lib/releve-a-rapprocher";
 import { lignesReglees, validerLaReponse } from "@/lib/valider-une-ligne";
 import { office } from "@/verticals/malica-office/composition";
 import { sensDeLaLigne } from "@malica/socle/engines/banque/ecriture-de-ligne";
+import { facturesDuCompte } from "@malica/socle/engines/banque/reglement-de-ligne";
+import { operationsDejaAuCompte } from "@malica/socle/engines/banque/operations-du-releve";
+import {
+  lireLeReleveColle,
+  type LigneCollee,
+  type LigneRefusee,
+} from "@malica/socle/engines/banque/releve-colle";
 import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
 import type { BankBookLine } from "@malica/socle/ports/repositories";
 
 import "@/styles-rapprochement.css";
 
 export const Route = createFileRoute("/_authenticated/cabinet/rapprochement")({
+  staticData: { titre: "cab.nav.banque" },
   head: () => ({
     meta: [
-      { title: "Rapprochement bancaire — Malica Office" },
       {
         name: "description",
         content:
@@ -73,62 +81,12 @@ export const Route = createFileRoute("/_authenticated/cabinet/rapprochement")({
   component: CabinetRapprochement,
 });
 
-/** Clé d'idempotence d'une ligne de relevé : zéro doublon à l'import. */
-function importKey(
-  compteId: string,
-  at: string,
-  label: string,
-  montant: string,
-  reference: string | null,
-) {
-  return [
-    compteId,
-    at,
-    label.trim().toUpperCase(),
-    montant,
-    (reference ?? "").trim().toUpperCase(),
-  ].join("|");
-}
-
-function parseCsv(
-  compteId: string,
-  raw: string,
-): Array<{
-  at: string;
-  label: string;
-  montant: string;
-  reference: string | null;
-  idempotencyKey: string;
-}> {
-  const out: Array<{
-    at: string;
-    label: string;
-    montant: string;
-    reference: string | null;
-    idempotencyKey: string;
-  }> = [];
-  for (const line of raw.split(/\r?\n/)) {
-    const row = line.trim();
-    if (!row) continue;
-    const cols = row.split(/[;\t]/).map((c) => c.trim());
-    if (cols.length < 3) continue;
-    const at = cols[0] ?? "";
-    const label = cols[1] ?? "";
-    const reference = cols[3] ?? "";
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(at)) continue;
-    // Le montant reste une chaîne : aucun calcul monétaire hors du Socle.
-    const amount = (cols[2] ?? "").replace(/\s/g, "").replace(",", ".");
-    if (!/^-?\d+(\.\d+)?$/.test(amount)) continue;
-    const ref = reference.length > 0 ? reference : null;
-    out.push({
-      at,
-      label,
-      montant: amount,
-      reference: ref,
-      idempotencyKey: importKey(compteId, at, label, amount, ref),
-    });
-  }
-  return out;
+/** Ce qu'un import a fait : comptes, lignes rendues à la personne, lignes déjà là autrement. */
+interface BilanDeLImport {
+  added: number;
+  skipped: number;
+  refusees: readonly LigneRefusee[];
+  autrement: readonly LigneCollee[];
 }
 
 /** Le libellé d'une écriture : un lien vers sa pièce, quand elle en a une. */
@@ -149,6 +107,108 @@ function EcritureRef({ book }: { book: BankBookLine }) {
   );
 }
 
+/** Ce que l'import a fait, et ce qui revient à la personne. */
+function Bilan({ bilan }: { bilan: BilanDeLImport }) {
+  const { t } = useI18n();
+  const { added, skipped, refusees, autrement } = bilan;
+  return (
+    <>
+      {added + skipped > 0 ? (
+        <p role="status" className="cb-fen-note num">
+          {t("cab.banque.imported", { added, skipped })}
+        </p>
+      ) : null}
+      {autrement.length > 0 ? (
+        <div role="status" className="cb-fen-note">
+          <p>{t("cab.banque.import.autrement")}</p>
+          <ul>
+            {autrement.map((l, i) => (
+              <li key={i} dir="auto">
+                {[l.at, l.label, l.montant].join(" · ")}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {refusees.length > 0 ? (
+        <div role="alert" className="cb-fen-alerte">
+          <p>{t("cab.banque.import.refusees", { count: refusees.length })}</p>
+          <ul>
+            {refusees.map((l, i) => (
+              <li key={i}>
+                <bdi>{l.texte}</bdi> : {t(`cab.banque.import.refus.${l.motif}`)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+/** Le compte comptable du compte bancaire ouvert, et de quoi le corriger. */
+function CompteComptable({
+  code,
+  saisie,
+  onSaisie,
+  enCours,
+  onCorriger,
+}: {
+  code: string;
+  /** `null` : le numéro se lit, il ne se corrige pas. */
+  saisie: string | null;
+  onSaisie: (code: string | null) => void;
+  enCours: boolean;
+  onCorriger: () => void;
+}) {
+  const { t } = useI18n();
+  const bouton = (texte: string, onClick: () => void, inactif = false) => (
+    <button
+      type="button"
+      className="cb-bouton"
+      data-petit=""
+      disabled={enCours || inactif}
+      onClick={onClick}
+    >
+      {texte}
+    </button>
+  );
+  if (saisie === null)
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="cb-fen-note">
+          {t("cab.banque.newaccount.code")} <bdi className="num">{code}</bdi>
+        </span>
+        {bouton(t("cab.banque.compte.corriger"), () => onSaisie(code))}
+      </div>
+    );
+  return (
+    <div className="flex flex-col gap-2">
+      <label className="cb-champ-bloc">
+        {t("cab.banque.newaccount.code")}
+        <input
+          type="text"
+          inputMode="numeric"
+          autoComplete="off"
+          className="num"
+          value={saisie}
+          onChange={(e) => onSaisie(e.target.value)}
+        />
+      </label>
+      <div className="flex justify-end gap-2">
+        {bouton(t("common.cancel"), () => onSaisie(null))}
+        {bouton(
+          t("cab.banque.compte.corriger"),
+          onCorriger,
+          !saisie.trim() || saisie.trim() === code,
+        )}
+      </div>
+    </div>
+  );
+}
+
+const OU = "routes/_authenticated/cabinet.rapprochement";
+
 /** La valeur du choix « ouvrir un compte », dans la liste des comptes de l'import. */
 const NOUVEAU = "__nouveau";
 
@@ -165,19 +225,20 @@ function CabinetRapprochement() {
   const [volet, setVolet] = useState<"import" | "valider" | { ligneId: string } | null>(
     demande.ligne ? { ligneId: demande.ligne } : null,
   );
-  const [importInfo, setImportInfo] = useState<string | null>(null);
+  const [importInfo, setImportInfo] = useState<BilanDeLImport | null>(null);
   /** D'où vient le relevé à importer : un relevé que Malica a lu, ou le fichier de la banque. */
   const [source, setSource] = useState<"lus" | "fichier">("lus");
   const [error, setError] = useState<string | null>(null);
   /** Les lignes que le dernier geste a changées : elles s'éclairent un instant. */
   const [neuves, setNeuves] = useState<readonly string[]>([]);
 
-  const enClair = (e: unknown) =>
-    texteDeLErreur(e, "routes/_authenticated/cabinet.rapprochement", t("common.error"));
+  const enClair = (e: unknown) => texteDeLErreur(e, OU, t("common.error"));
 
   // Le dossier est celui de l'en-tête des livres : le même d'un onglet à l'autre.
   const { clients: rows, chargement: clientsEnCours, dossier } = useDossierDesLivres();
   const client = rows.find((c) => c.tenantId === dossier?.id) ?? null;
+  // Mandat terminé : l'archive se relit, rien ne s'y ajoute (la base refuse aussi).
+  const lectureSeule = client !== null && client.engagementStatus !== "actif";
 
   const pack = useQuery({
     queryKey: ["pack", client?.jurisdiction],
@@ -197,6 +258,10 @@ function CabinetRapprochement() {
   // Le journal et l'audit nomment aussi les délettrages d'avant le
   // 5 novembre 2026, faits avec un motif de retour : leurs libellés restent
   // lisibles, même si ces motifs ne se proposent plus (revue de #254).
+  const motifsPourIgnorer = useQuery({
+    queryKey: ["motifs", locale, "ligne_ignoree"],
+    queryFn: () => office().supervision.motifs(locale, "ligne_ignoree"),
+  });
   const motifsDeRetour = useQuery({
     queryKey: ["motifs", locale, "retour"],
     queryFn: () => office().supervision.motifs(locale, "retour"),
@@ -251,6 +316,19 @@ function CabinetRapprochement() {
     onError: (e: unknown) => setError(enClair(e)),
   });
 
+  /** Le compte comptable qu'on corrige, tant que rien n'a été passé depuis ce compte bancaire. */
+  const [codeCorrige, setCodeCorrige] = useState<string | null>(null);
+  const corrigerLeCompte = useMutation({
+    mutationFn: () =>
+      office().banque.corrigerLeCompte({ compteId: compte!.id, accountCode: codeCorrige!.trim() }),
+    onSuccess: async () => {
+      setError(null);
+      setCodeCorrige(null);
+      await qc.invalidateQueries({ queryKey: ["banque-comptes", client?.tenantId] });
+    },
+    onError: (e: unknown) => setError(enClair(e)),
+  });
+
   const compteValide = nouveauLabel.trim().length > 0 && nouveauCode.trim().length > 0;
 
   const lignes = useQuery({
@@ -262,7 +340,7 @@ function CabinetRapprochement() {
   // Sans choix, l'écran s'ouvre sur le plus ancien mois qui a des lignes de
   // relevé ouvertes : il s'ouvrait sur le mois du cabinet, vide, alors que
   // trois lignes d'octobre attendaient (recette du 5 novembre 2026). Rien
-  // d'ouvert : le mois du cabinet, comme avant.
+  // d'ouvert : le dernier mois du relevé, terminé, plutôt qu'un mois du cabinet sans aucune ligne.
   const premierMoisOuvert = useMemo(
     () =>
       (lignes.data ?? [])
@@ -271,24 +349,43 @@ function CabinetRapprochement() {
         .sort()[0] ?? null,
     [lignes.data],
   );
+  const dernierMoisDuReleve = useMemo(
+    () =>
+      (lignes.data ?? [])
+        .map((l) => l.at.slice(0, 7))
+        .sort()
+        .at(-1) ?? null,
+    [lignes.data],
+  );
+  /** Des lignes, et plus une seule ouverte, tous mois confondus. */
+  const toutEstTraite = dernierMoisDuReleve !== null && premierMoisOuvert === null;
   const moisDeLaLigneDemandee =
     (lignes.data ?? []).find((l) => l.id === demande.ligne)?.at.slice(0, 7) ?? null;
-  const period = periodeChoisie ?? moisDeLaLigneDemandee ?? premierMoisOuvert ?? moisDuCabinet;
+  // Le mois ouvert le reste tant qu'il a des lignes : la dernière validée ne l'emporte pas.
+  const [moisTenu, setMoisTenu] = useState<{ compteId: string; mois: string } | null>(null);
+  const aDesLignes = (mois: string) => (lignes.data ?? []).some((l) => l.at.startsWith(mois));
+  const tenu = moisTenu && moisTenu.compteId === compte?.id ? moisTenu.mois : null;
+  const period =
+    periodeChoisie ??
+    (tenu && aDesLignes(tenu) ? tenu : null) ??
+    moisDeLaLigneDemandee ??
+    premierMoisOuvert ??
+    dernierMoisDuReleve ??
+    moisDuCabinet;
+  if (compte && period !== tenu && aDesLignes(period))
+    setMoisTenu({ compteId: compte.id, mois: period });
   const bornes = monthBounds(period);
-  // Une écriture du 30 peut attendre une ligne du 2 : le livre se lit à la tolérance du pack près.
-  const { from, to } = joursAvecTolerance(
-    bornes.from,
-    bornes.to,
-    params.data?.rapprochementToleranceJours ?? 0,
-  );
+  // Toutes les écritures sans ligne de relevé, quelle que soit leur date : un loyer inscrit il y a un
+  // mois doit se voir avant d'être inscrit une seconde fois.
   const bookLines = useQuery({
-    queryKey: ["banque-book", client?.tenantId, compte?.accountCode, from, to],
+    queryKey: ["banque-book", client?.tenantId, compte?.accountCode],
     queryFn: () =>
       office().banque.bookLines({
         tenantId: client!.tenantId,
         accountCode: compte!.accountCode,
-        from,
-        to,
+        from: null,
+        to: null,
+        aLettrer: true,
       }),
     enabled: !!client && !!compte,
   });
@@ -363,7 +460,7 @@ function CabinetRapprochement() {
       const refus: unknown[] = [];
       for (const vue of vues) {
         try {
-          await validerLaReponse(vue, pack.data?.id ?? null);
+          await validerLaReponse(vue);
           faites.push(...lignesReglees(vue));
         } catch (e) {
           refus.push(e);
@@ -384,29 +481,31 @@ function CabinetRapprochement() {
   });
 
   const importer = useMutation({
-    mutationFn: async () => {
-      if (!client || !compte) return { added: 0, skipped: 0 };
-      const parsed = parseCsv(compte.id, csv);
-      // Dédoublonnage local puis clé d'idempotence en base : deux murs, zéro doublon.
-      const seen = new Set<string>();
-      const unique = parsed.filter((l) => {
-        if (seen.has(l.idempotencyKey)) return false;
-        seen.add(l.idempotencyKey);
-        return true;
-      });
+    mutationFn: async (): Promise<BilanDeLImport> => {
+      const { lignes: lues, refusees } = lireLeReleveColle(csv, decimales!);
+      if (!client || !compte || lues.length === 0)
+        return { added: 0, skipped: 0, refusees, autrement: [] };
+      // Le serveur écarte ce qui est déjà au compte ; ce qui y est sous un autre libellé se dit.
+      const deja = operationsDejaAuCompte(lues, lignes.data ?? []);
       const added = await office().banque.importLines({
         tenantId: client.tenantId,
         compteId: compte.id,
         batchId: crypto.randomUUID(),
-        lines: unique,
+        lines: lues,
       });
-      return { added, skipped: parsed.length - added };
+      return {
+        added,
+        skipped: lues.length - added,
+        refusees,
+        autrement: lues.filter((l, i) => deja[i] && deja[i].label !== l.label),
+      };
     },
     onSuccess: (r) => {
       setError(null);
-      setCsv("");
-      setImportInfo(t("cab.banque.imported", { added: r.added, skipped: r.skipped }));
-      refresh();
+      // Une ligne qui n'a pas été lue reste à l'écran, telle que la personne l'a collée.
+      setCsv(r.refusees.map((l) => l.texte).join("\n"));
+      setImportInfo(r);
+      if (r.added > 0) refresh();
     },
     onError: (e: unknown) => setError(enClair(e)),
   });
@@ -425,7 +524,9 @@ function CabinetRapprochement() {
     [lignes.data],
   );
   const motifParId = new Map(
-    [...(motifsDeRetour.data ?? []), ...(motifs.data ?? [])].map((m) => [m.id, m]),
+    [...(motifsDeRetour.data ?? []), ...(motifsPourIgnorer.data ?? []), ...(motifs.data ?? [])].map(
+      (m) => [m.id, m],
+    ),
   );
   const motifsDesLignes = useMemo(
     () => choixParCode(familles.data ?? [], "motif"),
@@ -447,7 +548,8 @@ function CabinetRapprochement() {
       pack.isPending ||
       (!!pack.data && params.isPending));
   // Une lecture tombée laisserait croire que Malica n'a rien trouvé : on le dit.
-  const lectureTombee = [
+  const lectures = [
+    comptes,
     lignes,
     bookLines,
     propositions,
@@ -455,7 +557,22 @@ function CabinetRapprochement() {
     familles,
     etat,
     inscrites,
-  ].find((q) => q.error)?.error;
+    pack,
+    params,
+  ];
+  /**
+   * Malica ne propose que ce qu'elle a pu comparer à tout : sans le journal, les factures ou les
+   * réglages, une opération déjà inscrite passerait pour nouvelle.
+   */
+  const toutEstLu = [
+    lignes,
+    bookLines,
+    propositions,
+    facturesOuvertes,
+    familles,
+    pack,
+    params,
+  ].every((q) => q.isSuccess);
 
   /* ---- le relevé de la période, du plus récent au plus ancien, comme la maquette */
   const releve = useMemo(
@@ -469,20 +586,42 @@ function CabinetRapprochement() {
   const moisDuReleve = [
     ...new Set([period, moisDuCabinet, ...lignesRows.map((l) => l.at.slice(0, 7))]),
   ].sort((x, y) => (x < y ? 1 : x > y ? -1 : 0));
+  const factures = useMemo(
+    () => facturesDuCompte(facturesOuvertes.data ?? [], devise, client?.currency ?? devise),
+    [facturesOuvertes.data, devise, client?.currency],
+  );
   const vues = useMemo(
     () =>
       lignesARapprocher({
         lignes: releve,
-        paires: result?.paires ?? [],
-        factures: facturesOuvertes.data ?? [],
-        propositions: propositions.data ?? [],
+        paires: toutEstLu ? (result?.paires ?? []) : [],
+        ambigues: toutEstLu ? (result?.ambigues ?? []) : [],
+        auJournal:
+          toutEstLu && params.data
+            ? ecrituresALaMain(releve, bookLines.data ?? [], devise, params.data)
+            : new Map(),
+        factures,
+        propositions: toutEstLu ? (propositions.data ?? []) : [],
         motifs: motifsDesLignes,
         devise,
         decimales: decimales ?? 0,
       }),
-    [releve, result, facturesOuvertes.data, propositions.data, motifsDesLignes, devise, decimales],
+    [
+      releve,
+      toutEstLu,
+      result,
+      bookLines.data,
+      params.data,
+      factures,
+      propositions.data,
+      motifsDesLignes,
+      devise,
+      decimales,
+    ],
   );
-  const du = (groupe: LigneARapprocher["groupe"]) => vues.filter((v) => v.groupe === groupe);
+  /** Ce qui est ignoré se compte à part de ce qui est rapproché. */
+  const du = (groupe: LigneARapprocher["groupe"] | "ignoree") =>
+    vues.filter((v) => (v.ligne.status === "ignoree" ? "ignoree" : v.groupe) === groupe);
   const trouvees = du("trouvee");
   const aValider = trouvees.filter((v) => v.porteuse === null);
   const ouvertes = releve.filter((l) => l.status === "ouverte");
@@ -497,7 +636,11 @@ function CabinetRapprochement() {
         );
   /** Les écritures du mois que le relevé n'explique pas. */
   const sansLigne = bookRows.filter(
-    (b) => !b.lettree && b.at.startsWith(period) && !result?.paires.some((p) => p.book_id === b.id),
+    (b) =>
+      toutEstLu &&
+      !b.lettree &&
+      b.at.startsWith(period) &&
+      !result?.paires.some((p) => p.book_id === b.id),
   );
   const inscriteDe = new Map(
     (inscrites.data ?? []).filter((e) => e.vivante).map((e) => [e.ligneId, e]),
@@ -519,7 +662,7 @@ function CabinetRapprochement() {
           familles: familles.data ?? [],
           motifs: motifsDesLignes,
           operations,
-          factures: facturesOuvertes.data ?? [],
+          factures,
           lignes: lignesParId,
           ecritures: bookById,
         }
@@ -540,6 +683,9 @@ function CabinetRapprochement() {
     setVolet(null);
     setError(null);
   };
+  /** Une ligne qui attend une réponse ne s'ouvre que lorsque tout est lu ; une ligne finie se relit. */
+  const sOuvre = ({ groupe }: LigneARapprocher) =>
+    (toutEstLu && !lectureSeule) || groupe === "terminee";
   /** La TVA d'une commission s'ouvre sur la commission : les deux se valident ensemble. */
   const ouvrir = ({ ligne, porteuse }: LigneARapprocher) => {
     setError(null);
@@ -548,14 +694,16 @@ function CabinetRapprochement() {
 
   /** Ce que Malica dit d'une ligne, en quelques mots ; le libellé de la banque se lit dessous. */
   const ditDe = (vue: LigneARapprocher): string => {
-    const { ligne, reponse, porteuse } = vue;
+    const { ligne, reponse, doute, porteuse } = vue;
     if (porteuse) return t("cab.banque.tva_de");
+    if (doute === "ecart" && reponse?.type === "livre")
+      return t("cab.banque.pourquoi.ecart", {
+        montant: montant(sansSigne(reponse.paire.ecart_montant), locale),
+      });
+    if (doute === "ambigue" || doute === "au_journal") return t(`cab.banque.pourquoi.${doute}`);
     if (reponse?.type === "livre")
       return t("cab.banque.deja", { libelle: bookById.get(reponse.paire.book_id)?.label ?? "" });
-    if (reponse?.type === "facture")
-      return t("cab.banque.reglement.propose", {
-        facture: nomDeLaFacture(reponse.facture, locale),
-      });
+    if (reponse?.type === "facture") return ceQueLaLigneRegle(reponse.facture, locale, t);
     const code =
       reponse?.type === "ecriture"
         ? reponse.ecriture.nature?.code
@@ -573,7 +721,7 @@ function CabinetRapprochement() {
           {t(`cab.banque.status.${vue.ligne.status}`)}
         </EtatDuLivre>
       );
-    if (vue.porteuse) return null;
+    if (vue.porteuse || lectureSeule) return null;
     const question = vue.groupe === "question";
     const nom = t(question ? "cab.banque.repondre" : "cab.banque.valider");
     return (
@@ -582,13 +730,13 @@ function CabinetRapprochement() {
         className="cb-bouton"
         data-petit=""
         aria-label={`${nom} : ${vue.ligne.label}`}
-        disabled={faire.isPending || (vue.reponse?.type === "livre" && !pack.data)}
+        disabled={faire.isPending || !toutEstLu}
         onClick={() =>
           question
             ? ouvrir(vue)
             : faire.mutate({
                 ligneIds: lignesReglees(vue),
-                geste: () => validerLaReponse(vue, pack.data?.id ?? null),
+                geste: () => validerLaReponse(vue),
               })
         }
       >
@@ -612,18 +760,19 @@ function CabinetRapprochement() {
         ["trouvee", "cab.banque.groupe.trouvees"],
         ["question", "cab.banque.groupe.questions"],
         ["terminee", "cab.banque.groupe.terminees"],
+        ["ignoree", "cab.banque.groupe.ignorees"],
       ] as const
     ).map(([groupe, titre]): GroupeDuLivre => ({
       cle: groupe,
       titre: t(titre),
-      ...(groupe === "trouvee"
+      ...(groupe === "trouvee" && !lectureSeule
         ? {
             geste: (
               <button
                 type="button"
                 className="cb-bouton"
                 data-plein=""
-                disabled={!pack.data}
+                disabled={!toutEstLu}
                 onClick={() => {
                   setError(null);
                   setVolet("valider");
@@ -638,7 +787,7 @@ function CabinetRapprochement() {
         const dit = ditDe(vue);
         return {
           cle: vue.ligne.id,
-          onOuvrir: () => ouvrir(vue),
+          ...(sOuvre(vue) ? { onOuvrir: () => ouvrir(vue) } : {}),
           neuve: neuves.includes(vue.ligne.id),
           cellules: [
             jour(vue.ligne.at),
@@ -676,19 +825,34 @@ function CabinetRapprochement() {
       <EnteteDesLivres
         comptes={{ "/cabinet/rapprochement": ouvertes.length }}
         gestes={
-          <button
-            type="button"
-            className="cb-bouton"
-            data-plein=""
-            disabled={!client}
-            onClick={() => {
-              setSource("lus");
-              setVolet("import");
-            }}
-          >
-            <Plus className="h-4 w-4" aria-hidden />
-            {t("cab.banque.import")}
-          </button>
+          <>
+            {compte ? (
+              <Link
+                to="/cabinet/etat-de-rapprochement"
+                search={{ compte: compte.id }}
+                className="cb-bouton"
+              >
+                {t("cab.etat.titre")}
+              </Link>
+            ) : null}
+            {lectureSeule ? (
+              <span className="cb-surtitre">{t("cab.archive.badge")}</span>
+            ) : (
+              <button
+                type="button"
+                className="cb-bouton"
+                data-plein=""
+                disabled={!client}
+                onClick={() => {
+                  setSource("lus");
+                  setVolet("import");
+                }}
+              >
+                <Plus className="h-4 w-4" aria-hidden />
+                {t("cab.banque.import")}
+              </button>
+            )}
+          </>
         }
       />
 
@@ -719,18 +883,18 @@ function CabinetRapprochement() {
               ) : (
                 t("cab.banque.lines")
               ),
-            valeur: compte ? releve.length : "—",
+            valeur: compte && lignes.isSuccess ? releve.length : "—",
           },
           {
             cle: "rapprochees",
             intitule: t("cab.banque.kpi.rapprochees"),
-            valeur: compte ? rapprochees : "—",
+            valeur: compte && lignes.isSuccess ? rapprochees : "—",
             ton: rapprochees > 0 ? "ok" : undefined,
           },
           {
             cle: "atraiter",
             intitule: t("cab.banque.a_traiter"),
-            valeur: compte ? ouvertes.length : "—",
+            valeur: compte && lignes.isSuccess ? ouvertes.length : "—",
             ton: ouvertes.length > 0 ? "am" : undefined,
           },
           {
@@ -748,15 +912,16 @@ function CabinetRapprochement() {
                 </select>
               </label>
             ),
-            valeur: compte && reste !== null ? montant(reste, locale) : "—",
+            valeur: compte && lignes.isSuccess && reste !== null ? montant(reste, locale) : "—",
             ton: compte && reste !== null && !estNul(reste, decimales) ? "am" : undefined,
           },
         ]}
       />
 
-      {lectureTombee ? (
-        <p role="alert" className="cb-fen-alerte">
-          {enClair(lectureTombee)}
+      <LectureEnEchec lectures={lectures} ou={OU} />
+      {toutEstTraite ? (
+        <p role="status" className="cb-note" data-ton="ok">
+          {t("cab.banque.toutTraite")}
         </p>
       ) : null}
       {error && volet === null ? erreurVisible : null}
@@ -767,7 +932,7 @@ function CabinetRapprochement() {
         </p>
       ) : !client ? (
         <p className="cb-vide">{t("cab.clients.empty")}</p>
-      ) : !compte ? (
+      ) : comptes.isError || (lignes.isError && groupes.length === 0) ? null : !compte ? (
         <p className="cb-vide">{t("cab.banque.noaccount")}</p>
       ) : groupes.length === 0 ? (
         <p className="cb-vide">{t("cab.banque.nolines")}</p>
@@ -786,7 +951,7 @@ function CabinetRapprochement() {
       )}
 
       {/* ---- importer un relevé : le compte, puis le fichier */}
-      {volet === "import" && client ? (
+      {volet === "import" && client && !lectureSeule ? (
         <FenetreDuGeste
           large
           titre={t("cab.banque.import")}
@@ -806,16 +971,21 @@ function CabinetRapprochement() {
               </button>
             ))}
           </div>
-          {source === "lus" ? (
+          {comptes.isError ? (
+            <LectureEnEchec lectures={[comptes]} ou={OU} />
+          ) : source === "lus" ? (
             <RelevesLusDuDossier
               tenantId={client.tenantId}
+              devise={client.currency}
               comptes={compteRows.filter((c) => c.active)}
               onImporte={refresh}
               onFichier={() => setSource("fichier")}
             />
           ) : (
             <div className="flex flex-col gap-4">
-              <p className="cb-fen-note">{t("cab.banque.csvhint")}</p>
+              <p className="cb-fen-note">
+                {t("cab.banque.csvhint")}. {t("cab.banque.csvhint.format")}
+              </p>
               <label className={champ}>
                 {t("cab.banque.account")}
                 <select
@@ -823,6 +993,7 @@ function CabinetRapprochement() {
                   onChange={(e) => {
                     if (e.target.value === NOUVEAU) return setOuvrirCompte(true);
                     setOuvrirCompte(false);
+                    setCodeCorrige(null);
                     setCompteId(e.target.value);
                   }}
                 >
@@ -884,6 +1055,13 @@ function CabinetRapprochement() {
                 </>
               ) : (
                 <>
+                  <CompteComptable
+                    code={compte?.accountCode ?? ""}
+                    saisie={codeCorrige}
+                    onSaisie={setCodeCorrige}
+                    enCours={corrigerLeCompte.isPending}
+                    onCorriger={() => corrigerLeCompte.mutate()}
+                  />
                   <label className={champ}>
                     {t("cab.banque.lines")}
                     <textarea
@@ -894,13 +1072,18 @@ function CabinetRapprochement() {
                       className="num"
                     />
                   </label>
-                  {importInfo ? <p className="cb-fen-note num">{importInfo}</p> : null}
+                  {importInfo ? <Bilan bilan={importInfo} /> : null}
                   <div className="flex justify-end">
                     <button
                       type="button"
                       className="cb-bouton"
                       data-plein=""
-                      disabled={importer.isPending || csv.trim().length === 0}
+                      disabled={
+                        importer.isPending ||
+                        csv.trim().length === 0 ||
+                        decimales === undefined ||
+                        !lignes.isSuccess
+                      }
                       onClick={() => importer.mutate()}
                     >
                       {t("cab.banque.importrun")}
@@ -915,7 +1098,7 @@ function CabinetRapprochement() {
       ) : null}
 
       {/* ---- valider d'un geste tout ce que Malica a trouvé */}
-      {volet === "valider" && compte ? (
+      {volet === "valider" && compte && !lectureSeule ? (
         <FenetreDuGeste
           titre={t("cab.banque.valider.titre", { count: trouvees.length })}
           sousTitre={`${compte.label} · ${nomDuMois(period)}`}
@@ -941,7 +1124,7 @@ function CabinetRapprochement() {
                 type="button"
                 className="cb-bouton"
                 data-plein=""
-                disabled={toutValider.isPending || aValider.length === 0}
+                disabled={toutValider.isPending || !toutEstLu || aValider.length === 0}
                 onClick={() => toutValider.mutate(aValider)}
               >
                 {t("cab.banque.valider")}
@@ -953,7 +1136,7 @@ function CabinetRapprochement() {
       ) : null}
 
       {/* ---- la fenêtre d'une ligne du relevé : ce qu'elle attend, et ce qui a été fait */}
-      {vueOuverte && contexte && !chargement ? (
+      {vueOuverte && contexte && !chargement && sOuvre(vueOuverte) ? (
         <FenetreDUneLigne
           key={vueOuverte.ligne.id}
           vue={vueOuverte}
@@ -965,10 +1148,13 @@ function CabinetRapprochement() {
             journal: (journal.data ?? []).filter((j) => j.ligneId === vueOuverte.ligne.id),
           }}
           contexte={contexte}
+          lectures={[etat, inscrites, journal, motifs, motifsDeRetour, motifsPourIgnorer]}
           motifsDuDelettrage={motifs.data ?? []}
+          motifsPourIgnorer={motifsPourIgnorer.data ?? []}
           nomDuMotif={(id) => motifParId.get(id)?.label}
           erreur={error}
           enCours={faire.isPending}
+          lectureSeule={lectureSeule}
           onFaire={(ligneIds, geste) => faire.mutate({ ligneIds, geste })}
           onFermer={fermer}
         />

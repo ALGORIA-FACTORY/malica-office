@@ -30,6 +30,9 @@ import { estUnRefusParCle, refusAvecValeurs } from "@malica/socle/refus-a-dire";
  */
 export const REFUS_SANS_CLE = "refus.inattendu";
 
+/** Ce que l'appelant a envoyé n'a pas la forme attendue. */
+const REFUS_DE_SAISIE = "refus.saisie.mal_formee";
+
 /** L'objet demandé n'existe pas, ou pas pour l'appelant : `refus.introuvable[.<objet>]`. */
 const CLE_D_INTROUVABLE = /^refus\.introuvable(\.[a-z_]+)?$/;
 
@@ -59,13 +62,30 @@ const REGLES_NOMMEES: Readonly<Record<string, string>> = {
   chk_ecr_4eyes: "refus.supervision.second_regard",
 };
 
+/**
+ * Les codes dont un dépôt dit qu'une saisie n'a pas la forme attendue. Ils se lèvent sans SQLSTATE,
+ * comme « piece.not_found » ; les deux sortaient en « erreur interne ».
+ */
+const SAISIES_HORS_FORME: ReadonlySet<string> = new Set([
+  REFUS_DE_SAISIE,
+  "corpus.jour_invalide",
+  "notifications.invalides",
+  "profil.cote_invalide",
+  "rangement.invalide",
+]);
+
 interface ErreurPostgres {
   code?: string;
   message?: string;
   constraint?: string;
   table?: string;
   column?: string;
+  /** La fonction du moteur qui a levé l'erreur ; absente quand c'est l'API qui refuse. */
+  routine?: string;
 }
+
+/** Un `raise` de nos fonctions passe toujours par là. */
+const ROUTINE_D_UN_RAISE = "exec_stmt_raise";
 
 /**
  * Les refus que PostgreSQL rédige lui-même — et que nous réécrivons.
@@ -130,6 +150,7 @@ export function refusLisible(erreur: unknown): string | null {
   if (typeof erreur !== "object" || erreur === null) return null;
   const e = erreur as ErreurPostgres;
 
+  if (erreur instanceof Error && SAISIES_HORS_FORME.has(erreur.message)) return REFUS_DE_SAISIE;
   if (!e.code) return null;
 
   // Traduit avant tout filtre : on ne répète jamais la phrase du moteur, donc
@@ -186,6 +207,10 @@ export function refusLisible(erreur: unknown): string | null {
     if (e.code === "23514") return "refus.moteur.une_valeur_non_admise";
     return null;
   }
+
+  // Le moteur a buté sur la forme d'une valeur (un texte là où il attendait une liste) : ce n'est
+  // pas une règle à nous, c'est une saisie hors forme.
+  if (e.code === "22023" && e.routine && e.routine !== ROUTINE_D_UN_RAISE) return REFUS_DE_SAISIE;
 
   const message = e.message?.trim();
   if (!message) return null;

@@ -45,7 +45,7 @@ import { nombresEtrangers } from "../conseil/redaction.ts";
 import type {
   ClientSummary,
   DeclarationDeTva,
-  DeclarationTva,
+  TvaADeclarer,
   Echeance,
   JurisdictionPack,
   LigneDePeriode,
@@ -53,17 +53,10 @@ import type {
   PvReunion,
   QueueItem,
   ReglagesCabinet,
-  TaxRate,
 } from "@malica/socle/ports/repositories";
 import { computePnl } from "@malica/socle/engines/pnl/snapshot";
-import {
-  HORS_DU_CALCUL,
-  piecesDeLaTva,
-  tvaDesExtraits,
-  type LigneDeLaTva,
-} from "@malica/socle/engines/tva/des-extraits";
+import { estNul } from "@malica/socle/somme-decimale";
 import { tvaDuCalcul, tvaDuMois } from "@malica/socle/engines/tva/declaree";
-import type { TvaV1 } from "@malica/socle/contracts/tva.v1";
 import type { Fait, RaisonDEchec, ResultatRedaction } from "@malica/socle/ports/malica";
 
 /** Trente jours : l'horizon des « échéances à venir », le même que le dossier. */
@@ -85,35 +78,27 @@ interface FicheCourante {
 /* ------------------------------------------------------------- la TVA */
 
 /**
- * Les chiffres de TVA du PV, depuis le SEUL calcul des écrans
- * (`tvaDesExtraits`, au Socle). Ce fichier refaisait l'assemblage à la main
- * et écartait EN SILENCE un extrait qui ne validait pas (3 novembre 2026).
+ * Les chiffres de TVA du PV : ceux de la déclaration du mois (`office.tvaADeclarer`), les mêmes
+ * qu'à l'écran de la comptabilité. Les seules pièces cochées, et la TVA des écritures sans pièce.
  *
- * Revue de #145 : aucun montant de TVA n'est publié quand AUCUNE pièce n'a été
- * comptée — un « 0,000 » signé au PV dirait une TVA nulle qu'on ne connaît
- * pas. Les pièces hors du calcul sont celles dont l'extrait ne se lit pas
- * (`EXTRAIT_ILLISIBLE`) ou reste dans une autre devise, faute de cours
- * (`EXTRAIT_EN_DEVISE`) : un refus du moteur sur une ligne ne retire pas la
- * pièce, et une ligne n'est pas une pièce.
+ * Aucun montant n'est publié quand rien n'a été compté : un « 0,000 » signé au PV dirait une TVA
+ * nulle qu'on ne connaît pas. Ce que le calcul ne porte pas se compte à part.
  *
  * Une déclaration déposée donne ses montants, comme aux écrans (`tvaDuMois`) ; le crédit que le
  * mois d'avant reporte s'écrit à part, puis le solde qui en tient compte.
  */
 export function chiffresDeLaTva(
-  tva: TvaV1,
-  extraits: number,
-  devise: string,
-  decimales: number,
+  tva: TvaADeclarer,
   declarations: readonly DeclarationDeTva[],
 ): PvChiffre[] {
-  const duMois = tvaDuMois(tva.period, tva.totals, declarations, decimales);
-  const horsCalcul = new Set(
-    tva.refused
-      .filter((r) => HORS_DU_CALCUL.some((motif) => r.reason.startsWith(`${motif}:`)))
-      .flatMap((r) => (r.item_id ? [r.item_id] : [])),
-  ).size;
+  const { devise, decimales } = tva;
+  const duMois = tvaDuMois(tva.periode, tvaDuCalcul(tva), declarations, decimales);
+  const compte =
+    tva.pieces.length > 0 ||
+    tva.tvaRetenue !== null ||
+    (tva.sansPiece ?? []).some((e) => !e.horsDuCalcul);
   const chiffres: PvChiffre[] = [];
-  if (duMois.declaration || extraits - horsCalcul > 0) {
+  if (duMois.declaration || compte) {
     const calcul = duMois.declaration ? "declaration" : "tva";
     const montant = (label: string, valeur: string, source = "tva"): PvChiffre => ({
       label,
@@ -122,7 +107,7 @@ export function chiffresDeLaTva(
       genre: "montant",
       devise,
     });
-    const { collectee, deductible } = duMois.declaration ?? tva.totals;
+    const { collectee, deductible, tvaRetenue: retenue } = duMois.declaration ?? tva;
     chiffres.push(
       montant("tvaCollectee", collectee, calcul),
       montant("tvaDeductible", deductible, calcul),
@@ -133,13 +118,13 @@ export function chiffresDeLaTva(
             montant("tvaApresCredit", duMois.solde, calcul),
           ]
         : []),
-      ...(tva.tva_retenue ? [montant("tvaRetenue", tva.tva_retenue)] : []),
+      ...(retenue && !estNul(retenue, decimales) ? [montant("tvaRetenue", retenue, calcul)] : []),
     );
   }
-  if (horsCalcul > 0 && !duMois.declaration)
+  if (tva.horsDuCalcul > 0 && !duMois.declaration)
     chiffres.push({
       label: "tvaHorsCalcul",
-      valeur: String(horsCalcul),
+      valeur: String(tva.horsDuCalcul),
       source: "tva",
       genre: "nombre",
       devise: null,
@@ -197,7 +182,7 @@ async function rassemblerLesChiffres(
   const fin = arreteDuCumul(periode, jourDuPv);
   const devise = client.currency;
 
-  const [fiche, pack, plan, extraits, declarations, file, echeances, retourneesDuMois] =
+  const [fiche, pack, plan, tva, declarations, file, echeances, retourneesDuMois] =
     await Promise.all([
       api.rpc<FicheCourante | null>("identite", "ficheCourante", [client.tenantId]),
       api.rpc<JurisdictionPack | null>("referentiel", "activePack", [client.jurisdiction]),
@@ -206,7 +191,7 @@ async function rassemblerLesChiffres(
         "plan",
         [client.tenantId, [6, 7]],
       ),
-      api.rpc<LigneDeLaTva[]>("office", "bookedExtracts", [client.tenantId, `${periode}-01`, fin]),
+      api.rpc<TvaADeclarer>("office", "tvaADeclarer", [client.tenantId, periode]),
       api.rpc<DeclarationDeTva[]>("office", "declarationsDeTva", [client.tenantId]),
       api.rpc<QueueItem[]>("supervision", "queue", [cabinetTenantId, client.tenantId]),
       api.rpc<Echeance[]>("collab", "echeances", [[client.tenantId]]),
@@ -218,16 +203,8 @@ async function rassemblerLesChiffres(
     ]);
 
   const debut = debutDExercice(fiche?.clotureExercice ?? null, periode);
-  const [lignes, taux, declaration, params, classes] = await Promise.all([
+  const [lignes, params, classes] = await Promise.all([
     api.rpc<LigneDePeriode[]>("office", "periodeLignes", [client.tenantId, debut, fin]),
-    pack
-      ? api.rpc<TaxRate[]>("referentiel", "taxRates", [pack.id, client.jurisdiction])
-      : Promise.resolve([] as TaxRate[]),
-    // Les lignes de la déclaration, au référentiel : le calcul de la TVA est
-    // celui de tous les écrans (`tvaDesExtraits`), et il les exige.
-    pack
-      ? api.rpc<DeclarationTva>("referentiel", "declarationTva", [pack.id, client.tenantId, fin])
-      : Promise.resolve(null),
     // Les décimales viennent du pack, jamais d'une table de devises écrite
     // en TypeScript (R4). Le dépôt lève une erreur explicite si le paramètre
     // manque : un PV aux montants à la mauvaise échelle serait signé.
@@ -286,23 +263,7 @@ async function rassemblerLesChiffres(
     );
   }
 
-  if (taux.length > 0 && declaration) {
-    chiffres.push(
-      ...chiffresDeLaTva(
-        tvaDesExtraits({
-          period: periode,
-          currency: { code: devise, decimals: decimales },
-          taux,
-          declaration,
-          rows: extraits,
-        }),
-        piecesDeLaTva(extraits),
-        devise,
-        decimales,
-        declarations,
-      ),
-    );
-  }
+  chiffres.push(...chiffresDeLaTva(tva, declarations));
 
   chiffres.push(...chiffresDeLaFile(file, periode, client.counts.retournee ?? 0, retourneesDuMois));
 

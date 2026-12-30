@@ -25,6 +25,7 @@ import {
 import { ChevronLeft, Download, Eye } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
+import { AccorderUneDemande } from "@/components/malica/accorder-une-demande";
 import { CorrectionsDeLaLecture } from "@/components/malica/corrections-de-la-lecture";
 import { DetailEnExcel } from "@/components/malica/detail-en-excel";
 import { Aide } from "@/components/malica/aide";
@@ -36,6 +37,7 @@ import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context"
 import { DocumentView } from "@/components/malica/document-view";
 import { ControlesComptables } from "@/components/malica/controles-comptables";
 import { CoursDuReglement } from "@/components/malica/cours-de-change";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { LignesDEcriture } from "@/components/malica/lignes-d-ecriture";
 import { ReevaluationALaCloture } from "@/components/malica/reevaluation-a-la-cloture";
 import { CeQueDitLaFacture, type Reperage } from "@/components/malica/valeur-situee";
@@ -52,12 +54,8 @@ import {
   ControlesDeLaChemise,
   GestesDuReleve,
   RapprochementDuReleve,
-  useEnvoiAuRapprochement,
 } from "@/components/malica/revue-par-chemise";
-import {
-  RetenueDuReglement,
-  SAISIE_DE_RETENUE_VIDE,
-} from "@/components/malica/retenue-du-reglement";
+import { RetenueDuReglement } from "@/components/malica/retenue-du-reglement";
 import { VersionPrecedente } from "@/components/malica/version-precedente";
 import { type MiseEnForme } from "@/lib/ecran-de-la-famille";
 import { estUnReleve, titreDeLaChemise, toutEstRenseigne } from "@/lib/revue-par-chemise";
@@ -75,7 +73,14 @@ import { useReevaluation } from "@/hooks/use-reevaluation";
 import { jourDeLEcriture } from "@/lib/jour-de-l-ecriture";
 import { useI18n } from "@/i18n";
 import { sensDUneLigneDeReglement } from "@/lib/sens-d-un-reglement";
-import { dateEnChiffres, momentDeLEnvoi, montant, montantEtDevise, quantite } from "@/lib/lisible";
+import {
+  dateEnChiffres,
+  jourLocal,
+  momentDeLEnvoi,
+  montant,
+  montantEtDevise,
+  quantite,
+} from "@/lib/lisible";
 import { reponsesAuDernierRetour } from "@/lib/retour-du-cabinet";
 import { office } from "@/verticals/malica-office/composition";
 import { depuisUniteMineure } from "@malica/socle/somme-decimale";
@@ -102,11 +107,13 @@ import { apresLaReponse } from "@/lib/demande-sur-piece";
 import { doutesOuverts, LISTE_DES_DOUTES } from "@/lib/doutes-de-lecture";
 import { direUnRefus, texteDeLErreur } from "@/lib/erreur-lisible";
 import { estUnIdentifiant } from "@/lib/identifiant";
+import { SAISIE_DE_RETENUE_VIDE } from "@/lib/saisie-de-retenue";
+import { useEnvoiAuRapprochement } from "@/hooks/use-envoi-au-rapprochement";
 
 export const Route = createFileRoute("/_authenticated/cabinet/piece/$pieceId")({
+  staticData: { titre: "cab.review.document" },
   head: () => ({
     meta: [
-      { title: "Revue d'une pièce — Malica Office" },
       {
         name: "description",
         content:
@@ -257,9 +264,10 @@ function CabinetReviewDeLaPiece() {
   });
   // Les codes de taxe du même pack, traduits : le taux d'une ligne se choisit là.
   const codesDeTaxe = useQuery({
-    queryKey: ["tax-rates", packPaiements.data?.id, locale],
+    queryKey: ["tax-rates", "traitements", packPaiements.data?.id, locale],
     enabled: Boolean(packPaiements.data),
-    queryFn: () => office().referential.taxRates(packPaiements.data!.id, org.jurisdiction, locale),
+    queryFn: () =>
+      office().referential.taxRates(packPaiements.data!.id, org.jurisdiction, locale, true),
     select: (taux) => [...new Map(taux.map((r) => [r.code, r])).values()],
   });
   // La date de la pièce quand elle a été lue ; à défaut aujourd'hui, et c'est
@@ -267,7 +275,7 @@ function CabinetReviewDeLaPiece() {
   // moyen de paiement, jamais à ranger ou à calculer quoi que ce soit.
   const piecePourMoyens =
     (dossier.data?.extraction?.payload as { document_date?: string } | undefined)?.document_date ??
-    new Date().toISOString().slice(0, 10);
+    jourLocal(new Date());
 
   const audit = useQuery({
     queryKey: ["piece-audit", pieceId],
@@ -609,7 +617,13 @@ function CabinetReviewDeLaPiece() {
   if (dossier.isPending) {
     return <p className="text-sm text-muted-foreground">{t("common.loading")}</p>;
   }
-  if (!dossier.data) return <EmptyState>{t("cab.review.nodoc")}</EmptyState>;
+  if (!dossier.data) {
+    return dossier.isError ? (
+      <LectureEnEchec lectures={[dossier]} ou={OU} surface="comptabilite" />
+    ) : (
+      <EmptyState>{t("cab.review.nodoc")}</EmptyState>
+    );
+  }
 
   const { piece, contenu, extraction } = dossier.data;
 
@@ -636,7 +650,7 @@ function CabinetReviewDeLaPiece() {
             title={t("cab.review.back")}
             className="flex h-11 w-11 lg:h-[34px] lg:w-[34px] shrink-0 items-center justify-center border border-border bg-card hover:bg-accent"
           >
-            ←
+            <ChevronLeft className="h-4 w-4 rtl:rotate-180" aria-hidden />
           </Link>
           <h1 className="min-w-0 flex-1 truncate text-[22px] font-semibold leading-tight tracking-[-0.02em]">
             {t("piece.versionPrecedente.titre")}
@@ -671,7 +685,7 @@ function CabinetReviewDeLaPiece() {
             title={t("cab.review.back")}
             className="flex h-11 w-11 lg:h-[34px] lg:w-[34px] shrink-0 items-center justify-center border border-border bg-card hover:bg-accent"
           >
-            ←
+            <ChevronLeft className="h-4 w-4 rtl:rotate-180" aria-hidden />
           </Link>
         }
         mandatClosLe={dossier.data.archive.mandatClosLe}
@@ -811,6 +825,9 @@ function CabinetReviewDeLaPiece() {
     voir: (zone) => setZoneVoulue({ piece: pieceId, zone }),
   };
   const nombreDeReglements = (paiements.data ?? []).length + tousLesJoints.length;
+  // Une lecture en échec n'annonce ni « aucun règlement », ni un onglet en moins.
+  const lecturesDesReglements = [paiements, joints, rattachees, reevaluation];
+  const reglementsEnEchec = lecturesDesReglements.some((l) => l.isError);
   /*
    * Une pièce de chemise a son écran : un type qui n'est pas une facture (`ref.document_types`),
    * lu, et sans articles. Tout le reste garde la revue d'une facture, inchangée.
@@ -831,6 +848,22 @@ function CabinetReviewDeLaPiece() {
         : null
       : null;
   const vueEnAttente = typeDeChemise && lue.isPending && lue.isFetching;
+  /*
+   * Ce que l'écriture lit. Sans les écritures de la pièce, sa proposition ou son type, la saisie
+   * s'ouvrirait sur une pièce peut-être déjà comptabilisée : elle attend que tout soit lu.
+   */
+  const lecturesDeLEcriture = [
+    ecritures,
+    proposition,
+    typesDoc,
+    plan,
+    motifs,
+    codesDeTaxe,
+    ...(typeDeChemise ? [lue] : []),
+  ];
+  const ecritureIllisible =
+    [ecritures, proposition, typesDoc].some((l) => l.isError && l.data === undefined) ||
+    (typeDeChemise && lue.isError && lue.data === undefined);
   const releve = releveLu.data ?? null;
   const releveEnRevue = vueDeLaChemise !== null && estUnReleve(vueDeLaChemise);
   // Un relevé n'a pas d'écriture à lui : l'onglet n'existe que s'il en porte une, ou si on la demande.
@@ -893,7 +926,7 @@ function CabinetReviewDeLaPiece() {
           },
         ]),
     // Une pièce de chemise n'a de règlements que si l'on y en a joint.
-    ...(vueDeLaChemise && nombreDeReglements === 0 && !reevaluation.data
+    ...(vueDeLaChemise && nombreDeReglements === 0 && !reevaluation.data && !reglementsEnEchec
       ? []
       : [
           {
@@ -966,10 +999,12 @@ function CabinetReviewDeLaPiece() {
             ) : null}
           </p>
           <h1 className="cb-revue-titre">
-            {enTete?.titre ??
-              luPourDecision?.issuer ??
-              dansLaFile?.clientName ??
-              t("cab.review.title")}
+            <bdi>
+              {enTete?.titre ??
+                luPourDecision?.issuer ??
+                dansLaFile?.clientName ??
+                t("cab.review.title")}
+            </bdi>
             {suiteDuTitre ? <span className="cb-revue-titre-suite"> · {suiteDuTitre}</span> : null}
           </h1>
           {/*
@@ -1052,14 +1087,13 @@ function CabinetReviewDeLaPiece() {
           </p>
           <MotifDeLaDemande motif={dansLaFile?.demandeMotif} />
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => repondre.mutate({ accorde: true })}
-              disabled={repondre.isPending}
+            <AccorderUneDemande
+              objet={demandeEnAttente}
+              piece={dansLaFile}
+              enCours={repondre.isPending}
               className="h-9 border border-foreground bg-foreground px-3 text-[13px] font-medium text-background disabled:opacity-40"
-            >
-              {t("cab.demande.accorder")}
-            </button>
+              onAccorder={() => repondre.mutate({ accorde: true })}
+            />
             <input
               dir="auto"
               value={noteDeRefus}
@@ -1079,7 +1113,7 @@ function CabinetReviewDeLaPiece() {
             </button>
           </div>
           {erreurDeReponse ? (
-            <p role="alert" className="mt-2 text-[12px] text-signal-warn">
+            <p role="alert" className="mt-2 text-[12px] text-signal-stop">
               {erreurDeReponse}
             </p>
           ) : null}
@@ -1231,7 +1265,10 @@ function CabinetReviewDeLaPiece() {
             className="space-y-3"
           >
             {/* Le relevé a sa propre barre : son écriture ne se monte que sur son onglet. */}
-            {vueEnAttente || (releveEnRevue && vue !== "ecriture") ? null : ecritures.isPending ||
+            <LectureEnEchec lectures={lecturesDeLEcriture} ou={OU} surface="comptabilite" />
+            {vueEnAttente ||
+            ecritureIllisible ||
+            (releveEnRevue && vue !== "ecriture") ? null : ecritures.isPending ||
               (extraction && proposition.isPending) ? (
               <EmptyState>{t("common.loading")}</EmptyState>
             ) : vivante?.inscritePar ? (
@@ -1433,7 +1470,17 @@ function CabinetReviewDeLaPiece() {
               aria-labelledby="revue-onglet-reglements"
               className="space-y-3"
             >
-              {nombreDeReglements === 0 && !reevaluation.data ? (
+              <LectureEnEchec lectures={lecturesDesReglements} ou={OU} surface="comptabilite" />
+              {!reglementsEnEchec &&
+              lecturesDesReglements.some((l) => l.isPending) &&
+              nombreDeReglements === 0 ? (
+                <EmptyState>{t("common.loading")}</EmptyState>
+              ) : null}
+              {!reglementsEnEchec &&
+              lecturesDesReglements.every((l) => l.isSuccess) &&
+              nombreDeReglements === 0 &&
+              !reevaluation.data &&
+              !reevaluation.isError ? (
                 <EmptyState>{t("cab.review.reglements.vide")}</EmptyState>
               ) : null}
               {(paiements.data ?? []).length > 0 ? (
@@ -1616,11 +1663,16 @@ function CabinetReviewDeLaPiece() {
           ) : null}
           {vue === "journal" ? (
             <div id="revue-panneau-journal" role="tabpanel" aria-labelledby="revue-onglet-journal">
-              {(audit.data ?? []).length === 0 ? (
+              <LectureEnEchec lectures={[audit]} ou={OU} surface="comptabilite" />
+              {!audit.data ? (
+                audit.isPending ? (
+                  <EmptyState>{t("common.loading")}</EmptyState>
+                ) : null
+              ) : audit.data.length === 0 ? (
                 <EmptyState>{t("cab.review.audit.empty")}</EmptyState>
               ) : (
                 <ul className="grid gap-px border border-border bg-border text-[12px]">
-                  {(audit.data ?? []).map((entry) => (
+                  {audit.data.map((entry) => (
                     <li
                       key={entry.id}
                       className="flex items-baseline justify-between gap-3 bg-card px-3 py-2"
@@ -1685,7 +1737,7 @@ function CabinetReviewDeLaPiece() {
         />
       ) : null}
 
-      {error ? <p className="num text-[12px] text-signal-warn">{error}</p> : null}
+      {error ? <p className="num text-[12px] text-signal-stop">{error}</p> : null}
     </div>
   );
 }
@@ -1860,9 +1912,9 @@ function EcritureDuReglement({
     },
   });
 
-  if (proposition.isPending) return null;
+  if (proposition.isPending) return <EmptyState>{t("common.loading")}</EmptyState>;
   const r = proposition.data;
-  if (!r) return null;
+  if (!r) return <LectureEnEchec lectures={[proposition]} ou={OU} surface="comptabilite" />;
 
   const relire = () => qc.invalidateQueries({ queryKey: ["reglement", paiementId] });
   if (!r.ok)
@@ -2044,6 +2096,8 @@ function ApercuDeLaPreuve({ jointId }: { jointId: string }) {
 
   if (preuve.isPending)
     return <p className="mt-1.5 text-[11.5px] text-muted-foreground">{t("common.loading")}</p>;
+  if (preuve.isError && !preuve.data)
+    return <LectureEnEchec lectures={[preuve]} ou={OU} surface="comptabilite" />;
   if (!preuve.data?.contenu)
     return (
       <p className="mt-1.5 text-[11.5px] text-signal-warn">

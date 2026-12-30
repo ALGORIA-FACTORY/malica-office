@@ -11,6 +11,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { libelleDOffre, useCatalogueDesOffres } from "@/hooks/use-offres";
 import { useI18n, type MessageKey } from "@/i18n";
 import { jourOuInstant, montant, montantEtDevise } from "@/lib/lisible";
@@ -19,7 +20,7 @@ import type { LicenceVueDeLaTour } from "@malica/socle/ports/repositories";
 
 import { CLE_DE_LA_LISTE } from "./a-traiter";
 import { CLE_DU_COMPTEUR } from "./compteur-a-traiter";
-import { BOUTON, CARTE, CHAMP, SECONDAIRE, TEXTE, TITRE, ltr, useRetour } from "./commun";
+import { BOUTON, CARTE, CHAMP, SECONDAIRE, TEXTE, TITRE, OU, ltr, useRetour } from "./commun";
 import { CLE_ARCHIVEES, CLE_CLIENTS, CLE_LICENCES } from "./donnees";
 
 const DRAPEAU = "border border-signal-warn px-2 text-[11.5px] font-medium text-signal-warn";
@@ -76,8 +77,8 @@ export function LesLicences() {
     queryFn: () => office().tour.licences(),
   });
   // Le nom de l'offre, tel que le catalogue le porte (`ref.offres.libelle`) — jamais son code.
-  const catalogue = useCatalogueDesOffres().data;
-  const offreDe = (code: string) => libelleDOffre(catalogue, code);
+  const catalogue = useCatalogueDesOffres();
+  const offreDe = (code: string) => libelleDOffre(catalogue.data, code);
   const [ouvert, setOuvert] = useState<Geste | null>(null);
   const [motif, setMotif] = useState("");
   const [societe, setSociete] = useState("");
@@ -124,8 +125,23 @@ export function LesLicences() {
     onError: echec,
   });
 
+  // Sans isolation : le format arabe porte déjà ses marques de sens.
   const date = (iso: string) =>
-    ltr(jourOuInstant(iso, locale, { day: "2-digit", month: "2-digit", year: "numeric" }));
+    jourOuInstant(iso, locale, { day: "2-digit", month: "2-digit", year: "numeric" });
+
+  const phrase = retour ? (
+    <p className={classe} role={role}>
+      {retour}
+    </p>
+  ) : null;
+  /** Un geste s'ouvre toujours vide : rien ne passe d'une ligne à l'autre. */
+  const ouvrir = (g: Geste | null) => {
+    setOuvert(g);
+    setMotif("");
+    setSociete("");
+    setJusquAu("");
+    setRetour(null);
+  };
 
   /** Le bouton d'un geste, puis, ouvert, son effet en une ligne et sa confirmation motivée. */
   const bouton = (g: Geste) => (
@@ -134,10 +150,7 @@ export function LesLicences() {
       type="button"
       className={`${SECONDAIRE} min-h-11`}
       aria-expanded={ouvert !== null && cleDe(ouvert) === cleDe(g)}
-      onClick={() => {
-        setOuvert(ouvert && cleDe(ouvert) === cleDe(g) ? null : g);
-        setRetour(null);
-      }}
+      onClick={() => ouvrir(ouvert && cleDe(ouvert) === cleDe(g) ? null : g)}
     >
       {t(LIBELLE[g.quoi])}
     </button>
@@ -191,14 +204,11 @@ export function LesLicences() {
           >
             {t("tour.licences.confirmer")}
           </button>
-          <button
-            type="button"
-            className={`${SECONDAIRE} min-h-11`}
-            onClick={() => setOuvert(null)}
-          >
+          <button type="button" className={`${SECONDAIRE} min-h-11`} onClick={() => ouvrir(null)}>
             {t("common.cancel")}
           </button>
         </span>
+        {phrase}
       </div>
     );
   };
@@ -207,6 +217,7 @@ export function LesLicences() {
   return (
     <div className={CARTE} data-licences>
       <h2 className={TITRE}>{t("tour.licences")}</h2>
+      <LectureEnEchec lectures={[licences, catalogue]} ou={`${OU}/licences`} />
       {licences.isSuccess && liste.length === 0 ? (
         <p className={TEXTE} role="status">
           {t("tour.licences.aucune")}
@@ -317,11 +328,7 @@ export function LesLicences() {
           );
         })}
       </ul>
-      {retour ? (
-        <p className={classe} role={role} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      {ouvert === null ? phrase : null}
     </div>
   );
 }

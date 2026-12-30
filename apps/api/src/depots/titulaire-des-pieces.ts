@@ -10,8 +10,10 @@
  * la forme du matricule manque ne compare rien : la pièce ne dit rien (jamais une erreur de liste).
  */
 import { auNomDeLaSociete } from "@malica/socle/titulaire-de-la-piece";
+import type { CorrectionDeChamp } from "@malica/socle/lecture-corrigee";
 
 import type { Requete } from "../db.ts";
+import { jourDeLaPlateforme } from "../horloge.ts";
 import { motsDesFormesJuridiques } from "./formes-juridiques.ts";
 import { lireLesReglesDeLecture } from "../malica/lecture/regles-de-lecture.ts";
 
@@ -22,33 +24,41 @@ import { lireLesReglesDeLecture } from "../malica/lecture/regles-de-lecture.ts";
 export async function auNomDeLaSocieteParPiece(
   db: Requete,
   pieceIds: readonly string[],
+  /** Ce que les personnes ont corrigé (`correctionsDesPieces`) : la partie corrigée est la bonne. */
+  corrections: ReadonlyMap<string, readonly CorrectionDeChamp[]> = new Map(),
 ): Promise<Map<string, boolean | null>> {
   const rendu = new Map<string, boolean | null>();
   if (pieceIds.length === 0) return rendu;
 
-  const { rows: parties } = await db.query<{
+  const { rows: inscrites } = await db.query<{
     piece_id: string;
     tenant_id: string;
     jurisdiction: string;
     nature: "nom" | "matricule";
-    valeur: string;
+    champ: string;
+    valeur: string | null;
   }>(
-    `select t.id as piece_id, pv.tenant_id, o.jurisdiction, gp.nature, l.valeur
+    `select t.id as piece_id, pv.tenant_id, o.jurisdiction, gp.nature, gp.champ_code as champ, l.valeur
        from unnest($1::uuid[]) t(id)
        join pieces_v pv on pv.id = t.id
        join organizations_v o on o.id = pv.tenant_id
-       join lateral (select x.lecture_id from capture.champs_lus x
+       join lateral (select x.lecture_id, x.grille_code from capture.champs_lus x
                       where x.piece_id = t.id order by x.created_at desc, x.lecture_id limit 1) d
          on true
-       join capture.champs_lus l on l.piece_id = t.id and l.lecture_id = d.lecture_id
        join ref.jurisdiction_packs jp on jp.jurisdiction = o.jurisdiction
        join ref.grille_parties gp
-         on gp.pack_version_id = jp.id and gp.grille_code = l.grille_code
-        and gp.champ_code = l.champ_code
-      where l.valeur is not null and l.rang is null
-        and gp.valid_from <= current_date and (gp.valid_to is null or gp.valid_to >= current_date)`,
+         on gp.pack_version_id = jp.id and gp.grille_code = d.grille_code
+       left join capture.champs_lus l
+         on l.piece_id = t.id and l.lecture_id = d.lecture_id and l.champ_code = gp.champ_code
+        and l.rang is null
+      where gp.valid_from <= current_date and (gp.valid_to is null or gp.valid_to >= current_date)`,
     [pieceIds],
   );
+  const parties = inscrites.flatMap((p) => {
+    const dite = corrections.get(p.piece_id)?.find((c) => c.champ === p.champ && c.rang === null);
+    const valeur = dite ? dite.valeur : p.valeur;
+    return valeur === null ? [] : [{ ...p, valeur }];
+  });
   if (parties.length === 0) return rendu;
 
   const tenants = [...new Set(parties.map((p) => p.tenant_id))];
@@ -80,7 +90,7 @@ export async function auNomDeLaSocieteParPiece(
         regles.set(jurisdiction, null);
         continue;
       }
-      const jour = new Date().toISOString().slice(0, 10);
+      const jour = jourDeLaPlateforme();
       const [{ matricule }, formes] = await Promise.all([
         lireLesReglesDeLecture(db, packId, jour),
         motsDesFormesJuridiques(db, packId),

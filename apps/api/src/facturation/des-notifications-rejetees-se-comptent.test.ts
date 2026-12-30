@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { after, describe, it } from "node:test";
 
-import type pg from "pg";
+import pg from "pg";
 
 import { creerLeRecepteur } from "../paiement/recevoir-notification.ts";
 
@@ -73,6 +73,22 @@ describe("des notifications de paiement rejetées", { skip: !ADMIN }, () => {
       assert.equal(tour[0]!.cle_du_refus, "refus.paiement.notifications_rejetees");
       assert.equal(tour[0]!.porte, null, "la porte est chez l'exploitant (clé, horloge)");
     });
+  });
+
+  it("le serveur compte un rejet sous son propre rôle, et n'atteint la table que par là", async () => {
+    const serveur = new pg.Client({ connectionString: process.env["DATABASE_URL"] });
+    await serveur.connect();
+    try {
+      await serveur.query("begin");
+      await serveur.query("select facturation.notification_rejet_noter('signature_invalide')");
+      await assert.rejects(
+        serveur.query("select 1 from facturation.notifications_rejetees"),
+        /permission denied for table/,
+      );
+    } finally {
+      await serveur.query("rollback");
+      await serveur.end();
+    }
   });
 
   it("une raison inconnue est refusée : le compteur ne s'ouvre pas à n'importe quoi", async () => {

@@ -18,6 +18,7 @@ import type {
   ResultatDUnAvantage,
 } from "@malica/socle/ports/repositories";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useI18n } from "@/i18n";
 import {
@@ -157,7 +158,7 @@ export function FormulaireDAvantage({
   const resultats = faits ?? (avantage ? apercu.data : undefined) ?? [];
   const concernes = resultats.filter((r) => r.ok).length;
   const aJour = apercu.isSuccess && !apercu.isPlaceholderData;
-  const echec = accorder.error ?? (faits ? null : apercu.error);
+  const echec = accorder.error;
 
   return (
     <form
@@ -347,6 +348,7 @@ export function FormulaireDAvantage({
       {complete ? (
         <p className="text-[11.5px] text-muted-foreground">{t("tour.avantage.terme")}</p>
       ) : null}
+      <LectureEnEchec lectures={faits ? [grille] : [grille, apercu]} ou={OU} />
       {echec ? (
         <p role="alert" className="text-[12.5px] text-etat-stop">
           {texteDeLErreur(echec, OU, t("common.error"))}
@@ -412,10 +414,7 @@ function ChoixDeLOffre({
           >
             <span className="block text-[13px] font-medium">{String(o["libelle"])}</span>
             <span
-              className={cn(
-                "block text-[11.5px]",
-                choisie === o.code ? "opacity-80" : "text-muted-foreground",
-              )}
+              className={cn("block text-[11.5px]", choisie !== o.code && "text-muted-foreground")}
             >
               {comprend.join(" · ")}
             </span>

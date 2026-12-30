@@ -16,6 +16,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import type { CSSProperties } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { usePme } from "@/components/malica/pme-context";
 import { useDecimales } from "@/hooks/use-decimales";
 import { useDeclarationsDeTva, useMotsDeLaTva } from "@/hooks/use-declarations-de-tva";
@@ -34,10 +35,12 @@ import { useRevenir } from "@/hooks/use-revenir";
 import { ClasseurDesMois } from "@/components/malica/classeur-des-mois";
 import { useMoisDeLExercice } from "@/hooks/use-mois-de-l-exercice";
 
+const OU = "routes/_authenticated/pme.tva";
+
 export const Route = createFileRoute("/_authenticated/pme/tva")({
+  staticData: { titre: "pme.tva.titre" },
   head: () => ({
     meta: [
-      { title: "Votre TVA — Malica Office" },
       {
         name: "description",
         content: "Ce que vous encaissez, ce que vous récupérez, ce que vous reversez.",
@@ -141,7 +144,7 @@ function PmeTva() {
   const revenir = useRevenir();
   const periode = Route.useSearch().mois ?? currentPeriod();
 
-  const { tva, estimation, isPending } = useTvaPeriod(periode);
+  const { tva, estimation, isPending, lectures } = useTvaPeriod(periode);
   // Le mois vit dans l'adresse (`?mois=`) : la carte de l'accueil y mène, le classeur y écrit.
   const moisDeLExercice = useMoisDeLExercice(periode);
   const allerAuMois = useNavigate();
@@ -219,6 +222,9 @@ function PmeTva() {
    * la lit. Un dossier non assujetti n'en dépose pas.
    */
   const declaration = nonAssujetti ? [] : (tva?.declaration ?? []);
+  /** Les lignes de TVA, puis les achats que la déclaration demande pour information. */
+  const lignesDeTva = declaration.filter((l) => l.sens !== "information");
+  const indications = declaration.filter((l) => l.sens === "information");
   /** La ligne de la déclaration qui a reçu un seau : son libellé nomme la nature. */
   const ligneDuSeau = (code: string | null) => declaration.find((l) => l.code === code);
   const parDefaut = tva?.par_defaut.length ?? 0;
@@ -377,17 +383,12 @@ function PmeTva() {
            * disait « — » en permanence. Elle reviendra avec sa donnée.
            */}
 
+          <LectureEnEchec lectures={[...lectures, deposees, sansDate]} ou={OU} surface="societe" />
           {isPending ? (
             <p className="regle">
               <span>{t("common.loading")}</span>
             </p>
-          ) : !tva ? (
-            duMois.declaration ? null : (
-              <div className="card">
-                <p>{t("pme.tva.empty")}</p>
-              </div>
-            )
-          ) : (
+          ) : !tva ? null : (
             <>
               {/*
                * ─────────────────────────────────── L'HISTOGRAMME, ET SA LARGEUR
@@ -580,7 +581,7 @@ function PmeTva() {
                       />
                     </h2>
                   </div>
-                  {declaration.map((l) => (
+                  {lignesDeTva.map((l) => (
                     <div className="rw" key={l.code}>
                       <i aria-hidden>
                         <IconePiece />
@@ -636,6 +637,33 @@ function PmeTva() {
                       </span>
                     </div>
                   ) : null}
+                  {indications.length > 0 ? (
+                    <div className="sec">
+                      <h2>
+                        {t("tva.declaration.indications")}
+                        <Aide
+                          titre={t("tva.declaration.indications")}
+                          paragraphes={[{ texte: t("tva.declaration.indications.aide") }]}
+                        />
+                      </h2>
+                    </div>
+                  ) : null}
+                  {indications.map((l) => (
+                    <div className="rw" key={l.code}>
+                      <i aria-hidden>
+                        <IconePiece />
+                      </i>
+                      <span className="bd">
+                        <b>{l.label}</b>
+                        {l.a_completer ? (
+                          <span>{t("tva.declaration.aCompleter", { count: l.a_completer })}</span>
+                        ) : null}
+                      </span>
+                      <span className="rt">
+                        <span className="vl">{montant(l.base, locale)}</span>
+                      </span>
+                    </div>
+                  ))}
                 </>
               ) : null}
             </>

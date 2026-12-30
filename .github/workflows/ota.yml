@@ -13,7 +13,29 @@
 # une version à part entière — 0.1.2, 0.1.3 — portée par l'étiquette
 # `web-v<version>`, qui doit dire la même chose que package.json.
 #
+# LA SIGNATURE (`outils/signature-en-vol.mjs`). Le canal est celui que porte le
+# bundle (`VITE_CANAL_OTA`) ; c'est lui qui décide :
+#
+#   canal ordinaire (`pilote`)      envoi en clair, comme avant. Les
+#                                   applications installées sans clé publique ne
+#                                   savent rien lire d'autre ;
+#   canal signé (`pilote-signe`)    envoi signé, ou pas d'envoi : le flux s'arrête
+#                                   avant de construire si le secret manque, si la
+#                                   clé publique n'est pas dans l'application, ou
+#                                   si les deux ne vont pas ensemble.
+#
+# On passe de l'un à l'autre dans cet ordre, jamais autrement :
+#   1. la clé est créée hors de la CI, et déposée dans l'environnement GitHub
+#      `mise-a-jour-en-vol` (approbateur obligatoire, étiquettes `v*` et `web-v*` :
+#      un déploiement lance ce flux sur l'étiquette `v*` qu'il déploie) ;
+#   2. la clé publique, les canaux signés et l'`environment:` du travail
+#      `publier` entrent dans le même changement ;
+#   3. la version du magasin qui les porte sort (`android.yml`) et s'essaie ;
+#   4. seulement ensuite, le premier envoi signé part.
+#
 # Secret attendu : CAPGO_CLE (clé d'API Capgo, droit « upload »).
+# Secret de l'environnement `mise-a-jour-en-vol` : CAPGO_CLE_SIGNATURE (clé
+# privée), lu pour un canal signé seulement.
 # Secret facultatif : SENTRY_AUTH_TOKEN (jeton d'organisation Sentry) — avec
 # lui, les cartes de sources du bundle partent chez Sentry ; sans lui, le
 # bundle part quand même et le flux le dit.
@@ -27,7 +49,7 @@ on:
   workflow_dispatch:
     inputs:
       canal:
-        description: "Canal Capgo"
+        description: "Application visée ; son canal Capgo en découle"
         type: choice
         options: [pilote, production, staging]
         default: pilote
@@ -69,7 +91,7 @@ jobs:
     needs: portail
     runs-on: ubuntu-latest
     env:
-      CANAL: ${{ github.event.inputs.canal || 'pilote' }}
+      CIBLE: ${{ github.event.inputs.canal || 'pilote' }}
       # Les cartes de sources ne se fabriquent que si Sentry peut les recevoir.
       CARTES: ${{ secrets.SENTRY_AUTH_TOKEN != '' && '1' || '0' }}
     steps:
@@ -95,10 +117,20 @@ jobs:
             exit 1
           fi
 
+      # Le canal vient du bundle lui-même : envoyer sur un autre y ferait passer
+      # des applications qui ne sauraient plus se mettre à jour. Sur un canal
+      # signé, la clé du secret doit être celle de l'application (CANAL, SIGNE).
+      - name: Choisir le canal et vérifier la clé de signature
+        env:
+          CAPGO_CLE_SIGNATURE: ${{ secrets.CAPGO_CLE_SIGNATURE }}
+        run: |
+          choix="$(node --experimental-strip-types outils/signature-en-vol.mjs canal "$CIBLE")"
+          printf '%s\n' "$choix" | tee -a "$GITHUB_ENV"
+
       - name: Construire le bundle de la coque
         env:
           MALICA_CARTES_SOURCES: ${{ env.CARTES }}
-        run: npm run build:coque:${{ env.CANAL == 'production' && 'prod' || env.CANAL }} -w @malica/web
+        run: npm run build:coque:${{ env.CIBLE == 'production' && 'prod' || env.CIBLE }} -w @malica/web
 
       # Sans elles, une pile reçue par Sentry est illisible. Le script les
       # envoie puis les retire du bundle : une carte porte le code source, et
@@ -120,13 +152,37 @@ jobs:
       - name: La coque ne vend rien
         run: node --experimental-strip-types outils/coque-sans-commerce.mjs
 
-      # La CLI lit l'identifiant de l'app dans apps/web/capacitor.config.ts :
-      # elle tourne donc de là.
+      # Un fichier que seul ce travail lit, le temps de l'envoi ; jamais dans le
+      # dossier du dépôt.
+      - name: Poser la clé de signature
+        if: env.SIGNE == 'oui'
+        env:
+          CAPGO_CLE_SIGNATURE: ${{ secrets.CAPGO_CLE_SIGNATURE }}
+        run: |
+          umask 077
+          printf '%s\n' "$CAPGO_CLE_SIGNATURE" > "$RUNNER_TEMP/cle-de-signature.pem"
+
+      # La CLI est celle du dépôt, à sa version exacte (`--no-install`). Elle lit
+      # l'identifiant de l'app dans apps/web/capacitor.config.ts : elle tourne
+      # donc de là.
       - name: Envoyer sur le canal
         working-directory: apps/web
+        env:
+          CAPGO_CLE: ${{ secrets.CAPGO_CLE }}
         run: |
-          npx @capgo/cli@latest bundle upload \
-            --apikey "${{ secrets.CAPGO_CLE }}" \
+          signature=()
+          if [ "$SIGNE" = oui ]; then
+            signature=(--key-v2 "$RUNNER_TEMP/cle-de-signature.pem")
+          else
+            echo "::notice::Canal $CANAL : envoi en clair, le seul que lisent les applications de ce canal."
+          fi
+          npx --no-install capgo bundle upload \
+            --apikey "$CAPGO_CLE" \
             --channel "$CANAL" \
             --bundle "$(node -p "require('../../package.json').version")" \
-            --path .output/public
+            --path .output/public \
+            "${signature[@]}"
+
+      - name: Effacer la clé de signature
+        if: always()
+        run: rm -f "$RUNNER_TEMP/cle-de-signature.pem"

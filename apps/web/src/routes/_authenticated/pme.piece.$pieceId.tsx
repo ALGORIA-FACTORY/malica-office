@@ -23,7 +23,7 @@ import { useSoldeDeLaPiece } from "@/lib/use-solde-de-la-piece";
 import { useSuperposition } from "@/hooks/use-superposition";
 
 import { BandeauSocieteDeLaPiece } from "@/components/malica/societes-a-la-ligne";
-import { useNomDeLaDeclaration } from "@/hooks/use-nom-de-la-piece";
+import { useNomDeLaDeclaration, useNomDeLaPiece } from "@/hooks/use-nom-de-la-piece";
 import { useI18n, type MessageKey } from "@/i18n";
 import { AffichageSignale } from "@/components/malica/affichage-signale";
 import { CommentCEstPaye } from "@/components/malica/comment-c-est-paye";
@@ -43,6 +43,7 @@ import { ChampDeDate } from "@/components/malica/champ-de-date";
 import { useRetourDuGeste } from "@/hooks/use-retour-du-geste";
 import { annoncerLaSuppression } from "@/lib/avis-de-suppression";
 import { ZoneDeLaPhoto } from "@/components/malica/zone-de-la-photo";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { QuestionDuType } from "@/components/malica/question-du-type";
 import { NomDeLEmetteur } from "@/components/malica/nom-de-l-emetteur";
 import {
@@ -73,9 +74,11 @@ import {
 import { useGestesDeLaPiece } from "@/hooks/use-gestes-de-la-piece";
 import {
   decisionDuCircuit,
+  decisionSelonLeJugement,
   gestesSobres,
   retourDuCircuit,
   type DecisionDeLaPiece,
+  type JugementDeLaLecture,
 } from "@/lib/gestes-de-la-piece";
 import { RattacherUnDocument } from "@/components/malica/rattacher-un-document";
 import { EcranEnvoye } from "@/components/malica/envoye";
@@ -91,6 +94,7 @@ import {
 import {
   dateEnChiffres,
   jourEtMois,
+  jourLocal,
   momentDeLEnvoi,
   montant,
   montantEtDevise,
@@ -106,6 +110,7 @@ import { CHAMP_DE_L_IDENTIFIANT_ETRANGER } from "@malica/socle/identifiant-etran
 import { sensRetenuDeLaPiece } from "@malica/socle/sens-de-la-piece";
 import { STATUTS_PRECISABLES } from "@malica/socle/statut-de-la-piece";
 import { estIntrouvable, texteDeLErreur } from "@/lib/erreur-lisible";
+import { ErreurReseau } from "@/lib/transport/erreurs";
 import { codeDuVerdict } from "@malica/socle/verdicts";
 import { droitsDeLaPiece } from "@/lib/droits-de-la-piece";
 import { depuisUniteMineure, enUnitesExactes } from "@malica/socle/somme-decimale";
@@ -116,7 +121,7 @@ import { useMonCabinet } from "@/hooks/use-mon-cabinet";
 import { aLeDroit, useMonAcces } from "@/hooks/use-mon-acces";
 import { useDestinationDeLEnvoi } from "@/hooks/use-destination-de-l-envoi";
 import { dossierDeLaPiece } from "@/lib/dossiers";
-import { RAISON_LONGUE } from "@/lib/lecture";
+import { RAISON_LONGUE, typeDeLaPiece } from "@/lib/lecture";
 import {
   CHAMP_DE_LA_RETENUE,
   dateAEnregistrer,
@@ -124,10 +129,16 @@ import {
   type FaitsDeLecture,
   lectureGlobalementPeuSure,
   ouEnEstLaPiece,
+  type EtapeDuSuivi,
   retenueDeduite,
 } from "@/lib/fiche-de-la-piece";
 import { motDuStatut as motDeStatut } from "@/lib/statut";
-import { statutDuCircuit, TON_PME, type StatutDuCircuit } from "@malica/socle/statut-d-envoi";
+import {
+  statutDuCircuit,
+  TON_PME,
+  type StatutDuCircuit,
+  type StatutPme,
+} from "@malica/socle/statut-d-envoi";
 import { codeDeLecture, demandeUnGeste, issueDeLecture } from "@malica/socle/issue-de-lecture";
 import { controlesNonTranches } from "@malica/socle/lecture-par-champ";
 import { useRevenir } from "@/hooks/use-revenir";
@@ -139,10 +150,12 @@ import {
 } from "@/lib/ordre-de-la-bibliotheque";
 import { estUnIdentifiant } from "@/lib/identifiant";
 
+const OU = "routes/_authenticated/pme.piece.$pieceId";
+
 export const Route = createFileRoute("/_authenticated/pme/piece/$pieceId")({
+  staticData: { titre: "pme.piece.title" },
   head: () => ({
     meta: [
-      { title: "Ma pièce — Malica Office" },
       {
         name: "description",
         content:
@@ -207,6 +220,24 @@ function PieceScreenDeLaPiece() {
 function PieceIntrouvable() {
   const { t } = useI18n();
   const navigate = useNavigate();
+  return (
+    <SansLaPiece>
+      <div className="centr calme" role="status">
+        <i />
+        <div>
+          <p>{t("pme.piece.introuvable")}</p>
+          <button type="button" onClick={() => void navigate({ to: "/pme/list" })}>
+            {t("pme.regler.retour")}
+          </button>
+        </div>
+      </div>
+    </SansLaPiece>
+  );
+}
+
+/** La fiche quand la pièce n'est pas là, introuvable ou illisible : son en-tête, et le retour. */
+function SansLaPiece({ children }: { children: ReactNode }) {
+  const { t } = useI18n();
   const revenir = useRevenir();
   return (
     <div data-ecran="dossier">
@@ -223,15 +254,7 @@ function PieceIntrouvable() {
         </button>
         <span className="ttl">{t("pme.piece.title")}</span>
       </div>
-      <div className="centr calme" role="status">
-        <i />
-        <div>
-          <p>{t("pme.piece.introuvable")}</p>
-          <button type="button" onClick={() => void navigate({ to: "/pme/list" })}>
-            {t("pme.regler.retour")}
-          </button>
-        </div>
-      </div>
+      {children}
     </div>
   );
 }
@@ -343,6 +366,7 @@ function PieceScreen() {
   const { pieceId } = Route.useParams();
   const { t, locale } = useI18n();
   const nomDeLaDeclaration = useNomDeLaDeclaration();
+  const nomDeLaPiece = useNomDeLaPiece();
   const pme = usePme();
   const qc = useQueryClient();
   const [zoom, setZoom] = useState<Citation | null>(null);
@@ -353,8 +377,11 @@ function PieceScreen() {
    * La requête de lecture est morte en route — téléphone verrouillé, page
    * rechargée, réseau coupé — mais la lecture continue côté serveur. On
    * attend son résultat au lieu d'annoncer une panne.
+   *
+   * L'instant de la coupure, et non un simple « oui » : ce que le serveur disait AVANT elle
+   * (« aucune lecture en cours ») ne met pas fin à l'attente. `null` : on n'attend rien.
    */
-  const [attente, setAttente] = useState(false);
+  const [attente, setAttente] = useState<number | null>(null);
   /**
    * « Envoyé » : la transmission vient d'aboutir (maquette du 27 octobre
    * 2026). Un état d'écran — rouvrir une pièce transmise ne
@@ -442,16 +469,16 @@ function PieceScreen() {
     queryKey: ["lecture-en-cours", pieceId],
     queryFn: () => office().malica.etatDeLecture(pieceId),
     enabled: !lue,
-    refetchInterval: (q) => (q.state.data?.enCours || attente ? 3_000 : false),
+    refetchInterval: (q) => (q.state.data?.enCours || attente !== null ? 3_000 : false),
   });
   useEffect(() => {
     if (!etat.data || etat.data.enCours) return;
-    if (attente) {
-      setAttente(false);
+    if (attente !== null && etat.dataUpdatedAt > attente) {
+      setAttente(null);
       void qc.invalidateQueries({ queryKey: ["piece", pieceId] });
       void qc.invalidateQueries({ queryKey: ["pieces", pme.tenantId] });
     }
-  }, [etat.data, attente, qc, pieceId, pme.tenantId]);
+  }, [etat.data, etat.dataUpdatedAt, attente, qc, pieceId, pme.tenantId]);
 
   /**
    * Une pièce qui en ACCOMPAGNE une autre — un reçu, un justificatif — ne se
@@ -668,6 +695,7 @@ function PieceScreen() {
     supprimer,
     confirmerSuppression,
     setConfirmerSuppression,
+    refusDeSuppression,
     rappeler,
     demandeDeRappel,
   } = g;
@@ -722,6 +750,10 @@ function PieceScreen() {
   });
   /** La feuille « Qu'est-ce que c'est ? », rouverte pour corriger le type. */
   const [corrigerType, setCorrigerType] = useState(false);
+  const ouvrirLeType = () => {
+    setError(null);
+    setCorrigerType(true);
+  };
 
   /**
    * LE NOM DE L'ÉMETTEUR SE CORRIGE (3 novembre 2026).
@@ -836,9 +868,12 @@ function PieceScreen() {
        * phrase dans la langue du dirigeant.
        */
       // Une requête morte n'est pas une lecture morte : le serveur continue.
-      if (e instanceof TypeError) {
-        setAttente(true);
-        void etat.refetch();
+      if (e instanceof ErreurReseau) {
+        setAttente(Date.now());
+        // Une réponse demandée avant la coupure ne compte pas : on redemande.
+        void qc
+          .cancelQueries({ queryKey: ["lecture-en-cours", pieceId] })
+          .then(() => etat.refetch());
         return;
       }
       const code = e instanceof Error ? e.message : "";
@@ -885,7 +920,7 @@ function PieceScreen() {
    * Une facture de janvier scannée en mars et datée de mars part dans la
    * mauvaise déclaration de TVA.
    */
-  const jourDuScan = (dossier.data?.piece.createdAt ?? new Date().toISOString()).slice(0, 10);
+  const jourDuScan = jourLocal(new Date(dossier.data?.piece.createdAt ?? Date.now()));
   const [dateSaisie, setDateSaisie] = useState<string | null>(null);
   // La date déjà donnée par la personne (une précision) : c'est elle que le
   // champ rouvre, jamais le jour du scan.
@@ -949,6 +984,7 @@ function PieceScreen() {
   // Tant que le jugement n'est pas arrivé (chargement, échec), la confiance est
   // INCONNUE : ni coche « source », ni « à vérifier » — on ne dit rien de faux.
   const confianceConnue = propositionServeur.isSuccess;
+  const jugementIllisible = propositionServeur.isError && propositionServeur.data === undefined;
   /*
    * Pilote, « Facture achat 2026/142 » : le jugement ne nomme plus que les champs réellement
    * douteux, et dit pourquoi, en mots simples. Une confiance seulement GLOBALE (la désignation)
@@ -984,7 +1020,11 @@ function PieceScreen() {
      * « Une erreur est survenue », sans chemin de retour.
      */
     if (estIntrouvable(dossier.error)) return <PieceIntrouvable />;
-    return <p className="text-sm text-signal-warn">{t("common.error")}</p>;
+    return (
+      <SansLaPiece>
+        <LectureEnEchec lectures={[dossier]} ou={OU} surface="societe" />
+      </SansLaPiece>
+    );
   }
 
   const { piece, contenu, extraction, citations, lectureRefusee } = dossier.data;
@@ -1363,7 +1403,7 @@ function PieceScreen() {
    * d'avance. Un souffle dit la vérité : je travaille, et je ne sais pas
    * encore pour combien de temps.
    */
-  if (read.isPending || attente || etat.data?.enCours) {
+  if (read.isPending || attente !== null || etat.data?.enCours) {
     return (
       <div className="pt-safe rg-rise fixed inset-0 z-40 flex w-full flex-col items-center justify-center bg-background px-11 text-center">
         <MalicaAvatar size={66} alt="Malica" rond />
@@ -1976,9 +2016,35 @@ function PieceScreen() {
     </button>
   );
 
+  /*
+   * Retournée par la comptabilité : la carte du retour remplace la décision. Une pièce retournée
+   * n'est jamais prise en charge (son écriture est contre-passée), et rien ne s'y confirme ; elle
+   * est RENDUE au client, qui la supprime ou la garde sans rien demander (`gestesDuCircuit`).
+   */
+  const {
+    seLit: retourSeLit,
+    enCours: retourEnCours,
+    illisible: retourIllisible,
+    lectures: lecturesDuRetour,
+  } = retourDuCircuit(g);
+  // Le siège envoie au propriétaire : le référentiel le dit, pas un nom de rôle.
+  const siege = aLeDroit(acces.data, "envoi.proprietaire");
+  /** Où elle en est chez le cabinet. Le siège suit SON passage, au propriétaire. */
+  const ouElleEnEst =
+    piece.vis === "partage" && !siege ? (
+      <OuEnEstLaPiece
+        etapes={ouEnEstLaPiece(dossier.data.suivi, retourEnCours?.le ?? null)}
+        statut={statut}
+        tva={tvaPrise}
+        motDuStatut={motDuStatut}
+      />
+    ) : null;
+
   if (!extraction) {
     /** Une déclaration que la comptabilité a déposée : elle se consulte, rien à lire ni à reprendre. */
     const deposee = nomDeLaDeclaration(cettePiece);
+    /** Le fichier n'est jamais arrivé : lire ne peut qu'échouer, il n'y a qu'à l'envoyer de nouveau. */
+    const sansFichier = dossier.data.fichierAbsent;
     /** La page telle qu'elle sera lue : à gauche au bureau, dans la colonne sur téléphone. */
     const apercuAvantLecture =
       pagesScan.length > 0 && !scanIllisible ? (
@@ -2004,7 +2070,13 @@ function PieceScreen() {
         <DocumentView contenu={contenu} highlight={null} label={t("pme.piece.title")} />
       ) : (
         <p className="rounded-[var(--r-md)] bg-card p-4 text-xs text-muted-foreground">
-          {t("pme.doc.error")}
+          {t(
+            !sansFichier
+              ? "pme.doc.error"
+              : retourEnCours || deposee
+                ? "pme.lire.fichierAbsent"
+                : "pme.lecture.court.fichierAbsent",
+          )}
         </p>
       );
     return (
@@ -2014,16 +2086,25 @@ function PieceScreen() {
       // et une colonne de gestes à mesure humaine à droite, jamais une barre pleine largeur.
       <div data-ecran="dossier" className="fam rg-rise">
         <CoteACote document={bureau ? apercuAvantLecture : null}>
-          <div className="flex flex-col gap-4 px-1 pt-2">
+          <div className="f-avant">
+            {/* Où elle en est, en un mot : le même que la liste, comme sur une pièce lue. */}
+            {vis === "partage" && !cettePiece?.declaration?.recue ? (
+              <span className={`f-etat ${TON_PME[statut]} self-start`}>
+                <i aria-hidden />
+                {motDuStatut(statutComplet)}
+              </span>
+            ) : null}
             <p className="text-[24px] font-semibold leading-[1.15] tracking-[-0.025em]">
-              {deposee ?? t("pme.piece.title")}
+              {cettePiece && (deposee || typeDeLaPiece(cettePiece))
+                ? nomDeLaPiece(cettePiece)
+                : t("pme.piece.title")}
             </p>
             {cettePiece?.declaration?.recue ? (
               <span className="f-etat ok self-start">
                 <i aria-hidden />
                 {t("cab.echeances.state.deposee")}
               </span>
-            ) : deposee ? null : (
+            ) : deposee || sansFichier || retourEnCours ? null : (
               <p className="text-[13.5px] leading-[1.55] text-text-2">{t("pme.scan.final")}</p>
             )}
             {/*
@@ -2050,7 +2131,27 @@ function PieceScreen() {
                 }
               />
             )}
-            {echecDeLecture ? (
+            {/* Retournée : le motif et ses sorties, comme sur une pièce lue. */}
+            <LectureEnEchec lectures={lecturesDuRetour} ou={OU} surface="societe" />
+            {retourSeLit ? (
+              <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
+            ) : retourEnCours ? (
+              <CarteDuRetourDuCircuit
+                g={g}
+                retour={retourEnCours}
+                onGeste={null}
+                onReprendreLaPhoto={reprendreLaPhoto}
+                onVoirLeFait={null}
+              />
+            ) : null}
+            {/* Retournée, la page à côté dit que le fichier manque, et la carte offre le geste. */}
+            {sansFichier && !retourEnCours && !deposee ? (
+              <div className="echec-lecture" role="alert">
+                <p className="tt">{t("pme.lecture.court.fichierAbsent")}</p>
+                <p>{t("pme.lire.fichierAbsent")}</p>
+                {reprendreEnEchec("pr")}
+              </div>
+            ) : echecDeLecture ? (
               <div className="echec-lecture" role="alert">
                 <p className="tt">{t("pme.lecture.echec.titre")}</p>
                 <p>
@@ -2079,7 +2180,8 @@ function PieceScreen() {
                 )}
               </div>
             ) : null}
-            {bureau ? null : apercuAvantLecture}
+            {/* Sans fichier, la carte au-dessus le dit déjà. */}
+            {bureau || (sansFichier && !retourEnCours && !deposee) ? null : apercuAvantLecture}
             {/*
              * ================================== LA SORTIE DE L'ESPACE PRIVÉ, SANS CABINET
              *
@@ -2123,7 +2225,7 @@ function PieceScreen() {
              * dit maintenant où elle est, garde la lecture, et offre la seule
              * sortie qui existe : la demander au cabinet.
              */}
-            {chezLeCabinetNonLue && !deposee ? (
+            {chezLeCabinetNonLue && !deposee && !sansFichier ? (
               <div className="manque" data-k="attente">
                 <p className="t-body font-semibold">
                   {t("pme.piece.partieNonLue", { cabinet: envoiVers.quiPour("cabinet") })}
@@ -2134,20 +2236,23 @@ function PieceScreen() {
               </div>
             ) : null}
             {/* Après un échec, ses deux gestes sont dans la carte d'échec, au-dessus. */}
-            {echecDeLecture || deposee ? null : (
+            {echecDeLecture || deposee || sansFichier || retourSeLit || retourIllisible ? null : (
               <div className="f-dec-sobre en-ligne">
                 <div className="f-dec-gestes pile">
                   <button
                     type="button"
                     onClick={() => read.mutate()}
-                    className={vis === "personnel" ? undefined : "pr"}
+                    className={vis === "personnel" || retourEnCours ? undefined : "pr"}
                   >
                     {t("pme.read.run")}
                   </button>
-                  <button type="button" onClick={reprendreLaPhoto}>
-                    {t("pme.verifie.corriger")}
-                  </button>
-                  {supprimer && !confirmerSuppression ? (
+                  {/* Retournée : reprendre et supprimer sont dans la carte du retour. */}
+                  {retourEnCours ? null : (
+                    <button type="button" onClick={reprendreLaPhoto}>
+                      {t("pme.verifie.corriger")}
+                    </button>
+                  )}
+                  {supprimer && !confirmerSuppression && !retourEnCours ? (
                     <button
                       type="button"
                       className="sup"
@@ -2178,12 +2283,16 @@ function PieceScreen() {
             {supprimer && confirmerSuppression ? (
               <ConfirmerLaSuppression
                 enCours={supprimer.isPending}
+                refus={refusDeSuppression}
                 onConfirmer={() => supprimer.mutate()}
                 onAnnuler={() => setConfirmerSuppression(false)}
               />
             ) : null}
             {/* Après un échec, « Supprimer » garde sa place sous la carte d'échec. */}
-            {supprimer && echecDeLecture && !confirmerSuppression ? (
+            {supprimer &&
+            (echecDeLecture || (sansFichier && !deposee)) &&
+            !retourEnCours &&
+            !confirmerSuppression ? (
               <div className="f-dec-sobre en-ligne">
                 <div className="f-dec-gestes pile">
                   <button
@@ -2196,7 +2305,12 @@ function PieceScreen() {
                 </div>
               </div>
             ) : null}
-            {error ? <p className="text-xs text-signal-warn">{error}</p> : null}
+            {error ? (
+              <p role="alert" className="text-xs text-signal-stop">
+                {error}
+              </p>
+            ) : null}
+            {ouElleEnEst}
           </div>
         </CoteACote>
       </div>
@@ -2223,8 +2337,6 @@ function PieceScreen() {
    * valeurs depuis le 19 octobre, et l'écran de capture y met les pièces
    * destinées à la société avant de les faire lire.
    */
-  // Le siège envoie au propriétaire : le référentiel le dit, pas un nom de rôle.
-  const siege = aLeDroit(acces.data, "envoi.proprietaire");
 
   /**
    * Le mois de la pièce, pour la pastille du haut. Rien si la date manque.
@@ -2277,7 +2389,7 @@ function PieceScreen() {
   // Avoirs rattachés et retenue imprimée déduits, comme la feuille des règlements.
   const { net: netMineur } = duDeLaPiece(ttcMineur, soldeDeLaPiece.data, deviseDuReglement);
   const resteMineur =
-    netMineur !== null && payeMineur !== null && !soldeDeLaPiece.isPending
+    netMineur !== null && payeMineur !== null && soldeDeLaPiece.isSuccess
       ? netMineur - payeMineur
       : null;
   const resteLisible =
@@ -2365,15 +2477,6 @@ function PieceScreen() {
    * n'en voit aucune (« Malica sans blocage », 28 octobre 2026). Aucun geste
    * n'est perdu : chacun a aussi sa place dans un onglet.
    */
-  /*
-   * Retournée par la comptabilité : la carte du retour remplace la décision. Une pièce retournée
-   * n'est jamais prise en charge (son écriture est contre-passée), et rien ne s'y confirme ; elle
-   * est RENDUE au client, qui la supprime ou la garde sans rien demander (`gestesDuCircuit`).
-   */
-  const { seLit: retourSeLit, enCours: retourEnCours } = retourDuCircuit(g);
-  // Où elle en est chez le cabinet : envoyée, vue, prise en charge.
-  const ouEnEst = ouEnEstLaPiece(dossier.data.suivi);
-  const derniereFaite = ouEnEst.map((e) => e.le !== null).lastIndexOf(true);
   /** La décision d'envoyer, et « Garder » à côté : ceux du circuit (`useGestesDeLaPiece`). */
   const { envoyerIci, auProprietaire, garderIci } = g;
   const resteAPayer = resteMineur !== null && resteMineur > 0;
@@ -2427,21 +2530,38 @@ function PieceScreen() {
     else allerA("lecture");
   };
 
+  /** Où en est le contrôle : l'envoi l'attend, sur la décision comme sur la carte d'un retour. */
+  const jugement: JugementDeLaLecture = {
+    // Une pièce déjà engagée ne se vérifie plus : rien à redemander.
+    illisible: jugementIllisible && STATUTS_PRECISABLES.has(piece.status),
+    enCours: propositionServeur.isLoading,
+    titre: t("pme.verif.jugementEchec"),
+    reessayer: {
+      libelle: t("common.reessayer"),
+      action: () => void propositionServeur.refetch(),
+      eteint: propositionServeur.isFetching,
+    },
+  };
+
   /*
    * La carte du circuit (envoyer au propriétaire, la pièce reçue d'un siège, la transmettre). Des
    * cases à vérifier passent devant la TRANSMISSION, jamais devant l'envoi au propriétaire ni la
    * pièce reçue (même ordre qu'avant).
    */
-  const carteDuCircuit = decisionDuCircuit(
-    g,
-    t,
-    // Les montants corrigés tombent juste : le moteur l'a dit, la carte le redit.
-    montantsCorriges && !enDefaut.includes("coherence_arithmetique")
-      ? t("pme.decision.tombeJuste")
-      : undefined,
+  const carteDuCircuit = decisionSelonLeJugement(
+    decisionDuCircuit(
+      g,
+      t,
+      // Les montants corrigés tombent juste : le moteur l'a dit, la carte le redit.
+      montantsCorriges && !enDefaut.includes("coherence_arithmetique")
+        ? t("pme.decision.tombeJuste")
+        : undefined,
+    ),
+    jugement,
   );
   const transmissionSeule = !auProprietaire && !(g.recu && g.statut);
-  const decision: DecisionDeLaPiece =
+  // Sans date, la date se demande d'abord ; un contrôle en échec se dit avec elle, jamais après.
+  const decisionDeLaDate = decisionSelonLeJugement(
     !priseEnCharge && dateAbsente
       ? {
           ton: "am",
@@ -2454,6 +2574,12 @@ function PieceScreen() {
             },
           ],
         }
+      : null,
+    jugement,
+  );
+  const decision: DecisionDeLaPiece =
+    !priseEnCharge && dateAbsente && decisionDeLaDate
+      ? decisionDeLaDate
       : !priseEnCharge && demandeDeRappel === "demandee"
         ? {
             /*
@@ -2613,6 +2739,9 @@ function PieceScreen() {
         </button>
       </div>
 
+      {/* La pièce déjà lue reste ; ce qui n'a pas pu se relire se dit au-dessus. */}
+      <LectureEnEchec lectures={[dossier]} ou={OU} surface="societe" />
+
       {/*
        * Au bureau (maquette « Pièce — lecture côte à côte ») : la pièce à
        * gauche, avec son zoom ; sa lecture à droite. Un champ cité éclaire sa
@@ -2698,7 +2827,7 @@ function PieceScreen() {
                   type="button"
                   className={vente ? "puce vent" : "puce"}
                   disabled={preciser.isPending}
-                  onClick={() => setCorrigerType(true)}
+                  onClick={ouvrirLeType}
                   aria-label={`${dossierEtType(piece.documentKind, vente) ?? t("pme.piece.sens.inconnu")} — ${t("pme.piece.type.modifier")}`}
                 >
                   {dossierEtType(piece.documentKind, vente) ?? t("pme.piece.sens.inconnu")}
@@ -2741,7 +2870,11 @@ function PieceScreen() {
                     ...(grille ? { grille } : {}),
                   })
             }
-            onAnnuler={() => setCorrigerType(false)}
+            erreur={error}
+            onAnnuler={() => {
+              setError(null);
+              setCorrigerType(false);
+            }}
           />
         ) : null}
 
@@ -2806,7 +2939,8 @@ function PieceScreen() {
         <DemandesDuCircuit g={g} />
         {/* La note de la personne, avant le geste ; après, elle se lit au-dessus du résultat. */}
         <NoteDeLaPiece g={g} />
-        {retourSeLit ? (
+        <LectureEnEchec lectures={lecturesDuRetour} ou={OU} surface="societe" />
+        {retourIllisible ? null : retourSeLit ? (
           <div className="f-dec az" role="status">
             <p className="f-dec-titre">{t("common.loading")}</p>
           </div>
@@ -2814,6 +2948,7 @@ function PieceScreen() {
           <CarteDuRetourDuCircuit
             g={g}
             retour={retourEnCours}
+            jugement={jugement}
             onGeste={() => faireLeGesteDuRetour(retourEnCours.geste)}
             onReprendreLaPhoto={reprendreLaPhoto}
             onVoirLeFait={() => allerA("suivi")}
@@ -2833,7 +2968,7 @@ function PieceScreen() {
           />
         )}
 
-        {error ? (
+        {error && !corrigerType ? (
           <div className="rev">
             <span className="q lock">
               <i />
@@ -2844,37 +2979,7 @@ function PieceScreen() {
         ) : null}
 
         {/* ── 3 · où elle en est : envoyée, vue, prise en charge — aucune écriture ── */}
-        {/* Le siège suit SON passage, au propriétaire : pas le chemin du cabinet. */}
-        {piece.vis === "partage" && !siege ? (
-          <div className="f-ou">
-            <span>{t("pme.piece.ou")}</span>
-            <div className="f-carte f-jr">
-              {ouEnEst.map((e, i) => (
-                <div
-                  key={e.cle}
-                  className={
-                    i === derniereFaite
-                      ? `courante ${TON_PME[statut]}`
-                      : e.le !== null
-                        ? "faite"
-                        : "attente"
-                  }
-                >
-                  <i />
-                  <span>{motDuStatut({ statut: e.cle, chez: "cabinet", qui: null })}</span>
-                  <u>{e.le ? momentDeLEnvoi(e.le, locale).quand : t("pme.piece.ou.avenir")}</u>
-                </div>
-              ))}
-              {tvaPrise ? (
-                <div className="faite">
-                  <i />
-                  <span>{tvaPrise.mot}</span>
-                  <u>{tvaPrise.le ? momentDeLEnvoi(tvaPrise.le, locale).quand : null}</u>
-                </div>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
+        {ouElleEnEst}
 
         <RefusDuRappel g={g} />
 
@@ -3013,7 +3118,7 @@ function PieceScreen() {
                       </span>
                       <ChampDeDate
                         valeur={dateRetenue}
-                        max={new Date().toISOString().slice(0, 10)}
+                        max={jourLocal(new Date())}
                         etiquette={l.label}
                         enCours={dater.isPending}
                         onChange={(v) => {
@@ -3256,6 +3361,7 @@ function PieceScreen() {
             <CarteDuCircuit
               g={g}
               dejaDemandee={transmissionSeule && !retourEnCours && decision === carteDuCircuit}
+              jugement={jugement}
             />
 
             {/*
@@ -3388,7 +3494,12 @@ function PieceScreen() {
                   </div>
                 ),
               )}
-              {nes.length === 0 && lesRattachees.length === 0 && !piece.remplace ? (
+              <LectureEnEchec lectures={[joints, rattachees]} ou={OU} surface="societe" />
+              {joints.data &&
+              rattachees.data &&
+              nes.length === 0 &&
+              lesRattachees.length === 0 &&
+              !piece.remplace ? (
                 <div className="f-ligne">
                   <span className="bd">
                     <span className="et">{t("pme.piece.chaine.vide")}</span>
@@ -3425,7 +3536,7 @@ function PieceScreen() {
              * sur la pièce où l'on est revenu (revue de #286).
              */}
             {pme.captureError ? (
-              <p role="alert" className="mt-3 text-[13px] leading-snug text-signal-warn">
+              <p role="alert" className="mt-3 text-[13px] leading-snug text-signal-stop">
                 {pme.captureError}
               </p>
             ) : null}
@@ -3501,7 +3612,7 @@ function PieceScreen() {
                   type="button"
                   className="f-ligne"
                   disabled={preciser.isPending}
-                  onClick={() => setCorrigerType(true)}
+                  onClick={ouvrirLeType}
                 >
                   <span className="bd">
                     <span className="lb-a">{t("pme.piece.type.modifier")}</span>
@@ -3519,6 +3630,52 @@ function PieceScreen() {
       {feuilleDuNom}
       {feuilleDeLIdentifiant}
       {regionDuRetour}
+    </div>
+  );
+}
+
+/** « Où elle en est » chez le cabinet : chaque étape avec son heure, ou à venir. */
+function OuEnEstLaPiece({
+  etapes,
+  statut,
+  tva,
+  motDuStatut,
+}: {
+  etapes: readonly EtapeDuSuivi[];
+  statut: StatutPme;
+  tva: { mot: string; le: string | null } | null;
+  motDuStatut: (s: StatutDuCircuit) => string;
+}) {
+  const { t, locale } = useI18n();
+  const derniereFaite = etapes.map((e) => e.le !== null).lastIndexOf(true);
+  return (
+    <div className="f-ou">
+      <span>{t("pme.piece.ou")}</span>
+      <div className="f-carte f-jr">
+        {etapes.map((e, i) => (
+          <div
+            key={e.cle}
+            className={
+              i === derniereFaite
+                ? `courante ${TON_PME[statut]}`
+                : e.le !== null
+                  ? "faite"
+                  : "attente"
+            }
+          >
+            <i />
+            <span>{motDuStatut({ statut: e.cle, chez: "cabinet", qui: null })}</span>
+            <u>{e.le ? momentDeLEnvoi(e.le, locale).quand : t("pme.piece.ou.avenir")}</u>
+          </div>
+        ))}
+        {tva ? (
+          <div className="faite">
+            <i />
+            <span>{tva.mot}</span>
+            <u>{tva.le ? momentDeLEnvoi(tva.le, locale).quand : null}</u>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

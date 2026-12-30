@@ -14,6 +14,7 @@ import { D, toFixedStr } from "@malica/socle/domain/decimal";
 import { cleDuLibelle } from "@malica/socle/engines/banque/choix-de-ligne";
 import {
   composerLEcriture,
+  coteDeLaLigne,
   sensDeLaLigne,
   type LigneDEcritureBancaire,
   type SensDuReleve,
@@ -24,7 +25,7 @@ import {
   reconnaitre,
   type LibelleDeFrais,
 } from "@malica/socle/engines/banque/frais-de-ligne";
-import type { EcritureDeLigne } from "@malica/socle/ports/repositories";
+import type { EcritureDeLigne, SensDUnTaux } from "@malica/socle/ports/repositories";
 
 import type { Requete } from "../db.ts";
 import { exposantDeLaDevise } from "../scan/analyse.ts";
@@ -47,6 +48,8 @@ interface LigneAEcrire {
   account_code: string;
   devise: string;
   pack: string | null;
+  /** Faux : déjà inscrite ; elle dit seulement ce que la banque a prélevé ce jour-là. */
+  aEcrire: boolean;
 }
 
 /** Une écriture inscrite depuis une ligne, encore lettrée : ce qu'une correction reprend. */
@@ -74,7 +77,8 @@ const enVigueur = (d: DatedDuPack, pack: string, jour: string) =>
 /** Le référentiel et le paramétrage dont les lignes d'un dossier ont besoin, lus une fois. */
 async function referentielDesLignes(db: Requete, tenantId: string, packs: string[]) {
   const { rows: libelles } = await db.query<LibelleDeFrais & { nature_code: string }>(
-    `select code, motif, grandeur, regime, nature_code from ref.libelles_de_frais_bancaires order by rang`,
+    `select code, motif, grandeur, regime, nature_code, avec_un_frais_du_jour as "avecUnFraisDuJour"
+       from ref.libelles_de_frais_bancaires order by rang`,
   );
   const { rows: natures } = await db.query<{
     code: string;
@@ -109,10 +113,10 @@ async function referentielDesLignes(db: Requete, tenantId: string, packs: string
     `select libelle from ref.account_roles where code = $1`,
     [ROLE_DE_LA_BANQUE],
   );
-  const { rows: taux } = await db.query<DatedDuPack>(
-    `select pack_version_id as pack, code, rate::text as valeur, valid_from::text as depuis,
+  const { rows: taux } = await db.query<DatedDuPack & { sens: SensDUnTaux }>(
+    `select pack_version_id as pack, code, sens, rate::text as valeur, valid_from::text as depuis,
             valid_to::text as jusque
-       from ref_tva_rates_v where pack_version_id = any($1::uuid[])`,
+       from ref_tva_rates_v where pack_version_id = any($1::uuid[]) order by code`,
     [packs],
   );
   const { rows: reglages } = await db.query<DatedDuPack>(
@@ -164,7 +168,9 @@ async function referentielDesLignes(db: Requete, tenantId: string, packs: string
     comptes,
     mots,
     taux: (pack: string, jour: string) =>
-      taux.filter((t) => enVigueur(t, pack, jour)).map((t) => ({ code: t.code, taux: t.valeur })),
+      taux
+        .filter((t) => enVigueur(t, pack, jour))
+        .map((t) => ({ code: t.code, taux: t.valeur, sens: t.sens })),
   };
 }
 
@@ -189,8 +195,9 @@ async function proposer(
 
   const proposees: EcritureProposee[] = [];
   for (const jour of new Set(lignes.map((l) => l.at))) {
-    const duJour = lignes.filter((l) => l.at === jour);
-    const pack = duJour[0]!.pack;
+    const releveDuJour = lignes.filter((l) => l.at === jour);
+    const duJour = releveDuJour.filter((l) => l.aEcrire);
+    const pack = duJour[0]?.pack;
     if (!pack) continue;
     const taux = ref.taux(pack, jour);
     const comptes = ref.comptes.get(pack)!;
@@ -198,7 +205,7 @@ async function proposer(
       generaux: ref.mots(MOTS_GENERAUX, pack, jour),
       deDate: ref.mots(MOTS_DE_DATE, pack, jour),
     };
-    const frais = fraisDesLignes(duJour, ref.libelles, taux, decimales);
+    const frais = fraisDesLignes(duJour, ref.libelles, taux, decimales, releveDuJour);
     const fraisDe = (id: string | null | undefined) => frais.find((f) => f.ligneId === id);
 
     const lues = new Map(
@@ -245,6 +252,8 @@ async function proposer(
       const retenu = nature && lue.retenu?.nature_code === nature.code ? lue.retenu : undefined;
       const montant = D(ligne.montant).abs().toString();
       const codes = nature?.taxe_param ? ref.mots(nature.taxe_param, pack, jour) : [];
+      // Une taxe peut aussi rester au coût : les codes que le référentiel réserve à ce côté.
+      const duCote = codes.length > 0 ? taux.filter((t) => t.sens === coteDeLaLigne(lue.sens)) : [];
       proposees.push({
         ligneId: ligne.id,
         at: jour,
@@ -275,7 +284,10 @@ async function proposer(
                 })),
                 mariee: mariee && { ...mariee, taxCode: tva!.taxCode! },
                 estUneTva: nature.estUneTva,
-                taux: codes.flatMap((c) => taux.filter((t) => t.code === c)),
+                taux: [
+                  ...codes.flatMap((c) => taux.filter((t) => t.code === c)),
+                  ...duCote.filter((t) => !codes.includes(t.code)),
+                ],
                 decimales,
               }),
             }
@@ -286,23 +298,26 @@ async function proposer(
   return proposees;
 }
 
-/** Les lignes d'un compte où une écriture peut s'inscrire, et celles que l'on corrige. */
+/**
+ * Les lignes d'un compte : celles où une écriture peut s'inscrire ou que l'on corrige (`aEcrire`), et
+ * celles déjà inscrites, qui disent si une TVA du même jour est celle d'une commission.
+ */
 async function lignesAEcrire(
   db: Requete,
   p: { compteId: string; from: string; to: string; corrigees: string[] },
 ): Promise<LigneAEcrire[]> {
   const { rows } = await db.query<LigneAEcrire>(
     `select l.id, l.tenant_id, l.at::text as at, l.label, l.montant::text as montant, l.reference,
-            c.account_code, c.devise, app.pack_du_dossier(l.tenant_id, l.at) as pack
+            c.account_code, c.devise, app.pack_du_dossier(l.tenant_id, l.at) as pack,
+            (l.id = any($4::uuid[])
+             or (l.status = 'ouverte'
+                 and not exists (select 1 from banque_lettrage_etat_v t
+                                  where t.ligne_id = l.id and t.active))) as "aEcrire"
        from banque_lignes_v l
        join banque_comptes_v c on c.id = l.compte_id
       where l.compte_id = $1 and l.at between $2::date and $3::date
         -- Ce que la porte admet : la comptabilité qui tient le dossier, ou la société sans elle.
         and app.tient_les_livres(l.tenant_id)
-        and (l.id = any($4::uuid[])
-             or (l.status = 'ouverte'
-                 and not exists (select 1 from banque_lettrage_etat_v t
-                                  where t.ligne_id = l.id and t.active)))
       order by l.at, l.id`,
     [p.compteId, p.from, p.to, p.corrigees],
   );
@@ -351,14 +366,19 @@ export async function ecritureDUneLigne(
     to: ligne.at,
     corrigees: inscrites.map((i) => i.ligne_id),
   });
-  if (!lignes.some((l) => l.id === ligneId)) return null;
+  if (!lignes.some((l) => l.id === ligneId && l.aEcrire)) return null;
   const [e] = await proposer(db, lignes, inscrites, { ligneId, nature });
   if (!e) return null;
   if (nature || !e.nature || inscrites.length === 0) return e;
 
   const { rows: auJournal } = await db.query<Record<string, string>>(
-    `select l.ecriture_id, l.account_code, l.libelle, l.debit, l.credit, l.tax_code
+    // Un compte en devise se relit comme il a été saisi : dans sa devise.
+    `select l.ecriture_id, l.account_code, l.libelle, l.tax_code, c.motif as motif_tva,
+            case when l.debit > 0 then coalesce(l.montant_origine, l.debit) else 0 end as debit,
+            case when l.credit > 0 then coalesce(l.montant_origine, l.credit) else 0 end as credit
        from ecriture_lignes_v l
+       left join app.tva_au_cout_des_ecritures($1::uuid[]) c
+         on c.ecriture_id = l.ecriture_id and c.ordinal = l.ordinal
       where l.ecriture_id = any($1::uuid[]) and l.account_code <> $2
       order by array_position($1::uuid[], l.ecriture_id), l.ordinal`,
     [
@@ -383,6 +403,7 @@ export async function ecritureDUneLigne(
         debit: montantOuVide(l["debit"]),
         credit: montantOuVide(l["credit"]),
         tax_code: l["tax_code"] ?? null,
+        ...(l["motif_tva"] ? { motif_tva: l["motif_tva"] } : {}),
       })),
     },
   };

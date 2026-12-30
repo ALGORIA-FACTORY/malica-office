@@ -162,7 +162,7 @@ export function AbonnementsDesClients() {
             onClick={() => setFiltre(f)}
           >
             {f === "tous" ? t("cab.abos.tous") : t(MOT[f])}
-            <span className="num-cb text-[12px] opacity-70">{compte(f)}</span>
+            <span className="num-cb text-[12px]">{compte(f)}</span>
           </button>
         ))}
       </div>

@@ -35,9 +35,9 @@ import type {
 } from "@malica/socle/ports/repositories";
 
 export const Route = createFileRoute("/_authenticated/cabinet/conseil")({
+  staticData: { titre: "cab.nav.conseil" },
   head: () => ({
     meta: [
-      { title: "Conseil — Malica Office" },
       {
         name: "description",
         content:
@@ -46,7 +46,7 @@ export const Route = createFileRoute("/_authenticated/cabinet/conseil")({
       { property: "og:title", content: "Conseil — Malica Office" },
       {
         property: "og:description",
-        content: "Questions des clients à arbitrer, et réponses citées du corpus juridique.",
+        content: "Questions des clients à arbitrer, et réponses citées des textes en vigueur.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -383,7 +383,9 @@ function QuestionsDesClients() {
                       {t(STATUT_LU[q.statut])}
                     </span>
                   </span>
-                  <span className="cb-conseil-carte-question">{q.question}</span>
+                  <span className="cb-conseil-carte-question" dir="auto">
+                    {q.question}
+                  </span>
                 </button>
               </li>
             ))
@@ -411,7 +413,7 @@ function QuestionsDesClients() {
                         {depuis(a.createdAt, locale, maintenant)}
                       </span>
                     </span>
-                    <h2>{a.question}</h2>
+                    <h2 dir="auto">{a.question}</h2>
                     <small>{CANAUX[a.canal] ? t(CANAUX[a.canal]!) : a.canal}</small>
                   </div>
 
@@ -619,25 +621,27 @@ function SeuilDeCertitude() {
   return (
     <span className="cb-conseil-seuil">
       {t("cab.conseil.seuil.libelle")}
-      <button
-        type="button"
-        aria-label={t("cab.conseil.seuil.moins")}
-        disabled={valeur === null || valeur <= 0}
-        onClick={() => pas(-5)}
-      >
-        −
-      </button>
-      <span className="num" aria-live="polite">
-        {valeur === null ? "—" : `${valeur} %`}
+      <span className="cb-conseil-crans">
+        <button
+          type="button"
+          aria-label={t("cab.conseil.seuil.moins")}
+          disabled={valeur === null || valeur <= 0}
+          onClick={() => pas(-5)}
+        >
+          −
+        </button>
+        <span className="num" aria-live="polite">
+          {valeur === null ? "—" : `${valeur} %`}
+        </span>
+        <button
+          type="button"
+          aria-label={t("cab.conseil.seuil.plus")}
+          disabled={valeur === null || valeur >= 100}
+          onClick={() => pas(5)}
+        >
+          +
+        </button>
       </span>
-      <button
-        type="button"
-        aria-label={t("cab.conseil.seuil.plus")}
-        disabled={valeur === null || valeur >= 100}
-        onClick={() => pas(5)}
-      >
-        +
-      </button>
       {change ? (
         <button
           type="button"

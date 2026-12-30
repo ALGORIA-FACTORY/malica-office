@@ -15,9 +15,11 @@ import {
   montantASaisir,
   compteDuBadge,
   dateEnChiffres,
+  echeanceEtPeriode,
   enDebutDePhrase,
   dateEnLettres,
   deMois,
+  jourCourt,
   jourEtMois,
   jourOuInstant,
   moisLocal,
@@ -188,6 +190,12 @@ describe("un instant se lit à l'heure du lecteur, une date telle quelle", () =>
     expect(jourEtMois("2026-10-29", "fr")).toBe("29/10");
   });
 
+  it("dans une liste, l'année ne se dit que si ce n'est pas la nôtre", () => {
+    const auj = new Date("2026-12-29T09:00:00Z");
+    expect(jourCourt("2026-10-29", "fr", auj)).toBe("29/10");
+    expect(jourCourt("2025-10-29", "fr", auj)).toBe("29/10/2025");
+  });
+
   it("le mois d'un instant, à l'heure du lecteur", () => {
     expect(moisLocal(new Date("2026-10-31T23:30:00.000Z"))).toBe("2026-11");
   });
@@ -259,5 +267,17 @@ describe("un montant proposé dans un champ", () => {
     expect(montantASaisir("1190.00", "fr")).toBe("1190,00");
     for (const l of ["fr", "en", "ar", "ar-TN"])
       expect(saisieDecimale(montantASaisir("1190.00", l))).toBe("1190.00");
+  });
+});
+
+describe("une échéance et sa période", () => {
+  it("la période reste écrite de gauche à droite après un mot arabe", () => {
+    expect(echeanceEtPeriode("التصريح الشهري", "2026-11")).toBe(
+      "التصريح الشهري · \u20662026-11\u2069",
+    );
+  });
+
+  it("sans période, le libellé seul", () => {
+    expect(echeanceEtPeriode("Bilan", null)).toBe("Bilan");
   });
 });

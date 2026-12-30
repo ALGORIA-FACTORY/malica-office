@@ -13,6 +13,7 @@ import { ArrowLeft } from "lucide-react";
 import { useMemo } from "react";
 
 import { AbonnementsDuCabinet } from "@/components/malica/abonnements-du-cabinet";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { SurfaceComptabilite } from "@/components/malica/surface-comptabilite";
 import { dateCourte, useClientsDeLaTour } from "@/components/malica/tour/donnees";
 import { TableDesPme } from "@/components/malica/tour/table-des-pme";
@@ -24,9 +25,9 @@ import {
   Squelette,
   Vide,
 } from "@/components/malica/tour/ui";
+import { useNomDeLaPeriode } from "@/hooks/use-nom-de-la-piece";
 import { useI18n } from "@/i18n";
 import { cabinetsEtLeursPme, etatDuCabinet, offresEnUneLigne } from "@/lib/clients-de-la-tour";
-import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { montant } from "@/lib/lisible";
 import { ETAT_DE_FACTURE } from "@/lib/paiement";
 import { cn } from "@/lib/utils";
@@ -41,6 +42,7 @@ interface Recherche {
 }
 
 export const Route = createFileRoute("/_authenticated/tour/cabinets/$cabinetId")({
+  staticData: { titre: "tour.menu.cabinets" },
   validateSearch: (s: Record<string, unknown>): Recherche => ({
     ...(s["onglet"] === "bibliotheque" ? { onglet: "bibliotheque" as const } : {}),
     ...(s["vue"] === "cabinet" ? { vue: "cabinet" as const } : {}),
@@ -82,12 +84,7 @@ function UnCabinet() {
   );
 
   if (clients.isPending) return <Squelette />;
-  if (clients.isError)
-    return (
-      <p role="alert" className="text-[13px] text-etat-stop">
-        {texteDeLErreur(clients.error, OU, t("common.error"))}
-      </p>
-    );
+  if (clients.isError) return <LectureEnEchec lectures={[clients]} ou={OU} />;
   if (!fiche)
     return (
       <div className="space-y-4">
@@ -215,6 +212,7 @@ type Fiche = NonNullable<ReturnType<typeof cabinetsEtLeursPme>[number]>;
 /** Les PME du cabinet et ses factures consolidées. */
 function Abonnements({ fiche }: { fiche: Fiche }) {
   const { t, locale } = useI18n();
+  const nomDeLaPeriode = useNomDeLaPeriode();
   const navigate = Route.useNavigate();
   const factures = useQuery({
     queryKey: ["cab-abo-factures", fiche.cabinet.id],
@@ -249,9 +247,7 @@ function Abonnements({ fiche }: { fiche: Fiche }) {
         {factures.isPending ? (
           <Squelette lignes={3} />
         ) : factures.isError ? (
-          <p role="alert" className="text-[13px] text-etat-stop">
-            {texteDeLErreur(factures.error, OU, t("common.error"))}
-          </p>
+          <LectureEnEchec lectures={[factures]} ou={OU} />
         ) : (factures.data ?? []).length === 0 ? (
           <Vide titre={t("cab.abo.factures.vide")} texte={t("tour.cabinet.factures.vide")} />
         ) : (
@@ -263,12 +259,13 @@ function Abonnements({ fiche }: { fiche: Fiche }) {
               >
                 <span className="min-w-0">
                   <span className="num block truncate text-[13px] font-medium">{f.numero}</span>
-                  <span className="num block text-[11px] text-muted-foreground">
-                    {f.periode.slice(0, 7)} · {t("tour.cabinet.societes", { n: f.organisations })}
+                  <span className="block text-[11px] text-muted-foreground">
+                    {nomDeLaPeriode(f.periode.slice(0, 7))} ·{" "}
+                    {t("tour.cabinet.societes", { n: f.organisations })}
                   </span>
                 </span>
                 <span className="num hidden text-[12px] text-muted-foreground sm:block">
-                  {dateCourte(f.echeance_le, locale)}
+                  {f.origine_numero ? "—" : dateCourte(f.echeance_le, locale)}
                 </span>
                 <span className="num text-end text-[13px]">
                   {montant(f.montant_ttc, locale)} {f.devise}
@@ -281,7 +278,7 @@ function Abonnements({ fiche }: { fiche: Fiche }) {
                     (f.etat === "a_echoir" || f.etat === "partielle") && "text-etat-warn",
                   )}
                 >
-                  {t(ETAT_DE_FACTURE[f.etat])}
+                  {t(f.etat ? ETAT_DE_FACTURE[f.etat] : "pme.reglages.factures.etat.avoir")}
                 </span>
               </li>
             ))}

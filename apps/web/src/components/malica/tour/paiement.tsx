@@ -11,16 +11,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 
-import { BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
+import { BOUTON, CARTE, CHAMP, TEXTE, TITRE, OU, useRetour } from "./commun";
 import { dateCourte } from "./donnees";
 
 export function ReglerLePaiement() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const reglage = useQuery({
     queryKey: ["tour-paiement"],
     queryFn: () => office().tour.reglagePaiement(),
@@ -61,6 +62,7 @@ export function ReglerLePaiement() {
   return (
     <div className={CARTE}>
       <h2 className={TITRE}>{t("tour.paiement")}</h2>
+      <LectureEnEchec lectures={[reglage, prestataires]} ou={`${OU}/paiement`} />
       {reglage.data ? (
         <p className={TEXTE}>
           {t("tour.paiement.actuel", { prestataire: libelleDe(reglage.data.prestataire) })}
@@ -114,14 +116,14 @@ export function ReglerLePaiement() {
         <button
           type="button"
           className={BOUTON}
-          disabled={regler.isPending || motif.trim() === ""}
+          disabled={regler.isPending || !reglage.isSuccess || !choisi || motif.trim() === ""}
           onClick={() => regler.mutate()}
         >
           {t("tour.enregistrer")}
         </button>
       </div>
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}
@@ -138,7 +140,7 @@ export function ReglerLePaiement() {
 export function ReglerLesCgv() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const cgv = useQuery({ queryKey: ["tour-cgv"], queryFn: () => office().tour.cgvEnVigueur() });
   const [version, setVersion] = useState("");
   const [url, setUrl] = useState("");
@@ -158,6 +160,7 @@ export function ReglerLesCgv() {
   return (
     <div className={CARTE}>
       <h2 className={TITRE}>{t("tour.cgv.titre")}</h2>
+      <LectureEnEchec lectures={[cgv]} ou={`${OU}/paiement`} />
       {cgv.data ? (
         <p className={TEXTE}>
           {t("tour.cgv.enVigueur", {
@@ -213,7 +216,7 @@ export function ReglerLesCgv() {
         </button>
       </div>
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}

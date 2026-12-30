@@ -672,6 +672,33 @@ describe("immobilisations et retenues", () => {
     assert.match(t, /cumul 400,000 TND, valeur nette 600,000 TND/);
   });
 
+  it("un exercice clos en juin : l'amortissement suit l'exercice, et la réponse le nomme", async () => {
+    const { ctx } = contexte({
+      "immo.listAssets": [
+        {
+          id: "b1",
+          label: "Machine d'essai",
+          miseEnService: "2025-01-01",
+          valeurBrute: "1000.000",
+          valeurResiduelle: "0",
+          method: "lineaire",
+          dureeAnnees: 5,
+          coefficient: "1",
+          devise: "TND",
+          status: "en_service",
+          cloture: "06-30",
+          cloturesDotees: [],
+        },
+      ],
+      "immo.dotations": [],
+      "immo.depreciations": [],
+      "immo.cessions": [],
+    });
+    const t = await lire(ctx, "immobilisations", { exercice: 2026 });
+    assert.match(t, /exercice 2025\/26 clos le 2026-06-30/);
+    assert.match(t, /cumul 300,000 TND, valeur nette 700,000 TND/);
+  });
+
   it("les retenues opérées et subies ne se mêlent pas ; aucune inscrite n'est pas « aucune due »", async () => {
     const lignes = [
       { dateEcriture: "2026-10-02", ecriture: "Loyer", sens: "operee", montant: "15.000" },
@@ -963,6 +990,7 @@ describe("une comptabilité interroge le dossier d'un client", () => {
               label: "TVA",
               period: "2026-09",
               dueDate: "2026-10-28",
+              enRetardApres: "2026-10-28",
               status: "a_venir",
             },
             {
@@ -970,6 +998,7 @@ describe("une comptabilité interroge le dossier d'un client", () => {
               label: "TVA",
               period: "2026-10",
               dueDate: "2026-11-28",
+              enRetardApres: "2026-11-28",
               status: "a_venir",
             },
             {
@@ -977,6 +1006,7 @@ describe("une comptabilité interroge le dossier d'un client", () => {
               label: "CNSS",
               period: "2026-T4",
               dueDate: "2027-01-28",
+              enRetardApres: "2027-01-28",
               status: "a_venir",
             },
             {
@@ -984,6 +1014,7 @@ describe("une comptabilité interroge le dossier d'un client", () => {
               label: "Déposée",
               period: null,
               dueDate: "2026-10-15",
+              enRetardApres: "2026-10-15",
               status: "fait",
             },
           ].filter((e) => ids.includes(e.tenantId)),
@@ -1071,6 +1102,18 @@ describe("une comptabilité interroge le dossier d'un client", () => {
     );
     assert.match(await refus(ctx, "honoraires_de_la_comptabilite"), /pas ouverts au rôle/);
     assert.ok(!appels.some((a) => a.nom.startsWith("honoraires.")));
+  });
+
+  it("les honoraires se lisent aussi par qui l'expert a chargé de facturer", async () => {
+    const { ctx } = contexte(
+      {
+        "acces.monAcces": { role: "essai", droits: ["honoraires.facturer"] },
+        "honoraires.notesOuvertes": false,
+      },
+      { kind: "cabinet" },
+    );
+    // Le droit passe : la réponse suivante vient des notes elles-mêmes, pas du rôle.
+    assert.match(await refus(ctx, "honoraires_de_la_comptabilite"), /ne sont pas ouvertes/);
   });
 
   it("les outils d'une comptabilité ne sont offerts qu'à elle", () => {

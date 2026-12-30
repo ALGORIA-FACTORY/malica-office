@@ -8,18 +8,26 @@ import type {
   MoisDuDossier,
 } from "@malica/socle/ports/repositories";
 import type { Dit } from "@malica/socle/phrase";
+import { refusAvecValeurs } from "@malica/socle/refus-a-dire";
 import { sensRetenuDeLaPiece } from "@malica/socle/sens-de-la-piece";
 import { depuisUniteMineure } from "@malica/socle/somme-decimale";
 import type { Requete } from "./db.ts";
 import { JOINTURE_DE_LA_DECLARATION } from "./depots/declaration.ts";
+import { lireLaSaisie, refusMetier } from "./depots/refus-metier.ts";
 import {
   COLONNES_DU_SUIVI,
   EST_ACCOMPAGNANTE,
   EST_JOINTE,
   statutAuCabinet,
 } from "./depots/suivi.ts";
+import {
+  tiersRetenu,
+  totalRetenu,
+  valeursRetenuesDesPieces,
+  type ValeursRetenues,
+} from "./depots/valeurs-retenues.ts";
 
-const Id = z.string().uuid();
+const Id = z.string().guid();
 const Periode = z
   .string()
   .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
@@ -28,6 +36,8 @@ const Choix = z.array(Id).min(1).max(2000);
 
 /** Une borne de restitution, pas une troncature silencieuse. */
 const MAX_DOCUMENTS = 2000;
+const tropDeDocuments = (cle: string) =>
+  refusMetier(refusAvecValeurs(cle, { max: String(MAX_DOCUMENTS) }));
 
 /*
  * ======================================== LE MOIS D'UN DOCUMENT, ET SON FUSEAU
@@ -45,8 +55,14 @@ const MAX_DOCUMENTS = 2000;
  * `notif.remettre`.
  *
  * `$3` porte ce fuseau dans les deux lectures qui partagent ce gabarit.
+ *
+ * La date dite par une personne, et celle de l'en-tête d'une pièce typée, passent avant la lecture
+ * (`valeursRetenuesDesPieces`) : elles arrivent en deux tableaux, `$4` les pièces et `$5` les jours.
  */
-const DATE_DU_DOCUMENT = `case when x.payload ->> 'document_date' ~ '^\\d{4}-\\d{2}-\\d{2}$'
+const DATES_RETENUES = `left join unnest($4::uuid[], $5::text[]) as rd(piece_id, jour)
+    on rd.piece_id = p.id`;
+const DATE_DU_DOCUMENT = `case when rd.piece_id is not null then rd.jour
+       when x.payload ->> 'document_date' ~ '^\\d{4}-\\d{2}-\\d{2}$'
        then x.payload ->> 'document_date' end`;
 const DATE_DE_CLASSEMENT = `coalesce(dcl.fin, ${DATE_DU_DOCUMENT},
        to_char(p.created_at at time zone $3::text, 'YYYY-MM-DD'))`;
@@ -78,9 +94,10 @@ const DOCUMENTS = `select p.id, p.tenant_id as "tenantId", p.document_kind as ty
      and parent.tenant_id = p.tenant_id and parent.vis = 'partage') as "sourcePieceId",
   -- La devise de la PIÈCE, que son jugement a décidée (revue de #148) ; un
   -- jugement d'avant la devise de la pièce lisait celle du dossier.
-  coalesce(a.normalisation ->> 'devise', o.currency) as devise,
+  coalesce(a.normalisation ->> 'devise', o.currency) as devise, o.currency as "deviseDuDossier",
   d.exposant as "exposant",
-  nullif(x.payload ->> 'document_date', '') as "dateDocument",
+  case when rd.piece_id is not null then rd.jour
+       else nullif(x.payload ->> 'document_date', '') end as "dateDocument",
   ${DATE_DE_CLASSEMENT} as "dateDeClassement", dcl.declaration,
   ${tiersDeLaPiece("p", "x.payload")} as tiers,
   coalesce(nullif(x.payload -> 'references' ->> 'invoice_no', ''),
@@ -104,6 +121,7 @@ const DOCUMENTS = `select p.id, p.tenant_id as "tenantId", p.document_kind as ty
   left join lateral (select extraction_id, normalisation from capture.analyses a
                       where a.piece_id = p.id order by created_at desc, id desc limit 1) a on true
   ${COTE_DE_LA_PIECE}
+  ${DATES_RETENUES}
   left join ref.devises d on d.code = coalesce(a.normalisation ->> 'devise', o.currency)`;
 
 /** Ce qui dit de quel côté se range une pièce. */
@@ -124,7 +142,28 @@ type LigneDocument = Omit<DocumentComptable, "montant" | "kind"> &
     ttcMineur: string | null;
     /** L'exposant de la devise de la pièce (`ref.devises`) : celui de son unité mineure. */
     exposant: number | null;
+    deviseDuDossier: string;
   };
+
+type Retenues = ReadonlyMap<string, ValeursRetenues>;
+
+/** `$4` et `$5` de `DATES_RETENUES`. */
+const datesRetenues = (retenues: Retenues): [string[], Array<string | null>] => [
+  [...retenues.keys()],
+  [...retenues.values()].map((v) => v.date),
+];
+
+/** Les valeurs retenues des pièces transmises d'une société, version courante. */
+async function retenuesDuDossier(db: Requete, clientId: string): Promise<Retenues> {
+  const { rows } = await db.query<{ id: string }>(
+    `select id from pieces_v where tenant_id = $1 and vis = 'partage' and remplacee_par is null`,
+    [clientId],
+  );
+  return valeursRetenuesDesPieces(
+    db,
+    rows.map((r) => r.id),
+  );
+}
 
 /** La même règle que la liste de la société : les deux rives rangent l'avoir au même endroit. */
 const coteDeLaPiece = (l: CoteLu): DocumentComptable["kind"] =>
@@ -159,7 +198,7 @@ export async function fuseauDeLaPersonne(db: Requete): Promise<string> {
  * Une seule source d'exposant (revue de #148 : `money.decimals`, celui du
  * pack, lisait une facture en euros au millième).
  */
-function avecMontants(lignes: LigneDocument[]): DocumentComptable[] {
+function avecMontants(lignes: LigneDocument[], retenues: Retenues): DocumentComptable[] {
   return lignes.map((ligne) => {
     const {
       ttcMineur,
@@ -170,12 +209,18 @@ function avecMontants(lignes: LigneDocument[]): DocumentComptable[] {
       cotePropose,
       coteDeclare,
       selonLeSens,
+      deviseDuDossier,
       ...doc
     } = ligne;
     if (ttcMineur !== null && exposant === null)
       throw new Error(`devise inconnue du référentiel : ${doc.devise}`);
+    const dites = retenues.get(doc.id);
+    const juge = ttcMineur === null ? null : depuisUniteMineure(Number(ttcMineur), exposant!);
+    const { montant, deLEnTete } = totalRetenu(dites, juge);
     return {
       ...doc,
+      ...(deLEnTete ? { devise: deviseDuDossier } : {}),
+      ...(dites && doc.type !== "facture_vente" ? { tiers: tiersRetenu(dites) } : {}),
       kind: coteDeLaPiece({
         type: doc.type,
         statutDuType,
@@ -185,7 +230,7 @@ function avecMontants(lignes: LigneDocument[]): DocumentComptable[] {
         coteDeclare,
         selonLeSens,
       }),
-      montant: ttcMineur === null ? null : depuisUniteMineure(Number(ttcMineur), exposant!),
+      montant,
     };
   });
 }
@@ -301,9 +346,7 @@ async function avecStatuts(
   if (documents.length === 0) return documents;
   const ids = documents.map((d) => d.id);
   const { rows } = await db.query<Record<string, unknown>>(
-    `select p.id, ${COLONNES_DU_SUIVI}
-       from unnest($1::uuid[]) as p(id)
-       cross join lateral app.suivi_de_la_piece(p.id) s`,
+    `select s.piece_id as id, ${COLONNES_DU_SUIVI} from app.suivis_des_pieces($1::uuid[]) s`,
     [ids],
   );
   const comptabilisees = await piecesComptabilisees(db, cabinetId, ids);
@@ -328,8 +371,8 @@ async function exigerMandat(
   cabinetId: string,
   clientId: string,
 ): Promise<"mandat" | "archive"> {
-  Id.parse(cabinetId);
-  Id.parse(clientId);
+  lireLaSaisie(Id, cabinetId);
+  lireLaSaisie(Id, clientId);
   const { rows } = await db.query<{ acces: "mandat" | "archive" }>(
     `select 'mandat' as acces from engagements_v g
       where g.cabinet_org_id = $1 and g.pme_org_id = $2 and g.status = 'actif'
@@ -350,24 +393,26 @@ export async function documents(
   clientId: string,
   periode: string | null,
 ): Promise<DocumentComptable[]> {
-  Periode.parse(periode);
+  lireLaSaisie(Periode, periode);
   await exigerMandat(db, cabinetId, clientId);
   const fuseau = await fuseauDeLaPersonne(db);
+  const retenues = await retenuesDuDossier(db, clientId);
   const { rows } = await db.query<LigneDocument>(
     `${DOCUMENTS}
     where p.tenant_id = $1 and p.vis = 'partage'
       -- Une version précédente se lit depuis la photo qui la remplace.
       and p.remplacee_par is null
       and ($2::text is null or left(${DATE_DE_CLASSEMENT}, 7) = $2)
-    order by p.created_at desc, p.id limit $4`,
-    [clientId, periode, fuseau, MAX_DOCUMENTS + 1],
+    order by p.created_at desc, p.id limit $6`,
+    [clientId, periode, fuseau, ...datesRetenues(retenues), MAX_DOCUMENTS + 1],
   );
   if (rows.length > MAX_DOCUMENTS)
-    throw Object.assign(
-      new Error("Ce dossier est volumineux : choisissez un mois pour le consulter."),
-      { code: "22023" },
+    throw tropDeDocuments(
+      periode === null
+        ? "refus.bibliotheque.dossier_volumineux"
+        : "refus.bibliotheque.mois_volumineux",
     );
-  return avecStatuts(db, cabinetId, avecMontants(rows));
+  return avecStatuts(db, cabinetId, avecMontants(rows, retenues));
 }
 
 /**
@@ -403,10 +448,11 @@ export async function moisDuDossier(
        left join lateral (select payload from extractions_v x
                            where x.piece_id = p.id order by created_at desc, id desc limit 1) x on true
        ${COTE_DE_LA_PIECE}
+       ${DATES_RETENUES.replace("$4", "$3").replace("$5", "$4")}
       where p.tenant_id = $1 and p.vis = 'partage' and p.remplacee_par is null
       group by 1, 2, 3, 4, 5, 6, 7, 8
       order by 1 desc, 2`,
-    [clientId, fuseau],
+    [clientId, fuseau, ...datesRetenues(await retenuesDuDossier(db, clientId))],
   );
   const parCote = new Map<string, MoisDuDossier>();
   for (const { mois, n, documents, ...lu } of rows) {
@@ -427,7 +473,7 @@ export async function documentsLies(
   clientId: string,
   pieces: string[],
 ): Promise<DossierComptable> {
-  Choix.parse(pieces);
+  lireLaSaisie(Choix, pieces);
   // Même garde de licence et de dates que les exports existants. L'archive
   // d'un mandat terminé n'en dépend pas : elle est à la comptabilité qui a
   // travaillé, et la base la borne à ce qu'elle a pris en charge.
@@ -459,22 +505,20 @@ export async function documentsLies(
     ) select id from parcours limit $3`,
     [clientId, pieces, MAX_DOCUMENTS + 1],
   );
-  if (ids.length > MAX_DOCUMENTS)
-    throw Object.assign(new Error("Le dossier lié est trop volumineux : réduisez la sélection."), {
-      code: "22023",
-    });
+  if (ids.length > MAX_DOCUMENTS) throw tropDeDocuments("refus.bibliotheque.choix_volumineux");
   const selection = new Set(ids.map((p) => p.id));
   if (pieces.some((id) => !selection.has(id)))
-    throw Object.assign(new Error("document introuvable ou non transmis"), { code: "42501" });
+    throw Object.assign(new Error("refus.introuvable.piece"), { code: "42501" });
   const tous = [...selection];
   const fuseau = await fuseauDeLaPersonne(db);
+  const retenues = await valeursRetenuesDesPieces(db, tous);
   const { rows: lignes } = await db.query<LigneDocument>(
     `${DOCUMENTS}
     where p.tenant_id = $1 and p.vis = 'partage' and p.id = any($2::uuid[])
     order by p.created_at, p.id`,
-    [clientId, tous, fuseau],
+    [clientId, tous, fuseau, ...datesRetenues(retenues)],
   );
-  const docs = avecMontants(lignes);
+  const docs = avecMontants(lignes, retenues);
   const { rows: ecritures } = await db.query<DossierComptable["ecritures"][number]>(
     // Écritures et règlements d'une pièce : ceux de toutes ses versions, au nom
     // de la photo courante.
@@ -531,7 +575,7 @@ export async function documentsAImprimer(
   cabinetId: string | null,
   pieces: string[],
 ): Promise<SocieteAImprimer[]> {
-  Choix.parse(pieces);
+  lireLaSaisie(Choix, pieces);
   const { rows: vues } = await db.query<{ id: string; tenant_id: string }>(
     `select id, tenant_id from pieces_v where id = any($1::uuid[]) and vis <> 'personnel'`,
     [pieces],
@@ -585,13 +629,14 @@ export async function documentsAImprimer(
       docs = (await documentsLies(db, par.cabinet, s.id, choix)).documents;
     } else {
       fuseau ??= await fuseauDeLaPersonne(db);
+      const retenues = await valeursRetenuesDesPieces(db, choix);
       const { rows } = await db.query<LigneDocument>(
         `${DOCUMENTS}
         where p.tenant_id = $1 and p.vis <> 'personnel' and p.id = any($2::uuid[])
         order by p.created_at, p.id`,
-        [s.id, choix, fuseau],
+        [s.id, choix, fuseau, ...datesRetenues(retenues)],
       );
-      docs = avecMontants(rows);
+      docs = avecMontants(rows, retenues);
     }
     resultat.push({ tenantId: s.id, nom: s.nom, matricule: s.matricule, documents: docs });
   }
@@ -603,13 +648,12 @@ export async function controlesPiece(
   cabinetId: string,
   pieceId: string,
 ): Promise<ControlesComptables | null> {
-  Id.parse(pieceId);
+  lireLaSaisie(Id, pieceId);
   const { rows: pieces } = await db.query<{ tenant_id: string }>(
     `select tenant_id from pieces_v where id = $1 and vis = 'partage'`,
     [pieceId],
   );
-  if (!pieces[0])
-    throw Object.assign(new Error("document introuvable ou non transmis"), { code: "42501" });
+  if (!pieces[0]) throw Object.assign(new Error("refus.introuvable.piece"), { code: "42501" });
   await exigerMandat(db, cabinetId, pieces[0].tenant_id);
   return (await lireControles(db, [pieceId]))[0] ?? null;
 }

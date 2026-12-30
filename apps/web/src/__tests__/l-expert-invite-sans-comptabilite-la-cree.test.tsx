@@ -35,11 +35,12 @@ vi.mock("@tanstack/react-router", () => ({
     </a>
   ),
   useNavigate: () => api.navigate,
+  useLocation: () => "",
 }));
 vi.mock("@/components/malica/cadre-connexion", () => ({
   CadreConnexion: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
-vi.mock("@/components/malica/AdresseAConfirmer", () => ({ AdresseAConfirmer: () => null }));
+vi.mock("@/components/malica/adresse-du-compte", () => ({ BandeauDeLAdresse: () => null }));
 vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({
     auth: { session: async () => ({ email: "expert@essai.local" }), deconnexion: vi.fn() },

@@ -13,6 +13,8 @@ import type {
   IssueDuType,
   OrigineDuParametrage,
   RegleDeChangeDuDossier,
+  SensDUnTaux,
+  TaxRate,
 } from "@malica/socle/ports/repositories";
 
 import type { Requete } from "../db.ts";
@@ -79,6 +81,12 @@ export async function nomsDesReglages(db: Requete, locale: string): Promise<Map<
     [locale],
   );
   return new Map(rows.map((r) => [r.code, r.nom]));
+}
+
+/** Un pack que l'appelant nomme et qui n'existe pas : introuvable. Un pack connu mais incomplet reste une panne. */
+async function exigerLePack(db: Requete, packId: string): Promise<void> {
+  const { rows } = await db.query(`select 1 from ref.jurisdiction_packs where id = $1`, [packId]);
+  if (rows.length === 0) throw new Error("refus.introuvable");
 }
 
 export const referentiel = {
@@ -207,17 +215,23 @@ export const referentiel = {
    * français est explicite — un libellé sans traduction s'affiche, il ne vide
    * pas l'écran.
    */
-  async taxRates(db: Requete, packId: string, jurisdiction: string, locale = "fr") {
+  async taxRates(
+    db: Requete,
+    packId: string,
+    jurisdiction: string,
+    locale = "fr",
+    traitements = false,
+  ): Promise<TaxRate[]> {
     const { rows } = await db.query(
-      `select t.code, t.rate, t.valid_from, t.valid_to,
+      `select t.code, t.rate, t.valid_from, t.valid_to, t.sens, t.motif_requis,
               coalesce(demandee.value, francais.value, t.label) as label
          from ref_tva_rates_v t
          left join ref_labels_v demandee
            on demandee.ns = 'tva_rate' and demandee.key = t.code and demandee.locale = $2
          left join ref_labels_v francais
            on francais.ns = 'tva_rate' and francais.key = t.code and francais.locale = 'fr'
-        where t.pack_version_id = $1`,
-      [packId, locale],
+        where t.pack_version_id = $1 and ($3::boolean or t.sens = 'tous')`,
+      [packId, locale, traitements === true],
     );
     return rows.map((r) => {
       const row = r as Record<string, unknown>;
@@ -228,6 +242,8 @@ export const referentiel = {
         validFrom: row["valid_from"] as string,
         validTo: (row["valid_to"] as string | null) ?? null,
         jurisdiction,
+        sens: row["sens"] as SensDUnTaux,
+        motifRequis: row["motif_requis"] === true,
       };
     });
   },
@@ -268,13 +284,18 @@ export const referentiel = {
       await Promise.all([
         db.query<{
           code: string;
-          sens: "collectee" | "deductible";
+          sens: "collectee" | "deductible" | "information";
           nature: string | null;
+          tax_code: string | null;
+          taxe_supportee: boolean;
           ordinal: number;
           incertain: boolean;
           label: string;
         }>(
-          `select l.code, l.sens, l.nature, l.ordinal, l.incertain,
+          `select l.code, l.sens, l.nature, l.tax_code, l.ordinal, l.incertain,
+                exists (select 1 from ref_tva_rates_v r
+                         where r.pack_version_id = l.pack_version_id and r.code = l.tax_code
+                           and r.motif_requis) as taxe_supportee,
                 coalesce(demandee.value, francais.value, l.label) as label
            from ref.tva_declaration_lignes l
            left join ref_labels_v demandee
@@ -322,6 +343,8 @@ export const referentiel = {
         label: l.label,
         sens: l.sens,
         nature: l.nature,
+        codeDeTaxe: l.tax_code,
+        taxeSupportee: l.taxe_supportee,
         ordinal: Number(l.ordinal),
         // À confirmer tant qu'un défaut INCERTAIN du pack y range une TVA que
         // personne au cabinet n'a arrêtée. Arrêtée (confirmée ou remplacée),
@@ -459,6 +482,7 @@ export const referentiel = {
         where c.pack_version_id = $1 and c.valid_from <= $2`,
       [packId, jour, locale],
     );
+    if (rows.length === 0) await exigerLePack(db, packId);
     // Un droit fixé l'est dans la devise du pack, à son exposant (revue de #148).
     const exposant = await exposantDuPack(db, packId);
     return rows
@@ -483,6 +507,7 @@ export const referentiel = {
       `select code, value_text, value_num from ref_socle_params_v where pack_version_id = $1`,
       [packId],
     );
+    if (rows.length === 0) await exigerLePack(db, packId);
     const parCode = new Map<string, { text: string | null; num: unknown }>();
     for (const r of rows) {
       const row = r as Record<string, unknown>;

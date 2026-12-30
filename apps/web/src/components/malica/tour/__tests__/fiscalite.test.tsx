@@ -196,18 +196,18 @@ describe("l'écran Fiscalité : ce qui est en vigueur", () => {
     expect(carte.textContent).toContain("10/01/2027");
     expect(carte.querySelectorAll("[data-fiscalite-ligne]")).toHaveLength(3);
     expect(carte.querySelector("[data-fiscalite-verdict]")?.textContent).toContain(
-      "expert-comptable",
+      "texte officiel",
     );
   });
 
-  it("une ligne sans source écrite porte la mention datée « à confirmer par l'expert-comptable »", async () => {
+  it("une ligne sans source écrite porte la mention datée « à vérifier sur le texte officiel »", async () => {
     preparer();
     monter(LaFiscaliteEnVigueur);
-    await screen.findByText(/CODE-ESSAI/, { selector: "dd" });
+    await screen.findByText(/CODE-ESSAI/, { selector: "dd bdi" });
     const sansSource = document.querySelectorAll('[data-sans-source="oui"]');
     expect(sansSource).toHaveLength(1);
     const mention = sansSource[0]!.querySelector("[data-a-confirmer]")!;
-    expect(mention.textContent).toContain("à confirmer par l’expert-comptable");
+    expect(mention.textContent).toContain("à vérifier sur le texte officiel");
     expect(mention.textContent).toContain("10/01/2027");
     expect(document.querySelectorAll('[data-sans-source="non"] [data-a-confirmer]')).toHaveLength(
       0,
@@ -352,7 +352,7 @@ describe("(d) combler un trou passé, et publier", () => {
   it("publier transmet la date, le taux en fraction, le timbre, la référence et le motif ; le formulaire se vide", async () => {
     preparer();
     monter(LaFiscaliteEnVigueur, PublierLaFiscalite);
-    await screen.findByText(/CODE-ESSAI/, { selector: "dd" });
+    await screen.findByText(/CODE-ESSAI/, { selector: "dd bdi" });
     const carte = document.querySelector("[data-fiscalite-publier]") as HTMLElement;
     const dateChamp = carte.querySelector('input[type="date"]') as HTMLInputElement;
     expect(dateChamp.min).toBe("2027-01-11");
@@ -391,7 +391,7 @@ describe("(d) combler un trou passé, et publier", () => {
   it("un taux illisible n'est pas transmis : l'écran le dit", async () => {
     preparer();
     monter(LaFiscaliteEnVigueur, PublierLaFiscalite);
-    await screen.findByText(/CODE-ESSAI/, { selector: "dd" });
+    await screen.findByText(/CODE-ESSAI/, { selector: "dd bdi" });
     const carte = document.querySelector("[data-fiscalite-publier]") as HTMLElement;
     fireEvent.change(carte.querySelector('input[type="date"]')!, {
       target: { value: "2027-06-01" },
@@ -460,12 +460,18 @@ describe("(e) trois langues, RTL, cibles de 44 px", () => {
       const racine = document.body;
       expect(racine.textContent).not.toMatch(/tour\.fiscalite\.|refus\.[a-z_]+\./);
       // Tous les montants, taux, codes et dates sont isolés en gauche-à-droite.
-      for (const dd of Array.from(document.querySelectorAll("[data-fiscalite-vigueur] dd")))
-        expect(dd.getAttribute("dir"), dd.textContent ?? "").toBe("ltr");
+      for (const dd of Array.from(document.querySelectorAll("[data-fiscalite-vigueur] dd"))) {
+        // Isolé DANS la case : posé sur elle, le sens l'éloignait de son intitulé en arabe.
+        expect(dd.getAttribute("dir"), dd.textContent ?? "").toBeNull();
+        expect(dd.querySelector(':scope > [dir="ltr"]')?.textContent).toBe(dd.textContent);
+      }
       for (const td of Array.from(
         document.querySelectorAll("[data-fiscalite-ligne] td:nth-child(n+2):nth-child(-n+5)"),
-      ))
-        expect(td.getAttribute("dir"), td.textContent ?? "").toBe("ltr");
+      )) {
+        // Isolé DANS la cellule : posé sur elle, le sens l'éloignait de son intitulé en arabe.
+        expect(td.getAttribute("dir"), td.textContent ?? "").toBeNull();
+        expect(td.querySelector(':scope > [dir="ltr"]')?.textContent).toBe(td.textContent);
+      }
       for (const input of Array.from(document.querySelectorAll('input[type="date"]')))
         expect(input.getAttribute("dir")).toBe("ltr");
       // Des marges et des alignements LOGIQUES : jamais gauche/droite en dur.

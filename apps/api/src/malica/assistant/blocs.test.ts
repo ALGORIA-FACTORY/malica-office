@@ -75,9 +75,19 @@ describe("le bloc de la TVA", () => {
 
 describe("le bloc du calendrier fiscal", () => {
   const E = [
-    { label: "Déclaration de TVA", dueDate: "2026-10-28", status: "a_faire" },
-    { label: "Acompte provisionnel", dueDate: "2026-12-15", status: "a_faire" },
-    { label: "Retenues", dueDate: "2026-10-15", status: "fait" },
+    {
+      label: "Déclaration de TVA",
+      dueDate: "2026-10-28",
+      enRetardApres: "2026-10-28",
+      status: "a_faire",
+    },
+    {
+      label: "Acompte provisionnel",
+      dueDate: "2026-12-15",
+      enRetardApres: "2026-12-15",
+      status: "a_faire",
+    },
+    { label: "Retenues", dueDate: "2026-10-15", enRetardApres: "2026-10-15", status: "fait" },
   ];
   it("l'état est dit par le serveur : en retard, à faire, faite", () => {
     const b = blocDesEcheances(E, "2026-11-10", "SOTUMAG SARL", "fr");
@@ -95,5 +105,46 @@ describe("le bloc du calendrier fiscal", () => {
       ["28/10/2026", "15/12/2026", "15/10/2026"],
     );
     assert.equal(b.total, null);
+  });
+  it("une date prudente passée reste à faire jusqu'à la date fixe", () => {
+    const etat = (aujourdhui: string) => {
+      const b = blocDesEcheances(
+        [{ ...E[0]!, enRetardApres: "2026-12-28" }],
+        aujourdhui,
+        null,
+        "fr",
+      );
+      if (b.type !== "tableau") throw new Error("type");
+      return b.lignes[0]!["etat"];
+    };
+    assert.deepEqual(["2026-12-28", "2026-12-29"].map(etat), ["À faire", "En retard"]);
+  });
+  it("une déclaration déposée à revoir se dit dans les mots du calendrier", () => {
+    const deposee = {
+      label: "TVA",
+      dueDate: "2026-10-28",
+      enRetardApres: "2026-10-28",
+      status: "fait",
+    };
+    const b = blocDesEcheances(
+      [
+        { ...deposee, tvaARevoir: "rectificative" },
+        { ...deposee, tvaARevoir: "credit" },
+        { ...deposee, tvaARevoir: null },
+      ],
+      "2026-11-10",
+      null,
+      "fr",
+    );
+    if (b.type !== "tableau") throw new Error("type");
+    const etats = ["Rectificative à déposer", "Crédit repris à revoir", "Faite"];
+    assert.deepEqual(
+      b.lignes.map((l) => l["etat"]),
+      etats,
+    );
+    assert.deepEqual(
+      b.feuille?.lignes.map((l) => ("texte" in l[2]! ? l[2].texte : null)),
+      etats,
+    );
   });
 });

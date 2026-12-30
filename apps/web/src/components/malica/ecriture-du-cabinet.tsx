@@ -30,6 +30,7 @@ import type {
   OrigineDuSens,
   PropositionDePiece,
   RejetMotif,
+  TaxRate,
 } from "@malica/socle/ports/repositories";
 import type { StatutCabinet, SuiviDEnvoi } from "@malica/socle/statut-d-envoi";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -43,9 +44,12 @@ import portraitMalica from "@/assets/malica.webp";
 import { Aide } from "@/components/malica/aide";
 import { TauxAChoisir } from "@/components/malica/taux-a-choisir";
 import { AvoirARattacher } from "@/components/malica/avoir-a-rattacher";
+import { AvoirEnDevise } from "@/components/malica/avoir-en-devise";
 import { CoursDeLaPiece } from "@/components/malica/cours-de-change";
 import { AjouterUneLigne, GrilleDEcriture } from "@/components/malica/grille-d-ecriture";
 import type { RetourEnvoye } from "@/components/malica/envoye";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
+import { FichesDesBiensAchetes } from "@/components/malica/fiches-des-biens-achetes";
 import { NatureDeLAchat } from "@/components/malica/nature-de-l-achat";
 import { NatureDeLaVente } from "@/components/malica/nature-de-la-vente";
 import { RetournerAuClient } from "@/components/malica/retourner-au-client";
@@ -64,13 +68,15 @@ import {
 import { AffichageSignale } from "@/components/malica/affichage-signale";
 import { DeviseDeLaPiece } from "@/components/malica/devise-de-la-piece";
 import { TimbreAQualifier } from "@/components/malica/timbre-a-qualifier";
+import { TvaARestituer } from "@/components/malica/tva-a-restituer";
+import { VehiculeADire } from "@/components/malica/vehicule-a-dire";
 import { CLE_DE_LA_BIBLIOTHEQUE } from "@/hooks/use-impression";
 import { usePeutSuperviser } from "@/hooks/use-mon-acces";
 import { deviseAConfirmer } from "@/lib/devise-de-la-piece";
 import { libelleDuControle } from "@/lib/champ-lisible";
 import { direLeJugement } from "@/lib/dire-le-jugement";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
-import { dateEnChiffres, montant } from "@/lib/lisible";
+import { dateEnChiffres, jourLocal, montant } from "@/lib/lisible";
 import { cn } from "@/lib/utils";
 import { motifsParGeste } from "@/lib/motifs-du-retour";
 import { MOT_CABINET } from "@/lib/statut";
@@ -142,7 +148,7 @@ export function EcritureDuCabinet({
   decimales: number | null;
   motifs: readonly RejetMotif[];
   /** Les codes de taxe du pack, en vigueur, traduits : le choix d'une ligne. */
-  codesDeTaxe: ReadonlyArray<{ code: string; label: string }>;
+  codesDeTaxe: ReadonlyArray<Pick<TaxRate, "code" | "label" | "sens" | "motifRequis">>;
   /**
    * L'écriture prise en charge ne se lit pas comme une facture : la PME
    * garde sa lecture tant que le comptable ne l'a pas reprise.
@@ -294,6 +300,9 @@ export function EcritureDuCabinet({
   };
   const telleQuelle = decimales !== null && inchangee({ ...saisie, lignes }, depart, decimales);
   const prise = statut === "validee" || statut === "forcee";
+  /** Le moteur n'a pas contrôlé la lecture : la comptabilité dit l'avoir fait, pièce par pièce. */
+  const aControler = !prise && proposition?.aControler === true;
+  const [controlee, setControlee] = useState(false);
   const deja = useQuery({
     queryKey: ["deja-comptabilisee", pieceId],
     queryFn: () => office().office.dejaComptabilisee(pieceId),
@@ -338,6 +347,12 @@ export function EcritureDuCabinet({
       ) ?? null)
     : null;
   const attendLaDevise = vivante === null && deviseAConfirmer(proposition);
+  /** Une TVA non déductible dont personne n'a dit le motif, dans une écriture changée ou saisie. */
+  const motifAChoisir =
+    !telleQuelle &&
+    lignes.some(
+      (l) => !l.motif_tva && codesDeTaxe.some((c) => c.code === l.tax_code && c.motifRequis),
+    );
   /** Ce qui manque avant d'inscrire, dit par la même phrase que le refus du serveur. */
   const manque: string | null =
     controle === null
@@ -352,19 +367,25 @@ export function EcritureDuCabinet({
               ? t("refus.ecriture.journal")
               : !saisie.date
                 ? t("cab.ecriture.date.manque")
-                : !saisie.libelle.trim()
-                  ? t("cab.ecriture.libelle.manque")
-                  : typeAEtablir && !type
-                    ? t("refus.inscription.type_inconnu")
-                    : compteAChoisir
-                      ? t(
-                          reserveDeNature?.code === "nature_de_vente"
-                            ? "refus.ecriture.nature_de_vente_a_choisir"
-                            : "refus.ecriture.nature_a_choisir",
-                        )
-                      : controle.defaut
-                        ? t(`refus.ecriture.${controle.defaut}`)
-                        : null;
+                : vivante === null && saisie.date > jourLocal(new Date())
+                  ? t("refus.ecriture.date_a_venir", { date: dateEnChiffres(saisie.date, locale) })
+                  : !saisie.libelle.trim()
+                    ? t("cab.ecriture.libelle.manque")
+                    : typeAEtablir && !type
+                      ? t("refus.inscription.type_inconnu")
+                      : compteAChoisir
+                        ? t(
+                            reserveDeNature?.code === "nature_de_vente"
+                              ? "refus.ecriture.nature_de_vente_a_choisir"
+                              : "refus.ecriture.nature_a_choisir",
+                          )
+                        : controle.defaut
+                          ? t(`refus.ecriture.${controle.defaut}`)
+                          : motifAChoisir
+                            ? t("refus.ecriture.taxe_motif")
+                            : aControler && !controlee
+                              ? t("cab.file.alerte.non_controlee")
+                              : null;
 
   /*
    * Une saisie encore vierge (une écriture libre qui s'ouvre) : ce qui manque se lit comme un
@@ -394,8 +415,9 @@ export function EcritureDuCabinet({
   const validation =
     telleQuelle && (depart.depart === "proposee" || (depart.depart === "inscrite" && !prise));
   const inscrire = useMutation({
-    mutationFn: () =>
-      validation
+    mutationFn: async () => {
+      if (aControler) await office().office.confirmerLeControle(pieceId);
+      return validation
         ? // L'empreinte de la proposition affichée : le serveur inscrit celle-là,
           // ou refuse si elle a changé depuis (`refus.proposition.changee`).
           office().office.valider(
@@ -411,7 +433,8 @@ export function EcritureDuCabinet({
             libelle: saisie.libelle.trim(),
             lignes,
             typeDeDocument: libre ? libre.type : typeAEtablir ? type : null,
-          }),
+          });
+    },
     onMutate: () => setErreur(null),
     onSuccess: async () => {
       setTampon(true);
@@ -456,8 +479,25 @@ export function EcritureDuCabinet({
     onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
   });
 
-  const changerLigne = (index: number, patch: Partial<LigneSaisie>) =>
-    setSaisie((s) => ({ ...s, lignes: changerUneLigne(s.lignes, index, patch, plan) }));
+  /** Un code réservé aux achats ne s'offre pas sur une vente. */
+  const vente = (libre?.type || type || typeActuel) === "facture_vente";
+  const codesDeCeCote = codesDeTaxe.filter(
+    (c) => !c.sens || c.sens === "tous" || c.sens === (vente ? "vente" : "achat"),
+  );
+  const motifsDeTva = useQuery({
+    queryKey: ["motifs-de-tva-non-deductible", locale],
+    queryFn: () => office().office.motifsDeTvaNonDeductible(locale),
+    enabled: codesDeCeCote.some((c) => c.motifRequis),
+    staleTime: Infinity,
+  });
+  const changerLigne = (index: number, patch: Partial<LigneSaisie>) => {
+    // Un ticket de caisse dit son motif de lui-même : la comptabilité peut le changer.
+    const motif = codesDeCeCote.some((c) => c.code === patch.tax_code && c.motifRequis)
+      ? motifsDeTva.data?.find((m) => m.typesDePiece.includes(typeActuel ?? ""))?.code
+      : undefined;
+    const change = motif ? { ...patch, motif_tva: motif } : patch;
+    setSaisie((s) => ({ ...s, lignes: changerUneLigne(s.lignes, index, change, plan) }));
+  };
 
   const { retour: motifsDuRetour, complement: motifsDuComplement } = motifsParGeste(motifs);
   const enDate = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00`);
@@ -503,6 +543,15 @@ export function EcritureDuCabinet({
         ? t("cab.ecriture.valider")
         : t("cab.ecriture.forcer");
 
+  /*
+   * Les types portent le sens, le type à établir et « Pas d'écriture » : leur lecture en échec se
+   * dit là où l'un d'eux se montre, une fois.
+   */
+  const typesNonLus = <LectureEnEchec lectures={[types]} ou={OU} />;
+  const sensMontre =
+    (vivante === null && Boolean(proposition?.sensOrigine)) ||
+    Boolean(sens && proposition && !proposition.ok);
+
   return (
     <section className="space-y-3" aria-labelledby="ecriture-du-cabinet">
       {/*
@@ -526,6 +575,7 @@ export function EcritureDuCabinet({
               </button>
             ))}
           </div>
+          {typesNonLus}
           <span className="cb-ecr-sens-note">{t(CLE_DE_L_ORIGINE[proposition.sensOrigine])}</span>
         </div>
       ) : null}
@@ -545,6 +595,7 @@ export function EcritureDuCabinet({
               ]}
             />
           </p>
+          {typesNonLus}
           <div className="grid grid-cols-2 gap-2.5" role="group" aria-labelledby="sens-a-trancher">
             {sensPossibles.map((d, i) => (
               <button
@@ -586,6 +637,8 @@ export function EcritureDuCabinet({
           <AvoirARattacher pieceId={pieceId} proposition={proposition} onRattachee={relire} />
           {/* Un avoir qui imprime un timbre : il se qualifie avant toute validation. */}
           <TimbreAQualifier pieceId={pieceId} proposition={proposition} onQualifie={relire} />
+          {/* Un véhicule : la TVA se déduit ou reste au coût, selon son usage. */}
+          <VehiculeADire pieceId={pieceId} proposition={proposition} onDit={relire} />
           {/* Des taux de même valeur que la pièce ne sépare pas : le comptable en choisit un. */}
           <TauxAChoisir
             pieceId={pieceId}
@@ -603,7 +656,8 @@ export function EcritureDuCabinet({
         proposition &&
         !proposition.ok &&
         proposition.raisonCode !== "taux_de_change" &&
-        proposition.raisonCode !== "facture_d_origine" &&
+        // La facture d'un avoir à rattacher : sa carte dit déjà le geste.
+        proposition.avoir?.facture !== null &&
         tauxOfferts(proposition).length === 0 ? (
         proposition.raisonCode === "date_hors_referentiel" ? (
           /*
@@ -736,11 +790,29 @@ export function EcritureDuCabinet({
               </p>
             ))
         : null}
+      {/* La demande se fait après l'écriture de l'avoir : elle reste à l'écran une fois inscrit. */}
+      {proposition?.ok
+        ? (proposition.reserves ?? []).map((r) =>
+            r.code === "tva_retenue_a_regulariser" ? (
+              <TvaARestituer key={r.code} restitution={r.restitution} />
+            ) : null,
+          )
+        : null}
       {vivante === null && proposition?.ok && proposition.avoir?.traitement ? (
         <p role="status" className="flex items-center text-[12.5px] font-medium">
           {t(`cab.avoir.${proposition.avoir.traitement}`)}
           <Aide titre={t("cab.avoir.titre")} paragraphes={[{ texte: t("cab.avoir.aide") }]} />
         </p>
+      ) : null}
+      {decimales !== null ? (
+        <AvoirEnDevise
+          proposition={proposition}
+          lignes={lignes}
+          decimales={decimales}
+          modifiable={vivante === null}
+          onReprendre={() => setSaisie(saisieDeDepart())}
+          onLignes={(nouvelles) => setSaisie((s) => ({ ...s, lignes: nouvelles }))}
+        />
       ) : null}
 
       {vivante === null &&
@@ -764,6 +836,10 @@ export function EcritureDuCabinet({
           aPreciser={reserveDeNature?.code === "nature_de_vente"}
           onChoisie={relire}
         />
+      ) : null}
+
+      {vivante !== null && typeActuel === "facture_achat" ? (
+        <FichesDesBiensAchetes pieceId={pieceId} />
       ) : null}
 
       {suivi?.prise && suivi.priseLe ? (
@@ -919,11 +995,14 @@ export function EcritureDuCabinet({
                       className="flex min-h-[56px] w-full items-center gap-3 py-2.5 pe-3 text-start hover:bg-accent"
                       style={{ paddingInlineStart: auCredit ? 32 : 14 }}
                     >
-                      <span className="num w-[52px] shrink-0 text-[13px] text-muted-foreground">
-                        {l.account_code}
-                      </span>
-                      <span className="min-w-0 flex-1 text-[14px] leading-tight [overflow-wrap:anywhere]">
-                        {nom}
+                      {/* Au téléphone, le compte se pose au-dessus du nom : le nom garde sa largeur. */}
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-3">
+                        <span className="num text-[13px] text-muted-foreground sm:w-[52px] sm:shrink-0">
+                          {l.account_code}
+                        </span>
+                        <span className="min-w-0 text-[14px] leading-tight [overflow-wrap:anywhere] sm:flex-1">
+                          {nom}
+                        </span>
                       </span>
                       <span className="text-[11px] text-muted-foreground">
                         {t(auCredit ? "cab.ecriture.credit_court" : "cab.ecriture.debit_court")}
@@ -1001,11 +1080,13 @@ export function EcritureDuCabinet({
         <div className="cb-ecr-carte">
           <div className="cb-ecr-tete">
             <span className="cb-surtitre-maj">
-              {t("cab.ecriture.proposee", {
-                journal:
-                  (journaux.data ?? []).find((j) => j.code === saisie.journal)?.libelle ??
-                  saisie.journal,
-              })}
+              {saisie.journal
+                ? t("cab.ecriture.proposee", {
+                    journal:
+                      (journaux.data ?? []).find((j) => j.code === saisie.journal)?.libelle ??
+                      saisie.journal,
+                  })
+                : t("cab.ecriture.aSaisir")}
             </span>
             {depart.depart === "rien" ? null : (
               <span className="num">{saisie.date ? dateEnChiffres(saisie.date, locale) : ""}</span>
@@ -1041,6 +1122,7 @@ export function EcritureDuCabinet({
             </p>
           ) : null}
           {/* Le journal, la date et le libellé se posent à la main quand rien n'est proposé. */}
+          {depart.depart === "rien" ? <LectureEnEchec lectures={[journaux]} ou={OU} /> : null}
           {depart.depart === "rien" ? (
             <div className="cb-ecr-champs">
               <label>
@@ -1062,6 +1144,7 @@ export function EcritureDuCabinet({
                 {t("cab.ecriture.date")}
                 <input
                   type="date"
+                  max={jourLocal(new Date())}
                   value={saisie.date}
                   onChange={(e) => setSaisie((s) => ({ ...s, date: e.target.value }))}
                   className="num"
@@ -1119,8 +1202,9 @@ export function EcritureDuCabinet({
             codesDeTaxe={(i) =>
               depart.depart !== "rien" && i < lignesDeDepart && !saisie.lignes[i]!.tax_code
                 ? null
-                : codesDeTaxe
+                : codesDeCeCote
             }
+            motifsDeTva={motifsDeTva.data ?? []}
             /*
              * Ce que la ligne vaut dans la devise de la pièce, et au cours de quel taux — tant
              * que la saisie dit l'écriture de départ.
@@ -1138,7 +1222,14 @@ export function EcritureDuCabinet({
             totalCredit={controle?.totalCredit ?? ""}
             etat={{
               id: RAISON_DU_BOUTON,
-              ton: manque === null ? "ok" : compteAChoisir ? "am" : vierge ? "nu" : "ko",
+              ton:
+                manque === null
+                  ? "ok"
+                  : compteAChoisir || (aControler && !controlee && !controle?.defaut)
+                    ? "am"
+                    : vierge
+                      ? "nu"
+                      : "ko",
               texte: manque ?? t("cab.ecriture.debit_egal_credit"),
             }}
           />
@@ -1185,6 +1276,23 @@ export function EcritureDuCabinet({
           ) : null}
         </div>
       )}
+
+      {aControler && !libreFermee ? (
+        <div className="grid gap-1">
+          <p className="text-[12.5px] text-muted-foreground">
+            {t("refus.ecriture.piece_non_controlee")}
+          </p>
+          <label className="flex min-h-[40px] items-center gap-2 text-[13px] font-semibold">
+            <input
+              type="checkbox"
+              checked={controlee}
+              disabled={inscrire.isPending || tampon}
+              onChange={(e) => setControlee(e.target.checked)}
+            />
+            {t("cab.ecriture.controlee")}
+          </label>
+        </div>
+      ) : null}
 
       {/*
        * La barre des gestes, comme la maquette : retourner au client à gauche, en rouge ; puis
@@ -1288,6 +1396,7 @@ export function EcritureDuCabinet({
           )}
         </div>,
       )}
+      {libre === null && !prise && statut !== "classee" && !sensMontre ? typesNonLus : null}
       {sansEcriture ? (
         <form
           onSubmit={(e) => {

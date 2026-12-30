@@ -532,16 +532,17 @@ async function passer(db: pg.PoolClient, jour: string): Promise<void> {
 /**
  * Le titulaire paie ce qui est dû (D7, 25 novembre 2026) : la base ne facture plus avant
  * l'encaissement, elle pose une demande à payer. Chaque demande due encore ouverte d'une
- * licence née dans CETTE transaction se paie par un prestataire qui fait entrer l'argent ;
- * ses factures naissent alors, réglées. Rend les paiements réglés.
+ * licence née dans CETTE transaction se paie par un prestataire qui fait entrer l'argent, comme
+ * celle d'une place ou d'une société en plus, qui attend sans être une dette ; ses factures
+ * naissent alors, réglées. Rend les paiements réglés.
  */
 export async function payerLesDus(db: pg.PoolClient): Promise<string[]> {
   await db.query("reset role");
   const { rows } = await db.query<{ paiement: string; titulaire: string }>(
     `select d.paiement_id as paiement, l.titulaire
        from facturation.licences l
-       cross join lateral facturation.demande_due_ouverte(l.id) d
-      where l.created_at = now()
+       cross join lateral facturation.demande_ouverte(l.id) d
+      where l.created_at = now() and (d.due_depuis is not null or d.devis ? 'capacite')
       order by l.id`,
   );
   for (const r of rows) await payerEnLigne(db, r.titulaire, r.paiement);
@@ -550,10 +551,60 @@ export async function payerLesDus(db: pg.PoolClient): Promise<string[]> {
   return rows.map((r) => r.paiement);
 }
 
+/**
+ * Pose le jour de la plateforme à `jour` le temps de `geste`, puis rétablit les fonctions d'origine.
+ *
+ * Pourquoi : la base ne lit l'heure que par `now()`, qu'un test ne peut pas avancer. Un geste du
+ * client (réactivation, descente, montée) a lieu « ce jour » ; pour le jouer à une date littérale
+ * de l'épreuve, sans dépendre du jour où elle tourne, on remplace les deux lectures du jour de la
+ * plateforme : `facturation.jour_de_la_plateforme()` et `plateforme.jour_de_la_plateforme()`
+ * (deux points de lecture que le moteur garde, tous deux nommés ici). Le remplacement est local à
+ * la transaction du cas (elle est annulée avec lui) ; les définitions d'origine sont relues dans le
+ * catalogue, jamais recopiées, puis rejouées. Tout le reste du moteur est celui qui tourne. LIMITE
+ * dite : un moteur qui lirait `now()` ou `current_date` directement, au lieu du jour de la
+ * plateforme, échapperait à ce décalage.
+ */
+const LECTURES_DU_JOUR = [
+  "facturation.jour_de_la_plateforme()",
+  "plateforme.jour_de_la_plateforme()",
+] as const;
+
+export async function auJourDeLaPlateforme<T>(
+  db: pg.PoolClient,
+  jour: string,
+  geste: () => Promise<T>,
+): Promise<T> {
+  await db.query("reset role");
+  const origines: string[] = [];
+  for (const f of LECTURES_DU_JOUR) {
+    const { rows } = await db.query<{ def: string }>(
+      "select pg_get_functiondef($1::regprocedure) as def",
+      [f],
+    );
+    const def = rows[0]!.def;
+    if (!/jour_de_la_plateforme/.test(def)) throw new Error(`${f} introuvable`);
+    origines.push(def);
+  }
+  const litteral = jour.replace(/[^0-9-]/g, "");
+  for (const f of LECTURES_DU_JOUR) {
+    await db.query(
+      `create or replace function ${f.replace("()", "")}() returns date
+         language sql stable security definer set search_path = ''
+         as $$ select '${litteral}'::date $$`,
+    );
+  }
+  try {
+    return await geste();
+  } finally {
+    await db.query("reset role");
+    for (const def of origines) await db.query(def);
+  }
+}
+
 /** Le robot passe le `jour`, et la PME paie le jour même ce qu'il a rendu dû (D7). */
 export async function passerEtPayer(db: pg.PoolClient, jour: string): Promise<void> {
   await passer(db, jour);
-  await payerLesDus(db);
+  await auJourDeLaPlateforme(db, jour, () => payerLesDus(db));
 }
 
 /**

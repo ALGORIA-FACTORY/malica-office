@@ -39,6 +39,7 @@ import { refusAvecValeurs } from "@malica/socle/refus-a-dire";
 import { sensRetenuDeLaPiece } from "@malica/socle/sens-de-la-piece";
 import { montantDeLaRetenueChoisie } from "@malica/socle/use-cases/retenue-au-reglement";
 import type {
+  AmendePourEspeces,
   DeclarationDeLaPiece,
   CorrectionDeLecture,
   NoteDeLaPiece,
@@ -105,10 +106,15 @@ import type { ReglageDuLecteurGoogle } from "../malica/lecture/google-docai.ts";
 import { idsDeSocietes } from "./societes.ts";
 import {
   correctionsDeLaPiece,
+  COLONNES_DE_L_EN_TETE,
+  correctionsDesPieces,
+  enTetesDesPieces,
+  typesDeDocumentAEnTete,
   grilleChoisie,
   grilleDuTypeSansLecture,
   lectureCorrigee,
   structureDuReleve,
+  type EnTeteDeLaPiece,
 } from "./lecture-corrigee.ts";
 import { etatDeLaGrille, versEtatDeLaGrille } from "./etat-de-la-grille.ts";
 import { corrigerPaiement, enregistrerPaiement } from "./paiements.ts";
@@ -122,6 +128,7 @@ import {
   versSuivi,
 } from "./suivi.ts";
 import { sensConfirme, sensDeclareALImport } from "./sens.ts";
+import { valeursDeLaPiece } from "./valeurs-retenues.ts";
 
 /** Ce que la base répond sur une lecture. Le motif vient du référentiel. */
 interface VerdictDeLecture {
@@ -140,6 +147,8 @@ interface VerdictDeLecture {
 const CHAMP_DE_L_EMETTEUR = "issuer";
 /** La date de la pièce : elle aussi se confirme ou se corrige au crayon (10 décembre 2026). */
 const CHAMP_DE_LA_DATE = "document_date";
+/** Le rôle de compte d'un moyen qui sort de la caisse (`ref.account_roles`) : les espèces. */
+const ROLE_DE_LA_CAISSE = "CAISSE";
 
 const REFUS_DE_LECTURE = `(
   select jsonb_build_object('motif', e.payload ->> 'motif', 'le', e.at)
@@ -649,21 +658,7 @@ async function piecesLuesDe(
               -- Le nom de l'émetteur corrigé par une personne (R7 : la lecture
               -- reste telle quelle), que la liste préfère au nom lu.
               h.emetteur_dit,
-              -- L'en-tête d'une pièce d'un type HORS FACTURE (procès-verbal, relevé, quittance) :
-              -- les champs que le sudoku a lus sous la grille de son type, par le rôle que
-              -- ref.grille_en_tete leur donne (émetteur, date, total). Une facture n'en a pas.
-              (select jsonb_object_agg(t.role, t.valeur)
-                 from (select distinct on (e.role) e.role, l.valeur
-                         from capture.champs_lus l
-                         join ref.grille_en_tete e
-                           on e.grille_code = l.grille_code and e.champ_code = l.champ_code
-                        where l.piece_id = p.id and l.valeur is not null and l.rang is null
-                          and l.lecture_id = (select x.lecture_id from capture.champs_lus x
-                                               where x.piece_id = p.id
-                                               order by x.created_at desc limit 1)
-                        order by e.role, e.ordre) t) as en_tete,
-              (select x.grille_code from capture.champs_lus x
-                where x.piece_id = p.id order by x.created_at desc limit 1) as grille_lue,
+              ${COLONNES_DE_L_EN_TETE},
               -- La dernière lecture du sudoku n'a désigné AUCUNE grille : le type de la pièce
               -- n'est pas reconnu (une tentative sans grille, migration 20261231661810).
               (select x.grille_id is null from capture.champs_lus x
@@ -671,6 +666,8 @@ async function piecesLuesDe(
               (select o.currency from organizations_v o where o.id = p.tenant_id) as devise_dossier,
               -- Ce que la dernière lecture a laissé sous la grille du type : la fiche dit le même état.
               ${etatDeLaGrille("p.id")} as etat_de_la_grille,
+              -- Une fois pour la liste, à partir des seules lectures signalées : jamais par pièce.
+              p.id in (select app.pieces_non_controlees($1::uuid[])) as non_controlee,
               case when h.a_une_lecture then null else ${REFUS_DE_LECTURE} end as lecture_refusee,
               w.etat as lecture_etat, w.dernier_motif as lecture_motif,
               w.prenable_a as lecture_reessaie_le, w.demande_le as lecture_demande_le,
@@ -812,7 +809,32 @@ async function piecesLuesDe(
   const typees = (rows as Record<string, unknown>[])
     .filter((r) => r["grille_lue"] !== null && r["grille_lue"] !== "facture")
     .map((r) => r["id"] as string);
-  const titulaires = await auNomDeLaSocieteParPiece(db, typees);
+  /*
+   * CE QUE LA PERSONNE A CORRIGÉ D'UNE PIÈCE TYPÉE VAUT DANS TOUTES LES LISTES : l'en-tête se compose
+   * de la lecture et du crayon par la règle de la fiche (`lecture-corrigee.ts`), une seule fois ici.
+   */
+  const typesAEnTete = await typesDeDocumentAEnTete(db);
+  const corrections = await correctionsDesPieces(
+    db,
+    (rows as Record<string, unknown>[])
+      .filter(
+        (r) =>
+          (r["grille_lue"] !== null && r["grille_lue"] !== "facture") ||
+          typesAEnTete.has(String(r["document_kind"])),
+      )
+      .map((r) => r["id"] as string),
+  );
+  const enTetes = await enTetesDesPieces(
+    db,
+    (rows as Record<string, unknown>[]).map((r) => ({
+      id: r["id"] as string,
+      tenantId: r["tenant_id"] as string,
+      grilleLue: (r["grille_lue"] as string | null) ?? null,
+      lus: (r["en_tete"] ?? []) as Array<{ champ: string; valeur: string }>,
+    })),
+    corrections,
+  );
+  const titulaires = await auNomDeLaSocieteParPiece(db, typees, corrections);
   /*
    * LE TYPE LU, PAR SON CODE DE TYPE DE DOCUMENT (recu_quittance -> recu_de_paiement) : le référentiel
    * le nomme en fr, en et ar (`referentiel.typesDeDocument`). Une requête pour la liste, seulement
@@ -859,6 +881,7 @@ async function piecesLuesDe(
           typesDeDocument.get(
             `${String(r["tenant_id"]).toLowerCase()}/${String(r["grille_lue"])}`,
           ) ?? null,
+          enTetes.get(id) ?? null,
         ),
       );
   }
@@ -1053,6 +1076,8 @@ function versPieceLue(
   auNomDeLaSociete: boolean | null = null,
   /** Le code de type de document de la grille lue (le référentiel le nomme dans la langue de l'écran). */
   typeLuDocument: string | null = null,
+  /** L'en-tête d'une pièce typée, corrections comprises (`enTetesDesPieces`) ; nul : une facture. */
+  enTete: EnTeteDeLaPiece | null = null,
 ) {
   /*
    * CE QUE LA PERSONNE A CORRIGÉ VAUT DANS LA LISTE COMME SUR LA FICHE (pilote, 22 novembre
@@ -1071,32 +1096,23 @@ function versPieceLue(
     lines?: Array<{ vat_amount?: unknown; tax_code?: unknown }>;
   } | null;
   const cab = versMontantsDuCabinet(r["du_cabinet"]);
-  /*
-   * UN TYPE HORS FACTURE (OCR-26, OCR-27, OCR-38). L'en-tête d'un procès-verbal, d'un relevé, d'une
-   * quittance se lit dans les champs de sa grille (`ref.grille_en_tete`), pas dans la désignation
-   * d'une facture. Il ne passe qu'APRÈS ce que la lecture de facture et la personne ont dit : il
-   * ne remplace jamais une valeur, il remplit un vide. Le total d'une quittance est son net reçu,
-   * en unités mineures dans le champ : il se rend à la précision de la devise du dossier.
-   */
   const grilleLue = (r["grille_lue"] as string | null) ?? null;
   const typee = grilleLue !== null && grilleLue !== "facture";
   const etatTypee = versEtatDeLaGrille(r["etat_de_la_grille"]);
-  const enTete = typee
-    ? ((r["en_tete"] ?? {}) as { emetteur?: string; date?: string; total?: string })
-    : {};
   const deviseDossier = (r["devise_dossier"] as string | null) ?? null;
-  const decimalesDossier = deviseDossier === null ? undefined : exposants.get(deviseDossier);
-  const totalTypee =
-    enTete.total !== undefined && /^\d+$/u.test(enTete.total) && decimalesDossier !== undefined
-      ? depuisUniteMineure(Number(enTete.total), decimalesDossier)
-      : null;
+  // La même règle que la file et la bibliothèque de la comptabilité.
+  const retenues = valeursDeLaPiece({
+    lu: { emetteur: lu?.issuer, date: lu?.document_date, ttc: lu?.totals?.ttc },
+    dit: { ...dit, emetteur: (r["emetteur_dit"] as string | null) ?? null },
+    enTete,
+    decimales: deviseDossier === null ? null : exposants.get(deviseDossier),
+  });
   // La devise que le jugement a retenue (dite par une personne, sinon lue), à défaut la lecture.
   const deviseRetenue = (juge?.["devise"] as string | null | undefined) ?? lu?.currency ?? null;
   const retenue = netDeLaRetenue(juge, exposants.get(deviseRetenue ?? ""));
-  const total = cab?.ttc ?? retenue?.netAPayer ?? dit.ttc ?? lu?.totals?.ttc ?? totalTypee ?? null;
-  const emetteur = (r["emetteur_dit"] as string | null) ?? lu?.issuer ?? enTete.emetteur ?? null;
-  const dateDocument =
-    cab?.dateEcriture ?? dateDeLaPiece(lu?.document_date ?? enTete.date ?? null, dit.date);
+  const total = cab?.ttc ?? retenue?.netAPayer ?? retenues.total;
+  const emetteur = retenues.emetteur;
+  const dateDocument = cab?.dateEcriture ?? retenues.date;
   /*
    * CE QUE LA PIÈCE DOIT DIRE AVANT DE PARTIR (audit du 1er décembre 2026 : OCR-34, CAB-42).
    * La même règle du Socle pour l'écran de vérification et la file du cabinet. Une pièce qui
@@ -1110,8 +1126,9 @@ function versPieceLue(
           emetteur,
           dateDocument,
           // Le total dit à la main, ou tranché par le cabinet : une personne l'a vu sur la pièce.
-          totalDitParLaPersonne: dit.ttc !== null || cab?.ttc != null,
+          totalDitParLaPersonne: retenues.totalDit || cab?.ttc != null,
           priseEnCharge: versSuivi(r)?.prise != null,
+          nonControlee: r["non_controlee"] === true,
           // Lue sans grille : ni titre ni déclaration n'a reconnu son type.
           ...(r["sans_grille"] === true ? { typeNonReconnu: true } : {}),
           // Un type dont la grille ne porte aucun total (relevé, procès-verbal) n'en réclame pas.
@@ -1421,7 +1438,7 @@ export const capture = {
     pieceId: string,
     texte: string,
   ): Promise<{ pieceId: string; texte: string | null; ecriteLe: string | null }> {
-    if (typeof texte !== "string") throw new Error("refus.saisie.mal_formee");
+    if (typeof texte !== "string") throw refusMetier("refus.saisie.mal_formee");
     const { rows } = await db.query<{
       r: { pieceId: string; texte: string | null; ecriteLe: string | null };
     }>(`select public.piece_note_ecrire($1, $2) as r`, [pieceId, texte]);
@@ -1441,9 +1458,9 @@ export const capture = {
     nom: string | null,
   ): Promise<RangementPrive> {
     if (typeof rayon !== "string" || rayon.trim().length === 0 || rayon.length > 40)
-      throw new Error("rangement.invalide");
+      throw refusMetier("refus.saisie.mal_formee");
     if (nom !== null && (typeof nom !== "string" || nom.length > 80))
-      throw new Error("rangement.invalide");
+      throw refusMetier("refus.saisie.mal_formee");
     const { rows } = await db.query<{ r: { piece_id: string; rayon: string; nom: string | null } }>(
       `select public.piece_privee_ranger($1, $2, $3) as r`,
       [pieceId, rayon, nom],
@@ -1464,7 +1481,7 @@ export const capture = {
   ): Promise<{ renommes: number }> {
     for (const mot of [ancien, nouveau])
       if (typeof mot !== "string" || mot.trim().length === 0 || mot.length > 40)
-        throw new Error("rangement.invalide");
+        throw refusMetier("refus.saisie.mal_formee");
     const { rows } = await db.query<{ r: { renommes: number } }>(
       `select public.rayon_renommer($1, $2, $3) as r`,
       [tenantId, ancien, nouveau],
@@ -1940,9 +1957,11 @@ export const capture = {
     const devises = await lireLesDevises(db);
 
     const [{ rows: taux }, { rows: charges }, { rows: tiers }] = await Promise.all([
-      db.query(`select code, label, rate from ref_tva_rates_v where pack_version_id = $1`, [
-        packId,
-      ]),
+      db.query(
+        // Un code réservé à un côté dit un traitement : aucune pièce ne l'imprime.
+        `select code, label, rate from ref_tva_rates_v where pack_version_id = $1 and sens = 'tous'`,
+        [packId],
+      ),
       db.query(`select code, label from ref_fiscal_charges_v where pack_version_id = $1`, [packId]),
       // Les tiers déjà connus du dossier. Sans eux, l'œil relit « DREAM OPTIC »
       // comme un inconnu à chaque facture, alors qu'il porte un code auxiliaire
@@ -2441,8 +2460,9 @@ export const capture = {
       ecran,
       roles.some((r) => r.grandeurs)
         ? (
-            await db.query<{ motif: string; grandeur: string }>(
-              `select motif, grandeur from ref.libelles_de_frais_bancaires order by rang`,
+            await db.query<{ motif: string; grandeur: string; avecUnFraisDuJour: boolean }>(
+              `select motif, grandeur, avec_un_frais_du_jour as "avecUnFraisDuJour"
+                 from ref.libelles_de_frais_bancaires order by rang`,
             )
           ).rows
         : [],
@@ -2671,6 +2691,7 @@ export const capture = {
         where t.pack_version_id = (select j.id from ref.jurisdiction_packs j
                                     where j.jurisdiction = $1 and j.effective_from <= $2::date
                                     order by j.effective_from desc limit 1)
+          and t.sens = 'tous'
           and t.valid_from <= $2::date and (t.valid_to is null or t.valid_to >= $2::date)
         order by t.code, t.valid_from desc`,
       [piece.jurisdiction, piece.jour, locale],
@@ -3378,7 +3399,7 @@ export const capture = {
    */
   async supprimer(db: Requete, pieceId: string, parAccord: false = false): Promise<boolean> {
     if (parAccord !== false) {
-      throw Object.assign(new Error("suppression.accord_reserve_au_cabinet"), { code: "42501" });
+      throw Object.assign(new Error("refus.geste.non_permis"), { code: "42501" });
     }
     // La base efface, ou archive une pièce qu'une écriture contre-passée
     // retient : celle-là garde ses octets.
@@ -3685,6 +3706,92 @@ export const capture = {
       retenueAVerifier: s.a_verifier,
       suivieParLaComptabilite: s.suivie,
     };
+  },
+
+  /**
+   * L'amende à laquelle expose un achat payé en espèces : le texte daté la dit
+   * (`app.amende_pour_especes`), sur ce qui est payé en espèces — les règlements déjà inscrits sur
+   * cette facture et celui-ci, sans celui qu'il corrige. La part payée autrement n'y entre pas.
+   * Un règlement en devise se compte au cours de son jour ; sans cours, rien ne se dit.
+   */
+  async amendePourEspeces(
+    db: Requete,
+    pieceId: string,
+    moyenCode: string,
+    jour: string,
+    montantMineur: number,
+    corrigeId: string | null = null,
+  ): Promise<AmendePourEspeces | null> {
+    const { rows } = await db.query<AmendePourEspeces>(
+      `with achat as (
+         select p.id, p.tenant_id, app.pack_de_la_piece(p.id) as pack, o.currency, d.exposant
+           from pieces_v p
+           join organizations_v o on o.id = p.tenant_id
+           join ref.devises d on d.code = o.currency
+          where p.id = app.version_courante($1)
+            and app.cote_de_la_piece(p.id) = 'facture_achat' and not app.est_un_avoir(p.id)
+       ), en_especes as (
+         select a.pack, s.devise, $5::bigint as mineur, $3::date as jour
+           from achat a
+           join ref_payment_means_v m on m.pack_version_id = a.pack
+            and m.code = $2 and m.role_achat = $4
+            and m.valid_from <= $3::date and (m.valid_to is null or m.valid_to >= $3::date)
+          cross join lateral app.solde_de_la_piece(a.id) s
+          union all
+         select r.pack_version_id, r.devise, r.montant_mineur, r.paye_le
+           from paiements_v r
+           join ref_payment_means_v m on m.pack_version_id = r.pack_version_id
+            and m.code = r.moyen_code and m.role_achat = $4
+          where r.piece_id in (select app.versions_de_la_piece($1))
+            and r.montant_mineur is not null and r.annule_paiement_id is null and not r.eteint
+            and r.id is distinct from $6::uuid
+       ), paye as (
+         select sum(e.mineur / power(10::numeric, de.exposant)
+                    * case when e.devise = a.currency then 1 else c.taux / c.unite end) as montant,
+                bool_and(e.devise = a.currency or c.taux is not null) as compte
+           from en_especes e
+          cross join achat a
+           join ref.devises de on de.code = e.devise
+           left join lateral (
+             select max(r.valeur) filter (where r.code = 'change.source') as source,
+                    max(r.valeur) filter (where r.code = 'change.recul_jours')::integer as recul
+               from app.regle_de_change(a.tenant_id, e.pack, e.jour) r
+           ) g on e.devise <> a.currency
+           left join lateral app.cours_applicable(a.tenant_id, e.devise, a.currency, e.jour,
+                                                  g.source, g.recul) c on e.devise <> a.currency
+       )
+       select round(f.seuil, a.exposant)::text as seuil, round(f.amende, a.exposant)::text as amende,
+              a.currency as devise, f.reference
+         from achat a
+        cross join paye
+        cross join lateral app.amende_pour_especes(a.tenant_id, paye.montant, $3::date) f
+        where paye.compte
+          and exists (select 1 from ref_payment_means_v m
+                       where m.pack_version_id = a.pack and m.code = $2 and m.role_achat = $4)`,
+      [pieceId, moyenCode, jour, ROLE_DE_LA_CAISSE, montantMineur, corrigeId],
+    );
+    return rows[0] ?? null;
+  },
+
+  /**
+   * Les avoirs et les doubles de ces sociétés, en une requête et sans borne : ce que « Parler à
+   * Malica » laisse hors de ses sommes. Seules les pièces marquées reviennent ; la liste des pièces
+   * ne porte pas ce calcul. Les mêmes règles que `reglementsDesFactures`, sous la même identité.
+   */
+  async piecesHorsDesSommes(
+    db: Requete,
+    tenantIds: string[],
+  ): Promise<Array<{ id: string; avoir: boolean; doublon: boolean }>> {
+    const { rows } = await db.query<{ id: string; avoir: boolean; doublon: boolean }>(
+      `with marquees as materialized (
+         select p.id, app.est_un_avoir(p.id) as avoir, p.doublon_de is not null as doublon
+           from capture.pieces p
+          where p.tenant_id = any($1::uuid[])
+            and p.archivee_le is null and p.vis <> 'personnel')
+       select id, avoir, doublon from marquees where avoir or doublon`,
+      [idsDeSocietes(tenantIds)],
+    );
+    return rows;
   },
 
   /**

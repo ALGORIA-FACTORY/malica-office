@@ -92,11 +92,18 @@ export async function saisirLaClotureDEssai(
   societe: string,
   par: string,
   cloture: string,
+  depuis = "2020-01-01",
 ): Promise<void> {
+  // Une fiche ne se réécrit pas : la précédente se clôt le jour où la nouvelle s'ouvre.
+  await admin.query(
+    `update identity.fiches_fiscales set valid_to = $2::date
+      where tenant_id = $1 and valid_to is null`,
+    [societe, depuis],
+  );
   await admin.query(
     `insert into identity.fiches_fiscales (tenant_id, cloture_exercice, source, valid_from, created_by)
-     values ($1, $2, 'saisie', date '2020-01-01', $3)`,
-    [societe, cloture, par],
+     values ($1, $2, 'saisie', $4::date, $3)`,
+    [societe, cloture, par, depuis],
   );
 }
 

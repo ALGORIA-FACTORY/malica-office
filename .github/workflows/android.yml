@@ -9,6 +9,7 @@
 # Secrets attendus :
 #   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS,
 #   ANDROID_KEY_PASSWORD   la clé d'envoi (Play garde la clé de signature)
+#   GOOGLE_SERVICES_JSON   la configuration Firebase (avis sur le téléphone), facultative
 #
 # Variables attendues (pas des secrets : rien ici n'ouvre quoi que ce soit
 # sans le jeton OIDC que GitHub ne délivre qu'à CE dépôt) :
@@ -120,10 +121,30 @@ jobs:
       - name: Synchroniser le projet Android
         run: npm run coque:sync -w @malica/web
 
+      # Une application qui suit un canal signé porte la clé publique, et
+      # l'inverse : sinon elle ne recevrait plus aucune mise à jour en vol.
+      - name: La clé publique et le canal vont ensemble
+        run: node --experimental-strip-types outils/signature-en-vol.mjs coherence
+
       # Les écrans que le projet Gradle va embarquer sont ceux du dépôt (la
       # version affichée « Écrans x.y.z »), pas ceux d'un bundle resté en cache.
       - name: Les écrans embarqués sont ceux du dépôt
         run: node outils/ecrans-embarques.mjs android/app/src/main/assets/public
+
+      # Les avis sur le téléphone : la configuration Firebase de l'application, telle que la console la
+      # donne. Sans elle, l'application se construit et ne propose pas les avis.
+      - name: Poser la configuration des avis
+        env:
+          CONFIGURATION: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$CONFIGURATION" ]; then
+            echo "::warning::GOOGLE_SERVICES_JSON n'est pas posé : cette application ne recevra pas d'avis sur le téléphone."
+            exit 0
+          fi
+          printf '%s' "$CONFIGURATION" > android/app/google-services.json
+          jq -e '[.client[].client_info.android_client_info.package_name] | index("com.algoriafactory.malica") != null' \
+            android/app/google-services.json > /dev/null ||
+            { echo "::error::GOOGLE_SERVICES_JSON n'est pas la configuration de com.algoriafactory.malica."; exit 1; }
 
       - name: Poser la clé d'envoi
         if: env.CLE_PRESENTE == 'true'

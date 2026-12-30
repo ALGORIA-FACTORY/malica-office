@@ -158,7 +158,7 @@ function Tableau({ bloc, espace }: { bloc: BlocTableau; espace: Espace }) {
                   {triable ? (
                     <button
                       type="button"
-                      className="inline-flex min-h-6 items-center gap-1 font-[inherit] uppercase tracking-[inherit] text-inherit"
+                      className="inline-flex min-h-6 items-center doigt:min-h-7 gap-1 font-[inherit] uppercase tracking-[inherit] text-inherit"
                       aria-label={t("pme.bloc.trier", { colonne: c.libelle })}
                       onClick={() => trier(c.id)}
                     >
@@ -192,7 +192,7 @@ function Tableau({ bloc, espace }: { bloc: BlocTableau; espace: Espace }) {
                         // Toucher la ligne ouvre les pièces qui composent son chiffre.
                         <button
                           type="button"
-                          className="inline-flex min-h-6 items-center gap-1.5 text-start font-[inherit] text-inherit underline decoration-dotted underline-offset-4"
+                          className="inline-flex min-h-6 items-center doigt:min-h-7 gap-1.5 text-start font-[inherit] text-inherit underline decoration-dotted underline-offset-4"
                           aria-expanded={estOuverte}
                           aria-label={t("pme.bloc.pieces.voir", { ligne: l[c.id] ?? "" })}
                           onClick={() => setOuverte(estOuverte ? null : i)}
@@ -209,8 +209,8 @@ function Tableau({ bloc, espace }: { bloc: BlocTableau; espace: Espace }) {
                 </tr>
                 {estOuverte && pieces ? (
                   <tr className="bg-muted/50">
-                    <td colSpan={bloc.colonnes.length} className="px-2.5 pb-2.5 pt-1">
-                      <ul className="grid gap-1">
+                    <td colSpan={bloc.colonnes.length} className="px-2.5 pb-2.5 pt-1 doigt:pt-2">
+                      <ul className="grid gap-1 doigt:gap-4">
                         {pieces.map((p) => (
                           <li key={p.id}>
                             <Link
@@ -226,7 +226,9 @@ function Tableau({ bloc, espace }: { bloc: BlocTableau; espace: Espace }) {
                         ))}
                         {Number(l["pieces"]) > pieces.length ? (
                           <li className="text-[0.6875rem] text-muted-foreground">
-                            {t("pme.bloc.pieces.plus", { n: Number(l["pieces"]) - pieces.length })}
+                            {t("pme.bloc.pieces.plus", {
+                              count: Number(l["pieces"]) - pieces.length,
+                            })}
                           </li>
                         ) : null}
                       </ul>

@@ -278,19 +278,28 @@ export function useConversationMalica(
  */
 export function useJointe(tenantId: string | null | undefined) {
   const [jointes, setJointes] = useState<Array<{ id: string; nom: string }>>([]);
+  /*
+   * Un fichier déposé dont la suite a échoué se rejoint sans second dépôt : on garde, le temps de
+   * l'écran, sa clé (la base rend la même pièce pour la même clé) et sa pièce si elle est connue.
+   */
+  const depots = useRef(new Map<string, { cle: string; pieceId: string | null }>());
   const deposer = useMutation({
     mutationFn: async (fichier: File) => {
       if (!tenantId) throw new Error("dossier absent");
-      const id = await office().capture.register({
+      const signature = [tenantId, fichier.name, fichier.size, fichier.lastModified].join("|");
+      const depot = depots.current.get(signature) ?? { cle: crypto.randomUUID(), pieceId: null };
+      depots.current.set(signature, depot);
+      const id = (depot.pieceId ??= await office().capture.register({
         tenantId,
         entityId: null,
         file: fichier,
         fileName: fichier.name,
         source: fichier.type === "application/pdf" ? "pdf" : "photo",
         vis: "entite",
-        idempotencyKey: crypto.randomUUID(),
-      });
+        idempotencyKey: depot.cle,
+      }));
       await office().malica.demanderLaLecture(id);
+      depots.current.delete(signature);
       return { id, nom: fichier.name };
     },
     onSuccess: (j) => setJointes((prec) => [...prec, j]),
@@ -299,6 +308,11 @@ export function useJointe(tenantId: string | null | undefined) {
     (id: string) => setJointes((prec) => prec.filter((j) => j.id !== id)),
     [],
   );
-  const vider = useCallback(() => setJointes([]), []);
+  // Vider la barre oublie aussi l'échec du dernier dépôt : il parlait de l'ancien fil.
+  const oublierLEchec = deposer.reset;
+  const vider = useCallback(() => {
+    setJointes([]);
+    oublierLEchec();
+  }, [oublierLEchec]);
   return { jointes, deposer, retirer, vider };
 }

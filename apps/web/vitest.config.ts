@@ -3,15 +3,17 @@
 import { defineConfig } from "vitest/config";
 import path from "node:path";
 
-import { dictionnairesParEspace } from "./dictionnaires-par-espace";
+import { dictionnairesParEspace } from "./dictionnaires-par-espace.ts";
 
 export default defineConfig({
   // Les dictionnaires en paquets, comme dans l'application (`vite.config.ts`).
   plugins: [
-    dictionnairesParEspace(path.resolve(__dirname, "..", "..", "packages", "socle", "src")),
+    dictionnairesParEspace(
+      path.resolve(import.meta.dirname, "..", "..", "packages", "socle", "src"),
+    ),
   ],
   resolve: {
-    alias: { "@": path.resolve(__dirname, "src") },
+    alias: { "@": path.resolve(import.meta.dirname, "src") },
   },
   // Les épreuves tournent comme le web et la PWA : le commerce y est ouvert
   // (`__COMMERCE__`, posé par `vite.config.ts` selon la cible).
@@ -41,7 +43,8 @@ export default defineConfig({
     // n'est pas dans `src`. Absent d'ici, son épreuve n'était jamais lancée.
     include: ["src/**/*.test.{ts,tsx}", "tests/**/*.test.ts", "__tests__/**/*.test.ts"],
     // Le français, chargé comme l'application le charge avant son premier rendu.
-    setupFiles: ["src/i18n/__tests__/francais-charge.ts"],
+    // Et le temps laissé à un écran pour se montrer, sur une machine occupée comme sur une autre.
+    setupFiles: ["src/i18n/__tests__/francais-charge.ts", "src/__tests__/attente-des-ecrans.ts"],
     testTimeout: 30_000,
     hookTimeout: 30_000,
   },

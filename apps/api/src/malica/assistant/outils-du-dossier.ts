@@ -12,10 +12,21 @@
  */
 import { z } from "zod";
 
-import { computeAmortissement, situationDuPlan } from "@malica/socle/engines/immo/amortissement";
+import {
+  computeAmortissement,
+  datesDeLExercice,
+  situationDuPlan,
+} from "@malica/socle/engines/immo/amortissement";
 import { duDeLaPiece, etatDuReglement } from "@malica/socle/engines/reglements/etat";
 import { computeStock } from "@malica/socle/engines/stock/valorisation";
-import { arreteDuCumul, debutDExercice, finDuMois, moisGlissants } from "@malica/socle/exercice";
+import {
+  arreteDuCumul,
+  debutDExercice,
+  exerciceDeLaDate,
+  finDuMois,
+  moisGlissants,
+  nomDeLExercice,
+} from "@malica/socle/exercice";
 import { texte as message } from "@malica/socle/conseil";
 import {
   depuisUniteMineure,
@@ -23,6 +34,7 @@ import {
   estNul,
   sommeDecimale,
 } from "@malica/socle/somme-decimale";
+import { DROITS_QUI_OUVRENT_LES_HONORAIRES } from "@malica/socle/ports/repositories";
 import type {
   BankStatementLine,
   ContexteConseil,
@@ -169,7 +181,7 @@ export const DEFINITIONS_DU_DOSSIER: readonly DefinitionDOutil[] = [
     name: "immobilisations",
     description:
       "Rend les immobilisations du dossier : chaque bien avec sa valeur d'origine, sa mise en service, sa durée, " +
-      "l'amortissement prévu de l'année civile, le cumul, la valeur nette, si la dotation est déjà constatée, et les sorties. " +
+      "l'amortissement prévu de l'exercice (désigné par l'année où il se clôt), le cumul, la valeur nette, si la dotation est déjà constatée, et les sorties. " +
       "À utiliser pour « mes amortissements », « la valeur de mon matériel », « ce bien est-il amorti ».",
     input_schema: {
       type: "object",
@@ -409,7 +421,7 @@ const SaisieReglements = z.object({
   etat: z.enum(["a_regler", "en_retard", "reglees", "toutes"]).optional(),
   tiers: Mot.optional(),
   mois: Mois.optional(),
-  piece_id: z.string().uuid().optional(),
+  piece_id: z.string().guid().optional(),
   limite: z.number().int().min(1).max(20).optional(),
 });
 
@@ -1042,6 +1054,9 @@ interface Bien {
   dureeAnnees: number;
   coefficient: string;
   devise: string;
+  amortiEnUneFois: boolean;
+  cloture: string;
+  cloturesDotees: string[];
   status: string;
 }
 
@@ -1049,20 +1064,26 @@ async function immobilisations(ctx: ContexteDesOutils, brut: unknown): Promise<R
   const lu = z
     .object({ exercice: z.number().int().min(1990).max(2100).optional(), texte: Mot.optional() })
     .safeParse(brut);
-  if (!lu.success) return erreur("exercice est une année ; texte est un mot du nom du bien.");
+  if (!lu.success)
+    return erreur("exercice est l'année où il se clôt ; texte est un mot du nom du bien.");
   if ((await regardDe(ctx)) === "collaborateur")
     return reserveAuxResponsables("Le registre des immobilisations");
   const [ref, biens, dotations, depreciations, cessions] = await Promise.all([
     referentielDe(ctx),
     ctx.api.rpc<Bien[]>("immo", "listAssets", [ctx.tenantId]),
-    ctx.api.rpc<Array<{ assetId: string; exercice: number }>>("immo", "dotations", [ctx.tenantId]),
-    ctx.api.rpc<Array<{ assetId: string; cumul: string }>>("immo", "depreciations", [ctx.tenantId]),
+    ctx.api.rpc<Array<{ assetId: string; cloture: string }>>("immo", "dotations", [ctx.tenantId]),
+    ctx.api.rpc<Array<{ assetId: string; at: string; mouvement: string }>>(
+      "immo",
+      "depreciations",
+      [ctx.tenantId],
+    ),
     ctx.api.rpc<
       Array<{ assetId: string; at: string; prix: string; resultat: string; motif: string }>
     >("immo", "cessions", [ctx.tenantId]),
   ]);
   if (!ref) return erreur(SANS_REFERENTIEL);
-  const exercice = lu.data.exercice ?? Number(ctx.aujourdhui.slice(0, 4));
+  const cloture = biens[0]?.cloture ?? "12-31";
+  const exercice = lu.data.exercice ?? exerciceDeLaDate(cloture, ctx.aujourdhui);
   const mot = plat(lu.data.texte);
   const retenus = biens.filter((b) => !mot || plat(b.label).includes(mot));
   const lus = retenus.map((b) => {
@@ -1076,14 +1097,23 @@ async function immobilisations(ctx: ContexteDesOutils, brut: unknown): Promise<R
         valeurBrute: b.valeurBrute,
         valeurResiduelle: b.valeurResiduelle,
         miseEnService: b.miseEnService,
+        enUneFois: b.amortiEnUneFois,
+        cloture: b.cloture,
+        cloturesDotees: b.cloturesDotees,
+        depreciations: depreciations.filter((d) => d.assetId === b.id),
       });
-      return { b, calcule: true, s: situationDuPlan(plan, exercice) };
+      return { b, plan, s: situationDuPlan(plan, exercice) };
     } catch {
-      return { b, calcule: false, s: null };
+      return { b, plan: null, s: null };
     }
   });
-  // Un bien mis en service après l'année demandée n'y a ni valeur ni amortissement.
-  const enService = lus.filter((x) => x.b.status === "en_service" && (x.s !== null || !x.calcule));
+  // Un bien mis en service après l'exercice demandé n'y a ni valeur ni amortissement.
+  const enService = lus.filter((x) => x.b.status === "en_service" && (x.s !== null || !x.plan));
+  const dates = datesDeLExercice(
+    lus.flatMap((x) => x.plan ?? []),
+    cloture,
+    exercice,
+  );
   const devises = [...new Set(enService.map((x) => x.b.devise))];
   return {
     ok: true,
@@ -1093,7 +1123,7 @@ async function immobilisations(ctx: ContexteDesOutils, brut: unknown): Promise<R
         `malica:immobilisations:${exercice}:${mot || "tout"}`,
         "pme.assistant.source.immobilisations",
         [
-          `Immobilisations, année civile ${exercice}, plan calculé par le moteur de Malica. Le registre est celui d'aujourd'hui : un bien sorti depuis n'est pas dans les totaux.`,
+          `Immobilisations, exercice ${nomDeLExercice(dates)} clos le ${dates.cloture}, plan calculé par le moteur de Malica. Le registre est celui d'aujourd'hui : un bien sorti depuis n'est pas dans les totaux.`,
           biens.length === 0
             ? "Aucun bien n'est inscrit au registre : ne donne aucun montant."
             : `Biens trouvés : ${retenus.length}, dont en service en ${exercice} : ${enService.length}.`,
@@ -1106,25 +1136,32 @@ async function immobilisations(ctx: ContexteDesOutils, brut: unknown): Promise<R
               `valeur nette en fin d'exercice, avant dépréciation, ${somme(siens.flatMap((x) => (x.s ? [x.s.vnc] : [])))}.`
             );
           }),
-          enService.some((x) => !x.calcule) &&
+          enService.some((x) => !x.plan) &&
             "Un bien au moins ne se calcule pas : il n'est pas dans l'amortissement ni dans la valeur nette.",
-          ...lus.slice(0, BIENS_DETAILLES).map(({ b, s, calcule }) => {
-            const constatee = dotations.some((d) => d.assetId === b.id && d.exercice === exercice);
-            const depreciation = depreciations.filter((d) => d.assetId === b.id).at(-1)?.cumul;
+          ...lus.slice(0, BIENS_DETAILLES).map(({ b, s, plan }) => {
+            const constatee = !!plan?.lignes
+              .filter((l) => l.exercice === exercice)
+              .every((l) => dotations.some((d) => d.assetId === b.id && d.cloture === l.cloture));
+            const depreciation = sommeDecimale(
+              depreciations.filter((d) => d.assetId === b.id).map((d) => d.mouvement),
+              ref.decimales(b.devise),
+            );
             const sortie = cessions.find((c) => c.assetId === b.id);
             return (
               `- ${b.label} : valeur d'origine ${ref.ecrire(b.valeurBrute, b.devise)}, en service le ${b.miseEnService}, ` +
-              `${b.method === "lineaire" ? "linéaire" : "dégressif"} sur ${b.dureeAnnees} ans` +
+              (b.amortiEnUneFois
+                ? "bien de faible valeur, amorti en entier l'année de sa mise en service"
+                : `${b.method === "lineaire" ? "linéaire" : "dégressif"} sur ${b.dureeAnnees} ans`) +
               (sortie
                 ? `, ${sortie.motif === "cede" ? `cédé le ${sortie.at} pour ${ref.ecrire(sortie.prix, b.devise)}` : `mis au rebut le ${sortie.at}`}, résultat de la sortie ${ref.ecrire(sortie.resultat, b.devise)}`
-                : !calcule
+                : !plan
                   ? ", plan non calculable"
                   : s === null
                     ? `, pas encore en service en ${exercice}`
                     : s.ligne
                       ? `, amortissement ${exercice} ${ref.ecrire(s.ligne.dotation, b.devise)} (${constatee ? "déjà constaté dans les livres" : "prévu, pas encore constaté dans les livres"}), cumul ${ref.ecrire(s.cumul, b.devise)}, valeur nette ${ref.ecrire(s.vnc, b.devise)}`
                       : `, totalement amorti, valeur nette ${ref.ecrire(s.vnc, b.devise)}`) +
-              (depreciation && !estNul(depreciation)
+              (!estNul(depreciation)
                 ? `, dépréciation constatée ${ref.ecrire(depreciation, b.devise)}`
                 : "")
             );
@@ -1504,7 +1541,7 @@ async function honorairesDeLaComptabilite(
   if (!lu.success) return erreur("mois doit s'écrire AAAA-MM.");
   // Le même droit que l'écran des honoraires (`navigation-du-cabinet.ts`).
   const { droits } = await ctx.api.rpc<{ droits: string[] }>("acces", "monAcces", [ctx.tenantId]);
-  if (!droits.includes("cabinet.abonnements"))
+  if (!DROITS_QUI_OUVRENT_LES_HONORAIRES.some((d) => droits.includes(d)))
     return erreur(
       "Les honoraires ne sont pas ouverts au rôle de la personne. Dis-le-lui, sans donner aucun chiffre.",
     );

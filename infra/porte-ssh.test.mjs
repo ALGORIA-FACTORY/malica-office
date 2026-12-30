@@ -17,7 +17,7 @@
  * qui passe et ce qui est refusé. Elles tournent dans `npm test`.
  */
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -854,5 +854,75 @@ describe("la sauvegarde d'avant la remise à zéro", () => {
       /find "\$DUMPS" -maxdepth 1 -name 'malica-\*\.dump' \| sort -r \| tail -n \+3/,
     );
     assert.match(source, /^avant-remise-a-zero\) avant_remise_a_zero ;;$/m);
+  });
+});
+
+/**
+ * Sans dump relu, rien ne migre. La règle vit dans la composition : le serveur joue le deployer.sh de
+ * la version d'avant, mais la composition de la nouvelle.
+ */
+describe("la base d'avant une migration", () => {
+  const compose = readFileSync(fileURLToPath(new URL("./compose.yml", import.meta.url)), "utf8");
+  const service = (nom) =>
+    compose.match(new RegExp(`^  ${nom}:\\n(?:(?:    .*|\\s*)\\n)+`, "m"))?.[0] ?? "";
+
+  it("se garde avant que `migrer` ne parte, et son échec l'arrête", () => {
+    assert.match(
+      service("migrer"),
+      /depends_on:[\s\S]*avant-migration:\n\s+condition: service_completed_successfully/,
+    );
+    const garde = service("avant-migration");
+    assert.match(garde, /command: \["sauvegarder\.sh", "avant-migration"\]/);
+    assert.match(garde, /- sauvegardes:\/sauvegardes/);
+    assert.match(garde, /restart: "no"/);
+  });
+
+  /** Un serveur jetable, une version déposée, un faux docker qui échoue sur `echec`. */
+  function deployer(echec) {
+    const racine = mkdtempSync(join(tmpdir(), "deploiement-"));
+    const depot = join(racine, "depot");
+    const outils = join(racine, "outils");
+    const trace = join(racine, "docker.txt");
+    mkdirSync(join(depot, "infra"), { recursive: true });
+    mkdirSync(outils);
+    const git = (...args) => execFileSync("git", ["-C", depot, ...args], { stdio: "pipe" });
+    git("init", "--quiet");
+    git(
+      ...["-c", "user.name=essai", "-c", "user.email=essai@exemple.test"],
+      ...["-c", "commit.gpgsign=false", "commit", "--quiet", "--allow-empty", "-m", "essai"],
+    );
+    git("update-ref", "refs/depose/v0.0.2", "HEAD");
+    writeFileSync(join(racine, ".env"), "DOMAINE=essai.exemple.test\nVERSION=v0.0.1\n");
+    writeFileSync(
+      join(outils, "docker"),
+      `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${trace}"\ncase "$*" in\n*"${echec}"*) exit 1 ;;\nesac\nexit 0\n`,
+    );
+    writeFileSync(join(outils, "curl"), "#!/usr/bin/env bash\nexit 0\n");
+    for (const o of ["docker", "curl"]) chmodSync(join(outils, o), 0o755);
+    const r = spawnSync(
+      "bash",
+      [fileURLToPath(new URL("./deployer.sh", import.meta.url)), "v0.0.2"],
+      {
+        env: { ...process.env, MALICA_RACINE: racine, PATH: `${outils}:${process.env.PATH}` },
+        input: "",
+        encoding: "utf8",
+      },
+    );
+    return { ...r, appels: readFileSync(trace, "utf8").trim().split("\n") };
+  }
+
+  it("se garde avant que les services ne changent", { skip: !BASH }, () => {
+    const r = deployer("jamais");
+    assert.equal(r.status, 0, r.stderr);
+    const garde = r.appels.findIndex((a) => a.endsWith("run --rm -T avant-migration"));
+    const demarrage = r.appels.findIndex((a) => a.endsWith("up -d --remove-orphans"));
+    assert.ok(garde >= 0 && garde < demarrage, r.appels.join("\n"));
+  });
+
+  it("ne touche à aucun service quand la base n'a pas pu être gardée", { skip: !BASH }, () => {
+    const r = deployer("run --rm -T avant-migration");
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stderr, /la version en service reste servie/);
+    assert.ok(!r.appels.some((a) => / up /.test(a)), r.appels.join("\n"));
   });
 });

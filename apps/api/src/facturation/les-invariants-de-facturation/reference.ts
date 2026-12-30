@@ -504,10 +504,12 @@ export function simuler(s: Scenario, r: Regles): Attendu {
       }
       // Décision D4 du CEO : tout changement de part du comptable (arrivée, hausse, baisse, départ)
       // prend effet à la frontière de la période, jamais au jour du geste.
+      const arrivees: Cabinet[] = [];
       for (const c of cabinets) {
         if (c.effet === null) {
           c.effet = f;
           effetsDeLaComptabilite.push(f);
+          arrivees.push(c);
         }
         if (c.departEnAttente) {
           c.fin = f;
@@ -515,6 +517,12 @@ export function simuler(s: Scenario, r: Regles): Attendu {
         }
       }
       appliquerLaDescente(f);
+      // L'offre que la comptabilité paie s'ouvre avec sa prise en charge, si elle dépasse celle du client.
+      for (const c of arrivees)
+        if (r.prix(c.offre, f) > r.prix(offre, f)) {
+          offre = c.offre;
+          descente = null;
+        }
       const cause: Cause =
         periodes.length === 0 && !internes.length ? "naissance" : "renouvellement";
       if (jour > ajouterJours(f, r.delaiDeFermeture)) {

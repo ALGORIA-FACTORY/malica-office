@@ -17,6 +17,7 @@
  * troisième décimale au-delà de quelques milliards de millimes — ce n'est
  * pas une hypothèse qu'un logiciel comptable a le droit de faire.
  */
+import { jourDeLaPlateforme } from "../horloge.ts";
 
 /** Cadre une écriture décimale à N décimales, sans flottant. */
 function cadrer(v: unknown, decimales: number): string {
@@ -54,7 +55,7 @@ export function decOuNul(v: unknown, decimales = 3): string | null {
 
 /** Le jour, au format que la base compare aux colonnes `date`. */
 export function aujourdhui(): string {
-  return new Date().toISOString().slice(0, 10);
+  return jourDeLaPlateforme();
 }
 
 /**

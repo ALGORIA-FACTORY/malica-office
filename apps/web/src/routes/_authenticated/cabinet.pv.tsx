@@ -18,8 +18,11 @@ import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
+import { ConfirmerUnGeste } from "@/components/malica/confirmer-un-geste";
+import { ecrireDossierCourant } from "@/components/malica/dossier-courant";
 import { EnteteDesLivres } from "@/components/malica/entete-des-livres";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { MalicaNote } from "@/components/malica/office-ui";
 import {
   EtatDuLivre,
@@ -33,25 +36,26 @@ import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { finDuMois } from "@malica/socle/exercice";
-import { montant } from "@/lib/lisible";
-import { CHIFFRES_PV as CHIFFRES, SOURCES_PV as SOURCES } from "@/lib/pv-chiffres";
+import { jourLocal, montant } from "@/lib/lisible";
+import { CHIFFRES_PV as CHIFFRES, sourceDuChiffre } from "@/lib/pv-chiffres";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 import type { CollabRepository, PvChiffre, PvReunion } from "@malica/socle/ports/repositories";
 
 export const Route = createFileRoute("/_authenticated/cabinet/pv")({
+  staticData: { titre: "cab.nav.pv" },
   head: () => ({
     meta: [
-      { title: "PV de réunion — Malica Office" },
       {
         name: "description",
         content:
-          "Le procès-verbal de restitution d'un dossier : rédigé par Malica, chaque chiffre portant le moteur du Socle qui l'a produit.",
+          "Le procès-verbal de restitution d'un dossier : rédigé par Malica, chaque chiffre portant le calcul qui l’a produit.",
       },
       { property: "og:title", content: "PV de réunion — Malica Office" },
       {
         property: "og:description",
-        content: "Le texte est de Malica ; les chiffres sont du Socle. Envoyé, le PV est figé.",
+        content:
+          "Le texte est de Malica ; les chiffres sont calculés et vérifiés. Envoyé, le PV est figé.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -70,7 +74,7 @@ const RAISONS: Record<string, MessageKey> = {
 };
 
 const BOUTON_ENCRE =
-  "border border-foreground bg-foreground px-4 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-background hover:bg-marigold hover:text-foreground disabled:opacity-40";
+  "border border-foreground bg-foreground px-4 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-background hover:bg-foreground/85 disabled:opacity-40";
 const BOUTON_PIERRE =
   "border border-border bg-card px-4 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] hover:bg-accent disabled:opacity-40";
 const CHAMP =
@@ -86,26 +90,30 @@ function CabinetPv() {
 
   const [selection, setSelection] = useState<string | null>(null);
   const [nouveau, setNouveau] = useState(false);
-  const { dossier } = useDossierDesLivres();
+  const { dossier, lecture: clients } = useDossierDesLivres();
   const [form, setForm] = useState({
     clientTenantId: "",
-    at: new Date().toISOString().slice(0, 10),
+    at: jourLocal(new Date()),
     presents: "",
   });
   const [message, setMessage] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
 
-  const clients = useQuery({
-    queryKey: ["cab-clients", org.id],
-    queryFn: () => office().supervision.listClients(org.id),
-  });
   const pvs = useQuery({
     queryKey: ["cab-pv", org.id],
     queryFn: () => office().collab.pvList(org.id),
   });
 
   const pv = (pvs.data ?? []).find((p) => p.id === selection) ?? null;
+  // La page suit le client de l'en-tête : liste, compteurs et état vide ne parlent que de lui.
+  const lus = pvs.data !== undefined && clients.data !== undefined;
+  const duClient = lus
+    ? pvs.data.filter((p) => dossier === null || p.clientTenantId === dossier.id)
+    : [];
 
+  // Mandat terminé : l'archive se relit, rien ne s'y ajoute (la base refuse aussi).
+  const enArchive = (id: string | null) =>
+    (clients.data ?? []).some((c) => c.tenantId === id && c.engagementStatus !== "actif");
   const nomDe = (id: string | null) =>
     id ? ((clients.data ?? []).find((c) => c.tenantId === id)?.name ?? "") : "";
   const dateLongue = (iso: string) =>
@@ -125,6 +133,10 @@ function CabinetPv() {
     setMessage(null);
     setErreur(texteDeLErreur(e, "routes/_authenticated/cabinet.pv", t("common.error")));
   };
+  const oublierLeRefus = () => {
+    setErreur(null);
+    setMessage(null);
+  };
   const direLaRaison = (raison: string) => {
     setErreur(null);
     setMessage(t(RAISONS[raison] ?? "common.error"));
@@ -140,7 +152,10 @@ function CabinetPv() {
         titre: t("cab.pv.titre.defaut", { client }),
         participants: form.presents.trim() || null,
       });
-      const resultat = await office().malica.redigerLePv({ pvId: id, locale });
+      // Le procès-verbal existe : une rédaction interrompue s'y reprend, au lieu d'en créer un second.
+      const resultat = await office()
+        .malica.redigerLePv({ pvId: id, locale })
+        .catch((echec: unknown) => ({ ok: false as const, echec }));
       return { id, resultat };
     },
     onSuccess: async ({ id, resultat }) => {
@@ -148,9 +163,14 @@ function CabinetPv() {
       setMessage(null);
       setForm((f) => ({ ...f, presents: "" }));
       setNouveau(false);
+      // Rédigé pour un autre client que celui de l'en-tête : la page le suit, pour qu'il s'y retrouve.
+      const redige = clients.data?.find((c) => c.tenantId === form.clientTenantId);
+      if (redige) ecrireDossierCourant({ id: redige.tenantId, name: redige.name });
       await rafraichir();
       setSelection(id);
-      if (!resultat.ok) direLaRaison(resultat.raison);
+      if (resultat.ok) return;
+      if ("echec" in resultat) signaler(resultat.echec);
+      else direLaRaison(resultat.raison);
     },
     onError: signaler,
   });
@@ -167,13 +187,17 @@ function CabinetPv() {
   });
 
   const envoyer = useMutation({
-    mutationFn: (id: string) => office().collab.pvEnvoyer(id),
-    onSuccess: async () => {
+    // Envoyé, il est figé : ce qui est encore en saisie s'enregistre d'abord, ou rien ne part.
+    mutationFn: async ({ id, saisie }: { id: string; saisie: SaisieDuPv | null }) => {
+      if (saisie) await office().collab.pvEnregistrer({ id, ...saisie });
+      return office().collab.pvEnvoyer(id);
+    },
+    onSuccess: () => {
       setErreur(null);
       setMessage(null);
-      await rafraichir();
     },
     onError: signaler,
+    onSettled: rafraichir,
   });
 
   const enregistrer = useMutation({
@@ -191,18 +215,17 @@ function CabinetPv() {
     <MalicaNote kicker={t("cab.pv.panel.kicker")}>
       {pv?.redigeParMalica
         ? t("cab.pv.panel.doc")
-        : t("cab.pv.panel", { count: pvs.data?.length ?? 0 })}
+        : lus
+          ? t("cab.pv.panel", { count: duClient.length })
+          : null}
     </MalicaNote>,
-    [pvs.data?.length, pv?.redigeParMalica, locale],
+    [lus, duClient.length, pv?.redigeParMalica, locale],
   );
 
   const enCours =
     creer.isPending || rerediger.isPending || envoyer.isPending || enregistrer.isPending;
-  // Une liste illisible n'est pas une liste vide : la panne se dit.
-  const panne = pvs.error ?? clients.error;
-
   // L'accusé du client, pour chaque PV envoyé (le même cache que le document ouvert).
-  const envoyes = (pvs.data ?? []).filter((p) => p.statut === "envoye");
+  const envoyes = duClient.filter((p) => p.statut === "envoye");
   const accuses = useQueries({
     queries: envoyes.map((p) => ({
       queryKey: ["pv-receptions", p.id],
@@ -216,44 +239,43 @@ function CabinetPv() {
       : recu.get(p.id)?.length
         ? { ton: "ok", mot: t("cab.pv.accuse.recu") }
         : { ton: "am", mot: t("cab.pv.accuse.attente") };
-  const tous = pvs.data ?? [];
   const nbRecus = envoyes.filter((p) => (recu.get(p.id)?.length ?? 0) > 0).length;
-  const accusesLus = accuses.every((q) => q.isSuccess);
+  const accusesLus = lus && accuses.every((q) => q.isSuccess);
 
   return (
     <div className="cb-page">
       <EnteteDesLivres
         gestes={
-          <button
-            type="button"
-            className="cb-bouton"
-            data-plein=""
-            onClick={() => {
-              setForm((f) => ({ ...f, clientTenantId: f.clientTenantId || dossier?.id || "" }));
-              setNouveau(true);
-            }}
-          >
-            <Plus className="h-4 w-4" aria-hidden />
-            {t("cab.pv.nouveau")}
-          </button>
+          enArchive(dossier?.id ?? null) ? (
+            <span className="cb-surtitre">{t("cab.archive.badge")}</span>
+          ) : (
+            <button
+              type="button"
+              className="cb-bouton"
+              data-plein=""
+              onClick={() => {
+                setForm((f) => ({ ...f, clientTenantId: dossier?.id ?? "" }));
+                setNouveau(true);
+              }}
+            >
+              <Plus className="h-4 w-4" aria-hidden />
+              {t("cab.pv.nouveau")}
+            </button>
+          )
         }
       />
 
-      {message ? <p className="text-[13px]">{message}</p> : null}
-      {erreur ? (
+      {message && !pv && !nouveau ? <p className="text-[13px]">{message}</p> : null}
+      {erreur && !pv && !nouveau ? (
         <p role="alert" className="text-[13px] text-signal-stop">
           {erreur}
         </p>
       ) : null}
-      {panne ? (
-        <p role="alert" className="text-[13px] text-signal-stop">
-          {texteDeLErreur(panne, "routes/_authenticated/cabinet.pv", t("common.error"))}
-        </p>
-      ) : null}
+      <LectureEnEchec lectures={[clients, pvs]} ou="routes/_authenticated/cabinet.pv" />
 
       <TuilesDuLivre
         tuiles={[
-          { cle: "pv", intitule: t("cab.pv.kpi.total"), valeur: pvs.isSuccess ? tous.length : "—" },
+          { cle: "pv", intitule: t("cab.pv.kpi.total"), valeur: lus ? duClient.length : "—" },
           {
             cle: "attente",
             intitule: t("cab.pv.kpi.attente"),
@@ -269,17 +291,17 @@ function CabinetPv() {
           {
             cle: "brouillons",
             intitule: t("cab.pv.kpi.brouillons"),
-            valeur: pvs.isSuccess ? tous.length - envoyes.length : "—",
+            valeur: lus ? duClient.length - envoyes.length : "—",
           },
         ]}
       />
 
-      {pvs.isPending ? (
+      {pvs.isPending || clients.isPending ? (
         <p role="status" className="text-[13px] text-muted-foreground">
           {t("common.loading")}
         </p>
-      ) : pvs.isError ? null : tous.length === 0 ? (
-        <p className="cb-vide">{t("cab.pv.empty")}</p>
+      ) : !lus ? null : duClient.length === 0 ? (
+        <p className="cb-vide">{t(dossier ? "cab.pv.vide.client" : "cab.pv.empty")}</p>
       ) : (
         <TableauDuLivre
           legende={t("cab.pv.liste.titre")}
@@ -289,7 +311,7 @@ function CabinetPv() {
             { titre: t("cab.pv.client"), largeur: "160px" },
             { titre: t("cab.pv.col.accuse"), largeur: "160px", fin: true },
           ]}
-          lignes={tous.map((row) => {
+          lignes={duClient.map((row) => {
             const etat = etatDe(row);
             return {
               cle: row.id,
@@ -311,16 +333,25 @@ function CabinetPv() {
 
       {/* ---- le document et sa marge */}
       {pv ? (
-        <FenetreDuGeste titre={pv.titre} pleineLecture onFermer={() => setSelection(null)}>
+        <FenetreDuGeste
+          titre={pv.titre}
+          pleineLecture
+          refus={erreur ?? message}
+          onFermer={() => {
+            setSelection(null);
+            oublierLeRefus();
+          }}
+        >
           <DocumentPv
             pv={pv}
             client={nomDe(pv.clientTenantId)}
             logo={logo.adresse}
+            lectureSeule={enArchive(pv.clientTenantId)}
             enCours={enCours}
             redaction={rerediger.isPending || creer.isPending}
             dateCourte={dateCourte}
             dateLongue={dateLongue}
-            onEnvoyer={() => envoyer.mutate(pv.id)}
+            onEnvoyer={(saisie) => envoyer.mutate({ id: pv.id, saisie })}
             onRerediger={() => rerediger.mutate(pv.id)}
             onEnregistrer={(input) => enregistrer.mutate({ id: pv.id, ...input })}
           />
@@ -332,7 +363,11 @@ function CabinetPv() {
         <FenetreDuGeste
           titre={t("cab.pv.nouveau")}
           lede={t("cab.pv.rediger.lede")}
-          onFermer={() => setNouveau(false)}
+          refus={erreur ?? message}
+          onFermer={() => {
+            setNouveau(false);
+            oublierLeRefus();
+          }}
         >
           <div className="grid gap-4 sm:grid-cols-[1.4fr_1fr]">
             <label className="block">
@@ -343,11 +378,13 @@ function CabinetPv() {
                 className={cn(CHAMP, "mt-1.5")}
               >
                 <option value="">—</option>
-                {(clients.data ?? []).map((c) => (
-                  <option key={c.tenantId} value={c.tenantId}>
-                    {c.name}
-                  </option>
-                ))}
+                {(clients.data ?? [])
+                  .filter((c) => !enArchive(c.tenantId))
+                  .map((c) => (
+                    <option key={c.tenantId} value={c.tenantId}>
+                      {c.name}
+                    </option>
+                  ))}
               </select>
             </label>
             <label className="block">
@@ -394,6 +431,12 @@ function CabinetPv() {
 
 /* ================================================================ document */
 
+/** Ce qui se saisit sur un brouillon : son texte repris, ses décisions. */
+type SaisieDuPv = Pick<
+  Parameters<CollabRepository["pvEnregistrer"]>[0],
+  "sections" | "decisions" | "redigeParMalica"
+>;
+
 function ReceptionPv({ id }: { id: string }) {
   const { t } = useI18n();
   const receptions = useQuery({
@@ -419,6 +462,7 @@ function DocumentPv({
   pv,
   client,
   logo,
+  lectureSeule,
   enCours,
   redaction,
   dateCourte,
@@ -431,30 +475,46 @@ function DocumentPv({
   client: string;
   /** Le logo de l'organisation qui rédige, en tête du PV imprimé ; null tant qu'aucun n'est posé. */
   logo: string | null;
+  /** Mandat terminé : le procès-verbal se relit et s'exporte, rien ne s'y écrit. */
+  lectureSeule: boolean;
   enCours: boolean;
   redaction: boolean;
   dateCourte: (iso: string) => string;
   dateLongue: (iso: string) => string;
-  onEnvoyer: () => void;
+  /** Avec ce qui n'est pas encore enregistré ; `null` quand tout l'est. */
+  onEnvoyer: (saisie: SaisieDuPv | null) => void;
   onRerediger: () => void;
-  onEnregistrer: (input: {
-    sections?: PvReunion["sections"];
-    decisions?: string | null;
-    redigeParMalica?: boolean;
-  }) => void;
+  onEnregistrer: (input: SaisieDuPv) => void;
 }) {
   const { t, locale } = useI18n();
-  const brouillon = pv.statut !== "envoye";
+  const envoye = pv.statut === "envoye";
+  const modifiable = !envoye && !lectureSeule;
   const [reprise, setReprise] = useState(false);
   const [sections, setSections] = useState(pv.sections);
   const [decisions, setDecisions] = useState(pv.decisions ?? "");
+  const [aConfirmer, setAConfirmer] = useState(false);
 
-  // Le document affiché change : ce qu'on éditait ne le concerne plus.
+  // Le document affiché change : ce qu'on éditait ne le concerne plus. Le texte et les décisions
+  // s'enregistrent chacun de leur côté : l'un ne vide pas la saisie de l'autre.
   useEffect(() => {
     setReprise(false);
     setSections(pv.sections);
-    setDecisions(pv.decisions ?? "");
-  }, [pv.id, pv.sections, pv.decisions]);
+  }, [pv.id, pv.sections]);
+  useEffect(() => setDecisions(pv.decisions ?? ""), [pv.id, pv.decisions]);
+
+  const texteIncomplet = reprise && sections.some((s) => !s.kicker.trim() || !s.corps.trim());
+  const texteRepris: SaisieDuPv = {
+    sections: sections.map((s) => ({ kicker: s.kicker.trim(), corps: s.corps.trim() })),
+    redigeParMalica: false,
+  };
+  const decisionsSaisies: SaisieDuPv = { decisions: decisions.trim() || null };
+  const decisionsChangees = decisions !== (pv.decisions ?? "");
+  const texteChange =
+    reprise && JSON.stringify(texteRepris.sections) !== JSON.stringify(pv.sections);
+  const enSaisie =
+    texteChange || decisionsChangees
+      ? { ...(texteChange ? texteRepris : {}), ...(decisionsChangees ? decisionsSaisies : {}) }
+      : null;
 
   // Le jour du cumul, gardé avec les chiffres ; un PV rédigé avant le 5
   // novembre 2026 est arrêté à la fin de son mois, comme quand il a été rédigé.
@@ -467,7 +527,6 @@ function DocumentPv({
   const valeurDe = (c: PvChiffre) =>
     c.genre === "montant" ? `${montant(c.valeur, locale)} ${c.devise ?? ""}`.trim() : c.valeur;
   const libelleDe = (c: PvChiffre) => (CHIFFRES[c.label] ? t(CHIFFRES[c.label]!) : c.label);
-  const sourceDe = (c: PvChiffre) => (SOURCES[c.source] ? t(SOURCES[c.source]!) : c.source);
 
   return (
     <div className="grid gap-6 xl:grid-cols-[1.7fr_1fr]">
@@ -525,15 +584,9 @@ function DocumentPv({
               <button
                 type="button"
                 className={BOUTON_ENCRE}
-                disabled={enCours || sections.some((s) => !s.kicker.trim() || !s.corps.trim())}
+                disabled={enCours || texteIncomplet}
                 onClick={() => {
-                  onEnregistrer({
-                    sections: sections.map((s) => ({
-                      kicker: s.kicker.trim(),
-                      corps: s.corps.trim(),
-                    })),
-                    redigeParMalica: false,
-                  });
+                  onEnregistrer(texteRepris);
                   setReprise(false);
                 }}
               >
@@ -589,7 +642,7 @@ function DocumentPv({
                     <td className="py-1.5 pe-3 text-text-2">{libelleDe(c)}</td>
                     <td className="num py-1.5 text-end font-medium">{valeurDe(c)}</td>
                     <td className="whitespace-nowrap py-1.5 ps-3.5 text-end text-[9px] font-semibold uppercase tracking-[0.14em] text-signal-info">
-                      {sourceDe(c)}
+                      {t(sourceDuChiffre(c.source))}
                     </td>
                   </tr>
                 ))}
@@ -602,8 +655,8 @@ function DocumentPv({
       {/* ---- la marge */}
       <aside className="flex min-w-0 flex-col gap-3.5">
         {pv.redigeParMalica ? (
-          <div className="border border-s-2 border-border border-s-marigold bg-card p-3.5">
-            <p className="text-[9.5px] font-semibold uppercase tracking-[0.2em] text-marigold-on-paper">
+          <div className="border border-s-2 border-border border-s-foreground bg-card p-3.5">
+            <p className="text-[9.5px] font-semibold uppercase tracking-[0.2em] text-foreground">
               {t("cab.pv.malica.kicker")}
             </p>
             <p className="mt-2 text-[12.5px] leading-[1.55]">{t("cab.pv.malica.corps")}</p>
@@ -618,15 +671,17 @@ function DocumentPv({
         ) : null}
 
         <div className="flex flex-col gap-2">
-          {brouillon ? (
+          {modifiable ? (
             <button
               type="button"
               className={BOUTON_ENCRE}
-              disabled={enCours || pv.sections.length === 0 || !pv.clientTenantId}
-              onClick={onEnvoyer}
+              disabled={enCours || pv.sections.length === 0 || !pv.clientTenantId || texteIncomplet}
+              onClick={() => setAConfirmer(true)}
             >
               {t("cab.pv.envoyer")}
             </button>
+          ) : !envoye ? (
+            <p className="cb-surtitre">{t("cab.archive.badge")}</p>
           ) : (
             <>
               <p className="num border border-signal-ok px-3 py-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-signal-ok">
@@ -643,7 +698,7 @@ function DocumentPv({
           >
             {t("cab.pv.exporter")}
           </button>
-          {brouillon ? (
+          {modifiable ? (
             <>
               <button
                 type="button"
@@ -669,7 +724,7 @@ function DocumentPv({
           <p className="text-[9.5px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
             {t("cab.pv.decisions.titre")}
           </p>
-          {brouillon ? (
+          {modifiable ? (
             <>
               <textarea
                 rows={4}
@@ -682,8 +737,8 @@ function DocumentPv({
                 <button
                   type="button"
                   className={BOUTON_PIERRE}
-                  disabled={enCours || decisions === (pv.decisions ?? "")}
-                  onClick={() => onEnregistrer({ decisions: decisions.trim() || null })}
+                  disabled={enCours || !decisionsChangees}
+                  onClick={() => onEnregistrer(decisionsSaisies)}
                 >
                   {t("cab.pv.decisions.enregistrer")}
                 </button>
@@ -709,6 +764,15 @@ function DocumentPv({
           )}
         </div>
       </aside>
+      {aConfirmer ? (
+        <ConfirmerUnGeste
+          titre={t("cab.pv.envoyer")}
+          effet={t("cab.pv.envoyer.effet", { client })}
+          confirmer={t("cab.pv.envoyer")}
+          onConfirmer={() => onEnvoyer(enSaisie)}
+          onFermer={() => setAConfirmer(false)}
+        />
+      ) : null}
     </div>
   );
 }

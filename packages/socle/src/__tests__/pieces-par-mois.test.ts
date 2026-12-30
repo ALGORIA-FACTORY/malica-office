@@ -45,7 +45,37 @@ describe("les achats et les ventes par mois", () => {
 
   it("dit ce qu'il écarte : total non lu, autre devise, date non lue", () => {
     const r = piecesParMois(PIECES, "TND", 3, "2026-11", 3);
-    expect(r.ecartees).toEqual({ sansTotal: 1, autreDevise: 1, sansDate: 1 });
+    expect(r.ecartees).toEqual({
+      accompagnantes: 0,
+      avoirs: 0,
+      doublons: 0,
+      sansTotal: 1,
+      autreDevise: 1,
+      sansDate: 1,
+    });
+  });
+
+  it("laisse hors des sommes l'avoir, le double et le reçu joint, dans la fenêtre seulement", () => {
+    const jour = "2026-11-02";
+    const r = piecesParMois(
+      [
+        p("facture_achat", "1190.000", jour),
+        { ...p("facture_achat", "1190.000", jour), doublon: true },
+        { ...p("facture_achat", "119.000", jour), avoir: true },
+        { ...p("facture_achat", "1190.000", jour), accompagne: true },
+        { ...p("facture_vente", "50.000", jour), avoir: true, doublon: true },
+        // Hors fenêtre : ni comptée, ni écartée.
+        { ...p("facture_achat", "7.000", "2026-01-15"), avoir: true },
+      ],
+      "TND",
+      3,
+      "2026-11",
+      3,
+    );
+    expect(r.totalAchats).toBe("1190.000");
+    expect(r.totalVentes).toBe("0.000");
+    expect(r.mois.at(-1)).toMatchObject({ piecesAchats: 1, piecesVentes: 0, ventes: null });
+    expect(r.ecartees).toMatchObject({ avoirs: 2, doublons: 1, accompagnantes: 1 });
   });
 
   it("la fenêtre passe l'année, et un mois mal écrit se refuse", () => {

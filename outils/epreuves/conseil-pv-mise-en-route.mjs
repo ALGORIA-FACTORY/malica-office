@@ -120,8 +120,9 @@ if (!pme) e.conclure();
 
 const proposition = await e.rpc("identite", "proposerMandat", [cabinet.id, PME.legalId]);
 e.verdict(
-  "le mandat se propose par l'identifiant fiscal, et nomme la PME",
-  proposition.pmeTenantId === pme.id && proposition.pmeName === PME.name,
+  "le mandat se propose par l'identifiant fiscal, et tait le nom jusqu'à la réponse",
+  proposition.pmeTenantId === pme.id &&
+    proposition.pmeName === (proposition.status === "actif" ? PME.name : ""),
   `${proposition.status}${proposition.deja ? " (déjà)" : ""}`,
 );
 if (proposition.status === "propose") {

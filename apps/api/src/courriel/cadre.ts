@@ -49,16 +49,13 @@ interface Entite {
   matricule: string | null;
 }
 
-export interface Cadre {
+/** Le message dans une langue : ce que porte la carte, et la raison au pied. */
+export interface BlocDeLangue {
   locale: Locale;
   /** Les textes du cadre dans la langue du message (`notif.libelles_du_courriel`). */
   libelles: Libelles;
-  /** L'adresse publique de l'appli : le repère et le lien des réglages en partent. */
-  urlPublique: string;
   /** Le texte d'aperçu que montre la boîte de réception, sous l'objet. */
   apercu: string;
-  /** La société concernée, en pastille à droite du repère. */
-  organisation?: string | null;
   etiquette: { texte: string; signal: Signal };
   titre: string;
   /** Le texte : un ou deux paragraphes, déjà échappés ou écrits en HTML sûr. */
@@ -75,6 +72,13 @@ export interface Cadre {
   noteHtml?: string | null;
   /** Pourquoi ce message arrive, en tête du pied. */
   raison: string;
+}
+
+export interface Cadre extends BlocDeLangue {
+  /** L'adresse publique de l'appli : le repère et le lien des réglages en partent. */
+  urlPublique: string;
+  /** La société concernée, en pastille à droite du repère. */
+  organisation?: string | null;
 }
 
 /** Le nom de chaque langue au pied : FR · EN · العربية, comme sur les maquettes. */
@@ -160,32 +164,25 @@ function repere(urlPublique: string, nom: string, taille: number, opacite = 1): 
   );
 }
 
-/** Le HTML du courriel ; la version texte, chaque appelant l'écrit avec ses phrases. */
-export function cadreDeCourriel(c: Cadre): string {
-  if (c.action && !/^https?:\/\//i.test(c.action.url)) throw new Error("lien d'action invalide");
-  if (!/^https?:\/\//i.test(c.urlPublique)) throw new Error("adresse publique invalide");
-  if (!(SIGNAUX as readonly string[]).includes(c.etiquette.signal))
-    throw new Error(`signal de courriel inconnu : ${c.etiquette.signal}`);
+/** Le sens d'écriture d'une langue, et ce qui en dépend. */
+function sens(locale: Locale) {
+  const dir = RTL_LOCALES.includes(locale) ? "rtl" : "ltr";
+  return {
+    dir,
+    debut: dir === "rtl" ? "right" : "left",
+    fin: dir === "rtl" ? "left" : "right",
+    police: dir === "rtl" ? POLICE_ARABE : POLICE,
+  } as const;
+}
 
+/** Les lignes de la carte : étiquette, titre, texte, données, bouton, note. */
+function lignesDeLaCarte(c: BlocDeLangue): string {
   const l = c.libelles;
   const p = CLAIR;
-  const dir = RTL_LOCALES.includes(c.locale) ? "rtl" : "ltr";
-  const debut = dir === "rtl" ? "right" : "left";
-  const fin = dir === "rtl" ? "left" : "right";
-  const police = dir === "rtl" ? POLICE_ARABE : POLICE;
+  const { dir, debut, fin, police } = sens(c.locale);
   const signal = couleurDuSignal(p, c.etiquette.signal);
   // Un avis ou une suspension : le bouton prend le vermillon, comme la maquette (E35, E36).
   const retard = c.etiquette.signal === "retard";
-  const base = c.urlPublique.replace(/\/+$/, "");
-  const reglages = `${base}/pme/reglages`;
-
-  const pastille = c.organisation
-    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="${fin}" class="m-pastille" style="border:1px solid ${p.filet};border-radius:999px;"><tr>
-<td style="padding:5px 6px 5px 6px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-<td class="m-initiale" width="22" height="22" align="center" style="width:22px;height:22px;border-radius:999px;background:${p.faitFond};color:${p.fait};font-family:${police};font-size:11px;font-weight:600;line-height:22px;">${echapper(initiale(c.organisation))}</td>
-<td class="m-tx" style="padding:0 10px 0 8px;font-family:${police};font-size:13px;font-weight:600;color:${p.texte};white-space:nowrap;">${echapper(c.organisation)}</td>
-</tr></table></td></tr></table>`
-    : "";
 
   const donnees =
     (c.donnees && c.donnees.length > 0) || c.entite || c.passage || c.montant
@@ -198,7 +195,7 @@ ${
 <td class="m-initiale" width="44" height="44" align="center" style="width:44px;height:44px;border-radius:12px;background:${p.faitFond};color:${p.fait};font-family:${police};font-size:15px;font-weight:700;">${echapper(initiales(c.entite.nom))}</td>
 <td style="${dir === "rtl" ? "padding-right" : "padding-left"}:14px;vertical-align:middle;">
 <div class="m-tx" style="font-family:${police};font-size:17px;font-weight:600;color:${p.texte};">${echapper(c.entite.nom)}</div>
-${c.entite.matricule ? `<div class="m-t3" style="margin-top:3px;font-family:${POLICE_MONO};font-size:12px;color:${p.texte3};" dir="ltr">${echapper(c.entite.matricule)}</div>` : ""}
+${c.entite.matricule ? `<div class="m-t3" style="margin-top:3px;text-align:${debut};font-family:${POLICE_MONO};font-size:12px;color:${p.texte3};" dir="ltr">${echapper(c.entite.matricule)}</div>` : ""}
 </td></tr></table>
 </td></tr>`
     : ""
@@ -262,7 +259,89 @@ ${c.donnees
 </td></tr>`
     : "";
 
-  const html = `<!doctype html>
+  return `<tr><td class="m-pad" style="padding:36px 36px 0 36px;font-family:${police};text-align:${debut};">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+<td style="vertical-align:middle;font-size:0;line-height:0;"><span class="m-point" style="display:inline-block;width:8px;height:8px;border-radius:999px;background:${signal};"></span></td>
+<td class="m-signal" style="padding:0 8px;font-family:${dir === "rtl" ? police : POLICE_MONO};font-size:12px;font-weight:600;letter-spacing:${dir === "rtl" ? "0" : "0.16em"};text-transform:uppercase;color:${signal};">${echapper(c.etiquette.texte)}</td>
+</tr></table>
+<h1 class="m-titre m-tx" style="margin:16px 0 0 0;font-size:30px;line-height:1.18;font-weight:600;letter-spacing:${dir === "rtl" ? "0" : "-0.02em"};color:${p.texte};">${echapper(c.titre)}</h1>
+${c.paragraphesHtml.map((h) => `<p class="m-t2" style="margin:16px 0 0 0;font-size:16px;line-height:1.6;color:${p.texte2};">${h}</p>`).join("\n")}
+</td></tr>
+${donnees}
+${bouton}
+${note}
+<tr><td style="height:34px;font-size:0;line-height:0;">&nbsp;</td></tr>`;
+}
+
+/**
+ * Le pied d'une langue : pourquoi ce message, où régler ses alertes, la devise.
+ * Le choix des langues ne se dit qu'une fois, au premier pied.
+ */
+function pied(c: BlocDeLangue, reglages: string, langues: readonly Locale[]): string {
+  const l = c.libelles;
+  const p = CLAIR;
+  return `<p class="m-t3" style="margin:10px 0 0 0;font-size:12px;line-height:1.6;color:${p.texte3};">${echapper(c.raison)} <a class="m-t2" href="${echapper(reglages)}" style="color:${p.texte2};text-decoration:underline;">${echapper(libelle(l, "cadre.reglerAlertes"))}</a>${langues
+    .map(
+      // La langue des messages se choisit dans les réglages ; chaque lien y mène.
+      (langue) =>
+        ` &middot; <a class="m-t2" href="${echapper(reglages)}" lang="${langue}" style="color:${p.texte2};text-decoration:underline;">${echapper(libelle(l, `cadre.langue.${langue}`))}</a>`,
+    )
+    .join("")}</p>
+<p class="m-t3" style="margin:6px 0 0 0;font-size:12px;line-height:1.6;color:${p.texte3};">${echapper(libelle(l, "cadre.devise"))}</p>`;
+}
+
+/**
+ * Le HTML du courriel ; la version texte, chaque appelant l'écrit avec ses phrases.
+ *
+ * `suites` porte le même message dans d'autres langues : chaque langue a son bloc complet dans la
+ * même carte (son sens d'écriture, son bouton), séparé du précédent par un filet, puis son pied.
+ */
+export function cadreDeCourriel(c: Cadre, suites: readonly BlocDeLangue[] = []): string {
+  const blocs = [c, ...suites];
+  if (!/^https?:\/\//i.test(c.urlPublique)) throw new Error("adresse publique invalide");
+  for (const b of blocs) {
+    if (b.action && !/^https?:\/\//i.test(b.action.url)) throw new Error("lien d'action invalide");
+    if (!(SIGNAUX as readonly string[]).includes(b.etiquette.signal))
+      throw new Error(`signal de courriel inconnu : ${b.etiquette.signal}`);
+  }
+
+  const l = c.libelles;
+  const p = CLAIR;
+  const { dir, debut, fin, police } = sens(c.locale);
+  const base = c.urlPublique.replace(/\/+$/, "");
+  const reglages = `${base}/pme/reglages`;
+
+  const pastille = c.organisation
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="${fin}" class="m-pastille" style="border:1px solid ${p.filet};border-radius:999px;"><tr>
+<td style="padding:5px 6px 5px 6px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+<td class="m-initiale" width="22" height="22" align="center" style="width:22px;height:22px;border-radius:999px;background:${p.faitFond};color:${p.fait};font-family:${police};font-size:11px;font-weight:600;line-height:22px;">${echapper(initiale(c.organisation))}</td>
+<td class="m-tx" style="padding:0 10px 0 8px;font-family:${police};font-size:13px;font-weight:600;color:${p.texte};white-space:nowrap;">${echapper(c.organisation)}</td>
+</tr></table></td></tr></table>`
+    : "";
+
+  const carte =
+    suites.length === 0
+      ? lignesDeLaCarte(c)
+      : blocs.map(
+          (b) => `<tr><td lang="${b.locale}" dir="${sens(b.locale).dir}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="${sens(b.locale).dir}">
+${lignesDeLaCarte(b)}
+</table>
+</td></tr>`,
+        ).join(`
+<tr><td class="m-pad" style="padding:0 36px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="m-filet" style="border-top:1px solid ${p.filet};font-size:0;line-height:0;">&nbsp;</td></tr></table></td></tr>
+`);
+  const pieds = suites
+    .map((b) => {
+      const s = sens(b.locale);
+      return `
+<tr><td class="m-pad" lang="${b.locale}" dir="${s.dir}" style="padding:8px 6px 0 6px;font-family:${s.police};text-align:${s.debut};">
+${pied(b, reglages, [])}
+</td></tr>`;
+    })
+    .join("");
+
+  return `<!doctype html>
 <html lang="${c.locale}" dir="${dir}">
 <head>
 <meta charset="utf-8">
@@ -273,7 +352,7 @@ ${c.donnees
 ${feuille(c.etiquette.signal)}
 </head>
 <body class="m-fond" style="margin:0;padding:0;background:${p.fond};-webkit-text-size-adjust:100%;">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${p.fond};">${echapper(c.apercu)}</div>
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${p.fond};">${echapper(blocs.map((b) => b.apercu).join(" · "))}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="m-fond" style="background:${p.fond};">
 <tr><td class="m-gouttiere" align="center" style="padding:32px 16px;">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" dir="${dir}" style="width:100%;max-width:600px;">
@@ -287,18 +366,7 @@ ${feuille(c.etiquette.signal)}
 
 <tr><td class="m-carte" style="background:${p.carte};border:1px solid ${p.filet};border-radius:24px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-<tr><td class="m-pad" style="padding:36px 36px 0 36px;font-family:${police};text-align:${debut};">
-<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-<td style="vertical-align:middle;font-size:0;line-height:0;"><span class="m-point" style="display:inline-block;width:8px;height:8px;border-radius:999px;background:${signal};"></span></td>
-<td class="m-signal" style="padding:0 8px;font-family:${dir === "rtl" ? police : POLICE_MONO};font-size:12px;font-weight:600;letter-spacing:${dir === "rtl" ? "0" : "0.16em"};text-transform:uppercase;color:${signal};">${echapper(c.etiquette.texte)}</td>
-</tr></table>
-<h1 class="m-titre m-tx" style="margin:16px 0 0 0;font-size:30px;line-height:1.18;font-weight:600;letter-spacing:${dir === "rtl" ? "0" : "-0.02em"};color:${p.texte};">${echapper(c.titre)}</h1>
-${c.paragraphesHtml.map((h) => `<p class="m-t2" style="margin:16px 0 0 0;font-size:16px;line-height:1.6;color:${p.texte2};">${h}</p>`).join("\n")}
-</td></tr>
-${donnees}
-${bouton}
-${note}
-<tr><td style="height:34px;font-size:0;line-height:0;">&nbsp;</td></tr>
+${carte}
 </table>
 </td></tr>
 
@@ -307,13 +375,8 @@ ${note}
 <td style="vertical-align:middle;">${repere(base, libelle(l, "cadre.produit"), 16, 0.6)}</td>
 <td class="m-t3" style="padding:0 10px;font-family:${POLICE_MONO};font-size:11px;letter-spacing:0.14em;color:${p.texte3};" dir="ltr">${echapper(libelle(l, "cadre.marque"))}</td>
 </tr></table>
-<p class="m-t3" style="margin:10px 0 0 0;font-size:12px;line-height:1.6;color:${p.texte3};">${echapper(c.raison)} <a class="m-t2" href="${echapper(reglages)}" style="color:${p.texte2};text-decoration:underline;">${echapper(libelle(l, "cadre.reglerAlertes"))}</a>${LOCALES.map(
-    // La langue des messages se choisit dans les réglages ; chaque lien y mène.
-    (langue) =>
-      ` &middot; <a class="m-t2" href="${echapper(reglages)}" lang="${langue}" style="color:${p.texte2};text-decoration:underline;">${echapper(libelle(l, `cadre.langue.${langue}`))}</a>`,
-  ).join("")}</p>
-<p class="m-t3" style="margin:6px 0 0 0;font-size:12px;line-height:1.6;color:${p.texte3};">${echapper(libelle(l, "cadre.devise"))}</p>
-</td></tr>
+${pied(c, reglages, LOCALES)}
+</td></tr>${pieds}
 
 </table>
 </td></tr>
@@ -321,6 +384,4 @@ ${note}
 </body>
 </html>
 `;
-
-  return html;
 }

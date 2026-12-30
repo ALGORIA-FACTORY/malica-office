@@ -29,6 +29,9 @@ import type { PropositionDAction } from "@malica/socle/ports/assistant";
 
 import { useEnvoyer } from "@/hooks/use-gestes-du-circuit";
 import { BlocsDeReponse } from "@/components/malica/blocs-de-reponse";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
+import { useMonAcces } from "@/hooks/use-mon-acces";
+import { useMonCabinet } from "@/hooks/use-mon-cabinet";
 import { clePiecesLues } from "@/hooks/use-pieces-lues";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
@@ -44,17 +47,42 @@ const ACTIONS: Record<PropositionDAction["action"], MessageKey> = {
 
 /* ------------------------------------------------------------ le markdown -- */
 
+/**
+ * Ce qui se met en forme dans une ligne, et ce qui se recopie tel quel.
+ *
+ * Un tiret bas ou un astérisque PRIS DANS UN MOT n'est pas de la mise en forme : « FAC_2026_001 » et
+ * « 3*4*5 » perdaient leurs signes. Le tiret bas exige un bord de mot de chaque côté. L'astérisque
+ * n'en exige qu'un : l'arabe colle sa particule au mot mis en gras (« و**الضريبة** »). Un courriel et
+ * une adresse sont recopiés entiers. Les bords se lisent en Unicode : `\b` ignore « É » et l'arabe.
+ */
+const MOTIFS_EN_LIGNE = new RegExp(
+  [
+    "(?<code>`[^`]+`)",
+    String.raw`(?<gras>\*\*(?!\s)[^*]+(?<!\s)\*\*)`,
+    String.raw`(?<italique>(?<![\p{L}\p{N}_])_(?![\s_])(?:[^_]|(?<=[\p{L}\p{N}])_(?=[\p{L}\p{N}]))+(?<!\s)_(?![\p{L}\p{N}_@])|\*(?![\s*])[^*]+(?<!\s)\*(?!\*))`,
+    String.raw`(?<adresse>https?:\/\/[^\s*]+|[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+)`,
+  ].join("|"),
+  "gu",
+);
+const DANS_UN_MOT = /[\p{L}\p{N}]/u;
+
 /** Le gras, l'italique et le code d'une ligne, en éléments React. */
 function enLigne(texte: string): ReactNode[] {
   const morceaux: ReactNode[] = [];
-  const motif = /(\*\*[^*]+\*\*|_[^_\s][^_]*_|\*[^*\s][^*]*\*|`[^`]+`)/g;
   let fin = 0;
   let k = 0;
-  for (const m of texte.matchAll(motif)) {
-    if (m.index > fin) morceaux.push(texte.slice(fin, m.index));
+  for (const m of texte.matchAll(MOTIFS_EN_LIGNE)) {
     const brut = m[0];
-    if (brut.startsWith("**")) morceaux.push(<strong key={k++}>{brut.slice(2, -2)}</strong>);
-    else if (brut.startsWith("`")) morceaux.push(<code key={k++}>{brut.slice(1, -1)}</code>);
+    const { adresse, gras, code } = m.groups ?? {};
+    const prisDansUnMot =
+      brut.startsWith("*") &&
+      DANS_UN_MOT.test(texte.charAt(m.index - 1)) &&
+      DANS_UN_MOT.test(texte.charAt(m.index + brut.length));
+    // Recopié : il reste dans le texte courant, jusqu'au prochain morceau mis en forme.
+    if (adresse || prisDansUnMot) continue;
+    if (m.index > fin) morceaux.push(texte.slice(fin, m.index));
+    if (gras) morceaux.push(<strong key={k++}>{brut.slice(2, -2)}</strong>);
+    else if (code) morceaux.push(<code key={k++}>{brut.slice(1, -1)}</code>);
     else morceaux.push(<em key={k++}>{brut.slice(1, -1)}</em>);
     fin = m.index + brut.length;
   }
@@ -118,7 +146,7 @@ function decoupeMarkdown(texte: string): BlocMarkdown[] {
 function TableauMarkdown({ lignes }: { lignes: string[] }) {
   const [entete = [], ...corps] = lignes.map(cellulesDe);
   return (
-    <div className="my-1 overflow-x-auto">
+    <div className="my-1 overflow-x-auto" tabIndex={0}>
       <table className="w-full border-collapse text-start text-[13px]">
         <thead>
           <tr>
@@ -250,7 +278,7 @@ export function ReponseDeMalica({
       ) : null}
 
       {tour.sources && tour.sources.length > 0 ? (
-        <div className="srcs" aria-label={t("pme.assistant.sources")}>
+        <div className="srcs" role="group" aria-label={t("pme.assistant.sources")}>
           {tour.sources.map((s) =>
             s.genre === "piece" && s.objetId ? (
               <Link
@@ -288,7 +316,7 @@ export function ReponseDeMalica({
       ) : null}
 
       {(tour.propositions ?? []).map((p) => (
-        <PropositionAConfirmer key={p.id} proposition={p} tenantId={tenantId} />
+        <PropositionAConfirmer key={p.id} proposition={p} tenantId={tenantId} espace={espace} />
       ))}
 
       {tour.retirees ? (
@@ -320,9 +348,11 @@ export function ReponseDeMalica({
 function PropositionAConfirmer({
   proposition: p,
   tenantId,
+  espace,
 }: {
   proposition: PropositionDAction;
   tenantId: string;
+  espace: "pme" | "cabinet";
 }) {
   const { t } = useI18n();
   const [decision, setDecision] = useState<"faite" | "ignoree" | null>(null);
@@ -331,6 +361,10 @@ function PropositionAConfirmer({
     queryFn: () => office().capture.listAvecLecture(tenantId),
     enabled: p.action === "envoyer_au_cabinet",
   });
+  // Ce que le circuit lit pour offrir le geste (mêmes clés que `useEnvoyer`) : sans l'un d'eux, le
+  // bouton manque, et l'écran dit pourquoi.
+  const acces = useMonAcces(tenantId);
+  const cabinet = useMonCabinet(tenantId);
   const piece = pieces.data?.find((x) => x.id === p.pieceId) ?? null;
   const envoi = useEnvoyer(tenantId, piece, { onSuccess: () => setDecision("faite") });
   const validation = useMutation({
@@ -370,6 +404,13 @@ function PropositionAConfirmer({
           </button>
         </span>
       )}
+      {p.action === "envoyer_au_cabinet" && decision === null ? (
+        <LectureEnEchec
+          lectures={[pieces, acces, cabinet]}
+          ou="malica : proposition"
+          surface={espace === "pme" ? "societe" : "comptabilite"}
+        />
+      ) : null}
       {erreur ? (
         <span role="alert">
           {texteDeLErreur(erreur, "malica : proposition", t("malica.chat.error"))}

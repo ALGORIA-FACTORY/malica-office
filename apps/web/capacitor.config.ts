@@ -43,7 +43,11 @@ const config: CapacitorConfig = {
   appId: "com.algoriafactory.malica",
   appName: "Malica Office",
   webDir: ".output/public",
-  android: { path: "../../android" },
+  android: {
+    path: "../../android",
+    // Les outils de développement de la WebView : pour l'émulateur de la CI, que Maestro lit. Jamais ailleurs.
+    webContentsDebuggingEnabled: process.env["MALICA_COQUE_EMULATEUR"] === "1",
+  },
 
   server: {
     /*
@@ -93,6 +97,11 @@ const config: CapacitorConfig = {
      * est appelé après le premier écran ; sans lui, la coque revient au bundle
      * d'avant. Une mise à jour par le magasin remet le bundle embarqué
      * (`resetWhenUpdate`) : c'est lui qui porte les greffons natifs neufs.
+     *
+     * `publicKey` se pose ICI, dans le même changement que les canaux signés
+     * (`outils/signature-en-vol.mjs` refuse l'un sans l'autre). Elle part par le
+     * magasin seul, et une clé mal recopiée arrête l'application au démarrage :
+     * essai sur un téléphone avant toute sortie.
      */
     CapacitorUpdater: {
       resetWhenUpdate: true,

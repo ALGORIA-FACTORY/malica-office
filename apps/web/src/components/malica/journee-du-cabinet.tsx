@@ -12,7 +12,9 @@ import { Link } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 
+import { AccorderUneDemande } from "@/components/malica/accorder-une-demande";
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
+import { LectureEnEchec, type LectureSuivie } from "@/components/malica/lecture-en-echec";
 import { MotifDeLaDemande } from "@/components/malica/motif-de-la-demande";
 import { PastilleDAlerte, PastilleDeRevue } from "@/components/malica/pastille-d-alerte";
 import { useLimiteDuMotif } from "@/hooks/use-limite-du-motif";
@@ -27,8 +29,10 @@ import {
 } from "@/lib/file-cabinet";
 import { initialesDe } from "@/lib/initiales";
 import { jourDeLEcriture } from "@/lib/jour-de-l-ecriture";
-import { montant } from "@/lib/lisible";
+import { jourEtMois, montant } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
+
+const OU = "components/malica/journee-du-cabinet";
 
 /** L'heure d'arrivée d'une pièce du jour, ou son jour pour une pièce plus ancienne. */
 function arrivee(
@@ -168,8 +172,7 @@ export function DemandeSurLaPiece({ piece, cabinetId }: { piece: QueueItem; cabi
       ),
     onMutate: () => setErreur(null),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["cab-queue", cabinetId] }),
-    onError: (e: unknown) =>
-      setErreur(texteDeLErreur(e, "components/malica/journee-du-cabinet", t("common.error"))),
+    onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
   });
   return (
     <div className="flex flex-col gap-2">
@@ -203,15 +206,13 @@ export function DemandeSurLaPiece({ piece, cabinetId }: { piece: QueueItem; cabi
         >
           {t("cab.demande.refuser")}
         </button>
-        <button
-          type="button"
+        <AccorderUneDemande
+          objet={objet}
+          piece={piece}
           className="cb-bouton flex-1"
-          data-plein=""
-          disabled={repondre.isPending}
-          onClick={() => repondre.mutate(true)}
-        >
-          {t("cab.demande.accorder")}
-        </button>
+          enCours={repondre.isPending}
+          onAccorder={() => repondre.mutate(true)}
+        />
       </div>
       {erreur ? (
         <p role="alert" className="text-[12.5px] text-signal-stop">
@@ -255,7 +256,14 @@ export function DemandesDesClients({
 }
 
 /** Les pièces retournées aux sociétés : le complément attendu, depuis quand. */
-export function ComplementsEnAttente({ pieces }: { pieces: QueueItem[] }) {
+export function ComplementsEnAttente({
+  pieces,
+  limite,
+}: {
+  pieces: QueueItem[];
+  /** Combien en montrer au plus ; toutes sinon. Le compte du titre reste entier. */
+  limite?: number;
+}) {
   const { t, locale } = useI18n();
   if (pieces.length === 0) return null;
   return (
@@ -264,7 +272,7 @@ export function ComplementsEnAttente({ pieces }: { pieces: QueueItem[] }) {
         <h2>{t("cab.jour.complements")}</h2>
         <span className="num text-[13px] text-muted-foreground">{pieces.length}</span>
       </header>
-      {pieces.slice(0, 4).map((p) => (
+      {pieces.slice(0, limite).map((p) => (
         <div key={p.pieceId} className="flex items-center gap-2.5">
           <span className="cb-point text-[var(--cb-az)]" aria-hidden />
           <span className="min-w-0 flex-1">
@@ -292,9 +300,12 @@ export function ComplementsEnAttente({ pieces }: { pieces: QueueItem[] }) {
 /** Les échéances des trente prochains jours, rassemblées par obligation et par jour. */
 export function EcheancesProches({
   echeances,
+  lecture,
   nomDuClient,
 }: {
   echeances: Echeance[];
+  /** La lecture dont elles viennent : « aucune » ne se dit qu'une fois lue. */
+  lecture: LectureSuivie & { isLoading: boolean; data?: unknown };
   nomDuClient: (tenantId: string) => string;
 }) {
   const { t, locale } = useI18n();
@@ -314,16 +325,17 @@ export function EcheancesProches({
           {t("cab.jour.calendrier")}
         </Link>
       </header>
-      {lignes.length === 0 ? (
+      <LectureEnEchec lectures={[lecture]} ou={OU} surface="comptabilite" />
+      {lecture.isLoading ? (
+        <p role="status" className="text-[13px] text-muted-foreground">
+          {t("common.loading")}
+        </p>
+      ) : lecture.isError && lecture.data === undefined ? null : lignes.length === 0 ? (
         <p className="text-[13px] text-muted-foreground">{t("cab.today.echeances.none")}</p>
       ) : (
         lignes.map((g) => (
           <div key={`${g.dueDate}|${g.label}`} className="flex items-center gap-3">
-            <span className="cb-echeance-jour" dir="ltr">
-              {new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit" }).format(
-                new Date(`${g.dueDate.slice(0, 10)}T00:00:00`),
-              )}
-            </span>
+            <span className="cb-echeance-jour">{jourEtMois(g.dueDate.slice(0, 10), locale)}</span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[14px]">{g.label}</span>
               <span className="block truncate text-[12px] text-muted-foreground">

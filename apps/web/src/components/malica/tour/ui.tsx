@@ -16,17 +16,30 @@ import type { EtatDuClient } from "@/lib/clients-de-la-tour";
 import { quantite } from "@/lib/lisible";
 import { cn } from "@/lib/utils";
 
+import "@/styles-tour.css";
+
 /** Le focus du clavier, visible partout dans la tour. */
 export const FOCUS =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
 
+/**
+ * Les pastilles d'état : l'encre de la fonction sur sa teinte à 8 %, posée sur la carte. Le fond est opaque :
+ * en transparence, il suivait la ligne survolée et le texte passait sous 7:1.
+ */
+export const PASTILLE = {
+  ok: "text-etat-ok bg-[color-mix(in_srgb,var(--etat-ok)_8%,var(--card))]",
+  warn: "text-etat-warn bg-[color-mix(in_srgb,var(--etat-warn)_8%,var(--card))]",
+  stop: "text-etat-stop bg-[color-mix(in_srgb,var(--etat-stop)_8%,var(--card))]",
+  info: "text-etat-info bg-[color-mix(in_srgb,var(--etat-info)_8%,var(--card))]",
+} as const;
+
 const TONS: Record<EtatDuClient, { cle: MessageKey; ton: string }> = {
-  paye: { cle: "tour.etat.paye", ton: "text-etat-ok bg-etat-ok/10" },
-  a_echoir: { cle: "tour.etat.a_echoir", ton: "text-etat-warn bg-etat-warn/10" },
-  partiel: { cle: "tour.etat.partiel", ton: "text-etat-warn bg-etat-warn/10" },
-  impaye: { cle: "tour.etat.impaye", ton: "text-etat-stop bg-etat-stop/10" },
-  irrecouvrable: { cle: "tour.etat.irrecouvrable", ton: "text-etat-stop bg-etat-stop/10" },
-  offert: { cle: "tour.etat.offert", ton: "text-etat-info bg-etat-info/10" },
+  paye: { cle: "tour.etat.paye", ton: PASTILLE.ok },
+  a_echoir: { cle: "tour.etat.a_echoir", ton: PASTILLE.warn },
+  partiel: { cle: "tour.etat.partiel", ton: PASTILLE.warn },
+  impaye: { cle: "tour.etat.impaye", ton: PASTILLE.stop },
+  irrecouvrable: { cle: "tour.etat.irrecouvrable", ton: PASTILLE.stop },
+  offert: { cle: "tour.etat.offert", ton: PASTILLE.info },
   suspendu: { cle: "tour.etat.suspendu", ton: "bg-foreground text-background" },
   sans_facture: { cle: "tour.etat.sans_facture", ton: "text-muted-foreground bg-muted" },
   sans_licence: { cle: "tour.etat.sans_licence", ton: "text-muted-foreground bg-muted" },
@@ -63,21 +76,27 @@ export interface Chiffre {
 
 /** Quelques chiffres avant la liste : le résumé d'abord, le détail ensuite. */
 export function BandeauDeChiffres({ chiffres }: { chiffres: Chiffre[] }) {
+  // Un chiffre qui se touche est un bouton : la bande n'est plus une liste de définitions, qui
+  // n'en admet pas.
+  const seTouche = chiffres.some((c) => c.onClick);
+  const Bande = seTouche ? "div" : "dl";
+  const Libelle = seTouche ? "span" : "dt";
+  const Valeur = seTouche ? "span" : "dd";
   return (
-    <dl className="grid grid-cols-2 border-y border-border sm:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]">
+    <Bande className="grid grid-cols-2 border-y border-border sm:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]">
       {chiffres.map((c) => {
         const contenu = (
           <>
-            <dt className="text-[11.5px] text-muted-foreground">{c.libelle}</dt>
-            <dd
+            <Libelle className="block text-[11.5px] text-muted-foreground">{c.libelle}</Libelle>
+            <Valeur
               className={cn(
-                "num mt-1 text-[21px] font-medium leading-none tracking-[-0.02em] sm:text-[26px]",
+                "num mt-1 block text-[21px] font-medium leading-none tracking-[-0.02em] sm:text-[26px]",
                 c.ton === "stop" && c.valeur !== "0" && "text-etat-stop",
                 c.ton === "warn" && c.valeur !== "0" && "text-etat-warn",
               )}
             >
               {c.valeur}
-            </dd>
+            </Valeur>
           </>
         );
         const cadre =
@@ -99,7 +118,7 @@ export function BandeauDeChiffres({ chiffres }: { chiffres: Chiffre[] }) {
           </div>
         );
       })}
-    </dl>
+    </Bande>
   );
 }
 
@@ -163,7 +182,7 @@ export function PuceDeFiltre({
       )}
     >
       {libelle}
-      {compte !== undefined ? <span className="num text-[11px] opacity-70">{compte}</span> : null}
+      {compte !== undefined ? <span className="num text-[11px]">{compte}</span> : null}
     </button>
   );
 }
@@ -236,7 +255,7 @@ export function Tableau({
   children: ReactNode;
 }) {
   return (
-    <div className="overflow-x-auto">
+    <div className="overflow-x-auto" tabIndex={0}>
       <table className="w-full text-start text-[12.5px] [&_td]:border-t [&_td]:border-border [&_td]:py-2.5 [&_td]:pe-4 [&_td]:align-top">
         <caption className="sr-only">{legende}</caption>
         <thead className="text-muted-foreground">
@@ -333,7 +352,7 @@ export function PanneauLateral({
         tabIndex={-1}
         aria-hidden
         onClick={fermer}
-        className="hidden flex-1 bg-foreground/25 sm:block"
+        className="hidden flex-1 bg-voile sm:block"
       />
       <aside
         ref={panneau}

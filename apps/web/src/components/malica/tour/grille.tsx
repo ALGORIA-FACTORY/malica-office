@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n, type MessageKey } from "@/i18n";
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
+import { jourLocal } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 import type {
   GrilleProposee,
@@ -10,7 +12,19 @@ import type {
   LigneDOffre,
 } from "@malica/socle/ports/repositories";
 
-import { ALERTE, BOUTON, CARTE, CHAMP, SECONDAIRE, TEXTE, TITRE, useRetour } from "./commun";
+import {
+  ALERTE,
+  BOUTON,
+  CARTE,
+  CHAMP,
+  SECONDAIRE,
+  TEXTE,
+  TITRE,
+  OU,
+  useRetour,
+  dateLisible,
+  ltr,
+} from "./commun";
 import { CLE_GRILLE } from "./donnees";
 
 /** Les colonnes d'une offre qu'on règle, dans l'ordre de lecture, et leur libellé. */
@@ -56,17 +70,21 @@ const TROUS: Record<string, MessageKey> = {
   gros_palier_moins_avantageux: "tour.trou.gros_palier_moins_avantageux",
 };
 
+/** Le détail d'un trou : un code ou une date (AAAA-MM-JJ), écrite en clair. Jamais une phrase. */
+const datesLisibles = (detail: string) =>
+  detail.replace(/\b\d{4}-\d{2}-\d{2}\b/gu, (iso) => ltr(dateLisible(iso)));
+
 /** Demain, au format de la base : une grille ne se publie jamais pour hier. */
 function demain(): string {
   const d = new Date();
   d.setDate(d.getDate() + 1);
-  return d.toISOString().slice(0, 10);
+  return jourLocal(d);
 }
 
 function LaGrilleProposee() {
   const { t } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const enVigueur = useQuery({
     queryKey: CLE_GRILLE,
     queryFn: () => office().tour.grilleEnVigueur(),
@@ -92,14 +110,21 @@ function LaGrilleProposee() {
     mutationFn: () => office().tour.publierGrille(date, grille!.offres, grille!.recharges, motif),
     onSuccess: async () => {
       setTrous(null);
-      setRetour(t("tour.grille.publiee", { date }));
+      setRetour(t("tour.grille.publiee", { date: ltr(dateLisible(date)) }));
       setMotif("");
       await qc.invalidateQueries({ queryKey: CLE_GRILLE });
     },
     onError: echec,
   });
 
-  if (!grille) return null;
+  if (!grille)
+    return (
+      <div className={CARTE}>
+        <h2 className={TITRE}>{t("tour.grille")}</h2>
+        <LectureEnEchec lectures={[enVigueur]} ou={`${OU}/grille`} />
+        {enVigueur.isPending ? <p className={TEXTE}>{t("common.loading")}</p> : null}
+      </div>
+    );
 
   const changerOffre = (i: number, cle: string, valeur: string | boolean | null) => {
     const g = structuredClone(grille);
@@ -117,6 +142,7 @@ function LaGrilleProposee() {
   return (
     <div className={CARTE}>
       <h2 className={TITRE}>{t("tour.grille")}</h2>
+      <LectureEnEchec lectures={[enVigueur]} ou={`${OU}/grille`} />
       <label className={`${TEXTE} block`}>
         {t("tour.grille.date")}{" "}
         <input
@@ -161,7 +187,7 @@ function LaGrilleProposee() {
                           : (saisieDecimale(e.target.value) ?? e.target.value),
                       )
                     }
-                    className={CHAMP}
+                    className={`${CHAMP} mt-auto flex-none`}
                   />
                 </label>
               ),
@@ -194,7 +220,7 @@ function LaGrilleProposee() {
                   onChange={(e) =>
                     changerRecharge(i, cle, saisieDecimale(e.target.value) ?? e.target.value)
                   }
-                  className={CHAMP}
+                  className={`${CHAMP} mt-auto flex-none`}
                 />
               </label>
             ))}
@@ -213,7 +239,9 @@ function LaGrilleProposee() {
         </button>
         {(trous ?? []).map((x, k) => (
           <p key={`${x.code}-${k}`} className={ALERTE}>
-            {TROUS[x.code] ? t(TROUS[x.code]!, { detail: x.detail }) : `${x.code} ${x.detail}`}
+            {TROUS[x.code]
+              ? t(TROUS[x.code]!, { detail: datesLisibles(x.detail) })
+              : `${x.code} ${x.detail}`}
           </p>
         ))}
         <input
@@ -233,7 +261,7 @@ function LaGrilleProposee() {
         </button>
       </div>
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}
@@ -248,7 +276,7 @@ function LaGrilleProposee() {
 function LesAnnoncesDePrix() {
   const { t } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const annonces = useQuery({
     queryKey: ["tour-annonces-de-prix"],
     queryFn: () => office().tour.annoncesDePrix(),
@@ -266,6 +294,7 @@ function LesAnnoncesDePrix() {
     <div className={CARTE}>
       <h2 className={TITRE}>{t("tour.annonces")}</h2>
       <p className={TEXTE}>{t("tour.annonces.aide")}</p>
+      <LectureEnEchec lectures={[annonces]} ou={`${OU}/grille`} />
       {annonces.isSuccess && liste.length === 0 ? (
         <p className={TEXTE}>{t("tour.annonces.aucune")}</p>
       ) : null}
@@ -274,8 +303,8 @@ function LesAnnoncesDePrix() {
           <li key={a.grille_id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2">
             <span className={`${TEXTE} min-w-[200px] flex-1`}>
               {t("tour.annonces.ligne", {
-                date: a.effective_from,
-                avant: a.a_annoncer_avant,
+                date: ltr(dateLisible(a.effective_from)),
+                avant: ltr(dateLisible(a.a_annoncer_avant)),
                 restants: a.restants,
               })}
               {a.en_retard ? ` · ${t("tour.annonces.en_retard")}` : ""}
@@ -295,7 +324,7 @@ function LesAnnoncesDePrix() {
         ))}
       </ul>
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}

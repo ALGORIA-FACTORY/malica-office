@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
 import { CoursDeCloture } from "@/components/malica/cours-de-change";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { LignesDEcriture } from "@/components/malica/lignes-d-ecriture";
 import { usePeutSuperviser } from "@/hooks/use-mon-acces";
 import { useI18n } from "@/i18n";
@@ -145,6 +146,12 @@ export function PiecesAReevaluer({ dossierId }: { dossierId: string }) {
     queryKey: ["pieces-a-reevaluer", dossierId],
     queryFn: () => office().office.piecesAReevaluer(dossierId),
   });
+  if (pieces.isError)
+    return (
+      <section className="cb-dos-carte">
+        <LectureEnEchec lectures={[pieces]} ou={OU} />
+      </section>
+    );
   const premiere = pieces.data?.[0];
   if (!premiere) return null;
   return (

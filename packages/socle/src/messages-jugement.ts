@@ -13,8 +13,12 @@ export const frJugement = {
     "Le montant en lettres contredit le total en chiffres : {detail}. À vérifier.",
   "jugement.constat.lignes":
     "La somme des lignes lues ne fait pas le total HT : {detail}. À vérifier.",
+  "jugement.constat.lignes_non_lues":
+    "Aucune ligne d'article n'a été lue, pour un total HT de {detail}. À vérifier.",
   "jugement.constat.non_repris":
     "Montant imprimé sous le total, non repris dans l'écriture : {detail}. À vérifier.",
+  "jugement.constat.non_controle":
+    "Le contrôle automatique n'a pas pu se faire : chaque valeur se compare à la pièce.",
 
   /* Pourquoi les montants tiennent, ou ne tiennent pas (`normaliser-montants.ts`, `analyse.ts`). */
   "jugement.m.base_du_pied":
@@ -201,22 +205,26 @@ export const frJugement = {
   "jugement.c.change_a_saisir": "taux {devise}/{vers} du {date} à saisir",
   "jugement.c.change_ok": "taux de change {date} {source}",
   "jugement.c.tva_exclue":
-    "TVA peut-être non déductible ({bases}) : {articles}. L'écriture proposée la déduit ; la comptabilité tranche selon le véhicule et son usage.",
+    "TVA peut-être non déductible ({bases}) : {articles}. L'écriture proposée la garde au coût ; la comptabilité dit à quoi sert le véhicule.",
   "jugement.c.immo_susceptible": "Bien susceptible d'être immobilisé : {articles}.",
+  "jugement.c.immo_lot":
+    "Lot de biens identiques : chacun est au plus à {seuil}, le total le dépasse : {articles}.",
   "jugement.c.immo_illisible":
     "Désignation illisible (texte perdu) : un article dont la nature ne se vérifie pas.",
   "jugement.c.immo_illisibles":
     "Désignation illisible (texte perdu) : {n} articles dont la nature ne se vérifie pas.",
   "jugement.c.immo_a_trancher":
-    "L'écriture proposée l'impute au compte du paramétrage (une charge) : immobilisation ou charge, la comptabilité tranche.",
+    "La nature ne se devine pas : gardé par la société, revendu ou service. À préciser dans « Nature de l'achat » ; aucun compte n'est proposé avant.",
   "jugement.c.immo_actif_ht":
-    "Bien de faible valeur (au plus {seuil} HT) : {articles}. Le réglage de la comptabilité l'inscrit à l'actif et l'amortit à 100 % l'année d'utilisation ; l'écriture proposée l'impute au compte du paramétrage.",
+    "Bien de faible valeur (au plus {seuil} HT) : {articles}. Il s'inscrit à l'actif et s'amortit à 100 % l'année d'utilisation.",
   "jugement.c.immo_charge_ht":
     "Bien de faible valeur (au plus {seuil} HT) : {articles}. Le réglage de la comptabilité le passe en charge.",
   "jugement.c.immo_actif_ttc":
-    "Bien de faible valeur (au plus {seuil} TTC) : {articles}. Le réglage de la comptabilité l'inscrit à l'actif et l'amortit à 100 % l'année d'utilisation ; l'écriture proposée l'impute au compte du paramétrage.",
+    "Bien de faible valeur (au plus {seuil} TTC) : {articles}. Il s'inscrit à l'actif et s'amortit à 100 % l'année d'utilisation.",
   "jugement.c.immo_charge_ttc":
     "Bien de faible valeur (au plus {seuil} TTC) : {articles}. Le réglage de la comptabilité le passe en charge.",
+  "jugement.c.immo_charge_condition":
+    "L'administration admet la déduction totale à condition que le bien soit inscrit à l'actif.",
 
   /* Le verdict, tel qu'une phrase le cite. */
   "jugement.v.comptabilisable": "à comptabiliser",
@@ -231,7 +239,7 @@ export const frJugement = {
   "jugement.champ.totaux": "totaux",
   "jugement.r.non_lue": "Cette pièce n'a pas encore été lue.",
   "jugement.r.hors_pack":
-    "aucun pack n'est en vigueur au {date}, la date de la pièce est à vérifier",
+    "aucune règle fiscale n'est en vigueur au {date}, la date de la pièce est à vérifier",
   "jugement.r.verdict": "la pièce est « {verdict} »",
   "jugement.r.devise_a_confirmer": "la devise de la pièce est à confirmer",
   "jugement.r.devise_non_decidee": "la devise de la pièce n'est pas décidée",
@@ -250,7 +258,7 @@ export const frJugement = {
   "jugement.r.comptes_tva":
     "Deux comptabilités désignent des comptes de TVA différents pour ce dossier : arrêtez-le au niveau du dossier.",
   "jugement.r.avoir_en_devise":
-    "un avoir en devise se saisit, sa conversion n'est pas encore appliquée",
+    "un avoir en devise prend le cours de sa facture : rattachez-la, dans la même devise",
   "jugement.r.avoir_sans_facture": "facture d'origine à rattacher ou à comptabiliser",
   "jugement.r.avoir_incomplet": "la lecture de l'avoir est incomplète",
   "jugement.r.avoir_excede_la_facture":
@@ -280,12 +288,14 @@ export const frJugement = {
   "jugement.pivot.FISCAL_CHARGE_MISMATCH":
     "droit « {charge_code} » différent du barème applicable : lu {actual}, attendu {expected}",
   "jugement.pivot.LOW_CONFIDENCE": "Confiance d'extraction {confidence}, sous le seuil {threshold}",
-  "jugement.pivot.MISSING_ACCOUNT_MAPPING": "aucun compte au pack pour le droit « {charge_code} »",
+  "jugement.pivot.MISSING_ACCOUNT_MAPPING":
+    "aucun compte prévu dans les règles en vigueur pour le droit « {charge_code} »",
   "jugement.pivot.ROUNDING_WITHIN_TOLERANCE": "écart d'arrondi {gap}",
   "jugement.pivot.CURRENCY_UNSUPPORTED": "devise non prise en charge",
   "jugement.pivot.RESIDUAL_UNEXPLAINED":
     "résidu inexpliqué {residual} entre le TTC imprimé et HT + TVA",
-  "jugement.pivot.RESIDUAL_MATCHED_PACK_CHARGE": "résidu égal à un droit du pack",
+  "jugement.pivot.RESIDUAL_MATCHED_PACK_CHARGE":
+    "résidu égal à un droit prévu par les règles en vigueur",
 } as const;
 
 export type MessagesDuJugement = Record<keyof typeof frJugement, string>;

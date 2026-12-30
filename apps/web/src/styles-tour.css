@@ -1,0 +1,41 @@
+/*
+ * La tour, et ce que ses écrans empruntent à un composant partagé.
+ *
+ * « Une lecture a échoué » (`components/malica/lecture-en-echec.tsx`) prend ailleurs l'habit de son
+ * espace, posé par `data-surface`. La tour n'en porte aucun : elle suit Edition One (coins nets,
+ * filets, jetons de `styles.css`), avec le message et le bouton de ses cartes.
+ */
+.cb-lecture-en-echec:not([data-surface] *) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.cb-lecture-en-echec:not([data-surface] *) > p {
+  color: var(--etat-stop);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.cb-lecture-en-echec:not([data-surface] *) > button {
+  height: 34px;
+  padding-inline: 12px;
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.cb-lecture-en-echec:not([data-surface] *) > button:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 2px;
+}
+.cb-lecture-en-echec:not([data-surface] *) > button:disabled {
+  opacity: 0.4;
+}
+@media (pointer: coarse) {
+  .cb-lecture-en-echec:not([data-surface] *) > button {
+    min-height: 44px;
+  }
+}
+/* L'entrée de la tour, avant ses cartes : tout y est centré. */
+[data-tour-en-echec] .cb-lecture-en-echec {
+  justify-content: center;
+}

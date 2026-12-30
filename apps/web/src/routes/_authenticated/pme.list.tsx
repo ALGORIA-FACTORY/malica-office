@@ -26,9 +26,10 @@ import {
 } from "@/components/malica/exporter-depuis-la-pme";
 import { ImprimerDepuisLaPme } from "@/components/malica/imprimer-les-pieces";
 import { EtatDeLecture } from "@/components/malica/lecture-refusee";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { usePme } from "@/components/malica/pme-context";
 import { RailDesDossiers } from "@/components/malica/rail-des-dossiers";
-import { useNomDeLaDeclaration } from "@/hooks/use-nom-de-la-piece";
+import { useNomDeLaPiece } from "@/hooks/use-nom-de-la-piece";
 import { useI18n } from "@/i18n";
 import { motifDeLEtat, refusDuPlafond } from "@/lib/champ-lisible";
 import { piecesALire, statutDeLaPieceLue } from "@/lib/lecture";
@@ -57,18 +58,20 @@ import { useMonCabinet } from "@/hooks/use-mon-cabinet";
 import { useDestinationDeLEnvoi } from "@/hooks/use-destination-de-l-envoi";
 import { useEnvoyerEnLot } from "@/hooks/use-gestes-du-circuit";
 
+const OU = "routes/_authenticated/pme.list";
+
 export const Route = createFileRoute("/_authenticated/pme/list")({
+  staticData: { titre: "pme.home.bibliotheque" },
   head: () => ({
     meta: [
-      { title: "Bibliothèque — Malica Office" },
       {
         name: "description",
-        content: "Ce que Malica a lu et classé, par dossier, par siège et par mois.",
+        content: "Ce que Malica a lu et classé, par dossier, par utilisateur et par mois.",
       },
       { property: "og:title", content: "Bibliothèque — Malica Office" },
       {
         property: "og:description",
-        content: "Ce que Malica a lu et classé, par dossier, par siège et par mois.",
+        content: "Ce que Malica a lu et classé, par dossier, par utilisateur et par mois.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -253,7 +256,7 @@ function TransmettreCeQuiReste({ pieces }: { pieces: readonly PieceLue[] }) {
  */
 function Bibliotheque() {
   const { t, locale } = useI18n();
-  const nomDeLaDeclaration = useNomDeLaDeclaration();
+  const nomDeLaPiece = useNomDeLaPiece();
   const pme = usePme();
   const sept = useDossiers();
   // Le cabinet, nommé dans le statut quand il a ouvert la pièce.
@@ -275,8 +278,19 @@ function Bibliotheque() {
     () => brutes.filter((p) => STATUTS_PRECISABLES.has(p.status) && (p.casesAVerifier ?? 0) > 0),
     [brutes],
   );
-  const { toutes, parSiege, parSociete, nomDeSociete, chargement, parSieges, ouvrirSaSociete } =
-    usePiecesDesSocietes();
+  const {
+    toutes,
+    parSiege,
+    parSociete,
+    nomDeSociete,
+    chargement,
+    lectures,
+    parSieges,
+    ouvrirSaSociete,
+  } = usePiecesDesSocietes();
+  const suivies = [...lectures, ...sept.lectures];
+  /** Tout ce que l'écran compte est lu : avant, il ne dit ni « 0 pièce » ni « aucune ». */
+  const toutLu = suivies.every((q) => q.data !== undefined);
   // Les sociétés d'un lot à exporter, avec le nombre de pièces de chacune : la feuille
   // d'export dit son périmètre (une société, ou « un dossier par société »).
   const societeDe = useMemo(() => new Map(toutes.map((x) => [x.piece.id, x.societe])), [toutes]);
@@ -396,9 +410,9 @@ function Bibliotheque() {
 
   /** Le titre ne ment pas : sans émetteur, une pièce LUE dit « sans émetteur », pas « pas encore lue ». */
   const nomDe = (p: PieceLue) =>
-    nomDeLaDeclaration(p) ??
-    p.emetteur ??
-    (p.status === "capturee" ? t("pme.list.nonLue") : t("pme.list.sansEmetteur"));
+    p.status === "capturee" && !p.declaration && !p.emetteur
+      ? t("pme.list.nonLue")
+      : nomDeLaPiece(p);
 
   /*
    * Une pièce non lue n'est pas une pièce qui attend : au plafond, elle dit
@@ -482,8 +496,12 @@ function Bibliotheque() {
          * bornes du compteur s'écrivent « — » tant qu'on ne les sait pas.
          */}
         <p className="sub">
-          {t("pme.doc.compte", { count: ici.length })}
-          <br />
+          {toutLu ? (
+            <>
+              {t("pme.doc.compte", { count: ici.length })}
+              <br />
+            </>
+          ) : null}
           {sousToutes ? (
             <LectureLaPlusBasse />
           ) : (
@@ -528,9 +546,10 @@ function Bibliotheque() {
           </div>
         ) : null}
 
-        {chargement || !sept.pret ? (
+        <LectureEnEchec lectures={suivies} ou={OU} surface="societe" />
+        {suivies.some((q) => q.isPending) || chargement ? (
           <p className="sub">{t("common.loading")}</p>
-        ) : groupeOuvert !== null ? (
+        ) : !toutLu ? null : groupeOuvert !== null ? (
           <>
             <div className="sec">
               <h2>{groupeOuvert.titre}</h2>
@@ -636,7 +655,7 @@ function Bibliotheque() {
                       type="checkbox"
                       checked={choix.has(p.id)}
                       aria-label={t("cab.biblio.imprimer.cocher", {
-                        nom: p.emetteur ?? t("pme.list.sansEmetteur"),
+                        nom: nomDe(p),
                       })}
                       onChange={(e) =>
                         setChoix((c) => {

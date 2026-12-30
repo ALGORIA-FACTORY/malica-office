@@ -15,6 +15,30 @@ import type { SuiviDeTrace } from "@malica/socle/ports/repositories";
 import { entetesDuSuivi, suiviDesArguments } from "@/lib/parcours/traces";
 import { transport } from "@/lib/transport";
 
+/** Une requête prête à partir : ce que le transport envoie, ou l'appareil, application fermée. */
+export interface Requete {
+  chemin: string;
+  entetes: Record<string, string>;
+  corps?: string;
+}
+
+/** L'appel d'une méthode d'un dépôt, tel qu'il s'envoie. */
+export function requeteRpc(
+  depot: string,
+  methode: string,
+  args: unknown[],
+  suivi?: SuiviDeTrace | null,
+): Requete & { corps: string } {
+  return {
+    chemin: "/rpc",
+    entetes: {
+      "Content-Type": "application/json",
+      ...entetesDuSuivi(suivi ?? suiviDesArguments(args)),
+    },
+    corps: JSON.stringify({ depot, methode, args }),
+  };
+}
+
 /**
  * Un appel nomme une pièce dont l'appareil connaît la trace : il la porte
  * (`x-malica-trace`), et l'API rattache ses étapes à la capture. Le suivi
@@ -26,13 +50,11 @@ export async function appeler(
   args: unknown[],
   suivi?: SuiviDeTrace | null,
 ): Promise<unknown> {
-  const { resultat } = await transport().json<{ resultat: unknown }>("/rpc", {
+  const { chemin, entetes, corps } = requeteRpc(depot, methode, args, suivi);
+  const { resultat } = await transport().json<{ resultat: unknown }>(chemin, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...entetesDuSuivi(suivi ?? suiviDesArguments(args)),
-    },
-    body: JSON.stringify({ depot, methode, args }),
+    headers: entetes,
+    body: corps,
   });
   return resultat;
 }

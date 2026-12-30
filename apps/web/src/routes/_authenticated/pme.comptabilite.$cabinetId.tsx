@@ -28,6 +28,7 @@ import { compteCommeTransmise } from "@/lib/envoi";
 import { jourEtMois } from "@/lib/lisible";
 
 export const Route = createFileRoute("/_authenticated/pme/comptabilite/$cabinetId")({
+  staticData: { titre: "pme.regler.barre" },
   component: DossierDeLaComptabilite,
 });
 

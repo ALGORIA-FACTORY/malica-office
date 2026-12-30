@@ -190,6 +190,7 @@ const PMES = {
       imposition: "forfaitaire",
       tva: "non_assujetti",
       secteur: "artisanat",
+      categorieIrpp: "artisanat",
       cloture: "12-31",
       debut: "2012-03-01",
     },
@@ -342,6 +343,14 @@ async function mesOrganisations() {
   return rpc("identite", "listMyOrganizations");
 }
 
+/** L'adresse du siège : une note d'honoraires ne s'émet pas sans celles des deux parties. */
+async function poserLeSiege(org) {
+  if (!org || org.adresse) return;
+  await etape(`adresse de ${org.name}`, () =>
+    rpc("identite", "poserAdresse", [org.id, `Siège de ${org.name}, Tunis`]),
+  );
+}
+
 /** Le référentiel du pack, lu une fois. */
 let REF = null;
 async function referentiel() {
@@ -388,6 +397,7 @@ if (!cabinet) {
 } else {
   e.verdict("le cabinet existe déjà", true, cabinet.name);
 }
+await poserLeSiege(cabinet);
 e.verdict(
   "la créatrice est expert du cabinet",
   cabinet?.role === "expert",
@@ -477,6 +487,7 @@ for (const [cle, pme] of Object.entries(PMES)) {
   pme.id = org?.id ?? null;
   pme.compte = compte;
   if (!org) continue;
+  await poserLeSiege(org);
 
   const fiche = await rpc("identite", "ficheCourante", [org.id]);
   if (fiche) {
@@ -498,6 +509,8 @@ for (const [cle, pme] of Object.entries(PMES)) {
         debutActivite: f.debut,
         clotureExercice: f.cloture,
         formeJuridique: codeForme("forme", f.forme),
+        // La catégorie de revenus ne vaut que pour une personne physique.
+        ...(f.categorieIrpp ? { categorieIrpp: f.categorieIrpp } : {}),
         modeDepot: codeForme("mode", f.mode),
         source: "saisie",
         validFrom: f.debut,
@@ -909,7 +922,7 @@ async function lire(pieceId, piece) {
  */
 async function comptabiliser(pieceId, piece) {
   const existantes = await rpc("office", "ecrituresForPiece", [pieceId]);
-  const gravee = existantes.find((x) => x.status === "booked");
+  const gravee = existantes.find((x) => x.status === "booked" && x.journal !== "BQ");
   if (gravee) return { id: gravee.id, detail: "déjà prise en charge" };
   // La nature qu'aucune règle ne reconnaît se choisit, comme l'experte le ferait à l'écran ; elle
   // la garde pour le fournisseur, et ses prochaines factures arrivent prêtes à valider.
@@ -1403,7 +1416,8 @@ if (FACTURES.sotumag) {
         {
           factureId: f.id,
           montant: moitie(f.totalTtc),
-          encaisseLe: ISO_JOUR,
+          // Le jour de l'émission, au calendrier du cabinet : l'horloge de la machine peut être la veille.
+          encaisseLe: f.emiseLe.slice(0, 10),
           moyen: "virement",
           reference: `VIR ${f.numero}`,
         },

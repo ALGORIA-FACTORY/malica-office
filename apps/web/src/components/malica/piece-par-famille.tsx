@@ -57,6 +57,7 @@ import {
   RefusDuRappel,
   SortiesDuCircuit,
 } from "@/components/malica/gestes-de-la-piece";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { MotDuChamp } from "@/components/malica/mot-du-champ";
 import { NoteDeLaPiece } from "@/components/malica/note-de-la-piece";
 import { VisionneuseDeLaPiece } from "@/components/malica/visionneuse-de-la-piece";
@@ -114,12 +115,18 @@ const OU = "components/malica/piece-par-famille";
  * répond pas — garde l'écran commun, inchangé.
  */
 export function EcranSelonLaFamille({ pieceId, commun }: { pieceId: string; commun: ReactNode }) {
-  const { locale } = useI18n();
+  const { t, locale } = useI18n();
   const vue = useQuery({
     queryKey: ["vue-de-la-lecture", pieceId, locale],
     queryFn: () => office().capture.vueDeLaLecture(pieceId, locale),
   });
-  if (vue.isPending) return null;
+  // Le mot d'attente de l'écran commun : l'un prend la suite de l'autre sans saut.
+  if (vue.isPending)
+    return (
+      <p className="text-sm text-muted-foreground" role="status">
+        {t("common.loading")}
+      </p>
+    );
   // Une relecture peut changer la grille (le type choisi) : l'écran repart de zéro.
   return vue.data?.ecran ? (
     <PieceParFamille key={vue.data.grille} pieceId={pieceId} vue={vue.data} />
@@ -272,7 +279,12 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
       revenir("/pme/list");
     },
   });
-  const { seLit: retourSeLit, enCours: retourEnCours } = retourDuCircuit(g);
+  const {
+    seLit: retourSeLit,
+    enCours: retourEnCours,
+    illisible: retourIllisible,
+    lectures: lecturesDuRetour,
+  } = retourDuCircuit(g);
   const allerA = (o: string) => {
     if (!onglets.some((x) => x.code === o)) return;
     setOnglet(o);
@@ -398,6 +410,13 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
           ) : rendu === null ? null : (
             <MotDuChamp etat={etatDeLaValeur(x.statut)} />
           )}
+          {x.manquantes ? (
+            <span className="rs">
+              {t(x.manquantes > 1 ? "pme.vue.lignes.manquantes" : "pme.vue.lignes.manquantes.une", {
+                n: x.manquantes,
+              })}
+            </span>
+          ) : null}
           {x.masquee ? <span className="rs">{t("pme.famille.masquee")}</span> : null}
         </span>
         <span
@@ -457,7 +476,8 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
   let questionEnTete = false;
   const decision: ReactNode = (() => {
     // Retournée par le comptable : la carte du retour remplace la décision (renvoyer, garder,
-    // supprimer, selon le circuit). Tant que le retour se lit, aucune carte.
+    // supprimer, selon le circuit). Tant que le retour se lit, ou s'il ne se lit pas, aucune carte.
+    if (retourIllisible) return null;
     if (retourSeLit)
       return (
         <div className="f-dec az" role="status">
@@ -878,6 +898,8 @@ function PieceParFamille({ pieceId, vue }: { pieceId: string; vue: VueDeLaLectur
         <DemandesDuCircuit g={g} />
         <RefusDuRappel g={g} />
         {!sobre && piece ? <NoteDeLaPiece g={g} /> : null}
+        {/* Sans la pièce ou son retour, aucun geste : la panne se dit à leur place. */}
+        <LectureEnEchec lectures={[dossier, ...lecturesDuRetour]} ou={OU} surface="societe" />
         {decision}
         {crayon.feuille}
         {choisirLeType && piece ? (
@@ -964,7 +986,7 @@ function LigneDEcheance() {
         <span className="lb">{t("pme.famille.echeance")}</span>
         <span className="fam-az">{t("pme.famille.echeance.posee")}</span>
       </span>
-      <span className="vl" aria-label={t("pme.famille.echeance.posee")}>
+      <span className="vl" aria-hidden="true">
         —
       </span>
     </div>

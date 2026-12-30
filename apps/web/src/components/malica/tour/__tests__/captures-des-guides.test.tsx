@@ -31,7 +31,10 @@ describe("les captures des guides", () => {
       </QueryClientProvider>,
     );
     const etapes = ETAPES_EN_IMAGES["odoo"]!;
-    expect(await screen.findAllByText("tour.guides.absente")).toHaveLength(etapes.length);
+    // Chaque étape se dit absente une fois SA capture lue, pas avant.
+    await waitFor(() =>
+      expect(screen.getAllByText("tour.guides.absente")).toHaveLength(etapes.length),
+    );
     const champ = document.querySelectorAll<HTMLInputElement>('input[type="file"]')[0]!;
     const fichier = new File(["x"], "capture.png", { type: "image/png" });
     fireEvent.change(champ, { target: { files: [fichier] } });

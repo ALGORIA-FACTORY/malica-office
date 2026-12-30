@@ -12,16 +12,17 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 
 import { FichierNonPdf, files, type PickedFile } from "@/capabilities/files";
 import { Aide, type ParagrapheDAide } from "@/components/malica/aide";
+import { JourEtMois } from "@/components/malica/jour-et-mois";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { MalicaAvatar } from "@/components/malica/office-ui";
 import { usePme, type CaptureKind } from "@/components/malica/pme-context";
 import { SourcesDeCapture } from "@/components/malica/sources-de-capture";
 import { usePriseDeVue } from "@/hooks/use-prise-de-vue";
 import { useI18n } from "@/i18n";
-import type { MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { libelleDuRegime } from "@/lib/libelle-du-regime";
 import { office } from "@/verticals/malica-office/composition";
@@ -29,20 +30,29 @@ import type { RegimeDisponible } from "@malica/socle/ports/repositories";
 import { useRevenir } from "@/hooks/use-revenir";
 import { useDossiers } from "@/hooks/use-dossiers";
 import { clePiecesLues } from "@/hooks/use-pieces-lues";
-import { deposerUnPapier } from "@/lib/deposer-un-papier";
+import { deposerUnPapier, TYPE_DE_LA_CARTE } from "@/lib/deposer-un-papier";
 import { vidage } from "@/lib/hors-ligne";
 import { MatriculeDeLaFiche } from "@/components/malica/matricule-de-la-fiche";
 import type { CasesDuMatriculeLues } from "@/lib/etat-du-matricule";
 import { dossierDeLaPiece } from "@/lib/dossiers";
-import { ecrireJourEtMois, joursDuMois, lireJourEtMois } from "@/lib/jour-de-cloture";
+import { lireJourEtMois } from "@/lib/jour-de-cloture";
 import { RAISON_LONGUE } from "@/lib/lecture";
+import { jourLocal } from "@/lib/lisible";
+import {
+  champsDeLaFiche,
+  choixDe,
+  PARTIEL,
+  questionsDeLaForme,
+  saisieDepuis,
+  type SaisieDeLaFiche,
+} from "@/lib/saisie-de-la-fiche";
 import { visibiliteALaCapture } from "@/lib/visibilite-a-la-capture";
 import { codeDeLecture } from "@malica/socle/issue-de-lecture";
 
 export const Route = createFileRoute("/_authenticated/pme/fiche")({
+  staticData: { titre: "fiche.titre" },
   head: () => ({
     meta: [
-      { title: "Votre situation fiscale — Malica Office" },
       {
         name: "description",
         content:
@@ -71,7 +81,6 @@ const OU = "routes/_authenticated/pme.fiche";
  * `ref.document_types.dossier`, et la base refuse un code qu'elle ne connaît pas
  * (`refus.referentiel.type_de_document`).
  */
-const TYPE_DE_LA_CARTE = "carte_identification_fiscale";
 
 /** Ce que la lecture a lu, et de quoi le ranger — le PDF n'est fabriqué qu'après une lecture réussie. */
 interface CarteALire {
@@ -222,15 +231,6 @@ function FicheFiscale() {
     dossierDeLaPiece({ typeDeDocument: TYPE_DE_LA_CARTE, kind: null }, sept.types),
   );
 
-  const [regimeImposition, setRegimeImposition] = useState("");
-  const [regimeTva, setRegimeTva] = useState("");
-  const [prorata, setProrata] = useState("");
-  const [secteur, setSecteur] = useState("");
-  const [debut, setDebut] = useState("");
-  const [cloture, setCloture] = useState("");
-  const [forme, setForme] = useState("");
-  const [mode, setMode] = useState("");
-
   const regimes = useQuery({
     queryKey: ["regimes", pme.jurisdiction],
     queryFn: () => office().identity.regimesDisponibles(pme.jurisdiction),
@@ -239,12 +239,6 @@ function FicheFiscale() {
     queryKey: ["formes", pme.jurisdiction],
     queryFn: () => office().identity.formesDisponibles(pme.jurisdiction),
   });
-  // Les codes viennent du référentiel ; leur libellé, du dictionnaire.
-  const choixDe = (axe: "forme" | "mode") =>
-    (formes.data ?? [])
-      .filter((f) => f.axe === axe)
-      .map((f) => ({ code: f.code, libelle: libelleDuChoix(axe, f.code, t) }));
-
   const courante = useQuery({
     queryKey: ["fiche", pme.tenantId],
     queryFn: () => office().identity.ficheCourante(pme.tenantId),
@@ -268,30 +262,17 @@ function FicheFiscale() {
       : null;
 
   /*
-   * La fiche en place remplit le formulaire.
-   *
-   * Sans cela, un expert qui revient sur cet écran voit des champs vides
-   * alors qu'une situation EST établie — et l'enregistrer effacerait ce qui y
-   * était, puisque la nouvelle fiche clôture l'ancienne. On modifie ce qui
-   * existe, on ne repart pas de zéro.
-   *
-   * Une seule fois : la garde empêche d'écraser ce que la personne vient de
-   * saisir à chaque nouvelle réponse du serveur.
+   * La fiche en place remplit le formulaire, et ce que la personne change se pose par-dessus : on
+   * modifie ce qui existe, on ne repart pas de zéro.
    */
-  const [seme, setSeme] = useState(false);
-  useEffect(() => {
-    const f = courante.data;
-    if (!f || seme) return;
-    setRegimeImposition(f.regimeImposition ?? "");
-    setRegimeTva(f.regimeTva ?? "");
-    setProrata(f.prorataTva ?? "");
-    setSecteur(f.secteur ?? "");
-    setDebut(f.debutActivite ?? "");
-    setCloture(f.clotureExercice ?? "");
-    setForme(f.formeJuridique ?? "");
-    setMode(f.modeDepot ?? "");
-    setSeme(true);
-  }, [courante.data, seme]);
+  const [change, setChange] = useState<Partial<SaisieDeLaFiche>>({});
+  const saisie = { ...saisieDepuis(courante.data), ...change };
+  const poser = (champs: Partial<SaisieDeLaFiche>) =>
+    setChange((avant) => ({ ...avant, ...champs }));
+  // Un jour sans mois (ou l'inverse) : la carte lue, elle, pose la clôture entière.
+  const [aCompleter, setACompleter] = useState(false);
+  const clotureIncomplete = aCompleter && saisie.cloture === "";
+  const questions = questionsDeLaForme(saisie.forme, formes.data ?? [], t);
 
   /*
    * ======================================== LA CARTE LUE ENTRE DANS LA BIBLIOTHÈQUE
@@ -359,24 +340,26 @@ function FicheFiscale() {
       setErreur(null);
       const c = res.carte;
       const lus = new Set<string>();
+      const champs: Partial<SaisieDeLaFiche> = {};
       // On ne remplit QUE ce qui a été lu. Un champ absent reste vide : c'est
       // une information, pas un trou à combler.
       if (c.regime_imposition) {
-        setRegimeImposition(c.regime_imposition);
+        champs.regimeImposition = c.regime_imposition;
         lus.add("regime_imposition");
       }
       if (c.regime_tva) {
-        setRegimeTva(c.regime_tva);
+        champs.regimeTva = c.regime_tva;
         lus.add("regime_tva");
       }
       if (c.activite) {
-        setSecteur(c.activite);
+        champs.secteur = c.activite;
         lus.add("secteur");
       }
       if (c.debut_activite) {
-        setDebut(c.debut_activite);
+        champs.debut = c.debut_activite;
         lus.add("debut_activite");
       }
+      poser(champs);
       setLuDeLaCarte(lus);
       setMatriculeLu(c.matricule_fiscal);
       setCasesLues(c.matricule_cases ?? null);
@@ -471,18 +454,10 @@ function FicheFiscale() {
     mutationFn: () =>
       office().identity.etablirFiche({
         tenantId: pme.tenantId,
-        regimeImposition: regimeImposition || null,
-        regimeTva: regimeTva || null,
-        prorataTva: regimeTva === PARTIEL && prorata ? Number(prorata) : null,
-        secteur: secteur.trim() || null,
-        debutActivite: debut || null,
-        clotureExercice: cloture || null,
-        formeJuridique: forme || null,
-        modeDepot: mode || null,
+        ...champsDeLaFiche(saisie),
         // La source dit d'où vient la fiche, et elle ne ment pas : « carte »
         // seulement si l'œil a réellement rempli quelque chose.
         source: luDeLaCarte.size > 0 ? ("carte" as const) : ("saisie" as const),
-        validFrom: AUJOURDHUI(),
       }),
     onSuccess: async () => {
       setErreur(null);
@@ -501,13 +476,18 @@ function FicheFiscale() {
    * assujetti partiel, et un total qui bougerait selon la TVA ne se lirait
    * pas.
    */
-  const CHAMPS = [regimeImposition, regimeTva, secteur.trim(), debut, cloture, forme, mode];
+  const CHAMPS = [
+    saisie.regimeImposition,
+    saisie.regimeTva,
+    saisie.secteur.trim(),
+    saisie.debut,
+    saisie.cloture,
+    saisie.forme,
+    saisie.mode,
+  ];
   const remplis = CHAMPS.filter((v) => v !== "").length;
 
   const rien = remplis === 0;
-  // Les listes et la fiche viennent de la base ; si elle ne répond pas, on le dit.
-  const echecLecture =
-    regimes.error ?? formes.error ?? courante.error ?? formatDuMatricule.error ?? null;
   const dateLisible = (iso: string) =>
     /^\d{4}-\d{2}-\d{2}$/.test(iso)
       ? new Intl.DateTimeFormat(locale, {
@@ -529,7 +509,7 @@ function FicheFiscale() {
   const fondements = (["imposition", "tva"] as const)
     .map((axe) => ({
       axe,
-      texte: fondementDe(axe, axe === "imposition" ? regimeImposition : regimeTva),
+      texte: fondementDe(axe, axe === "imposition" ? saisie.regimeImposition : saisie.regimeTva),
     }))
     .filter((x): x is { axe: "imposition" | "tva"; texte: string } => x.texte !== null);
   const aide: ParagrapheDAide[] = [
@@ -545,7 +525,7 @@ function FicheFiscale() {
     })),
     { titre: t("fiche.champ.forme"), texte: t("fiche.aide.forme") },
     {
-      titre: dateLisible(AUJOURDHUI()),
+      titre: dateLisible(jourLocal(new Date())),
       texte: `${remplis} ${t("pme.fiche.bilSur")} ${CHAMPS.length} ${t("pme.fiche.bilChamps")} ${
         courante.data ? t("pme.fiche.bilRemplace") : t("pme.fiche.bilPremiere")
       }`,
@@ -646,113 +626,141 @@ function FicheFiscale() {
           ) : null}
 
           {/* Le mur d'erreur, comme `pme.regler` l'a arrêté : `.card` + `p`. */}
-          {erreur || echecLecture ? (
+          {erreur ? (
             <div className="card" role="alert">
-              <p>{erreur ?? texteDeLErreur(echecLecture, OU, t("common.error"))}</p>
+              <p>{erreur}</p>
             </div>
           ) : null}
+          {/* Les listes et la fiche viennent de la base ; si elle ne répond pas, on le dit. */}
+          <LectureEnEchec
+            lectures={[courante, regimes, formes, formatDuMatricule]}
+            ou={OU}
+            surface="societe"
+          />
         </div>
 
+        {/* Rien ne se saisit par-dessus une fiche qui n'a pas pu se lire. */}
         <div className="bp-colonne">
-          {/* ── le régime, la TVA, la forme, le dépôt : des pastilles ──── */}
-          <div className="pan">
-            <Axe
-              lecture={archivee}
-              label={t("fiche.champ.imposition")}
-              options={parAxe("imposition")}
-              valeur={regimeImposition}
-              onChange={setRegimeImposition}
-              vide={t("fiche.nonRenseigne")}
-              marque={luDeLaCarte.has("regime_imposition") ? marque : undefined}
-            />
-            <Axe
-              lecture={archivee}
-              label={t("fiche.champ.tva")}
-              options={parAxe("tva")}
-              valeur={regimeTva}
-              onChange={(v) => {
-                setRegimeTva(v);
-                if (v !== PARTIEL) setProrata("");
-              }}
-              vide={t("fiche.nonRenseigne")}
-              marque={luDeLaCarte.has("regime_tva") ? marque : undefined}
-            />
-            {/* Le prorata n'existe que pour un assujetti partiel : la base le
+          {courante.isError ? null : (
+            <>
+              {/* ── le régime, la TVA, la forme, le dépôt : des pastilles ──── */}
+              <div className="pan">
+                <Axe
+                  lecture={archivee}
+                  label={t("fiche.champ.imposition")}
+                  options={parAxe("imposition")}
+                  valeur={saisie.regimeImposition}
+                  onChange={(regimeImposition) => poser({ regimeImposition })}
+                  vide={t("fiche.nonRenseigne")}
+                  marque={luDeLaCarte.has("regime_imposition") ? marque : undefined}
+                />
+                <Axe
+                  lecture={archivee}
+                  label={t("fiche.champ.tva")}
+                  options={parAxe("tva")}
+                  valeur={saisie.regimeTva}
+                  onChange={(regimeTva) =>
+                    poser(regimeTva === PARTIEL ? { regimeTva } : { regimeTva, prorata: "" })
+                  }
+                  vide={t("fiche.nonRenseigne")}
+                  marque={luDeLaCarte.has("regime_tva") ? marque : undefined}
+                />
+                {/* Le prorata n'existe que pour un assujetti partiel : la base le
               refuse ailleurs, l'écran ne le propose donc pas ailleurs. */}
-            {regimeTva === PARTIEL ? (
-              <Champ
-                lecture={archivee}
-                label={t("fiche.champ.prorata")}
-                valeur={prorata}
-                onChange={setProrata}
-                type="number"
-                aide={t("fiche.aide.prorata")}
-              />
-            ) : null}
-            {/* La forme et le mode de dépôt décident des délais : sans les deux,
+                {saisie.regimeTva === PARTIEL ? (
+                  <Champ
+                    lecture={archivee}
+                    label={t("fiche.champ.prorata")}
+                    valeur={saisie.prorata}
+                    onChange={(prorata) => poser({ prorata })}
+                    type="number"
+                    aide={t("fiche.aide.prorata")}
+                  />
+                ) : null}
+                {/* La forme et le mode de dépôt décident des délais : sans les deux,
               Malica ne dérive aucune échéance — et le dit. */}
-            <Axe
-              lecture={archivee}
-              label={t("fiche.champ.forme")}
-              options={choixDe("forme")}
-              valeur={forme}
-              onChange={setForme}
-              vide={t("fiche.nonRenseigne")}
-            />
-            <Axe
-              lecture={archivee}
-              label={t("fiche.champ.mode")}
-              options={choixDe("mode")}
-              valeur={mode}
-              onChange={setMode}
-              vide={t("fiche.nonRenseigne")}
-            />
-          </div>
+                <Axe
+                  lecture={archivee}
+                  label={t("fiche.champ.forme")}
+                  options={choixDe(formes.data ?? [], "forme", t)}
+                  valeur={saisie.forme}
+                  onChange={(forme) => poser({ forme })}
+                  vide={t("fiche.nonRenseigne")}
+                />
+                {/* Ce que la forme ouvre décide des échéances de l'année. */}
+                {questions.map((q) => (
+                  <Axe
+                    key={q.champ}
+                    lecture={archivee}
+                    label={q.label}
+                    options={q.options}
+                    valeur={saisie[q.champ]}
+                    onChange={(v) => poser({ [q.champ]: v })}
+                    vide={t("fiche.nonRenseigne")}
+                    aide={q.aide}
+                  />
+                ))}
+                <Axe
+                  lecture={archivee}
+                  label={t("fiche.champ.mode")}
+                  options={choixDe(formes.data ?? [], "mode", t)}
+                  valeur={saisie.mode}
+                  onChange={(mode) => poser({ mode })}
+                  vide={t("fiche.nonRenseigne")}
+                />
+              </div>
 
-          {/* ── l'activité et l'exercice ───────────────────────────────── */}
-          <div className="pan">
-            <Champ
-              lecture={archivee}
-              label={t("fiche.champ.secteur")}
-              valeur={secteur}
-              onChange={setSecteur}
-              marque={luDeLaCarte.has("secteur") ? marque : undefined}
-            />
-            <div className="fi-dates">
-              <div>
+              {/* ── l'activité et l'exercice ───────────────────────────────── */}
+              <div className="pan">
                 <Champ
                   lecture={archivee}
-                  label={t("fiche.champ.debut")}
-                  valeur={debut}
-                  onChange={setDebut}
-                  type="date"
-                  marque={luDeLaCarte.has("debut_activite") ? marque : undefined}
+                  label={t("fiche.champ.secteur")}
+                  valeur={saisie.secteur}
+                  onChange={(secteur) => poser({ secteur })}
+                  marque={luDeLaCarte.has("secteur") ? marque : undefined}
                 />
+                <div className="fi-dates">
+                  <div>
+                    <Champ
+                      lecture={archivee}
+                      label={t("fiche.champ.debut")}
+                      valeur={saisie.debut}
+                      onChange={(debut) => poser({ debut })}
+                      type="date"
+                      marque={luDeLaCarte.has("debut_activite") ? marque : undefined}
+                    />
+                  </div>
+                  <div>
+                    <ChampJourEtMois
+                      lecture={archivee}
+                      label={t("fiche.champ.cloture")}
+                      valeur={saisie.cloture}
+                      onChange={(cloture, incomplete) => {
+                        poser({ cloture });
+                        setACompleter(incomplete);
+                      }}
+                      aide={t("fiche.aide.clotureJourMois")}
+                    />
+                  </div>
+                </div>
               </div>
-              <div>
-                <ChampJourEtMois
-                  lecture={archivee}
-                  label={t("fiche.champ.cloture")}
-                  valeur={cloture}
-                  onChange={setCloture}
-                  aide={t("fiche.aide.clotureJourMois")}
-                />
-              </div>
-            </div>
-          </div>
 
-          {/* `.go .pr` : le bouton d'engagement de la famille. */}
-          {archivee ? null : (
-            <div className="go">
-              <button
-                type="button"
-                className="pr"
-                disabled={rien || enregistrement.isPending}
-                onClick={() => enregistrement.mutate()}
-              >
-                {t("fiche.enregistrer")}
-              </button>
-            </div>
+              {/* `.go .pr` : le bouton d'engagement de la famille. */}
+              {archivee ? null : (
+                <div className="go">
+                  <button
+                    type="button"
+                    className="pr"
+                    disabled={
+                      rien || clotureIncomplete || !courante.isSuccess || enregistrement.isPending
+                    }
+                    onClick={() => enregistrement.mutate()}
+                  >
+                    {t("fiche.enregistrer")}
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>
@@ -760,41 +768,6 @@ function FicheFiscale() {
       {prise.ecran}
     </div>
   );
-}
-
-/**
- * Le code du référentiel qui ouvre le prorata.
- *
- * Il était écrit trois fois en clair dans le corps de l'écran. C'est toujours
- * un code du référentiel écrit dans le composant — un défaut PRÉEXISTANT au
- * regard de R8, qui reste signalé et non corrigé ici : le réparer demande que
- * la base dise elle-même quel axe TVA ouvre un prorata (un drapeau sur
- * `RegimeDisponible`), et cela se décide au contrat, pas dans une route.
- * Nommé une seule fois, au moins, pour que la correction soit un geste.
- */
-const PARTIEL = "partiel";
-
-/** La date que `etablirFiche` inscrira — la même que le bilan annonce. */
-const AUJOURDHUI = () => new Date().toISOString().slice(0, 10);
-
-/** Le libellé d'un code du référentiel, dans la langue de la personne. */
-function libelleDuChoix(axe: "forme" | "mode", code: string, t: (k: MessageKey) => string) {
-  /*
-   * DÉFAUT PRÉEXISTANT, SIGNALÉ. La LISTE vient bien de la base
-   * (`formesDisponibles`) — R8 est tenue sur ce qui compte. Mais les libellés
-   * passent par cette table de quatre entrées écrite ici : une forme nouvelle
-   * au référentiel s'afficherait par son code brut. `FormeDisponible` ne
-   * porte pas de `libelle`, là où `RegimeDisponible` en porte un — c'est au
-   * contrat que ça se répare, pas dans cette route.
-   */
-  const CLES: Record<string, MessageKey> = {
-    "forme.physique": "fiche.forme.physique",
-    "forme.morale": "fiche.forme.morale",
-    "mode.papier": "fiche.mode.papier",
-    "mode.electronique": "fiche.mode.electronique",
-  };
-  const cle = CLES[`${axe}.${code}`];
-  return cle ? t(cle) : code;
 }
 
 /**
@@ -815,6 +788,7 @@ function Axe({
   onChange,
   vide,
   marque,
+  aide,
   lecture = false,
 }: {
   label: string;
@@ -823,6 +797,7 @@ function Axe({
   onChange: (v: string) => void;
   vide: string;
   marque?: string | undefined;
+  aide?: string | undefined;
   /** Société archivée (re-test F-21) : la valeur se lit, elle ne se choisit plus. */
   lecture?: boolean;
 }) {
@@ -867,6 +842,7 @@ function Axe({
           </button>
         ))}
       </div>
+      {aide ? <p>{aide}</p> : null}
     </>
   );
 }
@@ -918,10 +894,8 @@ function Champ({
 }
 
 /**
- * La clôture de l'exercice en jour et en mois, dans la langue du lecteur (banc du 6 décembre
- * 2026 : un champ « 12-31 » et son aide « MM-JJ » étaient techniques). La fiche la garde toujours
- * « MM-JJ » (`lib/jour-de-cloture`) : rien ne change dans la donnée. Tant qu'un des deux manque,
- * la valeur rendue est vide.
+ * La clôture de l'exercice (`JourEtMois`), avec son titre et son aide. Société archivée : elle se
+ * lit (« 31 décembre »), comme les autres champs.
  */
 function ChampJourEtMois({
   label,
@@ -932,40 +906,13 @@ function ChampJourEtMois({
 }: {
   label: string;
   valeur: string;
-  onChange: (v: string) => void;
+  onChange: (v: string, incomplete: boolean) => void;
   aide: string;
   lecture?: boolean;
 }) {
-  const { t, locale } = useI18n();
+  const { locale } = useI18n();
   const id = useId();
   const lue = lireJourEtMois(valeur);
-  const [mois, setMois] = useState<number | null>(lue?.mois ?? null);
-  const [jour, setJour] = useState<number | null>(lue?.jour ?? null);
-  // La fiche chargée (ou vidée) d'ailleurs : les deux listes la suivent. Un choix à moitié fait
-  // rend une valeur vide ; il ne s'efface pas pour autant.
-  useEffect(() => {
-    const v = lireJourEtMois(valeur);
-    if (v) {
-      setMois(v.mois);
-      setJour(v.jour);
-    } else if (valeur === "" && mois !== null && jour !== null) {
-      setMois(null);
-      setJour(null);
-    }
-    // Seule la valeur reçue relance la synchronisation.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [valeur]);
-  const choisir = (m: number | null, j: number | null) => {
-    // Un 31 qui passe en avril devient un 30 : le jour suit le mois.
-    const jj = m !== null && j !== null ? Math.min(j, joursDuMois(m)) : j;
-    setMois(m);
-    setJour(jj);
-    onChange(m !== null && jj !== null ? ecrireJourEtMois(m, jj) : "");
-  };
-  const nomDuMois = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" });
-  const nombre = new Intl.NumberFormat(locale);
-  const jours = Array.from({ length: mois === null ? 31 : joursDuMois(mois) }, (_, i) => i + 1);
-  // Société archivée : la clôture se lit (« 31 décembre »), comme les autres champs ; rien ne se choisit.
   if (lecture)
     return (
       <>
@@ -993,34 +940,13 @@ function ChampJourEtMois({
       <p id={`${id}-l`}>
         <b>{label}</b>
       </p>
-      <div className="fi-jour-mois" role="group" aria-labelledby={`${id}-l`}>
-        <select
-          className="champ"
-          aria-label={t("fiche.cloture.jour")}
-          value={jour ?? ""}
-          onChange={(e) => choisir(mois, e.target.value === "" ? null : Number(e.target.value))}
-        >
-          <option value="">{t("fiche.cloture.jour")}</option>
-          {jours.map((j) => (
-            <option key={j} value={j}>
-              {nombre.format(j)}
-            </option>
-          ))}
-        </select>
-        <select
-          className="champ"
-          aria-label={t("fiche.cloture.mois")}
-          value={mois ?? ""}
-          onChange={(e) => choisir(e.target.value === "" ? null : Number(e.target.value), jour)}
-        >
-          <option value="">{t("fiche.cloture.mois")}</option>
-          {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
-            <option key={m} value={m}>
-              {nomDuMois.format(new Date(Date.UTC(2000, m - 1, 1)))}
-            </option>
-          ))}
-        </select>
-      </div>
+      <JourEtMois
+        valeur={valeur}
+        onChange={onChange}
+        nomme={`${id}-l`}
+        classe="champ"
+        rangee="fi-jour-mois"
+      />
       <p>{aide}</p>
     </>
   );

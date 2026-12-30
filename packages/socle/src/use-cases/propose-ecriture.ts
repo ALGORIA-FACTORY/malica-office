@@ -21,6 +21,12 @@ import { ExtractV1 } from "../contracts/extract.v1.ts";
 import type { JournalLineV1, PivotV1 } from "../contracts/pivot.v1.ts";
 import type { CurrencyDef } from "../domain/types.ts";
 import type { AccountMapping, FiscalCharge, TaxRate } from "../ports/repositories.ts";
+import {
+  type LigneMotivee,
+  type TvaAuCout,
+  type TvaDUneLigneAuCout,
+  tvaAuCout,
+} from "./tva-non-deductible.ts";
 
 /*
  * ==================== LES DECIMALES D'UNE DEVISE VIENNENT DU PACK, PAS D'ICI
@@ -78,7 +84,8 @@ export interface ProposalResult {
       debit: string;
       credit: string;
       tax_code: string | null;
-    } & Partial<OrigineDeLaLigne>
+    } & TvaDUneLigneAuCout &
+      Partial<OrigineDeLaLigne>
   >;
 }
 
@@ -124,7 +131,7 @@ export class LectureIncomplete extends Error {
  * facture », si. Un chemin inconnu retombe sur sa racine plutôt que d'être tu :
  * mieux vaut un nom technique isolé qu'un champ manquant passé sous silence.
  */
-export function champMetier(chemin: readonly (string | number)[]): string {
+export function champMetier(chemin: readonly PropertyKey[]): string {
   const noms: Record<string, string> = {
     document_date: "date",
     issuer: "emetteur",
@@ -173,6 +180,11 @@ export function buildProposal(params: {
    */
   tvaNonDeductible?: boolean;
   /**
+   * L'acheteur déduit, mais pas tout : une part de l'achat est exclue (une voiture de tourisme), ou
+   * il n'est assujetti qu'en partie. Demande une base par code de taxe (`ventilationDesBases`).
+   */
+  tvaAuCout?: TvaAuCout | null;
+  /**
    * Les droits hors TVA qu'un ACHAT incorpore au coût (31 octobre 2026) : le
    * réglage `fodec.traitement` du cabinet (R10). Leur ligne porte le compte de
    * la charge au lieu du compte du pack (6652) ; elle reste une ligne à part,
@@ -187,6 +199,13 @@ export function buildProposal(params: {
    * de la PIÈCE : la facture se vérifie d'abord dans sa devise.
    */
   conversion?: { vers: CurrencyDef; cours: CoursAApplique; ecart: string };
+  /**
+   * Des lignes inscrivent un bien à l'actif : leurs comptes, la TVA déductible sur immobilisations
+   * et le fournisseur d'immobilisations (les rôles du plan). La TVA d'une facture mêlée se partage
+   * au prorata des bases ; son fournisseur, lui, reste unique : celui des immobilisations quand
+   * tout l'est.
+   */
+  immobilisation?: { comptes: readonly string[]; compteTva: string; compteTiers: string } | null;
   /**
    * Le compte de chaque ligne, par nature de ce qu'une vente vend (réglage
    * `ventes.compte`, 1er novembre 2026) ou de ce qu'un achat achète (familles
@@ -348,8 +367,12 @@ export function buildProposal(params: {
       .filter((m) => m.documentKind === extract.document_kind)
       .map((m) => m.vatAccount),
   ]);
-  const tvaVersLaCharge = (lignes: readonly JournalLineV1[], n: number): JournalLineV1[] => {
-    if (!params.tvaNonDeductible || extract.document_kind === "facture_vente") return [...lignes];
+  const tvaVersLaCharge = (lignes: readonly JournalLineV1[], n: number): LigneMotivee[] => {
+    if (extract.document_kind === "facture_vente") return [...lignes];
+    if (!params.tvaNonDeductible)
+      return params.tvaAuCout
+        ? tvaAuCout(lignes, (c) => comptesDeTva.has(c), params.tvaAuCout, n)
+        : [...lignes];
     const tva = lignes.filter((l) => comptesDeTva.has(l.account_code) && Number(l.debit) > 0);
     if (tva.length === 0) return [...lignes];
     const iCharge = lignes.findIndex((l) => l.account_code === compteDeCharge);
@@ -423,14 +446,42 @@ export function buildProposal(params: {
       );
     });
   };
-  const lignesDuPivot = tvaVersLaCharge(
-    droitsSurLesCharges(pivot.lines, decimalesDuPivot),
-    decimalesDuPivot,
-  );
-  const lignesDOrigine =
-    converti && origine
-      ? tvaVersLaCharge(droitsSurLesCharges(origine.lines, decimals), decimals)
-      : null;
+  /** Un bien inscrit à l'actif : sa TVA et son fournisseur ont leurs comptes. */
+  const surLesImmobilisations = (lignes: readonly LigneMotivee[], n: number): LigneMotivee[] => {
+    const immo = params.immobilisation;
+    if (!immo || extract.document_kind !== "facture_achat") return [...lignes];
+    const actifs = new Set(immo.comptes);
+    const estUneTva = (l: LigneMotivee) => comptesDeTva.has(l.account_code) && D(l.debit).gt(0);
+    const bases = lignes.filter((l) => D(l.debit).gt(0) && !estUneTva(l));
+    if (!bases.some((l) => actifs.has(l.account_code))) return [...lignes];
+    const toutImmobilise = bases.every((l) => actifs.has(l.account_code) || !l.tax_code);
+    return lignes.flatMap((l) => {
+      if (l.account_code === mapping.counterpartyAccount && D(l.credit).gt(0))
+        return [toutImmobilise ? { ...l, account_code: immo.compteTiers } : l];
+      if (!estUneTva(l)) return [l];
+      // Une base sans ventilation ne porte pas son code : l'achat n'a alors qu'un compte.
+      const siennes = bases.some((b) => b.tax_code)
+        ? bases.filter((b) => b.tax_code === l.tax_code)
+        : bases;
+      const desActifs = siennes.filter((b) => actifs.has(b.account_code));
+      if (desActifs.length === 0) return [l];
+      if (desActifs.length === siennes.length) return [{ ...l, account_code: immo.compteTva }];
+      const somme = (ls: readonly LigneMotivee[]) => ls.reduce((t, b) => t.plus(D(b.debit)), D(0));
+      const [part, reste] = repartir(
+        l.debit,
+        [somme(desActifs), somme(siennes).minus(somme(desActifs))].map((x) => toFixedStr(x, n)),
+        n,
+      );
+      return [
+        { ...l, account_code: immo.compteTva, debit: toFixedStr(part!, n) },
+        { ...l, debit: toFixedStr(reste!, n) },
+      ];
+    });
+  };
+  const composer = (lignes: readonly JournalLineV1[], n: number) =>
+    surLesImmobilisations(tvaVersLaCharge(droitsSurLesCharges(lignes, n), n), n);
+  const lignesDuPivot = composer(pivot.lines, decimalesDuPivot);
+  const lignesDOrigine = converti && origine ? composer(origine.lines, decimals) : null;
   /** Le montant d'une ligne, du côté qui le porte ; null pour une ligne nulle. */
   const montantDe = (l: JournalLineV1 | undefined) =>
     !l ? null : !D(l.debit).isZero() ? l.debit : !D(l.credit).isZero() ? l.credit : null;
@@ -463,6 +514,8 @@ export function buildProposal(params: {
            * à 7 %, ou à 19 % selon l'ordre des lignes, sans que rien ne le dise.
            */
           tax_code: l.tax_code ?? null,
+          ...(l.motif_tva ? { motif_tva: l.motif_tva } : {}),
+          ...(l.code_lu ? { code_lu: l.code_lu } : {}),
           // Ce que la ligne vaut dans la devise de la pièce — l'écart
           // d'arrondi compris dans la ligne convertie qui l'a reçu.
           ...(converti && montantOrigine !== null

@@ -29,6 +29,8 @@ function reseau(scenario: (appel: Appel, n: number) => Response | Error) {
   return { appels, fetch: fetchFactice };
 }
 
+const COMPTE = { id: "u1", email: "a@essai.local" };
+
 const json = (statut: number, corps: unknown) =>
   new Response(JSON.stringify(corps), {
     status: statut,
@@ -72,7 +74,7 @@ describe("ce que chaque requête porte", () => {
   it("en natif, porte le jeton d'accès et aucun cookie", async () => {
     const r = reseau(() => json(200, {}));
     const { t } = transportDe(true, r.fetch);
-    await t.retenirLaSession("acces-1", "long-1");
+    await t.retenirLaSession("acces-1", "long-1", COMPTE);
     await t.json("/rpc", { method: "POST" });
     expect(entete(r.appels[0]!, "Authorization")).toBe("Bearer acces-1");
     expect(r.appels[0]!.init.credentials).toBe("omit");
@@ -118,7 +120,7 @@ describe("quand le jeton d'accès expire", () => {
         : json(200, { resultat: 42 });
     });
     const { t, evenements } = transportDe(true, r.fetch);
-    await t.retenirLaSession("acces-1", "long-1");
+    await t.retenirLaSession("acces-1", "long-1", COMPTE);
     const corps = await t.json<{ resultat: number }>("/rpc", { method: "POST", body: "{}" });
     expect(corps.resultat).toBe(42);
     expect(r.appels.map((a) => a.url.replace("https://api.test", ""))).toEqual([
@@ -147,7 +149,7 @@ describe("quand le jeton d'accès expire", () => {
         : json(401, {});
     });
     const { t } = transportDe(true, r.fetch);
-    await t.retenirLaSession("acces-1", "long-1");
+    await t.retenirLaSession("acces-1", "long-1", COMPTE);
     await Promise.all(Array.from({ length: 10 }, () => t.json("/rpc", { method: "POST" })));
     expect(rafraichissements).toBe(1);
   });
@@ -157,7 +159,7 @@ describe("quand le jeton d'accès expire", () => {
       appel.url.endsWith("/auth/rafraichir") ? json(401, {}) : json(401, {}),
     );
     const { t, evenements } = transportDe(true, r.fetch);
-    await t.retenirLaSession("acces-1", "long-1");
+    await t.retenirLaSession("acces-1", "long-1", COMPTE);
     await expect(t.json("/rpc")).rejects.toBeInstanceOf(ErreurApi);
     expect(evenements).toEqual(["deconnexion"]);
     expect(await t.jetonLong()).toBeNull();
@@ -175,7 +177,7 @@ describe("quand le jeton d'accès expire", () => {
         : json(401, {}),
     );
     const { t, evenements } = transportDe(true, r.fetch);
-    await t.retenirLaSession("a1", "l1");
+    await t.retenirLaSession("a1", "l1", COMPTE);
     await expect(t.json("/rpc")).rejects.toBeInstanceOf(ErreurApi);
     expect(evenements).toEqual(["deconnexion"]);
   });
@@ -183,12 +185,24 @@ describe("quand le jeton d'accès expire", () => {
   it("ne rafraîchit jamais sur les routes d'authentification, ni dans un navigateur", async () => {
     const r = reseau(() => json(401, { erreur: "identifiants invalides" }));
     const natif = transportDe(true, r.fetch);
-    await natif.t.retenirLaSession("a1", "l1");
+    await natif.t.retenirLaSession("a1", "l1", COMPTE);
     expect((await natif.t.appeler("/auth/connexion", { method: "POST" })).status).toBe(401);
     const web = transportDe(false, r.fetch);
     expect((await web.t.appeler("/rpc")).status).toBe(401);
     expect(r.appels.every((a) => !a.url.endsWith("/auth/rafraichir"))).toBe(true);
     expect(natif.evenements).toEqual([]);
+  });
+});
+
+describe("le délai que le serveur demande", () => {
+  it.each([
+    ["60", 60],
+    ["Wed, 21 Oct 2026 07:28:00 GMT", null],
+    ["0", null],
+  ])("Retry-After « %s » arrive avec le refus", async (entete, attendu) => {
+    const r = reseau(() => new Response("{}", { status: 429, headers: { "Retry-After": entete } }));
+    const { t } = transportDe(true, r.fetch);
+    await expect(t.json("/rpc")).rejects.toMatchObject({ statut: 429, attenteSecondes: attendu });
   });
 });
 
@@ -219,7 +233,7 @@ describe("reprendre une session au démarrage", () => {
   it("sans réseau : la session n'est pas finie, le coffre est gardé", async () => {
     const r = reseau(() => new TypeError("Failed to fetch"));
     const { t } = transportDe(true, r.fetch);
-    expect(await t.reprendreLaSession()).toBeNull();
+    await expect(t.reprendreLaSession()).rejects.toBeInstanceOf(ErreurReseau);
     expect(await t.jetonLong()).toBe("jeton-long-initial");
   });
 });

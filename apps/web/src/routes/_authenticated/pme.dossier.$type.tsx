@@ -17,6 +17,7 @@ import { Fragment, useEffect, useState } from "react";
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
 import { CarteDeGroupe, IconeCalendrier } from "@/components/malica/carte-de-groupe";
 import { ImprimerDepuisLaPme } from "@/components/malica/imprimer-les-pieces";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { RangeeDesSieges, type Siege } from "@/components/malica/rangee-des-sieges";
 import { usePhotosDeProfil } from "@/hooks/use-photos-de-profil";
 import { usePme } from "@/components/malica/pme-context";
@@ -40,10 +41,10 @@ import {
 import { montantDeLaPiece, totauxParDevise } from "@/lib/totaux-des-pieces";
 import { useRevenir } from "@/hooks/use-revenir";
 
+const OU = "routes/_authenticated/pme.dossier";
+
 export const Route = createFileRoute("/_authenticated/pme/dossier/$type")({
-  head: () => ({
-    meta: [{ title: "Dossier — Malica Office" }],
-  }),
+  staticData: { titre: "pme.dossier.kicker" },
   /*
    * Une autre pièce, un autre écran : sans cela, le routeur garde le
    * composant et son état d'une pièce à l'autre (« Validée » affiché sur la
@@ -119,6 +120,7 @@ function Dossier() {
     parSociete,
     parSiege,
     chargement: lecture,
+    lectures,
     nomDeSociete,
     parSieges,
     ouvrirSaSociete,
@@ -228,7 +230,10 @@ function Dossier() {
   const aVerifier = retenues.filter(attendLaPersonne);
   const part = retenues.length === 0 ? 0 : Math.round((faites / retenues.length) * 100);
   const jour = (iso: string) => jourOuInstant(iso, locale);
-  const chargement = lecture || !sept.pret;
+  const suivies = [...lectures, ...sept.lectures];
+  const chargement = lecture || suivies.some((q) => q.isPending);
+  /** Tout ce que l'écran compte est lu : avant, il ne dit ni « 0 pièce » ni « aucune ». */
+  const toutLu = suivies.every((q) => q.data !== undefined);
 
   return (
     <div data-ecran="pochette" className="-mx-4 -my-5 flex min-h-0 flex-1 flex-col">
@@ -252,15 +257,19 @@ function Dossier() {
               {[t("pme.dossier.kicker"), etiquette, siegeChoisi?.nom].filter(Boolean).join(" · ")}
             </span>
             <h1>{libelle}</h1>
-            <span>{t("pme.home.dossier.pieces", { count: retenues.length })}</span>
+            {toutLu ? (
+              <span>{t("pme.home.dossier.pieces", { count: retenues.length })}</span>
+            ) : null}
           </span>
         </div>
-        <div className="av">
-          <span className="bar">
-            <i style={{ width: `${part}%` }} />
-          </span>
-          <span>{t("pme.dossier.avancement", { fait: faites, total: retenues.length })}</span>
-        </div>
+        {toutLu ? (
+          <div className="av">
+            <span className="bar">
+              <i style={{ width: `${part}%` }} />
+            </span>
+            <span>{t("pme.dossier.avancement", { fait: faites, count: retenues.length })}</span>
+          </div>
+        ) : null}
       </div>
 
       <div className="pad">
@@ -294,7 +303,7 @@ function Dossier() {
           </button>
         </div>
         {/* Imprimer le dossier (7.7) : ce que l'écran montre, siège et société compris. */}
-        {chargement ? null : (
+        {!toutLu ? null : (
           <ImprimerDepuisLaPme
             key={`${type}:${societe}:${siege}`}
             pieces={retenues.map((p) => p.id)}
@@ -306,9 +315,10 @@ function Dossier() {
           />
         )}
 
+        <LectureEnEchec lectures={suivies} ou={OU} surface="societe" />
         {chargement ? (
           <p className="vide">{t("common.loading")}</p>
-        ) : toutes.length === 0 ? (
+        ) : !toutLu ? null : toutes.length === 0 ? (
           <p className="vide">{t("pme.dossier.vide")}</p>
         ) : (
           <>

@@ -1,6 +1,6 @@
 {
   "name": "malica-office",
-  "version": "0.2.174",
+  "version": "0.2.175",
   "private": true,
   "type": "module",
   "description": "Malica Office — racine d'espace de travail",
@@ -13,7 +13,7 @@
     "dev:api": "npm run dev --workspace @malica/api",
     "build": "npm run build --workspace @malica/web",
     "typecheck": "npm run typecheck --workspaces",
-    "test": "npm run test --workspaces && node --test infra/les-cles-ne-sont-jamais-des-variables.test.mjs infra/aucun-secret-dans-le-suivi.test.mjs infra/porte-ssh.test.mjs infra/caddy/Caddyfile.test.mjs infra/ocr/tarif.test.mjs infra/ocr/bornes.test.mjs infra/une-seule-image-postgres.test.mjs android/maestro-ci/lancer-les-flux.test.mjs outils/ecrans-embarques.test.mjs db/decouper-sql.test.mjs db/ordre-des-migrations.test.mjs db/encodage-de-la-base.test.mjs db/reproductibilite.test.mjs db/registre.test.mjs outils/verifier.test.mjs outils/cles-des-modeles.test.mjs outils/en-tetes.test.mjs outils/comptes-de-parcours.test.mjs outils/importer-les-cours.test.mjs outils/jeu-synthetique/montants.test.mjs",
+    "test": "npm run test --workspaces && node --test infra/les-cles-ne-sont-jamais-des-variables.test.mjs infra/aucun-secret-dans-le-suivi.test.mjs infra/porte-ssh.test.mjs infra/caddy/Caddyfile.test.mjs infra/ocr/tarif.test.mjs infra/ocr/bornes.test.mjs infra/une-seule-image-postgres.test.mjs android/maestro-ci/lancer-les-flux.test.mjs outils/ecrans-embarques.test.mjs outils/signature-en-vol.test.mjs db/decouper-sql.test.mjs db/ordre-des-migrations.test.mjs db/encodage-de-la-base.test.mjs db/reproductibilite.test.mjs db/registre.test.mjs outils/verifier.test.mjs outils/cles-des-modeles.test.mjs outils/en-tetes.test.mjs outils/comptes-de-parcours.test.mjs outils/importer-les-cours.test.mjs outils/jeu-synthetique/montants.test.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",
     "dev:telephone": "node outils/dev-telephone.mjs",
@@ -33,6 +33,7 @@
     "@eslint/js": "^9.32.0",
     "@fontsource/aref-ruqaa": "5.3.0",
     "@fontsource/caveat": "5.3.0",
+    "@fontsource/inter": "5.3.0",
     "@fontsource/noto-naskh-arabic": "5.3.0",
     "@fontsource/noto-sans": "5.3.0",
     "@fontsource/special-elite": "5.3.0",
@@ -50,7 +51,7 @@
     "typescript-eslint": "^8.56.1"
   },
   "dependencies": {
-    "pg": "^8.13.1"
+    "pg": "^8.23.1"
   },
   "overrides": {
     "proxy-addr": "2.0.8"

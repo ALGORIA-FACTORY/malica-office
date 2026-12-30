@@ -127,7 +127,7 @@ describe("la garde d'abonnement", () => {
   it("pendant l'essai, la pilule dit les jours qui restent et « Choisir une offre »", async () => {
     api.essai = ESSAI;
     monter();
-    expect(await screen.findByText(/^pme\.essai\.bandeau \{"jours":9\}/)).toBeTruthy();
+    expect(await screen.findByText(/^pme\.essai\.bandeau \{"count":9\}/)).toBeTruthy();
     expect(screen.getByRole("status").hasAttribute("data-essai-alerte")).toBe(false);
     expect(screen.getByText("pme.essai.choisir")).toBeTruthy();
     expect(screen.getByText("contenu")).toBeTruthy();
@@ -210,5 +210,43 @@ describe("ce qui est en pause au terme d'un package offert", () => {
     monter();
     expect(await screen.findByText("pme.abonnement.ferme.titre")).toBeTruthy();
     api.echeance = null;
+  });
+
+  it("ce qui est ajouté au-delà du payé attend son paiement : payer pour une société, attendre pour une place", async () => {
+    api.pause = "societe_a_payer";
+    monter();
+    expect(await screen.findByText("pme.abonnement.pause.societe_a_payer.corps")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "pme.abonnement.pause.payer" }));
+    expect(api.navigate).toHaveBeenCalledWith({
+      to: "/pme/reglages",
+      search: { page: "abonnement" },
+    });
+    cleanup();
+    api.pause = "place_a_payer";
+    monter();
+    expect(await screen.findByText("pme.abonnement.pause.place_a_payer.corps")).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+});
+
+describe("un dossier fermé dit ce que son paiement ouvre", () => {
+  const RETOUR = { du: "2026-12-27", au: "2027-01-26", offerts: null };
+
+  it("la période part du jour du paiement", async () => {
+    api.echeance = { ...DU, etat: "ferme", retour: RETOUR };
+    monter();
+    expect(await screen.findByText(/^pme\.abonnement\.retour\.periode .*2027/)).toBeTruthy();
+    expect(screen.queryByText(/^pme\.abonnement\.retour\.offerts/)).toBeNull();
+  });
+
+  it("les jours servis avant la fermeture se disent offerts, avec leurs dates", async () => {
+    api.echeance = {
+      ...DU,
+      etat: "ferme",
+      retour: { ...RETOUR, offerts: { nombre: 14, du: "2026-11-25", au: "2026-12-08" } },
+    };
+    monter();
+    expect(await screen.findByText(/^pme\.abonnement\.retour\.offerts .*2026/)).toBeTruthy();
+    expect(screen.getByText(/^pme\.abonnement\.retour\.periode /)).toBeTruthy();
   });
 });

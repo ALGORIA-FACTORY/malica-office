@@ -243,7 +243,8 @@ export async function lireLesBiensImmobilisables(
   jour: string,
 ): Promise<ContexteControle["biensImmobilisables"]> {
   const { rows } = await db.query<ContexteControle["biensImmobilisables"][number]>(
-    `select motif, famille from ref.biens_immobilisables
+    `select motif, famille, ensemble, role_dans_l_ensemble as role, usage_du_vehicule as usage
+       from ref.biens_immobilisables
       where pack_version_id = $1 and valid_from <= $2::date
         and (valid_to is null or valid_to >= $2::date)
       order by famille collate "C", motif collate "C"`,
@@ -253,18 +254,48 @@ export async function lireLesBiensImmobilisables(
 }
 
 /**
- * Le dossier est-il non assujetti à la TVA, d'après sa fiche fiscale en
- * vigueur ? Sa TVA est alors un coût (ANO-LIVE-001) : la même lecture que la
- * proposition d'écriture.
+ * Les mots d'un service, en vigueur au jour de la pièce (`ref.charge_famille_rules.service`) : ils
+ * disent qu'une désignation n'achète pas le bien qu'elle nomme.
  */
-export async function nonAssujetti(db: Requete, dossier: string): Promise<boolean> {
-  const { rows } = await db.query<{ regime_tva: string | null }>(
-    `select f.regime_tva from identity.fiches_fiscales f
+export async function lireLesMotsDeService(
+  db: Requete,
+  pack: string,
+  jour: string,
+): Promise<ContexteControle["motsDeService"]> {
+  const { rows } = await db.query<ContexteControle["motsDeService"][number]>(
+    `select pattern as motif, service from ref.charge_famille_rules
+      where pack_version_id = $1 and match_kind = 'designation_pattern' and service is not null
+        and valid_from <= $2::date and (valid_to is null or valid_to >= $2::date)
+      order by service collate "C", pattern collate "C"`,
+    [pack, jour],
+  );
+  return rows;
+}
+
+/**
+ * Le régime de TVA du dossier, d'après sa fiche fiscale en vigueur. Non assujetti, sa TVA est un
+ * coût (ANO-LIVE-001). Assujetti en partie, il n'en déduit que `prorata`, entre 0 et 1 ; nul
+ * quand tout se déduit, ou que la fiche ne le dit pas.
+ */
+export async function lireLeRegimeDeTva(
+  db: Requete,
+  dossier: string,
+): Promise<{ nonAssujetti: boolean; prorata: string | null }> {
+  const { rows } = await db.query<{ regime_tva: string | null; prorata: string | null }>(
+    `select f.regime_tva, trim_scale(f.prorata_tva / 100)::text as prorata
+       from identity.fiches_fiscales f
       where f.tenant_id = $1 and f.valid_to is null
       order by f.valid_from desc limit 1`,
     [dossier],
   );
-  return rows[0]?.regime_tva === "non_assujetti";
+  return {
+    nonAssujetti: rows[0]?.regime_tva === "non_assujetti",
+    prorata: rows[0]?.prorata ?? null,
+  };
+}
+
+export async function nonAssujetti(db: Requete, dossier: string): Promise<boolean> {
+  return (await lireLeRegimeDeTva(db, dossier)).nonAssujetti;
 }
 
 export interface Analyse {
@@ -376,6 +407,7 @@ export interface ReferentielDuJugement {
   titres: ContexteControle["titres"];
   /** Les mots d'un bien susceptible d'être immobilisé (`lireLesBiensImmobilisables`). */
   biensImmobilisables: ContexteControle["biensImmobilisables"];
+  motsDeService: ContexteControle["motsDeService"];
   exclusionsDeDeduction: ContexteControle["exclusionsDeDeduction"];
   /** Le seuil et le traitement d'un bien de faible valeur, arrêtés pour le dossier. */
   immobilisation: ContexteControle["immobilisation"];
@@ -1101,6 +1133,7 @@ export function jugerLaLecture(
     typesDocument: r.typesDocument,
     titres: r.titres,
     biensImmobilisables: r.biensImmobilisables,
+    motsDeService: r.motsDeService,
     exclusionsDeDeduction: r.exclusionsDeDeduction,
     immobilisation: r.immobilisation,
     avoirs: r.avoirs,
@@ -1146,7 +1179,7 @@ export function jugerLaLecture(
  * valeur à écrire. Une analyse posée avant ce marqueur le porte NUL : elle
  * est périmée par définition.
  */
-export const REGLES_DU_JUGEMENT = "2026-12-26.29ce365ddcc4";
+export const REGLES_DU_JUGEMENT = "2026-12-29.5b9f84277aa4";
 
 /*
  * Les référentiels de MOTS que le jugement compare au texte imprimé, et que la
@@ -1165,6 +1198,7 @@ export const REGLES_DU_JUGEMENT = "2026-12-26.29ce365ddcc4";
  */
 const REFERENTIELS_DU_JUGEMENT = [
   "ref.biens_immobilisables",
+  "ref.charge_famille_rules",
   "ref.devises_marques",
   "ref.exclusions_de_deduction",
   "ref.mentions_hors_devise",
@@ -1337,7 +1371,7 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
     [pieceId],
   );
   const extraction = extractions[0];
-  if (!extraction) throw refus("Cette pièce n'a pas encore été lue : il n'y a rien à juger.");
+  if (!extraction) throw refus("refus.relecture.sans_lecture");
   /*
    * LE NOM DIT PAR LA PERSONNE L'EMPORTE SUR LE NOM LU (3 novembre 2026).
    *
@@ -1633,7 +1667,7 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
   // nomme, et ceux parmi lesquels un taux non lu se retrouve.
   const { rows: taux } = await db.query<{ code: string; rate: string }>(
     `select distinct on (code) code, rate from ref.tva_rates
-      where pack_version_id = $1 and valid_from <= $2::date
+      where pack_version_id = $1 and sens = 'tous' and valid_from <= $2::date
         and (valid_to is null or valid_to >= $2::date)
       order by code, valid_from desc`,
     [pack, dateRef],
@@ -1706,6 +1740,7 @@ export async function jugerLaPiece(db: Requete, pieceId: string): Promise<Jugeme
     mentionsDuTauxNul: await lireLesMentionsDuTauxNul(db),
     titresDePiece: await lireLesTitresDePiece(db),
     biensImmobilisables: await lireLesBiensImmobilisables(db, pack, dateRef),
+    motsDeService: await lireLesMotsDeService(db, pack, dateRef),
     exclusionsDeDeduction: await lireLesExclusionsDeDeduction(db, pack, dateRef),
     // Le seuil du cabinet, au jour de la pièce : le dossier, son cabinet, le
     // pack ; TTC pour un dossier non assujetti, dont la TVA est un coût.

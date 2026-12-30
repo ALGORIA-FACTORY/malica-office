@@ -43,7 +43,6 @@ const BASE_CONFIGUREE = Boolean(
 
 /** Les choix du CEO (31 octobre 2026), tels que le pack doit les livrer. */
 const CHOIX_DU_CEO: Record<string, string> = {
-  "immobilisation.seuil": "200",
   "immobilisation.traitement": "actif_amorti",
   "comptes_immo.plan": "selon_categorie",
   "fodec.traitement": "par_article_au_cout",
@@ -180,14 +179,17 @@ describe("les réglages comptables du cabinet", { skip: !BASE_CONFIGUREE }, () =
       assert.deepEqual([v?.valeur, v?.origine, v?.decideLe], [attendu, "pack", null], code);
       assert.match(v?.reference ?? "", /CEO.*expert-comptable/, code);
     }
-    // Le seuil : un nombre sans liste, celui du pack, tel que `ref.socle_params` le porte.
-    const { rows } = await admin.query<{ v: string }>(
-      `select trim_scale(value_num)::text as v from ref.socle_params
-        where pack_version_id = $1 and code = 'immobilisation.seuil'`,
-      [packId],
+    // Le seuil : un nombre sans liste, celui de la loi, lu au paramètre fiscal du jour.
+    const { rows } = await admin.query<{ v: string; reference: string }>(
+      `select trim_scale(valeur_num)::text as v, texte_source || ', ' || article as reference
+         from ref.fiscal_parameters
+        where jurisdiction = 'TN' and code = 'AMORT_ACTIFS_FAIBLE_VALEUR' and valid_to is null`,
     );
-    assert.equal(valeur(r, "immobilisation.seuil")?.valeur, rows[0]!.v);
-    assert.equal(valeur(r, "immobilisation.seuil")?.options, null);
+    const seuil = valeur(r, "immobilisation.seuil");
+    assert.deepEqual(
+      [seuil?.valeur, seuil?.reference, seuil?.origine, seuil?.options],
+      [rows[0]!.v, rows[0]!.reference, "pack", null],
+    );
     assert.equal(valeur(r, "change.source")?.origine, "pack");
     for (const x of r.sujets) {
       assert.ok(x.texte && x.pratique && x.risque, x.code);
@@ -208,7 +210,17 @@ describe("les réglages comptables du cabinet", { skip: !BASE_CONFIGUREE }, () =
     const s = await monter();
     const r = await s.lire(s.expert, null);
     for (const code of ["prorata.methode", "non_residents.retenue"])
-      assert.equal(valeur(r, code)?.appliquee, false, code);
+      assert.equal(valeur(r, code)?.appliquee, true, code);
+    // Les options que le Socle ne suit pas le disent toujours.
+    for (const [code, option] of [
+      ["prorata.methode", "prorata_global"],
+      ["non_residents.retenue", "a_la_facture"],
+    ] as const)
+      assert.equal(
+        valeur(r, code)?.options?.find((o) => o.code === option)?.appliquee,
+        false,
+        `${code}:${option}`,
+      );
     // Le mode du sudoku s'applique (`modeDuSudoku`) : observe ou désigne.
     assert.deepEqual(
       valeur(r, "lecture.sudoku")!.options!.map((o) => [o.code, o.appliquee]),
@@ -238,7 +250,7 @@ describe("les réglages comptables du cabinet", { skip: !BASE_CONFIGUREE }, () =
     );
     assert.match(r.sujets.find((x) => x.code === "lecture")!.incertain ?? "", /passe de nuit/);
     // Appliqués depuis le 1er novembre 2026 : le compte de vente par nature,
-    // l'avoir lié à sa facture — mais pas l'avoir « libre », qui le dit ; et
+    // l'avoir lié à sa facture, ou saisi par la comptabilité ; et
     // depuis le 11 novembre 2026, le mois de TVA par l'exigibilité.
     for (const code of ["ventes.compte", "avoirs.traitement", "avoirs.ecriture", "mois_tva.date"])
       assert.equal(valeur(r, code)?.appliquee, true, code);
@@ -248,17 +260,16 @@ describe("les réglages comptables du cabinet", { skip: !BASE_CONFIGUREE }, () =
       valeur(r, "avoirs.traitement")!.options!.map((o) => [o.code, o.appliquee]),
       [
         ["lie_facture", true],
-        ["libre", false],
         ["refus_saisie_cabinet", true],
       ],
     );
-    // L'inscription à l'actif n'est pas proposée : le défaut le dit.
-    assert.equal(valeur(r, "immobilisation.traitement")?.appliquee, false);
+    // L'inscription à l'actif se propose, au compte de la catégorie.
+    assert.equal(valeur(r, "immobilisation.traitement")?.appliquee, true);
     const options = valeur(r, "immobilisation.traitement")!.options!;
     assert.deepEqual(
       options.map((o) => [o.code, o.appliquee]),
       [
-        ["actif_amorti", false],
+        ["actif_amorti", true],
         ["charge", true],
       ],
     );
@@ -328,8 +339,9 @@ describe("les réglages comptables du cabinet", { skip: !BASE_CONFIGUREE }, () =
   it("la chaîne : pack, puis cabinet, puis dossier ; une valeur nulle rend la main", async () => {
     const s = await monter();
     const seuilDuPack = valeur(await s.lire(s.expert, null), "immobilisation.seuil")!.valeur!;
-    const auCabinet = D(seuilDuPack).plus(100).toFixed();
-    const auDossier = D(seuilDuPack).plus(300).toFixed();
+    // Plus bas que la loi : un seuil plus haut se refuse.
+    const auCabinet = D(seuilDuPack).minus(100).toFixed();
+    const auDossier = D(seuilDuPack).minus(300).toFixed();
     const seuilDe = async (u: Utilisateur, dossier: string | null) => {
       const v = valeur(await s.lire(u, dossier), "immobilisation.seuil")!;
       return [v.valeur, v.origine, v.valeurDuCabinet, v.origineDuCabinet];
@@ -366,7 +378,7 @@ describe("les réglages comptables du cabinet", { skip: !BASE_CONFIGUREE }, () =
         )
       ).get("immobilisation.seuil");
     const duPack = await seuilAu(avant);
-    const nouveau = D(duPack!).plus(50).toFixed();
+    const nouveau = D(duPack!).minus(50).toFixed();
     // Décidé aujourd'hui, pour aujourd'hui : la pièce d'avant garde le pack.
     await s.arreter(s.expert, "dossier", s.pmeA, [
       { code: "immobilisation.seuil", valeur: nouveau },
@@ -649,14 +661,14 @@ describe("les réglages comptables du cabinet", { skip: !BASE_CONFIGUREE }, () =
     // L'ouverture le rejuge, aux réglages du jour.
     await rpc(s.expert, "office.propositionDePiece", id);
     const apres = await derniere(id);
-    assert.deepEqual(immo(apres), [["immobilisation_faible_valeur", "conforme", "charge"]]);
+    assert.deepEqual(immo(apres), [["immobilisation_faible_valeur", "reserve", "charge"]]);
     assert.equal(apres.a_jour, true);
   });
 
   it("un bien d'équipement au-dessus du seuil ne part jamais en charge sans la réserve (cas 071)", async () => {
     // Recette, cas 071 du jeu synthétique : un photocopieur de 10 200 TND
-    // partait en charge (605) sans réserve. Le Socle ne tranche pas
-    // l'immobilisation (`actif_amorti` n'est pas appliqué) : il le dit.
+    // partait en charge (605) sans réserve. Au-dessus du seuil, aucun compte ne
+    // se propose : la comptabilité dit la nature.
     const s = await monter();
     for (const designation of ["Photocopieur multifonction A3", "Copieur multifonction A3"]) {
       const id = await achatLu(s, s.jour, [
@@ -672,6 +684,7 @@ describe("les réglages comptables du cabinet", { skip: !BASE_CONFIGUREE }, () =
         [["immobilisation_a_trancher", "reserve"]],
         `${designation} → ${p.proposition?.lignes.map((l) => l.account_code).join(" ")}`,
       );
+      assert.equal(p.proposition?.lignes[0]?.account_code, "", designation);
     }
   });
 

@@ -90,10 +90,7 @@ export async function demarrerLaTelemetrie(): Promise<boolean> {
     return false;
   }
   demarree = true;
-  const [Sentry, SentryReact] = await Promise.all([
-    import("@sentry/capacitor"),
-    import("@sentry/react"),
-  ]);
+  const Sentry = await import("@/lib/sentry");
   Sentry.init(
     {
       dsn: DSN,
@@ -106,7 +103,7 @@ export async function demarrerLaTelemetrie(): Promise<boolean> {
       beforeBreadcrumb: (fil) => preparerFilDAriane(fil),
       initialScope: { tags: { client: versionClient(), canal: CANAL } },
     },
-    SentryReact.init,
+    Sentry.initReact,
   );
   return true;
 }
@@ -114,5 +111,5 @@ export async function demarrerLaTelemetrie(): Promise<boolean> {
 /** Le dossier ouvert — un uuid, pour regrouper les plantages par PME. */
 export function etiqueterLeDossier(tenantId: string | null): void {
   if (!demarree) return;
-  void import("@sentry/capacitor").then((Sentry) => Sentry.setTag("dossier", tenantId ?? ""));
+  void import("@/lib/sentry").then((Sentry) => Sentry.setTag("dossier", tenantId ?? ""));
 }

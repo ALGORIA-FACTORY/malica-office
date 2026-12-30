@@ -18,7 +18,7 @@
  */
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Plus, Upload } from "lucide-react";
+import { Plus, TriangleAlert, Upload } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { COMMERCE } from "@/capabilities/coque";
@@ -30,7 +30,7 @@ import { MalicaNote } from "@/components/malica/office-ui";
 import { DemandesDeMandat } from "@/components/malica/DemandesDeMandat";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useI18n, type MessageKey } from "@/i18n";
-import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { direUnRefus, texteDeLErreur } from "@/lib/erreur-lisible";
 import {
   aFaire,
   correspond,
@@ -50,9 +50,9 @@ import { office } from "@/verticals/malica-office/composition";
 import type { ClientSummary } from "@malica/socle/ports/repositories";
 
 export const Route = createFileRoute("/_authenticated/cabinet/clients")({
+  staticData: { titre: "cab.nav.clients" },
   head: () => ({
     meta: [
-      { title: "Clients de la comptabilité — Malica Office" },
       {
         name: "description",
         content:
@@ -300,7 +300,9 @@ function CabinetClients() {
                       <span>
                         {t("cab.cli.groupe.detail", {
                           offre: libelleOffre(g.lignes[0]!.etat?.forfaitOffre ?? null),
-                          societes: g.lignes[0]!.etat?.organisations ?? g.lignes.length,
+                          societes: t("espaces.societes", {
+                            count: g.lignes[0]!.etat?.organisations ?? g.lignes.length,
+                          }),
                           places: `${g.lignes[0]!.etat?.siegesOccupes ?? 0} / ${g.lignes[0]!.etat?.siegesInclus ?? 0}`,
                         })}
                       </span>
@@ -341,7 +343,7 @@ function CabinetClients() {
           choisis={lignes.filter((l) => choisis.has(l.client.tenantId))}
           offres={offres.data ?? []}
           membres={membres.data ?? []}
-          vider={() => setChoisis(new Set())}
+          garder={(ids) => setChoisis(new Set(ids))}
           annoncer={annoncer}
         />
       ) : null}
@@ -367,7 +369,7 @@ function CabinetClients() {
       {annonce ? (
         <div
           role="status"
-          className="cab-monte fixed bottom-6 start-6 z-[60] max-w-[min(520px,calc(100vw-48px))] rounded-xl bg-[#17231c] px-4 py-3 text-[13px] text-white shadow-[0_12px_32px_rgba(16,24,40,0.25)]"
+          className="cab-monte fixed bottom-6 start-6 z-[60] max-w-[min(520px,calc(100vw-48px))] rounded-xl bg-foreground px-4 py-3 text-[13px] text-background shadow-[0_12px_32px_rgba(16,24,40,0.25)]"
         >
           {annonce}
         </div>
@@ -405,13 +407,13 @@ function PremierJour({
   }
   return (
     <div className="cab-entre flex flex-col items-center gap-5 py-12 text-center">
-      <span className="cab-pop flex h-16 w-16 items-center justify-center rounded-2xl bg-[#e8f6ed]">
+      <span className="cab-pop flex h-16 w-16 items-center justify-center rounded-2xl bg-[var(--cb-accs)] text-[var(--cb-ok)]">
         <svg
           width="30"
           height="30"
           viewBox="0 0 24 24"
           fill="none"
-          stroke="#168b50"
+          stroke="currentColor"
           strokeWidth="2"
           aria-hidden
         >
@@ -428,7 +430,7 @@ function PremierJour({
           <button
             type="button"
             onClick={importer}
-            className="cab-pulse flex flex-col gap-1.5 rounded-2xl border border-[#c9e2d3] bg-card p-5 text-start hover:border-[#168b50]"
+            className="cab-pulse flex flex-col gap-1.5 rounded-2xl border border-border bg-card p-5 text-start hover:border-[var(--cb-acc)]"
           >
             <span className="text-[16px] font-bold">{t("cab.cli.importer")}</span>
             <span className="text-[13px] leading-[1.45] text-muted-foreground">
@@ -600,7 +602,7 @@ function Ligne({
           {initialesDe(client.name)}
         </span>
         <span className="cb-carte-client-nom">
-          <button type="button" onClick={() => ouvrir()}>
+          <button type="button" dir="auto" onClick={() => ouvrir()}>
             <b>{client.name}</b>
           </button>
           <span className="num">{client.legalId ?? "—"}</span>
@@ -722,17 +724,25 @@ function Termines({
 
 type GesteDeLot = "collab" | "mandat" | "abo" | "relancer";
 
+/** Ce qu'une action groupée a fait : combien de faits, de laissés tels quels, et qui a échoué. */
+interface BilanDuLot {
+  faits: number;
+  passes: number;
+  echecs: Array<{ id: string; nom: string; motif: string }>;
+}
+
 function BarreDeLot({
   choisis,
   offres,
   membres,
-  vider,
+  garder,
   annoncer,
 }: {
   choisis: readonly LigneClient[];
   offres: ReadonlyArray<{ code: string; libelle: string }>;
   membres: ReadonlyArray<{ userId: string; email: string }>;
-  vider: () => void;
+  /** Les clients qui restent choisis : ceux d'une action qui n'a pas abouti, ou aucun. */
+  garder: (ids: readonly string[]) => void;
   annoncer: (texte: string) => void;
 }) {
   const { t } = useI18n();
@@ -740,63 +750,92 @@ function BarreDeLot({
   const qc = useQueryClient();
   const [geste, setGeste] = useState<GesteDeLot | null>(null);
   const [valeur, setValeur] = useState("");
-  const [erreur, setErreur] = useState<string | null>(null);
+  const [bilan, setBilan] = useState<BilanDuLot | null>(null);
+
+  /** Le geste chez un client : `false` quand il est laissé tel quel. */
+  const faireChez = async (l: LigneClient): Promise<boolean> => {
+    const id = l.client.tenantId;
+    if (geste === "collab") {
+      await office().collab.assign({
+        cabinetTenantId: org.id,
+        clientTenantId: id,
+        collaboratorId: valeur,
+      });
+      return true;
+    }
+    if (geste === "abo") {
+      // L'import tient dans un bloc `__COMMERCE__` : un retour anticipé le laisserait dans la coque.
+      if (__COMMERCE__ && !l.etat?.accesStatut) {
+        const { proposerAbonnement } = await import("@/components/malica/clients/proposer");
+        await proposerAbonnement(org.id, id, valeur);
+        return true;
+      }
+      return false;
+    }
+    if (l.etat?.dirigeantPresent || !l.etat?.invitationEmail) return false;
+    await office().identity.inviterContact(id, l.etat.invitationEmail);
+    return true;
+  };
 
   const appliquer = useMutation({
-    mutationFn: async () => {
-      let faits = 0;
-      let passes = 0;
+    mutationFn: async (): Promise<BilanDuLot> => {
+      const nomDe = (id: string) =>
+        choisis.find((l) => l.client.tenantId === id)?.client.name ?? "—";
+      if (geste === "mandat") {
+        // La base vérifie chaque client : elle ne remplace jamais un mandat convenu.
+        const { faits, passes } = await office().honoraires.appliquerMandatType({
+          cabinetTenantId: org.id,
+          clientTenantIds: choisis.map((l) => l.client.tenantId),
+          forfait: valeur,
+        });
+        const refuses = passes.filter((p) => p.raison !== "mandat_existant");
+        return {
+          faits: faits.length,
+          passes: passes.length - refuses.length,
+          echecs: refuses.map((p) => ({
+            id: p.client,
+            nom: nomDe(p.client),
+            motif: direUnRefus(p.raison),
+          })),
+        };
+      }
+      // Client par client : un refus se note, et les suivants se font quand même.
+      const b: BilanDuLot = { faits: 0, passes: 0, echecs: [] };
       for (const l of choisis) {
-        const id = l.client.tenantId;
-        if (geste === "collab") {
-          await office().collab.assign({
-            cabinetTenantId: org.id,
-            clientTenantId: id,
-            collaboratorId: valeur,
+        try {
+          if (await faireChez(l)) b.faits++;
+          else b.passes++;
+        } catch (e) {
+          b.echecs.push({
+            id: l.client.tenantId,
+            nom: l.client.name,
+            motif: texteDeLErreur(e, "cabinet.clients.lot", t("common.error")),
           });
-          faits++;
-        } else if (geste === "mandat") {
-          await office().honoraires.definirMandat({
-            cabinetTenantId: org.id,
-            clientTenantId: id,
-            mode: "forfait",
-            frequence: "mensuelle",
-            jourFacturation: l.mandat?.jourFacturation ?? 1,
-            forfait: valeur,
-            tauxHoraire: null,
-            delaiPaiementJours: l.mandat?.delaiPaiementJours ?? 30,
-            couverture: l.mandat?.couverture ?? [],
-          });
-          faits++;
-        } else if (geste === "abo") {
-          if (l.etat?.accesStatut || !__COMMERCE__) passes++;
-          else {
-            const { proposerAbonnement } = await import("@/components/malica/clients/proposer");
-            await proposerAbonnement(org.id, id, valeur);
-            faits++;
-          }
-        } else if (geste === "relancer") {
-          if (l.etat?.dirigeantPresent || !l.etat?.invitationEmail) passes++;
-          else {
-            await office().identity.inviterContact(id, l.etat.invitationEmail);
-            faits++;
-          }
         }
       }
-      return { faits, passes };
+      return b;
     },
-    onSuccess: async ({ faits, passes }) => {
+    onSuccess: async (b) => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["cab-etat-clients", org.id] }),
         qc.invalidateQueries({ queryKey: ["cab-hono-mandats", org.id] }),
         qc.invalidateQueries({ queryKey: ["cab-assignments", org.id] }),
       ]);
-      annoncer(t("cab.cli.lot.ok", { faits, passes }));
+      if (b.echecs.length > 0) {
+        // Seuls ceux qui n'ont pas abouti restent choisis : recommencer ne refait pas les autres.
+        setBilan(b);
+        garder(b.echecs.map((e) => e.id));
+        return;
+      }
+      annoncer(
+        geste === "mandat" && b.faits === 0
+          ? t("cab.cli.lot.mandat.aucun")
+          : t("cab.cli.lot.ok", { faits: b.faits, passes: b.passes }),
+      );
       setGeste(null);
       setValeur("");
-      vider();
+      garder([]);
     },
-    onError: (e: unknown) => setErreur(texteDeLErreur(e, "cabinet.clients.lot", t("common.error"))),
   });
 
   const GESTES_DU_CABINET: Array<{ id: GesteDeLot; cle: MessageKey }> = [
@@ -812,7 +851,7 @@ function BarreDeLot({
   const pret = geste === "relancer" || valeur !== "";
 
   return (
-    <div className="cab-monte fixed bottom-6 start-1/2 z-40 w-[min(960px,calc(100vw-32px))] -translate-x-1/2 rounded-2xl bg-[#17231c] p-3 text-[13px] text-white shadow-[0_12px_32px_rgba(16,24,40,0.25)]">
+    <div className="cab-monte fixed bottom-6 start-1/2 z-40 w-[min(960px,calc(100vw-32px))] -translate-x-1/2 rounded-2xl bg-foreground p-3 text-[13px] text-background rtl:translate-x-1/2 shadow-[0_12px_32px_rgba(16,24,40,0.25)]">
       <div className="flex flex-wrap items-center gap-2">
         <span className="px-1.5">{t("cab.cli.lot.choisis", { count: choisis.length })}</span>
         {GESTES.map((g) => (
@@ -823,13 +862,14 @@ function BarreDeLot({
             onClick={() => {
               setGeste(geste === g.id ? null : g.id);
               setValeur("");
-              setErreur(null);
+              setBilan(null);
+              appliquer.reset();
             }}
             className={cn(
               "h-8 rounded-lg border px-3 text-[12.5px]",
               geste === g.id
-                ? "border-white bg-white text-[#17231c]"
-                : "border-[#3c4a42] hover:border-white",
+                ? "border-background bg-background text-foreground"
+                : "border-background/20 hover:border-background",
             )}
           >
             {t(g.cle)}
@@ -837,16 +877,16 @@ function BarreDeLot({
         ))}
         <button
           type="button"
-          onClick={vider}
+          onClick={() => garder([])}
           aria-label={t("cab.cli.lot.vider")}
-          className="ms-auto h-8 w-8 rounded-lg text-[16px] text-[#c4c8cf] hover:text-white"
+          className="ms-auto h-8 w-8 rounded-lg text-[16px] text-background/80 hover:text-background"
         >
           ×
         </button>
       </div>
       {geste ? (
         <form
-          className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#3c4a42] pt-3"
+          className="mt-3 flex flex-wrap items-center gap-2 border-t border-background/20 pt-3"
           onSubmit={(e) => {
             e.preventDefault();
             if (pret && !appliquer.isPending) appliquer.mutate();
@@ -892,22 +932,35 @@ function BarreDeLot({
               ))}
             </select>
           ) : (
-            <span className="text-[#c4c8cf]">{t("cab.cli.lot.relancer.lede")}</span>
+            <span className="text-background/80">{t("cab.cli.lot.relancer.lede")}</span>
           )}
-          <span className="text-[12px] text-[#c4c8cf]">
+          <span className="text-[12px] text-background/80">
             {t(`cab.cli.lot.${geste}.note` as MessageKey)}
           </span>
           <button
             type="submit"
             disabled={!pret || appliquer.isPending}
-            className="ms-auto h-9 rounded-lg bg-white px-4 font-semibold text-[#17231c] disabled:opacity-40"
+            className="ms-auto h-9 rounded-lg bg-background px-4 font-semibold text-foreground disabled:opacity-40"
           >
             {t("cab.cli.lot.appliquer", { count: choisis.length })}
           </button>
-          {erreur ? (
-            <p role="alert" className="w-full text-[12.5px] text-[#ffb4a8]">
-              {erreur}
+          {appliquer.isError ? (
+            <p role="alert" className="flex w-full items-start gap-2 text-[12.5px] font-medium">
+              <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              {texteDeLErreur(appliquer.error, "cabinet.clients.lot", t("common.error"))}
             </p>
+          ) : bilan && !appliquer.isPending ? (
+            <div role="alert" className="w-full text-[12.5px]">
+              <p className="flex items-start gap-2 font-medium">
+                <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                {t("cab.cli.lot.ok", { faits: bilan.faits, passes: bilan.passes })}
+              </p>
+              <ul className="mt-1 max-h-[30vh] space-y-1 overflow-auto">
+                {bilan.echecs.map((e) => (
+                  <li key={e.id}>{t("cab.cli.lot.echec", { client: e.nom, motif: e.motif })}</li>
+                ))}
+              </ul>
+            </div>
           ) : null}
         </form>
       ) : null}

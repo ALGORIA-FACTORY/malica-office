@@ -82,6 +82,7 @@ import { dateDeLaPiece } from "../../depots/dates.ts";
 import { REFERENCE_DE_L_IDENTIFIANT_ETRANGER } from "../../fabrique/recette.ts";
 import {
   constatsDuMoteur,
+  lignesNonRapprochees,
   totauxContredits,
   type RolesDesConstats,
 } from "../../scan/constats-du-moteur.ts";
@@ -166,7 +167,9 @@ function nomDuChamp(v: unknown): string | null {
 }
 
 /** L'expression d'une preuve, lue comme un objet (le moteur en a vérifié la forme). */
-function expressionDe(p: Grille["preuves"][number]): Readonly<Record<string, unknown>> {
+function expressionDe(
+  p: Pick<Grille["preuves"][number], "expression">,
+): Readonly<Record<string, unknown>> {
   return p.expression !== null && typeof p.expression === "object"
     ? (p.expression as Record<string, unknown>)
     : {};
@@ -514,6 +517,11 @@ export interface ContexteDuSudoku {
    * un rôle, ou un montant. Il en manque un : le lecteur a échoué (`seconde-lecture.ts`).
    */
   readonly champsAttendus?: readonly string[];
+  /**
+   * La grille lit les lignes de la pièce et les attend toujours (le montant de sa preuve `lignes`
+   * est obligatoire) : la pièce n'est prouvée que si elles font un de ses totaux.
+   */
+  readonly lignesAttendues?: boolean;
 }
 
 /** Une exigence de la lecture sans IA, telle que le pack la porte. */
@@ -643,7 +651,7 @@ export async function lireLeContexteDuSudoku(
     // la part exonérée d'une exonération partielle (`pack.taux_nuls`).
     db.query<{ code: string; rate: string }>(
       `select code, rate from ref_tva_rates_v
-        where pack_version_id = $1
+        where pack_version_id = $1 and sens = 'tous'
           and valid_from <= $2::date and (valid_to is null or valid_to >= $2::date)
         order by code`,
       [packId, jour],
@@ -701,7 +709,7 @@ export async function lireLeContexteDuSudoku(
     ),
     db.query<{ code: string }>(
       `select distinct code from ref.formes_juridiques
-        where pack_version_id = $1
+        where pack_version_id = $1 and dans_les_noms
           and valid_from <= $2::date and (valid_to is null or valid_to >= $2::date)
         order by code`,
       [packId, jour],
@@ -838,6 +846,11 @@ export async function lireLeContexteDuSudoku(
     champsAttendus: champs.rows
       .filter((c) => c.obligatoire === "oui" && !c.repetee && (c.role || c.type === "montant"))
       .map((c) => c.code),
+    lignesAttendues: preuves.rows.some((p) => {
+      const e = expressionDe(p);
+      const montant = e["op"] === "lignes" ? nomDuChamp(e["montant"]) : null;
+      return champs.rows.some((c) => c.code === montant && c.obligatoire === "oui");
+    }),
     grille: {
       code: grilleCode,
       champs: champs.rows.map((c) => ({
@@ -1420,12 +1433,38 @@ export function resoudreLaPiece(
 }
 
 /** Les champs que les constats comparent, pour la variante que la pièce a retenue. */
-function rolesDesConstats(grille: Grille, variante: string | undefined): RolesDesConstats {
-  const { ht, lettres, ttc } = champsDeLaGrille(grille);
+function rolesDesConstats(
+  { grille, lignesAttendues }: Pick<ContexteDuSudoku, "grille" | "lignesAttendues">,
+  variante: string | undefined,
+): RolesDesConstats {
+  const { ht, lettres, ttc, lignes } = champsDeLaGrille(grille);
+  // Les totaux que la grille fait du total HT, et ce qu'elle y ajoute.
+  const duHt = grille.preuves.flatMap((p) => {
+    const e = expressionDe(p);
+    const parties = (Array.isArray(e["parties"]) ? e["parties"] : []).map(nomDuChamp);
+    const total = nomDuChamp(e["total"]);
+    const joue = p.variante == null || p.variante === variante;
+    return e["op"] === "somme" && joue && total && parties.includes(ht) ? [{ total, parties }] : [];
+  });
   return {
     ht,
     lettres,
     ttc: ttc.find((t) => t.variante === null || t.variante === variante)?.champ ?? null,
+    lignes: lignes["montant"]
+      ? {
+          attendues: lignesAttendues === true,
+          brut: lignes["total_brut"] ?? null,
+          remise: lignes["remise_globale"] ?? null,
+          totaux: [...new Set(duHt.map((x) => x.total))],
+          ajouts: [
+            ...new Set(
+              duHt.flatMap((x) =>
+                x.parties.filter((c): c is string => c !== null && c !== ht && !c.startsWith("-")),
+              ),
+            ),
+          ],
+        }
+      : null,
   };
 }
 
@@ -1884,7 +1923,7 @@ export function champsLusAInscrire(
   // Un total que la pièce contredit ailleurs (un autre total imprimé, que ni la solution ni le
   // reste de la pièce n'explique) n'est plus sûr, même quand les lettres le confirment.
   const ecartes = totauxContredits(sortie).map((e) => e.champ);
-  const roles = rolesDesConstats(contexte.grille, sortie.variante);
+  const roles = rolesDesConstats(contexte, sortie.variante);
   const contredits = new Set(
     ecartes.flatMap((ch) => (ch === roles.ht ? [ch] : [ch, ...(roles.ttc ? [roles.ttc] : [])])),
   );
@@ -2396,6 +2435,8 @@ export interface Sudoku {
    * (`read-flow.ts`).
    */
   typeeEchouee(lecture: VisionRead): boolean;
+  /** La lecture est-elle celle d'un type hors facture reconnu, complète ou non ? */
+  estTypee(lecture: VisionRead): boolean;
   /** Aucune grille n'a reconnu la pièce : ni une facture, ni un autre type. */
   sansType(lecture: VisionRead): boolean;
   /** La grille de la pièce typée, et ce qu'elle attend sans que rien ne soit lu : à désigner. */
@@ -3215,6 +3256,10 @@ export function creerLeSudoku(
       return t !== undefined && lectureTypeeEchouee(t.lue, t.estUnReleve);
     },
 
+    estTypee(lecture) {
+      return typees.has(lecture);
+    },
+
     sansType(lecture) {
       return sansType.has(lecture);
     },
@@ -3336,153 +3381,178 @@ export function creerLeSudoku(
     },
 
     async lire(lecture) {
-      let jour: string | null = null;
       /*
        * Personne n'a rien désigné (`sansModele`), ou la grille d'un autre type l'est : seuls les
        * champs du moteur portent alors la lecture. S'il tombe, il n'y a rien à rendre.
        */
       let lueParLeMoteurSeul = lecture.sansModele !== undefined;
-      try {
-        if (!piece.devise) throw new Error("la devise du dossier est absente du référentiel");
-        jour = jourDeLaLecture(lecture, piece.recueLe, piece.dates);
-        let resolue = await resoudreAuJour(lecture.tokens, jour, piece.devise, lecture);
-        /*
-         * UN TYPE HORS FACTURE (OCR-26, OCR-27, OCR-38). Le titre imprimé désigne la grille de sa
-         * famille : la pièce se lit par elle (le moteur, les phrases, les lignes), s'inscrit sous
-         * elle, et la désignation de montants de FACTURE n'a pas lieu d'être — ni proposée, ni
-         * affirmée. La lecture rendue est celle du lecteur, telle quelle.
-         */
-        const grilleTypee = grilleDesignee(lecture.tokens, resolue.ctx);
-        if (grilleTypee !== null && grilleTypee !== GRILLE_DE_LA_LECTURE_CITEE) {
-          lueParLeMoteurSeul = true;
-          const typee = await resoudreAuJour(
-            lecture.tokens,
-            jour,
-            piece.devise,
-            lecture,
-            grilleTypee,
-          );
-          const { piece: lue, confirmes } = selonLaFiche(
-            lireLaPieceTypee(typee.sortie, typee.jetons, typee.ctx, piece.devise.decimales, {
-              tronque: (lecture.pagesNonLues ?? 0) > 0,
-            }),
-            piece.dossier,
-            typee.ctx,
-          );
-          typees.set(lecture, {
-            confirmes,
-            lue: {
-              grille: grilleTypee,
-              piece: lue,
-              attendus: typee.ctx.champsAttendus ?? [],
-              textes: new Set(
-                typee.ctx.grille.champs.filter((c) => c.type === "texte").map((c) => c.code),
-              ),
-            },
-            estUnReleve: typee.ctx.releve !== undefined,
-            ctx: typee.ctx,
-          });
-          lus.set(
-            lecture,
-            sansPreuveParUnModele(
-              avecLaRechercheInterrompue(
-                champsLusDeLaPieceTypee(piece, typee.ctx, lue),
-                typee.sortie,
-              ),
+      // En observation, le moteur ne contrôle rien de la pièce : sa panne n'y change rien non plus.
+      let enObservation = false;
+      const essayer = async (): Promise<VisionRead> => {
+        let jour: string | null = null;
+        try {
+          if (!piece.devise) throw new Error("la devise du dossier est absente du référentiel");
+          jour = jourDeLaLecture(lecture, piece.recueLe, piece.dates);
+          enObservation = (await contexteDuJour(jour, piece.devise)).mode === "observe";
+          let resolue = await resoudreAuJour(lecture.tokens, jour, piece.devise, lecture);
+          /*
+           * UN TYPE HORS FACTURE (OCR-26, OCR-27, OCR-38). Le titre imprimé désigne la grille de sa
+           * famille : la pièce se lit par elle (le moteur, les phrases, les lignes), s'inscrit sous
+           * elle, et la désignation de montants de FACTURE n'a pas lieu d'être — ni proposée, ni
+           * affirmée. La lecture rendue est celle du lecteur, telle quelle.
+           */
+          const grilleTypee = grilleDesignee(lecture.tokens, resolue.ctx);
+          if (grilleTypee !== null && grilleTypee !== GRILLE_DE_LA_LECTURE_CITEE) {
+            lueParLeMoteurSeul = true;
+            const typee = await resoudreAuJour(
               lecture.tokens,
-            ),
+              jour,
+              piece.devise,
+              lecture,
+              grilleTypee,
+            );
+            const { piece: lue, confirmes } = selonLaFiche(
+              lireLaPieceTypee(typee.sortie, typee.jetons, typee.ctx, piece.devise.decimales, {
+                tronque: (lecture.pagesNonLues ?? 0) > 0,
+              }),
+              piece.dossier,
+              typee.ctx,
+            );
+            typees.set(lecture, {
+              confirmes,
+              lue: {
+                grille: grilleTypee,
+                piece: lue,
+                attendus: typee.ctx.champsAttendus ?? [],
+                textes: new Set(
+                  typee.ctx.grille.champs.filter((c) => c.type === "texte").map((c) => c.code),
+                ),
+              },
+              estUnReleve: typee.ctx.releve !== undefined,
+              ctx: typee.ctx,
+            });
+            lus.set(
+              lecture,
+              sansPreuveParUnModele(
+                avecLaRechercheInterrompue(
+                  champsLusDeLaPieceTypee(piece, typee.ctx, lue),
+                  typee.sortie,
+                ),
+                lecture.tokens,
+              ),
+            );
+            return lecture;
+          }
+          // Aucun modèle n'a désigné la date : celle que le moteur a lue donne le jour des règles.
+          if (lecture.sansModele !== undefined && laFactureSeReconnait(resolue.sortie))
+            resolue = await resoudreASaDate(lecture.tokens, piece.devise, lecture);
+          const { ctx, jetons, sortie } = resolue;
+          /*
+           * AUCUNE GRILLE DÉSIGNÉE (pilote du 8 décembre 2026). Ni titre reconnu, ni type déclaré :
+           * la grille facture n'est retenue que si l'arithmétique d'une facture y trouve prise (une
+           * issue, des lignes). Sinon la pièce n'est PAS une facture lue de travers — statuts,
+           * extrait, attestation — : elle s'inscrit « lue sans grille », sans aucune valeur, et
+           * l'écran dit que son type n'est pas reconnu. Une date de naissance ne devient plus une
+           * date d'opération, un identifiant unique un registre de commerce.
+           */
+          const tronque = (lecture.pagesNonLues ?? 0) > 0;
+          const reconnue = grilleTypee !== null || laFactureSeReconnait(sortie);
+          const roles = rolesDesConstats(ctx, sortie.variante);
+          const imprimes = new Set(
+            jetons.flatMap((j) => j.montants.filter((m) => m.forte).map((m) => Math.abs(m.v))),
           );
-          return lecture;
-        }
-        // Aucun modèle n'a désigné la date : celle que le moteur a lue donne le jour des règles.
-        if (lecture.sansModele !== undefined && laFactureSeReconnait(resolue.sortie))
-          resolue = await resoudreASaDate(lecture.tokens, piece.devise, lecture);
-        const { ctx, jetons, sortie } = resolue;
-        /*
-         * AUCUNE GRILLE DÉSIGNÉE (pilote du 8 décembre 2026). Ni titre reconnu, ni type déclaré :
-         * la grille facture n'est retenue que si l'arithmétique d'une facture y trouve prise (une
-         * issue, des lignes). Sinon la pièce n'est PAS une facture lue de travers — statuts,
-         * extrait, attestation — : elle s'inscrit « lue sans grille », sans aucune valeur, et
-         * l'écran dit que son type n'est pas reconnu. Une date de naissance ne devient plus une
-         * date d'opération, un identifiant unique un registre de commerce.
-         */
-        const tronque = (lecture.pagesNonLues ?? 0) > 0;
-        const inscrits =
-          grilleTypee === null && !laFactureSeReconnait(sortie)
+          const { tolerance } = packALaPrecision(ctx.pack, jetons);
+          // Ses montants se ferment, mais ses lignes ne font aucun de ses totaux : chaque montant
+          // garde sa preuve, la pièce entière n'est pas prouvée (`lignesNonRapprochees`).
+          const lignesEnEcart = lignesNonRapprochees(sortie, roles, imprimes, tolerance) !== null;
+          const deLaFacture = (): ChampsLusAInscrire => {
+            const l = champsLusAInscrire(piece, ctx, sortie);
+            return lignesEnEcart ? { ...l, issue: issueSansPreuve(l.issue) } : l;
+          };
+          const inscrits = !reconnue
             ? lueSansGrille(piece, ctx)
             : tronque
-              ? sansPreuveCarTronquee(champsLusAInscrire(piece, ctx, sortie))
-              : champsLusAInscrire(piece, ctx, sortie);
-        const aInscrire = sansPreuveParUnModele(inscrits, lecture.tokens);
-        if (inscrits.grille === null) sansType.add(lecture);
+              ? sansPreuveCarTronquee(deLaFacture())
+              : deLaFacture();
+          const aInscrire = sansPreuveParUnModele(inscrits, lecture.tokens);
+          if (inscrits.grille === null) sansType.add(lecture);
 
-        /*
-         * SANS MODÈLE, LA PREUVE DÉSIGNE, quel que soit le mode du dossier.
-         * Les deux budgets épuisés (`designation.ts`), la chaîne n'a rien
-         * désigné : il n'y a rien à observer à côté, et la seule valeur qu'on
-         * puisse affirmer est celle que l'arithmétique prouve. Non prouvée,
-         * la pièce reste vide et drapée — jamais devinée. Son numéro et sa date
-         * suivent, au niveau que le pack exige sans IA (25 décembre 2026 : ils
-         * se perdaient avec le matricule qui avait fermé la porte) ; ni le sens
-         * ni l'émetteur, que ce matricule seul désigne.
-         */
-        const designe =
-          ctx.mode === "designe" ||
-          lecture.sansModele !== undefined ||
-          lecture.prouveeSansIa === true;
-        const parLaPreuve = () => {
-          const s = selectionParLeSudoku(
-            lecture.selection,
-            sortie,
-            ctx.grille,
-            ctx.pack.charges.map((ch) => ch.code),
-          );
-          if (lecture.sansModele === undefined) return s;
-          const { numero, date } = numeroEtDateTenus(sortie, ctx.exigencesSansIa ?? []);
-          return {
-            ...s,
-            document_date: s.document_date ?? date,
-            references: { ...(numero ? { numero } : {}), ...s.references },
-          };
-        };
-        const rendue: VisionRead =
-          !designe || sortie.issue !== "prouvee"
-            ? lecture
-            : { ...lecture, selection: parLaPreuve() };
-        lus.set(rendue, aInscrire);
-        lignes.set(rendue, etatDesLignes(sortie));
-        if (designe && (grilleTypee !== null || laFactureSeReconnait(sortie)))
-          constats.set(
-            rendue,
-            constatsDuMoteur(
+          /*
+           * SANS MODÈLE, LA PREUVE DÉSIGNE, quel que soit le mode du dossier.
+           * Les deux budgets épuisés (`designation.ts`), la chaîne n'a rien
+           * désigné : il n'y a rien à observer à côté, et la seule valeur qu'on
+           * puisse affirmer est celle que l'arithmétique prouve. Non prouvée,
+           * la pièce reste vide et drapée — jamais devinée. Son numéro et sa date
+           * suivent, au niveau que le pack exige sans IA (25 décembre 2026 : ils
+           * se perdaient avec le matricule qui avait fermé la porte) ; ni le sens
+           * ni l'émetteur, que ce matricule seul désigne.
+           */
+          const designe =
+            ctx.mode === "designe" ||
+            lecture.sansModele !== undefined ||
+            lecture.prouveeSansIa === true;
+          const parLaPreuve = () => {
+            const s = selectionParLeSudoku(
+              lecture.selection,
               sortie,
-              rolesDesConstats(ctx.grille, sortie.variante),
-              new Set(
-                jetons.flatMap((j) => j.montants.filter((m) => m.forte).map((m) => Math.abs(m.v))),
-              ),
+              ctx.grille,
+              ctx.pack.charges.map((ch) => ch.code),
+            );
+            if (lecture.sansModele === undefined) return s;
+            const { numero, date } = numeroEtDateTenus(sortie, ctx.exigencesSansIa ?? []);
+            return {
+              ...s,
+              document_date: s.document_date ?? date,
+              references: { ...(numero ? { numero } : {}), ...s.references },
+            };
+          };
+          const rendue: VisionRead =
+            !designe || sortie.issue !== "prouvee"
+              ? lecture
+              : { ...lecture, selection: parLaPreuve() };
+          lus.set(rendue, aInscrire);
+          lignes.set(rendue, etatDesLignes(sortie));
+          if (designe && reconnue)
+            constats.set(
+              rendue,
+              constatsDuMoteur(sortie, roles, imprimes, piece.devise.decimales, tolerance),
+            );
+          if (rendue !== lecture) designees.add(rendue);
+          verdicts.set(
+            rendue,
+            verdictDuSudoku(
+              tronque || lignesEnEcart || aInscrire !== inscrits
+                ? { ...sortie, issue: issueSansPreuve(sortie.issue) }
+                : sortie,
+              ctx,
+              jetons,
+              rendue !== lecture,
               piece.devise.decimales,
             ),
           );
-        if (rendue !== lecture) designees.add(rendue);
-        verdicts.set(
-          rendue,
-          verdictDuSudoku(
-            tronque || aInscrire !== inscrits
-              ? { ...sortie, issue: issueSansPreuve(sortie.issue) }
-              : sortie,
-            ctx,
-            jetons,
-            rendue !== lecture,
-            piece.devise.decimales,
-          ),
-        );
-        return rendue;
+          return rendue;
+        } catch (e: unknown) {
+          // Le contexte de ce jour se relira : l'essai suivant ne reprend pas ce qui a échoué.
+          if (jour !== null) oublier(jour);
+          throw e;
+        }
+      };
+      try {
+        return await essayer();
+      } catch (premiere: unknown) {
+        console.error(`sudoku : un second essai — pièce ${piece.pieceId} : ${message(premiere)}`);
+      }
+      try {
+        return await essayer();
       } catch (e: unknown) {
-        if (jour !== null) oublier(jour);
         console.error(`sudoku : lecture non prouvée — pièce ${piece.pieceId} : ${message(e)}`);
         // Rendue, cette lecture s'inscrirait vide et réussie : l'échec se dit, et la file le garde.
         if (lueParLeMoteurSeul) throw e;
-        verdicts.set(lecture, { ...SANS_VERDICT, erreur: e instanceof Error ? e.name : typeof e });
+        const erreur = e instanceof Error ? e.name : typeof e;
+        verdicts.set(lecture, { ...SANS_VERDICT, erreur });
+        // Un modèle l'a désignée : elle reste utilisable, et porte avec elle que rien n'y est contrôlé.
+        if (!enObservation)
+          constats.set(lecture, [{ field: "moteur", code: "moteur.non_execute", detail: erreur }]);
         return lecture;
       }
     },

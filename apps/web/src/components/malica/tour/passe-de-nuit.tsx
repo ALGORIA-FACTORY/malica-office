@@ -1,14 +1,28 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
+import { ChampDHeure } from "@/components/malica/champ-d-heure";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n, type MessageKey } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 import type { PassageDeNuit } from "@malica/socle/ports/repositories";
 
-import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
+import {
+  ALERTE,
+  BOUTON,
+  CARTE,
+  CHAMP,
+  TEXTE,
+  TITRE,
+  OU,
+  useRetour,
+  montantTape,
+  dateLisible,
+  ltr,
+} from "./commun";
 
-/** Une décimale positive : les plafonds en dollars et la part du mensuel. */
-const DECIMALE = /^\d+(\.\d{1,4})?$/;
+/** Les décimales des plafonds en dollars et de la part du mensuel. */
+const DECIMALES = 4;
 const ENTIER = /^\d+$/;
 const HEURE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -36,7 +50,7 @@ const hhmm = (heure: string | undefined) => (heure ?? "").slice(0, 5);
 export function LaPasseDeNuit() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const reglage = useQuery({
     queryKey: ["tour-nuit", locale],
     queryFn: () => office().tour.reglageRelectureNuit(locale),
@@ -68,15 +82,18 @@ export function LaPasseDeNuit() {
     setAlerte(String(r.alerte_retard_nuits));
   }, [reglage.data]);
 
+  const plateformeLue = montantTape(plateforme, DECIMALES);
+  const dossierLu = montantTape(dossier, DECIMALES);
+  const partLue = montantTape(part, DECIMALES);
   const valide =
     HEURE.test(debut) &&
     HEURE.test(fin) &&
     debut !== fin &&
-    DECIMALE.test(plateforme.trim()) &&
-    DECIMALE.test(dossier.trim()) &&
+    plateformeLue !== null &&
+    dossierLu !== null &&
     ENTIER.test(max.trim()) &&
-    DECIMALE.test(part.trim()) &&
-    Number(part) <= 1 &&
+    partLue !== null &&
+    Number(partLue) <= 1 &&
     ENTIER.test(alerte.trim()) &&
     Number(alerte) >= 1;
 
@@ -93,10 +110,10 @@ export function LaPasseDeNuit() {
           actif,
           fenetreDebut: debut,
           fenetreFin: fin,
-          plafondUsd24hPlateforme: plateforme.trim(),
-          plafondUsd24hDossier: dossier.trim(),
+          plafondUsd24hPlateforme: plateformeLue ?? "",
+          plafondUsd24hDossier: dossierLu ?? "",
           relecturesMax24hDossier: Number(max),
-          partMaxPlafondMensuel: part.trim(),
+          partMaxPlafondMensuel: partLue ?? "",
           alerteRetardNuits: Number(alerte),
         },
         motif,
@@ -144,6 +161,7 @@ export function LaPasseDeNuit() {
     <div className={CARTE} data-passe-de-nuit>
       <h2 className={TITRE}>{t("tour.nuit")}</h2>
       <p className={TEXTE}>{t("tour.nuit.aide")}</p>
+      <LectureEnEchec lectures={[reglage]} ou={`${OU}/passe-de-nuit`} />
       {etat ? (
         <p className={`${TEXTE} ${r?.actif ? "text-signal-ok" : ""}`} data-etat>
           {etat}
@@ -164,21 +182,19 @@ export function LaPasseDeNuit() {
         </label>
         <label className={TEXTE}>
           {t("tour.nuit.debut")}
-          <input
-            type="time"
-            value={debut}
-            onChange={(e) => setDebut(e.target.value)}
-            aria-label={t("tour.nuit.debut")}
+          <ChampDHeure
+            etiquette={t("tour.nuit.debut")}
+            valeur={debut}
+            onChange={setDebut}
             className={`${CHAMP} mt-1 w-full`}
           />
         </label>
         <label className={TEXTE}>
           {t("tour.nuit.fin")}
-          <input
-            type="time"
-            value={fin}
-            onChange={(e) => setFin(e.target.value)}
-            aria-label={t("tour.nuit.fin")}
+          <ChampDHeure
+            etiquette={t("tour.nuit.fin")}
+            valeur={fin}
+            onChange={setFin}
             className={`${CHAMP} mt-1 w-full`}
           />
         </label>
@@ -201,7 +217,7 @@ export function LaPasseDeNuit() {
           <button
             type="button"
             className={BOUTON}
-            disabled={regler.isPending || motif.trim() === "" || !valide}
+            disabled={regler.isPending || !reglage.isSuccess || motif.trim() === "" || !valide}
             onClick={() => regler.mutate()}
           >
             {t("tour.enregistrer")}
@@ -209,13 +225,15 @@ export function LaPasseDeNuit() {
         </div>
       </div>
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}
 
       <h3 className={`${TITRE} mt-4`}>{t("tour.nuit.passages")}</h3>
-      {(bilan.data?.passages ?? []).length === 0 ? (
+      <LectureEnEchec lectures={[bilan]} ou={`${OU}/passe-de-nuit`} />
+      {bilan.isPending ? <p className={TEXTE}>{t("common.loading")}</p> : null}
+      {bilan.isSuccess && bilan.data.passages.length === 0 ? (
         <p className={TEXTE}>{t("tour.nuit.passages.vide")}</p>
       ) : (
         <ul className="grid gap-1">
@@ -241,7 +259,7 @@ export function LaPasseDeNuit() {
       )}
 
       <h3 className={`${TITRE} mt-4`}>{t("tour.nuit.tableau")}</h3>
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto" tabIndex={0}>
         <table className="w-full text-start text-[12.5px]">
           <thead className="text-muted-foreground">
             <tr>
@@ -272,7 +290,9 @@ export function LaPasseDeNuit() {
                   className="border-t border-border"
                   data-ligne
                 >
-                  <td className="num px-2 py-1">{l.jour ?? t("tour.nuit.sansFuseau")}</td>
+                  <td className="num px-2 py-1">
+                    {l.jour ? ltr(dateLisible(l.jour)) : t("tour.nuit.sansFuseau")}
+                  </td>
                   <td className="px-2 py-1">{l.dossier}</td>
                   <td className={`num px-2 py-1 ${l.retenues ? "text-signal-ok" : ""}`}>
                     {l.retenues}
@@ -314,7 +334,7 @@ export function LaPasseDeNuit() {
 export function LeCompteDeService() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const reglage = useQuery({
     queryKey: ["tour-nuit", locale],
     queryFn: () => office().tour.reglageRelectureNuit(locale),
@@ -334,6 +354,7 @@ export function LeCompteDeService() {
   return (
     <div className={CARTE} data-compte-de-service>
       <h2 className={TITRE}>{t("tour.menu.compte")}</h2>
+      <LectureEnEchec lectures={[reglage]} ou={`${OU}/passe-de-nuit`} />
       {compte ? (
         <>
           <p className={`${TEXTE} ${compte.actif ? "" : "text-signal-stop"}`} data-compte>
@@ -362,11 +383,11 @@ export function LeCompteDeService() {
         </>
       ) : reglage.isPending ? (
         <p className={TEXTE}>{t("common.loading")}</p>
-      ) : (
+      ) : reglage.isSuccess ? (
         <p className={TEXTE}>{t("tour.compte.aucun")}</p>
-      )}
+      ) : null}
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}

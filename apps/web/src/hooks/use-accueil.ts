@@ -27,15 +27,17 @@ import { useMemo } from "react";
 
 import { usePme } from "@/components/malica/pme-context";
 import { useI18n } from "@/i18n";
-import { useDecimales, useDecimalesEnEchec } from "./use-decimales";
+import { useDecimales, useLectureDesDecimales } from "./use-decimales";
 import { useDeclarationsDeTva } from "./use-declarations-de-tva";
 import { tvaDuMois } from "@malica/socle/engines/tva/declaree";
 import type { DeclarationDeTva } from "@malica/socle/ports/repositories";
+import { usePackDuPays } from "./use-pack-du-pays";
 import { usePiecesLues } from "./use-pieces-lues";
+import type { LectureSuivie } from "@/components/malica/lecture-en-echec";
 import { avancementDeLaListe } from "@/lib/lecture";
 import { office } from "@/verticals/malica-office/composition";
 import { tvaDesExtraits } from "@malica/socle/engines/tva/des-extraits";
-import { useDeclarationsTva, useDeclarationsTvaEnEchec } from "./use-declaration-tva";
+import { useDeclarationsTva, useLectureDesDeclarationsTva } from "./use-declaration-tva";
 import { computePnl } from "@malica/socle";
 
 import { moisDecale, moisGlissants } from "@malica/socle/exercice";
@@ -119,7 +121,8 @@ export interface Accueil {
    * Vrai quand le dossier n'a JAMAIS reçu de pièce, tous mois confondus.
    *
    * Ce n'est pas « zéro ce mois-ci » : un dossier actif peut avoir un mois
-   * creux. C'est la seule mesure qui autorise à montrer l'arrivée.
+   * creux. C'est la seule mesure qui autorise à montrer l'arrivée. Faux tant
+   * que la liste n'est pas lue, ou si sa dernière lecture a échoué.
    */
   jamaisRienDepose: boolean;
   /**
@@ -131,7 +134,12 @@ export interface Accueil {
   chargesEcart: number | null;
   /** Les pièces que le cabinet a retournées, et qui attendent le dirigeant. */
   retournees: number;
-  enCours: boolean;
+  /** La liste des pièces est connue. Sinon, aucun des comptes ci-dessus n'est un fait. */
+  piecesLues: boolean;
+  /** Les lectures des pièces et des charges, pour dire celle qui échoue et la relancer. */
+  lectures: readonly LectureSuivie[];
+  /** De même pour le chiffre de TVA, règles du pays comprises. */
+  lecturesDeLaTva: readonly LectureSuivie[];
   /**
    * Vrai tant que la carte de TVA ne sait pas encore quel mois montrer.
    *
@@ -141,6 +149,7 @@ export interface Accueil {
    * mois courant, et le dirigeant lisait une seconde un mois et un état faux.
    * L'écran reste neutre tant que ceci est vrai. Une lecture en échec n'est
    * plus « en cours » : la carte dit alors qu'elle ne sait pas, comme avant.
+   * Sans le pack du pays, rien de ce qui en dépend ne part : son échec compte.
    */
   tvaEnCours: boolean;
 }
@@ -193,8 +202,8 @@ export function useAccueil(periode: string): Accueil {
   const taux = useQuery({
     // La langue entre dans la cle : les libelles des taux sont traduits, et
     // un cache commun aurait servi l arabe a un ecran francais.
-    queryKey: ["tax-rates", pme.packId, locale],
-    queryFn: () => office().referential.taxRates(pme.packId!, pme.jurisdiction, locale),
+    queryKey: ["tax-rates", "traitements", pme.packId, locale],
+    queryFn: () => office().referential.taxRates(pme.packId!, pme.jurisdiction, locale, true),
     enabled: !!pme.packId,
   });
 
@@ -206,10 +215,16 @@ export function useAccueil(periode: string): Accueil {
   );
   const declarations = useDeclarationsTva(pme.packId, pme.tenantId, finsDeMois);
   // Une entrée du calcul en échec : la carte quitte son attente neutre.
-  const declarationsEnEchec = useDeclarationsTvaEnEchec(pme.packId, pme.tenantId, finsDeMois);
+  const lectureDesDeclarations = useLectureDesDeclarationsTva(pme.packId, pme.tenantId, finsDeMois);
   const deposees = useDeclarationsDeTva(pme.tenantId);
-  const decimalesEnEchec = useDecimalesEnEchec();
-  const entreeEnEchec = declarationsEnEchec || decimalesEnEchec || deposees.isError;
+  const lecturesDeLaTva = [
+    usePackDuPays(),
+    extraits,
+    taux,
+    lectureDesDeclarations,
+    deposees,
+    useLectureDesDecimales(),
+  ];
 
   // La PME ne voit jamais les écritures (lot S2) : l'accueil lit des TOTAUX
   // par mois et par classe du plan, jamais une ligne ni un compte. C'est tout
@@ -401,10 +416,12 @@ export function useAccueil(periode: string): Accueil {
     chezLeCabinet,
     documentsLus,
     documentsNonLus,
-    jamaisRienDepose,
+    jamaisRienDepose: pieces.isSuccess && jamaisRienDepose,
     chargesEcart,
     retournees,
-    enCours: extraits.isPending || taux.isPending || lignes.isPending || pieces.isPending,
-    tvaEnCours: !lue && !extraits.isError && !taux.isError && !entreeEnEchec,
+    piecesLues: pieces.data !== undefined,
+    lectures: [pieces, lignes, classes],
+    lecturesDeLaTva,
+    tvaEnCours: !lue && !lecturesDeLaTva.some((l) => l.isError),
   };
 }

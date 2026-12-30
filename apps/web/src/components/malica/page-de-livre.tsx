@@ -4,7 +4,7 @@
  *
  * Rien de métier ici : chaque page donne ses colonnes, ses lignes et ce que fait un clic.
  */
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Users } from "lucide-react";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 
 import { useSuperposition } from "@/hooks/use-superposition";
@@ -22,54 +22,67 @@ function initiales(nom: string): string {
   );
 }
 
-/** Le dossier courant, choisi dans la liste des clients : une puce à initiales, un menu. */
+/**
+ * Le dossier courant, choisi dans la liste des clients : une puce à initiales, un menu. Une vue de
+ * portefeuille y ajoute « Tous les clients », en tête et par défaut (`onTous`).
+ */
 export function ChoixDuDossier({
   clients,
   courant,
   onChoisir,
+  onTous,
 }: {
   clients: ReadonlyArray<{ id: string; nom: string }>;
   courant: string | null;
   onChoisir: (id: string) => void;
+  onTous?: () => void;
 }) {
   const { t } = useI18n();
   const [ouvert, setOuvert] = useState(false);
   const menu = useRef<HTMLDivElement | null>(null);
   const fermer = useCallback(() => setOuvert(false), []);
   useSuperposition(ouvert, fermer, menu);
-  const choisi = clients.find((c) => c.id === courant) ?? clients[0] ?? null;
-  if (!choisi) return null;
+  if (!clients[0]) return null;
+  const choisi = clients.find((c) => c.id === courant) ?? (onTous ? null : clients[0]);
+  const nom = choisi?.nom ?? t("cab.equipe.tousLesClients");
+  const options = [
+    ...(onTous ? [{ id: null, nom: t("cab.equipe.tousLesClients"), choisir: onTous }] : []),
+    ...clients.map((c) => ({ ...c, choisir: () => onChoisir(c.id) })),
+  ];
   return (
     <div className="cb-choix-dossier">
       <button
         type="button"
         aria-haspopup="menu"
         aria-expanded={ouvert}
-        aria-label={t("cab.echeances.dossier")}
         onClick={() => setOuvert((o) => !o)}
         className="cb-choix-dossier-puce"
       >
         <span aria-hidden className="cb-initiales">
-          {initiales(choisi.nom)}
+          {choisi ? initiales(nom) : <Users className="h-3.5 w-3.5" />}
         </span>
-        <span className="truncate">{choisi.nom}</span>
+        <span className="truncate">
+          <span className="sr-only">{t("cab.echeances.dossier")}</span> {nom}
+        </span>
         <ChevronDown className="h-3.5 w-3.5 flex-none" aria-hidden />
       </button>
       {ouvert ? (
         <div ref={menu} role="menu" className="cb-choix-dossier-menu">
-          {clients.map((c) => (
+          {options.map((c) => (
             <button
-              key={c.id}
+              key={c.id ?? ""}
               type="button"
               role="menuitemradio"
-              aria-checked={c.id === choisi.id}
+              aria-checked={c.id === (choisi?.id ?? null)}
               onClick={() => {
-                onChoisir(c.id);
+                c.choisir();
                 setOuvert(false);
               }}
             >
               <span className="truncate">{c.nom}</span>
-              {c.id === choisi.id ? <Check className="h-4 w-4 flex-none" aria-hidden /> : null}
+              {c.id === (choisi?.id ?? null) ? (
+                <Check className="h-4 w-4 flex-none" aria-hidden />
+              ) : null}
             </button>
           ))}
         </div>
@@ -96,7 +109,12 @@ export function TuilesDuLivre({
       {tuiles.map((k) => (
         <div key={k.cle} className="cb-livre-tuile">
           <span>{k.intitule}</span>
-          <strong className="num" data-ton={k.ton}>
+          <strong
+            className="num"
+            data-ton={k.ton}
+            // Un montant de plusieurs millions se resserre au lieu de sortir de sa tuile.
+            data-long={typeof k.valeur === "string" && k.valeur.length > 10 ? "" : undefined}
+          >
             {k.valeur}
           </strong>
         </div>
@@ -154,6 +172,8 @@ export function TableauDuLivre({
   colonnes: readonly ColonneDuLivre[];
 } & ({ lignes: readonly LigneDuLivre[] } | { groupes: readonly GroupeDuLivre[] })) {
   const grille = { gridTemplateColumns: colonnes.map((c) => c.largeur).join(" ") };
+  // Plusieurs montants : au téléphone, chacun prend sa ligne et dit son nom.
+  const nommes = colonnes.filter((c) => c.fin).length > 1;
   const groupes: ReadonlyArray<Omit<GroupeDuLivre, "titre"> & { titre?: string }> =
     "groupes" in contenu ? contenu.groupes : [{ cle: "", lignes: contenu.lignes }];
   return (
@@ -183,6 +203,7 @@ export function TableauDuLivre({
               role="row"
               className="cb-livre-ligne"
               data-neuve={l.neuve ? "" : undefined}
+              data-nommes={nommes ? "" : undefined}
               style={grille}
             >
               {l.cellules.map((cellule, i) => (
@@ -190,6 +211,7 @@ export function TableauDuLivre({
                   key={i}
                   role="cell"
                   data-fin={colonnes[i]?.fin ? "" : undefined}
+                  data-nom={nommes && colonnes[i]?.fin ? colonnes[i].titre : undefined}
                   data-chiffres={colonnes[i]?.chiffres ? "" : undefined}
                   data-premiere={i === 0 ? "" : undefined}
                 >

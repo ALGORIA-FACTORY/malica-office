@@ -31,23 +31,24 @@ const ECRITURE_D_AVOIR = "avoirs.ecriture";
  * absente d'ici et marquée `applique` au référentiel (ou l'inverse) fait
  * échouer l'épreuve : l'écran ne peut pas dire « appliqué » à tort.
  *
- * Trois d'entre elles décrivent ce que le Socle fait déjà sans rien lire : le
+ * Certaines décrivent ce que le Socle fait déjà sans rien lire : le
  * plan des immobilisations (`ref.immo_categories`), le timbre au seul droit
  * standard (`ref.fiscal_charges`) et l'avoir que le cabinet saisit
- * (`ref.titres_de_piece`). « actif_amorti » n'y est PAS : la réserve le dit,
- * mais l'écriture proposée reste au compte du paramétrage. « par_facture »
+ * (`ref.titres_de_piece`). « par_facture »
  * y est : le Socle lit le FODEC imprimé, il ne le calcule ni par article ni
  * par facture, et l'incorpore au coût de la même façon.
  */
 export const OPTIONS_APPLIQUEES: Readonly<Record<string, readonly string[]>> = {
-  [TRAITEMENT]: ["charge"],
+  // Sous le seuil : au compte de la catégorie d'immobilisation, ou en petit équipement
+  // (`controles.ts` juge, `app.bien_de_l_article` en tire la nature).
+  [TRAITEMENT]: ["actif_amorti", "charge"],
   "comptes_immo.plan": ["selon_categorie"],
   [FODEC]: ["par_article_au_cout", "par_facture", "charge_non_recuperable"],
   // Le barème daté, par catégorie d'émetteur (`bareme-du-timbre.ts`, que
   // `proposition.ts` applique) ; « fixe_1d » : le droit standard seul.
   "timbre.bareme": ["bareme_date", "fixe_1d"],
   // L'avoir lié à sa facture (1er novembre 2026) : `controles.ts` le juge,
-  // `proposition.ts` l'écrit (`ecritureDAvoir`). « libre » reste à faire.
+  // `proposition.ts` l'écrit (`ecritureDAvoir`).
   "avoirs.traitement": ["refus_saisie_cabinet", "lie_facture"],
   "avoirs.ecriture": ["selon_avoir", "extourne", "rabais"],
   // Le compte de vente par nature d'article, ou unique (`nature-de-vente.ts`).
@@ -55,6 +56,10 @@ export const OPTIONS_APPLIQUEES: Readonly<Record<string, readonly string[]>> = {
   // Le mois de TVA par l'exigibilité, ou la date de facture avec son alerte
   // (`mois-de-tva.ts`, `app.jour_d_imputation_tva`).
   "mois_tva.date": ["exigibilite_calculee", "date_facture_alerte"],
+  // Le prorata par ligne, régularisé en janvier (`app.prorata_de_l_annee`), et la TVA d'un
+  // fournisseur non établi, retenue à son paiement (`schedule.declarations_tva.tva_retenue`).
+  "prorata.methode": ["affectation_puis_prorata"],
+  "non_residents.retenue": ["au_paiement"],
   // Le sudoku observe ou désigne (`malica/lecture/sudoku.ts`, `modeDuSudoku`).
   "lecture.sudoku": ["observe", "designe"],
   // La relecture de nuit (17 novembre 2026) : la base la lit
@@ -119,8 +124,8 @@ export interface ReglageDImmobilisation {
   /** Sous le seuil : à l'actif et amorti à 100 %, ou en charge. */
   traitement: "actif_amorti" | "charge";
   /**
-   * La base de la comparaison : HT ; TTC pour un dossier non assujetti, dont
-   * la TVA est un coût (INCERTAIN, à confirmer par un expert-comptable).
+   * La base de la comparaison, hors TVA récupérable : HT ; TTC pour un dossier non assujetti,
+   * dont la TVA est un coût.
    */
   base: "ht" | "ttc";
   /**
@@ -191,9 +196,7 @@ export interface ReglageDesAvoirs {
 
 /**
  * Le traitement d'un avoir ; nul quand le pack n'en porte aucun — l'avoir se
- * refuse alors, comme avant le réglage. L'option « libre » n'est pas encore
- * appliquée (`OPTIONS_APPLIQUEES`) : un avoir libre se refuse aussi, et le
- * référentiel le dit à l'écran. Une valeur inconnue est une erreur nommée.
+ * refuse alors, comme avant le réglage. Une valeur inconnue est une erreur nommée.
  */
 export function reglageDesAvoirs(
   r: ReglagesResolus,
@@ -203,13 +206,12 @@ export function reglageDesAvoirs(
   const ecriture = r.get(ECRITURE_D_AVOIR);
   if (traitement === undefined) return null;
   if (
-    !traitement ||
-    !["lie_facture", "refus_saisie_cabinet", "libre"].includes(traitement) ||
+    (traitement !== "lie_facture" && traitement !== "refus_saisie_cabinet") ||
     (ecriture !== "selon_avoir" && ecriture !== "extourne" && ecriture !== "rabais")
   )
     throw new Error("reglage.avoirs.illisible");
   return {
-    traitement: traitement === "lie_facture" ? "lie_facture" : "refus_saisie_cabinet",
+    traitement,
     ecriture,
     lu: { pack: lecture.pack, jour: lecture.jour, valeurs: { [AVOIRS]: traitement } },
   };

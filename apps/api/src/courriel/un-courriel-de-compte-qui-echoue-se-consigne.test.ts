@@ -14,7 +14,7 @@ import { Journal, type Evenement } from "../observabilite/journal.ts";
 
 import { envoyerInvitation } from "./invitation.ts";
 import { envoyerConfirmationAdresse, envoyerReinitialisation } from "./liens-du-compte.ts";
-import { libellesDEssai } from "./libelles-d-essai.ts";
+import { libellesDEssai, textesDEssai } from "./libelles-d-essai.ts";
 
 const config = {
   cle: "cle",
@@ -41,8 +41,9 @@ describe("un courriel de compte ou d'invitation qui échoue", () => {
         pme: "Société",
         email: "contact@algoria-factory.com",
         jeton: "b".repeat(64),
+        preuve: "p".repeat(43),
         expireLe: new Date("2026-10-18T10:00:00Z"),
-        libelles: libellesDEssai("fr"),
+        textes: textesDEssai("fr", "ar"),
       },
       config,
       refuse,

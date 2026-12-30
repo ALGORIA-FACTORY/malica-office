@@ -33,9 +33,17 @@ on:
       - "apps/web/src/routes/_authenticated/pme*.tsx"
       - "apps/web/src/components/malica/pme-context.tsx"
       - "apps/web/src/capabilities/**"
+      # Ce qui attend le réseau part de l'appareil, l'application fermée.
+      - "apps/web/src/lib/hors-ligne/**"
       - "apps/web/src/styles*.css"
       - "packages/socle/src/messages*.ts"
       - "android/maestro/**"
+      # Le code natif, le manifeste et Gradle ne se compilent nulle part ailleurs avant la publication.
+      - "android/app/**"
+      - "android/*.gradle"
+      - "android/gradle*"
+      - "android/gradle/**"
+      - "apps/web/package.json"
       # La configuration de la coque (greffons, mise à jour en vol) se prouve sur l'émulateur.
       - "apps/web/capacitor.config.ts"
       - ".github/workflows/android-e2e.yml"
@@ -101,7 +109,7 @@ jobs:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: malica
         options: >-
-          --health-cmd pg_isready --health-interval 5s
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
           --health-timeout 5s --health-retries 10
         ports:
           - 5432:5432
@@ -188,7 +196,7 @@ jobs:
         run: |
           npm run build:coque:emulateur -w @malica/web
           MALICA_COQUE_EMULATEUR=1 npm run coque:sync -w @malica/web
-          cd android && ./gradlew assembleEmulateurRecette -PversionName=0.0.0 --no-daemon
+          cd android && ./gradlew testEmulateurRecetteUnitTest assembleEmulateurRecette -PversionName=0.0.0 --no-daemon
           # --no-daemon ne couvre pas le démon Kotlin : il survit à la
           # construction et garde sa mémoire pendant tout l'émulateur.
           ./gradlew --stop || true
@@ -314,4 +322,5 @@ jobs:
             ~/.maestro/tests
             panneau-*.png
             bibliotheque-*.png
+            envoi-ferme-*.png
           retention-days: 7

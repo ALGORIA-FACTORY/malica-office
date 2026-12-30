@@ -61,7 +61,7 @@ export function CarteDuClient({
       className="cb-carte-client"
       aria-pressed={choisi}
       data-archive={client.archive || undefined}
-      aria-label={t("cab.biblio.carte.ouvrir", { nom: client.name })}
+      aria-description={t("cab.biblio.carte.ouvrir", { nom: client.name })}
       onClick={onOuvrir}
     >
       <span className="cb-carte-client-tete">

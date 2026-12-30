@@ -9,6 +9,9 @@
  * échéances dérivées du pack, les affectations — et chaque proposition dit
  * le moteur qui la fonde. Une proposition remise « à plus tard » l'est pour
  * la journée, sur ce poste : demain, si le fait demeure, elle revient.
+ *
+ * Ce qui n'a pas pu se lire se dit, et se relit : une lecture en échec n'est ni un dossier calme, ni
+ * une société sans collaborateur, et aucune proposition ne s'appuie sur elle.
  */
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
@@ -18,11 +21,13 @@ import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n";
 import { useEcheancesDuPortefeuille } from "@/lib/echeances-du-portefeuille";
 import { cn } from "@/lib/utils";
+import { jourLocal } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 import type { QueueItem } from "@malica/socle/ports/repositories";
 import { A_TRAITER } from "@malica/socle/statut-d-envoi";
 
 import { useCabinet } from "./cabinet-context";
+import { LectureEnEchec } from "./lecture-en-echec";
 
 const CLE_REMISES = "malica.propositions.remises";
 const JOUR_MS = 86_400_000;
@@ -40,7 +45,8 @@ interface Agent {
   cle: string;
   label: string;
   etat: string;
-  ton: "ok" | "warn" | "stop";
+  /** `null` : ce qu'il regarde n'est pas lu, il ne dit ni calme ni alerte. */
+  ton: "ok" | "warn" | "stop" | null;
 }
 
 /** Les propositions remises à plus tard aujourd'hui, sur ce poste. */
@@ -48,7 +54,7 @@ function remisesAujourdhui(): Set<string> {
   try {
     const brut = window.localStorage.getItem(CLE_REMISES);
     const carte = brut ? (JSON.parse(brut) as Record<string, string>) : {};
-    const jour = new Date().toISOString().slice(0, 10);
+    const jour = jourLocal(new Date());
     return new Set(
       Object.entries(carte)
         .filter(([, d]) => d === jour)
@@ -63,7 +69,7 @@ function remettre(cle: string): void {
   try {
     const brut = window.localStorage.getItem(CLE_REMISES);
     const carte = brut ? (JSON.parse(brut) as Record<string, string>) : {};
-    carte[cle] = new Date().toISOString().slice(0, 10);
+    carte[cle] = jourLocal(new Date());
     window.localStorage.setItem(CLE_REMISES, JSON.stringify(carte));
   } catch {
     // Stockage refusé : la proposition reviendra au prochain rendu, rien ne casse.
@@ -102,14 +108,14 @@ export function PanneauCabinet() {
     queryKey: ["ref-pack", org.jurisdiction],
     queryFn: () => office().referential.activePack(org.jurisdiction),
   });
-  const { echeances } = useEcheancesDuPortefeuille(org.id, ids);
-  const annee = new Date().getUTCFullYear();
+  const { derivation, echeances } = useEcheancesDuPortefeuille(org.id, ids);
+  const annee = new Date().getFullYear();
   const calendrier = useQuery({
     queryKey: ["cab-calendrier", org.id, annee, "*"],
     queryFn: () => office().parametrage.calendrierCabinet(org.id, annee, "*"),
   });
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = jourLocal(new Date());
   const mois = today.slice(0, 7);
   const jours = (iso: string) =>
     Math.round(
@@ -173,7 +179,7 @@ export function PanneauCabinet() {
     [parRecette.data],
   );
   const lot =
-    seuil === null
+    seuil === null || (idsPieces.length > 0 && !parRecette.isSuccess)
       ? []
       : aSuperviser.filter(
           (r) =>
@@ -189,8 +195,14 @@ export function PanneauCabinet() {
     return [...groupes.values()].find((g) => g.length >= 2) ?? null;
   }, [rows]);
 
+  /* ---- ce qui est lu : le reste attend, ou se dit en échec */
+  const fileLue = clients.isSuccess && queue.isSuccess;
+  const affectationsLues = clients.isSuccess && affectations.isSuccess;
+  const echeancesLues =
+    clients.isSuccess && calendrier.isSuccess && (ids.length === 0 || echeances.isSuccess);
+
   const propositions: Proposition[] = [];
-  if (reglages.data?.propositionsProactives !== false) {
+  if (reglages.isSuccess && reglages.data?.propositionsProactives !== false) {
     if (lot.length > 0) {
       propositions.push({
         cle: "lot",
@@ -210,7 +222,7 @@ export function PanneauCabinet() {
         params: { pieceId: doublon[0]!.pieceId },
       });
     }
-    if (alertes.length > 0) {
+    if (echeancesLues && alertes.length > 0) {
       propositions.push({
         cle: "echeances",
         texte: t("cab.malica.prop.echeances", { count: alertes.length }),
@@ -221,7 +233,7 @@ export function PanneauCabinet() {
         to: "/cabinet/echeances",
       });
     }
-    if (sansMain.length > 0) {
+    if (affectationsLues && sansMain.length > 0) {
       propositions.push({
         cle: "sansMain",
         texte: t("cab.malica.prop.sansMain", { count: sansMain.length }),
@@ -244,8 +256,11 @@ export function PanneauCabinet() {
 
   const enFile = rows.filter((r) => r.status === "capturee" || r.status === "lue").length;
   const retours = rows.filter((r) => r.statut === "retournee").length;
+  /** L'état d'un agent, ou « non lu » tant que ce qu'il regarde ne l'est pas. */
+  const siLu = (lu: boolean, agent: Agent): Agent =>
+    lu ? agent : { ...agent, etat: t("cab.malica.agent.nonLu"), ton: null };
   const agents: Agent[] = [
-    {
+    siLu(fileLue, {
       cle: "lecture",
       label: t("cab.malica.agent.lecture"),
       etat:
@@ -253,8 +268,8 @@ export function PanneauCabinet() {
           ? t("cab.malica.agent.lecture.file", { count: enFile })
           : t("cab.malica.agent.lecture.vide"),
       ton: "ok",
-    },
-    {
+    }),
+    siLu(echeancesLues, {
       cle: "echeances",
       label: t("cab.malica.agent.echeances"),
       etat:
@@ -266,8 +281,8 @@ export function PanneauCabinet() {
         : alertes.length > 0
           ? "warn"
           : "ok",
-    },
-    {
+    }),
+    siLu(affectationsLues, {
       cle: "affectation",
       label: t("cab.malica.agent.affectation"),
       etat:
@@ -275,8 +290,8 @@ export function PanneauCabinet() {
           ? t("cab.malica.agent.affectation.sans", { count: sansMain.length })
           : t("cab.malica.agent.affectation.ok"),
       ton: sansMain.length > 0 ? "stop" : "ok",
-    },
-    {
+    }),
+    siLu(fileLue, {
       cle: "retours",
       label: t("cab.malica.agent.retours"),
       etat:
@@ -284,7 +299,7 @@ export function PanneauCabinet() {
           ? t("cab.malica.agent.retours.n", { count: retours })
           : t("cab.malica.agent.retours.zero"),
       ton: retours > 0 ? "warn" : "ok",
-    },
+    }),
   ];
 
   const lede: string = path.startsWith("/cabinet/piece/")
@@ -293,20 +308,42 @@ export function PanneauCabinet() {
       ? t("cab.malica.lede.file", {
           count: aSuperviser.length,
           n: aSuperviser.length,
-          jours: plusAncienne,
+          jours: t("cab.malica.lede.jours", { count: plusAncienne }),
         })
       : t("cab.malica.lede.calme");
 
   const tonDe = (ton: Agent["ton"]) =>
-    ton === "stop" ? "bg-signal-stop" : ton === "warn" ? "bg-marigold" : "bg-signal-ok";
+    ton === null
+      ? "bg-muted-foreground"
+      : ton === "stop"
+        ? "bg-signal-stop"
+        : ton === "warn"
+          ? "bg-marigold"
+          : "bg-signal-ok";
 
   return (
     <div className="space-y-5" lang={locale}>
       <section>
         <Kicker cle="cab.malica.vois" />
-        <p className="mt-1.5 text-[12.5px] leading-[1.55]">
-          {queue.isPending ? t("common.loading") : lede}
-        </p>
+        {fileLue ? (
+          <p className="mt-1.5 text-[12.5px] leading-[1.55]">{lede}</p>
+        ) : clients.isError || queue.isError ? null : (
+          <p className="mt-1.5 text-[12.5px] leading-[1.55]">{t("common.loading")}</p>
+        )}
+        <LectureEnEchec
+          lectures={[
+            clients,
+            queue,
+            reglages,
+            affectations,
+            pack,
+            derivation,
+            echeances,
+            calendrier,
+            parRecette,
+          ]}
+          ou="components/malica/panneau-cabinet"
+        />
       </section>
 
       {visibles.length > 0 ? (
@@ -321,7 +358,7 @@ export function PanneauCabinet() {
                   <Link
                     to={p.to}
                     {...(p.params ? { params: p.params } : {})}
-                    className="border border-foreground bg-foreground px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-background hover:bg-marigold hover:text-foreground"
+                    className="border border-foreground bg-foreground px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-background hover:bg-foreground/85"
                   >
                     {p.cta}
                   </Link>

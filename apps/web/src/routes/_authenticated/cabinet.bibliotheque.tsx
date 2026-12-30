@@ -21,15 +21,16 @@ import {
 } from "@/components/malica/bibliotheque/chiffres-des-cartes";
 import type { Niveau } from "@/components/malica/bibliotheque/liste-des-pieces";
 import { PanneauDuClient } from "@/components/malica/bibliotheque/panneau-du-client";
-import { ToutExporter } from "@/components/malica/bibliotheque/tout-exporter";
+import { ClientsNonLus, ToutExporter } from "@/components/malica/bibliotheque/tout-exporter";
 import { DeposerUnDocument } from "@/components/malica/deposer-un-document";
 import { useCabinet } from "@/components/malica/cabinet-context";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { EmptyState } from "@/components/malica/office-ui";
 import { useI18n } from "@/i18n";
-import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { office } from "@/verticals/malica-office/composition";
 
 export const Route = createFileRoute("/_authenticated/cabinet/bibliotheque")({
+  staticData: { titre: "cab.biblio.title" },
   /*
    * Chaque état a son adresse — client, mois, dossier, pièce — pour que le retour du
    * navigateur, le geste retour du téléphone et un lien partagé ramènent au
@@ -104,12 +105,8 @@ function Bibliotheque() {
       ?.scrollIntoView?.({ block: "start", behavior: "smooth" });
   }, [recherche.client, clients.isSuccess]);
   if (clients.isPending) return <p role="status">{t("common.loading")}</p>;
-  if (clients.isError)
-    return (
-      <p role="alert" className="text-signal-stop">
-        {texteDeLErreur(clients.error, "bibliothèque", t("common.error"))}
-      </p>
-    );
+  if (!clients.data)
+    return <LectureEnEchec lectures={[clients]} ou="bibliothèque" surface="comptabilite" />;
   const libelleOffre = (tenantId: string) => {
     const e = (etats.data ?? []).find((x) => x.tenantId === tenantId);
     const code = e?.accesOffre ?? e?.forfaitOffre ?? null;
@@ -121,11 +118,14 @@ function Bibliotheque() {
   });
   // « Tout exporter » : les pièces de chaque client par mois, tirées des mêmes sommaires.
   const aExporter = actifs.map((c, i) => {
+    const sommaire = sommaires[i]?.data;
+    if (!sommaire) return { id: c.tenantId, nom: c.name, parMois: null };
     const parMois = new Map<string, number>();
-    for (const l of sommaires[i]?.data?.mois ?? [])
-      parMois.set(l.mois, (parMois.get(l.mois) ?? 0) + l.n);
+    for (const l of sommaire.mois) parMois.set(l.mois, (parMois.get(l.mois) ?? 0) + l.n);
     return { id: c.tenantId, nom: c.name, parMois };
   });
+  const tousLus = aExporter.every((c) => c.parMois !== null);
+  const enEchec = actifs.filter((_, i) => sommaires[i]?.isError && !sommaires[i]?.data);
   const totalPieces = cartes.reduce((n, c) => n + (c.chiffres?.total ?? 0), 0);
   const visibles = cartes.filter((c) =>
     c.chiffres
@@ -142,7 +142,8 @@ function Bibliotheque() {
             <p className="cb-surtitre">
               {t("cab.biblio.resume", {
                 clients: t("cab.biblio.resume.clients", { count: actifs.length }),
-                pieces: t("cab.biblio.resume.pieces", { count: totalPieces }),
+                // Un total sans tous les clients serait faux : il attend qu'ils soient lus.
+                pieces: tousLus ? t("cab.biblio.resume.pieces", { count: totalPieces }) : "—",
               })}
             </p>
           </div>
@@ -159,7 +160,7 @@ function Bibliotheque() {
                 </button>
               ))}
             </div>
-            <ToutExporter cabinetId={org.id} clients={aExporter} mois={mois} />
+            <ToutExporter cabinetId={org.id} clients={aExporter} lectures={sommaires} mois={mois} />
             {enCours.length > 0 ? (
               <button type="button" className="cb-bouton" data-plein onClick={() => setDepot(true)}>
                 <Upload className="h-4 w-4" aria-hidden />
@@ -168,10 +169,18 @@ function Bibliotheque() {
             ) : null}
           </div>
         </header>
+        <ClientsNonLus noms={enEchec.map((c) => c.name)} />
+        <LectureEnEchec
+          lectures={[clients, etats, offres, echeances, ...sommaires]}
+          ou="bibliothèque"
+          surface="comptabilite"
+        />
         {actifs.length === 0 ? (
           <EmptyState>{t("cab.biblio.noClient")}</EmptyState>
         ) : visibles.length === 0 ? (
-          <p className="cb-note">{t("cab.biblio.filtre.vide")}</p>
+          tousLus ? (
+            <p className="cb-note">{t("cab.biblio.filtre.vide")}</p>
+          ) : null
         ) : (
           <div className="cb-cartes-clients">
             {visibles.map(({ client: c, chiffres }) => (

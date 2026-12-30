@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 
-import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
+import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, OU, useRetour, montantTape } from "./commun";
 
 /**
  * Le plafond de dépense des modèles, par organisation et par mois (ANO-029).
@@ -14,7 +15,7 @@ import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun"
 export function ReglerLePlafondIa() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const reglage = useQuery({ queryKey: ["tour-ia"], queryFn: () => office().tour.reglageIa() });
   const [plafond, setPlafond] = useState("");
   const [motif, setMotif] = useState("");
@@ -23,9 +24,9 @@ export function ReglerLePlafondIa() {
     if (reglage.data) setPlafond(String(reglage.data.plafond_usd_par_org_mois));
   }, [reglage.data]);
 
-  const valide = /^\d+(\.\d{1,4})?$/.test(plafond.trim());
+  const lu = montantTape(plafond, 4);
   const regler = useMutation({
-    mutationFn: () => office().tour.reglerIa(plafond.trim(), motif),
+    mutationFn: () => office().tour.reglerIa(lu ?? "", motif),
     onSuccess: async () => {
       setRetour(t("tour.fait"));
       setMotif("");
@@ -38,6 +39,7 @@ export function ReglerLePlafondIa() {
     <div className={CARTE}>
       <h2 className={TITRE}>{t("tour.ia")}</h2>
       <p className={TEXTE}>{t("tour.ia.aide")}</p>
+      <LectureEnEchec lectures={[reglage]} ou={`${OU}/plafond-des-modeles`} />
       {reglage.data?.decide_le ? (
         <p className={TEXTE}>
           {t("tour.ia.enVigueur", {
@@ -66,7 +68,9 @@ export function ReglerLePlafondIa() {
             className={`${CHAMP} mt-1 w-full`}
           />
         </label>
-        {!valide ? <p className={ALERTE}>{t("tour.ia.plafond.borne")}</p> : null}
+        {reglage.isSuccess && lu === null ? (
+          <p className={ALERTE}>{t("tour.ia.plafond.borne")}</p>
+        ) : null}
         <input
           value={motif}
           onChange={(e) => setMotif(e.target.value)}
@@ -77,14 +81,14 @@ export function ReglerLePlafondIa() {
         <button
           type="button"
           className={BOUTON}
-          disabled={regler.isPending || motif.trim() === "" || !valide}
+          disabled={regler.isPending || !reglage.isSuccess || motif.trim() === "" || lu === null}
           onClick={() => regler.mutate()}
         >
           {t("tour.enregistrer")}
         </button>
       </div>
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}

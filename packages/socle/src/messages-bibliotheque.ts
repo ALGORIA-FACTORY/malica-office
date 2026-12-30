@@ -8,6 +8,8 @@
  * dans le dictionnaire français (`messages-fr`). Ces textes disent aussi ce que le
  * contrôle ne prouve pas : les contrôles affichés ne valent pas validation fiscale.
  */
+import type { FormesArabes } from "./messages-langues.ts";
+
 export const frBibliotheque = {
   "cab.retenue.irBase": "Assiette de la retenue IR",
   "cab.retenue.qualify": "Traitement du règlement",
@@ -43,7 +45,7 @@ export const frBibliotheque = {
   "cab.biblio.cancel": "Annuler",
   "cab.biblio.archiveHint":
     "L’archive contient les originaux, un index et les écritures avec leur statut. Les propositions restent identifiées comme telles.",
-  "cab.biblio.progress": "Préparation : {n} / {total} documents",
+  "cab.biblio.progress": "Préparation des documents : {n} / {total}",
   "cab.biblio.saved": "Archive téléchargée.",
   "cab.biblio.error": "Le téléchargement n’a pas abouti. Aucun dossier incomplet n’a été remis.",
   "cab.biblio.tooLarge":
@@ -183,7 +185,9 @@ export const frBibliotheque = {
   "cab.biblio.tout.periode": "Période",
   "cab.biblio.tout.compte": "{pieces} · {clients}",
   "cab.biblio.tout.vide": "Aucune pièce pour cette période.",
-  "cab.biblio.tout.progression": "{n} / {total} clients",
+  "cab.biblio.tout.nonLus": "Pièces non lues :",
+  "cab.biblio.tout.sansEux": "Exporter sans ces clients",
+  "cab.biblio.tout.progression": "Clients : {n} / {total}",
   "cab.biblio.tout.zip": "Télécharger le ZIP",
   "cab.biblio.tout.historique": "Logiciel › Historique →",
   "cab.biblio.deposer": "Déposer un document",
@@ -245,3 +249,7 @@ export const frBibliotheque = {
 } as const;
 
 export type MessagesDeLaBibliotheque = Record<keyof typeof frBibliotheque, string>;
+
+/** Les mêmes clés en arabe, et les formes de nombre en plus. */
+export type MessagesArabesDeLaBibliotheque = MessagesDeLaBibliotheque &
+  FormesArabes<keyof typeof frBibliotheque>;

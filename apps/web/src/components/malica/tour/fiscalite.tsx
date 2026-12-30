@@ -11,6 +11,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n, type MessageKey } from "@/i18n";
 import { montant, montantEtDevise, quantite } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
@@ -29,16 +30,13 @@ import {
   SECONDAIRE,
   TEXTE,
   TITRE,
+  OU,
   dateLisible,
   ltr,
   useRetour,
+  montantTape,
 } from "./commun";
-import {
-  fractionVersPourcent,
-  genreDeDefaut,
-  nombreDeDecimales,
-  pourcentVersFraction,
-} from "./fiscalite-lisible";
+import { fractionVersPourcent, genreDeDefaut, pourcentVersFraction } from "./fiscalite-lisible";
 
 const CLE_DU_RELEVE = ["tour-fiscalite"] as const;
 /** Un nombre de la base qui n'est pas du texte (« 1.000000 ») : lu en quantité ; un code reste un code. */
@@ -93,8 +91,7 @@ function fractionSaisie(texte: string): string | null | undefined {
 /** Ce que la saisie d'un timbre donne : la chaîne décimale (trois décimales au plus), `null` (vide) ou `undefined`. */
 function timbreSaisi(texte: string): string | null | undefined {
   if (texte.trim() === "") return null;
-  const lu = saisieDecimale(texte);
-  return lu === null || nombreDeDecimales(lu) > 3 ? undefined : lu;
+  return montantTape(texte, 3) ?? undefined;
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -112,11 +109,7 @@ export function LaFiscaliteEnVigueur() {
     <div className={CARTE} data-fiscalite-vigueur>
       <h2 className={TITRE}>{t("tour.fiscalite.vigueur.titre")}</h2>
       <p className={TEXTE}>{t("tour.fiscalite.vigueur.aide")}</p>
-      {releve.isError ? (
-        <p className={ALERTE} role="alert">
-          {t("common.error")}
-        </p>
-      ) : null}
+      <LectureEnEchec lectures={[releve]} ou={`${OU}/fiscalite`} />
       {d && vigueur ? (
         <>
           <p className={TEXTE}>
@@ -132,25 +125,28 @@ export function LaFiscaliteEnVigueur() {
             <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
                 <dt className={TEXTE}>{t("tour.fiscalite.taux")}</dt>
-                <dd className="font-mono text-[15px] text-foreground" dir="ltr">
-                  {vigueur.taux ? `${quantite(fractionVersPourcent(vigueur.taux), locale)} %` : ""}
+                <dd className="font-mono text-[15px] text-foreground">
+                  <bdi dir="ltr">
+                    {vigueur.taux
+                      ? `${quantite(fractionVersPourcent(vigueur.taux), locale)} %`
+                      : ""}
+                  </bdi>
                 </dd>
               </div>
               <div>
                 <dt className={TEXTE}>{t("tour.fiscalite.timbre")}</dt>
-                <dd className="font-mono text-[15px] text-foreground" dir="ltr">
-                  {vigueur.timbre
-                    ? montantEtDevise(
-                        montant(vigueur.timbre.replace(/(\.\d{3})0+$/, "$1"), locale),
-                        vigueur.devise,
-                      )
-                    : ""}
+                <dd className="font-mono text-[15px] text-foreground">
+                  <bdi dir="ltr">
+                    {vigueur.timbre
+                      ? montantEtDevise(montant(vigueur.timbre, locale), vigueur.devise)
+                      : ""}
+                  </bdi>
                 </dd>
               </div>
               <div>
                 <dt className={TEXTE}>{t("tour.fiscalite.code")}</dt>
-                <dd className="font-mono text-[15px] text-foreground" dir="ltr">
-                  {vigueur.code_tva}
+                <dd className="font-mono text-[15px] text-foreground">
+                  <bdi dir="ltr">{vigueur.code_tva}</bdi>
                 </dd>
               </div>
             </dl>
@@ -168,7 +164,7 @@ export function LaFiscaliteEnVigueur() {
           {d.lignes.length === 0 ? (
             <p className={TEXTE}>{t("tour.fiscalite.aucune_ligne")}</p>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" tabIndex={0}>
               <table className="w-full min-w-[640px] text-[13px]">
                 <thead>
                   <tr className="border-b border-border text-start text-muted-foreground">
@@ -190,21 +186,25 @@ export function LaFiscaliteEnVigueur() {
                       <td className="py-2 pe-4">
                         {t(`tour.fiscalite.nature.${l.nature}` as MessageKey)}
                       </td>
-                      <td className="py-2 pe-4 font-mono" dir="ltr">
-                        {l.code}
+                      <td className="py-2 pe-4 font-mono">
+                        <bdi dir="ltr">{l.code}</bdi>
                       </td>
-                      <td className="py-2 pe-4 font-mono" dir="ltr">
-                        {l.nature === "tva"
-                          ? `${quantite(fractionVersPourcent(l.valeur), locale)} %`
-                          : estUnNombre(l.valeur)
-                            ? quantite(l.valeur, locale)
-                            : l.valeur}
+                      <td className="py-2 pe-4 font-mono">
+                        <bdi dir="ltr">
+                          {l.nature === "tva"
+                            ? `${quantite(fractionVersPourcent(l.valeur), locale)} %`
+                            : estUnNombre(l.valeur)
+                              ? quantite(l.valeur, locale)
+                              : l.valeur}
+                        </bdi>
                       </td>
-                      <td className="py-2 pe-4 font-mono" dir="ltr">
-                        {jour(l.valide_du)}
+                      <td className="py-2 pe-4 font-mono">
+                        <bdi dir="ltr">{jour(l.valide_du)}</bdi>
                       </td>
-                      <td className="py-2 pe-4 font-mono" dir="ltr">
-                        {l.valide_au ? jour(l.valide_au) : t("tour.fiscalite.sans_fin")}
+                      <td className="py-2 pe-4 font-mono">
+                        <bdi dir="ltr">
+                          {l.valide_au ? jour(l.valide_au) : t("tour.fiscalite.sans_fin")}
+                        </bdi>
                       </td>
                       <td className="py-2 pe-4">
                         {l.reference ?? null}
@@ -233,7 +233,7 @@ export function LaFiscaliteEnVigueur() {
 export function PublierLaFiscalite() {
   const { t } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const releve = useReleve();
   const [date, setDate] = useState("");
   const [taux, setTaux] = useState("");
@@ -314,7 +314,7 @@ export function PublierLaFiscalite() {
         {t("tour.fiscalite.publier.valider")}
       </button>
       {retour ? (
-        <p className={TEXTE} aria-live="polite" data-fiscalite-retour>
+        <p className={classe} role={role} data-fiscalite-retour>
           {retour}
         </p>
       ) : null}
@@ -328,7 +328,7 @@ export function PublierLaFiscalite() {
 
 function CombleUnTrou(props: { plage: PlageFiscaleEnDefaut; onFait: () => void }) {
   const { t } = useI18n();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const [taux, setTaux] = useState("");
   const [timbre, setTimbre] = useState("");
   const [code, setCode] = useState("");
@@ -390,7 +390,7 @@ function CombleUnTrou(props: { plage: PlageFiscaleEnDefaut; onFait: () => void }
         {t("tour.fiscalite.combler.valider")}
       </button>
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}
@@ -401,7 +401,7 @@ function CombleUnTrou(props: { plage: PlageFiscaleEnDefaut; onFait: () => void }
 export function ControlerLaFiscalite() {
   const { t } = useI18n();
   const qc = useQueryClient();
-  const { setRetour, echec, retour } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const releve = useReleve();
   const d = releve.data;
   // La plage proposée : d'aujourd'hui à la prochaine échéance de la plateforme, telle que la base la dit.
@@ -427,6 +427,7 @@ export function ControlerLaFiscalite() {
     <div className={CARTE} data-fiscalite-controle>
       <h2 className={TITRE}>{t("tour.fiscalite.controle.titre")}</h2>
       <p className={TEXTE}>{t("tour.fiscalite.controle.aide")}</p>
+      <LectureEnEchec lectures={[releve]} ou={`${OU}/fiscalite`} />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Champ
           libelle={t("tour.fiscalite.controle.du")}
@@ -450,7 +451,7 @@ export function ControlerLaFiscalite() {
         {t("tour.fiscalite.controle.lancer")}
       </button>
       {retour ? (
-        <p className={ALERTE} role="alert">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}
@@ -557,6 +558,7 @@ export function LeJournalDeLaFiscalite() {
   return (
     <div className={CARTE} data-fiscalite-journal>
       <h2 className={TITRE}>{t("tour.fiscalite.journal.titre")}</h2>
+      <LectureEnEchec lectures={[releve]} ou={`${OU}/fiscalite`} />
       {releve.isSuccess && journal.length === 0 ? (
         <p className={TEXTE} role="status">
           {t("tour.fiscalite.journal.aucun")}

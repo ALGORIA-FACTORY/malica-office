@@ -10,7 +10,7 @@
  */
 import type { ClientSummary, MandatHonoraires } from "@malica/socle/ports/repositories";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -187,5 +187,28 @@ describe("le mandat d'un client", () => {
     expect(screen.getByRole("status").textContent).toBe("cab.hono.mandat.enregistre");
     // La note, elle, reste : le précédent se clôt, un nouveau s'ouvre, daté.
     expect(screen.getByText("cab.hono.mandat.note")).toBeTruthy();
+  });
+});
+
+describe("ce que le forfait couvre", () => {
+  it("une prestation tapée mais pas encore ajoutée part avec le mandat, ou reste à l'écran", async () => {
+    monde.mandats = [MANDAT];
+    rendre(<MandatDuClient clientTenantId="pme-1" clientName="Atelier Samia" />);
+    const champ = await screen.findByLabelText<HTMLInputElement>("cab.hono.couverture");
+    fireEvent.change(champ, { target: { value: "Déclarations mensuelles" } });
+    fireEvent.change(screen.getByLabelText("cab.hono.delai"), { target: { value: "45" } });
+    fireEvent.click(screen.getByText("cab.hono.mandat.enregistrer").closest("button")!);
+    await act(async () => undefined);
+    // Rien n'est parti : la saisie attend toujours, à l'écran. Parti : la prestation en est.
+    if (appels.definirMandat.mock.calls.length === 0) {
+      expect(champ.value).toBe("Déclarations mensuelles");
+      return;
+    }
+    expect(appels.definirMandat).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        delaiPaiementJours: 45,
+        couverture: ["Déclarations mensuelles"],
+      }),
+    );
   });
 });

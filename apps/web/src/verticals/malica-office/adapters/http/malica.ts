@@ -34,7 +34,22 @@ import {
 
 import { entetesDuSuivi, suiviDesArguments } from "@/lib/parcours/traces";
 import { transport } from "@/lib/transport";
-import { ErreurApi, traceDeLaReponse } from "@/lib/transport/erreurs";
+import { ErreurApi, attenteDeLaReponse, traceDeLaReponse } from "@/lib/transport/erreurs";
+
+import type { Requete } from "./rpc";
+
+/** Les routes de Malica, sous l'API. */
+const RACINE = "/malica";
+
+const cheminDeLaLecture = (pieceId: string) => `/lectures/${pieceId}?attendre=0`;
+
+/** La demande de lecture d'une pièce : elle part, on n'attend pas le résultat. */
+export function requeteDeLecture(pieceId: string, suivi?: SuiviDeTrace | null): Requete {
+  return {
+    chemin: `${RACINE}${cheminDeLaLecture(pieceId)}`,
+    entetes: entetesDuSuivi(suivi ?? suiviDesArguments([pieceId])),
+  };
+}
 
 /**
  * Un appel à une route de Malica. Le corps est un JSON, ou des octets tels
@@ -51,7 +66,7 @@ async function appelerRoute<T>(
     suivi?: SuiviDeTrace | null;
   } = {},
 ): Promise<T> {
-  const reponse = await transport().appeler(`/malica${chemin}`, {
+  const reponse = await transport().appeler(`${RACINE}${chemin}`, {
     method: init.method ?? "POST",
     ...(init.octets
       ? { headers: init.octets.type ? { "Content-Type": init.octets.type } : {}, body: init.octets }
@@ -67,6 +82,7 @@ async function appelerRoute<T>(
       corps?.erreur ?? `malica ${chemin} : ${reponse.status}`,
       reponse.status,
       traceDeLaReponse(reponse),
+      attenteDeLaReponse(reponse),
     );
   }
   return (await reponse.json()) as T;
@@ -99,18 +115,18 @@ export function creerMalicaHttp(): MalicaPort {
         enCours: boolean;
         travailId: string;
         deja: boolean;
-      }>(`/lectures/${pieceId}?attendre=0`, { suivi: suivi ?? suiviDesArguments([pieceId]) });
+      }>(cheminDeLaLecture(pieceId), { suivi: suivi ?? suiviDesArguments([pieceId]) });
       return { travailId, deja };
     },
 
     lireCarte(input: {
       jurisdiction: string;
-      tenantId: string;
+      tenantId?: string;
       fichier: Blob;
     }): Promise<LectureDeCarte> {
       const requete = new URLSearchParams({
         jurisdiction: input.jurisdiction,
-        tenantId: input.tenantId,
+        ...(input.tenantId ? { tenantId: input.tenantId } : {}),
       });
       return appelerRoute(`/carte?${requete.toString()}`, { octets: input.fichier });
     },

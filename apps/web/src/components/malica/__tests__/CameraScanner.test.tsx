@@ -25,6 +25,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { I18nProvider } from "@/i18n";
+import { fr } from "@malica/socle/messages-fr";
 
 import { CameraScanner } from "../CameraScanner";
 
@@ -207,5 +208,35 @@ describe("l'écran de capture sans module d'analyse (H-27 B)", () => {
     fireEvent.click(await screen.findByText("Lire le document"));
     expect(onDone).toHaveBeenCalledTimes(1);
     expect(onDone.mock.calls[0]![0]).toHaveLength(2);
+  });
+});
+
+describe("l'écran de capture après deux refus", () => {
+  it("« Prendre quand même » se range sous la consigne, jamais par-dessus", async () => {
+    const { analyzeFrame } = await import("@/capabilities/scanner");
+    const nette = vi.mocked(analyzeFrame).getMockImplementation()!;
+    vi.mocked(analyzeFrame).mockImplementation((...image) => ({
+      ...nette(...image),
+      ok: false,
+      reason: "blurry",
+    }));
+    restaurations.push(() => vi.mocked(analyzeFrame).mockImplementation(nette));
+    monter();
+    await waitFor(() => expect(video()?.srcObject).toBe(flux));
+    const quandMeme = () => screen.queryByRole("button", { name: fr["scan.malgreTout"] });
+    await waitFor(() => {
+      fireEvent.click(screen.getByRole("button", { name: fr["scan.capture"] }));
+      expect(quandMeme()).not.toBeNull();
+    });
+
+    // Deux blocs posés chacun à sa hauteur se recouvrent ; dans la même colonne, jamais.
+    const pose = (e: Element | null | undefined) => e?.closest(".absolute") ?? null;
+    const consigne = screen.queryByText(new RegExp(fr["scan.pose.1"]));
+    if (consigne) {
+      expect(pose(quandMeme())).toBe(pose(consigne));
+      expect(quandMeme()!.compareDocumentPosition(consigne)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+    }
+    // Le motif du refus, lui, se lit toujours.
+    expect(screen.getByRole("alert").textContent).toBe(fr["scan.reject.blurry"]);
   });
 });

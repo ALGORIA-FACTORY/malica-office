@@ -86,6 +86,7 @@ import {
   type SortieDuSudoku,
 } from "@malica/sudoku";
 
+import { ClientEnFile } from "../../client-en-file.ts";
 import { DEVISES_LUES_D_ESSAI } from "../../scan/devise-d-essai.ts";
 
 import {
@@ -2658,7 +2659,7 @@ async function principal(): Promise<void> {
   const moteurMesure = promue ? promouvoirLOmbre(promue, moteur) : moteur;
   const entrees = values.entrees;
   if (entrees) mkdirSync(entrees, { recursive: true });
-  const db = new pg.Pool({ connectionString: base, max: 2 });
+  const db = new pg.Pool({ Client: ClientEnFile, connectionString: base, max: 2 });
   try {
     // Le pack de la juridiction (`--juridiction`, celle des corpus du dépôt par défaut) : sa
     // devise est celle d'une pièce qui ne dit pas la sienne.

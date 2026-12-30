@@ -136,7 +136,7 @@
 
 .tel-cadre input[data-telephone]::placeholder {
   color: var(--t-t2);
-  opacity: 0.7;
+  opacity: 1;
 }
 
 .tel-valide {

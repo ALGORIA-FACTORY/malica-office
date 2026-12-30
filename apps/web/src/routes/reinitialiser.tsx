@@ -2,10 +2,16 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import { CadreConnexion } from "@/components/malica/cadre-connexion";
+import { EspaceDejaOuvert } from "@/components/malica/espace-deja-ouvert";
+import { useCleDuSecret } from "@/hooks/use-lien-d-app";
 import { useI18n } from "@/i18n";
 import { texteDeLEchecAuth } from "@/lib/echec-d-authentification";
 import { office } from "@/verticals/malica-office/composition";
-import { LONGUEUR_MIN_DU_MOT_DE_PASSE } from "@malica/socle/ports/auth";
+import {
+  AdresseAReprendre,
+  LONGUEUR_MIN_DU_MOT_DE_PASSE,
+  type Reprise,
+} from "@malica/socle/ports/auth";
 
 /**
  * Le nouveau mot de passe, depuis le lien reçu par courriel.
@@ -15,16 +21,21 @@ import { LONGUEUR_MIN_DU_MOT_DE_PASSE } from "@malica/socle/ports/auth";
  * — un lien recopié depuis l'onglet ne doit pas le porter.
  */
 export const Route = createFileRoute("/reinitialiser")({
+  staticData: { titre: "auth.reset.title" },
   head: () => ({
     meta: [
-      { title: "Nouveau mot de passe — Malica Office" },
       // Le secret ne part jamais dans un Referer, et la page ne s'indexe pas.
       { name: "referrer", content: "no-referrer" },
       { name: "robots", content: "noindex" },
     ],
   }),
-  component: Reinitialiser,
+  component: ReinitialiserDuLien,
 });
+
+/** Un autre lien reçu pendant que la page est ouverte la rouvre à neuf. */
+function ReinitialiserDuLien() {
+  return <Reinitialiser key={useCleDuSecret()} />;
+}
 
 function Reinitialiser() {
   const { t, locale } = useI18n();
@@ -34,6 +45,8 @@ function Reinitialiser() {
   const [confirmation, setConfirmation] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Le lien prouve l'adresse, mais personne n'avait confirmé celle de cet espace : la personne choisit.
+  const [reprise, setReprise] = useState<Reprise | null>(null);
 
   useEffect(() => {
     const lu = window.location.hash.replace(/^#/, "");
@@ -54,11 +67,22 @@ function Reinitialiser() {
       await office().auth.reinitialiser(secret, motDePasse);
       await navigate({ to: "/office", replace: true });
     } catch (err) {
-      setError(texteDeLEchecAuth(err, t, locale));
+      if (err instanceof AdresseAReprendre) setReprise(err.reprise);
+      else setError(texteDeLEchecAuth(err, t, locale));
     } finally {
       setPending(false);
     }
   }
+
+  if (reprise)
+    return (
+      <EspaceDejaOuvert
+        reprise={reprise}
+        motDePasse={motDePasse}
+        onOuvert={() => void navigate({ to: "/office", replace: true })}
+        onPerime={() => setReprise(null)}
+      />
+    );
 
   return (
     <CadreConnexion>

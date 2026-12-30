@@ -14,8 +14,9 @@ import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import malicaRepos from "@/assets/malica-repos.jpg";
-import malicaSourire from "@/assets/malica-sourire.webp";
-import { CadreArrivee } from "@/components/malica/cadre-arrivee";
+import { LigneDeLAdresse } from "@/components/malica/adresse-du-compte";
+import { CadreArrivee, MalicaSourit } from "@/components/malica/cadre-arrivee";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { EnTeteCabinet } from "@/components/malica/office-ui";
 import { usePme } from "@/components/malica/pme-context";
 import { RecapDuPaiement } from "@/components/malica/recap-du-paiement";
@@ -28,7 +29,7 @@ import { useI18n } from "@/i18n";
 import { lArriveeEstEnCours } from "@/lib/arrivee-en-cours";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { dateEnLettres, montant } from "@/lib/lisible";
-import { libelleDuPaiement } from "@/lib/paiement";
+import { libelleDuPaiement, releveARegler } from "@/lib/paiement";
 import { useRevenir } from "@/hooks/use-revenir";
 import { office } from "@/verticals/malica-office/composition";
 
@@ -91,7 +92,7 @@ function BlocDuPayeur({
   const [matricule, setMatricule] = useState("");
   const [adresse, setAdresse] = useState("");
   const f = payeur.data;
-  if (!f) return null;
+  if (!f) return <LectureEnEchec lectures={[payeur]} ou={OU_CABINET} />;
   const manque = !f.complet;
   return (
     <section className="payeur" data-payeur aria-labelledby="payeur-titre">
@@ -192,7 +193,7 @@ function FactureA({
   const [matricule, setMatricule] = useState("");
   const [adresse, setAdresse] = useState("");
   const f = payeur.data;
-  if (!f) return null;
+  if (!f) return <LectureEnEchec lectures={[payeur]} ou={OU_SOCIETE} surface="societe" />;
   return (
     <>
       <div className="arv-payeur" data-payeur>
@@ -201,7 +202,7 @@ function FactureA({
           {f.nom}
           {f.matricule ? <small>{t("facture.pdf.mf", { mf: f.matricule })}</small> : null}
           {f.adresse ? (
-            <span className="arv-payeur-adresse" data-adresse>
+            <span className="arv-payeur-adresse" dir="auto" data-adresse>
               {f.adresse}
             </span>
           ) : null}
@@ -324,14 +325,23 @@ export function PayerEnLigneSociete() {
     staleTime: 5 * 60 * 1000,
   });
 
+  // Remplacée pendant que la page était ouverte : on redemande laquelle payer, et la page qui nous
+  // porte (`payer-au-prix-du-jour`) y conduit. Aucune : plus rien n'est dû, et on le dit.
+  const suite = useQuery({
+    queryKey: ["paiement-a-jour", paiementId],
+    queryFn: () => office().facturation.paiementAJour(paiementId),
+    enabled: paiement?.etat === "remplace",
+    retry: false,
+    gcTime: 0,
+  });
+
   const revenuIci = retour.revenu === paiementId;
-  const etape = apres.enArrivee ? ("offre" as const) : undefined;
   const titre = t("arrivee.payer.titre");
 
   // D3 — le prestataire dit « payé ».
   if (revenuIci && retour.verdict === "paye") {
     return (
-      <CadreArrivee etape={etape}>
+      <CadreArrivee>
         <span className="arv-espace" />
         <span className="arv-rond">
           <svg viewBox="0 0 24 24" aria-hidden>
@@ -361,7 +371,7 @@ export function PayerEnLigneSociete() {
   if (revenuIci && retour.verdict === "refuse") {
     const enEssai = essai.data?.etat === "en_cours";
     return (
-      <CadreArrivee etape={etape}>
+      <CadreArrivee>
         <span className="arv-espace" />
         <span className="arv-rond" data-ton="erreur">
           <svg viewBox="0 0 24 24" aria-hidden>
@@ -413,9 +423,9 @@ export function PayerEnLigneSociete() {
   const listeDesMoyens = new Intl.ListFormat(locale, { type: "disjunction" }).format(ouverts);
 
   return (
-    <CadreArrivee titre={titre} etape={etape} retour={() => revenir("/pme/reglages")}>
+    <CadreArrivee titre={titre} retour={() => revenir("/pme/reglages")}>
       <h1 className="arv-titre-pc">{titre}</h1>
-      {attente ? (
+      {attente || (paiement?.etat === "remplace" && suite.isFetching) ? (
         <p className="arv-msg" aria-busy>
           {t("common.loading")}
         </p>
@@ -447,7 +457,7 @@ export function PayerEnLigneSociete() {
                   lancer();
                 }}
               >
-                <img src={malicaSourire} alt="" width={208} height={208} />
+                <MalicaSourit cote={208} />
               </a>
             ) : (
               <span className="arv-malica-portrait" data-repos>
@@ -481,6 +491,14 @@ export function PayerEnLigneSociete() {
           </div>
 
           <FactureA payeur={payeur} completer={completerPayeur} />
+          <LigneDeLAdresse
+            dire={(adresse) => (
+              <div className="arv-payeur" data-facture-envoyee-a>
+                <span>{t("arrivee.payer.facture")}</span>
+                <span>{adresse}</span>
+              </div>
+            )}
+          />
 
           {/* Une société paie en ligne, jamais par virement (11 décembre 2026) : sans prestataire en
               service, la page le dit, sans banque ni bouton de paiement. */}
@@ -490,7 +508,7 @@ export function PayerEnLigneSociete() {
             </p>
           )}
 
-          {retour.simulateur && revenuIci && !retour.verdict ? (
+          {retour.simulateur && revenuIci && (!retour.verdict || retour.verdict === "erreur") ? (
             <div className="arv-colonne" data-simulateur>
               <p className="arv-msg">{t("pme.reglages.paiement.simulateur")}</p>
               {(["paye", "refuse"] as const).map((decision) => (
@@ -510,6 +528,27 @@ export function PayerEnLigneSociete() {
                 </button>
               ))}
             </div>
+          ) : null}
+
+          {/* L'état du paiement n'a pas pu être lu : on le dit, et on le redemande avant de payer. */}
+          {revenuIci && retour.verdict === "erreur" ? (
+            <>
+              <p className="arv-msg" data-ton="erreur" role="alert">
+                {retour.retour}
+              </p>
+              {retour.verifierANouveau ? (
+                <button
+                  type="button"
+                  className="arv-bouton"
+                  data-genre="contour"
+                  disabled={retour.verifier.isPending}
+                  aria-busy={retour.verifier.isPending || undefined}
+                  onClick={retour.verifierANouveau}
+                >
+                  {t("pme.payer.verifierANouveau")}
+                </button>
+              ) : null}
+            </>
           ) : null}
 
           {retour.verdict === "attente" || message ? (
@@ -539,6 +578,11 @@ export function PayerEnLigneSociete() {
             </label>
           ) : null}
 
+          {prestataire && !cgv ? (
+            <p className="arv-msg" role="status">
+              {t("pme.payer.cgv.absentes")}
+            </p>
+          ) : null}
           {prestataire ? (
             <button
               type="button"
@@ -601,6 +645,9 @@ export function PayerEnLigneCabinet() {
     await qc.invalidateQueries({ queryKey: ["cab-abo-factures"] });
   });
 
+  // Le relevé de ce lien n'est plus dû : celui qui l'est encore, s'il y en a un, se paie d'ici.
+  const encoreDu = releveARegler(paiements.data ?? [], paiementId);
+
   return (
     <div className="space-y-6">
       <EnTeteCabinet
@@ -629,11 +676,41 @@ export function PayerEnLigneCabinet() {
       {attente ? (
         <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
       ) : paiements.isError || choix.isError ? (
-        <p className="text-sm text-signal-warn" role="alert">
+        <p className="text-sm text-signal-stop" role="alert">
           {texteDeLErreur(paiements.error ?? choix.error, OU_CABINET, t("common.error"))}
         </p>
       ) : !paiement || paiement.etat === "paye" || paiement.etat === "remplace" ? (
-        <p className="text-sm text-muted-foreground">{t("pme.payer.rienARegler")}</p>
+        <div className="space-y-3">
+          <p className="text-sm text-muted-foreground">{t("pme.payer.rienARegler")}</p>
+          {encoreDu ? (
+            <div className="rounded-lg border border-border p-4" data-encore-du>
+              <p className="font-medium">{libelleDuPaiement(encoreDu, t, locale)}</p>
+              <p className="num text-sm text-muted-foreground">
+                {t("pme.reglages.paiement.montant", {
+                  ttc: montant(encoreDu.montant_ttc, locale),
+                  devise: encoreDu.devise,
+                })}
+              </p>
+              <Link
+                to="/cabinet/payer/$paiementId"
+                params={{ paiementId: encoreDu.paiement_id }}
+                className="mt-3 inline-block rounded-md border border-foreground px-3 py-1.5 text-sm font-medium"
+              >
+                {t("arrivee.payer.bouton", {
+                  montant: montant(encoreDu.montant_ttc, locale),
+                  devise: encoreDu.devise,
+                })}
+              </Link>
+            </div>
+          ) : null}
+          <Link
+            to="/cabinet/honoraires"
+            search={{ vue: "malica" }}
+            className="inline-block rounded-md border border-foreground px-3 py-1.5 text-sm font-medium"
+          >
+            {t("cab.regler.voir")}
+          </Link>
+        </div>
       ) : (
         <div className="w-full space-y-4">
           <div className="rounded-lg border border-border p-4">
@@ -666,6 +743,12 @@ export function PayerEnLigneCabinet() {
             <div className="text-sm">
               <CaseDesCgv cgv={cgv} cochee={cgvAcceptees} cocher={accepterLesCgv} />
             </div>
+          ) : null}
+
+          {prestataire && !cgv ? (
+            <p role="status" className="text-sm text-muted-foreground">
+              {t("pme.payer.cgv.absentes")}
+            </p>
           ) : null}
 
           <ul className="space-y-2">
@@ -711,7 +794,9 @@ export function PayerEnLigneCabinet() {
           ) : null}
         </div>
       )}
-      {retour.simulateur && retour.revenu === paiementId && !retour.retour ? (
+      {retour.simulateur &&
+      retour.revenu === paiementId &&
+      (!retour.retour || retour.verdict === "erreur") ? (
         <div className="w-full space-y-2 rounded-lg border border-border p-3">
           <p className="text-sm">{t("pme.reglages.paiement.simulateur")}</p>
           <div className="flex flex-wrap gap-2">
@@ -738,6 +823,17 @@ export function PayerEnLigneCabinet() {
           {retour.retour ?? message}
         </p>
       ) : null}
+      {retour.verifierANouveau ? (
+        <button
+          type="button"
+          className="rounded-md border border-foreground px-3 py-1.5 text-sm font-medium disabled:opacity-40"
+          disabled={retour.verifier.isPending}
+          aria-busy={retour.verifier.isPending || undefined}
+          onClick={retour.verifierANouveau}
+        >
+          {t("pme.payer.verifierANouveau")}
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -749,7 +845,7 @@ const OU_REGLER = "components/malica/payer-en-ligne#regler";
  * Le bouton « Payer la facture » du courriel de la facture du mois (20261231300000) : il ouvre
  * ICI, connecté, le paiement de CETTE facture — son reste dû, préparé par la base — puis la page
  * de choix (case des CGV, payeur, Flouci). Pas de lien de prestataire dans le courriel : il
- * expirerait, et passerait outre ce que la base exige avant de payer. Déjà réglée : on le dit.
+ * expirerait, et passerait outre ce que la base exige avant de payer. Déjà réglée, ou annulée : on le dit.
  */
 export function ReglerLaFactureDuCabinet() {
   const { t } = useI18n();
@@ -772,15 +868,16 @@ export function ReglerLaFactureDuCabinet() {
     if (isIdle) mutate();
   }, [isIdle, mutate]);
 
-  const reglee = String((preparer.error as Error | null)?.message ?? "").startsWith(
-    "refus.paiement.facture_rien_a_regler",
-  );
+  const refus = String((preparer.error as Error | null)?.message ?? "");
+  const reglee = refus.startsWith("refus.paiement.facture_rien_a_regler");
+  // Annulée n'est pas réglée : rien n'est à payer, et la base dit pourquoi.
+  const annulee = refus.startsWith("refus.paiement.facture_annulee");
   return (
     <div className="space-y-6">
       <EnTeteCabinet surtitre={<>{t("cab.payer.kicker")}</>} titre={<>{t("cab.regler.titre")}</>} />
       {preparer.isError ? (
         <div className="space-y-3">
-          <p className="text-sm" role={reglee ? "status" : "alert"}>
+          <p className="text-sm" role={reglee || annulee ? "status" : "alert"}>
             {reglee
               ? t("cab.regler.dejaReglee")
               : texteDeLErreur(preparer.error, OU_REGLER, t("common.error"))}

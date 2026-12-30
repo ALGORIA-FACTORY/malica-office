@@ -3,7 +3,7 @@
  *
  * Les lots du client, du plus récent au plus ancien : leur période, leurs fichiers, qui les a
  * sortis et quand, et leur état. Un lot qui attend se constate d'un geste : « Tout importé »,
- * ou « En partie » avec les écritures rejetées et leur motif — elles repartent au lot suivant.
+ * que la personne confirme parce qu'il ne se reprend pas, ou « En partie » avec les écritures rejetées et leur motif — elles repartent au lot suivant.
  * Le téléchargement rend les mêmes fichiers, sans lot nouveau, et dit si leur empreinte a
  * changé. Le journal est en ajout seul : rien ne s'efface.
  */
@@ -15,6 +15,7 @@ import { useState } from "react";
 
 import { enregistrerUnFichier } from "@/capabilities/enregistrer-un-fichier";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { EmptyState } from "@/components/malica/office-ui";
 import { useI18n, type MessageKey } from "@/i18n";
 import { codeDuLot } from "@/lib/code-du-lot";
@@ -72,6 +73,7 @@ export function HistoriqueDesLots({
   const qc = useQueryClient();
   const [filtre, setFiltre] = useState<Filtre>("tous");
   const [aConfirmer, setAConfirmer] = useState<LotDEcritures | null>(null);
+  const [toutArrive, setToutArrive] = useState<LotDEcritures | null>(null);
   const [dit, setDit] = useState<{ ok: boolean; texte: string } | null>(null);
 
   const lots = useQuery({
@@ -88,13 +90,13 @@ export function HistoriqueDesLots({
     mutationFn: (l: LotDEcritures) => office().exports.confirmerImport(l.id, [], null),
     onMutate: () => setDit(null),
     onSuccess: (_, l) => {
+      setToutArrive(null);
       setDit({
         ok: true,
         texte: t("cab.lots.confirme.tout", { numero: codeDuLot(l.numero) }),
       });
       rafraichir();
     },
-    onError: (e) => setDit({ ok: false, texte: texteDeLErreur(e, OU, t("common.error")) }),
   });
 
   const telecharger = useMutation({
@@ -108,9 +110,13 @@ export function HistoriqueDesLots({
     onMutate: () => setDit(null),
     onSuccess: async ({ l, ecritures, contacts }) => {
       setDit({
-        ok: ecritures.identique,
+        ok: ecritures.identique || ecritures.ancienneNumerotation,
         texte: t(
-          ecritures.identique ? "cab.lots.retelecharge.identique" : "cab.lots.retelecharge.change",
+          ecritures.identique
+            ? "cab.lots.retelecharge.identique"
+            : ecritures.ancienneNumerotation
+              ? "cab.lots.retelecharge.ancienne"
+              : "cab.lots.retelecharge.change",
           { empreinte: ecritures.empreinte.slice(0, 12) },
         ),
       });
@@ -160,9 +166,7 @@ export function HistoriqueDesLots({
       {lots.isPending ? (
         <p className="cb-note">{t("common.loading")}</p>
       ) : lots.isError ? (
-        <p role="alert" className="cb-note" data-ton="ko">
-          {texteDeLErreur(lots.error, OU, t("common.error"))}
-        </p>
+        <LectureEnEchec ou={OU} lectures={[lots]} />
       ) : montres.length === 0 ? (
         <EmptyState>{t("cab.lots.liste.vide")}</EmptyState>
       ) : (
@@ -217,8 +221,10 @@ export function HistoriqueDesLots({
                         className="cb-bouton"
                         data-petit
                         data-plein
-                        disabled={toutImporte.isPending}
-                        onClick={() => toutImporte.mutate(l)}
+                        onClick={() => {
+                          toutImporte.reset();
+                          setToutArrive(l);
+                        }}
                       >
                         {t("cab.logiciel.historique.toutImporte")}
                       </button>
@@ -261,6 +267,34 @@ export function HistoriqueDesLots({
         </p>
       ) : null}
 
+      {toutArrive ? (
+        <FenetreDuGeste
+          titre={t("cab.lots.confirmer.titre", { numero: codeDuLot(toutArrive.numero) })}
+          lede={t("cab.lots.toutImporte.lede", { count: toutArrive.ecritures })}
+          onFermer={() => setToutArrive(null)}
+        >
+          {toutImporte.isError ? (
+            <p role="alert" className="cb-note" data-ton="ko">
+              {texteDeLErreur(toutImporte.error, OU, t("common.error"))}
+            </p>
+          ) : null}
+          <div className="cb-sortie-pied">
+            <span className="flex-1" />
+            <button type="button" className="cb-bouton" onClick={() => setToutArrive(null)}>
+              {t("cab.lots.annuler")}
+            </button>
+            <button
+              type="button"
+              className="cb-bouton"
+              data-plein
+              disabled={toutImporte.isPending}
+              onClick={() => toutImporte.mutate(toutArrive)}
+            >
+              {t("cab.lots.confirmer.valider")}
+            </button>
+          </div>
+        </FenetreDuGeste>
+      ) : null}
       {aConfirmer ? (
         <ImportEnPartie
           cabinetId={cabinetId}
@@ -301,7 +335,7 @@ function ImportEnPartie({
   });
   const libelleDe = (id: string) => {
     const e = (ecritures.data ?? []).find((x) => x.id === id);
-    return e ? `${e.pieceRef ?? `${e.journal}-${e.numero}`} · ${e.libelle}` : id.slice(0, 8);
+    return e ? `${e.pieceRef ?? e.numero} · ${e.libelle}` : id.slice(0, 8);
   };
   const confirmer = useMutation({
     mutationFn: () => office().exports.confirmerImport(lot.id, [...rejetees], motif),
@@ -316,6 +350,7 @@ function ImportEnPartie({
       lede={t("cab.logiciel.historique.enPartie.lede")}
       onFermer={onFermer}
     >
+      <LectureEnEchec ou={OU} lectures={[ecritures]} />
       <ul className="cb-sortie-liste">
         {lot.ids.map((id) => (
           <li key={id}>

@@ -15,11 +15,13 @@ import { useMemo } from "react";
 import { usePme } from "@/components/malica/pme-context";
 import { useI18n } from "@/i18n";
 import { moisLocal } from "@/lib/lisible";
-import { useDecimales } from "./use-decimales";
+import { useLectureDesDecimales } from "./use-decimales";
+import { usePackDuPays } from "./use-pack-du-pays";
 import { extraitsDeLaTvaDuMois } from "@/lib/extraits-de-la-tva-du-mois";
 import { office } from "@/verticals/malica-office/composition";
 import { tvaDesExtraits } from "@malica/socle/engines/tva/des-extraits";
 import { useDeclarationTva } from "./use-declaration-tva";
+import type { LectureSuivie } from "@/components/malica/lecture-en-echec";
 import type { TvaV1 } from "@malica/socle/contracts/tva.v1";
 
 export function monthBounds(period: string): { from: string; to: string } {
@@ -44,13 +46,17 @@ export function useTvaPeriod(period: string): {
   /** Sans comptabilité, au moins une pièce compte sur sa seule lecture. */
   estimation: boolean;
   isPending: boolean;
+  /** Tout ce que le calcul attend : à montrer quand une lecture échoue. */
+  lectures: readonly LectureSuivie[];
 } {
   const pme = usePme();
   const { locale } = useI18n();
   // Les décimales viennent du pack (R4) : sans elles, aucun montant n'est
   // écrivable, et mieux vaut ne rien rendre qu'un chiffre à la mauvaise
   // échelle.
-  const decimales = useDecimales();
+  const params = useLectureDesDecimales();
+  const decimales = params.data?.moneyDecimals ?? null;
+  const pack = usePackDuPays();
   const { from, to } = monthBounds(period);
 
   // La TVA du mois est celle des pièces TRANSMISES ce mois-là : le cabinet
@@ -76,8 +82,8 @@ export function useTvaPeriod(period: string): {
   const rates = useQuery({
     // La langue entre dans la cle : les libelles des taux sont traduits, et
     // un cache commun aurait servi l arabe a un ecran francais.
-    queryKey: ["tax-rates", pme.packId, locale],
-    queryFn: () => office().referential.taxRates(pme.packId!, pme.jurisdiction, locale),
+    queryKey: ["tax-rates", "traitements", pme.packId, locale],
+    queryFn: () => office().referential.taxRates(pme.packId!, pme.jurisdiction, locale, true),
     enabled: !!pme.packId,
   });
 
@@ -99,6 +105,9 @@ export function useTvaPeriod(period: string): {
     tva,
     count: extracts.data?.lignes.length ?? 0,
     estimation: extracts.data?.estimation ?? false,
-    isPending: extracts.isPending || rates.isPending || declaration.isPending,
+    // Sans le pack, taux et lignes ne partent pas : son échec met fin à l'attente.
+    isPending:
+      !pack.isError && [extracts, rates, declaration, params].some((lecture) => lecture.isPending),
+    lectures: [pack, extracts, rates, declaration, params],
   };
 }

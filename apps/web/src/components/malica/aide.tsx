@@ -54,11 +54,11 @@ export function Aide({
         aria-label={`${t("common.aide")} — ${titre}`}
         aria-haspopup="dialog"
         className={cn(
-          // Un cercle de 22 px, une cible de 44 px : la zone qu'on touche déborde
-          // du dessin (`before:`), et `min-h-0` soustrait le ⓘ à la règle des
-          // 44 px du cabinet (`.cab-lisible`), qui l'étirait en pilule ; `rounded-full!`
-          // tient le cercle contre l'arrondi de 8 px des boutons du cabinet.
-          "relative ms-2 inline-flex h-[22px] min-h-0 w-[22px] shrink-0 items-center justify-center rounded-full! border border-line-strong align-middle text-[12px] font-semibold leading-none text-muted-foreground before:absolute before:-inset-[11px] before:content-[''] hover:text-foreground",
+          // Un cercle de 22 px : au doigt, la marge invisible de `styles.css` lui donne
+          // ses 44 px. `min-h-0` soustrait le ⓘ à la règle des 44 px du cabinet
+          // (`.cab-lisible`), qui l'étirait en pilule ; `rounded-full!` tient le
+          // cercle contre l'arrondi de 8 px des boutons du cabinet.
+          "ms-2 inline-flex h-[22px] min-h-0 w-[22px] shrink-0 items-center justify-center rounded-full! border border-line-strong align-middle text-[12px] font-semibold leading-none text-muted-foreground hover:text-foreground",
           className,
         )}
       >
@@ -67,7 +67,7 @@ export function Aide({
       {ouverte && typeof document !== "undefined"
         ? createPortal(
             <div
-              className="fixed inset-0 z-[60] flex flex-col justify-end bg-foreground/40"
+              className="fixed inset-0 z-[60] flex flex-col justify-end bg-voile"
               onClick={(e) => {
                 if (e.target === e.currentTarget) setOuverte(false);
               }}
@@ -86,7 +86,9 @@ export function Aide({
                   {paragraphes.map((p, i) => (
                     <div key={i}>
                       {p.titre ? <p className="text-[14px] font-semibold">{p.titre}</p> : null}
-                      <p className="text-[14px] leading-[1.5] text-muted-foreground">{p.texte}</p>
+                      <div className="text-[14px] leading-[1.5] text-muted-foreground">
+                        {p.texte}
+                      </div>
                     </div>
                   ))}
                 </div>

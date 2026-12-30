@@ -98,6 +98,7 @@ const echeance = (id: string, tenantId: string, status: string): Echeance => ({
   label: "TVA mensuelle",
   period: "2026-11",
   dueDate: "2026-12-28",
+  enRetardApres: "2026-12-28",
   status,
   faitLe: null,
   regle: null,
@@ -474,6 +475,68 @@ describe("déposer un document", () => {
       idempotencyKey: expect.any(String),
       echeanceId: null,
       aSaisir: true,
+    });
+  });
+
+  describe("reprendre après un envoi coupé", () => {
+    const cles = () =>
+      collab.deposerDocument.mock.calls.map(
+        (appel) => (appel as unknown as [{ idempotencyKey: string }])[0].idempotencyKey,
+      );
+    /** Un premier dépôt dont le fichier ne part pas, un choix changé (ou non), un second essai. */
+    const reprendre = async (
+      props: Parameters<typeof fenetre>[0],
+      changer: (dialogue: HTMLElement) => void,
+    ) => {
+      const { dialogue, onDepose } = fenetre(props);
+      fireEvent.change(within(dialogue).getByLabelText(/^(Fichier|Déclaration et accusé)$/), {
+        target: { files: [new File(["%PDF-1.7"], "d.pdf", { type: "application/pdf" })] },
+      });
+      const envoyer = () =>
+        fireEvent.click(
+          within(dialogue).getByRole("button", { name: /^(Déposer|Déclaration déposée)$/ }),
+        );
+      capture.deposerOctets.mockRejectedValueOnce(new Error("coupure"));
+      envoyer();
+      await waitFor(() => expect(within(dialogue).getByRole("alert")).toBeTruthy());
+      changer(dialogue);
+      envoyer();
+      await waitFor(() => expect(onDepose).toHaveBeenCalled());
+      expect(cles()).toHaveLength(2);
+    };
+    const choisir = (dialogue: HTMLElement, rang: number, value: string) =>
+      fireEvent.change(within(dialogue).getAllByRole("combobox")[rang]!, { target: { value } });
+    const DEUX = [
+      echeance("e-1", "k", "a_venir"),
+      echeance("e-3", "k", "a_venir"),
+      echeance("e-2", "m", "a_venir"),
+    ];
+
+    it("sans rien changer, c'est le même dépôt", async () => {
+      await reprendre({}, () => undefined);
+      expect(cles()[1]).toBe(cles()[0]);
+    });
+
+    it.each([
+      ["le type", { echeances: DEUX }, (d: HTMLElement) => choisir(d, 2, "declaration_cnss")],
+      ["l'échéance", { echeances: DEUX }, (d: HTMLElement) => choisir(d, 1, "e-3")],
+      ["le client", { echeances: DEUX }, (d: HTMLElement) => choisir(d, 0, "m")],
+      [
+        "ce que le PDF couvre",
+        {
+          echeances: ["un", "deux"].map((id) => ({
+            ...echeance(id, "k", "a_venir"),
+            documentType: "declaration_impot",
+            grille: "declaration_mensuelle",
+            nomCourt: id,
+          })),
+          echeanceId: "un",
+        },
+        (d: HTMLElement) => fireEvent.click(within(d).getByRole("button", { name: "deux" })),
+      ],
+    ])("changer %s ouvre un autre dépôt, jamais celui de l'ancien choix", async (_n, props, g) => {
+      await reprendre(props, g);
+      expect(cles()[1]).not.toBe(cles()[0]);
     });
   });
 });

@@ -7,8 +7,12 @@ export const enJugement: MessagesDuJugement = {
     "The amount in words contradicts the total in figures: {detail}. To be checked.",
   "jugement.constat.lignes":
     "The lines read do not add up to the total before tax: {detail}. To be checked.",
+  "jugement.constat.lignes_non_lues":
+    "No item line was read, for a total before tax of {detail}. To be checked.",
   "jugement.constat.non_repris":
     "Amount printed below the total, not carried into the entry: {detail}. To be checked.",
+  "jugement.constat.non_controle":
+    "The automatic check could not run: compare each value with the document.",
   "jugement.m.base_du_pied":
     "the line's base “{ligne}” cannot be read, the one at the foot of the invoice is used",
   "jugement.m.ht_absent": "an amount before tax is missing: the invoice cannot be checked",
@@ -194,22 +198,26 @@ export const enJugement: MessagesDuJugement = {
   "jugement.c.change_a_saisir": "{devise}/{vers} rate of {date} to be entered",
   "jugement.c.change_ok": "exchange rate {date} {source}",
   "jugement.c.tva_exclue":
-    "VAT possibly not deductible ({bases}): {articles}. The proposed entry deducts it; the accountant decides according to the vehicle and its use.",
+    "VAT possibly not deductible ({bases}): {articles}. The proposed entry keeps it in the cost; the accountant says what the vehicle is used for.",
   "jugement.c.immo_susceptible": "Item that may be a fixed asset: {articles}.",
+  "jugement.c.immo_lot":
+    "Batch of identical items: each is {seuil} or less, the total is above it: {articles}.",
   "jugement.c.immo_illisible":
     "Unreadable description (text lost): one item whose nature cannot be checked.",
   "jugement.c.immo_illisibles":
     "Unreadable description (text lost): {n} items whose nature cannot be checked.",
   "jugement.c.immo_a_trancher":
-    "The proposed entry posts it to the account set in the parameters (an expense): fixed asset or expense, the accountant decides.",
+    "Its nature is not guessed: kept for the business, resold, or a service. Specify it in “Nature of the purchase”; no account is suggested before that.",
   "jugement.c.immo_actif_ht":
-    "Low-value item (at most {seuil} before tax): {articles}. The accountant's setting records it as an asset and depreciates it 100% in the year of use; the proposed entry posts it to the account set in the parameters.",
+    "Low-value item (at most {seuil} before tax): {articles}. It is recorded as an asset and depreciated 100% in the year of use.",
   "jugement.c.immo_charge_ht":
     "Low-value item (at most {seuil} before tax): {articles}. The accountant's setting records it as an expense.",
   "jugement.c.immo_actif_ttc":
-    "Low-value item (at most {seuil} tax included): {articles}. The accountant's setting records it as an asset and depreciates it 100% in the year of use; the proposed entry posts it to the account set in the parameters.",
+    "Low-value item (at most {seuil} tax included): {articles}. It is recorded as an asset and depreciated 100% in the year of use.",
   "jugement.c.immo_charge_ttc":
     "Low-value item (at most {seuil} tax included): {articles}. The accountant's setting records it as an expense.",
+  "jugement.c.immo_charge_condition":
+    "The tax authority accepts full deduction provided the item is recorded as an asset.",
   "jugement.v.comptabilisable": "to be recorded",
   "jugement.v.reserve": "to be recorded with a reservation",
   "jugement.v.rapprocher": "to be compared",
@@ -219,7 +227,7 @@ export const enJugement: MessagesDuJugement = {
   "jugement.champ.lignes": "VAT lines",
   "jugement.champ.totaux": "totals",
   "jugement.r.non_lue": "This document has not been read yet.",
-  "jugement.r.hors_pack": "no rule set is in force on {date}, the document date must be checked",
+  "jugement.r.hors_pack": "no tax rules are in force on {date}, the document date must be checked",
   "jugement.r.verdict": "the document is “{verdict}”",
   "jugement.r.devise_a_confirmer": "the document currency must be confirmed",
   "jugement.r.devise_non_decidee": "the document currency is not settled",
@@ -238,7 +246,7 @@ export const enJugement: MessagesDuJugement = {
   "jugement.r.comptes_tva":
     "Two accounting teams designate different VAT accounts for this file: settle it at file level.",
   "jugement.r.avoir_en_devise":
-    "a credit note in a foreign currency must be entered by hand, its conversion is not applied yet",
+    "a credit note in a foreign currency takes the rate of its invoice: link the invoice, in the same currency",
   "jugement.r.avoir_sans_facture": "original invoice to be linked or recorded",
   "jugement.r.avoir_incomplet": "the reading of the credit note is incomplete",
   "jugement.r.avoir_excede_la_facture":
@@ -264,10 +272,11 @@ export const enJugement: MessagesDuJugement = {
   "jugement.pivot.LOW_CONFIDENCE":
     "reading confidence {confidence}, below the threshold {threshold}",
   "jugement.pivot.MISSING_ACCOUNT_MAPPING":
-    "no account in the rule set for the duty “{charge_code}”",
+    "no account in the rules in force for the duty “{charge_code}”",
   "jugement.pivot.ROUNDING_WITHIN_TOLERANCE": "rounding difference {gap}",
   "jugement.pivot.CURRENCY_UNSUPPORTED": "currency not supported",
   "jugement.pivot.RESIDUAL_UNEXPLAINED":
     "unexplained remainder {residual} between the printed total and before tax + VAT",
-  "jugement.pivot.RESIDUAL_MATCHED_PACK_CHARGE": "remainder equal to a duty of the rule set",
+  "jugement.pivot.RESIDUAL_MATCHED_PACK_CHARGE":
+    "remainder equal to a duty set by the rules in force",
 };

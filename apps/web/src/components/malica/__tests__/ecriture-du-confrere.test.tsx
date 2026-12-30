@@ -68,6 +68,7 @@ describe("l'écriture de la comptabilité précédente", () => {
     expect(boutons.map((b) => b.textContent)).toEqual(["cab.confrere.contrePasser"]);
     expect(screen.queryByText(/modifier|retourner/i)).toBeNull();
     fireEvent.click(boutons[0]!);
+    fireEvent.click(screen.getByRole("button", { name: "cab.confrere.confirmer.valider" }));
     await waitFor(() => expect(contrePasser).toHaveBeenCalledWith("e1"));
   });
 });

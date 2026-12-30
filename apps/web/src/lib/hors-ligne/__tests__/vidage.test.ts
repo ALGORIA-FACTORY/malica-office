@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { ErreurApi, ErreurReseau } from "@/lib/transport/erreurs";
+import { ErreurApi, ErreurReseau, REFUS_A_RECOMMENCER } from "@/lib/transport/erreurs";
 
 import { depotMemoire } from "../depot";
 import {
@@ -88,7 +88,7 @@ describe("un dépôt en ligne", () => {
   it("range d'abord, puis enregistre, dépose, demande la lecture, et purge", async () => {
     const depot = depotMemoire();
     const r = ports();
-    const v = creerVidage({ depot, ports: r.ports, enLigne: () => true });
+    const v = creerVidage({ compte: () => "compte-1", depot, ports: r.ports, enLigne: () => true });
     const cle = await v.deposer({ ...ENTREE, cle: "k1" }, octets());
     const arrivee = await v.attendre(cle, 1000);
     expect(arrivee).toMatchObject({ pieceId: "piece-k1" });
@@ -104,7 +104,7 @@ describe("un dépôt en ligne", () => {
     const r = ports({
       deposerOctets: () => new ErreurApi("le contenu de cette pièce est scellé", 409),
     });
-    const v = creerVidage({ depot, ports: r.ports, enLigne: () => true });
+    const v = creerVidage({ compte: () => "compte-1", depot, ports: r.ports, enLigne: () => true });
     const cle = await v.deposer(
       { ...ENTREE, cle: "scelle", documentKind: "recu_de_paiement" },
       octets(),
@@ -120,7 +120,7 @@ describe("un dépôt en ligne", () => {
     // n'en veut plus. Ce n'est ni un dépôt arrivé à relire, ni un échec à montrer.
     const depot = depotMemoire();
     const r = ports({ deposerOctets: () => new ErreurApi("refus.piece.remplacee", 410) });
-    const v = creerVidage({ depot, ports: r.ports, enLigne: () => true });
+    const v = creerVidage({ compte: () => "compte-1", depot, ports: r.ports, enLigne: () => true });
     await v.deposer({ ...ENTREE, cle: "tard" }, octets());
     await v.vider();
     expect(r.appels).toEqual(["enregistrer:tard", "deposer:piece-tard"]);
@@ -140,7 +140,7 @@ describe("un dépôt en ligne", () => {
         return r.ports.enregistrer(e);
       },
     };
-    const v = creerVidage({ depot, ports: reprise, enLigne: () => true });
+    const v = creerVidage({ compte: () => "compte-1", depot, ports: reprise, enLigne: () => true });
     const cle = await v.deposer({ ...ENTREE, cle: "reprise", remplace: "A" }, octets());
     await v.vider();
     expect((await depot.lister())[0]).toMatchObject({
@@ -169,7 +169,7 @@ describe("un dépôt en ligne", () => {
   it("attendre le dépôt ne conclut pas sur une pièce enregistrée mais encore vide", async () => {
     const depot = depotMemoire();
     const r = ports({ deposerOctets: () => new ErreurReseau("injoignable") });
-    const v = creerVidage({ depot, ports: r.ports, enLigne: () => true });
+    const v = creerVidage({ compte: () => "compte-1", depot, ports: r.ports, enLigne: () => true });
     const cle = await v.deposer({ ...ENTREE, cle: "vide" }, octets());
     const arrivee = await v.attendre(cle, 300, "deposee");
     expect(arrivee?.pieceId).toBe("piece-vide");
@@ -188,7 +188,7 @@ describe("un dépôt en ligne", () => {
         return r.ports.enregistrer(e);
       },
     };
-    const v = creerVidage({ depot, ports: lent, enLigne: () => true });
+    const v = creerVidage({ compte: () => "compte-1", depot, ports: lent, enLigne: () => true });
     const cle = await v.deposer({ ...ENTREE, cle: "lent" }, octets());
     await v.abandonner(cle);
     liberer();
@@ -201,6 +201,7 @@ describe("un dépôt en ligne", () => {
     const r = ports();
     let t = 0;
     const v = creerVidage({
+      compte: () => "compte-1",
       depot,
       ports: r.ports,
       enLigne: () => true,
@@ -227,7 +228,7 @@ describe("un dépôt en ligne", () => {
      */
     const depot = depotMemoire();
     const r = ports();
-    const v = creerVidage({ depot, ports: r.ports, enLigne: () => true });
+    const v = creerVidage({ compte: () => "compte-1", depot, ports: r.ports, enLigne: () => true });
 
     const cle = await v.deposer(
       { ...ENTREE, cle: "recu", documentKind: "recu_de_paiement" },
@@ -260,7 +261,7 @@ describe("un dépôt en ligne", () => {
      */
     const depot = depotMemoire();
     const r = ports();
-    const v = creerVidage({ depot, ports: r.ports, enLigne: () => true });
+    const v = creerVidage({ compte: () => "compte-1", depot, ports: r.ports, enLigne: () => true });
 
     const cle = await v.deposer({ ...ENTREE, cle: "privee", vis: "personnel" }, octets());
     await v.attendre(cle, 1000);
@@ -278,6 +279,7 @@ describe("une pièce arrivée", () => {
     const r = ports();
     let arrivees = 0;
     const v = creerVidage({
+      compte: () => "compte-1",
       depot,
       ports: r.ports,
       enLigne: () => true,
@@ -298,7 +300,12 @@ describe("hors ligne, puis de retour", () => {
     const depot = depotMemoire();
     let enLigne = false;
     const r = ports();
-    const v = creerVidage({ depot, ports: r.ports, enLigne: () => enLigne });
+    const v = creerVidage({
+      compte: () => "compte-1",
+      depot,
+      ports: r.ports,
+      enLigne: () => enLigne,
+    });
     await v.deposer({ ...ENTREE, cle: "k1" }, octets());
     await v.deposer({ ...ENTREE, cle: "k2" }, octets());
     expect(await v.attendre("k1", 20)).toMatchObject({ etat: "a_envoyer", pieceId: null });
@@ -324,7 +331,12 @@ describe("tuée entre deux pas", () => {
     // Première vie : les octets tombent en panne réseau après l'enregistrement.
     let panne = true;
     const r1 = ports({ deposerOctets: () => (panne ? new ErreurReseau("hors_ligne") : null) });
-    const v1 = creerVidage({ depot, ports: r1.ports, enLigne: () => true });
+    const v1 = creerVidage({
+      compte: () => "compte-1",
+      depot,
+      ports: r1.ports,
+      enLigne: () => true,
+    });
     await v1.deposer({ ...ENTREE, cle: "k1" }, octets());
     await v1.vider();
     expect(r1.appels).toEqual(["enregistrer:k1", "deposer:piece-k1"]);
@@ -335,6 +347,7 @@ describe("tuée entre deux pas", () => {
     panne = false;
     const r2 = ports();
     const v2 = creerVidage({
+      compte: () => "compte-1",
       depot,
       ports: r2.ports,
       enLigne: () => true,
@@ -351,7 +364,7 @@ describe("les échecs pendant une passe", () => {
   it("un réseau absent arrête la passe : les suivants attendent", async () => {
     const depot = depotMemoire();
     const r = ports({ enregistrer: () => new ErreurReseau("injoignable") });
-    const v = creerVidage({ depot, ports: r.ports, enLigne: () => true });
+    const v = creerVidage({ compte: () => "compte-1", depot, ports: r.ports, enLigne: () => true });
     await v.deposer({ ...ENTREE, cle: "k1" }, octets());
     await v.deposer({ ...ENTREE, cle: "k2" }, octets());
     await v.vider();
@@ -374,7 +387,7 @@ describe("les échecs pendant une passe", () => {
         return null;
       },
     });
-    const v = creerVidage({ depot, ports: r.ports, enLigne: () => true });
+    const v = creerVidage({ compte: () => "compte-1", depot, ports: r.ports, enLigne: () => true });
     await v.deposer({ ...ENTREE, cle: "k1" }, octets());
     await v.deposer({ ...ENTREE, cle: "k2" }, octets());
     await v.vider();
@@ -404,7 +417,7 @@ describe("les échecs pendant une passe", () => {
     const r = ports({
       deposerOctets: () => new ErreurApi("refus.piece.trop_volumineuse?limite=40", 413),
     });
-    const v = creerVidage({ depot, ports: r.ports, enLigne: () => true });
+    const v = creerVidage({ compte: () => "compte-1", depot, ports: r.ports, enLigne: () => true });
     await v.deposer({ ...ENTREE, cle: "lourde" }, octets());
     await v.vider();
     expect(await depot.lister()).toMatchObject([
@@ -420,7 +433,7 @@ describe("les échecs pendant une passe", () => {
     const r = ports({
       deposerOctets: () => new ErreurApi("refus.piece.trop_volumineuse?limite=40", 413),
     });
-    const v = creerVidage({ depot, ports: r.ports, enLigne: () => true });
+    const v = creerVidage({ compte: () => "compte-1", depot, ports: r.ports, enLigne: () => true });
     await v.deposer({ ...ENTREE, cle: "dite" }, octets());
     await v.vider();
     expect(await v.abandonner("dite")).toBe("piece-dite");
@@ -440,6 +453,7 @@ describe("les échecs pendant une passe", () => {
     });
     const attentes: number[] = [];
     const v = creerVidage({
+      compte: () => "compte-1",
       depot,
       ports: r.ports,
       enLigne: () => true,
@@ -461,6 +475,7 @@ describe("les échecs pendant une passe", () => {
       effacerLaPieceVide: () => new ErreurReseau("injoignable"),
     });
     const v = creerVidage({
+      compte: () => "compte-1",
       depot,
       ports: r.ports,
       enLigne: () => true,
@@ -494,6 +509,7 @@ describe("les échecs pendant une passe", () => {
       });
       const pendant: unknown[] = [];
       const v = creerVidage({
+        compte: () => "compte-1",
         depot,
         ports: r.ports,
         enLigne: () => true,
@@ -523,6 +539,7 @@ describe("les échecs pendant une passe", () => {
         effacerLaPieceVide: () => new ErreurReseau("injoignable"),
       });
       const v = creerVidage({
+        compte: () => "compte-1",
         depot,
         ports: r.ports,
         enLigne: () => true,
@@ -554,6 +571,7 @@ describe("les échecs pendant une passe", () => {
         effacerLaPieceVide: () => (panne ? new ErreurReseau("injoignable") : null),
       });
       const v = creerVidage({
+        compte: () => "compte-1",
         depot,
         ports: r.ports,
         enLigne: () => enLigne,
@@ -590,6 +608,7 @@ describe("les échecs pendant une passe", () => {
         effacerLaPieceVide: () => new ErreurApi("passerelle", 502),
       });
       const v = creerVidage({
+        compte: () => "compte-1",
         depot,
         ports: r.ports,
         enLigne: () => true,
@@ -618,6 +637,7 @@ describe("les échecs pendant une passe", () => {
         effacerLaPieceVide: () => (panne ? new ErreurReseau("injoignable") : null),
       });
       const v = creerVidage({
+        compte: () => "compte-1",
         depot,
         ports: r.ports,
         enLigne: () => true,
@@ -638,6 +658,7 @@ describe("les échecs pendant une passe", () => {
         effacerLaPieceVide: () => new ErreurReseau("injoignable"),
       });
       const v = creerVidage({
+        compte: () => "compte-1",
         depot,
         ports: r.ports,
         enLigne: () => true,
@@ -659,6 +680,7 @@ describe("les échecs pendant une passe", () => {
       const depot = depotMemoire();
       const r = ports({ deposerOctets: LOURDE, effacerLaPieceVide: () => reponse() });
       const v = creerVidage({
+        compte: () => "compte-1",
         depot,
         ports: r.ports,
         enLigne: () => true,
@@ -682,6 +704,7 @@ describe("les échecs pendant une passe", () => {
       effacerLaPieceVide: () => new ErreurApi("refus.suppression.interdite", 403),
     });
     const v = creerVidage({
+      compte: () => "compte-1",
       depot,
       ports: r.ports,
       enLigne: () => true,
@@ -698,6 +721,7 @@ describe("les échecs pendant une passe", () => {
     const depot = depotMemoire();
     const r = ports({ demanderLaLecture: () => new ErreurApi("refus.lecture.quota", 403) });
     const v = creerVidage({
+      compte: () => "compte-1",
       depot,
       ports: r.ports,
       enLigne: () => true,
@@ -712,7 +736,7 @@ describe("les échecs pendant une passe", () => {
   it("abandonner un refus de la lecture n'efface pas la pièce : ses octets sont partis", async () => {
     const depot = depotMemoire();
     const r = ports({ demanderLaLecture: () => new ErreurApi("refus.lecture.quota", 403) });
-    const v = creerVidage({ depot, ports: r.ports, enLigne: () => true });
+    const v = creerVidage({ compte: () => "compte-1", depot, ports: r.ports, enLigne: () => true });
     await v.deposer({ ...ENTREE, cle: "lue" }, octets());
     await v.vider();
     expect(await depot.lister()).toMatchObject([{ cle: "lue", etat: "echec_definitif" }]);
@@ -724,7 +748,12 @@ describe("les échecs pendant une passe", () => {
   it("un élément rangé avant que la file retienne ses octets ne s'efface pas à l'abandon", async () => {
     const depot = depotMemoire();
     const r = ports();
-    const v = creerVidage({ depot, ports: r.ports, enLigne: () => false });
+    const v = creerVidage({
+      compte: () => "compte-1",
+      depot,
+      ports: r.ports,
+      enLigne: () => false,
+    });
     const ancien = {
       ...nouvelElement({ ...ENTREE, cle: "ancien", taille: 10 }, Date.UTC(2026, 10, 1)),
       etat: "echec_definitif" as const,
@@ -741,7 +770,7 @@ describe("les échecs pendant une passe", () => {
   it("abandonner un refus à l'enregistrement n'efface rien : aucune pièce n'est née", async () => {
     const depot = depotMemoire();
     const r = ports({ enregistrer: () => new ErreurApi("refus.societe.archivee", 403) });
-    const v = creerVidage({ depot, ports: r.ports, enLigne: () => true });
+    const v = creerVidage({ compte: () => "compte-1", depot, ports: r.ports, enLigne: () => true });
     await v.deposer({ ...ENTREE, cle: "archivee" }, octets());
     await v.vider();
     await v.abandonner("archivee");
@@ -760,7 +789,7 @@ describe("les échecs pendant une passe", () => {
         return r.ports.enregistrer(e);
       },
     };
-    const v = creerVidage({ depot, ports: lent, enLigne: () => true });
+    const v = creerVidage({ compte: () => "compte-1", depot, ports: lent, enLigne: () => true });
     await v.deposer({ ...ENTREE, cle: "en-vol" }, octets());
     await v.abandonner("en-vol");
     liberer();
@@ -773,10 +802,111 @@ describe("les échecs pendant une passe", () => {
   it("un 401 arrête la passe sans compter une tentative : la session est à refaire", async () => {
     const depot = depotMemoire();
     const r = ports({ enregistrer: () => new ErreurApi("authentification requise", 401) });
-    const v = creerVidage({ depot, ports: r.ports, enLigne: () => true });
+    const v = creerVidage({ compte: () => "compte-1", depot, ports: r.ports, enLigne: () => true });
     await v.deposer({ ...ENTREE, cle: "k1" }, octets());
     await v.vider();
     expect((await depot.lister())[0]).toMatchObject({ etat: "a_envoyer", tentatives: 0 });
+  });
+});
+
+describe("une réponse passagère n'est pas un refus", () => {
+  const T0 = Date.parse("2026-09-05T20:00:00Z");
+  const essaiDans = (iso: string | null) => (Date.parse(iso!) - T0) / 1000;
+
+  it.each([
+    ["408", new ErreurApi("trop long", 408)],
+    ["425", new ErreurApi("trop tôt", 425)],
+    ["429", new ErreurApi("trop de demandes", 429)],
+    ["deux gestes simultanés en base", new ErreurApi(REFUS_A_RECOMMENCER, 400)],
+  ])("%s : la pièce attend, et repart seule", async (_nom, panne) => {
+    const depot = depotMemoire();
+    let heure = T0;
+    let enPanne = true;
+    const r = ports({ enregistrer: () => (enPanne ? panne : null) });
+    const v = creerVidage({
+      depot,
+      compte: () => "compte-1",
+      ports: r.ports,
+      enLigne: () => true,
+      maintenant: () => heure,
+    });
+    await v.deposer({ ...ENTREE, cle: "k" }, octets());
+    await v.vider();
+    expect(await depot.lister()).toMatchObject([{ etat: "a_envoyer", tentatives: 1 }]);
+    enPanne = false;
+    heure += 1000;
+    await v.vider();
+    expect(await depot.lister()).toEqual([]);
+  });
+
+  it("le délai demandé par le serveur est tenu, et la passe s'arrête", async () => {
+    const depot = depotMemoire();
+    const r = ports({ enregistrer: () => new ErreurApi("trop de demandes", 429, null, 60) });
+    const v = creerVidage({
+      depot,
+      compte: () => "compte-1",
+      ports: r.ports,
+      enLigne: () => false,
+      maintenant: () => T0,
+    });
+    for (const cle of ["k1", "k2", "k3"]) await v.deposer({ ...ENTREE, cle }, octets());
+    const enLigne = creerVidage({
+      depot,
+      compte: () => "compte-1",
+      ports: r.ports,
+      enLigne: () => true,
+      maintenant: () => T0,
+    });
+    await enLigne.vider();
+    expect(r.appels).toHaveLength(1);
+    const [premier, ...autres] = (await depot.lister()).sort((a, b) => a.cle.localeCompare(b.cle));
+    expect(essaiDans(premier!.prochainEssaiLe)).toBe(60);
+    expect(autres.map((e) => e.etat)).toEqual(["a_envoyer", "a_envoyer"]);
+  });
+
+  it("un délai démesuré se borne à une heure", async () => {
+    const depot = depotMemoire();
+    const r = ports({ enregistrer: () => new ErreurApi("plus tard", 429, null, 1e30) });
+    const v = creerVidage({
+      depot,
+      compte: () => "compte-1",
+      ports: r.ports,
+      enLigne: () => true,
+      maintenant: () => T0,
+    });
+    await v.deposer({ ...ENTREE, cle: "k" }, octets());
+    await v.vider();
+    expect(essaiDans((await depot.lister())[0]!.prochainEssaiLe)).toBe(3600);
+  });
+
+  it("à l'effacement d'un abandon, l'élément reste et l'heure demandée est tenue", async () => {
+    const depot = depotMemoire();
+    const r = ports({
+      deposerOctets: () => new ErreurApi("trop lourde", 413),
+      effacerLaPieceVide: () => new ErreurApi("trop de demandes", 429, null, 60),
+    });
+    const attentes: number[] = [];
+    const v = creerVidage({
+      depot,
+      compte: () => "compte-1",
+      ports: r.ports,
+      enLigne: () => true,
+      maintenant: () => T0,
+      patienter: async (ms) => void attentes.push(ms),
+    });
+    await v.deposer({ ...ENTREE, cle: "k" }, octets());
+    await v.vider();
+    // Le geste ne retient pas la personne une minute : la file reprendra.
+    await expect(v.abandonner("k")).rejects.toBeInstanceOf(EffacementReporte);
+    expect(attentes).toEqual([]);
+    const [reste] = await depot.lister();
+    expect(estAbandonne(reste!)).toBe(true);
+    expect(essaiDans(reste!.prochainEssaiLe)).toBe(60);
+
+    // Et la reprise, encore refusée pour un temps, ne retire pas l'élément.
+    await depot.ecrire({ ...reste!, prochainEssaiLe: null });
+    await v.vider();
+    expect(essaiDans((await depot.lister())[0]!.prochainEssaiLe)).toBe(60);
   });
 });
 
@@ -784,7 +914,7 @@ describe("le vol unique et le plafond", () => {
   it("dix appels concurrents ne font qu'une passe", async () => {
     const depot = depotMemoire();
     const r = ports();
-    const v = creerVidage({ depot, ports: r.ports, enLigne: () => true });
+    const v = creerVidage({ compte: () => "compte-1", depot, ports: r.ports, enLigne: () => true });
     await v.deposer({ ...ENTREE, cle: "k1" }, octets());
     await Promise.all(Array.from({ length: 10 }, () => v.vider()));
     expect(r.appels).toEqual(["enregistrer:k1", "deposer:piece-k1", "lire:piece-k1"]);
@@ -793,7 +923,12 @@ describe("le vol unique et le plafond", () => {
   it("au-delà du plafond, la file le dit au lieu de jeter", async () => {
     const depot = depotMemoire();
     const r = ports();
-    const v = creerVidage({ depot, ports: r.ports, enLigne: () => false });
+    const v = creerVidage({
+      compte: () => "compte-1",
+      depot,
+      ports: r.ports,
+      enLigne: () => false,
+    });
     for (let i = 0; i < PLAFOND_ELEMENTS; i += 1) {
       await v.deposer({ ...ENTREE, cle: `k${i}` }, octets(1));
     }
@@ -836,6 +971,7 @@ describe("la trace suit la pièce, de la capture à la synchronisation", () => {
     const retenues: string[] = [];
     let horloge = Date.parse("2026-11-03T08:00:00Z");
     const v = creerVidage({
+      compte: () => "compte-1",
       depot,
       ports,
       enLigne: () => enLigne,
@@ -894,6 +1030,7 @@ describe("la trace suit la pièce, de la capture à la synchronisation", () => {
     const r = ports({ enregistrer: () => new ErreurApi("refus.piece.remplacee", 400) });
     const etapes: EtapeDeLAppareil[] = [];
     const v = creerVidage({
+      compte: () => "compte-1",
       depot,
       ports: r.ports,
       enLigne: () => true,
@@ -906,5 +1043,35 @@ describe("la trace suit la pièce, de la capture à la synchronisation", () => {
       issue: "refus",
       trace: TRACE,
     });
+  });
+});
+
+describe("ce que l'appareil a envoyé, l'application fermée", () => {
+  it("se retire de la file, sans rien renvoyer, et l'arrivée se dit", async () => {
+    const depot = depotMemoire();
+    const r = ports();
+    const arrivees: string[] = [];
+    await depot.ecrire(
+      {
+        ...nouvelElement({ ...ENTREE, cle: "k", taille: 3 }, 0),
+        etat: "lecture_demandee",
+        pieceId: "p1",
+      },
+      octets(3),
+    );
+    const v = creerVidage({
+      depot,
+      ports: r.ports,
+      compte: () => null,
+      enLigne: () => false,
+      surPieceArrivee: () => arrivees.push("arrivee"),
+    });
+    const vus: (string | null)[] = [];
+    v.surChangement((liste) => vus.push(...liste.map((e) => e.pieceId)));
+    await v.vider();
+    expect(r.appels).toEqual([]);
+    expect(await depot.lister()).toEqual([]);
+    expect(arrivees).toEqual(["arrivee"]);
+    expect(vus).toContain("p1");
   });
 });

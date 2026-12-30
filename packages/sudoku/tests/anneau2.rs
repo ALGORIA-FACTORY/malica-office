@@ -13,7 +13,7 @@
 
 mod commun;
 
-use commun::jeux::{self, jeton, jeu, la_piece, par_variante_avec};
+use commun::jeux::{self, jeton, jeu, la_piece, par_variante_avec, par_variante_selon};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -650,9 +650,8 @@ fn anneau2_mutations_du_dossier() {
     assert!(fautes.is_empty(), "{fautes:#?}");
 }
 
-/// La forme de la sortie, sur une pièce synthétique : un achat à un tiers connu.
-#[test]
-fn anneau2_forme_de_la_sortie() {
+/// Une facture synthétique : l'émetteur en tête, le client dans son bloc, une page.
+fn page_synthetique() -> Vec<Value> {
     let j = |o: u32, t: &str, x: f64, y: f64, w: f64| json!({"page": 1, "ordinal": o, "texte": t, "x0": x, "y0": y, "x1": x + w, "y1": y + 0.01, "montants": [], "date": null});
     let mut jetons = vec![
         j(0, "INFOTECH", 0.10, 0.05, 0.10),
@@ -681,6 +680,13 @@ fn anneau2_forme_de_la_sortie() {
     ];
     jetons[11]["date"] = json!("2026-01-12");
     jetons[14]["date"] = json!("2026-02-11");
+    jetons
+}
+
+/// La forme de la sortie, sur une pièce synthétique : un achat à un tiers connu.
+#[test]
+fn anneau2_forme_de_la_sortie() {
+    let jetons = page_synthetique();
     let connus_ = json!({
         "dossier": {"matricule": "1876543W/A/M/000", "raison_sociale": "ALGORIA FACTORY"},
         "tiers": [{"code": "401002", "matricule": "1245789K/A/M/000", "raison_sociale": "Infotech Solutions"}],
@@ -714,11 +720,20 @@ fn anneau2_forme_de_la_sortie() {
     assert_eq!(o["champs"]["raison_sociale_emetteur"]["statut"], "prouve");
     println!("{}", serde_json::to_string(&json!({"parties": pa, "preuves": {PREUVE_PARTIES: o["preuves"][PREUVE_PARTIES], PREUVE_ORDRE: o["preuves"][PREUVE_ORDRE]}})).unwrap());
 
-    // Tiers inconnu : le nom est la rangée au-dessus du matricule qui porte une forme, `conforme`.
+    // Tiers inconnu : le nom est la rangée au-dessus du matricule qui porte une forme, `conforme`
+    // sur la couche de texte exacte.
     let mut inconnu = connus_.clone();
     inconnu["tiers"] = json!([]);
-    let o =
-        la_piece(&par_variante_avec(&jetons, &grille(true, true), &pack(false), Some(&inconnu)).0);
+    let o = la_piece(
+        &par_variante_selon(
+            &jetons,
+            &grille(true, true),
+            &pack(false),
+            Some(&inconnu),
+            true,
+        )
+        .0,
+    );
     assert_eq!(o["parties"]["tiers"], Value::Null);
     assert_eq!(
         o["parties"]["emetteur"]["nom"]["valeur"],
@@ -730,7 +745,12 @@ fn anneau2_forme_de_la_sortie() {
     // la contrepartie en pied de page : indices contraires, signalé.
     let mut deux = jetons.clone();
     deux[5]["texte"] = json!("1876543W/A/M/000");
-    deux.push(j(23, "1245789K/A/M/000", 0.40, 0.90, 0.12));
+    let mut pied = deux[22].clone();
+    pied["ordinal"] = json!(23);
+    pied["texte"] = json!("1245789K/A/M/000");
+    (pied["x0"], pied["x1"], pied["y0"], pied["y1"]) =
+        (json!(0.40), json!(0.52), json!(0.90), json!(0.91));
+    deux.push(pied);
     let o =
         la_piece(&par_variante_avec(&deux, &grille(true, true), &pack(false), Some(&connus_)).0);
     assert_eq!(o["parties"]["statut"], "signale", "{}", o["parties"]);
@@ -740,6 +760,82 @@ fn anneau2_forme_de_la_sortie() {
         o["champs"]["matricule_fiscal_emetteur"]["statut"],
         "signale"
     );
+}
+
+/// Le nom d'une partie inconnue du dossier : rien ne le calcule. Lu par un OCR, il n'est affirmé
+/// que lu avec assurance dans un bloc dont le matricule est corroboré ; sinon il se rend, à
+/// vérifier. La même règle pour l'émetteur d'un achat et pour le client d'une vente.
+#[test]
+fn le_nom_d_une_partie_inconnue_ne_s_affirme_que_corrobore() {
+    let infotech = ("1245789K/A/M/000", "Infotech Solutions");
+    let algoria = ("1876543W/A/M/000", "ALGORIA FACTORY");
+    // (la partie jugée, le dossier, l'autre, le jeton de son matricule, un mot de son nom, son nom lu)
+    for (partie, dossier, autre, matricule, mot, nom) in [
+        (
+            "emetteur",
+            algoria,
+            infotech,
+            5,
+            0,
+            "INFOTECH SOLUTIONS SARL",
+        ),
+        ("client", infotech, algoria, 22, 17, "ALGORIA FACTORY SUARL"),
+    ] {
+        let connus = json!({
+            "dossier": {"matricule": dossier.0, "raison_sociale": dossier.1},
+            "tiers": [], "formes_juridiques": FORMES
+        });
+        let mut p = pack(false);
+        p["confiance_du_caractere"] = json!(0.8);
+        let lire = |jetons: &[Value], connus: &Value, exact: bool| -> (Value, Value) {
+            let (v, _) = par_variante_selon(jetons, &grille(true, true), &p, Some(connus), exact);
+            let lue = la_piece(&v)["parties"][partie]["nom"].clone();
+            (lue["valeur"].clone(), lue["statut"].clone())
+        };
+        let muets = page_synthetique();
+        let mut surs = muets.clone();
+        for j in &mut surs {
+            j["confiance"] = json!(0.99);
+            j["faible"] = json!(0.99);
+        }
+        let dit = |statut: &str| (json!(nom), json!(statut));
+
+        assert_eq!(lire(&surs, &connus, false), dit("conforme"), "{partie}");
+        // le matricule de son bloc mal assuré : chaque lettre du nom a beau être sûre
+        let mut douteux = surs.clone();
+        douteux[matricule]["faible"] = json!(0.65);
+        assert_eq!(lire(&douteux, &connus, false), dit("signale"), "{partie}");
+        // le même matricule imprimé une seconde fois le corrobore
+        let mut deux_fois = douteux.clone();
+        let mut pied = deux_fois[matricule].clone();
+        pied["ordinal"] = json!(40);
+        (pied["y0"], pied["y1"]) = (json!(0.90), json!(0.91));
+        deux_fois.push(pied);
+        assert_eq!(
+            lire(&deux_fois, &connus, false),
+            dit("conforme"),
+            "{partie}"
+        );
+        // un caractère du nom mal assuré ; aucune assurance dite par le lecteur
+        let mut nom_douteux = surs.clone();
+        nom_douteux[mot]["faible"] = json!(0.5);
+        assert_eq!(
+            lire(&nom_douteux, &connus, false),
+            dit("signale"),
+            "{partie}"
+        );
+        assert_eq!(lire(&muets, &connus, false), dit("signale"), "{partie}");
+        // la couche de texte d'un PDF est exacte
+        assert_eq!(lire(&muets, &connus, true), dit("conforme"), "{partie}");
+        // un tiers connu par son matricule, dont la fiche porte un autre nom : un désaccord
+        let mut fiche = connus.clone();
+        fiche["tiers"] =
+            json!([{"code": "T1", "matricule": autre.0, "raison_sociale": "Ilmara Agro"}]);
+        assert_eq!(lire(&surs, &fiche, false), dit("signale"), "{partie}");
+        // et dont la fiche porte ce nom : prouvé
+        fiche["tiers"][0]["raison_sociale"] = json!(autre.1);
+        assert_eq!(lire(&surs, &fiche, false), dit("prouve"), "{partie}");
+    }
 }
 
 /// La grille en base, sans un repère de la date d'émission.

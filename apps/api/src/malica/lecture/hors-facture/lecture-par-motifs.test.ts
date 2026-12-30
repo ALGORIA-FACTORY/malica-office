@@ -10,6 +10,7 @@ import { after, before, describe, it } from "node:test";
 
 import pg from "pg";
 
+import { ClientEnFile } from "../../../client-en-file.ts";
 import { deviseDEssai } from "../../../scan/devise-d-essai.ts";
 import { jetonsDuSudoku } from "../sudoku.ts";
 import type { PageToken } from "../token-plan.ts";
@@ -26,7 +27,7 @@ describe("la lecture par motifs", { skip: !BASE }, () => {
     return { contexte, jetons, lu: lireParLesMotifs(jetons, contexte, 3) };
   };
   before(() => {
-    pool = new pg.Pool({ connectionString: BASE });
+    pool = new pg.Pool({ Client: ClientEnFile, connectionString: BASE });
   });
   after(async () => {
     await pool.end();

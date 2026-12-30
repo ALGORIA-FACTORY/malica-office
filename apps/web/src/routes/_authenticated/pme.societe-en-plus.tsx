@@ -24,17 +24,20 @@ import { useState } from "react";
 
 import { ChampDuTelephone, type SaisieDuTelephone } from "@/components/malica/champ-du-telephone";
 import { ChampDuMatricule } from "@/components/malica/champ-du-matricule";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { COMMERCE } from "@/capabilities/coque";
 import { usePme } from "@/components/malica/pme-context";
 import { usePrix } from "@/hooks/use-decimales";
 import { libelleDOffre, useCatalogueDesOffres } from "@/hooks/use-offres";
 import { useI18n } from "@/i18n";
+import { ouvrirLaSociete } from "@/lib/active-org";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { ligneDeLaSocieteEnPlus } from "@/lib/societe-en-plus";
 import { office } from "@/verticals/malica-office/composition";
 import type { TelephoneExamine } from "@malica/socle/ports/repositories";
 
 export const Route = createFileRoute("/_authenticated/pme/societe-en-plus")({
+  staticData: { titre: "pme.societe.titre" },
   component: SocieteEnPlus,
 });
 
@@ -114,7 +117,7 @@ function SocieteEnPlus() {
     setPending(true);
     setErreur(null);
     try {
-      await office().identity.createOrganization({
+      const creee = await office().identity.createOrganization({
         kind: "pme",
         name: nom.trim(),
         legalId: matricule.trim() || null,
@@ -126,6 +129,7 @@ function SocieteEnPlus() {
         supplementAccepte: supplement !== null && supplementAccepte,
       });
       await queryClient.invalidateQueries();
+      ouvrirLaSociete(creee);
       await navigate({ to: "/office" });
     } catch (err) {
       setErreur(texteDeLErreur(err, OU, t("onboarding.error")));
@@ -217,8 +221,10 @@ function SocieteEnPlus() {
             </label>
           ) : null}
 
+          <LectureEnEchec lectures={[accueil]} ou={OU} surface="societe" />
+
           {erreur ? (
-            <p className="warn mt-2" role="alert">
+            <p className="refus mt-2" role="alert">
               {erreur}
             </p>
           ) : null}

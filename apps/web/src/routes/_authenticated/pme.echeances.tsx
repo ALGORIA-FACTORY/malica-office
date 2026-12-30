@@ -15,19 +15,20 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
 import { CalendrierDesEcheances } from "@/components/malica/calendrier-des-echeances";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { OrigineDEcheance } from "@/components/malica/origine-d-echeance";
 import { usePme } from "@/components/malica/pme-context";
-import { useI18n } from "@/i18n";
+import { useI18n, type MessageKey } from "@/i18n";
 import { regrouperParJour, tranchesDesEcheances } from "@/lib/echeances-par-jour";
-import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { jourLocal } from "@/lib/lisible";
 import { societesMontrees } from "@/lib/mes-societes";
 import { office } from "@/verticals/malica-office/composition";
 import { useRevenir } from "@/hooks/use-revenir";
 
 export const Route = createFileRoute("/_authenticated/pme/echeances")({
+  staticData: { titre: "pme.nav.echeances" },
   head: () => ({
     meta: [
-      { title: "Vos échéances — Malica Office" },
       {
         name: "description",
         content: "Les dates qui viennent, annoncées à l'avance, jamais à la dernière minute.",
@@ -44,8 +45,15 @@ export const Route = createFileRoute("/_authenticated/pme/echeances")({
   component: PmeEcheances,
 });
 
-const JOUR_MS = 86_400_000;
 const BORNE_SEMAINE = 7;
+/** Ce que la dérivation reproche à la fiche, et la phrase qui le dit. */
+const FICHE_A_COMPLETER: Record<string, MessageKey> = {
+  "fiche.absente": "pme.echeances.fiche.absente",
+  "fiche.incomplete": "pme.echeances.fiche.incomplete",
+  "fiche.cloture_absente": "pme.echeances.fiche.clotureAbsente",
+  "fiche.categorie_irpp_absente": "pme.echeances.fiche.categorieAbsente",
+};
+
 const OU = "routes/_authenticated/pme.echeances";
 
 /* ===========================================================================
@@ -181,56 +189,58 @@ function PmeEcheances() {
   const raison = plusieurs ? null : (derivation.data?.[0]?.raison ?? null);
 
   const rows = echeances.data ?? [];
-  const today = new Date().toISOString().slice(0, 10);
+  const today = jourLocal(new Date());
   /*
    * Une ligne par jour (le dirigeant, 22 novembre 2026 : « groupée par jour, je ne
    * veux pas la composition »). Le jour dit le nombre de déclarations, jamais leur liste.
    */
   const parJour = regrouperParJour(rows, today);
   // Le retard se constate en base, à la dérivation : l'écran le lit, il ne le recalcule pas.
-  const enRetard = parJour.filter((j) => !j.faites && j.premiere.status === "en_retard");
+  const enRetard = parJour.filter((j) => j.enRetard);
   const prochaine = parJour.find((j) => !j.faites && j.premiere.status === "a_venir") ?? null;
   const libelle = (j: (typeof parJour)[number]) =>
     j.seule ?? t("pme.home.ech.groupe", { count: j.n });
-  const echec = derivation.error ?? echeances.error ?? null;
+  /*
+   * Le calendrier se prépare, puis se lit : quand la préparation a échoué, la relire relit aussi
+   * les échéances, qui en dépendent.
+   */
+  const preparation = {
+    ...derivation,
+    refetch: () => derivation.refetch().then(() => echeances.refetch()),
+  };
+  /** Préparées et lues : sans cela, l'écran ne conclut ni « aucune » ni « la prochaine ». */
+  const completes = derivation.isSuccess && echeances.isSuccess;
+  const enPanne = derivation.isError || echeances.isError;
 
   const jour = (iso: string) =>
     new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short", timeZone: "UTC" }).format(
       new Date(`${iso}T00:00:00Z`),
     );
 
-  const jours = (iso: string) =>
-    Math.round(
-      (new Date(`${iso}T00:00:00Z`).getTime() - new Date(`${today}T00:00:00Z`).getTime()) / JOUR_MS,
-    );
+  /** Le jour même se dit avant l'accord : en français, zéro prendrait le singulier, « demain ». */
+  const direLaProchaine = (label: string, count: number) =>
+    count === 0
+      ? t("pme.echeances.voice.next.aujourdhui", { label })
+      : t("pme.echeances.voice.next", { label, count });
 
   /*
    * Rien ne se dit tant que les échéances ne sont pas lues : pilote, 24 novembre 2026,
    * « Aucune échéance dérivée du pack pour l'instant » pendant le chargement, avant
    * « 1 échéance dépassée ». En échec, la carte d'erreur parle seule.
    */
-  const phrase = !echeances.isSuccess
+  const phrase = !completes
     ? null
     : rows.length === 0
       ? t("pme.echeances.voice.empty")
       : enRetard.length > 0
         ? t("pme.echeances.voice.late", { count: enRetard.length })
         : prochaine
-          ? t("pme.echeances.voice.next", {
-              label: libelle(prochaine),
-              days: jours(prochaine.dueDate),
-            })
+          ? direLaProchaine(libelle(prochaine), prochaine.jours)
           : t("pme.echeances.voice.empty");
 
   /** Le ton d'un jour : déposé, en retard, sous la semaine, ou rien. La liste et le calendrier le lisent. */
   const tonDe = (j: (typeof parJour)[number]) =>
-    j.faites
-      ? "acc"
-      : j.premiere.status === "en_retard"
-        ? "ve"
-        : jours(j.dueDate) <= BORNE_SEMAINE
-          ? "am"
-          : "";
+    j.faites ? "acc" : j.enRetard ? "ve" : j.jours <= BORNE_SEMAINE ? "am" : "";
 
   /*
    * Les tranches du dessin. Toutes se comptent (les compteurs de l'ordinateur) ;
@@ -279,9 +289,11 @@ function PmeEcheances() {
          * Le grand chiffre du dessin somme des dinars. Aucun montant n'est au
          * contrat : le chiffre est un `—` assumé, et le `<u>` le nomme.
          */}
-        <div className="chiffre">
-          —<u>{t("pme.echeances.sansMontant")}</u>
-        </div>
+        {enPanne ? null : (
+          <div className="chiffre">
+            —<u>{t("pme.echeances.sansMontant")}</u>
+          </div>
+        )}
 
         {/* Sa parole, dans la tranche. `.am` seulement si c'est vraiment dépassé. */}
         {phrase ? (
@@ -300,21 +312,11 @@ function PmeEcheances() {
           <span>{t("pme.echeances.source")}</span>
         </p>
 
-        {echec ? (
-          <div className="card" role="alert">
-            <p>{texteDeLErreur(echec, OU, t("common.error"))}</p>
-          </div>
-        ) : null}
+        <LectureEnEchec lectures={[preparation, echeances]} ou={OU} surface="societe" />
 
-        {raison === "fiche.absente" || raison === "fiche.incomplete" ? (
+        {raison && FICHE_A_COMPLETER[raison] ? (
           <div className="card">
-            <p>
-              {t(
-                raison === "fiche.absente"
-                  ? "pme.echeances.fiche.absente"
-                  : "pme.echeances.fiche.incomplete",
-              )}
-            </p>
+            <p>{t(FICHE_A_COMPLETER[raison])}</p>
             <div className="b">
               <button
                 type="button"
@@ -353,11 +355,11 @@ function PmeEcheances() {
         ) : null}
 
         <div className="ec-liste">
-          {echeances.isPending && !echec ? (
+          {echeances.isPending ? (
             <p className="regle">
               <span>{t("common.loading")}</span>
             </p>
-          ) : rows.length === 0 ? (
+          ) : rows.length === 0 && !completes ? null : rows.length === 0 ? (
             <div className="card">
               <p>{t("pme.echeances.empty")}</p>
             </div>
@@ -370,9 +372,9 @@ function PmeEcheances() {
                   <span>{tr.lignes.length}</span>
                 </div>
                 {tr.lignes.map((j) => {
-                  const retard = !j.faites && j.premiere.status === "en_retard";
+                  const retard = j.enRetard;
                   const deposee = j.faites;
-                  const reste = jours(j.dueDate);
+                  const reste = j.jours;
                   const ton = tonDe(j);
                   return (
                     <div className="rw" key={j.cle}>
@@ -386,7 +388,9 @@ function PmeEcheances() {
                             ? t("pme.echeances.sous.deposee")
                             : retard
                               ? t("pme.echeances.sous.retard", { count: Math.abs(reste) })
-                              : t("pme.echeances.sous.avenir", { count: reste })}
+                              : reste === 0
+                                ? t("pme.home.ech.aujourdhui")
+                                : t("pme.echeances.sous.avenir", { count: reste })}
                         </span>
                         <OrigineDEcheance echeance={j.premiere} />
                         {/* Toutes les sociétés : chaque jour dit la sienne. */}

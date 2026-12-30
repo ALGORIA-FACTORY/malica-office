@@ -5,125 +5,108 @@
  * Le calcul vient du serveur, sur les seules pièces cochées. La comptabilité confirme ou corrige ;
  * un écart s'explique. Un crédit que Malica ne connaît pas se saisit : aucun zéro n'est inventé.
  */
-import type { MontantsDeTva, TvaADeclarer } from "@malica/socle/ports/repositories";
-import { saisieDecimale } from "@malica/socle/saisie-decimale";
-import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
+import type { PieceHorsDuCalcul, TvaADeclarer } from "@malica/socle/ports/repositories";
 import { Link } from "@tanstack/react-router";
-import { useId, useState } from "react";
+import { useId, type ReactNode } from "react";
 
 import { CHAMP, ETIQUETTE } from "@/components/malica/dessin-de-fenetre";
-import { useTvaADeclarer } from "@/hooks/use-declarations-de-tva";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
-import { dateEnChiffres, jourLocal, montant, montantASaisir } from "@/lib/lisible";
+import { dateEnChiffres, jourLocal, montant } from "@/lib/lisible";
 import { cn } from "@/lib/utils";
+import { LIGNES, type Champ, type useMontantsDeTva } from "@/hooks/use-montants-de-tva";
 
 const OU = "components/malica/montants-de-tva";
-const LIGNES = [
-  ["collectee", "pme.tva.collectee"],
-  ["deductible", "pme.tva.deductible"],
-  ["credit", "cab.tva.credit"],
-] as const;
-type Ligne = (typeof LIGNES)[number][0];
-
-const oppose = (v: string) => (v.startsWith("-") ? v.slice(1) : `-${v}`);
-
-interface Saisie {
-  pour: string;
-  montants?: Partial<Record<Ligne, string>>;
-  motif?: string;
-  deposeeLe?: string;
-}
-
-/** Ce que la fenêtre montre et ce qu'elle enverra ; `aEnvoyer` nul : il manque quelque chose. */
-export function useMontantsDeTva(clientId: string, periode: string | null) {
+/** Des pièces à ouvrir, repliées sous ce qu'elles ont en commun. */
+function PiecesAOuvrir({
+  resume,
+  pieces,
+}: {
+  resume: ReactNode;
+  pieces: readonly PieceHorsDuCalcul[];
+}) {
   const { locale } = useI18n();
-  // Ce qui est saisi vaut pour cette déclaration : une autre société ou un autre mois repart du calcul.
-  const pour = `${clientId}/${periode}`;
-  const [saisie, setSaisie] = useState<Saisie>({ pour });
-  const {
-    montants: saisis = {},
-    motif = "",
-    deposeeLe = jourLocal(new Date()),
-  }: Partial<Saisie> = saisie.pour === pour ? saisie : {};
-  const noter = (change: (s: Saisie) => Partial<Saisie>) =>
-    setSaisie((s) => {
-      const ici = s.pour === pour ? s : { pour };
-      return { ...ici, ...change(ici) };
-    });
-  const lecture = useTvaADeclarer(clientId, periode);
-  const calcul = lecture.data ?? null;
-  const decimales = calcul?.decimales ?? 0;
-  const affiche = (l: Ligne) =>
-    saisis[l] ?? (calcul?.[l] == null ? "" : montantASaisir(calcul[l], locale));
-  const lus = calcul
-    ? LIGNES.map(([l]) => saisieDecimale(affiche(l))).filter((v): v is string => v !== null)
-    : [];
-  const net = (v: readonly (string | null)[]) =>
-    v.length === LIGNES.length && v.every((x) => x !== null)
-      ? sommeDecimale([v[0]!, oppose(v[1]!), oppose(v[2]!)], decimales)
-      : null;
-  const complet = lus.length === LIGNES.length;
-  const ecart =
-    calcul !== null &&
-    complet &&
-    LIGNES.some(
-      ([l], i) =>
-        calcul[l] !== null &&
-        !estNul(sommeDecimale([lus[i]!, oppose(calcul[l])], decimales), decimales),
-    );
-  const aEnvoyer: MontantsDeTva | null =
-    calcul && complet && deposeeLe && (!ecart || motif.trim())
-      ? {
-          collectee: lus[0]!,
-          deductible: lus[1]!,
-          credit: lus[2]!,
-          motif: ecart ? motif.trim() : null,
-          deposeeLe,
-        }
-      : null;
-  return {
-    periode,
-    lecture,
-    calcul,
-    affiche,
-    saisir: (l: Ligne, v: string) => noter((s) => ({ montants: { ...s.montants, [l]: v } })),
-    netCalcule: calcul && net(LIGNES.map(([l]) => calcul[l])),
-    netDeclare: net(lus),
-    complet,
-    ecart,
-    motif,
-    setMotif: (v: string) => noter(() => ({ motif: v })),
-    deposeeLe,
-    setDeposeeLe: (v: string) => noter(() => ({ deposeeLe: v })),
-    aEnvoyer,
-  };
-}
-
-/** Les pièces de la déclaration : combien sont cochées, et lesquelles ne le sont pas. */
-export function PiecesDeLaDeclaration({ calcul }: { calcul: TvaADeclarer }) {
-  const { t, locale } = useI18n();
-  const cochees = t("cab.tva.cochees", { count: calcul.pieces.length });
-  if (calcul.aCocher.length === 0) return <p className="cb-note">{cochees}</p>;
   return (
     <details className="cb-tva-a-cocher">
-      <summary>
-        {cochees} · {t("cab.tva.nonCochees", { count: calcul.aCocher.length })}
-      </summary>
+      <summary>{resume}</summary>
       <ul>
-        {calcul.aCocher.map((p) => (
+        {pieces.map((p) => (
           <li key={p.pieceId}>
             <Link to="/cabinet/piece/$pieceId" params={{ pieceId: p.pieceId }}>
               <span className="min-w-0 truncate" dir="auto">
                 {p.libelle}
               </span>
               <span className="num">{dateEnChiffres(p.jour, locale)}</span>
-              <span className="num">{montant(p.montant, locale)}</span>
+              <span className="num">{p.montant === null ? "—" : montant(p.montant, locale)}</span>
             </Link>
           </li>
         ))}
       </ul>
     </details>
+  );
+}
+
+/** Les pièces de la déclaration : combien sont cochées, et lesquelles ne le sont pas. */
+export function PiecesDeLaDeclaration({ calcul }: { calcul: TvaADeclarer }) {
+  const { t } = useI18n();
+  const cochees = t("cab.tva.cochees", { count: calcul.pieces.length });
+  return (
+    <>
+      {calcul.aCocher.length === 0 ? (
+        <p className="cb-note">{cochees}</p>
+      ) : (
+        <PiecesAOuvrir
+          resume={`${cochees} · ${t("cab.tva.nonCochees", { count: calcul.aCocher.length })}`}
+          pieces={calcul.aCocher}
+        />
+      )}
+      <EcrituresSansPiece ecritures={calcul.sansPiece ?? []} />
+    </>
+  );
+}
+
+/** La TVA du mois qu'aucune pièce ne porte : elle compte sans case, l'écran la nomme. */
+function EcrituresSansPiece({ ecritures }: { ecritures: NonNullable<TvaADeclarer["sansPiece"]> }) {
+  const { t, locale } = useI18n();
+  if (ecritures.length === 0) return null;
+  const comptees = ecritures.filter((e) => !e.horsDuCalcul).length;
+  return (
+    <details className="cb-tva-a-cocher">
+      <summary>{t("cab.tva.sansPiece", { count: comptees })}</summary>
+      <ul>
+        {ecritures.map((e) => (
+          <li key={`${e.ecritureId}-${e.sens}`}>
+            <p>
+              <span className="min-w-0 truncate" dir="auto">
+                {e.libelle ?? t("cab.tva.sansPiece.nom")}
+              </span>
+              <span className="num">{dateEnChiffres(e.jour, locale)}</span>
+              <span className="num">
+                {e.horsDuCalcul
+                  ? t("cab.tva.sansPiece.horsDuCalcul")
+                  : `${t(e.sens === "collectee" ? "pme.tva.collectee" : "pme.tva.deductible")} ${montant(e.montant, locale)}`}
+              </span>
+            </p>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/** Ce que le calcul ne porte pas : combien, et de quoi ouvrir chaque pièce. */
+export function HorsDuCalcul({ calcul }: { calcul: TvaADeclarer }) {
+  const { t } = useI18n();
+  if (calcul.horsDuCalcul === 0) return null;
+  const mot = (
+    <span className="cb-note" data-ton="am">
+      {t("cab.tva.horsDuCalcul", { count: calcul.horsDuCalcul })}
+    </span>
+  );
+  return calcul.manquantes?.length ? (
+    <PiecesAOuvrir resume={mot} pieces={calcul.manquantes} />
+  ) : (
+    <p>{mot}</p>
   );
 }
 
@@ -140,6 +123,18 @@ export function MontantsDeLaDeclaration({ tva }: { tva: ReturnType<typeof useMon
   if (!calcul) return <p className="cb-note">{t("common.loading")}</p>;
   const total = tva.netDeclare ?? tva.netCalcule;
   const rendu = (v: string | null) => (v === null ? "—" : montant(v.replace(/^-/, ""), locale));
+  const champ = (l: Champ) => (
+    <input
+      type="text"
+      inputMode="decimal"
+      dir="ltr"
+      required
+      aria-labelledby={`${ids}-${l}`}
+      className="num"
+      value={tva.affiche(l)}
+      onChange={(e) => tva.saisir(l, e.target.value)}
+    />
+  );
   return (
     <>
       <table className="cb-tva-montants">
@@ -153,22 +148,18 @@ export function MontantsDeLaDeclaration({ tva }: { tva: ReturnType<typeof useMon
         <tbody>
           {LIGNES.map(([l, cle]) => (
             <tr key={l}>
-              <th scope="row" id={`${ids}-${l}`}>
-                {t(cle)}
+              <th scope="row">
+                <span id={`${ids}-${l}`}>{t(cle)}</span>
+                {l === "deductible" && calcul.tvaRetenueDeduite ? (
+                  <span className="cb-note block">
+                    {t("cab.tva.dontRetenue", {
+                      montant: montant(calcul.tvaRetenueDeduite, locale),
+                    })}
+                  </span>
+                ) : null}
               </th>
               <td className="num">{calcul[l] === null ? "—" : montant(calcul[l], locale)}</td>
-              <td>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  dir="ltr"
-                  required
-                  aria-labelledby={`${ids}-${l}`}
-                  className="num"
-                  value={tva.affiche(l)}
-                  onChange={(e) => tva.saisir(l, e.target.value)}
-                />
-              </td>
+              <td>{champ(l)}</td>
             </tr>
           ))}
         </tbody>
@@ -180,13 +171,31 @@ export function MontantsDeLaDeclaration({ tva }: { tva: ReturnType<typeof useMon
             <td className="num">{rendu(tva.netCalcule)}</td>
             <td className="num">{rendu(tva.netDeclare)}</td>
           </tr>
+          {tva.porteUneRetenue ? (
+            <>
+              <tr>
+                <th scope="row" id={`${ids}-tvaRetenue`}>
+                  {t("tva.retenue.enPlus")}
+                </th>
+                <td className="num">{rendu(calcul.tvaRetenue)}</td>
+                <td>{champ("tvaRetenue")}</td>
+              </tr>
+              <tr>
+                <th scope="row">{t("cab.tva.totalAVerser")}</th>
+                <td className="num">{rendu(tva.aVerserCalcule)}</td>
+                <td className="num">{rendu(tva.aVerserDeclare)}</td>
+              </tr>
+            </>
+          ) : null}
         </tfoot>
       </table>
-      {calcul.horsDuCalcul > 0 ? (
+      {tva.porteUneRetenue ? <p className="cb-note">{t("cab.tva.autresImpots")}</p> : null}
+      {calcul.tvaRetenueDeduite ? (
         <p className="cb-note" data-ton="am">
-          {t("cab.tva.horsDuCalcul", { count: calcul.horsDuCalcul })}
+          {t("cab.tva.certificatTej")}
         </p>
       ) : null}
+      <HorsDuCalcul calcul={calcul} />
       {calcul.credit === null && tva.affiche("credit") === "" ? (
         <p className="cb-note" data-ton="am">
           {t("cab.tva.creditInconnu")}

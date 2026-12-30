@@ -19,14 +19,18 @@ import { useMemo, useState } from "react";
 import { useCabinet } from "@/components/malica/cabinet-context";
 import { DemandesDeMandat } from "@/components/malica/DemandesDeMandat";
 import { ComplementsEnAttente, DemandeSurLaPiece } from "@/components/malica/journee-du-cabinet";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n, type MessageKey } from "@/i18n";
 import { idsDesMandatsActifs } from "@/lib/portefeuille-actif";
 import { prioriteDe } from "@/lib/file-cabinet";
 import { office } from "@/verticals/malica-office/composition";
 
 export const Route = createFileRoute("/_authenticated/cabinet/demandes")({
+  staticData: { titre: "cab.nav.demandes" },
   component: DemandesDesSocietes,
 });
+
+const OU = "routes/_authenticated/cabinet.demandes";
 
 type Famille = "tout" | "mandats" | "suppressions" | "rappels" | "retours";
 
@@ -66,15 +70,23 @@ function DemandesDesSocietes() {
   const retours = pieces.filter((p) => prioriteDe(p) === "complement");
   const mandats = (invitations.data ?? []).filter((i) => i.kind === "pme" && i.role === "expert");
 
-  const compte: Record<Famille, number> = {
-    tout: mandats.length + suppressions.length + rappels.length + retours.length,
-    mandats: mandats.length,
-    suppressions: suppressions.length,
-    rappels: rappels.length,
-    retours: retours.length,
+  // Un compte se dit une fois lu : `null` tant que ses lectures ne sont pas faites.
+  const piecesLues = queue.data !== undefined && clients.data !== undefined;
+  const mandatsLus = invitations.data !== undefined;
+  const compte: Record<Famille, number | null> = {
+    tout:
+      piecesLues && mandatsLus
+        ? mandats.length + suppressions.length + rappels.length + retours.length
+        : null,
+    mandats: mandatsLus ? mandats.length : null,
+    suppressions: piecesLues ? suppressions.length : null,
+    rappels: piecesLues ? rappels.length : null,
+    retours: piecesLues ? retours.length : null,
   };
   const voir = (f: Famille) => famille === "tout" || famille === f;
-  const charge = queue.isSuccess && clients.isSuccess && invitations.isSuccess;
+  // La carte des mandats dit elle-même sa lecture en échec : ici, celles qu'elle ne fait pas.
+  const lectures = voir("mandats") ? [clients, queue] : [clients, queue, invitations];
+  const enCours = [clients, queue, invitations].some((lecture) => lecture.isLoading);
 
   return (
     <div className="cb-page">
@@ -88,13 +100,17 @@ function DemandesDesSocietes() {
               aria-pressed={famille === f.cle}
               onClick={() => setFamille(f.cle)}
             >
-              {t(f.libelle)} <span className="num opacity-60">{compte[f.cle]}</span>
+              {t(f.libelle)}{" "}
+              {compte[f.cle] === null ? null : <span className="num">{compte[f.cle]}</span>}
             </button>
           ))}
         </div>
       </header>
 
-      {!charge ? (
+      <LectureEnEchec lectures={lectures} ou={OU} surface="comptabilite" />
+      {/* Toujours montée : la réponse donnée à la dernière demande y reste lisible. */}
+      {voir("mandats") ? <DemandesDeMandat cabinetId={org.id} /> : null}
+      {enCours ? (
         <p className="text-[13px] text-muted-foreground">{t("common.loading")}</p>
       ) : compte[famille] === 0 ? (
         <div className="cb-carte cb-bloc flex flex-col items-start gap-3">
@@ -105,7 +121,6 @@ function DemandesDesSocietes() {
         </div>
       ) : (
         <div className="cb-demandes-liste">
-          {voir("mandats") ? <DemandesDeMandat cabinetId={org.id} /> : null}
           {(voir("suppressions") ? suppressions : [])
             .concat(voir("rappels") ? rappels : [])
             .map((p) => (

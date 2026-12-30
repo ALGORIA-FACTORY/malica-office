@@ -20,8 +20,10 @@
  * import différé, au moment où l'on en a besoin, et jamais dans un navigateur.
  */
 
+import { versionInferieure } from "@malica/socle/version";
+
 import { baseApi } from "../lib/transport/base";
-import { cheminDuLienDApp } from "./liens-de-l-app";
+import { cheminDuLienDApp, type LienRecu } from "./liens-de-l-app";
 
 // Forme pointée : Vite la remplace à la compilation (`src/env.d.ts`).
 export const CIBLE_COQUE = import.meta.env.VITE_CIBLE === "coque";
@@ -93,26 +95,34 @@ function estUnRaccourci(id: string): id is Raccourci {
   return (RACCOURCIS as readonly string[]).includes(id);
 }
 
+/** Un partage reçu : ce qui a pu être lu, et combien de fichiers ne l'ont pas été. */
+export interface PartageRecu {
+  fichiers: File[];
+  illisibles: number;
+}
+
 /**
  * Un fichier partagé, tel que le greffon le remet : une copie dans le cache
  * de l'application, lue par le serveur local de la WebView. Un fichier
- * illisible est écarté, sans faire tomber les autres du lot.
+ * illisible est écarté sans faire tomber les autres du lot, et compté : la
+ * personne croirait sinon l'avoir déposé.
  */
 export async function fichiersPartages(
   recus: readonly { uri: string; name: string; mimeType: string }[],
   lire: (uri: string) => Promise<Blob>,
-): Promise<File[]> {
+): Promise<PartageRecu> {
   const fichiers: File[] = [];
+  let illisibles = 0;
   for (const recu of recus) {
     try {
       const blob = await lire(recu.uri);
       const type = recu.mimeType || blob.type;
       fichiers.push(new File([blob], recu.name || "piece", { type }));
     } catch {
-      // Un fichier que la coque n'a pas pu copier : les autres partent quand même.
+      illisibles += 1;
     }
   }
-  return fichiers;
+  return { fichiers, illisibles };
 }
 
 /** Ce que l'application demande à la coque, et rien de plus. */
@@ -150,6 +160,17 @@ export interface PontCoque {
      * CI, téléphone dégooglisé), rien ne se passe.
      */
     proposerLaVersionDuMagasin(): Promise<void>;
+    /**
+     * Prend tout de suite la mise à jour en vol, si elle atteint la version que
+     * l'API exige ; la page redémarre alors sur elle. Faux si aucune ne suffit
+     * ou si elle ne s'installe pas : il reste le magasin.
+     */
+    prendreEnVol(versionMinimale: string | null): Promise<boolean>;
+    /**
+     * La fiche de CETTE application sur Google Play : l'identifiant est celui
+     * que l'appareil fait tourner. Lève si rien ne sait l'ouvrir.
+     */
+    ouvrirLeMagasin(): Promise<void>;
   };
   entrees: {
     /**
@@ -158,14 +179,14 @@ export interface PontCoque {
      * page n'écoute — l'app était fermée — est gardé par la coque et remis au
      * premier auditeur.
      */
-    surPartage(rappel: (fichiers: File[]) => void): () => void;
+    surPartage(rappel: (recu: PartageRecu) => void): () => void;
     /**
      * Un lien d'app (Android App Links) : un lien https vers l'app web ouvert
-     * sur le téléphone, rendu en chemin d'écran (`liens-de-l-app.ts`). Le lien
-     * qui a LANCÉ l'app est remis au premier auditeur, les suivants au fil de
-     * l'eau.
+     * sur le téléphone, rendu en chemin d'écran, ou reconnu pour une page qui
+     * n'existe que sur le web (`liens-de-l-app.ts`). Le lien qui a LANCÉ l'app
+     * est remis au premier auditeur, les suivants au fil de l'eau.
      */
-    surLien(rappel: (chemin: string) => void): () => void;
+    surLien(rappel: (recu: LienRecu) => void): () => void;
     /** Un raccourci de l'icône (appui long sur l'icône du lanceur). */
     surRaccourci(rappel: (raccourci: Raccourci) => void): () => void;
     /** Les raccourcis de l'icône, dans la langue de l'écran. */
@@ -254,6 +275,22 @@ export interface PontCoque {
 /** La personne a refermé le sélecteur de comptes : ce n'est pas une erreur à afficher. */
 export function estUneAnnulation(e: unknown): boolean {
   return (e as { code?: unknown } | null)?.code === "USER_CANCELLED";
+}
+
+/**
+ * Vrai une fois par ouverture de l'application. La mémoire d'onglet survit au
+ * rechargement de la page et s'éteint avec la WebView, comme le lien de
+ * lancement. Elle ne garde pas le lien : il peut porter un secret.
+ */
+function premiereLectureDuLancement(): boolean {
+  const cle = "malica.lien-de-lancement.lu";
+  try {
+    if (sessionStorage.getItem(cle)) return false;
+    sessionStorage.setItem(cle, "1");
+  } catch {
+    // Mémoire refusée : le lien est remis de nouveau, et la page n'en bouge pas.
+  }
+  return true;
 }
 
 /** Un auditeur posé par un greffon dont l'import est différé. */
@@ -397,6 +434,36 @@ function pontNatif(): PontCoque {
         // Téléchargée pendant cette session : elle attend le prochain démarrage.
         await AppUpdate.startFlexibleUpdate().catch(() => undefined);
       },
+      async prendreEnVol(versionMinimale) {
+        const { CapacitorUpdater } = await import("@capgo/capacitor-updater");
+        try {
+          const { url, version, sessionKey, checksum, manifest } =
+            await CapacitorUpdater.getLatest();
+          if (!url || !version) return false;
+          if (versionMinimale && versionInferieure(version, versionMinimale)) return false;
+          const { id } = await CapacitorUpdater.download({
+            url,
+            version,
+            // Un envoi signé porte sa clé de session et sa somme : sans elles, il est refusé.
+            ...(sessionKey ? { sessionKey } : {}),
+            ...(checksum ? { checksum } : {}),
+            ...(manifest ? { manifest } : {}),
+          });
+          await CapacitorUpdater.set({ id });
+          return true;
+        } catch {
+          // Réseau coupé, contrôle refusé : le magasin reste ouvert.
+          return false;
+        }
+      },
+      async ouvrirLeMagasin() {
+        const [{ App }, { AppUpdate }] = await Promise.all([
+          import("@capacitor/app"),
+          import("@capawesome/capacitor-app-update"),
+        ]);
+        const { id } = await App.getInfo();
+        await AppUpdate.openAppStore({ androidPackageName: id });
+      },
     },
     identite: {
       google: {
@@ -501,8 +568,8 @@ function pontNatif(): PontCoque {
               const reponse = await fetch(Capacitor.convertFileSrc(uri));
               if (!reponse.ok) throw new Error(`partage illisible (${reponse.status})`);
               return reponse.blob();
-            }).then((fichiers) => {
-              if (fichiers.length > 0) rappel(fichiers);
+            }).then((lu) => {
+              if (lu.fichiers.length > 0 || lu.illisibles > 0) rappel(lu);
             });
           });
         }),
@@ -511,11 +578,13 @@ function pontNatif(): PontCoque {
           const { App } = await import("@capacitor/app");
           const origine = baseApi();
           const remettre = (lien: string | undefined) => {
-            const chemin = lien ? cheminDuLienDApp(lien, origine) : null;
-            if (chemin) rappel(chemin);
+            const recu = lien ? cheminDuLienDApp(lien, origine) : null;
+            if (recu) rappel(recu);
           };
           const lancement = await App.getLaunchUrl().catch(() => undefined);
-          remettre(lancement?.url);
+          // Android garde ce lien tant que l'application vit : une page rechargée
+          // (mise à jour en vol) le relirait et ramènerait la personne en arrière.
+          if (lancement?.url && premiereLectureDuLancement()) remettre(lancement.url);
           return App.addListener("appUrlOpen", (evenement) => remettre(evenement.url));
         }),
       surRaccourci: (rappel) =>
@@ -579,6 +648,8 @@ function pontNavigateur(): PontCoque {
     misesAJour: {
       suivreLeCanal: async () => undefined,
       proposerLaVersionDuMagasin: async () => undefined,
+      prendreEnVol: async () => false,
+      ouvrirLeMagasin: async () => window.location.reload(),
     },
     // Ni partage entrant ni icône de lanceur : le glisser-déposer du poste suffit.
     entrees: {

@@ -59,6 +59,15 @@ describe("où elle en est", () => {
     expect(e[1]).toEqual({ cle: "vue", le: null });
   });
 
+  it("retournée : le retour prend sa place entre la vue et la prise en charge", () => {
+    expect(ouEnEstLaPiece(suivi({}), "2026-10-28T10:00:00.000Z")).toEqual([
+      { cle: "envoyee", le: "2026-10-27T10:42:00.000Z" },
+      { cle: "vue", le: null },
+      { cle: "retour", le: "2026-10-28T10:00:00.000Z" },
+      { cle: "prise_en_charge", le: null },
+    ]);
+  });
+
   it("jamais partie : tout est à venir", () => {
     expect(ouEnEstLaPiece(null).every((e) => e.le === null)).toBe(true);
   });

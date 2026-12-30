@@ -18,6 +18,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, CircleCheck, NotebookText } from "lucide-react";
 
+import { BandeauDeLAdresse } from "@/components/malica/adresse-du-compte";
 import { DemandesDeMandat } from "@/components/malica/DemandesDeMandat";
 import { MiseEnRouteDuJour } from "@/components/malica/mise-en-route-du-jour";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
@@ -47,9 +48,9 @@ import { office } from "@/verticals/malica-office/composition";
 import type { QueueItem } from "@malica/socle/ports/repositories";
 
 export const Route = createFileRoute("/_authenticated/cabinet/")({
+  staticData: { titre: "cab.nav.today" },
   head: () => ({
     meta: [
-      { title: "Aujourd'hui — comptabilité — Malica Office" },
       {
         name: "description",
         content:
@@ -207,6 +208,7 @@ function CabinetToday() {
   const nombreDuTitre = jour === "aujourdhui" ? duJour.length : aFaire.length - duJour.length;
   return (
     <div className="cb-page">
+      <BandeauDeLAdresse />
       <header>
         <p className="cb-surtitre">{t("cab.jour.surtitre", { date: today })}</p>
         <h1 className="cb-titre cb-titre-du-jour">
@@ -329,7 +331,7 @@ function CabinetToday() {
             >
               <span className="cb-point" aria-hidden />
               {t("cab.prio.toutes")}
-              <span className="num text-[12px] opacity-75">{duCollab.length}</span>
+              <span className="num text-[12px]">{duCollab.length}</span>
             </button>
             {PRIORITES.map((p) => {
               const n = duCollab.filter((r) => prioriteDe(r) === p).length;
@@ -346,7 +348,7 @@ function CabinetToday() {
                 >
                   <span className="cb-point" aria-hidden />
                   {t(MOT_DE_LA_PRIORITE[p])}
-                  <span className="num text-[12px] opacity-75">{n}</span>
+                  <span className="num text-[12px]">{n}</span>
                 </button>
               );
             })}
@@ -432,8 +434,8 @@ function CabinetToday() {
         {/* ---- la colonne de droite */}
         <aside className="flex flex-col gap-4">
           <DemandesDesClients pieces={demandes} cabinetId={org.id} />
-          <ComplementsEnAttente pieces={complements} />
-          <EcheancesProches echeances={proches} nomDuClient={nomDuClient} />
+          <ComplementsEnAttente pieces={complements} limite={4} />
+          <EcheancesProches echeances={proches} lecture={echeances} nomDuClient={nomDuClient} />
           <MiseEnRouteDuJour />
         </aside>
       </div>

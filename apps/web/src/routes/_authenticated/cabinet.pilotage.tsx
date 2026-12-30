@@ -32,15 +32,16 @@ import {
   Lignes,
   Parts,
 } from "@/components/malica/graphiques-des-indicateurs";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { MalicaNote } from "@/components/malica/office-ui";
 import { useChargeDuCabinet } from "@/hooks/use-charge-du-cabinet";
 import { useI18n, type MessageKey } from "@/i18n";
-import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { prioriteDe } from "@/lib/file-cabinet";
 import { santeDuMandat, tauxDeRetour } from "@/lib/pilotage";
 import { office } from "@/verticals/malica-office/composition";
 
 export const Route = createFileRoute("/_authenticated/cabinet/pilotage")({
+  staticData: { titre: "cab.nav.pilotage" },
   component: CabinetPilotage,
 });
 
@@ -91,7 +92,6 @@ function CabinetPilotage() {
         ? t("cab.equipe.moinsUneHeure")
         : t("cab.pil.stats.heures", { h: Math.round(h) });
 
-  const panne = indicateurs.error ?? statistiques.error;
   // La file des seuls mandats actifs, comme la barre de gauche la compte.
   const actifs = new Set(charge.clientsActifs.map((c) => c.tenantId));
   const file = queue.data?.filter((p) => actifs.has(p.tenantId)) ?? null;
@@ -130,11 +130,11 @@ function CabinetPilotage() {
         </div>
       </header>
 
-      {panne ? (
-        <p role="alert" className="cb-note" data-ton="ko">
-          {texteDeLErreur(panne, OU, t("common.error"))}
-        </p>
-      ) : null}
+      <LectureEnEchec
+        lectures={vue === "activite" ? [indicateurs, statistiques] : []}
+        ou={OU}
+        surface="comptabilite"
+      />
 
       {vue === "clients" ? (
         <MatriceDesClients charge={charge} heures={heures} />
@@ -271,7 +271,7 @@ function Activite({
         <Tuile
           label={t("cab.ind.prouvees")}
           valeur={prouvees === null ? "—" : `${prouvees} %`}
-          ctx={t("cab.ind.prouvees.ctx", { n: tx.prouvees, total: tx.jugees })}
+          ctx={t("cab.ind.prouvees.ctx", { n: tx.prouvees, count: tx.jugees })}
           ton="ok"
         />
         <Tuile
@@ -316,7 +316,9 @@ function Activite({
               </span>
             ) : null}
           </header>
-          {totalSupervisees === 0 ? (
+          {stats === null ? (
+            <p className="cb-note">—</p>
+          ) : totalSupervisees === 0 ? (
             <p className="cb-note">{t("cab.pil.stats.mois.vide")}</p>
           ) : (
             <Barres
@@ -360,7 +362,9 @@ function Activite({
                 <span className="num-cb">{t("cab.ind.retours", { count: totalRetours })}</span>
               ) : null}
             </header>
-            {motifs.length === 0 ? (
+            {stats === null ? (
+              <p className="cb-note">—</p>
+            ) : motifs.length === 0 ? (
               <p className="cb-note">{t("cab.pil.stats.motifs.vide")}</p>
             ) : (
               <Lignes
@@ -513,9 +517,11 @@ function MatriceDesClients({
   const { t } = useI18n();
   if (charge.panne) {
     return (
-      <p role="alert" className="cb-note" data-ton="ko">
-        {texteDeLErreur(charge.panne, OU, t("common.error"))}
-      </p>
+      <LectureEnEchec
+        lectures={[charge.clients, charge.membres, charge.affectations, charge.reglages]}
+        ou={OU}
+        surface="comptabilite"
+      />
     );
   }
   if (charge.enCours) return <p role="status">{t("common.loading")}</p>;
@@ -530,72 +536,78 @@ function MatriceDesClients({
     ...charge.sansCollab.map((client) => ({ collab: null, client })),
   ];
   return (
-    <section className="cb-carte cb-matrice" aria-labelledby="ind-matrice">
-      <header>
-        <h2 id="ind-matrice">{t("cab.pil.matrice.titre")}</h2>
-        <span>{t("cab.pil.matrice.hint")}</span>
-      </header>
-      {lignes.length === 0 ? (
-        <p className="cb-note">{t("cab.pil.charge.aucun")}</p>
-      ) : (
-        <div className="overflow-x-auto">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">{t("cab.pil.matrice.mandat")}</th>
-                <th scope="col">{t("cab.pil.matrice.collab")}</th>
-                <th scope="col">{t("cab.pil.m.attente")}</th>
-                <th scope="col">{t("cab.pil.m.traitees")}</th>
-                <th scope="col">{t("cab.pil.m.delai")}</th>
-                <th scope="col">{t("cab.pil.matrice.sante")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {lignes.map(({ collab, client }) => {
-                const s = charge.statsDe.get(client.tenantId);
-                const sante = charge.statsDisponibles
-                  ? santeDuMandat(tauxDeRetour(s), charge.tauxCabinet ?? 0)
-                  : null;
-                return (
-                  <tr key={client.tenantId}>
-                    <th scope="row">
-                      <Link to="/cabinet/dossier/$clientId" params={{ clientId: client.tenantId }}>
-                        {client.name}
-                      </Link>
-                    </th>
-                    <td>
-                      {collab ?? (
-                        <span className="cb-etiq" data-ton="ko">
-                          {t("cab.pil.kpi.sans")}
-                        </span>
-                      )}
-                    </td>
-                    <td className="num-cb">{client.aTraiter}</td>
-                    <td className="num-cb">
-                      {charge.statsDisponibles ? (s?.supervisees ?? 0) : "—"}
-                    </td>
-                    <td className="num-cb">
-                      {heures(s && s.heuresMoyennes > 0 ? s.heuresMoyennes : null)}
-                    </td>
-                    <td>
-                      {sante ? (
-                        <span
-                          className="cb-etiq"
-                          data-ton={sante === "cab.pil.sante.suivre" ? "am" : undefined}
+    <>
+      <LectureEnEchec lectures={[charge.stats]} ou={OU} surface="comptabilite" />
+      <section className="cb-carte cb-matrice" aria-labelledby="ind-matrice">
+        <header>
+          <h2 id="ind-matrice">{t("cab.pil.matrice.titre")}</h2>
+          <span>{t("cab.pil.matrice.hint")}</span>
+        </header>
+        {lignes.length === 0 ? (
+          <p className="cb-note">{t("cab.logiciel.aucunClient")}</p>
+        ) : (
+          <div className="overflow-x-auto" tabIndex={0}>
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">{t("cab.pil.matrice.mandat")}</th>
+                  <th scope="col">{t("cab.pil.matrice.collab")}</th>
+                  <th scope="col">{t("cab.pil.m.attente")}</th>
+                  <th scope="col">{t("cab.pil.m.traitees")}</th>
+                  <th scope="col">{t("cab.pil.m.delai")}</th>
+                  <th scope="col">{t("cab.pil.matrice.sante")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lignes.map(({ collab, client }) => {
+                  const s = charge.statsDe.get(client.tenantId);
+                  const sante = charge.statsDisponibles
+                    ? santeDuMandat(tauxDeRetour(s), charge.tauxCabinet ?? 0)
+                    : null;
+                  return (
+                    <tr key={client.tenantId}>
+                      <th scope="row">
+                        <Link
+                          to="/cabinet/dossier/$clientId"
+                          params={{ clientId: client.tenantId }}
                         >
-                          {t(sante)}
-                        </span>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </section>
+                          {client.name}
+                        </Link>
+                      </th>
+                      <td>
+                        {collab ?? (
+                          <span className="cb-etiq" data-ton="ko">
+                            {t("cab.pil.kpi.sans")}
+                          </span>
+                        )}
+                      </td>
+                      <td className="num-cb">{client.aTraiter}</td>
+                      <td className="num-cb">
+                        {charge.statsDisponibles ? (s?.supervisees ?? 0) : "—"}
+                      </td>
+                      <td className="num-cb">
+                        {heures(s && s.heuresMoyennes > 0 ? s.heuresMoyennes : null)}
+                      </td>
+                      <td>
+                        {sante ? (
+                          <span
+                            className="cb-etiq"
+                            data-ton={sante === "cab.pil.sante.suivre" ? "am" : undefined}
+                          >
+                            {t(sante)}
+                          </span>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </>
   );
 }

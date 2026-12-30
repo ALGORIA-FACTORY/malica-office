@@ -63,6 +63,17 @@ describe("la carte du cabinet", () => {
     expect(adresseHorsDuRole("/cabinet/payer/1", RESPONSABLE)).toBe(false);
   });
 
+  it("les honoraires s'ouvrent à qui l'expert délègue la facturation ou l'encaissement", () => {
+    expect(adresseHorsDuRole("/cabinet/honoraires", COLLABORATEUR)).toBe(true);
+    for (const droit of ["honoraires.facturer", "honoraires.encaisser"] as const) {
+      expect(adresseHorsDuRole("/cabinet/honoraires", [...COLLABORATEUR, droit])).toBe(false);
+      expect(adresseHorsDuRole("/cabinet/facture/f", [...ASSISTANT, droit])).toBe(false);
+      // La facture Malica et les abonnements restent au responsable.
+      expect(adresseHorsDuRole("/cabinet/abonnements", [...COLLABORATEUR, droit])).toBe(true);
+      expect(adresseHorsDuRole("/cabinet/payer/1", [...COLLABORATEUR, droit])).toBe(true);
+    }
+  });
+
   it("l'assistant : Au quotidien, Dossiers, et dans Réglages son seul profil", () => {
     expect(sectionsOuvertes(ASSISTANT).map((s) => s.key)).toEqual([
       "quotidien",

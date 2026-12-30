@@ -1,3 +1,6 @@
+/**
+ * L'adresse de Qwen : toutes les formes saisies se réduisent à la même origine.
+ */
 import { expect, it } from "vitest";
 
 import { origineQwen } from "../origine-qwen.ts";

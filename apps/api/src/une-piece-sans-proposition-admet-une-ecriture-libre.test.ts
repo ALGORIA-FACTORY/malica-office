@@ -16,7 +16,7 @@ import { after, describe, it } from "node:test";
 import pg from "pg";
 
 import { office } from "./depots/office.ts";
-import { enPersonne, monterLeMondeDesNotes, rpc } from "./notes-d-honoraires-d-essai.ts";
+import { enPersonne, monterLeMondeDesNotes, rpc, sceller } from "./notes-d-honoraires-d-essai.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
@@ -81,6 +81,7 @@ describe("une pièce sans proposition admet une écriture libre", { skip: !pool 
           aSaisir: true,
         },
       ]);
+      await sceller(db, pieceId);
       const ecriture = (journal: string) =>
         rpc(db, "office", "forcer", [
           {
@@ -158,6 +159,7 @@ describe("une pièce sans proposition admet une écriture libre", { skip: !pool 
             aSaisir: true,
           },
         ]);
+        await sceller(db, pieceId);
         const inscrire = (taxe: string | null) =>
           rpc(db, "office", "forcer", [
             {

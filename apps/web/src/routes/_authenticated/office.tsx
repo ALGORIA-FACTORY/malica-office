@@ -17,13 +17,14 @@
  * Qui voit cet écran : les opérateurs d'ALGORIA, un compte qui a une société ET une
  * comptabilité, ou qui a une invitation à lire. Les autres entrent directement dans leur espace.
  */
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 
 import { CIBLE_COQUE } from "@/capabilities/coque";
 import { useEffect } from "react";
 
 import { CadreArrivee } from "@/components/malica/cadre-arrivee";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { InvitationsPourMoi } from "@/components/malica/InvitationsPourMoi";
 import { LienMonEspaceParti } from "@/components/malica/mon-espace-parti";
 import { SeDeconnecter } from "@/components/malica/se-deconnecter";
@@ -34,9 +35,9 @@ import { compterLesMandatsActifs } from "@/lib/portefeuille-actif";
 import { office } from "@/verticals/malica-office/composition";
 
 export const Route = createFileRoute("/_authenticated/office")({
+  staticData: { titre: "espaces.vos" },
   head: () => ({
     meta: [
-      { title: "Vos espaces — Malica Office" },
       {
         name: "description",
         content: "Vos espaces Malica Office : votre société, votre comptabilité.",
@@ -65,10 +66,12 @@ function OfficeHome() {
    */
   const { organisations: orgsQuery, plateforme, pmeOrgs, cabinetOrgs, operateur } = useMesEspaces();
 
-  const clientsQuery = useQuery({
-    queryKey: ["cab-clients", cabinetOrgs[0]?.id],
-    queryFn: () => office().supervision.listClients(cabinetOrgs[0]!.id),
-    enabled: cabinetOrgs.length > 0,
+  // Les dossiers de chacune de ses comptabilités : la carte de l'une ne compte pas ceux de l'autre.
+  const clientsDesCabinets = useQueries({
+    queries: cabinetOrgs.map((o) => ({
+      queryKey: ["cab-clients", o.id],
+      queryFn: () => office().supervision.listClients(o.id),
+    })),
   });
 
   const profil = useQuery({
@@ -92,7 +95,8 @@ function OfficeHome() {
       void navigate({ to: "/pme", replace: true });
       return;
     }
-    if (orgsQuery.isPending || plateforme.isPending || operateur) return;
+    // Une lecture en échec n'est pas une liste vide : on ne décide que sur ce qui a été lu.
+    if (!orgsQuery.isSuccess || plateforme.isPending || operateur) return;
     /*
      * Un compte neuf, sans société ni invitation, entre directement dans la création de
      * sa société (le dirigeant, 22 novembre 2026 : « l'invitation de la comptabilité dès le
@@ -106,12 +110,8 @@ function OfficeHome() {
      * une liste relue, jamais sur une liste en cache en train de se relire.
      */
     if (orgsQuery.isFetching || invitations.isFetching) return;
-    if (
-      pmeOrgs.length === 0 &&
-      cabinetOrgs.length === 0 &&
-      invitations.isFetched &&
-      (invitations.data ?? []).length === 0
-    ) {
+    if (!invitations.isSuccess) return;
+    if (pmeOrgs.length === 0 && cabinetOrgs.length === 0 && invitations.data.length === 0) {
       void navigate({ to: "/onboarding", replace: true });
       return;
     }
@@ -120,24 +120,24 @@ function OfficeHome() {
      * collaboratrice d'un cabinet, était renvoyée dans sa société sans jamais voir l'invitation.
      * Une invitation reçue garde la personne ici, où elle se lit et se rejoint.
      */
-    if (!invitations.isFetched || (invitations.data ?? []).length > 0) return;
+    if (invitations.data.length > 0) return;
     if (pmeOrgs.length > 0 && cabinetOrgs.length === 0) void navigate({ to: "/pme" });
     if (cabinetOrgs.length > 0 && pmeOrgs.length === 0) void navigate({ to: "/cabinet" });
   }, [
-    orgsQuery.isPending,
+    orgsQuery.isSuccess,
     orgsQuery.isFetching,
     plateforme.isPending,
     operateur,
     pmeOrgs.length,
     cabinetOrgs.length,
-    invitations.isFetched,
+    invitations.isSuccess,
     invitations.isFetching,
     invitations.data,
     navigate,
   ]);
 
   const prenom = nomPourSaluer(profil.data);
-  const nCabinets = compterLesMandatsActifs(clientsQuery.data ?? []);
+  const lesEspacesSontLus = orgsQuery.data !== undefined;
 
   return (
     <CadreArrivee panneau={false}>
@@ -149,70 +149,100 @@ function OfficeHome() {
           <InvitationsPourMoi />
         </div>
 
+        <LectureEnEchec
+          lectures={[orgsQuery, plateforme, ...clientsDesCabinets]}
+          ou="routes/_authenticated/office"
+          surface="societe"
+        />
+
         <div className="arv-espaces-cartes">
           {/* Trois espaces, pas un de plus (le dirigeant, 6 décembre 2026) : la société, la
               comptabilité, et la tour aux seuls opérateurs. Chaque carte entière est le bouton ;
-              l'espace qui n'existe pas encore se crée depuis sa carte. */}
-          <Link
-            to={pmeOrgs.length > 0 ? "/pme" : "/onboarding"}
-            className="arv-carte"
-            data-genre={pmeOrgs.length > 0 ? undefined : "creer"}
-            data-espace="pme"
-          >
-            <span className="arv-carte-icone">
-              <IconeSociete />
-            </span>
-            <span className="arv-carte-nom">
-              <b>{t("espaces.societe")}</b>
-              <span>
-                {pmeOrgs.length > 0
-                  ? t("espaces.societes", { count: pmeOrgs.length })
-                  : t("espaces.pasEncore")}
+              l'espace qui n'existe pas encore se crée depuis sa carte. Une personne de plusieurs
+              comptabilités a une carte par comptabilité, à son nom : chacune mène à la sienne. */}
+          {lesEspacesSontLus ? (
+            <Link
+              to={pmeOrgs.length > 0 ? "/pme" : "/onboarding"}
+              className="arv-carte"
+              data-genre={pmeOrgs.length > 0 ? undefined : "creer"}
+              data-espace="pme"
+            >
+              <span className="arv-carte-icone">
+                <IconeSociete />
               </span>
-            </span>
-            <span className="arv-carte-fin">
-              {pmeOrgs.length > 0 ? (
-                <>
-                  <Initiales noms={pmeOrgs.map((o) => o.name)} />
-                  <Chevron />
-                  <FlecheRonde />
-                </>
-              ) : (
-                <Creer />
-              )}
-            </span>
-          </Link>
+              <span className="arv-carte-nom">
+                <b>{t("espaces.societe")}</b>
+                <span>
+                  {pmeOrgs.length > 0
+                    ? t("espaces.societes", { count: pmeOrgs.length })
+                    : t("espaces.pasEncore")}
+                </span>
+              </span>
+              <span className="arv-carte-fin">
+                {pmeOrgs.length > 0 ? (
+                  <>
+                    <Initiales noms={pmeOrgs.map((o) => o.name)} />
+                    <Chevron />
+                    <FlecheRonde />
+                  </>
+                ) : (
+                  <Creer />
+                )}
+              </span>
+            </Link>
+          ) : null}
 
-          <Link
-            to={cabinetOrgs.length > 0 ? "/cabinet" : "/onboarding"}
-            search={cabinetOrgs.length > 0 ? {} : { nature: "cabinet" }}
-            className="arv-carte"
-            data-genre={cabinetOrgs.length > 0 ? undefined : "creer"}
-            data-espace="cabinet"
-          >
-            <span className="arv-carte-icone">
-              <IconeComptabilite />
-            </span>
-            <span className="arv-carte-nom">
-              <b>{t("espaces.comptabilite")}</b>
-              <span>
-                {cabinetOrgs.length > 0
-                  ? t("espaces.dossiers", { count: nCabinets })
-                  : t("espaces.pasEncore")}
-              </span>
-            </span>
-            <span className="arv-carte-fin">
-              {cabinetOrgs.length > 0 ? (
-                <>
-                  <Initiales noms={cabinetOrgs.map((o) => o.name)} />
+          {cabinetOrgs.map((o, i) => {
+            const clients = clientsDesCabinets[i]?.data;
+            const seule = cabinetOrgs.length === 1;
+            return (
+              <Link
+                key={o.id}
+                to="/cabinet"
+                search={seule ? {} : { societe: o.id }}
+                className="arv-carte"
+                data-espace="cabinet"
+              >
+                <span className="arv-carte-icone">
+                  <IconeComptabilite />
+                </span>
+                <span className="arv-carte-nom">
+                  <b>{seule ? t("espaces.comptabilite") : o.name}</b>
+                  {/* Des dossiers qui ne sont pas lus ne se comptent pas « 0 ». */}
+                  <span>
+                    {clients
+                      ? t("espaces.dossiers", { count: compterLesMandatsActifs(clients) })
+                      : null}
+                  </span>
+                </span>
+                <span className="arv-carte-fin">
+                  <Initiales noms={[o.name]} />
                   <Chevron />
                   <FlecheRonde />
-                </>
-              ) : (
+                </span>
+              </Link>
+            );
+          })}
+          {lesEspacesSontLus && cabinetOrgs.length === 0 ? (
+            <Link
+              to="/onboarding"
+              search={{ nature: "cabinet" }}
+              className="arv-carte"
+              data-genre="creer"
+              data-espace="cabinet"
+            >
+              <span className="arv-carte-icone">
+                <IconeComptabilite />
+              </span>
+              <span className="arv-carte-nom">
+                <b>{t("espaces.comptabilite")}</b>
+                <span>{t("espaces.pasEncore")}</span>
+              </span>
+              <span className="arv-carte-fin">
                 <Creer />
-              )}
-            </span>
-          </Link>
+              </span>
+            </Link>
+          ) : null}
 
           {operateur ? (
             <Link to="/tour" className="arv-carte" data-genre="tour" data-espace="tour">

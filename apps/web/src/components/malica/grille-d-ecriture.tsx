@@ -6,7 +6,7 @@
  * Rien ne se décide ici : l'écran qui l'emploie donne ses lignes, ses totaux et ce qui manque.
  */
 import type { LigneSaisie } from "@malica/socle/ecriture-saisie";
-import type { CompteDuPlan } from "@malica/socle/ports/repositories";
+import type { CompteDuPlan, MotifDeTvaNonDeductible } from "@malica/socle/ports/repositories";
 import { Plus, X } from "lucide-react";
 import { useState, type ReactNode, type Ref } from "react";
 
@@ -28,8 +28,8 @@ export function GrilleDEcriture({
   onChange,
   onRetirer,
   codesDeTaxe,
+  motifsDeTva = [],
   sousLaLigne,
-  indices = false,
   compteAChoisir = false,
   totalDebit,
   totalCredit,
@@ -41,11 +41,13 @@ export function GrilleDEcriture({
   onChange: (i: number, change: Partial<LigneSaisie>) => void;
   onRetirer: (i: number) => void;
   /** Les codes de taxe offerts à cette ligne ; `null` : elle n'en demande pas. */
-  codesDeTaxe: (i: number) => ReadonlyArray<{ code: string; label: string }> | null;
+  codesDeTaxe: (
+    i: number,
+  ) => ReadonlyArray<{ code: string; label: string; motifRequis?: boolean }> | null;
+  /** Pourquoi une TVA ne se déduit pas : demandé sous le code de taxe qui l'exige. */
+  motifsDeTva?: readonly MotifDeTvaNonDeductible[];
   /** Ce que l'écran dit sous une ligne (sa valeur dans la devise de la pièce). */
   sousLaLigne?: (i: number) => ReactNode;
-  /** Le nom du champ dans un champ vide : au téléphone, les entêtes ne se voient pas. */
-  indices?: boolean;
   /** Un compte vide est attendu (la nature de l'achat n'est pas connue) : son champ se voit. */
   compteAChoisir?: boolean;
   /** Vide quand un montant ne se lit pas. */
@@ -76,6 +78,8 @@ export function GrilleDEcriture({
         <ul>
           {lignes.map((l, i) => {
             const codes = codesDeTaxe(i);
+            const motive = codes?.some((c) => c.code === l.tax_code && c.motifRequis) ?? false;
+            const aide = motive ? motifsDeTva.find((m) => m.code === l.motif_tva)?.aide : null;
             return (
               <li
                 key={i}
@@ -97,13 +101,15 @@ export function GrilleDEcriture({
                     cabinet: t("plan.origin.cabinet"),
                   }}
                   readOnly={l.lectureSeule}
-                  placeholder={indices || compteAChoisir ? compte : undefined}
+                  /* Le nom du champ dans un champ vide : au téléphone, les entêtes ne se voient pas. */
+                  placeholder={compte}
                 />
                 <input
                   type="text"
                   aria-label={nom(t("cab.ecriture.ligne.libelle"), i)}
                   value={l.libelle}
                   readOnly={l.lectureSeule}
+                  placeholder={l.lectureSeule ? undefined : t("cab.ecriture.ligne.libelle")}
                   onChange={(e) => onChange(i, { libelle: e.target.value })}
                 />
                 {(["debit", "credit"] as const).map((cote) => {
@@ -114,7 +120,7 @@ export function GrilleDEcriture({
                       label={nom(champ, i)}
                       valeur={l[cote]}
                       readOnly={l.lectureSeule}
-                      placeholder={indices && !l.lectureSeule ? champ : undefined}
+                      placeholder={l.lectureSeule ? undefined : champ}
                       onChange={(v) => onChange(i, { [cote]: v })}
                     />
                   );
@@ -137,7 +143,13 @@ export function GrilleDEcriture({
                     <select
                       aria-label={nom(t("cab.ecriture.ligne.taxe"), i)}
                       value={l.tax_code ?? ""}
-                      onChange={(e) => onChange(i, { tax_code: e.target.value || null })}
+                      onChange={(e) =>
+                        onChange(i, {
+                          tax_code: e.target.value || null,
+                          // Un motif vaut pour son code : un autre code le redemande.
+                          ...(l.motif_tva ? { motif_tva: null } : {}),
+                        })
+                      }
                     >
                       <option value="">—</option>
                       {codes.map((c) => (
@@ -148,6 +160,24 @@ export function GrilleDEcriture({
                     </select>
                   </label>
                 ) : null}
+                {motive ? (
+                  <label className="cb-ecr-taxe">
+                    <span>{t("cab.ecriture.ligne.motif_tva")}</span>
+                    <select
+                      aria-label={nom(t("cab.ecriture.ligne.motif_tva"), i)}
+                      value={l.motif_tva ?? ""}
+                      onChange={(e) => onChange(i, { motif_tva: e.target.value || null })}
+                    >
+                      <option value="">—</option>
+                      {motifsDeTva.map((m) => (
+                        <option key={m.code} value={m.code}>
+                          {m.libelle}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : null}
+                {aide ? <p className="cb-ecr-taxe">{aide}</p> : null}
                 {sousLaLigne?.(i)}
               </li>
             );

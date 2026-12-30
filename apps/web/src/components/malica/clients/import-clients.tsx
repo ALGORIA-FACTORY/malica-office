@@ -8,12 +8,19 @@
  * le dirigeant, demander le mandat d'une société déjà inscrite, affecter le
  * collaborateur, poser le mandat type, proposer l'abonnement. Rien n'est
  * facturé avant l'arrivée de chaque dirigeant (A2).
+ *
+ * Le mandat type se pose par qui en tient le droit (`honoraires.mandat`) ; les autres ouvrent
+ * les clients sans mandat, et l'écran dit que l'expert-comptable le définira.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 
+import { AdresseAProuver } from "@/components/malica/adresse-du-compte";
+import { useAdresseDuCompte } from "@/hooks/use-adresse-du-compte";
 import { useCabinet } from "@/components/malica/cabinet-context";
 import { CHAMP } from "@/components/malica/clients/fiche-client";
+import { LANGUE_PROPOSEE, LangueDeLInvitation } from "@/components/malica/langue-de-l-invitation";
+import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n, type MessageKey } from "@/i18n";
 import { direUnRefus, texteDeLErreur } from "@/lib/erreur-lisible";
@@ -51,16 +58,20 @@ export function ImportClients({
 }) {
   const { t } = useI18n();
   const { org } = useCabinet();
+  const definitLeMandat = Boolean(useMonAcces(org.id).data?.droits.includes("honoraires.mandat"));
   const qc = useQueryClient();
   const panneau = useRef<HTMLDivElement | null>(null);
   const [etape, setEtape] = useState<Etape>(1);
   const [lignes, setLignes] = useState<LigneImport[]>([]);
   const [verifs, setVerifs] = useState<LigneVerifiee[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
+  // Chaque ligne invite un client ou demande un mandat : l'adresse se prouve avant de créer.
+  const adresseDuCompte = useAdresseDuCompte({ attendre: true }).data;
   const [colle, setColle] = useState("");
   const [collaborateur, setCollaborateur] = useState("");
   const [forfait, setForfait] = useState("");
   const [offre, setOffre] = useState("");
+  const [langue, setLangue] = useState(LANGUE_PROPOSEE);
   const [progres, setProgres] = useState(0);
   const [bilan, setBilan] = useState<Bilan | null>(null);
   const enCours = etape === 3 && progres > 0 && !bilan;
@@ -87,6 +98,13 @@ export function ImportClients({
       setEtape(2);
     },
     onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
+  });
+
+  // Ce qui reste à vérifier aujourd'hui, relu après chaque vérification ; nul tant qu'il en reste assez.
+  const restantes = useQuery({
+    queryKey: ["cab-verifications-restantes", org.id, verifier.submittedAt],
+    enabled: etape === 2,
+    queryFn: () => office().identity.verificationsRestantes(org.id),
   });
 
   const charger = (tableau: string[][]) => {
@@ -140,8 +158,13 @@ export function ImportClients({
               adresse: l.adresse || null,
             });
             b.ouverts++;
-            await office().identity.inviterContact(d.id, l.email);
-            b.invites++;
+            const invitation = await office().identity.inviterContact(d.id, l.email, langue);
+            if (invitation.courriel === "envoye") b.invites++;
+            else
+              b.echecs.push({
+                nom: l.raison_sociale,
+                motif: t("pme.inviterCompta.nonPartie", { email: l.email }),
+              });
             if (collaborateur) {
               await office().collab.assign({
                 cabinetTenantId: org.id,
@@ -150,7 +173,7 @@ export function ImportClients({
               });
             }
             const montant = l.honoraires || forfait;
-            if (montant) {
+            if (montant && definitLeMandat) {
               await office().honoraires.definirMandat({
                 cabinetTenantId: org.id,
                 clientTenantId: d.id,
@@ -212,13 +235,13 @@ export function ImportClients({
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 sm:p-10">
-      <div className="cab-voile fixed inset-0 bg-[rgba(16,24,40,0.32)]" aria-hidden />
+      <div className="cab-voile fixed inset-0 bg-black/30" aria-hidden />
       <div
         ref={panneau}
         role="dialog"
         aria-modal="true"
         aria-labelledby="import-titre"
-        className="cab-entre relative flex w-full max-w-[1000px] flex-col rounded-2xl border border-border bg-card shadow-[0_24px_60px_rgba(16,24,40,0.25)]"
+        className="cab-entre relative flex w-full max-w-[1000px] flex-col rounded-2xl border border-border bg-card shadow-[0_24px_60px_rgba(10,10,10,0.25)]"
       >
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-4">
           <h2 id="import-titre" className="text-[18px] font-bold">
@@ -243,7 +266,7 @@ export function ImportClients({
           {etape === 1 ? (
             <div className="space-y-4">
               <label
-                className="cab-depot flex min-h-[180px] cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[#9fcdb2] bg-[#f6fbf8] p-6 text-center"
+                className="cab-depot flex min-h-[180px] cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[var(--cb-acc)] bg-secondary p-6 text-center"
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => {
                   e.preventDefault();
@@ -302,23 +325,25 @@ export function ImportClients({
           ) : etape === 2 ? (
             <div className="space-y-3 text-[13px]">
               <div className="flex flex-wrap gap-2">
-                <span className="rounded-lg bg-[#eef6f1] px-2.5 py-1.5 font-semibold text-etat-ok">
+                <span className="rounded-lg bg-[var(--cb-accs)] px-2.5 py-1.5 font-semibold text-[var(--cb-ok)]">
                   {t("cab.cli.import.pretes", { count: nb("pret") })}
                 </span>
                 {nb("existant") ? (
-                  <span className="rounded-lg bg-[#eef2fb] px-2.5 py-1.5 font-semibold text-etat-info">
+                  <span className="rounded-lg bg-[var(--cb-azs)] px-2.5 py-1.5 font-semibold text-[var(--cb-az)]">
                     {t("cab.cli.import.existantes", { count: nb("existant") })}
                   </span>
                 ) : null}
                 {nb("deja_client") ? (
-                  <span className="rounded-lg bg-[#f2f4f7] px-2.5 py-1.5 font-semibold text-text-2">
+                  <span className="rounded-lg bg-secondary px-2.5 py-1.5 font-semibold text-text-2">
                     {t("cab.cli.import.deja", { count: nb("deja_client") })}
                   </span>
                 ) : null}
                 <span
                   className={cn(
                     "rounded-lg px-2.5 py-1.5 font-semibold",
-                    aCorriger ? "bg-[#fef3f2] text-signal-stop" : "bg-[#eef6f1] text-etat-ok",
+                    aCorriger
+                      ? "bg-[var(--cb-kos)] text-[var(--cb-ko)]"
+                      : "bg-[var(--cb-accs)] text-[var(--cb-ok)]",
                   )}
                 >
                   {t("cab.cli.import.corriger", { count: aCorriger })}
@@ -326,7 +351,7 @@ export function ImportClients({
               </div>
               <div className="max-h-[360px] overflow-auto rounded-xl border border-border">
                 <table className="w-full text-start text-[12.5px]">
-                  <thead className="sticky top-0 bg-[#fafbfa] text-[11.5px] text-muted-foreground">
+                  <thead className="sticky top-0 z-[1] bg-secondary text-[11.5px] text-muted-foreground">
                     <tr>
                       <th className="px-3 py-2 text-start font-medium">#</th>
                       <th className="px-3 py-2 text-start font-medium">{t("cab.cli.champ.mf")}</th>
@@ -347,7 +372,7 @@ export function ImportClients({
                       return (
                         <tr
                           key={v.ligne}
-                          className={cn("border-t border-border", faux && "bg-[#fef3f2]")}
+                          className={cn("border-t border-border", faux && "bg-[var(--cb-kos)]")}
                         >
                           <td className="num px-3 py-1.5 text-muted-foreground">{v.ligne}</td>
                           {(["matricule", "raison_sociale", "email"] as const).map((c) => (
@@ -376,19 +401,19 @@ export function ImportClients({
                               v.statut === "pret" && "text-etat-ok",
                               v.statut === "existant" && "text-etat-info",
                               v.statut === "deja_client" && "text-muted-foreground",
-                              faux && "text-signal-stop",
+                              faux && "text-[var(--cb-ko)]",
                             )}
                           >
                             {v.statut === "pret"
                               ? t("cab.cli.import.r.pret")
                               : v.statut === "existant"
-                                ? t("cab.cli.import.r.existant", { nom: v.organisation ?? "" })
+                                ? t("cab.cli.import.r.existant")
                                 : v.statut === "deja_client"
                                   ? t("cab.cli.import.r.deja")
                                   : motif(v.motif)}
                             {/* La lettre de contrôle discordante se dit, sans arrêter la ligne (3.4). */}
                             {v.avertissement && !faux ? (
-                              <span className="block text-[11.5px] text-marigold">
+                              <span className="block text-[11.5px] text-etat-warn">
                                 {t(v.avertissement as MessageKey)}
                               </span>
                             ) : null}
@@ -402,10 +427,16 @@ export function ImportClients({
               {aCorriger ? (
                 <p className="text-muted-foreground">{t("cab.cli.import.corriger.aide")}</p>
               ) : null}
+              {typeof restantes.data === "number" ? (
+                <p role="status" className="text-muted-foreground">
+                  {t("cab.cli.import.restantes", { count: restantes.data })}
+                </p>
+              ) : null}
             </div>
           ) : etape === 3 ? (
             <div className="space-y-4 text-[13px]">
               <p className="text-text-2">{t("cab.cli.import.communs.lede")}</p>
+              <AdresseAProuver etat={adresseDuCompte} />
               <div className="grid gap-4 sm:grid-cols-3">
                 <label className="block">
                   <span className="text-[11px] font-semibold text-text-2">
@@ -428,16 +459,31 @@ export function ImportClients({
                   <span className="text-[11px] font-semibold text-text-2">
                     {t("cab.cli.import.forfait")}
                   </span>
-                  <input
-                    type="number"
-                    min={0}
-                    step="0.001"
-                    value={forfait}
-                    onChange={(e) => setForfait(e.target.value)}
-                    placeholder={t("cab.cli.import.forfait.aide")}
-                    className={cn(CHAMP, "num")}
-                  />
+                  {definitLeMandat ? (
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.001"
+                      value={forfait}
+                      onChange={(e) => setForfait(e.target.value)}
+                      placeholder={t("cab.cli.import.forfait.aide")}
+                      className={cn(CHAMP, "num")}
+                    />
+                  ) : (
+                    <span className="mt-1.5 block text-muted-foreground">
+                      {t("cab.cli.import.mandatParLExpert")}
+                    </span>
+                  )}
                 </label>
+                <LangueDeLInvitation
+                  langue={langue}
+                  onChange={setLangue}
+                  classes={{
+                    champ: "block",
+                    titre: "text-[11px] font-semibold text-text-2",
+                    liste: CHAMP,
+                  }}
+                />
                 {commerce ? (
                   <label className="block">
                     <span className="text-[11px] font-semibold text-text-2">
@@ -458,7 +504,7 @@ export function ImportClients({
                   </label>
                 ) : null}
               </div>
-              <div className="grid grid-cols-2 gap-3 rounded-xl border border-[#c9e2d3] bg-[#f4f8f5] p-4 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-secondary p-4 sm:grid-cols-4">
                 {[
                   { n: String(nb("pret")), l: t("cab.cli.import.b.ouverts") },
                   { n: String(nb("existant")), l: t("cab.cli.import.b.mandats") },
@@ -473,9 +519,9 @@ export function ImportClients({
               </div>
               {creer.isPending ? (
                 <div className="space-y-1">
-                  <div className="h-2 overflow-hidden rounded-full bg-[#eef0f3]">
+                  <div className="h-2 overflow-hidden rounded-full bg-secondary">
                     <div
-                      className="h-2 bg-[#168b50] transition-[width]"
+                      className="h-2 bg-[var(--cb-acc)] transition-[width]"
                       style={{ width: `${progres}%` }}
                     />
                   </div>
@@ -487,7 +533,7 @@ export function ImportClients({
             </div>
           ) : (
             <div className="flex min-h-[380px] flex-col items-center justify-center gap-3 text-center">
-              <span className="cab-pop flex h-20 w-20 items-center justify-center rounded-full bg-[#168b50] text-white">
+              <span className="cab-pop flex h-20 w-20 items-center justify-center rounded-full bg-[var(--cb-acc)] text-[var(--cb-on)]">
                 <svg
                   width="40"
                   height="40"
@@ -508,6 +554,7 @@ export function ImportClients({
                 {[
                   bilan?.invites ? t("cab.cli.import.fin.invites", { count: bilan.invites }) : null,
                   bilan?.mandats ? t("cab.cli.import.fin.mandats", { count: bilan.mandats }) : null,
+                  bilan?.ouverts && !definitLeMandat ? t("cab.cli.import.mandatParLExpert") : null,
                   t("cab.cli.import.fin.suite"),
                 ]
                   .filter(Boolean)
@@ -587,7 +634,7 @@ export function ImportClients({
           ) : etape === 3 ? (
             <button
               type="button"
-              disabled={creer.isPending}
+              disabled={creer.isPending || adresseDuCompte?.attendue}
               onClick={() => creer.mutate()}
               className="cab-button cab-button-primary"
             >

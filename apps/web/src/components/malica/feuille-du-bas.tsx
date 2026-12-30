@@ -1,12 +1,14 @@
 /**
  * La feuille qui monte du bas — un seul cadre pour toutes les feuilles de la
  * PME : « Ajouter un règlement », « Rattacher un document », et les gestes
- * d'une pièce qui en accompagne une autre.
+ * d'une pièce qui en accompagne une autre. Le crayon d'une pièce typée l'ouvre
+ * aussi à la comptabilité.
  *
  * Rendue hors de l'écran qui l'ouvre, comme l'aide ⓘ : un écran animé par
  * `transform` deviendrait le cadre du `position: fixed`. Mais DANS la surface
- * de la PME (comme `FeuilleDeChoix`) : ses boutons gardent la peau du produit
- * et le geste du bouton qui enregistre (8 décembre 2026).
+ * de l'écran, la société ou la comptabilité : ses boutons en gardent la peau et
+ * le geste du bouton qui enregistre (8 décembre 2026). Hors surface, ce geste
+ * n'a pas de style : la coche ne finit jamais, et la feuille ne se referme pas.
  *
  * Elle ne tient ni la pile du bouton retour ni le focus : l'écran qui l'ouvre
  * appelle `useSuperposition(ouverte, fermer, feuilleRef)`, parce que c'est lui
@@ -40,7 +42,7 @@ export function FeuilleDuBas({
   if (typeof document === "undefined") return null;
   return createPortal(
     <div
-      className="fixed inset-0 z-[60] flex flex-col justify-end bg-foreground/40"
+      className="fixed inset-0 z-[60] flex flex-col justify-end bg-voile"
       onClick={(e) => {
         if (e.target === e.currentTarget) onFermer();
       }}
@@ -69,6 +71,6 @@ export function FeuilleDuBas({
         {children}
       </div>
     </div>,
-    document.querySelector('[data-surface="pme"]') ?? document.body,
+    document.querySelector("[data-surface]") ?? document.body,
   );
 }

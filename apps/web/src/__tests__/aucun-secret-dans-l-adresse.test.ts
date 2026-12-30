@@ -14,10 +14,17 @@ describe.each(PAGES)("%s", (page) => {
   const source = readFileSync(join(ROUTES, page), "utf8");
   it("lit le secret dans le fragment, jamais dans la chaîne de requête", () => {
     expect(source).toContain("window.location.hash");
-    expect(source).not.toMatch(/location\.search|URLSearchParams|useSearch\(/);
+    expect(source).not.toMatch(/URLSearchParams/);
+    // Le seul paramètre admis dit QUEL lien a été suivi (« Ce n'est pas moi »), jamais son secret.
+    if (page === "confirmer-adresse.tsx") {
+      expect(source).toContain('s["arret"] === 1 ? { arret: 1 } : {}');
+      expect(source.match(/s\["/g)).toHaveLength(1);
+    } else expect(source).not.toMatch(/location\.search|useSearch\(/);
   });
   it("l'efface de l'historique dès qu'il est lu", () => {
-    expect(source).toContain('window.history.replaceState(null, "", window.location.pathname)');
+    expect(source).toMatch(
+      /window\.history\.replaceState\(\s*null,\s*"",\s*window\.location\.pathname[\s+a-z.]*\)/,
+    );
   });
   it("ne le laisse partir dans aucun Referer et ne se laisse pas indexer", () => {
     expect(source).toMatch(/name: "referrer",\s*content: "no-referrer"/);

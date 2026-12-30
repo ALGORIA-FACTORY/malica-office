@@ -13,6 +13,7 @@
 import { z } from "zod";
 
 import type { Requete } from "../db.ts";
+import { lireLaSaisie } from "./refus-metier.ts";
 
 const Saisie = z.object({
   /*
@@ -24,18 +25,18 @@ const Saisie = z.object({
    * ne s'en remet pas à cela pour autant : il borne comme pour le reste.
    */
   origine: z.enum(["personne", "plantage"]).default("personne"),
-  tenantId: z.string().uuid().nullish(),
+  tenantId: z.string().guid().nullish(),
   versionClient: z.string().min(1).max(120),
   appareil: z.string().max(300).nullish(),
   ou: z.string().max(200).nullish(),
   message: z.string().trim().min(1).max(2000),
   pile: z.string().max(4000).nullish(),
-  pieceId: z.string().uuid().nullish(),
+  pieceId: z.string().guid().nullish(),
 });
 
 export const signalements = {
   async deposer(db: Requete, saisie: unknown): Promise<{ id: string; creeLe: string }> {
-    const s = Saisie.parse(saisie);
+    const s = lireLaSaisie(Saisie, saisie);
     /*
      * La porte décide l'identifiant et l'instant, et les rend : seul
      * l'opérateur LIT un signalement, l'auteur ne le relirait pas.

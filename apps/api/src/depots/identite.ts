@@ -7,21 +7,26 @@
  * en une requête au lieu de deux, et l'appartenance n'a pas à transiter.
  */
 
-import { configurationCourriel } from "../courriel/brevo.ts";
-import {
-  envoyerInvitation,
-  LANGUE_DES_INVITATIONS,
-  type CarteDInvitation,
-  type StatutCourriel,
-} from "../courriel/invitation.ts";
-import { libelle, libellesDuCourriel } from "../courriel/libelles.ts";
+import { empreinteDe } from "../auth.ts";
 import type {
+  FicheCourante,
+  FormeDisponible,
+  InvitationParLien,
+  LangueDInvitation,
   LettreAuConfrere,
   MatriculeExamine,
   MesAlertes,
+  NouvelleFiche,
   OrigineDuClient,
+  PlacePourLeClient,
+  StatutCourriel,
 } from "@malica/socle/ports/repositories";
-import type { Requete } from "../db.ts";
+import {
+  compterUnMatricule,
+  inscrireLaVerificationDepassee,
+  type CompteDuMatricule,
+  type Requete,
+} from "../db.ts";
 import { lireLesReglesDeLecture } from "../malica/lecture/regles-de-lecture.ts";
 
 /** Un mandat proposé, vu depuis la PME qui doit y répondre. */
@@ -43,39 +48,73 @@ export interface MonMandat {
   revocable: boolean;
 }
 import { enDate } from "./dates.ts";
+import {
+  envoyerAUnMembre,
+  envoyerLInvitation,
+  lireInvitationParLien,
+  type InvitationDEquipeEmise,
+} from "./envoi-d-invitation.ts";
 import { idsDeSocietes } from "./societes.ts";
 
-/** Une fiche fiscale, telle que l'écran et Malica la lisent. */
-export interface FicheFiscale {
-  id: string;
-  regimeImposition: string | null;
-  regimeTva: string | null;
-  prorataTva: string | null;
-  secteur: string | null;
-  debutActivite: string | null;
-  clotureExercice: string | null;
-  /** physique | morale — la forme décide du délai de dépôt. */
-  formeJuridique: string | null;
-  /** papier | electronique — la télédéclaration réduit le délai. */
-  modeDepot: string | null;
-  source: string;
-  pieceId: string | null;
-  validFrom: string;
-  validTo: string | null;
-}
+/** Les champs de la fiche qu'une saisie peut changer, et leur colonne. */
+const COLONNES_DE_LA_FICHE = {
+  regimeImposition: "regime_imposition",
+  regimeTva: "regime_tva",
+  prorataTva: "prorata_tva",
+  secteur: "secteur",
+  debutActivite: "debut_activite",
+  clotureExercice: "cloture_exercice",
+  formeJuridique: "forme_juridique",
+  modeDepot: "mode_depot",
+  categorieIrpp: "categorie_irpp",
+  formeSociete: "forme_societe",
+  impositionSociete: "imposition_societe",
+  commissaireAuxComptes: "commissaire_aux_comptes",
+  prixDeTransfert: "prix_de_transfert",
+  optionForfait: "option_forfait",
+} as const satisfies Partial<Record<keyof NouvelleFiche, string>>;
 
 /** pg rend une date SQL à minuit locale : `toISOString` afficherait la veille. */
 
-/** La carte de l'invitation que l'on vient d'émettre (maquettes E06, E07). */
-async function carteDInvitation(db: Requete, jeton: string): Promise<CarteDInvitation | null> {
-  const { rows } = await db.query<{ c: CarteDInvitation | null }>(
-    "select notif.carte_d_invitation($1) as c",
-    [jeton],
-  );
-  return rows[0]?.c ?? null;
+/** Les règles de lecture du pack en vigueur de la juridiction, au jour dit (aujourd'hui sinon). */
+/**
+ * Une vérification de matricules que le plafond du jour peut refuser. La personne lit le même refus
+ * pour les deux plafonds ; la tour, elle, sait lequel et pour quel cabinet (`detail` et `hint` de
+ * l'erreur, qui ne sortent pas de l'API). Sans cabinet, la tour n'a rien à régler.
+ */
+async function sousLePlafondDuJour<T>(verifier: () => Promise<T>): Promise<T> {
+  try {
+    return await verifier();
+  } catch (erreur) {
+    const { message, detail, hint } = erreur as {
+      message?: string;
+      detail?: string;
+      hint?: string;
+    };
+    if (message === "refus.verification.plafond_du_jour" && detail && hint) {
+      await inscrireLaVerificationDepassee(hint, detail).catch((e: unknown) => {
+        console.error("[verification] plafond atteint, non inscrit :", (e as Error).message);
+      });
+    }
+    throw erreur;
+  }
 }
 
-/** Les règles de lecture du pack en vigueur de la juridiction, au jour dit (aujourd'hui sinon). */
+/** Une porte qui répond d'un matricule : il se compte d'abord, et son compte survit à un refus. */
+async function enComptantLeMatricule<T>(
+  db: Requete,
+  pour: CompteDuMatricule,
+  matricule: string | null | undefined,
+  porte: () => Promise<T>,
+): Promise<T> {
+  return sousLePlafondDuJour(async () => {
+    const { rows } = await db.query<{ acteur: string | null }>("select auth.uid() as acteur");
+    if (rows[0]?.acteur && matricule?.trim())
+      await compterUnMatricule(rows[0].acteur, pour, matricule);
+    return porte();
+  });
+}
+
 async function reglesDuPack(db: Requete, jurisdiction: string, jour: string | null) {
   const { rows } = await db.query<{ id: string; jour: string }>(
     `select id, to_char(coalesce($2::date, current_date), 'YYYY-MM-DD') as jour
@@ -154,23 +193,36 @@ export const identite = {
   },
 
   /**
-   * Les formes juridiques et les modes de dépôt que le calendrier des
-   * obligations distingue. Ils viennent du référentiel : une forme qu'aucune
-   * obligation ne nomme n'aurait pas de sens ici.
+   * Les choix de la fiche que le calendrier des obligations distingue : la forme juridique, le mode
+   * de dépôt, la catégorie de revenus d'une personne physique, la forme et l'impôt d'une société.
+   * Ils viennent du référentiel.
    */
   async formesDisponibles(db: Requete, jurisdiction: string) {
-    const { rows } = await db.query<{ axe: string; code: string }>(
-      `select 'forme' as axe, forme_juridique as code
-         from ref.fiscal_obligations
-        where jurisdiction = $1 and forme_juridique is not null
-       union
-       select 'mode', mode_depot
-         from ref.fiscal_obligations
-        where jurisdiction = $1 and mode_depot is not null
-       order by 1, 2`,
+    const { rows } = await db.query<FormeDisponible>(
+      `select axe, code
+         from (select 'forme' as axe, forme_juridique as code, 0 as rang
+                 from ref.fiscal_obligations
+                where jurisdiction = $1 and forme_juridique is not null
+               union
+               select 'mode', mode_depot, 0
+                 from ref.fiscal_obligations
+                where jurisdiction = $1 and mode_depot is not null
+               union
+               select 'categorie', code, rang
+                 from ref.categories_irpp
+                where jurisdiction = $1 and valid_from <= current_date
+                  and (valid_to is null or valid_to > current_date)
+               union
+               select 'societe', f.code, 0
+                 from ref.formes_juridiques f
+                 join ref.jurisdiction_packs p on p.id = f.pack_version_id
+                where p.jurisdiction = $1
+                  and f.valid_from <= current_date
+                  and (f.valid_to is null or f.valid_to > current_date)) x
+        order by axe, rang, code`,
       [jurisdiction],
     );
-    return rows.map((r) => ({ axe: r.axe as "forme" | "mode", code: r.code }));
+    return rows;
   },
 
   /**
@@ -180,10 +232,12 @@ export const identite = {
    * régime réel par défaut. Supposer serait la faute que cette table existe
    * pour empêcher.
    */
-  async ficheCourante(db: Requete, tenantId: string): Promise<FicheFiscale | null> {
+  async ficheCourante(db: Requete, tenantId: string): Promise<FicheCourante | null> {
     const { rows } = await db.query<Record<string, unknown>>(
       `select id, regime_imposition, regime_tva, prorata_tva, secteur,
               debut_activite, cloture_exercice, forme_juridique, mode_depot,
+              categorie_irpp, forme_societe, imposition_societe, commissaire_aux_comptes,
+              prix_de_transfert, option_forfait,
               source, piece_id, valid_from, valid_to
          from identity.fiches_fiscales
         where tenant_id = $1 and valid_to is null
@@ -202,6 +256,12 @@ export const identite = {
       clotureExercice: (r["cloture_exercice"] as string | null) ?? null,
       formeJuridique: (r["forme_juridique"] as string | null) ?? null,
       modeDepot: (r["mode_depot"] as string | null) ?? null,
+      categorieIrpp: (r["categorie_irpp"] as string | null) ?? null,
+      formeSociete: (r["forme_societe"] as string | null) ?? null,
+      impositionSociete: (r["imposition_societe"] as string | null) ?? null,
+      commissaireAuxComptes: (r["commissaire_aux_comptes"] as boolean | null) ?? null,
+      prixDeTransfert: (r["prix_de_transfert"] as boolean | null) ?? null,
+      optionForfait: (r["option_forfait"] as boolean | null) ?? null,
       source: r["source"] as string,
       pieceId: (r["piece_id"] as string | null) ?? null,
       validFrom: enDate(r["valid_from"]) ?? "",
@@ -232,15 +292,21 @@ export const identite = {
       adresse: string | null;
     },
   ): Promise<{ id: string; name: string; legalId: string; adresse: string | null }> {
-    const { rows } = await db.query<{
-      r: { id: string; name: string; legalId: string; adresse: string | null };
-    }>(`select public.cabinet_modifier_dossier($1, $2, $3, $4, $5) as r`, [
-      input.cabinetId,
-      input.pmeId,
-      input.nom,
+    const { rows } = await enComptantLeMatricule(
+      db,
+      { cabinet: input.cabinetId },
       input.legalId,
-      input.adresse,
-    ]);
+      () =>
+        db.query<{
+          r: { id: string; name: string; legalId: string; adresse: string | null };
+        }>(`select public.cabinet_modifier_dossier($1, $2, $3, $4, $5) as r`, [
+          input.cabinetId,
+          input.pmeId,
+          input.nom,
+          input.legalId,
+          input.adresse,
+        ]),
+    );
     return rows[0]!.r;
   },
 
@@ -253,9 +319,11 @@ export const identite = {
     cabinetId: string,
     valeur: string,
   ): Promise<MatriculeExamine> {
-    const { rows } = await db.query<{ r: MatriculeExamine }>(
-      `select public.matricule_examiner($1, $2) as r`,
-      [cabinetId, valeur],
+    const { rows } = await sousLePlafondDuJour(() =>
+      db.query<{ r: MatriculeExamine }>(`select public.matricule_examiner($1, $2) as r`, [
+        cabinetId,
+        valeur,
+      ]),
     );
     return rows[0]!.r;
   },
@@ -274,12 +342,23 @@ export const identite = {
       avertissement: string | null;
     }>
   > {
-    const { rows } = await db.query(
-      `select ligne, statut, motif, organisation, avertissement
-         from public.dossiers_verifier($1, $2::jsonb)`,
-      [cabinetId, JSON.stringify(lignes)],
+    const { rows } = await sousLePlafondDuJour(() =>
+      db.query(
+        `select ligne, statut, motif, organisation, avertissement
+           from public.dossiers_verifier($1, $2::jsonb)`,
+        [cabinetId, JSON.stringify(lignes)],
+      ),
     );
     return rows as never;
+  },
+
+  /** Les vérifications qui restent aujourd'hui, à partir du reste annoncé ; `null` avant. */
+  async verificationsRestantes(db: Requete, cabinetId: string): Promise<number | null> {
+    const { rows } = await db.query<{ n: number | null }>(
+      `select public.verifications_restantes($1) as n`,
+      [cabinetId],
+    );
+    return rows[0]!.n;
   },
 
   /** L'état de chaque client : dirigeant, invitation, abonnement, licence et places. */
@@ -325,58 +404,37 @@ export const identite = {
     cabinetId: string,
     pmeId: string,
     email: string,
-  ): Promise<{ mode: "donnee" | "suggeree" }> {
-    const { rows } = await db.query<{ r: { mode: "donnee" | "suggeree" } }>(
-      `select public.cabinet_place_pour_le_client($1, $2, $3) as r`,
-      [cabinetId, pmeId, email],
-    );
-    return { mode: rows[0]!.r.mode };
+  ): Promise<PlacePourLeClient> {
+    const { rows } = await db.query<{
+      r: { mode: "suggeree" } | ({ mode: "donnee" } & InvitationDEquipeEmise);
+    }>(`select public.cabinet_place_pour_le_client($1, $2, $3) as r`, [cabinetId, pmeId, email]);
+    const r = rows[0]!.r;
+    if (r.mode === "suggeree") return { mode: r.mode };
+    const { mode, ...emise } = r;
+    return { mode, ...(await envoyerAUnMembre(db, emise)) };
   },
 
   /**
-   * Établir une fiche : clôturer celle qui court, en ouvrir une neuve.
+   * Établir une fiche : clôturer celle qui court, en ouvrir une neuve, dans la même transaction.
    *
-   * Les deux gestes dans la MÊME transaction. Séparés, une panne entre les
-   * deux laisserait le dossier sans fiche du tout — pire que l'ancienne, qui
-   * au moins disait quelque chose de vrai jusqu'à hier.
-   *
-   * La base refuse de réécrire une fiche (R7) et refuse deux fiches sur la
-   * même période. Ce dépôt n'a donc rien à vérifier : il enchaîne, et la base
-   * arbitre.
+   * Seuls les champs donnés partent : la base garde la valeur de ceux qui manquent, et vide ceux
+   * que l'appel donne à `null`. Sans `validFrom`, l'effet est le jour du dossier.
    */
-  async etablirFiche(
-    db: Requete,
-    input: {
-      tenantId: string;
-      regimeImposition?: string | null;
-      regimeTva?: string | null;
-      prorataTva?: number | null;
-      secteur?: string | null;
-      debutActivite?: string | null;
-      clotureExercice?: string | null;
-      formeJuridique?: string | null;
-      modeDepot?: string | null;
-      source: "carte" | "saisie";
-      pieceId?: string | null;
-      validFrom: string;
-    },
-  ): Promise<{ id: string }> {
+  async etablirFiche(db: Requete, input: NouvelleFiche): Promise<{ id: string }> {
+    const champs = Object.fromEntries(
+      Object.entries(COLONNES_DE_LA_FICHE).flatMap(([champ, colonne]) => {
+        const valeur = input[champ as keyof typeof COLONNES_DE_LA_FICHE];
+        return valeur === undefined ? [] : [[colonne, valeur]];
+      }),
+    );
     const { rows } = await db.query<{ id: string }>(
-      `select public.fiche_fiscale_etablir($1, $2, $3, $4, $5, $6::date, $7, $8, $9, $10, $11,
-                                           $12::date) as id`,
+      `select public.fiche_fiscale_etablir($1, $2::jsonb, $3, $4, $5::date) as id`,
       [
         input.tenantId,
-        input.regimeImposition ?? null,
-        input.regimeTva ?? null,
-        input.prorataTva ?? null,
-        input.secteur ?? null,
-        input.debutActivite ?? null,
-        input.clotureExercice ?? null,
-        input.formeJuridique ?? null,
-        input.modeDepot ?? null,
+        JSON.stringify(champs),
         input.source,
         input.pieceId ?? null,
-        input.validFrom,
+        input.validFrom ?? null,
       ],
     );
     const id = rows[0]?.id;
@@ -598,14 +656,20 @@ export const identite = {
     db: Requete,
     input: { cabinetTenantId: string; name: string; legalId: string; adresse: string | null },
   ): Promise<{ id: string; name: string; legalId: string; adresse: string | null }> {
-    const { rows } = await db.query<{
-      r: { id: string; name: string; legalId: string; adresse: string | null };
-    }>(`select public.cabinet_ouvrir_dossier($1, $2, $3, $4) as r`, [
-      input.cabinetTenantId,
-      input.name,
+    const { rows } = await enComptantLeMatricule(
+      db,
+      { cabinet: input.cabinetTenantId },
       input.legalId,
-      input.adresse,
-    ]);
+      () =>
+        db.query<{
+          r: { id: string; name: string; legalId: string; adresse: string | null };
+        }>(`select public.cabinet_ouvrir_dossier($1, $2, $3, $4) as r`, [
+          input.cabinetTenantId,
+          input.name,
+          input.legalId,
+          input.adresse,
+        ]),
+    );
     const r = rows[0]?.r;
     if (!r) throw new Error("dossier.non_ouvert");
     return { ...r, adresse: r.adresse ?? null };
@@ -617,12 +681,14 @@ export const identite = {
    *
    * Si Brevo est configuré, le courriel part aussitôt ; sinon, ou s'il échoue,
    * l'invitation vaut quand même et le cabinet transmet le lien lui-même.
-   * `courriel` dit lequel des trois s'est produit.
+   * `courriel` dit lequel des trois s'est produit. Sans `langue`, un renvoi à
+   * la même adresse reprend celle qui est enregistrée ; sinon, bilingue.
    */
   async inviterContact(
     db: Requete,
     pmeTenantId: string,
     email: string,
+    langue: LangueDInvitation | null = null,
   ): Promise<{
     id: string;
     email: string;
@@ -632,34 +698,18 @@ export const identite = {
     lien: string | null;
   }> {
     const { rows } = await db.query<{
-      r: { id: string; email: string; jeton: string; expiresAt: string };
-    }>(`select public.dossier_inviter_contact($1, $2) as r`, [pmeTenantId, email]);
+      r: {
+        id: string;
+        email: string;
+        jeton: string;
+        expiresAt: string;
+        langue: LangueDInvitation;
+      };
+    }>(`select public.dossier_inviter_contact($1, $2, $3) as r`, [pmeTenantId, email, langue]);
     const r = rows[0]?.r;
     if (!r) throw new Error("invitation.non_emise");
 
-    let config: ReturnType<typeof configurationCourriel>;
-    try {
-      config = configurationCourriel(process.env);
-    } catch (e) {
-      console.error(`[invitation] configuration du courriel : ${(e as Error).message}`);
-      return { ...r, courriel: "echec", lien: null };
-    }
-    const noms = config ? await identite.lireInvitationParLien(db, r.jeton) : null;
-    const libelles = config ? await libellesDuCourriel(db, LANGUE_DES_INVITATIONS) : {};
-    const carte = config ? await carteDInvitation(db, r.jeton) : null;
-    const envoi = await envoyerInvitation(
-      {
-        cabinet: noms?.cabinet ?? (config ? libelle(libelles, "invitation.cabinetInconnu") : ""),
-        pme: noms?.pme ?? "",
-        email: r.email,
-        jeton: r.jeton,
-        expireLe: new Date(r.expiresAt),
-        libelles,
-        carte,
-      },
-      config,
-    );
-    return { ...r, ...envoi };
+    return { ...r, ...(await envoyerLInvitation(db, r, "dirigeant")) };
   },
 
   /**
@@ -672,6 +722,7 @@ export const identite = {
     db: Requete,
     pmeTenantId: string,
     email: string,
+    langue: LangueDInvitation | null = null,
   ): Promise<{
     id: string;
     email: string;
@@ -682,35 +733,23 @@ export const identite = {
     lien: string | null;
   }> {
     const { rows } = await db.query<{
-      r: { id: string; email: string; jeton: string; expiresAt: string; relance: boolean };
-    }>(`select public.comptabilite_inviter($1, $2) as r`, [pmeTenantId, email]);
+      r: {
+        id: string;
+        email: string;
+        jeton: string;
+        expiresAt: string;
+        relance: boolean;
+        langue: LangueDInvitation;
+      };
+    }>(`select public.comptabilite_inviter($1, $2, $3) as r`, [pmeTenantId, email, langue]);
     const r = rows[0]?.r;
     if (!r) throw new Error("invitation.non_emise");
 
-    let config: ReturnType<typeof configurationCourriel>;
-    try {
-      config = configurationCourriel(process.env);
-    } catch (e) {
-      console.error(`[invitation] configuration du courriel : ${(e as Error).message}`);
-      return { ...r, relance: Boolean(r.relance), courriel: "echec", lien: null };
-    }
-    const noms = config ? await identite.lireInvitationParLien(db, r.jeton) : null;
-    const libelles = config ? await libellesDuCourriel(db, LANGUE_DES_INVITATIONS) : {};
-    const carte = config ? await carteDInvitation(db, r.jeton) : null;
-    const envoi = await envoyerInvitation(
-      {
-        cabinet: "",
-        libelles,
-        carte,
-        pme: noms?.pme ?? "",
-        email: r.email,
-        jeton: r.jeton,
-        expireLe: new Date(r.expiresAt),
-        pour: "comptabilite",
-      },
-      config,
-    );
-    return { ...r, relance: Boolean(r.relance), ...envoi };
+    return {
+      ...r,
+      relance: Boolean(r.relance),
+      ...(await envoyerLInvitation(db, r, "comptabilite")),
+    };
   },
 
   /** La dernière invitation de la comptabilité, pour le propriétaire. Jamais le jeton. */
@@ -794,28 +833,8 @@ export const identite = {
   },
 
   /** Ce que le lien fait rejoindre ; null pour un jeton inconnu. */
-  async lireInvitationParLien(
-    db: Requete,
-    jeton: string,
-  ): Promise<{
-    pme: string;
-    cabinet: string | null;
-    email: string;
-    statut: "en_attente" | "acceptee" | "expiree" | "revoquee";
-    valable: boolean;
-    pourLaComptabilite?: boolean;
-  } | null> {
-    const { rows } = await db.query<{
-      r: {
-        pme: string;
-        cabinet: string | null;
-        email: string;
-        statut: "en_attente" | "acceptee" | "expiree" | "revoquee";
-        valable: boolean;
-        pourLaComptabilite?: boolean;
-      } | null;
-    }>(`select public.invitation_par_lien_lire($1) as r`, [jeton]);
-    return rows[0]?.r ?? null;
+  lireInvitationParLien(db: Requete, jeton: string): Promise<InvitationParLien | null> {
+    return lireInvitationParLien(db, jeton);
   },
 
   /** Le contact rejoint le dossier ; son compte doit porter l'adresse invitée. */
@@ -836,13 +855,21 @@ export const identite = {
    * Proposer un mandat à une PME inscrite, par son identifiant fiscal.
    *
    * Le cabinet ne voit pas les PME qu'il ne mandate pas : la recherche passe
-   * par une fonction sous définisseur, qui ne rend que le nom de celle qu'il
-   * vient de solliciter. Le mandat naît « proposé » ; la PME l'active.
+   * par une fonction sous définisseur, qui ne rend le nom que d'un client dont
+   * le mandat est actif. Le mandat naît « proposé » ; la PME l'active.
    */
   async proposerMandat(db: Requete, cabinetTenantId: string, legalId: string) {
-    const { rows } = await db.query<{
-      r: { id: string; pmeTenantId: string; pmeName: string; status: string; deja: boolean };
-    }>(`select public.mandat_proposer($1, $2) as r`, [cabinetTenantId, legalId]);
+    const { rows } = await enComptantLeMatricule(db, { cabinet: cabinetTenantId }, legalId, () =>
+      db.query<{
+        r: {
+          id: string;
+          pmeTenantId: string;
+          pmeName: string;
+          status: string;
+          deja: boolean;
+        };
+      }>(`select public.mandat_proposer($1, $2) as r`, [cabinetTenantId, legalId]),
+    );
     const r = rows[0]?.r;
     if (!r) throw new Error("mandat.non_propose");
     return { ...r, deja: Boolean(r.deja) };
@@ -864,20 +891,26 @@ export const identite = {
     db: Requete,
     input: { tenantId: string; name: string; legalId: string | null; jurisdiction: string },
   ) {
-    const { rows } = await db.query<{
-      r: {
-        id: string;
-        name: string;
-        legalId: string | null;
-        jurisdiction: string;
-        currency: string;
-      };
-    }>(`select public.organisation_definir($1, $2, $3, $4) as r`, [
-      input.tenantId,
-      input.name,
+    const { rows } = await enComptantLeMatricule(
+      db,
+      { societe: input.tenantId },
       input.legalId,
-      input.jurisdiction,
-    ]);
+      () =>
+        db.query<{
+          r: {
+            id: string;
+            name: string;
+            legalId: string | null;
+            jurisdiction: string;
+            currency: string;
+          };
+        }>(`select public.organisation_definir($1, $2, $3, $4) as r`, [
+          input.tenantId,
+          input.name,
+          input.legalId,
+          input.jurisdiction,
+        ]),
+    );
     const r = rows[0]?.r;
     if (!r) throw new Error("organisation.non_definie");
     return { ...r, legalId: r.legalId ?? null };
@@ -892,19 +925,25 @@ export const identite = {
     db: Requete,
     input: { tenantId: string; matricule: string; pieceId: string | null },
   ) {
-    const { rows } = await db.query<{
-      r: {
-        id: string;
-        legalId: string;
-        avant: string | null;
-        change: boolean;
-        avertissement: "lettre" | null;
-      };
-    }>(`select public.organisation_corriger_matricule($1, $2, $3) as r`, [
-      input.tenantId,
+    const { rows } = await enComptantLeMatricule(
+      db,
+      { societe: input.tenantId },
       input.matricule,
-      input.pieceId,
-    ]);
+      () =>
+        db.query<{
+          r: {
+            id: string;
+            legalId: string;
+            avant: string | null;
+            change: boolean;
+            avertissement: "lettre" | null;
+          };
+        }>(`select public.organisation_corriger_matricule($1, $2, $3) as r`, [
+          input.tenantId,
+          input.matricule,
+          input.pieceId,
+        ]),
+    );
     const r = rows[0]?.r;
     if (!r) throw new Error("organisation.matricule_non_corrige");
     return { ...r, avant: r.avant ?? null, avertissement: r.avertissement ?? null };
@@ -926,30 +965,38 @@ export const identite = {
       telephone: { pays: string; saisie: string };
     },
   ): Promise<string> {
-    const { rows } = await db.query<{ id: string }>(
-      `select public.create_organization($1, $2, $3::app.validation_mode_t, $4, $5, $6, $7) as id`,
-      [
-        input.kind,
-        input.name,
-        input.validationMode ?? "mandate",
-        input.legalId ?? null,
-        // Plus de repli : la juridiction vient de l'écran, la devise du pack.
-        // Un `?? "TN"` ici décidait de la fiscalité d'un client par omission.
-        input.jurisdiction,
-        input.currency,
-        // L'accord explicite au prix d'une société en plus ; sans lui, la porte refuse.
-        input.supplementAccepte === true,
-      ],
+    const { rows } = await enComptantLeMatricule(
+      db,
+      { juridiction: input.jurisdiction },
+      input.legalId,
+      () =>
+        db.query<{ id: string }>(
+          `select public.create_organization($1, $2, $3::app.validation_mode_t, $4, $5, $6, $7) as id`,
+          [
+            input.kind,
+            input.name,
+            input.validationMode ?? "mandate",
+            input.legalId ?? null,
+            // Plus de repli : la juridiction vient de l'écran, la devise du pack.
+            // Un `?? "TN"` ici décidait de la fiscalité d'un client par omission.
+            input.jurisdiction,
+            input.currency,
+            // L'accord explicite au prix d'une société en plus ; sans lui, la porte refuse.
+            input.supplementAccepte === true,
+          ],
+        ),
     );
     const orgId = rows[0]!.id;
 
     // Création et établissement principal dans la MÊME transaction : une
     // organisation sans établissement serait inutilisable, et l'adaptateur
     // d'origine pouvait la laisser dans cet état si le second appel échouait.
-    await db.query(`select public.etablissement_principal_ouvrir($1, $2)`, [
-      orgId,
-      input.defaultEntityName?.trim() || input.name,
-    ]);
+    // Une inscription renvoyée (réponse perdue, double envoi) reprend la sienne, qui l'a déjà.
+    await db.query(
+      `select public.etablissement_principal_ouvrir($1, $2)
+        where not exists (select 1 from entities_v where tenant_id = $1 and is_default)`,
+      [orgId, input.defaultEntityName?.trim() || input.name],
+    );
 
     // L'adresse du siège, quand elle est donnée : sur l'organisation, pas
     // comme nom de l'établissement (recette du 11 novembre 2026, 4.2).
@@ -1041,6 +1088,20 @@ export const identite = {
       [a.cadence, a.push, a.email, a.silenceDe, a.silenceA, a.fuseau],
     );
     return rows[0]!.r;
+  },
+
+  /** Ce téléphone reçoit les avis tant que dure la session de ce jeton long. */
+  async inscrireMonAppareil(db: Requete, adresse: string, jetonLong: string): Promise<void> {
+    await db.query(`select public.mon_appareil_inscrire($1, $2)`, [
+      adresse,
+      // Le jeton long ne descend jamais en base : son empreinte seule.
+      empreinteDe(jetonLong),
+    ]);
+  },
+
+  /** Ce téléphone se tait. */
+  async retirerMonAppareil(db: Requete, adresse: string): Promise<void> {
+    await db.query(`select public.mon_appareil_retirer($1)`, [adresse]);
   },
 
   async ecrireMonProfil(db: Requete, prenom: string | null, nom: string | null) {

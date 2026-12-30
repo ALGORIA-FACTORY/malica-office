@@ -29,7 +29,7 @@ export function DocumentDUnePiece({ pieceId, label }: { pieceId: string; label: 
     );
   if (!contenu.data)
     return (
-      <p role="alert" className="pb-4 text-[14px] text-signal-warn">
+      <p role="alert" className="pb-4 text-[14px] text-signal-stop">
         {contenu.error
           ? texteDeLErreur(
               contenu.error,

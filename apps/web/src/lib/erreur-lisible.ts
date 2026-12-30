@@ -97,9 +97,9 @@ function avecReference(defaut: string, ref: string): string {
 /**
  * Les valeurs citées qui sont des montants : la base les écrit au format brut
  * (« 239.000 ») ; l'écran les dit à sa façon (« 239,000 » en français, recette
- * N-01). Dans chaque refus qui les cite, `montant` et `reste` sont des sommes.
+ * N-01). Dans chaque refus qui les cite, `montant` et `reste` sont des sommes, `cours` un taux.
  */
-const VALEURS_MONTANTS = new Set(["montant", "reste"]);
+const VALEURS_MONTANTS = new Set(["montant", "reste", "cours"]);
 const DECIMAL_BRUT = /^-?\d+(\.\d+)?$/;
 
 function valeursLisibles(valeurs: Record<string, string>): Record<string, string> {

@@ -46,9 +46,9 @@ export function useDecimales(): number | null {
   return useParamsDuPack().data?.moneyDecimals ?? null;
 }
 
-/** Vrai si les paramètres du pack n'ont pas pu être lus (revue de #222). */
-export function useDecimalesEnEchec(): boolean {
-  return useParamsDuPack().isError;
+/** La lecture elle-même : son échec se dit et se relance (revue de #222). */
+export function useLectureDesDecimales() {
+  return useParamsDuPack();
 }
 
 /**

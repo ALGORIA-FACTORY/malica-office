@@ -190,4 +190,30 @@ describe("la liste dit l'échec avec sa cause", { skip: !BASE_CONFIGUREE }, () =
     assert.equal(p.lecture?.refus, null);
     assert.deepEqual(issueDeLecture(p), { kind: "echec", code: "lecture.inattendue" });
   });
+
+  it("une pièce dont le fichier n'est jamais arrivé le dit, jamais « introuvable »", async () => {
+    // La ligne s'écrit d'abord, le fichier ensuite : un dépôt interrompu laisse la ligne seule.
+    const piece = await s.deposer("amel", "entite");
+    const api = creerAppelLocal((travail) => sousIdentite(s.gens.amel.id, travail));
+    const fait = await lireParLaFile(piece, () => readPieceFlow(api, piece).then(() => undefined));
+    assert.equal(fait.issue, "erreur_technique");
+    // La photo se reprend : relire ne peut rien trouver de plus.
+    assert.deepEqual(issueDeLecture(await lectureDe(piece)), {
+      kind: "a_reprendre",
+      code: "lecture.fichier_absent",
+    });
+  });
+
+  it("la pièce d'une autre société reste « introuvable » : rien ne dit qu'elle existe", async () => {
+    const autre = await monterUneSociete(`dit-pourquoi-autre-${Date.now()}`);
+    try {
+      const piece = await autre.deposer("amel", "entite");
+      const api = creerAppelLocal((travail) => sousIdentite(s.gens.amel.id, travail));
+      const echec = await readPieceFlow(api, piece).catch((e: unknown) => e);
+      assert.ok(echec instanceof Error);
+      assert.equal(codeDeLecture(echec.message), null);
+    } finally {
+      await autre.fermer();
+    }
+  });
 });
