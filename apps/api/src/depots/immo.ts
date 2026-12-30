@@ -57,7 +57,8 @@ export const immo = {
     const { rows } = await db.query(
       `select id, tenant_id, category_id, label, mise_en_service, valeur_brute,
               valeur_residuelle, method, duree_annees, coefficient, devise, status,
-              piece_id, amorti_en_une_fois, dernier_constat_id, created_at
+              piece_id, amorti_en_une_fois, dernier_constat_id, created_at,
+              app.mois_de_cloture_du_bien(id) as mois_de_cloture
          from immo_assets_v where tenant_id = $1 order by mise_en_service desc`,
       [tenantId],
     );
@@ -76,6 +77,7 @@ export const immo = {
       status: r["status"] as string,
       pieceId: (r["piece_id"] as string | null) ?? null,
       amortiEnUneFois: r["amorti_en_une_fois"] as boolean,
+      moisDeCloture: Number(r["mois_de_cloture"]),
       dernierConstatId: (r["dernier_constat_id"] as string | null) ?? null,
       createdAt: r["created_at"] as string,
     }));

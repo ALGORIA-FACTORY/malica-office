@@ -92,6 +92,7 @@ const VEHICULE: Asset = {
   status: "en_service",
   pieceId: null,
   amortiEnUneFois: false,
+  moisDeCloture: 12,
   dernierConstatId: null,
   createdAt: "2025-01-01T08:00:00Z",
 };

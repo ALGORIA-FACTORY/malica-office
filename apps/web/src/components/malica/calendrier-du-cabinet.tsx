@@ -17,6 +17,7 @@ import { ListeDeReglages } from "@/components/malica/liste-de-reglages";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { libelleDuRegime } from "@/lib/libelle-du-regime";
 import { dateEnChiffres, montant, montantEtDevise } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 import type { ManqueDeLaFiche, ObligationDuCalendrier } from "@malica/socle/ports/repositories";
@@ -53,21 +54,16 @@ const VISEES: Record<string, MessageKey> = {
   electronique: "cab.settings.cal.vise.electronique",
 };
 
-/** Les régimes du référentiel, sous le nom que la fiche leur donne. */
-const REGIMES: Record<string, MessageKey> = {
-  reel: "fiche.regime.imposition.reel",
-  forfaitaire: "fiche.regime.imposition.forfaitaire",
-};
-
 /** À qui l'obligation s'applique, dans la langue de la personne — ou « tous ». */
 function viseeDe(
   o: ObligationDuCalendrier,
   t: (k: MessageKey, v?: Record<string, string | number>) => string,
 ): string {
-  const NOMS = { ...VISEES, ...REGIMES };
-  const parts = [o.formeJuridique, o.modeDepot, o.regime]
+  const parts = [o.formeJuridique, o.modeDepot]
     .filter((v): v is string => Boolean(v))
-    .map((v) => (NOMS[v] ? t(NOMS[v]!) : v));
+    .map((v) => (VISEES[v] ? t(VISEES[v]!) : v));
+  if (o.regime)
+    parts.push(libelleDuRegime({ axe: "imposition", code: o.regime, libelle: o.regime }, t));
   return parts.length > 0 ? parts.join(" · ") : t("cab.settings.cal.vise.tous");
 }
 /**

@@ -4033,8 +4033,10 @@ export const fr = {
   "refus.immo.exercice_a_venir":
     "L’exercice {exercice} n’est pas encore ouvert : sa dotation se constate à partir du {debut}.",
   "refus.immo.date_hors_exercice": "La date de la dotation doit tomber dans l’exercice {exercice}.",
-  "refus.immo.exercice_decale":
-    "Le plan d’amortissement suit l’année civile, et l’exercice {exercice} commence le {debut} : la dotation d’un exercice décalé n’est pas encore prise en charge.",
+  "refus.immo.cloture_en_cours_de_mois":
+    "L’exercice se clôt le {cloture}, en cours de mois. L’amortissement compte des mois entiers : passez cette dotation dans les écritures, ou corrigez la clôture sur la fiche fiscale.",
+  "refus.immo.cloture_changee":
+    "Ce bien est amorti sur des exercices clos le {cloture}, et la fiche fiscale dit maintenant {nouvelle}. L’exercice de transition n’a pas de dotation au plan : passez-la dans les écritures.",
   "refus.exercice.cloture_inconnue":
     "La date de clôture de l’exercice n’est pas saisie sur la fiche fiscale du dossier : saisissez-la d’abord.",
   "refus.journal.role_absent":
@@ -4623,7 +4625,7 @@ export const fr = {
     "La date du versement n’est pas connue. La demande se fait dans les {count} ans qui la suivent (CDPF, art. 28).",
   "cab.avoir.restitution.versement#one":
     "La date du versement n’est pas connue. La demande se fait dans l’année qui la suit (CDPF, art. 28).",
-  "cab.avoir.restitution.deductible": "Retirez le même montant de la TVA déductible.",
+  "cab.avoir.restitution.deductible": "Retirez {montant} {devise} de la TVA déductible.",
   "cab.timbre.titre": "Le timbre imprimé sur l’avoir",
   "cab.ecriture.reserve.vehicule_a_dire": "Véhicule à préciser",
   "cab.ecriture.reserve.vehicule_a_dire.aide":

@@ -75,7 +75,9 @@ describe("les échéances suivent le calendrier", { skip: !BASE_CONFIGUREE }, ()
     await sousIdentite(expert.id, (db) => identite.proposerMandat(db, cabinet, legalId));
     const [propose] = await sousIdentite(dirigeant.id, (db) => identite.mandatsProposes(db, pme));
     await sousIdentite(dirigeant.id, (db) => identite.repondreAuMandat(db, propose!.id, true));
-    aujourdhui = (await admin.query<{ d: string }>(`select current_date::text as d`)).rows[0]!.d;
+    aujourdhui = (
+      await admin.query<{ d: string }>(`select public.jour_du_dossier($1)::text as d`, [pme])
+    ).rows[0]!.d;
     // Une personne morale, au dépôt papier : RS_PM, le 28 de chaque mois.
     await admin.query(
       `insert into identity.fiches_fiscales (tenant_id, forme_juridique, mode_depot, source, valid_from, created_by)

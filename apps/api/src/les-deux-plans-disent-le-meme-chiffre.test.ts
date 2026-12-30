@@ -11,7 +11,14 @@ import { after, before, describe, it } from "node:test";
 
 import { computeAmortissement, sortieDuPlan, type AmortissementParams } from "@malica/socle";
 
-import { BASE_CONFIGUREE, monterUneSociete, type SocieteDEssai } from "./circuit-d-essai.ts";
+import { finDuMois } from "@malica/socle/exercice";
+
+import {
+  BASE_CONFIGUREE,
+  monterUneSociete,
+  saisirLaClotureDEssai,
+  type SocieteDEssai,
+} from "./circuit-d-essai.ts";
 import { fermerLePool } from "./db.ts";
 
 /** Un tirage qui se rejoue : la même suite de biens à chaque passage. */
@@ -136,6 +143,48 @@ describe("le plan du Socle et celui de la base", { skip: !BASE_CONFIGUREE }, () 
         await comparer(id, bien, jour(annee, 12, 31));
       for (let k = 0; k < 4; k += 1)
         await comparer(id, bien, jour(depart + 1 + au(dureeAnnees), 1 + au(12), 1 + au(28)));
+    }
+  });
+
+  it("au millime près, pour un exercice qui se clôt à chacun des douze mois", async () => {
+    const au = tirage(20270630);
+    for (let moisDeCloture = 1; moisDeCloture <= 12; moisDeCloture += 1) {
+      const cloture = finDuMois(jour(2021, moisDeCloture, 1).slice(0, 7)).slice(5);
+      await saisirLaClotureDEssai(
+        s.admin,
+        s.pme,
+        s.gens.amel.id,
+        cloture,
+        jour(2021, moisDeCloture, 1),
+      );
+      for (let n = 0; n < 12; n += 1) {
+        const dureeAnnees = 1 + au(10);
+        const depart = 2012 + au(6);
+        const mois = 1 + au(12);
+        const brute = 1000 + au(90_000_000);
+        const bien: Bien = {
+          method: n % 3 === 0 ? "degressif" : "lineaire",
+          dureeAnnees,
+          coefficient: ["1.5", "2", "2.5"][au(3)]!,
+          valeurBrute: (brute / 1000).toFixed(3),
+          valeurResiduelle: "0",
+          miseEnService: jour(depart, mois, 1 + au(28)),
+          moisDeCloture,
+          depreciations: Array.from({ length: au(3) }, () => au(dureeAnnees * 12))
+            .sort((a, b) => a - b)
+            .map((k) => ({
+              at: jour(depart + Math.floor((mois - 1 + k) / 12), ((mois - 1 + k) % 12) + 1, 28),
+              mouvement: ((1 + au(Math.floor(brute / 12))) / 1000).toFixed(3),
+            })),
+        };
+        const id = await inscrire(bien);
+        for (let annee = depart; annee <= depart + dureeAnnees + 2; annee += 1) {
+          const fin = finDuMois(jour(annee, moisDeCloture, 1).slice(0, 7));
+          if (fin >= bien.miseEnService) await comparer(id, bien, fin);
+          const milieu = jour(annee + 1, 1 + au(12), 1 + au(28));
+          await comparer(id, bien, milieu);
+        }
+      }
     }
   });
 

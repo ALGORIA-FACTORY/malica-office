@@ -12,7 +12,7 @@ const R: Restitution = {
   payeLe: "2026-11-20",
   montant: "153.748",
   devise: "TND",
-  deductible: true,
+  aRetirer: "92.249",
   deposeeLe: "2026-12-15",
   limite: "2029-12-15",
   annees: 3,
@@ -32,11 +32,11 @@ describe("la TVA à demander en restitution", () => {
     expect(dit).toContain("153,748 TND");
     expect(dit).toContain("15/12/2026");
     expect(dit).toContain("au plus tard le 15/12/2029");
-    expect(dit).toContain("Retirez le même montant de la TVA déductible.");
+    expect(dit).toContain("Retirez 92,249 TND de la TVA déductible.");
   });
 
   it("le dépôt n'est pas inscrit : l'écran le dit et ne calcule aucune date", () => {
-    monter({ ...R, deposeeLe: null, limite: null, deductible: false });
+    monter({ ...R, deposeeLe: null, limite: null, aRetirer: "0.000" });
     const dit = screen.getByRole("status").textContent!;
     expect(dit).toContain("La date du versement n’est pas connue");
     expect(dit).toContain("3 ans");

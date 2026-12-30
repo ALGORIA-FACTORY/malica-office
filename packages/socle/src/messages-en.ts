@@ -3908,8 +3908,10 @@ export const en: Dict = {
   "refus.immo.exercice_a_venir":
     "Year {exercice} is not open yet: its depreciation is recorded from {debut}.",
   "refus.immo.date_hors_exercice": "The depreciation date must fall within year {exercice}.",
-  "refus.immo.exercice_decale":
-    "The depreciation schedule follows the calendar year, and fiscal year {exercice} starts on {debut}: depreciation for a non-calendar fiscal year is not supported yet.",
+  "refus.immo.cloture_en_cours_de_mois":
+    "The fiscal year ends on {cloture}, partway through a month. Depreciation counts full months: enter this charge as a journal entry, or correct the year-end on the tax record.",
+  "refus.immo.cloture_changee":
+    "This asset is depreciated over fiscal years ending on {cloture}, and the tax record now says {nouvelle}. The transition year has no charge in the schedule: enter it as a journal entry.",
   "refus.exercice.cloture_inconnue":
     "The year-end date is not entered on the client’s tax record: enter it first.",
   "refus.journal.role_absent":
@@ -4491,7 +4493,7 @@ export const en: Dict = {
     "The date the VAT was paid is not known. The claim must be made within {count} years of it (CDPF, art. 28).",
   "cab.avoir.restitution.versement#one":
     "The date the VAT was paid is not known. The claim must be made within one year of it (CDPF, art. 28).",
-  "cab.avoir.restitution.deductible": "Remove the same amount from deductible VAT.",
+  "cab.avoir.restitution.deductible": "Remove {montant} {devise} from deductible VAT.",
   "cab.timbre.titre": "The stamp duty printed on the credit note",
   "cab.ecriture.reserve.vehicule_a_dire": "Vehicle to specify",
   "cab.ecriture.reserve.vehicule_a_dire.aide":

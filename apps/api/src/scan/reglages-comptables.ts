@@ -48,7 +48,7 @@ export const OPTIONS_APPLIQUEES: Readonly<Record<string, readonly string[]>> = {
   // `proposition.ts` applique) ; « fixe_1d » : le droit standard seul.
   "timbre.bareme": ["bareme_date", "fixe_1d"],
   // L'avoir lié à sa facture (1er novembre 2026) : `controles.ts` le juge,
-  // `proposition.ts` l'écrit (`ecritureDAvoir`). « libre » reste à faire.
+  // `proposition.ts` l'écrit (`ecritureDAvoir`).
   "avoirs.traitement": ["refus_saisie_cabinet", "lie_facture"],
   "avoirs.ecriture": ["selon_avoir", "extourne", "rabais"],
   // Le compte de vente par nature d'article, ou unique (`nature-de-vente.ts`).
@@ -196,9 +196,7 @@ export interface ReglageDesAvoirs {
 
 /**
  * Le traitement d'un avoir ; nul quand le pack n'en porte aucun — l'avoir se
- * refuse alors, comme avant le réglage. L'option « libre » n'est pas encore
- * appliquée (`OPTIONS_APPLIQUEES`) : un avoir libre se refuse aussi, et le
- * référentiel le dit à l'écran. Une valeur inconnue est une erreur nommée.
+ * refuse alors, comme avant le réglage. Une valeur inconnue est une erreur nommée.
  */
 export function reglageDesAvoirs(
   r: ReglagesResolus,
@@ -208,13 +206,12 @@ export function reglageDesAvoirs(
   const ecriture = r.get(ECRITURE_D_AVOIR);
   if (traitement === undefined) return null;
   if (
-    !traitement ||
-    !["lie_facture", "refus_saisie_cabinet", "libre"].includes(traitement) ||
+    (traitement !== "lie_facture" && traitement !== "refus_saisie_cabinet") ||
     (ecriture !== "selon_avoir" && ecriture !== "extourne" && ecriture !== "rabais")
   )
     throw new Error("reglage.avoirs.illisible");
   return {
-    traitement: traitement === "lie_facture" ? "lie_facture" : "refus_saisie_cabinet",
+    traitement,
     ecriture,
     lu: { pack: lecture.pack, jour: lecture.jour, valeurs: { [AVOIRS]: traitement } },
   };

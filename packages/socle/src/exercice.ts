@@ -42,6 +42,29 @@ export function debutDExercice(cloture: string | null, periode: string): string 
   return lendemain.toISOString().slice(0, 10);
 }
 
+/**
+ * Le rang d'un mois dans les exercices d'un dossier, compté depuis l'an zéro : la division par douze
+ * donne l'exercice, le reste donne le mois dans l'exercice. L'exercice N se clôt en N ; clos en
+ * décembre, il est l'année civile.
+ */
+export function rangDansLExercice(moisDeCloture: number, date: string): number {
+  return Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1 + (12 - moisDeCloture);
+}
+
+/** Le premier jour du mois de ce rang. */
+export function moisDuRang(moisDeCloture: number, rang: number): Mois {
+  const civil = rang - (12 - moisDeCloture);
+  return `${Math.floor(civil / 12)}-${String((civil % 12) + 1).padStart(2, "0")}`;
+}
+
+/** L'exercice d'une date : celui qui se clôt cette année-là, ou la suivante. */
+export const exerciceDeLaDate = (moisDeCloture: number, date: string): number =>
+  Math.floor(rangDansLExercice(moisDeCloture, date) / 12);
+
+/** « 2026 » pour une année civile, « 2025/26 » pour un exercice à cheval sur deux années. */
+export const nomDeLExercice = (moisDeCloture: number, exercice: number): string =>
+  moisDeCloture === 12 ? String(exercice) : `${exercice - 1}/${String(exercice).slice(-2)}`;
+
 /*
  * ================================================== LES MOIS QU'UN ÉCRAN MONTRE
  *
