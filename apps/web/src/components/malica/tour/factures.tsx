@@ -23,7 +23,7 @@ import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useNomDeLaPeriode } from "@/hooks/use-nom-de-la-piece";
 import { useTelechargerLaFacture } from "@/hooks/use-telecharger-la-facture";
 import { useI18n, type MessageKey } from "@/i18n";
-import { jourOuInstant, montant, montantEtDevise } from "@/lib/lisible";
+import { jourLocal, jourOuInstant, montant, montantEtDevise } from "@/lib/lisible";
 import { ETAT_DE_FACTURE } from "@/lib/paiement";
 import { office } from "@/verticals/malica-office/composition";
 import type {
@@ -125,7 +125,7 @@ export function ReglerLesFactures() {
     queryFn: () => office().tour.facturesEmises(),
   });
   const [saisie, setSaisie] = useState<SaisieEnCours>(VIDE);
-  const [depuis, setDepuis] = useState(new Date().toISOString().slice(0, 10));
+  const [depuis, setDepuis] = useState(jourLocal(new Date()));
   const [motif, setMotif] = useState("");
   const { telecharger, erreur } = useTelechargerLaFacture();
 
@@ -706,7 +706,7 @@ export function LesRelevesAEncaisser() {
   };
   const jour = (iso: string) =>
     jourOuInstant(iso, locale, { day: "2-digit", month: "2-digit", year: "numeric" });
-  const aujourdHui = new Date().toISOString().slice(0, 10);
+  const aujourdHui = jourLocal(new Date());
   const montantLu = montantTape(montantRecu, 3);
   const lignes = releves.data ?? [];
   return (
