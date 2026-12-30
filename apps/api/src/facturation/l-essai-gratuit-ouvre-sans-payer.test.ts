@@ -7,6 +7,7 @@
  *     naît réglée, datée du jour (la date anniversaire) ;
  *   - un essai échu et non payé ferme le dossier et ne fabrique aucune dette ;
  *   - une société amenée par une comptabilité n'a pas d'essai ; une prise en charge le clôt ;
+ *   - acceptée après la fin de l'essai, une prise en charge ouvre le dossier le jour même ;
  *   - la fin proche et la fin se disent une fois chacune au titulaire ;
  *   - l'écran entre dans le préavis (`mon_essai.preavis`) au seuil de l'avis « fin proche ».
  *
@@ -245,6 +246,92 @@ describe("l'essai gratuit ouvre sans payer", { skip: !ADMIN }, () => {
       );
       const e = await essai(db, seule.licence);
       assert.deepEqual([e?.converti_le, e?.motif_fin], [jour, "prise_en_charge"]);
+    });
+  });
+
+  /** Une société dont l'essai est fini, dossier fermé, et la comptabilité qui l'a invitée. */
+  async function essaiFiniEtSaComptabilite(db: pg.PoolClient) {
+    const s = await socle(db);
+    await regler(db, s, "pme", true);
+    await reglerLEssai(db, s, 7);
+    const p = await uneEntree(db, await jourDe(db, -10));
+    for (let d = -10; d <= 0; d++) await passer(db, await jourDe(db, d));
+    assert.equal(await active(db, p.tenant), false, "l'essai est fini, le dossier est fermé");
+    const expert = randomUUID();
+    await personnesDEssai(db, expert);
+    const cabinet = await uneOrganisation(db, "cabinet", "Cabinet d'essai");
+    await db.query(
+      "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'expert')",
+      [cabinet, expert],
+    );
+    await db.query(
+      `insert into identity.engagements (pme_org_id, cabinet_org_id, status, starts_on)
+       values ($1, $2, 'actif', $3::date)`,
+      [p.tenant, cabinet, await jourDe(db)],
+    );
+    await inviteeParLaComptabilite(db, p.tenant, expert);
+    return { p, expert, cabinet };
+  }
+
+  const lAcces = async (db: pg.PoolClient, licence: string) => {
+    await db.query("reset role");
+    const { rows } = await db.query<{ statut: string; effet_du: string | null }>(
+      `select statut, effet_du::text from facturation.acces
+        where licence_id = $1 order by created_at desc limit 1`,
+      [licence],
+    );
+    return rows[0]!;
+  };
+
+  it("acceptée après la fin de l'essai, la prise en charge ouvre le dossier et compte dès ce jour", async () => {
+    await aBlanc(async (db) => {
+      const { p, expert, cabinet } = await essaiFiniEtSaComptabilite(db);
+      const jour = await jourDe(db);
+      await enPersonne(db, expert);
+      const { rows: propose } = await db.query<{ id: string }>(
+        "select public.acces_proposer($1, $2, 'solo') as id",
+        [cabinet, p.tenant],
+      );
+      await enPersonne(db, p.titulaire);
+      const { rows } = await db.query<{ r: { statut: string; effet: string } }>(
+        "select public.acces_repondre($1, true) as r",
+        [propose[0]!.id],
+      );
+      assert.deepEqual([rows[0]!.r.statut, rows[0]!.r.effet], ["actif", "immediat"]);
+      assert.deepEqual(await lAcces(db, p.licence), { statut: "actif", effet_du: jour });
+      assert.equal(await active(db, p.tenant), true, "le dossier est ouvert le jour même");
+      const { rows: parts } = await db.query<{ du: string; cabinet: number; pme: number }>(
+        `select du::text, part_cabinet_ht::float as cabinet, part_pme_ht::float as pme
+           from facturation.periodes_v
+          where licence_id = $1 and du <= $2::date and (au_exclu is null or au_exclu > $2::date)`,
+        [p.licence, jour],
+      );
+      assert.equal(parts[0]!.du, jour, "rien n'est compté avant l'acceptation");
+      assert.ok(parts[0]!.cabinet > 0, "la comptabilité paie");
+      assert.equal(parts[0]!.pme, 0, "la société n'a rien à payer");
+      assert.deepEqual(await facturesDuTitulaire(db, p.licence), []);
+      // Les jours suivants, rien ne se referme.
+      for (const d of [1, 2, 20, 40]) await passer(db, await jourDe(db, d));
+      assert.equal(await active(db, p.tenant), true);
+    });
+  });
+
+  it("une prise en charge déjà acceptée commence au premier passage où plus rien ne couvre le dossier", async () => {
+    await aBlanc(async (db) => {
+      const { p, expert, cabinet } = await essaiFiniEtSaComptabilite(db);
+      await db.query(
+        `insert into facturation.acces
+           (tenant_id, licence_id, canal, cabinet_tenant_id, offre_code, offre_depuis, statut,
+            propose_le, propose_par, repondu_le, repondu_par)
+         values ($1, $2, 'cabinet', $3, 'solo', $4::date, 'accepte', $4::date, $5, $4::date, $6)`,
+        [p.tenant, p.licence, cabinet, await jourDe(db, -1), expert, p.titulaire],
+      );
+      await passer(db, await jourDe(db));
+      assert.deepEqual(await lAcces(db, p.licence), {
+        statut: "actif",
+        effet_du: await jourDe(db),
+      });
+      assert.equal(await active(db, p.tenant), true);
     });
   });
 
