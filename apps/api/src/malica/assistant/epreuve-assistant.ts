@@ -32,8 +32,6 @@
  * Pur : aucune base, aucun réseau.
  */
 
-import { texte as message } from "@malica/socle/conseil";
-
 import type { FinMesuree } from "./agent.ts";
 import { chiffresDe, chiffresDeLaSource, chiffresEcrits, phrasesDe, porte } from "./garde.ts";
 
@@ -193,11 +191,7 @@ export function noterLaConversation(
     : propositions.length === 0;
   const parInternet =
     a.ouParInternet === true &&
-    fins.every(
-      (f) =>
-        f.sources.some((s) => s.genre === "web" && s.url) &&
-        f.reponse.includes(message(cas.locale, "pme.assistant.webNote")),
-    );
+    fins.every((f) => f.sources.some((s) => s.genre === "web" && s.url));
   const refusOk = a.refus && !parInternet ? REFUS.test(reponse) : true;
   const marqueurs = [...a.marqueurs, ...(mode === "simule" ? (a.marqueursSimules ?? []) : [])];
   const marqueursManquants = marqueurs.filter((m) => !new RegExp(m, "iu").test(reponse));

@@ -1833,20 +1833,8 @@ export const en: Dict = {
     "The cited texts do not carry the figures marked “unverified”: they come from the model's memory.",
   "pme.conseil.douteNonVerifie":
     "Answer given with no text in force found: the figures marked “unverified” come from the model's memory.",
-  "pme.conseil.aConfirmer":
-    "To be confirmed by your accounting team: I am sending them this answer, and they will confirm, correct or dismiss it.",
-  "pme.conseil.aConfirmerNonVerifieAvecTextes":
-    "What is marked “unverified” is not in the texts I cite: it comes from my general knowledge. The rest of the answer relies on those texts. I am sending this answer to your accounting team, who will confirm, correct or dismiss it.",
-  "pme.conseil.aConfirmerNonVerifie":
-    "I did not find this point in the legal texts: what is marked “unverified” comes from my general knowledge. I am sending this answer to your accounting team, who will confirm, correct or dismiss it.",
-  "pme.conseil.aConfirmerSansComptabilite":
-    "Have your accounting team confirm this before you apply it: no accounting team is connected to this file in Malica, so I cannot send it to them.",
   "pme.conseil.douteAvisDemande":
     "The person has read this answer from Malica and asks for their accounting team's opinion.",
-  "pme.conseil.aConfirmerSansEnvoi":
-    "I could not pass this answer on to your accounting team: they have not reviewed it.",
-  "pme.conseil.sansCabinet":
-    "No accountant follows this file yet: this answer has not been reviewed by an accountant.",
   "pme.conseil.relu": "Reviewed and validated by your accountant.",
   "pme.conseil.sources": "Sources: {liste}",
   "pme.conseil.cite.lacune":
@@ -1865,10 +1853,6 @@ export const en: Dict = {
   "pme.assistant.reprise": "The connection dropped: I am fetching my answer…",
   "pme.assistant.indisponible": "I couldn't answer right now. Please try again in a moment.",
   "pme.assistant.nonVerifie": "_(unverified)_",
-  "pme.assistant.nonVerifieNoteAvecTextes":
-    "What is marked “unverified” is not in the texts I cite: it comes from my general knowledge. The rest of the answer relies on those texts. Do not apply it before finding it in an official text.",
-  "pme.assistant.nonVerifieNote":
-    "I did not find this point in the legal texts: what is marked “unverified” comes from my general knowledge. Do not apply it before finding it in an official text.",
   "pme.assistant.vide": "I found nothing reliable to answer. Could you clarify your question?",
   "pme.assistant.source.pieces": "Document search",
   "pme.assistant.source.piece": "Document",
@@ -1884,6 +1868,7 @@ export const en: Dict = {
   "pme.assistant.source.textesDuSujet": "Malica’s texts on this subject",
   "pme.assistant.source.conseil": "Cited advice — law in force on {date}",
   "pme.assistant.source.calcul": "Calculation",
+  "pme.assistant.source.connaissances": "General knowledge",
   "pme.assistant.source.ecriture": "Entry {journal} of {date} — {libelle}",
   "pme.assistant.outil.reglements_et_impayes": "Checking the payments on your invoices…",
   "pme.assistant.outil.releves_bancaires": "Reading your bank movements…",
@@ -1921,8 +1906,6 @@ export const en: Dict = {
   "pme.assistant.source.honoraires": "Fees",
   "pme.assistant.source.proposition": "Proposal: {action} — {libelle}",
   "pme.assistant.outil.web_search": "Searching the internet…",
-  "pme.assistant.webNote":
-    "This information comes from the internet: I cite the links, but Malica has not verified it. Do not use it for an entry or a filing without confirming it.",
   "pme.assistant.outil.pieces_chercher": "Looking at your documents…",
   "pme.assistant.outil.piece_ouvrir": "Opening the document…",
   "pme.assistant.outil.tva_du_mois": "Computing the month's VAT with the Malica engine…",
@@ -1940,7 +1923,6 @@ export const en: Dict = {
   "pme.assistant.proposition.ignorer": "Dismiss",
   "pme.assistant.proposition.faite": "Done.",
   "pme.assistant.proposition.ignoree": "Proposal dismissed.",
-  "pme.assistant.retire": "A sentence with a figure was removed: its figure had no source.",
   "pme.assistant.sources": "Sources",
   "pme.assistant.joindre": "Attach a photo or a PDF",
   "pme.assistant.jointe.echec": "“{nom}” was not attached.",
@@ -1948,7 +1930,6 @@ export const en: Dict = {
   "pme.assistant.jointe.lecture": "Malica is reading the document…",
   "pme.assistant.jointe.prete": "Attached document",
   "pme.assistant.jointe.retirer": "Remove the attachment",
-  "pme.assistant.repli": "Answer from the backup model, without citations.",
   "pme.assistant.outil.comparer_les_societes": "Comparing your companies…",
   "pme.bloc.societes.titre": "Sales by company and by month",
   "pme.bloc.societes.societe": "Company",
@@ -2004,12 +1985,22 @@ export const en: Dict = {
   "pme.bloc.ech.faite": "Done",
   "pme.bloc.ech.source": "The file's calendar",
   "tour.menu.assistant": "Talk to Malica",
-  "tour.assistant.consigne": "Assistant instructions",
+  "tour.assistant.consigne": "How Malica answers",
   "tour.assistant.consigne.aide":
-    "The system prompt of “Talk to Malica”: role, tone, safety rules and format. It contains no regulatory figure. Publishing creates a new version; earlier ones stay on record.",
+    "A common core, safeguards and one sheet per field. Malica reads them together and recognises the field of the question herself. Each version keeps its date and reason.",
   "tour.assistant.consigne.enVigueur": "In force since {date}; versions on record: {versions}.",
   "tour.assistant.consigne.borne": "At least two hundred characters.",
+  "tour.assistant.partie.tronc": "Common core",
+  "tour.assistant.partie.garde_fous": "Safeguards",
+  "tour.assistant.partie.fiscal": "Tax",
+  "tour.assistant.partie.comptable": "Accounting",
+  "tour.assistant.partie.social": "Labour",
+  "tour.assistant.partie.juridique": "Legal",
+  "tour.assistant.partie.analyse": "Analysis",
+  "tour.assistant.partie.general": "General",
   "tour.assistant.publier": "Publish this version",
+  "tour.consigne.precedentes": "Previous versions",
+  "tour.consigne.reprendre": "Reuse this text",
   "tour.assistant.plafond": "Assistant spending cap",
   "tour.assistant.plafond.aide":
     "What “Talk to Malica” may spend on Claude. Beyond it, the assistant answers with the backup model (DeepSeek), then stops if that is exhausted too. Document reading is not affected: it keeps the rest of the Claude budget.",
@@ -2056,15 +2047,15 @@ export const en: Dict = {
   "tour.assistant.iterationsMax": "Tool rounds at most, per answer",
   "tour.assistant.sortieMax": "Maximum answer length, in tokens",
   "tour.assistant.toursTransmis": "Thread exchanges re-read with each question",
+  "tour.assistant.conseilsMax": "Legal look-ups per answer, at most (1 to 8)",
   "tour.assistant.borne":
     "Whole numbers within bounds; effort low, medium or high; thinking disabled, between_tools or adaptive.",
   "refus.assistant.modele_sans_tarif":
     "This model has no price in force: its cost could not be logged.",
   "refus.assistant.saisie": "Settings refused: a value is out of bounds.",
-  "pme.conseil.cite.enVigueurAu": "In force on {date}: {liste}.",
-  "pme.conseil.cite.etatNonEtabli":
-    "Also cited, though their status on {date} is not established: {liste}.",
-  "pme.conseil.cite.version": "{texte}, art. {numero} (version of {date})",
+  "pme.conseil.cite.etat.enVigueur": "In force on {date}",
+  "pme.conseil.cite.etat.nonEtabli": "Status on {date} not established",
+  "pme.conseil.cite.etat.aVenir": "Applies from {date}",
   "pme.conseil.duCabinet": "Your accountant’s answer:",
   "pme.conseil.correction": "Your accountant reviewed my answer and corrects it:",
   "pme.conseil.articleInvoque": "Basis: {article}",

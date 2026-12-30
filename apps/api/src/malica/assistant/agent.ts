@@ -101,6 +101,7 @@ import {
   chiffresDeLaSource,
   extraitQuiProuve,
   nombresEnLettres,
+  CLE_DES_CONNAISSANCES,
   GardeDesChiffres,
   type CitationRecue,
   type PhraseAReprendre,
@@ -166,9 +167,9 @@ interface MesureDeLaReponse {
   conclusion: ConclusionDeLaReponse | null;
   /** La réponse a été retenue pour le cabinet (par l'agent ou par `askMalica`). */
   retenue: boolean;
-  /** La réponse est partie, marquée « à confirmer », et le cabinet l'a reçue ou non. */
+  /** La réponse est partie à la personne, et une copie au cabinet, qui la relit. */
   annoncee: boolean;
-  /** Les phrases parties avec la marque « non vérifié » (le corpus n'avait pas répondu). */
+  /** Les phrases dites de mémoire, rangées sous leur source (le corpus n'avait pas répondu). */
   nonVerifies: number;
   /** Les annonces d'outil (« je regarde vos pièces ») que l'écran n'a pas reçues. */
   annoncesTues: number;
@@ -197,6 +198,7 @@ function versLEcran(f: FinMesuree): FinDeLaReponse {
     chiffresRetires: f.chiffresRetires,
     sansCitations: f.sansCitations,
     auCabinet: f.auCabinet,
+    partageable: f.partageable,
   };
 }
 
@@ -262,6 +264,7 @@ const SANS_CONCLUSION: ConclusionDeLaReponse = {
   certitude: 0,
   doute: null,
   theme: null,
+  suites: [],
 };
 
 /** Les articles que la réponse cite, sous la forme que la file du cabinet range. */
@@ -374,20 +377,20 @@ export async function verifierLeDossier(api: AppelApi, tenantId: string): Promis
 const LANGUES: Record<string, string> = { fr: "français", en: "anglais", ar: "arabe" };
 
 /** Le contexte du jour : hors cache, parce qu'il change. Aucun chiffre du dossier ici. */
-const LANGUES_DES_NOTES = ["fr", "en", "ar"] as const;
-/** Les notes que Malica pose sous une réponse qu'elle n'a pas vérifiée, dans les trois langues. */
-const NOTES_DE_NON_VERIFICATION: readonly string[] = LANGUES_DES_NOTES.flatMap((l) => [
-  message(l, "pme.assistant.webNote"),
-  message(l, "pme.assistant.nonVerifieNote"),
-  message(l, "pme.assistant.nonVerifieNoteAvecTextes"),
+/**
+ * La marque que les réponses d'avant le 30 décembre 2026 portaient dans leur texte, à côté de chaque
+ * taux dit de mémoire. Elle ne s'écrit plus ; un fil ancien la garde, et se relit avec elle.
+ */
+const MARQUES_D_AVANT: readonly string[] = (["fr", "en", "ar"] as const).map((l) =>
   message(l, "pme.assistant.nonVerifie"),
-]);
+);
+/** Les origines dont un nombre ne se redit pas comme une source au tour suivant. */
+const ORIGINES_SANS_PREUVE: ReadonlySet<string | undefined> = new Set(["web", "connaissances"]);
 
 /**
  * Une réponse du fil dont les chiffres ont tous passé la garde avec une source
- * du dossier ou du droit. Une réponse qui cite une page d'internet, ou qui porte
- * la note ou la marque « non vérifié », n'en est pas une : ses nombres ne se
- * redisent pas sans leur avertissement et n'entrent pas dans un calcul (revue
+ * du dossier ou du droit. Une réponse nourrie par internet ou par la mémoire de
+ * Malica n'en est pas une : ses nombres n'entrent pas dans un calcul (revue
  * de la PR #358 : un cours lu sur internet passait la garde au tour suivant).
  */
 export function estUneReponseVerifiee(m: {
@@ -396,8 +399,8 @@ export function estUneReponseVerifiee(m: {
   sources?: ReadonlyArray<{ genre?: string }> | null;
 }): boolean {
   if (m.role !== "assistant") return false;
-  if ((m.sources ?? []).some((s) => s.genre === "web")) return false;
-  return !NOTES_DE_NON_VERIFICATION.some((note) => m.contenu.includes(note));
+  if ((m.sources ?? []).some((s) => ORIGINES_SANS_PREUVE.has(s.genre))) return false;
+  return !MARQUES_D_AVANT.some((marque) => m.contenu.includes(marque));
 }
 
 /** Le message est-il écrit en arabe — la majorité de ses lettres le sont ? */
@@ -460,10 +463,15 @@ const SUITES: ReadonlyArray<{ cle: MessageKey; outil: string }> = [
 ];
 
 /**
- * Les suggestions de suite : déterministes, sans appel ni chiffre — ce que
- * Malica n'a pas encore regardé dans ce tour, dans la langue de la personne.
+ * Les suggestions de suite : celles que Malica a écrites en concluant, propres à cette question.
+ * À défaut, ce qu'elle n'a pas encore regardé dans ce tour, dans la langue de la personne.
  */
-function suggestionsDeSuite(outils: readonly string[], locale: string): SuggestionDeSuite[] {
+function suggestionsDeSuite(
+  outils: readonly string[],
+  locale: string,
+  suites: readonly string[] = [],
+): SuggestionDeSuite[] {
+  if (suites.length > 0) return suites.map((texte) => ({ texte }));
   return SUITES.filter((s) => !outils.includes(s.outil))
     .slice(0, 3)
     .map((s) => ({ texte: message(locale, s.cle) }));
@@ -800,7 +808,6 @@ async function converser(
   // Les visuels que les outils ont composés, posés dans l'ordre, une fois chacun.
   const blocs: BlocDeReponse[] = [];
   const montres = new Set<string>();
-  const mentions: string[] = [];
   let conclusion: ConclusionDeLaReponse | null = null;
   let usageTotal: UsageDeLAppel = { ...USAGE_NUL };
   let coutTotal: number | null = 0;
@@ -1048,6 +1055,9 @@ async function converser(
     if (appels.some((a) => !SUITES_D_UNE_REPONSE.has(a.name))) garde.oublierLeTour();
     const resultats: unknown[] = [];
     let conclusionIllisible = false;
+    // Les lectures demandées ensemble se font ensemble ; leurs résultats se rangent dans l'ordre des
+    // appels, qui est celui des citations. Aucune ne rejette : un échec est un résultat.
+    const lectures = new Map<string, ReturnType<typeof executerOutil>>();
     for (const appel of appels) {
       if (appel.name === CONCLURE_REPONSE.name) {
         const lue = lireLaConclusion(appel.input);
@@ -1091,27 +1101,33 @@ async function converser(
       }
       appelsFaits.add(cleDAppel);
       outilsAppeles.push(appel.name);
-      const r = await executerOutil(ctx, appel.name, appel.input);
+      lectures.set(appel.id, executerOutil(ctx, appel.name, appel.input));
+      resultats.push(null);
+    }
+    for (const [i, appel] of appels.entries()) {
+      const lecture = lectures.get(appel.id);
+      if (!lecture) continue;
+      const r = await lecture;
       etape(appel.name, "fin");
       if (!r.ok) {
-        resultats.push({
+        resultats[i] = {
           type: "tool_result",
           tool_use_id: appel.id,
           content: r.erreur,
           is_error: true,
-        });
+        };
         continue;
       }
       const dejaRemis = new Set(garde.toutesLesSources().map(empreinteDUnTexte));
       for (const s of r.sources) garde.ajouterSource(s);
       // Le corpus, consulté, n'a pas répondu : Malica répond quand même, et ce
-      // qu'elle chiffre de mémoire part marqué (M-9, choix du dirigeant).
+      // qu'elle chiffre de mémoire se range sous ses connaissances (M-9).
       if (
         configuration.sansTexte === "marquer" &&
         r.sources.some((s) => s.cle.startsWith("malica:conseil:refus:"))
       ) {
-        garde.marquerSansSource(
-          message(q.locale, "pme.assistant.nonVerifie"),
+        garde.admettreDeMemoire(
+          message(q.locale, "pme.assistant.source.connaissances"),
           configuration.unitesMarquables,
         );
       }
@@ -1135,7 +1151,7 @@ async function converser(
         // retenue ne montre que son message de relecture.
         if (!enAttente) emettre({ type: "bloc", bloc: place });
       }
-      resultats.push({
+      resultats[i] = {
         type: "tool_result",
         tool_use_id: appel.id,
         content: r.sources.map((s) =>
@@ -1145,7 +1161,7 @@ async function converser(
               : s,
           ),
         ),
-      });
+      };
       for (const p of r.propositions ?? []) {
         propositions.push(p);
         // En attente de la conclusion, le bouton attend aussi : une réponse
@@ -1157,7 +1173,6 @@ async function converser(
           `${r.activite.tenantId}:${r.activite.origine}:${r.activite.code}`,
           r.activite,
         );
-      if (r.mention) mentions.push(r.mention);
       if (r.coutUsd !== undefined) {
         coutTotal = coutTotal === null || r.coutUsd === null ? null : coutTotal + r.coutUsd;
       }
@@ -1324,12 +1339,10 @@ async function converser(
   }
 
   /* ------------------------------------------------------------ la fin */
-  // La mention « En vigueur au … » est composée par le code du conseil cité,
-  // jamais par le modèle : elle part telle quelle, après la garde.
+  // Ce que la réponse doit à un texte, à internet ou à la mémoire de Malica se lit dans ses sources,
+  // avec l'état du texte ce jour-là : rien ne s'ajoute à ses mots que ce qui l'a interrompue.
   const dite = garde.texteEmis();
   const ajouts: string[] = [];
-  const mentionsUniques = [...new Set(mentions)];
-  if (mentionsUniques.length > 0) ajouts.push(mentionsUniques.map((x) => `_${x}_`).join("\n"));
   if (interrompue) {
     ajouts.push(
       message(q.locale, dite ? "pme.assistant.interrompue" : "pme.assistant.indisponible"),
@@ -1339,7 +1352,7 @@ async function converser(
   } else if (!dite) {
     ajouts.push(message(q.locale, "pme.assistant.vide"));
   }
-  const reponseGardee = [dite, ...ajouts].filter(Boolean).join("\n\n");
+  const reponseComplete = [dite, ...ajouts].filter(Boolean).join("\n\n");
 
   /*
    * La relecture. La règle est celle d'`askMalica`, appliquée à ce que le
@@ -1366,7 +1379,7 @@ async function converser(
         tenantId: q.tenantId,
         conversationId,
         question: q.question,
-        reponse: reponseGardee,
+        reponse: reponseComplete,
         sources: articles,
         // Comme `lireReponseDeConseil` : sans article cité, un avis vaut zéro.
         // Un chiffre « non vérifié » est la raison même de l'envoi : la réponse
@@ -1402,56 +1415,14 @@ async function converser(
     ]);
   };
   /*
-   * « ANNONCER » (décision du dirigeant, 11 novembre 2026) : la réponse est
-   * déjà partie, entière. Elle entre dans la file du cabinet, et Malica le dit.
-   * Si la file la refuse, la réponse reste — mais Malica n'annonce pas un envoi
-   * qui n'a pas eu lieu : elle dit de la faire confirmer.
+   * « ANNONCER » (décision du dirigeant, 11 novembre 2026) : la réponse part entière à la personne, et
+   * une copie entre dans la file du cabinet. Le 30 décembre 2026, il en a ôté la phrase : l'écran le
+   * dit par l'état du geste « Demander l'avis », pas la réponse. Si la file la refuse, la réponse
+   * reste, et le geste reste ouvert.
    */
-  let annonce: string | null = null;
   // Vrai seulement si la file a reçu la réponse : l'écran en ferme « Demander l'avis ».
   let deposee = false;
-  // La note du « non vérifié » ne se pose que si la réponse ne part pas chez la
-  // comptabilité : sinon l'annonce de l'envoi la porte, en une seule phrase
-  // (le correcteur relevait trois avertissements empilés sous une même réponse).
-  let noteNonVerifie = nonVerifie && !retenue;
-  // Ce qui vient d'internet se dit : la personne sait d'où vient ce qu'elle lit.
-  if (garde.citeInternet() && !retenue) ajouts.push(message(q.locale, "pme.assistant.webNote"));
-  if (aRelire && !retenue) {
-    annonce = await deposerAuCabinet().then(
-      () => {
-        deposee = true;
-        if (!nonVerifie) return message(q.locale, "pme.conseil.aConfirmer");
-        noteNonVerifie = false;
-        return message(
-          q.locale,
-          citeDesTextes
-            ? "pme.conseil.aConfirmerNonVerifieAvecTextes"
-            : "pme.conseil.aConfirmerNonVerifie",
-        );
-      },
-      () => message(q.locale, "pme.conseil.aConfirmerSansEnvoi"),
-    );
-  } else if (
-    /*
-     * SANS COMPTABILITÉ RELIÉE AU DOSSIER, la comptabilité de la société reste
-     * l'expert (décision du dirigeant, 11 novembre 2026). Malica n'a personne à
-     * qui envoyer sa réponse dans l'application : elle dit de la faire
-     * confirmer, et pourquoi elle ne l'envoie pas. Seulement pour un avis que
-     * le modèle a lui-même conclu engageant : sans conclusion, une explication
-     * générale ne s'annonce pas ; et un chiffre non vérifié porte déjà sa note,
-     * qui dit la même chose.
-     */
-    dite !== "" &&
-    !nonVerifie &&
-    contexte?.appelantMembre === true &&
-    contexte.cabinetId === null &&
-    conclusion !== null &&
-    conclusion.conseil &&
-    conclusion.portee !== "generale"
-  ) {
-    annonce = message(q.locale, "pme.conseil.aConfirmerSansComptabilite");
-  }
-  let reponse: string;
+  let reponse = reponseComplete;
   if (retenue) {
     // Une réponse retenue qui ne pourrait pas entrer dans la file serait
     // perdue : cet échec-là remonte, comme dans `askMalica`.
@@ -1460,15 +1431,6 @@ async function converser(
     reponse = message(q.locale, "pme.conseil.relecture");
     montrer(reponse);
   } else {
-    if (noteNonVerifie)
-      ajouts.push(
-        message(
-          q.locale,
-          citeDesTextes ? "pme.assistant.nonVerifieNoteAvecTextes" : "pme.assistant.nonVerifieNote",
-        ),
-      );
-    if (annonce) ajouts.push(annonce);
-    reponse = [dite, ...ajouts].filter(Boolean).join("\n\n");
     if (enAttente) {
       // La conclusion est connue et la réponse peut partir : d'un bloc.
       montrer(reponse);
@@ -1478,16 +1440,32 @@ async function converser(
     } else {
       for (const [k, a] of ajouts.entries()) montrer(dite || k > 0 ? `\n\n${a}` : a);
     }
+    if (aRelire)
+      deposee = await deposerAuCabinet().then(
+        () => true,
+        (e: unknown) => {
+          console.error(`[assistant] réponse non déposée au cabinet : ${nommerLaCause(e).journal}`);
+          return false;
+        },
+      );
   }
 
   const latenceTotale = maintenant() - debut;
-  const sourcesAffichees = retenue
+  const sourcesAffichees: SourceDeLAssistant[] = retenue
     ? []
     : sourcesCitees
         .filter((s) => !s.cle.startsWith("malica:proposition:"))
         // Une source qui ne contient que des consignes au modèle n'a rien à montrer à la personne.
         .filter((s) => s.texte === "" || lisibleParLaPersonne(s.texte).trim() !== "")
         .map((s) => versSourceAffichee(s, dite));
+  // Du conseil que rien n'appuie vient de ce que Malica sait : la personne le lit aussi en bas.
+  if (sourcesAffichees.length === 0 && !retenue && dite !== "" && conclusion?.conseil)
+    sourcesAffichees.push({
+      cle: CLE_DES_CONNAISSANCES,
+      genre: "connaissances",
+      titre: message(q.locale, "pme.assistant.source.connaissances"),
+      objetId: null,
+    });
   const propositionsAffichees = retenue ? [] : propositions;
   const blocsAffiches = retenue ? [] : blocs;
   const ranger = () =>
@@ -1552,11 +1530,12 @@ async function converser(
     reponse,
     sources: sourcesAffichees,
     propositions: propositionsAffichees,
-    suggestions: retenue ? [] : suggestionsDeSuite(outilsAppeles, q.locale),
+    suggestions: retenue ? [] : suggestionsDeSuite(outilsAppeles, q.locale, conclusion?.suites),
     blocs: blocsAffiches,
     chiffresRetires: retenue ? 0 : garde.retirees().length,
     sansCitations: false,
     auCabinet: deposee,
+    partageable: sePartageAvecLaComptabilite(domaine, contexte),
     mesure: {
       modele: modeleRendu,
       repli: remplacant?.genre ?? null,
@@ -1568,7 +1547,7 @@ async function converser(
       iterations,
       conclusion,
       retenue,
-      annoncee: annonce !== null,
+      annoncee: deposee && !retenue,
       nonVerifies: garde.marquees().length,
       annoncesTues,
     },
@@ -1646,6 +1625,8 @@ async function repondreParLeRepli(
     chiffresRetires: garde.retirees().length,
     sansCitations: !retenue,
     auCabinet: r.auCabinet === true,
+    // L'ancienne conversation ne dit pas de quel domaine elle parle : le doute penche du côté privé.
+    partageable: r.auCabinet === true,
     mesure: {
       modele: r.model,
       repli: "deepseek",
@@ -1696,6 +1677,7 @@ async function sArreter(
     chiffresRetires: 0,
     sansCitations: false,
     auCabinet: false,
+    partageable: false,
     mesure: {
       modele: null,
       repli: "arret",

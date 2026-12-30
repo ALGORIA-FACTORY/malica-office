@@ -1901,20 +1901,8 @@ export const fr = {
     "Les textes cités ne portent pas les chiffres marqués « non vérifié » : ils viennent de la mémoire du modèle.",
   "pme.conseil.douteNonVerifie":
     "Réponse donnée sans texte en vigueur trouvé : les chiffres marqués « non vérifié » viennent de la mémoire du modèle.",
-  "pme.conseil.aConfirmer":
-    "À confirmer par votre comptabilité : je lui envoie cette réponse, elle la confirmera, la corrigera ou l’écartera.",
-  "pme.conseil.aConfirmerNonVerifieAvecTextes":
-    "Je n’ai pas trouvé dans les textes cités ce qui est marqué « non vérifié » : cela vient de mes connaissances générales. Le reste de la réponse repose sur ces textes. J’envoie cette réponse à votre comptabilité, qui la confirmera, la corrigera ou l’écartera.",
-  "pme.conseil.aConfirmerNonVerifie":
-    "Je n’ai pas trouvé ce point dans les textes : ce qui est marqué « non vérifié » vient de mes connaissances générales. J’envoie cette réponse à votre comptabilité, qui la confirmera, la corrigera ou l’écartera.",
-  "pme.conseil.aConfirmerSansComptabilite":
-    "À faire confirmer par votre comptabilité avant de l’appliquer : aucune comptabilité n’est reliée à ce dossier dans Malica, je ne peux donc pas la lui envoyer.",
   "pme.conseil.douteAvisDemande":
     "La personne a lu cette réponse de Malica et demande l’avis de sa comptabilité.",
-  "pme.conseil.aConfirmerSansEnvoi":
-    "Je n’ai pas pu transmettre cette réponse à votre comptabilité : elle ne l’a pas relue.",
-  "pme.conseil.sansCabinet":
-    "Aucune comptabilité ne suit encore ce dossier : cette réponse n’a pas été relue par une comptabilité.",
   "pme.conseil.relu": "Relu et validé par votre comptable.",
   "pme.conseil.sources": "Sources : {liste}",
   "pme.conseil.cite.lacune":
@@ -1934,10 +1922,6 @@ export const fr = {
   "pme.assistant.reprise": "La connexion a été coupée : je récupère ma réponse…",
   "pme.assistant.indisponible": "Je n'ai pas pu répondre pour l'instant. Réessayez dans un moment.",
   "pme.assistant.nonVerifie": "_(non vérifié)_",
-  "pme.assistant.nonVerifieNoteAvecTextes":
-    "Je n’ai pas trouvé dans les textes cités ce qui est marqué « non vérifié » : cela vient de mes connaissances générales. Le reste de la réponse repose sur ces textes. Ne l’appliquez pas avant de l’avoir retrouvé dans un texte officiel.",
-  "pme.assistant.nonVerifieNote":
-    "Je n’ai pas trouvé ce point dans les textes : ce qui est marqué « non vérifié » vient de mes connaissances générales. Ne l’appliquez pas avant de l’avoir retrouvé dans un texte officiel.",
   "pme.assistant.vide":
     "Je n'ai rien trouvé de sûr à vous répondre. Pouvez-vous préciser votre question ?",
   "pme.assistant.source.pieces": "Recherche de pièces",
@@ -1954,6 +1938,7 @@ export const fr = {
   "pme.assistant.source.textesDuSujet": "Textes de Malica sur ce sujet",
   "pme.assistant.source.conseil": "Conseil cité — droit en vigueur au {date}",
   "pme.assistant.source.calcul": "Calcul",
+  "pme.assistant.source.connaissances": "Connaissances générales",
   "pme.assistant.source.ecriture": "Écriture {journal} du {date} — {libelle}",
   "pme.assistant.outil.reglements_et_impayes": "Je regarde les règlements de vos factures…",
   "pme.assistant.outil.releves_bancaires": "Je lis vos mouvements bancaires…",
@@ -1991,8 +1976,6 @@ export const fr = {
   "pme.assistant.source.honoraires": "Honoraires",
   "pme.assistant.source.proposition": "Proposition : {action} — {libelle}",
   "pme.assistant.outil.web_search": "Je cherche sur internet…",
-  "pme.assistant.webNote":
-    "Ces informations viennent d’internet : je cite leurs liens, mais Malica ne les a pas vérifiées. Ne vous en servez pas pour une écriture ou une déclaration sans les confirmer.",
   "pme.assistant.outil.pieces_chercher": "Je regarde vos pièces…",
   "pme.assistant.outil.piece_ouvrir": "J'ouvre la pièce…",
   "pme.assistant.outil.tva_du_mois": "Je calcule la TVA du mois avec le moteur Malica…",
@@ -2010,7 +1993,6 @@ export const fr = {
   "pme.assistant.proposition.ignorer": "Ignorer",
   "pme.assistant.proposition.faite": "C'est fait.",
   "pme.assistant.proposition.ignoree": "Proposition ignorée.",
-  "pme.assistant.retire": "Une phrase chiffrée a été retirée : son chiffre n'avait pas de source.",
   "pme.assistant.sources": "Sources",
   "pme.assistant.joindre": "Joindre une photo ou un PDF",
   "pme.assistant.jointe.echec": "« {nom} » n’a pas été joint.",
@@ -2018,7 +2000,6 @@ export const fr = {
   "pme.assistant.jointe.lecture": "La lecture Malica lit la pièce…",
   "pme.assistant.jointe.prete": "Pièce jointe",
   "pme.assistant.jointe.retirer": "Retirer la pièce jointe",
-  "pme.assistant.repli": "Réponse du modèle de secours, sans citations.",
   "pme.assistant.outil.comparer_les_societes": "Je compare vos sociétés…",
   "pme.bloc.societes.titre": "Ventes par société et par mois",
   "pme.bloc.societes.societe": "Société",
@@ -2074,13 +2055,23 @@ export const fr = {
   "pme.bloc.ech.faite": "Faite",
   "pme.bloc.ech.source": "Calendrier du dossier",
   "tour.menu.assistant": "Parler à Malica",
-  "tour.assistant.consigne": "Consigne de l'assistant",
+  "tour.assistant.consigne": "Comment Malica répond",
   "tour.assistant.consigne.aide":
-    "Le prompt système de « Parler à Malica » : rôle, ton, règles de sûreté et forme. Il ne contient aucun chiffre réglementaire. Publier crée une version nouvelle ; les précédentes restent au registre.",
+    "Un tronc commun, des garde-fous et une fiche par métier. Malica les lit ensemble et reconnaît elle-même le métier de la question. Chaque version garde sa date et son motif.",
   "tour.assistant.consigne.enVigueur":
     "En vigueur depuis le {date} ; versions au registre : {versions}.",
   "tour.assistant.consigne.borne": "Deux cents caractères au moins.",
+  "tour.assistant.partie.tronc": "Tronc commun",
+  "tour.assistant.partie.garde_fous": "Garde-fous",
+  "tour.assistant.partie.fiscal": "Fiscal",
+  "tour.assistant.partie.comptable": "Comptable",
+  "tour.assistant.partie.social": "Social",
+  "tour.assistant.partie.juridique": "Juridique",
+  "tour.assistant.partie.analyse": "Analyse",
+  "tour.assistant.partie.general": "Général",
   "tour.assistant.publier": "Publier cette version",
+  "tour.consigne.precedentes": "Versions précédentes",
+  "tour.consigne.reprendre": "Reprendre ce texte",
   "tour.assistant.plafond": "Plafond de l'assistant",
   "tour.assistant.plafond.aide":
     "Ce que « Parler à Malica » peut dépenser sur Claude. Au-delà, l'assistant répond avec le modèle de secours (DeepSeek), puis s'arrête si celui-ci est épuisé. La lecture des pièces n'en est pas touchée : elle garde le reste du budget Claude.",
@@ -2131,15 +2122,15 @@ export const fr = {
   "tour.assistant.iterationsMax": "Tours d'outils au plus, par réponse",
   "tour.assistant.sortieMax": "Longueur maximale d'une réponse, en jetons",
   "tour.assistant.toursTransmis": "Échanges du fil relus à chaque question",
+  "tour.assistant.conseilsMax": "Consultations du droit au plus par réponse (1 à 8)",
   "tour.assistant.borne":
     "Nombres entiers dans leurs bornes ; effort low, medium ou high ; réflexion disabled, between_tools ou adaptive.",
   "refus.assistant.modele_sans_tarif":
     "Ce modèle n'a pas de tarif en vigueur : son coût ne pourrait pas être journalisé.",
   "refus.assistant.saisie": "Réglage refusé : une valeur sort de ses bornes.",
-  "pme.conseil.cite.enVigueurAu": "En vigueur au {date} : {liste}.",
-  "pme.conseil.cite.etatNonEtabli":
-    "Cités aussi, sans que leur état au {date} soit établi : {liste}.",
-  "pme.conseil.cite.version": "{texte}, art. {numero} (version du {date})",
+  "pme.conseil.cite.etat.enVigueur": "En vigueur au {date}",
+  "pme.conseil.cite.etat.nonEtabli": "État au {date} non établi",
+  "pme.conseil.cite.etat.aVenir": "Applicable à partir du {date}",
   "pme.conseil.duCabinet": "La réponse de votre comptable :",
   "pme.conseil.correction": "Votre comptable a relu ma réponse et la corrige :",
   "pme.conseil.articleInvoque": "Fondement : {article}",

@@ -76,7 +76,7 @@ import {
 } from "./blocs.ts";
 import { nommerLaCause } from "./cause-de-la-panne.ts";
 import type { Sommaire, TexteDuSujet, TexteOuvert } from "../../depots/corpus.ts";
-import type { ResultatDuConseilCite } from "../conseil/conseil-cite.ts";
+import { etatAuJour, type ResultatDuConseilCite } from "../conseil/conseil-cite.ts";
 import { motsDeRecherche } from "../conseil/cite.ts";
 import { reperesDe } from "../conseil/reperes.ts";
 import {
@@ -529,6 +529,9 @@ export function etapeDeLOutil(nom: string, locale: string): string | null {
  * conversation DeepSeek). Ce qu'il faut y mettre est dit dans la consigne
  * versionnée en base, pas ici.
  */
+/** Les demandes de suite qu'une réponse propose au plus : la consigne en demande deux. */
+const SUITES_MAX = 2;
+
 export const CONCLURE_REPONSE: DefinitionDOutil = {
   name: "conclure_reponse",
   description:
@@ -543,8 +546,9 @@ export const CONCLURE_REPONSE: DefinitionDOutil = {
       certitude: { type: "number", minimum: 0, maximum: 1 },
       doute: { type: ["string", "null"] },
       theme: { type: ["string", "null"] },
+      suites: { type: "array", items: { type: "string" }, maxItems: SUITES_MAX },
     },
-    required: ["conseil", "portee", "domaine", "certitude", "doute", "theme"],
+    required: ["conseil", "portee", "domaine", "certitude", "doute", "theme", "suites"],
     additionalProperties: false,
   },
 };
@@ -553,7 +557,10 @@ export const CONCLURE_REPONSE: DefinitionDOutil = {
 export type ConclusionDeLaReponse = Pick<
   ReponseDeConseil,
   "conseil" | "portee" | "domaine" | "certitude" | "doute" | "theme"
->;
+> & {
+  /** Ce que la personne pourrait demander ensuite, dans sa langue. */
+  suites: string[];
+};
 
 // Stricte : un champ manquant, mal typé ou en trop, et la conclusion ne vaut
 // rien — la réponse est alors traitée comme si le modèle n'avait pas conclu.
@@ -567,6 +574,11 @@ const ConclusionSchema = z
     certitude: z.number().min(0).max(1),
     doute: z.string().trim().min(1).max(1000).nullable(),
     theme: z.string().trim().min(1).max(120).nullable(),
+    // Des suites mal formées ne font pas tomber la conclusion : l'écran en propose d'autres.
+    suites: z
+      .array(z.string().trim().min(3).max(90))
+      .transform((s) => s.slice(0, SUITES_MAX))
+      .catch([]),
   })
   .strict();
 
@@ -677,9 +689,8 @@ export type ResultatDOutil =
       ok: true;
       sources: SourceConnue[];
       propositions?: PropositionDAction[];
-      /** Le conseil cité : ce qu'il a coûté, et la mention « En vigueur au » composée par le code. */
+      /** Le conseil cité : ce qu'il a coûté. */
       coutUsd?: number | null;
-      mention?: string | null;
       /** Les visuels que le serveur a composés pour ces sources, par clé de source. */
       visuels?: Array<{ cle: string; bloc: BlocDeReponse }>;
       /** La classe retenue pour une société, et les mots d'où elle vient (`activites.relever`). */
@@ -2004,9 +2015,7 @@ function sourcesDuConseil(
                 (ctx.repondreSansTexte
                   ? "Réponds quand même à la personne, dans la langue de sa question, du premier au dernier mot. Dis d'abord, en une phrase, que tu n'as pas trouvé ce point dans les textes. " +
                     "Puis explique la règle telle que tu la connais de façon générale : le principe, à qui il s'applique, ce qu'il faut faire. " +
-                    "Si tu donnes un taux, un délai ou un montant de mémoire, il s'affichera avec la marque « non vérifié » : " +
-                    "n'en donne que si tu en es raisonnablement sûre, et n'en fais aucun calcul. " +
-                    "N'écris pas toi-même la marque ni ce qui suit la réponse : c'est ajouté pour toi."
+                    "Un taux ou un délai de mémoire ne se donne que si tu en es raisonnablement sûre, et n'entre dans aucun calcul."
                   : "Rapporte-le honnêtement, sans ajouter de règle de mémoire."),
             ),
         },
@@ -2022,7 +2031,9 @@ function sourcesDuConseil(
   for (const a of r.affirmations) {
     for (const c of a.citations) {
       const cle = `malica:article:${c.corpus}:${c.code ?? c.numero ?? "?"}@${c.validFrom ?? "?"}`;
-      const nom = r.sources.find((s) => s.corpus === c.corpus)?.nom ?? c.corpus;
+      const texteCite = r.sources.find((s) => s.corpus === c.corpus && s.numero === c.numero);
+      const nom = texteCite?.nom ?? r.sources.find((s) => s.corpus === c.corpus)?.nom ?? c.corpus;
+      const etat = texteCite ? etatAuJour(r.enVigueurAu, texteCite, ctx.locale) : null;
       const existante = parTexte.get(cle);
       if (existante) {
         if (!existante.texte.includes(c.extrait)) existante.texte += `\n${c.extrait}`;
@@ -2033,7 +2044,12 @@ function sourcesDuConseil(
         genre: c.code ? "parametre" : "article",
         titre: `${nom}${c.numero ? `, article ${c.numero}` : ""}${c.code ? ` (paramètre ${c.code})` : ""}${c.validFrom ? ` — ${jourEnClair(c.validFrom, ctx.locale)}` : ""}`,
         objetId: null,
-        article: { corpus: c.corpus, numero: c.numero, validFrom: c.validFrom },
+        article: {
+          corpus: c.corpus,
+          numero: c.numero,
+          validFrom: c.validFrom,
+          ...(etat ? { etat } : {}),
+        },
         texte: c.extrait,
       });
     }
@@ -2051,7 +2067,6 @@ function sourcesDuConseil(
   return {
     ok: true,
     coutUsd: r.coutUsd,
-    mention: r.mention,
     // Les textes d'abord : le chiffre d'une réponse s'attache à l'article, pas à sa synthèse.
     sources: [...parTexte.values(), synthese],
   };

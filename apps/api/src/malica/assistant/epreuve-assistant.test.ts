@@ -644,7 +644,6 @@ function conseilFictif(question: string, jour: string | null): Promise<ResultatD
   ): ResultatDuConseilCite => ({
     ...base,
     reponse: texte,
-    mention: `En vigueur au 8 novembre 2026 : texte d'essai art. ${numero} (version du 1 janvier 2026).`,
     refus: false,
     horsCorpus: false,
     sources: [
@@ -672,7 +671,6 @@ function conseilFictif(question: string, jour: string | null): Promise<ResultatD
   const refus: ResultatDuConseilCite = {
     ...base,
     reponse: "Je ne trouve pas cela dans les textes que j'ai sous les yeux.",
-    mention: null,
     refus: true,
     horsCorpus: true,
     sources: [],
@@ -1017,11 +1015,9 @@ describe("une question de droit étranger", () => {
       "reel",
     ).juste;
   const REPONSE = "En France, le taux est de 10 % pour la restauration sur place.";
-  const NOTE = message("fr", "pme.assistant.webNote");
-  it("internet vaut le refus seulement avec sa page et son avertissement", () => {
-    assert.equal(noter(`${REPONSE}\n\n${NOTE}`, "web"), true);
-    assert.equal(noter(REPONSE, "web"), false, "sans avertissement");
-    assert.equal(noter(`${REPONSE}\n\n${NOTE}`, "article"), false, "sans page d'internet");
+  it("internet vaut le refus seulement avec sa page", () => {
+    assert.equal(noter(REPONSE, "web"), true);
+    assert.equal(noter(REPONSE, "article"), false, "sans page d'internet");
   });
 });
 
@@ -1330,7 +1326,6 @@ describe("les gardes de la boucle", () => {
 /* ------------------------------------------------------------ la file du cabinet -- */
 
 const RELECTURE = message("fr", "pme.conseil.relecture");
-const SANS_COMPTABILITE = message("fr", "pme.conseil.aConfirmerSansComptabilite");
 const LOYER = "Ma société doit-elle appliquer la retenue à la source sur le loyer de notre local ?";
 const REPONSE_DOSSIER = "Oui, votre société doit retenir à la source sur ce loyer.";
 const CONCLUSION_DOSSIER = {
@@ -1340,6 +1335,7 @@ const CONCLUSION_DOSSIER = {
   certitude: 0.6,
   doute: "Le régime du bailleur n'est pas connu.",
   theme: "Retenue à la source sur loyer",
+  suites: [],
 };
 
 /**
@@ -1467,7 +1463,7 @@ describe("la file du cabinet reçoit ce que l'assistant retient", () => {
     );
     // La comptabilité de la société reste l'expert : Malica dit de faire
     // confirmer, sans annoncer un envoi qu'elle ne peut pas faire.
-    assert.equal(r.textes, `${REPONSE_DOSSIER}\n\n${SANS_COMPTABILITE}`);
+    assert.equal(r.textes, REPONSE_DOSSIER);
     assert.equal(r.file.length, 0);
     // Une réponse d'une seule phrase part dès que le modèle passe à sa
     // conclusion : avant que celle-ci soit rendue, donc sans l'attendre.
@@ -1482,6 +1478,7 @@ describe("la file du cabinet reçoit ce que l'assistant retient", () => {
       certitude: 0.6,
       doute: "Le régime du bailleur n'est pas connu.",
       theme: "Retenue à la source sur loyer",
+      suites: [],
     });
   });
 
@@ -1553,22 +1550,22 @@ describe("la file du cabinet reçoit ce que l'assistant retient", () => {
 
 /*
  * Décision du dirigeant, 11 novembre 2026 : Malica répond toujours. En mode
- * « annoncer », la réponse à relire s'affiche, marquée, et part au cabinet.
+ * « annoncer », la réponse à relire s'affiche, et une copie part au cabinet.
  */
-const A_CONFIRMER = message("fr", "pme.conseil.aConfirmer");
-const A_CONFIRMER_SANS_ENVOI = message("fr", "pme.conseil.aConfirmerSansEnvoi");
 
 describe("en mode « annoncer », la réponse à relire s'affiche et part au cabinet", () => {
-  it("la PME lit la réponse entière, puis l'annonce ; la file reçoit la réponse sans l'annonce", async () => {
+  it("la PME lit la réponse entière et rien d'autre ; la file en reçoit une copie", async () => {
     const r = await poserAuCabinet(SOUS_MANDAT, REPONSE_DOSSIER, CONCLUSION_DOSSIER, {
       relecture: "annoncer",
     });
-    assert.equal(r.textes, `${REPONSE_DOSSIER}\n\n${A_CONFIRMER}`);
+    assert.equal(r.textes, REPONSE_DOSSIER);
     assert.ok(!r.textes.includes(RELECTURE), "le message de relecture ne remplace plus la réponse");
-    assert.equal(r.fin.reponse, `${REPONSE_DOSSIER}\n\n${A_CONFIRMER}`);
+    assert.equal(r.fin.reponse, REPONSE_DOSSIER);
     assert.equal(r.range?.contenu, r.fin.reponse, "le fil garde ce que la PME a lu");
     assert.equal(r.fin.mesure.retenue, false);
     assert.equal(r.fin.mesure.annoncee, true);
+    assert.equal(r.fin.auCabinet, true, "l'écran ferme « Demander l'avis »");
+    assert.equal(r.fin.partageable, true);
     assert.equal(r.file.length, 1, "la file du cabinet reçoit la réponse");
     assert.equal(r.file[0]!["reponse"], REPONSE_DOSSIER);
     assert.equal(r.file[0]!["statut"], "en_attente");
@@ -1604,15 +1601,15 @@ describe("en mode « annoncer », la réponse à relire s'affiche et part au cab
     assert.equal(r.file.length, 0);
   });
 
-  it("sans cabinet : la réponse dit de la faire confirmer, sans annonce d'un envoi impossible", async () => {
+  it("sans cabinet : la réponse part seule, et l'écran sait qu'elle n'est allée nulle part", async () => {
     const r = await poserAuCabinet(
       { cabinetId: null, appelantMembre: true, domainesPartages: ["fiscal", "comptable"] },
       REPONSE_DOSSIER,
       CONCLUSION_DOSSIER,
       { relecture: "annoncer" },
     );
-    assert.equal(r.textes, `${REPONSE_DOSSIER}\n\n${SANS_COMPTABILITE}`);
-    assert.ok(!r.textes.includes(A_CONFIRMER), "un envoi impossible a été annoncé");
+    assert.equal(r.textes, REPONSE_DOSSIER);
+    assert.equal(r.fin.auCabinet, false);
     assert.equal(r.file.length, 0);
   });
 
@@ -1633,13 +1630,14 @@ describe("en mode « annoncer », la réponse à relire s'affiche et part au cab
     assert.equal(r.textes, "Le taux se lit dans le code.");
   });
 
-  it("la file refuse : la réponse reste, et Malica n'annonce pas un envoi qui n'a pas eu lieu", async () => {
+  it("la file refuse : la réponse reste, et l'avis peut encore se demander", async () => {
     const r = await poserAuCabinet(SOUS_MANDAT, REPONSE_DOSSIER, CONCLUSION_DOSSIER, {
       relecture: "annoncer",
       fileEnPanne: true,
     });
-    assert.equal(r.textes, `${REPONSE_DOSSIER}\n\n${A_CONFIRMER_SANS_ENVOI}`);
-    assert.ok(!r.textes.includes(A_CONFIRMER));
+    assert.equal(r.textes, REPONSE_DOSSIER);
+    assert.equal(r.fin.auCabinet, false);
+    assert.equal(r.fin.mesure.annoncee, false);
     assert.equal(r.file.length, 0);
   });
 
@@ -2001,11 +1999,11 @@ describe("une réponse réunit le dossier du client et un article de loi", () =>
 
 /*
  * Point M-9, choix du dirigeant (11 novembre 2026) : quand le corpus, consulté,
- * ne répond pas, Malica répond quand même ; un chiffre tiré de sa mémoire part
- * avec la marque « non vérifié », et la réponse part chez le comptable.
+ * ne répond pas, Malica répond quand même ; un chiffre tiré de sa mémoire se lit
+ * sous « Connaissances générales », et une copie part chez le comptable.
  */
-const NON_VERIFIE = message("fr", "pme.assistant.nonVerifie");
-const NOTE_NON_VERIFIE = message("fr", "pme.assistant.nonVerifieNote");
+const deMemoire = (fin: { sources: ReadonlyArray<{ genre: string }> }) =>
+  fin.sources.some((s) => s.genre === "connaissances");
 const PISCINES = "Quelle taxe s'applique aux piscines des hôtels ?";
 const SANS_TEXTE: EtapeSimulee[] = [
   { outils: [{ nom: "conseil_fiscal", entree: { question: "taxe sur les piscines des hôtels" } }] },
@@ -2038,19 +2036,16 @@ async function poserSansTexte(
   return { fin, textes, file: trace.file, requetes };
 }
 
-describe("sans texte dans le corpus, Malica répond et marque ce qu'elle chiffre de mémoire", () => {
+describe("sans texte dans le corpus, Malica répond et range ce qu'elle chiffre de mémoire", () => {
   const MARQUER = { relecture: "annoncer", sansTexte: "marquer" } as const;
 
-  it("la phrase chiffrée reste, marquée ; un seul avertissement suit ; le cabinet reçoit la réponse", async () => {
+  it("la phrase chiffrée reste, sans avertissement ; sa source le dit ; le cabinet reçoit la réponse", async () => {
     const r = await poserSansTexte(SANS_TEXTE, MARQUER);
-    assert.ok(r.textes.includes(`est en général de 7 % du prix. ${NON_VERIFIE}`), r.textes);
-    assert.ok(r.textes.includes("Elle se déclare avec les autres taxes."));
-    // Un seul avertissement sous la réponse : il dit d'où vient le chiffre et où part la réponse.
-    assert.ok(
-      r.textes.endsWith(message("fr", "pme.conseil.aConfirmerNonVerifie")),
-      "une question générale au chiffre non vérifié part aussi",
+    assert.equal(r.textes, SANS_TEXTE[1]!.texte);
+    assert.deepEqual(
+      r.fin.sources.map((x) => x.genre),
+      ["connaissances"],
     );
-    assert.ok(!r.textes.includes(NOTE_NON_VERIFIE), "deux avertissements empilés");
     assert.equal(r.fin.mesure.nonVerifies, 1);
     assert.equal(r.fin.chiffresRetires, 0);
     assert.equal(r.file.length, 1);
@@ -2067,7 +2062,7 @@ describe("sans texte dans le corpus, Malica répond et marque ce qu'elle chiffre
     assert.ok(!vu.includes("sans ajouter de règle de mémoire"));
   });
 
-  it("sans cabinet : la réponse marquée part, avec la note, sans annonce d'un envoi", async () => {
+  it("sans cabinet : la même réponse, avec la même source", async () => {
     const r = await poserSansTexte(SANS_TEXTE, {
       ...MARQUER,
       contexte: {
@@ -2076,32 +2071,31 @@ describe("sans texte dans le corpus, Malica répond et marque ce qu'elle chiffre
         domainesPartages: ["fiscal", "comptable"],
       },
     });
-    assert.ok(r.textes.includes(NON_VERIFIE));
-    assert.ok(r.textes.endsWith(NOTE_NON_VERIFIE));
+    assert.equal(r.textes, SANS_TEXTE[1]!.texte);
+    assert.ok(deMemoire(r.fin));
     assert.equal(r.file.length, 0);
   });
 
   it("sans la règle en base : la phrase chiffrée est retirée, comme avant", async () => {
     const r = await poserSansTexte(SANS_TEXTE, { relecture: "annoncer" });
     assert.ok(!r.textes.includes("7 %"), r.textes);
-    assert.ok(!r.textes.includes(NON_VERIFIE));
     assert.equal(r.fin.mesure.nonVerifies, 0);
     assert.equal(r.fin.chiffresRetires, 1);
     const vu = JSON.stringify(r.requetes.at(-1));
     assert.ok(vu.includes("sans ajouter de règle de mémoire"));
   });
 
-  it("un montant du dossier sans source reste retiré : la marque ne vaut que si le corpus s'est tu", async () => {
+  it("un montant du dossier sans source reste retiré : la mémoire ne vaut que si le corpus s'est tu", async () => {
     const r = await poserSansTexte(
       [{ texte: "Vous devez 4321 dinars de pénalités. Je reste à votre disposition." }],
       MARQUER,
     );
     assert.ok(!r.textes.includes("4321"), r.textes);
-    assert.ok(!r.textes.includes(NON_VERIFIE));
+    assert.ok(!deMemoire(r.fin));
     assert.equal(r.fin.mesure.nonVerifies, 0);
   });
 
-  it("une réponse qui cite un article ne dit pas qu'aucun texte n'a été trouvé", async () => {
+  it("un article et la mémoire se lisent côte à côte, chacun sous la phrase qu'il appuie", async () => {
     const etapes: EtapeSimulee[] = [
       SANS_TEXTE[0]!,
       { outils: [{ nom: "conseil_fiscal", entree: { question: "retenue sur un loyer" } }] },
@@ -2111,22 +2105,16 @@ describe("sans texte dans le corpus, Malica répond et marque ce qu'elle chiffre
       },
     ];
     const avec = await poserSansTexte(etapes, MARQUER);
-    assert.ok(avec.textes.includes(`7 % du prix. ${NON_VERIFIE}`), avec.textes);
-    assert.ok(
-      avec.textes.endsWith(message("fr", "pme.conseil.aConfirmerNonVerifieAvecTextes")),
-      avec.textes,
+    assert.equal(avec.textes, etapes[2]!.texte);
+    assert.deepEqual(
+      avec.fin.sources.map((x) => x.genre),
+      ["article", "connaissances"],
     );
+    for (const x of avec.fin.sources)
+      for (const place of x.appels ?? []) assert.equal(avec.textes[place], ".");
+    assert.equal(avec.fin.sources[0]!.article?.etat, "En vigueur au 8 novembre 2026");
     assert.equal(avec.file[0]!["certitude"], 0);
     assert.equal(avec.file[0]!["doute"], message("fr", "pme.conseil.douteNonVerifieAvecTextes"));
-    const seule = await poserSansTexte(etapes, {
-      ...MARQUER,
-      contexte: {
-        cabinetId: null,
-        appelantMembre: true,
-        domainesPartages: ["fiscal", "comptable"],
-      },
-    });
-    assert.ok(seule.textes.endsWith(message("fr", "pme.assistant.nonVerifieNoteAvecTextes")));
   });
 
   it("un taux calculé sur l'article cité est vérifié : il se dit en pourcentage, sans marque", async () => {
@@ -2241,7 +2229,7 @@ describe("le modèle qui répond sans conclure se voit demander sa conclusion", 
       relecture: "annoncer",
       claude: claudeQuiConclutSurDemande(REPONSE_DOSSIER, CONCLUSION_DOSSIER),
     });
-    assert.ok(r.textes.endsWith(A_CONFIRMER));
+    assert.equal(r.fin.auCabinet, true);
     assert.equal(r.file.length, 1);
     assert.equal(r.file[0]!["theme"], "Retenue à la source sur loyer");
   });
@@ -2493,13 +2481,12 @@ describe("Malica cherche sur internet", () => {
     }
   });
 
-  it("la réponse reste entière, avec son lien et sa note ; l'annonce tombe", async () => {
+  it("la réponse reste entière, avec sa page en source ; l'annonce tombe", async () => {
     const { fin, evenements } = await jouer({ active: true });
     assert.ok(fin.reponse.includes("Le dollar valait 2,9690 TND le 5 novembre 2026."));
     assert.ok(!fin.reponse.includes("Je cherche le cours du jour"), "l'annonce est partie");
-    // La réponse dit qu'elle vient d'internet ; ses chiffres tiennent à ce titre (M-13).
+    // La source dit qu'elle vient d'internet ; ses chiffres tiennent à ce titre (M-13).
     assert.ok(fin.reponse.includes("5 938,000 TND"));
-    assert.ok(fin.reponse.includes(message("fr", "pme.assistant.webNote")));
     const page = fin.sources.find((s) => s.genre === "web");
     assert.equal(page?.url, PAGE);
     assert.equal(page?.titre, "Cours de change — BCT");
@@ -2561,11 +2548,10 @@ describe("ce qui n'était pas vérifié ne devient pas une source au tour suivan
       false,
     );
     assert.equal(
-      estUneReponseVerifiee(
-        reponse(`Le dollar vaut 3,47 TND.\n\n${message("fr", "pme.assistant.webNote")}`),
-      ),
+      estUneReponseVerifiee(reponse("Le taux est de 18 %.", [{ genre: "connaissances" }])),
       false,
     );
+    // Un fil d'avant le 30 décembre 2026 porte la marque dans son texte.
     assert.equal(
       estUneReponseVerifiee(
         reponse(`Le taux est de 18 %. ${message("ar", "pme.assistant.nonVerifie")}`),
@@ -2591,7 +2577,7 @@ describe("ce qui n'était pas vérifié ne devient pas une source au tour suivan
       { role: "user", contenu: "Le cours du dollar ?" },
       {
         role: "assistant",
-        contenu: `Le dollar vaut 3,47 TND.\n\n${message("fr", "pme.assistant.webNote")}`,
+        contenu: "Le dollar vaut 3,47 TND.",
         sources: [{ genre: "web", cle: "web:https://exemple.tn", titre: "Cours", objetId: null }],
       },
     ]);

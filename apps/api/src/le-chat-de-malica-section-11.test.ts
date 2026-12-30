@@ -33,7 +33,6 @@ import { after, before, describe, it } from "node:test";
 
 import pg from "pg";
 
-import { texte } from "@malica/socle/conseil";
 import type { StatistiquesConseil } from "@malica/socle/ports/repositories";
 
 import { creerCompte, emettreJeton, type Utilisateur } from "./auth.ts";
@@ -224,7 +223,7 @@ describe("le chat de Malica — section 11", { skip: !BASE_CONFIGUREE }, () => {
   });
 
   /* ------------------------------------------------------------- 2 et 3 */
-  it("2, 3 — une réponse à relire s'affiche, marquée, et entre dans la file du cabinet, avec thème, certitude, doute et sources", async () => {
+  it("2, 3 — une réponse à relire s'affiche et entre dans la file du cabinet, avec thème, certitude, doute et sources", async () => {
     modele.reponse = {
       reponse: "Dans votre cas, la TVA sur ce véhicule ne se déduit pas.",
       conseil: true,
@@ -241,12 +240,9 @@ describe("le chat de Malica — section 11", { skip: !BASE_CONFIGUREE }, () => {
       locale: "fr",
     });
     // Mode « annoncer », livré en base le 11 novembre 2026 : la personne lit la
-    // réponse et l'annonce de l'envoi, plus le seul message de relecture.
+    // réponse, et rien d'autre : la copie du cabinet ne s'écrit pas dans ses mots.
     assert.equal(r.retenue, false);
-    assert.equal(
-      r.answer,
-      `Dans votre cas, la TVA sur ce véhicule ne se déduit pas.\n\n${texte("fr", "pme.conseil.aConfirmer")}`,
-    );
+    assert.equal(r.answer, "Dans votre cas, la TVA sur ce véhicule ne se déduit pas.");
     assert.deepEqual(r.conseil, {
       conseil: true,
       theme: "Déduction de TVA sur véhicule",
@@ -541,12 +537,14 @@ describe("le chat de Malica — section 11", { skip: !BASE_CONFIGUREE }, () => {
     // that a reopened thread shows its sources (the director's mission). Reasoning still
     // never leaves the server (asserted above).
     assert.deepEqual(Object.keys(relu[1]!).sort(), [
+      "auCabinet",
       "blocs",
       "contenu",
       "createdAt",
       "id",
       "latencyMs",
       "model",
+      "partageable",
       "propositions",
       "raisonnement",
       "role",

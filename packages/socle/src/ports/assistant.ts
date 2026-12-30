@@ -50,12 +50,25 @@ export interface SourceDeLAssistant {
     | "parametre"
     | "calcul"
     | "question"
-    | "web";
+    | "web"
+    /** Ce que Malica sait sans texte ni dossier : l'extrait en donne les phrases. */
+    | "connaissances";
   titre: string;
+  /**
+   * Les places de la réponse où cette source est appelée : autant de positions dans `reponse`,
+   * croissantes, avant la ponctuation. Absent : la source vaut pour l'ensemble.
+   */
+  appels?: number[];
   /** L'identifiant de l'objet ouvert par un clic (pièce, écriture) ; `null` sinon. */
   objetId: string | null;
   /** Pour un article : le texte, l'article et sa version. */
-  article?: { corpus: string; numero: string | null; validFrom: string | null } | null;
+  article?: {
+    corpus: string;
+    numero: string | null;
+    validFrom: string | null;
+    /** L'état du texte au jour de la réponse, déjà écrit (« En vigueur au 30 décembre 2026 »). */
+    etat?: string;
+  } | null;
   /** Pour un article ou un paramètre : le passage remis au modèle, que l'écran déplie. */
   extrait?: string;
   /** Pour une page trouvée sur internet : son adresse, que l'écran ouvre dans un nouvel onglet. */
@@ -227,6 +240,11 @@ export interface FinDeLaReponse {
    * Faux quand rien n'y est entré, ou quand le dépôt a échoué ; absent d'un serveur plus ancien.
    */
   auCabinet: boolean;
+  /**
+   * La réponse est d'un domaine que la comptabilité peut recevoir (`plateforme.domaines_du_conseil`).
+   * Faux, elle reste entre la personne et Malica : l'écran n'offre pas « Demander l'avis ».
+   */
+  partageable: boolean;
 }
 
 export type EvenementDeLAssistant =
