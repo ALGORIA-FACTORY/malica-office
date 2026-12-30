@@ -9,6 +9,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 
+import type { TvaADeclarer } from "@malica/socle/ports/repositories";
+
 import type { Utilisateur } from "./auth.ts";
 import { compteDEssai } from "./compte-d-essai.ts";
 import { sousIdentite } from "./db.ts";
