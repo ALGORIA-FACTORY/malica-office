@@ -1,0 +1,90 @@
+{
+  "regle": "Ce qu'une société ouvre en lecture à chacun de ses membres, quel que soit son rôle. Tout le reste demande un droit de `ref.droits_des_roles`, un rôle, ou suit une pièce que la personne lit. Une table ajoutée ici porte sa raison.",
+  "raisons": {
+    "Qui est la société, qui la compose, qui tient sa comptabilité": [
+      "identity.activites_du_dossier",
+      "identity.droits_regles",
+      "identity.engagements",
+      "identity.entities",
+      "identity.fiches_fiscales",
+      "identity.invitations",
+      "identity.mandats_clos",
+      "identity.memberships",
+      "identity.organizations"
+    ],
+    "Les échéances de la société : des dates, sans montant": ["schedule.echeances"],
+    "Le nom du fournisseur ou du client, que la lecture d'une pièce doit reconnaître": [
+      "tiers.auxiliaires"
+    ],
+    "La personne ne lit que ses propres lignes": [
+      "agents.conversations",
+      "agents.reponse_controles",
+      "agents.reponse_verdicts",
+      "audit.event_log",
+      "notif.envois"
+    ],
+    "L'offre et ce qu'elle ouvre, que les écrans de chacun lisent": [
+      "facturation.abonnes",
+      "facturation.acces",
+      "facturation.lectures",
+      "facturation.licence_organisations",
+      "facturation.places_offertes",
+      "facturation.societes_offertes"
+    ],
+    "Les règles que le moteur applique à la pièce de chacun": [
+      "parametrage.accounts",
+      "parametrage.cours_de_change",
+      "parametrage.fabrique_seuils",
+      "parametrage.formats_d_import",
+      "parametrage.reglages_comptables",
+      "parametrage.regles_de_change",
+      "parametrage.role_bindings",
+      "parametrage.tva_affectations"
+    ],
+    "La mesure technique du service, sans donnée comptable": [
+      "agents.agent_runs",
+      "agents.budgets",
+      "audit.journal_client",
+      "audit.journal_client_reglements",
+      "fabrique.derives",
+      "fabrique.evaluation_exemples",
+      "fabrique.evaluations",
+      "fabrique.executions",
+      "fabrique.exemples",
+      "fabrique.promotions",
+      "fabrique.recette_version_exemples",
+      "fabrique.recette_versions",
+      "fabrique.recettes",
+      "fabrique.travail_faits",
+      "fabrique.travaux"
+    ],
+    "Le travail d'une comptabilité, où chaque rôle voit toute l'organisation": [
+      "collab.assignments",
+      "collab.classements_papier",
+      "collab.correspondances",
+      "collab.elements_des_referentiels",
+      "collab.exports",
+      "collab.exports_pieces",
+      "collab.imports_de_lots",
+      "collab.logiciels_choisis",
+      "collab.lots_d_ecritures",
+      "collab.obligations_cabinet",
+      "collab.obligations_propres",
+      "collab.pv_reunions",
+      "collab.referentiels_importes",
+      "collab.reglages_cabinet",
+      "collab.reports_echeance_cabinet",
+      "collab.sorties",
+      "facturation.releve_lignes",
+      "facturation.releves_cabinet",
+      "identity.api_keys"
+    ],
+    "Ce qui suit une note d'honoraires se lit avec elle, et elle suit le dossier confié": [
+      "collab.certificats_honoraires",
+      "collab.encaissements_honoraires",
+      "collab.factures_honoraires_lignes",
+      "collab.remboursements_honoraires",
+      "collab.retenues_honoraires"
+    ]
+  }
+}
