@@ -29,7 +29,7 @@ import { before, describe, it } from "node:test";
 import type { ReponseDeMalica } from "@malica/socle/ports/malica";
 
 import { askMalica, systemPrompt } from "./ask.ts";
-import { aujourdhuiATunis } from "./corpus.ts";
+import { jourDeLaPlateforme } from "../../horloge.ts";
 import {
   apiEnMemoire,
   simulerLesFournisseurs,
@@ -365,7 +365,7 @@ describe("LE DROIT", () => {
       string,
       unknown
     >;
-    assert.equal(recherche["jour"], aujourdhuiATunis());
+    assert.equal(recherche["jour"], jourDeLaPlateforme());
     assert.equal(recherche["nb"], 8);
     assert.equal(recherche["jurisdiction"], "TN");
   });

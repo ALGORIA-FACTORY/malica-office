@@ -14,6 +14,7 @@ import { cadreDeCourriel } from "./cadre.ts";
 import { echapper } from "./charte.ts";
 import { libelle, remplir, type Libelles } from "./libelles.ts";
 import { consigner } from "../observabilite/journal.ts";
+import { fuseauDeLaPlateforme } from "../horloge.ts";
 
 /** Ce que la base sait de la société invitée et de qui invite (`notif.carte_d_invitation`). */
 export interface CarteDInvitation {
@@ -51,7 +52,7 @@ function dateLisible(d: Date, avecAnnee: boolean): string {
     day: "numeric",
     month: "long",
     ...(avecAnnee ? { year: "numeric" } : {}),
-    timeZone: "Africa/Tunis",
+    timeZone: fuseauDeLaPlateforme(),
   }).format(d);
 }
 

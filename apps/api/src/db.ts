@@ -23,6 +23,7 @@ import type { PoolClient } from "pg";
 
 import { faireLesPreparatifs } from "./avant-la-premiere-transaction.ts";
 import { ATTENTE_MAX_EN_TRANSACTION_MS } from "./delais.ts";
+import { retenirLeFuseau } from "./horloge.ts";
 
 /*
  * ============================================ UNE DATE EST UNE DATE
@@ -175,6 +176,20 @@ export async function sousLeRelecteurDeNuit<T>(
 const COMPTE_DU_RELECTEUR = "relecteur_de_nuit";
 
 /**
+ * Ouvre une transaction à l'heure de la plateforme, avant tout changement de rôle.
+ *
+ * Le serveur vit en temps universel : sans ce geste, `current_date` y était encore la veille entre
+ * minuit et une heure à Tunis. Les deux instructions partent ensemble, en un seul aller-retour.
+ */
+async function ouvrirLaTransaction(client: Requete): Promise<void> {
+  // `pg` rend un résultat par instruction ; son type n'en décrit qu'un.
+  const [, lecture] = (await client.query(
+    "begin; select plateforme.prendre_l_heure_de_la_plateforme() as fuseau",
+  )) as unknown as [unknown, pg.QueryResult<{ fuseau: string }>];
+  retenirLeFuseau(lecture.rows[0]!.fuseau);
+}
+
+/**
  * Ouvre la transaction, endosse `authenticated` et pose les claims.
  *
  * Les claims peuvent se LIRE en base avant d'endosser le rôle : c'est le cas
@@ -190,7 +205,7 @@ async function sousClaims<T>(
   faireLesPreparatifs();
   const client = await pool.connect();
   try {
-    await client.query("begin");
+    await ouvrirLaTransaction(client);
     const claims =
       typeof claimsOuLecture === "function" ? await claimsOuLecture(client) : claimsOuLecture;
     await client.query("set local role authenticated");
@@ -221,7 +236,7 @@ export async function horsRlsAuthentificationSeule<T>(
 ): Promise<T> {
   const client = await pool.connect();
   try {
-    await client.query("begin");
+    await ouvrirLaTransaction(client);
     const resultat = await travail(client);
     await client.query("commit");
     return resultat;

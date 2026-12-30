@@ -12,6 +12,7 @@
 import { auNomDeLaSociete } from "@malica/socle/titulaire-de-la-piece";
 
 import type { Requete } from "../db.ts";
+import { jourDeLaPlateforme } from "../horloge.ts";
 import { motsDesFormesJuridiques } from "./formes-juridiques.ts";
 import { lireLesReglesDeLecture } from "../malica/lecture/regles-de-lecture.ts";
 
@@ -80,7 +81,7 @@ export async function auNomDeLaSocieteParPiece(
         regles.set(jurisdiction, null);
         continue;
       }
-      const jour = new Date().toISOString().slice(0, 10);
+      const jour = jourDeLaPlateforme();
       const [{ matricule }, formes] = await Promise.all([
         lireLesReglesDeLecture(db, packId, jour),
         motsDesFormesJuridiques(db, packId),

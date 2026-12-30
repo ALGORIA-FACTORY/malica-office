@@ -37,6 +37,7 @@ import { z } from "zod";
 
 import type { Requete } from "../db.ts";
 import { apprendreDeLAccord } from "../fabrique/apprendre-de-l-accord.ts";
+import { jourDeLaPlateforme } from "../horloge.ts";
 import { consigner, issueDeLErreur } from "../observabilite/journal.ts";
 import {
   analyserPiece,
@@ -2009,7 +2010,7 @@ export const office = {
                       extract: r["payload"],
                       // Estimation sans comptabilité : jamais transmise, le jour de sa facture.
                       transmiseLe: r["transmise_le"]
-                        ? (r["transmise_le"] as Date).toISOString().slice(0, 10)
+                        ? jourDeLaPlateforme(r["transmise_le"] as Date)
                         : jour,
                       imputeeLe: jour,
                     },

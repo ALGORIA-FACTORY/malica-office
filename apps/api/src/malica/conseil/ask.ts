@@ -18,6 +18,7 @@
  */
 
 import { refusMetier } from "../../depots/refus-metier.ts";
+import { jourDeLaPlateforme } from "../../horloge.ts";
 import type { AppelApi } from "../appel-local.ts";
 import { clientsDuFil } from "../assistant/clients-du-fil.ts";
 import { avantUnAppel, passeRemisAuModele } from "../avant-un-appel.ts";
@@ -362,7 +363,7 @@ async function controlerLaReponse(
     reponse: input.reponse,
     fragments: input.fragments,
     chiffresAutorises: input.chiffresAutorises,
-    aujourdhui: new Date().toISOString().slice(0, 10),
+    aujourdhui: jourDeLaPlateforme(),
     editionsPlusRecentes: editions,
   });
 }
