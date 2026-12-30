@@ -17,7 +17,7 @@ import { computeAmortissement, sortieDuPlan } from "../engines/immo/amortissemen
 import { computePivot } from "../engines/p4/balance.ts";
 import { computeStock } from "../engines/stock/valorisation.ts";
 import { extraitSigne, tvaDesExtraits } from "../engines/tva/des-extraits.ts";
-import { repartir } from "../domain/decimal.ts";
+import { Decimal, repartir } from "../domain/decimal.ts";
 import { sommeDecimale } from "../somme-decimale.ts";
 import {
   DECLARATION_ESSAI,
@@ -326,13 +326,13 @@ describe("la valeur du stock", () => {
       return { jour, entree, quantite, cout: m.cout };
     });
   };
-  const valoriser = (methode: "cump" | "fifo", liste: ReturnType<typeof possibles>) =>
+  const valoriser = (methode: "cump" | "fifo", liste: ReturnType<typeof possibles>, virgule = 0) =>
     computeStock(
-      { currency: TND.code, decimals: TND.decimals, quantiteDecimals: 0, methode },
+      { currency: TND.code, decimals: TND.decimals, quantiteDecimals: virgule, methode },
       liste.map((m) => ({
         at: m.jour,
         sens: m.entree ? ("entree" as const) : ("sortie" as const),
-        quantite: m.quantite.toString(),
+        quantite: new Decimal(m.quantite.toString()).div(10 ** virgule).toFixed(virgule),
         cout_unitaire: m.entree ? ecrire(m.cout) : null,
         reference: null,
       })),
@@ -361,16 +361,31 @@ describe("la valeur du stock", () => {
     );
   });
 
-  it("dans les deux méthodes, entrées moins sorties font le stock, à un millime près", () => {
+  it("dans les deux méthodes, entrées moins sorties font le stock, ligne à ligne, au millime", () => {
     fc.assert(
-      fc.property(mouvements, fc.constantFrom("cump" as const, "fifo" as const), (bruts, m) => {
-        const liste = possibles(bruts);
-        const entrees = liste.reduce((t, x) => t + (x.entree ? x.quantite * x.cout : 0n), 0n);
-        const { valeur, sorties_valorisees } = valoriser(m, liste).totals;
-        const ecart = entrees - lire(sorties_valorisees) - lire(valeur);
-        expect(ecart >= -1n && ecart <= 1n).toBe(true);
-        expect(lire(valeur) >= 0n).toBe(true);
-      }),
+      fc.property(
+        mouvements,
+        fc.constantFrom("cump" as const, "fifo" as const),
+        // Des quantités entières, puis au dixième, au centième, au millième.
+        fc.integer({ min: 0, max: 3 }),
+        (bruts, methode, virgule) => {
+          const liste = possibles(bruts);
+          const { lignes, totals } = valoriser(methode, liste, virgule);
+          let valeur = 0n;
+          for (const [i, l] of lignes.entries()) {
+            const mouvement = lire(l.valeur_mouvement);
+            valeur += mouvement;
+            expect(lire(l.valeur_apres)).toBe(valeur);
+            expect(valeur >= 0n).toBe(true);
+            expect(liste[i]!.entree ? mouvement >= 0n : mouvement <= 0n).toBe(true);
+          }
+          const entrees = lignes
+            .filter((l) => l.sens === "entree")
+            .reduce((t, l) => t + lire(l.valeur_mouvement), 0n);
+          expect(entrees - lire(totals.sorties_valorisees)).toBe(lire(totals.valeur));
+          if (/^0(\.0+)?$/.test(totals.quantite)) expect(lire(totals.valeur)).toBe(0n);
+        },
+      ),
       REGLAGE,
     );
   });
