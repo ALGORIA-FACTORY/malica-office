@@ -611,6 +611,7 @@ export async function askMalica(
         doute: lu.doute,
         canal: "conversation",
         theme: lu.theme,
+        domaine: lu.domaine,
         langue: input.locale,
         statut: "en_attente",
       },
@@ -648,6 +649,7 @@ export async function askMalica(
       tokensIn: result.tokensIn,
       tokensOut: result.tokensOut,
       latencyMs: result.latencyMs,
+      domaine: lu.domaine,
       clients: clientsDuFil(remis),
     },
   ]);

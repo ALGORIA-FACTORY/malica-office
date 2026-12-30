@@ -472,12 +472,20 @@ describe("LE DOUTE", () => {
   it("règle 23 — contradiction ou silence : on expose et on dit qui tranche (a+b : le doute est gardé, une portée incertaine part au cabinet)", async () => {
     partDansChaqueLangue("23");
     const { r, memoire } = await poser(
-      { fragments: [unFragment()], cabinet: { appelantMembre: true, cabinetId: "cabinet-simule" } },
+      {
+        fragments: [unFragment()],
+        cabinet: {
+          appelantMembre: true,
+          cabinetId: "cabinet-simule",
+          domainesPartages: ["fiscal"],
+        },
+      },
       {
         reponse: {
           reponse: "Deux textes se contredisent ; votre comptable tranchera.",
           conseil: true,
           portee: "incertaine",
+          domaine: "fiscal",
           theme: "Exonération à l'export",
           certitude: 0.4,
           sources: [{ corpus: "CTVA", numero: "7" }],

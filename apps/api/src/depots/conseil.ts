@@ -63,6 +63,8 @@ export interface ContexteConseil {
   seuil: number | null;
   /** L'appelant est-il membre du dossier — donc le client, pas le cabinet ? */
   appelantMembre: boolean;
+  /** Les domaines que la comptabilité peut recevoir ; tout autre reste à la personne. */
+  domainesPartages: string[];
 }
 
 export interface StatistiquesConseil {
@@ -250,6 +252,7 @@ export const conseil = {
       cabinetNom: (r["cabinetNom"] as string | null) ?? null,
       seuil: r["seuil"] == null ? null : Number(r["seuil"]),
       appelantMembre: Boolean(r["appelantMembre"]),
+      domainesPartages: (r["domainesPartages"] as string[] | null) ?? [],
     };
   },
 
@@ -283,12 +286,14 @@ export const conseil = {
       doute: string | null;
       canal: string;
       theme: string | null;
+      /** De quoi parle la réponse. Pour un avis demandé, la base lit celui du fil. */
+      domaine?: string | null;
       langue: string;
       statut: "en_attente" | "repondue";
     },
   ): Promise<{ id: string; cabinetId: string; deja: boolean }> {
     const { rows } = await db.query<{ r: { id: string; cabinetId: string; deja?: boolean } }>(
-      `select public.arbitrage_creer($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11) as r`,
+      `select public.arbitrage_creer($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12) as r`,
       [
         input.tenantId,
         input.conversationId,
@@ -301,6 +306,7 @@ export const conseil = {
         input.theme,
         input.langue,
         input.statut,
+        input.domaine ?? null,
       ],
     );
     const r = rows[0]?.r;

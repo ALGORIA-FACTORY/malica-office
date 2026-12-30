@@ -54,6 +54,8 @@ export interface MessageDuFil {
   clients?: string[];
   /** Les blocs que la réponse montrait ; nul s'il n'y en avait aucun. */
   blocs: BlocDeReponse[] | null;
+  /** La réponse est d'un domaine que la comptabilité peut recevoir. */
+  partageable: boolean;
 }
 
 /**
@@ -106,12 +108,14 @@ export const conversations = {
   /** Le fil complet, dans l'ordre où il a été dit. */
   async ouvrir(db: Requete, conversationId: string): Promise<MessageDuFil[]> {
     const { rows } = await db.query<Record<string, unknown>>(
-      `select id, role, contenu, created_at, sources, propositions, blocs
-         from agents.conversation_messages
-        where conversation_id = $1
+      `select m.id, m.role, m.contenu, m.created_at, m.sources, m.propositions, m.blocs,
+              coalesce(d.partage_comptabilite, false) as partageable
+         from agents.conversation_messages m
+         left join plateforme.domaines_du_conseil d on d.code = m.domaine
+        where m.conversation_id = $1
         -- A question and its answer share one transaction, hence one created_at: at
         -- equal instants the question comes first (un-fil-se-relit-dans-l-ordre.test.ts).
-        order by created_at, (role <> 'user'), id`,
+        order by m.created_at, (m.role <> 'user'), m.id`,
       [conversationId],
     );
     const fil = rows.map((r): MessageDuFil => ({
@@ -134,6 +138,7 @@ export const conversations = {
         ? (r["propositions"] as MessageDuFil["propositions"])
         : null,
       blocs: Array.isArray(r["blocs"]) ? (r["blocs"] as MessageDuFil["blocs"]) : null,
+      partageable: r["partageable"] === true,
     }));
     // Une réponse tirée du dossier d'un client ne survit pas au droit de le lire (R6 : c'est la
     // base qui dit lesquels restent ouverts à cette personne).
@@ -197,6 +202,8 @@ export const conversations = {
       blocs?: unknown[] | null;
       /** Les clients d'une comptabilité dont la réponse tient quelque chose. */
       clients?: string[] | null;
+      /** De quoi parle la réponse ; sans lui, elle ne se partage pas avec la comptabilité. */
+      domaine?: string | null;
     },
   ): Promise<void> {
     const sources: unknown[] = [
@@ -204,7 +211,7 @@ export const conversations = {
       ...(input.clients?.length ? [{ marque: MARQUE_DES_CLIENTS, clients: input.clients }] : []),
     ];
     await db.query(
-      `select public.conversation_repondre($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11::jsonb)`,
+      `select public.conversation_repondre($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11::jsonb, $12)`,
       [
         input.conversationId,
         input.question,
@@ -217,6 +224,7 @@ export const conversations = {
         sources.length > 0 ? JSON.stringify(sources) : null,
         input.propositions?.length ? JSON.stringify(input.propositions) : null,
         input.blocs?.length ? JSON.stringify(input.blocs) : null,
+        input.domaine ?? null,
       ],
     );
   },
