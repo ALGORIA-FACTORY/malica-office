@@ -33,7 +33,8 @@ import { comparable } from "./mot-comparable.ts";
 /**
  * La nature d'un mot de nombre (`ref.nombres_en_lettres.nature`) :
  *
- *   nombre          s'ajoute au groupe en cours (« trois », « vingt », « خمسمائة ») ;
+ *   nombre          s'ajoute au groupe en cours (« trois », « vingt », « خمسمائة ») ; un millier
+ *                   entier (« ألفان », deux mille) est un groupe déjà fermé ;
  *   centaine        multiplie le groupe en cours (« deux cents ») ;
  *   multiplicateur  ferme le groupe (« mille », « آلاف ») ;
  *   liaison         ne compte pas (« et ») ;
@@ -172,7 +173,9 @@ function enChiffres(texte: string, index: Index): number | "illisible" | null {
 function compter(c: Compte, nature: NatureDuMot, valeur: number): void {
   switch (nature) {
     case "nombre":
-      c.groupe += valeur;
+      // « ألفان ومائة » : deux mille ET cent ; rien ne multiplie plus un duel de mille.
+      if (valeur >= 1000) c.total += valeur;
+      else c.groupe += valeur;
       c.nombres++;
       break;
     case "centaine":

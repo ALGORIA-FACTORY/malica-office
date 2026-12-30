@@ -19,24 +19,24 @@ import {
 import { decimalesIso } from "./outils-commun.ts";
 
 /** Le plus long montant en lettres tient en moins de jetons que cela. */
-export const JETONS_D_UN_NOMBRE = 16;
+export const JETONS_D_UN_NOMBRE = 32;
 /** En dessous, un nombre sans unité est un compte ou une tournure. */
 const NOMBRE_COMPOSE_DES = 100;
 
 /** Les multiples au pluriel : seuls, ils ne disent pas combien. */
 const MULTIPLE_VAGUE = /^(?:millions|milliards|الاف|ملايين)$/u;
-/** « ألفا دينار » : le duel perd son noun devant l'unité, et vaut deux mille. */
-const DUEL_DE_MILLE = /^و?الفا$/u;
+/** « ألفا دينار », « مليونا دينار » : seul devant l'unité, ce mot est un duel, deux mille. */
+const DUEL_D_UN_MULTIPLE = /^و?(?:الف|مليون|مليار)ا$/u;
 /** Une préposition ou un article arabe collé au nombre : « بخمسة », « والخمسة ». */
 const COLLE = /^[وف]?(?:بال|ال|لل|[بلك])(?=\p{L}{2})/u;
 const DE = /^(?:de|d|of)$/u;
 /** « dix-neuf virgule cinq » : le nombre a commencé avant. */
-const VIRGULE = /^(?:virgule|فاصلة)$/u;
+const VIRGULE = /^(?:virgule|point|فاصلة)$/u;
 const ZERO = /^(?:zero|صفر)$/u;
 const SIGNE_DE_DEVISE = /^[€$£]/u;
 const POUR_CENT = /^(?:[%٪]|pour-?cents?$|percent$|بالماية$|بالمية$)/u;
 const POUR_CENT_EN_DEUX: ReadonlyArray<readonly [RegExp, RegExp]> = [
-  [/^pour$/u, /^cent$/u],
+  [/^(?:pour|per)$/u, /^cent$/u],
   [/^في$/u, /^(?:الماية|المية)$/u],
 ];
 const DEVISES: ReadonlySet<string> = new Set([...Intl.supportedValuesOf("currency"), "DT"]);
@@ -115,14 +115,19 @@ function lireAu(suite: readonly Jeton[], lexique: LexiqueDesLettres): Lu | null 
     if (dernier === 1 && MULTIPLE_VAGUE.test(tete)) return null;
     const taux = pourCentA(suite, dernier);
     if (taux > 0) return { ecriture: `${ecrit(nombre.valeur)} %`, jetons: dernier + taux };
-    const ici = DE.test(suite[dernier]?.mot ?? "") ? dernier + 1 : dernier;
+    // « millions de dinars », « thousand Tunisian dinars » : l'unité suit à un mot près.
+    const entre = suite[dernier]?.mot ?? "";
+    const qualifie = lexique.unites.some(
+      (u) => u.unite === "qualificatif" && comparable(u.mot) === entre,
+    );
+    const ici = DE.test(entre) || qualifie ? dernier + 1 : dernier;
     const unite = suite[ici];
     const connue = lexique.unites.find(
       (u) => u.unite !== "qualificatif" && comparable(u.mot) === unite?.mot,
     );
     const lettres = unite?.texte.replace(/[^\p{L}]/gu, "") ?? "";
     if (unite && (connue || DEVISES.has(lettres) || SIGNE_DE_DEVISE.test(unite.mot))) {
-      if (dernier === 1 && DUEL_DE_MILLE.test(tete))
+      if (dernier === 1 && DUEL_D_UN_MULTIPLE.test(tete))
         return { ecriture: ecrit(2 * nombre.valeur), jetons: dernier };
       // « deux millions de dinars » : le lecteur de montants ne connaît pas la préposition.
       const montant = lireLeMontantEnLettres(

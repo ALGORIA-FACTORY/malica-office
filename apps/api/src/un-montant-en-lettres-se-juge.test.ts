@@ -3,6 +3,8 @@ import { after, before, describe, it } from "node:test";
 
 import pg from "pg";
 
+import { ecrireLeMontantEnLettres } from "@malica/socle/montant-ecrit-en-lettres";
+
 import {
   lireConfigurationAssistant,
   type ConfigurationDeLAssistant,
@@ -27,6 +29,11 @@ const FAUX = [
   "تدفع بخمسة آلاف دينار.",
   "المبلغ ألف دينار.",
   "النسبة خمسة وعشرون في المائة.",
+  "المبلغ ألفان ومائة دينار.",
+  "You owe five thousand dinars.",
+  "You owe fifty Tunisian dinars.",
+  "The rate is twenty-five percent.",
+  "The rate is nineteen point five per cent.",
 ];
 
 const JUSTES = [
@@ -40,6 +47,10 @@ const JUSTES = [
   "المبلغ ألفا دينار.",
   "تدفع بخمسة عشر ألف دينار.",
   "النسبة تسعة عشر بالمائة.",
+  "المبلغ أربعة آلاف ومائتا دينار.",
+  "You owe four thousand two hundred Tunisian dinars.",
+  "Two thousand three hundred and forty-five dinars and three hundred millimes.",
+  "The rate is nineteen percent.",
 ];
 
 /** Un mot de nombre n'y affirme aucun montant. */
@@ -49,6 +60,8 @@ const SANS_MONTANT = [
   "Le délai court sur un logement neuf, et un dinar reste un dinar.",
   "Mille mercis pour votre facture.",
   "بضعة آلاف دينار من الفواتير.",
+  "One client owes you an invoice, two documents are missing and ten days remain.",
+  "Companies pay thousands of dinars in tax.",
 ];
 
 describe("un montant écrit en lettres se juge comme en chiffres", { skip: !ADRESSE }, () => {
@@ -80,6 +93,35 @@ describe("un montant écrit en lettres se juge comme en chiffres", { skip: !ADRE
   it("une phrase sans montant ne change pas", () => {
     for (const phrase of SANS_MONTANT)
       assert.equal(enChiffres(phrase, configuration.lettres), phrase);
+  });
+
+  it("tout montant que le produit sait écrire se relit au même montant, dans les trois langues", () => {
+    const latin = {
+      majeure: { singulier: "dinar", pluriel: "dinars" },
+      mineure: { singulier: "millime", pluriel: "millimes" },
+    };
+    const arabe = {
+      majeure: { singulier: "دينار", pluriel: "دنانير", duel: "ديناران", accusatif: "دينارا" },
+      mineure: { singulier: "مليم", pluriel: "مليمات", duel: "مليمان", accusatif: "مليما" },
+    };
+    const montants = [3, 11, 21, 71, 80, 99, 100, 101, 200, 999];
+    for (const multiple of [1e3, 1e6, 1e9])
+      for (const n of [2, 3, 11, 71, 100, 200])
+        for (const reste of [0, 100, 1_100, 2_345]) montants.push(n * multiple + reste);
+    for (const [langue, noms] of [
+      ["fr", latin],
+      ["en", latin],
+      ["ar", arabe],
+    ] as const)
+      for (const montant of montants)
+        for (const millimes of ["", ".345"]) {
+          const ecrit = ecrireLeMontantEnLettres(`${montant}${millimes}`, 3, langue, noms);
+          assert.equal(
+            Number.parseFloat(enChiffres(ecrit, configuration.lettres)),
+            Number(`${montant}${millimes}`),
+            ecrit,
+          );
+        }
   });
 
   it("la question et la loi en lettres fondent une réponse en chiffres, et l'inverse", () => {
