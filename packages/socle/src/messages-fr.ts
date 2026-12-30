@@ -2379,6 +2379,9 @@ export const fr = {
   "cab.audit.service.relecteur_de_nuit": "par le relecteur de nuit",
   "cab.audit.service.autre": "par un service",
   "invitation.kicker": "Invitation",
+  "invitation.langue": "Langue de l'invitation",
+  "invitation.langue.fr_ar": "Français et arabe",
+  "invitation.langue.en": "Anglais",
   "invitation.titre": "Votre espace est prêt.",
   "invitation.titreLienMort": "Ce lien n'ouvre rien.",
   "invitation.anonyme":

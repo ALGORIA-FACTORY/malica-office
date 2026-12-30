@@ -29,6 +29,7 @@ import { ChampDuMatricule } from "@/components/malica/champ-du-matricule";
 import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
 import { useCabinet } from "@/components/malica/cabinet-context";
 import { estComptabiliteInterne } from "@/lib/comptabilite-interne";
+import { LANGUE_PROPOSEE, LangueDeLInvitation } from "@/components/malica/langue-de-l-invitation";
 import { MandatDuClient } from "@/components/malica/honoraires-de-la-comptabilite";
 import { LettreAuConfrere } from "@/components/malica/lettre-au-confrere";
 import { JourEtMois } from "@/components/malica/jour-et-mois";
@@ -233,6 +234,7 @@ export function NouveauClient({
   const adresseDuCompte = useAdresseDuCompte({ attendre: true }).data;
   const [email, setEmail] = useState("");
   const [adresse, setAdresse] = useState("");
+  const [langue, setLangue] = useState(LANGUE_PROPOSEE);
   const [erreur, setErreur] = useState<string | null>(null);
   const [existant, setExistant] = useState(false);
   // Le matricule s'examine en base dès la frappe (3.8) : une société déjà dans Malica se
@@ -257,7 +259,7 @@ export function NouveauClient({
       });
       let courriel: string | null = null;
       if (email.trim()) {
-        const inv = await office().identity.inviterContact(d.id, email.trim());
+        const inv = await office().identity.inviterContact(d.id, email.trim(), langue);
         courriel = inv.courriel;
         liensRecents.set(d.id, lienDe(inv));
       }
@@ -396,6 +398,13 @@ export function NouveauClient({
                 />
                 <span className={AIDE}>{t("cab.cli.champ.email.aide")}</span>
               </label>
+              {email.trim() ? (
+                <LangueDeLInvitation
+                  langue={langue}
+                  onChange={setLangue}
+                  classes={{ champ: "block", titre: ETIQUETTE, liste: CHAMP }}
+                />
+              ) : null}
               <label className="block">
                 <span className={ETIQUETTE}>{t("cab.cli.champ.adresse")}</span>
                 <input
@@ -909,15 +918,19 @@ function OngletAcces({
   const qc = useQueryClient();
   const adresseDuCompte = useAdresseDuCompte({ attendre: true }).data;
   const [email, setEmail] = useState(etat?.invitationEmail ?? "");
+  const [langue, setLangue] = useState(LANGUE_PROPOSEE);
   const [place, setPlace] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
   const [lien, setLien] = useState<string | null>(liensRecents.get(client.tenantId) ?? null);
   const paye = etat?.accesStatut === "actif";
+  const renvoi = email.trim().toLowerCase() === etat?.invitationEmail?.toLowerCase();
 
   const rafraichir = () => qc.invalidateQueries({ queryKey: ["cab-etat-clients", org.id] });
 
   const inviter = useMutation({
-    mutationFn: () => office().identity.inviterContact(client.tenantId, email.trim()),
+    // Un renvoi à la même adresse ne redemande pas la langue : la base reprend la sienne.
+    mutationFn: () =>
+      office().identity.inviterContact(client.tenantId, email.trim(), renvoi ? undefined : langue),
     onSuccess: async (r) => {
       setErreur(null);
       const l = lienDe(r);
@@ -994,6 +1007,13 @@ function OngletAcces({
                   placeholder={t("cab.cli.champ.email")}
                   className={cn(CHAMP, "mt-0 min-w-[220px] flex-1")}
                 />
+                {renvoi ? null : (
+                  <LangueDeLInvitation
+                    langue={langue}
+                    onChange={setLangue}
+                    classes={{ titre: "sr-only", liste: cn(CHAMP, "mt-0") }}
+                  />
+                )}
                 <button
                   type="submit"
                   disabled={inviter.isPending || adresseDuCompte?.attendue}

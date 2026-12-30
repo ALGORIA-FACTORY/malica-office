@@ -3,15 +3,15 @@
 import { defineConfig } from "vitest/config";
 import path from "node:path";
 
-import { dictionnairesParEspace } from "./dictionnaires-par-espace";
+import { dictionnairesParEspace } from "./dictionnaires-par-espace.ts";
 
 export default defineConfig({
   // Les dictionnaires en paquets, comme dans l'application (`vite.config.ts`).
   plugins: [
-    dictionnairesParEspace(path.resolve(__dirname, "..", "..", "packages", "socle", "src")),
+    dictionnairesParEspace(path.resolve(import.meta.dirname, "..", "..", "packages", "socle", "src")),
   ],
   resolve: {
-    alias: { "@": path.resolve(__dirname, "src") },
+    alias: { "@": path.resolve(import.meta.dirname, "src") },
   },
   // Les épreuves tournent comme le web et la PWA : le commerce y est ouvert
   // (`__COMMERCE__`, posé par `vite.config.ts` selon la cible).

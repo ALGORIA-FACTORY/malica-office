@@ -7,7 +7,7 @@
  *   npm run test --workspace @malica/api -- src/l-invitation-porte-sa-langue.test.ts
  */
 import assert from "node:assert/strict";
-import { after, before, describe, it } from "node:test";
+import { after, afterEach, before, beforeEach, describe, it, mock } from "node:test";
 
 import pg from "pg";
 
@@ -16,6 +16,7 @@ import { compteDEssai } from "./compte-d-essai.ts";
 import { fermerLePool, sousIdentiteDuServeur } from "./db.ts";
 import { matriculeDEssai } from "./matricule-d-essai.ts";
 import { organisationDEssai } from "./organisation-d-essai.ts";
+import { executerRpc } from "./rpc.ts";
 
 const BASE_CONFIGUREE = Boolean(
   process.env["DATABASE_URL"] && process.env["DATABASE_URL_ADMIN"] && process.env["JWT_SECRET"],
@@ -69,6 +70,54 @@ describe("la langue d'une invitation", { skip: !BASE_CONFIGUREE }, () => {
     } finally {
       await admin.end();
       await fermerLePool();
+    }
+  });
+
+  describe("le courriel qui part", () => {
+    /** Ce que le prestataire aurait reçu : aucun courriel ne part d'une épreuve. */
+    let recus: Array<{ subject: string; htmlContent: string; textContent: string }> = [];
+    const reglages = {
+      BREVO_API_KEY: "cle-d-essai",
+      MALICA_COURRIEL_EXPEDITEUR: "essai@essai.local",
+      MALICA_URL_PUBLIQUE: "https://app.essai.local",
+    };
+    const avant = new Map(Object.keys(reglages).map((k) => [k, process.env[k]]));
+    beforeEach(() => {
+      recus = [];
+      Object.assign(process.env, reglages);
+      mock.method(globalThis, "fetch", async (_u: unknown, init?: RequestInit) => {
+        recus.push(JSON.parse(String(init?.body)));
+        return new Response("{}", { status: 201 });
+      });
+    });
+    afterEach(() => {
+      mock.restoreAll();
+      for (const [k, v] of avant)
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+    });
+
+    for (const [methode, qui, ou] of [
+      ["inviterMaComptabilite", () => dirigeant, () => pme],
+      ["inviterContact", () => expert, () => dossier],
+    ] as const) {
+      it(`${methode} : bilingue sans choix, en anglais au choix, et le renvoi reprend l'anglais`, async () => {
+        const email = `${marque}-courriel-${methode}@essai.local`;
+        const inviter = async (...langue: string[]) => {
+          const r = (await sousIdentiteDuServeur(qui().id, (db) =>
+            executerRpc(db, { depot: "identite", methode, args: [ou(), email, ...langue] }),
+          )) as { courriel: string };
+          assert.equal(r.courriel, "envoye");
+          return recus.at(-1)!;
+        };
+        const bilingue = await inviter();
+        assert.match(bilingue.htmlContent, /<td lang="fr" dir="ltr">[^]*<td lang="ar" dir="rtl">/);
+        for (const anglais of [await inviter("en"), await inviter()]) {
+          assert.match(anglais.htmlContent, /<html lang="en" dir="ltr">/);
+          assert.doesNotMatch(anglais.htmlContent, /dir="rtl"/);
+        }
+        assert.equal(recus.length, 3);
+      });
     }
   });
 

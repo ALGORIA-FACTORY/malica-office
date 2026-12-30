@@ -7,15 +7,60 @@
  * elle-même ; bloquée, son nom la remplace. La version texte dit la même
  * chose, pour les messageries qui n'affichent pas le HTML et pour les filtres
  * qui s'en méfient. Tout ce que le cabinet a saisi est échappé.
+ *
+ * L'invitation est bilingue par défaut (`fr_ar`) : qui invite ne connaît pas
+ * toujours la langue du destinataire, et une invitation incomprise est perdue.
+ * Un seul courriel porte le français puis l'arabe, chacun avec son bouton vers
+ * le même lien ; l'anglais se choisit à l'envoi.
  */
 
-import type { StatutCourriel } from "@malica/socle/ports/repositories";
+import type { Locale } from "@malica/socle/messages";
+import type { LangueDInvitation, StatutCourriel } from "@malica/socle/ports/repositories";
 
 import { envoyerParBrevo, type ConfigurationCourriel } from "./brevo.ts";
-import { cadreDeCourriel } from "./cadre.ts";
+import { cadreDeCourriel, type BlocDeLangue } from "./cadre.ts";
 import { echapper } from "./charte.ts";
-import { libelle, remplir, type Libelles } from "./libelles.ts";
+import { libelle, libellesDuCourriel, remplir, type Libelles } from "./libelles.ts";
+import type { Requete } from "../db.ts";
 import { consigner } from "../observabilite/journal.ts";
+
+/** Les langues d'un courriel d'invitation, dans l'ordre où elles se lisent. */
+const LANGUES: Readonly<Record<LangueDInvitation, readonly [Locale, ...Locale[]]>> = {
+  fr_ar: ["fr", "ar"],
+  en: ["en"],
+};
+
+/** Comment une date se dit dans chaque langue. */
+const FORMAT_DE_DATE: Readonly<Record<Locale, string>> = { fr: "fr", ar: "ar-TN", en: "en-GB" };
+
+/**
+ * Au-delà, l'objet ne garde que la première langue : une boîte de réception
+ * le couperait au milieu de la seconde. Choix d'ergonomie, pas une norme.
+ */
+const OBJET_BILINGUE_AU_PLUS = 120;
+
+/** Les textes d'une invitation : une entrée par langue du courriel, dans l'ordre. */
+export type TextesDInvitation = readonly [VersionDInvitation, ...VersionDInvitation[]];
+interface VersionDInvitation {
+  locale: Locale;
+  /** Les textes de cette langue (`notif.libelles_courriel`). */
+  libelles: Libelles;
+}
+
+/** Lit les textes de chaque langue de l'invitation. */
+export async function textesDeLInvitation(
+  db: Requete,
+  langue: LangueDInvitation,
+): Promise<TextesDInvitation> {
+  const lire = async (locale: Locale) => ({
+    locale,
+    libelles: await libellesDuCourriel(db, locale),
+  });
+  const [premiere, ...suite] = LANGUES[langue];
+  const textes: [VersionDInvitation, ...VersionDInvitation[]] = [await lire(premiere)];
+  for (const locale of suite) textes.push(await lire(locale));
+  return textes;
+}
 
 /** Ce que la base sait de la société invitée et de qui invite (`notif.carte_d_invitation`). */
 export interface CarteDInvitation {
@@ -32,12 +77,12 @@ export interface CarteDInvitation {
 export type DestinataireDInvitation = "dirigeant" | "comptabilite" | "membre";
 
 export interface InvitationCourriel {
-  cabinet: string;
+  /** La comptabilité qui invite ; `null` si son nom n'est pas connu. */
+  cabinet: string | null;
   pme: string;
   lien: string;
   expireLe: Date;
-  /** Les textes du courriel (`notif.libelles_courriel`), en français : la langue de l'invité n'est pas connue. */
-  libelles: Libelles;
+  textes: TextesDInvitation;
   carte?: CarteDInvitation | null;
   /**
    * À qui l'invitation s'adresse : le dirigeant que sa comptabilité invite
@@ -48,11 +93,8 @@ export interface InvitationCourriel {
   pour?: DestinataireDInvitation;
 }
 
-/** La langue des invitations : celle de l'invité n'est pas encore connue. */
-export const LANGUE_DES_INVITATIONS = "fr";
-
-function dateLisible(d: Date, avecAnnee: boolean): string {
-  return new Intl.DateTimeFormat(LANGUE_DES_INVITATIONS, {
+function dateLisible(d: Date, locale: Locale, avecAnnee: boolean): string {
+  return new Intl.DateTimeFormat(FORMAT_DE_DATE[locale], {
     day: "numeric",
     month: "long",
     ...(avecAnnee ? { year: "numeric" } : {}),
@@ -62,24 +104,22 @@ function dateLisible(d: Date, avecAnnee: boolean): string {
 
 const gras = (v: string) => `<strong style="font-weight:600;">${echapper(v)}</strong>`;
 
-export function courrielInvitation(i: InvitationCourriel): {
-  sujet: string;
-  html: string;
-  texte: string;
-} {
-  if (!/^https?:\/\//i.test(i.lien)) throw new Error("lien d'invitation invalide");
-
-  const l = i.libelles;
+/** L'invitation dans une langue : son objet, son texte, son bloc dans le cadre. */
+function versionDe(
+  i: InvitationCourriel,
+  { locale, libelles: l }: VersionDInvitation,
+): { sujet: string; texte: string; bloc: BlocDeLangue } {
   const carte = i.carte ?? null;
   const pour = i.pour ?? "dirigeant";
   const pourLaComptabilite = pour === "comptabilite";
   const pourUnMembre = pour === "membre";
   const t = (cle: string) => libelle(l, `invitation.${pour}.${cle}`);
   const invitant = carte?.invitant ?? null;
+  const cabinet = i.cabinet ?? libelle(l, "invitation.cabinetInconnu");
   const jetons = {
-    cabinet: i.cabinet,
+    cabinet,
     pme: i.pme,
-    date: dateLisible(i.expireLe, true),
+    date: dateLisible(i.expireLe, locale, true),
     ...(invitant ? { invitant } : {}),
   };
   const corpsCle = pour !== "dirigeant" && !invitant ? "corpsSansInvitant" : "corps";
@@ -107,7 +147,7 @@ export function courrielInvitation(i: InvitationCourriel): {
           { libelle: libelle(l, "donnee.mandat"), valeur: libelle(l, "mandat.actifDesAccord") },
         ]
       : [
-          { libelle: libelle(l, "donnee.comptabilite"), valeur: i.cabinet },
+          { libelle: libelle(l, "donnee.comptabilite"), valeur: cabinet },
           ...(offre ? [{ libelle: libelle(l, "donnee.offre"), valeur: offre }] : []),
         ];
 
@@ -115,11 +155,11 @@ export function courrielInvitation(i: InvitationCourriel): {
   // Le lien d'un membre est celui d'un dirigeant : personnel, daté, une fois.
   const noteCle = pourLaComptabilite ? t("note") : libelle(l, "invitation.dirigeant.note");
   const note = remplir(noteCle, jetons);
-  const demandeur = pour === "dirigeant" ? i.cabinet : i.pme;
+  const demandeur = pour === "dirigeant" ? cabinet : i.pme;
   const raison = remplir(libelle(l, "invitation.raison"), { demandeur });
   const apercu = pourLaComptabilite
     ? t(societePaie ? "apercuSansFrais" : "apercu")
-    : remplir(t("apercu"), { ...jetons, date: dateLisible(i.expireLe, false) });
+    : remplir(t("apercu"), { ...jetons, date: dateLisible(i.expireLe, locale, false) });
 
   const texte = [
     libelle(l, "cadre.bonjour"),
@@ -138,14 +178,10 @@ export function courrielInvitation(i: InvitationCourriel): {
     libelle(l, "cadre.signatureTexte"),
   ].join("\n");
 
-  const html = cadreDeCourriel({
-    locale: LANGUE_DES_INVITATIONS,
+  const bloc: BlocDeLangue = {
+    locale,
     libelles: l,
-    // Le repère et le lien des réglages partent de l'adresse publique, celle du lien.
-    urlPublique: new URL(i.lien).origin,
     apercu,
-    // La pastille : la société du dirigeant ; pour la comptabilité, la sienne si elle en tient une.
-    organisation: pourLaComptabilite ? (carte?.comptabiliteInvitee ?? null) : i.pme,
     etiquette: {
       texte: libelle(l, pourLaComptabilite ? "etiquette.demandeMandat" : "etiquette.invitation"),
       // E06 en vert (l'espace est prêt), E07 en ambre (le mandat attend un accord).
@@ -160,9 +196,36 @@ export function courrielInvitation(i: InvitationCourriel): {
     action: { libelle: t("bouton"), url: i.lien },
     noteHtml: remplir(echapper(noteCle), jetons, gras),
     raison,
-  });
+  };
 
-  return { sujet: remplir(t("sujet"), jetons), html, texte };
+  return { sujet: remplir(t("sujet"), jetons), texte, bloc };
+}
+
+export function courrielInvitation(i: InvitationCourriel): {
+  sujet: string;
+  html: string;
+  texte: string;
+} {
+  if (!/^https?:\/\//i.test(i.lien)) throw new Error("lien d'invitation invalide");
+
+  const versions = i.textes.map((v) => versionDe(i, v));
+  const [premiere, ...suite] = versions as [(typeof versions)[0], ...typeof versions];
+  const objet = versions.map((v) => v.sujet).join(" · ");
+
+  return {
+    sujet: objet.length > OBJET_BILINGUE_AU_PLUS ? premiere.sujet : objet,
+    html: cadreDeCourriel(
+      {
+        ...premiere.bloc,
+        // Le repère et le lien des réglages partent de l'adresse publique, celle du lien.
+        urlPublique: new URL(i.lien).origin,
+        // La pastille : la société du dirigeant ; pour la comptabilité, la sienne si elle en tient une.
+        organisation: i.pour === "comptabilite" ? (i.carte?.comptabiliteInvitee ?? null) : i.pme,
+      },
+      suite.map((v) => v.bloc),
+    ),
+    texte: versions.map((v) => v.texte).join("\n\n————————\n\n"),
+  };
 }
 
 /**
@@ -179,14 +242,14 @@ export function courrielInvitation(i: InvitationCourriel): {
  */
 export async function envoyerInvitation(
   i: {
-    cabinet: string;
+    cabinet: string | null;
     pme: string;
     email: string;
     jeton: string;
     preuve: string;
     expireLe: Date;
     pour?: DestinataireDInvitation;
-    libelles: Libelles;
+    textes: TextesDInvitation;
     carte?: CarteDInvitation | null;
   },
   config: ConfigurationCourriel | null,
@@ -201,7 +264,7 @@ export async function envoyerInvitation(
       lien: `${lien}.${i.preuve}`,
       expireLe: i.expireLe,
       pour: i.pour ?? "dirigeant",
-      libelles: i.libelles,
+      textes: i.textes,
       carte: i.carte ?? null,
     });
     await envoyerParBrevo(

@@ -6,17 +6,20 @@
  * quand même et le lien se transmet à la main. `courriel` dit lequel des trois s'est produit :
  * l'écran n'annonce « envoyée » que sur `envoye`.
  */
-import type { InvitationEnvoyee, InvitationParLien } from "@malica/socle/ports/repositories";
+import type {
+  InvitationEnvoyee,
+  InvitationParLien,
+  LangueDInvitation,
+} from "@malica/socle/ports/repositories";
 
 import { preuveDInvitation } from "../auth.ts";
 import { configurationCourriel } from "../courriel/brevo.ts";
 import {
   envoyerInvitation,
-  LANGUE_DES_INVITATIONS,
+  textesDeLInvitation,
   type CarteDInvitation,
   type DestinataireDInvitation,
 } from "../courriel/invitation.ts";
-import { libelle, libellesDuCourriel } from "../courriel/libelles.ts";
 import type { Requete } from "../db.ts";
 
 /** Ce que le lien fait rejoindre, vu par qui le tient ; null pour un jeton inconnu. */
@@ -42,7 +45,7 @@ async function carteDInvitation(db: Requete, jeton: string): Promise<CarteDInvit
 
 export async function envoyerLInvitation(
   db: Requete,
-  emise: { email: string; jeton: string; expiresAt: string },
+  emise: { email: string; jeton: string; expiresAt: string; langue?: LangueDInvitation },
   pour: DestinataireDInvitation,
 ): Promise<Pick<InvitationEnvoyee, "courriel" | "lien">> {
   let config: ReturnType<typeof configurationCourriel>;
@@ -54,17 +57,17 @@ export async function envoyerLInvitation(
   }
   if (!config) return { courriel: "non_configure", lien: null };
   const noms = await lireInvitationParLien(db, emise.jeton);
-  const libelles = await libellesDuCourriel(db, LANGUE_DES_INVITATIONS);
   return envoyerInvitation(
     {
-      cabinet: noms?.cabinet ?? libelle(libelles, "invitation.cabinetInconnu"),
+      cabinet: noms?.cabinet ?? null,
       pme: noms?.pme ?? "",
       email: emise.email,
       jeton: emise.jeton,
       preuve: preuveDInvitation(emise.jeton),
       expireLe: new Date(emise.expiresAt),
       pour,
-      libelles,
+      // Une porte qui ne range pas de langue envoie l'invitation bilingue.
+      textes: await textesDeLInvitation(db, emise.langue ?? "fr_ar"),
       carte: await carteDInvitation(db, emise.jeton),
     },
     config,

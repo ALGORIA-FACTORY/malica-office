@@ -714,7 +714,7 @@ describe("C1 — « C'est exact » mène à l'offre, puis à la comptabilité et
     await waitFor(() =>
       expect(nav.aller).toHaveBeenCalledWith({ to: "/pme/suite", search: { etape: "telephone" } }),
     );
-    expect(appels.inviter).toHaveBeenCalledWith("org-1", "cabinet@exemple.tn");
+    expect(appels.inviter).toHaveBeenCalledWith("org-1", "cabinet@exemple.tn", "fr_ar");
     etapeDeLaSuite.valeur = "forfait";
   });
 

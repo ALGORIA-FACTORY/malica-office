@@ -12,6 +12,7 @@ import type {
   FicheCourante,
   FormeDisponible,
   InvitationParLien,
+  LangueDInvitation,
   LettreAuConfrere,
   MatriculeExamine,
   MesAlertes,
@@ -659,12 +660,14 @@ export const identite = {
    *
    * Si Brevo est configuré, le courriel part aussitôt ; sinon, ou s'il échoue,
    * l'invitation vaut quand même et le cabinet transmet le lien lui-même.
-   * `courriel` dit lequel des trois s'est produit.
+   * `courriel` dit lequel des trois s'est produit. Sans `langue`, un renvoi à
+   * la même adresse reprend celle qui est enregistrée ; sinon, bilingue.
    */
   async inviterContact(
     db: Requete,
     pmeTenantId: string,
     email: string,
+    langue: LangueDInvitation | null = null,
   ): Promise<{
     id: string;
     email: string;
@@ -674,8 +677,14 @@ export const identite = {
     lien: string | null;
   }> {
     const { rows } = await db.query<{
-      r: { id: string; email: string; jeton: string; expiresAt: string };
-    }>(`select public.dossier_inviter_contact($1, $2) as r`, [pmeTenantId, email]);
+      r: {
+        id: string;
+        email: string;
+        jeton: string;
+        expiresAt: string;
+        langue: LangueDInvitation;
+      };
+    }>(`select public.dossier_inviter_contact($1, $2, $3) as r`, [pmeTenantId, email, langue]);
     const r = rows[0]?.r;
     if (!r) throw new Error("invitation.non_emise");
 
@@ -692,6 +701,7 @@ export const identite = {
     db: Requete,
     pmeTenantId: string,
     email: string,
+    langue: LangueDInvitation | null = null,
   ): Promise<{
     id: string;
     email: string;
@@ -702,8 +712,15 @@ export const identite = {
     lien: string | null;
   }> {
     const { rows } = await db.query<{
-      r: { id: string; email: string; jeton: string; expiresAt: string; relance: boolean };
-    }>(`select public.comptabilite_inviter($1, $2) as r`, [pmeTenantId, email]);
+      r: {
+        id: string;
+        email: string;
+        jeton: string;
+        expiresAt: string;
+        relance: boolean;
+        langue: LangueDInvitation;
+      };
+    }>(`select public.comptabilite_inviter($1, $2, $3) as r`, [pmeTenantId, email, langue]);
     const r = rows[0]?.r;
     if (!r) throw new Error("invitation.non_emise");
 

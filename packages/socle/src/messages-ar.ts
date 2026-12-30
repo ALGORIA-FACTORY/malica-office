@@ -2485,6 +2485,9 @@ export const ar: DictArabe = {
   "cab.audit.service.relecteur_de_nuit": "من القارئ الليلي",
   "cab.audit.service.autre": "من خدمة",
   "invitation.kicker": "دعوة",
+  "invitation.langue": "لغة الدعوة",
+  "invitation.langue.fr_ar": "الفرنسية والعربية",
+  "invitation.langue.en": "الإنجليزية",
   "invitation.titre": "فضاؤك جاهز.",
   "invitation.titreLienMort": "هذا الرابط لا يفتح شيئًا.",
   "invitation.anonyme":

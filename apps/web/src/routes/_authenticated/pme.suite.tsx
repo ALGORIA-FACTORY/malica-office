@@ -23,6 +23,7 @@ import { AdresseAProuver } from "@/components/malica/adresse-du-compte";
 import { useAdresseDuCompte } from "@/hooks/use-adresse-du-compte";
 import { HorsDeLArchive } from "@/components/malica/bandeau-societe-archivee";
 import { CadreArrivee } from "@/components/malica/cadre-arrivee";
+import { LANGUE_PROPOSEE, LangueDeLInvitation } from "@/components/malica/langue-de-l-invitation";
 import { usePme } from "@/components/malica/pme-context";
 import { useInvitationDeMaComptabilite } from "@/hooks/use-invitation-de-ma-comptabilite";
 import { useMonCabinet } from "@/hooks/use-mon-cabinet";
@@ -151,6 +152,7 @@ function VotreComptable({ tenantId, onSuite }: { tenantId: string; onSuite: () =
   // L'e-mail part au nom de la personne : son adresse se prouve d'abord, sans quitter l'écran.
   const adresse = useAdresseDuCompte({ attendre: true }).data;
   const [email, setEmail] = useState("");
+  const [langue, setLangue] = useState(LANGUE_PROPOSEE);
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
 
@@ -159,7 +161,7 @@ function VotreComptable({ tenantId, onSuite }: { tenantId: string; onSuite: () =
     setEnvoi(true);
     setErreur(null);
     try {
-      await office().identity.inviterMaComptabilite(tenantId, email.trim());
+      await office().identity.inviterMaComptabilite(tenantId, email.trim(), langue);
       await qc.invalidateQueries({ queryKey: ["invitation-de-ma-comptabilite"] });
       onSuite();
     } catch (e) {
@@ -185,6 +187,7 @@ function VotreComptable({ tenantId, onSuite }: { tenantId: string; onSuite: () =
           aria-invalid={erreur ? true : undefined}
         />
       </label>
+      <LangueDeLInvitation langue={langue} onChange={setLangue} classes={{ champ: "arv-champ" }} />
       <AdresseAProuver etat={adresse} variante="arrivee" />
       {erreur ? (
         <p role="alert" className="arv-msg" data-ton="erreur">
