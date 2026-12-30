@@ -389,6 +389,133 @@ describe("la valeur du stock", () => {
       REGLAGE,
     );
   });
+
+  /*
+   * Au hasard, presque aucun montant ne tombe près d'un demi-millime, là où deux arrondis séparés
+   * se contredisent. Ces cas sont donc CONSTRUITS : pour chaque quantité, le coût est cherché tel
+   * que la valeur du reste tombe sur le demi-millime, ou au plus près dessous et dessus.
+   */
+  describe("autour du demi-millime", () => {
+    /** Mille cas : 250 tirages, chacun visé juste dessous, juste dessus, et en plein milieu dans les deux méthodes. */
+    const VISEES = [-1n, 0n, 1n, 0n] as const;
+    const RAYON = 1_200n;
+
+    /** numérateur / diviseur, à l'unité la plus proche, au pair à mi-chemin : en entiers. */
+    const auPlusProche = (numerateur: bigint, diviseur: bigint): bigint => {
+      const [q, r] = [numerateur / diviseur, numerateur % diviseur];
+      return 2n * r > diviseur || (2n * r === diviseur && q % 2n === 1n) ? q + 1n : q;
+    };
+
+    interface Cas {
+      methode: "cump" | "fifo";
+      /** Les entrées et les sorties, en millièmes d'unité et en millimes. */
+      entrees: { quantite: bigint; cout: bigint }[];
+      sorties: bigint[];
+      /** Deux fois l'écart au demi-millime, rapporté au diviseur : 0 en plein milieu. */
+      ecart: bigint;
+    }
+
+    const construire = (): Cas[] => {
+      // 250 quantités différentes, donc mille cas différents.
+      const [tirages] = fc.sample(
+        fc.uniqueArray(
+          fc.record({
+            // Un nombre rond d'unités vaut toujours un nombre pair de millimes : pas de demi possible.
+            quantite: fc.bigInt(2n, 4_000n).filter((q) => q % 500n !== 0n),
+            part: fc.bigInt(1n, 999n),
+            coupe: fc.bigInt(1n, 999n),
+            cout: fc.bigInt(1_000n, 900_000n),
+          }),
+          { minLength: 250, maxLength: 250, selector: (t) => t.quantite },
+        ),
+        { seed: REGLAGE.seed, numRuns: 1 },
+      );
+      return tirages!.flatMap((t, n) =>
+        VISEES.map((visee, i): Cas => {
+          const methode = (n + (i === 3 ? 1 : 0)) % 2 === 0 ? ("cump" as const) : ("fifo" as const);
+          // En plein milieu, il faut une quantité paire : le demi n'existe pas sinon.
+          const total = visee === 0n ? 2n * t.quantite : 2n * t.quantite + 1n;
+          const reste = visee === 0n ? t.quantite : 1n + ((total - 2n) * t.part) / 1_000n;
+          const entreesA = (cout: bigint) =>
+            methode === "cump"
+              ? // Deux entrées à deux prix : le coût moyen porte des décimales.
+                [
+                  { quantite: total - 1n, cout },
+                  { quantite: 1n, cout: cout + 7_000n },
+                ]
+              : [{ quantite: total, cout }];
+          // Assez pour que chaque pas change la valeur entrée, même pour une petite quantité.
+          const pas = 1n + 1_000n / total;
+          let meilleur: Cas | null = null;
+          for (let k = 0n; k < RAYON; k++) {
+            const entrees = entreesA(t.cout + k * pas);
+            const valeur = entrees.reduce(
+              (v, e) => v + auPlusProche(e.quantite * e.cout, 1_000n),
+              0n,
+            );
+            const ecart = 2n * ((valeur * reste) % total) - total;
+            const duBonCote = visee === 0n ? ecart === 0n : ecart * visee > 0n;
+            const abs = (x: bigint) => (x < 0n ? -x : x);
+            if (!duBonCote || (meilleur && abs(meilleur.ecart) <= abs(ecart))) continue;
+            const sortie = total - reste;
+            const premiere = 1n + (sortie * t.coupe) / 1_000n;
+            meilleur = {
+              methode,
+              entrees,
+              // La même quantité, sortie en une fois ou en deux.
+              sorties: premiere < sortie ? [premiere, sortie - premiere] : [sortie],
+              ecart,
+            };
+          }
+          return meilleur!;
+        }),
+      );
+    };
+
+    const cas = construire();
+
+    it("les mille cas visent bien le demi-millime", () => {
+      expect(cas).toHaveLength(1_000);
+      expect(cas.every(Boolean)).toBe(true);
+      const texte = (_: string, v: unknown) => (typeof v === "bigint" ? v.toString() : v);
+      expect(new Set(cas.map((c) => JSON.stringify(c, texte))).size).toBe(1_000);
+      expect(cas.filter((c) => c.ecart === 0n)).toHaveLength(500);
+      expect(cas.filter((c) => c.ecart < 0n)).toHaveLength(250);
+      expect(cas.filter((c) => c.ecart > 0n)).toHaveLength(250);
+    });
+
+    it("la valeur du reste est juste, et rien ne se crée ni ne se perd", () => {
+      for (const c of cas) {
+        const liste = [
+          ...c.entrees.map((e) => ({ jour: "2026-01-01", entree: true, ...e })),
+          ...c.sorties.map((quantite, i) => ({
+            jour: `2026-01-0${i + 2}`,
+            entree: false,
+            quantite,
+            cout: 0n,
+          })),
+        ];
+        const { lignes, totals } = valoriser(c.methode, liste, 3);
+        const entre = c.entrees.reduce((v, e) => v + auPlusProche(e.quantite * e.cout, 1_000n), 0n);
+        const total = c.entrees.reduce((q, e) => q + e.quantite, 0n);
+        const contexte = JSON.stringify(c, (_, v: unknown) =>
+          typeof v === "bigint" ? v.toString() : v,
+        );
+        let valeur = entre;
+        let reste = total;
+        for (const [i, l] of lignes.slice(c.entrees.length).entries()) {
+          reste -= c.sorties[i]!;
+          expect(lire(l.quantite_apres), contexte).toBe(reste);
+          // CUMP et FIFO à une entrée : la part du reste dans la valeur entrée.
+          const attendue = auPlusProche(entre * reste, total);
+          valeur += lire(l.valeur_mouvement);
+          expect(lire(l.valeur_apres), contexte).toBe(attendue);
+          expect(valeur, contexte).toBe(attendue);
+        }
+        expect(entre - lire(totals.sorties_valorisees), contexte).toBe(lire(totals.valeur));
+      }
+    });
+  });
 });
 
 describe("l'arithmétique des montants", () => {
