@@ -10,10 +10,11 @@
  *      interroge Flouci, constate le paiement, et la ligne se ferme ;
  *   2. un Flouci muet donne un échec nommé, la ligne reste dans la tour (jamais un silence) ;
  *   3. le webhook signé constate le paiement ; mal signé, il répond 401 et le rejet est compté ;
- *   4. une réponse de Flouci pour un autre montant est une anomalie : rien n'est constaté.
+ *   4. une réponse de Flouci pour un autre montant est une anomalie : rien n'est constaté ;
+ *   5. l'argent s'inscrit même si l'auteur du paiement ne peut plus payer, ou si un refus l'a précédé.
  */
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import { after, afterEach, describe, it, mock } from "node:test";
 
@@ -25,6 +26,8 @@ import { tourDeReconciliation } from "../facturation/demarrer-la-reconciliation.
 import { ADMIN, pool, aBlanc } from "../facturation/decor-d-avance.ts";
 import { decor, enPersonne, type Decor } from "../facturation/decor-de-facture.ts";
 
+import { personnesDEssai } from "../personne-d-essai.ts";
+
 import { creerLeRecepteur } from "./recevoir-notification.ts";
 
 const CLE = "cle-privee-d-essai";
@@ -33,7 +36,7 @@ const REFERENCE = "FLOUCI-REF-1";
 type Reponse = { success: boolean; result: Record<string, unknown> } | "muet";
 
 /** Le faux Flouci : jamais d'autre hôte que le sien ou le serveur local de l'épreuve. */
-function fauxFlouci(quoi: () => Reponse, corps: string[] = []) {
+function fauxFlouci(quoi: (chemin: string) => Reponse, corps: string[] = []) {
   const vrai = globalThis.fetch;
   const appels: string[] = [];
   mock.method(globalThis, "fetch", async (url: string | URL | Request, init?: RequestInit) => {
@@ -42,7 +45,7 @@ function fauxFlouci(quoi: () => Reponse, corps: string[] = []) {
     if (u.hostname !== "developers.flouci.com") throw new Error(`réseau interdit : ${u.hostname}`);
     appels.push(u.pathname);
     if (init?.body) corps.push(String(init.body));
-    const r = quoi();
+    const r = quoi(u.pathname);
     if (r === "muet") throw new Error("Flouci ne répond pas");
     return new Response(JSON.stringify(r), { status: 200 });
   });
@@ -93,11 +96,12 @@ async function unLienOuvert(db: pg.PoolClient, d: Decor) {
   return { paiement, unites: Number(m[0]!.unites) };
 }
 
+// L'épreuve tient dans une transaction : tout s'y inscrit au même instant, et « payé » est définitif.
 const etat = async (db: pg.PoolClient, paiement: string) =>
   (
     await db.query<{ etat: string }>(
       `select etat from facturation.paiement_evenements where paiement_id = $1
-        order by le desc, id desc limit 1`,
+        order by etat = 'paye' desc, le desc, id desc limit 1`,
       [paiement],
     )
   ).rows[0]!.etat;
@@ -115,7 +119,7 @@ const deps = (db: pg.PoolClient) => ({
   lister: async () =>
     (
       await db.query<{ paiement_id: string; payeur: string }>(
-        "select paiement_id, payeur from fabrique.paiements_a_reconcilier()",
+        "select paiement_id, payeur from fabrique.liens_a_relire()",
       )
     ).rows,
   sousIdentite: <T>(payeur: string, travail: (c: never) => Promise<T>) =>
@@ -308,6 +312,263 @@ describe("la réconciliation, de bout en bout, avec un faux Flouci", { skip: !AD
       } finally {
         await new Promise((r) => serveur.close(r));
       }
+    });
+  });
+
+  /** Ce qui, entre la page de paiement et la relecture, retire à l'auteur le droit de payer. */
+  const DEPARTS: Array<[string, (db: pg.PoolClient, d: Decor) => Promise<unknown>]> = [
+    [
+      "il a quitté la société",
+      (db, d) =>
+        db.query("delete from identity.memberships where tenant_id = $1 and user_id = $2", [
+          d.tenant,
+          d.titulaire,
+        ]),
+    ],
+    [
+      "la licence est à quelqu'un d'autre",
+      async (db, d) => {
+        const autre = randomUUID();
+        await personnesDEssai(db, autre);
+        await db.query("insert into identity.profiles (user_id, display_name) values ($1, $2)", [
+          autre,
+          "Sami Essai",
+        ]);
+        await db.query(
+          "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'dirigeant')",
+          [d.tenant, autre],
+        );
+        await enPersonne(db, d.titulaire, () =>
+          db.query("select public.licence_transmettre($1, $2)", [d.tenant, autre]),
+        );
+      },
+    ],
+    [
+      "la société est archivée",
+      (db, d) =>
+        db.query(
+          "update identity.organizations set archived_at = now(), archived_reason = 'essai' where id = $1",
+          [d.tenant],
+        ),
+    ],
+  ];
+
+  for (const [quoi, partir] of DEPARTS) {
+    it(`l'argent reçu s'inscrit et rien ne se perd : ${quoi}`, async () => {
+      cles();
+      await aBlanc(async (db) => {
+        const d = await decor(db, "team");
+        const { paiement, unites } = await unLienOuvert(db, d);
+        await partir(db, d);
+        fauxFlouci(() => ({
+          success: true,
+          result: { status: "SUCCESS", amount: unites, developer_tracking_id: paiement },
+        }));
+        const bilan = await tourDeReconciliation(deps(db) as never);
+        assert.deepEqual(bilan.echecs, []);
+        assert.equal(await etat(db, paiement), "paye");
+        assert.ok(!(await laTour(db, d)).includes(paiement), "la ligne de la tour est fermée");
+        // L'argent a sa facture, ou la tour le voit : jamais rien des deux.
+        const { rows } = await db.query<{ facture: boolean; tour: boolean }>(
+          `select exists (select 1 from facturation.paiement_imputations i where i.paiement_id = $1) as facture,
+                  exists (select 1 from facturation.paiements_a_regulariser r where r.paiement_id = $1) as tour`,
+          [paiement],
+        );
+        assert.ok(rows[0]!.facture || rows[0]!.tour, JSON.stringify(rows[0]));
+      });
+    });
+  }
+
+  it("hors de la relecture du serveur, qui ne peut plus payer ne lit ni n'inscrit rien", async () => {
+    cles();
+    await aBlanc(async (db) => {
+      const d = await decor(db, "solo");
+      const { paiement, unites } = await unLienOuvert(db, d);
+      await DEPARTS[0]![1](db, d);
+      const appels = fauxFlouci(() => ({
+        success: true,
+        result: { status: "SUCCESS", amount: unites, developer_tracking_id: paiement },
+      }));
+      await assert.rejects(
+        enPersonne(db, d.titulaire, () => facturation.verifierPaiement(db, paiement)),
+        /paiement\.introuvable/,
+      );
+      assert.deepEqual(appels, []);
+      for (const appel of [
+        "select public.paiement_constat_ouvrir($1)",
+        "select * from public.paiement_du_constat($1)",
+      ])
+        await assert.rejects(
+          enPersonne(db, d.titulaire, () => db.query(appel, [paiement])),
+          (e: { code?: string }) => e.code === "42501",
+        );
+    });
+  });
+
+  it("un lien refusé puis payé : la notification du prestataire le fait relire, et l'argent s'inscrit", async () => {
+    cles();
+    await aBlanc(async (db) => {
+      const d = await decor(db, "solo");
+      const { paiement, unites } = await unLienOuvert(db, d);
+      let statut = "FAILURE";
+      fauxFlouci(() => ({
+        success: true,
+        result: { status: statut, amount: unites, developer_tracking_id: paiement },
+      }));
+      const relire = (reference: string | null) =>
+        enPersonne(db, d.titulaire, () =>
+          facturation.verifierPourLeServeur(db, paiement, reference),
+        );
+      await relire(REFERENCE);
+      await relire(REFERENCE);
+      const { rows } = await db.query(
+        "select 1 from facturation.paiement_evenements where paiement_id = $1 and etat = 'refuse'",
+        [paiement],
+      );
+      assert.equal(rows.length, 1, "le même refus ne s'inscrit qu'une fois");
+      statut = "SUCCESS";
+      await relire("UN-AUTRE-LIEN");
+      assert.equal(await etat(db, paiement), "refuse", "seul le lien notifié se relit");
+      await relire(REFERENCE);
+      assert.equal(await etat(db, paiement), "paye");
+    });
+  });
+
+  /** Le premier essai du client a été refusé, il y a un jour, sur une page encore ouverte. */
+  const refuser = (db: pg.PoolClient, paiement: string) =>
+    db.query(
+      `insert into facturation.paiement_evenements (paiement_id, etat, prestataire, reference, le)
+       values ($1, 'refuse', 'flouci', $2, now() - interval '23 hours')`,
+      [paiement, REFERENCE],
+    );
+  const listes = async (db: pg.PoolClient) => (await deps(db).lister()).map((l) => l.paiement_id);
+
+  it("un lien refusé puis payé sur la même page : la réconciliation l'inscrit et le facture", async () => {
+    cles();
+    await aBlanc(async (db) => {
+      const d = await decor(db, "solo");
+      const { paiement, unites } = await unLienOuvert(db, d);
+      await refuser(db, paiement);
+      fauxFlouci(() => ({
+        success: true,
+        result: { status: "SUCCESS", amount: unites, developer_tracking_id: paiement },
+      }));
+      const bilan = await tourDeReconciliation(deps(db) as never);
+      assert.deepEqual(bilan.echecs, []);
+      assert.equal(await etat(db, paiement), "paye");
+      const { rows } = await db.query(
+        "select 1 from facturation.paiement_imputations where paiement_id = $1",
+        [paiement],
+      );
+      assert.equal(rows.length, 1, "l'argent a sa facture");
+      assert.ok(!(await listes(db)).includes(paiement), "le lien est clos");
+    });
+  });
+
+  it("un lien refusé puis payé : le retour du client suffit à l'inscrire", async () => {
+    cles();
+    await aBlanc(async (db) => {
+      const d = await decor(db, "solo");
+      const { paiement, unites } = await unLienOuvert(db, d);
+      await refuser(db, paiement);
+      fauxFlouci(() => ({
+        success: true,
+        result: { status: "SUCCESS", amount: unites, developer_tracking_id: paiement },
+      }));
+      await enPersonne(db, d.titulaire, () => facturation.verifierPaiement(db, paiement));
+      assert.equal(await etat(db, paiement), "paye");
+    });
+  });
+
+  it("un refus confirmé après la fin de la page clôt le lien ; avant, il se relit", async () => {
+    cles();
+    await aBlanc(async (db) => {
+      const d = await decor(db, "solo");
+      const { paiement } = await unLienOuvert(db, d);
+      const encours = "FLOUCI-REF-2";
+      await db.query(
+        `insert into facturation.paiement_evenements (paiement_id, etat, prestataire, reference, lien)
+         values ($1, 'lien_cree', 'flouci', $2, 'https://checkout.flouci.com/pay/y')`,
+        [paiement, encours],
+      );
+      assert.ok((await listes(db)).includes(paiement));
+      fauxFlouci(() => ({ success: true, result: { status: "FAILURE" } }));
+      await tourDeReconciliation(deps(db) as never);
+      assert.ok(!(await listes(db)).includes(paiement), "l'ancien lien est clos");
+      assert.ok(!(await laTour(db, d)).includes(paiement), "la tour n'a plus rien à en dire");
+      const { rows } = await db.query<{ reference: string }>(
+        "select reference from facturation.refus_confirmes where paiement_id = $1",
+        [paiement],
+      );
+      assert.deepEqual(
+        rows.map((r) => r.reference),
+        [REFERENCE],
+        "la page encore ouverte n'est pas close",
+      );
+    });
+  });
+
+  it("un lien refusé dont le prestataire ne dit plus rien n'empêche pas de payer", async () => {
+    cles();
+    await aBlanc(async (db) => {
+      const d = await decor(db, "solo");
+      const { paiement } = await unLienOuvert(db, d);
+      await refuser(db, paiement);
+      fauxFlouci((chemin) =>
+        chemin.includes("verify_payment")
+          ? "muet"
+          : {
+              success: true,
+              result: { success: true, payment_id: "NEUF", link: "https://checkout.flouci.com/x" },
+            },
+      );
+      const { rows } = await db.query<{ cgv: string }>(
+        "select (plateforme.cgv_en_vigueur()).id as cgv",
+      );
+      const r = await enPersonne(db, d.titulaire, () =>
+        facturation.payerEnLigne(db, paiement, "visa", rows[0]!.cgv),
+      );
+      assert.equal(r.lien, "https://checkout.flouci.com/x");
+    });
+  });
+
+  it("un second lien payé sur un paiement déjà réglé devient un solde créditeur, une seule fois", async () => {
+    cles();
+    await aBlanc(async (db) => {
+      const d = await decor(db, "solo");
+      const { paiement, unites } = await unLienOuvert(db, d);
+      const second = "FLOUCI-REF-2";
+      await db.query(
+        `insert into facturation.paiement_evenements (paiement_id, etat, prestataire, reference, lien, le)
+         values ($1, 'lien_cree', 'flouci', $2, 'https://checkout.flouci.com/pay/y', now() - interval '20 hours')`,
+        [paiement, second],
+      );
+      let premierPaye = false;
+      fauxFlouci((chemin) => ({
+        success: true,
+        result:
+          chemin.endsWith(second) || premierPaye
+            ? { status: "SUCCESS", amount: unites, developer_tracking_id: paiement }
+            : { status: "PENDING" },
+      }));
+      await tourDeReconciliation(deps(db) as never);
+      assert.equal(await etat(db, paiement), "paye");
+      premierPaye = true;
+      const notifier = () =>
+        enPersonne(db, d.titulaire, () =>
+          facturation.verifierPourLeServeur(db, paiement, REFERENCE),
+        );
+      await notifier();
+      await notifier();
+      const { rows } = await db.query<{ reference: string }>(
+        "select reference from facturation.paiements_en_double where paiement_id = $1",
+        [paiement],
+      );
+      assert.deepEqual(
+        rows.map((r) => r.reference),
+        [REFERENCE],
+      );
+      assert.ok(!(await listes(db)).includes(paiement), "les deux liens sont clos");
     });
   });
 });
