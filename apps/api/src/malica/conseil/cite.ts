@@ -165,6 +165,45 @@ export function motsDeRecherche(question: string): string[] {
     "selon",
     "applicable",
     "applique",
+    "appliquent",
+    "nous",
+    "vous",
+    "ils",
+    "elle",
+    "elles",
+    "son",
+    "ses",
+    "leur",
+    "leurs",
+    "tous",
+    "tout",
+    "toute",
+    "toutes",
+    "donc",
+    "mais",
+    "suis",
+    "sommes",
+    "avons",
+    "avez",
+    "ont",
+    "etait",
+    "devons",
+    "devez",
+    "doivent",
+    "peuvent",
+    "pouvons",
+    "vient",
+    "devenir",
+    "faire",
+    "fait",
+    "font",
+    "encore",
+    "aussi",
+    "afin",
+    "lorsque",
+    "chez",
+    "propre",
+    "moi",
     "tunisie",
     "tunisien",
     "tunisienne",
@@ -263,6 +302,8 @@ export type ResultatCitable =
       validFrom: string | null;
       validTo: string | null;
       langue: string;
+      /** Le corpus prouve que cette version s'applique ; faux dès que son état n'est pas établi. */
+      vigueurEtablie: boolean;
     }
   | {
       type: "parametre";
@@ -389,6 +430,7 @@ export function resultatsCitables(
       validFrom: p.validFrom,
       validTo: p.validTo,
       langue: p.langue,
+      vigueurEtablie: p.statut === "en_vigueur",
     });
   }
 
@@ -537,6 +579,8 @@ export interface SourceCiteeVersionnee {
   code: string | null;
   validFrom: string | null;
   validTo: string | null;
+  /** Pour un article seulement : sa version est prouvée applicable. */
+  vigueurEtablie: boolean;
 }
 
 export interface ReponseCitee {
@@ -739,6 +783,7 @@ export function lireLaReponseCitee(
           code: null,
           validFrom: r.validFrom,
           validTo: r.validTo,
+          vigueurEtablie: r.vigueurEtablie,
         });
         const cle = `${r.corpus}|${r.numero}`;
         const versions = versionsParArticle.get(cle) ?? new Set<string>();
@@ -752,6 +797,7 @@ export function lireLaReponseCitee(
           code: r.code,
           validFrom: r.validFrom,
           validTo: r.validTo,
+          vigueurEtablie: false,
         });
       }
     }

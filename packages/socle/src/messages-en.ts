@@ -1844,7 +1844,7 @@ export const en: Dict = {
   "pme.conseil.douteAvisDemande":
     "The person has read this answer from Malica and asks for their accounting team's opinion.",
   "pme.conseil.aConfirmerSansEnvoi":
-    "Have your accounting team confirm this: I could not pass this answer on to them.",
+    "I could not pass this answer on to your accounting team: they have not reviewed it.",
   "pme.conseil.sansCabinet":
     "No accountant follows this file yet: this answer has not been reviewed by an accountant.",
   "pme.conseil.relu": "Reviewed and validated by your accountant.",
@@ -1866,9 +1866,9 @@ export const en: Dict = {
   "pme.assistant.indisponible": "I couldn't answer right now. Please try again in a moment.",
   "pme.assistant.nonVerifie": "_(unverified)_",
   "pme.assistant.nonVerifieNoteAvecTextes":
-    "What is marked “unverified” is not in the texts I cite: it comes from my general knowledge. The rest of the answer relies on those texts. Do not apply it before your accounting team has confirmed it.",
+    "What is marked “unverified” is not in the texts I cite: it comes from my general knowledge. The rest of the answer relies on those texts. Do not apply it before finding it in an official text.",
   "pme.assistant.nonVerifieNote":
-    "I did not find this point in the legal texts: what is marked “unverified” comes from my general knowledge. Do not apply it before your accounting team has confirmed it.",
+    "I did not find this point in the legal texts: what is marked “unverified” comes from my general knowledge. Do not apply it before finding it in an official text.",
   "pme.assistant.vide": "I found nothing reliable to answer. Could you clarify your question?",
   "pme.assistant.source.pieces": "Document search",
   "pme.assistant.source.piece": "Document",
@@ -1881,6 +1881,7 @@ export const en: Dict = {
   "pme.assistant.source.ecritures": "Entries of the file",
   "pme.assistant.source.tiers": "Third parties of the file",
   "pme.assistant.source.conseilSansTexte": "Cited advice — the texts do not answer",
+  "pme.assistant.source.textesDuSujet": "Malica’s texts on this subject",
   "pme.assistant.source.conseil": "Cited advice — law in force on {date}",
   "pme.assistant.source.calcul": "Calculation",
   "pme.assistant.source.ecriture": "Entry {journal} of {date} — {libelle}",
@@ -2061,6 +2062,8 @@ export const en: Dict = {
     "This model has no price in force: its cost could not be logged.",
   "refus.assistant.saisie": "Settings refused: a value is out of bounds.",
   "pme.conseil.cite.enVigueurAu": "In force on {date}: {liste}.",
+  "pme.conseil.cite.etatNonEtabli":
+    "Also cited, though their status on {date} is not established: {liste}.",
   "pme.conseil.cite.version": "{texte}, art. {numero} (version of {date})",
   "pme.conseil.duCabinet": "Your accountant’s answer:",
   "pme.conseil.correction": "Your accountant reviewed my answer and corrects it:",
