@@ -3,7 +3,7 @@
  * Un montant de la grille change d'écriture en y entrant (« 1 500 » devient « 1500 ») : ce qui
  * était sélectionné le reste, et la frappe remplace l'ancien montant.
  */
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -47,6 +47,26 @@ describe("un montant de la grille d'écriture", () => {
     expect(champ().value).not.toBe("1500");
     champ().select();
     fireEvent.focus(champ());
+    expect(champ().value).toBe("1500");
+    expect(selection()).toEqual([0, 4]);
+  });
+
+  it("rempli sans frappe ni clic (dictée, extension), se remplace en entier", () => {
+    langue.locale = "fr";
+    render(<Grille debit="1500" />);
+    act(() => {
+      champ().focus();
+      champ().select();
+    });
+    expect(champ().value).toBe("1500");
+    expect(selection()).toEqual([0, 4]);
+  });
+
+  it("sans pointeur ni sélection, l'entrée prend le montant entier", () => {
+    langue.locale = "fr";
+    render(<Grille debit="1500" />);
+    champ().setSelectionRange(0, 0);
+    act(() => champ().focus());
     expect(champ().value).toBe("1500");
     expect(selection()).toEqual([0, 4]);
   });

@@ -29,6 +29,13 @@ export async function unMontantSeCorrige(page: Page, locale: Locale) {
   await credit.focus();
   await expect(debit).toHaveValue(milliers);
 
+  // Rempli sans frappe ni clic, comme une dictée ou une extension.
+  await debit.fill("1500");
+  await credit.focus();
+  await debit.fill("1800");
+  await credit.focus();
+  await expect(debit).toHaveValue(milliers);
+
   // Un clic au bord du dernier chiffre : le suivant s'écrit à la suite.
   const cadre = (await debit.boundingBox())!;
   await page.mouse.click(cadre.x + cadre.width - 4, cadre.y + cadre.height / 2);
