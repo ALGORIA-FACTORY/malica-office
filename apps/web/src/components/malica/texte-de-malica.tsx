@@ -144,7 +144,7 @@ function decoupeMarkdown(texte: string): BlocMarkdown[] {
 }
 
 /** Une cellule qui commence par un chiffre s'aligne à droite : une colonne de montants se compare. */
-const EST_UN_MONTANT = /^[*\s−-]*\d[\d\s.,%  ]*(?:\p{L}{0,7})[*\s\u{E000}-\u{F8FF}]*$/u;
+const EST_UN_MONTANT = /^[*\s−-]*\d[\d\s.,%]*(?:\p{L}{0,7})[*\s\u{E000}-\u{F8FF}]*$/u;
 
 function TableauMarkdown({ lignes }: { lignes: string[] }) {
   const [entete = [], ...corps] = lignes.map(cellulesDe);
