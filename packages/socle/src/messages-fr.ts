@@ -3008,7 +3008,6 @@ export const fr = {
   "cab.settings.cal.vise.morale": "Personnes morales",
   "cab.settings.cal.vise.papier": "dépôt papier",
   "cab.settings.cal.vise.electronique": "télédéclaration",
-  "cab.settings.cal.vise.regime": "régime {regime}",
   "cab.settings.cal.vise.tous": "Tous les dossiers",
   "cab.settings.cal.rappel.j": "J-{days}",
   "cab.settings.cal.resume": "{actives} obligations actives sur {total} · exercice {exercice}",

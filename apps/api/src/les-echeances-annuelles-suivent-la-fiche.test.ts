@@ -320,6 +320,77 @@ describe("les échéances annuelles", { skip: !BASE_CONFIGUREE }, () => {
     assert.deepEqual(codes(lignes), ["DECL_EMPLOYEUR", "IRPP_COMM"]);
   });
 
+  /** Ce que la fiche donne chaque mois et chaque trimestre, avec les mois où elle tombe. */
+  const courantes = async (champs: Record<string, unknown>) => {
+    await fiche(champs);
+    await deriver();
+    const { rows } = await s.admin.query<{ kind: string; periodicite: string; mois: number[] }>(
+      `select e.kind, o.periodicite,
+              array_agg(distinct extract(month from e.date_legale)::int) as mois
+         from schedule.echeances e
+         join ref.fiscal_obligations o on o.code = e.kind and o.jurisdiction = 'TN'
+        where e.tenant_id = $1 and o.periodicite in ('mensuelle', 'trimestrielle')
+          and o.document_type is not null
+        group by 1, 2 order by 1`,
+      [s.pme],
+    );
+    return rows;
+  };
+  const physique = { formeJuridique: "physique", categorieIrpp: "commerce" };
+
+  it("au forfait : retenues et FOPROLOS au trimestre, ni TVA, ni TCL, ni TFP", async () => {
+    // Au réel d'abord : le changement de régime retire ce qui ne vaut plus.
+    const auReel = await courantes({ ...physique, regimeImposition: "reel" });
+    assert.deepEqual(
+      auReel.map((l) => l.kind),
+      ["FOPROLOS_PP", "RS_PP", "TCL_PP", "TFP_PP", "TIMBRE_PP", "TVA_PP"],
+    );
+    const auForfait = await courantes({ ...physique, regimeImposition: "forfaitaire" });
+    assert.deepEqual(
+      auForfait.map((l) => [l.kind, l.periodicite]),
+      [
+        ["FOPROLOS_FORF_TRIM", "trimestrielle"],
+        ["RS_FORF_TRIM", "trimestrielle"],
+        ["TIMBRE_PP", "mensuelle"],
+      ],
+    );
+    for (const l of auForfait.filter((x) => x.periodicite === "trimestrielle"))
+      assert.ok(
+        l.mois.every((m) => [1, 4, 7, 10].includes(m)),
+        "le mois qui suit chaque trimestre civil",
+      );
+  });
+
+  it("sans régime sur la fiche, la règle du mois reste : rien ne se perd", async () => {
+    const lignes = await courantes({ ...physique, regimeImposition: null });
+    assert.deepEqual(
+      lignes.map((l) => l.kind),
+      ["FOPROLOS_PP", "RS_PP", "TCL_PP", "TFP_PP", "TIMBRE_PP", "TVA_PP"],
+    );
+  });
+
+  it("le calendrier ne montre active aucune obligation qui ne donne jamais d'échéance", async () => {
+    const montrees = (await calendrier()).map((o) => o.code);
+    const { rows } = await s.admin.query<{ code: string }>(
+      `select code from ref.fiscal_obligations where jurisdiction = 'TN' and non_suivie is not null`,
+    );
+    assert.ok(rows.length > 0);
+    for (const { code } of rows) assert.ok(!montrees.includes(code), code);
+    // Dans une famille, une ligne sans forme, sans mode et sans régime cède toujours à celle qui en porte.
+    const { rows: muettes } = await s.admin.query<{ code: string }>(
+      `with suivies as (
+         select * from app.obligations_derivables('TN', current_date, current_date + 365))
+       select o.code
+         from suivies o
+        where o.forme_juridique is null and o.mode_depot is null and o.regime is null
+          and exists (select 1 from suivies p
+                       where p.code <> o.code
+                         and split_part(p.code, '_', 1) = split_part(o.code, '_', 1)
+                         and p.forme_juridique is not null)`,
+    );
+    assert.deepEqual(muettes, []);
+  });
+
   it("un commerçant à l'exercice décalé : une date prudente, en retard seulement après la date civile", async () => {
     const { lignes } = await avec({
       regimeImposition: "reel",

@@ -17,6 +17,7 @@ import { ListeDeReglages } from "@/components/malica/liste-de-reglages";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { libelleDuRegime } from "@/lib/libelle-du-regime";
 import { dateEnChiffres, montant, montantEtDevise } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 import type { ManqueDeLaFiche, ObligationDuCalendrier } from "@malica/socle/ports/repositories";
@@ -61,7 +62,8 @@ function viseeDe(
   const parts = [o.formeJuridique, o.modeDepot]
     .filter((v): v is string => Boolean(v))
     .map((v) => (VISEES[v] ? t(VISEES[v]!) : v));
-  if (o.regime) parts.push(t("cab.settings.cal.vise.regime", { regime: o.regime }));
+  if (o.regime)
+    parts.push(libelleDuRegime({ axe: "imposition", code: o.regime, libelle: o.regime }, t));
   return parts.length > 0 ? parts.join(" · ") : t("cab.settings.cal.vise.tous");
 }
 /**
