@@ -3,7 +3,7 @@
  * société qui n'est pas sa cliente.
  *
  *   - les portes (à la frappe, par liste, proposer un mandat, ouvrir, modifier un dossier, corriger un
- *     matricule) partagent le compteur du cabinet ;
+ *     matricule) partagent le compteur du cabinet, et celui de la personne tous cabinets réunis ;
  *   - sans cabinet (créer, définir ou corriger sa propre société), le compteur est celui de la personne ;
  *   - un matricule mal formé, un client du cabinet ou un matricule revu le même jour ne comptent pas ;
  *   - l'appel qui dépasserait un plafond est refusé en entier, avant toute réponse ;
@@ -267,8 +267,70 @@ describe("la vérification des matricules a un plafond", { skip: !BASE_CONFIGURE
     await assert.rejects(corriger(tierce), PLAFOND);
     await assert.rejects(modifier(tierce), PLAFOND);
     assert.equal((await aTraiter()).length, 1, "la tour le voit");
-    assert.equal((await personne(expert)).total, 0, "rien au compte de la personne");
     await regler(null, null);
+  });
+
+  it("le plafond suit la personne d'un cabinet à l'autre, et sa collègue garde le sien", async () => {
+    const autre = await compte("associee");
+    const [premier, second] = [
+      await organisation(autre, "cabinet", `PREMIER ${marque}`, null),
+      await organisation(autre, "cabinet", `SECOND ${marque}`, null),
+    ];
+    const lire = (u: Utilisateur, chez: string, mf: string) =>
+      sousIdentite(u.id, (db) => identite.examinerMatricule(db, chez, mf));
+    const reglerPour = (chez: string, decouvertes: number | null) =>
+      sousIdentite(operateur.id, (db) =>
+        tour.reglerVerifications(
+          db,
+          chez,
+          decouvertes && 1000,
+          decouvertes,
+          "Réglage de l'épreuve",
+        ),
+      );
+    const [une, deux, trois] = [
+      await inscrite("Partagée"),
+      await inscrite("Suivante"),
+      await inscrite("Dernière"),
+    ];
+    for (const chez of [premier, second]) await reglerPour(chez, 2);
+    await lire(autre, premier, une);
+    await lire(autre, second, une);
+    assert.deepEqual(await personne(autre), { total: 1, decouvertes: 1 }, "revue : compte un");
+    await lire(autre, second, deux);
+    await assert.rejects(lire(autre, premier, trois), PLAFOND);
+    await assert.rejects(lire(autre, second, trois), PLAFOND);
+    // Une autre experte du premier cabinet, où une seule société a été rencontrée, continue.
+    const collegue = await compte("collegue");
+    await admin.query(
+      "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'expert')",
+      [premier, collegue.id],
+    );
+    await lire(collegue, premier, trois);
+    // La tour relève le cabinet : la personne y reprend.
+    await reglerPour(second, 3);
+    await lire(autre, second, trois);
+  });
+
+  it("une personne ouvre un nombre limité de cabinets par jour, réglé en base", async () => {
+    const { rows } = await admin.query<{ n: number }>(
+      `select cabinets_par_jour as n from plateforme.reglages_verification_matricules
+        where tenant_id is null order by decide_le desc, rang desc limit 1`,
+    );
+    const limite = rows[0]!.n;
+    const ouvreur = await compte("ouvreur");
+    for (let i = 0; i < limite; i++)
+      await organisation(ouvreur, "cabinet", `CABINET ${i} ${marque}`, null);
+    await assert.rejects(
+      organisation(ouvreur, "cabinet", `CABINET DE TROP ${marque}`, null),
+      /refus\.organisation\.cabinets_du_jour$/,
+    );
+    await admin.query(
+      `update identity.organizations set created_at = created_at - interval '24 hours'
+        where created_by = $1`,
+      [ouvreur.id],
+    );
+    await organisation(ouvreur, "cabinet", `CABINET DU LENDEMAIN ${marque}`, null);
   });
 
   it("sans cabinet, créer, définir et corriger comptent pour la personne", async () => {

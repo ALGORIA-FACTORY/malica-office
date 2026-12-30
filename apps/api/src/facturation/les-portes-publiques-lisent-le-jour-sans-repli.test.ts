@@ -212,6 +212,7 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
           "tva_de_la_piece(uuid)",
           "tva_declarer(uuid,jsonb,jsonb,uuid[])",
           "tva_prendre(uuid,text)",
+          "verifications_restantes(uuid)",
         ],
       );
     });

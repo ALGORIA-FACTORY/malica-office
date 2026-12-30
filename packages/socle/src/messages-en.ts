@@ -3636,6 +3636,8 @@ export const en: Dict = {
   "refus.invitation.autre_role":
     "This person already has an invitation from the company, for another role. Only the company can change it.",
   "refus.invitation.expiree": "This invitation is no longer valid.",
+  "refus.organisation.cabinets_du_jour":
+    "You have already created several accounting spaces today. Try again tomorrow, or write to us.",
   "refus.organisation.type_inconnu": "This type of organisation does not exist.",
   "refus.organisation.offre_multisociete_requise": "Your plan covers a single company.",
   "refus.organisation.supplement_a_accepter":
