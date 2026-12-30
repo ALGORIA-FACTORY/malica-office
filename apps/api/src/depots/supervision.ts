@@ -605,14 +605,17 @@ export const supervision = {
       db.query(
         // Les prises en charge du cabinet (valider, forcer — et les revues
         // `valide` d'avant, que le registre a reprises) : une pièce par mois et
-        // par collaborateur, même forcée deux fois.
-        `select to_char(date_trunc('month', pc.prise_le), 'YYYY-MM') as mois,
+        // par collaborateur, même forcée deux fois. L'équipe se lit une seule fois, jamais par pièce.
+        `with equipe as materialized (
+           select m.user_id, m.email from cabinet_members_v m where m.tenant_id = $1
+         )
+         select to_char(date_trunc('month', pc.prise_le), 'YYYY-MM') as mois,
                 coalesce(m.email, '') as collaborateur,
                 count(distinct e.piece_id)::int as supervisees
            from prises_en_charge_v pc
            join ecritures_v e on e.id = pc.ecriture_id and e.nature = 'piece'
            join app.mandats_du_cabinet($1) g on g.pme_org_id = pc.client_tenant_id
-           left join cabinet_members_v m on m.user_id = pc.par and m.tenant_id = $1
+           left join equipe m on m.user_id = pc.par
           where pc.tenant_id = $1
             and pc.prise_le >= date_trunc('month', now()) - interval '11 months'
           group by 1, 2
