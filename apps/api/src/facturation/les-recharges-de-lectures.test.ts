@@ -20,6 +20,7 @@ import pg from "pg";
 import { facturation } from "../depots/facturation.ts";
 import { personnesDEssai } from "../personne-d-essai.ts";
 
+import { unAvoir } from "./decor-d-un-avoir.ts";
 import { constaterLArgent, payerEnLigne, uneOrganisation } from "./decor-de-facture.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
@@ -236,6 +237,58 @@ describe("les recharges de lectures", { skip: !ADMIN }, () => {
         [ancienne.rows[0]!.id],
       );
       assert.deepEqual(v.rows[0], { utilisable: true, expiree: false });
+    });
+  });
+
+  it("créditée en entier, une recharge n'a plus de lectures à donner ; un avoir partiel les lui laisse", async () => {
+    await dansUneTransaction(async (db) => {
+      const s = await societe(db, "solo");
+      const r = await acheter(db, s);
+      await remplir(db, s, SOLO);
+      await consommer(db, s.principal, await piece(db, s, "avant-l-avoir"));
+      const operateur = randomUUID();
+      await personnesDEssai(db, operateur);
+      await db.query("insert into app.platform_operators (user_id) values ($1)", [operateur]);
+      const { rows: f } = await db.query<{ id: string }>(
+        "select facture_id as id from facturation.facture_recharges where recharge_id = $1",
+        [r["recharge_id"]],
+      );
+      const facture = f[0]!.id;
+
+      await unAvoir(db, operateur, facture, "Un geste après coup", 1, { suite: null });
+      const p = await piece(db, s, "apres-l-avoir");
+      assert.deepEqual(
+        [
+          (await verdict(db, s.principal, p))["motif"],
+          (await verdict(db, s.principal, p))["recharge"],
+        ],
+        ["sur_recharge", PALIER.lectures - 1],
+        "un avoir partiel ne retire rien",
+      );
+
+      await unAvoir(db, operateur, facture, "Recharge achetée par erreur", null, { suite: null });
+      const v = await verdict(db, s.principal, p);
+      assert.deepEqual([v["autorisee"], v["motif"], v["gelees"]], [false, "plafond_atteint", 0]);
+      await assert.rejects(consommer(db, s.principal, p), /plafond_atteint/);
+      const { rows: vue } = await db.query(
+        "select payee, annulee, utilisable, restantes from facturation.recharges_v where recharge_id = $1",
+        [r["recharge_id"]],
+      );
+      assert.deepEqual(vue[0], {
+        payee: true,
+        annulee: true,
+        utilisable: false,
+        restantes: PALIER.lectures - 1,
+      });
+      assert.deepEqual(
+        await sous(db, s.principal, () => facturation.mesRecharges(db, s.tenant)),
+        [],
+        "elle n'est plus dans la liste du client",
+      );
+
+      // Une recharge neuve sert, elle, tout entière.
+      await acheter(db, s);
+      assert.equal((await verdict(db, s.principal, p))["recharge"], PALIER.lectures);
     });
   });
 
