@@ -8,7 +8,7 @@
  * (épreuve réelle) ; le dépôt d'une pièce par l'API est dans
  * `outils/epreuve-bout-en-bout.mjs`.
  */
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 
 import { preparerLAppareil } from "./comptes";
@@ -183,6 +183,66 @@ test("deux PDF se déposent réellement et un nouvel ajout quitte l'étape préc
   await expect(page).toHaveURL(/\/pme\/capturer$/);
   await expect(page.getByRole("button", { name: "Importer des PDF", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Photographier", exact: true })).toBeVisible();
+});
+
+/** Choisit un PDF dans l'écran d'ajout, sans en dire le type. */
+async function importerUnPdf(page: Page, nom: string) {
+  await page.goto("/pme/capturer");
+  const attente = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Importer des PDF", exact: true }).click();
+  await (
+    await attente
+  ).setFiles({
+    name: `${nom}.pdf`,
+    mimeType: "application/pdf",
+    buffer: pdfDeRecette(`${nom} ${randomUUID()}`),
+  });
+  return () =>
+    page.getByRole("dialog").getByRole("button", { name: "Je ne sais pas", exact: true }).click();
+}
+
+test("une pièce ajoutée hors ligne attend sur l'appareil et part au retour du réseau", async ({
+  page,
+  context,
+}) => {
+  const envois: number[] = [];
+  page.on("response", (r) => {
+    if (r.request().method() === "POST" && /\/pieces\/[^/]+\/contenu/.test(r.url()))
+      envois.push(r.status());
+  });
+  const confirmer = await importerUnPdf(page, "recette-hors-ligne");
+  await context.setOffline(true);
+  await confirmer();
+  const attend = page.getByText(/pièce attend sur cet appareil/);
+  await expect(attend).toBeVisible();
+  expect(envois).toEqual([]);
+
+  await context.setOffline(false);
+  await expect.poll(() => envois, { timeout: 30_000 }).toEqual([201]);
+  await expect(attend).toBeHidden();
+});
+
+test("une réponse perdue en route ne crée pas une seconde pièce", async ({ page, context }) => {
+  const ids: string[] = [];
+  await page.route("**/rpc", async (route) => {
+    if (!route.request().postData()?.includes('"enregistrer"')) return route.continue();
+    // Le serveur reçoit et inscrit ; la première réponse se perd avant l'appareil.
+    const reponse = await route.fetch();
+    ids.push(((await reponse.json()) as { resultat: { id: string } }).resultat.id);
+    return ids.length === 1 ? route.abort("connectionreset") : route.fulfill({ response: reponse });
+  });
+  await (
+    await importerUnPdf(page, "recette-reponse-perdue")
+  )();
+  await expect.poll(() => ids.length).toBe(1);
+  await expect(page.getByText(/pièce attend sur cet appareil/)).toBeVisible();
+  // Le réseau tombe puis revient : l'appareil renvoie la même pièce.
+  await context.setOffline(true);
+  await page.waitForTimeout(1_500); // Le premier délai entre deux essais est d'une seconde.
+  await context.setOffline(false);
+  await expect.poll(() => ids.length, { timeout: 30_000 }).toBeGreaterThan(1);
+  expect(ids[0]).toBeTruthy();
+  expect(new Set(ids).size).toBe(1);
 });
 
 for (const largeur of [390, 1440]) {
