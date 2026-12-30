@@ -151,9 +151,7 @@ export function refusLisible(erreur: unknown): string | null {
   const e = erreur as ErreurPostgres;
 
   if (erreur instanceof Error && SAISIES_HORS_FORME.has(erreur.message)) return REFUS_DE_SAISIE;
-  // Un dépôt qui lève une clé sans SQLSTATE refuse aussi : la clé est écrite pour l'écran.
-  if (!e.code)
-    return erreur instanceof Error && estUnRefusParCle(erreur.message) ? erreur.message : null;
+  if (!e.code) return null;
 
   // Traduit avant tout filtre : on ne répète jamais la phrase du moteur, donc
   // les champs qu'il a peuplés ne menacent rien ici.
