@@ -55,14 +55,17 @@ import type { ReglesDeLecture } from "./regles-de-lecture.ts";
 import { relireDesCellules, secondLecteurDisponible } from "./paddle.ts";
 import { creerLeSudoku } from "./sudoku.ts";
 import type { PageToken } from "./token-plan.ts";
-import { creerLecteurGoogle, type ReglageDuLecteurGoogle } from "./google-docai.ts";
+import {
+  creerLecteurGoogle,
+  type LecteurGoogle,
+  type ReglageDuLecteurGoogle,
+} from "./google-docai.ts";
 import {
   interroger,
   parseJsonLoose,
   planPourLeModele,
   runVisionRead,
   toRef,
-  visionDisponible,
   type InviteDeDesignation,
   type Releve,
   type VisionRead,
@@ -93,7 +96,7 @@ interface ContexteLecture {
   formesJuridiques: string[];
   /** Ce que la lecture peut envoyer à un fournisseur extérieur (`envoi-externe.ts`). */
   envoi: string;
-  /** Le lecteur Google, s'il est en marche (`google-docai.ts`) : il tient la place de Qwen. */
+  /** Le lecteur Google, s'il est en marche (`google-docai.ts`). */
   google?: ReglageDuLecteurGoogle | null;
   packId: string;
   /** La devise du dossier. */
@@ -166,8 +169,8 @@ export function nommerLEchec(erreur: unknown): unknown {
 interface Lecteurs {
   lire: typeof runVisionRead;
   secondLecteurDisponible: () => boolean;
-  /** Le modèle de vision : sa clé posée, et pas refusée depuis peu (`vision.ts`). */
-  visionDisponible?: () => boolean;
+  /** Le lecteur Google ; absent : celui que la tour a mis en marche. */
+  google?: LecteurGoogle;
   /** Un maillon de la chaîne pour les champs d'une pièce hors facture ; absent : le vrai appel. */
   designer?: (
     m: MaillonDeDesignation,
@@ -175,7 +178,7 @@ interface Lecteurs {
   ) => Promise<ReponseDeDesignation>;
 }
 
-const LECTEURS: Lecteurs = { lire: runVisionRead, secondLecteurDisponible, visionDisponible };
+const LECTEURS: Lecteurs = { lire: runVisionRead, secondLecteurDisponible };
 
 /*
  * La qualite d'une lecture, en preuves et non en impression : le contrat
@@ -218,8 +221,8 @@ export function qualiteDeLecture(b: {
  * Le lecteur du rattrapage : toujours un AUTRE que celui qui vient de lire.
  *
  * - la couche de texte d'un PDF → ses images (PDF hybride) ;
- * - PaddleOCR → le modele de vision ;
- * - le modele de vision → PaddleOCR, seulement s'il n'a pas deja ete essaye
+ * - PaddleOCR → Google, s'il est en marche ;
+ * - une page lue par Google seul → PaddleOCR, seulement s'il n'a pas deja ete essaye
  *   sur cette piece (absent, coupe-circuit) et qu'il est la : sinon on
  *   repaierait un appel pour la meme reponse.
  */
@@ -317,7 +320,8 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
   noterLObjet({ tenant: contexte.piece.tenantId, piece: pieceId });
   // Ce que l'organisation laisse partir, lu une fois : toute la lecture passe par cette porte.
   const envoi = porteDEnvoi(contexte.envoi);
-  const google = contexte.google ? creerLecteurGoogle(api, contexte.google) : null;
+  const google =
+    lecteurs.google ?? (contexte.google ? creerLecteurGoogle(api, contexte.google) : null);
 
   // Le contexte vient d'être lu sous la même identité : la pièce est visible, c'est son fichier
   // qui n'est jamais arrivé. « Introuvable, ou vous n'y avez pas accès » serait faux.
@@ -699,9 +703,6 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
       throw e;
     }
   };
-  /** Le modèle de vision peut-il relire : là, et l'organisation laisse partir une image. */
-  const visionLa = () =>
-    (google ? googlePret() : (lecteurs.visionDisponible?.() ?? true)) && envoi.permet("image");
   return {
     contexte,
     parametres,
@@ -709,7 +710,7 @@ async function preparer(api: AppelApi, pieceId: string, lecteurs: Lecteurs) {
     recettes,
     lire,
     decimalesDe,
-    visionLa,
+    visionLa: googlePret,
     parGoogle: google !== null,
     garderLaSeconde,
     googleARelu: () => googleEssaye,
@@ -1120,10 +1121,7 @@ function lectureAPersister(
  *
  * ================================================= CE QUI A ÉTÉ CORRIGÉ ICI
  *
- * Le commentaire précédent affirmait que le prix de Qwen-VL-OCR « n'a pas été
- * relevé ». Il était périmé : le tarif est en base depuis le 4 octobre 2026.
- *
- * Et surtout, l'échec ne partait QUE dans le champ `journal` de la réponse,
+ * L'échec ne partait QUE dans le champ `journal` de la réponse,
  * que rien ne lit. Résultat, mesuré le 5 octobre : zéro ligne de relevé dans
  * `agents.agent_runs`, et personne ne le savait. La cause était banale — les
  * deux pièces d'essai ont été lues à 14:47:40, et la migration du tarif

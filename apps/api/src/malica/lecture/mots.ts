@@ -3,13 +3,14 @@
  *
  * ================================================================== POURQUOI ICI
  *
- * Aucun lecteur ne rend des mots. La couche texte d'un PDF rend des fragments,
- * Qwen rend des cellules, PaddleOCR rend des lignes. Le plan de jetons, lui,
+ * Aucun lecteur ne rend des mots. La couche texte d'un PDF rend des fragments, PaddleOCR
+ * rend des lignes. Le plan de jetons, lui,
  * raisonne en MOTS — c'est sa définition, et c'est ce qui permet au modèle de
  * désigner « le jeton 163 » plutôt que de recopier un montant.
  *
  * Ce découpage était écrit DEUX fois, dans deux fichiers, sous le même nom et
- * avec le même commentaire : `pdf-text.ts` et `qwen.ts`. Le 14 octobre 2026,
+ * avec le même commentaire (`pdf-text.ts` et le lecteur d'images
+ * d'alors). Le 14 octobre 2026,
  * un troisième lecteur arrive, et une troisième copie aurait été une de trop :
  * la première qui aurait corrigé un cas limite aurait laissé les deux autres
  * en arrière.

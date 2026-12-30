@@ -3,8 +3,9 @@
 # CE QU'ELLE ÉPROUVE : le PARCOURS APPLICATIF, à travers le relais et contre
 # une vraie base — pages, session, référentiel, dépôt et relecture des octets,
 # conversations, historique, transmission au cabinet — PUIS LA CHAÎNE DE
-# LECTURE : une image lue par l'œil (Qwen-VL) et la désignation (DeepSeek), et
-# une question à Malica (DeepSeek). Pour chaque appel, le journal écrit la
+# LECTURE : une image lue par le lecteur de production (`infra/ocr`), prouvée par
+# le moteur, désignée par un modèle pour ce qui reste, et une question à Malica
+# (DeepSeek). Pour chaque appel, le journal écrit la
 # route, le modèle et les jetons ; un appel sans jetons est un échec
 # (`outils/epreuve-bout-en-bout.mjs --modeles`).
 #
@@ -17,9 +18,9 @@
 # Secret recommandé : ANTHROPIC_API_KEY — Claude désigne les pièces depuis le
 # 8 novembre 2026 ; absent, la désignation passe au repli DeepSeek (avertissement).
 #
-# Secrets attendus : DEEPSEEK_API_KEY, QWEN_API_KEY, QWEN_BASE_URL — la lecture
-# d'une photo et l'encodage des questions passent aujourd'hui par Qwen, la
-# désignation et le conseil par DeepSeek. SANS EUX, ou refusés par le fournisseur
+# Secret attendu : DEEPSEEK_API_KEY — le repli de la désignation et le conseil.
+# Le lecteur Google et l'encodage des questions n'ont pas de clé : ils prennent le
+# jeton de la machine de production, et ne s'éprouvent pas ici. SANS LUI, ou refusé
 # (`outils/cles-des-modeles.mjs`), le parcours sans modèle se joue quand même, et
 # l'épreuve finit en rouge en nommant la clé. Ni verte, ni silencieuse.
 
@@ -76,11 +77,34 @@ jobs:
       CORS_ORIGINS: http://localhost:8080
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-      QWEN_API_KEY: ${{ secrets.QWEN_API_KEY }}
-      QWEN_BASE_URL: ${{ secrets.QWEN_BASE_URL }}
+      # Le lecteur de production, démarré plus bas.
+      OCR_URL: http://127.0.0.1:8095
 
     steps:
       - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Le service OCR (infra/ocr), construit
+        uses: docker/build-push-action@v7
+        with:
+          context: infra/ocr
+          file: infra/ocr/Dockerfile
+          tags: malica-ocr:epreuve
+          load: true
+          cache-from: type=gha,scope=malica-ocr
+
+      - name: Le service OCR, démarré
+        run: |
+          docker run -d --name ocr -p 8095:8000 \
+            -e OMP_NUM_THREADS=2 -e OCR_LECTEURS=1 \
+            -e OCR_MODELE_RECONNAISSANCE_ARABE=arabic_PP-OCRv5_mobile_rec \
+            malica-ocr:epreuve
+          for i in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:8095/sante >/dev/null && break
+            sleep 5
+          done
+          curl -fsS http://127.0.0.1:8095/sante >/dev/null
 
       - uses: actions/setup-node@v7
         with:
@@ -89,6 +113,10 @@ jobs:
 
       - name: Installer
         run: npm ci
+
+      # L'API lit avec le sudoku, comme en production.
+      - name: Le moteur du sudoku
+        uses: ./.github/actions/moteur-sudoku
 
       - name: Monter le schéma
         run: node db/migrer.mjs --base "$DATABASE_URL_ADMIN" --mot-de-passe-api
@@ -144,3 +172,4 @@ jobs:
         run: |
           echo "::group::api"; tail -200 api.log; echo "::endgroup::"
           echo "::group::web"; tail -100 web.log; echo "::endgroup::"
+          echo "::group::ocr"; docker logs --tail 100 ocr; echo "::endgroup::"

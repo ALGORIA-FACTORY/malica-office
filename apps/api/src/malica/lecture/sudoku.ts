@@ -277,7 +277,7 @@ export function jetonsDuSudoku(
    * donne aucune confiance, et un jeton sans confiance passe pour exact (la couche de texte
    * d'un PDF). Or un modèle récrit ce qu'il lit avec assurance — « Cartouche d'encore »,
    * « Sismara » pour « Sidmara », une date en 2066, un nom arabe remplacé par son libellé
-   * (banc Qwen du 8 novembre 2026 : 80 valeurs fausses affirmées). Chacun de ses mots est
+   * (banc d'un modèle de vision, 8 novembre 2026 : 80 valeurs fausses affirmées). Chacun de ses mots est
    * donc DOUTEUX : un texte qu'aucun calcul ne prouve se montre, signalé, jamais affirmé.
    */
   lecteurGeneratif = false,
