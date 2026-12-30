@@ -156,7 +156,7 @@ Factures : PDF au gabarit ALGORIA en français, anglais et arabe ; courriel bran
 - Avis de l'abonnement (`notif.prevenir_les_abonnements`) : demande à payer, fermeture proche, fermeture, essai « fin proche » et « fin », descente refusée, relevé, attributions fermées, suspension proche, suspendu, facture réglée (le reçu).
 - Échéances fiscales : rappel une fois par jour à l'approche (`l-echeance-qui-approche-se-dit-une-fois-par-jour.test.ts`).
 - Relances d'impayé : supprimées (`a_relancer_v`, `notif.relancer_les_impayes`, `paliers_impaye` retirés par `398180`) puisqu'aucune facture impayée n'existe plus. L'impayé se traite par la fermeture du dossier (PME) ou par le blocage puis la suspension (comptabilité).
-- Notification push : non livrée.
+- Alertes sur le téléphone (0.2.175, `20261231845300`) : la base décide et regroupe, `apps/api/src/relances/avis.ts` remet à Firebase Cloud Messaging avec l'identité de la machine, sans clé. La variable `FIREBASE_PROJET` de l'environnement GitHub les ouvre ; absente, rien ne part. Les textes ne portent ni nom ni montant. L'application doit être construite avec le secret `GOOGLE_SERVICES_JSON` : une nouvelle version Google Play est nécessaire, une mise à jour en vol ne suffit pas.
 
 ### 1.8 Mobile
 
@@ -164,7 +164,7 @@ Factures : PDF au gabarit ALGORIA en français, anglais et arabe ; courriel bran
 - Mise à jour en vol par Capgo (canaux `staging`, `pilote`, `production`, étiquette `web-v*`, `ota.yml` qui attend la CI verte). Les émulateurs de la CI ne s'inscrivent plus chez Capgo (`autoUpdate: false`, `statsUrl` vide quand `MALICA_COQUE_EMULATEUR=1`, PR #466). INCERTAIN : levée du blocage du plan Capgo (cycle du 4 décembre) ; vérifier dans la console Capgo avant toute mise à jour en vol.
 - La coque ne vend rien : ni prix, ni offre, ni recharge, ni paiement, ni acceptation d'abonnement (`packages/socle/src/commerce.ts`, 403 « indisponible dans l'application », garde CI `outils/coque-sans-commerce.mjs`). Conséquence : la coque n'affiche ni l'essai ni sa fin ; la base refuse déjà les pièces et les lectures d'un dossier fermé. Elle n'invite que sur une place incluse (`20261023120000`).
 - Les mises à jour en vol ne sont pas signées (constat de la revue du 02/12).
-- Version du code : 0.2.133 (`package.json`, source unique du site et de la coque). Le pilote porte 0.2.133 (UX-27 : la 0.2.134 attendue n'existe pas sur la branche).
+- Version du code : celle de `package.json`, source unique du site et de la coque (0.2.175 au 30/12/2026).
 
 ### 1.9 Langues
 
@@ -181,7 +181,7 @@ Livré (PR #469, migration `20261231350000`, puis lot A `360000` ; points L-ESSA
 ### 2.1 Pile technique et dépôt
 
 - Dépôt `ALGORIA-FACTORY/malica-office`, espace de travail npm : `apps/web` (React, Vite, TanStack Start, routage par fichiers, PWA), `apps/api` (Node.js 22, Express, `pg`), `packages/socle` (domaine pur, ne dépend que de `decimal.js` et `zod`), `packages/sudoku` (moteur de preuve en Rust compilé en WebAssembly, `malica_sudoku.wasm`), `db/` (migrations, exécuteur, registre, corpus), `infra/` (composition, déploiement, sauvegarde, OCR, Google Cloud), `android/`, `contrat/`, `outils/`.
-- Ports : 8080 (web), 3000 (API). Version racine 0.2.133.
+- Ports : 8080 (web), 3000 (API). Version racine : `package.json`.
 - Règles d'architecture R1 à R12 d'`AGENTS.md`, tenues par des tests (domaine pur, zéro hallucination, Malica appelle sans calculer, zéro constante réglementaire en dur, un moteur pour N juridictions, isolation par la base, correction par écriture nouvelle, modèle = donnée, rien de mort avec `knip`, défaut visible et surchargeable, migration reproductible, ni orphelin ni doublon ni littéral en base).
 - Le dépôt GitHub est public alors qu'il contient le dossier d'invention et le moteur (urgence de la revue du 02/12). INCERTAIN : visibilité actuelle, à lire par `gh repo view`.
 
@@ -234,7 +234,7 @@ Tranché par le code et la configuration (`infra/gcp/pilote.sh`, `.github/workfl
 
 - Une version est une étiquette `vX.Y.Z` posée sur `main` après CI verte ; `images.yml` publie les images. `deployer.yml` (manuel, environnement GitHub `pilote` ou `production` avec approbation) ouvre le tunnel IAP par identité fédérée (aucune clé Google), dépose le commit en paquet git, prête un jeton de registre le temps du `pull`, puis appelle `deployer <version>` derrière la porte SSH (`infra/porte-ssh.sh`, deux commandes permises, plus la relecture du journal et des lectures échouées). Le serveur ne détient ni code ni jeton.
 - Sur la machine, `infra/deployer.sh` met le dépôt sur la version déposée, écrit `VERSION=` dans `.env`, `docker compose pull` puis `up -d` (le service `migrer` joue les migrations manquantes avant l'API), puis sonde `/sante/profonde` pendant 90 s ; rouge = journaux affichés et échec visible.
-- Retour arrière : le même geste avec l'étiquette précédente. Il ne marche que si les migrations sont « expansion puis contraction » ; il n'existe aucun retour arrière automatique du schéma. Une ouverture à tous le 5 décembre exige un retour arrière prêt et répété (réserve de l'équipe technique, 02/12).
+- Retour arrière : le même geste avec l'étiquette précédente. Il ne marche que si les migrations sont « expansion puis contraction » ; il n'existe aucun retour arrière automatique du schéma. Depuis la 0.2.175, une copie signée de la base est gardée sur place avant chaque mise à jour (service `avant-migration`, `sauvegarder.sh avant-migration`) ; sans elle, la mise à jour ne part pas. Pour revenir aussi au schéma d'avant : `restaurer.sh lister`, puis `REMPLACER=oui restaurer.sh remplacer avant-migration-<horodatage>-<état>.dump`, API et site arrêtés, puis déployer l'étiquette précédente. Ce qui a été saisi après la mise à jour n'est pas dans cette copie ; la base remplacée reste sous le nom `malica_avant_<horodatage>`. Une ouverture à tous le 5 décembre exige un retour arrière prêt et répété (réserve de l'équipe technique, 02/12).
 - Rien n'est déployé de la branche : fusion dans `main`, étiquette et déploiement attendent l'OK du CEO.
 
 ### 2.8 Sauvegarde et restauration
@@ -302,7 +302,7 @@ Règles complémentaires en vigueur :
 - Mentions : matricule et nom du client et de l'émetteur, adresse, numéro de série continu, date, HT, TVA, timbre, TTC, « payée ». Le client est figé à l'émission (`client_nom`, `client_adresse`, `destinataire_legal_id`, `340000`) ; la facture d'une PME est adressée à la société facturée (la principale, non archivée). Adresse, RNE, conditions de paiement et coordonnées bancaires imprimées viennent de la Tour, jamais du code.
 - Réserve fiscale (N1) : sur les chemins hors ligne (virement, règlement hors ligne), aucun contrôle n'exige le matricule et l'adresse du client ; une facture peut naître sans eux et ne se corrige ensuite que par avoir. À vérifier en rejouant avec une société sans matricule.
 - Avoir : série `MO-TN-AV`, intitulé « Facture d'avoir », aucun timbre, TVA imputée au mois d'émission, raison de 10 caractères au moins, transmission à TTN « non requise », rien envoyé au client (`plateforme.reglages_avoirs`, semé le 28/11). Cette forme est décidée par le CEO (01/12, DEC-FAC-02) ; chaque valeur reste remplaçable par un réglage daté, sans migration de code.
-- Conformité : le CEO a tranché le 01/12 (pas d'El Fatoora, série propre, pas de conseil externe). Risque en cas de contrôle, qui ne remet pas la décision en cause (DAP-FISC-05) : « TN-I11 » est le code de document de TTN et un numéro non enregistré chez TTN peut prêter à confusion ; la loi de finances 2026 étend la facture électronique aux services ; le registre ALGORIA fait passer toute facture ALGORIA par El Fatoora. Selon le CEO, le projet de loi de finances 2027 reporte El Fatoora à 2028 (texte non consulté ici).
+- Conformité : le CEO a tranché le 01/12 (pas d'El Fatoora, série propre, pas de conseil externe). Risque en cas de contrôle, qui ne remet pas la décision en cause (DAP-FISC-05) : « TN-I11 » est le code de document de TTN et un numéro non enregistré chez TTN peut prêter à confusion ; la loi de finances 2026 étend la facture électronique aux services ; le registre ALGORIA fait passer toute facture ALGORIA par El Fatoora. La loi de finances 2027 (loi 2026-22 du 10/12/2026, JORT 118, art. 69, lue dans le texte arabe) reporte au 01/01/2028 l'AMENDE sur les factures papier ; l'OBLIGATION de facture électronique demeure, pour les services depuis le 01/01/2026 (loi de finances 2026, art. 53).
 
 ### 3.3 TVA et timbre
 
@@ -668,7 +668,7 @@ Chaque question donne son identifiant, la question précise, les options, une re
 - **DAP-MOB-01 — Mises à jour en vol bloquées (Capgo).** Le compte a dépassé son quota à cause des émulateurs de la CI. Le blocage dure jusqu'à la fin du cycle, le 4/12. Options : crédits, plan supérieur (39 $ par mois), ou demande au support de retirer les appareils d'émulateur. Recommandation : la demande au support d'abord ; à défaut, un build natif sur la piste interne, comme pour 0.2.129. INCERTAIN : l'état du compte au 02/12. Qui : CEO (budget). Échéance : avant le 5/12.
 - **DAP-MOB-02 — Version 0.2.134 (UX-27).** `package.json` porte 0.2.133 sur `main` et sur la branche. Le pilote affiche 0.2.133, et aucun commit ne passe à 0.2.134. Options : numéroter la livraison du 5/12 en 0.2.134 (ou plus), ou garder 0.2.133. Recommandation : monter la version dans `package.json` au moment de la fusion (règle « jamais réutilisé ») et déployer ce numéro sur le pilote avant la production. Qui : CEO. Échéance : avant le 5/12.
 - **DAP-MOB-03 — Nom du dépôt GitHub.** Le dépôt est `ALGORIA-FACTORY/malica-office`, mais la condition d'identité fédérée de `android.yml` n'accepte que `wbarouni/malica-office` (`.github/workflows/android.yml:18`). Options : aligner la condition côté Google Cloud, ou garder l'ancien nom. Recommandation : lire la condition Workload Identity sur Google Cloud et l'aligner sur `ALGORIA-FACTORY/malica-office`, sinon la publication Play peut échouer. Qui : CEO et exploitation. Échéance : avant la prochaine publication Android.
-- **DAP-MOB-04 — Push.** Le push n'est pas livré. Recommandation : une décision de produit d'abord, puis les identifiants APNs et FCM. Qui : CEO. Échéance : après le 5/12.
+- **DAP-MOB-04 — Push.** Tranché par le CEO le 29/12/2026 : livré pour Android dans la 0.2.175 (§ 1.7). Reste : la version Google Play et l'essai sur un vrai téléphone.
 
 ### 5.9 Infrastructure et lancement
 
