@@ -1941,7 +1941,7 @@ export const ar: DictArabe = {
   "pme.conseil.douteAvisDemande": "قرأ الحريف إجابة ماليكا هذه ويطلب رأي محاسبته.",
   "pme.conseil.aConfirmerSansEnvoi":
     "يُستحسن أن تؤكدها محاسبتكم: لم أتمكن من إرسال هذه الإجابة إليها.",
-  "pme.conseil.sansCabinet": "لا محاسب يتابع هذا الملف بعد: هذه الإجابة لم يراجعها خبير محاسب.",
+  "pme.conseil.sansCabinet": "لا محاسب يتابع هذا الملف بعد: هذه الإجابة لم يراجعها محاسب.",
   "pme.conseil.relu": "راجعها محاسبكم وصادق عليها.",
   "pme.conseil.sources": "المصادر: {liste}",
   "pme.conseil.cite.lacune":
@@ -2262,12 +2262,18 @@ export const ar: DictArabe = {
   "cab.malica.plusTard": "لاحقًا",
   "cab.malica.agents": "الوكلاء في العمل",
   "cab.malica.promesse": "لا تخترع أي رقم: كل مبلغ يأتي من حساب قابل للتثبت مع استشهاده.",
-  "cab.malica.lede.file": "{n} وثيقة تنتظر إجراءً. أيام انتظار أقدمها: {jours}.",
-  "cab.malica.lede.file#one": "وثيقة واحدة تنتظر إجراءً. أيام انتظارها: {jours}.",
-  "cab.malica.lede.file#two": "وثيقتان تنتظران إجراءً. أيام انتظار أقدمهما: {jours}.",
-  "cab.malica.lede.file#few": "{n} وثائق تنتظر إجراءً. أيام انتظار أقدمها: {jours}.",
-  "cab.malica.lede.file#many": "{n} وثيقة تنتظر إجراءً. أيام انتظار أقدمها: {jours}.",
-  "cab.malica.lede.file#other": "{n} وثيقة تنتظر إجراءً. أيام انتظار أقدمها: {jours}.",
+  "cab.malica.lede.file": "{n} وثيقة تنتظر إجراءً. مدة انتظار أقدمها: {jours}.",
+  "cab.malica.lede.file#one": "وثيقة واحدة تنتظر إجراءً. مدة انتظارها: {jours}.",
+  "cab.malica.lede.file#two": "وثيقتان تنتظران إجراءً. مدة انتظار أقدمهما: {jours}.",
+  "cab.malica.lede.file#few": "{n} وثائق تنتظر إجراءً. مدة انتظار أقدمها: {jours}.",
+  "cab.malica.lede.file#many": "{n} وثيقة تنتظر إجراءً. مدة انتظار أقدمها: {jours}.",
+  "cab.malica.lede.file#other": "{n} وثيقة تنتظر إجراءً. مدة انتظار أقدمها: {jours}.",
+  "cab.malica.lede.jours": "{count} يوم",
+  "cab.malica.lede.jours#one": "يوم واحد",
+  "cab.malica.lede.jours#two": "يومان",
+  "cab.malica.lede.jours#few": "{count} أيام",
+  "cab.malica.lede.jours#many": "{count} يومًا",
+  "cab.malica.lede.jours#other": "{count} يوم",
   "cab.malica.lede.calme": "لا شيء ينتظر حركة اليوم. أراقب الآجال.",
   "cab.malica.lede.piece":
     "قراءة على مرحلتين: المستدِل لم يرَ الصورة أبدًا. الاستشهادات تربط كل مبلغ بنصه.",
@@ -3022,7 +3028,7 @@ export const ar: DictArabe = {
   "cab.settings.tab.comptabilite": "القواعد المحاسبية",
   "reglages.compta.portee": "العرض والضبط لـ",
   "reglages.compta.portee.cabinet": "المحاسبة كلها",
-  "reglages.compta.aConfirmer": "قيمة افتراضية يؤكدها خبير محاسب",
+  "reglages.compta.aConfirmer": "اختيار افتراضي من Malica، تصادق عليه محاسبتكم",
   "reglages.compta.nonApplique": "محفوظ — لم تطبّقه Malica بعد",
   "reglages.compta.aide.texte": "ما يقوله النص",
   "reglages.compta.aide.pratique": "ممارسة المحاسبات",
@@ -4402,7 +4408,7 @@ export const ar: DictArabe = {
   "cab.cours.aide.pourquoi":
     "الفاتورة بعملة {devise}، والملف ممسوك بعملة {vers}: يُحوَّل القيد بسعر {source} لليوم الذي تحدده قاعدة الصرف. بدون هذا السعر، لا يُقترح شيء.",
   "cab.cours.aide.regle":
-    "قاعدة الصرف (اليوم المعتمد، والرجوع إلى آخر سعر منشور، وفارق التقريب) قيمة افتراضية من Malica، يؤكدها خبير محاسب.",
+    "قاعدة الصرف (اليوم المعتمد، والرجوع إلى آخر سعر منشور، وفارق التقريب) اختيار افتراضي من Malica، تصادق عليه محاسبتكم.",
   "cab.cours.aide.trace":
     "السعر الذي تدخله مؤرَّخ ومحفوظ باسمك؛ ويسري على ملفات محاسبتك. يُضاف التصحيح مع سببه ولا يُمحى شيء، وتُعاد معالجة الوثيقة فورًا.",
   "cab.cours.taux": "{vers} مقابل {unite} {devise}",
@@ -4433,7 +4439,7 @@ export const ar: DictArabe = {
   "cab.cours.portee": "يسري الاستثناء",
   "change.regle.titre": "قاعدة الصرف التي ضبطتها المحاسبة",
   "change.regle.aide":
-    "مصدر السعر، واليوم المعتمد، ومدى الرجوع إلى آخر سعر منشور، وقاعدة فارق التقريب. تقدّم Malica قيمة افتراضية يؤكدها خبير محاسب؛ وتضبطها المحاسبة. تُعاد معالجة الوثائق بالعملة الأجنبية عند فتحها.",
+    "مصدر السعر، واليوم المعتمد، ومدى الرجوع إلى آخر سعر منشور، وقاعدة فارق التقريب. تقترح Malica قيمة افتراضية؛ وتضبطها المحاسبة. تُعاد معالجة الوثائق بالعملة الأجنبية عند فتحها.",
   "change.regle.arretee": "تم ضبط قاعدة الصرف.",
   "change.regle.arretee.detail": "تُعاد معالجة الوثائق بالعملة الأجنبية عند فتحها.",
   "cab.ecriture.ligne.libelle": "البيان",
@@ -6806,8 +6812,18 @@ export const ar: DictArabe = {
   "tour.abonnement.annuel.ouvert": "مفتوح للحرفاء المباشرين",
   "tour.abonnement.annuel.ferme": "مغلق",
   "tour.abonnement.annuel.offerts": "الأشهر المجانية من اثني عشر",
-  "pme.essai.bandeau": "تجربة مجانية · تبقى {jours} أيام",
-  "pme.essai.bandeau.alerte": "لم يبق من التجربة إلا {jours} أيام",
+  "pme.essai.bandeau": "تجربة مجانية · يبقى {count} يوم",
+  "pme.essai.bandeau#one": "تجربة مجانية · يبقى يوم واحد",
+  "pme.essai.bandeau#two": "تجربة مجانية · يبقى يومان",
+  "pme.essai.bandeau#few": "تجربة مجانية · تبقى {count} أيام",
+  "pme.essai.bandeau#many": "تجربة مجانية · يبقى {count} يومًا",
+  "pme.essai.bandeau#other": "تجربة مجانية · يبقى {count} يوم",
+  "pme.essai.bandeau.alerte": "لم يبق من التجربة إلا {count} يوم",
+  "pme.essai.bandeau.alerte#one": "لم يبق من التجربة إلا يوم واحد",
+  "pme.essai.bandeau.alerte#two": "لم يبق من التجربة إلا يومان",
+  "pme.essai.bandeau.alerte#few": "لم يبق من التجربة إلا {count} أيام",
+  "pme.essai.bandeau.alerte#many": "لم يبق من التجربة إلا {count} يومًا",
+  "pme.essai.bandeau.alerte#other": "لم يبق من التجربة إلا {count} يوم",
   "pme.essai.bandeau.dernier": "اليوم الأخير من التجربة",
   "pme.essai.choisir": "اختيار عرض",
   "pme.essai.termine.autres": "أو اختاروا عرضًا آخر",
@@ -7271,9 +7287,29 @@ export const ar: DictArabe = {
     "لتفعيل الشحن التلقائي، اختاروا فئة وحدّدوا سقفًا شهريًا.",
   "pme.reglages.paiement.nonAbouti": "لم يكتمل الدفع — أعيدوا المحاولة",
   "pme.reglages.offres.devis":
-    "المبلغ المستحق الآن: {ttc} {devise} مع الأداء، عن آخر {jours} أيام من شهر من {total} يومًا. ثم {plein} {devise} شهريًا مع الأداء والطابع.",
+    "المبلغ المستحق الآن: {ttc} {devise} مع الأداء، عن آخر {count} يوم من شهر من {total} يومًا. ثم {plein} {devise} شهريًا مع الأداء والطابع.",
+  "pme.reglages.offres.devis#one":
+    "المبلغ المستحق الآن: {ttc} {devise} مع الأداء، عن اليوم الأخير من شهر من {total} يومًا. ثم {plein} {devise} شهريًا مع الأداء والطابع.",
+  "pme.reglages.offres.devis#two":
+    "المبلغ المستحق الآن: {ttc} {devise} مع الأداء، عن آخر يومين من شهر من {total} يومًا. ثم {plein} {devise} شهريًا مع الأداء والطابع.",
+  "pme.reglages.offres.devis#few":
+    "المبلغ المستحق الآن: {ttc} {devise} مع الأداء، عن آخر {count} أيام من شهر من {total} يومًا. ثم {plein} {devise} شهريًا مع الأداء والطابع.",
+  "pme.reglages.offres.devis#many":
+    "المبلغ المستحق الآن: {ttc} {devise} مع الأداء، عن آخر {count} يومًا من شهر من {total} يومًا. ثم {plein} {devise} شهريًا مع الأداء والطابع.",
+  "pme.reglages.offres.devis#other":
+    "المبلغ المستحق الآن: {ttc} {devise} مع الأداء، عن آخر {count} يوم من شهر من {total} يومًا. ثم {plein} {devise} شهريًا مع الأداء والطابع.",
   "pme.reglages.offres.devis.timbre":
-    "المبلغ المستحق الآن: {ttc} {devise} مع الأداء والطابع، عن آخر {jours} أيام من شهر من {total} يومًا. ثم {plein} {devise} شهريًا مع الأداء والطابع.",
+    "المبلغ المستحق الآن: {ttc} {devise} مع الأداء والطابع، عن آخر {count} يوم من شهر من {total} يومًا. ثم {plein} {devise} شهريًا مع الأداء والطابع.",
+  "pme.reglages.offres.devis.timbre#one":
+    "المبلغ المستحق الآن: {ttc} {devise} مع الأداء والطابع، عن اليوم الأخير من شهر من {total} يومًا. ثم {plein} {devise} شهريًا مع الأداء والطابع.",
+  "pme.reglages.offres.devis.timbre#two":
+    "المبلغ المستحق الآن: {ttc} {devise} مع الأداء والطابع، عن آخر يومين من شهر من {total} يومًا. ثم {plein} {devise} شهريًا مع الأداء والطابع.",
+  "pme.reglages.offres.devis.timbre#few":
+    "المبلغ المستحق الآن: {ttc} {devise} مع الأداء والطابع، عن آخر {count} أيام من شهر من {total} يومًا. ثم {plein} {devise} شهريًا مع الأداء والطابع.",
+  "pme.reglages.offres.devis.timbre#many":
+    "المبلغ المستحق الآن: {ttc} {devise} مع الأداء والطابع، عن آخر {count} يومًا من شهر من {total} يومًا. ثم {plein} {devise} شهريًا مع الأداء والطابع.",
+  "pme.reglages.offres.devis.timbre#other":
+    "المبلغ المستحق الآن: {ttc} {devise} مع الأداء والطابع، عن آخر {count} يوم من شهر من {total} يومًا. ثم {plein} {devise} شهريًا مع الأداء والطابع.",
   "pme.reglages.recharges.auto.arreter": "إيقاف",
   "pme.reglages.recharges.auto.active":
     "مفعّل: {palier}، حتى {plafond} {devise} دون اعتبار الأداءات شهريا.",
@@ -8411,7 +8447,7 @@ export const ar: DictArabe = {
   "tva.declaration.aide":
     "يتلقى كل سطر من التصريح الشهري الأداء على القيمة المضافة حسب طبيعته: يُصرَّح بأداء الأصول الثابتة (أصل مُقيَّد في الصنف 2) بمعزل عن أداء السلع والخدمات الأخرى. تُقرأ الطبيعة من قيد المحاسبة، أو من بنود الفاتورة المرتبة حسب المخطط المحاسبي.",
   "tva.declaration.aConfirmer":
-    "هذه الأسطر إعداد افتراضي من Malica: يجب أن يؤكد خبير محاسب مطابقتها الدقيقة للنموذج الجاري به العمل.",
+    "هذه الأسطر اختيار افتراضي من Malica: قارنوها بالنموذج الجاري به العمل قبل الإيداع.",
   "tva.declaration.indications": "إرشادات أخرى",
   "tva.declaration.indications.aide":
     "هذه الشراءات لا تغيّر الأداء المستوجب دفعه. يطلب التصريح مبلغها دون أداء.",
@@ -9150,7 +9186,7 @@ export const ar: DictArabe = {
   "tour.fiscalite.prochaine_echeance": "أقرب استحقاق للمنصة: {date}",
   "tour.fiscalite.aucune_echeance": "لا استحقاق قادم: لا رخصة نشطة.",
   "tour.fiscalite.verdict":
-    "يتحقق المحرّك من تواصل التواريخ (الثغرات والتداخلات) لا من مطابقة نسبة أو معلوم للقانون: كل قيمة ومرجع مُدخَلين يؤكدهما الخبير المحاسب خارج هذه الشاشة.",
+    "يتحقق المحرّك من تواصل التواريخ (الثغرات والتداخلات) لا من مطابقة نسبة أو معلوم للقانون: كل قيمة ومرجع مُدخَلين يُراجَعان على النص الرسمي خارج هذه الشاشة.",
   "tour.fiscalite.historique": "سجل السطور المؤرَّخة",
   "tour.fiscalite.aucune_ligne": "لا سطر مؤرَّخ في الحزمة.",
   "tour.fiscalite.col.nature": "الصنف",
@@ -9162,7 +9198,7 @@ export const ar: DictArabe = {
   "tour.fiscalite.nature.tva": "الأداء على القيمة المضافة (نسبة، %)",
   "tour.fiscalite.nature.parametre": "معطى فاتورة",
   "tour.fiscalite.sans_fin": "بلا نهاية",
-  "tour.fiscalite.a_confirmer": "المرجع القانوني يؤكده الخبير المحاسب (لوحظ في {jour}).",
+  "tour.fiscalite.a_confirmer": "المرجع القانوني يُراجَع على النص الرسمي (لوحظ في {jour}).",
   "tour.fiscalite.publier.titre": "نشر فترة جديدة",
   "tour.fiscalite.publier.aide":
     "أدخلوا قانون المالية قبل تاريخ سريانه، لا بأثر رجعي. اتركوا فارغًا ما لا يتغيّر. المرجع القانوني والسبب إلزاميان. تُغلق الفترة الجارية في اليوم السابق ولا تُمسّ أي فاتورة صادرة.",

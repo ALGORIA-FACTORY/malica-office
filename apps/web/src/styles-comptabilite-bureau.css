@@ -2978,6 +2978,21 @@
     padding-inline-start: 16px;
   }
 }
+/* Au téléphone, un nom de client et la note d'un indicateur se lisent en entier. */
+@media (max-width: 639px) {
+  [data-surface="comptabilite"] :is(.cb-kpi > small, .cb-carte-client-nom b),
+  [data-surface="comptabilite"] .cb-table-clients-client button {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+/* Au doigt, une case à cocher fait 24 px. */
+@media (pointer: coarse) {
+  [data-surface="comptabilite"] .cb-case {
+    width: 24px;
+    height: 24px;
+  }
+}
 /* Le ton neutre : un état sans alerte (archive, en attente d'un autre, sans objet). */
 [data-surface="comptabilite"] [data-ton="nu"] {
   --cb-ton: var(--cb-t2);

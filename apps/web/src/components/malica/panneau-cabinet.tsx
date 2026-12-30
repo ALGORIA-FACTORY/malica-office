@@ -294,7 +294,7 @@ export function PanneauCabinet() {
       ? t("cab.malica.lede.file", {
           count: aSuperviser.length,
           n: aSuperviser.length,
-          jours: plusAncienne,
+          jours: t("cab.malica.lede.jours", { count: plusAncienne }),
         })
       : t("cab.malica.lede.calme");
 

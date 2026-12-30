@@ -1840,7 +1840,7 @@ export const fr = {
   "pme.conseil.aConfirmerSansEnvoi":
     "À faire confirmer par votre comptabilité : je n’ai pas pu lui transmettre cette réponse.",
   "pme.conseil.sansCabinet":
-    "Aucune comptabilité ne suit encore ce dossier : cette réponse n’a pas été relue par un expert-comptable.",
+    "Aucune comptabilité ne suit encore ce dossier : cette réponse n’a pas été relue par une comptabilité.",
   "pme.conseil.relu": "Relu et validé par votre comptable.",
   "pme.conseil.sources": "Sources : {liste}",
   "pme.conseil.cite.lacune":
@@ -2166,11 +2166,13 @@ export const fr = {
   "cab.malica.agents": "Agents au travail",
   "cab.malica.promesse":
     "Elle n’invente aucun chiffre : chaque montant vient d’un calcul vérifiable, avec sa citation.",
-  "cab.malica.lede.file":
-    "{n} pièces attendent un geste ; la plus ancienne attend depuis {jours} jours.",
-  "cab.malica.lede.file#one": "{n} pièce attend un geste, depuis {jours} jours.",
+  "cab.malica.lede.file": "{n} pièces attendent un geste ; la plus ancienne attend depuis {jours}.",
+  "cab.malica.lede.file#one": "{n} pièce attend un geste, depuis {jours}.",
   "cab.malica.lede.file#other":
-    "{n} pièces attendent un geste ; la plus ancienne attend depuis {jours} jours.",
+    "{n} pièces attendent un geste ; la plus ancienne attend depuis {jours}.",
+  "cab.malica.lede.jours": "{count} jours",
+  "cab.malica.lede.jours#one": "{count} jour",
+  "cab.malica.lede.jours#other": "{count} jours",
   "cab.malica.lede.calme": "Rien n’attend un geste aujourd’hui. Je veille sur les échéances.",
   "cab.malica.lede.piece":
     "Lecture en deux passes : le raisonneur n’a jamais vu l’image. Les citations relient chaque montant à son texte.",
@@ -2899,7 +2901,7 @@ export const fr = {
   "cab.settings.tab.comptabilite": "Règles comptables",
   "reglages.compta.portee": "Voir et arrêter pour",
   "reglages.compta.portee.cabinet": "Toute la comptabilité",
-  "reglages.compta.aConfirmer": "Défaut à confirmer par un expert-comptable",
+  "reglages.compta.aConfirmer": "Choix par défaut de Malica, à valider par votre comptabilité",
   "reglages.compta.nonApplique": "Enregistré — pas encore appliqué par Malica",
   "reglages.compta.aide.texte": "Ce que dit le texte",
   "reglages.compta.aide.pratique": "Pratique des comptabilités",
@@ -4441,7 +4443,7 @@ export const fr = {
   "cab.cours.aide.pourquoi":
     "La facture est en {devise}, le dossier tenu en {vers} : l’écriture se convertit au cours {source} du jour que la règle de change désigne. Sans ce cours, rien ne se propose.",
   "cab.cours.aide.regle":
-    "La règle de change (le jour retenu, le recul jusqu’au dernier cours publié, l’écart d’arrondi) est un défaut livré par Malica, à confirmer par un expert-comptable.",
+    "La règle de change (le jour retenu, le recul jusqu’au dernier cours publié, l’écart d’arrondi) est un choix par défaut de Malica, à valider par votre comptabilité.",
   "cab.cours.aide.trace":
     "Le cours saisi est daté et gardé à votre nom ; il vaut pour les dossiers de votre comptabilité. Une correction s’ajoute, motivée ; rien n’est effacé, et la pièce est rejugée aussitôt.",
   "cab.cours.taux": "{vers} pour {unite} {devise}",
@@ -4470,7 +4472,7 @@ export const fr = {
   "cab.cours.portee": "La dérogation vaut",
   "change.regle.titre": "Règle de change arrêtée par la comptabilité",
   "change.regle.aide":
-    "La source du cours, le jour retenu, le recul jusqu’au dernier cours publié et la règle d’écart d’arrondi. Malica livre un défaut, à confirmer par un expert-comptable ; la comptabilité l’arrête. Les pièces en devise se rejugent à leur ouverture.",
+    "La source du cours, le jour retenu, le recul jusqu’au dernier cours publié et la règle d’écart d’arrondi. Malica propose un choix par défaut ; la comptabilité l’arrête. Les pièces en devise se rejugent à leur ouverture.",
   "change.regle.arretee": "Règle de change arrêtée.",
   "change.regle.arretee.detail": "Les pièces en devise se rejugent à leur ouverture.",
   "cab.ecriture.ligne.libelle": "Libellé",
@@ -6775,8 +6777,12 @@ export const fr = {
   "tour.abonnement.annuel.ouvert": "Ouvert aux clients en direct",
   "tour.abonnement.annuel.ferme": "Fermé",
   "tour.abonnement.annuel.offerts": "Mois offerts sur douze",
-  "pme.essai.bandeau": "Essai gratuit · {jours} jours restants",
-  "pme.essai.bandeau.alerte": "Plus que {jours} jours d'essai",
+  "pme.essai.bandeau": "Essai gratuit · {count} jours restants",
+  "pme.essai.bandeau#one": "Essai gratuit · {count} jour restant",
+  "pme.essai.bandeau#other": "Essai gratuit · {count} jours restants",
+  "pme.essai.bandeau.alerte": "Plus que {count} jours d'essai",
+  "pme.essai.bandeau.alerte#one": "Plus que {count} jour d'essai",
+  "pme.essai.bandeau.alerte#other": "Plus que {count} jours d'essai",
   "pme.essai.bandeau.dernier": "Dernier jour d'essai",
   "pme.essai.choisir": "Choisir une offre",
   "pme.essai.termine.autres": "Ou choisissez une autre offre",
@@ -7244,9 +7250,17 @@ export const fr = {
     "Pour activer la recharge automatique, choisissez un palier et indiquez un plafond par mois.",
   "pme.reglages.paiement.nonAbouti": "Paiement non abouti — réessayer",
   "pme.reglages.offres.devis":
-    "À régler maintenant : {ttc} {devise} TTC, pour les {jours} derniers jours du mois sur {total}. Ensuite : {plein} {devise} TTC par mois, TVA et timbre compris.",
+    "À régler maintenant : {ttc} {devise} TTC, pour les {count} derniers jours du mois sur {total}. Ensuite : {plein} {devise} TTC par mois, TVA et timbre compris.",
+  "pme.reglages.offres.devis#one":
+    "À régler maintenant : {ttc} {devise} TTC, pour le dernier jour du mois sur {total}. Ensuite : {plein} {devise} TTC par mois, TVA et timbre compris.",
+  "pme.reglages.offres.devis#other":
+    "À régler maintenant : {ttc} {devise} TTC, pour les {count} derniers jours du mois sur {total}. Ensuite : {plein} {devise} TTC par mois, TVA et timbre compris.",
   "pme.reglages.offres.devis.timbre":
-    "À régler maintenant : {ttc} {devise} TTC, timbre compris, pour les {jours} derniers jours du mois sur {total}. Ensuite : {plein} {devise} TTC par mois, TVA et timbre compris.",
+    "À régler maintenant : {ttc} {devise} TTC, timbre compris, pour les {count} derniers jours du mois sur {total}. Ensuite : {plein} {devise} TTC par mois, TVA et timbre compris.",
+  "pme.reglages.offres.devis.timbre#one":
+    "À régler maintenant : {ttc} {devise} TTC, timbre compris, pour le dernier jour du mois sur {total}. Ensuite : {plein} {devise} TTC par mois, TVA et timbre compris.",
+  "pme.reglages.offres.devis.timbre#other":
+    "À régler maintenant : {ttc} {devise} TTC, timbre compris, pour les {count} derniers jours du mois sur {total}. Ensuite : {plein} {devise} TTC par mois, TVA et timbre compris.",
   "pme.reglages.recharges.auto.arreter": "Arrêter",
   "pme.reglages.recharges.auto.active":
     "Active : {palier}, jusqu'à {plafond} {devise} HT par mois.",
@@ -8346,7 +8360,7 @@ export const fr = {
   "tva.declaration.aide":
     "Chaque ligne de la déclaration mensuelle reçoit la TVA de sa nature : celle des immobilisations (un bien porté en classe 2) se déclare à part de celle des autres biens et services. La nature se lit sur l'écriture de la comptabilité, ou sur les articles de la facture rangés au plan comptable.",
   "tva.declaration.aConfirmer":
-    "Ces lignes sont un défaut de Malica : leur correspondance exacte avec le formulaire en vigueur est à confirmer par un expert-comptable.",
+    "Ces lignes sont un choix par défaut de Malica : comparez-les au formulaire en vigueur avant de déposer.",
   "tva.declaration.indications": "Autres indications",
   "tva.declaration.indications.aide":
     "Ces achats ne changent pas la TVA à payer. La déclaration demande leur montant hors TVA.",
@@ -9088,7 +9102,7 @@ export const fr = {
   "tour.fiscalite.prochaine_echeance": "Prochaine échéance de la plateforme : {date}",
   "tour.fiscalite.aucune_echeance": "Aucune échéance à venir : aucune licence active.",
   "tour.fiscalite.verdict":
-    "Le moteur contrôle la continuité des dates (trous, chevauchements), jamais la conformité d’un taux ou d’un timbre à la loi : toute valeur et toute référence saisies se confirment auprès de l’expert-comptable, hors de cet écran.",
+    "Le moteur contrôle la continuité des dates (trous, chevauchements), jamais la conformité d’un taux ou d’un timbre à la loi : toute valeur et toute référence saisies se vérifient sur le texte officiel, hors de cet écran.",
   "tour.fiscalite.historique": "Historique des lignes datées",
   "tour.fiscalite.aucune_ligne": "Aucune ligne datée dans le pack.",
   "tour.fiscalite.col.nature": "Nature",
@@ -9101,7 +9115,7 @@ export const fr = {
   "tour.fiscalite.nature.parametre": "Paramètre de facture",
   "tour.fiscalite.sans_fin": "sans fin",
   "tour.fiscalite.a_confirmer":
-    "Référence légale à confirmer par l’expert-comptable (constaté le {jour}).",
+    "Référence légale à vérifier sur le texte officiel (constaté le {jour}).",
   "tour.fiscalite.publier.titre": "Publier une nouvelle période",
   "tour.fiscalite.publier.aide":
     "Saisissez une loi de finances AVANT sa date d’effet, jamais à rebours. Laissez vide ce qui ne change pas. La référence légale et le motif sont obligatoires. La période en cours est fermée la veille ; aucune facture émise n’est touchée.",

@@ -127,7 +127,7 @@ describe("la garde d'abonnement", () => {
   it("pendant l'essai, la pilule dit les jours qui restent et « Choisir une offre »", async () => {
     api.essai = ESSAI;
     monter();
-    expect(await screen.findByText(/^pme\.essai\.bandeau \{"jours":9\}/)).toBeTruthy();
+    expect(await screen.findByText(/^pme\.essai\.bandeau \{"count":9\}/)).toBeTruthy();
     expect(screen.getByRole("status").hasAttribute("data-essai-alerte")).toBe(false);
     expect(screen.getByText("pme.essai.choisir")).toBeTruthy();
     expect(screen.getByText("contenu")).toBeTruthy();

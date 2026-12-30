@@ -1772,7 +1772,7 @@ export const en: Dict = {
   "pme.conseil.aConfirmerSansEnvoi":
     "Have your accounting team confirm this: I could not pass this answer on to them.",
   "pme.conseil.sansCabinet":
-    "No accountant follows this file yet: this answer has not been reviewed by a chartered accountant.",
+    "No accountant follows this file yet: this answer has not been reviewed by an accountant.",
   "pme.conseil.relu": "Reviewed and validated by your accountant.",
   "pme.conseil.sources": "Sources: {liste}",
   "pme.conseil.cite.lacune":
@@ -2091,10 +2091,12 @@ export const en: Dict = {
   "cab.malica.agents": "Agents at work",
   "cab.malica.promesse":
     "She invents no figure: every amount comes from a verifiable calculation, with its citation.",
-  "cab.malica.lede.file": "{n} documents await a gesture; the oldest has waited {jours} days.",
-  "cab.malica.lede.file#one": "{n} document awaits a gesture, for {jours} days.",
-  "cab.malica.lede.file#other":
-    "{n} documents await a gesture; the oldest has waited {jours} days.",
+  "cab.malica.lede.file": "{n} documents await a gesture; the oldest has waited {jours}.",
+  "cab.malica.lede.file#one": "{n} document awaits a gesture, for {jours}.",
+  "cab.malica.lede.file#other": "{n} documents await a gesture; the oldest has waited {jours}.",
+  "cab.malica.lede.jours": "{count} days",
+  "cab.malica.lede.jours#one": "{count} day",
+  "cab.malica.lede.jours#other": "{count} days",
   "cab.malica.lede.calme": "Nothing awaits a gesture today. I am watching the deadlines.",
   "cab.malica.lede.piece":
     "Two-pass reading: the reasoner never saw the image. Citations tie each amount to its text.",
@@ -2817,7 +2819,7 @@ export const en: Dict = {
   "cab.settings.tab.comptabilite": "Accounting rules",
   "reglages.compta.portee": "View and set for",
   "reglages.compta.portee.cabinet": "The whole accounting team",
-  "reglages.compta.aConfirmer": "Default to be confirmed by a chartered accountant",
+  "reglages.compta.aConfirmer": "Malica's default choice, to be validated by your accounting team",
   "reglages.compta.nonApplique": "Saved — not yet applied by Malica",
   "reglages.compta.aide.texte": "What the text says",
   "reglages.compta.aide.pratique": "Accountants’ practice",
@@ -4308,7 +4310,7 @@ export const en: Dict = {
   "cab.cours.aide.pourquoi":
     "The invoice is in {devise}, the file is kept in {vers}: the entry is converted at the {source} rate of the day the exchange rule names. Without that rate, nothing is proposed.",
   "cab.cours.aide.regle":
-    "The exchange rule (the day used, how far back to the last published rate, the rounding gap) is a default shipped by Malica, to be confirmed by a chartered accountant.",
+    "The exchange rule (the day used, how far back to the last published rate, the rounding gap) is Malica's default choice, to be validated by your accounting team.",
   "cab.cours.aide.trace":
     "The rate you enter is dated and kept in your name; it applies to your accounting team’s files. A correction is added, with its reason; nothing is erased, and the document is judged again at once.",
   "cab.cours.taux": "{vers} for {unite} {devise}",
@@ -4337,7 +4339,7 @@ export const en: Dict = {
   "cab.cours.portee": "The override applies",
   "change.regle.titre": "Exchange rule set by the accountant",
   "change.regle.aide":
-    "The rate source, the day used, how far back to the last published rate, and the rounding-difference rule. Malica ships a default, to be confirmed by a chartered accountant; the accountant sets it. Foreign-currency documents are judged again when opened.",
+    "The rate source, the day used, how far back to the last published rate, and the rounding-difference rule. Malica suggests a default; the accountant sets it. Foreign-currency documents are judged again when opened.",
   "change.regle.arretee": "Exchange rule set.",
   "change.regle.arretee.detail": "Foreign-currency documents are judged again when opened.",
   "cab.ecriture.ligne.libelle": "Label",
@@ -6598,8 +6600,12 @@ export const en: Dict = {
   "tour.abonnement.annuel.ouvert": "Open to direct customers",
   "tour.abonnement.annuel.ferme": "Closed",
   "tour.abonnement.annuel.offerts": "Free months out of twelve",
-  "pme.essai.bandeau": "Free trial · {jours} days left",
-  "pme.essai.bandeau.alerte": "Only {jours} days of trial left",
+  "pme.essai.bandeau": "Free trial · {count} days left",
+  "pme.essai.bandeau#one": "Free trial · {count} day left",
+  "pme.essai.bandeau#other": "Free trial · {count} days left",
+  "pme.essai.bandeau.alerte": "Only {count} days of trial left",
+  "pme.essai.bandeau.alerte#one": "Only {count} day of trial left",
+  "pme.essai.bandeau.alerte#other": "Only {count} days of trial left",
   "pme.essai.bandeau.dernier": "Last day of your trial",
   "pme.essai.choisir": "Choose a plan",
   "pme.essai.termine.autres": "Or choose another plan",
@@ -7059,9 +7065,17 @@ export const en: Dict = {
     "To turn on automatic top-ups, choose a tier and enter a monthly cap.",
   "pme.reglages.paiement.nonAbouti": "Payment not completed — try again",
   "pme.reglages.offres.devis":
-    "Due now: {ttc} {devise} incl. VAT, for the last {jours} days of the {total}-day month. Then {plein} {devise} per month incl. VAT and stamp duty.",
+    "Due now: {ttc} {devise} incl. VAT, for the last {count} days of the {total}-day month. Then {plein} {devise} per month incl. VAT and stamp duty.",
+  "pme.reglages.offres.devis#one":
+    "Due now: {ttc} {devise} incl. VAT, for the last day of the {total}-day month. Then {plein} {devise} per month incl. VAT and stamp duty.",
+  "pme.reglages.offres.devis#other":
+    "Due now: {ttc} {devise} incl. VAT, for the last {count} days of the {total}-day month. Then {plein} {devise} per month incl. VAT and stamp duty.",
   "pme.reglages.offres.devis.timbre":
-    "Due now: {ttc} {devise} incl. VAT and stamp duty, for the last {jours} days of the {total}-day month. Then {plein} {devise} per month incl. VAT and stamp duty.",
+    "Due now: {ttc} {devise} incl. VAT and stamp duty, for the last {count} days of the {total}-day month. Then {plein} {devise} per month incl. VAT and stamp duty.",
+  "pme.reglages.offres.devis.timbre#one":
+    "Due now: {ttc} {devise} incl. VAT and stamp duty, for the last day of the {total}-day month. Then {plein} {devise} per month incl. VAT and stamp duty.",
+  "pme.reglages.offres.devis.timbre#other":
+    "Due now: {ttc} {devise} incl. VAT and stamp duty, for the last {count} days of the {total}-day month. Then {plein} {devise} per month incl. VAT and stamp duty.",
   "pme.reglages.recharges.auto.arreter": "Turn off",
   "pme.reglages.recharges.auto.active":
     "On: {palier}, up to {plafond} {devise} excl. VAT per month.",
@@ -8088,7 +8102,7 @@ export const en: Dict = {
   "tva.declaration.aide":
     "Each line of the monthly return takes the VAT of its kind: VAT on fixed assets (an asset booked in class 2) is declared apart from VAT on other goods and services. The kind is read from the accountant's entry, or from the invoice items mapped to the chart of accounts.",
   "tva.declaration.aConfirmer":
-    "These lines are a Malica default: how exactly they match the form in force is to be confirmed by a chartered accountant.",
+    "These lines are Malica's default choice: compare them with the form in force before filing.",
   "tva.declaration.indications": "Other information",
   "tva.declaration.indications.aide":
     "These purchases do not change the VAT to pay. The return asks for their amount before VAT.",
@@ -8802,7 +8816,7 @@ export const en: Dict = {
   "tour.fiscalite.prochaine_echeance": "Next platform due date: {date}",
   "tour.fiscalite.aucune_echeance": "No upcoming due date: no active licence.",
   "tour.fiscalite.verdict":
-    "The engine checks the continuity of dates (gaps, overlaps), never whether a rate or a stamp duty complies with the law: every value and reference entered must be confirmed with the chartered accountant, outside this screen.",
+    "The engine checks the continuity of dates (gaps, overlaps), never whether a rate or a stamp duty complies with the law: every value and reference entered must be checked against the official text, outside this screen.",
   "tour.fiscalite.historique": "History of dated lines",
   "tour.fiscalite.aucune_ligne": "No dated line in the pack.",
   "tour.fiscalite.col.nature": "Kind",
@@ -8815,7 +8829,7 @@ export const en: Dict = {
   "tour.fiscalite.nature.parametre": "Invoice parameter",
   "tour.fiscalite.sans_fin": "open-ended",
   "tour.fiscalite.a_confirmer":
-    "Legal reference to be confirmed by the chartered accountant (noted on {jour}).",
+    "Legal reference to be checked against the official text (noted on {jour}).",
   "tour.fiscalite.publier.titre": "Publish a new period",
   "tour.fiscalite.publier.aide":
     "Enter a finance law BEFORE its effective date, never retroactively. Leave blank what does not change. The legal reference and the reason are required. The current period is closed the day before; no issued invoice is touched.",

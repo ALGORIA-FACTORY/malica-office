@@ -210,7 +210,17 @@ describe("les réglages comptables du cabinet", { skip: !BASE_CONFIGUREE }, () =
     const s = await monter();
     const r = await s.lire(s.expert, null);
     for (const code of ["prorata.methode", "non_residents.retenue"])
-      assert.equal(valeur(r, code)?.appliquee, false, code);
+      assert.equal(valeur(r, code)?.appliquee, true, code);
+    // Les options que le Socle ne suit pas le disent toujours.
+    for (const [code, option] of [
+      ["prorata.methode", "prorata_global"],
+      ["non_residents.retenue", "a_la_facture"],
+    ] as const)
+      assert.equal(
+        valeur(r, code)?.options?.find((o) => o.code === option)?.appliquee,
+        false,
+        `${code}:${option}`,
+      );
     // Le mode du sudoku s'applique (`modeDuSudoku`) : observe ou désigne.
     assert.deepEqual(
       valeur(r, "lecture.sudoku")!.options!.map((o) => [o.code, o.appliquee]),

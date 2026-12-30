@@ -161,6 +161,26 @@
   white-space: nowrap;
 }
 
+/* Sur un téléphone, la langue et l'apparence prennent la ligne : le titre a la sienne, entier. */
+@media (max-width: 599px) {
+  .arv-haut:has(.arv-titre-barre) {
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+  .arv-haut-g:has(.arv-titre-barre) {
+    display: contents;
+  }
+  .arv-titre-barre {
+    order: 1;
+    flex: 0 0 100%;
+    white-space: normal;
+    text-wrap: balance;
+  }
+  .arv-haut .arv-reglages {
+    margin-inline-start: auto;
+  }
+}
+
 .arv-reglages {
   display: flex;
   flex: none;

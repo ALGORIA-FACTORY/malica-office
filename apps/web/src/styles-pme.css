@@ -3656,3 +3656,8 @@ html.dark:has([data-surface="pme"]),
     background: none;
   }
 }
+
+/* Ajouter une société : la page a déjà ses marges, la flèche se pose sur la même ligne que le titre. */
+[data-surface="pme"] [data-ecran="societe-en-plus"] > .top{padding:.5rem 0}
+[data-surface="pme"] [data-ecran="societe-en-plus"] > .top .bk{margin-inline-start:0}
+[data-surface="pme"] [data-ecran="societe-en-plus"] > :is(h1,[data-ligne-d-etat]){margin-block-end:.5rem}

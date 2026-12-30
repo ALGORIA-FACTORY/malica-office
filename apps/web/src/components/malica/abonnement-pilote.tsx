@@ -499,18 +499,20 @@ export function ChangerDOffre({
                     plein: aLEchelle(devis.data.prix_plein_ttc),
                     devise: devis.data.devise ?? pme.currency,
                   })
-                : t(
-                    (devis.data.timbre ?? 0) > 0
-                      ? "pme.reglages.offres.devis.timbre"
-                      : "pme.reglages.offres.devis",
-                    {
-                      ttc: aLEchelle(devis.data.a_regler_ttc),
-                      jours: String(devis.data.jours_restants),
-                      total: String(devis.data.jours_du_mois),
-                      plein: aLEchelle(devis.data.prix_plein_ttc),
-                      devise: devis.data.devise ?? pme.currency,
-                    },
-                  )}
+                : devis.data.jours_restants != null
+                  ? t(
+                      (devis.data.timbre ?? 0) > 0
+                        ? "pme.reglages.offres.devis.timbre"
+                        : "pme.reglages.offres.devis",
+                      {
+                        ttc: aLEchelle(devis.data.a_regler_ttc),
+                        count: devis.data.jours_restants,
+                        total: String(devis.data.jours_du_mois),
+                        plein: aLEchelle(devis.data.prix_plein_ttc),
+                        devise: devis.data.devise ?? pme.currency,
+                      },
+                    )
+                  : null}
             </p>
           ) : null}
           <button
