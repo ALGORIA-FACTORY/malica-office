@@ -99,6 +99,10 @@ describe("le timbre à déclarer se lit par mois", { skip: !ADMIN }, () => {
       assert.ok(apres.a_regulariser.includes(a.numero));
       assert.equal(apres.avoirs, avant.avoirs);
       assert.equal(mm(apres.timbre_a_regulariser), apres.a_regulariser.length * tarif);
+      // Au pas de la devise : le référentiel range six décimales, l'écran n'en montre pas.
+      for (const somme of [apres.timbre_a_regulariser, apres.total]) {
+        assert.match(somme, /^\d+\.\d{3}$/);
+      }
       assert.equal(mm(apres.total) - mm(avant.total), tarif);
     });
   });
