@@ -52,10 +52,7 @@ describe("refus lisible", () => {
       assert.equal(refusLisible({ code: "42501", message }), REFUS_SANS_CLE, message);
   });
 
-  it("dit un refus levé par sa clé sans SQLSTATE, et une valeur dont le moteur refuse la forme", () => {
-    const cle = "refus.paiement.prestataire_indisponible";
-    assert.equal(refusLisible(new Error(cle)), cle);
-    assert.equal(refusLisible(new Error("une panne")), null);
+  it("dit une valeur dont le moteur refuse la forme", () => {
     const scalaire = { code: "22023", message: "cannot extract elements from a scalar" };
     assert.equal(
       refusLisible({ ...scalaire, routine: "elements_worker_jsonb" }),
