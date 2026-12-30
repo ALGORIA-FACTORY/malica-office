@@ -147,6 +147,8 @@ type Champ =
 
 /** Les champs qui ne prennent que des chiffres. */
 const ENTIERS: ReadonlySet<Champ> = new Set(["unites", "rattrapage", "par_jour", "decouvertes"]);
+/** Les champs qui prennent un jour. */
+const JOURS: ReadonlySet<Champ> = new Set(["date", "jusqu_au", "arret_le"]);
 
 const CHAMPS_DU_GESTE: Partial<Record<Geste, readonly Champ[]>> = {
   rembourser: ["reference"],
@@ -483,9 +485,7 @@ export function LesChosesATraiter() {
                               : e.target.value,
                           })
                         }
-                        type={
-                          c === "date" || c === "jusqu_au" || c === "arret_le" ? "date" : "text"
-                        }
+                        type={JOURS.has(c) ? "date" : "text"}
                         inputMode={
                           ENTIERS.has(c) ? "numeric" : c === "montant" ? "decimal" : undefined
                         }

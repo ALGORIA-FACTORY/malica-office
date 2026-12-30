@@ -504,7 +504,7 @@ export function LesFacturesEmises() {
                   type="button"
                   className={SECONDAIRE}
                   disabled={emettre.isPending}
-                  onClick={() =>
+                  onClick={() => {
                     setAvoir({
                       facture: f,
                       raison: "",
@@ -513,8 +513,9 @@ export function LesFacturesEmises() {
                       suite: "",
                       arretLe: "",
                       correction: SANS_CORRECTION,
-                    })
-                  }
+                    });
+                    setRetour(null);
+                  }}
                 >
                   {t("tour.factures.avoir")}
                 </button>

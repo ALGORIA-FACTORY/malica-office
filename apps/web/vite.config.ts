@@ -20,8 +20,8 @@ import viteReact from "@vitejs/plugin-react";
 import { nitro } from "nitro/vite";
 import { defineConfig } from "vite";
 
-import { dictionnairesParEspace } from "./dictionnaires-par-espace";
-import { relaisApi } from "./relais-api";
+import { dictionnairesParEspace } from "./dictionnaires-par-espace.ts";
+import { relaisApi } from "./relais-api.ts";
 
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 /** Les dictionnaires du Socle, que `dictionnairesParEspace` coupe en paquets. */

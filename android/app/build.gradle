@@ -137,14 +137,15 @@ android {
         }
         /*
          * La recette de l'émulateur (android-e2e.yml) : le code de la release,
-         * réduit et obscurci par les mêmes règles R8, mais débogable — Maestro
-         * lit la page par les outils de développement de la WebView. Une règle
-         * de conservation oubliée casse donc un parcours en CI, pas un téléphone.
+         * réduit et obscurci par les mêmes règles R8. Elle n'est pas débogable :
+         * Android n'optimise ni n'obscurcit une version débogable, et une règle
+         * de conservation oubliée passait alors en CI pour casser un téléphone.
+         * Maestro lit la page par les outils de développement de la WebView, que
+         * capacitor.config.ts n'ouvre que pour l'émulateur.
          * Signée de la clé de débogage : jamais envoyée.
          */
         recette {
             initWith release
-            debuggable true
             signingConfig signingConfigs.debug
             matchingFallbacks = ['release']
         }
@@ -162,12 +163,6 @@ android {
  */
 configurations.configureEach {
     exclude group: 'io.sentry', module: 'sentry-android-ndk'
-}
-
-repositories {
-    flatDir{
-        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
-    }
 }
 
 dependencies {
