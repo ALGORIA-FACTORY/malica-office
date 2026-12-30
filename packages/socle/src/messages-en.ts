@@ -3932,6 +3932,8 @@ export const en: Dict = {
   "refus.immo.achat_sans_valeur":
     "The entry does not show this item’s value. Create its record by hand.",
   "refus.immo.fiches_deja_creees": "The records for this item already exist.",
+  "refus.immo.achat_d_un_bien_constate":
+    "Asset “{bien}”, bought with this invoice, already has a recorded depreciation, impairment or disposal. Cancel it first on the asset’s page, then try again.",
   "refus.immo.bien_constate":
     "Asset “{bien}” already has a recorded depreciation, impairment or disposal: its value, life, method and in-service date can no longer be changed. Only the label and condition remain open.",
   "refus.stocks.article_sans_categorie":

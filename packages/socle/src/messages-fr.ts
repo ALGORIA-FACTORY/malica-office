@@ -4056,6 +4056,8 @@ export const fr = {
   "refus.immo.achat_sans_valeur":
     "L’écriture ne dit pas la valeur de ce bien. Créez sa fiche à la main.",
   "refus.immo.fiches_deja_creees": "Les fiches de ce bien sont déjà créées.",
+  "refus.immo.achat_d_un_bien_constate":
+    "Le bien « {bien} », acheté avec cette facture, a déjà une dotation, une dépréciation ou une cession. Annulez-la d’abord dans la fiche du bien, puis recommencez.",
   "refus.immo.bien_constate":
     "Le bien « {bien} » a déjà une dotation, une dépréciation ou une cession constatée : sa valeur, sa durée, sa méthode et sa date de mise en service ne se modifient plus. Seuls le libellé et l’état restent ouverts.",
   "refus.stocks.article_sans_categorie":
