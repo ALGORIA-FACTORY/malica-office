@@ -306,4 +306,123 @@ describe("un type hors facture a son en-tête", { skip: !BASE_CONFIGUREE }, () =
       assert.deepEqual([p.emetteur, p.dateDocument, p.total], [AILLEURS, "2026-03-04", "777.000"]);
     });
   });
+
+  describe("la même pièce chez la comptabilité : ce que la société a corrigé", () => {
+    let cabinet = "";
+    before(async () => {
+      cabinet = await sousIdentite(dirigeant.id, async (db) => {
+        const { rows } = await db.query<{ id: string }>(
+          `select public.create_organization('cabinet', $1, 'autonome', null, 'TN', 'TND') as id`,
+          [`Comptabilité ${marque}`],
+        );
+        return rows[0]!.id;
+      });
+      await rpc(dirigeant, "identite.proposerMandat", cabinet, mf);
+      const [mandat] = (await rpc(dirigeant, "identite.mandatsProposes", societe)) as Array<{
+        id: string;
+      }>;
+      await rpc(dirigeant, "identite.repondreAuMandat", mandat!.id, true);
+    });
+    after(async () => {
+      await admin.query(
+        `update identity.organizations
+            set archived_at = now(), archived_reason = 'fixture de test automatisé'
+          where id = $1`,
+        [cabinet],
+      );
+    });
+
+    const transmettre = (id: string) =>
+      sousIdentite(dirigeant.id, (db) =>
+        db.query(`select public.capture_piece_set_vis($1, 'partage')`, [id]),
+      );
+    const dansLaFile = async (id: string) =>
+      (
+        (await rpc(dirigeant, "supervision.queue", cabinet, societe)) as Array<{
+          pieceId: string;
+          tiers: string | null;
+          montantLu: string | null;
+          alerte: { code: string } | null;
+        }>
+      ).find((x) => x.pieceId === id)!;
+    const dansLaBibliotheque = async (id: string, mois: string | null) =>
+      (
+        (await rpc(dirigeant, "supervision.documents", cabinet, societe, mois)) as Array<{
+          id: string;
+          tiers: string | null;
+          montant: string | null;
+          dateDocument: string | null;
+          dateDeClassement: string;
+        }>
+      ).find((x) => x.id === id);
+    const corriger = (id: string, champ: string, valeur: string | null) =>
+      rpc(dirigeant, "capture.corrigerLaLecture", id, [{ champ, rang: null, valeur }]);
+    const quittance = async () => {
+      const id = await pieceVideDeFacture();
+      await inscrire(id, "recu_quittance", [
+        ["nom_creancier", "CREDIT LU", "prouve"],
+        ["date_paiement", "2026-02-02", "conforme"],
+        ["montant_recu", "2979013", "prouve"],
+      ]);
+      return id;
+    };
+
+    it("une quittance lue montre son créancier, son montant et son mois", async () => {
+      const id = await quittance();
+      await transmettre(id);
+      const f = await dansLaFile(id);
+      assert.deepEqual([f.tiers, f.montantLu], ["CREDIT LU", "2979.013"]);
+      const d = (await dansLaBibliotheque(id, "2026-02"))!;
+      assert.deepEqual(
+        [d.tiers, d.montant, d.dateDocument, d.dateDeClassement],
+        ["CREDIT LU", "2979.013", "2026-02-02", "2026-02-02"],
+      );
+    });
+
+    it("corrigée au crayon, la file, la bibliothèque et son sommaire disent la correction", async () => {
+      const id = await quittance();
+      await corriger(id, "nom_creancier", "CREDIT SELVANE");
+      await corriger(id, "date_paiement", "2026-04-04");
+      await corriger(id, "montant_recu", "777,000");
+      await transmettre(id);
+      const f = await dansLaFile(id);
+      assert.deepEqual([f.tiers, f.montantLu], ["CREDIT SELVANE", "777.000"]);
+      assert.equal(await dansLaBibliotheque(id, "2026-02"), undefined);
+      const d = (await dansLaBibliotheque(id, "2026-04"))!;
+      assert.deepEqual(
+        [d.tiers, d.montant, d.dateDocument],
+        ["CREDIT SELVANE", "777.000", "2026-04-04"],
+      );
+      const { mois } = (await rpc(dirigeant, "supervision.moisDuDossier", cabinet, societe)) as {
+        mois: Array<{ mois: string; documents: number }>;
+      };
+      assert.equal(mois.find((m) => m.mois === "2026-04")?.documents, 1);
+      const lies = (await rpc(dirigeant, "supervision.documentsLies", cabinet, societe, [id])) as {
+        documents: Array<{ id: string; montant: string | null; dateDocument: string | null }>;
+      };
+      assert.deepEqual(
+        lies.documents.map((x) => [x.id, x.montant, x.dateDocument]),
+        [[id, "777.000", "2026-04-04"]],
+      );
+    });
+
+    it("un montant vidé au crayon ne reparaît pas chez la comptabilité", async () => {
+      const id = await quittance();
+      await corriger(id, "montant_recu", null);
+      await transmettre(id);
+      const f = await dansLaFile(id);
+      assert.equal(f.montantLu, null);
+      assert.equal(f.alerte?.code, "total_absent");
+      assert.equal((await dansLaBibliotheque(id, null))!.montant, null);
+    });
+
+    it("la date dite sur une facture sans date la range à son mois", async () => {
+      const id = await pieceVideDeFacture();
+      await rpc(dirigeant, "capture.preciser", id, "document_date", "2026-05-06");
+      await transmettre(id);
+      assert.equal((await dansLaBibliotheque(id, "2026-05"))?.dateDocument, "2026-05-06");
+      // Une date est connue : la pièce n'est plus « non lue », il ne lui manque que son total.
+      assert.equal((await dansLaFile(id)).alerte?.code, "total_absent");
+    });
+  });
 });

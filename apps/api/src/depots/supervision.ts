@@ -42,6 +42,7 @@ import {
   statutAuCabinet,
   versSuivi,
 } from "./suivi.ts";
+import { tiersRetenu, totalRetenu, valeursRetenuesDesPieces } from "./valeurs-retenues.ts";
 
 /** Chaque statut compte, même à zéro : un client sans pièce doit s'afficher. */
 const COMPTES_VIDES = {
@@ -363,8 +364,7 @@ export const supervision = {
               jg.etat as jugement_etat, coalesce(jg.avoir, false) as jugement_avoir,
               coalesce(jg.devise_a_confirmer, false) as devise_a_confirmer,
               cf.payload ->> 'document_date' as date_lue, cf.payload -> 'totals' ->> 'ttc' as ttc_lu,
-              exists (select 1 from capture.precisions q
-                       where q.piece_id = p.id and q.champ = 'totals.ttc') as ttc_dit,
+              p.document_kind,
               ${etatDeLaGrille("p.id")} as etat_de_la_grille,
               p.id in (select app.pieces_non_controlees(array(
                          select g.pme_org_id from app.mandats_du_cabinet($1) g))) as non_controlee,
@@ -484,6 +484,8 @@ export const supervision = {
      * politiques d'accès — environ 25 ms par pièce, un tiers de la file.
      */
     const ids = rows.map((p) => p["piece_id"] as string);
+    // Ce qu'une personne a dit, et l'en-tête d'une pièce typée : la règle de la liste de la société.
+    const retenuesParPiece = await valeursRetenuesDesPieces(db, ids);
     const { rows: doublons } = ids.length
       ? await db.query<{ piece_id: string; doublon_de: string | null }>(
           `select piece_id, doublon_de from app.doublons_probables($1::uuid[])`,
@@ -522,6 +524,12 @@ export const supervision = {
       .map((p) => {
         const suivi = versSuivi(p);
         const etatTypee = versEtatDeLaGrille(p["etat_de_la_grille"]);
+        const dites = retenuesParPiece.get(p["piece_id"] as string);
+        const montantLu = totalRetenu(dites, (p["montant_lu"] as string | null) ?? null);
+        const tiers =
+          dites && p["document_kind"] !== "facture_vente"
+            ? tiersRetenu(dites)
+            : ((p["tiers"] as string | null) ?? null);
         return {
           pieceId: p["piece_id"] as string,
           tenantId: p["tenant_id"] as string,
@@ -536,7 +544,7 @@ export const supervision = {
           libelle: (p["libelle"] as string | null) ?? null,
           dateEcriture: (p["date_ecriture"] as string | null) ?? null,
           montant: (p["montant"] as string | null) ?? null,
-          montantLu: (p["montant_lu"] as string | null) ?? null,
+          montantLu,
           collaborateur: (p["collaborateur"] as string | null) ?? null,
           confiance: p["confiance"] == null ? null : Number(p["confiance"]),
           verdict: (p["verdict"] as string | null) ?? null,
@@ -548,12 +556,12 @@ export const supervision = {
                   // Le montant que la file montre ; à défaut, le TTC que la lecture a rendu.
                   total:
                     (p["montant"] as string | null) ??
-                    (p["montant_lu"] as string | null) ??
-                    (p["ttc_lu"] as string | null) ??
+                    montantLu ??
+                    (dites ? dites.total : (p["ttc_lu"] as string | null)) ??
                     null,
-                  emetteur: (p["tiers"] as string | null) ?? null,
-                  dateDocument: (p["date_lue"] as string | null) ?? null,
-                  totalDitParLaPersonne: p["ttc_dit"] === true,
+                  emetteur: tiers,
+                  dateDocument: dites ? dites.date : ((p["date_lue"] as string | null) ?? null),
+                  totalDitParLaPersonne: dites?.totalDit === true,
                   priseEnCharge: suivi?.prise != null,
                   nonControlee: p["non_controlee"] === true,
                   // Un relevé, une carte, un procès-verbal : la file dit l'état que dit leur fiche.
@@ -574,7 +582,7 @@ export const supervision = {
           demandeEnAttente: (p["demande_objet"] as "rappel" | "suppression" | null) ?? null,
           demandeMotif: (p["demande_motif"] as string | null) ?? null,
           doublonDe: doublonDe.get(p["piece_id"] as string) ?? null,
-          tiers: (p["tiers"] as string | null) ?? null,
+          tiers,
         };
       })
       .sort((a, b) => {
