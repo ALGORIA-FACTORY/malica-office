@@ -43,6 +43,7 @@ import { FeuilleDuBas } from "@/components/malica/feuille-du-bas";
 import { FeuilleDuJustificatif } from "@/components/malica/feuille-du-justificatif";
 import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { usePme } from "@/components/malica/pme-context";
+import { usePackDuPays } from "@/hooks/use-pack-du-pays";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n } from "@/i18n";
 import { jourEtMois, jourLocal, montant, montantEtDevise } from "@/lib/lisible";
@@ -182,6 +183,8 @@ export function CommentCEstPaye({
 
   const au = dateDeLaPiece ?? jourLocal(new Date());
 
+  // Sans les règles du pays, la liste des moyens ne part pas : leur échec se dit ici aussi.
+  const pack = usePackDuPays();
   const moyens = useQuery({
     queryKey: ["moyens-paiement", pme.packId, locale, au],
     queryFn: () => office().referential.moyensDePaiement(pme.packId!, locale, au),
@@ -729,28 +732,11 @@ export function CommentCEstPaye({
       {paiements.isPending || soldeDeLaPiece.isPending ? (
         <p role="status">{t("common.loading")}</p>
       ) : null}
-      {paiements.error || soldeDeLaPiece.error || moyens.error ? (
-        <div role="alert" className="text-[13px] text-signal-stop">
-          <p>
-            {texteDeLErreur(
-              paiements.error ?? soldeDeLaPiece.error ?? moyens.error,
-              "components/malica/comment-c-est-paye",
-              t("common.error"),
-            )}
-          </p>
-          <button
-            type="button"
-            className="min-h-[44px] underline"
-            onClick={() => {
-              void paiements.refetch();
-              void soldeDeLaPiece.refetch();
-              void moyens.refetch();
-            }}
-          >
-            {t("doc.retry")}
-          </button>
-        </div>
-      ) : null}
+      <LectureEnEchec
+        lectures={[pack, paiements, soldeDeLaPiece, moyens]}
+        ou="components/malica/comment-c-est-paye"
+        surface="societe"
+      />
       {/*
        * ======================================== 1 · L'ÉTAT, EN UNE PHRASE
        *

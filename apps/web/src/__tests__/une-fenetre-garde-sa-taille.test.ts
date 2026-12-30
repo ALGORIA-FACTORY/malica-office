@@ -21,3 +21,10 @@ describe("une fenêtre rangée parmi des boutons", () => {
     expect(css).toMatch(/\.cb-piece-gestes > :not\(dialog\)/);
   });
 });
+
+describe("le choix du mois rangé dans une tuile", () => {
+  it("garde une cible de 24 px à la souris", () => {
+    const regle = css.match(/\.cb-tuile-choix :is\(select, input\) \{([^}]*)\}/)?.[1] ?? "";
+    expect(Number(regle.match(/(?:^|\s)height: (\d+)px/)?.[1])).toBeGreaterThanOrEqual(24);
+  });
+});
