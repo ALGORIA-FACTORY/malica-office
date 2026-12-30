@@ -14,7 +14,7 @@
  *
  * La notification ne décide RIEN. Elle est un signal : sa signature prouve
  * qu'elle vient de Flouci, puis le paiement est vérifié chez Flouci par le même
- * chemin que le retour du client (`facturation.verifierPaiement`) — montant et
+ * chemin que le retour du client (`facturation.verifierPourLeServeur`) — montant et
  * identifiant recoupés, verrou, « payé une fois ». Une notification rejouée,
  * dupliquée ou forgée ne peut donc rien solder de plus que ce que Flouci
  * confirme lui-même.
