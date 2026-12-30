@@ -80,17 +80,21 @@ export function useGestesDeLaPiece(p: ParametresDesGestes) {
    * Effacer : deux temps, jamais un seul — un effacement ne part pas par mégarde. Le bouton
    * retour ferme la confirmation avant de quitter la pièce.
    */
-  const [confirmerSuppression, setConfirmerSuppression] = useState(false);
+  const [confirmerSuppression, ouvrirLaConfirmation] = useState(false);
+  /** Le refus se lit dans la confirmation, à l'endroit du geste ; la fermer l'oublie. */
+  const [refusDeSuppression, setRefusDeSuppression] = useState<string | null>(null);
+  const setConfirmerSuppression = useCallback((ouverte: boolean) => {
+    setRefusDeSuppression(null);
+    ouvrirLaConfirmation(ouverte);
+  }, []);
   useSuperposition(
     confirmerSuppression,
-    useCallback(() => setConfirmerSuppression(false), []),
+    useCallback(() => setConfirmerSuppression(false), [setConfirmerSuppression]),
   );
   const supprimer = useSupprimer(pme.tenantId, faits, {
+    onMutate: () => setRefusDeSuppression(null),
     onSuccess: () => p.surSupprimee(),
-    onError: (e: unknown) => {
-      setConfirmerSuppression(false);
-      erreur(e);
-    },
+    onError: (e: unknown) => setRefusDeSuppression(texteDeLErreur(e, ou, t("common.error"))),
   });
 
   /**
@@ -304,6 +308,7 @@ export function useGestesDeLaPiece(p: ParametresDesGestes) {
     supprimer,
     confirmerSuppression,
     setConfirmerSuppression,
+    refusDeSuppression,
     versLaSociete,
     transmettre,
     transmettreDuPrive: cabinet.data ? transmettreDuPrive : null,

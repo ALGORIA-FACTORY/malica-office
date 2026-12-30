@@ -278,7 +278,7 @@ export function ReponseDeMalica({
       ) : null}
 
       {tour.sources && tour.sources.length > 0 ? (
-        <div className="srcs" aria-label={t("pme.assistant.sources")}>
+        <div className="srcs" role="group" aria-label={t("pme.assistant.sources")}>
           {tour.sources.map((s) =>
             s.genre === "piece" && s.objetId ? (
               <Link
