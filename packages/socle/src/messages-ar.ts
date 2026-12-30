@@ -3812,7 +3812,7 @@ export const ar: DictArabe = {
   "refus.invitation.autre_role": "لهذا الشخص دعوة من الشركة بدور آخر. الشركة وحدها يمكنها تغييرها.",
   "refus.invitation.expiree": "هذه الدعوة لم تعد صالحة.",
   "refus.organisation.cabinets_du_jour":
-    "لقد فتحت عدة مكاتب محاسبة اليوم. أعد المحاولة غدًا، أو راسلنا.",
+    "لقد أنشأت عدة فضاءات محاسبة اليوم. أعد المحاولة غدًا، أو راسلنا.",
   "refus.organisation.type_inconnu": "نوع المؤسسة هذا غير موجود.",
   "refus.organisation.offre_multisociete_requise": "عرضك لا يشمل إلا شركة واحدة.",
   "refus.organisation.supplement_a_accepter":
