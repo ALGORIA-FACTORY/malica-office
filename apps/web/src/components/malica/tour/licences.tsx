@@ -124,8 +124,9 @@ export function LesLicences() {
     onError: echec,
   });
 
+  // Sans isolation : le format arabe porte déjà ses marques de sens.
   const date = (iso: string) =>
-    ltr(jourOuInstant(iso, locale, { day: "2-digit", month: "2-digit", year: "numeric" }));
+    jourOuInstant(iso, locale, { day: "2-digit", month: "2-digit", year: "numeric" });
 
   /** Le bouton d'un geste, puis, ouvert, son effet en une ligne et sa confirmation motivée. */
   const bouton = (g: Geste) => (
