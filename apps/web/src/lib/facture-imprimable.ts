@@ -69,6 +69,7 @@ export interface FactureImprimable {
 /** Le moyen d'un encaissement, dit dans la langue du lecteur. */
 const MOYEN: Record<string, MessageKey> = {
   carte: "facture.pdf.moyen.carte",
+  portefeuille: "facture.pdf.moyen.portefeuille",
   virement: "facture.pdf.moyen.virement",
   cheque: "facture.pdf.moyen.cheque",
   especes: "facture.pdf.moyen.especes",
