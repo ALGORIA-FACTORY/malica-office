@@ -53,10 +53,9 @@ test("depuis l'accueil, la barre de demande mène à la conversation, et on en r
   await page.getByRole("button", { name: "Me demander", exact: true }).click();
   await expect(page).toHaveURL(/\/pme\/malica$/);
 
-  // L'écran du dessin : son composeur, et le pied qui dit ce que Malica ne
-  // dit simplement que Malica peut se tromper.
+  // L'écran du dessin : Malica salue, et son composeur attend la question.
+  await expect(page.getByRole("heading", { level: 1, name: /^Bon(jour|soir)/ })).toBeVisible();
   await expect(page.getByLabel(/Écrivez à Malica/)).toBeVisible();
-  await expect(page.getByText(/Malica peut faire des erreurs\./)).toBeVisible();
 
   // L'adresse tient au rechargement.
   await page.reload();
