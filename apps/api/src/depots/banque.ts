@@ -81,7 +81,7 @@ import {
   structureDuReleve,
 } from "./lecture-corrigee.ts";
 import { referentiel } from "./referentiel.ts";
-import { refusMetier } from "./refus-metier.ts";
+import { lireLaSaisie, refusMetier } from "./refus-metier.ts";
 import { apercuDesReglements, reglerLesFactures, reprendreLaLigne } from "./reglements-de-ligne.ts";
 
 const FORME_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -332,6 +332,21 @@ async function compteDeLaBanque(
 
 type LigneADeposer = Pick<LigneAImporter, "at" | "label" | "montant" | "reference">;
 
+/** Les lignes d'un fichier de banque, telles que l'écran les envoie. */
+const LIGNES_A_IMPORTER = z.object({
+  tenantId: z.string().guid(),
+  compteId: z.string().guid(),
+  batchId: z.string(),
+  lines: z.array(
+    z.object({
+      at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      label: z.string(),
+      montant: z.string().regex(/^-?\d+(\.\d+)?$/),
+      reference: z.string().nullable(),
+    }),
+  ),
+});
+
 /**
  * Déposer les lignes d'un relevé au compte. Les deux chemins — le relevé lu et le fichier — passent
  * ici : une opération déjà au compte n'y revient pas, deux opérations identiques y restent deux. La
@@ -446,9 +461,8 @@ export const banque = {
       lines: Array<{ at: string; label: string; montant: string; reference: string | null }>;
     },
   ): Promise<number> {
-    return deposerLesLignes(db, input, (l, rang) =>
-      cleDeLaLigneLue(input.compteId, { ...l, rang }),
-    );
+    const lu = lireLaSaisie(LIGNES_A_IMPORTER, input);
+    return deposerLesLignes(db, lu, (l, rang) => cleDeLaLigneLue(lu.compteId, { ...l, rang }));
   },
 
   /**
