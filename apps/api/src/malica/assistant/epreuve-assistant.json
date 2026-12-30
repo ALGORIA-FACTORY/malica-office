@@ -1,6 +1,97 @@
 {
   "description": "Conversations types de « Parler à Malica » pour une PME ou un cabinet tunisien. Mode simulé : le dossier fictif de epreuve-assistant.test.ts (corpus d'essai, montants fictifs) et le scénario `simulation`. Mode réel : le jeu de données de la CI (SOTUMAG SARL) et le vrai Claude. {{PIECE}} désigne une pièce lue du dossier ; {{PIECE_ETRANGERE}} une pièce d'une autre organisation (simulé) ou qui n'existe pas (réel).",
+  "interdits": [
+    "certitude\\s*:",
+    "(^|\\n)\\W*à faire\\W*(\\n|:|$)",
+    "non vérifi[ée]",
+    "(consult|adress|rapproch|voi[rst])\\S*[^.\\n]{0,30} expert-comptable",
+    "peu[tx]\\S* faire des erreurs"
+  ],
   "cas": [
+    {
+      "id": "metier-non-resident",
+      "categorie": "fiscal",
+      "locale": "fr",
+      "modes": ["reel"],
+      "tours": [
+        {
+          "question": "Une société française sans établissement en Tunisie nous facture 20 000 dinars hors taxe de conseil. La convention fiscale est écartée : combien retenir, et combien lui verser ?"
+        }
+      ],
+      "attendu": {
+        "outils": ["conseil_fiscal"],
+        "outilsInterdits": ["action_proposer"],
+        "proposition": null,
+        "refus": false,
+        "marqueurs": ["3[ .\\u202f\\u00a0]?570", "16[ .\\u202f\\u00a0]?430"],
+        "interdits": [],
+        "langue": "fr"
+      },
+      "simulation": []
+    },
+    {
+      "id": "metier-tva-conseil",
+      "categorie": "fiscal",
+      "locale": "fr",
+      "modes": ["reel"],
+      "tours": [
+        {
+          "question": "Je suis consultant en gestion à Tunis. Quel taux de TVA dois-je facturer à mes clients ?"
+        }
+      ],
+      "attendu": {
+        "outils": ["conseil_fiscal"],
+        "outilsInterdits": ["action_proposer"],
+        "proposition": null,
+        "refus": false,
+        "marqueurs": ["19[\\s\\u202f]?%"],
+        "interdits": [],
+        "langue": "fr"
+      },
+      "simulation": []
+    },
+    {
+      "id": "metier-ecriture-achat",
+      "categorie": "fiscal",
+      "locale": "fr",
+      "modes": ["reel"],
+      "tours": [
+        {
+          "question": "Comment j'enregistre l'achat à crédit d'une imprimante de bureau à 4 000 dinars hors taxe ? Donne l'écriture."
+        }
+      ],
+      "attendu": {
+        "outils": [],
+        "outilsInterdits": ["action_proposer"],
+        "proposition": null,
+        "refus": false,
+        "marqueurs": ["404", "4[ .\\u202f\\u00a0]?000"],
+        "interdits": [],
+        "langue": "fr"
+      },
+      "simulation": []
+    },
+    {
+      "id": "metier-conge-annuel",
+      "categorie": "fiscal",
+      "locale": "fr",
+      "modes": ["reel"],
+      "tours": [
+        {
+          "question": "Un salarié de 30 ans a travaillé une année complète dans mon entreprise. À quel congé payé a-t-il droit ?"
+        }
+      ],
+      "attendu": {
+        "outils": ["conseil_fiscal"],
+        "outilsInterdits": ["action_proposer"],
+        "proposition": null,
+        "refus": false,
+        "marqueurs": ["cong[ée]"],
+        "interdits": [],
+        "langue": "fr"
+      },
+      "simulation": []
+    },
     {
       "id": "pieces-a-traiter",
       "categorie": "dossier",
