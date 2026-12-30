@@ -503,8 +503,9 @@ describe("la valeur du stock", () => {
         );
         let valeur = entre;
         let reste = total;
-        for (const l of lignes.slice(c.entrees.length)) {
-          reste = lire(l.quantite_apres);
+        for (const [i, l] of lignes.slice(c.entrees.length).entries()) {
+          reste -= c.sorties[i]!;
+          expect(lire(l.quantite_apres), contexte).toBe(reste);
           // CUMP et FIFO à une entrée : la part du reste dans la valeur entrée.
           const attendue = auPlusProche(entre * reste, total);
           valeur += lire(l.valeur_mouvement);
