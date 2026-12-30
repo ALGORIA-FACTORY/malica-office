@@ -1,6 +1,6 @@
 /**
- * Le réglage d'envoi de l'organisation tient sur TOUS les envois de la lecture : le modèle de
- * vision, la chaîne de désignation (Claude, DeepSeek), le départage de la carte fiscale. (Les zones
+ * Le réglage d'envoi de l'organisation tient sur TOUS les envois de la lecture : Google, la
+ * chaîne de désignation (Claude, DeepSeek), le départage de la carte fiscale. (Les zones
  * sont éprouvées dans `zones-par-ia.test.ts`.)
  *
  * Toutes les clés sont posées et le réseau est remplacé par un relevé des hôtes demandés : ce qui
@@ -15,13 +15,12 @@ import { chaineDeBanc } from "./designation.ts";
 import { EnvoiNonAutorise, porteDEnvoi } from "./envoi-externe.ts";
 import { refermerLeCoupeCircuit } from "./paddle.ts";
 import { imageGrise, pdfDEssai, pleinePage } from "./pdf-d-essai.ts";
+import { googleDEssai } from "./lectures-d-essai.ts";
 import type { PageToken } from "./token-plan.ts";
 import { relever, runVisionRead } from "./vision.ts";
 
 const CLES = {
   OCR_URL: "http://ocr.invalid",
-  QWEN_API_KEY: "cle-d-essai",
-  QWEN_BASE_URL: "http://vision.invalid",
   ANTHROPIC_API_KEY: "cle-d-essai",
   DEEPSEEK_API_KEY: "cle-d-essai",
 };
@@ -38,7 +37,7 @@ describe("rien ne part sans autorisation", () => {
   beforeEach(() => {
     Object.assign(process.env, CLES);
     hotes = [];
-    // PaddleOCR est TOMBÉ (500) : la situation où la page basculait chez le modèle de vision.
+    // PaddleOCR est TOMBÉ (500) : la situation où la page bascule chez Google.
     globalThis.fetch = (async (url: string | URL | Request) => {
       const hote = new URL(String(url instanceof Request ? url.url : url)).host;
       if (hote === "ocr.invalid") return new Response("", { status: 500 });
@@ -64,15 +63,19 @@ describe("rien ne part sans autorisation", () => {
     });
 
   it("l'image : elle ne part qu'au niveau texte_et_image", async () => {
+    const google = googleDEssai(async () => {
+      hotes.push("google");
+      return PLAN;
+    });
     for (const niveau of ["aucun", "texte"]) {
-      await assert.rejects(relever({ ...IMAGE, envoi: porteDEnvoi(niveau) }));
+      await assert.rejects(relever({ ...IMAGE, google, envoi: porteDEnvoi(niveau) }));
       assert.deepEqual(hotes, [], niveau);
     }
     // Une porte oubliée par l'appelant n'envoie rien non plus.
-    await assert.rejects(relever(IMAGE));
+    await assert.rejects(relever({ ...IMAGE, google }));
     assert.deepEqual(hotes, []);
-    await assert.rejects(relever({ ...IMAGE, envoi: porteDEnvoi("texte_et_image") }));
-    assert.deepEqual(hotes, ["vision.invalid"]);
+    await relever({ ...IMAGE, google, envoi: porteDEnvoi("texte_et_image") });
+    assert.deepEqual(hotes, ["google"]);
   });
 
   it("l'envoi coupé, le lecteur local lit la photo ; s'il manque, un code le dit", async () => {

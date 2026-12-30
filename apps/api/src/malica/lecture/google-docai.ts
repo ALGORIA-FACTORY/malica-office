@@ -1,5 +1,5 @@
 /**
- * Le lecteur Google (Document AI), à la place de Qwen quand la tour le met en marche.
+ * Le lecteur Google (Document AI), notre seul lecteur extérieur, quand la tour le met en marche.
  *
  * Il lit une page que notre lecteur ne suffit pas à lire, jamais la première. Mesuré le 26 décembre
  * 2026 sur 123 images fictives : 84 pièces prouvées par notre lecteur seul, 76 par Google seul, 91

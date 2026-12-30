@@ -393,7 +393,7 @@ console.log("\nCe que la base refuse");
  * appel sans jetons n'a pas eu lieu — c'est un échec, pas un succès silencieux.
  *
  * La pièce est une image dessinée ici, sans aucune donnée réelle : une image
- * force l'œil (Qwen-VL) et la désignation (DeepSeek). Un PDF à texte natif
+ * force le lecteur d'images (`infra/ocr`) et la désignation. Un PDF à texte natif
  * serait lu sans modèle, et ne prouverait rien.
  */
 if (process.argv.includes("--modeles")) {
