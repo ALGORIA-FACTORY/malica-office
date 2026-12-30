@@ -113,9 +113,7 @@ const lirePaiement: LireUnPaiement = async (db, paiementId) => {
 /** Le même paiement, lu par le serveur : son auteur peut avoir quitté la société depuis. */
 const lirePourLeServeur: LireUnPaiement = async (db, paiementId) => {
   const { rows } = await enServiceDeLApi(db, () =>
-    db.query<PaiementLu>(`select ${COLONNES_PAIEMENT} from public.paiement_du_constat($1)`, [
-      paiementId,
-    ]),
+    db.query<PaiementLu>("select * from public.paiement_du_constat($1)", [paiementId]),
   );
   if (!rows[0]) throw new Error("paiement.introuvable");
   return rows[0];
