@@ -44,6 +44,7 @@ import type {
   ResultatDUnAvantage,
   SeuilDeLecture,
   SocieteArchiveeDeLaTour,
+  TimbreDUnMois,
 } from "@malica/socle/ports/repositories";
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
 
@@ -947,6 +948,16 @@ export const tour = {
       `select licence_id, cabinet_id, societe, titulaire, solde::text, devise, doubles, depuis,
               avoirs
          from plateforme.soldes_crediteurs()`,
+    );
+    return rows;
+  },
+
+  /** Le droit de timbre à déclarer, mois par mois. */
+  async timbreADeclarer(db: Requete) {
+    const { rows } = await db.query<TimbreDUnMois>(
+      `select mois::text, devise, factures, timbre_des_factures::text, avoirs,
+              timbre_des_avoirs::text, a_regulariser, timbre_a_regulariser::text, total::text
+         from plateforme.timbre_a_declarer()`,
     );
     return rows;
   },
