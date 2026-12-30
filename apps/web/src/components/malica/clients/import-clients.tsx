@@ -19,6 +19,7 @@ import { AdresseAProuver } from "@/components/malica/adresse-du-compte";
 import { useAdresseDuCompte } from "@/hooks/use-adresse-du-compte";
 import { useCabinet } from "@/components/malica/cabinet-context";
 import { CHAMP } from "@/components/malica/clients/fiche-client";
+import { LANGUE_PROPOSEE, LangueDeLInvitation } from "@/components/malica/langue-de-l-invitation";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n, type MessageKey } from "@/i18n";
@@ -70,6 +71,7 @@ export function ImportClients({
   const [collaborateur, setCollaborateur] = useState("");
   const [forfait, setForfait] = useState("");
   const [offre, setOffre] = useState("");
+  const [langue, setLangue] = useState(LANGUE_PROPOSEE);
   const [progres, setProgres] = useState(0);
   const [bilan, setBilan] = useState<Bilan | null>(null);
   const enCours = etape === 3 && progres > 0 && !bilan;
@@ -156,7 +158,7 @@ export function ImportClients({
               adresse: l.adresse || null,
             });
             b.ouverts++;
-            const invitation = await office().identity.inviterContact(d.id, l.email);
+            const invitation = await office().identity.inviterContact(d.id, l.email, langue);
             if (invitation.courriel === "envoye") b.invites++;
             else
               b.echecs.push({
@@ -233,13 +235,13 @@ export function ImportClients({
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 sm:p-10">
-      <div className="cab-voile fixed inset-0 bg-[rgba(16,24,40,0.32)]" aria-hidden />
+      <div className="cab-voile fixed inset-0 bg-black/30" aria-hidden />
       <div
         ref={panneau}
         role="dialog"
         aria-modal="true"
         aria-labelledby="import-titre"
-        className="cab-entre relative flex w-full max-w-[1000px] flex-col rounded-2xl border border-border bg-card shadow-[0_24px_60px_rgba(16,24,40,0.25)]"
+        className="cab-entre relative flex w-full max-w-[1000px] flex-col rounded-2xl border border-border bg-card shadow-[0_24px_60px_rgba(10,10,10,0.25)]"
       >
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-4">
           <h2 id="import-titre" className="text-[18px] font-bold">
@@ -473,6 +475,15 @@ export function ImportClients({
                     </span>
                   )}
                 </label>
+                <LangueDeLInvitation
+                  langue={langue}
+                  onChange={setLangue}
+                  classes={{
+                    champ: "block",
+                    titre: "text-[11px] font-semibold text-text-2",
+                    liste: CHAMP,
+                  }}
+                />
                 {commerce ? (
                   <label className="block">
                     <span className="text-[11px] font-semibold text-text-2">

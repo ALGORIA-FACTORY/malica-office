@@ -77,7 +77,7 @@ afterEach(cleanup);
 
 const ouvrir = () => ouvrirLEcran(Route, "/cabinet/pv");
 const choisir = async (nom: string) => {
-  fireEvent.click(await screen.findByRole("button", { name: "Dossier" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Dossier / }));
   fireEvent.click(await screen.findByRole("menuitemradio", { name: nom }));
 };
 const ouvrirLePv = async (id: string) => {

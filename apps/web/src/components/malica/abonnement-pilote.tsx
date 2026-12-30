@@ -416,7 +416,7 @@ export function ChangerDOffre({
             {t("pme.reglages.offres.descenteAnnuler")}
           </button>
           {annuler.isError ? (
-            <p className="warn" role="alert">
+            <p className="refus" role="alert">
               {refus(annuler.error, t)}
             </p>
           ) : null}
@@ -443,7 +443,7 @@ export function ChangerDOffre({
               data-courant={o.courant}
               aria-pressed={armee === o.code}
               aria-disabled={ferme || undefined}
-              aria-label={
+              aria-description={
                 o.courant ? undefined : t("pme.reglages.offres.passer", { offre: o.libelle })
               }
               title={!o.courant && bloque ? t(bloque) : undefined}
@@ -499,18 +499,20 @@ export function ChangerDOffre({
                     plein: aLEchelle(devis.data.prix_plein_ttc),
                     devise: devis.data.devise ?? pme.currency,
                   })
-                : t(
-                    (devis.data.timbre ?? 0) > 0
-                      ? "pme.reglages.offres.devis.timbre"
-                      : "pme.reglages.offres.devis",
-                    {
-                      ttc: aLEchelle(devis.data.a_regler_ttc),
-                      jours: String(devis.data.jours_restants),
-                      total: String(devis.data.jours_du_mois),
-                      plein: aLEchelle(devis.data.prix_plein_ttc),
-                      devise: devis.data.devise ?? pme.currency,
-                    },
-                  )}
+                : devis.data.jours_restants != null
+                  ? t(
+                      (devis.data.timbre ?? 0) > 0
+                        ? "pme.reglages.offres.devis.timbre"
+                        : "pme.reglages.offres.devis",
+                      {
+                        ttc: aLEchelle(devis.data.a_regler_ttc),
+                        count: devis.data.jours_restants,
+                        total: String(devis.data.jours_du_mois),
+                        plein: aLEchelle(devis.data.prix_plein_ttc),
+                        devise: devis.data.devise ?? pme.currency,
+                      },
+                    )
+                  : null}
             </p>
           ) : null}
           <button
@@ -526,7 +528,7 @@ export function ChangerDOffre({
       {/* Le retour se dit sous la grille, là où le geste vient d'avoir lieu ; un refus comme un refus. */}
       {retour ? (
         <p
-          className={retour.refus ? "warn" : "t-body"}
+          className={retour.refus ? "refus" : "t-body"}
           role={retour.refus ? "alert" : "status"}
           data-retour-de-l-offre
         >
@@ -841,7 +843,7 @@ export function Resilier() {
         </button>
       )}
       {retour ? (
-        <p className={retour.refus ? "warn" : "t-body"} role={retour.refus ? "alert" : "status"}>
+        <p className={retour.refus ? "refus" : "t-body"} role={retour.refus ? "alert" : "status"}>
           {retour.texte}
         </p>
       ) : null}
@@ -1587,7 +1589,7 @@ export function ARegler() {
                 ) : null}
                 {/* Le verdict qu'on vient de recevoir se dit une fois, sous la carte. */}
                 {p.etat === "refuse" && !(retour && revenu === p.paiement_id) ? (
-                  <p className="warn">{t("pme.reglages.paiement.refuse")}</p>
+                  <p className="refus">{t("pme.reglages.paiement.refuse")}</p>
                 ) : null}
               </div>
             ))}
@@ -1894,7 +1896,7 @@ export function MesFactures() {
         </section>
       ))}
       {erreur || erreurDuPdf ? (
-        <p className="warn" role="alert">
+        <p className="refus" role="alert">
           {erreur ?? erreurDuPdf}
         </p>
       ) : null}

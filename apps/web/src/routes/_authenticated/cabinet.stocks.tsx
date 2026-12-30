@@ -62,13 +62,13 @@ export const Route = createFileRoute("/_authenticated/cabinet/stocks")({
       {
         name: "description",
         content:
-          "Articles, mouvements, valorisation CUMP et FIFO et dépréciations calculées par le Socle.",
+          "Articles, mouvements, valorisation CUMP et FIFO et dépréciations calculées par Malica Office.",
       },
       { property: "og:title", content: "Stocks — Malica Office" },
       {
         property: "og:description",
         content:
-          "Articles, mouvements, valorisation CUMP et FIFO et dépréciations calculées par le Socle.",
+          "Articles, mouvements, valorisation CUMP et FIFO et dépréciations calculées par Malica Office.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -607,7 +607,7 @@ function CabinetStocks() {
   };
   const refusDuChamp = (cle: ReturnType<typeof phraseDuRefus> | undefined) =>
     cle ? (
-      <span role="alert" className="block text-[12.5px] text-signal-warn">
+      <span role="alert" className="block text-[12.5px] text-signal-stop">
         {t(cle)}
       </span>
     ) : null;
@@ -1231,7 +1231,7 @@ function CabinetStocks() {
                         type="button"
                         disabled={!inventaireConstatable || constaterInventaire.isPending}
                         onClick={() => constaterInventaire.mutate()}
-                        className="mt-5 w-full border border-foreground bg-foreground px-4 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-background transition-colors hover:border-marigold hover:bg-marigold hover:text-foreground disabled:opacity-40 disabled:hover:border-foreground disabled:hover:bg-foreground disabled:hover:text-background"
+                        className="mt-5 w-full border border-foreground bg-foreground px-4 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-background transition-colors hover:bg-foreground/85 disabled:opacity-40 disabled:hover:bg-foreground"
                       >
                         {periodeDejaConstatee
                           ? t("cab.stocks.invdone")

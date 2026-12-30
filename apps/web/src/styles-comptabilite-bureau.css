@@ -457,8 +457,13 @@
   border-color: var(--cb-tx);
   color: var(--cb-bg);
 }
-[data-surface="comptabilite"] .cb-puce[data-vide] {
-  opacity: 0.45;
+/* Une puce à zéro s'efface sans cesser de se lire : le fond part, le texte reste au contraste AA. */
+[data-surface="comptabilite"] .cb-puce[data-vide]:not([aria-pressed="true"]) {
+  background: transparent;
+  color: var(--cb-t2);
+}
+[data-surface="comptabilite"] .cb-puce[data-vide] > * {
+  opacity: 1;
 }
 [data-surface="comptabilite"] .cb-point {
   width: 8px;
@@ -547,7 +552,6 @@
 [data-surface="comptabilite"] .cb-pretes p {
   margin: 2px 0 0;
   font-size: 14px;
-  opacity: 0.85;
 }
 [data-surface="comptabilite"] .cb-pretes a {
   display: inline-flex;
@@ -1557,7 +1561,7 @@
 }
 [data-surface="comptabilite"] .cb-carte-client[data-archive] {
   background: transparent;
-  opacity: 0.7;
+  color: var(--cb-t2);
 }
 [data-surface="comptabilite"] .cb-carte-client:focus-visible {
   outline: 2.5px solid var(--cb-acc);
@@ -1813,7 +1817,6 @@
 [data-surface="comptabilite"] .cb-panneau-n {
   font-family: "IBM Plex Mono", ui-monospace, monospace;
   font-size: 12px;
-  opacity: 0.85;
 }
 [data-surface="comptabilite"] .cb-panneau-n[data-discret] {
   color: var(--cb-t2);
@@ -2246,7 +2249,6 @@
 [data-surface="comptabilite"] .cb-seg-n {
   font-family: "IBM Plex Mono", ui-monospace, monospace;
   font-size: 11px;
-  opacity: 0.7;
 }
 [data-surface="comptabilite"] .cb-mois-vide {
   display: flex;
@@ -2807,7 +2809,6 @@
 [data-surface="comptabilite"] .cb-puce-n {
   color: inherit;
   font-size: 12px;
-  opacity: 0.7;
 }
 [data-surface="comptabilite"] .cb-table-clients {
   overflow: hidden;
@@ -2973,6 +2974,21 @@
     padding-inline-start: 16px;
   }
 }
+/* Au téléphone, un nom de client et la note d'un indicateur se lisent en entier. */
+@media (max-width: 639px) {
+  [data-surface="comptabilite"] :is(.cb-kpi > small, .cb-carte-client-nom b),
+  [data-surface="comptabilite"] .cb-table-clients-client button {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+/* Au doigt, une case à cocher fait 24 px. */
+@media (pointer: coarse) {
+  [data-surface="comptabilite"] .cb-case {
+    width: 24px;
+    height: 24px;
+  }
+}
 /* Le ton neutre : un état sans alerte (archive, en attente d'un autre, sans objet). */
 [data-surface="comptabilite"] [data-ton="nu"] {
   --cb-ton: var(--cb-t2);
@@ -3068,7 +3084,7 @@
   font-size: 12px;
 }
 [data-surface="comptabilite"] .cb-kpi[data-ligne] {
-  flex-direction: row;
+  flex-flow: row wrap;
   align-items: baseline;
   justify-content: space-between;
   padding: 14px 18px;
@@ -3086,7 +3102,6 @@
 }
 [data-surface="comptabilite"] .cb-conseil-filtres > .cb-puce .num {
   font-size: 12px;
-  opacity: 0.7;
 }
 [data-surface="comptabilite"] .cb-conseil-seuil {
   display: inline-flex;
@@ -3097,19 +3112,27 @@
   color: var(--cb-t2);
   font-size: 13px;
 }
-[data-surface="comptabilite"] .cb-conseil-seuil > button:not(.cb-bouton) {
-  width: 32px;
-  height: 32px;
+/* Moins, le seuil, plus : un seul geste, jamais coupé en deux lignes. */
+[data-surface="comptabilite"] .cb-conseil-crans {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+[data-surface="comptabilite"] .cb-conseil-crans > button {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  aspect-ratio: 1;
   border: 1px solid var(--cb-ln);
   border-radius: 999px;
   background: var(--cb-bg);
   color: var(--cb-tx);
   font-size: 13px;
 }
-[data-surface="comptabilite"] .cb-conseil-seuil > button:not(.cb-bouton):disabled {
+[data-surface="comptabilite"] .cb-conseil-crans > button:disabled {
   opacity: 0.45;
 }
-[data-surface="comptabilite"] .cb-conseil-seuil > .num {
+[data-surface="comptabilite"] .cb-conseil-crans > .num {
   color: var(--cb-tx);
   font-size: 14px;
 }
@@ -3438,12 +3461,15 @@
   inset: 0;
   z-index: 60;
   display: grid;
+  grid-template-rows: auto 1fr;
+  grid-template-columns: minmax(0, 1fr);
   background: var(--cb-bg);
   color: var(--cb-tx);
   overflow-y: auto;
 }
 @media (min-width: 1024px) {
   [data-surface="comptabilite"] .cb-arrivee {
+    grid-template-rows: none;
     grid-template-columns: 400px minmax(0, 1fr);
   }
 }
@@ -3484,6 +3510,19 @@
 }
 [data-surface="comptabilite"] .cb-arrivee-etapes li[data-etat="courante"] {
   color: #fafafa;
+}
+/* Au téléphone, les numéros suffisent : seule l'étape en cours s'écrit, les autres se disent. */
+@media (max-width: 1023px) {
+  [data-surface="comptabilite"]
+    .cb-arrivee-etapes
+    li:not([data-etat="courante"])
+    .cb-arrivee-etape {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 [data-surface="comptabilite"] .cb-arrivee-rang {
   display: inline-flex;
@@ -3681,6 +3720,17 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+@media (max-width: 639px) {
+  [data-surface="comptabilite"] .cb-revue-titre {
+    font-size: 22px;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  /* L'intitulé de l'écriture se lit en entier plus bas, au-dessus de ses lignes. */
+  [data-surface="comptabilite"] .cb-revue-titre-suite {
+    display: none;
+  }
+}
 [data-surface="comptabilite"] .cb-revue-titre-suite {
   color: var(--cb-t2);
   font-weight: 300;
@@ -3810,7 +3860,6 @@
 }
 [data-surface="comptabilite"] .cb-revue-onglets .num {
   font-size: 12px;
-  opacity: 0.75;
 }
 /* Les gestes de la pièce en barre au bas, comme la maquette : retourner à gauche, en rouge. */
 @media (min-width: 640px) {
@@ -4548,7 +4597,7 @@
   order: 1;
 }
 [data-surface="comptabilite"] .cb-ecr-ligne input[readonly] {
-  opacity: 0.6;
+  color: var(--cb-t2);
 }
 @media (max-width: 640px) {
   [data-surface="comptabilite"] .cb-voile .cb-ecr-ligne {
@@ -4950,10 +4999,10 @@
   gap: 4px;
 }
 [data-surface="comptabilite"] .cb-tuile-choix :is(select, input) {
-  height: 18px;
+  height: 24px;
   min-height: 0;
   padding: 0;
-  line-height: 18px;
+  line-height: 24px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -5415,7 +5464,6 @@
   font-weight: 500;
   letter-spacing: 0.2em;
   text-transform: uppercase;
-  opacity: 0.7;
 }
 [data-surface="comptabilite"] .cb-hono-facture > b {
   font:
@@ -5424,7 +5472,6 @@
 }
 [data-surface="comptabilite"] .cb-hono-facture > span {
   font-size: 13px;
-  opacity: 0.75;
 }
 [data-surface="comptabilite"] .cb-hono-facture > .cb-hono-facture-vide {
   flex: 1;
@@ -5577,7 +5624,7 @@
   color: var(--cb-sf);
 }
 [data-surface="comptabilite"] .cb-etape[data-etat="attente"] {
-  opacity: 0.45;
+  color: var(--cb-t2);
 }
 [data-surface="comptabilite"] .cb-etape-tete {
   display: flex;

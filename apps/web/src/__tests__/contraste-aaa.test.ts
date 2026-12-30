@@ -318,10 +318,33 @@ describe("une étiquette tient 7:1 : l'encre d'un état sur son fond sourd", () 
   });
 });
 
-describe("le Marigold n'écrit aucun texte", () => {
+describe("le Marigold n'écrit aucun texte, et aucune classe de couleur n'est inventée", () => {
   it("les feuilles de style n'écrivent rien en `var(--mg)`", () => {
     for (const source of [PME, CABINET, BUREAU, ARRIVEE])
       expect(source.match(/(?<![\w-])color:\s*var\(--(?:mg|marigold)\)/g)).toBeNull();
+  });
+  it("les composants", () => {
+    const fautes = fichiersTsx(SRC).flatMap((f) =>
+      [
+        ...readFileSync(f, "utf8").matchAll(
+          /(?<![\w-])(?:text-marigold(?![\w-])|text-marigold-on-paper|text-signal-ko|text-text-3)/g,
+        ),
+      ].map((m) => `${f.slice(SRC.length + 1)} ${m[0]}`),
+    );
+    expect(fautes).toEqual([]);
+  });
+  it("la page Clients et ses fenêtres n'ont aucune couleur écrite en dur", () => {
+    // Le scanner et l'écran sans cadrage restent sur leur plan toujours noir : ils ne suivent aucun thème.
+    const fautes = [
+      "routes/_authenticated/cabinet.clients.tsx",
+      "components/malica/clients/import-clients.tsx",
+      "components/malica/clients/abonnement-du-client.tsx",
+      "components/malica/clients/fiche-client.tsx",
+      "components/malica/inviter-l-equipe.tsx",
+    ].flatMap((f) =>
+      [...lire(f).matchAll(/[\w-]+-\[#[0-9a-f]{3,8}\]/gi)].map((m) => `${f} ${m[0]}`),
+    );
+    expect(fautes).toEqual([]);
   });
 });
 
@@ -466,6 +489,55 @@ describe("un texte `text-[#xxxxxx]` écrit dans un composant tient 7:1 sur son f
     });
   }
   it("aucun texte en dur sous 7:1", () => {
+    expect(fautes).toEqual([]);
+  });
+});
+
+// ---- l'opacité -----------------------------------------------------------------------------------------
+
+/**
+ * Un texte pâli par `opacity` échappe à la mesure des jetons : 7:1 en tombe à 4,5. Un texte second prend
+ * une encre de la palette. Restent permis : ce qui est éteint, au repos, décoratif, ou en mouvement.
+ */
+describe("aucun texte n'est pâli par une opacité", () => {
+  const fichiers = (dossier: string): string[] =>
+    readdirSync(dossier).flatMap((nom) => {
+      const chemin = join(dossier, nom);
+      if (statSync(chemin).isDirectory()) return nom === "__tests__" ? [] : fichiers(chemin);
+      return [chemin];
+    });
+  const tous = fichiers(SRC);
+
+  it("dans les écrans", () => {
+    const fautes = tous
+      .filter((f) => f.endsWith(".tsx"))
+      .flatMap((f) =>
+        [...readFileSync(f, "utf8").matchAll(/<(?:span|p|b|small|em|dd|dt)\b[^>]*>/g)]
+          .map(([balise]) => balise)
+          .filter(
+            (b) => /["\s]opacity-[4-9]\d?["\s]/.test(b) && !/aria-hidden|border-current/.test(b),
+          )
+          .map((b) => `${f.slice(SRC.length)} ${b.replace(/\s+/g, " ")}`),
+      );
+    expect(fautes).toEqual([]);
+  });
+
+  it("dans les feuilles de style", () => {
+    const ETEINT =
+      /disabled|\.off\b|:hover|::?(?:before|after)|^(?:from|to|[\d.]+%)|data-(?:repos|vide|archive|mien|courant)|\b(?:img|svg|i|path|stroke)$|\.(?:ln|ini)$|google-cadre/;
+    const fautes = tous
+      .filter((f) => f.endsWith(".css"))
+      .flatMap((f) =>
+        [
+          ...readFileSync(f, "utf8")
+            .replace(/\/\*[\s\S]*?\*\//g, "")
+            .matchAll(/([^{};]+)\{([^{}]*)\}/g),
+        ]
+          .filter(([, , corps]) => /(?:^|[;\s])opacity:\s*0?\.[4-9]/.test(corps!))
+          .map(([, selecteur]) => selecteur!.trim().replace(/\s+/g, " "))
+          .filter((s) => !ETEINT.test(s))
+          .map((s) => `${f.slice(SRC.length)} ${s}`),
+      );
     expect(fautes).toEqual([]);
   });
 });

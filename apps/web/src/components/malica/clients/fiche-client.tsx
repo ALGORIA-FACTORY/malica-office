@@ -31,6 +31,7 @@ import { useCabinet } from "@/components/malica/cabinet-context";
 import { LienDInvitation } from "@/components/malica/lien-d-invitation";
 import { VerificationsDuJour } from "@/components/malica/verifications-du-jour";
 import { estComptabiliteInterne } from "@/lib/comptabilite-interne";
+import { LANGUE_PROPOSEE, LangueDeLInvitation } from "@/components/malica/langue-de-l-invitation";
 import { MandatDuClient } from "@/components/malica/honoraires-de-la-comptabilite";
 import { LettreAuConfrere } from "@/components/malica/lettre-au-confrere";
 import { JourEtMois } from "@/components/malica/jour-et-mois";
@@ -62,6 +63,7 @@ import type {
   InvitationEnvoyee,
   MandatHonoraires,
   OffreAuCatalogue,
+  LangueDInvitation,
 } from "@malica/socle/ports/repositories";
 
 const OU = "components/malica/clients/fiche-client";
@@ -83,7 +85,10 @@ const liensRecents = new Map<string, string>();
  * L'invitation refusée à la création d'un client : le client existe, son invitation reste à
  * renvoyer. Gardée ici, elle aussi, pour que sa fiche dise la raison et reprenne l'adresse tapée.
  */
-const invitationsARenvoyer = new Map<string, { email: string; raison: string }>();
+const invitationsARenvoyer = new Map<
+  string,
+  { email: string; langue: LangueDInvitation; raison: string }
+>();
 const lienDe = (r: { lien: string | null; jeton: string }) =>
   r.lien ?? `${window.location.origin}/invitation#${r.jeton}`;
 
@@ -118,14 +123,14 @@ function Tiroir({
         type="button"
         aria-label={t("cab.cli.fermer")}
         onClick={fermer}
-        className="cab-voile absolute inset-0 cursor-default bg-[rgba(16,24,40,0.28)]"
+        className="cab-voile absolute inset-0 cursor-default bg-black/30"
       />
       <div
         ref={panneau}
         role="dialog"
         aria-modal="true"
         aria-labelledby="fiche-client-titre"
-        className="cab-tiroir absolute inset-y-0 end-0 flex w-full max-w-[680px] flex-col border-s border-border bg-card shadow-[-12px_0_40px_rgba(16,24,40,0.12)]"
+        className="cab-tiroir absolute inset-y-0 end-0 flex w-full max-w-[680px] flex-col border-s border-border bg-card shadow-[-12px_0_40px_rgba(10,10,10,0.12)]"
       >
         <div className="flex items-start justify-between gap-3 px-6 pb-1 pt-5">
           <div className="min-w-0">
@@ -242,6 +247,7 @@ export function NouveauClient({
   const adresseDuCompte = useAdresseDuCompte({ attendre: true }).data;
   const [email, setEmail] = useState("");
   const [adresse, setAdresse] = useState("");
+  const [langue, setLangue] = useState(LANGUE_PROPOSEE);
   const [erreur, setErreur] = useState<string | null>(null);
   const [existant, setExistant] = useState(false);
   // Le matricule s'examine en base dès la frappe (3.8) : une société déjà dans Malica se
@@ -266,13 +272,14 @@ export function NouveauClient({
       });
       if (!email.trim()) return { id: d.id, courriel: null };
       try {
-        const inv = await office().identity.inviterContact(d.id, email.trim());
+        const inv = await office().identity.inviterContact(d.id, email.trim(), langue);
         liensRecents.set(d.id, lienDe(inv));
         return { id: d.id, courriel: inv.courriel };
       } catch (e) {
         // Le client est créé : le redire par un échec ferait recommencer, et buter sur lui-même.
         invitationsARenvoyer.set(d.id, {
           email: email.trim(),
+          langue,
           raison: texteDeLErreur(e, OU, t("common.error")),
         });
         return { id: d.id, courriel: null };
@@ -374,7 +381,7 @@ export function NouveauClient({
           </label>
           <VerificationsDuJour refus={refus} restantes={restantes} ou={OU} />
           {vu?.lettre === "discordante" ? (
-            <p role="status" className="text-[12px] text-marigold sm:col-span-2">
+            <p role="status" className="text-[12px] text-etat-warn sm:col-span-2">
               {t("cab.cli.matricule.lettre")}
             </p>
           ) : null}
@@ -387,7 +394,7 @@ export function NouveauClient({
             <p
               role="status"
               data-matricule-archive
-              className="text-[12.5px] text-marigold-on-paper sm:col-span-2"
+              className="text-[12.5px] text-etat-warn sm:col-span-2"
             >
               {t("cab.cli.nouveau.archivee")}
             </p>
@@ -414,6 +421,13 @@ export function NouveauClient({
                 />
                 <span className={AIDE}>{t("cab.cli.champ.email.aide")}</span>
               </label>
+              {email.trim() ? (
+                <LangueDeLInvitation
+                  langue={langue}
+                  onChange={setLangue}
+                  classes={{ champ: "block", titre: ETIQUETTE, liste: CHAMP }}
+                />
+              ) : null}
               <label className="block">
                 <span className={ETIQUETTE}>{t("cab.cli.champ.adresse")}</span>
                 <input
@@ -426,7 +440,7 @@ export function NouveauClient({
           )}
         </div>
         {dejaDansMalica ? null : (
-          <p className="rounded-lg bg-[#f4f8f5] p-3 text-[12.5px] leading-[1.5] text-text-2">
+          <p className="rounded-lg bg-secondary p-3 text-[12.5px] leading-[1.5] text-text-2">
             {t("cab.cli.nouveau.note")}
           </p>
         )}
@@ -772,7 +786,7 @@ function OngletSociete({
     onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
   });
 
-  const champ = (complet: boolean) => cn(CHAMP, !complet && "border-[#e9d3a6] bg-card");
+  const champ = (complet: boolean) => cn(CHAMP, !complet && "border-etat-warn bg-card");
 
   return (
     <form
@@ -796,7 +810,11 @@ function OngletSociete({
             onChange={setMf}
             disabled={matriculeFige}
             aria-describedby="fiche-mf-aide"
-            className={cn(CHAMP, "num", matriculeFige && "cursor-not-allowed opacity-60")}
+            className={cn(
+              CHAMP,
+              "num",
+              matriculeFige && "cursor-not-allowed bg-secondary text-text-2",
+            )}
           />
           <span id="fiche-mf-aide" className={AIDE}>
             {t(fige.data ? "cab.cli.champ.mf.figeDepuis" : "cab.cli.champ.mf.fige")}
@@ -950,6 +968,7 @@ function OngletAcces({
   const adresseDuCompte = useAdresseDuCompte({ attendre: true }).data;
   const aRenvoyer = invitationsARenvoyer.get(client.tenantId);
   const [email, setEmail] = useState(aRenvoyer?.email ?? etat?.invitationEmail ?? "");
+  const [langue, setLangue] = useState(aRenvoyer?.langue ?? LANGUE_PROPOSEE);
   const [place, setPlace] = useState("");
   const [erreur, setErreur] = useState<string | null>(
     aRenvoyer ? t("cab.cli.nouveau.sansInvitation", { raison: aRenvoyer.raison }) : null,
@@ -958,11 +977,14 @@ function OngletAcces({
   /** La place donnée dont le courriel n'est pas parti : son lien se transmet. */
   const [aTransmettre, setATransmettre] = useState<InvitationEnvoyee | null>(null);
   const paye = etat?.accesStatut === "actif";
+  const renvoi = email.trim().toLowerCase() === etat?.invitationEmail?.toLowerCase();
 
   const rafraichir = () => qc.invalidateQueries({ queryKey: ["cab-etat-clients", org.id] });
 
   const inviter = useMutation({
-    mutationFn: () => office().identity.inviterContact(client.tenantId, email.trim()),
+    // Un renvoi à la même adresse ne redemande pas la langue : la base reprend la sienne.
+    mutationFn: () =>
+      office().identity.inviterContact(client.tenantId, email.trim(), renvoi ? undefined : langue),
     onSuccess: async (r) => {
       setErreur(null);
       invitationsARenvoyer.delete(client.tenantId);
@@ -1012,7 +1034,7 @@ function OngletAcces({
           </p>
         ) : (
           <>
-            <p className="mt-1 text-marigold">
+            <p className="mt-1 text-etat-warn">
               {etat?.invitationEmail
                 ? etat.invitationExpiree
                   ? t("cab.cli.acces.expiree", { email: etat.invitationEmail })
@@ -1043,6 +1065,13 @@ function OngletAcces({
                   placeholder={t("cab.cli.champ.email")}
                   className={cn(CHAMP, "mt-0 min-w-[220px] flex-1")}
                 />
+                {renvoi ? null : (
+                  <LangueDeLInvitation
+                    langue={langue}
+                    onChange={setLangue}
+                    classes={{ titre: "sr-only", liste: cn(CHAMP, "mt-0") }}
+                  />
+                )}
                 <button
                   type="submit"
                   disabled={inviter.isPending || adresseDuCompte?.attendue}
@@ -1110,8 +1139,8 @@ function OngletAcces({
             {paye ? t("cab.cli.acces.places.paye") : t("cab.cli.acces.places.propose")}
           </span>
         </div>
-        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#eef0f3]">
-          <div className="cab-jauge h-1.5 bg-[#168b50]" style={{ width: `${jauge}%` }} />
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary">
+          <div className="cab-jauge h-1.5 bg-etat-ok" style={{ width: `${jauge}%` }} />
         </div>
         {etat?.dirigeantPresent ? (
           expert ? (
@@ -1150,7 +1179,7 @@ function OngletAcces({
         )}
         {aTransmettre ? (
           <div className="mt-3 space-y-2">
-            <p role="status" className="text-marigold">
+            <p role="status" className="text-etat-warn">
               {t("pme.inviterCompta.nonPartie", { email: aTransmettre.email })}
             </p>
             <LienDInvitation

@@ -33,7 +33,7 @@ export function LignesEditables({
 }) {
   const { t, locale } = useI18n();
   return (
-    <div className="overflow-x-auto border border-border">
+    <div className="overflow-x-auto border border-border" tabIndex={0}>
       <table className="min-w-full border-collapse text-[12.5px]">
         <caption className="sr-only">{t("cab.hono.lignes.caption")}</caption>
         <thead>

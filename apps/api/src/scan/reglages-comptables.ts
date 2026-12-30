@@ -31,7 +31,7 @@ const ECRITURE_D_AVOIR = "avoirs.ecriture";
  * absente d'ici et marquée `applique` au référentiel (ou l'inverse) fait
  * échouer l'épreuve : l'écran ne peut pas dire « appliqué » à tort.
  *
- * Trois d'entre elles décrivent ce que le Socle fait déjà sans rien lire : le
+ * Certaines décrivent ce que le Socle fait déjà sans rien lire : le
  * plan des immobilisations (`ref.immo_categories`), le timbre au seul droit
  * standard (`ref.fiscal_charges`) et l'avoir que le cabinet saisit
  * (`ref.titres_de_piece`). « par_facture »
@@ -56,6 +56,10 @@ export const OPTIONS_APPLIQUEES: Readonly<Record<string, readonly string[]>> = {
   // Le mois de TVA par l'exigibilité, ou la date de facture avec son alerte
   // (`mois-de-tva.ts`, `app.jour_d_imputation_tva`).
   "mois_tva.date": ["exigibilite_calculee", "date_facture_alerte"],
+  // Le prorata par ligne, régularisé en janvier (`app.prorata_de_l_annee`), et la TVA d'un
+  // fournisseur non établi, retenue à son paiement (`schedule.declarations_tva.tva_retenue`).
+  "prorata.methode": ["affectation_puis_prorata"],
+  "non_residents.retenue": ["au_paiement"],
   // Le sudoku observe ou désigne (`malica/lecture/sudoku.ts`, `modeDuSudoku`).
   "lecture.sudoku": ["observe", "designe"],
   // La relecture de nuit (17 novembre 2026) : la base la lit

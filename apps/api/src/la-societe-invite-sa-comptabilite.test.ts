@@ -21,7 +21,7 @@ import { type Utilisateur } from "./auth.ts";
 import { compteDEssai } from "./compte-d-essai.ts";
 import { BASE_CONFIGUREE } from "./circuit-d-essai.ts";
 import { courrielInvitation } from "./courriel/invitation.ts";
-import { libellesDEssai } from "./courriel/libelles-d-essai.ts";
+import { textesDEssai } from "./courriel/libelles-d-essai.ts";
 import { fermerLePool, sousIdentiteDuServeur } from "./db.ts";
 import { matriculeDEssai } from "./matricule-d-essai.ts";
 import { executerRpc } from "./rpc.ts";
@@ -39,12 +39,12 @@ async function refus(promesse: Promise<unknown>): Promise<string> {
 describe("le courriel qui invite une comptabilité", () => {
   it("parle à un comptable, jamais à un dirigeant", () => {
     const c = courrielInvitation({
-      cabinet: "",
+      cabinet: null,
       pme: "SOCIETE ESSAI",
       lien: "https://malica.example/invitation#abc",
       expireLe: new Date("2026-12-12T00:00:00Z"),
       pour: "comptabilite",
-      libelles: libellesDEssai("fr"),
+      textes: textesDEssai("fr", "ar"),
     });
     for (const texte of [c.sujet, c.texte, c.html]) {
       assert.match(texte, /tenir sa comptabilité/);
@@ -55,12 +55,12 @@ describe("le courriel qui invite une comptabilité", () => {
 
   it("dit le matricule de la société, en HTML comme en texte (ONB-10)", () => {
     const base = {
-      cabinet: "",
+      cabinet: null,
       pme: "SOCIETE ESSAI",
       lien: "https://malica.example/invitation#abc",
       expireLe: new Date("2026-12-12T00:00:00Z"),
       pour: "comptabilite" as const,
-      libelles: libellesDEssai("fr"),
+      textes: textesDEssai("fr", "ar"),
     };
     const matricule = matriculeDEssai();
     const avec = courrielInvitation({

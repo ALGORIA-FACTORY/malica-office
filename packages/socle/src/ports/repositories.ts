@@ -340,11 +340,13 @@ export interface IdentityRepository {
   /**
    * Le cabinet invite le contact du dossier. Le jeton n'est rendu qu'ici, une
    * fois. `courriel` dit si un courriel est parti ; sinon le cabinet transmet
-   * le lien lui-même.
+   * le lien lui-même. Sans `langue`, un renvoi à la même adresse reprend celle
+   * qui est enregistrée ; une première invitation est bilingue.
    */
   inviterContact(
     pmeTenantId: string,
     email: string,
+    langue?: LangueDInvitation,
   ): Promise<{
     id: string;
     email: string;
@@ -363,11 +365,13 @@ export interface IdentityRepository {
   accepterInvitationParLien(jeton: string): Promise<{ tenantId: string; role: string }>;
   /**
    * La société invite sa comptabilité externe (7.1). Le jeton n'est rendu
-   * qu'ici ; `lien` est absolu quand l'adresse publique est connue.
+   * qu'ici ; `lien` est absolu quand l'adresse publique est connue. `langue`
+   * suit la règle de `inviterContact`.
    */
   inviterMaComptabilite(
     pmeTenantId: string,
     email: string,
+    langue?: LangueDInvitation,
   ): Promise<{
     id: string;
     email: string;
@@ -499,6 +503,9 @@ export interface InvitationParLien {
 }
 
 export type StatutInvitation = "en_attente" | "acceptee" | "expiree" | "revoquee";
+
+/** La langue du courriel d'une invitation : bilingue (français puis arabe), ou anglais. */
+export type LangueDInvitation = "fr_ar" | "en";
 
 export interface InvitationDuDossier {
   id: string;

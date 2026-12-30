@@ -13,6 +13,17 @@ import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
 import tseslint from "typescript-eslint";
 
+/*
+ * `new Date().toISOString()` rend le jour en temps universel : à Tunis, entre minuit et une heure,
+ * c'est encore la veille. Une date du jour se prend à l'heure de qui la lit.
+ */
+const JOUR_EN_TEMPS_UNIVERSEL = {
+  selector:
+    "CallExpression[callee.property.name=/^(slice|substring|split)$/] > MemberExpression > CallExpression[callee.property.name='toISOString'] > MemberExpression > NewExpression[callee.name='Date'][arguments.length=0]",
+  message:
+    "Ce jour est celui du temps universel : prenez jourLocal(new Date()) dans le site, jourDeLaPlateforme() dans l'API.",
+};
+
 export default tseslint.config(
   // Les dossiers que git ignore deja : du brouillon, des sondes, des sauvegardes.
   // Les linter faisait crier 165 fautes de forme sur du code hors production, et un
@@ -96,10 +107,16 @@ export default tseslint.config(
    * partout, et une règle qu'on contourne n'enseigne plus rien.
    */
   {
+    files: ["apps/**/*.ts", "packages/**/*.ts"],
+    ignores: ["**/*.test.ts"],
+    rules: { "no-restricted-syntax": ["error", JOUR_EN_TEMPS_UNIVERSEL] },
+  },
+  {
     files: ["apps/web/**/*.tsx"],
     rules: {
       "no-restricted-syntax": [
         "error",
+        JOUR_EN_TEMPS_UNIVERSEL,
         {
           /*
            * Les ENFANTS affichés, pas les attributs : `value={form.status}`

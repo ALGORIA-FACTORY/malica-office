@@ -138,7 +138,7 @@ export function RetournerAuClient({
             </span>
             <b className="text-[16px]">{motif.label}</b>
             {note.trim() ? (
-              <span className="text-[13px] leading-snug opacity-80">« {note.trim()} »</span>
+              <span className="text-[13px] leading-snug">« {note.trim()} »</span>
             ) : null}
             <span className="mt-1 inline-flex h-9 items-center self-start rounded-full bg-background px-3.5 text-[13px] font-semibold text-foreground">
               {t(LIBELLE_DU_GESTE[motif.geste])}

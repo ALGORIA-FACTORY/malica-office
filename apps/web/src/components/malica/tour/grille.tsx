@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n, type MessageKey } from "@/i18n";
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
+import { jourLocal } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 import type {
   GrilleProposee,
@@ -77,7 +78,7 @@ const datesLisibles = (detail: string) =>
 function demain(): string {
   const d = new Date();
   d.setDate(d.getDate() + 1);
-  return d.toISOString().slice(0, 10);
+  return jourLocal(d);
 }
 
 function LaGrilleProposee() {

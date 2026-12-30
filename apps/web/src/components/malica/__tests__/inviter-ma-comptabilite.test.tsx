@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const etat = vi.hoisted(() => ({
   engagees: 0,
   attendus: [] as Array<{ id: string; email: string; envoyeeLe: string; expiresAt: string }>,
+  invitation: null as null | { email: string; envoyeeLe: string; statut: string },
 }));
 const api = vi.hoisted(() => ({
   inviterMaComptabilite: vi.fn(),
@@ -24,7 +25,7 @@ vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (cle: string) => cle, locale: "f
 vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({
     identity: {
-      invitationDeMaComptabilite: async () => null,
+      invitationDeMaComptabilite: async () => etat.invitation,
       inviterMaComptabilite: api.inviterMaComptabilite,
     },
     facturation: {
@@ -55,6 +56,7 @@ function afficher(aUnMandat: boolean) {
 beforeEach(() => {
   etat.engagees = 0;
   etat.attendus = [];
+  etat.invitation = null;
   api.inviterMaComptabilite.mockReset().mockResolvedValue({
     id: "i",
     email: "expert@essai.local",
@@ -85,15 +87,50 @@ describe("inviter ma comptabilité", () => {
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "expert@essai.local" } });
     fireEvent.click(screen.getByText("pme.inviterCompta.envoyer"));
     await waitFor(() =>
-      expect(api.inviterMaComptabilite).toHaveBeenCalledWith("societe", "expert@essai.local"),
+      expect(api.inviterMaComptabilite).toHaveBeenCalledWith(
+        "societe",
+        "expert@essai.local",
+        "fr_ar",
+      ),
     );
     expect(api.inviterComptableInterne).not.toHaveBeenCalled();
+  });
+
+  it("l'anglais se choisit à l'envoi", async () => {
+    afficher(false);
+    const langue = await screen.findByRole("combobox", { name: "invitation.langue" });
+    expect((langue as HTMLSelectElement).value).toBe("fr_ar");
+    fireEvent.change(langue, { target: { value: "en" } });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "expert@essai.local" } });
+    fireEvent.click(screen.getByText("pme.inviterCompta.envoyer"));
+    await waitFor(() =>
+      expect(api.inviterMaComptabilite).toHaveBeenCalledWith("societe", "expert@essai.local", "en"),
+    );
+  });
+
+  it("relancer ne dit pas de langue : la base reprend celle de l'invitation", async () => {
+    etat.invitation = {
+      email: "expert@essai.local",
+      envoyeeLe: "2026-12-01T00:00:00Z",
+      statut: "en_attente",
+    };
+    afficher(false);
+    fireEvent.click(await screen.findByText("pme.inviterCompta.relancer"));
+    await waitFor(() =>
+      expect(api.inviterMaComptabilite).toHaveBeenCalledWith(
+        "societe",
+        "expert@essai.local",
+        undefined,
+      ),
+    );
   });
 
   it("un mandat actif : seul Interne reste, par la place comprise", async () => {
     afficher(true);
     await screen.findByText("pme.inviterCompta.interne");
     expect(screen.queryByText("pme.inviterCompta.externe")).toBeNull();
+    // Aucun courriel ne part au comptable interne : pas de langue à choisir.
+    expect(screen.queryByRole("combobox")).toBeNull();
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "salarie@essai.local" } });
     fireEvent.click(screen.getByText("pme.inviterCompta.envoyer"));
     await waitFor(() =>

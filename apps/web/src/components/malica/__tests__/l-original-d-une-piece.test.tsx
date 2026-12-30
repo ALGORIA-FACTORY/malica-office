@@ -24,7 +24,9 @@ vi.mock("pdfjs-dist/legacy/build/pdf.mjs", async () => {
   const { documentOuvert } = await import("./pdf-d-essai");
   return { PDFWorker: { create: () => ({}) }, getDocument: () => documentOuvert(1) };
 });
-vi.mock("pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker", () => ({ default: class {} }));
+vi.mock("pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker", () => ({
+  default: class extends EventTarget {},
+}));
 
 import { buildImagesPdf } from "@/capabilities/scanner";
 import { PieceOuverte } from "@/components/malica/bibliotheque/piece-ouverte";

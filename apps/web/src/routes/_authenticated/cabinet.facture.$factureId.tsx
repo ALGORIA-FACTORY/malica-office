@@ -127,7 +127,7 @@ const CHAMP =
 const ETIQUETTE =
   "block text-[9.5px] font-semibold uppercase tracking-[0.16em] text-muted-foreground";
 const BOUTON_ENCRE =
-  "border border-foreground bg-foreground px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-background hover:bg-marigold hover:border-marigold hover:text-foreground disabled:opacity-40";
+  "border border-foreground bg-foreground px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-background hover:bg-foreground/85 disabled:opacity-40";
 const BOUTON_PIERRE =
   "border border-border bg-card px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] hover:bg-accent disabled:opacity-40";
 
@@ -467,7 +467,7 @@ function CabinetFacture() {
           <p className="mt-2 text-[12px] text-signal-stop">{erreur ?? erreurDuPdf}</p>
         ) : null}
         {brouillon && modifie ? (
-          <p className="mt-2 text-[11px] text-marigold">{t("cab.hono.facture.nonEnregistre")}</p>
+          <p className="mt-2 text-[11px] text-etat-warn">{t("cab.hono.facture.nonEnregistre")}</p>
         ) : null}
       </div>
 
@@ -879,7 +879,7 @@ function CabinetFacture() {
           ) : null}
 
           <div className="border border-border border-s-2 border-s-marigold bg-card p-4">
-            <p className="text-[9.5px] font-semibold uppercase tracking-[0.2em] text-marigold">
+            <p className="text-[9.5px] font-semibold uppercase tracking-[0.2em] text-foreground">
               {t("cab.hono.verif.titre")}
             </p>
             <ul className="mt-3 space-y-2">

@@ -196,18 +196,18 @@ describe("l'écran Fiscalité : ce qui est en vigueur", () => {
     expect(carte.textContent).toContain("10/01/2027");
     expect(carte.querySelectorAll("[data-fiscalite-ligne]")).toHaveLength(3);
     expect(carte.querySelector("[data-fiscalite-verdict]")?.textContent).toContain(
-      "expert-comptable",
+      "texte officiel",
     );
   });
 
-  it("une ligne sans source écrite porte la mention datée « à confirmer par l'expert-comptable »", async () => {
+  it("une ligne sans source écrite porte la mention datée « à vérifier sur le texte officiel »", async () => {
     preparer();
     monter(LaFiscaliteEnVigueur);
     await screen.findByText(/CODE-ESSAI/, { selector: "dd" });
     const sansSource = document.querySelectorAll('[data-sans-source="oui"]');
     expect(sansSource).toHaveLength(1);
     const mention = sansSource[0]!.querySelector("[data-a-confirmer]")!;
-    expect(mention.textContent).toContain("à confirmer par l’expert-comptable");
+    expect(mention.textContent).toContain("à vérifier sur le texte officiel");
     expect(mention.textContent).toContain("10/01/2027");
     expect(document.querySelectorAll('[data-sans-source="non"] [data-a-confirmer]')).toHaveLength(
       0,

@@ -528,6 +528,8 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     overflow-x: clip;
+    /* Jamais un mot, ni un « ? », seul sur la dernière ligne d'un texte. */
+    text-wrap: pretty;
   }
 
   html {

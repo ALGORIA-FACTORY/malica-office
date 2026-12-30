@@ -602,7 +602,7 @@ function Ligne({
           {initialesDe(client.name)}
         </span>
         <span className="cb-carte-client-nom">
-          <button type="button" onClick={() => ouvrir()}>
+          <button type="button" dir="auto" onClick={() => ouvrir()}>
             <b>{client.name}</b>
           </button>
           <span className="num">{client.legalId ?? "—"}</span>

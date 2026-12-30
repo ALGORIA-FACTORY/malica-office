@@ -268,7 +268,7 @@ export default function GardeDAbonnement({ children }: { children: ReactNode }) 
     return (
       <>
         <div role="status" className="essai" data-essai-alerte={e!.preavis ? "" : undefined}>
-          <p>{t(cle, { jours: e!.jours_restants })}</p>
+          <p>{t(cle, { count: e!.jours_restants })}</p>
           {titulaire ? (
             <button type="button" disabled={passer.isPending} onClick={() => passer.mutate(true)}>
               {passer.isPending ? t("common.loading") : t("pme.essai.choisir")}

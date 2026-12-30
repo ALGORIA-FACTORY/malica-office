@@ -102,7 +102,7 @@ vi.mock("pdfjs-dist/legacy/build/pdf.mjs", () => ({
   getDocument: () => lecteur.ouvrir(),
 }));
 vi.mock("pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker", () => ({
-  default: class {},
+  default: class extends EventTarget {},
 }));
 
 /** Les premiers octets d'un PDF. */
@@ -127,6 +127,36 @@ describe("la visionneuse pendant l'ouverture", () => {
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe("pme.doc.loading"));
     expect(screen.getByTestId("apercu")).toBeTruthy();
     expect(container.querySelector("canvas")?.classList.contains("hidden")).toBe(true);
+  });
+});
+
+/** Le document est bon, mais le lecteur intégré renonce (son worker n'a pas démarré). */
+describe("la visionneuse quand le lecteur renonce", () => {
+  beforeEach(() => {
+    simulerLeCanevas();
+    URL.createObjectURL = vi.fn(() => "blob:essai");
+    URL.revokeObjectURL = vi.fn();
+    lecteur.ouvrir = () => ({
+      promise: Promise.reject(new Error("worker")),
+      destroy: async () => {},
+    });
+  });
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    lecteur.ouvrir = lecteur.jamaisOuvert;
+  });
+
+  it("propose d'ouvrir la pièce ou de réessayer, sans contenu incorporé, et réessayer l'affiche", async () => {
+    const { container } = render(<DocumentView contenu={pdf()} highlight={null} label="pièce" />);
+    expect(await screen.findByText("pme.doc.native")).toBeTruthy();
+    // La politique de sécurité du site bloque tout contenu incorporé : il serait vide.
+    expect(container.querySelector("object, embed, iframe")).toBeNull();
+
+    lecteur.ouvrir = () => documentOuvert(2);
+    fireEvent.click(screen.getByRole("button", { name: "doc.retry" }));
+    expect(await screen.findByText("1 / 2")).toBeTruthy();
+    expect(screen.queryByText("pme.doc.native")).toBeNull();
   });
 });
 

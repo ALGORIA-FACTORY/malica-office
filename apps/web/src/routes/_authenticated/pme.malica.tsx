@@ -454,7 +454,7 @@ function PmeMalica() {
                   to="/pme/comptabilite/$cabinetId"
                   params={{ cabinetId: cabinet.id }}
                 >
-                  {cabinet.nom}
+                  <span className="nom">{cabinet.nom}</span>
                   {cabinet.aRepondre > 0 ? <em>{cabinet.aRepondre}</em> : null}
                 </Link>
               ) : null}
@@ -605,7 +605,7 @@ function PmeMalica() {
                     ) : null}
                     {/* Le fichier n'est pas parti : la question ne l'emporterait pas. */}
                     {jointe.deposer.isError ? (
-                      <span role="alert" className="text-sm text-signal-warn">
+                      <span role="alert" className="text-sm text-signal-stop">
                         {t("pme.assistant.jointe.echec", { nom: jointe.deposer.variables.name })}{" "}
                         {texteDeLErreur(jointe.deposer.error, OU, t("common.error"))}
                       </span>

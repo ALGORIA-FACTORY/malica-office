@@ -1813,7 +1813,7 @@
 [data-surface="pme"] [data-ecran="charges"] .sgs button{flex:none;border:0;cursor:pointer;font-family:inherit;font-size:.8125rem;font-weight:500; padding:.5rem .875rem;border-radius:999px;background:var(--d2);color:var(--t2);white-space:nowrap; display:inline-flex;align-items:center;gap:.4375rem;transition:background .18s,color .18s}
 @media (hover: hover) and (pointer: fine){[data-surface="pme"] [data-ecran="charges"] .sgs button:hover{background:#ECEEEE}}
 [data-surface="pme"] [data-ecran="charges"] .sgs button.on{background:var(--acc);color:var(--on-acc);font-weight:600}
-[data-surface="pme"] [data-ecran="charges"] .sgs button em{font-style:normal;font-family:var(--mono);font-size:.6875rem;opacity:.62}
+[data-surface="pme"] [data-ecran="charges"] .sgs button em{font-style:normal;font-family:var(--mono);font-size:.6875rem}
 [data-surface="pme"] [data-ecran="charges"] .scope{display:flex;align-items:center;gap:.5rem;margin-top:1.125rem;font-size:.75rem;color:var(--t3)}
 [data-surface="pme"] [data-ecran="charges"] .scope b{font-weight:600;color:var(--t2)}
 [data-surface="pme"] [data-ecran="charges"] .scope button{margin-inline-start:auto;border:0;background:none;color:var(--acc);font-family:inherit; font-size:.75rem;font-weight:600;cursor:pointer;padding:0}
@@ -2318,9 +2318,10 @@
 [data-surface="pme"] [data-ecran="parametres"] .invite .role li{position:relative;font-size:.78125rem;line-height:1.4;color:var(--t2)}
 [data-surface="pme"] [data-ecran="parametres"] .invite .role li::before{content:"";position:absolute;inset-inline-start:-1.125rem;top:.3125rem;width:9px;height:5px;border-left:2px solid var(--acc);border-bottom:2px solid var(--acc);transform:rotate(-45deg)}
 [data-surface="pme"] [data-ecran="parametres"] .invite .champ{display:grid;gap:.5rem}
-[data-surface="pme"] [data-ecran="parametres"] .invite .champ input{min-height:50px;padding:0 1rem;border-radius:14px;border:1px solid color-mix(in srgb,var(--tx) 14%,transparent);background:var(--d2);color:var(--tx);font-family:inherit;font-size:1rem}
-[data-surface="pme"] [data-ecran="parametres"] .invite .champ input:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+[data-surface="pme"] [data-ecran="parametres"] .invite .champ :is(input,select){min-height:50px;padding:0 1rem;border-radius:14px;border:1px solid color-mix(in srgb,var(--tx) 14%,transparent);background:var(--d2);color:var(--tx);font-family:inherit;font-size:1rem}
+[data-surface="pme"] [data-ecran="parametres"] .invite .champ :is(input,select):focus-visible{outline:2px solid var(--acc);outline-offset:1px}
 [data-surface="pme"] [data-ecran="parametres"] .invite .cout{margin:0;font-size:.75rem;line-height:1.45;color:var(--t2);text-align:center}
+[data-surface="pme"] .refus{margin:.6875rem 0 0;font-size:.8125rem;line-height:1.45;color:var(--ve)}
 [data-surface="pme"] [data-ecran="parametres"] .invite .ok{margin:0;font-size:.8125rem;color:var(--acc)}
 [data-surface="pme"] [data-ecran="parametres"] .invite .attente{display:grid;gap:.5rem;padding-top:.75rem;border-top:1px solid color-mix(in srgb,var(--tx) 8%,transparent)}
 [data-surface="pme"] [data-ecran="parametres"] .invite .attente ul{margin:0;padding:0;list-style:none;display:grid;gap:.375rem}
@@ -2698,9 +2699,11 @@ body:has([data-surface="pme"]) { background: #FFFFFF }
 [data-surface="pme"] [data-ecran="chat"][data-parle] .top .qui{opacity:1;transform:none}
 [data-surface="pme"] [data-ecran="chat"] .chips{display:flex;gap:.375rem;margin-inline-start:auto;flex:none}
 [data-surface="pme"] [data-ecran="chat"] .chip{height:32px;padding:0 .75rem;border-radius:999px;border:1px solid var(--hr);background:var(--s1);color:var(--t2);font:inherit;font-size:.75rem;font-weight:600;display:inline-flex;align-items:center;gap:.3125rem;text-decoration:none;cursor:pointer;white-space:nowrap;max-width:9.5rem;overflow:hidden;text-overflow:ellipsis}
-[data-surface="pme"] [data-ecran="chat"] .top .qui{min-width:5.5rem}
+[data-surface="pme"] [data-ecran="chat"] .top .qui{min-width:0}
+[data-surface="pme"] [data-ecran="chat"][data-parle] .top .qui{min-width:5.5rem}
 [data-surface="pme"] [data-ecran="chat"] .top .chips{flex:0 1 auto;min-width:0}
 [data-surface="pme"] [data-ecran="chat"] .chip{min-width:0}
+[data-surface="pme"] [data-ecran="chat"] .chip .nom{min-width:0;overflow:hidden;text-overflow:ellipsis}
 [data-surface="pme"] [data-ecran="chat"] .chip.ico{width:36px;height:36px;padding:0;flex:none;justify-content:center;border-radius:50%}
 [data-surface="pme"] [data-ecran="chat"] .chip.ico svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 [data-surface="pme"] [data-ecran="chat"] .chip[aria-pressed="true"]{background:var(--tx);color:var(--bg);border-color:var(--tx)}
@@ -3286,7 +3289,7 @@ html.dark:has([data-surface="pme"]),
 [data-surface="pme"] [data-ecran="parametres"] .rg-geste .ic svg{width:18px;height:18px}
 [data-surface="pme"] [data-ecran="parametres"] .rg-geste .ic img{width:100%;height:100%;object-fit:cover}
 [data-surface="pme"] [data-ecran="parametres"] .rg-tuile{padding:1rem .75rem;min-width:0}
-[data-surface="pme"] [data-ecran="parametres"] .rg-tuile span{font-size:.75rem;color:var(--t2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[data-surface="pme"] [data-ecran="parametres"] .rg-tuile span{font-size:.75rem;line-height:1.3;color:var(--t2)}
 [data-surface="pme"] [data-ecran="parametres"] .rg-tuile b{font-family:var(--mono);font-size:1.375rem;font-weight:600;letter-spacing:-.03em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 [data-surface="pme"] [data-ecran="parametres"] .rg-tuiles{margin-top:.75rem}
 [data-surface="pme"] [data-ecran="parametres"] .rg-espace-parti{margin-top:.625rem}
@@ -3592,7 +3595,7 @@ html.dark:has([data-surface="pme"]),
 }
 [data-surface="pme"] [data-ecran="charges"] .ac-choix button {
   min-height: 44px;
-  padding: 0 1.125rem;
+  padding: 0.5rem 1.125rem;
   border: 1px solid var(--dl);
   border-radius: 999px;
   background: var(--d0);
@@ -3654,3 +3657,8 @@ html.dark:has([data-surface="pme"]),
     background: none;
   }
 }
+
+/* Ajouter une société : la page a déjà ses marges, la flèche se pose sur la même ligne que le titre. */
+[data-surface="pme"] [data-ecran="societe-en-plus"] > .top{padding:.5rem 0}
+[data-surface="pme"] [data-ecran="societe-en-plus"] > .top .bk{margin-inline-start:0}
+[data-surface="pme"] [data-ecran="societe-en-plus"] > :is(h1,[data-ligne-d-etat]){margin-block-end:.5rem}

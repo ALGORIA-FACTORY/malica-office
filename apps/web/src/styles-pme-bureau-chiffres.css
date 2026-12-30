@@ -502,7 +502,6 @@
     width: 1.25rem;
     font-size: 0.875rem;
     color: inherit;
-    opacity: 0.7;
   }
   [data-surface="pme"] [data-ecran="coffre"] .rp-grille .rp-tt b {
     flex: 1;

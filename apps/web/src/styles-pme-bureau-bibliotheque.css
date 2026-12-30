@@ -166,7 +166,7 @@
 }
 [data-surface="pme"] [data-ecran="bibliotheque"] .b-table .ck {
   width: 1rem;
-  padding-inline: 1rem 0.5rem;
+  padding-inline: 1rem 0.75rem;
 }
 [data-surface="pme"] [data-ecran="bibliotheque"] .b-table .ck input {
   width: 16px;

@@ -174,9 +174,9 @@ describe("la langue de la page", () => {
   it("se choisit dans le même groupe que sur l'écran de connexion", async () => {
     entrer();
     const groupe = await screen.findByRole("group", { name: fr["nav.language"] });
-    fireEvent.click(within(groupe).getByRole("button", { name: "English" }));
+    fireEvent.click(within(groupe).getByRole("button", { name: "EN · English" }));
     expect(await screen.findByText(en["invitation.titre"])).toBeTruthy();
-    fireEvent.click(within(groupe).getByRole("button", { name: "Français" }));
+    fireEvent.click(within(groupe).getByRole("button", { name: "FR · Français" }));
   });
 });
 

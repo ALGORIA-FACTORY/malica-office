@@ -575,7 +575,7 @@ export function AbonnementsDuCabinet({
                         className="sr-only"
                       />
                       <span className="block font-semibold">{o.libelle}</span>
-                      <span className="num block text-[10.5px] opacity-80">
+                      <span className="num block text-[10.5px]">
                         {t("cab.abo.propose.prix", { prix: montant(o.prix_mensuel_ht) })}
                       </span>
                     </label>

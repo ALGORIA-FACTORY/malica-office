@@ -161,11 +161,11 @@ describe("le courriel d'un membre d'équipe", () => {
     comptabiliteInvitee: null,
   };
 
-  for (const locale of ["fr", "en", "ar"]) {
+  for (const locale of ["fr", "en", "ar"] as const) {
     it(`se compose en ${locale}, avec ou sans le nom de qui invite`, () => {
-      const libelles = libellesDEssai(locale);
+      const textes = [{ locale, libelles: libellesDEssai(locale) }] as const;
       for (const invitant of [null, "Personne Essai"]) {
-        const c = courrielInvitation({ ...INVITATION, libelles, carte: { ...CARTE, invitant } });
+        const c = courrielInvitation({ ...INVITATION, textes, carte: { ...CARTE, invitant } });
         assert.ok(c.sujet.includes("Société Essai"));
         assert.equal(c.texte.includes("Personne Essai"), invitant !== null);
         // L'offre et son payeur ne regardent pas la personne invitée.

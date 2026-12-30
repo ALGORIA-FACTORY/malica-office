@@ -114,11 +114,11 @@ export function DocumentView({
   const largeurRenduRef = useRef(0);
 
   /*
-   * « natif » : le lecteur intégré a renoncé, celui du navigateur prend le
-   * relais. Voir le bloc de secours plus bas — c'est ce qui évite d'annoncer
+   * « secours » : le lecteur intégré a renoncé alors que le document est bon.
+   * On propose de réessayer ou d'ouvrir la pièce à part — jamais d'annoncer
    * un document illisible alors qu'il est parfaitement lisible.
    */
-  const [etat, setEtat] = useState<"chargement" | "pdf" | "image" | "natif" | "erreur">(
+  const [etat, setEtat] = useState<"chargement" | "pdf" | "image" | "secours" | "erreur">(
     "chargement",
   );
   const [pages, setPages] = useState(1);
@@ -202,10 +202,10 @@ export function DocumentView({
          *
          * Annoncer « document illisible » serait faux, et afficher le message
          * de la bibliothèque l'était doublement : c'est du jargon anglais que
-         * l'utilisateur a vu tel quel à l'écran. Le navigateur sait ouvrir un
-         * PDF ; on lui passe la main sans rien dire de tout cela.
+         * l'utilisateur a vu tel quel à l'écran. On propose de réessayer, ou
+         * d'ouvrir la pièce à part, sans rien dire de tout cela.
          */
-        setEtat("natif");
+        setEtat("secours");
       }
     })();
 
@@ -287,9 +287,9 @@ export function DocumentView({
       // Une annulation n'est pas une panne : c'est le geste suivant.
       if ((e as { name?: string }).name !== "RenderingCancelledException") {
         noterAuJournal("visionneuse : rendu de page", e);
-        // Le rendu d une page a echoue : le lecteur du navigateur, pas un
-        // message d erreur emprunte a la bibliotheque.
-        setEtat("natif");
+        // Le rendu d'une page a échoué : le secours, pas un message d'erreur emprunté à la
+        // bibliothèque.
+        setEtat("secours");
       }
     }
   }, [page, echelle, ajustement, rotation]);
@@ -536,27 +536,30 @@ export function DocumentView({
 
       <div
         ref={cadreRef}
+        role="region"
         tabIndex={0}
         onKeyDown={auClavier}
         aria-label={label}
         className="relative max-h-[70vh] overflow-auto border border-border bg-paper focus:outline-none focus-visible:ring-1 focus-visible:ring-foreground"
       >
-        {etat === "natif" ? (
-          // Le lecteur du navigateur, avec le lien pour l'ouvrir en grand si
-          // l'appareil ne sait pas afficher un PDF dans la page.
-          <div className="flex min-h-[60vh] flex-col">
-            <object data={urlLocale} type="application/pdf" className="min-h-[60vh] w-full">
-              <div className="space-y-3 p-6 text-center">
-                <p className="text-[13px] text-muted-foreground">{t("pme.doc.native")}</p>
-                <a href={urlLocale} target="_blank" rel="noreferrer" className={outil}>
-                  {t("doc.open")}
-                </a>
-              </div>
-            </object>
+        {etat === "secours" ? (
+          // Le document est bon, c'est le lecteur intégré qui a renoncé : on le relance, ou on ouvre
+          // la pièce à part. Le navigateur ne peut pas l'afficher ici : la politique de sécurité
+          // du site interdit tout contenu incorporé (`object-src 'none'`).
+          <div className="space-y-3 p-6 text-center">
+            <p className="text-[13px] text-muted-foreground">{t("pme.doc.native")}</p>
+            <div className="flex justify-center gap-2">
+              <button type="button" onClick={() => setEssai((n) => n + 1)} className={outil}>
+                {t("doc.retry")}
+              </button>
+              <a href={urlLocale} target="_blank" rel="noreferrer" className={outil}>
+                {t("doc.open")}
+              </a>
+            </div>
           </div>
         ) : etat === "erreur" ? (
           <div className="space-y-3 p-6 text-center">
-            <p className="text-[13px] text-signal-warn">{t("pme.doc.error")}</p>
+            <p className="text-[13px] text-signal-stop">{t("pme.doc.error")}</p>
             <div className="flex justify-center gap-2">
               <button type="button" onClick={() => setEssai((n) => n + 1)} className={outil}>
                 {t("doc.retry")}

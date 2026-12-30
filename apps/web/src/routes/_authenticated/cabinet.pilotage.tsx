@@ -546,7 +546,7 @@ function MatriceDesClients({
         {lignes.length === 0 ? (
           <p className="cb-note">{t("cab.logiciel.aucunClient")}</p>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0}>
             <table>
               <thead>
                 <tr>

@@ -224,7 +224,7 @@ function SocieteEnPlus() {
           <LectureEnEchec lectures={[accueil]} ou={OU} surface="societe" />
 
           {erreur ? (
-            <p className="warn mt-2" role="alert">
+            <p className="refus mt-2" role="alert">
               {erreur}
             </p>
           ) : null}

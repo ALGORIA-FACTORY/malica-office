@@ -20,12 +20,13 @@
  * La base décide (propriétaire seul, place de trop, mandat déjà actif) ;
  * l'écran montre le refus.
  */
-import type { StatutCourriel } from "@malica/socle/ports/repositories";
+import type { LangueDInvitation, StatutCourriel } from "@malica/socle/ports/repositories";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { AdresseAProuver } from "@/components/malica/adresse-du-compte";
 import { useAdresseDuCompte } from "@/hooks/use-adresse-du-compte";
+import { LANGUE_PROPOSEE, LangueDeLInvitation } from "@/components/malica/langue-de-l-invitation";
 import { LienDInvitation, type LienEmis } from "@/components/malica/lien-d-invitation";
 import { clePlaceComptable, usePlaceComptable } from "@/hooks/use-comptable-interne";
 import {
@@ -53,6 +54,7 @@ export function InviterMaComptabilite({
   const derniere = useInvitationDeMaComptabilite(tenantId);
   const adresseDuCompte = useAdresseDuCompte({ attendre: true }).data;
   const [email, setEmail] = useState("");
+  const [langue, setLangue] = useState(LANGUE_PROPOSEE);
   const [erreur, setErreur] = useState<string | null>(null);
   /** La dernière émission : son lien ne se relit pas, il se copie maintenant. */
   const [emise, setEmise] = useState<
@@ -68,7 +70,9 @@ export function InviterMaComptabilite({
   const choix = choisi && choixOfferts.includes(choisi) ? choisi : (choixOfferts[0] ?? null);
 
   const externe = useMutation({
-    mutationFn: (adresse: string) => office().identity.inviterMaComptabilite(tenantId, adresse),
+    // Un renvoi ne dit pas de langue : la base reprend celle de l'invitation.
+    mutationFn: ({ adresse, langue }: { adresse: string; langue?: LangueDInvitation }) =>
+      office().identity.inviterMaComptabilite(tenantId, adresse, langue),
     onSuccess: async (r) => {
       setErreur(null);
       setEmise(r);
@@ -112,7 +116,7 @@ export function InviterMaComptabilite({
           <button
             type="button"
             className="btn btn-sec mt-2"
-            onClick={() => externe.mutate(enAttente.email)}
+            onClick={() => externe.mutate({ adresse: enAttente.email })}
             disabled={occupe}
           >
             {t("pme.inviterCompta.relancer")}
@@ -186,11 +190,23 @@ export function InviterMaComptabilite({
               placeholder={t("pme.membres.adresse")}
             />
           </label>
+          {/* Le comptable interne ne reçoit pas de courriel : la langue ne concerne que l'externe. */}
+          {choix === "externe" ? (
+            <LangueDeLInvitation
+              langue={langue}
+              onChange={setLangue}
+              classes={{ champ: "champ", titre: "lb" }}
+            />
+          ) : null}
           <AdresseAProuver etat={adresseDuCompte} />
           <button
             type="button"
             className="btn"
-            onClick={() => (choix === "externe" ? externe : interne).mutate(email.trim())}
+            onClick={() =>
+              choix === "externe"
+                ? externe.mutate({ adresse: email.trim(), langue })
+                : interne.mutate(email.trim())
+            }
             disabled={occupe || email.trim().length === 0 || adresseDuCompte?.attendue}
           >
             {t("pme.inviterCompta.envoyer")}
@@ -198,7 +214,7 @@ export function InviterMaComptabilite({
         </>
       ) : null}
 
-      {erreur ? <p className="warn">{erreur}</p> : null}
+      {erreur ? <p className="refus">{erreur}</p> : null}
       {/* « Envoyée » ne se dit que si le courriel est parti ; le lien se copie dans tous les cas. */}
       {emise ? (
         <>

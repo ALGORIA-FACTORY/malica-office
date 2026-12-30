@@ -999,10 +999,12 @@ function CabinetReviewDeLaPiece() {
             ) : null}
           </p>
           <h1 className="cb-revue-titre">
-            {enTete?.titre ??
-              luPourDecision?.issuer ??
-              dansLaFile?.clientName ??
-              t("cab.review.title")}
+            <bdi>
+              {enTete?.titre ??
+                luPourDecision?.issuer ??
+                dansLaFile?.clientName ??
+                t("cab.review.title")}
+            </bdi>
             {suiteDuTitre ? <span className="cb-revue-titre-suite"> · {suiteDuTitre}</span> : null}
           </h1>
           {/*
@@ -1735,7 +1737,7 @@ function CabinetReviewDeLaPiece() {
         />
       ) : null}
 
-      {error ? <p className="num text-[12px] text-signal-warn">{error}</p> : null}
+      {error ? <p className="num text-[12px] text-signal-stop">{error}</p> : null}
     </div>
   );
 }

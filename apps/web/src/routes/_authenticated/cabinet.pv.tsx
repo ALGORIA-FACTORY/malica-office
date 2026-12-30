@@ -49,12 +49,13 @@ export const Route = createFileRoute("/_authenticated/cabinet/pv")({
       {
         name: "description",
         content:
-          "Le procès-verbal de restitution d'un dossier : rédigé par Malica, chaque chiffre portant le moteur du Socle qui l'a produit.",
+          "Le procès-verbal de restitution d'un dossier : rédigé par Malica, chaque chiffre portant le calcul qui l’a produit.",
       },
       { property: "og:title", content: "PV de réunion — Malica Office" },
       {
         property: "og:description",
-        content: "Le texte est de Malica ; les chiffres sont du Socle. Envoyé, le PV est figé.",
+        content:
+          "Le texte est de Malica ; les chiffres sont calculés et vérifiés. Envoyé, le PV est figé.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -73,7 +74,7 @@ const RAISONS: Record<string, MessageKey> = {
 };
 
 const BOUTON_ENCRE =
-  "border border-foreground bg-foreground px-4 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-background hover:bg-marigold hover:text-foreground disabled:opacity-40";
+  "border border-foreground bg-foreground px-4 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-background hover:bg-foreground/85 disabled:opacity-40";
 const BOUTON_PIERRE =
   "border border-border bg-card px-4 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] hover:bg-accent disabled:opacity-40";
 const CHAMP =
@@ -654,8 +655,8 @@ function DocumentPv({
       {/* ---- la marge */}
       <aside className="flex min-w-0 flex-col gap-3.5">
         {pv.redigeParMalica ? (
-          <div className="border border-s-2 border-border border-s-marigold bg-card p-3.5">
-            <p className="text-[9.5px] font-semibold uppercase tracking-[0.2em] text-marigold-on-paper">
+          <div className="border border-s-2 border-border border-s-foreground bg-card p-3.5">
+            <p className="text-[9.5px] font-semibold uppercase tracking-[0.2em] text-foreground">
               {t("cab.pv.malica.kicker")}
             </p>
             <p className="mt-2 text-[12.5px] leading-[1.55]">{t("cab.pv.malica.corps")}</p>

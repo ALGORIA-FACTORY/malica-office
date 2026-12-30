@@ -442,7 +442,7 @@ function CabinetPropositions() {
                       {c.action}
                     </Link>
                   ) : (
-                    <span className="cab-cible inline-block border border-border px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground opacity-50">
+                    <span className="cab-cible inline-block border border-border px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                       {c.action}
                     </span>
                   )}
@@ -683,7 +683,7 @@ function GroupeClient({
             )
           }
           aria-label={t("cab.prop.groupe.tout", { client: groupe.client })}
-          className="h-[13px] w-[13px] accent-foreground"
+          className="cb-case shrink-0"
         />
         <div className="min-w-0 flex-1">
           <p className="text-[14px] font-semibold">{groupe.client}</p>
@@ -817,7 +817,7 @@ function GroupeClient({
                         checked={estRetenue(p.pieceId)}
                         onChange={(ev) => retenir([p.pieceId], ev.target.checked)}
                         aria-label={p.libelle ?? t("cab.queue.unread")}
-                        className="h-[13px] w-[13px] accent-foreground"
+                        className="cb-case shrink-0"
                       />
                       <span className="min-w-0 flex-1 truncate text-[12.5px]">
                         {p.libelle ?? "—"}

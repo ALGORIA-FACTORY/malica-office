@@ -8,6 +8,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import type { Locale } from "@malica/socle/messages";
+
+import type { TextesDInvitation } from "./invitation.ts";
 import type { Libelles } from "./libelles.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../../db/migrations", import.meta.url));
@@ -46,4 +49,10 @@ export function libellesDEssai(locale: string): Libelles {
     if (meilleur) choisi.set(v.cle, v);
   }
   return Object.fromEntries([...choisi].map(([cle, v]) => [cle, v.texte]));
+}
+
+/** Les textes d'une invitation, langue par langue, dans l'ordre du courriel. */
+export function textesDEssai(premiere: Locale, ...suite: Locale[]): TextesDInvitation {
+  const version = (locale: Locale) => ({ locale, libelles: libellesDEssai(locale) });
+  return [version(premiere), ...suite.map(version)];
 }

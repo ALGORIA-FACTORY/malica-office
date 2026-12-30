@@ -330,16 +330,10 @@ describe("un seul élément se dit au singulier", () => {
       "cab.logiciel.historique.fichiersZip",
       "jugement.c.immo_illisibles",
       "pme.accompagne.recu.atteste.plusieurs",
-      "pme.essai.bandeau",
-      "pme.essai.bandeau.alerte",
       "pme.export.parSociete",
       "pme.home.ecart.suite",
       "pme.vue.lignes",
       "pme.vue.lignes.manquantes",
-    ],
-    "le devis d'un mois entamé se dit par ses dates": [
-      "pme.reglages.offres.devis",
-      "pme.reglages.offres.devis.timbre",
     ],
     "le compte part de deux : la société ou la place s'ajoute à une première": [
       "pme.inviter.cout.compris",

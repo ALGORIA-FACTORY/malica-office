@@ -2303,7 +2303,7 @@ function PieceScreen() {
                 </div>
               </div>
             ) : null}
-            {error ? <p className="text-xs text-signal-warn">{error}</p> : null}
+            {error ? <p className="text-xs text-signal-stop">{error}</p> : null}
             {ouElleEnEst}
           </div>
         </CoteACote>

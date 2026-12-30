@@ -78,6 +78,7 @@ import { MalicaChat } from "@/components/malica/MalicaChat";
 import { useNotificationsDuCabinet } from "@/hooks/use-notifications-du-cabinet";
 import { useArriveeVue } from "@/hooks/use-arrivee-vue";
 import { useBureau } from "@/hooks/use-bureau";
+import { useChoixAuCentre } from "@/hooks/use-choix-au-centre";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useI18n, type MessageKey } from "@/i18n";
 import { echeancesUrgentes, useEcheancesDuPortefeuille } from "@/lib/echeances-du-portefeuille";
@@ -118,7 +119,7 @@ export const Route = createFileRoute("/_authenticated/cabinet")({
       { property: "og:title", content: "Supervision comptabilité — Malica Office" },
       {
         property: "og:description",
-        content: "File priorisée, revue côte-à-côte, retour avec motif gouverné.",
+        content: "File priorisée, revue côte à côte, retour motivé au client.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -1131,6 +1132,8 @@ function OngletsDeLaSection({
   comptes: Comptes;
 }) {
   const { t } = useI18n();
+  // Au téléphone, la rangée défile : l'onglet ouvert y reste en vue.
+  const rangee = useChoixAuCentre<HTMLElement>(`${section?.label} ${pageActive}`);
   // Le conseil et les notifications s'ouvrent par l'en-tête : ils ne refont pas un onglet.
   const onglets = section ? section.pages.filter((p) => !p.enTete) : [];
   if (!section || onglets.length < 2 || section.enPastilles) {
@@ -1141,7 +1144,11 @@ function OngletsDeLaSection({
     );
   }
   return (
-    <nav aria-label={t(section.label)} className="cb-onglets min-w-0 flex-1 overflow-x-auto">
+    <nav
+      ref={rangee}
+      aria-label={t(section.label)}
+      className="cb-onglets min-w-0 flex-1 overflow-x-auto"
+    >
       <span className="cb-onglets-piste">
         {onglets.map((p: PageDuCabinet) => {
           const actif = p.to === pageActive;

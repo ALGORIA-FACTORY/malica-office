@@ -259,7 +259,7 @@ export function LaPasseDeNuit() {
       )}
 
       <h3 className={`${TITRE} mt-4`}>{t("tour.nuit.tableau")}</h3>
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto" tabIndex={0}>
         <table className="w-full text-start text-[12.5px]">
           <thead className="text-muted-foreground">
             <tr>

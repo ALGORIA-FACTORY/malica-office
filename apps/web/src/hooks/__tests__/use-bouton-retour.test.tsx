@@ -57,7 +57,7 @@ async function ouvrir(chemins: string[], connecte = false) {
     history: createMemoryHistory({ initialEntries: chemins }),
     routeTree: racine.addChildren([
       ...["/auth", "/reinitialiser", "/invitation", "/confirmer-adresse"].map(ouverte),
-      ...["/pme", "/pme/tva", "/office"].map(gardee),
+      ...["/pme", "/pme/tva", "/office", "/cabinet", "/cabinet/plan"].map(gardee),
     ]),
   });
   render(<RouterProvider router={routeur as never} />);
@@ -116,11 +116,14 @@ describe("le bouton retour d'Android", () => {
     expect(pont.quitter).not.toHaveBeenCalled();
   });
 
-  it("depuis un écran sans rien derrière, passe par l'accueil avant de quitter", async () => {
-    const routeur = await ouvrir(["/pme/tva"], true);
+  it.each([
+    ["/pme/tva", "/pme"],
+    ["/cabinet/plan", "/cabinet"],
+  ])("depuis %s sans rien derrière, passe par %s avant de quitter", async (ecran, accueil) => {
+    const routeur = await ouvrir([ecran], true);
     await appuyer();
     expect(pont.quitter).not.toHaveBeenCalled();
-    await waitFor(() => expect(routeur.state.location.pathname).toBe("/pme"));
+    await waitFor(() => expect(routeur.state.location.pathname).toBe(accueil));
     await appuyer();
     expect(pont.quitter).toHaveBeenCalledTimes(1);
   });
