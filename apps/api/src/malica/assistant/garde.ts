@@ -41,6 +41,8 @@
  *   - par la FORME : un nombre à décimales, ou un entier à partir d'un seuil
  *     (un montant) — il se juge où qu'il soit.
  * Le reste — une année, un âge, un rang dans une phrase sans marque — passe.
+ * Un montant ou un taux écrit en lettres (« quatre mille deux cents dinars ») se juge comme en
+ * chiffres, avec les mots de la base (`lettres-en-chiffres.ts`).
  * Une formule de tableur (« =A2*(1+B2) ») n'est pas un chiffre : ses références
  * de cellules et ses constantes ne se jugent pas.
  *
@@ -50,11 +52,16 @@
  * Pur : aucun réseau, aucune base. `garde.test.ts` l'éprouve phrase par phrase.
  */
 
-import { lireLeNombreEnLettres, type MotDeNombre } from "@malica/socle/montant-en-lettres";
+import {
+  lireLeNombreEnLettres,
+  type LexiqueDesLettres,
+  type MotDeNombre,
+} from "@malica/socle/montant-en-lettres";
 import { comparable } from "@malica/socle/mot-comparable";
 import type { SourceDeLAssistant } from "@malica/socle/ports/assistant";
 
 import { lecturesDesNombres } from "../conseil/cite.ts";
+import { enChiffres, JETONS_D_UN_NOMBRE } from "./lettres-en-chiffres.ts";
 import { decimalesIso, lisibleParLaPersonne } from "./outils-commun.ts";
 
 /** Une source remise au modèle dans ce tour : ce qu'elle est, et tout son texte. */
@@ -197,9 +204,6 @@ const MECANIQUE_RACONTEE = [
   /^\W*let me (?:re-?)?(?:check|verify|calculate|compute)\b/iu,
   /أداة (?:الحساب|البحث)|نتيجة الأداة/u,
 ];
-
-/** Le plus long nombre en lettres tient en moins de jetons que cela. */
-const JETONS_D_UN_NOMBRE = 16;
 
 /**
  * Les nombres qu'une personne a écrits EN LETTRES : « sept mois », « سبعة أشهر ». Pour le calcul
@@ -481,10 +485,20 @@ export class GardeDesChiffres {
   private readonly marques: Array<(phrase: string) => boolean>;
   private readonly entierLiantDes: number | null;
 
-  constructor(question: string, regle: RegleDeLaGarde | null = null) {
+  /** Les nombres de chaque source remise, lus une fois. */
+  private readonly nombresLus = new WeakMap<SourceConnue, string[]>();
+  private readonly lettres: LexiqueDesLettres;
+
+  constructor(
+    question: string,
+    regle: RegleDeLaGarde | null = null,
+    /** Les mots des nombres et des devises : sans eux, seuls les chiffres se jugent. */
+    lettres: LexiqueDesLettres = { mots: [], unites: [] },
+  ) {
+    this.lettres = lettres;
     // Ce que la personne a écrit elle-même n'est pas une invention de Malica :
     // « ma facture 2417 » se répète sans outil.
-    this.chiffresDeLaQuestion = new Set(chiffresDe(question));
+    this.chiffresDeLaQuestion = new Set(this.nombresDits(question));
     this.marques = (regle?.marques_liantes ?? [])
       .map(chercheurDeMarque)
       .filter((c): c is (phrase: string) => boolean => c !== null);
@@ -495,13 +509,36 @@ export class GardeDesChiffres {
         : null;
   }
 
+  /** Les nombres d'un message, en chiffres comme en lettres. */
+  private nombresDits(texte: string): string[] {
+    return [...new Set([...chiffresDe(texte), ...chiffresDe(enChiffres(texte, this.lettres))])];
+  }
+
+  /** Les nombres qu'une source porte, en chiffres comme en lettres : « quinze pour cent », dans une loi. */
+  nombresDeLaSource(source: SourceConnue): string[] {
+    const deja = this.nombresLus.get(source);
+    if (deja) return deja;
+    const enLettres = enChiffres(source.texte, this.lettres);
+    const nombres = [
+      ...new Set([
+        ...chiffresDeLaSource(source),
+        ...(enLettres === source.texte
+          ? []
+          : chiffresDeLaSource({ ...source, titre: "", texte: enLettres })),
+      ]),
+    ];
+    this.nombresLus.set(source, nombres);
+    return nombres;
+  }
+
   /** La personne l'a écrit elle-même, ou Malica l'a déjà dit dans ce fil. */
   private ditParLaPersonne(chiffre: ChiffreEcrit): boolean {
     return chiffre.some((n) => this.chiffresDeLaQuestion.has(n));
   }
 
   /** Les chiffres d'une phrase qui doivent trouver une source (voir l'en-tête). */
-  private aJuger(phrase: string): ChiffreEcrit[] {
+  private aJuger(ecrite: string): ChiffreEcrit[] {
+    const phrase = enChiffres(ecrite, this.lettres);
     if (this.entierLiantDes === null) return chiffresEcrits(phrase);
     // Une phrase qui nomme une cellule entre accents graves parle du tableur :
     // ses nombres sont des valeurs à saisir ou un exemple (« saisissez le taux
@@ -536,7 +573,7 @@ export class GardeDesChiffres {
    * « je n'ai rien trouvé de sûr à vous répondre ».
    */
   admettreDuFil(messages: readonly string[]): void {
-    for (const r of messages) for (const n of chiffresDe(r)) this.chiffresDeLaQuestion.add(n);
+    for (const r of messages) for (const n of this.nombresDits(r)) this.chiffresDeLaQuestion.add(n);
   }
 
   /**
@@ -589,10 +626,12 @@ export class GardeDesChiffres {
    */
   private seDitDeMemoire(phrase: string): boolean {
     if (!this.deMemoire || !this.marquable) return false;
-    const reste = phrase.replace(this.marquable, " ");
-    if (reste === phrase) return false;
+    const lue = enChiffres(phrase, this.lettres);
+    const reste = lue.replace(this.marquable, " ");
+    if (reste === lue) return false;
     return this.aJuger(reste).every(
-      (n) => this.ditParLaPersonne(n) || this.sources.some((s) => porte(n, chiffresDeLaSource(s))),
+      (n) =>
+        this.ditParLaPersonne(n) || this.sources.some((s) => porte(n, this.nombresDeLaSource(s))),
     );
   }
 
@@ -788,14 +827,14 @@ export class GardeDesChiffres {
         if (this.ditParLaPersonne(n)) continue;
         // D'abord ce que le bloc cite : la source la plus précise.
         const citee = citations.find((c) =>
-          porte(n, chiffresDeLaSource({ genre: c.source.genre, titre: "", texte: c.extrait })),
+          porte(n, this.nombresDeLaSource({ ...c.source, titre: "", texte: c.extrait })),
         );
         if (citee) {
           porteuses.set(citee.source.cle, citee.source);
           continue;
         }
         // Puis toute source remise dans ce tour, titre compris.
-        const remise = this.sources.find((s) => porte(n, chiffresDeLaSource(s)));
+        const remise = this.sources.find((s) => porte(n, this.nombresDeLaSource(s)));
         if (remise) {
           porteuses.set(remise.cle, remise);
           continue;
@@ -1006,15 +1045,15 @@ export class GardeDesChiffres {
   private sourcesDesPetitsChiffres(citees: readonly SourceAppelee[]): SourceAppelee[] {
     const dossier = this.sources
       .filter((s) => !ECRITS_AILLEURS.has(s.genre))
-      .map((source) => ({ source, nombres: chiffresDeLaSource(source) }));
+      .map((source) => ({ source, nombres: this.nombresDeLaSource(source) }));
     if (dossier.length === 0) return [];
-    const connus = new Set(citees.flatMap((c) => chiffresDeLaSource(c.source)));
+    const connus = new Set(citees.flatMap((c) => this.nombresDeLaSource(c.source)));
     const cles = new Set(citees.map((c) => c.source.cle));
     const ajoutees: SourceAppelee[] = [];
     let lu = 0;
     for (const phrase of phrasesDe(this.emis)) {
       lu += phrase.length;
-      let restent = chiffresEcrits(sansFormules(phrase)).filter(
+      let restent = chiffresEcrits(sansFormules(enChiffres(phrase, this.lettres))).filter(
         (n) => !this.ditParLaPersonne(n) && !porte(n, { includes: (x) => connus.has(x) }),
       );
       const choisies: typeof dossier = [];

@@ -216,7 +216,13 @@ begin
       select jsonb_agg(distinct jsonb_build_object('mot', n.mot, 'nature', n.nature, 'valeur', n.valeur))
         from ref.nombres_en_lettres n
        where n.valid_from <= current_date
-         and (n.valid_to is null or n.valid_to >= current_date)), '[]'::jsonb)));
+         and (n.valid_to is null or n.valid_to >= current_date)), '[]'::jsonb),
+    -- Les mots des devises : « deux mille dinars » se juge comme « 2 000 dinars ».
+    'devises_en_lettres', coalesce((
+      select jsonb_agg(distinct jsonb_build_object('mot', d.mot, 'devise', d.devise, 'unite', d.unite))
+        from ref.devises_en_lettres d
+       where d.valid_from <= current_date
+         and (d.valid_to is null or d.valid_to >= current_date)), '[]'::jsonb)));
 end
 $function$;
 

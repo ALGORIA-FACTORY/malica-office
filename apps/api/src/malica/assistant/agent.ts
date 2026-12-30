@@ -68,6 +68,7 @@ import type {
   SuggestionDeSuite,
 } from "@malica/socle/ports/assistant";
 import type { MessageKey } from "@malica/socle/messages";
+import type { LexiqueDesLettres } from "@malica/socle/montant-en-lettres";
 import type { ContexteConseil, SourceCitee } from "@malica/socle/ports/repositories";
 
 import type { AppelApi } from "../appel-local.ts";
@@ -98,7 +99,6 @@ import {
 } from "./configuration.ts";
 import {
   chiffresDe,
-  chiffresDeLaSource,
   extraitQuiProuve,
   nombresEnLettres,
   CLE_DES_CONNAISSANCES,
@@ -640,7 +640,7 @@ async function converser(
         : null;
   const relais = relaisPossibles(chaine, deps, tombes);
   let configuration: ConfigurationDeLAssistant | null = null;
-  if (motif === null || relais.length > 0) {
+  if (motif === null || relais.length > 0 || repliPossible) {
     configuration = lireConfigurationAssistant(
       await api.rpc<unknown>("conseil", "configurationAssistant", []),
     );
@@ -652,7 +652,7 @@ async function converser(
   if (configuration === null || (motif !== null && remplacant === null)) {
     const m = motif ?? "budget_claude";
     return repliPossible
-      ? repondreParLeRepli(q, deps, emettre, debut, maintenant, m)
+      ? repondreParLeRepli(q, deps, emettre, debut, maintenant, m, configuration?.lettres)
       : sArreter(api, q, emettre, debut, maintenant, m);
   }
   const client = remplacant ? remplacant.client : deps.claude!;
@@ -693,7 +693,7 @@ async function converser(
   const passe = await passeRemisAuModele(api, range);
   emettre({ type: "debut", conversationId });
 
-  const garde = new GardeDesChiffres(q.question, configuration.garde);
+  const garde = new GardeDesChiffres(q.question, configuration.garde, configuration.lettres);
   // Aucun nom d'outil ne part à l'écran, quoi que le modèle écrive.
   garde.taire(NOMS_DE_LA_MECANIQUE);
   let premierMot: number | null = null;
@@ -732,9 +732,9 @@ async function converser(
         ...chiffresDe(q.question),
         ...dejaDit.flatMap(chiffresDe),
         ...[q.question, ...deLaPersonne].flatMap((t) =>
-          nombresEnLettres(t, configuration.nombresEnLettres),
+          nombresEnLettres(t, configuration.lettres.mots),
         ),
-        ...garde.toutesLesSources().flatMap(chiffresDeLaSource),
+        ...garde.toutesLesSources().flatMap((s) => garde.nombresDeLaSource(s)),
       ]),
     // Le périmètre élargi : seulement si la personne le regarde, et sur SES sociétés.
     ...(q.toutesLesSocietes && (dossier.societes?.length ?? 0) > 1
@@ -1593,10 +1593,11 @@ async function repondreParLeRepli(
   debut: number,
   maintenant: () => number,
   motif: MotifDuRepli,
+  lettres: LexiqueDesLettres | undefined,
 ): Promise<FinMesuree> {
   // Le repli ne cite pas en flux : sa réponse entière passe la même garde,
   // contre ce qu'il avait sous les yeux — et AVANT d'être rangée au fil.
-  const garde = new GardeDesChiffres(q.question);
+  const garde = new GardeDesChiffres(q.question, null, lettres);
   let controlee: string | null = null;
   const garder = (brute: string, sources: SourceConnue[]): string => {
     for (const s of sources) garde.ajouterSource(s);

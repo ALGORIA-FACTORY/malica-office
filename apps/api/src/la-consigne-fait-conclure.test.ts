@@ -10,6 +10,8 @@ import { after, before, describe, it } from "node:test";
 
 import pg from "pg";
 
+import type { MotDeNombre } from "@malica/socle/montant-en-lettres";
+
 import { lireConfigurationAssistant } from "./malica/assistant/configuration.ts";
 
 const ADRESSE = process.env["DATABASE_URL_ADMIN"];
@@ -18,7 +20,7 @@ describe("les consignes de Malica", { skip: !ADRESSE }, () => {
   let db: pg.Client;
   let entiere = "";
   let conseil = "";
-  let nombres: Array<{ mot: string; valeur: number }> = [];
+  let nombres: readonly MotDeNombre[] = [];
   const parties = new Map<string, string>();
   const partie = (code: string) => parties.get(code) ?? assert.fail(`partie absente : ${code}`);
 
@@ -42,7 +44,7 @@ describe("les consignes de Malica", { skip: !ADRESSE }, () => {
     const configuration = await lireLaConfiguration();
     await db.query("rollback");
     entiere = configuration.consigne.texte;
-    nombres = configuration.nombresEnLettres;
+    nombres = configuration.lettres.mots;
     conseil = (
       await db.query<{ texte: string }>(
         "select texte from plateforme.conseil_consignes order by decide_le desc, id desc limit 1",
