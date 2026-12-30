@@ -4092,6 +4092,8 @@ export const ar: DictArabe = {
   "refus.immo.mise_en_service": "حدّد تاريخ بدء استعمال الأصل.",
   "refus.immo.achat_sans_valeur": "لا يبيّن القيد قيمة هذا الأصل. أنشئ بطاقته يدويا.",
   "refus.immo.fiches_deja_creees": "أُنشئت بطاقات هذا الأصل من قبل.",
+  "refus.immo.achat_d_un_bien_constate":
+    "للأصل «{bien}»، المقتنى بهذه الفاتورة، قسط أو تدنٍّ أو تفويت مُثبت مسبقًا. ألغِه أوّلًا من بطاقة الأصل، ثم أعد المحاولة.",
   "refus.immo.bien_constate":
     "للأصل «{bien}» قسط أو تدنٍّ أو تفويت مُثبت مسبقًا: لم تعد قيمته ومدّته وطريقته وتاريخ دخوله الخدمة تُعدَّل. تبقى التسمية والحالة فقط مفتوحتين.",
   "refus.stocks.article_sans_categorie":
