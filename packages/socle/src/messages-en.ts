@@ -5482,6 +5482,12 @@ export const en: Dict = {
     "{count} item is waiting on this device. Open the app with a connection to send it.",
   "pme.file.attend#other":
     "{count} items are waiting on this device. Open the app with a connection to send them.",
+  "pme.file.attend.enLigne":
+    "Sending {count} items. Malica keeps trying on its own while the app is open.",
+  "pme.file.attend.enLigne#one":
+    "Sending {count} item. Malica keeps trying on its own while the app is open.",
+  "pme.file.attend.enLigne#other":
+    "Sending {count} items. Malica keeps trying on its own while the app is open.",
   "pme.file.attend.seul":
     "{count} items are waiting for a connection. They will be sent on their own, even with the app closed.",
   "pme.file.attend.seul#one":

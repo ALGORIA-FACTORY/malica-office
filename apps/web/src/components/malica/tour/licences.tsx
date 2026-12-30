@@ -125,8 +125,9 @@ export function LesLicences() {
     onError: echec,
   });
 
+  // Sans isolation : le format arabe porte déjà ses marques de sens.
   const date = (iso: string) =>
-    ltr(jourOuInstant(iso, locale, { day: "2-digit", month: "2-digit", year: "numeric" }));
+    jourOuInstant(iso, locale, { day: "2-digit", month: "2-digit", year: "numeric" });
 
   const phrase = retour ? (
     <p className={classe} role={role}>

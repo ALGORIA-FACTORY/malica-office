@@ -178,21 +178,21 @@ describe("une société archivée ne capture pas (H-16)", () => {
   it("un refus définitif n'attend pas le réseau : il se dit, traduit, avec « Abandonner »", () => {
     monde.elements = [element("a", "echec_definitif", "refus.societe.archivee")];
     const html = capture();
-    expect(html).not.toContain(dire("pme.file.attend#one", { count: 1 }));
+    expect(html).not.toContain(dire("pme.file.attend.enLigne#one", { count: 1 }));
     expect(html).toContain(
       dire("pme.file.etat.echec_definitif", { raison: fr["refus.societe.archivee"] }),
     );
     expect(html).toContain(fr["pme.file.abandonner"]);
   });
 
-  it("seul ce qui partira se compte comme attendant le réseau", () => {
+  it("seul ce qui partira se compte parmi les envois en cours", () => {
     monde.elements = [
       element("a", "echec_definitif", "refus.societe.archivee"),
       element("b", "a_envoyer"),
     ];
     const html = capture();
-    expect(html).toContain(dire("pme.file.attend#one", { count: 1 }));
-    expect(html).not.toContain(dire("pme.file.attend#other", { count: 2 }));
+    expect(html).toContain(dire("pme.file.attend.enLigne#one", { count: 1 }));
+    expect(html).not.toContain(dire("pme.file.attend.enLigne#other", { count: 2 }));
   });
 });
 
@@ -274,6 +274,6 @@ describe("un abandon en attente d'effacement ne revient pas dans le lot (H-24)",
     expect(html).toContain(fr["pme.file.abandonner"]);
     expect(html).not.toContain("data-refusee");
     // Ce n'est pas une pièce qui « attend le réseau » pour partir.
-    expect(html).not.toContain(dire("pme.file.attend#one", { count: 1 }));
+    expect(html).not.toContain(dire("pme.file.attend.enLigne#one", { count: 1 }));
   });
 });

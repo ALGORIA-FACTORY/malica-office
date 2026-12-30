@@ -241,6 +241,8 @@ describe("à traiter nomme la licence sans société servie et sa demande", () =
     );
     const servie = container.querySelector<HTMLElement>('[data-licence="l-servie"]')!;
     expect(servie.querySelector("[data-essai-fin]")?.textContent).toContain("31/12/2026");
+    // Aucune direction imposée autour de la date : en arabe, elle en mélangeait les chiffres.
+    expect(servie.querySelector("[data-essai-fin]")?.textContent).not.toMatch(/[\u2066-\u2069]/);
     fireEvent.click(within(servie).getByText("tour.licences.geste.prolonger_essai"));
     const confirmer = within(servie).getByText("tour.licences.confirmer") as HTMLButtonElement;
     expect(confirmer.disabled).toBe(true);
