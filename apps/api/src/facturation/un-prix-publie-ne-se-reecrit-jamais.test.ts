@@ -93,7 +93,7 @@ describe("un prix publié ne se réécrit jamais", { skip: !ADMIN }, () => {
         const t = await trous(db, s.operateur, await dans(db, 1), g);
         const p = t.find((x) => x.code === "preavis_insuffisant");
         assert.ok(p, "demain n'est plus une date permise");
-        assert.ok(p.detail.includes(await dans(db, preavis)), p.detail);
+        assert.equal(p.detail, await dans(db, preavis), "une date, sans phrase : l'écran la dit");
       });
     });
 

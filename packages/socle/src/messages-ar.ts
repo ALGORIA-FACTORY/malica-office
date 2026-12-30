@@ -6421,7 +6421,7 @@ export const ar: DictArabe = {
   "tour.trou.recharge_brule_l_offre_suivante": "هذا الرصيد أرخص من الترقية: {detail}",
   "tour.trou.paliers_non_croissants": "مستويات الرصيد لا تتصاعد: {detail}",
   "tour.trou.gros_palier_moins_avantageux": "المستوى الأكبر ليس الأفضل: {detail}",
-  "tour.trou.preavis_insuffisant": "يُعلَن تغيير الأسعار قبل شهر: {detail}",
+  "tour.trou.preavis_insuffisant": "يُعلَن تغيير الأسعار مسبقًا. أقرب تاريخ سريان ممكن: {detail}.",
   "tour.trou.preavis_non_regle": "لا توجد مهلة إشعار محدّدة لتغيير جدول الأسعار.",
   "tour.trou.date_deja_publiee": "نُشر جدول أسعار لهذا التاريخ بالفعل: {detail}",
   "tour.factures.avoir": "إصدار إشعار دائن",

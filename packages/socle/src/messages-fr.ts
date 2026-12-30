@@ -6378,7 +6378,8 @@ export const fr = {
   "tour.trou.paliers_non_croissants": "Les paliers ne montent pas : {detail}",
   "tour.trou.gros_palier_moins_avantageux":
     "Le plus gros palier n'est pas le plus avantageux : {detail}",
-  "tour.trou.preavis_insuffisant": "Un changement de prix se dit un mois avant : {detail}",
+  "tour.trou.preavis_insuffisant":
+    "Un changement de prix s'annonce à l'avance. Date d'effet possible à partir du {detail}.",
   "tour.trou.preavis_non_regle": "Aucun préavis n’est réglé pour un changement de grille.",
   "tour.trou.date_deja_publiee": "Une grille est déjà publiée pour cette date : {detail}",
   "tour.factures.avoir": "Émettre un avoir",

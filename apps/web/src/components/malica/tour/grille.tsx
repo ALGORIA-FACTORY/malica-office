@@ -69,7 +69,7 @@ const TROUS: Record<string, MessageKey> = {
   gros_palier_moins_avantageux: "tour.trou.gros_palier_moins_avantageux",
 };
 
-/** Le détail d'un trou, tel que la base le dit, ses dates (AAAA-MM-JJ) écrites en clair. */
+/** Le détail d'un trou : un code ou une date (AAAA-MM-JJ), écrite en clair. Jamais une phrase. */
 const datesLisibles = (detail: string) =>
   detail.replace(/\b\d{4}-\d{2}-\d{2}\b/gu, (iso) => ltr(dateLisible(iso)));
 

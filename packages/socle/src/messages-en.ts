@@ -6206,7 +6206,8 @@ export const en: Dict = {
     "This top-up is cheaper than moving up a plan: {detail}",
   "tour.trou.paliers_non_croissants": "Top-up tiers do not increase: {detail}",
   "tour.trou.gros_palier_moins_avantageux": "The bigger tier is not the better deal: {detail}",
-  "tour.trou.preavis_insuffisant": "A price change is announced a month ahead: {detail}",
+  "tour.trou.preavis_insuffisant":
+    "A price change is announced in advance. Earliest effective date: {detail}.",
   "tour.trou.preavis_non_regle": "No notice period is set for a price list change.",
   "tour.trou.date_deja_publiee": "A price list is already published for this date: {detail}",
   "tour.factures.avoir": "Issue a credit note",

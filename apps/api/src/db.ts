@@ -376,20 +376,25 @@ export async function inscrireLaVerificationDepassee(
   ]);
 }
 
+/** Pour qui un matricule se compte : un cabinet, la société que l'on corrige, ou la personne. */
+export type CompteDuMatricule = { cabinet: string } | { societe: string } | { juridiction: string };
+
 /**
  * Compte un matricule avant la porte qui en répond, ou lève le refus du plafond. Par la connexion du
  * journal : un refus de la porte annule sa transaction, pas ce compte.
  */
 export async function compterUnMatricule(
   acteurId: string,
-  cabinetId: string,
+  pour: CompteDuMatricule,
   matricule: string,
 ): Promise<void> {
-  await poolDuJournal.query("select plateforme.matricule_compter($1, $2, $3)", [
-    acteurId,
-    cabinetId,
-    matricule,
-  ]);
+  const [appel, compte] =
+    "cabinet" in pour
+      ? ["select plateforme.matricule_compter($1, $2, $3)", pour.cabinet]
+      : "societe" in pour
+        ? ["select plateforme.matricule_de_la_societe_compter($1, $2, $3)", pour.societe]
+        : ["select plateforme.matricule_de_la_personne_compter($1, $2, $3)", pour.juridiction];
+  await poolDuJournal.query(appel, [acteurId, compte, matricule]);
 }
 
 /**
