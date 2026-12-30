@@ -85,7 +85,7 @@ function ArriveeDeLaComptabilite() {
               aria-current={i === rang ? "step" : undefined}
             >
               <span className="cb-arrivee-rang">{i < rang ? <Check size={14} /> : i + 1}</span>
-              {t(e.libelle)}
+              <span className="cb-arrivee-etape">{t(e.libelle)}</span>
             </li>
           ))}
         </ol>

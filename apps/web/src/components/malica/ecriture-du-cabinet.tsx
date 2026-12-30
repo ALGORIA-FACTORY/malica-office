@@ -995,11 +995,14 @@ export function EcritureDuCabinet({
                       className="flex min-h-[56px] w-full items-center gap-3 py-2.5 pe-3 text-start hover:bg-accent"
                       style={{ paddingInlineStart: auCredit ? 32 : 14 }}
                     >
-                      <span className="num w-[52px] shrink-0 text-[13px] text-muted-foreground">
-                        {l.account_code}
-                      </span>
-                      <span className="min-w-0 flex-1 text-[14px] leading-tight [overflow-wrap:anywhere]">
-                        {nom}
+                      {/* Au téléphone, le compte se pose au-dessus du nom : le nom garde sa largeur. */}
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-3">
+                        <span className="num text-[13px] text-muted-foreground sm:w-[52px] sm:shrink-0">
+                          {l.account_code}
+                        </span>
+                        <span className="min-w-0 text-[14px] leading-tight [overflow-wrap:anywhere] sm:flex-1">
+                          {nom}
+                        </span>
                       </span>
                       <span className="text-[11px] text-muted-foreground">
                         {t(auCredit ? "cab.ecriture.credit_court" : "cab.ecriture.debit_court")}

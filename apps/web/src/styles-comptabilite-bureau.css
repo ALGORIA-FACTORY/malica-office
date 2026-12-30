@@ -3461,12 +3461,15 @@
   inset: 0;
   z-index: 60;
   display: grid;
+  grid-template-rows: auto 1fr;
+  grid-template-columns: minmax(0, 1fr);
   background: var(--cb-bg);
   color: var(--cb-tx);
   overflow-y: auto;
 }
 @media (min-width: 1024px) {
   [data-surface="comptabilite"] .cb-arrivee {
+    grid-template-rows: none;
     grid-template-columns: 400px minmax(0, 1fr);
   }
 }
@@ -3507,6 +3510,19 @@
 }
 [data-surface="comptabilite"] .cb-arrivee-etapes li[data-etat="courante"] {
   color: #fafafa;
+}
+/* Au téléphone, les numéros suffisent : seule l'étape en cours s'écrit, les autres se disent. */
+@media (max-width: 1023px) {
+  [data-surface="comptabilite"]
+    .cb-arrivee-etapes
+    li:not([data-etat="courante"])
+    .cb-arrivee-etape {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 [data-surface="comptabilite"] .cb-arrivee-rang {
   display: inline-flex;
@@ -3703,6 +3719,17 @@
   line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+@media (max-width: 639px) {
+  [data-surface="comptabilite"] .cb-revue-titre {
+    font-size: 22px;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  /* L'intitulé de l'écriture se lit en entier plus bas, au-dessus de ses lignes. */
+  [data-surface="comptabilite"] .cb-revue-titre-suite {
+    display: none;
+  }
 }
 [data-surface="comptabilite"] .cb-revue-titre-suite {
   color: var(--cb-t2);

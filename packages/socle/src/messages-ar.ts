@@ -4367,7 +4367,7 @@ export const ar: DictArabe = {
   "cab.doute.corriger": "تصحيح",
   "cab.doute.confirmer": "تأكيد",
   "cab.doute.enregistrer": "حفظ",
-  "cab.ecriture.prise": "{statut} من قِبل {par} · {quand}",
+  "cab.ecriture.prise": "{statut} من قِبل \u2068{par}\u2069 · {quand}",
   "cab.ecriture.journal": "اليومية",
   "cab.ecriture.journal.choisir": "اختر اليومية",
   "cab.ecriture.date": "تاريخ القيد",
@@ -4524,7 +4524,7 @@ export const ar: DictArabe = {
   "cab.avoir.rattacher": "ربط",
   "cab.avoir.aucune":
     "لا توجد فاتورة مسجلة في هذا الملف، في نفس الاتجاه: سجّل الفاتورة الأصلية أولا.",
-  "cab.avoir.option": "{numero} بتاريخ {date} — {emetteur} — {ttc} {devise}",
+  "cab.avoir.option": "{numero} بتاريخ {date} — \u2068{emetteur}\u2069 — {ttc} {devise}",
   "cab.avoir.extourne": "إشعار دائن: عكس قيد الفاتورة الأصلية",
   "cab.avoir.rabais": "إشعار دائن: في حساب التخفيضات والحطائط والمرتجعات",
   "cab.avoir.cours_de_la_facture": "بسعر صرف الفاتورة: 1 {devise} = {cours} {vers}",
@@ -4862,7 +4862,8 @@ export const ar: DictArabe = {
   "pme.toutes.derniereUtilisee": "آخر شركة مستعملة",
   "pme.toutes.pieceDe": "هذه الوثيقة تخصّ {societe}.",
   "pme.toutes.voirToutesLesPieces": "عرض كل الوثائق",
-  "pme.toutes.lecturePlusBasse": "القراءات المتبقّية · الأدنى: {societe} {restantes} / {droit}",
+  "pme.toutes.lecturePlusBasse":
+    "القراءات المتبقّية · الأدنى: \u2068{societe}\u2069 {restantes} / {droit}",
   "pme.societes.ouverte": "مفتوحة",
   "pme.societes.epingler": "تثبيت",
   "pme.societes.desepingler": "إلغاء التثبيت",

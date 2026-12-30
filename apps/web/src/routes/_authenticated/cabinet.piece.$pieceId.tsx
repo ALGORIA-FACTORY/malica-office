@@ -999,10 +999,12 @@ function CabinetReviewDeLaPiece() {
             ) : null}
           </p>
           <h1 className="cb-revue-titre">
-            {enTete?.titre ??
-              luPourDecision?.issuer ??
-              dansLaFile?.clientName ??
-              t("cab.review.title")}
+            <bdi>
+              {enTete?.titre ??
+                luPourDecision?.issuer ??
+                dansLaFile?.clientName ??
+                t("cab.review.title")}
+            </bdi>
             {suiteDuTitre ? <span className="cb-revue-titre-suite"> · {suiteDuTitre}</span> : null}
           </h1>
           {/*
